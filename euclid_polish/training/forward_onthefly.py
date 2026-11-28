@@ -90,6 +90,14 @@ def validate_galaxy_blur(prob: float, fwhm_max_arcsec: float) -> tuple[float, fl
     return p, fwhm
 
 
+def validate_galaxy_flux_scale(prob: float) -> float:
+    """Validate the galaxy flux-scale probability (in [0, 1])."""
+    p = float(prob)
+    if not 0.0 <= p <= 1.0:
+        raise ValueError(f"galaxy_flux_scale_prob must be in [0, 1], got {prob!r}")
+    return p
+
+
 def bright_star_kwargs(recipe: str | None) -> dict:
     """:class:`OnTheFlyForward` keyword arguments of a ``bright_stars``
     recipe (``sky.observation.bright_stars.parse_bright_star_recipe``), the
@@ -170,6 +178,7 @@ class OnTheFlyForward:
         noise_texture_jitter: bool = False,
         galaxy_blur_prob: float = Config.TRAIN_GALAXY_BLUR_PROB,
         galaxy_blur_fwhm_max_arcsec: float = Config.TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC,
+        galaxy_flux_scale_prob: float = Config.TRAIN_GALAXY_FLUX_SCALE_PROB,
         blank_pixels: str | None = Config.TRAIN_BLANK_PIXELS,
         bright_star_far_field: bool = Config.TRAIN_BRIGHT_STAR_FAR_FIELD,
         nisp_psf_taper: bool = Config.TRAIN_NISP_PSF_TAPER,
@@ -186,6 +195,8 @@ class OnTheFlyForward:
         # Galaxy pre-blur: smoother galaxies in the truth (stars untouched).
         self.galaxy_blur_prob, self.galaxy_blur_fwhm_max_arcsec = validate_galaxy_blur(
             galaxy_blur_prob, galaxy_blur_fwhm_max_arcsec)
+        # Galaxy flux scaling: bright extended cores (stars untouched).
+        self.galaxy_flux_scale_prob = validate_galaxy_flux_scale(galaxy_flux_scale_prob)
         # Randomised noise texture (exposure count + white share per scene and
         # band, Config.NOISE_TEXTURE_JITTER_*): a member cannot fit one
         # texture, so real Euclid noise is not out of distribution.
@@ -305,6 +316,18 @@ class OnTheFlyForward:
         fwhm = float(rng.uniform(0.0, self.galaxy_blur_fwhm_max_arcsec))
         return blur_target_array(field, fwhm, pixel_scale_arcsec=self.pixel_scale_arcsec)
 
+    def _scale_galaxies(self, field: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+        """The clean galaxy field, multiplied by s ~ LogUniform
+        (``Config.TRAIN_GALAXY_FLUX_SCALE_RANGE``) on a ``galaxy_flux_scale_prob``
+        share of visits; called before the stars are drawn, so stars keep
+        their calibrated magnitudes. The random draw happens only when the
+        knob is on, so a member without it sees the old RNG stream."""
+        if self.galaxy_flux_scale_prob <= 0.0 or rng.random() >= self.galaxy_flux_scale_prob:
+            return field
+        lo, hi = Config.TRAIN_GALAXY_FLUX_SCALE_RANGE
+        s = float(np.exp(rng.uniform(np.log(lo), np.log(hi))))
+        return (field * np.float32(s)).astype(np.float32, copy=False)
+
     def crops(self, field: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         field = np.asarray(field, np.float32)
         if field.ndim != 3 or field.shape[-1] != len(Config.LR_INPUT_BAND_NAMES):
@@ -315,6 +338,7 @@ class OnTheFlyForward:
                 f"field {field.shape[:2]} smaller than the HR crop {c}")
         rng = self._rng()
         field = self._blur_galaxies(field, rng)
+        field = self._scale_galaxies(field, rng)
 
         # Keep stars on a separate sparse plane for target bookkeeping. They
         # share the scene's sampled, elastically deformed observation PSF. The

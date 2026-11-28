@@ -270,6 +270,16 @@ class Config:
     # stamps alone. Stars stay point sources.
     TRAIN_GALAXY_BLUR_PROB = 0.0
     TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC = 0.4
+    # Galaxy flux scaling (live training only, off by default): with this
+    # probability per visit the clean GALAXY field is multiplied by
+    # s ~ LogUniform(TRAIN_GALAXY_FLUX_SCALE_RANGE) before the stars are
+    # added and the field is observed. The scaled cores saturate and blank
+    # like real bright galaxy nuclei, so the net sees bright extended cores
+    # beside blank pixels (otherwise only saturated STARS do that, and it
+    # cuts bright galaxy cores out — poster holes). Stars, noise and the
+    # other visits keep their calibrated distributions.
+    TRAIN_GALAXY_FLUX_SCALE_PROB = 0.0
+    TRAIN_GALAXY_FLUX_SCALE_RANGE = (10.0, 100.0)
     # The brightest cores are blacked out far more often. In 172 real archive
     # offset fields (2026-09-14), sources up to ~6x our well were masked ~23%
     # of the time and sources brighter than that 6 times out of 7. A source's

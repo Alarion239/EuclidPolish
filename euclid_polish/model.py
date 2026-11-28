@@ -642,6 +642,7 @@ class Model:
         noise_texture_jitter: bool = False,
         galaxy_blur_prob: float = Config.TRAIN_GALAXY_BLUR_PROB,
         galaxy_blur_fwhm_max: float = Config.TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC,
+        galaxy_flux_scale_prob: float = Config.TRAIN_GALAXY_FLUX_SCALE_PROB,
         blank_pixels: str | None = Config.TRAIN_BLANK_PIXELS,
         bright_stars: str = "off",
         isotropy_penalty: float = 0.0,
@@ -821,6 +822,7 @@ class Model:
                                   noise_texture_jitter=bool(noise_texture_jitter),
                                   galaxy_blur_prob=float(galaxy_blur_prob),
                                   galaxy_blur_fwhm_max_arcsec=float(galaxy_blur_fwhm_max),
+                                  galaxy_flux_scale_prob=float(galaxy_flux_scale_prob),
                                   blank_pixels=blank_pixels or None,
                                   **bright_star_kwargs(bright_stars))
             if (bright_stars or "off") != "off":
@@ -831,6 +833,10 @@ class Model:
             if fwd.galaxy_blur_prob:
                 print(f"  galaxy pre-blur: p={fwd.galaxy_blur_prob:g}, FWHM ~ U(0, "
                       f"{fwd.galaxy_blur_fwhm_max_arcsec:g})\" (stars stay sharp)")
+            if fwd.galaxy_flux_scale_prob:
+                lo, hi = Config.TRAIN_GALAXY_FLUX_SCALE_RANGE
+                print(f"  galaxy flux scale: p={fwd.galaxy_flux_scale_prob:g}, s ~ LogU({lo:g}, "
+                      f"{hi:g}) (stars untouched)")
             if fwd.noise_texture_jitter:
                 lo, hi = Config.NOISE_TEXTURE_JITTER_EXPOSURES
                 print(f"  noise texture: randomised ({lo}-{hi} dithered exposures, "
@@ -919,6 +925,8 @@ class Model:
             # Live training draws noise from the code's noise model; record it
             # the same way generated records do.
             provenance_fields["noise_model"] = Config.NOISE_MODEL
+        if galaxy_flux_scale_prob and not forward_onthefly:
+            raise ValueError("galaxy_flux_scale_prob needs the live (on-the-fly) forward model")
         if galaxy_blur_prob and not forward_onthefly:
             raise ValueError("galaxy_blur_prob needs the live (on-the-fly) "
                              "forward model; record truths are fixed")

@@ -56,6 +56,7 @@ from euclid_polish.training.forward_onthefly import (  # noqa: E402
     DEFAULT_CROPS_PER_FIELD,
     DEFAULT_ONTHEFLY_HR_CROP_SIZE,
     validate_galaxy_blur,
+    validate_galaxy_flux_scale,
 )
 from euclid_polish.training.inference import checkpoint_step  # noqa: E402
 from euclid_polish.training.isotropy import DEFAULT_KNEE_E as DEFAULT_ISOTROPY_KNEE_E  # noqa: E402
@@ -278,6 +279,14 @@ def parse_args(argv=None) -> argparse.Namespace:
                         "--galaxy-blur-fwhm-max) arcsec, all bands) before the "
                         "stars are added and the field is observed; stars stay "
                         "sharp. 0 = off. Member-spec key: galaxy_blur_prob.")
+    p.add_argument("--galaxy-flux-scale-prob", type=float,
+                   default=Config.TRAIN_GALAXY_FLUX_SCALE_PROB,
+                   help="Live training: share of field visits whose clean GALAXY "
+                        "light is multiplied by s ~ LogUniform"
+                        f"{Config.TRAIN_GALAXY_FLUX_SCALE_RANGE} before the stars are "
+                        "added, so bright extended cores saturate and blank like "
+                        "real bright nuclei; stars untouched. 0 = off. Member-spec "
+                        "key: galaxy_flux_scale_prob.")
     p.add_argument("--blank-pixels", default=Config.TRAIN_BLANK_PIXELS,
                    choices=blank_pixel_releases() + ("off",),
                    help="Live training: blank (zero) the pixels that no "
@@ -558,7 +567,8 @@ def _member_overrides(args, k: int) -> list[dict]:
                "starless", "asinh_knee", "asinh_knees", "knee_loss",
                "loss_knees", "loss_floor", "knee_tilt", "loss_knee_weights", "lupton_loss",
                "brightness_consistency", "noise_texture_jitter",
-               "galaxy_blur_prob", "galaxy_blur_fwhm_max", "blank_pixels", "bright_stars",
+               "galaxy_blur_prob", "galaxy_blur_fwhm_max", "galaxy_flux_scale_prob",
+               "blank_pixels", "bright_stars",
                "isotropy_penalty", "isotropy_knee", "isotropy_scales", "isotropy_per_batch",
                "isotropy_tolerance",
                "real_equivariance", "real_equivariance_tiles", "real_equivariance_batch",
@@ -923,6 +933,15 @@ def _diversity_kwargs(args, over: dict) -> dict:
     except (TypeError, ValueError) as exc:
         print(f"✗ {exc}")
         raise SystemExit(2) from exc
+    try:
+        galaxy_flux_scale_prob = validate_galaxy_flux_scale(
+            over.get("galaxy_flux_scale_prob", args.galaxy_flux_scale_prob))
+    except (TypeError, ValueError) as exc:
+        print(f"✗ {exc}")
+        raise SystemExit(2) from exc
+    if galaxy_flux_scale_prob and not bool(over.get("forward_onthefly", args.forward_onthefly)):
+        print("✗ galaxy_flux_scale_prob needs the live (on-the-fly) forward model")
+        raise SystemExit(2)
     blank_pixels = over.get("blank_pixels", args.blank_pixels) or "off"
     if blank_pixels not in blank_pixel_releases() + ("off",):
         print(f"✗ blank_pixels must be one of {blank_pixel_releases()} or 'off', got {blank_pixels!r}")
@@ -969,6 +988,7 @@ def _diversity_kwargs(args, over: dict) -> dict:
                                           "noise_texture_jitter"),
             "galaxy_blur_prob": galaxy_blur_prob,
             "galaxy_blur_fwhm_max": galaxy_blur_fwhm_max,
+            "galaxy_flux_scale_prob": galaxy_flux_scale_prob,
             "blank_pixels": str(blank_pixels),
             "bright_stars": bright_stars,
             "isotropy_penalty": isotropy_penalty,
@@ -1066,6 +1086,8 @@ def _continue_identity(name: str, member_dir: str, diversity: dict,
             identity["galaxy_blur_prob"] = float(origin["galaxy_blur_prob"])
         if "galaxy_blur_fwhm_max" not in override and origin.get("galaxy_blur_fwhm_max"):
             identity["galaxy_blur_fwhm_max"] = float(origin["galaxy_blur_fwhm_max"])
+    if origin.get("galaxy_flux_scale_prob") and "galaxy_flux_scale_prob" not in override:
+        identity["galaxy_flux_scale_prob"] = float(origin["galaxy_flux_scale_prob"])
     if "blank_pixels" not in override:
         # A member trained before blank pixels existed has no entry: it
         # continues without them, whatever today's default.
@@ -1382,6 +1404,8 @@ def main() -> int:
             knobs += " noise_texture=jittered"
         if s.galaxy_blur_prob:
             knobs += f" galaxy_blur=p{s.galaxy_blur_prob:g}/fwhm<={s.galaxy_blur_fwhm_max:g}\""
+        if s.galaxy_flux_scale_prob:
+            knobs += f" galaxy_flux_scale=p{s.galaxy_flux_scale_prob:g}"
         if s.forward_onthefly:
             knobs += f" blank_pixels={s.blank_pixels}"
             if s.bright_stars != "off":

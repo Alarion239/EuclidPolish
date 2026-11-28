@@ -218,6 +218,11 @@ class MemberTrainSpec:
     #: continue keeps it.
     galaxy_blur_prob: float = 0.0
     galaxy_blur_fwhm_max: float = Config.TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC
+    #: Live training multiplies the clean galaxy field (not the stars) by
+    #: s ~ LogUniform(Config.TRAIN_GALAXY_FLUX_SCALE_RANGE) on a
+    #: ``galaxy_flux_scale_prob`` share of visits. 0 = off. Recorded in
+    #: origin.json; continue keeps it.
+    galaxy_flux_scale_prob: float = 0.0
     #: Live training blanks the pixels no exposure measured, bright star
     #: cores included, at this release's rates ("dr1" or "q1",
     #: ``sky.observation.blank_pixels``); "off" keeps the legacy rectangular
@@ -585,6 +590,9 @@ class EnsembleModel:
                 if spec.galaxy_blur_prob:
                     origin["galaxy_blur_prob"] = float(spec.galaxy_blur_prob)
                     origin["galaxy_blur_fwhm_max"] = float(spec.galaxy_blur_fwhm_max)
+                if spec.galaxy_flux_scale_prob:
+                    origin["galaxy_flux_scale_prob"] = float(spec.galaxy_flux_scale_prob)
+                    origin["galaxy_flux_scale_range"] = list(Config.TRAIN_GALAXY_FLUX_SCALE_RANGE)
                 if spec.forward_onthefly:
                     origin["blank_pixels"] = str(spec.blank_pixels or "off")
                     origin["bright_stars"] = str(spec.bright_stars or "off")
@@ -636,6 +644,8 @@ class EnsembleModel:
             if spec.galaxy_blur_prob:
                 member_train_kwargs["galaxy_blur_prob"] = float(spec.galaxy_blur_prob)
                 member_train_kwargs["galaxy_blur_fwhm_max"] = float(spec.galaxy_blur_fwhm_max)
+            if spec.galaxy_flux_scale_prob:
+                member_train_kwargs["galaxy_flux_scale_prob"] = float(spec.galaxy_flux_scale_prob)
             if spec.forward_onthefly:
                 member_train_kwargs["blank_pixels"] = str(spec.blank_pixels or "off")
                 member_train_kwargs["bright_stars"] = str(spec.bright_stars or "off")
