@@ -248,15 +248,16 @@ class Config:
     # default until an arm shows it helps.
     TRAIN_BRIGHT_STAR_FAR_FIELD = False
     # Taper the NISP ePSFs at the far-field join (removes their 7-9% outer
-    # pedestal; moves that light into every NISP source's core). Off by default.
+    # pedestal; moves that light into every NISP source's core). Adopted with
+    # the far field (user, 2026-11-28; recipe "on"); never on without it.
     TRAIN_NISP_PSF_TAPER = False
     # Bright stars outside the field casting their kernel spill and far field
     # into it (needs the far field); replaces the distant-star wings.
     TRAIN_OFF_FIELD_STARS = False
     # In-field stars brighter than the stellar law's bright end (VIS 12), at
     # the DR1 Wide counts, down to this magnitude (they enter the starfull
-    # target as huge point sources, hence a cap). Off by default; the cap
-    # value is the user's call.
+    # target as huge point sources, hence a cap). Off by default; cap VIS 9
+    # chosen by the user 2026-11-28 (~1 such star per 700 fields).
     TRAIN_INFIELD_BRIGHT_STARS = False
     TRAIN_INFIELD_BRIGHT_MAG_MIN = 9.0
     # Blank VIS bleed and NISP persistence trails of bright stars (needs

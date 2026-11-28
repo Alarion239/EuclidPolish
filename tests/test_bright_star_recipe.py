@@ -30,6 +30,7 @@ def test_recipe_parsing_and_canonical_form():
                                         default_cap=9.0) == "far,nisp_taper,off_field,trails,infield=8.5"
     assert canonical_bright_star_recipe("infield", default_cap=9.0) == "infield=9"
     assert canonical_bright_star_recipe("OFF", default_cap=9.0) == "off"
+    assert canonical_bright_star_recipe(" On ", default_cap=8.0) == "far,nisp_taper,off_field,trails,infield=9"
     for bad in ("far,glow", "off_field", "infield=13", "infield=x", "far=1"):
         with pytest.raises(ValueError):
             parse_bright_star_recipe(bad)

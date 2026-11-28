@@ -634,11 +634,19 @@ def draw_trail_masks(
 #: Pieces of a ``bright_stars`` recipe, in canonical order.
 RECIPE_PIECES = ("far", "nisp_taper", "off_field", "trails", "infield")
 
+#: ``on``: the adopted recipe (user decision 2026-11-28) — far field, the NISP
+#: taper (the calibration-correct kernel: real stars have ~1% of NISP light at
+#: 10-26", the untapered ePSFs 7-9%), off-field stars, trails, in-field stars
+#: capped at VIS 9. Not the training default until the bright-galaxy-core
+#: holes it causes (poster 1.8 -> 8.8% at 200k) are fixed.
+RECIPE_ON = "far,nisp_taper,off_field,trails,infield=9"
+
 
 def parse_bright_star_recipe(recipe: str | None) -> dict:
     """Forward-model switches of a ``bright_stars`` recipe.
 
-    ``"off"`` (or empty) is today's forward model. Otherwise a comma list of
+    ``"off"`` (or empty) is today's forward model; ``"on"`` is
+    :data:`RECIPE_ON`. Otherwise a comma list of
     ``far`` (far field), ``nisp_taper``, ``off_field`` (needs ``far``),
     ``trails`` (needs blank pixels; the caller checks) and ``infield`` or
     ``infield=<VIS cap>``. Returns the keyword arguments of
@@ -652,12 +660,14 @@ def parse_bright_star_recipe(recipe: str | None) -> dict:
     text = (recipe or "off").strip().lower()
     if text in ("", "off", "none"):
         return out
+    if text == "on":
+        text = RECIPE_ON
     for raw in text.split(","):
         item = raw.strip()
         name, _, value = item.partition("=")
         if name not in RECIPE_PIECES or (value and name != "infield"):
             raise ValueError(f"bright_stars: unknown piece {item!r} (pieces: "
-                             f"{', '.join(RECIPE_PIECES)}, infield=<VIS cap>, or 'off')")
+                             f"{', '.join(RECIPE_PIECES)}, infield=<VIS cap>, 'on' or 'off')")
         if name == "far":
             out["bright_star_far_field"] = True
         elif name == "nisp_taper":

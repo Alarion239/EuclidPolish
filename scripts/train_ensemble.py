@@ -290,7 +290,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--bright-stars", default="off",
                    help="Live training: bright-star recipe "
                         "(euclid_polish.sky.observation.bright_stars): 'off' "
-                        "(default) or a comma list of far (halo + spikes beyond "
+                        "(default), 'on' (the adopted recipe: far,nisp_taper,"
+                        "off_field,trails,infield=9) or a comma list of far (halo + spikes beyond "
                         "the ePSF stamp), nisp_taper (cut the NISP pedestal), "
                         "off_field (stars outside the field; needs far), trails "
                         "(VIS bleed + NISP persistence; needs --blank-pixels), "

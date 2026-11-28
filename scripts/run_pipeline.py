@@ -203,7 +203,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="Bright-star recipe for generated train, validate "
                          "and test data (euclid_polish.sky.observation."
                          "bright_stars): 'off' (default, the record sets so "
-                         "far) or a comma list of far, nisp_taper, off_field "
+                         "far), 'on' (far,nisp_taper,off_field,trails,infield=9) "
+                         "or a comma list of far, nisp_taper, off_field "
                          "(needs far), trails (needs --blank-pixels), infield "
                          "or infield=<VIS cap>.")
     ap.add_argument("--records-dir",    default=Config.RECORDS_DIR_V2)
