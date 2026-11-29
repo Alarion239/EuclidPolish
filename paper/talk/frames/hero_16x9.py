@@ -91,16 +91,16 @@ def square(cube, name):
 
 SIDE, GAP3 = 720, 40
 x0 = (OUTW - 3 * SIDE - 2 * GAP3) // 2
-y0 = OUTH // 2 - 300                 # labels + squares centred vertically
+y0 = (OUTH - SIDE) // 2                # 11-29: deck label style, inside each square, top-left, white
 tri = Image.new("RGB", (OUTW, OUTH), (0, 0, 0))
 d = ImageDraw.Draw(tri)
-LAB = ImageFont.truetype(BOLD, 96)
+LAB = ImageFont.truetype(BOLD, int(0.09 * SIDE))
 for k, (cube, name, label) in enumerate(((lr, "euclid", "Euclid"), (sr, "polished", "POLISHed"),
                                          (jw, "jwst", "JWST"))):
     x = x0 + k * (SIDE + GAP3)
     tri.paste(square(cube, name).resize((SIDE, SIDE), Image.NEAREST if name == "euclid" else Image.LANCZOS),
               (x, y0))
-    d.text((x + SIDE // 2, y0 - 40), label, font=LAB, fill=TEAL if name == "polished" else "white", anchor="ms")
+    d.text((x + 26, y0 + 20), label, font=LAB, fill="white", stroke_width=5, stroke_fill="black", anchor="la")
 # 11-29 (user): no caption under the triptych
 save(tri, "HERO_3_triptych")
 

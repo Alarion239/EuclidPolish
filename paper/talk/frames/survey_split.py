@@ -51,19 +51,23 @@ def sources(inst):
     return L.bands(inst), 0.03, 0, (AL.GRA, AL.GDEC, AL.SIDE[inst])
 
 
-def half(inst):
+def half(inst, ra=None, dec=None, fw=FW, fh=FH):
+    """inst's image of the fw x fh field around (ra, dec) (default: one half of the split window), resized to
+    the 0.025"/px output grid."""
+    ra, dec = (CRA, CDEC) if ra is None else (ra, dec)
     src, sc, sm, (sra, sdec, ssz) = sources(inst)
     stat = [AL.resample(a, w, sra, sdec, sc, ssz) for a, w in src]
     if sm:
         stat = [gaussian_filter(p, sm) for p in stat]
     med, white = AL.stretch(stat, inst)
-    planes = [AL.resample(a, w, CRA, CDEC, sc, FW, FH) for a, w in src]
+    planes = [AL.resample(a, w, ra, dec, sc, fw, fh) for a, w in src]
     if sm:
         planes = [gaussian_filter(p, sm) for p in planes]
     chroma = {"euclid": AL.CHROMA["euclid"] / 0.1, "ps1": AL.CHROMA["ground"] / sc, "ls": AL.CHROMA["ground"] / sc}
     img = AL.colour(planes, med, white, L.INST[inst][3], chroma_px=chroma.get(inst, 0), cap=inst == "euclid")
     im = Image.fromarray((img[::-1] * 255).astype(np.uint8))           # grid is y-up
-    return im.resize((CW, CH), Image.LANCZOS if inst in ("hst", "jwst") else Image.NEAREST)
+    size = (int(round(fw / PX)), int(round(fh / PX)))
+    return im.resize(size, Image.LANCZOS if inst in ("hst", "jwst") else Image.NEAREST)
 
 
 def label(d, xy, text, size, anchor="la"):
@@ -84,6 +88,23 @@ def window_pairs():
         label(d, (CW + GAP_PX + pad, pad), f"{NAME[s]}, {PSF[s]}", size)
         canvas.save(os.path.join(OUTD, f"WIN_{s}.jpg"), quality=92)
         print("WIN", s, canvas.size, flush=True)
+
+
+# ---------- resolution walk (slide 5) ----------
+# 11-29 (user, slide 4): coverage and resolution are separate slides. The window slide shows the Hubble and JWST
+# boxes by area; the next slide is this frame beside it, the whole 50" window in one survey at a time, sharpest
+# first: JWST, Hubble, DES, DSS2.
+RES = ["jwst", "hst", "ls", "dss"]
+
+
+def res_frames():
+    size = int(round(AL.WIN_LABEL / PX))
+    pad = int(round(0.03 * AL.WIN_H / PX))
+    for s in RES:
+        im = half(s, AL.WIN_RA, AL.WIN_DEC, AL.WIN_W, AL.WIN_H)
+        label(ImageDraw.Draw(im), (pad, pad), f"{NAME[s]}, {PSF[s]}", size)
+        im.save(os.path.join(OUTD, f"RES_{s}.jpg"), quality=92)
+        print("RES", s, im.size, flush=True)
 
 
 # ---------- coverage split ----------
@@ -138,3 +159,4 @@ def coverage_pairs():
 if __name__ == "__main__":
     coverage_pairs()
     window_pairs()
+    res_frames()

@@ -191,8 +191,8 @@ def box_tl(inst):
     return -s / 2 + 0.012 * SIDE["dss"], s / 2 - 0.012 * SIDE["dss"]
 
 
-NAMES = {"dss": ("DSS2", "all sky", "2″"), "ps1": ("Pan-STARRS", "30 000 deg²", "1.1″"),
-         "ls": ("DES", "5 000 deg²", "0.9″"), "euclid": ("Euclid", "14 000 deg²", "0.16″"),
+NAMES = {"dss": ("DSS2", "all sky", "2″"), "ps1": ("Pan-STARRS", "30,000 deg²", "1.1″"),
+         "ls": ("DES", "5,000 deg²", "0.9″"), "euclid": ("Euclid", "14,000 deg²", "0.16″"),
          "hst": ("Hubble", "1.6 deg²", "0.09″"), "jwst": ("JWST", "0.5 deg²", "0.06″")}
 
 
@@ -323,13 +323,13 @@ def space(inst):
     pad = 0.45                                                # arcsec; both space boxes share one label size
     page(inst, s, [(img, GRA, GDEC, s, s)], [(f"{name}, {psf}\n{area}", -s / 2 + pad, s / 2 - pad, SPACE_LABEL)],
          outline=0.08 / s * 720)                             # 0.08" wide: visible at the zoom window
-    # 11-25 review: two-line labels from the start (sharpness and area together), so the JWST box no longer
-    # switches meaning from area to resolution; the "res" pages are kept identical for the old layout
-    for kind, label in (("area", f"{name}, {psf}\n{area}"), ("res", f"{name}, {psf}\n{area}")):
+    # 11-29 (user): coverage and resolution are separate slides again, so the window's boxes carry area only
+    # ("area" pages, and the Hubble box over the DES inset); "res" pages carry the PSF (the callback's Hubble copy)
+    for kind, label in (("area", f"{name}, {area}"), ("res", f"{name}, {psf}")):
         page(f"{inst}_{kind}", s, [(img, GRA, GDEC, s, s)], [(label, -s / 2 + pad, s / 2 - pad, SPACE_LABEL)],
              outline=0.08 / s * 720)
     if inst == "hst" and "ls" in COVER:
-        hst_over_ls(img, f"{name}, {psf}\n{area}")
+        hst_over_ls(img, f"{name}, {area}")
 
 
 CACHE_DIR = os.path.join(os.path.dirname(OUT), "data", "al_cache")   # wide-box images for survey_split.py

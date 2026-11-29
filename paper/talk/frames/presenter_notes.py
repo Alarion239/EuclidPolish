@@ -101,8 +101,28 @@ N = [
     'The viewer already runs on DR1: scan the code to try it. In my last minute, let me show it (switch to the browser tab).',
     'The four points: one, Euclid is the first wide survey with a sharp, known PSF. Two, simulated TNG50 skies pass for real Euclid data. Three, trained only on them, POLISH resolves two to three times finer detail, confirmed by JWST. Four, faint flux and bright cores remain; next, all of Euclid DR1. Questions.',
 ]
-ZOOM = set([0, 2, 3, 6, 10, 11, 12, 18, 24, 26, 27, 28, 29, 32, 34, 35, 42, 44, 45, 47, 49, 54, 55, 58, 61, 64, 67, 68, 71, 73, 75, 76, 77])
-assert len(N) == 78, len(N)
+# 11-29 (user, option A): coverage and resolution are separate slides (window: Hubble/JWST boxes by area; a frame
+# beside it walks JWST, Hubble, DES, DSS2); Euclid comes in before POLISH (window split, sky split, chart, PSF), then
+# lenses, then the new super-resolution card with the radio panel revealed on a click; 81 actions.
+OLD = N
+N = OLD[:6] + [
+    "Zoom into a 50-arcsecond window. The box is Hubble's widest survey, 1.6 square degrees: this small.",
+    "JWST's widest survey: 0.5 square degrees, smaller still.",
+    "Now resolution, on the same window. JWST: 0.06 arcsec.",
+    "Hubble: 0.09 arcsec.",
+    "DES, the best wide survey from the ground: 0.9 arcsec.",
+    "DSS2: 2 arcsec. Same sky, forty years of telescopes: area and sharpness never came together.",
+    "Now Euclid. Back to the window: Euclid on the left, every other survey on the right.",
+] + OLD[13:26] + [
+    "And Euclid's blur is known. Same scale, same stretch: the ground (DES, 0.9 arcsec seeing), then Euclid's VIS PSF, 0.16 arcsec, five times sharper, and the three NISP bands. Below: VIS in five sky regions, nearly identical. A sharp, stable, measured PSF over 14,000 square degrees.",
+    "Lenses: where resolution pays off. Rings weigh galaxies, dark matter included. Time delays measure H0. Double-source lenses, like these DR1 systems, test cosmology. Euclid should find ~170,000 lenses (Collett 2015), most only a few PSF widths across: even Euclid is not sharp enough for most of them.",
+    "Super-resolution: undo a known blur. Euclid's image is the sky, blurred by the PSF, sampled on 0.1-arcsecond pixels, plus noise. Undoing that is ill-posed: plain deconvolution amplifies the noise. A network trained on simulated pairs learns what skies look like and returns a finer grid. It needs the blur known exactly, and Euclid gives us that.",
+    "Radio already does it: the PSF is known exactly from the antenna layout, so POLISH, from Liam's group, trains on simulations and works on real data. We bring it to Euclid.",
+] + OLD[27:]
+N[2] = N[2].replace("Point 1: Euclid is the first wide survey with a sharp, known PSF.", "Point 1: Euclid's sharp, known PSF makes super-resolution possible.")
+N[-1] = N[-1].replace("one, Euclid is the first wide survey with a sharp, known PSF", "one, Euclid's sharp, known PSF makes super-resolution possible").replace("faint flux and bright cores remain; next, all of Euclid DR1", "faint flux and bright cores remain; next, Euclid DR1 and JWST")
+ZOOM = set([0, 2, 3, 6, 8, 12, 18, 24, 26, 27, 28, 30, 31, 32, 35, 37, 38, 45, 47, 48, 50, 52, 57, 58, 61, 64, 67, 70, 71, 74, 76, 78, 79, 80])
+assert len(N) == 81 and len(ZOOM) == 34, (len(N), len(ZOOM))
 # a zoom step's note also lists the fades that follow it ("→" lines): Prezi shows notes only on zoom steps
 NOTES = []
 for i, n in enumerate(N):
