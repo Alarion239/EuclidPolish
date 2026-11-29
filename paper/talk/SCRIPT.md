@@ -53,7 +53,7 @@ DES's 0.9″, nearly the same across the sky: a radio-like, known PSF over 14,00
 **[13] Back to the window, now split:** Euclid on the left, every other survey on the right, one per click:
 [14] → DSS2, 2″; [15] → Pan-STARRS, 1.1″; [16] → DES, 0.9″ ("Euclid beats every survey from the ground");
 [17] → Hubble, 0.09″; [18] → JWST, 0.06″ ("only these two beat Euclid, and their fields are tiny").
-**[19] Back to the sky share, split the same way:** Euclid's 14,000 deg² box on the left; [20] → DSS2, the whole sky;
+**[19] Back to the sky share, one field split down the middle:** Euclid's 14,000 deg² box on the left half; [20] → DSS2, the whole sky;
 [21] → Pan-STARRS, three quarters; [22] → DES, an eighth; [23] → Hubble, a dot; [24] → JWST, smaller still. Only the
 all-sky surveys (DSS2, Pan-STARRS) cover more than Euclid.
 **[25] The chart, whole card:** [26] → "Euclid lands in the empty corner: 0.16″ over 14,000 deg². DR1, public since
@@ -98,8 +98,10 @@ structure, where Hubble can check it." (← flips back.)
 **[72] Where it fails: two gaps in the training set.** Say the point first. Left: "Faint galaxies lose up to ~9% of their
 flux: our training noise was too correlated." Right: "Very bright cores can get holes: training had no cores this
 bright." [73] → POLISHed: the holes in the brightest core (no outline).
-**[74] The title galaxy again.** "Remember this galaxy: the POLISHed one from the start." [75] → "And JWST, for comparison": Euclid, POLISHed and JWST side by side, one color stretch. Let it sit.
-**[76] Next.** "POLISH all of Euclid DR1, then the full survey, with the same network."
+**[74] The title galaxy again.** "Remember this galaxy: the POLISHed one from the start." [75] → "And JWST, for comparison": Euclid, POLISHed and JWST side by side, one color stretch (no caption on the
+slide; say it). Let it sit.
+**[76] Next.** "POLISH all of Euclid DR1, then the full survey, with the same network. And super-resolve JWST: the
+same recipe with JWST's own PSF."
 **[77] The QR code.** "The viewer already runs on DR1: scan it. In my last minute, let me show it." Switch to the browser
 tab with the viewer open (Euclid DR1, model 271):
 https://cutout-production-538f5738.up.railway.app/#ra=228.827579&dec=45.009343&z=5.016&rel=dr1&m=271

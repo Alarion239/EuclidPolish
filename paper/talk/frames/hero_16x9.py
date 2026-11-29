@@ -91,7 +91,7 @@ def square(cube, name):
 
 SIDE, GAP3 = 720, 40
 x0 = (OUTW - 3 * SIDE - 2 * GAP3) // 2
-y0 = 300
+y0 = OUTH // 2 - 300                 # labels + squares centred vertically
 tri = Image.new("RGB", (OUTW, OUTH), (0, 0, 0))
 d = ImageDraw.Draw(tri)
 LAB = ImageFont.truetype(BOLD, 96)
@@ -101,8 +101,7 @@ for k, (cube, name, label) in enumerate(((lr, "euclid", "Euclid"), (sr, "polishe
     tri.paste(square(cube, name).resize((SIDE, SIDE), Image.NEAREST if name == "euclid" else Image.LANCZOS),
               (x, y0))
     d.text((x + SIDE // 2, y0 - 40), label, font=LAB, fill=TEAL if name == "polished" else "white", anchor="ms")
-d.text((OUTW // 2, y0 + SIDE + 115), "The same galaxy, one color stretch.", font=ImageFont.truetype(BOLD, 64),
-       fill=(200, 205, 212), anchor="ms")
+# 11-29 (user): no caption under the triptych
 save(tri, "HERO_3_triptych")
 
 # 11-25 (user): "From this… …to THIS." side by side on one slide, before the title (the title and names, Prezi

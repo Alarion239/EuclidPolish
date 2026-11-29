@@ -38,15 +38,17 @@ def save(im, name, card_w_px, card_w_units):
     print(out, im.size, "-> image width in canvas units", round(im.width * card_w_units / card_w_px))
 
 
-# Next (text only), 16:9 tile: 20000 x 11250 units
+# Next (text only), 16:9 tile: 20000 x 11250 units. 11-29 (user): the QR has its own card, so no "scan the code";
+# two items, the second "Super-resolve JWST".
 W, H = 2133, 1200
 im, d, M = card(W, H)
 x0 = M + 110
 d.text((x0, M + 120), "Next", font=F("SpaceGrotesk-Bold.ttf", 80), fill=TEAL, anchor="lt")
-for k, line in enumerate(("POLISH all of", "Euclid DR1, then", "the full survey.")):
-    d.text((x0, M + 290 + k * 130), line, font=F("SpaceGrotesk-Bold.ttf", 112), fill=TXT, anchor="lt")
-d.text((x0, M + 820), "14,000 deg², the same network.", font=F("SpaceGrotesk-Medium.ttf", 64), fill=MUTED, anchor="lt")
-d.text((x0, M + 910), "Try the viewer: scan the code  →", font=F("SpaceGrotesk-Medium.ttf", 64), fill=MUTED, anchor="lt")
+for k, (head, sub) in enumerate((("POLISH all of Euclid DR1", "then the full 14,000 deg², the same network"),
+                                 ("Super-resolve JWST", "the same recipe with JWST's own PSF"))):
+    y = M + 340 + k * 380
+    d.text((x0, y), head, font=F("SpaceGrotesk-Bold.ttf", 112), fill=TXT, anchor="lt")
+    d.text((x0, y + 150), sub, font=F("SpaceGrotesk-Medium.ttf", 64), fill=MUTED, anchor="lt")
 save(im, "NEXT_text.jpg", W, 20000)
 
 # QR portrait card: 20000 x 29300 units

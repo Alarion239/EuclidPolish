@@ -96,8 +96,8 @@ N = [
     "Point 4: what remains, and what's next. Where it fails: two gaps in the training set. Faint galaxies lose up to about 9% of their flux, because our training noise was more correlated than Euclid's. Very bright cores can come out with holes, because training had no bright, extended cores. (If asked: retraining with the corrected noise model is under way.)",
     'POLISHed: holes in the brightest core.',
     'Remember this galaxy? The POLISHed one from the start.',
-    'And JWST, for comparison: all three side by side, one color stretch. The structure is real.',
-    'Next: POLISH all of Euclid DR1, then the full 14,000 square degrees, with the same network.',
+    'And JWST, for comparison: all three side by side, one color stretch (said, not written). The structure is real.',
+    "Next: POLISH all of Euclid DR1, then the full 14,000 square degrees, with the same network. And super-resolve JWST: the same recipe with JWST's own PSF.",
     'The viewer already runs on DR1: scan the code to try it. In my last minute, let me show it (switch to the browser tab).',
     'The four points: one, Euclid is the first wide survey with a sharp, known PSF. Two, simulated TNG50 skies pass for real Euclid data. Three, trained only on them, POLISH resolves two to three times finer detail, confirmed by JWST. Four, faint flux and bright cores remain; next, all of Euclid DR1. Questions.',
 ]

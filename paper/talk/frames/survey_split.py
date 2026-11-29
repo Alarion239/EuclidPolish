@@ -4,8 +4,9 @@ in sharpness and by the all-sky surveys in coverage.
 
 WIN_<s>.jpg   the zoom window, 16:9: the same 25" x 28" field around the HUDF spiral, Euclid (left) | survey s
               (right), each at its native pixel and with the same colour as its inset on the first visit.
-COV_<s>.jpg   the sky-share card below its title: two squares of the DSS2 all-sky box (3317"), dimmed, each with
-              one survey's box (side ∝ sqrt(area)) filled with that survey's own wide image; Euclid left, s right.
+COV_<s>.jpg   the sky-share card below its title: one square of the DSS2 all-sky box (3317"), dimmed, split down
+              the middle: Euclid's box on the left half, survey s's box on the right (side ∝ sqrt(area), each
+              filled with that survey's own wide image).
               Needs data/al_cache/ from hudf_area_ladder.py.
 """
 import os
@@ -85,44 +86,51 @@ def window_pairs():
         print("WIN", s, canvas.size, flush=True)
 
 
-# ---------- coverage pairs ----------
-SQ, GAP2, W2, H2 = 940, 60, 2090, 1000     # px; the card's content area below the title is 17411 x 8331 units
+# ---------- coverage split ----------
+# 11-29 (user, slide 8): one field split down the middle, not the field repeated: the DSS2 all-sky box, dimmed,
+# Euclid's box (concentric, side ∝ sqrt(area)) on the left half, survey s's box on the right half. Labels sit in
+# the black margins beside the square. A box too small to see gets a ring around it.
+SQ, W2, H2 = 1900, 4180, 2000              # px; the card's content area below the title is 17411 x 8331 units
 DIM = 0.35
+LAB = 92
 
 
-def box_square(inst, bg):
-    side = AL.SIDE["dss"]
-    sq = bg.copy() if inst != "dss" else None
+def box_layer(inst, bg):
+    """The full square: dimmed DSS2 with inst's box (its own image) pasted at the centre, outlined."""
     c = np.load(os.path.join(AL.CACHE_DIR, f"AL_cache_{inst}.npz"))
+    img = Image.fromarray((c["img"][::-1] * 255).astype(np.uint8))
     if inst == "dss":
-        sq = Image.fromarray((c["img"][::-1] * 255).astype(np.uint8)).resize((SQ, SQ), Image.LANCZOS)
-        n = SQ
+        sq, n = img.resize((SQ, SQ), Image.LANCZOS), SQ
     else:
-        n = max(2, int(round(AL.SIDE[inst] / side * SQ)))
-        box = Image.fromarray((c["img"][::-1] * 255).astype(np.uint8)).resize((n, n), Image.LANCZOS)
-        sq.paste(box, ((SQ - n) // 2, (SQ - n) // 2))
+        sq = bg.copy()
+        n = max(2, int(round(AL.SIDE[inst] / AL.SIDE["dss"] * SQ)))
+        sq.paste(img.resize((n, n), Image.LANCZOS), ((SQ - n) // 2, (SQ - n) // 2))
     d = ImageDraw.Draw(sq)
     x0 = (SQ - n) // 2
-    d.rectangle([x0, x0, x0 + n - 1, x0 + n - 1], outline=(235, 235, 235), width=3 if n > 20 else 2)
-    size, pad = 46, 14
-    text = f"{NAME[inst]}, {AREA[inst]}"
-    if n > 200:
-        label(d, (x0 + pad, x0 + pad), text, size)
-    else:                                       # a dot at this scale: label beside it
-        label(d, (SQ // 2 + 14, SQ // 2 - 6), text, size, anchor="lb")
+    d.rectangle([x0, x0, x0 + n - 1, x0 + n - 1], outline=(235, 235, 235), width=5 if n > 40 else 2)
+    if n < 40:
+        r = 46
+        d.ellipse([SQ // 2 - r, SQ // 2 - r, SQ // 2 + r, SQ // 2 + r], outline=(235, 235, 235), width=5)
     return sq
 
 
 def coverage_pairs():
     dss = np.load(os.path.join(AL.CACHE_DIR, "AL_cache_dss.npz"))["img"][::-1]
     bg = Image.fromarray((dss * DIM * 255).astype(np.uint8)).resize((SQ, SQ), Image.LANCZOS)
-    eu = box_square("euclid", bg)
-    x0 = (W2 - 2 * SQ - GAP2) // 2
-    y0 = (H2 - SQ) // 2
+    eu = box_layer("euclid", bg)
+    x0, y0 = (W2 - SQ) // 2, (H2 - SQ) // 2
     for s in SURVEYS:
-        canvas = Image.new("RGB", (W2, H2), "black")   # black: the zoom window's layers sit over the gap
-        canvas.paste(eu, (x0, y0))
-        canvas.paste(box_square(s, bg), (x0 + SQ + GAP2, y0))
+        sq = box_layer(s, bg)
+        sq.paste(eu.crop((0, 0, SQ // 2, SQ)), (0, 0))
+        d = ImageDraw.Draw(sq)
+        d.line([(SQ // 2, 0), (SQ // 2, SQ)], fill=(255, 255, 255), width=6)
+        canvas = Image.new("RGB", (W2, H2), "black")   # black: the zoom window's layers sit over the margins
+        canvas.paste(sq, (x0, y0))
+        d = ImageDraw.Draw(canvas)
+        label(d, (x0 - 50, y0 + 10), "Euclid", LAB, anchor="ra")
+        label(d, (x0 - 50, y0 + 10 + int(1.25 * LAB)), AREA["euclid"], LAB, anchor="ra")
+        label(d, (x0 + SQ + 50, y0 + 10), NAME[s], LAB, anchor="la")
+        label(d, (x0 + SQ + 50, y0 + 10 + int(1.25 * LAB)), AREA[s], LAB, anchor="la")
         canvas.save(os.path.join(OUTD, f"COV_{s}.jpg"), quality=92)
         print("COV", s, canvas.size, flush=True)
 
