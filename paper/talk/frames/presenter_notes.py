@@ -122,7 +122,20 @@ N = OLD[:6] + [
 N[2] = N[2].replace("Point 1: Euclid is the first wide survey with a sharp, known PSF.", "Point 1: Euclid's sharp, known PSF makes super-resolution possible.")
 N[-1] = N[-1].replace("one, Euclid is the first wide survey with a sharp, known PSF", "one, Euclid's sharp, known PSF makes super-resolution possible").replace("faint flux and bright cores remain; next, all of Euclid DR1", "faint flux and bright cores remain; next, Euclid DR1 and JWST")
 ZOOM = set([0, 2, 3, 6, 8, 12, 18, 24, 26, 27, 28, 30, 31, 32, 35, 37, 38, 45, 47, 48, 50, 52, 57, 58, 61, 64, 67, 70, 71, 74, 76, 78, 79, 80])
-assert len(N) == 81 and len(ZOOM) == 34, (len(N), len(ZOOM))
+# 11-30 (user): a slide for Euclid itself (the camera zooms into the chart's Euclid dot onto a small Euclid card),
+# and the sky areas compared all at once, nested in one picture (one click instead of five); 78 actions.
+N81 = N
+N = N81[:12] + [
+    "Back to the chart: one survey breaks the trade.",
+    "Euclid: 0.16 arcsec over 14,000 square degrees, alone in the empty corner. What is it? Zoom into the dot.",
+    "Euclid, ESA's survey telescope: launched in July 2023, orbiting the Sun-Earth L2 point. A 1.2-meter mirror feeds two instruments: VIS, one broad optical band on 0.1-arcsecond pixels with a 0.16-arcsecond PSF, and NISP, the Y, J and H near-infrared bands. 14,000 square degrees in six years; DR1, public since November, already covers 1,900.",
+    "Euclid against every other survey, in the same window: Euclid on the left.",
+] + N81[13:18] + [
+    "And the sky each one covers, all at once.",
+    "All nested in one picture: only the all-sky surveys, DSS2 and Pan-STARRS, cover more than Euclid; DES covers a third as much; Hubble and JWST are dots. Euclid is the only one both wide and sharp.",
+] + N81[26:30] + N81[30:]
+ZOOM = set([0, 2, 3, 6, 8, 12, 14, 15, 21, 23, 24, 25, 27, 28, 29, 32, 34, 35, 42, 44, 45, 47, 49, 54, 55, 58, 61, 64, 67, 68, 71, 73, 75, 76, 77])
+assert len(N) == 78 and len(ZOOM) == 35, (len(N), len(ZOOM))
 # a zoom step's note also lists the fades that follow it ("→" lines): Prezi shows notes only on zoom steps
 NOTES = []
 for i, n in enumerate(N):

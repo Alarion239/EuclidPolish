@@ -55,7 +55,7 @@ def chart(with_euclid):
                     path_effects=[pe.withStroke(linewidth=8, foreground="white")])
     ax.set_xlabel("Area  [deg²]", fontsize=28, color=INK, labelpad=12)
     ax.set_ylabel("PSF FWHM  [arcsec]", fontsize=28, color=INK, labelpad=12)
-    ax.set_xticks([1, 100, 1e4]); ax.set_xticklabels(["1", "100", "10 000"])
+    ax.set_xticks([1, 100, 1e4]); ax.set_xticklabels(["1", "100", "10,000"])
     ax.set_yticks([2.0, 1.0, 0.3, 0.1]); ax.set_yticklabels(["2", "1", "0.3", "0.1"])
     ax.minorticks_off()
     ax.tick_params(labelsize=24, colors=INK, pad=8)

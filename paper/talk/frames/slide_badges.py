@@ -26,12 +26,12 @@ GREY = "#9aa3ad"
 FILL = "#e9edf1"
 
 # view -> visit numbers (slide = zoom stop, as in the Prezi sidebar)
-VIEWS = {   # 11-29 numbering (option A): window coverage 4, resolution frame 5, Euclid split 6-8, PSF 9, lenses 10,
-    # super-resolution card 11 (the radio card, moved to the end of row 1)
-    "hero": [1, 31], "c0": [2, 8], "c10": [3, 7], "win": [4, 6, 29], "res": [5], "c2": [9], "c11": [10], "c1": [11],
-    "c3": [12], "c4": [13], "c5": [14], "c6": [15, 18], "c7": [16], "c12": [17], "c13": [19, 22],
-    "lens1": [20], "lens2": [21], "c8": [23, 28], "g1": [24], "g2": [25], "g3": [26], "g4": [27], "c9": [30],
-    "next": [32], "qr": [33], "close": [34],
+VIEWS = {   # 11-30 numbering: after the resolution frame the chart comes back with the Euclid dot (6), the camera
+    # zooms into the dot onto the Euclid card (7), then Euclid vs each survey (8), all areas nested (9), PSF 10
+    "hero": [1, 32], "c0": [2, 6], "c10": [3, 9], "win": [4, 8, 30], "res": [5], "euc": [7], "c2": [10], "c11": [11],
+    "c1": [12], "c3": [13], "c4": [14], "c5": [15], "c6": [16, 19], "c7": [17], "c12": [18], "c13": [20, 23],
+    "lens1": [21], "lens2": [22], "c8": [24, 29], "g1": [25], "g2": [26], "g3": [27], "g4": [28], "c9": [31],
+    "next": [33], "qr": [34], "close": [35],
 }
 
 H = 1.0          # pill height (inches, arbitrary: Prezi rescales)
@@ -85,12 +85,12 @@ def draw(pdf, visits, preview=None):
 def main():
     up = os.path.join(TALK, "prezi_upload")
     manifest = []
-    with PdfPages(os.path.join(up, "v26_badges.pdf")) as pdf:
+    with PdfPages(os.path.join(up, "v29_badges.pdf")) as pdf:
         for i, (view, visits) in enumerate(badges()):
             prev = os.path.join(os.environ["BADGE_PREVIEW"], f"badge_{i}.png") if os.environ.get("BADGE_PREVIEW") else None
             asp = draw(pdf, visits, prev)
             manifest.append({"page": i + 1, "view": view, "visits": visits, "aspect": round(asp, 4)})
-    with open(os.path.join(up, "v26_badges.json"), "w") as f:
+    with open(os.path.join(up, "v29_badges.json"), "w") as f:
         json.dump(manifest, f, indent=1)
     print(len(manifest), "badges")
 

@@ -159,6 +159,48 @@ def coverage_pairs():
         print("COV", s, canvas.size, flush=True)
 
 
+# ---------- all areas nested (11-29, user) ----------
+# One picture instead of five clicks: the DSS2 all-sky box with every survey's box nested inside it, largest first
+# (Pan-STARRS, Euclid, DES, Hubble, JWST), each filled with that survey's own image; Euclid's box in the deck teal.
+# Labels top-left inside the big boxes; Hubble and JWST (dots at this scale) labelled in the right margin.
+def nested():
+    NQ, W3, H3 = 1940, 4180, 2000
+    sq = Image.fromarray((np.load(os.path.join(AL.CACHE_DIR, "AL_cache_dss.npz"))["img"][::-1] * 255)
+                         .astype(np.uint8)).resize((NQ, NQ), Image.LANCZOS)
+    d = ImageDraw.Draw(sq)
+    lab = ImageFont.truetype(FONT, 66)
+    boxes = {}
+    for inst in ("ps1", "euclid", "ls", "hst", "jwst"):
+        n = max(2, int(round(AL.SIDE[inst] / AL.SIDE["dss"] * NQ)))
+        img = Image.fromarray((np.load(os.path.join(AL.CACHE_DIR, f"AL_cache_{inst}.npz"))["img"][::-1] * 255)
+                              .astype(np.uint8)).resize((n, n), Image.LANCZOS)
+        x0 = (NQ - n) // 2
+        sq.paste(img, (x0, x0))
+        boxes[inst] = (x0, n)
+    teal = (14, 140, 126)
+    for inst in ("dss", "ps1", "euclid", "ls", "hst", "jwst"):
+        x0, n = boxes.get(inst, (0, NQ))
+        col = (47, 212, 191) if inst == "euclid" else (235, 235, 235)
+        d.rectangle([x0, x0, x0 + n - 1, x0 + n - 1], outline=col, width=9 if inst == "euclid" else (5 if n > 40 else 2))
+        if n > 200:
+            d.text((x0 + 16, x0 + 12), f"{NAME[inst]}, {AREA[inst]}", font=lab, fill=col if inst == "euclid" else "white",
+                   stroke_width=5, stroke_fill="black")
+    canvas = Image.new("RGB", (W3, H3), "white")
+    x0, y0 = (W3 - NQ) // 2, (H3 - NQ) // 2
+    canvas.paste(sq, (x0, y0))
+    d = ImageDraw.Draw(canvas)
+    cx, cy = x0 + NQ // 2, y0 + NQ // 2
+    ink = (22, 32, 42)
+    for k, inst in enumerate(("hst", "jwst")):
+        ty = cy - 70 + 140 * k
+        tx = x0 + NQ + 60
+        d.line([(cx + 8, cy), (x0 + NQ - 30, ty)], fill=(235, 235, 235), width=3)
+        d.line([(x0 + NQ - 30, ty), (tx - 12, ty)], fill=ink, width=3)
+        d.text((tx, ty), f"{NAME[inst]}, {AREA[inst]}", font=lab, fill=ink, anchor="lm")
+    canvas.save(os.path.join(OUTD, "COV_nested.jpg"), quality=92)
+    print("COV_nested", canvas.size)
+
+
 if __name__ == "__main__":
     coverage_pairs()
     window_pairs()
