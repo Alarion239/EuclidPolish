@@ -16,7 +16,9 @@ elsewhere, so it costs no click.
 
 **Slide style.** Titles bold black; body text one size (380 canvas units), fragments without trailing periods;
 citations one smaller size; image labels Space Grotesk Bold, white with a black outline, top-left inside the image.
-Teal is the only accent (row numbers, "THIS.", Next, the super-resolution arrow).
+Teal (#0E8C7E) is the only accent (row numbers, "THIS.", the super-resolution arrow). Every card is a white tile
+(frames/card_tile.py), title slide, finale, Next and QR included; only zooms into a picture (window, lenses, JWST
+galaxies) fill the screen with the picture itself. Pictures are scaled to fill each card, leaving room for the words.
 
 **The canvas.** Four left-aligned rows, each on a light panel under one summary point; the title slide and a big QR code
 to the viewer sit on the right. The start view and the zoom-out at the end are the same frame: the summary.
@@ -108,7 +110,7 @@ flux: our training noise was too correlated." Right: "Very bright cores can get 
 bright." [76] → POLISHed: the holes in the brightest core (no outline).
 **[77] The title galaxy again.** "Remember this galaxy: the POLISHed one from the start." [78] → "And JWST, for comparison": Euclid, POLISHed and JWST side by side, one color stretch (no caption on the
 slide; say it). Let it sit.
-**[79] Next.** "POLISH all of Euclid DR1, then the full survey, with the same network. And super-resolve JWST: the
+**[79] Next.** Two pictures: a POLISHed DR1 lens and a JWST spiral. "POLISH all of Euclid DR1, then the full survey, with the same network. And super-resolve JWST: the
 same recipe with JWST's own PSF."
 **[80] The QR code.** "The viewer already runs on DR1: scan it. In my last minute, let me show it." Switch to the browser
 tab with the viewer open (Euclid DR1, model 271):

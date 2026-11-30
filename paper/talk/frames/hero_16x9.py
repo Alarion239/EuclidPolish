@@ -132,3 +132,43 @@ def pair(with_polished):
 
 save(pair(False), "OPEN_pair_from")
 save(pair(True), "OPEN_pair_full")
+
+# 11-29 (user): one background for the whole deck, white like the other cards; pictures fill the slide. White
+# versions of the opening pair, the title view (galaxy square on the right, the Prezi title text on the left, in
+# black) and the finale triptych. Ink #16202a, the deck's dark teal #0E8C7E (as the row numbers) for "THIS.".
+INK, DTEAL = (22, 32, 42), (14, 140, 126)
+LABW = ImageFont.truetype(BOLD, 70)
+
+
+def labelled(cube, name, label, side, nearest=False):
+    im = square(cube, name).resize((side, side), Image.NEAREST if nearest else Image.LANCZOS)
+    ImageDraw.Draw(im).text((28, 22), label, font=ImageFont.truetype(BOLD, int(0.075 * side)), fill="white",
+                            stroke_width=5, stroke_fill="black", anchor="la")
+    return im
+
+
+S2, G2 = 930, 200
+x0 = (OUTW - 2 * S2 - G2) // 2
+im = Image.new("RGB", (OUTW, OUTH), "white")
+d = ImageDraw.Draw(im)
+im.paste(labelled(lr, "euclid", "Euclid", S2, nearest=True), (x0, 70))
+im.paste(labelled(sr, "polished", "POLISHed", S2), (x0 + S2 + G2, 70))
+cap = 70 + S2 + 175
+d.text((x0 + S2 // 2, cap), "From this…", font=BIG, fill=INK, anchor="ms")
+w1, w2 = d.textlength("…to ", font=BIG), d.textlength("THIS.", font=HUGE)
+xx = x0 + S2 + G2 + S2 // 2 - (w1 + w2) / 2
+d.text((xx, cap), "…to ", font=BIG, fill=INK, anchor="ls")
+d.text((xx + w1, cap), "THIS.", font=HUGE, fill=DTEAL, anchor="ls")
+save(im, "OPEN_pair_white")
+
+ST = 1190                                       # title view: the POLISHed galaxy, right; text goes left
+im = Image.new("RGB", (OUTW, OUTH), "white")
+im.paste(labelled(sr, "polished", "POLISHed", ST), (OUTW - 80 - ST, (OUTH - ST) // 2))
+save(im, "TITLE_white")
+
+S3, G3 = 740, 60
+x0 = (OUTW - 3 * S3 - 2 * G3) // 2
+im = Image.new("RGB", (OUTW, OUTH), "white")
+for k, (cube, name, label) in enumerate(((lr, "euclid", "Euclid"), (sr, "polished", "POLISHed"), (jw, "jwst", "JWST"))):
+    im.paste(labelled(cube, name, label, S3, nearest=name == "euclid"), (x0 + k * (S3 + G3), (OUTH - S3) // 2))
+save(im, "TRI_white")

@@ -54,17 +54,21 @@ def show(a, side):
 
 
 FONT = os.path.join(TALK, "fonts", "SpaceGrotesk-Bold.ttf")
-S, GAP, M = 620, 190, 40                                  # panel side, gap (arrows), margin
-W = 2 * M + 4 * S + 3 * GAP
-H = M + S + 250
-TEAL, INK = (47, 212, 191), (22, 32, 42)
+# 11-29 (user: fill the slide): a 2 x 2 cycle instead of a strip, so the card's left two thirds are filled.
+# Forward model clockwise: Sky -> Blur -> Pixels -> Noise; the teal arrow back from Noise up to Sky, labelled on
+# the left. Dark teal #0E8C7E = the row numbers' teal (readable on white).
+S, G, LW = 680, 250, 430                                   # panel side, gap, label column
+X0, Y0 = LW + 150, 20
+W, H = X0 + 2 * S + G + 20, Y0 + 2 * S + G + 20
+TEAL, GREY = (14, 140, 126), (150, 158, 168)
 im = Image.new("RGB", (W, H), "white")
 d = ImageDraw.Draw(im)
-lab = ImageFont.truetype(FONT, int(0.09 * S))
-xs = [M + k * (S + GAP) for k in range(4)]
-for x0, (a, name) in zip(xs, ((sky, "Sky"), (blur, "Blur"), (pix, "Pixels"), (noise, "Noise"))):
-    im.paste(show(a, S), (x0, M))
-    d.text((x0 + 26, M + 20), name, font=lab, fill="white", stroke_width=5, stroke_fill="black")
+lab = ImageFont.truetype(FONT, int(0.085 * S))
+pos = {"Sky": (X0, Y0), "Blur": (X0 + S + G, Y0), "Pixels": (X0 + S + G, Y0 + S + G), "Noise": (X0, Y0 + S + G)}
+for (a, name) in ((sky, "Sky"), (blur, "Blur"), (pix, "Pixels"), (noise, "Noise")):
+    x, y = pos[name]
+    im.paste(show(a, S), (x, y))
+    d.text((x + 24, y + 18), name, font=lab, fill="white", stroke_width=5, stroke_fill="black")
 
 
 def arrow(x0, y0, x1, y1, col, w):
@@ -76,16 +80,18 @@ def arrow(x0, y0, x1, y1, col, w):
     d.polygon(pts, fill=col)
 
 
-for k in range(3):                                         # forward model: grey arrows between panels
-    arrow(xs[k] + S + 30, M + S // 2, xs[k + 1] - 30, M + S // 2, (150, 158, 168), 12)
-# super-resolution: teal arrow back, under the row, from Noise to Sky
-yb = M + S + 120
-x_noise, x_sky = xs[3] + S // 2, xs[0] + S // 2
-d.line([(x_noise, M + S + 25), (x_noise, yb)], fill=TEAL, width=16)
-d.line([(x_noise, yb), (x_sky, yb)], fill=TEAL, width=16)
-arrow(x_sky, yb, x_sky, M + S + 25, TEAL, 16)
-d.text(((x_noise + x_sky) // 2, yb + 40), "Super-resolution", font=ImageFont.truetype(FONT, int(0.11 * S)),
-       fill=TEAL, anchor="mt")
+c = S // 2
+arrow(X0 + S + 35, Y0 + c, X0 + S + G - 35, Y0 + c, GREY, 13)                       # Sky -> Blur
+arrow(X0 + S + G + c, Y0 + S + 35, X0 + S + G + c, Y0 + S + G - 35, GREY, 13)       # Blur -> Pixels
+arrow(X0 + S + G - 35, Y0 + S + G + c, X0 + S + 35, Y0 + S + G + c, GREY, 13)       # Pixels -> Noise
+xa = LW + 60                                                                          # Noise -> Sky, teal
+d.line([(X0 - 30, Y0 + S + G + c), (xa, Y0 + S + G + c)], fill=TEAL, width=17)
+d.line([(xa, Y0 + S + G + c), (xa, Y0 + c)], fill=TEAL, width=17)
+arrow(xa, Y0 + c, X0 - 30, Y0 + c, TEAL, 17)
+f2 = ImageFont.truetype(FONT, int(0.105 * S))
+ym = Y0 + S + G // 2
+d.text((xa - 40, ym - 8), "Super-", font=f2, fill=TEAL, anchor="rs")
+d.text((xa - 40, ym + 8), "resolution", font=f2, fill=TEAL, anchor="rt")
 out = os.path.join(TALK, "prezi_upload", "SUPERRES_diagram.jpg")
 im.save(out, quality=93)
 print(out, im.size)

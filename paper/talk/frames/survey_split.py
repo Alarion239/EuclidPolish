@@ -70,8 +70,11 @@ def half(inst, ra=None, dec=None, fw=FW, fh=FH):
     return im.resize(size, Image.LANCZOS if inst in ("hst", "jwst") else Image.NEAREST)
 
 
-def label(d, xy, text, size, anchor="la"):
+def label(d, xy, text, size, anchor="la", ink=False):
     f = ImageFont.truetype(FONT, size)
+    if ink:                                   # on the white card: plain ink, no outline
+        d.text(xy, text, font=f, fill=(22, 32, 42), anchor=anchor)
+        return
     d.text(xy, text, font=f, fill="white", stroke_width=max(2, size // 12), stroke_fill="black", anchor=anchor)
 
 
@@ -145,13 +148,13 @@ def coverage_pairs():
         sq.paste(eu.crop((0, 0, SQ // 2, SQ)), (0, 0))
         d = ImageDraw.Draw(sq)
         d.line([(SQ // 2, 0), (SQ // 2, SQ)], fill=(255, 255, 255), width=6)
-        canvas = Image.new("RGB", (W2, H2), "black")   # black: the zoom window's layers sit over the margins
-        canvas.paste(sq, (x0, y0))
+        canvas = Image.new("RGB", (W2, H2), "white")   # 11-29: white like every card (the window layers fall
+        canvas.paste(sq, (x0, y0))                     # inside the dark square, so no speck shows)
         d = ImageDraw.Draw(canvas)
-        label(d, (x0 - 50, y0 + 10), "Euclid", LAB, anchor="ra")
-        label(d, (x0 - 50, y0 + 10 + int(1.25 * LAB)), AREA["euclid"], LAB, anchor="ra")
-        label(d, (x0 + SQ + 50, y0 + 10), NAME[s], LAB, anchor="la")
-        label(d, (x0 + SQ + 50, y0 + 10 + int(1.25 * LAB)), AREA[s], LAB, anchor="la")
+        label(d, (x0 - 50, y0 + 10), "Euclid", LAB, anchor="ra", ink=True)
+        label(d, (x0 - 50, y0 + 10 + int(1.25 * LAB)), AREA["euclid"], LAB, anchor="ra", ink=True)
+        label(d, (x0 + SQ + 50, y0 + 10), NAME[s], LAB, anchor="la", ink=True)
+        label(d, (x0 + SQ + 50, y0 + 10 + int(1.25 * LAB)), AREA[s], LAB, anchor="la", ink=True)
         canvas.save(os.path.join(OUTD, f"COV_{s}.jpg"), quality=92)
         print("COV", s, canvas.size, flush=True)
 
