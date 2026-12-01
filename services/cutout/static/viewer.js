@@ -86,8 +86,8 @@ const CACHE_BLOCKS = 48;
 // from scratch (user's choice 2026-12-01).
 const MODEL_FILE = "static/m285.onnx";
 const D2R = Math.PI / 180;
-// Touch screens: a wider grab zone around the swipe divider.
-const COARSE = matchMedia("(pointer: coarse)").matches;
+// Blink mode: Euclid and POLISH alternate in place every BLINK_MS.
+const BLINK_MS = 1000;
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("view");
@@ -99,11 +99,10 @@ const state = {
   tile: null,            // {id, width, height, wcs, bands}
   cx: 0, cy: 0,          // view centre, tile LR pixel coordinates (0-based, float)
   zoom: 1,               // screen CSS px per SR pixel
-  mode: "swipe",         // swipe | lr | sr
-  divider: 0.5,          // swipe divider, fraction of the canvas width
+  mode: "blink",         // blink (alternate) | lr | sr
   colour: "colour",      // default: the console's "vivid" balance (user, 2026-12-01)
   white: 3e5,            // VIS-equivalent white level, e⁻ per LR pixel (default: the slider's lowest)
-  blink: false,
+  blinkSr: false,        // blink mode: POLISH is the image shown now
   hover: null,
 };
 const blocks = new Map();      // key → block
@@ -723,11 +722,8 @@ function draw() {
   pumpFetches();
   evict();
 
-  // Swipe: Euclid left of the divider, POLISH right. Otherwise one image fills
-  // the view; B (blink) swaps it for the other.
-  const swipe = state.mode === "swipe";
-  const split = swipe ? state.divider * w : w;
-  const fullKind = (state.mode === "lr") !== state.blink ? "lr" : "sr";
+  // One image fills the view: Euclid, POLISH, or (blink) the two in turn.
+  const kind = state.mode === "blink" ? (state.blinkSr ? "sr" : "lr") : state.mode;
   ctx.imageSmoothingEnabled = false;
   // Block edges snapped to device pixels, shared by neighbours: no hairline seams.
   const snap = (v) => Math.round(v * dpr) / dpr;
@@ -735,31 +731,20 @@ function draw() {
     const [ax, ay] = toScreen(blk.i * B, (blk.j + 1) * B);
     const [bx] = toScreen((blk.i + 1) * B, blk.j * B);
     const sx = snap(ax), sy = snap(ay), size = snap(bx) - sx;
-    const sr = blockCanvas(blk, "sr");
-    const left = swipe || fullKind === "lr" ? blockCanvas(blk, "lr") : sr;
-    drawClipped(left, sx, sy, size, 0, split);
-    if (swipe) drawClipped(sr, sx, sy, size, split, w);
-    if (!left && sx < split) placeholder(blk, sx, sy, size, 0, split);
-    if (swipe && !sr && sx + size > split) placeholder(blk, sx, sy, size, split, w);
+    const img = blockCanvas(blk, kind);
+    drawClipped(img, sx, sy, size, 0, w);
+    if (!img) {
+      // POLISH not ready yet: in blink, keep Euclid under the placeholder text so
+      // the view doesn't flash empty.
+      if (kind === "sr") drawClipped(blockCanvas(blk, "lr"), sx, sy, size, 0, w);
+      placeholder(blk, sx, sy, size, 0, w);
+    }
   }
 
-  if (state.mode === "swipe") {
-    const knob = COARSE ? 16 : 9;
-    ctx.fillStyle = "rgba(255,255,255,.85)";
-    ctx.fillRect(split - 1, 0, 2, h);
-    ctx.beginPath(); ctx.arc(split, h / 2, knob, 0, 2 * Math.PI); ctx.fill();
-    ctx.fillStyle = "#0b0d10"; ctx.font = `${COARSE ? 16 : 12}px system-ui`; ctx.textAlign = "center";
-    ctx.fillText("⇔", split, h / 2 + (COARSE ? 5 : 4));
-  }
-  ctx.font = "600 12px system-ui"; ctx.textAlign = "left";
-  const polish = "POLISH 0.05″";
-  const labels = swipe ? [["EUCLID 0.1″", 12, "#e6e8eb"], [polish, split + 12, "#f2c14e"]]
-    : [[fullKind === "lr" ? "EUCLID 0.1″" : polish, 12, fullKind === "lr" ? "#e6e8eb" : "#f2c14e"]];
-  for (const [text, x, colour] of labels) {
-    if (x > w - 40) continue;
-    ctx.fillStyle = "rgba(11,13,16,.7)"; ctx.fillRect(x - 6, 8, ctx.measureText(text).width + 12, 20);
-    ctx.fillStyle = colour; ctx.fillText(text, x, 22);
-  }
+  ctx.font = "600 13px system-ui"; ctx.textAlign = "left";
+  const [text, colour] = kind === "lr" ? ["EUCLID 0.1″", "#e6e8eb"] : ["POLISH 0.05″", "#f2c14e"];
+  ctx.fillStyle = "rgba(11,13,16,.7)"; ctx.fillRect(6, 8, ctx.measureText(text).width + 12, 22);
+  ctx.fillStyle = colour; ctx.fillText(text, 12, 23);
   drawScaleBar(w, h);
   updateHud();
   updateStatus(visible);
@@ -965,18 +950,14 @@ function bindUi() {
   $("about").addEventListener("click", (e) => { if (e.target.id === "about-close") $("about").classList.remove("show"); });
   $("more").addEventListener("click", () => { $("controls").classList.toggle("show"); $("about").classList.remove("show"); });
 
-  // Pointers: one drags (the view, or the swipe divider near it); two pinch-zoom
-  // and pan around their midpoint; a double tap zooms in ×2 there.
+  // Pointers: one drags the view; two pinch-zoom and pan around their midpoint;
+  // a double tap zooms in ×2 there.
   const pointers = new Map();
   let drag = null, pinch = null, lastTap = null, tapZoomed = -1e9;
   // Event position in canvas CSS pixels (clientX/Y against the canvas box:
   // offsetX/Y is unreliable across browsers and with page zoom).
   const pos = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const grab = COARSE ? 28 : 14;
-  const startDrag = (x, y) => {
-    const nearDivider = state.mode === "swipe" && Math.abs(x - state.divider * canvas.clientWidth) < grab;
-    drag = { x, y, cx: state.cx, cy: state.cy, divider: nearDivider, moved: false };
-  };
+  const startDrag = (x, y) => { drag = { x, y, cx: state.cx, cy: state.cy, moved: false }; };
   const pinchGeom = () => {
     const [a, b] = [...pointers.values()];
     return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 };
@@ -1002,8 +983,6 @@ function bindUi() {
       state.zoom = Math.min(8, z);
       const [x, y] = fromScreen(g.mx, g.my);       // keep the pinched sky point under the fingers
       state.cx += pinch.anchor[0] - x; state.cy += pinch.anchor[1] - y;
-    } else if (drag && drag.divider) {
-      state.divider = Math.max(0, Math.min(1, pos(e)[0] / canvas.clientWidth));
     } else if (drag) {
       const k = lrPerScreenPx(), [x, y] = pos(e);
       if (Math.hypot(x - drag.x, y - drag.y) > 6) drag.moved = true;
@@ -1022,7 +1001,7 @@ function bindUi() {
       if (rest) startDrag(rest[0], rest[1]);
       return;
     }
-    if (drag && !drag.divider) {
+    if (drag) {
       if (drag.moved) endGesture();
       else if (e.pointerType !== "mouse") {        // a tap: two within 300 ms zoom in
         const now = performance.now(), [x, y] = pos(e);
@@ -1049,18 +1028,28 @@ function bindUi() {
   }, { passive: false });
   window.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT" || state.view !== "detail") return;
-    if (e.key === "1") setMode("swipe");
+    if (e.key === "1" || e.key === "b" || e.key === "B") setMode("blink");
     else if (e.key === "2") setMode("lr");
     else if (e.key === "3") setMode("sr");
-    else if (e.key === "b" || e.key === "B") { state.blink = !state.blink; schedule(); }
     else if (e.key === "+" || e.key === "=") setZoom(state.zoom * 2);
     else if (e.key === "-") setZoom(state.zoom / 2);
   });
   window.addEventListener("resize", schedule);
 }
 
+let blinkTimer = null;
 function setMode(mode) {
-  state.mode = mode; state.blink = false;
+  state.mode = mode;
+  clearInterval(blinkTimer);
+  blinkTimer = null;
+  if (mode === "blink") {
+    state.blinkSr = true;               // start on POLISH
+    blinkTimer = setInterval(() => {
+      if (state.view !== "detail" || document.hidden) return;
+      state.blinkSr = !state.blinkSr;
+      schedule();
+    }, BLINK_MS);
+  }
   if (state.view === "detail") ensureModel();
   document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
   schedule();
@@ -1075,6 +1064,7 @@ function medianTile() {
 
 async function main() {
   bindUi();
+  setMode(state.mode);                  // starts the blink
   setView("map");
   const hash = new URLSearchParams(location.hash.slice(1));
   state.release = RELEASES[hash.get("rel")] ? hash.get("rel") : "q1";

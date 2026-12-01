@@ -20,7 +20,7 @@ The same service serves the viewer at `/` ([static/](static/)): the page
 fetches 320² blocks (256² kept + 32 px margins), runs member 285 (3M steps,
 from scratch) on them with ONNX Runtime Web 1.31.1 (WebGPU, else multi-threaded
 WebAssembly; the page is cross-origin isolated for that), and shows Euclid
-against POLISH with a swipe divider. It runs that one model, with no model
+against POLISH, blinking between the two (or holding one). It runs that one model, with no model
 choice and no TTA; on phones it pinch-zooms, double-tap zooms in and keeps the
 display settings in a ⋯ menu. `static/m285.onnx` comes from `scripts/export_onnx.py`,
 and `static/selftest.bin` from `scripts/viewer_selftest.py` (rebuild it with every new

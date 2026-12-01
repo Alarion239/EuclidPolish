@@ -116,7 +116,7 @@
   <div class="group detail-only detail-bar">
     <button id="tomap" title="Back to the map (or zoom out)">← Map</button>
     <div class="seg" role="group" aria-label="Compare">
-      <button data-mode="swipe" class="on" title="Drag the divider (1)">Swipe</button>
+      <button data-mode="blink" class="on" title="Euclid and POLISH in turn, every second (1 or B)">Blink</button>
       <button data-mode="lr" title="Euclid only (2)">Euclid</button>
       <button data-mode="sr" title="POLISH only (3)">POLISH</button>
     </div>
@@ -146,9 +146,9 @@
     <p><b>What is this?</b> Euclid MER images (Q1 or DR1; 0.1″ pixels, VIS + NISP Y/J/H) fetched as you pan, and
       super-resolved to 0.05″ pixels by the POLISH model running on your own GPU (WebGPU) or CPU.</p>
     <p><b>Use:</b> browse the map (Euclid's own pre-rendered HiPS, no model). Zoom in until a screen pixel
-      is a Euclid pixel (0.1″) and the page switches to live data: drag the divider to compare. On a phone,
-      pinch to zoom and double-tap to zoom in; on a computer, keys 1/2/3 switch views and B blinks. Zoom out
-      to go back to the map.</p>
+      is a Euclid pixel (0.1″) and the page switches to live data. <b>Blink</b> shows Euclid and POLISH
+      in turn every second; <b>Euclid</b> or <b>POLISH</b> holds one. On a phone, pinch to zoom and
+      double-tap to zoom in; on a computer, keys 1/2/3 switch views. Zoom out to go back to the map.</p>
     <p><b>Model:</b> POLISH member 285 (Dec 2026), trained from scratch for 3M steps on simulated Euclid
       fields. It keeps smooth galaxy disks intact, removes most star diffraction spikes but keeps about half
       of the smooth star halos, and can leave small holes in the very brightest, saturated cores.</p>
