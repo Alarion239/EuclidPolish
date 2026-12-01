@@ -6,6 +6,12 @@ The browser super-resolves every block itself. When the same viewer block (a
 background (ONNX Runtime, CPU) and keeps the result on disk; from then on
 ``GET /v1/sr`` serves it and the browser skips its own inference.
 
+The server also starts a block (``wants`` + ``start``) when it sees a repeat in a
+way every worker process can tell: a viewer block already in its cutout cache is
+fetched again, or ``/v1/sr`` misses on one (the case behind a CDN, which answers
+repeat cutouts itself). The model runs on one background thread per process at
+a lowered priority (nice +10), so it only takes CPU the cutout requests leave.
+
 What is stored is exactly what the browser would compute: the model's output
 on the block's asinh features (``features``, the same as ``superResolve`` in
 static/viewer.js and ``scripts/viewer_selftest.py``), cropped to the kept 512²
@@ -14,8 +20,9 @@ significant digits, float32's range: display precision, and half the bytes).
 The browser masks NaN input pixels itself, as for its own results.
 
 Entries live under ``<dir>/<model id>/<release>/<tile>/<x0>_<y0>.sr`` (model
-id = the ONNX file's hash, so a new model starts a fresh cache); the oldest
-entries are deleted beyond ``max_bytes``. Hit counts are in memory only.
+id = the ONNX file's hash, so a new model starts a fresh cache) in a
+``disk_cache.DiskCache`` the worker processes share; the least recently used
+entries are deleted beyond ``max_bytes``. Hit counts are in memory, per process.
 
 SR frame (``application/x-euclid-sr``)::
 
@@ -29,6 +36,7 @@ SR frame (``application/x-euclid-sr``)::
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -40,6 +48,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+from disk_cache import DiskCache
 
 try:                                   # the server runs without it (no cache)
     import onnxruntime as ort
@@ -52,6 +61,7 @@ KNEES = (1e-3, 1e-2, 1e-1, 1.0, 10.0, 100.0, 1e3, 1e4)    # viewer.js KNEES
 SR_MARGIN = 32                          # viewer.js M
 SR_BLOCK_SIZE = 256 + 2 * SR_MARGIN     # viewer.js N
 MAX_HIT_KEYS = 200_000
+CLAIM_S = 120                           # an older claim is a worker that died mid-run
 
 
 def features(electrons: np.ndarray) -> np.ndarray:
@@ -99,6 +109,9 @@ class OnnxRunner:
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = threads
         opts.inter_op_num_threads = 1
+        # Without the arena a worker holds ~110 MB instead of ~370 MB between runs
+        # (each run ~18% slower: it is a background job).
+        opts.enable_cpu_mem_arena = False
         self.session = ort.InferenceSession(str(model_path), opts, providers=["CPUExecutionProvider"])
         self.input = self.session.get_inputs()[0].name
         self.model_id = hashlib.sha256(model_path.read_bytes()).hexdigest()[:12]
@@ -110,6 +123,12 @@ class OnnxRunner:
         return np.ascontiguousarray(np.moveaxis(y[m:m + k, m:m + k], -1, 0), np.float32)
 
 
+def _lower_priority() -> None:
+    """Pool initializer: nice +10 for this thread (Linux: priority is per thread)."""
+    with contextlib.suppress(AttributeError, OSError):  # not Linux
+        os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 10)
+
+
 class SRCache:
     """Hit counting, background SR, and the on-disk store (see the module doc)."""
 
@@ -117,42 +136,59 @@ class SRCache:
                  workers: int = 1, max_pending: int = 64):
         self.runner = runner
         self.model_id = runner.model_id
-        self.dir = Path(root) / self.model_id
-        self.dir.mkdir(parents=True, exist_ok=True)
+        self.store = DiskCache(Path(root) / self.model_id, max_bytes, ".sr")
+        self.dir = self.store.dir
         self.min_hits, self.max_bytes, self.max_pending = min_hits, max_bytes, max_pending
         self.hits: OrderedDict[tuple, int] = OrderedDict()
         self.pending: set[tuple] = set()
-        self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="sr")
+        self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="sr",
+                                       initializer=_lower_priority)
         self.lock = threading.Lock()
         self.stats = {"computed": 0, "served": 0, "failed": 0, "dropped": 0, "evicted": 0}
         self.compute_s = 0.0
-        self.bytes = sum(p.stat().st_size for p in self.dir.rglob("*.sr"))
+
+    @property
+    def bytes(self) -> int:
+        return self.store.bytes
+
+    @staticmethod
+    def _rel(key: tuple) -> str:
+        release, tile, x0, y0 = key
+        return f"{release}/{tile}/{x0}_{y0}"
 
     def path(self, key: tuple) -> Path:
-        release, tile, x0, y0 = key
-        return self.dir / release / tile / f"{x0}_{y0}.sr"
+        return self.store.path(self._rel(key))
 
     def get(self, key: tuple) -> bytes | None:
-        p = self.path(key)
-        try:
-            body = p.read_bytes()
-        except FileNotFoundError:
-            return None
-        os.utime(p)                                    # recently used: evicted last
-        self.stats["served"] += 1
+        body = self.store.get(self._rel(key))
+        if body is not None:
+            self.stats["served"] += 1
         return body
 
-    def note(self, key: tuple, electrons: np.ndarray) -> bool:
+    def note(self, key: tuple, electrons: np.ndarray, *, at_least: int = 0) -> bool:
         """Count one fetch of a viewer block; at ``min_hits`` start its SR in the
-        background (with the electrons already in hand). True if it started."""
-        n = self.hits.pop(key, 0) + 1
+        background (with the electrons already in hand). True if it started.
+        ``at_least``: what the count is known to be at least (2 for a block that
+        is already in the cutout cache, whichever worker fetched it)."""
+        n = max(self.hits.pop(key, 0) + 1, at_least)
         self.hits[key] = n
         while len(self.hits) > MAX_HIT_KEYS:
             self.hits.popitem(last=False)
-        if n < self.min_hits or key in self.pending or self.path(key).exists():
+        return n >= self.min_hits and self.wants(key) and self.start(key, electrons)
+
+    def wants(self, key: tuple) -> bool:
+        """Neither cached nor being computed in this process."""
+        return key not in self.pending and not self.store.has(self._rel(key))
+
+    def start(self, key: tuple, electrons: np.ndarray) -> bool:
+        """Super-resolve ``key`` in the background unless it is already under way or too
+        many blocks are queued. True if it started."""
+        if key in self.pending:
             return False
         if len(self.pending) >= self.max_pending:
             self.stats["dropped"] += 1
+            return False
+        if not self._claim(key):                       # another worker is on it
             return False
         self.pending.add(key)
         loop = asyncio.get_running_loop()
@@ -160,12 +196,40 @@ class SRCache:
         fut.add_done_callback(lambda f, k=key: self._done(k, f))
         return True
 
+    def _claim_path(self, key: tuple) -> Path:
+        return self.path(key).with_suffix(".claim")
+
+    def _claim(self, key: tuple) -> bool:
+        """Take ``key`` for this process: a file created with O_EXCL next to its entry,
+        so that workers sharing the directory do not compute one block twice. A claim
+        older than ``CLAIM_S`` belonged to a worker that died, and is taken over."""
+        p = self._claim_path(key)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        for _ in range(2):
+            try:
+                os.close(os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return True
+            except FileExistsError:
+                try:
+                    if time.time() - p.stat().st_mtime < CLAIM_S:
+                        return False
+                    p.unlink()
+                except FileNotFoundError:              # released meanwhile: try again
+                    pass
+        return False
+
     def _done(self, key: tuple, fut) -> None:
         self.pending.discard(key)
         if fut.exception() is not None:
             self.stats["failed"] += 1
 
     def _compute(self, key: tuple, electrons: np.ndarray) -> None:
+        try:
+            self._run(key, electrons)
+        finally:
+            self._claim_path(key).unlink(missing_ok=True)
+
+    def _run(self, key: tuple, electrons: np.ndarray) -> None:
         t0 = time.perf_counter()
         sr = self.runner(electrons)
         dt = time.perf_counter() - t0
@@ -173,30 +237,11 @@ class SRCache:
                 "x0": key[2], "y0": key[3], "size": SR_BLOCK_SIZE, "margin": SR_MARGIN,
                 "shape": list(sr.shape), "dtype": "bfloat16", "order": "band,row,col",
                 "units": "electrons per SR pixel"}
-        body = encode_sr(meta, to_bfloat16_bits(sr))
-        p = self.path(key)
-        p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_suffix(f".tmp{threading.get_ident()}")
-        tmp.write_bytes(body)
-        os.replace(tmp, p)                             # readers never see a partial file
+        evicted = self.store.put(self._rel(key), encode_sr(meta, to_bfloat16_bits(sr)))
         with self.lock:
-            self.bytes += len(body)
             self.stats["computed"] += 1
+            self.stats["evicted"] += evicted
             self.compute_s += dt
-            if self.bytes > self.max_bytes:
-                self._evict()
-
-    def _evict(self) -> None:
-        """Delete the least recently used entries down to 90% of the budget."""
-        files = sorted(self.dir.rglob("*.sr"), key=lambda q: q.stat().st_mtime)
-        target = 0.9 * self.max_bytes
-        for q in files:
-            if self.bytes <= target:
-                break
-            size = q.stat().st_size
-            q.unlink(missing_ok=True)
-            self.bytes -= size
-            self.stats["evicted"] += 1
 
     def describe(self) -> dict:
         done = self.stats["computed"]

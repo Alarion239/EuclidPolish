@@ -55,10 +55,40 @@ tile's headers are cached; the first block of a tile ~0.85 s). Optional:
 Checked 2026-11-18, locally and on Railway: a 321² VIS cutout is bit-identical to IRSA's cutout
 service. Tests: `tests/test_cutout_service.py` (fake bucket, synthetic FITS).
 
+**Capacity, workers and caching** (2026-12-01). One server process handles ~5.5 viewer
+blocks a second whatever the load: it is CPU-bound on its event loop (1,280 range reads per
+block), so with 16 blocks in flight each takes ~3 s. `python cutout_server.py` therefore
+starts `WORKERS` processes on the same port (`SO_REUSEPORT`; default: the container's CPUs
+read from its cgroup quota, at most 4) and restarts any that exits; `/health` names the
+worker that answered. `S3_CONCURRENCY` is per worker. Measured locally against a fake bucket
+with S3's ~25 ms latency (2.1 GHz Xeon): 5.9 blocks/s with one worker, 11.3 with two.
+
+- *Cutout cache*: every cutout is kept on disk (`CUTOUT_CACHE_DIR`, default
+  `/tmp/polish-cutouts`, `CUTOUT_CACHE_MAX_GB` 2, least recently used out; `CUTOUT_CACHE=off`
+  disables it), shared by the workers. A repeat is served from disk (570–810 blocks/s
+  locally, `Server-Timing: cache`), and simultaneous requests for one window in a worker
+  share one bucket read.
+- *CDN*: cutouts (and SR hits) are `immutable` for a year, so a CDN answers repeats without
+  reaching the server. Everything else that sets no `Cache-Control` of its own, and every
+  error, is sent `no-store`, so the CDN never keeps a 502 or `/health`; the page and its
+  scripts are `no-cache`. Railway's CDN (March 2026) honours the origin's `Cache-Control` and
+  keys on the full URL with its query string. To turn it on: the service's Networking settings
+  → enable the CDN on the public domain, with purge on deploy on (`railway cdn update` changes
+  the settings later). To check it: reload an area of the viewer and look at a `v1/cutout`
+  response in the browser's network panel for the CDN's cache HIT.
+- *Throttling*: S3 answers "SlowDown" (503) past ~5,500 reads/s on a prefix (one tile); the
+  server retries five times with jittered backoff (~6 s), and the page fetches a failed
+  block again after 2 s and 4 s before showing "fetch failed".
+
 **Server-side SR cache** ([sr_cache.py](sr_cache.py)): when the same viewer block
 (320² cutout) has been fetched twice (`SR_CACHE_MIN_HITS`), the server runs the same
 ONNX model on it in the background (ONNX Runtime, CPU) and stores the kept 512²
-result as bfloat16 (2 MB, ≤0.4% from the browser's own result). The page asks
+result as bfloat16 (2 MB, ≤0.4% from the browser's own result). A block already in the
+cutout cache counts as a repeat in every worker, and so does a `/v1/sr` miss on one: behind
+a CDN, the second fetch of a cutout never reaches the server. Each worker runs the model on
+one thread at nice +10 (`SR_THREADS`), so it only takes CPU the cutout requests leave
+(~0.9 s per block on an idle core), and a claim file next to the entry keeps two workers
+from computing the same block. The page asks
 `/v1/sr` alongside each cutout and skips its own inference on a hit; `/v1/sr/info`
 shows the model id and cache statistics. Entries live in `SR_CACHE_DIR`
 (default `/tmp/polish-sr`: kept until the next deploy or restart; a mounted Railway

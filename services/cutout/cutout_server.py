@@ -12,7 +12,7 @@ of one cutout in a single response.
 Endpoints
 ---------
 ``GET /health``
-    Liveness check.
+    Liveness check, with the answering worker process and its cutout-cache counts.
 Every data endpoint takes ``release=q1|dr1`` (default ``q1``).
 
 ``GET /v1/tiles?release=…``
@@ -42,34 +42,62 @@ converts to electrons over the stack the way ``euclid_polish.photometry``
 does, ``10^((sim_zeropoint_e − MAGZERO)/2.5)``; ``SIM_ZEROPOINT_E`` below is
 pinned to ``euclid_polish.config`` by ``tests/test_cutout_service.py``.
 
+Capacity and caching
+--------------------
+One Python process handles ~5 viewer blocks a second (1,280 range reads each):
+it is CPU-bound on its event loop. ``python cutout_server.py`` therefore starts
+``WORKERS`` copies of the server on the same port (``SO_REUSEPORT``: the kernel
+spreads connections across them) and restarts any that exits.
+
+Cutouts are cached on disk (``CUTOUT_CACHE_DIR``, shared by the workers), so a
+window fetched once is served again without touching the bucket, and
+simultaneous requests for one window in a worker share a single fetch. Their
+responses are ``immutable`` for a year, so a CDN in front (Railway's honours the
+origin's ``Cache-Control``, query string included in the key) serves repeats
+without reaching the server at all. Every response that sets no
+``Cache-Control`` of its own, and every error, is sent ``no-store``, so a CDN
+never keeps a transient 502 or ``/health``.
+
 Configuration (environment)
 ---------------------------
 ``PORT``                port to listen on (Railway sets it; default 8080)
+``WORKERS``             server processes (default: the container's CPUs, at most 4)
 ``EUCLID_BUCKET_URL``   one bucket base URL for every release (tests; default: IRSA's)
 ``ALLOWED_ORIGINS``     comma-separated CORS origins (default ``*``)
-``S3_CONCURRENCY``      simultaneous range requests to the bucket (default 64)
+``S3_CONCURRENCY``      simultaneous range requests to the bucket, per worker (default 64)
 ``MAX_CUTOUT``          largest allowed window side in pixels (default 1024)
+``CUTOUT_CACHE``        ``off`` disables the cutout cache (default on)
+``CUTOUT_CACHE_DIR``    where cached cutouts live (default /tmp/polish-cutouts)
+``CUTOUT_CACHE_MAX_GB`` its disk budget, least recently used entries go first (2)
 ``SR_CACHE``            ``off`` disables the server-side SR cache (default on when
                         onnxruntime is installed; see sr_cache.py)
 ``SR_CACHE_DIR``        where cached SR blocks live (default /tmp/polish-sr; a mounted
                         volume keeps them across deploys)
 ``SR_CACHE_MIN_HITS``   fetches of a viewer block before the server super-resolves it (2)
 ``SR_CACHE_MAX_GB``     disk budget, least recently used entries go first (5)
-``SR_THREADS``          CPU threads for the server's model runs (default: all)
+``SR_THREADS``          CPU threads for each worker's model runs (default: the
+                        container's CPUs with one worker, else 1)
 
 ``GET /v1/sr?release=…&tile=…&x0=…&y0=…&m=<model id>``
     The block's super-resolution if the server has it (sr_cache.py frame),
-    else 404. ``GET /v1/sr/info`` gives the model id and cache statistics.
+    else 404 (``no-store``). A miss on a block whose cutout is already cached is
+    a repeat view, and starts its SR: behind a CDN the only sign of one.
+    ``GET /v1/sr/info`` gives the model id and cache statistics.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import math
 import os
+import random
 import re
+import signal
 import struct
+import subprocess
+import sys
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
@@ -78,9 +106,9 @@ from xml.etree import ElementTree
 
 import aiohttp
 import numpy as np
-from aiohttp import web
-
 import sr_cache
+from aiohttp import web
+from disk_cache import DiskCache
 
 # Each release: its IRSA bucket and the key prefix of its MER tiles.
 RELEASES: dict[str, dict[str, str]] = {
@@ -120,8 +148,8 @@ WCS_KEYS = ("CTYPE1", "CTYPE2", "CRVAL1", "CRVAL2", "CRPIX1", "CRPIX2",
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 INDEX_DIR = Path(__file__).resolve().parent / "index"
 RETRY_STATUS = (500, 502, 503, 504)
-RETRIES = 3
-RETRY_BASE_S = 0.2
+RETRIES = 5
+RETRY_BASE_S = 0.2              # doubled per retry, jittered ×0.5–1.5: ~6 s over five retries
 TILE_RE = re.compile(r"^\d{6,12}$")
 S3_NS = "{http://s3.amazonaws.com/doc/2006-03-01/}"
 
@@ -207,14 +235,15 @@ class Bucket:
         self._tile_locks: dict[str, asyncio.Lock] = {}
 
     async def _get(self, url: str, what: str, **kwargs) -> tuple[int, bytes]:
-        """GET with retries on S3's transient 500/503 ("SlowDown") answers."""
+        """GET with retries on S3's transient 500/503 ("SlowDown") answers. The
+        jitter keeps the rows of a throttled block from retrying in lockstep."""
         for attempt in range(RETRIES + 1):
             async with self.limit, self.session.get(url, **kwargs) as resp:
                 if resp.status not in RETRY_STATUS or attempt == RETRIES:
                     if resp.status >= 400:
                         raise UpstreamError(f"{what}: HTTP {resp.status}")
                     return resp.status, await resp.read()
-            await asyncio.sleep(RETRY_BASE_S * 4 ** attempt)
+            await asyncio.sleep(RETRY_BASE_S * 2 ** attempt * (0.5 + random.random()))
         raise AssertionError("unreachable")
 
     async def read(self, key: str, start: int, length: int) -> bytes:
@@ -344,6 +373,9 @@ BUCKETS = web.AppKey("buckets", dict)
 INDEXES = web.AppKey("indexes", dict)
 MAX_CUTOUT = web.AppKey("max_cutout", int)
 SR_CACHE = web.AppKey("sr_cache", object)
+CUTOUT_CACHE = web.AppKey("cutout_cache", object)
+CUTOUT_STATS = web.AppKey("cutout_stats", dict)
+INFLIGHT = web.AppKey("inflight", dict)
 MODEL_FILE = STATIC_DIR / "m285.onnx"
 
 
@@ -398,8 +430,11 @@ async def _tile_images(request: web.Request, release: str, tile: str) -> dict[st
         raise web.HTTPBadGateway(text=f"bucket error: {exc}") from None
 
 
-async def health(_request: web.Request) -> web.Response:
-    return web.json_response({"ok": True})
+async def health(request: web.Request) -> web.Response:
+    return web.json_response({"ok": True, "pid": os.getpid(),
+                              "worker": int(os.environ.get("WORKER_INDEX", "0")),
+                              "workers": int(os.environ.get("WORKER_TOTAL", "1")),
+                              "cutouts": request.app[CUTOUT_STATS]})
 
 
 async def tile_index(request: web.Request) -> web.Response:
@@ -425,31 +460,29 @@ async def tile_info(request: web.Request) -> web.Response:
     )
 
 
-async def cutout(request: web.Request) -> web.Response:
-    release = _release_param(request)
-    tile = _tile_param(request.query.get("tile", ""))
-    size = request.query.get("size")
-    x0, y0 = _int_param(request, "x0"), _int_param(request, "y0")
-    w = _int_param(request, "w", int(size) if size and size.isdigit() else None)
-    h = _int_param(request, "h", w)
-    limit = request.app[MAX_CUTOUT]
-    if not (1 <= w <= limit and 1 <= h <= limit):
-        raise web.HTTPBadRequest(text=f"w and h must be 1..{limit}")
-    images = await _tile_images(request, release, tile)
+def _cutout_rel(release: str, tile: str, x0: int, y0: int, w: int, h: int) -> str:
+    """A cutout's name in the cutout cache."""
+    return f"{release}/{tile}/{x0}_{y0}_{w}x{h}"
+
+
+def _frame_electrons(body: bytes) -> np.ndarray:
+    """The (4, h, w) electrons of a cutout frame: its ADU/s times each band's ``to_electrons``."""
+    meta, cube = decode_frame(body)
+    factors = np.array([b["to_electrons"] for b in meta["bands"]], np.float32)
+    return cube * factors[:, None, None]
+
+
+async def _fetch_frame(app: web.Application, images: dict[str, BandImage],
+                       key: tuple) -> tuple[bytes, np.ndarray | None]:
+    """Read one window from the bucket and encode it (stored in the cutout cache):
+    the frame, and its electrons for a viewer block (else None)."""
+    release, tile, x0, y0, w, h = key
     first = images[BANDS[0][0]]
-    if not (-w < x0 < first.width and -h < y0 < first.height):
-        raise web.HTTPBadRequest(text="window does not overlap the tile")
     t0 = time.perf_counter()
-    try:
-        planes = await asyncio.gather(*(request.app[BUCKETS][release].window(images[b], x0, y0, w, h)
-                                        for b, _, _ in BANDS))
-    except (TimeoutError, UpstreamError, aiohttp.ClientError) as exc:
-        raise web.HTTPBadGateway(text=f"bucket error: {exc}") from None
+    planes = await asyncio.gather(*(app[BUCKETS][release].window(images[b], x0, y0, w, h)
+                                    for b, _, _ in BANDS))
     fetch_ms = round(1000 * (time.perf_counter() - t0), 1)
-    cache = request.app[SR_CACHE]
-    if cache is not None and w == h == sr_cache.SR_BLOCK_SIZE:   # a viewer block
-        factors = np.array([images[b].to_electrons for b, _, _ in BANDS], np.float32)
-        cache.note((release, tile, x0, y0), np.stack(planes) * factors[:, None, None])
+    cube = np.stack(planes)
     meta = {
         "format": 1, "release": release, "dataset": first.dataset, "deep": first.deep, "tile": tile,
         "x0": x0, "y0": y0, "w": w, "h": h,
@@ -461,11 +494,84 @@ async def cutout(request: web.Request) -> web.Response:
                 "CRPIX2": first.wcs.get("CRPIX2", 0) - y0},
         "fetch_ms": fetch_ms,
     }
+    body = encode_frame(meta, cube)
+    store = app[CUTOUT_CACHE]
+    if store is not None:
+        try:
+            await asyncio.to_thread(store.put, _cutout_rel(*key), body)
+        except OSError as exc:                         # a full disk must not fail the request
+            logging.getLogger("aiohttp.server").warning("cutout cache: %s", exc)
+    if w == h == sr_cache.SR_BLOCK_SIZE:
+        factors = np.array([images[b].to_electrons for b, _, _ in BANDS], np.float32)
+        return body, cube * factors[:, None, None]
+    return body, None
+
+
+async def _fetched_cutout(request: web.Request, release: str, tile: str, x0: int, y0: int,
+                          w: int, h: int) -> tuple[bytes, np.ndarray | None]:
+    """The window read from the bucket (see ``_fetch_frame``). Requests for a window
+    that this worker is already reading wait for that read instead of starting another."""
+    app, key = request.app, (release, tile, x0, y0, w, h)
+    task = app[INFLIGHT].get(key)
+    if task is None:
+        images = await _tile_images(request, release, tile)
+        first = images[BANDS[0][0]]
+        if not (-w < x0 < first.width and -h < y0 < first.height):
+            raise web.HTTPBadRequest(text="window does not overlap the tile")
+        task = app[INFLIGHT].get(key)                  # another request may have started it
+        if task is None:
+            task = asyncio.ensure_future(_fetch_frame(app, images, key))
+            app[INFLIGHT][key] = task
+            task.add_done_callback(lambda _t: app[INFLIGHT].pop(key, None))
+        else:
+            app[CUTOUT_STATS]["shared"] += 1
+    else:
+        app[CUTOUT_STATS]["shared"] += 1
+    try:
+        return await asyncio.shield(task)
+    except (TimeoutError, UpstreamError, aiohttp.ClientError) as exc:
+        raise web.HTTPBadGateway(text=f"bucket error: {exc}") from None
+
+
+async def cutout(request: web.Request) -> web.Response:
+    release = _release_param(request)
+    tile = _tile_param(request.query.get("tile", ""))
+    size = request.query.get("size")
+    x0, y0 = _int_param(request, "x0"), _int_param(request, "y0")
+    w = _int_param(request, "w", int(size) if size and size.isdigit() else None)
+    h = _int_param(request, "h", w)
+    limit = request.app[MAX_CUTOUT]
+    if not (1 <= w <= limit and 1 <= h <= limit):
+        raise web.HTTPBadRequest(text=f"w and h must be 1..{limit}")
+    store, stats = request.app[CUTOUT_CACHE], request.app[CUTOUT_STATS]
+    body = None
+    if store is not None:
+        body = await asyncio.to_thread(store.get, _cutout_rel(release, tile, x0, y0, w, h))
+    cached = body is not None
+    if cached:
+        stats["hits"] += 1
+        electrons = None
+    else:
+        stats["misses"] += 1
+        body, electrons = await _fetched_cutout(request, release, tile, x0, y0, w, h)
+    cache = request.app[SR_CACHE]
+    if cache is not None and w == h == sr_cache.SR_BLOCK_SIZE:   # a viewer block
+        key = (release, tile, x0, y0)
+        if not cached:
+            cache.note(key, electrons)
+        elif cache.wants(key):                         # fetched before, maybe by another worker
+            cache.note(key, _frame_electrons(body), at_least=2)
+    timing = "cache;desc=disk" if cached else f"fetch;dur={decode_frame_meta(body)['fetch_ms']}"
     return web.Response(
-        body=encode_frame(meta, np.stack(planes)), content_type=CONTENT_TYPE,
-        headers={"Cache-Control": "public, max-age=31536000, immutable",
-                 "Server-Timing": f"fetch;dur={fetch_ms}"},
+        body=body, content_type=CONTENT_TYPE,
+        headers={"Cache-Control": "public, max-age=31536000, immutable", "Server-Timing": timing},
     )
+
+
+def decode_frame_meta(body: bytes) -> dict:
+    """The JSON metadata of a cutout frame, without its pixels."""
+    (n,) = struct.unpack("<I", body[4:8])
+    return json.loads(body[8:8 + n])
 
 
 async def sr_block(request: web.Request) -> web.Response:
@@ -478,8 +584,15 @@ async def sr_block(request: web.Request) -> web.Response:
     x0, y0 = _int_param(request, "x0"), _int_param(request, "y0")
     if request.query.get("m") != cache.model_id:
         raise web.HTTPNotFound(text=f"the cache holds model {cache.model_id}", headers=no_store)
-    body = cache.get((release, tile, x0, y0))
+    key = (release, tile, x0, y0)
+    body = cache.get(key)
     if body is None:
+        store = request.app[CUTOUT_CACHE]
+        if store is not None and cache.wants(key):
+            n = sr_cache.SR_BLOCK_SIZE
+            frame = await asyncio.to_thread(store.get, _cutout_rel(release, tile, x0, y0, n, n))
+            if frame is not None:                      # fetched before: a repeat view
+                cache.note(key, _frame_electrons(frame), at_least=2)
         raise web.HTTPNotFound(text="not cached", headers=no_store)
     # The URL names the model, so a cached copy can never be stale.
     return web.Response(body=body, content_type=sr_cache.CONTENT_TYPE,
@@ -497,11 +610,19 @@ def default_sr_cache() -> sr_cache.SRCache | None:
     if os.environ.get("SR_CACHE", "on").lower() in ("off", "0", "no") or sr_cache.ort is None \
             or not MODEL_FILE.is_file():
         return None
-    threads = int(os.environ.get("SR_THREADS", "0")) or (os.cpu_count() or 1)
+    threads = int(os.environ.get("SR_THREADS", "0")) or available_cpus()
     runner = sr_cache.OnnxRunner(MODEL_FILE, threads)
     return sr_cache.SRCache(Path(os.environ.get("SR_CACHE_DIR", "/tmp/polish-sr")), runner,
                             min_hits=int(os.environ.get("SR_CACHE_MIN_HITS", "2")),
                             max_bytes=int(float(os.environ.get("SR_CACHE_MAX_GB", "5")) * (1 << 30)))
+
+
+def default_cutout_cache() -> DiskCache | None:
+    """The cutout cache the environment asks for (module doc), or None."""
+    if os.environ.get("CUTOUT_CACHE", "on").lower() in ("off", "0", "no"):
+        return None
+    return DiskCache(Path(os.environ.get("CUTOUT_CACHE_DIR", "/tmp/polish-cutouts")),
+                     int(float(os.environ.get("CUTOUT_CACHE_MAX_GB", "2")) * (1 << 30)), ".cut")
 
 
 def cors_middleware(origins: list[str]):
@@ -533,15 +654,21 @@ def cors_middleware(origins: list[str]):
 
 def create_app(bucket_url: str | None = None, *, origins: list[str] | None = None,
                concurrency: int | None = None, max_cutout: int | None = None,
-               sr: sr_cache.SRCache | None | str = "env") -> web.Application:
-    """``sr``: the SR cache, None for none, or "env" for :func:`default_sr_cache`."""
+               sr: sr_cache.SRCache | None | str = "env",
+               cutouts: DiskCache | None | str = "env") -> web.Application:
+    """``sr``: the SR cache, None for none, or "env" for :func:`default_sr_cache`;
+    ``cutouts`` likewise for :func:`default_cutout_cache`."""
     bucket_url = bucket_url or os.environ.get("EUCLID_BUCKET_URL")
     if origins is None:
         origins = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
     concurrency = concurrency or int(os.environ.get("S3_CONCURRENCY", "64"))
-    app = web.Application(middlewares=[isolation_middleware, cors_middleware(origins)])
+    app = web.Application(middlewares=[no_store_by_default, isolation_middleware,
+                                       cors_middleware(origins)])
     app[MAX_CUTOUT] = max_cutout or int(os.environ.get("MAX_CUTOUT", "1024"))
     app[SR_CACHE] = default_sr_cache() if sr == "env" else sr
+    app[CUTOUT_CACHE] = default_cutout_cache() if cutouts == "env" else cutouts
+    app[CUTOUT_STATS] = {"hits": 0, "misses": 0, "shared": 0}
+    app[INFLIGHT] = {}
     # Tile indexes are read once and served as-is (compressed per request).
     app[INDEXES] = {r: (INDEX_DIR / f"{r}.json").read_bytes()
                     for r in RELEASES if (INDEX_DIR / f"{r}.json").is_file()}
@@ -575,6 +702,23 @@ async def viewer_page(_request: web.Request) -> web.FileResponse:
 
 
 @web.middleware
+async def no_store_by_default(request: web.Request, handler):
+    """``Cache-Control: no-store`` on every response that sets none of its own, and
+    on every error. A CDN in front (Railway's has a default TTL for responses
+    without one) must never keep a transient 502, a 500, or ``/health``."""
+    try:
+        response = await handler(request)
+    except web.HTTPException as exc:
+        exc.headers["Cache-Control"] = "no-store"
+        raise
+    except Exception:
+        logging.getLogger("aiohttp.server").exception("Error handling request")
+        raise web.HTTPInternalServerError(headers={"Cache-Control": "no-store"}) from None
+    response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
+@web.middleware
 async def isolation_middleware(request: web.Request, handler):
     """Cross-origin isolation for the viewer: multi-threaded WebAssembly (the
     model's CPU fallback) needs SharedArrayBuffer, which needs COOP + COEP.
@@ -591,6 +735,104 @@ async def isolation_middleware(request: web.Request, handler):
     return response
 
 
-if __name__ == "__main__":
-    web.run_app(create_app(), host="0.0.0.0", port=int(os.environ.get("PORT", "8080")),
+MAX_AUTO_WORKERS = 4
+
+
+def cgroup_cpu_limit(root: Path = Path("/sys/fs/cgroup")) -> float | None:
+    """The container's CPU quota in CPUs (cgroup v2 ``cpu.max``, else the v1 CFS
+    quota), or None when there is none."""
+    try:
+        quota, period = (root / "cpu.max").read_text().split()[:2]
+        return None if quota == "max" else int(quota) / int(period)
+    except (OSError, ValueError):
+        pass
+    try:
+        quota = int((root / "cpu" / "cpu.cfs_quota_us").read_text())
+        period = int((root / "cpu" / "cpu.cfs_period_us").read_text())
+        return None if quota <= 0 else quota / period
+    except (OSError, ValueError):
+        return None
+
+
+def available_cpus() -> int:
+    """CPUs this process may use: its CPU affinity, lowered to the container's quota
+    (``os.cpu_count()`` counts the host's CPUs, not the container's)."""
+    try:
+        n = len(os.sched_getaffinity(0))
+    except AttributeError:                             # pragma: no cover - not Linux
+        n = os.cpu_count() or 1
+    limit = cgroup_cpu_limit()
+    if limit is not None:
+        n = min(n, math.ceil(limit))
+    return max(1, n)
+
+
+def worker_count() -> int:
+    """``WORKERS``, else the container's CPUs, at most ``MAX_AUTO_WORKERS``."""
+    raw = os.environ.get("WORKERS", "").strip()
+    return max(1, int(raw)) if raw else min(available_cpus(), MAX_AUTO_WORKERS)
+
+
+def serve(port: int) -> None:
+    """One worker: this process serves the app (sharing the port when ``REUSE_PORT=1``)."""
+    web.run_app(create_app(), host="0.0.0.0", port=port, reuse_port=os.environ.get("REUSE_PORT") == "1",
                 access_log_format='%a "%r" %s %b %Tf')
+
+
+def run_workers(n: int, port: int) -> int:
+    """Run ``n`` workers (this script with ``WORKERS=1 REUSE_PORT=1``) on one port, restart
+    any that exits, pass SIGTERM/SIGINT on to them, and return the exit status: 1 if
+    workers kept exiting (more than 2n times in a minute), else 0."""
+    procs: dict[int, subprocess.Popen] = {}
+    stopping = False
+
+    def spawn(i: int) -> None:
+        env = {**os.environ, "WORKERS": "1", "REUSE_PORT": "1", "PORT": str(port),
+               "WORKER_INDEX": str(i), "WORKER_TOTAL": str(n)}
+        env.setdefault("SR_THREADS", "1")               # one low-priority model thread per worker
+        procs[i] = subprocess.Popen([sys.executable, str(Path(__file__).resolve())], env=env)
+
+    def stop(signum, _frame) -> None:
+        nonlocal stopping
+        stopping = True
+        for proc in procs.values():
+            if proc.poll() is None:
+                proc.send_signal(signum)
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    print(f"cutout server: {n} workers on port {port} ({available_cpus()} CPUs available)", flush=True)
+    for i in range(n):
+        spawn(i)
+    exits: list[float] = []
+    failed = False
+    while not stopping:
+        time.sleep(0.5)
+        for i, proc in list(procs.items()):
+            if stopping or proc.poll() is None:
+                continue
+            now = time.monotonic()
+            exits = [t for t in exits if now - t < 60] + [now]
+            if len(exits) > 2 * n:
+                print("cutout server: workers keep exiting; stopping", flush=True)
+                failed = True
+                stop(signal.SIGTERM, None)
+                break
+            print(f"cutout server: worker {i} exited with {proc.returncode}; restarting", flush=True)
+            spawn(i)
+    for proc in procs.values():
+        try:
+            proc.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    PORT = int(os.environ.get("PORT", "8080"))
+    WORKERS = worker_count()
+    if WORKERS == 1:
+        serve(PORT)
+    else:
+        sys.exit(run_workers(WORKERS, PORT))

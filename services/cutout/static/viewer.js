@@ -81,6 +81,7 @@ const ENTER_ZOOM = 0.5;        // screen px per SR px: 1 screen px = 0.1″
 const EXIT_ZOOM = 0.4;
 const SR_ARCSEC = 0.05;
 const FETCH_CONCURRENCY = 4;
+const FETCH_TRIES = 3;          // a failed block is fetched again after 2 s, then 4 s
 const CACHE_BLOCKS = 48;
 // The one model the page runs (scripts/export_onnx.py): member_285 @3M, trained
 // from scratch (user's choice 2026-12-01).
@@ -462,8 +463,15 @@ function pumpFetches() {
     if (!blocks.has(blk.key)) continue;
     fetching++;
     blk.state = "fetching";
-    fetchBlock(blk).catch((e) => { blk.state = "error"; blk.error = String(e); setStatus(String(e), true); })
-      .finally(() => { fetching--; pumpFetches(); schedule(); });
+    fetchBlock(blk).catch((e) => {
+      blk.tries = (blk.tries || 0) + 1;
+      if (blk.tries < FETCH_TRIES) {             // a busy server or bucket: try again shortly
+        blk.state = "queued";
+        setTimeout(() => { if (blocks.get(blk.key) === blk) { fetchQueue.push(blk); pumpFetches(); } }, 2000 * blk.tries);
+        return;
+      }
+      blk.state = "error"; blk.error = String(e); setStatus(String(e), true);
+    }).finally(() => { fetching--; pumpFetches(); schedule(); });
   }
 }
 
