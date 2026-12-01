@@ -87,7 +87,7 @@ const CACHE_BLOCKS = 48;
 const MODELS = {
   "279": { file: "static/m279.onnx", label: "279 · production" },
   "284": { file: "static/m284.onnx", label: "284 · new fine-tune" },
-  "285": { file: "static/m285.onnx", label: "285 · from scratch (1M, test)" },
+  "285": { file: "static/m285.onnx", label: "285 · from scratch" },
   "257": { file: "static/m257.onnx", label: "257 · previous" },
   "271": { file: "static/m271.onnx", label: "271 · older fine-tune" },
 };
