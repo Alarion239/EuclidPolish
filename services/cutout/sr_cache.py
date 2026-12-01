@@ -1,0 +1,209 @@
+"""Server-side super-resolution cache for the viewer.
+
+The browser super-resolves every block itself. When the same viewer block (a
+``SR_BLOCK_SIZE``-pixel cutout: 256² kept + 32-pixel margins) has been fetched
+``min_hits`` times, the server runs the same ONNX model on it in the
+background (ONNX Runtime, CPU) and keeps the result on disk; from then on
+``GET /v1/sr`` serves it and the browser skips its own inference.
+
+What is stored is exactly what the browser would compute: the model's output
+on the block's asinh features (``features``, the same as ``superResolve`` in
+static/viewer.js and ``scripts/viewer_selftest.py``), cropped to the kept 512²
+centre, band-major (4, 512, 512) electrons per 0.05″ pixel, as bfloat16 (3
+significant digits, float32's range: display precision, and half the bytes).
+The browser masks NaN input pixels itself, as for its own results.
+
+Entries live under ``<dir>/<model id>/<release>/<tile>/<x0>_<y0>.sr`` (model
+id = the ONNX file's hash, so a new model starts a fresh cache); the oldest
+entries are deleted beyond ``max_bytes``. Hit counts are in memory only.
+
+SR frame (``application/x-euclid-sr``)::
+
+    b"EPSR"                     4 bytes  magic
+    uint32 little-endian        4 bytes  length n of the JSON metadata
+    JSON metadata               n bytes  UTF-8 (model, shape, dtype)
+    zero padding                to an 8-byte boundary
+    uint16 little-endian        bfloat16 bits, band-major (4, 2B, 2B)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import struct
+import threading
+import time
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+try:                                   # the server runs without it (no cache)
+    import onnxruntime as ort
+except ImportError:                    # pragma: no cover - depends on the image
+    ort = None
+
+MAGIC = b"EPSR"
+CONTENT_TYPE = "application/x-euclid-sr"
+KNEES = (1e-3, 1e-2, 1e-1, 1.0, 10.0, 100.0, 1e3, 1e4)    # viewer.js KNEES
+SR_MARGIN = 32                          # viewer.js M
+SR_BLOCK_SIZE = 256 + 2 * SR_MARGIN     # viewer.js N
+MAX_HIT_KEYS = 200_000
+
+
+def features(electrons: np.ndarray) -> np.ndarray:
+    """(4, n, n) electrons, band-major → (1, n, n, 32) float32 model input:
+    asinh(e/q) per knee, knee-major channels (k·4 + band), NaN → 0."""
+    e = np.nan_to_num(np.asarray(electrons, np.float64), nan=0.0)
+    e = np.moveaxis(e, 0, -1)                                    # (n, n, 4)
+    x = np.concatenate([np.arcsinh(e / q) for q in KNEES], axis=-1)
+    return x[None].astype(np.float32)
+
+
+def to_bfloat16_bits(a: np.ndarray) -> np.ndarray:
+    """float32 → bfloat16 bit patterns (uint16), rounded to nearest even."""
+    u = np.ascontiguousarray(a, np.float32).view(np.uint32)
+    return ((u + 0x7FFF + ((u >> 16) & 1)) >> 16).astype(np.uint16)
+
+
+def from_bfloat16_bits(b: np.ndarray) -> np.ndarray:
+    return (np.asarray(b, np.uint32) << 16).view(np.float32)
+
+
+def encode_sr(meta: dict, bits: np.ndarray) -> bytes:
+    head = json.dumps(meta, separators=(",", ":")).encode()
+    pad = (-(8 + len(head))) % 8
+    return MAGIC + struct.pack("<I", len(head)) + head + b"\0" * pad + bits.astype("<u2").tobytes()
+
+
+def decode_sr(body: bytes) -> tuple[dict, np.ndarray]:
+    """Inverse of :func:`encode_sr`, as float32 (4, 2B, 2B) (tests, Python clients)."""
+    if body[:4] != MAGIC:
+        raise ValueError("not an SR frame")
+    (n,) = struct.unpack("<I", body[4:8])
+    meta = json.loads(body[8:8 + n])
+    start = 8 + n + (-(8 + n)) % 8
+    bits = np.frombuffer(body[start:], dtype="<u2").reshape(meta["shape"])
+    return meta, from_bfloat16_bits(bits)
+
+
+class OnnxRunner:
+    """The viewer's ONNX model on the CPU: features → kept SR centre (4, 2B, 2B)."""
+
+    def __init__(self, model_path: Path, threads: int):
+        if ort is None:
+            raise RuntimeError("onnxruntime is not installed")
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = threads
+        opts.inter_op_num_threads = 1
+        self.session = ort.InferenceSession(str(model_path), opts, providers=["CPUExecutionProvider"])
+        self.input = self.session.get_inputs()[0].name
+        self.model_id = hashlib.sha256(model_path.read_bytes()).hexdigest()[:12]
+        self.threads = threads
+
+    def __call__(self, electrons: np.ndarray) -> np.ndarray:
+        y = self.session.run(None, {self.input: features(electrons)})[0][0]     # (2n, 2n, 4)
+        m, k = 2 * SR_MARGIN, 2 * (electrons.shape[-1] - 2 * SR_MARGIN)
+        return np.ascontiguousarray(np.moveaxis(y[m:m + k, m:m + k], -1, 0), np.float32)
+
+
+class SRCache:
+    """Hit counting, background SR, and the on-disk store (see the module doc)."""
+
+    def __init__(self, root: Path, runner, *, min_hits: int = 2, max_bytes: int = 5 << 30,
+                 workers: int = 1, max_pending: int = 64):
+        self.runner = runner
+        self.model_id = runner.model_id
+        self.dir = Path(root) / self.model_id
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.min_hits, self.max_bytes, self.max_pending = min_hits, max_bytes, max_pending
+        self.hits: OrderedDict[tuple, int] = OrderedDict()
+        self.pending: set[tuple] = set()
+        self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="sr")
+        self.lock = threading.Lock()
+        self.stats = {"computed": 0, "served": 0, "failed": 0, "dropped": 0, "evicted": 0}
+        self.compute_s = 0.0
+        self.bytes = sum(p.stat().st_size for p in self.dir.rglob("*.sr"))
+
+    def path(self, key: tuple) -> Path:
+        release, tile, x0, y0 = key
+        return self.dir / release / tile / f"{x0}_{y0}.sr"
+
+    def get(self, key: tuple) -> bytes | None:
+        p = self.path(key)
+        try:
+            body = p.read_bytes()
+        except FileNotFoundError:
+            return None
+        os.utime(p)                                    # recently used: evicted last
+        self.stats["served"] += 1
+        return body
+
+    def note(self, key: tuple, electrons: np.ndarray) -> bool:
+        """Count one fetch of a viewer block; at ``min_hits`` start its SR in the
+        background (with the electrons already in hand). True if it started."""
+        n = self.hits.pop(key, 0) + 1
+        self.hits[key] = n
+        while len(self.hits) > MAX_HIT_KEYS:
+            self.hits.popitem(last=False)
+        if n < self.min_hits or key in self.pending or self.path(key).exists():
+            return False
+        if len(self.pending) >= self.max_pending:
+            self.stats["dropped"] += 1
+            return False
+        self.pending.add(key)
+        loop = asyncio.get_running_loop()
+        fut = loop.run_in_executor(self.pool, self._compute, key, electrons)
+        fut.add_done_callback(lambda f, k=key: self._done(k, f))
+        return True
+
+    def _done(self, key: tuple, fut) -> None:
+        self.pending.discard(key)
+        if fut.exception() is not None:
+            self.stats["failed"] += 1
+
+    def _compute(self, key: tuple, electrons: np.ndarray) -> None:
+        t0 = time.perf_counter()
+        sr = self.runner(electrons)
+        dt = time.perf_counter() - t0
+        meta = {"format": 1, "model": self.model_id, "release": key[0], "tile": key[1],
+                "x0": key[2], "y0": key[3], "size": SR_BLOCK_SIZE, "margin": SR_MARGIN,
+                "shape": list(sr.shape), "dtype": "bfloat16", "order": "band,row,col",
+                "units": "electrons per SR pixel"}
+        body = encode_sr(meta, to_bfloat16_bits(sr))
+        p = self.path(key)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(f".tmp{threading.get_ident()}")
+        tmp.write_bytes(body)
+        os.replace(tmp, p)                             # readers never see a partial file
+        with self.lock:
+            self.bytes += len(body)
+            self.stats["computed"] += 1
+            self.compute_s += dt
+            if self.bytes > self.max_bytes:
+                self._evict()
+
+    def _evict(self) -> None:
+        """Delete the least recently used entries down to 90% of the budget."""
+        files = sorted(self.dir.rglob("*.sr"), key=lambda q: q.stat().st_mtime)
+        target = 0.9 * self.max_bytes
+        for q in files:
+            if self.bytes <= target:
+                break
+            size = q.stat().st_size
+            q.unlink(missing_ok=True)
+            self.bytes -= size
+            self.stats["evicted"] += 1
+
+    def describe(self) -> dict:
+        done = self.stats["computed"]
+        return {"model": self.model_id, "min_hits": self.min_hits, "entries_bytes": self.bytes,
+                "max_bytes": self.max_bytes, "pending": len(self.pending), **self.stats,
+                "mean_compute_ms": round(1000 * self.compute_s / done, 1) if done else None,
+                "threads": getattr(self.runner, "threads", None)}
+
+    def close(self) -> None:
+        self.pool.shutdown(wait=False, cancel_futures=True)

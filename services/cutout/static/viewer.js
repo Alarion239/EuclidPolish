@@ -473,8 +473,48 @@ function dist2(blk) {
   return dx * dx + dy * dy;
 }
 
+// Server-side SR cache (services/cutout/sr_cache.py): blocks other viewers
+// fetched before are super-resolved on the server once and served from there.
+let serverModel = null;          // the cache's model id, when the server has a cache
+const srInfo = fetch("v1/sr/info").then((r) => (r.ok ? r.json() : null))
+  .then((info) => { serverModel = info && info.enabled ? info.model : null; })
+  .catch(() => { serverModel = null; });
+
+async function fetchServerSr(blk, x0, y0) {
+  await srInfo;
+  if (!serverModel) return null;
+  try {
+    const resp = await fetch(`v1/sr?release=${blk.release}&tile=${blk.tileId}&x0=${x0}&y0=${y0}&m=${serverModel}`);
+    return resp.ok ? decodeSr(await resp.arrayBuffer()) : null;
+  } catch { return null; }
+}
+
+// The server's SR frame: JSON header, then bfloat16 bits (the top half of a float32).
+function decodeSr(buf) {
+  const dv = new DataView(buf);
+  if (String.fromCharCode(...new Uint8Array(buf, 0, 4)) !== "EPSR") return null;
+  const n = dv.getUint32(4, true);
+  const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
+  const start = 8 + n + ((8 - ((8 + n) % 8)) % 8), count = meta.shape.reduce((a, b) => a * b, 1);
+  if (count !== 4 * 4 * B * B) return null;
+  const bits = new Uint16Array(buf, start, count), out = new Float32Array(count), u = new Uint32Array(out.buffer);
+  for (let i = 0; i < count; i++) u[i] = bits[i] << 16;
+  return out;
+}
+
+// NaN where the block's LR pixel is NaN, as superResolve does for its own output.
+function maskSr(sr, e) {
+  const s = 2 * B, hw = N * N;
+  for (let b = 0; b < 4; b++)
+    for (let r = 0; r < s; r++)
+      for (let c = 0; c < s; c++)
+        if (!Number.isFinite(e[b * hw + ((r >> 1) + M) * N + ((c >> 1) + M)])) sr[b * s * s + r * s + c] = NaN;
+  return sr;
+}
+
 async function fetchBlock(blk) {
   const x0 = blk.i * B - M, y0 = blk.j * B - M;
+  const cached = fetchServerSr(blk, x0, y0);          // in parallel with the cutout
   const resp = await fetch(`v1/cutout?release=${blk.release}&tile=${blk.tileId}&x0=${x0}&y0=${y0}&size=${N}`);
   if (!resp.ok) throw new Error(`cutout ${blk.key}: ${resp.status} ${await resp.text()}`);
   const { meta, data } = decodeFrame(await resp.arrayBuffer());
@@ -484,11 +524,15 @@ async function fetchBlock(blk) {
     const f = meta.bands[b].to_electrons, off = b * N * N;
     for (let p = 0; p < N * N; p++) e[off + p] = data[off + p] * f;
   }
-  blk.input = e;
-  blk.lr = crop(e, N, 4, M, B);
-  blk.state = "lr";
+  blk.lr = crop(e, N, 4, M, B);                      // Euclid can show already
   blk.canvases = {};
-  queueInfer(blk);
+  schedule();
+  const sr = await cached;                            // the server's SR, if it has one
+  if (sr) { blk.sr = maskSr(sr, e); blk.fromServer = true; }
+  blk.input = e;
+  blk.state = "lr";                                   // from here requestBlock may queue inference
+  blk.canvases = {};
+  if (!sr) queueInfer(blk);
 }
 
 // (C, n, n) band-major → its (C, size, size) window starting at (off, off).
@@ -733,12 +777,7 @@ function draw() {
     const sx = snap(ax), sy = snap(ay), size = snap(bx) - sx;
     const img = blockCanvas(blk, kind);
     drawClipped(img, sx, sy, size, 0, w);
-    if (!img) {
-      // POLISH not ready yet: in blink, keep Euclid under the placeholder text so
-      // the view doesn't flash empty.
-      if (kind === "sr") drawClipped(blockCanvas(blk, "lr"), sx, sy, size, 0, w);
-      placeholder(blk, sx, sy, size, 0, w);
-    }
+    if (!img) placeholder(blk, sx, sy, size, 0, w);   // not ready: dark, never the other image
   }
 
   ctx.font = "600 13px system-ui"; ctx.textAlign = "left";
@@ -832,6 +871,7 @@ function updateStatus(visible) {
   if (statusError) return;
   const waiting = visible.filter((b) => b.state === "queued" || b.state === "fetching").length;
   const srDone = visible.filter((b) => b.sr).length;
+  const fromServer = visible.filter((b) => b.fromServer).length;
   const ms = modelMs.length ? modelMs.reduce((a, b) => a + b, 0) / modelMs.length : null;
   const deep = state.tile && state.tile.deep;
   const work = visible.length === 0 ? "zoom in to load blocks" : `${srDone}/${visible.length} blocks` +
@@ -841,7 +881,8 @@ function updateStatus(visible) {
     return;
   }
   const rel = `${releaseLabel()}${deep ? " deep field (model trained on Wide depth)" : ""}`;
-  const model = session ? `${rel} · ${providerName}${ms ? ` · ${Math.round(ms)} ms/block` : ""}` : "loading model…";
+  const model = session ? `${rel} · ${providerName}${ms ? ` · ${Math.round(ms)} ms/block` : ""}` +
+    (fromServer ? ` · ${fromServer} from the server cache` : "") : "loading model…";
   setStatus(`${model} · ${work}`);
 }
 

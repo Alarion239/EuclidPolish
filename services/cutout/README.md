@@ -54,3 +54,13 @@ tile's headers are cached; the first block of a tile ~0.85 s). Optional:
 
 Checked 2026-11-18, locally and on Railway: a 321² VIS cutout is bit-identical to IRSA's cutout
 service. Tests: `tests/test_cutout_service.py` (fake bucket, synthetic FITS).
+
+**Server-side SR cache** ([sr_cache.py](sr_cache.py)): when the same viewer block
+(320² cutout) has been fetched twice (`SR_CACHE_MIN_HITS`), the server runs the same
+ONNX model on it in the background (ONNX Runtime, CPU) and stores the kept 512²
+result as bfloat16 (2 MB, ≤0.4% from the browser's own result). The page asks
+`/v1/sr` alongside each cutout and skips its own inference on a hit; `/v1/sr/info`
+shows the model id and cache statistics. Entries live in `SR_CACHE_DIR`
+(default `/tmp/polish-sr`: kept until the next deploy or restart; a mounted Railway
+volume would keep them across deploys), least recently used first out beyond
+`SR_CACHE_MAX_GB` (5). `SR_CACHE=off` disables it.

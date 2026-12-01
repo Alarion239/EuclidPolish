@@ -49,6 +49,17 @@ Configuration (environment)
 ``ALLOWED_ORIGINS``     comma-separated CORS origins (default ``*``)
 ``S3_CONCURRENCY``      simultaneous range requests to the bucket (default 64)
 ``MAX_CUTOUT``          largest allowed window side in pixels (default 1024)
+``SR_CACHE``            ``off`` disables the server-side SR cache (default on when
+                        onnxruntime is installed; see sr_cache.py)
+``SR_CACHE_DIR``        where cached SR blocks live (default /tmp/polish-sr; a mounted
+                        volume keeps them across deploys)
+``SR_CACHE_MIN_HITS``   fetches of a viewer block before the server super-resolves it (2)
+``SR_CACHE_MAX_GB``     disk budget, least recently used entries go first (5)
+``SR_THREADS``          CPU threads for the server's model runs (default: all)
+
+``GET /v1/sr?release=…&tile=…&x0=…&y0=…&m=<model id>``
+    The block's super-resolution if the server has it (sr_cache.py frame),
+    else 404. ``GET /v1/sr/info`` gives the model id and cache statistics.
 """
 
 from __future__ import annotations
@@ -68,6 +79,8 @@ from xml.etree import ElementTree
 import aiohttp
 import numpy as np
 from aiohttp import web
+
+import sr_cache
 
 # Each release: its IRSA bucket and the key prefix of its MER tiles.
 RELEASES: dict[str, dict[str, str]] = {
@@ -330,6 +343,8 @@ def mosaic_keys(keys: list[str], token: str, tile: str) -> list[str]:
 BUCKETS = web.AppKey("buckets", dict)
 INDEXES = web.AppKey("indexes", dict)
 MAX_CUTOUT = web.AppKey("max_cutout", int)
+SR_CACHE = web.AppKey("sr_cache", object)
+MODEL_FILE = STATIC_DIR / "m285.onnx"
 
 
 def encode_frame(meta: dict, cube: np.ndarray) -> bytes:
@@ -431,6 +446,10 @@ async def cutout(request: web.Request) -> web.Response:
     except (TimeoutError, UpstreamError, aiohttp.ClientError) as exc:
         raise web.HTTPBadGateway(text=f"bucket error: {exc}") from None
     fetch_ms = round(1000 * (time.perf_counter() - t0), 1)
+    cache = request.app[SR_CACHE]
+    if cache is not None and w == h == sr_cache.SR_BLOCK_SIZE:   # a viewer block
+        factors = np.array([images[b].to_electrons for b, _, _ in BANDS], np.float32)
+        cache.note((release, tile, x0, y0), np.stack(planes) * factors[:, None, None])
     meta = {
         "format": 1, "release": release, "dataset": first.dataset, "deep": first.deep, "tile": tile,
         "x0": x0, "y0": y0, "w": w, "h": h,
@@ -447,6 +466,42 @@ async def cutout(request: web.Request) -> web.Response:
         headers={"Cache-Control": "public, max-age=31536000, immutable",
                  "Server-Timing": f"fetch;dur={fetch_ms}"},
     )
+
+
+async def sr_block(request: web.Request) -> web.Response:
+    cache = request.app[SR_CACHE]
+    no_store = {"Cache-Control": "no-store"}
+    if cache is None:
+        raise web.HTTPNotFound(text="no SR cache on this server", headers=no_store)
+    release = _release_param(request)
+    tile = _tile_param(request.query.get("tile", ""))
+    x0, y0 = _int_param(request, "x0"), _int_param(request, "y0")
+    if request.query.get("m") != cache.model_id:
+        raise web.HTTPNotFound(text=f"the cache holds model {cache.model_id}", headers=no_store)
+    body = cache.get((release, tile, x0, y0))
+    if body is None:
+        raise web.HTTPNotFound(text="not cached", headers=no_store)
+    # The URL names the model, so a cached copy can never be stale.
+    return web.Response(body=body, content_type=sr_cache.CONTENT_TYPE,
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+async def sr_info(request: web.Request) -> web.Response:
+    cache = request.app[SR_CACHE]
+    return web.json_response({"enabled": cache is not None, **(cache.describe() if cache else {})},
+                             headers={"Cache-Control": "no-store"})
+
+
+def default_sr_cache() -> sr_cache.SRCache | None:
+    """The cache the environment asks for (module doc), or None."""
+    if os.environ.get("SR_CACHE", "on").lower() in ("off", "0", "no") or sr_cache.ort is None \
+            or not MODEL_FILE.is_file():
+        return None
+    threads = int(os.environ.get("SR_THREADS", "0")) or (os.cpu_count() or 1)
+    runner = sr_cache.OnnxRunner(MODEL_FILE, threads)
+    return sr_cache.SRCache(Path(os.environ.get("SR_CACHE_DIR", "/tmp/polish-sr")), runner,
+                            min_hits=int(os.environ.get("SR_CACHE_MIN_HITS", "2")),
+                            max_bytes=int(float(os.environ.get("SR_CACHE_MAX_GB", "5")) * (1 << 30)))
 
 
 def cors_middleware(origins: list[str]):
@@ -477,13 +532,16 @@ def cors_middleware(origins: list[str]):
 
 
 def create_app(bucket_url: str | None = None, *, origins: list[str] | None = None,
-               concurrency: int | None = None, max_cutout: int | None = None) -> web.Application:
+               concurrency: int | None = None, max_cutout: int | None = None,
+               sr: sr_cache.SRCache | None | str = "env") -> web.Application:
+    """``sr``: the SR cache, None for none, or "env" for :func:`default_sr_cache`."""
     bucket_url = bucket_url or os.environ.get("EUCLID_BUCKET_URL")
     if origins is None:
         origins = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
     concurrency = concurrency or int(os.environ.get("S3_CONCURRENCY", "64"))
     app = web.Application(middlewares=[isolation_middleware, cors_middleware(origins)])
     app[MAX_CUTOUT] = max_cutout or int(os.environ.get("MAX_CUTOUT", "1024"))
+    app[SR_CACHE] = default_sr_cache() if sr == "env" else sr
     # Tile indexes are read once and served as-is (compressed per request).
     app[INDEXES] = {r: (INDEX_DIR / f"{r}.json").read_bytes()
                     for r in RELEASES if (INDEX_DIR / f"{r}.json").is_file()}
@@ -496,12 +554,16 @@ def create_app(bucket_url: str | None = None, *, origins: list[str] | None = Non
             app[BUCKETS] = {r: Bucket(session, bucket_url or conf["bucket"], conf["prefix"], limit=shared)
                             for r, conf in RELEASES.items()}
             yield
+        if app[SR_CACHE] is not None:
+            app[SR_CACHE].close()
 
     app.cleanup_ctx.append(lifecycle)
     app.router.add_get("/health", health)
     app.router.add_get("/v1/tiles", tile_index)
     app.router.add_get("/v1/tile/{tile}", tile_info)
     app.router.add_get("/v1/cutout", cutout)
+    app.router.add_get("/v1/sr", sr_block)
+    app.router.add_get("/v1/sr/info", sr_info)
     if STATIC_DIR.is_dir():
         app.router.add_get("/", viewer_page)
         app.router.add_static("/static/", STATIC_DIR)

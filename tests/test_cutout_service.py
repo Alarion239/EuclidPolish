@@ -19,6 +19,7 @@ from aiohttp.test_utils import TestClient, TestServer  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services" / "cutout"))
 import cutout_server as cs  # noqa: E402
+import sr_cache  # noqa: E402
 
 from euclid_polish.config import Config  # noqa: E402
 
@@ -103,12 +104,13 @@ def _fake_bucket(files: dict[str, bytes]) -> web.Application:
     return app
 
 
-def _with_client(tile_files, check):
+def _with_client(tile_files, check, *, sr=None, max_cutout=128):
     files, arrays = tile_files
 
     async def main():
         async with TestServer(_fake_bucket(files)) as bucket:
-            app = cs.create_app(str(bucket.make_url("")), origins=["*"], concurrency=8, max_cutout=128)
+            app = cs.create_app(str(bucket.make_url("")), origins=["*"], concurrency=8,
+                                max_cutout=max_cutout, sr=sr)
             async with TestClient(TestServer(app)) as client:
                 await check(client, arrays)
 
@@ -229,3 +231,117 @@ def test_tile_indexes_cover_the_releases():
     dr1 = json.loads((root / "services/cutout/index/dr1.json").read_text())
     assert dr1["columns"] == q1["columns"] and len(dr1["tiles"]) > 10_000
     assert len({r[0] for r in dr1["tiles"]}) == len(dr1["tiles"])
+
+
+# ───────────────────────────── server-side SR cache ─────────────────────────────
+
+class _FakeRunner:
+    """Stands in for the ONNX model: a 2× nearest-neighbour upsample of the kept
+    centre (÷4, flux-conserving), and a record of the electrons it was given."""
+    model_id = "fake0model01"
+
+    def __init__(self):
+        self.seen = []
+
+    def __call__(self, electrons):
+        self.seen.append(electrons.copy())
+        m = sr_cache.SR_MARGIN
+        core = np.nan_to_num(electrons[:, m:-m, m:-m])
+        return (np.repeat(np.repeat(core, 2, axis=1), 2, axis=2) / 4.0).astype(np.float32)
+
+
+async def _wait_idle(cache, timeout=10.0):
+    t0 = asyncio.get_running_loop().time()
+    while cache.pending:
+        assert asyncio.get_running_loop().time() - t0 < timeout, "SR never finished"
+        await asyncio.sleep(0.01)
+
+
+def test_bfloat16_frames_round_trip():
+    rng = np.random.default_rng(0)
+    a = (rng.lognormal(3, 3, (4, 8, 8)) * rng.choice([-1, 1], (4, 8, 8))).astype(np.float32)
+    a[0, 0, 0], a[0, 0, 1] = 0.0, 3e7                  # beyond float16's range
+    body = sr_cache.encode_sr({"shape": list(a.shape)}, sr_cache.to_bfloat16_bits(a))
+    meta, b = sr_cache.decode_sr(body)
+    assert meta["shape"] == [4, 8, 8] and b.dtype == np.float32
+    np.testing.assert_allclose(b, a, rtol=2 ** -8)     # bfloat16: 8 significant bits
+    assert b[0, 0, 0] == 0.0
+
+
+def test_server_features_match_the_browser_layout():
+    """viewer.js superResolve: x[p·32 + k·4 + b] = asinh(e[b·hw + p] / KNEES[k]), NaN → 0."""
+    rng = np.random.default_rng(1)
+    e = rng.normal(0, 300, (4, 6, 6)).astype(np.float32)
+    e[2, 3, 5] = np.nan
+    hw, flat = 36, e.reshape(4, -1)
+    ref = np.zeros(hw * 32, np.float32)
+    for p in range(hw):
+        for b in range(4):
+            v = 0.0 if not np.isfinite(flat[b, p]) else float(flat[b, p])
+            for k, q in enumerate(sr_cache.KNEES):
+                ref[p * 32 + k * 4 + b] = np.arcsinh(v / q)
+    np.testing.assert_allclose(sr_cache.features(e).ravel(), ref, rtol=1e-6)
+
+
+def test_sr_cache_computes_repeat_blocks_and_serves_them(tile_files, tmp_path):
+    runner = _FakeRunner()
+    cache = sr_cache.SRCache(tmp_path, runner, min_hits=2)
+    n = sr_cache.SR_BLOCK_SIZE
+    block = {"tile": TILE, "x0": -32, "y0": -32, "size": n}
+    sr_q = {"tile": TILE, "x0": -32, "y0": -32, "m": runner.model_id}
+
+    async def check(client, arrays):
+        info = await (await client.get("/v1/sr/info")).json()
+        assert info["enabled"] and info["model"] == runner.model_id
+        first = await client.get("/v1/cutout", params=block)
+        meta, cube = cs.decode_frame(await first.read())
+        assert (await client.get("/v1/sr", params=sr_q)).status == 404      # one fetch: not yet
+        small = await client.get("/v1/cutout", params={**block, "size": 64})
+        assert small.status == 200 and not cache.pending and not runner.seen  # other sizes don't count
+        await client.get("/v1/cutout", params=block)                        # the second fetch
+        await _wait_idle(cache)
+        assert len(runner.seen) == 1
+        factors = np.array([b["to_electrons"] for b in meta["bands"]], np.float32)
+        np.testing.assert_allclose(runner.seen[0], cube * factors[:, None, None], rtol=1e-6)
+        resp = await client.get("/v1/sr", params=sr_q)
+        assert resp.status == 200 and resp.headers["Content-Type"] == sr_cache.CONTENT_TYPE
+        assert "immutable" in resp.headers["Cache-Control"]
+        smeta, sr = sr_cache.decode_sr(await resp.read())
+        assert smeta["model"] == runner.model_id and sr.shape == (4, 2 * (n - 64), 2 * (n - 64))
+        np.testing.assert_allclose(sr, runner(cube * factors[:, None, None]), rtol=2 ** -8)
+        stale = await client.get("/v1/sr", params={**sr_q, "m": "oldmodel0000"})
+        assert stale.status == 404 and stale.headers["Cache-Control"] == "no-store"
+        await client.get("/v1/cutout", params=block)                        # cached: not recomputed
+        await _wait_idle(cache)
+        assert len(runner.seen) == 2                                         # (+1: the comparison above)
+        info = await (await client.get("/v1/sr/info")).json()
+        assert info["computed"] == 1 and info["served"] == 1 and info["entries_bytes"] > 0
+
+    _with_client(tile_files, check, sr=cache, max_cutout=512)
+
+
+def test_sr_cache_evicts_least_recently_used(tile_files, tmp_path):
+    runner = _FakeRunner()
+    entry = 4 * 4 * 256 * 256 * 2                     # one block's bfloat16 payload (+ a small header)
+    cache = sr_cache.SRCache(tmp_path, runner, min_hits=1, max_bytes=int(2.5 * entry))
+    n = sr_cache.SR_BLOCK_SIZE
+
+    async def check(client, _arrays):
+        for x0 in (-32, -16, 0):
+            await client.get("/v1/cutout", params={"tile": TILE, "x0": x0, "y0": -32, "size": n})
+            await _wait_idle(cache)
+            await asyncio.sleep(0.02)                 # distinct mtimes
+        assert cache.stats["evicted"] >= 1 and cache.bytes <= 2.5 * entry
+        assert not cache.path(("q1", TILE, -32, -32)).exists()       # the oldest went first
+        assert cache.path(("q1", TILE, 0, -32)).exists()
+
+    _with_client(tile_files, check, sr=cache, max_cutout=512)
+
+
+def test_no_cache_means_404_not_an_error(tile_files):
+    async def check(client, _arrays):
+        resp = await client.get("/v1/sr", params={"tile": TILE, "x0": 0, "y0": 0, "m": "x"})
+        assert resp.status == 404
+        assert (await (await client.get("/v1/sr/info")).json()) == {"enabled": False}
+
+    _with_client(tile_files, check, sr=None)
