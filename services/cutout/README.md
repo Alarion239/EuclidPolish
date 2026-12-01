@@ -17,10 +17,12 @@ since the model was trained on Wide-depth (Q1) noise. DR1 VIS MAGZERO is 24.5
 documented at the top of [cutout_server.py](cutout_server.py).
 
 The same service serves the viewer at `/` ([static/](static/)): the page
-fetches 320² blocks (256² kept + 32 px margins), runs member 257 on them with
-ONNX Runtime Web 1.31.1 (WebGPU, else multi-threaded WebAssembly; the page is
-cross-origin isolated for that), and shows Euclid against POLISH with a swipe
-divider. `static/m257.onnx` comes from `scripts/export_onnx.py`;
+fetches 320² blocks (256² kept + 32 px margins), runs member 285 (3M steps,
+from scratch) on them with ONNX Runtime Web 1.31.1 (WebGPU, else multi-threaded
+WebAssembly; the page is cross-origin isolated for that), and shows Euclid
+against POLISH with a swipe divider. It runs that one model, with no model
+choice and no TTA; on phones it pinch-zooms, double-tap zooms in and keeps the
+display settings in a ⋯ menu. `static/m285.onnx` comes from `scripts/export_onnx.py`;
 `static/tiles.json` is the project's Q1 tile index (a test keeps them equal).
 Far out, the page is a map: Aladin Lite 3.8.2 showing Euclid's own HiPS
 (CDS Q1 colour when CDS answers, else ESA's VIS FITS HiPS) with the Q1 tile

@@ -82,17 +82,12 @@ const EXIT_ZOOM = 0.4;
 const SR_ARCSEC = 0.05;
 const FETCH_CONCURRENCY = 4;
 const CACHE_BLOCKS = 48;
-// Models the page can run (scripts/export_onnx.py). Each block keeps one SR per
-// model and TTA setting, so switching back is instant.
-const MODELS = {
-  "279": { file: "static/m279.onnx", label: "279 · production" },
-  "284": { file: "static/m284.onnx", label: "284 · new fine-tune" },
-  "285": { file: "static/m285.onnx", label: "285 · from scratch" },
-  "257": { file: "static/m257.onnx", label: "257 · previous" },
-  "271": { file: "static/m271.onnx", label: "271 · older fine-tune" },
-};
-const DEFAULT_MODEL = "279";
+// The one model the page runs (scripts/export_onnx.py): member_285 @3M, trained
+// from scratch (user's choice 2026-12-01).
+const MODEL_FILE = "static/m285.onnx";
 const D2R = Math.PI / 180;
+// Touch screens: a wider grab zone around the swipe divider.
+const COARSE = matchMedia("(pointer: coarse)").matches;
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("view");
@@ -108,16 +103,13 @@ const state = {
   divider: 0.5,          // swipe divider, fraction of the canvas width
   colour: "ab",
   white: 3000,           // VIS-equivalent white level, e⁻ per LR pixel
-  tta: false,
-  model: DEFAULT_MODEL,   // key of MODELS: the POLISH side
-  left: "lr",            // swipe, left of the divider: "lr" (Euclid) or a key of MODELS
   blink: false,
   hover: null,
 };
 const blocks = new Map();      // key → block
 const map = { A: null, al: null, survey: null, outlines: null, mocs: [] };
 const indexes = {};            // release → {cd, tiles: [{id, ra, dec, w, h, wcs, deep}]}
-const sessions = {}, modelPromises = {};  // model → ONNX session / its loading promise
+let session = null, modelPromise = null;   // the ONNX session / its loading promise
 let providerName = "", modelMs = [];
 let fetchQueue = [], fetching = 0, inferChain = Promise.resolve(), pendingInfer = 0;
 let drawScheduled = false;
@@ -418,26 +410,14 @@ function updateMapStatus() {
   if (btn) btn.onclick = () => enterDetail(ra, dec, ENTER_ZOOM);
 }
 
-// The models the view shows: the POLISH side, and in swipe the left side when
-// it is a model too (model-vs-model comparison).
-function shownModels() {
-  return state.mode === "swipe" && state.left !== "lr" && state.left !== state.model
-    ? [state.model, state.left] : [state.model];
-}
-
 function ensureModel() {
-  return Promise.all(shownModels().map((model) => {
-    if (!modelPromises[model]) {
-      modelPromises[model] = loadModel(model)
-        .then(() => { for (const blk of blocks.values()) if (blk.state === "lr") queueInfer(blk, model); schedule(); })
-        .catch((e) => { delete modelPromises[model]; setStatus(String(e.message || e), true); });
-    }
-    return modelPromises[model];
-  }));
+  if (!modelPromise) {
+    modelPromise = loadModel()
+      .then(() => { for (const blk of blocks.values()) if (blk.state === "lr") queueInfer(blk); schedule(); })
+      .catch((e) => { modelPromise = null; setStatus(String(e.message || e), true); });
+  }
+  return modelPromise;
 }
-
-// The SR cache key of a block for the current model and TTA setting.
-function srKey(model = state.model, tta = state.tta) { return `${model}:${tta ? 8 : 1}`; }
 
 // After a pan, move to the tile that holds the view centre deepest.
 async function retileIfNeeded() {
@@ -466,12 +446,12 @@ function requestBlock(tile, i, j) {
   let blk = blocks.get(key);
   if (!blk) {
     blk = { key, tile: tile.key, tileId: tile.id, release: tile.release, i, j,
-            state: "queued", lr: null, sr: {}, canvases: {}, queued: new Set(), used: 0 };
+            state: "queued", lr: null, sr: null, canvases: {}, queued: false, used: 0 };
     blocks.set(key, blk);
     fetchQueue.push(blk);
   }
   blk.used = performance.now();
-  if (blk.state === "lr") for (const model of shownModels()) queueInfer(blk, model);
+  if (blk.state === "lr") queueInfer(blk);
   return blk;
 }
 
@@ -509,7 +489,7 @@ async function fetchBlock(blk) {
   blk.lr = crop(e, N, 4, M, B);
   blk.state = "lr";
   blk.canvases = {};
-  for (const model of shownModels()) queueInfer(blk, model);
+  queueInfer(blk);
 }
 
 // (C, n, n) band-major → its (C, size, size) window starting at (off, off).
@@ -523,24 +503,23 @@ function crop(src, n, channels, off, size) {
   return out;
 }
 
-function queueInfer(blk, model = state.model) {
-  const tta = state.tta, key = srKey(model, tta);
-  if (blk.sr[key] || blk.queued.has(key) || !blk.input || !sessions[model]) return;   // ensureModel re-queues once loaded
-  blk.queued.add(key);
+function queueInfer(blk) {
+  if (blk.sr || blk.queued || !blk.input || !session) return;   // ensureModel re-queues once loaded
+  blk.queued = true;
   pendingInfer++;
   inferChain = inferChain.then(async () => {
     try {
-      if (!blocks.has(blk.key) || !shownModels().includes(model) || tta !== state.tta) return;   // no longer shown
+      if (!blocks.has(blk.key)) return;
       if (!isVisible(blk)) return;             // panned away: skip, re-queued if seen again
       const t0 = performance.now();
-      blk.sr[key] = await superResolve(blk.input, tta, model);
-      modelMs.push((performance.now() - t0) / (tta ? 8 : 1));
+      blk.sr = await superResolve(blk.input);
+      modelMs.push(performance.now() - t0);
       if (modelMs.length > 20) modelMs.shift();
       blk.canvases = {};
     } catch (e) {
       setStatus(`Model error: ${e.message || e}`, true);
     } finally {
-      blk.queued.delete(key);
+      blk.queued = false;
       pendingInfer--;
       schedule();
     }
@@ -548,8 +527,7 @@ function queueInfer(blk, model = state.model) {
 }
 
 // (4, N, N) electrons → (4, 2B, 2B) electrons per SR pixel (NaN where the input is).
-async function superResolve(e, tta, model = state.model) {
-  const session = sessions[model];
+async function superResolve(e) {
   const hw = N * N, C = 32;
   const x = new Float32Array(hw * C);
   for (let p = 0; p < hw; p++) {
@@ -559,15 +537,9 @@ async function superResolve(e, tta, model = state.model) {
       for (let k = 0; k < 8; k++) x[p * C + k * 4 + b] = Math.asinh(v / KNEES[k]);
     }
   }
-  const n2 = 2 * N, acc = new Float32Array(n2 * n2 * 4);
-  const variants = tta ? 8 : 1;
-  for (let t = 0; t < variants; t++) {
-    const input = t === 0 ? x : dihedral(x, N, C, t, false);
-    const res = await session.run({ lr: new ort.Tensor("float32", input, [1, N, N, C]) });
-    let y = res[session.outputNames[0]].data;
-    if (t !== 0) y = dihedral(y, n2, 4, t, true);
-    for (let q = 0; q < acc.length; q++) acc[q] += y[q];
-  }
+  const n2 = 2 * N;
+  const res = await session.run({ lr: new ort.Tensor("float32", x, [1, N, N, C]) });
+  const y = res[session.outputNames[0]].data;
   // NHWC (2N, 2N, 4) → band-major centre (4, 2B, 2B), masked where the LR pixel is NaN.
   const s = 2 * B, off = 2 * M, out = new Float32Array(4 * s * s);
   for (let r = 0; r < s; r++)
@@ -575,46 +547,18 @@ async function superResolve(e, tta, model = state.model) {
       const src = ((r + off) * n2 + (c + off)) * 4;
       const lrp = ((r >> 1) + M) * N + ((c >> 1) + M);
       for (let b = 0; b < 4; b++)
-        out[b * s * s + r * s + c] = Number.isFinite(e[b * hw + lrp]) ? acc[src + b] / variants : NaN;
+        out[b * s * s + r * s + c] = Number.isFinite(e[b * hw + lrp]) ? y[src + b] : NaN;
     }
   return out;
 }
 
-// Dihedral transform t (0–7) of a square NHWC image: t&3 quarter turns, t&4 a
-// transpose first. inverse=true undoes it.
-function dihedral(src, n, ch, t, inverse) {
-  const turns = t & 3, flip = (t & 4) !== 0;
-  let a = src;
-  if (!inverse) {
-    if (flip) a = transpose(a, n, ch);
-    for (let k = 0; k < turns; k++) a = rot90(a, n, ch);
-  } else {
-    for (let k = 0; k < (4 - turns) % 4; k++) a = rot90(a, n, ch);
-    if (flip) a = transpose(a, n, ch);
-  }
-  return a;
-}
-function transpose(src, n, ch) {
-  const out = new Float32Array(src.length);
-  for (let r = 0; r < n; r++)
-    for (let c = 0; c < n; c++) out.set(src.subarray((c * n + r) * ch, (c * n + r + 1) * ch), (r * n + c) * ch);
-  return out;
-}
-function rot90(src, n, ch) {        // out[r][c] = src[c][n-1-r]
-  const out = new Float32Array(src.length);
-  for (let r = 0; r < n; r++)
-    for (let c = 0; c < n; c++)
-      out.set(src.subarray((c * n + n - 1 - r) * ch, (c * n + n - r) * ch), (r * n + c) * ch);
-  return out;
-}
-
-async function loadModel(model) {
+async function loadModel() {
   ort.env.wasm.wasmPaths = ORT_DIST;
   ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(navigator.hardwareConcurrency || 4, 8) : 1;
   const tries = navigator.gpu ? ["webgpu", "wasm"] : ["wasm"];
   for (const ep of tries) {
     try {
-      sessions[model] = await ort.InferenceSession.create(MODELS[model].file, { executionProviders: [ep] });
+      session = await ort.InferenceSession.create(MODEL_FILE, { executionProviders: [ep] });
       providerName = ep === "webgpu" ? "WebGPU" : `CPU (${ort.env.wasm.numThreads} thread${ort.env.wasm.numThreads > 1 ? "s" : ""})`;
       return;
     } catch (e) {
@@ -694,13 +638,13 @@ function renderBlock(data, n, sb) {
   return c;
 }
 
-// which: "lr" (Euclid) or a key of MODELS (that model's SR).
+// which: "lr" (Euclid) or "sr" (POLISH).
 function blockCanvas(blk, which) {
-  const key = `${which}:${state.colour}:${state.white}:${state.tta ? 8 : 1}`;
+  const key = `${which}:${state.colour}:${state.white}`;
   if (blk.canvases[key]) return blk.canvases[key];
   let c = null;
   if (which === "lr") { if (blk.lr) c = renderBlock(blk.lr, B, 1); }
-  else if (blk.sr[srKey(which)]) c = renderBlock(blk.sr[srKey(which)], 2 * B, SCALE * SCALE);
+  else if (blk.sr) c = renderBlock(blk.sr, 2 * B, SCALE * SCALE);
   if (c) blk.canvases = { ...Object.fromEntries(Object.entries(blk.canvases).filter(([k]) => !k.startsWith(`${which}:`))), [key]: c };
   return c;
 }
@@ -730,8 +674,8 @@ function draw() {
   pumpFetches();
   evict();
 
-  // Swipe: Euclid (or another model, state.left) left of the divider, POLISH
-  // right. Otherwise one image fills the view; B (blink) swaps it for the other.
+  // Swipe: Euclid left of the divider, POLISH right. Otherwise one image fills
+  // the view; B (blink) swaps it for the other.
   const swipe = state.mode === "swipe";
   const split = swipe ? state.divider * w : w;
   const fullKind = (state.mode === "lr") !== state.blink ? "lr" : "sr";
@@ -742,8 +686,8 @@ function draw() {
     const [ax, ay] = toScreen(blk.i * B, (blk.j + 1) * B);
     const [bx] = toScreen((blk.i + 1) * B, blk.j * B);
     const sx = snap(ax), sy = snap(ay), size = snap(bx) - sx;
-    const sr = blockCanvas(blk, state.model);
-    const left = swipe ? blockCanvas(blk, state.left) : fullKind === "lr" ? blockCanvas(blk, "lr") : sr;
+    const sr = blockCanvas(blk, "sr");
+    const left = swipe || fullKind === "lr" ? blockCanvas(blk, "lr") : sr;
     drawClipped(left, sx, sy, size, 0, split);
     if (swipe) drawClipped(sr, sx, sy, size, split, w);
     if (!left && sx < split) placeholder(blk, sx, sy, size, 0, split);
@@ -751,15 +695,16 @@ function draw() {
   }
 
   if (state.mode === "swipe") {
+    const knob = COARSE ? 16 : 9;
     ctx.fillStyle = "rgba(255,255,255,.85)";
     ctx.fillRect(split - 1, 0, 2, h);
-    ctx.beginPath(); ctx.arc(split, h / 2, 9, 0, 2 * Math.PI); ctx.fill();
-    ctx.fillStyle = "#0b0d10"; ctx.font = "12px system-ui"; ctx.textAlign = "center"; ctx.fillText("⇔", split, h / 2 + 4);
+    ctx.beginPath(); ctx.arc(split, h / 2, knob, 0, 2 * Math.PI); ctx.fill();
+    ctx.fillStyle = "#0b0d10"; ctx.font = `${COARSE ? 16 : 12}px system-ui`; ctx.textAlign = "center";
+    ctx.fillText("⇔", split, h / 2 + (COARSE ? 5 : 4));
   }
   ctx.font = "600 12px system-ui"; ctx.textAlign = "left";
-  const polish = `POLISH ${state.model} 0.05″`;
-  const leftLabel = state.left === "lr" ? ["EUCLID 0.1″", 12, "#e6e8eb"] : [`POLISH ${state.left} 0.05″`, 12, "#7fc8f8"];
-  const labels = swipe ? [leftLabel, [polish, split + 12, "#f2c14e"]]
+  const polish = "POLISH 0.05″";
+  const labels = swipe ? [["EUCLID 0.1″", 12, "#e6e8eb"], [polish, split + 12, "#f2c14e"]]
     : [[fullKind === "lr" ? "EUCLID 0.1″" : polish, 12, fullKind === "lr" ? "#e6e8eb" : "#f2c14e"]];
   for (const [text, x, colour] of labels) {
     if (x > w - 40) continue;
@@ -803,7 +748,7 @@ function drawScaleBar(w, h) {
 
 function evict() {
   if (blocks.size <= CACHE_BLOCKS) return;
-  const old = [...blocks.values()].filter((b) => !isVisible(b) && b.state !== "fetching" && !b.queued.size)
+  const old = [...blocks.values()].filter((b) => !isVisible(b) && b.state !== "fetching" && !b.queued)
     .sort((a, b) => a.used - b.used);
   for (const b of old.slice(0, blocks.size - CACHE_BLOCKS)) blocks.delete(b.key);
   fetchQueue = fetchQueue.filter((b) => blocks.has(b.key));
@@ -823,7 +768,7 @@ function sampleAt(x, y) {
   if (!blk || !blk.lr) return null;
   const c = Math.floor(x - i * B), r = Math.floor(y - j * B);
   const lr = blk.lr[r * B + c];
-  const sr = blk.sr[srKey()];
+  const sr = blk.sr;
   const s = sr ? sr[Math.floor(2 * (y - j * B)) * 2 * B + Math.floor(2 * (x - i * B))] : null;
   return { lr, sr: s };
 }
@@ -832,6 +777,7 @@ function updateHud() {
   if (!state.tile) { $("hud").textContent = ""; return; }
   const [x, y] = state.hover ? fromScreen(...state.hover) : [state.cx, state.cy];
   const [ra, dec] = pix2world(state.tile.wcs, x, y);
+  if (narrow()) { $("hud").textContent = `${sexagesimal(ra, true)} ${sexagesimal(dec, false)}`; return; }
   let text = `RA ${ra.toFixed(5)}  Dec ${dec.toFixed(5)}   ${sexagesimal(ra, true)} ${sexagesimal(dec, false)}\n` +
     `${releaseLabel()} tile ${state.tile.id}${state.tile.dataset ? ` (${state.tile.dataset})` : ""}  x ${x.toFixed(1)}  y ${y.toFixed(1)}`;
   const s = state.hover && sampleAt(x, y);
@@ -839,6 +785,7 @@ function updateHud() {
   $("hud").textContent = text;
 }
 const fmt = (v) => (Number.isFinite(v) ? (Math.abs(v) >= 1000 ? v.toExponential(2) : v.toFixed(1)) : "—");
+const narrow = () => window.innerWidth <= 640;
 
 let statusError = "";
 function setStatus(text, isError) {
@@ -850,21 +797,24 @@ function escapeHtml(s) { return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<":
 function updateStatus(visible) {
   if (statusError) return;
   const waiting = visible.filter((b) => b.state === "queued" || b.state === "fetching").length;
-  const srDone = visible.filter((b) => shownModels().every((m) => b.sr[srKey(m)])).length;
+  const srDone = visible.filter((b) => b.sr).length;
   const ms = modelMs.length ? modelMs.reduce((a, b) => a + b, 0) / modelMs.length : null;
-  const rel = `${releaseLabel()}${state.tile && state.tile.deep ? " deep field (model trained on Wide depth)" : ""}`;
-  const loaded = shownModels().every((m) => sessions[m]);
-  const model = loaded ? `${rel} · ${shownModels().slice().reverse().join(" ⇔ ")} · ${providerName}${ms ? ` · ${Math.round(ms)} ms/block${state.tta ? " ×8" : ""}` : ""}` : "loading model…";
+  const deep = state.tile && state.tile.deep;
   const work = visible.length === 0 ? "zoom in to load blocks" : `${srDone}/${visible.length} blocks` +
     (waiting ? ` · fetching ${waiting}` : "") + (pendingInfer ? ` · model queue ${pendingInfer}` : "");
+  if (narrow()) {                                  // phones: the essentials only
+    setStatus(session ? `${releaseLabel()}${deep ? " deep" : ""} · ${work}` : "loading model…");
+    return;
+  }
+  const rel = `${releaseLabel()}${deep ? " deep field (model trained on Wide depth)" : ""}`;
+  const model = session ? `${rel} · ${providerName}${ms ? ` · ${Math.round(ms)} ms/block` : ""}` : "loading model…";
   setStatus(`${model} · ${work}`);
 }
 
 // ───────────────────────────────── interaction ─────────────────────────────────
 
 function saveHash() {
-  const rel = `&rel=${state.release}${state.model !== DEFAULT_MODEL ? `&m=${state.model}` : ""}` +
-    `${state.left !== "lr" ? `&l=${state.left}` : ""}`;
+  const rel = `&rel=${state.release}`;
   if (state.view === "map") {
     if (!map.al) return;
     const [ra, dec] = mapCentre();
@@ -926,6 +876,15 @@ function setZoom(z, sx, sy) {
 }
 
 function bindUi() {
+  // Phones: short release names, so the header stays one row.
+  const releaseNames = () => {
+    for (const o of $("release").options) {
+      o.dataset.long = o.dataset.long || o.text;
+      o.text = narrow() ? RELEASES[o.value].label : o.dataset.long;
+    }
+  };
+  releaseNames();
+  window.addEventListener("resize", releaseNames);
   PRESETS.forEach(([name], i) => $("presets").add(new Option(name, String(i))));
   $("presets").addEventListener("change", async (e) => {
     if (!e.target.value) return;
@@ -951,47 +910,91 @@ function bindUi() {
   // need the top decade to keep their cores unclipped.
   const white = () => { state.white = Math.round(300 * Math.pow(10, 3 * (100 - +$("white").value) / 100)); schedule(); };
   $("white").addEventListener("input", white); white();
-  $("tta").addEventListener("change", (e) => { state.tta = e.target.checked; schedule(); });
-  $("model").replaceChildren(...Object.entries(MODELS).map(([id, m]) => new Option(m.label, id)));
-  $("left").replaceChildren(new Option("Euclid", "lr"),
-    ...Object.keys(MODELS).map((id) => new Option(id, id)));
-  const onModels = () => { modelMs = []; statusError = ""; saveHash(); if (state.view === "detail") ensureModel(); schedule(); };
-  $("left").addEventListener("change", (e) => { state.left = e.target.value; onModels(); });
-  $("model").addEventListener("change", (e) => {
-    state.model = e.target.value;
-    modelMs = [];
-    statusError = "";
-    saveHash();
-    if (state.view === "detail") ensureModel();
-    schedule();
-  });
-  $("info").addEventListener("click", () => $("about").classList.toggle("show"));
+  $("info").addEventListener("click", () => { $("about").classList.toggle("show"); $("controls").classList.remove("show"); });
+  $("about").addEventListener("click", (e) => { if (e.target.id === "about-close") $("about").classList.remove("show"); });
+  $("more").addEventListener("click", () => { $("controls").classList.toggle("show"); $("about").classList.remove("show"); });
 
-  let drag = null;
+  // Pointers: one drags (the view, or the swipe divider near it); two pinch-zoom
+  // and pan around their midpoint; a double tap zooms in ×2 there.
+  const pointers = new Map();
+  let drag = null, pinch = null, lastTap = null, tapZoomed = -1e9;
+  // Event position in canvas CSS pixels (clientX/Y against the canvas box:
+  // offsetX/Y is unreliable across browsers and with page zoom).
+  const pos = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const grab = COARSE ? 28 : 14;
+  const startDrag = (x, y) => {
+    const nearDivider = state.mode === "swipe" && Math.abs(x - state.divider * canvas.clientWidth) < grab;
+    drag = { x, y, cx: state.cx, cy: state.cy, divider: nearDivider, moved: false };
+  };
+  const pinchGeom = () => {
+    const [a, b] = [...pointers.values()];
+    return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 };
+  };
+  const endGesture = () => { saveHash(); retileIfNeeded().catch((e) => setStatus(String(e), true)); };
   canvas.addEventListener("pointerdown", (e) => {
-    canvas.setPointerCapture(e.pointerId);
-    const nearDivider = state.mode === "swipe" && Math.abs(e.offsetX - state.divider * canvas.clientWidth) < 14;
-    drag = { x: e.offsetX, y: e.offsetY, cx: state.cx, cy: state.cy, divider: nearDivider };
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
+    pointers.set(e.pointerId, pos(e));
+    if (pointers.size === 2) {                     // second finger: from drag to pinch
+      drag = null;
+      const g = pinchGeom();
+      pinch = { ...g, zoom: state.zoom, anchor: fromScreen(g.mx, g.my) };
+    } else if (pointers.size === 1) startDrag(...pos(e));
     canvas.classList.add("dragging");
   });
   canvas.addEventListener("pointermove", (e) => {
-    state.hover = [e.offsetX, e.offsetY];
-    if (drag && drag.divider) state.divider = Math.max(0, Math.min(1, e.offsetX / canvas.clientWidth));
-    else if (drag) {
-      const k = lrPerScreenPx();
-      state.cx = drag.cx - (e.offsetX - drag.x) * k;
-      state.cy = drag.cy + (e.offsetY - drag.y) * k;
+    if (e.pointerType === "mouse") state.hover = pos(e);
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pos(e));
+    if (pinch && pointers.size === 2) {
+      const g = pinchGeom();
+      const z = pinch.zoom * g.d / Math.max(1, pinch.d);
+      if (z < EXIT_ZOOM) { pinch = null; pointers.clear(); setZoom(z); return; }
+      state.zoom = Math.min(8, z);
+      const [x, y] = fromScreen(g.mx, g.my);       // keep the pinched sky point under the fingers
+      state.cx += pinch.anchor[0] - x; state.cy += pinch.anchor[1] - y;
+    } else if (drag && drag.divider) {
+      state.divider = Math.max(0, Math.min(1, pos(e)[0] / canvas.clientWidth));
+    } else if (drag) {
+      const k = lrPerScreenPx(), [x, y] = pos(e);
+      if (Math.hypot(x - drag.x, y - drag.y) > 6) drag.moved = true;
+      state.cx = drag.cx - (x - drag.x) * k;
+      state.cy = drag.cy + (y - drag.y) * k;
     }
     schedule();
   });
-  canvas.addEventListener("pointerup", () => {
-    if (drag && !drag.divider) { saveHash(); retileIfNeeded().catch((e) => setStatus(String(e), true)); }
-    drag = null; canvas.classList.remove("dragging");
+  const pointerEnd = (e) => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (pinch) {
+      pinch = null;
+      endGesture();
+      const rest = [...pointers.values()][0];       // one finger left: keep dragging with it
+      if (rest) startDrag(rest[0], rest[1]);
+      return;
+    }
+    if (drag && !drag.divider) {
+      if (drag.moved) endGesture();
+      else if (e.pointerType !== "mouse") {        // a tap: two within 300 ms zoom in
+        const now = performance.now(), [x, y] = pos(e);
+        if (lastTap && now - lastTap.t < 300 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
+          setZoom(state.zoom * 2, ...pos(e));
+          lastTap = null;
+          tapZoomed = now;
+        } else lastTap = { t: now, x, y };
+      }
+    }
+    drag = null;
+    if (!pointers.size) canvas.classList.remove("dragging");
+  };
+  canvas.addEventListener("pointerup", pointerEnd);
+  canvas.addEventListener("pointercancel", pointerEnd);
+  // Mouse double-click; some phones also send one after a double tap, already handled.
+  canvas.addEventListener("dblclick", (e) => {
+    if (performance.now() - tapZoomed > 600) setZoom(state.zoom * 2, ...pos(e));
   });
-  canvas.addEventListener("pointerleave", () => { state.hover = null; schedule(); });
+  canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { state.hover = null; schedule(); } });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
-    setZoom(state.zoom * Math.pow(2, -e.deltaY / 300), e.offsetX, e.offsetY);
+    setZoom(state.zoom * Math.pow(2, -e.deltaY / 300), ...pos(e));
   }, { passive: false });
   window.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT" || state.view !== "detail") return;
@@ -1007,7 +1010,6 @@ function bindUi() {
 
 function setMode(mode) {
   state.mode = mode; state.blink = false;
-  $("left").parentElement.hidden = mode !== "swipe";
   if (state.view === "detail") ensureModel();
   document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
   schedule();
@@ -1025,10 +1027,6 @@ async function main() {
   setView("map");
   const hash = new URLSearchParams(location.hash.slice(1));
   state.release = RELEASES[hash.get("rel")] ? hash.get("rel") : "q1";
-  state.model = MODELS[hash.get("m")] ? hash.get("m") : DEFAULT_MODEL;
-  state.left = MODELS[hash.get("l")] ? hash.get("l") : "lr";
-  $("model").value = state.model;
-  $("left").value = state.left;
   $("release").value = state.release;
   index = await loadIndex(state.release);
   const hasPos = hash.has("ra") && Number.isFinite(+hash.get("ra")) && Number.isFinite(+hash.get("dec"));
@@ -1049,6 +1047,6 @@ async function main() {
 }
 
 // For checks from the console: the block cache and the model call.
-window.polish = { state, blocks, map, superResolve: (e, tta) => superResolve(e, tta), decodeFrame };
+window.polish = { state, blocks, map, superResolve: (e) => superResolve(e), decodeFrame };
 
 main().catch((e) => setStatus(String(e.message || e), true));

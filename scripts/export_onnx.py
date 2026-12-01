@@ -1,7 +1,8 @@
 """Export a universal member to ONNX for the in-browser viewer (services/cutout/static).
 
-    PYTHONPATH=. python scripts/export_onnx.py ckpt/ensemble/member_257 \
-        services/cutout/static/m257.onnx
+    PYTHONPATH=. python scripts/export_onnx.py \
+        data/euclid_inference/milestones/member_285/ensembles/step_003000000/member_285 \
+        services/cutout/static/m285.onnx
 
 tf2onnx, onnx and onnxruntime are not in the project env; install them anywhere
 on the path, e.g. ``pip install --target /tmp/onnxlib tf2onnx onnx onnxruntime``
