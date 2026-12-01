@@ -101,8 +101,8 @@ const state = {
   zoom: 1,               // screen CSS px per SR pixel
   mode: "swipe",         // swipe | lr | sr
   divider: 0.5,          // swipe divider, fraction of the canvas width
-  colour: "ab",
-  white: 3000,           // VIS-equivalent white level, e⁻ per LR pixel
+  colour: "colour",      // default: the console's "vivid" balance (user, 2026-12-01)
+  white: 3e5,            // VIS-equivalent white level, e⁻ per LR pixel (default: the slider's lowest)
   blink: false,
   hover: null,
 };
@@ -552,18 +552,67 @@ async function superResolve(e) {
   return out;
 }
 
+// Self-test (scripts/viewer_selftest.py): a 24² patch of real data (sky, disk,
+// core) with the model's output computed by ONNX Runtime on a CPU. Some mobile
+// GPUs run the model through WebGPU but compute it wrongly (e.g. at reduced
+// precision); a session that misses the reference falls back to the CPU.
+const SELFTEST_FILE = "static/selftest.bin";
+const SELFTEST_SIZE = 24;
+const SELFTEST_TOL = 0.02;       // max |y − ref| / (|ref| + 1 e⁻) per output value
+let selfTestBuf = null, deviceNote = "";
+
+async function selfTest(sess) {
+  if (!selfTestBuf) {
+    selfTestBuf = fetch(SELFTEST_FILE).then((r) => {
+      if (!r.ok) throw new Error(`self-test data: ${r.status}`);
+      return r.arrayBuffer();
+    });
+    selfTestBuf.catch(() => { selfTestBuf = null; });
+  }
+  const buf = await selfTestBuf, S = SELFTEST_SIZE, nx = S * S * 32, ny = 4 * S * S * 4;
+  const x = new Float32Array(buf, 0, nx).slice(), ref = new Float32Array(buf, nx * 4, ny);
+  const res = await sess.run({ lr: new ort.Tensor("float32", x, [1, S, S, 32]) });
+  const y = res[sess.outputNames[0]].data;
+  if (y.length !== ny) return Infinity;
+  let worst = 0;
+  for (let i = 0; i < ny; i++) {
+    const d = Math.abs(y[i] - ref[i]) / (Math.abs(ref[i]) + 1);
+    if (!Number.isFinite(d)) return Infinity;
+    if (d > worst) worst = d;
+  }
+  return worst;
+}
+
 async function loadModel() {
   ort.env.wasm.wasmPaths = ORT_DIST;
   ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(navigator.hardwareConcurrency || 4, 8) : 1;
-  const tries = navigator.gpu ? ["webgpu", "wasm"] : ["wasm"];
+  // ?ep=wasm forces the CPU (for comparing devices).
+  const forceCpu = new URLSearchParams(location.search).get("ep") === "wasm";
+  const tries = navigator.gpu && !forceCpu ? ["webgpu", "wasm"] : ["wasm"];
+  const cpuName = `CPU (${ort.env.wasm.numThreads} thread${ort.env.wasm.numThreads > 1 ? "s" : ""})`;
   for (const ep of tries) {
+    let sess;
     try {
-      session = await ort.InferenceSession.create(MODEL_FILE, { executionProviders: [ep] });
-      providerName = ep === "webgpu" ? "WebGPU" : `CPU (${ort.env.wasm.numThreads} thread${ort.env.wasm.numThreads > 1 ? "s" : ""})`;
-      return;
+      sess = await ort.InferenceSession.create(MODEL_FILE, { executionProviders: [ep] });
     } catch (e) {
       console.warn(`ONNX Runtime ${ep} failed`, e);
+      continue;
     }
+    let err = NaN;
+    try { err = await selfTest(sess); } catch (e) { console.warn("self-test could not run", e); }
+    console.info(`POLISH self-test on ${ep}: max relative error ${err}`);
+    if (ep === "webgpu" && !(err < SELFTEST_TOL)) {
+      deviceNote = `WebGPU failed the model self-test here (error ${Number.isFinite(err) ? err.toPrecision(2) : err}); using the CPU`;
+      console.warn(deviceNote);
+      try { await sess.release(); } catch { /* already gone */ }
+      continue;
+    }
+    if (ep === "wasm" && Number.isFinite(err) && !(err < SELFTEST_TOL)) {
+      setStatus(`The model computes wrongly on this device (self-test error ${err.toPrecision(2)})`, true);
+    }
+    session = sess;
+    providerName = ep === "webgpu" ? "WebGPU" : cpuName + (deviceNote ? " — WebGPU failed the self-test" : "");
+    return;
   }
   throw new Error("could not start the model (no WebGPU or WebAssembly)");
 }
@@ -803,7 +852,7 @@ function updateStatus(visible) {
   const work = visible.length === 0 ? "zoom in to load blocks" : `${srDone}/${visible.length} blocks` +
     (waiting ? ` · fetching ${waiting}` : "") + (pendingInfer ? ` · model queue ${pendingInfer}` : "");
   if (narrow()) {                                  // phones: the essentials only
-    setStatus(session ? `${releaseLabel()}${deep ? " deep" : ""} · ${work}` : "loading model…");
+    setStatus(session ? `${releaseLabel()}${deep ? " deep" : ""}${deviceNote ? " · CPU" : ""} · ${work}` : "loading model…");
     return;
   }
   const rel = `${releaseLabel()}${deep ? " deep field (model trained on Wide depth)" : ""}`;
@@ -905,6 +954,8 @@ function bindUi() {
   });
   $("search").addEventListener("submit", onSearch);
   document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
+  $("colour").value = state.colour;              // not a value the browser restored
+  $("white").value = "0";
   $("colour").addEventListener("change", (e) => { state.colour = e.target.value; schedule(); });
   // White level 300 → 3·10⁵ e⁻ (VIS-equivalent per LR pixel): bright nearby galaxies
   // need the top decade to keep their cores unclipped.
@@ -1047,6 +1098,7 @@ async function main() {
 }
 
 // For checks from the console: the block cache and the model call.
-window.polish = { state, blocks, map, superResolve: (e) => superResolve(e), decodeFrame };
+window.polish = { state, blocks, map, superResolve: (e) => superResolve(e), decodeFrame,
+  selfTest: () => selfTest(session), provider: () => providerName };
 
 main().catch((e) => setStatus(String(e.message || e), true));

@@ -22,7 +22,11 @@ from scratch) on them with ONNX Runtime Web 1.31.1 (WebGPU, else multi-threaded
 WebAssembly; the page is cross-origin isolated for that), and shows Euclid
 against POLISH with a swipe divider. It runs that one model, with no model
 choice and no TTA; on phones it pinch-zooms, double-tap zooms in and keeps the
-display settings in a ⋯ menu. `static/m285.onnx` comes from `scripts/export_onnx.py`;
+display settings in a ⋯ menu. `static/m285.onnx` comes from `scripts/export_onnx.py`,
+and `static/selftest.bin` from `scripts/viewer_selftest.py` (rebuild it with every new
+model): the page runs that 24² patch on WebGPU first and falls back to the CPU when the
+GPU's output misses the CPU reference by more than 2% (some mobile GPUs compute the
+model wrongly); `?ep=wasm` forces the CPU. Defaults: vivid colour, lowest brightness;
 `static/tiles.json` is the project's Q1 tile index (a test keeps them equal).
 Far out, the page is a map: Aladin Lite 3.8.2 showing Euclid's own HiPS
 (CDS Q1 colour when CDS answers, else ESA's VIS FITS HiPS) with the Q1 tile
