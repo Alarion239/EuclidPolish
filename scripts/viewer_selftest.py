@@ -25,7 +25,7 @@ KNEES = [1e-3, 1e-2, 1e-1, 1, 10, 100, 1e3, 1e4]
 
 
 def features(e):
-    """(S, S, 4) electrons -> (1, S, S, 32) asinh(e/q), knee-major (k*4 + band), as viewer.js."""
+    """(S, S, 4) electrons -> (1, S, S, 32) asinh(e/q), knee-major (k*4 + band), as static/blocks_worker.js."""
     e = np.nan_to_num(e.astype(np.float64))
     x = np.concatenate([np.arcsinh(e / q) for q in KNEES], axis=-1)
     return x[None].astype(np.float32)

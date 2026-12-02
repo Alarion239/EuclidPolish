@@ -26,7 +26,14 @@ display settings in a ⋯ menu. `static/m285.onnx` comes from `scripts/export_on
 and `static/selftest.bin` from `scripts/viewer_selftest.py` (rebuild it with every new
 model): the page runs that 24² patch on WebGPU first and falls back to the CPU when the
 GPU's output misses the CPU reference by more than 2% (some mobile GPUs compute the
-model wrongly); `?ep=wasm` forces the CPU. Defaults: vivid colour, lowest brightness;
+model wrongly); `?ep=wasm` forces the CPU. Fetching, decoding, the model and pixel
+rendering all run in a Web Worker ([static/blocks_worker.js](static/blocks_worker.js)), so
+panning and zooming never wait on downloads (before, each block cost ~70 ms of page-thread
+work on an M4, and every block coming into view was rendered inside one frame): the page
+only tells the worker which blocks are in view and draws the bitmaps it sends back. Blocks
+in view come first; once they are all super-resolved, one ring of blocks beyond the view is
+fetched and super-resolved too, and a fetch for a block that left both is aborted.
+Defaults: vivid colour, lowest brightness;
 `static/tiles.json` is the project's Q1 tile index (a test keeps them equal).
 Far out, the page is a map: Aladin Lite 3.8.2 showing Euclid's own HiPS
 (CDS Q1 colour when CDS answers, else ESA's VIS FITS HiPS) with the Q1 tile

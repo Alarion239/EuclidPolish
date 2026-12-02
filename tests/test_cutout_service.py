@@ -204,7 +204,7 @@ def test_viewer_page_is_served_cross_origin_isolated(tile_files):
         assert page.status == 200 and "POLISH" in await page.text()
         assert page.headers["Cross-Origin-Opener-Policy"] == "same-origin"
         assert page.headers["Cross-Origin-Embedder-Policy"] == "credentialless"
-        for path in ("/static/viewer.js", "/static/m285.onnx", "/static/selftest.bin", "/v1/tiles?release=q1", "/v1/tiles?release=dr1"):
+        for path in ("/static/viewer.js", "/static/blocks_worker.js", "/static/m285.onnx", "/static/selftest.bin", "/v1/tiles?release=q1", "/v1/tiles?release=dr1"):
             resp = await client.get(path)
             assert resp.status == 200, path
             assert resp.headers["Cross-Origin-Embedder-Policy"] == "credentialless"
@@ -279,7 +279,7 @@ def test_bfloat16_frames_round_trip():
 
 
 def test_server_features_match_the_browser_layout():
-    """viewer.js superResolve: x[p·32 + k·4 + b] = asinh(e[b·hw + p] / KNEES[k]), NaN → 0."""
+    """blocks_worker.js superResolve: x[p·32 + k·4 + b] = asinh(e[b·hw + p] / KNEES[k]), NaN → 0."""
     rng = np.random.default_rng(1)
     e = rng.normal(0, 300, (4, 6, 6)).astype(np.float32)
     e[2, 3, 5] = np.nan

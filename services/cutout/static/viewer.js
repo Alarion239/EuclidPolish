@@ -12,36 +12,7 @@
 
 const B = 256;                 // block side, LR pixels
 const M = 32;                  // fetch margin, LR pixels
-const N = B + 2 * M;           // fetched side
 const SCALE = 2;               // SR factor
-const KNEES = [1e-3, 1e-2, 1e-1, 1, 10, 100, 1e3, 1e4];
-const BANDS = ["VIS", "Y_E", "J_E", "H_E"];
-// Display: asinh knee at 5σ of each band's MER noise (e⁻ per LR pixel); white
-// points balanced like the console's "vivid" mode (poster galaxy levels).
-const SIGMA = { VIS: 29.81, Y_E: 9.4, J_E: 9.9, H_E: 9.69 };
-const WHITE_BALANCE = { VIS: 1.0, Y_E: 0.2088, J_E: 0.2929, H_E: 0.3799 };
-// AB-balanced colour (default). Electrons → "VIS-equivalent electrons" (same AB
-// flux) with the bands' electron zeropoints (BandConfig.sim_zeropoint_e), so a
-// flat-spectrum source is white. The "vivid" balance above is white only at
-// VIS−H ≈ +1.7 AB, redder than nearly every galaxy (Q1 median VIS−H ≈ +0.4 at
-// VIS 24–27, +1.2 at VIS 18–22), so it shows almost everything blue.
-const ZP_E = { VIS: 34.29662776165843, Y_E: 31.396441190651323, J_E: 31.616441190651326, H_E: 31.566441190651325 };
-const TO_VIS_EQ = Object.fromEntries(Object.entries(ZP_E).map(([b, zp]) => [b, 10 ** (0.4 * (ZP_E.VIS - zp))]));
-// Measured per-pixel MER noise (Q1, 2026-11-18): VIS 21.7, NISP 2.6–2.8 e⁻.
-// Each channel gets the same asinh stretch in VIS-equivalent units (so the balance
-// is AB at every level), as "vivid" does per channel: bright cores compress toward
-// white instead of saturating into one hue. (A hue-preserving Lupton stretch of
-// the mean was tried first: bright galaxies came out as flat orange blobs.)
-const NOISE_E = { VIS: 21.7, Y_E: 2.6, J_E: 2.8, H_E: 2.7 };
-const SIGMA_AB = Math.hypot(NOISE_E.VIS, Math.hypot(NOISE_E.Y_E * TO_VIS_EQ.Y_E, NOISE_E.J_E * TO_VIS_EQ.J_E) / 2,
-                            NOISE_E.H_E * TO_VIS_EQ.H_E) / 3;
-// Knee 600 VIS-equivalent e⁻ (~18σ of H, the noisiest channel at 33 e⁻): about
-// vivid's NISP knees, whose near-linear stretch gives its contrast. A 5σ knee
-// (~170) log-compresses every resolved galaxy into a flat, washed-out disc.
-const KNEE_AB = 600;
-// Black point at 1.5σ of the channel mean: without it the Euclid side's sky is a
-// speckle of coloured noise.
-const BLACK_AB = 1.5 * SIGMA_AB;
 // Releases: IRSA's MER mosaics, served by this server (?release=…). DR1 has no
 // HiPS yet, so its coverage is drawn from its own MOCs.
 const DR1_MOC = "https://nasa-irsa-euclid-dr1.s3.us-east-1.amazonaws.com/dr1/MOC/";
@@ -83,12 +54,15 @@ const SURVEYS = [
 const ENTER_ZOOM = 0.5;        // screen px per SR px: 1 screen px = 0.1″
 const EXIT_ZOOM = 0.4;
 const SR_ARCSEC = 0.05;
-const FETCH_CONCURRENCY = 4;
-const FETCH_TRIES = 3;          // a failed block is fetched again after 2 s, then 4 s
+// Blocks kept (bitmaps here, data in the worker) beyond those wanted now.
 const CACHE_BLOCKS = 48;
+const CACHE_SPARE = 16;
+// More blocks than this in view (zoomed far out): fetch nothing.
+const MAX_VISIBLE = 64;
 // The one model the page runs (scripts/export_onnx.py): member_285 @3M, trained
 // from scratch (user's choice 2026-12-01).
 const MODEL_FILE = "static/m285.onnx";
+const SELFTEST_FILE = "static/selftest.bin";
 const D2R = Math.PI / 180;
 // Blink mode: Euclid and POLISH alternate in place every BLINK_MS.
 const BLINK_MS = 1000;
@@ -109,12 +83,10 @@ const state = {
   blinkSr: false,        // blink mode: POLISH is the image shown now
   hover: null,
 };
-const blocks = new Map();      // key → block
+const blocks = new Map();      // key → {key, tile, i, j, state, fromServer, bmp: {lr, sr}, used}
 const map = { A: null, al: null, survey: null, outlines: null, mocs: [] };
 const indexes = {};            // release → {cd, tiles: [{id, ra, dec, w, h, wcs, deep}]}
-let session = null, modelPromise = null;   // the ONNX session / its loading promise
-let providerName = "", modelMs = [];
-let fetchQueue = [], fetching = 0, inferChain = Promise.resolve(), pendingInfer = 0;
+let modelReady = false, modelRequested = false, providerName = "", deviceNote = "", modelMs = [];
 let drawScheduled = false;
 
 // ───────────────────────── WCS (gnomonic) and tile choice ─────────────────────────
@@ -414,12 +386,7 @@ function updateMapStatus() {
 }
 
 function ensureModel() {
-  if (!modelPromise) {
-    modelPromise = loadModel()
-      .then(() => { for (const blk of blocks.values()) if (blk.state === "lr") queueInfer(blk); schedule(); })
-      .catch((e) => { modelPromise = null; setStatus(String(e.message || e), true); });
-  }
-  return modelPromise;
+  if (!modelRequested) { modelRequested = true; worker.postMessage({ type: "model" }); }
 }
 
 // After a pan, move to the tile that holds the view centre deepest.
@@ -430,245 +397,81 @@ async function retileIfNeeded() {
   if (t && t.id !== state.tile.id) await goTo(ra, dec);
 }
 
-// ───────────────────────────── fetching and the model ─────────────────────────────
+// ──────────────────────── the block worker (static/blocks_worker.js) ────────────────────────
+// Fetching, decoding, the model and pixel rendering all run in the worker, so
+// moving the camera never waits on them: draw() only tells the worker which
+// blocks are in view (and the ring around them) and draws the bitmaps it sends.
 
 function blockKey(tile, i, j) { return `${tile}:${i}:${j}`; }
 
-function decodeFrame(buf) {
-  const dv = new DataView(buf);
-  const magic = String.fromCharCode(...new Uint8Array(buf, 0, 4));
-  if (magic !== "EPCT") throw new Error("bad cutout frame");
-  const n = dv.getUint32(4, true);
-  const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
-  const start = 8 + n + ((8 - ((8 + n) % 8)) % 8);
-  return { meta, data: new Float32Array(buf, start, meta.bands.length * meta.h * meta.w) };
+const worker = new Worker("static/blocks_worker.js");
+worker.postMessage({
+  type: "init", B, M, base: location.href, modelFile: MODEL_FILE, selftestFile: SELFTEST_FILE, ortDist: ORT_DIST,
+  forceCpu: new URLSearchParams(location.search).get("ep") === "wasm",     // ?ep=wasm: compare devices
+});
+let sentStyle = "", sentWant = "", wanted = new Set();
+let sample = { sig: "", id: 0, value: null };
+
+worker.onmessage = (ev) => {
+  const m = ev.data;
+  if (m.type === "bitmap") {
+    const blk = blocks.get(m.key);
+    if (!blk) { m.bitmap.close(); return; }
+    if (blk.bmp[m.which]) blk.bmp[m.which].close();
+    blk.bmp[m.which] = m.bitmap;
+    if (isVisible(blk)) schedule();
+  } else if (m.type === "block") {
+    const blk = blocks.get(m.key);
+    if (!blk) return;
+    blk.state = m.state;
+    blk.fromServer = m.fromServer;
+    if (m.state === "done" && m.ms) { modelMs.push(m.ms); if (modelMs.length > 20) modelMs.shift(); }
+    if (sample.sig.startsWith(`${m.key}:`)) sample.sig = "";      // its SR may have arrived
+    if (isVisible(blk)) schedule();
+  } else if (m.type === "model") {
+    modelReady = true; providerName = m.provider; deviceNote = m.deviceNote;
+    schedule();
+  } else if (m.type === "status") {
+    setStatus(m.text, true);
+  } else if (m.type === "sample") {
+    if (m.id === sample.id) { sample.value = { lr: m.lr, sr: m.sr }; updateHud(); }
+  }
+};
+
+function syncStyle() {
+  const first = state.mode === "lr" ? "lr" : "sr";          // render the shown image first
+  const key = `${state.colour}:${state.white}:${first}`;
+  if (key === sentStyle) return;
+  sentStyle = key;
+  worker.postMessage({ type: "style", colour: state.colour, white: state.white, first });
 }
 
-function requestBlock(tile, i, j) {
+// Tell the worker which blocks to have: those in view, then one ring around them
+// (fetched once the view is complete), each list nearest the centre first.
+function syncWant(tile, visible, ring) {
+  const key = `${tile.key}|${visible.map((b) => b.key).join(",")}|${ring.map((b) => b.key).join(",")}`;
+  if (key === sentWant) return;
+  sentWant = key;
+  wanted = new Set([...visible, ...ring].map((b) => b.key));
+  const entry = (b) => ({ key: b.key, i: b.i, j: b.j });
+  worker.postMessage({ type: "want", release: tile.release, tileId: tile.id,
+                       visible: visible.map(entry), ring: ring.map(entry) });
+}
+
+function blockAt(tile, i, j) {
   const key = blockKey(tile.key, i, j);
   let blk = blocks.get(key);
   if (!blk) {
-    blk = { key, tile: tile.key, tileId: tile.id, release: tile.release, i, j,
-            state: "queued", lr: null, sr: null, canvases: {}, queued: false, used: 0 };
+    blk = { key, tile: tile.key, i, j, state: "queued", fromServer: false, bmp: { lr: null, sr: null }, used: 0 };
     blocks.set(key, blk);
-    fetchQueue.push(blk);
   }
   blk.used = performance.now();
-  if (blk.state === "lr") queueInfer(blk);
   return blk;
 }
 
-function pumpFetches() {
-  // Nearest the view centre first.
-  fetchQueue.sort((a, b) => dist2(b) - dist2(a));
-  while (fetching < FETCH_CONCURRENCY && fetchQueue.length) {
-    const blk = fetchQueue.pop();
-    if (!blocks.has(blk.key)) continue;
-    fetching++;
-    blk.state = "fetching";
-    fetchBlock(blk).catch((e) => {
-      blk.tries = (blk.tries || 0) + 1;
-      if (blk.tries < FETCH_TRIES) {             // a busy server or bucket: try again shortly
-        blk.state = "queued";
-        setTimeout(() => { if (blocks.get(blk.key) === blk) { fetchQueue.push(blk); pumpFetches(); } }, 2000 * blk.tries);
-        return;
-      }
-      blk.state = "error"; blk.error = String(e); setStatus(String(e), true);
-    }).finally(() => { fetching--; pumpFetches(); schedule(); });
-  }
-}
-
 function dist2(blk) {
-  if (!state.tile || blk.tile !== state.tile.key) return 1e18;
   const dx = (blk.i + 0.5) * B - state.cx, dy = (blk.j + 0.5) * B - state.cy;
   return dx * dx + dy * dy;
-}
-
-// Server-side SR cache (services/cutout/sr_cache.py): blocks other viewers
-// fetched before are super-resolved on the server once and served from there.
-let serverModel = null;          // the cache's model id, when the server has a cache
-const srInfo = fetch("v1/sr/info").then((r) => (r.ok ? r.json() : null))
-  .then((info) => { serverModel = info && info.enabled ? info.model : null; })
-  .catch(() => { serverModel = null; });
-
-async function fetchServerSr(blk, x0, y0) {
-  await srInfo;
-  if (!serverModel) return null;
-  try {
-    const resp = await fetch(`v1/sr?release=${blk.release}&tile=${blk.tileId}&x0=${x0}&y0=${y0}&m=${serverModel}`);
-    return resp.ok ? decodeSr(await resp.arrayBuffer()) : null;
-  } catch { return null; }
-}
-
-// The server's SR frame: JSON header, then bfloat16 bits (the top half of a float32).
-function decodeSr(buf) {
-  const dv = new DataView(buf);
-  if (String.fromCharCode(...new Uint8Array(buf, 0, 4)) !== "EPSR") return null;
-  const n = dv.getUint32(4, true);
-  const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
-  const start = 8 + n + ((8 - ((8 + n) % 8)) % 8), count = meta.shape.reduce((a, b) => a * b, 1);
-  if (count !== 4 * 4 * B * B) return null;
-  const bits = new Uint16Array(buf, start, count), out = new Float32Array(count), u = new Uint32Array(out.buffer);
-  for (let i = 0; i < count; i++) u[i] = bits[i] << 16;
-  return out;
-}
-
-// NaN where the block's LR pixel is NaN, as superResolve does for its own output.
-function maskSr(sr, e) {
-  const s = 2 * B, hw = N * N;
-  for (let b = 0; b < 4; b++)
-    for (let r = 0; r < s; r++)
-      for (let c = 0; c < s; c++)
-        if (!Number.isFinite(e[b * hw + ((r >> 1) + M) * N + ((c >> 1) + M)])) sr[b * s * s + r * s + c] = NaN;
-  return sr;
-}
-
-async function fetchBlock(blk) {
-  const x0 = blk.i * B - M, y0 = blk.j * B - M;
-  const cached = fetchServerSr(blk, x0, y0);          // in parallel with the cutout
-  const resp = await fetch(`v1/cutout?release=${blk.release}&tile=${blk.tileId}&x0=${x0}&y0=${y0}&size=${N}`);
-  if (!resp.ok) throw new Error(`cutout ${blk.key}: ${resp.status} ${await resp.text()}`);
-  const { meta, data } = decodeFrame(await resp.arrayBuffer());
-  // Electrons, band-major (4, N, N).
-  const e = new Float32Array(data.length);
-  for (let b = 0; b < 4; b++) {
-    const f = meta.bands[b].to_electrons, off = b * N * N;
-    for (let p = 0; p < N * N; p++) e[off + p] = data[off + p] * f;
-  }
-  blk.lr = crop(e, N, 4, M, B);                      // Euclid can show already
-  blk.canvases = {};
-  schedule();
-  const sr = await cached;                            // the server's SR, if it has one
-  if (sr) { blk.sr = maskSr(sr, e); blk.fromServer = true; }
-  blk.input = e;
-  blk.state = "lr";                                   // from here requestBlock may queue inference
-  blk.canvases = {};
-  if (!sr) queueInfer(blk);
-}
-
-// (C, n, n) band-major → its (C, size, size) window starting at (off, off).
-function crop(src, n, channels, off, size) {
-  const out = new Float32Array(channels * size * size);
-  for (let c = 0; c < channels; c++)
-    for (let r = 0; r < size; r++) {
-      const s = c * n * n + (r + off) * n + off;
-      out.set(src.subarray(s, s + size), c * size * size + r * size);
-    }
-  return out;
-}
-
-function queueInfer(blk) {
-  if (blk.sr || blk.queued || !blk.input || !session) return;   // ensureModel re-queues once loaded
-  blk.queued = true;
-  pendingInfer++;
-  inferChain = inferChain.then(async () => {
-    try {
-      if (!blocks.has(blk.key)) return;
-      if (!isVisible(blk)) return;             // panned away: skip, re-queued if seen again
-      const t0 = performance.now();
-      blk.sr = await superResolve(blk.input);
-      modelMs.push(performance.now() - t0);
-      if (modelMs.length > 20) modelMs.shift();
-      blk.canvases = {};
-    } catch (e) {
-      setStatus(`Model error: ${e.message || e}`, true);
-    } finally {
-      blk.queued = false;
-      pendingInfer--;
-      schedule();
-    }
-  });
-}
-
-// (4, N, N) electrons → (4, 2B, 2B) electrons per SR pixel (NaN where the input is).
-async function superResolve(e) {
-  const hw = N * N, C = 32;
-  const x = new Float32Array(hw * C);
-  for (let p = 0; p < hw; p++) {
-    for (let b = 0; b < 4; b++) {
-      let v = e[b * hw + p];
-      if (!Number.isFinite(v)) v = 0;
-      for (let k = 0; k < 8; k++) x[p * C + k * 4 + b] = Math.asinh(v / KNEES[k]);
-    }
-  }
-  const n2 = 2 * N;
-  const res = await session.run({ lr: new ort.Tensor("float32", x, [1, N, N, C]) });
-  const y = res[session.outputNames[0]].data;
-  // NHWC (2N, 2N, 4) → band-major centre (4, 2B, 2B), masked where the LR pixel is NaN.
-  const s = 2 * B, off = 2 * M, out = new Float32Array(4 * s * s);
-  for (let r = 0; r < s; r++)
-    for (let c = 0; c < s; c++) {
-      const src = ((r + off) * n2 + (c + off)) * 4;
-      const lrp = ((r >> 1) + M) * N + ((c >> 1) + M);
-      for (let b = 0; b < 4; b++)
-        out[b * s * s + r * s + c] = Number.isFinite(e[b * hw + lrp]) ? y[src + b] : NaN;
-    }
-  return out;
-}
-
-// Self-test (scripts/viewer_selftest.py): a 24² patch of real data (sky, disk,
-// core) with the model's output computed by ONNX Runtime on a CPU. Some mobile
-// GPUs run the model through WebGPU but compute it wrongly (e.g. at reduced
-// precision); a session that misses the reference falls back to the CPU.
-const SELFTEST_FILE = "static/selftest.bin";
-const SELFTEST_SIZE = 24;
-const SELFTEST_TOL = 0.02;       // max |y − ref| / (|ref| + 1 e⁻) per output value
-let selfTestBuf = null, deviceNote = "";
-
-async function selfTest(sess) {
-  if (!selfTestBuf) {
-    selfTestBuf = fetch(SELFTEST_FILE).then((r) => {
-      if (!r.ok) throw new Error(`self-test data: ${r.status}`);
-      return r.arrayBuffer();
-    });
-    selfTestBuf.catch(() => { selfTestBuf = null; });
-  }
-  const buf = await selfTestBuf, S = SELFTEST_SIZE, nx = S * S * 32, ny = 4 * S * S * 4;
-  const x = new Float32Array(buf, 0, nx).slice(), ref = new Float32Array(buf, nx * 4, ny);
-  const res = await sess.run({ lr: new ort.Tensor("float32", x, [1, S, S, 32]) });
-  const y = res[sess.outputNames[0]].data;
-  if (y.length !== ny) return Infinity;
-  let worst = 0;
-  for (let i = 0; i < ny; i++) {
-    const d = Math.abs(y[i] - ref[i]) / (Math.abs(ref[i]) + 1);
-    if (!Number.isFinite(d)) return Infinity;
-    if (d > worst) worst = d;
-  }
-  return worst;
-}
-
-async function loadModel() {
-  ort.env.wasm.wasmPaths = ORT_DIST;
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(navigator.hardwareConcurrency || 4, 8) : 1;
-  // ?ep=wasm forces the CPU (for comparing devices).
-  const forceCpu = new URLSearchParams(location.search).get("ep") === "wasm";
-  const tries = navigator.gpu && !forceCpu ? ["webgpu", "wasm"] : ["wasm"];
-  const cpuName = `CPU (${ort.env.wasm.numThreads} thread${ort.env.wasm.numThreads > 1 ? "s" : ""})`;
-  for (const ep of tries) {
-    let sess;
-    try {
-      sess = await ort.InferenceSession.create(MODEL_FILE, { executionProviders: [ep] });
-    } catch (e) {
-      console.warn(`ONNX Runtime ${ep} failed`, e);
-      continue;
-    }
-    let err = NaN;
-    try { err = await selfTest(sess); } catch (e) { console.warn("self-test could not run", e); }
-    console.info(`POLISH self-test on ${ep}: max relative error ${err}`);
-    if (ep === "webgpu" && !(err < SELFTEST_TOL)) {
-      deviceNote = `WebGPU failed the model self-test here (error ${Number.isFinite(err) ? err.toPrecision(2) : err}); using the CPU`;
-      console.warn(deviceNote);
-      try { await sess.release(); } catch { /* already gone */ }
-      continue;
-    }
-    if (ep === "wasm" && Number.isFinite(err) && !(err < SELFTEST_TOL)) {
-      setStatus(`The model computes wrongly on this device (self-test error ${err.toPrecision(2)})`, true);
-    }
-    session = sess;
-    providerName = ep === "webgpu" ? "WebGPU" : cpuName + (deviceNote ? " — WebGPU failed the self-test" : "");
-    return;
-  }
-  throw new Error("could not start the model (no WebGPU or WebAssembly)");
 }
 
 // ─────────────────────────────────── rendering ───────────────────────────────────
@@ -697,61 +500,6 @@ function fromScreen(sx, sy) {
   return [state.cx + (sx - w / 2) * k, state.cy - (sy - h / 2) * k];
 }
 
-function stretch(v, knee, white) {
-  if (!(v > 0)) return 0;
-  const t = Math.asinh(v / knee) / Math.asinh(white / knee);
-  return t >= 1 ? 255 : (t * 255) | 0;
-}
-
-// (4, n, n) electrons → a canvas, rows flipped so north is up. `sb` turns values
-// into e⁻ per LR-pixel area (4 for SR) so both sides share one brightness scale.
-function renderBlock(data, n, sb) {
-  const c = document.createElement("canvas");
-  c.width = c.height = n;
-  const g = c.getContext("2d"), img = g.createImageData(n, n), px = img.data;
-  const plane = n * n, W = state.white;
-  const vis = data.subarray(0, plane), y = data.subarray(plane, 2 * plane),
-        j = data.subarray(2 * plane, 3 * plane), hb = data.subarray(3 * plane, 4 * plane);
-  const kV = 5 * SIGMA.VIS, kG = 5 * (SIGMA.Y_E + SIGMA.J_E) / 2, kR = 5 * SIGMA.H_E;
-  const wG = W * (WHITE_BALANCE.Y_E + WHITE_BALANCE.J_E) / 2, wR = W * WHITE_BALANCE.H_E;
-  const abNorm = Math.asinh((W - BLACK_AB) / KNEE_AB);
-  for (let r = 0; r < n; r++) {
-    const row = (n - 1 - r) * n;
-    for (let col = 0; col < n; col++) {
-      const p = row + col, o = (r * n + col) * 4;
-      const v = vis[p];
-      if (Number.isNaN(v)) { px[o] = px[o + 1] = px[o + 2] = 28; px[o + 3] = 255; continue; }
-      if (state.colour === "vis") {
-        px[o] = px[o + 1] = px[o + 2] = stretch(v * sb, kV, W);
-      } else if (state.colour === "ab") {
-        const R = hb[p] * sb * TO_VIS_EQ.H_E, G = (y[p] * TO_VIS_EQ.Y_E + j[p] * TO_VIS_EQ.J_E) * 0.5 * sb, Bl = v * sb;
-        const f = (c) => (c > BLACK_AB ? Math.min(1, Math.asinh((c - BLACK_AB) / KNEE_AB) / abNorm) : 0);
-        px[o] = (f(R) * 255) | 0;
-        px[o + 1] = (f(G) * 255) | 0;
-        px[o + 2] = (f(Bl) * 255) | 0;
-      } else {
-        px[o] = stretch(hb[p] * sb, kR, wR);
-        px[o + 1] = stretch((y[p] + j[p]) * 0.5 * sb, kG, wG);
-        px[o + 2] = stretch(v * sb, kV, W);
-      }
-      px[o + 3] = 255;
-    }
-  }
-  g.putImageData(img, 0, 0);
-  return c;
-}
-
-// which: "lr" (Euclid) or "sr" (POLISH).
-function blockCanvas(blk, which) {
-  const key = `${which}:${state.colour}:${state.white}`;
-  if (blk.canvases[key]) return blk.canvases[key];
-  let c = null;
-  if (which === "lr") { if (blk.lr) c = renderBlock(blk.lr, B, 1); }
-  else if (blk.sr) c = renderBlock(blk.sr, 2 * B, SCALE * SCALE);
-  if (c) blk.canvases = { ...Object.fromEntries(Object.entries(blk.canvases).filter(([k]) => !k.startsWith(`${which}:`))), [key]: c };
-  return c;
-}
-
 function schedule() {
   if (drawScheduled) return;
   drawScheduled = true;
@@ -769,12 +517,21 @@ function draw() {
   if (!state.tile || state.view !== "detail") return;
 
   const v = viewRect(), tile = state.tile;
-  const i0 = Math.max(0, Math.floor(v.x0 / B)), i1 = Math.min(Math.ceil(tile.width / B) - 1, Math.floor(v.x1 / B));
-  const j0 = Math.max(0, Math.floor(v.y0 / B)), j1 = Math.min(Math.ceil(tile.height / B) - 1, Math.floor(v.y1 / B));
-  const visible = [];
-  if ((i1 - i0 + 1) * (j1 - j0 + 1) <= 64)                 // don't fetch a whole tile when zoomed out
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) visible.push(requestBlock(tile, i, j));
-  pumpFetches();
+  const nI = Math.ceil(tile.width / B), nJ = Math.ceil(tile.height / B);
+  const i0 = Math.max(0, Math.floor(v.x0 / B)), i1 = Math.min(nI - 1, Math.floor(v.x1 / B));
+  const j0 = Math.max(0, Math.floor(v.y0 / B)), j1 = Math.min(nJ - 1, Math.floor(v.y1 / B));
+  const visible = [], ring = [];
+  if ((i1 - i0 + 1) * (j1 - j0 + 1) <= MAX_VISIBLE) {     // don't fetch a whole tile when zoomed out
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) visible.push(blockAt(tile, i, j));
+    // One block beyond the view on every side, fetched once the view is complete.
+    for (let j = Math.max(0, j0 - 1); j <= Math.min(nJ - 1, j1 + 1); j++)
+      for (let i = Math.max(0, i0 - 1); i <= Math.min(nI - 1, i1 + 1); i++)
+        if (i < i0 || i > i1 || j < j0 || j > j1) ring.push(blockAt(tile, i, j));
+    visible.sort((a, b) => dist2(a) - dist2(b));
+    ring.sort((a, b) => dist2(a) - dist2(b));
+  }
+  syncStyle();
+  syncWant(tile, visible, ring);
   evict();
 
   // One image fills the view: Euclid, POLISH, or (blink) the two in turn.
@@ -786,7 +543,7 @@ function draw() {
     const [ax, ay] = toScreen(blk.i * B, (blk.j + 1) * B);
     const [bx] = toScreen((blk.i + 1) * B, blk.j * B);
     const sx = snap(ax), sy = snap(ay), size = snap(bx) - sx;
-    const img = blockCanvas(blk, kind);
+    const img = blk.bmp[kind];                       // may be a moment behind a colour change
     drawClipped(img, sx, sy, size, 0, w);
     if (!img) placeholder(blk, sx, sy, size, 0, w);   // not ready: dark, never the other image
   }
@@ -830,12 +587,18 @@ function drawScaleBar(w, h) {
   ctx.font = "12px system-ui"; ctx.textAlign = "right"; ctx.fillText(label, w - 16, h - 58);
 }
 
+// Drop the least recently wanted blocks beyond the cache, here and in the worker.
 function evict() {
-  if (blocks.size <= CACHE_BLOCKS) return;
-  const old = [...blocks.values()].filter((b) => !isVisible(b) && b.state !== "fetching" && !b.queued)
-    .sort((a, b) => a.used - b.used);
-  for (const b of old.slice(0, blocks.size - CACHE_BLOCKS)) blocks.delete(b.key);
-  fetchQueue = fetchQueue.filter((b) => blocks.has(b.key));
+  const limit = Math.max(CACHE_BLOCKS, wanted.size + CACHE_SPARE);
+  if (blocks.size <= limit) return;
+  const old = [...blocks.values()].filter((b) => !wanted.has(b.key)).sort((a, b) => a.used - b.used);
+  const drop = old.slice(0, blocks.size - limit);
+  for (const b of drop) {
+    if (b.bmp.lr) b.bmp.lr.close();
+    if (b.bmp.sr) b.bmp.sr.close();
+    blocks.delete(b.key);
+  }
+  if (drop.length) worker.postMessage({ type: "drop", keys: drop.map((b) => b.key) });
 }
 
 // ───────────────────────────────── HUD and status ─────────────────────────────────
@@ -847,14 +610,19 @@ function sexagesimal(deg, hours) {
   return `${sign}${String(a).padStart(2, "0")}:${String(b).padStart(2, "0")}:${c.toFixed(hours ? 2 : 1).padStart(hours ? 5 : 4, "0")}`;
 }
 
+// The hovered pixel's values live in the worker: ask for them when the pointer
+// moves to another SR pixel; the answer redraws the readout.
 function sampleAt(x, y) {
-  const i = Math.floor(x / B), j = Math.floor(y / B), blk = blocks.get(blockKey(state.tile.key, i, j));
-  if (!blk || !blk.lr) return null;
-  const c = Math.floor(x - i * B), r = Math.floor(y - j * B);
-  const lr = blk.lr[r * B + c];
-  const sr = blk.sr;
-  const s = sr ? sr[Math.floor(2 * (y - j * B)) * 2 * B + Math.floor(2 * (x - i * B))] : null;
-  return { lr, sr: s };
+  const i = Math.floor(x / B), j = Math.floor(y / B), key = blockKey(state.tile.key, i, j), blk = blocks.get(key);
+  if (!blk || !blk.bmp.lr) return null;
+  const bx = x - i * B, by = y - j * B;
+  const sig = `${key}:${Math.floor(2 * bx)}:${Math.floor(2 * by)}`;
+  if (sig !== sample.sig) {
+    sample.sig = sig;
+    sample.value = null;
+    worker.postMessage({ type: "sample", id: ++sample.id, key, x: bx, y: by });
+  }
+  return sample.value;
 }
 
 function updateHud() {
@@ -881,18 +649,19 @@ function escapeHtml(s) { return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<":
 function updateStatus(visible) {
   if (statusError) return;
   const waiting = visible.filter((b) => b.state === "queued" || b.state === "fetching").length;
-  const srDone = visible.filter((b) => b.sr).length;
+  const srDone = visible.filter((b) => b.state === "done").length;
+  const pendingInfer = visible.filter((b) => b.state === "lr").length;
   const fromServer = visible.filter((b) => b.fromServer).length;
   const ms = modelMs.length ? modelMs.reduce((a, b) => a + b, 0) / modelMs.length : null;
   const deep = state.tile && state.tile.deep;
   const work = visible.length === 0 ? "zoom in to load blocks" : `${srDone}/${visible.length} blocks` +
     (waiting ? ` · fetching ${waiting}` : "") + (pendingInfer ? ` · model queue ${pendingInfer}` : "");
   if (narrow()) {                                  // phones: the essentials only
-    setStatus(session ? `${releaseLabel()}${deep ? " deep" : ""}${deviceNote ? " · CPU" : ""} · ${work}` : "loading model…");
+    setStatus(modelReady ? `${releaseLabel()}${deep ? " deep" : ""}${deviceNote ? " · CPU" : ""} · ${work}` : "loading model…");
     return;
   }
   const rel = `${releaseLabel()}${deep ? " deep field (model trained on Wide depth)" : ""}`;
-  const model = session ? `${rel} · ${providerName}${ms ? ` · ${Math.round(ms)} ms/block` : ""}` +
+  const model = modelReady ? `${rel} · ${providerName}${ms ? ` · ${Math.round(ms)} ms/block` : ""}` +
     (fromServer ? ` · ${fromServer} from the server cache` : "") : "loading model…";
   setStatus(`${model} · ${work}`);
 }
@@ -1140,7 +909,6 @@ async function main() {
 }
 
 // For checks from the console: the block cache and the model call.
-window.polish = { state, blocks, map, superResolve: (e) => superResolve(e), decodeFrame,
-  selfTest: () => selfTest(session), provider: () => providerName };
+window.polish = { state, blocks, map, worker, provider: () => providerName };
 
 main().catch((e) => setStatus(String(e.message || e), true));

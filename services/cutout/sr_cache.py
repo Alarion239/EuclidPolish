@@ -14,7 +14,7 @@ a lowered priority (nice +10), so it only takes CPU the cutout requests leave.
 
 What is stored is exactly what the browser would compute: the model's output
 on the block's asinh features (``features``, the same as ``superResolve`` in
-static/viewer.js and ``scripts/viewer_selftest.py``), cropped to the kept 512²
+static/blocks_worker.js and ``scripts/viewer_selftest.py``), cropped to the kept 512²
 centre, band-major (4, 512, 512) electrons per 0.05″ pixel, as bfloat16 (3
 significant digits, float32's range: display precision, and half the bytes).
 The browser masks NaN input pixels itself, as for its own results.
@@ -57,7 +57,7 @@ except ImportError:                    # pragma: no cover - depends on the image
 
 MAGIC = b"EPSR"
 CONTENT_TYPE = "application/x-euclid-sr"
-KNEES = (1e-3, 1e-2, 1e-1, 1.0, 10.0, 100.0, 1e3, 1e4)    # viewer.js KNEES
+KNEES = (1e-3, 1e-2, 1e-1, 1.0, 10.0, 100.0, 1e3, 1e4)    # blocks_worker.js KNEES
 SR_MARGIN = 32                          # viewer.js M
 SR_BLOCK_SIZE = 256 + 2 * SR_MARGIN     # viewer.js N
 MAX_HIT_KEYS = 200_000
