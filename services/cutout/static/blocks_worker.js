@@ -9,7 +9,8 @@
 //                   model     load the model (on entering the POLISH view)
 //                   drop      blocks the page evicted
 //                   sample    one pixel's values, for the hover readout
-//   worker → page   block     a block's state: queued | fetching | lr | done | error
+//   worker → page   block     a block's state: queued | fetching | lr | done | error,
+//                             and whether its tile has no data there (empty: all 0/NaN)
 //                   bitmap    a rendered block (Euclid "lr" or POLISH "sr")
 //                   model     the model is running (provider) or failed
 //                   status    an error to show
@@ -77,7 +78,7 @@ const status = (text) => post({ type: "status", text });
 
 function setState(b, s) {
   b.state = s;
-  post({ type: "block", key: b.key, state: s, fromServer: !!b.fromServer, ms: b.ms });
+  post({ type: "block", key: b.key, state: s, fromServer: !!b.fromServer, ms: b.ms, empty: !!b.empty });
 }
 
 self.onmessage = (ev) => {
@@ -241,6 +242,7 @@ async function fetchBlock(b) {
     for (let p = 0; p < N * N; p++) e[off + p] = data[off + p] * f;
   }
   b.lr = crop(e, N, 4, M, B);                              // Euclid can show already
+  b.empty = b.lr.every((v) => !v);                         // no exposure here: all 0 (or NaN)
   b.waitServer = true;                                     // no inference until the cache answers
   setState(b, "lr");
   pumpRender();

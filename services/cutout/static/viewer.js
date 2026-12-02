@@ -161,10 +161,15 @@ async function loadIndex(release) {
 
 let index = null;              // the current release's resolved index
 
-// The tile whose image holds (ra, dec) deepest (MER tile images overlap).
+// Blocks whose tile has no data there (all 0/NaN: no exposure, e.g. a Wide tile's
+// corner inside a deep field), "release:tile:i:j", as the worker reports them.
+const emptyBlocks = new Set();
+
+// The tile whose image holds (ra, dec) deepest (MER tile images overlap), skipping
+// a tile whose block there is known to be empty when another tile holds the point.
 function locateTile(ra, dec) {
   if (!index) return null;
-  let best = null, bestDepth = 0;
+  let best = null, bestDepth = 0, any = null, anyDepth = 0;
   const cosd = Math.max(0.05, Math.cos(dec * D2R));
   for (const t of index.tiles) {
     if (Math.abs(t.dec - dec) > 0.6) continue;
@@ -173,9 +178,11 @@ function locateTile(ra, dec) {
     if (dra * cosd > 0.6) continue;
     const [x, y] = world2pix(t.wcs, ra, dec);
     const depth = Math.min(x + 0.5, t.w - 0.5 - x, y + 0.5, t.h - 0.5 - y);
+    if (depth > anyDepth) { any = t; anyDepth = depth; }
+    if (emptyBlocks.has(blockKey(`${index.release}:${t.id}`, Math.floor(x / B), Math.floor(y / B)))) continue;
     if (depth > bestDepth) { best = t; bestDepth = depth; }
   }
-  return best;
+  return best || any;
 }
 
 // A tile's outline on the sky: its own cell of the MER tiling, not its image.
@@ -669,6 +676,10 @@ worker.onmessage = (ev) => {
     if (!blk) return;
     blk.state = m.state;
     blk.fromServer = m.fromServer;
+    if (m.empty && !emptyBlocks.has(m.key)) {          // no data here: another tile may have it
+      emptyBlocks.add(m.key);
+      if (state.view === "detail" && !canvas.classList.contains("dragging")) retileIfNeeded().catch((e) => setStatus(String(e), true));
+    }
     if (m.state === "done" && m.ms) { modelMs.push(m.ms); if (modelMs.length > 20) modelMs.shift(); }
     if (sample.sig.startsWith(`${m.key}:`)) sample.sig = "";      // its SR may have arrived
     if (isVisible(blk)) schedule();
