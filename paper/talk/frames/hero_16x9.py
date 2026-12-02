@@ -8,7 +8,9 @@ Opening (meeting 11-23, "from this to THIS"): HERO_1_euclid sits under the title
 fades in HERO_3_jwst ("JWST, for comparison."). Realistic colour: the viewer's AB balance (ab_colour.py), one
 stretch for all three set on the JWST galaxy square. Small label top-left (the Prezi logo sits bottom-left).
 The JWST frame's colour (not its brightness) is smoothed at the NIRCam PSF scale so its pixel noise is grey."""
+import io
 import os
+import sys
 import warnings
 
 import numpy as np
@@ -16,6 +18,9 @@ from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import gaussian_filter
 
 from ab_colour import ab_rgb, auto_levels, noise_sigma, raw_triple
+
+sys.path.insert(0, os.environ.get("SEGNO_PATH", ""))
+import segno  # noqa: E402  (pip install segno; SEGNO_PATH = where it is, if not in the env)
 
 warnings.filterwarnings("ignore")
 T = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -160,6 +165,32 @@ xx = x0 + S2 + G2 + S2 // 2 - (w1 + w2) / 2
 d.text((xx, cap), "…to ", font=BIG, fill=INK, anchor="ls")
 d.text((xx + w1, cap), "THIS.", font=HUGE, fill=DTEAL, anchor="ls")
 save(im, "OPEN_pair_white")
+
+# 12-02 (user): the QR code to the viewer on the first slide. The same pair with smaller pictures and a wider
+# middle gap holding the code (the bare page, which opens on the poster galaxy in DR1: a short URL gives a coarse,
+# easily scanned code). Replaces OPEN_pair_white in Prezi at the same size and place.
+VIEWER_URL = "https://cutout-production-538f5738.up.railway.app/"
+S4, G4, Y4 = 840, 500, 95
+x0 = (OUTW - 2 * S4 - G4) // 2
+im = Image.new("RGB", (OUTW, OUTH), "white")
+d = ImageDraw.Draw(im)
+im.paste(labelled(lr, "euclid", "Euclid", S4, nearest=True), (x0, Y4))
+im.paste(labelled(sr, "polished", "POLISHed", S4), (x0 + S4 + G4, Y4))
+cap = Y4 + S4 + 175
+d.text((x0 + S4 // 2, cap), "From this…", font=BIG, fill=INK, anchor="ms")
+xx = x0 + S4 + G4 + S4 // 2 - (w1 + w2) / 2
+d.text((xx, cap), "…to ", font=BIG, fill=INK, anchor="ls")
+d.text((xx + w1, cap), "THIS.", font=HUGE, fill=DTEAL, anchor="ls")
+qr = segno.make(VIEWER_URL, error="m")
+nmod = qr.symbol_size(border=0)[0]
+QR = (G4 - 60) // nmod * nmod                    # whole pixels per module
+buf = io.BytesIO()
+qr.save(buf, kind="png", scale=QR // nmod, border=0)
+code = Image.open(io.BytesIO(buf.getvalue())).convert("RGB")
+cx, cy = OUTW // 2, Y4 + S4 // 2
+im.paste(code, (cx - QR // 2, cy - QR // 2 + 30))
+d.text((cx, cy - QR // 2 - 10), "Try it", font=ImageFont.truetype(BOLD, 58), fill=DTEAL, anchor="ms")
+save(im, "OPEN_pair_white_qr")
 
 ST = 1190                                       # title view: the POLISHed galaxy, right; text goes left
 im = Image.new("RGB", (OUTW, OUTH), "white")
