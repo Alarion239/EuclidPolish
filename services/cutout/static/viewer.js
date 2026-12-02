@@ -106,6 +106,7 @@ const state = {
 const blocks = new Map();      // key → {key, tile, i, j, state, fromServer, bmp: {lr, sr}, used}
 const map = { A: null, al: null, survey: null, outlines: null, mocs: [], euclid: null };
 const indexes = {};            // release → {cd, tiles: [{id, ra, dec, w, h, wcs, deep}]}
+const loadedIndexes = {};      // the same, once loaded (for synchronous coverage checks)
 let modelReady = false, modelRequested = false, providerName = "", deviceNote = "", modelMs = [];
 let drawScheduled = false;
 
@@ -154,7 +155,7 @@ async function loadIndex(release) {
                CD1_1: c11, CD1_2: c12, CD2_1: c21, CD2_2: c22 },
       }));
       tileCells(tiles);
-      return { release, dataset: raw.dataset, tiles };
+      return (loadedIndexes[release] = { release, dataset: raw.dataset, tiles });
     });
     indexes[release].catch(() => { delete indexes[release]; });
   }
@@ -169,11 +170,12 @@ const emptyBlocks = new Set();
 
 // The tile whose image holds (ra, dec) deepest (MER tile images overlap), skipping
 // a tile whose block there is known to be empty when another tile holds the point.
-function locateTile(ra, dec) {
-  if (!index) return null;
+// In the current release's index unless another is given.
+function locateTile(ra, dec, idx = index) {
+  if (!idx) return null;
   let best = null, bestDepth = 0, any = null, anyDepth = 0;
   const cosd = Math.max(0.05, Math.cos(dec * D2R));
-  for (const t of index.tiles) {
+  for (const t of idx.tiles) {
     if (Math.abs(t.dec - dec) > 0.6) continue;
     let dra = Math.abs(t.ra - ra);
     if (dra > 180) dra = 360 - dra;
@@ -181,7 +183,7 @@ function locateTile(ra, dec) {
     const [x, y] = world2pix(t.wcs, ra, dec);
     const depth = Math.min(x + 0.5, t.w - 0.5 - x, y + 0.5, t.h - 0.5 - y);
     if (depth > anyDepth) { any = t; anyDepth = depth; }
-    if (emptyBlocks.has(blockKey(`${index.release}:${t.id}`, Math.floor(x / B), Math.floor(y / B)))) continue;
+    if (emptyBlocks.has(blockKey(`${idx.release}:${t.id}`, Math.floor(x / B), Math.floor(y / B)))) continue;
     if (depth > bestDepth) { best = t; bestDepth = depth; }
   }
   return best || any;
@@ -632,7 +634,7 @@ function updateMapStatus() {
   const base = SURVEYS.find((x) => x.id === map.baseId);
   let what = "";
   if (found && angDist(found.ra, found.dec, ra, dec) < map.al.getFov()[0]) {
-    what = `${found.label}${locateTile(found.ra, found.dec) ? "" : ` — outside Euclid ${releaseLabel()}`} · `;
+    what = `${found.label} — ${coverageText(found.cov || coverageOf(found.ra, found.dec, found.r))} · `;
   }
   setStatus(`${what}${releaseLabel()} · map · ${base ? base.label.replace(/ \(.*/, "") : ""} · ${scale}`);
   $("hint").innerHTML = covered
@@ -944,7 +946,7 @@ function saveHash() {
 
 // ─────────────── search box (parsing and the name list: static/search.js) ───────────────
 let objects = null;            // the built-in named objects, indexed
-let found = null;              // {label, ra, dec}: the last search result, named in the map status
+let found = null;              // {label, ra, dec, r, cov}: the last search result, named in the map status
 fetch("static/objects.json").then((r) => r.json()).then((list) => { objects = indexObjects(list); })
   .catch((e) => console.error("objects.json", e));
 
@@ -967,17 +969,64 @@ const describe = (ra, dec) => `RA ${ra.toFixed(5)}° Dec ${dec >= 0 ? "+" : ""}$
 // An object's everyday name ("Andromeda Galaxy" for M 31), if it has one.
 const common = (o) => (o.a || []).find((a) => !/^(M\d|Messier )/.test(a));
 
-// Name suggestions under the box, from the built-in list.
+// ── Euclid coverage of a search result ──
+// How much of a disc of radius r° about (ra, dec) one release's tiles cover:
+// "all", "part" or "none", judged from its centre and two rings of 8 points (only
+// the centre for r = 0, e.g. a star or a name the name service gives no size for).
+function discCoverage(idx, ra, dec, r) {
+  const pts = [[ra, dec]];
+  const cosd = Math.max(0.05, Math.cos(dec * D2R));
+  if (r > 0) for (const f of [0.5, 1]) for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4;
+    pts.push([(((ra + (f * r * Math.sin(a)) / cosd) % 360) + 360) % 360,
+              Math.max(-90, Math.min(90, dec + f * r * Math.cos(a)))]);
+  }
+  const n = pts.filter(([a, d]) => locateTile(a, d, idx)).length;
+  return n === 0 ? "none" : n === pts.length ? "all" : "part";
+}
+// The coverage in every release whose tile index is loaded: {q1: "none", dr1: "all"}.
+function coverageOf(ra, dec, r = 0) {
+  const cov = {};
+  for (const rel of Object.keys(RELEASES)) if (loadedIndexes[rel]) cov[rel] = discCoverage(loadedIndexes[rel], ra, dec, r);
+  return cov;
+}
+// The same once every release's index has loaded (they load on demand).
+async function coverageAll(ra, dec, r = 0) {
+  await Promise.all(Object.keys(RELEASES).map((rel) => loadIndex(rel).catch(() => null)));
+  return coverageOf(ra, dec, r);
+}
+// "covered by Euclid DR1", "partly covered by …", "not covered by Euclid DR1, but by Q1 (Release menu)".
+function coverageText(cov, short = false) {
+  const here = cov[state.release], label = releaseLabel();
+  if (here === "all") return `covered by Euclid ${label}`;
+  if (here === "part") return `partly covered by Euclid ${label}`;
+  const others = Object.keys(cov).filter((rel) => rel !== state.release && cov[rel] !== "none")
+    .map((rel) => `${cov[rel] === "part" ? "partly " : ""}by ${RELEASES[rel].label}`);
+  if (here === undefined) return `Euclid ${label} coverage: loading`;
+  if (others.length) return `not covered by Euclid ${label}, but ${others.join(", ")}${short ? "" : " (Release menu)"}`;
+  const all = Object.keys(RELEASES).filter((rel) => rel in cov).map((rel) => RELEASES[rel].label);
+  return `not covered by Euclid${all.length > 1 ? ` (${all.join(" or ")})` : ` ${label}`}`;
+}
+const radiusOf = (o) => (o.s > 0 ? o.s / 120 : 0);     // object size (arcmin, major axis) → radius, degrees
+
+// Name suggestions under the box, from the built-in list, each saying whether
+// Euclid covers it.
 function updateSuggestions() {
   const text = $("where").value;
   const list = $("where-list");
-  list.replaceChildren(...(parseQuery(text).kind === "name" ? suggest(objects, text) : [])
-    .map((o) => new Option(common(o) ? `${o.n} · ${common(o)}` : o.n)));
+  list.replaceChildren(...(parseQuery(text).kind === "name" ? suggest(objects, text) : []).map((o) => {
+    const opt = new Option(common(o) ? `${o.n} · ${common(o)}` : o.n);
+    if (loadedIndexes[state.release]) opt.label = coverageText(coverageOf(o.ra, o.dec, radiusOf(o)), true);
+    return opt;
+  }));
 }
 
-function showFound(label, ra, dec, fov) {
-  found = { label, ra, dec };
+// Go to a search result on the map, naming it and its coverage in the status line.
+function showFound(label, ra, dec, fov, r = 0) {
+  found = { label, ra, dec, r };
   enterMap(ra, dec, fov);
+  const mine = found;
+  coverageAll(ra, dec, r).then((cov) => { if (found === mine) { mine.cov = cov; updateMapStatus(); } });
 }
 
 async function onSearch(ev) {
@@ -990,7 +1039,7 @@ async function onSearch(ev) {
     if (q.kind === "error") { setStatus(`${q.message}. Examples: M 51 · NGC 1300 · 150.1 2.2 · 10:00:28.6 +02:12:21 · RA 10h00m28s Dec 2°12′`, true); return; }
     if (q.kind === "name") {
       const local = findObject(objects, text);
-      if (local) { showFound(common(local) ? `${local.n} (${common(local)})` : local.n, local.ra, local.dec, fovFor(local.s)); return; }
+      if (local) { showFound(common(local) ? `${local.n} (${common(local)})` : local.n, local.ra, local.dec, fovFor(local.s), radiusOf(local)); return; }
       setStatus(`Looking up "${text}"…`);
       let hit = null, failed = null;
       try { hit = await sesame(text); } catch (e) { failed = e; }
@@ -1000,7 +1049,7 @@ async function onSearch(ev) {
         return;
       }
       const near = suggest(objects, text, 1)[0];
-      if (near) { showFound(near.n, near.ra, near.dec, fovFor(near.s)); return; }
+      if (near) { showFound(near.n, near.ra, near.dec, fovFor(near.s), radiusOf(near)); return; }
       setStatus(failed ? `The name service is not answering; try coordinates or a Messier/NGC name from the list`
                        : `No object called "${text}"`, true);
       return;
@@ -1074,6 +1123,10 @@ function bindUi() {
     enterDetail(ra, dec, Math.max(ENTER_ZOOM, mapZoom()));
   });
   $("search").addEventListener("submit", onSearch);
+  // Every release's tile index, so suggestions can say which release covers them.
+  $("where").addEventListener("focus", () => {
+    for (const rel of Object.keys(RELEASES)) loadIndex(rel).then(updateSuggestions, () => {});
+  }, { once: true });
   $("where").addEventListener("input", (e) => {
     updateSuggestions();
     // Picking a suggestion goes there at once.
