@@ -80,13 +80,13 @@ POLISH, from Liam's group, trains on simulations and works on real data. We brin
 
 ## Point 2: Simulated TNG50 skies pass for real Euclid data (6:30–9:00)
 
-**[28] The truth: 1,154 TNG50-SKIRT galaxies.** Say the point first. "Real physics and real morphology, which is your
+**[28] The target: 1,154 TNG50-SKIRT galaxies.** Say the point first. "Real physics and real morphology, which is your
 group's work. z ≈ 0, 100 pc per pixel. We take only the morphology; colors come from Q1." The 18 on the slide: spirals, bars, rings, edge-ons,
 tidal tails, ellipticals.
-**[29] The simulated truth has its own artifacts.** Pictures only. Top: dust-box facets (up to 70% of a galaxy's light);
+**[29] The simulated target has its own artifacts.** Pictures only. Top: dust-box facets (up to 70% of a galaxy's light);
 bottom: box cuts, slabs, grain. "Dust-box and box-cut galaxies are left out of training; slabs and grain we check for in
 the outputs."
-**[30] Each truth becomes a realistic Euclid image.** Captions under each panel; [31] → measured PSF and 0.1″ pixels.
+**[30] Each target becomes a realistic Euclid image.** Captions under each panel; [31] → measured PSF and 0.1″ pixels.
 [32] → real Q1 noise and artifacts (each caption appears with its panel).
 **[33] Which four are real?** Give the room ~5 s. [34] → "Half are simulated. If you can't tell them apart, neither
 can the network."
@@ -96,7 +96,7 @@ can the network."
 **[35] One network: four bands in, a 2× finer grid out.** Say the point first. "A residual CNN, VIS + Y + J + H in, the
 same four bands out on a 0.05″ grid. Arcsinh inputs at eight knees; 15 million steps, about 70 A100-hours."
 **[36] It learned deconvolution, not galaxies.** "What did it learn? Put a cat through the same forward model."
-[37]–[39] → truth, Euclid, POLISHed. [40]–[42] → face close-up: Euclid, POLISHed, truth. "It restores fur it has never
+[37]–[39] → target, Euclid, POLISHed. [40]–[42] → face close-up: Euclid, POLISHed, target. "It restores fur it has never
 seen."
 **[43]–[44] Back to the quiz:** [44] → all eight POLISHed: "Real or simulated, the network treats them the same way."
 **[45] Lenses, POLISHed.** [46] → zoom the Q1 ring, [47] → POLISHed; [48] → NGC 6505, [49] → POLISHed. [50] back to the
