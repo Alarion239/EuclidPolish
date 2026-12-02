@@ -61,6 +61,11 @@
   #hint button { padding: 3px 10px; border-radius: 999px; }
   body.detail-mode #hint { display: none; }
   #status { z-index: 20; } #about { z-index: 30; }
+  #legend { position: absolute; left: 12px; bottom: 40px; z-index: 20; display: flex; flex-direction: column; gap: 3px;
+    padding: 5px 9px; border-radius: 6px; font-size: 11px; color: var(--muted); background: rgba(11,13,16,.75);
+    pointer-events: none; }
+  #legend i { display: inline-block; width: 16px; height: 0; border-top: 2px solid; margin-right: 6px; vertical-align: middle; }
+  #legend .cov { height: 8px; border: 1.5px solid #6cb6ff; background: rgba(108,182,255,.25); }
   @media (pointer: coarse) {
     select, button { min-height: 36px; }
     input[type=range] { height: 28px; }
@@ -90,6 +95,7 @@
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #status { right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); max-width: 48%; font-size: 11px; }
     #about { left: 8px; right: 8px; top: 8px; max-width: none; font-size: 13px; }
+    #legend { top: 8px; bottom: auto; left: auto; right: 8px; font-size: 10px; }
     #hint { top: auto; bottom: calc(48px + env(safe-area-inset-bottom)); white-space: normal;
       width: calc(100% - 24px); border-radius: 10px; justify-content: space-between; }
   }
@@ -138,14 +144,22 @@
 <div id="stage">
   <div id="map"></div>
   <canvas id="view"></canvas>
-  <div id="hint"><span>Euclid coverage is outlined. <b>Zoom in</b> to super-resolve.</span></div>
+  <div id="legend" class="map-only">
+    <span><i style="border-color:#ff9f43"></i>Galactic plane</span>
+    <span><i style="border-color:#7bd88f"></i>Ecliptic</span>
+    <span><i class="cov"></i>Euclid coverage</span>
+    <span><i style="border-color:#6cb6ff"></i>Wide tiles <i style="border-color:#d4a5ff;margin-left:6px"></i>deep tiles</span>
+  </div>
+  <div id="hint"><span>Euclid coverage is marked. <b>Zoom in</b> to super-resolve.</span></div>
   <div id="hud"></div>
   <div id="status">Loading…</div>
   <div id="about">
     <button id="about-close" aria-label="Close">✕</button>
     <p><b>What is this?</b> Euclid MER images (Q1 or DR1; 0.1″ pixels, VIS + NISP Y/J/H) fetched as you pan, and
       super-resolved to 0.05″ pixels by the POLISH model running on your own GPU (WebGPU) or CPU.</p>
-    <p><b>Use:</b> browse the map (Euclid's own pre-rendered HiPS, no model). Zoom in until a screen pixel
+    <p><b>Use:</b> browse the map, a globe of the whole sky (an all-sky survey from the ⋯/Map menu, with
+      Euclid's own Q1 colour images on top; DR1 has no such pre-rendered images yet, so it shows as its
+      shaded coverage). Zoom in until a screen pixel
       is a Euclid pixel (0.1″) and the page switches to live data. <b>Blink</b> shows Euclid and POLISH
       in turn every second; <b>Euclid</b> or <b>POLISH</b> holds one. On a phone, pinch to zoom and
       double-tap to zoom in; on a computer, keys 1/2/3 switch views. Zoom out to go back to the map.</p>

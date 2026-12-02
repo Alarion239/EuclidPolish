@@ -29,7 +29,7 @@ const PRESETS = [
   ["EDF-S", 61.2735175, -48.4999861, 5, "q1"],
   ["EDF-F", 52.9869358, -27.9999861, 3, "q1"],
   ["LDN 1641 (Orion)", 85.8353297, -8.4999861, 1, "q1"],
-  ["DR1 · Wide Survey", 0, 0, 40, "dr1"],          // centred on the DR1 tiles (main)
+  ["DR1 · whole sky", 0, 0, 160, "dr1"],          // the globe, centred on the DR1 tiles
   ["DR1 · poster galaxy", 273.2308875, 68.3636556, 0.04, "dr1"],
   ["DR1 · EDF-F", 52.9869358, -27.9999861, 3, "dr1"],
 ];
@@ -37,17 +37,35 @@ const PRESETS = [
 // poster galaxy in DR1. The talk's QR code links to the bare page.
 const HOME = PRESETS.find(([name]) => name === "DR1 · poster galaxy");
 const ORT_DIST = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
-// The map: Aladin Lite showing Euclid's own pre-rendered HiPS (no model, no
-// cutouts). The first survey that answers is used; CDS's colour HiPS is the
-// nicer one, ESA's VIS HiPS the fallback.
+// The map (no model, no cutouts): Aladin Lite on a sphere (SIN projection: zoomed
+// out it is a globe, zoomed in the usual flat view). Underneath, an all-sky survey
+// (the "Map" menu; each has mirrors, the first that answers is used); on top,
+// Euclid's own pre-rendered Q1 colour HiPS where Q1 exists (no DR1 HiPS exists
+// yet: DR1 shows as its filled coverage), with ESA's VIS HiPS as the fallback.
 const ALADIN_URL = "https://cdn.jsdelivr.net/npm/aladin-lite@3.8.2/dist/aladin.js";
 const SURVEYS = [
-  { id: "cds-color", label: "Euclid Q1 colour (CDS)", url: "https://alasky.cds.unistra.fr/Euclid/Q1/CDS_P_Euclid_Q1_color" },
+  // Mellinger is one seamless mosaic but coarse (36″ pixels); DSS2 is sharp but shows its plate seams zoomed out.
+  { id: "auto", label: "Auto (Mellinger wide, DSS2 close)", auto: { wide: "mellinger", close: "dss", fov: 20 } },
+  { id: "dss", label: "DSS2 colour", format: "jpeg",
+    urls: ["https://alasky.cds.unistra.fr/DSS/DSSColor", "https://irsa.ipac.caltech.edu/data/hips/CDS/DSS2/color"] },
+  { id: "mellinger", label: "Mellinger (wide views)", format: "jpeg", urls: ["https://alasky.cds.unistra.fr/MellingerRGB"] },
+  { id: "ps1", label: "Pan-STARRS colour (Dec > −30°)", format: "jpeg",
+    urls: ["https://alasky.cds.unistra.fr/Pan-STARRS/DR1/color-z-zg-g"] },
+  { id: "2mass", label: "2MASS colour (infrared)", format: "jpeg",
+    urls: ["https://alasky.cds.unistra.fr/2MASS/Color", "https://irsa.ipac.caltech.edu/data/hips/CDS/2MASS/Color"] },
+];
+const EUCLID_LAYERS = [
+  { label: "Euclid Q1 colour", url: "https://alasky.cds.unistra.fr/Euclid/Q1/CDS_P_Euclid_Q1_color", format: "png" },
   // ESA's PNG tiles are a near-black linear stretch; its FITS tiles (ADU/s, sky σ ≈ 0.003)
   // are stretched here instead.
-  { id: "cds-dss", label: "DSS2 colour (CDS)", url: "https://alasky.cds.unistra.fr/DSS/DSSColor", format: "jpeg" },
-  { id: "esa-vis", label: "Euclid VIS (ESA)", url: "https://esdchips.esac.esa.int/Euclid/Q1_MER/VIS/ESAC_P_EUC_VIS",
+  { label: "Euclid Q1 VIS", url: "https://esdchips.esac.esa.int/Euclid/Q1_MER/VIS/ESAC_P_EUC_VIS",
     format: "fits", color: { colormap: "grayscale", stretch: "asinh", minCut: -0.003, maxCut: 0.3 } },
+];
+// Reference circles on the map (great circles, ICRS): drawn as short arcs so the
+// far side of the globe is culled.
+const LINES = [
+  { name: "Galactic plane", color: "#ff9f43", pole: { ra: 192.85948, dec: 27.12825 } },
+  { name: "Ecliptic", color: "#7bd88f", pole: { ra: 270.0, dec: 66.560708 } },
 ];
 // Zooming the map in to one Euclid pixel (0.1″) per screen pixel switches to the
 // POLISH view; zooming that out past ENTER/EXIT (hysteresis) switches back.
@@ -84,7 +102,7 @@ const state = {
   hover: null,
 };
 const blocks = new Map();      // key → {key, tile, i, j, state, fromServer, bmp: {lr, sr}, used}
-const map = { A: null, al: null, survey: null, outlines: null, mocs: [] };
+const map = { A: null, al: null, survey: null, outlines: null, mocs: [], euclid: null };
 const indexes = {};            // release → {cd, tiles: [{id, ra, dec, w, h, wcs, deep}]}
 let modelReady = false, modelRequested = false, providerName = "", deviceNote = "", modelMs = [];
 let drawScheduled = false;
@@ -133,6 +151,7 @@ async function loadIndex(release) {
         wcs: { CRVAL1: r[col.ra], CRVAL2: r[col.dec], CRPIX1: r[col.crpix1], CRPIX2: r[col.crpix2],
                CD1_1: c11, CD1_2: c12, CD2_1: c21, CD2_2: c22 },
       }));
+      tileCells(tiles);
       return { release, dataset: raw.dataset, tiles };
     });
     indexes[release].catch(() => { delete indexes[release]; });
@@ -159,10 +178,44 @@ function locateTile(ra, dec) {
   return best;
 }
 
-// A tile's outline on the sky: its image corners.
+// A tile's outline on the sky: its own cell of the MER tiling, not its image.
+// MER tile images overlap their neighbours by 1–3′. Two tilings exist: 32–36′
+// images on rows 30′ apart in Dec, and (DR1, around the deep fields) 17′ images
+// on rows 15′ apart, laid over each other. Within a row the tiles are evenly
+// spaced in RA. The cell is half-way to the neighbours: ± half the row spacing in
+// Dec, ± half the RA gap to the nearest tile of the same row and tiling (the
+// row half-spacing / cos δ for a tile alone in its row).
+const cellHalfDec = (t) => (t.h <= 12000 ? 0.125 : 0.25);
+function tileCells(tiles) {
+  const rows = new Map();
+  for (const t of tiles) {
+    const key = `${cellHalfDec(t)}${t.deep ? "d" : "w"}${t.dec.toFixed(3)}`;
+    if (!rows.has(key)) rows.set(key, []);
+    rows.get(key).push(t);
+  }
+  for (const row of rows.values()) {
+    row.sort((a, b) => a.ra - b.ra);
+    const hd = cellHalfDec(row[0]), lone = hd / Math.max(0.05, Math.cos(row[0].dec * D2R));
+    row.forEach((t, k) => {
+      const gaps = [];
+      if (row.length > 1) {
+        const prev = row[(k + row.length - 1) % row.length], next = row[(k + 1) % row.length];
+        gaps.push((t.ra - prev.ra + 360) % 360, (next.ra - t.ra + 360) % 360);
+      }
+      const near = gaps.filter((g) => g > 0 && g < 2.5 * lone);
+      const half = near.length ? Math.min(...near) / 2 : lone;
+      t.cell = [t.ra - half, t.ra + half, t.dec - hd, t.dec + hd];
+    });
+  }
+}
+
 function tileOutline(t) {
-  return [[-0.5, -0.5], [t.w - 0.5, -0.5], [t.w - 0.5, t.h - 0.5], [-0.5, t.h - 0.5]]
-    .map(([x, y]) => pix2world(t.wcs, x, y));
+  const [r0, r1, d0, d1] = t.cell, n = 6, pts = [];
+  for (let k = 0; k < n; k++) pts.push([r0 + (r1 - r0) * k / n, d0]);
+  for (let k = 0; k < n; k++) pts.push([r1, d0 + (d1 - d0) * k / n]);
+  for (let k = 0; k < n; k++) pts.push([r1 - (r1 - r0) * k / n, d1]);
+  for (let k = 0; k < n; k++) pts.push([r0, d1 - (d1 - d0) * k / n]);
+  return pts.map(([ra, dec]) => [(ra + 360) % 360, dec]);
 }
 
 const releaseLabel = () => RELEASES[state.release].label;
@@ -204,7 +257,7 @@ function setView(view) {
 // Switch to the POLISH view at (ra, dec); stays on the map outside Q1 coverage.
 async function enterDetail(ra, dec, zoom) {
   if (!locateTile(ra, dec)) {
-    $("hint").innerHTML = `<span>No Euclid ${releaseLabel()} data here — zoom in on an <b>outlined</b> tile.</span>`;
+    $("hint").innerHTML = `<span>No Euclid ${releaseLabel()} data here — zoom in on the <b>marked</b> coverage.</span>`;
     return false;
   }
   state.zoom = Math.max(ENTER_ZOOM, zoom);
@@ -249,7 +302,7 @@ async function loadMap() {
   map.A = A;
   const [ra, dec] = [HOME[1], HOME[2]];
   map.al = A.aladin($("map"), {
-    survey: [], target: `${ra} ${dec}`, fov: HOME[3], projection: "TAN", cooFrame: "ICRS",
+    survey: [], target: `${ra} ${dec}`, fov: HOME[3], projection: "SIN", cooFrame: "ICRS",
     hipsList: [], log: false, samp: false, showReticle: false, showCooGrid: false,
     showCooGridControl: false, showProjectionControl: false, showLayersControl: false,
     showFullscreenControl: false, showSettingsControl: false, showShareControl: false,
@@ -258,10 +311,12 @@ async function loadMap() {
     backgroundColor: "rgb(11,13,16)",
   });
   map.al.contextMenu = null;
-  showCoverage();
   for (const s of SURVEYS) $("survey").add(new Option(s.label, s.id));
   $("survey").addEventListener("change", (e) => setSurvey(e.target.value));
-  setSurvey(await firstLiveSurvey());
+  await setSurvey(SURVEYS[0].id);
+  setEuclidLayer(await firstLive(EUCLID_LAYERS.map((l) => l.url)));
+  showCoverage();
+  drawLines();
   // Aladin's WASM core is borrowed while it fires these events: calling back into
   // it (getFov, getRaDec, setFoV…) from inside the callback throws "recursive use
   // of an object". Handle them on the next tick instead, coalesced.
@@ -275,29 +330,76 @@ async function loadMap() {
   map.al.on("positionChanged", (p) => { if (!p || !p.dragging) later(); });
 }
 
-async function firstLiveSurvey() {
-  for (const s of SURVEYS) {
+// The first HiPS (base URL) whose properties file answers within 5 s; else the last.
+async function firstLive(urls) {
+  for (const url of urls) {
     try {
       const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 5000);
-      const resp = await fetch(`${s.url}/properties`, { signal: ctrl.signal });
+      const resp = await fetch(`${url}/properties`, { signal: ctrl.signal });
       clearTimeout(timer);
-      if (resp.ok) return s.id;
+      if (resp.ok) return url;
     } catch { /* try the next one */ }
   }
-  return SURVEYS[SURVEYS.length - 1].id;
+  return urls[urls.length - 1];
 }
 
-function setSurvey(id) {
+// The all-sky survey under everything ("auto" picks one by the field of view).
+async function setSurvey(id) {
   const s = SURVEYS.find((x) => x.id === id) || SURVEYS[0];
   map.survey = s;
   $("survey").value = s.id;
-  const layer = map.A.HiPS(s.url, { name: s.label, imgFormat: s.format || "png" });
-  map.al.setBaseImageLayer(layer);
-  if (s.color) {
-    layer.setColormap(s.color.colormap, { stretch: s.color.stretch });
-    layer.setCuts(s.color.minCut, s.color.maxCut);
-  }
+  map.baseId = null;
+  await refreshBase();
+}
+
+async function refreshBase() {
+  const s = map.survey;
+  const pick = s.auto ? SURVEYS.find((x) => x.id === (map.al.getFov()[0] > s.auto.fov ? s.auto.wide : s.auto.close)) : s;
+  if (pick.id === map.baseId) return;
+  map.baseId = pick.id;
+  const url = pick.urls.length > 1 ? await firstLive(pick.urls) : pick.urls[0];
+  if (map.baseId !== pick.id) return;              // changed again meanwhile
+  map.al.setBaseImageLayer(map.A.HiPS(url, { name: pick.label, imgFormat: pick.format }));
   updateMapStatus();
+}
+
+// Euclid's own imagery on top of the survey, where it exists (Q1 only).
+function setEuclidLayer(url) {
+  const e = EUCLID_LAYERS.find((x) => x.url === url) || EUCLID_LAYERS[0];
+  map.euclid = e;
+  const layer = map.A.HiPS(e.url, { name: e.label, imgFormat: e.format });
+  map.al.setOverlayImageLayer(layer, "euclid");
+  if (e.color) {
+    layer.setColormap(e.color.colormap, { stretch: e.color.stretch });
+    layer.setCuts(e.color.minCut, e.color.maxCut);
+  }
+}
+
+// The great circle with this pole, as [ra, dec] points every `step` degrees.
+function greatCircle({ ra, dec }, step = 1) {
+  const a = ra * D2R, d = dec * D2R;
+  const p = [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)];
+  // Two unit vectors perpendicular to the pole (u toward RA = ra + 90°, Dec 0; v = p × u).
+  const u = [-Math.sin(a), Math.cos(a), 0];
+  const v = [p[1] * u[2] - p[2] * u[1], p[2] * u[0] - p[0] * u[2], p[0] * u[1] - p[1] * u[0]];
+  const pts = [];
+  for (let t = 0; t <= 360; t += step) {
+    const c = Math.cos(t * D2R), s = Math.sin(t * D2R);
+    const x = c * u[0] + s * v[0], y = c * u[1] + s * v[1], z = c * u[2] + s * v[2];
+    pts.push([((Math.atan2(y, x) / D2R) + 360) % 360, Math.asin(Math.max(-1, Math.min(1, z))) / D2R]);
+  }
+  return pts;
+}
+
+// The Galactic plane and the ecliptic, in short arcs (an arc with a point on the
+// far side of the globe is not drawn, a single long polyline would cut across).
+function drawLines() {
+  for (const line of LINES) {
+    const ov = map.A.graphicOverlay({ color: line.color, lineWidth: 1.5, opacity: 0.8, name: line.name });
+    map.al.addOverlay(ov);
+    const pts = greatCircle(line.pole, 1);
+    for (let k = 0; k + 2 < pts.length; k += 2) ov.add(map.A.polyline(pts.slice(k, k + 3)));
+  }
 }
 
 // Coverage on the map: tile outlines (all of them for Q1; for DR1's ~11,000 only
@@ -306,12 +408,33 @@ function showCoverage() {
   if (!map.al) return;
   for (const m of map.mocs) { try { map.al.removeOverlay(m); } catch { /* gone */ } }
   map.mocs = RELEASES[state.release].mocs.map((url) => {
-    const moc = map.A.MOCFromURL(url, { color: "#6cb6ff", opacity: 0.12, lineWidth: 1, name: `${releaseLabel()} coverage` });
+    // Filled, outer edge only: the MOC's own HEALPix cells (mixed sizes) are not Euclid's tiles.
+    const moc = map.A.MOCFromURL(url, { color: "#6cb6ff", fillColor: "#6cb6ff", opacity: 0.18, lineWidth: 1.5,
+                                        fill: true, edge: false, perimeter: true, name: `${releaseLabel()} coverage` },
+                                 () => { moc.loaded = true; map.mocsShownNow = null; setMocsShown(map.mocsWanted); });
     map.al.addMOC(moc);
     return moc;
   });
   map.outlinesKey = null;
+  map.mocsShownNow = null;
   refreshOutlines();
+}
+
+// Zoomed in, the tile cells show the coverage; the MOC fill (two overlapping
+// MOCs, with seams along their HEALPix cells) would only clutter them. Toggled
+// only on a change, once loaded, and outside Aladin's own callbacks.
+function setMocsShown(shown) {
+  map.mocsWanted = shown;
+  if (map.mocsShownNow === shown) return;
+  setTimeout(() => {
+    if (map.mocsWanted !== shown) return;
+    let all = true;
+    for (const m of map.mocs) {
+      if (!m.loaded) { all = false; continue; }
+      if (shown) m.show(); else m.hide();
+    }
+    if (all) map.mocsShownNow = shown;
+  }, 0);
 }
 
 function refreshOutlines() {
@@ -330,12 +453,16 @@ function refreshOutlines() {
     }
     key += ":" + tiles.map((t) => t.id).join(",");
   }
+  setMocsShown(!tiles.length);
   if (key === map.outlinesKey) return;
   map.outlinesKey = key;
   if (map.outlines) { try { map.al.removeOverlay(map.outlines); } catch { /* gone */ } }
+  if (map.deepOutlines) { try { map.al.removeOverlay(map.deepOutlines); } catch { /* gone */ } }
   map.outlines = map.A.graphicOverlay({ color: "#6cb6ff", lineWidth: 1, opacity: 0.55, name: `${releaseLabel()} tiles` });
+  map.deepOutlines = map.A.graphicOverlay({ color: "#d4a5ff", lineWidth: 1, opacity: 0.7, name: `${releaseLabel()} deep tiles` });
   map.al.addOverlay(map.outlines);
-  for (const t of tiles) map.outlines.add(map.A.polygon(tileOutline(t)));
+  map.al.addOverlay(map.deepOutlines);
+  for (const t of tiles) (t.deep ? map.deepOutlines : map.outlines).add(map.A.polygon(tileOutline(t)));
 }
 
 async function setRelease(release, { keepView = true } = {}) {
@@ -361,6 +488,7 @@ async function setRelease(release, { keepView = true } = {}) {
 
 function onMapMove() {
   if (state.view !== "map" || !map.al) return;
+  if (map.survey) refreshBase();
   refreshOutlines();
   updateMapStatus();
   saveHash();
@@ -377,10 +505,11 @@ function updateMapStatus() {
   const [ra, dec] = mapCentre();
   const covered = !!locateTile(ra, dec);
   const scale = arcsecPerPx >= 60 ? `${(arcsecPerPx / 60).toFixed(1)}′/px` : `${arcsecPerPx.toFixed(arcsecPerPx < 10 ? 2 : 0)}″/px`;
-  setStatus(`${releaseLabel()} · map · ${map.survey ? map.survey.label : ""} · ${scale}`);
+  const base = SURVEYS.find((x) => x.id === map.baseId);
+  setStatus(`${releaseLabel()} · map · ${base ? base.label.replace(/ \(.*/, "") : ""} · ${scale}`);
   $("hint").innerHTML = covered
     ? `<span>Zoom in to <b>0.1″/px</b> to super-resolve (now ${scale})</span><button id="enter-now">Super-resolve here</button>`
-    : `<span>Euclid ${releaseLabel()} coverage is outlined. <b>Zoom in</b> on it to super-resolve.</span>`;
+    : `<span>Euclid ${releaseLabel()} coverage is ${state.release === "q1" ? "outlined" : "shaded"}. <b>Zoom in</b> on it to super-resolve.</span>`;
   const btn = document.getElementById("enter-now");
   if (btn) btn.onclick = () => enterDetail(ra, dec, ENTER_ZOOM);
 }
