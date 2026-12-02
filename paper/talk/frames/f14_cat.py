@@ -19,13 +19,14 @@ import numpy as np
 from PIL import Image as PILImage
 from build import BALANCE, BANDS, calibrated, lupton
 
-from euclid_polish.eval.ensemble_infer import load_eval_ensemble, sr_from_model
 from euclid_polish.image.core import Image
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.sky.observation.observation_simulator import (ObservationSimulator,
                                                                  ObservationSimulatorConfig)
 from euclid_polish.visualization import color
 from style import TALK, save_panel
+
+import sr285  # noqa: E402  (12-02: POLISHed = member_285, the website's model)
 
 N = 1020                                              # 51" at 0.05"
 photo = PILImage.open(os.path.join(TALK, "data", "cat", "cat_alvesgaspar.jpg")).convert("RGB")
@@ -48,16 +49,21 @@ import os.path as _p
 cache = _p.join(TALK, "data", "cat", "cat_cubes.npz")
 if _p.exists(cache) and "--rerun" not in sys.argv:
     with np.load(cache) as d:
-        cube, lr, sr = (np.asarray(d[k], np.float64) for k in ("truth", "lr", "sr"))
+        cube, lr = (np.asarray(d[k], np.float64) for k in ("truth", "lr"))
 else:
     psf_sets = load_all_band_psf_sets(target_pixel_scale=0.05)
     sim = ObservationSimulator(psf_sets_by_band=psf_sets, config=ObservationSimulatorConfig())
     hr = Image(cube.astype(np.float32), 0.05, tuple(BANDS), True)
     lr = np.asarray(sim.apply(hr, rng=np.random.default_rng(3)).data, np.float64)
-    model = load_eval_ensemble(log=print)
-    sr = np.asarray(sr_from_model(model, lr.astype(np.float32))[1], np.float64)
-    np.savez_compressed(cache, truth=cube.astype(np.float32), lr=lr.astype(np.float32),
-                        sr=sr.astype(np.float32))
+    np.savez_compressed(cache, truth=cube.astype(np.float32), lr=lr.astype(np.float32))
+# 12-02: the POLISHed cat is member_285's (cat_cubes_m285.npz, made by prep_285.py from the same LR)
+cache285 = _p.join(TALK, "data", "cat", "cat_cubes_m285.npz")
+if _p.exists(cache285) and "--rerun" not in sys.argv:
+    with np.load(cache285) as d:
+        sr = np.asarray(d["sr"], np.float64)
+else:
+    sr = sr285.sr(lr)
+    np.savez_compressed(cache285, sr=sr.astype(np.float32))
 
 up = np.repeat(np.repeat(lr, 2, 0), 2, 1) / 4.0
 

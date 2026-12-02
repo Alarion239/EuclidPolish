@@ -9,10 +9,15 @@ relative to VIS, so nearly every galaxy came out blue.
 Inputs are (..., 4) cubes in electrons, bands (VIS, Y, J, H), in any pixel area as long as white / knee / black
 use the same one. JWST cubes converted to Euclid-band electrons (triples_lib.mjysr_to_e) work as they are.
 """
+import os
 import sys
 
 import numpy as np
 
+# 12-02 (user): the talk's POLISHed cubes are member_285's (nexus_sr_285.py), the model the website runs; the
+# triples library reads them from TRIPLES_SR_DIR (unset there = model 257's tiles).
+os.environ.setdefault("TRIPLES_SR_DIR", "/Users/alarion239/Desktop/EuclidPolish/data/jwst_euclid_overlap/nexus_fields/"
+                                        "nexus-qdr-ep05-f200w-euclid255/tiles_m285")
 sys.path.insert(0, "/Users/alarion239/Desktop/EuclidPolish/output/jwst_triples_257/code")
 sys.path.insert(0, "/Users/alarion239/Desktop/EuclidPolish")
 from render import inpaint_small  # noqa: E402

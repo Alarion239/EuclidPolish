@@ -12,13 +12,14 @@ from PIL import Image
 from ab_colour import ab_rgb, auto_levels, noise_sigma
 from style import TALK, save_panel
 
-D = "/Users/alarion239/Desktop/EuclidPolish/output/lens_dr1_dspl"
+D = "/Users/alarion239/Desktop/EuclidPolish/output/lens_dr1_dspl_285"   # 12-02: SR = member_285 (prep_285.py)
 UP = os.path.join(TALK, "prezi_upload", "v13")
 os.makedirs(UP, exist_ok=True)
 
-PICK = [2, 3, 4, 5, 6, 11]
+PICK = [2, 3, 4, 5]                 # 12-02: the four in the talk (6 and 11 were alternates)
 FOV = 10.0
-rows = [r for r in csv.DictReader(open(os.path.join(D, "lenses.csv"))) if r["tier"] == "Gold"]
+rows = [r for r in csv.DictReader(open(os.path.join(os.path.dirname(D), "lens_dr1_dspl", "lenses.csv")))
+        if r["tier"] == "Gold"]
 
 
 def crop(a, side):

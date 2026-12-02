@@ -53,13 +53,14 @@ def border_sky(cube, ref=None):
 
 def load(folder):
     lr = np.moveaxis(np.asarray(fits.getdata(os.path.join(ROOT, folder, "original_stack.fits")), np.float64), 0, -1)
-    sr = np.moveaxis(np.asarray(fits.getdata(os.path.join(ROOT, folder, "SR.fits")), np.float64), 0, -1)
+    # 12-02: member_285 (prep_285.py), not the 257 SR.fits
+    sr = np.moveaxis(np.asarray(fits.getdata(os.path.join(ROOT, folder, "SR_m285.fits")), np.float64), 0, -1)
     return lr, sr
 
 
 os.makedirs(UP, exist_ok=True)
 for name, (folder, half, q, pct, bar, label) in TARGETS.items():
-    if not os.path.exists(os.path.join(ROOT, folder, "SR.fits")):
+    if not os.path.exists(os.path.join(ROOT, folder, "SR_m285.fits")):
         print(name, "not ready"); continue
     lr, sr = load(folder)
     n = lr.shape[0]

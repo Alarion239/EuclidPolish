@@ -23,7 +23,7 @@ from PIL import Image
 
 build.RECORDS = pathlib.Path("/Users/alarion239/Desktop/EuclidPolish/data/records_v8_test")
 
-from euclid_polish.eval.ensemble_infer import load_eval_ensemble, sr_from_model
+import sr285  # 12-02: POLISHed = member_285 (the website's model), TTA x8
 from ab_colour import ab_intensity, ab_rgb, noise_sigma
 from style import OUT, TALK, save_panel
 
@@ -42,8 +42,7 @@ def crop255(c):
 lr = {f"r{i}": crop255(np.asarray(real_field(x), np.float64)) for i, x in enumerate(REAL)}
 lr.update({f"s{i}": crop255(syn("dirty", x)) for i, x in enumerate(SYN)})
 truth = {f"s{i}": np.asarray(syn("clean", x), np.float64)[:510, :510] for i, x in enumerate(SYN)}
-model = load_eval_ensemble(log=print)
-sr = {k: np.asarray(sr_from_model(model, v.astype(np.float32))[1], np.float64) for k, v in lr.items()}
+sr = {k: sr285.sr(v) for k, v in lr.items()}
 
 sub = {k: sky_subtract(v) for k, v in lr.items()}
 white = np.percentile(np.concatenate([ab_intensity(sub[f"r{i}"]).ravel() for i in range(4)]), 99.7)

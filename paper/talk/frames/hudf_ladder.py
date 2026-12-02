@@ -18,7 +18,7 @@ from style import save_panel  # noqa: E402
 TALK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = os.path.join(TALK, "data", "hudf_multi")
 EU = "/Users/alarion239/Desktop/EuclidPolish/data/euclid_inference/talk/hudf/original_stack.fits"
-SR = "/Users/alarion239/Desktop/EuclidPolish/data/euclid_inference/talk/hudf/SR.fits"
+SR = "/Users/alarion239/Desktop/EuclidPolish/data/euclid_inference/talk/hudf/SR_m285.fits"   # 12-02: member_285
 we = WCS(fits.getheader(EU)).celestial
 RA0, DEC0 = (float(v) for v in we.pixel_to_world_values(511.5, 511.5))
 FIELD = 102.4

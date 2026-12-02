@@ -20,7 +20,7 @@ from style import BG, CARD, CORAL, MONO, MUTED, OUT, SANS, TEAL, TXT, save_panel
 
 GRID_Y, GRID_X, GRID_WHITE = int(os.environ.get("GY", 96)), int(os.environ.get("GX", 288)), 8
 ROOT = "/Users/alarion239/Desktop/EuclidPolish"
-CACHE = os.path.join(ROOT, "output/battery/257_255_249/sr_cache/member_257@15000000-ee718c30")
+CACHE = os.path.join(ROOT, "output/battery/sr_cache_m285")                 # 12-02: member_285 (prep_285.py)
 
 # 1, faint flux: median F_SR(<3″)/F_Euclid(<3″) in VIS per magnitude bin
 d = np.load(os.path.join(ROOT, "output/light_profiles_257/cog.npz"))
@@ -66,7 +66,7 @@ fig.savefig(os.path.join(OUT, "LIM1_faint_flux.png"), dpi=200, facecolor="white"
 plt.close(fig)
 
 # 2, faint pixel grid: NEXUS f200w-0038, VIS, the galaxy's outskirts (4.8″), display knee at 0.2 sigma
-sr = np.load(os.path.join(CACHE, "nexus-f200w-0038__5f9146a62c59.npy"))[..., 0].astype(np.float64)
+sr = np.load(os.path.join(CACHE, "nexus-f200w-0038.npy"))[..., 0].astype(np.float64)
 sky = np.median(sr)
 k = 0.2 * 0.895
 crop = sr[GRID_Y:GRID_Y + 96, GRID_X:GRID_X + 96]
@@ -77,7 +77,7 @@ save_panel(np.stack([img] * 3, -1), "LIM2_faint_grid.png", label="POLISHed", int
 
 # 3, bright core: poster nucleus B in VIS, Euclid vs POLISHed, one asinh stretch (NISP saturates here)
 lr = np.asarray(fits.getdata(os.path.join(ROOT, "poster/target_181255_lr.fits"), 1), np.float64)
-srp = np.load(os.path.join(CACHE, "poster-target_181255__a5754d75cdff.npy"))[..., 0].astype(np.float64)
+srp = np.load(os.path.join(CACHE, "poster-target_181255.npy"))[..., 0].astype(np.float64)
 cy, cx, h = 512, 528, 64
 up = np.repeat(np.repeat(lr[cy - h:cy + h, cx - h:cx + h], 2, 0), 2, 1) / 4.0
 S = srp[2 * (cy - h):2 * (cy + h), 2 * (cx - h):2 * (cx + h)]
