@@ -56,14 +56,14 @@ else:
     hr = Image(cube.astype(np.float32), 0.05, tuple(BANDS), True)
     lr = np.asarray(sim.apply(hr, rng=np.random.default_rng(3)).data, np.float64)
     np.savez_compressed(cache, truth=cube.astype(np.float32), lr=lr.astype(np.float32))
-# 12-02: the POLISHed cat is member_285's (cat_cubes_m285.npz, made by prep_285.py from the same LR)
-cache285 = _p.join(TALK, "data", "cat", "cat_cubes_m285.npz")
-if _p.exists(cache285) and "--rerun" not in sys.argv:
-    with np.load(cache285) as d:
-        sr = np.asarray(d["sr"], np.float64)
-else:
-    sr = sr285.sr(lr)
-    np.savez_compressed(cache285, sr=sr.astype(np.float32))
+# 12-02: the cat in member_285's regime. cat_dr1.py --scale 3 makes the Euclid view with 285's own training forward
+# model (DR1 blank pixels, current NISP ePSFs, PSF warp, noise-texture jitter); the truth shown is 285's target
+# (sky blurred to 0.066"). The cat is 3x brighter (peak ~1400 e- per pixel): at 1x and below, 285 darkens the
+# fur (0.1x blacks the body out, the poster's disk-deletion failure); 3x matches the truth best (display MAE
+# 0.036 vs 0.042 at 1x and 0.056 for the 11-18 LR, whose NISP ePSFs predate the 11-23 ones).
+cache_dr1 = _p.join(TALK, "data", "cat", "cat_cubes_dr1_s3.npz")
+with np.load(cache_dr1) as d:
+    cube, lr, sr = (np.asarray(d[k], np.float64) for k in ("truth", "lr", "sr"))
 
 up = np.repeat(np.repeat(lr, 2, 0), 2, 1) / 4.0
 
