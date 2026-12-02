@@ -62,6 +62,9 @@ const PRESETS = [
   ["DR1 · poster galaxy", 273.2308875, 68.3636556, 0.04, "dr1"],
   ["DR1 · EDF-F", 52.9869358, -27.9999861, 3, "dr1"],
 ];
+// Where the page opens without a position in the URL (user, 2026-12-02): the
+// poster galaxy in DR1. The talk's QR code links to the bare page.
+const HOME = PRESETS.find(([name]) => name === "DR1 · poster galaxy");
 const ORT_DIST = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
 // The map: Aladin Lite showing Euclid's own pre-rendered HiPS (no model, no
 // cutouts). The first survey that answers is used; CDS's colour HiPS is the
@@ -96,7 +99,7 @@ const ctx = canvas.getContext("2d");
 
 const state = {
   view: "map",           // map | detail
-  release: "q1",         // q1 | dr1
+  release: "dr1",        // q1 | dr1 (set from the URL or HOME at start)
   tile: null,            // {id, width, height, wcs, bands}
   cx: 0, cy: 0,          // view centre, tile LR pixel coordinates (0-based, float)
   zoom: 1,               // screen CSS px per SR pixel
@@ -252,7 +255,7 @@ function enterMap(ra, dec, fov) {
 }
 
 function detailToMap() {
-  if (!state.tile) { enterMap(PRESETS[0][1], PRESETS[0][2], PRESETS[0][3]); return; }
+  if (!state.tile) { enterMap(HOME[1], HOME[2], HOME[3]); return; }
   const [ra, dec] = pix2world(state.tile.wcs, state.cx, state.cy);
   enterMap(ra, dec, (canvas.clientWidth * SR_ARCSEC) / state.zoom / 3600);
 }
@@ -272,9 +275,9 @@ async function loadMap() {
   const A = (await import(ALADIN_URL)).default;
   await A.init;
   map.A = A;
-  const [ra, dec] = [PRESETS[0][1], PRESETS[0][2]];
+  const [ra, dec] = [HOME[1], HOME[2]];
   map.al = A.aladin($("map"), {
-    survey: [], target: `${ra} ${dec}`, fov: PRESETS[0][3], projection: "TAN", cooFrame: "ICRS",
+    survey: [], target: `${ra} ${dec}`, fov: HOME[3], projection: "TAN", cooFrame: "ICRS",
     hipsList: [], log: false, samp: false, showReticle: false, showCooGrid: false,
     showCooGridControl: false, showProjectionControl: false, showLayersControl: false,
     showFullscreenControl: false, showSettingsControl: false, showShareControl: false,
@@ -1116,11 +1119,11 @@ async function main() {
   setMode(state.mode);                  // starts the blink
   setView("map");
   const hash = new URLSearchParams(location.hash.slice(1));
-  state.release = RELEASES[hash.get("rel")] ? hash.get("rel") : "q1";
+  state.release = RELEASES[hash.get("rel")] ? hash.get("rel") : HOME[4];
   $("release").value = state.release;
   index = await loadIndex(state.release);
   const hasPos = hash.has("ra") && Number.isFinite(+hash.get("ra")) && Number.isFinite(+hash.get("dec"));
-  const [ra, dec] = hasPos ? [+hash.get("ra"), +hash.get("dec")] : [PRESETS[0][1], PRESETS[0][2]];
+  const [ra, dec] = hasPos ? [+hash.get("ra"), +hash.get("dec")] : [HOME[1], HOME[2]];
   try {
     await loadMap();
   } catch (e) {                                  // no WebGL2 or Aladin unreachable: POLISH view only
@@ -1133,7 +1136,7 @@ async function main() {
   if (hasPos && hash.get("z")) {
     if (await enterDetail(ra, dec, +hash.get("z"))) return;
   }
-  enterMap(ra, dec, hash.get("fov") ? +hash.get("fov") : PRESETS[0][3]);
+  enterMap(ra, dec, hash.get("fov") ? +hash.get("fov") : HOME[3]);
 }
 
 // For checks from the console: the block cache and the model call.

@@ -528,6 +528,9 @@ def test_cgroup_cpu_limit(tmp_path):
     assert cs.available_cpus() >= 1
 
 
+@pytest.mark.skipif(sys.platform != "linux",
+                    reason="SO_REUSEPORT spreads connections across processes only on Linux "
+                           "(macOS hands them all to one socket); production runs on Linux")
 def test_workers_share_the_port_and_stop_on_sigterm(tmp_path):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
