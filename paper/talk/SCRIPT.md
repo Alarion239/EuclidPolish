@@ -41,25 +41,20 @@ Euclid sharper still, trained only on TNG50 skies."
 
 ## Point 1: Euclid's sharp, known PSF makes super-resolution possible (1:00–6:30)
 
-**[3] Every survey trades area for sharpness.** Say the point first. On screen: "Ground: wide, blurred" and "Space:
+*(12-02: the resolution/coverage section is one card on one patch, design A; 62 clicks, 29 stops. Bracketed numbers
+from here on are the old ones.)*
+
+**Stop 2. Every survey trades area for sharpness.** Say the point first. On screen: "Ground: wide, blurred" and "Space:
 sharp, tiny". The chart: "Each dot is a survey. Up is sharper, right is wider. Nobody is in the top-right corner."
-
-**[4] Each box is one survey's share of the sky.** "The big box is DSS2, photographic plates of the whole sky."
-[5] → Pan-STARRS, three quarters. [6] → DES, an eighth.
-**[7] Coverage: the 50″ window.** The Hubble box: "Hubble's widest survey, 1.6 deg²: this small." [8] → JWST's
-widest, 0.5 deg²: smaller still.
-**[9] Resolution: the same window, beside it.** Arrives on JWST, 0.06″. [10] → Hubble, 0.09″; [11] → DES, 0.9″;
-[12] → DSS2, 2″. "Same sky, forty years of telescopes. Area and sharpness never came together."
-
-**[13] Back to the chart: one survey breaks the trade.** [14] → the Euclid dot, alone in the empty corner: "What is it?"
-**[15] Zoom into the dot: Euclid, ESA's survey telescope.** Picture of the spacecraft and five facts: launched July 2023,
-at L2; 1.2 m mirror; VIS 0.1″ pixels, 0.16″ PSF; NISP Y, J, H; 14,000 deg² in six years. "DR1, public since November,
-already covers 1,900."
-**[16] Euclid against every survey, same window:** Euclid on the left, every other survey on the right, one per click:
-[17] → DSS2, 2″; [18] → Pan-STARRS, 1.1″; [19] → DES, 0.9″ ("Euclid beats every survey from the ground");
-[20] → Hubble, 0.09″; [21] → JWST, 0.06″ ("only these two beat Euclid, and their fields are tiny").
-**[22] The sky each one covers, all at once:** [23] → every survey's box nested in one picture, Euclid's in teal:
-"Only the all-sky surveys cover more than Euclid; Hubble and JWST are dots."
+→ the Euclid dot, alone in the empty corner: "What is it?"
+**Stop 3. Zoom into the dot: Euclid, ESA's survey telescope.** Picture of the spacecraft and five facts: launched July
+2023, at L2; 1.2 m mirror; VIS 0.1″ pixels, 0.16″ PSF; NISP Y, J, H; 14,000 deg² in six years. "DR1, public since
+November, already covers 1,900."
+**Stop 4. Same patch of sky, every survey.** One 32″ patch near the Hubble Ultra Deep Field, split down the middle of a
+spiral like the viewer's split: Euclid on the left, another survey on the right, each labelled with its PSF and area.
+Arrives on DSS2 (2″, all sky). → Pan-STARRS (1.1″, 30,000 deg²); → DES (0.9″, 5,000 deg²): "Euclid beats every survey
+from the ground"; → Hubble (0.09″, 1.6 deg²); → JWST (0.06″, 0.5 deg²): "only these two are sharper, and together they
+cover less than 0.02% of Euclid's sky."
 
 **[24] Euclid's PSF: sharp, stable, known.** No text on the slide: top row the ground (DES), VIS, NISP Y, J, H at one
 scale and stretch; bottom row VIS in five sky regions. "Five times sharper than DES, nearly the same across the sky:

@@ -51,9 +51,9 @@ def sources(inst):
     return L.bands(inst), 0.03, 0, (AL.GRA, AL.GDEC, AL.SIDE[inst])
 
 
-def half(inst, ra=None, dec=None, fw=FW, fh=FH):
+def half(inst, ra=None, dec=None, fw=FW, fh=FH, px=None):
     """inst's image of the fw x fh field around (ra, dec) (default: one half of the split window), resized to
-    the 0.025"/px output grid."""
+    the 0.025"/px output grid (or ``px``)."""
     ra, dec = (CRA, CDEC) if ra is None else (ra, dec)
     src, sc, sm, (sra, sdec, ssz) = sources(inst)
     stat = [AL.resample(a, w, sra, sdec, sc, ssz) for a, w in src]
@@ -66,7 +66,8 @@ def half(inst, ra=None, dec=None, fw=FW, fh=FH):
     chroma = {"euclid": AL.CHROMA["euclid"] / 0.1, "ps1": AL.CHROMA["ground"] / sc, "ls": AL.CHROMA["ground"] / sc}
     img = AL.colour(planes, med, white, L.INST[inst][3], chroma_px=chroma.get(inst, 0), cap=inst == "euclid")
     im = Image.fromarray((img[::-1] * 255).astype(np.uint8))           # grid is y-up
-    size = (int(round(fw / PX)), int(round(fh / PX)))
+    px = px or PX
+    size = (int(round(fw / px)), int(round(fh / px)))
     return im.resize(size, Image.LANCZOS if inst in ("hst", "jwst") else Image.NEAREST)
 
 
@@ -199,6 +200,38 @@ def nested():
         d.text((tx, ty), f"{NAME[inst]}, {AREA[inst]}", font=lab, fill=ink, anchor="lm")
     canvas.save(os.path.join(OUTD, "COV_nested.jpg"), quality=92)
     print("COV_nested", canvas.size)
+
+
+# ---------- one patch, one split (12-02, user: design A) ----------
+# The whole resolution/coverage section on ONE patch: a 32" x 18" frame 3.5" west of the HUDF spiral (Euclid's stack
+# covers it to the edge), split down the spiral's column like the website's split: Euclid on the left, one survey
+# on the right (DSS2 on arrival, then Pan-STARRS, DES, Hubble, JWST), each labelled with its PSF and sky area.
+SPLIT_FW, SPLIT_FH, SPLIT_PX, SPLIT_WEST, SPIRAL_DX = 32.0, 18.0, 0.0125, 3.5, 0.0
+SPLIT_ORDER = ["dss", "ps1", "ls", "hst", "jwst"]
+
+
+def patch_splits():
+    ra = AL.GRA - SPLIT_WEST / 3600 / AL.COSD
+    eu = half("euclid", ra, AL.GDEC, SPLIT_FW, SPLIT_FH, SPLIT_PX)
+    W, H = eu.size
+    seam = W // 2 - int(round((SPLIT_WEST - SPIRAL_DX) / SPLIT_PX))   # the spiral's column (GRA: its measured blue centroid is within 0.1")
+    big, small = int(0.05 * W), int(0.034 * W)
+    pad = int(0.018 * W)
+
+    def lab(d, x, text, sub, anchor):
+        d.text((x, pad), text, font=ImageFont.truetype(FONT, big), fill="white", stroke_width=big // 10,
+               stroke_fill="black", anchor=anchor)
+        d.text((x, pad + int(1.2 * big)), sub, font=ImageFont.truetype(FONT, small), fill="white",
+               stroke_width=small // 9, stroke_fill="black", anchor=anchor)
+    for s in SPLIT_ORDER:
+        im = eu.copy()
+        im.paste(half(s, ra, AL.GDEC, SPLIT_FW, SPLIT_FH, SPLIT_PX).crop((seam, 0, W, H)), (seam, 0))
+        d = ImageDraw.Draw(im)
+        d.line([(seam, 0), (seam, H)], fill="white", width=max(4, W // 320))
+        lab(d, pad, "Euclid", f"{PSF['euclid']}, {AREA['euclid']}", "la")
+        lab(d, W - pad, NAME[s], f"{PSF[s]}, {AREA[s]}", "ra")
+        im.save(os.path.join(OUTD, f"SPLIT_{s}.jpg"), quality=92)
+        print("SPLIT", s, im.size, flush=True)
 
 
 if __name__ == "__main__":
