@@ -60,7 +60,8 @@ else:
 # model (DR1 blank pixels, current NISP ePSFs, PSF warp, noise-texture jitter); the truth shown is 285's target
 # (sky blurred to 0.066"). The cat is 3x brighter (peak ~1400 e- per pixel): at 1x and below, 285 darkens the
 # fur (0.1x blacks the body out, the poster's disk-deletion failure); 3x matches the truth best (display MAE
-# 0.036 vs 0.042 at 1x and 0.056 for the 11-18 LR, whose NISP ePSFs predate the 11-23 ones).
+# 0.036 vs 0.042 at 1x and 0.056 for the 11-18 LR, whose NISP ePSFs predate the 11-23 ones). J on a smooth
+# spectrum (cat_dr1.py W_J) takes the olive cast off the fur (0.034).
 cache_dr1 = _p.join(TALK, "data", "cat", "cat_cubes_dr1_s3.npz")
 with np.load(cache_dr1) as d:
     cube, lr, sr = (np.asarray(d[k], np.float64) for k in ("truth", "lr", "sr"))
@@ -69,9 +70,10 @@ up = np.repeat(np.repeat(lr, 2, 0), 2, 1) / 4.0
 
 
 def display(c, white):
-    """Undo the photo preparation: the colour mapping's channels, linear, then gamma 1/2.2."""
+    """Undo the photo preparation: the colour mapping's channels, linear, then gamma 1/2.2. Green is Y alone: J is
+    the smooth-spectrum interpolation between Y and H (cat_dr1.py W_J), so the truth shows the photo's colours."""
     cal = color.calibrate(np.nan_to_num(c), band_names=BANDS, reference="solar") / BALANCE
-    rgb = np.stack([cal[..., 3], 0.5 * (cal[..., 1] + cal[..., 2]), cal[..., 0]], -1)
+    rgb = np.stack([cal[..., 3], cal[..., 1], cal[..., 0]], -1)
     return np.clip(np.clip(rgb / white, 0, 1) ** (1 / 2.2), 0, 1)
 
 

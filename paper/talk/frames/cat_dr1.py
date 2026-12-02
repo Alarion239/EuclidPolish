@@ -23,6 +23,7 @@ import sys
 REPO = "/Users/alarion239/Desktop/EuclidPolish"
 sys.path.insert(0, REPO)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "paper_figures/generation_collages"))
 os.chdir(REPO)
 
 import numpy as np  # noqa: E402
@@ -32,13 +33,26 @@ from euclid_polish.config import Config  # noqa: E402
 from euclid_polish.image.core import Image  # noqa: E402
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, member_psf_sets  # noqa: E402
 from euclid_polish.training.target_blur import blur_target_array  # noqa: E402
+from euclid_polish.visualization import color  # noqa: E402
+from build import BALANCE, BANDS  # noqa: E402
+
+# J on a smooth spectrum (12-02, user: "colours on the cat are a little wrong"). The photo gave Y and J the same
+# green, so the fur stepped from J (green) to H (red), +0.3 dex where galaxies have ~0.05. 285 knows only smooth
+# galaxy spectra and lifted J 25% in the fur (an olive cast). Now J sits a fraction W_J of the way from Y to H in
+# log calibrated flux, as in real galaxies (NGC 6505 0.70, HUDF 0.55, ring lens 0.57). The display reads green
+# from Y alone, so the truth still shows the photo's colours.
+W_J = 0.6
 
 scale = float(sys.argv[sys.argv.index("--scale") + 1]) if "--scale" in sys.argv else 1.0
 ORIGIN = os.path.join(REPO, "data/euclid_inference/milestones/member_285/ensembles/step_003000000/member_285/origin.json")
 o = json.load(open(ORIGIN))
 CAT = os.path.join(REPO, "paper/talk/data/cat")
 with np.load(os.path.join(CAT, "cat_cubes.npz")) as d:
-    truth = np.asarray(d["truth"], np.float32) * np.float32(scale)
+    truth = np.asarray(d["truth"], np.float64) * scale
+cal = color.calibrate(np.ones((1, 1, 4)), band_names=BANDS, reference="solar")[0, 0] / np.asarray(BALANCE)
+c = np.maximum(truth * cal, 0.0)                                  # calibrated: Y = J = photo green, H = red
+truth[..., 2] = c[..., 1] ** (1 - W_J) * c[..., 3] ** W_J / cal[2]
+truth = truth.astype(np.float32)
 
 psf_sets, note = member_psf_sets(seed=o["seed"], psf_subset=o["psf_subset"])
 print("PSF:", note, flush=True)
