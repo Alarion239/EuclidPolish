@@ -93,8 +93,8 @@ N = [
     'And a whole field: back to the 50-arcsecond window from the start.',
     'The same window, POLISHed.',
     'And Hubble in its box, over the POLISHed field: the same structure where Hubble can check it (left arrow flips back).',
-    "Point 4: what remains, and what's next. Where it fails: two gaps in the training set. Faint galaxies lose up to about 9% of their flux, because our training noise was more correlated than Euclid's. Very bright cores can come out with holes, because training had no bright, extended cores. (If asked: retraining with the corrected noise model is under way.)",
-    'POLISHed: holes in the brightest core.',
+    "Point 4: what remains, and what's next. Where it fails: two gaps in the training set. Faint galaxies lose up to about 9% of their flux, because our training noise was more correlated than Euclid's. And a very bright DR1 star, as Euclid sees it: this model never saw stars this bright in training. (If asked: retraining with the corrected noise model is under way.)",
+    'POLISHed: the star breaks into streaks with a dark centre.',  # 12-02: bright-star limitation replaces the core holes
     'Remember this galaxy? The POLISHed one from the start.',
     'And JWST, for comparison: all three side by side, one color stretch (said, not written). The structure is real.',
     "Next: POLISH all of Euclid DR1, then the full 14,000 square degrees, with the same network. And super-resolve JWST: the same recipe with JWST's own PSF.",
@@ -120,7 +120,7 @@ N = OLD[:6] + [
     "Radio already does it: the PSF is known exactly from the antenna layout, so POLISH, from Liam's group, trains on simulations and works on real data. We bring it to Euclid.",
 ] + OLD[27:]
 N[2] = N[2].replace("Point 1: Euclid is the first wide survey with a sharp, known PSF.", "Point 1: Euclid's sharp, known PSF makes super-resolution possible.")
-N[-1] = N[-1].replace("one, Euclid is the first wide survey with a sharp, known PSF", "one, Euclid's sharp, known PSF makes super-resolution possible").replace("faint flux and bright cores remain; next, all of Euclid DR1", "faint flux and bright cores remain; next, Euclid DR1 and JWST")
+N[-1] = N[-1].replace("one, Euclid is the first wide survey with a sharp, known PSF", "one, Euclid's sharp, known PSF makes super-resolution possible").replace("faint flux and bright cores remain; next, all of Euclid DR1", "faint flux and bright stars remain; next, Euclid DR1 and JWST")
 ZOOM = set([0, 2, 3, 6, 8, 12, 18, 24, 26, 27, 28, 30, 31, 32, 35, 37, 38, 45, 47, 48, 50, 52, 57, 58, 61, 64, 67, 70, 71, 74, 76, 78, 79, 80])
 # 11-30 (user): a slide for Euclid itself (the camera zooms into the chart's Euclid dot onto a small Euclid card),
 # and the sky areas compared all at once, nested in one picture (one click instead of five); 78 actions.

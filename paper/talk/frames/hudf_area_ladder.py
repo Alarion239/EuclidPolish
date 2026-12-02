@@ -132,7 +132,42 @@ def stretch(planes, inst):
         _, m, sd = sigma_clipped_stats(p, sigma=3, maxiters=5)
         med.append(m)
         white.append(max(np.percentile(p - m, 99.7), L.FLOOR.get(inst, 0) * sd))
+    if inst in EUCLID_BALANCED:
+        white = euclid_whites(inst, white)
     return med, white
+
+
+# 12-02 (user: "JWST colour palette must match Euclid's"): JWST's channel whites are set so that its colour
+# ratios equal Euclid's on the same sky (its own 99.7% whites made it bluer/greyer than the Euclid panel next
+# to it). Its overall brightness (geometric mean of the whites) is kept.
+EUCLID_BALANCED = ("jwst",)
+_BAL = {}
+
+
+def euclid_gains(inst):
+    """(R, G, B) flux of ``inst`` / Euclid's over the 102.4" field's bright pixels, both on Euclid's 0.1" grid,
+    and Euclid's own whites there (what sources('euclid') stretches with)."""
+    if inst not in _BAL:
+        e = [resample(a, w, L.RA0, L.DEC0, 0.1, L.FIELD, nan_out=True) for a, w in L.bands("euclid")]
+        o = [resample(a, w, L.RA0, L.DEC0, 0.1, L.FIELD, nan_out=True) for a, w in L.bands(inst)]
+        ok = np.all([np.isfinite(x) for x in e + o], axis=0)
+        e = [x - sigma_clipped_stats(x[ok], sigma=3, maxiters=5)[1] for x in e]
+        o = [x - sigma_clipped_stats(x[ok], sigma=3, maxiters=5)[1] for x in o]
+        ie = gaussian_filter(np.where(ok, (e[0] + e[1] + e[2]) / 3, 0), 1.0)
+        sd = sigma_clipped_stats(ie[ok], sigma=3, maxiters=5)[2]
+        m = ok & (ie > 10 * sd)
+        g = np.array([o[c][m].sum() / e[c][m].sum() for c in range(3)])
+        _, we = stretch([np.nan_to_num(x) for x in e], "euclid")
+        _BAL[inst] = (g, np.array(we))
+        print(inst, "flux / Euclid per channel (R, G, B):", np.round(g / g.mean(), 3), "pixels", int(m.sum()), flush=True)
+    return _BAL[inst]
+
+
+def euclid_whites(inst, white):
+    g, we = euclid_gains(inst)
+    target = we * g
+    k = np.exp(np.mean(np.log(white)) - np.mean(np.log(target)))
+    return list(target * k)
 
 
 def off(ra, dec):

@@ -21,6 +21,7 @@ os.environ.setdefault("TRIPLES_SR_DIR", "/Users/alarion239/Desktop/EuclidPolish/
 sys.path.insert(0, "/Users/alarion239/Desktop/EuclidPolish/output/jwst_triples_257/code")
 sys.path.insert(0, "/Users/alarion239/Desktop/EuclidPolish")
 from render import inpaint_small  # noqa: E402
+from scipy.ndimage import gaussian_filter  # noqa: E402
 from triples_lib import sky_subtract, tile_cubes  # noqa: E402
 
 ZP_E = (34.29662776165843, 31.396441190651323, 31.616441190651326, 31.566441190651325)   # VIS, Y, J, H
@@ -82,12 +83,30 @@ def auto_levels(ref_cube, *, pct=99.8, q=15.0, black_sigma=1.5, sigma=None, mode
 _raw = {}
 
 
-def raw_triple(tid):
+def match_to_euclid(lr, jw, nsig=10.0):
+    """Per-band gains that give the JWST cube Euclid's photometry: sum(Euclid) / sum(JWST) over the pixels where
+    the (2-px smoothed) Euclid AB intensity is above ``nsig`` sky sigma. 12-02 (user: "JWST colour palette must
+    match Euclid's"): the NIRCam filters mapped onto VIS/Y/J/H leave JWST's VIS stand-in 1.4-2x too bright, so
+    JWST came out grey next to warm Euclid and POLISHed panels; Y/J/H agree within ~10%."""
+    ok = np.all(np.isfinite(lr), -1) & np.all(np.isfinite(jw), -1)
+    m = ok & (gaussian_filter(np.nan_to_num(ab_intensity(lr)), 2) > nsig * noise_sigma(lr))
+    g = np.array([np.sum(lr[..., k][m]) / np.sum(jw[..., k][m]) for k in range(lr.shape[-1])])
+    # colour only: keep JWST's own total AB intensity over those pixels (its stretch, and so the Euclid and
+    # POLISHed panels that share it, stay as they were)
+    return g * np.sum(ab_intensity(jw)[m]) / np.sum(ab_intensity(jw * g)[m])
+
+
+def raw_triple(tid, match=True):
     """(lr, sr, jw) of a NEXUS tile, sky-subtracted e- per 0.05" pixel, JWST small holes inpainted
-    (the triples' cubes without their solar calibration and white balance)."""
-    if tid not in _raw:
+    (the triples' cubes without their solar calibration and white balance). ``match``: JWST bands scaled to
+    Euclid's photometry (:func:`match_to_euclid`), so all three panels share one colour balance."""
+    key = (tid, match)
+    if key not in _raw:
         lr, sr, jw = tile_cubes(tid)
         jw = np.stack([inpaint_small(jw[..., k]) for k in range(4)], -1)
+        lr, sr, jw = (sky_subtract(c) for c in (lr, sr, jw))
+        if match:
+            jw = jw * match_to_euclid(lr, jw)
         _raw.clear()
-        _raw[tid] = [sky_subtract(c) for c in (lr, sr, jw)]
-    return _raw[tid]
+        _raw[key] = [lr, sr, jw]
+    return _raw[key]

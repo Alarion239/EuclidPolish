@@ -27,7 +27,7 @@ to the viewer sit on the right. The start view and the zoom-out at the end are t
 1. Euclid's sharp, known PSF makes super-resolution possible *(surveys, Euclid, its PSF, lenses, super-resolution, radio)*
 2. Simulated TNG50 skies pass for real Euclid data *(TNG50, artifacts, fake skies, the quiz)*
 3. Trained only on them, POLISH resolves 2–3× finer detail, confirmed by JWST *(network, cat, lenses, JWST)*
-4. Faint flux and bright cores remain; next: Euclid DR1 and JWST *(limitations, Next)*
+4. Faint flux and bright stars remain; next: Euclid DR1 and JWST *(limitations, Next)*
 
 ---
 
@@ -69,7 +69,7 @@ a blur we know exactly over 14,000 square degrees."
 delays measure H₀; double-source lenses test cosmology; ~170,000 Euclid lenses (Collett 2015), most a few PSF widths
 across. "Even Euclid is not sharp enough for most of them."
 
-**[26] Super-resolution: undo a known blur.** The diagram: Sky → Blur → Pixels → Noise is what Euclid records; the
+**[26] Super-resolution: undo a known blur.** The diagram: Sky → Blur → Pixelation → Noise is what Euclid records; the
 teal arrow back is super-resolution. "Plain deconvolution amplifies the noise. A network trained on simulated pairs
 learns what skies look like and returns a finer grid. It needs the blur known exactly, and Euclid gives us that."
 [27] → the radio panel, "POLISH already does it": "In radio the PSF is known exactly from the antenna layout, so
@@ -105,11 +105,11 @@ with ← → on the first one or two. [68] back to the slide.
 **[69]–[71] And a whole field:** back to the 50″ window (it arrives on Euclid | JWST), [70] → POLISHed, [71] → Hubble's box on top: "the same
 structure, where Hubble can check it." (← flips back.)
 
-## Point 4: Faint flux and bright cores remain; next: Euclid DR1 and JWST (14:30–16:30)
+## Point 4: Faint flux and bright stars remain; next: Euclid DR1 and JWST (14:30–16:30)
 
 **[72] Where it fails: two gaps in the training set.** Say the point first. Left: "Faint galaxies lose up to ~9% of their
-flux: our training noise was too correlated." Right: "Very bright cores can get holes: training had no cores this
-bright." [73] → POLISHed: the holes in the brightest core (no outline).
+flux: our training noise was too correlated." Right: a very bright DR1 star as Euclid sees it: "This model never saw stars
+this bright in training." [73] → POLISHed: the star breaks into streaks with a dark centre.
 **[74] The title galaxy again.** "Remember this galaxy: the POLISHed one from the start." [75] → "And JWST, for comparison": Euclid, POLISHed and JWST side by side, one color stretch (no caption on the
 slide; say it). Let it sit.
 **[76] Next.** Two pictures: a POLISHed DR1 lens and a JWST spiral. "POLISH all of Euclid DR1, then the full survey, with the same network. And super-resolve JWST: the

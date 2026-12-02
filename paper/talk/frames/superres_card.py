@@ -1,6 +1,6 @@
 """11-29 (user, option A): the super-resolution card, after the lenses card. A toy lens (lens galaxy + an arc
 of a clumpy background source, SIS with a 1" Einstein radius) goes through Euclid's forward model, one step per
-panel: Sky -> Blur (the measured VIS ePSF, data/euclid_psf/psf_fig_full_mean.npz) -> Pixels (0.1") -> Noise.
+panel: Sky -> Blur (the measured VIS ePSF, data/euclid_psf/psf_fig_full_mean.npz) -> Pixelation (0.1") -> Noise.
 A teal arrow back from the last panel to the first is super-resolution. White background (the card is white),
 panel labels in the deck style (Space Grotesk Bold, white with a black stroke, top-left inside the panel).
 Output: prezi_upload/SUPERRES_diagram.jpg."""
@@ -55,7 +55,7 @@ def show(a, side):
 
 FONT = os.path.join(TALK, "fonts", "SpaceGrotesk-Bold.ttf")
 # 11-29 (user: fill the slide): a 2 x 2 cycle instead of a strip, so the card's left two thirds are filled.
-# Forward model clockwise: Sky -> Blur -> Pixels -> Noise; the teal arrow back from Noise up to Sky, labelled on
+# Forward model clockwise: Sky -> Blur -> Pixelation -> Noise; the teal arrow back from Noise up to Sky, labelled on
 # the left. Dark teal #0E8C7E = the row numbers' teal (readable on white).
 S, G, LW = 680, 250, 430                                   # panel side, gap, label column
 X0, Y0 = LW + 150, 20
@@ -64,30 +64,43 @@ TEAL, GREY = (14, 140, 126), (150, 158, 168)
 im = Image.new("RGB", (W, H), "white")
 d = ImageDraw.Draw(im)
 lab = ImageFont.truetype(FONT, int(0.085 * S))
-pos = {"Sky": (X0, Y0), "Blur": (X0 + S + G, Y0), "Pixels": (X0 + S + G, Y0 + S + G), "Noise": (X0, Y0 + S + G)}
-for (a, name) in ((sky, "Sky"), (blur, "Blur"), (pix, "Pixels"), (noise, "Noise")):
+pos = {"Sky": (X0, Y0), "Blur": (X0 + S + G, Y0), "Pixelation": (X0 + S + G, Y0 + S + G), "Noise": (X0, Y0 + S + G)}
+for (a, name) in ((sky, "Sky"), (blur, "Blur"), (pix, "Pixelation"), (noise, "Noise")):
     x, y = pos[name]
     im.paste(show(a, S), (x, y))
     d.text((x + 24, y + 18), name, font=lab, fill="white", stroke_width=5, stroke_fill="black")
 
 
-def arrow(x0, y0, x1, y1, col, w):
-    d.line([(x0, y0), (x1, y1)], fill=col, width=w)
-    ang = np.arctan2(y1 - y0, x1 - x0)
+def head(x1, y1, ang, col, w):
+    """Filled arrowhead with its tip at (x1, y1); returns where the shaft must stop (the head's base)."""
     L = 3.2 * w
     pts = [(x1, y1), (x1 - L * np.cos(ang - 0.45), y1 - L * np.sin(ang - 0.45)),
            (x1 - L * np.cos(ang + 0.45), y1 - L * np.sin(ang + 0.45))]
     d.polygon(pts, fill=col)
+    b = 0.85 * L * np.cos(0.45)                       # a little inside the base, so no gap shows
+    return x1 - b * np.cos(ang), y1 - b * np.sin(ang)
+
+
+def arrow(x0, y0, x1, y1, col, w):
+    """12-02 (user: arrows overlapped the straight segments): the shaft ends at the head's base."""
+    ang = np.arctan2(y1 - y0, x1 - x0)
+    bx, by = head(x1, y1, ang, col, w)
+    d.line([(x0, y0), (bx, by)], fill=col, width=w)
 
 
 c = S // 2
 arrow(X0 + S + 35, Y0 + c, X0 + S + G - 35, Y0 + c, GREY, 13)                       # Sky -> Blur
-arrow(X0 + S + G + c, Y0 + S + 35, X0 + S + G + c, Y0 + S + G - 35, GREY, 13)       # Blur -> Pixels
-arrow(X0 + S + G - 35, Y0 + S + G + c, X0 + S + 35, Y0 + S + G + c, GREY, 13)       # Pixels -> Noise
+arrow(X0 + S + G + c, Y0 + S + 35, X0 + S + G + c, Y0 + S + G - 35, GREY, 13)       # Blur -> Pixelation
+arrow(X0 + S + G - 35, Y0 + S + G + c, X0 + S + 35, Y0 + S + G + c, GREY, 13)       # Pixelation -> Noise
 xa = LW + 60                                                                          # Noise -> Sky, teal
-d.line([(X0 - 30, Y0 + S + G + c), (xa, Y0 + S + G + c)], fill=TEAL, width=17)
-d.line([(xa, Y0 + S + G + c), (xa, Y0 + c)], fill=TEAL, width=17)
-arrow(xa, Y0 + c, X0 - 30, Y0 + c, TEAL, 17)
+TW = 17
+y_lo, y_hi = Y0 + S + G + c, Y0 + c
+bx, _ = head(X0 - 30, y_hi, 0.0, TEAL, TW)
+# one polyline with mitred (square) corners: rectangles, so the elbows are solid and nothing pokes out
+h = TW // 2
+d.rectangle([xa - h, y_lo - h, X0 - 30, y_lo + h], fill=TEAL)                       # bottom leg (from Noise)
+d.rectangle([xa - h, y_hi - h, xa + h, y_lo + h], fill=TEAL)                        # upright
+d.rectangle([xa - h, y_hi - h, bx, y_hi + h], fill=TEAL)                            # top leg into the head
 f2 = ImageFont.truetype(FONT, int(0.105 * S))
 ym = Y0 + S + G // 2
 d.text((xa - 40, ym - 8), "Super-", font=f2, fill=TEAL, anchor="rs")
