@@ -234,6 +234,27 @@ def patch_splits():
         print("SPLIT", s, im.size, flush=True)
 
 
+# ---------- the window, split (12-02, user: "same outline; in the most zoomed-in view show the split") ----------
+# The 50" zoom window itself (AL.WIN_RA/DEC, WIN_W x WIN_H: the exact field and size of WIN_<s>/RES_<s>, so each
+# replaces a WIN_<s> in place), split down the HUDF spiral's column like the viewer's split: Euclid left of the seam,
+# survey s right of it. Labels as on the window pictures: name and PSF, top-left / top-right.
+def window_splits():
+    eu = half("euclid", AL.WIN_RA, AL.WIN_DEC, AL.WIN_W, AL.WIN_H)
+    W, H = eu.size
+    seam = int(round(W / 2 + (-(AL.GRA - AL.WIN_RA) * AL.COSD * 3600) / PX))      # x right = west
+    size = int(round(AL.WIN_LABEL / PX))
+    pad = int(round(0.03 * AL.WIN_H / PX))
+    for s in SPLIT_ORDER:
+        im = eu.copy()
+        im.paste(half(s, AL.WIN_RA, AL.WIN_DEC, AL.WIN_W, AL.WIN_H).crop((seam, 0, W, H)), (seam, 0))
+        d = ImageDraw.Draw(im)
+        d.line([(seam, 0), (seam, H)], fill="white", width=6)
+        label(d, (pad, pad), f"Euclid, {PSF['euclid']}", size)
+        label(d, (W - pad, pad), f"{NAME[s]}, {PSF[s]}", size, anchor="ra")
+        im.save(os.path.join(OUTD, f"SPLITW_{s}.jpg"), quality=92)
+        print("SPLITW", s, im.size, "seam", seam, flush=True)
+
+
 if __name__ == "__main__":
     coverage_pairs()
     window_pairs()

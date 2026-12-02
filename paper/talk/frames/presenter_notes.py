@@ -140,20 +140,12 @@ assert len(N) == 78 and len(ZOOM) == 35, (len(N), len(ZOOM))
 N = N[:68] + N[71:]
 ZOOM = set(i if i < 68 else i - 3 for i in ZOOM if i != 68)
 assert len(N) == 75 and len(ZOOM) == 34, (len(N), len(ZOOM))
-# 12-02 (user, design A "one split"): the sky-share card is one patch split Euclid | survey (survey_split.patch_splits);
-# the sky-share zoom + reveals, window zoom, resolution frame, chart return, DSS2 reveal and the sky return are gone
-# (old 3-12, 16, 21, 22), so the Euclid dot fades in on the chart's first visit. 62 actions, 29 zooms.
-DROP = set(range(3, 13)) | {16, 21, 22}
-N[15] = ("One patch of sky near the Hubble Ultra Deep Field, in every survey: Euclid on the left, another survey on "
-         "the right, the seam through the same spiral. DSS2: 2 arcsec, but the whole sky.")
-N[17] = "Pan-STARRS: 1.1 arcsec, three quarters of the sky."
-N[18] = "DES: 0.9 arcsec on 5,000 square degrees. Euclid beats every survey from the ground."
-N[19] = "Hubble: 0.09 arcsec, sharper than Euclid, on 1.6 square degrees..."
-N[20] = "...and JWST: 0.06 arcsec on 0.5. Only these two are sharper, and together they cover less than 0.02% of Euclid's sky."
-keep = [i for i in range(len(N)) if i not in DROP]
-ZOOM = set(keep.index(i) for i in ZOOM if i not in DROP)
-N = [N[i] for i in keep]
-assert len(N) == 62 and len(ZOOM) == 29, (len(N), len(ZOOM))
+# 12-02 (user: "same outline as before; in the most zoomed-in view show the split"): the resolution walk plays on
+# the window itself (action 8 is now JWST's full-window picture fading in, not a flight to the frame beside it), and
+# the window return shows Euclid | survey splits. Still 75 actions, 33 zooms.
+N[8] = "Now resolution, on this same window. JWST: 0.06 arcsec."
+ZOOM = ZOOM - {8}
+assert len(N) == 75 and len(ZOOM) == 33, (len(N), len(ZOOM))
 # a zoom step's note also lists the fades that follow it ("→" lines): Prezi shows notes only on zoom steps
 NOTES = []
 for i, n in enumerate(N):
