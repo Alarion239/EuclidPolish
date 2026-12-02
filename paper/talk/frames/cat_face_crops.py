@@ -9,7 +9,7 @@ X0, Y0, SIDE = 0.25, 0.14, 0.36          # fraction of the panel (from top-left)
 FONT = ImageFont.truetype(os.path.join(TALK, "fonts", "SpaceGrotesk-Bold.ttf"), 64)
 for src, dst, label in (("F14_cat_2_euclid.png", "G05_catface_Euclid.jpg", "Euclid"),
                         ("F14_cat_3_polished.png", "G06_catface_POLISHed.jpg", "POLISHed"),
-                        ("F14_cat_1_truth.png", "G07_catface_truth.jpg", "Truth")):
+                        ("F14_cat_1_truth.png", "G07_catface_truth.jpg", "Target")):
     im = Image.open(os.path.join(TALK, "images", src)).convert("RGB")
     n = im.size[0]
     box = tuple(int(round(v * n)) for v in (X0, Y0, X0 + SIDE, Y0 + SIDE))
