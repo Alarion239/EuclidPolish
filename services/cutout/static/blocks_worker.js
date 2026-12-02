@@ -407,6 +407,10 @@ function renderBlock(data, n, sb) {
   const kV = 5 * SIGMA.VIS, kG = 5 * (SIGMA.Y_E + SIGMA.J_E) / 2, kR = 5 * SIGMA.H_E;
   const wG = W * (WHITE_BALANCE.Y_E + WHITE_BALANCE.J_E) / 2, wR = W * WHITE_BALANCE.H_E;
   const abNorm = Math.asinh((W - BLACK_AB) / KNEE_AB);
+  // Single bands: the band's own 5σ knee and its "vivid" white point, so each
+  // looks as it does inside the colour image.
+  const BAND = { vis: [vis, "VIS"], y: [y, "Y_E"], j: [j, "J_E"], h: [hb, "H_E"] }[colour];
+  const single = BAND && { d: BAND[0], knee: 5 * SIGMA[BAND[1]], white: W * WHITE_BALANCE[BAND[1]] };
   const f = (c) => (c > BLACK_AB ? Math.min(1, Math.asinh((c - BLACK_AB) / KNEE_AB) / abNorm) : 0);
   for (let r = 0; r < n; r++) {
     const row = (n - 1 - r) * n;
@@ -414,8 +418,9 @@ function renderBlock(data, n, sb) {
       const p = row + col, o = (r * n + col) * 4;
       const v = vis[p];
       if (Number.isNaN(v)) { px[o] = px[o + 1] = px[o + 2] = 28; px[o + 3] = 255; continue; }
-      if (colour === "vis") {
-        px[o] = px[o + 1] = px[o + 2] = stretch(v * sb, kV, W);
+      if (single) {                                  // one band in grey: VIS, Y, J or H
+        const b = single.d[p];
+        px[o] = px[o + 1] = px[o + 2] = Number.isNaN(b) ? 28 : stretch(b * sb, single.knee, single.white);
       } else if (colour === "ab") {
         const R = hb[p] * sb * TO_VIS_EQ.H_E, G = (y[p] * TO_VIS_EQ.Y_E + j[p] * TO_VIS_EQ.J_E) * 0.5 * sb, Bl = v * sb;
         px[o] = (f(R) * 255) | 0;

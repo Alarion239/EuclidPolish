@@ -46,16 +46,16 @@ const ALADIN_URL = "https://cdn.jsdelivr.net/npm/aladin-lite@3.8.2/dist/aladin.j
 const SURVEYS = [
   // Mellinger is one seamless mosaic but coarse (36″ pixels); DSS2 is sharp but shows its plate seams zoomed out.
   { id: "auto", label: "Auto (Mellinger wide, DSS2 close)", auto: { wide: "mellinger", close: "dss", fov: 20 } },
-  { id: "dss", label: "DSS2 colour", format: "jpeg",
+  { id: "dss", label: "DSS2 color", format: "jpeg",
     urls: ["https://alasky.cds.unistra.fr/DSS/DSSColor", "https://irsa.ipac.caltech.edu/data/hips/CDS/DSS2/color"] },
   { id: "mellinger", label: "Mellinger (wide views)", format: "jpeg", urls: ["https://alasky.cds.unistra.fr/MellingerRGB"] },
-  { id: "ps1", label: "Pan-STARRS colour (Dec > −30°)", format: "jpeg",
+  { id: "ps1", label: "Pan-STARRS color (Dec > −30°)", format: "jpeg",
     urls: ["https://alasky.cds.unistra.fr/Pan-STARRS/DR1/color-z-zg-g"] },
-  { id: "2mass", label: "2MASS colour (infrared)", format: "jpeg",
+  { id: "2mass", label: "2MASS color (infrared)", format: "jpeg",
     urls: ["https://alasky.cds.unistra.fr/2MASS/Color", "https://irsa.ipac.caltech.edu/data/hips/CDS/2MASS/Color"] },
 ];
 const EUCLID_LAYERS = [
-  { label: "Euclid Q1 colour", url: "https://alasky.cds.unistra.fr/Euclid/Q1/CDS_P_Euclid_Q1_color", format: "png" },
+  { label: "Euclid Q1 color", url: "https://alasky.cds.unistra.fr/Euclid/Q1/CDS_P_Euclid_Q1_color", format: "png" },
   // ESA's PNG tiles are a near-black linear stretch; its FITS tiles (ADU/s, sky σ ≈ 0.003)
   // are stretched here instead.
   { label: "Euclid Q1 VIS", url: "https://esdchips.esac.esa.int/Euclid/Q1_MER/VIS/ESAC_P_EUC_VIS",

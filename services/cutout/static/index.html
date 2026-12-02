@@ -129,10 +129,17 @@
   </div>
   <div id="controls">
     <label class="map-only">Map <select id="survey" aria-label="Map imagery"></select></label>
-    <label class="detail-only">Colour <select id="colour" aria-label="Colour">
-      <option value="colour" selected>Vivid (console balance)</option>
-      <option value="ab">AB-balanced (H · YJ · VIS)</option>
-      <option value="vis">VIS grey</option>
+    <label class="detail-only">Color <select id="colour" aria-label="Color or single band">
+      <optgroup label="Color (H · YJ · VIS)">
+        <option value="colour" selected>Vivid (console balance)</option>
+        <option value="ab">AB-balanced</option>
+      </optgroup>
+      <optgroup label="Single band (gray)">
+        <option value="vis">VIS (0.55–0.90 µm)</option>
+        <option value="y">Y (0.95–1.21 µm)</option>
+        <option value="j">J (1.17–1.57 µm)</option>
+        <option value="h">H (1.52–2.02 µm)</option>
+      </optgroup>
     </select></label>
     <label class="detail-only">Brightness <input id="white" type="range" min="0" max="100" value="0"></label>
   </div>
@@ -158,7 +165,7 @@
     <p><b>What is this?</b> Euclid MER images (Q1 or DR1; 0.1″ pixels, VIS + NISP Y/J/H) fetched as you pan, and
       super-resolved to 0.05″ pixels by the POLISH model running on your own GPU (WebGPU) or CPU.</p>
     <p><b>Use:</b> browse the map, a globe of the whole sky (an all-sky survey from the ⋯/Map menu, with
-      Euclid's own Q1 colour images on top; DR1 has no such pre-rendered images yet, so it shows as its
+      Euclid's own Q1 color images on top; DR1 has no such pre-rendered images yet, so it shows as its
       shaded coverage). Zoom in until a screen pixel
       is a Euclid pixel (0.1″) and the page switches to live data. <b>Blink</b> shows Euclid and POLISH
       in turn every second; <b>Euclid</b> or <b>POLISH</b> holds one. On a phone, pinch to zoom and
