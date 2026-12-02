@@ -23,7 +23,7 @@
   header h1 b { color: var(--sr); font-weight: 600; }
   .group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .end { margin-left: auto; }
-  input[type=text] { width: 230px; max-width: 60vw; padding: 5px 8px; background: var(--bg); color: var(--text);
+  input[type=text] { width: 300px; max-width: 60vw; padding: 5px 8px; background: var(--bg); color: var(--text);
     border: 1px solid var(--line); border-radius: 6px; font: inherit; }
   select, button { padding: 5px 9px; background: #1c2027; color: var(--text); border: 1px solid var(--line);
     border-radius: 6px; font: inherit; cursor: pointer; }
@@ -112,7 +112,10 @@
   </div>
   <form id="search" class="group">
     <input id="where" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go"
-      placeholder="Name, RA Dec, or tile x y" aria-label="Position">
+      list="where-list" autocomplete="off" placeholder="M 51, NGC 1300, or RA Dec in any format"
+      aria-label="Object name or coordinates"
+      title="Names: Messier, NGC/IC, common names (Whirlpool, Horsehead…), anything SIMBAD/NED knows.&#10;Coordinates: 150.12 2.21 · 10:00:28.6 +02:12:21 · 10h00m28.6s +2°12′21″ · RA 150.12 Dec 2.21 · Dec 2.21, RA 150.12 · J100028.6+021221 · l=236.8 b=42.1 (Galactic)&#10;Euclid tile pixel: tile 102160611 x y">
+    <datalist id="where-list"></datalist>
     <button type="submit">Go</button>
     <select id="presets" aria-label="Presets"><option value="">Places…</option></select>
   </form>
@@ -166,7 +169,9 @@
       super-resolved to 0.05″ pixels by the POLISH model running on your own GPU (WebGPU) or CPU.</p>
     <p><b>Use:</b> browse the map, a globe of the whole sky (an all-sky survey from the ⋯/Map menu, with
       Euclid's own Q1 color images on top; DR1 has no such pre-rendered images yet, so it shows as its
-      shaded coverage). Zoom in until a screen pixel
+      shaded coverage). <b>Search</b> by name (Messier, NGC/IC, common names like Whirlpool or
+      Horsehead, or anything SIMBAD knows) or by coordinates in any usual format (degrees or
+      h:m:s/d:m:s, with or without RA/Dec labels, either order, or Galactic l b). Zoom in until a screen pixel
       is a Euclid pixel (0.1″) and the page switches to live data. <b>Blink</b> shows Euclid and POLISH
       in turn every second; <b>Euclid</b> or <b>POLISH</b> holds one. On a phone, pinch to zoom and
       double-tap to zoom in; on a computer, keys 1/2/3 switch views. Zoom out to go back to the map.</p>

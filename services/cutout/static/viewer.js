@@ -10,6 +10,8 @@
 // Model. Input (1, H, W, 32): asinh(e⁻ / q) of the four bands at 8 knees, knee-major
 // (channel k·4 + band). Output (1, 2H, 2W, 4): electrons per 0.05″ pixel.
 
+import { parseQuery, normName, findObject, indexObjects, suggest, fovFor, fovForType, sesame } from "./search.js";
+
 const B = 256;                 // block side, LR pixels
 const M = 32;                  // fetch margin, LR pixels
 const SCALE = 2;               // SR factor
@@ -628,7 +630,11 @@ function updateMapStatus() {
   const covered = !!locateTile(ra, dec);
   const scale = arcsecPerPx >= 60 ? `${(arcsecPerPx / 60).toFixed(1)}′/px` : `${arcsecPerPx.toFixed(arcsecPerPx < 10 ? 2 : 0)}″/px`;
   const base = SURVEYS.find((x) => x.id === map.baseId);
-  setStatus(`${releaseLabel()} · map · ${base ? base.label.replace(/ \(.*/, "") : ""} · ${scale}`);
+  let what = "";
+  if (found && angDist(found.ra, found.dec, ra, dec) < map.al.getFov()[0]) {
+    what = `${found.label}${locateTile(found.ra, found.dec) ? "" : ` — outside Euclid ${releaseLabel()}`} · `;
+  }
+  setStatus(`${what}${releaseLabel()} · map · ${base ? base.label.replace(/ \(.*/, "") : ""} · ${scale}`);
   $("hint").innerHTML = covered
     ? `<span>Zoom in to <b>0.1″/px</b> to super-resolve (now ${scale})</span><button id="enter-now">Super-resolve here</button>`
     : `<span>Euclid ${releaseLabel()} coverage is ${state.release === "q1" ? "outlined" : "shaded"}. <b>Zoom in</b> on it to super-resolve.</span>`;
@@ -936,40 +942,77 @@ function saveHash() {
   history.replaceState(null, "", `#ra=${ra.toFixed(6)}&dec=${dec.toFixed(6)}&z=${+state.zoom.toPrecision(4)}${rel}`);
 }
 
-function parseWhere(text) {
-  const nums = text.trim().split(/[\s,]+/).filter(Boolean);
-  if (nums[0] && nums[0].toLowerCase() === "tile" && nums.length === 4) return { tile: nums[1], x: +nums[2], y: +nums[3] };
-  if (nums.length === 3 && /^\d{6,}$/.test(nums[0])) return { tile: nums[0], x: +nums[1], y: +nums[2] };
-  if (nums.length === 2 && nums.every((s) => Number.isFinite(+s))) return { ra: +nums[0], dec: +nums[1] };
-  if (nums.length === 6) {                                   // h m s d m s
-    const [h, m, s, d, dm, ds] = nums.map(Number);
-    const sign = nums[3].startsWith("-") ? -1 : 1;
-    return { ra: 15 * (h + m / 60 + s / 3600), dec: sign * (Math.abs(d) + dm / 60 + ds / 3600) };
-  }
-  return null;
+// ─────────────── search box (parsing and the name list: static/search.js) ───────────────
+let objects = null;            // the built-in named objects, indexed
+let found = null;              // {label, ra, dec}: the last search result, named in the map status
+fetch("static/objects.json").then((r) => r.json()).then((list) => { objects = indexObjects(list); })
+  .catch((e) => console.error("objects.json", e));
+
+const sexa = (x, hours) => {
+  const sign = x < 0 ? "−" : hours ? "" : "+", v = Math.abs(hours ? x / 15 : x);
+  let a = Math.floor(v), b = Math.floor((v - a) * 60), c = ((v - a) * 60 - b) * 60;
+  c = +c.toFixed(hours ? 2 : 1);
+  if (c >= 60) { c = 0; b += 1; } if (b >= 60) { b = 0; a += 1; }
+  const p = (n) => String(n).padStart(2, "0");
+  return `${sign}${p(a)}:${p(b)}:${c.toFixed(hours ? 2 : 1).padStart(hours ? 5 : 4, "0")}`;
+};
+// Angle between two sky positions, degrees.
+function angDist(ra1, dec1, ra2, dec2) {
+  const r = Math.PI / 180;
+  const c = Math.sin(dec1 * r) * Math.sin(dec2 * r) + Math.cos(dec1 * r) * Math.cos(dec2 * r) * Math.cos((ra1 - ra2) * r);
+  return Math.acos(Math.max(-1, Math.min(1, c))) / r;
+}
+const describe = (ra, dec) => `RA ${ra.toFixed(5)}° Dec ${dec >= 0 ? "+" : ""}${dec.toFixed(5)}° (${sexa(ra, true)} ${sexa(dec, false)})`;
+
+// An object's everyday name ("Andromeda Galaxy" for M 31), if it has one.
+const common = (o) => (o.a || []).find((a) => !/^(M\d|Messier )/.test(a));
+
+// Name suggestions under the box, from the built-in list.
+function updateSuggestions() {
+  const text = $("where").value;
+  const list = $("where-list");
+  list.replaceChildren(...(parseQuery(text).kind === "name" ? suggest(objects, text) : [])
+    .map((o) => new Option(common(o) ? `${o.n} · ${common(o)}` : o.n)));
+}
+
+function showFound(label, ra, dec, fov) {
+  found = { label, ra, dec };
+  enterMap(ra, dec, fov);
 }
 
 async function onSearch(ev) {
   ev.preventDefault();
   statusError = "";
+  found = null;
   const text = $("where").value.trim();
-  const where = parseWhere(text);
+  const q = parseQuery(text);
   try {
-    if (!where) {                                  // an object name: Sesame, via Aladin
-      if (!text || !map.al) { setStatus("Enter a name, 'RA Dec' in degrees, or 'tile x y'", true); return; }
-      map.al.gotoObject(text, {
-        success: ([ra, dec]) => enterMap(ra, dec, 0.05),
-        error: () => setStatus(`Could not resolve "${text}"`, true),
-      });
+    if (q.kind === "error") { setStatus(`${q.message}. Examples: M 51 · NGC 1300 · 150.1 2.2 · 10:00:28.6 +02:12:21 · RA 10h00m28s Dec 2°12′`, true); return; }
+    if (q.kind === "name") {
+      const local = findObject(objects, text);
+      if (local) { showFound(common(local) ? `${local.n} (${common(local)})` : local.n, local.ra, local.dec, fovFor(local.s)); return; }
+      setStatus(`Looking up "${text}"…`);
+      let hit = null, failed = null;
+      try { hit = await sesame(text); } catch (e) { failed = e; }
+      if (hit) {                                   // "Betelgeuse (* alf Ori)": what was typed, then SIMBAD's name
+        const same = normName(hit.name) === normName(text);
+        showFound(same ? hit.name : `${text} (${hit.name})`, hit.ra, hit.dec, fovForType(hit.otype));
+        return;
+      }
+      const near = suggest(objects, text, 1)[0];
+      if (near) { showFound(near.n, near.ra, near.dec, fovFor(near.s)); return; }
+      setStatus(failed ? `The name service is not answering; try coordinates or a Messier/NGC name from the list`
+                       : `No object called "${text}"`, true);
       return;
     }
-    if (where.tile) {
+    if (q.kind === "tile") {
       setView("detail"); ensureModel();
-      await openTile(where.tile); state.cx = where.x; state.cy = where.y; saveHash(); schedule();
-    } else if (!(await enterDetail(where.ra, where.dec, Math.max(state.zoom, 1)))) {
-      enterMap(where.ra, where.dec, 0.2);
-      setStatus(`No Euclid ${releaseLabel()} data at RA ${where.ra.toFixed(4)}, Dec ${where.dec.toFixed(4)}`, true);
+      await openTile(q.tile); state.cx = q.x; state.cy = q.y; saveHash(); schedule();
+      return;
     }
+    const label = `${q.note ? q.note + " → " : ""}${describe(q.ra, q.dec)}`;
+    if (await enterDetail(q.ra, q.dec, Math.max(state.zoom, 1))) return;
+    showFound(label, q.ra, q.dec, 0.2);
   } catch (e) { setStatus(String(e.message || e), true); }
 }
 
@@ -1031,6 +1074,11 @@ function bindUi() {
     enterDetail(ra, dec, Math.max(ENTER_ZOOM, mapZoom()));
   });
   $("search").addEventListener("submit", onSearch);
+  $("where").addEventListener("input", (e) => {
+    updateSuggestions();
+    // Picking a suggestion goes there at once.
+    if (e.inputType === "insertReplacementText" || e.inputType === undefined) $("search").requestSubmit();
+  });
   document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
   $("colour").value = state.colour;              // not a value the browser restored
   $("white").value = "0";
