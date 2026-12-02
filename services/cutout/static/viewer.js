@@ -309,6 +309,10 @@ async function loadMap() {
     showSimbadPointerControl: false, showColorPickerControl: false, showContextMenu: false,
     showFrame: false, showFov: false, showCooLocation: true, showZoomControl: true, showStatusBar: true,
     backgroundColor: "rgb(11,13,16)",
+    // North stays up, as in the POLISH view. Without the lock a drag across the
+    // globe (or a two-finger twist) rotates the map, and zooming in from a
+    // rotated map lands on a north-up POLISH view that no longer matches it.
+    lockNorthUp: true,
   });
   map.al.contextMenu = null;
   for (const s of SURVEYS) $("survey").add(new Option(s.label, s.id));
@@ -326,8 +330,119 @@ async function loadMap() {
     pending = true;
     setTimeout(() => { pending = false; onMapMove(); }, 0);
   };
+  // A drag across the globe tilts north away from up even with lockNorthUp (that
+  // only stops two-finger twists); put it back after every move. The view's own
+  // setRotation: Aladin's rejects 0 as "not valid".
+  let unrotate = false;
+  const northUp = () => {
+    if (unrotate) return;
+    unrotate = true;
+    setTimeout(() => {
+      unrotate = false;
+      if (Math.abs(map.al.getRotation()) > 1e-6) map.al.view.setRotation(0);
+    }, 0);
+  };
   map.al.on("zoomChanged", later);
-  map.al.on("positionChanged", (p) => { if (!p || !p.dragging) later(); });
+  map.al.on("positionChanged", (p) => { northUp(); if (!p || !p.dragging) later(); });
+  bindMapZoom();
+}
+
+// ───────────── map zoom anchored at the cursor / the fingers ─────────────
+// Aladin zooms about the centre of the view (and, locked north-up, drops its own
+// two-finger pinch). The POLISH view zooms about the cursor, so the map does too:
+// the sky point under the cursor (or between the fingers) stays there, and
+// zooming in on something off-centre lands on it in the POLISH view.
+
+const radecVec = (ra, dec) => {
+  const a = ra * D2R, d = dec * D2R;
+  return [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)];
+};
+const vecRadec = ([x, y, z]) => [((Math.atan2(y, x) / D2R) + 360) % 360, Math.asin(Math.max(-1, Math.min(1, z))) / D2R];
+
+// v rotated by the rotation that takes unit vector a onto b (Rodrigues).
+function rotateLike(v, a, b) {
+  const k = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const s = Math.hypot(...k), c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  if (s < 1e-15) return v;
+  const u = k.map((t) => t / s);
+  const uv = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const ud = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  return v.map((t, i) => t * c + uv[i] * s + u[i] * ud * (1 - c));
+}
+
+// The sky [ra, dec] at map pixel (x, y), or null off the globe.
+function mapSky(x, y) {
+  try {
+    const r = map.al.pix2world(x, y);
+    return r && Number.isFinite(r[0]) && Number.isFinite(r[1]) ? [r[0], r[1]] : null;
+  } catch { return null; }
+}
+
+// Set the field of view to fov with the sky point `sky` ([ra, dec]) at map pixel
+// (x, y). Must run outside Aladin's own event callbacks.
+function zoomMapTo(fov, x, y, sky) {
+  const al = map.al;
+  al.setFoV(fov);
+  if (!sky) return;
+  const target = radecVec(sky[0], sky[1]);
+  for (let k = 0; k < 3; k++) {                    // north-up re-alignment: converge in a few steps
+    const now = mapSky(x, y);
+    if (!now) break;
+    const v = radecVec(now[0], now[1]);
+    if (Math.acos(Math.min(1, v[0] * target[0] + v[1] * target[1] + v[2] * target[2])) < 1e-9) break;
+    const [ra, dec] = al.getRaDec();
+    al.gotoRaDec(...vecRadec(rotateLike(radecVec(ra, dec), v, target)));
+  }
+}
+
+// Wheel deltas in pixels (Firefox reports lines), and the zoom rate the POLISH view uses.
+const wheelPx = (e) => e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
+const WHEEL_RATE = 300;                            // px of wheel per factor 2
+
+function bindMapZoom() {
+  const el = $("map");
+  const local = (cx, cy) => { const r = el.getBoundingClientRect(); return [cx - r.left, cy - r.top]; };
+  let wheel = null;                                // coalesced to one zoom per frame
+  map.al.on("wheelTriggered", (e) => {
+    const [x, y] = local(e.clientX, e.clientY);
+    if (!wheel) {
+      wheel = { px: 0, x, y };
+      requestAnimationFrame(() => {
+        const w = wheel; wheel = null;
+        const sky = mapSky(w.x, w.y);
+        zoomMapTo(map.al.getFov()[0] * Math.pow(2, w.px / WHEEL_RATE), w.x, w.y, sky);
+      });
+    }
+    wheel.px += wheelPx(e); wheel.x = x; wheel.y = y;
+  });
+
+  // Two fingers: pinch-zoom and pan, keeping the pinched sky point between them.
+  let pinch = null, frame = 0;
+  const geom = (t) => {
+    const [a, b] = [local(t[0].clientX, t[0].clientY), local(t[1].clientX, t[1].clientY)];
+    return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 };
+  };
+  el.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 2 || state.view !== "map" || !map.al) return;
+    const g = geom(e.touches);
+    pinch = { ...g, fov: map.al.getFov()[0], sky: mapSky(g.x, g.y), now: g };
+  }, { capture: true, passive: true });
+  el.addEventListener("touchmove", (e) => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();                            // no page zoom
+    e.stopPropagation();                           // and no Aladin pan
+    pinch.now = geom(e.touches);
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (!pinch || state.view !== "map") return;
+      const g = pinch.now;
+      zoomMapTo(pinch.fov * pinch.d / Math.max(1, g.d), g.x, g.y, pinch.sky);
+    });
+  }, { capture: true, passive: false });
+  const end = (e) => { if (e.touches.length < 2) pinch = null; };
+  el.addEventListener("touchend", end, { capture: true });
+  el.addEventListener("touchcancel", end, { capture: true });
 }
 
 // The first HiPS (base URL) whose properties file answers within 5 s; else the last.
@@ -848,15 +963,32 @@ async function onSearch(ev) {
 }
 
 function setZoom(z, sx, sy) {
-  if (z < EXIT_ZOOM) { state.zoom = EXIT_ZOOM; detailToMap(); return; }
-  z = Math.min(8, z);
-  if (sx != null) {                               // keep the point under the cursor fixed
-    const [x, y] = fromScreen(sx, sy);
-    state.zoom = z;
-    const [x2, y2] = fromScreen(sx, sy);
-    state.cx += x - x2; state.cy += y - y2;
-  } else state.zoom = z;
+  if (z < EXIT_ZOOM) {
+    // Out to the map. A zoom step that crosses the switch (one big wheel event,
+    // a fast pinch) still keeps the point under the cursor: anchored down to the
+    // switch here, the rest of the step on the map, about the same screen point.
+    anchorZoom(EXIT_ZOOM, sx, sy);
+    detailToMap();
+    if (sx != null && map.al) {
+      const rest = EXIT_ZOOM / z;
+      requestAnimationFrame(() => {
+        if (state.view !== "map") return;
+        zoomMapTo(map.al.getFov()[0] * rest, sx, sy, mapSky(sx, sy));
+      });
+    }
+    return;
+  }
+  anchorZoom(Math.min(8, z), sx, sy);
   saveHash(); schedule();
+}
+
+// Set the zoom keeping the sky under screen point (sx, sy) fixed, if given.
+function anchorZoom(z, sx, sy) {
+  if (sx == null) { state.zoom = z; return; }
+  const [x, y] = fromScreen(sx, sy);
+  state.zoom = z;
+  const [x2, y2] = fromScreen(sx, sy);
+  state.cx += x - x2; state.cy += y - y2;
 }
 
 function bindUi() {
@@ -929,7 +1061,7 @@ function bindUi() {
     if (pinch && pointers.size === 2) {
       const g = pinchGeom();
       const z = pinch.zoom * g.d / Math.max(1, pinch.d);
-      if (z < EXIT_ZOOM) { pinch = null; pointers.clear(); setZoom(z); return; }
+      if (z < EXIT_ZOOM) { pinch = null; pointers.clear(); setZoom(z, g.mx, g.my); return; }
       state.zoom = Math.min(8, z);
       const [x, y] = fromScreen(g.mx, g.my);       // keep the pinched sky point under the fingers
       state.cx += pinch.anchor[0] - x; state.cy += pinch.anchor[1] - y;
@@ -974,7 +1106,7 @@ function bindUi() {
   canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { state.hover = null; schedule(); } });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
-    setZoom(state.zoom * Math.pow(2, -e.deltaY / 300), ...pos(e));
+    setZoom(state.zoom * Math.pow(2, -wheelPx(e) / WHEEL_RATE), ...pos(e));
   }, { passive: false });
   window.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT" || state.view !== "detail") return;
