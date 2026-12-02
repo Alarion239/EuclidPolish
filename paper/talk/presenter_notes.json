@@ -67,14 +67,11 @@
 "JWST.",
 "POLISHed: the clumps, and the neighbor's spiral arms.",
 "All four, POLISHed: two to three times finer than Euclid (say the numbers: about 0.2 vs 0.7 arcsec in H).",
-"And a whole field: back to the 50-arcsecond window from the start.\n→ The same window, POLISHed.\n→ And Hubble in its box, over the POLISHed field: the same structure where Hubble can check it (left arrow flips back).",
-"The same window, POLISHed.",
-"And Hubble in its box, over the POLISHed field: the same structure where Hubble can check it (left arrow flips back).",
-"Point 4: what remains, and what's next. Where it fails: two gaps in the training set. Faint galaxies lose up to about 9% of their flux, because our training noise was more correlated than Euclid's. Very bright cores can come out with holes, because training had no bright, extended cores. (If asked: retraining with the corrected noise model is under way.)\n→ POLISHed: holes in the brightest core.",
-"POLISHed: holes in the brightest core.",
+"Point 4: what remains, and what's next. Where it fails: two gaps in the training set. Faint galaxies lose up to about 9% of their flux, because our training noise was more correlated than Euclid's. And a very bright DR1 star, as Euclid sees it: this model never saw stars this bright in training. (If asked: retraining with the corrected noise model is under way.)\n→ POLISHed: the star breaks into streaks with a dark centre.",
+"POLISHed: the star breaks into streaks with a dark centre.",
 "Remember this galaxy? The POLISHed one from the start.\n→ And JWST, for comparison: all three side by side, one color stretch (said, not written). The structure is real.",
 "And JWST, for comparison: all three side by side, one color stretch (said, not written). The structure is real.",
 "Next: POLISH all of Euclid DR1, then the full 14,000 square degrees, with the same network. And super-resolve JWST: the same recipe with JWST's own PSF.",
 "The viewer already runs on DR1: scan the code to try it. In my last minute, let me show it (switch to the browser tab).",
-"The four points: one, Euclid's sharp, known PSF makes super-resolution possible. Two, simulated TNG50 skies pass for real Euclid data. Three, trained only on them, POLISH resolves two to three times finer detail, confirmed by JWST. Four, faint flux and bright cores remain; next, Euclid DR1 and JWST. Questions."
+"The four points: one, Euclid's sharp, known PSF makes super-resolution possible. Two, simulated TNG50 skies pass for real Euclid data. Three, trained only on them, POLISH resolves two to three times finer detail, confirmed by JWST. Four, faint flux and bright stars remain; next, Euclid DR1 and JWST. Questions."
 ]

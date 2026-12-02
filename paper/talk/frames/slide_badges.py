@@ -6,8 +6,8 @@ return, listing every visit so far: earlier numbers grey, the current one
 bold. The overlay is right-aligned with the badge it covers and fades in
 with an existing click while the camera is elsewhere.
 
-Output: prezi_upload/v25_badges.pdf (one vector page per badge, page size
-= the pill) + prezi_upload/v25_badges.json (page -> visits, aspect).
+Output: prezi_upload/v33_badges.pdf (one vector page per badge, page size
+= the pill) + prezi_upload/v33_badges.json (page -> visits, aspect).
 """
 import json
 import os
@@ -27,11 +27,12 @@ FILL = "#e9edf1"
 
 # view -> visit numbers (slide = zoom stop, as in the Prezi sidebar)
 VIEWS = {   # 11-30 numbering: after the resolution frame the chart comes back with the Euclid dot (6), the camera
-    # zooms into the dot onto the Euclid card (7), then Euclid vs each survey (8), all areas nested (9), PSF 10
-    "hero": [1, 32], "c0": [2, 6], "c10": [3, 9], "win": [4, 8, 30], "res": [5], "euc": [7], "c2": [10], "c11": [11],
+    # zooms into the dot onto the Euclid card (7), then Euclid vs each survey (8), all areas nested (9), PSF 10.
+    # 12-02 (user): the window callback after the JWST card (old stop 30) is gone, so 31-35 became 30-34.
+    "hero": [1, 31], "c0": [2, 6], "c10": [3, 9], "win": [4, 8], "res": [5], "euc": [7], "c2": [10], "c11": [11],
     "c1": [12], "c3": [13], "c4": [14], "c5": [15], "c6": [16, 19], "c7": [17], "c12": [18], "c13": [20, 23],
-    "lens1": [21], "lens2": [22], "c8": [24, 29], "g1": [25], "g2": [26], "g3": [27], "g4": [28], "c9": [31],
-    "next": [33], "qr": [34], "close": [35],
+    "lens1": [21], "lens2": [22], "c8": [24, 29], "g1": [25], "g2": [26], "g3": [27], "g4": [28], "c9": [30],
+    "next": [32], "qr": [33], "close": [34],
 }
 
 H = 1.0          # pill height (inches, arbitrary: Prezi rescales)
@@ -85,12 +86,12 @@ def draw(pdf, visits, preview=None):
 def main():
     up = os.path.join(TALK, "prezi_upload")
     manifest = []
-    with PdfPages(os.path.join(up, "v29_badges.pdf")) as pdf:
+    with PdfPages(os.path.join(up, "v33_badges.pdf")) as pdf:
         for i, (view, visits) in enumerate(badges()):
             prev = os.path.join(os.environ["BADGE_PREVIEW"], f"badge_{i}.png") if os.environ.get("BADGE_PREVIEW") else None
             asp = draw(pdf, visits, prev)
             manifest.append({"page": i + 1, "view": view, "visits": visits, "aspect": round(asp, 4)})
-    with open(os.path.join(up, "v29_badges.json"), "w") as f:
+    with open(os.path.join(up, "v33_badges.json"), "w") as f:
         json.dump(manifest, f, indent=1)
     print(len(manifest), "badges")
 

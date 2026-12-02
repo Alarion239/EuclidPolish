@@ -136,6 +136,10 @@ N = N81[:12] + [
 ] + N81[26:30] + N81[30:]
 ZOOM = set([0, 2, 3, 6, 8, 12, 14, 15, 21, 23, 24, 25, 27, 28, 29, 32, 34, 35, 42, 44, 45, 47, 49, 54, 55, 58, 61, 64, 67, 68, 71, 73, 75, 76, 77])
 assert len(N) == 78 and len(ZOOM) == 35, (len(N), len(ZOOM))
+# 12-02 (user, less flying): the window callback after the JWST card (actions 68-70) is gone; 75 actions, 34 zooms.
+N = N[:68] + N[71:]
+ZOOM = set(i if i < 68 else i - 3 for i in ZOOM if i != 68)
+assert len(N) == 75 and len(ZOOM) == 34, (len(N), len(ZOOM))
 # a zoom step's note also lists the fades that follow it ("→" lines): Prezi shows notes only on zoom steps
 NOTES = []
 for i, n in enumerate(N):

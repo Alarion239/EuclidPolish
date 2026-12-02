@@ -102,8 +102,7 @@ slide, then the four DR1 systems flip in place: [51]–[54]. "All six, sharpened
 detail down to ≈0.2″; Euclid, ≈0.7″" (the 0.16″ from before is the sharper VIS PSF). Each galaxy: zoom (Euclid) →
 JWST → POLISHed: [56]–[58], [59]–[61], [62]–[64], [65]–[67] (the last: a clumpy irregular beside a red spiral). Flip
 with ← → on the first one or two. [68] back to the slide.
-**[69]–[71] And a whole field:** back to the 50″ window (it arrives on Euclid | JWST), [70] → POLISHed, [71] → Hubble's box on top: "the same
-structure, where Hubble can check it." (← flips back.)
+*(12-02: the window callback that was here, [69]–[71], is cut to save a long flight; the bracketed numbers below are the old ones, 3 higher than the new.)*
 
 ## Point 4: Faint flux and bright stars remain; next: Euclid DR1 and JWST (14:30–16:30)
 
