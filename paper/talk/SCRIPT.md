@@ -114,8 +114,8 @@ slide; say it). Let it sit.
 **[76] Next.** Two pictures: a POLISHed DR1 lens and a JWST spiral. "POLISH all of Euclid DR1, then the full survey, with the same network. And super-resolve JWST: the
 same recipe with JWST's own PSF."
 **[77] The QR code.** "The viewer already runs on DR1: scan it. In my last minute, let me show it." Switch to the browser
-tab with the viewer open (Euclid DR1, model 271):
-https://cutout-production-538f5738.up.railway.app/#ra=228.827579&dec=45.009343&z=5.016&rel=dr1&m=271
+tab with the viewer open (Euclid DR1, model 285; the bare page opens on the poster galaxy):
+https://www.euclidpolish.app/
 Swipe Euclid ↔ POLISHed once, zoom into one galaxy, then come back.
 
 ## Close: the four points

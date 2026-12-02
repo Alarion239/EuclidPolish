@@ -10,11 +10,12 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+from viewer_url import VIEWER_URL
+
 sys.path.insert(0, os.environ.get("SEGNO_PATH", ""))
 import segno  # noqa: E402
 
 T = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-URL = "https://cutout-production-538f5738.up.railway.app/#ra=228.827579&dec=45.009343&z=5.016&rel=dr1&m=271"
 CANVAS, BG, TXT, MUTED, TEAL = (237, 239, 242), (15, 18, 24), (230, 232, 235), (139, 147, 161), (47, 212, 191)
 F = lambda name, s: ImageFont.truetype(os.path.join(T, "fonts", name), s)  # noqa: E731
 
@@ -57,7 +58,7 @@ im, d, M = card(W, H)
 cx = M + W // 2
 d.text((cx, M + 110), "Try it now", font=F("SpaceGrotesk-Bold.ttf", 76), fill=TEAL, anchor="mt")
 d.text((cx, M + 215), "the all-sky viewer", font=F("SpaceGrotesk-Bold.ttf", 104), fill=TXT, anchor="mt")
-qr = segno.make(URL, error="m")
+qr = segno.make(VIEWER_URL, error="m")
 mods = np.array([[1 if v else 0 for v in row] for row in qr.matrix], np.uint8)
 n, pad = mods.shape[0], 60
 side0 = W - 2 * 100

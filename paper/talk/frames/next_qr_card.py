@@ -10,11 +10,12 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+from viewer_url import VIEWER_URL
+
 sys.path.insert(0, os.environ.get("SEGNO_PATH", ""))
 import segno  # noqa: E402
 
 T = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-URL = "https://cutout-production-538f5738.up.railway.app/#ra=228.827579&dec=45.009343&z=5.016&rel=dr1&m=271"
 TILE = "--tile" in sys.argv                     # 16:9 storyboard tile (11-25 grid) instead of the wide top-band card
 CARD_W, CARD_H = (20000, 11250) if TILE else (50000, 16000)   # canvas units (printed for the Prezi placement)
 H = 1200
@@ -45,7 +46,7 @@ else:
            anchor="lt")
     d.text((x0, y0 + 860), "Euclid DR1 POLISHed live in your browser  →", font=F("SpaceGrotesk-Medium.ttf", 76),
            fill=MUTED, anchor="lt")
-qr = segno.make(URL, error="m")
+qr = segno.make(VIEWER_URL, error="m")
 mods = np.array([[1 if v else 0 for v in row] for row in qr.matrix], np.uint8)
 n, pad = mods.shape[0], 50
 side = H - 2 * (70 if TILE else 90)

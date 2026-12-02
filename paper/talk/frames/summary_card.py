@@ -8,11 +8,12 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from viewer_url import VIEWER_URL
+
 sys.path.insert(0, os.environ.get("SEGNO_PATH", ""))
 import segno  # noqa: E402
 
 T = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-URL = "https://cutout-production-538f5738.up.railway.app/#ra=228.827579&dec=45.009343&z=5.016&rel=dr1&m=271"
 W, H = 2400, 1350
 BG, TXT, MUTED, TEAL = (15, 18, 24), (230, 232, 235), (139, 147, 161), (47, 212, 191)
 F = lambda name, s: ImageFont.truetype(os.path.join(T, "fonts", name), s)  # noqa: E731
@@ -25,7 +26,7 @@ for k, (line, col) in enumerate(NEXT):
 d.text((110, 860), "The viewer already runs on DR1:", font=F("SpaceGrotesk-Regular.ttf", 52), fill=MUTED, anchor="lt")
 d.text((110, 930), "scan the code to try it.", font=F("SpaceGrotesk-Regular.ttf", 52), fill=MUTED, anchor="lt")
 # QR on a white rounded tile
-qr = segno.make(URL, error="m")
+qr = segno.make(VIEWER_URL, error="m")
 mods = np.array([[1 if v else 0 for v in row] for row in qr.matrix], np.uint8)
 n = mods.shape[0]
 Q, PAD = 560, 44

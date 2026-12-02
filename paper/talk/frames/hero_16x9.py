@@ -19,6 +19,8 @@ from scipy.ndimage import gaussian_filter
 
 from ab_colour import ab_rgb, auto_levels, noise_sigma, raw_triple
 
+from viewer_url import VIEWER_URL
+
 sys.path.insert(0, os.environ.get("SEGNO_PATH", ""))
 import segno  # noqa: E402  (pip install segno; SEGNO_PATH = where it is, if not in the env)
 
@@ -169,7 +171,6 @@ save(im, "OPEN_pair_white")
 # 12-02 (user): the QR code to the viewer on the first slide. The same pair with smaller pictures and a wider
 # middle gap holding the code (the bare page, which opens on the poster galaxy in DR1: a short URL gives a coarse,
 # easily scanned code). Replaces OPEN_pair_white in Prezi at the same size and place.
-VIEWER_URL = "https://cutout-production-538f5738.up.railway.app/"
 S4, G4, Y4 = 840, 500, 95
 x0 = (OUTW - 2 * S4 - G4) // 2
 im = Image.new("RGB", (OUTW, OUTH), "white")
