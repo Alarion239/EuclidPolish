@@ -121,6 +121,30 @@ async function readyWorker() {
   assert.deepEqual(w.runs(), [K(0, 0), K(1, 0)], "the model goes on after it");
 }
 
+// The map shown (away): no new model runs either, until the POLISH view is back; a
+// model worker started meanwhile hears of it first thing.
+{
+  const w = blockWorker();
+  w.send({ type: "init", B, M, base: "http://polish.test/", modelFile: "m.onnx", selftestFile: "s.bin", ortDist: "x/", forceCpu: true });
+  w.send({ type: "style", colour: "colour", white: 3e5, first: "sr" });
+  w.send({ type: "away", on: true });
+  w.send({ type: "model" });
+  assert.deepEqual(w.model.sent.map((m) => [m.type, m.on]), [["init", undefined], ["load", undefined], ["gesture", true]]);
+  w.fromModel({ type: "model", provider: "CPU (2 threads)", deviceNote: "" });
+  w.send({ type: "want", release: "dr1", tileId: "T", visible: at([0, 0]), ring: [] });
+  await settle();
+  assert.ok(w.states(K(0, 0)).includes("lr"));
+  assert.deepEqual(w.runs(), [], "no model run while the map is shown");
+  w.send({ type: "gesture", on: true });
+  w.send({ type: "away", on: false });                  // back, but a finger is still down
+  await settle();
+  assert.deepEqual(w.runs(), []);
+  assert.equal(w.model.sent.at(-1).on, true, "the model worker stays paused while either holds");
+  w.send({ type: "gesture", on: false });
+  await settle();
+  assert.deepEqual(w.runs(), [K(0, 0)]);
+}
+
 // A block dropped (evicted) while it waits for the model: its run is cancelled and
 // its place goes to the next block; a late answer for it is ignored.
 {

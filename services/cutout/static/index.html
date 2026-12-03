@@ -289,7 +289,7 @@
     #tools { top: calc(12px + var(--sat)); right: calc(12px + var(--sar)); }
     .tag { top: calc(16px + var(--sat)); }
     #hint { left: calc(16px + var(--sal)); bottom: calc(152px + var(--sab)); }
-    body.hold-mode #hint { bottom: calc(192px + var(--sab)); }
+    body.hold-mode #hint { left: auto; right: calc(16px + var(--sar)); bottom: calc(184px + var(--sab)); }   /* on the Euclid button */
     #peek { width: 84px; height: 84px; right: calc(16px + var(--sar)); bottom: calc(92px + var(--sab)); }
     #status { left: calc(12px + var(--sal)); top: calc(56px + var(--sat)); }
     body.map-mode #status:not(.err) { display: none; }

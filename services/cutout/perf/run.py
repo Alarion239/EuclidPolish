@@ -7,6 +7,7 @@ cutout cache, then print the results (and the change against an earlier run).
     python perf/run.py --json after.json --baseline before.json
     python perf/run.py --deps DIR               # no access to cdn.jsdelivr.net
     python perf/run.py --cpu 4 --only pan-loading --trace trace.json
+    python perf/run.py --only map --net --jsprofile   # the map, with its real sky surveys
 
 Needs Node.js with Playwright and its Chromium (``npm i -g playwright``,
 ``npx playwright install chromium``). ``--deps DIR``: a folder whose node_modules
@@ -95,6 +96,8 @@ def run_scenarios(url: str, args: argparse.Namespace, out: Path) -> dict:
         cmd += ["--deps", str(Path(args.deps).resolve())]
     if args.trace:
         cmd += ["--trace", str(Path(args.trace).resolve())]
+    cmd += ["--net"] if args.net else []
+    cmd += ["--jsprofile"] if args.jsprofile else []
     subprocess.run(cmd, check=True, env=node_env())
     return json.loads(out.read_text())
 
@@ -104,6 +107,8 @@ def table(result: dict, baseline: dict | None) -> str:
     for name, metrics in result["scenarios"].items():
         before = (baseline or {}).get("scenarios", {}).get(name, {})
         for key, value in metrics.items():
+            if isinstance(value, (dict, list)):
+                value = json.dumps(value)
             row = (name, key, str(value))
             if baseline:
                 old = before.get(key)
@@ -122,7 +127,7 @@ def main() -> int:
     ap.add_argument("--ep", default="wasm", choices=["wasm", "auto"],
                     help="the model on the CPU, or the page's choice")
     ap.add_argument("--cpu", type=float, default=1, help="CPU slowdown (DevTools throttling), e.g. 4")
-    ap.add_argument("--only", help="open, pan-loading, pan-settled, pinch, explore (comma-separated)")
+    ap.add_argument("--only", help="open, pan-loading, pan-settled, pinch, explore, map (comma-separated)")
     ap.add_argument("--deps", help="node_modules folder to serve the page's CDN libraries from")
     ap.add_argument("--url", help="an already running viewer instead of a local stack")
     ap.add_argument("--latency-ms", type=float, default=25, help="the bucket's latency per request")
@@ -130,6 +135,8 @@ def main() -> int:
     ap.add_argument("--timeout", type=int, default=240, help="seconds to wait for blocks per step")
     ap.add_argument("--json", help="write the results here")
     ap.add_argument("--trace", help="a Chrome trace of the first scenario (chrome://tracing, Perfetto)")
+    ap.add_argument("--net", action="store_true", help="let the page reach the map's surveys")
+    ap.add_argument("--jsprofile", action="store_true", help="page JavaScript time by function")
     ap.add_argument("--baseline", help="an earlier --json to compare against")
     args = ap.parse_args()
     if shutil.which("node") is None:

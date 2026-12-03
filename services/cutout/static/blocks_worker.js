@@ -12,6 +12,7 @@
 //                   gesture   a finger (or the wheel) is moving the view: no new model
 //                             runs start until it ends, so the device's CPU or GPU is
 //                             free to move the image
+//                   away      the page shows the map (Aladin, WebGL): no new model runs either
 //                   drop      blocks the page evicted
 //                   sed       four-band magnitudes of the source at a point (sed.js)
 //   worker → page   block     a block's state: queued | fetching | lr | done | error,
@@ -75,7 +76,7 @@ let visible = [], ring = [], wanted = new Set();
 let style = { colour: "colour", white: 3e5, first: "sr" }, styleKey = "";
 let model = null, modelRequested = false, modelReady = false, modelFailed = false;
 const inferring = new Map();     // key → block handed to the model worker, not back yet
-let gesturing = false;
+let gesturing = false, away = false;   // no new model runs while either holds
 let fetching = 0, rendering = false, retryTimer = null;
 
 const url = (path) => new URL(path, cfg.base).href;
@@ -91,10 +92,10 @@ self.onmessage = (ev) => {
   const m = ev.data;
   if (m.type === "init") {
     cfg = m; B = m.B; M = m.M; N = B + 2 * M;
-  } else if (m.type === "gesture") {
-    gesturing = m.on;
-    if (model) model.postMessage({ type: "gesture", on: m.on });
-    if (!gesturing) pump();
+  } else if (m.type === "gesture" || m.type === "away") {
+    if (m.type === "gesture") gesturing = m.on; else away = m.on;
+    if (model) model.postMessage({ type: "gesture", on: gesturing || away });
+    if (!gesturing && !away) pump();
   } else if (m.type === "want") {
     onWant(m);
   } else if (m.type === "style") {
@@ -394,6 +395,7 @@ function ensureModel() {
   model.postMessage({ type: "init", B, M, base: cfg.base, modelFile: cfg.modelFile, selftestFile: cfg.selftestFile,
                       ortDist: cfg.ortDist, forceCpu: cfg.forceCpu, threads: cfg.threads });
   model.postMessage({ type: "load" });
+  if (gesturing || away) model.postMessage({ type: "gesture", on: true });
 }
 
 function onModel(ev) {
@@ -433,7 +435,7 @@ function nextInfer() {
 }
 
 function pumpInfer() {
-  if (!modelReady || gesturing) return;
+  if (!modelReady || gesturing || away) return;
   while (inferring.size < MODEL_INFLIGHT) {
     const b = nextInfer();
     if (!b) return;

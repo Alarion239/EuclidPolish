@@ -61,7 +61,12 @@ The page reads the tile indexes from `/v1/tiles`.
 Far out, the page is a map: Aladin Lite 3.8.2 showing Euclid's own HiPS
 (CDS Q1 colour when CDS answers, else ESA's VIS FITS HiPS, added only near Q1 tiles)
 with the coverage of the chosen release: Q1 as tile outlines, DR1 as its Wide and Deep
-MOCs (fill and outline). Search (names via Sesame, or coordinates) and the places
+MOCs (fill far out, outline closer in). The DR1 MOCs are IRSA's degraded to HEALPix order 10
+([static/moc/](static/moc/), made by `scripts/viewer_mocs.py`): Aladin rebuilds a MOC's
+geometry on every frame the map moves, which took ~29 ms of page-thread time per frame at a
+1° view with IRSA's order-13 MOCs and ~7 ms at order 10; the outline is also left out while
+the map moves (back 0.3 s after it stops), and the model starts no new blocks while the map
+shows. Search (names via Sesame, or coordinates) and the places
 are on the map; inside the coverage the map offers "Super-resolve here", and a found
 object or a view outside it "Nearest field". Zooming in to 0.1″ per screen pixel inside the coverage
 switches to the POLISH view (the model loads then); zooming out past 0.125″/px switches
@@ -156,12 +161,16 @@ event, and how long the view takes to show Euclid and POLISH:
 - `open`: the first page load, until every block in view shows POLISH;
 - `pan-loading`: eight drags while blocks are still loading;
 - `pan-settled`: drags within loaded sky; `pinch`: two-finger zoom in and out;
-- `explore`: four long swipes into new sky, then the wait for Euclid and POLISH there.
+- `explore`: four long swipes into new sky, then the wait for Euclid and POLISH there;
+- `map`: from Euclid to the map, then drags at its first view, pinches, and drags at the
+  whole globe (needs `--net`: the map's surveys and HiPS servers are on the internet).
 
 `--profile desktop`, `--cpu 4` (a 4× slower CPU), `--only open,explore`, `--json out.json
 --baseline before.json` (a column of changes), `--trace t.json` (a Chrome trace of the first
 scenario), `--deps DIR` (serve onnxruntime-web and aladin-lite from a local node_modules when
-cdn.jsdelivr.net is out of reach). Needs Node.js with Playwright and its Chromium. The model
+cdn.jsdelivr.net is out of reach), `--net` (let the page reach hosts other than the local
+server, through `HTTPS_PROXY` when set), `--jsprofile` (the page's JavaScript time by script
+and by function, from the V8 profiler). Needs Node.js with Playwright and its Chromium. The model
 runs on the CPU there (`--ep wasm`; headless Chromium has no real GPU), so its times are a
 CPU's. `POLISH_PERF=1 pytest tests/test_viewer_perf.py` runs `open` and `explore` against
 budgets. On a real device, `?perf=1` shows a readout: frame rate, dropped and slowest frame,

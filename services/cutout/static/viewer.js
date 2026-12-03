@@ -16,11 +16,14 @@ const B = 256;                 // block side, LR pixels
 const M = 32;                  // fetch margin, LR pixels
 const SCALE = 2;               // SR factor
 // Releases: IRSA's MER mosaics, served by this server (?release=…). DR1 has no
-// HiPS yet, so its coverage is drawn from its own MOCs.
-const DR1_MOC = "https://nasa-irsa-euclid-dr1.s3.us-east-1.amazonaws.com/dr1/MOC/";
+// HiPS yet, so its coverage is drawn from its own MOCs: IRSA's Wide and Deep MOCs at
+// HEALPix order 10 (static/moc, from scripts/viewer_mocs.py). Aladin rebuilds a MOC's
+// outline or fill on every frame the map moves; at IRSA's order 13 that took ~29 ms
+// per frame at a 1° view, at order 10 ~7 ms (and 155 KB to load instead of 892 KB).
+const DR1_MOC = new URL("static/moc/", location.href).href;
 const RELEASES = {
   q1: { label: "Q1", mocs: [] },
-  dr1: { label: "DR1", mocs: [`${DR1_MOC}euclid_dr1_wide.moc.moc.fits`, `${DR1_MOC}euclid_dr1_deep.moc.moc.fits`] },
+  dr1: { label: "DR1", mocs: [`${DR1_MOC}dr1_wide.o10.fits`, `${DR1_MOC}dr1_deep.o10.fits`] },
 };
 // Draw every tile outline up to this many tiles; beyond, only the ones near the view.
 const ALL_OUTLINES_MAX = 1000;
@@ -300,6 +303,7 @@ function setView(view) {
     }
   }
   state.view = view;
+  worker.postMessage({ type: "away", on: view !== "detail" });   // the map has the GPU: the model waits
   document.body.classList.toggle("map-mode", view === "map");
   document.body.classList.toggle("detail-mode", view === "detail");
   if (view === "detail") { closeFinder(); hintPending = true; }
@@ -426,10 +430,21 @@ async function loadMap([ra, dec, fov]) {
       if (Math.abs(map.al.getRotation()) > 1e-6) map.al.view.setRotation(0);
     }, 0);
   };
-  map.al.on("zoomChanged", () => { updateOrient(); later(); });
+  map.al.on("zoomChanged", () => { updateOrient(); mapMoving(); later(); });
   for (const type of ["pointerdown", "wheel"]) $("map").addEventListener(type, () => { flight = null; }, { capture: true, passive: true });
-  map.al.on("positionChanged", (p) => { northUp(); if (!p || !p.dragging) later(); });
+  map.al.on("positionChanged", (p) => { northUp(); mapMoving(); if (!p || !p.dragging) later(); });
   bindMapZoom();
+}
+
+// While the map moves (a drag, a pinch, the wheel, a glide) the coverage outline is
+// hidden: Aladin rebuilds it on every frame the view changes (~7–10 ms of page time
+// per frame on a desktop CPU at 1–4° views, more on a phone), the rest of the map's
+// frame well under 1 ms. It is back 0.3 s after the map stops. The fill shown on wide
+// views stays (~4 ms a frame).
+function mapMoving() {
+  if (!map.moving) { map.moving = true; refreshLayers(); }
+  clearTimeout(map.movingTimer);
+  map.movingTimer = setTimeout(() => { map.moving = false; refreshLayers(); }, 300);
 }
 
 // ───────────── map zoom anchored at the cursor / the fingers ─────────────
@@ -703,7 +718,7 @@ function refreshLayers() {
     const [fov] = map.al.getFov(), cov = !map.hidden.has("coverage");
     const want = {};
     for (const [k, m] of map.mocs.entries()) {          // not before it has loaded
-      if (m.loaded) want[`moc:${k}`] = [m, cov && (m.kind === "fill" ? fov > COVER_FILL_FOV : fov <= COVER_FILL_FOV)];
+      if (m.loaded) want[`moc:${k}`] = [m, cov && (m.kind === "fill" ? fov > COVER_FILL_FOV : fov <= COVER_FILL_FOV && !map.moving)];
     }
     const grid = RELEASES[state.release].mocs.length ? !map.hidden.has("tiles") : cov;
     for (const [k, ov] of [["outlines", map.outlines], ["deep", map.deepOutlines]]) if (ov) want[k] = [ov, grid];
@@ -796,7 +811,8 @@ function onMapMove() {
   refreshEuclidLayer();
   refreshOutlines();
   updateMapStatus();
-  saveHash();
+  clearTimeout(map.hashTimer);                         // once settled: a pinch moves it every frame, and
+  map.hashTimer = setTimeout(saveHash, 300);           // Chrome ignores history updates past ~100 in 10 s
   if (mapZoom() >= ENTER_ZOOM) {
     const [ra, dec] = mapCentre();
     enterDetail(ra, dec, mapZoom(), true).catch((e) => setStatus(String(e.message || e), true));
@@ -2091,6 +2107,13 @@ function setMode(mode) {
   blinkTimer = null;
   if (mode === "blink") { startBlink(); state.blinkSr = srReady; }     // POLISH first when it is there
   try { localStorage.setItem("polish.mode", mode); } catch { /* storage off */ }
+  // The last mode's hint goes at once, not fading out where this mode puts the hint.
+  const hint = $("hint");
+  clearTimeout(hintTimer);
+  hint.style.transition = "none";
+  hint.classList.add("fade");
+  void hint.offsetWidth;
+  hint.style.transition = "";
   if (state.view === "detail") { ensureModel(); hintPending = true; }
   syncSeg("dock", "mode", mode);
   schedule();
@@ -2132,7 +2155,7 @@ function toggleBlinkPause() {
 function showHint() {
   const touch = matchMedia("(pointer: coarse)").matches, el = $("hint");
   el.textContent = state.mode === "split" ? "Drag the line"
-    : state.mode === "hold" ? (touch ? "Hold the button to see Euclid" : "Hold the button or Space to see Euclid")
+    : state.mode === "hold" ? (touch ? "Hold to see Euclid" : "Hold the button or Space to see Euclid")
     : state.blinkPaused ? `Paused · ${touch ? "tap" : "click"} to resume` : `${touch ? "Tap" : "Click"} to pause`;
   el.classList.remove("fade");
   clearTimeout(hintTimer);
