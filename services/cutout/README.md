@@ -19,10 +19,13 @@ documented at the top of [cutout_server.py](cutout_server.py).
 The same service serves the viewer at `/` ([static/](static/)): the page
 fetches 320² blocks (256² kept + 32 px margins), runs member 285 (3M steps,
 from scratch) on them with ONNX Runtime Web 1.31.1 (WebGPU, else multi-threaded
-WebAssembly; the page is cross-origin isolated for that), and shows Euclid
-against POLISH, blinking between the two (or holding one). It runs that one model, with no model
-choice and no TTA; on phones it pinch-zooms, double-tap zooms in and keeps the
-display settings in a ⋯ menu. `static/m285.onnx` comes from `scripts/export_onnx.py`,
+WebAssembly; the page is cross-origin isolated for that), and compares Euclid with
+POLISH three ways: Split (drag the line), Hold (touch for Euclid; Space on a keyboard)
+and Blink (tap to pause). It runs that one model, with no model choice and no TTA. The
+controls float over the image on glass: on phones the search and settings are bottom
+sheets and the compare modes a bottom dock (pinch and double-tap zoom); on desktops
+search sits top-left, the modes top-centre (keys 1–3, `/` searches) and the settings
+in a side sheet. `static/m285.onnx` comes from `scripts/export_onnx.py`,
 and `static/selftest.bin` from `scripts/viewer_selftest.py` (rebuild it with every new
 model): the page runs that 24² patch on WebGPU first and falls back to the CPU when the
 GPU's output misses the CPU reference by more than 2% (some mobile GPUs compute the

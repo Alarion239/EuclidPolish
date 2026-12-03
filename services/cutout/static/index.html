@@ -3,186 +3,341 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#14171c">
+<meta name="theme-color" content="#05070a">
 <title>POLISH Euclid Viewer</title>
 <meta name="description" content="Euclid Q1 and DR1 images super-resolved in your browser by the POLISH model.">
 <style>
+  /* One scheme for phone and desktop: the image fills the window and the
+     controls float over it on glass. Phones keep every action in the bottom
+     half (sheets and a dock); desktops put search top-left, the compare
+     control top-centre and the settings in a side sheet. Targets ≥ 44 px. */
   :root {
-    --bg: #0b0d10; --panel: #14171c; --line: #262b33; --text: #e6e8eb; --muted: #8b93a0;
-    --accent: #6cb6ff; --sr: #f2c14e; --err: #ff7b72;
+    --bg: #05070a; --text: #eef1f5; --soft: #c5ccd6; --muted: #9aa4b2;
+    --glass: rgba(14,17,22,.8); --sheet: rgba(14,17,22,.84); --edge: rgba(255,255,255,.12);
+    --fill: rgba(255,255,255,.07); --fill-on: rgba(255,255,255,.16);
+    --euclid: #7db8ff; --sr: #f2c14e; --on-sr: #1b1405; --err: #ff8a80;
+    --sat: env(safe-area-inset-top); --sab: env(safe-area-inset-bottom);
+    --sal: env(safe-area-inset-left); --sar: env(safe-area-inset-right);
+    --sheet-w: 300px; --gap: 16px;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-  body { display: flex; flex-direction: column; overflow: hidden; height: 100dvh; }
-  header { position: relative; z-index: 40; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
-    padding: 8px 16px; padding-top: max(8px, env(safe-area-inset-top));
-    padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right));
-    background: var(--panel); border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 14px; margin: 0; font-weight: 600; letter-spacing: .02em; white-space: nowrap; }
-  header h1 b { color: var(--sr); font-weight: 600; }
-  .group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .end { margin-left: auto; }
-  input[type=text] { width: 300px; max-width: 60vw; padding: 5px 8px; background: var(--bg); color: var(--text);
-    border: 1px solid var(--line); border-radius: 6px; font: inherit; }
-  select, button { padding: 5px 9px; background: #1c2027; color: var(--text); border: 1px solid var(--line);
-    border-radius: 6px; font: inherit; cursor: pointer; }
-  button:hover, select:hover { border-color: #3a414c; }
-  button.on { background: #24364d; border-color: var(--accent); }
-  .seg { display: flex; } .seg button { border-radius: 0; margin-left: -1px; }
-  .seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; } .seg button:last-child { border-radius: 0 6px 6px 0; }
+    font: 14px/1.4 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  body { overflow: hidden; height: 100dvh; }
   [hidden] { display: none !important; }
-  label { color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-  input[type=range] { width: 110px; accent-color: var(--accent); }
-  #more { display: none; }
-  #controls { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; }
-  #stage { position: relative; flex: 1; min-height: 0; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; padding: 0; }
+  :focus-visible { outline: 2px solid var(--euclid); outline-offset: 2px; }
+  kbd { font: 500 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); padding: 1px 6px;
+    border: 1px solid var(--edge); border-radius: 6px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  #stage { position: fixed; inset: 0; }
+  #map { position: absolute; inset: 0; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
   canvas.dragging { cursor: grabbing; }
-  #hud { position: absolute; left: 12px; bottom: 10px; color: var(--muted); font: 12px ui-monospace, monospace;
-    background: rgba(11,13,16,.75); padding: 4px 8px; border-radius: 6px; pointer-events: none; white-space: pre; }
-  #status { position: absolute; right: 12px; bottom: 10px; color: var(--muted); font-size: 12px; text-align: right;
-    background: rgba(11,13,16,.75); padding: 4px 8px; border-radius: 6px; pointer-events: none; max-width: 60%; }
-  #status .err { color: var(--err); }
-  #about { position: absolute; right: 12px; top: 10px; max-width: 360px; max-height: calc(100% - 20px); overflow: auto;
-    padding: 10px 12px; font-size: 12px; background: rgba(20,23,28,.96); border: 1px solid var(--line);
-    border-radius: 8px; color: var(--muted); display: none; }
-  #about.show { display: block; }
-  #about p { margin: 0 0 6px; } #about b { color: var(--text); font-weight: 600; }
-  #about-close { float: right; margin: -4px -4px 4px 8px; padding: 2px 8px; }
-  #map { position: absolute; inset: 0; }
-  body.map-mode #view, body.map-mode #hud { display: none; }
+  canvas.near-split { cursor: ew-resize; }
+  body.map-mode #view, body.map-mode .detail-only { display: none !important; }
   body.detail-mode #map { visibility: hidden; }
-  body.map-mode .detail-only, body.detail-mode .map-only { display: none !important; }
-  #hint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 20; display: flex;
-    gap: 10px; align-items: center; padding: 6px 10px 6px 14px; border-radius: 999px; font-size: 12px;
-    background: rgba(20,23,28,.92); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
-  #hint b { color: var(--text); font-weight: 600; }
-  #hint button { padding: 3px 10px; border-radius: 999px; }
-  body.detail-mode #hint { display: none; }
-  #status { z-index: 20; } #about { z-index: 30; }
-  #legend { position: absolute; left: 12px; bottom: 40px; z-index: 20; display: flex; flex-direction: column; gap: 3px;
-    padding: 5px 9px; border-radius: 6px; font-size: 11px; color: var(--muted); background: rgba(11,13,16,.75);
-    pointer-events: none; }
-  #legend i { display: inline-block; width: 16px; height: 0; border-top: 2px solid; margin-right: 6px; vertical-align: middle; }
-  #legend .cov { height: 8px; border: 1.5px solid #6cb6ff; background: rgba(108,182,255,.25); }
-  @media (pointer: coarse) {
-    select, button { min-height: 36px; }
-    input[type=range] { height: 28px; }
+  body.detail-mode .map-only, body.detail-mode #card { display: none !important; }
+
+  .glass { background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
+    border: 1px solid var(--edge); }
+  .round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
+  .round svg, .dock-btn svg { width: 22px; height: 22px; }
+  .primary { height: 44px; padding: 0 18px; border-radius: 14px; background: var(--sr); color: var(--on-sr);
+    font-weight: 600; white-space: nowrap; }
+  .secondary { height: 44px; padding: 0 16px; border-radius: 14px; background: var(--fill-on); font-weight: 600; white-space: nowrap; }
+
+  /* segmented controls */
+  .seg { display: flex; padding: 3px; gap: 2px; border-radius: 14px; background: var(--fill); }
+  .seg button { flex: 1; min-width: 0; height: 40px; border-radius: 11px; color: var(--soft); font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .seg button.on { background: var(--fill-on); color: var(--text); }
+  .seg button:disabled { opacity: .4; cursor: default; }
+
+  /* coverage marks: filled = covered, half = part, ring = not in this release */
+  .cov { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; color: var(--muted); }
+  .cov::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); box-sizing: border-box; }
+  .cov.all { color: #cfe5ff; } .cov.all::before { background: var(--euclid); border-color: var(--euclid); }
+  .cov.part { color: #cfe5ff; } .cov.part::before { border-color: var(--euclid); background: linear-gradient(90deg, var(--euclid) 50%, transparent 50%); }
+  .cov.badge { height: 30px; padding: 0 12px; border-radius: 999px; background: var(--fill); font-size: 14px; font-weight: 500; }
+  .cov.badge.all, .cov.badge.part { background: rgba(125,184,255,.16); }
+
+  /* ── finder: search, results and the found card ── */
+  #finder { position: fixed; z-index: 30; display: flex; flex-direction: column; gap: 12px; }
+  #search { display: flex; align-items: center; gap: 10px; }
+  #search label { flex: 1; min-width: 0; height: 48px; border-radius: 14px; display: flex; align-items: center; gap: 10px;
+    padding: 0 14px; background: var(--fill); border: 1.5px solid transparent; }
+  #search label:focus-within { border-color: rgba(242,193,78,.7); }
+  #search svg { flex: none; }
+  #where { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; font-size: 16px; }
+  #where::placeholder { color: var(--muted); }
+  #cancel { height: 48px; padding: 0 4px; font-weight: 500; display: none; }
+  #results { display: none; flex-direction: column; overflow: auto; overscroll-behavior: contain; margin: 0 -6px; }
+  #finder.open #results { display: flex; }
+  #finder.open #card { display: none; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 48px;
+    padding: 8px 10px; border-radius: 12px; text-align: left; }
+  .row:hover, .row.active { background: var(--fill); }
+  .row b { font-weight: 600; } .row .sub { color: var(--muted); }
+  .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.muted { color: var(--muted); cursor: default; }
+  .group-title { font-size: 13px; font-weight: 600; color: var(--muted); padding: 10px 10px 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 4px; }
+  .chip { height: 36px; padding: 0 14px; border-radius: 999px; background: var(--fill); color: var(--soft); font-weight: 500; }
+  .chip:hover { background: var(--fill-on); color: var(--text); }
+  #card { display: flex; flex-direction: column; gap: 10px; }
+  #card .title { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 600; }
+  #card .title span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #card .act { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  #card .note { color: var(--soft); }
+  #card .err { color: var(--err); }
+  #card-close { width: 32px; height: 32px; border-radius: 50%; color: var(--muted); font-size: 16px; }
+
+  /* ── dock: back to the map, compare modes, display ── */
+  #dock { position: fixed; z-index: 30; display: flex; align-items: center; gap: 4px; padding: 0 6px; height: 60px; border-radius: 22px; }
+  #dock .seg { flex: 1; }
+  .dock-btn { flex: none; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; }
+  .dock-btn:hover { background: var(--fill); }
+
+  /* ── floating bits over the image ── */
+  #tools { position: fixed; z-index: 30; display: flex; gap: 10px; }
+  .tag { position: fixed; z-index: 20; height: 32px; padding: 0 12px; border-radius: 999px; display: inline-flex;
+    align-items: center; gap: 6px; font-weight: 600; pointer-events: none; white-space: nowrap; }
+  .tag small { font: 12px ui-monospace, monospace; color: var(--muted); }
+  #tag-a { left: calc(var(--gap) + var(--sal)); }
+  .tag.euclid { color: var(--euclid); } .tag.sr { color: var(--sr); }
+  #hint { position: fixed; z-index: 20; font-size: 13px; padding: 6px 12px; border-radius: 999px; pointer-events: none;
+    transition: opacity .4s; white-space: nowrap; }
+  #hint.fade { opacity: 0; }
+  #status { position: fixed; z-index: 20; font-size: 12px; color: var(--soft); padding: 5px 10px; border-radius: 10px;
+    pointer-events: none; max-width: min(520px, calc(100vw - 24px)); }
+  #status:empty { display: none; }
+  #status.err { color: var(--err); }
+  #hud { position: fixed; z-index: 20; color: var(--soft); font: 12px/1.45 ui-monospace, monospace; padding: 6px 10px;
+    border-radius: 10px; pointer-events: none; white-space: pre; }
+  #hud:empty { display: none; }
+  #zoom { position: fixed; z-index: 20; display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; }
+  #zoom button { width: 40px; height: 40px; font-size: 20px; color: var(--text); }
+  #zoom button + button { border-top: 1px solid var(--edge); }
+
+  /* ── settings sheet ── */
+  #sheet { position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 18px; overflow: auto;
+    background: var(--sheet); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%);
+    border: 1px solid var(--edge); }
+  #sheet header { display: flex; justify-content: space-between; align-items: center; }
+  #sheet h2 { margin: 0; font-size: 20px; font-weight: 600; }
+  #sheet h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); display: flex; justify-content: space-between; }
+  #sheet h3 span { font-weight: 400; }
+  #sheet-done { height: 36px; padding: 0 14px; border-radius: 999px; background: var(--fill); font-weight: 600; }
+  #sheet select { width: 100%; height: 44px; padding: 0 10px; border-radius: 12px; background: var(--fill); border: 1px solid var(--edge); }
+  #sheet select option { background: #14171c; }
+  .bright { display: flex; align-items: center; gap: 12px; height: 44px; }
+  .bright input { flex: 1; accent-color: var(--text); }
+  .layers { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 0; }
+  .layers label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; color: var(--soft); }
+  .layers input { width: 18px; height: 18px; accent-color: var(--euclid); margin: 0; }
+  .layers i { width: 18px; height: 0; border-top: 2px solid; margin-left: auto; }
+  .layers i.fill { height: 10px; border: 1.5px solid #6cb6ff; background: rgba(108,182,255,.25); }
+  .grab { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.28); flex: none; }
+
+  /* ── about ── */
+  #about { position: fixed; z-index: 50; overflow: auto; padding: 18px 20px; color: var(--soft); font-size: 14px; line-height: 1.5;
+    background: var(--sheet); -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px); border: 1px solid var(--edge); }
+  #about p { margin: 0 0 10px; } #about b { color: var(--text); font-weight: 600; }
+  #about h2 { margin: 0 0 12px; font-size: 20px; color: var(--text); display: flex; justify-content: space-between; align-items: center; }
+  #about-close { height: 36px; padding: 0 14px; border-radius: 999px; background: var(--fill); font-size: 14px; font-weight: 600; }
+
+  /* Aladin's own widgets: only the cursor position and its loading bar stay. */
+  .aladin-container { background: var(--bg) !important; }
+  #map .aladin-location { top: auto !important; left: var(--gap) !important; bottom: var(--gap) !important; transform: none !important; }
+  #map .aladin-logo-container { left: auto !important; right: var(--gap) !important; bottom: calc(var(--gap) - 6px) !important; }
+  @media (min-width: 721px) {
+    body.map-mode #status { right: calc(var(--gap) + 104px); }
+    body.sheet-open #map .aladin-logo-container { right: calc(var(--gap) + var(--sheet-w) + 12px) !important; }
+    body.map-mode.sheet-open #status { right: calc(var(--gap) + var(--sheet-w) + 116px); }
   }
-  /* Phones: one short header row (title, release, ⋯, ?), the search on its own
-     row, the display settings in the ⋯ menu, and compact overlays. */
-  @media (max-width: 640px) {
-    header { gap: 6px 8px; padding: 6px 10px; padding-top: max(6px, env(safe-area-inset-top));
-      padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
-    header h1 { font-size: 13px; } header h1 .long { display: none; }
-    input[type=text], select { font-size: 16px; }        /* iOS zooms into smaller inputs */
-    #search { order: 10; width: 100%; flex-wrap: nowrap; }
-    #search input { flex: 1; width: auto; max-width: none; min-width: 0; }
-    #search select { max-width: 34vw; }
-    #release { max-width: 30vw; }
-    #more { display: inline-block; }
-    .enter-group { display: none !important; }            /* the map hint has the same button */
-    .detail-bar { order: 11; width: 100%; justify-content: space-between; flex-wrap: nowrap; }
-    .seg { flex: 1; } .seg button { flex: 1; }
-    #controls { display: none; position: absolute; top: 100%; right: 8px; left: 8px; z-index: 50;
-      flex-direction: column; align-items: stretch; padding: 12px; background: var(--panel);
-      border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
-    #controls.show { display: flex; }
-    #controls label { justify-content: space-between; color: var(--text); }
-    #controls input[type=range] { flex: 1; width: auto; }
-    #hud { font-size: 11px; left: 8px; bottom: max(8px, env(safe-area-inset-bottom)); max-width: 48%;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #status { right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); max-width: 48%; font-size: 11px; }
-    #about { left: 8px; right: 8px; top: 8px; max-width: none; font-size: 13px; }
-    #legend { top: 8px; bottom: auto; left: auto; right: 8px; font-size: 10px; }
-    #hint { top: auto; bottom: calc(48px + env(safe-area-inset-bottom)); white-space: normal;
-      width: calc(100% - 24px); border-radius: 10px; justify-content: space-between; }
+  @media (max-width: 720px) {
+    #map .aladin-location { display: none !important; }
+    #map .aladin-logo-container { top: calc(6px + var(--sat)) !important; bottom: auto !important; right: auto !important;
+      left: calc(8px + var(--sal)) !important; transform: scale(.7); transform-origin: top left; }
   }
+
+  /* ───────────── desktop and tablets ───────────── */
+  @media (min-width: 721px) {
+    #finder { left: var(--gap); top: var(--gap); width: 380px; max-height: calc(100dvh - 2 * var(--gap)); }
+    #search label { height: 46px; border-radius: 999px; background: var(--glass); border-color: var(--edge);
+      -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%); }
+    #results, #card { padding: 10px; margin: 0; border-radius: 18px; background: var(--sheet); border: 1px solid var(--edge);
+      -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); }
+    #card:empty { display: none; }
+    #card { padding: 14px; }
+    #finder .grab { display: none; }
+    #dock { top: var(--gap); left: 50%; transform: translateX(-50%); width: min(420px, calc(100vw - 2 * var(--gap))); height: 56px; }
+    body.sheet-open #dock { left: calc((100vw - var(--sheet-w) - 12px) / 2);
+      width: min(420px, calc(100vw - var(--sheet-w) - 12px - 2 * var(--gap))); }
+    body.detail-mode #finder { display: none; }
+    #dock .seg button { height: 38px; }
+    #dock .phone { display: none; }
+    #tools { top: var(--gap); right: var(--gap); }
+    body.sheet-open #tools { right: calc(var(--gap) + var(--sheet-w) + 12px); }
+    .tag { top: 84px; }
+    #hint { bottom: 22px; left: 50%; transform: translateX(-50%); }
+    #status { right: var(--gap); bottom: var(--gap); }
+    body.detail-mode #status { right: auto; left: var(--gap); }
+    #hud { left: var(--gap); bottom: calc(var(--gap) + 34px); }
+    #zoom { right: var(--gap); bottom: 76px; }
+    body.sheet-open #zoom { right: calc(var(--gap) + var(--sheet-w) + 12px); }
+    #sheet { top: var(--gap); right: var(--gap); bottom: var(--gap); width: var(--sheet-w); padding: 18px; border-radius: 22px; }
+    body:not(.sheet-open) #sheet { display: none; }
+    #sheet .grab { display: none; }
+    #about { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(480px, calc(100vw - 32px));
+      max-height: calc(100dvh - 32px); border-radius: 22px; }
+    .phone-only { display: none !important; }
+  }
+  @media (min-width: 721px) and (max-width: 1100px) { body.sheet-open #tools { display: none; } }
+
+  /* ───────────── phones ───────────── */
+  @media (max-width: 720px) {
+    #finder { left: 0; right: 0; bottom: 0; padding: 8px 16px calc(16px + var(--sab)); border-radius: 28px 28px 0 0;
+      background: var(--sheet); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%);
+      border-top: 1px solid var(--edge); }
+    #finder.open { top: calc(var(--sat) + 12px); }
+    body.finding #tools { display: none; }
+    #finder.open #cancel { display: block; }
+    #finder kbd { display: none; }
+    #results { flex: 1; }
+    #dock { left: calc(12px + var(--sal)); right: calc(12px + var(--sar)); bottom: calc(14px + var(--sab)); height: 64px; }
+    #dock .desk { display: none; }
+    #tools { top: calc(10px + var(--sat)); right: calc(12px + var(--sar)); }
+    body.map-mode #tools { top: calc(10px + var(--sat)); }
+    .tag { top: calc(16px + var(--sat)); }
+    #hint { left: calc(16px + var(--sal)); bottom: calc(96px + var(--sab)); }
+    #status { left: calc(12px + var(--sal)); top: calc(56px + var(--sat)); }
+    body.map-mode #status:not(.err) { display: none; }
+    #hud, #zoom, .desk-only { display: none !important; }
+    body.detail-mode .map-or-desk, body.detail-mode .desk-or-map { display: none !important; }
+    #sheet { left: 0; right: 0; bottom: 0; max-height: 82dvh; padding: 8px 16px calc(24px + var(--sab));
+      border-radius: 28px 28px 0 0; border-width: 1px 0 0; transform: translateY(105%); transition: transform .25s ease;
+      visibility: hidden; }
+    body.sheet-open #sheet { transform: none; visibility: visible; }
+    #about { left: 0; right: 0; bottom: 0; max-height: 86dvh; border-radius: 28px 28px 0 0; border-width: 1px 0 0;
+      padding-bottom: calc(20px + var(--sab)); }
+  }
+  @media (prefers-reduced-motion: reduce) { #sheet, #hint { transition: none; } }
 </style>
 </head>
 <body class="map-mode">
-<header>
-  <h1>Euclid · <b>POLISH</b><span class="long"> super-resolution</span></h1>
-  <div class="group">
-    <select id="release" aria-label="Euclid release" title="Euclid data release">
-      <option value="q1">Q1 · Mar 2025 · 63 deg²</option>
-      <option value="dr1">DR1 · Nov 2026 · ~1,900 deg²</option>
-    </select>
-  </div>
-  <form id="search" class="group">
-    <input id="where" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go"
-      list="where-list" autocomplete="off" placeholder="M 51, NGC 1300, or RA Dec in any format"
-      aria-label="Object name or coordinates"
-      title="Names: Messier, NGC/IC, common names (Whirlpool, Horsehead…), anything SIMBAD/NED knows.&#10;Coordinates: 150.12 2.21 · 10:00:28.6 +02:12:21 · 10h00m28.6s +2°12′21″ · RA 150.12 Dec 2.21 · Dec 2.21, RA 150.12 · J100028.6+021221 · l=236.8 b=42.1 (Galactic)&#10;Euclid tile pixel: tile 102160611 x y">
-    <datalist id="where-list"></datalist>
-    <button type="submit">Go</button>
-    <select id="presets" aria-label="Presets"><option value="">Places…</option></select>
-  </form>
-  <div class="group map-only enter-group">
-    <button id="enter" title="Super-resolve the centre of the map">Super-resolve here</button>
-  </div>
-  <div class="group detail-only detail-bar">
-    <button id="tomap" title="Back to the map (or zoom out)">← Map</button>
-    <div class="seg" role="group" aria-label="Compare">
-      <button data-mode="blink" class="on" title="Euclid and POLISH in turn, every second (1 or B)">Blink</button>
-      <button data-mode="lr" title="Euclid only (2)">Euclid</button>
-      <button data-mode="sr" title="POLISH only (3)">POLISH</button>
-    </div>
-  </div>
-  <div id="controls">
-    <label class="map-only">Map <select id="survey" aria-label="Map imagery"></select></label>
-    <label class="detail-only">Color <select id="colour" aria-label="Color or single band">
-      <optgroup label="Color (H · YJ · VIS)">
-        <option value="colour" selected>Vivid (console balance)</option>
-        <option value="ab">AB-balanced</option>
-      </optgroup>
-      <optgroup label="Single band (gray)">
-        <option value="vis">VIS (0.55–0.90 µm)</option>
-        <option value="y">Y (0.95–1.21 µm)</option>
-        <option value="j">J (1.17–1.57 µm)</option>
-        <option value="h">H (1.52–2.02 µm)</option>
-      </optgroup>
-    </select></label>
-    <label class="detail-only">Brightness <input id="white" type="range" min="0" max="100" value="0"></label>
-  </div>
-  <div class="group end">
-    <button id="more" title="Display settings" aria-label="Display settings">⋯</button>
-    <button id="info" title="About" aria-label="About">?</button>
-  </div>
-</header>
 <div id="stage">
   <div id="map"></div>
-  <canvas id="view"></canvas>
-  <div id="legend" class="map-only">
-    <span><i style="border-color:#ff9f43"></i>Galactic plane</span>
-    <span><i style="border-color:#7bd88f"></i>Ecliptic</span>
-    <span><i class="cov"></i>Euclid coverage</span>
-    <span><i style="border-color:#6cb6ff"></i>Wide tiles <i style="border-color:#d4a5ff;margin-left:6px"></i>deep tiles</span>
+  <canvas id="view" aria-label="Euclid and POLISH image"></canvas>
+</div>
+
+<section id="finder" class="map-or-desk">
+  <div class="grab phone-only"></div>
+  <form id="search" role="search">
+    <label>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c5ccd6" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="where" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="go" autocomplete="off"
+        placeholder="Name or coordinates" aria-label="Object name or coordinates" role="combobox"
+        aria-expanded="false" aria-controls="results" aria-autocomplete="list">
+      <kbd>/</kbd>
+    </label>
+    <button id="cancel" type="button">Cancel</button>
+  </form>
+  <div id="results" role="listbox" aria-label="Search results"></div>
+  <div id="card" aria-live="polite"></div>
+</section>
+
+<nav id="dock" class="detail-only" aria-label="Compare">
+  <button id="tomap" class="dock-btn" aria-label="Back to the map" title="Back to the map">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#eef1f5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>
+  </button>
+  <div class="seg" role="group" aria-label="Compare Euclid and POLISH">
+    <button data-mode="split" aria-pressed="false">Split <kbd class="desk">1</kbd></button>
+    <button data-mode="hold" aria-pressed="false">Hold <kbd class="desk">2</kbd></button>
+    <button data-mode="blink" aria-pressed="false">Blink <kbd class="desk">3</kbd></button>
   </div>
-  <div id="hint"><span>Euclid coverage is marked. <b>Zoom in</b> to super-resolve.</span></div>
-  <div id="hud"></div>
-  <div id="status">Loading…</div>
-  <div id="about">
-    <button id="about-close" aria-label="Close">✕</button>
-    <p><b>What is this?</b> Euclid MER images (Q1 or DR1; 0.1″ pixels, VIS + NISP Y/J/H) fetched as you pan, and
-      super-resolved to 0.05″ pixels by the POLISH model running on your own GPU (WebGPU) or CPU.</p>
-    <p><b>Use:</b> browse the map, a globe of the whole sky (an all-sky survey from the ⋯/Map menu, with
-      Euclid's own Q1 color images on top; DR1 has no such pre-rendered images yet, so it shows as its
-      shaded coverage). <b>Search</b> by name (Messier, NGC/IC, common names like Whirlpool or
-      Horsehead, or anything SIMBAD knows) or by coordinates in any usual format (degrees or
-      h:m:s/d:m:s, with or without RA/Dec labels, either order, or Galactic l b); the result and each
-      suggestion say whether Euclid Q1 or DR1 covers it. Zoom in until a screen pixel
-      is a Euclid pixel (0.1″) and the page switches to live data. <b>Blink</b> shows Euclid and POLISH
-      in turn every second; <b>Euclid</b> or <b>POLISH</b> holds one. On a phone, pinch to zoom and
-      double-tap to zoom in; on a computer, keys 1/2/3 switch views. Zoom out to go back to the map.</p>
-    <p><b>Model:</b> POLISH member 285 (Dec 2026), trained from scratch for 3M steps on simulated Euclid
-      fields. It keeps smooth galaxy disks intact, removes most star diffraction spikes but keeps about half
-      of the smooth star halos, and can leave small holes in the very brightest, saturated cores.</p>
-    <p><b>Caveat:</b> the right side is a model reconstruction trained on simulations, not an observation.
-      On real sky it can add faint texture and a little noise grain in bright halos. The model was
-      tuned on Q1 noise; DR1 (newer pipeline, and deep fields in particular) is not yet validated.</p>
-  </div>
+  <button class="dock-btn open-sheet phone" aria-label="Display settings" title="Display settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#eef1f5" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 000 18z" fill="#eef1f5"/></svg>
+  </button>
+</nav>
+
+<div id="tools">
+  <button id="find" class="round glass detail-only desk-only" aria-label="Search" title="Search (/)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#eef1f5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+  </button>
+  <button class="round glass open-sheet desk-or-map" aria-label="Settings" title="Settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#eef1f5" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+  </button>
+  <button id="info" class="round glass" aria-label="About" title="About" style="font-weight:600;font-size:17px">?</button>
+</div>
+
+<span id="tag-a" class="tag glass detail-only"></span>
+<span id="tag-b" class="tag glass sr detail-only" hidden>POLISH <small>0.05″</small></span>
+<div id="hint" class="glass detail-only fade"></div>
+<div id="status" class="glass">Loading…</div>
+<div id="hud" class="glass detail-only"></div>
+<div id="zoom" class="glass">
+  <button id="zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+  <button id="zoom-out" aria-label="Zoom out" title="Zoom out (−)">−</button>
+</div>
+
+<aside id="sheet" aria-label="Settings">
+  <div class="grab"></div>
+  <header><h2>View</h2><button id="sheet-done">Done</button></header>
+  <section class="detail-only">
+    <h3>Bands</h3>
+    <div class="seg" id="bands">
+      <button data-band="colour">Color</button><button data-band="vis">VIS</button><button data-band="y">Y</button><button data-band="j">J</button><button data-band="h">H</button>
+    </div>
+  </section>
+  <section class="detail-only">
+    <h3>Color balance</h3>
+    <div class="seg" id="balance"><button data-balance="colour">Vivid</button><button data-balance="ab">AB-balanced</button></div>
+  </section>
+  <section class="detail-only">
+    <h3>Brightness <span class="mono" id="white-label"></span></h3>
+    <div class="bright">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9aa4b2" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/></svg>
+      <input id="white" type="range" min="0" max="100" value="0" aria-label="Brightness">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#eef1f5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/></svg>
+    </div>
+  </section>
+  <section>
+    <h3>Euclid release</h3>
+    <div class="seg" id="release"><button data-release="q1">Q1</button><button data-release="dr1">DR1</button></div>
+  </section>
+  <section class="map-only">
+    <h3>Map</h3>
+    <select id="survey" aria-label="Map imagery"></select>
+    <div class="layers">
+      <label><input type="checkbox" data-layer="coverage" checked> Euclid coverage <i class="fill"></i></label>
+      <label><input type="checkbox" data-layer="Galactic plane" checked> Galactic plane <i style="border-color:#ff9f43"></i></label>
+      <label><input type="checkbox" data-layer="Ecliptic" checked> Ecliptic <i style="border-color:#7bd88f"></i></label>
+    </div>
+  </section>
+  <section class="map-only">
+    <h3>Places</h3>
+    <div class="chips" id="places"></div>
+  </section>
+</aside>
+
+<div id="about" role="dialog" aria-label="About" hidden>
+  <h2>POLISH Euclid Viewer <button id="about-close">Done</button></h2>
+  <p>Euclid images (Q1 or DR1: 0.1″ pixels, VIS and NISP Y/J/H), super-resolved to 0.05″ by the POLISH model
+    running on your own GPU or CPU.</p>
+  <p><b>Find</b> a place by name or coordinates in any format; each result says whether Euclid covers it.
+    <b>Zoom in</b> on the shaded coverage to super-resolve; zoom out to return to the map.</p>
+  <p><b>Compare:</b> <b>Split</b>: drag the line. <b>Hold</b>: touch the image to see Euclid. <b>Blink</b>: tap to pause.
+    Keys: <kbd>/</kbd> search, <kbd>1</kbd>–<kbd>3</kbd> modes, <kbd>Space</kbd> holds Euclid.</p>
+  <p><b>Model:</b> POLISH member 285 (Dec 2026), trained for 3M steps on simulated Euclid fields. It keeps smooth
+    galaxy disks intact, removes most star diffraction spikes but keeps about half of the smooth star halos, and can
+    leave small holes in the brightest, saturated cores.</p>
+  <p><b>Caveat:</b> POLISH is a reconstruction learned from simulations, not an observation. On real sky it can add
+    faint texture and a little grain in bright halos. It was tuned on Q1 noise; DR1 (deep fields in particular) is not
+    yet validated.</p>
 </div>
 <script type="module" src="static/viewer.js"></script>
 </body>

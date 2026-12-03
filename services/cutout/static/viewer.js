@@ -86,6 +86,10 @@ const SELFTEST_FILE = "static/selftest.bin";
 const D2R = Math.PI / 180;
 // Blink mode: Euclid and POLISH alternate in place every BLINK_MS.
 const BLINK_MS = 1000;
+const MODES = ["split", "hold", "blink"];
+// Blinking is motion: with reduced motion asked for, the page opens on Split (WCAG 2.2.2).
+const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const PHONE = matchMedia("(max-width: 720px)");
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("view");
@@ -97,14 +101,18 @@ const state = {
   tile: null,            // {id, width, height, wcs, bands}
   cx: 0, cy: 0,          // view centre, tile LR pixel coordinates (0-based, float)
   zoom: 1,               // screen CSS px per SR pixel
-  mode: "blink",         // blink (alternate) | lr | sr
+  mode: "blink",         // split (Euclid left of a line, POLISH right) | hold (POLISH; Euclid while touched) | blink
+  split: 0.5,            // split mode: the line, as a fraction of the view width
+  holding: false,        // hold mode: a pointer is down, so Euclid shows
+  spaceHeld: false,      // Space held: Euclid in any mode
+  blinkPaused: false,
   colour: "colour",      // default: the console's "vivid" balance (user, 2026-12-01)
   white: 3e5,            // VIS-equivalent white level, e⁻ per LR pixel (default: the slider's lowest)
   blinkSr: false,        // blink mode: POLISH is the image shown now
   hover: null,
 };
 const blocks = new Map();      // key → {key, tile, i, j, state, fromServer, bmp: {lr, sr}, used}
-const map = { A: null, al: null, survey: null, outlines: null, mocs: [], euclid: null };
+const map = { A: null, al: null, survey: null, outlines: null, mocs: [], euclid: null, lines: {}, hidden: new Set() };
 const indexes = {};            // release → {cd, tiles: [{id, ra, dec, w, h, wcs, deep}]}
 const loadedIndexes = {};      // the same, once loaded (for synchronous coverage checks)
 let modelReady = false, modelRequested = false, providerName = "", deviceNote = "", modelMs = [];
@@ -263,12 +271,15 @@ function setView(view) {
   state.view = view;
   document.body.classList.toggle("map-mode", view === "map");
   document.body.classList.toggle("detail-mode", view === "detail");
+  if (view === "detail") { closeFinder(); showHint(); }
+  renderCard();
+  schedule();
 }
 
 // Switch to the POLISH view at (ra, dec); stays on the map outside Q1 coverage.
 async function enterDetail(ra, dec, zoom) {
   if (!locateTile(ra, dec)) {
-    $("hint").innerHTML = `<span>No Euclid ${releaseLabel()} data here — zoom in on the <b>marked</b> coverage.</span>`;
+    noteCard(`No Euclid ${releaseLabel()} data here`);
     return false;
   }
   state.zoom = Math.max(ENTER_ZOOM, zoom);
@@ -318,7 +329,7 @@ async function loadMap() {
     showCooGridControl: false, showProjectionControl: false, showLayersControl: false,
     showFullscreenControl: false, showSettingsControl: false, showShareControl: false,
     showSimbadPointerControl: false, showColorPickerControl: false, showContextMenu: false,
-    showFrame: false, showFov: false, showCooLocation: true, showZoomControl: true, showStatusBar: true,
+    showFrame: false, showFov: false, showCooLocation: true, showZoomControl: false, showStatusBar: true,
     backgroundColor: "rgb(11,13,16)",
     // North stays up, as in the POLISH view. Without the lock a drag across the
     // globe (or a two-finger twist) rotates the map, and zooming in from a
@@ -520,9 +531,12 @@ function greatCircle({ ra, dec }, step = 1) {
 // The Galactic plane and the ecliptic, in short arcs (an arc with a point on the
 // far side of the globe is not drawn, a single long polyline would cut across).
 function drawLines() {
+  map.lines = {};
   for (const line of LINES) {
     const ov = map.A.graphicOverlay({ color: line.color, lineWidth: 1.5, opacity: 0.8, name: line.name });
     map.al.addOverlay(ov);
+    map.lines[line.name] = ov;
+    if (map.hidden.has(line.name)) ov.hide();
     const pts = greatCircle(line.pole, 1);
     for (let k = 0; k + 2 < pts.length; k += 2) ov.add(map.A.polyline(pts.slice(k, k + 3)));
   }
@@ -557,7 +571,7 @@ function setMocsShown(shown) {
     let all = true;
     for (const m of map.mocs) {
       if (!m.loaded) { all = false; continue; }
-      if (shown) m.show(); else m.hide();
+      if (shown && !map.hidden.has("coverage")) m.show(); else m.hide();
     }
     if (all) map.mocsShownNow = shown;
   }, 0);
@@ -589,13 +603,25 @@ function refreshOutlines() {
   map.al.addOverlay(map.outlines);
   map.al.addOverlay(map.deepOutlines);
   for (const t of tiles) (t.deep ? map.deepOutlines : map.outlines).add(map.A.polygon(tileOutline(t)));
+  if (map.hidden.has("coverage")) { map.outlines.hide(); map.deepOutlines.hide(); }
+}
+
+// The layer switches in the settings sheet (they double as the map's legend).
+function setLayer(name, on) {
+  if (on) map.hidden.delete(name); else map.hidden.add(name);
+  if (!map.al) return;
+  if (name === "coverage") {
+    for (const ov of [map.outlines, map.deepOutlines]) if (ov) on ? ov.show() : ov.hide();
+    map.mocsShownNow = null;
+    setMocsShown(map.mocsWanted);
+  } else if (map.lines[name]) on ? map.lines[name].show() : map.lines[name].hide();
 }
 
 async function setRelease(release, { keepView = true } = {}) {
   if (!RELEASES[release]) release = "q1";
   const changed = release !== state.release;
   state.release = release;
-  $("release").value = release;
+  syncSeg("release", "release", release);
   index = await loadIndex(release);
   if (index.release !== state.release) return;     // switched again meanwhile
   if (changed || !map.outlines) showCoverage();
@@ -626,22 +652,44 @@ function onMapMove() {
 
 function updateMapStatus() {
   if (state.view !== "map") return;
-  if (!map.al) { setStatus(statusError || "Loading the map…", !!statusError); return; }
+  if (!map.al) { setStatus(statusError || "Loading the map…", !!statusError); renderCard(); return; }
   const arcsecPerPx = (map.al.getFov()[0] * 3600) / Math.max(1, $("map").clientWidth);
-  const [ra, dec] = mapCentre();
-  const covered = !!locateTile(ra, dec);
   const scale = arcsecPerPx >= 60 ? `${(arcsecPerPx / 60).toFixed(1)}′/px` : `${arcsecPerPx.toFixed(arcsecPerPx < 10 ? 2 : 0)}″/px`;
   const base = SURVEYS.find((x) => x.id === map.baseId);
-  let what = "";
-  if (found && angDist(found.ra, found.dec, ra, dec) < map.al.getFov()[0]) {
-    what = `${found.label} — ${coverageText(found.cov || coverageOf(found.ra, found.dec, found.r))} · `;
+  setStatus(`${releaseLabel()} · ${base ? base.label.replace(/ \(.*/, "") : ""} · ${scale}`);
+  renderCard();
+}
+
+// The card under the search box (in the bottom sheet on phones): the search
+// result with its coverage and one action, or what to do to super-resolve.
+let cardNote = "", cardNoteTimer = null;      // a passing note ("No Euclid DR1 data here")
+function noteCard(text) {
+  cardNote = text;
+  clearTimeout(cardNoteTimer);
+  cardNoteTimer = setTimeout(() => { cardNote = ""; renderCard(); }, 4000);
+  renderCard();
+}
+function renderCard() {
+  const card = $("card");
+  if (state.view !== "map") return;
+  if (!map.al) { card.innerHTML = `<div class="note">${cardNote || "Loading the map…"}</div>`; return; }
+  const [ra, dec] = mapCentre();
+  if (found && angDist(found.ra, found.dec, ra, dec) < Math.max(map.al.getFov()[0], 0.05)) {
+    const cov = found.cov || coverageOf(found.ra, found.dec, found.r);
+    const here = cov[state.release];
+    const other = Object.keys(cov).find((rel) => rel !== state.release && cov[rel] !== "none");
+    const act = here === "all" || here === "part" ? `<button class="primary" data-act="enter-found">Super-resolve</button>`
+      : other ? `<button class="secondary" data-act="switch" data-rel="${other}">Switch to ${RELEASES[other].label}</button>` : "";
+    const c = covLong(cov);
+    card.innerHTML = `<div class="title"><span>${escapeHtml(found.label)}</span><button id="card-close" data-act="clear" aria-label="Clear the result">✕</button></div>` +
+      `<div class="act"><span class="cov badge ${c.cls}">${c.text}</span>${act}</div>` +
+      (cardNote ? `<div class="err">${cardNote}</div>` : "");
+    return;
   }
-  setStatus(`${what}${releaseLabel()} · map · ${base ? base.label.replace(/ \(.*/, "") : ""} · ${scale}`);
-  $("hint").innerHTML = covered
-    ? `<span>Zoom in to <b>0.1″/px</b> to super-resolve (now ${scale})</span><button id="enter-now">Super-resolve here</button>`
-    : `<span>Euclid ${releaseLabel()} coverage is ${state.release === "q1" ? "outlined" : "shaded"}. <b>Zoom in</b> on it to super-resolve.</span>`;
-  const btn = document.getElementById("enter-now");
-  if (btn) btn.onclick = () => enterDetail(ra, dec, ENTER_ZOOM);
+  const covered = !!locateTile(ra, dec);
+  const note = cardNote ? `<span class="err">${cardNote}</span>`
+    : `<span class="note">${covered ? "Zoom in to super-resolve" : `Zoom in on the shaded Euclid ${releaseLabel()} coverage`}</span>`;
+  card.innerHTML = `<div class="act">${note}${covered && !cardNote ? `<button class="primary" data-act="enter-here">Super-resolve here</button>` : ""}</div>`;
 }
 
 function ensureModel() {
@@ -702,7 +750,7 @@ worker.onmessage = (ev) => {
 };
 
 function syncStyle() {
-  const first = state.mode === "lr" ? "lr" : "sr";          // render the shown image first
+  const first = state.mode === "hold" && state.holding ? "lr" : "sr";   // render the shown image first
   const key = `${state.colour}:${state.white}:${first}`;
   if (key === sentStyle) return;
   sentStyle = key;
@@ -797,8 +845,9 @@ function draw() {
   syncWant(tile, visible, ring);
   evict();
 
-  // One image fills the view: Euclid, POLISH, or (blink) the two in turn.
-  const kind = state.mode === "blink" ? (state.blinkSr ? "sr" : "lr") : state.mode;
+  // Euclid left of the line and POLISH right of it (split), or one image filling the view.
+  const kind = shownKind();
+  const line = Math.round(state.split * w);
   ctx.imageSmoothingEnabled = false;
   // Block edges snapped to device pixels, shared by neighbours: no hairline seams.
   const snap = (v) => Math.round(v * dpr) / dpr;
@@ -806,18 +855,57 @@ function draw() {
     const [ax, ay] = toScreen(blk.i * B, (blk.j + 1) * B);
     const [bx] = toScreen((blk.i + 1) * B, blk.j * B);
     const sx = snap(ax), sy = snap(ay), size = snap(bx) - sx;
-    const img = blk.bmp[kind];                       // may be a moment behind a colour change
-    drawClipped(img, sx, sy, size, 0, w);
-    if (!img) placeholder(blk, sx, sy, size, 0, w);   // not ready: dark, never the other image
+    // Each image may be a moment behind a colour change; not ready: dark, never the other image.
+    const parts = kind === "split" ? [["lr", 0, line], ["sr", line, w]] : [[kind, 0, w]];
+    for (const [which, xa, xb] of parts) {
+      drawClipped(blk.bmp[which], sx, sy, size, xa, xb);
+      if (!blk.bmp[which]) placeholder(blk, sx, sy, size, xa, xb);
+    }
   }
-
-  ctx.font = "600 13px system-ui"; ctx.textAlign = "left";
-  const [text, colour] = kind === "lr" ? ["EUCLID 0.1″", "#e6e8eb"] : ["POLISH 0.05″", "#f2c14e"];
-  ctx.fillStyle = "rgba(11,13,16,.7)"; ctx.fillRect(6, 8, ctx.measureText(text).width + 12, 22);
-  ctx.fillStyle = colour; ctx.fillText(text, 12, 23);
+  if (kind === "split") drawSplitLine(line, h);
+  updateTags(kind, line, w);
   drawScaleBar(w, h);
   updateHud();
   updateStatus(visible);
+}
+
+// The image on screen: "lr" (Euclid), "sr" (POLISH) or "split".
+function shownKind() {
+  if (state.spaceHeld) return "lr";
+  if (state.mode === "split") return "split";
+  if (state.mode === "hold") return state.holding ? "lr" : "sr";
+  return state.blinkSr ? "sr" : "lr";
+}
+
+function drawSplitLine(x, h) {
+  const y = h / 2;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 12;
+  ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.fillRect(x - 1, 0, 2, h);
+  ctx.beginPath(); ctx.arc(x, y, 22, 0, 2 * Math.PI);
+  ctx.fillStyle = "rgba(16,20,26,.78)"; ctx.fill();
+  ctx.shadowBlur = 0; ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.stroke();
+  ctx.beginPath(); ctx.lineWidth = 2; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#eef1f5";
+  for (const d of [-1, 1]) { ctx.moveTo(x + 4 * d, y - 5); ctx.lineTo(x + 9 * d, y); ctx.lineTo(x + 4 * d, y + 5); }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// The image names over it: one, or Euclid left and POLISH just right of the split line.
+let tagKey = "";
+function updateTags(kind, line, w) {
+  const a = $("tag-a"), b = $("tag-b");
+  const key = kind === "sr" ? "sr" : "lr";
+  if (key !== tagKey) {
+    tagKey = key;
+    a.className = `tag glass detail-only ${key === "sr" ? "sr" : "euclid"}`;
+    a.innerHTML = key === "sr" ? "POLISH <small>0.05″</small>" : "Euclid <small>0.1″</small>";
+  }
+  b.hidden = kind !== "split";
+  if (kind === "split") {
+    const right = (PHONE.matches ? 68 : 16) + (document.body.classList.contains("sheet-open") && !PHONE.matches ? 312 : 0);
+    b.style.left = `${Math.min(line + 10, w - right - b.offsetWidth)}px`;
+  }
 }
 
 function drawClipped(img, sx, sy, size, xa, xb) {
@@ -843,11 +931,18 @@ function placeholder(blk, sx, sy, size, xa, xb) {
   ctx.restore();
 }
 
+// 10″ (or 1″) bar, bottom right: above the dock on phones, left of the side sheet on desktops.
 function drawScaleBar(w, h) {
   const px = 10 / 0.1 / lrPerScreenPx();            // 10″ on screen
   const len = px > w / 3 ? px / 10 : px, label = px > w / 3 ? "1″" : "10″";
-  ctx.fillStyle = "#e6e8eb"; ctx.fillRect(w - 16 - len, h - 52, len, 3);
-  ctx.font = "12px system-ui"; ctx.textAlign = "right"; ctx.fillText(label, w - 16, h - 58);
+  const dock = $("dock").getBoundingClientRect();
+  const y = dock.top > h / 2 ? dock.top - 16 : h - 52;
+  const x = (document.body.classList.contains("sheet-open") && !PHONE.matches ? $("sheet").getBoundingClientRect().left - 12 : w) - 16;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,.8)"; ctx.shadowBlur = 4;
+  ctx.fillStyle = "#eef1f5"; ctx.fillRect(x - len, y, len, 3);
+  ctx.font = "12px ui-monospace, monospace"; ctx.textAlign = "right"; ctx.fillText(label, x, y - 6);
+  ctx.restore();
 }
 
 // Drop the least recently wanted blocks beyond the cache, here and in the worker.
@@ -900,12 +995,14 @@ function updateHud() {
   $("hud").textContent = text;
 }
 const fmt = (v) => (Number.isFinite(v) ? (Math.abs(v) >= 1000 ? v.toExponential(2) : v.toFixed(1)) : "—");
-const narrow = () => window.innerWidth <= 640;
+const narrow = () => PHONE.matches;
 
 let statusError = "";
 function setStatus(text, isError) {
   if (isError) { statusError = text; console.error(text); }
-  $("status").innerHTML = isError ? `<span class="err">${escapeHtml(text)}</span>` : escapeHtml(text);
+  const el = $("status");
+  if (el.textContent !== text) el.textContent = text;
+  el.classList.toggle("err", !!isError);
 }
 function escapeHtml(s) { return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]); }
 
@@ -914,18 +1011,17 @@ function updateStatus(visible) {
   const waiting = visible.filter((b) => b.state === "queued" || b.state === "fetching").length;
   const srDone = visible.filter((b) => b.state === "done").length;
   const pendingInfer = visible.filter((b) => b.state === "lr").length;
-  const fromServer = visible.filter((b) => b.fromServer).length;
   const ms = modelMs.length ? modelMs.reduce((a, b) => a + b, 0) / modelMs.length : null;
   const deep = state.tile && state.tile.deep;
   const work = visible.length === 0 ? "zoom in to load blocks" : `${srDone}/${visible.length} blocks` +
     (waiting ? ` · fetching ${waiting}` : "") + (pendingInfer ? ` · model queue ${pendingInfer}` : "");
-  if (narrow()) {                                  // phones: the essentials only
-    setStatus(modelReady ? `${releaseLabel()}${deep ? " deep" : ""}${deviceNote ? " · CPU" : ""} · ${work}` : "loading model…");
+  if (narrow()) {                                  // phones: only while something is loading
+    const busy = visible.length === 0 || waiting || pendingInfer;
+    setStatus(!modelReady ? "Loading the model…" : busy ? `${work}${deviceNote ? " · on the CPU" : ""}` : "");
     return;
   }
-  const rel = `${releaseLabel()}${deep ? " deep field (model trained on Wide depth)" : ""}`;
-  const model = modelReady ? `${rel} · ${providerName}${ms ? ` · ${Math.round(ms)} ms/block` : ""}` +
-    (fromServer ? ` · ${fromServer} from the server cache` : "") : "loading model…";
+  const rel = `${releaseLabel()}${deep ? " deep" : ""}`;
+  const model = modelReady ? `${rel} · ${providerName}${ms ? ` · ${Math.round(ms)} ms/block` : ""}` : "Loading the model…";
   setStatus(`${model} · ${work}`);
 }
 
@@ -964,8 +1060,6 @@ function angDist(ra1, dec1, ra2, dec2) {
   const c = Math.sin(dec1 * r) * Math.sin(dec2 * r) + Math.cos(dec1 * r) * Math.cos(dec2 * r) * Math.cos((ra1 - ra2) * r);
   return Math.acos(Math.max(-1, Math.min(1, c))) / r;
 }
-const describe = (ra, dec) => `RA ${ra.toFixed(5)}° Dec ${dec >= 0 ? "+" : ""}${dec.toFixed(5)}° (${sexa(ra, true)} ${sexa(dec, false)})`;
-
 // An object's everyday name ("Andromeda Galaxy" for M 31), if it has one.
 const common = (o) => (o.a || []).find((a) => !/^(M\d|Messier )/.test(a));
 
@@ -995,52 +1089,137 @@ async function coverageAll(ra, dec, r = 0) {
   await Promise.all(Object.keys(RELEASES).map((rel) => loadIndex(rel).catch(() => null)));
   return coverageOf(ra, dec, r);
 }
-// "covered by Euclid DR1", "partly covered by …", "not covered by Euclid DR1, but by Q1 (Release menu)".
-function coverageText(cov, short = false) {
-  const here = cov[state.release], label = releaseLabel();
-  if (here === "all") return `covered by Euclid ${label}`;
-  if (here === "part") return `partly covered by Euclid ${label}`;
-  const others = Object.keys(cov).filter((rel) => rel !== state.release && cov[rel] !== "none")
-    .map((rel) => `${cov[rel] === "part" ? "partly " : ""}by ${RELEASES[rel].label}`);
-  if (here === undefined) return `Euclid ${label} coverage: loading`;
-  if (others.length) return `not covered by Euclid ${label}, but ${others.join(", ")}${short ? "" : " (Release menu)"}`;
-  const all = Object.keys(RELEASES).filter((rel) => rel in cov).map((rel) => RELEASES[rel].label);
-  return `not covered by Euclid${all.length > 1 ? ` (${all.join(" or ")})` : ` ${label}`}`;
-}
 const radiusOf = (o) => (o.s > 0 ? o.s / 120 : 0);     // object size (arcmin, major axis) → radius, degrees
 
-// Name suggestions under the box, from the built-in list, each saying whether
-// Euclid covers it.
-function updateSuggestions() {
-  const text = $("where").value;
-  const list = $("where-list");
-  list.replaceChildren(...(parseQuery(text).kind === "name" ? suggest(objects, text) : []).map((o) => {
-    const opt = new Option(common(o) ? `${o.n} · ${common(o)}` : o.n);
-    if (loadedIndexes[state.release]) opt.label = coverageText(coverageOf(o.ra, o.dec, radiusOf(o)), true);
-    return opt;
-  }));
+// Coverage, said shortly (result rows) or as a badge (the card).
+function covShort(cov) {
+  const here = cov[state.release], label = releaseLabel();
+  if (here === undefined) return { cls: "", text: "" };
+  if (here === "all") return { cls: "all", text: label };
+  if (here === "part") return { cls: "part", text: `Part ${label}` };
+  const other = Object.keys(cov).find((rel) => rel !== state.release && cov[rel] !== "none");
+  return { cls: "", text: other ? `${RELEASES[other].label} only` : "Not in Euclid" };
+}
+function covLong(cov) {
+  const here = cov[state.release], label = releaseLabel();
+  if (here === undefined) return { cls: "", text: "Checking coverage…" };
+  if (here === "all") return { cls: "all", text: `Covered by ${label}` };
+  if (here === "part") return { cls: "part", text: `Partly in ${label}` };
+  const other = Object.keys(cov).some((rel) => rel !== state.release && cov[rel] !== "none");
+  return { cls: "", text: other ? `Not in ${label}` : "Not in Euclid" };
+}
+const covMark = (ra, dec, r) => {
+  if (!loadedIndexes[state.release]) return "";
+  const c = covShort(coverageOf(ra, dec, r));
+  return `<span class="cov ${c.cls}">${c.text}</span>`;
+};
+
+// Recent results, kept in this browser only.
+const RECENT_KEY = "polish.recent";
+function recent() {
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; }
+}
+function remember(item) {
+  const list = [item, ...recent().filter((x) => x.label !== item.label)].slice(0, 4);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* storage off */ }
 }
 
-// Go to a search result on the map, naming it and its coverage in the status line.
+// The list under the box: what the typed text was read as (coordinates, or the
+// built-in names it starts), each with its coverage; recent results and places
+// while the box is empty.
+let results = [], activeRow = -1;
+function renderResults() {
+  const text = $("where").value.trim(), html = [];
+  results = []; activeRow = -1;
+  $("where").removeAttribute("aria-activedescendant");
+  const row = (main, sub, mark, go) => {
+    html.push(`<button type="button" class="row" role="option" id="row${results.length}" data-i="${results.length}">` +
+      `<span class="name"><b>${escapeHtml(main)}</b>${sub ? ` <span class="sub">${escapeHtml(sub)}</span>` : ""}</span>${mark}</button>`);
+    results.push(go);
+  };
+  if (!text) {
+    const rec = recent();
+    if (rec.length) html.push(`<div class="group-title">Recent</div>`);
+    for (const it of rec) row(it.label, "", covMark(it.ra, it.dec, it.r || 0), () => showFound(it.label, it.ra, it.dec, it.fov, it.r || 0));
+    html.push(`<div class="group-title">Places</div><div class="chips">${placesHtml()}</div>`);
+  } else {
+    const q = parseQuery(text);
+    if (q.kind === "coords") row(`${sexa(q.ra, true)} ${sexa(q.dec, false)}`, q.note || "", covMark(q.ra, q.dec, 0), () => onSearch());
+    else if (q.kind === "tile") row(`Tile ${q.tile}`, `x ${q.x}, y ${q.y}`, "", () => onSearch());
+    else if (q.kind === "name") {
+      for (const o of suggest(objects, text, 6)) row(o.n, common(o) || "", covMark(o.ra, o.dec, radiusOf(o)), () => goObject(o));
+      if (!findObject(objects, text)) row(`Look up “${text}”`, "online", "", () => onSearch());
+    } else html.push(`<div class="row muted">${escapeHtml(q.message)}</div>`);
+  }
+  $("results").innerHTML = html.join("");
+}
+const placesHtml = () => PRESETS.map(([name], i) => `<button type="button" class="chip" data-place="${i}">${escapeHtml(name)}</button>`).join("");
+
+function setActiveRow(k) {
+  const rows = $("results").querySelectorAll(".row[data-i]");
+  if (!rows.length) return;
+  activeRow = (k + rows.length) % rows.length;
+  rows.forEach((r, i) => r.classList.toggle("active", i === activeRow));
+  rows[activeRow].scrollIntoView({ block: "nearest" });
+  $("where").setAttribute("aria-activedescendant", rows[activeRow].id);
+}
+
+function openFinder() {
+  $("finder").classList.add("open");
+  document.body.classList.add("finding");
+  $("where").setAttribute("aria-expanded", "true");
+  if (PHONE.matches) closeSheet();
+  renderResults();
+}
+function closeFinder() {
+  $("finder").classList.remove("open");
+  document.body.classList.remove("finding");
+  $("where").setAttribute("aria-expanded", "false");
+  if (document.activeElement === $("where")) $("where").blur();
+}
+
+function goObject(o) {
+  $("where").value = o.n;
+  showFound(common(o) ? `${o.n} · ${common(o)}` : o.n, o.ra, o.dec, fovFor(o.s), radiusOf(o));
+}
+
+async function goPreset(i) {
+  let [name, ra, dec, fov, release] = PRESETS[i];
+  closeFinder();
+  if (PHONE.matches) closeSheet();
+  await setRelease(release, { keepView: false });
+  if (release === "dr1" && ra === 0 && dec === 0) [ra, dec] = medianTile();
+  found = null;
+  if (fov <= 0.1) { found = { label: name, ra, dec, r: 0 }; remember({ label: name, ra, dec, fov, r: 0 }); }
+  enterMap(ra, dec, fov);
+}
+
+// Go to a search result on the map; the card names it with its coverage.
 function showFound(label, ra, dec, fov, r = 0) {
+  closeFinder();
+  remember({ label, ra, dec, fov, r });
   found = { label, ra, dec, r };
+  cardNote = "";
   enterMap(ra, dec, fov);
   const mine = found;
-  coverageAll(ra, dec, r).then((cov) => { if (found === mine) { mine.cov = cov; updateMapStatus(); } });
+  coverageAll(ra, dec, r).then((cov) => { if (found === mine) { mine.cov = cov; renderCard(); } });
 }
 
 async function onSearch(ev) {
-  ev.preventDefault();
+  if (ev) ev.preventDefault();
+  if (ev && activeRow >= 0 && results[activeRow]) { results[activeRow](); return; }
   statusError = "";
-  found = null;
   const text = $("where").value.trim();
   const q = parseQuery(text);
   try {
-    if (q.kind === "error") { setStatus(`${q.message}. Examples: M 51 · NGC 1300 · 150.1 2.2 · 10:00:28.6 +02:12:21 · RA 10h00m28s Dec 2°12′`, true); return; }
+    if (q.kind === "error") { renderResults(); return; }
+    closeFinder();
+    found = null;
     if (q.kind === "name") {
       const local = findObject(objects, text);
-      if (local) { showFound(common(local) ? `${local.n} (${common(local)})` : local.n, local.ra, local.dec, fovFor(local.s), radiusOf(local)); return; }
+      if (local) { goObject(local); return; }
       setStatus(`Looking up "${text}"…`);
+      noteCard(`Looking up “${escapeHtml(text)}”…`);
       let hit = null, failed = null;
       try { hit = await sesame(text); } catch (e) { failed = e; }
       if (hit) {                                   // "Betelgeuse (* alf Ori)": what was typed, then SIMBAD's name
@@ -1049,9 +1228,8 @@ async function onSearch(ev) {
         return;
       }
       const near = suggest(objects, text, 1)[0];
-      if (near) { showFound(near.n, near.ra, near.dec, fovFor(near.s), radiusOf(near)); return; }
-      setStatus(failed ? `The name service is not answering; try coordinates or a Messier/NGC name from the list`
-                       : `No object called "${text}"`, true);
+      if (near) { goObject(near); return; }
+      noteCard(failed ? "The name service is not answering; try coordinates" : `No object called “${escapeHtml(text)}”`);
       return;
     }
     if (q.kind === "tile") {
@@ -1059,8 +1237,8 @@ async function onSearch(ev) {
       await openTile(q.tile); state.cx = q.x; state.cy = q.y; saveHash(); schedule();
       return;
     }
-    const label = `${q.note ? q.note + " → " : ""}${describe(q.ra, q.dec)}`;
-    if (await enterDetail(q.ra, q.dec, Math.max(state.zoom, 1))) return;
+    const label = q.note || `${sexa(q.ra, true)} ${sexa(q.dec, false)}`;
+    if (await enterDetail(q.ra, q.dec, Math.max(state.zoom, 1))) { remember({ label, ra: q.ra, dec: q.dec, fov: 0.2, r: 0 }); return; }
     showFound(label, q.ra, q.dec, 0.2);
   } catch (e) { setStatus(String(e.message || e), true); }
 }
@@ -1094,60 +1272,141 @@ function anchorZoom(z, sx, sy) {
   state.cx += x - x2; state.cy += y - y2;
 }
 
+// Segmented controls: mark the button whose data-<attr> is `value`.
+function syncSeg(id, attr, value) {
+  for (const b of $(id).querySelectorAll(`[data-${attr}]`)) {
+    const on = b.dataset[attr] === value;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  }
+}
+let balance = "colour";                   // the colour balance kept while a single band shows
+function syncDisplay() {
+  const band = state.colour === "colour" || state.colour === "ab" ? "colour" : state.colour;
+  if (band === "colour") balance = state.colour;
+  syncSeg("bands", "band", band);
+  syncSeg("balance", "balance", balance);
+  $("balance").querySelectorAll("button").forEach((b) => { b.disabled = band !== "colour"; });
+  const e = Math.floor(Math.log10(state.white)), m = Math.round(state.white / 10 ** e);
+  $("white-label").textContent = `white ${m}·10${[..."" + e].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]).join("")} e⁻`;
+}
+
+// The search box lives on the map: from the POLISH view, go there first.
+function findFromAnywhere() {
+  if (state.view === "detail" && state.tile) {            // a little wider than the switch-over zoom
+    const [ra, dec] = pix2world(state.tile.wcs, state.cx, state.cy);
+    enterMap(ra, dec, (4 * canvas.clientWidth * SR_ARCSEC) / state.zoom / 3600);
+  }
+  $("where").focus();
+}
+
+function openSheet() {
+  document.body.classList.add("sheet-open");
+  if (PHONE.matches) closeFinder(); else try { localStorage.setItem("polish.sheet", "1"); } catch { /* storage off */ }
+  schedule();
+}
+function closeSheet() {
+  if (!document.body.classList.contains("sheet-open")) return;
+  document.body.classList.remove("sheet-open");
+  if (!PHONE.matches) try { localStorage.setItem("polish.sheet", "0"); } catch { /* storage off */ }
+  schedule();
+}
+
 function bindUi() {
-  // Phones: short release names, so the header stays one row.
-  const releaseNames = () => {
-    for (const o of $("release").options) {
-      o.dataset.long = o.dataset.long || o.text;
-      o.text = narrow() ? RELEASES[o.value].label : o.dataset.long;
-    }
-  };
-  releaseNames();
-  window.addEventListener("resize", releaseNames);
-  PRESETS.forEach(([name], i) => $("presets").add(new Option(name, String(i))));
-  $("presets").addEventListener("change", async (e) => {
-    if (!e.target.value) return;
-    let [, ra, dec, fov, release] = PRESETS[+e.target.value];
-    e.target.value = "";
-    await setRelease(release, { keepView: false });
-    if (release === "dr1" && ra === 0 && dec === 0) [ra, dec] = medianTile();
-    enterMap(ra, dec, fov);
+  $("places").innerHTML = placesHtml();
+  document.addEventListener("click", (e) => {
+    const place = e.target.closest("[data-place]");
+    if (place) goPreset(+place.dataset.place);
   });
-  $("release").addEventListener("change", (e) => {
-    setRelease(e.target.value).catch((err) => setStatus(String(err.message || err), true));
+  $("release").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-release]");
+    if (b) setRelease(b.dataset.release).catch((err) => setStatus(String(err.message || err), true));
   });
   $("tomap").addEventListener("click", detailToMap);
-  $("enter").addEventListener("click", () => {
-    if (!map.al) return;
-    const [ra, dec] = mapCentre();
-    enterDetail(ra, dec, Math.max(ENTER_ZOOM, mapZoom()));
+  $("find").addEventListener("click", findFromAnywhere);
+  $("card").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act]");
+    if (!b) return;
+    if (b.dataset.act === "enter-found" && found) enterDetail(found.ra, found.dec, ENTER_ZOOM);
+    else if (b.dataset.act === "enter-here" && map.al) enterDetail(...mapCentre(), Math.max(ENTER_ZOOM, mapZoom()));
+    else if (b.dataset.act === "switch") setRelease(b.dataset.rel).catch((err) => setStatus(String(err.message || err), true));
+    else if (b.dataset.act === "clear") { found = null; renderCard(); }
   });
+
+  // Search: the list opens with the box; every release's tile index loads then,
+  // so each row can say which release covers it.
   $("search").addEventListener("submit", onSearch);
-  // Every release's tile index, so suggestions can say which release covers them.
-  $("where").addEventListener("focus", () => {
-    for (const rel of Object.keys(RELEASES)) loadIndex(rel).then(updateSuggestions, () => {});
-  }, { once: true });
-  $("where").addEventListener("input", (e) => {
-    updateSuggestions();
-    // Picking a suggestion goes there at once.
-    if (e.inputType === "insertReplacementText" || e.inputType === undefined) $("search").requestSubmit();
+  const where = $("where");
+  where.addEventListener("focus", () => {
+    openFinder();
+    for (const rel of Object.keys(RELEASES)) loadIndex(rel).then(() => { if ($("finder").classList.contains("open")) renderResults(); }, () => {});
   });
+  where.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== where) closeFinder(); }, 0));
+  where.addEventListener("input", renderResults);
+  where.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); setActiveRow(activeRow + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActiveRow(activeRow - 1); }
+    else if (e.key === "Escape") closeFinder();
+  });
+  // Clicks in the list keep the focus in the box (no blur-close before the click lands).
+  $("results").addEventListener("pointerdown", (e) => e.preventDefault());
+  $("results").addEventListener("click", (e) => {
+    const r = e.target.closest(".row[data-i]");
+    if (r && results[+r.dataset.i]) results[+r.dataset.i]();
+  });
+  $("cancel").addEventListener("click", closeFinder);
+
   document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode)));
-  $("colour").value = state.colour;              // not a value the browser restored
-  $("white").value = "0";
-  $("colour").addEventListener("change", (e) => { state.colour = e.target.value; schedule(); });
+  $("bands").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-band]");
+    if (!b) return;
+    state.colour = b.dataset.band === "colour" ? balance : b.dataset.band;
+    syncDisplay(); schedule();
+  });
+  $("balance").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-balance]");
+    if (!b || b.disabled) return;
+    state.colour = balance = b.dataset.balance;
+    syncDisplay(); schedule();
+  });
   // White level 300 → 3·10⁵ e⁻ (VIS-equivalent per LR pixel): bright nearby galaxies
   // need the top decade to keep their cores unclipped.
-  const white = () => { state.white = Math.round(300 * Math.pow(10, 3 * (100 - +$("white").value) / 100)); schedule(); };
+  $("white").value = "0";                         // not a value the browser restored
+  const white = () => { state.white = Math.round(300 * Math.pow(10, 3 * (100 - +$("white").value) / 100)); syncDisplay(); schedule(); };
   $("white").addEventListener("input", white); white();
-  $("info").addEventListener("click", () => { $("about").classList.toggle("show"); $("controls").classList.remove("show"); });
-  $("about").addEventListener("click", (e) => { if (e.target.id === "about-close") $("about").classList.remove("show"); });
-  $("more").addEventListener("click", () => { $("controls").classList.toggle("show"); $("about").classList.remove("show"); });
+  $("sheet").addEventListener("change", (e) => {
+    if (e.target.dataset.layer) setLayer(e.target.dataset.layer, e.target.checked);
+  });
+
+  document.querySelectorAll(".open-sheet").forEach((b) => b.addEventListener("click", () => {
+    if (document.body.classList.contains("sheet-open")) closeSheet(); else openSheet();
+  }));
+  $("sheet-done").addEventListener("click", closeSheet);
+  $("info").addEventListener("click", () => { $("about").hidden = !$("about").hidden; if (PHONE.matches) closeSheet(); });
+  $("about-close").addEventListener("click", () => { $("about").hidden = true; });
+  // Phones: a touch on the image closes the sheets over it.
+  $("stage").addEventListener("pointerdown", () => {
+    if (PHONE.matches) closeSheet();
+    $("about").hidden = true;
+  }, { capture: true });
+  const zoomBy = (f) => {
+    if (state.view === "detail") setZoom(state.zoom * f);
+    else if (map.al) map.al.setFoV(map.al.getFov()[0] / f);
+  };
+  $("zoom-in").addEventListener("click", () => zoomBy(2));
+  $("zoom-out").addEventListener("click", () => zoomBy(0.5));
 
   // Pointers: one drags the view; two pinch-zoom and pan around their midpoint;
-  // a double tap zooms in ×2 there.
+  // a double tap zooms in ×2 there. Split: a drag that starts on the line moves
+  // the line. Hold: Euclid shows while a pointer is down. Blink: a tap pauses.
   const pointers = new Map();
-  let drag = null, pinch = null, lastTap = null, tapZoomed = -1e9;
+  let drag = null, pinch = null, lastTap = null, tapZoomed = -1e9, splitDrag = false, tapTimer = null;
+  const nearSplit = (x) => state.mode === "split" && !state.spaceHeld && Math.abs(x - state.split * canvas.clientWidth) < 28;
+  const moveSplit = (x) => { state.split = Math.max(0.02, Math.min(0.98, x / Math.max(1, canvas.clientWidth))); };
+  const setHolding = () => {
+    const h = state.mode === "hold" && pointers.size > 0;
+    if (h !== state.holding) { state.holding = h; schedule(); }
+  };
   // Event position in canvas CSS pixels (clientX/Y against the canvas box:
   // offsetX/Y is unreliable across browsers and with page zoom).
   const pos = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -1160,16 +1419,23 @@ function bindUi() {
   canvas.addEventListener("pointerdown", (e) => {
     try { canvas.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
     pointers.set(e.pointerId, pos(e));
+    setHolding();
+    if (pointers.size === 1 && nearSplit(pos(e)[0])) { splitDrag = true; drag = null; return; }
     if (pointers.size === 2) {                     // second finger: from drag to pinch
       drag = null;
+      splitDrag = false;
       const g = pinchGeom();
       pinch = { ...g, zoom: state.zoom, anchor: fromScreen(g.mx, g.my) };
     } else if (pointers.size === 1) startDrag(...pos(e));
     canvas.classList.add("dragging");
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (e.pointerType === "mouse") state.hover = pos(e);
+    if (e.pointerType === "mouse") {
+      state.hover = pos(e);
+      canvas.classList.toggle("near-split", splitDrag || nearSplit(pos(e)[0]));
+    }
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pos(e));
+    if (splitDrag) { moveSplit(pos(e)[0]); schedule(); return; }
     if (pinch && pointers.size === 2) {
       const g = pinchGeom();
       const z = pinch.zoom * g.d / Math.max(1, pinch.d);
@@ -1188,6 +1454,8 @@ function bindUi() {
   const pointerEnd = (e) => {
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
+    setHolding();
+    if (splitDrag) { splitDrag = false; return; }
     if (pinch) {
       pinch = null;
       endGesture();
@@ -1197,13 +1465,19 @@ function bindUi() {
     }
     if (drag) {
       if (drag.moved) endGesture();
-      else if (e.pointerType !== "mouse") {        // a tap: two within 300 ms zoom in
-        const now = performance.now(), [x, y] = pos(e);
-        if (lastTap && now - lastTap.t < 300 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
-          setZoom(state.zoom * 2, ...pos(e));
-          lastTap = null;
-          tapZoomed = now;
-        } else lastTap = { t: now, x, y };
+      else {
+        // Blink: a tap (or click) pauses or resumes, once it is clear it is not a double tap.
+        clearTimeout(tapTimer);
+        if (state.mode === "blink") tapTimer = setTimeout(toggleBlinkPause, 320);
+        if (e.pointerType !== "mouse") {           // a tap: two within 300 ms zoom in
+          const now = performance.now(), [x, y] = pos(e);
+          if (lastTap && now - lastTap.t < 300 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
+            clearTimeout(tapTimer);
+            setZoom(state.zoom * 2, ...pos(e));
+            lastTap = null;
+            tapZoomed = now;
+          } else lastTap = { t: now, x, y };
+        }
       }
     }
     drag = null;
@@ -1213,6 +1487,7 @@ function bindUi() {
   canvas.addEventListener("pointercancel", pointerEnd);
   // Mouse double-click; some phones also send one after a double tap, already handled.
   canvas.addEventListener("dblclick", (e) => {
+    clearTimeout(tapTimer);
     if (performance.now() - tapZoomed > 600) setZoom(state.zoom * 2, ...pos(e));
   });
   canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { state.hover = null; schedule(); } });
@@ -1220,33 +1495,63 @@ function bindUi() {
     e.preventDefault();
     setZoom(state.zoom * Math.pow(2, -wheelPx(e) / WHEEL_RATE), ...pos(e));
   }, { passive: false });
+  // Keys: / search, 1–3 compare modes (B blink), Space holds Euclid, +/− zoom, Esc closes.
+  const spaceUp = () => { if (state.spaceHeld) { state.spaceHeld = false; schedule(); } };
   window.addEventListener("keydown", (e) => {
-    if (e.target.tagName === "INPUT" || state.view !== "detail") return;
-    if (e.key === "1" || e.key === "b" || e.key === "B") setMode("blink");
-    else if (e.key === "2") setMode("lr");
-    else if (e.key === "3") setMode("sr");
+    if (e.key === "Escape") { closeFinder(); closeSheet(); $("about").hidden = true; return; }
+    if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "/") { e.preventDefault(); findFromAnywhere(); return; }
+    if (state.view !== "detail") return;
+    if (e.key === "1") setMode("split");
+    else if (e.key === "2") setMode("hold");
+    else if (e.key === "3" || e.key === "b" || e.key === "B") setMode("blink");
+    else if (e.key === " ") { e.preventDefault(); if (!state.spaceHeld) { state.spaceHeld = true; schedule(); } }
     else if (e.key === "+" || e.key === "=") setZoom(state.zoom * 2);
     else if (e.key === "-") setZoom(state.zoom / 2);
   });
+  window.addEventListener("keyup", (e) => { if (e.key === " ") spaceUp(); });
+  window.addEventListener("blur", spaceUp);
   window.addEventListener("resize", schedule);
 }
 
-let blinkTimer = null;
+let blinkTimer = null, hintTimer = null;
 function setMode(mode) {
+  if (!MODES.includes(mode)) mode = "blink";
   state.mode = mode;
+  state.holding = false;
+  state.blinkPaused = false;
   clearInterval(blinkTimer);
   blinkTimer = null;
   if (mode === "blink") {
     state.blinkSr = true;               // start on POLISH
     blinkTimer = setInterval(() => {
-      if (state.view !== "detail" || document.hidden) return;
+      if (state.view !== "detail" || document.hidden || state.blinkPaused) return;
       state.blinkSr = !state.blinkSr;
       schedule();
     }, BLINK_MS);
   }
-  if (state.view === "detail") ensureModel();
-  document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+  try { localStorage.setItem("polish.mode", mode); } catch { /* storage off */ }
+  if (state.view === "detail") { ensureModel(); showHint(); }
+  syncSeg("dock", "mode", mode);
   schedule();
+}
+
+function toggleBlinkPause() {
+  if (state.mode !== "blink") return;
+  state.blinkPaused = !state.blinkPaused;
+  showHint();
+  schedule();
+}
+
+// What the gesture of the current mode is, shown for a few seconds (and while blink is paused).
+function showHint() {
+  const touch = matchMedia("(pointer: coarse)").matches, el = $("hint");
+  el.textContent = state.mode === "split" ? "Drag the line"
+    : state.mode === "hold" ? (touch ? "Touch the image to see Euclid" : "Hold the mouse button or Space to see Euclid")
+    : state.blinkPaused ? `Paused · ${touch ? "tap" : "click"} to resume` : `${touch ? "Tap" : "Click"} to pause`;
+  el.classList.remove("fade");
+  clearTimeout(hintTimer);
+  if (!state.blinkPaused) hintTimer = setTimeout(() => el.classList.add("fade"), 3500);
 }
 
 // A representative point of the current index: the median tile centre.
@@ -1258,11 +1563,16 @@ function medianTile() {
 
 async function main() {
   bindUi();
-  setMode(state.mode);                  // starts the blink
+  let saved = null;
+  try { saved = localStorage.getItem("polish.mode"); } catch { /* storage off */ }
+  setMode(MODES.includes(saved) ? saved : REDUCED_MOTION ? "split" : state.mode);     // starts the blink
+  let sheetPref = null;
+  try { sheetPref = localStorage.getItem("polish.sheet"); } catch { /* storage off */ }
+  if (!PHONE.matches && (sheetPref ? sheetPref === "1" : window.innerWidth >= 1280)) document.body.classList.add("sheet-open");
   setView("map");
   const hash = new URLSearchParams(location.hash.slice(1));
   state.release = RELEASES[hash.get("rel")] ? hash.get("rel") : HOME[4];
-  $("release").value = state.release;
+  syncSeg("release", "release", state.release);
   index = await loadIndex(state.release);
   const hasPos = hash.has("ra") && Number.isFinite(+hash.get("ra")) && Number.isFinite(+hash.get("dec"));
   const [ra, dec] = hasPos ? [+hash.get("ra"), +hash.get("dec")] : [HOME[1], HOME[2]];
