@@ -974,6 +974,7 @@ function draw() {
   }
   if (kind === "split") drawSplitLine(line, h);
   updateTags(kind, line);
+  syncPeek();
   if (state.pin) drawPin();
   updateOrient();
   updateStatus(visible);
@@ -1563,6 +1564,16 @@ function bindUi() {
     if (e.button !== 2) clearPin();
   }, { capture: true });
   bindPin();
+  // Hold mode: the round button at the bottom shows Euclid while pressed (the image pans).
+  const peek = $("peek");
+  peek.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    try { peek.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
+    setPeek(true);
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) peek.addEventListener(type, () => setPeek(false));
+  peek.addEventListener("contextmenu", (e) => e.preventDefault());
   window.addEventListener("resize", measureLayout);
   const zoomBy = (f) => {
     if (state.view === "detail") setZoom(state.zoom * f);
@@ -1578,10 +1589,6 @@ function bindUi() {
   let drag = null, pinch = null, lastTap = null, tapZoomed = -1e9, splitDrag = false, tapTimer = null;
   const nearSplit = (x) => state.mode === "split" && !state.spaceHeld && Math.abs(x - state.split * canvas.clientWidth) < 28;
   const moveSplit = (x) => { state.split = Math.max(0.02, Math.min(0.98, x / Math.max(1, canvas.clientWidth))); };
-  const setHolding = () => {
-    const h = state.mode === "hold" && pointers.size > 0;
-    if (h !== state.holding) { state.holding = h; schedule(); }
-  };
   // Event position in canvas CSS pixels (clientX/Y against the canvas box:
   // offsetX/Y is unreliable across browsers and with page zoom).
   const pos = (e) => [e.clientX - layout.left, e.clientY - layout.top];      // canvas rect: measureLayout()
@@ -1595,7 +1602,6 @@ function bindUi() {
     if (e.button !== 0) return;                     // right (and middle) button: the pin, not a drag
     try { canvas.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
     pointers.set(e.pointerId, pos(e));
-    setHolding();
     if (pointers.size === 1 && nearSplit(pos(e)[0])) { splitDrag = true; drag = null; return; }
     if (pointers.size === 2) {                     // second finger: from drag to pinch
       drag = null;
@@ -1627,7 +1633,6 @@ function bindUi() {
   const pointerEnd = (e) => {
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
-    setHolding();
     if (splitDrag) { splitDrag = false; return; }
     if (pinch) {
       pinch = null;
@@ -1693,6 +1698,7 @@ function setMode(mode) {
   if (!MODES.includes(mode)) mode = "blink";
   state.mode = mode;
   state.holding = false;
+  document.body.classList.toggle("hold-mode", mode === "hold");
   state.blinkPaused = false;
   clearInterval(blinkTimer);
   blinkTimer = null;
@@ -1710,6 +1716,19 @@ function setMode(mode) {
   schedule();
 }
 
+function setPeek(on) {
+  if (on !== state.holding) { state.holding = on; schedule(); }
+}
+// The button shows what is on screen: Euclid while it (or Space) is held.
+let peekShown = null;
+function syncPeek() {
+  const on = state.holding || state.spaceHeld;
+  if (on === peekShown) return;
+  peekShown = on;
+  $("peek").classList.toggle("on", on);
+  $("peek").firstElementChild.textContent = on ? "Euclid" : "Hold";
+}
+
 function toggleBlinkPause() {
   if (state.mode !== "blink") return;
   state.blinkPaused = !state.blinkPaused;
@@ -1721,7 +1740,7 @@ function toggleBlinkPause() {
 function showHint() {
   const touch = matchMedia("(pointer: coarse)").matches, el = $("hint");
   el.textContent = state.mode === "split" ? "Drag the line"
-    : state.mode === "hold" ? (touch ? "Touch the image to see Euclid" : "Hold the mouse button or Space to see Euclid")
+    : state.mode === "hold" ? (touch ? "Hold the button to see Euclid" : "Hold the button or Space to see Euclid")
     : state.blinkPaused ? `Paused · ${touch ? "tap" : "click"} to resume` : `${touch ? "Tap" : "Click"} to pause`;
   el.classList.remove("fade");
   clearTimeout(hintTimer);

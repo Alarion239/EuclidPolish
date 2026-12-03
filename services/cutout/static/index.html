@@ -140,6 +140,12 @@
   .pin-row:hover { background: var(--fill); }
   #pin-dot { position: fixed; z-index: 44; left: 0; top: 0; width: 14px; height: 14px; border-radius: 50%; box-sizing: border-box;
     border: 1.5px solid #f2c14e; box-shadow: 0 0 3px rgba(0,0,0,.9); pointer-events: none; }
+  /* Hold mode: press to see Euclid */
+  #peek { position: fixed; z-index: 30; width: 72px; height: 72px; border-radius: 50%; display: none; place-items: center;
+    border: 3px solid var(--sr); color: var(--sr); font-size: 14px; font-weight: 600; touch-action: none;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  body.detail-mode.hold-mode #peek { display: grid; }
+  #peek.on { border-color: var(--euclid); color: var(--euclid); }
   #zoom { position: fixed; z-index: 20; display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; }
   #zoom button { width: 40px; height: 40px; font-size: 20px; color: var(--text); }
   #zoom button + button { border-top: 1px solid var(--edge); }
@@ -201,6 +207,9 @@
     body.sheet-open #tools { right: calc(var(--gap) + var(--sheet-w) + 12px); }
     .tag { top: 84px; }
     #hint { bottom: 22px; left: 50%; transform: translateX(-50%); }
+    body.hold-mode #hint { bottom: calc(var(--gap) + 84px); }
+    #peek { bottom: var(--gap); left: 50%; transform: translateX(-50%); }
+    body.sheet-open #peek, body.sheet-open #hint { left: calc((100vw - var(--sheet-w) - 12px) / 2); }
     #status { right: var(--gap); bottom: var(--gap); }
     body.detail-mode #status { right: auto; left: var(--gap); }
     #orient { left: var(--gap); bottom: var(--gap); }
@@ -229,7 +238,9 @@
     #tools { top: calc(10px + var(--sat)); right: calc(12px + var(--sar)); }
     body.map-mode #tools { top: calc(10px + var(--sat)); }
     .tag { top: calc(16px + var(--sat)); }
-    #hint { left: calc(16px + var(--sal)); bottom: calc(96px + var(--sab)); }
+    #hint { left: calc(16px + var(--sal)); bottom: calc(140px + var(--sab)); }
+    body.hold-mode #hint { bottom: calc(190px + var(--sab)); }
+    #peek { width: 84px; height: 84px; right: calc(16px + var(--sar)); bottom: calc(92px + var(--sab)); }
     #status { left: calc(12px + var(--sal)); top: calc(56px + var(--sat)); }
     body.map-mode #status:not(.err) { display: none; }
     #zoom, .desk-only { display: none !important; }
@@ -289,6 +300,7 @@
 <span id="tag-a" class="tag glass detail-only"></span>
 <span id="tag-b" class="tag glass sr detail-only" hidden>POLISH <small>0.05″</small></span>
 <div id="hint" class="glass detail-only fade"></div>
+<button id="peek" class="glass" aria-label="Hold to see Euclid"><span>Hold</span></button>
 <div id="status" class="glass">Loading…</div>
 <div id="orient" class="glass" hidden>
   <svg id="progress" width="22" height="22" viewBox="-11 -11 22 22" hidden aria-label="Super-resolving">
