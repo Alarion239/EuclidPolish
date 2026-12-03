@@ -1448,7 +1448,7 @@ function renderSed() {
   // Hovering empty sky (no 5σ VIS peak, nothing ≥5σ in any band): no card, no noise plot.
   const none = s && sedEmpty(s);
   $("sed-hint").textContent = (s && !none) || (sed.want && sed.want.pinned) ? "" :
-    narrow() ? "Touch and hold a source for its spectrum" : "Point at a source for its spectrum";
+    narrow() ? "Hold a source for its spectrum" : "Point at a source for its spectrum";
   if (!s || none) { el.hidden = true; el.classList.remove("stale"); return; }
   el.hidden = false;
   el.classList.remove("none");
