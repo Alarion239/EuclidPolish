@@ -273,7 +273,7 @@ function setView(view) {
   document.body.classList.toggle("detail-mode", view === "detail");
   if (view === "detail") { closeFinder(); showHint(); }
   renderCard();
-  schedule();
+  requestAnimationFrame(measureLayout);
 }
 
 // Switch to the POLISH view at (ra, dec); stays on the map outside Q1 coverage.
@@ -301,10 +301,13 @@ function enterMap(ra, dec, fov) {
   updateMapStatus();
 }
 
-function detailToMap() {
+// Back to the map at the view centre. The map is opened at most at the switch-back
+// zoom (EXIT_ZOOM): at the view's own zoom it would be past ENTER_ZOOM and switch
+// straight back here. `widen` zooms further out (the map button: some context).
+function detailToMap(widen = 1) {
   if (!state.tile) { enterMap(HOME[1], HOME[2], HOME[3]); return; }
   const [ra, dec] = pix2world(state.tile.wcs, state.cx, state.cy);
-  enterMap(ra, dec, (canvas.clientWidth * SR_ARCSEC) / state.zoom / 3600);
+  enterMap(ra, dec, (widen * canvas.clientWidth * SR_ARCSEC) / Math.min(state.zoom, EXIT_ZOOM) / 3600);
 }
 
 // Map zoom expressed as the POLISH view's zoom (screen px per 0.05″ SR pixel).
@@ -817,8 +820,26 @@ function schedule() {
   requestAnimationFrame(() => { drawScheduled = false; draw(); });
 }
 
+// Where the floating controls are, read once per layout change, never while drawing:
+// a layout read in a frame after a style write forces a synchronous reflow.
+const layout = { w: 0, h: 0, left: 0, top: 0, dockTop: Infinity, freeRight: 0 };
+function measureLayout() {
+  const r = canvas.getBoundingClientRect();
+  layout.w = canvas.clientWidth; layout.h = canvas.clientHeight; layout.left = r.left; layout.top = r.top;
+  const dock = $("dock").getBoundingClientRect();
+  layout.dockTop = dock.height ? dock.top - r.top : Infinity;
+  const sheetOpen = document.body.classList.contains("sheet-open") && !PHONE.matches;
+  layout.freeRight = sheetOpen ? $("sheet").getBoundingClientRect().left - r.left - 12 : layout.w;
+  tagWidths.a = $("tag-a").offsetWidth; tagWidths.b = $("tag-b").offsetWidth;
+  schedule();
+}
+const tagWidths = { a: 0, b: 0 };
+// Device pixels per CSS pixel, at most 2: phones are 3×, and a 3× full-screen canvas is
+// 2.25× the pixels to fill per frame for no visible gain (SR pixels are ≥ 1 CSS px).
+const DPR_MAX = 2;
+
 function draw() {
-  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  const dpr = Math.min(DPR_MAX, window.devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
   }
@@ -863,7 +884,7 @@ function draw() {
     }
   }
   if (kind === "split") drawSplitLine(line, h);
-  updateTags(kind, line, w);
+  updateTags(kind, line);
   drawScaleBar(w, h);
   updateHud();
   updateStatus(visible);
@@ -891,29 +912,30 @@ function drawSplitLine(x, h) {
   ctx.restore();
 }
 
-// The image names over it: one, or Euclid left and POLISH just right of the split line.
+// The image names over it: one, or Euclid just left and POLISH just right of the
+// split line; near an edge the name on the narrow side slides off the screen
+// with its half instead of running into the other.
 let tagKey = "";
-function updateTags(kind, line, w) {
+function updateTags(kind, line) {
   const a = $("tag-a"), b = $("tag-b");
   const key = kind === "sr" ? "sr" : "lr";
   if (key !== tagKey) {
     tagKey = key;
     a.className = `tag glass detail-only ${key === "sr" ? "sr" : "euclid"}`;
     a.innerHTML = key === "sr" ? "POLISH <small>0.05″</small>" : "Euclid <small>0.1″</small>";
+    tagWidths.a = a.offsetWidth;
   }
-  b.hidden = kind !== "split";
-  if (kind === "split") {
-    const right = (PHONE.matches ? 68 : 16) + (document.body.classList.contains("sheet-open") && !PHONE.matches ? 312 : 0);
-    b.style.left = `${Math.min(line + 10, w - right - b.offsetWidth)}px`;
-  }
+  const split = kind === "split";
+  if (b.hidden === split) { b.hidden = !split; if (split) tagWidths.b = b.offsetWidth; }
+  a.style.transform = split ? `translateX(${Math.min(0, line - 10 - tagWidths.a - 16)}px)` : "";
+  if (split) b.style.transform = `translateX(${line + 10}px)`;
 }
 
 function drawClipped(img, sx, sy, size, xa, xb) {
   if (!img || xb <= xa || sx >= xb || sx + size <= xa) return;
-  ctx.save();
-  ctx.beginPath(); ctx.rect(Math.max(xa, sx), sy, Math.min(xb, sx + size) - Math.max(xa, sx), size); ctx.clip();
-  ctx.drawImage(img, sx, sy, size, size);
-  ctx.restore();
+  if (sx >= xa && sx + size <= xb) { ctx.drawImage(img, sx, sy, size, size); return; }
+  const x0 = Math.max(xa, sx), x1 = Math.min(xb, sx + size), k = img.width / size;
+  ctx.drawImage(img, (x0 - sx) * k, 0, (x1 - x0) * k, img.height, x0, sy, x1 - x0, size);
 }
 
 function placeholder(blk, sx, sy, size, xa, xb) {
@@ -935,9 +957,8 @@ function placeholder(blk, sx, sy, size, xa, xb) {
 function drawScaleBar(w, h) {
   const px = 10 / 0.1 / lrPerScreenPx();            // 10″ on screen
   const len = px > w / 3 ? px / 10 : px, label = px > w / 3 ? "1″" : "10″";
-  const dock = $("dock").getBoundingClientRect();
-  const y = dock.top > h / 2 ? dock.top - 16 : h - 52;
-  const x = (document.body.classList.contains("sheet-open") && !PHONE.matches ? $("sheet").getBoundingClientRect().left - 12 : w) - 16;
+  const y = layout.dockTop > h / 2 ? layout.dockTop - 16 : h - 52;
+  const x = Math.min(w, layout.freeRight || w) - 16;
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,.8)"; ctx.shadowBlur = 4;
   ctx.fillStyle = "#eef1f5"; ctx.fillRect(x - len, y, len, 3);
@@ -987,12 +1008,12 @@ function updateHud() {
   if (!state.tile) { $("hud").textContent = ""; return; }
   const [x, y] = state.hover ? fromScreen(...state.hover) : [state.cx, state.cy];
   const [ra, dec] = pix2world(state.tile.wcs, x, y);
-  if (narrow()) { $("hud").textContent = `${sexagesimal(ra, true)} ${sexagesimal(dec, false)}`; return; }
+  if (narrow()) return;                           // no readout on phones
   let text = `RA ${ra.toFixed(5)}  Dec ${dec.toFixed(5)}   ${sexagesimal(ra, true)} ${sexagesimal(dec, false)}\n` +
     `${releaseLabel()} tile ${state.tile.id}${state.tile.dataset ? ` (${state.tile.dataset})` : ""}  x ${x.toFixed(1)}  y ${y.toFixed(1)}`;
   const s = state.hover && sampleAt(x, y);
   if (s) text += `\nVIS  Euclid ${fmt(s.lr)} e⁻/px   POLISH ${s.sr == null ? "…" : fmt(s.sr * 4)} e⁻/(0.1″)²`;
-  $("hud").textContent = text;
+  if ($("hud").textContent !== text) $("hud").textContent = text;
 }
 const fmt = (v) => (Number.isFinite(v) ? (Math.abs(v) >= 1000 ? v.toExponential(2) : v.toFixed(1)) : "—");
 const narrow = () => PHONE.matches;
@@ -1291,25 +1312,16 @@ function syncDisplay() {
   $("white-label").textContent = `white ${m}·10${[..."" + e].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]).join("")} e⁻`;
 }
 
-// The search box lives on the map: from the POLISH view, go there first.
-function findFromAnywhere() {
-  if (state.view === "detail" && state.tile) {            // a little wider than the switch-over zoom
-    const [ra, dec] = pix2world(state.tile.wcs, state.cx, state.cy);
-    enterMap(ra, dec, (4 * canvas.clientWidth * SR_ARCSEC) / state.zoom / 3600);
-  }
-  $("where").focus();
-}
-
 function openSheet() {
   document.body.classList.add("sheet-open");
   if (PHONE.matches) closeFinder(); else try { localStorage.setItem("polish.sheet", "1"); } catch { /* storage off */ }
-  schedule();
+  measureLayout();
 }
 function closeSheet() {
   if (!document.body.classList.contains("sheet-open")) return;
   document.body.classList.remove("sheet-open");
   if (!PHONE.matches) try { localStorage.setItem("polish.sheet", "0"); } catch { /* storage off */ }
-  schedule();
+  measureLayout();
 }
 
 function bindUi() {
@@ -1322,8 +1334,7 @@ function bindUi() {
     const b = e.target.closest("[data-release]");
     if (b) setRelease(b.dataset.release).catch((err) => setStatus(String(err.message || err), true));
   });
-  $("tomap").addEventListener("click", detailToMap);
-  $("find").addEventListener("click", findFromAnywhere);
+  $("tomap").addEventListener("click", () => detailToMap(8));
   $("card").addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]");
     if (!b) return;
@@ -1382,13 +1393,14 @@ function bindUi() {
     if (document.body.classList.contains("sheet-open")) closeSheet(); else openSheet();
   }));
   $("sheet-done").addEventListener("click", closeSheet);
-  $("info").addEventListener("click", () => { $("about").hidden = !$("about").hidden; if (PHONE.matches) closeSheet(); });
+  $("about-open").addEventListener("click", () => { $("about").hidden = false; if (PHONE.matches) closeSheet(); });
   $("about-close").addEventListener("click", () => { $("about").hidden = true; });
   // Phones: a touch on the image closes the sheets over it.
   $("stage").addEventListener("pointerdown", () => {
     if (PHONE.matches) closeSheet();
     $("about").hidden = true;
   }, { capture: true });
+  window.addEventListener("resize", measureLayout);
   const zoomBy = (f) => {
     if (state.view === "detail") setZoom(state.zoom * f);
     else if (map.al) map.al.setFoV(map.al.getFov()[0] / f);
@@ -1409,7 +1421,7 @@ function bindUi() {
   };
   // Event position in canvas CSS pixels (clientX/Y against the canvas box:
   // offsetX/Y is unreliable across browsers and with page zoom).
-  const pos = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const pos = (e) => [e.clientX - layout.left, e.clientY - layout.top];      // canvas rect: measureLayout()
   const startDrag = (x, y) => { drag = { x, y, cx: state.cx, cy: state.cy, moved: false }; };
   const pinchGeom = () => {
     const [a, b] = [...pointers.values()];
@@ -1500,8 +1512,10 @@ function bindUi() {
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { closeFinder(); closeSheet(); $("about").hidden = true; return; }
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === "/") { e.preventDefault(); findFromAnywhere(); return; }
-    if (state.view !== "detail") return;
+    if (state.view !== "detail") {
+      if (e.key === "/") { e.preventDefault(); $("where").focus(); }
+      return;
+    }
     if (e.key === "1") setMode("split");
     else if (e.key === "2") setMode("hold");
     else if (e.key === "3" || e.key === "b" || e.key === "B") setMode("blink");

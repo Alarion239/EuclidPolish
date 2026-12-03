@@ -8,12 +8,13 @@
 <meta name="description" content="Euclid Q1 and DR1 images super-resolved in your browser by the POLISH model.">
 <style>
   /* One scheme for phone and desktop: the image fills the window and the
-     controls float over it on glass. Phones keep every action in the bottom
+     controls float over it on tinted panels (no backdrop blur: it re-blurs the
+     moving map or image on every frame of a pan and halves the frame rate). Phones keep every action in the bottom
      half (sheets and a dock); desktops put search top-left, the compare
      control top-centre and the settings in a side sheet. Targets ≥ 44 px. */
   :root {
     --bg: #05070a; --text: #eef1f5; --soft: #c5ccd6; --muted: #9aa4b2;
-    --glass: rgba(14,17,22,.8); --sheet: rgba(14,17,22,.84); --edge: rgba(255,255,255,.12);
+    --glass: rgba(14,17,22,.82); --sheet: rgba(14,17,22,.94); --edge: rgba(255,255,255,.12);
     --fill: rgba(255,255,255,.07); --fill-on: rgba(255,255,255,.16);
     --euclid: #7db8ff; --sr: #f2c14e; --on-sr: #1b1405; --err: #ff8a80;
     --sat: env(safe-area-inset-top); --sab: env(safe-area-inset-bottom);
@@ -41,7 +42,7 @@
   body.detail-mode #map { visibility: hidden; }
   body.detail-mode .map-only, body.detail-mode #card { display: none !important; }
 
-  .glass { background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
+  .glass { background: var(--glass);
     border: 1px solid var(--edge); }
   .round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
   .round svg, .dock-btn svg { width: 22px; height: 22px; }
@@ -106,7 +107,8 @@
   .tag { position: fixed; z-index: 20; height: 32px; padding: 0 12px; border-radius: 999px; display: inline-flex;
     align-items: center; gap: 6px; font-weight: 600; pointer-events: none; white-space: nowrap; }
   .tag small { font: 12px ui-monospace, monospace; color: var(--muted); }
-  #tag-a { left: calc(var(--gap) + var(--sal)); }
+  #tag-a { left: 16px; }
+  #tag-b { left: 0; }
   .tag.euclid { color: var(--euclid); } .tag.sr { color: var(--sr); }
   #hint { position: fixed; z-index: 20; font-size: 13px; padding: 6px 12px; border-radius: 999px; pointer-events: none;
     transition: opacity .4s; white-space: nowrap; }
@@ -124,7 +126,7 @@
 
   /* ── settings sheet ── */
   #sheet { position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 18px; overflow: auto;
-    background: var(--sheet); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%);
+    background: var(--sheet);
     border: 1px solid var(--edge); }
   #sheet header { display: flex; justify-content: space-between; align-items: center; }
   #sheet h2 { margin: 0; font-size: 20px; font-weight: 600; }
@@ -140,11 +142,12 @@
   .layers input { width: 18px; height: 18px; accent-color: var(--euclid); margin: 0; }
   .layers i { width: 18px; height: 0; border-top: 2px solid; margin-left: auto; }
   .layers i.fill { height: 10px; border: 1.5px solid #6cb6ff; background: rgba(108,182,255,.25); }
+  .about-link { margin-top: auto; height: 44px; border-radius: 12px; background: var(--fill); color: var(--soft); font-weight: 500; }
   .grab { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.28); flex: none; }
 
   /* ── about ── */
   #about { position: fixed; z-index: 50; overflow: auto; padding: 18px 20px; color: var(--soft); font-size: 14px; line-height: 1.5;
-    background: var(--sheet); -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px); border: 1px solid var(--edge); }
+    background: var(--sheet); border: 1px solid var(--edge); }
   #about p { margin: 0 0 10px; } #about b { color: var(--text); font-weight: 600; }
   #about h2 { margin: 0 0 12px; font-size: 20px; color: var(--text); display: flex; justify-content: space-between; align-items: center; }
   #about-close { height: 36px; padding: 0 14px; border-radius: 999px; background: var(--fill); font-size: 14px; font-weight: 600; }
@@ -167,10 +170,8 @@
   /* ───────────── desktop and tablets ───────────── */
   @media (min-width: 721px) {
     #finder { left: var(--gap); top: var(--gap); width: 380px; max-height: calc(100dvh - 2 * var(--gap)); }
-    #search label { height: 46px; border-radius: 999px; background: var(--glass); border-color: var(--edge);
-      -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%); }
-    #results, #card { padding: 10px; margin: 0; border-radius: 18px; background: var(--sheet); border: 1px solid var(--edge);
-      -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%); }
+    #search label { height: 46px; border-radius: 999px; background: var(--glass); border-color: var(--edge); }
+    #results, #card { padding: 10px; margin: 0; border-radius: 18px; background: var(--sheet); border: 1px solid var(--edge); }
     #card:empty { display: none; }
     #card { padding: 14px; }
     #finder .grab { display: none; }
@@ -201,7 +202,7 @@
   /* ───────────── phones ───────────── */
   @media (max-width: 720px) {
     #finder { left: 0; right: 0; bottom: 0; padding: 8px 16px calc(16px + var(--sab)); border-radius: 28px 28px 0 0;
-      background: var(--sheet); -webkit-backdrop-filter: blur(28px) saturate(160%); backdrop-filter: blur(28px) saturate(160%);
+      background: var(--sheet);
       border-top: 1px solid var(--edge); }
     #finder.open { top: calc(var(--sat) + 12px); }
     body.finding #tools { display: none; }
@@ -265,13 +266,9 @@
 </nav>
 
 <div id="tools">
-  <button id="find" class="round glass detail-only desk-only" aria-label="Search" title="Search (/)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="#eef1f5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-  </button>
   <button class="round glass open-sheet desk-or-map" aria-label="Settings" title="Settings">
     <svg viewBox="0 0 24 24" fill="none" stroke="#eef1f5" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
   </button>
-  <button id="info" class="round glass" aria-label="About" title="About" style="font-weight:600;font-size:17px">?</button>
 </div>
 
 <span id="tag-a" class="tag glass detail-only"></span>
@@ -322,6 +319,7 @@
     <h3>Places</h3>
     <div class="chips" id="places"></div>
   </section>
+  <button id="about-open" class="about-link">About POLISH and its limits</button>
 </aside>
 
 <div id="about" role="dialog" aria-label="About" hidden>
@@ -331,7 +329,7 @@
   <p><b>Find</b> a place by name or coordinates in any format; each result says whether Euclid covers it.
     <b>Zoom in</b> on the shaded coverage to super-resolve; zoom out to return to the map.</p>
   <p><b>Compare:</b> <b>Split</b>: drag the line. <b>Hold</b>: touch the image to see Euclid. <b>Blink</b>: tap to pause.
-    Keys: <kbd>/</kbd> search, <kbd>1</kbd>–<kbd>3</kbd> modes, <kbd>Space</kbd> holds Euclid.</p>
+    Keys: <kbd>/</kbd> search (map), <kbd>1</kbd>–<kbd>3</kbd> modes, <kbd>Space</kbd> holds Euclid.</p>
   <p><b>Model:</b> POLISH member 285 (Dec 2026), trained for 3M steps on simulated Euclid fields. It keeps smooth
     galaxy disks intact, removes most star diffraction spikes but keeps about half of the smooth star halos, and can
     leave small holes in the brightest, saturated cores.</p>
