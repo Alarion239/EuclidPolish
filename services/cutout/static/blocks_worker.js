@@ -448,6 +448,8 @@ function pumpInfer() {
 
 // ──────────────────────────────────── rendering ────────────────────────────────────
 
+const NO_DATA = 28;               // grey level of a pixel with no data (in the band shown)
+
 function stretch(v, knee, white) {
   if (!(v > 0)) return 0;
   const t = Math.asinh(v / knee) / Math.asinh(white / knee);
@@ -470,11 +472,12 @@ function renderBlock(data, n, sb) {
   const single = BAND && { d: BAND[0], knee: 5 * SIGMA[BAND[1]], white: W * WHITE_BALANCE[BAND[1]] };
   const f = (c) => (c > BLACK_AB ? Math.min(1, Math.asinh((c - BLACK_AB) / KNEE_AB) / abNorm) : 0);
   const ab = colour === "ab";
-  // Each band's own stretch (as a single band), for a pixel whose chosen band is blank.
-  const kY = 5 * SIGMA.Y_E, kJ = 5 * SIGMA.J_E, wY = W * WHITE_BALANCE.Y_E, wJ = W * WHITE_BALANCE.J_E;
   // A band value that is NaN or exactly 0 is missing (DR1 blanks are exact zeros per
   // band). A missing colour channel takes the mean of the present ones, so the pixel
   // is neutral at the local brightness instead of a saturated magenta or cyan speck.
+  // One band shown alone: a pixel without it is drawn as no data (NO_DATA), never
+  // filled from the other bands, so a band's gaps show as gaps (DR1 has no NISP over
+  // M82's core, where VIS is fine). POLISH's output is drawn as the model made it.
   for (let r = 0; r < n; r++) {
     const row = (n - 1 - r) * n;
     for (let col = 0; col < n; col++) {
@@ -482,20 +485,10 @@ function renderBlock(data, n, sb) {
       const v = vis[p], yv = y[p], jv = j[p], hv = hb[p];
       const hasV = v === v && v !== 0, hasY = yv === yv && yv !== 0, hasJ = jv === jv && jv !== 0, hasH = hv === hv && hv !== 0;
       px[o + 3] = 255;
-      if (!(hasV || hasY || hasJ || hasH)) { px[o] = px[o + 1] = px[o + 2] = 28; continue; }
+      if (!(hasV || hasY || hasJ || hasH)) { px[o] = px[o + 1] = px[o + 2] = NO_DATA; continue; }
       if (single) {                                  // one band in grey: VIS, Y, J or H
         const b = single.d[p];
-        let g;
-        if (b === b && b !== 0) g = stretch(b * sb, single.knee, single.white);
-        else {
-          let s = 0, k = 0;
-          if (hasV) { s += stretch(v * sb, kV, W); k++; }
-          if (hasY) { s += stretch(yv * sb, kY, wY); k++; }
-          if (hasJ) { s += stretch(jv * sb, kJ, wJ); k++; }
-          if (hasH) { s += stretch(hv * sb, kR, wR); k++; }
-          g = (s / k) | 0;
-        }
-        px[o] = px[o + 1] = px[o + 2] = g;
+        px[o] = px[o + 1] = px[o + 2] = b === b && b !== 0 ? stretch(b * sb, single.knee, single.white) : NO_DATA;
         continue;
       }
       let R = -1, G = -1, Bl = -1;

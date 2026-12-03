@@ -50,7 +50,9 @@ opens, and the white point is its 99.9th percentile clamped to sky median + 100�
 1.4826·MAD), but never below 4× the 99th percentile, so a bright galaxy filling the view
 is not burnt out; the slider overrides it and Auto restores it. On the Euclid side a pixel
 blank in some bands (DR1 blanks are exact zeros per band) is drawn neutral at the brightness
-of its other bands, not as a magenta or cyan speck; nothing is filled in. A right click pins the
+of its other bands, not as a magenta or cyan speck; nothing is filled in. A band shown alone
+(VIS, Y, J or H) draws its blank pixels as no data (dark grey), never from the other bands:
+DR1 has no NISP over M82's bright core, for one. A right click pins the
 coordinates of the pixel under the cursor (snapped to the centre of the Euclid or POLISH
 pixel shown there; on the map, the sky under the cursor) and, on the POLISH view, the
 spectrum of the source there. Bottom left: a badge with a scale bar and the

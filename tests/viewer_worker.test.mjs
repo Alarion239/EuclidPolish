@@ -20,8 +20,9 @@ async function settle(n = 40) { for (let k = 0; k < n; k++) await tick(); }
 
 // ─────────────────────────────── the block worker ───────────────────────────────
 
-// A cutout frame as the server sends it: "EPCT", JSON header, float32 (4, N, N).
-function frame(nanAt = -1) {
+// A cutout frame as the server sends it: "EPCT", JSON header, float32 (4, N, N);
+// `edit` changes the values (band-major) before it is sent.
+function frame(edit) {
   const meta = Buffer.from(JSON.stringify({ bands: [0, 1, 2, 3].map(() => ({ to_electrons: 1 })), h: N, w: N }));
   const start = 8 + meta.length + ((8 - ((8 + meta.length) % 8)) % 8);
   const buf = new ArrayBuffer(start + 4 * 4 * N * N);
@@ -30,11 +31,12 @@ function frame(nanAt = -1) {
   new Uint8Array(buf, 8, meta.length).set(meta);
   const d = new Float32Array(buf, start, 4 * N * N);
   for (let i = 0; i < d.length; i++) d[i] = 20 + (i % 13);
-  if (nanAt >= 0) d[nanAt] = NaN;
+  if (edit) edit(d);
   return buf;
 }
 
-function blockWorker() {
+// edit: changes every cutout's values before they are sent.
+function blockWorker({ edit } = {}) {
   const page = [], model = { sent: [], worker: null }, fetched = [];
   const ctx = vm.createContext({
     console, performance, setTimeout, clearTimeout, URL, TextDecoder, AbortController,
@@ -44,11 +46,11 @@ function blockWorker() {
       if (opts.signal && opts.signal.aborted) throw new Error("aborted");
       fetched.push(String(u));
       if (String(u).includes("v1/sr/info")) return { ok: true, json: async () => ({ enabled: false }) };
-      return { ok: true, status: 200, arrayBuffer: async () => frame() };
+      return { ok: true, status: 200, arrayBuffer: async () => frame(edit) };
     },
     Worker: class { constructor(u) { model.url = u; model.worker = this; } postMessage(m) { model.sent.push(m); } },
     ImageData: class { constructor(data, w, h) { Object.assign(this, { data, width: w, height: h }); } },
-    createImageBitmap: async (img) => ({ width: img.width, close() {} }),
+    createImageBitmap: async (img) => ({ width: img.width, img, close() {} }),
   });
   ctx.self = ctx;
   vm.runInContext(read("blocks_worker.js"), ctx, { filename: "blocks_worker.js" });
@@ -143,6 +145,21 @@ async function readyWorker() {
   w.send({ type: "gesture", on: false });
   await settle();
   assert.deepEqual(w.runs(), [K(0, 0)]);
+}
+
+// One band shown alone (here H): a pixel without it (DR1 blanks a band with exact
+// zeros) is drawn as no data, grey 28, not filled from the other bands.
+{
+  const hole = 3 * N * N + (M + 2) * N + (M + 4);            // H, kept block's row 2, col 4
+  const w = blockWorker({ edit: (d) => { d[hole] = 0; } });
+  w.send({ type: "init", B, M, base: "http://polish.test/", modelFile: "m.onnx", selftestFile: "s.bin", ortDist: "x/", forceCpu: true });
+  w.send({ type: "style", colour: "h", white: 3e5, first: "sr" });
+  w.send({ type: "want", release: "dr1", tileId: "T", visible: at([0, 0]), ring: [] });
+  await settle();
+  const lr = w.page.filter((m) => m.type === "bitmap" && m.key === K(0, 0) && m.which === "lr").at(-1).bitmap.img;
+  const grey = (r, c) => lr.data[((B - 1 - r) * lr.width + c) * 4];   // rows flipped: north up
+  assert.equal(grey(2, 4), 28, "the blank H pixel is no data");
+  assert.notEqual(grey(2, 5), 28);
 }
 
 // A block dropped (evicted) while it waits for the model: its run is cancelled and
