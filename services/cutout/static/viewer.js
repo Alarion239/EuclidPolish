@@ -24,20 +24,20 @@ const RELEASES = {
 };
 // Draw every tile outline up to this many tiles; beyond, only the ones near the view.
 const ALL_OUTLINES_MAX = 1000;
-// [name, RA, Dec, map field of view in degrees, release]
+// Places: [name, RA, Dec, map field of view in degrees, release]. The first opens
+// straight in the POLISH view; the others open the map at their field of view.
+// Choosing one switches to its release (its chip says which).
 const PRESETS = [
-  ["Poster galaxy (EDF-N)", 273.2308875, 68.3636556, 0.04, "q1"],
-  ["EDF-N", 270.0791195, 66.0000139, 3, "q1"],
-  ["EDF-S", 61.2735175, -48.4999861, 5, "q1"],
-  ["EDF-F", 52.9869358, -27.9999861, 3, "q1"],
-  ["LDN 1641 (Orion)", 85.8353297, -8.4999861, 1, "q1"],
-  ["DR1 · whole sky", 0, 0, 160, "dr1"],          // the globe, centred on the DR1 tiles
-  ["DR1 · poster galaxy", 273.2308875, 68.3636556, 0.04, "dr1"],
-  ["DR1 · EDF-F", 52.9869358, -27.9999861, 3, "dr1"],
+  ["NGC 6621", 273.2308875, 68.3636556, 0.04, "dr1"],      // the poster galaxy (Arp 81)
+  ["Deep Field North", 270.0791195, 66.0000139, 3, "q1"],
+  ["Deep Field South", 61.2735175, -48.4999861, 5, "q1"],
+  ["Deep Field Fornax", 52.9869358, -27.9999861, 3, "q1"],
+  ["Orion dark cloud", 85.8353297, -8.4999861, 1, "q1"],
 ];
 // Where the page opens without a position in the URL (user, 2026-12-02): the
-// poster galaxy in DR1. The talk's QR code links to the bare page.
-const HOME = PRESETS.find(([name]) => name === "DR1 · poster galaxy");
+// poster galaxy in DR1, in the POLISH view on every screen. The talk's QR code
+// links to the bare page.
+const HOME = PRESETS[0];
 const ORT_DIST = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
 // The map (no model, no cutouts): Aladin Lite on a sphere (SIN projection: zoomed
 // out it is a globe, zoomed in the usual flat view). Underneath, an all-sky survey
@@ -47,14 +47,14 @@ const ORT_DIST = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
 const ALADIN_URL = "https://cdn.jsdelivr.net/npm/aladin-lite@3.8.2/dist/aladin.js";
 const SURVEYS = [
   // Mellinger is one seamless mosaic but coarse (36″ pixels); DSS2 is sharp but shows its plate seams zoomed out.
-  { id: "auto", label: "Auto (Mellinger wide, DSS2 close)", auto: { wide: "mellinger", close: "dss", fov: 20 } },
-  { id: "dss", label: "DSS2 color", format: "jpeg",
+  { id: "auto", label: "Auto", auto: { wide: "mellinger", close: "dss", fov: 20 } },
+  { id: "dss", label: "DSS2", format: "jpeg",
     urls: ["https://alasky.cds.unistra.fr/DSS/DSSColor", "https://irsa.ipac.caltech.edu/data/hips/CDS/DSS2/color"] },
-  { id: "mellinger", label: "Mellinger (wide views)", format: "jpeg", urls: ["https://alasky.cds.unistra.fr/MellingerRGB"],
+  { id: "mellinger", label: "Mellinger", format: "jpeg", urls: ["https://alasky.cds.unistra.fr/MellingerRGB"],
     tone: { gamma: 1.4, saturation: 1.2 } },
-  { id: "ps1", label: "Pan-STARRS color (Dec > −30°)", format: "jpeg",
+  { id: "ps1", label: "Pan-STARRS", format: "jpeg",
     urls: ["https://alasky.cds.unistra.fr/Pan-STARRS/DR1/color-z-zg-g"] },
-  { id: "2mass", label: "2MASS color (infrared)", format: "jpeg",
+  { id: "2mass", label: "2MASS", format: "jpeg",
     urls: ["https://alasky.cds.unistra.fr/2MASS/Color", "https://irsa.ipac.caltech.edu/data/hips/CDS/2MASS/Color"] },
 ];
 const EUCLID_LAYERS = [
@@ -87,6 +87,8 @@ const SELFTEST_FILE = "static/selftest.bin";
 const D2R = Math.PI / 180;
 // Blink mode: Euclid and POLISH alternate in place every BLINK_MS.
 const BLINK_MS = 1000;
+// Blocks fade in over what is under them (the dimmed map, or the Euclid stand-in).
+const FADE_MS = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 250;
 const MODES = ["split", "hold", "blink"];
 // Blinking is motion: with reduced motion asked for, the page opens on Split (WCAG 2.2.2).
 const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -258,6 +260,7 @@ async function openTile(id) {
   if (!resp.ok) throw new Error(`tile ${id}: ${resp.status} ${await resp.text()}`);
   const info = await resp.json();
   const vis = info.bands[0];
+  srLatched = false;                              // a new tile: POLISH is not ready on it yet
   state.tile = { id, key, release: state.release, dataset: info.dataset, deep: !!info.deep,
                  width: vis.width, height: vis.height,
                  wcs: vis.wcs, bands: info.bands };
@@ -279,30 +282,41 @@ async function goTo(ra, dec) {
 
 // ─────────────────────────────── map ⇄ POLISH view ───────────────────────────────
 
+// Leaving the POLISH view, the canvas fades out over the map (CSS) and is cleared
+// once it is gone; until then draw() leaves it alone.
+let exitFade = 0;
 function setView(view) {
-  // A hidden canvas keeps its last frame: clear it so a switch never shows the old field.
-  if (view !== state.view) { ctx.clearRect(0, 0, canvas.width, canvas.height); clearPin(); }
+  document.body.classList.remove("booting");
+  if (view !== state.view) {
+    clearPin();
+    if (view === "map" && state.view === "detail" && FADE_MS) {
+      exitFade = performance.now() + FADE_MS + 10;
+      setTimeout(() => { if (state.view === "map") ctx.clearRect(0, 0, canvas.width, canvas.height); }, FADE_MS + 10);
+    } else {
+      // A hidden canvas keeps its last frame: clear it so a switch never shows the old field.
+      exitFade = 0;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }
   state.view = view;
   document.body.classList.toggle("map-mode", view === "map");
   document.body.classList.toggle("detail-mode", view === "detail");
-  if (view === "detail") { closeFinder(); showHint(); }
+  if (view === "detail") { closeFinder(); hintPending = true; }
   renderCard();
   requestAnimationFrame(measureLayout);
 }
 
-// Switch to the POLISH view at (ra, dec); stays on the map outside Q1 coverage.
-// From a map at this same place and zoom (`fromMap`), the map stays visible under
-// the view until the blocks arrive, so the switch shows no dark placeholders.
+// Switch to the POLISH view at (ra, dec); false (and nothing changes) outside the
+// release's coverage. From a map at this same place and zoom (`fromMap`), the map
+// stays, dimmed, under the view until the Euclid blocks arrive.
 async function enterDetail(ra, dec, zoom, fromMap = false) {
-  if (!locateTile(ra, dec)) {
-    noteCard(`No Euclid ${releaseLabel()} data here`);
-    return false;
-  }
+  if (!locateTile(ra, dec)) return false;
   state.zoom = Math.max(ENTER_ZOOM, zoom);
   statusError = "";
   underlay = fromMap ? { pending: true } : null;
   document.body.classList.toggle("underlay", fromMap);
   arriving = true;                          // nothing drawn until the view is at (ra, dec)
+  srLatched = false;
   setView("detail");
   try { await goTo(ra, dec); } finally { arriving = false; schedule(); }
   if (underlay) underlay = { cx: state.cx, cy: state.cy, zoom: state.zoom };
@@ -313,15 +327,16 @@ async function enterDetail(ra, dec, zoom, fromMap = false) {
 
 let arriving = false;
 
-// The map under a fresh POLISH view: kept until every block in view has the image
-// the mode shows (both for split), or until the view moves off the map's framing.
+// The map under a fresh POLISH view: kept until every block in view has faded in
+// its Euclid image (or failed), whatever the mode, or until the view moves off the
+// map's framing.
 let underlay = null;
-function underlayActive(visible, kind) {
+function underlayActive(visible, now) {
   if (!underlay) return false;
   if (underlay.pending) return true;
-  const need = kind === "split" ? ["lr", "sr"] : [kind];
   const moved = state.cx !== underlay.cx || state.cy !== underlay.cy || state.zoom !== underlay.zoom;
-  if (moved || state.view !== "detail" || (visible.length && visible.every((b) => need.every((k) => b.bmp[k])))) {
+  const arrived = visible.length && visible.every((b) => b.state === "error" || (b.bmp.lr && now - b.at.lr >= FADE_MS));
+  if (moved || state.view !== "detail" || arrived) {
     underlay = null;
     document.body.classList.remove("underlay");
     return false;
@@ -335,18 +350,21 @@ function enterMap(ra, dec, fov) {
   if (map.al) {
     map.al.gotoRaDec(ra, dec);
     map.al.setFoV(fov);
-  }
+  } else map.pending = [ra, dec, fov];          // the map opens there once loaded
   saveHash();
   updateMapStatus();
 }
+
+// The map's field of view (deg) that frames the POLISH view at the switch-back zoom.
+const detailFov = (widen = 1) => (widen * canvas.clientWidth * SR_ARCSEC) / Math.min(state.zoom, EXIT_ZOOM) / 3600;
 
 // Back to the map at the view centre. The map is opened at most at the switch-back
 // zoom (EXIT_ZOOM): at the view's own zoom it would be past ENTER_ZOOM and switch
 // straight back here. `widen` zooms further out (the map button: some context).
 function detailToMap(widen = 1) {
-  if (!state.tile) { enterMap(HOME[1], HOME[2], HOME[3]); return; }
+  if (!state.tile) { enterMap(HOME[1], HOME[2], 1); return; }
   const [ra, dec] = viewToSky(state.tile.wcs, state.cx, state.cy);
-  enterMap(ra, dec, (widen * canvas.clientWidth * SR_ARCSEC) / Math.min(state.zoom, EXIT_ZOOM) / 3600);
+  enterMap(ra, dec, detailFov(widen));
 }
 
 // Map zoom expressed as the POLISH view's zoom (screen px per 0.05″ SR pixel).
@@ -360,13 +378,13 @@ function mapCentre() {
   return [ra, dec];
 }
 
-async function loadMap() {
+// The map, opened at `target` ([ra, dec, fov]).
+async function loadMap([ra, dec, fov]) {
   const A = (await import(ALADIN_URL)).default;
   await A.init;
   map.A = A;
-  const [ra, dec] = [HOME[1], HOME[2]];
   map.al = A.aladin($("map"), {
-    survey: [], target: `${ra} ${dec}`, fov: HOME[3], projection: "SIN", cooFrame: "ICRS",
+    survey: [], target: `${ra} ${dec}`, fov, projection: "SIN", cooFrame: "ICRS",
     hipsList: [], log: false, samp: false, showReticle: false, showCooGrid: false,
     showCooGridControl: false, showProjectionControl: false, showLayersControl: false,
     showFullscreenControl: false, showSettingsControl: false, showShareControl: false,
@@ -382,6 +400,7 @@ async function loadMap() {
   for (const s of SURVEYS) $("survey").add(new Option(s.label, s.id));
   $("survey").addEventListener("change", (e) => setSurvey(e.target.value));
   await setSurvey(SURVEYS[0].id);
+  loadIndex("q1").then(() => setTimeout(refreshEuclidLayer, 0), () => null);   // where the Q1 colour HiPS has tiles
   setEuclidLayer(await firstLive(EUCLID_LAYERS.map((l) => l.url)));
   showCoverage();
   drawLines();
@@ -579,16 +598,40 @@ async function refreshBase() {
   updateMapStatus();
 }
 
-// Euclid's own imagery on top of the survey, where it exists (Q1 only).
+// Euclid's own imagery on top of the survey, where it exists (Q1 only). The CDS
+// colour HiPS is more saturated than the viewer's own stretch: toned down so the
+// switch from the POLISH view to the map does not look like another object.
 function setEuclidLayer(url) {
-  const e = EUCLID_LAYERS.find((x) => x.url === url) || EUCLID_LAYERS[0];
-  map.euclid = e;
+  map.euclid = EUCLID_LAYERS.find((x) => x.url === url) || EUCLID_LAYERS[0];
+  map.euclidOn = null;
+  refreshEuclidLayer();
+}
+function addEuclidLayer() {
+  const e = map.euclid;
   const layer = map.A.HiPS(e.url, { name: e.label, imgFormat: e.format });
   map.al.setOverlayImageLayer(layer, "euclid");
   if (e.color) {
     layer.setColormap(e.color.colormap, { stretch: e.color.stretch });
     layer.setCuts(e.color.minCut, e.color.maxCut);
+  } else {
+    layer.setSaturation(-0.4);                       // Aladin: 0 unchanged, −1 grey (≈ 0.6× saturation)
+    layer.setGamma(1.1);
   }
+  map.euclidLayer = layer;
+}
+// The layer is only on the map near Q1: elsewhere every one of its tiles is a 404. Checked on map moves (coalesced), never per frame.
+function refreshEuclidLayer() {
+  if (!map.al || !map.euclid) return;
+  const q1 = loadedIndexes.q1;
+  if (!q1) return;                                 // decided once the Q1 index is in
+  // Any Q1 tile within reach of the view (on wide views an angular test: the RA
+  // box of a box test degenerates near the poles).
+  const [fov] = map.al.getFov(), [ra, dec] = mapCentre(), r = Math.min(180, fov * 0.75 + 0.6);
+  const near = q1.tiles.some((t) => angDist(ra, dec, t.ra, t.dec) < r);
+  if (near === map.euclidOn) return;
+  map.euclidOn = near;
+  if (near) addEuclidLayer();
+  else if (map.euclidLayer) { try { map.al.removeImageLayer("euclid"); } catch { /* gone */ } map.euclidLayer = null; }
 }
 
 // The great circle with this pole, as [ra, dec] points every `step` degrees.
@@ -664,6 +707,14 @@ function refreshLayers() {
     const grid = RELEASES[state.release].mocs.length ? !map.hidden.has("tiles") : cov;
     for (const [k, ov] of [["outlines", map.outlines], ["deep", map.deepOutlines]]) if (ov) want[k] = [ov, grid];
     for (const [name, ov] of Object.entries(map.lines)) want[`line:${name}`] = [ov, !map.hidden.has(name) && fov > LINES_FOV];
+    const linesOff = fov <= LINES_FOV;            // their switches say so (legend)
+    if (linesOff !== map.linesOff) {
+      map.linesOff = linesOff;
+      for (const l of document.querySelectorAll(".layers [data-line]")) {
+        l.classList.toggle("off", linesOff);
+        l.title = linesOff ? "Shown when zoomed out" : "";
+      }
+    }
     for (const [k, [ov, on]] of Object.entries(want)) {
       if (map.shown[k] === on && map.shown[`${k}#`] === ov) continue;
       if (on) ov.show(); else ov.hide();
@@ -708,23 +759,30 @@ function setLayer(name, on) {
   if (map.al) refreshOutlines();
 }
 
+// Switch release. In the POLISH view, only where the other release has data there:
+// otherwise the view stays and a hint says so.
+let releaseSeq = 0;
 async function setRelease(release, { keepView = true } = {}) {
   if (!RELEASES[release]) release = "q1";
-  const changed = release !== state.release;
+  const me = ++releaseSeq, changed = release !== state.release;
+  const stay = keepView && changed && state.view === "detail" && state.tile;
+  const at = stay ? viewToSky(state.tile.wcs, state.cx, state.cy) : null;
+  const idx = await loadIndex(release);
+  if (me !== releaseSeq) return;                   // switched again meanwhile
+  if (stay && !locateTile(at[0], at[1], idx)) {
+    if (PHONE.matches) closeSheet();               // the hint shows under the sheet
+    flashHint(`No ${RELEASES[release].label} data here`);
+    return;
+  }
   state.release = release;
+  index = idx;
   document.body.classList.toggle("rel-q1", release === "q1");
   syncSeg("release", "release", release);
-  index = await loadIndex(release);
-  if (index.release !== state.release) return;     // switched again meanwhile
+  statusError = "";
   if (changed || !map.outlines) showCoverage();
-  if (keepView && changed && state.view === "detail" && state.tile) {
-    const tileWcs = state.tile.wcs;
-    const [ra, dec] = viewToSky(tileWcs, state.cx, state.cy);
+  if (stay) {
     state.tile = null;
-    if (!(await enterDetail(ra, dec, state.zoom))) {
-      enterMap(ra, dec, 0.3);
-      setStatus(`No Euclid ${releaseLabel()} data here`, true);
-    }
+    if (!(await enterDetail(at[0], at[1], state.zoom))) enterMap(at[0], at[1], 1);
   }
   saveHash();
   updateMapStatus();
@@ -734,6 +792,7 @@ function onMapMove() {
   if (state.view !== "map" || !map.al) return;
   if (state.pin && state.pin.map) clearPin();        // its dot would no longer be on its point
   if (map.survey) refreshBase();
+  refreshEuclidLayer();
   refreshOutlines();
   updateMapStatus();
   saveHash();
@@ -745,43 +804,54 @@ function onMapMove() {
 
 function updateMapStatus() {
   if (state.view !== "map") return;
-  if (!map.al) { setStatus(statusError || "Loading the map…", !!statusError); renderCard(); return; }
-  setStatus(statusError, !!statusError);
+  if (!statusError) setStatus("");
   setProgress(null);
-  updateOrient();
+  if (map.al) updateOrient();
   renderCard();
 }
 
-// The card under the search box (in the bottom sheet on phones): the search
-// result with its coverage and one action, or what to do to super-resolve.
-let cardNote = "", cardNoteTimer = null;      // a passing note ("No Euclid DR1 data here")
+// The card under the search box (in the bottom sheet on phones): exactly one next
+// step. A search note ("Looking up…", "No object called…") until the next search,
+// ✕ or an edit of the box; else the search result with its coverage and action;
+// else, at the map centre, "Super-resolve here" or the way to the nearest field.
+let cardNote = "", cardHtml = null;
 function noteCard(text) {
   cardNote = text;
-  clearTimeout(cardNoteTimer);
-  cardNoteTimer = setTimeout(() => { cardNote = ""; renderCard(); }, 4000);
   renderCard();
 }
+const CARD_CLOSE = `<button id="card-close" data-act="clear" aria-label="Clear">✕</button>`;
 function renderCard() {
-  const card = $("card");
   if (state.view !== "map") return;
-  if (!map.al) { card.innerHTML = `<div class="note">${cardNote || "Loading the map…"}</div>`; return; }
-  const [ra, dec] = mapCentre();
-  if (found && angDist(found.ra, found.dec, ra, dec) < Math.max(map.al.getFov()[0], 0.05)) {
+  const set = (html) => { if (html !== cardHtml) { cardHtml = html; $("card").innerHTML = html; } };
+  if (cardNote) { set(`<div class="act"><span class="note">${cardNote}</span>${CARD_CLOSE}</div>`); return; }
+  if (!map.al) { set(map.failed ? "" : `<div class="act"><span class="note">Loading the map…</span></div>`); return; }
+  const [ra, dec] = mapCentre(), [fov] = map.al.getFov();
+  if (found && angDist(found.ra, found.dec, ra, dec) < Math.max(fov, 0.05)) {
     const cov = found.cov || coverageOf(found.ra, found.dec, found.r);
     const here = cov[state.release];
     const other = Object.keys(cov).find((rel) => rel !== state.release && cov[rel] !== "none");
     const act = here === "all" || here === "part" ? `<button class="primary" data-act="enter-found">Super-resolve</button>`
-      : other ? `<button class="secondary" data-act="switch" data-rel="${other}">Switch to ${RELEASES[other].label}</button>` : "";
+      : other ? `<button class="secondary" data-act="switch" data-rel="${other}">Switch to ${RELEASES[other].label}</button>`
+      : here === "none" ? `<button class="secondary" data-act="nearest">Nearest field</button>` : "";
     const c = covLong(cov);
-    card.innerHTML = `<div class="title"><span>${escapeHtml(found.label)}</span><button id="card-close" data-act="clear" aria-label="Clear the result">✕</button></div>` +
-      `<div class="act"><span class="cov badge ${c.cls}">${c.text}</span>${act}</div>` +
-      (cardNote ? `<div class="err">${cardNote}</div>` : "");
+    set(`<div class="title"><span>${escapeHtml(found.label)}</span>${CARD_CLOSE}</div>` +
+        `<div class="act"><span class="cov badge ${c.cls}">${c.text}</span>${act}</div>`);
     return;
   }
-  const covered = !!locateTile(ra, dec);
-  const note = cardNote ? `<span class="err">${cardNote}</span>`
-    : `<span class="note">${covered ? "Zoom in to super-resolve" : `Zoom in on the shaded Euclid ${releaseLabel()} coverage`}</span>`;
-  card.innerHTML = `<div class="act">${note}${covered && !cardNote ? `<button class="primary" data-act="enter-here">Super-resolve here</button>` : ""}</div>`;
+  if (locateTile(ra, dec)) set(`<button class="primary wide" data-act="enter-here">Super-resolve here</button>`);
+  else if (fov > COVER_FILL_FOV) set("");               // the globe: the coverage is in sight
+  else set(`<div class="act"><span class="note">No ${releaseLabel()} data here</span>` +
+           `<button class="secondary" data-act="nearest">Nearest field</button></div>`);
+}
+
+// The tile centre of the current release nearest (ra, dec) (a one-off loop on a click).
+function nearestTile(ra, dec) {
+  let best = null, bestD = Infinity;
+  for (const t of index.tiles) {
+    const d = angDist(ra, dec, t.ra, t.dec);
+    if (d < bestD) { bestD = d; best = t; }
+  }
+  return best;
 }
 
 function ensureModel() {
@@ -816,6 +886,7 @@ worker.onmessage = (ev) => {
     const blk = blocks.get(m.key);
     if (!blk) { m.bitmap.close(); return; }
     if (blk.bmp[m.which]) blk.bmp[m.which].close();
+    else blk.at[m.which] = performance.now();      // its first image of this kind: fade it in
     blk.bmp[m.which] = m.bitmap;
     if (isVisible(blk)) schedule();
   } else if (m.type === "block") {
@@ -835,7 +906,15 @@ worker.onmessage = (ev) => {
   } else if (m.type === "status") {
     setStatus(m.text, true);
   } else if (m.type === "levels") {
-    if (m.id === autoLevel.id && state.autoWhite && m.q999 > 0) setWhite(m.q999, true);
+    // The 99.9th percentile, but at most 100σ above the sky: on a sparse field a few
+    // bright stars would otherwise set it and leave the faint galaxies black. Not
+    // below 4× the 99th percentile: where extended light fills the view (the poster
+    // galaxy: q99 ≈ 5·10³) it sets q999 as well, and σ there is the light's spread,
+    // so 100σ alone would cut the galaxy's white by ~75%.
+    if (m.id !== autoLevel.id) return;
+    autoLevel.last = m;
+    const white = m.sigma > 0 ? Math.min(m.q999, Math.max(m.median + 100 * m.sigma, 4 * m.q99)) : m.q999;
+    if (state.autoWhite && white > 0) setWhite(white, true);
   }
 };
 
@@ -863,7 +942,7 @@ function blockAt(tile, i, j) {
   const key = blockKey(tile.key, i, j);
   let blk = blocks.get(key);
   if (!blk) {
-    blk = { key, tile: tile.key, i, j, state: "queued", fromServer: false, bmp: { lr: null, sr: null }, used: 0 };
+    blk = { key, tile: tile.key, i, j, state: "queued", fromServer: false, bmp: { lr: null, sr: null }, at: { lr: 0, sr: 0 }, used: 0 };
     blocks.set(key, blk);
   }
   blk.used = performance.now();
@@ -909,12 +988,10 @@ function schedule() {
 
 // Where the floating controls are, read once per layout change, never while drawing:
 // a layout read in a frame after a style write forces a synchronous reflow.
-const layout = { w: 0, h: 0, left: 0, top: 0, dockTop: Infinity, freeRight: 0 };
+const layout = { w: 0, h: 0, left: 0, top: 0, freeRight: 0 };
 function measureLayout() {
   const r = canvas.getBoundingClientRect();
   layout.w = canvas.clientWidth; layout.h = canvas.clientHeight; layout.left = r.left; layout.top = r.top;
-  const dock = $("dock").getBoundingClientRect();
-  layout.dockTop = dock.height ? dock.top - r.top : Infinity;
   const sheetOpen = document.body.classList.contains("sheet-open") && !PHONE.matches;
   layout.freeRight = sheetOpen ? $("sheet").getBoundingClientRect().left - r.left - 12 : layout.w;
   tagWidths.a = $("tag-a").offsetWidth; tagWidths.b = $("tag-b").offsetWidth;
@@ -925,15 +1002,26 @@ const tagWidths = { a: 0, b: 0 };
 // 2.25× the pixels to fill per frame for no visible gain (SR pixels are ≥ 1 CSS px).
 const DPR_MAX = 2;
 
+// POLISH is drawn for every block in view (blink waits for it, the hint too).
+let srReady = false, srLatched = false, hintPending = false;
+
+// The split line in canvas px: a fraction of the image left of an open desktop
+// sheet (layout.freeRight), kept 24 px from either edge so its 22 px handle shows whole.
+function splitLine() {
+  const fr = layout.freeRight || canvas.clientWidth;
+  return Math.round(Math.max(24, Math.min(fr - 24, state.split * fr)));
+}
+
 function draw() {
   const dpr = Math.min(DPR_MAX, window.devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight;
+  if (state.view !== "detail" && performance.now() < exitFade) return;     // fading out: keep the last frame
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (!state.tile || state.view !== "detail" || arriving) { ctx.clearRect(0, 0, w, h); return; }
 
-  const v = viewRect(), tile = state.tile;
+  const v = viewRect(), tile = state.tile, now = performance.now();
   const nI = Math.ceil(tile.width / B), nJ = Math.ceil(tile.height / B);
   const i0 = Math.max(0, Math.floor(v.x0 / B)), i1 = Math.min(nI - 1, Math.floor(v.x1 / B));
   const j0 = Math.max(0, Math.floor(v.y0 / B)), j1 = Math.min(nJ - 1, Math.floor(v.y1 / B));
@@ -947,6 +1035,13 @@ function draw() {
     visible.sort((a, b) => dist2(a) - dist2(b));
     ring.sort((a, b) => dist2(a) - dist2(b));
   }
+  let anyImage = false;
+  srReady = visible.length > 0;
+  for (const b of visible) {
+    if (!b.bmp.sr && b.state !== "error") srReady = false;
+    if (b.bmp.lr || b.bmp.sr) anyImage = true;
+  }
+  if (srReady && !srLatched) { srLatched = true; if (state.mode === "blink") startBlink(); }
   syncStyle();
   syncWant(tile, visible, ring);
   evict();
@@ -954,38 +1049,63 @@ function draw() {
   // Euclid left of the line and POLISH right of it (split), or one image filling the view.
   const kind = shownKind();
   autoWhiteCheck(visible);
-  const under = underlayActive(visible, kind);      // the map shows through where a block is missing
+  const under = underlayActive(visible, now);       // the dimmed map shows through where a block is missing
   if (under) ctx.clearRect(0, 0, w, h);
   else { ctx.fillStyle = "#0b0d10"; ctx.fillRect(0, 0, w, h); }
-  const line = Math.round(state.split * w);
+  const line = splitLine();
   ctx.imageSmoothingEnabled = false;
+  // Each image fades in over FADE_MS from its arrival (alpha only: no DOM work).
+  let fading = false;
+  const alpha = (blk, which) => {
+    const a = FADE_MS ? (now - blk.at[which]) / FADE_MS : 1;
+    if (a < 1) { fading = true; return Math.max(0, a); }
+    return 1;
+  };
   // Block edges snapped to device pixels, shared by neighbours: no hairline seams.
   const snap = (v) => Math.round(v * dpr) / dpr;
   for (const blk of visible) {
     const [ax, ay] = toScreen(blk.i * B, (blk.j + 1) * B);
     const [bx] = toScreen((blk.i + 1) * B, blk.j * B);
     const sx = snap(ax), sy = snap(ay), size = snap(bx) - sx;
-    // Each image may be a moment behind a colour change; not ready: dark, never the other image.
     const parts = kind === "split" ? [["lr", 0, line], ["sr", line, w]] : [[kind, 0, w]];
     for (const [which, xa, xb] of parts) {
-      drawClipped(blk.bmp[which], sx, sy, size, xa, xb);
-      if (!blk.bmp[which] && !under) placeholder(blk, sx, sy, size, xa, xb);
+      const img = blk.bmp[which], a = img ? alpha(blk, which) : 0;
+      // POLISH not there yet (or still fading in): the Euclid image stands in,
+      // smoothly upsampled and dimmed so it reads as pending.
+      if (which === "sr" && a < 1 && blk.bmp.lr) {
+        ctx.globalAlpha = alpha(blk, "lr");
+        ctx.imageSmoothingEnabled = true;
+        drawClipped(blk.bmp.lr, sx, sy, size, xa, xb);
+        ctx.imageSmoothingEnabled = false;
+        ctx.fillStyle = "rgba(11,13,16,.35)";
+        fillClipped(sx, sy, size, xa, xb);
+      }
+      if (img) { ctx.globalAlpha = a; drawClipped(img, sx, sy, size, xa, xb); }
+      ctx.globalAlpha = 1;
+    }
+    if (blk.state === "error" && !blk.bmp.lr) {         // a block that could not be fetched
+      ctx.strokeStyle = "rgba(255,138,128,.35)"; ctx.lineWidth = 1;
+      ctx.strokeRect(sx + .5, sy + .5, size - 1, size - 1);
     }
   }
   if (kind === "split") drawSplitLine(line, h);
-  updateTags(kind, line);
+  updateTags(kind, line, under || !anyImage);
   syncPeek();
   if (state.pin) drawPin();
   updateOrient();
   updateStatus(visible);
+  // The gesture hint once the image is there (blink: once there is something to blink).
+  if (hintPending && !under && anyImage && (state.mode !== "blink" || srReady)) { hintPending = false; showHint(); }
+  if (fading) schedule();
 }
 
-// The image on screen: "lr" (Euclid), "sr" (POLISH) or "split".
+// The image on screen: "lr" (Euclid), "sr" (POLISH) or "split". Blink shows
+// Euclid until POLISH is drawn for the whole view.
 function shownKind() {
   if (state.spaceHeld) return "lr";
   if (state.mode === "split") return "split";
   if (state.mode === "hold") return state.holding ? "lr" : "sr";
-  return state.blinkSr ? "sr" : "lr";
+  return state.blinkSr && srReady ? "sr" : "lr";
 }
 
 function drawSplitLine(x, h) {
@@ -1003,10 +1123,12 @@ function drawSplitLine(x, h) {
 }
 
 // The image names over it: one, or Euclid just left and POLISH just right of the
-// split line; near an edge the name on the narrow side slides off the screen
-// with its half instead of running into the other.
+// split line. A name without room on its side fades out (it never slides off the
+// screen), and no name shows before the view has real pixels (`pending`). Widths
+// come from the cached tagWidths; the DOM is written only when a value changes.
 let tagKey = "";
-function updateTags(kind, line) {
+const tagSet = { oa: null, ob: null, tb: null };
+function updateTags(kind, line, pending) {
   const a = $("tag-a"), b = $("tag-b");
   const key = kind === "sr" ? "sr" : "lr";
   if (key !== tagKey) {
@@ -1017,8 +1139,13 @@ function updateTags(kind, line) {
   }
   const split = kind === "split";
   if (b.hidden === split) { b.hidden = !split; if (split) tagWidths.b = b.offsetWidth; }
-  a.style.transform = split ? `translateX(${Math.min(0, line - 10 - tagWidths.a - 16)}px)` : "";
-  if (split) b.style.transform = `translateX(${line + 10}px)`;
+  const fr = layout.freeRight || canvas.clientWidth;
+  const oa = pending || (split && line - 10 - 16 < tagWidths.a) ? "0" : "1";
+  const ob = !pending && split && fr - line - 10 - 16 >= tagWidths.b ? "1" : "0";
+  const tb = split ? `translateX(${Math.round(Math.min(line + 10, fr - 16 - tagWidths.b))}px)` : "";
+  if (oa !== tagSet.oa) { tagSet.oa = oa; a.style.opacity = oa; }
+  if (ob !== tagSet.ob) { tagSet.ob = ob; b.style.opacity = ob; }
+  if (tb !== tagSet.tb) { tagSet.tb = tb; b.style.transform = tb; }
 }
 
 function drawClipped(img, sx, sy, size, xa, xb) {
@@ -1027,20 +1154,9 @@ function drawClipped(img, sx, sy, size, xa, xb) {
   const x0 = Math.max(xa, sx), x1 = Math.min(xb, sx + size), k = img.width / size;
   ctx.drawImage(img, (x0 - sx) * k, 0, (x1 - x0) * k, img.height, x0, sy, x1 - x0, size);
 }
-
-function placeholder(blk, sx, sy, size, xa, xb) {
-  xa = Math.max(xa, sx);
-  xb = Math.min(xb, sx + size);
-  if (xb <= xa) return;
-  ctx.save();
-  ctx.beginPath(); ctx.rect(xa, sy, xb - xa, size); ctx.clip();
-  ctx.strokeStyle = "rgba(108,182,255,.25)"; ctx.strokeRect(sx + .5, sy + .5, size - 1, size - 1);
-  if (size > 90) {
-    ctx.fillStyle = "rgba(139,147,160,.9)"; ctx.font = "12px system-ui"; ctx.textAlign = "center";
-    const text = blk.state === "error" ? "fetch failed" : blk.state === "lr" ? "super-resolving…" : "fetching…";
-    ctx.fillText(text, (xa + xb) / 2, sy + size / 2);
-  }
-  ctx.restore();
+function fillClipped(sx, sy, size, xa, xb) {
+  const x0 = Math.max(xa, sx), x1 = Math.min(xb, sx + size);
+  if (x1 > x0) ctx.fillRect(x0, sy, x1 - x0, size);
 }
 
 // Drop the least recently wanted blocks beyond the cache, here and in the worker.
@@ -1065,7 +1181,7 @@ const narrow = () => PHONE.matches;
 // view are super-resolved (spinning while the model loads). The numbers are in its tooltip.
 const SCALES = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 1800,
                 3600, 7200, 18000, 36000, 72000, 108000, 162000, 324000];
-const orient = { label: "", len: 0, ring: "" };
+const orient = { label: "", len: 0, ring: "", title: "" };
 function updateOrient() {
   const arcsecPerPx = state.view === "detail" ? SR_ARCSEC / state.zoom
     : map.al ? (map.al.getFov()[0] * 3600) / Math.max(1, $("map").clientWidth) : 0;
@@ -1082,18 +1198,18 @@ function updateOrient() {
   }
 }
 function setProgress(fraction, title) {         // fraction null: idle; NaN: loading the model
-  const ring = $("progress"), key = `${fraction}`;
-  ring.title = title || "";
+  const ring = $("progress"), key = `${fraction}`, t = title || "";
+  if (t !== orient.title) { orient.title = t; $("progress-title").textContent = t; }   // its tooltip (an SVG <title>)
   if (key === orient.ring) return;
   orient.ring = key;
-  ring.hidden = fraction == null;
+  ring.toggleAttribute("hidden", fraction == null);     // an SVG element: no .hidden property
   ring.classList.toggle("spin", Number.isNaN(fraction));
   ring.querySelector(".arc").style.strokeDasharray = Number.isNaN(fraction) ? "12 38" : `${(fraction || 0) * 50.27} 60`;
 }
 
 let statusError = "";
 function setStatus(text, isError) {
-  if (isError) { statusError = text; console.error(text); }
+  if (isError) { if (text !== statusError) console.error(text); statusError = text; }
   const el = $("status");
   if (el.textContent !== text) el.textContent = text;
   el.classList.toggle("err", !!isError);
@@ -1105,9 +1221,8 @@ function updateStatus(visible) {
   setStatus("");
   const done = visible.filter((b) => b.state === "done" || b.state === "error").length;
   const ms = modelMs.length ? modelMs.reduce((a, b) => a + b, 0) / modelMs.length : null;
-  const rel = `${releaseLabel()}${state.tile && state.tile.deep ? " deep" : ""}`;
-  const title = `${rel} · ${modelReady ? providerName : "loading the model"}${deviceNote ? " (CPU)" : ""}` +
-    `${ms ? ` · ${Math.round(ms)} ms/block` : ""} · ${done}/${visible.length} blocks`;
+  const title = `${modelReady ? providerName : "Loading model"} · ${done}/${visible.length}` +
+    `${ms ? ` · ${Math.round(ms)} ms` : ""}${deviceNote ? " · CPU: WebGPU self-test failed" : ""}`;
   setProgress(!modelReady ? NaN : visible.length && done < visible.length ? done / visible.length : null, title);
 }
 
@@ -1119,7 +1234,7 @@ function bindPin() {
     e.preventDefault();
     if (!state.tile || e.pointerType === "touch") return;
     const sx = e.clientX - layout.left, sy = e.clientY - layout.top, [x, y] = fromScreen(sx, sy);
-    const kind = shownKind() === "split" ? (sx < Math.round(state.split * layout.w) ? "lr" : "sr") : shownKind();
+    const kind = shownKind() === "split" ? (sx < splitLine() ? "lr" : "sr") : shownKind();
     const size = kind === "lr" ? 1 : 1 / SCALE;
     const px = (Math.floor(x / size) + 0.5) * size, py = (Math.floor(y / size) + 0.5) * size;
     const [ra, dec] = viewToSky(state.tile.wcs, px, py);
@@ -1139,9 +1254,15 @@ function bindPin() {
     state.pin = { map: [e.clientX, e.clientY] };        // page coordinates
     showPin(((sky[0] % 360) + 360) % 360, sky[1], "Sky");
   }, { capture: true });
+  // A row copies itself: a check replaces its copy icon for a moment. Without
+  // clipboard access its text is selected instead, for Cmd/Ctrl+C.
   for (const row of document.querySelectorAll("#pin .pin-row")) row.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(row.dataset.copy); $("pin-kind").textContent = "Copied"; }
-    catch { $("pin-kind").textContent = "Select and copy"; }
+    try {
+      await navigator.clipboard.writeText(row.dataset.copy);
+      row.classList.add("ok");
+      clearTimeout(row.okTimer);
+      row.okTimer = setTimeout(() => row.classList.remove("ok"), 1200);
+    } catch { window.getSelection().selectAllChildren(row.querySelector(".v")); }
   });
   $("pin").addEventListener("pointerdown", (e) => e.stopPropagation());
 }
@@ -1149,8 +1270,9 @@ function showPin(ra, dec, kind) {
   const hms = `${sexa(ra, true, 1)} ${sexa(dec, false, 1)}`;
   const deg = `${ra.toFixed(6)} ${dec >= 0 ? "+" : "−"}${Math.abs(dec).toFixed(6)}`;
   const rows = document.querySelectorAll("#pin .pin-row");
-  rows[0].textContent = hms; rows[0].dataset.copy = hms.replace(/−/g, "-");
-  rows[1].textContent = deg; rows[1].dataset.copy = deg.replace(/−/g, "-");
+  rows[0].querySelector(".v").textContent = hms; rows[0].dataset.copy = hms.replace(/−/g, "-");
+  rows[1].querySelector(".v").textContent = deg; rows[1].dataset.copy = deg.replace(/−/g, "-");
+  rows.forEach((r) => r.classList.remove("ok"));
   $("pin-kind").textContent = kind;
   $("pin").hidden = false;
   placePin();
@@ -1318,7 +1440,8 @@ function renderResults() {
   }
   $("results").innerHTML = html.join("");
 }
-const placesHtml = () => PRESETS.map(([name], i) => `<button type="button" class="chip" data-place="${i}">${escapeHtml(name)}</button>`).join("");
+const placesHtml = () => PRESETS.map(([name, , , , rel], i) =>
+  `<button type="button" class="chip" data-place="${i}">${escapeHtml(name)} <small>${RELEASES[rel].label}</small></button>`).join("");
 
 function setActiveRow(k) {
   const rows = $("results").querySelectorAll(".row[data-i]");
@@ -1349,14 +1472,13 @@ function goObject(o) {
 }
 
 async function goPreset(i) {
-  let [name, ra, dec, fov, release] = PRESETS[i];
+  const [, ra, dec, fov, release] = PRESETS[i];
   closeFinder();
   if (PHONE.matches) closeSheet();
   await setRelease(release, { keepView: false });
-  if (release === "dr1" && ra === 0 && dec === 0) [ra, dec] = medianTile();
-  found = null;
-  if (fov <= 0.1) { found = { label: name, ra, dec, r: 0 }; remember({ label: name, ra, dec, fov, r: 0 }); }
-  enterMap(ra, dec, fov);
+  found = null; cardNote = "";
+  if (i === 0 && (await enterDetail(ra, dec, ENTER_ZOOM))) return;     // the home galaxy: straight in
+  enterMap(ra, dec, Math.max(fov, 1));
 }
 
 // Go to a search result on the map; the card names it with its coverage.
@@ -1379,14 +1501,13 @@ async function onSearch(ev) {
   try {
     if (q.kind === "error") { renderResults(); return; }
     closeFinder();
-    found = null;
+    found = null; cardNote = "";
     if (q.kind === "name") {
       const local = findObject(objects, text);
       if (local) { goObject(local); return; }
-      setStatus(`Looking up "${text}"…`);
       noteCard(`Looking up “${escapeHtml(text)}”…`);
       let hit = null, failed = null;
-      try { hit = await sesame(text); } catch (e) { failed = e; }
+      try { hit = await sesame(text); } catch (e) { failed = e; } finally { cardNote = ""; }   // replaced below
       if (hit) {                                   // "Betelgeuse (* alf Ori)": what was typed, then SIMBAD's name
         const same = normName(hit.name) === normName(text);
         showFound(same ? hit.name : `${text} (${hit.name})`, hit.ra, hit.dec, fovForType(hit.otype));
@@ -1394,7 +1515,7 @@ async function onSearch(ev) {
       }
       const near = suggest(objects, text, 1)[0];
       if (near) { goObject(near); return; }
-      noteCard(failed ? "The name service is not answering; try coordinates" : `No object called “${escapeHtml(text)}”`);
+      noteCard(failed ? "Name service not answering; try coordinates" : `No object called “${escapeHtml(text)}”`);
       return;
     }
     if (q.kind === "tile") {
@@ -1409,6 +1530,7 @@ async function onSearch(ev) {
 }
 
 function setZoom(z, sx, sy) {
+  if (map.failed) z = Math.max(z, EXIT_ZOOM);       // no map to go back to
   if (z < EXIT_ZOOM) {
     // Out to the map. A zoom step that crosses the switch (one big wheel event,
     // a fast pinch) still keeps the point under the cursor: anchored down to the
@@ -1453,18 +1575,23 @@ function syncDisplay() {
   syncSeg("balance", "balance", balance);
   $("balance").querySelectorAll("button").forEach((b) => { b.disabled = band !== "colour"; });
   const e = Math.floor(Math.log10(state.white)), m = Math.round(state.white / 10 ** e);
-  $("white-label").textContent = `${m}·10${[..."" + e].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]).join("")} e⁻`;
+  const label = `${m}·10${[..."" + e].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]).join("")} e⁻`;
+  if (label !== $("white-label").textContent) {
+    $("white-label").textContent = label;
+    $("white").setAttribute("aria-valuetext", label);
+  }
   $("white-auto").classList.toggle("on", state.autoWhite);
   $("white-auto").setAttribute("aria-pressed", String(state.autoWhite));
 }
 
 // Brightness. The white level (VIS-equivalent e⁻ per LR pixel) runs 300 → 3·10⁵ on
 // the slider (log). Automatic: on each new view, the 99.9th percentile of VIS over
-// the blocks in view, as soon as they are all fetched; that matches Euclid's own
-// Q1 color images on the map for faint fields (≈1.5·10³) and bright galaxies
-// (the poster galaxy ≈2·10⁴) alike, so the switch from the map shows no jump.
+// the blocks in view, as soon as they are all fetched, capped at the sky median
+// + 100σ (worker: robust σ) so a few bright stars cannot black out a sparse field;
+// that matches Euclid's own Q1 color images on the map for faint fields (≈2·10³)
+// and bright galaxies (the poster galaxy ≈2·10⁴) alike.
 const WHITE_MIN = 300, WHITE_MAX = 3e5;
-const autoLevel = { id: 0, pending: false };
+const autoLevel = { id: 0, pending: false, last: null };
 function setWhite(w, auto) {
   state.white = Math.round(Math.min(WHITE_MAX, Math.max(WHITE_MIN, w)));
   state.autoWhite = auto;
@@ -1481,7 +1608,8 @@ function autoWhiteCheck(visible) {
 
 function openSheet() {
   document.body.classList.add("sheet-open");
-  if (PHONE.matches) closeFinder(); else try { localStorage.setItem("polish.sheet", "1"); } catch { /* storage off */ }
+  if (PHONE.matches) { closeFinder(); $("sheet-done").focus({ preventScroll: true }); }
+  else try { localStorage.setItem("polish.sheet", "1"); } catch { /* storage off */ }
   measureLayout();
 }
 function closeSheet() {
@@ -1492,7 +1620,6 @@ function closeSheet() {
 }
 
 function bindUi() {
-  $("places").innerHTML = placesHtml();
   document.addEventListener("click", (e) => {
     const place = e.target.closest("[data-place]");
     if (place) goPreset(+place.dataset.place);
@@ -1508,19 +1635,33 @@ function bindUi() {
     if (b.dataset.act === "enter-found" && found) flyIn(found.ra, found.dec);
     else if (b.dataset.act === "enter-here" && map.al) flyIn(...mapCentre());
     else if (b.dataset.act === "switch") setRelease(b.dataset.rel).catch((err) => setStatus(String(err.message || err), true));
-    else if (b.dataset.act === "clear") { found = null; renderCard(); }
+    else if (b.dataset.act === "nearest" && map.al && index) {
+      const [ra, dec] = found ? [found.ra, found.dec] : mapCentre(), t = nearestTile(ra, dec);
+      found = null; renderCard();
+      if (t) flyTo(t.ra, t.dec, 3);
+    } else if (b.dataset.act === "clear") { found = null; cardNote = ""; renderCard(); }
   });
 
   // Search: the list opens with the box; every release's tile index loads then,
   // so each row can say which release covers it.
   $("search").addEventListener("submit", onSearch);
   const where = $("where");
+  // Focusing the box selects the last query, so typing replaces it (the click's
+  // own mouseup would otherwise drop the selection).
+  let selectOnUp = false;
+  where.addEventListener("mouseup", (e) => { if (selectOnUp) { selectOnUp = false; e.preventDefault(); } });
   where.addEventListener("focus", () => {
     openFinder();
+    where.select();
+    selectOnUp = true;
+    setTimeout(() => { selectOnUp = false; }, 500);
     for (const rel of Object.keys(RELEASES)) loadIndex(rel).then(() => { if ($("finder").classList.contains("open")) renderResults(); }, () => {});
   });
   where.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== where) closeFinder(); }, 0));
-  where.addEventListener("input", renderResults);
+  where.addEventListener("input", () => {
+    if (cardNote) { cardNote = ""; renderCard(); }
+    renderResults();
+  });
   where.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown") { e.preventDefault(); setActiveRow(activeRow + 1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActiveRow(activeRow - 1); }
@@ -1573,6 +1714,9 @@ function bindUi() {
     setPeek(true);
   });
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) peek.addEventListener(type, () => setPeek(false));
+  peek.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); setPeek(true); } });
+  peek.addEventListener("keyup", (e) => { if (e.key === "Enter") setPeek(false); });
+  peek.addEventListener("blur", () => setPeek(false));
   peek.addEventListener("contextmenu", (e) => e.preventDefault());
   window.addEventListener("resize", measureLayout);
   const zoomBy = (f) => {
@@ -1587,8 +1731,8 @@ function bindUi() {
   // the line. Hold: Euclid shows while a pointer is down. Blink: a tap pauses.
   const pointers = new Map();
   let drag = null, pinch = null, lastTap = null, tapZoomed = -1e9, splitDrag = false, tapTimer = null;
-  const nearSplit = (x) => state.mode === "split" && !state.spaceHeld && Math.abs(x - state.split * canvas.clientWidth) < 28;
-  const moveSplit = (x) => { state.split = Math.max(0.02, Math.min(0.98, x / Math.max(1, canvas.clientWidth))); };
+  const nearSplit = (x) => state.mode === "split" && !state.spaceHeld && Math.abs(x - splitLine()) < 28;
+  const moveSplit = (x) => { state.split = Math.max(0, Math.min(1, x / Math.max(1, layout.freeRight || canvas.clientWidth))); };
   // Event position in canvas CSS pixels (clientX/Y against the canvas box:
   // offsetX/Y is unreliable across browsers and with page zoom).
   const pos = (e) => [e.clientX - layout.left, e.clientY - layout.top];      // canvas rect: measureLayout()
@@ -1675,8 +1819,13 @@ function bindUi() {
   // Keys: / search, 1–3 compare modes (B blink), Space holds Euclid, +/− zoom, Esc closes.
   const spaceUp = () => { if (state.spaceHeld) { state.spaceHeld = false; schedule(); } };
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { closeFinder(); closeSheet(); clearPin(); return; }
+    if (e.key === "Escape") {
+      if (e.target === $("where")) return;          // the box's own handler closes the list only
+      closeFinder(); closeSheet(); clearPin(); return;
+    }
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "+" || e.key === "=") { zoomBy(2); return; }
+    if (e.key === "-") { zoomBy(0.5); return; }
     if (state.view !== "detail") {
       if (e.key === "/") { e.preventDefault(); $("where").focus(); }
       return;
@@ -1685,8 +1834,6 @@ function bindUi() {
     else if (e.key === "2") setMode("hold");
     else if (e.key === "3" || e.key === "b" || e.key === "B") setMode("blink");
     else if (e.key === " ") { e.preventDefault(); if (!state.spaceHeld) { state.spaceHeld = true; schedule(); } }
-    else if (e.key === "+" || e.key === "=") setZoom(state.zoom * 2);
-    else if (e.key === "-") setZoom(state.zoom / 2);
   });
   window.addEventListener("keyup", (e) => { if (e.key === " ") spaceUp(); });
   window.addEventListener("blur", spaceUp);
@@ -1702,18 +1849,24 @@ function setMode(mode) {
   state.blinkPaused = false;
   clearInterval(blinkTimer);
   blinkTimer = null;
-  if (mode === "blink") {
-    state.blinkSr = true;               // start on POLISH
-    blinkTimer = setInterval(() => {
-      if (state.view !== "detail" || document.hidden || state.blinkPaused) return;
-      state.blinkSr = !state.blinkSr;
-      schedule();
-    }, BLINK_MS);
-  }
+  if (mode === "blink") { startBlink(); state.blinkSr = srReady; }     // POLISH first when it is there
   try { localStorage.setItem("polish.mode", mode); } catch { /* storage off */ }
-  if (state.view === "detail") { ensureModel(); showHint(); }
+  if (state.view === "detail") { ensureModel(); hintPending = true; }
   syncSeg("dock", "mode", mode);
   schedule();
+}
+
+// Blink: Euclid and POLISH alternate every BLINK_MS, once POLISH is drawn for the
+// whole view (until then Euclid shows and the timer idles). Started again when it
+// first is, so the first flip comes after a full BLINK_MS of Euclid.
+function startBlink() {
+  clearInterval(blinkTimer);
+  state.blinkSr = false;
+  blinkTimer = setInterval(() => {
+    if (!srReady || state.view !== "detail" || document.hidden || state.blinkPaused) return;
+    state.blinkSr = !state.blinkSr;
+    schedule();
+  }, BLINK_MS);
 }
 
 function setPeek(on) {
@@ -1726,11 +1879,10 @@ function syncPeek() {
   if (on === peekShown) return;
   peekShown = on;
   $("peek").classList.toggle("on", on);
-  $("peek").firstElementChild.textContent = on ? "Euclid" : "Hold";
 }
 
 function toggleBlinkPause() {
-  if (state.mode !== "blink") return;
+  if (state.mode !== "blink" || !srReady) return;
   state.blinkPaused = !state.blinkPaused;
   showHint();
   schedule();
@@ -1746,12 +1898,31 @@ function showHint() {
   clearTimeout(hintTimer);
   if (!state.blinkPaused) hintTimer = setTimeout(() => el.classList.add("fade"), 3500);
 }
+// A passing note in the hint's place ("No Q1 data here").
+function flashHint(text, ms = 2500) {
+  const el = $("hint");
+  el.textContent = text;
+  el.classList.remove("fade");
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => el.classList.add("fade"), ms);
+}
 
-// A representative point of the current index: the median tile centre.
-function medianTile() {
-  const ras = index.tiles.map((t) => t.ra).sort((a, b) => a - b);
-  const decs = index.tiles.map((t) => t.dec).sort((a, b) => a - b);
-  return [ras[ras.length >> 1], decs[decs.length >> 1]];
+// Follow a link (#ra=…&dec=…&z=…|fov=…&rel=…): its release, then the POLISH view at
+// zoom z, or the map at fov. No position: the home galaxy in the POLISH view. A
+// POLISH link outside the release's coverage opens the map there at ≥ 1°.
+async function applyHash(hash) {
+  const num = (k) => (hash.get(k) && Number.isFinite(+hash.get(k)) ? +hash.get(k) : null);
+  const ra = num("ra"), dec = num("dec"), z = num("z"), fov = num("fov");
+  const hasPos = ra != null && dec != null;
+  const rel = RELEASES[hash.get("rel")] ? hash.get("rel") : HOME[4];
+  if (rel !== state.release || !index) await setRelease(rel, { keepView: false });
+  const [r, d] = hasPos ? [ra, dec] : [HOME[1], HOME[2]];
+  if (!hasPos || z != null || fov == null) {
+    if (await enterDetail(r, d, z > 0 ? z : ENTER_ZOOM)) return;
+    enterMap(r, d, Math.max(fov || 0, 1));
+    return;
+  }
+  enterMap(r, d, fov);
 }
 
 async function main() {
@@ -1759,33 +1930,39 @@ async function main() {
   let saved = null;
   try { saved = localStorage.getItem("polish.mode"); } catch { /* storage off */ }
   setMode(MODES.includes(saved) ? saved : REDUCED_MOTION ? "split" : state.mode);     // starts the blink
+  // The desktop settings sheet opens only for those who left it open.
   let sheetPref = null;
   try { sheetPref = localStorage.getItem("polish.sheet"); } catch { /* storage off */ }
-  if (!PHONE.matches && (sheetPref ? sheetPref === "1" : window.innerWidth >= 1280)) document.body.classList.add("sheet-open");
-  setView("map");
-  const hash = new URLSearchParams(location.hash.slice(1));
-  state.release = RELEASES[hash.get("rel")] ? hash.get("rel") : HOME[4];
-  syncSeg("release", "release", state.release);
-  document.body.classList.toggle("rel-q1", state.release === "q1");
-  index = await loadIndex(state.release);
-  const hasPos = hash.has("ra") && Number.isFinite(+hash.get("ra")) && Number.isFinite(+hash.get("dec"));
-  const [ra, dec] = hasPos ? [+hash.get("ra"), +hash.get("dec")] : [HOME[1], HOME[2]];
+  if (!PHONE.matches && sheetPref === "1") document.body.classList.add("sheet-open");
+  // The view first (only the tile index is needed), the map behind it: framed on
+  // the view, so leaving the POLISH view lands on the same spot.
+  await applyHash(new URLSearchParams(location.hash.slice(1)));
+  window.addEventListener("hashchange", () => {     // a pasted link, back/forward (saveHash replaces: no loop)
+    applyHash(new URLSearchParams(location.hash.slice(1))).catch((e) => setStatus(String(e.message || e), true));
+  });
+  const target = state.view === "detail" && state.tile
+    ? [...viewToSky(state.tile.wcs, state.cx, state.cy), detailFov()] : map.pending || [HOME[1], HOME[2], 1];
   try {
-    await loadMap();
+    await loadMap(target);
   } catch (e) {                                  // no WebGL2 or Aladin unreachable: POLISH view only
     console.error("map unavailable", e);
-    statusError = "";
-    await enterDetail(ra, dec, hash.get("z") ? +hash.get("z") : 1);
-    setStatus("Map unavailable here (needs WebGL2); showing the POLISH view only", true);
+    map.failed = true;
+    $("tomap").hidden = true;
+    if (state.view !== "detail") {
+      statusError = "";
+      await enterDetail(target[0], target[1], 1);
+      setStatus("Map unavailable here (needs WebGL2); showing the POLISH view only", true);
+    }
     return;
   }
-  if (hasPos && hash.get("z")) {
-    if (await enterDetail(ra, dec, +hash.get("z"))) return;
+  if (state.view === "map") {
+    if (map.pending) enterMap(...map.pending);   // a link followed while the map loaded
+    else { saveHash(); updateMapStatus(); }
   }
-  enterMap(ra, dec, hash.get("fov") ? +hash.get("fov") : HOME[3]);
+  map.pending = null;
 }
 
 // For checks from the console: the block cache and the model call.
-window.polish = { state, blocks, map, worker, provider: () => providerName };
+window.polish = { state, blocks, map, worker, provider: () => providerName, levels: () => autoLevel.last };
 
 main().catch((e) => setStatus(String(e.message || e), true));

@@ -20,12 +20,15 @@ The same service serves the viewer at `/` ([static/](static/)): the page
 fetches 320² blocks (256² kept + 32 px margins), runs member 285 (3M steps,
 from scratch) on them with ONNX Runtime Web 1.31.1 (WebGPU, else multi-threaded
 WebAssembly; the page is cross-origin isolated for that), and compares Euclid with
-POLISH three ways: Split (drag the line), Hold (touch for Euclid; Space on a keyboard)
-and Blink (tap to pause). It runs that one model, with no model choice and no TTA. The
-controls float over the image on glass: on phones the search and settings are bottom
-sheets and the compare modes a bottom dock (pinch and double-tap zoom); on desktops
-search sits top-left, the modes top-centre (keys 1–3, `/` searches) and the settings
-in a side sheet. `static/m285.onnx` comes from `scripts/export_onnx.py`,
+POLISH three ways: Split (drag the line), Hold (press the round Euclid button, or Space,
+to see Euclid) and Blink (starts once POLISH is ready; tap to pause). It runs that one
+model, with no model choice and no TTA. On every device it opens straight in the POLISH
+view of NGC 6621 (DR1); a link with a position (`#ra=…&dec=…&z=…&rel=…`, or `fov=` for
+the map) opens there instead. Each block shows Euclid first and POLISH fades in over it
+when it is ready. The controls are solid dark panels (no blur): on phones the settings are
+a bottom sheet and the compare modes a bottom dock (pinch and double-tap zoom); on desktops
+the modes sit top-centre (keys 1–3) and the settings in a side sheet. Search and the place
+list live on the map only. `static/m285.onnx` comes from `scripts/export_onnx.py`,
 and `static/selftest.bin` from `scripts/viewer_selftest.py` (rebuild it with every new
 model): the page runs that 24² patch on WebGPU first and falls back to the CPU when the
 GPU's output misses the CPU reference by more than 2% (some mobile GPUs compute the
@@ -36,20 +39,27 @@ work on an M4, and every block coming into view was rendered inside one frame): 
 only tells the worker which blocks are in view and draws the bitmaps it sends back. Blocks
 in view come first; once they are all super-resolved, one ring of blocks beyond the view is
 fetched and super-resolved too, and a fetch for a block that left both is aborted.
-Defaults: vivid colour, automatic brightness (the white point is the 99.9th percentile of
-VIS in the view, measured by the worker when a view opens; the slider overrides it and
-Auto restores it). A right click gives the coordinates of the pixel under the cursor (snapped
-to the centre of the Euclid or POLISH pixel shown there; on the map, the sky under the
-cursor), and the bottom-left badge shows N/E, a scale bar and the super-resolution progress.
+Defaults: vivid colour, automatic brightness: the worker measures VIS in the view when it
+opens, and the white point is its 99.9th percentile clamped to sky median + 100σ (σ =
+1.4826·MAD), but never below 4× the 99th percentile, so a bright galaxy filling the view
+is not burnt out; the slider overrides it and Auto restores it. On the Euclid side a pixel
+blank in some bands (DR1 blanks are exact zeros per band) is drawn neutral at the brightness
+of its other bands, not as a magenta or cyan speck; nothing is filled in. A right click pins the
+coordinates of the pixel under the cursor (snapped to the centre of the Euclid or POLISH
+pixel shown there; on the map, the sky under the cursor), and the bottom-left badge shows
+N/E, a scale bar and the super-resolution progress.
 View coordinates put LR pixel c on [c, c+1), so the WCS is evaluated at c − ½ (`viewToSky`);
-checked against 90 Gaia DR3 stars on Q1 (centroid offset 5 mas, scatter 5 mas);
-`static/tiles.json` is the project's Q1 tile index (a test keeps them equal).
+checked against 90 Gaia DR3 stars on Q1 (centroid offset 5 mas, scatter 5 mas).
+The page reads the tile indexes from `/v1/tiles`.
 Far out, the page is a map: Aladin Lite 3.8.2 showing Euclid's own HiPS
-(CDS Q1 colour when CDS answers, else ESA's VIS FITS HiPS) with the Q1 tile
-outlines, and no cutouts or model. Zooming in to 0.1″ per screen pixel inside
-the outlines switches to the POLISH view (the model loads then); zooming out
-past 0.125″/px switches back. The page is cross-origin isolated with
-COEP `credentialless`, since the HiPS servers send CORS but not CORP.
+(CDS Q1 colour when CDS answers, else ESA's VIS FITS HiPS, added only near Q1 tiles)
+with the coverage of the chosen release: Q1 as tile outlines, DR1 as its Wide and Deep
+MOCs (fill and outline). Search (names via Sesame, or coordinates) and the places
+are on the map; inside the coverage the map offers "Super-resolve here", and a found
+object or a view outside it "Nearest field". Zooming in to 0.1″ per screen pixel inside the coverage
+switches to the POLISH view (the model loads then); zooming out past 0.125″/px switches
+back. The page is cross-origin isolated with COEP `credentialless`, since the HiPS
+servers send CORS but not CORP.
 Checked 2026-11-18: the browser's SR of real blocks equals TensorFlow's
 (block sums to 6 decimals); ~210–300 ms per block on an M4 with WebGPU.
 

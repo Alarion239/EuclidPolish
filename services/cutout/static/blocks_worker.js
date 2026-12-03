@@ -100,17 +100,36 @@ self.onmessage = (ev) => {
       blocks.delete(key);
     }
   } else if (m.type === "levels") {
-    // Brightness percentiles of VIS (e⁻ per LR pixel) over the blocks in view
-    // (every 4th pixel), for the page's automatic white level.
+    // Brightness levels of VIS (e⁻ per LR pixel) over the blocks in view (every
+    // 4th pixel), for the page's automatic white level: percentiles of the positive
+    // values, and the sky's median and robust σ (1.4826 × MAD) of all data pixels
+    // (blanks, exact 0, left out), so the page can keep a few bright stars from
+    // darkening a sparse field.
+    let n = 0;
+    for (const k of m.keys) { const b = blocks.get(k); if (b && b.lr) n += Math.ceil(B * B / 4); }
+    const all = new Float32Array(n);
+    let na = 0;
     const vals = [];
     for (const k of m.keys) {
       const b = blocks.get(k);
       if (!b || !b.lr) continue;
-      for (let p = 0; p < B * B; p += 4) { const v = b.lr[p]; if (v > 0) vals.push(v); }
+      for (let p = 0; p < B * B; p += 4) {
+        const v = b.lr[p];
+        if (v > 0) vals.push(v);
+        if (v === v && v !== 0) all[na++] = v;
+      }
     }
     vals.sort((x, y) => x - y);
     const q = (f) => (vals.length ? vals[Math.min(vals.length - 1, Math.floor(f * vals.length))] : null);
-    post({ type: "levels", id: m.id, n: vals.length, q99: q(0.99), q999: q(0.999), q9999: q(0.9999), max: q(1) });
+    const sky = all.subarray(0, na).sort();
+    const median = na ? sky[na >> 1] : null;
+    let sigma = null;
+    if (na) {
+      for (let i = 0; i < na; i++) sky[i] = Math.abs(sky[i] - median);
+      sky.sort();
+      sigma = 1.4826 * sky[na >> 1];
+    }
+    post({ type: "levels", id: m.id, n: vals.length, q99: q(0.99), q999: q(0.999), q9999: q(0.9999), max: q(1), median, sigma });
   }
 };
 
@@ -329,7 +348,7 @@ async function loadModel() {
       status(`The model computes wrongly on this device (self-test error ${err.toPrecision(2)})`);
     }
     session = sess;
-    const provider = ep === "webgpu" ? "WebGPU" : cpuName + (deviceNote ? " — WebGPU failed the self-test" : "");
+    const provider = ep === "webgpu" ? "WebGPU" : cpuName;
     post({ type: "model", provider, deviceNote });
     return;
   }
@@ -418,26 +437,59 @@ function renderBlock(data, n, sb) {
   const BAND = { vis: [vis, "VIS"], y: [y, "Y_E"], j: [j, "J_E"], h: [hb, "H_E"] }[colour];
   const single = BAND && { d: BAND[0], knee: 5 * SIGMA[BAND[1]], white: W * WHITE_BALANCE[BAND[1]] };
   const f = (c) => (c > BLACK_AB ? Math.min(1, Math.asinh((c - BLACK_AB) / KNEE_AB) / abNorm) : 0);
+  const ab = colour === "ab";
+  // Each band's own stretch (as a single band), for a pixel whose chosen band is blank.
+  const kY = 5 * SIGMA.Y_E, kJ = 5 * SIGMA.J_E, wY = W * WHITE_BALANCE.Y_E, wJ = W * WHITE_BALANCE.J_E;
+  // A band value that is NaN or exactly 0 is missing (DR1 blanks are exact zeros per
+  // band). A missing colour channel takes the mean of the present ones, so the pixel
+  // is neutral at the local brightness instead of a saturated magenta or cyan speck.
   for (let r = 0; r < n; r++) {
     const row = (n - 1 - r) * n;
     for (let col = 0; col < n; col++) {
       const p = row + col, o = (r * n + col) * 4;
-      const v = vis[p];
-      if (Number.isNaN(v)) { px[o] = px[o + 1] = px[o + 2] = 28; px[o + 3] = 255; continue; }
+      const v = vis[p], yv = y[p], jv = j[p], hv = hb[p];
+      const hasV = v === v && v !== 0, hasY = yv === yv && yv !== 0, hasJ = jv === jv && jv !== 0, hasH = hv === hv && hv !== 0;
+      px[o + 3] = 255;
+      if (!(hasV || hasY || hasJ || hasH)) { px[o] = px[o + 1] = px[o + 2] = 28; continue; }
       if (single) {                                  // one band in grey: VIS, Y, J or H
         const b = single.d[p];
-        px[o] = px[o + 1] = px[o + 2] = Number.isNaN(b) ? 28 : stretch(b * sb, single.knee, single.white);
-      } else if (colour === "ab") {
-        const R = hb[p] * sb * TO_VIS_EQ.H_E, G = (y[p] * TO_VIS_EQ.Y_E + j[p] * TO_VIS_EQ.J_E) * 0.5 * sb, Bl = v * sb;
-        px[o] = (f(R) * 255) | 0;
-        px[o + 1] = (f(G) * 255) | 0;
-        px[o + 2] = (f(Bl) * 255) | 0;
-      } else {
-        px[o] = stretch(hb[p] * sb, kR, wR);
-        px[o + 1] = stretch((y[p] + j[p]) * 0.5 * sb, kG, wG);
-        px[o + 2] = stretch(v * sb, kV, W);
+        let g;
+        if (b === b && b !== 0) g = stretch(b * sb, single.knee, single.white);
+        else {
+          let s = 0, k = 0;
+          if (hasV) { s += stretch(v * sb, kV, W); k++; }
+          if (hasY) { s += stretch(yv * sb, kY, wY); k++; }
+          if (hasJ) { s += stretch(jv * sb, kJ, wJ); k++; }
+          if (hasH) { s += stretch(hv * sb, kR, wR); k++; }
+          g = (s / k) | 0;
+        }
+        px[o] = px[o + 1] = px[o + 2] = g;
+        continue;
       }
-      px[o + 3] = 255;
+      let R = -1, G = -1, Bl = -1;
+      if (ab) {
+        if (hasH) R = (f(hv * sb * TO_VIS_EQ.H_E) * 255) | 0;
+        if (hasY || hasJ) {
+          const g = hasY && hasJ ? (yv * TO_VIS_EQ.Y_E + jv * TO_VIS_EQ.J_E) * 0.5 : hasY ? yv * TO_VIS_EQ.Y_E : jv * TO_VIS_EQ.J_E;
+          G = (f(g * sb) * 255) | 0;
+        }
+        if (hasV) Bl = (f(v * sb) * 255) | 0;
+      } else {
+        if (hasH) R = stretch(hv * sb, kR, wR);
+        if (hasY || hasJ) G = stretch((hasY && hasJ ? (yv + jv) * 0.5 : hasY ? yv : jv) * sb, kG, wG);
+        if (hasV) Bl = stretch(v * sb, kV, W);
+      }
+      if (R < 0 || G < 0 || Bl < 0) {
+        let s = 0, k = 0;
+        if (R >= 0) { s += R; k++; }
+        if (G >= 0) { s += G; k++; }
+        if (Bl >= 0) { s += Bl; k++; }
+        const m = (s / k) | 0;
+        if (R < 0) R = m;
+        if (G < 0) G = m;
+        if (Bl < 0) Bl = m;
+      }
+      px[o] = R; px[o + 1] = G; px[o + 2] = Bl;
     }
   }
   return new ImageData(px, n, n);
