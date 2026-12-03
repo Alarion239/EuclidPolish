@@ -111,7 +111,7 @@ const state = {
   white: 3e5,            // VIS-equivalent white level, e⁻ per LR pixel
   autoWhite: true,       // the white level follows the data in view (until the slider is moved)
   blinkSr: false,        // blink mode: POLISH is the image shown now
-  hover: null,
+  pin: null,             // right-clicked pixel: {x, y} (its centre, view coords), size (view px), kind
 };
 const blocks = new Map();      // key → {key, tile, i, j, state, fromServer, bmp: {lr, sr}, used}
 const map = { A: null, al: null, survey: null, outlines: null, mocs: [], euclid: null, lines: {}, shown: {},
@@ -143,6 +143,15 @@ function pix2world(wcs, x, y) {
   const ra = (a0 + Math.atan2(xi, den)) / D2R;
   const dec = Math.atan2(eta * Math.cos(d0) + Math.sin(d0), Math.hypot(xi, den)) / D2R;
   return [((ra % 360) + 360) % 360, dec];
+}
+
+// The view's coordinates put LR pixel (column c, row r) on [c, c+1) × [r, r+1) (blocks
+// start at c = i·B), so its centre is (c + ½, r + ½), while the WCS above takes the
+// 0-based pixel centre (c, r). Everything on screen goes through these two.
+const viewToSky = (wcs, x, y) => pix2world(wcs, x - 0.5, y - 0.5);
+function skyToView(wcs, ra, dec) {
+  const [x, y] = world2pix(wcs, ra, dec);
+  return [x + 0.5, y + 0.5];
 }
 
 // Tangent-plane offsets (deg) of (ra, dec) about (ra0, dec0).
@@ -191,8 +200,8 @@ function locateTile(ra, dec, idx = index) {
     let dra = Math.abs(t.ra - ra);
     if (dra > 180) dra = 360 - dra;
     if (dra * cosd > 0.6) continue;
-    const [x, y] = world2pix(t.wcs, ra, dec);
-    const depth = Math.min(x + 0.5, t.w - 0.5 - x, y + 0.5, t.h - 0.5 - y);
+    const [x, y] = skyToView(t.wcs, ra, dec);
+    const depth = Math.min(x, t.w - x, y, t.h - y);
     if (depth > anyDepth) { any = t; anyDepth = depth; }
     if (emptyBlocks.has(blockKey(`${idx.release}:${t.id}`, Math.floor(x / B), Math.floor(y / B)))) continue;
     if (depth > bestDepth) { best = t; bestDepth = depth; }
@@ -262,7 +271,7 @@ async function goTo(ra, dec) {
     return false;
   }
   await openTile(t.id);
-  [state.cx, state.cy] = world2pix(state.tile.wcs, ra, dec);
+  [state.cx, state.cy] = skyToView(state.tile.wcs, ra, dec);
   saveHash();
   schedule();
   return true;
@@ -272,7 +281,7 @@ async function goTo(ra, dec) {
 
 function setView(view) {
   // A hidden canvas keeps its last frame: clear it so a switch never shows the old field.
-  if (view !== state.view) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (view !== state.view) { ctx.clearRect(0, 0, canvas.width, canvas.height); clearPin(); }
   state.view = view;
   document.body.classList.toggle("map-mode", view === "map");
   document.body.classList.toggle("detail-mode", view === "detail");
@@ -336,7 +345,7 @@ function enterMap(ra, dec, fov) {
 // straight back here. `widen` zooms further out (the map button: some context).
 function detailToMap(widen = 1) {
   if (!state.tile) { enterMap(HOME[1], HOME[2], HOME[3]); return; }
-  const [ra, dec] = pix2world(state.tile.wcs, state.cx, state.cy);
+  const [ra, dec] = viewToSky(state.tile.wcs, state.cx, state.cy);
   enterMap(ra, dec, (widen * canvas.clientWidth * SR_ARCSEC) / Math.min(state.zoom, EXIT_ZOOM) / 3600);
 }
 
@@ -362,7 +371,7 @@ async function loadMap() {
     showCooGridControl: false, showProjectionControl: false, showLayersControl: false,
     showFullscreenControl: false, showSettingsControl: false, showShareControl: false,
     showSimbadPointerControl: false, showColorPickerControl: false, showContextMenu: false,
-    showFrame: false, showFov: false, showCooLocation: true, showZoomControl: false, showStatusBar: true,
+    showFrame: false, showFov: false, showCooLocation: false, showZoomControl: false, showStatusBar: true,
     backgroundColor: "rgb(11,13,16)",
     // North stays up, as in the POLISH view. Without the lock a drag across the
     // globe (or a two-finger twist) rotates the map, and zooming in from a
@@ -397,7 +406,7 @@ async function loadMap() {
       if (Math.abs(map.al.getRotation()) > 1e-6) map.al.view.setRotation(0);
     }, 0);
   };
-  map.al.on("zoomChanged", later);
+  map.al.on("zoomChanged", () => { updateOrient(); later(); });
   for (const type of ["pointerdown", "wheel"]) $("map").addEventListener(type, () => { flight = null; }, { capture: true, passive: true });
   map.al.on("positionChanged", (p) => { northUp(); if (!p || !p.dragging) later(); });
   bindMapZoom();
@@ -710,7 +719,7 @@ async function setRelease(release, { keepView = true } = {}) {
   if (changed || !map.outlines) showCoverage();
   if (keepView && changed && state.view === "detail" && state.tile) {
     const tileWcs = state.tile.wcs;
-    const [ra, dec] = pix2world(tileWcs, state.cx, state.cy);
+    const [ra, dec] = viewToSky(tileWcs, state.cx, state.cy);
     state.tile = null;
     if (!(await enterDetail(ra, dec, state.zoom))) {
       enterMap(ra, dec, 0.3);
@@ -723,6 +732,7 @@ async function setRelease(release, { keepView = true } = {}) {
 
 function onMapMove() {
   if (state.view !== "map" || !map.al) return;
+  if (state.pin && state.pin.map) clearPin();        // its dot would no longer be on its point
   if (map.survey) refreshBase();
   refreshOutlines();
   updateMapStatus();
@@ -736,10 +746,9 @@ function onMapMove() {
 function updateMapStatus() {
   if (state.view !== "map") return;
   if (!map.al) { setStatus(statusError || "Loading the map…", !!statusError); renderCard(); return; }
-  const arcsecPerPx = (map.al.getFov()[0] * 3600) / Math.max(1, $("map").clientWidth);
-  const scale = arcsecPerPx >= 60 ? `${(arcsecPerPx / 60).toFixed(1)}′/px` : `${arcsecPerPx.toFixed(arcsecPerPx < 10 ? 2 : 0)}″/px`;
-  const base = SURVEYS.find((x) => x.id === map.baseId);
-  setStatus(`${releaseLabel()} · ${base ? base.label.replace(/ \(.*/, "") : ""} · ${scale}`);
+  setStatus(statusError, !!statusError);
+  setProgress(null);
+  updateOrient();
   renderCard();
 }
 
@@ -782,7 +791,7 @@ function ensureModel() {
 // After a pan, move to the tile that holds the view centre deepest.
 async function retileIfNeeded() {
   if (!state.tile) return;
-  const [ra, dec] = pix2world(state.tile.wcs, state.cx, state.cy);
+  const [ra, dec] = viewToSky(state.tile.wcs, state.cx, state.cy);
   const t = locateTile(ra, dec);
   if (t && t.id !== state.tile.id) await goTo(ra, dec);
 }
@@ -800,7 +809,6 @@ worker.postMessage({
   forceCpu: new URLSearchParams(location.search).get("ep") === "wasm",     // ?ep=wasm: compare devices
 });
 let sentStyle = "", sentWant = "", wanted = new Set();
-let sample = { sig: "", id: 0, value: null };
 
 worker.onmessage = (ev) => {
   const m = ev.data;
@@ -820,7 +828,6 @@ worker.onmessage = (ev) => {
       if (state.view === "detail" && !canvas.classList.contains("dragging")) retileIfNeeded().catch((e) => setStatus(String(e), true));
     }
     if (m.state === "done" && m.ms) { modelMs.push(m.ms); if (modelMs.length > 20) modelMs.shift(); }
-    if (sample.sig.startsWith(`${m.key}:`)) sample.sig = "";      // its SR may have arrived
     if (isVisible(blk)) schedule();
   } else if (m.type === "model") {
     modelReady = true; providerName = m.provider; deviceNote = m.deviceNote;
@@ -829,8 +836,6 @@ worker.onmessage = (ev) => {
     setStatus(m.text, true);
   } else if (m.type === "levels") {
     if (m.id === autoLevel.id && state.autoWhite && m.q999 > 0) setWhite(m.q999, true);
-  } else if (m.type === "sample") {
-    if (m.id === sample.id) { sample.value = { lr: m.lr, sr: m.sr }; updateHud(); }
   }
 };
 
@@ -969,8 +974,8 @@ function draw() {
   }
   if (kind === "split") drawSplitLine(line, h);
   updateTags(kind, line);
-  drawScaleBar(w, h);
-  updateHud();
+  if (state.pin) drawPin();
+  updateOrient();
   updateStatus(visible);
 }
 
@@ -1037,19 +1042,6 @@ function placeholder(blk, sx, sy, size, xa, xb) {
   ctx.restore();
 }
 
-// 10″ (or 1″) bar, bottom right: above the dock on phones, left of the side sheet on desktops.
-function drawScaleBar(w, h) {
-  const px = 10 / 0.1 / lrPerScreenPx();            // 10″ on screen
-  const len = px > w / 3 ? px / 10 : px, label = px > w / 3 ? "1″" : "10″";
-  const y = layout.dockTop > h / 2 ? layout.dockTop - 16 : h - 52;
-  const x = Math.min(w, layout.freeRight || w) - 16;
-  ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,.8)"; ctx.shadowBlur = 4;
-  ctx.fillStyle = "#eef1f5"; ctx.fillRect(x - len, y, len, 3);
-  ctx.font = "12px ui-monospace, monospace"; ctx.textAlign = "right"; ctx.fillText(label, x, y - 6);
-  ctx.restore();
-}
-
 // Drop the least recently wanted blocks beyond the cache, here and in the worker.
 function evict() {
   const limit = Math.max(CACHE_BLOCKS, wanted.size + CACHE_SPARE);
@@ -1066,37 +1058,37 @@ function evict() {
 
 // ───────────────────────────────── HUD and status ─────────────────────────────────
 
-// h:m:s / d:m:s, with the seconds' rounding carried (no "05:60.0").
-const sexagesimal = (deg, hours) => sexa(deg, hours);
-
-// The hovered pixel's values live in the worker: ask for them when the pointer
-// moves to another SR pixel; the answer redraws the readout.
-function sampleAt(x, y) {
-  const i = Math.floor(x / B), j = Math.floor(y / B), key = blockKey(state.tile.key, i, j), blk = blocks.get(key);
-  if (!blk || !blk.bmp.lr) return null;
-  const bx = x - i * B, by = y - j * B;
-  const sig = `${key}:${Math.floor(2 * bx)}:${Math.floor(2 * by)}`;
-  if (sig !== sample.sig) {
-    sample.sig = sig;
-    sample.value = null;
-    worker.postMessage({ type: "sample", id: ++sample.id, key, x: bx, y: by });
-  }
-  return sample.value;
-}
-
-function updateHud() {
-  if (!state.tile) { $("hud").textContent = ""; return; }
-  const [x, y] = state.hover ? fromScreen(...state.hover) : [state.cx, state.cy];
-  const [ra, dec] = pix2world(state.tile.wcs, x, y);
-  if (narrow()) return;                           // no readout on phones
-  let text = `RA ${ra.toFixed(5)}  Dec ${dec.toFixed(5)}   ${sexagesimal(ra, true)} ${sexagesimal(dec, false)}\n` +
-    `${releaseLabel()} tile ${state.tile.id}${state.tile.dataset ? ` (${state.tile.dataset})` : ""}  x ${x.toFixed(1)}  y ${y.toFixed(1)}`;
-  const s = state.hover && sampleAt(x, y);
-  if (s) text += `\nVIS  Euclid ${fmt(s.lr)} e⁻/px   POLISH ${s.sr == null ? "…" : fmt(s.sr * 4)} e⁻/(0.1″)²`;
-  if ($("hud").textContent !== text) $("hud").textContent = text;
-}
-const fmt = (v) => (Number.isFinite(v) ? (Math.abs(v) >= 1000 ? v.toExponential(2) : v.toFixed(1)) : "—");
 const narrow = () => PHONE.matches;
+
+// Bottom left: N/E arrows and a scale bar, and a ring that fills as the blocks in
+// view are super-resolved (spinning while the model loads). The numbers are in its tooltip.
+const SCALES = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 1800,
+                3600, 7200, 18000, 36000, 72000, 108000, 162000, 324000];
+const orient = { label: "", len: 0, ring: "" };
+function updateOrient() {
+  const arcsecPerPx = state.view === "detail" ? SR_ARCSEC / state.zoom
+    : map.al ? (map.al.getFov()[0] * 3600) / Math.max(1, $("map").clientWidth) : 0;
+  if (!arcsecPerPx) return;
+  let best = SCALES[0];
+  for (const v of SCALES) if (v / arcsecPerPx <= 120) best = v;
+  const len = Math.round(best / arcsecPerPx);
+  const label = best >= 3600 ? `${best / 3600}°` : best >= 60 ? `${best / 60}′` : `${best}″`;
+  if (label !== orient.label || len !== orient.len) {
+    orient.label = label; orient.len = len;
+    $("scale-label").textContent = label;
+    $("scale-bar").style.width = `${len}px`;
+    $("orient").hidden = false;
+  }
+}
+function setProgress(fraction, title) {         // fraction null: idle; NaN: loading the model
+  const ring = $("progress"), key = `${fraction}`;
+  ring.title = title || "";
+  if (key === orient.ring) return;
+  orient.ring = key;
+  ring.hidden = fraction == null;
+  ring.classList.toggle("spin", Number.isNaN(fraction));
+  ring.querySelector(".arc").style.strokeDasharray = Number.isNaN(fraction) ? "12 38" : `${(fraction || 0) * 50.27} 60`;
+}
 
 let statusError = "";
 function setStatus(text, isError) {
@@ -1108,22 +1100,93 @@ function setStatus(text, isError) {
 function escapeHtml(s) { return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]); }
 
 function updateStatus(visible) {
-  if (statusError) return;
-  const waiting = visible.filter((b) => b.state === "queued" || b.state === "fetching").length;
-  const srDone = visible.filter((b) => b.state === "done").length;
-  const pendingInfer = visible.filter((b) => b.state === "lr").length;
+  if (statusError) { setProgress(null); return; }
+  setStatus("");
+  const done = visible.filter((b) => b.state === "done" || b.state === "error").length;
   const ms = modelMs.length ? modelMs.reduce((a, b) => a + b, 0) / modelMs.length : null;
-  const deep = state.tile && state.tile.deep;
-  const work = visible.length === 0 ? "zoom in to load blocks" : `${srDone}/${visible.length} blocks` +
-    (waiting ? ` · fetching ${waiting}` : "") + (pendingInfer ? ` · model queue ${pendingInfer}` : "");
-  if (narrow()) {                                  // phones: only while something is loading
-    const busy = visible.length === 0 || waiting || pendingInfer;
-    setStatus(!modelReady ? "Loading the model…" : busy ? `${work}${deviceNote ? " · on the CPU" : ""}` : "");
-    return;
+  const rel = `${releaseLabel()}${state.tile && state.tile.deep ? " deep" : ""}`;
+  const title = `${rel} · ${modelReady ? providerName : "loading the model"}${deviceNote ? " (CPU)" : ""}` +
+    `${ms ? ` · ${Math.round(ms)} ms/block` : ""} · ${done}/${visible.length} blocks`;
+  setProgress(!modelReady ? NaN : visible.length && done < visible.length ? done / visible.length : null, title);
+}
+
+// ─────────────────────────── right click: a pixel's coordinates ───────────────────────────
+// On the POLISH view the pin snaps to the centre of the pixel shown there (Euclid 0.1″ or
+// POLISH 0.05″) and follows it through zooms; on the map it is the sky under the cursor.
+function bindPin() {
+  canvas.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    if (!state.tile || e.pointerType === "touch") return;
+    const sx = e.clientX - layout.left, sy = e.clientY - layout.top, [x, y] = fromScreen(sx, sy);
+    const kind = shownKind() === "split" ? (sx < Math.round(state.split * layout.w) ? "lr" : "sr") : shownKind();
+    const size = kind === "lr" ? 1 : 1 / SCALE;
+    const px = (Math.floor(x / size) + 0.5) * size, py = (Math.floor(y / size) + 0.5) * size;
+    const [ra, dec] = viewToSky(state.tile.wcs, px, py);
+    state.pin = { x: px, y: py, size, kind };
+    showPin(ra, dec, kind === "lr" ? "Euclid pixel" : "POLISH pixel");
+    schedule();
+  });
+  const m = $("map");
+  // Aladin drags (and sets contrast) with the right button: keep it for the pin.
+  for (const type of ["pointerdown", "mousedown"])
+    m.addEventListener(type, (e) => { if (e.button === 2) e.stopPropagation(); }, { capture: true });
+  m.addEventListener("contextmenu", (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (!map.al || state.view !== "map" || e.pointerType === "touch") return;
+    const r = m.getBoundingClientRect(), sky = map.al.pix2world(e.clientX - r.left, e.clientY - r.top);
+    if (!sky || !Number.isFinite(sky[0])) return;
+    state.pin = { map: [e.clientX, e.clientY] };        // page coordinates
+    showPin(((sky[0] % 360) + 360) % 360, sky[1], "Sky");
+  }, { capture: true });
+  for (const row of document.querySelectorAll("#pin .pin-row")) row.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(row.dataset.copy); $("pin-kind").textContent = "Copied"; }
+    catch { $("pin-kind").textContent = "Select and copy"; }
+  });
+  $("pin").addEventListener("pointerdown", (e) => e.stopPropagation());
+}
+function showPin(ra, dec, kind) {
+  const hms = `${sexa(ra, true, 1)} ${sexa(dec, false, 1)}`;
+  const deg = `${ra.toFixed(6)} ${dec >= 0 ? "+" : "−"}${Math.abs(dec).toFixed(6)}`;
+  const rows = document.querySelectorAll("#pin .pin-row");
+  rows[0].textContent = hms; rows[0].dataset.copy = hms.replace(/−/g, "-");
+  rows[1].textContent = deg; rows[1].dataset.copy = deg.replace(/−/g, "-");
+  $("pin-kind").textContent = kind;
+  $("pin").hidden = false;
+  placePin();
+}
+// The card sits right of and below the point, flipped when it would leave the screen.
+function placePin() {
+  const el = $("pin");
+  if (!state.pin || el.hidden) return;
+  const [vx, vy] = state.pin.map || toScreen(state.pin.x, state.pin.y);
+  const sx = vx + (state.pin.map ? 0 : layout.left), sy = vy + (state.pin.map ? 0 : layout.top);
+  const W = window.innerWidth, H = window.innerHeight, w = el.offsetWidth, h = el.offsetHeight;
+  const x = sx + 14 + w > W - 8 ? sx - 14 - w : sx + 14, y = sy + 14 + h > H - 8 ? sy - 14 - h : sy + 14;
+  el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  el.style.visibility = sx < 0 || sy < 0 || sx > W || sy > H ? "hidden" : "visible";
+  if (state.pin.map) {
+    const dot = $("pin-dot");
+    dot.hidden = false;
+    dot.style.transform = `translate(${sx - 7}px, ${sy - 7}px)`;
   }
-  const rel = `${releaseLabel()}${deep ? " deep" : ""}`;
-  const model = modelReady ? `${rel} · ${providerName}${ms ? ` · ${Math.round(ms)} ms/block` : ""}` : "Loading the model…";
-  setStatus(`${model} · ${work}`);
+}
+function clearPin() {
+  if (!state.pin) return;
+  state.pin = null;
+  $("pin").hidden = true;
+  $("pin-dot").hidden = true;
+  schedule();
+}
+// The pixel's outline when it is big enough to see, else a ring around its centre.
+function drawPin() {
+  const k = lrPerScreenPx(), [sx, sy] = toScreen(state.pin.x, state.pin.y), side = state.pin.size / k;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,.9)"; ctx.shadowBlur = 3;
+  ctx.strokeStyle = "#f2c14e"; ctx.lineWidth = 1.5;
+  if (side >= 8) ctx.strokeRect(sx - side / 2, sy - side / 2, side, side);
+  else { ctx.beginPath(); ctx.arc(sx, sy, 7, 0, 2 * Math.PI); ctx.stroke(); }
+  ctx.restore();
+  placePin();
 }
 
 // ───────────────────────────────── interaction ─────────────────────────────────
@@ -1137,7 +1200,7 @@ function saveHash() {
     return;
   }
   if (!state.tile) return;
-  const [ra, dec] = pix2world(state.tile.wcs, state.cx, state.cy);
+  const [ra, dec] = viewToSky(state.tile.wcs, state.cx, state.cy);
   history.replaceState(null, "", `#ra=${ra.toFixed(6)}&dec=${dec.toFixed(6)}&z=${+state.zoom.toPrecision(4)}${rel}`);
 }
 
@@ -1147,13 +1210,13 @@ let found = null;              // {label, ra, dec, r, cov}: the last search resu
 fetch("static/objects.json").then((r) => r.json()).then((list) => { objects = indexObjects(list); })
   .catch((e) => console.error("objects.json", e));
 
-const sexa = (x, hours) => {
-  const sign = x < 0 ? "−" : hours ? "" : "+", v = Math.abs(hours ? x / 15 : x);
+const sexa = (x, hours, extra = 0) => {
+  const sign = x < 0 ? "−" : hours ? "" : "+", v = Math.abs(hours ? x / 15 : x), d = (hours ? 2 : 1) + extra;
   let a = Math.floor(v), b = Math.floor((v - a) * 60), c = ((v - a) * 60 - b) * 60;
-  c = +c.toFixed(hours ? 2 : 1);
+  c = +c.toFixed(d);
   if (c >= 60) { c = 0; b += 1; } if (b >= 60) { b = 0; a += 1; }
   const p = (n) => String(n).padStart(2, "0");
-  return `${sign}${p(a)}:${p(b)}:${c.toFixed(hours ? 2 : 1).padStart(hours ? 5 : 4, "0")}`;
+  return `${sign}${p(a)}:${p(b)}:${c.toFixed(d).padStart(d + 3, "0")}`;
 };
 // Angle between two sky positions, degrees.
 function angDist(ra1, dec1, ra2, dec2) {
@@ -1494,13 +1557,12 @@ function bindUi() {
     if (document.body.classList.contains("sheet-open")) closeSheet(); else openSheet();
   }));
   $("sheet-done").addEventListener("click", closeSheet);
-  $("about-open").addEventListener("click", () => { $("about").hidden = false; if (PHONE.matches) closeSheet(); });
-  $("about-close").addEventListener("click", () => { $("about").hidden = true; });
-  // Phones: a touch on the image closes the sheets over it.
-  $("stage").addEventListener("pointerdown", () => {
+  // Phones: a touch on the image closes the sheets over it. Any press but the right button drops the pin.
+  $("stage").addEventListener("pointerdown", (e) => {
     if (PHONE.matches) closeSheet();
-    $("about").hidden = true;
+    if (e.button !== 2) clearPin();
   }, { capture: true });
+  bindPin();
   window.addEventListener("resize", measureLayout);
   const zoomBy = (f) => {
     if (state.view === "detail") setZoom(state.zoom * f);
@@ -1530,6 +1592,7 @@ function bindUi() {
   };
   const endGesture = () => { saveHash(); retileIfNeeded().catch((e) => setStatus(String(e), true)); };
   canvas.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;                     // right (and middle) button: the pin, not a drag
     try { canvas.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
     pointers.set(e.pointerId, pos(e));
     setHolding();
@@ -1543,10 +1606,7 @@ function bindUi() {
     canvas.classList.add("dragging");
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (e.pointerType === "mouse") {
-      state.hover = pos(e);
-      canvas.classList.toggle("near-split", splitDrag || nearSplit(pos(e)[0]));
-    }
+    if (e.pointerType === "mouse") canvas.classList.toggle("near-split", splitDrag || nearSplit(pos(e)[0]));
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pos(e));
     if (splitDrag) { moveSplit(pos(e)[0]); schedule(); return; }
     if (pinch && pointers.size === 2) {
@@ -1603,7 +1663,6 @@ function bindUi() {
     clearTimeout(tapTimer);
     if (performance.now() - tapZoomed > 600) setZoom(state.zoom * 2, ...pos(e));
   });
-  canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { state.hover = null; schedule(); } });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
     setZoom(state.zoom * Math.pow(2, -wheelPx(e) / WHEEL_RATE), ...pos(e));
@@ -1611,7 +1670,7 @@ function bindUi() {
   // Keys: / search, 1–3 compare modes (B blink), Space holds Euclid, +/− zoom, Esc closes.
   const spaceUp = () => { if (state.spaceHeld) { state.spaceHeld = false; schedule(); } };
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") { closeFinder(); closeSheet(); $("about").hidden = true; return; }
+    if (e.key === "Escape") { closeFinder(); closeSheet(); clearPin(); return; }
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.metaKey || e.ctrlKey || e.altKey) return;
     if (state.view !== "detail") {
       if (e.key === "/") { e.preventDefault(); $("where").focus(); }

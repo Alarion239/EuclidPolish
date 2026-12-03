@@ -111,12 +111,6 @@ self.onmessage = (ev) => {
     vals.sort((x, y) => x - y);
     const q = (f) => (vals.length ? vals[Math.min(vals.length - 1, Math.floor(f * vals.length))] : null);
     post({ type: "levels", id: m.id, n: vals.length, q99: q(0.99), q999: q(0.999), q9999: q(0.9999), max: q(1) });
-  } else if (m.type === "sample") {
-    const b = blocks.get(m.key);
-    const c = Math.floor(m.x), r = Math.floor(m.y);
-    const lr = b && b.lr ? b.lr[r * B + c] : null;
-    const sr = b && b.sr ? b.sr[Math.floor(2 * m.y) * 2 * B + Math.floor(2 * m.x)] : null;
-    post({ type: "sample", id: m.id, lr, sr });
   }
 };
 

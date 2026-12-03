@@ -38,7 +38,11 @@ in view come first; once they are all super-resolved, one ring of blocks beyond 
 fetched and super-resolved too, and a fetch for a block that left both is aborted.
 Defaults: vivid colour, automatic brightness (the white point is the 99.9th percentile of
 VIS in the view, measured by the worker when a view opens; the slider overrides it and
-Auto restores it);
+Auto restores it). A right click gives the coordinates of the pixel under the cursor (snapped
+to the centre of the Euclid or POLISH pixel shown there; on the map, the sky under the
+cursor), and the bottom-left badge shows N/E, a scale bar and the super-resolution progress.
+View coordinates put LR pixel c on [c, c+1), so the WCS is evaluated at c − ½ (`viewToSky`);
+checked against 90 Gaia DR3 stars on Q1 (centroid offset 5 mas, scatter 5 mas);
 `static/tiles.json` is the project's Q1 tile index (a test keeps them equal).
 Far out, the page is a map: Aladin Lite 3.8.2 showing Euclid's own HiPS
 (CDS Q1 colour when CDS answers, else ESA's VIS FITS HiPS) with the Q1 tile
