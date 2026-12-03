@@ -50,7 +50,8 @@ const SURVEYS = [
   { id: "auto", label: "Auto (Mellinger wide, DSS2 close)", auto: { wide: "mellinger", close: "dss", fov: 20 } },
   { id: "dss", label: "DSS2 color", format: "jpeg",
     urls: ["https://alasky.cds.unistra.fr/DSS/DSSColor", "https://irsa.ipac.caltech.edu/data/hips/CDS/DSS2/color"] },
-  { id: "mellinger", label: "Mellinger (wide views)", format: "jpeg", urls: ["https://alasky.cds.unistra.fr/MellingerRGB"] },
+  { id: "mellinger", label: "Mellinger (wide views)", format: "jpeg", urls: ["https://alasky.cds.unistra.fr/MellingerRGB"],
+    tone: { gamma: 1.4, saturation: 1.2 } },
   { id: "ps1", label: "Pan-STARRS color (Dec > −30°)", format: "jpeg",
     urls: ["https://alasky.cds.unistra.fr/Pan-STARRS/DR1/color-z-zg-g"] },
   { id: "2mass", label: "2MASS color (infrared)", format: "jpeg",
@@ -112,7 +113,8 @@ const state = {
   hover: null,
 };
 const blocks = new Map();      // key → {key, tile, i, j, state, fromServer, bmp: {lr, sr}, used}
-const map = { A: null, al: null, survey: null, outlines: null, mocs: [], euclid: null, lines: {}, hidden: new Set() };
+const map = { A: null, al: null, survey: null, outlines: null, mocs: [], euclid: null, lines: {}, shown: {},
+              hidden: new Set(["tiles"]) };      // layers switched off (the tile grid starts off)
 const indexes = {};            // release → {cd, tiles: [{id, ra, dec, w, h, wcs, deep}]}
 const loadedIndexes = {};      // the same, once loaded (for synchronous coverage checks)
 let modelReady = false, modelRequested = false, providerName = "", deviceNote = "", modelMs = [];
@@ -277,16 +279,37 @@ function setView(view) {
 }
 
 // Switch to the POLISH view at (ra, dec); stays on the map outside Q1 coverage.
-async function enterDetail(ra, dec, zoom) {
+// From a map at this same place and zoom (`fromMap`), the map stays visible under
+// the view until the blocks arrive, so the switch shows no dark placeholders.
+async function enterDetail(ra, dec, zoom, fromMap = false) {
   if (!locateTile(ra, dec)) {
     noteCard(`No Euclid ${releaseLabel()} data here`);
     return false;
   }
   state.zoom = Math.max(ENTER_ZOOM, zoom);
   statusError = "";
+  underlay = fromMap ? { pending: true } : null;
+  document.body.classList.toggle("underlay", fromMap);
   setView("detail");
   await goTo(ra, dec);
+  if (underlay) underlay = { cx: state.cx, cy: state.cy, zoom: state.zoom };
   ensureModel();
+  return true;
+}
+
+// The map under a fresh POLISH view: kept until every block in view has the image
+// the mode shows (both for split), or until the view moves off the map's framing.
+let underlay = null;
+function underlayActive(visible, kind) {
+  if (!underlay) return false;
+  if (underlay.pending) return true;
+  const need = kind === "split" ? ["lr", "sr"] : [kind];
+  const moved = state.cx !== underlay.cx || state.cy !== underlay.cy || state.zoom !== underlay.zoom;
+  if (moved || state.view !== "detail" || (visible.length && visible.every((b) => need.every((k) => b.bmp[k])))) {
+    underlay = null;
+    document.body.classList.remove("underlay");
+    return false;
+  }
   return true;
 }
 
@@ -368,6 +391,7 @@ async function loadMap() {
     }, 0);
   };
   map.al.on("zoomChanged", later);
+  for (const type of ["pointerdown", "wheel"]) $("map").addEventListener(type, () => { flight = null; }, { capture: true, passive: true });
   map.al.on("positionChanged", (p) => { northUp(); if (!p || !p.dragging) later(); });
   bindMapZoom();
 }
@@ -470,6 +494,39 @@ function bindMapZoom() {
   el.addEventListener("touchcancel", end, { capture: true });
 }
 
+// ───────────── flights: a smooth zoom (and glide) on the map ─────────────
+// "Super-resolve" flies down to the switch-over zoom instead of jumping there;
+// the POLISH view then takes over where the flight lands (onMapMove). Frame-synced
+// (Aladin's own zoomToFoV steps every 50 ms). Any touch, click or wheel on the map stops it.
+let flight = null;
+function slerp(a, b, t) {
+  const d = Math.min(1, Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])), w = Math.acos(d);
+  if (w < 1e-9) return b;
+  const sa = Math.sin((1 - t) * w) / Math.sin(w), sb = Math.sin(t * w) / Math.sin(w);
+  return [a[0] * sa + b[0] * sb, a[1] * sa + b[1] * sb, a[2] * sa + b[2] * sb];
+}
+function flyTo(ra, dec, fovEnd) {
+  const al = map.al, [fov0] = al.getFov(), v0 = radecVec(...al.getRaDec()), v1 = radecVec(ra, dec);
+  const octaves = Math.abs(Math.log2(fov0 / fovEnd));
+  const ms = REDUCED_MOTION ? 0 : Math.min(2200, 500 + 110 * octaves), t0 = performance.now(), me = {};
+  flight = me;
+  const step = (now) => {
+    if (flight !== me || state.view !== "map") return;
+    const u = ms ? Math.min(1, (now - t0) / ms) : 1;
+    const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;     // ease in-out
+    al.gotoRaDec(...vecRadec(slerp(v0, v1, Math.min(1, e / 0.5))));          // glide first, then zoom on
+    al.setFoV(Math.exp(Math.log(fov0) + (Math.log(fovEnd) - Math.log(fov0)) * e));
+    if (u < 1) requestAnimationFrame(step); else flight = null;
+  };
+  requestAnimationFrame(step);
+}
+// Fly to (ra, dec) and super-resolve there: down to just past the switch-over zoom.
+function flyIn(ra, dec) {
+  if (!map.al) return;
+  const fov = (0.97 * $("map").clientWidth * SR_ARCSEC) / ENTER_ZOOM / 3600;
+  flyTo(ra, dec, Math.min(fov, map.al.getFov()[0]));
+}
+
 // The first HiPS (base URL) whose properties file answers within 5 s; else the last.
 async function firstLive(urls) {
   for (const url of urls) {
@@ -499,7 +556,10 @@ async function refreshBase() {
   map.baseId = pick.id;
   const url = pick.urls.length > 1 ? await firstLive(pick.urls) : pick.urls[0];
   if (map.baseId !== pick.id) return;              // changed again meanwhile
-  map.al.setBaseImageLayer(map.A.HiPS(url, { name: pick.label, imgFormat: pick.format }));
+  const layer = map.A.HiPS(url, { name: pick.label, imgFormat: pick.format });
+  map.al.setBaseImageLayer(layer);
+  // Mellinger's JPEGs carry a grey sky haze: a little gamma and colour clean it up.
+  if (pick.tone) { layer.setGamma(pick.tone.gamma); layer.setSaturation(pick.tone.saturation); }
   updateMapStatus();
 }
 
@@ -533,50 +593,66 @@ function greatCircle({ ra, dec }, step = 1) {
 
 // The Galactic plane and the ecliptic, in short arcs (an arc with a point on the
 // far side of the globe is not drawn, a single long polyline would cut across).
+// Faint, and only on wide views (LINES_FOV): close in they only cross the image.
+const LINES_FOV = 2;
 function drawLines() {
   map.lines = {};
   for (const line of LINES) {
-    const ov = map.A.graphicOverlay({ color: line.color, lineWidth: 1.5, opacity: 0.8, name: line.name });
+    const ov = map.A.graphicOverlay({ color: line.color, lineWidth: 1.2, opacity: 0.5, name: line.name });
     map.al.addOverlay(ov);
     map.lines[line.name] = ov;
-    if (map.hidden.has(line.name)) ov.hide();
     const pts = greatCircle(line.pole, 1);
     for (let k = 0; k + 2 < pts.length; k += 2) ov.add(map.A.polyline(pts.slice(k, k + 3)));
   }
+  map.shown = {};
+  refreshLayers();
 }
 
-// Coverage on the map: tile outlines (all of them for Q1; for DR1's ~11,000 only
-// those near the view once zoomed in) and the release's MOCs.
+// Coverage on the map. With a release's MOCs (DR1): on wide views (COVER_FILL_FOV)
+// a soft fill shows the footprint; closer in only its outline, so the imagery
+// inside is not tinted. Wide in blue, deep fields in violet. The tile grid is an
+// optional layer then. Without MOCs (Q1) the tile outlines are the coverage.
+// The MOC outline is the MOC's outer edge, not its HEALPix cells.
+const COVER_FILL_FOV = 6;
+const COVER_COLOURS = ["#6cb6ff", "#d4a5ff"];      // wide, deep (RELEASES[…].mocs order)
 function showCoverage() {
   if (!map.al) return;
   for (const m of map.mocs) { try { map.al.removeOverlay(m); } catch { /* gone */ } }
-  map.mocs = RELEASES[state.release].mocs.map((url) => {
-    // Filled, outer edge only: the MOC's own HEALPix cells (mixed sizes) are not Euclid's tiles.
-    const moc = map.A.MOCFromURL(url, { color: "#6cb6ff", fillColor: "#6cb6ff", opacity: 0.18, lineWidth: 1.5,
-                                        fill: true, edge: false, perimeter: true, name: `${releaseLabel()} coverage` },
-                                 () => { moc.loaded = true; map.mocsShownNow = null; setMocsShown(map.mocsWanted); });
-    map.al.addMOC(moc);
-    return moc;
+  map.mocs = [];
+  RELEASES[state.release].mocs.forEach((url, k) => {
+    const color = COVER_COLOURS[k] || COVER_COLOURS[0], name = `${releaseLabel()} coverage`;
+    const loaded = (m) => () => { m.loaded = true; map.shown = {}; refreshLayers(); };
+    const fill = map.A.MOCFromURL(url, { color, fillColor: color, opacity: 0.16, lineWidth: 1, fill: true, edge: false,
+                                         perimeter: true, name }, () => loaded(fill)());
+    const line = map.A.MOCFromURL(url, { color, opacity: 0.9, lineWidth: 1.5, fill: false, edge: false,
+                                         perimeter: true, name }, () => loaded(line)());
+    fill.kind = "fill"; line.kind = "line";
+    map.al.addMOC(fill); map.al.addMOC(line);
+    map.mocs.push(fill, line);
   });
   map.outlinesKey = null;
-  map.mocsShownNow = null;
+  map.shown = {};
   refreshOutlines();
 }
 
-// Zoomed in, the tile cells show the coverage; the MOC fill (two overlapping
-// MOCs, with seams along their HEALPix cells) would only clutter them. Toggled
-// only on a change, once loaded, and outside Aladin's own callbacks.
-function setMocsShown(shown) {
-  map.mocsWanted = shown;
-  if (map.mocsShownNow === shown) return;
+// Show or hide each layer for the zoom and the switches, on a change only and
+// outside Aladin's own callbacks (calling into it from one throws).
+function refreshLayers() {
+  if (!map.al) return;
   setTimeout(() => {
-    if (map.mocsWanted !== shown) return;
-    let all = true;
-    for (const m of map.mocs) {
-      if (!m.loaded) { all = false; continue; }
-      if (shown && !map.hidden.has("coverage")) m.show(); else m.hide();
+    const [fov] = map.al.getFov(), cov = !map.hidden.has("coverage");
+    const want = {};
+    for (const [k, m] of map.mocs.entries()) {          // not before it has loaded
+      if (m.loaded) want[`moc:${k}`] = [m, cov && (m.kind === "fill" ? fov > COVER_FILL_FOV : fov <= COVER_FILL_FOV)];
     }
-    if (all) map.mocsShownNow = shown;
+    const grid = RELEASES[state.release].mocs.length ? !map.hidden.has("tiles") : cov;
+    for (const [k, ov] of [["outlines", map.outlines], ["deep", map.deepOutlines]]) if (ov) want[k] = [ov, grid];
+    for (const [name, ov] of Object.entries(map.lines)) want[`line:${name}`] = [ov, !map.hidden.has(name) && fov > LINES_FOV];
+    for (const [k, [ov, on]] of Object.entries(want)) {
+      if (map.shown[k] === on && map.shown[`${k}#`] === ov) continue;
+      if (on) ov.show(); else ov.hide();
+      map.shown[k] = on; map.shown[`${k}#`] = ov;
+    }
   }, 0);
 }
 
@@ -585,7 +661,7 @@ function refreshOutlines() {
   let tiles = index.tiles, key = state.release;
   if (tiles.length > ALL_OUTLINES_MAX) {
     const [fov] = map.al.getFov(), [ra, dec] = mapCentre();
-    if (fov > 3) tiles = [];
+    if (fov > 3 || map.hidden.has("tiles")) tiles = [];
     else {
       const r = fov * 0.75 + 0.4, cosd = Math.max(0.05, Math.cos(dec * D2R));
       tiles = tiles.filter((t) => {
@@ -596,34 +672,31 @@ function refreshOutlines() {
     }
     key += ":" + tiles.map((t) => t.id).join(",");
   }
-  setMocsShown(!tiles.length);
-  if (key === map.outlinesKey) return;
-  map.outlinesKey = key;
-  if (map.outlines) { try { map.al.removeOverlay(map.outlines); } catch { /* gone */ } }
-  if (map.deepOutlines) { try { map.al.removeOverlay(map.deepOutlines); } catch { /* gone */ } }
-  map.outlines = map.A.graphicOverlay({ color: "#6cb6ff", lineWidth: 1, opacity: 0.55, name: `${releaseLabel()} tiles` });
-  map.deepOutlines = map.A.graphicOverlay({ color: "#d4a5ff", lineWidth: 1, opacity: 0.7, name: `${releaseLabel()} deep tiles` });
-  map.al.addOverlay(map.outlines);
-  map.al.addOverlay(map.deepOutlines);
-  for (const t of tiles) (t.deep ? map.deepOutlines : map.outlines).add(map.A.polygon(tileOutline(t)));
-  if (map.hidden.has("coverage")) { map.outlines.hide(); map.deepOutlines.hide(); }
+  if (key !== map.outlinesKey) {
+    map.outlinesKey = key;
+    if (map.outlines) { try { map.al.removeOverlay(map.outlines); } catch { /* gone */ } }
+    if (map.deepOutlines) { try { map.al.removeOverlay(map.deepOutlines); } catch { /* gone */ } }
+    map.outlines = map.A.graphicOverlay({ color: COVER_COLOURS[0], lineWidth: 1, opacity: 0.5, name: `${releaseLabel()} tiles` });
+    map.deepOutlines = map.A.graphicOverlay({ color: COVER_COLOURS[1], lineWidth: 1, opacity: 0.6, name: `${releaseLabel()} deep tiles` });
+    map.al.addOverlay(map.outlines);
+    map.al.addOverlay(map.deepOutlines);
+    for (const t of tiles) (t.deep ? map.deepOutlines : map.outlines).add(map.A.polygon(tileOutline(t)));
+  }
+  refreshLayers();
 }
 
 // The layer switches in the settings sheet (they double as the map's legend).
 function setLayer(name, on) {
   if (on) map.hidden.delete(name); else map.hidden.add(name);
-  if (!map.al) return;
-  if (name === "coverage") {
-    for (const ov of [map.outlines, map.deepOutlines]) if (ov) on ? ov.show() : ov.hide();
-    map.mocsShownNow = null;
-    setMocsShown(map.mocsWanted);
-  } else if (map.lines[name]) on ? map.lines[name].show() : map.lines[name].hide();
+  if (name === "tiles") map.outlinesKey = null;
+  if (map.al) refreshOutlines();
 }
 
 async function setRelease(release, { keepView = true } = {}) {
   if (!RELEASES[release]) release = "q1";
   const changed = release !== state.release;
   state.release = release;
+  document.body.classList.toggle("rel-q1", release === "q1");
   syncSeg("release", "release", release);
   index = await loadIndex(release);
   if (index.release !== state.release) return;     // switched again meanwhile
@@ -649,7 +722,7 @@ function onMapMove() {
   saveHash();
   if (mapZoom() >= ENTER_ZOOM) {
     const [ra, dec] = mapCentre();
-    enterDetail(ra, dec, mapZoom()).catch((e) => setStatus(String(e.message || e), true));
+    enterDetail(ra, dec, mapZoom(), true).catch((e) => setStatus(String(e.message || e), true));
   }
 }
 
@@ -844,9 +917,7 @@ function draw() {
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = "#0b0d10";
-  ctx.fillRect(0, 0, w, h);
-  if (!state.tile || state.view !== "detail") return;
+  if (!state.tile || state.view !== "detail") { ctx.clearRect(0, 0, w, h); return; }
 
   const v = viewRect(), tile = state.tile;
   const nI = Math.ceil(tile.width / B), nJ = Math.ceil(tile.height / B);
@@ -868,6 +939,9 @@ function draw() {
 
   // Euclid left of the line and POLISH right of it (split), or one image filling the view.
   const kind = shownKind();
+  const under = underlayActive(visible, kind);      // the map shows through where a block is missing
+  if (under) ctx.clearRect(0, 0, w, h);
+  else { ctx.fillStyle = "#0b0d10"; ctx.fillRect(0, 0, w, h); }
   const line = Math.round(state.split * w);
   ctx.imageSmoothingEnabled = false;
   // Block edges snapped to device pixels, shared by neighbours: no hairline seams.
@@ -880,7 +954,7 @@ function draw() {
     const parts = kind === "split" ? [["lr", 0, line], ["sr", line, w]] : [[kind, 0, w]];
     for (const [which, xa, xb] of parts) {
       drawClipped(blk.bmp[which], sx, sy, size, xa, xb);
-      if (!blk.bmp[which]) placeholder(blk, sx, sy, size, xa, xb);
+      if (!blk.bmp[which] && !under) placeholder(blk, sx, sy, size, xa, xb);
     }
   }
   if (kind === "split") drawSplitLine(line, h);
@@ -1338,8 +1412,8 @@ function bindUi() {
   $("card").addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]");
     if (!b) return;
-    if (b.dataset.act === "enter-found" && found) enterDetail(found.ra, found.dec, ENTER_ZOOM);
-    else if (b.dataset.act === "enter-here" && map.al) enterDetail(...mapCentre(), Math.max(ENTER_ZOOM, mapZoom()));
+    if (b.dataset.act === "enter-found" && found) flyIn(found.ra, found.dec);
+    else if (b.dataset.act === "enter-here" && map.al) flyIn(...mapCentre());
     else if (b.dataset.act === "switch") setRelease(b.dataset.rel).catch((err) => setStatus(String(err.message || err), true));
     else if (b.dataset.act === "clear") { found = null; renderCard(); }
   });
@@ -1587,6 +1661,7 @@ async function main() {
   const hash = new URLSearchParams(location.hash.slice(1));
   state.release = RELEASES[hash.get("rel")] ? hash.get("rel") : HOME[4];
   syncSeg("release", "release", state.release);
+  document.body.classList.toggle("rel-q1", state.release === "q1");
   index = await loadIndex(state.release);
   const hasPos = hash.has("ra") && Number.isFinite(+hash.get("ra")) && Number.isFinite(+hash.get("dec"));
   const [ra, dec] = hasPos ? [+hash.get("ra"), +hash.get("dec")] : [HOME[1], HOME[2]];

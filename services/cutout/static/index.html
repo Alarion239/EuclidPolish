@@ -40,6 +40,7 @@
   canvas.near-split { cursor: ew-resize; }
   body.map-mode #view, body.map-mode .detail-only { display: none !important; }
   body.detail-mode #map { visibility: hidden; }
+  body.detail-mode.underlay #map { visibility: visible; pointer-events: none; }
   body.detail-mode .map-only, body.detail-mode #card { display: none !important; }
 
   .glass { background: var(--glass);
@@ -141,7 +142,10 @@
   .layers label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; color: var(--soft); }
   .layers input { width: 18px; height: 18px; accent-color: var(--euclid); margin: 0; }
   .layers i { width: 18px; height: 0; border-top: 2px solid; margin-left: auto; }
-  .layers i.fill { height: 10px; border: 1.5px solid #6cb6ff; background: rgba(108,182,255,.25); }
+  .layers i.fill { height: 10px; border: 1.5px solid #6cb6ff; background: rgba(108,182,255,.25); margin: 0; }
+  .layers i.fill.deep { border-color: #d4a5ff; background: rgba(212,165,255,.25); }
+  .layers .swatches { margin-left: auto; display: flex; gap: 4px; }
+  body.rel-q1 .dr1-only { display: none; }
   .about-link { margin-top: auto; height: 44px; border-radius: 12px; background: var(--fill); color: var(--soft); font-weight: 500; }
   .grab { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.28); flex: none; }
 
@@ -155,6 +159,11 @@
   /* Aladin's own widgets: only the cursor position and its loading bar stay. */
   .aladin-container { background: var(--bg) !important; }
   #map .aladin-location { top: auto !important; left: var(--gap) !important; bottom: var(--gap) !important; transform: none !important; }
+  #map .aladin-location { background: var(--glass) !important; border: 1px solid var(--edge) !important; border-radius: 12px !important;
+    padding: 2px 8px 2px 2px !important; height: 34px !important; align-items: center; }
+  #map .aladin-location input { color: var(--soft) !important; background: transparent !important; border: 0 !important;
+    font: 12px ui-monospace, SFMono-Regular, Menlo, monospace !important; width: 190px !important; }
+  #map .aladin-location button { background: transparent !important; border: 0 !important; filter: invert(.8); }
   #map .aladin-logo-container { left: auto !important; right: var(--gap) !important; bottom: calc(var(--gap) - 6px) !important; }
   @media (min-width: 721px) {
     body.map-mode #status { right: calc(var(--gap) + 104px); }
@@ -310,9 +319,10 @@
     <h3>Map</h3>
     <select id="survey" aria-label="Map imagery"></select>
     <div class="layers">
-      <label><input type="checkbox" data-layer="coverage" checked> Euclid coverage <i class="fill"></i></label>
+      <label><input type="checkbox" data-layer="coverage" checked> Euclid coverage <span class="swatches"><i class="fill"></i><i class="fill deep" title="deep fields"></i></span></label>
       <label><input type="checkbox" data-layer="Galactic plane" checked> Galactic plane <i style="border-color:#ff9f43"></i></label>
       <label><input type="checkbox" data-layer="Ecliptic" checked> Ecliptic <i style="border-color:#7bd88f"></i></label>
+      <label class="dr1-only"><input type="checkbox" data-layer="tiles"> Tile grid <i style="border-color:#6cb6ff;border-top-style:dashed"></i></label>
     </div>
   </section>
   <section class="map-only">
