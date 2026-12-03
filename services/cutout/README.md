@@ -46,8 +46,9 @@ is not burnt out; the slider overrides it and Auto restores it. On the Euclid si
 blank in some bands (DR1 blanks are exact zeros per band) is drawn neutral at the brightness
 of its other bands, not as a magenta or cyan speck; nothing is filled in. A right click pins the
 coordinates of the pixel under the cursor (snapped to the centre of the Euclid or POLISH
-pixel shown there; on the map, the sky under the cursor), and the bottom-left badge shows
-N/E, a scale bar and the super-resolution progress.
+pixel shown there; on the map, the sky under the cursor), and the bottom-left panel shows
+a scale bar, the super-resolution progress and the spectrum of the source under the
+cursor (below).
 View coordinates put LR pixel c on [c, c+1), so the WCS is evaluated at c − ½ (`viewToSky`);
 checked against 90 Gaia DR3 stars on Q1 (centroid offset 5 mas, scatter 5 mas).
 The page reads the tile indexes from `/v1/tiles`.
@@ -62,6 +63,38 @@ back. The page is cross-origin isolated with COEP `credentialless`, since the Hi
 servers send CORS but not CORP.
 Checked 2026-11-18: the browser's SR of real blocks equals TensorFlow's
 (block sums to 6 decimals); ~210–300 ms per block on an M4 with WebGPU.
+
+**Spectrum panel** ([static/sed.js](static/sed.js), run in the worker). Resting the
+cursor on a source (on a phone: touch and hold; a right click pins it) plots its AB
+magnitudes in VIS, Y, J, H from Euclid (points, filter widths, 1σ bars, or a 2σ upper
+limit below S/N 2) and from POLISH (amber diamonds), with a VIS−H colour from each.
+The method, for colours that are right rather than totals:
+- *Centre and aperture*: the brightest VIS 3×3 within 0.3″, if it is a 5σ source,
+  centroided; radius 2× VIS's half-light radius above a 2–3″ local background,
+  0.4–2″ in steps of 0.05″, the same for every band.
+- *PSF matching*: VIS, Y, J are convolved to H's PSF with kernels from the cleaned
+  ePSFs (`static/sed_kernels.json`, from `scripts/viewer_sed_kernels.py`: 51² at 0.1″,
+  plus H's 0.05″ PSF, 101², which POLISH's own output is blurred with, so both sides
+  share one PSF and one aperture). Every band is then scaled to a point source's light
+  within 3″ (`ee3 / EE_H(r)`): MER's own fluxes and colours follow that convention, and
+  real stars' growth curves match the ePSFs to a few percent out to 3″ but not beyond.
+- *Sky and errors*: the sky is the σ-clipped median of a ring 1–2″ outside the aperture;
+  the error is the robust scatter of the same aperture, each with its own ring, laid on
+  the sky around the source away from every detected source (where sources cover the
+  window, e.g. on a galaxy, half-overlapping apertures anywhere off the target, so the
+  confusion counts too), plus 0.02 mag in quadrature.
+- *Blanks*: a band with a blank pixel (DR1: exact zero) inside the aperture shows
+  "blank" and no magnitude; blanks outside are filled for the matching blur only.
+  DR1 has frequent NISP blank blobs (tens of pixels), which POLISH paints over.
+Validated 2026-12-03 on Q1 tile 102022484 (70 stars, 140 galaxies against the MER
+catalogue): centres 0.017″ from the catalogue's; colours (VIS−H, Y−H, J−H) within
++0.06, ±0.02, +0.02 mag of its template-fit colours, scatter 0.02–0.04 (the
+catalogue's two VIS−H definitions differ by 0.08 between themselves); star
+magnitudes 0.07–0.10 brighter than its totals; error pulls ≈1 on synthetic white
+and correlated noise (`tests/viewer_sed.test.mjs`). POLISH matches Euclid within
+0.015 mag in NISP but carries 8–11% more VIS light in compact sources (whole-window
+VIS flux ×1.055), so its VIS−H is 0.08–0.11 bluer: a model property, shown as is.
+~190 ms per measurement.
 
 ```bash
 docker build -t euclid-cutout services/cutout

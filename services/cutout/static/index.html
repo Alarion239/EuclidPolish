@@ -45,7 +45,8 @@
 
   #stage { position: fixed; inset: 0; }
   #map { position: absolute; inset: 0; }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   canvas.dragging { cursor: grabbing; }
   canvas.near-split { cursor: ew-resize; }
   /* Leaving the POLISH view, the image fades out over the map (entering is instant). */
@@ -139,15 +140,35 @@
     pointer-events: none; max-width: min(520px, calc(100vw - 24px)); }
   #status:empty { display: none; }
   #status.err { color: var(--err); }
-  /* bottom left: N/E arrows, a scale bar, the super-resolution progress ring */
-  #orient { position: fixed; z-index: 20; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px 0 8px;
-    border-radius: var(--r-panel); pointer-events: none; color: var(--soft); }
-  #orient svg { display: block; overflow: visible; }
-  #orient text { font: 600 9px system-ui, sans-serif; fill: var(--soft); }
+  /* bottom left: the spectrum of the source under the cursor (or pinned), a scale bar,
+     the super-resolution progress ring */
+  #info { position: fixed; z-index: 20; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px;
+    border-radius: var(--r-panel); pointer-events: none; color: var(--soft); width: max-content; }
+  .info-row { display: flex; align-items: center; gap: 12px; min-height: 28px; }
   .scale { display: flex; flex-direction: column; align-items: center; gap: 3px; font: 11px ui-monospace, monospace; }
   #scale-bar { height: 6px; border: 1.5px solid var(--text); border-top: 0; min-width: 20px; box-sizing: border-box; }
-  #progress { pointer-events: auto; }
-  #progress[hidden], #orient[hidden] { display: none; }
+  #sed-hint { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  #progress { pointer-events: auto; margin-left: auto; }
+  #progress[hidden] { display: none; }
+  #sed { width: var(--sed-w, 280px); display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--edge); }
+  .sed-head { display: flex; align-items: baseline; gap: 8px; font-size: 12px; }
+  .sed-title { font-weight: 600; color: var(--text); font-size: 13px; }
+  .sed-ap { color: var(--muted); font-size: 11px; }
+  .sed-key { margin-left: auto; display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+  .sed-key i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-left: 6px; }
+  .sed-key i.eu { background: var(--euclid); } .sed-key i.sr { background: var(--sr); border-radius: 1px; transform: rotate(45deg) scale(.9); }
+  #sed-plot { width: 100%; height: auto; aspect-ratio: 280 / 124; display: block; overflow: visible; }
+  #sed-plot text { font: 500 9.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--muted); }
+  #sed-plot text.band { font: 600 10px system-ui, sans-serif; fill: var(--soft); }
+  #sed-plot text.band.off { fill: rgba(154,164,178,.45); }
+  .sed-foot { display: flex; gap: 14px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .sed-foot b { font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
+  .sed-foot .sr b { color: var(--sr); }
+  .sed-foot .sr-off { color: var(--muted); opacity: .7; }
+  .sed-none { font-size: 12px; color: var(--muted); padding: 2px 0 4px; }
+  #sed.none #sed-plot, #sed.none .sed-foot, #sed.none .sed-key, #sed.none .sed-ap { display: none; }
+  #sed.none .sed-none { display: block !important; }
+  #sed.stale #sed-plot, #sed.stale .sed-foot { opacity: .45; transition: opacity var(--quick); }
   #progress .arc { transition: stroke-dasharray .3s; }
   #progress.spin { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -241,7 +262,7 @@
     body.sheet-open #peek, body.sheet-open #hint { left: calc((100vw - var(--sheet-w) - 12px) / 2); }
     #status { right: var(--gap); bottom: var(--gap); }
     body.detail-mode #status { right: auto; left: var(--gap); bottom: calc(var(--gap) + 52px); }
-    #orient { left: var(--gap); bottom: var(--gap); }
+    #info { left: var(--gap); bottom: var(--gap); }
     #zoom { right: var(--gap); bottom: 76px; }
     body.sheet-open #zoom { right: calc(var(--gap) + var(--sheet-w) + 12px); }
     #sheet { top: var(--gap); right: var(--gap); bottom: var(--gap); width: var(--sheet-w); padding: 16px; border-radius: var(--r-panel); }
@@ -269,15 +290,17 @@
     #status { left: calc(12px + var(--sal)); top: calc(56px + var(--sat)); }
     body.map-mode #status:not(.err) { display: none; }
     #zoom { display: none !important; }
-    body.map-mode #orient, #pin, #pin-dot { display: none !important; }
-    #orient { left: calc(12px + var(--sal)); bottom: calc(88px + var(--sab)); height: 38px; }
+    body.map-mode #info, #pin, #pin-dot { display: none !important; }
+    #info { left: calc(12px + var(--sal)); bottom: calc(88px + var(--sab)); padding: 6px 10px; }
+    #sed { --sed-w: min(280px, calc(100vw - 48px - var(--sal) - var(--sar))); }
+    body.hold-mode #sed { --sed-w: min(280px, calc(100vw - 150px - var(--sal) - var(--sar))); }   /* clear of the Euclid button */
     body.detail-mode .map-or-desk, body.detail-mode .desk-or-map { display: none !important; }
     #sheet { left: 0; right: 0; bottom: 0; max-height: 82dvh; padding: 16px 16px calc(24px + var(--sab));
       border-radius: 24px 24px 0 0; border-width: 1px 0 0; transform: translateY(105%); transition: transform var(--fade);
       visibility: hidden; }
     body.sheet-open #sheet { transform: none; visibility: visible; }
     /* The sheet is opaque; nothing of the image's chrome shows over or through it. */
-    body.sheet-open #dock, body.sheet-open #peek, body.sheet-open #orient, body.sheet-open #hint,
+    body.sheet-open #dock, body.sheet-open #peek, body.sheet-open #info, body.sheet-open #hint,
     body.sheet-open #status { visibility: hidden; }
   }
   /* Touch screens: no key hints, no zoom buttons (pinch). */
@@ -333,19 +356,25 @@
 <div id="hint" class="glass detail-only fade" aria-live="polite"></div>
 <button id="peek" aria-label="Hold to see Euclid"><span>Euclid</span></button>
 <div id="status" class="glass" role="status" aria-live="polite"></div>
-<div id="orient" class="glass" hidden>
-  <svg id="progress" width="22" height="22" viewBox="-11 -11 22 22" hidden aria-label="Super-resolving">
-    <title id="progress-title"></title>
-    <circle r="8" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2.5"/>
-    <circle class="arc" r="8" fill="none" stroke="#f2c14e" stroke-width="2.5" stroke-linecap="round" transform="rotate(-90)" stroke-dasharray="0 60"/>
-  </svg>
-  <svg width="30" height="30" viewBox="0 0 30 30" aria-label="North up, east left">
-    <g stroke="var(--text)" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M24 26V9M21 12l3-3 3 3"/><path d="M24 26H7M10 23l-3 3 3 3"/>
-    </g>
-    <text x="24" y="5" text-anchor="middle">N</text><text x="1" y="29" text-anchor="middle">E</text>
-  </svg>
-  <div class="scale"><span id="scale-label"></span><div id="scale-bar"></div></div>
+<div id="info" class="glass" hidden>
+  <div id="sed" hidden>
+    <div class="sed-head">
+      <span class="sed-title">Spectrum</span><span class="sed-ap mono" id="sed-ap" title="Aperture radius"></span>
+      <span class="sed-key"><i class="eu"></i>Euclid<i class="sr"></i>POLISH</span>
+    </div>
+    <svg id="sed-plot" viewBox="0 0 280 124" role="img" aria-labelledby="sed-desc"><desc id="sed-desc"></desc><g id="sed-g"></g></svg>
+    <div class="sed-foot" id="sed-foot"></div>
+    <div class="sed-none" id="sed-none" hidden>No source here</div>
+  </div>
+  <div class="info-row">
+    <div class="scale"><span id="scale-label"></span><div id="scale-bar"></div></div>
+    <span id="sed-hint" class="detail-only"></span>
+    <svg id="progress" width="22" height="22" viewBox="-11 -11 22 22" hidden aria-label="Super-resolving">
+      <title id="progress-title"></title>
+      <circle r="8" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2.5"/>
+      <circle class="arc" r="8" fill="none" stroke="#f2c14e" stroke-width="2.5" stroke-linecap="round" transform="rotate(-90)" stroke-dasharray="0 60"/>
+    </svg>
+  </div>
 </div>
 <div id="pin" class="glass" hidden>
   <div id="pin-kind"></div>

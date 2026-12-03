@@ -261,6 +261,7 @@ async function openTile(id) {
   const info = await resp.json();
   const vis = info.bands[0];
   srLatched = false;                              // a new tile: POLISH is not ready on it yet
+  clearPin(); clearSed();                          // both are in the old tile's pixel frame
   state.tile = { id, key, release: state.release, dataset: info.dataset, deep: !!info.deep,
                  width: vis.width, height: vis.height,
                  wcs: vis.wcs, bands: info.bands };
@@ -288,7 +289,7 @@ let exitFade = 0;
 function setView(view) {
   document.body.classList.remove("booting");
   if (view !== state.view) {
-    clearPin();
+    clearPin(); clearSed();
     if (view === "map" && state.view === "detail" && FADE_MS) {
       exitFade = performance.now() + FADE_MS + 10;
       setTimeout(() => { if (state.view === "map") ctx.clearRect(0, 0, canvas.width, canvas.height); }, FADE_MS + 10);
@@ -899,12 +900,15 @@ worker.onmessage = (ev) => {
       if (state.view === "detail" && !canvas.classList.contains("dragging")) retileIfNeeded().catch((e) => setStatus(String(e), true));
     }
     if (m.state === "done" && m.ms) { modelMs.push(m.ms); if (modelMs.length > 20) modelMs.shift(); }
+    if (m.state === "lr" || m.state === "done") sedBlocksChanged();
     if (isVisible(blk)) schedule();
   } else if (m.type === "model") {
     modelReady = true; providerName = m.provider; deviceNote = m.deviceNote;
     schedule();
   } else if (m.type === "status") {
     setStatus(m.text, true);
+  } else if (m.type === "sed") {
+    onSed(m);
   } else if (m.type === "levels") {
     // The 99.9th percentile, but at most 100σ above the sky: on a sparse field a few
     // bright stars would otherwise set it and leave the faint galaxies black. Not
@@ -1092,6 +1096,7 @@ function draw() {
   updateTags(kind, line, under || !anyImage);
   syncPeek();
   if (state.pin) drawPin();
+  if (sed.shown && sed.shown.x != null) drawAperture();
   updateOrient();
   updateStatus(visible);
   // The gesture hint once the image is there (blink: once there is something to blink).
@@ -1177,8 +1182,9 @@ function evict() {
 
 const narrow = () => PHONE.matches;
 
-// Bottom left: N/E arrows and a scale bar, and a ring that fills as the blocks in
+// Bottom left: the spectrum (below), a scale bar, and a ring that fills as the blocks in
 // view are super-resolved (spinning while the model loads). The numbers are in its tooltip.
+// The view is always north up, east left (Euclid's MER tiles), so there are no arrows.
 const SCALES = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 1800,
                 3600, 7200, 18000, 36000, 72000, 108000, 162000, 324000];
 const orient = { label: "", len: 0, ring: "", title: "" };
@@ -1194,7 +1200,7 @@ function updateOrient() {
     orient.label = label; orient.len = len;
     $("scale-label").textContent = label;
     $("scale-bar").style.width = `${len}px`;
-    $("orient").hidden = false;
+    $("info").hidden = false;
   }
 }
 function setProgress(fraction, title) {         // fraction null: idle; NaN: loading the model
@@ -1232,15 +1238,8 @@ function updateStatus(visible) {
 function bindPin() {
   canvas.addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    if (!state.tile || e.pointerType === "touch") return;
-    const sx = e.clientX - layout.left, sy = e.clientY - layout.top, [x, y] = fromScreen(sx, sy);
-    const kind = shownKind() === "split" ? (sx < splitLine() ? "lr" : "sr") : shownKind();
-    const size = kind === "lr" ? 1 : 1 / SCALE;
-    const px = (Math.floor(x / size) + 0.5) * size, py = (Math.floor(y / size) + 0.5) * size;
-    const [ra, dec] = viewToSky(state.tile.wcs, px, py);
-    state.pin = { x: px, y: py, size, kind };
-    showPin(ra, dec, kind === "lr" ? "Euclid pixel" : "POLISH pixel");
-    schedule();
+    if (e.pointerType === "touch") return;             // phones pin with a touch and hold
+    pinAt(e.clientX - layout.left, e.clientY - layout.top);
   });
   const m = $("map");
   // Aladin drags (and sets contrast) with the right button: keep it for the pin.
@@ -1265,6 +1264,19 @@ function bindPin() {
     } catch { window.getSelection().selectAllChildren(row.querySelector(".v")); }
   });
   $("pin").addEventListener("pointerdown", (e) => e.stopPropagation());
+}
+// Pin the pixel at canvas point (sx, sy), and measure the source there.
+function pinAt(sx, sy) {
+  if (!state.tile) return;
+  const [x, y] = fromScreen(sx, sy);
+  const kind = shownKind() === "split" ? (sx < splitLine() ? "lr" : "sr") : shownKind();
+  const size = kind === "lr" ? 1 : 1 / SCALE;
+  const px = (Math.floor(x / size) + 0.5) * size, py = (Math.floor(y / size) + 0.5) * size;
+  const [ra, dec] = viewToSky(state.tile.wcs, px, py);
+  state.pin = { x: px, y: py, size, kind };
+  showPin(ra, dec, kind === "lr" ? "Euclid pixel" : "POLISH pixel");
+  requestSed(x, y, true);
+  schedule();
 }
 function showPin(ra, dec, kind) {
   const hms = `${sexa(ra, true, 1)} ${sexa(dec, false, 1)}`;
@@ -1296,6 +1308,7 @@ function placePin() {
 function clearPin() {
   if (!state.pin) return;
   state.pin = null;
+  if (sed.want && sed.want.pinned) clearSed();
   $("pin").hidden = true;
   $("pin-dot").hidden = true;
   schedule();
@@ -1310,6 +1323,169 @@ function drawPin() {
   else { ctx.beginPath(); ctx.arc(sx, sy, 7, 0, 2 * Math.PI); ctx.stroke(); }
   ctx.restore();
   placePin();
+}
+
+// ─────────────────────── bottom left: the spectrum of a source ───────────────────────
+// The source under the cursor (desktop: once the cursor rests), or the one pinned with
+// a right click (phones: touch and hold): its VIS, Y, J and H magnitudes in one
+// aperture, Euclid's with error bars and POLISH's measured the same way (sed.js in the
+// worker). The aperture is drawn on the image. Pinned, it stays until the pin goes.
+const SED_BANDS = [
+  { name: "VIS", label: "VIS", lo: 0.53, hi: 0.92, p: 0.715 },     // µm: filter range and pivot
+  { name: "Y_E", label: "Y", lo: 0.95, hi: 1.212, p: 1.081 },
+  { name: "J_E", label: "J", lo: 1.168, hi: 1.567, p: 1.367 },
+  { name: "H_E", label: "H", lo: 1.522, hi: 2.021, p: 1.771 },
+];
+const SED_REST_MS = 120;          // hover: ask once the cursor has rested this long
+const sed = { id: 0, want: null, shown: null, timer: 0, retry: 0, lastHover: null };
+
+function requestSed(x, y, pinned) {
+  if (!state.tile || state.view !== "detail") return;
+  sed.want = { id: ++sed.id, x, y, pinned, tile: state.tile.key };
+  worker.postMessage({ type: "sed", id: sed.id, release: state.tile.release, tileId: state.tile.id, x, y });
+  $("sed").classList.add("stale");
+}
+function onSed(m) {
+  const w = sed.want;
+  if (!w || m.id !== w.id || !state.tile || state.tile.key !== w.tile) return;
+  $("sed").classList.remove("stale");
+  if (m.error) { console.error("spectrum:", m.error); return; }
+  if (m.missing) return;                           // its blocks are not here yet: sedBlocksChanged asks again
+  sed.shown = { ...m, pinned: w.pinned };
+  renderSed();
+  schedule();
+}
+// Blocks arrived (Euclid) or were super-resolved (POLISH): measure again what lacked them.
+function sedBlocksChanged() {
+  const w = sed.want;
+  if (!w || (sed.shown && sed.shown.id === w.id && sed.shown.polish)) return;
+  clearTimeout(sed.retry);
+  sed.retry = setTimeout(() => { if (sed.want === w) requestSed(w.x, w.y, w.pinned); }, 300);
+}
+function clearSed(onlyHover) {
+  clearTimeout(sed.timer);
+  if (onlyHover && sed.shown && sed.shown.pinned) return;
+  if (onlyHover && sed.want && sed.want.pinned) return;
+  const had = sed.shown || sed.want;
+  sed.want = null; sed.shown = null;
+  if (!had) return;
+  renderSed();
+  schedule();
+}
+function hoverSed(sx, sy) {
+  clearTimeout(sed.timer);
+  if (state.pin || (sed.want && sed.want.pinned)) return;
+  sed.timer = setTimeout(() => {
+    const [x, y] = fromScreen(sx, sy);
+    const last = sed.want;
+    // Still within the shown aperture (of the same source): nothing to ask.
+    if (sed.shown && last && !last.pinned && Math.hypot(x - sed.shown.x, y - sed.shown.y) < Math.min(3, sed.shown.radius / 0.1)) return;
+    requestSed(x, y, false);
+  }, SED_REST_MS);
+}
+
+function drawAperture() {
+  const s = sed.shown, [sx, sy] = toScreen(s.x, s.y), r = s.radius / 0.1 / lrPerScreenPx();
+  if (r < 3) return;
+  ctx.save();
+  ctx.setLineDash([4, 3]);
+  ctx.lineWidth = 1.25;
+  ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineDashOffset = 0.5;
+  ctx.beginPath(); ctx.arc(sx, sy, r + 0.75, 0, 2 * Math.PI); ctx.stroke();
+  ctx.strokeStyle = s.pinned ? "rgba(242,193,78,.95)" : "rgba(238,241,245,.85)";
+  ctx.beginPath(); ctx.arc(sx, sy, r, 0, 2 * Math.PI); ctx.stroke();
+  ctx.restore();
+}
+
+const fmtMag = (m) => m.toFixed(2);
+const fmtCol = (c) => `${c >= 0 ? "+" : "−"}${Math.abs(c).toFixed(2)}`;
+function renderSed() {
+  const el = $("sed"), s = sed.shown;
+  $("sed-hint").textContent = s || (sed.want && sed.want.pinned) ? "" :
+    narrow() ? "Touch and hold a source for its spectrum" : "Point at a source for its spectrum";
+  if (!s) { el.hidden = true; el.classList.remove("stale"); return; }
+  el.hidden = false;
+  const eu = s.euclid, po = s.polish;
+  const real = eu.filter((b) => b.mag != null);
+  // Hovering empty sky (no 5σ VIS peak, nothing ≥5σ in any band): say so, no noise plot.
+  const none = !s.pinned && !s.snapped && !eu.some((b) => b.sn >= 5);
+  el.classList.toggle("none", none);
+  $("sed-ap").textContent = `r ${s.radius.toFixed(2).replace(/0$/, "")}″`;
+  if (none) return;
+
+  // Axes: log wavelength 0.5–2.1 µm; AB magnitude, bright up, ≥0.6 mag shown.
+  const W = 280, H = 124, L = 34, R = 272, T = 8, Bm = 100;
+  const lx = (um) => L + (R - L) * (Math.log(um / 0.5) / Math.log(2.1 / 0.5));
+  const vals = [];
+  for (const b of eu) {
+    if (b.mag != null) vals.push(b.mag - b.magErr, b.mag + b.magErr);
+    else if (b.limit != null) vals.push(b.limit - 0.05, b.limit + 0.35);
+  }
+  if (po) for (const b of po) if (b.mag != null) vals.push(b.mag);
+  if (!vals.length) { el.classList.add("none"); $("sed-none").textContent = "Nothing measurable here"; return; }
+  $("sed-none").textContent = "No source here";
+  let lo = Math.min(...vals) - 0.1, hi = Math.max(...vals) + 0.1;
+  if (hi - lo < 0.6) { const c = (lo + hi) / 2; lo = c - 0.3; hi = c + 0.3; }
+  const ly = (m) => T + (Bm - T) * (m - lo) / (hi - lo);
+  const step = [0.1, 0.2, 0.25, 0.5, 1, 2, 5].find((st) => (hi - lo) / st <= 4) || 10;
+  const parts = [];
+  for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) {
+    const y = ly(t).toFixed(1);
+    parts.push(`<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.07)"/>`,
+               `<text x="${L - 5}" y="${(+y + 3).toFixed(1)}" text-anchor="end">${t.toFixed(step < 1 ? (step < 0.25 ? 1 : 2) : 0).replace(/(\.\d)0$/, "$1")}</text>`);
+  }
+  parts.push(`<text x="${L - 5}" y="${H - 4}" text-anchor="end">AB</text>`);
+  SED_BANDS.forEach((fb, i) => {
+    const off = eu[i].blank;
+    parts.push(`<text class="band${off ? " off" : ""}" x="${lx(fb.p).toFixed(1)}" y="${H - 4}" text-anchor="middle">${fb.label}</text>`);
+    if (off) parts.push(`<text x="${lx(fb.p).toFixed(1)}" y="${Bm + 1}" text-anchor="middle" font-size="8.5">blank</text>`);
+  });
+  // POLISH: amber line and diamonds, under Euclid's points.
+  if (po) {
+    const pts = po.map((b, i) => (b.mag != null ? [lx(SED_BANDS[i].p), ly(b.mag)] : null)).filter(Boolean);
+    if (pts.length > 1) parts.push(`<polyline points="${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ")}" fill="none" stroke="#f2c14e" stroke-width="1.5" stroke-opacity=".8"/>`);
+    for (const [x, y] of pts) parts.push(`<rect x="${(x - 3).toFixed(1)}" y="${(y - 3).toFixed(1)}" width="6" height="6" fill="#f2c14e" transform="rotate(45 ${x.toFixed(1)} ${y.toFixed(1)})"/>`);
+  }
+  // Euclid: filter width (horizontal), error bar, point; or a 2σ upper limit arrow.
+  eu.forEach((b, i) => {
+    const fb = SED_BANDS[i], x = lx(fb.p), x0 = lx(fb.lo), x1 = lx(fb.hi);
+    if (b.mag != null) {
+      const y = ly(b.mag), e0 = ly(b.mag - b.magErr), e1 = ly(b.mag + b.magErr);
+      parts.push(`<line x1="${x0.toFixed(1)}" x2="${x1.toFixed(1)}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#7db8ff" stroke-opacity=".45" stroke-width="2"/>`,
+                 `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${e0.toFixed(1)}" y2="${e1.toFixed(1)}" stroke="#7db8ff" stroke-width="1.5"/>`,
+                 `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.3" fill="#7db8ff" stroke="#0e1116" stroke-width="1"/>`);
+    } else if (b.limit != null) {
+      const y = ly(b.limit);
+      parts.push(`<line x1="${x0.toFixed(1)}" x2="${x1.toFixed(1)}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#7db8ff" stroke-opacity=".45" stroke-width="2" stroke-dasharray="3 2"/>`,
+                 `<path d="M${x.toFixed(1)} ${y.toFixed(1)}v11m-3.5 -4l3.5 4l3.5 -4" fill="none" stroke="#7db8ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`);
+    }
+  });
+  $("sed-g").innerHTML = parts.join("");
+
+  // One line: a magnitude (VIS, else the first band measured) and a colour against H
+  // (Euclid), and the same colour from POLISH.
+  const pby = po ? Object.fromEntries(po.map((b) => [b.band, b])) : {};
+  const label = (b) => SED_BANDS.find((f) => f.name === b.band).label;
+  const first = eu.find((b) => b.mag != null), h = eu[3];
+  const foot = [];
+  if (eu[0].mag == null && eu[0].limit != null) foot.push(`<span>VIS <b>&gt;${fmtMag(eu[0].limit)}</b></span>`);
+  else if (first) foot.push(`<span>${label(first)} <b>${fmtMag(first.mag)}</b></span>`);
+  const c = eu.slice(0, 3).find((b) => b.mag != null);
+  if (c && h.mag != null) {
+    foot.push(`<span>${label(c)}−H <b>${fmtCol(c.mag - h.mag)}</b></span>`);
+    const pc = pby[c.band], ph = pby.H_E;
+    if (pc && ph && pc.mag != null && ph.mag != null) foot.push(`<span class="sr">POLISH <b>${fmtCol(pc.mag - ph.mag)}</b></span>`);
+  }
+  // No POLISH points: say why in the footer rather than leave its legend unexplained.
+  const poDrawn = po && po.some((b) => b.mag != null);
+  if (!poDrawn) foot.push(!po ? `<span class="sr-off" title="POLISH has not super-resolved this spot yet">POLISH pending</span>`
+    : po.some((b) => b.blank) ? `<span class="sr-off" title="POLISH has no pixels in this aperture">POLISH blank</span>`
+    : `<span class="sr-off" title="POLISH measures no light above the local sky here">POLISH no flux</span>`);
+  $("sed-foot").innerHTML = foot.join("");
+  $("sed-desc").textContent = `AB magnitudes in a ${s.radius}″ aperture. Euclid: ` +
+    eu.map((b, i) => `${SED_BANDS[i].label} ${b.mag != null ? fmtMag(b.mag) : b.limit != null ? `fainter than ${fmtMag(b.limit)}` : "blank pixels"}`).join(", ") +
+    (po ? `. POLISH: ${po.map((b, i) => `${SED_BANDS[i].label} ${b.mag != null ? fmtMag(b.mag) : b.blank ? "blank pixels" : "no flux"}`).join(", ")}` : ". POLISH: not ready") + ".";
+  if (!real.length && !eu.some((b) => b.limit != null)) el.classList.add("none");
 }
 
 // ───────────────────────────────── interaction ─────────────────────────────────
@@ -1731,6 +1907,10 @@ function bindUi() {
   // the line. Hold: Euclid shows while a pointer is down. Blink: a tap pauses.
   const pointers = new Map();
   let drag = null, pinch = null, lastTap = null, tapZoomed = -1e9, splitDrag = false, tapTimer = null;
+  // Touch and hold (still, 500 ms) pins the point and shows its spectrum, as a right click does.
+  let hold = null;
+  const HOLD_MS = 500;
+  const cancelHold = () => { if (hold) { clearTimeout(hold.timer); hold = null; } };
   const nearSplit = (x) => state.mode === "split" && !state.spaceHeld && Math.abs(x - splitLine()) < 28;
   const moveSplit = (x) => { state.split = Math.max(0, Math.min(1, x / Math.max(1, layout.freeRight || canvas.clientWidth))); };
   // Event position in canvas CSS pixels (clientX/Y against the canvas box:
@@ -1746,6 +1926,18 @@ function bindUi() {
     if (e.button !== 0) return;                     // right (and middle) button: the pin, not a drag
     try { canvas.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
     pointers.set(e.pointerId, pos(e));
+    clearTimeout(sed.timer);
+    cancelHold();
+    if (e.pointerType !== "mouse" && pointers.size === 1) {
+      const [hx, hy] = pos(e);
+      hold = { x: hx, y: hy, timer: setTimeout(() => {
+        hold = null;
+        drag = null;                                // the finger's lift is not a tap
+        clearTimeout(tapTimer); lastTap = null;
+        pinAt(hx, hy);
+        if (navigator.vibrate) navigator.vibrate(8);
+      }, HOLD_MS) };
+    }
     if (pointers.size === 1 && nearSplit(pos(e)[0])) { splitDrag = true; drag = null; return; }
     if (pointers.size === 2) {                     // second finger: from drag to pinch
       drag = null;
@@ -1757,6 +1949,8 @@ function bindUi() {
   });
   canvas.addEventListener("pointermove", (e) => {
     if (e.pointerType === "mouse") canvas.classList.toggle("near-split", splitDrag || nearSplit(pos(e)[0]));
+    if (e.pointerType === "mouse" && !pointers.size && state.view === "detail") hoverSed(...pos(e));
+    if (hold && Math.hypot(pos(e)[0] - hold.x, pos(e)[1] - hold.y) > 8) cancelHold();
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pos(e));
     if (splitDrag) { moveSplit(pos(e)[0]); schedule(); return; }
     if (pinch && pointers.size === 2) {
@@ -1775,6 +1969,7 @@ function bindUi() {
     schedule();
   });
   const pointerEnd = (e) => {
+    cancelHold();
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
     if (splitDrag) { splitDrag = false; return; }
@@ -1807,6 +2002,7 @@ function bindUi() {
   };
   canvas.addEventListener("pointerup", pointerEnd);
   canvas.addEventListener("pointercancel", pointerEnd);
+  canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") clearSed(true); });
   // Mouse double-click; some phones also send one after a double tap, already handled.
   canvas.addEventListener("dblclick", (e) => {
     clearTimeout(tapTimer);
@@ -1963,6 +2159,6 @@ async function main() {
 }
 
 // For checks from the console: the block cache and the model call.
-window.polish = { state, blocks, map, worker, provider: () => providerName, levels: () => autoLevel.last };
+window.polish = { state, blocks, map, worker, provider: () => providerName, levels: () => autoLevel.last, spectrum: () => sed.shown };
 
 main().catch((e) => setStatus(String(e.message || e), true));

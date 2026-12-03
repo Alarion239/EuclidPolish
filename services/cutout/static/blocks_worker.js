@@ -8,13 +8,13 @@
 //                   style     colour scheme, white level, which image is shown
 //                   model     load the model (on entering the POLISH view)
 //                   drop      blocks the page evicted
-//                   sample    one pixel's values, for the hover readout
+//                   sed       four-band magnitudes of the source at a point (sed.js)
 //   worker → page   block     a block's state: queued | fetching | lr | done | error,
 //                             and whether its tile has no data there (empty: all 0/NaN)
 //                   bitmap    a rendered block (Euclid "lr" or POLISH "sr")
 //                   model     the model is running (provider) or failed
 //                   status    an error to show
-//                   sample    the pixel values asked for
+//                   sed       the source's centre, aperture and Euclid/POLISH magnitudes
 //
 // Order of work: the blocks in view are fetched and super-resolved first; only
 // once every one of them is (the whole field is rendered) does the ring around
@@ -26,6 +26,8 @@
 // bands at 8 knees, knee-major (k·4 + band); output (1, 2N, 2N, 4) e⁻ per 0.05″ pixel.
 
 "use strict";
+
+importScripts("sed.js");                // SED: the spectrum panel's photometry
 
 const SCALE = 2;
 const KNEES = [1e-3, 1e-2, 1e-1, 1, 10, 100, 1e3, 1e4];
@@ -99,6 +101,9 @@ self.onmessage = (ev) => {
       if (b && b.ctrl) b.ctrl.abort();
       blocks.delete(key);
     }
+  } else if (m.type === "sed") {
+    sedPending = m;                        // only the latest point matters (hover)
+    runSed();
   } else if (m.type === "levels") {
     // Brightness levels of VIS (e⁻ per LR pixel) over the blocks in view (every
     // 4th pixel), for the page's automatic white level: percentiles of the positive
@@ -290,6 +295,74 @@ function crop(src, n, channels, off, size) {
       out.set(src.subarray(s, s + size), c * size * size + r * size);
     }
   return out;
+}
+
+// ──────────────────────────────── the spectrum panel ────────────────────────────────
+// A window around the point, stitched from the cached blocks (Euclid: their kept
+// B×B; POLISH: 2B×2B), measured by sed.js. Euclid needs its blocks within 6.5″ of the
+// point (2″ aperture + 2″ sky ring + 2.5″ kernel); POLISH within its aperture + 4.5″,
+// else it is left out (not super-resolved yet) and the page asks again when blocks finish.
+const SED_N = 256;
+let sedPending = null, sedBusy = false, sedKernels = null;
+
+async function runSed() {
+  if (sedBusy) return;
+  sedBusy = true;
+  try {
+    while (sedPending) {
+      const m = sedPending;
+      sedPending = null;
+      let res;
+      try { res = await measureSed(m); } catch (e) { res = { error: String(e.message || e) }; }
+      post({ type: "sed", id: m.id, ...res });
+    }
+  } finally { sedBusy = false; }
+}
+
+function stitch(m, kind, ox, oy, n) {
+  const s = kind === "sr" ? SCALE : 1, side = B * s, out = new Float32Array(4 * n * n).fill(NaN);
+  for (let j = Math.floor(oy / side); j <= Math.floor((oy + n - 1) / side); j++)
+    for (let i = Math.floor(ox / side); i <= Math.floor((ox + n - 1) / side); i++) {
+      const b = blocks.get(`${m.release}:${m.tileId}:${i}:${j}`), src = b && b[kind];
+      if (!src) continue;
+      const x0 = Math.max(ox, i * side), x1 = Math.min(ox + n, (i + 1) * side);
+      const y0 = Math.max(oy, j * side), y1 = Math.min(oy + n, (j + 1) * side);
+      for (let c = 0; c < 4; c++)
+        for (let y = y0; y < y1; y++) {
+          const from = c * side * side + (y - j * side) * side + (x0 - i * side);
+          out.set(src.subarray(from, from + x1 - x0), c * n * n + (y - oy) * n + (x0 - ox));
+        }
+    }
+  return out;
+}
+// Every block holding a pixel within `reach` of (x, y) has `kind` (grid of `side`).
+function haveAround(m, kind, x, y, reach) {
+  const side = B * (kind === "sr" ? SCALE : 1);
+  for (let j = Math.floor((y - reach) / side); j <= Math.floor((y + reach) / side); j++)
+    for (let i = Math.floor((x - reach) / side); i <= Math.floor((x + reach) / side); i++) {
+      const b = blocks.get(`${m.release}:${m.tileId}:${i}:${j}`);
+      if (!b || !b[kind]) return false;
+    }
+  return true;
+}
+
+async function measureSed(m) {
+  if (!sedKernels) sedKernels = fetch(url("static/sed_kernels.json")).then((r) => r.json()).then(SED.decodeKernels);
+  const K = await sedKernels;
+  if (!haveAround(m, "lr", m.x, m.y, 65)) return { missing: true };
+  const n = SED_N, ox = Math.floor(m.x) - n / 2, oy = Math.floor(m.y) - n / 2;
+  const e = SED.measureEuclid(stitch(m, "lr", ox, oy, n), n, m.x - ox, m.y - oy, K, ZP_E, { radius: m.radius });
+  if (!e) return { missing: true };
+  const x = ox + e.u, y = oy + e.v;
+  let polish = null;
+  const rSr = (2 * e.radius) / 0.1, kh = K.hrSide >> 1;
+  if (haveAround(m, "sr", 2 * x, 2 * y, rSr + 40 + kh)) {
+    // The window holds the sky ring (2″ = 40 px beyond the aperture) a kernel's reach inside.
+    const ns = rSr + 40 + kh + 2 > 128 ? 512 : 256;
+    const sx = Math.floor(2 * x) - ns / 2, sy = Math.floor(2 * y) - ns / 2;
+    polish = SED.measurePolish(stitch(m, "sr", sx, sy, ns), ns, 2 * x - sx, 2 * y - sy, e.radius, K, ZP_E);
+  }
+  return { x, y, radius: e.radius, snapped: e.snapped, euclid: e.bands, polish, nEmpty: e.nEmpty };
 }
 
 // ───────────────────────────────────── the model ─────────────────────────────────────
