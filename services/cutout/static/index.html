@@ -140,20 +140,20 @@
     pointer-events: none; max-width: min(520px, calc(100vw - 24px)); }
   #status:empty { display: none; }
   #status.err { color: var(--err); }
-  /* bottom left: the spectrum of the source under the cursor (or pinned), a scale bar,
-     the super-resolution progress ring */
-  #info { position: fixed; z-index: 20; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px;
-    border-radius: var(--r-panel); pointer-events: none; color: var(--soft); width: max-content; }
-  .info-row { display: flex; align-items: center; gap: 12px; min-height: 28px; }
+  /* bottom left, two cards: the spectrum of the source under the cursor (or pinned),
+     and below it a badge with the scale bar and the super-resolution progress ring */
+  #info { position: fixed; z-index: 20; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+    pointer-events: none; color: var(--soft); }
+  #info > .glass { border-radius: var(--r-panel); }
+  .info-row { display: flex; align-items: center; gap: 12px; min-height: 28px; padding: 6px 12px; }
   .scale { display: flex; flex-direction: column; align-items: center; gap: 3px; font: 11px ui-monospace, monospace; }
   #scale-bar { height: 6px; border: 1.5px solid var(--text); border-top: 0; min-width: 20px; box-sizing: border-box; }
   #sed-hint { font-size: 12px; color: var(--muted); white-space: nowrap; }
   #progress { pointer-events: auto; margin-left: auto; }
   #progress[hidden] { display: none; }
-  #sed { width: var(--sed-w, 280px); display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--edge); }
+  #sed { width: var(--sed-w, 280px); display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 10px; }
   .sed-head { display: flex; align-items: baseline; gap: 8px; font-size: 12px; }
   .sed-title { font-weight: 600; color: var(--text); font-size: 13px; }
-  .sed-ap { color: var(--muted); font-size: 11px; }
   .sed-key { margin-left: auto; display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
   .sed-key i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-left: 6px; }
   .sed-key i.eu { background: var(--euclid); } .sed-key i.sr { background: var(--sr); border-radius: 1px; transform: rotate(45deg) scale(.9); }
@@ -166,7 +166,7 @@
   .sed-foot .sr b { color: var(--sr); }
   .sed-foot .sr-off { color: var(--muted); opacity: .7; }
   .sed-none { font-size: 12px; color: var(--muted); padding: 2px 0 4px; }
-  #sed.none #sed-plot, #sed.none .sed-foot, #sed.none .sed-key, #sed.none .sed-ap { display: none; }
+  #sed.none #sed-plot, #sed.none .sed-foot, #sed.none .sed-key { display: none; }
   #sed.none .sed-none { display: block !important; }
   #sed.stale #sed-plot, #sed.stale .sed-foot { opacity: .45; transition: opacity var(--quick); }
   #progress .arc { transition: stroke-dasharray .3s; }
@@ -291,7 +291,8 @@
     body.map-mode #status:not(.err) { display: none; }
     #zoom { display: none !important; }
     body.map-mode #info, #pin, #pin-dot { display: none !important; }
-    #info { left: calc(12px + var(--sal)); bottom: calc(88px + var(--sab)); padding: 6px 10px; }
+    #info { left: calc(12px + var(--sal)); bottom: calc(88px + var(--sab)); }
+    #sed { padding: 8px 10px; } .info-row { padding: 4px 10px; }
     #sed { --sed-w: min(280px, calc(100vw - 48px - var(--sal) - var(--sar))); }
     body.hold-mode #sed { --sed-w: min(280px, calc(100vw - 150px - var(--sal) - var(--sar))); }   /* clear of the Euclid button */
     body.detail-mode .map-or-desk, body.detail-mode .desk-or-map { display: none !important; }
@@ -356,17 +357,17 @@
 <div id="hint" class="glass detail-only fade" aria-live="polite"></div>
 <button id="peek" aria-label="Hold to see Euclid"><span>Euclid</span></button>
 <div id="status" class="glass" role="status" aria-live="polite"></div>
-<div id="info" class="glass" hidden>
-  <div id="sed" hidden>
+<div id="info" hidden>
+  <div id="sed" class="glass" hidden>
     <div class="sed-head">
-      <span class="sed-title">Spectrum</span><span class="sed-ap mono" id="sed-ap" title="Aperture radius"></span>
+      <span class="sed-title">Spectrum</span>
       <span class="sed-key"><i class="eu"></i>Euclid<i class="sr"></i>POLISH</span>
     </div>
     <svg id="sed-plot" viewBox="0 0 280 124" role="img" aria-labelledby="sed-desc"><desc id="sed-desc"></desc><g id="sed-g"></g></svg>
     <div class="sed-foot" id="sed-foot"></div>
-    <div class="sed-none" id="sed-none" hidden>No source here</div>
+    <div class="sed-none" id="sed-none" hidden>Nothing measurable here</div>
   </div>
-  <div class="info-row">
+  <div class="info-row glass">
     <div class="scale"><span id="scale-label"></span><div id="scale-bar"></div></div>
     <span id="sed-hint" class="detail-only"></span>
     <svg id="progress" width="22" height="22" viewBox="-11 -11 22 22" hidden aria-label="Super-resolving">

@@ -1384,9 +1384,12 @@ function hoverSed(sx, sy) {
   }, SED_REST_MS);
 }
 
+// Hovering empty sky: no 5σ VIS peak to snap to and nothing ≥5σ in any band.
+const sedEmpty = (s) => !s.pinned && !s.snapped && !s.euclid.some((b) => b.sn >= 5);
+
 function drawAperture() {
   const s = sed.shown, [sx, sy] = toScreen(s.x, s.y), r = s.radius / 0.1 / lrPerScreenPx();
-  if (r < 3) return;
+  if (r < 3 || sedEmpty(s)) return;
   ctx.save();
   ctx.setLineDash([4, 3]);
   ctx.lineWidth = 1.25;
@@ -1401,17 +1404,15 @@ const fmtMag = (m) => m.toFixed(2);
 const fmtCol = (c) => `${c >= 0 ? "+" : "−"}${Math.abs(c).toFixed(2)}`;
 function renderSed() {
   const el = $("sed"), s = sed.shown;
-  $("sed-hint").textContent = s || (sed.want && sed.want.pinned) ? "" :
+  // Hovering empty sky (no 5σ VIS peak, nothing ≥5σ in any band): no card, no noise plot.
+  const none = s && sedEmpty(s);
+  $("sed-hint").textContent = (s && !none) || (sed.want && sed.want.pinned) ? "" :
     narrow() ? "Touch and hold a source for its spectrum" : "Point at a source for its spectrum";
-  if (!s) { el.hidden = true; el.classList.remove("stale"); return; }
+  if (!s || none) { el.hidden = true; el.classList.remove("stale"); return; }
   el.hidden = false;
+  el.classList.remove("none");
   const eu = s.euclid, po = s.polish;
   const real = eu.filter((b) => b.mag != null);
-  // Hovering empty sky (no 5σ VIS peak, nothing ≥5σ in any band): say so, no noise plot.
-  const none = !s.pinned && !s.snapped && !eu.some((b) => b.sn >= 5);
-  el.classList.toggle("none", none);
-  $("sed-ap").textContent = `r ${s.radius.toFixed(2).replace(/0$/, "")}″`;
-  if (none) return;
 
   // Axes: log wavelength 0.5–2.1 µm; AB magnitude, bright up, ≥0.6 mag shown.
   const W = 280, H = 124, L = 34, R = 272, T = 8, Bm = 100;
@@ -1422,8 +1423,7 @@ function renderSed() {
     else if (b.limit != null) vals.push(b.limit - 0.05, b.limit + 0.35);
   }
   if (po) for (const b of po) if (b.mag != null) vals.push(b.mag);
-  if (!vals.length) { el.classList.add("none"); $("sed-none").textContent = "Nothing measurable here"; return; }
-  $("sed-none").textContent = "No source here";
+  if (!vals.length) { el.classList.add("none"); return; }
   let lo = Math.min(...vals) - 0.1, hi = Math.max(...vals) + 0.1;
   if (hi - lo < 0.6) { const c = (lo + hi) / 2; lo = c - 0.3; hi = c + 0.3; }
   const ly = (m) => T + (Bm - T) * (m - lo) / (hi - lo);

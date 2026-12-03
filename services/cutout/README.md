@@ -46,9 +46,9 @@ is not burnt out; the slider overrides it and Auto restores it. On the Euclid si
 blank in some bands (DR1 blanks are exact zeros per band) is drawn neutral at the brightness
 of its other bands, not as a magenta or cyan speck; nothing is filled in. A right click pins the
 coordinates of the pixel under the cursor (snapped to the centre of the Euclid or POLISH
-pixel shown there; on the map, the sky under the cursor), and the bottom-left panel shows
-a scale bar, the super-resolution progress and the spectrum of the source under the
-cursor (below).
+pixel shown there; on the map, the sky under the cursor). Bottom left: a badge with a
+scale bar and the super-resolution progress, and above it a card with the spectrum of
+the source under the cursor (below; hidden on empty sky).
 View coordinates put LR pixel c on [c, c+1), so the WCS is evaluated at c − ½ (`viewToSky`);
 checked against 90 Gaia DR3 stars on Q1 (centroid offset 5 mas, scatter 5 mas).
 The page reads the tile indexes from `/v1/tiles`.
@@ -70,8 +70,9 @@ magnitudes in VIS, Y, J, H from Euclid (points, filter widths, 1σ bars, or a 2�
 limit below S/N 2) and from POLISH (amber diamonds), with a VIS−H colour from each.
 The method, for colours that are right rather than totals:
 - *Centre and aperture*: the brightest VIS 3×3 within 0.3″, if it is a 5σ source,
-  centroided; radius 2× VIS's half-light radius above a 2–3″ local background,
-  0.4–2″ in steps of 0.05″, the same for every band.
+  centroided; radius 2× VIS's half-light radius (from its light within 2″ of the centre,
+  above the median at 2–3″, so a star on a galaxy is measured as a star), 0.4–2″ in
+  steps of 0.05″, the same for every band. The aperture is drawn on the image.
 - *PSF matching*: VIS, Y, J are convolved to H's PSF with kernels from the cleaned
   ePSFs (`static/sed_kernels.json`, from `scripts/viewer_sed_kernels.py`: 51² at 0.1″,
   plus H's 0.05″ PSF, 101², which POLISH's own output is blurred with, so both sides
