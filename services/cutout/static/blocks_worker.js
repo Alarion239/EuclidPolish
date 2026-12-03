@@ -99,6 +99,18 @@ self.onmessage = (ev) => {
       if (b && b.ctrl) b.ctrl.abort();
       blocks.delete(key);
     }
+  } else if (m.type === "levels") {
+    // Brightness percentiles of VIS (e⁻ per LR pixel) over the blocks in view
+    // (every 4th pixel), for the page's automatic white level.
+    const vals = [];
+    for (const k of m.keys) {
+      const b = blocks.get(k);
+      if (!b || !b.lr) continue;
+      for (let p = 0; p < B * B; p += 4) { const v = b.lr[p]; if (v > 0) vals.push(v); }
+    }
+    vals.sort((x, y) => x - y);
+    const q = (f) => (vals.length ? vals[Math.min(vals.length - 1, Math.floor(f * vals.length))] : null);
+    post({ type: "levels", id: m.id, n: vals.length, q99: q(0.99), q999: q(0.999), q9999: q(0.9999), max: q(1) });
   } else if (m.type === "sample") {
     const b = blocks.get(m.key);
     const c = Math.floor(m.x), r = Math.floor(m.y);

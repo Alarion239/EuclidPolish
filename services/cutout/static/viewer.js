@@ -108,7 +108,8 @@ const state = {
   spaceHeld: false,      // Space held: Euclid in any mode
   blinkPaused: false,
   colour: "colour",      // default: the console's "vivid" balance (user, 2026-12-01)
-  white: 3e5,            // VIS-equivalent white level, e⁻ per LR pixel (default: the slider's lowest)
+  white: 3e5,            // VIS-equivalent white level, e⁻ per LR pixel
+  autoWhite: true,       // the white level follows the data in view (until the slider is moved)
   blinkSr: false,        // blink mode: POLISH is the image shown now
   hover: null,
 };
@@ -270,6 +271,8 @@ async function goTo(ra, dec) {
 // ─────────────────────────────── map ⇄ POLISH view ───────────────────────────────
 
 function setView(view) {
+  // A hidden canvas keeps its last frame: clear it so a switch never shows the old field.
+  if (view !== state.view) ctx.clearRect(0, 0, canvas.width, canvas.height);
   state.view = view;
   document.body.classList.toggle("map-mode", view === "map");
   document.body.classList.toggle("detail-mode", view === "detail");
@@ -290,12 +293,16 @@ async function enterDetail(ra, dec, zoom, fromMap = false) {
   statusError = "";
   underlay = fromMap ? { pending: true } : null;
   document.body.classList.toggle("underlay", fromMap);
+  arriving = true;                          // nothing drawn until the view is at (ra, dec)
   setView("detail");
-  await goTo(ra, dec);
+  try { await goTo(ra, dec); } finally { arriving = false; schedule(); }
   if (underlay) underlay = { cx: state.cx, cy: state.cy, zoom: state.zoom };
+  autoLevel.pending = true;
   ensureModel();
   return true;
 }
+
+let arriving = false;
 
 // The map under a fresh POLISH view: kept until every block in view has the image
 // the mode shows (both for split), or until the view moves off the map's framing.
@@ -820,6 +827,8 @@ worker.onmessage = (ev) => {
     schedule();
   } else if (m.type === "status") {
     setStatus(m.text, true);
+  } else if (m.type === "levels") {
+    if (m.id === autoLevel.id && state.autoWhite && m.q999 > 0) setWhite(m.q999, true);
   } else if (m.type === "sample") {
     if (m.id === sample.id) { sample.value = { lr: m.lr, sr: m.sr }; updateHud(); }
   }
@@ -917,7 +926,7 @@ function draw() {
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (!state.tile || state.view !== "detail") { ctx.clearRect(0, 0, w, h); return; }
+  if (!state.tile || state.view !== "detail" || arriving) { ctx.clearRect(0, 0, w, h); return; }
 
   const v = viewRect(), tile = state.tile;
   const nI = Math.ceil(tile.width / B), nJ = Math.ceil(tile.height / B);
@@ -939,6 +948,7 @@ function draw() {
 
   // Euclid left of the line and POLISH right of it (split), or one image filling the view.
   const kind = shownKind();
+  autoWhiteCheck(visible);
   const under = underlayActive(visible, kind);      // the map shows through where a block is missing
   if (under) ctx.clearRect(0, 0, w, h);
   else { ctx.fillStyle = "#0b0d10"; ctx.fillRect(0, 0, w, h); }
@@ -1056,12 +1066,8 @@ function evict() {
 
 // ───────────────────────────────── HUD and status ─────────────────────────────────
 
-function sexagesimal(deg, hours) {
-  const sign = deg < 0 ? "-" : hours ? "" : "+";
-  let v = Math.abs(deg) / (hours ? 15 : 1);
-  const a = Math.floor(v); v = (v - a) * 60; const b = Math.floor(v); const c = (v - b) * 60;
-  return `${sign}${String(a).padStart(2, "0")}:${String(b).padStart(2, "0")}:${c.toFixed(hours ? 2 : 1).padStart(hours ? 5 : 4, "0")}`;
-}
+// h:m:s / d:m:s, with the seconds' rounding carried (no "05:60.0").
+const sexagesimal = (deg, hours) => sexa(deg, hours);
 
 // The hovered pixel's values live in the worker: ask for them when the pointer
 // moves to another SR pixel; the answer redraws the readout.
@@ -1383,7 +1389,30 @@ function syncDisplay() {
   syncSeg("balance", "balance", balance);
   $("balance").querySelectorAll("button").forEach((b) => { b.disabled = band !== "colour"; });
   const e = Math.floor(Math.log10(state.white)), m = Math.round(state.white / 10 ** e);
-  $("white-label").textContent = `white ${m}·10${[..."" + e].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]).join("")} e⁻`;
+  $("white-label").textContent = `${m}·10${[..."" + e].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]).join("")} e⁻`;
+  $("white-auto").classList.toggle("on", state.autoWhite);
+  $("white-auto").setAttribute("aria-pressed", String(state.autoWhite));
+}
+
+// Brightness. The white level (VIS-equivalent e⁻ per LR pixel) runs 300 → 3·10⁵ on
+// the slider (log). Automatic: on each new view, the 99.9th percentile of VIS over
+// the blocks in view, as soon as they are all fetched; that matches Euclid's own
+// Q1 color images on the map for faint fields (≈1.5·10³) and bright galaxies
+// (the poster galaxy ≈2·10⁴) alike, so the switch from the map shows no jump.
+const WHITE_MIN = 300, WHITE_MAX = 3e5;
+const autoLevel = { id: 0, pending: false };
+function setWhite(w, auto) {
+  state.white = Math.round(Math.min(WHITE_MAX, Math.max(WHITE_MIN, w)));
+  state.autoWhite = auto;
+  $("white").value = String(Math.round(100 - (100 / 3) * Math.log10(state.white / WHITE_MIN)));
+  syncDisplay();
+  schedule();
+}
+// Ask the worker for the levels once every block in view has its Euclid image.
+function autoWhiteCheck(visible) {
+  if (!autoLevel.pending || !state.autoWhite || !visible.length || !visible.every((b) => b.bmp.lr || b.state === "error")) return;
+  autoLevel.pending = false;
+  worker.postMessage({ type: "levels", id: ++autoLevel.id, keys: visible.filter((b) => b.bmp.lr).map((b) => b.key) });
 }
 
 function openSheet() {
@@ -1454,11 +1483,9 @@ function bindUi() {
     state.colour = balance = b.dataset.balance;
     syncDisplay(); schedule();
   });
-  // White level 300 → 3·10⁵ e⁻ (VIS-equivalent per LR pixel): bright nearby galaxies
-  // need the top decade to keep their cores unclipped.
-  $("white").value = "0";                         // not a value the browser restored
-  const white = () => { state.white = Math.round(300 * Math.pow(10, 3 * (100 - +$("white").value) / 100)); syncDisplay(); schedule(); };
-  $("white").addEventListener("input", white); white();
+  $("white").addEventListener("input", () => setWhite(WHITE_MIN * Math.pow(10, 3 * (100 - +$("white").value) / 100), false));
+  $("white-auto").addEventListener("click", () => { state.autoWhite = true; autoLevel.pending = true; syncDisplay(); schedule(); });
+  setWhite(state.white, true);
   $("sheet").addEventListener("change", (e) => {
     if (e.target.dataset.layer) setLayer(e.target.dataset.layer, e.target.checked);
   });

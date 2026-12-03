@@ -36,7 +36,9 @@ work on an M4, and every block coming into view was rendered inside one frame): 
 only tells the worker which blocks are in view and draws the bitmaps it sends back. Blocks
 in view come first; once they are all super-resolved, one ring of blocks beyond the view is
 fetched and super-resolved too, and a fetch for a block that left both is aborted.
-Defaults: vivid colour, lowest brightness;
+Defaults: vivid colour, automatic brightness (the white point is the 99.9th percentile of
+VIS in the view, measured by the worker when a view opens; the slider overrides it and
+Auto restores it);
 `static/tiles.json` is the project's Q1 tile index (a test keeps them equal).
 Far out, the page is a map: Aladin Lite 3.8.2 showing Euclid's own HiPS
 (CDS Q1 colour when CDS answers, else ESA's VIS FITS HiPS) with the Q1 tile
