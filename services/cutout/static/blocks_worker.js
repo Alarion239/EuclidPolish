@@ -1,12 +1,17 @@
 // POLISH viewer worker: everything per block happens here, off the page's thread,
 // so the camera never waits on it. The page (viewer.js) only draws the bitmaps
-// this worker sends and tells it, as the view moves, which blocks it wants.
+// this worker sends and tells it, as the view moves, which blocks it wants. The
+// model itself runs in a worker of this worker's (model_worker.js), so a model run
+// (seconds on a CPU) never holds up fetching blocks and drawing their Euclid image.
 //
 //   page → worker   init      geometry, model file, base URL
 //                   want      the blocks in view and the ring of blocks around it,
 //                             each list nearest the view centre first
 //                   style     colour scheme, white level, which image is shown
 //                   model     load the model (on entering the POLISH view)
+//                   gesture   a finger (or the wheel) is moving the view: no new model
+//                             runs start until it ends, so the device's CPU or GPU is
+//                             free to move the image
 //                   drop      blocks the page evicted
 //                   sed       four-band magnitudes of the source at a point (sed.js)
 //   worker → page   block     a block's state: queued | fetching | lr | done | error,
@@ -16,21 +21,21 @@
 //                   status    an error to show
 //                   sed       the source's centre, aperture and Euclid/POLISH magnitudes
 //
-// Order of work: the blocks in view are fetched and super-resolved first; only
-// once every one of them is (the whole field is rendered) does the ring around
-// the view get fetched and super-resolved, so a pan finds its next blocks ready.
-// A fetch for a block that left both lists is aborted.
+// Order of work: the blocks in view are fetched first; once all of them show
+// Euclid, the ring around the view is fetched too (Euclid only: a pan finds its
+// next blocks ready). The model takes the blocks in view first, and the ring only
+// once every block in view is super-resolved. A fetch for a block that left both
+// lists is aborted.
 //
-// Geometry and model as in viewer.js: blocks of B×B tile pixels fetched with an
-// M-pixel margin (N = B + 2M); input (1, N, N, 32) = asinh(e⁻ / q) of the four
-// bands at 8 knees, knee-major (k·4 + band); output (1, 2N, 2N, 4) e⁻ per 0.05″ pixel.
+// Geometry as in viewer.js: blocks of B×B tile pixels fetched with an M-pixel
+// margin (N = B + 2M); the model (model_worker.js) turns a block's (4, N, N)
+// electrons into its (4, 2B, 2B) SR.
 
 "use strict";
 
 importScripts("sed.js");                // SED: the spectrum panel's photometry
 
 const SCALE = 2;
-const KNEES = [1e-3, 1e-2, 1e-1, 1, 10, 100, 1e3, 1e4];
 // Display: asinh knee at 5σ of each band's MER noise (e⁻ per LR pixel); white
 // points balanced like the console's "vivid" mode (poster galaxy levels).
 const SIGMA = { VIS: 29.81, Y_E: 9.4, J_E: 9.9, H_E: 9.69 };
@@ -59,20 +64,19 @@ const KNEE_AB = 600;
 const BLACK_AB = 1.5 * SIGMA_AB;
 const FETCH_CONCURRENCY = 4;
 const FETCH_TRIES = 3;          // a failed block is fetched again after 2 s, then 4 s
-// Self-test (scripts/viewer_selftest.py): a 24² patch of real data (sky, disk,
-// core) with the model's output computed by ONNX Runtime on a CPU. Some mobile
-// GPUs run the model through WebGPU but compute it wrongly (e.g. at reduced
-// precision); a session that misses the reference falls back to the CPU.
-const SELFTEST_SIZE = 24;
-const SELFTEST_TOL = 0.02;       // max |y − ref| / (|ref| + 1 e⁻) per output value
+// Blocks handed to the model worker at once: one running, one waiting (its input is
+// made while the other runs on the GPU).
+const MODEL_INFLIGHT = 2;
 
 let B = 256, M = 32, N = B + 2 * M;
 let cfg = null;                  // init message: base, modelFile, selftestFile, ortDist, forceCpu
 const blocks = new Map();        // key → block
 let visible = [], ring = [], wanted = new Set();
 let style = { colour: "colour", white: 3e5, first: "sr" }, styleKey = "";
-let session = null, modelPromise = null, modelFailed = false;
-let fetching = 0, inferring = false, rendering = false, retryTimer = null;
+let model = null, modelRequested = false, modelReady = false, modelFailed = false;
+const inferring = new Map();     // key → block handed to the model worker, not back yet
+let gesturing = false;
+let fetching = 0, rendering = false, retryTimer = null;
 
 const url = (path) => new URL(path, cfg.base).href;
 const post = (msg, transfer) => self.postMessage(msg, transfer || []);
@@ -87,6 +91,10 @@ self.onmessage = (ev) => {
   const m = ev.data;
   if (m.type === "init") {
     cfg = m; B = m.B; M = m.M; N = B + 2 * M;
+  } else if (m.type === "gesture") {
+    gesturing = m.on;
+    if (model) model.postMessage({ type: "gesture", on: m.on });
+    if (!gesturing) pump();
   } else if (m.type === "want") {
     onWant(m);
   } else if (m.type === "style") {
@@ -99,6 +107,7 @@ self.onmessage = (ev) => {
     for (const key of m.keys) {
       const b = blocks.get(key);
       if (b && b.ctrl) b.ctrl.abort();
+      if (inferring.has(key)) model.postMessage({ type: "cancel", key });   // unless it already runs
       blocks.delete(key);
     }
   } else if (m.type === "sed") {
@@ -154,7 +163,15 @@ function onWant(m) {
   pump();
 }
 
-// Every block in view is super-resolved (or can't be): the ring may start.
+// Every block in view shows Euclid (or can't): the ring's fetches may start.
+function euclidDone() {
+  return visible.every((k) => {
+    const b = blocks.get(k);
+    return !b || b.state === "error" || b.lr;
+  });
+}
+
+// Every block in view is super-resolved (or can't be): the model may take the ring.
 function fieldDone() {
   return visible.every((k) => {
     const b = blocks.get(k);
@@ -173,7 +190,7 @@ function pump() {
 function pumpFetches() {
   const now = performance.now();
   let soonest = Infinity;
-  const lists = fieldDone() ? [visible, ring] : [visible];
+  const lists = euclidDone() ? [visible, ring] : [visible];
   for (const list of lists) {
     for (const k of list) {
       if (fetching >= FETCH_CONCURRENCY) return;
@@ -366,125 +383,65 @@ async function measureSed(m) {
 }
 
 // ───────────────────────────────────── the model ─────────────────────────────────────
+// In model_worker.js. Blocks go to it one or two at a time, the ones in view first;
+// none while a gesture moves the view.
 
 function ensureModel() {
-  if (!modelPromise) {
-    modelPromise = loadModel()
-      .then(() => pump())
-      .catch((e) => { modelPromise = null; modelFailed = true; status(String(e.message || e)); pump(); });
-  }
-  return modelPromise;
+  if (modelRequested) return;
+  modelRequested = true;
+  model = new Worker("model_worker.js");
+  model.onmessage = onModel;
+  model.postMessage({ type: "init", B, M, base: cfg.base, modelFile: cfg.modelFile, selftestFile: cfg.selftestFile,
+                      ortDist: cfg.ortDist, forceCpu: cfg.forceCpu, threads: cfg.threads });
+  model.postMessage({ type: "load" });
 }
 
-async function selfTest(sess) {
-  const resp = await fetch(url(cfg.selftestFile));
-  if (!resp.ok) throw new Error(`self-test data: ${resp.status}`);
-  const buf = await resp.arrayBuffer(), S = SELFTEST_SIZE, nx = S * S * 32, ny = 4 * S * S * 4;
-  const x = new Float32Array(buf, 0, nx).slice(), ref = new Float32Array(buf, nx * 4, ny);
-  const res = await sess.run({ lr: new ort.Tensor("float32", x, [1, S, S, 32]) });
-  const y = res[sess.outputNames[0]].data;
-  if (y.length !== ny) return Infinity;
-  let worst = 0;
-  for (let i = 0; i < ny; i++) {
-    const d = Math.abs(y[i] - ref[i]) / (Math.abs(ref[i]) + 1);
-    if (!Number.isFinite(d)) return Infinity;
-    if (d > worst) worst = d;
+function onModel(ev) {
+  const m = ev.data;
+  if (m.type === "model") {
+    modelReady = true;
+    post({ type: "model", provider: m.provider, deviceNote: m.deviceNote });
+  } else if (m.type === "failed") {
+    modelFailed = true;
+    status(m.error);
+  } else if (m.type === "status") {
+    status(m.text);
+  } else if (m.type === "result" || m.type === "error" || m.type === "cancelled") {
+    let b = inferring.get(m.key);
+    inferring.delete(m.key);
+    if (blocks.get(m.key) !== b) b = null;            // dropped meanwhile
+    if (b && m.type === "result") {
+      b.sr = m.sr;
+      b.ms = m.ms;
+      setState(b, "done");
+    } else if (b && m.type === "error") {
+      b.inferError = true;
+      status(`Model error: ${m.error}`);
+    }
   }
-  return worst;
+  pump();
 }
 
-async function loadModel() {
-  if (typeof ort === "undefined") importScripts(`${cfg.ortDist}ort.all.min.js`);
-  ort.env.wasm.wasmPaths = cfg.ortDist;
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(navigator.hardwareConcurrency || 4, 8) : 1;
-  const tries = self.navigator.gpu && !cfg.forceCpu ? ["webgpu", "wasm"] : ["wasm"];
-  const cpuName = `CPU (${ort.env.wasm.numThreads} thread${ort.env.wasm.numThreads > 1 ? "s" : ""})`;
-  let deviceNote = "";
-  for (const ep of tries) {
-    let sess;
-    try {
-      sess = await ort.InferenceSession.create(url(cfg.modelFile), { executionProviders: [ep] });
-    } catch (e) {
-      console.warn(`ONNX Runtime ${ep} failed`, e);
-      continue;
-    }
-    let err = NaN;
-    try { err = await selfTest(sess); } catch (e) { console.warn("self-test could not run", e); }
-    console.info(`POLISH self-test on ${ep}: max relative error ${err}`);
-    if (ep === "webgpu" && !(err < SELFTEST_TOL)) {
-      deviceNote = `WebGPU failed the model self-test here (error ${Number.isFinite(err) ? err.toPrecision(2) : err}); using the CPU`;
-      console.warn(deviceNote);
-      try { await sess.release(); } catch { /* already gone */ }
-      continue;
-    }
-    if (ep === "wasm" && Number.isFinite(err) && !(err < SELFTEST_TOL)) {
-      status(`The model computes wrongly on this device (self-test error ${err.toPrecision(2)})`);
-    }
-    session = sess;
-    const provider = ep === "webgpu" ? "WebGPU" : cpuName;
-    post({ type: "model", provider, deviceNote });
-    return;
-  }
-  throw new Error("could not start the model (no WebGPU or WebAssembly)");
-}
-
-// Next block for the model: in view first, then the ring.
+// Next block for the model: in view first, then (once the view is done) the ring.
 function nextInfer() {
-  for (const list of [visible, ring])
+  for (const list of fieldDone() ? [visible, ring] : [visible])
     for (const k of list) {
       const b = blocks.get(k);
-      if (b && b.input && !b.sr && !b.waitServer && !b.inferError) return b;
+      if (b && b.input && !b.sr && !b.waitServer && !b.inferError && !inferring.has(k)) return b;
     }
   return null;
 }
 
-async function pumpInfer() {
-  if (inferring || !session) return;
-  const b = nextInfer();
-  if (!b) return;
-  inferring = true;
-  try {
-    const t0 = performance.now();
-    const sr = await superResolve(b.input);
-    if (blocks.get(b.key) === b) {
-      b.sr = sr;
-      b.input = null;                           // the SR is kept; its 1.6 MB input is not
-      b.ms = performance.now() - t0;
-      setState(b, "done");
-    }
-  } catch (e) {
-    b.inferError = true;
-    status(`Model error: ${e.message || e}`);
-  } finally {
-    inferring = false;
-    pump();
+function pumpInfer() {
+  if (!modelReady || gesturing) return;
+  while (inferring.size < MODEL_INFLIGHT) {
+    const b = nextInfer();
+    if (!b) return;
+    const e = b.input;
+    b.input = null;                           // the SR is kept; its 1.6 MB input goes to the model
+    inferring.set(b.key, b);
+    model.postMessage({ type: "run", key: b.key, e }, [e.buffer]);
   }
-}
-
-// (4, N, N) electrons → (4, 2B, 2B) electrons per SR pixel (NaN where the input is).
-async function superResolve(e) {
-  const hw = N * N, C = 32;
-  const x = new Float32Array(hw * C);
-  for (let p = 0; p < hw; p++) {
-    for (let b = 0; b < 4; b++) {
-      let v = e[b * hw + p];
-      if (!Number.isFinite(v)) v = 0;
-      for (let k = 0; k < 8; k++) x[p * C + k * 4 + b] = Math.asinh(v / KNEES[k]);
-    }
-  }
-  const n2 = 2 * N;
-  const res = await session.run({ lr: new ort.Tensor("float32", x, [1, N, N, C]) });
-  const y = res[session.outputNames[0]].data;
-  // NHWC (2N, 2N, 4) → band-major centre (4, 2B, 2B), masked where the LR pixel is NaN.
-  const s = 2 * B, off = 2 * M, out = new Float32Array(4 * s * s);
-  for (let r = 0; r < s; r++)
-    for (let c = 0; c < s; c++) {
-      const src = ((r + off) * n2 + (c + off)) * 4;
-      const lrp = ((r >> 1) + M) * N + ((c >> 1) + M);
-      for (let b = 0; b < 4; b++)
-        out[b * s * s + r * s + c] = Number.isFinite(e[b * hw + lrp]) ? y[src + b] : NaN;
-    }
-  return out;
 }
 
 // ──────────────────────────────────── rendering ────────────────────────────────────

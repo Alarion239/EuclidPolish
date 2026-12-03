@@ -875,11 +875,52 @@ async function retileIfNeeded() {
 function blockKey(tile, i, j) { return `${tile}:${i}:${j}`; }
 
 const worker = new Worker("static/blocks_worker.js");
+const query = new URLSearchParams(location.search);
 worker.postMessage({
   type: "init", B, M, base: location.href, modelFile: MODEL_FILE, selftestFile: SELFTEST_FILE, ortDist: ORT_DIST,
-  forceCpu: new URLSearchParams(location.search).get("ep") === "wasm",     // ?ep=wasm: compare devices
+  forceCpu: query.get("ep") === "wasm",                // ?ep=wasm: compare devices
+  threads: Number(query.get("threads")) || 0,          // ?threads=N: the model's CPU threads (default: half the cores, ≤ 4)
 });
 let sentStyle = "", sentWant = "", wanted = new Set();
+
+// While a finger (or the wheel) moves the view the worker starts no new model run,
+// so the device's CPU (or GPU) is free to move the image. The gesture ends a moment
+// after the last finger lifts, so a quick series of swipes is one gesture.
+let gestureOn = false, gestureTimer = null;
+function gesture(on, graceMs = 400) {
+  clearTimeout(gestureTimer);
+  if (on && !gestureOn) { gestureOn = true; worker.postMessage({ type: "gesture", on: true }); }
+  if (!on) gestureTimer = setTimeout(() => { gestureOn = false; worker.postMessage({ type: "gesture", on: false }); }, graceMs);
+}
+
+// ?perf=1: a readout for checking a device by hand (a phone, where the scripted
+// scenarios of services/cutout/perf cannot run): frame rate, dropped frames and the
+// slowest frame over the last 2 s, the model's device and time per block, and the
+// blocks in view showing Euclid and POLISH. Its own frame loop keeps the page
+// rendering, so read the frame numbers while moving the view.
+if (query.get("perf")) {
+  const hud = document.createElement("div");
+  hud.style.cssText = "position:fixed;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:1000;padding:4px 8px;" +
+    "border-radius:6px;background:rgba(0,0,0,.7);color:#d8f0e0;font:11px/1.4 ui-monospace,monospace;pointer-events:none;white-space:pre";
+  document.body.append(hud);
+  const frames = [];
+  const loop = (t) => { frames.push(t); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+  setInterval(() => {
+    const now = performance.now();
+    while (frames.length && frames[0] < now - 2000) frames.shift();
+    const iv = frames.slice(1).map((t, k) => t - frames[k]), sorted = [...iv].sort((a, b) => a - b);
+    const period = sorted[Math.floor(sorted.length * 0.1)] || 16.7;
+    const dropped = iv.filter((d) => d > 1.5 * period).length;
+    const view = [...blocks.values()].filter(isVisible);
+    const ms = modelMs.length ? Math.round(modelMs.reduce((a, b) => a + b, 0) / modelMs.length) : "–";
+    hud.textContent =
+      `${(iv.length / 2).toFixed(0)} fps  dropped ${iv.length ? Math.round(100 * dropped / iv.length) : 0}%  ` +
+      `worst ${Math.round(Math.max(0, ...iv))} ms${gestureOn ? "  ✋" : ""}\n` +
+      `model ${providerName || (modelRequested ? "loading" : "off")}  ${ms} ms/block\n` +
+      `view ${view.length}: Euclid ${view.filter((b) => b.bmp.lr).length}  POLISH ${view.filter((b) => b.bmp.sr).length}`;
+  }, 500);
+}
 
 worker.onmessage = (ev) => {
   const m = ev.data;
@@ -1926,6 +1967,7 @@ function bindUi() {
     if (e.button !== 0) return;                     // right (and middle) button: the pin, not a drag
     try { canvas.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
     pointers.set(e.pointerId, pos(e));
+    gesture(true);
     clearTimeout(sed.timer);
     cancelHold();
     if (e.pointerType !== "mouse" && pointers.size === 1) {
@@ -2000,8 +2042,9 @@ function bindUi() {
     drag = null;
     if (!pointers.size) canvas.classList.remove("dragging");
   };
-  canvas.addEventListener("pointerup", pointerEnd);
-  canvas.addEventListener("pointercancel", pointerEnd);
+  // Every lift (a pinch's or a drag's, or a tap) ends the gesture once no finger is left.
+  const pointerGone = () => { if (!pointers.size) gesture(false); };
+  for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, (e) => { pointerEnd(e); pointerGone(); });
   canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") clearSed(true); });
   // Mouse double-click; some phones also send one after a double tap, already handled.
   canvas.addEventListener("dblclick", (e) => {
@@ -2010,6 +2053,7 @@ function bindUi() {
   });
   canvas.addEventListener("wheel", (e) => {
     e.preventDefault();
+    if (!pointers.size) { gesture(true); gesture(false); }            // ends a moment after the last notch
     setZoom(state.zoom * Math.pow(2, -wheelPx(e) / WHEEL_RATE), ...pos(e));
   }, { passive: false });
   // Keys: / search, 1–3 compare modes (B blink), Space holds Euclid, +/− zoom, Esc closes.
@@ -2158,7 +2202,9 @@ async function main() {
   map.pending = null;
 }
 
-// For checks from the console: the block cache and the model call.
-window.polish = { state, blocks, map, worker, provider: () => providerName, levels: () => autoLevel.last, spectrum: () => sed.shown };
+// For checks from the console (and services/cutout/perf/scenarios.mjs): the block
+// cache, the blocks in view, the model call and its recent run times (ms per block).
+window.polish = { state, blocks, map, worker, provider: () => providerName, levels: () => autoLevel.last, spectrum: () => sed.shown,
+                  inView: () => [...blocks.values()].filter(isVisible), modelMs: () => modelMs.slice(), gesturing: () => gestureOn };
 
 main().catch((e) => setStatus(String(e.message || e), true));

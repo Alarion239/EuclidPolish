@@ -36,9 +36,15 @@ model wrongly); `?ep=wasm` forces the CPU. Fetching, decoding, the model and pix
 rendering all run in a Web Worker ([static/blocks_worker.js](static/blocks_worker.js)), so
 panning and zooming never wait on downloads (before, each block cost ~70 ms of page-thread
 work on an M4, and every block coming into view was rendered inside one frame): the page
-only tells the worker which blocks are in view and draws the bitmaps it sends back. Blocks
-in view come first; once they are all super-resolved, one ring of blocks beyond the view is
-fetched and super-resolved too, and a fetch for a block that left both is aborted.
+only tells the worker which blocks are in view and draws the bitmaps it sends back. The model
+runs in a worker of its own ([static/model_worker.js](static/model_worker.js)), so a model run
+(seconds per block on a CPU) never holds up fetching and drawing Euclid. Blocks in view come
+first; once they all show Euclid, one ring of blocks beyond the view is fetched too, so a pan
+finds its next blocks ready; the model takes the view first, two blocks at a time, and the
+ring only once the view is super-resolved. A fetch for a block that left both is aborted.
+While a finger (or the wheel) moves the view no new model run starts (until 0.4 s after the
+last lift), so the phone's GPU or CPU is free to move the image. On the CPU the model takes
+half the cores, at most 4 (`?threads=N` overrides): every core left none for the page.
 Defaults: vivid colour, automatic brightness: the worker measures VIS in the view when it
 opens, and the white point is its 99.9th percentile clamped to sky median + 100σ (σ =
 1.4826·MAD), but never below 4× the 99th percentile, so a bright galaxy filling the view
@@ -139,6 +145,44 @@ with S3's ~25 ms latency (2.1 GHz Xeon): 5.9 blocks/s with one worker, 11.3 with
 - *Throttling*: S3 answers "SlowDown" (503) past ~5,500 reads/s on a prefix (one tile); the
   server retries five times with jittered backoff (~6 s), and the page fetches a failed
   block again after 2 s and 4 s before showing "fetch failed".
+
+**Viewer performance** ([perf/](perf/)). `python perf/run.py` starts a synthetic bucket
+([perf/sky_bucket.py](perf/sky_bucket.py): every real tile, with a generated sky) and the
+server on free ports, then drives the page in Playwright's Chromium on a phone profile
+(Galaxy S23 Ultra size, touch gestures through DevTools) and prints, per scenario, the page
+thread's frame rate, dropped frames (over 1.5 refresh periods), long tasks and slowest input
+event, and how long the view takes to show Euclid and POLISH:
+
+- `open`: the first page load, until every block in view shows POLISH;
+- `pan-loading`: eight drags while blocks are still loading;
+- `pan-settled`: drags within loaded sky; `pinch`: two-finger zoom in and out;
+- `explore`: four long swipes into new sky, then the wait for Euclid and POLISH there.
+
+`--profile desktop`, `--cpu 4` (a 4× slower CPU), `--only open,explore`, `--json out.json
+--baseline before.json` (a column of changes), `--trace t.json` (a Chrome trace of the first
+scenario), `--deps DIR` (serve onnxruntime-web and aladin-lite from a local node_modules when
+cdn.jsdelivr.net is out of reach). Needs Node.js with Playwright and its Chromium. The model
+runs on the CPU there (`--ep wasm`; headless Chromium has no real GPU), so its times are a
+CPU's. `POLISH_PERF=1 pytest tests/test_viewer_perf.py` runs `open` and `explore` against
+budgets. On a real device, `?perf=1` shows a readout: frame rate, dropped and slowest frame,
+the model's device and time per block, and the blocks in view showing Euclid and POLISH.
+`tests/viewer_worker.test.mjs` checks the workers' order of work in Node.
+
+Measured 2026-12-03 (phone profile, 2.1 GHz Xeon with 4 CPUs shared with the bucket and the
+server; model on 2 CPU threads), before → after the model got its own worker:
+
+| | before | after |
+|---|---|---|
+| open: all of Euclid in view | 73.1 s | 4.3 s |
+| open: all of POLISH in view | 73.1 s | 29.9–36.7 s |
+| explore: Euclid in the new view | 40.7 s | 2.0–6.1 s |
+| explore: POLISH in the new view | 40.7 s | 25.2–33.3 s |
+| pan while loading: long tasks | 78 ms | 0 ms |
+
+Frame rate on the page thread was ~60 fps throughout, before and after; the lag was new sky
+staying dark while the one worker ran the model. With `--cpu 4`, panning while loading still
+drops ~15% of frames, nearly all of it the compositor's commit waiting for CPUs the bucket,
+server and model share on this machine; settled panning and pinch stay at ~59 fps.
 
 **Server-side SR cache** ([sr_cache.py](sr_cache.py)): when the same viewer block
 (320² cutout) has been fetched twice (`SR_CACHE_MIN_HITS`), the server runs the same
