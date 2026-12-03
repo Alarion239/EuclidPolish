@@ -905,6 +905,11 @@ class ObservationSimulator:
         (and the stars' share of it) the cores of bright stars are among
         them, in all four bands; the other blanks fall on NISP only.
 
+        A release with persistence light (``"dr1_light"``) also adds the
+        unmasked afterglow beside and between the masked persistence to the
+        NISP bands, scaled by the scene's sky noise level; VIS and the HR
+        target never get it.
+
         Fewer exposures leave more blanks, so the scene's exposure count
         follows its depth: where its H sky noise level (``sky_levels``) sits
         among the measured sky positions, from the shallowest (0) to the
@@ -923,13 +928,19 @@ class ObservationSimulator:
             measured = table.levels_e[:, table.bands.index("H_E")]
             depth = float((np.sum(measured > level) + rng.random()) / (len(measured) + 1))
         cores = self._sat_model is not None and trigger_stack is not None
-        blank = self._blank_model.draw(
+        blank, light, _ = self._blank_model.draw_with_light(
             lr_stack.shape[:2], depth, rng,
             trigger=trigger_stack if cores else None,
             star_trigger=star_trigger_stack if cores else None,
         )
         for k, name in enumerate(BLANK_MASK_BAND_NAMES):
-            lr_stack[..., Config.LR_INPUT_BAND_NAMES.index(name)][blank[..., k]] = 0.0
+            plane = lr_stack[..., Config.LR_INPUT_BAND_NAMES.index(name)]
+            if light is not None and light[..., k].any():
+                # Persistence light comes in units of the band's MER RMS level.
+                level = (sky_levels or {}).get(name)
+                plane += light[..., k] * float(
+                    Config.get_band(name).mer_rms_e if level is None else level)
+            plane[blank[..., k]] = 0.0
 
     # ------------------------------------------------------------------ #
     def apply(self, hr: Image, rng=None, *, store=None) -> Image:

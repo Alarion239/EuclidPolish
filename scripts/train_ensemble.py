@@ -293,7 +293,9 @@ def parse_args(argv=None) -> argparse.Namespace:
                         "exposure of the stack measured — persistence masks, "
                         "cosmic rays, bad pixels, bright star cores — at this "
                         "release's rates (euclid_polish.sky.observation."
-                        f"blank_pixels; default {Config.TRAIN_BLANK_PIXELS}). "
+                        f"blank_pixels; default {Config.TRAIN_BLANK_PIXELS}; "
+                        "dr1_light adds unmasked persistence light and the "
+                        "J/H/Y detector shift to dr1). "
                         "'off' keeps the legacy rectangular saturation "
                         "blackout. Member-spec key: blank_pixels.")
     p.add_argument("--bright-stars", default="off",

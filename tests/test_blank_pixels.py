@@ -3,12 +3,20 @@ resampled with the bilinear stencil, blank only where every exposure is invalid.
 
 import numpy as np
 import pytest
+from scipy import ndimage as ndi
 
 from euclid_polish.config import Config
 from euclid_polish.sky.observation.blank_pixels import (
     BAND_NAMES,
     BLANK_BAND_NAMES,
     BlankPixelModel,
+    _exposure_pixel_std,
+    _median_combined_light,
+    _resample_band,
+    _rotated_grid,
+    _Stencil,
+    bilinear_to_mosaic,
+    blank_pixel_releases,
     blank_where_all_invalid,
     draw_coverage_map,
     stencil_to_mosaic,
@@ -401,8 +409,9 @@ def test_simulator_gives_shallow_scenes_fewer_exposures(monkeypatch):
     from euclid_polish.sky.observation.mer_noise_levels import load_mer_noise_levels
     sim = _simulator(blank_pixels="dr1")
     seen = []
-    monkeypatch.setattr(sim._blank_model, "draw",
-                        lambda shape, depth, rng, **kw: seen.append(depth) or np.zeros(tuple(shape) + (4,), bool))
+    monkeypatch.setattr(sim._blank_model, "draw_with_light",
+                        lambda shape, depth, rng, **kw: seen.append(depth)
+                        or (np.zeros(tuple(shape) + (4,), bool), None, 1))
     table = load_mer_noise_levels()
     h = table.levels_e[:, table.bands.index("H_E")]
     lr = np.ones((32, 32, 4), np.float32)
@@ -459,11 +468,12 @@ def test_new_live_training_blanks_pixels_by_default(tmp_path):
 
     from euclid_polish.ensemble import MemberTrainSpec
     from scripts.train_ensemble import _continue_identity, build_specs, parse_args
-    assert Config.TRAIN_BLANK_PIXELS == "dr1"
-    assert _live_forward().blank_pixels == "dr1"
-    assert MemberTrainSpec(name="m", seed=1, target_steps=1, run_steps=1, loss_norm="l2").blank_pixels == "dr1"
+    assert Config.TRAIN_BLANK_PIXELS == "dr1_light"
+    assert _live_forward().blank_pixels == "dr1_light"
+    assert (MemberTrainSpec(name="m", seed=1, target_steps=1, run_steps=1, loss_norm="l2").blank_pixels
+            == "dr1_light")
     base = ["--count", "1", "--steps", "10"]
-    assert build_specs(parse_args(base), str(tmp_path / "e1"))[0].blank_pixels == "dr1"
+    assert build_specs(parse_args(base), str(tmp_path / "e1"))[0].blank_pixels == "dr1_light"
     off = build_specs(parse_args(base + ["--member-spec", json.dumps([{"blank_pixels": "off"}])]),
                       str(tmp_path / "e2"))[0]
     assert off.blank_pixels == "off"
@@ -528,3 +538,154 @@ def test_parallel_generation_hands_the_blank_release_to_its_workers(tmp_path, mo
         ]))
         bound = inspect.signature(real_init).bind(*builds[0])
         assert bound.arguments["blank_pixels"] == expected
+
+
+# --------------------------------------------------------------------------- #
+# Persistence light and the J/H/Y detector shift ("dr1_light")
+# --------------------------------------------------------------------------- #
+def test_light_release_is_listed_and_dr1_has_no_light():
+    assert "dr1_light" in blank_pixel_releases()
+    assert not any(r.startswith("_") for r in blank_pixel_releases())
+    assert BlankPixelModel("dr1_light").has_light
+    assert not BlankPixelModel("dr1").has_light
+    blank, light = BlankPixelModel("dr1").blank_and_light(np.full(SHAPE, 1, np.int8), np.random.default_rng(0))
+    assert light is None and blank.shape == SHAPE + (4,)
+
+
+def test_a_lit_detector_pixel_becomes_a_six_pixel_pyramid():
+    det = np.zeros((40, 40), np.float32)
+    det[20, 20] = 1.0
+    mosaic = bilinear_to_mosaic(det, (90, 90), theta_deg=0.0, offset=(0.0, 0.0))
+    ys, xs = np.nonzero(mosaic > 0)
+    assert ys.max() - ys.min() == 5 and xs.max() - xs.min() == 5
+    assert mosaic.max() <= 1.0 and mosaic.max() > 0.6
+    # the lit pyramid sits exactly where the invalid stencil would blank
+    bits = stencil_to_mosaic((det > 0).astype(np.uint8), (90, 90), theta_deg=0.0, offset=(0.0, 0.0))
+    np.testing.assert_array_equal(mosaic > 0, bits > 0)
+
+
+def test_numba_resampling_matches_the_stencil():
+    rng = np.random.default_rng(1)
+    side, shape = 60, (150, 150)
+    det = (rng.random((side, side)) < 0.05).astype(np.uint8) * np.uint8(4)
+    light = rng.random((side, side)).astype(np.float32)
+    for theta, offset in ((0.0, (0.0, 0.0)), (33.0, (0.4, -0.7)), (250.0, (-0.9, 0.2))):
+        stencil = _Stencil.of(shape, side, theta, offset)
+        bits = np.zeros(shape, np.uint8)
+        out = np.zeros(shape, np.float32)
+        u0, v0 = _rotated_grid(shape, side, theta)
+        _resample_band(det, np.uint8(4), light, u0, v0, np.float32(offset[0]), np.float32(offset[1]), bits, out)
+        np.testing.assert_array_equal(bits, stencil.any_of(det) & 4)
+        np.testing.assert_allclose(out, stencil.interpolate(light), atol=1e-5)
+
+
+def test_median_stack_keeps_a_spot_of_one_or_two_exposures_and_hides_it_under_three():
+    """MER median-combines: one exposure keeps its light, two average it, and
+    with three or more a spot in one exposure barely moves the median."""
+    shape = (64, 64)
+    rng = np.random.default_rng(2)
+    out = {}
+    for n in (1, 2, 3, 5):
+        light = np.zeros((n,) + shape, np.float32)
+        light[0, 20:40, 20:40] = 100.0
+        noise = rng.standard_normal((n,) + shape)
+        out[n] = _median_combined_light(light, np.ones((n,) + shape, bool), noise)[20:40, 20:40]
+    one = 100.0 * _exposure_pixel_std() / 3.0
+    np.testing.assert_allclose(out[1], one, rtol=1e-5)
+    np.testing.assert_allclose(out[2], one / np.sqrt(2.0), rtol=1e-5)
+    assert np.median(out[3]) < 0.05 * one
+    assert np.median(out[5]) < 0.05 * one
+    # an invalid exposure leaves the lit one alone again
+    light = np.zeros((3,) + shape, np.float32)
+    light[0] = 100.0
+    valid = np.ones((3,) + shape, bool)
+    valid[1:] = False
+    alone = _median_combined_light(light, valid, rng.standard_normal((3,) + shape))
+    np.testing.assert_allclose(alone, one, rtol=1e-5)
+
+
+def _light_fields(n_exposures: int, seeds: int):
+    model = BlankPixelModel("dr1_light")
+    for seed in range(seeds):
+        yield model.blank_and_light(np.full(SHAPE, n_exposures, np.int8), np.random.default_rng(seed))
+
+
+def test_persistence_light_is_positive_nisp_only_and_off_the_blanks():
+    lit = 0
+    for blank, light in _light_fields(1, 4):
+        assert light.shape == SHAPE + (4,) and light.dtype == np.float32
+        assert not light[..., BAND_NAMES.index("VIS")].any()
+        assert not light[blank].any()
+        assert light.min() >= 0.0          # one exposure: the light itself, never negative
+        lit += int((light > 0).sum())
+    assert lit > 0
+
+
+def test_single_exposure_light_rings_the_persistence_blanks():
+    """DR1 single-exposure sky: the light sits beside the blanks (0.3-0.45
+    RMS on average one pixel out) and rare spots reach tens to hundreds."""
+    near, far, bright = [], [], 0
+    for blank, light in _light_fields(1, 6):
+        for band in BLANK_BAND_NAMES:
+            k = BAND_NAMES.index(band)
+            d = ndi.distance_transform_edt(~blank[..., k])
+            near.append(light[..., k][(d > 0) & (d <= 1.5)].mean())
+            far.append(light[..., k][d > 10].mean())
+            bright += int((light[..., k] > 30.0 * 0.23).sum())   # 30 sigma of the pixel noise
+    assert 0.03 < np.mean(near) < 0.3       # RMS-level units: pixel noise is ~0.23 of it
+    assert np.mean(far) < 0.2 * np.mean(near)
+    assert bright > 0
+
+
+def test_deep_stacks_show_far_fewer_spots_than_single_exposures():
+    """Real DR1: >10 sigma NISP-only spots are common under one or two
+    exposures and rare under four (the median rejects them)."""
+    def spots(n):
+        return sum(int((light[..., 1:] > 10 * 0.23).sum()) for _, light in _light_fields(n, 4))
+    assert spots(4) < 0.2 * spots(1)
+    assert spots(2) > 0.3 * spots(1)
+
+
+def test_band_grids_are_shifted_copies_in_the_light_release():
+    """J, H and Y masks of one dither are the same detector features moved by
+    0.5-1.5\" per step: the masks match best away from zero shift."""
+    model = BlankPixelModel("dr1_light")
+    shifts = model.band_shifts(np.random.default_rng(0))
+    j, h, y = (shifts[BLANK_BAND_NAMES.index(b)] for b in ("J_E", "H_E", "Y_E"))
+    assert np.all(j == 0.0)
+    assert 1.7 <= np.hypot(*h) <= 4.3 and 0.8 <= np.hypot(*(y - h)) <= 2.6
+    assert BlankPixelModel("dr1").band_shifts(np.random.default_rng(0)) is None
+    best = zero = 0.0
+    for seed in range(4):
+        blank = model.blank_mask(np.full(SHAPE, 1, np.int8), np.random.default_rng(seed))
+        a = blank[..., BAND_NAMES.index("H_E")].astype(float)
+        b = blank[..., BAND_NAMES.index("J_E")].astype(float)
+        cc = np.fft.fftshift(np.fft.irfft2(np.fft.rfft2(a) * np.conj(np.fft.rfft2(b)), a.shape))
+        c = (SHAPE[0] // 2, SHAPE[1] // 2)
+        window = cc[c[0] - 16:c[0] + 17, c[1] - 16:c[1] + 17]
+        dy, dx = np.unravel_index(np.argmax(window), window.shape)
+        assert 4 <= np.hypot(dy - 16, dx - 16) <= 16
+        best += window.max()
+        zero += cc[c]
+    assert best > 1.4 * zero
+
+
+def test_light_release_draw_is_reproducible_for_a_seed():
+    model = BlankPixelModel("dr1_light")
+    one = model.draw_with_light((128, 128), 0.4, np.random.default_rng(5))
+    two = model.draw_with_light((128, 128), 0.4, np.random.default_rng(5))
+    np.testing.assert_array_equal(one[0], two[0])
+    np.testing.assert_array_equal(one[1], two[1])
+    assert one[2] == two[2]
+
+
+def test_simulator_adds_persistence_light_to_nisp_only():
+    off, hr_off = _simulator().process(_hr_field(), np.random.default_rng(3))
+    brighter = 0
+    for seed in range(4):
+        on, hr_on = _simulator(blank_pixels="dr1_light").process(_hr_field(), np.random.default_rng(seed))
+        changed = on.data != off.data
+        assert not changed[..., 0].any()
+        np.testing.assert_array_equal(hr_on.data, hr_off.data)
+        brighter += int((on.data[..., 1:] > off.data[..., 1:]).sum())
+    assert brighter > 0

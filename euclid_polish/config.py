@@ -242,7 +242,10 @@ class Config:
     # (sky/observation/blank_pixels.py). It replaces the rectangular blackout
     # above for these fields. "off" trains without (members trained before
     # 2026-11-22 continue that way); "q1" has about a quarter of DR1's blanks.
-    TRAIN_BLANK_PIXELS = "dr1"
+    # "dr1_light" (default since 2026-12-03) adds the unmasked persistence
+    # light beside the blanks and the per-band J/H/Y detector shift; members
+    # trained on "dr1" continue with "dr1" (their origin.json says so).
+    TRAIN_BLANK_PIXELS = "dr1_light"
     # Bright-star far field in live training (sky/observation/bright_stars.py):
     # the measured DR1 halo + spike ridges beyond the ePSF stamp. Off by
     # default until an arm shows it helps.
