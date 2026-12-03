@@ -259,7 +259,7 @@
     #dock .phone { display: none; }
     #tools { top: var(--gap); right: var(--gap); }
     body.sheet-open #tools { right: calc(var(--gap) + var(--sheet-w) + 12px); }
-    .tag { top: 84px; }
+    .tag { top: calc(var(--gap) + 12px); }      /* level with the mode bar: (56 − 32) / 2 */
     #hint { bottom: 24px; left: 50%; transform: translateX(-50%); }
     body.hold-mode #hint { bottom: calc(var(--gap) + 84px); }
     #peek { bottom: var(--gap); left: 50%; transform: translateX(-50%); }

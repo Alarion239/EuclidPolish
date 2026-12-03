@@ -52,9 +52,9 @@ is not burnt out; the slider overrides it and Auto restores it. On the Euclid si
 blank in some bands (DR1 blanks are exact zeros per band) is drawn neutral at the brightness
 of its other bands, not as a magenta or cyan speck; nothing is filled in. A right click pins the
 coordinates of the pixel under the cursor (snapped to the centre of the Euclid or POLISH
-pixel shown there; on the map, the sky under the cursor). Bottom left: a badge with a
-scale bar and the super-resolution progress, and above it a card with the spectrum of
-the source under the cursor (below; hidden on empty sky).
+pixel shown there; on the map, the sky under the cursor) and, on the POLISH view, the
+spectrum of the source there. Bottom left: a badge with a scale bar and the
+super-resolution progress, and above it the pinned source's spectrum (below).
 View coordinates put LR pixel c on [c, c+1), so the WCS is evaluated at c − ½ (`viewToSky`);
 checked against 90 Gaia DR3 stars on Q1 (centroid offset 5 mas, scatter 5 mas).
 The page reads the tile indexes from `/v1/tiles`.
@@ -66,8 +66,12 @@ MOCs (fill far out, outline closer in). The DR1 MOCs are IRSA's degraded to HEAL
 geometry on every frame the map moves, which took ~29 ms of page-thread time per frame at a
 1° view with IRSA's order-13 MOCs and ~7 ms at order 10; the outline is also left out while
 the map moves (back 0.3 s after it stops), and the model starts no new blocks while the map
-shows. Search (names via Sesame, or coordinates) and the places
-are on the map; inside the coverage the map offers "Super-resolve here", and a found
+shows. A flick glides on in screen pixels, slowing with a 0.3 s time constant and never more
+than one screen width (or height), at any zoom; Aladin's own inertia is off (`inertia:
+false`): it ignored the field of view, and a quick flick at a 20° view went on 60–90°.
+Search (names via Sesame, or coordinates) and the places are on the map; the built-in
+names it suggests list those in the shown release first, then those only in the other,
+then the rest; inside the coverage the map offers "Super-resolve here", and a found
 object or a view outside it "Nearest field". Zooming in to 0.1″ per screen pixel inside the coverage
 switches to the POLISH view (the model loads then); zooming out past 0.125″/px switches
 back. The page is cross-origin isolated with COEP `credentialless`, since the HiPS
@@ -75,8 +79,8 @@ servers send CORS but not CORP.
 Checked 2026-11-18: the browser's SR of real blocks equals TensorFlow's
 (block sums to 6 decimals); ~210–300 ms per block on an M4 with WebGPU.
 
-**Spectrum panel** ([static/sed.js](static/sed.js), run in the worker). Resting the
-cursor on a source (on a phone: touch and hold; a right click pins it) plots its AB
+**Spectrum panel** ([static/sed.js](static/sed.js), run in the worker). A right click
+on a source (on a phone: touch and hold) pins it and plots its AB
 magnitudes in VIS, Y, J, H from Euclid (points, filter widths, 1σ bars, or a 2σ upper
 limit below S/N 2) and from POLISH (amber diamonds), with a VIS−H colour from each.
 The method, for colours that are right rather than totals:

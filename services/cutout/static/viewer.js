@@ -400,6 +400,9 @@ async function loadMap([ra, dec, fov]) {
     // globe (or a two-finger twist) rotates the map, and zooming in from a
     // rotated map lands on a north-up POLISH view that no longer matches it.
     lockNorthUp: true,
+    // Its fling glide ignores the field of view and has no speed limit: a quick flick at
+    // a 20° view went on 60–90° in under two seconds. bindMapGlide does it instead.
+    inertia: false,
   });
   map.al.contextMenu = null;
   for (const s of SURVEYS) $("survey").add(new Option(s.label, s.id));
@@ -434,6 +437,7 @@ async function loadMap([ra, dec, fov]) {
   for (const type of ["pointerdown", "wheel"]) $("map").addEventListener(type, () => { flight = null; }, { capture: true, passive: true });
   map.al.on("positionChanged", (p) => { northUp(); mapMoving(); if (!p || !p.dragging) later(); });
   bindMapZoom();
+  bindMapGlide();
 }
 
 // While the map moves (a drag, a pinch, the wheel, a glide) the coverage outline is
@@ -576,6 +580,76 @@ function flyIn(ra, dec) {
   if (!map.al) return;
   const fov = (0.97 * $("map").clientWidth * SR_ARCSEC) / ENTER_ZOOM / 3600;
   flyTo(ra, dec, Math.min(fov, map.al.getFov()[0]));
+}
+
+// ───────────── glide: a flick keeps the map going, briefly ─────────────
+// In screen pixels, like the drag itself, so the same at every zoom: the release speed
+// (over the drag's last GLIDE_WINDOW ms) slows with time constant GLIDE_TAU, and is capped
+// so the glide ends within one screen width (or height, the smaller). A finger that
+// stopped before lifting, a second finger, a new touch, click or wheel: no glide.
+const GLIDE_TAU = 0.3;                             // s
+const GLIDE_WINDOW = 100;                          // ms
+const GLIDE_MIN = 150;                             // px/s: slower releases just stop
+
+// The glide's speed (px/s) at release, from a drag's samples [t ms, x, y] (the press,
+// then each move, then the release): over its last GLIDE_WINDOW ms of motion. The release
+// often repeats the last move's position, so a gap before it is no slowing down; a gap
+// longer than the window is a finger that stopped before lifting.
+function releaseSpeed(pts, size) {
+  const moved = pts.filter((q, i) => i === 0 || q[1] !== pts[i - 1][1] || q[2] !== pts[i - 1][2]);
+  const last = moved[moved.length - 1];
+  if (moved.length < 2 || pts[pts.length - 1][0] - last[0] > GLIDE_WINDOW) return null;
+  const recent = moved.filter(([t]) => last[0] - t <= GLIDE_WINDOW);
+  const first = recent.length > 1 ? recent[0] : moved[moved.length - 2];
+  const dt = (last[0] - first[0]) / 1000;
+  if (dt <= 0) return null;
+  let vx = (last[1] - first[1]) / dt, vy = (last[2] - first[2]) / dt;
+  const v = Math.hypot(vx, vy), cap = size / GLIDE_TAU;
+  if (v < GLIDE_MIN) return null;
+  if (v > cap) { vx *= cap / v; vy *= cap / v; }
+  return [vx, vy];
+}
+
+function bindMapGlide() {
+  const el = $("map");
+  let drag = null;                                 // the primary pointer's samples
+  el.addEventListener("pointerdown", (e) => {
+    drag = e.isPrimary && e.button === 0 ? { id: e.pointerId, pts: [[e.timeStamp, e.clientX, e.clientY]] } : null;
+  }, { capture: true, passive: true });
+  el.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.pts.push([e.timeStamp, e.clientX, e.clientY]);
+    if (drag.pts.length > 64) drag.pts.splice(0, 32);
+  }, { capture: true, passive: true });
+  el.addEventListener("pointerup", (e) => {
+    const d = drag;
+    drag = null;
+    if (!d || e.pointerId !== d.id || REDUCED_MOTION || state.view !== "map" || !map.al) return;
+    d.pts.push([e.timeStamp, e.clientX, e.clientY]);
+    const v = releaseSpeed(d.pts, Math.min(el.clientWidth, el.clientHeight));
+    if (v) glide(v);
+  }, { capture: true, passive: true });
+  el.addEventListener("pointercancel", () => { drag = null; }, { capture: true, passive: true });
+}
+
+// Pan the map on by v·τ·(1 − e^(−t/τ)): the sky point that was at the centre minus the
+// step goes to the centre. Shares `flight`, so anything that stops a flight stops it.
+function glide([vx, vy]) {
+  const al = map.al, el = $("map"), me = {};
+  let t0 = null, done = [0, 0];
+  flight = me;
+  const step = (now) => {
+    if (flight !== me || state.view !== "map") return;
+    if (t0 === null) t0 = now;
+    const k = GLIDE_TAU * (1 - Math.exp(-(now - t0) / 1000 / GLIDE_TAU));
+    const to = [vx * k, vy * k], dx = to[0] - done[0], dy = to[1] - done[1];
+    done = to;
+    const sky = dx || dy ? mapSky(el.clientWidth / 2 - dx, el.clientHeight / 2 - dy) : null;
+    if (sky) al.gotoRaDec(sky[0], sky[1]);
+    const left = Math.hypot(vx, vy) * GLIDE_TAU - Math.hypot(...to);
+    if ((sky || !(dx || dy)) && left > 0.5) requestAnimationFrame(step); else if (flight === me) flight = null;
+  };
+  requestAnimationFrame(step);
 }
 
 // The first HiPS (base URL) whose properties file answers within 5 s; else the last.
@@ -1049,13 +1123,16 @@ function schedule() {
 
 // Where the floating controls are, read once per layout change, never while drawing:
 // a layout read in a frame after a style write forces a synchronous reflow.
-const layout = { w: 0, h: 0, left: 0, top: 0, freeRight: 0 };
+const layout = { w: 0, h: 0, left: 0, top: 0, freeRight: 0, dock: null };
 function measureLayout() {
   const r = canvas.getBoundingClientRect();
   layout.w = canvas.clientWidth; layout.h = canvas.clientHeight; layout.left = r.left; layout.top = r.top;
   const sheetOpen = document.body.classList.contains("sheet-open") && !PHONE.matches;
   layout.freeRight = sheetOpen ? $("sheet").getBoundingClientRect().left - r.left - 12 : layout.w;
   tagWidths.a = $("tag-a").offsetWidth; tagWidths.b = $("tag-b").offsetWidth;
+  const d = $("dock").getBoundingClientRect();     // desktop: the names sit level with it
+  layout.dock = PHONE.matches || !d.width ? null : [d.left - 8, d.right + 8];
+  tagSet.ta = tagSet.tb = null;
   schedule();
 }
 const tagWidths = { a: 0, b: 0 };
@@ -1189,7 +1266,10 @@ function drawSplitLine(x, h) {
 // screen), and no name shows before the view has real pixels (`pending`). Widths
 // come from the cached tagWidths; the DOM is written only when a value changes.
 let tagKey = "";
-const tagSet = { oa: null, ob: null, tb: null };
+const tagSet = { oa: null, ob: null, ta: null, tb: null };
+// A name that would sit under the mode bar (desktop, top centre) goes just below it.
+const TAG_DROP = " translateY(56px)";
+const underDock = (x, w) => !!layout.dock && x < layout.dock[1] && x + w > layout.dock[0];
 function updateTags(kind, line, pending) {
   const a = $("tag-a"), b = $("tag-b");
   const key = kind === "sr" ? "sr" : "lr";
@@ -1204,7 +1284,10 @@ function updateTags(kind, line, pending) {
   const fr = layout.freeRight || canvas.clientWidth;
   const oa = pending || (split && line - 10 - 16 < tagWidths.a) ? "0" : "1";
   const ob = !pending && split && fr - line - 10 - 16 >= tagWidths.b ? "1" : "0";
-  const tb = split ? `translateX(${Math.round(Math.min(line + 10, fr - 16 - tagWidths.b))}px)` : "";
+  const bx = Math.round(Math.min(line + 10, fr - 16 - tagWidths.b));
+  const tb = split ? `translateX(${bx}px)${underDock(bx, tagWidths.b) ? TAG_DROP : ""}` : "";
+  const ta = underDock(16, tagWidths.a) ? TAG_DROP.trim() : "";
+  if (ta !== tagSet.ta) { tagSet.ta = ta; a.style.transform = ta; }
   if (oa !== tagSet.oa) { tagSet.oa = oa; a.style.opacity = oa; }
   if (ob !== tagSet.ob) { tagSet.ob = ob; b.style.opacity = ob; }
   if (tb !== tagSet.tb) { tagSet.tb = tb; b.style.transform = tb; }
@@ -1332,7 +1415,7 @@ function pinAt(sx, sy) {
   const [ra, dec] = viewToSky(state.tile.wcs, px, py);
   state.pin = { x: px, y: py, size, kind };
   showPin(ra, dec, kind === "lr" ? "Euclid pixel" : "POLISH pixel");
-  requestSed(x, y, true);
+  requestSed(x, y);
   schedule();
 }
 function showPin(ra, dec, kind) {
@@ -1365,7 +1448,7 @@ function placePin() {
 function clearPin() {
   if (!state.pin) return;
   state.pin = null;
-  if (sed.want && sed.want.pinned) clearSed();
+  clearSed();
   $("pin").hidden = true;
   $("pin-dot").hidden = true;
   schedule();
@@ -1383,8 +1466,8 @@ function drawPin() {
 }
 
 // ─────────────────────── bottom left: the spectrum of a source ───────────────────────
-// The source under the cursor (desktop: once the cursor rests), or the one pinned with
-// a right click (phones: touch and hold): its VIS, Y, J and H magnitudes in one
+// The source pinned with a right click (phones: touch and hold), as the pixel's
+// coordinates are, and only then: its VIS, Y, J and H magnitudes in one
 // aperture, Euclid's with error bars and POLISH's measured the same way (sed.js in the
 // worker). The aperture is drawn on the image. Pinned, it stays until the pin goes.
 const SED_BANDS = [
@@ -1393,12 +1476,11 @@ const SED_BANDS = [
   { name: "J_E", label: "J", lo: 1.168, hi: 1.567, p: 1.367 },
   { name: "H_E", label: "H", lo: 1.522, hi: 2.021, p: 1.771 },
 ];
-const SED_REST_MS = 120;          // hover: ask once the cursor has rested this long
-const sed = { id: 0, want: null, shown: null, timer: 0, retry: 0, lastHover: null };
+const sed = { id: 0, want: null, shown: null, retry: 0 };
 
-function requestSed(x, y, pinned) {
+function requestSed(x, y) {
   if (!state.tile || state.view !== "detail") return;
-  sed.want = { id: ++sed.id, x, y, pinned, tile: state.tile.key };
+  sed.want = { id: ++sed.id, x, y, tile: state.tile.key };
   worker.postMessage({ type: "sed", id: sed.id, release: state.tile.release, tileId: state.tile.id, x, y });
   $("sed").classList.add("stale");
 }
@@ -1408,7 +1490,7 @@ function onSed(m) {
   $("sed").classList.remove("stale");
   if (m.error) { console.error("spectrum:", m.error); return; }
   if (m.missing) return;                           // its blocks are not here yet: sedBlocksChanged asks again
-  sed.shown = { ...m, pinned: w.pinned };
+  sed.shown = m;
   renderSed();
   schedule();
 }
@@ -1417,42 +1499,25 @@ function sedBlocksChanged() {
   const w = sed.want;
   if (!w || (sed.shown && sed.shown.id === w.id && sed.shown.polish)) return;
   clearTimeout(sed.retry);
-  sed.retry = setTimeout(() => { if (sed.want === w) requestSed(w.x, w.y, w.pinned); }, 300);
+  sed.retry = setTimeout(() => { if (sed.want === w) requestSed(w.x, w.y); }, 300);
 }
-function clearSed(onlyHover) {
-  clearTimeout(sed.timer);
-  if (onlyHover && sed.shown && sed.shown.pinned) return;
-  if (onlyHover && sed.want && sed.want.pinned) return;
+function clearSed() {
   const had = sed.shown || sed.want;
   sed.want = null; sed.shown = null;
   if (!had) return;
   renderSed();
   schedule();
 }
-function hoverSed(sx, sy) {
-  clearTimeout(sed.timer);
-  if (state.pin || (sed.want && sed.want.pinned)) return;
-  sed.timer = setTimeout(() => {
-    const [x, y] = fromScreen(sx, sy);
-    const last = sed.want;
-    // Still within the shown aperture (of the same source): nothing to ask.
-    if (sed.shown && last && !last.pinned && Math.hypot(x - sed.shown.x, y - sed.shown.y) < Math.min(3, sed.shown.radius / 0.1)) return;
-    requestSed(x, y, false);
-  }, SED_REST_MS);
-}
-
-// Hovering empty sky: no 5σ VIS peak to snap to and nothing ≥5σ in any band.
-const sedEmpty = (s) => !s.pinned && !s.snapped && !s.euclid.some((b) => b.sn >= 5);
 
 function drawAperture() {
   const s = sed.shown, [sx, sy] = toScreen(s.x, s.y), r = s.radius / 0.1 / lrPerScreenPx();
-  if (r < 3 || sedEmpty(s)) return;
+  if (r < 3) return;
   ctx.save();
   ctx.setLineDash([4, 3]);
   ctx.lineWidth = 1.25;
   ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineDashOffset = 0.5;
   ctx.beginPath(); ctx.arc(sx, sy, r + 0.75, 0, 2 * Math.PI); ctx.stroke();
-  ctx.strokeStyle = s.pinned ? "rgba(242,193,78,.95)" : "rgba(238,241,245,.85)";
+  ctx.strokeStyle = "rgba(242,193,78,.95)";        // the pin's colour
   ctx.beginPath(); ctx.arc(sx, sy, r, 0, 2 * Math.PI); ctx.stroke();
   ctx.restore();
 }
@@ -1461,11 +1526,9 @@ const fmtMag = (m) => m.toFixed(2);
 const fmtCol = (c) => `${c >= 0 ? "+" : "−"}${Math.abs(c).toFixed(2)}`;
 function renderSed() {
   const el = $("sed"), s = sed.shown;
-  // Hovering empty sky (no 5σ VIS peak, nothing ≥5σ in any band): no card, no noise plot.
-  const none = s && sedEmpty(s);
-  $("sed-hint").textContent = (s && !none) || (sed.want && sed.want.pinned) ? "" :
-    narrow() ? "Hold a source for its spectrum" : "Point at a source for its spectrum";
-  if (!s || none) { el.hidden = true; el.classList.remove("stale"); return; }
+  $("sed-hint").textContent = s || sed.want ? "" :
+    narrow() ? "Hold a source for its spectrum" : "Right-click a source for its spectrum";
+  if (!s) { el.hidden = true; el.classList.remove("stale"); return; }
   el.hidden = false;
   el.classList.remove("none");
   const eu = s.euclid, po = s.polish;
@@ -1628,6 +1691,16 @@ function covLong(cov) {
   const other = Object.keys(cov).some((rel) => rel !== state.release && cov[rel] !== "none");
   return { cls: "", text: other ? `Not in ${label}` : "Not in Euclid" };
 }
+// Name matches with Euclid's first: in the shown release, then only in another, then
+// not in Euclid; name order (starts, then contains) within each. Until a release's
+// index has loaded its objects count as outside it (openFinder loads them all).
+function euclidFirst(list) {
+  const tier = (o) => {
+    const cov = coverageOf(o.ra, o.dec, radiusOf(o)), here = cov[state.release];
+    return here && here !== "none" ? 0 : Object.values(cov).some((c) => c !== "none") ? 1 : 2;
+  };
+  return list.map((o, i) => [tier(o), i, o]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((t) => t[2]);
+}
 const covMark = (ra, dec, r) => {
   if (!loadedIndexes[state.release]) return "";
   const c = covShort(coverageOf(ra, dec, r));
@@ -1667,7 +1740,7 @@ function renderResults() {
     if (q.kind === "coords") row(`${sexa(q.ra, true)} ${sexa(q.dec, false)}`, q.note || "", covMark(q.ra, q.dec, 0), () => onSearch());
     else if (q.kind === "tile") row(`Tile ${q.tile}`, `x ${q.x}, y ${q.y}`, "", () => onSearch());
     else if (q.kind === "name") {
-      for (const o of suggest(objects, text, 6)) row(o.n, common(o) || "", covMark(o.ra, o.dec, radiusOf(o)), () => goObject(o));
+      for (const o of euclidFirst(suggest(objects, text, Infinity)).slice(0, 6)) row(o.n, common(o) || "", covMark(o.ra, o.dec, radiusOf(o)), () => goObject(o));
       if (!findObject(objects, text)) row(`Look up “${text}”`, "online", "", () => onSearch());
     } else html.push(`<div class="row muted">${escapeHtml(q.message)}</div>`);
   }
@@ -1691,6 +1764,10 @@ function openFinder() {
   $("where").setAttribute("aria-expanded", "true");
   if (PHONE.matches) closeSheet();
   renderResults();
+  // Every release's tiles, for the ranking (euclidFirst) and the coverage marks.
+  if (Object.keys(RELEASES).some((rel) => !loadedIndexes[rel]))
+    Promise.all(Object.keys(RELEASES).map((rel) => loadIndex(rel).catch(() => null)))
+      .then(() => { if ($("finder").classList.contains("open")) renderResults(); });
 }
 function closeFinder() {
   $("finder").classList.remove("open");
@@ -1746,7 +1823,7 @@ async function onSearch(ev) {
         showFound(same ? hit.name : `${text} (${hit.name})`, hit.ra, hit.dec, fovForType(hit.otype));
         return;
       }
-      const near = suggest(objects, text, 1)[0];
+      const near = euclidFirst(suggest(objects, text, Infinity))[0];
       if (near) { goObject(near); return; }
       noteCard(failed ? "Name service not answering; try coordinates" : `No object called “${escapeHtml(text)}”`);
       return;
@@ -1984,7 +2061,6 @@ function bindUi() {
     try { canvas.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
     pointers.set(e.pointerId, pos(e));
     gesture(true);
-    clearTimeout(sed.timer);
     cancelHold();
     if (e.pointerType !== "mouse" && pointers.size === 1) {
       const [hx, hy] = pos(e);
@@ -2007,7 +2083,6 @@ function bindUi() {
   });
   canvas.addEventListener("pointermove", (e) => {
     if (e.pointerType === "mouse") canvas.classList.toggle("near-split", splitDrag || nearSplit(pos(e)[0]));
-    if (e.pointerType === "mouse" && !pointers.size && state.view === "detail") hoverSed(...pos(e));
     if (hold && Math.hypot(pos(e)[0] - hold.x, pos(e)[1] - hold.y) > 8) cancelHold();
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pos(e));
     if (splitDrag) { moveSplit(pos(e)[0]); schedule(); return; }
@@ -2061,7 +2136,6 @@ function bindUi() {
   // Every lift (a pinch's or a drag's, or a tap) ends the gesture once no finger is left.
   const pointerGone = () => { if (!pointers.size) gesture(false); };
   for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, (e) => { pointerEnd(e); pointerGone(); });
-  canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") clearSed(true); });
   // Mouse double-click; some phones also send one after a double tap, already handled.
   canvas.addEventListener("dblclick", (e) => {
     clearTimeout(tapTimer);
