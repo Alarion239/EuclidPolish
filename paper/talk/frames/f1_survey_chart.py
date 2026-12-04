@@ -9,6 +9,8 @@ v7 (user 11-25): dots with names only — no box, no frontier lines, no guides. 
 (one dot, the 14,000 deg2 Wide survey, in the accent colour).
 v8 (11-25 review): DSS2 added (the survey ladder opens on it; whole sky, ~2" plates), and the font is the deck's
 label font, Space Grotesk, like every other picture label.
+v9 (user 12-04, "arrows near the axis showing where it is better"): a teal arrow along each axis, "larger area" to
+the right and "higher resolution" up; the axis titles move toward the origin to make room.
 
 Sources (speaker notes, not on the plot):
   SDSS DR7 imaging 11,663 deg2, r 1.43" (Abazajian+09); Pan-STARRS1 3pi 30,000 deg2, i 1.11" (Chambers+16);
@@ -26,6 +28,7 @@ from style import OUT, TALK
 
 from style import SANS as FONT  # noqa: E402  (registers the Space Grotesk files)
 INK, GREY, SPACE, ACCENT = "#1d2127", "#8a94a3", "#3d7ea6", "#e0553b"
+BETTER = "#0E8C7E"                    # the deck's dark teal
 XL, YL = (0.2, 1.5e5), (2.9, 0.045)
 plt.rcParams.update({"font.family": FONT, "axes.linewidth": 1.6, "xtick.major.width": 1.6,
                      "ytick.major.width": 1.6, "xtick.major.size": 8, "ytick.major.size": 8,
@@ -43,7 +46,7 @@ pts = [  # name, area, fwhm, colour, label offset (points), ha
 def chart(with_euclid):
     """One chart; the talk shows it first without Euclid, then fades in the version with Euclid."""
     fig = plt.figure(figsize=(16, 9), dpi=200, facecolor="white")
-    ax = fig.add_axes([0.12, 0.16, 0.84, 0.78])
+    ax = fig.add_axes([0.12, 0.16, 0.84, 0.75])
     ax.set_xscale("log"); ax.set_yscale("log")
     ax.set_xlim(*XL); ax.set_ylim(*YL)                          # sharper is up
     allp = pts + ([("Euclid", 14000, 0.16, ACCENT, (0, 40), "center")] if with_euclid else [])
@@ -57,6 +60,16 @@ def chart(with_euclid):
     ax.set_ylabel("PSF FWHM  [arcsec]", fontsize=28, color=INK, labelpad=12)
     ax.set_xticks([1, 100, 1e4]); ax.set_xticklabels(["1", "100", "10,000"])
     ax.set_yticks([2.0, 1.0, 0.3, 0.1]); ax.set_yticklabels(["2", "1", "0.3", "0.1"])
+    ax.xaxis.set_label_coords(0.30, -0.105)
+    ax.yaxis.set_label_coords(-0.085, 0.30)
+    arrow = dict(arrowstyle="-|>,head_length=0.9,head_width=0.45", lw=3.2, color=BETTER, shrinkA=0, shrinkB=0,
+                 mutation_scale=34)
+    kw = dict(xycoords="axes fraction", textcoords="axes fraction", annotation_clip=False)
+    txt = dict(fontsize=26, color=BETTER, fontweight="bold", va="center")
+    ax.annotate("", xy=(1.0, -0.105), xytext=(0.74, -0.105), arrowprops=arrow, **kw)
+    ax.text(0.725, -0.105, "larger area", ha="right", transform=ax.transAxes, **txt)
+    ax.annotate("", xy=(-0.085, 1.06), xytext=(-0.085, 0.64), arrowprops=arrow, **kw)
+    ax.text(-0.062, 1.06, "higher resolution", ha="left", transform=ax.transAxes, **txt)
     ax.minorticks_off()
     ax.tick_params(labelsize=24, colors=INK, pad=8)
     for sp in ("top", "right"):

@@ -4,7 +4,8 @@ data/bright_star_check/bright_star_check_inputs_20261127.npz) as Euclid sees it 
 it (output/bright_star_check_20261201b, scripts/bright_star_check.py). Two 30" squares centred on the star, Euclid
 and POLISHed (the card shows Euclid on arrival and fades POLISHed in on top, as it did for the poster core), same AB stretch (ab_colour.py); blank Euclid pixels (exact zeros: the saturated core and
 its bleed trail) near-black, as the model sees them. 285 was trained without bright stars, so it breaks the spikes and halo into dark
-rays. Output: prezi_upload/LIM4_star_{euclid,polished}.jpg (1600 px, the size of the hole panels they replace)."""
+rays. 12-04 (user: "use specific words of saturation/diffraction spikes"): the Euclid panel names its saturated
+core and a diffraction spike. Output: prezi_upload/LIM4_star_{euclid,polished}.jpg (1600 px, the size of the hole panels they replace)."""
 import os
 
 import numpy as np
@@ -28,9 +29,25 @@ w = float(np.nanpercentile(ab_intensity(L), 99.0))
 lev = dict(white=w, knee=w / 30, black=1.5 * noise_sigma(L))
 a, b = ab_rgb(L, hole=0.04, **lev), ab_rgb(S, **lev)
 font = ImageFont.truetype(os.path.join(T, "fonts", "SpaceGrotesk-Bold.ttf"), 96)
+small = ImageFont.truetype(os.path.join(T, "fonts", "SpaceGrotesk-Bold.ttf"), 62)
+# (text, text anchor point, line from, line to) in 1600 px output coordinates
+NOTES = (("saturated core", (55, 215), (330, 270), (735, 735)),
+         ("diffraction spike", (945, 150), (1240, 205), (1325, 300)))
+
+
+def note(draw, text, at, a, b):
+    draw.line([a, b], fill="black", width=13)
+    draw.line([a, b], fill="white", width=6)
+    draw.text(at, text, font=small, fill="white", stroke_width=6, stroke_fill="black", anchor="lm")
+
+
 for rgb, name, label in ((a, "euclid", "Euclid"), (b, "polished", "POLISHed")):
     out = Image.fromarray((rgb * 255).astype(np.uint8)).resize((1600, 1600), Image.LANCZOS)
-    ImageDraw.Draw(out).text((50, 40), label, font=font, fill="white", stroke_width=7, stroke_fill="black")
+    dr = ImageDraw.Draw(out)
+    dr.text((50, 40), label, font=font, fill="white", stroke_width=7, stroke_fill="black")
+    if name == "euclid":
+        for n in NOTES:
+            note(dr, *n)
     path = os.path.join(T, "prezi_upload", f"LIM4_star_{name}.jpg")
     out.save(path, quality=92)
     print(path)

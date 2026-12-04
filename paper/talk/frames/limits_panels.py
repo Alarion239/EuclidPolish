@@ -54,7 +54,10 @@ ax.axhline(1.0, color=INK, lw=2, ls=(0, (4, 4)))
 ax.set_ylim(0.85, 1.03); ax.set_xlim(20.3, 25.2)
 ax.set_xticks([21, 23, 25]); ax.set_yticks([0.9, 1.0])
 ax.set_xlabel("VIS magnitude", fontsize=30, family=SANS, color=INK, labelpad=10)
-ax.set_ylabel("Flux kept", fontsize=30, family=SANS, color=INK, labelpad=10)
+ax.set_ylabel("POLISHed ÷ Euclid flux", fontsize=30, family=SANS, color=INK, labelpad=10)
+# 12-04 (user: "flux kept = ratio of what and where? real/training?"): say it on the plot
+ax.text(20.45, 0.872, "Real Euclid galaxies (Q1)\nflux within 3″ of the center", fontsize=26, family=SANS, color=INK,
+        va="bottom", ha="left", linespacing=1.3)
 ax.tick_params(labelsize=26, colors=INK, pad=8)
 for t in ax.get_xticklabels() + ax.get_yticklabels():
     t.set_family(SANS)
