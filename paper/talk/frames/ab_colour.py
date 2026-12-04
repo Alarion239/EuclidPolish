@@ -53,19 +53,31 @@ def noise_sigma(cube, mode="full"):
     return 1.4826 * np.median(np.abs(lo - np.median(lo))) if lo.size else 0.0
 
 
+def channel_sigma(cube, mode="full"):
+    """Robust per-pixel sky sigma of each display channel (R, G, B), in VIS-equivalent electrons."""
+    out = []
+    for c in ab_channels(cube, mode):
+        c = c[np.isfinite(c)]
+        lo = c[c < np.percentile(c, 60)]
+        out.append(1.4826 * np.median(np.abs(lo - np.median(lo))) if lo.size else 0.0)
+    return np.array(out)
+
+
 def ab_rgb(cube, *, white, knee, black=0.0, hole=0.12, mode="full"):
     """(..., 4) electrons -> (..., 3) RGB in [0, 1]. ``white`` maps to 1, ``knee`` is the asinh linear->log scale,
     ``black`` is subtracted first (all in VIS-equivalent electrons per pixel of ``cube``). Uncovered pixels
-    (NaN in any band) become flat dark grey ``hole``."""
+    (NaN in any band) become flat dark grey ``hole``. ``black`` may be one value per channel (R, G, B), e.g. from
+    :func:`channel_sigma`, so the noisier NISP channels don't leave red/green speckle in the sky."""
     r, g, b = ab_channels(cube, mode)
     holes = ~(np.isfinite(r) & np.isfinite(g) & np.isfinite(b))
-    norm = np.arcsinh(max(white - black, 1e-30) / knee)
+    blacks = np.broadcast_to(np.asarray(black, np.float64), (3,))
 
-    def f(c):
-        c = np.nan_to_num(c) - black
+    def f(c, bk):
+        norm = np.arcsinh(max(white - bk, 1e-30) / knee)
+        c = np.nan_to_num(c) - bk
         return np.clip(np.arcsinh(np.maximum(c, 0) / knee) / norm, 0, 1)
 
-    rgb = np.stack([f(r), f(g), f(b)], -1)
+    rgb = np.stack([f(c, bk) for c, bk in zip((r, g, b), blacks)], -1)
     rgb[holes] = hole
     return rgb
 
