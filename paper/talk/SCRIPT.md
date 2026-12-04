@@ -1,6 +1,6 @@
 # EuclidPOLISH — Hernquist group, Fri 4 Dec 2026 — speaker script
 
-Prezi: prezi.com/p/edit/bwmtjxdbnkqw (78 clicks). Backups: prezi.com/p/edit/k8ickaxxssgz (before the
+Prezi: prezi.com/p/edit/ijwjxcvn2znt (67 clicks). Backups: prezi.com/p/edit/k8ickaxxssgz (before the
 11-30 Euclid card), prezi.com/p/edit/qxxfpaw6rggl (before the 11-29
 restructure), prezi.com/p/edit/ccfvjh3y8k0b (before the 11-27 slide comments), prezi.com/p/edit/tde1zyrwwauy (before the 11-25 picture
 pass), prezi.com/p/edit/tubunespdpok (before the 11-25 review pass), prezi.com/p/edit/0nzro8jentfl (pre-polish).
@@ -101,29 +101,29 @@ seen."
 **[43]–[44] Back to the quiz:** [44] → all eight POLISHed: "Real or simulated, the network treats them the same way."
 **[45] Lenses, POLISHed.** [46] → zoom the Q1 ring, [47] → POLISHed; [48] → NGC 6505, [49] → POLISHed. [50] back to the
 slide, then the four DR1 systems flip in place: [51]–[54]. "All six, sharpened."
-**[55] JWST confirms 2–3× finer detail.** Just the four galaxies on screen, 2×2; say it: "In H band, POLISHed resolves
-detail down to ≈0.2″; Euclid, ≈0.7″" (the 0.16″ from before is the sharper VIS PSF). Each galaxy: zoom (Euclid) →
-JWST → POLISHed: [56]–[58], [59]–[61], [62]–[64], [65]–[67] (the last: a clumpy irregular beside a red spiral). Flip
-with ← → on the first one or two. [68] back to the slide.
-*(12-02: the window callback that was here, [69]–[71], is cut to save a long flight; the bracketed numbers below are the old ones, 3 higher than the new.)*
+**[55] JWST confirms 2–3× finer detail.** Four galaxies, each as Euclid | POLISHed | JWST side by side; say it: "In H
+band, POLISHed resolves detail down to ≈0.2″; Euclid, ≈0.7″" (the 0.16″ from before is the sharper VIS PSF). [56]–[59]
+zoom to each galaxy in turn, all three panels at once (the last: a clumpy irregular beside a red spiral). [60] back to
+the slide.
+*(12-04: the JWST and POLISHed fades are gone, since the three now sit side by side; 67 clicks.)*
 
 ## Point 4: Faint flux and bright stars remain; next: Euclid DR1 and JWST (14:30–16:30)
 
-**[72] Where it fails: two gaps in the training set.** Say the point first. Left: "Faint galaxies lose up to ~9% of their
-flux: our training noise was too correlated." Right: a very bright DR1 star as Euclid sees it: "This model never saw stars
-this bright in training." [73] → POLISHed: the star breaks into streaks with a dark centre.
-**[74] The title galaxy again.** "Remember this galaxy: the POLISHed one from the start." [75] → "And JWST, for comparison": Euclid, POLISHed and JWST side by side, one color stretch (no caption on the
+**[61] Where it fails: two gaps in the training set.** Say the point first. Left (caption: "Real faint galaxies lose up to 9% of flux"; the plot is real Q1 galaxies, flux within 3″ of the center): "Faint galaxies lose up to ~9% of their
+flux: our training noise was too correlated." Right (caption: "Saturated stars: spikes break into streaks"; the picture names the saturated core and a diffraction spike): a very bright DR1 star as Euclid sees it: "This model never saw stars
+this bright in training." [62] → POLISHed: the star breaks into streaks with a dark center.
+**[63] The title galaxy again.** "Remember this galaxy: the POLISHed one from the start." [64] → "And JWST, for comparison": Euclid, POLISHed and JWST side by side, one color stretch (no caption on the
 slide; say it). Let it sit.
-**[76] Next.** Two pictures: a POLISHed DR1 lens and a JWST spiral. "POLISH all of Euclid DR1, then the full survey, with the same network. And super-resolve JWST: the
+**[65] Next.** Two pictures: a POLISHed DR1 lens and a JWST spiral. "POLISH all of Euclid DR1, then the full survey, with the same network. And super-resolve JWST: the
 same recipe with JWST's own PSF."
-**[77] The QR code.** "The viewer already runs on DR1: scan it. In my last minute, let me show it." Switch to the browser
+**[66] The QR code.** "The viewer already runs on DR1: scan it. In my last minute, let me show it." Switch to the browser
 tab with the viewer open (Euclid DR1, model 285; 12-04: the link on the slide opens this galaxy):
 https://www.euclidpolish.app/#ra=227.900193&dec=75.384036&z=0.5961&rel=dr1
 Swipe Euclid ↔ POLISHed once, zoom into one galaxy, then come back.
 
 ## Close: the four points
 
-**[78] The whole canvas.** Read the four points, one sentence each, then take questions. The QR code stays on screen.
+**[67] The whole canvas.** Read the four points, one sentence each, then take questions. The QR code stays on screen.
 
 ---
 

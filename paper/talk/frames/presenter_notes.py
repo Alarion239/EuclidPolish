@@ -94,7 +94,7 @@ N = [
     'The same window, POLISHed.',
     'And Hubble in its box, over the POLISHed field: the same structure where Hubble can check it (left arrow flips back).',
     "Point 4: what remains, and what's next. Where it fails: two gaps in the training set. Faint galaxies lose up to about 9% of their flux, because our training noise was more correlated than Euclid's. And a very bright DR1 star, as Euclid sees it: this model never saw stars this bright in training. (If asked: retraining with the corrected noise model is under way.)",
-    'POLISHed: the star breaks into streaks with a dark centre.',  # 12-02: bright-star limitation replaces the core holes
+    'POLISHed: the star breaks into streaks with a dark center.',  # 12-02: bright-star limitation replaces the core holes
     'Remember this galaxy? The POLISHed one from the start.',
     'And JWST, for comparison: all three side by side, one color stretch (said, not written). The structure is real.',
     "Next: POLISH all of Euclid DR1, then the full 14,000 square degrees, with the same network. And super-resolve JWST: the same recipe with JWST's own PSF.",
@@ -146,6 +146,21 @@ assert len(N) == 75 and len(ZOOM) == 34, (len(N), len(ZOOM))
 N[8] = "Now resolution, on this same window. JWST: 0.06 arcsec."
 ZOOM = ZOOM - {8}
 assert len(N) == 75 and len(ZOOM) == 33, (len(N), len(ZOOM))
+# 12-04 (user, stop 24: "Euclid/POLISH/JWST side by side"): the JWST card is a 2x2 grid of Euclid | POLISHed | JWST
+# triptychs (TRI3_*, jwst_side_by_side.py); each galaxy zoom shows all three at once, so the eight JWST/POLISHed
+# fades (actions 56, 57, 59, 60, 62, 63, 65, 66) are gone. 67 actions, still 33 zooms.
+N[54] = N[54].replace("Each galaxy: Euclid, then JWST, then POLISHed; flip back and forth with the arrows.",
+                      "Each galaxy: Euclid, POLISHed and JWST side by side.")
+N[55] = "A tidally disturbed galaxy: Euclid, POLISHed, JWST.\nPOLISHed brings back the tail and the dust lane."
+N[58] = "A barred spiral: Euclid, POLISHed, JWST.\nPOLISHed brings back the bar and the arms."
+N[61] = "An interacting pair: Euclid, POLISHed, JWST."
+N[64] = ("A clumpy irregular next to a red spiral: Euclid, POLISHed, JWST.\n"
+         "POLISHed brings back the clumps, and the neighbor's spiral arms.")
+N[67] = N[67].replace("All four, POLISHed: two to three", "All four: POLISHed is two to three")
+GONE = {56, 57, 59, 60, 62, 63, 65, 66}
+N = [n for i, n in enumerate(N) if i not in GONE]
+ZOOM = set(i - sum(g < i for g in GONE) for i in ZOOM)
+assert len(N) == 67 and len(ZOOM) == 33, (len(N), len(ZOOM))
 # a zoom step's note also lists the fades that follow it ("→" lines): Prezi shows notes only on zoom steps
 NOTES = []
 for i, n in enumerate(N):
