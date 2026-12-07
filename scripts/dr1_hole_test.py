@@ -20,8 +20,12 @@ Score: SR VIS flux over LR VIS flux in the region, and the difference in
 units of the LR noise over the region.
 
 Controls: the same region shape moved to up to 5 random places of the same
-window with no blank pixel of any band within 8 px and a median VIS level
-within 0.4 sigma of the site's. A site's *excess* is its SR/LR minus the
+window with no blank pixel of any band within 8 px, a median VIS level
+within 0.4 sigma of the site's, and the same distance (within 30%, or both
+beyond 80 px) to the nearest bright source (VIS > 300 sigma or a VIS blank):
+near bright sources the model loses VIS light with or without a blank
+(filling the blanks there changes nothing), so unmatched controls would
+charge that loss to the blank. A site's *excess* is its SR/LR minus the
 median of its controls: the part of the loss the defect causes, apart from
 the model's general faint-light deficit (which moves from checkpoint to
 checkpoint on its own).
@@ -58,6 +62,9 @@ BLOCK, MARGIN = 256, sr_cache.SR_MARGIN
 N_CONTROLS = 5
 CONTROL_CLEAR = 8       # no blank pixel of any band this close to a control region
 CONTROL_LEVEL_TOL = 0.4 # control median VIS level within this many sigma of the site's
+BRIGHT_SIGMA = 300      # a bright source: VIS above this many sigma, or a VIS blank
+BRIGHT_FAR = 80         # distances to one beyond this (px) count as "far"
+BRIGHT_MATCH = 1.3      # control distance to a bright source within this factor of the site's
 
 
 def electrons(d) -> np.ndarray:
@@ -91,6 +98,12 @@ def sites_of(d, e: np.ndarray, rng: np.random.Generator) -> list:
     nisp_only = blank[1:].any(0) & ~blank[0]
     lab, _ = ndi.label(ndi.binary_dilation(nisp_only, iterations=2))
     far_from_blank = ~ndi.binary_dilation(blank.any(0), iterations=CONTROL_CLEAR)
+    # Distance to bright sources (VIS > BRIGHT_SIGMA or a VIS blank inside the
+    # footprint): the model loses VIS light near them with or without a blank,
+    # so controls must sit as close to one as their site.
+    cov = d["rms_VIS"] < 1e10
+    bright = (vis > BRIGHT_SIGMA * sig) | (blank[0] & ndi.binary_erosion(cov, iterations=3))
+    dist = ndi.distance_transform_edt(~bright) if bright.any() else np.full(vis.shape, 1e9)
     cov = [d[f"cov_{b}"] for b in "YJH"]
     lo, hi = INNER
     out = []
@@ -109,6 +122,7 @@ def sites_of(d, e: np.ndarray, rng: np.random.Generator) -> list:
         if not 1.0 <= level < 3.0:
             continue
         cy, cx = (y0 + y1) // 2, (x0 + x1) // 2
+        d_site = min(float(dist[y0:y1, x0:x1][reg].min()), BRIGHT_FAR)
         ctrls = []
         for _ in range(5000):
             yy = int(rng.integers(lo, hi - reg.shape[0])); xx = int(rng.integers(lo, hi - reg.shape[1]))
@@ -116,10 +130,13 @@ def sites_of(d, e: np.ndarray, rng: np.random.Generator) -> list:
                 continue
             if abs(float(np.median(vis[yy:yy + reg.shape[0], xx:xx + reg.shape[1]][reg])) / sig - level) > CONTROL_LEVEL_TOL:
                 continue
+            d_ctrl = min(float(dist[yy:yy + reg.shape[0], xx:xx + reg.shape[1]][reg].min()), BRIGHT_FAR)
+            if not d_site / BRIGHT_MATCH <= d_ctrl <= d_site * BRIGHT_MATCH:
+                continue
             ctrls.append((yy, xx))
             if len(ctrls) == N_CONTROLS:
                 break
-        out.append({"y0": y0, "x0": x0, "mask": reg, "level": level, "controls": ctrls,
+        out.append({"y0": y0, "x0": x0, "mask": reg, "level": level, "controls": ctrls, "d_bright": d_site,
                     "n_exp": int(max(c[cy, cx] for c in cov)), "sig": sig,
                     "bands": "".join(b for i, b in enumerate("YJH") if blank[1 + i, y0:y1, x0:x1][comp].any())})
     return out
@@ -150,8 +167,11 @@ def summarise(name: str, rows: list) -> str:
     windows; the share of sites and controls with a >5 sigma deficit."""
     rng = np.random.default_rng(0)
     lines = []
-    for label, sel in (("all", lambda r: True), ("1 exp", lambda r: r["n_exp"] == 1),
-                       ("2 exp", lambda r: r["n_exp"] == 2), ("3+ exp", lambda r: r["n_exp"] >= 3)):
+    groups = [("all", lambda r: True), ("1 exp", lambda r: r["n_exp"] == 1),
+              ("2 exp", lambda r: r["n_exp"] == 2), ("3+ exp", lambda r: r["n_exp"] >= 3),
+              ("far", lambda r: r.get("d_bright", 0) >= BRIGHT_FAR),
+              ("near", lambda r: r.get("d_bright", 0) < BRIGHT_FAR)]
+    for label, sel in groups:
         rs = [r for r in rows if sel(r) and r["controls"]]
         if len(rs) < 5:
             continue
@@ -205,6 +225,7 @@ def main() -> None:
             sr = super_resolve(runner, e)
             for s in sites:
                 rows.append({"window": Path(f).name, "n_exp": s["n_exp"], "level": s["level"], "bands": s["bands"],
+                             "d_bright": s["d_bright"],
                              "site": score(e, sr, s["y0"], s["x0"], s["mask"], s["sig"]),
                              "controls": [score(e, sr, yy, xx, s["mask"], s["sig"]) for yy, xx in s["controls"]]})
         json.dump({"model": path, "rows": rows}, open(out / f"{name}.json", "w"))
