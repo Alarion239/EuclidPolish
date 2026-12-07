@@ -285,6 +285,27 @@ class Config:
     # other visits keep their calibrated distributions.
     TRAIN_GALAXY_FLUX_SCALE_PROB = 0.0
     TRAIN_GALAXY_FLUX_SCALE_RANGE = (10.0, 100.0)
+    # Smooth extended light (live training only, off by default): with this
+    # probability per visit a piece of a large, smooth Sersic galaxy is added
+    # to the clean field (truth and input alike) before the stars and the
+    # observation. Generated scenes hold no smooth light on scales beyond a
+    # few arcsec (no region above 3 sigma covers 1e4 LR px, against 0.3-0.7%
+    # of real DR1 sky), so the net learned that smooth light is not real: a
+    # uniform 3 sigma pedestal loses ~35% on real sky and ~97% on white noise,
+    # and an exponential disk with r_e 8" at 3 sigma loses 62% (285, 12-07)
+    # -- the dark holes in big galaxy disks. Effective radius ~ LogU(RE),
+    # Sersic n ~ U(N), axis ratio ~ U(Q), the centre anywhere within one
+    # r_e of the field, and the VIS level at the field centre ~ LogU(LEVEL)
+    # times the VIS LR pixel noise (background_sigma_e). NISP follows the
+    # colour of the scene's own galaxy light (fallback COLOUR, e- ratios to
+    # VIS), shifted by N(0, COLOUR_JITTER_MAG) in common and per band.
+    TRAIN_SMOOTH_LIGHT_PROB = 0.0
+    TRAIN_SMOOTH_LIGHT_RE_ARCSEC = (2.0, 100.0)
+    TRAIN_SMOOTH_LIGHT_SERSIC_N = (0.5, 4.0)
+    TRAIN_SMOOTH_LIGHT_AXIS_RATIO = (0.2, 1.0)
+    TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA = (0.3, 30.0)
+    TRAIN_SMOOTH_LIGHT_COLOUR = (1.0, 0.105, 0.145, 0.146)
+    TRAIN_SMOOTH_LIGHT_COLOUR_JITTER_MAG = 0.25
     # The brightest cores are blacked out far more often. In 172 real archive
     # offset fields (2026-09-14), sources up to ~6x our well were masked ~23%
     # of the time and sources brighter than that 6 times out of 7. A source's

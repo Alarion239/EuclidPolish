@@ -643,6 +643,7 @@ class Model:
         galaxy_blur_prob: float = Config.TRAIN_GALAXY_BLUR_PROB,
         galaxy_blur_fwhm_max: float = Config.TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC,
         galaxy_flux_scale_prob: float = Config.TRAIN_GALAXY_FLUX_SCALE_PROB,
+        smooth_light_prob: float = Config.TRAIN_SMOOTH_LIGHT_PROB,
         blank_pixels: str | None = Config.TRAIN_BLANK_PIXELS,
         bright_stars: str = "off",
         isotropy_penalty: float = 0.0,
@@ -823,6 +824,7 @@ class Model:
                                   galaxy_blur_prob=float(galaxy_blur_prob),
                                   galaxy_blur_fwhm_max_arcsec=float(galaxy_blur_fwhm_max),
                                   galaxy_flux_scale_prob=float(galaxy_flux_scale_prob),
+                                  smooth_light_prob=float(smooth_light_prob),
                                   blank_pixels=blank_pixels or None,
                                   **bright_star_kwargs(bright_stars))
             if (bright_stars or "off") != "off":
@@ -837,6 +839,10 @@ class Model:
                 lo, hi = Config.TRAIN_GALAXY_FLUX_SCALE_RANGE
                 print(f"  galaxy flux scale: p={fwd.galaxy_flux_scale_prob:g}, s ~ LogU({lo:g}, "
                       f"{hi:g}) (stars untouched)")
+            if fwd.smooth_light_prob:
+                lo, hi = Config.TRAIN_SMOOTH_LIGHT_RE_ARCSEC
+                print(f"  smooth light: p={fwd.smooth_light_prob:g}, Sersic r_e ~ LogU({lo:g}, {hi:g})\" "
+                      "in truth and input (training/smooth_light.py)")
             if fwd.noise_texture_jitter:
                 lo, hi = Config.NOISE_TEXTURE_JITTER_EXPOSURES
                 print(f"  noise texture: randomised ({lo}-{hi} dithered exposures, "
@@ -927,6 +933,8 @@ class Model:
             provenance_fields["noise_model"] = Config.NOISE_MODEL
         if galaxy_flux_scale_prob and not forward_onthefly:
             raise ValueError("galaxy_flux_scale_prob needs the live (on-the-fly) forward model")
+        if smooth_light_prob and not forward_onthefly:
+            raise ValueError("smooth_light_prob needs the live (on-the-fly) forward model")
         if galaxy_blur_prob and not forward_onthefly:
             raise ValueError("galaxy_blur_prob needs the live (on-the-fly) "
                              "forward model; record truths are fixed")

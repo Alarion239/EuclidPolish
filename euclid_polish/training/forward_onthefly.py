@@ -60,6 +60,7 @@ from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
 )
+from euclid_polish.training.smooth_light import field_colour, smooth_light
 from euclid_polish.training.target_blur import (
     blur_target_array,
     validate_target_fwhm_arcsec,
@@ -96,6 +97,14 @@ def validate_galaxy_flux_scale(prob: float) -> float:
     if not 0.0 <= p <= 1.0:
         raise ValueError(f"galaxy_flux_scale_prob must be in [0, 1], got {prob!r}")
     return p
+
+
+def validate_smooth_light(prob: float) -> float:
+    """``smooth_light_prob`` as a float in [0, 1]."""
+    prob = float(prob)
+    if not 0.0 <= prob <= 1.0:
+        raise ValueError(f"smooth_light_prob must be in [0, 1], got {prob!r}")
+    return prob
 
 
 def bright_star_kwargs(recipe: str | None) -> dict:
@@ -179,6 +188,7 @@ class OnTheFlyForward:
         galaxy_blur_prob: float = Config.TRAIN_GALAXY_BLUR_PROB,
         galaxy_blur_fwhm_max_arcsec: float = Config.TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC,
         galaxy_flux_scale_prob: float = Config.TRAIN_GALAXY_FLUX_SCALE_PROB,
+        smooth_light_prob: float = Config.TRAIN_SMOOTH_LIGHT_PROB,
         blank_pixels: str | None = Config.TRAIN_BLANK_PIXELS,
         bright_star_far_field: bool = Config.TRAIN_BRIGHT_STAR_FAR_FIELD,
         nisp_psf_taper: bool = Config.TRAIN_NISP_PSF_TAPER,
@@ -197,6 +207,9 @@ class OnTheFlyForward:
             galaxy_blur_prob, galaxy_blur_fwhm_max_arcsec)
         # Galaxy flux scaling: bright extended cores (stars untouched).
         self.galaxy_flux_scale_prob = validate_galaxy_flux_scale(galaxy_flux_scale_prob)
+        # Smooth extended light: a piece of a large smooth Sersic galaxy in
+        # truth and input (training/smooth_light.py).
+        self.smooth_light_prob = validate_smooth_light(smooth_light_prob)
         # Randomised noise texture (exposure count + white share per scene and
         # band, Config.NOISE_TEXTURE_JITTER_*): a member cannot fit one
         # texture, so real Euclid noise is not out of distribution.
@@ -328,6 +341,19 @@ class OnTheFlyForward:
         s = float(np.exp(rng.uniform(np.log(lo), np.log(hi))))
         return (field * np.float32(s)).astype(np.float32, copy=False)
 
+    def _add_smooth_light(self, field: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+        """The clean field plus a piece of one large smooth Sersic galaxy
+        (:func:`~euclid_polish.training.smooth_light.smooth_light`, coloured
+        like the scene's own light) on a ``smooth_light_prob`` share of
+        visits; called before the stars are drawn. The random draw happens
+        only when the knob is on, so a member without it sees the old RNG
+        stream."""
+        if self.smooth_light_prob <= 0.0 or rng.random() >= self.smooth_light_prob:
+            return field
+        extra = smooth_light(field.shape[:2], rng, pixel_scale_arcsec=self.pixel_scale_arcsec,
+                             scale=self.scale, colour=field_colour(field))
+        return (field + extra).astype(np.float32, copy=False)
+
     def crops(self, field: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         field = np.asarray(field, np.float32)
         if field.ndim != 3 or field.shape[-1] != len(Config.LR_INPUT_BAND_NAMES):
@@ -339,6 +365,7 @@ class OnTheFlyForward:
         rng = self._rng()
         field = self._blur_galaxies(field, rng)
         field = self._scale_galaxies(field, rng)
+        field = self._add_smooth_light(field, rng)
 
         # Keep stars on a separate sparse plane for target bookkeeping. They
         # share the scene's sampled, elastically deformed observation PSF. The

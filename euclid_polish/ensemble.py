@@ -223,6 +223,11 @@ class MemberTrainSpec:
     #: ``galaxy_flux_scale_prob`` share of visits. 0 = off. Recorded in
     #: origin.json; continue keeps it.
     galaxy_flux_scale_prob: float = 0.0
+    #: Live training adds a piece of a large smooth Sersic galaxy to the
+    #: clean field (truth and input) on a ``smooth_light_prob`` share of
+    #: visits (``training/smooth_light.py``). 0 = off. Recorded in
+    #: origin.json; continue keeps it.
+    smooth_light_prob: float = 0.0
     #: Live training blanks the pixels no exposure measured, bright star
     #: cores included, at this release's rates ("dr1" or "q1",
     #: ``sky.observation.blank_pixels``); "off" keeps the legacy rectangular
@@ -593,6 +598,10 @@ class EnsembleModel:
                 if spec.galaxy_flux_scale_prob:
                     origin["galaxy_flux_scale_prob"] = float(spec.galaxy_flux_scale_prob)
                     origin["galaxy_flux_scale_range"] = list(Config.TRAIN_GALAXY_FLUX_SCALE_RANGE)
+                if spec.smooth_light_prob:
+                    origin["smooth_light_prob"] = float(spec.smooth_light_prob)
+                    origin["smooth_light_re_arcsec"] = list(Config.TRAIN_SMOOTH_LIGHT_RE_ARCSEC)
+                    origin["smooth_light_level_sigma"] = list(Config.TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA)
                 if spec.forward_onthefly:
                     origin["blank_pixels"] = str(spec.blank_pixels or "off")
                     origin["bright_stars"] = str(spec.bright_stars or "off")
@@ -646,6 +655,8 @@ class EnsembleModel:
                 member_train_kwargs["galaxy_blur_fwhm_max"] = float(spec.galaxy_blur_fwhm_max)
             if spec.galaxy_flux_scale_prob:
                 member_train_kwargs["galaxy_flux_scale_prob"] = float(spec.galaxy_flux_scale_prob)
+            if spec.smooth_light_prob:
+                member_train_kwargs["smooth_light_prob"] = float(spec.smooth_light_prob)
             if spec.forward_onthefly:
                 member_train_kwargs["blank_pixels"] = str(spec.blank_pixels or "off")
                 member_train_kwargs["bright_stars"] = str(spec.bright_stars or "off")
