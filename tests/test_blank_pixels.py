@@ -468,12 +468,12 @@ def test_new_live_training_blanks_pixels_by_default(tmp_path):
 
     from euclid_polish.ensemble import MemberTrainSpec
     from scripts.train_ensemble import _continue_identity, build_specs, parse_args
-    assert Config.TRAIN_BLANK_PIXELS == "dr1_light"
-    assert _live_forward().blank_pixels == "dr1_light"
+    assert Config.TRAIN_BLANK_PIXELS == "dr1_light2"
+    assert _live_forward().blank_pixels == "dr1_light2"
     assert (MemberTrainSpec(name="m", seed=1, target_steps=1, run_steps=1, loss_norm="l2").blank_pixels
-            == "dr1_light")
+            == "dr1_light2")
     base = ["--count", "1", "--steps", "10"]
-    assert build_specs(parse_args(base), str(tmp_path / "e1"))[0].blank_pixels == "dr1_light"
+    assert build_specs(parse_args(base), str(tmp_path / "e1"))[0].blank_pixels == "dr1_light2"
     off = build_specs(parse_args(base + ["--member-spec", json.dumps([{"blank_pixels": "off"}])]),
                       str(tmp_path / "e2"))[0]
     assert off.blank_pixels == "off"
@@ -689,3 +689,28 @@ def test_simulator_adds_persistence_light_to_nisp_only():
         np.testing.assert_array_equal(hr_on.data, hr_off.data)
         brighter += int((on.data[..., 1:] > off.data[..., 1:]).sum())
     assert brighter > 0
+
+
+def test_light2_has_a_tenth_of_the_halo_and_the_same_bright_spots():
+    """dr1_light2 (DR1 single exposures, 2026-12-06): the ring light is a few
+    bright neighbours, not a faint glow on every pixel beside a blank."""
+    p1 = BlankPixelModel("dr1_light").params
+    p2 = BlankPixelModel("dr1_light2").params
+    assert "dr1_light2" in blank_pixel_releases() and BlankPixelModel("dr1_light2").has_light
+    for key in p1:
+        if key != "persistence_light":
+            assert p2[key] == p1[key], key            # masks, shifts and rates unchanged
+    faint, bright = {}, {}
+    for release in ("dr1_light", "dr1_light2"):
+        model = BlankPixelModel(release)
+        faint[release] = bright[release] = 0.0
+        for seed in range(6):
+            blank, light = model.blank_and_light(np.full(SHAPE, 1, np.int8), np.random.default_rng(seed))
+            for band in BLANK_BAND_NAMES:
+                k = BAND_NAMES.index(band)
+                d = ndi.distance_transform_edt(~blank[..., k])
+                ring = light[..., k][(d > 0) & (d <= 1.5)]
+                faint[release] += float(np.median(ring))
+                bright[release] += float(ring[ring > 30.0 * 0.23].sum())
+    assert faint["dr1_light2"] < 0.2 * faint["dr1_light"]
+    assert 0.5 * bright["dr1_light"] < bright["dr1_light2"] < 3.0 * bright["dr1_light"]

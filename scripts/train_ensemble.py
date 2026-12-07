@@ -295,7 +295,8 @@ def parse_args(argv=None) -> argparse.Namespace:
                         "release's rates (euclid_polish.sky.observation."
                         f"blank_pixels; default {Config.TRAIN_BLANK_PIXELS}; "
                         "dr1_light adds unmasked persistence light and the "
-                        "J/H/Y detector shift to dr1). "
+                        "J/H/Y detector shift to dr1; dr1_light2 refits that "
+                        "light to DR1). "
                         "'off' keeps the legacy rectangular saturation "
                         "blackout. Member-spec key: blank_pixels.")
     p.add_argument("--bright-stars", default="off",

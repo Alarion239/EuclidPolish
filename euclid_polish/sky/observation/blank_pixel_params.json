@@ -1062,5 +1062,388 @@
    "faint_log_sigma": 1.0
   }
  },
- "_about_dr1_light": "dr1_light (2026-12-03, output/persistence_light): dr1 plus persistence light and the per-band detector shift. Fitted to 52 DR1 windows covered by one NISP exposure (with VIS) and checked on 49 random windows at 2, 3 and 4+ exposures. band_shift: J->H and H->Y steps of the Y/J/H detector grids (detector pixels, uniform ranges; median 0.9\" and 0.45\" on the sky), random direction per field, the second step turned turn_deg (+-turn_sd_deg) from the first, the same way in every field. With the shift, 96% of a band's persistence clusters reappear in the next band (keep 0.97), against 14%/30% measured at zero shift. persistence_light, in units of one exposure's noise per mosaic pixel: every masked cluster has a halo of halo_median (log-normal halo_log_sigma) on its eight neighbouring detector pixels; bright_share of them also have one neighbour at bright_median (log-normal bright_log_sigma, 30-400 sigma spots beside blanks); faint_density clusters per detector pixel (times the persistence activity) are never masked, at faint_median. Light is median-combined over the valid exposures."
+ "_about_dr1_light": "dr1_light (2026-12-03, output/persistence_light): dr1 plus persistence light and the per-band detector shift. Fitted to 52 DR1 windows covered by one NISP exposure (with VIS) and checked on 49 random windows at 2, 3 and 4+ exposures. band_shift: J->H and H->Y steps of the Y/J/H detector grids (detector pixels, uniform ranges; median 0.9\" and 0.45\" on the sky), random direction per field, the second step turned turn_deg (+-turn_sd_deg) from the first, the same way in every field. With the shift, 96% of a band's persistence clusters reappear in the next band (keep 0.97), against 14%/30% measured at zero shift. persistence_light, in units of one exposure's noise per mosaic pixel: every masked cluster has a halo of halo_median (log-normal halo_log_sigma) on its eight neighbouring detector pixels; bright_share of them also have one neighbour at bright_median (log-normal bright_log_sigma, 30-400 sigma spots beside blanks); faint_density clusters per detector pixel (times the persistence activity) are never masked, at faint_median. Light is median-combined over the valid exposures.",
+ "dr1_light2": {
+  "persistence_cluster_density": 0.0055,
+  "persistence_cluster_shapes": [
+   [
+    1,
+    0,
+    0.6381
+   ],
+   [
+    2,
+    0,
+    0.1234
+   ],
+   [
+    3,
+    0,
+    0.0552
+   ],
+   [
+    4,
+    0,
+    0.027
+   ],
+   [
+    5,
+    0,
+    0.0165
+   ],
+   [
+    6,
+    0,
+    0.0157
+   ],
+   [
+    7,
+    0,
+    0.0124
+   ],
+   [
+    8,
+    0,
+    0.0075
+   ],
+   [
+    1,
+    1,
+    0.0552
+   ],
+   [
+    2,
+    1,
+    0.0143
+   ],
+   [
+    3,
+    1,
+    0.0076
+   ],
+   [
+    4,
+    1,
+    0.0094
+   ],
+   [
+    5,
+    1,
+    0.0079
+   ],
+   [
+    8,
+    1,
+    0.0097
+   ]
+  ],
+  "persistence_activity_sigma": 0.762,
+  "persistence_activity_shared": 0.6,
+  "persistence_keep_j_to_h": 0.97,
+  "persistence_keep_h_to_y": 0.97,
+  "cosmic_density": {
+   "Y_E": 0.000676,
+   "J_E": 0.000801,
+   "H_E": 0.000675
+  },
+  "cosmic_shapes": [
+   [
+    1,
+    1,
+    0.2925
+   ],
+   [
+    2,
+    1,
+    0.2853
+   ],
+   [
+    3,
+    1,
+    0.1288
+   ],
+   [
+    4,
+    1,
+    0.1158
+   ],
+   [
+    5,
+    1,
+    0.0444
+   ],
+   [
+    6,
+    1,
+    0.0104
+   ],
+   [
+    7,
+    1,
+    0.0082
+   ],
+   [
+    8,
+    1,
+    0.0252
+   ],
+   [
+    2,
+    2,
+    0.0659
+   ],
+   [
+    4,
+    2,
+    0.0069
+   ],
+   [
+    8,
+    2,
+    0.0165
+   ]
+  ],
+  "other_density": 0.000171,
+  "other_shapes": [
+   [
+    1,
+    0,
+    0.1838
+   ],
+   [
+    2,
+    0,
+    0.0642
+   ],
+   [
+    3,
+    0,
+    0.0605
+   ],
+   [
+    4,
+    0,
+    0.0695
+   ],
+   [
+    5,
+    0,
+    0.1114
+   ],
+   [
+    7,
+    0,
+    0.0327
+   ],
+   [
+    8,
+    0,
+    0.0613
+   ],
+   [
+    1,
+    1,
+    0.2254
+   ],
+   [
+    3,
+    1,
+    0.0414
+   ],
+   [
+    4,
+    1,
+    0.03
+   ],
+   [
+    5,
+    1,
+    0.0338
+   ],
+   [
+    2,
+    2,
+    0.0744
+   ],
+   [
+    3,
+    2,
+    0.0116
+   ]
+  ],
+  "band_rate": 0.00687,
+  "band_gamma_k": 2.35,
+  "band_widths": [
+   0.34,
+   0.34,
+   0.34,
+   0.34,
+   0.34,
+   0.34,
+   0.34,
+   0.34,
+   0.34,
+   0.34,
+   0.34,
+   0.67,
+   0.67,
+   0.67,
+   0.67,
+   0.67,
+   0.67,
+   0.67,
+   0.67,
+   0.67,
+   0.67,
+   0.67,
+   0.67,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.0,
+   1.33,
+   1.33,
+   1.33,
+   1.33,
+   1.67,
+   1.67,
+   1.67,
+   1.67,
+   1.67,
+   1.67,
+   1.67,
+   1.67,
+   2.0,
+   2.0,
+   2.0,
+   2.0,
+   2.0,
+   2.0,
+   2.0,
+   2.0,
+   2.0,
+   2.0,
+   2.0,
+   2.33,
+   2.33,
+   2.33,
+   2.67,
+   2.67,
+   2.67,
+   2.67,
+   2.67,
+   3.0,
+   3.0,
+   3.0,
+   3.0,
+   3.0,
+   3.0,
+   3.0,
+   3.0,
+   3.0,
+   3.0,
+   3.0,
+   3.33,
+   3.33,
+   3.33,
+   3.67,
+   4.0,
+   4.0,
+   4.0,
+   4.33,
+   4.33,
+   4.67,
+   4.67,
+   4.67,
+   5.0,
+   6.0,
+   6.0,
+   6.33,
+   6.67,
+   7.0,
+   7.67,
+   7.67,
+   8.0,
+   8.33,
+   9.0,
+   9.33,
+   9.33,
+   10.0,
+   10.33,
+   11.67,
+   13.0,
+   13.67,
+   16.67,
+   18.33,
+   56.67
+  ],
+  "band_length": 500.0,
+  "band_tilts_deg": [
+   0.0,
+   4.5,
+   -4.5
+  ],
+  "band_tilt_probabilities": [
+   0.65,
+   0.175,
+   0.175
+  ],
+  "band_tilt_jitter_deg": 0.7,
+  "sky_band_share": 0.1,
+  "exposure_count_shares": [
+   0.049,
+   0.109,
+   0.322,
+   0.283,
+   0.102,
+   0.077,
+   0.042,
+   0.016
+  ],
+  "star_core_level_e": {
+   "VIS": 1770000.0,
+   "Y_E": 20500.0,
+   "J_E": 25600.0,
+   "H_E": 22900.0
+  },
+  "extended_level_e": {
+   "VIS": 3550000.0,
+   "Y_E": 39000.0,
+   "J_E": 48600.0,
+   "H_E": 47800.0
+  },
+  "core_sigma_source": 0.2,
+  "core_sigma_exposure": 0.3,
+  "vis_core_growth_px": 3,
+  "nisp_detector_peak_share": 0.73,
+  "core_saturation_factor": 4.0,
+  "band_shift": {
+   "j_to_h_det_px": [
+    1.7,
+    4.3
+   ],
+   "h_to_y_det_px": [
+    0.8,
+    2.6
+   ],
+   "turn_deg": -40.0,
+   "turn_sd_deg": 15.0
+  },
+  "persistence_light": {
+   "halo_median": 0.012,
+   "halo_log_sigma": 0.25,
+   "bright_share": 0.01,
+   "bright_median": 300.0,
+   "bright_log_sigma": 1.2,
+   "faint_density": 0.00015,
+   "faint_median": 3.0,
+   "faint_log_sigma": 1.0
+  }
+ },
+ "_about_dr1_light2": "dr1_light2 (2026-12-06, output/persistence_light README 'Cross-band calibration'): dr1_light with halo_median 0.12 -> 0.012 and bright_share 0.008 -> 0.010, refitted to the pixel values 1-3 px from compact persistence clusters in 151 single-exposure DR1 windows (ringpix.py). The real ring light comes almost entirely from a few >30 sigma pixels, not from a faint halo on every pixel. Excess over control at 1 px, band average: faint (<3 sigma) pixels 0.008 (real 0.010, dr1_light 0.081), bright (>30 sigma) pixels 0.48 (0.51, 0.36); ring mean 0.36 (0.37, 0.50); spots beside blanks per Mpx >30/>100 sigma 35/24 (34/25). Checked and rejected: light shared between bands (a bright neighbour of one band is masked in the other bands 78-81% of the time, so the light stays per band), separate 3-30 sigma spots and wings on the bright spots (both add 5-30 sigma peaks the real sky does not have: real 32/34 spots per Mpx above 5/30 sigma). Remaining gap: real bright spots are a little wider (peak-normalised 0.27/0.05 at 2/3 mosaic px vs 0.21/0.02)."
 }
