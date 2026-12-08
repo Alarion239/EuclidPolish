@@ -1,5 +1,6 @@
 """Trainer module for WDSR super-resolution models."""
 import contextlib
+import csv
 import math
 import os
 import random
@@ -121,6 +122,43 @@ def spike_threshold(recent_peaks) -> float:
     if not finite:
         return GRAD_SPIKE_SKIP_NORM
     return max(GRAD_SPIKE_SKIP_NORM, GRAD_SPIKE_RELATIVE * float(np.median(finite)))
+
+
+def resume_peak_seeds(log_path: str, start_step: int,
+                      n: int = GRAD_SPIKE_BASELINE_WINDOWS) -> list[float]:
+    """The member's last ``n`` accepted post-warmup window peaks up to
+    ``start_step``, read from its training log, to seed the spike baseline of
+    a resumed run.
+
+    Without seeds a resumed run faces the flat ``GRAD_SPIKE_SKIP_NORM`` until
+    it has accepted windows of its own. A member whose ordinary peaks run
+    higher than that was rolled back and had its LR halved on resume
+    (member_292 at 675k, 12-07: ordinary peaks 300–1000, bar 50, two halvings
+    in the first window). Rows past ``start_step`` (windows trained after the
+    restored checkpoint by an earlier, killed job) and baseline rows are
+    ignored; a repeated step keeps its last row. Returns ``[]`` when the log
+    is missing or has no usable rows.
+    """
+    if start_step <= 0 or not os.path.exists(log_path):
+        return []
+    by_step: dict[int, float] = {}
+    try:
+        with open(log_path, newline="") as fh:
+            for row in csv.DictReader(fh):
+                try:
+                    s = int(float(row.get("step") or ""))
+                    g = float(row.get("gnorm_max") or "nan")
+                except ValueError:
+                    continue
+                if str(row.get("is_baseline") or "").strip() in ("1", "True", "true"):
+                    continue
+                if (s > start_step or s <= GRAD_SPIKE_SKIP_WARMUP_STEPS
+                        or not math.isfinite(g)):
+                    continue
+                by_step[s] = g
+    except OSError:
+        return []
+    return [by_step[s] for s in sorted(by_step)[-n:]]
 
 
 def _is_grad_spike(gnorm, step, threshold=GRAD_SPIKE_SKIP_NORM) -> bool:
@@ -895,6 +933,13 @@ class Trainer:
         n_halvings  = 0   # LR halvings this run (divergence guard)
         # Accepted post-warmup window peaks: the member's own ordinary |g| level.
         recent_peaks: deque[float] = deque(maxlen=GRAD_SPIKE_BASELINE_WINDOWS)
+        # A resumed run starts from the member's own recent peaks, not the
+        # flat absolute bar (see resume_peak_seeds).
+        recent_peaks.extend(resume_peak_seeds(train_log.path, start_step))
+        if recent_peaks:
+            tqdm.write(f"  spike baseline seeded from the training log: "
+                       f"{len(recent_peaks)} peaks, bar "
+                       f"{spike_threshold(recent_peaks):.3g}")
         # ``ckpt.step`` is advanced inside the compiled step; the loop mirrors
         # it in Python so nothing is read back from the device between steps
         # (a per-step read made the GPU and the Python loop take turns).
