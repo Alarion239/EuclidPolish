@@ -13,8 +13,10 @@ repeat cutouts itself). The model runs on one background thread per process at
 a lowered priority (nice +10), so it only takes CPU the cutout requests leave.
 
 What is stored is exactly what the browser would compute: the model's output
-on the block's asinh features (``features``, the same as ``superResolve`` in
-static/blocks_worker.js and ``scripts/viewer_selftest.py``), cropped to the kept 512²
+on the block's asinh features (``features``, the same as ``features`` in
+static/model_worker.js and ``scripts/viewer_selftest.py``) after the same
+single-band artefact mask (``single_band_artefacts``, ``artefactMask`` there),
+cropped to the kept 512²
 centre, band-major (4, 512, 512) electrons per 0.05″ pixel, as bfloat16 (3
 significant digits, float32's range: display precision, and half the bytes).
 The browser masks NaN input pixels itself, as for its own results.
@@ -62,6 +64,19 @@ SR_MARGIN = 32                          # viewer.js M
 SR_BLOCK_SIZE = 256 + 2 * SR_MARGIN     # viewer.js N
 MAX_HIT_KEYS = 200_000
 CLAIM_S = 120                           # an older claim is a worker that died mid-run
+# Single-band NISP artefacts (DR1's unmasked persistence arcs, cosmic-ray remnants):
+# a pixel above ARTEFACT_SIGMA in one NISP band while every other band, smoothed
+# by a 1-px Gaussian, stays below ARTEFACT_OTHERS. No real source does that (it
+# would show in the neighbouring NISP band); the model reads such an arc as a
+# bright source and darkens the light around it in every band (the viewer's
+# "holes"). Grown by ARTEFACT_GROW px (4-connected) and set to 0, i.e. a blank,
+# in the MODEL INPUT only: the Euclid side still shows the data as it is.
+ARTEFACT_SIGMA, ARTEFACT_OTHERS, ARTEFACT_GROW = 5.0, 2.0, 2
+ARTEFACT_STRIDE = 4                     # noise from every 4th non-zero pixel (speed in the browser)
+# Part of the model id: SRs cached for another model input are never served for this one.
+INPUT_VERSION = b"input:artefact-mask-1"
+_GAUSS1 = np.exp(-0.5 * np.arange(-4, 5) ** 2)
+_GAUSS1 /= _GAUSS1.sum()                # scipy.ndimage.gaussian_filter(sigma=1): radius 4
 
 
 def features(electrons: np.ndarray) -> np.ndarray:
@@ -71,6 +86,58 @@ def features(electrons: np.ndarray) -> np.ndarray:
     e = np.moveaxis(e, 0, -1)                                    # (n, n, 4)
     x = np.concatenate([np.arcsinh(e / q) for q in KNEES], axis=-1)
     return x[None].astype(np.float32)
+
+
+def _smooth1(img: np.ndarray) -> np.ndarray:
+    """1-px Gaussian, mirror edges (scipy's ``reflect``), as artefactMask in model_worker.js."""
+    n, w = img.shape
+    p = np.pad(img, 4, mode="symmetric")
+    h = sum(_GAUSS1[i] * p[:, i:i + w] for i in range(9))
+    return sum(_GAUSS1[i] * h[i:i + n] for i in range(9))
+
+
+def _grow4(m: np.ndarray) -> np.ndarray:
+    g = m.copy()
+    g[1:] |= m[:-1]
+    g[:-1] |= m[1:]
+    g[:, 1:] |= m[:, :-1]
+    g[:, :-1] |= m[:, 1:]
+    return g
+
+
+def single_band_artefacts(electrons: np.ndarray) -> np.ndarray:
+    """(4, n, n) electrons, band-major → bool (4, n, n): single-band NISP artefact
+    pixels (see ARTEFACT_SIGMA). Noise per band = 1.4826 × MAD of every
+    ARTEFACT_STRIDE-th of its non-zero, finite pixels in raster order (blanks are
+    exact zeros); nothing is flagged in a band with fewer than 100 such pixels."""
+    e = np.nan_to_num(np.asarray(electrons, np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+    good = e != 0
+    out = np.zeros(e.shape, bool)
+    z = np.zeros_like(e)
+    for b in range(4):
+        v = e[b][good[b]]
+        if v.size < 100:
+            return out
+        v = v[::ARTEFACT_STRIDE]
+        sig = 1.4826 * float(np.median(np.abs(v - np.median(v))))
+        if not sig > 0:
+            return out
+        z[b] = e[b] / sig
+    zs = np.stack([_smooth1(z[b]) for b in range(4)])
+    for b in (1, 2, 3):
+        others = np.max(zs[[j for j in range(4) if j != b]], axis=0)
+        m = (z[b] > ARTEFACT_SIGMA) & (others < ARTEFACT_OTHERS) & good[b]
+        for _ in range(ARTEFACT_GROW):
+            m = _grow4(m)
+        out[b] = m & good[b]
+    return out
+
+
+def model_input(electrons: np.ndarray) -> np.ndarray:
+    """``features`` of the block with its single-band artefacts blanked."""
+    e = np.array(electrons, np.float32)
+    e[single_band_artefacts(e)] = 0.0
+    return features(e)
 
 
 def to_bfloat16_bits(a: np.ndarray) -> np.ndarray:
@@ -114,11 +181,11 @@ class OnnxRunner:
         opts.enable_cpu_mem_arena = False
         self.session = ort.InferenceSession(str(model_path), opts, providers=["CPUExecutionProvider"])
         self.input = self.session.get_inputs()[0].name
-        self.model_id = hashlib.sha256(model_path.read_bytes()).hexdigest()[:12]
+        self.model_id = hashlib.sha256(model_path.read_bytes() + INPUT_VERSION).hexdigest()[:12]
         self.threads = threads
 
     def __call__(self, electrons: np.ndarray) -> np.ndarray:
-        y = self.session.run(None, {self.input: features(electrons)})[0][0]     # (2n, 2n, 4)
+        y = self.session.run(None, {self.input: model_input(electrons)})[0][0]  # (2n, 2n, 4)
         m, k = 2 * SR_MARGIN, 2 * (electrons.shape[-1] - 2 * SR_MARGIN)
         return np.ascontiguousarray(np.moveaxis(y[m:m + k, m:m + k], -1, 0), np.float32)
 

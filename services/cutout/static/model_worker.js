@@ -17,7 +17,8 @@
 //                          cancelled a block dropped before it ran
 //
 // Model as in viewer.js: input (1, N, N, 32) = asinh(e⁻ / q) of the four bands at 8
-// knees, knee-major (k·4 + band), NaN → 0; output (1, 2N, 2N, 4) e⁻ per 0.05″ pixel.
+// knees, knee-major (k·4 + band), NaN → 0, single-band NISP artefacts → 0
+// (artefactMask); output (1, 2N, 2N, 4) e⁻ per 0.05″ pixel.
 // Runs one block at a time; while one runs on the GPU the next one's input is made.
 
 "use strict";
@@ -118,6 +119,99 @@ async function load() {
   throw new Error("could not start the model (no WebGPU or WebAssembly)");
 }
 
+// Single-band NISP artefacts (DR1's unmasked persistence arcs, cosmic-ray remnants),
+// as single_band_artefacts in sr_cache.py (the server's cached SRs must match): a
+// pixel above ART_SIGMA (per band: 1.4826 × MAD of every ART_STRIDE-th non-zero finite pixel) in one
+// NISP band while every other band, smoothed by a 1-px Gaussian (radius 4, mirrored
+// edges), stays below ART_OTHERS, grown ART_GROW px 4-connected. The model reads
+// such an arc as a bright source and darkens the light around it in every band
+// (the "holes"); set to 0 (a blank) in the MODEL INPUT only, never in what the
+// page shows as Euclid. Returns a masked copy of e (4, n, n) band-major.
+const ART_SIGMA = 5, ART_OTHERS = 2, ART_GROW = 2, ART_STRIDE = 4;
+const GAUSS1 = (() => {
+  const k = []; let t = 0;
+  for (let i = -4; i <= 4; i++) { const v = Math.exp(-0.5 * i * i); k.push(v); t += v; }
+  return k.map((v) => v / t);
+})();
+function median(a) {
+  a.sort();
+  const h = a.length >> 1;
+  return a.length % 2 ? a[h] : 0.5 * (a[h - 1] + a[h]);
+}
+function smooth1(z, n) {
+  // taps k = 0..8 at offset k − 4; edge indices mirrored once per row/column position
+  const idx = new Int32Array(n * 9);
+  for (let i = 0; i < n; i++)
+    for (let k = 0; k < 9; k++) {
+      const j = i + k - 4;
+      idx[i * 9 + k] = j < 0 ? -j - 1 : j >= n ? 2 * n - j - 1 : j;
+    }
+  const h = new Float64Array(n * n), out = new Float64Array(n * n);
+  for (let r = 0; r < n; r++) {
+    const row = r * n;
+    for (let c = 0; c < n; c++) {
+      let s = 0;
+      const o = c * 9;
+      for (let k = 0; k < 9; k++) s += GAUSS1[k] * z[row + idx[o + k]];
+      h[row + c] = s;
+    }
+  }
+  for (let r = 0; r < n; r++) {
+    const o = r * 9;
+    for (let c = 0; c < n; c++) {
+      let s = 0;
+      for (let k = 0; k < 9; k++) s += GAUSS1[k] * h[idx[o + k] * n + c];
+      out[r * n + c] = s;
+    }
+  }
+  return out;
+}
+function artefactMask(e, n) {
+  const hw = n * n, out = Float32Array.from(e);
+  const v = new Float64Array(4 * hw);                 // e with NaN/±Inf → 0
+  for (let i = 0; i < 4 * hw; i++) { const x = e[i]; v[i] = x === x && x !== Infinity && x !== -Infinity ? x : 0; }
+  const z = [], zs = [];
+  for (let b = 0; b < 4; b++) {
+    const vb = v.subarray(b * hw, (b + 1) * hw);
+    let cnt = 0;
+    for (let p = 0; p < hw; p++) if (vb[p] !== 0) cnt++;
+    if (cnt < 100) return out;
+    const a = new Float64Array(Math.ceil(cnt / ART_STRIDE));   // every ART_STRIDE-th non-zero pixel
+    for (let p = 0, i = 0, k = 0; p < hw; p++) if (vb[p] !== 0) { if (k++ % ART_STRIDE === 0) a[i++] = vb[p]; }
+    const med = median(Float64Array.from(a));
+    for (let i = 0; i < a.length; i++) a[i] = Math.abs(a[i] - med);
+    const sig = 1.4826 * median(a);
+    if (!(sig > 0)) return out;
+    const zb = new Float64Array(hw);
+    for (let p = 0; p < hw; p++) zb[p] = vb[p] / sig;
+    z.push(zb);
+  }
+  for (let b = 0; b < 4; b++) zs.push(smooth1(z[b], n));
+  for (let b = 1; b < 4; b++) {
+    let m = new Uint8Array(hw), any = false;
+    const zb = z[b], vb = v.subarray(b * hw, (b + 1) * hw);
+    for (let p = 0; p < hw; p++) {
+      if (!(zb[p] > ART_SIGMA) || vb[p] === 0) continue;
+      let o = -Infinity;
+      for (let j = 0; j < 4; j++) if (j !== b && zs[j][p] > o) o = zs[j][p];
+      if (o < ART_OTHERS) { m[p] = 1; any = true; }
+    }
+    if (!any) continue;
+    for (let g = 0; g < ART_GROW; g++) {
+      const q = Uint8Array.from(m);
+      for (let r = 0; r < n; r++)
+        for (let c = 0; c < n; c++) {
+          const p = r * n + c;
+          if (m[p]) continue;
+          if ((r > 0 && m[p - n]) || (r < n - 1 && m[p + n]) || (c > 0 && m[p - 1]) || (c < n - 1 && m[p + 1])) q[p] = 1;
+        }
+      m = q;
+    }
+    for (let p = 0; p < hw; p++) if (m[p] && vb[p] !== 0) out[b * hw + p] = 0;
+  }
+  return out;
+}
+
 // asinh(x) for the model input, to float32 precision and ~2× faster than Math.asinh
 // over the knees: far from 0 it is ln 2|x| plus a short series, from one log per value.
 const LN2 = Math.LN2, LNQ = KNEES.map((q) => Math.log(q));
@@ -169,11 +263,11 @@ async function pump() {
   const job = queue.shift();
   try {
     const t0 = performance.now();
-    if (!job.x) job.x = features(job.e, N);
+    if (!job.x) job.x = features(artefactMask(job.e, N), N);
     const run = session.run({ lr: new ort.Tensor("float32", job.x, [1, N, N, 32]) });
     job.x = null;
     // On the GPU the run leaves this thread free: make the next block's input meanwhile.
-    if (queue.length && !queue[0].x && !paused) queue[0].x = features(queue[0].e, N);
+    if (queue.length && !queue[0].x && !paused) queue[0].x = features(artefactMask(queue[0].e, N), N);
     const res = await run;
     const sr = crop(res[session.outputNames[0]].data, job.e);
     post({ type: "result", key: job.key, sr, ms: performance.now() - t0 }, [sr.buffer]);
@@ -186,4 +280,4 @@ async function pump() {
 }
 
 // For tests (Node: tests/viewer_worker.test.mjs).
-if (typeof module !== "undefined") module.exports = { features, KNEES };
+if (typeof module !== "undefined") module.exports = { features, artefactMask, KNEES };
