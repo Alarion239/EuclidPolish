@@ -376,7 +376,7 @@ SR_CACHE = web.AppKey("sr_cache", object)
 CUTOUT_CACHE = web.AppKey("cutout_cache", object)
 CUTOUT_STATS = web.AppKey("cutout_stats", dict)
 INFLIGHT = web.AppKey("inflight", dict)
-MODEL_FILE = STATIC_DIR / "m285.onnx"
+MODEL_FILE = STATIC_DIR / "m291.onnx"
 
 
 def encode_frame(meta: dict, cube: np.ndarray) -> bytes:

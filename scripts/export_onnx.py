@@ -2,7 +2,7 @@
 
     PYTHONPATH=. python scripts/export_onnx.py \
         data/euclid_inference/milestones/member_285/ensembles/step_003000000/member_285 \
-        services/cutout/static/m285.onnx
+        services/cutout/static/m291.onnx
 
 tf2onnx, onnx and onnxruntime are not in the project env; install them anywhere
 on the path, e.g. ``pip install --target /tmp/onnxlib tf2onnx onnx onnxruntime``

@@ -6,7 +6,7 @@ a 24x24 patch of real Euclid data (strips of sky, the poster galaxy's disk and
 its core, so faint, medium and bright light are all in it). A GPU that computes the model wrongly
 (e.g. reduced precision on some mobile GPUs) then falls back to the CPU.
 
-    PYTHONPATH=.:<onnxlib> python scripts/viewer_selftest.py services/cutout/static/m285.onnx
+    PYTHONPATH=.:<onnxlib> python scripts/viewer_selftest.py services/cutout/static/m291.onnx
 
 Format (little-endian): float32 input (1, S, S, 32) asinh features, then float32
 reference output (1, 2S, 2S, 4) electrons, S = 24.

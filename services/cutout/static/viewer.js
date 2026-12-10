@@ -83,9 +83,9 @@ const CACHE_BLOCKS = 48;
 const CACHE_SPARE = 16;
 // More blocks than this in view (zoomed far out): fetch nothing.
 const MAX_VISIBLE = 64;
-// The one model the page runs (scripts/export_onnx.py): member_285 @3M, trained
-// from scratch (user's choice 2026-12-01).
-const MODEL_FILE = "static/m285.onnx";
+// The one model the page runs (scripts/export_onnx.py): member_291 @1M (smooth extended
+// light augmentation, p 0.2; 2.5-3x fewer disk holes than its control, same quality).
+const MODEL_FILE = "static/m291.onnx";
 const SELFTEST_FILE = "static/selftest.bin";
 const D2R = Math.PI / 180;
 // Blink mode: Euclid and POLISH alternate in place every BLINK_MS.

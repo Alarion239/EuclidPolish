@@ -17,7 +17,7 @@ since the model was trained on Wide-depth (Q1) noise. DR1 VIS MAGZERO is 24.5
 documented at the top of [cutout_server.py](cutout_server.py).
 
 The same service serves the viewer at `/` ([static/](static/)): the page
-fetches 320² blocks (256² kept + 32 px margins), runs member 285 (3M steps,
+fetches 320² blocks (256² kept + 32 px margins), runs member 291 (1M steps,
 from scratch) on them with ONNX Runtime Web 1.31.1 (WebGPU, else multi-threaded
 WebAssembly; the page is cross-origin isolated for that), and compares Euclid with
 POLISH three ways: Split (drag the line), Hold (press the round Euclid button, or Space,
@@ -28,7 +28,7 @@ the map) opens there instead. Each block shows Euclid first and POLISH fades in 
 when it is ready. The controls are solid dark panels (no blur): on phones the settings are
 a bottom sheet and the compare modes a bottom dock (pinch and double-tap zoom); on desktops
 the modes sit top-centre (keys 1–3) and the settings in a side sheet. Search and the place
-list live on the map only. `static/m285.onnx` comes from `scripts/export_onnx.py`,
+list live on the map only. `static/m291.onnx` comes from `scripts/export_onnx.py`,
 and `static/selftest.bin` from `scripts/viewer_selftest.py` (rebuild it with every new
 model): the page runs that 24² patch on WebGPU first and falls back to the CPU when the
 GPU's output misses the CPU reference by more than 2% (some mobile GPUs compute the
