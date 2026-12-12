@@ -45,6 +45,7 @@ from euclid_polish.image import Image, ImageSet, Role
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.model import Model, _checkpoint_exists
 from euclid_polish.provenance.gitinfo import capture_git
+from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.training.equivariance import DEFAULT_MASK as EQUIVARIANCE_DEFAULT_MASK
 from euclid_polish.training.equivariance import DEFAULT_RAMP as EQUIVARIANCE_DEFAULT_RAMP
 from euclid_polish.training.equivariance import FORM as EQUIVARIANCE_FORM
@@ -228,6 +229,11 @@ class MemberTrainSpec:
     #: visits (``training/smooth_light.py``). 0 = off. Recorded in
     #: origin.json; continue keeps it.
     smooth_light_prob: float = 0.0
+    #: Live training pastes real DR1 single-band NISP artefacts into the LR
+    #: input and applies the viewer's artefact mask ("real"), or only the
+    #: mask ("mask") (``sky/observation/nisp_artefacts.py``). "off" = neither.
+    #: Recorded in origin.json; continue keeps it.
+    nisp_artefacts: str = "off"
     #: Live training blanks the pixels no exposure measured, bright star
     #: cores included, at this release's rates ("dr1" or "q1",
     #: ``sky.observation.blank_pixels``); "off" keeps the legacy rectangular
@@ -602,6 +608,9 @@ class EnsembleModel:
                     origin["smooth_light_prob"] = float(spec.smooth_light_prob)
                     origin["smooth_light_re_arcsec"] = list(Config.TRAIN_SMOOTH_LIGHT_RE_ARCSEC)
                     origin["smooth_light_level_sigma"] = list(Config.TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA)
+                if (spec.nisp_artefacts or "off") != "off":
+                    origin["nisp_artefacts"] = str(spec.nisp_artefacts)
+                    origin["nisp_artefacts_input_version"] = nisp_artefacts.INPUT_VERSION
                 if spec.forward_onthefly:
                     origin["blank_pixels"] = str(spec.blank_pixels or "off")
                     origin["bright_stars"] = str(spec.bright_stars or "off")
@@ -657,6 +666,8 @@ class EnsembleModel:
                 member_train_kwargs["galaxy_flux_scale_prob"] = float(spec.galaxy_flux_scale_prob)
             if spec.smooth_light_prob:
                 member_train_kwargs["smooth_light_prob"] = float(spec.smooth_light_prob)
+            if (spec.nisp_artefacts or "off") != "off":
+                member_train_kwargs["nisp_artefacts"] = str(spec.nisp_artefacts)
             if spec.forward_onthefly:
                 member_train_kwargs["blank_pixels"] = str(spec.blank_pixels or "off")
                 member_train_kwargs["bright_stars"] = str(spec.bright_stars or "off")

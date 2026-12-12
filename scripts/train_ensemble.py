@@ -50,6 +50,7 @@ from euclid_polish.image.collection import ImageSet  # noqa: E402
 from euclid_polish.image.tfio import tfrecord_path  # noqa: E402
 from euclid_polish.observability import Reporter, ResourceSampler  # noqa: E402
 from euclid_polish.provenance.defaults import default_store  # noqa: E402
+from euclid_polish.sky.observation import nisp_artefacts  # noqa: E402
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases  # noqa: E402
 from euclid_polish.sky.observation.bright_stars import canonical_bright_star_recipe  # noqa: E402
 from euclid_polish.training.forward_onthefly import (  # noqa: E402
@@ -295,6 +296,12 @@ def parse_args(argv=None) -> argparse.Namespace:
                         f"{Config.TRAIN_SMOOTH_LIGHT_RE_ARCSEC}\") in truth and input, "
                         "so smooth extended light is not deleted on real sky. 0 = off. "
                         "Member-spec key: smooth_light_prob.")
+    p.add_argument("--nisp-artefacts", default=Config.TRAIN_NISP_ARTEFACTS,
+                   choices=nisp_artefacts.MODES,
+                   help="Live training: 'real' pastes real DR1 single-band NISP "
+                        "artefacts (persistence arcs, cosmic-ray remnants) into the "
+                        "LR input and blanks them with the viewer's mask; 'mask' only "
+                        "applies the mask; 'off' neither. Member-spec key: nisp_artefacts.")
     p.add_argument("--blank-pixels", default=Config.TRAIN_BLANK_PIXELS,
                    choices=blank_pixel_releases() + ("off",),
                    help="Live training: blank (zero) the pixels that no "
@@ -579,7 +586,7 @@ def _member_overrides(args, k: int) -> list[dict]:
                "loss_knees", "loss_floor", "knee_tilt", "loss_knee_weights", "lupton_loss",
                "brightness_consistency", "noise_texture_jitter",
                "galaxy_blur_prob", "galaxy_blur_fwhm_max", "galaxy_flux_scale_prob",
-               "smooth_light_prob", "blank_pixels", "bright_stars",
+               "smooth_light_prob", "nisp_artefacts", "blank_pixels", "bright_stars",
                "isotropy_penalty", "isotropy_knee", "isotropy_scales", "isotropy_per_batch",
                "isotropy_tolerance",
                "real_equivariance", "real_equivariance_tiles", "real_equivariance_batch",
@@ -962,6 +969,14 @@ def _diversity_kwargs(args, over: dict) -> dict:
     if smooth_light_prob and not bool(over.get("forward_onthefly", args.forward_onthefly)):
         print("✗ smooth_light_prob needs the live (on-the-fly) forward model")
         raise SystemExit(2)
+    try:
+        artefacts = nisp_artefacts.validate_mode(over.get("nisp_artefacts", args.nisp_artefacts))
+    except ValueError as exc:
+        print(f"✗ {exc}")
+        raise SystemExit(2) from exc
+    if artefacts != "off" and not bool(over.get("forward_onthefly", args.forward_onthefly)):
+        print("✗ nisp_artefacts needs the live (on-the-fly) forward model")
+        raise SystemExit(2)
     blank_pixels = over.get("blank_pixels", args.blank_pixels) or "off"
     if blank_pixels not in blank_pixel_releases() + ("off",):
         print(f"✗ blank_pixels must be one of {blank_pixel_releases()} or 'off', got {blank_pixels!r}")
@@ -1010,6 +1025,7 @@ def _diversity_kwargs(args, over: dict) -> dict:
             "galaxy_blur_fwhm_max": galaxy_blur_fwhm_max,
             "galaxy_flux_scale_prob": galaxy_flux_scale_prob,
             "smooth_light_prob": smooth_light_prob,
+            "nisp_artefacts": artefacts,
             "blank_pixels": str(blank_pixels),
             "bright_stars": bright_stars,
             "isotropy_penalty": isotropy_penalty,
@@ -1111,6 +1127,9 @@ def _continue_identity(name: str, member_dir: str, diversity: dict,
         identity["galaxy_flux_scale_prob"] = float(origin["galaxy_flux_scale_prob"])
     if origin.get("smooth_light_prob") and "smooth_light_prob" not in override:
         identity["smooth_light_prob"] = float(origin["smooth_light_prob"])
+    if "nisp_artefacts" not in override:
+        # Members from before the artefact knob continue without it.
+        identity["nisp_artefacts"] = str(origin.get("nisp_artefacts") or "off")
     if "blank_pixels" not in override:
         # A member trained before blank pixels existed has no entry: it
         # continues without them, whatever today's default.
@@ -1431,6 +1450,8 @@ def main() -> int:
             knobs += f" galaxy_flux_scale=p{s.galaxy_flux_scale_prob:g}"
         if s.smooth_light_prob:
             knobs += f" smooth_light=p{s.smooth_light_prob:g}"
+        if s.nisp_artefacts != "off":
+            knobs += f" nisp_artefacts={s.nisp_artefacts}"
         if s.forward_onthefly:
             knobs += f" blank_pixels={s.blank_pixels}"
             if s.bright_stars != "off":

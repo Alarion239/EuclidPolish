@@ -306,6 +306,14 @@ class Config:
     TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA = (0.3, 30.0)
     TRAIN_SMOOTH_LIGHT_COLOUR = (1.0, 0.105, 0.145, 0.146)
     TRAIN_SMOOTH_LIGHT_COLOUR_JITTER_MAG = 0.25
+    # Single-band NISP artefacts (live training only, off by default;
+    # sky/observation/nisp_artefacts.py). The viewer blanks every pixel above
+    # 5 sigma in one NISP band with nothing in the others (unmasked persistence
+    # arcs, cosmic-ray remnants) before the model sees it, 2026-12-10. "real"
+    # pastes such artefacts cut from 255 DR1 windows into the LR input at a real
+    # window's density (median 88 per Mpx), then applies that same mask; "mask"
+    # only masks; "off" does neither. The HR target is never touched.
+    TRAIN_NISP_ARTEFACTS = "off"
     # The brightest cores are blacked out far more often. In 172 real archive
     # offset fields (2026-09-14), sources up to ~6x our well were masked ~23%
     # of the time and sources brighter than that 6 times out of 7. A source's

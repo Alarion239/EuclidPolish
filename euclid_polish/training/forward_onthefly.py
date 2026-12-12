@@ -56,6 +56,7 @@ from euclid_polish.sky.observation.bright_stars import (
     load_off_field_prior,
     parse_bright_star_recipe,
 )
+from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
@@ -189,6 +190,7 @@ class OnTheFlyForward:
         galaxy_blur_fwhm_max_arcsec: float = Config.TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC,
         galaxy_flux_scale_prob: float = Config.TRAIN_GALAXY_FLUX_SCALE_PROB,
         smooth_light_prob: float = Config.TRAIN_SMOOTH_LIGHT_PROB,
+        nisp_artefacts_mode: str = Config.TRAIN_NISP_ARTEFACTS,
         blank_pixels: str | None = Config.TRAIN_BLANK_PIXELS,
         bright_star_far_field: bool = Config.TRAIN_BRIGHT_STAR_FAR_FIELD,
         nisp_psf_taper: bool = Config.TRAIN_NISP_PSF_TAPER,
@@ -210,6 +212,12 @@ class OnTheFlyForward:
         # Smooth extended light: a piece of a large smooth Sersic galaxy in
         # truth and input (training/smooth_light.py).
         self.smooth_light_prob = validate_smooth_light(smooth_light_prob)
+        # Single-band NISP artefacts in the LR input ("real": real DR1 stamps
+        # pasted, then the viewer's mask; "mask": the mask only), so the model
+        # is trained on the input the viewer gives it.
+        self.nisp_artefacts = nisp_artefacts.validate_mode(nisp_artefacts_mode)
+        self._artefact_library = (nisp_artefacts.load_library()
+                                  if self.nisp_artefacts == "real" else None)
         # Randomised noise texture (exposure count + white share per scene and
         # band, Config.NOISE_TEXTURE_JITTER_*): a member cannot fit one
         # texture, so real Euclid noise is not out of distribution.
@@ -354,6 +362,17 @@ class OnTheFlyForward:
                              scale=self.scale, colour=field_colour(field))
         return (field + extra).astype(np.float32, copy=False)
 
+    def _nisp_artefacts(self, lr: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+        """The LR input with real single-band NISP artefacts pasted in
+        (``"real"``) and the viewer's single-band artefact mask applied
+        (``"real"``, ``"mask"``), over the whole field; unchanged when off.
+        Draws from ``rng`` only for ``"real"``."""
+        if self.nisp_artefacts == "off":
+            return lr
+        if self._artefact_library is not None:
+            lr = self._artefact_library.inject(lr, rng)
+        return nisp_artefacts.mask_field(lr)[0]
+
     def crops(self, field: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         field = np.asarray(field, np.float32)
         if field.ndim != 3 or field.shape[-1] != len(Config.LR_INPUT_BAND_NAMES):
@@ -380,6 +399,7 @@ class OnTheFlyForward:
             hr_img, rng, star_hr_4ch=stars,
         )
         lr = np.asarray(lr_img.data, np.float32)      # (H/s, W/s, 4) w/ stars
+        lr = self._nisp_artefacts(lr, rng)
         # Target, trimmed exactly as process trimmed its HR output so LR/HR stay
         # block-aligned: starless = the original field, starfull = process's
         # (with-stars) HR.
