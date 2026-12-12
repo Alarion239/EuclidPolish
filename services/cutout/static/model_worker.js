@@ -128,6 +128,11 @@ async function load() {
 // (the "holes"); set to 0 (a blank) in the MODEL INPUT only, never in what the
 // page shows as Euclid. Returns a masked copy of e (4, n, n) band-major.
 const ART_SIGMA = 5, ART_OTHERS = 2, ART_GROW = 2, ART_STRIDE = 4;
+// Not flagged where another band is blank and that band's nearest non-blank pixels
+// (within 3, else 6, else 12 px: ART_RIM) have a median above ART_RIM_SIGMA: a
+// saturated star's core, blank in some bands and measured in others, ringed by its
+// bright wings.
+const ART_RIM = [3, 6, 12], ART_RIM_SIGMA = 10;
 const GAUSS1 = (() => {
   const k = []; let t = 0;
   for (let i = -4; i <= 4; i++) { const v = Math.exp(-0.5 * i * i); k.push(v); t += v; }
@@ -194,7 +199,22 @@ function artefactMask(e, n) {
       if (!(zb[p] > ART_SIGMA) || vb[p] === 0) continue;
       let o = -Infinity;
       for (let j = 0; j < 4; j++) if (j !== b && zs[j][p] > o) o = zs[j][p];
-      if (o < ART_OTHERS) { m[p] = 1; any = true; }
+      if (!(o < ART_OTHERS)) continue;
+      let star = false;
+      const y = (p / n) | 0, x = p - y * n;
+      for (let j = 0; j < 4 && !star; j++) {
+        if (j === b || v[j * hw + p] !== 0) continue;
+        let rim = [];
+        for (const r of ART_RIM) {                      // the nearest measured ring
+          rim = [];
+          for (let yy = Math.max(y - r, 0); yy <= Math.min(y + r, n - 1); yy++)
+            for (let xx = Math.max(x - r, 0); xx <= Math.min(x + r, n - 1); xx++)
+              if (v[j * hw + yy * n + xx] !== 0) rim.push(z[j][yy * n + xx]);
+          if (rim.length) break;
+        }
+        if (rim.length && median(Float64Array.from(rim)) > ART_RIM_SIGMA) star = true;
+      }
+      if (!star) { m[p] = 1; any = true; }
     }
     if (!any) continue;
     for (let g = 0; g < ART_GROW; g++) {

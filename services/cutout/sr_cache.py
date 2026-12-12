@@ -72,9 +72,10 @@ CLAIM_S = 120                           # an older claim is a worker that died m
 # "holes"). Grown by ARTEFACT_GROW px (4-connected) and set to 0, i.e. a blank,
 # in the MODEL INPUT only: the Euclid side still shows the data as it is.
 ARTEFACT_SIGMA, ARTEFACT_OTHERS, ARTEFACT_GROW = 5.0, 2.0, 2
+ARTEFACT_RIM, ARTEFACT_RIM_SIGMA = (3, 6, 12), 10.0   # star cores: see artefact_cores
 ARTEFACT_STRIDE = 4                     # noise from every 4th non-zero pixel (speed in the browser)
 # Part of the model id: SRs cached for another model input are never served for this one.
-INPUT_VERSION = b"input:artefact-mask-1"
+INPUT_VERSION = b"input:artefact-mask-2"
 _GAUSS1 = np.exp(-0.5 * np.arange(-4, 5) ** 2)
 _GAUSS1 /= _GAUSS1.sum()                # scipy.ndimage.gaussian_filter(sigma=1): radius 4
 
@@ -109,7 +110,13 @@ def single_band_artefacts(electrons: np.ndarray) -> np.ndarray:
     """(4, n, n) electrons, band-major → bool (4, n, n): single-band NISP artefact
     pixels (see ARTEFACT_SIGMA). Noise per band = 1.4826 × MAD of every
     ARTEFACT_STRIDE-th of its non-zero, finite pixels in raster order (blanks are
-    exact zeros); nothing is flagged in a band with fewer than 100 such pixels."""
+    exact zeros); nothing is flagged in a band with fewer than 100 such pixels.
+    A pixel where another band is blank (0) is NOT flagged when that band's
+    nearest non-blank pixels (within 3, else 6, else 12 px: ARTEFACT_RIM) have a
+    median above ARTEFACT_RIM_SIGMA:
+    a saturated star's core, blank in some bands and still measured in others,
+    ringed by its bright wings. Persistence blanks sit in sky, so the arcs beside
+    them stay flagged."""
     e = np.nan_to_num(np.asarray(electrons, np.float64), nan=0.0, posinf=0.0, neginf=0.0)
     good = e != 0
     out = np.zeros(e.shape, bool)
@@ -127,6 +134,19 @@ def single_band_artefacts(electrons: np.ndarray) -> np.ndarray:
     for b in (1, 2, 3):
         others = np.max(zs[[j for j in range(4) if j != b]], axis=0)
         m = (z[b] > ARTEFACT_SIGMA) & (others < ARTEFACT_OTHERS) & good[b]
+        for y, x in zip(*np.nonzero(m)):
+            for j in range(4):
+                if j == b or good[j, y, x]:
+                    continue
+                for r in ARTEFACT_RIM:                  # the nearest measured ring
+                    y0, y1 = max(y - r, 0), y + r + 1
+                    x0, x1 = max(x - r, 0), x + r + 1
+                    rim = z[j, y0:y1, x0:x1][good[j, y0:y1, x0:x1]]
+                    if rim.size:
+                        break
+                if rim.size and np.median(rim) > ARTEFACT_RIM_SIGMA:
+                    m[y, x] = False
+                    break
         for _ in range(ARTEFACT_GROW):
             m = _grow4(m)
         out[b] = m & good[b]
