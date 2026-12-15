@@ -11,7 +11,7 @@
 // (channel k·4 + band). Output (1, 2H, 2W, 4): electrons per 0.05″ pixel.
 
 import { parseQuery, normName, findObject, indexObjects, suggest, fovFor, fovForType, sesame } from "./search.js";
-import { headerCards, cutoutHeader, card, textCards, fitsFile, zipParts } from "./fits.js";
+import { headerCards, cutoutHeader, card, textCards, fitsFile, multiExtensionFile, zipParts } from "./fits.js";
 
 const B = 256;                 // block side, LR pixels
 const M = 32;                  // fetch margin, LR pixels
@@ -1481,11 +1481,12 @@ const REGION_HOLD = 100;       // a touch and hold without a drag: 10″ × 10�
 const BAND_KEYS = ["VIS", "Y_E", "J_E", "H_E"];
 const MODEL_TAG = `M${MODEL_FILE.match(/m(\d+)/)[1]}`;
 const region = { drag: null, label: null, job: null, seq: 0, note: "", error: false, pending: new Map(),
-                 image: "both", bands: "all", dragged: 0 };
+                 image: "both", bands: "all", format: "fits", dragged: 0 };
 try {
   const saved = JSON.parse(localStorage.getItem("polish.fits") || "{}");
   if (["polish", "euclid", "both"].includes(saved.image)) region.image = saved.image;
   if (["all", ...BAND_KEYS].includes(saved.bands)) region.bands = saved.bands;
+  if (["fits", "zip"].includes(saved.format)) region.format = saved.format;
 } catch { /* storage off */ }
 
 const arcsecPerPx = () => (state.tile ? Math.hypot(state.tile.wcs.CD1_1, state.tile.wcs.CD2_1) * 3600 : 0.1);
@@ -1638,10 +1639,10 @@ function drawRegion() {
 const fmtBytes = (n) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`);
 function regionFiles() {
   const r = state.region, nb = region.bands === "all" ? 4 : 1;
-  const fileBytes = (w, h) => 2880 * 4 + Math.ceil((4 * w * h) / 2880) * 2880;   // header ≈ 4 blocks
+  const fileBytes = (w, h) => 2880 * 2 + Math.ceil((4 * w * h) / 2880) * 2880;   // a MER header and ours: 2 blocks
   const kinds = region.image === "both" ? [1, 2] : region.image === "euclid" ? [1] : [2];
   const n = nb * kinds.length;
-  return { n, bytes: nb * kinds.reduce((sum, s) => sum + fileBytes(s * r.w, s * r.h), 0) };
+  return { n, bytes: nb * kinds.reduce((sum, s) => sum + fileBytes(s * r.w, s * r.h), 0) + (n > 1 && region.format === "fits" ? 2880 : 0) };
 }
 
 function renderRegionCard() {
@@ -1660,10 +1661,13 @@ function renderRegionCard() {
   syncSeg("region-image", "image", region.image);
   syncSeg("region-bands", "bands", region.bands);
   const save = $("region-save"), job = region.job, f = regionFiles();
+  syncSeg("region-format", "format", region.format);
+  for (const b of $("region-format").querySelectorAll("button")) b.disabled = f.n === 1;   // one image: one plain file either way
   save.disabled = !!job;
   save.textContent = job ? job.label : "Save FITS";
   const note = $("region-note");
-  note.textContent = job ? "" : region.note || (f.n === 1 ? `1 file, ${fmtBytes(f.bytes)}` : `${f.n} files in a zip, ${fmtBytes(f.bytes)}`);
+  note.textContent = job ? "" : region.note || (f.n === 1 ? `1 file, ${fmtBytes(f.bytes)}`
+    : region.format === "fits" ? `1 file with ${f.n} images, ${fmtBytes(f.bytes)}` : `${f.n} files in a zip, ${fmtBytes(f.bytes)}`);
   note.classList.toggle("err", !!region.error && !job);
 }
 
@@ -1692,6 +1696,10 @@ function bindRegion() {
     const b = e.target.closest("[data-bands]");
     if (b) { region.bands = b.dataset.bands; saveFitsPrefs(); renderRegionCard(); }
   });
+  $("region-format").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-format]");
+    if (b && !b.disabled) { region.format = b.dataset.format; saveFitsPrefs(); renderRegionCard(); }
+  });
   $("region-save").addEventListener("click", () => saveRegion());
   $("region-close").addEventListener("click", clearRegion);
   // Presses on the card stay on the card (no pan, no pin drop, no sheet close).
@@ -1704,7 +1712,7 @@ function bindRegion() {
   PHONE.addEventListener("change", hint);
 }
 function saveFitsPrefs() {
-  try { localStorage.setItem("polish.fits", JSON.stringify({ image: region.image, bands: region.bands })); } catch { /* storage off */ }
+  try { localStorage.setItem("polish.fits", JSON.stringify({ image: region.image, bands: region.bands, format: region.format })); } catch { /* storage off */ }
 }
 
 // ── saving ──
@@ -1773,6 +1781,27 @@ function cutoutCards(file, r, scale, polish) {
   return out;
 }
 
+// The primary HDU of a combined file: where the cut is, what each extension holds.
+function primaryCards(tile, r, ra, dec, images, info, heads) {
+  const first = heads[0].cards, copy = (k) => first.find((c) => c.slice(0, 8).trimEnd() === k);
+  const out = [card("NEXTEND", images.length, "number of image extensions"),
+    card("TILEID", Number(tile.id), "Euclid MER tile"),
+    ...["DATASETR", "EQUINOX", "RADESYS"].map(copy).filter(Boolean),
+    card("RA_CTR", +ra.toFixed(7), "[deg] right ascension of the cutout centre"),
+    card("DEC_CTR", +dec.toFixed(7), "[deg] declination of the cutout centre"),
+    card("CUTX0", r.x0 + 1, "mosaic column of the cutout's first pixel (1-based)"),
+    card("CUTY0", r.y0 + 1, "mosaic row of the cutout's first pixel (1-based)"),
+    card("CUTNX", r.w, "cutout width, mosaic pixels"),
+    card("CUTNY", r.h, "cutout height, mosaic pixels")];
+  if (info) out.push(card("SRMODEL", MODEL_NAME, "POLISH super-resolution model"));
+  out.push(...textCards("COMMENT", "Euclid MER mosaic cutouts" + (info ? " and their POLISH super-resolution" : "") +
+             ", one band image per extension (EXTNAME). Each extension's header is its mosaic file's own, cut to the " +
+             "region, so its WCS, MAGZERO and BUNIT apply as in the mosaic."),
+           ...textCards("COMMENT", `Extensions: ${images.map((im) => im.extname).join(", ")}.`),
+           ...textCards("HISTORY", `Made at https://www.euclidpolish.app on ${new Date().toISOString().slice(0, 19)} UTC.`));
+  return out;
+}
+
 async function saveRegion() {
   if (!state.region || !state.tile || region.job) return;
   const r = { ...state.region }, tile = state.tile, id = ++region.seq;
@@ -1807,31 +1836,35 @@ async function saveRegion() {
     }
     if (!live()) return;
     setJob("Writing");
-    const files = [];
+    // Every image: Euclid's bands, then POLISH's, each with its cutout header.
+    const images = [];
     const stem = (file) => file.replace(/\.fits$/i, "");
-    bandIdx.forEach((c, k) => {
-      const { cards, file } = heads[k];
-      if (euclid) {
-        const hdr = cutoutHeader(cards, { ...r, scale: 1, extra: cutoutCards(file, r, 1) });
-        files.push({ name: `${stem(file)}_CUTOUT_x${r.x0 + 1}_y${r.y0 + 1}_${r.w}x${r.h}.fits`,
-                     bytes: fitsFile(hdr, euclid[k]) });
-      }
-      if (polish) {
-        const s = SCALE, info = { fromServer: polish.fromServer, blocks: polish.total };
-        const hdr = cutoutHeader(cards, { ...r, scale: s, extra: cutoutCards(file, r, s, info) });
-        files.push({ name: `${stem(file).replace(/^EUC_MER_/, `POLISH-${MODEL_TAG}_`)}_CUTOUT_x${r.x0 + 1}_y${r.y0 + 1}_${s * r.w}x${s * r.h}.fits`,
-                     bytes: fitsFile(hdr, polish.bands[k]) });
-      }
-    });
-    if (files.length === 1) download(new Blob([files[0].bytes], { type: "application/fits" }), files[0].name);
-    else {
-      const [ra, dec] = viewToSky(tile.wcs, r.x0 + r.w / 2, r.y0 + r.h / 2);
-      const where = `${ra.toFixed(5)}${dec < 0 ? "-" : "+"}${Math.abs(dec).toFixed(5)}`;
-      download(new Blob(zipParts(files), { type: "application/zip" }),
-               `POLISH_TILE${tile.id}_${where}_${fmtArcsec(r.w)}x${fmtArcsec(r.h)}arcsec.zip`);
+    const info = polish && { fromServer: polish.fromServer, blocks: polish.total };
+    for (const [kind, s, data] of [["EUCLID", 1, euclid], ["POLISH", SCALE, polish && polish.bands]]) {
+      if (!data) continue;
+      bandIdx.forEach((c, k) => {
+        const { cards, file } = heads[k];
+        const prefix = s === 1 ? stem(file) : stem(file).replace(/^EUC_MER_/, `POLISH-${MODEL_TAG}_`);
+        images.push({ extname: `${kind}_${BAND_KEYS[c].replace("_E", "")}`, data: data[k],
+                      cards: cutoutHeader(cards, { ...r, scale: s, extra: cutoutCards(file, r, s, info) }),
+                      name: `${prefix}_CUTOUT_x${r.x0 + 1}_y${r.y0 + 1}_${s * r.w}x${s * r.h}.fits` });
+      });
+    }
+    const [ra, dec] = viewToSky(tile.wcs, r.x0 + r.w / 2, r.y0 + r.h / 2);
+    const base = `POLISH_TILE${tile.id}_${ra.toFixed(5)}${dec < 0 ? "-" : "+"}${Math.abs(dec).toFixed(5)}_${fmtArcsec(r.w)}x${fmtArcsec(r.h)}arcsec`;
+    if (images.length === 1) {
+      download(new Blob([fitsFile(images[0].cards, images[0].data)], { type: "application/fits" }), images[0].name);
+      region.note = "Saved 1 file";
+    } else if (region.format === "fits") {
+      const bytes = multiExtensionFile(primaryCards(tile, r, ra, dec, images, info, heads), images);
+      download(new Blob([bytes], { type: "application/fits" }), `${base}.fits`);
+      region.note = `Saved 1 file with ${images.length} images`;
+    } else {
+      const files = images.map((im) => ({ name: im.name, bytes: fitsFile(im.cards, im.data) }));
+      download(new Blob(zipParts(files), { type: "application/zip" }), `${base}.zip`);
+      region.note = `Saved ${files.length} files`;
     }
     region.job = null;
-    region.note = files.length === 1 ? "Saved 1 file" : `Saved ${files.length} files`;
   } catch (e) {
     if (!live()) return;
     console.error("FITS export:", e);

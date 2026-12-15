@@ -86,8 +86,11 @@ drag on the POLISH view (on a phone: touch and hold, then drag; a hold alone sel
 10″ × 10″) selects a rectangle of whole Euclid pixels, at most 1024 per side (the
 cutout limit). Its handles resize it, its size label moves it, and its card takes a size
 in arcseconds (the centre stays). *Save FITS* writes, per chosen band (all four or one),
-Euclid's cutout and/or POLISH's, one file each (several go in a stored zip), in the format
-of the MER mosaics IRSA serves: one primary HDU, float32 in ADU/s, and the band file's own
+Euclid's cutout and/or POLISH's. Several images go either into one multi-extension FITS
+(the default: an empty primary HDU with the cut's centre, tile and model, then one IMAGE
+extension per image, EXTNAME `EUCLID_VIS` … `POLISH_H`) or into a stored zip of
+single-image files (the File choice, kept in localStorage with the others). Each image is
+in the format of the MER mosaics IRSA serves: one primary HDU, float32 in ADU/s, and the band file's own
 header card for card (from `/v1/header`), with NAXIS and CRPIX changed for the cut and,
 on POLISH's 2× grid, CD halved and CRPIX = 2·(CRPIX − x0) − ½. Euclid's pixels are the
 archive's bytes (from `/v1/cutout`); POLISH's are the model's output for every block the

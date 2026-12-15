@@ -83,6 +83,20 @@ def test_cutouts_read_back_with_the_mosaic_wcs(tmp_path):
         ref = wm.all_pix2world((k_cols.ravel() + 0.5) / 2 - 0.5 + X0, (k_rows.ravel() + 0.5) / 2 - 0.5 + Y0, 0)
         assert np.max(np.abs(np.array(sky) - np.array(ref))) * 3.6e6 < 1e-3
 
+    # One file: an empty primary HDU, then each image as an extension whose header and
+    # data are those of its single-image file.
+    with fits.open(tmp_path / "combined.fits") as hdul, \
+            fits.open(tmp_path / "euclid.fits") as e, fits.open(tmp_path / "polish.fits") as p:
+        hdul.verify("exception")
+        assert [h.name for h in hdul] == ["PRIMARY", "EUCLID_VIS", "POLISH_VIS"]
+        assert hdul[0].data is None and hdul[0].header["NEXTEND"] == 2
+        for ext, single in ((hdul[1], e[0]), (hdul[2], p[0])):
+            assert ext.header["XTENSION"] == "IMAGE"
+            np.testing.assert_array_equal(ext.data, single.data)
+            assert WCS(ext.header).to_header() == WCS(single.header).to_header()
+            for key in ("MAGZERO", "PPOID", "BUNIT", "CUTX0"):
+                assert ext.header[key] == single.header[key], key
+
     with zipfile.ZipFile(tmp_path / "both.zip") as z:
         assert z.testzip() is None                         # every CRC matches
         assert z.namelist() == ["euclid.fits", "polish.fits"]

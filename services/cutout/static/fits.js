@@ -135,11 +135,13 @@ export function cutoutHeader(mosaicCards, { x0, y0, w, h, scale = 1, extra = [] 
   return out.concat(extra);
 }
 
-// The FITS file: header padded with spaces to 2880 bytes, then the (h, w) float32
-// image big-endian, row 0 first (FITS row 1: the image's bottom, south), padded with zeros.
+// One HDU: header padded with spaces to 2880 bytes, then the (h, w) float32 image
+// big-endian, row 0 first (FITS row 1: the image's bottom, south), padded with zeros.
+// A header with NAXIS = 0 (an empty primary HDU) has no data.
 export function fitsFile(cards, data) {
-  const w = cardNumber(cards, "NAXIS1"), h = cardNumber(cards, "NAXIS2");
-  if (data.length !== w * h) throw new Error(`image has ${data.length} values, header says ${w}×${h}`);
+  const empty = cardNumber(cards, "NAXIS") === 0;
+  const w = empty ? 0 : cardNumber(cards, "NAXIS1"), h = empty ? 0 : cardNumber(cards, "NAXIS2");
+  if ((empty ? 0 : data.length) !== w * h) throw new Error(`image has ${data.length} values, header says ${w}×${h}`);
   const bad = cards.find((c) => c.length !== CARD);
   if (bad !== undefined) throw new Error(`FITS card not 80 characters: ${bad}`);
   const head = cards.join("") + "END".padEnd(CARD);
@@ -152,6 +154,38 @@ export function fitsFile(cards, data) {
   const dv = new DataView(buf, headLen);
   for (let i = 0; i < data.length; i++) dv.setFloat32(4 * i, data[i], false);
   return bytes;
+}
+
+// ───────────────────── several images in one file (multi-extension) ─────────────────────
+// An empty primary HDU (`primaryCards` after its mandatory cards), then one IMAGE
+// extension per image. An extension's header is its cutout header as it would stand
+// alone (the mosaic's cards, cut), with SIMPLE turned into XTENSION = 'IMAGE', PCOUNT
+// and GCOUNT after the axes, and EXTNAME naming it: astropy, DS9 and the like read it
+// as they read the mosaic.
+
+export function extensionHeader(cutoutCards, extname) {
+  if (keyOf(cutoutCards[0]) !== "SIMPLE") throw new Error("a cutout header starts with SIMPLE");
+  const out = [card("XTENSION", "IMAGE", "Image extension")];
+  for (const c of cutoutCards.slice(1)) {
+    const k = keyOf(c);
+    if (k === "EXTEND" || k === "PCOUNT" || k === "GCOUNT" || k === "EXTNAME") continue;
+    out.push(c);
+    if (k === "NAXIS2") out.push(card("PCOUNT", 0, "number of parameters"), card("GCOUNT", 1, "number of groups"),
+                                  card("EXTNAME", extname, "extension name"));
+  }
+  return out;
+}
+
+// images: [{extname, cards (a cutout header), data}] → the file's bytes.
+export function multiExtensionFile(primaryCards, images) {
+  const primary = [card("SIMPLE", true, "conforms to FITS standard"), card("BITPIX", 8, "array data type"),
+                   card("NAXIS", 0, "no data in the primary HDU"), card("EXTEND", true, "extensions follow"),
+                   ...primaryCards];
+  const parts = [fitsFile(primary, []), ...images.map((im) => fitsFile(extensionHeader(im.cards, im.extname), im.data))];
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
 }
 
 // ─────────────────────────── a zip of several files (stored) ───────────────────────────

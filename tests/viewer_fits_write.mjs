@@ -3,9 +3,9 @@
 //   node viewer_fits_write.mjs <mosaic header text> <out dir> <x0> <y0> <w> <h>
 // Euclid: pixel value = 1000·row + col of the mosaic (0-based). POLISH (2×): each
 // mosaic pixel's value / 4 in its four POLISH pixels, so 2×2 sums give it back.
-// Also a stored zip of both.
+// Also a stored zip of both, and one multi-extension file of both.
 import { readFileSync, writeFileSync } from "node:fs";
-import { headerCards, cutoutHeader, card, textCards, fitsFile, zipParts } from "../services/cutout/static/fits.js";
+import { headerCards, cutoutHeader, card, textCards, fitsFile, multiExtensionFile, zipParts } from "../services/cutout/static/fits.js";
 
 const [headerPath, out, ...nums] = process.argv.slice(2);
 const [x0, y0, w, h] = nums.map(Number);
@@ -28,6 +28,10 @@ const files = [
 ];
 for (const f of files) writeFileSync(`${out}/${f.name}`, f.bytes);
 writeFileSync(`${out}/both.zip`, Buffer.concat(zipParts(files).map((p) => Buffer.from(p))));
+writeFileSync(`${out}/combined.fits`, multiExtensionFile([card("NEXTEND", 2, "number of image extensions")], [
+  { extname: "EUCLID_VIS", cards: cutoutHeader(cards, { x0, y0, w, h, extra: extra(1) }), data: euclid },
+  { extname: "POLISH_VIS", cards: cutoutHeader(cards, { x0, y0, w, h, scale: 2, extra: extra(2) }), data: polish },
+]));
 let threw = false;
 try { fitsFile(cutoutHeader(cards, { x0, y0, w, h, scale: 2 }), euclid); } catch { threw = true; }
 if (!threw) throw new Error("fitsFile took an image of the wrong size");
