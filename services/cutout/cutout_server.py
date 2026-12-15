@@ -21,6 +21,9 @@ Every data endpoint takes ``release=q1|dr1`` (default ``q1``).
 ``GET /v1/tile/{tile}``
     The four band files of a MER tile with their image size, ``MAGZERO``,
     ADU/s → electrons factor and WCS.
+``GET /v1/header?tile=…&band=VIS|Y_E|J_E|H_E``
+    The primary FITS header of the band file the cutouts of ``tile`` come from,
+    verbatim through its ``END`` card (the viewer's FITS export copies it).
 ``GET /v1/cutout?tile=…&x0=…&y0=…&w=…&h=…``  (or ``size=`` for a square)
     The ``w×h`` pixel window starting at 0-based column ``x0`` and row
     ``y0`` of the tile, in all four bands (VIS, Y_E, J_E, H_E), as the
@@ -574,6 +577,26 @@ def decode_frame_meta(body: bytes) -> dict:
     return json.loads(body[8:8 + n])
 
 
+async def fits_header(request: web.Request) -> web.Response:
+    """The primary header of the band file a tile's cutouts come from, as the
+    archive has it (80-character cards through ``END``, no padding): the viewer
+    writes its FITS cutouts with it, so they carry Euclid's own keywords."""
+    release = _release_param(request)
+    tile = _tile_param(request.query.get("tile", ""))
+    band = request.query.get("band", "")
+    if band not in {b for b, _, _ in BANDS}:
+        raise web.HTTPBadRequest(text=f"band must be one of {', '.join(b for b, _, _ in BANDS)}")
+    image = (await _tile_images(request, release, tile))[band]
+    try:
+        raw = await request.app[BUCKETS][release].read(image.key, 0, image.data_offset)
+    except (TimeoutError, UpstreamError, aiohttp.ClientError) as exc:
+        raise web.HTTPBadGateway(text=f"bucket error: {exc}") from None
+    end = next(i for i in range(0, len(raw), CARD) if raw[i:i + 8] == b"END     ")
+    return web.Response(body=raw[:end + CARD], content_type="text/plain", charset="ascii",
+                        headers={"Cache-Control": "public, max-age=86400",
+                                 "X-Euclid-File": image.key.rsplit("/", 1)[-1]})
+
+
 async def sr_block(request: web.Request) -> web.Response:
     cache = request.app[SR_CACHE]
     no_store = {"Cache-Control": "no-store"}
@@ -634,7 +657,7 @@ def cors_middleware(origins: list[str]):
             headers["Access-Control-Allow-Origin"] = origin
             headers["Vary"] = "Origin"
         headers["Access-Control-Allow-Methods"] = "GET, OPTIONS"
-        headers["Access-Control-Expose-Headers"] = "Server-Timing"
+        headers["Access-Control-Expose-Headers"] = "Server-Timing, X-Euclid-File"
 
     @web.middleware
     async def middleware(request: web.Request, handler):
@@ -689,6 +712,7 @@ def create_app(bucket_url: str | None = None, *, origins: list[str] | None = Non
     app.router.add_get("/v1/tiles", tile_index)
     app.router.add_get("/v1/tile/{tile}", tile_info)
     app.router.add_get("/v1/cutout", cutout)
+    app.router.add_get("/v1/header", fits_header)
     app.router.add_get("/v1/sr", sr_block)
     app.router.add_get("/v1/sr/info", sr_info)
     if STATIC_DIR.is_dir():

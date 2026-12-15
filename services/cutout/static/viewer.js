@@ -11,6 +11,7 @@
 // (channel k·4 + band). Output (1, 2H, 2W, 4): electrons per 0.05″ pixel.
 
 import { parseQuery, normName, findObject, indexObjects, suggest, fovFor, fovForType, sesame } from "./search.js";
+import { headerCards, cutoutHeader, card, textCards, fitsFile, zipParts } from "./fits.js";
 
 const B = 256;                 // block side, LR pixels
 const M = 32;                  // fetch margin, LR pixels
@@ -86,6 +87,7 @@ const MAX_VISIBLE = 64;
 // The one model the page runs (scripts/export_onnx.py): member_291 @1M (smooth extended
 // light augmentation, p 0.2; 2.5-3x fewer disk holes than its control, same quality).
 const MODEL_FILE = "static/m291.onnx";
+const MODEL_NAME = "member_291 @1M";           // as the FITS export names it
 const SELFTEST_FILE = "static/selftest.bin";
 const D2R = Math.PI / 180;
 // Blink mode: Euclid and POLISH alternate in place every BLINK_MS.
@@ -117,6 +119,7 @@ const state = {
   autoWhite: true,       // the white level follows the data in view (until the slider is moved)
   blinkSr: false,        // blink mode: POLISH is the image shown now
   pin: null,             // right-clicked pixel: {x, y} (its centre, view coords), size (view px), kind
+  region: null,          // selected region (right drag): {x0, y0, w, h}, whole Euclid pixels of the tile
 };
 const blocks = new Map();      // key → {key, tile, i, j, state, fromServer, bmp: {lr, sr}, used}
 const map = { A: null, al: null, survey: null, outlines: null, mocs: [], euclid: null, lines: {}, shown: {},
@@ -264,7 +267,7 @@ async function openTile(id) {
   const info = await resp.json();
   const vis = info.bands[0];
   srLatched = false;                              // a new tile: POLISH is not ready on it yet
-  clearPin(); clearSed();                          // both are in the old tile's pixel frame
+  clearPin(); clearRegion();                       // both are in the old tile's pixel frame
   state.tile = { id, key, release: state.release, dataset: info.dataset, deep: !!info.deep,
                  width: vis.width, height: vis.height,
                  wcs: vis.wcs, bands: info.bands };
@@ -292,7 +295,7 @@ let exitFade = 0;
 function setView(view) {
   document.body.classList.remove("booting");
   if (view !== state.view) {
-    clearPin(); clearSed();
+    clearPin(); clearRegion();
     if (view === "map" && state.view === "detail" && FADE_MS) {
       exitFade = performance.now() + FADE_MS + 10;
       setTimeout(() => { if (state.view === "map") ctx.clearRect(0, 0, canvas.width, canvas.height); }, FADE_MS + 10);
@@ -1031,15 +1034,14 @@ worker.onmessage = (ev) => {
       if (state.view === "detail" && !canvas.classList.contains("dragging")) retileIfNeeded().catch((e) => setStatus(String(e), true));
     }
     if (m.state === "done" && m.ms) { modelMs.push(m.ms); if (modelMs.length > 20) modelMs.shift(); }
-    if (m.state === "lr" || m.state === "done") sedBlocksChanged();
     if (isVisible(blk)) schedule();
   } else if (m.type === "model") {
     modelReady = true; providerName = m.provider; deviceNote = m.deviceNote;
     schedule();
   } else if (m.type === "status") {
     setStatus(m.text, true);
-  } else if (m.type === "sed") {
-    onSed(m);
+  } else if (m.type === "export") {
+    onExport(m);
   } else if (m.type === "levels") {
     // The 99.9th percentile, but at most 100σ above the sky: on a sparse field a few
     // bright stars would otherwise set it and leave the faint galaxies black. Not
@@ -1230,7 +1232,7 @@ function draw() {
   updateTags(kind, line, under || !anyImage);
   syncPeek();
   if (state.pin) drawPin();
-  if (sed.shown && sed.shown.x != null) drawAperture();
+  if (state.region) drawRegion();
   updateOrient();
   updateStatus(visible);
   // The gesture hint once the image is there (blink: once there is something to blink).
@@ -1378,7 +1380,10 @@ function updateStatus(visible) {
 function bindPin() {
   canvas.addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    if (e.pointerType === "touch") return;             // phones pin with a touch and hold
+    if (e.pointerType === "touch") return;             // phones: a touch and hold selects a region
+    // A right drag selects a region; only a right click (no drag) pins. (Windows sends
+    // this event after the button comes up, macOS and Linux when it goes down.)
+    if ((region.drag && region.drag.moved) || performance.now() - region.dragged < 400) return;
     pinAt(e.clientX - layout.left, e.clientY - layout.top);
   });
   const m = $("map");
@@ -1405,7 +1410,7 @@ function bindPin() {
   });
   $("pin").addEventListener("pointerdown", (e) => e.stopPropagation());
 }
-// Pin the pixel at canvas point (sx, sy), and measure the source there.
+// Pin the pixel at canvas point (sx, sy).
 function pinAt(sx, sy) {
   if (!state.tile) return;
   const [x, y] = fromScreen(sx, sy);
@@ -1415,7 +1420,6 @@ function pinAt(sx, sy) {
   const [ra, dec] = viewToSky(state.tile.wcs, px, py);
   state.pin = { x: px, y: py, size, kind };
   showPin(ra, dec, kind === "lr" ? "Euclid pixel" : "POLISH pixel");
-  requestSed(x, y);
   schedule();
 }
 function showPin(ra, dec, kind) {
@@ -1448,7 +1452,6 @@ function placePin() {
 function clearPin() {
   if (!state.pin) return;
   state.pin = null;
-  clearSed();
   $("pin").hidden = true;
   $("pin-dot").hidden = true;
   schedule();
@@ -1465,147 +1468,379 @@ function drawPin() {
   placePin();
 }
 
-// ─────────────────────── bottom left: the spectrum of a source ───────────────────────
-// The source pinned with a right click (phones: touch and hold), as the pixel's
-// coordinates are, and only then: its VIS, Y, J and H magnitudes in one
-// aperture, Euclid's with error bars and POLISH's measured the same way (sed.js in the
-// worker). The aperture is drawn on the image. Pinned, it stays until the pin goes.
-const SED_BANDS = [
-  { name: "VIS", label: "VIS", lo: 0.53, hi: 0.92, p: 0.715 },     // µm: filter range and pivot
-  { name: "Y_E", label: "Y", lo: 0.95, hi: 1.212, p: 1.081 },
-  { name: "J_E", label: "J", lo: 1.168, hi: 1.567, p: 1.367 },
-  { name: "H_E", label: "H", lo: 1.522, hi: 2.021, p: 1.771 },
-];
-const sed = { id: 0, want: null, shown: null, retry: 0 };
+// ──────────────────────── a region, saved as FITS (right drag) ────────────────────────
+// Right-drag on the image (phones: touch and hold, then drag) selects a rectangle of
+// whole Euclid pixels. Its card (bottom left) shows the size and takes a new one, and
+// saves the region as FITS in the format of Euclid's own MER mosaics (fits.js): Euclid's
+// pixels exactly as the archive has them, and POLISH's on its 2× finer grid, each with
+// its band file's header. On the image, the handles resize it and its size label moves it.
 
-function requestSed(x, y) {
-  if (!state.tile || state.view !== "detail") return;
-  sed.want = { id: ++sed.id, x, y, tile: state.tile.key };
-  worker.postMessage({ type: "sed", id: sed.id, release: state.tile.release, tileId: state.tile.id, x, y });
-  $("sed").classList.add("stale");
+const REGION_MAX = 1024;       // Euclid pixels per side: the server's cutout limit
+const REGION_MIN = 2;
+const REGION_HOLD = 100;       // a touch and hold without a drag: 10″ × 10″ around the point
+const BAND_KEYS = ["VIS", "Y_E", "J_E", "H_E"];
+const MODEL_TAG = `M${MODEL_FILE.match(/m(\d+)/)[1]}`;
+const region = { drag: null, label: null, job: null, seq: 0, note: "", error: false, pending: new Map(),
+                 image: "both", bands: "all", dragged: 0 };
+try {
+  const saved = JSON.parse(localStorage.getItem("polish.fits") || "{}");
+  if (["polish", "euclid", "both"].includes(saved.image)) region.image = saved.image;
+  if (["all", ...BAND_KEYS].includes(saved.bands)) region.bands = saved.bands;
+} catch { /* storage off */ }
+
+const arcsecPerPx = () => (state.tile ? Math.hypot(state.tile.wcs.CD1_1, state.tile.wcs.CD2_1) * 3600 : 0.1);
+const fmtArcsec = (px) => (px * arcsecPerPx()).toFixed(1);
+
+// The region from edges in view coordinates (x0 < x1, y0 < y1), whole pixels inside the
+// tile, at least REGION_MIN and at most REGION_MAX per side. `keep` says which edge
+// stays when a side is too long or short: "lo" (x0/y0), "hi", or "mid".
+function fitRegion(x0, x1, y0, y1, keepX = "lo", keepY = "lo") {
+  const t = state.tile;
+  const axis = (a, b, size, keep) => {
+    a = Math.round(a); b = Math.round(b);
+    let n = Math.max(REGION_MIN, Math.min(REGION_MAX, b - a, size));
+    if (b - a !== n) {
+      if (keep === "lo") b = a + n;
+      else if (keep === "hi") a = b - n;
+      else { const c = (a + b) / 2; a = Math.round(c - n / 2); b = a + n; }
+    }
+    if (a < 0) { b -= a; a = 0; }
+    if (b > size) { a -= b - size; b = size; }
+    n = b - a;
+    return [Math.max(0, a), n];
+  };
+  const [rx, w] = axis(x0, x1, t.width, keepX), [ry, h] = axis(y0, y1, t.height, keepY);
+  return { x0: rx, y0: ry, w, h };
 }
-function onSed(m) {
-  const w = sed.want;
-  if (!w || m.id !== w.id || !state.tile || state.tile.key !== w.tile) return;
-  $("sed").classList.remove("stale");
-  if (m.error) { console.error("spectrum:", m.error); return; }
-  if (m.missing) return;                           // its blocks are not here yet: sedBlocksChanged asks again
-  sed.shown = m;
-  renderSed();
+
+function setRegion(r) {
+  if (!state.tile) return;
+  state.region = r;
+  if (!region.job) { region.note = ""; region.error = false; }
+  renderRegionCard();
   schedule();
 }
-// Blocks arrived (Euclid) or were super-resolved (POLISH): measure again what lacked them.
-function sedBlocksChanged() {
-  const w = sed.want;
-  if (!w || (sed.shown && sed.shown.id === w.id && sed.shown.polish)) return;
-  clearTimeout(sed.retry);
-  sed.retry = setTimeout(() => { if (sed.want === w) requestSed(w.x, w.y); }, 300);
-}
-function clearSed() {
-  const had = sed.shown || sed.want;
-  sed.want = null; sed.shown = null;
-  if (!had) return;
-  renderSed();
+
+function clearRegion() {
+  if (region.job) cancelExport();
+  region.drag = null;
+  if (!state.region) return;
+  state.region = null;
+  region.note = ""; region.error = false;
+  renderRegionCard();
   schedule();
 }
 
-function drawAperture() {
-  const s = sed.shown, [sx, sy] = toScreen(s.x, s.y), r = s.radius / 0.1 / lrPerScreenPx();
-  if (r < 3) return;
+// The region on screen: left, top, right, bottom (north up: its top is y0 + h).
+function regionScreen() {
+  const r = state.region, [l, t] = toScreen(r.x0, r.y0 + r.h), [rt, b] = toScreen(r.x0 + r.w, r.y0);
+  return { l, t, r: rt, b };
+}
+
+const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+function handlePoints() {
+  const { l, t, r, b } = regionScreen(), mx = (l + r) / 2, my = (t + b) / 2;
+  return { nw: [l, t], n: [mx, t], ne: [r, t], e: [r, my], se: [r, b], s: [mx, b], sw: [l, b], w: [l, my] };
+}
+// What a press at canvas point (sx, sy) takes hold of: a handle, the label ("move"), or nothing.
+function regionHit(sx, sy, touch) {
+  if (!state.region || state.view !== "detail") return null;
+  const lab = region.label;
+  if (lab && sx >= lab.x && sx <= lab.x + lab.w && sy >= lab.y && sy <= lab.y + lab.h) return "move";
+  const pts = handlePoints(), reach = touch ? 20 : 8;
+  let best = null, bestD = reach;
+  for (const k of HANDLES) {            // corners first: on a small region they win
+    const d = Math.hypot(sx - pts[k][0], sy - pts[k][1]) - (k.length === 2 ? 2 : 0);
+    if (d < bestD) { best = k; bestD = d; }
+  }
+  return best;
+}
+const HIT_CURSOR = { nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize",
+                     n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize", move: "move" };
+
+// Drag in progress: "new" (from an anchor), a handle, or "move".
+function startRegionDrag(kind, sx, sy, pointerId) {
+  const [x, y] = fromScreen(sx, sy);
+  region.drag = { kind, pointerId, ax: x, ay: y, sx, sy, start: state.region && { ...state.region }, moved: kind !== "new" };
+  if (kind !== "new") canvas.style.cursor = HIT_CURSOR[kind];
+}
+function moveRegionDrag(sx, sy) {
+  const d = region.drag, [x, y] = fromScreen(sx, sy);
+  if (d.kind === "new") {
+    if (!d.moved && Math.hypot(sx - d.sx, sy - d.sy) < (d.touch ? 8 : 4)) return;
+    if (!d.moved) { d.moved = true; clearPin(); }
+    const xa = Math.min(d.ax, x), xb = Math.max(d.ax, x), ya = Math.min(d.ay, y), yb = Math.max(d.ay, y);
+    setRegion(fitRegion(Math.floor(xa), Math.ceil(xb), Math.floor(ya), Math.ceil(yb),
+                        x < d.ax ? "hi" : "lo", y < d.ay ? "hi" : "lo"));
+    return;
+  }
+  const s = d.start;
+  let x0 = s.x0, x1 = s.x0 + s.w, y0 = s.y0, y1 = s.y0 + s.h;
+  if (d.kind === "move") {
+    const dx = Math.round(x - d.ax), dy = Math.round(y - d.ay);
+    setRegion(fitRegion(x0 + dx, x1 + dx, y0 + dy, y1 + dy));
+    return;
+  }
+  // Screen north is +y: "n" moves the top edge (y1), "s" the bottom (y0).
+  if (d.kind.includes("w")) x0 = Math.min(x, x1 - REGION_MIN);
+  if (d.kind.includes("e")) x1 = Math.max(x, x0 + REGION_MIN);
+  if (d.kind.includes("n")) y1 = Math.max(y, y0 + REGION_MIN);
+  if (d.kind.includes("s")) y0 = Math.min(y, y1 - REGION_MIN);
+  setRegion(fitRegion(x0, x1, y0, y1, d.kind.includes("w") ? "hi" : "lo", d.kind.includes("s") ? "hi" : "lo"));
+}
+function endRegionDrag() {
+  const d = region.drag;
+  region.drag = null;
+  canvas.style.cursor = "";
+  if (d && d.moved) region.dragged = performance.now();
+  schedule();
+}
+
+// The rectangle: the outside dimmed, a gold outline, handles, and its size on a label
+// above it (inside it when there is no room above).
+function drawRegion() {
+  const { l, t, r, b } = regionScreen(), w = canvas.clientWidth, h = canvas.clientHeight;
   ctx.save();
-  ctx.setLineDash([4, 3]);
-  ctx.lineWidth = 1.25;
-  ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineDashOffset = 0.5;
-  ctx.beginPath(); ctx.arc(sx, sy, r + 0.75, 0, 2 * Math.PI); ctx.stroke();
-  ctx.strokeStyle = "rgba(242,193,78,.95)";        // the pin's colour
-  ctx.beginPath(); ctx.arc(sx, sy, r, 0, 2 * Math.PI); ctx.stroke();
+  ctx.fillStyle = "rgba(5,7,10,.42)";
+  ctx.fillRect(0, 0, w, Math.max(0, t));
+  ctx.fillRect(0, b, w, Math.max(0, h - b));
+  ctx.fillRect(0, t, Math.max(0, l), b - t);
+  ctx.fillRect(r, t, Math.max(0, w - r), b - t);
+  ctx.shadowColor = "rgba(0,0,0,.85)"; ctx.shadowBlur = 3;
+  ctx.strokeStyle = "#f2c14e"; ctx.lineWidth = 1.5;
+  ctx.strokeRect(l, t, r - l, b - t);
+  ctx.shadowBlur = 0;
+  const creating = region.drag && region.drag.kind === "new";
+  if (!creating && r - l >= 16 && b - t >= 16) {
+    const pts = handlePoints(), big = r - l >= 48 && b - t >= 48;
+    ctx.lineWidth = 1.5; ctx.strokeStyle = "#f2c14e"; ctx.fillStyle = "#0e1116";
+    for (const k of HANDLES) {
+      if (!big && k.length === 1) continue;           // small: corners only
+      const [x, y] = pts[k];
+      ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+    }
+  }
+  const s = state.region, text = `${fmtArcsec(s.w)}″ × ${fmtArcsec(s.h)}″`;
+  ctx.font = "600 12px Inter, system-ui, -apple-system, sans-serif";
+  const lw = Math.ceil(ctx.measureText(text).width) + 20, lh = 24;
+  const lx = Math.round(Math.max(4, Math.min(w - lw - 4, l))), ly = Math.round(t - lh - 8 >= 4 ? t - lh - 8 : t + 8);
+  ctx.beginPath(); ctx.roundRect(lx, ly, lw, lh, 12);
+  ctx.fillStyle = "rgba(14,17,22,.88)"; ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = "#f2c14e"; ctx.textBaseline = "middle";
+  ctx.fillText(text, lx + 10, ly + lh / 2 + 0.5);
+  region.label = { x: lx, y: ly, w: lw, h: lh };
   ctx.restore();
 }
 
-const fmtMag = (m) => m.toFixed(2);
-const fmtCol = (c) => `${c >= 0 ? "+" : "−"}${Math.abs(c).toFixed(2)}`;
-function renderSed() {
-  const el = $("sed"), s = sed.shown;
-  $("sed-hint").textContent = s || sed.want ? "" :
-    narrow() ? "Hold a source for its spectrum" : "Right-click a source for its spectrum";
-  if (!s) { el.hidden = true; el.classList.remove("stale"); return; }
+// ── the card ──
+
+const fmtBytes = (n) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`);
+function regionFiles() {
+  const r = state.region, nb = region.bands === "all" ? 4 : 1;
+  const fileBytes = (w, h) => 2880 * 4 + Math.ceil((4 * w * h) / 2880) * 2880;   // header ≈ 4 blocks
+  const kinds = region.image === "both" ? [1, 2] : region.image === "euclid" ? [1] : [2];
+  const n = nb * kinds.length;
+  return { n, bytes: nb * kinds.reduce((sum, s) => sum + fileBytes(s * r.w, s * r.h), 0) };
+}
+
+function renderRegionCard() {
+  const el = $("region"), r = state.region;
+  $("region-hint").hidden = !!r;
+  if (!r || !state.tile) { el.hidden = true; return; }
   el.hidden = false;
-  el.classList.remove("none");
-  const eu = s.euclid, po = s.polish;
-  const real = eu.filter((b) => b.mag != null);
+  for (const [id, n] of [["region-w", r.w], ["region-h", r.h]]) {
+    const input = $(id);
+    if (document.activeElement !== input) input.value = fmtArcsec(n);
+  }
+  $("region-px").textContent = `${r.w} × ${r.h} px`;
+  $("region-px").title = `${r.w} × ${r.h} Euclid pixels (0.1″); POLISH ${SCALE * r.w} × ${SCALE * r.h}`;
+  const [ra, dec] = viewToSky(state.tile.wcs, r.x0 + r.w / 2, r.y0 + r.h / 2);
+  $("region-at").textContent = `${sexa(ra, true, 1)} ${sexa(dec, false, 1)}`;
+  syncSeg("region-image", "image", region.image);
+  syncSeg("region-bands", "bands", region.bands);
+  const save = $("region-save"), job = region.job, f = regionFiles();
+  save.disabled = !!job;
+  save.textContent = job ? job.label : "Save FITS";
+  const note = $("region-note");
+  note.textContent = job ? "" : region.note || (f.n === 1 ? `1 file, ${fmtBytes(f.bytes)}` : `${f.n} files in a zip, ${fmtBytes(f.bytes)}`);
+  note.classList.toggle("err", !!region.error && !job);
+}
 
-  // Axes: log wavelength 0.5–2.1 µm; AB magnitude, bright up, ≥0.6 mag shown.
-  const W = 280, H = 124, L = 34, R = 272, T = 8, Bm = 100;
-  const lx = (um) => L + (R - L) * (Math.log(um / 0.5) / Math.log(2.1 / 0.5));
-  const vals = [];
-  for (const b of eu) {
-    if (b.mag != null) vals.push(b.mag - b.magErr, b.mag + b.magErr);
-    else if (b.limit != null) vals.push(b.limit - 0.05, b.limit + 0.35);
+// A size typed in arcseconds: the region keeps its centre.
+function onRegionSize(e) {
+  const r = state.region;
+  if (!r) return;
+  const v = parseFloat(String(e.target.value).replace(",", "."));
+  if (!(v > 0)) { renderRegionCard(); return; }
+  const n = Math.round(v / arcsecPerPx());           // whole pixels: 20″ is 200, not 199.99…
+  if (e.target.id === "region-w") { const a = Math.round(r.x0 + (r.w - n) / 2); setRegion(fitRegion(a, a + n, r.y0, r.y0 + r.h, "mid")); }
+  else { const a = Math.round(r.y0 + (r.h - n) / 2); setRegion(fitRegion(r.x0, r.x0 + r.w, a, a + n, "lo", "mid")); }
+  e.target.value = fmtArcsec(e.target.id === "region-w" ? state.region.w : state.region.h);
+}
+
+function bindRegion() {
+  for (const id of ["region-w", "region-h"]) {
+    $(id).addEventListener("change", onRegionSize);
+    $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
   }
-  if (po) for (const b of po) if (b.mag != null) vals.push(b.mag);
-  if (!vals.length) { el.classList.add("none"); return; }
-  let lo = Math.min(...vals) - 0.1, hi = Math.max(...vals) + 0.1;
-  if (hi - lo < 0.6) { const c = (lo + hi) / 2; lo = c - 0.3; hi = c + 0.3; }
-  const ly = (m) => T + (Bm - T) * (m - lo) / (hi - lo);
-  const step = [0.1, 0.2, 0.25, 0.5, 1, 2, 5].find((st) => (hi - lo) / st <= 4) || 10;
-  const parts = [];
-  for (let t = Math.ceil(lo / step) * step; t <= hi + 1e-9; t += step) {
-    const y = ly(t).toFixed(1);
-    parts.push(`<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.07)"/>`,
-               `<text x="${L - 5}" y="${(+y + 3).toFixed(1)}" text-anchor="end">${t.toFixed(step < 1 ? (step < 0.25 ? 1 : 2) : 0).replace(/(\.\d)0$/, "$1")}</text>`);
-  }
-  parts.push(`<text x="${L - 5}" y="${H - 4}" text-anchor="end">AB</text>`);
-  SED_BANDS.forEach((fb, i) => {
-    const off = eu[i].blank;
-    parts.push(`<text class="band${off ? " off" : ""}" x="${lx(fb.p).toFixed(1)}" y="${H - 4}" text-anchor="middle">${fb.label}</text>`);
-    if (off) parts.push(`<text x="${lx(fb.p).toFixed(1)}" y="${Bm + 1}" text-anchor="middle" font-size="8.5">blank</text>`);
+  $("region-image").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-image]");
+    if (b) { region.image = b.dataset.image; saveFitsPrefs(); renderRegionCard(); }
   });
-  // POLISH: amber line and diamonds, under Euclid's points.
-  if (po) {
-    const pts = po.map((b, i) => (b.mag != null ? [lx(SED_BANDS[i].p), ly(b.mag)] : null)).filter(Boolean);
-    if (pts.length > 1) parts.push(`<polyline points="${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ")}" fill="none" stroke="#f2c14e" stroke-width="1.5" stroke-opacity=".8"/>`);
-    for (const [x, y] of pts) parts.push(`<rect x="${(x - 3).toFixed(1)}" y="${(y - 3).toFixed(1)}" width="6" height="6" fill="#f2c14e" transform="rotate(45 ${x.toFixed(1)} ${y.toFixed(1)})"/>`);
+  $("region-bands").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-bands]");
+    if (b) { region.bands = b.dataset.bands; saveFitsPrefs(); renderRegionCard(); }
+  });
+  $("region-save").addEventListener("click", () => saveRegion());
+  $("region-close").addEventListener("click", clearRegion);
+  // Presses on the card stay on the card (no pan, no pin drop, no sheet close).
+  $("region").addEventListener("pointerdown", (e) => e.stopPropagation());
+  const hint = () => {
+    $("region-hint").textContent = PHONE.matches ? "Hold, then drag, to save a region as FITS"
+      : "Right-drag to save a region as FITS";
+  };
+  hint();
+  PHONE.addEventListener("change", hint);
+}
+function saveFitsPrefs() {
+  try { localStorage.setItem("polish.fits", JSON.stringify({ image: region.image, bands: region.bands })); } catch { /* storage off */ }
+}
+
+// ── saving ──
+
+function setJob(label) { if (region.job) { region.job.label = label; renderRegionCard(); } }
+
+// The worker's POLISH pixels of the region (it fetches and super-resolves what it lacks).
+function requestPolish(id, tile, r, bands) {
+  return new Promise((resolve, reject) => {
+    region.pending.set(id, { resolve, reject });
+    ensureModel();
+    worker.postMessage({ type: "export", id, release: tile.release, tileId: tile.id, ...r, bands });
+  });
+}
+function onExport(m) {
+  const p = region.pending.get(m.id);
+  if (!p) return;
+  if (m.error) { region.pending.delete(m.id); p.reject(new Error(`POLISH: ${m.error}`)); return; }
+  if (m.bands) { region.pending.delete(m.id); p.resolve(m); return; }
+  if (region.job && region.job.id === m.id) {
+    region.job.polish = `${m.done} of ${m.total}`;
+    setJob(modelReady || m.done ? `Super-resolving ${m.done} of ${m.total}` : "Loading the model");
   }
-  // Euclid: filter width (horizontal), error bar, point; or a 2σ upper limit arrow.
-  eu.forEach((b, i) => {
-    const fb = SED_BANDS[i], x = lx(fb.p), x0 = lx(fb.lo), x1 = lx(fb.hi);
-    if (b.mag != null) {
-      const y = ly(b.mag), e0 = ly(b.mag - b.magErr), e1 = ly(b.mag + b.magErr);
-      parts.push(`<line x1="${x0.toFixed(1)}" x2="${x1.toFixed(1)}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#7db8ff" stroke-opacity=".45" stroke-width="2"/>`,
-                 `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${e0.toFixed(1)}" y2="${e1.toFixed(1)}" stroke="#7db8ff" stroke-width="1.5"/>`,
-                 `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.3" fill="#7db8ff" stroke="#0e1116" stroke-width="1"/>`);
-    } else if (b.limit != null) {
-      const y = ly(b.limit);
-      parts.push(`<line x1="${x0.toFixed(1)}" x2="${x1.toFixed(1)}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#7db8ff" stroke-opacity=".45" stroke-width="2" stroke-dasharray="3 2"/>`,
-                 `<path d="M${x.toFixed(1)} ${y.toFixed(1)}v11m-3.5 -4l3.5 4l3.5 -4" fill="none" stroke="#7db8ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`);
+}
+function cancelExport() {
+  const id = region.job.id;
+  region.job = null;
+  worker.postMessage({ type: "export-cancel", id });
+  const p = region.pending.get(id);
+  if (p) { region.pending.delete(id); p.reject(new Error("cancelled")); }
+}
+
+function decodeCutout(buf) {
+  const dv = new DataView(buf), n = dv.getUint32(4, true);
+  if (String.fromCharCode(...new Uint8Array(buf, 0, 4)) !== "EPCT") throw new Error("bad cutout frame");
+  const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
+  const start = 8 + n + ((8 - ((8 + n) % 8)) % 8);
+  return { meta, data: new Float32Array(buf, start, meta.bands.length * meta.h * meta.w) };
+}
+
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+// The cards this site adds to a cutout's header, before END.
+function cutoutCards(file, r, scale, polish) {
+  const when = new Date().toISOString().slice(0, 19);
+  const out = ["COMMENT".padEnd(80), ...textCards("COMMENT", "Cutout made at https://www.euclidpolish.app"),
+    card("CUTX0", r.x0 + 1, "mosaic column of the cutout's first pixel (1-based)"),
+    card("CUTY0", r.y0 + 1, "mosaic row of the cutout's first pixel (1-based)"),
+    ...textCards("HISTORY", `Cut out of ${file} on ${when} UTC.`)];
+  if (scale === 1) return out;
+  out.push(card("SRFACTOR", scale, "POLISH pixels per mosaic pixel, per axis"),
+           card("SRMODEL", MODEL_NAME, "POLISH super-resolution model"),
+           ...textCards("HISTORY", `Super-resolved by POLISH (${MODEL_NAME}) from all four Euclid bands, ` +
+             `on a grid ${scale}x finer per axis (${(arcsecPerPx() / scale).toFixed(3)} arcsec pixels). Values are ` +
+             `ADU/s per POLISH pixel: ${scale * scale} of them sum to one mosaic pixel, so MAGZERO applies unchanged.`));
+  if (polish.fromServer) out.push(...textCards("HISTORY", `${polish.fromServer} of ${polish.blocks} blocks came ` +
+    "from the server's cache, stored as bfloat16 (relative rounding up to 0.4%)."));
+  return out;
+}
+
+async function saveRegion() {
+  if (!state.region || !state.tile || region.job) return;
+  const r = { ...state.region }, tile = state.tile, id = ++region.seq;
+  const bandIdx = region.bands === "all" ? [0, 1, 2, 3] : [BAND_KEYS.indexOf(region.bands)];
+  const wantEuclid = region.image !== "polish", wantPolish = region.image !== "euclid";
+  region.job = { id, label: "Preparing" };
+  region.error = false;
+  renderRegionCard();
+  const live = () => region.job && region.job.id === id;
+  try {
+    const q = `release=${tile.release}&tile=${tile.id}`;
+    const polishP = wantPolish ? requestPolish(id, tile, r, bandIdx) : null;
+    if (polishP) polishP.catch(() => {});            // awaited below; a failure must not go unhandled meanwhile
+    const heads = await Promise.all(bandIdx.map(async (c) => {
+      const resp = await fetch(`v1/header?${q}&band=${BAND_KEYS[c]}`);
+      if (!resp.ok) throw new Error(`header ${BAND_KEYS[c]}: ${resp.status} ${await resp.text()}`);
+      return { cards: headerCards(await resp.text()),
+               file: resp.headers.get("X-Euclid-File") || tile.bands[c].key.split("/").pop() };
+    }));
+    let euclid = null;
+    if (wantEuclid) {
+      setJob("Reading Euclid");
+      const resp = await fetch(`v1/cutout?${q}&x0=${r.x0}&y0=${r.y0}&w=${r.w}&h=${r.h}`);
+      if (!resp.ok) throw new Error(`cutout: ${resp.status} ${await resp.text()}`);
+      const { data } = decodeCutout(await resp.arrayBuffer()), n = r.w * r.h;
+      euclid = bandIdx.map((c) => data.subarray(c * n, (c + 1) * n));
     }
-  });
-  $("sed-g").innerHTML = parts.join("");
-
-  // One line: a magnitude (VIS, else the first band measured) and a colour against H
-  // (Euclid), and the same colour from POLISH.
-  const pby = po ? Object.fromEntries(po.map((b) => [b.band, b])) : {};
-  const label = (b) => SED_BANDS.find((f) => f.name === b.band).label;
-  const first = eu.find((b) => b.mag != null), h = eu[3];
-  const foot = [];
-  if (eu[0].mag == null && eu[0].limit != null) foot.push(`<span>VIS <b>&gt;${fmtMag(eu[0].limit)}</b></span>`);
-  else if (first) foot.push(`<span>${label(first)} <b>${fmtMag(first.mag)}</b></span>`);
-  const c = eu.slice(0, 3).find((b) => b.mag != null);
-  if (c && h.mag != null) {
-    foot.push(`<span>${label(c)}−H <b>${fmtCol(c.mag - h.mag)}</b></span>`);
-    const pc = pby[c.band], ph = pby.H_E;
-    if (pc && ph && pc.mag != null && ph.mag != null) foot.push(`<span class="sr">POLISH <b>${fmtCol(pc.mag - ph.mag)}</b></span>`);
+    let polish = null;
+    if (polishP) {
+      if (live() && region.job.label === "Reading Euclid") setJob(region.job.polish ? `Super-resolving ${region.job.polish}` : "Super-resolving");
+      polish = await polishP;
+    }
+    if (!live()) return;
+    setJob("Writing");
+    const files = [];
+    const stem = (file) => file.replace(/\.fits$/i, "");
+    bandIdx.forEach((c, k) => {
+      const { cards, file } = heads[k];
+      if (euclid) {
+        const hdr = cutoutHeader(cards, { ...r, scale: 1, extra: cutoutCards(file, r, 1) });
+        files.push({ name: `${stem(file)}_CUTOUT_x${r.x0 + 1}_y${r.y0 + 1}_${r.w}x${r.h}.fits`,
+                     bytes: fitsFile(hdr, euclid[k]) });
+      }
+      if (polish) {
+        const s = SCALE, info = { fromServer: polish.fromServer, blocks: polish.total };
+        const hdr = cutoutHeader(cards, { ...r, scale: s, extra: cutoutCards(file, r, s, info) });
+        files.push({ name: `${stem(file).replace(/^EUC_MER_/, `POLISH-${MODEL_TAG}_`)}_CUTOUT_x${r.x0 + 1}_y${r.y0 + 1}_${s * r.w}x${s * r.h}.fits`,
+                     bytes: fitsFile(hdr, polish.bands[k]) });
+      }
+    });
+    if (files.length === 1) download(new Blob([files[0].bytes], { type: "application/fits" }), files[0].name);
+    else {
+      const [ra, dec] = viewToSky(tile.wcs, r.x0 + r.w / 2, r.y0 + r.h / 2);
+      const where = `${ra.toFixed(5)}${dec < 0 ? "-" : "+"}${Math.abs(dec).toFixed(5)}`;
+      download(new Blob(zipParts(files), { type: "application/zip" }),
+               `POLISH_TILE${tile.id}_${where}_${fmtArcsec(r.w)}x${fmtArcsec(r.h)}arcsec.zip`);
+    }
+    region.job = null;
+    region.note = files.length === 1 ? "Saved 1 file" : `Saved ${files.length} files`;
+  } catch (e) {
+    if (!live()) return;
+    console.error("FITS export:", e);
+    region.job = null;
+    region.note = `Could not save: ${e.message || e}`;
+    region.error = true;
+    worker.postMessage({ type: "export-cancel", id });
   }
-  // No POLISH points: say why in the footer rather than leave its legend unexplained.
-  const poDrawn = po && po.some((b) => b.mag != null);
-  if (!poDrawn) foot.push(!po ? `<span class="sr-off" title="POLISH has not super-resolved this spot yet">POLISH pending</span>`
-    : po.some((b) => b.blank) ? `<span class="sr-off" title="POLISH has no pixels in this aperture">POLISH blank</span>`
-    : `<span class="sr-off" title="POLISH measures no light above the local sky here">POLISH no flux</span>`);
-  $("sed-foot").innerHTML = foot.join("");
-  $("sed-desc").textContent = `AB magnitudes in a ${s.radius}″ aperture. Euclid: ` +
-    eu.map((b, i) => `${SED_BANDS[i].label} ${b.mag != null ? fmtMag(b.mag) : b.limit != null ? `fainter than ${fmtMag(b.limit)}` : "blank pixels"}`).join(", ") +
-    (po ? `. POLISH: ${po.map((b, i) => `${SED_BANDS[i].label} ${b.mag != null ? fmtMag(b.mag) : b.blank ? "blank pixels" : "no flux"}`).join(", ")}` : ". POLISH: not ready") + ".";
-  if (!real.length && !eu.some((b) => b.limit != null)) el.classList.add("none");
+  renderRegionCard();
 }
 
 // ───────────────────────────────── interaction ─────────────────────────────────
@@ -2015,6 +2250,7 @@ function bindUi() {
     if (e.button !== 2) clearPin();
   }, { capture: true });
   bindPin();
+  bindRegion();
   // Hold mode: the round button at the bottom shows Euclid while pressed (the image pans).
   const peek = $("peek");
   peek.addEventListener("pointerdown", (e) => {
@@ -2041,7 +2277,8 @@ function bindUi() {
   // the line. Hold: Euclid shows while a pointer is down. Blink: a tap pauses.
   const pointers = new Map();
   let drag = null, pinch = null, lastTap = null, tapZoomed = -1e9, splitDrag = false, tapTimer = null;
-  // Touch and hold (still, 500 ms) pins the point and shows its spectrum, as a right click does.
+  // Touch and hold (still, 500 ms) selects a 10″ region there, and a drag from there
+  // draws one, as a right drag does with a mouse.
   let hold = null;
   const HOLD_MS = 500;
   const cancelHold = () => { if (hold) { clearTimeout(hold.timer); hold = null; } };
@@ -2057,7 +2294,20 @@ function bindUi() {
   };
   const endGesture = () => { saveHash(); retileIfNeeded().catch((e) => setStatus(String(e), true)); };
   canvas.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0) return;                     // right (and middle) button: the pin, not a drag
+    if (e.button === 2 && e.pointerType === "mouse") {   // right drag: a region (a right click: the pin)
+      if (state.view !== "detail" || !state.tile) return;
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
+      startRegionDrag("new", ...pos(e), e.pointerId);
+      return;
+    }
+    if (e.button !== 0) return;                     // middle button: nothing
+    // The region's handles resize it and its label moves it, before any pan.
+    const hit = pointers.size ? null : regionHit(...pos(e), e.pointerType !== "mouse");
+    if (hit) {
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
+      startRegionDrag(hit, ...pos(e), e.pointerId);
+      return;
+    }
     try { canvas.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
     pointers.set(e.pointerId, pos(e));
     gesture(true);
@@ -2068,13 +2318,18 @@ function bindUi() {
         hold = null;
         drag = null;                                // the finger's lift is not a tap
         clearTimeout(tapTimer); lastTap = null;
-        pinAt(hx, hy);
+        if (state.view !== "detail" || !state.tile) return;
+        const [x, y] = fromScreen(hx, hy), n = REGION_HOLD;
+        setRegion(fitRegion(x - n / 2, x + n / 2, y - n / 2, y + n / 2, "mid", "mid"));
+        startRegionDrag("new", hx, hy, e.pointerId);
+        region.drag.touch = true;
         if (navigator.vibrate) navigator.vibrate(8);
       }, HOLD_MS) };
     }
     if (pointers.size === 1 && nearSplit(pos(e)[0])) { splitDrag = true; drag = null; return; }
     if (pointers.size === 2) {                     // second finger: from drag to pinch
       drag = null;
+      if (region.drag) endRegionDrag();
       splitDrag = false;
       const g = pinchGeom();
       pinch = { ...g, zoom: state.zoom, anchor: fromScreen(g.mx, g.my) };
@@ -2082,6 +2337,15 @@ function bindUi() {
     canvas.classList.add("dragging");
   });
   canvas.addEventListener("pointermove", (e) => {
+    if (region.drag && e.pointerId === region.drag.pointerId) {
+      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pos(e));
+      moveRegionDrag(...pos(e));
+      return;
+    }
+    if (e.pointerType === "mouse" && !e.buttons) {     // hovering: the region's handles show their cursors
+      const hit = regionHit(...pos(e), false);
+      canvas.style.cursor = hit ? HIT_CURSOR[hit] : "";
+    }
     if (e.pointerType === "mouse") canvas.classList.toggle("near-split", splitDrag || nearSplit(pos(e)[0]));
     if (hold && Math.hypot(pos(e)[0] - hold.x, pos(e)[1] - hold.y) > 8) cancelHold();
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pos(e));
@@ -2103,6 +2367,13 @@ function bindUi() {
   });
   const pointerEnd = (e) => {
     cancelHold();
+    if (region.drag && e.pointerId === region.drag.pointerId) {
+      endRegionDrag();
+      pointers.delete(e.pointerId);
+      drag = null;
+      if (!pointers.size) canvas.classList.remove("dragging");
+      return;
+    }
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
     if (splitDrag) { splitDrag = false; return; }
@@ -2151,7 +2422,7 @@ function bindUi() {
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (e.target === $("where")) return;          // the box's own handler closes the list only
-      closeFinder(); closeSheet(); clearPin(); return;
+      closeFinder(); closeSheet(); clearPin(); clearRegion(); return;
     }
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "+" || e.key === "=") { zoomBy(2); return; }
@@ -2301,7 +2572,7 @@ async function main() {
 
 // For checks from the console (and services/cutout/perf/scenarios.mjs): the block
 // cache, the blocks in view, the model call and its recent run times (ms per block).
-window.polish = { state, blocks, map, worker, provider: () => providerName, levels: () => autoLevel.last, spectrum: () => sed.shown,
+window.polish = { state, blocks, map, worker, provider: () => providerName, levels: () => autoLevel.last, region: () => state.region, regionUi: () => region,
                   inView: () => [...blocks.values()].filter(isVisible), modelMs: () => modelMs.slice(), gesturing: () => gestureOn };
 
 main().catch((e) => setStatus(String(e.message || e), true));

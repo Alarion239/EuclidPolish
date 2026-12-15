@@ -140,39 +140,49 @@
     pointer-events: none; max-width: min(520px, calc(100vw - 24px)); }
   #status:empty { display: none; }
   #status.err { color: var(--err); }
-  /* bottom left, two cards: the spectrum of the source under the cursor (or pinned),
-     and below it a badge with the scale bar and the super-resolution progress ring */
+  /* bottom left, two cards: the region selected for FITS (right drag), and below it a
+     badge with the scale bar and the super-resolution progress ring */
   #info { position: fixed; z-index: 20; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
     pointer-events: none; color: var(--soft); }
   #info > .glass { border-radius: var(--r-panel); }
-  /* the badge: scale bar and progress ring, and under them (when no spectrum shows) a small
-     prompt that wraps rather than widening the badge into the buttons beside it */
+  /* the badge: scale bar and progress ring, and under them (when no region is selected) a
+     small prompt that wraps rather than widening the badge into the buttons beside it */
   .info-row { display: flex; flex-direction: column; gap: 2px; padding: 6px 12px; max-width: 100%; box-sizing: border-box; }
   .info-line { display: flex; align-items: center; gap: 12px; min-height: 28px; }
   .scale { display: flex; flex-direction: column; align-items: center; gap: 3px; font: 11px ui-monospace, monospace; }
   #scale-bar { height: 6px; border: 1.5px solid var(--text); border-top: 0; min-width: 20px; box-sizing: border-box; }
-  #sed-hint { font-size: 11px; line-height: 1.3; color: var(--muted); max-width: 200px; }
-  #sed-hint:empty { display: none; }
+  #region-hint { font-size: 11px; line-height: 1.3; color: var(--muted); max-width: 200px; }
+  #region-hint:empty { display: none; }
   #progress { pointer-events: auto; margin-left: auto; }
   #progress[hidden] { display: none; }
-  #sed { width: var(--sed-w, 280px); display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 10px; }
-  .sed-head { display: flex; align-items: baseline; gap: 8px; font-size: 12px; }
-  .sed-title { font-weight: 600; color: var(--text); font-size: 13px; }
-  .sed-key { margin-left: auto; display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
-  .sed-key i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-left: 6px; }
-  .sed-key i.eu { background: var(--euclid); } .sed-key i.sr { background: var(--sr); border-radius: 1px; transform: rotate(45deg) scale(.9); }
-  #sed-plot { width: 100%; height: auto; aspect-ratio: 280 / 124; display: block; overflow: visible; }
-  #sed-plot text { font: 500 9.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: var(--muted); }
-  #sed-plot text.band { font: 600 10px system-ui, sans-serif; fill: var(--soft); }
-  #sed-plot text.band.off { fill: rgba(154,164,178,.45); }
-  .sed-foot { display: flex; gap: 14px; font-size: 12px; color: var(--muted); white-space: nowrap; }
-  .sed-foot b { font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
-  .sed-foot .sr b { color: var(--sr); }
-  .sed-foot .sr-off { color: var(--muted); opacity: .7; }
-  .sed-none { font-size: 12px; color: var(--muted); padding: 2px 0 4px; }
-  #sed.none #sed-plot, #sed.none .sed-foot, #sed.none .sed-key { display: none; }
-  #sed.none .sed-none { display: block !important; }
-  #sed.stale #sed-plot, #sed.stale .sed-foot { opacity: .45; transition: opacity var(--quick); }
+  /* the region card: its size (typed in arcseconds), where it is, what to save, and Save */
+  #region { width: var(--region-w, 300px); padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    pointer-events: auto; color: var(--text); }
+  .region-head { display: flex; align-items: center; justify-content: space-between; margin: -2px -4px -2px 0; }
+  .region-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  #region-close { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: var(--muted);
+    transition: background var(--quick), color var(--quick); }
+  #region-close:hover { background: var(--fill); color: var(--text); }
+  #region-close svg { width: 14px; height: 14px; }
+  .region-size { display: flex; align-items: center; gap: 6px; }
+  .region-size input { width: 0; flex: 1; height: 40px; padding: 0 10px; border-radius: var(--r-ctl); background: var(--fill);
+    border: 1.5px solid transparent; font: 600 16px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--sr);
+    text-align: right; -moz-appearance: textfield; appearance: textfield; outline: none; }
+  .region-size input::-webkit-inner-spin-button, .region-size input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .region-size input:focus { border-color: rgba(242,193,78,.7); }
+  .region-size .x { color: var(--muted); }
+  .region-size .unit { color: var(--muted); font-size: 13px; padding-left: 2px; }
+  .region-where { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--muted); margin-top: -4px;
+    white-space: nowrap; }
+  .region-where .mono { color: var(--soft); user-select: text; -webkit-user-select: text; }
+  .region-opt { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 8px; }
+  .region-opt > span { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .region-opt .seg { border-radius: 13px; }
+  .region-opt .seg button { height: 32px; font-size: 13px; border-radius: 10px; padding: 0 4px; }
+  #region-save { width: 100%; }
+  #region-save:disabled { cursor: progress; background: rgba(242,193,78,.55); }
+  #region-note { margin: -4px 0 0; font-size: 12px; color: var(--muted); text-align: center; min-height: 16px; }
+  #region-note.err { color: var(--err); text-align: left; }
   #progress .arc { transition: stroke-dasharray .3s; }
   #progress.spin { animation: spin 1s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
@@ -297,9 +307,10 @@
     body.map-mode #info, #pin, #pin-dot { display: none !important; }
     #info { left: calc(12px + var(--sal)); bottom: calc(88px + var(--sab)); max-width: calc(100vw - 24px - var(--sal) - var(--sar)); }
     body.hold-mode #info { max-width: calc(100vw - 132px - var(--sal) - var(--sar)); }    /* clear of the Euclid button */
-    #sed { padding: 8px 10px; } .info-row { padding: 4px 10px; }
-    #sed { --sed-w: min(280px, calc(100vw - 48px - var(--sal) - var(--sar))); }
-    body.hold-mode #sed { --sed-w: min(280px, calc(100vw - 150px - var(--sal) - var(--sar))); }   /* clear of the Euclid button */
+    .info-row { padding: 4px 10px; }
+    #region { --region-w: min(300px, calc(100vw - 24px - var(--sal) - var(--sar))); }
+    body.hold-mode #region { --region-w: min(300px, calc(100vw - 132px - var(--sal) - var(--sar))); }   /* clear of the Euclid button */
+    .region-opt .seg button { height: 36px; }
     body.detail-mode .map-or-desk, body.detail-mode .desk-or-map { display: none !important; }
     #sheet { left: 0; right: 0; bottom: 0; max-height: 82dvh; padding: 16px 16px calc(24px + var(--sab));
       border-radius: 24px 24px 0 0; border-width: 1px 0 0; transform: translateY(105%); transition: transform var(--fade);
@@ -363,15 +374,27 @@
 <button id="peek" aria-label="Hold to see Euclid"><span>Euclid</span></button>
 <div id="status" class="glass" role="status" aria-live="polite"></div>
 <div id="info" hidden>
-  <div id="sed" class="glass" hidden>
-    <div class="sed-head">
-      <span class="sed-title">Spectrum</span>
-      <span class="sed-key"><i class="eu"></i>Euclid<i class="sr"></i>POLISH</span>
+  <section id="region" class="glass detail-only" hidden aria-labelledby="region-title">
+    <header class="region-head">
+      <h2 id="region-title">Region</h2>
+      <button id="region-close" aria-label="Clear the region" title="Clear (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </header>
+    <div class="region-size">
+      <input id="region-w" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" aria-label="Width in arcseconds">
+      <span class="x" aria-hidden="true">×</span>
+      <input id="region-h" type="text" inputmode="decimal" spellcheck="false" autocomplete="off" aria-label="Height in arcseconds">
+      <span class="unit">arcsec</span>
     </div>
-    <svg id="sed-plot" viewBox="0 0 280 124" role="img" aria-labelledby="sed-desc"><desc id="sed-desc"></desc><g id="sed-g"></g></svg>
-    <div class="sed-foot" id="sed-foot"></div>
-    <div class="sed-none" id="sed-none" hidden>Nothing measurable here</div>
-  </div>
+    <div class="region-where"><span id="region-px"></span><span id="region-at" class="mono"></span></div>
+    <div class="region-opt"><span id="h-image">Image</span>
+      <div class="seg" id="region-image" role="group" aria-labelledby="h-image"><button data-image="polish">POLISH</button><button data-image="euclid">Euclid</button><button data-image="both">Both</button></div>
+    </div>
+    <div class="region-opt"><span id="h-fbands">Bands</span>
+      <div class="seg" id="region-bands" role="group" aria-labelledby="h-fbands"><button data-bands="all">All</button><button data-bands="VIS">VIS</button><button data-bands="Y_E">Y</button><button data-bands="J_E">J</button><button data-bands="H_E">H</button></div>
+    </div>
+    <button id="region-save" class="primary">Save FITS</button>
+    <p id="region-note" aria-live="polite"></p>
+  </section>
   <div class="info-row glass">
    <div class="info-line">
     <div class="scale"><span id="scale-label"></span><div id="scale-bar"></div></div>
@@ -381,7 +404,7 @@
       <circle class="arc" r="8" fill="none" stroke="#f2c14e" stroke-width="2.5" stroke-linecap="round" transform="rotate(-90)" stroke-dasharray="0 60"/>
     </svg>
    </div>
-   <span id="sed-hint" class="detail-only"></span>
+   <span id="region-hint" class="detail-only"></span>
   </div>
 </div>
 <div id="pin" class="glass" hidden>

@@ -22,8 +22,8 @@ async function settle(n = 40) { for (let k = 0; k < n; k++) await tick(); }
 
 // A cutout frame as the server sends it: "EPCT", JSON header, float32 (4, N, N);
 // `edit` changes the values (band-major) before it is sent.
-function frame(edit) {
-  const meta = Buffer.from(JSON.stringify({ bands: [0, 1, 2, 3].map(() => ({ to_electrons: 1 })), h: N, w: N }));
+function frame(edit, toE = 1) {
+  const meta = Buffer.from(JSON.stringify({ bands: [0, 1, 2, 3].map((c) => ({ to_electrons: toE * (c + 1) })), h: N, w: N }));
   const start = 8 + meta.length + ((8 - ((8 + meta.length) % 8)) % 8);
   const buf = new ArrayBuffer(start + 4 * 4 * N * N);
   new Uint8Array(buf).set(Buffer.from("EPCT"), 0);
@@ -35,8 +35,9 @@ function frame(edit) {
   return buf;
 }
 
-// edit: changes every cutout's values before they are sent.
-function blockWorker({ edit } = {}) {
+// edit: changes every cutout's values before they are sent; toE: band c's ADU/s → e⁻
+// factor is toE·(c + 1).
+function blockWorker({ edit, toE = 1 } = {}) {
   const page = [], model = { sent: [], worker: null }, fetched = [];
   const ctx = vm.createContext({
     console, performance, setTimeout, clearTimeout, URL, TextDecoder, AbortController,
@@ -46,7 +47,7 @@ function blockWorker({ edit } = {}) {
       if (opts.signal && opts.signal.aborted) throw new Error("aborted");
       fetched.push(String(u));
       if (String(u).includes("v1/sr/info")) return { ok: true, json: async () => ({ enabled: false }) };
-      return { ok: true, status: 200, arrayBuffer: async () => frame(edit) };
+      return { ok: true, status: 200, arrayBuffer: async () => frame(edit, toE) };
     },
     Worker: class { constructor(u) { model.url = u; model.worker = this; } postMessage(m) { model.sent.push(m); } },
     ImageData: class { constructor(data, w, h) { Object.assign(this, { data, width: w, height: h }); } },
@@ -66,8 +67,8 @@ function blockWorker({ edit } = {}) {
 const K = (i, j) => `dr1:T:${i}:${j}`;
 const at = (...ij) => ij.map(([i, j]) => ({ key: K(i, j), i, j }));
 
-async function readyWorker() {
-  const w = blockWorker();
+async function readyWorker(opts) {
+  const w = blockWorker(opts);
   w.send({ type: "init", B, M, base: "http://polish.test/", modelFile: "m.onnx", selftestFile: "s.bin",
            ortDist: "http://cdn.test/ort/", forceCpu: false, threads: 0 });
   w.send({ type: "style", colour: "colour", white: 3e5, first: "sr" });
@@ -192,6 +193,61 @@ async function readyWorker() {
   assert.ok(w.page.some((m) => m.type === "status" && /WebAssembly/.test(m.text)));
   assert.ok(w.states(K(1, 0)).includes("lr"), "the ring still shows Euclid");
   assert.deepEqual(w.runs(), []);
+}
+
+// FITS export: the region's blocks are fetched and super-resolved even out of view
+// (after the view's), kept when the page evicts them, and stitched into its POLISH
+// pixels in ADU/s; blocks fetched only for it go when it ends.
+{
+  const w = await readyWorker({ toE: 2 });
+  w.send({ type: "want", release: "dr1", tileId: "T", visible: at([0, 0]), ring: [] });
+  await settle();
+  // Columns 10..21 (blocks 0 and 1), rows 5..8, bands VIS and H.
+  w.send({ type: "export", id: 7, release: "dr1", tileId: "T", x0: 10, y0: 5, w: 12, h: 4, bands: [0, 3] });
+  await settle();
+  assert.deepEqual(w.runs(), [K(0, 0), K(1, 0)], "the export's block out of view goes to the model after the view's");
+  w.send({ type: "want", release: "dr1", tileId: "T", visible: at([0, 1]), ring: [] });   // the view moves on
+  w.send({ type: "drop", keys: [K(0, 0)] });                                              // and the page evicts
+  const sr = (i) => { const a = new Float32Array(4 * 4 * B * B); for (let c = 0; c < 4; c++) a.fill(100 * (i + 1) + c, c * 4 * B * B, (c + 1) * 4 * B * B); return a; };
+  w.fromModel({ type: "result", key: K(0, 0), sr: sr(0), ms: 3 });
+  await settle();
+  const progress = w.page.filter((m) => m.type === "export");
+  assert.deepEqual(progress.map((m) => [m.done, m.total]), [[0, 2], [1, 2]], "progress as blocks finish");
+  w.fromModel({ type: "result", key: K(1, 0), sr: sr(1), ms: 3 });
+  await settle();
+  const res = w.page.filter((m) => m.type === "export").at(-1);
+  assert.equal(res.w, 24); assert.equal(res.h, 8);
+  assert.deepEqual(res.bandIndex, [0, 3]);
+  const row = (b, y) => Array.from(res.bands[b].subarray(y * 24, (y + 1) * 24));
+  // Block 0 holds SR columns 20..31 of the export (12 of them), block 1 the rest; e⁻ / (2·(c + 1)).
+  assert.deepEqual(row(0, 0), [...Array(12).fill(100 / 2), ...Array(12).fill(200 / 2)]);
+  assert.deepEqual(row(1, 7), [...Array(12).fill(103 / 8), ...Array(12).fill(203 / 8)]);
+  assert.equal(res.fromServer, 0);
+  // The export-only block is gone: wanting it again fetches it again.
+  const before = w.fetched.filter((u) => u.includes("x0=12&")).length;
+  w.send({ type: "want", release: "dr1", tileId: "T", visible: at([1, 0]), ring: [] });
+  await settle();
+  assert.equal(w.fetched.filter((u) => u.includes("x0=12&")).length, before + 1, "the export's own block was dropped after it");
+}
+
+// A cancelled export sends nothing more; a model that cannot run fails the export.
+{
+  const w = await readyWorker();
+  w.send({ type: "export", id: 1, release: "dr1", tileId: "T", x0: 0, y0: 0, w: 4, h: 4, bands: [0] });
+  await settle();
+  w.send({ type: "export-cancel", id: 1 });
+  w.result(K(0, 0));
+  await settle();
+  assert.ok(!w.page.some((m) => m.type === "export" && m.bands), "no result after a cancel");
+
+  const f = blockWorker();
+  f.send({ type: "init", B, M, base: "http://polish.test/", modelFile: "m.onnx", selftestFile: "s.bin", ortDist: "x/", forceCpu: true });
+  f.send({ type: "style", colour: "colour", white: 3e5, first: "sr" });
+  f.send({ type: "model" });
+  f.fromModel({ type: "failed", error: "no WebAssembly" });
+  f.send({ type: "export", id: 2, release: "dr1", tileId: "T", x0: 0, y0: 0, w: 4, h: 4, bands: [0] });
+  await settle();
+  assert.match(f.page.find((m) => m.type === "export" && m.error).error, /model/);
 }
 
 // ─────────────────────────────── the model worker ───────────────────────────────

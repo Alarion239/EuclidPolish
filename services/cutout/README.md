@@ -54,9 +54,9 @@ of its other bands, not as a magenta or cyan speck; nothing is filled in. A band
 (VIS, Y, J or H) draws its blank pixels as no data (dark grey), never from the other bands:
 DR1 has no NISP over M82's bright core, for one. A right click pins the
 coordinates of the pixel under the cursor (snapped to the centre of the Euclid or POLISH
-pixel shown there; on the map, the sky under the cursor) and, on the POLISH view, the
-spectrum of the source there. Bottom left: a badge with a scale bar and the
-super-resolution progress, and above it the pinned source's spectrum (below).
+pixel shown there; on the map, the sky under the cursor). A right drag selects a region
+for FITS export (below). Bottom left: a badge with a scale bar and the
+super-resolution progress, and above it the selected region's card.
 View coordinates put LR pixel c on [c, c+1), so the WCS is evaluated at c − ½ (`viewToSky`);
 checked against 90 Gaia DR3 stars on Q1 (centroid offset 5 mas, scatter 5 mas).
 The page reads the tile indexes from `/v1/tiles`.
@@ -81,8 +81,27 @@ servers send CORS but not CORP.
 Checked 2026-11-18: the browser's SR of real blocks equals TensorFlow's
 (block sums to 6 decimals); ~210–300 ms per block on an M4 with WebGPU.
 
-**Spectrum panel** ([static/sed.js](static/sed.js), run in the worker). A right click
-on a source (on a phone: touch and hold) pins it and plots its AB
+**FITS export** ([static/fits.js](static/fits.js); the worker's `export` job). A right
+drag on the POLISH view (on a phone: touch and hold, then drag; a hold alone selects
+10″ × 10″) selects a rectangle of whole Euclid pixels, at most 1024 per side (the
+cutout limit). Its handles resize it, its size label moves it, and its card takes a size
+in arcseconds (the centre stays). *Save FITS* writes, per chosen band (all four or one),
+Euclid's cutout and/or POLISH's, one file each (several go in a stored zip), in the format
+of the MER mosaics IRSA serves: one primary HDU, float32 in ADU/s, and the band file's own
+header card for card (from `/v1/header`), with NAXIS and CRPIX changed for the cut and,
+on POLISH's 2× grid, CD halved and CRPIX = 2·(CRPIX − x0) − ½. Euclid's pixels are the
+archive's bytes (from `/v1/cutout`); POLISH's are the model's output for every block the
+region covers (fetched and super-resolved even out of view) divided by the band's
+ADU/s → e⁻ factor, per 0.05″ pixel: four of them sum to a Euclid pixel, so MAGZERO
+holds. Added cards: CUTX0/CUTY0 (the mosaic pixel of the cutout's first pixel), and
+for POLISH SRFACTOR, SRMODEL and HISTORY lines (with the share of blocks from the
+server's bfloat16 SR cache). Checked 2026-12-15 on DR1 tile 102160611: Euclid cutouts
+bit-identical to the archive, both WCSs equal to the mosaic's at 0 mas
+(`tests/test_viewer_fits.py` reads them back with astropy).
+
+**Spectrum panel** (removed from the page 2026-12-15 for the FITS export; the photometry,
+[static/sed.js](static/sed.js), is kept with its tests). A right click
+on a source (on a phone: touch and hold) pinned it and plotted its AB
 magnitudes in VIS, Y, J, H from Euclid (points, filter widths, 1σ bars, or a 2σ upper
 limit below S/N 2) and from POLISH (amber diamonds), with a VIS−H colour from each.
 The method, for colours that are right rather than totals:

@@ -169,6 +169,24 @@ def test_tile_info_lists_the_four_bands(tile_files):
     _with_client(tile_files, check)
 
 
+def test_header_is_the_band_files_own(tile_files):
+    files, _ = tile_files
+
+    async def check(client, _arrays):
+        resp = await client.get("/v1/header", params={"tile": TILE, "band": "J_E"})
+        assert resp.status == 200
+        text = await resp.text()
+        name = resp.headers["X-Euclid-File"]
+        assert "BGSUB-MOSAIC-NIR-J_" in name and "X-Euclid-File" in resp.headers["Access-Control-Expose-Headers"]
+        raw = next(v for k, v in files.items() if k.endswith("/" + name))
+        assert len(text) % 80 == 0 and text.endswith("END".ljust(80))
+        assert text.encode() == raw[:len(text)]                     # verbatim, through END
+        assert fits.Header.fromstring(text)["MAGZERO"] == MAGZERO["J_E"]
+        assert (await client.get("/v1/header", params={"tile": TILE, "band": "K"})).status == 400
+
+    _with_client(tile_files, check)
+
+
 @pytest.mark.parametrize("params, status", [
     ({"tile": "../etc", "x0": 0, "y0": 0, "size": 8}, 400),
     ({"tile": TILE, "x0": 0, "y0": 0, "size": 129}, 400),        # over max_cutout

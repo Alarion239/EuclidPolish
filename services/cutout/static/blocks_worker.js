@@ -14,13 +14,16 @@
 //                             free to move the image
 //                   away      the page shows the map (Aladin, WebGL): no new model runs either
 //                   drop      blocks the page evicted
-//                   sed       four-band magnitudes of the source at a point (sed.js)
+//                   export    a region's POLISH pixels for a FITS file: its blocks are
+//                             fetched and super-resolved even out of view (after the view's)
+//                   export-cancel
 //   worker → page   block     a block's state: queued | fetching | lr | done | error,
 //                             and whether its tile has no data there (empty: all 0/NaN)
 //                   bitmap    a rendered block (Euclid "lr" or POLISH "sr")
 //                   model     the model is running (provider) or failed
 //                   status    an error to show
-//                   sed       the source's centre, aperture and Euclid/POLISH magnitudes
+//                   export    progress (done of total blocks), then the region's POLISH
+//                             pixels per band in ADU/s, or an error
 //
 // Order of work: the blocks in view are fetched first; once all of them show
 // Euclid, the ring around the view is fetched too (Euclid only: a pan finds its
@@ -33,8 +36,6 @@
 // electrons into its (4, 2B, 2B) SR.
 
 "use strict";
-
-importScripts("sed.js");                // SED: the spectrum panel's photometry
 
 const SCALE = 2;
 // Display: asinh knee at 5σ of each band's MER noise (e⁻ per LR pixel); white
@@ -107,13 +108,15 @@ self.onmessage = (ev) => {
   } else if (m.type === "drop") {
     for (const key of m.keys) {
       const b = blocks.get(key);
+      if (exportJob && exportJob.keys.includes(key)) { if (b) b.exportOnly = true; continue; }   // the export needs it
       if (b && b.ctrl) b.ctrl.abort();
       if (inferring.has(key)) model.postMessage({ type: "cancel", key });   // unless it already runs
       blocks.delete(key);
     }
-  } else if (m.type === "sed") {
-    sedPending = m;                        // only the latest point matters (hover)
-    runSed();
+  } else if (m.type === "export") {
+    startExport(m);
+  } else if (m.type === "export-cancel") {
+    if (exportJob && exportJob.id === m.id) endExport();
   } else if (m.type === "levels") {
     // Brightness levels of VIS (e⁻ per LR pixel) over the blocks in view (every
     // 4th pixel), for the page's automatic white level: percentiles of the positive
@@ -148,17 +151,21 @@ self.onmessage = (ev) => {
   }
 };
 
+function newBlock(release, tileId, key, i, j) {
+  const b = { key, release, tileId, i, j, state: "queued", lr: null, sr: null, input: null, drawn: {}, tries: 0 };
+  blocks.set(key, b);
+  return b;
+}
+
 function onWant(m) {
   const add = (e) => {
-    if (!blocks.has(e.key)) {
-      blocks.set(e.key, { key: e.key, release: m.release, tileId: m.tileId, i: e.i, j: e.j,
-                          state: "queued", lr: null, sr: null, input: null, drawn: {}, tries: 0 });
-    }
+    const b = blocks.get(e.key) || newBlock(m.release, m.tileId, e.key, e.i, e.j);
+    b.exportOnly = false;                    // the page has it now (and drops it when it evicts it)
     return e.key;
   };
   visible = m.visible.map(add);
   ring = m.ring.map(add);
-  wanted = new Set([...visible, ...ring]);
+  setWanted();
   // Downloads follow the camera: a block that left the view and its ring stops.
   for (const b of blocks.values()) if (b.state === "fetching" && !wanted.has(b.key)) b.ctrl.abort();
   pump();
@@ -180,10 +187,15 @@ function fieldDone() {
   });
 }
 
+function setWanted() {
+  wanted = new Set([...visible, ...ring, ...exportKeys()]);
+}
+
 function pump() {
   pumpFetches();
   pumpInfer();
   pumpRender();
+  checkExport();
 }
 
 // ───────────────────────────────────── fetching ─────────────────────────────────────
@@ -191,7 +203,7 @@ function pump() {
 function pumpFetches() {
   const now = performance.now();
   let soonest = Infinity;
-  const lists = euclidDone() ? [visible, ring] : [visible];
+  const lists = euclidDone() ? [visible, exportKeys(), ring] : [visible, exportKeys()];
   for (const list of lists) {
     for (const k of list) {
       if (fetching >= FETCH_CONCURRENCY) return;
@@ -289,6 +301,7 @@ async function fetchBlock(b) {
     const f = meta.bands[c].to_electrons, off = c * N * N;
     for (let p = 0; p < N * N; p++) e[off + p] = data[off + p] * f;
   }
+  b.toE = meta.bands.map((band) => band.to_electrons);     // ADU/s → e⁻, per band (FITS export)
   b.lr = crop(e, N, 4, M, B);                              // Euclid can show already
   b.empty = b.lr.every((v) => !v);                         // no exposure here: all 0 (or NaN)
   b.waitServer = true;                                     // no inference until the cache answers
@@ -315,72 +328,101 @@ function crop(src, n, channels, off, size) {
   return out;
 }
 
-// ──────────────────────────────── the spectrum panel ────────────────────────────────
-// A window around the point, stitched from the cached blocks (Euclid: their kept
-// B×B; POLISH: 2B×2B), measured by sed.js. Euclid needs its blocks within 6.5″ of the
-// point (2″ aperture + 2″ sky ring + 2.5″ kernel); POLISH within its aperture + 4.5″,
-// else it is left out (not super-resolved yet) and the page asks again when blocks finish.
-const SED_N = 256;
-let sedPending = null, sedBusy = false, sedKernels = null;
+// ──────────────────────────────── FITS export (POLISH) ────────────────────────────────
+// The page asks for the POLISH pixels of a region (x0, y0, w, h in tile pixels). Its
+// blocks are wanted like the view's (after them: the view stays responsive), kept
+// while the page evicts them, super-resolved, and stitched; the result is in ADU/s,
+// the archive's unit, per POLISH pixel. Blocks fetched only for the export go when
+// it ends. One export at a time: a new one replaces the old.
 
-async function runSed() {
-  if (sedBusy) return;
-  sedBusy = true;
-  try {
-    while (sedPending) {
-      const m = sedPending;
-      sedPending = null;
-      let res;
-      try { res = await measureSed(m); } catch (e) { res = { error: String(e.message || e) }; }
-      post({ type: "sed", id: m.id, ...res });
+let exportJob = null;            // {id, release, tileId, x0, y0, w, h, bands, keys, sent}
+
+function exportKeys() { return exportJob ? exportJob.keys : []; }
+
+function startExport(m) {
+  if (exportJob) endExport();
+  const keys = [];
+  for (let j = Math.floor(m.y0 / B); j <= Math.floor((m.y0 + m.h - 1) / B); j++)
+    for (let i = Math.floor(m.x0 / B); i <= Math.floor((m.x0 + m.w - 1) / B); i++) {
+      const key = `${m.release}:${m.tileId}:${i}:${j}`;
+      if (!blocks.has(key)) newBlock(m.release, m.tileId, key, i, j).exportOnly = true;
+      keys.push(key);
     }
-  } finally { sedBusy = false; }
+  exportJob = { ...m, keys, sent: "" };
+  setWanted();
+  pump();
 }
 
-function stitch(m, kind, ox, oy, n) {
-  const s = kind === "sr" ? SCALE : 1, side = B * s, out = new Float32Array(4 * n * n).fill(NaN);
-  for (let j = Math.floor(oy / side); j <= Math.floor((oy + n - 1) / side); j++)
-    for (let i = Math.floor(ox / side); i <= Math.floor((ox + n - 1) / side); i++) {
+function endExport() {
+  const keys = exportJob.keys;
+  exportJob = null;
+  setWanted();
+  for (const key of keys) {
+    const b = blocks.get(key);
+    if (!b || !b.exportOnly || wanted.has(key)) continue;
+    if (b.ctrl) b.ctrl.abort();
+    if (inferring.has(key)) model.postMessage({ type: "cancel", key });
+    blocks.delete(key);
+  }
+}
+
+// A block's export state: its SR, a failure, or still on its way.
+function exportReady(b) { return !!(b && b.sr); }
+function exportFailed(b) {
+  if (!b) return "a block was lost";
+  if (b.state === "error") return b.error || "a block could not be fetched";
+  if (b.inferError) return "the model failed on a block";
+  if (modelFailed && b.lr) return "the model could not load on this device";
+  return null;
+}
+
+function checkExport() {
+  const job = exportJob;
+  if (!job) return;
+  const failed = job.keys.map((k) => exportFailed(blocks.get(k))).find(Boolean);
+  if (failed) {
+    post({ type: "export", id: job.id, error: failed });
+    endExport();
+    return;
+  }
+  const done = job.keys.filter((k) => exportReady(blocks.get(k))).length;
+  const progress = `${done}/${job.keys.length}`;
+  if (done < job.keys.length) {
+    if (progress !== job.sent) { job.sent = progress; post({ type: "export", id: job.id, done, total: job.keys.length }); }
+    return;
+  }
+  const s = SCALE, nx = s * job.w, ny = s * job.h, ox = s * job.x0, oy = s * job.y0;
+  const cube = stitch(job, "sr", ox, oy, nx, ny);
+  const fromServer = job.keys.filter((k) => blocks.get(k).fromServer).length;
+  // e⁻ → ADU/s with each block's own factor (one tile: the same factor everywhere).
+  const toE = blocks.get(job.keys[0]).toE;
+  const bands = job.bands.map((c) => {
+    const plane = cube.subarray(c * nx * ny, (c + 1) * nx * ny), out = new Float32Array(nx * ny), f = 1 / toE[c];
+    for (let p = 0; p < out.length; p++) out[p] = plane[p] * f;
+    return out;
+  });
+  post({ type: "export", id: job.id, done: job.keys.length, total: job.keys.length, w: nx, h: ny,
+         bands, bandIndex: job.bands, fromServer }, bands.map((b) => b.buffer));
+  endExport();
+}
+
+// The (4, ny, nx) window at (ox, oy) of the blocks' Euclid ("lr", B×B per block) or
+// POLISH ("sr", 2B×2B) pixels, NaN where a block is missing.
+function stitch(m, kind, ox, oy, nx, ny) {
+  const s = kind === "sr" ? SCALE : 1, side = B * s, out = new Float32Array(4 * nx * ny).fill(NaN);
+  for (let j = Math.floor(oy / side); j <= Math.floor((oy + ny - 1) / side); j++)
+    for (let i = Math.floor(ox / side); i <= Math.floor((ox + nx - 1) / side); i++) {
       const b = blocks.get(`${m.release}:${m.tileId}:${i}:${j}`), src = b && b[kind];
       if (!src) continue;
-      const x0 = Math.max(ox, i * side), x1 = Math.min(ox + n, (i + 1) * side);
-      const y0 = Math.max(oy, j * side), y1 = Math.min(oy + n, (j + 1) * side);
+      const x0 = Math.max(ox, i * side), x1 = Math.min(ox + nx, (i + 1) * side);
+      const y0 = Math.max(oy, j * side), y1 = Math.min(oy + ny, (j + 1) * side);
       for (let c = 0; c < 4; c++)
         for (let y = y0; y < y1; y++) {
           const from = c * side * side + (y - j * side) * side + (x0 - i * side);
-          out.set(src.subarray(from, from + x1 - x0), c * n * n + (y - oy) * n + (x0 - ox));
+          out.set(src.subarray(from, from + x1 - x0), c * nx * ny + (y - oy) * nx + (x0 - ox));
         }
     }
   return out;
-}
-// Every block holding a pixel within `reach` of (x, y) has `kind` (grid of `side`).
-function haveAround(m, kind, x, y, reach) {
-  const side = B * (kind === "sr" ? SCALE : 1);
-  for (let j = Math.floor((y - reach) / side); j <= Math.floor((y + reach) / side); j++)
-    for (let i = Math.floor((x - reach) / side); i <= Math.floor((x + reach) / side); i++) {
-      const b = blocks.get(`${m.release}:${m.tileId}:${i}:${j}`);
-      if (!b || !b[kind]) return false;
-    }
-  return true;
-}
-
-async function measureSed(m) {
-  if (!sedKernels) sedKernels = fetch(url("static/sed_kernels.json")).then((r) => r.json()).then(SED.decodeKernels);
-  const K = await sedKernels;
-  if (!haveAround(m, "lr", m.x, m.y, 65)) return { missing: true };
-  const n = SED_N, ox = Math.floor(m.x) - n / 2, oy = Math.floor(m.y) - n / 2;
-  const e = SED.measureEuclid(stitch(m, "lr", ox, oy, n), n, m.x - ox, m.y - oy, K, ZP_E, { radius: m.radius });
-  if (!e) return { missing: true };
-  const x = ox + e.u, y = oy + e.v;
-  let polish = null;
-  const rSr = (2 * e.radius) / 0.1, kh = K.hrSide >> 1;
-  if (haveAround(m, "sr", 2 * x, 2 * y, rSr + 40 + kh)) {
-    // The window holds the sky ring (2″ = 40 px beyond the aperture) a kernel's reach inside.
-    const ns = rSr + 40 + kh + 2 > 128 ? 512 : 256;
-    const sx = Math.floor(2 * x) - ns / 2, sy = Math.floor(2 * y) - ns / 2;
-    polish = SED.measurePolish(stitch(m, "sr", sx, sy, ns), ns, 2 * x - sx, 2 * y - sy, e.radius, K, ZP_E);
-  }
-  return { x, y, radius: e.radius, snapped: e.snapped, euclid: e.bands, polish, nEmpty: e.nEmpty };
 }
 
 // ───────────────────────────────────── the model ─────────────────────────────────────
@@ -426,7 +468,7 @@ function onModel(ev) {
 
 // Next block for the model: in view first, then (once the view is done) the ring.
 function nextInfer() {
-  for (const list of fieldDone() ? [visible, ring] : [visible])
+  for (const list of fieldDone() ? [visible, exportKeys(), ring] : [visible, exportKeys()])
     for (const k of list) {
       const b = blocks.get(k);
       if (b && b.input && !b.sr && !b.waitServer && !b.inferError && !inferring.has(k)) return b;
