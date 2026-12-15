@@ -1479,6 +1479,7 @@ const REGION_MAX = 1024;       // Euclid pixels per side: the server's cutout li
 const REGION_MIN = 2;
 const REGION_HOLD = 100;       // a touch and hold without a drag: 10″ × 10″ around the point
 const BAND_KEYS = ["VIS", "Y_E", "J_E", "H_E"];
+const BAND_LABEL = { VIS: "VIS", Y_E: "Y", J_E: "J", H_E: "H" };
 const MODEL_TAG = `M${MODEL_FILE.match(/m(\d+)/)[1]}`;
 const region = { drag: null, label: null, job: null, seq: 0, note: "", error: false, pending: new Map(),
                  image: "both", bands: "all", format: "fits", dragged: 0 };
@@ -1595,6 +1596,7 @@ function endRegionDrag() {
   canvas.style.cursor = "";
   if (d && d.moved) region.dragged = performance.now();
   schedule();
+  if (d) requestAnimationFrame(revealRegion);
 }
 
 // The rectangle: the outside dimmed, a gold outline, handles, and its size on a label
@@ -1646,9 +1648,10 @@ function regionFiles() {
 }
 
 function renderRegionCard() {
-  const el = $("region"), r = state.region;
+  const el = $("region"), r = state.region, open = !!(r && state.tile);
   $("region-hint").hidden = !!r;
-  if (!r || !state.tile) { el.hidden = true; return; }
+  document.body.classList.toggle("region-open", open);
+  if (!open) { el.hidden = true; el.classList.remove("more"); $("region-more").setAttribute("aria-expanded", "false"); return; }
   el.hidden = false;
   for (const [id, n] of [["region-w", r.w], ["region-h", r.h]]) {
     const input = $(id);
@@ -1665,6 +1668,9 @@ function renderRegionCard() {
   for (const b of $("region-format").querySelectorAll("button")) b.disabled = f.n === 1;   // one image: one plain file either way
   save.disabled = !!job;
   save.textContent = job ? job.label : "Save FITS";
+  const what = { polish: "POLISH", euclid: "Euclid", both: "POLISH and Euclid" }[region.image];
+  const bands = region.bands === "all" ? "all bands" : `${BAND_LABEL[region.bands]} only`;
+  $("region-sum").textContent = `${what}, ${bands}${f.n > 1 ? (region.format === "fits" ? ", one file" : ", zip") : ""}`;
   const note = $("region-note");
   note.textContent = job ? "" : region.note || (f.n === 1 ? `1 file, ${fmtBytes(f.bytes)}`
     : region.format === "fits" ? `1 file with ${f.n} images, ${fmtBytes(f.bytes)}` : `${f.n} files in a zip, ${fmtBytes(f.bytes)}`);
@@ -1681,6 +1687,7 @@ function onRegionSize(e) {
   if (e.target.id === "region-w") { const a = Math.round(r.x0 + (r.w - n) / 2); setRegion(fitRegion(a, a + n, r.y0, r.y0 + r.h, "mid")); }
   else { const a = Math.round(r.y0 + (r.h - n) / 2); setRegion(fitRegion(r.x0, r.x0 + r.w, a, a + n, "lo", "mid")); }
   e.target.value = fmtArcsec(e.target.id === "region-w" ? state.region.w : state.region.h);
+  revealRegion();
 }
 
 function bindRegion() {
@@ -1701,6 +1708,11 @@ function bindRegion() {
     if (b && !b.disabled) { region.format = b.dataset.format; saveFitsPrefs(); renderRegionCard(); }
   });
   $("region-save").addEventListener("click", () => saveRegion());
+  $("region-more").addEventListener("click", () => {
+    const more = $("region").classList.toggle("more");
+    $("region-more").setAttribute("aria-expanded", String(more));
+    requestAnimationFrame(revealRegion);
+  });
   $("region-close").addEventListener("click", clearRegion);
   // Presses on the card stay on the card (no pan, no pin drop, no sheet close).
   $("region").addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -1714,6 +1726,37 @@ function bindRegion() {
 function saveFitsPrefs() {
   try { localStorage.setItem("polish.fits", JSON.stringify({ image: region.image, bands: region.bands, format: region.format })); } catch { /* storage off */ }
 }
+
+// ── on a phone: keep the region in sight above the sheet ──
+// After the region is drawn, resized by typing, or the sheet grows, the view pans (and,
+// if the region is too big, zooms out) so that the region and its label sit in the
+// image above the sheet. Nothing moves if they are in sight already.
+let revealRun = 0;
+function revealRegion() {
+  if (!PHONE.matches || !state.region || state.view !== "detail" || region.drag) return;
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  const sheetTop = $("region").getBoundingClientRect().top - canvas.getBoundingClientRect().top;
+  const box = { l: 16, r: W - 16, t: 64 + 34, b: sheetTop - 16 };          // below the tag, label room above
+  if (box.b - box.t < 60) return;
+  const s = regionScreen();
+  if (s.l >= box.l && s.r <= box.r && s.t >= box.t && s.b <= box.b) return;
+  const fit = Math.min(1, (box.r - box.l) / (s.r - s.l), (box.b - box.t) / (s.b - s.t));
+  const z1 = Math.max(EXIT_ZOOM + 0.01, state.zoom * fit), k1 = 1 / (SCALE * z1);
+  const r = state.region, x = r.x0 + r.w / 2, y = r.y0 + r.h / 2;
+  const to = { cx: x - ((box.l + box.r) / 2 - W / 2) * k1, cy: y + ((box.t + box.b) / 2 - H / 2) * k1, zoom: z1 };
+  const from = { cx: state.cx, cy: state.cy, zoom: state.zoom }, run = ++revealRun, t0 = performance.now();
+  const ms = REDUCED_MOTION ? 0 : 280;
+  const step = (now) => {
+    if (run !== revealRun) return;
+    const u = ms ? Math.min(1, (now - t0) / ms) : 1, e = 1 - (1 - u) ** 3;
+    state.zoom = from.zoom * (to.zoom / from.zoom) ** e;
+    state.cx = from.cx + (to.cx - from.cx) * e; state.cy = from.cy + (to.cy - from.cy) * e;
+    schedule();
+    if (u < 1) requestAnimationFrame(step); else saveHash();
+  };
+  requestAnimationFrame(step);
+}
+function stopReveal() { revealRun++; }
 
 // ── saving ──
 
@@ -2320,7 +2363,7 @@ function bindUi() {
   // Event position in canvas CSS pixels (clientX/Y against the canvas box:
   // offsetX/Y is unreliable across browsers and with page zoom).
   const pos = (e) => [e.clientX - layout.left, e.clientY - layout.top];      // canvas rect: measureLayout()
-  const startDrag = (x, y) => { drag = { x, y, cx: state.cx, cy: state.cy, moved: false }; };
+  const startDrag = (x, y) => { stopReveal(); drag = { x, y, cx: state.cx, cy: state.cy, moved: false }; };
   const pinchGeom = () => {
     const [a, b] = [...pointers.values()];
     return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 };
@@ -2365,7 +2408,7 @@ function bindUi() {
       if (region.drag) endRegionDrag();
       splitDrag = false;
       const g = pinchGeom();
-      pinch = { ...g, zoom: state.zoom, anchor: fromScreen(g.mx, g.my) };
+      stopReveal(); pinch = { ...g, zoom: state.zoom, anchor: fromScreen(g.mx, g.my) };
     } else if (pointers.size === 1) startDrag(...pos(e));
     canvas.classList.add("dragging");
   });
