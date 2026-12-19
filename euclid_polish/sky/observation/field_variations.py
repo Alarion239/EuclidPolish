@@ -14,6 +14,7 @@ target.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -193,3 +194,59 @@ def draw_noise_scale_map(
             step = 1.0 / step
         scale_map[best_mask] *= np.float32(step)
     return scale_map
+
+
+@dataclass(frozen=True)
+class DepthVariation:
+    """How the noise level changes within and between fields.
+
+    Parameters
+    ----------
+    global_scale : tuple of float, optional
+        Range of the factor on the noise of a whole field, shared by the bands. It is narrow because the
+        measured sky levels already carry the spread between real fields, and being common to all bands
+        it would raise the correlation of their depths. It only keeps scenes off the discrete levels of
+        the table.
+    region_probability : float, optional
+        Probability that a band has a pointing seam. Bands draw on their own: real VIS and NISP mosaics do
+        not share their boundaries. Seams appear in 7 to 12% of scene-sized Q1 noise cutouts.
+    region_fraction : tuple of float, optional
+        Range of the share of the field on one side of the seam.
+    region_step : tuple of float, optional
+        Range of the ratio of the two noise levels. The sides differ in their number of exposures, so the
+        ratio is the square root of a small integer ratio: 1.15 for 4:3, 1.22 for 3:2, 1.41 for 2:1.
+    """
+
+    global_scale: tuple[float, float] = (0.99, 1.01)
+    region_probability: float = 0.10
+    region_fraction: tuple[float, float] = (0.25, 0.50)
+    region_step: tuple[float, float] = (1.10, 1.45)
+
+    def __post_init__(self) -> None:
+        low, high = self.global_scale
+        if not 0.0 < low <= high:
+            raise ValueError(f"the global noise scale must satisfy 0 < min <= max, got {self.global_scale}")
+        if not 0.0 <= self.region_probability <= 1.0:
+            raise ValueError(f"the noise region probability must be in [0, 1], got {self.region_probability}")
+        low, high = self.region_fraction
+        if not 0.0 < low <= high < 1.0:
+            raise ValueError(
+                f"the noise region fraction must satisfy 0 < min <= max < 1, got {self.region_fraction}")
+        low, high = self.region_step
+        if not 1.0 <= low <= high:
+            raise ValueError(f"the noise region step must satisfy 1 <= min <= max, got {self.region_step}")
+
+    def draw(
+        self, shape: tuple[int, int], band_names: Sequence[str], rng: np.random.Generator
+    ) -> dict[str, np.ndarray]:
+        """Draw the noise factor of every LR pixel, shape ``(H, W)``, for each band of one scene."""
+        field_scale = float(rng.uniform(*self.global_scale))
+        return {
+            name: draw_noise_scale_map(
+                shape, rng, global_scale=field_scale,
+                global_scale_min=self.global_scale[0], global_scale_max=self.global_scale[1],
+                region_probability=self.region_probability,
+                region_fraction_min=self.region_fraction[0], region_fraction_max=self.region_fraction[1],
+                region_step_min=self.region_step[0], region_step_max=self.region_step[1])
+            for name in band_names
+        }

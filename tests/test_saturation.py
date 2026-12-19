@@ -347,7 +347,7 @@ def test_forward_masks_saturation_in_dirty_not_target():
         ObservationSimulator,
         ObservationSimulatorConfig,
     )
-    fwd = ObservationSimulator(config=ObservationSimulatorConfig(
+    fwd = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         add_noise=False, add_artifacts=False, add_saturation=True))
     lr, hr = fwd.process(_hr_field_with_bright_source(1e6),
                          np.random.default_rng(0))
@@ -366,7 +366,7 @@ def test_forward_blacks_out_very_bright_sources_at_training_probability():
         ObservationSimulator,
         ObservationSimulatorConfig,
     )
-    fwd = ObservationSimulator(config=ObservationSimulatorConfig(
+    fwd = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         add_noise=False, add_artifacts=False, add_saturation=True,
         saturation_mask_prob=Config.TRAIN_SATURATION_MASK_PROB))
     masked = 0
@@ -383,7 +383,7 @@ def test_forward_saturation_can_be_disabled():
         ObservationSimulatorConfig,
     )
     well_vis = StarSaturationModel().well_depth_e(Config.BAND_VIS)
-    fwd = ObservationSimulator(config=ObservationSimulatorConfig(
+    fwd = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         add_noise=False, add_artifacts=False, add_saturation=False))
     lr, _ = fwd.process(_hr_field_with_bright_source(1e6), np.random.default_rng(0))
     # Saturation off → the over-well core is NOT masked (stays far above well).
@@ -405,7 +405,7 @@ def test_forward_hot_pixels_do_not_trigger_blackout_rectangles():
         add_dead_pixels=False,
         add_streaks=False,
     )
-    fwd = ObservationSimulator(config=ObservationSimulatorConfig(
+    fwd = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         add_noise=True,
         add_artifacts=True,
         artifact_config=artifact_config,
@@ -438,9 +438,9 @@ def test_forward_blanks_a_star_core_but_records_galaxy_light_at_the_same_level()
         ObservationSimulator,
         ObservationSimulatorConfig,
     )
-    plain = ObservationSimulator(config=ObservationSimulatorConfig(
+    plain = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         add_noise=False, add_artifacts=False, add_saturation=False))
-    masking = ObservationSimulator(config=ObservationSimulatorConfig(
+    masking = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         add_noise=False, add_artifacts=False, add_saturation=True,
         saturation_mask_prob=1.0))
     unit = _hr_field_with_bright_source(1.0)

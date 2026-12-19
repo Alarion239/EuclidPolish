@@ -15,8 +15,8 @@ tests (ray casting, edge distances, segment intersection) then apply.
 A cutout at ``(ra, dec)`` must come from the tile whose polygon *contains*
 the point — ideally deepest inside it (MER tiles overlap by a margin, so a
 point near one tile's edge sits comfortably inside its neighbour). Choosing
-the tile with the nearest centre instead (the old archive behaviour) returned
-empty or partial cutouts at tile edges.
+the tile with the nearest centre instead returns empty or partial cutouts at
+tile edges.
 """
 
 from __future__ import annotations

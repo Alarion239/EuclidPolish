@@ -1,36 +1,20 @@
-"""Detector artifact injection: cosmic rays + hot/dead pixels + masked-trail streaks.
+"""Detector artifacts that survive into a delivered mosaic band.
 
-Real Euclid LR exposures contain features that pure Poisson + read-noise
-does not reproduce. Four classes are modelled here:
+:func:`inject_artifacts` adds four kinds to one band:
 
-* **Cosmic rays** — galactic-cosmic-ray (GCR) muons and protons hit the
-  detector at ~5 hits/cm²/s at L2. Each hit deposits charge in one or a
-  few neighbouring pixels; the full track geometry is approximated as
-  oriented streaks, mostly 1–4 native pixels long with an exponential tail
-  of oblique tracks capped at ``cr_max_track_length``. Most are removed
-  by the MER cross-dither median; this models the post-rejection survivors.
-* **Hot pixels** — a sparse residual population remains after detector-mask
-  rejection and shows anomalously high dark current in the delivered image.
-* **Dead pixels** — a rarer set of unresponsive pixels collect ~no charge,
-  reading at the background floor (≈0) regardless of incident light; their
-  real signal is destroyed so the network must inpaint from neighbours.
-* **Long faint streaks** — the MER pipeline (Q1 paper, Romelli+ 2025
-  arXiv:2503.15305) masks pixels affected by long oblique CR trails,
-  satellite/asteroid trails, and NISP persistence, then interpolates
-  across the mask. The interpolated values are smooth (no shot noise),
-  so the masked stripe appears as a sub-σ but visually distinct ridge
-  in the final image. Roughly 30–50% of VIS Q1 cutouts show at least
-  one such streak.
+* **Cosmic rays.** Each hit leaves its charge along a straight track, mostly 1 to 4 pixels long with an
+  exponential tail of oblique tracks. The combination of dithered exposures removes nearly all hits;
+  ``Band.cr_rate_factor`` is the share that survives.
+* **Hot pixels** with extra charge that the detector masks missed.
+* **Long faint streaks.** The MER pipeline (Romelli+ 2025, arXiv:2503.15305) masks the trails of cosmic
+  rays, satellites and asteroids and the NISP persistence, then interpolates across the mask. The filled
+  stripe has no noise of its own and shows as a ridge below one sigma. Roughly 30 to 50% of the Q1 VIS
+  cutouts have one.
+* **Dead pixels**, which lose the light that fell on them.
 
-The public MER product has already gone through masking and dither
-resampling (and, for NISP, ramp fitting), so :func:`apply_archive_noise`
-(every band alike) injects only the rare surviving residuals, after the
-noise, on the final 0.10" grid.
-The older detector-grid :func:`apply_band_noise` (no longer called by the
-generator) injects them after Poisson shot noise and before read noise.
-
-Rates are quoted per native detector pixel (12 µm VIS, 18 µm NISP). The
-caller passes the band, which sets the pixel area to scale to.
+Mosaics have already been masked and resampled, so these are the rare leftovers.
+:func:`~euclid_polish.sky.observation.noise.apply_archive_noise` adds them after the noise on the final
+0.10 arcsec grid. Cosmic-ray rates are per area of detector; the band gives the pixel sizes to scale them.
 """
 
 from __future__ import annotations
@@ -49,6 +33,8 @@ class ArtifactConfig:
     Defaults come from :class:`Config` and follow flight measurements
     (Schirmer+ 2025 NISP Instrument paper; Holmes+ 2012 SREM CR rate).
     Disable a class of artifacts by setting its ``add_*`` flag to False.
+    ``cr_charge_median_e`` is the mean charge of a hit despite its name,
+    which stored configurations rely on.
     """
 
     add_cosmic_rays:        bool  = True
@@ -115,13 +101,88 @@ class ArtifactConfig:
 # Cosmic-ray injection
 # ---------------------------------------------------------------------------
 
-def _native_pix_arcsec(band: BandConfig) -> float:
-    """Native detector pixel scale in arcsec for this band's instrument.
+@dataclass(frozen=True)
+class CosmicRayHits:
+    """Cosmic rays on one 2-D image, one entry per hit.
 
-    VIS CCD = 0.10″/pix, NISP H2RG = 0.30″/pix. Single source of truth is
-    :attr:`BandConfig.native_detector_scale_arcsec`.
+    Parameters
+    ----------
+    x, y : ndarray of int, shape (N,)
+        Pixel where the track starts.
+    charge_e : ndarray, shape (N,), electrons
+        Charge of the whole track.
+    angle : ndarray, shape (N,), radians
+        Direction of the track from the x axis.
+    length : ndarray of int, shape (N,), pixels
+        Length of the track, at least 1.
     """
-    return band.native_detector_scale_arcsec
+
+    x: np.ndarray
+    y: np.ndarray
+    charge_e: np.ndarray
+    angle: np.ndarray
+    length: np.ndarray
+
+
+def draw_cosmic_rays(
+    shape: tuple[int, int],
+    mean_count: float,
+    rng: np.random.Generator,
+    *,
+    charge_mean_e: float,
+    length_mean: float,
+    length_max: int,
+) -> CosmicRayHits:
+    """Draw the cosmic rays of one image.
+
+    The number is Poisson, positions and directions are uniform, charges and lengths exponential. The
+    tail of the lengths holds the few particles that cross the detector at a shallow angle.
+
+    Parameters
+    ----------
+    shape : tuple of int
+        ``(H, W)`` of the image.
+    mean_count : float
+        Expected number of hits on the image.
+    rng : numpy.random.Generator
+        Random source.
+    charge_mean_e : float
+        Mean charge of a hit in electrons.
+    length_mean : float
+        Mean of the exponential law of track lengths in pixels.
+    length_max : int
+        Longest track in pixels.
+
+    Returns
+    -------
+    CosmicRayHits
+    """
+    height, width = shape
+    n_hits = int(rng.poisson(mean_count)) if mean_count > 0 else 0
+    return CosmicRayHits(
+        x=rng.integers(0, width, size=n_hits),
+        y=rng.integers(0, height, size=n_hits),
+        charge_e=rng.exponential(scale=charge_mean_e, size=n_hits),
+        angle=rng.uniform(0.0, np.pi, size=n_hits),
+        length=np.clip(np.round(rng.exponential(scale=length_mean, size=n_hits)).astype(int), 1, length_max),
+    )
+
+
+def deposit_cosmic_rays(image_e: np.ndarray, hits: CosmicRayHits) -> np.ndarray:
+    """Return a copy of a 2-D image with the charge of ``hits``, spread evenly along each track.
+
+    The part of a track outside the image is lost.
+    """
+    height, width = image_e.shape
+    out = image_e.astype(np.float64, copy=True)
+    for x0, y0, charge, angle, length in zip(
+            hits.x, hits.y, hits.charge_e, hits.angle, hits.length, strict=True):
+        dx, dy = np.cos(angle), np.sin(angle)
+        for step in range(length):
+            x, y = int(round(x0 + step * dx)), int(round(y0 + step * dy))
+            if 0 <= x < width and 0 <= y < height:
+                out[y, x] += charge / length
+    return out.astype(image_e.dtype, copy=False)
 
 
 def expected_cosmic_ray_count(
@@ -140,12 +201,11 @@ def expected_cosmic_ray_count(
     # Detector pixel area in cm² (1 µm = 1e-4 cm).
     det_area_cm2 = (band.detector_pixel_um * 1e-4) ** 2
     # Number of *native* detector pixels covered by the frame.
-    pix_ratio   = _native_pix_arcsec(band) / band.pixel_scale_lr_arcsec
+    pix_ratio   = band.native_detector_scale_arcsec / band.pixel_scale_lr_arcsec
     n_native_pixels = (H * W) / (pix_ratio ** 2)
     t_total = band.exposure_time_s * band.n_exposures
-    # Per-band post-rejection factor calibrated for the delivered MER mosaic.
-    rejection = float(getattr(band, "cr_rate_factor", 1.0))
-    return cfg.cr_rate_per_s_per_cm2 * det_area_cm2 * n_native_pixels * t_total * rejection
+    return (cfg.cr_rate_per_s_per_cm2 * det_area_cm2 * n_native_pixels * t_total
+            * float(band.cr_rate_factor))
 
 
 def inject_cosmic_rays(
@@ -154,81 +214,62 @@ def inject_cosmic_rays(
     rng: np.random.Generator,
     cfg: ArtifactConfig,
 ) -> np.ndarray:
-    """Add CR hits to ``image_e`` (in-place safe, returns array).
-
-    Hits are placed at uniform-random pixel locations on the LR grid
-    with the count drawn from a Poisson distribution. Each hit's
-    deposited charge is exponential with scale ``cr_charge_median_e``
-    and is spread along a randomly oriented short track of length
-    1–``cr_max_track_length`` native pixels (clipped to the image).
-    """
+    """Return one band with its cosmic rays, at the rate of ``cfg`` and ``band``."""
     if not cfg.add_cosmic_rays:
         return image_e
-    H, W = image_e.shape
-    mean_n = expected_cosmic_ray_count((H, W), band, cfg)
-    if mean_n <= 0:
-        return image_e
-    n_hits = int(rng.poisson(mean_n))
-    if n_hits == 0:
-        return image_e
-
-    out = image_e.astype(np.float64, copy=True)
-    # Random starting pixels.
-    xs = rng.integers(0, W, size=n_hits)
-    ys = rng.integers(0, H, size=n_hits)
-    charges = rng.exponential(scale=cfg.cr_charge_median_e, size=n_hits)
-    # Random orientations (radians); track length ~ Exp(mean) clamped to
-    # [1, max_track_length]. The exponential gives a heavy tail so most
-    # hits are 1-3 px (perpendicular incidence) but a few reach 15-25 px
-    # (oblique muons traversing the depleted layer at shallow angles).
-    thetas  = rng.uniform(0.0, np.pi, size=n_hits)
-    raw_len = rng.exponential(scale=cfg.cr_track_length_mean, size=n_hits)
-    lengths = np.clip(np.round(raw_len).astype(int),
-                      1, cfg.cr_max_track_length)
-
-    for x0, y0, q, theta, L in zip(xs, ys, charges, thetas, lengths, strict=False):
-        # Distribute charge equally along the track for L > 1.
-        per_step = q / max(L, 1)
-        dx = np.cos(theta)
-        dy = np.sin(theta)
-        for k in range(L):
-            xi = int(round(x0 + k * dx))
-            yi = int(round(y0 + k * dy))
-            if 0 <= xi < W and 0 <= yi < H:
-                out[yi, xi] += per_step
-    return out.astype(image_e.dtype, copy=False)
+    hits = draw_cosmic_rays(
+        image_e.shape, expected_cosmic_ray_count(image_e.shape, band, cfg), rng,
+        charge_mean_e=cfg.cr_charge_median_e, length_mean=cfg.cr_track_length_mean,
+        length_max=cfg.cr_max_track_length)
+    return deposit_cosmic_rays(image_e, hits) if hits.x.size else image_e
 
 
 # ---------------------------------------------------------------------------
 # Hot pixels
 # ---------------------------------------------------------------------------
 
+def draw_hot_pixels(
+    shape: tuple[int, ...], fraction: float, charge_mean_e: float, rng: np.random.Generator
+) -> tuple[np.ndarray, np.ndarray]:
+    """Draw which pixels are hot and their extra charge.
+
+    The positions are new in every image, unlike on a real detector, so that a network cannot learn them
+    by heart.
+
+    Parameters
+    ----------
+    shape : tuple of int
+        Shape of the image.
+    fraction : float
+        Probability of each pixel to be hot.
+    charge_mean_e : float
+        Mean of the exponential law of the extra charge in electrons.
+    rng : numpy.random.Generator
+        Random source.
+
+    Returns
+    -------
+    mask : ndarray of bool, shape ``shape``
+        The hot pixels.
+    charge_e : ndarray, shape (N,), electrons
+        Their extra charge, in the order of ``image[mask]``.
+    """
+    mask = rng.random(shape) < fraction
+    return mask, rng.exponential(scale=charge_mean_e, size=int(mask.sum()))
+
+
 def inject_hot_pixels(
     image_e: np.ndarray,
     rng: np.random.Generator,
     cfg: ArtifactConfig,
 ) -> np.ndarray:
-    """Add hot pixels at random locations to ``image_e``.
-
-    Each pixel independently becomes hot with probability
-    ``cfg.hot_pixel_fraction``. Hot pixels get an additive charge drawn
-    from ``Exponential(mean=hot_pixel_charge_mean_e)`` — this models the
-    cumulative dark current of a defective pixel filling toward
-    saturation over the integration.
-
-    Note: a real detector has a *fixed* hot-pixel mask; here the positions
-    are randomized per frame so the network learns position-independent
-    robustness instead of memorising the mask.
-    """
+    """Return one band with its hot pixels."""
     if not cfg.add_hot_pixels or cfg.hot_pixel_fraction <= 0:
         return image_e
-    mask = rng.random(image_e.shape) < cfg.hot_pixel_fraction
-    if not mask.any():
-        return image_e
-    n = int(mask.sum())
-    charges = rng.exponential(scale=cfg.hot_pixel_charge_mean_e, size=n).astype(image_e.dtype)
+    mask, charge_e = draw_hot_pixels(
+        image_e.shape, cfg.hot_pixel_fraction, cfg.hot_pixel_charge_mean_e, rng)
     out = image_e.copy()
-    out[mask] = out[mask] + charges
+    out[mask] += charge_e.astype(image_e.dtype)
     return out
 
 
@@ -242,23 +283,13 @@ def inject_dead_pixels(
     cfg: ArtifactConfig,
     local_sigma_e: float = 0.0,
 ) -> np.ndarray:
-    """Zero out random pixels, modelling dead/unresponsive detector pixels.
+    """Return one band in which random pixels have lost their light.
 
-    Each pixel independently goes dead with probability
-    ``cfg.dead_pixel_fraction``. A dead pixel collects ~no charge, so it reads
-    at the background floor (≈0 after sky/dark subtraction) no matter what
-    light fell on it — its real signal is **destroyed** (replacement, not
-    additive), forcing the network to inpaint the value from its neighbours
-    (and, as a side effect, to learn the local pixel correlations).
-
-    The replacement value is drawn from ``N(0, dead_pixel_jitter_sigma ·
-    local_sigma_e)`` rather than being exactly zero, so the model keys on the
-    spatial anomaly instead of memorising a magic constant. (Only the older
-    :func:`apply_band_noise` adds read noise downstream; :func:`apply_archive_noise`
-    injects artifacts after the noise.) ``local_sigma_e <= 0`` → exactly zero.
-
-    Positions are randomized per frame (like the hot-pixel mask) so the network
-    learns position-independent robustness, not a fixed dead-pixel map.
+    Each pixel is dead with probability ``cfg.dead_pixel_fraction``. It reads the background, not its own
+    light, so a network has to fill it in from its neighbors. The value comes from
+    ``N(0, dead_pixel_jitter_sigma * local_sigma_e)`` rather than being exactly 0, so that the network
+    looks for the anomaly and not for one constant. Without a ``local_sigma_e`` it is 0. The positions are
+    new in every image, as for hot pixels.
     """
     if not cfg.add_dead_pixels or cfg.dead_pixel_fraction <= 0:
         return image_e
@@ -284,7 +315,7 @@ def expected_streak_count(
 ) -> float:
     """Mean number of streaks per frame for this image area.
 
-    ``streak_rate_per_kpix2`` is normalised to a (1000×1000)-pixel area so
+    ``streak_rate_per_kpix2`` is normalized to a (1000×1000)-pixel area so
     the same setting applies regardless of the actual LR frame size.
     """
     if not cfg.add_streaks or cfg.streak_rate_per_kpix2 == 0:
@@ -312,12 +343,8 @@ def inject_streaks(
         ``Uniform([sigma_min, sigma_max]) · sign · local_sigma_e``
       - Gaussian cross-section across the spine (full width ≈ width_pix)
 
-    ``local_sigma_e`` is the per-pixel noise RMS at this point in the
-    pipeline (the single-pixel sky scatter in :func:`apply_archive_noise`;
-    sky + dark + read in quadrature in the older :func:`apply_band_noise`).
-    The caller computes it once per band; this function does not re-derive
-    it from the image, since the image at this stage is sky/dark-subtracted
-    and a per-pixel estimate would be biased by sources.
+    ``local_sigma_e`` is the sky scatter of single pixels. The caller gives
+    it, because an estimate from the image would be biased by the sources.
 
     The amplitude is intentionally sub-σ (typically 0.3–0.8 σ): the
     streaks are invisible at normal stretches and only emerge under tight

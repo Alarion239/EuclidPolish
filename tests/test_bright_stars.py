@@ -34,6 +34,7 @@ from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
 )
+from euclid_polish.sky.observation.optics import stamp_kernels
 from tests.test_forward_onthefly import _stellar_prior_payload
 
 HR = 0.05
@@ -263,7 +264,7 @@ def test_flags_off_leaves_kernels_and_output_untouched():
     other = ObservationSimulator(psf_sets_by_band=sets,
                                  config=ObservationSimulatorConfig(bright_star_join_arcsec=(1.0, 2.0)))
     for name in sets:
-        assert base._psf_sets[name] is sets[name]
+        assert base.psf.sets[name] is sets[name]
     assert base._far_flux == {} and base._far_params is None
     a, _ = base.process(img, np.random.default_rng(3), star_hr_4ch=stars)
     b, _ = other.process(img, np.random.default_rng(3), star_hr_4ch=stars)
@@ -273,10 +274,10 @@ def test_flags_off_leaves_kernels_and_output_untouched():
 def test_nisp_taper_alone_cuts_only_the_nisp_kernels():
     sets = _sets()
     sim = ObservationSimulator(psf_sets_by_band=sets, config=_quiet(nisp_psf_taper=True))
-    assert sim._psf_sets["VIS"] is sets["VIS"]
+    assert sim.psf.sets["VIS"] is sets["VIS"]
     assert sim._far_flux == {}
     for name in ("Y_E", "J_E", "H_E"):
-        k = sim._psf_sets[name].psfs[0].data
+        k = sim.psf.sets[name].psfs[0].data
         assert k.shape[0] < 1023 and k.sum() == pytest.approx(1.0, abs=1e-6)
         c = (k.shape[0] - 1) / 2
         yy, xx = np.indices(k.shape)
@@ -334,17 +335,16 @@ def test_off_field_crossing_rate_is_dr1_like():
     sim = ObservationSimulator(psf_sets_by_band=_sets(), config=_quiet(
         bright_star_far_field=True, nisp_psf_taper=True, off_field_stars=True))
     p, k = sim._far_params, Config.LR_INPUT_BAND_NAMES.index("VIS")
-    angles, rel = spike_ridges(sim._psf_sets["VIS"].psfs[0].data, HR, 6)
+    angles, rel = spike_ridges(sim.psf.sets["VIS"].psfs[0].data, HR, 6)
     rng, hit = np.random.default_rng(1), []
     for _ in range(800):
         d = sim._draw_off_field((510, 510), rng)
         if d is None:
             hit.append(False)
             continue
-        ys, xs, flux, hj, sj = d
-        img = render_far_field((255, 255), (ys + 0.5) / 2 - 0.5, (xs + 0.5) / 2 - 0.5, flux[:, k],
+        img = render_far_field((255, 255), (d.row + 0.5) / 2 - 0.5, (d.column + 0.5) / 2 - 0.5, d.flux_e[:, k],
                                p.bands["VIS"], p, pixel_scale_arcsec=0.1, angles=angles, rel=rel,
-                               r_in=4.5, r_out=6.5, halo_jitter=hj, spike_jitter=sj,
+                               r_in=4.5, r_out=6.5, halo_jitter=d.halo_jitter, spike_jitter=d.spike_jitter,
                                min_peak_e=sim._off_floor_e["VIS"])
         hit.append(img.max() >= 21.0)
     assert 0.085 < np.mean(hit) < 0.17
@@ -370,10 +370,10 @@ def test_off_field_kernel_spill_lands_at_the_edge():
     """A bright star just outside the edge spills its kernel core into the
     field (its own pixel stays outside)."""
     sim = ObservationSimulator(psf_sets_by_band=_sets(), config=_quiet(bright_star_far_field=True))
-    psf = sim._psf_sets["VIS"].psfs[0]
-    out = sim._stamp_kernel_at((100, 100), np.array([50]), np.array([-20]), np.array([1e6]), psf)
+    psf = sim.psf.sets["VIS"].psfs[0]
+    out = stamp_kernels((100, 100), np.array([50]), np.array([-20]), np.array([1e6]), psf)
     assert out[50, 0] > 0 and out.sum() < 1e6 * 0.1
-    far = sim._stamp_kernel_at((100, 100), np.array([50]), np.array([-2000]), np.array([1e6]), psf)
+    far = stamp_kernels((100, 100), np.array([50]), np.array([-2000]), np.array([1e6]), psf)
     assert not far.any()
 
 

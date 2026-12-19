@@ -8,6 +8,84 @@ electrons at 0.10", and the clean target (scene plus stars) at 0.05".
 `ObservationSimulator.process` runs it. Live training (`OnTheFlyForward.crops`)
 changes the scene first, calls `process`, and cuts crops.
 
+## Using it
+
+`euclid_polish.forward` has two models with one call, `observe(scene, stars=None,
+rng=None)`. It returns an `Observation` with the images `lr` and `truth`. Both models
+work with numpy, scipy, astropy and numba alone.
+
+`EuclidForwardModel` is the simulator of this page with a named recipe:
+
+```python
+from euclid_polish.forward import EuclidForwardModel
+from euclid_polish.psf import PSFModel
+
+psf = PSFModel.gaussian()                                     # without it: the measured PSFs, as in training
+forward = EuclidForwardModel(psf)
+forward = EuclidForwardModel(psf, recipe="clean")             # PSF and pixels only
+forward = EuclidForwardModel(psf, blank_pixels="q1")          # the recipe with one setting changed
+observation = forward.observe(scene, rng=1)                   # observation.lr, observation.truth
+```
+
+| Recipe | Contents |
+|---|---|
+| `training` | What generation and live training use: one warped PSF per scene, the blank pixels of DR1 |
+| `legacy` | The defaults of `ObservationSimulatorConfig`: no warp, rectangles over saturated sources |
+| `clean` | No noise, no artifacts, no saturation |
+
+The values are in `forward.RECIPES`; `forward.observation_config(recipe, **changes)`
+gives the settings without a model.
+
+`ForwardModel` is made of parts and works for any `Instrument`, with any number of bands:
+
+```python
+from euclid_polish.forward import ForwardModel, artifacts, noise
+
+forward = ForwardModel(
+    psf={"r": psf_r},
+    noise=noise.GaussianNoise(sigma_e=5.0),
+    artifacts=[artifacts.CosmicRays(rate=1e-4), artifacts.SaturationMask(level_e=2e5)],
+    instrument=my_camera,
+)
+```
+
+It draws the PSF, convolves, sums pixels, adds the noise, then applies the artifacts in
+list order. PSF, noise and artifacts each have their own child of the generator.
+
+### Your own noise or artifact
+
+Subclass `noise.NoiseModel` or `artifacts.Artifact`. Both have two steps: `draw` makes
+the random choices of a scene, `apply` uses them.
+
+```python
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Banding(artifacts.Artifact):
+    """Rows with an offset."""
+
+    sigma_e: float
+    prob: float = 1.0
+
+    def draw(self, context, rng):
+        return rng.normal(0.0, self.sigma_e, context.lr.shape[0])
+
+    def apply(self, lr, drawn):
+        return lr + drawn[:, None, None]
+```
+
+- `context` is what an artifact may look at: `lr`, the noiseless `signal`, the
+  `instrument` and `noise_sigma_e`, the measured pixel scatter per band.
+- `prob` is the share of the scenes that have the artifact. The model draws it, not the
+  artifact.
+- A pixel without data is 0, as in the mosaics. There is no separate mask. Parts that
+  add charge belong before parts that remove data.
+
+The Euclid model takes the same parts: `EuclidForwardModel(noise=..., extra_artifacts=[...])`,
+or `noise_model=` and `extra_artifacts=` of `ObservationSimulator`. A noise model replaces
+stage 5 and draws from its own stream; without the draws of stage 5 the later ones move up.
+Extra artifacts come after stage 9 and change no other draw.
+
 ## Stages
 
 Modules are under `euclid_polish/`; `obs/` stands for `sky/observation/`. "When" names
@@ -19,12 +97,12 @@ the setting that turns a stage on; a stage without one always runs.
 | L2 | Flux scale | Multiplies the galaxies by one factor | `galaxy_flux_scale_prob` | `training/forward_onthefly.py` |
 | L3 | Smooth light | Adds a piece of one large Sersic galaxy | `smooth_light_prob` | `training/smooth_light.py` |
 | L4 | Stars | Deposits a new set of stars on the star plane, then those brighter than the stellar law | `inject_stars`, `infield_bright_stars` | `sky/generation/sky_simulator.py` |
-| 1 | PSF | Takes one kernel per band for the whole scene, rolls it, warps it | `randomize_psf` (else the mean kernel) | `psf/psf_set.py`, `psf/core.py` |
-| 2 | Convolution | FFT for the scene, direct stamping for stars in and around the field | | `psf/fast_ops.py` |
+| 1 | PSF | Takes one kernel per band for the whole scene, rolls it, warps it | `randomize_psf` (else the mean kernel) | `psf/model.py`, `psf/core.py` |
+| 2 | Convolution | FFT for the scene, direct stamping for stars in and around the field | | `obs/optics.py`, `psf/fast_ops.py` |
 | 3 | Rebin | Sums 2x2 pixels | | `image/core.py` |
 | 4 | Far field | Halo and spikes of stars beyond the kernel stamp. The result so far is the noise-free *trigger* | `bright_star_far_field`, `off_field_stars` | `obs/bright_stars.py` |
 | 5 | Noise | Median of dithered exposures, scaled by the sky level and the photon noise | `add_noise` | `obs/noise.py` |
-| 6 | Detector artifacts | Cosmic rays, hot pixels, streaks, dead pixels | `add_artifacts` and `add_noise` | `obs/artifacts.py` |
+| 6 | Detector artifacts | Cosmic rays, hot pixels, streaks, dead pixels | `add_artifacts`, with noise | `obs/artifacts.py` |
 | 7 | Distant-star wings | A straight wing of a star far outside the field | `add_distant_star_wings`, stage 6 on, `off_field_stars` off | `obs/field_variations.py` |
 | 8a | Saturation blackout | Zeroes rectangles where the trigger passes the well | `add_saturation`, no `blank_pixels` | `obs/saturation.py` |
 | 8b | Blank pixels | Zeroes what every exposure lost (star cores, persistence, cosmic rays); adds persistence light | `blank_pixels` | `obs/blank_pixels.py` |
@@ -35,6 +113,56 @@ the setting that turns a stage on; a stage without one always runs.
 Stages 1 to 7 run band by band, in the order VIS, Y, J, H. Stages 8 and 9 run on the
 four bands together. A source saturates on the trigger, so a cosmic ray cannot black
 out a star-sized patch.
+
+## Details of the Euclid stages
+
+### PSF
+
+One draw per scene holds for all bands, because they see the same pointing: a region of the field of view, with
+probability proportional to its number of stars, and a smooth random warp, as in POLISH. The strength of the
+warp is uniform between 0 and `psf_warp_alpha_max`. Only the observation is warped, never the target.
+
+### Noise
+
+`obs/noise.py` imitates the merged mosaics, not the readout of a detector:
+
+```
+observed = signal + sqrt(sky_rms² + max(signal, 0)) · depth · U
+```
+
+- `sky_rms` is one row per scene of `obs/mer_noise_levels.json`: the levels of the four bands in Euclid's own
+  noise maps, at 294 positions of Q1.
+- `U` is noise of unit size with the texture of the mosaics. White noise is made for every exposure on the
+  detector grid (0.10" in VIS, 0.30" in NISP), shifted by a dither, resampled bilinearly and combined with the
+  median, as the Euclid pipeline does. Neighboring NISP pixels are therefore strongly correlated. A scene of
+  typical depth has four exposures, a deeper one more.
+- `depth` is 1% of scatter between fields and, in one field of ten, a seam where one pointing ends.
+
+`Config.NOISE_MODEL` names this model. Records carry the name, and training refuses records of another model.
+
+### Detector artifacts
+
+`obs/artifacts.py`: what is left in the mosaics after Euclid's own rejection.
+
+| Artifact | How many | Light |
+|---|---|---|
+| Cosmic rays | 5 per s and cm², times the share that survives in the mosaic (0.002 in VIS, 0.015 in NISP) | Tracks of 3 px mean length, exponential charge |
+| Hot pixels | 5 per million pixels, new in every frame | Exponential charge of 10⁴ e⁻ mean |
+| Faint streaks | 4 per million pixels | 0.3 to 0.8 times the noise, either sign |
+| Dead pixels | 3 per ten thousand pixels | Replaced by faint noise, after all others |
+| Wing of a distant star | One scene in five | A straight spike across the field |
+
+A NISP charge is divided by the ratio of detector to mosaic pixel area.
+
+### Saturation and blank pixels
+
+Euclid's mosaics show no clipped cores. Pixels that no exposure measured are 0.
+
+- **Blank pixels** (`blank_pixels`, the default) blanks what every exposure lost: the cores of saturated stars,
+  persistence, cosmic rays and bad pixels, at the rates measured in the given release.
+- **Blackout** (`blank_pixels="off"`) is the older model. A source above full well loses its core with the
+  probability `saturation_mask_prob`, which rises to 0.9 at 20 times the well. Stars lose rectangles; a galaxy
+  loses only the pixels above five times the well. Without a star plane every source counts as a star.
 
 ## Order of the random draws
 
@@ -90,7 +218,9 @@ Rules for a change:
 - A stage that is off draws nothing, not even the number that decides whether it runs.
 - The number of exposures, of table rows, of kernels and their weights, and the size of
   the field all set how much is drawn. Changing one changes every later number.
-- A new stage draws from `rng.spawn(1)[0]`, which leaves the parent stream as it was.
+- A new stage draws from `rng.spawn(1)[0]`, which leaves the parent stream as it was. A
+  custom noise model and the extra artifacts do, and only when they are there. With a
+  custom noise model the draws 6, 7 and 11 are left out.
 - In live training each call takes the next child of the run's seed. Calls run in
   several threads, so a fixed seed fixes the sequence of visits but not which field
   gets which child.
@@ -110,6 +240,9 @@ commit message:
 python -m tests.golden.make_forward_golden
 python -m tests.golden.make_scene_golden
 ```
+
+The measurements and choices behind the numbers of the model are in
+[decisions/forward_model.md](decisions/forward_model.md).
 
 The same commands are needed after an upgrade of numpy, scipy or numba, to compare
 bytes again. Run the tests before the upgrade, so that the new reference starts from

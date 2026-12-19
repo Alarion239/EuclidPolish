@@ -16,9 +16,10 @@ invalid detector pixel removes the 6x6 mosaic pixels whose 2x2 interpolation
 stencil touches it. With one covering exposure a DR1 field loses 5-9% of its
 NISP pixels, with two about 0.9%, with three about 0.13%.
 
-Rates were fitted to single-exposure regions of real mosaics (2026-11-22,
-``output/holes_model``): ``"dr1"`` masks persistence from five hours of
-grism exposures, ``"q1"`` from one exposure, about a quarter as much.
+Rates are fitted to single-exposure regions of real mosaics
+(``blank_pixel_params.json`` names the source of every number): ``"dr1"``
+masks persistence from five hours of grism exposures, ``"q1"`` from one
+exposure, about a quarter as much.
 
 **Star cores.** A bright star's core is invalid in an exposure (saturated,
 or taken for a cosmic ray) once its peak passes a level, and the pipeline

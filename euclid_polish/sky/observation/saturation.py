@@ -10,8 +10,8 @@ patch around them. The training forward model applies the mask
 probabilistically because real MER cutouts also contain intact bright stellar
 cores. The probability grows with how far a source's peak exceeds the well: in
 real fields marginally saturated cores usually survive, while the brightest
-are almost always blacked out. Standalone callers retain the legacy
-always-mask default.
+are almost always blacked out. Without probabilities every saturated source
+is masked.
 
 Well depth (the saturation level, in electrons on the shared 0.10″ LR stack):
 
@@ -53,7 +53,7 @@ from euclid_polish.config import BandConfig, Config
 class StarSaturationModel:
     """Per-band saturation well depth + rectangular mask shape.
 
-    Despite the legacy name the model is source-agnostic:
+    It does not care what the source is:
     :func:`apply_saturation_masking` masks any pixel — star core or galaxy
     nucleus — that reaches the band well depth.
     """

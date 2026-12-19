@@ -168,7 +168,7 @@ def test_bench_forward_one_field_small():
         band_names=Config.LR_INPUT_BAND_NAMES,
         is_clean=True,
     )
-    fwd = ObservationSimulator(config=ObservationSimulatorConfig(add_noise=False))
+    fwd = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(add_noise=False))
     noise_rng = np.random.default_rng(1)
 
     def call():
@@ -197,7 +197,7 @@ def test_bench_forward_one_field_realistic():
         band_names=Config.LR_INPUT_BAND_NAMES,
         is_clean=True,
     )
-    fwd = ObservationSimulator(config=ObservationSimulatorConfig(add_noise=True))
+    fwd = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(add_noise=True))
     noise_rng = np.random.default_rng(1)
 
     def call():
@@ -392,7 +392,7 @@ def test_bench_forward_512_production():
         band_names=Config.LR_INPUT_BAND_NAMES,
         is_clean=True,
     )
-    fwd = ObservationSimulator(config=ObservationSimulatorConfig(add_noise=True))
+    fwd = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(add_noise=True))
     noise_rng = np.random.default_rng(1)
 
     def call():

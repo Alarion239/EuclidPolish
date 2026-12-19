@@ -1,13 +1,11 @@
 """Image resampling primitives.
 
-The pixel-centred bilinear upsampler backs the resample-to-shared-LR-grid
-step of the multi-band forward model (``ObservationSimulator._process_one_band``).
-Every band's archive scale is 0.10", so that step is currently skipped; the
-NISP 0.30" detector-to-0.10" interpolation of the delivered-MER noise lives in
-:func:`euclid_polish.sky.observation.noise.dithered_unit_noise` instead. The
-bilinear kernel matches the ``BILINEAR`` interpolation configured in the
-Euclid Q1 CT_SWarp mosaicing pipeline. A cubic-spline alternative remains
-available for experiments through ``kernel="cubic"``.
+Upsampling by a whole factor, for data that are coarser than the mosaic
+grid. The forward model itself does not need it: every band is delivered at
+0.10", and the NISP 0.30" detector-to-0.10" interpolation of the noise is in
+:func:`euclid_polish.sky.observation.noise.dithered_unit_noise`. The bilinear
+kernel matches the ``BILINEAR`` interpolation configured in the Euclid Q1
+CT_SWarp mosaicing pipeline; ``kernel="cubic"`` gives a cubic spline.
 
 Both implementations use ``grid_mode=True`` so output pixel centres map to
 input coordinate ``(j + 0.5) / factor - 0.5``. Samples beyond the array edge

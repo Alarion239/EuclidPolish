@@ -65,7 +65,7 @@ def test_each_band_draws_its_own_seam_over_a_shared_field_depth(monkeypatch):
         return signal
 
     monkeypatch.setattr(observation_module, "apply_archive_noise", fake_noise)
-    simulator = ObservationSimulator(config=ObservationSimulatorConfig(
+    simulator = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         add_artifacts=False,
         add_saturation=False,
         randomize_psf=False,
@@ -168,7 +168,7 @@ def test_simulator_adds_off_field_wing_without_local_star_or_hr_target():
         add_dead_pixels=False,
         add_streaks=False,
     )
-    simulator = ObservationSimulator(config=ObservationSimulatorConfig(
+    simulator = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         add_noise=True,
         add_artifacts=True,
         artifact_config=no_detector_artifacts,

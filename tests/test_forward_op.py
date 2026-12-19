@@ -13,7 +13,7 @@ for it to do the right thing:
   3. **Gradient flow**: ``tf.GradientTape`` produces a non-trivial
      gradient of the forward-op output w.r.t. its input.
   4. **Numerical parity** with the numpy synthetic forward path
-     (``ObservationSimulator._process_one_band`` for VIS, noise off). Same
+     (``ObservationSimulator._observe_optics`` for VIS, noise off). Same
      PSF, same input → same output to within float32 round-off across
      the bulk of the array.
 
@@ -155,7 +155,7 @@ class TestGradientFlow:
 class TestNumpyParity:
     """Pin the TF op against the existing scipy-based forward.
 
-    The TF op MUST agree with ``ObservationSimulator._process_one_band`` (VIS,
+    The TF op MUST agree with ``ObservationSimulator._observe_optics`` (VIS,
     noise off) so the op applies the same Conv as synthetic generation
     time. Boundary pixels diverge by O(1) ULP because of how float32
     rounding accumulates across slightly different conv kernel paths
@@ -175,7 +175,7 @@ class TestNumpyParity:
         # TF path.
         lr_tf = op(tf.constant(hr_np[np.newaxis, :, :, np.newaxis])).numpy()[0, :, :, 0]
 
-        # Numpy reference (matches ObservationSimulator._process_one_band
+        # Numpy reference (matches ObservationSimulator._observe_optics
         # for VIS, noise off — fftconvolve mode='same' + sum-rebin by 2).
         conv = scipy_signal.fftconvolve(hr_np, psf, mode="same").astype(np.float32)
         h_t, w_t = (128 // 2) * 2, (128 // 2) * 2

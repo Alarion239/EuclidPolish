@@ -5,8 +5,7 @@ DR1 mosaics hold bright light in ONE NISP band with nothing in the others:
 unmasked persistence arcs (25-240 sigma crescents beside or between masked
 persistence), cosmic-ray and hot-pixel remnants. No real source does that (it
 would show in the neighbouring NISP band). Read as a bright source, an arc makes
-the model darken the light around it in every band (the viewer's "holes",
-2026-12-10).
+the model darken the light around it in every band (the viewer's "holes").
 
 * :func:`single_band_artefacts` is the viewer's mask (services/cutout/sr_cache.py
   ``single_band_artefacts``, static/model_worker.js ``artefactMask``; a test keeps

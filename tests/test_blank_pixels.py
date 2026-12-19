@@ -286,7 +286,7 @@ def _simulator(**kwargs):
         ObservationSimulator,
         ObservationSimulatorConfig,
     )
-    return ObservationSimulator(config=ObservationSimulatorConfig(
+    return ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         add_noise=False, add_artifacts=False, add_saturation=False, **kwargs))
 
 
@@ -438,12 +438,12 @@ def test_simulator_blanks_star_cores_with_the_new_model_not_the_box(monkeypatch)
     stars[96, 96, :] = 3e7                      # one very bright star in every band
     hr = Image(data=data, pixel_scale_arcsec=Config.DEFAULT_PIXEL_SCALE,
                band_names=Config.LR_INPUT_BAND_NAMES, is_clean=True)
-    sim = ObservationSimulator(config=ObservationSimulatorConfig(
+    sim = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         add_noise=False, add_artifacts=False, add_saturation=True, blank_pixels="q1"))
     lr, _ = sim.process(hr, np.random.default_rng(0), star_hr_4ch=stars)
     assert not called
     assert np.all(lr.data[47:49, 47:49, :] == 0.0)          # the core is blank in all four bands
-    legacy = ObservationSimulator(config=ObservationSimulatorConfig(
+    legacy = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         add_noise=False, add_artifacts=False, add_saturation=True))
     legacy.process(hr, np.random.default_rng(0), star_hr_4ch=stars)
     assert called                                            # without blank pixels the legacy step still runs

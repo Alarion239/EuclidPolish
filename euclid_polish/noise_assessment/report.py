@@ -11,10 +11,8 @@ from functools import partial
 from pathlib import Path
 
 import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.figure import Figure
 from scipy.stats import spearmanr
 
 from . import BANDS
@@ -85,11 +83,12 @@ def panel(ax, array, title, mode="image"):
     ax.set_title(title, fontsize=9)
     ax.set_xticks([])
     ax.set_yticks([])
-    plt.colorbar(im, ax=ax, fraction=0.045, pad=0.02)
+    ax.figure.colorbar(im, ax=ax, fraction=0.045, pad=0.02)
 
 
 def mer_figure(root, patch_id, rows):
-    figure, axes = plt.subplots(4, 5, figsize=(15, 11), layout="constrained")
+    figure = Figure(figsize=(15, 11), layout="constrained")
+    axes = figure.subplots(4, 5)
     for index, band in enumerate(BANDS):
         row = next((r for r in rows if r["band"] == band), None)
         if row is None or row["status"] != "measured":
@@ -127,12 +126,12 @@ def mer_figure(root, patch_id, rows):
     )
     path = root / "figures" / (patch_id + "_mer.png")
     figure.savefig(path, dpi=105)
-    plt.close(figure)
     return path
 
 
 def difference_figure(root, row):
-    figure, axes = plt.subplots(2, 3, figsize=(12, 7), layout="constrained")
+    figure = Figure(figsize=(12, 7), layout="constrained")
+    axes = figure.subplots(2, 3)
     path = root / row["arrays"]
     if digest(path) != row["arrays_sha256"]:
         raise ValueError("Difference arrays changed since measurement")
@@ -161,7 +160,6 @@ def difference_figure(root, row):
     )
     path = root / "figures" / f"{row['patch_id']}_{row['band']}_pair{row['pair_index']}.png"
     figure.savefig(path, dpi=105)
-    plt.close(figure)
     return path
 
 

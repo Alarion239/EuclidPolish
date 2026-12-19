@@ -13,6 +13,7 @@ from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulatorConfig,
     default_psf_for_band,
 )
+from euclid_polish.sky.observation.optics import convolve_stars
 
 
 @pytest.fixture
@@ -35,7 +36,7 @@ def forward():
     # These tests probe the deterministic PSF/resample/flux path; the bright
     # 1e6 delta would otherwise trip detector-saturation masking (covered in
     # test_saturation.py), so disable it here.
-    return ObservationSimulator(config=ObservationSimulatorConfig(
+    return ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         add_noise=False, add_saturation=False))
 
 
@@ -99,13 +100,13 @@ def test_separate_star_plane_matches_combined_scene_without_warp(
     np.testing.assert_array_equal(hr_separate.data, base + stars)
 
 
-def test_sparse_star_convolution_matches_fft(forward: ObservationSimulator):
+def test_sparse_star_convolution_matches_fft():
     psf = default_psf_for_band(Config.BAND_VIS, Config.DEFAULT_PIXEL_SCALE)
     stars = np.zeros((72, 72), dtype=np.float32)
     stars[2, 3] = 7.0
     stars[35, 40] = 11.0
     stars[70, 68] = 5.0
-    sparse = forward._convolve_sparse_deltas(stars, psf)
+    sparse = convolve_stars(stars, psf)
     fft = psf.convolved_with(stars)
     np.testing.assert_allclose(sparse, fft, rtol=2e-5, atol=3e-5)
 
@@ -130,10 +131,10 @@ def test_separate_star_plane_shares_warped_observation_psf():
         "psf_warp_alpha_max": 20.0,
         "psf_warp_sigma": 3.0,
     }
-    plain = ObservationSimulator(config=ObservationSimulatorConfig(
+    plain = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         **common, psf_warp_prob=0.0,
     ))
-    warped = ObservationSimulator(config=ObservationSimulatorConfig(
+    warped = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         **common, psf_warp_prob=1.0,
     ))
     combined_image = Image(
@@ -192,7 +193,7 @@ def test_noise_off_preserves_total_flux_per_band(forward: ObservationSimulator, 
 
 def test_noise_on_yields_negative_pixels():
     """With noise on, sky-subtracted output should have some negative pixels."""
-    forward = ObservationSimulator(config=ObservationSimulatorConfig(add_noise=True))
+    forward = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(add_noise=True))
     H = W = 64
     blank = Image(
         data=np.zeros((H, W, 4), dtype=np.float32),
@@ -492,7 +493,7 @@ def test_randomize_off_uses_mean_deterministically(hr_field):
 # ---------------------------------------------------------------------------
 
 def test_noise_reproducible_with_same_rng(hr_field):
-    forward = ObservationSimulator(config=ObservationSimulatorConfig(add_noise=True))
+    forward = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(add_noise=True))
     a, _ = forward.process(hr_field, rng=np.random.default_rng(123))
     b, _ = forward.process(hr_field, rng=np.random.default_rng(123))
     np.testing.assert_array_equal(a.data, b.data)

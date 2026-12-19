@@ -634,18 +634,18 @@ def draw_trail_masks(
 #: Pieces of a ``bright_stars`` recipe, in canonical order.
 RECIPE_PIECES = ("far", "nisp_taper", "off_field", "trails", "infield")
 
-#: ``on``: the adopted recipe (user decision 2026-11-28) — far field, the NISP
-#: taper (the calibration-correct kernel: real stars have ~1% of NISP light at
-#: 10-26", the untapered ePSFs 7-9%), off-field stars, trails, in-field stars
-#: capped at VIS 9. Not the training default until the bright-galaxy-core
-#: holes it causes (poster 1.8 -> 8.8% at 200k) are fixed.
+#: ``on``: far field, the NISP taper (real stars have ~1% of their NISP light
+#: at 10-26", the untapered ePSFs 7-9%), off-field stars, trails, in-field
+#: stars down to VIS 9. It is the most realistic recipe but not the training
+#: default, because models trained with it remove more light from the cores of
+#: bright galaxies; see docs/decisions/forward_model.md.
 RECIPE_ON = "far,nisp_taper,off_field,trails,infield=9"
 
 
 def parse_bright_star_recipe(recipe: str | None) -> dict:
     """Forward-model switches of a ``bright_stars`` recipe.
 
-    ``"off"`` (or empty) is today's forward model; ``"on"`` is
+    ``"off"`` (or empty) has none of the pieces; ``"on"`` is
     :data:`RECIPE_ON`. Otherwise a comma list of
     ``far`` (far field), ``nisp_taper``, ``off_field`` (needs ``far``),
     ``trails`` (needs blank pixels; the caller checks) and ``infield`` or

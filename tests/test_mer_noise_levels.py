@@ -99,7 +99,7 @@ def _captured_sky_levels(monkeypatch, **config_kwargs) -> dict:
         return signal
 
     monkeypatch.setattr(observation_module, "apply_archive_noise", fake_noise)
-    simulator = ObservationSimulator(config=ObservationSimulatorConfig(
+    simulator = ObservationSimulator(gaussian_fallback=True, config=ObservationSimulatorConfig(
         add_artifacts=False,
         add_saturation=False,
         randomize_psf=False,

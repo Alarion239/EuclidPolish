@@ -376,10 +376,10 @@ def test_forward_model_with_artifacts_changes_image(monkeypatch):
     )
 
     fwd_off = ObservationSimulator(
-        config=ObservationSimulatorConfig(add_noise=True, add_artifacts=False)
+        gaussian_fallback=True, config=ObservationSimulatorConfig(add_noise=True, add_artifacts=False)
     )
     fwd_on  = ObservationSimulator(
-        config=ObservationSimulatorConfig(add_noise=True, add_artifacts=True)
+        gaussian_fallback=True, config=ObservationSimulatorConfig(add_noise=True, add_artifacts=True)
     )
 
     lr_off, _ = fwd_off.process(blank, rng=np.random.default_rng(0))
@@ -413,7 +413,7 @@ def test_forward_model_artifact_off_matches_old_behaviour():
         band_names=Config.LR_INPUT_BAND_NAMES, is_clean=True,
     )
     fwd = ObservationSimulator(
-        config=ObservationSimulatorConfig(add_noise=True, add_artifacts=False)
+        gaussian_fallback=True, config=ObservationSimulatorConfig(add_noise=True, add_artifacts=False)
     )
     a, _ = fwd.process(blank, rng=np.random.default_rng(123))
     b, _ = fwd.process(blank, rng=np.random.default_rng(123))

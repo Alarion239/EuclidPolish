@@ -2,9 +2,8 @@
 
 One committed table of field centres, shared by every population query and
 sky-coverage helper. A field *label* is derived from a sky position with
-:func:`q1_field_for` instead of trusting a stored string: the early archive
-cutout script swapped EDF-F and EDF-S, so archive samples and noise tiles
-written by it carry the wrong name.
+:func:`q1_field_for` instead of trusting a stored string, because some
+archive samples and noise tiles on disk have EDF-F and EDF-S swapped.
 
 EDF-F (Fornax) lies next to the Chandra Deep Field South (RA ≈ 53°, Dec ≈
 −28°); EDF-S is further south (RA ≈ 61°, Dec ≈ −48°); EDF-N sits at the north

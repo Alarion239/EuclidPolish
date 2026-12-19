@@ -1,8 +1,8 @@
 """Which Euclid release the population calibration is measured on.
 
 The galaxy/star population calibration (aperture counts, radius and FWHM laws,
-the colour+SFR catalogue, star counts and colours) was built on Q1, and Q1 stays
-the default. Setting ``EUCLID_POLISH_CALIBRATION_RELEASE=dr1`` points every one
+the colour+SFR catalogue, star counts and colours) uses Q1 unless told
+otherwise. Setting ``EUCLID_POLISH_CALIBRATION_RELEASE=dr1`` points every one
 of those archive queries at the DR1 Wide Survey instead:
 
 * tables: ``dr1.*_wide_survey`` / ``dr1.phz_*_wide`` on the ESA archive (same
@@ -40,7 +40,7 @@ COLOR_FIELD_RADIUS_DEG = 0.35
 #: DR1 colour fields: cones on this many sample tiles. Interior tiles have
 #: Wide neighbours, so a 0.35 deg cone around a centre stays inside the survey.
 DR1_COLOR_FIELD_COUNT = 8
-#: DR1 colour+SFR catalogue: 5' cones on this many sample tiles (Q1 used 24
+#: DR1 colour+SFR catalogue: 5' cones on this many sample tiles (Q1 has 24
 #: cones on saved star positions).
 DR1_POPULATION_CONE_COUNT = 24
 #: SERSIC_VISNIR_FLAGS bits that only record why a successful Levmar fit

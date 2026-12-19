@@ -1,87 +1,74 @@
-"""Image-space noise models.
+"""Noise of the observation model.
 
-:func:`apply_archive_noise` is the delivered-MER noise used by generated
-records and on-the-fly training: Euclid's own MER noise level with the pixel
-correlation of a dithered, bilinearly resampled stack.
-:func:`apply_band_noise` is the older detector-grid Poisson/read model; nothing
-in the repository calls it any more (``Image.with_band_noise`` was removed).
+:func:`apply_archive_noise` gives one band the noise of a delivered MER mosaic: Euclid's own noise level,
+with the pixel correlation of a dithered, resampled, median-combined stack. :class:`MosaicNoise` is the
+same behind the :class:`~euclid_polish.sky.observation.parts.NoiseModel` interface, with the levels of a
+whole scene.
+
+:func:`apply_band_noise` is the plain detector noise of independent pixels.
 """
 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 
 import numpy as np
 
 from euclid_polish.config import BandConfig, Config
+from euclid_polish.instrument import Instrument
 from euclid_polish.sky.observation.artifacts import (
     ArtifactConfig,
     inject_artifacts,
 )
+from euclid_polish.sky.observation.field_variations import DepthVariation
+from euclid_polish.sky.observation.mer_noise_levels import load_mer_noise_levels
+from euclid_polish.sky.observation.parts import NoiseModel
 
 # ---------------------------------------------------------------------------
-# Euclid per-band noise
+# Detector noise of independent pixels
 # ---------------------------------------------------------------------------
+
+def _background_e(band: BandConfig) -> float:
+    """Sky and dark electrons per LR pixel over the whole stack."""
+    sky_e_per_s = band.sky_e_per_s_per_arcsec2 * band.pixel_scale_lr_arcsec ** 2
+    return (sky_e_per_s + band.dark_e_per_s_per_pix) * band.t_total_s
+
 
 def background_sigma_e(band: BandConfig) -> float:
-    """Expected blank-sky detector RMS per pixel of :func:`apply_band_noise`.
+    """Blank-sky scatter per LR pixel of :func:`apply_band_noise`, in electrons.
 
-    Sky and dark current contribute Poisson variance over the full stack
-    integration; every exposure adds one read-noise variance. The value is in
-    stack electrons on ``band.pixel_scale_lr_arcsec`` pixels and does not
-    depend on any scene, which makes it the reference level for calibrations
-    and artifact thresholds.
+    Sky and dark current are Poisson over the whole stack, and every exposure adds its read noise. The
+    value depends on no scene, so calibrations use it as a reference level.
     """
-    t_total = band.t_total_s
-    pixel_area = band.pixel_scale_lr_arcsec ** 2
-    sky_e = band.sky_e_per_s_per_arcsec2 * pixel_area * t_total
-    dark_e = band.dark_e_per_s_per_pix * t_total
-    return float(np.sqrt(
-        sky_e + dark_e + band.n_exposures * band.read_noise_e ** 2
-    ))
+    return math.sqrt(_background_e(band) + band.n_exposures * band.read_noise_e ** 2)
 
 
 def apply_band_noise(
-    signal_e: np.ndarray,
-    band: BandConfig,
-    rng: np.random.Generator,
-    *,
-    add_artifacts: bool = False,
-    artifact_config: ArtifactConfig | None = None,
+    signal_e: np.ndarray, band: BandConfig, rng: np.random.Generator
 ) -> np.ndarray:
-    """Per-band Poisson + (optional) detector artifacts + Gaussian read noise.
+    """Give one band photon, dark and read noise, independent from pixel to pixel.
 
-    Order follows the physical readout chain: photons + sky + dark
-    accumulate → cosmic rays / hot pixels / interpolation residuals
-    deposit charge → ramp is read with Gaussian read noise →
-    sky-subtracted on the ground.
+    Parameters
+    ----------
+    signal_e : ndarray, shape (H, W), electrons per LR pixel
+        Noiseless image above the sky.
+    band : Band
+        Gives sky, dark current, read noise and exposure times. Detector values count per LR pixel.
+    rng : numpy.random.Generator
+        Random source.
 
-    No longer called: the :class:`ObservationSimulator` per-band pipeline
-    uses :func:`apply_archive_noise`, and ``Image.with_band_noise`` was
-    removed.
+    Returns
+    -------
+    ndarray, shape (H, W), float32, electrons per LR pixel
+        The sky and dark level is subtracted again.
     """
-
-    t_total = band.t_total_s
-    pixel_area = band.pixel_scale_lr_arcsec ** 2
-    sky_e  = band.sky_e_per_s_per_arcsec2 * pixel_area * t_total
-    dark_e = band.dark_e_per_s_per_pix * t_total
-
-    lam = np.clip(
-        signal_e.astype(np.float64) + sky_e + dark_e, 0.0, None,
-    )
-    observed = rng.poisson(lam).astype(np.float64) - (sky_e + dark_e)
-
-    if add_artifacts:
-        acfg = artifact_config or ArtifactConfig()
-        observed = inject_artifacts(
-            observed, band, rng, acfg, local_sigma_e=background_sigma_e(band),
-        ).astype(np.float64)
-
-    read_sigma = band.read_noise_e * np.sqrt(band.n_exposures)
-    read = rng.normal(0.0, read_sigma, size=signal_e.shape)
-    return (observed + read).astype(np.float32)
+    background_e = _background_e(band)
+    expected = np.clip(signal_e.astype(np.float64) + background_e, 0.0, None)
+    photons = rng.poisson(expected) - background_e
+    read_sigma = band.read_noise_e * math.sqrt(band.n_exposures)
+    return (photons + rng.normal(0.0, read_sigma, size=signal_e.shape)).astype(np.float32)
 
 
 # ---------------------------------------------------------------------------
@@ -89,26 +76,24 @@ def apply_band_noise(
 # ---------------------------------------------------------------------------
 #
 # Level: Euclid's MER RMS maps (a per-scene level drawn from the measured Q1
-# table, else the median ``BandConfig.mer_rms_e``) combined with the
-# photon noise of the sources. The maps quote per-pixel noise as if pixels
-# were independent, which is the noise that adds up over an aperture.
+# table, else the median ``Band.mer_rms_e``) combined with the photon noise
+# of the sources. The maps quote per-pixel noise as if pixels were
+# independent, which is the noise that adds up over an aperture.
 #
 # Texture: the MER pipeline (CT_SWarp, RESAMPT=BILINEAR, COMBINET=MEDIAN in
-# every Q1 mosaic header) interpolates every exposure onto the 0.10" grid with
-# bilinear weights at some sub-pixel offset, so neighbouring pixels share
-# noise, and takes the per-pixel median of the exposures. The median picks a
-# different exposure pair in neighbouring pixels, so it keeps less of the
-# interpolation's correlation than a mean would. :func:`dithered_unit_noise`
-# rebuilds that without fitting any correlation parameter. Measured on empty
-# sky of 44 Q1 MER cutouts (2026-10-28), lag-1 correlation is 0.205 in VIS and
-# 0.80 in NISP; a 4-exposure median gives 0.21 and 0.82, the mean we used
-# before 0.24 and 0.86.
+# every Q1 mosaic header) interpolates every exposure onto the 0.10" grid
+# with bilinear weights at some sub-pixel offset, so neighboring pixels
+# share noise, and takes the per-pixel median of the exposures. The median
+# picks a different pair of exposures in neighboring pixels, so it keeps
+# less of the correlation than a mean. :func:`dithered_unit_noise` rebuilds
+# that without fitting any correlation parameter. The comparison with empty
+# Q1 sky is in docs/decisions/forward_model.md.
 
 
 def _detector_factor(band: BandConfig) -> int:
     """Integer ratio of detector pixel size to archive pixel size."""
     ratio = band.native_detector_scale_arcsec / band.pixel_scale_lr_arcsec
-    factor = int(round(ratio))
+    factor = round(ratio)
     if factor < 1 or not math.isclose(ratio, factor, rel_tol=0.0, abs_tol=1e-6):
         raise ValueError(
             "native/archive pixel-scale ratio must be a positive integer; "
@@ -121,7 +106,7 @@ def _detector_factor(band: BandConfig) -> int:
 def _bilinear_axis(
     n_out: int, factor: int, offset: float, pad: int,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Lower detector index and upper-neighbour weight for one output axis."""
+    """Lower detector index and upper-neighbor weight for one output axis."""
     position = (
         (np.arange(n_out, dtype=np.float64) + 0.5) / factor - 0.5
         + offset + pad
@@ -224,7 +209,7 @@ def dithered_unit_noise(
     is divided by :func:`_median_stack_scale` as well to keep that.
     Single pixels have lower variance, about 0.71**2 in VIS and 0.23**2 in
     NISP (empty Q1 sky: 0.67 and 0.23 of the MER RMS map), because
-    interpolation shares each detector pixel's noise with its neighbours.
+    interpolation shares each detector pixel's noise with its neighbors.
     """
     height, width = int(shape[0]), int(shape[1])
     if height < 1 or width < 1:
@@ -260,7 +245,7 @@ def jittered_unit_noise(
     rng: np.random.Generator,
     jitter: NoiseTextureJitter,
 ) -> np.ndarray:
-    """:func:`dithered_unit_noise` with a randomised texture: a random number
+    """:func:`dithered_unit_noise` with a randomized texture: a random number
     of exposures (which sets the strength of the dithering's variance plaid)
     plus a random white share (which lowers the pixel correlation). Large-
     scale variance stays one, as for the fixed texture."""
@@ -280,14 +265,13 @@ COVERAGE_EXPOSURES_RANGE = (2, 12)
 
 
 def coverage_exposures(band: BandConfig, sky_rms_e: float | None) -> int:
-    """Exposures behind a scene's noise level. The stack's variance falls as
-    one over the exposure count, so a scene at the band's median level
-    (``band.mer_rms_e``) has ``band.n_exposures``, a deeper one more and a
-    shallower one fewer, clipped to :data:`COVERAGE_EXPOSURES_RANGE`. Over
-    the measured Q1 levels this gives mostly 3-6 exposures, the counts seen
-    in the native-frame inventory, and with the median combine it reproduces
-    the empty-sky texture of Q1 MER (NISP lag-1/diagonal/lag-2 0.80/0.66/0.48
-    vs 0.80/0.67/0.50 measured; VIS lag-1 0.22 vs 0.205)."""
+    """Exposures behind a scene's noise level.
+
+    The variance of a stack falls as one over the number of exposures. A scene at the band's median level
+    (``band.mer_rms_e``) has ``band.n_exposures``, a deeper one more and a shallower one fewer, clipped to
+    :data:`COVERAGE_EXPOSURES_RANGE`. Over the measured Q1 levels this gives mostly 3 to 6, the counts
+    found in the native-frame inventory.
+    """
     if sky_rms_e is None:
         return int(band.n_exposures)
     lo, hi = COVERAGE_EXPOSURES_RANGE
@@ -301,6 +285,49 @@ def pixel_scatter_factor(band: BandConfig) -> float:
     ~0.71 in VIS, ~0.23 in NISP. ``band.mer_rms_e`` times this is the band's
     per-pixel sky scatter on the 0.10" archive grid."""
     return float(np.std(dithered_unit_noise((256, 256), band, np.random.default_rng(0))))
+
+
+def inject_mosaic_artifacts(
+    observed_e: np.ndarray,
+    band: BandConfig,
+    rng: np.random.Generator,
+    artifact_config: ArtifactConfig | None = None,
+    *,
+    pixel_sigma_e: float,
+) -> np.ndarray:
+    """Give one noisy band the detector artifacts that survive the mosaic.
+
+    A surviving hit is the charge of one detector pixel spread over the mosaic pixels that cover it. It is
+    kept as a single mosaic pixel with the charge each of them gets.
+
+    Parameters
+    ----------
+    observed_e : ndarray, shape (H, W), electrons per LR pixel
+        The band with its noise.
+    band : Band
+        Gives the detector pixel and the exposure time.
+    rng : numpy.random.Generator
+        Random source.
+    artifact_config : ArtifactConfig, optional
+        Rates and charges per detector pixel. None means the calibrated ones.
+    pixel_sigma_e : float
+        Sky scatter of single pixels in electrons, which sets the height of the streaks. At 0 there are
+        none.
+
+    Returns
+    -------
+    ndarray, shape (H, W), float32, electrons per LR pixel
+    """
+    cfg = artifact_config or ArtifactConfig()
+    area_ratio = float(_detector_factor(band) ** 2)
+    per_mosaic_pixel = replace(
+        cfg,
+        cr_charge_median_e=cfg.cr_charge_median_e / area_ratio,
+        hot_pixel_charge_mean_e=cfg.hot_pixel_charge_mean_e / area_ratio,
+        add_streaks=cfg.add_streaks and pixel_sigma_e > 0.0,
+    )
+    return np.asarray(
+        inject_artifacts(observed_e, band, rng, per_mosaic_pixel, local_sigma_e=pixel_sigma_e), np.float32)
 
 
 def apply_archive_noise(
@@ -327,7 +354,7 @@ def apply_archive_noise(
     ``sky_rms_e`` is the sky level for this scene, normally one draw from the
     measured Q1 distribution; ``None`` uses the band's median,
     ``band.mer_rms_e``. The level also sets how many exposures the stack
-    combines (:func:`coverage_exposures`). ``noise_texture`` randomises the
+    combines (:func:`coverage_exposures`). ``noise_texture`` randomizes the
     stack's texture (:func:`jittered_unit_noise`) instead.
 
     Sparse artifacts are survivors of the pipeline's rejection, so they are
@@ -365,19 +392,74 @@ def apply_archive_noise(
     observed = (signal + level * unit).astype(np.float32)
 
     if add_artifacts:
-        cfg = artifact_config or ArtifactConfig()
-        area_ratio = float(_detector_factor(band) ** 2)
-        # A surviving hit is one detector pixel's charge spread over the
-        # factor**2 archive pixels that cover it; keep it a single sparse
-        # archive pixel at that per-pixel charge.
-        archive_cfg = replace(
-            cfg,
-            cr_charge_median_e=cfg.cr_charge_median_e / area_ratio,
-            hot_pixel_charge_mean_e=cfg.hot_pixel_charge_mean_e / area_ratio,
-        )
         depth = 1.0 if noise_scale is None else float(np.median(noise_scale))
-        sky_pixel_sigma_e = sky_rms * depth * float(np.std(unit))
-        observed = inject_artifacts(
-            observed, band, rng, archive_cfg, local_sigma_e=sky_pixel_sigma_e,
-        )
+        observed = inject_mosaic_artifacts(
+            observed, band, rng, artifact_config, pixel_sigma_e=sky_rms * depth * float(np.std(unit)))
     return np.asarray(observed, dtype=np.float32)
+
+
+# ---------------------------------------------------------------------------
+# The same noise as a part of a forward model
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class MosaicNoiseState:
+    """Noise levels of one scene, by band name. A band that is missing has the default.
+
+    Parameters
+    ----------
+    scale_maps : dict of str to ndarray, shape (H, W)
+        Factor on the noise level of every LR pixel: depth of the field and pointing seams. Default 1.
+    sky_rms_e : dict of str to float, electrons per LR pixel
+        Level of the MER noise map. Default ``Band.mer_rms_e``.
+    """
+
+    scale_maps: dict[str, np.ndarray] = field(default_factory=dict)
+    sky_rms_e: dict[str, float] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class MosaicNoise(NoiseModel):
+    """Noise of Euclid's delivered mosaics, as measured on Q1.
+
+    See :func:`apply_archive_noise` for what it does to a band. Bands need ``Band.mer_rms_e`` and a
+    detector pixel that is a whole number of LR pixels.
+
+    Parameters
+    ----------
+    measured_levels : bool, optional
+        Draw the sky noise of a scene from the levels measured at Q1 sky positions, one position for all
+        bands. Only for the four Euclid bands. False uses ``Band.mer_rms_e``.
+    variation : DepthVariation or None, optional
+        Small change of depth from scene to scene and pointing seams. None leaves the level uniform.
+    texture : NoiseTextureJitter or None, optional
+        Randomize the number of exposures and the white share. None takes the number of exposures from
+        the noise level.
+    """
+
+    measured_levels: bool = True
+    variation: DepthVariation | None = field(default_factory=DepthVariation)
+    texture: NoiseTextureJitter | None = None
+
+    def draw(
+        self, shape: tuple[int, int], instrument: Instrument, rng: np.random.Generator
+    ) -> MosaicNoiseState:
+        """Draw the depth, the seams and the sky levels of one scene."""
+        scale_maps = {} if self.variation is None else self.variation.draw(shape, instrument.band_names, rng)
+        if not self.measured_levels:
+            return MosaicNoiseState(scale_maps)
+        table = load_mer_noise_levels()
+        unknown = [name for name in instrument.band_names if name not in table.bands]
+        if unknown:
+            raise ValueError(
+                f"there are no measured noise levels for {unknown}, only for {list(table.bands)}; "
+                "use MosaicNoise(measured_levels=False) with Band.mer_rms_e, or another noise model")
+        return MosaicNoiseState(scale_maps, table.draw(rng))
+
+    def apply(
+        self, signal_e: np.ndarray, band: BandConfig, state: MosaicNoiseState, rng: np.random.Generator
+    ) -> np.ndarray:
+        """Return one band with mosaic noise."""
+        return apply_archive_noise(
+            signal_e, band, rng, noise_scale_map=state.scale_maps.get(band.name),
+            sky_rms_e=state.sky_rms_e.get(band.name), noise_texture=self.texture)
