@@ -25,7 +25,10 @@ KNEES = [1e-3, 1e-2, 1e-1, 1, 10, 100, 1e3, 1e4]
 
 
 def features(e):
-    """(S, S, 4) electrons -> (1, S, S, 32) asinh(e/q), knee-major (k*4 + band), as static/blocks_worker.js."""
+    """(S, S, 4) electrons -> (1, S, S, 32) asinh(e/q), knee-major (k*4 + band).
+
+    The same order as static/blocks_worker.js.
+    """
     e = np.nan_to_num(e.astype(np.float64))
     x = np.concatenate([np.arcsinh(e / q) for q in KNEES], axis=-1)
     return x[None].astype(np.float32)
@@ -48,7 +51,8 @@ def main():
     with open(out, "wb") as f:
         f.write(x.astype("<f4").tobytes())
         f.write(y.astype("<f4").tobytes())
-    print(f"wrote {out}: {os.path.getsize(out)} bytes; LR VIS range {patch[..., 0].min():.1f}..{patch[..., 0].max():.1f} e-, "
+    print(f"wrote {out}: {os.path.getsize(out)} bytes; "
+          f"LR VIS range {patch[..., 0].min():.1f}..{patch[..., 0].max():.1f} e-, "
           f"SR range {y.min():.3g}..{y.max():.3g}")
 
 

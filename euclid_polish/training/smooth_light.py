@@ -16,7 +16,6 @@ import numpy as np
 from euclid_polish.config import Config
 from euclid_polish.sky.observation.noise import background_sigma_e
 
-
 #: The field centre lies within this many r_e (elliptical radius) of the
 #: galaxy centre, so the level drawn there is a plausible isophote.
 MAX_CENTRE_RE = 2.5

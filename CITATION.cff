@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it."
+type: software
+title: EuclidPolish
+abstract: >-
+  Super-resolution of Euclid VIS and NISP images with a network trained on simulated observations, and the
+  forward model that makes them, with a swappable PSF, noise and artifacts.
+authors:
+  - family-names: Belotserkovtsev
+    given-names: Aleksandr
+repository-code: "https://github.com/Alarion239/EuclidPolish"
+keywords:
+  - astronomy
+  - Euclid
+  - super-resolution
+  - deconvolution
+references:
+  - type: article
+    title: "Deep radio-interferometric imaging with POLISH: DSA-2000 and weak lensing"
+    authors:
+      - family-names: Connor
+      - family-names: Bouman
+      - family-names: Ravi
+      - family-names: Hallinan
+    journal: "Monthly Notices of the Royal Astronomical Society"
+    volume: 514
+    start: 2614
+    year: 2022
+    url: "https://arxiv.org/abs/2111.03249"

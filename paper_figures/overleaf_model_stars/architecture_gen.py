@@ -35,7 +35,11 @@ def TOP(h):             # top of a cuboid above its centre line
 
 out = []
 o = out.append
-f = lambda v: f"{v:.3f}"
+
+
+def f(v):
+    return f"{v:.3f}"
+
 
 def fmap(name, x, y, t, h, col, slabs=None, ch=None):
     o(f"\\mdfmap{{{name}}}{{{f(x)}}}{{{f(y)}}}{{{t}}}{{{h}}}{{{col}}}")

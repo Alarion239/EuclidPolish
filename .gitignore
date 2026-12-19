@@ -15,6 +15,14 @@ __pycache__/
 .DS_Store
 .idea/
 
+# Build products (root only: the console's static/dist is committed)
+/build/
+/dist/
+*.egg-info/
+
+# Each machine's own interpreter path; see CONTRIBUTING.md
+/pyrightconfig.json
+
 # Reference papers / PDFs — keep in a separate docs share, not source control
 *.pdf
 

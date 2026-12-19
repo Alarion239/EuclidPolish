@@ -17,7 +17,6 @@ stretch shared inside a figure, white titles, band key, scale bar.
 from __future__ import annotations
 
 import json
-import os
 import sys
 import warnings
 from pathlib import Path
@@ -108,7 +107,7 @@ def panel(ax, img, *, title=None, key=True, bar_arcsec=None, pix=0.1, fs=8.0, in
                 weight="bold", va="top", path_effects=STROKE)
     if key:
         x = 0.04
-        for name, colr in zip(("VIS", "Y+J", "H"), KEY_COLOURS):
+        for name, colr in zip(("VIS", "Y+J", "H"), KEY_COLOURS, strict=True):
             t = ax.text(x, 0.04, name, transform=ax.transAxes, color=colr, fontsize=fs * 0.72,
                         va="bottom", path_effects=STROKE)
             ax.figure.canvas.draw()
@@ -133,7 +132,7 @@ def contact(items, path, ncol=8, size=1.6):
     fig, axes = plt.subplots(nrow, ncol, figsize=(ncol * size, nrow * size * 1.08))
     for ax in np.ravel(axes):
         ax.axis("off")
-    for ax, (label, img) in zip(np.ravel(axes), items):
+    for ax, (label, img) in zip(np.ravel(axes), items, strict=False):
         ax.imshow(img, origin="lower", interpolation="nearest")
         ax.set_title(label, fontsize=6)
     fig.tight_layout(pad=0.2)
@@ -215,7 +214,7 @@ def show(ax, rgb, n, *, smooth=False, px_inch=600):
 
 def band_key(ax):
     x = 0.035
-    for name, colr in zip(("VIS", r"$Y{+}J$", r"$H$"), KEY_COLOURS):
+    for name, colr in zip(("VIS", r"$Y{+}J$", r"$H$"), KEY_COLOURS, strict=True):
         t = ax.text(x, 0.035, name, transform=ax.transAxes, color=colr, fontsize=FS_SMALL,
                     va="bottom", path_effects=HALO)
         ax.figure.canvas.draw()
@@ -237,15 +236,15 @@ def compass(ax, n):
     cx, cy, a = n * 0.93, n * 0.07, n * 0.09
     for dx, dy, lab in ((0, a, "N"), (-a, 0, "E")):
         ax.annotate("", xy=(cx + dx, cy + dy), xytext=(cx, cy),
-                    arrowprops=dict(arrowstyle="-|>", color="white", lw=0.8, mutation_scale=5,
-                                    shrinkA=0, shrinkB=0))
+                    arrowprops={"arrowstyle": "-|>", "color": "white", "lw": 0.8, "mutation_scale": 5,
+                                "shrinkA": 0, "shrinkB": 0})
         ax.text(cx + 1.4 * dx, cy + 1.4 * dy, lab, color="white", fontsize=FS_SMALL,
                 ha="center", va="center", path_effects=HALO)
 
 
 def coord_label(identifier: str) -> str:
-    from astropy.coordinates import SkyCoord
     import astropy.units as u
+    from astropy.coordinates import SkyCoord
     e = real_tiles.get_entry("archive", identifier)
     c = SkyCoord(e.ra * u.deg, e.dec * u.deg)
     ra = c.ra.to_string(unit=u.hour, sep=":", precision=1, pad=True)

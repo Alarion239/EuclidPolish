@@ -15,7 +15,7 @@ smoothed (σ = 3 LR px), multiplied by 1.5 and clipped to [0, 1].
 """
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 from scipy import ndimage

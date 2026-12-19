@@ -128,7 +128,8 @@ def sites_of(d, e: np.ndarray, rng: np.random.Generator) -> list:
             yy = int(rng.integers(lo, hi - reg.shape[0])); xx = int(rng.integers(lo, hi - reg.shape[1]))
             if not far_from_blank[yy:yy + reg.shape[0], xx:xx + reg.shape[1]][reg].all():
                 continue
-            if abs(float(np.median(vis[yy:yy + reg.shape[0], xx:xx + reg.shape[1]][reg])) / sig - level) > CONTROL_LEVEL_TOL:
+            ctrl_level = float(np.median(vis[yy:yy + reg.shape[0], xx:xx + reg.shape[1]][reg])) / sig
+            if abs(ctrl_level - level) > CONTROL_LEVEL_TOL:
                 continue
             d_ctrl = min(float(dist[yy:yy + reg.shape[0], xx:xx + reg.shape[1]][reg].min()), BRIGHT_FAR)
             if not d_site / BRIGHT_MATCH <= d_ctrl <= d_site * BRIGHT_MATCH:
@@ -136,9 +137,10 @@ def sites_of(d, e: np.ndarray, rng: np.random.Generator) -> list:
             ctrls.append((yy, xx))
             if len(ctrls) == N_CONTROLS:
                 break
-        out.append({"y0": y0, "x0": x0, "mask": reg, "level": level, "controls": ctrls, "d_bright": d_site,
-                    "n_exp": int(max(c[cy, cx] for c in cov)), "sig": sig,
-                    "bands": "".join(b for i, b in enumerate("YJH") if blank[1 + i, y0:y1, x0:x1][comp].any())})
+        out.append({"y0": y0, "x0": x0, "mask": reg, "level": level, "controls": ctrls,
+                    "d_bright": d_site, "n_exp": int(max(c[cy, cx] for c in cov)), "sig": sig,
+                    "bands": "".join(b for i, b in enumerate("YJH")
+                                     if blank[1 + i, y0:y1, x0:x1][comp].any())})
     return out
 
 
@@ -148,7 +150,8 @@ def score(e, sr, y0, x0, mask, sig) -> tuple[float, float, float, float]:
     lo = INNER[0]
     h, w = mask.shape
     lr = e[0, y0:y0 + h, x0:x0 + w][mask].sum()
-    s = sr[0, 2 * (y0 - lo):2 * (y0 - lo + h), 2 * (x0 - lo):2 * (x0 - lo + w)].reshape(h, 2, w, 2).sum((1, 3))[mask].sum()
+    stamp = sr[0, 2 * (y0 - lo):2 * (y0 - lo + h), 2 * (x0 - lo):2 * (x0 - lo + w)]
+    s = stamp.reshape(h, 2, w, 2).sum((1, 3))[mask].sum()
     return float(s / lr), float((s - lr) / (sig * np.sqrt(mask.sum()))), float(s), float(lr)
 
 
@@ -188,8 +191,9 @@ def summarise(name: str, rows: list) -> str:
         lo, hi = np.percentile(boot, [16, 84])
         dsite = np.array([r["site"][1] for r in rs])
         dctrl = np.array([c[1] for r in rs for c in r["controls"]])
-        lines.append(f"{name:10s} {label:6s} sites {len(rs):4d} in {len(wins):3d} windows | pooled SR/LR site {site:.3f}"
-                     f" control {ctrl:.3f} excess {site - ctrl:+.3f} [{lo:+.3f}, {hi:+.3f}]"
+        lines.append(f"{name:10s} {label:6s} sites {len(rs):4d} in {len(wins):3d} windows"
+                     f" | pooled SR/LR site {site:.3f} control {ctrl:.3f}"
+                     f" excess {site - ctrl:+.3f} [{lo:+.3f}, {hi:+.3f}]"
                      f" | >5σ deficit site {np.mean(dsite < -5):.2f} control {np.mean(dctrl < -5):.2f}")
     return "\n".join(lines)
 
@@ -219,15 +223,16 @@ def main() -> None:
         name, path = spec.split("=", 1)
         runner = sr_cache.OnnxRunner(Path(path), threads=a.threads)
         rows = []
-        for wi, (f, sites) in enumerate(plan):
+        for f, sites in plan:
             d = np.load(f)
             e = electrons(d)
             sr = super_resolve(runner, e)
             for s in sites:
-                rows.append({"window": Path(f).name, "n_exp": s["n_exp"], "level": s["level"], "bands": s["bands"],
-                             "d_bright": s["d_bright"],
+                rows.append({"window": Path(f).name, "n_exp": s["n_exp"], "level": s["level"],
+                             "bands": s["bands"], "d_bright": s["d_bright"],
                              "site": score(e, sr, s["y0"], s["x0"], s["mask"], s["sig"]),
-                             "controls": [score(e, sr, yy, xx, s["mask"], s["sig"]) for yy, xx in s["controls"]]})
+                             "controls": [score(e, sr, yy, xx, s["mask"], s["sig"])
+                                          for yy, xx in s["controls"]]})
         json.dump({"model": path, "rows": rows}, open(out / f"{name}.json", "w"))
         print(summarise(name, rows), flush=True)
 

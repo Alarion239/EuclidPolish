@@ -21,7 +21,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np  # noqa: E402
 
 from euclid_polish.eval.battery import holes  # noqa: E402
-from euclid_polish.eval.battery.common import ModelRunner, experiment_tiles, real_tile_input, resolve, write_json  # noqa: E402
+from euclid_polish.eval.battery.common import (  # noqa: E402
+    ModelRunner,
+    experiment_tiles,
+    real_tile_input,
+    resolve,
+    write_json,
+)
 from euclid_polish.eval.scale_blend import scale_blend  # noqa: E402
 from euclid_polish.web.helpers import real_metrics  # noqa: E402
 from euclid_polish.web.helpers.experiments import _compact  # noqa: E402
@@ -52,7 +58,8 @@ def main() -> None:
                 plain = runner.sr(info, lr_input)
                 runs = {"plain": plain}
                 for s in scales:
-                    runs[f"s{s:g}"] = scale_blend(lambda x: runner.sr(info, x), lr_input, s, plain=plain)[0]
+                    blended = scale_blend(lambda x, info=info: runner.sr(info, x), lr_input, s, plain=plain)
+                    runs[f"s{s:g}"] = blended[0]
                 per_tile[ref] = {}
                 for key, sr in runs.items():
                     m = real_metrics.tile_metrics(lr, sr)

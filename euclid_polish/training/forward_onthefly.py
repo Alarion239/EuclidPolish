@@ -52,11 +52,11 @@ from euclid_polish.sky.generation.stellar_sed import (
     EmpiricalStellarPrior,
     stellar_prior_density_arcmin2,
 )
+from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.bright_stars import (
     load_off_field_prior,
     parse_bright_star_recipe,
 )
-from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,

@@ -51,6 +51,49 @@ jobs:
           python -m pytest --noconftest tests/test_measure_star_saturation.py -q
           python -m pytest --noconftest tests/test_spa_routes.py -q
 
+  # The published package: build the wheel, install it with its core dependencies
+  # only, and import the light modules from a folder without the checkout. Catches
+  # missing package data, undeclared dependencies and imports of repository folders.
+  wheel:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Build the wheel from the source distribution
+        run: |
+          python -m pip install build
+          python -m build --outdir "$RUNNER_TEMP/dist"
+
+      - name: Install it in a clean environment
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/pip" install "$RUNNER_TEMP"/dist/*.whl
+
+      - name: Import the light modules outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: |
+          cat > import_light.py <<'PY'
+          import importlib
+          import importlib.util
+          import pathlib
+          import sys
+
+          for module in pathlib.Path(sys.argv[1]).read_text().split():
+              print(module)
+              importlib.import_module(module)
+          package = sys.modules["euclid_polish"]
+          assert "site-packages" in package.__file__, package.__file__
+          assert importlib.util.find_spec("tensorflow") is None, "the core install pulls in TensorFlow"
+          PY
+          clean/bin/python import_light.py "$GITHUB_WORKSPACE/tests/light_modules.txt"
+
   # The React console (euclid_polish/web/frontend) builds into the COMMITTED
   # euclid_polish/web/static/dist that Flask serves. This job type-checks,
   # lints and unit-tests the frontend, rebuilds it from the lockfile, and

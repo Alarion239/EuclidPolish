@@ -1,42 +1,22 @@
 """Persistent project image types.
 
-``Image`` and ``ImageSet`` are resolved lazily so importing the package does
-not initialize the TensorFlow persistence stack.
+``Image`` and ``ImageSet`` resolve lazily, so importing the package does not initialize the TensorFlow
+persistence stack.
 """
 
 from __future__ import annotations
 
-from importlib import import_module
 from typing import TYPE_CHECKING
 
+from euclid_polish._lazy import attach
+
 if TYPE_CHECKING:
-    from euclid_polish.image.collection import ImageSet
-    from euclid_polish.image.core import FitsWCS, Image, Role
+    from euclid_polish.image.collection import ImageSet as ImageSet
+    from euclid_polish.image.core import FitsWCS as FitsWCS
+    from euclid_polish.image.core import Image as Image
+    from euclid_polish.image.core import Role as Role
 
-_EXPORTS = {
-    "FitsWCS": ("euclid_polish.image.core", "FitsWCS"),
-    "Image": ("euclid_polish.image.core", "Image"),
-    "ImageSet": ("euclid_polish.image.collection", "ImageSet"),
-    "Role": ("euclid_polish.image.core", "Role"),
-}
-
-__all__ = [
-    "FitsWCS",
-    "Image",
-    "ImageSet",
-    "Role",
-]
-
-
-def __getattr__(name: str):
-    try:
-        module_name, attribute = _EXPORTS[name]
-    except KeyError as exc:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
-    value = getattr(import_module(module_name), attribute)
-    globals()[name] = value
-    return value
-
-
-def __dir__() -> list[str]:
-    return sorted(set(globals()) | set(__all__))
+__getattr__, __dir__, __all__ = attach(__name__, {
+    "core": ["FitsWCS", "Image", "Role"],
+    "collection": ["ImageSet"],
+})

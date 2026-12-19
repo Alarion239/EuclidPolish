@@ -180,11 +180,13 @@ def main() -> None:
     print("  r″     " + "  ".join(f"{r:>5.2f}" for r in RADII))
     for b, errs in colour_err.items():
         a = np.abs(np.array(errs))
-        sys[b] = {"median": np.median(a, 0).round(4).tolist(), "p90": np.percentile(a, 90, 0).round(4).tolist()}
+        sys[b] = {"median": np.median(a, 0).round(4).tolist(),
+                  "p90": np.percentile(a, 90, 0).round(4).tolist()}
         print(f"  {b}−H p50 " + "  ".join(f"{v:5.3f}" for v in np.median(a, 0)))
         print(f"  {b}−H p90 " + "  ".join(f"{v:5.3f}" for v in np.percentile(a, 90, 0)))
     a = np.abs(np.array(total_err))
-    sys["H_total"] = {"median": np.median(a, 0).round(4).tolist(), "p90": np.percentile(a, 90, 0).round(4).tolist()}
+    sys["H_total"] = {"median": np.median(a, 0).round(4).tolist(),
+                      "p90": np.percentile(a, 90, 0).round(4).tolist()}
     print("  H tot p50 " + "  ".join(f"{v:5.3f}" for v in np.median(a, 0)))
     print("  H tot p90 " + "  ".join(f"{v:5.3f}" for v in np.percentile(a, 90, 0)))
 
@@ -205,7 +207,8 @@ def main() -> None:
     out = {
         "about": "scripts/viewer_sed_kernels.py. kernels: VIS/Y/J → H PSF-matching kernels at 0.1″ "
                  "(side `side`); psf_h_hr: H's PSF at 0.05″ (side `hr_side`); both centred, row-major, "
-                 "little-endian float32 in base64. ee_h: H's encircled energy at radius ee_r (″); ee3: each band's at 3″.",
+                 "little-endian float32 in base64. ee_h: H's encircled energy at radius ee_r (″); "
+                 "ee3: each band's at 3″.",
         "pixel_arcsec": LR,
         "side": KERNEL_SIDE,
         "hr_side": HR_SIDE,

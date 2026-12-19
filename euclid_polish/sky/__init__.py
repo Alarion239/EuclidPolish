@@ -2,117 +2,54 @@
 
 from __future__ import annotations
 
-from importlib import import_module
 from typing import TYPE_CHECKING
 
+from euclid_polish._lazy import attach
+
 if TYPE_CHECKING:
-    from euclid_polish.image import Image
-    from euclid_polish.sky.generation.cosmos2025 import (
-        Cosmos2025Catalog,
-        CosmosCatalog,
-        GalaxyParams,
-        open_cosmos2025,
-    )
+    from euclid_polish.image import Image as Image
+    from euclid_polish.sky.generation.cosmos2025 import Cosmos2025Catalog as Cosmos2025Catalog
+    from euclid_polish.sky.generation.cosmos2025 import CosmosCatalog as CosmosCatalog
+    from euclid_polish.sky.generation.cosmos2025 import GalaxyParams as GalaxyParams
+    from euclid_polish.sky.generation.cosmos2025 import open_cosmos2025 as open_cosmos2025
+    from euclid_polish.sky.generation.lens_population import LensParams as LensParams
+    from euclid_polish.sky.generation.lens_population import einstein_radius_sis as einstein_radius_sis
     from euclid_polish.sky.generation.lens_population import (
-        LensParams,
-        einstein_radius_sis,
-        render_lens_to_multiband_canvas,
+        render_lens_to_multiband_canvas as render_lens_to_multiband_canvas,
     )
-    from euclid_polish.sky.generation.profiles import (
-        add_sersic_to_bands,
-        compute_sersic_stamp,
-        draw_bulge_disk,
-        draw_sersic,
-        evaluate_sersic_at_coords,
-        sersic_amp_from_flux,
-        sersic_b_n,
-    )
-    from euclid_polish.sky.generation.sky_simulator import (
-        SkySimulator,
-        SkySimulatorConfig,
+    from euclid_polish.sky.generation.profiles import add_sersic_to_bands as add_sersic_to_bands
+    from euclid_polish.sky.generation.profiles import compute_sersic_stamp as compute_sersic_stamp
+    from euclid_polish.sky.generation.profiles import draw_bulge_disk as draw_bulge_disk
+    from euclid_polish.sky.generation.profiles import draw_sersic as draw_sersic
+    from euclid_polish.sky.generation.profiles import evaluate_sersic_at_coords as evaluate_sersic_at_coords
+    from euclid_polish.sky.generation.profiles import sersic_amp_from_flux as sersic_amp_from_flux
+    from euclid_polish.sky.generation.profiles import sersic_b_n as sersic_b_n
+    from euclid_polish.sky.generation.sky_simulator import SkySimulator as SkySimulator
+    from euclid_polish.sky.generation.sky_simulator import SkySimulatorConfig as SkySimulatorConfig
+    from euclid_polish.sky.observation.observation_simulator import (
+        ObservationSimulator as ObservationSimulator,
     )
     from euclid_polish.sky.observation.observation_simulator import (
-        ObservationSimulator,
-        ObservationSimulatorConfig,
+        ObservationSimulatorConfig as ObservationSimulatorConfig,
     )
-    from euclid_polish.sky.observation.resample import (
-        bilinear_upsample,
-        cubic_upsample,
-        upsample,
-    )
+    from euclid_polish.sky.observation.resample import bilinear_upsample as bilinear_upsample
+    from euclid_polish.sky.observation.resample import cubic_upsample as cubic_upsample
+    from euclid_polish.sky.observation.resample import upsample as upsample
 
-_EXPORTS = {
-    "Image": ("euclid_polish.image", "Image"),
-    "Cosmos2025Catalog": ("euclid_polish.sky.generation.cosmos2025", "Cosmos2025Catalog"),
-    "CosmosCatalog": ("euclid_polish.sky.generation.cosmos2025", "CosmosCatalog"),
-    "GalaxyParams": ("euclid_polish.sky.generation.cosmos2025", "GalaxyParams"),
-    "open_cosmos2025": ("euclid_polish.sky.generation.cosmos2025", "open_cosmos2025"),
-    "LensParams": ("euclid_polish.sky.generation.lens_population", "LensParams"),
-    "einstein_radius_sis": ("euclid_polish.sky.generation.lens_population", "einstein_radius_sis"),
-    "render_lens_to_multiband_canvas": (
-        "euclid_polish.sky.generation.lens_population",
-        "render_lens_to_multiband_canvas",
-    ),
-    "add_sersic_to_bands": ("euclid_polish.sky.generation.profiles", "add_sersic_to_bands"),
-    "compute_sersic_stamp": ("euclid_polish.sky.generation.profiles", "compute_sersic_stamp"),
-    "draw_bulge_disk": ("euclid_polish.sky.generation.profiles", "draw_bulge_disk"),
-    "draw_sersic": ("euclid_polish.sky.generation.profiles", "draw_sersic"),
-    "evaluate_sersic_at_coords": (
-        "euclid_polish.sky.generation.profiles",
+__getattr__, __dir__, __all__ = attach(__name__, {
+    ".image": ["Image"],
+    "generation.cosmos2025": ["Cosmos2025Catalog", "CosmosCatalog", "GalaxyParams", "open_cosmos2025"],
+    "generation.lens_population": ["LensParams", "einstein_radius_sis", "render_lens_to_multiband_canvas"],
+    "generation.profiles": [
+        "add_sersic_to_bands",
+        "compute_sersic_stamp",
+        "draw_bulge_disk",
+        "draw_sersic",
         "evaluate_sersic_at_coords",
-    ),
-    "sersic_amp_from_flux": ("euclid_polish.sky.generation.profiles", "sersic_amp_from_flux"),
-    "sersic_b_n": ("euclid_polish.sky.generation.profiles", "sersic_b_n"),
-    "SkySimulator": ("euclid_polish.sky.generation.sky_simulator", "SkySimulator"),
-    "SkySimulatorConfig": ("euclid_polish.sky.generation.sky_simulator", "SkySimulatorConfig"),
-    "ObservationSimulator": (
-        "euclid_polish.sky.observation.observation_simulator",
-        "ObservationSimulator",
-    ),
-    "ObservationSimulatorConfig": (
-        "euclid_polish.sky.observation.observation_simulator",
-        "ObservationSimulatorConfig",
-    ),
-    "upsample": ("euclid_polish.sky.observation.resample", "upsample"),
-    "bilinear_upsample": ("euclid_polish.sky.observation.resample", "bilinear_upsample"),
-    "cubic_upsample": ("euclid_polish.sky.observation.resample", "cubic_upsample"),
-}
-
-__all__ = (
-    "Image",
-    "Cosmos2025Catalog",
-    "CosmosCatalog",
-    "GalaxyParams",
-    "open_cosmos2025",
-    "LensParams",
-    "einstein_radius_sis",
-    "render_lens_to_multiband_canvas",
-    "add_sersic_to_bands",
-    "compute_sersic_stamp",
-    "draw_bulge_disk",
-    "draw_sersic",
-    "evaluate_sersic_at_coords",
-    "sersic_amp_from_flux",
-    "sersic_b_n",
-    "SkySimulator",
-    "SkySimulatorConfig",
-    "ObservationSimulator",
-    "ObservationSimulatorConfig",
-    "upsample",
-    "bilinear_upsample",
-    "cubic_upsample",
-)
-
-
-def __getattr__(name: str):
-    try:
-        module_name, attribute = _EXPORTS[name]
-    except KeyError as exc:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
-    value = getattr(import_module(module_name), attribute)
-    globals()[name] = value
-    return value
-
-
-def __dir__() -> list[str]:
-    return sorted(set(globals()) | set(__all__))
+        "sersic_amp_from_flux",
+        "sersic_b_n",
+    ],
+    "generation.sky_simulator": ["SkySimulator", "SkySimulatorConfig"],
+    "observation.observation_simulator": ["ObservationSimulator", "ObservationSimulatorConfig"],
+    "observation.resample": ["upsample", "bilinear_upsample", "cubic_upsample"],
+})

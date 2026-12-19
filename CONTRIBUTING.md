@@ -1,0 +1,93 @@
+# Contributing
+
+**License.** The repository has no license yet; the owners must choose one. Until then the code may not be
+redistributed or reused, so please open an issue before you start on a contribution.
+
+## Setup
+
+```bash
+conda env create -f environment.yml && conda activate EuclidPolishEnv
+pip install --no-deps -e .                       # optional: import euclid_polish from any folder
+```
+
+Without conda, install the extras you need, such as `pip install -e ".[tensorflow,simulate]" --group test`
+(`--group` needs pip 25.1). The core install has no TensorFlow: it covers PSFs, noise and the forward model.
+`pyproject.toml` lists the extras.
+
+## Tests
+
+```bash
+python -m pytest tests/test_public_api.py tests/test_packaging.py tests/test_image_is_leaf.py   # quick
+python -m pytest tests/test_<module>.py          # what you changed
+python -m pytest                                 # everything: several thousand tests, slow
+ruff check .
+```
+
+Tests must pass in a clean checkout, which has neither `data/` nor `ckpt/`. Mark a test that needs them
+`data`, one that takes more than a few seconds `slow`, one that needs TensorFlow `tensorflow`, and one of the
+console backend `web`. Skip marked tests with `-m "not slow and not tensorflow"`.
+
+**Golden tests** (`tests/golden/`) pin the pixels and the final random state of seeded scenes and
+observations. Old seeds must replay: records resume shard by shard, and checkpoints are compared across runs.
+If one fails, the change is wrong until proven intended. Rewrite a reference
+(`python -m tests.golden.make_forward_golden`) only for an intended change of the physics, in its own commit,
+and say why.
+
+### Type checking
+
+`pyproject.toml` names no interpreter, because it differs per machine. Either pass yours:
+
+```bash
+pyright --pythonpath "$(which python)"
+```
+
+or keep a local, git-ignored `pyrightconfig.json`:
+
+```json
+{"extends": "./pyproject.toml", "venvPath": "/path/to/conda/envs", "venv": "EuclidPolishEnv"}
+```
+
+## Layers
+
+```
+instrument, photometry, io, provenance
+image, psf
+sky, population, tng, catalog
+forward
+training, inference
+eval, studies, ensemble
+cli, web, scripts
+```
+
+A module imports only from its own layer or one above it in this list. The package never imports `scripts`.
+A package `__init__` exports names lazily through `euclid_polish._lazy.attach`; list a new name in its table
+and in the `TYPE_CHECKING` block.
+
+## Style
+
+- Plain, short sentences. American spelling. Lines up to 110 characters.
+- Public names have type annotations and a numpydoc docstring, with the array shape and the unit in the type
+  line. Constructor parameters are documented on the class.
+- A comment gives a reason or a constraint, in the present tense, with the source of a number. History
+  (dates, member numbers, job ids, commits) goes to `CHANGELOG.md` or `docs/decisions/`.
+- Images are `(H, W, C)` float32 in electrons over the exposure stack. Names carry other units: `_arcsec`,
+  `_e`. Astropy quantities are accepted at the edges and converted once.
+- Imports sit at the top of the file.
+- Small classes with one job, composition over inheritance, frozen dataclasses for settings.
+- An error names the bad value and the valid ones. Nothing falls back silently.
+- Library modules log; scripts print.
+
+## Extending
+
+Built-in stages keep their random draws and their order forever. A new stage draws only when it is enabled,
+and from `rng.spawn(1)[0]`, which leaves the parent stream as it was.
+
+| To add | Do this |
+|---|---|
+| a PSF | Often nothing: `as_psf_model` takes a `PSF`, a path, a function, or a dict of these per band. Otherwise subclass `PSFModel` (`psf/model.py`): `sample(rng)` draws what all bands share, `kernel(band, sample)` returns a unit-sum PSF on the high-resolution grid. |
+| a noise model | Subclass `NoiseModel` (`forward/noise.py`): `draw` makes the per-scene state, `apply` adds noise to one band, in electrons. |
+| an artifact | Subclass `Artifact` (`forward/artifacts.py`): `draw` picks positions and strengths, `apply` paints them on the low-resolution image. Do not modify the input array. |
+| a training setting | Add a field to `TrainingRecipe` (`training/recipe.py`) with a default that changes nothing, validate it there, and carry it through the member spec and `origin.json`, so that old checkpoints still load and new ones can be rebuilt. |
+
+Each of these needs a test that fails without it. For a random stage, also test that the same seed gives the
+same image, and that the golden tests still pass with the stage off.

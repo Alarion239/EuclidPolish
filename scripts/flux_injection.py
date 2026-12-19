@@ -77,8 +77,8 @@ GROUPS = ("random", "deep")       # cov1/cov1b: single-coverage hole-test window
 
 YY, XX = np.mgrid[-RMAX:RMAX + 1, -RMAX:RMAX + 1]
 RR = np.hypot(YY, XX) * PIX
-ANN = (RR >= ANNULUS[0]) & (RR <= ANNULUS[1])
-APS = [RR <= r + 1e-9 for r in RADII]
+ANN = (RR >= ANNULUS[0]) & (RR <= ANNULUS[1])  # noqa: SIM300
+APS = [RR <= r + 1e-9 for r in RADII]  # noqa: SIM300
 
 # per-worker state, set by _init in each worker (spawn-safe)
 _DONORS: dict = {}
@@ -133,8 +133,8 @@ def scene(L: np.ndarray):
     for s in (seg_v, seg_n):
         if s is not None:
             occ |= s.data > 0
-    return {"blank": blank, "bad": bad, "sig": sig, "dist": dist, "bright": bright, "seg_v": seg_v, "seg_n": seg_n,
-            "occ": occ, "occ2": ndi.binary_dilation(occ, iterations=2)}
+    return {"blank": blank, "bad": bad, "sig": sig, "dist": dist, "bright": bright,
+            "seg_v": seg_v, "seg_n": seg_n, "occ": occ, "occ2": ndi.binary_dilation(occ, iterations=2)}
 
 
 def load(f: Path):
@@ -274,7 +274,7 @@ def run_window(job):
             tp[:, RMAX - HALF:RMAX + HALF + 1, RMAX - HALF:RMAX + HALF + 1] = t
             valid = ~sc["bad"][box] & ~sc["occ2"][box]
             ann = valid & ANN
-            D = [s1[(slice(None),) + box] - s0[(slice(None),) + box] for s0, s1 in zip(S0, S1)]
+            D = [s1[(slice(None),) + box] - s0[(slice(None),) + box] for s0, s1 in zip(S0, S1, strict=True)]
             W = [s1[(slice(None),) + box] for s1 in S1]
             Lb = L2[(slice(None),) + box]
             bl = np.median(Lb[:, ann], axis=1) if ann.sum() >= 200 else np.full(4, np.nan)
@@ -322,7 +322,8 @@ def main() -> None:
     pool_of = keep
     if a.limit:
         keep = keep[:a.limit]
-    print(f"{len(pool_of)} donor windows, {len(keep)} injection windows, models {names}, {a.workers} workers x {a.threads} threads", flush=True)
+    print(f"{len(pool_of)} donor windows, {len(keep)} injection windows, models {names}, "
+          f"{a.workers} workers x {a.threads} threads", flush=True)
 
     t0 = time.time()
     with Pool(a.workers * a.threads) as pool:

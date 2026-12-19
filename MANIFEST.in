@@ -1,0 +1,5 @@
+# The source distribution holds the package and its documents. Data files come from the package-data list
+# in pyproject.toml.
+include CHANGELOG.md CITATION.cff CONTRIBUTING.md
+prune euclid_polish/web/frontend
+prune tests

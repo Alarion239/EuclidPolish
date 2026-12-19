@@ -1,5 +1,117 @@
-# Project tooling config. (No build-system/project table — the package is run
-# in-place from a conda env, not pip-installed.)
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# No `license` field on purpose: the owners have not chosen one, so the code may not be redistributed yet.
+# When they do, add LICENSE, `license = "<SPDX id>"` and `license-files = ["LICENSE"]`.
+[project]
+name = "euclid-polish"
+description = "Super-resolution of Euclid images, with swappable PSF, noise and artifacts"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "Aleksandr Belotserkovtsev" }]
+keywords = ["astronomy", "Euclid", "super-resolution", "deconvolution", "image simulation"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Astronomy",
+]
+dynamic = ["version"]
+# What the PSF, noise and forward model need. Everything heavier is an extra, and
+# tests/test_packaging.py imports the light modules with only these available.
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.15",
+    "astropy>=7.0",
+    "numba>=0.60",
+]
+
+[project.optional-dependencies]
+# Run and train networks. The model module also imports the scene generator (OpenCV) and the plots.
+tensorflow = [
+    "tensorflow>=2.19",
+    "tf-keras>=2.19",
+    "tensorflow-probability>=0.25",
+    "tqdm",
+    "opencv-python-headless",
+    "matplotlib",
+]
+# Generate scenes with IllustrisTNG galaxies and strong lenses.
+simulate = ["opencv-python-headless", "lenstronomy", "requests"]
+# Download archive data, extract PSFs and fit the population priors.
+calibrate = [
+    "astroquery",
+    # The ePSF builder subclasses photutils internals, which a major release may change.
+    "photutils>=2.3,<3",
+    "scikit-learn",
+    "pandas",
+    "matplotlib",
+    "requests",
+    "tqdm",
+]
+# Metrics and figures. Add `tensorflow` to run a model inside them.
+eval = ["matplotlib", "scikit-image", "photutils>=2.3,<3", "astroquery", "tqdm"]
+# The local web console and the interactive menu (`python main.py`).
+web = [
+    "euclid-polish[tensorflow,simulate,calibrate,eval]",
+    "flask>=3.1",
+    "contourpy",
+    "pillow",
+    "psutil",
+    "pyvo",
+    "questionary",
+]
+all = ["euclid-polish[tensorflow,simulate,calibrate,eval,web]"]
+
+[project.scripts]
+euclid-polish = "euclid_polish.cli.app:main"
+
+[project.urls]
+Source = "https://github.com/Alarion239/EuclidPolish"
+
+[dependency-groups]
+# aiohttp: the tests of services/cutout. pypdf: the test that reads an exported PDF grid.
+test = ["pytest>=8", "pypdf", "aiohttp"]
+docs = ["sphinx", "numpydoc", "myst-parser"]
+dev = [{ include-group = "test" }, "ruff", "pyright", "vulture", "build"]
+
+[tool.setuptools]
+include-package-data = false
+zip-safe = false
+
+[tool.setuptools.dynamic]
+version = { attr = "euclid_polish.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["euclid_polish*"]
+exclude = ["euclid_polish.web.frontend*"]
+namespaces = false
+
+# Every file the code opens next to itself. tests/test_packaging.py fails when one is missing here.
+[tool.setuptools.package-data]
+"euclid_polish" = ["py.typed"]
+"euclid_polish.eval.battery" = ["data/*"]
+"euclid_polish.sky.observation" = ["*.json", "*.npz"]
+"euclid_polish.tng" = ["*.json"]
+"euclid_polish.web" = ["spa_routes.json", "static/**/*"]
+
+
+# ---------------------------------------------------------------------------
+# Pytest. Run: `python -m pytest`
+# ---------------------------------------------------------------------------
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+markers = [
+    "slow: takes more than a few seconds, for example a training run",
+    "tensorflow: needs TensorFlow",
+    "web: tests the console backend",
+    "data: needs files from data/ or ckpt/, which a clean checkout does not have",
+]
+
 
 [tool.vulture]
 # Dead-code scan. Confidence stays at the default 60 so genuinely-unused
@@ -48,9 +160,9 @@ ignore_names = [
 # 110, not 88: the codebase was authored to ~100-108; 110 is the house width.
 line-length = 110
 target-version = "py312"
-# docs/model_battery/drivers_20261030: the 2026-10-29/30 scratch drivers the
-# battery (euclid_polish/eval/battery) was built from, kept verbatim as provenance.
-extend-exclude = ["*.ipynb", "docs/model_battery/drivers_20261030"]
+# Frozen provenance, kept as it was run: the scratch drivers the model battery was built from, and the
+# one-off scripts behind the talk's frames.
+extend-exclude = ["*.ipynb", "docs/model_battery/drivers_20261030", "paper/talk"]
 
 [tool.ruff.lint]
 # E/W pycodestyle, F pyflakes, I import-sort, B bugbear, UP pyupgrade,
@@ -77,6 +189,8 @@ ignore = [
 # Scripts set os.environ (BLAS thread caps) + sys.path BEFORE importing numpy /
 # the package, so their imports are necessarily below that bootstrap.
 "scripts/*" = ["E402"]
+# The long lines are TeX source: the generated figure caption must match the paper's text.
+"paper_figures/overleaf_model_stars/architecture_gen.py" = ["E501"]
 
 
 # ---------------------------------------------------------------------------
@@ -94,6 +208,4 @@ exclude = ["**/__pycache__", "**/node_modules"]
 typeCheckingMode = "standard"
 pythonVersion = "3.12"
 reportMissingTypeStubs = false
-
-venvPath = "/Users/alarion239/miniforge3/envs"
-venv = "EuclidPolishEnv"
+# No interpreter here: it differs per machine. See CONTRIBUTING.md, "Type checking".

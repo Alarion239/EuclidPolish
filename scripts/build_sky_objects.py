@@ -27,8 +27,9 @@ MESSIER = {
     10: ([], 20), 11: (["Wild Duck Cluster"], 14), 12: ([], 16),
     13: (["Hercules Globular Cluster", "Great Globular Cluster in Hercules"], 20), 14: ([], 11), 15: ([], 18),
     16: (["Eagle Nebula"], 35), 17: (["Omega Nebula", "Swan Nebula"], 40), 18: ([], 9), 19: ([], 17),
-    20: (["Trifid Nebula"], 28), 21: ([], 13), 22: ([], 32), 23: ([], 27), 24: (["Sagittarius Star Cloud"], 90),
-    25: ([], 32), 26: ([], 15), 27: (["Dumbbell Nebula"], 8), 28: ([], 11), 29: ([], 7), 30: ([], 12),
+    20: (["Trifid Nebula"], 28), 21: ([], 13), 22: ([], 32), 23: ([], 27),
+    24: (["Sagittarius Star Cloud"], 90), 25: ([], 32), 26: ([], 15), 27: (["Dumbbell Nebula"], 8),
+    28: ([], 11), 29: ([], 7), 30: ([], 12),
     31: (["Andromeda Galaxy"], 190), 32: ([], 9), 33: (["Triangulum Galaxy"], 70), 34: ([], 35), 35: ([], 28),
     36: ([], 12), 37: ([], 24), 38: ([], 21), 39: ([], 32), 40: (["Winnecke 4"], 2), 41: ([], 38),
     42: (["Orion Nebula", "Great Orion Nebula"], 85), 43: (["De Mairan's Nebula"], 20),
@@ -36,8 +37,8 @@ MESSIER = {
     47: ([], 30), 48: ([], 54), 49: ([], 10), 50: ([], 16), 51: (["Whirlpool Galaxy"], 11), 52: ([], 13),
     53: ([], 13), 54: ([], 12), 55: ([], 19), 56: ([], 9), 57: (["Ring Nebula"], 2), 58: ([], 6), 59: ([], 5),
     60: ([], 7), 61: ([], 6), 62: ([], 15), 63: (["Sunflower Galaxy"], 13), 64: (["Black Eye Galaxy"], 10),
-    65: ([], 10), 66: ([], 9), 67: ([], 30), 68: ([], 11), 69: ([], 10), 70: ([], 8), 71: ([], 7), 72: ([], 7),
-    73: ([], 3), 74: (["Phantom Galaxy"], 10), 75: ([], 7), 76: (["Little Dumbbell Nebula"], 3),
+    65: ([], 10), 66: ([], 9), 67: ([], 30), 68: ([], 11), 69: ([], 10), 70: ([], 8), 71: ([], 7),
+    72: ([], 7), 73: ([], 3), 74: (["Phantom Galaxy"], 10), 75: ([], 7), 76: (["Little Dumbbell Nebula"], 3),
     77: (["Cetus A"], 7), 78: ([], 8), 79: ([], 9), 80: ([], 10), 81: (["Bode's Galaxy"], 27),
     82: (["Cigar Galaxy"], 11), 83: (["Southern Pinwheel Galaxy"], 13), 84: ([], 7), 85: ([], 7), 86: ([], 9),
     87: (["Virgo A"], 8), 88: ([], 7), 89: ([], 5), 90: ([], 10), 91: ([], 5), 92: ([], 14), 93: ([], 22),
@@ -181,12 +182,13 @@ def resolve(query: str) -> tuple[float, float]:
 def main() -> None:
     entries = []
     for n, (names, size) in MESSIER.items():
-        entries.append((f"M {n}", [f"M{n}", f"Messier {n}", *names], size, MESSIER_QUERY.get(n, f"M {n}"), None))
+        aliases = [f"M{n}", f"Messier {n}", *names]
+        entries.append((f"M {n}", aliases, size, MESSIER_QUERY.get(n, f"M {n}"), None))
     entries += OTHERS    # a Messier object's NGC number goes to Sesame in the viewer
     with ThreadPoolExecutor(8) as pool:
         positions = list(pool.map(lambda e: e[4] or resolve(e[3]), entries))
     out = []
-    for (label, aliases, size, _, _), (ra, dec) in zip(entries, positions):
+    for (label, aliases, size, _, _), (ra, dec) in zip(entries, positions, strict=True):
         out.append({"n": label, "a": aliases, "ra": ra, "dec": dec, "s": size})
     OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"{len(out)} objects → {OUT}", file=sys.stderr)

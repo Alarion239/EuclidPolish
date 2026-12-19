@@ -28,6 +28,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "scripts"))
 import dr1_hole_test as ht  # noqa: E402
+
 from euclid_polish.sky.observation import nisp_artefacts as na  # noqa: E402
 
 GROUPS = ("random", "deep", "cov1", "cov1b")

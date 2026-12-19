@@ -134,7 +134,7 @@ def single_band_artefacts(electrons: np.ndarray) -> np.ndarray:
     for b in (1, 2, 3):
         others = np.max(zs[[j for j in range(4) if j != b]], axis=0)
         m = (z[b] > ARTEFACT_SIGMA) & (others < ARTEFACT_OTHERS) & good[b]
-        for y, x in zip(*np.nonzero(m)):
+        for y, x in zip(*np.nonzero(m), strict=True):
             for j in range(4):
                 if j == b or good[j, y, x]:
                     continue

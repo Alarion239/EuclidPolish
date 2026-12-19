@@ -37,9 +37,8 @@ from euclid_polish.config import Config
 from euclid_polish.ensemble import EnsembleModel
 from euclid_polish.training.trainer import TRAINING_LOG_FILENAME
 from euclid_polish.web import remote
-from euclid_polish.web.helpers import atomic_files
+from euclid_polish.web.helpers import atomic_files, model_catalog
 from euclid_polish.web.helpers import ensemble_viz as ev
-from euclid_polish.web.helpers import model_catalog
 from euclid_polish.web.helpers import universal_models as um
 
 _SPEC = re.compile(r"^milestone:(member_\d+)@(\d+)$")

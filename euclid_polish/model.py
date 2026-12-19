@@ -847,8 +847,8 @@ class Model:
                       "in truth and input (training/smooth_light.py)")
             if fwd.nisp_artefacts != "off":
                 print(f"  NISP artefacts: {fwd.nisp_artefacts} "
-                      + ("(real DR1 single-band stamps pasted into the input, then " if fwd.nisp_artefacts == "real"
-                         else "(")
+                      + ("(real DR1 single-band stamps pasted into the input, then "
+                         if fwd.nisp_artefacts == "real" else "(")
                       + "the viewer's single-band mask; sky/observation/nisp_artefacts.py)")
             if fwd.noise_texture_jitter:
                 lo, hi = Config.NOISE_TEXTURE_JITTER_EXPOSURES
