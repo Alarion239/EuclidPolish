@@ -10,6 +10,13 @@ from typing import Any
 
 import numpy as np
 
+from euclid_polish.population.active_calibration import (
+    active_star,  # noqa: F401 - the console reads it from here
+    active_star_path,
+    calibration_dir,
+    is_current_star_calibration,
+    read_calibration,
+)
 from euclid_polish.population.conditional_color_sfr import (
     COLOR_SFR_SUPPORTED_VERSIONS,
     ConditionalColorSFRSampler,
@@ -34,7 +41,6 @@ from euclid_polish.population.magnitude_law import (
     ContinuousBrightBridgeFaintCappedMagnitudeLaw,
     StraightMagnitudeLaw,
 )
-from euclid_polish.sky.observation.calibration_release import population_dir
 from euclid_polish.web import job_config
 from euclid_polish.web.helpers import (
     population_comparison,
@@ -43,17 +49,8 @@ from euclid_polish.web.helpers import (
 )
 
 
-def calibration_dir() -> Path:
-    """Q1 calibrations, or the DR1 run's own folder (never the active Q1 one)."""
-    return population_dir() / "calibrations"
-
-
 def star_candidate_path() -> Path:
     return calibration_dir() / "star_population_candidate.json"
-
-
-def active_star_path() -> Path:
-    return calibration_dir() / "star_population_active.json"
 
 
 def active_joint_galaxy_path() -> Path:
@@ -62,14 +59,6 @@ def active_joint_galaxy_path() -> Path:
 
 def joint_galaxy_candidate_path() -> Path:
     return calibration_dir() / "euclid_galaxy_population_candidate.json"
-
-
-def _read(path: Path) -> dict[str, Any] | None:
-    try:
-        value = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError):
-        return None
-    return value if isinstance(value, dict) else None
 
 
 def _write(path: Path, payload: dict[str, Any]) -> None:
@@ -114,7 +103,7 @@ def joint_galaxy_candidate() -> dict[str, Any] | None:
 
 
 def _validated_joint_galaxy_candidate() -> dict[str, Any] | None:
-    source = _read(joint_galaxy_candidate_path())
+    source = read_calibration(joint_galaxy_candidate_path())
     if not source:
         return None
     try:
@@ -360,7 +349,7 @@ def fit_euclid_joint_galaxy_candidate() -> dict[str, Any]:
         radius_law=radius_law,
         expected_catalog_version=POPULATION_CATALOG_VERSION,
     )
-    color_meta = _read(euclid_catalog_meta_path()) or {}
+    color_meta = read_calibration(euclid_catalog_meta_path()) or {}
     color_trend = color_diagnostics["mean_colors_by_magnitude"]
     generation_x = np.unique(np.concatenate((
         np.linspace(
@@ -800,7 +789,7 @@ def fit_euclid_joint_galaxy_candidate() -> dict[str, Any]:
 
 def joint_galaxy_state() -> dict[str, Any]:
     candidate = joint_galaxy_candidate()
-    active = _read(active_joint_galaxy_path())
+    active = read_calibration(active_joint_galaxy_path())
     return {
         "candidate": candidate,
         "active": active,
@@ -858,10 +847,10 @@ def activate_joint_galaxy_candidate() -> dict[str, Any]:
 
 
 def star_state() -> dict[str, Any]:
-    candidate = _read(star_candidate_path())
-    active = _read(active_star_path())
-    candidate_current = _current_star_artifact(candidate)
-    active_current = _current_star_artifact(active)
+    candidate = read_calibration(star_candidate_path())
+    active = read_calibration(active_star_path())
+    candidate_current = is_current_star_calibration(candidate)
+    active_current = is_current_star_calibration(active)
     if candidate and not candidate_current:
         candidate = {
             **candidate,
@@ -885,23 +874,9 @@ def star_state() -> dict[str, Any]:
     }
 
 
-def _current_star_artifact(payload: dict[str, Any] | None) -> bool:
-    return bool(
-        payload
-        and payload.get("version") == 7
-        and (payload.get("fingerprint_inputs") or {}).get("fit_version")
-        == "q1-phz-straight-counts-euclid-colors-v6"
-    )
-
-
-def active_star() -> dict[str, Any] | None:
-    payload = _read(active_star_path())
-    return payload if _current_star_artifact(payload) else None
-
-
 def activate_star_candidate() -> dict[str, Any]:
-    candidate = _read(star_candidate_path())
-    if (candidate is None or not _current_star_artifact(candidate)
+    candidate = read_calibration(star_candidate_path())
+    if (candidate is None or not is_current_star_calibration(candidate)
             or not candidate.get("valid")):
         raise ValueError("No valid fitted stellar population is available")
     payload = {**candidate, "active": True}

@@ -23,6 +23,7 @@ pruned); RGB panels are H / J / VIS in asinh stretches.
 from __future__ import annotations
 
 import csv
+import functools
 import os
 
 import numpy as np
@@ -43,7 +44,6 @@ from euclid_polish.eval.battery.common import (
     ModelInfo,
     field_key,
     field_truth,
-    nexus_entries,
     nexus_key,
     nexus_lr,
     real_tile_input,
@@ -52,10 +52,16 @@ from euclid_polish.eval.battery.common import (
     test_fields,
     tile_key,
 )
-from euclid_polish.eval.battery.flux import catalogue_columns, geometry, isolated
+from euclid_polish.eval.battery.flux import catalogue_columns, geometry
+from euclid_polish.eval.flux_conservation import PULL_EDGES, binned_median, isolated
+from euclid_polish.eval.jwst_tiles import (
+    band_runner,
+    jwst_on_sr_grid,
+    mosaic_path,
+    nexus_entries,
+    noise_sigma,
+)
 from euclid_polish.web.helpers import real_tiles as rt
-from scripts import jwst_resolution as script
-from scripts import plot_flux_conservation as pfc
 
 RGB = (3, 2, 0)                                  # H, J, VIS channels of a 4-band cube
 RGB_BANDS = ("H_E", "J_E", "VIS")
@@ -297,11 +303,11 @@ def flux_figure(bt: Battery, infos: list[ModelInfo], path: str) -> str | None:
     left, right = fig.subplots(1, 2)
     for info, sr in models.items():
         ok = keep & np.isfinite(sr)
-        centres, medians = pfc.binned_median(sr[ok] / lr[ok], mag[ok])
+        centres, medians = binned_median(sr[ok] / lr[ok], mag[ok])
         left.plot(centres, medians, "o-", label=info.name)
-        right.hist((sr[ok] - cat[ok]) / err[ok], pfc.PULL_EDGES, density=True, histtype="step", lw=1.3,
+        right.hist((sr[ok] - cat[ok]) / err[ok], PULL_EDGES, density=True, histtype="step", lw=1.3,
                    label=info.name)
-    right.hist((lr[keep] - cat[keep]) / err[keep], pfc.PULL_EDGES, density=True, color="0.8",
+    right.hist((lr[keep] - cat[keep]) / err[keep], PULL_EDGES, density=True, color="0.8",
                label="Euclid input")
     left.axhline(1.0, color="k", lw=1)
     left.set(title=f"Isolated NEXUS galaxies (n={int(keep.sum())})", xlabel="VIS Kron magnitude (AB)",
@@ -498,7 +504,7 @@ def field_figures(bt: Battery, infos: list[ModelInfo], prefix: str) -> list[str]
         lr, target = pairs[index]
         truth = field_truth(target, fwhm)
         lr_up = np.repeat(np.repeat(np.nan_to_num(lr), 2, 0), 2, 1) / 4.0
-        sigs = [script._noise_sigma([lr[..., b]]) / 4.0 for b in RGB]
+        sigs = [noise_sigma([lr[..., b]]) / 4.0 for b in RGB]
         imgs = [lr_up, *[bt.cache.get(i, field_key(index), lr) for i in named], truth]
         rows.append((index, imgs, sigs))
     out = []
@@ -544,9 +550,8 @@ def field_figures(bt: Battery, infos: list[ModelInfo], prefix: str) -> list[str]
 
 def _band_jwst(band: str, entries) -> dict:
     """``{id: (lr, JWST on the SR grid, shift)}`` of tiles with JWST in ``band``."""
-    mosaic = resolution.mosaic_path(band)
-    raw = (script._tile_jwst(RESOLUTION_CACHE, entries, band) if mosaic is None
-           else script._mosaic_jwst(RESOLUTION_CACHE, entries, band, mosaic))
+    raw = jwst_on_sr_grid(RESOLUTION_CACHE, entries, band, mosaic_path(band),
+                          log=functools.partial(print, flush=True))
     return {t: v for t, v in raw.items() if np.isfinite(v[1]).any()}
 
 
@@ -566,7 +571,7 @@ def real_sky_picks(bt: Battery) -> dict:
             b = BANDS.index(band)
             tiles = {t: (lr, jr.register(j, tuple(shift[band]))) for t, (lr, j, _s) in raw.items()}
             del raw
-            sigma[band] = script._noise_sigma([lr[..., b] for lr, _j in tiles.values()]) / 4.0
+            sigma[band] = noise_sigma([lr[..., b] for lr, _j in tiles.values()]) / 4.0
             grids = {}
             for tid, (lr, jw) in tiles.items():
                 h, w = jw.shape
@@ -633,7 +638,7 @@ def real_sky_figure(bt: Battery, infos: list[ModelInfo], path: str) -> str | Non
         cut = (slice(y0, y0 + REAL_CROP), slice(x0, x0 + REAL_CROP))
         jws = [jwst[b][tid][cut] for b in RGB_BANDS]
         tops = [np.nanpercentile(np.arcsinh(j / s), 99.7) for j, s in zip(jws, sigs, strict=True)]
-        panels = [[script._runner("lr", b)(lr)[cut] for b in RGB_BANDS]]
+        panels = [[band_runner("lr", b)(lr)[cut] for b in RGB_BANDS]]
         for info in infos:
             sr = bt.cache.get(info, nexus_key(tid), lr)
             panels.append([sr[..., BANDS.index(b)][cut] for b in RGB_BANDS])

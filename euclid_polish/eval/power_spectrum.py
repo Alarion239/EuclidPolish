@@ -31,22 +31,30 @@ star-dominated fields (which the model rejects by design) would otherwise
 dominate a raw stacked sum; the median is robust to them, and the asinh space
 further compresses their dynamic range.
 
-The math (window, binning, ratios) is pure numpy/scipy; the renderer lazily
-imports matplotlib and the TFRecord/sky loaders.
+The renderers build their own ``Figure``, so drawing one neither selects a
+matplotlib backend nor touches the caller's pyplot figures.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import json
 import os
 import warnings
 from typing import TypedDict
 
 import numpy as np
+from matplotlib.figure import Figure
+from matplotlib.ticker import FuncFormatter, NullFormatter
+from scipy.signal.windows import tukey
 
 from euclid_polish.config import Config
+from euclid_polish.eval.record_sr import sr_count, sr_path
+from euclid_polish.eval.subsets import eval_subset
+from euclid_polish.image.records import records_fingerprint
+from euclid_polish.image.tfio import read_images, tfrecord_path
+from euclid_polish.io import atomic
 from euclid_polish.training.target_blur import blur_target_array
+from euclid_polish.web.helpers import paths
 
 #: per-band line colours (blue→red, roughly by pivot wavelength)
 BAND_COLORS: dict[str, str] = {
@@ -131,8 +139,6 @@ class StackedSpectrum(TypedDict):
 # --------------------------------------------------------------------------- #
 def tukey_window_2d(n: int, alpha: float = 0.25) -> np.ndarray:
     """Separable 2D Tukey window (``n×n``) to suppress finite-stamp leakage."""
-    from scipy.signal.windows import tukey
-
     w = tukey(n, alpha)
     return np.outer(w, w)
 
@@ -677,10 +683,6 @@ def render_ensemble_power_spectrum(out_png: str, curves: EnsembleSpectrumCurves,
     k = np.asarray(curves.get("k", []), float)
     if k.size == 0 or not np.isfinite(np.asarray(curves.get("P_hr", []), float)).any():
         return None
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from matplotlib.ticker import FuncFormatter, NullFormatter
 
     cv = ensemble_ps_plot_curves(curves)
     x = cv["theta"]
@@ -691,7 +693,8 @@ def render_ensemble_power_spectrum(out_png: str, curves: EnsembleSpectrumCurves,
     scale_hi = float(np.nanmax(x)) if np.isfinite(x).any() else 1.0
     xticks = [0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0]
 
-    fig, (ax_t, ax_r) = plt.subplots(1, 2, figsize=(13.0, 5.2))
+    fig = Figure(figsize=(13.0, 5.2))
+    ax_t, ax_r = fig.subplots(1, 2)
     panels = (
         (ax_t, cv["T"], cv["T_members"],
          "transfer function  T = √(P_SR/P_HR)", (0.0, 1.45), "T(k)  [VIS]"),
@@ -760,7 +763,6 @@ def render_ensemble_power_spectrum(out_png: str, curves: EnsembleSpectrumCurves,
     fig.tight_layout(rect=(0, 0, 1, 0.92))
     os.makedirs(os.path.dirname(out_png) or ".", exist_ok=True)
     fig.savefig(out_png, dpi=150, bbox_inches="tight")
-    plt.close(fig)
     return out_png
 
 
@@ -848,8 +850,6 @@ class BandStat:
             nan = np.full(nb, np.nan)
             return {"k": self.kc, "T": nan, "r": nan, "T_lo": nan, "T_hi": nan,
                     "r_lo": nan, "r_hi": nan, "count": np.zeros(nb), "n_obj": 0}
-        import warnings
-
         T = np.vstack(self._t_rows)
         R = np.vstack(self._r_rows)
         count = np.sum(np.isfinite(R), axis=0).astype(float)
@@ -907,7 +907,8 @@ def _finite_list(values) -> list[float | None]:
     return [float(v) if np.isfinite(v) else None for v in np.asarray(values, dtype=np.float64)]
 
 
-def power_spectrum_summary_data(subset: str | None = None) -> dict | None:
+def power_spectrum_summary_data(subset: str | None = None, *,
+                                records_dir: str | None = None) -> dict | None:
     """The per-band HR-vs-SR angular power spectrum as JSON-ready curves.
 
     Per band and space (``linear`` electrons, ``asinh``): the angular scale
@@ -916,26 +917,23 @@ def power_spectrum_summary_data(subset: str | None = None) -> dict | None:
     synced ``subset`` fields (default: the held-out test split, else
     validate; the starfull HR record :func:`spectrum_target_name` vs the
     generated SR cube, paired by record index). ``target`` names that record
-    and its content fingerprint (``sky_records.records_fingerprint``), so a
+    and its content fingerprint (``image.records.records_fingerprint``), so a
     cached measurement can tell when the record it was scored against has
-    changed. ``None`` when the records aren't synced or no SR has been
-    generated yet.
+    changed. ``records_dir`` is the folder of the records (default: the
+    console's synced copy). ``None`` when the records aren't synced or no SR
+    has been generated yet.
     """
-    from euclid_polish.eval.subsets import eval_subset
-    from euclid_polish.image.tfio import read_images, tfrecord_path
-    from euclid_polish.web.helpers import sky_records
-    from euclid_polish.web.helpers.paths import _sky_records_local_dir
-
-    records_dir = _sky_records_local_dir()
+    if records_dir is None:
+        records_dir = paths._sky_records_local_dir()
     # Default to the held-out test split (else validate) when not specified.
     if subset is None:
         subset = eval_subset(records_dir)
     target_path = tfrecord_path(records_dir, spectrum_target_name(subset))
-    n_sr = sky_records.sr_count(subset)
+    n_sr = sr_count(subset)
     if not os.path.exists(target_path) or n_sr == 0:
         return None
     try:
-        target_fingerprint = sky_records.records_fingerprint(target_path)
+        target_fingerprint = records_fingerprint(target_path)
     except OSError:
         return None
     records = [
@@ -967,7 +965,7 @@ def power_spectrum_summary_data(subset: str | None = None) -> dict | None:
     field_n = 0
     n_used = 0
     for i, rec in enumerate(records):
-        sr_file = sky_records.sr_path(subset, i)
+        sr_file = sr_path(subset, i)
         if not os.path.isfile(sr_file):
             continue
         try:
@@ -1026,12 +1024,6 @@ def render_power_spectrum_figure(out_png: str, data: dict) -> str:
     """Draw :func:`power_spectrum_summary_data` → ``out_png``: two rows
     (linear electrons / asinh space) × two columns (``T(k)``, ``r(k)``), one
     curve per band with its 16–84% spread."""
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from matplotlib.ticker import FuncFormatter, NullFormatter
-
     band_names = list(data["band_names"])
     spaces = ("linear", "asinh")
     field_n = int(data["field_n"])
@@ -1045,7 +1037,8 @@ def render_power_spectrum_figure(out_png: str, data: dict) -> str:
     lr_scale = float(data["lr_scale"])                      # 0.10″ LR sampling
     xticks = [0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0]
 
-    fig, axes = plt.subplots(2, 2, figsize=(13.0, 9.5))
+    fig = Figure(figsize=(13.0, 9.5))
+    axes = fig.subplots(2, 2)
     col_meta = (
         (0, "T", "transfer function  T = √(P_SR/P_HR)", (0.0, 1.45)),
         (1, "r", "cross-correlation  r = P_HR×SR/√(P_HR·P_SR)", (0.0, 1.05)),
@@ -1090,24 +1083,22 @@ def render_power_spectrum_figure(out_png: str, data: dict) -> str:
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     os.makedirs(os.path.dirname(out_png) or ".", exist_ok=True)
     fig.savefig(out_png, dpi=150, bbox_inches="tight")
-    plt.close(fig)
     return out_png
 
 
 def render_power_spectrum_summary(
     out_png: str, subset: str | None = None, *, out_json: str | None = None,
+    records_dir: str | None = None,
 ) -> str | None:
     """Measure the per-band HR-vs-SR angular power spectrum and draw it →
     ``out_png`` (plus the curves as JSON → ``out_json`` when given, the
-    console's interactive plot). Returns the PNG path, or ``None`` when the
+    console's interactive plot), from the records in ``records_dir``
+    (default: the console's synced copy). Returns the PNG path, or ``None`` when the
     records aren't synced or no SR has been generated yet."""
-    data = power_spectrum_summary_data(subset)
+    data = (power_spectrum_summary_data(subset) if records_dir is None
+            else power_spectrum_summary_data(subset, records_dir=records_dir))
     if data is None:
         return None
     if out_json:
-        os.makedirs(os.path.dirname(out_json) or ".", exist_ok=True)
-        tmp = f"{out_json}.tmp"
-        with open(tmp, "w") as handle:
-            json.dump(data, handle)
-        os.replace(tmp, out_json)
+        atomic.write_json(out_json, data)
     return render_power_spectrum_figure(out_png, data)

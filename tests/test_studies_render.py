@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from euclid_polish.eval.knee_psnr import integrated_psnr
+from euclid_polish.io import disk
 from euclid_polish.studies import freeze, numbers, render, stats
 from euclid_polish.studies.store import StudyError, StudyStore
 from euclid_polish.web.helpers import experiments
@@ -25,7 +26,7 @@ def study(tmp_path_factory):
     tmp_path = tmp_path_factory.mktemp("study")
     try:
         make_env(tmp_path, mp)
-        mp.setattr(experiments, "free_bytes", lambda _path: 10 ** 15)
+        mp.setattr(disk, "free_bytes", lambda _path: 10 ** 15)
         store = StudyStore(tmp_path / "studies")
         sid = freeze.start(store, name="Render", note="", starless=False, fids=[],
                            connected=False)
@@ -235,7 +236,7 @@ def test_paired_without_two_finite_fields_is_a_clear_409(study):
 
 def test_study_data_is_memoized_per_manifest(tmp_path, monkeypatch):
     make_env(tmp_path, monkeypatch)
-    monkeypatch.setattr(experiments, "free_bytes", lambda _path: 10 ** 15)
+    monkeypatch.setattr(disk, "free_bytes", lambda _path: 10 ** 15)
     store = StudyStore(tmp_path / "studies")
     sid = freeze.start(store, name="Memo", note="", starless=False, fids=[], connected=False)
     freeze.run(store, sid, ssh=FakeRemote(tmp_path / "remote", connected=False),

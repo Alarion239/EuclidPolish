@@ -17,14 +17,18 @@ measure on real Euclid images where there is no HR truth?
   are heavy); (b) per-field mean σ vs per-field RMSE — can disagreement rank
   *fields* by reconstruction quality without truth?
 
-The accumulators are pure numpy (unit-tested); the renderers lazily import
-matplotlib. Fed one field at a time by the web helper, which streams the cached
+The accumulators are pure numpy; the renderers build their own ``Figure``, so
+drawing one neither selects a matplotlib backend nor touches the caller's pyplot
+figures. Fed one field at a time by the web helper, which streams the cached
 per-field cubes written by the last "Evaluate on test set" run.
 """
 
 from __future__ import annotations
 
 import numpy as np
+from matplotlib.colors import LogNorm
+from matplotlib.figure import Figure
+from matplotlib.ticker import FixedFormatter, FixedLocator
 
 from euclid_polish.config import Config
 
@@ -441,13 +445,11 @@ class EnsembleDiagnosticsAccumulator:
 # Renderers                                                                    #
 # --------------------------------------------------------------------------- #
 def _density_panel(ax, h2, x_edges, y_edges, *, xlog=True, ylog=True):
-    import matplotlib.colors as mcolors
-
     h = np.where(h2 > 0, h2, np.nan).T          # imshow-style: y rows
     x = 10.0 ** x_edges if xlog else x_edges
     y = 10.0 ** y_edges if ylog else y_edges
     m = ax.pcolormesh(x, y, h, cmap="viridis",
-                      norm=mcolors.LogNorm(vmin=1, vmax=max(np.nanmax(h), 2)))
+                      norm=LogNorm(vmin=1, vmax=max(np.nanmax(h), 2)))
     if xlog:
         ax.set_xscale("log")
     if ylog:
@@ -461,12 +463,10 @@ def render_std_vs_error(out_png: str, acc: EnsembleDiagnosticsAccumulator,
     """Per-pixel member std vs |ensemble mean − HR| (VIS, electrons)."""
     if acc.n_fields == 0 or acc.h_std_err.sum() <= 0:
         return None
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
 
     pred = acc.pred_label()
-    fig, ax = plt.subplots(figsize=(7.4, 6.2))
+    fig = Figure(figsize=(7.4, 6.2))
+    ax = fig.subplots()
     m = _density_panel(ax, acc.h_std_err, acc.log_edges, acc.log_edges)
     cen, med = acc.binned_median_err()
     ax.plot(cen, med, "-o", ms=3, lw=2.0, color="#d6604d",
@@ -483,7 +483,6 @@ def render_std_vs_error(out_png: str, acc: EnsembleDiagnosticsAccumulator,
     fig.colorbar(m, ax=ax, label="pixels")
     fig.tight_layout()
     fig.savefig(out_png, dpi=150, bbox_inches="tight")
-    plt.close(fig)
     return out_png
 
 
@@ -493,12 +492,9 @@ def render_std_vs_brightness(out_png: str,
     """Per-pixel member std vs HR pixel brightness (VIS)."""
     if acc.n_fields == 0 or acc.h_bright_std.sum() <= 0:
         return None
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from matplotlib.ticker import FixedFormatter, FixedLocator
 
-    fig, ax = plt.subplots(figsize=(7.4, 6.2))
+    fig = Figure(figsize=(7.4, 6.2))
+    ax = fig.subplots()
     m = _density_panel(ax, acc.h_bright_std, acc.bright_edges, acc.log_edges,
                        xlog=False)
     p = acc.binned_std_percentiles()
@@ -522,7 +518,6 @@ def render_std_vs_brightness(out_png: str,
     fig.colorbar(m, ax=ax, label="pixels")
     fig.tight_layout()
     fig.savefig(out_png, dpi=150, bbox_inches="tight")
-    plt.close(fig)
     return out_png
 
 
@@ -531,11 +526,9 @@ def render_calibration(out_png: str, acc: EnsembleDiagnosticsAccumulator,
     """z-score histogram vs N(0,1) + per-field mean-std vs RMSE scatter."""
     if acc.n_fields == 0 or acc.n_z == 0:
         return None
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
 
-    fig, (ax_z, ax_f) = plt.subplots(1, 2, figsize=(13.0, 5.4))
+    fig = Figure(figsize=(13.0, 5.4))
+    ax_z, ax_f = fig.subplots(1, 2)
 
     cen = 0.5 * (acc.z_edges[:-1] + acc.z_edges[1:])
     width = acc.z_edges[1] - acc.z_edges[0]
@@ -579,5 +572,4 @@ def render_calibration(out_png: str, acc: EnsembleDiagnosticsAccumulator,
                  fontsize=12)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     fig.savefig(out_png, dpi=150, bbox_inches="tight")
-    plt.close(fig)
     return out_png

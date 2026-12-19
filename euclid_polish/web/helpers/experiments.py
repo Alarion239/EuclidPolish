@@ -47,8 +47,13 @@ from typing import Any
 import numpy as np
 
 from euclid_polish.ensemble import member_fingerprint
-from euclid_polish.web.helpers import atomic_files, model_catalog, real_metrics, real_tiles
-from euclid_polish.web.jobs import JobCancelled
+from euclid_polish.eval import real_metrics
+from euclid_polish.eval.real_metrics import compact_metrics as _compact
+from euclid_polish.io import atomic as atomic_files
+from euclid_polish.io import disk
+from euclid_polish.io.disk import MIN_FREE_BYTES, DiskSpaceError, free_bytes
+from euclid_polish.observability.cancel import JobCancelled
+from euclid_polish.web.helpers import model_catalog, real_tiles
 
 RECORD_VERSION = 1
 _EXPERIMENT_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$")
@@ -57,21 +62,10 @@ _RUN_LOCK = threading.Lock()
 CORE_WEIGHT_TOP = 3
 #: Upper bound on the member-SR cache over every tile (``.npy`` + sidecars).
 MEMBER_CACHE_BUDGET_BYTES = 4 * 1024 ** 3
-#: Free space an experiment must leave on the data disk after its outputs.
-MIN_FREE_BYTES = 5 * 1024 ** 3
 #: Assumed LR side when a tile's shape is unknown (disk estimates only).
 _DEFAULT_SIDE = 256
 
 Progress = Callable[[int, int, str], None]
-
-
-class DiskSpaceError(ValueError):
-    """The experiment's outputs would not fit on the data disk."""
-
-    def __init__(self, message: str, *, needed: int, free: int) -> None:
-        super().__init__(message)
-        self.needed = int(needed)
-        self.free = int(free)
 
 
 def records_root() -> Path:
@@ -80,15 +74,6 @@ def records_root() -> Path:
 
 def cache_root() -> Path:
     return model_catalog.member_cache_root()
-
-
-def free_bytes(path: Path) -> int:
-    """Free bytes on the file system holding ``path`` (its nearest existing
-    ancestor when it does not exist yet)."""
-    probe = Path(path)
-    while not probe.exists() and probe != probe.parent:
-        probe = probe.parent
-    return int(shutil.disk_usage(probe).free)
 
 
 def _gib(value: int) -> str:
@@ -238,7 +223,7 @@ class MemberCacheBudget:
     def admits(self, nbytes: int) -> bool:
         if nbytes > self.budget:
             return False
-        return free_bytes(self.root) - int(nbytes) >= self.min_free
+        return disk.free_bytes(self.root) - int(nbytes) >= self.min_free
 
     def used(self, path: Path) -> None:
         """A cache hit: mark ``path`` most recently used."""
@@ -379,13 +364,6 @@ def gate_core_weights(weights: np.ndarray, lr_e: np.ndarray, labels: Sequence[st
     return out
 
 
-def _compact(metrics: Mapping[str, Any]) -> dict[str, Any]:
-    """Per-band metrics without the per-peak rows (records stay small)."""
-    return {"per_band": metrics.get("per_band"), "summary": metrics.get("summary"),
-            **({"gate_core_weights": metrics["gate_core_weights"]}
-               if "gate_core_weights" in metrics else {})}
-
-
 # ---------------------------------------------------------------------------
 # the job
 # ---------------------------------------------------------------------------
@@ -416,7 +394,7 @@ def check_disk(entries: Sequence[real_tiles.TileEntry],
     for entry in entries:
         stored = model_catalog.list_outputs(entry.source, entry.id)
         needed += sum(output_bytes(entry) for item in specs if item.spec not in stored)
-    free = free_bytes(model_catalog.experiments_root())
+    free = disk.free_bytes(model_catalog.experiments_root())
     if free - needed < MIN_FREE_BYTES:
         raise DiskSpaceError(
             f"not enough disk space: the outputs need {_gib(needed)}, {_gib(free)} is "

@@ -47,7 +47,10 @@ from euclid_polish.eval.ensemble_cube_cache import (
 )
 from euclid_polish.eval.spatial_gate import SPATIAL_GATE_KIND
 from euclid_polish.eval.spatial_gate_fit import GateField
+from euclid_polish.image import records
 from euclid_polish.image.tfio import tfrecord_path
+from euclid_polish.image.wcs_keywords import celestial_wcs_keywords, scaled_wcs_keywords
+from euclid_polish.io import disk
 from euclid_polish.studies import candidates
 from euclid_polish.studies.cache import (
     CORE_PRODUCTS,
@@ -58,8 +61,7 @@ from euclid_polish.studies.cache import (
 )
 from euclid_polish.studies.store import sha256_file
 from euclid_polish.web.helpers import ensemble_viz as ev
-from euclid_polish.web.helpers import experiments, model_catalog, real_tiles, sky_records
-from euclid_polish.web.helpers.viewer_data import celestial_wcs_keywords, scaled_wcs_keywords
+from euclid_polish.web.helpers import experiments, model_catalog, real_tiles
 
 FIELD_SCHEMA = 1
 SR_FACTOR = int(Config.DEFAULT_REBIN_FACTOR)
@@ -138,7 +140,7 @@ class FieldSource:
         rdir = ev._sky_records_local_dir()
         subset = self.meta["target"]["subset"]
         name = "clean" if self.starless else "hr"
-        image = sky_records.read_record(tfrecord_path(rdir, f"{name}_{subset}"), rec)
+        image = records.read_record(tfrecord_path(rdir, f"{name}_{subset}"), rec)
         if image.index is not None and int(image.index) != rec:
             raise RuntimeError(f"target record {rec} holds index {image.index}")
         self.meta["target"]["pixel_scale_arcsec"] = float(image.pixel_scale_arcsec)
@@ -318,7 +320,7 @@ def open_field(fid: str, *, starless: bool, labels: Sequence[str]) -> FieldSourc
         meta["wcs"] = {"lr": None, "sr": None}
         rdir = ev._sky_records_local_dir()
         if rdir:
-            truth = sky_records.record_sources(rdir, subset, int(ref))
+            truth = records.record_sources(rdir, subset, int(ref))
         label = f"{kind} · {subset} · idx {int(ref)}"
     else:
         meta["wcs"] = {"lr": None, "sr": None}
@@ -468,7 +470,7 @@ def fetch_field(ssh: Any, study_id: str, record: dict[str, Any], remote_dir: str
     :func:`fetch_request`). Cached products are only marked recently used.
     Least recently used products of OTHER fields are evicted to fit the
     budget; a product that cannot fit (budget or the 5 GiB disk margin)
-    raises :class:`experiments.DiskSpaceError` — or, for ``"members"``,
+    raises :class:`disk.DiskSpaceError` — or, for ``"members"``,
     ends the fetch with the rest listed as ``skipped``."""
     fid = str(record["fid"])
     manifest_products = record.get("products") or {}
@@ -496,17 +498,17 @@ def fetch_field(ssh: Any, study_id: str, record: dict[str, Any], remote_dir: str
                     if fit:
                         skipped = names[position:]
                         break
-                    raise experiments.DiskSpaceError(
+                    raise disk.DiskSpaceError(
                         f"cannot fetch {fid} · {name} ({need / 1024 ** 2:.0f} MB): the field "
                         f"cache holds at most {cache.budget / 1024 ** 3:.1f} GiB and this "
                         "field's own products stay", needed=need,
-                        free=experiments.free_bytes(cache.root))
+                        free=disk.free_bytes(cache.root))
                 try:
                     # Only the margin check raises DiskSpaceError here.
                     with claim(cache.root, need, min_free=cache.min_free):
                         _pull_verified(ssh, fid, name, info, remote_dir, partial,
                                        cache.product_path(study_id, fid, name))
-                except experiments.DiskSpaceError:
+                except disk.DiskSpaceError:
                     if fit:
                         skipped = names[position:]
                         break

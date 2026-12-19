@@ -15,6 +15,7 @@ from astropy.wcs import WCS
 from euclid_polish.config import Config
 from euclid_polish.eval.spatial_gate import MIX_LINEAR, SpatialGateCombiner, save_spatial_gate
 from euclid_polish.eval.spatial_gate_fit import init_params
+from euclid_polish.io import disk
 from euclid_polish.web.helpers import (
     experiments,
     jwst_euclid,
@@ -196,7 +197,7 @@ def point_store(tmp_path: Path, monkeypatch) -> dict:
     monkeypatch.setattr(sky_atlas, "stars_path", lambda: None)
     monkeypatch.setattr(sky_atlas, "_cached_psf_clusters_json", lambda: None)
     # Disk-space guards must not depend on the machine running the tests.
-    monkeypatch.setattr(experiments, "free_bytes", lambda _path: 10 ** 15)
+    monkeypatch.setattr(disk, "free_bytes", lambda _path: 10 ** 15)
     real_tiles.invalidate()
     sky_atlas.invalidate()
     jwst_euclid._NEXUS_POLYGONS.clear()

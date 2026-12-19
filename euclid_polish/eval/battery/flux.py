@@ -23,22 +23,22 @@ from photutils.segmentation import SegmentationImage, SourceCatalog, detect_sour
 
 from euclid_polish.config import Config
 from euclid_polish.eval import flux_conservation as fc
+from euclid_polish.eval import mer_photometry as mer
 from euclid_polish.eval.battery.common import (
     MER_CATALOGUE,
     Battery,
     ModelInfo,
     field_key,
     field_truth,
-    nexus_entries,
     nexus_key,
     nexus_lr,
     target_fwhm,
     test_fields,
 )
+from euclid_polish.eval.jwst_tiles import nexus_entries
 from euclid_polish.photometry import electrons_to_ab_mag, uJy_to_ab_mag, uJy_to_electrons
 from euclid_polish.training.inference import scaled_wcs_header
 from euclid_polish.web.helpers import real_tiles as rt
-from scripts import flux_conservation as fcs
 
 KRON_RANGES = ((21.0, 23.0), (23.0, 24.0), (24.0, 24.5), (24.5, 25.0), (21.0, 25.01))
 SYN_RANGES = ((19.0, 23.0), (23.0, 24.0), (24.0, 25.0), (25.0, 26.0))
@@ -63,7 +63,7 @@ def geometry(bt: Battery) -> dict[str, np.ndarray]:
     """Per galaxy (tile order): the tile, the catalogue row, the SR-grid
     position, the tile's matched FWHM and the input's fluxes."""
     def compute():
-        cat = fcs.galaxies(fcs.fetch_catalogue(MER_CATALOGUE))
+        cat = mer.galaxies(mer.fetch_catalogue(MER_CATALOGUE))
         ra, dec = np.asarray(cat["right_ascension"], float), np.asarray(cat["declination"], float)
         tiles, rows_out, xs, ys, targets, measured = [], [], [], [], [], []
         for entry in nexus_entries(bt.limits.tiles):
@@ -72,7 +72,7 @@ def geometry(bt: Battery) -> dict[str, np.ndarray]:
             x, y = WCS(header).celestial.world_to_pixel_values(ra, dec)
             h, w = lr.shape[:2]
             reach = np.maximum(np.asarray(cat["kron_radius"], float),
-                               2.0 * np.asarray(cat["fwhm"], float) / fc.LR_PIXEL_ARCSEC) + fcs.MARGIN_LR_PX
+                               2.0 * np.asarray(cat["fwhm"], float) / fc.LR_PIXEL_ARCSEC) + mer.MARGIN_LR_PX
             inside = np.flatnonzero((x - reach > 0) & (x + reach < w - 1)
                                     & (y - reach > 0) & (y + reach < h - 1))
             if not inside.size:
@@ -121,7 +121,7 @@ def run_kron(bt: Battery, info: ModelInfo) -> dict:
 
 def catalogue_columns(bt: Battery, geo: dict) -> dict[str, np.ndarray]:
     """``object_id``, VIS magnitude and the MER fluxes / errors (electrons) of the galaxies."""
-    cat = fcs.galaxies(fcs.fetch_catalogue(MER_CATALOGUE))
+    cat = mer.galaxies(mer.fetch_catalogue(MER_CATALOGUE))
     sub = cat[geo["row"].tolist()]
     conv = {band: uJy_to_electrons(1.0, Config.get_band(name))
             for band, name in zip(fc.BANDS, Config.LR_INPUT_BAND_NAMES, strict=True)}
@@ -139,11 +139,6 @@ def catalogue_columns(bt: Battery, geo: dict) -> dict[str, np.ndarray]:
             out[f"cat:ap{n}_{b}"] = values(f"flux_{b}_{n}fwhm_aper", b)
             out[f"err:ap{n}_{b}"] = values(f"fluxerr_{b}_{n}fwhm_aper", b)
     return out
-
-
-def isolated(lr: np.ndarray, catalogue: np.ndarray, error: np.ndarray) -> np.ndarray:
-    """The input gives back the catalogue's Kron flux (MER masked no neighbour)."""
-    return (np.abs(lr - catalogue) <= fcs.ISOLATED_PULL * error) & (error > 0) & (catalogue > 0)
 
 
 def boot_median(x: np.ndarray, n_boot: int = 4000, seed: int = 0) -> dict:
@@ -175,7 +170,7 @@ def report(geo: dict, cols: dict, models: dict[str, dict[str, np.ndarray]]) -> d
     measured columns."""
     tests = [("kron_vis", "vis")] + [(f"ap{n}_{b}", b) for b in fc.BANDS for n in fc.APERTURE_MULTIPLES]
     kron_c, kron_e = cols["cat:kron_vis"], cols["err:kron_vis"]
-    iso = np.abs(geo["lr_kron_vis"] - kron_c) <= fcs.ISOLATED_PULL * kron_e
+    iso = np.abs(geo["lr_kron_vis"] - kron_c) <= fc.ISOLATED_PULL * kron_e
     out = {"meta": {"n_galaxies": int(len(kron_c)), "n_isolated": int(iso.sum())}, "corrections": {},
            "models": {}}
     for key, _band in tests:
@@ -197,7 +192,7 @@ def kron_summary(bt: Battery, infos: list[ModelInfo]) -> dict:
     cols = catalogue_columns(bt, geo)
     lr, mag = geo["lr_kron_vis"], cols["vis_mag"]
     cat, err = cols["cat:kron_vis"], cols["err:kron_vis"]
-    keep = isolated(lr, cat, err)
+    keep = fc.isolated(lr, cat, err)
     models = {info.spec: bt.store.arrays(info, "flux") for info in infos if bt.store.read(info, "flux")}
     out: dict = {"n_isolated": int(keep.sum()), "ranges": [range_name(a, b) for a, b in KRON_RANGES],
                  "models": {}, "vs_baseline": {}, "pull": {}}

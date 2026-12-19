@@ -35,136 +35,27 @@ which flux levels a model resolves.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import time
 
 import numpy as np
-from astropy.wcs import WCS
-from scipy.ndimage import zoom
 
-from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel
 from euclid_polish.eval import jwst_resolution as jr
-from euclid_polish.training.inference import scaled_wcs_header
-from euclid_polish.web.helpers import fits_plane, jwst_euclid, milestones, model_catalog
-from euclid_polish.web.helpers import real_tiles as rt
+from euclid_polish.eval.jwst_tiles import (
+    BANDS,
+    band_runner,
+    jwst_on_sr_grid,
+    mosaic_path,
+    nexus_entries,
+    noise_sigma,
+)
 
-JWST_PIXEL_ARCSEC = 0.03
-BANDS = tuple(Config.LR_INPUT_BAND_NAMES)              # (VIS, Y_E, J_E, H_E)
-#: The early-release wide epoch-1 pointing 01 mosaics (they cover the field).
-EDR_MOSAIC = "nexus_mosaics/edr_wide_ep1_01/wide_ep1_01_{filter}_i2d_data.fits.gz"
+# The name this function had when it lived in this file.
+_runner = band_runner
 
-
-def _entries(limit: int | None, ids: set[str] | None = None):
-    return [e for e in rt.list_entries("nexus")
-            if e.extras.get("jwst_file") and (ids is None or e.id in ids)][:limit]
-
-
-def _lr(cache: str, entry) -> np.ndarray:
-    """The tile's Euclid input cube (h, w, 4) e⁻ — from the base cache when it is there."""
-    path = os.path.join(cache, f"{entry.id}.npz")
-    if os.path.isfile(path):
-        with np.load(path) as data:
-            return data["lr"]
-    return np.asarray(rt.get_tile("nexus", entry.id, entry=entry).lr_e, np.float32)
-
-
-def _sr_wcs(entry):
-    return WCS(scaled_wcs_header(rt.lr_header(entry), 2)).celestial
-
-
-def _tile_jwst(cache: str, entries, band: str):
-    """``{id: (lr, jwst on the SR grid, shift|None)}`` from the field's own
-    per-tile F200W images (the base cache, built when missing)."""
-    out = {}
-    for entry in entries:
-        path = os.path.join(cache, f"{entry.id}.npz")
-        if not os.path.isfile(path):
-            lr = _lr(cache, entry)
-            plane = rt.jwst_planes(entry)[0]
-            jwst = jr.jwst_on_grid(np.asarray(plane["data"], np.float64), WCS(plane["header"]).celestial,
-                                   _sr_wcs(entry), (2 * lr.shape[0], 2 * lr.shape[1]), JWST_PIXEL_ARCSEC,
-                                   to_e=jr.mjysr_to_e(band))
-            shift = jr.registration_shift(lr[..., BANDS.index(band)], jwst, jr.EUCLID_FWHM_ARCSEC[band])
-            np.savez(path, lr=lr, jwst=jwst.astype(np.float32),
-                     shift=np.asarray(shift if shift is not None else [], np.float64))
-        with np.load(path) as data:
-            out[entry.id] = (data["lr"], data["jwst"], tuple(data["shift"]) if data["shift"].size else None)
-    return out
-
-
-def _mosaic_jwst(cache: str, entries, band: str, mosaic: str):
-    """``{id: (lr, jwst on the SR grid, shift|None)}`` sampled from a NIRCam
-    mosaic, tiles taken in mosaic row order (one forward pass of a gzip plane)."""
-    tag = f"{band}-{os.path.basename(mosaic).split('_i2d')[0]}"
-    folder = os.path.join(cache, tag)
-    os.makedirs(folder, exist_ok=True)
-    missing = [e for e in entries if not os.path.isfile(os.path.join(folder, f"{e.id}.npz"))]
-    if missing:
-        to_e = jr.mjysr_to_e(band)
-        with fits_plane.open_plane(mosaic) as plane:
-            ny, nx = plane.shape
-
-            def bounds(entry):
-                lr_shape = _lr(cache, entry).shape
-                h, w = 2 * int(lr_shape[0]), 2 * int(lr_shape[1])
-                ys, xs = np.array([0, 0, h - 1, h - 1]), np.array([0, w - 1, 0, w - 1])
-                mx, my = plane.wcs.world_to_pixel_values(*_sr_wcs(entry).pixel_to_world_values(xs, ys))
-                return (max(0, int(np.floor(my.min())) - 8), min(ny, int(np.ceil(my.max())) + 9),
-                        max(0, int(np.floor(mx.min())) - 8), min(nx, int(np.ceil(mx.max())) + 9), (h, w))
-
-            ordered = sorted(((bounds(e), e) for e in missing), key=lambda item: item[0][0])
-            for n, ((y0, y1, x0, x1, shape), entry) in enumerate(ordered, 1):
-                lr = _lr(cache, entry)
-                if y1 <= y0 or x1 <= x0:
-                    jwst = np.full(shape, np.nan, np.float32)
-                else:
-                    cut = plane[y0:y1, x0:x1]
-                    jwst = jr.jwst_on_grid(np.asarray(cut, np.float64),
-                                           plane.wcs.slice((slice(y0, y1), slice(x0, x1))),
-                                           _sr_wcs(entry), shape, JWST_PIXEL_ARCSEC, to_e=to_e)
-                shift = jr.registration_shift(lr[..., BANDS.index(band)], jwst,
-                                              jr.EUCLID_FWHM_ARCSEC[band])
-                np.savez(os.path.join(folder, f"{entry.id}.npz"), jwst=jwst.astype(np.float32),
-                         shift=np.asarray(shift if shift is not None else [], np.float64))
-                if n % 50 == 0:
-                    print(f"  sampled {n}/{len(ordered)} tiles from {os.path.basename(mosaic)}", flush=True)
-    out = {}
-    for entry in entries:
-        with np.load(os.path.join(folder, f"{entry.id}.npz")) as data:
-            out[entry.id] = (_lr(cache, entry), data["jwst"],
-                             tuple(data["shift"]) if data["shift"].size else None)
-    return out
-
-
-def _runner(spec: str, band: str):
-    """``lr (h, w, 4) → SR band (2h, 2w)`` for a model spec, or the input itself."""
-    b = BANDS.index(band)
-    if spec == "lr":
-        return lambda lr: zoom(np.nan_to_num(lr[..., b].astype(np.float64)), 2, order=3,
-                               grid_mode=True, mode="grid-mirror") / 4.0     # block-aligned, as the SR
-    if spec.startswith("milestone:"):                 # a long run's kept state (helpers/milestones.py)
-        model = milestones.load(*milestones.parse_spec(spec))
-        return lambda lr: np.asarray(model.member_arrays(np.ascontiguousarray(lr, np.float32))[0],
-                                     np.float32)[..., b]
-    item = model_catalog.resolve_spec(spec)
-    if not item.available or len(item.reads) != 1:
-        raise SystemExit(f"{spec}: not a runnable single model ({item.reason or 'a combiner'})")
-    model = EnsembleModel(model_catalog.ensemble_dir(), labels=[item.reads[0]],
-                          include_universal=True, starless=False)
-    return lambda lr: np.asarray(model.member_arrays(np.ascontiguousarray(lr, np.float32))[0],
-                                 np.float32)[..., b]
-
-
-def _noise_sigma(images) -> float:
-    """Per-pixel noise of a set of images: a clipped MAD of their pixels."""
-    values = np.concatenate([x[np.isfinite(x)].ravel()[::7] for x in images])
-    sigma = 1.4826 * float(np.median(np.abs(values - np.median(values))))
-    for _ in range(3):
-        core = values[np.abs(values - np.median(values)) < 3.0 * sigma]
-        sigma = 1.4826 * float(np.median(np.abs(core - np.median(core))))
-    return sigma
+_say = functools.partial(print, flush=True)
 
 
 def main() -> None:
@@ -186,23 +77,19 @@ def main() -> None:
     args = p.parse_args()
     band, b = args.band, BANDS.index(args.band)
     ids = {t.strip() for t in args.tile_ids.split(",") if t.strip()} if args.tile_ids else None
-    entries = _entries(args.tiles, ids)
-    mosaic = args.mosaic
-    if mosaic is None and band != "H_E":
-        mosaic = os.path.join(str(jwst_euclid.overlap_root()),
-                              EDR_MOSAIC.format(filter=jr.JWST_FILTER[band].lower()))
-    raw = (_mosaic_jwst(args.cache, entries, band, mosaic) if mosaic
-           else _tile_jwst(args.cache, entries, band))
+    entries = nexus_entries(args.tiles, ids)
+    mosaic = mosaic_path(band) if args.mosaic is None else args.mosaic
+    raw = jwst_on_sr_grid(args.cache, entries, band, mosaic, log=_say)
     raw = {tid: v for tid, v in raw.items() if np.isfinite(v[1]).any()}
     shifts = np.array([s for _l, _j, s in raw.values() if s is not None])
     if not len(shifts):
         raise SystemExit("no fully covered tile to measure the registration on")
     field_shift = tuple(float(v) for v in np.median(shifts, axis=0))
     tiles = [(tid, lr, jr.register(jwst, field_shift)) for tid, (lr, jwst, _s) in raw.items()]
-    sigma_j = _noise_sigma([j for _t, _l, j in tiles])
+    sigma_j = noise_sigma([j for _t, _l, j in tiles])
     # The Euclid band's per-pixel noise of the input, referred to one SR
     # pixel (flux / 4 when one LR pixel becomes four).
-    sigma_e = _noise_sigma([lr[..., b] for _t, lr, _j in tiles]) / 4.0
+    sigma_e = noise_sigma([lr[..., b] for _t, lr, _j in tiles]) / 4.0
     report = json.load(open(args.out)) if os.path.isfile(args.out) else {"models": {}}
     report["meta"] = {
         "field": f"NEXUS, JWST/NIRCam {jr.JWST_FILTER[band]} vs Euclid {band}",
@@ -224,7 +111,10 @@ def main() -> None:
     multiples = [float(v) for v in args.knees.split(",") if v.strip()]
     for spec in [s.strip() for s in args.models.split(",") if s.strip()]:
         started = time.monotonic()
-        run = _runner(spec, band)
+        try:
+            run = band_runner(spec, band)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
         cover = args.min_coverage
         accs = {"linear": jr.RingCorrelation(lambda x: x, cover),
                 "asinh_euclid": jr.RingCorrelation(lambda x, k=sigma_e: np.arcsinh(x / k), cover),

@@ -88,7 +88,7 @@ def records(tmp_path, monkeypatch):
                          "flux_vis_e": 900, "off_field": 1})
     for module in (views_routes, vd):
         monkeypatch.setattr(module, "_sky_records_local_dir", lambda: str(rdir))
-    monkeypatch.setattr(sky_records, "sky_sr_dir", lambda: str(tmp_path / "sky_sr"))
+    monkeypatch.setattr(Config, "VIS_DIR", str(tmp_path))
     monkeypatch.setattr(views_routes, "_current_identity", lambda: {
         "member_labels": ["01·psnr"], "combiner_kind": None, "combiner_fingerprint": None})
     return rdir

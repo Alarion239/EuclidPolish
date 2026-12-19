@@ -40,20 +40,13 @@ from typing import Any
 import tqdm as _tqdm_module
 from tqdm import auto as _tqdm_auto
 
+from euclid_polish.observability.cancel import JobCancelled
 from euclid_polish.web.json_provider import finite_or_none
 
 # Results larger than this (as compact JSON) are not echoed to the UI.
 MAX_RESULT_BYTES = 64 * 1024
 # Finished jobs kept by a registry before the oldest are evicted.
 MAX_FINISHED_JOBS = 200
-
-
-class JobCancelled(BaseException):  # noqa: N818 - public contract name (C2)
-    """Raised inside a job's thread at its next ``tick`` after a cancel.
-
-    Derives from :class:`BaseException` (like ``KeyboardInterrupt``) so the
-    ``except Exception`` blocks common in job targets cannot swallow it.
-    """
 
 
 def _json_safe(value: Any) -> Any:

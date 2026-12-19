@@ -65,7 +65,7 @@ def detector():
 # --------------------------------------------------------------------------- #
 
 def noise_sigma(x) -> float:
-    """Clipped MAD of a set of pixels (as ``scripts/jwst_resolution._noise_sigma``)."""
+    """Clipped MAD of a set of pixels (:func:`~euclid_polish.eval.jwst_tiles.noise_sigma`, of every pixel)."""
     values = np.asarray(x, np.float64)
     values = values[np.isfinite(values)].ravel()
     sigma = 1.4826 * float(np.median(np.abs(values - np.median(values))))

@@ -5,6 +5,7 @@ one and pass ADU/s pixels off as electrons, ~7.6e3× too faint in VIS)."""
 
 from __future__ import annotations
 
+import json
 import os
 
 import numpy as np
@@ -59,6 +60,8 @@ def test_a_cached_cutout_with_a_non_finite_magzero_is_refused(tmp_path, monkeypa
         hdr["MAGZERO"] = "nan"
         fits.PrimaryHDU(np.ones((H, W), np.float32), header=hdr).writeto(
             os.path.join(out_dir, f"{band_name}.fits"))
+        (out_dir / f"{band_name}.request.json").write_text(json.dumps(
+            {"ra": 1.0, "dec": 2.0, "cutout_size_vis_pixels": H}))
     calls: list = []
     monkeypatch.setattr(jobs_impl, "fetch_cutout_at",
                         lambda *a, **k: pytest.fail("cached band FITS should be reused"))

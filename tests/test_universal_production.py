@@ -15,13 +15,13 @@ import pytest
 from euclid_polish import ensemble_registry as er
 from euclid_polish.config import Config
 from euclid_polish.ensemble import member_fingerprint
-from euclid_polish.eval import catalog_runner, ensemble_infer
+from euclid_polish.eval import catalog_runner, ensemble_infer, record_sr
 from euclid_polish.tracking import TrackingError, default_store
 from euclid_polish.tracking.store import TrackingStore
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import ensemble_viz as ev
 from euclid_polish.web.helpers import model_catalog as mc
-from euclid_polish.web.helpers import sky_records, system_alerts
+from euclid_polish.web.helpers import system_alerts
 from euclid_polish.web.helpers import universal_models as um
 from euclid_polish.web.routes import system
 
@@ -171,9 +171,9 @@ def test_an_sr_made_by_the_gate_reads_production_changed(monkeypatch):
                 "combiner_fingerprint": "a"}
     current = {"member_labels": ["238·psnr"], "combiner_kind": "universal",
                "combiner_fingerprint": "b"}
-    monkeypatch.setattr(sky_records, "sr_count", lambda subset: 3)
-    monkeypatch.setattr(sky_records, "read_sr_manifest", lambda subset: {"identity": recorded})
-    state = sky_records.sr_state("test", current, None)
+    monkeypatch.setattr(record_sr, "sr_count", lambda subset: 3)
+    monkeypatch.setattr(record_sr, "read_sr_manifest", lambda subset: {"identity": recorded})
+    state = record_sr.sr_state("test", current, None)
     assert state["state"] == "stale"
     assert state["reasons"] == [
         "production changed (the spatial_gate combiner → universal model 238)"]

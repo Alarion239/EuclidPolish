@@ -13,9 +13,9 @@ from __future__ import annotations
 import json
 import os
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from matplotlib.figure import Figure
 from scipy.ndimage import gaussian_filter
 
 from euclid_polish.config import Config
@@ -132,10 +132,7 @@ def test_the_summary_records_its_target_and_its_fingerprint(records):
 
 def test_the_figure_title_names_the_split_it_measured(tmp_path, monkeypatch):
     titles: list[str] = []
-    real_close = plt.close
-    monkeypatch.setattr(plt, "close", lambda fig=None: (
-        titles.append(fig._suptitle.get_text()) if fig is not None and fig._suptitle else None,
-        real_close(fig))[-1])
+    monkeypatch.setattr(Figure, "savefig", lambda fig, *_args, **_kwargs: titles.append(fig.get_suptitle()))
     curves = {key: [1.0, 1.0] for key in ("T", "T_lo", "T_hi", "r", "r_lo", "r_hi", "count")}
     data = {"subset": "test", "n_fields": 3, "field_n": 64, "pixel_scale": 0.05, "lr_scale": 0.1,
             "theta_max": 2.0, "band_names": ["VIS"],

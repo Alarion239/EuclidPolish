@@ -13,6 +13,7 @@ four bands of the resolution ratio, in "x% sharper/blurrier" words.
 """
 from __future__ import annotations
 
+import functools
 import os
 
 import numpy as np
@@ -23,11 +24,15 @@ from euclid_polish.eval.battery.common import (
     RESOLUTION_CACHE,
     Battery,
     ModelInfo,
-    nexus_entries,
     nexus_key,
 )
-from euclid_polish.web.helpers import jwst_euclid
-from scripts import jwst_resolution as script
+from euclid_polish.eval.jwst_tiles import (
+    jwst_on_sr_grid,
+    mosaic_cache_dir,
+    mosaic_path,
+    nexus_entries,
+    noise_sigma,
+)
 
 STAGE = "resolution"
 MULTIPLES = (0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0)
@@ -35,20 +40,10 @@ MIN_COVERAGE = 0.95
 TEXTURE_PERIODS = (8.0, 16.0)
 
 
-def mosaic_path(band: str) -> str | None:
-    """The NIRCam mosaic a band samples (``None``: H's own per-tile F200W)."""
-    if band == "H_E":
-        return None
-    return os.path.join(str(jwst_euclid.overlap_root()),
-                        script.EDR_MOSAIC.format(filter=jr.JWST_FILTER[band].lower()))
-
-
 def cached_shifts(band: str) -> np.ndarray:
     """Every NEXUS tile's measured registration shift in ``band`` (the
     resolution cache's), for a capped run whose tiles have none."""
-    mosaic = mosaic_path(band)
-    folder = (RESOLUTION_CACHE if mosaic is None else
-              os.path.join(RESOLUTION_CACHE, f"{band}-{os.path.basename(mosaic).split('_i2d')[0]}"))
+    folder = mosaic_cache_dir(RESOLUTION_CACHE, band, mosaic_path(band))
     out = []
     for entry in nexus_entries():
         path = os.path.join(folder, f"{entry.id}.npz")
@@ -64,8 +59,7 @@ def band_tiles(band: str, limit: int | None = None):
     of one band, as the script builds them (reads the resolution cache)."""
     entries = nexus_entries(limit)
     mosaic = mosaic_path(band)
-    raw = (script._mosaic_jwst(RESOLUTION_CACHE, entries, band, mosaic) if mosaic
-           else script._tile_jwst(RESOLUTION_CACHE, entries, band))
+    raw = jwst_on_sr_grid(RESOLUTION_CACHE, entries, band, mosaic, log=functools.partial(print, flush=True))
     raw = {tid: v for tid, v in raw.items() if np.isfinite(v[1]).any()}
     shifts = np.array([s for _l, _j, s in raw.values() if s is not None])
     if not len(shifts):
@@ -74,8 +68,8 @@ def band_tiles(band: str, limit: int | None = None):
     tiles = [(tid, lr, jr.register(jwst, field_shift)) for tid, (lr, jwst, _s) in raw.items()]
     del raw
     b = BANDS.index(band)
-    sigma_j = script._noise_sigma([j for _t, _l, j in tiles])
-    sigma_e = script._noise_sigma([lr[..., b] for _t, lr, _j in tiles]) / 4.0
+    sigma_j = noise_sigma([j for _t, _l, j in tiles])
+    sigma_e = noise_sigma([lr[..., b] for _t, lr, _j in tiles]) / 4.0
     meta = {"band": band, "jwst_filter": jr.JWST_FILTER[band],
             "jwst_source": os.path.basename(mosaic) if mosaic else "nexus field tiles (QDR deep ep05)",
             "n_tiles": len(tiles), "jwst_noise_e_per_sr_px": round(sigma_j, 5),

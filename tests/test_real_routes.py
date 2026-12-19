@@ -16,6 +16,7 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from euclid_polish.config import Config
+from euclid_polish.io import disk
 from euclid_polish.web import app as web_app
 from euclid_polish.web import remote
 from euclid_polish.web.helpers import experiments, jwst_euclid, model_catalog, real_tiles
@@ -401,7 +402,7 @@ def test_real_tier_label_for_legacy_outputs():
 
 
 def test_experiment_refused_when_disk_is_full(client, monkeypatch):
-    monkeypatch.setattr(experiments, "free_bytes", lambda _path: 0)
+    monkeypatch.setattr(disk, "free_bytes", lambda _path: 0)
     response = client.post("/api/experiments", data={"tiles": "nexus/f200w-0000",
                                                      "models": "mean"})
     payload = response.get_json()

@@ -10,6 +10,7 @@ import json
 import numpy as np
 import pytest
 
+from euclid_polish.eval import flux_conservation
 from euclid_polish.eval.battery import (
     common,
     figures,
@@ -212,8 +213,9 @@ def test_flux_ranges_and_bootstrapped_medians():
 
 
 def test_flux_isolated_is_the_input_matching_the_catalogue_within_half_sigma():
-    keep = flux.isolated(np.array([100.0, 100.0, 100.0, 100.0]), np.array([104.0, 106.0, 100.0, 0.0]),
-                         np.array([10.0, 10.0, 0.0, 10.0]))
+    keep = flux_conservation.isolated(np.array([100.0, 100.0, 100.0, 100.0]),
+                                      np.array([104.0, 106.0, 100.0, 0.0]),
+                                      np.array([10.0, 10.0, 0.0, 10.0]))
     assert keep.tolist() == [True, False, False, False]
 
 

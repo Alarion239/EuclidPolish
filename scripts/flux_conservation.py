@@ -21,54 +21,16 @@ import os
 import time
 
 import numpy as np
-from astropy.table import Table
 from astropy.wcs import WCS
-from astroquery.esa.euclid import Euclid
 
 from euclid_polish.config import Config
 from euclid_polish.eval import flux_conservation as fc
+from euclid_polish.eval.flux_conservation import ISOLATED_PULL
+from euclid_polish.eval.mer_photometry import MARGIN_LR_PX, fetch_catalogue, galaxies
 from euclid_polish.photometry import uJy_to_ab_mag, uJy_to_electrons
 from euclid_polish.training.inference import scaled_wcs_header
 from euclid_polish.web.helpers import model_catalog
 from euclid_polish.web.helpers import real_tiles as rt
-
-#: The NEXUS tiles' footprint (deg) with a margin.
-FOOTPRINT = {"ra": (268.10, 268.83), "dec": (65.06, 65.34)}
-MARGIN_LR_PX = 4
-#: Largest |input − catalogue| Kron pull (σ) of a galaxy kept as isolated.
-ISOLATED_PULL = 0.5
-
-
-def fetch_catalogue(path: str) -> Table:
-    if os.path.isfile(path):
-        return Table.read(path)
-    cols = ["object_id", "right_ascension", "declination", "vis_det", "point_like_prob",
-            "spurious_flag", "det_quality_flag", "semimajor_axis", "ellipticity", "position_angle",
-            "kron_radius", "fwhm", "segmentation_area", "flux_detection_total",
-            "fluxerr_detection_total", "flux_segmentation", "fluxerr_segmentation"]
-    for band in fc.BANDS:
-        cols.append(f"flag_{band}")
-        for n in fc.APERTURE_MULTIPLES:
-            cols += [f"flux_{band}_{n}fwhm_aper", f"fluxerr_{band}_{n}fwhm_aper"]
-    query = (f"SELECT {', '.join(cols)} FROM catalogue.mer_catalogue "
-             f"WHERE right_ascension BETWEEN {FOOTPRINT['ra'][0]} AND {FOOTPRINT['ra'][1]} "
-             f"AND declination BETWEEN {FOOTPRINT['dec'][0]} AND {FOOTPRINT['dec'][1]} "
-             "AND spurious_flag = 0")
-    table = Euclid.launch_job_async(query).get_results()
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    table.write(path, overwrite=True)
-    return table
-
-
-def galaxies(table: Table) -> Table:
-    def col(name):
-        return np.asarray(table[name].filled(np.nan) if hasattr(table[name], "filled")
-                          else table[name], np.float64)
-
-    keep = ((col("vis_det") == 1) & (col("point_like_prob") < 0.1)
-            & (col("flux_detection_total") >= 10 * col("fluxerr_detection_total"))
-            & (col("kron_radius") > 0) & np.isfinite(col("ellipticity")) & (col("fwhm") > 0))
-    return table[keep]
 
 
 class _Members:

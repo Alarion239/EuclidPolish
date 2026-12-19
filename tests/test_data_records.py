@@ -19,7 +19,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from euclid_polish.config import Config
 from euclid_polish.image import Image, Role
+from euclid_polish.image import records as image_records
 from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.psf.psf_library import psf_kinds
@@ -89,8 +91,8 @@ def test_offsets_are_cached_per_file_state(tmp_path, monkeypatch):
     path = _write(tmp_path, "hr_test", 2)
     sky_records.tfrecord_offsets(path)
     calls = []
-    real = sky_records._scan_offsets
-    monkeypatch.setattr(sky_records, "_scan_offsets", lambda p: calls.append(p) or real(p))
+    real = image_records._scan_offsets
+    monkeypatch.setattr(image_records, "_scan_offsets", lambda p: calls.append(p) or real(p))
     sky_records.tfrecord_offsets(path)
     assert calls == []                              # unchanged file: cached
     _write(tmp_path, "hr_test", 3)                  # rewritten
@@ -204,9 +206,8 @@ IDENTITY = {"member_labels": ["01·psnr", "02·psnr"], "combiner_kind": "spatial
 
 @pytest.fixture
 def sr_dir(tmp_path, monkeypatch):
-    target = tmp_path / "sky_sr"
-    monkeypatch.setattr(sky_records, "sky_sr_dir", lambda: str(target))
-    return target
+    monkeypatch.setattr(Config, "VIS_DIR", str(tmp_path))
+    return tmp_path / "sky_sr"
 
 
 def _make_sr(subset: str, n: int) -> None:

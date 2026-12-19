@@ -40,15 +40,18 @@ from matplotlib.figure import Figure
 from euclid_polish.studies import stats
 from euclid_polish.studies.store import StudyError, StudyStore
 from euclid_polish.visualization.presentation_style import (
+    GRID,
+    INK,
     LEGEND_SIZE,
+    MUTED,
     NOTE_SIZE,
     PANEL_TITLE_SIZE,
+    PAPER,
     TICK_LABEL_SIZE,
     apply_presentation_figure,
     presentation_rc,
 )
 from euclid_polish.web.helpers import model_catalog
-from euclid_polish.web.helpers.publication_figures import GRID, INK, MUTED, PAPER
 
 CHARTS = ("knee", "integrated", "paired", "gate", "training", "real")
 FORMATS = {"png": "image/png", "pdf": "application/pdf", "svg": "image/svg+xml"}

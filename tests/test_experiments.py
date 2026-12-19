@@ -13,6 +13,7 @@ from astropy.io import fits
 
 from euclid_polish import ensemble_registry
 from euclid_polish.ensemble import member_fingerprint
+from euclid_polish.io import disk
 from euclid_polish.web.helpers import experiments, model_catalog, real_tiles
 from euclid_polish.web.jobs import JobCancelled
 from tests import _real_fixtures as fx
@@ -181,7 +182,7 @@ def test_member_cache_is_bounded_and_evicts_least_recently_used(world, monkeypat
 
 def test_member_cache_is_skipped_when_disk_space_is_low(world, monkeypatch):
     # the outputs fit above the free-space margin, the member cache does not
-    monkeypatch.setattr(experiments, "free_bytes",
+    monkeypatch.setattr(disk, "free_bytes",
                         lambda _path: experiments.MIN_FREE_BYTES + 10 ** 8)
     record = experiments.run_experiment([("nexus", "f200w-0000")], ["mean"],
                                         runner=fx.StubRunner())
@@ -191,7 +192,7 @@ def test_member_cache_is_skipped_when_disk_space_is_low(world, monkeypatch):
 
 
 def test_plan_refuses_outputs_that_do_not_fit_on_disk(world, monkeypatch):
-    monkeypatch.setattr(experiments, "free_bytes", lambda _path: experiments.MIN_FREE_BYTES)
+    monkeypatch.setattr(disk, "free_bytes", lambda _path: experiments.MIN_FREE_BYTES)
     with pytest.raises(experiments.DiskSpaceError) as info:
         experiments.plan([("nexus", "f200w-0000"), ("nexus", "f200w-0001")], ["mean", "production"])
     assert info.value.needed >= 4 * 80 * 80 * 4 * 4 and "free" in str(info.value)

@@ -285,6 +285,8 @@ class TestReconstructCutoutAt:
             hdr["MAGZERO"] = band.sim_zeropoint_e
             fits.PrimaryHDU(data, header=hdr).writeto(
                 os.path.join(out_dir, f"{band_name}.fits"))
+            with open(os.path.join(out_dir, f"{band_name}.request.json"), "w") as f:
+                json.dump({"ra": 12.3, "dec": -4.5, "cutout_size_vis_pixels": h}, f)
 
         monkeypatch.setattr(
             jobs_impl, "fetch_cutout_at",

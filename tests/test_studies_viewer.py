@@ -6,6 +6,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from euclid_polish.io import disk
 from euclid_polish.studies import cache as study_cache
 from euclid_polish.studies import fields, freeze
 from euclid_polish.studies.store import StudyStore
@@ -19,7 +20,7 @@ REMOTE_TRACKING = "/n/holylabs/lab/me/EuclidPolish/tracking"
 @pytest.fixture
 def frozen(tmp_path, monkeypatch):
     env = make_env(tmp_path, monkeypatch)
-    monkeypatch.setattr(experiments, "free_bytes", lambda _path: 10 ** 15)
+    monkeypatch.setattr(disk, "free_bytes", lambda _path: 10 ** 15)
     ssh = FakeRemote(tmp_path / "remote")
     store = StudyStore()
     sid = freeze.start(store, name="Viewer", note="", starless=False,

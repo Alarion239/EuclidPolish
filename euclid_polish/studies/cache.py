@@ -10,7 +10,7 @@ The cache is bounded like the experiments' member-SR cache
 (:class:`experiments.MemberCacheBudget`), per product file: at most
 :data:`FIELD_CACHE_BUDGET_BYTES` over every study, least recently used
 product files evicted first, and no fetch that would leave less than
-``experiments.MIN_FREE_BYTES`` (5 GiB) free. A product counts as cached only
+``disk.MIN_FREE_BYTES`` (5 GiB) free. A product counts as cached only
 once the field's ``.fetched.json`` marker records it — written after its
 sha256 matched the study manifest.
 
@@ -33,8 +33,9 @@ from typing import Any
 import numpy as np
 
 from euclid_polish.config import Config
+from euclid_polish.io import atomic, disk
 from euclid_polish.studies.store import check_field_id, check_study_id
-from euclid_polish.web.helpers import atomic_files, experiments, model_catalog
+from euclid_polish.web.helpers import model_catalog
 
 #: Upper bound of the fetched-product cache over every study.
 FIELD_CACHE_BUDGET_BYTES = 2 * 1024 ** 3
@@ -56,15 +57,15 @@ def reserved_bytes() -> int:
 @contextlib.contextmanager
 def claim(path: Path | str, nbytes: int, *, min_free: int | None = None):
     """Reserve ``nbytes`` on the disk holding ``path`` for the ``with``
-    block: :class:`experiments.DiskSpaceError` when the free space minus
+    block: :class:`disk.DiskSpaceError` when the free space minus
     every other reservation would drop below ``min_free`` (5 GiB)."""
     global _RESERVED
-    margin = int(experiments.MIN_FREE_BYTES if min_free is None else min_free)
+    margin = int(disk.MIN_FREE_BYTES if min_free is None else min_free)
     need = int(nbytes)
     with _RESERVE_LOCK:
-        free = experiments.free_bytes(Path(path))
+        free = disk.free_bytes(Path(path))
         if free - _RESERVED - need < margin:
-            raise experiments.DiskSpaceError(
+            raise disk.DiskSpaceError(
                 f"not enough disk space for {need / 1024 ** 2:.0f} MB: {free / 1024 ** 3:.2f} GiB "
                 f"free, {_RESERVED / 1024 ** 2:.0f} MB reserved by running study jobs and "
                 f"{margin / 1024 ** 3:.0f} GiB must stay free", needed=need, free=free)
@@ -105,7 +106,7 @@ class FieldCache:
                  min_free: int | None = None) -> None:
         self.root = Path(root) if root is not None else cache_root()
         self.budget = int(FIELD_CACHE_BUDGET_BYTES if budget is None else budget)
-        self.min_free = int(experiments.MIN_FREE_BYTES if min_free is None else min_free)
+        self.min_free = int(disk.MIN_FREE_BYTES if min_free is None else min_free)
 
     # ----------------------------- layout --------------------------------
 
@@ -123,7 +124,7 @@ class FieldCache:
         return payload if isinstance(payload, dict) else {"products": {}}
 
     def _write_marker(self, directory: Path, marker: Mapping[str, Any]) -> None:
-        atomic_files.write_json(directory / MARKER, dict(marker), indent=2)
+        atomic.write_json(directory / MARKER, dict(marker), indent=2)
 
     # ----------------------------- state ---------------------------------
 

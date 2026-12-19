@@ -41,6 +41,12 @@ APERTURE_MULTIPLES = (1, 2, 3, 4)
 KRON_ANGLE_OFFSET_DEG = 90.0
 #: VIS magnitude bins of the summaries.
 MAG_EDGES = (16.0, 20.0, 22.0, 23.5, 25.0)
+#: Half-magnitude VIS bins of the kept-flux curves.
+CURVE_MAG_EDGES = np.arange(21.0, 25.01, 0.5)
+#: Histogram bins of the pulls (σ of the catalogue).
+PULL_EDGES = np.linspace(-8.0, 8.0, 65)
+#: Largest |input − catalogue| Kron pull (σ) of a galaxy kept as isolated.
+ISOLATED_PULL = 0.5
 
 
 def match_psf(image: np.ndarray, band: str, target_fwhm_arcsec: float,
@@ -83,6 +89,49 @@ def measure(cube: np.ndarray, xy: np.ndarray, rows: Sequence[Mapping[str, float]
             for n in APERTURE_MULTIPLES:
                 out[k][f"ap{n}_{band}"] = circle_flux(matched, x, y, n * row["fwhm"] / pixel)
     return out
+
+
+def isolated(lr: np.ndarray, catalogue: np.ndarray, error: np.ndarray) -> np.ndarray:
+    """Which galaxies the input measures like the catalogue, so MER masked no neighbor.
+
+    A deblended source loses its neighbor's pixels in the catalogue but not here, and its
+    flux cannot be compared.
+
+    Parameters
+    ----------
+    lr, catalogue, error : ndarray, shape (N,), electrons
+        Kron flux of the input, the catalogue's Kron flux and its error.
+
+    Returns
+    -------
+    ndarray of bool, shape (N,)
+    """
+    return (np.abs(lr - catalogue) <= ISOLATED_PULL * error) & (error > 0) & (catalogue > 0)
+
+
+def binned_median(values: np.ndarray, mag: np.ndarray,
+                  edges: np.ndarray = CURVE_MAG_EDGES) -> tuple[np.ndarray, np.ndarray]:
+    """Bin centers and the median of the finite ``values`` in each magnitude bin.
+
+    Parameters
+    ----------
+    values : ndarray, shape (N,)
+    mag : ndarray, shape (N,), AB magnitude
+    edges : ndarray, shape (K + 1,), AB magnitude
+        A bin includes its bright edge and excludes its faint one.
+
+    Returns
+    -------
+    centers, medians : ndarray, shape (K,)
+        An empty bin has the median NaN.
+    """
+    centers = 0.5 * (edges[:-1] + edges[1:])
+    medians = np.full(centers.size, np.nan)
+    for i, (lo, hi) in enumerate(zip(edges[:-1], edges[1:], strict=True)):
+        sel = (mag >= lo) & (mag < hi) & np.isfinite(values)
+        if sel.any():
+            medians[i] = np.median(values[sel])
+    return centers, medians
 
 
 def aperture_correction(lr: np.ndarray, catalogue: np.ndarray) -> float:

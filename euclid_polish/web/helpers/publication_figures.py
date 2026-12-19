@@ -10,25 +10,24 @@ import io
 from collections.abc import Mapping
 from typing import Any
 
-import matplotlib
-import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import LogNorm
+from matplotlib.figure import Figure
 
 from euclid_polish.visualization.presentation_style import (
     AXIS_LABEL_SIZE,
     FIGURE_TITLE_SIZE,
+    GRID,
+    INK,
     LEGEND_SIZE,
+    MUTED,
     NOTE_SIZE,
     PANEL_TITLE_SIZE,
+    PAPER,
     TICK_LABEL_SIZE,
     presentation_rc,
 )
 
-PAPER = "#ffffff"
-INK = "#172033"
-MUTED = "#5f6b7c"
-GRID = "#d8dee8"
 EUCLID_OBS = "#1267d6"
 TNG = "#7a3db8"
 STAR_MODEL = "#1267d6"
@@ -198,7 +197,6 @@ def render_population_atlas(
     relation = plots.get("conditional_radius") or {}
     if not brightness_law or not generation_law or not radius or not relation:
         raise ValueError("Euclid joint fit has no publication diagnostics")
-    matplotlib.use("Agg")
 
     style = {
         "figure.facecolor": PAPER,
@@ -210,7 +208,8 @@ def render_population_atlas(
         "axes.labelsize": AXIS_LABEL_SIZE,
     }
     with presentation_rc(style):
-        fig, axes = plt.subplots(1, 3, figsize=(16.8, 6.7))
+        fig = Figure(figsize=(16.8, 6.7))
+        axes = fig.subplots(1, 3)
         fig.subplots_adjust(
             left=0.062, right=0.992, bottom=0.30, top=0.93, wspace=0.30,
         )
@@ -368,7 +367,6 @@ def render_population_atlas(
 
         buffer = io.BytesIO()
         fig.savefig(buffer, format=fmt, dpi=dpi, bbox_inches="tight")
-        plt.close(fig)
     return buffer.getvalue()
 
 
@@ -405,7 +403,6 @@ def render_galaxy_distribution_plate(
     if not joint.get("available") or "q1" not in joint_maps:
         raise ValueError("galaxy-distribution joint maps are unavailable")
 
-    matplotlib.use("Agg")
 
     style = {
         "figure.facecolor": PAPER,
@@ -430,7 +427,8 @@ def render_galaxy_distribution_plate(
             "test + validation clean-image half light"
             if training_included else "generated clean-image half light"
         )
-        fig, axes = plt.subplots(2, 2, figsize=(12.4, 10.1))
+        fig = Figure(figsize=(12.4, 10.1))
+        axes = fig.subplots(2, 2)
         fig.subplots_adjust(
             left=0.085, right=0.955, bottom=0.075, top=0.965,
             wspace=0.29, hspace=0.34,
@@ -650,7 +648,6 @@ def render_galaxy_distribution_plate(
 
         buffer = io.BytesIO()
         fig.savefig(buffer, format=fmt, dpi=dpi, bbox_inches="tight")
-        plt.close(fig)
     return buffer.getvalue()
 
 
@@ -679,7 +676,6 @@ def render_star_population_calibration(
     if not density or any(not payload for payload in colors):
         raise ValueError("stellar calibration has no publication diagnostics")
 
-    matplotlib.use("Agg")
 
     style = {
         "figure.facecolor": PAPER,
@@ -691,7 +687,8 @@ def render_star_population_calibration(
         "axes.labelsize": AXIS_LABEL_SIZE,
     }
     with presentation_rc(style):
-        fig, axes = plt.subplots(2, 2, figsize=(15.8, 10.8))
+        fig = Figure(figsize=(15.8, 10.8))
+        axes = fig.subplots(2, 2)
         fig.subplots_adjust(
             left=0.075, right=0.985, bottom=0.12, top=0.84,
             wspace=0.23, hspace=0.42,
@@ -826,5 +823,4 @@ def render_star_population_calibration(
 
         buffer = io.BytesIO()
         fig.savefig(buffer, format=fmt, dpi=dpi, bbox_inches="tight")
-        plt.close(fig)
     return buffer.getvalue()

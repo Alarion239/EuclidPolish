@@ -24,12 +24,10 @@ import numpy as np
 from astropy.table import Table
 
 from euclid_polish.config import Config
+from euclid_polish.eval.flux_conservation import PULL_EDGES, binned_median, isolated
 from euclid_polish.photometry import uJy_to_electrons
-from scripts.flux_conservation import ISOLATED_PULL
 
 KEY = "kron_vis"
-MAG_EDGES = np.arange(21.0, 25.01, 0.5)
-PULL_EDGES = np.linspace(-8.0, 8.0, 65)
 
 
 def load(paths: list[str]) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, np.ndarray]]:
@@ -62,22 +60,6 @@ def catalogue_kron(ids: np.ndarray, path: str) -> tuple[np.ndarray, np.ndarray]:
         return np.asarray(table[name].filled(np.nan) if hasattr(table[name], "filled") else table[name],
                           np.float64)[take] * conv
     return col("flux_detection_total"), col("fluxerr_detection_total")
-
-
-def isolated(lr: np.ndarray, catalogue: np.ndarray, error: np.ndarray) -> np.ndarray:
-    """The input gives back the catalogue's Kron flux: MER masked no neighbour."""
-    return (np.abs(lr - catalogue) <= ISOLATED_PULL * error) & (error > 0) & (catalogue > 0)
-
-
-def binned_median(values: np.ndarray, mag: np.ndarray, edges: np.ndarray = MAG_EDGES):
-    """Bin centres and the median of the finite values in each (NaN if empty)."""
-    centres = 0.5 * (edges[:-1] + edges[1:])
-    medians = np.full(centres.size, np.nan)
-    for i, (lo, hi) in enumerate(zip(edges[:-1], edges[1:], strict=True)):
-        sel = (mag >= lo) & (mag < hi) & np.isfinite(values)
-        if sel.any():
-            medians[i] = np.median(values[sel])
-    return centres, medians
 
 
 def default_label(spec: str) -> str:

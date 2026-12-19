@@ -27,13 +27,13 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
+from euclid_polish.io import disk
+from euclid_polish.observability.cancel import JobCancelled
 from euclid_polish.provenance.gitinfo import capture_git
 from euclid_polish.studies import candidates, fields, numbers
 from euclid_polish.studies import store as study_store
 from euclid_polish.studies.cache import reserved_bytes, staging_root
 from euclid_polish.studies.store import MAX_FIELDS, StudyError, StudyStore
-from euclid_polish.web.helpers import experiments
-from euclid_polish.web.jobs import JobCancelled
 
 Progress = Callable[[int, int, str], None]
 #: Progress units of the numbers phase (each uploaded product is one more).
@@ -58,12 +58,12 @@ def plan_fields(payload: dict[str, Any], fids: Sequence[str]) -> list[dict[str, 
 
 
 def check_disk(store: StudyStore, needed: int) -> None:
-    free = experiments.free_bytes(Path(store.root)) - reserved_bytes()
-    if free - int(needed) < experiments.MIN_FREE_BYTES:
-        raise experiments.DiskSpaceError(
+    free = disk.free_bytes(Path(store.root)) - reserved_bytes()
+    if free - int(needed) < disk.MIN_FREE_BYTES:
+        raise disk.DiskSpaceError(
             f"not enough disk space to freeze: {needed / 1024 ** 2:.0f} MB are written locally "
             f"(numbers + one product at a time), {free / 1024 ** 3:.2f} GiB is free and "
-            f"{experiments.MIN_FREE_BYTES / 1024 ** 3:.0f} GiB must stay free",
+            f"{disk.MIN_FREE_BYTES / 1024 ** 3:.0f} GiB must stay free",
             needed=int(needed), free=free)
 
 

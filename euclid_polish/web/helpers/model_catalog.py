@@ -95,7 +95,8 @@ from euclid_polish.eval.combiner import (
     load_combiner,
 )
 from euclid_polish.eval.spatial_gate import SpatialGateCombiner, load_spatial_gate
-from euclid_polish.web.helpers import atomic_files, milestones
+from euclid_polish.io import atomic as atomic_files
+from euclid_polish.web.helpers import milestones
 
 SPEC_PRODUCTION = "production"
 SPEC_MEAN = "mean"

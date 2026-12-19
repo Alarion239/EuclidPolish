@@ -28,6 +28,8 @@ import tensorflow as tf
 
 from euclid_polish.config import Config
 from euclid_polish.ensemble import EnsembleModel, member_fingerprint
+from euclid_polish.eval.jwst_tiles import euclid_input
+from euclid_polish.io import atomic
 from euclid_polish.web.helpers import ensemble_viz as ev
 from euclid_polish.web.helpers import milestones, model_catalog
 from euclid_polish.web.helpers import real_tiles as rt
@@ -38,7 +40,7 @@ VERSION = 1
 BANDS = tuple(Config.LR_INPUT_BAND_NAMES)              # (VIS, Y_E, J_E, H_E)
 SHORT = ("VIS", "Y", "J", "H")
 JWST_OVERLAP = os.path.join(Config.DATA_DIR, "jwst_euclid_overlap")
-#: Per-tile Euclid input + JWST on the SR grid (``scripts/jwst_resolution.py``).
+#: Per-tile Euclid input + JWST on the SR grid.
 RESOLUTION_CACHE = os.path.join(JWST_OVERLAP, "resolution_cache")
 MER_CATALOGUE = os.path.join(JWST_OVERLAP, "flux_conservation", "mer_nexus.fits")
 EXPERIMENT_RECORDS = os.path.join(Config.EUCLID_INFERENCE_DIR, "experiments", "records")
@@ -226,11 +228,7 @@ def _jsonable(value: Any) -> Any:
 
 
 def write_json(path: str, payload: Any) -> None:
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    tmp = f"{path}.tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(_jsonable(payload), fh, indent=1, allow_nan=False)
-    os.replace(tmp, path)
+    atomic.write_json(path, _jsonable(payload), indent=1, allow_nan=False)
 
 
 #: Stages measured on the synthetic test records (their stamp names the records).
@@ -322,19 +320,10 @@ class Limits:
         return cls(tiles=6, fields=3, hosts=2, grad_tiles=1)
 
 
-def nexus_entries(limit: int | None = None) -> list:
-    """The NEXUS tiles with a JWST image (``scripts/jwst_resolution.py``)."""
-    return [e for e in rt.list_entries("nexus") if e.extras.get("jwst_file")][:limit]
-
-
 def nexus_lr(entry) -> np.ndarray:
     """A NEXUS tile's Euclid input ``(255, 255, 4)`` e⁻: the resolution cache's
     copy when it is there (bit-identical to ``real_tiles``)."""
-    path = os.path.join(RESOLUTION_CACHE, f"{entry.id}.npz")
-    if os.path.isfile(path):
-        with np.load(path) as data:
-            return np.asarray(data["lr"], np.float32)
-    return np.asarray(rt.get_tile("nexus", entry.id, entry=entry).lr_e, np.float32)
+    return euclid_input(RESOLUTION_CACHE, entry)
 
 
 #: Test records read instead of the console's mirror (``use_records_dir``).

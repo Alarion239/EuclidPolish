@@ -35,11 +35,12 @@ from euclid_polish.ensemble import EnsembleModel
 from euclid_polish.eval import knee_attribution as ka
 from euclid_polish.image.collection import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
+from euclid_polish.io import atomic as atomic_files
+from euclid_polish.observability.cancel import JobCancelled
 from euclid_polish.training.inference import infer_checkpoint_asinh_knees
 from euclid_polish.training.target_blur import blur_target_array
-from euclid_polish.web.helpers import atomic_files, milestones, model_catalog, real_tiles
 from euclid_polish.web.helpers import ensemble_viz as ev
-from euclid_polish.web.jobs import JobCancelled
+from euclid_polish.web.helpers import milestones, model_catalog, real_tiles
 
 #: 5: noise σ from lag-4 differences (the per-pixel σ of resampled NISP,
 #: 2.6× the old lag-1 estimate); 4: uniform sampling, per-sample weights and

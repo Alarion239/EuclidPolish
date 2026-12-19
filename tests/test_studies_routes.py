@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from euclid_polish.io import disk
 from euclid_polish.web import app as web_app
 from euclid_polish.web import remote
 from euclid_polish.web.helpers import experiments
@@ -22,7 +23,7 @@ REPO = "/n/holylabs/lab/me/EuclidPolish"
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     env = make_env(tmp_path, monkeypatch)
-    monkeypatch.setattr(experiments, "free_bytes", lambda _path: 10 ** 15)
+    monkeypatch.setattr(disk, "free_bytes", lambda _path: 10 ** 15)
     ssh = FakeRemote(tmp_path / "remote")
     monkeypatch.setattr(remote.STATE, "ssh", ssh)
     monkeypatch.setattr(routes.fasrc_config, "load", lambda: SimpleNamespace(
@@ -165,9 +166,9 @@ def test_freeze_refusals(client, world, monkeypatch):
     monkeypatch.setattr(remote.STATE, "ssh", None)
     offline = client.post("/api/studies", data={"name": "x", "fields": "test-00001"})
     assert offline.status_code == 503 and offline.get_json()["code"] == "fasrc_offline"
-    monkeypatch.setattr(experiments, "free_bytes", lambda _path: experiments.MIN_FREE_BYTES)
-    disk = client.post("/api/studies", data={"name": "x"})
-    assert disk.status_code == 507 and disk.get_json()["code"] == "insufficient_storage"
+    monkeypatch.setattr(disk, "free_bytes", lambda _path: experiments.MIN_FREE_BYTES)
+    refused = client.post("/api/studies", data={"name": "x"})
+    assert refused.status_code == 507 and refused.get_json()["code"] == "insufficient_storage"
     assert client.get("/api/studies").get_json()["studies"] == []
 
 

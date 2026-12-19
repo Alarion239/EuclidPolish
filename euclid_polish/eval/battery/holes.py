@@ -1,5 +1,5 @@
 """Test 4 — holes in bright cores on real sky: Sky › Compare's real-tile
-metrics (:mod:`euclid_polish.web.helpers.real_metrics`) on the tiles of two
+metrics (:mod:`euclid_polish.eval.real_metrics`) on the tiles of two
 saved experiment records — 13 NEXUS galaxy tiles and the poster galaxy — run
 in memory from the SR cache (no record, output store or member cache written).
 
@@ -9,9 +9,8 @@ the hole % (``real_metrics.aggregate``'s ``hole_pct_mean``).
 """
 from __future__ import annotations
 
+from euclid_polish.eval import real_metrics
 from euclid_polish.eval.battery.common import Battery, ModelInfo, experiment_tiles, real_tile_input, tile_key
-from euclid_polish.web.helpers import real_metrics
-from euclid_polish.web.helpers.experiments import _compact
 
 STAGE = "holes"
 #: The Sky › Compare records whose tiles the test uses (2026-10-28).
@@ -29,7 +28,7 @@ def run(bt: Battery, info: ModelInfo) -> dict:
                 sr = bt.cache.get(info, tile_key(ref), lr_input)
                 metrics = real_metrics.tile_metrics(lr, sr)
                 items.append(metrics)
-                per_tile[ref] = _compact(metrics)
+                per_tile[ref] = real_metrics.compact_metrics(metrics)
             out[name] = {"record": record, "tiles": per_tile, "summary": real_metrics.aggregate(items)}
         return out, None
 

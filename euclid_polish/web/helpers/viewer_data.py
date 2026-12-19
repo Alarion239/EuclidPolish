@@ -75,6 +75,11 @@ from euclid_polish.eval.ensemble_cube_cache import bucket_member_path, load_cach
 from euclid_polish.eval.ensemble_infer import combiner_read_labels
 from euclid_polish.eval.spatial_gate import SPATIAL_GATE_KIND
 from euclid_polish.image.tfio import read_images, tfrecord_path
+from euclid_polish.image.wcs_keywords import (
+    celestial_wcs_keywords,
+    scaled_wcs_keywords,
+    shifted_wcs_keywords,
+)
 from euclid_polish.photometry import adu_per_s_to_electrons_factor, mjy_per_sr_to_electrons_factor
 from euclid_polish.psf.core import PSF
 from euclid_polish.studies.cache import CORE_PRODUCTS, FieldCache, member_product
@@ -230,71 +235,6 @@ def _as_hwc(arr: np.ndarray, *, layout: str = "auto") -> np.ndarray:
 # ---------------------------------------------------------------------------
 # Celestial WCS + units (contract C6)
 # ---------------------------------------------------------------------------
-
-_WCS_KEYS = ("CTYPE1", "CTYPE2", "CRVAL1", "CRVAL2", "CRPIX1", "CRPIX2",
-             "CD1_1", "CD1_2", "CD2_1", "CD2_2")
-
-
-def celestial_wcs_keywords(source: Any) -> dict[str, Any] | None:
-    """Compact celestial WCS of a FITS header / astropy ``WCS``, or ``None``.
-
-    Always the CD-matrix form (``CD = PC · CDELT`` when the source uses
-    PC/CDELT), FITS 1-based pixel convention, axis 1 = column (x) — what
-    ``X-Cube-WCS`` carries. ``None`` when the source has no celestial WCS.
-    """
-    if source is None:
-        return None
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            wcs = source if isinstance(source, WCS) else WCS(source)
-            wcs = wcs.celestial
-        if not wcs.has_celestial or wcs.naxis != 2:
-            return None
-        matrix = np.asarray(wcs.pixel_scale_matrix, dtype=np.float64)
-        ctype = [str(value) for value in wcs.wcs.ctype]
-        if not all(ctype) or not np.all(np.isfinite(matrix)):
-            return None
-        return {
-            "CTYPE1": ctype[0], "CTYPE2": ctype[1],
-            "CRVAL1": float(wcs.wcs.crval[0]), "CRVAL2": float(wcs.wcs.crval[1]),
-            "CRPIX1": float(wcs.wcs.crpix[0]), "CRPIX2": float(wcs.wcs.crpix[1]),
-            "CD1_1": float(matrix[0, 0]), "CD1_2": float(matrix[0, 1]),
-            "CD2_1": float(matrix[1, 0]), "CD2_2": float(matrix[1, 1]),
-        }
-    except Exception:  # noqa: BLE001 - heterogeneous archive headers
-        return None
-
-
-def shifted_wcs_keywords(keywords: Mapping[str, Any] | None, *,
-                         dx: float, dy: float) -> dict[str, Any] | None:
-    """WCS of a crop whose pixel (0, 0) is source pixel ``(dx, dy)`` (0-based)."""
-    if keywords is None:
-        return None
-    out = dict(keywords)
-    out["CRPIX1"] = float(out["CRPIX1"]) - float(dx)
-    out["CRPIX2"] = float(out["CRPIX2"]) - float(dy)
-    return out
-
-
-def scaled_wcs_keywords(keywords: Mapping[str, Any] | None,
-                        factor: int) -> dict[str, Any] | None:
-    """WCS of a grid ``factor``× finer on the same footprint (SR = 2).
-
-    ``CRPIX → factor·CRPIX − (factor − 1)/2`` and ``CD /= factor``: the
-    ``factor²`` fine pixels exactly subdivide each coarse pixel (the
-    pixel-shuffle geometry), matching :func:`scaled_wcs_header`.
-    """
-    if keywords is None:
-        return None
-    out = dict(keywords)
-    offset = (factor - 1) / 2.0
-    for key in ("CRPIX1", "CRPIX2"):
-        out[key] = float(out[key]) * factor - offset
-    for key in ("CD1_1", "CD1_2", "CD2_1", "CD2_2"):
-        out[key] = float(out[key]) / factor
-    return out
-
 
 def _world_centre(keywords: Mapping[str, Any] | None, height: int,
                   width: int) -> tuple[float, float] | None:

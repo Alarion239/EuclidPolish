@@ -20,7 +20,8 @@ comparison):
 
 One model is in memory at a time; its SR outputs go to a cache every test
 reads (:mod:`.common`), and per-model results to ``<out>/models/<spec>/`` so a
-re-run (another model added, a summary changed) reuses what is stored. Nothing
-under ``data/`` is written (the milestone loader's hard-linked ensemble dir
-aside). :mod:`.report` writes the comparison table.
+re-run (another model added, a summary changed) reuses what is stored. Under
+``data/`` only inputs are filled in when they are missing: the JWST tiles resampled
+to the SR grid, the MER catalog of the NEXUS field and the milestone loader's
+hard-linked ensemble dir. :mod:`.report` writes the comparison table.
 """

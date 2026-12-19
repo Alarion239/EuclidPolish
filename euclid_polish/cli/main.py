@@ -61,6 +61,7 @@ from euclid_polish.image.tfio import (
     read_images,
     tfrecord_path,
 )
+from euclid_polish.population.active_calibration import active_star
 from euclid_polish.psf import PSF
 from euclid_polish.psf import estimate_fwhm_pixels_1d as estimate_fwhm
 from euclid_polish.psf.psf_extractor import PSFExtractionConfig, PSFExtractor
@@ -96,7 +97,6 @@ from euclid_polish.visualization.methods import (
     draw_star_positions,
 )
 from euclid_polish.visualization.reconstruction import plot_reconstruction
-from euclid_polish.web.helpers.population_calibration import active_star
 
 #: ``scripts/train_ensemble.py`` — the entry point every ensemble member is
 #: trained through (the WebUI's FASRC step runs the same script).

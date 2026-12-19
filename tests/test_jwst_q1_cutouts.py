@@ -179,10 +179,10 @@ def test_pair_lr_input_and_inference_through_a_spec(tmp_path, monkeypatch):
 
 def test_archive_clients_and_discovery_helpers_are_module_imports():
     """No by-path script execution and no function-scoped astroquery import:
-    the ESA JWST client and the discovery script are ordinary module-top
+    the ESA JWST client and the discovery module are ordinary module-top
     imports (user rule), shared with every other importer."""
     assert jwst_euclid.Jwst is esa_jwst.Jwst
-    assert jwst_euclid.overlap_discovery is sys.modules["scripts.find_jwst_euclid_overlap"]
+    assert jwst_euclid.jwst_overlap is sys.modules["euclid_polish.catalog.jwst_overlap"]
     assert "euclid_polish_jwst_overlap_discovery" not in sys.modules
 
 
@@ -217,13 +217,13 @@ def test_mast_scope_query_shares_the_scripts_cache(tmp_path, monkeypatch):
             queries.append(kwargs)
             return Table({"obs_id": ["jw1"], "s_ra": [53.1], "s_dec": [-27.8]})
 
-    monkeypatch.setattr(jwst_euclid, "Observations", FakeObservations)
+    monkeypatch.setattr(jwst_euclid.jwst_overlap, "Observations", FakeObservations)
     scope = {"tile_ids": ["102044185"], "query_radius_deg": 0.55,
              "center_ra": 53.1, "center_dec": -27.8}
     rows = jwst_euclid._mast_rows_for_scope(scope, cache_dir=tmp_path, refresh=False)
     assert rows == [{"obs_id": "jw1", "s_ra": 53.1, "s_dec": -27.8}]
     assert queries[0]["obs_collection"] == "JWST" and queries[0]["dataproduct_type"] == "image"
-    key = jwst_euclid.overlap_discovery._cache_key("['102044185']:0.550000")
+    key = jwst_euclid.jwst_overlap.cache_key("['102044185']:0.550000")
     assert (tmp_path / "mast" / f"scope_{key}.json").is_file()
     assert jwst_euclid._mast_rows_for_scope(scope, cache_dir=tmp_path, refresh=False) == rows
     assert len(queries) == 1                                   # served from the cache

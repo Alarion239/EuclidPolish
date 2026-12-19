@@ -44,19 +44,18 @@ from astroquery.mast import Observations
 from PIL import Image
 from scipy.ndimage import map_coordinates
 
+from euclid_polish.catalog import jwst_overlap
 from euclid_polish.catalog.downloader import DownloadConfig, query_mosaic_tiles
+from euclid_polish.catalog.jwst_overlap import mast_rows_for_scope as _mast_rows_for_scope
+from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.config import Config
 from euclid_polish.ensemble import member_fingerprint
+from euclid_polish.io import atomic as atomic_files
+from euclid_polish.io import fits_plane
 from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import angular_separation_deg
-from euclid_polish.web.helpers import atomic_files, fits_plane, model_catalog
-
-# The discovery script's row filters, CSV row format and MAST-cache helpers
-# (pure functions). The repo root is on ``sys.path`` wherever
-# ``euclid_polish`` imports (it is not an installed package), so the
-# ``scripts`` package resolves for every launcher.
-from scripts import find_jwst_euclid_overlap as overlap_discovery
+from euclid_polish.web.helpers import model_catalog
 
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 _IMAGE_SUFFIXES = (".fits", ".fits.gz", ".fit", ".fit.gz")
@@ -92,11 +91,6 @@ _NEXUS_EUCLID_TILE_SIDE = 255
 #: time (``jobs.start_exclusive``: 409 ``busy`` while another runs).
 NEXUS_MOSAIC_JOB_KIND = "nexus-mosaic"
 NEXUS_MOSAIC_BUSY = "a NEXUS mosaic job is running"
-
-
-def overlap_root() -> Path:
-    """Return the configured, ignored cache root for overlap products."""
-    return Path(Config.DATA_DIR) / "jwst_euclid_overlap"
 
 
 def pair_root() -> Path:
@@ -2906,31 +2900,6 @@ def discovery_tiles(*, fields: Iterable[str] | None = None,
     return tiles
 
 
-def _mast_rows_for_scope(scope: Mapping[str, Any], *, cache_dir: Path,
-                         refresh: bool) -> list[dict[str, Any]]:
-    """JWST science imaging rows of one MAST cone (``Observations.query_criteria``).
-
-    The same query, cache key and cache file (``mast/scope_<key>.json``) as
-    ``scripts/find_jwst_euclid_overlap.py``'s helper — so the CLI and the web
-    job share one MAST cache — with the astroquery imports at module top.
-    """
-    cache_key = overlap_discovery._cache_key(
-        f"{scope['tile_ids']}:{scope['query_radius_deg']:.6f}")
-    cache_path = cache_dir / "mast" / f"scope_{cache_key}.json"
-    cached = overlap_discovery._read_cache(cache_path, refresh=refresh)
-    if cached is not None:
-        return list(cached["rows"])
-    table = Observations.query_criteria(
-        coordinates=SkyCoord(ra=float(scope["center_ra"]), dec=float(scope["center_dec"]),
-                             unit="deg", frame="icrs"),
-        radius=float(scope["query_radius_deg"]) * u.deg,
-        obs_collection="JWST", intentType="science", dataproduct_type="image",
-    )
-    rows = overlap_discovery._table_rows(table)
-    overlap_discovery._write_json(cache_path, {**scope, "rows": rows})
-    return rows
-
-
 def _read_overlap_csv(path: Path) -> dict[tuple[str, str, str], dict[str, Any]]:
     rows: dict[tuple[str, str, str], dict[str, Any]] = {}
     if not path.is_file():
@@ -2954,7 +2923,7 @@ def discover_jwst_overlap(
 ) -> dict[str, Any]:
     """Find public JWST imaging overlapping Q1 and cache it for pairing.
 
-    Wraps ``scripts/find_jwst_euclid_overlap.py``: the same MAST cone queries
+    Works like :func:`euclid_polish.catalog.jwst_overlap.discover`: the same MAST cone queries
     (``Observations.query_criteria``, cached under ``mast/scope_*.json``),
     direct-imaging/public filters and CSV row format — but the Euclid side is
     the committed Q1 MER polygons, so the exact test (MAST ``s_region`` ∩
@@ -2970,7 +2939,7 @@ def discover_jwst_overlap(
     by_id = {tile.tile: tile for tile in tiles}
     tile_rows = [{"tile_index": tile.tile, "ra": tile.ra, "dec": tile.dec, "file_name": ""}
                  for tile in tiles]
-    groups = overlap_discovery._split_euclid_groups(
+    groups = jwst_overlap.split_euclid_groups(
         tile_rows, DISCOVERY_RADIUS_DEG, DISCOVERY_MAX_CONE_DEG)
     cache_dir = overlap_root()
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -2981,12 +2950,12 @@ def discover_jwst_overlap(
     for number, group in enumerate(groups):
         if progress:
             progress(number, len(groups), f"MAST cone {number + 1}/{len(groups)}")
-        scope = overlap_discovery._scope_for_tiles(group, DISCOVERY_RADIUS_DEG)
+        scope = jwst_overlap.scope_for_tiles(group, DISCOVERY_RADIUS_DEG)
         jwst_rows = _mast_rows_for_scope(scope, cache_dir=cache_dir, refresh=refresh)
         group_tiles = [by_id[str(row["tile_index"])] for row in group]
         for jwst in jwst_rows:
-            if not overlap_discovery._is_direct_imaging(jwst) or (
-                    public_only and not overlap_discovery._is_public(jwst)):
+            if not jwst_overlap.is_direct_imaging(jwst) or (
+                    public_only and not jwst_overlap.is_public(jwst)):
                 continue
             candidates += 1
             obs_id = _text(_row_value(jwst, "obs_id", "observationid", "observation_id"))
@@ -2999,14 +2968,14 @@ def discover_jwst_overlap(
                 exact_obs += bool(matches)
             else:
                 matches = [tile for tile in group_tiles
-                           if (overlap_discovery._distance_deg(
+                           if (jwst_overlap.distance_deg(
                                {"ra": tile.ra, "dec": tile.dec}, jwst) or 1e9)
                            <= DISCOVERY_RADIUS_DEG]
                 status, method = "candidate_only", "tile_center_radius"
             if not matches:
                 continue
             for tile in matches:
-                row = overlap_discovery._output_row(
+                row = jwst_overlap.output_row(
                     {"tile_index": tile.tile, "ra": tile.ra, "dec": tile.dec, "file_name": ""},
                     jwst, backend="mast", status=status, method=method)
                 found[(row["jwst_archive"], row["euclid_tile_index"],
@@ -3033,7 +3002,7 @@ def discover_jwst_overlap(
     rows = sorted(merged.values(), key=lambda row: (
         _text(row.get("jwst_archive")), _text(row.get("euclid_tile_index")),
         _text(row.get("jwst_observation_id"))))
-    overlap_discovery._write_csv(cache_dir / "overlap.csv", rows)
+    jwst_overlap.write_csv(cache_dir / "overlap.csv", rows)
     now = datetime.now(UTC).isoformat()
     scope_names = sorted({str(tile.region) for tile in tiles if tile.region})
     manifest = {

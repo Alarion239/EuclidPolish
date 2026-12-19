@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 import tensorflow as tf
 
+from euclid_polish.eval import jwst_tiles
 from euclid_polish.web.helpers import milestones
 from euclid_polish.web.helpers import universal_models as um
 
@@ -87,14 +88,12 @@ def test_a_score_goes_to_the_milestone_store_not_the_universal_one(root, monkeyp
 
 
 def test_the_jwst_runner_runs_a_milestone(monkeypatch):
-    from scripts import jwst_resolution
-
     class Fake:
         def member_arrays(self, lr):
             return [np.stack([lr[..., c].repeat(2, 0).repeat(2, 1) + c for c in range(4)], -1)]
 
-    monkeypatch.setattr(jwst_resolution.milestones, "load", lambda member, step: Fake())
-    run = jwst_resolution._runner("milestone:member_257@200000", "J_E")
+    monkeypatch.setattr(milestones, "load", lambda member, step: Fake())
+    run = jwst_tiles.band_runner("milestone:member_257@200000", "J_E")
     lr = np.ones((4, 4, 4), np.float32)
     assert run(lr).shape == (8, 8) and float(run(lr)[0, 0]) == 3.0
 

@@ -62,12 +62,12 @@ from astropy.nddata.utils import NoOverlapError, PartialOverlapError
 from astropy.wcs import WCS
 
 from euclid_polish.config import Config
+from euclid_polish.io import atomic as atomic_files
 from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import q1_field_for
 from euclid_polish.web.helpers import (
     archive_fields,
-    atomic_files,
     jwst_euclid,
     model_catalog,
     real_field,

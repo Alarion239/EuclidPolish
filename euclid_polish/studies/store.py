@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from euclid_polish.config import Config
-from euclid_polish.web.helpers import atomic_files
+from euclid_polish.io import atomic
 
 SCHEMA = 1
 MANIFEST = "study.json"
@@ -187,9 +187,9 @@ class StudyStore:
             manifest = {"schema": SCHEMA, "id": study_id, "name": name,
                         "note": str(note or ""), "created": _now(), "regime": regime,
                         "complete": False, "numbers": {}, "fields": [], **(extra or {})}
-            atomic_files.write_json(directory / MANIFEST, manifest, indent=2,
+            atomic.write_json(directory / MANIFEST, manifest, indent=2,
                                     allow_nan=False)
-            atomic_files.write_json(directory / NOTE, {"note": str(note or ""),
+            atomic.write_json(directory / NOTE, {"note": str(note or ""),
                                                        "updated": manifest["created"]},
                                     indent=2)
         return study_id
@@ -219,7 +219,7 @@ class StudyStore:
         with _LOCK:
             current = self._require_open(study_id)
             payload = {**dict(manifest), "id": current["id"], "complete": False}
-            atomic_files.write_json(self._existing(study_id) / MANIFEST, payload,
+            atomic.write_json(self._existing(study_id) / MANIFEST, payload,
                                     indent=2, allow_nan=False)
 
     def update_manifest(self, study_id: str, **changes: Any) -> dict[str, Any]:
@@ -235,7 +235,7 @@ class StudyStore:
             manifest = self._require_open(study_id)
             path = self._number_path(study_id, name)
             path.parent.mkdir(parents=True, exist_ok=True)
-            with atomic_files.temporary_sibling(path) as temporary:
+            with atomic.temporary_sibling(path) as temporary:
                 temporary.write_bytes(data)
                 os.replace(temporary, path)
             info = {"sha256": sha256_bytes(data), "bytes": len(data)}
@@ -276,7 +276,7 @@ class StudyStore:
             manifest["complete"] = True
             manifest["completed"] = _now()
             directory = self._existing(study_id)
-            atomic_files.write_json(directory / MANIFEST, manifest, indent=2,
+            atomic.write_json(directory / MANIFEST, manifest, indent=2,
                                     allow_nan=False)
             for path in (directory / NUMBERS).rglob("*"):
                 if path.is_file():
@@ -345,7 +345,7 @@ class StudyStore:
     def set_note(self, study_id: str, note: str) -> str:
         directory = self._existing(study_id)
         text = str(note or "")[:4000]
-        atomic_files.write_json(directory / NOTE, {"note": text, "updated": _now()}, indent=2)
+        atomic.write_json(directory / NOTE, {"note": text, "updated": _now()}, indent=2)
         return text
 
     def selections(self, study_id: str) -> list[dict[str, Any]]:
@@ -388,7 +388,7 @@ class StudyStore:
                 raise StudyError(400, f"selection {name!r}: cannot group by {group!r}")
             out.append({"name": name, "members": labels, "group": group,
                         "note": str(item.get("note") or "")[:1000]})
-        atomic_files.write_json(directory / SELECTIONS,
+        atomic.write_json(directory / SELECTIONS,
                                 {"selections": out, "updated": _now()}, indent=2)
         return out
 

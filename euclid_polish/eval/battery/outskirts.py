@@ -38,7 +38,8 @@ from scipy import ndimage
 
 from euclid_polish.config import Config
 from euclid_polish.eval import knee_attribution as ka
-from euclid_polish.eval.battery.common import MER_CATALOGUE, Battery, ModelInfo, nexus_entries, records_dir
+from euclid_polish.eval.battery.common import MER_CATALOGUE, Battery, ModelInfo, records_dir
+from euclid_polish.eval.jwst_tiles import nexus_entries
 from euclid_polish.image.collection import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.training.brightness import BRIGHTNESS_KERNEL_PX, block_noise_factors, core_kernel

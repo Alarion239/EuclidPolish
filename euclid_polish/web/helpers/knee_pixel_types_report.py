@@ -57,7 +57,7 @@ from scipy.ndimage import uniform_filter
 from euclid_polish.config import Config
 from euclid_polish.eval import knee_attribution as ka
 from euclid_polish.eval import knee_pixel_types as kt
-from euclid_polish.web.helpers import atomic_files
+from euclid_polish.io import atomic as atomic_files
 from euclid_polish.web.helpers import knee_attribution_runs as runs
 
 BANDS = tuple(Config.LR_INPUT_BAND_NAMES)

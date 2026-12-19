@@ -11,6 +11,7 @@ import time
 import numpy as np
 import pytest
 
+from euclid_polish.io import disk
 from euclid_polish.studies import cache as study_cache
 from euclid_polish.studies import fields
 from euclid_polish.web.helpers import experiments, model_catalog, real_tiles
@@ -23,7 +24,7 @@ REMOTE = "/n/holylabs/lab/me/EuclidPolish/study_fields/20260928-120000-a"
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     out = make_env(tmp_path, monkeypatch)
-    monkeypatch.setattr(experiments, "free_bytes", lambda _path: 10 ** 15)
+    monkeypatch.setattr(disk, "free_bytes", lambda _path: 10 ** 15)
     out["ssh"] = FakeRemote(tmp_path / "remote")
     return out
 
@@ -94,7 +95,7 @@ def test_the_disk_margin_is_checked_before_each_product(env, monkeypatch):
         calls.append(1)
         return 10 ** 15 if len(calls) == 1 else experiments.MIN_FREE_BYTES
 
-    monkeypatch.setattr(experiments, "free_bytes", free)
+    monkeypatch.setattr(disk, "free_bytes", free)
     with pytest.raises(experiments.DiskSpaceError):
         _pack(env, "test-00000")
     assert len(env["ssh"].pushed) == 1 and len(calls) == 2
@@ -181,7 +182,7 @@ def test_a_product_larger_than_the_budget_is_refused(env, tmp_path):
 def test_fetch_refuses_to_break_the_disk_margin(env, tmp_path, monkeypatch):
     record = _pack(env, "test-00000")
     cache = study_cache.FieldCache(tmp_path / "cache")
-    monkeypatch.setattr(experiments, "free_bytes",
+    monkeypatch.setattr(disk, "free_bytes",
                         lambda _path: experiments.MIN_FREE_BYTES + 100)
     with pytest.raises(experiments.DiskSpaceError):
         _fetch(env, record, cache)
@@ -233,7 +234,7 @@ def test_the_lru_follows_local_use_not_upload_time(env, tmp_path):
 
 
 def test_reservations_keep_two_jobs_inside_the_margin(env, tmp_path, monkeypatch):
-    monkeypatch.setattr(experiments, "free_bytes",
+    monkeypatch.setattr(disk, "free_bytes",
                         lambda _path: experiments.MIN_FREE_BYTES + 1000)
     with study_cache.claim(tmp_path, 800):
         assert study_cache.reserved_bytes() == 800

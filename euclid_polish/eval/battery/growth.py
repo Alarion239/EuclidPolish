@@ -1,6 +1,6 @@
 """Test 9 — curves of growth of real galaxies: where the SR puts the input's light.
 
-For every MER galaxy of the NEXUS tiles (``scripts/flux_conservation.galaxies``:
+For every MER galaxy of the NEXUS tiles (:func:`~euclid_polish.eval.mer_photometry.galaxies`:
 VIS-detected, ``point_like_prob`` < 0.1, S/N ≥ 10) the cumulative flux F(<r)
 inside circular apertures on the MER position, r = 0.05″ … 3″, in all four
 bands, on the input and on each model's SR. Both are measured on the SR grid
@@ -48,6 +48,7 @@ from scipy.ndimage import binary_dilation
 from scipy.signal import fftconvolve
 
 from euclid_polish.config import Config
+from euclid_polish.eval import mer_photometry as mer
 from euclid_polish.eval.battery.common import (
     MER_CATALOGUE,
     SHORT,
@@ -55,19 +56,18 @@ from euclid_polish.eval.battery.common import (
     ModelInfo,
     field_key,
     field_truth,
-    nexus_entries,
     nexus_key,
     nexus_lr,
     target_fwhm,
     test_fields,
 )
 from euclid_polish.eval.battery.flux import boot_median, paired_median, segment, synthetic_sources, truth_mag
+from euclid_polish.eval.jwst_tiles import nexus_entries
 from euclid_polish.photometry import uJy_to_ab_mag
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulator
 from euclid_polish.training.inference import scaled_wcs_header
 from euclid_polish.web.helpers import real_tiles as rt
-from scripts import flux_conservation as fcs
 
 SR_PIXEL_ARCSEC = 0.05
 R_MAX = 60                                              # SR px: apertures out to 3″
@@ -208,9 +208,9 @@ def geometry(bt: Battery) -> dict[str, np.ndarray]:
     masked share, ring map, unmasked area and the input's curves; per tile its
     blank-sky mask (packed bits)."""
     def compute():
-        cat = fcs.fetch_catalogue(MER_CATALOGUE)
+        cat = mer.fetch_catalogue(MER_CATALOGUE)
         object_id = np.asarray(cat["object_id"])
-        is_galaxy = np.isin(object_id, np.asarray(fcs.galaxies(cat)["object_id"]))
+        is_galaxy = np.isin(object_id, np.asarray(mer.galaxies(cat)["object_id"]))
         ra, dec = _float(cat, "right_ascension"), _float(cat, "declination")
         kron_lr = _float(cat, "kron_radius")
         kron = np.clip(np.where(kron_lr > 0, kron_lr, 3.75) / 2.5, 1.0, 25.0) * 2.0   # SR px

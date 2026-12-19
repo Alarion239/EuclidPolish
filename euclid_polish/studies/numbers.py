@@ -40,10 +40,11 @@ from euclid_polish.ensemble import member_fingerprint
 from euclid_polish.eval.combiner import BAND_NAMES, COMBINER_MODELS, combiner_artifact_fingerprint
 from euclid_polish.eval.knee_psnr import KNEE_GRID_E
 from euclid_polish.eval.spatial_gate import SPATIAL_GATE_KIND
+from euclid_polish.image.records import records_generation
 from euclid_polish.studies import candidates, stats
 from euclid_polish.studies.store import StudyError
 from euclid_polish.web.helpers import ensemble_viz as ev
-from euclid_polish.web.helpers import model_catalog, sky_records
+from euclid_polish.web.helpers import model_catalog
 
 NUMBERS_SCHEMA = 1
 FILES = ("members.csv", "knee_psnr.json", "integrated.csv", "training_curves.json",
@@ -280,7 +281,7 @@ def records_identity(starless: bool, manifest: Mapping[str, Any],
         "target": "clean" if starless else "hr",
         "target_psf_fwhm_arcsec": manifest.get("target_psf_fwhm_arcsec"),
         "records_dir": rdir,
-        "generation": sky_records.records_generation(rdir, subset) if rdir else None,
+        "generation": records_generation(rdir, subset) if rdir else None,
         "noise_models": sorted({str(s.get("noise_model")) for s in snapshots
                                 if s.get("noise_model") is not None}),
         "psnr_peak_e": float(Config.PSNR_PEAK_E),

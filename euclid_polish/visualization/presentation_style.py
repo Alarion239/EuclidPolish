@@ -1,4 +1,4 @@
-"""Shared typography for figures intended for talks and publication export."""
+"""Shared typography and neutral colors of figures for talks and publication export."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -20,6 +20,12 @@ AXIS_LABEL_SIZE = 15
 TICK_LABEL_SIZE = 12.5
 LEGEND_SIZE = 11.5
 NOTE_SIZE = 11.5
+
+#: Figure background, text, secondary text and grid lines.
+PAPER = "#ffffff"
+INK = "#172033"
+MUTED = "#5f6b7c"
+GRID = "#d8dee8"
 
 PRESENTATION_RC: dict[RcKeyType, Any] = {
     "font.family": "DejaVu Sans",

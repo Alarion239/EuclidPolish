@@ -9,6 +9,7 @@ import shutil
 import pytest
 
 from euclid_polish import ensemble_registry as er
+from euclid_polish.io import disk
 from euclid_polish.studies import fields, freeze
 from euclid_polish.studies.store import StudyError, StudyStore
 from euclid_polish.web.helpers import experiments
@@ -20,7 +21,7 @@ REMOTE_TRACKING = "/n/holylabs/lab/me/EuclidPolish/tracking"
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     out = make_env(tmp_path, monkeypatch)
-    monkeypatch.setattr(experiments, "free_bytes", lambda _path: 10 ** 15)
+    monkeypatch.setattr(disk, "free_bytes", lambda _path: 10 ** 15)
     out["store"] = StudyStore()
     out["ssh"] = FakeRemote(tmp_path / "remote")
     return out
@@ -128,7 +129,7 @@ def test_start_refuses_unavailable_fields_and_stale_cubes(tmp_path, monkeypatch)
 
 
 def test_start_refuses_to_break_the_disk_margin(env, monkeypatch):
-    monkeypatch.setattr(experiments, "free_bytes", lambda _path: experiments.MIN_FREE_BYTES)
+    monkeypatch.setattr(disk, "free_bytes", lambda _path: experiments.MIN_FREE_BYTES)
     with pytest.raises(experiments.DiskSpaceError):
         freeze.start(env["store"], name="x", note="", starless=False, fids=[], connected=True)
 
