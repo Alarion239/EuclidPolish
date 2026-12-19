@@ -1,12 +1,18 @@
 """jobs_impl helpers for the EuclidPolish web UI (extracted from app.py)."""
 from __future__ import annotations
 
+import contextlib
+import glob
+import json
 import os
+import warnings
 from collections.abc import Callable
 from typing import Any, cast
 
 import numpy as np
+from astropy.coordinates import angular_separation
 from astropy.io import fits
+from astropy.wcs import WCS, FITSFixedWarning
 
 from euclid_polish.catalog.downloader import fetch_cutout_at
 from euclid_polish.config import Config
@@ -18,6 +24,84 @@ from euclid_polish.training.inference import (
     plot_reconstruction,
     scaled_wcs_header,
 )
+
+#: Files that describe the model run behind an object's ``SR.fits``.
+_MODEL_OUTPUTS = ("mean.fits", "std.fits", "pca*.fits", "disagreement.json", "members.json")
+
+#: The cutout service rounds a request to whole pixels, so a served cutout can be
+#: a pixel or two off the requested side and its center off by under a pixel.
+_SIZE_TOLERANCE_PX = 2
+_CENTER_TOLERANCE_ARCSEC = 0.15
+
+#: Two requests for the same catalog position agree to the last digits.
+_REQUEST_TOLERANCE_ARCSEC = 0.01
+
+
+def remove_model_outputs(out_dir: str) -> None:
+    """Delete the disagreement cubes and model record of an earlier SR.
+
+    Called before a new ``SR.fits`` is written: a single model writes none of
+    these files, and those of an earlier ensemble would pass for its own.
+    """
+    for pattern in _MODEL_OUTPUTS:
+        for path in glob.glob(os.path.join(glob.escape(out_dir), pattern)):
+            os.remove(path)
+
+
+def _separation_arcsec(ra1: float, dec1: float, ra2: float, dec2: float) -> float:
+    """Angle between two sky positions (degrees in, arcsec out)."""
+    return float(np.degrees(angular_separation(*np.radians([ra1, dec1, ra2, dec2])))) * 3600.0
+
+
+def _request_path(cutout_path: str) -> str:
+    """The sidecar that records which request a cached band cutout answers."""
+    return os.path.splitext(cutout_path)[0] + ".request.json"
+
+
+def _write_request(cutout_path: str, ra: float, dec: float, size: int) -> None:
+    with open(_request_path(cutout_path), "w") as handle:
+        json.dump({"ra": float(ra), "dec": float(dec),
+                   "cutout_size_vis_pixels": int(size)}, handle)
+
+
+def _cutout_covers_request(cutout_path: str, ra: float, dec: float, size: int) -> bool:
+    """Whether the cutout's own shape and WCS center match the request.
+
+    A file without a celestial WCS cannot be checked and does not match.
+    """
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FITSFixedWarning)
+            header = fits.getheader(cutout_path)
+            width, height = int(header["NAXIS1"]), int(header["NAXIS2"])
+            wcs = WCS(header).celestial
+            if not wcs.has_celestial:
+                return False
+            center_ra, center_dec = wcs.pixel_to_world_values((width - 1) / 2, (height - 1) / 2)
+    except (OSError, KeyError, ValueError):
+        return False
+    off = _separation_arcsec(ra, dec, float(center_ra), float(center_dec))
+    return (max(abs(width - size), abs(height - size)) <= _SIZE_TOLERANCE_PX
+            and off <= _CENTER_TOLERANCE_ARCSEC)
+
+
+def _cached_cutout_matches(cutout_path: str, ra: float, dec: float, size: int) -> bool:
+    """Whether a cached band cutout answers this position and size.
+
+    The request sidecar decides when there is one; a cutout without a sidecar
+    is judged by its own header.
+    """
+    if not (os.path.isfile(cutout_path) and os.path.getsize(cutout_path) > 0):
+        return False
+    try:
+        with open(_request_path(cutout_path)) as handle:
+            request = json.load(handle)
+        asked_ra, asked_dec = float(request["ra"]), float(request["dec"])
+        asked_size = int(request["cutout_size_vis_pixels"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return _cutout_covers_request(cutout_path, ra, dec, size)
+    return (asked_size == int(size)
+            and _separation_arcsec(ra, dec, asked_ra, asked_dec) <= _REQUEST_TOLERANCE_ARCSEC)
 
 
 def reconstruct_cutout_at(
@@ -46,8 +130,11 @@ def reconstruct_cutout_at(
     There is no forward-model residual for real cutouts (see the NOTE in the
     body); the metrics are a VIS flux-conservation check.
 
-    ``out_dir`` is created if absent and used as-is — callers that want a
-    single overwrite slot must wipe it themselves. ``progress`` is an optional
+    ``out_dir`` is created if absent. A band cutout already in it is reused only
+    when it answers the same position and size (``<band>.request.json``, or the
+    shape and WCS center of a cutout without that sidecar); otherwise it is
+    downloaded again. The disagreement cubes and the model record of an earlier
+    SR are removed before the new one is written. ``progress`` is an optional
     ``(done, total, label)`` callback (e.g. wrapping a job's ``cap.tick``).
 
     Returns a dict with the output paths, per-band info, and the
@@ -72,16 +159,20 @@ def reconstruct_cutout_at(
         _tick(k, f"loading {band_name} cutout")
         band = Config.get_band(band_name)
         outf = os.path.join(out_dir, f"{band_name}.fits")
-        if os.path.isfile(outf) and os.path.getsize(outf) > 0:
+        if _cached_cutout_matches(outf, ra, dec, cutout_size_vis_pixels):
             print(f"  {band_name}: reusing cached cutout → {outf}")
         else:
             _tick(k, f"downloading {band_name} cutout")
+            # The old sidecar must not vouch for a file the download replaces.
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(_request_path(outf))
             ok, err = fetch_cutout_at(
                 ra=ra, dec=dec, band_name=band_name, output_file=outf,
                 cutout_size_vis_pixels=cutout_size_vis_pixels,
             )
             if not ok:
                 raise RuntimeError(f"{band_name}: {err}")
+            _write_request(outf, ra, dec, cutout_size_vis_pixels)
         with fits.open(outf) as hdul:
             primary = cast(fits.PrimaryHDU, hdul[0])
             arr = np.asarray(primary.data, dtype=np.float32)
@@ -192,6 +283,7 @@ def reconstruct_cutout_at(
         )
     except Exception as exc:
         print(f"  [provenance] SR.fits not stamped: {exc}")
+    remove_model_outputs(out_dir)
     sr_hdu.writeto(sr_fits_path, overwrite=True, output_verify="silentfix")
     print(f"  ✓ saved SR  → {sr_fits_path}")
     # Ensemble disagreement cubes (full-field; enforce_object_sizes center-crops

@@ -7,6 +7,12 @@ import os
 from typing import Any, cast
 
 import numpy as np
+from astropy.io import fits
+from matplotlib.figure import Figure
+from PIL import Image
+
+from euclid_polish.config import Config
+from euclid_polish.eval.grids import METRICS_VERSION
 
 GROUP_COLORS = {
     "A": "#2a5db0",
@@ -24,8 +30,6 @@ def _group_color(group: str) -> str:
 
 def _load_vis_plane(fits_path: str) -> np.ndarray:
     """Return the VIS plane of a FITS image or cube as float32."""
-    from astropy.io import fits
-
     with fits.open(fits_path) as hdul:
         primary = cast(fits.PrimaryHDU, hdul[0])
         data = np.asarray(primary.data, dtype=np.float32)
@@ -56,8 +60,6 @@ def _stretch_to_uint8(
 
 def _group_triptych(run_dir: str, obj_id: str, asinh: float, height: int = 110):
     """Build an RGB uint8 strip containing the available LR, SR, and HR views."""
-    from PIL import Image
-
     parts = []
     for filename in ("original_stack.fits", "SR.fits", "HR.fits"):
         path = os.path.join(run_dir, obj_id, filename)
@@ -80,11 +82,6 @@ def _group_triptych(run_dir: str, obj_id: str, asinh: float, height: int = 110):
 
 def render_transformation_summary(run_dir: str, out_png: str) -> str | None:
     """Render SR-to-HR recovery, flux conservation, and example transforms."""
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
     manifest_path = os.path.join(run_dir, "manifest.csv")
     if not os.path.isfile(manifest_path):
         return None
@@ -104,14 +101,19 @@ def render_transformation_summary(run_dir: str, out_png: str) -> str | None:
         except (TypeError, ValueError):
             return None
 
-    figure, axes = plt.subplots(1, 3, figsize=(18, 5.4))
+    figure = Figure(figsize=(18, 5.4))
+    axes = figure.subplots(1, 3)
 
-    synthetic = [
+    with_truth = [
         row
         for row in rows
         if _float(row, "psnr_lr_hr") is not None
         and _float(row, "psnr_sr_hr") is not None
     ]
+    # Rows of an earlier metrics version hold another LR baseline; plotting both
+    # together would compare numbers that mean different things.
+    synthetic = [row for row in with_truth if _float(row, "metrics_version") == METRICS_VERSION]
+    n_outdated = len(with_truth) - len(synthetic)
     if synthetic:
         lr_psnr = [value for row in synthetic
                    if (value := _float(row, "psnr_lr_hr")) is not None]
@@ -131,6 +133,7 @@ def render_transformation_summary(run_dir: str, out_png: str) -> str | None:
         axes[0].set_title(
             "SR vs HR recovery (synthetic)\n"
             f"above line = closer to truth: {improved}/{len(synthetic)}"
+            + (f"\n{n_outdated} outdated row(s) left out" if n_outdated else "")
         )
         axes[0].legend(fontsize=9)
     else:
@@ -138,7 +141,9 @@ def render_transformation_summary(run_dir: str, out_png: str) -> str | None:
         axes[0].text(
             0.5,
             0.5,
-            "No synthetic group\n(SR-vs-HR needs HR truth)",
+            (f"{n_outdated} synthetic row(s) hold an outdated LR baseline\n"
+             "(run the synthetic evaluation again)" if n_outdated else
+             "No synthetic group\n(SR-vs-HR needs HR truth)"),
             ha="center",
             va="center",
             color="#888",
@@ -170,8 +175,6 @@ def render_transformation_summary(run_dir: str, out_png: str) -> str | None:
     axes[1].set_xlabel("group")
     axes[1].set_ylabel("flux Σ SR / Σ LR")
     axes[1].set_title("Flux conservation by group\n(1 = conserved; bar = mean)")
-
-    from euclid_polish.config import Config
 
     asinh = float(Config.STRETCH_SCALE_E)
     strips = []
@@ -216,5 +219,4 @@ def render_transformation_summary(run_dir: str, out_png: str) -> str | None:
     figure.tight_layout()
     os.makedirs(os.path.dirname(out_png) or ".", exist_ok=True)
     figure.savefig(out_png, dpi=130, bbox_inches="tight")
-    plt.close(figure)
     return out_png

@@ -23,29 +23,25 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.photometry import ab_mag_to_electrons, uJy_to_ab_mag
+from euclid_polish.sky.generation.cosmos_tng_prior import (
+    CosmosTngDraw,
+    JointGalaxyPopulationPrior,
+)
 
 PHZ_EMPIRICAL_KIND = "phz_empirical_kron_tng_draw"
 PHZ_EMPIRICAL_VERSION = 1
 
 
 @dataclass(frozen=True)
-class PhzTngDraw:
-    """One observed-space target for a TNG morphology."""
+class PhzTngDraw(CosmosTngDraw):
+    """One observed-space target for a TNG morphology.
 
-    catalog_id: str
-    mag_hst_f814w: float
-    target_vis_mag: float
-    target_vis_flux_e: float
-    z: float
-    logmass: float
-    re_arcsec: float
-    imputed_size: bool
-    brightness_transfer: str
-    mass_quantile: float = float("nan")
-    ssfr_quantile: float = float("nan")
+    The catalog gives redshift, size and VIS brightness only, so the color and
+    star-formation fields keep their "not drawn" defaults and the renderer
+    keeps the colors of the TNG morphology.
+    """
+
     activity_class: str = "unconditioned"
-    logssfr: float = float("nan")
-    physical_model_fingerprint: str = ""
     target_vis_estimator: str = "MER detection-band Kron flux"
     radius_estimator: str = "MER circularized SEMIMAJOR_AXIS proxy"
 
@@ -400,12 +396,10 @@ class PhzGalaxyPopulationPrior:
         )
 
 
-def population_prior_from_payload(payload: dict[str, Any]):
+def population_prior_from_payload(
+    payload: dict[str, Any],
+) -> PhzGalaxyPopulationPrior | JointGalaxyPopulationPrior:
     """Dispatch an embedded galaxy-population artifact by its explicit kind."""
     if payload.get("kind") == PHZ_EMPIRICAL_KIND:
         return PhzGalaxyPopulationPrior(payload)
-    from euclid_polish.sky.generation.cosmos_tng_prior import (
-        JointGalaxyPopulationPrior,
-    )
-
     return JointGalaxyPopulationPrior(payload)

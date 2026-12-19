@@ -310,10 +310,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="Strong-lens surface density (lenses/arcmin²).")
     ap.add_argument("--lens-sigma-v-min-kms", type=float,
                     default=Config.LENS_SIGMA_V_MIN_KMS,
-                    help="Min lens velocity dispersion (km/s); σ_v² sets θ_E.")
+                    help="No effect: the lens velocity dispersion comes from the "
+                         "deflector's stellar mass. Kept so that recorded job "
+                         "commands still parse.")
     ap.add_argument("--lens-sigma-v-max-kms", type=float,
                     default=Config.LENS_SIGMA_V_MAX_KMS,
-                    help="Max lens velocity dispersion (km/s); σ_v² sets θ_E.")
+                    help="No effect: the lens velocity dispersion comes from the "
+                         "deflector's stellar mass. Kept so that recorded job "
+                         "commands still parse.")
     ap.add_argument("--seed", type=int, default=-1,
                     help="Master RNG seed for generation/forward-model. "
                          "-1 (default) draws a fresh entropy seed each run. The "
@@ -354,6 +358,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          "Default: <records-dir>/stages_${SLURM_JOB_ID}.csv "
                          "(or stages_local.csv outside SLURM).")
     return ap.parse_args(argv)
+
+
+def _ineffective_flag_warnings(args: argparse.Namespace) -> list[str]:
+    """One message per flag that was set but changes nothing in the output."""
+    ineffective = (
+        ("--lens-sigma-v-min-kms", args.lens_sigma_v_min_kms, Config.LENS_SIGMA_V_MIN_KMS),
+        ("--lens-sigma-v-max-kms", args.lens_sigma_v_max_kms, Config.LENS_SIGMA_V_MAX_KMS),
+    )
+    return [
+        f"WARNING: {flag} {value:g} has no effect; the lens velocity dispersion "
+        "comes from the deflector's stellar mass."
+        for flag, value, default in ineffective if value != default
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -1869,6 +1886,8 @@ def main() -> int:
     t_script_start = time.time()
     t0_perf = time.perf_counter()
     args = parse_args()
+    for message in _ineffective_flag_warnings(args):
+        print(message)
     _resolve_population_payload_files(args)
     if not args.skip_generate:
         _freeze_generation_population(args)

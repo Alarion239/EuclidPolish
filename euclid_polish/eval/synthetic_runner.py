@@ -27,6 +27,8 @@ from euclid_polish.eval.catalog_runner import (
     EVAL_LR_SIZE,
     enforce_object_sizes,
     identity_for,
+    record_model_identity,
+    remove_model_outputs,
 )
 from euclid_polish.eval.disagreement import write_disagreement_cubes
 from euclid_polish.eval.ensemble_cube_cache import (
@@ -43,6 +45,7 @@ from euclid_polish.eval.ensemble_infer import (
     sr_from_model,
     warn_mean_fallback,
 )
+from euclid_polish.eval.grids import METRICS_VERSION, lr_on_sr_grid
 from euclid_polish.eval.progress import tqdm_progress
 from euclid_polish.eval.stamp_geometry import crop_stamp  # re-export (back-compat)
 from euclid_polish.eval.subsets import EVAL_SUBSET, EVAL_SUBSET_FALLBACK, eval_subset
@@ -356,7 +359,7 @@ def run_synthetic_eval(
             "id": sub, "ra": "", "dec": "", "grade": grade,
             "ok": False, "error": "", "out_subdir": sub,
             "lr_total_e": "", "sr_total_e": "", "flux_ratio_sr_over_lr": "",
-            "psnr_lr_hr": "", "psnr_sr_hr": "",
+            "psnr_lr_hr": "", "psnr_sr_hr": "", "metrics_version": METRICS_VERSION,
         }
         try:
             os.makedirs(obj_dir, exist_ok=True)
@@ -417,6 +420,9 @@ def run_synthetic_eval(
             _wr(os.path.join(obj_dir, "original_stack.fits"),
                 np.moveaxis(lr_cube_st, -1, 0), f"{grade} LR stamp (electrons)",
                 {"BANDS": (bands, "NAXIS3 plane order (band 0 = VIS)")})
+            # Stamp folders are reused between runs, so what an earlier model
+            # said about its SR must go before the new SR replaces it.
+            remove_model_outputs(obj_dir)
             _wr(os.path.join(obj_dir, "SR.fits"),
                 np.moveaxis(sr_cube_st, -1, 0) if sr_cube_st.ndim == 3 else sr_cube_st,
                 f"{grade} SR stamp (WDSR)",
@@ -450,6 +456,7 @@ def run_synthetic_eval(
                                               else None))
                 except Exception as exc:  # noqa: BLE001
                     _emit(f"  [disagreement] {sub}: cubes not written: {exc}")
+            record_model_identity(obj_dir, identity)
 
             # Hold the canonical eval geometry (LR EVAL_LR_SIZE², SR/HR
             # EVAL_HR_SIZE²); a stamp truncated below the target at a field edge
@@ -464,7 +471,7 @@ def run_synthetic_eval(
                 continue
 
             lr_sum, sr_sum = float(np.sum(lr_vis_st)), float(np.sum(sr_vis_st))
-            lr_up = np.repeat(np.repeat(lr_vis_st, 2, 0), 2, 1)  # nearest 2× → HR grid
+            lr_up = lr_on_sr_grid(lr_vis_st, Config.DEFAULT_REBIN_FACTOR)
             rec.update({
                 "ok": True,
                 "lr_total_e": lr_sum, "sr_total_e": sr_sum,

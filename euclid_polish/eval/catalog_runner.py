@@ -41,13 +41,15 @@ from euclid_polish.eval.ensemble_infer import (
 from euclid_polish.eval.eval_catalog import read_eval_catalog
 from euclid_polish.eval.progress import tqdm_progress
 from euclid_polish.web.helpers.jobs_impl import reconstruct_cutout_at
+from euclid_polish.web.helpers.jobs_impl import remove_model_outputs as remove_model_outputs
 
 # Per-object metric keys (from reconstruct_cutout_at) + the manifest columns.
 _METRIC_KEYS = ("lr_total_e", "sr_total_e", "flux_ratio_sr_over_lr")
 MANIFEST_COLS = (
     ["id", "ra", "dec", "grade", "ok", "error", "out_subdir"]
     + list(_METRIC_KEYS)
-    + ["psnr_lr_hr", "psnr_sr_hr"]
+    # metrics_version is blank for objects without a truth image.
+    + ["psnr_lr_hr", "psnr_sr_hr", "metrics_version"]
 )
 _MANIFEST_COLS = MANIFEST_COLS
 _SAFE_ID = re.compile(r"[^A-Za-z0-9._-]+")
@@ -171,10 +173,16 @@ def read_model_identity(obj_dir: str) -> dict[str, Any] | None:
 
 
 def record_model_identity(obj_dir: str, identity: Mapping[str, Any]) -> None:
-    """Merge the model identity into the object's ``members.json``."""
+    """Merge the model identity into the object's ``members.json``.
+
+    ``disagreement_members`` is kept only when it names the members of this
+    model: an entry left by an earlier ensemble would describe another SR."""
     recorded = read_model_identity(obj_dir) or {}
     recorded.update({key: identity.get(key) for key in _RECORDED_KEYS if key in identity})
     recorded["member_labels"] = list(recorded.get("member_labels") or [])
+    ran = list(recorded.get("run_labels") or recorded["member_labels"])
+    if len(ran) < 2 or recorded.get("disagreement_members") != ran:
+        recorded.pop("disagreement_members", None)
     os.makedirs(obj_dir, exist_ok=True)
     with open(os.path.join(obj_dir, MEMBERS_FILE), "w") as f:
         json.dump(recorded, f)
@@ -198,7 +206,7 @@ def object_model_state(obj_dir: str, identity: Mapping[str, Any]) -> dict[str, A
                 "n_members": None, "n_run": None, "combiner_kind": None,
                 "combiner_fingerprint": None}
     labels = [str(x) for x in recorded.get("member_labels") or []]
-    ran = recorded.get("disagreement_members") or recorded.get("run_labels") or labels
+    ran = recorded.get("run_labels") or recorded.get("disagreement_members") or labels
     out = {"n_members": len(labels), "n_run": len(ran),
            "combiner_kind": recorded.get("combiner_kind"),
            "combiner_fingerprint": recorded.get("combiner_fingerprint")}
