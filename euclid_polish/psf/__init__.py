@@ -1,19 +1,11 @@
-"""Centralised PSF / ePSF operations.
+"""PSF kernels: reading, measuring, resampling and drawing them.
 
-This package owns every operation that turns raw PSF FITS bytes on
-disk into a kernel ready to convolve a scene with:
+* :class:`PSF` is one kernel with its pixel scale.
+* :class:`PSFSet` is an ensemble of kernels for one band, for example one per region of the field.
+* :class:`PSFModel` gives the forward model one kernel per band for each scene. :func:`as_psf_model` makes
+  one from a PSF, a file, a dict of those per band, or a function.
 
-  * :class:`PSF` (in :mod:`.core`) — the metadata-carrying object.
-    Every operation (resample, crop, recentre, normalise, convolve,
-    measure) is a method that returns a new ``PSF`` so they chain.
-  * Measurements (in :mod:`.measurements`) — pure functions for FWHM
-    (1-D row, 2-D area-equivalent, radial-profile), flux centroid,
-    radial profile. Available as ``PSF`` methods AND standalone for
-    arrays.
-
-Naming convention: file uses ``psf``/``ePSF`` interchangeably. The
-class is :class:`PSF` (covers both empirical ePSFs from photutils
-and synthetic Gaussian PSFs).
+``ePSF`` in this package means an effective PSF, with the pixel response included, measured from stars.
 """
 
 from euclid_polish.psf.core import (
@@ -28,12 +20,18 @@ from euclid_polish.psf.measurements import (
     peak_offset_from_centre,
     radial_profile,
 )
+from euclid_polish.psf.model import CallablePSF, ElasticWarp, EnsemblePSF, PSFModel, as_psf_model
 from euclid_polish.psf.psf_set import PSFSample, PSFSet
 
 __all__ = [
     "PSF",
     "PSFSet",
     "PSFSample",
+    "PSFModel",
+    "EnsemblePSF",
+    "ElasticWarp",
+    "CallablePSF",
+    "as_psf_model",
     "DEFAULT_HR_PIXEL_SCALE",
     "estimate_fwhm_pixels_1d",
     "fwhm_pixels_radial",

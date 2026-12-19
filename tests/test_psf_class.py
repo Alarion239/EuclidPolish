@@ -8,6 +8,7 @@ Coverage:
 
 from __future__ import annotations
 
+import math
 import os
 
 import numpy as np
@@ -18,6 +19,7 @@ from euclid_polish.config import Config
 from euclid_polish.psf import (
     DEFAULT_HR_PIXEL_SCALE,
     PSF,
+    PSFSet,
     estimate_fwhm_pixels_1d,
     flux_centroid,
     fwhm_pixels_area_equivalent,
@@ -25,6 +27,7 @@ from euclid_polish.psf import (
     peak_offset_from_centre,
     radial_profile,
 )
+from euclid_polish.psf.psf_library import make_gaussian_psf
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -273,6 +276,196 @@ class TestPSFIO:
         hdu.writeto(str(path), overwrite=True)
         psf = PSF.from_fits(str(path))
         assert psf.pixel_scale == pytest.approx(0.0500004, rel=1e-6)
+
+
+    def test_from_fits_needs_a_pixel_scale(self, tmp_path):
+        """A kernel without a scale cannot be resampled, so loading it is an error."""
+        path = str(tmp_path / "bare.fits")
+        fits.PrimaryHDU(_gauss(11, 1.0)).writeto(path)
+        for load in (PSF.from_fits, PSFSet.from_fits):
+            with pytest.raises(ValueError, match="bare.fits.*pass pixel_scale="):
+                load(path)
+            assert load(path, pixel_scale=0.03).pixel_scale == 0.03
+            with pytest.raises(ValueError, match="pixel_scale must be positive"):
+                load(path, pixel_scale=0.0)
+
+    @pytest.mark.parametrize("value", [0.0, -0.05])
+    def test_from_fits_refuses_an_impossible_header_scale(self, tmp_path, value):
+        path = str(tmp_path / "zero.fits")
+        hdu = fits.PrimaryHDU(_gauss(11, 1.0))
+        hdu.header["PXSCALE"] = value
+        hdu.writeto(path)
+        for load in (PSF.from_fits, PSFSet.from_fits):
+            with pytest.raises(ValueError, match="does not state its pixel scale"):
+                load(path)
+
+    def test_from_fits_argument_beats_the_header(self, tmp_path, gauss_psf):
+        path = gauss_psf.save(str(tmp_path), "psf.fits")
+        assert PSF.from_fits(path, pixel_scale=0.1).pixel_scale == 0.1
+        assert PSFSet.from_fits(path, pixel_scale=0.1).psfs[0].pixel_scale == 0.1
+
+    def test_from_fits_reads_a_chosen_extension(self, tmp_path):
+        """The scale may sit in the primary header only."""
+        narrow, wide = _gauss(11, 1.0), _gauss(11, 2.0)
+        primary = fits.PrimaryHDU()
+        primary.header["PIXSCALE"] = 0.04
+        path = tmp_path / "ext.fits"
+        fits.HDUList([primary, fits.ImageHDU(narrow, name="A"), fits.ImageHDU(wide, name="B")]).writeto(path)
+        for ext in (2, "B"):
+            psf = PSF.from_fits(path, ext=ext)
+            np.testing.assert_allclose(psf.data, wide, rtol=1e-5)
+            assert psf.pixel_scale == 0.04
+            pset = PSFSet.from_fits(path, ext=ext)
+            assert pset.n == 1
+            np.testing.assert_allclose(pset.psfs[0].data, wide, rtol=1e-5)
+        with pytest.raises(OSError, match="pass ext="):
+            PSF.from_fits(path)
+
+
+# ---------------------------------------------------------------------------
+# PSF class — construction and identity
+# ---------------------------------------------------------------------------
+
+class TestPSFConstruction:
+
+    def test_gaussian_is_make_gaussian_psf(self):
+        for fwhm, scale, size in [(0.16, 0.05, None), (0.48, 0.05, None), (0.45, 0.3, 33), (0.4, 0.05, 32)]:
+            a, b = PSF.gaussian(fwhm, scale, size), make_gaussian_psf(fwhm, scale, size=size)
+            assert a.data.tobytes() == b.data.tobytes()
+            assert (a.shape, a.pixel_scale, a.fwhm_arcsec, a.oversampling) == (
+                b.shape, b.pixel_scale, b.fwhm_arcsec, b.oversampling)
+        assert PSF.gaussian(0.16).pixel_scale == 0.05
+
+    def test_gaussian_matches_its_formula(self):
+        psf = PSF.gaussian(0.2, 0.05, 41)
+        sigma = 0.2 / 0.05 / math.sqrt(8 * math.log(2))
+        y, x = np.indices((41, 41)) - 20
+        expected = np.exp(-(x**2 + y**2) / (2 * sigma**2))
+        np.testing.assert_allclose(psf.data, expected / expected.sum(), rtol=1e-5, atol=1e-9)
+
+    @pytest.mark.parametrize("kwargs", [
+        {"fwhm_arcsec": 0.0}, {"fwhm_arcsec": float("nan")}, {"fwhm_arcsec": 0.1, "pixel_scale": -1.0},
+        {"fwhm_arcsec": 0.1, "size": 0},
+    ])
+    def test_gaussian_refuses_impossible_sizes(self, kwargs):
+        with pytest.raises(ValueError, match="must be"):
+            PSF.gaussian(**kwargs)
+
+    def test_from_array_scales_to_unit_sum(self):
+        psf = PSF.from_array([[0, 1, 0], [1, 4, 1], [0, 1, 0]], 0.2)
+        assert psf.total_flux == pytest.approx(1.0)
+        assert psf.data[1, 1] == pytest.approx(0.5)
+        assert psf.data.dtype == np.float32
+
+    @pytest.mark.parametrize("data, message", [
+        (np.ones(5), r"2-D image, got shape \(5,\)"),
+        (np.full((3, 3), np.nan), "9 non-finite pixels of 9"),
+        (np.zeros((3, 3)), "positive sum"),
+    ])
+    def test_from_array_refuses_unusable_data(self, data, message):
+        with pytest.raises(ValueError, match=message):
+            PSF.from_array(data, 0.1)
+
+    def test_from_function_gets_offsets_in_arcsec(self):
+        """``x`` runs along columns and ``y`` along rows, both zero in the middle pixel."""
+        psf = PSF.from_function(lambda x, y: 1.0 + x + 10.0 * y, pixel_scale=0.01, size=5)
+        values = psf.data / psf.data[2, 2]
+        assert values[2, 3] == pytest.approx(1.01)
+        assert values[3, 2] == pytest.approx(1.1)
+        assert psf.total_flux == pytest.approx(1.0)
+
+    def test_from_function_refuses_even_sizes_and_wrong_shapes(self):
+        with pytest.raises(ValueError, match="size must be odd"):
+            PSF.from_function(lambda x, y: np.ones_like(x), 0.05, 4)
+        with pytest.raises(ValueError, match=r"must return shape \(5, 5\)"):
+            PSF.from_function(lambda x, y: x[0], 0.05, 5)
+
+    def test_equality_is_identity(self):
+        """Comparing arrays would raise, and the stamp mixin would call all unstamped PSFs equal."""
+        a, b = PSF.gaussian(0.2, 0.05, 11), PSF.gaussian(0.4, 0.05, 11)
+        assert a == a
+        assert a != b
+        assert a in [b, a]
+        assert len({a, b}) == 2
+        sets = [PSFSet.from_psfs([a]), PSFSet.from_psfs([b])]
+        assert sets[0] == sets[0]
+        assert sets[0] != sets[1]
+
+    def test_repr_has_no_pixels(self):
+        psf = PSF.gaussian(0.2, 0.05, 11)
+        assert repr(psf) == "PSF(11x11 pixels, 0.05 arcsec/pixel, FWHM 0.2 arcsec)"
+        assert repr(PSFSet.from_psfs([psf, psf])) == "PSFSet(2 kernels, 11x11 pixels, 0.05 arcsec/pixel)"
+
+
+# ---------------------------------------------------------------------------
+# Resampling keeps the PSF on the convolution center
+# ---------------------------------------------------------------------------
+
+class TestResampling:
+
+    @staticmethod
+    def _sampled_gaussian(side: int, fwhm_arcsec: float, scale: float) -> PSF:
+        """A Gaussian in the geometric middle of the stamp, for odd and even sides."""
+        offset = (np.arange(side) - (side - 1) / 2) * scale
+        sigma = fwhm_arcsec / math.sqrt(8 * math.log(2))
+        profile = np.exp(-offset**2 / (2 * sigma**2))
+        return PSF.from_array(np.outer(profile, profile), scale)
+
+    @staticmethod
+    def _fwhm_arcsec(psf: PSF) -> float:
+        """FWHM from the second moment, which does not depend on where the pixels fall."""
+        data = psf.data.astype(np.float64)
+        offset = np.arange(data.shape[1]) - (data.shape[1] - 1) / 2
+        variance = (data.sum(axis=0) * offset**2).sum() / data.sum()
+        return math.sqrt(8 * math.log(2) * variance) * psf.pixel_scale
+
+    @pytest.mark.parametrize("side", [65, 64])
+    @pytest.mark.parametrize("factor", [2.0, 0.6, 1.25])
+    def test_centered_with_odd_side_unit_flux_and_same_width(self, side, factor):
+        source = self._sampled_gaussian(side, 0.6, 0.1)
+        out = source.resampled_to(0.1 / factor)
+        assert out.shape[0] == out.shape[1]
+        assert out.shape[0] % 2 == 1
+        assert out.shape[0] == pytest.approx(side * factor, abs=2)
+        middle = (out.shape[0] - 1) // 2
+        assert np.unravel_index(np.argmax(out.data), out.shape) == (middle, middle)
+        assert out.flux_centroid() == pytest.approx((middle, middle), abs=1e-3)
+        assert out.total_flux == pytest.approx(1.0, abs=1e-6)
+        assert self._fwhm_arcsec(out) == pytest.approx(0.6, rel=0.01)
+        exact = self._sampled_gaussian(out.shape[0], 0.6, 0.1 / factor)
+        np.testing.assert_allclose(out.data, exact.data, atol=0.01 * exact.peak)
+
+    def test_convolution_does_not_shift_the_image(self):
+        """A 65 pixel kernel at 0.10 arcsec, the usual case of a PSF given on the detector grid."""
+        psf = self._sampled_gaussian(65, 0.3, 0.1).resampled_to(0.05)
+        image = np.zeros((129, 129), np.float32)
+        image[64, 64] = 1.0
+        cy, cx = flux_centroid(psf.convolved_with(image))
+        assert (cy, cx) == pytest.approx((64.0, 64.0), abs=1e-3)
+
+    def test_rectangular_kernel_keeps_both_centers(self):
+        data = self._sampled_gaussian(65, 0.6, 0.1).data[:, 10:54]          # 65 x 44, off center in x
+        out = PSF.from_array(data, 0.1).resampled_to(0.05)
+        assert out.shape == (129, 87)
+        assert out.flux_centroid()[0] == pytest.approx(64.0, abs=1e-3)
+        # Column 32 of the stamp is 22 of the cut, 0.5 pixel past its middle, so 1 fine pixel.
+        assert out.flux_centroid()[1] == pytest.approx(43.0 + 1.0, abs=1e-2)
+
+    @pytest.mark.parametrize("scale", [0.0, -0.1, float("nan")])
+    def test_impossible_scales_are_refused(self, scale):
+        data = _gauss(11, 1.0)
+        with pytest.raises(ValueError, match="pixel_scale must be positive"):
+            PSF(data=data, pixel_scale=scale).resampled_to(0.05)
+        with pytest.raises(ValueError, match="target_pixel_scale must be positive"):
+            PSF(data=data, pixel_scale=0.05).resampled_to(scale)
+
+    def test_odd_sided_centers_an_even_stamp(self):
+        even = self._sampled_gaussian(64, 0.3, 0.05)
+        out = even.odd_sided()
+        assert out.shape == (63, 63)
+        assert out.flux_centroid() == pytest.approx((31.0, 31.0), abs=1e-3)
+        assert out.total_flux == pytest.approx(1.0, abs=1e-6)
+        assert out.odd_sided() is out
 
 
 # ---------------------------------------------------------------------------

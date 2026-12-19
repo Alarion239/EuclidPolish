@@ -11,9 +11,8 @@ the appropriate PSF:
      load it and (optionally) resample it onto the HR grid.
   2. Otherwise raise :class:`FileNotFoundError`. The Gaussian at the band's
      nominal FWHM is only an opt-in fallback: ``require_empirical=False``, or
-     ``EUCLID_POLISH_ALLOW_PSF_FALLBACK=1`` (the test suite sets it). The
-     default used to be the silent Gaussian; on 2026-11-19 the FASRC scratch
-     purge deleted the ePSFs and a queued regeneration would have used it.
+     ``EUCLID_POLISH_ALLOW_PSF_FALLBACK=1`` (the test suite sets it). A
+     deleted PSF file must not turn a calibrated run into a Gaussian one.
 
 Two flows fit the same scheme — the interactive CLI (``python main.py`` →
 Euclid Operations → "Extract PSF (per band)", reading star cutouts from
@@ -27,8 +26,6 @@ from __future__ import annotations
 
 import math
 import os
-
-import numpy as np
 
 from euclid_polish.config import BandConfig, Config
 from euclid_polish.psf import PSF
@@ -102,32 +99,8 @@ def psf_side_pixels_for_band(
 def make_gaussian_psf(
     fwhm_arcsec: float, pixel_scale: float, *, size: int | None = None,
 ) -> PSF:
-    """Build a normalised Gaussian :class:`PSF` stamp at ``pixel_scale``.
-
-    ``size`` (full odd side in pixels) is auto-derived from
-    :attr:`Config.PSF_HALF_SUPPORT_FWHM_FACTOR` when omitted, so the
-    kernel side scales with the band FWHM rather than being clipped to a
-    fixed 65×65. Pass ``size`` explicitly only for tests / fixed-size
-    fixtures.
-    """
-    if size is None:
-        factor = float(Config.PSF_HALF_SUPPORT_FWHM_FACTOR)
-        half = max(int(Config.PSF_MIN_HALF_PIXELS),
-                   int(math.ceil(factor * fwhm_arcsec / pixel_scale)))
-        size = 2 * half + 1
-    elif size % 2 == 0:
-        size += 1
-    sigma_pix = fwhm_arcsec / pixel_scale / (2.0 * np.sqrt(2.0 * np.log(2.0)))
-    half = size // 2
-    yy, xx = np.indices((size, size), dtype=np.float64) - half
-    g = np.exp(-(xx * xx + yy * yy) / (2.0 * sigma_pix * sigma_pix))
-    g /= g.sum()
-    return PSF(
-        data=g.astype(np.float32),
-        pixel_scale=pixel_scale,
-        fwhm_arcsec=fwhm_arcsec,
-        oversampling=1,
-    )
+    """Build a unit-sum Gaussian kernel. Same as :meth:`PSF.gaussian`, with ``size`` by keyword."""
+    return PSF.gaussian(fwhm_arcsec, pixel_scale, size)
 
 
 def load_band_psf(

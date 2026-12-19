@@ -37,7 +37,7 @@ from astropy.io import fits
 from euclid_polish.provenance.fits import read_stamp_cards, write_stamp_cards
 from euclid_polish.provenance.persistable import StampCarrier
 from euclid_polish.provenance.records import Format
-from euclid_polish.psf.core import PSF
+from euclid_polish.psf.core import PSF, resolve_pixel_scale
 
 
 @dataclass(frozen=True)
@@ -61,7 +61,7 @@ class PSFSample:
     warp_sigma: float = 3.0
 
 
-@dataclass
+@dataclass(eq=False, repr=False)
 class PSFSet(StampCarrier):
     """An ordered ensemble of K :class:`PSF` kernels for one band.
 
@@ -85,7 +85,8 @@ class PSFSet(StampCarrier):
         Optional EPSFBuilder oversampling factor (shared by members).
 
     Immutability mirrors :class:`PSF`: every operation returns a NEW
-    ``PSFSet``; members are never mutated in place.
+    ``PSFSet``; members are never mutated in place. Two sets are equal only
+    if they are the same object.
     """
 
     psfs: list[PSF]
@@ -99,6 +100,18 @@ class PSFSet(StampCarrier):
     def __post_init__(self) -> None:
         if not self.psfs:
             raise ValueError("PSFSet needs at least one PSF")
+
+    # Equality is identity, as for PSF.
+    def __eq__(self, other: object) -> bool:
+        return self is other
+
+    def __hash__(self) -> int:
+        return id(self)
+
+    def __repr__(self) -> str:
+        count = "1 kernel" if self.n == 1 else f"{self.n} kernels"
+        size = "x".join(str(n) for n in self.shape)
+        return f"PSFSet({count}, {size} pixels, {self.pixel_scale:g} arcsec/pixel)"
 
     # ------------------------------------------------------------------
     # Properties
@@ -310,6 +323,7 @@ class PSFSet(StampCarrier):
         return result
 
     def resampled_to(self, target_pixel_scale: float) -> PSFSet:
+        """:meth:`PSF.resampled_to` on every member."""
         out = [p.resampled_to(target_pixel_scale) for p in self.psfs]
         return self._with_psfs(out, pixel_scale=target_pixel_scale)
 
@@ -391,13 +405,39 @@ class PSFSet(StampCarrier):
         return fits_path
 
     @classmethod
-    def from_fits(cls, fits_path: str, *, normalise: bool = True) -> PSFSet:
-        """Load a :class:`PSFSet` from a FITS file.
+    def from_fits(
+        cls,
+        fits_path: str | os.PathLike[str],
+        *,
+        normalise: bool = True,
+        pixel_scale: float | None = None,
+        ext: int | str | None = None,
+    ) -> PSFSet:
+        """Read the kernels of a FITS file.
 
-        Reads the cluster kernels from ``HDU[1..K]`` when present. A
-        **single-HDU legacy file** (the old one-PSF format, or any FITS
-        with only a PrimaryHDU) loads as a 1-element set built from the
-        primary — so the new loader works on both formats.
+        Parameters
+        ----------
+        fits_path : path-like
+            The file. The first image of a file with several is taken as their mean and skipped, as
+            :meth:`save` writes it; a file with one image gives a set of one.
+        normalise : bool, optional
+            Scale every kernel to unit sum.
+        pixel_scale : float, optional
+            Pixel scale of every kernel in arcsec. It takes precedence over the header. By default it is
+            read from ``PXSCALE`` or ``PIXSCALE`` of each extension, then of the primary header.
+        ext : int or str, optional
+            Read only this extension and return a set of one.
+
+        Returns
+        -------
+        PSFSet
+
+        Raises
+        ------
+        ValueError
+            If the pixel scale is neither given nor in the header.
+        OSError
+            If the file or the extension has no image.
         """
         members: list[PSF] = []
         centroids: list[tuple[float, float]] = []
@@ -409,14 +449,17 @@ class PSFSet(StampCarrier):
             primary = cast(fits.PrimaryHDU, hdul[0])
             stamp = read_stamp_cards(primary.header)
             image_hdus: list[fits.PrimaryHDU | fits.ImageHDU] = []
-            for raw_hdu in hdul:
+            for raw_hdu in hdul if ext is None else [hdul[ext]]:
                 hdu = cast(fits.PrimaryHDU | fits.ImageHDU, raw_hdu)
                 if hdu.data is not None:
                     image_hdus.append(hdu)
+            if not image_hdus:
+                raise OSError(f"PSF FITS has no image data: {fits_path}")
             cluster_hdus = image_hdus[1:] if len(image_hdus) > 1 else image_hdus
             for h in cluster_hdus:
                 data = np.asarray(h.data, dtype=np.float32)
-                pix = h.header.get("PXSCALE", h.header.get("PIXSCALE", 0.0))
+                scale = resolve_pixel_scale(
+                    pixel_scale, f"{fits_path} [{h.name or 'PRIMARY'}]", h.header, primary.header)
                 oversamp = (
                     int(cast(Any, h.header["OVERSAMP"]))
                     if "OVERSAMP" in h.header else None
@@ -425,9 +468,7 @@ class PSFSet(StampCarrier):
                     float(cast(Any, h.header["FWHM"]))
                     if "FWHM" in h.header else None
                 )
-                members.append(PSF(
-                    data=data,
-                    pixel_scale=float(cast(Any, pix)),
+                members.append(PSF(data=data, pixel_scale=scale,
                                    fwhm_arcsec=fwhm, oversampling=oversamp))
                 if "RA" in h.header and "DEC" in h.header:
                     centroids.append((

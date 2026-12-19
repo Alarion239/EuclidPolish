@@ -10,112 +10,10 @@ import os
 from dataclasses import dataclass
 from typing import ClassVar
 
-# ---------------------------------------------------------------------------
-# Band configuration
-# ---------------------------------------------------------------------------
-#
-# A ``BandConfig`` collects every per-band quantity needed by the multi-band
-# forward model: PSF, photometric zeropoint, sky background, exposure budget,
-# read/dark noise, and the asinh stretch knee used by the data loader.
-#
-# The single source of truth for these values is the four ``Config.BAND_*``
-# instances below; everything downstream (forward model, data loader,
-# visualization) MUST read from there rather than re-hardcoding constants.
+from euclid_polish.instrument import EUCLID, Band
 
-@dataclass(frozen=True)
-class BandConfig:
-    """All per-band parameters for one Euclid imaging band.
-
-    ``zeropoint_ab_e_per_s`` is the AB magnitude of a source giving 1 e⁻/s
-    after the full optical chain (instrument response × QE × mirror). It is
-    the per-second zeropoint; multiply by the stack integration via
-    :attr:`sim_zeropoint_e` to get the magnitude-of-1-electron-over-the-stack.
-
-    ``pixel_scale_lr_arcsec`` is the **archive mosaic** pixel scale that
-    reaches the network — 0.10"/pix for *every* band, because the Euclid
-    MER pipeline resamples VIS and NISP alike onto a common 0.10" grid. It
-    drives archive cutout sizing, the downloader, and ePSF oversampling.
-
-    ``native_detector_scale_arcsec`` is the **native detector** pixel pitch
-    (0.10" for the VIS CCDs, 0.30" for the NISP HAWAII-2RGs). The optical
-    signal stays on the archive grid because empirical MER ePSFs already
-    include the sampling, while detector noise/artifacts are generated at this
-    native scale and resampled into the delivered mosaic. It also sets the
-    cosmic-ray detector-pixel area. For VIS the two scales coincide.
-    """
-
-    name: str
-    pixel_scale_lr_arcsec: float
-    psf_fwhm_arcsec: float
-    psf_fits_filename: str
-    zeropoint_ab_e_per_s: float
-    sky_mag_ab_arcsec2: float
-    exposure_time_s: float
-    n_exposures: int
-    read_noise_e: float
-    dark_e_per_s_per_pix: float
-    asinh_stretch_scale_e: float
-    # Euclid archive identifiers used when downloading cutouts. VIS is
-    # served as instrument='VIS' with no filter qualifier; NISP filters
-    # are served as instrument='NISP' with filter_name='NIR_Y' etc.
-    archive_instrument: str = "VIS"
-    archive_filter: str = ""
-    # Native detector pixel pitch in arcsec. NISP noise is generated here
-    # before being resampled to the 0.10" archive/network grid; the scale also
-    # converts cosmic-ray rates from cm² to the detector area represented by
-    # the delivered field. Sparse post-rejection artifacts are added later.
-    native_detector_scale_arcsec: float = 0.10
-    # ePSF oversampling factor: the photutils EPSFBuilder is given this
-    # as ``oversampling=N`` so the resulting ePSF lives on a grid with
-    # pixel scale ``pixel_scale_lr_arcsec / N``. Every band's archive grid
-    # is 0.10", so N=2 puts the saved ePSF at 0.05"/pix (the HR grid the
-    # forward model convolves on) for all four bands.
-    epsf_oversampling: int = 2
-    # Native detector pixel pitch (microns). Used for cosmic-ray rate
-    # scaling (CRs/cm²/s → CRs/pixel). VIS CCD pixels are 12 µm; the
-    # NISP HAWAII-2RG H2RG pixels are 18 µm.
-    detector_pixel_um: float = 12.0
-    # Post-rejection CR efficiency in the delivered MER mosaic.  This is not
-    # the raw detector-hit efficiency: ramp fitting, masks, and dither
-    # combination remove nearly all hits before the public 0.10" product.
-    cr_rate_factor: float = 1.0
-    # Sky noise of the delivered MER mosaic, in stack electrons per 0.10"
-    # pixel, taken from Euclid's own MER RMS maps. These maps quote the noise
-    # per pixel as if pixels were independent, which is the noise that adds
-    # up over an aperture. Mosaic interpolation shares that noise between
-    # neighbouring pixels, so single-pixel scatter is lower: about 2/3 of it
-    # in VIS and about 1/4 in NISP. 0.0 means "not set".
-    mer_rms_e: float = 0.0
-
-    @property
-    def epsf_pixel_scale_arcsec(self) -> float:
-        """Pixel scale of the saved oversampled ePSF (= native / oversampling)."""
-        return self.pixel_scale_lr_arcsec / self.epsf_oversampling
-
-    def cutout_size_for_arcsec(self, arcsec_side: float) -> int:
-        """Return the native pixel count covering ``arcsec_side`` arcsec.
-
-        Rounded to the nearest integer ≥1 (each cutout side ends up
-        ``arcsec_side`` arcsec ± half-a-native-pixel). Used when the
-        user requests a fixed *angular* field size and the downloader
-        needs to convert that into a per-band pixel count.
-        """
-        return max(1, int(round(float(arcsec_side) / self.pixel_scale_lr_arcsec)))
-
-    @property
-    def t_total_s(self) -> float:
-        """Total integration time across all dithers (s)."""
-        return self.exposure_time_s * self.n_exposures
-
-    @property
-    def sim_zeropoint_e(self) -> float:
-        """AB magnitude of a source contributing 1 electron over the stack."""
-        return self.zeropoint_ab_e_per_s + 2.5 * math.log10(self.t_total_s)
-
-    @property
-    def sky_e_per_s_per_arcsec2(self) -> float:
-        """Sky surface brightness in e⁻/s/arcsec²."""
-        return 10.0 ** (-0.4 * (self.sky_mag_ab_arcsec2 - self.zeropoint_ab_e_per_s))
+#: Name of :class:`~euclid_polish.instrument.Band` in code that predates ``instrument.py``.
+BandConfig = Band
 
 
 class Config:
@@ -376,119 +274,13 @@ class Config:
     # Sky surface brightness in e⁻/s/arcsec², derived from VIS_AB_ZP_E_PER_S.
     SKY_E_PER_S_PER_ARCSEC2      = 10 ** (-0.4 * (SKY_MAG_AB_ARCSEC2 - VIS_AB_ZP_E_PER_S))
 
-    # ---------------------------------------------------------------------
-    # Per-band photometric configuration (multi-band forward model)
-    # ---------------------------------------------------------------------
-    #
-    # VIS values match the scalar VIS constants above (single source of
-    # truth for the VIS forward model). NISP Y_E/J_E/H_E values are taken
-    # from Schirmer+ 2022 (NISP photometric system, arXiv:2203.01650) and
-    # Euclid III. NISP Instrument (Jahnke+ 2024); read/dark are the
-    # in-flight values detailed below.
-
-    # VIS fields reference the scalar VIS constants above so each physical
-    # value (zeropoint, exposure budget, sky, noise) is defined exactly ONCE.
-    # This is what keeps the per-band ``sim_zeropoint_e`` in lock-step with the
-    # scalar ``SIM_VIS_ZEROPOINT_E`` / ``SKY_E_PER_S_PER_ARCSEC2`` — editing the
-    # scalar updates both, so the synthetic and real-cutout electron scales can
-    # never silently diverge.
-    BAND_VIS = BandConfig(
-        name                    = "VIS",
-        pixel_scale_lr_arcsec   = VIS_PIXEL_SCALE_ARCSEC,
-        psf_fwhm_arcsec         = 0.16,
-        psf_fits_filename       = "euclid_psf_VIS.fits",
-        zeropoint_ab_e_per_s    = VIS_AB_ZP_E_PER_S,
-        sky_mag_ab_arcsec2      = SKY_MAG_AB_ARCSEC2,
-        exposure_time_s         = EXPOSURE_TIME_S,
-        n_exposures             = N_EXPOSURES,
-        read_noise_e            = READ_NOISE_E,
-        dark_e_per_s_per_pix    = DARK_E_PER_S_PER_PIX,
-        asinh_stretch_scale_e   = 100.0,
-        # Calibrated against compact single-band outliers in real MER tiles.
-        cr_rate_factor          = 0.002,
-        mer_rms_e               = 29.81,
-    )
-
-    # Euclid archive delivers every band — VIS and NISP alike — resampled to
-    # 0.10″/pixel mosaics, so the network input grid (the LR grid) is uniform
-    # across all four bands and ePSF oversampling = 2 puts every saved PSF on
-    # the same 0.05″/pix HR grid the forward model convolves on.
-    # NISP zeropoints from Schirmer+ 2022 (A&A 662, A92, NISP photometric
-    # system; arXiv:2203.01650). Detector/exposure values from Euclid III.
-    # The NISP Instrument (Jahnke+ 2024, arXiv:2405.13493):
-    #   - exposure_time_s = 87.2 s is the MACC(4,16,4) integration time
-    #     t_int ("effective time accumulating light; the time relevant for
-    #     science", Table 4). The 112.0 s sometimes quoted is t_exp, the
-    #     planning duration including the reset frame — NOT the
-    #     photon-collecting time.
-    #   - read noise = flight median photo-mode value after MACC slope
-    #     fitting, 5.6–6.7 e⁻ across the 16 detectors (Table 3).
-    #   - dark current ~0.02 e⁻/s/pix (Sect. 4.1.2).
-    # ``mer_rms_e`` values: per-band medians of the measured Q1 sky levels in
-    # ``sky/observation/mer_noise_levels.json``, read from Euclid's own MER
-    # noise maps at one observed position per extragalactic Q1 tile, each the
-    # median over a scene-sized 25.6" cutout
-    # (scripts/download_mer_noise_levels.py). Generated scenes draw a whole
-    # row of that table; these medians are the fallback and a sanity anchor.
-    BAND_Y_E = BandConfig(
-        name                    = "Y_E",
-        pixel_scale_lr_arcsec   = 0.10,
-        native_detector_scale_arcsec = 0.30,
-        psf_fwhm_arcsec         = 0.40,
-        psf_fits_filename       = "euclid_psf_Y.fits",
-        zeropoint_ab_e_per_s    = 25.04,
-        sky_mag_ab_arcsec2      = 22.3,
-        exposure_time_s         = 87.2,
-        n_exposures             = 4,
-        read_noise_e            = 6.1,
-        dark_e_per_s_per_pix    = 0.02,
-        asinh_stretch_scale_e   = 100.0,
-        archive_instrument      = "NISP",
-        archive_filter          = "NIR_Y",
-        mer_rms_e               = 9.40,
-        detector_pixel_um       = 18.0,
-        cr_rate_factor          = 0.015,
-    )
-
-    BAND_J_E = BandConfig(
-        name                    = "J_E",
-        pixel_scale_lr_arcsec   = 0.10,
-        native_detector_scale_arcsec = 0.30,
-        psf_fwhm_arcsec         = 0.45,
-        psf_fits_filename       = "euclid_psf_J.fits",
-        zeropoint_ab_e_per_s    = 25.26,
-        sky_mag_ab_arcsec2      = 22.1,
-        exposure_time_s         = 87.2,
-        n_exposures             = 4,
-        read_noise_e            = 6.1,
-        dark_e_per_s_per_pix    = 0.02,
-        asinh_stretch_scale_e   = 100.0,
-        archive_instrument      = "NISP",
-        archive_filter          = "NIR_J",
-        mer_rms_e               = 9.90,
-        detector_pixel_um       = 18.0,
-        cr_rate_factor          = 0.015,
-    )
-
-    BAND_H_E = BandConfig(
-        name                    = "H_E",
-        pixel_scale_lr_arcsec   = 0.10,
-        native_detector_scale_arcsec = 0.30,
-        psf_fwhm_arcsec         = 0.48,
-        psf_fits_filename       = "euclid_psf_H.fits",
-        zeropoint_ab_e_per_s    = 25.21,
-        sky_mag_ab_arcsec2      = 22.4,
-        exposure_time_s         = 87.2,
-        n_exposures             = 4,
-        read_noise_e            = 6.1,
-        dark_e_per_s_per_pix    = 0.02,
-        asinh_stretch_scale_e   = 100.0,
-        archive_instrument      = "NISP",
-        archive_filter          = "NIR_H",
-        mer_rms_e               = 9.69,
-        detector_pixel_um       = 18.0,
-        cr_rate_factor          = 0.015,
-    )
+    # Per-band values of the forward model. They are defined, with their sources, in
+    # ``euclid_polish/instrument.py``. The scalar VIS constants above must agree with BAND_VIS, so that
+    # synthetic and real electron scales stay the same; tests/test_config.py checks it.
+    BAND_VIS = EUCLID["VIS"]
+    BAND_Y_E = EUCLID["Y_E"]
+    BAND_J_E = EUCLID["J_E"]
+    BAND_H_E = EUCLID["H_E"]
 
     # Identity of the delivered-mosaic noise model implemented by
     # :func:`euclid_polish.sky.observation.noise.apply_archive_noise`. It is
@@ -499,7 +291,7 @@ class Config:
     # Canonical band ordering for the 4-channel network input AND the
     # 4-channel HR target (same bands, same order: the model maps the
     # VIS+NISP LR stack to the deconvolved VIS+NISP sky, band k → band k).
-    BANDS = (BAND_VIS, BAND_Y_E, BAND_J_E, BAND_H_E)
+    BANDS = EUCLID.bands
     LR_INPUT_BAND_NAMES = ("VIS", "Y_E", "J_E", "H_E")
     HR_TARGET_BAND_NAMES = ("VIS", "Y_E", "J_E", "H_E")
     # The JWST/NIRCam filter compared with each Euclid band on the NEXUS

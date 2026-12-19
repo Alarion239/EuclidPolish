@@ -1,37 +1,29 @@
-"""The :class:`PSF` class — central object for every PSF operation.
+"""One PSF kernel with its pixel scale, and the operations on it.
 
-A ``PSF`` carries the kernel data and its physical metadata
-(pixel scale, optional measured FWHM, optional oversampling), and
-exposes every spatial operation the rest of the codebase needs:
+A :class:`PSF` is a value object: every operation returns a new one, so operations chain::
 
-  * normalisation (sum=1)
-  * resampling to a target pixel scale (cubic spline + flux preserve)
-  * centre-crop / zero-pad to an odd square
-  * sub-pixel re-centring on the peak / flux centroid
-  * convolution with an image
-  * FWHM (1-D, radial, 2-D area-equivalent), flux centroid,
-    peak-offset measurements
-  * FITS save / FITS load
+    psf = PSF.from_fits("star.fits").resampled_to(0.05).centre_cropped_to(421)
 
-Every operation that changes the data returns a NEW ``PSF`` — the
-class is treated as immutable so consumers can chain operations
-``psf.resampled_to(0.05).centre_cropped_to(421).with_unit_sum()``
-without worrying about which step mutates what.
+A convolution puts the light of a source at index ``(K - 1) // 2`` of a ``K``-pixel kernel axis
+(:func:`euclid_polish.psf.fast_ops.same_convolve`). For an odd side that is the middle pixel, so kernels
+used for convolution should have odd sides with the PSF in the middle. :meth:`PSF.resampled_to` and
+:meth:`PSF.odd_sided` produce such kernels.
 """
 
 from __future__ import annotations
 
+import math
 import os
-import warnings
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any, ClassVar, Literal, cast
 
 import numpy as np
 from astropy.io import fits
 from scipy.ndimage import (
+    affine_transform,
     gaussian_filter,
     map_coordinates,
-    zoom,
 )
 from scipy.ndimage import (
     rotate as ndi_rotate,
@@ -47,43 +39,74 @@ from euclid_polish.provenance.records import Format
 from euclid_polish.psf import measurements as _meas
 from euclid_polish.psf.fast_ops import bilinear_warp_reflect, same_convolve
 
-# Canonical HR pixel scale (arcsec / pixel). Everything in the project
-# resamples PSFs to this scale before convolution. Exposed here so
-# loaders / scripts share one constant instead of hard-coding 0.05.
+#: Pixel scale in arcsec of the high-resolution grid, on which every Euclid scene is convolved.
 DEFAULT_HR_PIXEL_SCALE: float = float(Config.DEFAULT_PIXEL_SCALE)
+
+#: Pixel scales in arcsec closer than this are the same grid.
+_SCALE_ATOL = 1e-6
 
 _SplineOrder = Literal[0, 1, 2, 3, 4, 5]
 
 
-@dataclass
+def header_pixel_scale(*headers: fits.Header) -> float | None:
+    """Pixel scale in arcsec from the first header that states a positive one.
+
+    Reads ``PXSCALE``, written by :meth:`PSF.save`, and ``PIXSCALE``. Returns None when no header has a
+    usable value.
+    """
+    for header in headers:
+        for key in ("PXSCALE", "PIXSCALE"):
+            if key in header:
+                scale = float(cast(Any, header[key]))
+                if math.isfinite(scale) and scale > 0:
+                    return scale
+    return None
+
+
+def resolve_pixel_scale(pixel_scale: float | None, source: str, *headers: fits.Header) -> float:
+    """The pixel scale of a PSF file: ``pixel_scale`` when given, else the one in ``headers``.
+
+    Raises
+    ------
+    ValueError
+        If ``pixel_scale`` is not positive, or if it is None and no header states a scale.
+    """
+    if pixel_scale is not None:
+        return _positive("pixel_scale", pixel_scale)
+    scale = header_pixel_scale(*headers)
+    if scale is None:
+        raise ValueError(
+            f"{source} does not state its pixel scale (no positive PXSCALE or PIXSCALE in the header); "
+            "pass pixel_scale= in arcsec per pixel")
+    return scale
+
+
+def _positive(name: str, value: float) -> float:
+    number = float(value)
+    if not (math.isfinite(number) and number > 0):
+        raise ValueError(f"{name} must be positive and finite, got {value!r}")
+    return number
+
+
+@dataclass(eq=False, repr=False)
 class PSF(StampCarrier):
-    """A PSF kernel + its physical metadata, with operations.
+    """A PSF kernel and its pixel scale.
+
+    Build one with :meth:`from_fits`, :meth:`from_array`, :meth:`from_function` or :meth:`gaussian`.
+    Operations return new instances and never write to ``data``, so a PSF can be shared between threads.
+    Two PSFs are equal only if they are the same object; compare ``data`` to compare pixels.
 
     Parameters
     ----------
-    data
-        2-D float array, the PSF stamp. Convention: ``sum=1`` for a
-        normalised kernel, but the class doesn't enforce it on
-        construction so loaders can read raw FITS and choose when to
-        normalise.
-    pixel_scale
-        Arcsec per pixel of the kernel's grid. Required so consumers
-        know whether they need to resample before convolution.
-    fwhm_arcsec
-        Optional cached FWHM measurement (from the FITS header, or
-        computed from :meth:`fwhm_pixels` and stored).
-    oversampling
-        Optional EPSFBuilder oversampling factor (integer ≥ 1).
-        Purely informational — it tells you "this kernel was built
-        at N× the native instrument pixel scale", which doesn't
-        affect convolution behaviour but is useful in headers.
-
-    Immutability
-    ------------
-    Every operation method returns a NEW ``PSF`` instance. The
-    underlying ``data`` array of an existing ``PSF`` is never
-    written to in place. This keeps the class safe to share across
-    threads / multiple convolution sites.
+    data : ndarray, shape (H, W)
+        The kernel, dimensionless. Kernels used for convolution sum to 1. The constructor does not
+        enforce that, so a loader can hold raw values; :meth:`with_unit_sum` does.
+    pixel_scale : float
+        Pixel scale of ``data`` in arcsec.
+    fwhm_arcsec : float, optional
+        FWHM in arcsec, as given by the source of the kernel.
+    oversampling : int, optional
+        Oversampling of the kernel relative to the detector, as used to build it. Information only.
     """
 
     data: np.ndarray
@@ -92,6 +115,132 @@ class PSF(StampCarrier):
     oversampling: int | None = None
 
     PROV_FORMAT: ClassVar[Format] = Format.FITS
+
+    # The dataclass comparison would compare arrays, and the one inherited from StampCarrier only stamps.
+    def __eq__(self, other: object) -> bool:
+        return self is other
+
+    def __hash__(self) -> int:
+        return id(self)
+
+    def __repr__(self) -> str:
+        fwhm = "" if self.fwhm_arcsec is None else f", FWHM {self.fwhm_arcsec:.3g} arcsec"
+        size = "x".join(str(n) for n in np.shape(self.data))
+        return f"PSF({size} pixels, {self.pixel_scale:g} arcsec/pixel{fwhm})"
+
+    # ------------------------------------------------------------------
+    # Construction
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def gaussian(
+        cls,
+        fwhm_arcsec: float,
+        pixel_scale: float = DEFAULT_HR_PIXEL_SCALE,
+        size: int | None = None,
+    ) -> PSF:
+        """A round Gaussian kernel with unit sum.
+
+        Parameters
+        ----------
+        fwhm_arcsec : float
+            Full width at half maximum in arcsec.
+        pixel_scale : float, optional
+            Pixel scale of the kernel in arcsec.
+        size : int, optional
+            Side of the kernel in pixels. An even side is raised by one, to have a middle pixel. By
+            default the stamp reaches ``Config.PSF_HALF_SUPPORT_FWHM_FACTOR`` FWHM from its center.
+
+        Returns
+        -------
+        PSF
+        """
+        _positive("fwhm_arcsec", fwhm_arcsec)
+        _positive("pixel_scale", pixel_scale)
+        if size is None:
+            factor = float(Config.PSF_HALF_SUPPORT_FWHM_FACTOR)
+            half = max(int(Config.PSF_MIN_HALF_PIXELS),
+                       int(math.ceil(factor * fwhm_arcsec / pixel_scale)))
+            size = 2 * half + 1
+        elif size < 1:
+            raise ValueError(f"size must be at least 1, got {size}")
+        elif size % 2 == 0:
+            size += 1
+        sigma_pix = fwhm_arcsec / pixel_scale / (2.0 * np.sqrt(2.0 * np.log(2.0)))
+        half = size // 2
+        yy, xx = np.indices((size, size), dtype=np.float64) - half
+        g = np.exp(-(xx * xx + yy * yy) / (2.0 * sigma_pix * sigma_pix))
+        g /= g.sum()
+        return cls(
+            data=g.astype(np.float32),
+            pixel_scale=pixel_scale,
+            fwhm_arcsec=fwhm_arcsec,
+            oversampling=1,
+        )
+
+    @classmethod
+    def from_array(cls, data: np.ndarray, pixel_scale: float) -> PSF:
+        """A PSF from an image of it, scaled to unit sum.
+
+        Parameters
+        ----------
+        data : array_like, shape (H, W)
+            The PSF in any unit, background subtracted, centered in the stamp (see :meth:`recentred`).
+        pixel_scale : float
+            Pixel scale of ``data`` in arcsec.
+
+        Returns
+        -------
+        PSF
+
+        Raises
+        ------
+        ValueError
+            If ``data`` is not 2-D, has non-finite values, or does not have a positive sum.
+        """
+        scale = _positive("pixel_scale", pixel_scale)
+        values = np.asarray(data, dtype=np.float64)
+        if values.ndim != 2 or values.size == 0:
+            raise ValueError(f"a PSF must be a 2-D image, got shape {values.shape}")
+        bad = int(np.count_nonzero(~np.isfinite(values)))
+        if bad:
+            raise ValueError(f"the PSF has {bad} non-finite pixels of {values.size}")
+        total = float(values.sum())
+        if total <= 0:
+            raise ValueError(f"the PSF must have a positive sum, got {total:g}")
+        return cls(data=(values / total).astype(np.float32), pixel_scale=scale)
+
+    @classmethod
+    def from_function(
+        cls, function: Callable[[np.ndarray, np.ndarray], np.ndarray], pixel_scale: float, size: int,
+    ) -> PSF:
+        """A PSF from a formula, scaled to unit sum.
+
+        The function is evaluated at pixel centers, not averaged over pixels. Include the pixel response
+        in the function if the PSF is not well sampled.
+
+        Parameters
+        ----------
+        function : callable
+            ``function(x, y)`` returns the PSF, in any unit, at offsets from its center. ``x`` (columns)
+            and ``y`` (rows) are arrays of shape ``(size, size)`` in arcsec.
+        pixel_scale : float
+            Pixel scale of the kernel in arcsec.
+        size : int
+            Side of the kernel in pixels. Must be odd, so that the center is a pixel.
+
+        Returns
+        -------
+        PSF
+        """
+        scale = _positive("pixel_scale", pixel_scale)
+        if size < 1 or size % 2 == 0:
+            raise ValueError(f"size must be odd and positive, got {size}")
+        y, x = (np.indices((size, size), dtype=np.float64) - size // 2) * scale
+        values = np.asarray(function(x, y))
+        if values.shape != (size, size):
+            raise ValueError(f"function must return shape {(size, size)}, got {values.shape}")
+        return cls.from_array(values, scale)
 
     # ------------------------------------------------------------------
     # Properties
@@ -223,38 +372,64 @@ class PSF(StampCarrier):
         return replace(self, data=data.astype(self.data.dtype, copy=False))
 
     def resampled_to(self, target_pixel_scale: float) -> PSF:
-        """Resample onto a new pixel grid via cubic-spline ``zoom``.
+        """Return the kernel on a grid with another pixel scale.
 
-        Preserves the PSF's physical extent in arcsec — the new
-        kernel has ``pixel_scale = target_pixel_scale`` and a
-        proportionally rescaled shape. Renormalises to sum=1 to
-        absorb any tiny interpolation drift.
+        The cubic spline through the kernel is read at the new pixel centers and scaled to unit sum, so
+        widths in arcsec are preserved. The middle of the input stamp, at ``(K - 1) / 2`` pixels, becomes
+        the middle pixel of an output with odd sides. This holds for even input sides too, where the
+        middle lies between pixels. If the PSF peaks elsewhere, call :meth:`recentred` first.
 
-        No-op when the source and target scales already match (within
-        1e-6 arcsec).
+        The output covers the stamp up to the centers of its outermost pixels. Kernels already within
+        1e-6 arcsec of the target scale are returned unchanged, whatever their side; see
+        :meth:`odd_sided`.
 
-        Cubic spline (``order=3``) was chosen over Lanczos-3 because
-        Lanczos has negative side lobes that
-        ring on the PSF wings — those create small negative pixels
-        that shrink under the sum=1 renormalisation. Cubic spline is
-        monotone-preserving in practice for Gaussian-like PSFs.
+        Parameters
+        ----------
+        target_pixel_scale : float
+            Pixel scale of the result in arcsec.
+
+        Returns
+        -------
+        PSF
+
+        Raises
+        ------
+        ValueError
+            If either pixel scale is not positive.
         """
-        target = float(target_pixel_scale)
-        if abs(self.pixel_scale - target) < 1e-6:
+        target = _positive("target_pixel_scale", target_pixel_scale)
+        if abs(self.pixel_scale - target) < _SCALE_ATOL:
             return self
-        factor = float(self.pixel_scale) / target
-        out = zoom(
-            self.data.astype(np.float64), zoom=factor,
-            order=3, mode="constant", grid_mode=False,
+        return self._on_odd_grid(target)
+
+    def odd_sided(self) -> PSF:
+        """Return the kernel with odd sides, its middle on the middle pixel.
+
+        A kernel with an even side has its middle between pixels, so convolving with it shifts the image
+        by half a pixel. This interpolates such a kernel by half a pixel and trims it by one. A kernel
+        with odd sides is returned unchanged.
+        """
+        if all(n % 2 == 1 for n in self.shape):
+            return self
+        return self._on_odd_grid(self.pixel_scale)
+
+    def _on_odd_grid(self, target: float) -> PSF:
+        """The kernel on an odd-sided grid of ``target`` arcsec with the same middle, unit sum."""
+        step = target / _positive("pixel_scale", self.pixel_scale)
+        middle = [(n - 1) / 2.0 for n in self.shape]
+        # The small allowance keeps the edge pixel when the division is just below a whole number.
+        half = [int(math.floor(m / step + 1e-6)) for m in middle]
+        # All positions are inside the stamp; "mirror" only matters for rounding at the very edge.
+        out = affine_transform(
+            np.asarray(self.data, dtype=np.float64), matrix=[step, step],
+            offset=[m - h * step for m, h in zip(middle, half, strict=True)],
+            output_shape=tuple(2 * h + 1 for h in half),
+            order=3, mode="mirror",
         )
-        s = float(out.sum())
-        if s > 0:
-            out = out / s
-        return replace(
-            self,
-            data=out.astype(np.float32),
-            pixel_scale=target,
-        )
+        total = float(out.sum())
+        if total > 0:
+            out = out / total
+        return replace(self, data=out.astype(np.float32), pixel_scale=target)
 
     def radially_tapered(self, r_in_arcsec: float, r_out_arcsec: float, *,
                          crop: bool = True) -> PSF:
@@ -325,12 +500,9 @@ class PSF(StampCarrier):
         nearest integer pixel (cheaper, but leaves up to 0.5 px of
         residual offset).
 
-        Critical regression site: the Euclid VIS ePSF FITS file has
-        its peak at (510, 511) of a 1023² stamp — 1 pixel y-offset
-        from the geometric centre (511, 511). Before this method
-        existed every loader path silently propagated that offset
-        into the forward operator (and thus the trained model's PSF).
-        Call ``.recentred()`` on load and the offset is gone.
+        Loaders do not call this, because an offset may be real. Call it
+        for a PSF that was cut from an image without centering; otherwise
+        the offset shifts every image convolved with the kernel.
         """
         H, W = self.data.shape
         cy_geo = (H - 1) / 2.0
@@ -583,11 +755,11 @@ class PSF(StampCarrier):
         output_dir: str,
         filename: str = Config.DEFAULT_PSF_FITS_FILENAME,
     ) -> str:
-        """Write the PSF to a FITS file with headers describing the
-        physical metadata. Path returned. Always writes
-        ``data / data.sum()`` so the on-disk kernel is sum=1
-        regardless of how the in-memory PSF was constructed —
-        prevents the historical "Euclid file is sum=3" mismatch."""
+        """Write the PSF to ``output_dir/filename`` and return the path.
+
+        The pixels are written with unit sum. The header states the pixel scale and, when known, the
+        FWHM, the oversampling and the provenance stamp.
+        """
         os.makedirs(output_dir, exist_ok=True)
         fits_path = os.path.join(output_dir, filename)
         unit = self.with_unit_sum()
@@ -614,53 +786,55 @@ class PSF(StampCarrier):
         return fits_path
 
     @classmethod
-    def from_fits(cls, fits_path: str, *, normalise: bool = True) -> PSF:
-        """Load a PSF from a FITS file.
+    def from_fits(
+        cls,
+        fits_path: str | os.PathLike[str],
+        *,
+        normalise: bool = True,
+        pixel_scale: float | None = None,
+        ext: int | str | None = None,
+    ) -> PSF:
+        """Read a PSF from a FITS image.
 
-        Reads ``PXSCALE`` (default 0.0), ``OVERSAMP`` (optional),
-        ``FWHM`` (optional). When the file uses ``PIXSCALE`` instead
-        of ``PXSCALE`` (a historical convention), that key is read
-        as a fallback.
+        Parameters
+        ----------
+        fits_path : path-like
+            The file.
+        normalise : bool, optional
+            Scale the kernel to unit sum, as every convolution expects. False keeps the raw values.
+        pixel_scale : float, optional
+            Pixel scale in arcsec. It takes precedence over the header. By default it is read from
+            ``PXSCALE`` or ``PIXSCALE`` of the extension, then of the primary header.
+        ext : int or str, optional
+            Extension number or name. By default the primary image, which in a file written by
+            :meth:`PSFSet.save` is the mean of the set.
 
-        ``normalise=True`` (default) returns a sum=1 PSF — what every
-        downstream convolution expects. Set ``False`` only if you
-        deliberately want the raw pixel values (e.g. for diagnostic
-        purposes).
+        Returns
+        -------
+        PSF
+
+        Raises
+        ------
+        ValueError
+            If the pixel scale is neither given nor in the header.
+        OSError
+            If the extension has no image.
         """
         with fits.open(fits_path) as hdul:
             primary = cast(fits.PrimaryHDU, hdul[0])
-            header = primary.header
-            if primary.data is None:
-                raise OSError(f"PSF FITS has no image data: {fits_path}")
-            data = np.asarray(primary.data, dtype=np.float32)
-        stamp = read_stamp_cards(header)
-        # Two historical FITS conventions — PXSCALE (our save) and
-        # PIXSCALE (older files). Accept either.
-        pix = header.get("PXSCALE", None)
-        if pix is None:
-            pix = header.get("PIXSCALE", 0.0)
-        pixel_scale = float(cast(Any, pix))
-        if pixel_scale == 0.0:
-            warnings.warn(
-                f"PSF loaded from {fits_path!r} has pixel_scale=0.0 "
-                "(PXSCALE/PIXSCALE missing from header); "
-                "resampling and FWHM computations will be incorrect.",
-                UserWarning,
-                stacklevel=2,
-            )
-        oversampling = (
-            int(cast(Any, header["OVERSAMP"]))
-            if "OVERSAMP" in header else None
-        )
-        fwhm_arcsec = (
-            float(cast(Any, header["FWHM"]))
-            if "FWHM" in header else None
-        )
+            hdu = primary if ext is None else cast(fits.ImageHDU, hdul[ext])
+            if hdu.data is None:
+                hint = "; pass ext= to read another extension" if ext is None and len(hdul) > 1 else ""
+                raise OSError(f"PSF FITS has no image data: {fits_path}{hint}")
+            data = np.asarray(hdu.data, dtype=np.float32)
+            scale = resolve_pixel_scale(pixel_scale, str(fits_path), hdu.header, primary.header)
+            header = hdu.header
+            stamp = read_stamp_cards(primary.header)
         psf = cls(
             data=data,
-            pixel_scale=pixel_scale,
-            fwhm_arcsec=fwhm_arcsec,
-            oversampling=oversampling,
+            pixel_scale=scale,
+            fwhm_arcsec=float(cast(Any, header["FWHM"])) if "FWHM" in header else None,
+            oversampling=int(cast(Any, header["OVERSAMP"])) if "OVERSAMP" in header else None,
         )
         if normalise:
             psf = psf.with_unit_sum()
