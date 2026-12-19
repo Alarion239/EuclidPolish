@@ -114,9 +114,15 @@ def test_the_angular_power_spectrum_is_served_as_curves_cache_only(client, tmp_p
     data = {"subset": "validate", "n_fields": 2, "field_n": 64, "pixel_scale": 0.05, "lr_scale": 0.1,
             "theta_max": 4.0, "band_names": ["VIS"], "bands": {"VIS": {"psf_fwhm": 0.16, "linear": {}, "asinh": {}}},
             "target": {"kind": "hr", "records": "hr_validate.tfrecord", "fingerprint": "f"}}
-    monkeypatch.setattr(power_spectrum, "power_spectrum_summary_data", lambda subset=None: data)
+    asked: list[str] = []
+
+    def summary(subset=None, *, records_dir):
+        asked.append(records_dir)
+        return data
+    monkeypatch.setattr(power_spectrum, "power_spectrum_summary_data", summary)
     monkeypatch.setattr(power_spectrum, "render_power_spectrum_figure", lambda out_png, d: out_png)
     assert client.post("/api/evaluation/angular-power-spectrum").get_json() == {"ok": True, "rendered": True}
+    assert asked == [str(tmp_path / "records")]               # the route names the synced records
     served = client.get("/api/evaluation/angular-power-spectrum.json")
     assert served.status_code == 200 and served.get_json() == data
 

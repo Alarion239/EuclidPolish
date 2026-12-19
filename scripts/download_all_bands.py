@@ -160,10 +160,9 @@ def run_bands(band_names, *, eclient, output_dir, vis_pixels, workers, arcsec,
                 try:
                     summary[bn] = fut.result()
                 except Exception as e:                       # noqa: BLE001
-                    reporter.warn(f"{bn}: band download failed: {e}")
                     print(f"  ✗ {bn}: {type(e).__name__}: {e}", flush=True)
-                    summary[bn] = {"downloaded": 0, "valid": 0,
-                                   "corrupted": 0, "failed": 0}
+                    summary[bn] = {"downloaded": 0, "valid": 0, "corrupted": 0, "failed": 0,
+                                   "error": f"{type(e).__name__}: {e}"}
     else:
         for i, bn in enumerate(band_names):
             reporter.set_stage(f"downloading {bn} ({i + 1}/{n_bands})")
@@ -180,6 +179,8 @@ def run_bands(band_names, *, eclient, output_dir, vis_pixels, workers, arcsec,
                 retry_failed=retry_failed)
 
     for bn, r in summary.items():
+        if r.get("error"):
+            reporter.warn(f"{bn}: band download failed: {r['error']}")
         if r.get("corrupted", 0) or r.get("failed", 0):
             reporter.warn(f"{bn}: corrupted={r.get('corrupted', 0)}, "
                           f"failed={r.get('failed', 0)}")
@@ -216,7 +217,7 @@ def main() -> int:
         logged_in = True
         print(f"✓ Euclid archive login OK (user={eclient.user})")
     except EuclidAuthError:
-        eclient = EuclidCatalog._unauthenticated()
+        eclient = EuclidCatalog.anonymous()
         logged_in = False
         reporter.warn(
             "not authenticated with the Euclid archive — proprietary "
@@ -239,6 +240,8 @@ def main() -> int:
         print(f"  {name:5s}  +{r['downloaded']:4d}  "
               f"valid={r['valid']}  corrupted={r['corrupted']}  "
               f"failed={r.get('failed', 0)}")
+        if r.get("error"):
+            print(f"  ✗ {name}: not downloaded: {r['error']}")
 
     # Integrity pass: open every cutout just downloaded and (re)derive the
     # catalog's per-(band, size) validity, so downstream tasks can trust

@@ -207,7 +207,7 @@ class InteractiveCLI:
     def _euclid_client(self):
         """The logged-in client, or an unauthenticated one that reuses whatever
         astroquery session is active (so queries work after an external login)."""
-        return self._euclid or EuclidCatalog._unauthenticated()
+        return self._euclid or EuclidCatalog.anonymous()
 
     def _ingest_query(self, output_dir, candidates, *, limit=None):
         """Dedupe queried ``CatalogObject``s into the on-disk catalog + persist."""
@@ -522,7 +522,7 @@ class InteractiveCLI:
 
         # --- Loop over bands; the shared object list accumulates flags ---
         try:
-            eclient = EuclidCatalog._unauthenticated()
+            eclient = EuclidCatalog.anonymous()
             band_results = {}
             for band_name in selected_bands:
                 native_size = per_band_native[band_name]
@@ -552,6 +552,8 @@ class InteractiveCLI:
             # flagged corrupted; ``unmatched_ids`` lie outside every tile of
             # the band.
             for band_name, r in band_results.items():
+                if r.get('error'):
+                    print(f"\n✗ {band_name}: not downloaded: {r['error']}")
                 if r.get('rejected_ids'):
                     print(f"\n⚠️  {band_name}: rejected (failed download/validation or "
                           f"saturated core) star ids = {r['rejected_ids']}")
@@ -1827,7 +1829,11 @@ class InteractiveCLI:
         # Load PSF (for a per-cluster PSF set, the primary HDU is the
         # field-averaged kernel)
         print(f"\nLoading PSF from {psf_file}...")
-        psf = PSF.from_fits(psf_file)
+        try:
+            psf = PSF.from_fits(psf_file)
+        except ValueError as e:
+            print_error(str(e))
+            return
         psf_data = psf.data
 
         # Create visualization (linear, log, stats) — PSF has its own flux range

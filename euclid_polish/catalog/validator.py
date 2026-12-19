@@ -1,12 +1,11 @@
 """FITS file validation utilities used by the cutout downloader."""
 
-
-from typing import Any, cast
+from __future__ import annotations
 
 import numpy as np
 from astropy.io import fits
 
-from euclid_polish.image.wcs import angular_separation_arcsec
+from euclid_polish.image.wcs import FitsWCS, angular_separation_arcsec
 
 
 class FitsValidator:
@@ -56,37 +55,56 @@ class FitsValidator:
         expected_dec: float,
         tolerance_arcsec: float = 0.5
     ) -> tuple[bool, str | None]:
-        """Basic integrity + WCS centre within ``tolerance_arcsec`` of expected."""
+        """Check the integrity of a cutout and the sky position of its center.
+
+        Parameters
+        ----------
+        filepath : str
+            The cutout FITS file.
+        expected_ra, expected_dec : float
+            Requested position, degrees.
+        tolerance_arcsec : float
+            Largest accepted distance between the image center and that position.
+
+        Returns
+        -------
+        tuple of (bool, str or None)
+            ``(True, None)``, or ``False`` with the reason. A file without a sky
+            projection passes: there is no position to compare.
+        """
         is_valid, error_msg = self.validate_basic_integrity(filepath)
         if not is_valid:
             return False, error_msg
         try:
-            with fits.open(filepath) as hdul:
-                header = cast(fits.PrimaryHDU, hdul[0]).header
-                if 'CRVAL1' in header and 'CRVAL2' in header:
-                    sep = angular_separation_arcsec(
-                        float(cast(Any, header['CRVAL1'])),
-                        float(cast(Any, header['CRVAL2'])),
-                        expected_ra, expected_dec)
-                    if sep >= tolerance_arcsec:
-                        return False, f"Center displaced: {sep:.2f} arcsec from expected"
+            center = self._center(filepath)
         except Exception as e:
             return False, f"WCS validation error: {e}"
+        if center is not None:
+            sep = angular_separation_arcsec(*center, expected_ra, expected_dec)
+            if sep >= tolerance_arcsec:
+                return False, f"Center displaced: {sep:.2f} arcsec from expected"
         return True, None
+
+    def get_center(self, filepath: str) -> tuple[float, float] | None:
+        """Sky position of the image center, as ``(ra, dec)`` in degrees.
+
+        Returns ``None`` when the file cannot be read or has no sky projection.
+        """
+        try:
+            return self._center(filepath)
+        except Exception:
+            return None
+
+    def _center(self, filepath: str) -> tuple[float, float] | None:
+        with fits.open(filepath) as hdul:
+            hdu = next((hdu for hdu in hdul if hdu.is_image and len(hdu.shape) == 2), None)
+            return None if hdu is None else FitsWCS.from_header(hdu.header).center(hdu.shape)
 
     def get_data(self, filepath: str) -> np.ndarray | None:
         """Safely return the first non-empty data array from a FITS file."""
         try:
             with fits.open(filepath) as hdul:
                 return self._extract_data(hdul)
-        except Exception:
-            return None
-
-    def get_header(self, filepath: str) -> dict | None:
-        """Safely return the primary HDU header as a plain dict."""
-        try:
-            with fits.open(filepath) as hdul:
-                return dict(cast(fits.PrimaryHDU, hdul[0]).header)
         except Exception:
             return None
 

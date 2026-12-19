@@ -41,7 +41,6 @@ from euclid_polish.eval.ensemble_infer import (
 from euclid_polish.eval.eval_catalog import read_eval_catalog
 from euclid_polish.eval.progress import tqdm_progress
 from euclid_polish.web.helpers.jobs_impl import reconstruct_cutout_at
-from euclid_polish.web.helpers.jobs_impl import remove_model_outputs as remove_model_outputs
 
 # Per-object metric keys (from reconstruct_cutout_at) + the manifest columns.
 _METRIC_KEYS = ("lr_total_e", "sr_total_e", "flux_ratio_sr_over_lr")

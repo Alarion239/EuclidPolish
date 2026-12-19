@@ -72,7 +72,7 @@ def start(store: StudyStore, *, name: str, note: str, starless: bool, fids: Sequ
     """Validate a freeze and create its incomplete study; returns the id."""
     if not str(name or "").strip():
         raise StudyError(400, "a study needs a name")
-    payload = candidates.candidates(starless)
+    payload = candidates.candidates(starless, connected=connected)
     if not payload["can_freeze"]:
         raise StudyError(409, payload["blocking"] or "nothing to freeze")
     planned = plan_fields(payload, fids)

@@ -80,7 +80,7 @@ def main() -> int:
     try:
         eclient = EuclidCatalog()
     except EuclidAuthError:
-        eclient = EuclidCatalog._unauthenticated()
+        eclient = EuclidCatalog.anonymous()
 
     try:
         candidates = eclient.query_bright_stars(

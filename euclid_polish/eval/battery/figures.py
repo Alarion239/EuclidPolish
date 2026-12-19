@@ -54,6 +54,7 @@ from euclid_polish.eval.battery.common import (
 )
 from euclid_polish.eval.battery.flux import catalogue_columns, geometry
 from euclid_polish.eval.flux_conservation import PULL_EDGES, binned_median, isolated
+from euclid_polish.eval.grids import lr_on_sr_grid
 from euclid_polish.eval.jwst_tiles import (
     band_runner,
     jwst_on_sr_grid,
@@ -245,7 +246,7 @@ def poster_figures(bt: Battery, infos: list[ModelInfo], prefix: str, bands=("VIS
             b = BANDS.index(band)
             y0, y1, x0, x1 = cy - POSTER_HALF, cy + POSTER_HALF, cx - POSTER_HALF, cx + POSTER_HALF
             sl = (slice(2 * y0, 2 * y1), slice(2 * x0, 2 * x1))
-            ref = np.kron(np.nan_to_num(lr[y0:y1, x0:x1, b].astype(np.float64)), np.ones((2, 2))) / 4.0
+            ref = lr_on_sr_grid(np.nan_to_num(lr[y0:y1, x0:x1, b]), 2).astype(np.float64)
             k = max(float(np.median(ref)), 1e-3)
             vmax = np.arcsinh(float(np.percentile(ref, 99.9)) / k)
             mask_in = maps[band, named[0].spec][0][sl]
@@ -503,7 +504,7 @@ def field_figures(bt: Battery, infos: list[ModelInfo], prefix: str) -> list[str]
     for index in picks:
         lr, target = pairs[index]
         truth = field_truth(target, fwhm)
-        lr_up = np.repeat(np.repeat(np.nan_to_num(lr), 2, 0), 2, 1) / 4.0
+        lr_up = lr_on_sr_grid(np.nan_to_num(lr), 2)
         sigs = [noise_sigma([lr[..., b]]) / 4.0 for b in RGB]
         imgs = [lr_up, *[bt.cache.get(i, field_key(index), lr) for i in named], truth]
         rows.append((index, imgs, sigs))

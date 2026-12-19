@@ -27,7 +27,7 @@ LAYERS = (
     ("forward",),
     ("training", "inference", "model", "tracking"),
     ("eval", "studies", "ensemble", "ensemble_registry"),
-    ("cli", "web"),
+    ("__main__", "cli", "web"),
 )
 
 #: Units that may exist later; the others in :data:`LAYERS` must exist.
@@ -46,10 +46,9 @@ WEB_IMPORTS = {
         "eval.battery.synthetic": ["helpers.ensemble_viz", "helpers.milestones", "helpers.universal_models"],
         "eval.catalog_runner": ["helpers.jobs_impl"],
         "eval.jwst_tiles": ["helpers.milestones", "helpers.model_catalog", "helpers.real_tiles"],
-        "eval.power_spectrum": ["helpers.paths"],
         "eval.synthetic_runner": ["helpers.paths"],
         "studies.cache": ["helpers.model_catalog"],
-        "studies.candidates": ["fasrc_gate", "helpers.ensemble_viz", "helpers.experiments",
+        "studies.candidates": ["helpers.ensemble_viz", "helpers.experiments",
                                "helpers.model_catalog", "helpers.real_tiles"],
         "studies.fields": ["helpers.ensemble_viz", "helpers.experiments", "helpers.model_catalog",
                            "helpers.real_tiles"],

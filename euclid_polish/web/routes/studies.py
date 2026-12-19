@@ -162,7 +162,8 @@ def register(app):
     @app.get("/api/studies/candidates")
     def api_studies_candidates():
         try:
-            payload = study_candidates.candidates(_starless(request.args.get("mode")))
+            payload = study_candidates.candidates(_starless(request.args.get("mode")),
+                                                  connected=fasrc_connected())
         except StudyError as exc:
             return _study_error(exc)
         return jsonify({"ok": True, **payload})

@@ -9,6 +9,7 @@ eigen-images of the member residuals) and a ``disagreement.json`` sidecar
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 from collections.abc import Mapping
@@ -18,6 +19,20 @@ import numpy as np
 from astropy.io import fits
 
 from euclid_polish.ensemble import pca_field
+
+#: Files that describe the model run behind an object's ``SR.fits``.
+_MODEL_OUTPUTS = ("mean.fits", "std.fits", "pca*.fits", "disagreement.json", "members.json")
+
+
+def remove_model_outputs(out_dir: str) -> None:
+    """Delete the disagreement cubes and model record of an earlier SR.
+
+    Called before a new ``SR.fits`` is written: a single model writes none of
+    these files, and those of an earlier ensemble would pass for its own.
+    """
+    for pattern in _MODEL_OUTPUTS:
+        for path in glob.glob(os.path.join(glob.escape(out_dir), pattern)):
+            os.remove(path)
 
 
 def _write_cube_fits(path: str, hwc: np.ndarray) -> None:

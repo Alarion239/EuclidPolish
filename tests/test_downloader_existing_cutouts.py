@@ -24,8 +24,10 @@ from euclid_polish.config import Config
 
 def _write_cutout(path: str, ra: float, dec: float, size: int = 16) -> None:
     hdu = fits.PrimaryHDU(np.ones((size, size), dtype=np.float32))
-    hdu.header["CRVAL1"] = ra
-    hdu.header["CRVAL2"] = dec
+    hdu.header.update({
+        "CTYPE1": "RA---TAN", "CTYPE2": "DEC--TAN", "CRVAL1": ra, "CRVAL2": dec,
+        "CRPIX1": (size + 1) / 2, "CRPIX2": (size + 1) / 2,
+        "CDELT1": -0.1 / 3600, "CDELT2": 0.1 / 3600})
     hdu.writeto(path, overwrite=True)
 
 

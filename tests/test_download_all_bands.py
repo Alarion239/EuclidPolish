@@ -12,6 +12,8 @@ import argparse
 import importlib
 import threading
 
+import pytest
+
 from euclid_polish.config import Config
 
 dab = importlib.import_module("scripts.download_all_bands")
@@ -149,10 +151,10 @@ def test_one_band_failing_does_not_sink_the_rest(monkeypatch):
                             arcsec=25.5, reporter=rep, band_workers=4,
                             logged_in=True)
     assert set(summary) == set(BANDS)
-    assert summary["J_E"] == {"downloaded": 0, "valid": 0,
-                              "corrupted": 0, "failed": 0}
+    assert summary["J_E"] == {"downloaded": 0, "valid": 0, "corrupted": 0, "failed": 0,
+                              "error": "RuntimeError: server 500"}
     assert summary["VIS"]["downloaded"] == 3
-    assert any("J_E" in w for w in rep.warnings)
+    assert rep.warnings == ["J_E: band download failed: RuntimeError: server 500"]
 
 
 def test_retry_failed_forwarded_to_each_band(monkeypatch):
@@ -188,7 +190,19 @@ def test_warns_on_corrupted_or_failed(monkeypatch):
     assert any("H_E" in w and "corrupted=2" in w for w in rep.warnings)
 
 
-def test_unauthenticated_warning_points_at_the_credentials_card(monkeypatch, tmp_path):
+@pytest.mark.parametrize("band_workers", [1, 4])
+def test_an_unanswered_archive_query_is_a_warning(monkeypatch, band_workers):
+    """The client reports a query without an answer as an ``error`` entry, and changes no flag."""
+    def fake(band_name, **k):
+        return {**_ok(band_name), **({"error": "mosaic lookup failed: timeout"} if band_name == "Y_E" else {})}
+    monkeypatch.setattr(dab, "_download_one_band", fake)
+    rep = _FakeReporter()
+    dab.run_bands(BANDS, eclient=_FakeEclient(), output_dir="x", vis_pixels=255, workers=8,
+                  arcsec=25.5, reporter=rep, band_workers=band_workers, logged_in=True)
+    assert rep.warnings == ["Y_E: band download failed: mosaic lookup failed: timeout"]
+
+
+def test_unauthenticated_warning_points_at_the_credentials_card(monkeypatch, tmp_path, capsys):
     """Without archive credentials the run continues public-only and the
     warning names where the credentials are set (System › Connections)."""
     (tmp_path / Config.CATALOG_FILE).write_text("id,ra,dec,magnitude\n")
@@ -199,7 +213,7 @@ def test_unauthenticated_warning_points_at_the_credentials_card(monkeypatch, tmp
             raise dab.EuclidAuthError("no credentials")
 
         @classmethod
-        def _unauthenticated(cls):
+        def anonymous(cls):
             return object.__new__(cls)
 
     monkeypatch.setattr(dab, "parse_args", lambda: argparse.Namespace(
@@ -208,7 +222,8 @@ def test_unauthenticated_warning_points_at_the_credentials_card(monkeypatch, tmp
     monkeypatch.setattr(dab.Reporter, "from_env", staticmethod(lambda: rep))
     monkeypatch.setattr(dab, "_ensure_euclid_env", lambda: None)
     monkeypatch.setattr(dab, "EuclidCatalog", _NoLogin)
-    monkeypatch.setattr(dab, "run_bands", lambda *a, **k: {})
+    monkeypatch.setattr(dab, "run_bands", lambda *a, **k: {
+        "VIS": {"downloaded": 0, "valid": 0, "corrupted": 0, "error": "mosaic lookup failed: timeout"}})
     monkeypatch.setattr(dab, "validate_all_cutouts", lambda *a, **k: {
         "checked": 0, "unopenable": 0, "valid_all_bands": 0, "n_bands": 1})
 
@@ -216,3 +231,4 @@ def test_unauthenticated_warning_points_at_the_credentials_card(monkeypatch, tmp
     (warning,) = [w for w in rep.warnings if "not authenticated" in w]
     assert "System › Connections" in warning
     assert "Cutouts page" not in warning
+    assert "VIS: not downloaded: mosaic lookup failed: timeout" in capsys.readouterr().out

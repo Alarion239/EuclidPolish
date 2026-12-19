@@ -16,7 +16,7 @@ exactly the active membership) and every field that could be attached:
 
 A field is ``available`` only with SR for **all** active members; otherwise
 it is listed with the ``reason``. Nothing here writes, runs a model or
-touches FASRC (``fasrc_connected`` only reads the cached session state).
+touches FASRC: the caller says whether it is connected.
 """
 
 from __future__ import annotations
@@ -50,7 +50,6 @@ from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.studies.cache import FIELD_CACHE_BUDGET_BYTES
 from euclid_polish.studies.store import MAX_FIELDS, check_field_id
 from euclid_polish.visualization.color import eye_rgb
-from euclid_polish.web.fasrc_gate import fasrc_connected
 from euclid_polish.web.helpers import ensemble_viz as ev
 from euclid_polish.web.helpers import experiments, model_catalog, real_tiles
 
@@ -543,8 +542,16 @@ def ensemble_summary(starless: bool) -> dict[str, Any]:
     }
 
 
-def candidates(starless: bool) -> dict[str, Any]:
-    """The freeze dialog's contents (read-only)."""
+def candidates(starless: bool, *, connected: bool) -> dict[str, Any]:
+    """The freeze dialog's contents (read-only).
+
+    Parameters
+    ----------
+    starless : bool
+        Which ensemble: the one trained without stars, or the starfull one.
+    connected : bool
+        Whether FASRC, which stores the fields of a study, can be reached now.
+    """
     summary = ensemble_summary(starless)
     cubes = summary.pop("_cubes")
     active = summary["members"]
@@ -565,7 +572,6 @@ def candidates(starless: bool) -> dict[str, Any]:
             entry["reason"] = (f"too large to fetch back: needs up to {too_big / 1024 ** 3:.1f} "
                                "GiB (its core products or one member SR), more than the "
                                f"{FIELD_CACHE_BUDGET_BYTES / 1024 ** 3:.0f} GiB field cache")
-    connected = fasrc_connected()
     return {
         "regime": regime_slug(starless), "ensemble": summary, "fields": fields,
         "max_fields": MAX_FIELDS, "can_freeze": blocking is None, "blocking": blocking,

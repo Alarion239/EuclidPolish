@@ -74,7 +74,7 @@ def test_fetch_returns_real_image(tmp_path):
         return True, None
 
     with patch("euclid_polish.catalog.client.fetch_cutout_at", side_effect=fake_fetch_cutout):
-        img = EuclidCatalog._unauthenticated().fetch(ra=10.0, dec=-5.0, size=4, store=store)
+        img = EuclidCatalog.anonymous().fetch(ra=10.0, dec=-5.0, size=4, store=store)
     assert isinstance(img, Image)
     assert img.role is Role.REAL
     assert img.band_names == BANDS

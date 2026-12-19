@@ -2,31 +2,26 @@
 from __future__ import annotations
 
 import contextlib
-import glob
 import json
 import os
-import warnings
 from collections.abc import Callable
-from typing import Any, cast
+from typing import Any
 
 import numpy as np
-from astropy.coordinates import angular_separation
 from astropy.io import fits
-from astropy.wcs import WCS, FITSFixedWarning
 
 from euclid_polish.catalog.downloader import fetch_cutout_at
 from euclid_polish.config import Config
-from euclid_polish.eval.disagreement import write_disagreement_cubes
+from euclid_polish.eval.disagreement import remove_model_outputs, write_disagreement_cubes
 from euclid_polish.eval.ensemble_infer import sr_from_model
 from euclid_polish.eval.sr_provenance import write_sr_provenance
-from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
+from euclid_polish.image.euclid import read_euclid_cutouts
+from euclid_polish.image.wcs import FitsWCS, angular_separation_arcsec
+from euclid_polish.photometry import adu_per_s_to_electrons_factor
 from euclid_polish.training.inference import (
     plot_reconstruction,
     scaled_wcs_header,
 )
-
-#: Files that describe the model run behind an object's ``SR.fits``.
-_MODEL_OUTPUTS = ("mean.fits", "std.fits", "pca*.fits", "disagreement.json", "members.json")
 
 #: The cutout service rounds a request to whole pixels, so a served cutout can be
 #: a pixel or two off the requested side and its center off by under a pixel.
@@ -35,22 +30,6 @@ _CENTER_TOLERANCE_ARCSEC = 0.15
 
 #: Two requests for the same catalog position agree to the last digits.
 _REQUEST_TOLERANCE_ARCSEC = 0.01
-
-
-def remove_model_outputs(out_dir: str) -> None:
-    """Delete the disagreement cubes and model record of an earlier SR.
-
-    Called before a new ``SR.fits`` is written: a single model writes none of
-    these files, and those of an earlier ensemble would pass for its own.
-    """
-    for pattern in _MODEL_OUTPUTS:
-        for path in glob.glob(os.path.join(glob.escape(out_dir), pattern)):
-            os.remove(path)
-
-
-def _separation_arcsec(ra1: float, dec1: float, ra2: float, dec2: float) -> float:
-    """Angle between two sky positions (degrees in, arcsec out)."""
-    return float(np.degrees(angular_separation(*np.radians([ra1, dec1, ra2, dec2])))) * 3600.0
 
 
 def _request_path(cutout_path: str) -> str:
@@ -70,19 +49,14 @@ def _cutout_covers_request(cutout_path: str, ra: float, dec: float, size: int) -
     A file without a celestial WCS cannot be checked and does not match.
     """
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", FITSFixedWarning)
-            header = fits.getheader(cutout_path)
-            width, height = int(header["NAXIS1"]), int(header["NAXIS2"])
-            wcs = WCS(header).celestial
-            if not wcs.has_celestial:
-                return False
-            center_ra, center_dec = wcs.pixel_to_world_values((width - 1) / 2, (height - 1) / 2)
+        header = fits.getheader(cutout_path)
+        width, height = int(header["NAXIS1"]), int(header["NAXIS2"])
+        center = FitsWCS.from_header(header).center((height, width))
     except (OSError, KeyError, ValueError):
         return False
-    off = _separation_arcsec(ra, dec, float(center_ra), float(center_dec))
-    return (max(abs(width - size), abs(height - size)) <= _SIZE_TOLERANCE_PX
-            and off <= _CENTER_TOLERANCE_ARCSEC)
+    return (center is not None
+            and max(abs(width - size), abs(height - size)) <= _SIZE_TOLERANCE_PX
+            and angular_separation_arcsec(ra, dec, *center) <= _CENTER_TOLERANCE_ARCSEC)
 
 
 def _cached_cutout_matches(cutout_path: str, ra: float, dec: float, size: int) -> bool:
@@ -101,7 +75,7 @@ def _cached_cutout_matches(cutout_path: str, ra: float, dec: float, size: int) -
     except (OSError, ValueError, KeyError, TypeError):
         return _cutout_covers_request(cutout_path, ra, dec, size)
     return (asked_size == int(size)
-            and _separation_arcsec(ra, dec, asked_ra, asked_dec) <= _REQUEST_TOLERANCE_ARCSEC)
+            and angular_separation_arcsec(ra, dec, asked_ra, asked_dec) <= _REQUEST_TOLERANCE_ARCSEC)
 
 
 def reconstruct_cutout_at(
@@ -123,7 +97,8 @@ def reconstruct_cutout_at(
     (``eval/catalog_runner.py``). It fetches each band, converts the
     archive's ADU s⁻¹ to electrons-over-the-stack via the per-band ``MAGZERO``
     (so the model sees the same scale it trained on; a band whose header has
-    no finite ``MAGZERO`` raises ``ValueError``), stacks to ``(H, W, 4)``,
+    no finite ``MAGZERO``, or that does not share the pixel grid of the others,
+    raises ``ValueError``), stacks to ``(H, W, 4)``,
     runs the ensemble (``sr_from_model``), and writes ``original_stack.fits``
     + ``SR.fits`` (plus the disagreement cubes when more than one member ran
     and, when ``render``, ``eye.png`` + ``solar.png``) into ``out_dir``.
@@ -149,16 +124,10 @@ def reconstruct_cutout_at(
         if progress is not None:
             progress(done, total, label)
 
-    # Fetch each band; per-band MAGZERO from each header drives the
-    # per-band ADU/s → electrons conversion so the model sees the same
-    # calibration scale the simulator uses.
-    bands_data: dict[str, np.ndarray] = {}
-    bands_info: dict[str, dict[str, Any]] = {}
-    vis_header = None
+    files: dict[str, str] = {}
     for k, band_name in enumerate(band_names):
         _tick(k, f"loading {band_name} cutout")
-        band = Config.get_band(band_name)
-        outf = os.path.join(out_dir, f"{band_name}.fits")
+        outf = files[band_name] = os.path.join(out_dir, f"{band_name}.fits")
         if _cached_cutout_matches(outf, ra, dec, cutout_size_vis_pixels):
             print(f"  {band_name}: reusing cached cutout → {outf}")
         else:
@@ -173,42 +142,27 @@ def reconstruct_cutout_at(
             if not ok:
                 raise RuntimeError(f"{band_name}: {err}")
             _write_request(outf, ra, dec, cutout_size_vis_pixels)
-        with fits.open(outf) as hdul:
-            primary = cast(fits.PrimaryHDU, hdul[0])
-            arr = np.asarray(primary.data, dtype=np.float32)
-            header = primary.header
-        if band_name == "VIS":
-            vis_header = header.copy()
-        # Single source of truth for archive ADU/s → electrons-over-stack;
-        # header_magzero raises on a missing MAGZERO rather than converting
-        # by a factor of one.
-        magzero = header_magzero(header, source=f"{band_name} cutout {outf}")
-        adu_to_e = adu_per_s_to_electrons_factor(magzero, band)
-        data_e = (arr * adu_to_e).astype(np.float32)
-        bands_data[band_name] = data_e
+
+    # ADU/s to electrons with each file's own MAGZERO, as the model was trained.
+    image = read_euclid_cutouts(files, bands=band_names, pixel_scale_arcsec=Config.VIS_PIXEL_SCALE_ARCSEC)
+    lr_cube = image.data                                     # (H, W, 4)
+    vis_header = fits.getheader(files["VIS"])
+    bands_info: dict[str, dict[str, Any]] = {}
+    for k, band_name in enumerate(band_names):
+        plane = np.ascontiguousarray(lr_cube[..., k])
+        magzero = image.metadata["magzero"][band_name]
+        adu_to_e = adu_per_s_to_electrons_factor(magzero, Config.get_band(band_name))
         bands_info[band_name] = {
-            "shape":      data_e.shape,
+            "shape":      plane.shape,
             "magzero":    magzero,
             "adu_to_e":   adu_to_e,
-            "pix_mean":   float(np.mean(data_e)),
-            "pix_std":    float(np.std(data_e)),
-            "fits_path":  outf,
+            "pix_mean":   float(np.mean(plane)),
+            "pix_std":    float(np.std(plane)),
+            "fits_path":  files[band_name],
         }
-        print(f"  {band_name}: shape={data_e.shape}, MAGZERO={magzero:.3f}, "
+        print(f"  {band_name}: shape={plane.shape}, MAGZERO={magzero:.3f}, "
               f"ADU/s→e⁻ factor={adu_to_e:.1f}")
 
-    # All four cutouts must land on the same VIS-LR grid (the MER mosaic
-    # pipeline delivers every band at 0.10″/pix). Anything else is a bug
-    # in the archive query we should not silently paper over.
-    shapes = {n: bands_data[n].shape for n in band_names}
-    base_shape = shapes["VIS"]
-    if any(s != base_shape for s in shapes.values()):
-        raise RuntimeError(
-            f"per-band shapes disagree: {shapes}; expected all bands at "
-            "the same VIS LR grid (0.10″/pix)."
-        )
-
-    lr_cube = np.stack([bands_data[n] for n in band_names], axis=-1)  # (H,W,4)
     _tick(len(band_names), "running model")
     _, sr_data, members = sr_from_model(model, lr_cube)
     lr_vis = lr_cube[..., 0]
@@ -217,8 +171,6 @@ def reconstruct_cutout_at(
     # strip it (and let silentfix handle the rest) so the writes don't
     # trip FITS verification.
     def _clean_hdr(hdr):
-        if hdr is None:
-            return fits.Header()
         h = hdr.copy()
         for kbad in ("EXTNAME", "XTENSION"):
             if kbad in h:
@@ -252,8 +204,7 @@ def reconstruct_cutout_at(
     # written one plane per band (NAXIS3), same convention as the
     # original_stack file.
     sr_fits_path = os.path.join(out_dir, "SR.fits")
-    sr_hdr = (_clean_hdr(scaled_wcs_header(vis_header, scale))
-              if vis_header is not None else fits.Header())
+    sr_hdr = _clean_hdr(scaled_wcs_header(vis_header, scale))
     sr_arr = np.asarray(sr_data, dtype=np.float32)
     sr_is_cube = sr_arr.ndim == 3
     if sr_is_cube:

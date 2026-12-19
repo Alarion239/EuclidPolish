@@ -245,6 +245,15 @@ def test_visualize_psf_reads_the_band_psf_file(tmp_path, monkeypatch):
                      os.path.join(str(tmp_path / "vis_psf"), "euclid_psf_Y_E.png")]
 
 
+def test_visualize_psf_explains_a_file_without_a_pixel_scale(tmp_path, monkeypatch, capsys):
+    name = Config.get_band("Y_E").psf_fits_filename
+    fits.PrimaryHDU(np.ones((15, 15), np.float32)).writeto(tmp_path / name)
+    Script(monkeypatch, selects=["custom", "Y_E"], inputs=[str(tmp_path)])
+    InteractiveCLI()._visualize_psf()
+    out = capsys.readouterr().out
+    assert "✗" in out and "pixel" in out.lower() and "scale" in out.lower()
+
+
 def _catalog(output_dir, ids):
     objects = [CatalogObject(ra=150.0 + i * 0.01, dec=2.0, id=i, magnitude=18.0)
                for i in ids]
@@ -309,11 +318,11 @@ def test_download_summary_lists_rejected_ids(tmp_path, monkeypatch, capsys):
         def download_cutouts(self, objects, output_dir, cfg, show_progress=True):
             return {"downloaded": 0, "valid": 0, "corrupted": 1, "failed": 0,
                     "rejected_ids": [7], "unmatched_ids": [],
-                    "invalid_coordinate_ids": [], "cutout_size": 64, "band": cfg.band}
+                    "invalid_coordinate_ids": [], "cutout_size": 64, "band": cfg.band, "error": "mosaic lookup failed: timeout"}
 
     class _Catalog:
         @staticmethod
-        def _unauthenticated():
+        def anonymous():
             return _Client()
     monkeypatch.setattr(cli_main, "EuclidCatalog", _Catalog)
     Script(monkeypatch, selects=[str(out)], checkboxes=[["VIS"]],
@@ -322,6 +331,7 @@ def test_download_summary_lists_rejected_ids(tmp_path, monkeypatch, capsys):
     text = capsys.readouterr().out
     assert ("VIS: rejected (failed download/validation or saturated core) "
             "star ids = [7]") in text
+    assert "VIS: not downloaded: mosaic lookup failed: timeout" in text
 
 
 # ---------------------------------------------------------------------------

@@ -207,14 +207,15 @@ def scan_cutouts(
     dict[int, list[tuple[float, float, int, str]]],
     list[tuple[int, int | None, str]],
 ]:
-    """Scan ``cutout_dir`` for ``star_<id>_<size>.fits`` and read each WCS centre.
+    """Scan ``cutout_dir`` for ``star_<id>_<size>.fits`` and read the sky position of each center.
 
     A single star can have multiple cutouts at different sizes
     (e.g. ``star_0042_256.fits`` and ``star_0042_512.fits``); all are returned.
 
     Returns ``(positions, corrupted)`` where
     ``positions = {id: [(ra, dec, size, path), ...]}`` and
-    ``corrupted = [(id, size_or_None, path), ...]``.
+    ``corrupted = [(id, size_or_None, path), ...]``. A file that cannot be read, or
+    has no celestial WCS, counts as corrupted.
     """
     validator = validator or FitsValidator()
     positions: dict[int, list[tuple[float, float, int, str]]] = {}
@@ -230,16 +231,11 @@ def scan_cutouts(
             continue
         star_id = int(m.group(1))
         size = int(m.group(2))
-        try:
-            header = validator.get_header(filepath)
-            if header and 'CRVAL1' in header and 'CRVAL2' in header:
-                positions.setdefault(star_id, []).append(
-                    (float(header['CRVAL1']), float(header['CRVAL2']), size, filepath))
-            else:
-                corrupted.append((star_id, size, filepath))
-        except (KeyError, OSError) as e:
+        center = validator.get_center(filepath)
+        if center is None:
             corrupted.append((star_id, size, filepath))
-            print(f"Warning: Could not read {filename}: {e}")
+        else:
+            positions.setdefault(star_id, []).append((*center, size, filepath))
 
     return positions, corrupted
 

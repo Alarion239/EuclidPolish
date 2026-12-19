@@ -36,8 +36,8 @@ import os
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-import matplotlib
 import numpy as np
+from matplotlib.figure import Figure
 
 from euclid_polish.config import Config
 
@@ -213,19 +213,15 @@ def gather_properties(work_dir: str, ids: list[str], key: str, *,
 # Plotting
 # ---------------------------------------------------------------------------
 
-def _fig_to_png(fig) -> bytes:
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+def _fig_to_png(fig: Figure) -> bytes:
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=120, bbox_inches="tight")
-    plt.close(fig)
     return buf.getvalue()
 
 
 def placeholder_png(message: str) -> bytes:
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    fig, ax = plt.subplots(figsize=(7, 2.2))
+    fig = Figure(figsize=(7, 2.2))
+    ax = fig.subplots()
     ax.text(0.5, 0.5, message, ha="center", va="center", fontsize=13, wrap=True)
     ax.axis("off")
     return _fig_to_png(fig)
@@ -288,8 +284,6 @@ def plot_histograms(props: dict[str, dict[str, float]]) -> bytes:
     """2×2 PNG: SFR / stellar mass / total mass / effective radius."""
     if not props:
         return placeholder_png("No galaxy properties to plot.")
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
 
     def col(name: str) -> np.ndarray:
         v = np.array([props[g].get(name, np.nan) for g in props], dtype=float)
@@ -301,7 +295,8 @@ def plot_histograms(props: dict[str, dict[str, float]]) -> bytes:
         ("m_halo",     "Total mass (bound)",   "log$_{10}$ M [M$_\\odot$]", True),
         ("reff",       "Effective radius",     "R$_{1/2,\\star}$ [kpc]", False),
     ]
-    fig, axes = plt.subplots(2, 2, figsize=(10, 7.5))
+    fig = Figure(figsize=(10, 7.5))
+    axes = fig.subplots(2, 2)
     for ax, (key, title, xlabel, logx) in zip(axes.ravel(), panels, strict=False):
         if key == "sfr":
             _plot_sfr_panel(ax, props, title, xlabel)

@@ -35,6 +35,7 @@ from euclid_polish.eval.battery.common import (
     target_fwhm,
     test_fields,
 )
+from euclid_polish.eval.grids import lr_on_sr_grid
 from euclid_polish.eval.jwst_tiles import nexus_entries
 from euclid_polish.photometry import electrons_to_ab_mag, uJy_to_ab_mag, uJy_to_electrons
 from euclid_polish.training.inference import scaled_wcs_header
@@ -82,8 +83,7 @@ def geometry(bt: Battery) -> dict[str, np.ndarray]:
             sr_wcs = WCS(scaled_wcs_header(header, 2)).celestial
             sx, sy = sr_wcs.world_to_pixel_values(ra[inside], dec[inside])
             xy_sr = np.stack([sx, sy], 1)
-            lr_sr = np.repeat(np.repeat(lr, 2, 0), 2, 1) / 4.0
-            measured += fc.measure(lr_sr, xy_sr, rows, target, scale=2)
+            measured += fc.measure(lr_on_sr_grid(lr, 2), xy_sr, rows, target, scale=2)
             tiles += [entry.id] * inside.size
             rows_out += [int(i) for i in inside]
             xs += list(sx)

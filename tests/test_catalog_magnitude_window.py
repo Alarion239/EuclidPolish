@@ -54,7 +54,7 @@ def _flux_for_mag(mag: float) -> float:
 
 
 def test_magnitude_min_emits_flux_upper_bound(captured_query):
-    cat = EuclidCatalog._unauthenticated()
+    cat = EuclidCatalog.anonymous()
     cat.query_bright_stars(10, magnitude_min=15.0)
     q = captured_query["query"]
     expected_flux_max = _flux_for_mag(15.0)
@@ -65,7 +65,7 @@ def test_magnitude_min_emits_flux_upper_bound(captured_query):
 
 
 def test_magnitude_min_and_limit_together(captured_query):
-    cat = EuclidCatalog._unauthenticated()
+    cat = EuclidCatalog.anonymous()
     cat.query_bright_stars(10, magnitude_min=15.0, magnitude_limit=21.0)
     q = captured_query["query"]
     # Lower bound must come from magnitude_limit=21 (faint-end cutoff).
@@ -83,7 +83,7 @@ def test_magnitude_min_and_limit_together(captured_query):
 
 
 def test_snr_min_emits_error_ratio_clause(captured_query):
-    cat = EuclidCatalog._unauthenticated()
+    cat = EuclidCatalog.anonymous()
     cat.query_bright_stars(10, snr_min=50)
     q = captured_query["query"]
     assert "fluxerr_vis_psf" in q
@@ -91,14 +91,14 @@ def test_snr_min_emits_error_ratio_clause(captured_query):
 
 
 def test_inverted_window_raises():
-    cat = EuclidCatalog._unauthenticated()
+    cat = EuclidCatalog.anonymous()
     # Bright cutoff >= faint cutoff → empty window.
     with pytest.raises(ValueError, match="magnitude_min must be < magnitude_limit"):
         cat.query_bright_stars(10, magnitude_min=22, magnitude_limit=20)
 
 
 def test_no_magnitude_min_omits_upper_bound(captured_query):
-    cat = EuclidCatalog._unauthenticated()
+    cat = EuclidCatalog.anonymous()
     cat.query_bright_stars(10)
     q = captured_query["query"]
     # No '< <number>' clause for flux_vis_psf when magnitude_min unset.
@@ -109,12 +109,12 @@ def test_unmasked_cut_on_by_default(captured_query):
     """Mask-free (``det_quality_flag = 0``) is the default — the clean point
     sources wanted for ePSF construction (no saturation/blending/bright-star
     masks)."""
-    cat = EuclidCatalog._unauthenticated()
+    cat = EuclidCatalog.anonymous()
     cat.query_bright_stars(10)
     assert re.search(r"det_quality_flag\s*=\s*0", captured_query["query"])
 
 
 def test_allow_masked_drops_the_cut(captured_query):
-    cat = EuclidCatalog._unauthenticated()
+    cat = EuclidCatalog.anonymous()
     cat.query_bright_stars(10, require_unmasked=False)
     assert "det_quality_flag" not in captured_query["query"]

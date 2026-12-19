@@ -24,7 +24,7 @@ from euclid_polish.image import Image
 from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.training.target_blur import blur_target_array
 from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import paths, sky_records
+from euclid_polish.web.helpers import sky_records
 from euclid_polish.web.routes import evaluation as evaluation_routes
 
 N = 64
@@ -66,7 +66,6 @@ def records(tmp_path, monkeypatch):
     """A hermetic records dir (the synced test split) and SR-cube dir."""
     rdir = tmp_path / "records"
     rdir.mkdir()
-    monkeypatch.setattr(paths, "_sky_records_local_dir", lambda: str(rdir))
     monkeypatch.setattr(evaluation_routes, "_sky_records_local_dir", lambda: str(rdir))
     monkeypatch.setattr(Config, "VIS_DIR", str(tmp_path / "vis"))
     monkeypatch.setattr(Config, "EVAL_RESULTS_DIR", str(tmp_path / "res"))
@@ -94,7 +93,7 @@ def test_the_starfull_sr_is_scored_against_the_starfull_hr_record(records):
     _write(records, "clean", "test", scene)          # the starless scene: not the target
     _write_sr("test", target)
 
-    data = power_spectrum.power_spectrum_summary_data("test")
+    data = power_spectrum.power_spectrum_summary_data("test", records_dir=str(records))
 
     assert data is not None and data["n_fields"] == 1
     # SR == the blurred starfull target → perfectly correlated, unit transfer.
@@ -110,7 +109,7 @@ def test_the_summary_needs_only_the_starfull_record(records):
     target = _with_stars(_scene(1))
     _write(records, "hr", "test", target)            # no clean_test at all
     _write_sr("test", target)
-    assert power_spectrum.power_spectrum_summary_data("test") is not None
+    assert power_spectrum.power_spectrum_summary_data("test", records_dir=str(records)) is not None
 
 
 def test_the_summary_records_its_target_and_its_fingerprint(records):
@@ -118,7 +117,7 @@ def test_the_summary_records_its_target_and_its_fingerprint(records):
     path = _write(records, "hr", "test", target)
     _write_sr("test", target)
 
-    data = power_spectrum.power_spectrum_summary_data("test")
+    data = power_spectrum.power_spectrum_summary_data("test", records_dir=str(records))
 
     assert data["target"] == {"kind": "hr", "records": "hr_test.tfrecord",
                               "fingerprint": sky_records.records_fingerprint(path)}
@@ -126,7 +125,7 @@ def test_the_summary_records_its_target_and_its_fingerprint(records):
     # a regenerated target record is a different measurement
     _write(records, "hr", "test", _with_stars(_scene(3)))
     os.utime(path, ns=(1, 1))
-    again = power_spectrum.power_spectrum_summary_data("test")
+    again = power_spectrum.power_spectrum_summary_data("test", records_dir=str(records))
     assert again["target"]["fingerprint"] != data["target"]["fingerprint"]
 
 
@@ -187,7 +186,7 @@ def test_a_stale_figure_is_re_measured_on_a_same_origin_get_only(client, records
     _cache({"subset": "test", "n_fields": 1, "bands": {}})       # stale (no target identity)
     renders: list[str] = []
 
-    def render(out_png, *, out_json=None):
+    def render(out_png, *, records_dir, out_json=None):
         renders.append(out_png)
         with open(out_png, "wb") as handle:
             handle.write(b"\x89PNG fresh")

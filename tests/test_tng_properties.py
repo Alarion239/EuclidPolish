@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
@@ -219,3 +220,18 @@ def test_render_histograms_for_ids_from_cache(tmp_path):
 
 def test_render_histograms_for_ids_no_ids_is_placeholder(tmp_path):
     assert P.render_histograms_for_ids(str(tmp_path), [], "")[:8] == _PNG_MAGIC
+
+
+def test_plotting_leaves_the_pyplot_state_and_backend_of_the_caller_alone():
+    plt.close("all")
+    backend = plt.get_backend()
+    plt.switch_backend("svg")
+    mine = plt.figure()
+    try:
+        P.plot_histograms({"1": {"sfr": 1.0, "mass_stars": 1e10, "m_halo": 1e12, "reff": 3.0}})
+        P.placeholder_png("nothing yet")
+        assert plt.get_backend().lower() == "svg"
+        assert plt.get_fignums() == [mine.number]
+    finally:
+        plt.close("all")
+        plt.switch_backend(backend)

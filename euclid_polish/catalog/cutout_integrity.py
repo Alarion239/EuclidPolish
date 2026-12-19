@@ -24,6 +24,7 @@ from astropy.io import fits
 
 from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.catalog.downloader import _FNAME_RE
+from euclid_polish.catalog.validator import FitsValidator
 from euclid_polish.config import Config
 
 
@@ -47,21 +48,6 @@ def cutout_openable(path: str) -> bool:
         return False
 
 
-def _radec_from_header(path: str):
-    """Recover ``(ra, dec)`` from a cutout's WCS reference (CRVAL1/2), the star
-    position the downloader centred on. ``(None, None)`` if unreadable."""
-    try:
-        with fits.open(path, memmap=False) as hdul:
-            h = cast(fits.PrimaryHDU, hdul[0]).header
-        ra = float(cast(Any, h["CRVAL1"]))
-        dec = float(cast(Any, h["CRVAL2"]))
-        if np.isfinite(ra) and np.isfinite(dec):
-            return ra, dec
-    except Exception:
-        pass
-    return None, None
-
-
 def rebuild_catalog_from_cutouts(
     output_dir: str,
     band_names: list[str] | None = None,
@@ -73,7 +59,7 @@ def rebuild_catalog_from_cutouts(
 
     Scans ``<output_dir>/cutouts/<band>/star_<id>_<size>.fits`` and **adds any
     star id present on disk but missing from the catalog** — recovering its sky
-    position from the FITS WCS (``CRVAL1/2``); magnitude/PSF flux are not stored
+    position, the image center, from the FITS WCS; magnitude/PSF flux are not stored
     in the cutouts, so they come back NaN (re-queryable later). Existing rows
     keep their metadata. It then re-derives every per-``(band,size)`` validity
     flag via :func:`validate_all_cutouts` and persists (atomically).
@@ -97,14 +83,13 @@ def rebuild_catalog_from_cutouts(
     on_disk = sorted(id_to_path)
     missing = [sid for sid in on_disk if sid not in by_id]
     no_radec = 0
+    validator = FitsValidator()
     for sid in missing:
-        ra, dec = _radec_from_header(id_to_path[sid])
-        if ra is None:
+        center = validator.get_center(id_to_path[sid])
+        if center is None:
             no_radec += 1
-        objects.append(CatalogObject(
-            ra=ra if ra is not None else float("nan"),
-            dec=dec if dec is not None else float("nan"),
-            id=sid, magnitude=float("nan")))
+            center = (float("nan"), float("nan"))
+        objects.append(CatalogObject(ra=center[0], dec=center[1], id=sid, magnitude=float("nan")))
 
     summary: dict[str, Any] = {
         "ids_on_disk":        len(on_disk),

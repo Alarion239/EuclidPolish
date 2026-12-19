@@ -28,9 +28,8 @@ from euclid_polish.eval.catalog_runner import (
     enforce_object_sizes,
     identity_for,
     record_model_identity,
-    remove_model_outputs,
 )
-from euclid_polish.eval.disagreement import write_disagreement_cubes
+from euclid_polish.eval.disagreement import remove_model_outputs, write_disagreement_cubes
 from euclid_polish.eval.ensemble_cube_cache import (
     cached_member_labels,
     load_cached_member_stack,

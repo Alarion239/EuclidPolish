@@ -132,6 +132,31 @@ class FitsWCS:
         wcs = WCS(self.to_header())
         return wcs if wcs.has_celestial else None
 
+    def center(self, shape: tuple[int, int]) -> tuple[float, float] | None:
+        """Sky position of the middle of an image.
+
+        ``CRVAL`` is the position of the reference pixel, which can lie far outside
+        a cutout: the Euclid archive may keep the center of the whole mosaic tile.
+
+        Parameters
+        ----------
+        shape : tuple of int
+            ``(H, W)`` of the image.
+
+        Returns
+        -------
+        tuple of float, or None
+            ``(ra, dec)`` in degrees, or ``None`` when the cards describe no sky
+            projection or the center does not project.
+        """
+        wcs = self.to_wcs()
+        if wcs is None:
+            return None
+        height, width = shape
+        ra, dec = (float(value) for value in wcs.celestial.pixel_to_world_values(
+            (width - 1) / 2.0, (height - 1) / 2.0))
+        return (ra, dec) if math.isfinite(ra) and math.isfinite(dec) else None
+
     def pixel_scale_arcsec(self) -> float | None:
         """Pixel side in arcsec, or ``None`` when the cards do not give one.
 

@@ -149,10 +149,10 @@ def test_studies_read_label_keyed_test_and_blackout_cubes(tmp_path, monkeypatch)
     migrate_positional_bucket(str(env["blackout"]), ecc.BLACKOUT_INDEX,
                               adopt=member_fingerprints(str(env["base"]), STUDY_LABELS))
     assert not list(env["cubes"].glob("member[0-9]*_*.npy"))
-    fields = {f["fid"]: f for f in candidates.candidates(False)["fields"]}
+    fields = {f["fid"]: f for f in candidates.candidates(False, connected=False)["fields"]}
     assert fields["test-00001"]["available"] and fields["blackout-00002"]["available"]
     os.remove(member_cube_path(str(env["cubes"]), STUDY_LABELS[2], 1))
-    fields = {f["fid"]: f for f in candidates.candidates(False)["fields"]}
+    fields = {f["fid"]: f for f in candidates.candidates(False, connected=False)["fields"]}
     assert not fields["test-00001"]["available"]
     assert "member(s) 03" in fields["test-00001"]["reason"]
 
@@ -185,13 +185,13 @@ def test_studies_judge_label_keyed_blackout_cubes_by_their_fingerprints(tmp_path
     past = time.time() - 10 * 86400
     for path in env["blackout"].glob("member_*.npy"):
         os.utime(path, (past, past))
-    fields = {f["fid"]: f for f in candidates.candidates(False)["fields"]}
+    fields = {f["fid"]: f for f in candidates.candidates(False, connected=False)["fields"]}
     assert fields["blackout-00002"]["available"], fields["blackout-00002"]["reason"]
 
     _continue_study_member(env["base"], 2, step=6)
     # Re-evaluated since: the test cubes are current again, the blackouts not.
     write_eval_summary(env["regime"], env["base"], STUDY_LABELS)
-    fields = {f["fid"]: f for f in candidates.candidates(False)["fields"]}
+    fields = {f["fid"]: f for f in candidates.candidates(False, connected=False)["fields"]}
     assert fields["test-00002"]["available"], fields["test-00002"]["reason"]
     reason = fields["blackout-00002"]["reason"]
     assert not fields["blackout-00002"]["available"]

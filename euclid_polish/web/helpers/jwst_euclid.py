@@ -50,6 +50,7 @@ from euclid_polish.catalog.jwst_overlap import mast_rows_for_scope as _mast_rows
 from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.config import Config
 from euclid_polish.ensemble import member_fingerprint
+from euclid_polish.image.wcs import angular_separation_arcsec
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io import fits_plane
 from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
@@ -398,15 +399,6 @@ def find_overlap_row(archive: str, tile_index: str, observation_id: str) -> dict
     )
 
 
-def _angular_separation_arcsec(a: tuple[float, float], b: tuple[float, float]) -> float:
-    """Small-angle separation, sufficient for grouping duplicate pointings."""
-    ra0, dec0 = a
-    ra1, dec1 = b
-    return math.hypot(
-        (ra0 - ra1) * math.cos(math.radians((dec0 + dec1) / 2.0)), dec0 - dec1,
-    ) * 3600.0
-
-
 def _location_components(rows: list[dict[str, Any]], link_arcsec: float = 1.0) -> list[list[int]]:
     """Connected components of duplicate JWST position rows within one arcsec."""
     parents = list(range(len(rows)))
@@ -431,9 +423,7 @@ def _location_components(rows: list[dict[str, Any]], link_arcsec: float = 1.0) -
             other_ra, other_dec = other
             if other_ra is None or other_dec is None:
                 continue
-            if _angular_separation_arcsec(
-                (coordinate_ra, coordinate_dec), (other_ra, other_dec),
-            ) <= link_arcsec:
+            if angular_separation_arcsec(coordinate_ra, coordinate_dec, other_ra, other_dec) <= link_arcsec:
                 join(index, other_index)
     grouped: dict[int, list[int]] = {}
     for index in range(len(rows)):

@@ -80,7 +80,7 @@ def test_query_bright_stars_returns_objects(monkeypatch):
             {"right_ascension": 11.0, "declination": -4.0,
              "flux_vis_psf": 300.0, "fluxerr_vis_psf": 4.0}]
     monkeypatch.setattr("euclid_polish.catalog.client.Euclid", _FakeEuclid(rows))
-    cat = EuclidCatalog._unauthenticated()
+    cat = EuclidCatalog.anonymous()
     objs = cat.query_bright_stars(5)
     assert len(objs) == 2
     assert all(isinstance(o, CatalogObject) and o.kind == "star" for o in objs)
@@ -91,7 +91,7 @@ def test_query_galaxies_returns_objects(monkeypatch):
     rows = [{"object_id": 7, "right_ascension": 10.0, "declination": -5.0,
              "segmentation_area": 200.0, "flux_vis_psf": 5000.0}]
     monkeypatch.setattr("euclid_polish.catalog.client.Euclid", _FakeEuclid(rows))
-    cat = EuclidCatalog._unauthenticated()
+    cat = EuclidCatalog.anonymous()
     objs = cat.query_galaxies(10.0, -5.0, 0.05)
     assert len(objs) == 1 and objs[0].kind == "galaxy"
 

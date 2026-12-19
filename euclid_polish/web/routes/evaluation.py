@@ -571,7 +571,8 @@ def register(app):
         if ((fresh or not os.path.isfile(out_png)
              or (is_same_origin_request() and not _aps_cache_current(run_dir)))
                 and power_spectrum.render_power_spectrum_summary(
-                    out_png, out_json=os.path.join(run_dir, _APS_JSON)) is None):
+                    out_png, records_dir=_sky_records_local_dir(),
+                    out_json=os.path.join(run_dir, _APS_JSON)) is None):
             abort(404, description="needs the synced synthetic records (Synthetic › Records) and "
                                    "their generated SR (Models › Images: Generate SR over "
                                    "local records…)")

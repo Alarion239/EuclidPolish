@@ -9,7 +9,6 @@ import os
 import numpy as np
 
 from euclid_polish.studies import candidates
-from euclid_polish.web import remote
 from euclid_polish.web.helpers import experiments, model_catalog, real_tiles
 from tests import _real_fixtures as rf
 from tests._studies_fixtures import LABELS, make_env
@@ -30,8 +29,7 @@ def _by_fid(payload):
 
 def test_candidates_summarise_the_ensemble_and_list_fields(tmp_path, monkeypatch):
     env = make_env(tmp_path, monkeypatch)
-    monkeypatch.setattr(remote.STATE, "ssh", None)
-    payload = candidates.candidates(False)
+    payload = candidates.candidates(False, connected=False)
     ens = payload["ensemble"]
     assert ens["n_members"] == 3 and ens["members"] == LABELS
     assert ens["gate"]["available"] and ens["gate"]["name"] == "spatial_gate_p2"
@@ -41,6 +39,8 @@ def test_candidates_summarise_the_ensemble_and_list_fields(tmp_path, monkeypatch
     assert payload["can_freeze"] is True and payload["max_fields"] == 10
     assert ens["numbers_bytes"] > 0
     assert payload["fasrc_connected"] is False and "FASRC" in payload["fields_note"]
+    online = candidates.candidates(False, connected=True)
+    assert online["fasrc_connected"] is True and online["fields_note"] is None
     fields = _by_fid(payload)
     assert [fid for fid in fields if fid.startswith("test-")] == [
         "test-00000", "test-00001", "test-00002"]
@@ -53,8 +53,7 @@ def test_candidates_summarise_the_ensemble_and_list_fields(tmp_path, monkeypatch
 
 def test_missing_compare_report_points_at_the_combiner_tab(tmp_path, monkeypatch):
     make_env(tmp_path, monkeypatch)
-    monkeypatch.setattr(remote.STATE, "ssh", None)
-    blocks = {b["id"]: b for b in candidates.candidates(False)["ensemble"]["blocks"]}
+    blocks = {b["id"]: b for b in candidates.candidates(False, connected=False)["ensemble"]["blocks"]}
     detail = blocks["compare"]["detail"]
     # The tab is labelled "Combiner" (nav.ts), not "Combiners".
     assert "Models › Combiner)" in detail
@@ -64,14 +63,14 @@ def test_missing_compare_report_points_at_the_combiner_tab(tmp_path, monkeypatch
 def test_candidates_are_read_only(tmp_path, monkeypatch):
     make_env(tmp_path, monkeypatch)
     before = _snapshot(tmp_path)
-    candidates.candidates(False)
+    candidates.candidates(False, connected=False)
     assert _snapshot(tmp_path) == before
 
 
 def test_stale_cubes_block_the_freeze_with_the_reason(tmp_path, monkeypatch):
     env = make_env(tmp_path, monkeypatch, labels=LABELS[:2])
     # A third member joined after the evaluation.
-    payload = candidates.candidates(False)
+    payload = candidates.candidates(False, connected=False)
     blocks = {b["id"]: b for b in payload["ensemble"]["blocks"]}
     assert blocks["test_cubes"]["state"] == "stale"
     assert "predates members 03" in blocks["test_cubes"]["detail"]
@@ -84,12 +83,12 @@ def test_stale_cubes_block_the_freeze_with_the_reason(tmp_path, monkeypatch):
 
 def test_blackout_fields_need_every_member(tmp_path, monkeypatch):
     make_env(tmp_path, monkeypatch, blackout_labels=LABELS[:2])
-    fields = _by_fid(candidates.candidates(False))
+    fields = _by_fid(candidates.candidates(False, connected=False))
     assert not fields["blackout-00000"]["available"]
     assert "member(s) 03" in fields["blackout-00000"]["reason"]
     # A member file missing from one natural test field disables that field only.
     os.remove(tmp_path / "vis/ensemble/starfull/cubes/member2_00001.npy")
-    fields = _by_fid(candidates.candidates(False))
+    fields = _by_fid(candidates.candidates(False, connected=False))
     assert fields["test-00000"]["available"] and not fields["test-00001"]["available"]
     assert "member(s) 03" in fields["test-00001"]["reason"]
 
@@ -111,20 +110,20 @@ def test_real_tiles_need_cached_sr_for_every_member(tmp_path, monkeypatch):
     for label in LABELS[:2]:
         cache.get(label)
     fid = f"real-poster-{entry.id}"
-    field = _by_fid(candidates.candidates(False))[fid]
+    field = _by_fid(candidates.candidates(False, connected=False))[fid]
     assert not field["available"] and "member(s) 03" in field["reason"]
     cache.get(LABELS[2])
-    field = _by_fid(candidates.candidates(False))[fid]
+    field = _by_fid(candidates.candidates(False, connected=False))[fid]
     assert field["available"] and field["kind"] == "real" and field["bytes"] > 0
     # A retrained member invalidates its cached SR.
     fps[LABELS[0]] = "ckpt-9:1:1"
-    field = _by_fid(candidates.candidates(False))[fid]
+    field = _by_fid(candidates.candidates(False, connected=False))[fid]
     assert not field["available"] and "member(s) 01" in field["reason"]
 
 
 def test_real_tiles_are_starfull_only(tmp_path, monkeypatch):
     make_env(tmp_path, monkeypatch)
-    payload = candidates.candidates(True)
+    payload = candidates.candidates(True, connected=False)
     assert not [f for f in payload["fields"] if f["kind"] == "real"]
     assert payload["regime"] == "starless"
 
@@ -162,7 +161,7 @@ def test_ensemble_snapshot_counts_matching_experiments(tmp_path, monkeypatch):
     (root / "20260926-180342-aaaaaa.json").write_text(json.dumps({
         "id": "20260926-180342-aaaaaa", "fingerprints": {"mean": "old"}, "tiles": [],
         "models": ["mean"], "summary": {}}))
-    blocks = {b["id"]: b for b in candidates.candidates(False)["ensemble"]["blocks"]}
+    blocks = {b["id"]: b for b in candidates.candidates(False, connected=False)["ensemble"]["blocks"]}
     assert blocks["real"]["state"] == "current" and "1 " in blocks["real"]["detail"]
 
 
@@ -185,22 +184,22 @@ def test_a_universal_spec_alone_never_qualifies_an_experiment(tmp_path, monkeypa
     matched = candidates.matching_experiments(False)
     assert [r["id"] for r in matched] == ["20260928-000000-bbbbbb"]
     assert matched[0]["matching_specs"] == ["mean", "universal:member_211"]
-    blocks = {b["id"]: b for b in candidates.candidates(False)["ensemble"]["blocks"]}
+    blocks = {b["id"]: b for b in candidates.candidates(False, connected=False)["ensemble"]["blocks"]}
     assert blocks["real"]["detail"].startswith("1 Sky › Compare run(s)")
 
 
 def test_fields_whose_core_cannot_be_fetched_are_refused(tmp_path, monkeypatch):
     make_env(tmp_path, monkeypatch)
-    before = _by_fid(candidates.candidates(False))["test-00000"]
+    before = _by_fid(candidates.candidates(False, connected=False))["test-00000"]
     assert before["bytes_upper_bound"] is True
     assert before["core_bytes"] < before["bytes"]
     assert before["largest_product_bytes"] <= before["core_bytes"]
     # The whole field may exceed the cache: only the core set must fit.
     monkeypatch.setattr(candidates, "FIELD_CACHE_BUDGET_BYTES", before["core_bytes"])
-    field = _by_fid(candidates.candidates(False))["test-00000"]
+    field = _by_fid(candidates.candidates(False, connected=False))["test-00000"]
     assert field["available"] and field["bytes"] > candidates.FIELD_CACHE_BUDGET_BYTES
     monkeypatch.setattr(candidates, "FIELD_CACHE_BUDGET_BYTES", before["core_bytes"] - 1)
-    field = _by_fid(candidates.candidates(False))["test-00000"]
+    field = _by_fid(candidates.candidates(False, connected=False))["test-00000"]
     assert not field["available"] and "too large to fetch back" in field["reason"]
 
 
@@ -213,7 +212,7 @@ def test_a_retrained_member_makes_the_cubes_stale(tmp_path, monkeypatch):
     member = env["base"] / "member_01"
     (member / "checkpoint").write_text('model_checkpoint_path: "ckpt-9"\n')
     (member / "ckpt-9.index").write_bytes(b"retrained")
-    payload = candidates.candidates(False)
+    payload = candidates.candidates(False, connected=False)
     block = _blocks(payload)["test_cubes"]
     assert block["state"] == "stale"
     assert "member 01's checkpoint changed since the evaluation" in block["detail"].lower()
@@ -224,7 +223,7 @@ def test_a_refitted_gate_makes_the_cubes_stale(tmp_path, monkeypatch):
     env = make_env(tmp_path, monkeypatch)
     npz = env["regime"] / "spatial_gate_combiner" / "combiner.npz"
     npz.write_bytes(npz.read_bytes() + b"refit")
-    block = _blocks(candidates.candidates(False))["test_cubes"]
+    block = _blocks(candidates.candidates(False, connected=False))["test_cubes"]
     assert block["state"] == "stale"
     assert "the production gate changed since the evaluation" in block["detail"].lower()
 
@@ -233,7 +232,7 @@ def test_an_evaluation_without_fingerprints_is_stale(tmp_path, monkeypatch):
     env = make_env(tmp_path, monkeypatch)
     (env["regime"] / "eval_summary.json").write_text(json.dumps({
         "member_labels": LABELS, "eval_identity": {"records_fp": "fp"}}))
-    block = _blocks(candidates.candidates(False))["test_cubes"]
+    block = _blocks(candidates.candidates(False, connected=False))["test_cubes"]
     assert block["state"] == "stale" and "checkpoint fingerprints" in block["detail"].lower()
 
 
@@ -245,7 +244,7 @@ def test_a_member_newer_than_its_blackout_cube_disables_the_field(tmp_path, monk
     # keeps a pulled checkpoint's FASRC mtime, so its ctime — the pull — counts.)
     past = os.stat(index).st_ctime - 3600
     os.utime(cube, (past, past))
-    fields = _by_fid(candidates.candidates(False))
+    fields = _by_fid(candidates.candidates(False, connected=False))
     assert fields["test-00002"]["available"]
     assert not fields["blackout-00002"]["available"]
     reason = fields["blackout-00002"]["reason"]

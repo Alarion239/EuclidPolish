@@ -44,7 +44,7 @@ def cached_spectrum(tmp_path, monkeypatch):
         handle.write(b"\x89PNG cached")
     renders: list[str] = []
 
-    def render(out_png, *, out_json=None):
+    def render(out_png, *, records_dir, out_json=None):
         renders.append(out_png)
         with open(out_png, "wb") as handle:
             handle.write(b"\x89PNG fresh")

@@ -35,7 +35,7 @@ def _seed_all_failed(tmp_path, n):
         o.set_download_failed(_SIZE, band="VIS")
         objects.append(o)
     CatalogObject.write(objects, os.path.join(output_dir, Config.CATALOG_FILE))
-    return output_dir, objects, EuclidCatalog._unauthenticated()
+    return output_dir, objects, EuclidCatalog.anonymous()
 
 
 def _cfg():
@@ -109,7 +109,7 @@ def test_nonfinite_coordinates_are_skipped_without_aborting_band(tmp_path):
     ]
     catalog_path = os.path.join(output_dir, Config.CATALOG_FILE)
     CatalogObject.write(objects, catalog_path)
-    cat = EuclidCatalog._unauthenticated()
+    cat = EuclidCatalog.anonymous()
 
     seen_ids = []
 
@@ -134,7 +134,7 @@ def test_missing_id_is_skipped_and_marked_failed(tmp_path):
     missing_id = CatalogObject(ra=150.0, dec=2.0, id=None, magnitude=18.0)
     catalog_path = os.path.join(output_dir, Config.CATALOG_FILE)
     CatalogObject.write([missing_id], catalog_path)
-    cat = EuclidCatalog._unauthenticated()
+    cat = EuclidCatalog.anonymous()
 
     seen = []
 

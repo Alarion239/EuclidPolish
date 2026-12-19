@@ -54,7 +54,6 @@ from euclid_polish.image.records import records_fingerprint
 from euclid_polish.image.tfio import read_images, tfrecord_path
 from euclid_polish.io import atomic
 from euclid_polish.training.target_blur import blur_target_array
-from euclid_polish.web.helpers import paths
 
 #: per-band line colours (blue→red, roughly by pivot wavelength)
 BAND_COLORS: dict[str, str] = {
@@ -908,7 +907,7 @@ def _finite_list(values) -> list[float | None]:
 
 
 def power_spectrum_summary_data(subset: str | None = None, *,
-                                records_dir: str | None = None) -> dict | None:
+                                records_dir: str) -> dict | None:
     """The per-band HR-vs-SR angular power spectrum as JSON-ready curves.
 
     Per band and space (``linear`` electrons, ``asinh``): the angular scale
@@ -919,12 +918,9 @@ def power_spectrum_summary_data(subset: str | None = None, *,
     generated SR cube, paired by record index). ``target`` names that record
     and its content fingerprint (``image.records.records_fingerprint``), so a
     cached measurement can tell when the record it was scored against has
-    changed. ``records_dir`` is the folder of the records (default: the
-    console's synced copy). ``None`` when the records aren't synced or no SR
+    changed. ``records_dir`` is the folder of the records. ``None`` when the records aren't synced or no SR
     has been generated yet.
     """
-    if records_dir is None:
-        records_dir = paths._sky_records_local_dir()
     # Default to the held-out test split (else validate) when not specified.
     if subset is None:
         subset = eval_subset(records_dir)
@@ -1087,16 +1083,14 @@ def render_power_spectrum_figure(out_png: str, data: dict) -> str:
 
 
 def render_power_spectrum_summary(
-    out_png: str, subset: str | None = None, *, out_json: str | None = None,
-    records_dir: str | None = None,
+    out_png: str, subset: str | None = None, *, records_dir: str, out_json: str | None = None,
 ) -> str | None:
     """Measure the per-band HR-vs-SR angular power spectrum and draw it →
     ``out_png`` (plus the curves as JSON → ``out_json`` when given, the
-    console's interactive plot), from the records in ``records_dir``
-    (default: the console's synced copy). Returns the PNG path, or ``None`` when the
-    records aren't synced or no SR has been generated yet."""
-    data = (power_spectrum_summary_data(subset) if records_dir is None
-            else power_spectrum_summary_data(subset, records_dir=records_dir))
+    console's interactive plot), from the records in ``records_dir``.
+    Returns the PNG path, or ``None`` when the records aren't synced or no
+    SR has been generated yet."""
+    data = power_spectrum_summary_data(subset, records_dir=records_dir)
     if data is None:
         return None
     if out_json:
