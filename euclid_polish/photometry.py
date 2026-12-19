@@ -35,11 +35,8 @@ Supported conversions (and their exact provenance):
     (``BUNIT = MJy/sr``); intensive quantity × pixel solid angle → µJy →
     electrons.
 
-Import discipline: this module depends on ``config`` and ``numpy`` ONLY — no
-astroquery, no TF — so cluster scripts and generators can import it without
-side effects. (It lived at ``catalog/photometry.py`` until 2026-07-05, where
-importing it dragged in the astroquery-backed archive client via the package
-``__init__`` — which is why stray inline copies of these formulas existed.)
+This module imports ``config`` and ``numpy`` only (no astroquery, no TF), so
+cluster scripts and generators can import it without side effects.
 
 The client-side viewer (``frontend/src/viewer/color.ts``) necessarily mirrors the
 display math in JS; it consumes the constants served by

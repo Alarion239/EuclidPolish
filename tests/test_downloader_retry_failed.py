@@ -1,11 +1,9 @@
 """``download_failed`` flags: honest reporting + ``--retry-failed`` recovery.
 
-A transient TAP/session error during mosaic resolution flags *every* pending
-star ``download_failed``. Those stars are then skipped on later runs (correct,
-unless the failure was transient) — but the early-return used to omit the
-``failed`` count, so a band where ~everything was flagged reported
-``downloaded=0, failed=0`` and looked "done". ``retry_failed`` clears the flags
-so the stars are re-attempted.
+A star outside every mosaic tile is flagged ``download_failed`` and skipped on
+later runs, and the early return must report how many are. ``retry_failed``
+clears the flags so the stars are re-attempted. A tile query that fails says
+nothing about coverage, so it must not change any flag.
 """
 
 from __future__ import annotations
@@ -14,7 +12,10 @@ import os
 from unittest.mock import patch
 
 import numpy as np
+import pytest
+from astropy.table import Table
 
+from euclid_polish.catalog import ArchiveError, downloader
 from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.catalog.client import EuclidCatalog
 from euclid_polish.catalog.downloader import DownloadConfig
@@ -148,3 +149,39 @@ def test_missing_id_is_skipped_and_marked_failed(tmp_path):
     assert seen == []
     assert result["failed"] == 1
     assert missing_id.is_download_failed(_SIZE, band="VIS")
+
+
+def _fresh_catalog(tmp_path, n=3):
+    objects = [CatalogObject(ra=150.0 + i * 1e-3, dec=2.0, id=i, magnitude=18.0) for i in range(n)]
+    return str(tmp_path), objects, EuclidCatalog.anonymous()
+
+
+@pytest.mark.parametrize("retry_failed", [False, True])
+def test_failed_archive_query_changes_no_flag(tmp_path, monkeypatch, retry_failed):
+    output_dir, objects, cat = _fresh_catalog(tmp_path)
+    objects[0].set_download_failed(_SIZE, band="VIS")
+    objects.append(CatalogObject(ra=np.nan, dec=2.0, id=9))
+    monkeypatch.setattr(downloader, "query_mosaic_tiles", lambda *a, **k: (None, "session expired"))
+
+    result = cat.download_cutouts(objects, output_dir, _cfg(), show_progress=False,
+                                  retry_failed=retry_failed)
+
+    assert "session expired" in result["error"]
+    assert result["downloaded"] == 0 and result["failed"] == 1
+    for catalog in (objects, CatalogObject.read(os.path.join(output_dir, Config.CATALOG_FILE))):
+        assert [o.is_download_failed(_SIZE, band="VIS") for o in catalog] == [True, False, False, False]
+
+
+def test_uncovered_star_is_still_marked_failed(tmp_path, monkeypatch):
+    output_dir, objects, cat = _fresh_catalog(tmp_path, n=1)
+    far_tile = Table({"file_path": ["/p"], "file_name": ["f"], "tile_index": [1], "ra": [20.0], "dec": [2.0]})
+    monkeypatch.setattr(downloader, "query_mosaic_tiles", lambda *a, **k: (far_tile, ""))
+    result = cat.download_cutouts(objects, output_dir, _cfg(), show_progress=False)
+    assert "error" not in result and result["unmatched_ids"] == [0]
+    assert objects[0].is_download_failed(_SIZE, band="VIS")
+
+
+def test_resolve_mosaics_raises_when_the_query_fails(monkeypatch):
+    monkeypatch.setattr(downloader, "query_mosaic_tiles", lambda *a, **k: (None, "TAP down"))
+    with pytest.raises(ArchiveError, match="TAP down"):
+        downloader.resolve_mosaics([CatalogObject(ra=1.0, dec=2.0, id=0)], _cfg())

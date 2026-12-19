@@ -15,7 +15,7 @@ from euclid_polish.cli.inference_ops import (
 )
 from euclid_polish.config import Config
 from euclid_polish.eval.ensemble_infer import PRODUCTION_COMBINER_KIND, EvalEnsemble
-from euclid_polish.image import Image, Role
+from euclid_polish.image import FitsWCS, Image, Role
 from euclid_polish.provenance.records import Stamp
 from euclid_polish.provenance.store import ProvStore
 
@@ -73,6 +73,26 @@ def test_production_sr_applies_the_combiner(tmp_path):
     assert float(sr.data.mean()) == pytest.approx(7.0)      # the gate, not the 50 e⁻ mean
     assert sr.pixel_scale_arcsec == Config.DEFAULT_PIXEL_SCALE
     assert sr.stamp is not None and sr.stamp.parents == (lr.stamp.id,)
+
+
+def test_production_sr_keeps_the_sky_position_and_blanks_enter_as_zero(tmp_path):
+    seen = []
+
+    class _Recording(_Members):
+        def member_arrays(self, lr, *a, **k):
+            seen.append(np.array(lr))
+            return super().member_arrays(lr, *a, **k)
+
+    lr = _lr_img()
+    lr.data[1, 1] = np.nan
+    lr.fits_wcs = FitsWCS(crpix1=2.5, crpix2=2.5, crval1=10.0, crval2=5.0, cdelt1=-0.1 / 3600,
+                          cdelt2=0.1 / 3600, ctype1="RA---TAN", ctype2="DEC--TAN")
+    sr = production_sr(EvalEnsemble(_Recording(), _Gate(), PRODUCTION_COMBINER_KIND), lr,
+                       store=ProvStore(str(tmp_path / "prov")))
+    assert np.isfinite(seen[0]).all() and np.isnan(lr.data).any()
+    assert sr.fits_wcs.pixel_scale_arcsec() == pytest.approx(0.05)
+    np.testing.assert_allclose(sr.wcs.calc_footprint(center=False),
+                               lr.wcs.calc_footprint(center=False), atol=1e-9)
 
 
 def test_reconstruct_and_render_writes_pngs(tmp_path):

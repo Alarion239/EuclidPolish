@@ -21,15 +21,14 @@ import tempfile
 import threading
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, cast
+from typing import Any
 
-import numpy as np
-from astropy.io import fits as _fits
 from astroquery.esa.euclid import Euclid
 from tqdm import tqdm
 
 from euclid_polish.catalog.catalog_object import CatalogObject, _finite_float
 from euclid_polish.catalog.downloader import (
+    ArchiveError,
     DownloadConfig,
     core_is_saturated,
     download_one_cutout,
@@ -40,13 +39,9 @@ from euclid_polish.catalog.downloader import (
 )
 from euclid_polish.catalog.validator import FitsValidator
 from euclid_polish.config import Config
-from euclid_polish.image import FitsWCS, Image, Role
-from euclid_polish.photometry import (
-    ab_mag_to_uJy,
-    adu_per_s_to_electrons_factor,
-    header_magzero,
-    uJy_to_ab_mag,
-)
+from euclid_polish.image import Image
+from euclid_polish.image.euclid import read_euclid_cutouts
+from euclid_polish.photometry import ab_mag_to_uJy, uJy_to_ab_mag
 from euclid_polish.provenance.defaults import mint_id
 from euclid_polish.provenance.records import Stamp
 
@@ -130,9 +125,19 @@ class EuclidCatalog:
             return False
 
     @classmethod
-    def _unauthenticated(cls) -> EuclidCatalog:
-        """A client that skipped the network login — tests / offline only."""
+    def anonymous(cls) -> EuclidCatalog:
+        """A client that does not log in.
+
+        It needs no credentials. Requests go out with whatever session the
+        process already has, so only public data is sure to be reachable, and
+        :meth:`relogin` does nothing.
+        """
         return cls(_skip_login=True)
+
+    @classmethod
+    def _unauthenticated(cls) -> EuclidCatalog:
+        """Alias of :meth:`anonymous`."""
+        return cls.anonymous()
 
     # ------------------------------------------------------------------
     # Queries → CatalogObject lists
@@ -264,62 +269,43 @@ class EuclidCatalog:
         *, bands: Sequence[str] = Config.LR_INPUT_BAND_NAMES,
         store=None,
     ) -> Image:
-        """Download a 4-band electron-unit :class:`~euclid_polish.image.Image` at ``(ra, dec)``.
-
-        Fetches each band, converts ADU s⁻¹ → electrons via the per-band
-        ``MAGZERO`` header keyword, stacks to ``(H, W, len(bands))`` and tags
-        the result ``role='real'`` with a freshly minted provenance stamp.
-        The VIS band WCS is stored on the returned ``Image.fits_wcs`` so callers
-        can build a scaled SR header via
-        :func:`~euclid_polish.training.inference.scaled_wcs_header`.
-        Pass the authenticated :class:`EuclidCatalog` instance from the calling
-        context rather than constructing a new one here.
+        """Download a cutout at one position, one plane per band, in electrons.
 
         Parameters
         ----------
         ra, dec : float
             ICRS coordinates in degrees.
         size : int
-            Cutout side in VIS pixels (0.10″/pix reference grid).
+            Cutout side in VIS pixels of 0.10 arcsec.
         bands : sequence of str
             Band names (default ``Config.LR_INPUT_BAND_NAMES``).
         store : ProvStore, optional
-            Provenance store; defaults to ``default_store()`` (guarded).
+            Provenance store that mints the id; defaults to ``default_store()``.
+
+        Returns
+        -------
+        Image, shape (H, W, len(bands)), electrons over the stack
+            Role ``REAL``, stamped, with the WCS of the cutouts
+            (see :func:`~euclid_polish.image.euclid.read_euclid_cutouts`).
+
+        Raises
+        ------
+        ArchiveError
+            If a band cannot be downloaded.
         """
-        planes: list[np.ndarray] = []
-        vis_wcs: FitsWCS | None = None
-        for band_name in bands:
-            band = Config.get_band(band_name)
-            with tempfile.NamedTemporaryFile(suffix=".fits", delete=False) as tf:
-                tmp_path = tf.name
-            try:
+        with tempfile.TemporaryDirectory() as folder:
+            files = {name: os.path.join(folder, f"{name}.fits") for name in bands}
+            for band_name, path in files.items():
                 ok, err = fetch_cutout_at(
                     ra=ra, dec=dec, band_name=band_name,
-                    output_file=tmp_path, cutout_size_vis_pixels=size,
+                    output_file=path, cutout_size_vis_pixels=size,
                 )
                 if not ok:
-                    raise RuntimeError(
+                    raise ArchiveError(
                         f"EuclidCatalog.fetch: band {band_name} failed: {err}")
-                with _fits.open(tmp_path) as hdul:
-                    primary = cast(_fits.PrimaryHDU, hdul[0])
-                    if primary.data is None:
-                        raise OSError(f"FITS cutout has no image data: {tmp_path}")
-                    arr = np.asarray(primary.data, dtype=np.float32)
-                    magzero = header_magzero(
-                        primary.header, source=f"{band_name} cutout")
-                    if band_name == "VIS":
-                        vis_wcs = FitsWCS.from_header(primary.header)
-                factor = np.float32(adu_per_s_to_electrons_factor(magzero, band))
-                planes.append((arr * factor).astype(np.float32))
-            finally:
-                with contextlib.suppress(OSError):
-                    os.unlink(tmp_path)
-        data = np.stack(planes, axis=-1)
-        return Image(
-            data=data, pixel_scale_arcsec=Config.VIS_PIXEL_SCALE_ARCSEC,
-            band_names=tuple(bands), is_clean=False, role=Role.REAL,
-            stamp=Stamp(id=mint_id(store), schema_version=3),
-            fits_wcs=vis_wcs)
+            image = read_euclid_cutouts(
+                files, bands=bands, pixel_scale_arcsec=Config.VIS_PIXEL_SCALE_ARCSEC)
+        return image.with_stamp(Stamp(id=mint_id(store), schema_version=3))
 
     # ------------------------------------------------------------------
     # Batch cutout download (a whole CatalogObject list, one band)
@@ -342,10 +328,13 @@ class EuclidCatalog:
         :meth:`CatalogObject.write`. Mutates ``objects`` in place.
 
         ``ids`` restricts the download to those object ids. ``retry_failed``
-        clears this band's ``download_failed`` flags first so objects wrongly
-        flagged by a transient TAP/session error get re-attempted.
-        ``progress_cb(current, total, label)`` drives the WebUI progress bar.
-        Returns a summary dict.
+        clears this band's ``download_failed`` flags first so the objects get
+        re-attempted. ``progress_cb(current, total, label)`` drives the WebUI
+        progress bar.
+
+        Returns a summary dict. When the archive does not answer the tile
+        query, every ``download_failed`` flag stays as it was and the summary
+        has an ``"error"`` entry with the reason.
         """
         validator = validator or FitsValidator()
         band = config.band
@@ -355,16 +344,15 @@ class EuclidCatalog:
             band, root=os.path.join(output_dir, Config.CUTOUTS_SUBDIR))
         os.makedirs(cutout_dir, exist_ok=True)
 
-        # Optionally un-stick objects wrongly flagged ``download_failed`` by a
-        # transient resolution error, so they re-enter the pending set below.
+        # Cleared flags put the objects back in the pending set below.
+        cleared: list[CatalogObject] = []
         if retry_failed:
-            n_cleared = 0
             for o in objects:
                 if o.is_download_failed(cutout_size, band=band):
                     o.clear_download_failed(cutout_size, band=band)
-                    n_cleared += 1
-            if n_cleared:
-                print(f"  retry-failed: cleared {n_cleared} download_failed "
+                    cleared.append(o)
+            if cleared:
+                print(f"  retry-failed: cleared {len(cleared)} download_failed "
                       f"flags for {band} (size {cutout_size})")
 
         # Scan existing FITS files (size-aware) and reconcile corruption.
@@ -444,12 +432,30 @@ class EuclidCatalog:
             print(f"  ⚠️  {len(invalid_objects)} stars have a missing id or "
                   f"non-finite RA/Dec — skipping and marking failed for {band} "
                   f"size {cutout_size}")
-            for o in invalid_objects:
-                o.set_download_failed(cutout_size, band=band)
 
         # Resolve every usable object → mosaic tile in ONE ADQL query.
         print(f"  Resolving mosaic tiles for {len(resolvable)} stars...")
-        mosaic_lookup = resolve_mosaics(resolvable, config, relogin=self.relogin)
+        try:
+            mosaic_lookup = resolve_mosaics(resolvable, config, relogin=self.relogin)
+        except ArchiveError as exc:
+            # An unanswered query says nothing about coverage: no flag changes.
+            print(f"  ✗ {band}: {exc} — no star was flagged, run again later")
+            for o in cleared:
+                o.set_download_failed(cutout_size, band=band)
+            CatalogObject.write(objects, catalog_path)
+            return {
+                'downloaded': 0,
+                'valid': sum(1 for o in objects if o.is_valid(cutout_size, band=band)),
+                'corrupted': sum(1 for o in objects
+                                 if o.is_corrupted(cutout_size, band=band)),
+                'failed': sum(1 for o in objects
+                              if o.is_download_failed(cutout_size, band=band)),
+                'cutout_size': cutout_size,
+                'band': band,
+                'error': str(exc),
+            }
+        for o in invalid_objects:
+            o.set_download_failed(cutout_size, band=band)
         unmatched_ids = {
             o.id for o in resolvable
             if o.id is not None and o.id not in mosaic_lookup

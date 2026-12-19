@@ -14,9 +14,9 @@ from collections.abc import Sequence
 
 import numpy as np
 import tensorflow as tf
-from astropy.wcs import WCS
 
 from euclid_polish.config import Config
+from euclid_polish.image.wcs import scaled_wcs_header  # noqa: F401 - re-exported, many callers import it here
 from euclid_polish.training.augmentation import (
     asinh_stretch_lr,
     asinh_stretch_multi_knee,
@@ -38,42 +38,6 @@ from euclid_polish.training.models.wdsr import wdsr
 # plot_reconstruction now lives in the visualization layer; re-exported here so
 # ``from euclid_polish.training.inference import plot_reconstruction`` keeps working.
 from euclid_polish.visualization.reconstruction import plot_reconstruction  # noqa: F401
-
-
-def scaled_wcs_header(vis_header, scale: int):
-    """Return a copy of ``vis_header`` with its WCS magnified by ``scale``.
-
-    The SR image has ``scale``× more pixels per side at ``1/scale`` the
-    pixel scale, so the WCS needs the standard magnify transform:
-    ``CRPIX → scale·CRPIX − (scale−1)/2`` and the pixel-scale terms
-    (CD matrix or CDELT) divided by ``scale``. This keeps the SR aligned
-    on-sky with the original LR cutout. Falls back to the unscaled header
-    when the WCS can't be parsed (the rescale is a bonus, never fatal).
-    """
-    hdr = vis_header.copy()
-    try:
-        w = WCS(vis_header)
-        if not w.has_celestial:
-            return hdr
-        w = w.deepcopy()
-        off = (scale - 1) / 2.0
-        w.wcs.crpix = [c * scale - off for c in w.wcs.crpix]
-        if w.wcs.has_cd():
-            w.wcs.cd = w.wcs.cd / scale
-        else:
-            w.wcs.cdelt = [d / scale for d in w.wcs.cdelt]
-        scaled = w.to_header()
-        # Drop the old WCS keys before merging the scaled ones so stale
-        # CD/CDELT/CRPIX don't linger.
-        for key in list(hdr.keys()):
-            if key.startswith(("CRPIX", "CRVAL", "CDELT", "CD1_", "CD2_",
-                               "PC1_", "PC2_", "CTYPE", "CUNIT")):
-                del hdr[key]
-        hdr.update(scaled)
-    except Exception as e:  # noqa: BLE001 — WCS is a bonus, never fatal
-        hdr["WCSNOTE"] = f"SR WCS rescale skipped: {type(e).__name__}"
-    return hdr
-
 
 # A checkpointed model's weighted layers: ``model/layer_with_weights-N/...``.
 _MODEL_LAYER_KEY = re.compile(r"^model/layer_with_weights-(\d+)/")
@@ -212,53 +176,65 @@ def infer_checkpoint_learned_knee_bounds(checkpoint_dir: str) -> tuple[float, fl
     return None if head is None else head[1]
 
 
+#: Sub-folders of a member that hold further checkpoints of the same model.
+_TRACK_DIR = re.compile(r"loss_best|final|milestones|step_\d+")
+
+
+def member_search_dirs(checkpoint_dir: str) -> list[str]:
+    """Folders that may hold the files describing a checkpoint, nearest first.
+
+    A member keeps ``origin.json`` in its root, while its other checkpoints
+    sit below it (``loss_best/``, ``final/``, ``milestones/step_*/``). The
+    search climbs through those folders to the root; a checkpoint folder of
+    any other name is followed by its parent only.
+    """
+    folder = os.path.abspath(checkpoint_dir)
+    dirs = [folder]
+    while _TRACK_DIR.fullmatch(os.path.basename(folder)):
+        folder = os.path.dirname(folder)
+        dirs.append(folder)
+    if len(dirs) == 1:
+        dirs.append(os.path.dirname(folder))
+    return dirs
+
+
+def _origin_value(checkpoint_dir: str, key: str, convert):
+    """``convert(origin[key])`` from the nearest ``origin.json`` that records
+    ``key``, or ``None``."""
+    for folder in member_search_dirs(checkpoint_dir):
+        try:
+            with open(os.path.join(folder, "origin.json")) as f:
+                value = json.load(f).get(key)
+            if value is not None:
+                return convert(value)
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+    return None
+
+
 def infer_checkpoint_asinh_knee(checkpoint_dir: str) -> float | None:
     """The per-member asinh stretch knee (electrons) a checkpoint trained under,
-    read from its ``origin.json`` (checkpoint dir, then its parent so a
-    ``member_NN/loss_best`` sub-checkpoint inherits the member's knee). Unlike
+    read from its ``origin.json`` (see :func:`member_search_dirs`). Unlike
     depth, the knee can't be introspected from weights — it's a normalization
     of the *inputs*, recorded only in the sidecar. ``None`` when there is no
     sidecar or no ``asinh_knee`` field → the caller falls back to the per-band
     config default (100 e⁻), which is what every pre-knob member trained under.
     """
-    for d in (checkpoint_dir, os.path.dirname(checkpoint_dir.rstrip("/"))):
-        try:
-            with open(os.path.join(d, "origin.json")) as f:
-                v = json.load(f).get("asinh_knee")
-            if v is not None:
-                return float(v)
-        except (OSError, ValueError, TypeError):
-            continue
-    return None
+    return _origin_value(checkpoint_dir, "asinh_knee", float)
 
 
 def infer_checkpoint_asinh_knees(checkpoint_dir: str) -> tuple[float, ...] | None:
     """The knees a multi-knee member trained under (``asinh_knees`` in its
-    ``origin.json``, checkpoint dir then parent, as for the single knee);
-    ``None`` for a single-knee member."""
-    for d in (checkpoint_dir, os.path.dirname(checkpoint_dir.rstrip("/"))):
-        try:
-            with open(os.path.join(d, "origin.json")) as f:
-                v = json.load(f).get("asinh_knees")
-            if v:
-                return tuple(float(q) for q in v)
-        except (OSError, ValueError, TypeError):
-            continue
-    return None
+    ``origin.json``, found as for the single knee); ``None`` for a
+    single-knee member."""
+    return _origin_value(checkpoint_dir, "asinh_knees",
+                         lambda knees: tuple(float(q) for q in knees)) or None
 
 
 def infer_checkpoint_output_knee(checkpoint_dir: str) -> float | None:
     """The knee a single-image multi-knee member's one output is stretched at
     (``output_knee`` in its ``origin.json``); ``None`` otherwise."""
-    for d in (checkpoint_dir, os.path.dirname(checkpoint_dir.rstrip("/"))):
-        try:
-            with open(os.path.join(d, "origin.json")) as f:
-                v = json.load(f).get("output_knee")
-            if v is not None:
-                return float(v)
-        except (OSError, ValueError, TypeError):
-            continue
-    return None
+    return _origin_value(checkpoint_dir, "output_knee", float)
 
 
 def default_head_knee(knees: Sequence[float]) -> float:

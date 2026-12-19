@@ -6,15 +6,7 @@ from typing import Any, cast
 import numpy as np
 from astropy.io import fits
 
-
-def angular_separation_arcsec(
-    ra1: float, dec1: float,
-    ra2: float, dec2: float,
-) -> float:
-    """Small-angle angular separation between two sky positions, in arcseconds."""
-    ra_diff  = (ra1 - ra2) * np.cos(np.deg2rad((dec1 + dec2) / 2))
-    dec_diff = dec1 - dec2
-    return np.sqrt(ra_diff**2 + dec_diff**2) * 3600.0
+from euclid_polish.image.wcs import angular_separation_arcsec
 
 
 class FitsValidator:

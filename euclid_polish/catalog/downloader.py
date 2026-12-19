@@ -41,6 +41,10 @@ _FNAME_RE = re.compile(r"star_(\d+)_(\d+)\.fits$")
 _TAP_QUERY_LOCK = threading.Lock()
 
 
+class ArchiveError(RuntimeError):
+    """The Euclid archive did not answer a request (network, session or server)."""
+
+
 def query_mosaic_tiles(query: str, *, retries: int = 2,
                        relogin: Callable[[], bool] | None = None):
     """Run a ``sedm.mosaic_product`` ADQL query, tolerant of a dropped session.
@@ -253,6 +257,12 @@ def resolve_mosaics(
 
     Returns ``{id: {'file_path': '<path>/<name>', 'tile_index': int}}``; objects
     not covered by any tile are absent.
+
+    Raises
+    ------
+    ArchiveError
+        If the tile query itself fails, so a lost session is never mistaken
+        for missing sky coverage.
     """
     if not objects:
         return {}
@@ -267,8 +277,7 @@ def resolve_mosaics(
     )
     mosaics, err = query_mosaic_tiles(query, relogin=relogin)
     if mosaics is None:
-        print(f"  Mosaic lookup failed: {err}")
-        return {}
+        raise ArchiveError(f"mosaic lookup failed: {err}")
     if len(mosaics) == 0:
         print(f"  Mosaic lookup returned 0 tiles for "
               f"instrument={config.instrument} "

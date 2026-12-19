@@ -14,8 +14,9 @@ use around each centre.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
+
+from euclid_polish.image.wcs import angular_separation_deg
 
 
 @dataclass(frozen=True)
@@ -38,14 +39,6 @@ Q1_FIELDS: tuple[Q1Field, ...] = (
 Q1_FIELD_CONES: tuple[tuple[float, float, float], ...] = tuple(
     (field.ra, field.dec, field.radius_deg) for field in Q1_FIELDS
 )
-
-
-def angular_separation_deg(ra1: float, dec1: float, ra2: float, dec2: float) -> float:
-    """Great-circle separation of two ICRS positions (degrees, haversine)."""
-    r1, d1, r2, d2 = map(math.radians, (ra1, dec1, ra2, dec2))
-    a = (math.sin((d2 - d1) / 2.0) ** 2
-         + math.cos(d1) * math.cos(d2) * math.sin((r2 - r1) / 2.0) ** 2)
-    return math.degrees(2.0 * math.asin(math.sqrt(min(1.0, max(0.0, a)))))
 
 
 def q1_field_for(ra: float, dec: float) -> str | None:

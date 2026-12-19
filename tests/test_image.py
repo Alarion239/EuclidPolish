@@ -1,6 +1,10 @@
 """Tests for the clean Image data atom (euclid_polish.image.core)."""
 import numpy as np
 import pytest
+from astropy import units as u
+from astropy.io import fits
+from astropy.nddata import CCDData
+from astropy.wcs import WCS
 
 from euclid_polish.image import Image, Role
 from euclid_polish.image.tfio import deserialize_image, serialize_image
@@ -123,3 +127,112 @@ def test_crop_and_rebin_preserved():
     im = _img(side=8, c=1, scale=0.05, role=Role.HR, clean=True)
     assert im.centre_cropped_to(4).shape == (4, 4, 1)
     assert im.sum_rebinned(2).pixel_scale_arcsec == pytest.approx(0.10)
+
+
+def test_repr_is_short_and_shows_no_pixels():
+    im = _img(side=64, scale=0.10, role=Role.LR)
+    assert repr(im) == "Image(64x64, bands=VIS,Y_E,J_E,H_E, 0.1 arcsec/px, role=lr)"
+
+
+def test_equality_is_identity():
+    a, b = _img(), _img(side=8)
+    assert a == a and a != b and len({a, b}) == 2
+
+
+def test_reordered_selects_bands_by_name():
+    im = _img()
+    flipped = im.reordered(("H_E", "VIS"))
+    assert flipped.band_names == ("H_E", "VIS")
+    np.testing.assert_array_equal(flipped.data[..., 0], im.data[..., 3])
+    np.testing.assert_array_equal(flipped.data[..., 1], im.data[..., 0])
+    with pytest.raises(ValueError, match="no band F814W; it has VIS, Y_E, J_E, H_E"):
+        im.reordered(("VIS", "F814W"))
+
+
+# --------------------------------------------------------------------------- #
+# CCDData
+# --------------------------------------------------------------------------- #
+
+def _wcs(scale_arcsec=0.1):
+    header = fits.Header()
+    header.update({"CTYPE1": "RA---TAN", "CTYPE2": "DEC--TAN", "CRPIX1": 2.0, "CRPIX2": 2.0,
+                   "CRVAL1": 10.0, "CRVAL2": 5.0, "CDELT1": -scale_arcsec / 3600,
+                   "CDELT2": scale_arcsec / 3600})
+    return WCS(header)
+
+
+def test_ccddata_round_trip_keeps_pixels_unit_scale_and_wcs():
+    plane = np.arange(16, dtype=np.float32).reshape(4, 4)
+    mask = plane == 3
+    im = Image.from_ccddata({"VIS": CCDData(plane, unit="electron", wcs=_wcs(), mask=mask),
+                             "Y_E": CCDData(plane / 1000, unit=1000 * u.electron, wcs=_wcs())},
+                            role=Role.REAL)
+    assert im.band_names == ("VIS", "Y_E") and im.role is Role.REAL
+    assert im.pixel_scale_arcsec == pytest.approx(0.1)
+    np.testing.assert_allclose(im.data[..., 1], plane, rtol=1e-6)
+    assert np.isnan(im.data[0, 3, 0]) and np.isnan(im.data).sum() == 1
+    ccd = im.to_ccddata("Y_E")
+    assert ccd.unit == u.electron
+    np.testing.assert_allclose(ccd.wcs.pixel_to_world_values(0, 0), _wcs().pixel_to_world_values(0, 0))
+    ccd.data[:] = 0                                    # a copy, not a view
+    assert im.data[..., 1].max() == pytest.approx(15)
+    with pytest.raises(ValueError, match="no band J_E"):
+        im.to_ccddata("J_E")
+
+
+def test_ccddata_needs_electrons_and_a_scale():
+    plane = np.ones((4, 4), np.float32)
+    with pytest.raises(ValueError, match="band VIS.*adu / s.*read_euclid_cutouts"):
+        Image.from_ccddata({"VIS": CCDData(plane, unit=u.adu / u.s, wcs=_wcs())})
+    bare = {"VIS": CCDData(plane, unit="electron")}
+    with pytest.raises(ValueError, match="pixel scale is unknown"):
+        Image.from_ccddata(bare)
+    assert Image.from_ccddata(bare, pixel_scale_arcsec=0.2).pixel_scale_arcsec == 0.2
+
+
+# --------------------------------------------------------------------------- #
+# FITS files written by other programs
+# --------------------------------------------------------------------------- #
+
+def _foreign(path, shape=(4, 4), **cards):
+    header = fits.Header()
+    header.update(cards)
+    fits.PrimaryHDU(np.ones(shape, np.float32), header=header).writeto(path)
+    return str(path)
+
+
+def test_raw_archive_cutout_is_refused_not_mislabeled(tmp_path):
+    path = _foreign(tmp_path / "raw.fits", MAGZERO=24.6, **dict(_wcs().to_header()))
+    with pytest.raises(ValueError, match="no BUNIT.*read_euclid_cutouts"):
+        Image.from_fits(path)
+    with pytest.raises(ValueError, match="'adu / s' is not electrons"):
+        Image.from_fits(path, unit="adu / s")
+
+
+def test_foreign_file_takes_its_scale_from_the_wcs(tmp_path):
+    path = _foreign(tmp_path / "x.fits", shape=(2, 4, 4), BUNIT="electron", PIXSCALE=9.0,
+                    **dict(_wcs(0.03).to_header()))
+    im = Image.from_fits(path)
+    assert im.pixel_scale_arcsec == pytest.approx(0.03)
+    assert im.band_names == ("b0", "b1") and im.role is Role.UNKNOWN and not im.is_clean
+
+
+def test_foreign_file_without_a_scale_needs_the_argument(tmp_path):
+    path = _foreign(tmp_path / "x.fits", BUNIT="electrons")
+    with pytest.raises(ValueError, match="pixel scale is unknown"):
+        Image.from_fits(path)
+    im = Image.from_fits(path, pixel_scale_arcsec=0.2, band_names="VIS")
+    assert im.pixel_scale_arcsec == 0.2 and im.band_names == ("VIS",)
+    card = _foreign(tmp_path / "y.fits", BUNIT="electron", PIXSCALE=0.4)
+    assert Image.from_fits(card).pixel_scale_arcsec == 0.4
+
+
+def test_explicit_unit_is_converted(tmp_path):
+    path = _foreign(tmp_path / "x.fits", PIXSCALE=0.1)
+    assert Image.from_fits(path, unit=1000 * u.electron).data.max() == 1000.0
+
+
+def test_file_with_a_role_but_no_scale_card_reads_as_before(tmp_path):
+    im = Image.from_fits(_foreign(tmp_path / "x.fits", IMGROLE="hr"))
+    assert im.role is Role.HR and im.is_clean
+    assert im.pixel_scale_arcsec == 0.05 and im.band_names == ("VIS",)

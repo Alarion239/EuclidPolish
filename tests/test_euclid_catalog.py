@@ -1,6 +1,7 @@
 """Tests for euclid_polish.catalog.client.EuclidCatalog (astroquery mocked)."""
 import pytest
 
+from euclid_polish.catalog import ArchiveError, client
 from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.catalog.client import EuclidAuthError, EuclidCatalog
 
@@ -100,3 +101,18 @@ def test_unauthenticated_seam_skips_login(no_env, monkeypatch):
     monkeypatch.setattr("euclid_polish.catalog.client.Euclid", fake)
     EuclidCatalog._unauthenticated()
     assert fake.logged_in is None
+
+
+def test_anonymous_needs_no_credentials_and_never_logs_in(no_env, monkeypatch):
+    def refuse(**_kwargs):
+        raise AssertionError("anonymous() must not log in")
+    monkeypatch.setattr(client.Euclid, "login", refuse)
+    for cat in (EuclidCatalog.anonymous(), EuclidCatalog._unauthenticated()):
+        assert not cat.is_authenticated and cat.user is None
+        assert cat.relogin() is False
+
+
+def test_fetch_names_the_band_that_failed(monkeypatch):
+    monkeypatch.setattr(client, "fetch_cutout_at", lambda **_kwargs: (False, "no coverage"))
+    with pytest.raises(ArchiveError, match="band VIS failed: no coverage"):
+        EuclidCatalog.anonymous().fetch(ra=1.0, dec=2.0, size=4)

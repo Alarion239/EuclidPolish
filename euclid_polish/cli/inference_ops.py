@@ -30,15 +30,19 @@ def production_sr(model, lr: Image, *, store=None) -> Image:
     plain member average behind the combiner's back. The SR stamp's parent is
     ``lr``'s id when ``lr`` carries one; the new id is minted via ``store``
     (or the default store), degrading to an unstamped-but-correct artifact.
+    The SR lies on the same sky as ``lr``: its WCS is magnified to the finer grid.
     """
-    _lr_vis, sr, _members = sr_from_model(model, lr.data)
+    # Pixels without data enter the model as 0, as they do in training.
+    cube = np.nan_to_num(lr.data, nan=0.0, posinf=0.0, neginf=0.0)
+    _lr_vis, sr, _members = sr_from_model(model, cube)
     sr = np.asarray(sr, dtype=np.float32)
     bands = (lr.band_names if sr.ndim == 3 and sr.shape[-1] == len(lr.band_names)
              else ("VIS",))
     parents = (lr.stamp.id,) if lr.stamp is not None else ()
+    wcs = None if lr.fits_wcs is None else lr.fits_wcs.scaled(sr.shape[0] / lr.shape[0])
     return Image(data=sr, pixel_scale_arcsec=Config.DEFAULT_PIXEL_SCALE,
                  band_names=bands, is_clean=True, role=Role.SR,
-                 index=lr.index, subset=lr.subset,
+                 index=lr.index, subset=lr.subset, fits_wcs=wcs,
                  stamp=Stamp(id=mint_id(store), parents=parents,
                              schema_version=3, subset=lr.subset))
 
@@ -163,8 +167,8 @@ def fetch_and_superresolve(
         Provenance store threaded to the fetch and the SR stamp (defaults
         internally).
     catalog : EuclidCatalog, optional
-        Authenticated client; defaults to an unauthenticated instance that
-        reuses whatever astroquery session is active in the process.
+        Archive client; defaults to ``EuclidCatalog.anonymous()``, which uses
+        whatever archive session is active in the process.
 
     Returns
     -------
@@ -172,7 +176,7 @@ def fetch_and_superresolve(
         ``(sr_fits_path, sr_png_path)``.
     """
     os.makedirs(out_dir, exist_ok=True)
-    cat = catalog or EuclidCatalog._unauthenticated()
+    cat = catalog or EuclidCatalog.anonymous()
     lr = cat.fetch(ra=ra, dec=dec, size=size, store=store)
     sr = production_sr(model, lr, store=store)
     fits_path = os.path.join(out_dir, "SR.fits")
