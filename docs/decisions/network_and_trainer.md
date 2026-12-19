@@ -1,0 +1,142 @@
+# Decisions behind the network and the trainer
+
+The history of `euclid_polish/model.py` and of `trainer.py`, `losses.py`, `lr_schedule.py`, `isotropy.py`,
+`equivariance.py` and `brightness.py` in `euclid_polish/training/`. The code says what holds now. Member
+numbers refer to the model registry, job numbers to SLURM on FASRC.
+
+## Learning-rate schedule
+
+`WarmupCosineDecay`, `run_setup.build_schedule`
+
+The first schedule was piecewise: a flat 5e-4, then 1e-4 at 50% and 2e-5 at 80% of the steps. The flat head
+was too hot to settle. The PSNR climbed, drifted back to the skip-only floor near 43.5 dB (the trunk outputs
+nothing, only the bilinear skip is left) and stayed there until the step-down at 50%. A linear warmup
+followed by a cosine decay has no hot flat region. The warmup also calms the early gradient spikes on data
+with blank saturated cores.
+
+## Plateau guard
+
+`Trainer` (`plateau_*`), `loss_names.plateau_guard_applies`
+
+The guard was made for the skip-only floor, a real local optimum of the L1 loss, because a median does not
+move for rare point sources. L2, L3 and MSE give erased stars a high loss, so there the guard never helps,
+and its stall detector cut the learning rate during slow genuine climbs. It therefore acts on L1 only, and
+it is off by default since 2026-09-25.
+
+A plateau cut is taken back at a new best PSNR. The stall counter restarts with it: at the end of job
+27315806 the loss watcher cut the rate again in the same evaluation, and the rate went up and down.
+
+## Gradient-spike guard
+
+`spike_threshold`, `resume_peak_seeds`, `Trainer.train`
+
+A spike restores the last checkpoint instead of skipping the step: skipping freezes a network that has
+already diverged. The bar was a flat 50 at first. Networks with low knees or a tilted loss have larger
+ordinary gradients, and each of these runs was rolled back for them until its learning rate was halved away:
+
+- Member 242 (knee tilt -0.25, |g| 70 to 130 from the start) was rolled back until it aborted. Windows
+  inside the warmup now seed the baseline.
+- Members 263 to 267 (2026-11-19; ICNR start, |g| 70 to 110, with the real-sky penalty 250 to 480) had a
+  first window that straddled the end of the warmup, and went back to step 0. The peak of the warmup steps
+  in that window now stands in for the baseline.
+- Member 292 (2026-12-07, resumed at step 675k, ordinary peaks 300 to 1000) lost two halvings in its first
+  window after the resume. A resumed run now reads its recent peaks from its own training log.
+
+## Orphaned checkpoints
+
+`prune_orphaned_checkpoints`
+
+`CheckpointManager` deletes only what its own manifest lists. A run killed by a time limit and resumed left the
+older files behind, and member folders doubled from 44.6 to 89.2 MB.
+
+## Compiled step, several steps per call
+
+`Trainer.train_steps`, `Model._training_network`
+
+Reading the step counter back after every step made the GPU and the Python loop take turns. The counter and
+the window statistics now stay on the device and are read once per validation. Stretching at every knee
+happens on the device too: on the CPU it made the batches six times wider before the copy.
+
+## Reverse Huber loss
+
+`berhu_loss`
+
+Deprecated on 2026-07-08: members trained with it did not resolve stars, had lower PSNR and worse power
+spectra than with L2, and fell into degenerate plateaus. `build_loss` still knows it, so that those members
+load.
+
+## Exact matches in a p-norm
+
+`lp_loss`
+
+The gradient of the root at 0 is infinite. Two outputs of one network on a crop with D4 symmetry, in the
+first form of the equivariance penalty, matched exactly and made the gradient NaN.
+
+## Knees of the loss
+
+`reconstruction_loss`, `knee_subset_loss`, `knee_channel_weights`
+
+Members read 8 knees and are scored at 0.1 to 1e4 e- only when very low knees should inform the network
+without rewarding sub-noise structure. Under a loss floor, every knee far below the floor scores the same
+relative error, so a weight of 3 on the lowest knee stands for the three equal channels of 1e-3, 1e-2 and
+0.1 e-.
+
+## Residual isotropy
+
+`training/isotropy.py`
+
+Members trained at knees below the noise painted a grid along the pixel axes into faint light (2026-10-18).
+NISP noise is resampled from 0.3 arcsec detector pixels onto the 0.1 arcsec grid and is correlated along the
+axes; the low knees reward reproducing structure below the noise, so the network reported noise streaks as
+light.
+
+- Reference spectrum (2026-10-20): with one mean per ring, a steep but isotropic spectrum looked up to 50%
+  anisotropic with a 4-fold pattern, because the bins of one ring have different radii. The expectation is
+  therefore interpolated to the exact radius of every bin.
+- Windows (2026-10-20): a 64 px window read round 128 px spectra as about 10% axis-heavy at periods of 32 to
+  43 px. Long periods have 128 px windows.
+- Scales: the first members (233 to 235) had the one scale of 64 px and 3 to 21 px (`LEGACY_SCALES`). The
+  largest anisotropy left, 2.6 to 3.5 times on the axes in every member, was at 2 to 3 px. That band has
+  about 400 times the gradient per unit of anisotropy (measured on member 235), so its weight is 0.003.
+- Tolerance 0.05 was not derived. It covers the scatter of the moving average and a bias of the reference of
+  up to 3%. Members 263 (0.05) and 264 (0) were to compare it with 0 (2026-11-18), but their runs lost
+  learning rate to the spike guard, so the comparison is not conclusive.
+
+## Equivariance on real sky
+
+`training/equivariance.py`
+
+Averaging the eight orientations at inference gains 0.13 to 0.17 dB on synthetic scenes. On real tiles the
+spread between orientations is 1.05 to 1.2 times the synthetic one, and 1.3 to 3 times in NISP above 100 e-.
+The penalty asks for equivariance during training, on the sky that has no truth.
+
+- Form (2026-11-22). The first form compared `f(x)` and `g^-1 f(g x)` in electrons with the loss of the
+  member, from step 0. Both runs broke: members 266 and 267 reached 37 dB, their control 49.5 dB. The
+  balanced loss is a geometric mean over bands and knees, so its gradient does not shrink with the gap: |g|
+  stayed at 20 to 130, every step was clipped, and the supervised loss starved. Pixels at the sinh clip of
+  the head were also identical in both branches, so saturating was a free way to satisfy the penalty. The
+  mean square of the output before the head has neither problem (`FORM = "pre_head_mse"`).
+- Mask (2026-11-25), from members 271 (weight 1) and 278 (weight 0.3) against their control 277. Under a
+  large blank NISP patch on a very bright core the penalty left the patch empty in every band: a synthetic
+  core with a blank disk of 7.5 px kept 0.83 of its light at a peak of 36k e- and none at 720k e-, the
+  control 1.00 to 1.07. At the crop border the spread between orientations is about 8 times the interior,
+  and the penalty left a rim of +0.03 e- on the outer 3 SR px. Both places are no longer charged. Member 279
+  with the mask has no empty patch and is otherwise equal to 278. Members without a recorded mask ran
+  unmasked.
+
+## Brightness consistency
+
+`training/brightness.py`
+
+- Beyond the tolerance the charge is linear. A squared excess would give the gradient of the first step,
+  about 1e18, to the few pixels that are thousands of sigma off.
+- Blocks of 2, 4 and 8 archive pixels are there because single pixels miss a faint galaxy that lost 10% of
+  its light: each pixel is only 0.1 sigma low.
+- The 41 px PSF core holds about 94% of a VIS ePSF and all but 0.1% of a NISP one.
+
+## Checkpoints kept at the end
+
+`Trainer.final_checkpoint_manager`
+
+Both save-best tracks stop when validation stops improving. A fine-tune stalled at step 55k of 300k and the
+rest of it was lost, so the last state is saved in `final/` whatever its score.

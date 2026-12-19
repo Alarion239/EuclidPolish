@@ -174,18 +174,19 @@ def test_member_loss_with_a_floor_and_loss_knees(tmp_path):
 def test_member_spec_cli_and_continue_carry_both_knobs(tmp_path):
     member = {"asinh_knees": list(KNEES), "learn_output_knee": True, "loss_floor": 0.25,
               "noise_texture_jitter": True}
-    spec = build_specs(parse_args(["--count", "1", "--steps", "10", "--member-spec", json.dumps([member])]),
+    live = ["--count", "1", "--steps", "10", "--forward-onthefly", "1"]
+    spec = build_specs(parse_args([*live, "--member-spec", json.dumps([member])]),
                        str(tmp_path / "e1"))[0]
     assert spec.loss_floor == 0.25 and spec.noise_texture_jitter
-    cli = build_specs(parse_args(["--count", "1", "--steps", "10", "--asinh-knees", ",".join(map(str, KNEES)),
+    cli = build_specs(parse_args([*live, "--asinh-knees", ",".join(map(str, KNEES)),
                                   "--learn-output-knee", "--loss-floor", "0.5", "--noise-texture-jitter"]),
                       str(tmp_path / "e2"))[0]
     assert cli.loss_floor == 0.5 and cli.noise_texture_jitter
-    plain = build_specs(parse_args(["--count", "1", "--steps", "10"]), str(tmp_path / "e3"))[0]
+    plain = build_specs(parse_args(live), str(tmp_path / "e3"))[0]
     assert plain.loss_floor is None and not plain.noise_texture_jitter
     for bad in ({**member, "loss_floor": -1}, {**member, "noise_texture_jitter": 1}):
         with pytest.raises(SystemExit):
-            build_specs(parse_args(["--count", "1", "--steps", "10", "--member-spec", json.dumps([bad])]),
+            build_specs(parse_args([*live, "--member-spec", json.dumps([bad])]),
                         str(tmp_path / "e4"))
     d = tmp_path / "member_310"
     d.mkdir()
@@ -214,7 +215,7 @@ def test_train_members_records_and_passes_both_knobs(tmp_path, monkeypatch):
     base = tmp_path / "ensemble"
     spec = MemberTrainSpec(name="member_311", seed=1, target_steps=10, run_steps=10, loss_norm="l2",
                            asinh_knees=KNEES, knee_loss="balanced", output_knee=0.1, learn_output_knee=True,
-                           loss_floor=0.25, noise_texture_jitter=True)
+                           loss_floor=0.25, noise_texture_jitter=True, forward_onthefly=True)
     ens = EnsembleModel(str(base), _models=[])
     ens.train_members("lr", "hr", [spec])
     origin = json.loads((base / "member_311" / "origin.json").read_text())

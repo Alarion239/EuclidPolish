@@ -110,7 +110,8 @@ def test_train_members_records_and_passes_both_knobs(tmp_path, monkeypatch):
     monkeypatch.setattr(ens_mod, "Model", _Recorder)
     base = tmp_path / "ensemble"
     common = {"target_steps": 10, "run_steps": 10, "loss_norm": "l2", "asinh_knees": KNEES,
-              "knee_loss": "balanced", "output_knee": 10.0, "learn_output_knee": True}
+              "knee_loss": "balanced", "output_knee": 10.0, "learn_output_knee": True,
+              "forward_onthefly": True}
     on = MemberTrainSpec(name="member_313", seed=1, lupton=True, brightness_consistency=True, **common)
     off = MemberTrainSpec(name="member_314", seed=2, **common)
     ens = EnsembleModel(str(base), _models=[])

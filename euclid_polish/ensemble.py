@@ -25,12 +25,10 @@ disagreement quantifies how much a run is hallucinating.
 from __future__ import annotations
 
 import dataclasses
-import json
 import os
 import re
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
-from datetime import UTC, datetime
+from typing import Any
 
 import numpy as np
 
@@ -44,20 +42,16 @@ from euclid_polish.eval.subsets import eval_subset
 from euclid_polish.image import Image, ImageSet, Role
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.model import Model, _checkpoint_exists
-from euclid_polish.provenance.gitinfo import capture_git
-from euclid_polish.sky.observation import nisp_artefacts
-from euclid_polish.training.equivariance import DEFAULT_MASK as EQUIVARIANCE_DEFAULT_MASK
-from euclid_polish.training.equivariance import DEFAULT_RAMP as EQUIVARIANCE_DEFAULT_RAMP
-from euclid_polish.training.equivariance import FORM as EQUIVARIANCE_FORM
-from euclid_polish.training.forward_onthefly import (
-    DEFAULT_CROPS_PER_FIELD,
-    DEFAULT_ONTHEFLY_HR_CROP_SIZE,
+from euclid_polish.training.inference import checkpoint_step
+from euclid_polish.training.members import MemberTrainSpec
+from euclid_polish.training.models.output_knee import learned_knee_bounds
+from euclid_polish.training.origin import write_origin
+from euclid_polish.training.recipe import (
+    LEARNED_KNEE_BOUNDS_E,
+    ExecutionSettings,
+    NetworkSettings,
+    TrainingRecipe,
 )
-from euclid_polish.training.isotropy import DEFAULT_KNEE_E as DEFAULT_ISOTROPY_KNEE_E
-from euclid_polish.training.isotropy import DEFAULT_SCALES as DEFAULT_ISOTROPY_SCALES
-from euclid_polish.training.isotropy import DEFAULT_TOLERANCE as DEFAULT_ISOTROPY_TOLERANCE
-from euclid_polish.training.isotropy import canonical_scales
-from euclid_polish.training.models.output_knee import KNEE_MAX_E, KNEE_MIN_E, learned_knee_bounds
 from euclid_polish.training.target_blur import (
     blur_target_array,
     validate_target_fwhm_arcsec,
@@ -114,172 +108,36 @@ def member_fingerprints(base_dir: str, labels: Iterable[str]) -> dict[str, str |
             for label in labels}
 
 
-@dataclass
-class MemberTrainSpec:
-    """One member's training job within a run.
+class TrainingDiverged(RuntimeError):
+    """Members whose training stopped before its last step because the loss kept exploding.
 
-    ``target_steps`` is the ABSOLUTE step target (the trainer's ``steps``);
-    ``run_steps`` is how many steps this run actually executes (=
-    ``target_steps`` for add/fork, the extra for continue) — used only for
-    cumulative progress accounting. ``init_from`` is a checkpoint dir to copy
-    weights from (fork). ``op`` ∈ {"add", "continue", "fork"}.
-    ``num_res_blocks`` sets a NEW member's trunk depth (``None`` → the run
-    default); members of different depths coexist — continue/fork ignore it
-    because the existing checkpoint / fork source dictates the depth.
+    Parameters
+    ----------
+    stopped : dict of str to (int, int)
+        Member name to the step it stopped at and the step it was meant to reach.
 
-    Diversity knobs (all optional, per member — the point of an ensemble is
-    that members differ): ``loss_norm`` ∈ {"l1","l2","l3","mse"} picks the
-    reconstruction loss (``l2`` is RMSE; ``mse`` has no outer root);
-    ``noise_aug`` adds extra LR noise (read-noise
-    units); ``bootstrap`` ∈ (0, 1) trains on that deterministic fraction of
-    the fields (keyed by the member's seed); ``forward_onthefly`` re-draws
-    PSF + noise live on the full field each visit (``psf_subset`` bags the
-    member's pre-rotated PSF pool, ``crops_per_field`` amortises one field
-    forward over K crops). They apply to every op — continue/fork runs can
-    adopt them too (they shape the *run*, not the architecture).
-
-    ``icnr`` is the exception: it is an INIT-time knob (checkerboard-free
-    sub-pixel upsampler, see :class:`~euclid_polish.training.models.common
-    .ICNR`), so it only affects a from-scratch ``add`` — continue/fork load
-    weights from a checkpoint and ignore it.
+    Attributes
+    ----------
+    stopped : dict of str to (int, int)
     """
-    name: str
-    seed: int
-    target_steps: int
-    op: str = "add"
-    run_steps: int = 0
-    init_from: str | None = None
-    forked_from: str | None = None
-    num_res_blocks: int | None = None
-    loss_norm: str = "l1"
-    noise_aug: float = 0.0
-    bootstrap: float | None = None
-    forward_onthefly: bool = False
-    psf_subset: int | None = None
-    crops_per_field: int = DEFAULT_CROPS_PER_FIELD
-    hr_crop_size: int = DEFAULT_ONTHEFLY_HR_CROP_SIZE
-    psf_warp_prob: float = Config.TRAIN_PSF_WARP_PROB
-    psf_warp_alpha_max: float = Config.TRAIN_PSF_WARP_ALPHA_MAX
-    psf_warp_sigma: float = Config.TRAIN_PSF_WARP_SIGMA
-    saturation_mask_prob: float = Config.TRAIN_SATURATION_MASK_PROB
-    icnr: bool = False
-    starless: bool = False
-    #: Per-member asinh stretch knee (electrons) — the input/output
-    #: normalization the member trains under. ``None`` → the per-band config
-    #: default (100 e⁻). A NEW-member (add) knob, like depth; continue/fork
-    #: inherit the existing/source member's knee from its ``origin.json``.
-    asinh_knee: float | None = None
-    #: Multi-knee member: input and target stretched at every knee (electrons)
-    #: and stacked on the channel axis; the model predicts every knee's image.
-    #: Mutually exclusive with ``asinh_knee``; continue/fork read it from
-    #: ``origin.json`` (it fixes the channel count).
-    asinh_knees: tuple[float, ...] | None = None
-    #: A multi-knee member that outputs ONE image, stretched at this knee and
-    #: scored at every knee (``None`` → one image per knee).
-    output_knee: float | None = None
-    #: Learn the single-image member's output knee, one value per band
-    #: (``output_knee`` is its starting value; the model outputs electrons).
-    #: A NEW-member (add) knob; continue/fork read it from the checkpoint.
-    learn_output_knee: bool = False
-    #: How a multi-knee member combines its channels' errors ("plain" |
-    #: "balanced", see ``training.losses.channel_balanced_loss``).
-    knee_loss: str = "plain"
-    #: Knees (e⁻) a single-image multi-knee member is SCORED at, a subset of
-    #: the knees it reads (``None`` = all of them). Recorded in origin.json;
-    #: continue keeps it.
-    loss_knees: tuple[float, ...] | None = None
-    #: Learned-knee member: floor inside the loss stretch, as a fraction of
-    #: each band's per-pixel sky scatter (``model.loss_floor_e``); ``None`` =
-    #: none. Recorded in origin.json; continue keeps it.
-    loss_floor: float | None = None
-    #: Balanced multi-knee member: tilt of the loss across its scored knees,
-    #: knee ``k`` weighing ``(k / k_ref)**knee_tilt`` (< 0: more weight on
-    #: the small knees); 0 = equal. Recorded in origin.json; continue keeps it.
-    knee_tilt: float = 0.0
-    #: Balanced multi-knee member: one loss weight per scored knee (e.g.
-    #: ``[3, 1, 1, 1, 1, 1]`` keeps the weight of three sub-noise knees on a
-    #: grid that dropped two of them); ``None`` = equal. Recorded in
-    #: origin.json; continue keeps it.
-    loss_knee_weights: tuple[float, ...] | None = None
-    #: Learned-knee member: train on one Lupton asinh magnitude per band
-    #: (softened at its per-pixel sky scatter) instead of the knee grid
-    #: (``training.losses.lupton_loss``). Recorded in origin.json; continue
-    #: keeps it.
-    lupton: bool = False
-    #: Learned-knee live member: the sky re-observed as Euclid would must
-    #: match the truth within Euclid's noise at every block scale
-    #: (``training.brightness``). Recorded in origin.json; continue keeps it.
-    brightness_consistency: bool = False
-    #: Live training draws a randomised noise texture (exposure count + white
-    #: share per scene and band). Recorded in origin.json; continue keeps it.
-    noise_texture_jitter: bool = False
-    #: Live training smooths the clean galaxy field (not the stars) by a
-    #: Gaussian of FWHM ~ U(0, ``galaxy_blur_fwhm_max``) arcsec on a
-    #: ``galaxy_blur_prob`` share of visits. 0 = off. Recorded in origin.json;
-    #: continue keeps it.
-    galaxy_blur_prob: float = 0.0
-    galaxy_blur_fwhm_max: float = Config.TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC
-    #: Live training multiplies the clean galaxy field (not the stars) by
-    #: s ~ LogUniform(Config.TRAIN_GALAXY_FLUX_SCALE_RANGE) on a
-    #: ``galaxy_flux_scale_prob`` share of visits. 0 = off. Recorded in
-    #: origin.json; continue keeps it.
-    galaxy_flux_scale_prob: float = 0.0
-    #: Live training adds a piece of a large smooth Sersic galaxy to the
-    #: clean field (truth and input) on a ``smooth_light_prob`` share of
-    #: visits (``training/smooth_light.py``). 0 = off. Recorded in
-    #: origin.json; continue keeps it.
-    smooth_light_prob: float = 0.0
-    #: Live training pastes real DR1 single-band NISP artefacts into the LR
-    #: input and applies the viewer's artefact mask ("real"), or only the
-    #: mask ("mask") (``sky/observation/nisp_artefacts.py``). "off" = neither.
-    #: Recorded in origin.json; continue keeps it.
-    nisp_artefacts: str = "off"
-    #: Live training blanks the pixels no exposure measured, bright star
-    #: cores included, at this release's rates ("dr1" or "q1",
-    #: ``sky.observation.blank_pixels``); "off" keeps the legacy rectangular
-    #: saturation blackout. Recorded in origin.json; continue keeps it, and
-    #: a member without the entry continues with "off".
-    blank_pixels: str = Config.TRAIN_BLANK_PIXELS
-    #: Live training's bright-star recipe (``sky.observation.bright_stars``):
-    #: "off" or a comma list of far, nisp_taper, off_field, trails,
-    #: infield=<VIS cap>. Recorded in origin.json; continue keeps it, and a
-    #: member without the entry continues with "off".
-    bright_stars: str = "off"
-    #: Weight λ of the residual-isotropy penalty (``training.isotropy``): on
-    #: average, the error stretched at ``isotropy_knee`` e⁻ (``None`` = the
-    #: module default, 0.01) must not prefer a direction, at
-    #: ``isotropy_scales`` ((window, shortest, longest period px, weight) each;
-    #: ``None`` = the module default). 0 = off. ``isotropy_per_batch`` scores
-    #: each batch against its own spectrum instead of the moving average.
-    #: ``isotropy_tolerance`` is the excess's dead zone (``None`` = the module
-    #: default, 0.05). Recorded in origin.json; continue keeps all five.
-    isotropy_penalty: float = 0.0
-    isotropy_knee: float | None = None
-    isotropy_scales: tuple[tuple[float, float, float, float], ...] | None = None
-    isotropy_per_batch: bool = False
-    isotropy_tolerance: float | None = None
-    #: Weight λ of the real-sky dihedral equivariance penalty
-    #: (``training.equivariance``) on random crops of the real LR tiles in
-    #: ``real_equivariance_tiles`` (a ``.npy``), ``real_equivariance_batch``
-    #: crops per step (``None`` = the training batch), λ ramped in over the
-    #: ``real_equivariance_ramp`` (start, full) fractions of the run
-    #: (``None`` = ``training.equivariance.DEFAULT_RAMP``), the crop border
-    #: and the margin around blank input pixels left uncharged by
-    #: ``real_equivariance_mask`` (LR px; ``None`` = ``DEFAULT_MASK``, (0, 0)
-    #: = unmasked). 0 = off. Recorded in origin.json with the penalty's form;
-    #: continue keeps them.
-    real_equivariance: float = 0.0
-    real_equivariance_tiles: str | None = None
-    real_equivariance_batch: int | None = None
-    real_equivariance_ramp: tuple[float, float] | None = None
-    real_equivariance_mask: tuple[int, int] | None = None
-    #: Gaussian FWHM applied to the HR supervision/reference target.
-    target_fwhm_arcsec: float = Config.TARGET_PSF_FWHM_ARCSEC
-    #: Faster training steps (see ``Model.train``): XLA-compile the gradient
-    #: step / run the residual blocks in bfloat16. Training-only — the
-    #: checkpoint and inference are the standard float32 network.
-    jit_compile: bool = False
-    mixed_precision: bool = False
+
+    def __init__(self, stopped: dict[str, tuple[int, int]]) -> None:
+        self.stopped = stopped
+        super().__init__("training diverged: " + ", ".join(
+            f"{name} stopped at step {step:,} of {target:,}" for name, (step, target) in stopped.items()))
+
+
+def _stopped_at(folder: str, target_steps: int) -> int | None:
+    """The step at which a training run in ``folder`` gave up; ``None`` if it reached its target.
+
+    The trainer gives up only when halving the learning rate no longer stops the gradient spikes. It always
+    ends by saving its state in ``final/``. A run whose every window had a spike can reach the target, but
+    never saved a best checkpoint, which is the network of the member.
+    """
+    step = checkpoint_step(os.path.join(folder, "final"))
+    if step is None or (step >= target_steps and _checkpoint_exists(folder)):
+        return None
+    return step
 
 
 def pca_field(members: np.ndarray, n_components: int = 3
@@ -359,6 +217,20 @@ def _select_member_dirs(dirs: Sequence[str], labels: Sequence[str], *,
     return out
 
 
+def _network_of(model: Model, spec: MemberTrainSpec) -> NetworkSettings:
+    """The network that ``model`` really has: a checkpoint or the source of a fork overrides the spec."""
+    asked = spec.network()
+    learned = bool(getattr(model, "_learn_output_knee", False))
+    return NetworkSettings(
+        num_res_blocks=int(model._num_res_blocks),
+        asinh_knee=getattr(model, "_asinh_knee", asked.asinh_knee),
+        asinh_knees=getattr(model, "_asinh_knees", asked.asinh_knees),
+        # A learned knee only has a starting value, which the model does not keep.
+        output_knee=asked.output_knee if learned else getattr(model, "_output_knee", asked.output_knee),
+        learn_output_knee=learned,
+        icnr=asked.icnr)
+
+
 class EnsembleModel:
     """A seed-diverse ensemble of WDSR checkpoints under one base directory.
 
@@ -375,10 +247,8 @@ class EnsembleModel:
         Also load each member's ``loss_best/`` checkpoint as a separate model
         (tagged ``NN·loss``), roughly doubling the ensemble. Default ``False``:
         the PSNR-best and LOSS-best checkpoints of one seed share weight
-        history, so the extra model is a correlated vote that mostly makes
-        evaluation ~2× slower now that training converges well. The
-        ``loss_best/`` track is still SAVED during training and can seed
-        forks — it just isn't part of the ensemble unless opted in.
+        history, so the extra model is a correlated vote that mostly doubles
+        the time of an evaluation. A fork can still start from it.
     labels : sequence of str, optional
         Load exactly these members, in this order (any spelling
         :func:`~euclid_polish.ensemble_registry.member_name` accepts:
@@ -490,230 +360,82 @@ class EnsembleModel:
         *,
         batch_size: int = 16,
         on_member: Callable[[int, int, Model], None] | None = None,
-        **train_kwargs,
+        on_diverged: Callable[[int, int, int], None] | None = None,
+        **train_kwargs: Any,
     ) -> EnsembleModel:
-        """Run an explicit list of member training jobs sequentially.
+        """Train a list of members, one after the other.
 
-        Each spec names its member, seed, absolute step target, and optional
-        fork source. Members created here (add/fork) get an
-        ``origin.json`` provenance sidecar that syncs down with the member.
+        Every new member gets an ``origin.json`` with its settings.
+
+        Parameters
+        ----------
+        lr_path, hr_path : str
+            Record files of the dirty and the clean training scenes.
+        specs : sequence of MemberTrainSpec
+            The jobs.
+        batch_size : int
+            Crops per step.
+        on_member : callable, optional
+            Called as ``on_member(i, n, model)`` when job ``i`` of ``n``, from 1, has finished.
+        on_diverged : callable, optional
+            Called as ``on_diverged(i, n, step)`` instead when the job gave up at ``step``.
+        **train_kwargs
+            Settings for all jobs, such as ``evaluate_every`` and ``lr_peak``, and further arguments of
+            :meth:`Model.train <euclid_polish.model.Model.train>`, such as callbacks.
+
+        Returns
+        -------
+        EnsembleModel
+            Itself, holding the trained members.
+
+        Raises
+        ------
+        ValueError
+            If ``specs`` is empty, or if the settings of a job do not fit its network.
+        TrainingDiverged
+            After all jobs, if any of them gave up.
         """
         if not specs:
             raise ValueError("no member specs to train")
+        run = {name: train_kwargs.pop(name) for name in TrainingRecipe.SETTINGS if name in train_kwargs}
+        run["batch_size"] = batch_size
         self._models = []
-        for i, spec in enumerate(specs):
-            d = os.path.join(self.base_dir, spec.name)
-            created = not (os.path.isdir(d) and _checkpoint_exists(d))
-            os.makedirs(d, exist_ok=True)
-            model_kwargs = {
-                "scale": self._scale,
-                "num_res_blocks": spec.num_res_blocks or self._num_res_blocks,
-                "seed": int(spec.seed),
-                "init_weights_from": spec.init_from,
-                "icnr": spec.icnr,
-            }
-            if spec.asinh_knee is not None:
-                model_kwargs["asinh_knee"] = spec.asinh_knee
-            if spec.asinh_knees:
-                model_kwargs["asinh_knees"] = spec.asinh_knees
-            if spec.output_knee is not None:
-                model_kwargs["output_knee"] = spec.output_knee
-            if spec.learn_output_knee:
-                model_kwargs["learn_output_knee"] = True
-            m = Model(d, **model_kwargs)
-            if created and spec.op in ("add", "fork"):
-                commit = (capture_git() or {}).get("short")
-                origin = {
-                    "op": spec.op,
-                    "forked_from": spec.forked_from,
-                    "seed": int(spec.seed),
-                    "target_steps": int(spec.target_steps),
-                    # The ACTUAL depth (a fork inherits its source's).
-                    "num_res_blocks": int(m._num_res_blocks),
-                    # The ACTUAL asinh knee (electrons): None = the per-band
-                    # config default (100 e⁻); a fork inherits its source's.
-                    # Drives the input/output stretch at train + inference.
-                    "asinh_knee": getattr(m, "_asinh_knee", spec.asinh_knee),
-                    "target_psf_fwhm_arcsec": float(
-                        validate_target_fwhm_arcsec(spec.target_fwhm_arcsec)),
-                    # Diversity knobs, recorded so the member's training
-                    # distribution is reconstructible from its sidecar.
-                    "loss_norm": spec.loss_norm,
-                    "noise_aug": float(spec.noise_aug),
-                    "bootstrap": spec.bootstrap,
-                    "forward_onthefly": bool(spec.forward_onthefly),
-                    "batch_size": int(batch_size),
-                    "psf_subset": spec.psf_subset,
-                    "crops_per_field": int(spec.crops_per_field),
-                    "hr_crop_size": int(spec.hr_crop_size),
-                    "psf_warp_prob": float(spec.psf_warp_prob),
-                    "psf_warp_alpha_max": float(spec.psf_warp_alpha_max),
-                    "psf_warp_sigma": float(spec.psf_warp_sigma),
-                    "saturation_mask_prob": float(spec.saturation_mask_prob),
-                    "icnr": bool(spec.icnr),
-                    # Star regime: starless members erase stars (target =
-                    # the starless `clean`), starfull reconstruct them
-                    # (target = the starfull `hr`). Drives the /ensemble
-                    # eval mode + which target record scores each member.
-                    "starless": bool(spec.starless),
-                    # Arithmetic of the training step (inference is float32).
-                    "jit_compile": bool(spec.jit_compile),
-                    "mixed_precision": bool(spec.mixed_precision),
-                    "created_at": datetime.now(UTC).isoformat(
-                        timespec="seconds"),
-                    "commit": commit,
-                }
-                if spec.forward_onthefly:
-                    origin["noise_model"] = Config.NOISE_MODEL
-                knees = getattr(m, "_asinh_knees", spec.asinh_knees)
-                if knees:
-                    # Multi-knee member: the knees drive the input/target
-                    # stretch (and the channel count) at train + inference.
-                    origin["asinh_knees"] = [float(q) for q in knees]
-                    origin["knee_loss"] = spec.knee_loss
-                    if spec.loss_knees:
-                        origin["loss_knees"] = [float(q) for q in spec.loss_knees]
-                    if spec.loss_floor:
-                        origin["loss_floor"] = float(spec.loss_floor)
-                    if spec.knee_tilt:
-                        origin["knee_tilt"] = float(spec.knee_tilt)
-                    if spec.loss_knee_weights:
-                        origin["loss_knee_weights"] = [float(w) for w in spec.loss_knee_weights]
-                    if spec.lupton:
-                        origin["lupton_loss"] = True
-                    output_knee = getattr(m, "_output_knee", spec.output_knee)
-                    if output_knee is not None:
-                        origin["output_knee"] = float(output_knee)
-                    if getattr(m, "_learn_output_knee", False):
-                        # No ``output_knee`` key: code unaware of the learned
-                        # head would apply k·sinh to electrons; without the
-                        # key it fails loudly instead.
-                        # The head's ACTUAL bounds: a fork keeps its
-                        # source's (older heads: a 0.1 e⁻ floor).
-                        lo, hi = (learned_knee_bounds(getattr(m, "_tf_model", None))
-                                  or (KNEE_MIN_E, KNEE_MAX_E))
-                        origin["learned_output_knee"] = {
-                            "init_e": (float(spec.output_knee)
-                                       if spec.output_knee is not None else None),
-                            "min_e": lo, "max_e": hi}
-                if spec.noise_texture_jitter:
-                    origin["noise_texture_jitter"] = True
-                if spec.galaxy_blur_prob:
-                    origin["galaxy_blur_prob"] = float(spec.galaxy_blur_prob)
-                    origin["galaxy_blur_fwhm_max"] = float(spec.galaxy_blur_fwhm_max)
-                if spec.galaxy_flux_scale_prob:
-                    origin["galaxy_flux_scale_prob"] = float(spec.galaxy_flux_scale_prob)
-                    origin["galaxy_flux_scale_range"] = list(Config.TRAIN_GALAXY_FLUX_SCALE_RANGE)
-                if spec.smooth_light_prob:
-                    origin["smooth_light_prob"] = float(spec.smooth_light_prob)
-                    origin["smooth_light_re_arcsec"] = list(Config.TRAIN_SMOOTH_LIGHT_RE_ARCSEC)
-                    origin["smooth_light_level_sigma"] = list(Config.TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA)
-                if (spec.nisp_artefacts or "off") != "off":
-                    origin["nisp_artefacts"] = str(spec.nisp_artefacts)
-                    origin["nisp_artefacts_input_version"] = nisp_artefacts.INPUT_VERSION
-                if spec.forward_onthefly:
-                    origin["blank_pixels"] = str(spec.blank_pixels or "off")
-                    origin["bright_stars"] = str(spec.bright_stars or "off")
-                if spec.brightness_consistency:
-                    origin["brightness_consistency"] = True
-                if spec.isotropy_penalty:
-                    origin["isotropy_penalty"] = float(spec.isotropy_penalty)
-                    origin["isotropy_knee"] = float(spec.isotropy_knee or DEFAULT_ISOTROPY_KNEE_E)
-                    scales = canonical_scales(spec.isotropy_scales or DEFAULT_ISOTROPY_SCALES)
-                    origin["isotropy_scales"] = [list(scale) for scale in scales]
-                    if spec.isotropy_per_batch:
-                        origin["isotropy_per_batch"] = True
-                    origin["isotropy_tolerance"] = float(
-                        DEFAULT_ISOTROPY_TOLERANCE if spec.isotropy_tolerance is None
-                        else spec.isotropy_tolerance)
-                if spec.real_equivariance:
-                    origin["real_equivariance"] = float(spec.real_equivariance)
-                    origin["real_equivariance_tiles"] = str(spec.real_equivariance_tiles)
-                    if spec.real_equivariance_batch:
-                        origin["real_equivariance_batch"] = int(spec.real_equivariance_batch)
-                    origin["real_equivariance_ramp"] = [float(v) for v in (
-                        spec.real_equivariance_ramp or EQUIVARIANCE_DEFAULT_RAMP)]
-                    origin["real_equivariance_form"] = EQUIVARIANCE_FORM
-                    origin["real_equivariance_mask"] = [int(v) for v in (
-                        EQUIVARIANCE_DEFAULT_MASK if spec.real_equivariance_mask is None
-                        else spec.real_equivariance_mask)]
-                with open(os.path.join(d, "origin.json"), "w") as f:
-                    json.dump(origin, f, indent=2)
-            # Continue resumes from the PSNR-best track — the model eval
-            # actually uses. Max-step resume would pick loss_best/ when that
-            # track ran ahead during a degenerate (skip-only) stretch.
-            member_train_kwargs = dict(train_kwargs)
-            if getattr(m, "_asinh_knees", None):
-                member_train_kwargs["knee_loss"] = spec.knee_loss
-                if spec.loss_knees:
-                    member_train_kwargs["loss_knees"] = spec.loss_knees
-                if spec.loss_floor:
-                    member_train_kwargs["loss_floor"] = spec.loss_floor
-                if spec.knee_tilt:
-                    member_train_kwargs["knee_tilt"] = float(spec.knee_tilt)
-                if spec.loss_knee_weights:
-                    member_train_kwargs["loss_knee_weights"] = tuple(spec.loss_knee_weights)
-                if spec.lupton:
-                    member_train_kwargs["lupton"] = True
-            if spec.brightness_consistency:
-                member_train_kwargs["brightness_consistency"] = True
-            if spec.noise_texture_jitter:
-                member_train_kwargs["noise_texture_jitter"] = True
-            if spec.galaxy_blur_prob:
-                member_train_kwargs["galaxy_blur_prob"] = float(spec.galaxy_blur_prob)
-                member_train_kwargs["galaxy_blur_fwhm_max"] = float(spec.galaxy_blur_fwhm_max)
-            if spec.galaxy_flux_scale_prob:
-                member_train_kwargs["galaxy_flux_scale_prob"] = float(spec.galaxy_flux_scale_prob)
-            if spec.smooth_light_prob:
-                member_train_kwargs["smooth_light_prob"] = float(spec.smooth_light_prob)
-            if (spec.nisp_artefacts or "off") != "off":
-                member_train_kwargs["nisp_artefacts"] = str(spec.nisp_artefacts)
-            if spec.forward_onthefly:
-                member_train_kwargs["blank_pixels"] = str(spec.blank_pixels or "off")
-                member_train_kwargs["bright_stars"] = str(spec.bright_stars or "off")
-            if spec.isotropy_penalty:
-                member_train_kwargs["isotropy_penalty"] = float(spec.isotropy_penalty)
-                member_train_kwargs["isotropy_knee"] = spec.isotropy_knee
-                member_train_kwargs["isotropy_scales"] = spec.isotropy_scales
-                if spec.isotropy_per_batch:
-                    member_train_kwargs["isotropy_per_batch"] = True
-                if spec.isotropy_tolerance is not None:
-                    member_train_kwargs["isotropy_tolerance"] = float(spec.isotropy_tolerance)
-            if spec.real_equivariance:
-                member_train_kwargs["real_equivariance"] = float(spec.real_equivariance)
-                member_train_kwargs["real_equivariance_tiles"] = str(spec.real_equivariance_tiles)
-                if spec.real_equivariance_batch:
-                    member_train_kwargs["real_equivariance_batch"] = int(spec.real_equivariance_batch)
-                if spec.real_equivariance_ramp:
-                    member_train_kwargs["real_equivariance_ramp"] = tuple(
-                        float(v) for v in spec.real_equivariance_ramp)
-                member_train_kwargs["real_equivariance_mask"] = tuple(int(v) for v in (
-                    EQUIVARIANCE_DEFAULT_MASK if spec.real_equivariance_mask is None
-                    else spec.real_equivariance_mask))
-            m.train(lr_path, hr_path, steps=int(spec.target_steps),
-                    batch_size=batch_size,
-                    resume_track=("psnr" if spec.op == "continue"
-                                  else "latest"),
-                    loss_norm=spec.loss_norm,
-                    noise_aug=spec.noise_aug,
-                    bootstrap=spec.bootstrap,
-                    forward_onthefly=spec.forward_onthefly,
-                    psf_subset=spec.psf_subset,
-                    crops_per_field=spec.crops_per_field,
-                    hr_crop_size=spec.hr_crop_size,
-                    psf_warp_prob=spec.psf_warp_prob,
-                    psf_warp_alpha_max=spec.psf_warp_alpha_max,
-                    psf_warp_sigma=spec.psf_warp_sigma,
-                    saturation_mask_prob=spec.saturation_mask_prob,
-                    target_fwhm_arcsec=spec.target_fwhm_arcsec,
-                    starless=spec.starless,
-                    jit_compile=spec.jit_compile,
-                    mixed_precision=spec.mixed_precision,
-                    **member_train_kwargs)
-            self._models.append(m)
+        stopped: dict[str, tuple[int, int]] = {}
+        for i, spec in enumerate(specs, start=1):
+            model = self._train_member(lr_path, hr_path, spec, run, train_kwargs)
+            step = _stopped_at(os.path.join(self.base_dir, spec.name), spec.target_steps)
+            if step is not None:
+                stopped[spec.name] = (step, int(spec.target_steps))
+                if on_diverged is not None:
+                    on_diverged(i, len(specs), step)
+                continue
+            self._models.append(model)
             if on_member is not None:
-                on_member(i + 1, len(specs), m)
+                on_member(i, len(specs), model)
+        if stopped:
+            raise TrainingDiverged(stopped)
         return self
+
+    def _train_member(self, lr_path: str, hr_path: str, spec: MemberTrainSpec, run: dict[str, Any],
+                      extra: dict[str, Any]) -> Model:
+        """Train one member; ``run`` holds the settings of the run, ``extra`` other arguments of the model."""
+        folder = os.path.join(self.base_dir, spec.name)
+        created = not (os.path.isdir(folder) and _checkpoint_exists(folder))
+        os.makedirs(folder, exist_ok=True)
+        wanted = TrainingRecipe(network=spec.network(self._num_res_blocks),
+                                execution=ExecutionSettings(seed=int(spec.seed)))
+        model = Model(folder, scale=self._scale, init_weights_from=spec.init_from, **wanted.model_kwargs())
+        recipe = spec.recipe(_network_of(model, spec), **run)
+        if created and spec.op in ("add", "fork"):
+            # A fork keeps the bounds of its source's output knee.
+            bounds = learned_knee_bounds(getattr(model, "_tf_model", None)) or LEARNED_KNEE_BOUNDS_E
+            write_origin(folder, recipe.to_origin(op=spec.op, forked_from=spec.forked_from,
+                                                  learned_knee_bounds=bounds))
+        # A continued member resumes from its best checkpoint, the one that evaluation uses. The latest one
+        # may come from a stretch without progress.
+        model.train(lr_path, hr_path, resume_track="psnr" if spec.op == "continue" else "latest",
+                    **recipe.train_kwargs(), **extra)
+        return model
 
     # -- prediction + disagreement -- #
 

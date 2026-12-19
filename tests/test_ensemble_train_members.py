@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 
 import pytest
+import tensorflow as tf
 
 from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec
+from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec, TrainingDiverged
+from scripts import train_ensemble
 
 
 class _FakeModel:
@@ -140,3 +143,77 @@ def test_train_members_empty_specs_raises(tmp_path):
     with pytest.raises(ValueError, match="no member specs"):
         EnsembleModel(str(tmp_path / "e"), _models=[]).train_members(
             "lr", "hr", [])
+
+
+# -- members that diverge -- #
+
+class _DivergingModel(_FakeModel):
+    """Stops at step 40 in the folders named in ``bad``, as the trainer does when it gives up."""
+
+    bad: tuple[str, ...] = ()
+    empty: tuple[str, ...] = ()
+
+    def train(self, lr, hr, steps=0, **kw):
+        super().train(lr, hr, steps=steps, **kw)
+        reached = 40 if os.path.basename(self.checkpoint_dir) in self.bad else steps
+        state = tf.train.Checkpoint(step=tf.Variable(reached))
+        state.save(os.path.join(self.checkpoint_dir, "final", "ckpt"))
+        if os.path.basename(self.checkpoint_dir) not in self.empty:
+            state.save(os.path.join(self.checkpoint_dir, "ckpt"))
+
+
+def test_the_other_members_train_when_one_diverges(tmp_path, monkeypatch):
+    monkeypatch.setattr(ens_mod, "Model", _DivergingModel)
+    monkeypatch.setattr(_DivergingModel, "bad", ("member_02",))
+    specs = [MemberTrainSpec(name=f"member_0{i}", seed=i, target_steps=100) for i in (1, 2, 3)]
+    finished, gave_up = [], []
+    ens = EnsembleModel(str(tmp_path), _models=[])
+    with pytest.raises(TrainingDiverged, match="member_02 stopped at step 40 of 100") as error:
+        ens.train_members("lr", "hr", specs, on_member=lambda i, n, m: finished.append((i, n)),
+                          on_diverged=lambda i, n, step: gave_up.append((i, n, step)))
+    assert error.value.stopped == {"member_02": (40, 100)}
+    assert [call["steps"] for call in _FakeModel.calls] == [100, 100, 100]
+    assert finished == [(1, 3), (3, 3)]
+    assert gave_up == [(2, 3, 40)]
+    assert len(ens.members) == 2
+
+
+def test_a_member_without_a_best_checkpoint_did_not_finish(tmp_path, monkeypatch):
+    """Every validation may have been skipped because of a spike, up to the last step."""
+    monkeypatch.setattr(ens_mod, "Model", _DivergingModel)
+    monkeypatch.setattr(_DivergingModel, "empty", ("member_01",))
+    with pytest.raises(TrainingDiverged, match="member_01 stopped at step 100 of 100"):
+        EnsembleModel(str(tmp_path), _models=[]).train_members(
+            "lr", "hr", [MemberTrainSpec(name="member_01", seed=1, target_steps=100)])
+
+
+def test_the_script_does_not_claim_success_for_a_diverged_member(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ens_mod, "Model", _DivergingModel)
+    monkeypatch.setattr(_DivergingModel, "bad", ("member_00",))
+    monkeypatch.setattr("euclid_polish.training.members._record_noise_model", lambda path: "same")
+    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    records = tmp_path / "records"
+    records.mkdir()
+    for name in ("dirty_train", "clean_train", "hr_train", "dirty_validate", "clean_validate", "hr_validate"):
+        (records / f"{name}.tfrecord").touch()
+    monkeypatch.setattr(sys, "argv", ["train_ensemble.py", "--count", "2", "--steps", "100",
+                                      "--base-dir", str(tmp_path / "ens"), "--records-dir", str(records)])
+    assert train_ensemble.main() == 1
+    out = capsys.readouterr().out
+    assert "=== member_00 DIVERGED at step 40 of 100 (1/2) ===" in out
+    assert "=== member_01 done (2/2) ===" in out
+    assert "✓ Ensemble training complete" not in out
+    assert out.rstrip().splitlines()[-1].startswith("✗ 1 of 2 member(s) did not finish")
+
+
+def test_unfitting_records_stop_the_script_before_they_are_copied(tmp_path, monkeypatch, capsys):
+    records = tmp_path / "records"
+    records.mkdir()
+    for name in ("dirty_train", "clean_train", "hr_train", "dirty_validate", "clean_validate", "hr_validate"):
+        (records / f"{name}.tfrecord").touch()
+    monkeypatch.setattr("euclid_polish.training.members._record_noise_model", os.path.basename)
+    monkeypatch.setattr(train_ensemble, "stage_records", lambda *args, **kw: pytest.fail("copied the records"))
+    monkeypatch.setattr(sys, "argv", ["train_ensemble.py", "--count", "1", "--steps", "100",
+                                      "--base-dir", str(tmp_path / "ens"), "--records-dir", str(records)])
+    assert train_ensemble.main() == 2
+    assert "different noise models" in capsys.readouterr().out

@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import math
 import os
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -81,6 +82,22 @@ def read_model_spec(folder: str | Path) -> ModelSpec:
     return ModelSpec.from_dict(read_json_object(path))
 
 
+def training_record(folder: str | Path) -> dict[str, Any]:
+    """Return what ``origin.json`` records about the training of the model in ``folder``.
+
+    The file is searched in the folder and in the member folder above a ``loss_best``, ``final`` or
+    ``milestones/step_*`` folder. :meth:`TrainingRecipe.from_origin
+    <euclid_polish.training.recipe.TrainingRecipe.from_origin>` turns the record into settings.
+
+    Returns
+    -------
+    dict
+        Empty if there is no ``origin.json``, as in an exported model.
+    """
+    path = _find(folder, ORIGIN_FILENAME)
+    return {} if path is None else read_json_object(path)
+
+
 def checkpoint_weights(folder: str | Path, network: Model) -> dict[str, np.ndarray]:
     """Read the weights that ``network`` needs from the checkpoint ``folder`` serves.
 
@@ -95,8 +112,19 @@ def checkpoint_weights(folder: str | Path, network: Model) -> dict[str, np.ndarr
     dict of str to ndarray
         By the names of :func:`~euclid_polish.inference.network.named_variables`. A weight the checkpoint
         lacks is left out.
+
+    Raises
+    ------
+    FileNotFoundError
+        If ``folder`` holds no checkpoint.
+    ValueError
+        If the files of the checkpoint are damaged.
     """
-    reader = tf.train.load_checkpoint(latest_checkpoint(folder))
+    with _damage_named(folder):
+        return _read_weights(tf.train.load_checkpoint(latest_checkpoint(folder)), network)
+
+
+def _read_weights(reader: Any, network: Model) -> dict[str, np.ndarray]:
     stored = reader.get_variable_to_shape_map()
     weights: dict[str, np.ndarray] = {}
     # Keras numbers the layers that have weights in graph order.
@@ -119,6 +147,16 @@ def checkpoint_weights(folder: str | Path, network: Model) -> dict[str, np.ndarr
     return weights
 
 
+@contextmanager
+def _damage_named(folder: str | Path) -> Iterator[None]:
+    """Turn what TensorFlow raises for a damaged checkpoint into a ValueError that names the folder."""
+    try:
+        yield
+    except (IndexError, RuntimeError, tf.errors.OpError) as error:
+        raise ValueError(f"{folder}: the files of the checkpoint are damaged or incomplete: "
+                         f"{error}") from error
+
+
 def _require_folder(folder: str | Path) -> None:
     if not os.path.isdir(folder):
         raise FileNotFoundError(f"no model folder at {os.path.abspath(folder)}")
@@ -132,7 +170,8 @@ def _find(folder: str | Path, filename: str) -> Path | None:
 
 def _recover_spec(folder: str | Path) -> ModelSpec:
     """Describe a checkpoint without ``polish.json``."""
-    shapes = tf.train.load_checkpoint(latest_checkpoint(folder)).get_variable_to_shape_map()
+    with _damage_named(folder):
+        shapes = tf.train.load_checkpoint(latest_checkpoint(folder)).get_variable_to_shape_map()
     directory = str(folder)
     nchan_in = infer_checkpoint_nchan_in(directory)
     num_res_blocks = infer_checkpoint_num_res_blocks(directory)
@@ -145,8 +184,7 @@ def _recover_spec(folder: str | Path) -> ModelSpec:
     if nchan_out is None:
         raise ValueError(f"{folder}: the number of output bands cannot be read from its skip convolutions")
 
-    path = _find(folder, ORIGIN_FILENAME)
-    origin = {} if path is None else read_json_object(path)
+    origin = training_record(folder)
     bounds = infer_checkpoint_learned_knee_bounds(directory)
     knees = _input_knees(folder, origin, nchan_in, nchan_out, learned=bounds is not None)
     output, output_knee = _output(folder, origin, knees, nchan_in, nchan_out, learned=bounds is not None)

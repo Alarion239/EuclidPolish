@@ -1,34 +1,29 @@
-"""Export a universal member to ONNX for the in-browser viewer (services/cutout/static).
+"""Export a trained network to ONNX, for the viewer that runs it in the browser (``services/cutout/static``).
 
-    PYTHONPATH=. python scripts/export_onnx.py \
-        data/euclid_inference/milestones/member_285/ensembles/step_003000000/member_285 \
-        services/cutout/static/m291.onnx
+    PYTHONPATH=. python scripts/export_onnx.py CHECKPOINT_DIR services/cutout/static/NAME.onnx
 
-tf2onnx, onnx and onnxruntime are not in the project env; install them anywhere
-on the path, e.g. ``pip install --target /tmp/onnxlib tf2onnx onnx onnxruntime``
-and prepend that directory to ``PYTHONPATH``.
+The network must read several knees and have a learned output knee. The script needs ``tf2onnx``, ``onnx``
+and ``onnxruntime``, which the project does not install: ``pip install --target DIR tf2onnx onnx
+onnxruntime``, then put ``DIR`` in front of ``PYTHONPATH``.
 
-The graph takes ``lr``: ``(1, H, W, 32)`` float32, the four bands' electrons
-stretched as ``asinh(e / q)`` at the member's 8 input knees, knee-major
-(channel ``k·4 + b``), and returns ``(1, 2H, 2W, 4)`` electrons per SR pixel
-(the learned output knee is inside the graph).
+The graph has one input ``lr``, a float32 array of shape ``(1, H, W, knees * 4)``: the electrons of the four
+bands, stretched as ``asinh(e / q)`` at every knee ``q`` (channel ``k * 4 + b`` is band ``b`` at knee ``k``).
+It returns ``(1, 2 H, 2 W, 4)`` electrons per output pixel.
 
-Two export details:
-* tfp's ``WeightNorm`` initialises lazily behind a ``tf.cond`` that assigns a
-  variable, which tf2onnx's grappler pass rejects. The member is rebuilt with
-  ``eager_weight_norm_init=True`` (same variables, bit-identical outputs, checked
-  below) so the graph holds only the normalised kernels.
-* tf2onnx leaves the folded weight norms' ``reduction_indices`` constants as
-  unused graph inputs; they are dropped.
+* The weight norms of a loaded network initialize themselves inside a ``tf.cond``, which tf2onnx rejects. The
+  network is therefore rebuilt with ``eager_weight_norm_init=True``; the script checks that its output is the
+  same to the bit.
+* tf2onnx leaves constants of the weight norms as unused inputs of the graph. They are removed.
 
-The script checks the ONNX model against TensorFlow on a stretched synthetic
-field and fails if any pixel differs by more than 1e-3 relative.
+The script compares the exported graph with TensorFlow on a synthetic field and fails if a pixel differs by
+more than 1e-3 in relative terms.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Sequence
 
 import numpy as np
 import onnx
@@ -45,7 +40,8 @@ from euclid_polish.training.models.output_knee import LearnedOutputKnee
 from euclid_polish.training.models.wdsr import initialize_weight_norms, wdsr
 
 
-def plain_graph_model(checkpoint_dir: str):
+def plain_graph_model(checkpoint_dir: str) -> tuple[tf.keras.Model, int]:
+    """Load a network with no initialization left in its graph; return it and its input channels."""
     original = load_model_from_checkpoint(checkpoint_dir, scale=2)
     initialize_weight_norms(original)
     heads = [layer for layer in original.layers if isinstance(layer, LearnedOutputKnee)]
@@ -65,8 +61,8 @@ def plain_graph_model(checkpoint_dir: str):
     return model, n_in
 
 
-def synthetic_input(knees, size: int = 128) -> np.ndarray:
-    """A noisy 4-band field with point sources from 10 to 1e4 e⁻, stretched."""
+def synthetic_input(knees: Sequence[float], size: int = 128) -> np.ndarray:
+    """Return a noisy field of 4 bands with point sources of 10 to 1e4 electrons, stretched at ``knees``."""
     rng = np.random.default_rng(0)
     e = rng.normal(0, 3, (size, size, 4)).astype(np.float32)
     yy, xx = np.mgrid[:size, :size]
@@ -77,6 +73,7 @@ def synthetic_input(knees, size: int = 128) -> np.ndarray:
 
 
 def main() -> int:
+    """Export, compare with TensorFlow, and return 0 if they agree."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("checkpoint_dir")
     parser.add_argument("output")

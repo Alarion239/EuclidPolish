@@ -1,4 +1,9 @@
-"""Trainer module for WDSR super-resolution models."""
+"""The training loop: gradient step, validation, checkpoints and the guards against divergence.
+
+:class:`Trainer` takes a network, a loss and two datasets of ready batches. It knows nothing of records,
+scenes or recipes; :meth:`euclid_polish.model.Model.train` builds those and hands them over.
+"""
+
 import contextlib
 import csv
 import math
@@ -42,68 +47,54 @@ from euclid_polish.training.plateau import PlateauLRReducer
 
 
 def seed_everything(seed: int, *, deterministic: bool = False) -> None:
-    """Seed Python, NumPy and TensorFlow global RNGs for a reproducible run.
+    """Seed the global generators of Python, NumPy and TensorFlow.
 
-    Covers the training stochasticity — data-pipeline shuffle order and
-    augmentation crops/flips — and weight initialisation *when called before the
-    model is built* (which :class:`~euclid_polish.model.Model` does).
+    This fixes the order and the crops of the training data, and the initial weights of networks built
+    afterwards. Results can still differ slightly between runs, because TensorFlow adds numbers in an order
+    that depends on its threads, on a GPU above all.
 
-    CAVEAT — GPU nondeterminism: even with a fixed seed, cuDNN / cuBLAS kernels
-    can introduce small run-to-run differences on GPU. Pass ``deterministic=True``
-    to additionally enable TensorFlow op-determinism for bit-exact replay
-    (noticeably slower, and a few ops are unsupported). On CPU the seed alone is
-    fully reproducible.
+    Parameters
+    ----------
+    seed : int
+    deterministic : bool
+        Also ask TensorFlow for operations with a fixed order. This is slower, and a few operations do not
+        support it.
     """
     random.seed(seed)
     np.random.seed(seed)
     tf.random.set_seed(seed)
     if deterministic:
-        # Older / unsupported TF: the seed still applies, just not op-determinism.
+        # Where TensorFlow cannot do it, the seed still applies.
         with contextlib.suppress(Exception):
             tf.config.experimental.enable_op_determinism()
 
-# Append-only CSV — one row per evaluate_every batch — readable by Excel,
-# pandas, the FASRC dashboard, and the in-tree plot_training_log helper
-# without any custom parser. Validation history persists in real time so
-# a job killed mid-training still leaves a usable log behind. Owned by
-# ``euclid_polish.observability.training_log.TrainingLog`` (schema +
-# append + resume rotation); the trainer just builds rows.
+
+#: The CSV with one row per validation, written as the run goes, so that a killed job leaves its history.
 TRAINING_LOG_FILENAME = TrainingLog.FILENAME
-# Per-band validation PSNR columns (4-band model; a VIS-only run fills just
-# the first). MONITORING ONLY — save-best keys on the joint ``psnr_stretched``;
-# these exist so the log shows VIS and the noisier NISP channels separately.
+# PSNR of every band. The columns are filled in the order of the output bands and left empty beyond them.
+# They do not decide which checkpoint is kept.
 PER_BAND_PSNR_COLUMNS = tuple(
     f"psnr_{name.lower()}" for name in Config.HR_TARGET_BAND_NAMES
 )
 TRAINING_LOG_COLUMNS  = (
     "step", "wall_time",
-    # ``loss`` is the optimised training loss, averaged over the eval window.
+    # The training loss, averaged since the last validation.
     "loss",
     "psnr_stretched", "psnr_raw",
     *PER_BAND_PSNR_COLUMNS,
     "gnorm_avg", "gnorm_max", "clip_norm", "duration_s",
-    # The held-out VALIDATION loss (MAE, asinh space) the SECOND save-best
-    # track keys on (lower = better; computed in _validate alongside PSNR —
-    # NOT the training window). Its checkpoints live in ``loss_best/``; the
-    # ensemble loads only the PSNR-best track unless ``include_loss_best``
-    # opts ``loss_best/`` in. The name predates the removal of
-    # the multi-lane blend and is kept for config/plot continuity.
+    # The mean absolute error of the stretched validation images, which the checkpoints in ``loss_best/``
+    # follow. The name is part of the file format.
     "combined_loss",
-    # "1" on the single pre-training row written when a run resumes: the
-    # restored checkpoint's score measured under THIS run's validation
-    # setup. It seeds the save-best threshold (no force-save) and the log
-    # plot draws it as a dashed "bar to beat" line. Empty on normal rows.
+    # "1" on the row that a resumed run writes before its first step: the score of the restored checkpoint on
+    # the validation set of this run, which new checkpoints have to beat. Empty on the other rows.
     "is_baseline",
 )
 
-# Gradient clipping by global L2 norm — see ``Config.GRAD_CLIP_NORM``.
-# Direction-preserving; has no effect when natural gradient norm < clip
-# value. Set ``Config.GRAD_CLIP_NORM = math.inf`` to disable.
+# Gradients with a larger global norm are scaled down to this one. ``math.inf`` turns it off.
 GRAD_CLIP_NORM = float(Config.GRAD_CLIP_NORM)
-# Spike guard: a post-warmup gradient spike triggers a checkpoint ROLLBACK
-# (handled in the train loop, eager) rather than an in-graph skip — skipping a
-# diverged model only freezes it; restoring continues from the last good state.
-# See ``Config.GRAD_SPIKE_*``.
+# The spike guard restores the last checkpoint after a gradient spike. Skipping the step instead would freeze
+# a network that has already diverged. See ``Config.GRAD_SPIKE_*``.
 GRAD_SPIKE_SKIP_NORM = float(Config.GRAD_SPIKE_SKIP_NORM)
 GRAD_SPIKE_SKIP_WARMUP_STEPS = int(Config.GRAD_SPIKE_SKIP_WARMUP_STEPS)
 GRAD_SPIKE_MAX_ROLLBACKS = int(Config.GRAD_SPIKE_MAX_ROLLBACKS)
@@ -112,12 +103,17 @@ GRAD_SPIKE_RELATIVE = float(Config.GRAD_SPIKE_RELATIVE)
 GRAD_SPIKE_BASELINE_WINDOWS = int(Config.GRAD_SPIKE_BASELINE_WINDOWS)
 
 
-def spike_threshold(recent_peaks) -> float:
-    """The spike bar for the next window: ``GRAD_SPIKE_RELATIVE`` × the median
-    of the member's recent post-warmup window peaks, never below the absolute
-    ``GRAD_SPIKE_SKIP_NORM`` (non-finite peaks are ignored). A knee-10 member
-    (peaks ~5) keeps the absolute bar; a low-knee member whose ordinary peaks
-    run at 15–40 is not rolled back for them (see ``Config.GRAD_SPIKE_RELATIVE``)."""
+def spike_threshold(recent_peaks: Sequence[float]) -> float:
+    """Return the gradient norm above which the next window counts as a spike.
+
+    It is ``GRAD_SPIKE_RELATIVE`` times the median of the recent peaks, and at least ``GRAD_SPIKE_SKIP_NORM``.
+    Networks with small knees have larger ordinary gradients, so one fixed bar would not fit all.
+
+    Parameters
+    ----------
+    recent_peaks : sequence of float
+        Largest gradient norm of each recent window. Values that are not finite are ignored.
+    """
     finite = [float(p) for p in recent_peaks if math.isfinite(float(p))]
     if not finite:
         return GRAD_SPIKE_SKIP_NORM
@@ -126,18 +122,24 @@ def spike_threshold(recent_peaks) -> float:
 
 def resume_peak_seeds(log_path: str, start_step: int,
                       n: int = GRAD_SPIKE_BASELINE_WINDOWS) -> list[float]:
-    """The member's last ``n`` accepted post-warmup window peaks up to
-    ``start_step``, read from its training log, to seed the spike baseline of
-    a resumed run.
+    """Return the recent gradient peaks of an interrupted run, from its training log.
 
-    Without seeds a resumed run faces the flat ``GRAD_SPIKE_SKIP_NORM`` until
-    it has accepted windows of its own. A member whose ordinary peaks run
-    higher than that was rolled back and had its LR halved on resume
-    (member_292 at 675k, 12-07: ordinary peaks 300–1000, bar 50, two halvings
-    in the first window). Rows past ``start_step`` (windows trained after the
-    restored checkpoint by an earlier, killed job) and baseline rows are
-    ignored; a repeated step keeps its last row. Returns ``[]`` when the log
-    is missing or has no usable rows.
+    A resumed run has no windows of its own to set the spike bar with, and the fixed minimum would roll back a
+    network whose ordinary gradients are larger.
+
+    Parameters
+    ----------
+    log_path : str
+        The ``training_log.csv``. A missing file gives an empty list.
+    start_step : int
+        Step of the restored checkpoint. Later rows belong to steps that are trained again and are ignored.
+    n : int
+        Number of peaks, counted back from ``start_step``.
+
+    Returns
+    -------
+    list of float
+        Largest gradient norm of each window after the warmup, oldest first.
     """
     if start_step <= 0 or not os.path.exists(log_path):
         return []
@@ -162,30 +164,21 @@ def resume_peak_seeds(log_path: str, start_step: int,
 
 
 def _is_grad_spike(gnorm, step, threshold=GRAD_SPIKE_SKIP_NORM) -> bool:
-    """True iff this step is a post-warmup gradient spike worth rolling back.
+    """Say whether a gradient norm, before clipping, is a spike: not finite, or above ``threshold``.
 
-    A spike is a PRE-clip global grad norm that is non-finite or exceeds
-    ``threshold`` (default the absolute ``GRAD_SPIKE_SKIP_NORM``; the train
-    loop passes :func:`spike_threshold` of the member's recent peaks). Inert for the first
-    ``GRAD_SPIKE_SKIP_WARMUP_STEPS`` steps, where early-training gradients are
-    legitimately large, and when the threshold is ``0`` (disabled). Evaluated
-    eagerly in the train loop (``gnorm``/``step`` are already materialised
-    there) so the rollback — restoring the last checkpoint — can run outside
-    the @tf.function graph.
+    Never in the warmup, where gradients are large anyway, nor with ``GRAD_SPIKE_SKIP_NORM`` at 0.
     """
     if GRAD_SPIKE_SKIP_NORM <= 0 or int(step) <= GRAD_SPIKE_SKIP_WARMUP_STEPS:
         return False
     g = float(gnorm)
     return (not math.isfinite(g)) or g > float(threshold)
 
-def prune_orphaned_checkpoints(ckpt_dir: str) -> int:
-    """Delete ``ckpt-N.*`` files no manifest references; return files removed.
 
-    ``CheckpointManager`` only prunes files listed in ITS manifest — a
-    timeout-killed run that resumes leaves the pre-resume files orphaned
-    forever (member dirs doubled: 44.6 → 89.2 MB). Called at train start on
-    each track dir. Only touches ``ckpt-<digits>.*`` files, and never one the
-    manifest still tracks.
+def prune_orphaned_checkpoints(ckpt_dir: str) -> int:
+    """Delete the checkpoint files of a folder that its index does not list, and return how many.
+
+    ``CheckpointManager`` deletes only files that it wrote itself, so every interrupted and resumed run would
+    leave its older ones behind.
     """
     state = tf.train.get_checkpoint_state(ckpt_dir)
     if state is None:
@@ -212,12 +205,9 @@ def prune_orphaned_checkpoints(ckpt_dir: str) -> int:
 
 def _plateau_recovery_step(lr_scale: float, factor: float,
                            cuts: int) -> tuple[float, int]:
-    """Undo ONE plateau LR cut after a new-best PSNR (proof the stall broke).
+    """Take back one plateau cut of the learning rate: return the new scale and the cuts that are left.
 
-    Returns ``(new_scale, remaining_cuts)``. Only cuts the plateau guard made
-    are undone (the counter), so spike-guard halvings — which exist because
-    the LR was outright divergent — are never re-raised, and the scale never
-    exceeds the schedule value (cap at 1.0).
+    Halvings by the spike guard are not counted in ``cuts`` and stay, because there the rate was too high.
     """
     if cuts <= 0:
         return lr_scale, 0
@@ -226,15 +216,10 @@ def _plateau_recovery_step(lr_scale: float, factor: float,
 
 def _plateau_wants_rollback(current_score, best_score, *, min_gap: float,
                             has_best_ckpt: bool, save_best_only: bool) -> bool:
-    """True iff a firing plateau is DEGENERATE — the score sits ≥ ``min_gap``
-    below the run's best — and a rollback target exists.
+    """Say whether a stalled score is so far below the best one that the best checkpoint should be restored.
 
-    Two plateau regimes need different responses. A *converged* plateau
-    (score ≈ best) wants the LR reduced in place. A *degenerate* plateau
-    (e.g. the ~43.5 dB skip-only basin, entered from a hot restart) must NOT
-    be cooled in place: that polishes the collapsed solution deeper. The fix
-    is restore-best-then-cool — continue from the pre-collapse weights at the
-    reduced LR. Pure function so the decision is unit-testable.
+    Near the best score, a smaller learning rate is enough. Far below it the network has collapsed, for
+    example onto its bilinear skip, and a smaller rate would only settle it there.
     """
     if not save_best_only or not has_best_ckpt:
         return False
@@ -248,11 +233,10 @@ def _plateau_wants_rollback(current_score, best_score, *, min_gap: float,
 
 
 def restore_keeping_loss_bar(checkpoint: tf.train.Checkpoint, path: str) -> None:
-    """Rewind weights, optimizer and step to ``path`` but keep ``best_loss``.
+    """Restore weights, optimizer and step from ``path``, but keep the lower ``best_loss``.
 
-    Both rollbacks restore the PSNR-track checkpoint. Its saved ``best_loss``
-    is older and higher, so a plain restore would lower the loss-track bar's
-    standard and let ``loss_best/`` overwrite better weights with worse ones.
+    The checkpoint of the PSNR track has an older ``best_loss``. With it, worse weights could replace those in
+    ``loss_best/``.
     """
     best_loss = float(checkpoint.best_loss.numpy())
     checkpoint.restore(path).expect_partial()
@@ -261,7 +245,94 @@ def restore_keeping_loss_bar(checkpoint: tf.train.Checkpoint, path: str) -> None
 
 
 class Trainer:
-    """Trainer for WDSR super-resolution models."""
+    """Train one network on ready batches and keep its checkpoints.
+
+    Three kinds of checkpoints are written: the best by PSNR in ``checkpoint_dir`` itself, the best by
+    validation loss in ``loss_best/``, and the last state in ``final/``. A trainer that finds checkpoints in
+    the folder continues from them.
+
+    Parameters
+    ----------
+    model : tf.keras.Model
+    loss : callable
+        ``loss(sr, hr)`` of two batches.
+    learning_rate : float or callable
+        A number, or a schedule that maps the step to the learning rate.
+    checkpoint_dir : str
+    nonneg_sr_weight : float
+        Weight of ``mean(relu(-SR))``, added to the loss against negative flux. 0 turns it off. Negative
+        values become rare, not impossible.
+    seed : int, optional
+        Seeds all generators at the start of :meth:`train`, and is recorded. The initial weights are
+        reproducible only if the generators are seeded before the network is built, as
+        :class:`~euclid_polish.model.Model` does.
+    deterministic : bool
+        See :func:`seed_everything`.
+    plateau_lr_enabled : bool
+        Cut the learning rate when validation stalls.
+    plateau_lr_factor : float
+        Factor of one cut.
+    plateau_lr_patience, plateau_lr_cooldown : int
+        Steps without progress before a cut, and steps to wait after it.
+    plateau_lr_min_delta, plateau_lr_min_delta_rel : float
+        Smallest change that counts as progress, absolute and relative.
+    plateau_lr_min_lr : float
+        The learning rate never goes below it.
+    plateau_lr_metric : {"combined_loss", "psnr_stretched"}
+        What has to make progress.
+    plateau_rollback_min_gap : float
+        Decibels. A stall this far below the best PSNR restores the best checkpoint.
+    plateau_lr_recovery : bool
+        Take back one cut at every new best PSNR.
+    resume_track : {"latest", "psnr"}
+        Which checkpoint to continue from, see :meth:`restore`.
+    provenance_fields : dict, optional
+        Settings of the run, for its provenance record.
+    knees : sequence of float, optional
+        Electrons. Knees of a network that reads several. Validation scores every knee by itself and averages.
+    output_knee : float, optional
+        Electrons. Fixed knee of the output of a network with several input knees.
+    output_electrons : bool
+        The network outputs electrons, as one with a learned output knee does.
+    asinh_knee : float, optional
+        Electrons. Knee of a network with one knee, to compute the PSNR in electrons. None: the one recorded
+        in ``checkpoint_dir``, else the default of the bands.
+    band_names : sequence of str
+        Names of the output bands, for the log.
+    jit_compile : bool
+        Compile the gradient step with XLA. The weight norms of the network must be initialized
+        (``wdsr(eager_weight_norm_init=True)``).
+    batch_stretch : callable, optional
+        ``(lr, hr) -> (lr, hr)``, applied to every training batch inside the gradient step. With it, training
+        batches are in electrons and the stretch at several knees runs on the GPU. Validation batches always
+        come stretched.
+    steps_per_call : int
+        Training steps per call into TensorFlow. More than 1 keeps the GPU from waiting for Python. The
+        training is the same step for step.
+    device_prefetch : bool
+        Copy batches to the GPU ahead of time. No effect without a GPU.
+    isotropy : ResidualIsotropy or MultiScaleIsotropy, optional
+        Penalty on errors that prefer a direction (:mod:`euclid_polish.training.isotropy`). It is saved with
+        the checkpoints. It needs ``batch_stretch`` and ``output_electrons``, because it compares electrons.
+    isotropy_weight : float
+    brightness : BrightnessConsistency, optional
+        Penalty on light that Euclid would see to be wrong (:mod:`euclid_polish.training.brightness`), with
+        the same needs. It enters the objective as ``stop_gradient(loss) * penalty``, a relative increase of
+        the loss, and so has no weight.
+    equivariance : RealEquivariance, optional
+        Penalty on real sky (:mod:`euclid_polish.training.equivariance`). Training batches then have the real
+        crops as a third element. It needs ``output_electrons``.
+    equivariance_weight : float
+    equivariance_ramp : (int, int)
+        Steps at which the weight leaves 0 and at which it is full. ``(0, 0)``: full from the start.
+
+    Notes
+    -----
+    The logged ``loss`` does not include the penalties.
+
+    The names of the objects in the checkpoint (``step``, ``psnr``, ``best_loss``, ``optimizer``, ``model``,
+    ``isotropy``) are the format of the files on disk.
+    """
 
     def __init__(
         self,
@@ -290,6 +361,7 @@ class Trainer:
         output_knee: float | None = None,
         output_electrons: bool = False,
         asinh_knee: float | None = None,
+        band_names: Sequence[str] = Config.HR_TARGET_BAND_NAMES,
         jit_compile: bool = False,
         batch_stretch: Callable[[tf.Tensor, tf.Tensor], tuple[tf.Tensor, tf.Tensor]] | None = None,
         steps_per_call: int = 1,
@@ -301,105 +373,6 @@ class Trainer:
         equivariance_weight: float = 0.0,
         equivariance_ramp: tuple[int, int] = (0, 0),
     ):
-        """
-        Initialize the trainer.
-
-        Parameters
-        ----------
-        model : tf.keras.Model
-            WDSR model to train.
-        loss : tf.keras.losses.Loss
-            Loss function for supervised batches.
-        learning_rate : tf.keras.optimizers.schedules.LearningRateSchedule
-            Learning rate schedule.
-        checkpoint_dir : str
-            Directory for saving checkpoints.
-        nonneg_sr_weight : float
-            Weight of the non-negativity penalty ``λ · mean(relu(-SR))``
-            added to every step's loss. SR is the model's output (the
-            deconvolved sky), so the term constrains it toward physically
-            valid (≥ 0) flux.
-            Penalised in asinh space (scale-matched to the MAE loss). 0
-            disables it. Default ``Config.NONNEG_SR_WEIGHT``. A soft
-            penalty makes negatives rare/small, not impossible — clamp the
-            delivered product for a hard guarantee.
-        seed : int, optional
-            Master RNG seed for the run. When set, ``train()`` seeds Python /
-            NumPy / TF and records the seed on a ``Process.training`` provenance
-            record (the checkpoint stamp then points back to it), so the run can
-            be replayed. ``None`` (default) keeps the previous entropy-driven
-            behaviour. NOTE: for weight-init reproducibility the seed must also
-            be applied *before the model is built* —
-            :class:`~euclid_polish.model.Model` does this when constructed with
-            ``seed=``.
-        deterministic : bool
-            Also enable TF op-determinism for bit-exact GPU replay (slower).
-            Without it, cuDNN may introduce small nondeterminism on GPU even
-            with a fixed seed; on CPU the seed alone is fully reproducible.
-        asinh_knee : float, optional
-            A single-knee member's asinh knee (e⁻) — the scale its data are
-            stretched with; validation ``psnr_raw`` un-stretches with it.
-            ``None`` → the knee recorded in ``checkpoint_dir``'s
-            ``origin.json`` (written before a member trains), else the config
-            default (100 e⁻).
-        jit_compile : bool
-            Compile the gradient step (forward, backward, clip, Adam) with
-            XLA. The step counter and window statistics stay outside it: the
-            int32 counter lives in host memory, out of reach of an XLA step
-            on the GPU. Needs weight norms without tfp's per-call
-            initialisation check (``wdsr(eager_weight_norm_init=True)``).
-        batch_stretch : callable, optional
-            ``(lr, hr) -> (lr, hr)`` applied to every TRAINING batch as the
-            first op of the gradient step, on the device (inside the XLA
-            step when compiled): the member's asinh stretch for a pipeline
-            that yields raw electrons, so the CPUs that feed the GPU never
-            compute the 6× wider knee stack. ``None`` → batches arrive
-            stretched. Validation batches are unaffected.
-        steps_per_call : int
-            Training steps per compiled call (:meth:`train_steps`): the
-            Python loop, the dataset hand-off and the function dispatch run
-            once per call instead of once per step, so the GPU is not left
-            waiting on them. Calls never cross a validation window or a
-            ``step_callback`` cadence boundary, and each step still takes its
-            own scheduled learning rate, so training is step-for-step the
-            same. 1 (default) → one step per call (:meth:`train_step`).
-        device_prefetch : bool
-            Copy upcoming training batches to the GPU in the background
-            (``copy_to_device`` + a device-side ``prefetch``), so the
-            host→device copy overlaps the previous step instead of opening
-            each one. No effect without a GPU.
-        isotropy : ResidualIsotropy or MultiScaleIsotropy, optional
-            Adds ``isotropy_weight`` × its penalty to every step's objective:
-            the error must not prefer a direction (see
-            :mod:`euclid_polish.training.isotropy`). It compares electrons, so
-            it needs raw batches (``batch_stretch``) and a model that outputs
-            electrons (``output_electrons``). Its moving average is saved with
-            the checkpoint. The logged ``loss`` stays the reconstruction loss.
-        isotropy_weight : float
-            The penalty's weight λ.
-        brightness : BrightnessConsistency, optional
-            The model's sky, re-observed as Euclid would, must match the
-            truth within Euclid's noise (see
-            :mod:`euclid_polish.training.brightness`). It enters the
-            objective as ``stop_gradient(loss) × penalty``: added to the log
-            of the loss, a violation counts as a relative increase of the
-            reconstruction loss, so it needs no weight. Electrons, like the
-            isotropy penalty. The logged ``loss`` stays the reconstruction
-            loss.
-        equivariance : RealEquivariance, optional
-            Adds ``equivariance_weight`` × the real-sky dihedral equivariance
-            penalty (:mod:`euclid_polish.training.equivariance`) on the real
-            LR crops each batch then carries as a third element. Needs a
-            model that outputs electrons.
-        equivariance_weight : float
-            Full λ of the equivariance penalty (an MSE of the stretched
-            output, see :class:`RealEquivariance`).
-        equivariance_ramp : (int, int)
-            Steps over which λ ramps in linearly from 0
-            (:func:`~euclid_polish.training.equivariance.ramp_weight`);
-            ``(0, 0)`` = the full λ from the start. Before the ramp the
-            penalty's forward pass is skipped.
-        """
         self.now = None
         self._batch_stretch = batch_stretch
         if isotropy is not None and (batch_stretch is None or not output_electrons):
@@ -428,48 +401,34 @@ class Trainer:
             raise ValueError(f"steps_per_call must be at least 1, got {steps_per_call!r}")
         self._steps_per_call = int(steps_per_call)
         self._device_prefetch = bool(device_prefetch)
-        # The gradient step, XLA-compiled on request; without XLA it is traced
-        # straight into ``train_step`` (the graph training always had).
         self._gradient_step = (tf.function(self._gradient_step_impl, jit_compile=True)
                                if jit_compile else self._gradient_step_impl)
         self.loss = loss
-        # A multi-knee member's knees: validation scores each knee's block of
-        # channels against its own peak and saves on the mean over knees.
         self._knees = tuple(float(q) for q in knees) if knees else None
-        # A single-image multi-knee member: its one output, stretched at this
-        # knee, is re-stretched at every knee for validation.
         self._output_knee = float(output_knee) if output_knee is not None else None
-        # A member whose output is electrons (a learned output knee): its
-        # output is stretched at every knee for validation.
         self._output_electrons = bool(output_electrons)
-        # A single-knee member's stretch knee, for un-stretching psnr_raw.
         if asinh_knee is None:
             asinh_knee = infer_checkpoint_asinh_knee(checkpoint_dir)
         self._asinh_knee = float(asinh_knee) if asinh_knee is not None else None
+        self._band_names = tuple(band_names)
         self.nonneg_sr_weight = float(nonneg_sr_weight)
         self._provenance_fields = dict(provenance_fields or {})
-        # Build Adam with a CONSTANT, settable learning rate so the divergence
-        # guard can halve it on repeated rollbacks (an Adam built with a
-        # LearningRateSchedule is not settable). A passed schedule is kept and
-        # applied MANUALLY each step via ``_apply_lr`` (sampled at the loop's
-        # step), scaled by ``self._lr_scale`` which the guard halves.
+        # Adam gets a number, because the rate of an Adam built with a schedule cannot be set, and the guards
+        # have to lower it. ``_apply_lr`` samples the schedule at every step.
         if isinstance(learning_rate, (int, float)):
             self._lr_schedule = None
             self._initial_lr  = float(learning_rate)
-        else:                                  # a LearningRateSchedule (callable)
+        else:
             self._lr_schedule = learning_rate
             self._initial_lr  = float(learning_rate(tf.constant(0, tf.int64)))
-        # ``_lr_scale`` is the shared multiplicative LR knob: the schedule value
-        # at each step is multiplied by it. BOTH guards drive it down — the
-        # gradient-spike guard (on divergence) and the plateau guard below (on
-        # stagnation) — and ``_apply_lr`` clamps the product at ``_min_lr``.
+        # Factor on the schedule that the spike guard and the plateau guard lower.
         self._lr_scale = 1.0
         self._min_lr = float(plateau_lr_min_lr)
         self._plateau_lr_factor = float(plateau_lr_factor)
         self._plateau_lr_metric = str(plateau_lr_metric)
         self._plateau_rollback_min_gap = float(plateau_rollback_min_gap)
         self._plateau_lr_recovery = bool(plateau_lr_recovery)
-        self._plateau_cuts = 0          # cuts the plateau guard made (undoable)
+        self._plateau_cuts = 0          # cuts by the plateau guard that can be taken back
         if resume_track not in ("latest", "psnr"):
             raise ValueError(f"resume_track must be 'latest' or 'psnr', "
                              f"got {resume_track!r}")
@@ -484,21 +443,18 @@ class Trainer:
             )
             if plateau_lr_enabled else None
         )
-        # Degenerate-basin detector state (PSNR-based; see the eval loop):
-        # last step a new best PSNR was saved, and how many CONSECUTIVE evals
-        # scored >= rollback_min_gap below the best.
+        # For the detector of a collapse: the step of the last best PSNR, and how many validations in a row
+        # were far below it.
         self._psnr_best_step = 0
         self._gap_streak = 0
-        # ``psnr`` tracks the best PSNR_stretched seen so far (used by
-        # save-best). max_val for PSNR is set in models/common.py from
-        # Config.PSNR_PEAK_STRETCHED ≈ asinh(mag-17 star / k).
+        # ``psnr`` and ``best_loss`` are the scores that a new checkpoint has to beat.
         self.checkpoint = tf.train.Checkpoint(
             step=tf.Variable(tf.constant(0)),
             psnr=tf.Variable(tf.constant(-1.0)),
             best_loss=tf.Variable(tf.constant(float("inf"))),
             optimizer=Adam(self._initial_lr),
             model=model,
-            # The penalty's moving average resumes and rolls back with the model.
+            # Its moving average has to resume and roll back with the network.
             **({} if isotropy is None else {"isotropy": isotropy}),
         )
         self.checkpoint_manager = tf.train.CheckpointManager(
@@ -506,32 +462,22 @@ class Trainer:
             directory=checkpoint_dir,
             max_to_keep=3,
         )
-        # Second save-best track, keyed on the held-out validation LOSS
-        # (lower = better). Its own checkpoint
-        # set lives in a ``loss_best/`` subdir so the two never collide and
-        # the mirror pulls both; the ensemble loads only the PSNR-best track
-        # (``loss_best/`` only via ``include_loss_best``). Wraps the
-        # SAME checkpoint object — only the save *trigger* and directory
-        # differ. ``best_loss`` is the persisted lowest-combined-loss bar.
+        # The same state, saved at the lowest validation loss. Loaders use the PSNR track unless asked.
         self.loss_checkpoint_manager = tf.train.CheckpointManager(
             checkpoint=self.checkpoint,
             directory=os.path.join(checkpoint_dir, "loss_best"),
             max_to_keep=3,
         )
-        # The state at the end of ``train`` whatever validation said, in a
-        # ``final/`` subdir: both save-best tracks stop updating once
-        # validation plateaus (a fine-tune can stall at 55k of 300k steps),
-        # and without this the rest of the run is lost.
+        # The state at the end of the run. The two others stop when validation stops improving, and the rest
+        # of the run would be lost.
         self.final_checkpoint_manager = tf.train.CheckpointManager(
             checkpoint=self.checkpoint,
             directory=os.path.join(checkpoint_dir, "final"),
             max_to_keep=1,
         )
 
-        # Per-validation-window training statistics, accumulated INSIDE the
-        # compiled step so the loop never waits on the GPU between steps. The
-        # loop reads them back once per validation (``_read_window``), where
-        # the gradient-spike guard is also evaluated.
+        # Statistics of the steps since the last validation. They stay on the device, so that the loop does
+        # not wait for the GPU after every step; ``_read_window`` fetches them once per validation.
         self._win_loss_sum = tf.Variable(0.0, trainable=False)
         self._win_gnorm_sum = tf.Variable(0.0, trainable=False)
         self._win_gnorm_max = tf.Variable(0.0, trainable=False)
@@ -542,14 +488,8 @@ class Trainer:
         self._win_equivariance_sum = tf.Variable(0.0, trainable=False)
         self._win_steps = tf.Variable(0.0, trainable=False)
 
-        # Provenance: this checkpoint dir's identity. Resolved lazily on the
-        # first save (or reused from an existing sidecar on resume).
         self.checkpoint_dir = checkpoint_dir
-        self._model_prov_id = None
-        # Reproducibility: the run's master seed (or None). Recorded on a
-        # Process.training at train() start; the checkpoint stamp's produced_by
-        # then points to that run. Seeding the RNGs is the caller's job (Model
-        # does it before building the model); train() re-asserts it.
+        self._model_prov_id = None  # set at the first save
         self._seed = seed
         self._deterministic = bool(deterministic)
         self._training_run_id: ProvId | None = None
@@ -558,17 +498,14 @@ class Trainer:
 
     @property
     def model(self):
-        """Get the model."""
+        """The network."""
         return self.checkpoint.model
 
     def _emit_checkpoint_provenance(self) -> None:
-        """Write this checkpoint dir's identity sidecar (best-effort).
+        """Write the identity of the network next to its checkpoints.
 
-        Mints the model :class:`ProvId` once through the provenance store (so
-        it never reuses an id already on disk), or reuses the id already in
-        this dir's sidecar so a resumed run keeps its identity. Any failure is
-        swallowed — a provenance hiccup must never break a training run; the
-        next save tries again.
+        A resumed run keeps the identity that is already there. A failure is only reported: training goes on,
+        and the next save tries again.
         """
         try:
             if self._model_prov_id is None:
@@ -583,15 +520,13 @@ class Trainer:
             loss_dir = os.path.join(self.checkpoint_dir, "loss_best")
             if os.path.isdir(loss_dir):
                 write_checkpoint_provenance(loss_dir, stamp)
-        except Exception as exc:  # never break training over provenance
+        except Exception as exc:
             tqdm.write(f"  [provenance] checkpoint id not written: {exc}")
 
     def _begin_reproducible_run(self, *, steps: int, evaluate_every: int) -> None:
-        """Seed the RNGs and record a ``Process.training`` carrying the seed.
+        """Seed the generators and record the run with its seed. Does nothing without a seed.
 
-        No-op when no seed was given. Best-effort on the provenance side — a
-        store hiccup must never break training; the seed is still applied so the
-        run is reproducible even if the record isn't written.
+        A failure to write the record is only reported.
         """
         if self._seed is None:
             return
@@ -614,25 +549,21 @@ class Trainer:
             )
             store.put(run)
             self._training_run_id = run.id
-        except Exception as exc:  # noqa: BLE001 — provenance is best-effort
+        except Exception as exc:  # noqa: BLE001
             tqdm.write(f"  [provenance] training run not recorded: {exc}")
 
     def _apply_lr(self, step) -> float:
-        """Set the optimiser LR for ``step`` = base schedule value × the
-        guards' halving scale, clamped at ``_min_lr``, and return it.
+        """Set the learning rate for ``step`` and return it.
 
-        The optimiser was built with a constant LR, whose backing variable
-        assigns in place, so the traced train step picks up the new value with
-        no retracing. Called every step when a schedule is active (to follow
-        the decay) and after every rollback/halving (a restore can reset the
-        optimiser LR, so re-assert the intended value). ``_lr_scale`` is driven
-        by BOTH the gradient-spike guard and the plateau guard."""
+        It assigns to a variable, so nothing is traced again. A restored checkpoint brings its own rate back,
+        so this also runs after every rollback.
+        """
         lr = self._lr_at(step)
         self.checkpoint.optimizer.learning_rate = lr
         return lr
 
     def _lr_at(self, step) -> float:
-        """The LR :meth:`_apply_lr` sets for ``step``, without setting it."""
+        """Return the learning rate for ``step``: the schedule times the factor of the guards."""
         if self._lr_schedule is not None:
             base = float(self._lr_schedule(tf.constant(int(step), tf.int64)))
         else:
@@ -640,9 +571,7 @@ class Trainer:
         return max(self._min_lr, base * self._lr_scale)
 
     def _feed(self, train_dataset):
-        """An iterator over the training batches: on the GPU, filled in the
-        background, with ``device_prefetch`` (and a GPU), else the dataset's
-        own."""
+        """Return an iterator over the batches, on the GPU and filled ahead with ``device_prefetch``."""
         gpus = tf.config.list_logical_devices("GPU") if self._device_prefetch else []
         if not gpus:
             return iter(train_dataset)
@@ -655,9 +584,11 @@ class Trainer:
     @staticmethod
     def _call_length(step: int, *, start_step: int, steps: int, per_call: int,
                      evaluate_every: int, callback_every: int) -> int:
-        """Steps the next call runs from ``step``: up to ``per_call``, never
-        past ``steps``, a validation window's end or a callback cadence mark;
-        the first step of a run alone (its callback fires at once)."""
+        """Return how many steps the next call runs from ``step``.
+
+        It never passes the end of the run, a validation or a step at which the callback is due. The first
+        step runs alone, so that its callback comes at once.
+        """
         if step == start_step:
             return 1
         n = min(int(per_call), int(steps) - step,
@@ -674,12 +605,11 @@ class Trainer:
             var.assign(0.0)
 
     def _read_window(self) -> dict:
-        """The one host sync per validation window: mean loss, mean / max
-        pre-clip |g|, the spike norm (largest post-warmup |g|, non-finite
-        counted as infinite), the warmup peak (largest finite |g| of the
-        window's warmup steps) and the mean isotropy, brightness and
-        equivariance penalties.
-        Resets the accumulators."""
+        """Fetch the statistics since the last validation and reset them.
+
+        ``spike_norm`` is the largest gradient norm after the warmup, infinite if any was not finite;
+        ``warmup_peak`` is the largest finite one of the warmup steps.
+        """
         n = max(float(self._win_steps.numpy()), 1.0)
         window = {
             "loss": float(self._win_loss_sum.numpy()) / n,
@@ -695,23 +625,19 @@ class Trainer:
         return window
 
     def _validate(self, valid_dataset, validate_images) -> dict:
-        """Run the held-out validation and return the save-best metrics.
+        """Score the network on the validation set.
 
-        Single source of truth for the metric block: used both for the
-        pre-training baseline eval (the restored checkpoint's score) and
-        for each in-loop evaluation, so the two are computed identically
-        and the baseline is directly comparable to later points.
+        The baseline of a resumed run and every validation use this, so that their scores can be compared.
 
-        Returns a dict with ``psnr_str`` / ``psnr_raw`` / ``psnr_bands``
-        and ``combined_loss`` — the held-out validation MAE (asinh space)
-        the LOSS save-best track keys on.
+        Returns
+        -------
+        dict
+            ``psnr_str`` and ``psnr_raw`` (dB, stretched and in electrons), ``psnr_bands`` (columns of the
+            log) and ``combined_loss`` (mean absolute error, stretched).
         """
         metrics  = self.evaluate(valid_dataset.take(validate_images))
         psnr_str = float(metrics["psnr_stretched"].numpy())
         psnr_raw = float(metrics["psnr_raw"].numpy())
-        # Per-band PSNRs (monitoring only — never feeds save-best). Mapped
-        # positionally onto PER_BAND_PSNR_COLUMNS; a VIS-only model has one
-        # channel, so the NISP columns stay "" (blank in the CSV).
         band_vals = metrics.get("psnr_band_stretched")
         psnr_bands: dict = dict.fromkeys(PER_BAND_PSNR_COLUMNS, "")
         if band_vals is not None:
@@ -726,7 +652,7 @@ class Trainer:
         if learned is not None:
             tqdm.write("  learned output knee (e⁻): " + " | ".join(
                 f"{band} {float(q):.3g}" for band, q in
-                zip(Config.HR_TARGET_BAND_NAMES, learned, strict=False)))
+                zip(self._band_names, learned, strict=False)))
 
         return {
             "psnr_str":      psnr_str,
@@ -750,95 +676,64 @@ class Trainer:
         compute_resume_baseline=True,
         milestones=(),
     ):
-        """
-        Train the model.
+        """Train until ``steps`` steps are done.
 
-        Parameters:
-        -----------
+        Parameters
+        ----------
         train_dataset : tf.data.Dataset
-            Training dataset.
+            Batches ``(lr, hr)`` or ``(lr, hr, real)``. Training stops early if it ends.
         valid_dataset : tf.data.Dataset
-            Validation dataset (synthetic). Drives save-best.
+            Stretched batches ``(lr, hr)``.
         steps : int
-            Number of training steps.
+            Total steps, including those of a restored checkpoint.
         evaluate_every : int
-            Evaluate every N steps.
+            Steps between validations.
         save_best_only : bool
-            Only save checkpoints when a tracked metric improves: PSNR
-            (stretched) for the root track, the validation loss for
-            ``loss_best/``. ``False`` saves both tracks every eval.
+            Save only at a new best PSNR (``checkpoint_dir``) or validation loss (``loss_best/``). False:
+            save both at every validation.
         validate_images : int
-            Max number of validation images to evaluate on during training.
-        step_callback : Optional[Callable[[int, int], None]]
-            Called as ``step_callback(current_step, total_steps)`` every
-            ``step_callback_every`` steps. Used to feed an external
-            progress reporter (e.g. the JSONL events file the FASRC
-            scripts write via :class:`Reporter`) without coupling the
-            trainer to it. ``None`` (default) → no callback.
-        eval_callback : Optional[Callable[[dict], None]]
-            Called once per evaluate with that evaluate's full metrics row
-            (step, total, loss, PSNR str/raw, gradient norms, duration and a
-            ``saved`` flag set when the eval wrote a checkpoint). Used to
-            feed the structured event stream (``Reporter.metric``) so the
-            WebUI reads training progress from events, not by parsing logs.
-            ``None`` (default) → no callback. Fires every ``evaluate_every``
-            steps, so it's already sparse — no extra cadence gating.
+            Largest number of validation batches.
+        step_callback : callable, optional
+            Called as ``step_callback(step, steps)`` every ``step_callback_every`` steps.
         step_callback_every : int
-            Cadence of ``step_callback`` invocations. 50 keeps the
-            JSONL events file small on a 200k-step run (~4k lines) while
-            still updating the UI's progress bar every ~5 s of wall
-            time at typical step rates.
+        eval_callback : callable, optional
+            Called after every validation with its row of the log, plus ``total`` and ``saved``.
+        warn_callback : callable, optional
+            Called with a message when a guard acts or a run resumes.
         compute_resume_baseline : bool
-            On a *resumed* run (save-best mode), whether to measure the
-            restored checkpoint's score as the bar to beat (``True``,
-            default) or ignore it and overwrite the previous best
-            (``False``). Set ``False`` when the architecture changed so the
-            old checkpoint's score is meaningless — the save-best threshold
-            is reset and this run's first eval saves. No effect on a fresh
-            run.
-        milestones : Sequence[int]
-            Steps whose state is kept for good, each in
-            ``milestones/step_<step>/`` (a checkpoint dir of its own, outside
-            the rotating tracks): a long run can then be judged along the way
-            (e.g. real-sky resolution against steps). Each must be a multiple
-            of ``evaluate_every``; it is saved at that validation, after the
-            gradient-spike check, so a rolled-back state is never kept (the
-            re-trained window saves it again). Steps beyond ``steps`` are
-            ignored.
+            Score the restored checkpoint first, as the score to beat. False: forget its score, and let the
+            first validation save. This is for an architecture or a validation set that has changed. No
+            effect on a new run.
+        milestones : sequence of int
+            Steps, multiples of ``evaluate_every``, whose state is kept for good in
+            ``milestones/step_<step>/``. Steps beyond ``steps`` are ignored.
+
+        Raises
+        ------
+        ValueError
+            If a milestone is not a positive multiple of ``evaluate_every``.
         """
         milestones = sorted({int(m) for m in milestones or ()})
         if any(m <= 0 or m % int(evaluate_every) for m in milestones):
             raise ValueError(f"milestones must be positive multiples of evaluate_every "
                              f"({int(evaluate_every)}), got {milestones}")
         self._milestones = set(milestones)
-        # Reproducibility: apply the run's seed (if any) and record it on a
-        # Process.training so the run can be replayed. Done first, before any
-        # dataset iteration consumes randomness.
+        # Before any dataset draws a random number.
         self._begin_reproducible_run(steps=steps, evaluate_every=evaluate_every)
 
         ckpt_mgr = self.checkpoint_manager
         ckpt = self.checkpoint
 
         start_step = int(ckpt.step.numpy())
-        # Resumed runs leave the pre-resume checkpoint files orphaned (no
-        # manager's manifest tracks them) — sweep both tracks so member dirs
-        # stop doubling across timeout+resubmit cycles.
         prune_orphaned_checkpoints(ckpt_mgr.directory)
         prune_orphaned_checkpoints(self.loss_checkpoint_manager.directory)
-        # The degenerate-basin detector measures "steps since the last new
-        # best PSNR" — anchor it at the resume point so a resumed run isn't
-        # instantly "stalled" (best_step would otherwise read 0).
+        # Steps without a new best count from here, or a resumed run would look stalled at once.
         self._psnr_best_step = start_step
         self._gap_streak = 0
-        # Surface resume to the structured stream too — restore() only prints to
-        # stdout, so without this the WebUI gives no sign a run picked up from a
-        # checkpoint (it looks like a fresh start).
         if start_step > 0 and warn_callback is not None:
             warn_callback(f"resumed from checkpoint at step {start_step}")
 
         os.makedirs(ckpt_mgr.directory, exist_ok=True)
-        # The structured, resume-continuous metrics CSV lives with the
-        # checkpoint and owns its own schema + stale-header rotation.
         train_log = TrainingLog(
             os.path.join(ckpt_mgr.directory, TRAINING_LOG_FILENAME),
             TRAINING_LOG_COLUMNS,
@@ -849,33 +744,15 @@ class Trainer:
                 f"{os.path.basename(train_log.rotated_backup)} (new columns)"
             )
 
-        # Resume handling (save-best mode, resumed run only — a fresh run has
-        # nothing to validate and starts from the checkpoint's initial
-        # ``psnr`` sentinel).
-        #
-        #   compute_resume_baseline=True  (default): measure the RESTORED
-        #     checkpoint's score under *this* run's validation setup and seed
-        #     the save-best threshold with it — instead of force-saving on the
-        #     first eval. The previous checkpoint stays the best until
-        #     genuinely beaten; the log gets one ``is_baseline`` row the plot
-        #     draws as a dashed "bar to beat" line.
-        #
-        #   compute_resume_baseline=False: ignore the restored best entirely
-        #     (e.g. the architecture changed, so its score is meaningless or
-        #     incomparable). Reset the threshold to -inf so this run's first
-        #     eval saves and overwrites the previous best. No baseline row.
         if save_best_only and start_step > 0:
             if compute_resume_baseline:
                 b = self._validate(valid_dataset, validate_images)
                 ckpt.psnr.assign(b["psnr_str"])
-                # Seed BOTH bars from the restored checkpoint's measured
-                # held-out metrics, so neither track force-saves on resume.
                 if np.isfinite(b["combined_loss"]):
                     ckpt.best_loss.assign(float(b["combined_loss"]))
                 base_row = {
                     "step":               int(start_step),
                     "wall_time":          time.time(),
-                    # No training step has run yet → loss columns blank.
                     "loss":               "",
                     "psnr_stretched":     b["psnr_str"],
                     "psnr_raw":           b["psnr_raw"],
@@ -900,13 +777,8 @@ class Trainer:
                     "this run overwrites the previous best on its first eval"
                 )
 
-        # Honest, step-based loop: a rollback rewinds the model AND ckpt.step to
-        # the restored checkpoint, and the run keeps going until the model has
-        # done ``steps`` *actual* forward steps — rolled-back steps don't count
-        # toward progress. The training dataset repeats infinitely, so iterate
-        # it directly and stop on the step count; the progress bar is driven
-        # manually (its position moves backwards on a rollback, and the rate/ETA
-        # in job_status skips the negative interval rather than going negative).
+        # A rollback also takes the step back, so the steps it undoes are trained again. The progress bar is
+        # set by hand because it then moves backwards.
         pbar = tqdm(
             total=steps,
             initial=start_step,
@@ -931,18 +803,15 @@ class Trainer:
         self.now = time.perf_counter()
         n_rollbacks = 0   # rollbacks since the last LR halving
         n_halvings  = 0   # LR halvings this run (divergence guard)
-        # Accepted post-warmup window peaks: the member's own ordinary |g| level.
+        # Largest gradient norms of the last accepted windows: what is ordinary for this network.
         recent_peaks: deque[float] = deque(maxlen=GRAD_SPIKE_BASELINE_WINDOWS)
-        # A resumed run starts from the member's own recent peaks, not the
-        # flat absolute bar (see resume_peak_seeds).
         recent_peaks.extend(resume_peak_seeds(train_log.path, start_step))
         if recent_peaks:
             tqdm.write(f"  spike baseline seeded from the training log: "
                        f"{len(recent_peaks)} peaks, bar "
                        f"{spike_threshold(recent_peaks):.3g}")
-        # ``ckpt.step`` is advanced inside the compiled step; the loop mirrors
-        # it in Python so nothing is read back from the device between steps
-        # (a per-step read made the GPU and the Python loop take turns).
+        # The compiled step advances ``ckpt.step``. The loop counts along in Python, because reading the
+        # counter after every step would make the GPU and Python take turns.
         step = start_step
         self._reset_window()
         batches = self._feed(train_dataset)
@@ -954,19 +823,14 @@ class Trainer:
                 callback_every=step_callback_every if step_callback is not None else 0))
             try:
                 if self._steps_per_call == 1:
-                    # Follow the LR schedule (× the guard's halving scale).
-                    # No-op for a constant LR with no halvings yet; assigns in
-                    # place otherwise.
                     if self._lr_schedule is not None or self._lr_scale != 1.0:
                         self._apply_lr(step + 1)
                     self.train_step(*next(batches))
                 else:
-                    # Each step's own LR, set inside the call before its step.
                     self.train_steps(batches, tf.constant(
                         [self._lr_at(s) for s in range(step + 1, step + n + 1)], tf.float32))
             except (StopIteration, tf.errors.OutOfRangeError):
-                # A finite training dataset ran out (the live pipelines
-                # repeat forever): stop where the model is.
+                # A dataset that does not repeat has ended.
                 step = int(ckpt.step.numpy())
                 pbar.n = max(0, step)
                 pbar.refresh()
@@ -974,10 +838,7 @@ class Trainer:
             step += n
             pbar.update(n)
 
-            # External progress callback (e.g. the JSONL events file).
-            # Cadence-gated so a 200k-step run doesn't write 200k JSONL
-            # lines; the first step always fires so "did training start?"
-            # is answerable immediately.
+            # The first step always reports, to show that training has started.
             if step_callback is not None and (
                 step == start_step + 1 or step % step_callback_every == 0
             ):
@@ -987,22 +848,10 @@ class Trainer:
                 continue
             window = self._read_window()
 
-            # Divergence rollback, checked once per window BEFORE validation
-            # and before either track can save, so a spiked model is never
-            # checkpointed. A post-warmup spike means a bad batch / Adam-v→0
-            # step is dragging the model toward the collapse basin; skipping
-            # it would only FREEZE a diverged model, so restore the last good
-            # checkpoint (model + optimiser state) and continue from there.
-            # Checking per window instead of per step costs at most one
-            # window of re-trained steps on a spike.
-            # Until a window has been accepted there is no baseline. Warmup
-            # (2000) is shorter than a window (5000), so the first window
-            # straddles it: its warmup steps' peak is the member's own early
-            # gradient scale and stands in for the baseline. Against the flat
-            # absolute bar alone, an ICNR member's ordinary early |g| (70-110,
-            # 250-480 with the real-sky equivariance penalty) was a 'spike';
-            # a rolled-back window seeds nothing, so the run went back to
-            # step 0 until its LR was halved away (members 263-267, 11-19).
+            # The spike guard comes before validation, so that a network after a spike is never saved. Until
+            # a window has been accepted there are no peaks to compare with. The first window may reach
+            # beyond the warmup; the peak of its warmup steps then stands in, because the fixed minimum could
+            # roll back a network with large ordinary gradients again and again.
             threshold = spike_threshold(
                 recent_peaks if recent_peaks or window["warmup_peak"] <= 0.0
                 else [window["warmup_peak"]])
@@ -1016,35 +865,21 @@ class Trainer:
                 if warn_callback is not None:
                     warn_callback(msg)
                 if ckpt_mgr.latest_checkpoint:
-                    # ``restore`` rewinds the model, ckpt.step AND the optimiser
-                    # LR to the checkpoint. We KEEP the rewound step (honest: the
-                    # run re-trains the rolled-back steps so it still does
-                    # ``steps`` real forward steps), and re-assert the intended
-                    # (possibly halved) LR.
                     restore_keeping_loss_bar(
                         self.checkpoint, ckpt_mgr.latest_checkpoint)
-                step = int(ckpt.step.numpy())   # rewound model step
+                step = int(ckpt.step.numpy())
                 self._apply_lr(step)
-                # Move the progress bar back to the model's real step. The
-                # rate/ETA in job_status skips the negative interval (it never
-                # folds Δsteps ≤ 0), so this doesn't poison speed/ETA.
                 pbar.n = max(0, step)
                 pbar.refresh()
                 if step_callback is not None:
                     step_callback(step, int(steps))
-                # Discard the current eval window — its samples came from the
-                # now rolled-back model state, so they'd skew the next mean.
                 self._reset_window()
-                # A rollback rewinds ckpt.step, so forget the plateau guard's
-                # stall history — otherwise ``step - best_step`` goes negative
-                # and the guard silently disarms until the step catches back up.
+                # The step went back, so the plateau guard has to start counting from it.
                 if self._plateau is not None:
                     self._plateau.reset(step)
                 self._psnr_best_step = min(self._psnr_best_step, step)
                 self._gap_streak = 0
-                # Repeated divergence ⇒ the LR is too hot ⇒ HALVE it and keep
-                # going, rather than aborting. Give up only after too many
-                # halvings (LR cut to a useless fraction of the original).
+                # Repeated spikes mean that the learning rate is too high.
                 if n_rollbacks >= GRAD_SPIKE_MAX_ROLLBACKS:
                     n_halvings += 1
                     self._lr_scale *= 0.5
@@ -1065,7 +900,7 @@ class Trainer:
                         if warn_callback is not None:
                             warn_callback(abort)
                         break
-                continue   # skip validation for the rolled-back window
+                continue
 
             loss_value  = window["loss"]
             gnorm_avg   = window["gnorm_avg"]
@@ -1073,27 +908,16 @@ class Trainer:
             if step in self._milestones:
                 self._save_milestone(step)
 
-            # An accepted, fully post-warmup window's peak joins the baseline
-            # the next windows' spike bar is measured against. A warmup
-            # window (never rolled back) seeds it with its pre-clip peak, the
-            # member's own gradient scale: without seeds the first post-warmup
-            # windows faced the flat GRAD_SPIKE_SKIP_NORM, and a member whose
-            # ordinary peaks run higher (knee tilt -0.25, member_242: |g|
-            # 70-130) was rolled back until it aborted. Post-warmup peaks
-            # push the seeds out within GRAD_SPIKE_BASELINE_WINDOWS windows.
+            # A window that touches the warmup counts with its largest norm, so that the first windows after
+            # the warmup have something to be compared with.
             if step - evaluate_every >= GRAD_SPIKE_SKIP_WARMUP_STEPS:
                 recent_peaks.append(float(window["spike_norm"]))
             else:
                 recent_peaks.append(float(window["gnorm_max"]))
 
-            # Validation (same code path as the resume baseline, so the
-            # two are directly comparable).
             v = self._validate(valid_dataset, validate_images)
             psnr_str = v["psnr_str"]
             psnr_raw = v["psnr_raw"]
-            # Second save-best key: the held-out VALIDATION loss (lower =
-            # better), computed in _validate (NOT the training window) —
-            # the held-out analogue of the optimised loss.
             combined_loss = v["combined_loss"]
 
             duration = time.perf_counter() - self.now
@@ -1109,16 +933,14 @@ class Trainer:
                 f", |g| avg/max = {gnorm_avg:.3g}/{gnorm_peak:.3g} "
                 f"({duration:.2f}s)"
             )
-            # Host RSS per window: the job's memory trend (sacct only keeps
-            # the peak). After the duration, so log parsers keyed on the
-            # loss/PSNR/duration fields read the line as before.
+            # Memory of the process, to see a leak. It comes after the fields that log parsers read.
             rss_mb = read_process_rss_mb()
             if rss_mb is not None:
                 status += f", host RSS {rss_mb / 1024:.1f} GB"
             if self._isotropy is not None:
                 status += (f", isotropy penalty {window['isotropy']:.4f} (moving average "
                            + " ".join(f"{band} {float(e):.4f}" for band, e in
-                                      zip(Config.HR_TARGET_BAND_NAMES, self._isotropy.excess(),
+                                      zip(self._band_names, self._isotropy.excess(),
                                           strict=False))
                            + (f"; {self._isotropy.summary()}"
                               if isinstance(self._isotropy, MultiScaleIsotropy) else "") + ")")
@@ -1129,9 +951,6 @@ class Trainer:
                 status += f", equivariance penalty {window['equivariance']:.4g} (λ {lam:.3g})"
             tqdm.write(status)
 
-            # Persist for later plotting. Append-only CSV so each row
-            # is durable the moment ``evaluate_every`` fires — a job
-            # OOM-killed mid-training still leaves a complete log.
             row = {
                 "step":           int(step),
                 "wall_time":      time.time(),
@@ -1148,28 +967,15 @@ class Trainer:
             }
             train_log.append(row)
 
-            # TWO independent save-best tracks, each with its own
-            # checkpoint set. ``ckpt.psnr`` / ``ckpt.best_loss`` are the
-            # checkpointed bars (seeded by the baseline eval on resume).
-            #   - PSNR track  (higher = better) → ``ckpt_mgr`` (root dir)
-            #   - LOSS track  (lower  = better) → ``loss_mgr`` (loss_best/)
-            # ``save_best_only=False`` (save-every) makes both fire each
-            # eval.
             psnr_improved = (
                 not save_best_only or psnr_str > ckpt.psnr)
             loss_improved = (
                 not save_best_only or combined_loss < float(ckpt.best_loss))
 
-            # Emit this evaluate's metrics to the structured event stream
-            # BEFORE any ``continue`` so every eval reaches the WebUI.
-            # ``saved`` is true if EITHER track saved a checkpoint.
             if eval_callback is not None:
                 eval_callback({**row, "total": int(steps),
                                "saved": bool(psnr_improved or loss_improved)})
 
-            # ``.assign`` keeps the bars tf.Variables (checkpoint-tracked
-            # across resumes, expose .numpy()) rather than replacing them
-            # with bare tensors.
             if psnr_improved:
                 ckpt.psnr.assign(psnr_str)
                 ckpt_mgr.save()
@@ -1179,10 +985,8 @@ class Trainer:
                     f"  ✓ Checkpoint saved [best PSNR] "
                     f"(PSNR str={psnr_str:.3f}, raw={psnr_raw:.3f} dB)"
                 )
-                # Plateau cuts are provisional: a NEW best at the reduced
-                # LR proves the stall broke, so hand back one cut (raise
-                # the LR ×1/factor toward the schedule value). Only in
-                # save-best mode — save-every "improves" each eval.
+                # A new best shows that the stall is over, so one cut is taken back. Without
+                # ``save_best_only`` every validation would count as a new best.
                 if (save_best_only and self._plateau_lr_recovery
                         and self._plateau_cuts > 0):
                     before = self._apply_lr(step)
@@ -1191,10 +995,7 @@ class Trainer:
                             self._lr_scale, self._plateau_lr_factor,
                             self._plateau_cuts)
                     after = self._apply_lr(step)
-                    # A recovery is proof of progress — re-arm the stall
-                    # counter, so the loss watcher can't cut the LR back
-                    # in the very same eval (the ↑…↓ churn at the end of
-                    # job 27315806).
+                    # Or the guard, which watches the loss, could cut the rate again in the same validation.
                     if self._plateau is not None:
                         self._plateau.reset(step)
                     rmsg = (f"↑ new best at reduced LR — raised learning "
@@ -1212,21 +1013,12 @@ class Trainer:
                     f"(combined_loss={combined_loss:.5f})"
                 )
 
-            # Stamp the checkpoint dir with its model identity whenever a
-            # track saved, so SR outputs can later tell this model apart
-            # from a stale one. Best-effort; never raises.
             if psnr_improved or loss_improved:
                 self._emit_checkpoint_provenance()
 
-            # ── Degenerate-basin detector (PSNR-based). The basin's
-            # signature lives in PSNR, not the loss: the score sits FLAT
-            # and well below the run's best (the frozen ~43.5 dB skip-only
-            # floor) while combined_loss micro-creeps. Fire only when the
-            # PSNR has made no new best for ``patience`` steps AND the
-            # gap persisted for ``PLATEAU_ROLLBACK_MIN_EVALS`` consecutive
-            # evals (a single noisy validation dip must not trigger).
-            # Response: restore the best-PSNR checkpoint and cool — an
-            # in-place cut would only polish the collapsed solution.
+            # Collapse: the PSNR is flat and far below the best one, while the loss may still creep down. It
+            # must last for several validations, because one can be low by chance. The best checkpoint is
+            # restored and the learning rate cut; a cut alone would settle the network where it is.
             if save_best_only and self._plateau is not None:
                 below = _plateau_wants_rollback(
                     psnr_str, float(ckpt.psnr.numpy()),
@@ -1243,11 +1035,6 @@ class Trainer:
                     best_score = float(ckpt.psnr.numpy())
                     self._lr_scale *= self._plateau_lr_factor
                     self._plateau_cuts += 1
-                    # Same mechanics as the gradient-spike rollback:
-                    # weights + optimizer + step rewind to the best-PSNR
-                    # checkpoint; the eval-window stats came from the
-                    # collapsed model, so discard them; re-arm both
-                    # watchers at the rewound step.
                     restore_keeping_loss_bar(
                         self.checkpoint, ckpt_mgr.latest_checkpoint)
                     step = int(ckpt.step.numpy())
@@ -1270,10 +1057,7 @@ class Trainer:
                     if warn_callback is not None:
                         warn_callback(pmsg)
 
-            # ── Converged plateau (the watched metric, combined_loss by
-            # default, flat for ``patience`` steps with a RELATIVE
-            # min-delta): cut the LR in place via the SAME ``_lr_scale``
-            # the spike guard uses. Skip once at the ``min_lr`` floor.
+            # Plain plateau: only the learning rate is cut, down to its minimum.
             if self._plateau is not None:
                 metric = (combined_loss
                           if self._plateau_lr_metric == "combined_loss"
@@ -1300,9 +1084,7 @@ class Trainer:
         tqdm.write(f"  ✓ Checkpoint saved [final] → final/ (step {int(self.checkpoint.step.numpy())})")
 
     def _save_milestone(self, step: int) -> str:
-        """Keep the state at ``step`` for good: ``milestones/step_<step>/``
-        under the checkpoint dir, a checkpoint dir of its own (``ckpt-<step>``
-        + its ``checkpoint`` index), so it loads like any member's."""
+        """Keep the state at ``step`` in a checkpoint folder of its own, and return its path."""
         directory = os.path.join(self.checkpoint_manager.directory, "milestones", f"step_{int(step):09d}")
         path = tf.train.CheckpointManager(self.checkpoint, directory=directory,
                                           max_to_keep=1).save(checkpoint_number=int(step))
@@ -1311,25 +1093,25 @@ class Trainer:
 
     @tf.function
     def train_step(self, lr, hr, real=None):
-        """
-        Perform one supervised training step (pure-supervised API).
+        """Run one training step.
+
+        Parameters
+        ----------
+        lr, hr : tf.Tensor, shape (B, H, W, C)
+            One batch, stretched, or in electrons with ``batch_stretch``.
+        real : tf.Tensor, shape (N, S, S, C), electrons, optional
+            Real LR crops for the equivariance penalty.
 
         Returns
         -------
-        loss_value : tf.Tensor
-            Loss for this batch.
-        gnorm : tf.Tensor
-            Global L2 norm of the gradient *before* clipping (useful for
-            monitoring; ``GRAD_CLIP_NORM`` is the rescaled magnitude actually
-            applied).
+        loss_value, gnorm : tf.Tensor
+            Loss without the penalties, and the norm of the gradient before clipping.
         """
         return self._train_step_impl(lr, hr, real)
 
     @tf.function(reduce_retracing=True)
     def train_steps(self, batches, learning_rates):
-        """``len(learning_rates)`` training steps in one call, each on the
-        next batch of the ``batches`` iterator, after setting its learning
-        rate (what :meth:`_apply_lr` sets per step on the one-step path)."""
+        """Run one training step per entry of ``learning_rates``, each on the next batch of ``batches``."""
         for i in tf.range(tf.shape(learning_rates)[0]):
             # One step at a time: a step never starts before the last ends.
             tf.autograph.experimental.set_loop_options(parallel_iterations=1)
@@ -1338,18 +1120,13 @@ class Trainer:
             self._train_step_impl(*batch)
 
     def _train_step_impl(self, lr, hr, real=None):
-        """One step's graph: the gradient step, the step counter and the
-        window statistics → ``(loss, pre-clip gradient norm)``. ``real``: the
-        batch's real LR crops (raw electrons) for the equivariance penalty."""
-        # The D4 element is read here, outside the (possibly XLA-compiled)
-        # gradient step: the int32 step counter lives in host memory, which an
-        # XLA step on a GPU cannot read.
+        """Run the gradient step, advance the counter and add to the statistics."""
+        # The int32 step counter lives in host memory, which a step compiled with XLA cannot read on a GPU.
         code = step_code(self.checkpoint.step)
         lam = ramp_weight(self.checkpoint.step, self._equivariance_weight, *self._equivariance_ramp)
         if self._equivariance is not None and real is not None:
-            # Two compiled steps, chosen here outside XLA (which cannot
-            # compile the model call inside a cond): before the ramp the
-            # penalty's forward pass is skipped.
+            # XLA cannot compile the network inside a cond, so the cond chooses between two compiled steps.
+            # Before the ramp, the one without the penalty saves a forward pass.
             outputs = tf.cond(lam > 0.0,
                               lambda: self._gradient_step(lr, hr, real, code, lam),
                               lambda: self._gradient_step(lr, hr, None, code, lam))
@@ -1357,10 +1134,7 @@ class Trainer:
             outputs = self._gradient_step(lr, hr, real, code, lam)
         loss_value, gnorm, isotropy, brightness, equivariance = outputs
 
-        # Step counter and window statistics stay on the device; the training
-        # loop reads them once per validation window. The counter waits for
-        # the step itself, so a batch that never came (a finite dataset ending
-        # inside a multi-step call) never counts.
+        # The counter waits for the step, so a step whose batch never came does not count.
         with tf.control_dependencies([loss_value, gnorm]):
             step = self.checkpoint.step.assign_add(1)
         self._update_window(loss_value, gnorm, step, isotropy, brightness, equivariance)
@@ -1368,7 +1142,7 @@ class Trainer:
 
     def _update_window(self, loss_value, gnorm, step, isotropy=0.0, brightness=0.0,
                        equivariance=0.0):
-        """Fold one step into the window statistics."""
+        """Add one step to the statistics."""
         self._win_loss_sum.assign_add(loss_value)
         self._win_equivariance_sum.assign_add(equivariance)
         self._win_isotropy_sum.assign_add(isotropy)
@@ -1376,25 +1150,21 @@ class Trainer:
         self._win_gnorm_sum.assign_add(gnorm)
         self._win_gnorm_max.assign(tf.maximum(self._win_gnorm_max, gnorm))
         self._win_steps.assign_add(1.0)
-        # Spike watch: post-warmup pre-clip |g|, non-finite counted as inf
-        # (NaN would otherwise vanish inside tf.maximum).
+        # NaN would disappear in ``tf.maximum``, so it counts as infinite.
         watched = tf.where(tf.math.is_finite(gnorm), gnorm, float("inf"))
         watched = tf.where(step > GRAD_SPIKE_SKIP_WARMUP_STEPS, watched, 0.0)
         self._win_spike_norm.assign(tf.maximum(self._win_spike_norm, watched))
-        # The member's own early gradient scale: the spike bar of a first
-        # window that straddles the warmup (see the train loop).
         early = tf.where(tf.math.is_finite(gnorm) & (step <= GRAD_SPIKE_SKIP_WARMUP_STEPS),
                          gnorm, 0.0)
         self._win_warmup_peak.assign(tf.maximum(self._win_warmup_peak, early))
 
     def _gradient_step_impl(self, lr, hr, real=None, code=None, lam=None):
-        """Forward, loss, backward, global-norm clip and the Adam update →
-        ``(loss, pre-clip gradient norm, isotropy penalty, brightness
-        penalty, equivariance penalty)``; the loss excludes the penalties,
-        the gradient includes them. ``real`` (raw-electron real LR crops)
-        feeds the equivariance penalty with the D4 element ``code``
-        (:func:`step_code`) at weight ``lam`` (:func:`ramp_weight`);
-        ``real=None`` skips it."""
+        """Run the network, the loss, the penalties and the Adam update.
+
+        Returns the loss without the penalties, the norm of the gradient before clipping, and the three
+        penalties. ``code`` and ``lam`` are the element of D4 and the weight for the equivariance penalty on
+        ``real``; ``real=None`` skips it.
+        """
         hr_electrons = hr
         if self._batch_stretch is not None:
             lr, hr = self._batch_stretch(lr, hr)
@@ -1427,33 +1197,20 @@ class Trainer:
         return loss_value, gnorm, isotropy, brightness, equivariance
 
     def _add_nonneg_penalty(self, loss_value, sr):
-        """Add ``λ · mean(relu(-SR))`` to ``loss_value`` (no-op when λ=0).
-
-        SR is the model's single output; the term penalises negativity in
-        asinh space; ``relu(-sr)`` is 0 where sr ≥ 0 and grows linearly
-        with how negative it is, a constant upward push on negative pixels.
-        ``λ`` is a Python float, so this resolves at trace time.
-        """
+        """Add ``nonneg_sr_weight * mean(relu(-SR))`` of the stretched output."""
         if self.nonneg_sr_weight > 0:
             penalty = tf.reduce_mean(tf.nn.relu(-sr))
             return loss_value + self.nonneg_sr_weight * penalty
         return loss_value
 
     def evaluate(self, dataset):
-        """
-        Evaluate the model on a dataset.
+        """Score the network on a dataset of stretched batches.
 
-        Parameters:
-        -----------
-        dataset : tf.data.Dataset
-            Dataset to evaluate on.
-
-        Returns:
-        --------
-        metrics : dict
-            See ``models.common.evaluate`` — keys are ``psnr_stretched``,
-            ``psnr_raw``, ``mae_stretched`` and ``psnr_band_stretched``
-            (plus ``psnr_knee`` for a multi-knee member).
+        Returns
+        -------
+        dict of tf.Tensor
+            ``psnr_stretched``, ``psnr_raw``, ``mae_stretched`` and ``psnr_band_stretched``, and
+            ``psnr_knee`` for a network with several knees.
         """
         if self._knees:
             return evaluate(self.checkpoint.model, dataset, knees=self._knees,
@@ -1462,19 +1219,13 @@ class Trainer:
         return evaluate(self.checkpoint.model, dataset, knee=self._asinh_knee)
 
     def restore(self, track: str = "latest"):
-        """Resume from a checkpoint.
+        """Continue from a saved checkpoint, if there is one.
 
-        ``track="latest"`` (default): the MOST RECENT checkpoint across both
-        save-best tracks. The PSNR track (root dir) and the LOSS track
-        (``loss_best/``) wrap the same checkpoint object but save on different
-        triggers, so the higher ``step`` is whichever metric improved most
-        recently.
-
-        ``track="psnr"``: the PSNR-best track ONLY — the model evaluation
-        actually uses. Continue-mode training resumes here: after a degenerate
-        stretch (skip-only collapse) the loss track holds the collapsed
-        weights at a HIGHER step, so max-step resume would continue from the
-        wrong model.
+        Parameters
+        ----------
+        track : {"latest", "psnr"}
+            ``"latest"`` takes the newest checkpoint of both tracks. ``"psnr"`` takes the one with the best
+            PSNR: after a collapse, the newest one by loss can hold the collapsed network.
         """
         managers = ((self.checkpoint_manager,) if track == "psnr"
                     else (self.checkpoint_manager, self.loss_checkpoint_manager))
@@ -1485,8 +1236,6 @@ class Trainer:
             return
         best, best_step = None, -1
         for path in candidates:
-            # Restore is cheap (small model); read the authoritative step the
-            # same way the rollback path does, then keep the latest one.
             self.checkpoint.restore(path).expect_partial()
             s = int(self.checkpoint.step.numpy())
             if s >= best_step:

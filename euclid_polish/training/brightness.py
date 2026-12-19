@@ -1,40 +1,23 @@
-"""A training penalty that keeps the super-resolved sky as bright as Euclid saw it.
+"""A training penalty on light that Euclid would see to be wrong.
 
-Re-observed the way Euclid observes, the model's sky must reproduce what
-Euclid would record within Euclid's own error bars. On synthetic scenes the
-truth is known, so the comparison needs no noise draw: the error
-``SR − truth`` (electrons on the 0.05" grid) is blurred by each band's mean
-Euclid PSF and sum-rebinned 2× onto the 0.10" archive grid — the
-simulator's own operator
-(:class:`~euclid_polish.sky.observation.observation_simulator.ObservationSimulator`).
-Both images pass through the same operator, so a representative PSF (the
-member's mean ePSF, cut to its core and renormalised) measures brightness at
-Euclid's resolution; a scene's own warped PSF would change nothing here. On
-real sky the PSF is unknown and would have to be fitted.
+The error ``SR - truth`` is observed as Euclid observes the sky: blurred by the mean PSF of each band and
+summed into low-resolution (LR) pixels. Both images go through the same linear operator, so the mean PSF, cut
+to its core, is accurate enough. On synthetic scenes the truth is known and no noise has to be drawn.
 
-Units are Euclid's noise. The archive noise model
-(:func:`~euclid_polish.sky.observation.noise.apply_archive_noise`) sets a
-pixel's level to ``sqrt(sky² + signal)`` — sky plus the source's photon
-noise — times a correlated unit field, so the noise of the mean over an
-``s × s`` block is that level times the unit field's block-mean scatter
-``c_s``, measured once from the noise model (VIS is nearly white beyond 2 px;
-NISP, resampled from 0.3" pixels, is not).
+The unit is the noise of Euclid. The noise model
+(:func:`~euclid_polish.sky.observation.noise.apply_archive_noise`) gives a pixel the level
+``sqrt(sky^2 + signal)`` times a correlated unit field. The mean over a block of ``s x s`` pixels therefore
+has the noise ``c_s level_s``, where ``c_s`` is the scatter of block means of the unit field
+(:func:`block_noise_factors`)::
 
-The penalty is what lies beyond 1σ at every scale::
+    z_s = blockmean_s(observe(SR - truth)) / (c_s level_s)
+    e_s = relu(|z_s| - 1)
+    penalty = mean over s of mean(huber(e_s)),   huber(e) = e^2 / 2 up to 1, then e - 1/2
 
-    z_s = blockmean_s(A(SR − truth)) / (c_s · level_s)
-    e_s = relu(|z_s| − 1)
-    penalty = mean over s of mean(huber(e_s)),  huber(e) = e²/2 up to 1, e − 1/2 beyond
-
-Inside Euclid's error bars it is exactly zero, so it never pulls a model off
-the truth and stops pulling on a source once its brightness is right to
-within the noise; a bright core is measured to ~1 %, so it is held to ~1 %.
-Beyond 2σ it grows linearly: a fresh network's outputs, or a blown-out star,
-sit thousands of σ off, and a squared excess would hand the whole gradient
-(~10¹⁸ at the first step) to those few pixels.
-The single-pixel band alone would pass a faint galaxy missing 10 % of its
-light (each pixel only ~0.1σ low); the block means at 2, 4 and 8 archive
-pixels, where the noise averages down, catch it.
+Within the noise the penalty is exactly 0, so it pulls neither at a perfect network nor at a source whose
+brightness is right. Larger blocks average the noise down and catch a faint galaxy that misses a tenth of its
+light, which no single pixel shows. Far off it grows only linearly, because a new network or a badly rendered
+star is thousands of sigma off and would otherwise get the whole gradient.
 """
 
 from __future__ import annotations
@@ -47,23 +30,38 @@ import tensorflow as tf
 from euclid_polish.config import BandConfig
 from euclid_polish.sky.observation.noise import dithered_unit_noise
 
-#: Block sizes (archive pixels) at which the brightness must agree.
+#: Block sizes at which the brightness must agree, LR pixels.
 BRIGHTNESS_SCALES = (1, 2, 4, 8)
-#: Side (HR pixels) of the PSF core kept for re-observing: 2.05", which holds
-#: ~94 % of a VIS ePSF and all but ~0.1 % of a NISP one.
+#: Side of the core of the PSF that is used, HR pixels: 2.05 arcsec, with about 94% of the light in VIS and
+#: 99.9% in NISP.
 BRIGHTNESS_KERNEL_PX = 41
-#: The error bar, in units of Euclid's noise, inside which nothing is charged.
+#: Error that costs nothing, in units of the noise.
 BRIGHTNESS_TOLERANCE = 1.0
-#: Excess (σ beyond the error bar) where the charge turns from quadratic to linear.
+#: Excess over that error at which the charge turns from quadratic to linear.
 BRIGHTNESS_HUBER_DELTA = 1.0
 
 
 def block_noise_factors(band: BandConfig, scales: Sequence[int] = BRIGHTNESS_SCALES, *,
                         size: int = 512, seed: int = 0) -> tuple[float, ...]:
-    """Scatter of the band's unit (dithered, resampled) noise field averaged
-    over ``s × s`` archive-pixel blocks, for every ``s`` in ``scales``: the
-    factor ``c_s`` that turns a pixel's noise level into the noise of a block
-    mean. ``s = 1`` is :func:`~euclid_polish.sky.observation.noise.pixel_scatter_factor`."""
+    """Return the noise of block means relative to the noise level of a pixel.
+
+    Parameters
+    ----------
+    band : Band
+        Its detector pixel sets how the noise is correlated.
+    scales : sequence of int
+        Sides of the square blocks, LR pixels.
+    size : int
+        Side of the simulated noise field that the factors are measured on.
+    seed : int
+        Seed of that field.
+
+    Returns
+    -------
+    tuple of float
+        One factor per block size. The one of a single pixel is
+        :func:`~euclid_polish.sky.observation.noise.pixel_scatter_factor`.
+    """
     unit = dithered_unit_noise((int(size), int(size)), band, np.random.default_rng(seed))
     out = []
     for s in scales:
@@ -75,8 +73,7 @@ def block_noise_factors(band: BandConfig, scales: Sequence[int] = BRIGHTNESS_SCA
 
 
 def core_kernel(psf: np.ndarray, size: int = BRIGHTNESS_KERNEL_PX) -> np.ndarray:
-    """The central ``size × size`` of a PSF stamp (``size`` odd), renormalised
-    to unit sum so re-observing conserves flux."""
+    """Return the central ``size x size`` pixels of a PSF, with unit sum. ``size`` must be odd."""
     data = np.asarray(psf, np.float64)
     size = int(size)
     if size % 2 == 0:
@@ -93,12 +90,24 @@ def core_kernel(psf: np.ndarray, size: int = BRIGHTNESS_KERNEL_PX) -> np.ndarray
 
 
 class BrightnessConsistency:
-    """The re-observed brightness penalty (see the module docstring).
+    """The penalty of the module docstring.
 
-    ``kernels``: one odd, square PSF core per band (HR pixels, same size);
-    ``sky_rms_e``: each band's sky level on the archive grid (e⁻ per 0.10"
-    pixel, the noise model's ``mer_rms_e``); ``block_noise``: per band, the
-    :func:`block_noise_factors` at ``scales``.
+    Parameters
+    ----------
+    kernels : sequence of ndarray, shape (K, K)
+        Core of the PSF of every band on the HR grid (:func:`core_kernel`); ``K`` is odd.
+    sky_rms_e : sequence of float
+        Electrons per LR pixel. Sky noise of every band.
+    block_noise : sequence of sequence of float
+        :func:`block_noise_factors` of every band at ``scales``.
+    scales : sequence of int
+        Sides of the blocks, LR pixels.
+    rebin : int
+        HR pixels along the side of an LR pixel.
+    tolerance : float
+        Error that costs nothing, in units of the noise.
+    huber_delta : float
+        Excess at which the charge turns from quadratic to linear, in the same units.
     """
 
     def __init__(self, kernels: Sequence[np.ndarray], sky_rms_e: Sequence[float],
@@ -137,14 +146,17 @@ class BrightnessConsistency:
         self.huber_delta = float(huber_delta)
 
     def describe(self) -> str:
+        """Return the penalty in words, for the log."""
         return (f"{self.kernel_px}-px PSF core, {self.rebin}× sum-rebin, "
                 f"±{self.tolerance:g}σ at blocks of "
                 + "/".join(str(s) for s in self.scales) + " archive px, linear beyond "
                 f"{self.tolerance + self.huber_delta:g}σ")
 
     def reobserve(self, image: tf.Tensor) -> tf.Tensor:
-        """``A(image)``: blur by each band's PSF core and sum-rebin onto the
-        archive grid (``VALID``: no zero padding at the crop edges)."""
+        """Blur an HR image of shape ``(B, H, W, C)`` with the PSF cores and sum it into LR pixels.
+
+        Pixels that the PSF cannot reach from inside the image are left out.
+        """
         image = tf.cast(image, tf.float32)
         blurred = tf.nn.depthwise_conv2d(image, self._kernel, strides=[1, 1, 1, 1],
                                          padding="VALID")
@@ -154,8 +166,7 @@ class BrightnessConsistency:
         return tf.nn.avg_pool2d(blurred, r, r, "VALID") * float(r * r)
 
     def z_scores(self, sr: tf.Tensor, hr: tf.Tensor) -> list[tf.Tensor]:
-        """Per scale, the re-observed error of the block means in units of
-        Euclid's noise there."""
+        """Return the observed error of the block means in units of their noise, one array per block size."""
         diff = self.reobserve(tf.cast(sr, tf.float32) - tf.cast(hr, tf.float32))
         level2 = self._sky_var + tf.nn.relu(self.reobserve(hr))
         out = []
@@ -169,9 +180,13 @@ class BrightnessConsistency:
         return out
 
     def penalty(self, sr: tf.Tensor, hr: tf.Tensor) -> tf.Tensor:
-        """Mean over scales of the mean Huber charge on ``relu(|z_s| −
-        tolerance)``: zero while the re-observed sky agrees with the truth
-        within Euclid's noise, quadratic just beyond, linear far beyond."""
+        """Return the penalty of a batch.
+
+        Parameters
+        ----------
+        sr, hr : tf.Tensor, shape (B, H, W, C), electrons
+            Predictions and targets.
+        """
         d = self.huber_delta
         terms = []
         for z in self.z_scores(sr, hr):

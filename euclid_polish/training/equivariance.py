@@ -1,68 +1,34 @@
-"""Dihedral equivariance on real Euclid sky: a truth-free training penalty.
+"""A training penalty on real sky, which has no truth: turning the input must turn the output.
 
-The super-resolution of a flipped or rotated input should be the flipped or
-rotated super-resolution: ``f(g·x) = g·f(x)`` for every ``g`` in the dihedral
-group D4 (four 90° rotations, each with or without a flip). Test-time
-augmentation (TTA8) enforces that at inference by averaging the eight
-orientations, and gains ~0.13–0.17 dB on synthetic scenes; on real tiles the
-orientation spread is 1.05–1.2× the synthetic one (1.3–3× in NISP above
-100 e⁻), so the missing equivariance lives where there is no truth.
+For a network ``f`` and every flip or quarter turn ``g`` (the eight elements of the group D4), the result for
+a turned image should be the turned result, ``f(g x) = g f(x)``. Averaging the eight orientations at
+inference enforces that; this penalty asks for it during training, on random crops of real low-resolution
+images::
 
-This penalty asks for it during training, on unlabeled real LR crops::
+    penalty = mean((y(x) - g^-1 y(g x))^2)
 
-    a = y(x)            b = g⁻¹·y(g·x)
-    penalty = mean((a − b)²)
+* ``y`` is the stretched output of the network before its learned-knee head (:func:`pre_head_view`). A mean
+  square of ``y`` gives a small gap a small gradient, which the reconstruction loss, a geometric mean over
+  channels, would not. It also sees past the clip in the head, where two electron images could agree by being
+  saturated.
+* Both terms carry gradients, and one forward pass computes both. ``g`` takes the seven elements other than
+  the identity in turn, one per step (:func:`step_code`).
+* The weight grows from 0 during a stretch of the run (:func:`ramp_weight`), so that the network first learns
+  from the pairs with a truth.
 
-``y`` is the network's stretched output before the learned-knee head (the
-electrons are ``k·sinh(clip(y, ±20))``). Both branches carry gradients
-(neither is a fixed target), and one forward pass evaluates both
-(``[x, g·x]`` stacked on the batch). ``g`` cycles through the seven
-non-identity elements, one per step. The weight ramps in linearly over a
-stretch of the run (:func:`ramp_weight`), after the member has learned the
-supervised task; before the ramp the extra forward pass is skipped.
+The penalty does not move the optimum: training draws the orientation of PSFs and scenes at random, so the
+best estimator for the training distribution is itself equivariant.
 
-Why this form (v2, 11-22). v1 scored ``f(x)`` against ``g⁻¹·f(g·x)`` in
-electrons with the member's own loss, from step 0, and broke both 100k runs
-(266/267: 37 dB against the control's 49.5). The balanced loss is a geometric
-mean over band × knee channels, so on the gap between two outputs of one
-network its gradient stays O(λ) however small the gap gets: |g| sat at
-20–130 all run and every step was clipped, starving the supervised loss.
-And in electrons, pixels pinned at the head's sinh clip are identical in both
-branches, so saturating was a free way to satisfy it. A plain MSE of ``y``
-gives a small gap a small gradient and sees past the clip.
+Two places are not charged (:func:`penalty_mask`):
 
-Why it cannot move the optimum: training draws PSF orientations at random
-and applies a uniform dihedral augmentation, so the best estimator for the
-training distribution is itself D4-equivariant. The penalty only removes
-orientation-dependent error, which is what TTA8 averages away.
+* **Around blank input pixels.** Leaving a blank patch on a bright core empty in the output is trivially
+  equivariant, so the penalty would reward it.
+* **The border of a crop.** Padding treats the four edges differently, so the gap between orientations is
+  largest there, and the penalty would leave a rim.
 
-D4 is written as ``F_W^c ∘ F_H^b ∘ T^a``: an optional transpose followed by
-optional flips of the height and width axes. The three bits of
-``code ∈ [0, 8)`` select them (code 0 is the identity) and all eight elements
-come out once. Each part is its own inverse, so ``g⁻¹ = T^a ∘ F_H^b ∘ F_W^c``.
-Square, even-sided crops keep every element exact on both the 0.10" input and
-the 0.05" output grid (a 2× block maps onto a 2× block).
-
-The mask (11-25). Two places where the penalty did harm, measured on the
-λ 1 / 0.3 fine-tunes (271 / 278) against their no-penalty control (277):
-
-* **Blank input pixels.** Under a large blank (exactly zero) NISP patch on a
-  very bright core the penalty members leave the patch empty in every band
-  (poster nucleus B; a synthetic core with a 7.5-px blank disc keeps 0.83 →
-  0.00 of its light from 36k to 720k e⁻ peak, while 277 keeps 1.00–1.07).
-  An empty patch is trivially equivariant, and at that brightness the
-  supervised scenes give no counter-signal. Pixels within ``blank_margin``
-  LR px of an input pixel that is exactly zero in any band are not charged.
-* **The crop border.** Without the penalty the orientation spread at a crop
-  edge is ~8× the interior (a ``same``-padded conv treats the four edges
-  differently), so the penalty's pull concentrates there and leaves a
-  frame-locked rim (+0.03 e⁻ on the outer 3 SR px of every side). The outer
-  ``border`` LR px of the crop are not charged.
-
-The mask is computed on the input grid from the raw crop, is D4-invariant
-(both branches are compared in the original frame) and is repeated onto the
-output grid. The penalty is the mean square over the kept output pixels;
-``border = blank_margin = 0`` is exactly the unmasked v2 penalty.
+An element is written as an optional transpose followed by optional flips of the height and the width. The
+three bits of ``code`` in 0 to 7 select them, and code 0 is the identity. Square crops with an even side keep
+every element exact on both the input and the output grid.
 """
 
 from __future__ import annotations
@@ -73,21 +39,17 @@ from collections.abc import Callable
 import numpy as np
 import tensorflow as tf
 
-#: Number of D4 elements; codes 1..7 are the non-identity ones.
+#: Number of elements of D4. Code 0 is the identity.
 D4_ORDER = 8
 
-#: Default ramp of the penalty's weight, as fractions of the run's steps:
-#: zero until 20%, linear to the full λ at 40%. The member learns the
-#: supervised task first; the penalty then only removes orientation-
-#: dependent error.
+#: Fractions of the run at which the weight leaves 0 and at which it is full.
 DEFAULT_RAMP = (0.2, 0.4)
 
-#: The penalty's form, recorded in origin.json (v1 had none: the member's
-#: loss on electrons).
+#: Name of this form of the penalty in ``origin.json``.
 FORM = "pre_head_mse"
 
-#: Default mask of new runs, (crop border, margin around blank input pixels)
-#: in LR px. A member recorded without one (before 11-25) ran unmasked.
+#: ``(border of the crop, margin around blank input pixels)`` that is not charged, LR pixels. A network that
+#: recorded no mask was trained without one.
 DEFAULT_MASK = (4, 4)
 
 
@@ -103,7 +65,7 @@ def _transpose(x: tf.Tensor) -> tf.Tensor:
 
 
 def dihedral(x: tf.Tensor, code: tf.Tensor | int) -> tf.Tensor:
-    """Apply the D4 element ``code`` (0..7) to a square ``(N, S, S, C)`` batch."""
+    """Turn a batch of square images of shape ``(N, S, S, C)`` by the element ``code`` in 0 to 7."""
     transpose, flip_h, flip_w = _bits(tf.convert_to_tensor(code))
     x = tf.where(transpose, _transpose(x), x)
     x = tf.where(flip_h, tf.reverse(x, [1]), x)
@@ -119,13 +81,16 @@ def dihedral_inverse(x: tf.Tensor, code: tf.Tensor | int) -> tf.Tensor:
 
 
 def step_code(step: tf.Tensor) -> tf.Tensor:
-    """The non-identity D4 element for training ``step``: 1..7 in turn."""
+    """Return the element of a training step: 1 to 7 in turn."""
     return tf.cast(1 + tf.math.floormod(tf.cast(step, tf.int64), D4_ORDER - 1), tf.int32)
 
 
 def ramp_weight(step: tf.Tensor, weight: float, start: int, full: int) -> tf.Tensor:
-    """The penalty's weight at ``step``: 0 until ``start``, linear to
-    ``weight`` at ``full``, then ``weight`` (``full <= start``: a step)."""
+    """Return the weight of the penalty at ``step``.
+
+    It is 0 up to ``start``, grows linearly to ``weight`` at ``full``, and stays there. With ``full <=
+    start`` it jumps at ``start``.
+    """
     step = tf.cast(step, tf.float32)
     if int(full) > int(start):
         frac = tf.clip_by_value((step - float(start)) / float(int(full) - int(start)), 0.0, 1.0)
@@ -135,8 +100,10 @@ def ramp_weight(step: tf.Tensor, weight: float, start: int, full: int) -> tf.Ten
 
 
 def pre_head_view(model: tf.keras.Model) -> tf.keras.Model:
-    """``model`` up to its learned-knee head: the stretched output ``y``
-    (shares the variables). A model without a head is its own view."""
+    """Return the network without its learned-knee head, sharing the variables: it outputs stretched values.
+
+    A network without such a head is returned as it is.
+    """
     head = model.layers[-1]
     if type(head).__name__ != "LearnedOutputKnee":
         return model
@@ -144,10 +111,21 @@ def pre_head_view(model: tf.keras.Model) -> tf.keras.Model:
 
 
 def penalty_mask(real_e: tf.Tensor, *, border: int, blank_margin: int) -> tf.Tensor:
-    """``(N, S, S, 1)`` float32 on the input grid: 1 where the penalty is
-    charged, 0 within ``border`` px of the crop edge or within
-    ``blank_margin`` px (a square neighbourhood) of an input pixel that is
-    exactly zero in any band."""
+    """Return 1 where the penalty is charged and 0 elsewhere, on the input grid.
+
+    Parameters
+    ----------
+    real_e : tf.Tensor, shape (N, S, S, C), electrons
+        Real crops. A pixel that is exactly 0 in any band counts as blank.
+    border : int
+        LR pixels left out at every edge of a crop.
+    blank_margin : int
+        LR pixels left out around a blank pixel, in a square neighborhood.
+
+    Returns
+    -------
+    tf.Tensor of float32, shape (N, S, S, 1)
+    """
     x = tf.convert_to_tensor(real_e)
     keep = tf.ones_like(x[..., :1], tf.float32)
     if blank_margin > 0:
@@ -166,13 +144,16 @@ def penalty_mask(real_e: tf.Tensor, *, border: int, blank_margin: int) -> tf.Ten
 
 
 class RealEquivariance:
-    """``mean((y(x) − g⁻¹·y(g·x))²)`` on stretched real LR crops, ``y`` the
-    network's output before its learned-knee head (:func:`pre_head_view`).
+    """The penalty of the module docstring, for one network.
 
-    ``input_stretch`` turns a raw-electron real batch into the network's input
-    (the member's LR stretch). ``border`` / ``blank_margin`` (LR px) mask the
-    crop edge and the neighbourhood of blank input pixels
-    (:func:`penalty_mask`); 0 / 0 is the unmasked penalty.
+    Parameters
+    ----------
+    input_stretch : callable
+        Turns a batch of LR crops in electrons into the input of the network.
+    source : str
+        Where the crops come from, for the log.
+    border, blank_margin : int
+        LR pixels that are not charged, see :func:`penalty_mask`.
     """
 
     def __init__(self, input_stretch: Callable[[tf.Tensor], tf.Tensor], *, source: str = "",
@@ -186,8 +167,16 @@ class RealEquivariance:
         self.blank_margin = int(blank_margin)
 
     def penalty(self, net: tf.keras.Model, real_e: tf.Tensor, code: tf.Tensor) -> tf.Tensor:
-        """The penalty for one batch of raw-electron real crops ``(N, S, S, C)``;
-        ``net`` gives the stretched output (a :func:`pre_head_view`)."""
+        """Return the penalty of a batch of real crops.
+
+        Parameters
+        ----------
+        net : tf.keras.Model
+            Outputs stretched values (:func:`pre_head_view`).
+        real_e : tf.Tensor, shape (N, S, S, C), electrons
+        code : tf.Tensor
+            Element of D4, see :func:`step_code`.
+        """
         x = self._input_stretch(real_e)
         n = tf.shape(x)[0]
         both = tf.cast(net(tf.concat([x, dihedral(x, code)], axis=0), training=True), tf.float32)
@@ -202,6 +191,7 @@ class RealEquivariance:
         return tf.math.divide_no_nan(total, count)
 
     def describe(self) -> str:
+        """Return the penalty in words, for the log."""
         mask = (f", masked: {self.border} LR px border, {self.blank_margin} LR px around blank "
                 f"input pixels" if self.border or self.blank_margin else "")
         return ("f(g·x) = g·f(x) on real crops: MSE of the stretched output before the "
@@ -214,10 +204,20 @@ class RealEquivariance:
 # --------------------------------------------------------------------------- #
 
 def load_real_tiles(path: str) -> np.ndarray:
-    """The real LR tiles ``(N, H, W, 4)`` float32 electrons from a ``.npy``.
+    """Open a ``.npy`` file of real LR tiles without reading it into memory.
 
-    Memory-mapped (the full set can be several GB). Non-finite pixels must
-    have been cleaned when the set was packed; this refuses a set with any.
+    Parameters
+    ----------
+    path : str
+        Float32 electrons, shape ``(N, S, S, 4)``. All pixels must be finite, which is not checked: the file
+        can have several GB.
+
+    Raises
+    ------
+    FileNotFoundError
+        If there is no such file.
+    ValueError
+        If the array has another shape or type.
     """
     if not os.path.isfile(path):
         raise FileNotFoundError(f"real-equivariance tiles not found: {path}")
@@ -231,11 +231,21 @@ def load_real_tiles(path: str) -> np.ndarray:
 
 def real_crop_dataset(tiles: np.ndarray, *, crop: int, batch_size: int,
                       seed: int) -> tf.data.Dataset:
-    """An endless dataset of ``(batch_size, crop, crop, 4)`` random real crops.
+    """Return an endless stream of random crops from random tiles.
 
-    Each element picks a random tile and a random even-aligned crop position
-    (no dihedral augmentation: the penalty's ``g`` does that). Seeded, so a
-    member's real crops replay with its seed.
+    Parameters
+    ----------
+    tiles : ndarray, shape (N, S, S, C), electrons
+    crop : int
+        Side of a crop, LR pixels, an even number.
+    batch_size : int
+    seed : int
+        Fixes the crops.
+
+    Returns
+    -------
+    tf.data.Dataset of tf.Tensor, shape (batch_size, crop, crop, C), electrons
+        Not turned at random: the penalty does that.
     """
     n, side = int(tiles.shape[0]), int(tiles.shape[1])
     crop = int(crop)

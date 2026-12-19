@@ -7,6 +7,8 @@ import os
 import pytest
 
 from euclid_polish.config import Config
+from euclid_polish.training.members import CHANGED_PREFIX
+from euclid_polish.web.fasrc_log_parser import parse_stderr_progress, parse_stdout
 from scripts.train_ensemble import (
     _find_noise_model,
     _load_json_object_arg,
@@ -47,14 +49,14 @@ def test_generation_snapshot_finds_nested_noise_model():
 def test_onthefly_requires_validation_with_the_current_noise_model(monkeypatch):
     specs = [type("Spec", (), {"forward_onthefly": True})()]
     monkeypatch.setattr(
-        "scripts.train_ensemble._record_noise_model",
+        "euclid_polish.training.members._record_noise_model",
         lambda _path: Config.NOISE_MODEL,
     )
     _require_current_validation_noise_model(specs, "dirty_validate")
 
     for recorded in ("an-older-model", None):
         monkeypatch.setattr(
-            "scripts.train_ensemble._record_noise_model",
+            "euclid_polish.training.members._record_noise_model",
             lambda _path, value=recorded: value,
         )
         with pytest.raises(ValueError, match="regenerate the validation split"):
@@ -67,7 +69,7 @@ def test_record_only_training_skips_the_validation_noise_check(monkeypatch):
     def unreadable(_path):
         raise AssertionError("record-only runs must not read validation provenance")
 
-    monkeypatch.setattr("scripts.train_ensemble._record_noise_model", unreadable)
+    monkeypatch.setattr("euclid_polish.training.members._record_noise_model", unreadable)
     _require_current_validation_noise_model(specs, "legacy_validate")
 
 
@@ -75,7 +77,7 @@ def test_record_training_requires_one_noise_model(monkeypatch):
     specs = [type("Spec", (), {"forward_onthefly": False})()]
     models = {"dirty_train": "model-a", "dirty_validate": "model-b"}
     monkeypatch.setattr(
-        "scripts.train_ensemble._record_noise_model",
+        "euclid_polish.training.members._record_noise_model",
         lambda path: models[path],
     )
     with pytest.raises(ValueError, match="use different noise models"):
@@ -157,7 +159,7 @@ def test_array_collision_does_not_claim_a_sibling_target(
 def test_continue_mode_reads_current_step(tmp_path, monkeypatch):
     base = str(tmp_path / "ens")
     _mk_member(base, 3)
-    monkeypatch.setattr("scripts.train_ensemble.checkpoint_step",
+    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step",
                         lambda d: 2000)
     args = parse_args(["--mode", "continue", "--members", "member_03",
                        "--extra-steps", "500"])
@@ -177,7 +179,7 @@ def test_continue_keeps_member_loss_regime_and_target(tmp_path, monkeypatch):
     base = str(tmp_path / "ens")
     d = _mk_member(base, 3)
     _write_origin(d, loss_norm="l2", starless=False, target_psf_fwhm_arcsec=0.0)
-    monkeypatch.setattr("scripts.train_ensemble.checkpoint_step",
+    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step",
                         lambda d: 2000)
     args = parse_args(["--mode", "continue", "--members", "member_03",
                        "--extra-steps", "500"])
@@ -193,7 +195,7 @@ def test_continue_member_spec_may_change_loss_but_not_regime(
     base = str(tmp_path / "ens")
     d = _mk_member(base, 3)
     _write_origin(d, loss_norm="l2", starless=True)
-    monkeypatch.setattr("scripts.train_ensemble.checkpoint_step",
+    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step",
                         lambda d: 2000)
     args = parse_args([
         "--mode", "continue", "--members", "member_03",
@@ -210,7 +212,7 @@ def test_continue_legacy_member_without_origin_is_starfull(
 ):
     base = str(tmp_path / "ens")
     _mk_member(base, 3)
-    monkeypatch.setattr("scripts.train_ensemble.checkpoint_step",
+    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step",
                         lambda d: 2000)
     args = parse_args(["--mode", "continue", "--members", "member_03",
                        "--extra-steps", "500"])
@@ -222,7 +224,7 @@ def test_continue_legacy_member_without_origin_is_starfull(
 def test_continue_mode_can_target_one_absolute_step(tmp_path, monkeypatch):
     base = str(tmp_path / "ens")
     _mk_member(base, 3)
-    monkeypatch.setattr("scripts.train_ensemble.checkpoint_step",
+    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step",
                         lambda d: 2000)
     args = parse_args(["--mode", "continue", "--members", "member_03",
                        "--target-steps", "5000"])
@@ -234,7 +236,7 @@ def test_continue_mode_can_target_one_absolute_step(tmp_path, monkeypatch):
 def test_continue_target_skips_member_already_there(tmp_path, monkeypatch):
     base = str(tmp_path / "ens")
     _mk_member(base, 3)
-    monkeypatch.setattr("scripts.train_ensemble.checkpoint_step",
+    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step",
                         lambda d: 5000)
     args = parse_args(["--mode", "continue", "--members", "member_03",
                        "--target-steps", "5000"])
@@ -246,7 +248,7 @@ def test_array_continue_selects_one_member_and_keeps_original_seed_offset(
     base = str(tmp_path / "ens")
     _mk_member(base, 3)
     _mk_member(base, 5)
-    monkeypatch.setattr("scripts.train_ensemble.checkpoint_step", lambda d: 2000)
+    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step", lambda d: 2000)
     monkeypatch.setenv("SLURM_ARRAY_TASK_ID", "1")
     args = parse_args(["--mode", "continue",
                        "--members", "member_03,member_05",
@@ -262,7 +264,7 @@ def test_array_continue_target_uses_selected_members_checkpoint(
     _mk_member(base, 3)
     _mk_member(base, 5)
     monkeypatch.setattr(
-        "scripts.train_ensemble.checkpoint_step",
+        "euclid_polish.training.members.checkpoint_step",
         lambda d: 2000 if d.endswith("member_03") else 4500,
     )
     monkeypatch.setenv("SLURM_ARRAY_TASK_ID", "1")
@@ -374,3 +376,111 @@ def test_required_record_names_add_starfull_targets(tmp_path):
                        "--forward-onthefly", "0", "--starless", "0"])
     names = required_record_names(build_specs(args, str(tmp_path / "b")))
     assert {"hr_validate", "hr_train"} <= set(names)
+
+
+# -- a continued member: recorded settings plus the changes of the run -- #
+
+#: A member like the production model.
+PENALIZED = {
+    "seed": 11, "target_steps": 900, "num_res_blocks": 16, "loss_norm": "l2", "forward_onthefly": True,
+    "psf_subset": 64, "psf_warp_alpha_max": 5.0, "saturation_mask_prob": 0.5, "batch_size": 4,
+    "crops_per_field": 8, "asinh_knees": [0.01, 0.1, 1.0, 10.0], "knee_loss": "balanced", "loss_floor": 1.0,
+    "learned_output_knee": {"init_e": 10.0, "min_e": 0.01, "max_e": 1e4}, "isotropy_penalty": 0.5,
+    "isotropy_knee": 0.01, "isotropy_scales": [[128, 2, 3, 1]], "isotropy_tolerance": 0.05,
+    "real_equivariance": 0.3, "real_equivariance_tiles": "tiles.npy", "real_equivariance_mask": [4, 4]}
+
+
+@pytest.fixture
+def continued(tmp_path, monkeypatch):
+    """A function that continues one member with a given ``origin.json``, ``--member-spec`` entry and flags."""
+    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step", lambda d: 2000)
+    folder = _mk_member(str(tmp_path / "ens"), 3)
+
+    def run(origin, override, *flags):
+        _write_origin(folder, **origin)
+        args = parse_args(["--mode", "continue", "--members", "member_03", "--extra-steps", "500",
+                           "--forward-onthefly", "1", "--member-spec", json.dumps([override]), *flags])
+        (spec,) = build_specs(args, str(tmp_path / "ens"))
+        return spec
+    return run
+
+
+@pytest.mark.parametrize("override", [
+    {"isotropy_knee": 0.1}, {"isotropy_tolerance": 0.0}, {"isotropy_scales": [[64, 3, 21]]},
+    {"real_equivariance": 0.1}, {"real_equivariance_ramp": [0.1, 0.2]}, {"real_equivariance_batch": 2},
+    {"loss_floor": 0.5}, {"brightness_consistency": True}], ids=lambda override: next(iter(override)))
+def test_a_partial_override_is_judged_with_the_recorded_settings(continued, override):
+    """Alone, each of these needs another setting, which the member has."""
+    spec = continued(PENALIZED, override)
+    (name, value), = override.items()
+    # The entry has lists where the job has tuples, and a scale gets a weight.
+    expected = ((64.0, 3.0, 21.0, 1.0),) if name == "isotropy_scales" else value
+    found = getattr(spec, name)
+    assert (list(found) if isinstance(value, list) else found) == (
+        list(expected) if isinstance(value, list) else expected)
+    assert spec.isotropy_penalty == 0.5
+    assert spec.real_equivariance_tiles == "tiles.npy"
+
+
+def test_an_override_that_does_not_fit_the_recorded_settings_fails(continued, capsys):
+    with pytest.raises(SystemExit) as stop:
+        continued(PENALIZED, {"loss_knees": [0.5, 1.0]})
+    assert stop.value.code == 2
+    assert "loss_knees (0.5, 1.0) must be among the member's knees (0.01, 0.1, 1.0, 10.0)" in capsys.readouterr().out
+
+
+def test_turning_a_recorded_setting_off_drops_what_belongs_to_it(continued):
+    spec = continued(PENALIZED, {"isotropy_penalty": 0, "real_equivariance": 0.0})
+    assert (spec.isotropy_penalty, spec.isotropy_knee, spec.isotropy_scales) == (0.0, None, None)
+    assert (spec.real_equivariance, spec.real_equivariance_tiles) == (0.0, None)
+    spec = continued(PENALIZED, {"lupton_loss": True})
+    assert spec.lupton
+    assert spec.loss_floor is None
+
+
+def test_a_recorded_live_setting_needs_the_live_forward_model(continued, capsys):
+    with pytest.raises(SystemExit):
+        continued({"smooth_light_prob": 0.2}, {}, "--forward-onthefly", "0")
+    assert "smooth_light_prob=0.2 needs the live" in capsys.readouterr().out
+
+
+def test_an_unsupported_recorded_loss_can_be_replaced(continued, capsys):
+    with pytest.raises(SystemExit):
+        continued({"loss_norm": "berhu"}, {})
+    assert "recorded loss 'berhu' is no longer supported" in capsys.readouterr().out
+    assert continued({"loss_norm": "berhu"}, {"loss": "l2"}).loss_norm == "l2"
+
+
+def test_continue_lists_the_recorded_values_it_changes(continued, capsys):
+    continued(PENALIZED, {"loss": "l1"}, "--base-seed", "7", "--psf-warp-alpha-max", "20",
+              "--saturation-mask-prob", "0.2", "--batch-size", "16")
+    out = capsys.readouterr().out
+    changes = [line for line in out.splitlines() if line.startswith(CHANGED_PREFIX)]
+    assert sorted(changes) == [f"  ↻ member_03: changing recorded {text}" for text in (
+        "batch_size=4 to 16",
+        "loss_norm='l2' to 'l1'",
+        "psf_warp_alpha_max=5.0 to 20.0",
+        "saturation_mask_prob=0.5 to 0.2",
+        "seed=11 to 7")]
+    # The console reads the same log for the step and the stage of the job.
+    assert parse_stdout(out)["last_train_step"] is None
+    assert parse_stderr_progress(out) is None
+
+
+def test_a_bad_setting_claims_no_member_folder(tmp_path):
+    args = parse_args(["--count", "2", "--steps", "10", "--member-spec", json.dumps([{}, {"loss_floor": -1}])])
+    with pytest.raises(SystemExit):
+        build_specs(args, str(tmp_path / "ens"))
+    assert not (tmp_path / "ens").exists()
+
+
+def test_a_fork_is_judged_by_the_network_of_its_source(tmp_path, capsys):
+    base = str(tmp_path / "ens")
+    _write_origin(_mk_member(base, 3), **PENALIZED)
+    _write_origin(_mk_member(base, 4), asinh_knee=30.0)
+    fork = ["--mode", "fork", "--steps", "10", "--forward-onthefly", "1", "--isotropy-penalty", "0.5"]
+    (spec,) = build_specs(parse_args([*fork, "--fork-from", "member_03"]), base)
+    assert (spec.isotropy_penalty, spec.learn_output_knee) == (0.5, False)
+    with pytest.raises(SystemExit):
+        build_specs(parse_args([*fork, "--fork-from", "member_04"]), base)
+    assert "isotropy_penalty=0.5 needs a learned output knee" in capsys.readouterr().out

@@ -134,6 +134,11 @@ class SuperResolver:
         """int : Output pixels per input pixel along each axis."""
         return self.spec.scale
 
+    @property
+    def num_parameters(self) -> int:
+        """int : Trained numbers in the network."""
+        return sum(int(np.prod(weight.shape)) for weight in self._network.trainable_weights)
+
     def __repr__(self) -> str:
         spec = self.spec
         outputs = "" if spec.bands_out == spec.bands_in else f" -> {','.join(spec.bands_out)}"
@@ -286,14 +291,25 @@ def load_model(source: str | os.PathLike[str] = PRODUCTION, *,
     >>> model = load_model("path/to/model")  # doctest: +SKIP
     >>> model = load_model("production", root="/shared/ckpt")  # doctest: +SKIP
     """
+    return SuperResolver.from_pretrained(find_model(source, root=root))
+
+
+def find_model(source: str | os.PathLike[str] = PRODUCTION, *,
+               root: str | os.PathLike[str] | None = None) -> Path:
+    """Return the folder that :func:`load_model` reads for the same arguments.
+
+    Raises
+    ------
+    FileNotFoundError
+        If there is no such folder, or no registry. Whether the folder holds a model is not checked.
+    """
     base = Path(Config.DEFAULT_CHECKPOINT_DIR).parent if root is None else Path(root)
     if source == PRODUCTION:
-        return SuperResolver.from_pretrained(base / MEMBERS_FOLDER / _production_name(base))
-    if Path(source).is_dir():
-        return SuperResolver.from_pretrained(source)
+        return base / MEMBERS_FOLDER / _production_name(base)
     member = base / MEMBERS_FOLDER / source
-    if member.is_dir():
-        return SuperResolver.from_pretrained(member)
+    for folder in (Path(source), member):
+        if folder.is_dir():
+            return folder
     raise FileNotFoundError(f"no model {os.fspath(source)!r}: neither {Path(source).absolute()} nor "
                             f"{member.absolute()} is a folder")
 

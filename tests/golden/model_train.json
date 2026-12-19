@@ -1,0 +1,1745 @@
+{
+ "live": {
+  "network": {
+   "input": 4,
+   "output": 4,
+   "policies": [
+    "float32"
+   ],
+   "weights": [
+    1990.7
+   ]
+  },
+  "next_draw": [
+   0.25154
+  ],
+  "printed": [
+   "  on-the-fly forward: pre-rotated pool, bagged to 2 clusters (2 kernels/band, seed=7) · 2 × 64px HR crops/field · PSF warp p=1, alpha<= 20, sigma=3px · dark-core p=0.2",
+   "  blank pixels: pixels no exposure measured and bright star cores, DR1_LIGHT2 rates",
+   "  on-the-fly stars: 5.091 per arcmin²"
+  ],
+  "train_batch": [
+   {
+    "abs_mean": [
+     318.98,
+     47.921,
+     65.91,
+     69.967
+    ],
+    "first": [
+     -16.455,
+     -3.296,
+     -1.5317,
+     -0.92184
+    ],
+    "shape": [
+     2,
+     32,
+     32,
+     4
+    ]
+   },
+   {
+    "abs_mean": [
+     82.423,
+     12.504,
+     17.15,
+     18.284
+    ],
+    "first": [
+     0.44095,
+     0.035587,
+     0.040193,
+     0.040251
+    ],
+    "shape": [
+     2,
+     64,
+     64,
+     4
+    ]
+   }
+  ],
+  "train_call": {
+   "steps": 100
+  },
+  "trainer": {
+   "batch_stretch": [
+    {
+     "abs_mean": [
+      0.024338,
+      0.025535,
+      0.023425,
+      0.023953
+     ],
+     "first": [
+      0.026698,
+      0.046618,
+      0.0078766,
+      0.048002
+     ],
+     "shape": [
+      2,
+      8,
+      8,
+      4
+     ]
+    },
+    {
+     "abs_mean": [
+      0.024302,
+      0.025657,
+      0.023482,
+      0.024093
+     ],
+     "first": [
+      0.025588,
+      0.047505,
+      0.0072079,
+      0.047415
+     ],
+     "shape": [
+      2,
+      8,
+      8,
+      4
+     ]
+    }
+   ],
+   "brightness": null,
+   "checkpoint_dir": "<folder>/ckpt",
+   "deterministic": false,
+   "device_prefetch": true,
+   "equivariance": null,
+   "equivariance_ramp": [
+    0,
+    0
+   ],
+   "equivariance_weight": 0.0,
+   "isotropy": null,
+   "isotropy_weight": 0.0,
+   "jit_compile": false,
+   "knees": null,
+   "learning_rate": [
+    2.5e-05,
+    2.5238e-05,
+    2.7375e-05,
+    3.6875e-05,
+    4.875e-05
+   ],
+   "loss": [
+    0.085276
+   ],
+   "output_electrons": false,
+   "output_knee": null,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_enabled": false,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_recovery": true,
+   "plateau_rollback_min_gap": 0.2,
+   "provenance_fields": {
+    "forward_onthefly": true,
+    "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6"
+   },
+   "resume_track": "latest",
+   "seed": 7,
+   "steps_per_call": 25
+  },
+  "valid": [
+   {
+    "abs_mean": [
+     0.44478,
+     0.13289,
+     0.16356,
+     0.17065
+    ],
+    "first": [
+     -0.01223,
+     0.066361,
+     0.03821,
+     -0.0019254
+    ],
+    "shape": [
+     2,
+     65,
+     65,
+     4
+    ]
+   },
+   {
+    "abs_mean": [
+     0.1644,
+     0.031493,
+     0.042577,
+     0.04522
+    ],
+    "first": [
+     0.00035779,
+     7.1539e-05,
+     0.00010015,
+     0.00010731
+    ],
+    "shape": [
+     2,
+     130,
+     130,
+     4
+    ]
+   }
+  ]
+ },
+ "live_everything": {
+  "network": {
+   "input": 16,
+   "output": 4,
+   "policies": [
+    "float32",
+    "mixed_bfloat16"
+   ],
+   "weights": [
+    12265.0
+   ]
+  },
+  "next_draw": [
+   0.25154
+  ],
+  "printed": [
+   "  on-the-fly forward: pre-rotated pool, bagged to 64 clusters (2 kernels/band, seed=7) · 2 × 64px HR crops/field · PSF warp p=1, alpha<= 20, sigma=3px · dark-core p=0.2",
+   "  bright stars: on (sky/observation/bright_stars.py)",
+   "  blank pixels: pixels no exposure measured and bright star cores, DR1_LIGHT2 rates",
+   "  galaxy pre-blur: p=0.5, FWHM ~ U(0, 0.3)\" (stars stay sharp)",
+   "  galaxy flux scale: p=0.3, s ~ LogU(10, 100) (stars untouched)",
+   "  smooth light: p=0.2, Sersic r_e ~ LogU(2, 100)\" in truth and input (training/smooth_light.py)",
+   "  NISP artefacts: real (real DR1 single-band stamps pasted into the input, then the viewer's single-band mask; sky/observation/nisp_artefacts.py)",
+   "  noise texture: randomised (2-6 dithered exposures, white share up to 0)",
+   "  on-the-fly stars: 5.091 per arcmin²",
+   "  real-sky equivariance: λ=0.3, 1 × 32² LR crops/step from 2 tiles (<folder>/tiles.npy), ramped in over 20–40% of the run (steps 20→40), masked: 4 LR px border, 4 LR px around blank input pixels",
+   "  loss knee weights: 1 e⁻ 2, 10 e⁻ 1, 100 e⁻ 1",
+   "  brightness consistency: 41-px PSF core, 2× sum-rebin, ±1σ at blocks of 1/2/4/8 archive px, linear beyond 2σ",
+   "  loss floor (e⁻/HR px): VIS 1.27, Y_E 0.134, J_E 0.141, H_E 0.138",
+   "  loss knees (e⁻): 1,10,100 of the input knees 0.1,1,10,100",
+   "  training step: XLA + bf16 blocks"
+  ],
+  "train_batch": [
+   {
+    "abs_mean": [
+     10309.0,
+     1456.0,
+     1960.2,
+     2067.0
+    ],
+    "first": [
+     41.686,
+     13.987,
+     10.8,
+     21.147
+    ],
+    "shape": [
+     2,
+     32,
+     32,
+     4
+    ]
+   },
+   {
+    "abs_mean": [
+     2724.3,
+     398.89,
+     545.53,
+     581.65
+    ],
+    "first": [
+     10.921,
+     2.1893,
+     2.3907,
+     3.1454
+    ],
+    "shape": [
+     2,
+     64,
+     64,
+     4
+    ]
+   },
+   {
+    "abs_mean": [
+     4.0179,
+     3.9859,
+     4.1368,
+     4.0511
+    ],
+    "first": [
+     -0.66553,
+     2.924,
+     3.1383,
+     2.415
+    ],
+    "shape": [
+     1,
+     32,
+     32,
+     4
+    ]
+   }
+  ],
+  "train_call": {
+   "evaluate_every": 25,
+   "milestones": [
+    50
+   ],
+   "steps": 100
+  },
+  "trainer": {
+   "batch_stretch": [
+    {
+     "abs_mean": [
+      3.6264,
+      3.6202,
+      3.5842,
+      3.536,
+      1.477,
+      1.5056,
+      1.4372,
+      1.4427,
+      0.23894,
+      0.25019,
+      0.23004,
+      0.23504,
+      0.024338,
+      0.025535,
+      0.023425,
+      0.023953
+     ],
+     "first": [
+      3.9782,
+      4.5356,
+      2.7611,
+      4.5649,
+      1.7086,
+      2.2442,
+      0.72301,
+      2.2728,
+      0.26394,
+      0.45091,
+      0.078685,
+      0.46343,
+      0.026698,
+      0.046618,
+      0.0078766,
+      0.048002
+     ],
+     "shape": [
+      2,
+      8,
+      8,
+      16
+     ]
+    },
+    {
+     "abs_mean": [
+      3.616,
+      3.6508,
+      3.5978,
+      3.5484,
+      1.4746,
+      1.5161,
+      1.4442,
+      1.4462,
+      0.2386,
+      0.25147,
+      0.23064,
+      0.23634,
+      0.024302,
+      0.025657,
+      0.023482,
+      0.024093
+     ],
+     "first": [
+      3.9358,
+      4.5545,
+      2.6731,
+      4.5526,
+      1.669,
+      2.2627,
+      0.66962,
+      2.2608,
+      0.2532,
+      0.45895,
+      0.072018,
+      0.45813,
+      0.025588,
+      0.047505,
+      0.0072079,
+      0.047415
+     ],
+     "shape": [
+      2,
+      8,
+      8,
+      16
+     ]
+    }
+   ],
+   "brightness": {
+    "class": "BrightnessConsistency",
+    "describe": "41-px PSF core, 2× sum-rebin, ±1σ at blocks of 1/2/4/8 archive px, linear beyond 2σ",
+    "rebin": 2,
+    "tolerance": 1.0
+   },
+   "checkpoint_dir": "<folder>/ckpt",
+   "deterministic": false,
+   "device_prefetch": true,
+   "equivariance": {
+    "class": "RealEquivariance",
+    "describe": "f(g·x) = g·f(x) on real crops: MSE of the stretched output before the knee head, g = D4 element 1..7 by step, masked: 4 LR px border, 4 LR px around blank input pixels, from tiles.npy",
+    "source": "tiles.npy"
+   },
+   "equivariance_ramp": [
+    20,
+    40
+   ],
+   "equivariance_weight": 0.3,
+   "isotropy": {
+    "class": "MultiScaleIsotropy",
+    "decay": 0.99,
+    "describe": "32-px windows, periods 3-12 px x1; 64-px windows, periods 2-3 px x0.003",
+    "knee_e": 0.01,
+    "tolerance": 0.05
+   },
+   "isotropy_weight": 0.1,
+   "jit_compile": true,
+   "knees": [
+    0.1,
+    1.0,
+    10.0,
+    100.0
+   ],
+   "learning_rate": [
+    2.5e-05,
+    2.5238e-05,
+    2.7375e-05,
+    3.6875e-05,
+    4.875e-05
+   ],
+   "loss": [
+    1.8005
+   ],
+   "output_electrons": true,
+   "output_knee": null,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_enabled": false,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_recovery": true,
+   "plateau_rollback_min_gap": 0.2,
+   "provenance_fields": {
+    "brightness_consistency": true,
+    "forward_onthefly": true,
+    "isotropy_knee": 0.01,
+    "isotropy_penalty": 0.1,
+    "isotropy_scales": [
+     [
+      32.0,
+      3.0,
+      12.0,
+      1.0
+     ],
+     [
+      64.0,
+      2.0,
+      3.0,
+      0.003
+     ]
+    ],
+    "isotropy_tolerance": 0.05,
+    "loss_knee_weights": [
+     2.0,
+     1.0,
+     1.0
+    ],
+    "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
+    "real_equivariance": 0.3,
+    "real_equivariance_batch": 1,
+    "real_equivariance_form": "pre_head_mse",
+    "real_equivariance_mask": [
+     4,
+     4
+    ],
+    "real_equivariance_n_tiles": 2,
+    "real_equivariance_ramp": [
+     0.2,
+     0.4
+    ],
+    "real_equivariance_tiles": "<folder>/tiles.npy"
+   },
+   "resume_track": "latest",
+   "seed": 7,
+   "steps_per_call": 25
+  },
+  "valid": [
+   {
+    "abs_mean": [
+     5.5942,
+     4.6278,
+     4.7618,
+     4.7835,
+     3.3532,
+     2.4275,
+     2.5479,
+     2.5697,
+     1.4784,
+     0.75981,
+     0.84561,
+     0.86429,
+     0.44478,
+     0.13289,
+     0.16356,
+     0.17065
+    ],
+    "first": [
+     -3.1987,
+     4.889,
+     4.3367,
+     -1.4098,
+     -1.0306,
+     2.592,
+     2.0506,
+     -0.19137,
+     -0.122,
+     0.62301,
+     0.37345,
+     -0.019253,
+     -0.01223,
+     0.066361,
+     0.03821,
+     -0.0019254
+    ],
+    "shape": [
+     2,
+     65,
+     65,
+     16
+    ]
+   },
+   {
+    "abs_mean": [
+     3.7658,
+     2.228,
+     2.4468,
+     2.4907,
+     1.9408,
+     0.9025,
+     1.0398,
+     1.0684,
+     0.72996,
+     0.22849,
+     0.28481,
+     0.29719,
+     0.1644,
+     0.031493,
+     0.042577,
+     0.04522
+    ],
+    "first": [
+     0.35057,
+     0.071478,
+     0.099986,
+     0.1071,
+     0.035772,
+     0.0071538,
+     0.010015,
+     0.01073,
+     0.0035779,
+     0.00071539,
+     0.0010015,
+     0.0010731,
+     0.00035779,
+     7.1539e-05,
+     0.00010015,
+     0.00010731
+    ],
+    "shape": [
+     2,
+     130,
+     130,
+     16
+    ]
+   }
+  ]
+ },
+ "live_lupton": {
+  "network": {
+   "input": 16,
+   "output": 4,
+   "policies": [
+    "float32"
+   ],
+   "weights": [
+    12265.0
+   ]
+  },
+  "next_draw": [
+   0.25154
+  ],
+  "printed": [
+   "  on-the-fly forward: pre-rotated pool, bagged to 64 clusters (2 kernels/band, seed=7) · 2 × 64px HR crops/field · PSF warp p=1, alpha<= 20, sigma=3px · dark-core p=0.2",
+   "  blank pixels: off (legacy rectangular saturation blackout)",
+   "  NISP artefacts: mask (the viewer's single-band mask; sky/observation/nisp_artefacts.py)",
+   "  on-the-fly stars: 5.091 per arcmin²",
+   "  real-sky equivariance: λ=1, 2 × 32² LR crops/step from 2 tiles (<folder>/tiles.npy), ramped in over 0–50% of the run (steps 0→50), unmasked",
+   "  Lupton loss: asinh(x / s) per band, s (e⁻/HR px) = VIS 5.08, Y_E 0.537, J_E 0.565, H_E 0.553",
+   "  training step: XLA"
+  ],
+  "train_batch": [
+   {
+    "abs_mean": [
+     71.33,
+     9.3737,
+     12.606,
+     13.445
+    ],
+    "first": [
+     1.4441,
+     0.42629,
+     2.7429,
+     1.6526
+    ],
+    "shape": [
+     2,
+     32,
+     32,
+     4
+    ]
+   },
+   {
+    "abs_mean": [
+     15.978,
+     2.0054,
+     2.6551,
+     2.8026
+    ],
+    "first": [
+     0.3157,
+     0.034153,
+     0.044947,
+     0.047408
+    ],
+    "shape": [
+     2,
+     64,
+     64,
+     4
+    ]
+   },
+   {
+    "abs_mean": [
+     3.9996,
+     3.9602,
+     4.0955,
+     4.0621
+    ],
+    "first": [
+     -0.66553,
+     2.924,
+     3.1383,
+     2.415
+    ],
+    "shape": [
+     2,
+     32,
+     32,
+     4
+    ]
+   }
+  ],
+  "train_call": {
+   "steps": 100
+  },
+  "trainer": {
+   "batch_stretch": [
+    {
+     "abs_mean": [
+      3.6264,
+      3.6202,
+      3.5842,
+      3.536,
+      1.477,
+      1.5056,
+      1.4372,
+      1.4427,
+      0.23894,
+      0.25019,
+      0.23004,
+      0.23504,
+      0.024338,
+      0.025535,
+      0.023425,
+      0.023953
+     ],
+     "first": [
+      3.9782,
+      4.5356,
+      2.7611,
+      4.5649,
+      1.7086,
+      2.2442,
+      0.72301,
+      2.2728,
+      0.26394,
+      0.45091,
+      0.078685,
+      0.46343,
+      0.026698,
+      0.046618,
+      0.0078766,
+      0.048002
+     ],
+     "shape": [
+      2,
+      8,
+      8,
+      16
+     ]
+    },
+    {
+     "abs_mean": [
+      3.616,
+      3.6508,
+      3.5978,
+      3.5484,
+      1.4746,
+      1.5161,
+      1.4442,
+      1.4462,
+      0.2386,
+      0.25147,
+      0.23064,
+      0.23634,
+      0.024302,
+      0.025657,
+      0.023482,
+      0.024093
+     ],
+     "first": [
+      3.9358,
+      4.5545,
+      2.6731,
+      4.5526,
+      1.669,
+      2.2627,
+      0.66962,
+      2.2608,
+      0.2532,
+      0.45895,
+      0.072018,
+      0.45813,
+      0.025588,
+      0.047505,
+      0.0072079,
+      0.047415
+     ],
+     "shape": [
+      2,
+      8,
+      8,
+      16
+     ]
+    }
+   ],
+   "brightness": null,
+   "checkpoint_dir": "<folder>/ckpt",
+   "deterministic": false,
+   "device_prefetch": true,
+   "equivariance": {
+    "class": "RealEquivariance",
+    "describe": "f(g·x) = g·f(x) on real crops: MSE of the stretched output before the knee head, g = D4 element 1..7 by step, from tiles.npy",
+    "source": "tiles.npy"
+   },
+   "equivariance_ramp": [
+    0,
+    50
+   ],
+   "equivariance_weight": 1.0,
+   "isotropy": {
+    "class": "MultiScaleIsotropy",
+    "decay": 0.0,
+    "describe": "64-px windows, periods 3-21 px x1",
+    "knee_e": 0.5,
+    "tolerance": 0.0
+   },
+   "isotropy_weight": 0.2,
+   "jit_compile": true,
+   "knees": [
+    0.1,
+    1.0,
+    10.0,
+    100.0
+   ],
+   "learning_rate": [
+    2.5e-05,
+    2.5238e-05,
+    2.7375e-05,
+    3.6875e-05,
+    4.875e-05
+   ],
+   "loss": [
+    0.94786
+   ],
+   "output_electrons": true,
+   "output_knee": null,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_enabled": false,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_recovery": true,
+   "plateau_rollback_min_gap": 0.2,
+   "provenance_fields": {
+    "forward_onthefly": true,
+    "isotropy_knee": 0.5,
+    "isotropy_penalty": 0.2,
+    "isotropy_per_batch": true,
+    "isotropy_scales": [
+     [
+      64.0,
+      3.0,
+      21.0,
+      1.0
+     ]
+    ],
+    "isotropy_tolerance": 0.0,
+    "lupton_loss": true,
+    "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
+    "real_equivariance": 1.0,
+    "real_equivariance_batch": 2,
+    "real_equivariance_form": "pre_head_mse",
+    "real_equivariance_mask": [
+     0,
+     0
+    ],
+    "real_equivariance_n_tiles": 2,
+    "real_equivariance_ramp": [
+     0.0,
+     0.5
+    ],
+    "real_equivariance_tiles": "<folder>/tiles.npy"
+   },
+   "resume_track": "latest",
+   "seed": 7,
+   "steps_per_call": 25
+  },
+  "valid": [
+   {
+    "abs_mean": [
+     5.5942,
+     4.6278,
+     4.7618,
+     4.7835,
+     3.3532,
+     2.4275,
+     2.5479,
+     2.5697,
+     1.4784,
+     0.75981,
+     0.84561,
+     0.86429,
+     0.44478,
+     0.13289,
+     0.16356,
+     0.17065
+    ],
+    "first": [
+     -3.1987,
+     4.889,
+     4.3367,
+     -1.4098,
+     -1.0306,
+     2.592,
+     2.0506,
+     -0.19137,
+     -0.122,
+     0.62301,
+     0.37345,
+     -0.019253,
+     -0.01223,
+     0.066361,
+     0.03821,
+     -0.0019254
+    ],
+    "shape": [
+     2,
+     65,
+     65,
+     16
+    ]
+   },
+   {
+    "abs_mean": [
+     3.757,
+     2.2209,
+     2.4394,
+     2.4832,
+     1.9341,
+     0.89822,
+     1.0351,
+     1.0637,
+     0.72621,
+     0.22683,
+     0.28286,
+     0.29518,
+     0.16311,
+     0.031192,
+     0.04218,
+     0.0448
+    ],
+    "first": [
+     0.34723,
+     0.070771,
+     0.098999,
+     0.10604,
+     0.035417,
+     0.007083,
+     0.0099159,
+     0.010624,
+     0.0035425,
+     0.00070831,
+     0.00099161,
+     0.0010624,
+     0.00035425,
+     7.0831e-05,
+     9.9161e-05,
+     0.00010624
+    ],
+    "shape": [
+     2,
+     130,
+     130,
+     16
+    ]
+   }
+  ]
+ },
+ "records": {
+  "network": {
+   "input": 4,
+   "output": 4,
+   "policies": [
+    "float32"
+   ],
+   "weights": [
+    1990.7
+   ]
+  },
+  "next_draw": [
+   0.019053
+  ],
+  "printed": [],
+  "train_batch": [
+   {
+    "abs_mean": [
+     0.87415,
+     0.25471,
+     0.32111,
+     0.33441
+    ],
+    "first": [
+     0.016349,
+     -0.03972,
+     0.048326,
+     0.00092932
+    ],
+    "shape": [
+     2,
+     48,
+     48,
+     4
+    ]
+   },
+   {
+    "abs_mean": [
+     0.35571,
+     0.073469,
+     0.098308,
+     0.10416
+    ],
+    "first": [
+     0.0010214,
+     0.00019542,
+     0.00027196,
+     0.00029091
+    ],
+    "shape": [
+     2,
+     96,
+     96,
+     4
+    ]
+   }
+  ],
+  "train_call": {
+   "steps": 100
+  },
+  "trainer": {
+   "batch_stretch": null,
+   "brightness": null,
+   "checkpoint_dir": "<folder>/ckpt",
+   "deterministic": false,
+   "device_prefetch": true,
+   "equivariance": null,
+   "equivariance_ramp": [
+    0,
+    0
+   ],
+   "equivariance_weight": 0.0,
+   "isotropy": null,
+   "isotropy_weight": 0.0,
+   "jit_compile": false,
+   "knees": null,
+   "learning_rate": [
+    2.5e-05,
+    2.5238e-05,
+    2.7375e-05,
+    3.6875e-05,
+    4.875e-05
+   ],
+   "loss": [
+    0.085276
+   ],
+   "output_electrons": false,
+   "output_knee": null,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_enabled": false,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_recovery": true,
+   "plateau_rollback_min_gap": 0.2,
+   "provenance_fields": {
+    "forward_onthefly": false
+   },
+   "resume_track": "latest",
+   "seed": 7,
+   "steps_per_call": 25
+  },
+  "valid": [
+   {
+    "abs_mean": [
+     0.44478,
+     0.13289,
+     0.16356,
+     0.17065
+    ],
+    "first": [
+     -0.01223,
+     0.066361,
+     0.03821,
+     -0.0019254
+    ],
+    "shape": [
+     2,
+     65,
+     65,
+     4
+    ]
+   },
+   {
+    "abs_mean": [
+     0.1644,
+     0.031493,
+     0.042577,
+     0.04522
+    ],
+    "first": [
+     0.00035779,
+     7.1539e-05,
+     0.00010015,
+     0.00010731
+    ],
+    "shape": [
+     2,
+     130,
+     130,
+     4
+    ]
+   }
+  ]
+ },
+ "records_custom_knee": {
+  "network": {
+   "input": 4,
+   "output": 4,
+   "policies": [
+    "float32",
+    "mixed_bfloat16"
+   ],
+   "weights": [
+    1981.2
+   ]
+  },
+  "next_draw": [
+   0.019053
+  ],
+  "printed": [
+   "  plateau LR guard OFF for loss=l2 (no degenerate basin off L1 — guard is L1-only)",
+   "  training step: bf16 blocks"
+  ],
+  "train_batch": [
+   {
+    "abs_mean": [
+     2.669,
+     1.3907,
+     1.5449,
+     1.5939
+    ],
+    "first": [
+     0.22372,
+     -0.89102,
+     -1.3254,
+     -0.55955
+    ],
+    "shape": [
+     2,
+     48,
+     48,
+     4
+    ]
+   },
+   {
+    "abs_mean": [
+     1.5707,
+     0.56835,
+     0.69005,
+     0.71611
+    ],
+    "first": [
+     0.0067265,
+     0.0012871,
+     0.0017913,
+     0.0019161
+    ],
+    "shape": [
+     2,
+     96,
+     96,
+     4
+    ]
+   }
+  ],
+  "train_call": {
+   "evaluate_every": 50,
+   "steps": 100
+  },
+  "trainer": {
+   "batch_stretch": null,
+   "brightness": null,
+   "checkpoint_dir": "<folder>/ckpt",
+   "deterministic": false,
+   "device_prefetch": false,
+   "equivariance": null,
+   "equivariance_ramp": [
+    0,
+    0
+   ],
+   "equivariance_weight": 0.0,
+   "isotropy": null,
+   "isotropy_weight": 0.0,
+   "jit_compile": false,
+   "knees": null,
+   "learning_rate": [
+    2.5e-05,
+    2.5238e-05,
+    2.7375e-05,
+    3.6875e-05,
+    4.875e-05
+   ],
+   "loss": [
+    0.1058
+   ],
+   "output_electrons": false,
+   "output_knee": null,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_enabled": false,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_recovery": true,
+   "plateau_rollback_min_gap": 0.2,
+   "provenance_fields": {
+    "forward_onthefly": false
+   },
+   "resume_track": "psnr",
+   "seed": 7,
+   "steps_per_call": 1
+  },
+  "valid": [
+   {
+    "abs_mean": [
+     1.4784,
+     0.75981,
+     0.84561,
+     0.86429
+    ],
+    "first": [
+     -0.122,
+     0.62301,
+     0.37345,
+     -0.019253
+    ],
+    "shape": [
+     2,
+     65,
+     65,
+     4
+    ]
+   },
+   {
+    "abs_mean": [
+     0.72526,
+     0.22653,
+     0.28247,
+     0.29477
+    ],
+    "first": [
+     0.0033815,
+     0.00067612,
+     0.00094655,
+     0.0010142
+    ],
+    "shape": [
+     2,
+     130,
+     130,
+     4
+    ]
+   }
+  ]
+ },
+ "records_fixed_output_knee": {
+  "network": {
+   "input": 16,
+   "output": 4,
+   "policies": [
+    "float32"
+   ],
+   "weights": [
+    2279.8
+   ]
+  },
+  "next_draw": [
+   0.019053
+  ],
+  "printed": [
+   "  loss knees (e⁻): 1,10 of the input knees 0.1,1,10,100"
+  ],
+  "train_batch": [
+   {
+    "abs_mean": [
+     6.823,
+     5.2902,
+     5.5136,
+     5.5475,
+     4.5425,
+     3.047,
+     3.2666,
+     3.2995,
+     2.4256,
+     1.1812,
+     1.3508,
+     1.3798,
+     0.87415,
+     0.25471,
+     0.32111,
+     0.33441
+    ],
+    "first": [
+     3.4883,
+     -4.3754,
+     4.5716,
+     0.8305,
+     1.2674,
+     -2.0881,
+     2.2795,
+     0.092799,
+     0.16278,
+     -0.38753,
+     0.46636,
+     0.0092931,
+     0.016349,
+     -0.03972,
+     0.048326,
+     0.00092932
+    ],
+    "shape": [
+     2,
+     48,
+     48,
+     16
+    ]
+   },
+   {
+    "abs_mean": [
+     5.3534,
+     3.5341,
+     3.8079,
+     3.8622,
+     3.1782,
+     1.6663,
+     1.881,
+     1.9247,
+     1.3921,
+     0.48152,
+     0.58998,
+     0.61347,
+     0.35571,
+     0.073469,
+     0.098308,
+     0.10416
+    ],
+    "first": [
+     0.8964,
+     0.1942,
+     0.26872,
+     0.28696,
+     0.10196,
+     0.019541,
+     0.027193,
+     0.029087,
+     0.010213,
+     0.0019542,
+     0.0027196,
+     0.0029091,
+     0.0010214,
+     0.00019542,
+     0.00027196,
+     0.00029091
+    ],
+    "shape": [
+     2,
+     96,
+     96,
+     16
+    ]
+   }
+  ],
+  "train_call": {
+   "steps": 100
+  },
+  "trainer": {
+   "batch_stretch": null,
+   "brightness": null,
+   "checkpoint_dir": "<folder>/ckpt",
+   "deterministic": false,
+   "device_prefetch": true,
+   "equivariance": null,
+   "equivariance_ramp": [
+    0,
+    0
+   ],
+   "equivariance_weight": 0.0,
+   "isotropy": null,
+   "isotropy_weight": 0.0,
+   "jit_compile": false,
+   "knees": [
+    0.1,
+    1.0,
+    10.0,
+    100.0
+   ],
+   "learning_rate": [
+    2.5e-05,
+    2.5238e-05,
+    2.7375e-05,
+    3.6875e-05,
+    4.875e-05
+   ],
+   "loss": [
+    2.3823
+   ],
+   "output_electrons": false,
+   "output_knee": 10.0,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_enabled": false,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_recovery": true,
+   "plateau_rollback_min_gap": 0.2,
+   "provenance_fields": {
+    "forward_onthefly": false
+   },
+   "resume_track": "latest",
+   "seed": 7,
+   "steps_per_call": 25
+  },
+  "valid": [
+   {
+    "abs_mean": [
+     5.5942,
+     4.6278,
+     4.7618,
+     4.7835,
+     3.3532,
+     2.4275,
+     2.5479,
+     2.5697,
+     1.4784,
+     0.75981,
+     0.84561,
+     0.86429,
+     0.44478,
+     0.13289,
+     0.16356,
+     0.17065
+    ],
+    "first": [
+     -3.1987,
+     4.889,
+     4.3367,
+     -1.4098,
+     -1.0306,
+     2.592,
+     2.0506,
+     -0.19137,
+     -0.122,
+     0.62301,
+     0.37345,
+     -0.019253,
+     -0.01223,
+     0.066361,
+     0.03821,
+     -0.0019254
+    ],
+    "shape": [
+     2,
+     65,
+     65,
+     16
+    ]
+   },
+   {
+    "abs_mean": [
+     3.7658,
+     2.228,
+     2.4468,
+     2.4907,
+     1.9408,
+     0.9025,
+     1.0398,
+     1.0684,
+     0.72996,
+     0.22849,
+     0.28481,
+     0.29719,
+     0.1644,
+     0.031493,
+     0.042577,
+     0.04522
+    ],
+    "first": [
+     0.35057,
+     0.071478,
+     0.099986,
+     0.1071,
+     0.035772,
+     0.0071538,
+     0.010015,
+     0.01073,
+     0.0035779,
+     0.00071539,
+     0.0010015,
+     0.0010731,
+     0.00035779,
+     7.1539e-05,
+     0.00010015,
+     0.00010731
+    ],
+    "shape": [
+     2,
+     130,
+     130,
+     16
+    ]
+   }
+  ]
+ },
+ "records_knee_heads": {
+  "network": {
+   "input": 16,
+   "output": 16,
+   "policies": [
+    "float32"
+   ],
+   "weights": [
+    2916.2
+   ]
+  },
+  "next_draw": [
+   0.019053
+  ],
+  "printed": [
+   "  loss knee weights: 0.1 e⁻ 3, 1 e⁻ 1, 10 e⁻ 1, 100 e⁻ 1",
+   "  knee tilt -0.25: weights 0.1 e⁻ 1.95, 1 e⁻ 1.09, 10 e⁻ 0.62, 100 e⁻ 0.35"
+  ],
+  "train_batch": [
+   {
+    "abs_mean": [
+     6.823,
+     5.2902,
+     5.5136,
+     5.5475,
+     4.5425,
+     3.047,
+     3.2666,
+     3.2995,
+     2.4256,
+     1.1812,
+     1.3508,
+     1.3798,
+     0.87415,
+     0.25471,
+     0.32111,
+     0.33441
+    ],
+    "first": [
+     3.4883,
+     -4.3754,
+     4.5716,
+     0.8305,
+     1.2674,
+     -2.0881,
+     2.2795,
+     0.092799,
+     0.16278,
+     -0.38753,
+     0.46636,
+     0.0092931,
+     0.016349,
+     -0.03972,
+     0.048326,
+     0.00092932
+    ],
+    "shape": [
+     2,
+     48,
+     48,
+     16
+    ]
+   },
+   {
+    "abs_mean": [
+     5.3534,
+     3.5341,
+     3.8079,
+     3.8622,
+     3.1782,
+     1.6663,
+     1.881,
+     1.9247,
+     1.3921,
+     0.48152,
+     0.58998,
+     0.61347,
+     0.35571,
+     0.073469,
+     0.098308,
+     0.10416
+    ],
+    "first": [
+     0.8964,
+     0.1942,
+     0.26872,
+     0.28696,
+     0.10196,
+     0.019541,
+     0.027193,
+     0.029087,
+     0.010213,
+     0.0019542,
+     0.0027196,
+     0.0029091,
+     0.0010214,
+     0.00019542,
+     0.00027196,
+     0.00029091
+    ],
+    "shape": [
+     2,
+     96,
+     96,
+     16
+    ]
+   }
+  ],
+  "train_call": {
+   "steps": 100
+  },
+  "trainer": {
+   "batch_stretch": null,
+   "brightness": null,
+   "checkpoint_dir": "<folder>/ckpt",
+   "deterministic": false,
+   "device_prefetch": true,
+   "equivariance": null,
+   "equivariance_ramp": [
+    0,
+    0
+   ],
+   "equivariance_weight": 0.0,
+   "isotropy": null,
+   "isotropy_weight": 0.0,
+   "jit_compile": false,
+   "knees": [
+    0.1,
+    1.0,
+    10.0,
+    100.0
+   ],
+   "learning_rate": [
+    2.5e-05,
+    7.25e-05,
+    0.0005,
+    0.00030168,
+    2e-05
+   ],
+   "loss": [
+    0.081141
+   ],
+   "output_electrons": false,
+   "output_knee": null,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_enabled": true,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_recovery": true,
+   "plateau_rollback_min_gap": 0.2,
+   "provenance_fields": {
+    "forward_onthefly": false,
+    "knee_tilt": -0.25,
+    "loss_knee_weights": [
+     3.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "resume_track": "latest",
+   "seed": 7,
+   "steps_per_call": 25
+  },
+  "valid": [
+   {
+    "abs_mean": [
+     5.5942,
+     4.6278,
+     4.7618,
+     4.7835,
+     3.3532,
+     2.4275,
+     2.5479,
+     2.5697,
+     1.4784,
+     0.75981,
+     0.84561,
+     0.86429,
+     0.44478,
+     0.13289,
+     0.16356,
+     0.17065
+    ],
+    "first": [
+     -3.1987,
+     4.889,
+     4.3367,
+     -1.4098,
+     -1.0306,
+     2.592,
+     2.0506,
+     -0.19137,
+     -0.122,
+     0.62301,
+     0.37345,
+     -0.019253,
+     -0.01223,
+     0.066361,
+     0.03821,
+     -0.0019254
+    ],
+    "shape": [
+     2,
+     65,
+     65,
+     16
+    ]
+   },
+   {
+    "abs_mean": [
+     3.7658,
+     2.228,
+     2.4468,
+     2.4907,
+     1.9408,
+     0.9025,
+     1.0398,
+     1.0684,
+     0.72996,
+     0.22849,
+     0.28481,
+     0.29719,
+     0.1644,
+     0.031493,
+     0.042577,
+     0.04522
+    ],
+    "first": [
+     0.35057,
+     0.071478,
+     0.099986,
+     0.1071,
+     0.035772,
+     0.0071538,
+     0.010015,
+     0.01073,
+     0.0035779,
+     0.00071539,
+     0.0010015,
+     0.0010731,
+     0.00035779,
+     7.1539e-05,
+     0.00010015,
+     0.00010731
+    ],
+    "shape": [
+     2,
+     130,
+     130,
+     16
+    ]
+   }
+  ]
+ }
+}

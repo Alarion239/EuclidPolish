@@ -1,6 +1,7 @@
 """Per-band asinh stretch and random-crop augmentation for the training pipeline.
 
-These are pure TF graph functions used by :meth:`Model._build_training_pipeline`.
+The stretches and the augmentations are TensorFlow graph functions; :func:`cut_random_pair` is the NumPy
+version of the crop, for fields that are in memory.
 """
 
 from __future__ import annotations
@@ -183,22 +184,38 @@ _LR_READ_NOISE_NP = np.array(
 )
 
 
-def random_dihedral(lr: tf.Tensor, hr: tf.Tensor,
+def random_dihedral(lr: tf.Tensor, hr: tf.Tensor, *, seed: tf.Tensor | None = None,
                     ) -> tuple[tf.Tensor, tf.Tensor]:
-    """Apply the SAME random dihedral transform (rot90 ×k + optional flip) to
-    an aligned LR/HR pair — 8 orientations, uniform.
+    """Apply the same random rotation by 90 degrees and flip to an aligned LR/HR pair.
 
-    Valid since data generation randomises the PSF orientation (PSF and
-    galaxies are rotated together): ``flip(clean ⊛ PSF + n) = flip(clean) ⊛
-    flip(PSF) + flip(n)``, so a flipped/rotated pair is an exact (dirty,
-    clean) pair under the flipped PSF — within the training PSF distribution.
-    The 2×2 rebin to the LR grid commutes with these transforms exactly
-    (patches are square and block-aligned).
+    The 8 orientations are equally likely. The transformed pair is again an exact (observation, truth)
+    pair, of a scene and a PSF transformed alike: ``flip(clean * PSF + n) = flip(clean) * flip(PSF) +
+    flip(n)``. This fits training wherever the simulated PSF orientation is random too. Summing HR pixels
+    into LR pixels commutes with these transforms, so the pair stays aligned for any scale.
+
+    Parameters
+    ----------
+    lr : tf.Tensor, shape (h, h, C)
+        Square LR patch with any number of channels.
+    hr : tf.Tensor, shape (scale * h, scale * h, C)
+        The HR patch of the same sky.
+    seed : tf.Tensor, shape (2,), optional
+        Seed of a stateless draw: the same seed gives the same transform in any thread. None draws from the
+        global generator of TensorFlow.
+
+    Returns
+    -------
+    lr, hr : tf.Tensor
+        The transformed pair.
     """
-    k = tf.random.uniform([], 0, 4, dtype=tf.int32)
+    if seed is None:
+        k = tf.random.uniform([], 0, 4, dtype=tf.int32)
+        flip = tf.random.uniform([], 0, 2, dtype=tf.int32)
+    else:
+        orientation = tf.random.stateless_uniform([], seed, 0, 8, dtype=tf.int32)
+        k, flip = orientation % 4, orientation // 4
     lr = tf.image.rot90(lr, k)
     hr = tf.image.rot90(hr, k)
-    flip = tf.random.uniform([], 0, 2, dtype=tf.int32)
     lr = tf.cond(flip > 0, lambda: tf.image.flip_left_right(lr), lambda: lr)
     hr = tf.cond(flip > 0, lambda: tf.image.flip_left_right(hr), lambda: hr)
     return lr, hr
@@ -223,27 +240,96 @@ def add_lr_noise(lr: tf.Tensor, noise_aug_rn: float) -> tf.Tensor:
     return lr + tf.random.normal(tf.shape(lr)) * (float(noise_aug_rn) * k)
 
 
-def _augment_multiband(
-    lr: tf.Tensor, hr: tf.Tensor, hr_patch_size: int, scale: int,
+def random_crop(
+    lr: tf.Tensor, hr: tf.Tensor, hr_patch_size: int, scale: int, *, seed: tf.Tensor | None = None,
 ) -> tuple[tf.Tensor, tf.Tensor]:
-    """Random aligned LR/HR crop (dihedral flips/rotations live in
-    :func:`random_dihedral`, applied by the pipeline after the crop so the
-    transform runs on the small patch)."""
+    """Cut a random square patch of the same sky from an aligned LR/HR pair.
+
+    Parameters
+    ----------
+    lr : tf.Tensor, shape (h, w, C)
+        LR field with any number of channels.
+    hr : tf.Tensor, shape (scale * h, scale * w, C)
+        HR field.
+    hr_patch_size : int, HR pixels
+        Side of the HR patch, a multiple of ``scale``.
+    scale : int
+        HR pixels along the side of one LR pixel. The patch starts on an LR pixel border.
+    seed : tf.Tensor, shape (2,), optional
+        Seed of a stateless draw: the same seed gives the same patch in any thread. None draws from the
+        global generator of TensorFlow.
+
+    Returns
+    -------
+    lr : tf.Tensor, shape (hr_patch_size // scale, hr_patch_size // scale, C)
+    hr : tf.Tensor, shape (hr_patch_size, hr_patch_size, C)
+    """
     lr_patch_size = hr_patch_size // scale
-    hr_h = tf.shape(hr)[0]
-    hr_w = tf.shape(hr)[1]
-
-    max_x = (hr_h - hr_patch_size) // scale * scale
-    max_y = (hr_w - hr_patch_size) // scale * scale
-    hr_x = tf.random.uniform([], 0, max_x + 1, dtype=tf.int32)
-    hr_y = tf.random.uniform([], 0, max_y + 1, dtype=tf.int32)
-    hr_x = hr_x // scale * scale
-    hr_y = hr_y // scale * scale
-
-    hr = hr[hr_x: hr_x + hr_patch_size, hr_y: hr_y + hr_patch_size, :]
-    lr_x = hr_x // scale
-    lr_y = hr_y // scale
-    lr = lr[lr_x: lr_x + lr_patch_size, lr_y: lr_y + lr_patch_size, :]
+    last = (tf.shape(hr)[:2] - hr_patch_size) // scale     # last LR pixel a patch can start on
+    if seed is None:
+        # Draws an HR offset and rounds it down, which favors the last position less than the others.
+        # Runs that use the global generator depend on this draw.
+        row = tf.random.uniform([], 0, last[0] * scale + 1, dtype=tf.int32) // scale
+        col = tf.random.uniform([], 0, last[1] * scale + 1, dtype=tf.int32) // scale
+    else:
+        draws = tf.random.stateless_uniform([2], seed, None, None, dtype=tf.int32)
+        row, col = tf.unstack(draws % (last + 1))
+    lr = lr[row: row + lr_patch_size, col: col + lr_patch_size, :]
+    top, left = row * scale, col * scale
+    hr = hr[top: top + hr_patch_size, left: left + hr_patch_size, :]
     return lr, hr
 
 
+#: The name :mod:`euclid_polish.model` imports.
+_augment_multiband = random_crop
+
+
+def cut_random_pair(
+    lr: np.ndarray, hr: np.ndarray, hr_patch_size: int, scale: int, rng: np.random.Generator, *,
+    dihedral: bool,
+) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`random_crop` and, if asked, :func:`random_dihedral` for NumPy arrays.
+
+    Only the patch is copied, so a field of any size costs the same.
+
+    Parameters
+    ----------
+    lr : ndarray, shape (h, w, C)
+        LR field with any number of channels.
+    hr : ndarray, shape (scale * h, scale * w, C)
+        HR field.
+    hr_patch_size : int, HR pixels
+        Side of the HR patch, a multiple of ``scale``.
+    scale : int
+        HR pixels along the side of one LR pixel.
+    rng : numpy.random.Generator
+        Source of the position and the orientation.
+    dihedral : bool
+        Also rotate by a random multiple of 90 degrees and flip at random.
+
+    Returns
+    -------
+    lr : ndarray, shape (hr_patch_size // scale, hr_patch_size // scale, C), float32
+    hr : ndarray, shape (hr_patch_size, hr_patch_size, C), float32
+        Copies; the fields are not touched.
+
+    Raises
+    ------
+    ValueError
+        If the field is smaller than the patch.
+    """
+    size = hr_patch_size // scale
+    if min(lr.shape[:2]) < size:
+        raise ValueError(f"a field of {hr.shape[0]}x{hr.shape[1]} HR pixels is smaller than the "
+                         f"{hr_patch_size} pixel crop")
+    row = int(rng.integers(lr.shape[0] - size + 1))
+    col = int(rng.integers(lr.shape[1] - size + 1))
+    top, left = row * scale, col * scale
+    lr_patch = lr[row:row + size, col:col + size]
+    hr_patch = hr[top:top + hr_patch_size, left:left + hr_patch_size]
+    if dihedral:
+        turns, flip = divmod(int(rng.integers(8)), 2)
+        lr_patch, hr_patch = np.rot90(lr_patch, turns), np.rot90(hr_patch, turns)
+        if flip:
+            lr_patch, hr_patch = lr_patch[:, ::-1], hr_patch[:, ::-1]
+    return np.array(lr_patch, np.float32, order="C"), np.array(hr_patch, np.float32, order="C")
