@@ -19,6 +19,7 @@ VIS, Y_E, J_E, H_E; the observed grid is 0.10 arcsec per pixel and the restored 
 ...     artifacts=[ep.artifacts.CosmicRays(rate=1e-4)],
 ...     instrument=ep.EUCLID,
 ... )  # doctest: +SKIP
+>>> scene = ep.SersicScenes().draw(rng=42)  # random galaxies, no data files needed
 >>> observation = forward.observe(scene, rng=42)  # .lr, .truth  # doctest: +SKIP
 
 ``EuclidForwardModel`` is the calibrated Euclid pipeline behind the same interface.
@@ -27,6 +28,8 @@ VIS, Y_E, J_E, H_E; the observed grid is 0.10 arcsec per pixel and the restored 
 
 >>> data = ep.SimulatedPairs(ep.SersicScenes(), forward, validation=8)  # doctest: +SKIP
 >>> model = ep.train(data, "runs/mine", recipe=ep.TrainingRecipe.small(steps=2_000))  # doctest: +SKIP
+
+The guides are in ``docs/index.md`` of the repository, runnable scripts in ``examples/``.
 
 Every name loads on first use: ``import euclid_polish`` imports neither TensorFlow nor Matplotlib.
 """

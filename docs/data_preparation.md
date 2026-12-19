@@ -1,0 +1,189 @@
+# Data preparation
+
+How the training data of the Euclid networks is made: priors fitted to Euclid catalogs, scenes drawn from them,
+observations of those scenes, and the files they are stored in. The steps need the full checkout and large
+downloads. Most run on the cluster from the [console](console.md#pipeline-steps).
+
+```mermaid
+flowchart LR
+  P1[Galaxy prior from Euclid catalogs] --> S
+  P2[Star prior from Euclid catalogs] --> S
+  T[TNG50-SKIRT galaxy images] --> S[SkySimulator: clean scene]
+  P3[Measured PSFs] --> O
+  P4[Noise levels of the mosaics] --> O
+  S --> O[ObservationSimulator: what Euclid delivers] --> R[TFRecords] --> N[Training]
+```
+
+The order is: star catalog, cutouts, PSFs and rotation pools; TNG atlas, properties and radii; galaxy and star
+priors (query, fit, review, activate); then the records.
+
+## Photometry
+
+Images are in electrons over the stack ([concepts](concepts.md#images-and-units)). Every conversion goes
+through `euclid_polish/photometry.py`, which also handles MER catalog fluxes in µJy (`AB_ZP_UJY = 23.90`) and
+SKIRT surface brightness in MJy/sr. The constants are in `euclid_polish/instrument.py`.
+
+| Band | AB zeropoint (1 e⁻/s) | Stack exposure | Stack zeropoint | Full well of the stack |
+|---|---|---|---|---|
+| VIS | 25.92 | 560.52 s × 4 | 34.297 | 709,920 e⁻ |
+| Y_E | 25.04 | 87.2 s × 4 | 31.396 | 7,798 e⁻ |
+| J_E | 25.26 | 87.2 s × 4 | 31.616 | 4,571 e⁻ |
+| H_E | 25.21 | 87.2 s × 4 | 31.566 | 9,550 e⁻ |
+
+- The VIS zeropoint is the Q1 zeropoint in ADU plus the gain: 24.57 + 2.5·log10(3.48 e⁻/ADU)
+  ([McCracken+ 2025](https://arxiv.org/abs/2503.15303)). Synthetic flux, the conversion of real cutouts and
+  the full well share this calibration.
+- 560.52 s is the effective VIS integration per frame, of 566 s commanded. The two short exposures of 89.52 s
+  in the reference sequence are ignored.
+- 87.2 s is the time NISP collects photons; 112 s is the planning time with the reset frame
+  ([Jahnke+ 2024](https://arxiv.org/abs/2405.13493), Table 4).
+- Archive mosaics are in ADU/s. The factor to electrons is `10^((stack zeropoint − MAGZERO) / 2.5)`, about
+  7.6×10³ for VIS at `MAGZERO` 24.6. An image without `MAGZERO` is refused.
+
+## Scenes
+
+`SkySimulator.simulate_field` (`sky/generation/sky_simulator.py`) renders a clean `(N, N, 4)` scene on the
+0.05″ grid. The production size is 510 HR pixels, 25.5″ on a side; the side is a multiple of 6. A scene has
+three Poisson populations with uniform positions and a random stream each. Clustering is not modeled.
+
+| Population | Drawn from | Rendered as |
+|---|---|---|
+| Field galaxies | The activated Euclid galaxy prior | TNG50-SKIRT images, only ever made smaller, with empirical colors |
+| Stars | The activated Euclid star prior | One HR pixel each, added by the forward model |
+| Strong lenses | `Config.LENS_*` and the TNG atlas | lenstronomy: SIE with external shear, TNG deflector and source |
+
+With a positive star density, generation stops without a star prior. The console also refuses to submit without
+the galaxy prior; a direct call of `run_pipeline.py` without one uses the [fallback](#older-priors).
+
+### Field galaxies
+
+`JointGalaxyPopulationPrior` (`sky/generation/cosmos_tng_prior.py`) reads
+`data/population_comparison/calibrations/joint_galaxy_population_active.json`. For each galaxy:
+
+1. **Size.** The circularized VIS Sérsic R_e, 0.03 to 10″, from the fitted radius law.
+2. **Brightness.** The VIS magnitude in the MER aperture of 2 FWHM, 14 to 29, given the radius. The integral
+   of the law sets the number of galaxies per area.
+3. **Colors and star formation.** A quantile forest (`population/conditional_color_sfr.py`) picks a real Q1
+   galaxy of that magnitude and radius, with the measurement noise removed by deconvolution. It gives three
+   NISP/VIS flux ratios and a star-formation rate. No redshift is drawn.
+4. **Shape.** A TNG galaxy of the same rank in star formation, among those natively large enough.
+5. **Rendering.** The image is rotated and reduced to R_e. Its VIS flux in the aperture, measured after
+   smoothing with the drawn MER FWHM, is scaled to the drawn magnitude, the other bands to the drawn colors.
+
+Galaxies centered up to 68 HR pixels outside the field are kept if their light reaches it. Every draw is
+written to `sources_<split>.csv`. [Population model](population_model.md) has the fits.
+
+### Stars
+
+`EmpiricalStellarPrior` (`sky/generation/stellar_sed.py`) reads `star_population_active.json`, which is fitted
+to Euclid data alone. VIS magnitudes from 12 to 25 follow the straight part of the Q1 counts; Gaia counts are
+only a comparison. Colors are resampled from Q1 point sources of similar magnitude and deconvolved.
+
+Scenes are stored without stars. Each field's stars are in the source table, and the forward model adds them.
+Live training draws new stars on every visit, so its training split has none.
+
+### Strong lenses
+
+`sky/generation/lens_population.py` draws a TNG deflector and source. The velocity dispersion follows from the
+deflector's stellar mass through the Faber-Jackson relation, so `--lens-sigma-v-min-kms` and
+`--lens-sigma-v-max-kms` have **no effect**; they exist so that recorded commands still parse. Redshifts and
+geometry follow Collett (2015). The Einstein radius is between 0.10 and 3.5″. The light is rendered at its
+redshift, with a surface-brightness limit of 28 mag/arcsec² in VIS, and then given empirical colors. The
+density is a setting (System › Config, `--lens-density-arcmin2`).
+
+### TNG galaxy images
+
+`euclid_polish/tng/`
+
+- `TNGAtlas` reads `data/tng_skirt/<id>/TNG<id>_O{1..5}_Euclid_{VIS,Y,J,H}.fits`: TNG50-SKIRT
+  ([Baes+ 2024](https://arxiv.org/abs/2401.04224)), Euclid bands from
+  [Kovačić+ 2025](https://arxiv.org/abs/2501.14408). A galaxy counts only when its `.done` marker and all 20
+  images exist.
+- **Excluded galaxies** (`Config.Tng`): more than 1% of the VIS light outside the stars in any orientation,
+  which is the box of the dust simulation (`tng/box_light.py`), or a position within 113 kpc of a face of the
+  simulation volume, which cuts the light along a straight edge (`tng/box_face.py`).
+- `TNGPropertyCatalog` reads star-formation rates, masses and sizes from
+  `data/_tng_infographics/tng_properties.csv`, downloaded from the TNG API.
+- `TNGRadiusManifest` holds the native half-light radius of every image. It is tied to the files of one
+  machine; `run_pipeline.py` checks and repairs it before it starts.
+- `TNGRenderer` converts MJy/sr on a 100 pc grid to electrons on the sky. Every image fades out in a soft
+  circular window, because networks learn to draw straight lines from hard edges.
+
+### Calibrate and activate the priors
+
+The priors are fitted in the console, frozen as JSON and activated:
+
+1. **Galaxies** (Synthetic › Galaxies): query the counts, sizes and FWHMs of Q1, fit, review, activate.
+2. **Stars** (Synthetic › Stars): query Q1, and Gaia for comparison, fit, activate.
+3. **TNG**: download the atlas, refresh the properties, measure the radii.
+
+A generation job takes the galaxy and star densities from the active priors, whatever System › Config says.
+With `EUCLID_POLISH_CALIBRATION_RELEASE=dr1` the same fits run on DR1 and write to their own folder
+(`scripts/run_dr1_population_calibration.py`).
+
+### Older priors
+
+- `PhzGalaxyPopulationPrior`: an empirical grid of redshift, magnitude and size, which `run_pipeline.py` uses
+  when no galaxy prior is given ([details](phz_empirical_galaxy_prior.md)).
+- `CosmosTngPrior`: COSMOS2025 galaxies with a conversion from F814W to VIS, used by the interactive menu and
+  the `--cosmos-*` flags.
+
+## PSFs
+
+The Euclid PSF varies over the field of view, so each band has a `PSFSet` of regional kernels.
+
+- **Files.** `data/euclid_psf/euclid_psf_{VIS,Y,J,H}.fits`, on the 0.05″ grid. HDU 0 is the mean kernel, HDUs 1
+  to K are regions, with `RA`, `DEC`, `NSTARS` and `FWHM` in their headers.
+- **Extraction.** `scripts/extract_all_band_psfs.py`. Stars that are good in all four bands are grouped by
+  position, about 400 per group, so region *i* is the same place in every band. Kernels are built with
+  `FastEPSFBuilder`, a faster version of the photutils `EPSFBuilder` with the same result
+  ([Anderson & King 2000](https://ui.adsabs.harvard.edu/abs/2000PASP..112.1360A)). Saturated cores are
+  rejected. A job that hits its time limit resumes.
+- **Loading.** A taper takes each kernel to zero between 0.82 and 0.98 of its half side, then the sum is set
+  to 1.
+- **A missing band is an error.** `run_pipeline.py --allow-gaussian-psf` uses a Gaussian of the nominal width
+  instead and records it in the provenance (`psf_kinds`).
+- **Rotation pools.** `scripts/pregenerate_psf_rotations.py` writes `euclid_psf_rotpool_<BAND>.fits`: each
+  regional kernel and 12 random rolls of it. Live training draws from a subset of the regions
+  (`--psf-subset`), chosen by the seed of the network. Without pools it stops, unless
+  `EUCLID_POLISH_ALLOW_PSF_FALLBACK=1`. Extracting the PSFs again deletes the pools, so rebuild them.
+
+## Observation
+
+`ObservationSimulator` turns a scene into the four mosaics. [Forward model](forward_model.md) describes the
+stages, the [noise](forward_model.md#noise) and the [artifacts](forward_model.md#detector-artifacts).
+
+The noise levels are measured on Euclid's own noise maps. To measure them again, run
+`scripts/download_mer_noise_levels.py` with `plan`, `acquire` (it resumes) and `finalize`, commit the JSON and
+change `Config.NOISE_MODEL`.
+
+## Records
+
+```bash
+python scripts/run_pipeline.py --skip-train --gen-workers 8 --image-size 510 \
+    --ntrain 64 --nvalid 16 --ntest 16 \
+    --joint-galaxy-population-file data/population_comparison/calibrations/joint_galaxy_population_active.json \
+    --star-prior-file data/population_comparison/calibrations/star_population_active.json
+```
+
+This is what the cluster step `synthetic_generate` runs, there with 6400, 100 and 100 fields. It needs the
+active priors, the TNG atlas, its properties and radii, and the PSFs.
+
+| File in `data/images/records_v2/` | Contents |
+|---|---|
+| `clean_<split>.tfrecord` | The scene without stars, `(510, 510, 4)` at 0.05″ |
+| `hr_<split>.tfrecord` | The target: the scene with its stars |
+| `dirty_<split>.tfrecord` | The observation, `(255, 255, 4)` at 0.10″ |
+| `sources_<split>.csv` | One row per galaxy, lens and star, with every draw |
+
+The splits are `train`, `validate` and `test`. Values are float32 electrons and can be negative. The fields of
+an example are defined in `euclid_polish/image/tfio.py`.
+
+- **Repeatable.** The seed is recorded. The same seed, sizes and `--gen-workers` give the same images.
+- **Resumable.** A run that was stopped keeps its complete records and makes only the missing ones.
+- `--onthefly-train` writes only the clean scenes of the training split, for live training.
+- `--regenerate-splits validate,test` makes these splits again, `--force` all of them. Otherwise complete
+  splits are kept.
+- `--blank-pixels` and `--bright-stars` choose the recipe of the observation, as in training.
+
+Records carry the name of the noise model. Training refuses validation records made with another one.

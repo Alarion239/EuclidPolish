@@ -1,0 +1,69 @@
+# Repository map
+
+## Library: `euclid_polish/`
+
+| Path | Contents |
+|---|---|
+| `instrument.py` | `Band`, `Instrument`, `EUCLID` |
+| `photometry.py` | Every unit conversion |
+| `image/` | `Image`, sky coordinates, Euclid cutouts, the TFRecord format |
+| `psf/` | `PSF`, `PSFSet`, `PSFModel`; extraction of measured PSFs, rotation pools |
+| `forward/` | `ForwardModel`, `EuclidForwardModel`, noise and artifact parts |
+| `sky/generation/` | `SersicScenes`; `SkySimulator` with the priors of galaxies, stars and lenses |
+| `sky/observation/` | `ObservationSimulator`, the Euclid forward model, stage by stage |
+| `training/` | `train`, `TrainingRecipe`, `TrainingData`; network, losses, penalties, trainer |
+| `inference/` | `load_model`, `SuperResolver`, `ModelSpec`, tiling, export |
+| `model.py` | `Model`: a network in a checkpoint folder, behind `train` |
+| `config.py` | `Config`: paths and the constants of the production runs |
+| `cli/` | The `euclid-polish` command; `main.py` is the older interactive menu |
+
+## This group's research code: also in `euclid_polish/`
+
+| Path | Contents |
+|---|---|
+| `population/` | Fits of the galaxy population |
+| `tng/` | The TNG50-SKIRT galaxy images |
+| `catalog/` | Euclid archive client and star catalog |
+| `ensemble.py`, `ensemble_registry.py` | Several networks together, and the registry |
+| `eval/`, `studies/` | Metrics, test battery, frozen comparisons |
+| `noise_assessment/` | A report on archive noise; generation does not use it |
+| `visualization/` | Figures and color composites |
+| `provenance/`, `tracking/`, `observability/` | Lineage, lab notebook, progress of jobs |
+| `web/` | The [console](console.md); `frontend/` is its React source |
+
+## Around the package
+
+| Path | Contents |
+|---|---|
+| `examples/` | Short scripts without data files |
+| `scripts/` | Command-line programs for data, training and evaluation. The package never imports them |
+| `services/cutout/` | Server of Euclid cutouts and a viewer that runs a network in the browser ([README](../services/cutout/README.md)) |
+| `paper/`, `paper_figures/`, `poster/` | Manuscript, figure builders, poster |
+| `docs/` | These pages; `docs/superpowers/` has dated design notes |
+| `tests/` | Tests; `tests/golden/` pins the pixels of seeded simulations |
+
+The order in which modules may import each other is in [Contributing](../CONTRIBUTING.md#layers).
+
+## Provenance
+
+Every run and every saved file gets an identifier of 8 hexadecimal digits and a JSON record: `data/_prov/` for
+runs, files next to the data for TFRecords and results, the cards `PROVID` and `PRODBY` in FITS headers,
+`provenance.json` in a network folder. `00000000` means unknown. Recording never stops the work.
+
+```bash
+python scripts/prov.py show <id>         # also: ancestors, descendants, stale, rebuild
+```
+
+System › Lineage shows the same graph.
+
+## Lab notebook
+
+`euclid_polish/tracking/`, `scripts/track.py` and the Notebook pages. A campaign holds a log in Markdown, the
+cluster jobs submitted meanwhile, and copies of models, FITS files and images, each with its commit.
+`python scripts/track.py sync` copies it to the cluster.
+
+## Time travel
+
+`scripts/timetravel.py` and Notebook › Sandboxes run the code of an old backup. They check out its commit in a
+separate folder, link the input data read-only, give it new output folders and start it as a second console.
+Changes that were never committed are not included.

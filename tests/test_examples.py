@@ -1,0 +1,219 @@
+"""The examples run, and the documentation says what the code does.
+
+The python blocks of a page run in order in one namespace, in an empty folder that holds a tiny model and four
+archive cutouts under the names that the pages use. ``TrainingRecipe.small`` is replaced by a run of two steps.
+"""
+
+from __future__ import annotations
+
+import ast
+import importlib.util
+import re
+import shlex
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import numpy as np
+import pytest
+from astropy.io import fits
+
+import euclid_polish as ep
+from euclid_polish.cli import app
+from euclid_polish.training.recipe import TrainingRecipe
+from scripts import train_ensemble
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLES = sorted((ROOT / "examples").glob("*.py"))
+PAGES = [ROOT / name for name in ("README.md", "CONTRIBUTING.md", "CHANGELOG.md")] + sorted(
+    path for path in (ROOT / "docs").rglob("*.md") if "superpowers" not in path.parts)
+
+
+def page(name: str) -> str:
+    return (ROOT / name).read_text(encoding="utf-8")
+
+
+def blocks(text: str, language: str) -> list[str]:
+    return re.findall(rf"^```{language}\n(.*?)^```", text, re.S | re.M)
+
+
+def commands(text: str) -> list[list[str]]:
+    """The shell commands of the ``bash`` blocks, with joined continuation lines and no comments."""
+    lines = "\n".join(blocks(text, "bash")).replace("\\\n", " ").splitlines()
+    return [words for line in lines if (words := shlex.split(line, comments=True))]
+
+
+# -- examples ------------------------------------------------------------------ #
+
+def load(name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(f"example_{name}", ROOT / "examples" / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = sys.modules[spec.name] = importlib.util.module_from_spec(spec)  # a dataclass looks itself up
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def anywhere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """An empty working folder."""
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+@pytest.mark.parametrize("path", EXAMPLES, ids=lambda path: path.stem)
+def test_examples_stay_short(path: Path) -> None:
+    assert len(path.read_text().splitlines()) < 60
+
+
+def test_simulate_custom_instrument(anywhere: Path) -> None:
+    load("simulate_custom_instrument").main(["--size", "64"])
+    lr, truth = (ep.Image.from_fits(str(anywhere / "camera" / name)) for name in ("lr.fits", "truth.fits"))
+    assert lr.shape == (32, 32, 2) and lr.band_names == ("r", "i")
+    assert truth.shape == (64, 64, 2) and truth.pixel_scale_arcsec == pytest.approx(0.1)
+
+
+def test_custom_artifact_changes_nothing_else(anywhere: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    example = load("custom_artifact")
+    example.main(["--size", "64"])
+    assert "VIS: trail of up to" in capsys.readouterr().out
+    # What the example claims: the two observations differ by the trail, which is never negative.
+    psf = ep.PSFModel.gaussian()
+    scene = ep.SersicScenes(size=64).draw(rng=0)
+    plain, with_trail = (ep.EuclidForwardModel(psf, extra_artifacts=extra).observe(scene, rng=1).lr.data
+                         for extra in ((), [example.SatelliteTrail()]))
+    assert (with_trail - plain).max() > 10
+    assert (with_trail - plain).min() > -0.01
+
+
+@pytest.mark.tensorflow
+def test_train_small_then_super_resolve(anywhere: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        load("super_resolve").main([])
+    assert "run train_small.py first" in capsys.readouterr().err
+    load("train_small").main(["--tiny"])
+    load("train_small").main(["--tiny", "--resume"])
+    load("super_resolve").main(["--size", "64"])
+    assert ep.Image.from_fits("sr.fits").shape == (64, 64, 4)
+
+
+# -- python blocks of the pages ------------------------------------------------ #
+
+@pytest.fixture(scope="module")
+def tiny_model(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    runs, out = tmp_path_factory.mktemp("runs"), tmp_path_factory.mktemp("model")
+    rng = np.random.default_rng(0)
+    hr = rng.gamma(0.3, 60.0, (3, 32, 32, 4))
+    pairs = ep.ArrayPairs(hr.reshape(3, 16, 2, 16, 2, 4).sum(axis=(2, 4)), hr, validation=1, hr_crop=16)
+    recipe = TrainingRecipe.small(2).replace(num_res_blocks=1, evaluate_every=1, lr_warmup_steps=0)
+    return ep.train(pairs, runs / "run", recipe=recipe).save_pretrained(out)
+
+
+@pytest.mark.slow
+@pytest.mark.tensorflow
+@pytest.mark.parametrize("name", ["README.md", "docs/inference.md", "docs/training.md", "docs/extending.md",
+                                  "docs/forward_model.md"])
+def test_python_blocks_run(name: str, anywhere: Path, tiny_model: Path,
+                           monkeypatch: pytest.MonkeyPatch) -> None:
+    (anywhere / "path" / "to").mkdir(parents=True)
+    (anywhere / "path" / "to" / "model").symlink_to(tiny_model)
+    for band in ("vis", "y", "j", "h"):
+        header = fits.Header({"MAGZERO": 24.0, "CRVAL1": 150.0, "CRVAL2": 2.0, "CRPIX1": 16.5, "CRPIX2": 16.5,
+                              "CDELT1": -0.1 / 3600, "CDELT2": 0.1 / 3600,
+                              "CTYPE1": "RA---TAN", "CTYPE2": "DEC--TAN"})
+        fits.writeto(anywhere / f"{band}.fits", np.zeros((32, 32), np.float32), header)
+    small: Callable[..., TrainingRecipe] = TrainingRecipe.small
+    monkeypatch.setattr(TrainingRecipe, "small", lambda steps=2: small(2).replace(
+        num_res_blocks=1, evaluate_every=1, lr_warmup_steps=0))
+    found = blocks(page(name), "python")
+    assert found
+    camera = ep.Instrument("MyCam", (ep.Band.simple("r", 0.2, 0.7, 28.1, 300.0),), 0.2, 0.1)
+    # What docs/forward_model.md takes for granted; the other pages define all they use.
+    namespace: dict[str, Any] = {} if name != "docs/forward_model.md" else {
+        "scene": ep.SersicScenes(size=64).draw(rng=0), "my_camera": camera, "psf_r": ep.PSF.gaussian(0.7, 0.1)}
+    for number, code in enumerate(found, 1):
+        exec(compile(code, f"{name}, python block {number}", "exec"), namespace)  # noqa: S102
+
+
+# -- statements of the pages --------------------------------------------------- #
+
+@pytest.mark.parametrize("path", PAGES, ids=lambda path: str(path.relative_to(ROOT)))
+def test_relative_links_resolve(path: Path) -> None:
+    text = re.sub(r"^```.*?^```", "", path.read_text(encoding="utf-8"), flags=re.S | re.M)
+    targets = re.findall(r"\]\(([^)\s]+)\)", text) + re.findall(r'src="([^"]+)"', text)
+    for target in targets:
+        if re.match(r"[a-z]+:", target):
+            continue
+        file, _, anchor = target.partition("#")
+        linked = (path.parent / file).resolve() if file else path
+        assert linked.exists(), f"{path.name} links to {target}"
+        if anchor:
+            headings = re.findall(r"^#+ (.+)$", linked.read_text(encoding="utf-8"), re.M)
+            slugs = {re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-") for heading in headings}
+            assert anchor in slugs, f"{path.name} links to {target}"
+
+
+def test_every_page_is_in_the_index() -> None:
+    index = page("docs/index.md")
+    missing = [path.name for path in (ROOT / "docs").glob("*.md")
+               if path.name != "index.md" and f"({path.name})" not in index]
+    assert not missing
+
+
+def test_settings_table_matches_the_recipe() -> None:
+    rows = re.findall(r"^\| `(\w+)` \| (\w+) \| `([^`]+)`", page("docs/training.md"), re.M)
+    documented = {name: (group, ast.literal_eval(default)) for name, group, default in rows}
+    recipe = TrainingRecipe()
+    actual = {name: (group, getattr(getattr(recipe, group), name))
+              for group, settings in recipe.to_dict().items() for name in settings}
+    assert documented == actual
+
+
+DOCUMENTED = [(path.name, words) for path in PAGES for words in commands(path.read_text(encoding="utf-8"))]
+
+
+def test_documented_scripts_exist() -> None:
+    # Records of the past may name what is gone.
+    current = [path for path in PAGES if path.parent.name != "decisions" and "model_battery" not in path.parts]
+    missing = [(path.name, script) for path in current
+               for script in re.findall(r"(?<![\w/])(?:scripts|examples|paper_figures)/\w+\.(?:py|sh)\b",
+                                        path.read_text(encoding="utf-8"))
+               if not (ROOT / script).is_file()]
+    assert not missing
+
+
+def test_documented_script_options_exist() -> None:
+    checked = 0
+    for name, words in DOCUMENTED:
+        script = next((word for word in words if word.startswith("scripts/")), None)
+        if script is None:
+            continue
+        # serve.py only calls the program of the package.
+        file = "euclid_polish/web/app.py" if script == "scripts/serve.py" else script
+        source = (ROOT / file).read_text(encoding="utf-8")
+        for option in (word for word in words if word.startswith("--")):
+            assert f'"{option}"' in source, f"{name}: {script} has no {option}"
+            checked += 1
+    assert checked
+
+
+def test_documented_euclid_polish_commands_parse() -> None:
+    found = [words[1:] for _, words in DOCUMENTED if words[0] == "euclid-polish"]
+    assert found
+    for arguments in found:
+        app._parser().parse_args(arguments)
+
+
+@pytest.mark.tensorflow
+def test_documented_training_commands(tmp_path: Path) -> None:
+    script = "scripts/train_ensemble.py"
+    found = [words[words.index(script) + 1:] for name, words in DOCUMENTED
+             if name == "production_training.md" and script in words]
+    args = [train_ensemble.parse_args(words) for words in found]
+    assert [item.mode for item in args] == ["add", "add", "continue", "fork"]
+    production, comparison = args[:2]
+    (spec,) = train_ensemble.build_specs(production, tmp_path)
+    recipe = spec.recipe(batch_size=production.batch_size, evaluate_every=production.evaluate_every)
+    assert recipe.replace(seed=None) == TrainingRecipe.production(production.real_equivariance_tiles)
+    assert len(train_ensemble.build_specs(comparison, tmp_path)) == 2

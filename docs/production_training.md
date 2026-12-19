@@ -1,0 +1,129 @@
+# Training the production model
+
+The networks this group uses on Euclid images are trained with `scripts/train_ensemble.py` on calibrated
+[records](data_preparation.md#records), normally as the cluster step `ensemble_train` from **Models › Train** in
+the console. For your own data or instrument, use [`ep.train`](training.md) instead.
+
+**Which model is production** is recorded in `ckpt/ensemble_registry.json` and changes with time.
+`ep.load_model("production")` loads it. Earlier ones are listed in [decisions/models.md](decisions/models.md).
+
+## Network
+
+`training/models/wdsr.py`: WDSR ([Yu+ 2018](https://arxiv.org/abs/1808.08718)) with WDSR-B residual blocks.
+
+- A 3×3 convolution, the residual blocks (1×1 to six times the width, ReLU, 1×1 to 0.8 of the width, 3×3; 32
+  filters), a 3×3 convolution and a 2× pixel shuffle. Weight normalization, no batch normalization.
+- Each output band also has a direct path, a 5×5 convolution and a pixel shuffle, that reads only its own
+  band. Information crosses between bands in the residual blocks.
+- The production network reads each band at eight knees, 10⁻³ to 10⁴ e⁻. It returns one image in electrons
+  through a knee per band that is trained with the weights.
+
+## Objective
+
+- **Target:** the scene with its stars, smoothed to 0.066″ FWHM. The truth is always synthetic.
+- **Loss:** root mean square error of the stretched images at each of the eight knees, combined as a geometric
+  mean, so that faint light and bright cores count alike (`--loss l2 --knee-loss balanced`). Detail below the
+  pixel noise earns nothing (`--loss-floor 1`).
+- **Isotropy penalty** (`training/isotropy.py`): averaged over recent batches, the error must not prefer a
+  direction. Without it, networks with very low knees paint a grid along the pixel axes.
+- **Real-sky penalty** (`training/equivariance.py`), optional: a turned real cutout must give the turned
+  result. It needs a file of real cutouts, made by `scripts/build_real_equivariance_tiles.py`.
+- **Schedule:** Adam, linear warmup over 2000 steps to 5·10⁻⁴, then a cosine to 2·10⁻⁵.
+
+A learned knee keeps falling as training goes on and does not converge. Its values are printed at every
+validation.
+
+### Guards
+
+- Gradients are clipped at global norm 5 ([Pascanu+ 2013](https://arxiv.org/abs/1211.5063)).
+- After the warmup, a window between two validations whose largest gradient exceeds 50 and ten times the median
+  of the last five windows sends the network back to its best checkpoint. Two returns halve the learning rate.
+  More than eight halvings stop the network; the script then names it and exits with status 1, after training
+  the other networks of the run.
+- The plateau guard cuts the learning rate when validation stalls. It is off, and works with `l1` only.
+
+## Data
+
+- **Live forward model** (`--forward-onthefly 1`), used for production: reads only `clean_train`. Every visit
+  of a scene gets new stars, a new PSF, new noise and new artifacts, and gives eight crops of 256 HR pixels.
+  It needs the star prior, the rotation pools of the PSFs, and validation records with today's noise model.
+- **Stored observations**, the default of the script: reads `dirty_train` and `hr_train`, in crops of 96 HR
+  pixels.
+
+Crops are turned and flipped at random. Validation uses the whole fields of `dirty_validate`. Its PSNR is
+measured on stretched images, against a star of magnitude 17 as the peak, and for several knees it is the mean
+over bands and knees. It is therefore **not comparable between networks with different knees**; compare them with
+the [knee-integrated PSNR](evaluation.md#on-synthetic-sky).
+
+## The production command
+
+This is `TrainingRecipe.production()` as flags. A test keeps the two equal.
+
+```bash
+python -u scripts/train_ensemble.py --mode add --count 1 --steps 900000 --evaluate-every 5000 \
+    --batch-size 4 --num-res-blocks 16 \
+    --asinh-knees 0.001,0.01,0.1,1,10,100,1000,10000 --output-knee 10 --learn-output-knee \
+    --loss l2 --knee-loss balanced --loss-floor 1 \
+    --isotropy-penalty 0.5 --isotropy-knee 0.01 --isotropy-tolerance 0.05 \
+    --isotropy-scales 128:2:3:1,128:3:6:1,128:6:12:1,128:12:24:1,128:24:48:1,128:48:64:1 \
+    --real-equivariance 0.3 --real-equivariance-tiles data/real_equivariance/edf_fs_4000.npy \
+    --real-equivariance-batch 2 --real-equivariance-ramp 0.223333,0.446667 --real-equivariance-mask 4,4 \
+    --forward-onthefly 1 --psf-subset 64 --psf-warp-prob 1 --psf-warp-alpha-max 5 --psf-warp-sigma 3 \
+    --saturation-mask-prob 0.5 --blank-pixels dr1 --xla --bf16 \
+    --star-prior-file data/population_comparison/calibrations/star_population_active.json
+```
+
+- Leave out the five `--real-equivariance` flags to train without real cutouts, and set the path to your file
+  otherwise.
+- **This does not reproduce the production network by itself.** That one was forked from a network trained for
+  15 million steps ([details](decisions/training.md#the-production-recipe)).
+- It takes a GPU, 16 CPUs and 32 GB of memory. `--xla` compiles the step and `--bf16` runs the residual blocks
+  in bfloat16, both for training only. `scripts/benchmark_train_step.py` and
+  `scripts/benchmark_forward_onthefly.py` time the network and the simulation.
+- **The defaults of the script are not this recipe** (`l1`, depth 32, one knee, stored observations, 100,000
+  steps), so pass the flags.
+
+Other settings are in the [table of settings](training.md#all-settings); every setting is a flag or a key of
+`--member-spec`. `--member-spec` takes a JSON list with one object per network, for runs that compare settings:
+
+```bash
+python -u scripts/train_ensemble.py --mode add --count 2 --steps 200000 --loss l2 \
+    --forward-onthefly 1 --num-res-blocks 16 --xla --bf16 \
+    --star-prior-file data/population_comparison/calibrations/star_population_active.json \
+    --member-spec '[{"asinh_knees":[1,10,100,1000],"learn_output_knee":true,"knee_loss":"balanced"},{"asinh_knee":30}]'
+```
+
+## Continue and fork
+
+```bash
+python -u scripts/train_ensemble.py --mode continue --members member_NNN --target-steps 1200000 \
+    --forward-onthefly 1 --star-prior-file data/population_comparison/calibrations/star_population_active.json
+python -u scripts/train_ensemble.py --mode fork --fork-from member_NNN --count 1 --steps 70000 --loss l2 \
+    --forward-onthefly 1 --star-prior-file data/population_comparison/calibrations/star_population_active.json
+```
+
+- **Continue** goes on from the best checkpoint. What defines the network and what it learns stays as recorded
+  in `origin.json`; batch size, PSF warp, crops, bootstrap and the data path follow the flags, and the script
+  prints each one that changes. The learning rate is that of the new, longer schedule at the current step, so
+  it jumps up.
+- **Fork** copies weights, depth and knees into a new folder and starts at step 0 with a new schedule. The loss
+  and the data follow the flags.
+- Settings are checked before any folder is made.
+
+## Folders and registry
+
+Networks live in `ckpt/ensemble/member_NNN/`, with the [files of a run folder](training.md#what-a-run-folder-holds).
+Numbers are never used twice. `ckpt/ensemble_registry.json` has four entries:
+
+| Key | Meaning |
+|---|---|
+| `universal` | Networks that are used alone: several input knees, one output image |
+| `active` | Members of the ensemble, used for their mean or a [spatial gate](evaluation.md#combining-several-networks) |
+| `archived` | Networks stored as a zip in the lab notebook; they can be restored |
+| `production` | The name of the network that evaluations and products use |
+
+Set production in **Models › Universal**. The production network cannot be archived.
+
+`--milestones 200000,400000` keeps the states at these steps. `scripts/process_milestones.py` scores them while
+a long run goes on. Do not compare the milestones of one run as if each were a shorter run: their learning rate
+had not come down yet.

@@ -33,6 +33,10 @@ If one fails, the change is wrong until proven intended. Rewrite a reference
 (`python -m tests.golden.make_forward_golden`) only for an intended change of the physics, in its own commit,
 and say why.
 
+**Documentation.** `tests/test_examples.py` runs the examples and the Python blocks of the README and of
+`docs/`, follows the links, and compares the table of settings and the production command with the code. Run it
+after a change of the public interface.
+
 ### Type checking
 
 `pyproject.toml` names no interpreter, because it differs per machine. Either pass yours:
@@ -79,6 +83,9 @@ and in the `TYPE_CHECKING` block.
 
 ## Extending
 
+[docs/extending.md](docs/extending.md) shows how to write each part outside the package. This section is about
+adding one to it.
+
 Built-in stages keep their random draws and their order forever. A new stage draws only when it is enabled,
 and from `rng.spawn(1)[0]`, which leaves the parent stream as it was.
 
@@ -86,7 +93,7 @@ and from `rng.spawn(1)[0]`, which leaves the parent stream as it was.
 |---|---|
 | a PSF | Often nothing: `as_psf_model` takes a `PSF`, a path, a function, or a dict of these per band. Otherwise subclass `PSFModel` (`psf/model.py`): `sample(rng)` draws what all bands share, `kernel(band, sample)` returns a unit-sum PSF on the high-resolution grid. |
 | a noise model | Subclass `NoiseModel` (`forward/noise.py`): `draw` makes the per-scene state, `apply` adds noise to one band, in electrons. |
-| an artifact | Subclass `Artifact` (`forward/artifacts.py`): `draw` picks positions and strengths, `apply` paints them on the low-resolution image. Do not modify the input array. |
+| an artifact | Subclass `Artifact` (`forward/artifacts.py`): `draw` picks positions and strengths, `apply` paints them on the low-resolution image. `apply` may change the image it gets and must return it; the arrays of `context` are read-only. |
 | a training setting | Add a field to `TrainingRecipe` (`training/recipe.py`) with a default that changes nothing, validate it there, and carry it through the member spec and `origin.json`, so that old checkpoints still load and new ones can be rebuilt. |
 
 Each of these needs a test that fails without it. For a random stage, also test that the same seed gives the
