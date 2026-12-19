@@ -210,7 +210,7 @@ def test_simulate_mistakes_leave_no_folder(tmp_path, capsys, monkeypatch):
 
 
 def test_the_help_names_the_recipes():
-    text = next(action.help for action in app._parser()._subparsers._group_actions[0].choices["simulate"]._actions
+    text = next(action.help for action in app.build_parser()._subparsers._group_actions[0].choices["simulate"]._actions
                 if "--recipe" in action.option_strings)
     assert all(name in text for name in RECIPES)
 
@@ -221,11 +221,13 @@ def test_train_then_describe_export_and_use_the_model(pairs, lr_file, tmp_path, 
     monkeypatch.chdir(tmp_path)
     settings = ["--set", "num_res_blocks=1", "--set", "evaluate_every=2", "--set", "hr_crop_size=16",
                 "--set", "seed=3", "--set", "asinh_knees=[1,100]", "--set", "output_knee=100"]
+    before = set(tmp_path.iterdir())
     assert run("train", *pairs, "--steps", 2, *settings, "--out", "run") == 0
+    assert set(tmp_path.iterdir()) - before == {tmp_path / "run"}       # nothing outside --out
     out, err = capsys.readouterr()
     assert out == "run\n"
     assert "Step 2/2" in err and "unused settings" not in err
-    assert "is not empty" in failure(capsys, "train", *pairs, *settings, "--out", "run")
+    assert "is not empty; give --resume" in failure(capsys, "train", *pairs, *settings, "--out", "run")
 
     assert run("info", "run") == 0
     text = " ".join(capsys.readouterr().out.split())

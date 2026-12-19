@@ -1,25 +1,17 @@
-"""Single-band NISP artefacts: real DR1 stamps for live training, and the
-viewer's input mask, so the model is trained on what it is given.
+"""Artifacts in a single NISP band: the mask of the viewer, and real stamps for training.
 
-DR1 mosaics hold bright light in ONE NISP band with nothing in the others:
-unmasked persistence arcs (25-240 sigma crescents beside or between masked
-persistence), cosmic-ray and hot-pixel remnants. No real source does that (it
-would show in the neighbouring NISP band). Read as a bright source, an arc makes
-the model darken the light around it in every band (the viewer's "holes").
+DR1 mosaics show bright light in one NISP band with nothing in the others: arcs of unmasked persistence,
+25 to 240 sigma high, and remnants of cosmic rays and hot pixels. No real source does that. A model that
+takes an arc for a source darkens the light around it in every band.
 
-* :func:`single_band_artefacts` is the viewer's mask (services/cutout/sr_cache.py
-  ``single_band_artefacts``, static/model_worker.js ``artefactMask``; a test keeps
-  the three equal): a pixel above ``ARTEFACT_SIGMA`` in one NISP band while every
-  other band, smoothed by a 1-px Gaussian, stays below ``ARTEFACT_OTHERS``, grown
-  ``ARTEFACT_GROW`` px (4-connected). Masked pixels are set to 0, a blank.
-* :class:`ArtefactLibrary` pastes real artefacts into a training input: stamps
-  cut from 255 DR1 windows by the same criterion (``scripts/build_nisp_artefact_library.py``),
-  in units of their window's noise, at the per-field densities of the random and
-  deep DR1 windows (Euclid-only data).
+* :func:`single_band_artefacts` finds such pixels. The viewer masks its input in the same way
+  (``single_band_artefacts`` in services/cutout/sr_cache.py and ``artefactMask`` in
+  static/model_worker.js), and a test keeps the three equal.
+* :class:`ArtefactLibrary` pastes real artifacts into a training input. The stamps were cut from 255 DR1
+  windows with the same criterion by ``scripts/build_nisp_artefact_library.py``.
 
-Live training (``nisp_artefacts``): ``"real"`` pastes library stamps into the LR
-input, then masks it; ``"mask"`` only masks; ``"off"`` does neither. The HR
-target is never touched.
+The training setting ``nisp_artefacts`` has three values. ``"real"`` pastes stamps into the observation and
+then masks it, ``"mask"`` only masks it, and ``"off"`` does neither. The target is never changed.
 """
 from __future__ import annotations
 
@@ -43,6 +35,22 @@ _GAUSS1 /= _GAUSS1.sum()                # scipy.ndimage.gaussian_filter(sigma=1)
 
 
 def validate_mode(mode) -> str:
+    """Return the setting ``nisp_artefacts`` as one of :data:`MODES`.
+
+    Parameters
+    ----------
+    mode : str, bool or None
+        None, False and the empty string mean ``"off"``.
+
+    Returns
+    -------
+    str
+
+    Raises
+    ------
+    ValueError
+        If the mode is unknown.
+    """
     m = "off" if mode in (None, False, "") else str(mode)
     if m not in MODES:
         raise ValueError(f"nisp_artefacts must be one of {MODES}, got {mode!r}")
@@ -50,6 +58,7 @@ def validate_mode(mode) -> str:
 
 
 def _smooth1(img: np.ndarray) -> np.ndarray:
+    """Smooth an image with a Gaussian of one pixel, mirrored at the edges."""
     n, w = img.shape
     p = np.pad(img, 4, mode="symmetric")
     h = sum(_GAUSS1[i] * p[:, i:i + w] for i in range(9))
@@ -57,6 +66,7 @@ def _smooth1(img: np.ndarray) -> np.ndarray:
 
 
 def _grow4(m: np.ndarray) -> np.ndarray:
+    """Grow a mask by its four neighbors."""
     g = m.copy()
     g[1:] |= m[:-1]
     g[:-1] |= m[1:]
@@ -66,8 +76,19 @@ def _grow4(m: np.ndarray) -> np.ndarray:
 
 
 def band_noise(plane: np.ndarray) -> float:
-    """1.4826 x MAD of every ARTEFACT_STRIDE-th non-zero finite pixel (raster
-    order); 0 when fewer than MIN_PIXELS."""
+    """Noise of one band, from the median absolute deviation.
+
+    Parameters
+    ----------
+    plane : ndarray, shape (H, W)
+        The band. Pixels that are 0 or not finite do not count.
+
+    Returns
+    -------
+    float
+        1.4826 times the deviation of every :data:`ARTEFACT_STRIDE`-th pixel, in the unit of ``plane``. 0
+        with fewer than :data:`MIN_PIXELS` pixels.
+    """
     v = plane[np.isfinite(plane) & (plane != 0)]
     if v.size < MIN_PIXELS:
         return 0.0
@@ -76,17 +97,28 @@ def band_noise(plane: np.ndarray) -> float:
 
 
 def artefact_cores(electrons: np.ndarray):
-    """(4, n, m) electrons, band-major (VIS, Y, J, H) -> (cores, z, good): the
-    flagged pixels before growing (bool (4, n, m)), each band in units of its
-    noise, and the non-blank pixels; cores is None when a band has fewer than
-    MIN_PIXELS measured pixels (nothing is flagged then).
+    """Find the artifact pixels before the mask is grown.
 
-    A NISP pixel is flagged above ARTEFACT_SIGMA while every other band, smoothed
-    by a 1-px Gaussian, stays below ARTEFACT_OTHERS, unless another band is blank
-    (0) there and that band's nearest non-blank pixels (within 3, else 6, else
-    12 px: ARTEFACT_RIM) have a median above ARTEFACT_RIM_SIGMA: a saturated star's core, blank in some bands
-    and still measured in others, ringed by its bright wings. Persistence blanks
-    sit in sky, so the arcs beside them stay flagged."""
+    A NISP pixel is flagged above :data:`ARTEFACT_SIGMA` if every other band, smoothed by a Gaussian of one
+    pixel, is below :data:`ARTEFACT_OTHERS`. The core of a saturated star is an exception, because it can be
+    blank in some bands and measured in others. It is recognized by its bright wings: the nearest measured
+    pixels of the blank band, within 3, 6 or 12 pixels (:data:`ARTEFACT_RIM`), have a median above
+    :data:`ARTEFACT_RIM_SIGMA`. Blanks of persistence lie in empty sky, so the arcs beside them stay flagged.
+
+    Parameters
+    ----------
+    electrons : ndarray, shape (4, H, W), electrons
+        Bands VIS, Y, J, H on the first axis. 0 means blank.
+
+    Returns
+    -------
+    cores : ndarray of bool, shape (4, H, W), or None
+        The flagged pixels. None if a band has fewer than :data:`MIN_PIXELS` measured pixels.
+    z : ndarray, shape (4, H, W)
+        Every band in units of its noise.
+    good : ndarray of bool, shape (4, H, W)
+        The pixels that are not blank.
+    """
     e = np.nan_to_num(np.asarray(electrons, np.float64), nan=0.0, posinf=0.0, neginf=0.0)
     good = e != 0
     z = np.zeros_like(e)
@@ -118,10 +150,19 @@ def artefact_cores(electrons: np.ndarray):
 
 
 def single_band_artefacts(electrons: np.ndarray) -> np.ndarray:
-    """(4, n, m) electrons, band-major (VIS, Y, J, H) -> bool (4, n, m): the
-    single-band NISP artefact pixels (:func:`artefact_cores` grown by
-    ARTEFACT_GROW px, 4-connected, within measured pixels). Identical to the
-    viewer's mask."""
+    """Mask of the single-band artifacts, as the viewer makes it.
+
+    Parameters
+    ----------
+    electrons : ndarray, shape (4, H, W), electrons
+        Bands VIS, Y, J, H on the first axis. 0 means blank.
+
+    Returns
+    -------
+    ndarray of bool, shape (4, H, W)
+        The pixels of :func:`artefact_cores`, grown :data:`ARTEFACT_GROW` times by their four neighbors,
+        without blank pixels. VIS is never masked.
+    """
     cores, _, good = artefact_cores(electrons)
     out = np.zeros(good.shape, bool)
     if cores is None:
@@ -135,8 +176,20 @@ def single_band_artefacts(electrons: np.ndarray) -> np.ndarray:
 
 
 def mask_field(lr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(H, W, 4) electrons -> (masked copy, bool (H, W, 4) mask): the
-    artefacts set to 0, as the viewer does to its model input."""
+    """Set the single-band artifacts of an observation to 0.
+
+    Parameters
+    ----------
+    lr : ndarray, shape (H, W, 4), electrons
+        The observation. It is not changed.
+
+    Returns
+    -------
+    masked : ndarray, shape (H, W, 4), float32, electrons
+        Copy with the artifacts at 0.
+    mask : ndarray of bool, shape (H, W, 4)
+        The pixels that were set.
+    """
     lr = np.asarray(lr, np.float32)
     m = np.moveaxis(single_band_artefacts(np.moveaxis(lr, -1, 0)), 0, -1)
     out = lr.copy()
@@ -145,7 +198,24 @@ def mask_field(lr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 class ArtefactLibrary:
-    """Real DR1 single-band artefact stamps and per-field densities."""
+    """Stamps of real single-band artifacts in DR1, with their density on the sky.
+
+    Parameters
+    ----------
+    path : path-like, optional
+        The ``.npz`` file with the stamps.
+
+    Attributes
+    ----------
+    band : ndarray of int, shape (n,)
+        Band of each stamp: 1, 2 or 3 for Y, J or H.
+    shape : ndarray of int, shape (n, 2)
+        Height and width of each stamp.
+    density : ndarray
+        Artifacts per million pixels in each DR1 window.
+    n : int
+        Number of stamps.
+    """
 
     def __init__(self, path: Path = LIBRARY_PATH) -> None:
         d = np.load(path, allow_pickle=False)
@@ -157,16 +227,29 @@ class ArtefactLibrary:
         self.n = int(self.band.size)
 
     def stamp(self, k: int) -> np.ndarray:
+        """Stamp ``k``, shape ``(h, w)``, in units of the noise of the window it came from."""
         h, w = self.shape[k]
         o = self.offset[k]
         return self.values[o:o + h * w].reshape(h, w)
 
     def inject(self, lr: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-        """(H, W, 4) electrons -> a copy with real artefacts pasted in: their
-        number ~ Poisson(density x area), the density one real DR1 window's;
-        each a random stamp, rotated by a random multiple of 90 degrees and
-        maybe flipped, at a random position, in its own band, times that band's
-        noise here. Blank pixels (exact 0) stay blank."""
+        """Paste real artifacts into an observation.
+
+        The density is that of a random DR1 window. Every stamp is turned by a multiple of 90 degrees, flipped
+        in half of the cases, and put at a random place in its own band, scaled to the noise of that band.
+
+        Parameters
+        ----------
+        lr : ndarray, shape (H, W, 4), electrons
+            The observation. It is not changed.
+        rng : numpy.random.Generator
+            Random source.
+
+        Returns
+        -------
+        ndarray, shape (H, W, 4), float32, electrons
+            Copy with the artifacts. Blank pixels stay 0.
+        """
         out = np.array(lr, np.float32)
         h, w = out.shape[:2]
         dens = float(self.density[rng.integers(self.density.size)])
@@ -190,4 +273,5 @@ class ArtefactLibrary:
 
 @lru_cache(maxsize=1)
 def load_library(path: str = str(LIBRARY_PATH)) -> ArtefactLibrary:
+    """The stamps of :data:`LIBRARY_PATH`, read once."""
     return ArtefactLibrary(Path(path))

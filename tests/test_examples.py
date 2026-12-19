@@ -128,10 +128,7 @@ def test_python_blocks_run(name: str, anywhere: Path, tiny_model: Path,
         num_res_blocks=1, evaluate_every=1, lr_warmup_steps=0))
     found = blocks(page(name), "python")
     assert found
-    camera = ep.Instrument("MyCam", (ep.Band.simple("r", 0.2, 0.7, 28.1, 300.0),), 0.2, 0.1)
-    # What docs/forward_model.md takes for granted; the other pages define all they use.
-    namespace: dict[str, Any] = {} if name != "docs/forward_model.md" else {
-        "scene": ep.SersicScenes(size=64).draw(rng=0), "my_camera": camera, "psf_r": ep.PSF.gaussian(0.7, 0.1)}
+    namespace: dict[str, Any] = {}
     for number, code in enumerate(found, 1):
         exec(compile(code, f"{name}, python block {number}", "exec"), namespace)  # noqa: S102
 
@@ -202,7 +199,7 @@ def test_documented_euclid_polish_commands_parse() -> None:
     found = [words[1:] for _, words in DOCUMENTED if words[0] == "euclid-polish"]
     assert found
     for arguments in found:
-        app._parser().parse_args(arguments)
+        app.build_parser().parse_args(arguments)
 
 
 @pytest.mark.tensorflow

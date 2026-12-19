@@ -89,10 +89,10 @@ class StripedNoise(ep.noise.NoiseModel):
 
 ## Artifact
 
-`draw` makes the random choices and may look at `context`: the image so far (`lr`), the noiseless `signal`, the
-`instrument` and the measured noise per band `noise_sigma_e`. `apply` changes the LR image, all bands at once.
-The arrays of `context` are read-only; the `lr` given to `apply` is yours to change. `prob` is the share of
-scenes that get the artifact, and the forward model handles it.
+`draw` makes the random choices and may look at `context`: the image so far (`lr`), the noiseless `signal`,
+the `instrument` and the measured noise per band `noise_sigma_e`. `apply` changes the LR image, all bands at
+once. The arrays of `context` are read-only; the `lr` given to `apply` is yours to change. `prob` is the share
+of scenes that get the artifact, and the forward model handles it.
 
 ```python
 class DeadColumns(ep.artifacts.Artifact):

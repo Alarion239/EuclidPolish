@@ -1,60 +1,40 @@
-"""Blank (exactly zero) NISP pixels of a MER mosaic.
+"""Pixels that no exposure measured, which read exactly 0 in a merged mosaic.
 
-A MER mosaic pixel is blank where **every exposure covering it is flagged
-invalid**. Each NISP exposure carries an invalid mask on its own 0.30"
-detector grid:
+A mosaic pixel is blank where every exposure that covers it is flagged invalid. A NISP exposure has its
+invalid mask on its own 0.30 arcsec detector grid:
 
-* **persistence** (NIR flag bit 13) — the afterglow of earlier grism
-  exposures: single pixels and small clusters, plus long bands along the
-  dispersion direction (the spectra of bright stars);
-* **cosmic rays** (bit 16) in the exposure itself, each masked with its
-  neighbours;
-* **other** invalid pixels (bad-pixel clusters).
+* persistence, the afterglow of earlier grism exposures: single pixels, small clusters, and long bands
+  along the dispersion direction, which are the spectra of bright stars;
+* cosmic rays, each masked with its neighbors;
+* other invalid pixels, such as clusters of bad pixels.
 
-MER resamples every exposure bilinearly onto the 0.10" tile grid, so one
-invalid detector pixel removes the 6x6 mosaic pixels whose 2x2 interpolation
-stencil touches it. With one covering exposure a DR1 field loses 5-9% of its
-NISP pixels, with two about 0.9%, with three about 0.13%.
+Every exposure is resampled bilinearly onto the 0.10 arcsec grid of the mosaic, so one invalid detector
+pixel removes about 6x6 mosaic pixels. With one exposure a DR1 field loses 5 to 9% of its NISP pixels,
+with two about 0.9%, with three about 0.13%. The rates are fitted to regions of real mosaics with a single
+exposure, and ``blank_pixel_params.json`` names the source of every number. ``"dr1"`` masks persistence of
+five hours of grism exposures, ``"q1"`` of one exposure, which is about a quarter of it.
 
-Rates are fitted to single-exposure regions of real mosaics
-(``blank_pixel_params.json`` names the source of every number): ``"dr1"``
-masks persistence from five hours of grism exposures, ``"q1"`` from one
-exposure, about a quarter as much.
+**Star cores.** The core of a bright star is invalid in an exposure once its peak passes a level, because
+it is saturated or taken for a cosmic ray. Half of the real cores are blank near a predicted peak of 15 ke-
+(Q1) and 23 ke- (DR1) in NISP and 1.8 Me- in VIS, in a round patch about an arcsecond across. Every
+exposure must lose the core, so more exposures save more of the marginal stars. Smooth galaxy light is
+recorded well above those levels and loses only its brightest pixels. VIS gets star cores only, because
+its other blanks are rare: 0.1% with two exposures.
 
-**Star cores.** A bright star's core is invalid in an exposure (saturated,
-or taken for a cosmic ray) once its peak passes a level, and the pipeline
-masks the pixel's neighbours with it. Half of the real cores are blank near
-15 ke- (Q1) and 23 ke- (DR1) of predicted peak in the NISP bands and near
-1.8 Me- in VIS, in a round patch about an arcsecond across — not a box.
-Every exposure must lose the core, so marginal stars survive more often
-under more exposures. Smooth galaxy light is recorded well above those
-levels and only loses its brightest pixels. VIS gets star cores only: its
-other blanks are rare (0.1% under two exposures).
+**Bands.** Y, J and H of one dither are taken at one pointing. They share the bands and the other invalid
+pixels, part of the persistence clusters, and no cosmic rays.
 
-Y, J and H of one dither are taken at one pointing: they share the bands
-and the other invalid pixels, part of the persistence clusters, and none of
-the cosmic rays.
+**Persistence light.** Releases with a ``persistence_light`` block, such as ``"dr1_light2"``, also keep the
+persistence that the mask missed, as positive light on the detector grid. A masked cluster has a faint halo
+on its eight neighbors, and fainter clusters are not masked at all. After resampling, one lit detector
+pixel is a rotated square of 0.6 arcsec in NISP only, often beside a blank. The mosaic is the median of the
+valid exposures. With one or two exposures a spot keeps all or half of its light; with three or more, light
+in one exposure moves the median by about the noise of an exposure at most. So the light shows where few
+exposures overlap.
 
-**Persistence light** (releases with a ``persistence_light`` block, such as
-``"dr1_light"``). The persistence mask only covers the afterglow the pipeline
-predicts above its threshold; the rest stays in the exposure as positive
-light on the detector grid. Each masked cluster keeps a halo of light on its
-eight neighbouring detector pixels, and fainter clusters are never masked at
-all. Through the bilinear resampling a detector pixel of light becomes a
-rotated 0.6" square of NISP-only light, often beside a blank. The mosaic
-holds the per-pixel *median* of the valid exposures (COMBINET=MEDIAN): with
-one or two exposures a spot keeps all or half its light, with three or more
-a spot in one exposure only nudges the median up by about one exposure's
-noise, so the light shows where few exposures overlap. Light is drawn in
-units of one exposure's noise per mosaic pixel and combined with fresh
-exposure noise of the stack's texture; the result is in units of the band's
-MER RMS level, which the simulator turns into electrons.
-
-The same releases shift each band's detector grid on the sky: the J, H and Y
-masks of a dither are the same detector features, displaced by the filters'
-different astrometry (0.5-1.5" per step J -> H -> Y, measured on DR1, in one
-direction per field), and most persistence clusters survive from band to
-band once that shift is allowed for.
+These releases also shift the detector grid from band to band, by 0.5 to 1.5 arcsec from J to H and from H
+to Y, in one direction per field, as measured on DR1. With that shift most persistence clusters are the same
+in all three bands.
 """
 
 from __future__ import annotations
@@ -105,16 +85,21 @@ def _all_params() -> dict:
 
 
 def blank_pixel_releases() -> tuple[str, ...]:
-    """Releases with fitted blank-pixel rates."""
+    """Names of the releases with fitted rates.
+
+    Returns
+    -------
+    tuple of str
+        Values for :class:`BlankPixelModel` and for the setting ``blank_pixels``.
+    """
     return tuple(key for key in _all_params() if not key.startswith("_"))
 
 
 class _Stamps:
-    """A fixed library of invalid-pixel clusters drawn from a shape mixture.
+    """A fixed library of clusters of invalid pixels, drawn from a mixture of shapes.
 
-    A shape is a connected cluster of ``cells`` detector pixels grown by its
-    four or eight neighbours (how cosmic rays are masked). Picking a library
-    entry uniformly samples the mixture.
+    A shape is a connected cluster of detector pixels, grown by its four or eight neighbors, as cosmic rays
+    are masked. A random entry of the library is a random draw from the mixture.
     """
 
     def __init__(self, shapes: list, seed: int) -> None:
@@ -126,7 +111,7 @@ class _Stamps:
         self.offsets = np.zeros((_STAMPS_PER_MIX, int(self.counts.max()), 2), dtype=np.int32)
         for k, cells in enumerate(clusters):
             self.offsets[k, :len(cells)] = cells
-        # The eight-neighbour ring around each cluster (where its halo lies).
+        # The eight-neighbor ring around each cluster (where its halo lies).
         rings = [sorted({(y + a, x + b) for y, x in cells for a, b in _NEIGHBOURS_8} - set(cells))
                  for cells in clusters]
         self.ring_counts = np.array([len(r) for r in rings], dtype=np.int32)
@@ -173,7 +158,7 @@ def _draw_clusters(side: int, density: float, rng: np.random.Generator) -> _Clus
 
 
 def _stamp(det: np.ndarray, stamps: _Stamps, clusters: _Clusters, bits: np.uint8) -> None:
-    """OR ``bits`` into ``det`` over every pixel of ``clusters``."""
+    """Set ``bits`` in ``det`` on every pixel of ``clusters``."""
     if clusters.index.size == 0:
         return
     side = det.shape[0]
@@ -187,8 +172,7 @@ def _stamp(det: np.ndarray, stamps: _Stamps, clusters: _Clusters, bits: np.uint8
 
 def _stamp_light(light: np.ndarray, stamps: _Stamps, clusters: _Clusters,
                  amplitude: np.ndarray, *, ring: bool) -> None:
-    """Add each cluster's ``amplitude`` to ``light`` over its pixels, or over
-    the ring around them with ``ring``."""
+    """Add the amplitude of each cluster to its pixels, or with ``ring`` to the pixels around it."""
     if clusters.index.size == 0:
         return
     side = light.shape[0]
@@ -205,8 +189,7 @@ def _stamp_light(light: np.ndarray, stamps: _Stamps, clusters: _Clusters,
 
 def _stamp_one_neighbour(light: np.ndarray, stamps: _Stamps, clusters: _Clusters,
                          amplitude: np.ndarray, rng: np.random.Generator) -> None:
-    """Add each cluster's ``amplitude`` to one detector pixel of the ring
-    around it, picked at random."""
+    """Add the amplitude of each cluster to one random pixel of the ring around it."""
     if clusters.index.size == 0:
         return
     side = light.shape[0]
@@ -220,7 +203,7 @@ def _stamp_one_neighbour(light: np.ndarray, stamps: _Stamps, clusters: _Clusters
 
 @lru_cache(maxsize=8)
 def _centred_grid(shape: tuple[int, int]) -> tuple[np.ndarray, np.ndarray]:
-    """Pixel coordinates of ``shape`` relative to its centre (read-only)."""
+    """Pixel coordinates relative to the center of ``shape`` (read-only arrays)."""
     height, width = shape
     y, x = np.mgrid[0:height, 0:width].astype(np.float32)
     y -= (height - 1) / 2
@@ -232,8 +215,7 @@ def _centred_grid(shape: tuple[int, int]) -> tuple[np.ndarray, np.ndarray]:
 
 @lru_cache(maxsize=8)
 def _rotated_grid(shape: tuple[int, int], side: int, theta_deg: float) -> tuple[np.ndarray, np.ndarray]:
-    """:func:`_detector_coordinates` at zero offset (read-only); a field's
-    exposures share it."""
+    """:func:`_detector_coordinates` without offset (read-only arrays), shared by the exposures of a field."""
     y, x = _centred_grid(shape)
     cos, sin = np.cos(np.radians(theta_deg)), np.sin(np.radians(theta_deg))
     u = (cos * x + sin * y) / DETECTOR_FACTOR + side / 2
@@ -246,18 +228,21 @@ def _rotated_grid(shape: tuple[int, int], side: int, theta_deg: float) -> tuple[
 def _detector_coordinates(
     shape: tuple[int, int], side: int, theta_deg: float, offset: tuple[float, float],
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Detector coordinates ``(u, v)`` of every mosaic pixel centre: the
-    detector is rotated by ``theta_deg`` about the mosaic centre and shifted
-    by ``offset`` detector pixels (the dither's sub-pixel phase). Detector
-    pixel centres sit at integer coordinates."""
+    """Detector coordinates ``(u, v)`` of every mosaic pixel center.
+
+    The detector is turned by ``theta_deg`` about the center of the mosaic and shifted by ``offset`` detector
+    pixels, the sub-pixel phase of the dither. The centers of detector pixels are whole numbers.
+    """
     u, v = _rotated_grid((int(shape[0]), int(shape[1])), int(side), float(theta_deg))
     return u + np.float32(offset[0]), v + np.float32(offset[1])
 
 
 @dataclass(frozen=True)
 class _Stencil:
-    """The 2x2 bilinear stencil of every mosaic pixel on a detector patch:
-    flat index of its lower-left detector pixel and the upper weights."""
+    """The four detector pixels that each mosaic pixel is interpolated from.
+
+    ``base`` is the flat index of the lower-left one, ``fu`` and ``fv`` are the weights of the upper ones.
+    """
 
     base: np.ndarray
     side: int
@@ -275,12 +260,12 @@ class _Stencil:
                    np.clip(v - iv, 0.0, 1.0).astype(np.float32))
 
     def any_of(self, det: np.ndarray) -> np.ndarray:
-        """OR of the four stencil pixels of ``det`` (side, side)."""
+        """Bits that are set in any of the four pixels of ``det``, shape ``(side, side)``."""
         flat, b, s = det.reshape(-1), self.base, self.side
         return flat[b] | flat[b + 1] | flat[b + s] | flat[b + s + 1]
 
     def interpolate(self, plane: np.ndarray) -> np.ndarray:
-        """Bilinear interpolation of ``plane`` (side, side)."""
+        """Bilinear interpolation of ``plane``, shape ``(side, side)``."""
         flat, b, s, fu, fv = plane.reshape(-1), self.base, self.side, self.fu, self.fv
         return ((flat[b] * (1 - fu) + flat[b + 1] * fu) * (1 - fv)
                 + (flat[b + s] * (1 - fu) + flat[b + s + 1] * fu) * fv)
@@ -288,9 +273,11 @@ class _Stencil:
 
 @njit(nogil=True, cache=True)
 def _resample_band(det, bit, light, u0, v0, du, dv, out_bits, out_light):  # pragma: no cover - numba
-    """One band of one dither through the bilinear stencil, in one pass:
-    OR ``bit`` of ``det`` into ``out_bits`` and interpolate ``light`` into
-    ``out_light``, on the grid ``(u0 + du, v0 + dv)`` (as :class:`_Stencil`)."""
+    """Put one band of one dither on the mosaic grid in a single pass.
+
+    Sets ``bit`` in ``out_bits`` where the stencil touches it in ``det``, and interpolates ``light`` into
+    ``out_light``. The grid is ``(u0 + du, v0 + dv)``, as in :class:`_Stencil`.
+    """
     side = det.shape[0]
     for y in range(u0.shape[0]):
         for x in range(u0.shape[1]):
@@ -308,9 +295,11 @@ def _resample_band(det, bit, light, u0, v0, du, dv, out_bits, out_light):  # pra
 
 @njit(nogil=True, cache=True)
 def _median_shift(noise, light, valid, gain, scale, out):  # pragma: no cover - numba
-    """Per pixel, the median of the valid exposures of ``noise + gain * light``
-    minus the median of ``noise`` alone, times ``scale[n_valid]``; only where
-    a valid exposure has light."""
+    """How far light moves the median of the valid exposures, for every pixel that has light.
+
+    This is the median of ``noise + gain * light`` minus the median of ``noise``, times ``scale`` at the
+    number of valid exposures. Other pixels of ``out`` stay as they are.
+    """
     n_exp = noise.shape[0]
     with_light = np.empty(n_exp)
     without = np.empty(n_exp)
@@ -355,11 +344,23 @@ def stencil_to_mosaic(
     theta_deg: float,
     offset: tuple[float, float],
 ) -> np.ndarray:
-    """A detector mask on the mosaic grid, as bilinear resampling spreads it.
+    """Put a detector mask on the mosaic grid, spread as bilinear resampling spreads it.
 
-    ``det`` holds one bit per band on the 0.30" detector grid. A mosaic pixel
-    takes the OR of the four detector pixels of its interpolation stencil
-    (:func:`_detector_coordinates`).
+    Parameters
+    ----------
+    det : ndarray of int or bool, shape (side, side)
+        Mask on the 0.30 arcsec detector grid, with one bit per band.
+    shape : tuple of int
+        ``(H, W)`` of the mosaic.
+    theta_deg : float
+        Rotation of the detector about the center of the mosaic, in degrees.
+    offset : tuple of float
+        Shift of the detector in detector pixels.
+
+    Returns
+    -------
+    ndarray, shape (H, W)
+        Every bit that is set in one of the four detector pixels of the interpolation. Same dtype as ``det``.
     """
     return _Stencil.of((int(shape[0]), int(shape[1])), det.shape[0], theta_deg, offset).any_of(det)
 
@@ -371,10 +372,23 @@ def bilinear_to_mosaic(
     theta_deg: float,
     offset: tuple[float, float],
 ) -> np.ndarray:
-    """Detector-grid ``light`` (``(..., side, side)``) resampled bilinearly
-    onto the mosaic grid, through the same 2x2 stencil as
-    :func:`stencil_to_mosaic`: one lit detector pixel becomes a rotated
-    pyramid six mosaic pixels across, peaking at its value."""
+    """Put light on the detector grid onto the mosaic grid by bilinear interpolation.
+
+    Parameters
+    ----------
+    light : ndarray, shape (..., side, side)
+        Light on the 0.30 arcsec detector grid.
+    shape : tuple of int
+        ``(H, W)`` of the mosaic.
+    theta_deg, offset
+        Position of the detector, as in :func:`stencil_to_mosaic`.
+
+    Returns
+    -------
+    ndarray, shape (..., H, W)
+        Surface brightness is kept: one lit detector pixel becomes a rotated pyramid six mosaic pixels across,
+        with its value at the peak.
+    """
     stencil = _Stencil.of((int(shape[0]), int(shape[1])), light.shape[-1], theta_deg, offset)
     if light.ndim == 2:
         return stencil.interpolate(light)
@@ -384,20 +398,23 @@ def bilinear_to_mosaic(
 
 @lru_cache(maxsize=1)
 def _exposure_pixel_std() -> float:
-    """Single-pixel standard deviation of one exposure's unit detector noise
-    resampled onto the mosaic grid (the unit persistence light is drawn in)."""
+    """Single-pixel scatter of the unit detector noise of one exposure on the mosaic grid.
+
+    Persistence light is drawn in this unit.
+    """
     layers = _resampled_exposures((384, 384), DETECTOR_FACTOR, 16, np.random.default_rng(20261203))
     return float(layers.std())
 
 
 def _median_combined_light(light: np.ndarray, valid: np.ndarray, noise: np.ndarray) -> np.ndarray:
-    """What the per-exposure ``light`` ``(N, H, W)`` (units of one exposure's
-    pixel noise) adds to a median-combined stack of the ``valid`` exposures,
-    in units of the stack's MER RMS level: the median of fresh exposure
-    ``noise`` (unit detector noise, resampled) plus the light, minus the
-    median of the noise alone, scaled as :func:`noise.dithered_unit_noise`
-    scales its stacks. Exact for one or two exposures (the median is the
-    mean); beyond, it has the right spread for a stack of that many."""
+    """What the light of single exposures adds to the median stack.
+
+    ``light`` has shape ``(N, H, W)``, in units of the pixel noise of one exposure. The result is in units of
+    the noise level of the stack (its MER RMS map). It is the median of the exposure ``noise`` plus the light,
+    minus the median of the noise alone, scaled like
+    :func:`~euclid_polish.sky.observation.noise.dithered_unit_noise`. With one or two exposures the median is
+    the mean and this is exact. With more it depends on the drawn noise and has the right spread.
+    """
     n = light.shape[0]
     scale = np.zeros(n + 1)
     for count in range(1, n + 1):
@@ -408,11 +425,19 @@ def _median_combined_light(light: np.ndarray, valid: np.ndarray, noise: np.ndarr
 
 
 def blank_where_all_invalid(exposures, coverage: np.ndarray) -> np.ndarray:
-    """Band bits that are invalid in every exposure covering a pixel.
+    """Bits that are set in every exposure that covers a pixel.
 
-    ``exposures`` yields per-exposure invalid bits on the mosaic grid;
-    exposure ``k`` covers the pixels with ``coverage > k``. Pixels without
-    coverage are left alone: off-footprint sky is not what this models.
+    Parameters
+    ----------
+    exposures : iterable of ndarray of uint8, shape (H, W)
+        Invalid bits of every exposure on the mosaic grid, one bit per band.
+    coverage : ndarray of int, shape (H, W)
+        Number of exposures per pixel. Exposure ``k`` covers the pixels with ``coverage > k``.
+
+    Returns
+    -------
+    ndarray of uint8, shape (H, W)
+        Pixels without any exposure are 0, because sky outside the survey is not modeled here.
     """
     coverage = np.asarray(coverage)
     blank = np.where(coverage > 0, _ALL, np.uint8(0)).astype(np.uint8)
@@ -428,12 +453,26 @@ def draw_coverage_map(
     *,
     theta_deg: float,
 ) -> np.ndarray:
-    """Exposure count per mosaic pixel of a field with ``n_exposures`` typically.
+    """Draw the number of exposures over every pixel of a field.
 
-    Detector edges cross a field as straight seams parallel to a detector
-    axis (:data:`SEAM_RATE_PER_PIXEL`); the count is one higher or one lower
-    on a seam's far side, so the field's typical count stays the sky's.
-    Never below one exposure.
+    Edges of detectors cross a field as straight seams along the detector axes, at the rate
+    :data:`SEAM_RATE_PER_PIXEL`. Beyond a seam the number is one higher or one lower.
+
+    Parameters
+    ----------
+    shape : tuple of int
+        ``(H, W)`` of the mosaic.
+    n_exposures : int
+        Number of exposures without seams.
+    rng : numpy.random.Generator
+        Random source.
+    theta_deg : float
+        Rotation of the detector, in degrees.
+
+    Returns
+    -------
+    ndarray of int8, shape (H, W)
+        At least 1 everywhere.
     """
     y, x = _centred_grid((int(shape[0]), int(shape[1])))
     coverage = np.full(y.shape, int(n_exposures), dtype=np.int16)
@@ -448,7 +487,25 @@ def draw_coverage_map(
 
 
 class BlankPixelModel:
-    """Draws the blank NISP pixels of a field for one release's rates."""
+    """Draws the blank pixels of a field at the rates of one release.
+
+    Parameters
+    ----------
+    release : str
+        One of :func:`blank_pixel_releases`.
+
+    Attributes
+    ----------
+    release : str
+        The release.
+    params : dict
+        Its block of ``blank_pixel_params.json``.
+
+    Raises
+    ------
+    ValueError
+        If the release is unknown.
+    """
 
     def __init__(self, release: str) -> None:
         params = _all_params()
@@ -489,24 +546,32 @@ class BlankPixelModel:
 
     @property
     def has_light(self) -> bool:
-        """Whether this release adds persistence light to the NISP bands."""
+        """Whether the release adds persistence light to the NISP bands."""
         return self._light is not None
 
     # ------------------------------------------------------------------ #
     def exposure_count(self, depth_quantile: float) -> int:
-        """NISP exposures over a scene at ``depth_quantile`` of the sky, from
-        the shallowest (0) to the deepest (1): the release's measured area
-        shares of each count, read as a quantile function."""
+        """Number of NISP exposures over a scene of a given depth.
+
+        Parameters
+        ----------
+        depth_quantile : float
+            Place of the scene among all sky positions, from the shallowest (0) to the deepest (1).
+
+        Returns
+        -------
+        int
+            The count at that quantile of the measured shares of the sky area.
+        """
         q = min(max(float(depth_quantile), 0.0), 1.0)
         return int(min(np.searchsorted(self._count_cdf, q, side="right"), len(self._count_cdf) - 1)) + 1
 
     def star_core_level_e(self, band: str) -> float:
-        """Peak (electrons on the 0.1" stack) at which half the star cores of
-        ``band`` are blank under four exposures."""
+        """Peak at which four exposures lose half of the star cores of ``band``, in electrons per LR pixel."""
         return float(self.params["star_core_level_e"][band])
 
     def extended_level_e(self, band: str) -> float:
-        """Level above which smooth galaxy light of ``band`` is blank."""
+        """Level above which smooth galaxy light of ``band`` is blank, in electrons per LR pixel."""
         return float(self.params["extended_level_e"][band])
 
     @staticmethod
@@ -523,25 +588,33 @@ class BlankPixelModel:
         *,
         theta_deg: float = 0.0,
     ) -> list:
-        """Per-exposure invalid bits of the bright cores of a scene.
+        """Draw where bright cores are invalid in every exposure.
 
-        ``trigger`` is the noise-free signal ``(H, W, 4)`` on the 0.1" stack
-        (bands as :data:`BAND_NAMES`), ``star_trigger`` the stars' share of
-        it; without it all light counts as stars.
+        A NISP exposure sees the scene through its own rotated and shifted 0.30 arcsec pixels, each the mean
+        of the mosaic pixels it holds. Where stars give at least half of the light, the peak pixel of a source
+        is invalid once its value passes the star-core level, with a random factor per source and one per
+        exposure. Its four neighbors go with it. Other pixels are invalid only ``core_saturation_factor``
+        times higher, as real cores grow from 80 to 170 mosaic pixels over a factor of ten in brightness.
+        Galaxy light is invalid above its own level, pixel by pixel and without scatter. In VIS the same
+        happens on the mosaic pixels, and cores grow by a small disc.
 
-        A NISP exposure sees the scene through its own 0.30" detector grid,
-        rotated by ``theta_deg`` and at its dither's sub-pixel phase: a
-        detector pixel measures the mean of the mosaic pixels it holds. Where
-        stars hold at least half the light, a
-        source's peak detector pixel is invalid once its value, times that
-        source's scatter and that exposure's scatter, passes the star-core
-        level, and its four neighbours go with it; other pixels join only
-        ``core_saturation_factor`` times higher, which is how real cores
-        grow from 80 to 170 mosaic pixels over a factor ten in brightness.
-        A pixel of galaxy light is invalid above the extended level, alone
-        and without scatter. The bilinear
-        stencil spreads each invalid detector pixel over the mosaic. VIS
-        cores, on their own 0.1" pixels, grow by a small disc instead.
+        Parameters
+        ----------
+        trigger : ndarray, shape (H, W, 4), electrons per LR pixel
+            The scene before noise, bands as in :data:`BAND_NAMES`.
+        star_trigger : ndarray, shape (H, W, 4), or None
+            The part of it that comes from stars. None counts all light as stars.
+        n_exposures : int
+            Number of exposures.
+        rng : numpy.random.Generator
+            Random source. Nothing is drawn if no pixel is bright enough.
+        theta_deg : float, optional
+            Rotation of the detector, in degrees.
+
+        Returns
+        -------
+        list of ndarray of uint8, shape (H, W)
+            Invalid bits of every exposure; bit ``k`` is band ``k`` of :data:`BAND_NAMES`.
         """
         trigger = np.asarray(trigger, dtype=np.float32)
         stars = None if star_trigger is None else np.asarray(star_trigger, dtype=np.float32)
@@ -584,7 +657,7 @@ class BlankPixelModel:
                                  else seen_by_detector(stars[..., k]) >= 0.5 * seen)
                     scaled = np.where(dominated, seen_by_detector(plane * scatter), 0.0)
                     level = self._core_threshold[band]
-                    # The star's peak pixel goes first; its neighbours join it as
+                    # The star's peak pixel goes first; its neighbors join it as
                     # pixels of their own only once they are truly saturated.
                     star = ((scaled >= level) & (scaled >= maximum_filter(scaled, size=3))) | (
                         scaled >= float(p["core_saturation_factor"]) * level)
@@ -620,10 +693,11 @@ class BlankPixelModel:
 
     def _detector_bits(self, side: int, activity: float, rng: np.random.Generator,
                        light: np.ndarray | None = None) -> np.ndarray:
-        """Invalid bits of one dither (its Y, J and H exposures) on a detector
-        patch. With ``light`` (``(3, side, side)``, bands as
-        :data:`BLANK_BAND_NAMES`) the dither's persistence light is added to
-        it, in units of one exposure's noise per mosaic pixel."""
+        """Invalid bits of one dither, its Y, J and H exposures, on a patch of the detector.
+
+        The persistence light of the dither is added to ``light``, if given: shape ``(3, side, side)``, bands
+        as in :data:`BLANK_BAND_NAMES`, in units of the noise of one exposure per mosaic pixel.
+        """
         p = self.params
         det = np.zeros((side, side), dtype=np.uint8)
         # Persistence clusters: from band to band some drop out and new ones appear.
@@ -638,7 +712,7 @@ class BlankPixelModel:
             if light is not None:
                 plane = light[BLANK_BAND_NAMES.index(band)]
                 # The masked cluster's faint halo, and now and then one
-                # bright neighbour the mask missed.
+                # bright neighbor the mask missed.
                 _stamp_light(plane, self._persistence, clusters,
                              self._amplitudes(clusters.index.size, "halo_median", "halo_log_sigma", rng),
                              ring=True)
@@ -680,10 +754,12 @@ class BlankPixelModel:
         return det
 
     def _sky_bands(self, shape: tuple[int, int], theta_deg: float, rng: np.random.Generator) -> list:
-        """Bands whose source sits at a fixed place on the sky: every exposure
-        lays its own band through that anchor, so they overlap in the mosaic
-        and leave the long blank slivers seen under three or more exposures.
-        Returns ``(x, y, width)`` in mosaic pixels relative to the centre."""
+        """Persistence bands of sources at fixed places on the sky.
+
+        Every exposure lays its own band through such a place, so they overlap in the mosaic and leave the
+        long blank slivers seen with three or more exposures. Returns ``(x, y, width)`` in mosaic pixels
+        relative to the center.
+        """
         p = self.params
         extent = float(np.hypot(*shape))
         length = float(p["band_length"]) * DETECTOR_FACTOR
@@ -715,10 +791,20 @@ class BlankPixelModel:
         return mask
 
     def band_shifts(self, rng: np.random.Generator) -> np.ndarray | None:
-        """Detector-frame offsets ``(3, 2)`` (detector pixels, bands as
-        :data:`BLANK_BAND_NAMES`) of each band's grid in one field: J at the
-        origin, H one step away, Y a second step on, turned a little. None
-        when the release keeps one grid for every band."""
+        """Draw how far the detector grids of Y, J and H lie apart in one field.
+
+        Parameters
+        ----------
+        rng : numpy.random.Generator
+            Random source.
+
+        Returns
+        -------
+        ndarray, shape (3, 2), or None
+            Offsets in detector pixels, bands as in :data:`BLANK_BAND_NAMES`. J is at the origin, H one step
+            away, and Y a second step that turns by about 40 degrees. None if the release has one grid for all
+            bands.
+        """
         if self._shift is None:
             return None
         shift = self._shift
@@ -742,8 +828,7 @@ class BlankPixelModel:
         anchors: list | None,
         shifts: np.ndarray | None,
     ) -> tuple[np.ndarray, np.ndarray | None]:
-        """Invalid bits of one dither on the mosaic grid, and its persistence
-        light ``(3, H, W)`` (None without a light model)."""
+        """Invalid bits of one dither on the mosaic grid, and its light ``(3, H, W)`` or None."""
         side = _detector_side(shape)
         light = np.zeros((len(BLANK_BAND_NAMES), side, side), np.float32) if self.has_light else None
         det = self._detector_bits(side, activity, rng, light)
@@ -778,8 +863,28 @@ class BlankPixelModel:
         anchors: list | None = None,
         shifts: np.ndarray | None = None,
     ) -> np.ndarray:
-        """Invalid bits (one per band of :data:`BLANK_BAND_NAMES`) of one dither
-        on the mosaic grid."""
+        """Draw the invalid pixels of one dither on the mosaic grid, without star cores.
+
+        Parameters
+        ----------
+        shape : tuple of int
+            ``(H, W)`` of the mosaic.
+        rng : numpy.random.Generator
+            Random source.
+        theta_deg : float
+            Rotation of the detector, in degrees.
+        activity : float, optional
+            Factor on the density of persistence clusters.
+        anchors : list of tuple, optional
+            Persistence bands at fixed places, ``(x, y, width)`` in mosaic pixels from the center.
+        shifts : ndarray, shape (3, 2), optional
+            Offsets of the bands from :meth:`band_shifts`.
+
+        Returns
+        -------
+        ndarray of uint8, shape (H, W)
+            Bit ``k`` is band ``k`` of :data:`BAND_NAMES`. VIS is never set.
+        """
         shape = (int(shape[0]), int(shape[1]))
         return self._exposure(shape, rng, theta_deg=theta_deg, activity=activity,
                               anchors=anchors, shifts=shifts)[0]
@@ -793,10 +898,13 @@ class BlankPixelModel:
         trigger: np.ndarray | None = None,
         star_trigger: np.ndarray | None = None,
     ) -> np.ndarray:
-        """Blank pixels ``(H, W, 4)`` (bool, bands as :data:`BAND_NAMES`) of a
-        field whose pixels are covered by ``coverage`` exposures. With the
-        scene's ``trigger`` (and its ``star_trigger`` share, see
-        :meth:`core_exposure_bits`) bright cores are blanked too."""
+        """Draw the blank pixels of a field. The same as :meth:`blank_and_light`, without the light.
+
+        Returns
+        -------
+        ndarray of bool, shape (H, W, 4)
+            Bands as in :data:`BAND_NAMES`.
+        """
         return self.blank_and_light(coverage, rng, theta_deg=theta_deg, trigger=trigger,
                                     star_trigger=star_trigger)[0]
 
@@ -809,10 +917,28 @@ class BlankPixelModel:
         trigger: np.ndarray | None = None,
         star_trigger: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray | None]:
-        """:meth:`blank_mask`, and the persistence light ``(H, W, 4)`` of the
-        field (None without a light model): per band, the mean light of the
-        exposures that measured each pixel, in units of one exposure's noise
-        per mosaic pixel; zero on VIS and on blank pixels."""
+        """Draw the blank pixels of a field and its persistence light.
+
+        Parameters
+        ----------
+        coverage : ndarray of int, shape (H, W)
+            Number of exposures per pixel.
+        rng : numpy.random.Generator
+            Random source.
+        theta_deg : float, optional
+            Rotation of the detector, in degrees. Default: random.
+        trigger, star_trigger : ndarray, shape (H, W, 4), electrons per LR pixel, optional
+            The scene before noise and its stars, see :meth:`core_exposure_bits`. Without ``trigger`` no star
+            core is blank.
+
+        Returns
+        -------
+        blank : ndarray of bool, shape (H, W, 4)
+            Bands as in :data:`BAND_NAMES`.
+        light : ndarray, shape (H, W, 4), float32, or None
+            What persistence adds to the median stack, in units of the noise level of each band (its MER RMS
+            map). 0 in VIS and on blank pixels. None if the release has no light.
+        """
         coverage = np.asarray(coverage)
         shape = (int(coverage.shape[0]), int(coverage.shape[1]))
         count = int(coverage.max())
@@ -862,11 +988,13 @@ class BlankPixelModel:
         trigger: np.ndarray | None = None,
         star_trigger: np.ndarray | None = None,
     ) -> np.ndarray:
-        """Blank pixels ``(H, W, 4)`` of a scene at ``depth_quantile`` of the
-        sky (0 shallowest, 1 deepest): its exposure count
-        (:meth:`exposure_count`), the detector seams that step the count
-        across the field, and the blanks of that coverage — with the bright
-        cores of the scene when its ``trigger`` is given."""
+        """Draw the blank pixels of a scene. The same as :meth:`draw_with_light`, without the light.
+
+        Returns
+        -------
+        ndarray of bool, shape (H, W, 4)
+            Bands as in :data:`BAND_NAMES`.
+        """
         return self.draw_with_light(shape, depth_quantile, rng, trigger=trigger,
                                     star_trigger=star_trigger)[0]
 
@@ -879,9 +1007,29 @@ class BlankPixelModel:
         trigger: np.ndarray | None = None,
         star_trigger: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray | None, int]:
-        """:meth:`draw`, with the field's persistence light (see
-        :meth:`blank_and_light`; None without a light model) and its
-        exposure count."""
+        """Draw the blank pixels, the persistence light and the number of exposures of a scene.
+
+        Parameters
+        ----------
+        shape : tuple of int
+            ``(H, W)`` of the mosaic.
+        depth_quantile : float
+            Place of the scene among all sky positions, from the shallowest (0) to the deepest (1). It sets
+            the number of exposures, see :meth:`exposure_count`.
+        rng : numpy.random.Generator
+            Random source.
+        trigger, star_trigger : ndarray, shape (H, W, 4), electrons per LR pixel, optional
+            The scene before noise and its stars, see :meth:`core_exposure_bits`.
+
+        Returns
+        -------
+        blank : ndarray of bool, shape (H, W, 4)
+            Bands as in :data:`BAND_NAMES`.
+        light : ndarray, shape (H, W, 4), float32, or None
+            As from :meth:`blank_and_light`.
+        n_exposures : int
+            Number of exposures without the steps at detector seams.
+        """
         theta = float(rng.uniform(0.0, 360.0))
         n_exposures = self.exposure_count(depth_quantile)
         coverage = draw_coverage_map(shape, n_exposures, rng, theta_deg=theta)

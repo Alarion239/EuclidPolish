@@ -1,38 +1,27 @@
-"""Far-field light of bright stars beyond the ePSF stamp.
+"""Light of bright stars beyond the PSF stamp, stars outside the field, and their blank trails.
 
-The empirical ePSF stamps end at 12.75″ (VIS, 511 px at 0.05″) and 25.6″
-(NISP, 1023 px). Real DR1 stars keep a smooth halo and six diffraction-spike
-ridges far beyond that: at VIS 12 the spikes stay above the sky noise to about
-a minute of arc, at VIS 8 to several. The NISP stamps also hold a flat
-pedestal of 7-9% of the flux between 10″ and 26″ that real H stars do not
-have (about 0.9%), which draws a fake disc around every bright NISP star.
+The measured PSF stamps end at 12.75 arcsec (VIS) and 25.6 arcsec (NISP). Real stars in DR1 keep a smooth
+halo and six diffraction spikes far beyond that. At VIS 12 the spikes stay above the sky noise to about one
+arcmin, at VIS 8 to several. ``bright_star_params.json`` has the measured far field, fitted on DR1 Wide, with
+the origin of its numbers:
 
-This module carries the measured far field (``bright_star_params.json``,
-fitted on DR1 Wide only, provenance in the file):
+* halo: the median profile from 3 to 76 arcsec, as a fraction of the flux per 0.1 arcsec pixel,
+  interpolated in log-log and continued as a power law;
+* spikes: a profile along each ridge times a Gaussian across it. Beyond 9 arcsec the profile is a fitted
+  power law, because the medians are too noisy there. The angles and relative heights of the ridges are read
+  off the kernel of the scene, so the far spikes continue those of the stamp.
 
-  * halo   ``H(r)`` per 0.1″ pixel, as a fraction of the flux: the measured
-    median profile (3-76″), log-log interpolated, continued beyond the last
-    point as ``r^-γ_h``;
-  * spikes ``S(a) rel_k exp(-p² / 2σ²)`` along each ridge, ``a`` the distance
-    along the ridge, ``p`` across it, ``σ`` from the measured ridge FWHM;
-    ``S`` is the fitted ``A_s (a / r0)^-γ_s`` beyond 9″ (the ridge medians are
-    too noisy to tabulate there) and the measured medians inside. The ridge
-    angles and relative heights ``rel_k`` are read off the scene's own
-    (rolled, warped) kernel, so the far spikes continue the stamp's spikes.
+Beyond about 7 arcsec the stamps are too bright. At 9 arcsec the halo of the VIS kernel is 3.5 times the
+real one and that of NISP 2 times, at 14 arcsec NISP is 5 times too bright. The NISP stamps hold a flat
+pedestal with 7 to 9% of the flux between 10 and 26 arcsec, where real H stars have about 0.9%. So the
+default join is at 4.5 to 6.5 arcsec, where kernels and real stars agree.
 
-The ePSF stamps themselves run too bright beyond ~7″: at 9″ the VIS kernel's
-halo is 3.5× the real one and NISP's 2×, at 14″ NISP's 5× (the pedestal). So
-the default join sits at 4.5-6.5″, where kernel and real stars agree.
+In the join annulus the kernel is multiplied by a cosine taper ``w(r)`` and the far field by ``1 - w(r)``, so
+the sum is continuous. The kernel is scaled to ``1 - f_far``, where ``f_far`` is the expected flux of the far
+field (:func:`far_field_flux`), so a star keeps its flux.
 
-The kernel and the far field meet in a join annulus ``[r_in, r_out]``: the
-kernel is multiplied by a cosine taper ``w(r)`` (1 inside ``r_in``, 0 beyond
-``r_out``) and the far field by ``1 - w(r)``, so their sum is continuous.
-For star flux to be conserved the star kernel is scaled to ``1 - f_far``,
-``f_far`` being the expected far-field flux (:func:`far_field_flux`).
-
-Everything is analytic and rendered on the band's LR grid before noise, so the
-far light gets photon noise and counts towards the saturation trigger like any
-other starlight.
+The far field is drawn on the LR grid before the noise. It gets photon noise and counts toward saturation
+like any other light.
 """
 
 from __future__ import annotations
@@ -62,8 +51,10 @@ _REL_CLIP = (0.5, 2.0)
 
 def _loglog(r: np.ndarray, r_tab: np.ndarray, v_tab: np.ndarray,
             tail_gamma: float) -> np.ndarray:
-    """Log-log interpolation of ``v_tab(r_tab)``: the first segment's slope
-    inside the table, ``r^-tail_gamma`` beyond its last point."""
+    """Interpolate a table in log-log.
+
+    Inside the first radius the slope of the first segment goes on, beyond the last one ``r**-tail_gamma``.
+    """
     lr, lt, lv = np.log(np.asarray(r, np.float64)), np.log(r_tab), np.log(v_tab)
     out = np.interp(lr, lt, lv)
     first = (lv[1] - lv[0]) / (lt[1] - lt[0])
@@ -74,9 +65,24 @@ def _loglog(r: np.ndarray, r_tab: np.ndarray, v_tab: np.ndarray,
 
 @dataclass(frozen=True)
 class FarFieldBand:
-    """Measured far field of one band (values per reference pixel, as a
-    fraction of the star's flux): tabulated halo and ridge profiles with
-    power-law tails."""
+    """Measured far field of one band, as fractions of the flux of the star per reference pixel.
+
+    Parameters
+    ----------
+    r_arcsec : tuple of float
+        Radii of the tables, increasing.
+    halo, ridge : tuple of float
+        Halo, and height of a spike of mean strength, at these radii.
+    halo_gamma, spike_gamma : float
+        Power-law slopes beyond the last radius.
+    spike_fwhm_arcsec : float
+        Width across a spike.
+
+    Raises
+    ------
+    ValueError
+        If the tables differ in length, have fewer than two radii, or values that are not positive.
+    """
 
     r_arcsec: tuple[float, ...]
     halo: tuple[float, ...]
@@ -94,18 +100,35 @@ class FarFieldBand:
 
     @property
     def spike_sigma_arcsec(self) -> float:
+        """Standard deviation across a spike, in arcsec."""
         return self.spike_fwhm_arcsec / (2.0 * np.sqrt(2.0 * np.log(2.0)))
 
     def halo_at(self, r: np.ndarray) -> np.ndarray:
+        """Halo at radius ``r`` in arcsec, as a fraction of the flux per reference pixel."""
         return _loglog(r, np.asarray(self.r_arcsec), np.asarray(self.halo), self.halo_gamma)
 
     def ridge_at(self, r: np.ndarray) -> np.ndarray:
+        """Height of a spike at distance ``r`` in arcsec, as a fraction of the flux per reference pixel."""
         return _loglog(r, np.asarray(self.r_arcsec), np.asarray(self.ridge), self.spike_gamma)
 
 
 @dataclass(frozen=True)
 class FarFieldParams:
-    """The far-field model: per-band laws plus the shared geometry."""
+    """The far-field model: one law per band and what the bands share.
+
+    Parameters
+    ----------
+    pixel_scale_arcsec : float
+        Side of the reference pixel of the tables.
+    r_max_arcsec : float
+        Nothing is drawn beyond this radius.
+    n_spikes : int
+        Number of spikes.
+    halo_jitter_ln, spike_jitter_ln : float
+        Scatter from star to star, as the standard deviation of the logarithm.
+    bands : dict of str to FarFieldBand
+        The laws, by band name.
+    """
 
     pixel_scale_arcsec: float
     r_max_arcsec: float
@@ -116,6 +139,7 @@ class FarFieldParams:
 
     @classmethod
     def from_payload(cls, payload: dict) -> FarFieldParams:
+        """Read the ``far_field`` block of ``bright_star_params.json``."""
         ff = payload["far_field"]
         return cls(
             pixel_scale_arcsec=float(ff["pixel_scale_arcsec"]),
@@ -139,15 +163,25 @@ class FarFieldParams:
 
 @lru_cache(maxsize=4)
 def load_far_field_params(path: str = PARAMS_PATH) -> FarFieldParams:
-    """The committed far-field parameters (cached per path)."""
+    """The far-field parameters of a file, by default the measured ones. Cached by path."""
     with open(path, encoding="utf-8") as fh:
         return FarFieldParams.from_payload(json.load(fh))
 
 
 def join_weight(r: np.ndarray, r_in: float, r_out: float) -> np.ndarray:
-    """Kernel weight of the join: 1 inside ``r_in``, cosine to 0 at ``r_out``.
+    """Weight of the kernel where it hands over to the far field.
 
-    The far field takes ``1 - join_weight``.
+    Parameters
+    ----------
+    r : ndarray
+        Radius.
+    r_in, r_out : float
+        The join annulus, in the unit of ``r``.
+
+    Returns
+    -------
+    ndarray
+        1 inside ``r_in``, 0 beyond ``r_out``, and a cosine between them. The far field takes the rest.
     """
     t = np.clip((np.asarray(r, np.float64) - r_in) / max(r_out - r_in, 1e-9), 0.0, 1.0)
     return 0.5 * (1.0 + np.cos(np.pi * t))
@@ -155,12 +189,27 @@ def join_weight(r: np.ndarray, r_in: float, r_out: float) -> np.ndarray:
 
 def join_radii(kernel_half_arcsec: float, requested: tuple[float, float],
                taper_inner_frac: float) -> tuple[float, float]:
-    """Join annulus inside the kernel's own edge taper.
+    """Move the join annulus inside the kernel stamp, if it does not fit.
 
-    The join must end where the stamp's own taper (``taper_inner_frac`` of the
-    half-side) begins, or the kernel would be tapered twice there. ``requested``
-    is ``(r_in, r_out)``; it is shifted inwards, keeping its width, when the
-    stamp is smaller.
+    Parameters
+    ----------
+    kernel_half_arcsec : float
+        Half of the side of the stamp.
+    requested : tuple of float
+        Wanted ``(r_in, r_out)`` in arcsec.
+    taper_inner_frac : float
+        Fraction of the half side where the stamp's own taper starts. The join has to end there, or the
+        kernel would be tapered twice.
+
+    Returns
+    -------
+    tuple of float
+        ``(r_in, r_out)`` in arcsec, with the requested width.
+
+    Raises
+    ------
+    ValueError
+        If not ``0 < r_in < r_out``, or the stamp is too small for the width.
     """
     r_in, r_out = float(requested[0]), float(requested[1])
     if not 0.0 < r_in < r_out:
@@ -178,13 +227,30 @@ def join_radii(kernel_half_arcsec: float, requested: tuple[float, float],
 def spike_ridges(kernel: np.ndarray, pixel_scale_arcsec: float, n_spikes: int,
                  annulus_arcsec: tuple[float, float] = SPIKE_ANNULUS_ARCSEC,
                  ) -> tuple[np.ndarray, np.ndarray]:
-    """Angles (radians, array frame: ``atan2(row, col)``) and relative heights
-    (mean 1) of the ``n_spikes`` strongest ridges of ``kernel``.
+    """Find the diffraction spikes of a kernel.
 
-    The kernel is unwrapped to polar coordinates in ``annulus_arcsec``, its
-    azimuthal median removed per radius, and the r²-weighted residual averaged
-    over radius; the highest peaks (at least 15° apart) are the ridges. A
-    kernel without trustworthy ridges gets evenly spaced ones of equal height.
+    The kernel is unwrapped to polar coordinates in an annulus. The median over the angle is removed at each
+    radius, and the rest is averaged over the radius with the weight ``r**2``. The highest peaks, at least 15
+    degrees apart, are the spikes.
+
+    Parameters
+    ----------
+    kernel : ndarray, shape (N, N)
+        The PSF.
+    pixel_scale_arcsec : float
+        Its pixel side.
+    n_spikes : int
+        Number of spikes to find.
+    annulus_arcsec : tuple of float, optional
+        Inner and outer radius. They move inward for a small kernel.
+
+    Returns
+    -------
+    angles : ndarray, shape (n_spikes,), radians
+        Directions ``atan2(row, column)``.
+    heights : ndarray, shape (n_spikes,)
+        Relative heights with mean 1. A kernel without clear spikes, such as a Gaussian, gets evenly spaced
+        ones of equal height.
     """
     k = np.asarray(kernel, np.float64)
     c = (np.asarray(k.shape, np.float64) - 1.0) / 2.0
@@ -216,12 +282,23 @@ def spike_ridges(kernel: np.ndarray, pixel_scale_arcsec: float, n_spikes: int,
 
 def far_field_flux(band: FarFieldBand, params: FarFieldParams, r_in: float,
                    r_out: float, *, r_max: float | None = None) -> float:
-    """Expected far-field flux (fraction of the star's flux) of one star.
+    """Expected flux of the far field of one star, as a fraction of the flux of the star.
 
-    Halo plus ``n_spikes`` ridges of mean relative height 1, weighted by the
-    join complement ``1 - w(r)`` and truncated at ``r_max`` (default
-    ``params.r_max_arcsec``). The ridge integral runs along its length with
-    the Gaussian cross-section ``σ√(2π)``.
+    Parameters
+    ----------
+    band : FarFieldBand
+        The law of the band.
+    params : FarFieldParams
+        Number of spikes, reference pixel and largest radius.
+    r_in, r_out : float
+        The join annulus in arcsec.
+    r_max : float, optional
+        Radius in arcsec where the integral ends. Default ``params.r_max_arcsec``.
+
+    Returns
+    -------
+    float
+        Halo and spikes together, times the far-field share ``1 - w(r)`` of the join.
     """
     r_max = float(params.r_max_arcsec if r_max is None else r_max)
     if r_max <= r_in:
@@ -237,7 +314,22 @@ def far_field_flux(band: FarFieldBand, params: FarFieldParams, r_in: float,
 
 def draw_jitter(n: int, params: FarFieldParams, rng: np.random.Generator,
                 ) -> tuple[np.ndarray, np.ndarray]:
-    """Mean-one log-normal halo and spike amplitude factors for ``n`` stars."""
+    """Draw how much the halo and the spikes of each star differ from the mean law.
+
+    Parameters
+    ----------
+    n : int
+        Number of stars.
+    params : FarFieldParams
+        Gives the scatter.
+    rng : numpy.random.Generator
+        Random source.
+
+    Returns
+    -------
+    halo, spike : ndarray, shape (n,)
+        Log-normal factors with mean 1.
+    """
     sh, ss = params.halo_jitter_ln, params.spike_jitter_ln
     halo = np.exp(sh * rng.standard_normal(n) - 0.5 * sh * sh)
     spike = np.exp(ss * rng.standard_normal(n) - 0.5 * ss * ss)
@@ -246,9 +338,11 @@ def draw_jitter(n: int, params: FarFieldParams, rng: np.random.Generator,
 
 def _ray_entry(y0: float, x0: float, dy: float, dx: float, h_max: float,
                w_max: float, pad: float) -> float | None:
-    """Distance along the ray ``(y0, x0) + t (dy, dx)``, t >= 0, at which it
-    enters the box ``[-pad, h_max + pad] x [-pad, w_max + pad]``; ``None``
-    when it misses (slab method)."""
+    """Distance along a ray at which it enters the padded field, or None if it misses.
+
+    The ray is ``(y0, x0) + t (dy, dx)`` with ``t >= 0``, the box ``[-pad, h_max + pad] x [-pad, w_max +
+    pad]``.
+    """
     t_lo, t_hi = 0.0, np.inf
     for p0, d, hi in ((y0, dy, h_max), (x0, dx, w_max)):
         lo_b, hi_b = -pad, hi + pad
@@ -278,14 +372,37 @@ def render_far_field(
     spike_jitter: np.ndarray | None = None,
     min_peak_e: float | np.ndarray = 0.0,
 ) -> np.ndarray:
-    """Far-field light (electrons per pixel) of stars on a ``shape`` grid.
+    """Draw the far field of stars in one band.
 
-    ``ys, xs`` are star centres in pixel coordinates of this grid (pixel
-    centres at integers), ``fluxes`` their total electrons in this band.
-    Stars whose brightest far-field pixel stays below ``min_peak_e`` (one
-    value, or one per star) are skipped, and each star is drawn only where
-    it reaches that level: its halo inside the radius where the halo falls
-    below it, each ridge along a strip (±4σ) out to where that ridge does.
+    Each star is drawn only where it reaches ``min_peak_e``: the halo out to the radius where it falls below,
+    and each spike as a strip out to its own limit. A star that reaches it nowhere is skipped.
+
+    Parameters
+    ----------
+    shape : tuple of int
+        ``(H, W)`` of the grid.
+    ys, xs : ndarray, shape (N,)
+        Positions in pixels of this grid, with whole numbers at pixel centers. They may lie outside.
+    fluxes : ndarray, shape (N,), electrons
+        Total flux of each star in this band.
+    band : FarFieldBand
+        The law of the band.
+    params : FarFieldParams
+        Reference pixel and largest radius.
+    pixel_scale_arcsec : float
+        Pixel side of the grid.
+    angles, rel : ndarray
+        Directions and relative heights of the spikes, from :func:`spike_ridges`.
+    r_in, r_out : float
+        The join annulus in arcsec.
+    halo_jitter, spike_jitter : ndarray, shape (N,), optional
+        Factors from :func:`draw_jitter`. Default 1.
+    min_peak_e : float or ndarray, shape (N,), optional
+        Faintest level to draw, in electrons per pixel.
+
+    Returns
+    -------
+    ndarray, shape (H, W), float32, electrons per pixel
     """
     out = np.zeros(shape, np.float64)
     n = len(fluxes)
@@ -376,8 +493,19 @@ def render_far_field(
 
 @dataclass(frozen=True)
 class OffFieldPrior:
-    """Bright stars around the field: DR1 Wide counts per magnitude bin and
-    measured NISP/VIS electron ratios (``bright_star_params.json``)."""
+    """Bright stars in the sky: their counts and their colors, measured on DR1 Wide.
+
+    Parameters
+    ----------
+    mag_lo, mag_hi : ndarray, shape (B,)
+        Edges of the bins in VIS magnitude.
+    density_deg2 : ndarray, shape (B,)
+        Stars per square degree in each bin.
+    colour_bands : tuple of str
+        Bands of the color table.
+    colour_ratios : ndarray, shape (S, len(colour_bands))
+        Electrons in these bands over electrons in VIS, one row per measured star.
+    """
 
     mag_lo: np.ndarray          # bin edges (VIS)
     mag_hi: np.ndarray
@@ -387,6 +515,7 @@ class OffFieldPrior:
 
     @classmethod
     def from_payload(cls, payload: dict) -> OffFieldPrior:
+        """Read the ``off_field`` and ``star_counts`` blocks of ``bright_star_params.json``."""
         off, counts = payload["off_field"], payload["star_counts"]
         edges = np.asarray(counts["mag_edges"], np.float64)
         dens = np.asarray(counts["density_deg2_mag"], np.float64) * np.diff(edges)
@@ -398,15 +527,32 @@ class OffFieldPrior:
 
 @lru_cache(maxsize=4)
 def load_off_field_prior(path: str = PARAMS_PATH) -> OffFieldPrior:
+    """The bright-star counts of a file, by default the measured ones. Cached by path."""
     with open(path, encoding="utf-8") as fh:
         return OffFieldPrior.from_payload(json.load(fh))
 
 
 def ridge_reach_arcsec(band: FarFieldBand, params: FarFieldParams, flux_e: float,
                        threshold_e: float) -> float:
-    """Largest radius at which the brightest possible ridge of a ``flux_e``
-    star (relative height 2, a +2σ amplitude draw) still reaches
-    ``threshold_e`` per pixel; at most ``params.r_max_arcsec``."""
+    """Largest distance at which a star can still matter.
+
+    Parameters
+    ----------
+    band : FarFieldBand
+        The law of the band.
+    params : FarFieldParams
+        Scatter of the spikes and largest radius.
+    flux_e : float
+        Flux of the star in electrons.
+    threshold_e : float
+        Level that matters, in electrons per reference pixel.
+
+    Returns
+    -------
+    float
+        Distance in arcsec where the brightest possible spike, of relative height 2 and 2 sigma above the
+        mean, falls below the level. At most ``params.r_max_arcsec``, and 0 if no spike reaches the level.
+    """
     r = np.geomspace(0.5, params.r_max_arcsec, 2000)
     boost = 2.0 * np.exp(2.0 * params.spike_jitter_ln)
     above = flux_e * boost * band.ridge_at(r) >= threshold_e
@@ -420,13 +566,32 @@ def draw_off_field_stars(
     field_shape: tuple[int, int],
     pixel_scale_arcsec: float,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Stars outside a ``field_shape`` grid that can reach into it.
+    """Draw the stars outside a field whose light can reach into it.
 
-    Per magnitude bin, stars are Poisson-drawn at the DR1 density over the
-    square ring between the field and ``reach_arcsec[bin]`` beyond its edges,
-    uniform in position and magnitude. Returns grid coordinates ``ys, xs``
-    (pixel centres at integers, outside the grid), VIS magnitudes and one
-    row index into ``prior.colour_ratios`` per star.
+    Each magnitude bin has a Poisson number of stars in the frame between the field and its reach. Positions
+    and magnitudes are uniform.
+
+    Parameters
+    ----------
+    rng : numpy.random.Generator
+        Random source.
+    prior : OffFieldPrior
+        Counts and colors.
+    reach_arcsec : ndarray, shape (B,)
+        How far beyond the edge the stars of each bin matter, see :func:`ridge_reach_arcsec`.
+    field_shape : tuple of int
+        ``(H, W)`` of the grid.
+    pixel_scale_arcsec : float
+        Its pixel side.
+
+    Returns
+    -------
+    ys, xs : ndarray, shape (N,)
+        Positions in pixels of the grid, all outside the field.
+    magnitudes : ndarray, shape (N,)
+        VIS magnitudes.
+    colours : ndarray of int, shape (N,)
+        Row of ``prior.colour_ratios`` for each star.
     """
     H, W = field_shape
     hh, hw = 0.5 * H * pixel_scale_arcsec, 0.5 * W * pixel_scale_arcsec
@@ -458,9 +623,24 @@ def draw_off_field_stars(
 def draw_infield_bright_magnitudes(rng: np.random.Generator, prior: OffFieldPrior,
                                    mag_min: float, mag_max: float,
                                    area_deg2: float) -> np.ndarray:
-    """VIS magnitudes of the stars brighter than the regular stellar law
-    (``mag_min`` <= m < ``mag_max``) that fall inside a field of
-    ``area_deg2``: Poisson per DR1 count bin, uniform within the bin."""
+    """Draw the stars in a field that are brighter than the usual stellar law.
+
+    Parameters
+    ----------
+    rng : numpy.random.Generator
+        Random source.
+    prior : OffFieldPrior
+        Counts per magnitude bin.
+    mag_min, mag_max : float
+        Range in VIS magnitude, ``mag_min <= m < mag_max``.
+    area_deg2 : float
+        Area of the field in square degrees.
+
+    Returns
+    -------
+    ndarray
+        One VIS magnitude per star. The number is Poisson in every bin.
+    """
     if not mag_min < mag_max:
         return np.zeros(0)
     mags = []
@@ -483,7 +663,29 @@ def _pair(v) -> tuple[float, float]:
 
 @dataclass(frozen=True)
 class TrailParams:
-    """VIS bleed and NISP persistence trails (``bright_star_params.json``)."""
+    """Blank trails of bright stars: bleeding in VIS and persistence in NISP.
+
+    Pairs of numbers are the limits of a uniform draw. Lengths and widths are in arcsec.
+
+    Parameters
+    ----------
+    axis_offset_deg : float
+        Angle from the strongest spike axis to the trails.
+    vis_mag, vis_length, vis_width, vis_sd_ln : ndarray
+        Table over VIS magnitude: median length, width, and scatter of the length in its logarithm.
+    vis_split : tuple of float
+        Share of the trail that lies behind the star.
+    nisp_mag, nisp_prob : ndarray
+        Probability of a persistence trail over VIS magnitude.
+    nisp_length, nisp_split : tuple of float
+        Length of a persistence trail, and the share behind the star.
+    nisp_width : dict of str to tuple of float
+        Width by band name.
+    nisp_bow_at_50 : tuple of float
+        Sideways bend 50 arcsec from the star.
+    nisp_axis_scatter_deg : float
+        Scatter of the direction.
+    """
 
     axis_offset_deg: float
     vis_mag: np.ndarray
@@ -501,6 +703,7 @@ class TrailParams:
 
     @classmethod
     def from_payload(cls, payload: dict) -> TrailParams:
+        """Read the ``trails`` block of ``bright_star_params.json``."""
         t = payload["trails"]
         vis = t["vis"]["table"]
         nisp = t["nisp"]
@@ -522,17 +725,21 @@ class TrailParams:
 
     @property
     def vis_mag_max(self) -> float:
+        """VIS magnitude from which stars have no bleed trail."""
         return float(self.vis_mag[-1] + 0.5)
 
     @property
     def nisp_mag_max(self) -> float:
+        """VIS magnitude from which stars have no persistence trail."""
         nz = self.nisp_mag[self.nisp_prob > 0]
         return float(nz.max() + 0.25) if nz.size else -np.inf
 
     def vis_length_at(self, mag: float) -> float:
+        """Median length of the bleed trail of a star of VIS magnitude ``mag``, in arcsec."""
         return float(np.exp(np.interp(mag, self.vis_mag, np.log(self.vis_length))))
 
     def nisp_probability_at(self, mag: float) -> float:
+        """Probability of a persistence trail for a star of VIS magnitude ``mag``."""
         if mag > self.nisp_mag[-1] + 0.25:
             return 0.0
         return float(np.interp(mag, self.nisp_mag, self.nisp_prob))
@@ -540,14 +747,27 @@ class TrailParams:
 
 @lru_cache(maxsize=4)
 def load_trail_params(path: str = PARAMS_PATH) -> TrailParams:
+    """The trail parameters of a file, by default the measured ones. Cached by path."""
     with open(path, encoding="utf-8") as fh:
         return TrailParams.from_payload(json.load(fh))
 
 
 def trail_axis(angles: np.ndarray, rel: np.ndarray, offset_deg: float) -> float:
-    """Detector-column (trail) axis of a scene: its kernel's strongest spike
-    axis (the pair of opposite ridges with the largest summed height) plus
-    the measured offset. Radians, array frame, modulo π."""
+    """Direction of the trails of a scene, which is that of the detector columns.
+
+    Parameters
+    ----------
+    angles, rel : ndarray
+        Directions and heights of the spikes, from :func:`spike_ridges`.
+    offset_deg : float
+        Measured angle from the strongest spike axis to the trails. That axis is the pair of opposite spikes
+        with the largest summed height.
+
+    Returns
+    -------
+    float
+        Angle ``atan2(row, column)`` in radians, in [0, pi).
+    """
     axes = np.mod(np.asarray(angles, np.float64), np.pi)
     rel = np.asarray(rel, np.float64)
     group = np.round(((axes - axes[0]) % np.pi) / (np.pi / 3.0)).astype(int) % 3
@@ -560,9 +780,29 @@ def trail_axis(angles: np.ndarray, rel: np.ndarray, offset_deg: float) -> float:
 def strip_mask(shape: tuple[int, int], y: float, x: float, axis: float,
                back: float, ahead: float, width: float, *, bow_at_50: float = 0.0,
                pixel_scale_arcsec: float) -> np.ndarray:
-    """Pixels of a strip through ``(y, x)`` (grid pixels) along ``axis``,
-    from ``back`` arcsec behind to ``ahead`` arcsec in front of the star,
-    ``width`` arcsec wide, bowed sideways by ``bow_at_50 (a / 50″)²``."""
+    """Pixels of a straight or bowed strip through a star.
+
+    Parameters
+    ----------
+    shape : tuple of int
+        ``(H, W)`` of the grid.
+    y, x : float
+        Position of the star in pixels. It may lie outside.
+    axis : float
+        Direction in radians, ``atan2(row, column)``.
+    back, ahead : float
+        Length behind and in front of the star, in arcsec.
+    width : float
+        Width in arcsec.
+    bow_at_50 : float, optional
+        Sideways bend in arcsec at 50 arcsec from the star. It grows with the square of the distance.
+    pixel_scale_arcsec : float
+        Pixel side of the grid.
+
+    Returns
+    -------
+    ndarray of bool, shape (H, W)
+    """
     ps = pixel_scale_arcsec
     gy = (np.arange(shape[0], dtype=np.float64)[:, None] - y) * ps
     gx = (np.arange(shape[1], dtype=np.float64)[None, :] - x) * ps
@@ -584,14 +824,34 @@ def draw_trail_masks(
     band_names: tuple[str, ...],
     pixel_scale_arcsec: float,
 ) -> np.ndarray:
-    """Blank trails ``(H, W, n_bands)`` of stars at grid positions ``ys, xs``
-    (may lie off the grid) with VIS magnitudes ``vis_mags``.
+    """Draw the blank trails of bright stars.
 
-    VIS: a straight bleed trail of the measured length (log-normal scatter)
-    and width, the star at a random split along it. NISP: with the measured
-    magnitude-dependent probability, a ~150″ persistence trail through the
-    star, bowed (one bow sign per scene), the same strip in Y, J and H with
-    each band's width. Both run along the scene's detector-column ``axis``.
+    In VIS every bright star has a straight bleed trail, with the star at a random place along it. In NISP a
+    star has a long, bowed persistence trail with a probability that depends on its magnitude. It is the same
+    strip in Y, J and H, with a width for each band. All trails of a scene bow to the same side.
+
+    Parameters
+    ----------
+    rng : numpy.random.Generator
+        Random source. The stars are drawn from the brightest to the faintest.
+    params : TrailParams
+        Measured lengths, widths and probabilities.
+    shape : tuple of int
+        ``(H, W)`` of the grid.
+    ys, xs : ndarray, shape (N,)
+        Positions in pixels. They may lie outside.
+    vis_mags : ndarray, shape (N,)
+        VIS magnitudes.
+    axis : float
+        Direction of the trails in radians, from :func:`trail_axis`.
+    band_names : tuple of str
+        Bands of the result.
+    pixel_scale_arcsec : float
+        Pixel side of the grid.
+
+    Returns
+    -------
+    ndarray of bool, shape (H, W, len(band_names))
     """
     out = np.zeros((*shape, len(band_names)), bool)
     k_vis = band_names.index("VIS")
@@ -643,16 +903,27 @@ RECIPE_ON = "far,nisp_taper,off_field,trails,infield=9"
 
 
 def parse_bright_star_recipe(recipe: str | None) -> dict:
-    """Forward-model switches of a ``bright_stars`` recipe.
+    """Turn the setting ``bright_stars`` into switches of the forward model.
 
-    ``"off"`` (or empty) has none of the pieces; ``"on"`` is
-    :data:`RECIPE_ON`. Otherwise a comma list of
-    ``far`` (far field), ``nisp_taper``, ``off_field`` (needs ``far``),
-    ``trails`` (needs blank pixels; the caller checks) and ``infield`` or
-    ``infield=<VIS cap>``. Returns the keyword arguments of
-    :class:`~euclid_polish.training.forward_onthefly.OnTheFlyForward`:
-    ``bright_star_far_field``, ``nisp_psf_taper``, ``off_field_stars``,
-    ``bright_star_trails``, ``infield_bright_stars``, ``infield_bright_mag_min``.
+    Parameters
+    ----------
+    recipe : str or None
+        ``"off"``, ``"on"`` (:data:`RECIPE_ON`), or a comma-separated list of ``far`` (the far field),
+        ``nisp_taper``, ``off_field`` (needs ``far``), ``trails`` (needs blank pixels, which the caller
+        checks) and ``infield`` or ``infield=<brightest VIS magnitude>``. None and the empty string mean
+        ``"off"``.
+
+    Returns
+    -------
+    dict
+        Arguments of :class:`~euclid_polish.training.forward_onthefly.OnTheFlyForward`:
+        ``bright_star_far_field``, ``nisp_psf_taper``, ``off_field_stars``, ``bright_star_trails``,
+        ``infield_bright_stars`` and ``infield_bright_mag_min``, which is None if the recipe does not give it.
+
+    Raises
+    ------
+    ValueError
+        If a piece is unknown, the magnitude is outside [5, 12), or ``off_field`` comes without ``far``.
     """
     out = {"bright_star_far_field": False, "nisp_psf_taper": False, "off_field_stars": False,
            "bright_star_trails": False, "infield_bright_stars": False,
@@ -693,8 +964,20 @@ def parse_bright_star_recipe(recipe: str | None) -> dict:
 
 
 def canonical_bright_star_recipe(recipe: str | None, *, default_cap: float) -> str:
-    """The recipe in canonical form (``"off"`` or pieces in fixed order, the
-    infield cap written out), for origin.json and identity checks."""
+    """Write a ``bright_stars`` recipe in its one standard form, for records and comparisons.
+
+    Parameters
+    ----------
+    recipe : str or None
+        As for :func:`parse_bright_star_recipe`.
+    default_cap : float
+        Brightest VIS magnitude of ``infield`` if the recipe does not give one.
+
+    Returns
+    -------
+    str
+        ``"off"``, or the pieces in the order of :data:`RECIPE_PIECES`, with the magnitude written out.
+    """
     kw = parse_bright_star_recipe(recipe)
     names = [("far", "bright_star_far_field"), ("nisp_taper", "nisp_psf_taper"),
              ("off_field", "off_field_stars"), ("trails", "bright_star_trails")]

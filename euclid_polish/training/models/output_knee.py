@@ -25,6 +25,8 @@ import tensorflow as tf
 from tf_keras.initializers import Constant
 from tf_keras.layers import Layer
 
+from euclid_polish.training.recipe import LEARNED_KNEE_BOUNDS_E
+
 #: Attribute name of the trainable weight: the checkpoint key
 #: (``model/layer_with_weights-N/output_knee_logit/…``) introspection looks for.
 KNEE_WEIGHT_NAME = "output_knee_logit"
@@ -32,12 +34,8 @@ KNEE_WEIGHT_NAME = "output_knee_logit"
 KNEE_BOUNDS_NAME = "output_knee_bounds_e"
 #: Layer name, so a built model's head can be found.
 LAYER_NAME = "learned_output_knee"
-#: Bounds of a NEW learned knee (electrons). The floor was 0.1 e⁻ until
-#: 2026-10-17: member_227's knee was still falling at 0.2 e⁻ after 6.5M
-#: steps, and about half of its slowdown came from the sigmoid flattening
-#: near that floor.
-KNEE_MIN_E = 0.01
-KNEE_MAX_E = 1.0e4
+#: Bounds of a NEW learned knee (electrons).
+KNEE_MIN_E, KNEE_MAX_E = LEARNED_KNEE_BOUNDS_E
 #: The floor of every head built before the bounds were stored in it.
 LEGACY_KNEE_MIN_E = 0.1
 #: Starting knee of a new learned head (e⁻) when a member spec names none.

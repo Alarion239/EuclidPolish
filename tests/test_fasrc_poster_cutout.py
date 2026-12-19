@@ -20,6 +20,7 @@ from astropy.io import fits
 import scripts.fasrc_poster_cutout as poster
 from euclid_polish.config import Config
 from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
+from euclid_polish.sky.observation.observation_simulator import ObservationSimulatorConfig
 from euclid_polish.web import fasrc_config
 from euclid_polish.web.fasrc_pipeline import REGISTRY
 from tests._star_fixtures import fixture_star_color_model
@@ -268,6 +269,13 @@ def test_field_forward_carries_the_star_plane_and_runs_the_production_model(fake
     assert config.saturation_mask_prob == Config.TRAIN_SATURATION_MASK_PROB
     assert config.psf_warp_prob == Config.TRAIN_PSF_WARP_PROB
     assert config.psf_warp_alpha_max == Config.TRAIN_PSF_WARP_ALPHA_MAX
+    # Every other setting is the class default; blank pixels are off.
+    assert config == ObservationSimulatorConfig(
+        psf_warp_prob=Config.TRAIN_PSF_WARP_PROB,
+        psf_warp_alpha_max=Config.TRAIN_PSF_WARP_ALPHA_MAX,
+        psf_warp_sigma=Config.TRAIN_PSF_WARP_SIGMA,
+        saturation_mask_prob=Config.TRAIN_SATURATION_MASK_PROB,
+    )
     assert fakes.loads == [("/x/ensemble", 8)]
     assert dirty.shape == (16, 16, 4) and dirty[10, 5, 0] > 0.0
     assert sr.shape == (32, 32, 4)

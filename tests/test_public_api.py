@@ -82,6 +82,21 @@ def test_top_level_name_resolves(name):
     assert getattr(ep, name) is getattr(importlib.import_module(module), name)
 
 
+@pytest.mark.parametrize(("package", "names"), [
+    ("euclid_polish.inference", ["load_model", "find_model", "SuperResolver", "ModelSpec"]),
+    ("euclid_polish.image", ["Image", "read_euclid_cutouts"]),
+    ("euclid_polish.psf", ["PSF", "PSFSet", "PSFModel", "EnsemblePSF", "CallablePSF", "as_psf_model"]),
+    ("euclid_polish.forward", ["ForwardModel", "EuclidForwardModel", "Observation", "ObservationModel"]),
+    ("euclid_polish.training", ["TrainingRecipe", "train", "TrainingData", "ArrayPairs", "RecordPairs",
+                                "SimulatedPairs"]),
+])
+def test_each_package_exports_its_public_names(package, names):
+    module = importlib.import_module(package)
+    assert set(names) <= set(module.__all__)
+    for name in names:
+        assert getattr(module, name) is getattr(ep, name, getattr(module, name))
+
+
 def test_import_is_light():
     heavy = ("tensorflow", "tf_keras", "matplotlib", "cv2", "numba")
     assert _loaded_after("import euclid_polish\nfrom euclid_polish import Config", *heavy) == []

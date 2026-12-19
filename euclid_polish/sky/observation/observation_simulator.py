@@ -144,7 +144,7 @@ class ObservationSimulatorConfig:
     blank_pixels : str, optional
         Blank the pixels that no exposure measured, star cores included, at the rates of this release
         (see :mod:`~euclid_polish.sky.observation.blank_pixels`). This replaces the rectangular blackout.
-        None keeps the blackout.
+        None or ``"off"`` keeps the blackout; ``"off"`` is stored as None.
     add_distant_star_wings : bool
         Let a very bright star far outside the field cast a straight wing through it.
     distant_star_wing_probability : float
@@ -224,6 +224,8 @@ class ObservationSimulatorConfig:
     noise_region_step_max: float = 1.45
 
     def __post_init__(self) -> None:
+        if self.blank_pixels == "off":
+            self.blank_pixels = None
         if self.nisp_resample_kernel not in ("bilinear", "cubic"):
             raise ValueError(
                 f"nisp_resample_kernel must be 'bilinear' or 'cubic'; "

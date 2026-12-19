@@ -1,15 +1,10 @@
-"""Image resampling primitives.
+"""Enlarge an image by a whole factor.
 
-Upsampling by a whole factor, for data that are coarser than the mosaic
-grid. The forward model itself does not need it: every band is delivered at
-0.10", and the NISP 0.30" detector-to-0.10" interpolation of the noise is in
-:func:`euclid_polish.sky.observation.noise.dithered_unit_noise`. The bilinear
-kernel matches the ``BILINEAR`` interpolation configured in the Euclid Q1
-CT_SWarp mosaicing pipeline; ``kernel="cubic"`` gives a cubic spline.
+The forward model does not need this, because every band is delivered at 0.10 arcsec and
+:func:`~euclid_polish.sky.observation.noise.dithered_unit_noise` interpolates its own detector pixels.
+The bilinear kernel is the one Euclid's mosaics are made with.
 
-Both implementations use ``grid_mode=True`` so output pixel centres map to
-input coordinate ``(j + 0.5) / factor - 0.5``. Samples beyond the array edge
-use the nearest edge value.
+Pixel centers map as ``(j + 0.5) / factor - 0.5``. Beyond the edge of the array the nearest pixel counts.
 """
 
 from __future__ import annotations
@@ -22,7 +17,7 @@ from scipy.ndimage import zoom
 
 
 def _validated_input(arr_2d: np.ndarray, factor: int) -> np.ndarray:
-    """Return a 2-D array after validating the integer scale factor."""
+    """Return ``arr_2d`` as an array after checking its shape and the factor."""
     values = np.asarray(arr_2d)
     if values.ndim != 2:
         raise ValueError(f"arr_2d must be 2-D, got shape {values.shape}")
@@ -36,7 +31,7 @@ def _bilinear_coordinates(
     n_input: int,
     factor: int,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return lower/upper indices and upper-pixel weights for one axis."""
+    """Lower index, upper index and weight of the upper pixel along one axis."""
     position = (
         (np.arange(n_input * factor, dtype=np.float64) + 0.5) / factor - 0.5
     )
@@ -48,10 +43,19 @@ def _bilinear_coordinates(
 
 
 def bilinear_upsample(arr_2d: np.ndarray, factor: int) -> np.ndarray:
-    """Upsample a 2-D array by an integer factor using bilinear sampling.
+    """Enlarge an image with bilinear interpolation.
 
-    Output shape is ``(H * factor, W * factor)`` and output dtype matches the
-    input. ``factor=1`` returns an independent copy.
+    Parameters
+    ----------
+    arr_2d : ndarray, shape (H, W)
+        Image.
+    factor : int
+        At least 1. With 1 the result is a copy.
+
+    Returns
+    -------
+    ndarray, shape (H * factor, W * factor)
+        Same dtype as the input. The values are interpolated, not divided by the new number of pixels.
     """
     values = _validated_input(arr_2d, factor)
     if factor == 1:
@@ -73,7 +77,20 @@ def bilinear_upsample(arr_2d: np.ndarray, factor: int) -> np.ndarray:
 
 
 def cubic_upsample(arr_2d: np.ndarray, factor: int) -> np.ndarray:
-    """Upsample a 2-D array with cubic-spline interpolation."""
+    """Enlarge an image with a cubic spline.
+
+    Parameters
+    ----------
+    arr_2d : ndarray, shape (H, W)
+        Image.
+    factor : int
+        At least 1. With 1 the result is a copy.
+
+    Returns
+    -------
+    ndarray, shape (H * factor, W * factor)
+        Same dtype as the input. The spline can overshoot next to sharp edges.
+    """
     values = _validated_input(arr_2d, factor)
     if factor == 1:
         return values.copy()
@@ -91,7 +108,27 @@ def upsample(
     factor: int,
     kernel: Literal["bilinear", "cubic"] = "bilinear",
 ) -> np.ndarray:
-    """Dispatch to the requested resampling kernel."""
+    """Enlarge an image with the named kernel.
+
+    Parameters
+    ----------
+    arr_2d : ndarray, shape (H, W)
+        Image.
+    factor : int
+        At least 1. With 1 the result is a copy.
+    kernel : {"bilinear", "cubic"}, optional
+        :func:`bilinear_upsample` or :func:`cubic_upsample`.
+
+    Returns
+    -------
+    ndarray, shape (H * factor, W * factor)
+        Same dtype as the input.
+
+    Raises
+    ------
+    ValueError
+        If the kernel is unknown, the image is not 2-D or the factor is below 1.
+    """
     if kernel == "bilinear":
         return bilinear_upsample(arr_2d, factor)
     if kernel == "cubic":

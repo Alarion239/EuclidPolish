@@ -82,6 +82,19 @@ def test_errors_name_the_problem(files, kwargs, message):
         read_euclid_cutouts(files(), **kwargs)
 
 
+@pytest.mark.parametrize("content", [b"", b"<html>not found</html>"])
+def test_a_file_that_is_no_fits_file_is_named(tmp_path, content):
+    files = _files(tmp_path)
+    files["J_E"].write_bytes(content)
+    with pytest.raises(ValueError, match=r"J_E cutout .*J_E\.fits is not a FITS file"):
+        read_euclid_cutouts(files)
+
+
+def test_a_missing_file_stays_a_file_not_found_error(tmp_path):
+    with pytest.raises(FileNotFoundError, match="nothing.fits"):
+        read_euclid_cutouts({"VIS": tmp_path / "nothing.fits"})
+
+
 def test_result_round_trips_through_fits(tmp_path):
     image = read_euclid_cutouts(_files(tmp_path))
     path = str(tmp_path / "stack.fits")

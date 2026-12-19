@@ -9,6 +9,7 @@ clean/hr/dirty aligned and readable by the dataset loader.
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import os
@@ -168,6 +169,30 @@ def test_generation_warp_cli_configures_shared_forward_for_all_splits():
         rp._observation_config_from_args(rp.parse_args([
             "--saturation-mask-prob", "0.51",
         ]))
+
+
+@pytest.mark.parametrize("flags, settings", [
+    ([], {}),
+    (["--blank-pixels", "off"], {"blank_pixels": None}),
+    (["--psf-warp-prob", "0.4", "--psf-warp-alpha-max", "12", "--psf-warp-sigma", "5",
+      "--saturation-mask-prob", "0.35", "--blank-pixels", "q1"],
+     {"psf_warp_prob": 0.4, "psf_warp_alpha_max": 12.0, "psf_warp_sigma": 5.0,
+      "saturation_mask_prob": 0.35, "blank_pixels": "q1"}),
+    (["--bright-stars", "on"],
+     {"bright_star_far_field": True, "nisp_psf_taper": True, "off_field_stars": True,
+      "bright_star_trails": True}),
+])
+def test_observation_config_is_the_training_recipe_with_the_flags(flags, settings):
+    expected = ObservationSimulatorConfig(**{
+        "psf_warp_prob": Config.TRAIN_PSF_WARP_PROB,
+        "psf_warp_alpha_max": Config.TRAIN_PSF_WARP_ALPHA_MAX,
+        "psf_warp_sigma": Config.TRAIN_PSF_WARP_SIGMA,
+        "saturation_mask_prob": Config.TRAIN_SATURATION_MASK_PROB,
+        "blank_pixels": Config.TRAIN_BLANK_PIXELS,
+        **settings})
+    assert rp._observation_config_from_args(rp.parse_args(flags)) == expected
+    if not flags:
+        assert rp._observation_config_from_args(argparse.Namespace()) == expected
 
 
 def test_generation_provenance_records_the_noise_model():

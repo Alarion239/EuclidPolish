@@ -5,27 +5,29 @@ input is `(H, W, 4)` float32 electrons on a 0.05" grid, bands VIS, Y, J, H, with
 stars on an optional separate plane. The output is the observation, `(H/2, W/2, 4)`
 electrons at 0.10", and the clean target (scene plus stars) at 0.05".
 
-`ObservationSimulator.process` runs it. Live training (`OnTheFlyForward.crops`)
-changes the scene first, calls `process`, and cuts crops.
+This page first shows how to use it, then describes its stages one by one.
 
 ## Using it
 
-`euclid_polish.forward` has two models with one call, `observe(scene, stars=None,
-rng=None)`. It returns an `Observation` with the images `lr` and `truth`. Both models
-work with numpy, scipy, astropy and numba alone.
+There are two models with one call, `observe(scene, stars=None, rng=None)`. It returns an
+`Observation` with the images `lr` and `truth`. Both models work without TensorFlow.
 
 `EuclidForwardModel` is the simulator of this page with a named recipe:
 
 ```python
-from euclid_polish.forward import EuclidForwardModel
-from euclid_polish.psf import PSFModel
+import euclid_polish as ep
 
-psf = PSFModel.gaussian()                                     # without it: the measured PSFs, as in training
-forward = EuclidForwardModel(psf)
-forward = EuclidForwardModel(psf, recipe="clean")             # PSF and pixels only
-forward = EuclidForwardModel(psf, blank_pixels="q1")          # the recipe with one setting changed
-observation = forward.observe(scene, rng=1)                   # observation.lr, observation.truth
+scene, stars = ep.SersicScenes(size=256).draw_with_stars(rng=0)  # or an ep.Image of your own
+
+psf = ep.PSFModel.gaussian()                                  # without it: the measured PSFs, as in training
+forward = ep.EuclidForwardModel(psf)
+forward = ep.EuclidForwardModel(psf, recipe="clean")          # PSF and pixels only
+forward = ep.EuclidForwardModel(psf, blank_pixels="q1")       # the recipe with one setting changed
+observation = forward.observe(scene, stars=stars, rng=1)      # observation.lr, observation.truth
 ```
+
+With PSFs of your own, pass `{"VIS": "vis_psf.fits", "Y_E": ...}`, one per band. A scene made of
+arrays is `ep.Image(pixels, 0.05, ep.EUCLID.band_names, is_clean=True)`.
 
 | Recipe | Contents |
 |---|---|
@@ -33,19 +35,18 @@ observation = forward.observe(scene, rng=1)                   # observation.lr, 
 | `legacy` | The defaults of `ObservationSimulatorConfig`: no warp, rectangles over saturated sources |
 | `clean` | No noise, no artifacts, no saturation |
 
-The values are in `forward.RECIPES`; `forward.observation_config(recipe, **changes)`
-gives the settings without a model.
+The values are in `euclid_polish.forward.RECIPES`; `observation_config(recipe, **changes)`
+of the same package gives the settings without a model.
 
 `ForwardModel` is made of parts and works for any `Instrument`, with any number of bands:
 
 ```python
-from euclid_polish.forward import ForwardModel, artifacts, noise
-
-forward = ForwardModel(
-    psf={"r": psf_r},
-    noise=noise.GaussianNoise(sigma_e=5.0),
-    artifacts=[artifacts.CosmicRays(rate=1e-4), artifacts.SaturationMask(level_e=2e5)],
-    instrument=my_camera,
+forward = ep.ForwardModel(
+    psf={"VIS": ep.PSF.gaussian(0.16, pixel_scale=0.05), "Y_E": ep.PSF.gaussian(0.40, pixel_scale=0.05),
+         "J_E": ep.PSF.gaussian(0.45, pixel_scale=0.05), "H_E": ep.PSF.gaussian(0.48, pixel_scale=0.05)},
+    noise=ep.noise.PoissonGaussianNoise(),
+    artifacts=[ep.artifacts.CosmicRays(rate=1e-4), ep.artifacts.SaturationMask(level_e=2e5)],
+    instrument=ep.EUCLID,                                     # the default; or an Instrument of your own
 )
 ```
 
@@ -54,14 +55,14 @@ list order. PSF, noise and artifacts each have their own child of the generator.
 
 ### Your own noise or artifact
 
-Subclass `noise.NoiseModel` or `artifacts.Artifact`. Both have two steps: `draw` makes
+Subclass `ep.noise.NoiseModel` or `ep.artifacts.Artifact`. Both have two steps: `draw` makes
 the random choices of a scene, `apply` uses them.
 
 ```python
 from dataclasses import dataclass
 
 @dataclass(frozen=True)
-class Banding(artifacts.Artifact):
+class Banding(ep.artifacts.Artifact):
     """Rows with an offset."""
 
     sigma_e: float
@@ -87,6 +88,9 @@ stage 5 and draws from its own stream; without the draws of stage 5 the later on
 Extra artifacts come after stage 9 and change no other draw.
 
 ## Stages
+
+`ObservationSimulator.process` runs stages 1 to 9. Live training (`OnTheFlyForward.crops`)
+changes the scene first (L1 to L4), calls `process`, then runs L5 and L6.
 
 Modules are under `euclid_polish/`; `obs/` stands for `sky/observation/`. "When" names
 the setting that turns a stage on; a stage without one always runs.
@@ -241,9 +245,9 @@ python -m tests.golden.make_forward_golden
 python -m tests.golden.make_scene_golden
 ```
 
-The measurements and choices behind the numbers of the model are in
-[decisions/forward_model.md](decisions/forward_model.md).
-
 The same commands are needed after an upgrade of numpy, scipy or numba, to compare
 bytes again. Run the tests before the upgrade, so that the new reference starts from
 numbers known to be right.
+
+The measurements and choices behind the numbers of the model are in
+[decisions/forward_model.md](decisions/forward_model.md).

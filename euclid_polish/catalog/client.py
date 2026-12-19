@@ -134,11 +134,6 @@ class EuclidCatalog:
         """
         return cls(_skip_login=True)
 
-    @classmethod
-    def _unauthenticated(cls) -> EuclidCatalog:
-        """Alias of :meth:`anonymous`."""
-        return cls.anonymous()
-
     # ------------------------------------------------------------------
     # Queries → CatalogObject lists
     # ------------------------------------------------------------------

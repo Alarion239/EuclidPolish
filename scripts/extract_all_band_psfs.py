@@ -21,7 +21,8 @@ For each of ``Config.BANDS`` this script:
      the cluster PSFs (same numbering in every band). Generation draws one
      cluster + roll per scene and applies it to all four bands.
   4. If no cutouts are present for a band, prints a clear note and
-     continues — the loader will fall back to a Gaussian PSF for that band.
+     continues. Generation then stops for want of that band, unless it runs
+     with ``--allow-gaussian-psf``.
 
 Usage:
     python scripts/extract_all_band_psfs.py --stars-per-psf 100 --vis-pixels 256
@@ -607,8 +608,8 @@ def main() -> int:
     for name, ok in succeeded:
         print(f"  {'✓' if ok else '✗'} {name}")
     n_ok = sum(1 for _, ok in succeeded if ok)
-    print(f"\n{n_ok}/{len(succeeded)} bands extracted; missing bands will "
-          "use Gaussian fallback in the forward model.")
+    print(f"\n{n_ok}/{len(succeeded)} bands extracted; the forward model "
+          "refuses a missing band unless --allow-gaussian-psf is given.")
 
     # Reclaim the cache once every requested band's final FITS is written.
     # On a partial run we keep it so the next submit resumes.

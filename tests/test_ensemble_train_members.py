@@ -6,7 +6,6 @@ import os
 import sys
 
 import pytest
-import tensorflow as tf
 
 from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
@@ -155,11 +154,10 @@ class _DivergingModel(_FakeModel):
 
     def train(self, lr, hr, steps=0, **kw):
         super().train(lr, hr, steps=steps, **kw)
-        reached = 40 if os.path.basename(self.checkpoint_dir) in self.bad else steps
-        state = tf.train.Checkpoint(step=tf.Variable(reached))
-        state.save(os.path.join(self.checkpoint_dir, "final", "ckpt"))
-        if os.path.basename(self.checkpoint_dir) not in self.empty:
-            state.save(os.path.join(self.checkpoint_dir, "ckpt"))
+        name = os.path.basename(self.checkpoint_dir)
+        if name in self.bad:
+            return 40
+        return steps if name in self.empty else None
 
 
 def test_the_other_members_train_when_one_diverges(tmp_path, monkeypatch):

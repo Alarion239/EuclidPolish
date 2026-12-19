@@ -50,13 +50,15 @@ class ProvStore:
     ``index_dir`` holds records written without an explicit ``sidecar_dir`` (and
     is where a future on-disk index cache would live). ``data_roots`` are the
     extra directories scanned for sidecars (and stamp files) co-located with
-    their data.
+    their data. With ``create=False``, ``index_dir`` is made when the first
+    record is written, so that minting an id leaves no trace.
     """
 
-    def __init__(self, index_dir: str, data_roots: list[str] | None = None):
+    def __init__(self, index_dir: str, data_roots: list[str] | None = None, *, create: bool = True):
         self.index_dir = index_dir
         self.data_roots = list(data_roots) if data_roots else [index_dir]
-        os.makedirs(index_dir, exist_ok=True)
+        if create:
+            os.makedirs(index_dir, exist_ok=True)
         self._index: dict[str, str] = {}     # id -> sidecar path
         self._stamped: dict[str, str] = {}   # id -> stamp file (checkpoint / catalog)
         # Ids this instance has minted: reserved even before their artifact is

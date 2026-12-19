@@ -32,6 +32,7 @@ from euclid_polish.provenance.defaults import default_store
 from euclid_polish.provenance.gitinfo import capture_git
 from euclid_polish.provenance.ids import ProvId
 from euclid_polish.provenance.records import ConfigSnapshot, Process, Stamp
+from euclid_polish.provenance.store import ProvStore
 from euclid_polish.training.brightness import BrightnessConsistency
 from euclid_polish.training.equivariance import (
     RealEquivariance,
@@ -288,6 +289,8 @@ class Trainer:
         Which checkpoint to continue from, see :meth:`restore`.
     provenance_fields : dict, optional
         Settings of the run, for its provenance record.
+    provenance_store : ProvStore, optional
+        Where that record goes. None: the store of the lab's checkout, ``data/_prov``.
     knees : sequence of float, optional
         Electrons. Knees of a network that reads several. Validation scores every knee by itself and averages.
     output_knee : float, optional
@@ -357,6 +360,7 @@ class Trainer:
         plateau_lr_recovery: bool = Config.PLATEAU_LR_RECOVERY,
         resume_track: str = "latest",
         provenance_fields: dict[str, object] | None = None,
+        provenance_store: ProvStore | None = None,
         knees: Sequence[float] | None = None,
         output_knee: float | None = None,
         output_electrons: bool = False,
@@ -413,6 +417,7 @@ class Trainer:
         self._band_names = tuple(band_names)
         self.nonneg_sr_weight = float(nonneg_sr_weight)
         self._provenance_fields = dict(provenance_fields or {})
+        self._provenance_store = provenance_store
         # Adam gets a number, because the rate of an Adam built with a schedule cannot be set, and the guards
         # have to lower it. ``_apply_lr`` samples the schedule at every step.
         if isinstance(learning_rate, (int, float)):
@@ -501,6 +506,9 @@ class Trainer:
         """The network."""
         return self.checkpoint.model
 
+    def _store(self) -> ProvStore:
+        return default_store() if self._provenance_store is None else self._provenance_store
+
     def _emit_checkpoint_provenance(self) -> None:
         """Write the identity of the network next to its checkpoints.
 
@@ -512,7 +520,7 @@ class Trainer:
                 existing = read_checkpoint_provenance(self.checkpoint_dir)
                 self._model_prov_id = (
                     existing.id if existing is not None
-                    else default_store().mint()
+                    else self._store().mint()
                 )
             stamp = Stamp(id=self._model_prov_id,
                           produced_by=self._training_run_id, schema_version=3)
@@ -534,7 +542,7 @@ class Trainer:
         tqdm.write(f"  [reproducibility] seed={self._seed}"
                    + ("  (op-determinism on)" if self._deterministic else ""))
         try:
-            store = default_store()
+            store = self._store()
             run = Process.training(
                 id=store.mint(),
                 git=capture_git(),
@@ -675,7 +683,7 @@ class Trainer:
         warn_callback=None,
         compute_resume_baseline=True,
         milestones=(),
-    ):
+    ) -> int | None:
         """Train until ``steps`` steps are done.
 
         Parameters
@@ -707,6 +715,12 @@ class Trainer:
         milestones : sequence of int
             Steps, multiples of ``evaluate_every``, whose state is kept for good in
             ``milestones/step_<step>/``. Steps beyond ``steps`` are ignored.
+
+        Returns
+        -------
+        int or None
+            None if the run finished: it reached the last step and has a best checkpoint. Otherwise the step
+            at which it ended, usually because it kept diverging after every cut of the learning rate.
 
         Raises
         ------
@@ -857,10 +871,11 @@ class Trainer:
                 else [window["warmup_peak"]])
             if _is_grad_spike(window["spike_norm"], step, threshold):
                 n_rollbacks += 1
+                outcome = ("restored last checkpoint" if ckpt_mgr.latest_checkpoint
+                           else "no checkpoint to restore")
                 msg = (f"⚠ gradient spike |g|={window['spike_norm']:.3g} in steps "
-                       f"{step - evaluate_every + 1}–{step} — restored last "
-                       f"checkpoint (rollback {n_rollbacks}/"
-                       f"{GRAD_SPIKE_MAX_ROLLBACKS})")
+                       f"{step - evaluate_every + 1}–{step} — {outcome} "
+                       f"(rollback {n_rollbacks}/{GRAD_SPIKE_MAX_ROLLBACKS})")
                 tqdm.write("  " + msg)
                 if warn_callback is not None:
                     warn_callback(msg)
@@ -1081,7 +1096,9 @@ class Trainer:
 
         pbar.close()
         self.final_checkpoint_manager.save()
-        tqdm.write(f"  ✓ Checkpoint saved [final] → final/ (step {int(self.checkpoint.step.numpy())})")
+        last_step = int(ckpt.step.numpy())
+        tqdm.write(f"  ✓ Checkpoint saved [final] → final/ (step {last_step})")
+        return last_step if last_step < steps or ckpt_mgr.latest_checkpoint is None else None
 
     def _save_milestone(self, step: int) -> str:
         """Keep the state at ``step`` in a checkpoint folder of its own, and return its path."""

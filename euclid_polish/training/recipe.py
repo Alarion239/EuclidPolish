@@ -27,14 +27,25 @@ from euclid_polish.training.loss_names import KNEE_LOSS_MODES, LOSS_NAMES
 
 Scales = tuple[tuple[float, float, float, float], ...]
 
-# What ``None`` stands for. The modules that use these values (training.isotropy, training.equivariance,
-# training.models.output_knee) import TensorFlow, so the values are repeated here; a test compares them.
+# What ``None`` stands for. The modules that use these values (training.isotropy, training.equivariance and
+# training.models.output_knee) take them from here: they import TensorFlow, which this module must not.
+
+#: Electrons per HR pixel. Knee of the stretch in which the isotropy penalty measures the error.
 DEFAULT_ISOTROPY_KNEE_E = 0.01
+#: ``(window, shortest period, longest period, weight)`` of every scale, in HR pixels. The weight of the 2 to
+#: 3 px band gives it the same gradient per unit of anisotropy as the others.
 DEFAULT_ISOTROPY_SCALES: Scales = ((64.0, 3.0, 21.0, 1.0), (64.0, 2.0, 3.0, 0.003), (128.0, 21.0, 42.0, 1.0))
+#: Relative excess of one direction over its ring that costs nothing. It covers the scatter of the moving
+#: average and the small bias of the isotropic expectation.
 DEFAULT_ISOTROPY_TOLERANCE = 0.05
+#: Fractions of the run at which the weight of the equivariance penalty leaves 0 and at which it is full.
 DEFAULT_EQUIVARIANCE_RAMP = (0.2, 0.4)
+#: ``(border of the crop, margin around blank input pixels)`` that the equivariance penalty does not charge,
+#: LR pixels. A network that recorded no mask was trained without one.
 DEFAULT_EQUIVARIANCE_MASK = (4, 4)
+#: Name of the present form of the equivariance penalty in ``origin.json``.
 EQUIVARIANCE_FORM = "pre_head_mse"
+#: Electrons. Bounds of a new learned output knee.
 LEARNED_KNEE_BOUNDS_E = (0.01, 1.0e4)
 
 #: The scales of members whose ``origin.json`` has an isotropy penalty but no scales.

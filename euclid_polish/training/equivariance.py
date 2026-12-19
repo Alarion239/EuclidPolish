@@ -39,18 +39,20 @@ from collections.abc import Callable
 import numpy as np
 import tensorflow as tf
 
+from euclid_polish.training.python_calls import PYTHON_CALLS
+from euclid_polish.training.recipe import (
+    DEFAULT_EQUIVARIANCE_MASK,
+    DEFAULT_EQUIVARIANCE_RAMP,
+    EQUIVARIANCE_FORM,
+)
+
 #: Number of elements of D4. Code 0 is the identity.
 D4_ORDER = 8
 
-#: Fractions of the run at which the weight leaves 0 and at which it is full.
-DEFAULT_RAMP = (0.2, 0.4)
-
-#: Name of this form of the penalty in ``origin.json``.
-FORM = "pre_head_mse"
-
-#: ``(border of the crop, margin around blank input pixels)`` that is not charged, LR pixels. A network that
-#: recorded no mask was trained without one.
-DEFAULT_MASK = (4, 4)
+#: The defaults of the recipe, under the names of this module.
+DEFAULT_RAMP = DEFAULT_EQUIVARIANCE_RAMP
+DEFAULT_MASK = DEFAULT_EQUIVARIANCE_MASK
+FORM = EQUIVARIANCE_FORM
 
 
 def _bits(code: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor, tf.Tensor]:
@@ -240,7 +242,7 @@ def real_crop_dataset(tiles: np.ndarray, *, crop: int, batch_size: int,
         Side of a crop, LR pixels, an even number.
     batch_size : int
     seed : int
-        Fixes the crops.
+        Fixes the crops of the first iterator; a further one goes on with the same random generator.
 
     Returns
     -------
@@ -253,13 +255,19 @@ def real_crop_dataset(tiles: np.ndarray, *, crop: int, batch_size: int,
         raise ValueError(f"crop must be even and at most the tile side {side}, got {crop}")
     rng = np.random.default_rng(seed)
 
-    def gen():
-        span = (side - crop) // 2 + 1
-        while True:
+    span = (side - crop) // 2 + 1
+
+    def draw(_number: np.ndarray) -> np.ndarray:
+        with PYTHON_CALLS:
             i = int(rng.integers(n))
             y, x = (int(v) * 2 for v in rng.integers(span, size=2))
-            yield np.asarray(tiles[i, y:y + crop, x:x + crop, :], np.float32)
+            return np.asarray(tiles[i, y:y + crop, x:x + crop, :], np.float32)
 
-    spec = tf.TensorSpec((crop, crop, int(tiles.shape[-1])), tf.float32)
-    return (tf.data.Dataset.from_generator(gen, output_signature=spec)
+    def load(number: tf.Tensor) -> tf.Tensor:
+        return tf.ensure_shape(tf.numpy_function(draw, [number], tf.float32), (crop, crop, tiles.shape[-1]))
+
+    # One crop at a time: the crops share one random generator. ``from_generator`` would call Python once more
+    # when its iterator is destroyed, and so hang a script at its end.
+    return (tf.data.Dataset.counter()
+            .map(load)
             .batch(int(batch_size), drop_remainder=True))

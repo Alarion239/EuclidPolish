@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from os import PathLike
 from pathlib import Path
+from types import EllipsisType
 from typing import Any
 
 from euclid_polish.config import Config
@@ -72,7 +73,8 @@ def read_origin(folder: str | PathLike[str]) -> dict[str, Any]:
 
 
 def write_model_spec(folder: str | PathLike[str], recipe: TrainingRecipe, *, instrument: Instrument = EUCLID,
-                     learned_knee_bounds: tuple[float, float] = LEARNED_KNEE_BOUNDS_E) -> Path:
+                     learned_knee_bounds: tuple[float, float] = LEARNED_KNEE_BOUNDS_E,
+                     target_fwhm_arcsec: float | None | EllipsisType = ...) -> Path:
     """Write ``polish.json``, what a network trained with ``recipe`` expects and returns.
 
     Parameters
@@ -85,6 +87,9 @@ def write_model_spec(folder: str | PathLike[str], recipe: TrainingRecipe, *, ins
         The bands, in channel order, and the two pixel grids of the training data.
     learned_knee_bounds : (float, float)
         Electrons. Bounds of a learned output knee; a fork keeps those of its source.
+    target_fwhm_arcsec : float or None, arcsec
+        FWHM of the Gaussian that smooths the training targets, None if it is unknown. Default: that of the
+        recipe.
 
     Returns
     -------
@@ -112,5 +117,6 @@ def write_model_spec(folder: str | PathLike[str], recipe: TrainingRecipe, *, ins
         pixel_scale_arcsec=instrument.lr_scale_arcsec,
         zeropoints_ab=tuple(band.sim_zeropoint_e for band in instrument.bands),
         artifact_mask=nisp_artefacts.INPUT_VERSION if masked else None,
-        target_fwhm_arcsec=recipe.scene.target_psf_fwhm_arcsec,
+        target_fwhm_arcsec=(recipe.scene.target_psf_fwhm_arcsec if target_fwhm_arcsec is ...
+                            else target_fwhm_arcsec),
         **output).save(folder)

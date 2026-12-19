@@ -10,7 +10,7 @@ only shows 5k" symptom.
 
 This re-indexes every ``star_<id>_<size>.fits`` under
 ``<output-dir>/cutouts/<band>/``, recovering each star's id (filename) + sky
-position (FITS WCS ``CRVAL1/2``) + per-(band,size) validity, **merging** with
+position (the image center, from the FITS WCS) + per-(band,size) validity, **merging** with
 any surviving rows (existing magnitude / PSF flux are kept; recovered stars get
 NaN magnitude — re-queryable later if needed). The write is atomic and keeps a
 ``stars.csv.bak``.

@@ -61,7 +61,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     int
         Exit status: 0, 2 after an error of the user, or 130 after Ctrl-C.
     """
-    args = _parser().parse_args(argv)
+    args = build_parser().parse_args(argv)
     debug = getattr(args, "debug", False)
     if not debug:
         os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
@@ -129,6 +129,9 @@ def _simulate(args: argparse.Namespace) -> str:
 
 
 def _train(args: argparse.Namespace) -> str:
+    out = Path(args.out)
+    if not args.resume and out.is_dir() and any(out.iterdir()):
+        raise FileExistsError(f"{out} is not empty; give --resume to continue that run, or another --out")
     recipe = _training_recipe(args.recipe, args.steps, dict(args.set))
     if args.lr is not None or args.hr is not None:
         data, used = _array_pairs(args, recipe)
@@ -257,10 +260,7 @@ def _simulated_pairs(args: argparse.Namespace, recipe: Any) -> tuple[Any, tuple[
     else:
         scenes = _read_array(args.scenes)
         validation = min(_VALIDATION_SCENES, max(1, len(scenes) // 10))
-    changes = {name: settings[name] for name in _FORWARD_SETTINGS}
-    if changes["blank_pixels"] == "off":
-        changes["blank_pixels"] = None      # how the forward model says it
-    forward = _forward(args, **changes)
+    forward = _forward(args, **{name: settings[name] for name in _FORWARD_SETTINGS})
     pairs = ep.SimulatedPairs(scenes, forward, validation=validation, hr_crop=crop,
                               crops_per_scene=recipe.scene.crops_per_field,
                               target_fwhm_arcsec=recipe.scene.target_psf_fwhm_arcsec)
@@ -364,7 +364,8 @@ _EXAMPLES = f"""examples:
 """
 
 
-def _parser() -> argparse.ArgumentParser:
+def build_parser() -> argparse.ArgumentParser:
+    """The parser of the command, for example to check an argument list without running it."""
     common = argparse.ArgumentParser(add_help=False)
     # Suppressed default: the option may stand before or after the subcommand.
     common.add_argument("--debug", action="store_true", default=argparse.SUPPRESS,

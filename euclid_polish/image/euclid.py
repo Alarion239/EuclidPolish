@@ -51,9 +51,9 @@ def read_euclid_cutouts(
     Raises
     ------
     ValueError
-        If a band is missing or unknown, a file has no 2-D image or no
-        ``MAGZERO`` or is already in electrons, the shapes or WCS of the bands
-        disagree, or the pixel scale is unknown.
+        If a band is missing or unknown, a file is not a FITS file, has no 2-D
+        image or no ``MAGZERO`` or is already in electrons, the shapes or WCS
+        of the bands disagree, or the pixel scale is unknown.
 
     Examples
     --------
@@ -85,8 +85,15 @@ def _first_image(source_file: str | os.PathLike | fits.HDUList, *,
                  source: str) -> tuple[np.ndarray, fits.Header]:
     """Pixels and header of the first 2-D image in a file."""
     if not isinstance(source_file, fits.HDUList):
-        with fits.open(source_file, memmap=False) as hdul:
-            return _first_image(hdul, source=f"{source} {os.fspath(source_file)}")
+        source = f"{source} {os.fspath(source_file)}"
+        try:
+            hdul = fits.open(source_file, memmap=False)
+        except OSError as error:
+            if error.errno is not None:             # no such file, no permission: the path is in the message
+                raise
+            raise ValueError(f"{source} is not a FITS file: {error}") from error
+        with hdul:
+            return _first_image(hdul, source=source)
     for hdu in source_file:
         if hdu.is_image and hdu.data is not None and hdu.data.ndim == 2:
             break

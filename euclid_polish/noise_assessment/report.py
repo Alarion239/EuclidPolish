@@ -718,8 +718,8 @@ def build_report(root):
             table(["Patch", "Band", "Exposure", "Acquisition exclusion / unavailable reason"], missing)
         )
     parts += [
-        "<h2>Provenance and reproducibility</h2><p>Run the independent CLI"
-        " stages described in the repository README. "
+        "<h2>Provenance and reproducibility</h2><p>euclid_polish/noise_assessment/README.md "
+        "lists the commands that make this report, and docs/forward_model.md describes the noise model. "
         "The embedded JSON below includes numerical definitions, "
         "conversions, checksums, processing parameters, exclusions and "
         "sampling decisions. "

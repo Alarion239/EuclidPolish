@@ -25,6 +25,7 @@ from euclid_polish.provenance.checkpoint import model_id_of_checkpoint
 from euclid_polish.provenance.defaults import mint_id
 from euclid_polish.provenance.ids import ProvId
 from euclid_polish.provenance.records import Stamp
+from euclid_polish.provenance.store import ProvStore
 from euclid_polish.training import run_setup
 from euclid_polish.training.augmentation import stretch_pair
 from euclid_polish.training.brightness import BrightnessConsistency
@@ -320,7 +321,7 @@ class Model:
         recipe: TrainingRecipe | None = None,
         data: TrainingData | None = None,
         **keywords: Any,
-    ) -> None:
+    ) -> int | None:
         """Train the network and keep its best weights in the checkpoint folder.
 
         The examples come from TFRecord files (``lr_path`` and ``hr_path``) or from ``data``. The settings
@@ -346,6 +347,12 @@ class Model:
             :meth:`Trainer.train <euclid_polish.training.trainer.Trainer.train>`, such as ``evaluate_every``,
             ``milestones``, ``step_callback`` and ``eval_callback``.
 
+        Returns
+        -------
+        int or None
+            None if the run finished, else the step at which it ended, see :meth:`Trainer.train
+            <euclid_polish.training.trainer.Trainer.train>`.
+
         Raises
         ------
         ValueError
@@ -355,6 +362,9 @@ class Model:
         Notes
         -----
         Validation uses fixed pairs without augmentation, so that runs with different settings compare.
+
+        The provenance record of a run on ``data`` is written into the checkpoint folder. That of a run on
+        files goes to the index of the checkout, ``data/_prov``.
         """
         if (data is None) == (lr_path is None) or (lr_path is None) != (hr_path is None):
             raise ValueError("pass the two files lr_path and hr_path, or data, and not both")
@@ -364,7 +374,8 @@ class Model:
         for name, value in (("steps", steps), ("batch_size", batch_size)):
             if value is not None:
                 keywords[name] = value
-        settings, loop_keywords = run_setup.resolve_settings(recipe, keywords, has_data=data is not None)
+        settings, loop_keywords = run_setup.resolve_settings(
+            recipe, keywords, data=None if data is None else data.describe())
         if recipe is not None:
             self._check_recipe(recipe)
         run_setup.check_settings(settings, electrons_out=self._learn_output_knee,
@@ -397,6 +408,9 @@ class Model:
         run_setup.print_step(settings)
         self._write_run_files(settings, record, data)
 
+        # A run on files keeps its record in the index of the checkout, the default of the trainer.
+        record_keywords: dict[str, Any] = (
+            {} if data is None else {"provenance_store": ProvStore(self._checkpoint_dir)})
         trainer = Trainer(
             network, loss=loss, learning_rate=schedule, checkpoint_dir=self._checkpoint_dir,
             seed=self._seed, deterministic=self._deterministic,
@@ -407,9 +421,11 @@ class Model:
             # Record batches arrive stretched. All others are in electrons, and the device stretches them.
             batch_stretch=self.batch_stretch() if settings.forward_onthefly or data is not None else None,
             isotropy=isotropy, brightness=brightness,
-            equivariance=real_sky.penalty, equivariance_ramp=real_sky.ramp)
-        trainer.train(train, valid_dataset, steps=settings.steps, **loop_keywords)
+            equivariance=real_sky.penalty, equivariance_ramp=real_sky.ramp,
+            **record_keywords)
+        stopped_at = trainer.train(train, valid_dataset, steps=settings.steps, **loop_keywords)
         self._reload()
+        return stopped_at
 
     def _check_recipe(self, recipe: TrainingRecipe) -> None:
         """Raise ValueError if the recipe describes another network than this one."""
@@ -470,7 +486,11 @@ class Model:
         hr_crop = run_setup.check_batches(train, grid, f"{type(data).__name__}.train_dataset")
         if hr_crop is None:
             raise ValueError(f"{type(data).__name__}.train_dataset must yield crops of one size, with a "
-                             f"static shape, got {train.element_spec}")
+                             f"static shape (tf.ensure_shape sets it), got {train.element_spec}")
+        n_batches = int(train.cardinality())        # negative if endless or unknown
+        if 0 <= n_batches < settings.steps:
+            raise ValueError(f"{type(data).__name__}.train_dataset ends after {n_batches} batches, but the "
+                             f"run has {settings.steps} steps; make it endless with .repeat()")
 
         def valid() -> tf.data.Dataset:
             batches = data.validation_dataset(batch_size=settings.batch_size)

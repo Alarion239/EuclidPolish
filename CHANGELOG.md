@@ -6,31 +6,33 @@ public API.
 
 ## [Unreleased]
 
-EuclidPolish becomes a library: an installable package whose PSF, noise, artifacts, scenes and instrument can be
-replaced. The production pixels are unchanged; golden tests now pin them.
+EuclidPolish becomes a library: an installable package whose PSF, noise, artifacts, scenes and instrument can
+be replaced. The production pixels are unchanged; golden tests now pin them.
 
 ### Upgrading
 
 What behaves differently for code that already used the package:
 
 - **FITS files must say what they hold.** `Image.from_fits` raises for a file of other software without an
-  electron unit or a pixel scale. Pass `unit=` and `pixel_scale_arcsec=`. Unnamed bands are `b0`, `b1`, ..., no
-  longer `VIS`, and the image no longer counts as clean. Read archive cutouts with `read_euclid_cutouts`.
+  electron unit or a pixel scale. Pass `unit=` and `pixel_scale_arcsec=`. Unnamed bands are `b0`, `b1`, ...,
+  no longer `VIS`, and the image no longer counts as clean. Read archive cutouts with `read_euclid_cutouts`.
 - **PSF files need a pixel scale.** `PSF.from_fits` and `PSFSet.from_fits` raise without one, instead of
   setting it to 0.
 - **A missing PSF is an error.** `ObservationSimulator` raises if a band has no PSF or a PSF names an unknown
-  band. `gaussian_fallback=True` brings the nominal Gaussians back.
+  band. `gaussian_fallback=True` brings the nominal Gaussians back, as `--allow-gaussian-psf` does for
+  `scripts/run_pipeline.py`. A high-resolution scale that does not divide 0.10 arcsec raises too.
 - **PSFs on another pixel scale change slightly.** Resampling now keeps the center and gives odd sides. Files
   already on the target grid are used as they are.
-- `Model.upsample` matches bands by name and checks the pixel scale. Arguments of `Model` after `batch_size`
+- `Model.upsample` matches bands by name and checks the pixel scale. Arguments of `Model.train` after `batch_size`
   are keyword-only. A `Model` without trained weights warns; `Model.load` raises.
 - `Image`, `PSF` and `PSFSet` compare by identity.
 - `EuclidCatalog.fetch` raises `ArchiveError` when the archive fails, and `ValueError` when the bands do not
   share one grid.
-- `scripts/train_ensemble.py` checks all settings before it makes folders, reports a diverged network and exits
-  with 1.
-- `psnr_lr_hr` in old synthetic evaluations was wrong. New ones have `metrics_version` 2; the summary leaves old
-  rows out and asks you to run the evaluation again.
+- `scripts/train_ensemble.py` checks all settings before it makes folders. A diverged network is reported, the
+  others still train, and the script exits with 1, so the cluster marks the job as failed.
+  `EnsembleModel.train_members` raises `TrainingDiverged` at the end.
+- `psnr_lr_hr` in old synthetic evaluations was wrong. New ones have `metrics_version` 2; the summary leaves
+  old rows out and asks you to run the evaluation again.
 - Helpers for JWST and real-sky tests moved from `scripts/` and `web/` into `euclid_polish`
   (`catalog.jwst_overlap`, `eval`). The package no longer imports `scripts`.
 - `FitsValidator.get_header` is gone; use `get_center`.
@@ -39,14 +41,15 @@ What behaves differently for code that already used the package:
 
 ### Added
 
-- **Package:** `pip install` with a light core and the extras `tensorflow`, `simulate`, `calibrate`, `eval`, `web`
-  and `all`. `import euclid_polish as ep` gives the public names without importing TensorFlow or Matplotlib. A
-  missing optional dependency names the extra to install. Type information is shipped (`py.typed`).
-- **Instruments:** `Band`, `Instrument` and `EUCLID`. `Band.simple` makes a band from its zeropoint, exposure and
-  sky brightness.
-- **PSFs:** `PSF.gaussian`, `PSF.from_array`, `PSF.from_function`, `PSF.odd_sided`. `PSFModel` draws the PSF of
-  a scene, with `EnsemblePSF`, `CallablePSF` and `ElasticWarp`; `as_psf_model` accepts a PSF, a path, a function or a
-  dict of these.
+- **Package:** `pip install` with a light core and the extras `tensorflow`, `simulate`, `calibrate`, `eval`,
+  `web` and `all`. `import euclid_polish as ep` gives the public names without importing TensorFlow or
+  Matplotlib. A missing optional dependency names the extra to install. Type information is shipped
+  (`py.typed`).
+- **Instruments:** `Band`, `Instrument` and `EUCLID`. `Band.simple` makes a band from its zeropoint, exposure
+  and sky brightness.
+- **PSFs:** `PSF.gaussian`, `PSF.from_array`, `PSF.from_function`, `PSF.odd_sided`. `PSFModel` draws the PSF
+  of a scene, with `EnsemblePSF`, `CallablePSF` and `ElasticWarp`; `as_psf_model` accepts a PSF, a path, a
+  function or a dict of these.
 - **Forward models:** `ForwardModel`, made of parts, for any instrument. `EuclidForwardModel`, the production
   simulator behind the same call, with the recipes `training`, `legacy` and `clean`. Noise parts `NoNoise`,
   `GaussianNoise`, `PoissonGaussianNoise`, `MosaicNoise`; artifacts `CosmicRays`, `HotPixels`, `BlankRegions`,
@@ -55,30 +58,39 @@ What behaves differently for code that already used the package:
   `simulator=`.
 - **Scenes without data files:** `SersicScenes`.
 - **Training:** `train(data, folder, recipe=...)` with `SimulatedPairs`, `ArrayPairs`, `RecordPairs` or a
-  `TrainingData` of your own. `TrainingRecipe` holds every setting and checks it, with `small()` and `production()`.
-  `Model.train` takes `recipe=` and `data=`.
+  `TrainingData` of your own. `TrainingRecipe` holds every setting and checks it, with `small()` and
+  `production()`. `Model.train` takes `recipe=` and `data=`.
 - **Inference:** `load_model`, `SuperResolver` and `ModelSpec`: bands by name, checked pixel scale, sky
   coordinates, exact tiling, averaging over orientations, missing pixels. `save_pretrained` and
-  `scripts/export_model.py` write a small folder without training state. Every run writes `polish.json`.
+  `scripts/export_model.py` write a small folder without training state. `inference.find_model`,
+  `read_model_spec` and `training_record` say where a model is, what it expects and how it was trained.
+- Every training run writes `polish.json`, and `origin.json` if the folder is new, so that it can be loaded
+  without further settings.
 - **Images:** `read_euclid_cutouts`; sky coordinates that follow crops, rebinning and super-resolution;
   `Image.from_ccddata`, `to_ccddata`, `from_planes`, `reordered`.
 - **Command line:** `euclid-polish` with `upsample`, `simulate`, `train`, `info` and `export`.
 - `scripts/infer_euclid_cutout.py` reads local files (`--files`) and runs one model folder (`--model`).
 - `EuclidCatalog.anonymous()` for public data without a login.
-- **Documentation:** a short README, [docs/](docs/index.md) with concepts, inference, training, extending and the
-  lab pages, [examples/](examples), `docs/decisions/`, `CONTRIBUTING.md`, `CITATION.cff`.
-- **Tests:** golden tests of scenes, observations and training runs; a test of the import layers; tests that run the
-  examples and the code in the documentation; pytest markers `slow`, `tensorflow`, `web`, `data`; a CI job that
-  installs the wheel without TensorFlow.
+- **Documentation:** a short README, [docs/](docs/index.md) with concepts, inference, training, extending and
+  the lab pages, [examples/](examples), `docs/decisions/`, `CONTRIBUTING.md`, `CITATION.cff`.
+- **Tests:** golden tests of scenes, observations and training runs; a test of the import layers; tests that
+  run the examples and the code in the documentation; pytest markers `slow`, `tensorflow`, `web`, `data`; a CI
+  job that installs the wheel without TensorFlow.
 
 ### Changed
 
 - `euclid_polish.training` and the other packages resolve their names on first use.
 - `config.BandConfig` is now another name of `instrument.Band`.
 - `Image.save_fits` writes the sky coordinates of the image.
-- Continuing a network prints every recorded setting that the flags change. A `bootstrap` outside 0 to 1 is an
-  error.
-- `OnTheFlyForward` refuses scales other than 2, which it used to misalign.
+- Continuing a network prints every recorded setting that the flags change, and checks an entry of
+  `--member-spec` together with the recorded settings. A `bootstrap` outside 0 to 1 is an error.
+- `Model.train` returns the step at which a run gave up, None if it finished. A run on `data=` keeps its
+  provenance record in its own folder; runs on records still write to `data/_prov`.
+- `blank_pixels="off"` works in `ObservationSimulatorConfig` as in the training recipe; it is stored as None.
+- The production model and `scripts/infer_euclid_cutout.py` read non-finite pixels as missing data, and their
+  FITS files carry the sky coordinates.
+- `scripts/run_pipeline.py` warns that the `--lens-sigma-v-*` flags have no effect.
+- `OnTheFlyForward` refuses a scale that does not match its pixel grids (2 for Euclid). It used to misalign.
 - Figures are drawn without changing the Matplotlib backend of the process.
 - Results and caches are written to a temporary file and renamed, so an interrupted run leaves no broken file.
 - Comments state present reasons; history moved to `docs/decisions/`.
@@ -89,7 +101,8 @@ What behaves differently for code that already used the package:
 - Maps of the disagreement between networks could stay beside a newer result.
 - A cutout already on disk was used again without checking its position and size.
 - Two positions on both sides of RA 0 counted as far apart.
-- A failed archive query marked every star as failed for good.
+- A failed archive query marked every star as failed for good. The error is now shown, and the
+  next download tries these stars again.
 - A FITS stamp with eight or more parents could not be read back.
 - `Image.from_fits` labeled any one-band file as clean VIS.
 - Sky coordinates with a rotation lost it, and crops kept the old ones.
@@ -99,6 +112,7 @@ What behaves differently for code that already used the package:
 - `scripts/run_pipeline.py` without a galaxy prior crashed.
 - A network trained with `Model.train` alone lost its knees when loaded again; so did the milestones of a run.
 - A diverged run was reported as finished.
+- A damaged checkpoint gave an obscure TensorFlow error; it now names the folder.
 - Cutouts were checked against the reference pixel of the header, not their center.
 - The lint step of CI, which stopped every run before the tests.
 - Provenance no longer records the commit of another project whose repository contains the installed package.

@@ -1,43 +1,23 @@
-"""Detector saturation masking for the synthetic LR (dirty) image.
+"""Rectangular blackout of saturated sources.
 
-Any source bright enough to drive a detector pixel past the full well —
-bright stars AND bright galaxy nuclei — saturates. In the Euclid (MER)
-pipeline the saturated pixels are *masked*: a rectangular patch around the
-source is set to a fill value (≈0), NOT recorded at the clipped well level.
-This module reproduces that on the forward-modelled LR image: it finds the
-pixels that exceed each band's well depth and can zero a blocky rectangular
-patch around them. The training forward model applies the mask
-probabilistically because real MER cutouts also contain intact bright stellar
-cores. The probability grows with how far a source's peak exceeds the well: in
-real fields marginally saturated cores usually survive, while the brightest
-are almost always blacked out. Without probabilities every saturated source
-is masked.
+Euclid's pipeline does not deliver clipped cores. It masks saturated pixels, and they read 0 in the
+mosaic. This module finds the pixels of a simulated observation above the full well of their band and
+zeroes a blocky patch around them. Real fields also have bright cores that survived, so the blackout has a
+probability, which grows with the peak over the well.
 
-Well depth (the saturation level, in electrons on the shared 0.10″ LR stack):
+The wells are in ``Config.STAR_SATURATION_WELL_E``, in electrons of the whole stack per 0.10 arcsec pixel:
 
-* **VIS** — McCracken et al. (2025), Euclid Q1 VIS processing (OU-VIS):
-  blooming sets in at 40–61 kADU (mean 51 kADU) PER READOUT at a Q1 gain of
-  3.48 e⁻/ADU → 177 480 e⁻. We work in electrons (McCracken delivers ADU) and
-  refer the well to the co-added 4-exposure stack our forward model produces:
-  ``4 × 177 480 ≈ 709 920 e⁻`` (``Config.STAR_SATURATION_WELL_E["VIS"]``). That
-  reproduces the known VIS saturation magnitude m_AB ≈ 17.8.
-* **NISP** (Y_E/J_E/H_E) — effective stack-referred clip levels for the
-  4×87.2 s MACC integration (the physical H2RG well is larger), calibrated via
-  ``scripts/measure_star_saturation.py``.
+* VIS: blooming starts near 51 kADU per readout at 3.48 e-/ADU (McCracken et al. 2025, Euclid Q1), which
+  is 177 480 e-, or 709 920 e- for four exposures. Stars then saturate near VIS 17.8.
+* NISP: effective levels measured on star cutouts with ``scripts/measure_star_saturation.py``. The
+  physical well of the detector is larger.
 
-Shape: the masked region is each saturated component's bounding box (so no
-pixel survives above the well) unioned with 1–3 overlapping rectangles (sides
-``STAR_SATURATION_RECT_{MIN,MAX}_PX`` px) at its peak, zeroed (flat blocky
-mask, ≈0 fill on the sky-subtracted grid).
+The NISP levels hold for stars only. Galaxy nuclei are recorded far above them and lose irregular patches
+of their brightest pixels, probably because a star packs its light into one 0.3 arcsec detector pixel. A
+source that is mostly galaxy light therefore saturates at ``Config.SATURATION_EXTENDED_WELL_FACTOR`` times
+the well and loses only the pixels above that level.
 
-Galaxy light: the NISP wells are STAR ceilings. Euclid records galaxy nuclei
-far above them and blanks only irregular patches of their brightest pixels —
-likely because a star packs its light into one 0.3″ detector pixel while
-smooth light at the same mosaic value does not, and MER keeps any dithered
-exposure that measured a pixel. When the caller passes the star plane's share of the trigger,
-a galaxy-dominated source therefore saturates only at
-``Config.SATURATION_EXTENDED_WELL_FACTOR`` × the well and loses just the pixels
-above that level — no box, no rectangles.
+:mod:`~euclid_polish.sky.observation.blank_pixels` is the newer model of the same effect.
 """
 
 from __future__ import annotations
@@ -51,11 +31,22 @@ from euclid_polish.config import BandConfig, Config
 
 
 class StarSaturationModel:
-    """Per-band saturation well depth + rectangular mask shape.
+    """Full well of every band and the shape of a blackout.
 
-    It does not care what the source is:
-    :func:`apply_saturation_masking` masks any pixel — star core or galaxy
-    nucleus — that reaches the band well depth.
+    Parameters
+    ----------
+    well_e : dict of str to float, optional
+        Level in electrons per LR pixel, by band name, from which a pixel saturates. Default
+        ``Config.STAR_SATURATION_WELL_E``.
+    rect_min_px, rect_max_px : int, optional
+        Smallest and largest side of a rectangle in LR pixels.
+    max_rects : int, optional
+        Largest number of rectangles at one peak.
+
+    Raises
+    ------
+    ValueError
+        If the sides do not satisfy ``0 < rect_min_px <= rect_max_px``, or ``max_rects`` is below 1.
     """
 
     def __init__(
@@ -78,15 +69,24 @@ class StarSaturationModel:
 
     # ------------------------------------------------------------------ #
     def well_depth_e(self, band: BandConfig) -> float:
-        """Saturation level (electrons) for ``band`` — a pixel at/above this
-        saturates and is masked."""
+        """Level from which a pixel of ``band`` saturates, in electrons per LR pixel."""
         return self._well_e[band.name]
 
     def rectangles(self, rng: np.random.Generator
                    ) -> list[tuple[int, int, int, int]]:
-        """1–3 overlapping rectangles ``(x0, y0, w, h)`` (pixels, relative to the
-        peak pixel at the origin). The first contains the origin; the rest are
-        placed to overlap it."""
+        """Draw the rectangles of one blackout.
+
+        Parameters
+        ----------
+        rng : numpy.random.Generator
+            Random source.
+
+        Returns
+        -------
+        list of tuple of int
+            One to ``max_rects`` rectangles ``(x0, y0, width, height)`` in pixels relative to the peak. The
+            first contains the peak and the others overlap the first.
+        """
         lo, hi = self.rect_min_px, self.rect_max_px + 1
         w = int(rng.integers(lo, hi))
         h = int(rng.integers(lo, hi))
@@ -112,12 +112,32 @@ def saturation_mask_probability(
     ratio_start: float,
     ratio_full: float,
 ) -> np.ndarray:
-    """Blackout probability of a source whose peak is ``well_ratio`` × the well.
+    """Probability that a source is blacked out, given its brightness.
 
-    ``near_well`` applies up to ``ratio_start``. Above it the probability rises
-    linearly in ``log10(well_ratio)`` and reaches ``bright`` at ``ratio_full``.
-    A ``bright`` below ``near_well`` is raised to it, so a brighter source is
-    never masked less often than a fainter one.
+    The probability is ``near_well`` up to ``ratio_start``. From there it rises linearly in the logarithm of
+    the ratio and reaches ``bright`` at ``ratio_full``.
+
+    Parameters
+    ----------
+    well_ratio : ndarray or float
+        Peak of the source over the full well.
+    near_well : float
+        Probability just above the well.
+    bright : float
+        Probability of the brightest sources. Below ``near_well`` it counts as ``near_well``, so a brighter
+        source is never masked less often than a fainter one.
+    ratio_start, ratio_full : float
+        Where the rise starts and ends.
+
+    Returns
+    -------
+    ndarray
+        Probabilities in the shape of ``well_ratio``.
+
+    Raises
+    ------
+    ValueError
+        If a probability is outside [0, 1], or not ``0 < ratio_start < ratio_full``.
     """
     for name, value in (("near_well", near_well), ("bright", bright)):
         if not 0.0 <= float(value) <= 1.0:
@@ -149,49 +169,44 @@ def apply_saturation_masking(
     bright_well_ratios: tuple[float, float] = Config.SATURATION_MASK_RAMP_WELL_RATIOS,
     extended_well_factor: float = Config.SATURATION_EXTENDED_WELL_FACTOR,
 ) -> None:
-    """Zero a blocky rectangular patch over every saturated scene region.
+    """Zero the saturated sources of an observation in place.
 
-    ``trigger_4ch`` is the pre-noise, pre-artifact optical scene when supplied;
-    the blackout is still written into the final dirty ``lr_4ch``.  Separating
-    those arrays prevents hot pixels and cosmic rays from being expanded into
-    stellar-sized blackout rectangles merely because their injected charge is
-    above a low NISP effective well.  The trigger remains source-agnostic:
-    bright stars and bright galaxy nuclei alike are masked.  Omitting
-    ``trigger_4ch`` retains the direct-array behaviour for standalone callers.
+    Connected pixels above the well in any band are one source. Whether it is blacked out is drawn once for
+    all bands. In each band where it saturates, the bounding box of the saturated pixels goes to 0, and so do
+    the rectangles of :meth:`StarSaturationModel.rectangles` at the peak.
 
-    ``mask_probability`` controls whether each spatially connected above-well
-    source is converted to a blackout. The Bernoulli draw is shared across
-    bands, so 0.2 means a 20% chance per bright source, not four independent
-    chances. A skipped source remains intact in ``lr_4ch``; this represents
-    the bright, unmasked compact stars present in the real MER cutouts while
-    retaining a minority of genuine blackout artifacts. Zero disables
-    blackouts entirely.
+    Parameters
+    ----------
+    lr_4ch : ndarray, shape (H, W, C), electrons per LR pixel
+        The observation. It is changed.
+    model : StarSaturationModel
+        Wells and shapes.
+    rng : numpy.random.Generator
+        Random source.
+    band_names : sequence of str
+        Bands of the last axis.
+    trigger_4ch : ndarray, shape (H, W, C), optional
+        The scene before noise and artifacts, which decides what saturates. Without it ``lr_4ch`` decides,
+        and cosmic rays and hot pixels can then black out patches as large as a star.
+    star_trigger_4ch : ndarray, shape (H, W, C), optional
+        The part of the trigger that comes from stars. A source with less than half of its peak from stars
+        then counts as galaxy light: its well is ``extended_well_factor`` times higher, and it loses only the
+        pixels above that level. Without it every source counts as a star.
+    mask_probability : float, optional
+        Probability of a blackout just above the well. At 0 nothing is blacked out.
+    bright_mask_probability : float, optional
+        Probability for the brightest sources, see :func:`saturation_mask_probability`. None means the same
+        for all.
+    bright_well_ratios : tuple of float, optional
+        Peak over well where the probability starts to rise, and where it ends.
+    extended_well_factor : float, optional
+        Well of galaxy light over the well of stars, at least 1.
 
-    ``bright_mask_probability`` makes that chance depend on brightness. A
-    source whose trigger peaks at no more than ``bright_well_ratios[0]`` × its
-    band well uses ``mask_probability``; the chance then rises in
-    log(peak/well) and reaches ``bright_mask_probability`` at
-    ``bright_well_ratios[1]`` (:func:`saturation_mask_probability`). ``None``
-    keeps one probability for every source.
-
-    ``star_trigger_4ch`` is the star plane's share of the trigger. With it, a
-    source whose brightest pixel is mostly galaxy light (star plane below half
-    the trigger there) is extended: its probability ramps on its peak over
-    ``extended_well_factor`` × the well, and a selected one loses only the
-    pixels at or above that level in each band. Star-dominated sources, and
-    every source when the star plane is omitted, get the blackout below.
-
-    For each band:
-
-    1. label connected regions in the trigger at ``>= well_depth``;
-    2. zero each region's bounding box (so nothing stays above the well), then
-    3. zero a union of 1–3 small overlapping rectangles
-       (:meth:`StarSaturationModel.rectangles`, the current 3–6 px scale) at
-       the region's peak, for the characteristic blocky mask edge.
-
-    The masked patch reads ~0 (the MER fill value on the sky-subtracted LR
-    grid), so the network must inpaint the source from its surroundings. The
-    clean HR target is untouched."""
+    Raises
+    ------
+    ValueError
+        If a probability, ratio or factor is out of range, or the arrays differ in shape.
+    """
     trigger = lr_4ch if trigger_4ch is None else np.asarray(trigger_4ch)
     probability = float(mask_probability)
     if not 0.0 <= probability <= 1.0:

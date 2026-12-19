@@ -37,7 +37,7 @@ def _background_e(band: BandConfig) -> float:
 
 
 def background_sigma_e(band: BandConfig) -> float:
-    """Blank-sky scatter per LR pixel of :func:`apply_band_noise`, in electrons.
+    """Blank-sky scatter of :func:`apply_band_noise`, in electrons per LR pixel.
 
     Sky and dark current are Poisson over the whole stack, and every exposure adds its read noise. The
     value depends on no scene, so calibrations use it as a reference level.
@@ -91,7 +91,7 @@ def apply_band_noise(
 
 
 def _detector_factor(band: BandConfig) -> int:
-    """Integer ratio of detector pixel size to archive pixel size."""
+    """Detector pixels over mosaic pixels, which must be a whole number."""
     ratio = band.native_detector_scale_arcsec / band.pixel_scale_lr_arcsec
     factor = round(ratio)
     if factor < 1 or not math.isclose(ratio, factor, rel_tol=0.0, abs_tol=1e-6):
@@ -106,7 +106,7 @@ def _detector_factor(band: BandConfig) -> int:
 def _bilinear_axis(
     n_out: int, factor: int, offset: float, pad: int,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Lower detector index and upper-neighbor weight for one output axis."""
+    """Lower detector index and weight of the upper neighbor for one output axis."""
     position = (
         (np.arange(n_out, dtype=np.float64) + 0.5) / factor - 0.5
         + offset + pad
@@ -123,13 +123,11 @@ def _shifted_bilinear(
     shape: tuple[int, int],
     pad: int,
 ) -> np.ndarray:
-    """Resample a detector-grid image onto the archive grid at a sub-pixel offset.
+    """Resample a detector image onto the mosaic grid with a sub-pixel offset.
 
-    Archive pixel ``j`` samples detector coordinate
-    ``(j + 0.5) / factor - 0.5 + offset``. Each output pixel's weights sum to
-    one, so every detector pixel spreads a total weight of ``factor**2`` over
-    the archive grid. ``pad`` detector pixels of margin keep all samples
-    inside the array.
+    Mosaic pixel ``j`` takes the detector at ``(j + 0.5) / factor - 0.5 + offset``. The weights of an output
+    pixel sum to one, so every detector pixel spreads a total weight of ``factor**2``. ``pad`` detector
+    pixels of margin keep all samples inside the array.
     """
     y0, wy = _bilinear_axis(shape[0], factor, offset_y, pad)
     x0, wx = _bilinear_axis(shape[1], factor, offset_x, pad)
@@ -146,11 +144,12 @@ def _resampled_exposures(
     n_exposures: int,
     rng: np.random.Generator,
 ) -> np.ndarray:
-    """``(n_exposures, h, w)``: unit white detector noise per exposure, each
-    shifted by its own sub-pixel offset and resampled bilinearly onto the
-    archive grid. Offsets are stratified along each axis so the exposures
-    spread over the detector pixel; a draw with all offsets at one phase
-    would leave a fixed period-``factor`` variance pattern."""
+    """Unit white detector noise of every exposure, resampled onto the mosaic grid.
+
+    The result has shape ``(n_exposures, H, W)``. The offsets are stratified along each axis, so that the
+    exposures spread over the detector pixel. Offsets that all have one phase would leave a fixed variance
+    pattern of period ``factor``.
+    """
     height, width = shape
     pad = 2
     detector_shape = (
@@ -170,10 +169,11 @@ def _resampled_exposures(
 
 @lru_cache(maxsize=64)
 def _median_stack_scale(factor: int, n_exposures: int) -> float:
-    """Large-area noise of a median stack relative to the mean of the same
-    exposures. Up to two exposures the median is the mean; beyond, the median
-    is the noisier estimator. Measured once, seeded, from the box sums of
-    paired median and mean stacks, so the box-edge losses cancel."""
+    """Large-area noise of a median stack over that of the mean of the same exposures.
+
+    Up to two exposures the median is the mean. Beyond, the median is noisier. The value is measured once,
+    with a fixed seed, from sums over boxes in pairs of stacks, so the losses at the box edges cancel.
+    """
     if n_exposures <= 2:
         return 1.0
     rng = np.random.default_rng(20261028)
@@ -196,20 +196,34 @@ def dithered_unit_noise(
     rng: np.random.Generator,
     n_exposures: int | None = None,
 ) -> np.ndarray:
-    """Noise with unit variance on large scales and the texture of a MER stack.
+    """Noise with the texture of a merged mosaic and unit variance on large scales.
 
-    ``band.n_exposures`` exposures of independent unit white noise are drawn
-    on the detector grid (0.10" VIS, 0.30" NISP), each resampled bilinearly
-    onto the 0.10" archive grid at its own sub-pixel offset
-    (:func:`_resampled_exposures`), and combined by their per-pixel median,
-    as CT_SWarp builds the MER mosaics.
+    White noise is drawn for every exposure on the detector grid (0.10 arcsec for VIS, 0.30 for NISP),
+    resampled bilinearly at its own sub-pixel offset and combined with the median, as the Euclid pipeline
+    does. It is scaled so that the variance of a sum over a large area equals its number of pixels.
 
-    Scaling a *mean* stack by ``sqrt(n_exposures) / factor`` makes the
-    variance of a sum over a large area equal to its pixel count; the median
-    is divided by :func:`_median_stack_scale` as well to keep that.
-    Single pixels have lower variance, about 0.71**2 in VIS and 0.23**2 in
-    NISP (empty Q1 sky: 0.67 and 0.23 of the MER RMS map), because
-    interpolation shares each detector pixel's noise with its neighbors.
+    Parameters
+    ----------
+    shape : tuple of int
+        ``(H, W)`` of the LR grid.
+    band : Band
+        Gives the detector pixel and the usual number of exposures.
+    rng : numpy.random.Generator
+        Random source.
+    n_exposures : int, optional
+        Exposures in the stack. Default ``band.n_exposures``.
+
+    Returns
+    -------
+    ndarray, shape (H, W)
+        Single pixels scatter less than one, about 0.71 in VIS and 0.23 in NISP, because neighbors share the
+        noise of a detector pixel. Empty Q1 sky has 0.67 and 0.23 of the level of its noise map.
+
+    Raises
+    ------
+    ValueError
+        If the shape or the number of exposures is not positive, or the detector pixel is no whole number of
+        LR pixels.
     """
     height, width = int(shape[0]), int(shape[1])
     if height < 1 or width < 1:
@@ -225,8 +239,15 @@ def dithered_unit_noise(
 
 @dataclass(frozen=True)
 class NoiseTextureJitter:
-    """Ranges for :func:`jittered_unit_noise`: the number of dithered
-    exposures and the white share (of the stack's per-pixel variance)."""
+    """Ranges of the random noise texture of :func:`jittered_unit_noise`.
+
+    Parameters
+    ----------
+    exposures : tuple of int, optional
+        Smallest and largest number of exposures in the stack.
+    white_max : float, optional
+        Largest variance of the added white noise, as a fraction of the pixel variance of the stack.
+    """
 
     exposures: tuple[int, int] = Config.NOISE_TEXTURE_JITTER_EXPOSURES
     white_max: float = Config.NOISE_TEXTURE_JITTER_WHITE_MAX
@@ -245,10 +266,27 @@ def jittered_unit_noise(
     rng: np.random.Generator,
     jitter: NoiseTextureJitter,
 ) -> np.ndarray:
-    """:func:`dithered_unit_noise` with a randomized texture: a random number
-    of exposures (which sets the strength of the dithering's variance plaid)
-    plus a random white share (which lowers the pixel correlation). Large-
-    scale variance stays one, as for the fixed texture."""
+    """Noise like :func:`dithered_unit_noise`, with a texture that changes from draw to draw.
+
+    The number of exposures is random, which changes the variance pattern of the dithers. A random amount of
+    white noise is added, which lowers the correlation between pixels.
+
+    Parameters
+    ----------
+    shape : tuple of int
+        ``(H, W)`` of the LR grid.
+    band : Band
+        Gives the detector pixel.
+    rng : numpy.random.Generator
+        Random source.
+    jitter : NoiseTextureJitter
+        The ranges.
+
+    Returns
+    -------
+    ndarray, shape (H, W)
+        The variance on large scales stays one.
+    """
     lo, hi = (int(v) for v in jitter.exposures)
     n_exposures = int(rng.integers(lo, hi + 1))
     white = float(rng.uniform(0.0, float(jitter.white_max)))
@@ -265,12 +303,23 @@ COVERAGE_EXPOSURES_RANGE = (2, 12)
 
 
 def coverage_exposures(band: BandConfig, sky_rms_e: float | None) -> int:
-    """Exposures behind a scene's noise level.
+    """Number of exposures behind the noise level of a scene.
 
-    The variance of a stack falls as one over the number of exposures. A scene at the band's median level
-    (``band.mer_rms_e``) has ``band.n_exposures``, a deeper one more and a shallower one fewer, clipped to
-    :data:`COVERAGE_EXPOSURES_RANGE`. Over the measured Q1 levels this gives mostly 3 to 6, the counts
-    found in the native-frame inventory.
+    The variance of a stack falls as one over the number of exposures. A scene at the median level of the
+    band has ``band.n_exposures``, a deeper one more and a shallower one fewer. Over the measured Q1 levels
+    this gives mostly 3 to 6, as in the inventory of single exposures.
+
+    Parameters
+    ----------
+    band : Band
+        Gives the median level ``mer_rms_e`` and the usual number of exposures.
+    sky_rms_e : float or None
+        Noise level of the scene in electrons per LR pixel. None means the median.
+
+    Returns
+    -------
+    int
+        Clipped to :data:`COVERAGE_EXPOSURES_RANGE`.
     """
     if sky_rms_e is None:
         return int(band.n_exposures)
@@ -281,9 +330,10 @@ def coverage_exposures(band: BandConfig, sky_rms_e: float | None) -> int:
 
 @lru_cache(maxsize=8)
 def pixel_scatter_factor(band: BandConfig) -> float:
-    """Single-pixel standard deviation of the band's unit (dithered) noise:
-    ~0.71 in VIS, ~0.23 in NISP. ``band.mer_rms_e`` times this is the band's
-    per-pixel sky scatter on the 0.10" archive grid."""
+    """Single-pixel scatter of :func:`dithered_unit_noise` for a band, about 0.71 in VIS and 0.23 in NISP.
+
+    Times ``band.mer_rms_e`` it is the scatter of sky pixels in electrons.
+    """
     return float(np.std(dithered_unit_noise((256, 256), band, np.random.default_rng(0))))
 
 
@@ -341,24 +391,42 @@ def apply_archive_noise(
     sky_rms_e: float | None = None,
     noise_texture: NoiseTextureJitter | None = None,
 ) -> np.ndarray:
-    """Add noise as it appears in the delivered 0.10" MER mosaic.
+    """Give one band the noise of a delivered mosaic.
 
-    The local noise level is Euclid's sky level combined with the photon
-    noise of the source, ``sqrt(sky_rms_e**2 + signal)``, multiplied by
-    ``noise_scale_map`` when given (field depth and pointing overlaps). The
-    level multiplies a :func:`dithered_unit_noise` field, so apertures see
-    that level while single pixels show the lower, correlated scatter of a
-    resampled stack. The signal itself is untouched: empirical MER ePSFs
-    already contain detector sampling and mosaic interpolation.
+    The level of a pixel is ``sqrt(sky_rms_e**2 + signal)``, times ``noise_scale_map``. It multiplies a field
+    of :func:`dithered_unit_noise`, so that sums over an aperture scatter by the level and single pixels by
+    less. The signal itself is not resampled, because the measured PSFs already contain the detector pixel and
+    the interpolation of the mosaic.
 
-    ``sky_rms_e`` is the sky level for this scene, normally one draw from the
-    measured Q1 distribution; ``None`` uses the band's median,
-    ``band.mer_rms_e``. The level also sets how many exposures the stack
-    combines (:func:`coverage_exposures`). ``noise_texture`` randomizes the
-    stack's texture (:func:`jittered_unit_noise`) instead.
+    Parameters
+    ----------
+    signal_e : ndarray, shape (H, W), electrons per LR pixel
+        Noiseless image above the sky.
+    band : Band
+        Gives the detector pixel, the number of exposures and the median noise level.
+    rng : numpy.random.Generator
+        Random source.
+    add_artifacts : bool, optional
+        Add the detector artifacts of :func:`inject_mosaic_artifacts` at the end.
+    artifact_config : ArtifactConfig, optional
+        Their rates. None means the calibrated ones.
+    noise_scale_map : ndarray, shape (H, W), optional
+        Factor on the level of every pixel, for the depth of the field and pointing seams.
+    sky_rms_e : float, optional
+        Sky noise of the scene, in electrons per LR pixel. It also sets the number of exposures, see
+        :func:`coverage_exposures`. Default ``band.mer_rms_e``.
+    noise_texture : NoiseTextureJitter, optional
+        Draw the texture with :func:`jittered_unit_noise` instead.
 
-    Sparse artifacts are survivors of the pipeline's rejection, so they are
-    injected last on the archive grid and are never rescaled.
+    Returns
+    -------
+    ndarray, shape (H, W), float32, electrons per LR pixel
+
+    Raises
+    ------
+    ValueError
+        If the signal is not 2-D, the band has no noise level, or the map has another shape or values that
+        are not positive.
     """
     signal = np.asarray(signal_e, dtype=np.float32)
     if signal.ndim != 2:

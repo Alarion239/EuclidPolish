@@ -23,6 +23,10 @@ as a `SuperResolver` ([inference](inference.md)). `examples/train_small.py` is t
 The data decides the instrument, the bands, the scale and the crop size. With other bands or pixels, pass the
 instrument once, to the forward model or to `ArrayPairs`, and the network follows.
 
+The network trains on square crops. `hr_crop` is their side in HR pixels, 256 by default; every field must be
+at least that large. `validation` is how many fields are held back to measure the PSNR. `SimulatedPairs` cuts
+`crops_per_scene` crops from each observation: more of them train faster on less varied examples.
+
 `SimulatedPairs` smooths the truth to `target_fwhm_arcsec`, 0.066 by default. That suits Euclid's 0.05 arcsec
 pixels. For another instrument use about 1.3 pixels of its high-resolution grid.
 
@@ -40,8 +44,9 @@ recipe = recipe.replace(num_res_blocks=8, loss="l1")   # any setting, by its own
 recipe.network.num_res_blocks                          # 8
 ```
 
-- `small()` is a network of 4 blocks with one knee. What it reaches is measured in
-  [decisions/training.md](decisions/training.md#the-small-recipe). `TrainingRecipe()` has the defaults of the table below.
+- `small()` is a network of 4 blocks with one knee. In a [test](decisions/training.md#the-small-recipe) it kept
+  the flux of faint and middling sources to a few percent, but bright stars came out up to twice too bright.
+- `TrainingRecipe()` has the defaults of the table below.
 - `production()` is the recipe of this group's Euclid network ([production training](production_training.md)).
   It trains for hours on a GPU and needs the calibrated scenes.
 - `recipe.to_dict()` and `TrainingRecipe.from_dict()` store a recipe as JSON.
@@ -134,10 +139,10 @@ longer = ep.TrainingRecipe.small(steps=4000)
 model = ep.train(data, "runs/mine", recipe=longer, resume=True)
 ```
 
-Resuming needs the same network settings as before. It continues up to `steps`, which counts from the start of the
-network, and starts a new run if the folder has no checkpoint. To train longer, resume with more `steps`. The
-learning rate is then that of the longer schedule at the current step, so it jumps up. The stream of examples
-starts again from its beginning.
+Resuming needs the same network settings as before. It continues up to `steps`, which counts from the start of
+the network, and starts a new run if the folder has no checkpoint. To train longer, resume with more `steps`.
+The learning rate is then that of the longer schedule at the current step, so it jumps up. The stream of
+examples starts again from its beginning.
 
 Without `resume`, a folder that is not empty raises an error and stays as it is.
 
@@ -153,6 +158,7 @@ Without `resume`, a folder that is not empty raises an error and stays as it is.
 | `polish.json` | Bands, grids, knees and output of the network, for `load_model` |
 | `origin.json` | The recipe, the seed, the data, the commit |
 | `provenance.json` | Identifier of the model and of the run that made it |
+| `<id>.trainingrun.json` | Record of that run, written if the recipe has a `seed` |
 
 Every one of these folders can be given to `load_model`. A PSNR in the log is that of stretched images, so it
 cannot be compared between networks with different knees.

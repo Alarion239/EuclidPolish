@@ -31,9 +31,9 @@ Four modes (one object per mode, chosen at random — except ``field``):
                   generation renders a validate/test field. Additionally
                   forward-models the scene to a noisy mock-Euclid stack (stars
                   carried as the separate star plane, as for validate/test)
-                  and reconstructs it with the production model: the spatial
-                  gate over the STARFULL ensemble members it reads, or their
-                  plain mean (logged) when no current gate loads.
+                  and reconstructs it with the production model: the network
+                  the registry names, else the spatial gate, else the plain
+                  mean of the STARFULL members (logged).
 
 Outputs (under ``$EUCLID_POLISH_DATA_DIR/_poster/``, fixed names so each run
 overwrites the previous result the WebUI then fetches):
@@ -81,6 +81,7 @@ import contextlib
 from euclid_polish.config import Config
 from euclid_polish.eval.catalog_runner import eval_model_identity
 from euclid_polish.eval.ensemble_infer import load_eval_ensemble, sr_from_model
+from euclid_polish.forward import observation_config
 from euclid_polish.image import Image
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.sky.generation.phz_galaxy_prior import (
@@ -92,10 +93,7 @@ from euclid_polish.sky.generation.sky_simulator import (
     _deposit_star,
     star_band_magnitudes_from_record,
 )
-from euclid_polish.sky.observation.observation_simulator import (
-    ObservationSimulator,
-    ObservationSimulatorConfig,
-)
+from euclid_polish.sky.observation.observation_simulator import ObservationSimulator
 from euclid_polish.tng.properties import _fig_to_png
 from euclid_polish.visualization.color import eye_rgb
 from euclid_polish.web.helpers.population_calibration import (
@@ -399,13 +397,14 @@ def forward_and_reconstruct(
     """Field mode's second half: clean HR → noisy mock-Euclid LR → SR.
 
     The forward synthetic generation runs for a validate/test field: per-band
-    ePSF convolution (training PSF-warp and saturation-mask defaults),
-    sum-rebin to 0.10″, Poisson/read noise and artifacts, with the stars
+    ePSF convolution, sum-rebin to 0.10″, mosaic noise and artifacts with the
+    training recipe, except that saturated sources are blacked out by
+    rectangles instead of the DR1 blank pixels. The stars are
     passed as the separate ``star_hr_4ch`` plane so saturation tells star
     cores from galaxy light. The SR is the production model
-    (:func:`load_eval_ensemble` + :func:`sr_from_model`): the spatial gate
-    over the STARFULL members it reads, or their plain mean — logged — when
-    no current gate loads. Returns ``(dirty_lr_4ch, sr_hr_4ch, identity,
+    (:func:`load_eval_ensemble` + :func:`sr_from_model`): the network the
+    registry names as production, else the spatial gate, else the plain mean
+    of the STARFULL members (logged). Returns ``(dirty_lr_4ch, sr_hr_4ch, identity,
     model_label)``; ``identity`` is :func:`eval_model_identity`'s
     ``{member_labels, combiner_kind, combiner_fingerprint, run_labels}``.
     """
@@ -413,13 +412,8 @@ def forward_and_reconstruct(
         psf_dir=psf_dir, target_pixel_scale=Config.DEFAULT_PIXEL_SCALE)
     fwd = ObservationSimulator(
         psf_sets_by_band=psf_sets,
-        config=ObservationSimulatorConfig(
-            add_noise=True,
-            psf_warp_prob=Config.TRAIN_PSF_WARP_PROB,
-            psf_warp_alpha_max=Config.TRAIN_PSF_WARP_ALPHA_MAX,
-            psf_warp_sigma=Config.TRAIN_PSF_WARP_SIGMA,
-            saturation_mask_prob=Config.TRAIN_SATURATION_MASK_PROB,
-        ))
+        # The poster shows rectangles over saturated sources, not the blank pixels of DR1.
+        config=observation_config("training", blank_pixels="off"))
     hr = Image(
         data=np.asarray(scene, dtype=np.float32),
         pixel_scale_arcsec=Config.DEFAULT_PIXEL_SCALE,
@@ -596,13 +590,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--ensemble-dir", default=None,
                    help="Ensemble base dir for the field-mode reconstruction "
                         "(default: <ckpt parent>/ensemble, i.e. next to "
-                        "$EUCLID_POLISH_CKPT_DIR). The production gate under "
-                        "<vis>/ensemble/starfull picks the members it reads.")
+                        "$EUCLID_POLISH_CKPT_DIR). Its registry names the "
+                        "production model.")
     p.add_argument("--num-res-blocks", type=int,
                    default=Config.DEFAULT_NUM_RES_BLOCKS)
     p.add_argument("--psf-dir", default=Config.EUCLID_PSF_DIR,
                    help="Per-band ePSF dir for the field-mode forward model "
-                        "(Gaussian fallback where a band's file is missing).")
+                        "(a missing band is an error).")
     p.add_argument("--joint-galaxy-population-json", default="",
                    help="Activated galaxy-population artifact as JSON "
                         "(lens/tng/field).")

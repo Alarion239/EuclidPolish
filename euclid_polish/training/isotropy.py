@@ -41,17 +41,10 @@ from collections.abc import Sequence
 import numpy as np
 import tensorflow as tf
 
-#: Electrons per HR pixel. Knee of the stretch that the error is measured in.
-DEFAULT_KNEE_E = 0.01
-#: Relative excess of one direction over its ring that costs nothing. It covers the scatter of the moving
-#: average and the small bias of the isotropic expectation.
-DEFAULT_TOLERANCE = 0.05
-#: ``(window, shortest period, longest period, weight)`` of every scale, in HR pixels. The weight of the 2 to
-#: 3 px band gives it the same gradient per unit of anisotropy as the others.
-DEFAULT_SCALES: tuple[tuple[float, float, float, float], ...] = (
-    (64.0, 3.0, 21.0, 1.0), (64.0, 2.0, 3.0, 0.003), (128.0, 21.0, 42.0, 1.0))
-#: The scale of networks that recorded the penalty without its scales.
-LEGACY_SCALES: tuple[tuple[float, float, float, float], ...] = ((64.0, 3.0, 21.0, 1.0),)
+from euclid_polish.training.recipe import DEFAULT_ISOTROPY_KNEE_E as DEFAULT_KNEE_E
+from euclid_polish.training.recipe import DEFAULT_ISOTROPY_SCALES as DEFAULT_SCALES
+from euclid_polish.training.recipe import DEFAULT_ISOTROPY_TOLERANCE as DEFAULT_TOLERANCE
+from euclid_polish.training.recipe import LEGACY_ISOTROPY_SCALES as LEGACY_SCALES
 
 
 def canonical_scales(scales: Sequence[Sequence[float]]) -> tuple[tuple[float, float, float, float], ...]:

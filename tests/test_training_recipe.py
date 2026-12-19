@@ -270,3 +270,10 @@ def test_the_model_spec_records_the_mask_the_bounds_and_the_instrument(tmp_path)
     assert spec.bands_out == EUCLID.band_names[:1]
     assert spec.artifact_mask == nisp_artefacts.INPUT_VERSION
     assert spec.learned_knee_bounds_e == (0.1, 1e4)
+
+
+def test_the_model_spec_takes_the_smoothing_of_the_targets_from_the_caller(tmp_path):
+    chosen = TrainingRecipe().replace(target_psf_fwhm_arcsec=0.05)
+    for given, recorded in (({}, 0.05), ({"target_fwhm_arcsec": 0.1}, 0.1), ({"target_fwhm_arcsec": None}, None)):
+        write_model_spec(tmp_path, chosen, **given)
+        assert read_model_spec(tmp_path).target_fwhm_arcsec == recorded

@@ -130,6 +130,24 @@ def test_the_folder_records_the_instrument_and_the_data(finished_run):
     assert not {"hr_crop_size", "psf_warp_prob", "noise_model"} & origin.keys()     # not how these pairs are made
 
 
+def test_a_run_writes_nothing_outside_its_folder(tmp_path):
+    code = ("import sys, numpy as np; from euclid_polish.training import ArrayPairs, TrainingRecipe, train; "
+            "hr = np.random.default_rng(0).random((3, 16, 16, 4)); "
+            "data = ArrayPairs(hr.reshape(3, 8, 2, 8, 2, 4).sum(axis=(2, 4)), hr, validation=1, hr_crop=16); "
+            "train(data, sys.argv[1], recipe=TrainingRecipe.small(1).replace(num_res_blocks=1, seed=3)); "
+            "from euclid_polish.provenance.defaults import mint_id; "      # as every simulated image does
+            "assert not mint_id().is_sentinel")
+    work, folder = tmp_path / "work", tmp_path / "run"
+    work.mkdir()
+    subprocess.run([sys.executable, "-c", code, str(folder)], check=True, cwd=work,
+                   env={**os.environ, "PYTHONPATH": str(Path(__file__).parents[1])})
+    assert list(work.iterdir()) == []
+    record, = folder.glob("*.trainingrun.json")
+    run = json.loads(record.read_text())
+    assert run["seed"] == 3 and run["config"]["fields"]["data"]["source"] == "ArrayPairs"
+    assert json.loads((folder / "provenance.json").read_text())["produced_by"] == run["id"]
+
+
 def test_pairs_of_unknown_smoothing_record_no_target_fwhm(tmp_path):
     train(pairs(), tmp_path / "run", recipe=recipe(2))
     assert ModelSpec.from_json((tmp_path / "run" / "polish.json").read_text()).target_fwhm_arcsec is None
@@ -277,9 +295,31 @@ def test_data_excludes_files_and_settings_of_the_euclid_examples(tmp_path):
 
 
 def test_settings_of_the_recipe_that_data_decides_are_named(tmp_path, capsys):
-    settings, _ = run_setup.resolve_settings(recipe(hr_crop_size=64), {}, has_data=True)
+    settings, _ = run_setup.resolve_settings(recipe(hr_crop_size=64), {}, data={})
     assert settings.hr_crop_size == run_setup.TrainSettings.hr_crop_size
     assert "unused settings of the recipe: hr_crop_size" in capsys.readouterr().out
+
+
+def test_settings_that_the_data_shares_with_the_recipe_are_not_named(capsys):
+    chosen = recipe(hr_crop_size=32, crops_per_field=4, target_psf_fwhm_arcsec=0.1, bootstrap=0.5)
+    data = {"hr_crop": 32, "crops_per_scene": 4, "target_fwhm_arcsec": 0.1}
+    run_setup.resolve_settings(chosen, {}, data=data)
+    assert "unused settings of the recipe: bootstrap\n" in capsys.readouterr().out
+    run_setup.resolve_settings(chosen.replace(bootstrap=None), {}, data=data)
+    assert capsys.readouterr().out == ""
+    run_setup.resolve_settings(chosen.replace(bootstrap=None), {}, data={**data, "hr_crop": 64})
+    assert "unused settings of the recipe: hr_crop_size\n" in capsys.readouterr().out
+
+
+def test_penalties_are_recorded_for_crops_that_are_larger_than_those_of_a_recipe(tmp_path):
+    scales = ((512.0, 3.0, 21.0, 1.0),)
+    settings = run_setup.TrainSettings(isotropy_penalty=0.1, isotropy_scales=scales)
+    run_setup.check_crop(settings, 512, 2)
+    run_setup.write_run_files(
+        str(tmp_path), settings, TrainingRecipe().replace(**LEARNED).network, EUCLID, seed=None, forked_from=None,
+        record=run_setup.build_isotropy(settings, 4)[1], new=True, learned_knee_bounds=(0.01, 1e4),
+        data={"hr_crop": 512})
+    assert json.loads((tmp_path / "origin.json").read_text())["isotropy_scales"] == [list(scales[0])]
 
 
 def test_penalties_that_need_electrons_work_with_data(tmp_path):
@@ -322,6 +362,34 @@ def test_batches_of_another_shape_are_refused(tmp_path):
 
     with pytest.raises(ValueError, match=r"Wrong.train_dataset must yield \(lr, hr\)"):
         Model(str(tmp_path), num_res_blocks=1).train(data=Wrong(), steps=1)
+
+
+def _no_shape(x: tf.Tensor) -> tf.Tensor:
+    return tf.numpy_function(lambda value: value, [x], tf.float32)
+
+
+@pytest.mark.parametrize(("change", "message"), [
+    (lambda data: data.as_numpy_iterator(), "must return a tf.data.Dataset, got "),
+    (lambda data: data.map(lambda lr, hr: (_no_shape(lr), _no_shape(hr))), r"must yield \(lr, hr\)"),
+    (lambda data: data.map(lambda lr, hr: tuple(tf.ensure_shape(_no_shape(x), (2, None, None, 4))
+                                                for x in (lr, hr))), "one size, with a static shape.*ensure_shape"),
+    (lambda data: data.map(lambda lr, hr: (tf.cast(lr, tf.float64), hr)), "float32"),
+    (lambda data: data.unbatch(), r"shapes \(B, h, w, 4\)"),
+    (lambda data: data.map(lambda lr, hr: {"lr": lr, "hr": hr}), r"must yield \(lr, hr\)"),
+    (lambda data: data.take(3), r"ends after 3 batches, but the run has 5 steps.*\.repeat\(\)"),
+], ids=["no dataset", "no rank", "no static shape", "float64", "no batches", "dict", "finite"])
+def test_a_wrong_training_dataset_is_named(change, message, tmp_path):
+    class Wrong(TrainingData):
+        instrument = EUCLID
+
+        def train_dataset(self, *, batch_size, seed=None):
+            return change(pairs().train_dataset(batch_size=batch_size, seed=seed))
+
+        def validation_dataset(self, *, batch_size):
+            return pairs().validation_dataset(batch_size=batch_size)
+
+    with pytest.raises(ValueError, match=f"Wrong.train_dataset .*{message}"):
+        Model(str(tmp_path), num_res_blocks=1).train(data=Wrong(), steps=5, batch_size=2)
 
 
 # -- knees of other instruments ---------------------------------------------- #

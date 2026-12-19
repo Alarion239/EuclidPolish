@@ -280,10 +280,6 @@ def random_crop(
     return lr, hr
 
 
-#: The name :mod:`euclid_polish.model` imports.
-_augment_multiband = random_crop
-
-
 def cut_random_pair(
     lr: np.ndarray, hr: np.ndarray, hr_patch_size: int, scale: int, rng: np.random.Generator, *,
     dihedral: bool,

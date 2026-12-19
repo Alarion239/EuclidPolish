@@ -12,9 +12,9 @@ With ``--ra/--dec`` the four archive cutouts are downloaded first and kept as
 ``raw_<band>.fits``. With ``--files`` existing cutouts are used. Either way they
 are archive images in ADU/s, converted to electrons with their MAGZERO.
 
-The default model is the lab's production ensemble (``load_eval_ensemble``): the
-spatial gate over the members it reads, or their plain mean when no current gate
-loads. ``--model DIR`` runs one trained model folder instead.
+The default is the lab's production model (``load_eval_ensemble``): the network the
+registry names, else the spatial gate, else the plain mean of the members, which is
+logged. ``--model DIR`` runs one trained model folder instead.
 
 Usage:
     python scripts/infer_euclid_cutout.py \
@@ -75,10 +75,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="VIS cutout side in 0.10\"/pix pixels (default 2048).")
     p.add_argument("--model", default=None, metavar="DIR",
                    help="Folder of one trained model to run instead of the "
-                        "production ensemble.")
+                        "production model.")
     p.add_argument("--ensemble-dir", default=None,
                    help="Ensemble base dir (default: <ckpt parent>/ensemble). "
-                        "The production gate picks the members it reads.")
+                        "Its registry names the production model.")
     p.add_argument("--num-res-blocks", type=int,
                    default=Config.DEFAULT_NUM_RES_BLOCKS)
     p.add_argument("--out-dir",
@@ -124,7 +124,7 @@ def download_cutouts(args: argparse.Namespace) -> dict[str, str] | None:
 
 
 def _run_ensemble(model, lr: Image) -> tuple[np.ndarray, dict]:
-    """SR cube of the production ensemble, and the header cards naming it."""
+    """SR cube of the production model, and the header cards naming it."""
     # Pixels without data enter the model as 0, as they do in training.
     cube = np.nan_to_num(lr.data, nan=0.0, posinf=0.0, neginf=0.0)
     _lr_vis, sr, _members = sr_from_model(model, cube)

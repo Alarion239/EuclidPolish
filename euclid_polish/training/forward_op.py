@@ -20,7 +20,7 @@ caller outside ``tests/test_forward_op.py``.
 
 The numerical contract with the numpy path is tested in
 ``tests/test_forward_op.py``: applying this layer to a known HR input must match
-:meth:`ObservationSimulator._process_one_band` for VIS to within float32 round-off
+:meth:`ObservationSimulator._observe_optics` for VIS to within float32 round-off
 across the bulk of the array (the test crops a sentinel border to stay robust to
 boundary effects).
 """
@@ -111,7 +111,7 @@ class EuclidVISForwardOp(tf.keras.layers.Layer):
     -----
     Use ``crop_half_side`` to shrink the convolution kernel for speed
     during training; the default (full saved kernel) keeps numerical
-    parity with :class:`ObservationSimulator._process_one_band`.
+    parity with :meth:`ObservationSimulator._observe_optics`.
 
     The PSF kernel is registered as a non-trainable Keras weight so
     ``model.save`` / ``model.load`` carry it without needing the FITS

@@ -28,9 +28,6 @@ from euclid_polish.training.brightness import (
     core_kernel,
 )
 from euclid_polish.training.data import TrainingData
-from euclid_polish.training.equivariance import DEFAULT_MASK as EQUIVARIANCE_DEFAULT_MASK
-from euclid_polish.training.equivariance import DEFAULT_RAMP as EQUIVARIANCE_DEFAULT_RAMP
-from euclid_polish.training.equivariance import FORM as EQUIVARIANCE_FORM
 from euclid_polish.training.equivariance import RealEquivariance, load_real_tiles, real_crop_dataset
 from euclid_polish.training.forward_onthefly import (
     DEFAULT_CROPS_PER_FIELD,
@@ -39,15 +36,18 @@ from euclid_polish.training.forward_onthefly import (
     bright_star_kwargs,
 )
 from euclid_polish.training.inference import member_search_dirs
-from euclid_polish.training.isotropy import DEFAULT_KNEE_E as DEFAULT_ISOTROPY_KNEE_E
-from euclid_polish.training.isotropy import DEFAULT_SCALES as DEFAULT_ISOTROPY_SCALES
-from euclid_polish.training.isotropy import DEFAULT_TOLERANCE as DEFAULT_ISOTROPY_TOLERANCE
 from euclid_polish.training.isotropy import MultiScaleIsotropy, canonical_scales
 from euclid_polish.training.loss_names import LOSS_NAMES, plateau_guard_applies
 from euclid_polish.training.losses import knee_tilt_weights
 from euclid_polish.training.lr_schedule import WarmupCosineDecay
 from euclid_polish.training.origin import ORIGIN_FILENAME, write_model_spec, write_origin
 from euclid_polish.training.recipe import (
+    DEFAULT_EQUIVARIANCE_MASK,
+    DEFAULT_EQUIVARIANCE_RAMP,
+    DEFAULT_ISOTROPY_KNEE_E,
+    DEFAULT_ISOTROPY_SCALES,
+    DEFAULT_ISOTROPY_TOLERANCE,
+    EQUIVARIANCE_FORM,
     LEARNED_KNEE_BOUNDS_E,
     TRAIN_KEYWORDS,
     UNRECORDED,
@@ -240,10 +240,12 @@ _PENALTY_SETTINGS = {name for name in SETTING_NAMES
                      if name.startswith(("isotropy_", "real_equivariance", "brightness_"))}
 #: Settings of one run that no recipe holds.
 _RUN_SETTINGS = {"resume_track", "star_prior_payload"}
+#: Settings that ``TrainingData.describe()`` has under another name.
+_DATA_NAMES = {"hr_crop_size": "hr_crop", "crops_per_field": "crops_per_scene"}
 
 
 def resolve_settings(
-    recipe: TrainingRecipe | None, keywords: Mapping[str, Any], *, has_data: bool,
+    recipe: TrainingRecipe | None, keywords: Mapping[str, Any], *, data: Mapping[str, Any] | None,
 ) -> tuple[TrainSettings, dict[str, Any]]:
     """Combine a recipe, or the keywords of ``Model.train``, with the defaults.
 
@@ -253,8 +255,8 @@ def resolve_settings(
         Supplies the settings. The keywords may then hold only what a recipe does not, such as callbacks.
     keywords : mapping
         What the caller of ``Model.train`` passed.
-    has_data : bool
-        True if a ``TrainingData`` makes the examples.
+    data : mapping or None
+        ``TrainingData.describe()`` of the examples; None for Euclid records and the live forward model.
 
     Returns
     -------
@@ -276,11 +278,13 @@ def resolve_settings(
             raise ValueError(f"the recipe holds the training settings, but {clash} were also given as "
                              "keywords; use recipe.replace(...) to change them")
         given = {**from_recipe, **given}
-    if has_data:
+    if data is not None:
         unused = [name for name in EXAMPLE_SETTINGS if name in given]
         if unused and recipe is None:
             raise ValueError(f"{unused} describe the Euclid examples, but the data object makes the examples")
-        changed = [name for name in unused if given.pop(name) != getattr(TrainSettings, name)]
+        # A setting that the data object has too is not worth a note.
+        changed = [name for name in unused if given.pop(name) not in
+                   (getattr(TrainSettings, name), data.get(_DATA_NAMES.get(name, name)))]
         if changed:
             print("  note: the data object makes the examples; unused settings of the recipe: "
                   + ", ".join(changed))
@@ -345,7 +349,7 @@ def check_crop(settings: TrainSettings, hr_crop: int, scale: int) -> None:
 
 def equivariance_ramp_fractions(settings: TrainSettings) -> tuple[float, float]:
     """Return the fractions of the run between which the equivariance penalty ramps in."""
-    ramp = tuple(float(v) for v in (settings.real_equivariance_ramp or EQUIVARIANCE_DEFAULT_RAMP))
+    ramp = tuple(float(v) for v in (settings.real_equivariance_ramp or DEFAULT_EQUIVARIANCE_RAMP))
     if len(ramp) != 2 or not 0.0 <= ramp[0] <= ramp[1] <= 1.0:
         raise ValueError(f"real_equivariance_ramp must be two fractions 0 <= start <= full "
                          f"<= 1, got {settings.real_equivariance_ramp!r}")
@@ -355,7 +359,7 @@ def equivariance_ramp_fractions(settings: TrainSettings) -> tuple[float, float]:
 def equivariance_mask(settings: TrainSettings) -> tuple[int, ...]:
     """Return ``(border, blank margin)`` of the equivariance penalty, LR pixels."""
     given = settings.real_equivariance_mask
-    return tuple(int(v) for v in (EQUIVARIANCE_DEFAULT_MASK if given is None else given))
+    return tuple(int(v) for v in (DEFAULT_EQUIVARIANCE_MASK if given is None else given))
 
 
 def isotropy_scales(settings: TrainSettings) -> tuple[tuple[float, float, float, float], ...]:
@@ -450,8 +454,11 @@ def check_batches(dataset: tf.data.Dataset, instrument: Instrument, what: str) -
     Raises
     ------
     ValueError
-        If the dataset does not hold ``(lr, hr)`` of float32 with the bands and the scale of ``instrument``.
+        If it is no dataset, or does not hold ``(lr, hr)`` of float32 with the bands and the scale of
+        ``instrument``.
     """
+    if not isinstance(dataset, tf.data.Dataset):
+        raise ValueError(f"{what} must return a tf.data.Dataset, got {type(dataset).__name__}")
     spec = dataset.element_spec
     expected = (f"{what} must yield (lr, hr) of float32 electrons, shapes (B, h, w, {len(instrument.bands)}) "
                 f"and (B, {instrument.rebin}*h, {instrument.rebin}*w, {len(instrument.bands)})")
@@ -728,15 +735,13 @@ def write_run_files(
                        "data": dict(data)}
         write_origin(folder, origin)
     masked = (settings.nisp_artefacts or "off") != "off"
-    path = write_model_spec(
+    write_model_spec(
         folder,
         TrainingRecipe(network=network).replace(
-            forward_onthefly=masked, nisp_artefacts=settings.nisp_artefacts if masked else "off",
-            target_psf_fwhm_arcsec=settings.target_fwhm_arcsec),
-        instrument=instrument, learned_knee_bounds=bounds)
-    if data is not None:
-        spec = ModelSpec.from_dict(read_json_object(path))
-        replace(spec, target_fwhm_arcsec=data.get("target_fwhm_arcsec")).save(folder)
+            forward_onthefly=masked, nisp_artefacts=settings.nisp_artefacts if masked else "off"),
+        instrument=instrument, learned_knee_bounds=bounds,
+        target_fwhm_arcsec=(float(settings.target_fwhm_arcsec) if data is None
+                            else data.get("target_fwhm_arcsec")))
 
 
 def recorded_spec(folder: str) -> ModelSpec | None:
@@ -752,7 +757,9 @@ def _recorded_recipe(settings: TrainSettings, network: NetworkSettings, seed: in
                      has_data: bool) -> TrainingRecipe:
     """Return the recipe with every setting that ``origin.json`` keeps, except the penalties.
 
-    The penalties have a record of their own, because a recipe allows them with the live forward model only.
+    The steps that build the penalties record them. Only they know what stands behind a None, such as the
+    number of real crops, and they check the penalties against the crops of the data. A recipe would check
+    them against its own crop size, which a run on a ``TrainingData`` does not use.
     """
     changes: dict[str, Any] = {}
     for item in fields(TrainSettings):

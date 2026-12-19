@@ -28,6 +28,7 @@ from euclid_polish.image import Image
 from euclid_polish.image.tfio import open_writer, read_images, tfrecord_path
 from euclid_polish.psf import PSF
 from euclid_polish.sky.generation.source_catalog import SourceCatalogWriter, read_sources
+from euclid_polish.sky.observation.observation_simulator import ObservationSimulatorConfig
 
 BANDS = Config.LR_INPUT_BAND_NAMES
 HR_SCALE = Config.DEFAULT_PIXEL_SCALE
@@ -346,6 +347,7 @@ class _FakeForward:
 
     def __init__(self, *a, **k):
         self.star_planes = []
+        self.config = k.get("config")
         _FakeForward.instances.append(self)
 
     def process(self, hr, rng=None, *, star_hr_4ch=None):
@@ -363,7 +365,7 @@ def _star(x, y, mag=18.0):
             "mag_y_e": mag, "mag_j_e": mag, "mag_h_e": mag}
 
 
-def test_convolve_keeps_clean_and_writes_starfull_hr(records, monkeypatch):
+def test_convolve_keeps_clean_and_writes_starfull_hr(records, monkeypatch, capsys):
     _write_records(records, "clean_validate", [_hr(0), _hr(1)])
     clean_path = tfrecord_path(str(records), "clean_validate")
     clean_bytes = open(clean_path, "rb").read()
@@ -385,6 +387,10 @@ def test_convolve_keeps_clean_and_writes_starfull_hr(records, monkeypatch):
     assert planes[0] is None                                  # field 0 recorded no stars
     assert planes[1][4, 3, 0] > 0                             # field 1's star re-injected
     assert hr[1].data[4, 3, 0] > hr[0].data[4, 3, 0]          # and kept in the HR target
+    # The numbers are those of the class defaults, and the text names that recipe.
+    assert _FakeForward.instances[0].config == ObservationSimulatorConfig()
+    text = capsys.readouterr().out
+    assert "Recipe 'legacy'" in text and "Poisson" not in text
 
 
 def test_generate_records_each_fields_stars(records, tmp_path, monkeypatch):

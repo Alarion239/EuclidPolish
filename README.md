@@ -51,6 +51,8 @@ cut into tiles. **No trained network is distributed yet**: train one as below, o
 ## Simulate
 
 ```python
+import euclid_polish as ep
+
 camera = ep.Instrument(
     "MyCam", (ep.Band.simple("r", 0.2, psf_fwhm_arcsec=0.7, zeropoint_ab=28.1, exposure_time_s=300),),
     lr_scale_arcsec=0.2, hr_scale_arcsec=0.1)
@@ -62,6 +64,7 @@ forward = ep.ForwardModel(
 
 scene = ep.SersicScenes(size=256, instrument=camera).draw(rng=1)
 observation = forward.observe(scene, rng=1)            # observation.lr and observation.truth
+observation.lr.save_fits("lr.fits")                    # observation.lr.data is the array, (128, 128, 1)
 ```
 
 `ep.EuclidForwardModel` has the same interface and imitates Euclid's merged mosaics: PSF, dithered and

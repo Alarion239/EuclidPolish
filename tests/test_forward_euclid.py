@@ -44,6 +44,14 @@ def test_the_legacy_recipe_is_the_class_default():
     assert observation_config("legacy") == ObservationSimulatorConfig()
 
 
+def test_blank_pixels_off_is_none():
+    config = observation_config("training", blank_pixels="off")
+    assert config.blank_pixels is None
+    assert config == observation_config("training", blank_pixels=None)
+    with pytest.raises(ValueError, match="bright_star_trails needs blank_pixels"):
+        ObservationSimulatorConfig(blank_pixels="off", bright_star_trails=True)
+
+
 def test_recipes_name_real_settings():
     names = {field.name for field in fields(ObservationSimulatorConfig)}
     assert all(set(recipe) <= names for recipe in RECIPES.values())

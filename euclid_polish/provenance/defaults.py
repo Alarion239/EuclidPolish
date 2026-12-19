@@ -37,7 +37,8 @@ def default_store() -> ProvStore:
             ensemble_dir,
         ]
         roots = [r for r in candidates if os.path.isdir(r)]
-        _default_store_cache = ProvStore(Config.PROV_DIR, data_roots=roots or [Config.PROV_DIR])
+        # Images mint ids here too, also far from the lab's checkout, where no folder may appear.
+        _default_store_cache = ProvStore(Config.PROV_DIR, data_roots=roots or [Config.PROV_DIR], create=False)
     return _default_store_cache
 
 

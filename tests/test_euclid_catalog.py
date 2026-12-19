@@ -96,20 +96,13 @@ def test_query_galaxies_returns_objects(monkeypatch):
     assert len(objs) == 1 and objs[0].kind == "galaxy"
 
 
-def test_unauthenticated_seam_skips_login(no_env, monkeypatch):
-    fake = _FakeEuclid()
-    monkeypatch.setattr("euclid_polish.catalog.client.Euclid", fake)
-    EuclidCatalog._unauthenticated()
-    assert fake.logged_in is None
-
-
 def test_anonymous_needs_no_credentials_and_never_logs_in(no_env, monkeypatch):
     def refuse(**_kwargs):
         raise AssertionError("anonymous() must not log in")
     monkeypatch.setattr(client.Euclid, "login", refuse)
-    for cat in (EuclidCatalog.anonymous(), EuclidCatalog._unauthenticated()):
-        assert not cat.is_authenticated and cat.user is None
-        assert cat.relogin() is False
+    cat = EuclidCatalog.anonymous()
+    assert not cat.is_authenticated and cat.user is None
+    assert cat.relogin() is False
 
 
 def test_fetch_names_the_band_that_failed(monkeypatch):

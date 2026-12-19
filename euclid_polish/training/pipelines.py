@@ -13,18 +13,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, cast
 
+import numpy as np
 import tensorflow as tf
 
 from euclid_polish.config import Config
 from euclid_polish.image.tfio import parse_example
-from euclid_polish.training.augmentation import (
-    _augment_multiband,
-    add_lr_noise,
-    blur_target_tf,
-    random_dihedral,
-)
+from euclid_polish.training.augmentation import add_lr_noise, random_crop, random_dihedral
+from euclid_polish.training.data import read_record_pairs
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
-from euclid_polish.training.target_blur import validate_target_fwhm_arcsec
+from euclid_polish.training.python_calls import PYTHON_CALLS
 
 #: ``(lr, hr) -> (lr, hr)``, from electrons to the stretched values the network reads and is scored on.
 PairStretch = Callable[[tf.Tensor, tf.Tensor], tuple[tf.Tensor, tf.Tensor]]
@@ -78,18 +75,10 @@ def record_pipeline(
     tf.data.Dataset of (lr, hr), shapes (B, h, w, K*C) and (B, scale*h, scale*w, K*C)
         ``K`` stretched copies of the ``C`` bands.
     """
-    target_fwhm = validate_target_fwhm_arcsec(target_fwhm_arcsec)
-
-    def parse_hr(raw: tf.Tensor) -> tf.Tensor:
-        return blur_target_tf(parse_example(raw, Config.NUM_HR_CHANNELS), target_fwhm)
-
-    lr_fields = tf.data.TFRecordDataset(lr_path).map(
-        lambda raw: parse_example(raw, Config.NUM_LR_CHANNELS), num_parallel_calls=tf.data.AUTOTUNE)
-    hr_fields = tf.data.TFRecordDataset(hr_path).map(parse_hr, num_parallel_calls=tf.data.AUTOTUNE)
-    pairs = tf.data.Dataset.zip((lr_fields, hr_fields))
+    pairs = read_record_pairs(lr_path, hr_path, target_fwhm_arcsec=target_fwhm_arcsec)
 
     def training_crop(lr: tf.Tensor, hr: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
-        lr, hr = _augment_multiband(lr, hr, Config.DEFAULT_HR_CROP_SIZE, scale)
+        lr, hr = random_crop(lr, hr, Config.DEFAULT_HR_CROP_SIZE, scale)
         lr, hr = random_dihedral(lr, hr)
         return stretch(add_lr_noise(lr, float(noise_aug_rn)), hr)
 
@@ -138,8 +127,12 @@ def live_pipeline(
     side, crops = forward.hr_crop_size, forward.crops_per_field
     lr_side = side // forward.scale
 
+    def run(field: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        with PYTHON_CALLS:
+            return forward.crops(field)
+
     def observe(field: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
-        lr, hr = tf.numpy_function(forward.crops, [field], [tf.float32, tf.float32])
+        lr, hr = tf.numpy_function(run, [field], [tf.float32, tf.float32])
         lr.set_shape((crops, lr_side, lr_side, Config.NUM_LR_CHANNELS))
         hr.set_shape((crops, side, side, Config.NUM_HR_CHANNELS))
         return lr, hr

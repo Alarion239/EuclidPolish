@@ -30,9 +30,6 @@ LAYERS = (
     ("__main__", "cli", "web"),
 )
 
-#: Units that may exist later; the others in :data:`LAYERS` must exist.
-PLANNED = {"forward"}
-
 #: ``importer -> web module`` edges outside the console, still to be removed.
 WEB_IMPORTS = {
     (importer, f"web.{module}") for importer, modules in {
@@ -189,7 +186,7 @@ def test_every_unit_has_one_layer():
     assert len(placed) == len(set(placed))
     units = {unit(module) for module in package_modules(ROOT, PACKAGE)} - {""}
     assert units - set(placed) == set(), "give these units a layer in LAYERS"
-    assert set(placed) - units - PLANNED == set(), "these units are gone, remove them from LAYERS"
+    assert set(placed) - units == set(), "these units are gone, remove them from LAYERS"
 
 
 def test_the_scanner_finds_every_form_of_import(tmp_path):

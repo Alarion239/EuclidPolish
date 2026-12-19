@@ -85,3 +85,8 @@ With L1 the bright cores are still missing after 600 steps. The learned knee wor
 NISP and worse in VIS. One knee was kept, because it is simpler and VIS is the band the scenes are judged by.
 The chosen recipe took 13 minutes with crops of 96 px and 9 minutes with crops of 256 px on a 17 GB laptop;
 other work on the machine decided the difference.
+
+Flux, for the one-band camera of the README (one network, 2000 steps, crops of 256 px, 6 minutes; 5 unseen
+scenes, summed in blocks of 1.6 arcsec): the sum of the result over that of the truth was 0.98 to 1.01 for
+blocks of 10³ to 10⁴ e⁻ and 0.90 to 1.02 for 10⁴ to 10⁵ e⁻. Above 10⁵ e⁻ two scenes were right within 9%, and
+two with a star of more than 5·10⁵ e⁻ in one pixel came out 2.1 and 2.3 times too bright.

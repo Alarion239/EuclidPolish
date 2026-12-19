@@ -15,9 +15,8 @@ gate uses — peak weight ≥ 0.5 % in any band over all pixels, source pixels
 or any brightness bin of its cached held-out weight diagnostic
 (:mod:`euclid_polish.eval.gate_members`).
 
-The scoring and fitting live in :mod:`euclid_polish.eval.spatial_gate_compare`
-(the web console's Models › Combiner tab runs the same code as local jobs). A fit
-never writes the production gate: promote a variant from the console.
+The scoring and fitting live in :mod:`euclid_polish.eval.spatial_gate_compare`.
+A fit never writes the production gate.
 """
 
 from __future__ import annotations
@@ -232,7 +231,7 @@ def main() -> None:
     fit = sub.add_parser("fit")
     fit.add_argument("--out-name", required=True,
                      help="variant directory, e.g. spatial_gate_trial (never the "
-                          f"production {PRODUCTION_DIR}: fit a variant, then promote it)")
+                          f"production {PRODUCTION_DIR}: fit a variant)")
     fit.add_argument("--width", type=int, default=32)
     fit.add_argument("--lr-input", action="store_true",
                      help="also feed the LR image and its blackout mask to the gate "

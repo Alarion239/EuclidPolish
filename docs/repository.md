@@ -47,7 +47,7 @@ The order in which modules may import each other is in [Contributing](../CONTRIB
 ## Provenance
 
 Every run and every saved file gets an identifier of 8 hexadecimal digits and a JSON record: `data/_prov/` for
-runs, files next to the data for TFRecords and results, the cards `PROVID` and `PRODBY` in FITS headers,
+runs (the run folder for `ep.train`), files next to the data for TFRecords and results, the cards `PROVID` and `PRODBY` in FITS headers,
 `provenance.json` in a network folder. `00000000` means unknown. Recording never stops the work.
 
 ```bash

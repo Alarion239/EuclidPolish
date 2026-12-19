@@ -54,6 +54,7 @@ from euclid_polish.ensemble_registry import (
 )
 from euclid_polish.eval.ensemble_infer import load_eval_ensemble, sr_from_model
 from euclid_polish.eval.subsets import eval_subset
+from euclid_polish.forward import observation_config
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import (
     deserialize_image,
@@ -80,10 +81,7 @@ from euclid_polish.sky.generation.source_catalog import (
     SourceCatalogWriter,
     read_sources,
 )
-from euclid_polish.sky.observation.observation_simulator import (
-    ObservationSimulator,
-    ObservationSimulatorConfig,
-)
+from euclid_polish.sky.observation.observation_simulator import ObservationSimulator
 from euclid_polish.training.log_plot import (
     default_log_path,
     plot_training_log,
@@ -1000,15 +998,15 @@ class InteractiveCLI:
             f"PSF directory (default {Config.EUCLID_PSF_DIR}): "
         ).strip() or Config.EUCLID_PSF_DIR
 
-        # Show PSF inventory so the user knows which bands use empirical vs Gaussian.
+        # Show which bands have a measured PSF before asking whether all of them must.
         inv = psf_inventory(psf_dir=psf_dir)
         print("\nPSF inventory:")
         for name, path in inv.items():
-            status = f"empirical ({path})" if path else "Gaussian fallback"
+            status = f"empirical ({path})" if path else "no file"
             print(f"  {name}: {status}")
 
         require_emp_raw = input(
-            "Require empirical PSF for every band? (y/n, default y): "
+            "Require empirical PSF for every band? (y/n, default y; n uses a Gaussian where there is none): "
         ).strip().lower() or "y"
         require_empirical = not require_emp_raw.startswith("n")
 
@@ -1043,8 +1041,9 @@ class InteractiveCLI:
         total = sum(n for _, _, n in subsets_to_run)
         print("  Stars: each field's recorded stars (sources_<split>.csv) are re-injected; "
               "clean_ records are kept as they are")
-        print("  Noise: per-band Poisson + Gaussian read for VIS / Y_E / J_E / H_E")
-        print(f"  NISP→VIS-LR resample: {Config.NISP_RESAMPLE_KERNEL}")
+        # The training recipe differs: it warps the PSF and blanks pixels at the DR1 rates.
+        print("  Recipe 'legacy': one measured PSF per scene, the noise and detector artifacts of "
+              "Euclid's mosaics, rectangles over saturated sources")
         print("  Output channels: LR=(VIS, Y_E, J_E, H_E) @ 0.10\"/pix; HR=(VIS, Y_E, J_E, H_E) @ 0.05\"/pix")
 
         if not confirm(f"\nRun forward model on {total} images?", default=True).ask():
@@ -1052,7 +1051,7 @@ class InteractiveCLI:
 
         forward = ObservationSimulator(
             psf_sets_by_band=psf_sets,
-            config=ObservationSimulatorConfig(add_noise=True),
+            config=observation_config("legacy"),
         )
 
         for subset, clean_file, n_images in subsets_to_run:

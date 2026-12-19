@@ -42,7 +42,6 @@ from euclid_polish.eval.subsets import eval_subset
 from euclid_polish.image import Image, ImageSet, Role
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.model import Model, _checkpoint_exists
-from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.members import MemberTrainSpec
 from euclid_polish.training.models.output_knee import learned_knee_bounds
 from euclid_polish.training.origin import write_origin
@@ -125,19 +124,6 @@ class TrainingDiverged(RuntimeError):
         self.stopped = stopped
         super().__init__("training diverged: " + ", ".join(
             f"{name} stopped at step {step:,} of {target:,}" for name, (step, target) in stopped.items()))
-
-
-def _stopped_at(folder: str, target_steps: int) -> int | None:
-    """The step at which a training run in ``folder`` gave up; ``None`` if it reached its target.
-
-    The trainer gives up only when halving the learning rate no longer stops the gradient spikes. It always
-    ends by saving its state in ``final/``. A run whose every window had a spike can reach the target, but
-    never saved a best checkpoint, which is the network of the member.
-    """
-    step = checkpoint_step(os.path.join(folder, "final"))
-    if step is None or (step >= target_steps and _checkpoint_exists(folder)):
-        return None
-    return step
 
 
 def pca_field(members: np.ndarray, n_components: int = 3
@@ -402,8 +388,7 @@ class EnsembleModel:
         self._models = []
         stopped: dict[str, tuple[int, int]] = {}
         for i, spec in enumerate(specs, start=1):
-            model = self._train_member(lr_path, hr_path, spec, run, train_kwargs)
-            step = _stopped_at(os.path.join(self.base_dir, spec.name), spec.target_steps)
+            model, step = self._train_member(lr_path, hr_path, spec, run, train_kwargs)
             if step is not None:
                 stopped[spec.name] = (step, int(spec.target_steps))
                 if on_diverged is not None:
@@ -417,8 +402,11 @@ class EnsembleModel:
         return self
 
     def _train_member(self, lr_path: str, hr_path: str, spec: MemberTrainSpec, run: dict[str, Any],
-                      extra: dict[str, Any]) -> Model:
-        """Train one member; ``run`` holds the settings of the run, ``extra`` other arguments of the model."""
+                      extra: dict[str, Any]) -> tuple[Model, int | None]:
+        """Train one member; return it and the step at which it stopped early, None if it finished.
+
+        ``run`` holds the settings of the run, ``extra`` other arguments of the model.
+        """
         folder = os.path.join(self.base_dir, spec.name)
         created = not (os.path.isdir(folder) and _checkpoint_exists(folder))
         os.makedirs(folder, exist_ok=True)
@@ -433,9 +421,10 @@ class EnsembleModel:
                                                   learned_knee_bounds=bounds))
         # A continued member resumes from its best checkpoint, the one that evaluation uses. The latest one
         # may come from a stretch without progress.
-        model.train(lr_path, hr_path, resume_track="psnr" if spec.op == "continue" else "latest",
-                    **recipe.train_kwargs(), **extra)
-        return model
+        stopped_at = model.train(
+            lr_path, hr_path, resume_track="psnr" if spec.op == "continue" else "latest",
+            **recipe.train_kwargs(), **extra)
+        return model, stopped_at
 
     # -- prediction + disagreement -- #
 

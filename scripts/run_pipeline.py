@@ -55,6 +55,7 @@ import tensorflow as tf
 from tqdm import tqdm
 
 from euclid_polish.config import Config
+from euclid_polish.forward import observation_config
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import (
     deserialize_image,
@@ -166,8 +167,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help=argparse.SUPPRESS,  # accepted only for old submitted-job replay
     )
     ap.add_argument("--psf-dir",        default=Config.EUCLID_PSF_DIR,
-                    help="Directory containing per-band ePSF FITS files; "
-                         "missing bands fall back to Gaussian.")
+                    help="Directory containing per-band ePSF FITS files. A "
+                         "missing band is an error unless "
+                         "--allow-gaussian-psf is given.")
     ap.add_argument("--psf-warp-prob", type=float,
                     default=Config.TRAIN_PSF_WARP_PROB,
                     help="Probability that each generated dirty exposure "
@@ -619,8 +621,8 @@ def _observation_config_from_args(
 ) -> ObservationSimulatorConfig:
     """Build the forward config shared by train, validate, and test.
 
-    ``getattr`` fallbacks preserve programmatic callers that construct a
-    minimal legacy Namespace while CLI/WebUI runs get the configured warp.
+    It is the recipe ``"training"`` with the flags that ``args`` has. A
+    programmatic caller may pass a Namespace with only some of them.
     """
     saturation_mask_prob = float(getattr(
         args, "saturation_mask_prob", Config.TRAIN_SATURATION_MASK_PROB,
@@ -639,16 +641,14 @@ def _observation_config_from_args(
     stars = _bright_star_switches(getattr(args, "bright_stars", "off"))
     if stars["bright_star_trails"] and blank_pixels == "off":
         raise ValueError("bright_stars trails need --blank-pixels (a release)")
-    return ObservationSimulatorConfig(
-        add_noise=True,
-        psf_warp_prob=float(getattr(
-            args, "psf_warp_prob", Config.TRAIN_PSF_WARP_PROB)),
-        psf_warp_alpha_max=float(getattr(
-            args, "psf_warp_alpha_max", Config.TRAIN_PSF_WARP_ALPHA_MAX)),
-        psf_warp_sigma=float(getattr(
-            args, "psf_warp_sigma", Config.TRAIN_PSF_WARP_SIGMA)),
+    warp = {name: float(getattr(args, name))
+            for name in ("psf_warp_prob", "psf_warp_alpha_max", "psf_warp_sigma")
+            if hasattr(args, name)}
+    return observation_config(
+        "training",
+        **warp,
         saturation_mask_prob=saturation_mask_prob,
-        blank_pixels=None if blank_pixels == "off" else str(blank_pixels),
+        blank_pixels=blank_pixels,
         bright_star_far_field=stars["bright_star_far_field"],
         nisp_psf_taper=stars["nisp_psf_taper"],
         off_field_stars=stars["off_field_stars"],

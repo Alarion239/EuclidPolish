@@ -39,18 +39,34 @@ print(model.bands, model.scale, model.spec.knees_e, model.spec.target_fwhm_arcse
 |---|---|
 | Euclid archive cutouts (ADU/s, with `MAGZERO`) | `read_euclid_cutouts({...})`, one file per band, same cutout |
 | A FITS file written by this package | `Image.from_fits(path)` |
-| Another FITS file | `Image.from_fits(path, pixel_scale_arcsec=..., band_names=...)` |
+| Another FITS file in electrons, with one plane per band | `Image.from_fits(path, unit="electron", pixel_scale_arcsec=..., band_names=...)` |
 | Arrays per band | `Image.from_planes({"VIS": ..., ...}, pixel_scale_arcsec=0.1)` |
 | `astropy` images | `Image.from_ccddata({...})`, or an electron `Quantity` directly |
 | A plain array `(H, W, C)` in electrons | the array itself, bands in the order of `model.bands` |
 
-With an `Image` the bands are picked by name, the pixel scale must match within 1%, and the sky coordinates of
-the result are right. NaN, infinite and masked pixels count as "no data" and become 0. An array gives an array
-back.
+All bands of `model.bands` are needed. With an `Image` they are picked by name, the pixel scale must match
+within 1%, and the sky coordinates of the result are right. NaN, infinite and masked pixels count as "no data"
+and become 0. An array gives an array back.
 
 Do not subtract a background or rescale the input: the network was trained on mosaics as delivered. Some
 networks also expect NISP artifacts that appear in one band only to be blanked. `polish.json` records that,
 and `model` does it.
+
+## Output
+
+```python
+import numpy as np
+
+sr.data                            # float32 array (H, W, C), electrons per 0.05 arcsec pixel
+sr.wcs                             # astropy WCS
+vis = sr.to_ccddata("VIS")         # one band with its unit and coordinates, for astropy or photutils
+
+flux_e = vis.data[90:110, 90:110].sum()
+magnitude_ab = ep.EUCLID["VIS"].sim_zeropoint_e - 2.5 * np.log10(flux_e)
+```
+
+`save_fits` writes one cube with a plane per band; the card `BANDS` names them. `Image.from_fits` reads it back.
+Nothing forces the flux of a source to be the same before and after, so compare the two before you measure.
 
 ## Large images, orientations
 
@@ -60,8 +76,8 @@ sr = model(image, tta="d4")        # mean over the 8 rotations and flips: 8 time
 ```
 
 By default images with a side above 1024 pixels are cut into tiles of 512. Tiles overlap by as much as the
-network can see (`model.spec.margin`), so the result is the same as without tiles. Use a smaller `tile` if memory runs out; `tile=None`
-turns tiling off.
+network can see (`model.spec.margin`), so the result is the same as without tiles. Use a smaller `tile` if
+memory runs out; `tile=None` turns tiling off.
 
 ## Share a model
 

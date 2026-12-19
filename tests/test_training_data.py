@@ -304,8 +304,15 @@ def test_an_error_while_training_shows_its_own_message(error):
         next(iter(dataset))
 
 
+def _check_exit(script: str, *arguments: str) -> None:
+    """Run a script that ends while it holds an endless iterator."""
+    result = subprocess.run([sys.executable, "-c", script, *arguments], cwd=Path(__file__).parents[1],
+                            timeout=120, capture_output=True, text=True, check=False)
+    assert (result.returncode, result.stdout.strip()) == (0, "done"), result.stderr
+
+
 def test_a_script_that_holds_an_endless_iterator_can_exit():
-    script = """
+    _check_exit("""
 import time
 import numpy as np
 from euclid_polish.forward.base import Observation, ObservationModel
@@ -324,10 +331,43 @@ data = SimulatedPairs(np.zeros((4, 16, 16, 4)), Slow(), validation=1, hr_crop=8)
 iterator = iter(data.train_dataset(batch_size=64, seed=0))
 next(iterator)
 print("done", flush=True)
-"""
-    result = subprocess.run([sys.executable, "-c", script], cwd=Path(__file__).parents[1], timeout=300,
-                            capture_output=True, text=True, check=False)
-    assert (result.returncode, result.stdout.strip()) == (0, "done"), result.stderr
+""")
+
+
+def test_a_script_that_holds_the_live_pipeline_can_exit(tmp_path):
+    _check_exit("""
+import sys, time
+import numpy as np
+from euclid_polish.image import Image
+from euclid_polish.image.tfio import write_images
+from euclid_polish.instrument import EUCLID
+from euclid_polish.training.pipelines import live_pipeline
+
+class Slow:
+    hr_crop_size, crops_per_field, scale = 8, 2, 2
+
+    def crops(self, field):
+        time.sleep(0.03)
+        return np.zeros((2, 4, 4, 4), np.float32), np.zeros((2, 8, 8, 4), np.float32)
+
+fields = [Image(np.zeros((16, 16, 4), np.float32), 0.05, EUCLID.band_names, True)] * 4
+iterator = iter(live_pipeline(write_images(fields, "clean_train", records_dir=sys.argv[1]), 64, Slow()))
+next(iterator)
+print("done", flush=True)
+""", str(tmp_path))
+
+
+def test_a_script_that_holds_the_real_crops_can_exit():
+    _check_exit("""
+import numpy as np
+from euclid_polish.training.equivariance import real_crop_dataset
+
+tiles = np.zeros((2, 40, 40, 4), np.float32)
+iterators = [iter(real_crop_dataset(tiles, crop=32, batch_size=4, seed=seed).prefetch(2)) for seed in range(4)]
+for iterator in iterators:
+    next(iterator)
+print("done", flush=True)
+""")
 
 
 def test_a_forward_model_with_wrong_output_is_named():
