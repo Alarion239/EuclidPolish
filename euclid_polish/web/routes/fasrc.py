@@ -24,6 +24,7 @@ from euclid_polish.web import (
     git_ops,
     job_config,
 )
+from euclid_polish.web.cluster import accounting, reconcile, squeue, states, submission
 from euclid_polish.web.fasrc_gate import requires_fasrc
 from euclid_polish.web.fasrc_mirror import MIRROR, remote_ensemble_dir
 from euclid_polish.web.fasrc_pipeline import REGISTRY as STEP_REGISTRY
@@ -98,7 +99,7 @@ def _merge_squeue_fields(
     """Overlay the live squeue columns of ``row``'s job (or its RUNNING array
     task, else its first task) onto a JobDB row."""
     jid = str(row.get("jobid", "")).strip()
-    live_rows = fasrc_jobs.array_squeue_rows(jid, squeue_rows)
+    live_rows = squeue.array_squeue_rows(jid, squeue_rows)
     live = next((r for r in live_rows if r.get("state") == "RUNNING"), None)
     live = live or next(iter(live_rows), None)
     if live is not None:
@@ -174,7 +175,7 @@ def _events_paths(row: dict[str, Any]) -> list[str | None]:
     jobid = str(row.get("jobid", "")).strip()
     count = int(_row_params(row).get("array_count", 1) or 1)
     if count > 1:
-        return [fasrc_jobs.expand_array_path(row.get("events_path"), jobid, i)
+        return [squeue.expand_array_path(row.get("events_path"), jobid, i)
                 for i in range(count)]
     return [row.get("events_path")]
 
@@ -215,9 +216,9 @@ def _history_rows() -> list[dict[str, Any]]:
             continue
         compact = fasrc_jobs.compact_row(row)
         db_row = db_rows.get(jobid) or {}
-        db_state = fasrc_jobs.normalize_state(db_row.get("state"))
+        db_state = states.normalize_state(db_row.get("state"))
         compact["db_state"] = db_state or None
-        compact["state_display"] = fasrc_jobs.display_state(row.get("state"), db_state)
+        compact["state_display"] = states.display_state(row.get("state"), db_state)
         compact["step_id"] = compact.get("step_id") or db_row.get("step_id") or ""
         out.append(compact)
     out.sort(key=lambda r: str(r.get("submitted_at") or ""), reverse=True)
@@ -227,7 +228,7 @@ def _history_rows() -> list[dict[str, Any]]:
 def _is_unresolved(row: dict[str, Any]) -> bool:
     """No final sacct verdict (blank / speculative / stale live ledger state)
     and not live — what ``refresh-accounting scope=unresolved`` re-queries."""
-    return fasrc_jobs.is_unresolved(row.get("state"), row.get("db_state"))
+    return states.is_unresolved(row.get("state"), row.get("db_state"))
 
 
 def _remote_crumbs(path: str, roots: list[str]) -> list[dict[str, str]]:
@@ -280,7 +281,7 @@ def register(app):
         # the ssh-passing path fetches their sacct accounting into the
         # CSV log. Best-effort — failures here must not block connect.
         with contextlib.suppress(Exception):
-            fasrc_jobs.sync_pending_on_connect(session)
+            reconcile.sync_pending_on_connect(session)
         return jsonify({"ok": True, "status": STATE.public_status()})
 
     @app.route("/api/fasrc/disconnect", methods=["POST"])
@@ -544,17 +545,17 @@ def register(app):
         if not STATE.ssh or not STATE.ssh.is_connected():
             return jsonify({"ok": False, "error": "not connected"}), 400
         rc, out, err = STATE.ssh.run(
-            f"squeue -r -h -u $USER --format='{fasrc_jobs.SQUEUE_FMT}'",
+            f"squeue -r -h -u $USER --format='{squeue.SQUEUE_FMT}'",
             timeout=15,
         )
         if rc != 0:
             return jsonify({"ok": False, "error": err.strip()}), 500
-        rows = fasrc_jobs.parse_squeue(out)
+        rows = squeue.parse_squeue(out)
         # Single source of truth for "is this job still alive?": rows
         # not present in squeue get marked DONE (if we'd seen them run)
         # or UNKNOWN (if we never did — the user can then look at .err
         # to figure out what happened, instead of seeing RUNNING forever).
-        fasrc_jobs.reconcile_with_squeue(rows, ssh=STATE.ssh)
+        reconcile.reconcile_with_squeue(rows, ssh=STATE.ssh)
         return jsonify({"ok": True, "rows": rows})
 
     # ---- submission -------------------------------------------------------
@@ -640,7 +641,7 @@ def register(app):
         params_for_db = dict(built.get("params", form))
         params_for_db.update(resources.to_dict())
         params_for_db["step_id"] = step_ref
-        return fasrc_jobs.submit_sbatch_script(
+        return submission.submit_sbatch_script(
             STATE.ssh, cfg=cfg, built=built, label=label,
             params=params_for_db, step_id=step_ref)
 
@@ -669,12 +670,12 @@ def register(app):
             return
         try:
             rc_q, out_q, _err_q = ssh.run(
-                f"squeue -r -h -u $USER --format='{fasrc_jobs.SQUEUE_FMT}'", timeout=15)
+                f"squeue -r -h -u $USER --format='{squeue.SQUEUE_FMT}'", timeout=15)
         except (subprocess.TimeoutExpired, SSHError):
             return                       # a slow login node: retry next pass
         if rc_q != 0:
             return
-        fasrc_jobs.reconcile_with_squeue(fasrc_jobs.parse_squeue(out_q), ssh=ssh)
+        reconcile.reconcile_with_squeue(squeue.parse_squeue(out_q), ssh=ssh)
         _queue_tick()
 
     app.extensions[QUEUE_STEP_KEY] = _queue_step
@@ -959,8 +960,8 @@ def register(app):
         ``{ok, job_id}``; the job result is ``{updated, total, scope,
         resolved: {jobid: state}}``."""
         scope = (request.form.get("scope") or _UNRESOLVED).strip()
-        if scope not in fasrc_jobs.REFRESH_SCOPES:
-            scopes = list(fasrc_jobs.REFRESH_SCOPES)
+        if scope not in accounting.REFRESH_SCOPES:
+            scopes = list(accounting.REFRESH_SCOPES)
             return jsonify({"ok": False, "error": f"scope must be one of {scopes}"}), 400
         running = next((j for j in JOB_REGISTRY.list()
                         if j.get("kind") == "fasrc-accounting" and j.get("status") == "running"), None)
@@ -971,7 +972,7 @@ def register(app):
         def run(cap):
             def progress(i, n, jobid):
                 cap.tick(i - 1, n, f"sacct {jobid}")
-            res = fasrc_jobs.refresh_all_post_mortems(ssh, scope=scope, progress=progress)
+            res = accounting.refresh_all_post_mortems(ssh, scope=scope, progress=progress)
             if not res.get("ok"):
                 raise RuntimeError(res.get("error") or "accounting refresh failed")
             cap.write(f"{res['updated']} of {res['total']} job(s) re-recorded\n")
@@ -1131,15 +1132,15 @@ def register(app):
         stale = False
         try:
             rc_q, out_q, _err_q = ssh.run(
-                f"squeue -r -h -u $USER --format='{fasrc_jobs.SQUEUE_FMT}'",
+                f"squeue -r -h -u $USER --format='{squeue.SQUEUE_FMT}'",
                 timeout=15,
             )
         except (subprocess.TimeoutExpired, SSHError):
             rc_q, out_q, stale = 1, "", True
         squeue_rows: list[dict[str, Any]] = []
         if rc_q == 0:
-            squeue_rows = fasrc_jobs.parse_squeue(out_q)
-            fasrc_jobs.reconcile_with_squeue(squeue_rows, ssh=ssh)
+            squeue_rows = squeue.parse_squeue(out_q)
+            reconcile.reconcile_with_squeue(squeue_rows, ssh=ssh)
             # The queue is NOT advanced here: a GET must never sbatch. The
             # server-side ticker (fasrc_queue.TICKER) promotes it.
 
@@ -1172,7 +1173,7 @@ def register(app):
                             "current": {"job": current_row, "status": None},
                             "live": live_jobs})
         jid = str(current_row.get("jobid", "")).strip()
-        live_rows = fasrc_jobs.array_squeue_rows(jid, squeue_rows)
+        live_rows = squeue.array_squeue_rows(jid, squeue_rows)
 
         # Fold the live event streams into JobStatus values, all in one SSH
         # round-trip: the current row's and every other RUNNING row's (a
@@ -1233,7 +1234,7 @@ def register(app):
         # polls frequently.  The helper applies a 30-second per-job TTL and
         # only gets called for a job that is actually running.
         live_accounting = (
-            fasrc_jobs.fetch_live_jobstats(ssh, jid)
+            accounting.fetch_live_jobstats(ssh, jid)
             if current_row.get("state") == "RUNNING" and array_count <= 1
             else None
         )
@@ -1277,7 +1278,7 @@ def register(app):
             names_raw = (params.get("members") if params.get("mode") == "continue"
                          else params.get("member_names"))
             names = [n.strip() for n in str(names_raw or "").split(",")]
-            paths = [fasrc_jobs.expand_array_path(
+            paths = [squeue.expand_array_path(
                 row.get("events_path"), jobid, i) for i in range(array_count)]
             statuses = fetcher.fetch_many(paths)
             array_tasks = [{
@@ -1328,13 +1329,13 @@ def register(app):
         # (sbatch rejected, queue purged, etc.) stay PENDING. One
         # extra cheap squeue call per run-list load is well worth it.
         rc_q, out_q, _err_q = STATE.ssh.run(
-            f"squeue -r -h -u $USER --format='{fasrc_jobs.SQUEUE_FMT}'",
+            f"squeue -r -h -u $USER --format='{squeue.SQUEUE_FMT}'",
             timeout=15,
         )
         squeue_rows: list[dict[str, Any]] = []
         if rc_q == 0:
-            squeue_rows = fasrc_jobs.parse_squeue(out_q)
-            fasrc_jobs.reconcile_with_squeue(
+            squeue_rows = squeue.parse_squeue(out_q)
+            reconcile.reconcile_with_squeue(
                 squeue_rows, ssh=STATE.ssh,
             )
 
@@ -1408,8 +1409,8 @@ def register(app):
             except (TypeError, ValueError):
                 array_count = 1
 
-            db_state = fasrc_jobs.normalize_state(db_row.get("state"))
-            shown_state = fasrc_jobs.display_state(
+            db_state = states.normalize_state(db_row.get("state"))
+            shown_state = states.display_state(
                 ledger_states.get(str(db_row.get("jobid"))), db_state)
             common = {
                 "name":         stem,
@@ -1434,10 +1435,10 @@ def register(app):
                 total_out_size = 0
                 total_err_size = 0
                 for index in range(array_count):
-                    task_out = fasrc_jobs.expand_array_path(
+                    task_out = squeue.expand_array_path(
                         db_row.get("log_path"), parent_jobid, index,
                     )
-                    task_err = fasrc_jobs.expand_array_path(
+                    task_err = squeue.expand_array_path(
                         db_row.get("err_path"), parent_jobid, index,
                     )
                     task_base = os.path.basename(task_out or "")
@@ -1449,8 +1450,8 @@ def register(app):
                     task_jobid = f"{parent_jobid}_{index}"
                     live = live_by_jobid.get(task_jobid)
                     task_state = live.get("state") if live else (
-                        shown_state if (shown_state in fasrc_jobs.TERMINAL_STATES
-                                        or fasrc_jobs.ledger_is_final(shown_state))
+                        shown_state if (shown_state in states.TERMINAL_STATES
+                                        or states.ledger_is_final(shown_state))
                         else None
                     )
                     out_size = int(rec.get("out_size", 0) or 0)

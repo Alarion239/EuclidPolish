@@ -7,7 +7,7 @@ import textwrap
 from typing import Any
 
 from euclid_polish.web import fasrc_config
-from euclid_polish.web.fasrc_jobs import _conda_activate_snippet
+from euclid_polish.web.cluster.login_node import conda_activate_snippet
 from euclid_polish.web.steps.resources import (
     StepResources,
 )
@@ -114,7 +114,7 @@ def render_sbatch_body(
         f'\n        echo "STEP_ID={step_id}"' if step_id else ""
     )
 
-    _conda_block = _conda_activate_snippet(
+    _conda_block = conda_activate_snippet(
         conda_env_path or cfg.conda_env_path,
         load_cuda=n_gpus > 0,
     )

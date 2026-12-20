@@ -25,6 +25,7 @@ from euclid_polish.config import Config
 from euclid_polish.eval.stored_models.training_curves import series_from_records
 from euclid_polish.io.tolerant import as_int, finite
 from euclid_polish.web import fasrc_jobs
+from euclid_polish.web.cluster import squeue
 from euclid_polish.web.remote import STATE
 
 #: Members of ``ensemble_train`` jobs submitted this recently (seconds) are
@@ -73,7 +74,7 @@ def remote_tasks(rows: Sequence[dict], skip: set[str], *,
         for i, name in enumerate(names):
             if name in seen:
                 continue
-            path = (fasrc_jobs.expand_array_path(row.get("events_path"), jobid, i)
+            path = (squeue.expand_array_path(row.get("events_path"), jobid, i)
                     if count > 1 else row.get("events_path"))
             if not path or "%" in str(path):
                 continue

@@ -117,7 +117,7 @@ def test_legacy_connection_error_form_is_gone(client):
 def test_successful_startup_connect_clears_the_error(fake_ssh, monkeypatch):
     monkeypatch.setenv("EUCLID_POLISH_DISABLE_AUTO_SSH", "0")
     monkeypatch.setattr(remote.STATE, "last_error", "stale")
-    monkeypatch.setattr(web_app.fasrc_jobs, "sync_pending_on_connect",
+    monkeypatch.setattr(web_app.reconcile, "sync_pending_on_connect",
                         lambda _ssh: None)
 
     app = web_app.create_app()
@@ -130,7 +130,7 @@ def test_successful_startup_connect_clears_the_error(fake_ssh, monkeypatch):
 
 
 def test_connect_failure_then_success_updates_last_error(client, fake_ssh, monkeypatch):
-    monkeypatch.setattr(web_app.fasrc_jobs, "sync_pending_on_connect",
+    monkeypatch.setattr(web_app.reconcile, "sync_pending_on_connect",
                         lambda _ssh: None)
     fake_ssh.fail_with = "ssh: connect to host cluster.example: timed out"
 
@@ -172,7 +172,7 @@ def test_fasrc_settings_are_reachable_offline(client):
 
 
 def test_manual_disconnect_leaves_no_error(client, fake_ssh, monkeypatch):
-    monkeypatch.setattr(web_app.fasrc_jobs, "sync_pending_on_connect",
+    monkeypatch.setattr(web_app.reconcile, "sync_pending_on_connect",
                         lambda _ssh: None)
     assert client.post("/api/fasrc/connect").status_code == 200
     status = client.post("/api/fasrc/disconnect").get_json()["status"]

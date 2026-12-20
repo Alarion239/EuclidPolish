@@ -1,4 +1,4 @@
-"""Login-node remote-exec command builder (fasrc_jobs.run_remote_python).
+"""Login-node remote-exec command builder (login_node.run_remote_python).
 
 Quick project scripts (today the TNG radius-manifest validator,
 ``routes/tng.py``) run on the FASRC login node over SSH (not a SLURM job)
@@ -12,6 +12,7 @@ from __future__ import annotations
 import shlex
 
 from euclid_polish.web import fasrc_config, fasrc_jobs
+from euclid_polish.web.cluster import login_node
 
 
 def _cfg() -> fasrc_config.FasrcConfig:
@@ -24,7 +25,7 @@ def _cfg() -> fasrc_config.FasrcConfig:
 
 
 def test_command_is_login_shell_and_well_formed():
-    cmd = fasrc_jobs.build_remote_python_command(
+    cmd = login_node.build_remote_python_command(
         _cfg(), ["scripts/query_brightest_stars.py", "--num-stars", "500"],
     )
     # Login shell so the user's conda init runs.
@@ -46,7 +47,7 @@ def test_command_is_login_shell_and_well_formed():
 
 def test_argv_is_shell_quoted():
     # A pathological arg must not break out of the command.
-    cmd = fasrc_jobs.build_remote_python_command(
+    cmd = login_node.build_remote_python_command(
         _cfg(), ["scripts/x.py", "--label", "a b; rm -rf /"],
     )
     inner = shlex.split(cmd)[2]
@@ -64,7 +65,7 @@ def test_run_remote_python_delegates_to_ssh():
             captured["timeout"] = timeout
             return (0, "Added 5 stars", "")
 
-    rc, out, err = fasrc_jobs.run_remote_python(
+    rc, out, err = login_node.run_remote_python(
         _FakeSSH(), cfg=_cfg(), argv=["scripts/query_brightest_stars.py"],
         timeout=123,
     )

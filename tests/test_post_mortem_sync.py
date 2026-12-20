@@ -14,6 +14,7 @@ import pytest
 
 from euclid_polish.observability import JobLog, JobRecord
 from euclid_polish.web import fasrc_jobs
+from euclid_polish.web.cluster import accounting, reconcile
 
 _SACCT_DONE = (
     "12345|COMPLETED|0:0|2026-05-26T14:33:21|2026-05-26T14:35:44|"
@@ -75,7 +76,7 @@ class TestReconcileSacctHook:
 
     def test_jobstats_is_merged_with_sacct(self, monkeypatch):
         monkeypatch.setattr(
-            fasrc_jobs, "fetch_jobstats_stats",
+            accounting, "fetch_jobstats_stats",
             lambda _ssh, _jobid: {
                 "state": "COMPLETED",
                 "jobstats_cpu_util": 12.5,
@@ -86,14 +87,14 @@ class TestReconcileSacctHook:
             },
         )
         monkeypatch.setattr(
-            fasrc_jobs, "fetch_sacct_stats",
+            accounting, "fetch_sacct_stats",
             lambda _ssh, _jobid: {
                 "exit_code": "0:0",
                 "max_rss_mb": 2048.0,
             },
         )
 
-        stats = fasrc_jobs.fetch_accounting_stats(object(), "12345")
+        stats = accounting.fetch_accounting_stats(object(), "12345")
 
         assert stats["accounting_source"] == "jobstats+sacct"
         assert stats["exit_code"] == "0:0"
@@ -102,13 +103,13 @@ class TestReconcileSacctHook:
         assert stats["accounting_collected_at"] == "2026-05-26T14:40:00Z"
 
     def test_sacct_is_fallback_when_jobstats_unavailable(self, monkeypatch):
-        monkeypatch.setattr(fasrc_jobs, "fetch_jobstats_stats", lambda *_a: None)
+        monkeypatch.setattr(accounting, "fetch_jobstats_stats", lambda *_a: None)
         monkeypatch.setattr(
-            fasrc_jobs, "fetch_sacct_stats",
+            accounting, "fetch_sacct_stats",
             lambda _ssh, _jobid: {"state": "COMPLETED", "max_rss_mb": 512.0},
         )
 
-        stats = fasrc_jobs.fetch_accounting_stats(object(), "12345")
+        stats = accounting.fetch_accounting_stats(object(), "12345")
 
         assert stats["accounting_source"] == "sacct"
         assert stats["state"] == "COMPLETED"
@@ -125,7 +126,7 @@ class TestReconcileSacctHook:
         job_log.record_submission(JobRecord(jobid="12345"))
 
         ssh = _SSHStub({"sacct ": (0, _SACCT_DONE, "")})
-        changes = fasrc_jobs.reconcile_with_squeue(
+        changes = reconcile.reconcile_with_squeue(
             squeue_rows=[], db=db, job_log=job_log, ssh=ssh,
         )
 
@@ -154,7 +155,7 @@ class TestReconcileSacctHook:
         assert (job_log.get("12345").get("state") or "") == ""
 
         ssh = _SSHStub({"sacct ": (0, _SACCT_CANCELLED, "")})
-        fasrc_jobs.reconcile_with_squeue(
+        reconcile.reconcile_with_squeue(
             squeue_rows=[], db=db, job_log=job_log, ssh=ssh,
         )
 
@@ -176,7 +177,7 @@ class TestReconcileSacctHook:
         job_log.record_post_mortem("12345", {"state": "CANCELLED"})
 
         ssh = _SSHStub({"sacct ": (0, _SACCT_CANCELLED, "")})
-        fasrc_jobs.reconcile_with_squeue(
+        reconcile.reconcile_with_squeue(
             squeue_rows=[], db=db, job_log=job_log, ssh=ssh,
         )
         assert sum(1 for c in ssh.calls if c.startswith("sacct ")) == 0
@@ -192,7 +193,7 @@ class TestReconcileSacctHook:
         job_log.record_submission(JobRecord(jobid="55555"))
 
         ssh = _SSHStub({"sacct ": (0, _SACCT_DONE, "")})
-        result = fasrc_jobs.refresh_all_post_mortems(ssh, job_log=job_log)
+        result = accounting.refresh_all_post_mortems(ssh, job_log=job_log)
 
         assert result["ok"] is True
         assert result["total"] == 1 and result["updated"] == 1
@@ -202,7 +203,7 @@ class TestReconcileSacctHook:
         assert all("55555" not in c for c in ssh.calls)
 
     def test_refresh_all_not_connected(self, job_log):
-        result = fasrc_jobs.refresh_all_post_mortems(None, job_log=job_log)
+        result = accounting.refresh_all_post_mortems(None, job_log=job_log)
         assert result["ok"] is False and result["updated"] == 0
 
     def test_no_ssh_means_no_sacct_call(self, db, job_log):
@@ -214,7 +215,7 @@ class TestReconcileSacctHook:
                         started_at=1_700_000_000.0)
         job_log.record_submission(JobRecord(jobid="99"))
 
-        changes = fasrc_jobs.reconcile_with_squeue(
+        changes = reconcile.reconcile_with_squeue(
             squeue_rows=[], db=db, job_log=job_log, ssh=None,
         )
 
@@ -232,7 +233,7 @@ class TestReconcileSacctHook:
                         started_at=1_700_000_000.0)
         ssh = _SSHStub()  # any sacct call would 1/unhandled and fail
 
-        changes = fasrc_jobs.reconcile_with_squeue(
+        changes = reconcile.reconcile_with_squeue(
             squeue_rows=[], db=db, job_log=job_log, ssh=ssh,
         )
         assert changes == {}
@@ -247,7 +248,7 @@ class TestReconcileSacctHook:
                         started_at=1_700_000_000.0)
         ssh = _SSHStub()
 
-        fasrc_jobs.reconcile_with_squeue(
+        reconcile.reconcile_with_squeue(
             squeue_rows=[{"jobid": "42", "state": "RUNNING", "time": "10:00"}],
             db=db, job_log=job_log, ssh=ssh,
         )
@@ -275,7 +276,7 @@ class TestSyncPendingOnConnect:
             "squeue ": (0, "", ""),
             "sacct ": (0, _SACCT_DONE, ""),
         })
-        changes = fasrc_jobs.sync_pending_on_connect(
+        changes = reconcile.sync_pending_on_connect(
             ssh, db=db, job_log=job_log,
         )
 
@@ -288,21 +289,21 @@ class TestSyncPendingOnConnect:
         db.insert("1", label="x", params={},
                   script_path="/s", log_path="/o", err_path="/e")
         ssh = _SSHStub({}, connected=False)
-        assert fasrc_jobs.sync_pending_on_connect(
+        assert reconcile.sync_pending_on_connect(
             ssh, db=db, job_log=job_log,
         ) == {}
         # Nothing in the DB changed.
         assert db.get("1")["state"] == "PENDING"
 
     def test_no_op_when_ssh_is_none(self, db, job_log):
-        assert fasrc_jobs.sync_pending_on_connect(
+        assert reconcile.sync_pending_on_connect(
             None, db=db, job_log=job_log,
         ) == {}
 
     def test_squeue_failure_returns_empty(self, db, job_log):
         """A squeue rc≠0 must not crash startup."""
         ssh = _SSHStub({"squeue ": (1, "", "slurmctld unreachable")})
-        assert fasrc_jobs.sync_pending_on_connect(
+        assert reconcile.sync_pending_on_connect(
             ssh, db=db, job_log=job_log,
         ) == {}
 
@@ -321,7 +322,7 @@ class TestResourcePostMortem:
 
     def test_fetch_resource_summary_folds_events(self):
         ssh = _SSHStub({"cat /remote/job.events": (0, _RES_EVENTS, "")})
-        out = fasrc_jobs.fetch_resource_summary(ssh, "/remote/job.events")
+        out = accounting.fetch_resource_summary(ssh, "/remote/job.events")
         assert out["gpu_util_mean"] == "50.0"   # (40+60)/2
         assert out["gpu_util_peak"] == "60.0"
         assert out["gpu_mem_peak"] == "50.0"
@@ -330,11 +331,11 @@ class TestResourcePostMortem:
 
     def test_summary_empty_without_samples(self):
         ssh = _SSHStub({"cat ": (0, '{"ts":1,"kind":"stage","value":"x"}\n', "")})
-        assert fasrc_jobs.fetch_resource_summary(ssh, "/x.events") == {}
+        assert accounting.fetch_resource_summary(ssh, "/x.events") == {}
 
     def test_summary_empty_when_disconnected(self):
         ssh = _SSHStub({}, connected=False)
-        assert fasrc_jobs.fetch_resource_summary(ssh, "/x.events") == {}
+        assert accounting.fetch_resource_summary(ssh, "/x.events") == {}
 
     def test_refresh_all_records_gpu_util(self, job_log):
         """refresh_all_post_mortems merges the resource summary into the CSV
@@ -346,7 +347,7 @@ class TestResourcePostMortem:
             "sacct ": (0, _SACCT_DONE, ""),
             "cat /remote/job.events": (0, _RES_EVENTS, ""),
         })
-        res = fasrc_jobs.refresh_all_post_mortems(ssh, job_log=job_log)
+        res = accounting.refresh_all_post_mortems(ssh, job_log=job_log)
         assert res["updated"] == 1
         r = job_log.get("555")
         assert r["gpu_util_mean"] == "50.0"
@@ -376,7 +377,7 @@ class TestReconcileUnresolved:
         self._submit(db, job_log, "333", db_state="RUNNING")
         ssh = _SSHStub({"sacct ": (0, _SACCT_CANCELLED, "")})
         seen = []
-        res = fasrc_jobs.refresh_all_post_mortems(
+        res = accounting.refresh_all_post_mortems(
             ssh, job_log=job_log, db=db, scope="unresolved",
             progress=lambda i, n, jid: seen.append((i, n, jid)))
         assert res["ok"] is True
@@ -394,7 +395,7 @@ class TestReconcileUnresolved:
         # Genuinely live → never queried.
         self._submit(db, job_log, "333", db_state="RUNNING", csv_state="RUNNING")
         ssh = _SSHStub({"sacct ": (0, _SACCT_CANCELLED, "")})
-        res = fasrc_jobs.refresh_all_post_mortems(
+        res = accounting.refresh_all_post_mortems(
             ssh, job_log=job_log, db=db, scope="unresolved")
         assert res["total"] == 1 and res["resolved"] == {"12345": "CANCELLED"}
         assert job_log.get("12345")["state"] == "CANCELLED"
@@ -402,14 +403,14 @@ class TestReconcileUnresolved:
         assert all("333" not in c for c in ssh.calls)
 
         job_log.record_post_mortem("12345", {"state": "RUNNING"})
-        res = fasrc_jobs.refresh_all_post_mortems(
+        res = accounting.refresh_all_post_mortems(
             ssh, job_log=job_log, db=db, scope="all")
         assert res["total"] == 1 and res["resolved"] == {"12345": "CANCELLED"}
 
     def test_a_live_sacct_verdict_resolves_nothing(self, db, job_log):
         self._submit(db, job_log, "12345", db_state="DONE", csv_state="RUNNING")
         ssh = _SSHStub({"sacct ": (0, _SACCT_RUNNING, "")})
-        res = fasrc_jobs.refresh_all_post_mortems(
+        res = accounting.refresh_all_post_mortems(
             ssh, job_log=job_log, db=db, scope="unresolved")
         assert res["resolved"] == {}
         assert db.get("12345")["state"] == "DONE"
@@ -417,7 +418,7 @@ class TestReconcileUnresolved:
     def test_unresolved_scope_leaves_row_when_sacct_is_silent(self, db, job_log):
         self._submit(db, job_log, "444", db_state="DONE")
         ssh = _SSHStub({"sacct ": (0, "", "")})
-        res = fasrc_jobs.refresh_all_post_mortems(
+        res = accounting.refresh_all_post_mortems(
             ssh, job_log=job_log, db=db, scope="unresolved")
         assert res["updated"] == 0 and res["resolved"] == {}
         assert db.get("444")["state"] == "DONE"
@@ -426,14 +427,14 @@ class TestReconcileUnresolved:
         # DB says FAILED (authoritative, from squeue) while the CSV row is blank.
         self._submit(db, job_log, "12345", db_state="FAILED")
         ssh = _SSHStub({"sacct ": (0, _SACCT_DONE, "")})
-        fasrc_jobs.refresh_all_post_mortems(
+        accounting.refresh_all_post_mortems(
             ssh, job_log=job_log, db=db, scope="unresolved")
         assert db.get("12345")["state"] == "FAILED"
         assert job_log.get("12345")["state"] == "COMPLETED"
 
     def test_unknown_scope_is_rejected(self, db, job_log):
         with pytest.raises(ValueError):
-            fasrc_jobs.refresh_all_post_mortems(
+            accounting.refresh_all_post_mortems(
                 _SSHStub(), job_log=job_log, db=db, scope="bogus")
 
     def test_cancel_hook_stops_between_jobs(self, db, job_log):
@@ -449,6 +450,6 @@ class TestReconcileUnresolved:
 
         ssh = _SSHStub({"sacct ": (0, "", "")})
         with pytest.raises(Stop):
-            fasrc_jobs.refresh_all_post_mortems(
+            accounting.refresh_all_post_mortems(
                 ssh, job_log=job_log, db=db, scope="unresolved", progress=progress)
         assert sum(1 for c in ssh.calls if c.startswith("sacct ")) == 1

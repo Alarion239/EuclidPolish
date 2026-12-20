@@ -26,7 +26,8 @@ matplotlib.use("Agg")
 
 from flask import Flask, jsonify, redirect, request, send_file
 
-from euclid_polish.web import errors, fasrc_jobs, fasrc_queue
+from euclid_polish.web import errors, fasrc_queue
+from euclid_polish.web.cluster import reconcile
 from euclid_polish.web.fasrc_gate import register_fasrc_gate
 from euclid_polish.web.helpers import provenance_index, sky_atlas, stale_purge
 from euclid_polish.web.jobs import REGISTRY as JOB_REGISTRY
@@ -78,7 +79,7 @@ def _try_startup_ssh_connect() -> str | None:
     # recorded now. Best-effort; failures here are swallowed so the
     # auto-connect message stays clean.
     with contextlib.suppress(Exception):
-        fasrc_jobs.sync_pending_on_connect(session)
+        reconcile.sync_pending_on_connect(session)
     return None
 
 

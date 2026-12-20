@@ -27,7 +27,8 @@ from flask import jsonify, request, send_file
 
 from euclid_polish.config import Config
 from euclid_polish.tng.properties import gather_properties
-from euclid_polish.web import fasrc_config, fasrc_jobs
+from euclid_polish.web import fasrc_config
+from euclid_polish.web.cluster import login_node
 from euclid_polish.web.fasrc_fetcher import _local_path_for, fetch_one_file
 from euclid_polish.web.fasrc_gate import requires_fasrc
 from euclid_polish.web.helpers import tng_explorer
@@ -124,7 +125,7 @@ def _validate_radius_manifest() -> dict:
     props = os.path.join(cfg.data_dir, _CALIBRATION_SUBDIR, "tng_properties.csv")
     manifest = os.path.join(cfg.data_dir, _CALIBRATION_SUBDIR,
                             "tng_radius_manifest.json")
-    rc, out, err = fasrc_jobs.run_remote_python(
+    rc, out, err = login_node.run_remote_python(
         STATE.ssh,
         cfg=cfg,
         argv=[

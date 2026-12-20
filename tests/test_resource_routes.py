@@ -13,6 +13,7 @@ import pytest
 from euclid_polish.observability import JobLog
 from euclid_polish.web import fasrc_jobs, job_config, remote
 from euclid_polish.web.app import create_app
+from euclid_polish.web.cluster import submission
 from euclid_polish.web.fasrc_pipeline import REGISTRY as STEP_REGISTRY
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import resources as resource_routes
@@ -280,7 +281,7 @@ def test_recommend_is_read_only_and_spawns_nothing(client, log, monkeypatch):
     def forbidden(*_a, **_kw):
         raise AssertionError("the advisor must never submit")
 
-    monkeypatch.setattr(fasrc_jobs, "submit_sbatch_script", forbidden)
+    monkeypatch.setattr(submission, "submit_sbatch_script", forbidden)
     before_jobs = [j["job_id"] for j in REGISTRY.list(summary=True)]
     with open(log.csv_path, encoding="utf-8") as handle:
         before_ledger = handle.read()

@@ -8,6 +8,7 @@ import time
 import pytest
 
 from euclid_polish.web import fasrc_jobs
+from euclid_polish.web.cluster import reconcile, squeue, states
 
 
 @pytest.fixture
@@ -41,7 +42,7 @@ def test_reconcile_marks_finished_runs_done(db):
     db.update_state("100", state="RUNNING",
                     started_at=time.time() - 120)
     # Squeue is empty → the row is no longer in the live queue.
-    changes = fasrc_jobs.reconcile_with_squeue([], db=db)
+    changes = reconcile.reconcile_with_squeue([], db=db)
     assert changes == {"100": "DONE"}
     row = db.get("100")
     assert row["state"] == "DONE"
@@ -57,7 +58,7 @@ def test_reconcile_keeps_fresh_pending_job_during_grace(db):
     db.insert("200", label="fresh", params={},
               script_path=".", log_path=".", err_path=".")
     # Still PENDING, no started_at, not in squeue, submitted just now.
-    changes = fasrc_jobs.reconcile_with_squeue([], db=db)
+    changes = reconcile.reconcile_with_squeue([], db=db)
     assert "200" not in changes
     assert db.get("200")["state"] == "PENDING"
 
@@ -70,8 +71,8 @@ def test_reconcile_marks_long_missing_never_started_job_unknown(db):
     # Backdate submitted_at past the grace window.
     with db._conn() as c:
         c.execute("UPDATE fasrc_jobs SET submitted_at = ? WHERE jobid = ?",
-                  (time.time() - fasrc_jobs.SUBMIT_GRACE_S - 10, "201"))
-    changes = fasrc_jobs.reconcile_with_squeue([], db=db)
+                  (time.time() - reconcile.SUBMIT_GRACE_S - 10, "201"))
+    changes = reconcile.reconcile_with_squeue([], db=db)
     assert changes == {"201": "UNKNOWN"}
     row = db.get("201")
     assert row["state"] == "UNKNOWN"
@@ -88,11 +89,11 @@ def test_reconcile_resurrects_speculatively_finalised_running_job(db):
               script_path=".", log_path=".", err_path=".")
     db.update_state("500", state="RUNNING", started_at=time.time() - 60)
     # Transient empty squeue → speculatively finalised DONE.
-    assert fasrc_jobs.reconcile_with_squeue([], db=db) == {"500": "DONE"}
+    assert reconcile.reconcile_with_squeue([], db=db) == {"500": "DONE"}
     assert db.get("500")["state"] == "DONE"
     # squeue shows it alive again → it was finalised in error; resurrect.
     rows = [{"jobid": "500", "state": "RUNNING", "time": "1:00"}]
-    changes = fasrc_jobs.reconcile_with_squeue(rows, db=db)
+    changes = reconcile.reconcile_with_squeue(rows, db=db)
     assert changes == {"500": "RUNNING"}
     row = db.get("500")
     assert row["state"] == "RUNNING"
@@ -106,7 +107,7 @@ def test_reconcile_does_not_resurrect_authoritative_terminal(db):
               script_path=".", log_path=".", err_path=".")
     db.update_state("600", state="FAILED", ended_at=time.time() - 10)
     rows = [{"jobid": "600", "state": "RUNNING", "time": "0:10"}]
-    changes = fasrc_jobs.reconcile_with_squeue(rows, db=db)
+    changes = reconcile.reconcile_with_squeue(rows, db=db)
     assert "600" not in changes
     assert db.get("600")["state"] == "FAILED"
 
@@ -119,7 +120,7 @@ def test_reconcile_leaves_terminal_rows_alone(db):
     db.insert("300", label="done", params={},
               script_path=".", log_path=".", err_path=".")
     db.update_state("300", state="COMPLETED", ended_at=time.time() - 10)
-    changes = fasrc_jobs.reconcile_with_squeue([], db=db)
+    changes = reconcile.reconcile_with_squeue([], db=db)
     assert "300" not in changes
     assert db.get("300")["state"] == "COMPLETED"
 
@@ -132,7 +133,7 @@ def test_reconcile_promotes_pending_to_running_when_in_squeue(db):
     db.insert("400", label="up", params={},
               script_path=".", log_path=".", err_path=".")
     squeue_rows = [{"jobid": "400", "state": "RUNNING", "time": "0:30"}]
-    changes = fasrc_jobs.reconcile_with_squeue(squeue_rows, db=db)
+    changes = reconcile.reconcile_with_squeue(squeue_rows, db=db)
     assert changes == {"400": "RUNNING"}
     row = db.get("400")
     assert row["state"] == "RUNNING"
@@ -147,7 +148,7 @@ def test_reconcile_array_children_keep_parent_running(db):
         {"jobid": "700_1", "state": "RUNNING", "time": "0:30"},
         {"jobid": "700_2", "state": "PENDING", "time": "0:00"},
     ]
-    changes = fasrc_jobs.reconcile_with_squeue(rows, db=db)
+    changes = reconcile.reconcile_with_squeue(rows, db=db)
     assert changes == {"700": "RUNNING"}
     assert db.get("700")["state"] == "RUNNING"
 
@@ -168,7 +169,7 @@ def test_parse_squeue_pipe_separated():
         "1001|euclid-1|RUNNING|01:23:45|12:00:00|1|None|2026-05-12T12:00:00\n"
         "1002|euclid-2|PENDING|0:00|12:00:00|1|Resources|N/A\n"
     )
-    rows = fasrc_jobs.parse_squeue(text)
+    rows = squeue.parse_squeue(text)
     assert len(rows) == 2
     assert rows[0]["jobid"] == "1001"
     assert rows[0]["state"] == "RUNNING"
@@ -179,7 +180,7 @@ def test_parse_squeue_still_handles_tab_separated_paste():
     """Tab-separated input still parses — handy if someone pastes the
     output of an older squeue call."""
     text = "1001\teuclid-1\tRUNNING\t01:23:45\t12:00:00\t1\tNone\t2026-05-12T12:00:00\n"
-    rows = fasrc_jobs.parse_squeue(text)
+    rows = squeue.parse_squeue(text)
     assert rows[0]["jobid"] == "1001"
     assert rows[0]["state"] == "RUNNING"
 
@@ -187,12 +188,12 @@ def test_parse_squeue_still_handles_tab_separated_paste():
 def test_squeue_fmt_uses_pipes():
     """The format string we hand to ``squeue --format`` must use ``|``
     so the bug we just fixed doesn't regress."""
-    assert "|" in fasrc_jobs.SQUEUE_FMT
-    assert "\\t" not in fasrc_jobs.SQUEUE_FMT
+    assert "|" in squeue.SQUEUE_FMT
+    assert "\\t" not in squeue.SQUEUE_FMT
 
 
 def test_parse_slurm_time_handles_all_three_formats():
-    p = fasrc_jobs.parse_slurm_time
+    p = squeue.parse_slurm_time
     assert p("0:30")        == 30.0
     assert p("1:23")        == 83.0
     assert p("01:23:45")    == 3600 + 23*60 + 45
@@ -250,8 +251,8 @@ def test_compact_row_ships_params_once():
     ("", "", "PENDING", True),
 ])
 def test_display_state_and_unresolved(ledger, db, shown, unresolved):
-    assert fasrc_jobs.display_state(ledger, db) == shown
-    assert fasrc_jobs.is_unresolved(ledger, db) is unresolved
+    assert states.display_state(ledger, db) == shown
+    assert states.is_unresolved(ledger, db) is unresolved
 
 
 def test_compact_row_survives_malformed_params_json():

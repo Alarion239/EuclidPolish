@@ -13,6 +13,7 @@ import pytest
 
 from euclid_polish.web import fasrc_config, fasrc_jobs, remote
 from euclid_polish.web.app import create_app
+from euclid_polish.web.cluster import accounting, reconcile
 
 
 class _LocalEventsSSH:
@@ -54,8 +55,8 @@ def client(tmp_path, monkeypatch):
         ssh_user="t", repo_path="/n/repo", data_dir="/n/scratch/data",
         ckpt_dir="/n/scratch/ckpt/wdsr"))
     # The reconcile and the Jobstats poll are not under test here.
-    monkeypatch.setattr(fasrc_jobs, "reconcile_with_squeue", lambda *_a, **_k: {})
-    monkeypatch.setattr(fasrc_jobs, "fetch_live_jobstats", lambda *_a, **_k: None)
+    monkeypatch.setattr(reconcile, "reconcile_with_squeue", lambda *_a, **_k: {})
+    monkeypatch.setattr(accounting, "fetch_live_jobstats", lambda *_a, **_k: None)
     app = create_app()
     app.config["TESTING"] = True
     return app.test_client()

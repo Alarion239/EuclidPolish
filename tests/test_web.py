@@ -595,7 +595,7 @@ def test_tng_radius_validation_uses_activated_remote_python(monkeypatch):
             '"valid_count": 5700, "reasons": ["stale"]}\n'
         ), "stale"
 
-    monkeypatch.setattr(tng.fasrc_jobs, "run_remote_python", run_remote_python)
+    monkeypatch.setattr(tng.login_node, "run_remote_python", run_remote_python)
     payload = tng._validate_radius_manifest()
 
     assert payload["expected_count"] == 5770

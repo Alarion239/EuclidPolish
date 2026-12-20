@@ -11,7 +11,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from euclid_polish.web import fasrc_config, fasrc_jobs
+from euclid_polish.web import fasrc_config
+from euclid_polish.web.cluster import squeue
 from euclid_polish.web.steps.resources import (
     GPU_TEST_MAX_CPUS_PER_GPU,
     GPU_TEST_MAX_TIME_S,
@@ -81,7 +82,7 @@ class FASRCPipelineStep(ABC):
         partition's 12 h raises ``ValueError``."""
         if resources.partition != GPU_TEST_PARTITION:
             return resources
-        if fasrc_jobs.parse_slurm_time(resources.time_limit) > GPU_TEST_MAX_TIME_S:
+        if squeue.parse_slurm_time(resources.time_limit) > GPU_TEST_MAX_TIME_S:
             raise ValueError(f"{GPU_TEST_PARTITION} allows at most 12:00:00, "
                              f"not {resources.time_limit}")
         resources.n_gpus = max(int(resources.n_gpus),

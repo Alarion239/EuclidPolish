@@ -206,7 +206,7 @@ def radii(tmp_path, monkeypatch):
         calls.append(argv)
         return 0, '{"valid": true, "expected_count": 5770, "valid_count": 5770}\n', ""
 
-    monkeypatch.setattr(tng_routes.fasrc_jobs, "run_remote_python", validate)
+    monkeypatch.setattr(tng_routes.login_node, "run_remote_python", validate)
     return calls
 
 

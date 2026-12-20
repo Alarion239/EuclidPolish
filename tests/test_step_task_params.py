@@ -18,6 +18,7 @@ from euclid_polish.observability import JobLog, JobRecord
 from euclid_polish.web import fasrc_jobs, fasrc_queue, job_config
 from euclid_polish.web import remote as web_remote
 from euclid_polish.web.app import create_app
+from euclid_polish.web.cluster import reconcile, submission
 from euclid_polish.web.fasrc_pipeline import REGISTRY, TaskParam, TaskParamError
 from euclid_polish.web.helpers import population_calibration
 from euclid_polish.web.steps import tng, training
@@ -312,7 +313,7 @@ def captured(monkeypatch):
         seen.update(built=built, params=params, step_id=step_id)
         return "4242", {"ok": True, "jobid": "4242", "step_id": step_id}
 
-    monkeypatch.setattr(fasrc_jobs, "submit_sbatch_script", fake_submit)
+    monkeypatch.setattr(submission, "submit_sbatch_script", fake_submit)
     return seen
 
 
@@ -491,7 +492,7 @@ def test_current_submission_lists_every_live_job(client, monkeypatch):
     squeue = ("501|a|RUNNING|0:10|1:00:00|1|holy1|2026-09-26T01:00:00\n"
               "502|b|PENDING|0:00|1:00:00|1|Priority|N/A\n")
     monkeypatch.setattr(web_remote.STATE, "ssh", _Squeue(squeue))
-    monkeypatch.setattr(fasrc_jobs, "reconcile_with_squeue", lambda *_a, **_k: {})
+    monkeypatch.setattr(reconcile, "reconcile_with_squeue", lambda *_a, **_k: {})
 
     body = client.get("/api/fasrc/current-submission").get_json()
 
@@ -517,7 +518,7 @@ def test_current_submission_live_includes_jobs_older_than_the_recent_window(
     fasrc_jobs.DB.insert("900", label="new", params={},
                          script_path=".", log_path=".", err_path=".")
     monkeypatch.setattr(web_remote.STATE, "ssh", _Squeue(""))
-    monkeypatch.setattr(fasrc_jobs, "reconcile_with_squeue", lambda *_a, **_k: {})
+    monkeypatch.setattr(reconcile, "reconcile_with_squeue", lambda *_a, **_k: {})
 
     body = client.get("/api/fasrc/current-submission").get_json()
 

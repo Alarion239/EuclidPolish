@@ -8,6 +8,7 @@ import pytest
 
 from euclid_polish.observability import JobLog, JobRecord
 from euclid_polish.web import fasrc_jobs
+from euclid_polish.web.cluster import accounting, reconcile
 
 _READS = ("get", "get_many", "list_all", "history_for_step", "history_by_step")
 
@@ -52,7 +53,7 @@ def test_reconcile_reads_the_ledger_once_for_many_terminal_jobs(db, job_log, mon
                       state=("DONE", "UNKNOWN", "CANCELLED")[i % 3])
     calls = _count_reads(monkeypatch, job_log)
 
-    changes = fasrc_jobs.reconcile_with_squeue([], db=db, job_log=job_log, ssh=None)
+    changes = reconcile.reconcile_with_squeue([], db=db, job_log=job_log, ssh=None)
 
     assert changes == {}
     assert sum(calls.values()) == 1, calls
@@ -63,7 +64,7 @@ def test_no_ledger_read_without_terminal_jobs(db, job_log, monkeypatch):
     db.update_state("42", state="RUNNING", started_at=1_700_000_000.0)
     calls = _count_reads(monkeypatch, job_log)
 
-    fasrc_jobs.reconcile_with_squeue(
+    reconcile.reconcile_with_squeue(
         [{"jobid": "42", "state": "RUNNING", "time": "10:00"}],
         db=db, job_log=job_log, ssh=None)
 
@@ -92,7 +93,7 @@ class _SacctSSH:
 def test_only_blank_ledger_rows_are_retried_in_db_order(db, job_log, monkeypatch):
     """The single ledger read still selects exactly the terminal jobs whose
     ledger state is blank (a filled, missing or live row is left alone)."""
-    monkeypatch.setattr(fasrc_jobs, "fetch_jobstats_stats", lambda _ssh, _jobid: None)
+    monkeypatch.setattr(accounting, "fetch_jobstats_stats", lambda _ssh, _jobid: None)
     _terminal_job(db, job_log, "1", ledger_state="")
     _terminal_job(db, job_log, "2", ledger_state="COMPLETED")
     _terminal_job(db, job_log, "3", ledger_state="  ")
@@ -100,7 +101,7 @@ def test_only_blank_ledger_rows_are_retried_in_db_order(db, job_log, monkeypatch
     db.update_state("4", state="DONE", ended_at=1_700_000_100.0)  # no ledger row
     ssh = _SacctSSH()
 
-    fasrc_jobs.reconcile_with_squeue([], db=db, job_log=job_log, ssh=ssh)
+    reconcile.reconcile_with_squeue([], db=db, job_log=job_log, ssh=ssh)
 
     expected = [r["jobid"] for r in db.list_recent(50) if r["jobid"] in {"1", "3"}]
     assert ssh.sacct_jobids == expected

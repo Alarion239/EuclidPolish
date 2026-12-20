@@ -5,7 +5,7 @@ starting on SLURM and dying on a cryptic python ENOENT)."""
 from __future__ import annotations
 
 from euclid_polish.web import fasrc_config
-from euclid_polish.web.fasrc_jobs import submit_sbatch_script
+from euclid_polish.web.cluster.submission import submit_sbatch_script
 from euclid_polish.web.fasrc_pipeline import REGISTRY, StepResources
 
 

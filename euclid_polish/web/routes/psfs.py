@@ -18,8 +18,8 @@ from flask import jsonify
 from euclid_polish.config import Config
 from euclid_polish.web import fasrc_config
 from euclid_polish.web import fasrc_fetcher as _fasrc_fetcher
+from euclid_polish.web.cluster.login_node import conda_activate_snippet
 from euclid_polish.web.fasrc_gate import requires_fasrc
-from euclid_polish.web.fasrc_jobs import _conda_activate_snippet
 from euclid_polish.web.helpers.status import (
     PSF_CLUSTERS_META,
     psf_inventory_payload,
@@ -85,7 +85,7 @@ def _clusters_meta_remote_cmd(cfg) -> str:
         print(f"{len(clusters)} clusters -> {out}")
         """)
     return (
-        _conda_activate_snippet(cfg.conda_env_path)
+        conda_activate_snippet(cfg.conda_env_path)
         + f"\nEP_BANDS={shlex.quote(json.dumps(band_files))}"
         + f" EP_VIS={shlex.quote(Config.BAND_VIS.name)} EP_OUT={shlex.quote(out_remote)}"
         + f" python - <<'PYEOF'\n{py}PYEOF\n"

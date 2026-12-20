@@ -35,6 +35,7 @@ import pytest
 from euclid_polish.config import Config
 from euclid_polish.web import app as app_module
 from euclid_polish.web import fasrc_config, fasrc_jobs, fasrc_queue, job_config
+from euclid_polish.web.cluster import submission
 from euclid_polish.web.fasrc_gate import FASRC_OFFLINE_PAYLOAD
 from euclid_polish.web.helpers import purge_requests
 from euclid_polish.web.remote import STATE
@@ -283,7 +284,7 @@ def test_synthetic_submit_persists_prepared_calibration_identities(
         submitted.update(params)
         return "99999", {"ok": True, "jobid": "99999", "step_id": step_id}
 
-    monkeypatch.setattr(fasrc_jobs, "submit_sbatch_script", capture_submit)
+    monkeypatch.setattr(submission, "submit_sbatch_script", capture_submit)
 
     response = client.post(SYNTH, data=_synth_form(
         n_cpus=4, memory="8G", time_limit="01:00:00"))

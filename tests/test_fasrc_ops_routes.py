@@ -13,6 +13,7 @@ import pytest
 from euclid_polish.observability import JobRecord
 from euclid_polish.web import fasrc_config, fasrc_jobs, fasrc_mirror, fasrc_queue, git_ops, remote
 from euclid_polish.web.app import create_app
+from euclid_polish.web.cluster import accounting
 from euclid_polish.web.jobs import REGISTRY
 
 
@@ -176,7 +177,7 @@ def test_refresh_accounting_runs_as_a_cancellable_job(client, monkeypatch):
             progress(1, 1, "42")
         return {"ok": True, "updated": 1, "total": 1, "scope": scope, "resolved": {"42": "COMPLETED"}}
 
-    monkeypatch.setattr(fasrc_jobs, "refresh_all_post_mortems", fake_refresh)
+    monkeypatch.setattr(accounting, "refresh_all_post_mortems", fake_refresh)
     r = client.post("/api/fasrc/refresh-accounting", data={"scope": "unresolved"})
     assert r.status_code == 200
     job = _wait(r.get_json()["job_id"])
