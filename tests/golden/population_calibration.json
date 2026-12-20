@@ -1,0 +1,1193 @@
+{
+ "environment": {
+  "numba": "0.65.1",
+  "numpy": "2.4.6",
+  "platform": "Darwin-arm64",
+  "scipy": "1.17.1"
+ },
+ "releases": {
+  "dr1": {
+   "queries": {
+    "count": 1094,
+    "first_of_each_kind": [
+     "\n    SELECT source_id, ra, dec, phot_g_mean_mag, phot_bp_mean_mag,\n           phot_rp_mean_mag, phot_g_mean_flux, phot_g_mean_flux_error,\n           phot_bp_mean_flux, phot_bp_mean_flux_error,\n           phot_rp_mean_flux, phot_rp_mean_flux_error,\n           bp_rp, teff_gspphot, ag_gspphot\n    FROM gaiadr3.gaia_source\n    WHERE CONTAINS(\n      POINT('ICRS', ra, dec),\n      CIRCLE('ICRS', 62.0157477, -22.5, 0.35)\n    ) = 1\n      AND phot_g_mean_mag IS NOT NULL\n    ",
+     "\n    SELECT TOP 500\n        mer.object_id, mer.point_like_prob,\n        mer.flux_vis_psf, mer.fluxerr_vis_psf,\n        mer.flux_vis_3fwhm_aper, mer.fluxerr_vis_3fwhm_aper,\n        mer.flux_y_3fwhm_aper, mer.fluxerr_y_3fwhm_aper,\n        mer.flux_j_3fwhm_aper, mer.fluxerr_j_3fwhm_aper,\n        mer.flux_h_3fwhm_aper, mer.fluxerr_h_3fwhm_aper,\n        cls.phz_star_prob\n    FROM euclid_dr1_mer_catalogue_wide_survey AS mer\n    LEFT OUTER JOIN euclid_dr1_phz_classification_wide AS cls\n      ON mer.object_id = cls.object_id\n    WHERE CONTAINS(POINT('ICRS', mer.ra, mer.dec),\n                   CIRCLE('ICRS', 62.0157477, -22.5, 0.35)) = 1\n      AND mer.flux_vis_psf > 36307.80548\n      AND mer.flux_vis_psf <= 57543.99373\n      AND mer.point_like_prob >= 0.9\n      AND mer.point_like_prob <= 1.0\n    ORDER BY mer.object_id\n    ",
+     "\n    SELECT TOP 500\n        mer.object_id, mer.point_like_prob,\n        mer.flux_vis_psf, mer.fluxerr_vis_psf,\n        mer.flux_vis_3fwhm_aper, mer.fluxerr_vis_3fwhm_aper,\n        mer.flux_y_3fwhm_aper, mer.fluxerr_y_3fwhm_aper,\n        mer.flux_j_3fwhm_aper, mer.fluxerr_j_3fwhm_aper,\n        mer.flux_h_3fwhm_aper, mer.fluxerr_h_3fwhm_aper,\n        cls.phz_star_prob\n    FROM dr1.mer_catalogue_wide_survey AS mer\n    LEFT OUTER JOIN dr1.phz_classification_wide AS cls\n      ON mer.object_id = cls.object_id\n    WHERE (\n        CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 62.0157477, -22.5, 0.35)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 80.4124736, -28.5, 0.35)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 33.1254891, -55.5, 0.35)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 52.3066792, -48.5, 0.35)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 88.8403817, -43.0, 0.35)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 254.9787825, 58.0, 0.35)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 52.4639849, -33.5, 0.35)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 22.068966, -56.0, 0.35)) = 1\n      )\n      AND mer.flux_vis_psf > 36307.80548\n      AND mer.flux_vis_psf <= 57543.99373\n      AND mer.point_like_prob >= 0.9\n      AND mer.point_like_prob <= 1.0\n    ORDER BY mer.object_id\n    ",
+     "\n    SELECT\n        COUNT(*) AS classified_rows,\n        SUM(cls.phz_star_prob) AS expected_stars,\n        SUM(cls.phz_star_prob * (1.0 - cls.phz_star_prob))\n            AS classification_variance\n    FROM dr1.mer_catalogue_wide_survey AS mer\n    JOIN dr1.phz_classification_wide AS cls\n      ON mer.object_id = cls.object_id\n    WHERE mer.tile_index IN (102051387, 102043597, 102014725, 102021002, 102026618, 102153697, 102037353, 102014304, 102159782, 102036181, 102161832, 102042941, 102152118, 102022979, 102018222, 102008212, 102011241, 102033856, 102159430, 102008850, 102163557, 102032055, 102158482, 102157848, 102027096, 102011637, 102018224, 102038533, 102041048, 102036763, 102031563, 102010195, 102163380, 102012788, 102015165, 102033203, 102163950, 102021037, 102016824, 102036721, 102162762, 102054076, 102011254, 102012765, 102155202, 102016387, 102013175, 102054086, 102021019, 102023936, 102027101, 102039765, 102035591, 102028173, 102056801, 102035572, 102009844, 102031553, 102159713, 102030982, 102008161, 102049426, 102029857, 102016029, 102036165, 102014367, 102009797, 102035010, 102161602, 102047432, 102152119, 102025497, 102027684, 102158478, 102010884, 102027092, 102018654, 102014343, 102013136, 102026558, 102010569, 102018615, 102014340, 102052075, 102037349, 102013127, 102158789, 102049407, 102020025, 102026091, 102013159, 102015615, 102162572, 102157628, 102159674, 102017316, 102159671, 102154092, 102029869, 102025508, 102035555, 102029856, 102010508, 102009502, 102016450, 102037393, 102020107, 102162937, 102040384, 102022000, 102024964, 102162940, 102024999, 102159381, 102161587, 102047481, 102017731, 102026572, 102164487, 102012363, 102159953, 102014308, 102017322, 102013541, 102026071, 102016839, 102018701, 102018247, 102018188, 102035548, 102020071, 102156853, 102010482, 102161074, 102010179, 102158783, 102017259, 102028164, 102159961, 102160240, 102048768, 102028198, 102015557, 102029254, 102013141, 102162720, 102022989, 102011936, 102019545, 102018251, 102037975, 102158824, 102010890, 102019120, 102017307, 102016009, 102010196, 102029806, 102009457, 102160516, 102022957, 102033847, 102033836, 102030967, 102023521, 102161801, 102016389, 102010529, 102036141, 102033269, 102021032, 102026037, 102011625, 102016004, 102020515, 102014294, 102014323, 102021989, 102024005, 102030953, 102053414, 102018670, 102020102, 102023480, 102030991, 102164101, 102039221, 102159683, 102037401, 102016423, 102037924, 102162959, 102159666, 102013495, 102038574, 102010188, 102036794, 102023493, 102034383, 102161545, 102164270, 102025052, 102013908, 102163548, 102025481, 102018626, 102162715, 102162970, 102035015, 102020552, 102024982, 102049425, 102015578, 102042326, 102023468, 102012382, 102039244, 102035581, 102035009, 102021986, 102014761, 102039192, 102035612, 102008837, 102161850, 102160285, 102010489, 102034381, 102013497, 102161309, 102027636, 102026562, 102020521, 102026005, 102012375, 102017722, 102018669, 102163388, 102163575, 102012372, 102048091, 102162950, 102019581, 102028190, 102016455, 102019086, 102011975, 102034382, 102013149, 102041053, 102007586, 102017287, 102030975, 102012727, 102028170, 102019113, 102015583, 102013571, 102022467, 102011244, 102042295, 102018710, 102040455, 102036728, 102029318, 102037976, 102028736, 102159426, 102016902, 102162348, 102015135, 102012378, 102034990, 102037980, 102010197, 102159968, 102050074, 102163976, 102016473, 102042329, 102041063, 102048770, 102017752, 102032623, 102032086, 102015182, 102022949, 102012362, 102019150, 102009181, 102009180, 102162739, 102016432, 102162751, 102034433, 102035537, 102033857, 102160793, 102009498, 102033800)\n      AND mer.flux_vis_psf > 52480.74602\n      AND mer.flux_vis_psf <= 57543.99373\n      AND mer.point_like_prob >= 0.9\n      AND mer.point_like_prob <= 1.0\n      AND cls.phz_star_prob IS NOT NULL\n      AND cls.phz_star_prob >= 0.0\n      AND cls.phz_star_prob <= 1.0\n    ",
+     "\n    SELECT\n        COUNT(*) AS selected_point_sources,\n        SUM(mer.point_like_prob) AS expected_point_sources,\n        SUM(mer.point_like_prob * (1.0 - mer.point_like_prob))\n            AS point_source_variance\n    FROM dr1.mer_catalogue_wide_survey AS mer\n    WHERE mer.tile_index IN (102051387, 102043597, 102014725, 102021002, 102026618, 102153697, 102037353, 102014304, 102159782, 102036181, 102161832, 102042941, 102152118, 102022979, 102018222, 102008212, 102011241, 102033856, 102159430, 102008850, 102163557, 102032055, 102158482, 102157848, 102027096, 102011637, 102018224, 102038533, 102041048, 102036763, 102031563, 102010195, 102163380, 102012788, 102015165, 102033203, 102163950, 102021037, 102016824, 102036721, 102162762, 102054076, 102011254, 102012765, 102155202, 102016387, 102013175, 102054086, 102021019, 102023936, 102027101, 102039765, 102035591, 102028173, 102056801, 102035572, 102009844, 102031553, 102159713, 102030982, 102008161, 102049426, 102029857, 102016029, 102036165, 102014367, 102009797, 102035010, 102161602, 102047432, 102152119, 102025497, 102027684, 102158478, 102010884, 102027092, 102018654, 102014343, 102013136, 102026558, 102010569, 102018615, 102014340, 102052075, 102037349, 102013127, 102158789, 102049407, 102020025, 102026091, 102013159, 102015615, 102162572, 102157628, 102159674, 102017316, 102159671, 102154092, 102029869, 102025508, 102035555, 102029856, 102010508, 102009502, 102016450, 102037393, 102020107, 102162937, 102040384, 102022000, 102024964, 102162940, 102024999, 102159381, 102161587, 102047481, 102017731, 102026572, 102164487, 102012363, 102159953, 102014308, 102017322, 102013541, 102026071, 102016839, 102018701, 102018247, 102018188, 102035548, 102020071, 102156853, 102010482, 102161074, 102010179, 102158783, 102017259, 102028164, 102159961, 102160240, 102048768, 102028198, 102015557, 102029254, 102013141, 102162720, 102022989, 102011936, 102019545, 102018251, 102037975, 102158824, 102010890, 102019120, 102017307, 102016009, 102010196, 102029806, 102009457, 102160516, 102022957, 102033847, 102033836, 102030967, 102023521, 102161801, 102016389, 102010529, 102036141, 102033269, 102021032, 102026037, 102011625, 102016004, 102020515, 102014294, 102014323, 102021989, 102024005, 102030953, 102053414, 102018670, 102020102, 102023480, 102030991, 102164101, 102039221, 102159683, 102037401, 102016423, 102037924, 102162959, 102159666, 102013495, 102038574, 102010188, 102036794, 102023493, 102034383, 102161545, 102164270, 102025052, 102013908, 102163548, 102025481, 102018626, 102162715, 102162970, 102035015, 102020552, 102024982, 102049425, 102015578, 102042326, 102023468, 102012382, 102039244, 102035581, 102035009, 102021986, 102014761, 102039192, 102035612, 102008837, 102161850, 102160285, 102010489, 102034381, 102013497, 102161309, 102027636, 102026562, 102020521, 102026005, 102012375, 102017722, 102018669, 102163388, 102163575, 102012372, 102048091, 102162950, 102019581, 102028190, 102016455, 102019086, 102011975, 102034382, 102013149, 102041053, 102007586, 102017287, 102030975, 102012727, 102028170, 102019113, 102015583, 102013571, 102022467, 102011244, 102042295, 102018710, 102040455, 102036728, 102029318, 102037976, 102028736, 102159426, 102016902, 102162348, 102015135, 102012378, 102034990, 102037980, 102010197, 102159968, 102050074, 102163976, 102016473, 102042329, 102041063, 102048770, 102017752, 102032623, 102032086, 102015182, 102022949, 102012362, 102019150, 102009181, 102009180, 102162739, 102016432, 102162751, 102034433, 102035537, 102033857, 102160793, 102009498, 102033800)\n      AND mer.flux_vis_psf > 52480.74602\n      AND mer.flux_vis_psf <= 57543.99373\n      AND mer.point_like_prob >= 0.9\n      AND mer.point_like_prob <= 1.0\n    ",
+     "\n    SELECT\n        FLOOR((23.9 - 2.5 * LOG10(mer.flux_vis_2fwhm_aper) - 14) / 0.1) AS magnitude_bin,\n        FLOOR((mer.fwhm - 0.5) / 0.025) AS fwhm_bin,\n        COUNT(*) AS selected_fwhm,\n        SUM(cls.phz_gal_prob) AS expected_fwhm\n    FROM dr1.mer_catalogue_wide_survey AS mer\n    JOIN dr1.phz_classification_wide AS cls\n      ON mer.object_id = cls.object_id\n    JOIN dr1.mer_morphology_wide_survey AS morph\n      ON mer.object_id = morph.object_id\n    WHERE mer.tile_index IN (102051387, 102043597, 102014725, 102021002, 102026618, 102153697, 102037353, 102014304, 102159782, 102036181, 102161832, 102042941, 102152118, 102022979, 102018222, 102008212, 102011241, 102033856, 102159430, 102008850, 102163557, 102032055, 102158482, 102157848, 102027096, 102011637, 102018224, 102038533, 102041048, 102036763, 102031563, 102010195, 102163380, 102012788, 102015165, 102033203, 102163950, 102021037, 102016824, 102036721, 102162762, 102054076, 102011254, 102012765, 102155202, 102016387, 102013175, 102054086, 102021019, 102023936, 102027101, 102039765, 102035591, 102028173, 102056801, 102035572, 102009844, 102031553, 102159713, 102030982, 102008161, 102049426, 102029857, 102016029, 102036165, 102014367, 102009797, 102035010, 102161602, 102047432, 102152119, 102025497, 102027684, 102158478, 102010884, 102027092, 102018654, 102014343, 102013136, 102026558, 102010569, 102018615, 102014340, 102052075, 102037349, 102013127, 102158789, 102049407, 102020025, 102026091, 102013159, 102015615, 102162572, 102157628, 102159674, 102017316, 102159671, 102154092, 102029869, 102025508, 102035555, 102029856, 102010508, 102009502, 102016450, 102037393, 102020107, 102162937, 102040384, 102022000, 102024964, 102162940, 102024999, 102159381, 102161587, 102047481, 102017731, 102026572, 102164487, 102012363, 102159953, 102014308, 102017322, 102013541, 102026071, 102016839, 102018701, 102018247, 102018188, 102035548, 102020071, 102156853, 102010482, 102161074, 102010179, 102158783, 102017259, 102028164, 102159961, 102160240, 102048768, 102028198, 102015557, 102029254, 102013141, 102162720, 102022989, 102011936, 102019545, 102018251, 102037975, 102158824, 102010890, 102019120, 102017307, 102016009, 102010196, 102029806, 102009457, 102160516, 102022957, 102033847, 102033836, 102030967, 102023521, 102161801, 102016389, 102010529, 102036141, 102033269, 102021032, 102026037, 102011625, 102016004, 102020515, 102014294, 102014323, 102021989, 102024005, 102030953, 102053414, 102018670, 102020102, 102023480, 102030991, 102164101, 102039221, 102159683, 102037401, 102016423, 102037924, 102162959, 102159666, 102013495, 102038574, 102010188, 102036794, 102023493, 102034383, 102161545, 102164270, 102025052, 102013908, 102163548, 102025481, 102018626, 102162715, 102162970, 102035015, 102020552, 102024982, 102049425, 102015578, 102042326, 102023468, 102012382, 102039244, 102035581, 102035009, 102021986, 102014761, 102039192, 102035612, 102008837, 102161850, 102160285, 102010489, 102034381, 102013497, 102161309, 102027636, 102026562, 102020521, 102026005, 102012375, 102017722, 102018669, 102163388, 102163575, 102012372, 102048091, 102162950, 102019581, 102028190, 102016455, 102019086, 102011975, 102034382, 102013149, 102041053, 102007586, 102017287, 102030975, 102012727, 102028170, 102019113, 102015583, 102013571, 102022467, 102011244, 102042295, 102018710, 102040455, 102036728, 102029318, 102037976, 102028736, 102159426, 102016902, 102162348, 102015135, 102012378, 102034990, 102037980, 102010197, 102159968, 102050074, 102163976, 102016473, 102042329, 102041063, 102048770, 102017752, 102032623, 102032086, 102015182, 102022949, 102012362, 102019150, 102009181, 102009180, 102162739, 102016432, 102162751, 102034433, 102035537, 102033857, 102160793, 102009498, 102033800)\n      AND mer.flux_vis_2fwhm_aper > 1737.800829\n      AND mer.flux_vis_2fwhm_aper <= 9120.108394\n      AND mer.fwhm >= 0.5\n      AND mer.fwhm < 3\n      \n      AND mer.point_like_flag IS NULL\n      AND mer.vis_det = 1\n      AND mer.flux_vis_sersic > 0\n      AND mer.spurious_flag = 0\n      AND mer.det_quality_flag < 4\n      AND cls.phz_gal_prob IS NOT NULL\n      AND cls.phz_gal_prob >= 0.5\n      AND cls.phz_gal_prob <= 1.0\n      AND morph.sersic_visnir_flags IN (0, 64, 128, 192, 1024, 1088, 1152, 1216, 2048, 2112, 2176, 2240, 3072, 3136, 3200, 3264)\n      AND morph.sersic_sersic_vis_axis_ratio > 0.05\n      AND morph.sersic_sersic_vis_axis_ratio < 1.0\n      AND morph.sersic_sersic_vis_index > 0.302\n      AND morph.sersic_sersic_vis_index < 5.45\n      AND morph.sersic_sersic_vis_radius\n          < 0.2 * mer.semimajor_axis\n      AND (morph.sersic_sersic_vis_radius * SQRT(morph.sersic_sersic_vis_axis_ratio)) >= 0.03\n      AND (morph.sersic_sersic_vis_radius * SQRT(morph.sersic_sersic_vis_axis_ratio)) < 10\n    \n    GROUP BY magnitude_bin, fwhm_bin\n    ",
+     "\n    SELECT\n        FLOOR((23.9 - 2.5 * LOG10(mer.flux_vis_2fwhm_aper) - 14) / 0.1) AS magnitude_bin,\n        FLOOR((LOG10((morph.sersic_sersic_vis_radius * SQRT(morph.sersic_sersic_vis_axis_ratio))) - (-1.522878745)) / 0.08409595818) AS radius_bin,\n        COUNT(*) AS selected_radii,\n        SUM(cls.phz_gal_prob) AS expected_radii\n    FROM dr1.mer_catalogue_wide_survey AS mer\n    JOIN dr1.phz_classification_wide AS cls\n      ON mer.object_id = cls.object_id\n    JOIN dr1.mer_morphology_wide_survey AS morph\n      ON mer.object_id = morph.object_id\n    WHERE mer.tile_index IN (102051387, 102043597, 102014725, 102021002, 102026618, 102153697, 102037353, 102014304, 102159782, 102036181, 102161832, 102042941, 102152118, 102022979, 102018222, 102008212, 102011241, 102033856, 102159430, 102008850, 102163557, 102032055, 102158482, 102157848, 102027096, 102011637, 102018224, 102038533, 102041048, 102036763, 102031563, 102010195, 102163380, 102012788, 102015165, 102033203, 102163950, 102021037, 102016824, 102036721, 102162762, 102054076, 102011254, 102012765, 102155202, 102016387, 102013175, 102054086, 102021019, 102023936, 102027101, 102039765, 102035591, 102028173, 102056801, 102035572, 102009844, 102031553, 102159713, 102030982, 102008161, 102049426, 102029857, 102016029, 102036165, 102014367, 102009797, 102035010, 102161602, 102047432, 102152119, 102025497, 102027684, 102158478, 102010884, 102027092, 102018654, 102014343, 102013136, 102026558, 102010569, 102018615, 102014340, 102052075, 102037349, 102013127, 102158789, 102049407, 102020025, 102026091, 102013159, 102015615, 102162572, 102157628, 102159674, 102017316, 102159671, 102154092, 102029869, 102025508, 102035555, 102029856, 102010508, 102009502, 102016450, 102037393, 102020107, 102162937, 102040384, 102022000, 102024964, 102162940, 102024999, 102159381, 102161587, 102047481, 102017731, 102026572, 102164487, 102012363, 102159953, 102014308, 102017322, 102013541, 102026071, 102016839, 102018701, 102018247, 102018188, 102035548, 102020071, 102156853, 102010482, 102161074, 102010179, 102158783, 102017259, 102028164, 102159961, 102160240, 102048768, 102028198, 102015557, 102029254, 102013141, 102162720, 102022989, 102011936, 102019545, 102018251, 102037975, 102158824, 102010890, 102019120, 102017307, 102016009, 102010196, 102029806, 102009457, 102160516, 102022957, 102033847, 102033836, 102030967, 102023521, 102161801, 102016389, 102010529, 102036141, 102033269, 102021032, 102026037, 102011625, 102016004, 102020515, 102014294, 102014323, 102021989, 102024005, 102030953, 102053414, 102018670, 102020102, 102023480, 102030991, 102164101, 102039221, 102159683, 102037401, 102016423, 102037924, 102162959, 102159666, 102013495, 102038574, 102010188, 102036794, 102023493, 102034383, 102161545, 102164270, 102025052, 102013908, 102163548, 102025481, 102018626, 102162715, 102162970, 102035015, 102020552, 102024982, 102049425, 102015578, 102042326, 102023468, 102012382, 102039244, 102035581, 102035009, 102021986, 102014761, 102039192, 102035612, 102008837, 102161850, 102160285, 102010489, 102034381, 102013497, 102161309, 102027636, 102026562, 102020521, 102026005, 102012375, 102017722, 102018669, 102163388, 102163575, 102012372, 102048091, 102162950, 102019581, 102028190, 102016455, 102019086, 102011975, 102034382, 102013149, 102041053, 102007586, 102017287, 102030975, 102012727, 102028170, 102019113, 102015583, 102013571, 102022467, 102011244, 102042295, 102018710, 102040455, 102036728, 102029318, 102037976, 102028736, 102159426, 102016902, 102162348, 102015135, 102012378, 102034990, 102037980, 102010197, 102159968, 102050074, 102163976, 102016473, 102042329, 102041063, 102048770, 102017752, 102032623, 102032086, 102015182, 102022949, 102012362, 102019150, 102009181, 102009180, 102162739, 102016432, 102162751, 102034433, 102035537, 102033857, 102160793, 102009498, 102033800)\n      AND mer.flux_vis_2fwhm_aper > 363.0780548\n      AND mer.flux_vis_2fwhm_aper <= 9120.108394\n      \n      AND mer.point_like_flag IS NULL\n      AND mer.vis_det = 1\n      AND mer.flux_vis_sersic > 0\n      AND mer.spurious_flag = 0\n      AND mer.det_quality_flag < 4\n      AND cls.phz_gal_prob IS NOT NULL\n      AND cls.phz_gal_prob >= 0.5\n      AND cls.phz_gal_prob <= 1.0\n      AND morph.sersic_visnir_flags IN (0, 64, 128, 192, 1024, 1088, 1152, 1216, 2048, 2112, 2176, 2240, 3072, 3136, 3200, 3264)\n      AND morph.sersic_sersic_vis_axis_ratio > 0.05\n      AND morph.sersic_sersic_vis_axis_ratio < 1.0\n      AND morph.sersic_sersic_vis_index > 0.302\n      AND morph.sersic_sersic_vis_index < 5.45\n      AND morph.sersic_sersic_vis_radius\n          < 0.2 * mer.semimajor_axis\n      AND (morph.sersic_sersic_vis_radius * SQRT(morph.sersic_sersic_vis_axis_ratio)) >= 0.03\n      AND (morph.sersic_sersic_vis_radius * SQRT(morph.sersic_sersic_vis_axis_ratio)) < 10\n    \n    GROUP BY magnitude_bin, radius_bin\n    ",
+     "\n    SELECT\n        COUNT(*) AS selected_galaxies,\n        SUM(cls.phz_gal_prob) AS expected_galaxies,\n        SUM(cls.phz_gal_prob * (1.0 - cls.phz_gal_prob))\n            AS classification_variance\n    FROM dr1.mer_catalogue_wide_survey AS mer\n    JOIN dr1.phz_classification_wide AS cls\n      ON mer.object_id = cls.object_id\n    WHERE mer.tile_index IN (102051387, 102043597, 102014725, 102021002, 102026618, 102153697, 102037353, 102014304, 102159782, 102036181, 102161832, 102042941, 102152118, 102022979, 102018222, 102008212, 102011241, 102033856, 102159430, 102008850, 102163557, 102032055, 102158482, 102157848, 102027096, 102011637, 102018224, 102038533, 102041048, 102036763, 102031563, 102010195, 102163380, 102012788, 102015165, 102033203, 102163950, 102021037, 102016824, 102036721, 102162762, 102054076, 102011254, 102012765, 102155202, 102016387, 102013175, 102054086, 102021019, 102023936, 102027101, 102039765, 102035591, 102028173, 102056801, 102035572, 102009844, 102031553, 102159713, 102030982, 102008161, 102049426, 102029857, 102016029, 102036165, 102014367, 102009797, 102035010, 102161602, 102047432, 102152119, 102025497, 102027684, 102158478, 102010884, 102027092, 102018654, 102014343, 102013136, 102026558, 102010569, 102018615, 102014340, 102052075, 102037349, 102013127, 102158789, 102049407, 102020025, 102026091, 102013159, 102015615, 102162572, 102157628, 102159674, 102017316, 102159671, 102154092, 102029869, 102025508, 102035555, 102029856, 102010508, 102009502, 102016450, 102037393, 102020107, 102162937, 102040384, 102022000, 102024964, 102162940, 102024999, 102159381, 102161587, 102047481, 102017731, 102026572, 102164487, 102012363, 102159953, 102014308, 102017322, 102013541, 102026071, 102016839, 102018701, 102018247, 102018188, 102035548, 102020071, 102156853, 102010482, 102161074, 102010179, 102158783, 102017259, 102028164, 102159961, 102160240, 102048768, 102028198, 102015557, 102029254, 102013141, 102162720, 102022989, 102011936, 102019545, 102018251, 102037975, 102158824, 102010890, 102019120, 102017307, 102016009, 102010196, 102029806, 102009457, 102160516, 102022957, 102033847, 102033836, 102030967, 102023521, 102161801, 102016389, 102010529, 102036141, 102033269, 102021032, 102026037, 102011625, 102016004, 102020515, 102014294, 102014323, 102021989, 102024005, 102030953, 102053414, 102018670, 102020102, 102023480, 102030991, 102164101, 102039221, 102159683, 102037401, 102016423, 102037924, 102162959, 102159666, 102013495, 102038574, 102010188, 102036794, 102023493, 102034383, 102161545, 102164270, 102025052, 102013908, 102163548, 102025481, 102018626, 102162715, 102162970, 102035015, 102020552, 102024982, 102049425, 102015578, 102042326, 102023468, 102012382, 102039244, 102035581, 102035009, 102021986, 102014761, 102039192, 102035612, 102008837, 102161850, 102160285, 102010489, 102034381, 102013497, 102161309, 102027636, 102026562, 102020521, 102026005, 102012375, 102017722, 102018669, 102163388, 102163575, 102012372, 102048091, 102162950, 102019581, 102028190, 102016455, 102019086, 102011975, 102034382, 102013149, 102041053, 102007586, 102017287, 102030975, 102012727, 102028170, 102019113, 102015583, 102013571, 102022467, 102011244, 102042295, 102018710, 102040455, 102036728, 102029318, 102037976, 102028736, 102159426, 102016902, 102162348, 102015135, 102012378, 102034990, 102037980, 102010197, 102159968, 102050074, 102163976, 102016473, 102042329, 102041063, 102048770, 102017752, 102032623, 102032086, 102015182, 102022949, 102012362, 102019150, 102009181, 102009180, 102162739, 102016432, 102162751, 102034433, 102035537, 102033857, 102160793, 102009498, 102033800)\n      AND mer.flux_vis_1fwhm_aper > 8317.637711\n      AND mer.flux_vis_1fwhm_aper <= 9120.108394\n      AND mer.point_like_flag IS NULL\n      AND cls.phz_gal_prob IS NOT NULL\n      AND cls.phz_gal_prob >= 0.5\n      AND cls.phz_gal_prob <= 1.0\n    ",
+     "SELECT TOP 50000 mer.object_id, phys.phys_param_flags AS phz_phys_flags, phys.quality_flag AS phz_phys_quality_flag, phys.phz_pp_median_redshift, phys.phz_pp_68_redshift, phys.phz_pp_median_stellarmass, phys.phz_pp_68_stellarmass, phys.phz_pp_median_sfr, phys.phz_pp_68_sfr, phys.phz_pp_median_sfhage, phys.phz_pp_68_sfhage, phys.phz_pp_median_mu, phys.phz_pp_68_mu, phys.phz_pp_median_mv, phys.phz_pp_68_mv, phys.phz_pp_median_mj, phys.phz_pp_68_mj, phys.phz_pp_median_mvis, phys.phz_pp_68_mvis FROM dr1.mer_catalogue_wide_survey AS mer JOIN dr1.phz_physical_parameters_wide AS phys ON mer.object_id = phys.object_id WHERE CONTAINS(\n        POINT('ICRS', mer.right_ascension, mer.declination),\n        CIRCLE('ICRS', 260.0, 64.0, 0.08333333333)\n    ) = 1\n      AND mer.det_quality_flag = 0\n      AND mer.flag_vis = 0\n      AND (mer.spurious_flag IS NULL OR mer.spurious_flag = 0)\n      AND mer.flux_vis_psf IS NOT NULL\n      AND mer.flux_vis_psf > 0\n     ORDER BY mer.object_id",
+     "SELECT TOP 50000 mer.object_id, pz.phz_pdf, pz.phz_median, pz.phz_mode_1, pz.phz_mode_1_area, pz.phz_mode_2, pz.phz_mode_2_area, pz.phz_flags FROM dr1.mer_catalogue_wide_survey AS mer JOIN dr1.phz_photo_z_wide AS pz ON mer.object_id = pz.object_id WHERE CONTAINS(\n        POINT('ICRS', mer.right_ascension, mer.declination),\n        CIRCLE('ICRS', 260.0, 64.0, 0.08333333333)\n    ) = 1\n      AND mer.det_quality_flag = 0\n      AND mer.flag_vis = 0\n      AND (mer.spurious_flag IS NULL OR mer.spurious_flag = 0)\n      AND mer.flux_vis_psf IS NOT NULL\n      AND mer.flux_vis_psf > 0\n     ORDER BY mer.object_id",
+     "SELECT TOP 50000 mer.object_id, cls.phz_star_prob, cls.phz_gal_prob, cls.phz_qso_prob, cls.phz_classification FROM dr1.mer_catalogue_wide_survey AS mer JOIN dr1.phz_classification_wide AS cls ON mer.object_id = cls.object_id WHERE CONTAINS(\n        POINT('ICRS', mer.right_ascension, mer.declination),\n        CIRCLE('ICRS', 260.0, 64.0, 0.08333333333)\n    ) = 1\n      AND mer.det_quality_flag = 0\n      AND mer.flag_vis = 0\n      AND (mer.spurious_flag IS NULL OR mer.spurious_flag = 0)\n      AND mer.flux_vis_psf IS NOT NULL\n      AND mer.flux_vis_psf > 0\n     ORDER BY mer.object_id",
+     "SELECT TOP 50000 mer.object_id, morph.concentration AS morph_concentration, morph.concentration_err AS morph_concentration_err, morph.asymmetry AS morph_asymmetry, morph.asymmetry_err AS morph_asymmetry_err, morph.smoothness AS morph_smoothness, morph.smoothness_err AS morph_smoothness_err, morph.gini AS morph_gini, morph.gini_err AS morph_gini_err, morph.moment_20 AS morph_moment_20, morph.moment_20_err AS morph_moment_20_err, morph.sersic_visnir_reduced_chi2 AS morph_sersic_visnir_reduced_chi2, morph.sersic_visnir_flags AS morph_sersic_visnir_flags, morph.sersic_sersic_vis_radius AS morph_sersic_vis_radius_arcsec, morph.sersic_sersic_vis_radius_err AS morph_sersic_vis_radius_err_arcsec, morph.sersic_sersic_vis_axis_ratio AS morph_sersic_vis_axis_ratio, morph.sersic_sersic_vis_axis_ratio_err AS morph_sersic_vis_axis_ratio_err, morph.sersic_sersic_vis_index AS morph_sersic_vis_index, morph.sersic_sersic_vis_index_err AS morph_sersic_vis_index_err, morph.sersic_sersic_nir_radius AS morph_sersic_nir_radius_arcsec, morph.sersic_sersic_nir_radius_err AS morph_sersic_nir_radius_err_arcsec, morph.sersic_sersic_nir_axis_ratio AS morph_sersic_nir_axis_ratio, morph.sersic_sersic_nir_axis_ratio_err AS morph_sersic_nir_axis_ratio_err, morph.sersic_sersic_nir_index AS morph_sersic_nir_index, morph.sersic_sersic_nir_index_err AS morph_sersic_nir_index_err, morph.sersic_angle AS morph_sersic_angle_deg, morph.sersic_angle_err AS morph_sersic_angle_err_deg, morph.disk_sersic_reduced_chi2 AS morph_disk_sersic_reduced_chi2, morph.disk_sersic_flags AS morph_disk_sersic_flags, morph.disk_sersic_sersic_radius AS morph_disk_sersic_bulge_radius_arcsec, morph.disk_sersic_sersic_radius_err AS morph_disk_sersic_bulge_radius_err_arcsec, morph.disk_sersic_sersic_axis_ratio AS morph_disk_sersic_bulge_axis_ratio, morph.disk_sersic_sersic_axis_ratio_err AS morph_disk_sersic_bulge_axis_ratio_err, morph.disk_sersic_sersic_index AS morph_disk_sersic_bulge_index, morph.disk_sersic_sersic_index_err AS morph_disk_sersic_bulge_index_err, morph.disk_sersic_disk_radius AS morph_disk_sersic_disk_radius_arcsec, morph.disk_sersic_disk_radius_err AS morph_disk_sersic_disk_radius_err_arcsec, morph.disk_sersic_disk_axis_ratio AS morph_disk_sersic_disk_axis_ratio, morph.disk_sersic_disk_axis_ratio_err AS morph_disk_sersic_disk_axis_ratio_err, morph.disk_sersic_angle AS morph_disk_sersic_angle_deg, morph.disk_sersic_angle_err AS morph_disk_sersic_angle_err_deg FROM dr1.mer_catalogue_wide_survey AS mer JOIN dr1.mer_morphology_wide_survey AS morph ON mer.object_id = morph.object_id WHERE CONTAINS(\n        POINT('ICRS', mer.right_ascension, mer.declination),\n        CIRCLE('ICRS', 260.0, 64.0, 0.08333333333)\n    ) = 1\n      AND mer.det_quality_flag = 0\n      AND mer.flag_vis = 0\n      AND (mer.spurious_flag IS NULL OR mer.spurious_flag = 0)\n      AND mer.flux_vis_psf IS NOT NULL\n      AND mer.flux_vis_psf > 0\n     ORDER BY mer.object_id",
+     "SELECT TOP 50000 mer.object_id, mer.right_ascension, mer.declination, mer.point_like_prob, mer.extended_prob, mer.spurious_prob, mer.blended_prob, mer.segmentation_area, mer.semimajor_axis, mer.ellipticity, mer.kron_radius, mer.fwhm, mer.mu_max, mer.mumax_minus_mag, mer.gal_ebv, mer.gaia_id, mer.gaia_match_quality, mer.flux_vis_psf, mer.fluxerr_vis_psf, mer.flux_vis_1fwhm_aper, mer.fluxerr_vis_1fwhm_aper, mer.flux_vis_2fwhm_aper, mer.fluxerr_vis_2fwhm_aper, mer.flux_vis_3fwhm_aper, mer.fluxerr_vis_3fwhm_aper, mer.flux_vis_4fwhm_aper, mer.fluxerr_vis_4fwhm_aper, mer.flux_y_1fwhm_aper, mer.fluxerr_y_1fwhm_aper, mer.flux_y_2fwhm_aper, mer.fluxerr_y_2fwhm_aper, mer.flux_y_3fwhm_aper, mer.fluxerr_y_3fwhm_aper, mer.flux_y_4fwhm_aper, mer.fluxerr_y_4fwhm_aper, mer.flux_j_1fwhm_aper, mer.fluxerr_j_1fwhm_aper, mer.flux_j_2fwhm_aper, mer.fluxerr_j_2fwhm_aper, mer.flux_j_3fwhm_aper, mer.fluxerr_j_3fwhm_aper, mer.flux_j_4fwhm_aper, mer.fluxerr_j_4fwhm_aper, mer.flux_h_1fwhm_aper, mer.fluxerr_h_1fwhm_aper, mer.flux_h_2fwhm_aper, mer.fluxerr_h_2fwhm_aper, mer.flux_h_3fwhm_aper, mer.fluxerr_h_3fwhm_aper, mer.flux_h_4fwhm_aper, mer.fluxerr_h_4fwhm_aper, mer.flux_detection_total, mer.fluxerr_detection_total, mer.flux_vis_sersic, mer.fluxerr_vis_sersic, mer.vis_det, mer.det_quality_flag, mer.flag_vis AS flag_vis, mer.point_like_flag AS point_like_flag, mer.extended_flag AS extended_flag, mer.spurious_flag AS spurious_flag, mer.deblended_flag AS deblended_flag, mer.flux_segmentation AS flux_segmentation_uJy, mer.fluxerr_segmentation AS fluxerr_segmentation_uJy, mer.flux_y_sersic AS flux_y_sersic_uJy, mer.fluxerr_y_sersic AS fluxerr_y_sersic_uJy, mer.flux_j_sersic AS flux_j_sersic_uJy, mer.fluxerr_j_sersic AS fluxerr_j_sersic_uJy, mer.flux_h_sersic AS flux_h_sersic_uJy, mer.fluxerr_h_sersic AS fluxerr_h_sersic_uJy, mer.semimajor_axis_err AS semimajor_axis_err, mer.position_angle AS position_angle_deg, mer.position_angle_err AS position_angle_err_deg, mer.ellipticity_err AS ellipticity_err, mer.kron_radius_err AS kron_radius_err, mer.gal_ebv_err AS gal_ebv_err FROM dr1.mer_catalogue_wide_survey AS mer WHERE CONTAINS(\n        POINT('ICRS', mer.right_ascension, mer.declination),\n        CIRCLE('ICRS', 260.0, 64.0, 0.08333333333)\n    ) = 1\n      AND mer.det_quality_flag = 0\n      AND mer.flag_vis = 0\n      AND (mer.spurious_flag IS NULL OR mer.spurious_flag = 0)\n      AND mer.flux_vis_psf IS NOT NULL\n      AND mer.flux_vis_psf > 0\n     ORDER BY mer.object_id"
+    ],
+    "sha256": "09e3999e3e69ae0ff1e0d209e82f8d2bcfe1f8da2a63e011d3dfc32145a09366"
+   },
+   "sha256": {
+    "/api/galaxy-distributions": "a57cb68a70efc2bf7842136b014f74ffc99b6676eb309ece91083355e0706659",
+    "/api/galaxy-distributions/joint-pair?x=magnitude&y=log_radius": "92c4927d43197d565fa44546d4cb9a0a7b8ca0ca133974d5389afc50bc9cc22d",
+    "/api/galaxy-distributions?include_training=1": "29ddfb26ad7b5481f9f9e933f8b9705b9d5038552d6ee7a8654c84f258da9de0",
+    "/api/population-comparison": "59d1eeaba61638043c37846c44a7bcb1a49968522bf37281f67c93cee9cdbca2",
+    "/api/star-distribution": "385488f992d81e89f5e7b9a837e41ff76caad3df33afa4be9f47bd7884edb6af",
+    "/api/star-distribution?include_training=1": "af1eeea91932e2e3e278ebfc0bae11110f3009ab18a62e28e228539a5823a843",
+    "census": "345af2858b27388307e5441f8dca4d142b352c5e9739594b1cdde8178955b150",
+    "empty page": "09ec77b5cdd87418f884d7b7ab8c4678fb46e0cb260474c26810c3ad08869b01",
+    "file calibrations/euclid_galaxy_population_candidate.json": "c5a9b36c8f4eb875c270f1a4f9abddcb22a3c08d7a891d2121c1da01ef6c4b64",
+    "file calibrations/joint_galaxy_population_active.json": "899d5240cba83f3fb6d500b00aaa4e6bf43def6ab7c69aefa5e7428ae197404c",
+    "file calibrations/star_population_active.json": "d7760f5415d43dca44996e2635a3c5ffba3c887ead11bbe668782608073cd940",
+    "file calibrations/star_population_candidate.json": "e1fd76e78c0cd6c18e1ed8877e6ceaaa156185359bfbc35957c63fa194a446e1",
+    "file euclid_population.csv": "83dadd5c083b01577756fbadd593136aa1a8a237908ed34a3684143fc38f4c40",
+    "file euclid_population_meta.json": "3c3d0a53b7ab969e7ee9cdd7aec95bdb50144e0badf3bd9fd3a3c6c82dd44119",
+    "file euclid_population_phz_pdf.npz": "c6e9ebb81ca3ba2a148a2735161fe0e8c21c3cd9bf4f62d0798d6227f00edf3a",
+    "file gaia_population.csv": "b799b3eb824597591494aff6f4fafeb6706eeabc4732f1730956b63fa7aff254",
+    "file gaia_population.meta.json": "4cbe35ef4c0c452381ba81afd7ca9df423710b424810f1a3be95b6782ce181df",
+    "file galaxy_distributions.json": "242b2809216fa2e24832588abcd7d529038644f1576e05bb7deb4b665fbd3522",
+    "file galaxy_joint_pairs.json": "48d896073eb9f933f0e1b1efc78cd643337546a68b3a91ec5f7013ac22cb6b8a",
+    "file q1_galaxy_aperture_counts.json": "7f0ad2b55c4b906a4179555555cb4e0fdb81d21471cdc37086b56f9d6cedc042",
+    "file q1_galaxy_aperture_fit.json": "88cd21b01ffef89fddb9914cb775446ff9ac4dd9018d4c59eb8de1007cf6c597",
+    "file q1_galaxy_sersic_radius_statistics.json": "1e238e2f5d704d17f6d19a14d149d80a9775e26b62cb0995f7cdd9f4511d4c5d",
+    "file q1_phz_star_counts.json": "9d40e524a86a426a9371bfecbcd9ed3930259586c83282762393bae01324e5e8",
+    "file q1_stellar_color_sample.csv": "df910efefc124021cd695655652ac411ffbabf82e29781270319668e80f0a014",
+    "file q1_stellar_color_sample.meta.json": "7f079f1be0202dd12e767a9e3a0b643a450d57f83e9a8253620ec0570a05e69d",
+    "file star_distribution.json": "00d3c3ef26754ba649ae5f5a203c3f084247df8cc2a1c102897a60c759e37d56",
+    "file star_distribution_with_training.json": "e53d31a6bc9dd81584707d7d2ee378f385e77ec004a500e8db57a02affc0ee80",
+    "galaxy activation": "07487399443e53695a85e6a095200d05d08bf7910838bfa04655c8df4c9af87a",
+    "galaxy fit": "3dc5ed11011e1d46ac14d1540e446a48e7740579ea60963c98e38ec3ccf908c0",
+    "galaxy queries": "722eb8f80675ca4f71e5ea5a5150e5ae44754cee22cb32eaa33200bc8dd3cafe",
+    "galaxy-distribution-plate pixels": "1290f2a9a39253183b12574aaa3d80eb3fa1cfdeea9d1069102111a934cd3ef2",
+    "population-atlas pixels": "7b51ebc405470d3c3d33266d43440b2848bcf195b0777369d14be80fe61f8876",
+    "star activation": "d7760f5415d43dca44996e2635a3c5ffba3c887ead11bbe668782608073cd940",
+    "star fit": "7e8b69299f48420fbbd06c46a5a2c9e762860629f360d4a8f1be09a856a92a1a",
+    "star queries": "c34803b7cb5de518e7d13b57189c6a02c1d8e71d88ff44b652764cb16254f9df",
+    "star-population-calibration pixels": "c75643c0110fa0dd1348a290bb48efbb22925ceb4c3d3e8a8c84a56edcd7fc1a"
+   },
+   "summary": {
+    "/api/galaxy-distributions": {
+     "absolute_sum": 46151920.0,
+     "keys": [
+      "payload",
+      "status"
+     ],
+     "numbers": 139194,
+     "sum": 46112900.0
+    },
+    "/api/galaxy-distributions/joint-pair?x=magnitude&y=log_radius": {
+     "absolute_sum": 400.0,
+     "keys": [
+      "payload",
+      "status"
+     ],
+     "numbers": 1,
+     "sum": 400.0
+    },
+    "/api/galaxy-distributions?include_training=1": {
+     "absolute_sum": 46152010.0,
+     "keys": [
+      "payload",
+      "status"
+     ],
+     "numbers": 139194,
+     "sum": 46112990.0
+    },
+    "/api/population-comparison": {
+     "absolute_sum": 468.6384,
+     "keys": [
+      "payload",
+      "status"
+     ],
+     "numbers": 19,
+     "sum": 468.6384
+    },
+    "/api/star-distribution": {
+     "absolute_sum": 10120490.0,
+     "keys": [
+      "payload",
+      "status"
+     ],
+     "numbers": 9420,
+     "sum": 10116350.0
+    },
+    "/api/star-distribution?include_training=1": {
+     "absolute_sum": 10120500.0,
+     "keys": [
+      "payload",
+      "status"
+     ],
+     "numbers": 9420,
+     "sum": 10116360.0
+    },
+    "census": {
+     "absolute_sum": 1051.0,
+     "keys": [
+      "catalog_version",
+      "cone_count",
+      "rows"
+     ],
+     "numbers": 3,
+     "sum": 1051.0
+    },
+    "empty page": {
+     "absolute_sum": 298.0384,
+     "keys": [
+      "authenticated",
+      "availability",
+      "calibration",
+      "corner",
+      "joint_maps",
+      "parameters",
+      "q1_counts",
+      "q1_radius",
+      "sources",
+      "stale",
+      "training_included",
+      "training_variant_available",
+      "version"
+     ],
+     "numbers": 21,
+     "sum": 293.2384
+    },
+    "file calibrations/euclid_galaxy_population_candidate.json": {
+     "absolute_sum": 20525180.0,
+     "keys": [
+      "active",
+      "aperture_fwhm_distribution",
+      "color_sfr_model",
+      "fingerprint",
+      "fitted_magnitude_law",
+      "generation",
+      "kind",
+      "magnitude_law",
+      "magnitude_plot",
+      "plots",
+      "provenance",
+      "radius_law",
+      "valid",
+      "validated",
+      "version"
+     ],
+     "numbers": 17614,
+     "sum": 20524880.0
+    },
+    "file calibrations/joint_galaxy_population_active.json": {
+     "absolute_sum": 20525180.0,
+     "keys": [
+      "active",
+      "aperture_fwhm_distribution",
+      "color_sfr_model",
+      "fingerprint",
+      "fitted_magnitude_law",
+      "generation",
+      "kind",
+      "magnitude_law",
+      "magnitude_plot",
+      "plots",
+      "provenance",
+      "radius_law",
+      "valid",
+      "validated",
+      "version"
+     ],
+     "numbers": 17614,
+     "sum": 20524880.0
+    },
+    "file calibrations/star_population_active.json": {
+     "absolute_sum": 3459896.0,
+     "keys": [
+      "active",
+      "classification_weighting",
+      "color_model",
+      "color_sample_provenance",
+      "coverage",
+      "coverage_notes",
+      "diagnostics",
+      "fingerprint",
+      "fingerprint_inputs",
+      "fit",
+      "kind",
+      "population",
+      "population_provenance",
+      "posterior_predictive",
+      "quality_gates",
+      "valid",
+      "version",
+      "warnings"
+     ],
+     "numbers": 3005,
+     "sum": 3458701.0
+    },
+    "file calibrations/star_population_candidate.json": {
+     "absolute_sum": 3459896.0,
+     "keys": [
+      "classification_weighting",
+      "color_model",
+      "color_sample_provenance",
+      "coverage",
+      "coverage_notes",
+      "diagnostics",
+      "fingerprint",
+      "fingerprint_inputs",
+      "fit",
+      "kind",
+      "population",
+      "population_provenance",
+      "posterior_predictive",
+      "quality_gates",
+      "valid",
+      "version",
+      "warnings"
+     ],
+     "numbers": 3005,
+     "sum": 3458701.0
+    },
+    "file euclid_population.csv": {
+     "numbers": 0
+    },
+    "file euclid_population_meta.json": {
+     "absolute_sum": 8444.969,
+     "keys": [
+      "area_arcmin2",
+      "catalog_version",
+      "classification",
+      "classification_note",
+      "cone_count",
+      "cones",
+      "counts",
+      "minimum_center_separation_arcmin",
+      "photometry",
+      "phz_coverage",
+      "phz_pdf_rows",
+      "phz_pdf_sha256",
+      "phz_quality",
+      "probability_coverage",
+      "radius_arcmin",
+      "rows",
+      "selection_method",
+      "selection_seed"
+     ],
+     "numbers": 36,
+     "sum": 8444.969
+    },
+    "file euclid_population_phz_pdf.npz": {
+     "absolute_sum": 124.875,
+     "keys": [
+      "object_id",
+      "probability",
+      "z_edges"
+     ],
+     "numbers": 45,
+     "sum": 124.875
+    },
+    "file gaia_population.csv": {
+     "numbers": 0
+    },
+    "file gaia_population.meta.json": {
+     "absolute_sum": 36509.68,
+     "keys": [
+      "area_arcmin2",
+      "area_deg2",
+      "density_role",
+      "field_count",
+      "fields",
+      "gaia_table",
+      "query_mode",
+      "radius_arcmin",
+      "radius_deg",
+      "random_centres",
+      "release",
+      "role",
+      "rows",
+      "sampling_kind",
+      "sync_maxrec",
+      "tap_provider",
+      "tap_url",
+      "version"
+     ],
+     "numbers": 32,
+     "sum": 35934.68
+    },
+    "file galaxy_distributions.json": {
+     "absolute_sum": 2410693.0,
+     "keys": [
+      "corner",
+      "inputs",
+      "joint_maps",
+      "parameters",
+      "q1_counts",
+      "q1_radius",
+      "sources",
+      "training_variant",
+      "version"
+     ],
+     "numbers": 100519,
+     "sum": 2368685.0
+    },
+    "file galaxy_joint_pairs.json": {
+     "absolute_sum": 335727.9,
+     "keys": [
+      "available",
+      "contour_mass_fractions",
+      "detail",
+      "diagonal",
+      "model_draws",
+      "model_noise",
+      "pairs",
+      "q1_rows",
+      "variables",
+      "vis_range"
+     ],
+     "numbers": 203445,
+     "sum": 270590.7
+    },
+    "file q1_galaxy_aperture_counts.json": {
+     "absolute_sum": 2058833.0,
+     "keys": [
+      "apertures",
+      "bin_width",
+      "bright",
+      "complete",
+      "completed_queries",
+      "count_definition",
+      "edges",
+      "faint",
+      "fields",
+      "fit_ready",
+      "footprint_area_arcmin2",
+      "footprint_area_deg2",
+      "magnitude_system",
+      "phase_count",
+      "phases_completed",
+      "progressive_stride",
+      "query_count",
+      "release",
+      "selection",
+      "selection_version",
+      "stride_bins",
+      "survey",
+      "total_queries",
+      "version"
+     ],
+     "numbers": 5767,
+     "sum": 2058833.0
+    },
+    "file q1_galaxy_aperture_fit.json": {
+     "absolute_sum": 7037.021,
+     "keys": [
+      "apertures",
+      "bin_width",
+      "footprint_area_deg2",
+      "kind",
+      "method",
+      "scope",
+      "source_counts_sha256",
+      "version"
+     ],
+     "numbers": 623,
+     "sum": 7019.594
+    },
+    "file q1_galaxy_sersic_radius_statistics.json": {
+     "absolute_sum": 1908124.0,
+     "keys": [
+      "acquisition",
+      "archive_access",
+      "archive_documentation",
+      "archive_environment",
+      "archive_provider",
+      "bin_width",
+      "bright",
+      "catalogue_radius_unit",
+      "catalogue_tables",
+      "complete",
+      "completed_fwhm_queries",
+      "completed_queries",
+      "completed_radius_queries",
+      "detection_semimajor_axis_unit",
+      "faint",
+      "fields",
+      "footprint_area_arcmin2",
+      "footprint_area_deg2",
+      "fwhm_bins",
+      "fwhm_definition",
+      "fwhm_edges_arcsec",
+      "fwhm_selection",
+      "joint_bins",
+      "kind",
+      "magnitude_bins",
+      "magnitude_edges",
+      "magnitude_fwhm_bins",
+      "progressive_stride",
+      "radius_adql_expression",
+      "radius_bins",
+      "radius_definition",
+      "radius_edges_arcsec",
+      "release",
+      "selection",
+      "selection_references",
+      "selection_version",
+      "stride_bins",
+      "survey",
+      "total_fwhm_queries",
+      "total_queries",
+      "total_radius_queries",
+      "version",
+      "vis_pixel_scale_arcsec"
+     ],
+     "numbers": 23253,
+     "sum": 1908124.0
+    },
+    "file q1_phz_star_counts.json": {
+     "absolute_sum": 2019666.0,
+     "keys": [
+      "bins",
+      "classification_field",
+      "classification_variance",
+      "edges",
+      "expected_point_sources",
+      "expected_stars",
+      "fields",
+      "footprint_area_arcmin2",
+      "footprint_area_deg2",
+      "magnitude_field",
+      "magnitude_system",
+      "point_source_variance",
+      "release",
+      "selected_point_sources",
+      "selection",
+      "survey",
+      "version"
+     ],
+     "numbers": 1569,
+     "sum": 2019666.0
+    },
+    "file q1_stellar_color_sample.csv": {
+     "numbers": 0
+    },
+    "file q1_stellar_color_sample.meta.json": {
+     "absolute_sum": 23712.18,
+     "keys": [
+      "archive",
+      "area_arcmin2",
+      "area_deg2",
+      "catalog_version",
+      "density_role",
+      "field_count",
+      "fields",
+      "magnitude_bracket_width",
+      "radius_arcmin",
+      "radius_deg",
+      "random_centres",
+      "release",
+      "rows",
+      "rows_per_bracket_limit",
+      "sampling_kind",
+      "selection",
+      "version"
+     ],
+     "numbers": 34,
+     "sum": 23137.18
+    },
+    "file star_distribution.json": {
+     "absolute_sum": 1120339.0,
+     "keys": [
+      "calibration_fingerprint",
+      "color_rows_used",
+      "color_sample_rows",
+      "density_comparison",
+      "gaia_sampling",
+      "pointlike_over_0_9",
+      "source_signature",
+      "synthetic_splits",
+      "training_catalog_only",
+      "training_included",
+      "version"
+     ],
+     "numbers": 1756,
+     "sum": 1119741.0
+    },
+    "file star_distribution_with_training.json": {
+     "absolute_sum": 1120351.0,
+     "keys": [
+      "calibration_fingerprint",
+      "color_rows_used",
+      "color_sample_rows",
+      "density_comparison",
+      "gaia_sampling",
+      "pointlike_over_0_9",
+      "source_signature",
+      "synthetic_splits",
+      "training_catalog_only",
+      "training_included",
+      "version"
+     ],
+     "numbers": 1756,
+     "sum": 1119752.0
+    },
+    "galaxy activation": {
+     "absolute_sum": 15.95777,
+     "keys": [
+      "fingerprint",
+      "surface_density_arcmin2",
+      "version"
+     ],
+     "numbers": 2,
+     "sum": 15.95777
+    },
+    "galaxy fit": {
+     "absolute_sum": 41.95777,
+     "keys": [
+      "joint_galaxy_fit",
+      "plots"
+     ],
+     "numbers": 3,
+     "sum": 41.95777
+    },
+    "galaxy queries": {
+     "absolute_sum": 3974037.0,
+     "keys": [
+      "brightness_fit",
+      "galaxy_counts",
+      "galaxy_radius",
+      "joint_galaxy_fit",
+      "plots"
+     ],
+     "numbers": 29646,
+     "sum": 3974019.0
+    },
+    "star activation": {
+     "absolute_sum": 3459896.0,
+     "keys": [
+      "active",
+      "classification_weighting",
+      "color_model",
+      "color_sample_provenance",
+      "coverage",
+      "coverage_notes",
+      "diagnostics",
+      "fingerprint",
+      "fingerprint_inputs",
+      "fit",
+      "kind",
+      "population",
+      "population_provenance",
+      "posterior_predictive",
+      "quality_gates",
+      "valid",
+      "version",
+      "warnings"
+     ],
+     "numbers": 3005,
+     "sum": 3458701.0
+    },
+    "star fit": {
+     "absolute_sum": 5479562.0,
+     "keys": [
+      "fit",
+      "q1_phz_counts"
+     ],
+     "numbers": 4574,
+     "sum": 5478367.0
+    },
+    "star queries": {
+     "absolute_sum": 2079888.0,
+     "keys": [
+      "color_sample",
+      "q1_counts"
+     ],
+     "numbers": 1635,
+     "sum": 2078738.0
+    }
+   }
+  },
+  "q1": {
+   "queries": {
+    "count": 865,
+    "first_of_each_kind": [
+     "\n    SELECT source_id, ra, dec, phot_g_mean_mag, phot_bp_mean_mag,\n           phot_rp_mean_mag, phot_g_mean_flux, phot_g_mean_flux_error,\n           phot_bp_mean_flux, phot_bp_mean_flux_error,\n           phot_rp_mean_flux, phot_rp_mean_flux_error,\n           bp_rp, teff_gspphot, ag_gspphot\n    FROM gaiadr3.gaia_source\n    WHERE CONTAINS(\n      POINT('ICRS', ra, dec),\n      CIRCLE('ICRS', 269.733, 66.018, 0.35)\n    ) = 1\n      AND phot_g_mean_mag IS NOT NULL\n    ",
+     "\n    SELECT TOP 500\n        mer.object_id, mer.point_like_prob,\n        mer.flux_vis_psf, mer.fluxerr_vis_psf,\n        mer.flux_vis_3fwhm_aper, mer.fluxerr_vis_3fwhm_aper,\n        mer.flux_y_3fwhm_aper, mer.fluxerr_y_3fwhm_aper,\n        mer.flux_j_3fwhm_aper, mer.fluxerr_j_3fwhm_aper,\n        mer.flux_h_3fwhm_aper, mer.fluxerr_h_3fwhm_aper,\n        cls.phz_star_prob\n    FROM catalogue.mer_catalogue AS mer\n    LEFT OUTER JOIN catalogue.phz_classification AS cls\n      ON mer.object_id = cls.object_id\n    WHERE (\n        CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 269.733, 66.018, 0.35)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 61.241, -48.423, 0.35)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 52.932, -28.088, 0.35)) = 1\n      )\n      AND mer.flux_vis_psf > 36307.80548\n      AND mer.flux_vis_psf <= 57543.99373\n      AND mer.point_like_prob >= 0.9\n      AND mer.point_like_prob <= 1.0\n    ORDER BY mer.object_id\n    ",
+     "\n    SELECT\n        COUNT(*) AS classified_rows,\n        SUM(cls.phz_star_prob) AS expected_stars,\n        SUM(cls.phz_star_prob * (1.0 - cls.phz_star_prob))\n            AS classification_variance\n    FROM catalogue.mer_catalogue AS mer\n    JOIN catalogue.phz_classification AS cls\n      ON mer.object_id = cls.object_id\n    WHERE (\n        CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 269.733, 66.018, 6.0)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 61.241, -48.423, 6.0)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 52.932, -28.088, 6.0)) = 1\n      )\n      AND mer.flux_vis_psf > 52480.74602\n      AND mer.flux_vis_psf <= 57543.99373\n      AND mer.point_like_prob >= 0.9\n      AND mer.point_like_prob <= 1.0\n      AND cls.phz_star_prob IS NOT NULL\n      AND cls.phz_star_prob >= 0.0\n      AND cls.phz_star_prob <= 1.0\n    ",
+     "\n    SELECT\n        COUNT(*) AS selected_point_sources,\n        SUM(mer.point_like_prob) AS expected_point_sources,\n        SUM(mer.point_like_prob * (1.0 - mer.point_like_prob))\n            AS point_source_variance\n    FROM catalogue.mer_catalogue AS mer\n    WHERE (\n        CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 269.733, 66.018, 6.0)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 61.241, -48.423, 6.0)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 52.932, -28.088, 6.0)) = 1\n      )\n      AND mer.flux_vis_psf > 52480.74602\n      AND mer.flux_vis_psf <= 57543.99373\n      AND mer.point_like_prob >= 0.9\n      AND mer.point_like_prob <= 1.0\n    ",
+     "\n    SELECT\n        FLOOR((23.9 - 2.5 * LOG10(mer.flux_vis_2fwhm_aper) - 14) / 0.1) AS magnitude_bin,\n        FLOOR((mer.fwhm - 0.5) / 0.025) AS fwhm_bin,\n        COUNT(*) AS selected_fwhm,\n        SUM(cls.phz_gal_prob) AS expected_fwhm\n    FROM catalogue.mer_catalogue AS mer\n    JOIN catalogue.phz_classification AS cls\n      ON mer.object_id = cls.object_id\n    JOIN catalogue.mer_morphology AS morph\n      ON mer.object_id = morph.object_id\n    WHERE (\n        CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 269.733, 66.018, 6.0)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 61.241, -48.423, 6.0)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 52.932, -28.088, 6.0)) = 1\n      )\n      AND mer.flux_vis_2fwhm_aper > 1737.800829\n      AND mer.flux_vis_2fwhm_aper <= 9120.108394\n      AND mer.fwhm >= 0.5\n      AND mer.fwhm < 3\n      \n      AND mer.point_like_flag IS NULL\n      AND mer.vis_det = 1\n      AND mer.flux_vis_sersic > 0\n      AND mer.spurious_flag = 0\n      AND mer.det_quality_flag < 4\n      AND cls.phz_gal_prob IS NOT NULL\n      AND cls.phz_gal_prob >= 0.5\n      AND cls.phz_gal_prob <= 1.0\n      AND morph.sersic_visnir_flags = 0\n      AND morph.sersic_sersic_vis_axis_ratio > 0.05\n      AND morph.sersic_sersic_vis_axis_ratio < 1.0\n      AND morph.sersic_sersic_vis_index > 0.302\n      AND morph.sersic_sersic_vis_index < 5.45\n      AND morph.sersic_sersic_vis_radius\n          < 0.2 * mer.semimajor_axis\n      AND (morph.sersic_sersic_vis_radius * SQRT(morph.sersic_sersic_vis_axis_ratio)) >= 0.03\n      AND (morph.sersic_sersic_vis_radius * SQRT(morph.sersic_sersic_vis_axis_ratio)) < 10\n    \n    GROUP BY magnitude_bin, fwhm_bin\n    ",
+     "\n    SELECT\n        FLOOR((23.9 - 2.5 * LOG10(mer.flux_vis_2fwhm_aper) - 14) / 0.1) AS magnitude_bin,\n        FLOOR((LOG10((morph.sersic_sersic_vis_radius * SQRT(morph.sersic_sersic_vis_axis_ratio))) - (-1.522878745)) / 0.08409595818) AS radius_bin,\n        COUNT(*) AS selected_radii,\n        SUM(cls.phz_gal_prob) AS expected_radii\n    FROM catalogue.mer_catalogue AS mer\n    JOIN catalogue.phz_classification AS cls\n      ON mer.object_id = cls.object_id\n    JOIN catalogue.mer_morphology AS morph\n      ON mer.object_id = morph.object_id\n    WHERE (\n        CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 269.733, 66.018, 6.0)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 61.241, -48.423, 6.0)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 52.932, -28.088, 6.0)) = 1\n      )\n      AND mer.flux_vis_2fwhm_aper > 363.0780548\n      AND mer.flux_vis_2fwhm_aper <= 9120.108394\n      \n      AND mer.point_like_flag IS NULL\n      AND mer.vis_det = 1\n      AND mer.flux_vis_sersic > 0\n      AND mer.spurious_flag = 0\n      AND mer.det_quality_flag < 4\n      AND cls.phz_gal_prob IS NOT NULL\n      AND cls.phz_gal_prob >= 0.5\n      AND cls.phz_gal_prob <= 1.0\n      AND morph.sersic_visnir_flags = 0\n      AND morph.sersic_sersic_vis_axis_ratio > 0.05\n      AND morph.sersic_sersic_vis_axis_ratio < 1.0\n      AND morph.sersic_sersic_vis_index > 0.302\n      AND morph.sersic_sersic_vis_index < 5.45\n      AND morph.sersic_sersic_vis_radius\n          < 0.2 * mer.semimajor_axis\n      AND (morph.sersic_sersic_vis_radius * SQRT(morph.sersic_sersic_vis_axis_ratio)) >= 0.03\n      AND (morph.sersic_sersic_vis_radius * SQRT(morph.sersic_sersic_vis_axis_ratio)) < 10\n    \n    GROUP BY magnitude_bin, radius_bin\n    ",
+     "\n    SELECT\n        COUNT(*) AS selected_galaxies,\n        SUM(cls.phz_gal_prob) AS expected_galaxies,\n        SUM(cls.phz_gal_prob * (1.0 - cls.phz_gal_prob))\n            AS classification_variance\n    FROM catalogue.mer_catalogue AS mer\n    JOIN catalogue.phz_classification AS cls\n      ON mer.object_id = cls.object_id\n    WHERE (\n        CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 269.733, 66.018, 6.0)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 61.241, -48.423, 6.0)) = 1\n        OR CONTAINS(POINT('ICRS', mer.right_ascension, mer.declination), CIRCLE('ICRS', 52.932, -28.088, 6.0)) = 1\n      )\n      AND mer.flux_vis_1fwhm_aper > 8317.637711\n      AND mer.flux_vis_1fwhm_aper <= 9120.108394\n      AND mer.point_like_flag IS NULL\n      AND cls.phz_gal_prob IS NOT NULL\n      AND cls.phz_gal_prob >= 0.5\n      AND cls.phz_gal_prob <= 1.0\n    ",
+     "\n    SELECT TOP 50000\n        \n        mer.object_id, mer.right_ascension, mer.declination,\n        mer.point_like_prob, mer.extended_prob,\n        mer.spurious_prob, mer.blended_prob,\n        mer.segmentation_area, mer.semimajor_axis, mer.ellipticity,\n        mer.kron_radius, mer.fwhm, mer.mu_max, mer.mumax_minus_mag,\n        mer.gal_ebv, mer.gaia_id, mer.gaia_match_quality,\n        mer.flux_vis_psf, mer.fluxerr_vis_psf,\n        mer.flux_vis_1fwhm_aper, mer.fluxerr_vis_1fwhm_aper,\n        mer.flux_vis_2fwhm_aper, mer.fluxerr_vis_2fwhm_aper,\n        mer.flux_vis_3fwhm_aper, mer.fluxerr_vis_3fwhm_aper,\n        mer.flux_vis_4fwhm_aper, mer.fluxerr_vis_4fwhm_aper,\n        mer.flux_y_1fwhm_aper, mer.fluxerr_y_1fwhm_aper,\n        mer.flux_y_2fwhm_aper, mer.fluxerr_y_2fwhm_aper,\n        mer.flux_y_3fwhm_aper, mer.fluxerr_y_3fwhm_aper,\n        mer.flux_y_4fwhm_aper, mer.fluxerr_y_4fwhm_aper,\n        mer.flux_j_1fwhm_aper, mer.fluxerr_j_1fwhm_aper,\n        mer.flux_j_2fwhm_aper, mer.fluxerr_j_2fwhm_aper,\n        mer.flux_j_3fwhm_aper, mer.fluxerr_j_3fwhm_aper,\n        mer.flux_j_4fwhm_aper, mer.fluxerr_j_4fwhm_aper,\n        mer.flux_h_1fwhm_aper, mer.fluxerr_h_1fwhm_aper,\n        mer.flux_h_2fwhm_aper, mer.fluxerr_h_2fwhm_aper,\n        mer.flux_h_3fwhm_aper, mer.fluxerr_h_3fwhm_aper,\n        mer.flux_h_4fwhm_aper, mer.fluxerr_h_4fwhm_aper,\n        mer.flux_detection_total, mer.fluxerr_detection_total,\n        mer.flux_vis_sersic, mer.fluxerr_vis_sersic,\n        mer.vis_det, mer.det_quality_flag,\n        mer.flag_vis AS flag_vis,\n        mer.point_like_flag AS point_like_flag,\n        mer.extended_flag AS extended_flag,\n        mer.spurious_flag AS spurious_flag,\n        mer.deblended_flag AS deblended_flag,\n        mer.flux_segmentation AS flux_segmentation_uJy,\n        mer.fluxerr_segmentation AS fluxerr_segmentation_uJy,\n        mer.flux_y_sersic AS flux_y_sersic_uJy,\n        mer.fluxerr_y_sersic AS fluxerr_y_sersic_uJy,\n        mer.flux_j_sersic AS flux_j_sersic_uJy,\n        mer.fluxerr_j_sersic AS fluxerr_j_sersic_uJy,\n        mer.flux_h_sersic AS flux_h_sersic_uJy,\n        mer.fluxerr_h_sersic AS fluxerr_h_sersic_uJy,\n        mer.semimajor_axis_err AS semimajor_axis_err,\n        mer.position_angle AS position_angle_deg,\n        mer.position_angle_err AS position_angle_err_deg,\n        mer.ellipticity_err AS ellipticity_err,\n        mer.kron_radius_err AS kron_radius_err,\n        mer.gal_ebv_err AS gal_ebv_err,\n        morph.concentration AS morph_concentration,\n        morph.concentration_err AS morph_concentration_err,\n        morph.asymmetry AS morph_asymmetry,\n        morph.asymmetry_err AS morph_asymmetry_err,\n        morph.smoothness AS morph_smoothness,\n        morph.smoothness_err AS morph_smoothness_err,\n        morph.gini AS morph_gini,\n        morph.gini_err AS morph_gini_err,\n        morph.moment_20 AS morph_moment_20,\n        morph.moment_20_err AS morph_moment_20_err,\n        morph.sersic_visnir_reduced_chi2 AS morph_sersic_visnir_reduced_chi2,\n        morph.sersic_visnir_flags AS morph_sersic_visnir_flags,\n        morph.sersic_sersic_vis_radius AS morph_sersic_vis_radius_arcsec,\n        morph.sersic_sersic_vis_radius_err AS morph_sersic_vis_radius_err_arcsec,\n        morph.sersic_sersic_vis_axis_ratio AS morph_sersic_vis_axis_ratio,\n        morph.sersic_sersic_vis_axis_ratio_err AS morph_sersic_vis_axis_ratio_err,\n        morph.sersic_sersic_vis_index AS morph_sersic_vis_index,\n        morph.sersic_sersic_vis_index_err AS morph_sersic_vis_index_err,\n        morph.sersic_sersic_nir_radius AS morph_sersic_nir_radius_arcsec,\n        morph.sersic_sersic_nir_radius_err AS morph_sersic_nir_radius_err_arcsec,\n        morph.sersic_sersic_nir_axis_ratio AS morph_sersic_nir_axis_ratio,\n        morph.sersic_sersic_nir_axis_ratio_err AS morph_sersic_nir_axis_ratio_err,\n        morph.sersic_sersic_nir_index AS morph_sersic_nir_index,\n        morph.sersic_sersic_nir_index_err AS morph_sersic_nir_index_err,\n        morph.sersic_angle AS morph_sersic_angle_deg,\n        morph.sersic_angle_err AS morph_sersic_angle_err_deg,\n        morph.disk_sersic_reduced_chi2 AS morph_disk_sersic_reduced_chi2,\n        morph.disk_sersic_flags AS morph_disk_sersic_flags,\n        morph.disk_sersic_sersic_radius AS morph_disk_sersic_bulge_radius_arcsec,\n        morph.disk_sersic_sersic_radius_err AS morph_disk_sersic_bulge_radius_err_arcsec,\n        morph.disk_sersic_sersic_axis_ratio AS morph_disk_sersic_bulge_axis_ratio,\n        morph.disk_sersic_sersic_axis_ratio_err AS morph_disk_sersic_bulge_axis_ratio_err,\n        morph.disk_sersic_sersic_index AS morph_disk_sersic_bulge_index,\n        morph.disk_sersic_sersic_index_err AS morph_disk_sersic_bulge_index_err,\n        morph.disk_sersic_disk_radius AS morph_disk_sersic_disk_radius_arcsec,\n        morph.disk_sersic_disk_radius_err AS morph_disk_sersic_disk_radius_err_arcsec,\n        morph.disk_sersic_disk_axis_ratio AS morph_disk_sersic_disk_axis_ratio,\n        morph.disk_sersic_disk_axis_ratio_err AS morph_disk_sersic_disk_axis_ratio_err,\n        morph.disk_sersic_angle AS morph_disk_sersic_angle_deg,\n        morph.disk_sersic_angle_err AS morph_disk_sersic_angle_err_deg,\n        cls.phz_star_prob, cls.phz_gal_prob, cls.phz_qso_prob,\n        cls.phz_classification,\n        pz.phz_pdf, pz.phz_median, pz.phz_mode_1, pz.phz_mode_1_area,\n        pz.phz_mode_2, pz.phz_mode_2_area, pz.phz_flags,\n        phys.phys_param_flags AS phz_phys_flags,\n        phys.quality_flag AS phz_phys_quality_flag,\n        phys.phz_pp_median_redshift,\n        phys.phz_pp_68_redshift,\n        phys.phz_pp_median_stellarmass,\n        phys.phz_pp_68_stellarmass,\n        phys.phz_pp_median_sfr,\n        phys.phz_pp_68_sfr,\n        phys.phz_pp_median_sfhage,\n        phys.phz_pp_68_sfhage,\n        phys.phz_pp_median_mu,\n        phys.phz_pp_68_mu,\n        phys.phz_pp_median_mv,\n        phys.phz_pp_68_mv,\n        phys.phz_pp_median_mj,\n        phys.phz_pp_68_mj,\n        phys.phz_pp_median_mvis,\n        phys.phz_pp_68_mvis\n    FROM catalogue.mer_catalogue AS mer\n    LEFT OUTER JOIN catalogue.mer_morphology AS morph\n      ON mer.object_id = morph.object_id\n    LEFT OUTER JOIN catalogue.phz_classification AS cls\n      ON mer.object_id = cls.object_id\n    LEFT OUTER JOIN catalogue.phz_photo_z AS pz\n      ON mer.object_id = pz.object_id\n    LEFT OUTER JOIN catalogue.phz_physical_parameters AS phys\n      ON mer.object_id = phys.object_id\n    WHERE CONTAINS(\n        POINT('ICRS', mer.right_ascension, mer.declination),\n        CIRCLE('ICRS', 260.0, 64.0, 0.08333333333)\n    ) = 1\n      AND mer.det_quality_flag = 0\n      AND mer.flag_vis = 0\n      AND (mer.spurious_flag IS NULL OR mer.spurious_flag = 0)\n      AND mer.flux_vis_psf IS NOT NULL\n      AND mer.flux_vis_psf > 0\n    "
+    ],
+    "sha256": "5a6abd65860d8123be24c7becef65b2eabd919036c2e74d124628e21d00befe8"
+   },
+   "sha256": {
+    "/api/galaxy-distributions": "6cc1c0ed8f64fd6f7685b07e4885f266380add3fada9d5d816fadafc6a3bc90e",
+    "/api/galaxy-distributions/joint-pair?x=magnitude&y=log_radius": "92c4927d43197d565fa44546d4cb9a0a7b8ca0ca133974d5389afc50bc9cc22d",
+    "/api/galaxy-distributions?include_training=1": "3310eda40f02db0b0bdab5b559c0f1915b3760152c039827c70c447e66988525",
+    "/api/population-comparison": "59d1eeaba61638043c37846c44a7bcb1a49968522bf37281f67c93cee9cdbca2",
+    "/api/star-distribution": "21770d1a87b597e5ab075c33de7d86214a94055df9ee1612a1eef063bf37b498",
+    "/api/star-distribution?include_training=1": "7c1cb33e81cc71c27a42c14068934691717a248e9d4904e7a89abf46d340a90a",
+    "census": "345af2858b27388307e5441f8dca4d142b352c5e9739594b1cdde8178955b150",
+    "empty page": "09ec77b5cdd87418f884d7b7ab8c4678fb46e0cb260474c26810c3ad08869b01",
+    "file calibrations/euclid_galaxy_population_candidate.json": "cbae3f4ffa297735dfdd675d5c7bef1d04ccc6b4a4862e61dc1d921c0cfe66fa",
+    "file calibrations/joint_galaxy_population_active.json": "537de0a8062eea93805ef98881fd0e1e90628ad28602c98bc5d116c3bb01e855",
+    "file calibrations/star_population_active.json": "fd8789cdfe182b34d2b1f3067b5844daf3bd634a4cb215daaabdf27713ad491a",
+    "file calibrations/star_population_candidate.json": "8876e8f4907a066df3907d3f9b4d8f69b5fdd88b7fadfa7b2687845af5a6896c",
+    "file euclid_population.csv": "699ae8b3e846a98591cb5339a42f581ab7139d72c57d6a55d4a8899bdfc0e241",
+    "file euclid_population_meta.json": "46baa642943d6a6752b5a6eae1ecc8f66043555e03ca7da0ab45a455e2433d8b",
+    "file euclid_population_phz_pdf.npz": "c6e9ebb81ca3ba2a148a2735161fe0e8c21c3cd9bf4f62d0798d6227f00edf3a",
+    "file gaia_population.csv": "2585e67dc4d024f60a82a595bc81831428201a8dd9ede1c3c66d2602819e2700",
+    "file gaia_population.meta.json": "67a0ecaff7cb3c15fac8f173843f43e093bd6fef200d9ed0380620fa368c72a0",
+    "file galaxy_distributions.json": "13d8efce6200a58b46237290d86cc93313dd146f67dc4bb26159bfb89710b754",
+    "file galaxy_joint_pairs.json": "92fe87bf31fd30c37a663c9f78a103ae4cbe44238dc620d873942f38c8e04a14",
+    "file q1_galaxy_aperture_counts.json": "f40e7fd1e8703a8c46f9ecc98d60f233d7cd065255e1583ff3ad83ae8847b593",
+    "file q1_galaxy_aperture_fit.json": "d7e3873478348d722c572a4ff3bd82d8c2ec31010a0edee6bc1d5531c85ccd93",
+    "file q1_galaxy_sersic_radius_statistics.json": "2a11d12fe540cd903facdc391e541991b8f3ff50249b1f8ccff81d35fc673740",
+    "file q1_phz_star_counts.json": "84b1b4472fc70a11d63624e990b811d793acd38e7c12ae05fbaacc04ea38c99a",
+    "file q1_stellar_color_sample.csv": "df910efefc124021cd695655652ac411ffbabf82e29781270319668e80f0a014",
+    "file q1_stellar_color_sample.meta.json": "48da35e787fa3bfcc76363814e122756afd76cf874cc2a23deffd8c9a254d8d1",
+    "file star_distribution.json": "aec92375b6ff441fd0c5e735948f930b58cd75e3298d08f97ea25ebc718e331f",
+    "file star_distribution_with_training.json": "01a66fc86be3738b7b279cf55eab0ae8b1ed3bb6b89d47cb1a22ac32fcbe9669",
+    "galaxy activation": "c2b189ed08cf1773ba90720f45928e692b7487419eede474f6429cf477473b3a",
+    "galaxy fit": "5761440d3e9d23cadd879182693e21d14dacc813e52343a907ef156d47e70be3",
+    "galaxy queries": "5d8134b41b40a1827d5349f8057d32251c38f3ccb2ab1332fbbc9b07a941597f",
+    "galaxy-distribution-plate pixels": "b1f0c55a05c5ca2c5fcd9ac5500f2fa6188eee36a3994b5a57449f288e1af8d2",
+    "population-atlas pixels": "c6c5405a9165f0b395a287527a5f1d795c82a2a259021f5dc3569aa47f15113e",
+    "star activation": "fd8789cdfe182b34d2b1f3067b5844daf3bd634a4cb215daaabdf27713ad491a",
+    "star fit": "505d2f9ba31cc2bceb5f26f4baa138644bf287d813f08da5717ccb4b4f8d4793",
+    "star queries": "8c1868bf90c2e50d9476cbbe9af9ca6c7ff111f62ecfb050f2480265312e4d93",
+    "star-population-calibration pixels": "47bb4e474836f9b30099de01c000691a24d53b8a1736e3a395a8938f87470791"
+   },
+   "summary": {
+    "/api/galaxy-distributions": {
+     "absolute_sum": 46063820.0,
+     "keys": [
+      "payload",
+      "status"
+     ],
+     "numbers": 137888,
+     "sum": 46027360.0
+    },
+    "/api/galaxy-distributions/joint-pair?x=magnitude&y=log_radius": {
+     "absolute_sum": 400.0,
+     "keys": [
+      "payload",
+      "status"
+     ],
+     "numbers": 1,
+     "sum": 400.0
+    },
+    "/api/galaxy-distributions?include_training=1": {
+     "absolute_sum": 46063910.0,
+     "keys": [
+      "payload",
+      "status"
+     ],
+     "numbers": 137888,
+     "sum": 46027450.0
+    },
+    "/api/population-comparison": {
+     "absolute_sum": 468.6384,
+     "keys": [
+      "payload",
+      "status"
+     ],
+     "numbers": 19,
+     "sum": 468.6384
+    },
+    "/api/star-distribution": {
+     "absolute_sum": 9667705.0,
+     "keys": [
+      "payload",
+      "status"
+     ],
+     "numbers": 9315,
+     "sum": 9666522.0
+    },
+    "/api/star-distribution?include_training=1": {
+     "absolute_sum": 9667716.0,
+     "keys": [
+      "payload",
+      "status"
+     ],
+     "numbers": 9315,
+     "sum": 9666533.0
+    },
+    "census": {
+     "absolute_sum": 1051.0,
+     "keys": [
+      "catalog_version",
+      "cone_count",
+      "rows"
+     ],
+     "numbers": 3,
+     "sum": 1051.0
+    },
+    "empty page": {
+     "absolute_sum": 298.0384,
+     "keys": [
+      "authenticated",
+      "availability",
+      "calibration",
+      "corner",
+      "joint_maps",
+      "parameters",
+      "q1_counts",
+      "q1_radius",
+      "sources",
+      "stale",
+      "training_included",
+      "training_variant_available",
+      "version"
+     ],
+     "numbers": 21,
+     "sum": 293.2384
+    },
+    "file calibrations/euclid_galaxy_population_candidate.json": {
+     "absolute_sum": 20525630.0,
+     "keys": [
+      "active",
+      "aperture_fwhm_distribution",
+      "color_sfr_model",
+      "fingerprint",
+      "fitted_magnitude_law",
+      "generation",
+      "kind",
+      "magnitude_law",
+      "magnitude_plot",
+      "plots",
+      "provenance",
+      "radius_law",
+      "valid",
+      "validated",
+      "version"
+     ],
+     "numbers": 17614,
+     "sum": 20525330.0
+    },
+    "file calibrations/joint_galaxy_population_active.json": {
+     "absolute_sum": 20525630.0,
+     "keys": [
+      "active",
+      "aperture_fwhm_distribution",
+      "color_sfr_model",
+      "fingerprint",
+      "fitted_magnitude_law",
+      "generation",
+      "kind",
+      "magnitude_law",
+      "magnitude_plot",
+      "plots",
+      "provenance",
+      "radius_law",
+      "valid",
+      "validated",
+      "version"
+     ],
+     "numbers": 17614,
+     "sum": 20525330.0
+    },
+    "file calibrations/star_population_active.json": {
+     "absolute_sum": 3305488.0,
+     "keys": [
+      "active",
+      "classification_weighting",
+      "color_model",
+      "color_sample_provenance",
+      "coverage",
+      "coverage_notes",
+      "diagnostics",
+      "fingerprint",
+      "fingerprint_inputs",
+      "fit",
+      "kind",
+      "population",
+      "population_provenance",
+      "posterior_predictive",
+      "quality_gates",
+      "valid",
+      "version",
+      "warnings"
+     ],
+     "numbers": 2975,
+     "sum": 3305138.0
+    },
+    "file calibrations/star_population_candidate.json": {
+     "absolute_sum": 3305488.0,
+     "keys": [
+      "classification_weighting",
+      "color_model",
+      "color_sample_provenance",
+      "coverage",
+      "coverage_notes",
+      "diagnostics",
+      "fingerprint",
+      "fingerprint_inputs",
+      "fit",
+      "kind",
+      "population",
+      "population_provenance",
+      "posterior_predictive",
+      "quality_gates",
+      "valid",
+      "version",
+      "warnings"
+     ],
+     "numbers": 2975,
+     "sum": 3305138.0
+    },
+    "file euclid_population.csv": {
+     "numbers": 0
+    },
+    "file euclid_population_meta.json": {
+     "absolute_sum": 8424.469,
+     "keys": [
+      "area_arcmin2",
+      "catalog_version",
+      "classification",
+      "classification_note",
+      "cone_count",
+      "cones",
+      "counts",
+      "minimum_center_separation_arcmin",
+      "photometry",
+      "phz_coverage",
+      "phz_pdf_rows",
+      "phz_pdf_sha256",
+      "phz_quality",
+      "probability_coverage",
+      "radius_arcmin",
+      "rows",
+      "selection_method",
+      "selection_seed"
+     ],
+     "numbers": 36,
+     "sum": 8424.469
+    },
+    "file euclid_population_phz_pdf.npz": {
+     "absolute_sum": 124.875,
+     "keys": [
+      "object_id",
+      "probability",
+      "z_edges"
+     ],
+     "numbers": 45,
+     "sum": 124.875
+    },
+    "file gaia_population.csv": {
+     "numbers": 0
+    },
+    "file gaia_population.meta.json": {
+     "absolute_sum": 20110.27,
+     "keys": [
+      "area_arcmin2",
+      "area_deg2",
+      "density_role",
+      "field_count",
+      "fields",
+      "gaia_table",
+      "query_mode",
+      "radius_arcmin",
+      "radius_deg",
+      "random_centres",
+      "release",
+      "role",
+      "rows",
+      "sampling_kind",
+      "sync_maxrec",
+      "tap_provider",
+      "tap_url",
+      "version"
+     ],
+     "numbers": 17,
+     "sum": 19957.24
+    },
+    "file galaxy_distributions.json": {
+     "absolute_sum": 2407452.0,
+     "keys": [
+      "corner",
+      "inputs",
+      "joint_maps",
+      "parameters",
+      "q1_counts",
+      "q1_radius",
+      "sources",
+      "training_variant",
+      "version"
+     ],
+     "numbers": 99213,
+     "sum": 2368009.0
+    },
+    "file galaxy_joint_pairs.json": {
+     "absolute_sum": 330919.4,
+     "keys": [
+      "available",
+      "contour_mass_fractions",
+      "detail",
+      "diagonal",
+      "model_draws",
+      "model_noise",
+      "pairs",
+      "q1_rows",
+      "variables",
+      "vis_range"
+     ],
+     "numbers": 200143,
+     "sum": 270452.2
+    },
+    "file q1_galaxy_aperture_counts.json": {
+     "absolute_sum": 2015984.0,
+     "keys": [
+      "apertures",
+      "bin_width",
+      "bright",
+      "complete",
+      "completed_queries",
+      "count_definition",
+      "edges",
+      "faint",
+      "fields",
+      "fit_ready",
+      "footprint_area_arcmin2",
+      "footprint_area_deg2",
+      "magnitude_system",
+      "phase_count",
+      "phases_completed",
+      "progressive_stride",
+      "query_count",
+      "release",
+      "selection",
+      "selection_version",
+      "stride_bins",
+      "survey",
+      "total_queries",
+      "version"
+     ],
+     "numbers": 5767,
+     "sum": 2015984.0
+    },
+    "file q1_galaxy_aperture_fit.json": {
+     "absolute_sum": 7048.347,
+     "keys": [
+      "apertures",
+      "bin_width",
+      "footprint_area_deg2",
+      "kind",
+      "method",
+      "scope",
+      "source_counts_sha256",
+      "version"
+     ],
+     "numbers": 623,
+     "sum": 7031.07
+    },
+    "file q1_galaxy_sersic_radius_statistics.json": {
+     "absolute_sum": 1865273.0,
+     "keys": [
+      "acquisition",
+      "archive_access",
+      "archive_documentation",
+      "archive_environment",
+      "archive_provider",
+      "bin_width",
+      "bright",
+      "catalogue_radius_unit",
+      "catalogue_tables",
+      "complete",
+      "completed_fwhm_queries",
+      "completed_queries",
+      "completed_radius_queries",
+      "detection_semimajor_axis_unit",
+      "faint",
+      "fields",
+      "footprint_area_arcmin2",
+      "footprint_area_deg2",
+      "fwhm_bins",
+      "fwhm_definition",
+      "fwhm_edges_arcsec",
+      "fwhm_selection",
+      "joint_bins",
+      "kind",
+      "magnitude_bins",
+      "magnitude_edges",
+      "magnitude_fwhm_bins",
+      "progressive_stride",
+      "radius_adql_expression",
+      "radius_bins",
+      "radius_definition",
+      "radius_edges_arcsec",
+      "release",
+      "selection",
+      "selection_references",
+      "selection_version",
+      "stride_bins",
+      "survey",
+      "total_fwhm_queries",
+      "total_queries",
+      "total_radius_queries",
+      "version",
+      "vis_pixel_scale_arcsec"
+     ],
+     "numbers": 23253,
+     "sum": 1865273.0
+    },
+    "file q1_phz_star_counts.json": {
+     "absolute_sum": 1976818.0,
+     "keys": [
+      "bins",
+      "classification_field",
+      "classification_variance",
+      "edges",
+      "expected_point_sources",
+      "expected_stars",
+      "fields",
+      "footprint_area_arcmin2",
+      "footprint_area_deg2",
+      "magnitude_field",
+      "magnitude_system",
+      "point_source_variance",
+      "release",
+      "selected_point_sources",
+      "selection",
+      "survey",
+      "version"
+     ],
+     "numbers": 1569,
+     "sum": 1976818.0
+    },
+    "file q1_stellar_color_sample.csv": {
+     "numbers": 0
+    },
+    "file q1_stellar_color_sample.meta.json": {
+     "absolute_sum": 11812.77,
+     "keys": [
+      "archive",
+      "area_arcmin2",
+      "area_deg2",
+      "catalog_version",
+      "density_role",
+      "field_count",
+      "fields",
+      "magnitude_bracket_width",
+      "radius_arcmin",
+      "radius_deg",
+      "random_centres",
+      "release",
+      "rows",
+      "rows_per_bracket_limit",
+      "sampling_kind",
+      "selection",
+      "version"
+     ],
+     "numbers": 19,
+     "sum": 11659.74
+    },
+    "file star_distribution.json": {
+     "absolute_sum": 1047519.0,
+     "keys": [
+      "calibration_fingerprint",
+      "color_rows_used",
+      "color_sample_rows",
+      "density_comparison",
+      "gaia_sampling",
+      "pointlike_over_0_9",
+      "source_signature",
+      "synthetic_splits",
+      "training_catalog_only",
+      "training_included",
+      "version"
+     ],
+     "numbers": 1741,
+     "sum": 1047343.0
+    },
+    "file star_distribution_with_training.json": {
+     "absolute_sum": 1047530.0,
+     "keys": [
+      "calibration_fingerprint",
+      "color_rows_used",
+      "color_sample_rows",
+      "density_comparison",
+      "gaia_sampling",
+      "pointlike_over_0_9",
+      "source_signature",
+      "synthetic_splits",
+      "training_catalog_only",
+      "training_included",
+      "version"
+     ],
+     "numbers": 1741,
+     "sum": 1047354.0
+    },
+    "galaxy activation": {
+     "absolute_sum": 16.1384,
+     "keys": [
+      "fingerprint",
+      "surface_density_arcmin2",
+      "version"
+     ],
+     "numbers": 2,
+     "sum": 16.1384
+    },
+    "galaxy fit": {
+     "absolute_sum": 42.1384,
+     "keys": [
+      "joint_galaxy_fit",
+      "plots"
+     ],
+     "numbers": 3,
+     "sum": 42.1384
+    },
+    "galaxy queries": {
+     "absolute_sum": 3888348.0,
+     "keys": [
+      "brightness_fit",
+      "galaxy_counts",
+      "galaxy_radius",
+      "joint_galaxy_fit",
+      "plots"
+     ],
+     "numbers": 29646,
+     "sum": 3888331.0
+    },
+    "star activation": {
+     "absolute_sum": 3305488.0,
+     "keys": [
+      "active",
+      "classification_weighting",
+      "color_model",
+      "color_sample_provenance",
+      "coverage",
+      "coverage_notes",
+      "diagnostics",
+      "fingerprint",
+      "fingerprint_inputs",
+      "fit",
+      "kind",
+      "population",
+      "population_provenance",
+      "posterior_predictive",
+      "quality_gates",
+      "valid",
+      "version",
+      "warnings"
+     ],
+     "numbers": 2975,
+     "sum": 3305138.0
+    },
+    "star fit": {
+     "absolute_sum": 5282306.0,
+     "keys": [
+      "fit",
+      "q1_phz_counts"
+     ],
+     "numbers": 4544,
+     "sum": 5281956.0
+    },
+    "star queries": {
+     "absolute_sum": 2008741.0,
+     "keys": [
+      "color_sample",
+      "q1_counts"
+     ],
+     "numbers": 1605,
+     "sum": 2008435.0
+    }
+   }
+  }
+ }
+}
