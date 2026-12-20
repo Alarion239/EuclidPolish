@@ -14,174 +14,21 @@ from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import archive_manifest
 from euclid_polish.web import remote
 from euclid_polish.web.app import create_app
+from euclid_polish.web.helpers import comparison_inputs, synthetic_census
 from euclid_polish.web.helpers import population_comparison as comparison
+from euclid_polish.web.helpers.comparison_inputs import comparison_input_state
 from euclid_polish.web.helpers.population_comparison import (
-    CATALOG_VERSION,
     VERSION,
     _archive_fields,
-    _cluster_bootstrap_indices,
     _comparison_cache_state,
-    _comparison_input_state,
-    _field_payload,
-    _FieldAccumulator,
-    _finite,
-    _grouped_scalar_interval,
-    _normalise_field,
+    availability,
+    refresh_population_comparison,
+)
+from euclid_polish.web.helpers.synthetic_census import (
     _parameter_payload,
     _read_synthetic_sources,
-    _scale_similarity,
-    availability,
-    query_euclid_population,
-    refresh_population_comparison,
-    select_star_cone_centers,
 )
 from euclid_polish.web.routes import population_comparison as routes
-
-
-def test_population_field_payload_is_json_safe_and_keeps_four_bands():
-    rng = np.random.default_rng(17)
-    synthetic = _FieldAccumulator()
-    real = _FieldAccumulator()
-    for _ in range(3):
-        base = rng.normal(100.0, 8.0, (256, 256, 4)).astype(np.float32)
-        base[0, 0, :] = 0.0
-        synthetic.add(base)
-        real.add(base * 1.2 + rng.normal(0, 0.5, base.shape))
-
-    payload = _field_payload(synthetic, real)
-
-    json.dumps(payload)
-    assert payload["bands"] == ["VIS", "Y_E", "J_E", "H_E"]
-    assert set(payload["histograms"]) == set(payload["bands"])
-    assert len(payload["power"]["VIS"]["k"]) == 24
-    similarity = payload["scale_similarity"]["VIS"]
-    assert len(similarity["log_shape_ratio"]["median"]) == 24
-    assert 0 <= similarity["overlap"]["median"] <= 1
-    assert similarity["overlap"]["p16"] <= similarity["overlap"]["p84"]
-    assert similarity["variance_ratio"]["median"] > 0
-    vis_range = payload["histograms"]["VIS"]["range"]
-    assert vis_range[0] == min(
-        float(np.min(samples)) for samples in synthetic.samples[0] + real.samples[0]
-    )
-    assert vis_range[1] == max(
-        float(np.max(samples)) for samples in synthetic.samples[0] + real.samples[0]
-    )
-    assert np.isclose(sum(payload["histograms"]["VIS"]["synthetic"]), 1.0)
-    assert np.isclose(sum(payload["histograms"]["VIS"]["real"]), 1.0)
-    assert payload["histograms"]["VIS"]["y_label"] == (
-        "fraction of sampled pixels / bin"
-    )
-    assert payload["quantiles"]["VIS"]["q"][0] == 0.1
-    assert payload["quantiles"]["VIS"]["q"][-1] == 99.9
-    assert len(payload["relations"]["mean_std"]["VIS"]["synthetic"]["x"]) == 3
-    assert len(payload["relations"]["median_robust_std"]["VIS"]["real"]["y"]) == 3
-    assert len(payload["band_correlation"]["pairs"]) == 6
-    assert payload["sampling"]["synthetic_independent_parents"] == 3
-    assert payload["sampling"]["real_independent_parents"] == 3
-    assert payload["power"]["VIS"]["real"]["independent_parents"] == 3
-    assert "median_ci" in payload["power"]["VIS"]["real"]
-    assert "median_ci" in payload["band_correlation"]["real"]
-    assert "median_ci" in payload["summary"]["real"]["VIS"]["robust_std"]
-    assert set(payload["summary"]["synthetic"]["VIS"]) >= {
-        "mean", "median", "std", "robust_std", "zero_fraction",
-        "negative_fraction",
-    }
-    zero_bin = payload["histograms"]["VIS"]["zero_bin"]
-    assert zero_bin is not None
-    centers = payload["histograms"]["VIS"]["x"]
-    width = centers[1] - centers[0]
-    assert centers[zero_bin] - width / 2 <= 0 <= centers[zero_bin] + width / 2
-
-
-def test_star_cone_centers_are_seeded_random_and_non_overlapping(tmp_path):
-    stars = tmp_path / "stars.csv"
-    stars.write_text(
-        "id,ra,dec,magnitude\n"
-        "a,0.0,0.0,18\n"
-        "b,0.1,0.0,19\n"
-        "c,10.0,0.0,20\n"
-        "d,20.0,0.0,21\n"
-        "e,30.0,0.0,22\n"
-        "f,40.0,0.0,23\n"
-    )
-
-    first = select_star_cone_centers(
-        count=4, radius_arcmin=10.0, stars_csv=stars, seed=17,
-    )
-    replay = select_star_cone_centers(
-        count=4, radius_arcmin=10.0, stars_csv=stars, seed=17,
-    )
-
-    assert first == replay
-    assert len({row["star_id"] for row in first}) == 4
-    assert not {"a", "b"}.issubset({row["star_id"] for row in first})
-
-
-def test_scale_similarity_ignores_unrelated_fourier_phase():
-    rng = np.random.default_rng(21)
-    synthetic = _FieldAccumulator()
-    real = _FieldAccumulator()
-    for index in range(4):
-        base = rng.normal(0.0, 1.0, (256, 256, 4)).astype(np.float32)
-        synthetic.add(base)
-        real.add(np.roll(base, shift=(17 + index, 29 - index), axis=(0, 1)))
-
-    payload = _field_payload(synthetic, real)
-
-    for band in payload["bands"]:
-        similarity = payload["scale_similarity"][band]
-        assert similarity["overlap"]["median"] > 0.99
-        ratio = np.asarray([
-            np.nan if value is None else value
-            for value in similarity["log_shape_ratio"]["median"]
-        ])
-        assert np.nanmedian(np.abs(ratio)) < 0.03
-        assert similarity["variance_ratio"]["median"] == pytest.approx(
-            1.0, rel=0.02
-        )
-
-
-def test_scale_similarity_bootstraps_parent_clusters_not_cutouts():
-    k = np.geomspace(0.1, 1.0, 6)
-    synthetic = [
-        np.asarray([1, 2, 3, 4, 5, 6], dtype=float),
-        np.asarray([2, 3, 4, 5, 6, 7], dtype=float),
-    ]
-    parent_one = np.asarray([3, 4, 6, 8, 10, 12], dtype=float)
-    parent_two = np.asarray([1, 3, 5, 7, 9, 11], dtype=float)
-    payload = _scale_similarity(
-        synthetic,
-        [parent_one, parent_one * 1.1, parent_two, parent_two * 0.9],
-        k,
-        seed=37,
-        synthetic_parents=["s0", "s1"],
-        real_parents=["p0", "p0", "p1", "p1"],
-    )
-    selected = _cluster_bootstrap_indices(
-        ["p0", "p0", "p1", "p1"], np.random.default_rng(37),
-    )
-    counts = np.bincount(selected, minlength=4)
-
-    assert counts[0] == counts[1]
-    assert counts[2] == counts[3]
-    assert payload["bootstrap"] == {
-        "draws": 256,
-        "unit": "parent cluster",
-        "synthetic_parents": 2,
-        "real_parents": 2,
-    }
-
-
-def test_field_interval_keeps_empirical_spread_and_clusters_median_ci():
-    values = [0.0, 10.0, 20.0, 30.0]
-    interval = _grouped_scalar_interval(
-        values, ["p0", "p0", "p1", "p1"], seed=19,
-    )
-
-    assert interval["median"] == pytest.approx(np.median(values))
-    assert interval["p16"] == pytest.approx(np.percentile(values, 16))
-    assert interval["p84"] == pytest.approx(np.percentile(values, 84))
-    assert set(interval["median_ci"]) == {"p16", "p84"}
 
 
 def test_comparison_fingerprint_changes_when_equal_count_input_bytes_change(
@@ -196,15 +43,15 @@ def test_comparison_fingerprint_changes_when_equal_count_input_bytes_change(
         del include_training
         return [record], [source]
 
-    monkeypatch.setattr(comparison, "_synthetic_paths", paths)
+    monkeypatch.setattr(comparison_inputs, "synthetic_paths", paths)
     archive = {
         "ready": True,
         "collection_fingerprint": "a" * 64,
         "manifest_fingerprint": "m" * 64,
     }
-    before = _comparison_input_state(archive)
+    before = comparison_input_state(archive)
     record.write_bytes(b"other")
-    after = _comparison_input_state(archive)
+    after = comparison_input_state(archive)
 
     assert before["synthetic"]["records"][0]["size_bytes"] == (
         after["synthetic"]["records"][0]["size_bytes"]
@@ -242,12 +89,12 @@ def test_availability_exposes_multipoint_readiness_and_exact_fingerprint(
     source.write_text("field_index,type\n0,galaxy\n")
     monkeypatch.setattr(
         comparison,
-        "_synthetic_paths",
+        "synthetic_paths",
         lambda **_kwargs: ([record], [source]),
     )
     monkeypatch.setattr(
         comparison,
-        "_archive_collection_state",
+        "archive_collection_state",
         lambda: {
             "available": True,
             "valid": True,
@@ -281,13 +128,6 @@ def test_availability_exposes_multipoint_readiness_and_exact_fingerprint(
     assert state["comparison_cache"]["fresh"] is False
 
 
-def test_population_field_normalisation_accepts_fits_plane_order():
-    cube = np.arange(4 * 256 * 256, dtype=np.float32).reshape(4, 256, 256)
-    normalized = _normalise_field(cube)
-    assert normalized.shape == (255, 255, 4)
-    np.testing.assert_array_equal(normalized[..., 2], cube[2, :255, :255])
-
-
 def test_archive_fields_keep_their_parent_and_sample():
     sample = archive_manifest.ArchiveField(
         sample_id=12, source_sample_id=3, parent_id="archive-parent-3", field="EDF-N", ra=17.2, dec=66.1,
@@ -313,12 +153,12 @@ def test_build_requires_ready_multipoint_archive_without_legacy_fallback(
     record.write_bytes(b"")
     monkeypatch.setattr(
         comparison,
-        "_synthetic_paths",
+        "synthetic_paths",
         lambda **_kwargs: ([record], []),
     )
     monkeypatch.setattr(
         comparison,
-        "_archive_collection_state",
+        "archive_collection_state",
         lambda: {
             "ready": False,
             "reasons": ["archive_fields_manifest.json is missing"],
@@ -358,13 +198,6 @@ def test_population_parameter_payload_plots_every_available_parameter():
     )
 
 
-def test_masked_catalog_values_are_missing_without_warning():
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        assert _finite(np.ma.masked) is None
-    assert not caught
-
-
 def test_population_refresh_preserves_field_statistics(tmp_path, monkeypatch):
     comparison_file = tmp_path / "comparison.json"
     comparison_file.write_text(json.dumps({
@@ -400,10 +233,10 @@ def test_population_refresh_preserves_field_statistics(tmp_path, monkeypatch):
     monkeypatch.setattr(comparison, "comparison_path", lambda: comparison_file)
     monkeypatch.setattr(
         comparison,
-        "_population_variants",
+        "population_variants",
         lambda field_count: (current, with_training),
     )
-    monkeypatch.setattr(comparison, "_comparison_input_state", lambda: refreshed_inputs)
+    monkeypatch.setattr(comparison, "comparison_input_state", lambda: refreshed_inputs)
 
     refreshed = refresh_population_comparison()
     saved = json.loads(comparison_file.read_text())
@@ -429,11 +262,11 @@ def test_synthetic_paths_exclude_training_by_default(tmp_path, monkeypatch):
     ):
         (tmp_path / name).touch()
     monkeypatch.setattr(
-        comparison, "_sky_records_local_dir", lambda: str(tmp_path)
+        comparison_inputs, "_sky_records_local_dir", lambda: str(tmp_path)
     )
 
-    _, current = comparison._synthetic_paths()
-    _, with_training = comparison._synthetic_paths(include_training=True)
+    _, current = comparison_inputs.synthetic_paths()
+    _, with_training = comparison_inputs.synthetic_paths(include_training=True)
 
     assert [path.name for path in current] == [
         "sources_test.csv",
@@ -450,8 +283,8 @@ def test_population_variants_only_switch_the_synthetic_census(monkeypatch):
     current_paths = [Path("sources_test.csv"), Path("sources_validate.csv")]
     all_paths = [*current_paths, Path("sources_train.csv")]
     monkeypatch.setattr(
-        comparison,
-        "_synthetic_paths",
+        synthetic_census,
+        "synthetic_paths",
         lambda *, include_training=False: (
             [],
             all_paths if include_training else current_paths,
@@ -463,8 +296,8 @@ def test_population_variants_only_switch_the_synthetic_census(monkeypatch):
             "synthetic_field_count": len(paths),
         }
 
-    monkeypatch.setattr(comparison, "_population_payload", fake_payload)
-    current, with_training = comparison._population_variants(200)
+    monkeypatch.setattr(synthetic_census, "_population_payload", fake_payload)
+    current, with_training = synthetic_census.population_variants(200)
 
     assert current["synthetic_field_count"] == 2
     assert current["training_included"] is False
@@ -474,383 +307,6 @@ def test_population_variants_only_switch_the_synthetic_census(monkeypatch):
     assert "tng_prior" not in with_training
     assert "calibration_splits" not in current
     assert "calibration_splits" not in with_training
-
-
-def test_euclid_population_query_keeps_classifier_uncertainty_and_photometry(
-    tmp_path, monkeypatch
-):
-    rows = [
-        {
-            "object_id": 1, "right_ascension": 10.0, "declination": 20.0,
-            "point_like_flag": 1, "extended_flag": None,
-            "point_like_prob": 0.99, "extended_prob": 0.01,
-            "flux_vis_psf": 10.0, "fluxerr_vis_psf": 1.0,
-            "flux_vis_1fwhm_aper": 7.0, "fluxerr_vis_1fwhm_aper": 0.5,
-            "flux_vis_2fwhm_aper": 10.0, "fluxerr_vis_2fwhm_aper": 0.7,
-            "flux_vis_3fwhm_aper": 12.0, "flux_y_3fwhm_aper": 10.0,
-            "flux_j_3fwhm_aper": 8.0, "flux_h_3fwhm_aper": 6.0,
-            "flux_vis_4fwhm_aper": 13.0, "fluxerr_vis_4fwhm_aper": 1.0,
-            "flux_detection_total": 14.0, "fluxerr_detection_total": 1.1,
-            "flux_vis_sersic": 14.5, "fluxerr_vis_sersic": 1.2,
-            "vis_det": 1, "det_quality_flag": 0,
-        },
-        {
-            "object_id": 2, "right_ascension": 10.1, "declination": 20.1,
-            "point_like_flag": None, "extended_flag": 1,
-            "point_like_prob": 0.02, "extended_prob": 0.98,
-            "flux_vis_psf": 5.0, "fluxerr_vis_psf": 1.0,
-        },
-        {
-            "object_id": 3, "right_ascension": 10.2, "declination": 20.2,
-            "point_like_flag": None, "extended_flag": None,
-            "point_like_prob": 0.45, "extended_prob": 0.55,
-            "flux_vis_psf": 2.0, "fluxerr_vis_psf": 1.0,
-            "flux_vis_3fwhm_aper": 2.0,
-        },
-    ]
-    captured = {}
-
-    class FakeJob:
-        def get_results(self):
-            return rows
-
-    def launch(query):
-        captured["query"] = query
-        return FakeJob()
-
-    catalog_path = tmp_path / "euclid_population.csv"
-    meta_path = tmp_path / "euclid_population_meta.json"
-    monkeypatch.setattr(comparison.Euclid, "launch_job_async", launch)
-    monkeypatch.setattr(comparison, "euclid_catalog_path", lambda: catalog_path)
-    monkeypatch.setattr(comparison, "euclid_catalog_meta_path", lambda: meta_path)
-
-    meta = query_euclid_population(10.0, 20.0, 1.0)
-
-    assert meta["catalog_version"] == CATALOG_VERSION
-    assert meta["counts"] == {"star": 1, "galaxy": 1, "unknown": 1}
-    assert "point_like_prob" in captured["query"]
-    for multiple in (1, 2, 3, 4):
-        assert f"flux_h_{multiple}fwhm_aper" in captured["query"]
-    written = list(csv.DictReader(catalog_path.open()))
-    assert [row["type"] for row in written] == ["star", "galaxy", "unknown"]
-    assert float(written[0]["vis_y_color"]) != 0
-    assert float(written[0]["flux_vis_1fwhm_aper_uJy"]) == 7.0
-    assert float(written[0]["flux_vis_4fwhm_aper_uJy"]) == 13.0
-    assert float(written[0]["flux_vis_aper_uJy"]) == 12.0
-    assert float(written[0]["flux_detection_total_uJy"]) == 14.0
-    assert float(written[0]["flux_vis_sersic_uJy"]) == 14.5
-
-
-def test_euclid_population_query_retains_curated_mer_and_morphology_schema(
-    tmp_path, monkeypatch,
-):
-    row = {
-        "object_id": 7,
-        "right_ascension": 10.0,
-        "declination": 20.0,
-        "point_like_prob": 0.05,
-        "extended_prob": 0.95,
-        "flux_vis_psf": 5.0,
-        "fluxerr_vis_psf": 0.5,
-        "flux_vis_3fwhm_aper": 5.0,
-        "fluxerr_vis_3fwhm_aper": 0.5,
-    }
-    row.update({
-        key: float(index + 1)
-        for index, key in enumerate(comparison.EUCLID_MER_STUDY_COLUMNS)
-    })
-    row.update({
-        key: float(index + 101)
-        for index, key in enumerate(
-            comparison.EUCLID_MORPHOLOGY_STUDY_COLUMNS
-        )
-    })
-    # Preserve meaningful classifier flags after filling the numeric contract.
-    row.update({
-        "point_like_flag": None,
-        "extended_flag": 1,
-        "spurious_flag": 0,
-        "deblended_flag": 1,
-        "flag_vis": 0,
-    })
-
-    class FakeJob:
-        def get_results(self):
-            return [row]
-
-    queries = []
-    catalog_path = tmp_path / "euclid_population.csv"
-    meta_path = tmp_path / "euclid_population_meta.json"
-    monkeypatch.setattr(
-        comparison.Euclid, "launch_job_async",
-        lambda query: queries.append(query) or FakeJob(),
-    )
-
-    meta = query_euclid_population(
-        10.0, 20.0, 1.0,
-        _catalog_path=catalog_path,
-        _meta_path=meta_path,
-    )
-    query = queries[0]
-    written = next(csv.DictReader(catalog_path.open()))
-
-    assert "LEFT OUTER JOIN catalogue.mer_morphology AS morph" in query
-    for cache_name, archive_name in comparison.EUCLID_MER_STUDY_COLUMNS.items():
-        assert f"mer.{archive_name} AS {cache_name}" in query
-        assert cache_name in written
-    for cache_name, archive_name in (
-        comparison.EUCLID_MORPHOLOGY_STUDY_COLUMNS.items()
-    ):
-        assert f"morph.{archive_name} AS {cache_name}" in query
-        assert cache_name in written
-    assert float(written["morph_sersic_vis_radius_arcsec"]) > 0.0
-    assert float(written["morph_disk_sersic_disk_radius_arcsec"]) > 0.0
-    assert meta["study_schema"]["morphology_table"] == (
-        "catalogue.mer_morphology"
-    )
-
-
-def test_euclid_population_query_preserves_cache_on_silent_archive_failure(
-    tmp_path, monkeypatch,
-):
-    catalog_path = tmp_path / "euclid_population.csv"
-    meta_path = tmp_path / "euclid_population_meta.json"
-    catalog_path.write_text("object_id,type,mag_vis\nold,galaxy,22\n")
-    meta_path.write_text('{"sentinel": "old"}')
-    monkeypatch.setattr(
-        comparison.Euclid, "launch_job_async", lambda _query: None,
-    )
-    monkeypatch.setattr(comparison, "euclid_catalog_path", lambda: catalog_path)
-    monkeypatch.setattr(
-        comparison, "euclid_catalog_meta_path", lambda: meta_path,
-    )
-
-    with pytest.raises(RuntimeError, match="failed before returning a job"):
-        query_euclid_population(10.0, 20.0, 1.0)
-
-    assert catalog_path.read_text() == "object_id,type,mag_vis\nold,galaxy,22\n"
-    assert json.loads(meta_path.read_text()) == {"sentinel": "old"}
-
-
-def test_euclid_population_query_compacts_phz_pdf_and_physical_columns(
-    tmp_path, monkeypatch,
-):
-    pdf = np.exp(-0.5 * ((comparison.PHZ_PDF_GRID - 1.2) / 0.15) ** 2)
-    rows = [{
-        "object_id": 42,
-        "right_ascension": 10.0,
-        "declination": 20.0,
-        "point_like_flag": None,
-        "point_like_prob": 0.05,
-        "extended_flag": 1,
-        "flux_vis_psf": 5.0,
-        "fluxerr_vis_psf": 0.5,
-        "flux_vis_3fwhm_aper": 5.0,
-        "fluxerr_vis_3fwhm_aper": 0.5,
-        "phz_star_prob": 0.01,
-        "phz_gal_prob": 0.98,
-        "phz_qso_prob": 0.08,
-        "phz_classification": 2,
-        "phz_pdf": pdf,
-        "phz_median": 1.2,
-        "phz_flags": 0,
-        "phz_phys_flags": 0,
-        "phz_phys_quality_flag": 0,
-        "phz_pp_median_redshift": 1.19,
-        "phz_pp_68_redshift": np.asarray([1.05, 1.34]),
-        "phz_pp_median_stellarmass": 10.2,
-        "phz_pp_68_stellarmass": np.asarray([10.0, 10.4]),
-        "phz_pp_median_sfr": 0.2,
-        "phz_pp_68_sfr": np.asarray([0.0, 0.4]),
-        "phz_pp_median_sfhage": 2.0e9,
-        "phz_pp_68_sfhage": np.asarray([1.5e9, 2.5e9]),
-        "phz_pp_median_mu": -20.0,
-        "phz_pp_68_mu": np.asarray([-20.2, -19.8]),
-    }]
-
-    class FakeJob:
-        def get_results(self):
-            return rows
-
-    catalog_path = tmp_path / "euclid_population.csv"
-    meta_path = tmp_path / "euclid_population_meta.json"
-    queries = []
-    monkeypatch.setattr(
-        comparison.Euclid, "launch_job_async",
-        lambda query: queries.append(query) or FakeJob(),
-    )
-    monkeypatch.setattr(comparison, "euclid_catalog_path", lambda: catalog_path)
-    monkeypatch.setattr(comparison, "euclid_catalog_meta_path", lambda: meta_path)
-
-    meta = query_euclid_population(10.0, 20.0, 1.0)
-    compact = comparison.read_phz_pdf_cache(
-        tmp_path / "euclid_population_phz_pdf.npz"
-    )
-    written = next(csv.DictReader(catalog_path.open()))
-
-    assert "catalogue.phz_classification" in queries[0]
-    assert "catalogue.phz_photo_z" in queries[0]
-    assert "catalogue.phz_physical_parameters" in queries[0]
-    assert compact["object_id"].tolist() == ["42"]
-    assert compact["probability"].shape == (1, len(comparison.LF_Z_EDGES) - 1)
-    assert compact["probability"].sum() == pytest.approx(1.0)
-    assert float(written["phz_gal_prob"]) == pytest.approx(0.98)
-    assert float(written["phz_pp_stellarmass_p16"]) == pytest.approx(10.0)
-    assert float(written["phz_pp_sfhage_p84"]) == pytest.approx(2.5e9)
-    assert float(written["phz_pp_mu_p16"]) == pytest.approx(-20.2)
-    assert meta["phz_pdf_rows"] == 1
-    assert meta["phz_quality"]["all_retained_pdfs_normalized"]
-
-
-def test_archive_vector_parser_accepts_tap_string_arrays():
-    np.testing.assert_allclose(
-        comparison._result_vector({"value": "[1.0, 2.5]"}, "value", 2),
-        [1.0, 2.5],
-    )
-    np.testing.assert_allclose(
-        comparison._result_vector({"value": b"{3.0 4.0}"}, "value", 2),
-        [3.0, 4.0],
-    )
-    assert comparison._result_vector(
-        {"value": "[1.0, missing]"}, "value", 2,
-    ) is None
-    assert comparison._result_vector(
-        {"value": "[1.0, 2.0, 3.0]"}, "value", 2,
-    ) is None
-
-
-def test_euclid_population_query_retries_after_session_refresh(
-    tmp_path, monkeypatch,
-):
-    rows = [{
-        "object_id": 1,
-        "right_ascension": 10.0,
-        "declination": 20.0,
-        "point_like_flag": None,
-        "extended_flag": 1,
-        "flux_vis_psf": 5.0,
-        "flux_vis_3fwhm_aper": 5.0,
-    }]
-
-    class FakeJob:
-        def get_results(self):
-            return rows
-
-    jobs = iter([None, FakeJob()])
-    refreshes = []
-    monkeypatch.setattr(
-        comparison.Euclid, "launch_job_async", lambda _query: next(jobs),
-    )
-    monkeypatch.setattr(
-        comparison, "euclid_catalog_path", lambda: tmp_path / "catalog.csv",
-    )
-    monkeypatch.setattr(
-        comparison, "euclid_catalog_meta_path", lambda: tmp_path / "meta.json",
-    )
-
-    meta = query_euclid_population(
-        10.0, 20.0, 1.0,
-        relogin=lambda: refreshes.append(True) or True,
-    )
-
-    assert refreshes == [True]
-    assert meta["rows"] == 1
-
-
-def test_multi_cone_failure_preserves_complete_previous_cache(
-    tmp_path, monkeypatch,
-):
-    catalog_path = tmp_path / "euclid_population.csv"
-    meta_path = tmp_path / "euclid_population_meta.json"
-    original_catalog = "object_id,type,mag_vis\nold,galaxy,22\n"
-    original_meta = '{"sentinel": "old"}'
-    catalog_path.write_text(original_catalog)
-    meta_path.write_text(original_meta)
-    centers = [
-        {"star_id": "a", "ra": 10.0, "dec": 20.0, "magnitude": 18.0},
-        {"star_id": "b", "ra": 30.0, "dec": 40.0, "magnitude": 19.0},
-    ]
-    rows = [{
-        "object_id": 1,
-        "right_ascension": 10.0,
-        "declination": 20.0,
-        "point_like_flag": None,
-        "extended_flag": 1,
-        "flux_vis_psf": 5.0,
-        "flux_vis_3fwhm_aper": 5.0,
-    }]
-
-    class FakeJob:
-        def get_results(self):
-            return rows
-
-    jobs = iter([FakeJob(), None])
-    monkeypatch.setattr(
-        comparison.Euclid, "launch_job_async", lambda _query: next(jobs),
-    )
-    monkeypatch.setattr(
-        comparison, "select_star_cone_centers", lambda **_kwargs: centers,
-    )
-    monkeypatch.setattr(comparison, "euclid_catalog_path", lambda: catalog_path)
-    monkeypatch.setattr(
-        comparison, "euclid_catalog_meta_path", lambda: meta_path,
-    )
-
-    with pytest.raises(RuntimeError, match="failed before returning a job"):
-        comparison.query_euclid_population_multi(count=2, radius_arcmin=1.0)
-
-    assert catalog_path.read_text() == original_catalog
-    assert meta_path.read_text() == original_meta
-
-
-def test_multi_cone_meta_reports_the_four_band_sersic_columns_it_keeps(
-    tmp_path, monkeypatch,
-):
-    catalog_path = tmp_path / "euclid_population.csv"
-    meta_path = tmp_path / "euclid_population_meta.json"
-    centers = [
-        {"star_id": "a", "ra": 10.0, "dec": 20.0, "magnitude": 18.0},
-        {"star_id": "b", "ra": 30.0, "dec": 40.0, "magnitude": 19.0},
-    ]
-
-    class FakeJob:
-        def __init__(self, object_id):
-            self.rows = [{
-                "object_id": object_id,
-                "right_ascension": 10.0,
-                "declination": 20.0,
-                "point_like_flag": None,
-                "extended_flag": 1,
-                "flux_vis_psf": 5.0,
-                "flux_vis_3fwhm_aper": 5.0,
-            }]
-
-        def get_results(self):
-            return self.rows
-
-    jobs = iter([FakeJob(1), FakeJob(2)])
-    monkeypatch.setattr(
-        comparison.Euclid, "launch_job_async", lambda _query: next(jobs),
-    )
-    monkeypatch.setattr(
-        comparison, "select_star_cone_centers", lambda **_kwargs: centers,
-    )
-    monkeypatch.setattr(comparison, "euclid_catalog_path", lambda: catalog_path)
-    monkeypatch.setattr(
-        comparison, "euclid_catalog_meta_path", lambda: meta_path,
-    )
-
-    meta = comparison.query_euclid_population_multi(count=2, radius_arcmin=1.0)
-
-    with catalog_path.open(newline="") as handle:
-        header = next(csv.reader(handle))
-    # The aggregated CSV keeps every per-cone study column, including the
-    # segmentation and Y/J/H Sérsic fluxes, so the note must say so.
-    assert {"flux_segmentation_uJy", "flux_vis_sersic_uJy", "flux_y_sersic_uJy",
-            "flux_j_sersic_uJy", "flux_h_sersic_uJy"} <= set(header)
-    assert "four-band Sérsic" in meta["photometry"]
-    assert "segmentation" in meta["photometry"]
-    assert "VIS Sérsic" not in meta["photometry"]
 
 
 def test_synthetic_lenses_are_merged_into_galaxies(tmp_path):
@@ -988,7 +444,7 @@ def test_population_comparison_serves_an_older_cache_as_previous(monkeypatch, tm
 
 
 def test_availability_counts_the_compared_real_fields(monkeypatch):
-    monkeypatch.setattr(comparison, "_archive_collection_state", lambda: {
+    monkeypatch.setattr(comparison, "archive_collection_state", lambda: {
         "available": True, "valid": True, "ready": True, "complete": True, "current": True,
         "sample_count": 220, "comparison_sample_count": 176, "parent_count": 44,
         "collection_fingerprint": "c" * 64,
@@ -1049,12 +505,12 @@ def test_source_field_counts_are_memoised_per_file_state(tmp_path, monkeypatch):
     path = tmp_path / "sources_validate.csv"
     path.write_text("field_index,x\n0,1\n0,2\n3,4\n", encoding="utf-8")
     reads: list[object] = []
-    real_reader = comparison.csv.DictReader
-    monkeypatch.setattr(comparison.csv, "DictReader",
+    real_reader = synthetic_census.csv.DictReader
+    monkeypatch.setattr(synthetic_census.csv, "DictReader",
                         lambda *a, **k: reads.append(1) or real_reader(*a, **k))
-    assert comparison._source_field_count([path]) == 2
-    assert comparison._source_field_count([path]) == 2
+    assert synthetic_census.source_field_count([path]) == 2
+    assert synthetic_census.source_field_count([path]) == 2
     assert len(reads) == 1
     path.write_text("field_index,x\n0,1\n5,2\n3,4\n", encoding="utf-8")
-    assert comparison._source_field_count([path]) == 3
+    assert synthetic_census.source_field_count([path]) == 3
     assert len(reads) == 2

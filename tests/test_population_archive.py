@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from euclid_polish.population.survey import archive
+from euclid_polish.population import archive
 
 
 class _Job:

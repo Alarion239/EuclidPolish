@@ -13,6 +13,7 @@ from typing import Any
 import numpy as np
 
 from euclid_polish.config import Config
+from euclid_polish.population.fields.geometry import FIELD_AREA_ARCMIN2
 from euclid_polish.population.magnitude_law import (
     StraightMagnitudeLaw,
     fit_straight_region,
@@ -43,13 +44,10 @@ from euclid_polish.sky.generation.stellar_sed import (
     magnitude_errors,
 )
 from euclid_polish.sky.observation.calibration_release import population_dir
+from euclid_polish.web.helpers.comparison_inputs import synthetic_paths
 from euclid_polish.web.helpers.population_calibration import (
     star_candidate_path,
     write_star_candidate,
-)
-from euclid_polish.web.helpers.population_comparison import (
-    FIELD_AREA_ARCMIN2,
-    _synthetic_paths,
 )
 
 # Gaia (E)DR3 G-band AB and Vega zero points are 25.8010446445 and
@@ -719,8 +717,8 @@ def _distribution_source_signature(
         "q1_phz_star_counts_mtime_ns": modified(q1_star_counts_path()),
     }
     _records, synthetic_sources = (
-        _synthetic_paths(include_training=True)
-        if include_training else _synthetic_paths()
+        synthetic_paths(include_training=True)
+        if include_training else synthetic_paths()
     )
     signature.update({
         f"synthetic_{path.name}_mtime_ns": modified(path)
@@ -853,13 +851,13 @@ def star_distribution_payload(
     except (OSError, ValueError, TypeError, json.JSONDecodeError):
         gaia_meta = None
         gaia_area_arcmin2 = 0.0
-    _records, synthetic_paths = (
-        _synthetic_paths(include_training=True)
-        if include_training else _synthetic_paths()
+    _records, source_csvs = (
+        synthetic_paths(include_training=True)
+        if include_training else synthetic_paths()
     )
     synthetic_rows: list[dict[str, str]] = []
     synthetic_fields = 0
-    for path in synthetic_paths:
+    for path in source_csvs:
         rows = _read_rows(path)
         synthetic_rows.extend(rows)
         synthetic_fields += len({
@@ -889,7 +887,7 @@ def star_distribution_payload(
     payload["source_signature"] = signature
     payload["synthetic_splits"] = [
         split for split in ("train", "test", "validate")
-        if any(path.stem == f"sources_{split}" for path in synthetic_paths)
+        if any(path.stem == f"sources_{split}" for path in source_csvs)
     ]
     payload["training_included"] = bool(
         include_training and "train" in payload["synthetic_splits"]

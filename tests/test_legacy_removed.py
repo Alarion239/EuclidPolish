@@ -135,7 +135,6 @@ def test_orphan_function_is_deleted(module, name):
 
 def test_kept_live_helpers_survive():
     """Verified live (spec §10 KEEP): do not delete these with the legacy."""
-    assert (WEB / "helpers" / "tng_prior.py").is_file()
     assert hasattr(status, "_fasrc_catalog_dir")
 
 

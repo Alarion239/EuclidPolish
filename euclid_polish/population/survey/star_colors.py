@@ -23,7 +23,7 @@ from pyvo import dal as pyvo_dal
 from euclid_polish.config import Config
 from euclid_polish.io.atomic import temporary_sibling
 from euclid_polish.photometry import uJy_to_ab_mag
-from euclid_polish.population.survey.archive import (
+from euclid_polish.population.archive import (
     Progress,
     Relogin,
     identifier,

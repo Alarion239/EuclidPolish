@@ -16,7 +16,7 @@ from euclid_polish.population.magnitude_law import (
     StraightMagnitudeLaw,
     fit_straight_region,
 )
-from euclid_polish.population.survey.archive import (
+from euclid_polish.population.archive import (
     Progress,
     Relogin,
     magnitude_range,

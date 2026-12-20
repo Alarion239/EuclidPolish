@@ -7,7 +7,7 @@ import json
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.population.survey import archive
+from euclid_polish.population import archive
 from euclid_polish.population.survey import galaxy_counts as q1_galaxy_counts
 
 

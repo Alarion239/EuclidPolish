@@ -21,10 +21,16 @@ from scipy.ndimage import gaussian_filter
 from euclid_polish.config import Config
 from euclid_polish.image.tfio import deserialize_image
 from euclid_polish.photometry import electrons_to_ab_mag, uJy_to_ab_mag
+from euclid_polish.population.census.files import (
+    euclid_catalog_meta_path,
+    euclid_catalog_path,
+    euclid_phz_pdf_path,
+)
 from euclid_polish.population.euclid_galaxy_prior import (
     ConditionalRadiusLaw,
     joint_density_grid,
 )
+from euclid_polish.population.fields.geometry import FIELD_AREA_ARCMIN2
 from euclid_polish.population.joint_galaxy import (
     COSMOS_AREA_ARCMIN2,
     COSMOS_FIT_MAG_MIN,
@@ -50,6 +56,7 @@ from euclid_polish.sky.observation.calibration_release import (
     active_release,
     population_dir,
 )
+from euclid_polish.web.helpers.comparison_inputs import synthetic_paths
 from euclid_polish.web.helpers.galaxy_corner import (
     build_galaxy_corner,
     mass_fraction_contours,
@@ -60,13 +67,6 @@ from euclid_polish.web.helpers.population_calibration import (
     joint_galaxy_candidate,
     joint_galaxy_candidate_path,
     joint_galaxy_state,
-)
-from euclid_polish.web.helpers.population_comparison import (
-    FIELD_AREA_ARCMIN2,
-    _synthetic_paths,
-    euclid_catalog_meta_path,
-    euclid_catalog_path,
-    euclid_phz_pdf_path,
 )
 
 ARTIFACT_VERSION = 26
@@ -153,8 +153,8 @@ def _signature(path: Path) -> dict[str, int] | None:
 
 
 def _inputs() -> dict[str, Any]:
-    _records, synthetic_sources = _synthetic_paths()
-    _, synthetic_sources_with_training = _synthetic_paths(
+    _records, synthetic_sources = synthetic_paths()
+    _, synthetic_sources_with_training = synthetic_paths(
         include_training=True,
     )
     training_sources = [
@@ -713,8 +713,8 @@ def _read_synthetic(
     legacy catalogue retain the area of the splits that actually provide them.
     """
     _records, source_paths = (
-        _synthetic_paths(include_training=True)
-        if include_training else _synthetic_paths()
+        synthetic_paths(include_training=True)
+        if include_training else synthetic_paths()
     )
     if not source_paths:
         return {
@@ -2074,7 +2074,7 @@ def _training_variant(
     current_synthetic: dict[str, Any],
 ) -> dict[str, Any] | None:
     """Build the catalogue-only all-split overlay without training images."""
-    _, source_paths = _synthetic_paths(include_training=True)
+    _, source_paths = synthetic_paths(include_training=True)
     if not any(path.stem == "sources_train" for path in source_paths):
         return None
     training_parameters = copy.deepcopy(parameters)

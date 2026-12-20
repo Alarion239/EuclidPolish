@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 
 from euclid_polish.config import Config
-from euclid_polish.population.survey.archive import (
+from euclid_polish.population.archive import (
     Progress,
     Relogin,
     magnitude_range,

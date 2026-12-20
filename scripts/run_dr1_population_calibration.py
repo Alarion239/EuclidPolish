@@ -40,6 +40,7 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from euclid_polish.population.census.query import query_euclid_population_multi  # noqa: E402
 from euclid_polish.population.survey.galaxy_counts import (  # noqa: E402
     fit_q1_galaxy_aperture_counts,
     query_q1_galaxy_aperture_counts,
@@ -58,7 +59,6 @@ from euclid_polish.sky.observation.calibration_release import (  # noqa: E402
 )
 from euclid_polish.web.helpers import (  # noqa: E402
     population_calibration,
-    population_comparison,
     star_population,
 )
 from euclid_polish.web.helpers.galaxy_distributions import (  # noqa: E402
@@ -100,7 +100,7 @@ def galaxy_radii() -> dict:
 
 
 def catalogue() -> dict:
-    meta = population_comparison.query_euclid_population_multi(
+    meta = query_euclid_population_multi(
         count=DR1_POPULATION_CONE_COUNT,
         radius_arcmin=CONE_RADIUS_ARCMIN,
         centers=dr1_population_cone_centers(),

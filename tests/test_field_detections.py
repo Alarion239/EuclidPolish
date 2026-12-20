@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
-import euclid_polish.web.helpers.tng_prior as tng_prior
-from euclid_polish.web.helpers.tng_prior import (
+from euclid_polish.population.fields import detections
+from euclid_polish.population.fields.detections import (
     DetectionAccumulator,
     detection_payload,
 )
@@ -13,7 +13,7 @@ from euclid_polish.web.helpers.tng_prior import (
 
 def test_detection_accumulator_matches_current_truth_records(monkeypatch):
     monkeypatch.setattr(
-        tng_prior,
+        detections,
         "_segment_centroids",
         lambda plane: ([(5.0, 6.0), (10.0, 12.0), (25.0, 25.0)], 1),
     )

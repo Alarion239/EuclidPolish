@@ -17,6 +17,7 @@ from euclid_polish.population.active_calibration import (
     is_current_star_calibration,
     read_calibration,
 )
+from euclid_polish.population.census import files as census_files
 from euclid_polish.population.conditional_color_sfr import (
     COLOR_SFR_SUPPORTED_VERSIONS,
     ConditionalColorSFRSampler,
@@ -43,7 +44,6 @@ from euclid_polish.population.magnitude_law import (
 )
 from euclid_polish.population.survey import galaxy_counts, galaxy_sizes
 from euclid_polish.web import job_config
-from euclid_polish.web.helpers import population_comparison
 
 
 def star_candidate_path() -> Path:
@@ -224,9 +224,9 @@ def _validated_joint_galaxy_candidate() -> dict[str, Any] | None:
 def fit_euclid_joint_galaxy_candidate() -> dict[str, Any]:
     """Fit VIS-2FWHM x Sersic-R_e plus the empirical colour+SFR forest."""
     # Looked up on the modules at call time (tests patch these helpers).
-    POPULATION_CATALOG_VERSION = population_comparison.CATALOG_VERSION  # noqa: N806
-    euclid_catalog_meta_path = population_comparison.euclid_catalog_meta_path
-    euclid_catalog_path = population_comparison.euclid_catalog_path
+    POPULATION_CATALOG_VERSION = census_files.CATALOG_VERSION  # noqa: N806
+    euclid_catalog_meta_path = census_files.euclid_catalog_meta_path
+    euclid_catalog_path = census_files.euclid_catalog_path
     q1_galaxy_counts_path = galaxy_counts.q1_galaxy_counts_path
     q1_galaxy_fit_path = galaxy_counts.q1_galaxy_fit_path
     read_q1_galaxy_aperture_counts = galaxy_counts.read_q1_galaxy_aperture_counts

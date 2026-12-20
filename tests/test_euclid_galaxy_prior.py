@@ -534,15 +534,13 @@ def test_candidate_fit_adds_color_sfr_model_without_changing_vis_radius_model(
     tmp_path, monkeypatch,
 ):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path))
+    from euclid_polish.population.census.files import euclid_catalog_path
     from euclid_polish.population.survey.galaxy_counts import (
         q1_galaxy_counts_path,
         q1_galaxy_fit_path,
     )
     from euclid_polish.population.survey.galaxy_sizes import (
         q1_galaxy_radius_statistics_path,
-    )
-    from euclid_polish.web.helpers.population_comparison import (
-        euclid_catalog_path,
     )
 
     for path in (

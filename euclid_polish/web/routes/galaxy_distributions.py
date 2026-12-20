@@ -4,6 +4,7 @@ import io
 
 from flask import abort, jsonify, request, send_file
 
+from euclid_polish.population.census.query import refresh_cached_euclid_population_multi
 from euclid_polish.population.survey.galaxy_counts import (
     fit_q1_galaxy_aperture_counts,
     query_q1_galaxy_aperture_counts,
@@ -26,10 +27,7 @@ from euclid_polish.web.helpers.population_calibration import (
     joint_galaxy_state,
     joint_galaxy_state_summary,
 )
-from euclid_polish.web.helpers.population_comparison import (
-    availability,
-    refresh_cached_euclid_population_multi,
-)
+from euclid_polish.web.helpers.population_comparison import availability
 from euclid_polish.web.helpers.publication_figures import (
     render_galaxy_distribution_plate,
     render_population_atlas,

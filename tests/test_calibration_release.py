@@ -10,14 +10,17 @@ import pytest
 from astropy.table import MaskedColumn, Table
 
 from euclid_polish.config import Config
-from euclid_polish.population.survey import archive, galaxy_sizes, star_colors, star_counts
+from euclid_polish.population import archive
+from euclid_polish.population.census import query
+from euclid_polish.population.census.files import euclid_catalog_path
+from euclid_polish.population.survey import galaxy_sizes, star_colors, star_counts
 from euclid_polish.sky.observation import calibration_release
 from euclid_polish.sky.observation.calibration_release import (
     RELEASE_ENV,
     active_release,
     population_dir,
 )
-from euclid_polish.web.helpers import population_calibration, population_comparison
+from euclid_polish.web.helpers import population_calibration
 
 
 @pytest.fixture
@@ -56,7 +59,7 @@ def test_dr1_uses_the_frozen_wide_tile_sample(dr1, monkeypatch, tmp_path):
     # Every output of a DR1 run lands beside, never on top of, the Q1 files.
     assert population_dir() == tmp_path / "population_comparison" / "dr1"
     assert star_counts.q1_star_counts_path().parent.name == "dr1"
-    assert population_comparison.euclid_catalog_path().parent.name == "dr1"
+    assert euclid_catalog_path().parent.name == "dr1"
     assert population_calibration.calibration_dir().parent.name == "dr1"
     assert len(star_colors.stellar_color_fields()) == (
         calibration_release.DR1_COLOR_FIELD_COUNT)
@@ -127,8 +130,8 @@ def test_outer_join_in_parts_matches_a_left_outer_join(dr1, monkeypatch):
             return mer
         return cls if " AS cls " in query else phys
 
-    monkeypatch.setattr(population_comparison, "_launch_population_query", launch)
-    result = population_comparison._outer_join_in_parts(
+    monkeypatch.setattr(query, "_launch_population_query", launch)
+    result = query._outer_join_in_parts(
         dr1,
         "mer.object_id, mer.flux_vis_psf,\n cls.phz_gal_prob,\n"
         " phys.phys_param_flags AS phz_phys_flags",
