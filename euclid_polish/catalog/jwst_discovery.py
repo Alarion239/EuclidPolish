@@ -19,6 +19,7 @@ from typing import Any
 from euclid_polish.catalog import jwst_overlap
 from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.io.archive_values import number_of, row_value, text_of, write_json
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.io.tolerant import read_json
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import angular_separation_deg
@@ -90,9 +91,9 @@ def discovery_tiles(*, fields: Iterable[str] | None = None,
     return tiles
 
 
-def _damaged(path: Path, reason: object) -> ValueError:
-    return ValueError(f"{path} is damaged ({reason}), and an update would lose what it holds. Restore it "
-                      "from a copy, or move it away to start a new one.")
+def _damaged(path: Path, reason: object) -> DamagedFileError:
+    return DamagedFileError(f"{path} is damaged ({reason}), and an update would lose what it holds. Restore it "
+                            "from a copy, or move it away to start a new one.")
 
 
 def _read_overlap_csv(path: Path) -> dict[tuple[str, str, str], dict[str, Any]]:

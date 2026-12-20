@@ -25,10 +25,11 @@ from euclid_polish.catalog import CatalogObject
 from euclid_polish.cli.menu import cutouts, psfs, reconstruction, star_catalog, training
 from euclid_polish.cli.menu import records as records_menu
 from euclid_polish.cli.menu.archive import ArchiveSession
-from euclid_polish.cli.menu.prompts import run_action
+from euclid_polish.cli.menu.prompts import report_failure, run_action
 from euclid_polish.config import Config
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import open_writer, read_images, tfrecord_path
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.psf import PSF
 from euclid_polish.psf.psf_extractor import PSFExtractor
 from euclid_polish.sky.generation.source_catalog import SourceCatalogWriter, read_sources
@@ -323,6 +324,16 @@ def test_download_refuses_a_size_that_is_no_number(tmp_path, monkeypatch, capsys
     Script(monkeypatch, selects=[str(tmp_path)], checkboxes=[["VIS"]], inputs=["wide"])
     run_action(lambda: cutouts.download(ArchiveSession()))
     assert "✗ Invalid cutout size: must be an integer" in capsys.readouterr().out
+
+
+def test_a_damaged_file_ends_an_action_with_its_reason_only(capsys):
+    def load_a_model():
+        with report_failure("Reconstruction"):
+            raise DamagedFileError("origin.json is not valid JSON. Restore a copy of it")
+    run_action(load_a_model)
+    printed = capsys.readouterr()
+    assert printed.out == "✗ origin.json is not valid JSON. Restore a copy of it\n"
+    assert "Traceback" not in printed.err
 
 
 @pytest.mark.parametrize("action", [

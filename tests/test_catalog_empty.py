@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.catalog.catalog_object import CatalogObject, DamagedCatalogError, merge_new
+from euclid_polish.catalog.catalog_object import CatalogObject, merge_new
 from euclid_polish.config import Config
+from euclid_polish.io.damaged import DamagedFileError
 
 
 def test_header_only_file_is_empty(tmp_path):
@@ -23,7 +24,7 @@ def test_header_only_file_is_empty(tmp_path):
 def test_a_damaged_catalog_is_refused_and_kept(tmp_path, content):
     path = tmp_path / Config.CATALOG_FILE
     path.write_bytes(content)
-    with pytest.raises(DamagedCatalogError, match=r"stars\.csv.*rebuild_stars_catalog"):
+    with pytest.raises(DamagedFileError, match=r"stars\.csv.*rebuild_stars_catalog"):
         stars = CatalogObject.read(str(path))
         merge_new(stars, [CatalogObject(ra=1.0, dec=2.0)])
         CatalogObject.write(stars, str(path))

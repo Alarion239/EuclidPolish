@@ -22,10 +22,11 @@ from typing import Any, cast
 import numpy as np
 from astropy.io import fits
 
-from euclid_polish.catalog.catalog_object import CatalogObject, DamagedCatalogError
+from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.catalog.downloader import CUTOUT_FILE_NAME
 from euclid_polish.catalog.validator import FitsValidator
 from euclid_polish.config import Config
+from euclid_polish.io.damaged import DamagedFileError
 
 
 def _catalog_path(output_dir: str) -> str:
@@ -72,7 +73,7 @@ def rebuild_catalog_from_cutouts(
     catalog = _catalog_path(output_dir)
     try:
         objects = CatalogObject.read(catalog)
-    except DamagedCatalogError:
+    except DamagedFileError:
         objects = []
         if not dry_run:
             # Out of the way of the write below, whose .bak copy would replace the last good version.

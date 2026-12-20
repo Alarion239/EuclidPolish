@@ -193,11 +193,11 @@ describe("System › Config", () => {
 });
 
 describe("System › Config (regrouping)", () => {
-  const FULL = { ...CONFIG, galaxy_density_arcmin2: 151.5032458303819, star_density_arcmin2: 5.2, asinh_scale: 1000 };
+  const FULL = { ...CONFIG, galaxy_density_arcmin2: 151.5032458303819, star_density_arcmin2: 5.2 };
   beforeEach(() => {
     routes["GET /api/config"] = () => ({ body: { ok: true, config: FULL, version: "v1", ...SCHEMA,
-      defaults: { ...DEFAULTS, galaxy_density_arcmin2: 50, star_density_arcmin2: 5.2, asinh_scale: 1000 },
-      types: { ...SCHEMA.types, galaxy_density_arcmin2: "float", star_density_arcmin2: "float", asinh_scale: "float" } } });
+      defaults: { ...DEFAULTS, galaxy_density_arcmin2: 50, star_density_arcmin2: 5.2 },
+      types: { ...SCHEMA.types, galaxy_density_arcmin2: "float", star_density_arcmin2: "float" } } });
     routes["GET /api/realism/overview"] = () => ({ body: { items: [
       { id: "star-prior", facts: { is_active: true, density_arcmin2: 5.0842 } },
     ] } });
@@ -219,8 +219,6 @@ describe("System › Config (regrouping)", () => {
     expect(screen.queryByLabelText("Star density")).toBeNull();
     expect((screen.getByLabelText("Galaxy density") as HTMLInputElement).value).toBe("151.5");
     expect(screen.getByRole("button", { name: /^Save/ }).hasAttribute("disabled")).toBe(true);   // rounding is not an edit
-    expect(screen.queryByText("Display")).toBeNull();            // the dead Display group is gone
-    expect(screen.queryByLabelText(/asinh scale/i)).toBeNull();
   });
 
   it("asks before setting every field to its default", async () => {

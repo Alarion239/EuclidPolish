@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from euclid_polish.inference.spec import SPEC_FILENAME, ModelSpec, read_json_object
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.io.npz import write_npz
 
 WEIGHTS_FILENAME = "weights.npz"
@@ -70,7 +71,7 @@ def read_portable(folder: str | Path) -> tuple[ModelSpec, dict[str, np.ndarray]]
     data = path.read_bytes()
     found = hashlib.sha256(data).hexdigest()
     if found != entry["sha256"]:
-        raise ValueError(f"{path} is damaged or belongs to another model: SHA-256 {found}, "
-                         f"{SPEC_FILENAME} expects {entry['sha256']}")
+        raise DamagedFileError(f"{path} is damaged or belongs to another model: SHA-256 {found}, "
+                               f"{SPEC_FILENAME} expects {entry['sha256']}")
     with np.load(io.BytesIO(data), allow_pickle=False) as arrays:
         return ModelSpec.from_dict(description), {name: arrays[name] for name in arrays.files}

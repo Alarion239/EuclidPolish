@@ -10,9 +10,9 @@ from typing import Literal
 
 from questionary import select
 
-from euclid_polish.catalog.catalog_object import DamagedCatalogError
 from euclid_polish.cli.utils import print_cancelled, print_error
 from euclid_polish.config import Config
+from euclid_polish.io.damaged import DamagedFileError
 
 
 class StopAction(Exception):
@@ -49,16 +49,19 @@ def run_action(action: Callable[[], None]) -> None:
     """Run one action and say why it stopped, if it did."""
     try:
         action()
-    except (StopAction, DamagedCatalogError) as stop:
+    except (StopAction, DamagedFileError) as stop:
         print_error(str(stop))
 
 
 @contextlib.contextmanager
 def report_failure(what: str) -> Iterator[None]:
-    """Print an error of the library instead of ending the program; ``what`` is the failed task."""
+    """Print an error of the library instead of ending the program; ``what`` is the failed task.
+
+    A damaged file ends the whole action: its message already says what to do.
+    """
     try:
         yield
-    except StopAction:
+    except (StopAction, DamagedFileError):
         raise
     except Exception as error:
         print_error(f"{what} failed: {error}")

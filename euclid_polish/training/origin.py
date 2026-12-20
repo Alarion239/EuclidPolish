@@ -66,8 +66,8 @@ def read_origin(folder: str | PathLike[str]) -> dict[str, Any]:
 
     Raises
     ------
-    ValueError
-        If the file does not hold a JSON object.
+    DamagedFileError
+        If the file does not hold a JSON object. It is a ValueError.
     OSError
         If the file exists but cannot be read.
     """

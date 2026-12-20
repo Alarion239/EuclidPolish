@@ -21,6 +21,7 @@ from euclid_polish.config import Config
 from euclid_polish.inference.network import named_layers, weight_paths
 from euclid_polish.inference.spec import SPEC_FILENAME, ModelSpec, read_json_object
 from euclid_polish.instrument import EUCLID
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.training.inference import (
     infer_checkpoint_learned_knee_bounds,
     infer_checkpoint_nchan_in,
@@ -152,12 +153,12 @@ def _read_weights(reader: Any, network: Model) -> dict[str, np.ndarray]:
 
 @contextmanager
 def _damage_named(folder: str | Path) -> Iterator[None]:
-    """Turn what TensorFlow raises for a damaged checkpoint into a ValueError that names the folder."""
+    """Turn what TensorFlow raises for a damaged checkpoint into a DamagedFileError that names the folder."""
     try:
         yield
     except (IndexError, RuntimeError, tf.errors.OpError) as error:
-        raise ValueError(f"{folder}: the files of the checkpoint are damaged or incomplete: "
-                         f"{error}") from error
+        raise DamagedFileError(f"{folder}: the files of the checkpoint are damaged or incomplete: "
+                               f"{error}") from error
 
 
 def _require_folder(folder: str | Path) -> None:

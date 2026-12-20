@@ -2,7 +2,7 @@
  * strings, dirty-only saves with `base_version` (the lost-update guard of
  * POST /api/config/save), rebasing on a 409, defaults, validation from the
  * field metadata, and the toolbar filters. */
-import { FIELDS, FIELD_BY_NAME, HIDDEN_FIELDS, fieldMeta, type FieldMeta, type GroupId, type Limit } from "./configFields";
+import { FIELDS, FIELD_BY_NAME, fieldMeta, type FieldMeta, type GroupId, type Limit } from "./configFields";
 
 export type ConfigValues = Record<string, number | string | null | undefined>;
 export type FormState = Record<string, string>;
@@ -88,7 +88,6 @@ const ORDER = new Map(FIELDS.map((f, i) => [f.name, i]));
 /** The server's fields with their metadata, in the editor's order. */
 export function orderedFields(names: string[], types: Record<string, string> = {}, limits: Record<string, Limit> = {}): FieldMeta[] {
   return names
-    .filter((n) => !HIDDEN_FIELDS.has(n))
     .map((n) => fieldMeta(n, types[n], limits[n]))
     .sort((a, b) => (ORDER.get(a.name) ?? 1e6) - (ORDER.get(b.name) ?? 1e6) || a.name.localeCompare(b.name));
 }
@@ -118,13 +117,12 @@ export function commonSteps(fields: FieldMeta[], usedBy: Record<string, string[]
 
 /** How many editable knobs of the given groups differ from their defaults
  *  (the "N knobs changed · Edit" link on the tabs that judge them). Read-only
- *  and hidden fields do not count; a field without a default is not changed. */
+ *  fields do not count; a field without a default is not changed. */
 export function changedKnobs(config: ConfigValues, defaults: ConfigValues, groups: readonly GroupId[],
   types: Record<string, string> = {}): number {
   const want = new Set<string>(groups);
   let n = 0;
   for (const [name, v] of Object.entries(config)) {
-    if (HIDDEN_FIELDS.has(name)) continue;
     const meta = fieldMeta(name, types[name]);
     if (meta.readOnly || !want.has(meta.group)) continue;
     if (!isDefault(name, displayValue(name, v), defaults)) n += 1;

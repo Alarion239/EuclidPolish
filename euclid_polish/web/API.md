@@ -924,8 +924,7 @@ changes). Local; JSON errors under `/api/provenance` (`errors.json_errors_for`).
 ### Models (`routes/ensemble.py`)
 
 The Models workspace (`/models/<tab>`; its data endpoints keep the `/ensemble/`
-prefix). A `mode` parameter (`?mode=starfull`, `?mode=starless`) of an older
-link is ignored. Errors under `/ensemble/` are JSON `{error}`
+prefix). Errors under `/ensemble/` are JSON `{error}`
 (`errors.json_errors_for`), or `{ok:false, error}` with 400 on a bad value.
 Everything is local except `/ensemble/universal/pull` (FASRC). Local jobs
 return `{job_id}` (C2); kinds `member-restore`, `universal-score`,

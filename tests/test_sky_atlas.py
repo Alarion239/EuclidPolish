@@ -12,6 +12,7 @@ import pytest
 
 from euclid_polish.catalog import jwst_discovery, jwst_overlap
 from euclid_polish.eval.jwst_fields import locations, nexus_field, nexus_pair, pair_download, pair_input
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.population.census import files
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.web import app as web_app
@@ -263,7 +264,7 @@ def test_discovery_keeps_a_damaged_table(world, mast, name, damage):
     path = jwst_overlap.overlap_root() / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(damage)
-    with pytest.raises(ValueError, match=f"{name}.* is damaged.*[Mm]ove it away"):
+    with pytest.raises(DamagedFileError, match=f"{name}.* is damaged.*[Mm]ove it away"):
         jwst_discovery.discover_jwst_overlap(fields=["EDF-F"])
     assert path.read_bytes() == damage
 

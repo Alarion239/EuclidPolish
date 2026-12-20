@@ -10,6 +10,7 @@ import pytest
 
 from euclid_polish import ensemble_registry as er
 from euclid_polish.eval.stored_models import model_specs
+from euclid_polish.io.damaged import DamagedFileError
 
 
 def _mk_member(base, i, *, starless=None):
@@ -51,7 +52,7 @@ def test_a_damaged_origin_is_not_taken_for_a_network_with_stars(tmp_path):
     folder = _mk_member(str(tmp_path / "ensemble"), 1, starless=True)
     with open(os.path.join(folder, "origin.json"), "w") as f:
         f.write('{"starless": true')
-    with pytest.raises(ValueError, match=r"member_01/origin\.json is not valid JSON"):
+    with pytest.raises(DamagedFileError, match=r"member_01/origin\.json is not valid JSON"):
         er.member_is_starless(folder)
 
 
@@ -62,9 +63,9 @@ def test_a_damaged_registry_is_refused_and_kept(tmp_path, text):
     _mk_member(base, 0)
     with open(er.registry_path(base), "w") as f:
         f.write(text)
-    with pytest.raises(ValueError, match="ensemble_registry.json"):
+    with pytest.raises(DamagedFileError, match="ensemble_registry.json"):
         er.load_registry(base)
-    with pytest.raises(ValueError, match="ensemble_registry.json"):
+    with pytest.raises(DamagedFileError, match="ensemble_registry.json"):
         er.add_universal_entry(base, "member_211")
     with open(er.registry_path(base)) as f:
         assert f.read() == text

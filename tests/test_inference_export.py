@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from euclid_polish.inference import ModelSpec, SuperResolver, load_model, read_model_spec
+from euclid_polish.io.damaged import DamagedFileError
 from scripts.export_model import main
 from tests._inference_fixtures import CONTRACTS, field, save_member
 
@@ -61,13 +62,13 @@ def test_changed_weights_are_noticed(exported):
     data = bytearray((exported / "weights.npz").read_bytes())
     data[len(data) // 2] ^= 1
     (exported / "weights.npz").write_bytes(data)
-    with pytest.raises(ValueError, match="SHA-256"):
+    with pytest.raises(DamagedFileError, match="SHA-256"):
         load_model(exported)
 
 
 def test_damaged_polish_json_is_named(exported):
     (exported / "polish.json").write_text('{"bands_in": ')
-    with pytest.raises(ValueError, match=r"polish\.json is not valid JSON"):
+    with pytest.raises(DamagedFileError, match=r"polish\.json is not valid JSON"):
         load_model(exported)
 
 

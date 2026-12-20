@@ -1,8 +1,7 @@
 """Routes of the Models workspace: the registered models and one model's detail,
 the training jobs and curves, the production switch, archive / restore, the
 universal models (payload, milestones, spectra, score, pull) and the
-train-command preview. ``mode`` defaults to STARFULL; errors under
-``/ensemble/`` are JSON ``{error}``.
+train-command preview. Errors under ``/ensemble/`` are JSON ``{error}``.
 """
 
 from __future__ import annotations

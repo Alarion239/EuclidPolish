@@ -135,9 +135,7 @@ describe("display (console regrouping)", () => {
     expect(dirtyFields({ ...loaded }, loaded)).toEqual([]);
     expect(isDefault("galaxy_density_arcmin2", "151.5", { galaxy_density_arcmin2: 151.5032458303819 })).toBe(true);
   });
-  it("leaves the dead fields out and has no Display group", () => {
-    expect(orderedFields(["asinh_scale", "n_train"]).map((f) => f.name)).toEqual(["n_train"]);
-    expect(FIELDS.some((f) => f.name === "asinh_scale")).toBe(false);
+  it("only shows the star density, which the active stellar prior sets", () => {
     expect(FIELDS.find((f) => f.name === "star_density_arcmin2")?.readOnly).toBe(true);
   });
 });

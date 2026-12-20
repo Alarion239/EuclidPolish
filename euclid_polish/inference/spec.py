@@ -15,6 +15,7 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, Self
 
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.training.kinds import EUCLID_POLISH, RetiredError, network_kind
 
 #: The file a model folder keeps its spec in.
@@ -218,12 +219,13 @@ class ModelSpec:
 
 
 def read_json_object(path: Path) -> dict[str, Any]:
-    """Read a JSON file that holds one object; a ValueError names the file if it does not."""
+    """Read a JSON file that holds one object; a :class:`DamagedFileError`, which is a ValueError, if it does
+    not."""
     repair = "Correct the file or restore a copy of it"
     try:
         data = json.loads(path.read_text())
     except ValueError as error:
-        raise ValueError(f"{path} is not valid JSON: {error}. {repair}") from error
+        raise DamagedFileError(f"{path} is not valid JSON: {error}. {repair}") from error
     if not isinstance(data, dict):
-        raise ValueError(f"{path} must hold a JSON object, got {type(data).__name__}. {repair}")
+        raise DamagedFileError(f"{path} must hold a JSON object, got {type(data).__name__}. {repair}")
     return data

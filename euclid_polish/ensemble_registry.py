@@ -176,8 +176,8 @@ def _production_entry(raw: Any) -> dict[str, Any] | None:
 
 
 def _read_registry(base_dir: str) -> dict[str, Any]:
-    """The stored registry, ``{}`` if there is none yet. A damaged one raises ValueError: the next write would
-    replace it, and only this file knows the universal models, the archive and the production model."""
+    """The stored registry, ``{}`` if there is none yet. A damaged one raises DamagedFileError: the next write
+    would replace it, and only this file knows the universal models, the archive and the production model."""
     try:
         return read_json_object(Path(registry_path(base_dir)))
     except FileNotFoundError:
@@ -217,8 +217,8 @@ def _load_locked(base_dir: str) -> dict[str, Any]:
 def load_registry(base_dir: str) -> dict[str, Any]:
     """Load + bootstrap the registry; persists any change it makes. Always
     returns ``{"active", "archived", "universal"}`` (plus ``production`` when
-    set); a write always carries all of them. Raises :class:`ValueError` for
-    a damaged file."""
+    set); a write always carries all of them. Raises
+    :class:`~euclid_polish.io.damaged.DamagedFileError` for a damaged file."""
     with _LOCK:
         return _load_locked(base_dir)
 

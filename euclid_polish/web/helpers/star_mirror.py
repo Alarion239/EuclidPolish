@@ -10,12 +10,11 @@ import time
 from operator import itemgetter
 from typing import Any
 
-from euclid_polish.catalog.catalog_object import CatalogObject, DamagedCatalogError, summarize
+from euclid_polish.catalog.catalog_object import CatalogObject, summarize
 from euclid_polish.config import Config
 from euclid_polish.io.fasrc_cache import local_path_for
 from euclid_polish.io.fs_stamp import stat_key
 from euclid_polish.web import fasrc_config, fasrc_fetcher
-from euclid_polish.web.errors import refusing
 from euclid_polish.web.remote import STATE, SSHError
 
 
@@ -88,8 +87,7 @@ def read_catalog_objects(path: str) -> list[CatalogObject]:
         hit = _CATALOG_MEMO.get(real)
         if hit is not None and hit[0] == key:
             return hit[1]
-    with refusing(DamagedCatalogError, status=500):
-        objects = CatalogObject.read(real)
+    objects = CatalogObject.read(real)
     with _CATALOG_LOCK:
         _CATALOG_MEMO.clear()                   # one catalogue at a time
         _CATALOG_MEMO[real] = (key, objects)

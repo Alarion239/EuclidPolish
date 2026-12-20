@@ -27,6 +27,7 @@ from euclid_polish.config import Config
 from euclid_polish.eval.eval_catalog import CatalogError, read_eval_catalog
 from euclid_polish.io import atomic
 from euclid_polish.io.archive_values import number_of
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.photometry import uJy_to_ab_mag
 
 #: Group label for a real field galaxy (parallels the synthetic ``syn-gal``).
@@ -223,8 +224,8 @@ def _read_cached(out_csv: str) -> list[dict[str, Any]]:
     try:
         rows = read_eval_catalog(out_csv)
     except CatalogError as error:
-        raise CatalogError(f"the stored galaxy catalog cannot be read: {error}. Repair it, or draw a new one "
-                           "(--regenerate, or 'Discard the cached draw' in the console)") from error
+        raise DamagedFileError(f"the stored galaxy catalog cannot be read: {error}. Repair it, or draw a new "
+                               "one (--regenerate, or 'Discard the cached draw' in the console)") from error
     return [{"id": r["id"], "ra": r["ra"], "dec": r["dec"], "grade": r["grade"] or GAL_GRADE} for r in rows]
 
 

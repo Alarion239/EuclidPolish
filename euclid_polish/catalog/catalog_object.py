@@ -36,6 +36,7 @@ from euclid_polish.catalog.validator import angular_separation_arcsec
 from euclid_polish.config import Config
 from euclid_polish.io import atomic
 from euclid_polish.io.archive_values import number_of
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.provenance.defaults import default_store
 from euclid_polish.provenance.ids import ProvId
 from euclid_polish.provenance.records import Stamp
@@ -50,10 +51,6 @@ _OPT_FLOAT_COLS = ("flux_psf_uJy", "fluxerr_psf_uJy")
 #: Serialises catalog writes across threads — parallel band downloads share one
 #: ``stars.csv`` and would otherwise race on the temp file.
 _write_lock = threading.Lock()
-
-
-class DamagedCatalogError(ValueError):
-    """A ``stars.csv`` that exists but cannot be read."""
 
 
 @dataclass
@@ -205,7 +202,7 @@ class CatalogObject:
 
         Raises
         ------
-        DamagedCatalogError
+        DamagedFileError
             If the file is not a table with positions. It is not taken as empty, because the next write
             would then replace the catalog.
         """
@@ -217,7 +214,7 @@ class CatalogObject:
             if absent:
                 raise ValueError(f"no column {' and '.join(absent)}")
         except ValueError as exc:
-            raise DamagedCatalogError(
+            raise DamagedFileError(
                 f"{path} is damaged: {exc}. Put {path}.bak, the version before the last write, in its place, "
                 "or rebuild the catalog from the cutouts with scripts/rebuild_stars_catalog.py") from exc
         return [

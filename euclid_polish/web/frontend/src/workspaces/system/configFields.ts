@@ -108,10 +108,6 @@ export const FIELDS: FieldMeta[] = [
 
 export const FIELD_BY_NAME: Record<string, FieldMeta> = Object.fromEntries(FIELDS.map((f) => [f.name, f]));
 
-/** Server fields the editor leaves out: read by no job or page any more
- *  (`asinh_scale`; the knees of images live in the Display panel). */
-export const HIDDEN_FIELDS = new Set(["asinh_scale"]);
-
 const FLAG_CHOICES = [{ value: "0", label: "off" }, { value: "1", label: "on" }];
 
 /** Metadata for any server field (a generic entry for an undescribed one),
