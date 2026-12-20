@@ -9,7 +9,6 @@ still match the files that were measured.
 from __future__ import annotations
 
 import csv
-import hashlib
 import json
 import os
 import stat
@@ -23,7 +22,7 @@ from typing import Any, cast
 import numpy as np
 
 from euclid_polish.config import Config
-from euclid_polish.io.checksums import file_sha256
+from euclid_polish.io.checksums import file_sha256, json_sha256
 from euclid_polish.io.tolerant import read_json
 from euclid_polish.tng._image import (
     _load_tng_plane,
@@ -208,13 +207,6 @@ def _property_identity(path: str | None) -> dict[str, int | str | None]:
     return cast(dict[str, int | str | None], _file_identity(path))
 
 
-def _fingerprint(payload: Any) -> str:
-    encoded = json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), allow_nan=False,
-    ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
-
-
 _MANIFEST_FINGERPRINT_FIELDS = (
     "version",
     "algorithm_version",
@@ -230,7 +222,7 @@ def _manifest_fingerprint(payload: Mapping[str, Any]) -> str:
     """Recompute the canonical digest covering every rendered-radius row."""
     try:
         covered = {key: payload[key] for key in _MANIFEST_FINGERPRINT_FIELDS}
-        return _fingerprint(covered)
+        return json_sha256(covered)
     except (KeyError, TypeError, ValueError):
         return ""
 
@@ -428,7 +420,7 @@ def build_manifest(
         "algorithm_version": algorithm_version(),
         "tng_dir": os.path.abspath(tng_dir),
         "properties_file": _property_identity(properties_path),
-        "atlas_inventory_fingerprint": _fingerprint({
+        "atlas_inventory_fingerprint": json_sha256({
             "algorithm_version": algorithm_version(),
             "inventory": _inventory(galaxies),
             "properties": _property_identity(properties_path),
@@ -539,7 +531,7 @@ def write_parameter_summary(
         "galaxy_count": len(galaxy_ids),
         "orientations_per_galaxy": N_ORIENTATIONS,
     }
-    meta["summary_fingerprint"] = _fingerprint(meta)
+    meta["summary_fingerprint"] = json_sha256(meta)
     meta_target = parameter_summary_meta_path(target)
     meta_tmp = meta_target.with_suffix(meta_target.suffix + ".tmp")
     meta_tmp.write_text(
@@ -576,7 +568,7 @@ def validate_manifest(
     if galaxies is None:
         galaxies = _scan_complete_galaxies(Path(tng_dir))
     inventory = _inventory(galaxies)
-    current_fp = _fingerprint({
+    current_fp = json_sha256({
         "algorithm_version": algorithm_version(),
         "inventory": inventory,
         "properties": _property_identity(properties_path),

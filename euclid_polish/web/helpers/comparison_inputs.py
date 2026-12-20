@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 from collections.abc import Iterable, Sequence
 from functools import lru_cache
@@ -12,7 +10,7 @@ from typing import Any
 
 from euclid_polish.eval.real_tiles import archive_fields
 from euclid_polish.image.records import tfrecord_offsets
-from euclid_polish.io.checksums import file_sha256
+from euclid_polish.io.checksums import file_sha256, json_sha256
 from euclid_polish.io.fasrc_cache import records_local_dir
 
 _SOURCE_KEYS = (
@@ -84,7 +82,7 @@ def comparison_input_state(archive_state: dict[str, Any] | None = None) -> dict[
     synthetic = _synthetic_input_state()
     archive_identity = {"collection_fingerprint": archive.get("collection_fingerprint")}
     return {
-        "fingerprint": _fingerprint({
+        "fingerprint": json_sha256({
             "synthetic_fingerprint": synthetic["fingerprint"],
             "archive": archive_identity,
         }),
@@ -110,7 +108,7 @@ def _synthetic_input_state() -> dict[str, Any]:
         name: [{key: row[key] for key in ("role", "size_bytes", "sha256")} for row in rows]
         for name, rows in files.items()
     }
-    return {**files, "fingerprint": _fingerprint(identity)}
+    return {**files, "fingerprint": json_sha256(identity)}
 
 
 def _input_files(paths: Sequence[Path]) -> list[dict[str, Any]]:
@@ -138,6 +136,3 @@ def _sha256_of_state(path: str, _state: tuple[int, ...]) -> str:
     return file_sha256(path)
 
 
-def _fingerprint(value: Any) -> str:
-    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()

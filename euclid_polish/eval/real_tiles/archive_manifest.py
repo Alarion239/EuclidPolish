@@ -6,7 +6,6 @@ it here with the image files. Every reader goes through :func:`read_manifest`, w
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 import re
@@ -95,16 +94,9 @@ def is_sha256(text: str) -> bool:
     return _SHA256.fullmatch(text) is not None
 
 
-def _canonical_sha256(payload: Any) -> str:
-    encoded = json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), allow_nan=False,
-    ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
-
-
 def compute_plan_fingerprint(plan: Mapping[str, Any]) -> str:
     """Canonical acquisition-plan fingerprint shared with the generator."""
-    return _canonical_sha256(dict(plan))
+    return checksums.json_sha256(dict(plan))
 
 
 def _fingerprint_value(value: Any) -> Any:
@@ -148,7 +140,7 @@ def compute_collection_fingerprint(manifest: Mapping[str, Any]) -> str:
     }
     core["samples"] = completed
     try:
-        return _canonical_sha256(_fingerprint_value(core))
+        return checksums.json_sha256(_fingerprint_value(core))
     except (TypeError, ValueError) as exc:
         raise ArchiveFieldError("archive manifest is not canonically serializable") from exc
 

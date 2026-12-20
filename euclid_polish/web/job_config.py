@@ -12,8 +12,6 @@ user tweaks between runs.
 
 from __future__ import annotations
 
-import hashlib
-import json
 import math
 import os
 from collections.abc import Mapping
@@ -21,6 +19,7 @@ from dataclasses import asdict, dataclass, fields
 from typing import Any
 
 from euclid_polish.config import Config
+from euclid_polish.io.checksums import json_sha256
 from euclid_polish.io.settings_file import read_settings, write_settings
 from euclid_polish.io.tolerant import as_flag
 from euclid_polish.training.setting_text import read_setting
@@ -246,9 +245,7 @@ def save(cfg: JobConfig) -> None:
 def version_of(values: dict[str, Any]) -> str:
     """Stable content hash of an effective config dict (``/api/config``'s
     ``version``): two loads of the same persisted values hash the same."""
-    encoded = json.dumps(values, sort_keys=True, separators=(",", ":"),
-                         default=str).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()[:16]
+    return json_sha256(values)[:16]
 
 
 def update(patch: dict[str, Any]) -> JobConfig:
