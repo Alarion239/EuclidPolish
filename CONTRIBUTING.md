@@ -51,7 +51,8 @@ or keep a local, git-ignored `pyrightconfig.json`:
 {"extends": "./pyproject.toml", "venvPath": "/path/to/conda/envs", "venv": "EuclidPolishEnv"}
 ```
 
-`euclid_polish/` and `scripts/` have no errors, and CI keeps it so. Silence one only for a wrong or missing stub
+`euclid_polish/` and `scripts/` have no errors, and CI keeps it so. CI checks with the versions in
+`.github/type-check-requirements.txt`; with other versions of the dependencies pyright can report more. Silence one only for a wrong or missing stub
 of a dependency, with the rule and the reason on the line: `# pyright: ignore[reportMissingImports]  (optional)`.
 
 ## Layers

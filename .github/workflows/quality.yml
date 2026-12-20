@@ -28,12 +28,6 @@ jobs:
       - name: Lint
         run: ruff check .
 
-      # A fixed version: a new release of the checker must not fail a commit that did not change the code.
-      - name: Check types
-        run: |
-          python -m pip install pyright==1.1.411
-          pyright --pythonpath "$(which python)"
-
       - name: Run full test suite
         env:
           EUCLID_POLISH_DISABLE_AUTO_SSH: "1"
@@ -56,6 +50,21 @@ jobs:
           python -m pytest --noconftest tests/test_sky_lazy_imports.py -q
           python -m pytest --noconftest tests/test_measure_star_saturation.py -q
           python -m pytest --noconftest tests/test_spa_routes.py -q
+
+  # Type errors of the package and the scripts, at the fixed versions of type-check-requirements.txt.
+  types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the fixed versions
+        run: python -m pip install --no-deps -r .github/type-check-requirements.txt
+
+      - name: Check types
+        run: pyright --pythonpath "$(which python)"
 
   # The published package: build the wheel, install it with its core dependencies
   # only, and import the light modules from a folder without the checkout. Catches
