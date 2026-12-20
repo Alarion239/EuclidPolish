@@ -38,6 +38,7 @@ from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers.paths import _sky_records_local_dir
 from euclid_polish.web.jobs import REGISTRY
 from tests.golden.fake_euclid_archive import FakeArchives
+from tests.golden.json_facts import summary, without_volatile
 from tests.golden.store import environment
 
 REFERENCE = Path(__file__).with_name("population_calibration.json")
@@ -46,11 +47,6 @@ _JOB_LIMIT_S = 600.0
 _SIDE = 128
 #: Draws of the galaxy model in the corner plot; the page takes 6000, which needs minutes.
 _CORNER_DRAWS = 300
-#: Values that differ between two runs of the same code: times, folders, and digests and sizes that
-#: contain them.
-_VOLATILE = re.compile(r"(_at|path|mtime|mtime_ns|_cache|elapsed|size_bytes|input_fingerprint)$|^size$")
-
-
 class _Session:
     """A logged-in archive session."""
 
@@ -183,51 +179,16 @@ def record(release: str, folder: Path) -> dict[str, Any]:
     return outcome
 
 
-def _without_volatile(value: Any, folder: str) -> Any:
-    if isinstance(value, dict):
-        return {key: _without_volatile(item, folder) for key, item in value.items()
-                if not _VOLATILE.search(str(key))}
-    if isinstance(value, list):
-        return [_without_volatile(item, folder) for item in value]
-    if isinstance(value, np.ndarray):
-        return hashlib.sha256(value.tobytes()).hexdigest()
-    return value.replace(folder, "<folder>") if isinstance(value, str) else value
-
-
 def _rounded_query(query: str) -> str:
     """The query with its numbers rounded, because the last digit of a flux limit depends on the platform."""
     return re.sub(r"\d+\.\d{8,}(?:e[+-]\d+)?", lambda match: f"{float(match[0]):.10g}", query)
-
-
-def _numbers(value: Any) -> Iterator[float]:
-    if isinstance(value, dict):
-        for item in value.values():
-            yield from _numbers(item)
-    elif isinstance(value, list):
-        for item in value:
-            yield from _numbers(item)
-    elif isinstance(value, (int, float)) and not isinstance(value, bool):
-        yield float(value)
-
-
-def _summary(value: Any) -> dict[str, Any]:
-    """Facts that another platform reproduces: the names, the count and the size of the numbers."""
-    numbers = np.fromiter(_numbers(value), np.float64)
-    numbers = numbers[np.abs(numbers) < 1e12]           # leaves object ids and digests out
-    facts: dict[str, Any] = {"numbers": int(numbers.size)}
-    if numbers.size:
-        facts["sum"] = float(f"{np.sum(numbers):.7g}")
-        facts["absolute_sum"] = float(f"{np.sum(np.abs(numbers)):.7g}")
-    if isinstance(value, dict):
-        facts["keys"] = sorted(value)
-    return facts
 
 
 def describe(outcome: dict[str, Any], folder: Path) -> dict[str, Any]:
     """What the reference keeps of :func:`record`: digests for this platform, summaries for every platform."""
     queries = [_rounded_query(query) for query in outcome["queries"]]
     kinds = {re.sub(r"[\d.+-]+", "#", query): query for query in reversed(queries)}
-    plain = _without_volatile({key: value for key, value in outcome.items() if key != "queries"},
+    plain = without_volatile({key: value for key, value in outcome.items() if key != "queries"},
                               os.path.realpath(folder))
     return {
         "queries": {
@@ -237,7 +198,7 @@ def describe(outcome: dict[str, Any], folder: Path) -> dict[str, Any]:
         },
         "sha256": {key: hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
                    for key, value in plain.items()},
-        "summary": {key: _summary(value) for key, value in plain.items() if not key.endswith("pixels")},
+        "summary": {key: summary(value) for key, value in plain.items() if not key.endswith("pixels")},
     }
 
 

@@ -1,0 +1,388 @@
+{
+ "environment": {
+  "numba": "0.65.1",
+  "numpy": "2.4.6",
+  "platform": "Darwin-arm64",
+  "scipy": "1.17.1"
+ },
+ "fit": {
+  "diagnostics": {
+   "angular_radius": {
+    "absolute_sum": 311.7585,
+    "keys": [
+     "cosmos",
+     "euclid"
+    ],
+    "numbers": 119,
+    "sum": 249.1099
+   },
+   "completeness": {
+    "absolute_sum": 4213.703,
+    "keys": [
+     "by_radius_arcsec",
+     "magnitude"
+    ],
+    "numbers": 644,
+    "sum": 4213.703
+   },
+   "joint_planes": {
+    "absolute_sum": 1811.847,
+    "keys": [
+     "cosmos_magnitude_edges",
+     "cosmos_model",
+     "cosmos_observed",
+     "cosmos_z_edges",
+     "euclid_log_radius_edges",
+     "euclid_magnitude_edges",
+     "euclid_model",
+     "euclid_observed",
+     "euclid_unresolved_radius_arcsec"
+    ],
+    "numbers": 4284,
+    "sum": 1796.048
+   },
+   "magnitude_counts": {
+    "absolute_sum": 1713.015,
+    "keys": [
+     "cosmos",
+     "euclid"
+    ],
+    "numbers": 207,
+    "sum": 1713.015
+   },
+   "median_radius_by_magnitude": {
+    "absolute_sum": 374.3084,
+    "keys": [
+     "cosmos_model",
+     "cosmos_observed",
+     "euclid_model",
+     "euclid_observed",
+     "unit",
+     "x"
+    ],
+    "numbers": 73,
+    "sum": 374.3084
+   },
+   "predicted_euclid_redshift": {
+    "absolute_sum": 152.625,
+    "keys": [
+     "note",
+     "x"
+    ],
+    "numbers": 55,
+    "sum": 152.625
+   },
+   "redshift": {
+    "absolute_sum": 144.5427,
+    "keys": [
+     "label",
+     "model",
+     "observed",
+     "unit",
+     "x"
+    ],
+    "numbers": 132,
+    "sum": 144.5427
+   },
+   "surface_brightness": {
+    "absolute_sum": 1023.627,
+    "keys": [
+     "cosmos_model",
+     "cosmos_observed",
+     "euclid_model",
+     "euclid_observed",
+     "unit",
+     "x"
+    ],
+    "numbers": 200,
+    "sum": 1023.627
+   },
+   "tng_draw": {
+    "absolute_sum": 4751.915,
+    "keys": [
+     "comparison_window",
+     "definition",
+     "full"
+    ],
+    "numbers": 604,
+    "sum": 4607.915
+   }
+  },
+  "gates": {
+   "archive_pdf_provenance": true,
+   "classification_coverage": true,
+   "cross_validated_improvement": false,
+   "density_preservation": true,
+   "existing_joint_fit": true,
+   "monte_carlo_reproduction": true,
+   "pdf_normalization": true,
+   "physical_effective_weight": true,
+   "physical_posterior_inputs": true,
+   "redshift_cell_residual": true,
+   "redshift_pdf_coverage": false
+  },
+  "method": {
+   "cosmology": "Planck15",
+   "cosmos_fit_window": {
+    "magnitude": [
+     18.0,
+     27.25
+    ],
+    "redshift": [
+     0.05,
+     5.5
+    ]
+   },
+   "count_covariance": "negative-binomial fractional scatter fitted after the Poisson mean; Var(N)=mu+(tau*mu)^2",
+   "euclid_response": "affine F814W-to-true-VIS transfer with fitted intrinsic Gaussian scatter fitted and frozen using VIS<24 counts; Gaussian VIS measurement noise in flux space using the robust catalogue aperture-flux error; quadrature size scale plus resolution floor; logistic completeness in VIS magnitude and derived mean surface brightness; exact MER radii below 0.10 arcsec are replaced by a left-censoring event",
+   "name": "flexibly evolving Schechter x lognormal size joint survey fit",
+   "tng_draw_target": "latent population times Euclid field normalization, transformed to true VIS with intrinsic scatter only; no measurement error, MER size response, completeness, or censoring",
+   "tng_draw_window": [
+    18.0,
+    30.0
+   ],
+   "validation": "four folds across twelve cached Euclid cones using the same left-censored radius likelihood, plus a four-fold PHZ redshift-magnitude correction and fixed-seed physical sampler check",
+   "version": 6
+  },
+  "outputs": {
+   "core_marginals_png": "<folder>/fit/joint_population_core_marginals.png",
+   "cross_validation_png": "<folder>/fit/joint_population_cross_validation.png",
+   "joint_planes_png": "<folder>/fit/joint_population_joint_planes.png",
+   "overview_png": "<folder>/fit/joint_population_fit.png",
+   "parameters_png": "<folder>/fit/joint_population_parameters.png"
+  },
+  "sha256": "2e2ab79ad344ad2edd549a816c41aeebaa6cd628280a0393693653b630a03e10",
+  "summary": {
+   "cross_validation": {
+    "absolute_sum": 423.5657,
+    "keys": [
+     "folds",
+     "interpretation",
+     "mean_reduced_poisson_deviance"
+    ],
+    "numbers": 33,
+    "sum": 423.5657
+   },
+   "diagnostics": {
+    "absolute_sum": 14497.34,
+    "keys": [
+     "angular_radius",
+     "completeness",
+     "joint_planes",
+     "magnitude_counts",
+     "median_radius_by_magnitude",
+     "predicted_euclid_redshift",
+     "redshift",
+     "surface_brightness",
+     "tng_draw"
+    ],
+    "numbers": 6318,
+    "sum": 14274.89
+   },
+   "fit_quality": {
+    "absolute_sum": 6040.911,
+    "keys": [
+     "cosmos_dof",
+     "cosmos_negative_binomial_deviance",
+     "cosmos_poisson_deviance",
+     "cosmos_reduced_negative_binomial_deviance",
+     "cosmos_reduced_poisson_deviance",
+     "euclid_bright_transfer_dof",
+     "euclid_bright_transfer_poisson_deviance",
+     "euclid_bright_transfer_reduced_poisson_deviance",
+     "euclid_cross_validated_reduced_poisson_deviance",
+     "euclid_dof",
+     "euclid_poisson_deviance",
+     "euclid_reduced_poisson_deviance",
+     "phz_quality_gates",
+     "phz_valid",
+     "valid",
+     "warnings"
+    ],
+    "numbers": 12,
+    "sum": 6040.911
+   },
+   "generation_status": {
+    "numbers": 0
+   },
+   "inputs": {
+    "absolute_sum": 21400.99,
+    "keys": [
+     "classification_weighting",
+     "cosmos_area_arcmin2",
+     "cosmos_measured_size_rows",
+     "cosmos_population_npz",
+     "cosmos_population_rows",
+     "euclid_area_arcmin2",
+     "euclid_catalog_csv",
+     "euclid_catalog_rows",
+     "euclid_cone_count",
+     "euclid_expected_galaxies_with_sizes",
+     "euclid_meta_json",
+     "euclid_phz_pdf_npz",
+     "euclid_unresolved_radius_arcsec",
+     "euclid_unresolved_radius_policy",
+     "euclid_unresolved_weighted_galaxies",
+     "invalid_probability_rows",
+     "missing_magnitude_error_rows",
+     "missing_probability_rows",
+     "missing_size_rows",
+     "size_estimator"
+    ],
+    "numbers": 13,
+    "sum": 21400.99
+   },
+   "interpretation": {
+    "numbers": 0
+   },
+   "kind": {
+    "numbers": 0
+   },
+   "method": {
+    "absolute_sum": 104.8,
+    "keys": [
+     "cosmology",
+     "cosmos_fit_window",
+     "count_covariance",
+     "euclid_response",
+     "name",
+     "tng_draw_target",
+     "tng_draw_window",
+     "validation",
+     "version"
+    ],
+    "numbers": 7,
+    "sum": 104.8
+   },
+   "model": {
+    "absolute_sum": 8603.408,
+    "keys": [
+     "euclid_response",
+     "luminosity_function",
+     "size_relation"
+    ],
+    "numbers": 61,
+    "sum": 8471.154
+   },
+   "outputs": {
+    "keys": [
+     "core_marginals_png",
+     "cross_validation_png",
+     "joint_planes_png",
+     "overview_png",
+     "parameters_png"
+    ],
+    "numbers": 0
+   },
+   "parameters": {
+    "absolute_sum": 164.6631,
+    "numbers": 50,
+    "sum": 32.40885
+   },
+   "physical_conditionals": {
+    "absolute_sum": 69690.33,
+    "keys": [
+     "activity_threshold_logssfr",
+     "all_cells_valid",
+     "classes",
+     "cosmos_rows",
+     "minimum_effective_weight",
+     "pathological_upper_logssfr",
+     "phz_rows",
+     "pooled_radius",
+     "quenched_fraction",
+     "version",
+     "vis_magnitude_edges",
+     "z_edges"
+    ],
+    "numbers": 798,
+    "sum": 66969.52
+   },
+   "phz_inputs": {
+    "absolute_sum": 2000.85,
+    "keys": [
+     "coverage",
+     "full_pdf_compaction",
+     "pdf_activation_eligible",
+     "pdf_rows",
+     "pdf_source",
+     "qso_probability_treatment"
+    ],
+    "numbers": 4,
+    "sum": 2000.85
+   },
+   "phz_monte_carlo": {
+    "absolute_sum": 21030.12,
+    "keys": [
+     "expected_mean_logmass",
+     "expected_quenched_fraction",
+     "mass_edges",
+     "mass_expected_probability",
+     "mass_marginal_maximum_error",
+     "mass_sampled_probability",
+     "maximum_error",
+     "mean_logmass_fractional_error",
+     "quenched_fraction_error",
+     "redshift_expected_probability",
+     "redshift_marginal_maximum_error",
+     "redshift_sampled_probability",
+     "sampled_mean_logmass",
+     "sampled_quenched_fraction",
+     "samples",
+     "seed",
+     "valid"
+    ],
+    "numbers": 206,
+    "sum": 21030.12
+   },
+   "phz_quality_gates": {
+    "keys": [
+     "archive_pdf_provenance",
+     "classification_coverage",
+     "cross_validated_improvement",
+     "density_preservation",
+     "existing_joint_fit",
+     "monte_carlo_reproduction",
+     "pdf_normalization",
+     "physical_effective_weight",
+     "physical_posterior_inputs",
+     "redshift_cell_residual",
+     "redshift_pdf_coverage"
+    ],
+    "numbers": 0
+   },
+   "phz_redshift_correction": {
+    "absolute_sum": 7298.133,
+    "keys": [
+     "baseline_deviance",
+     "baseline_weighted_counts",
+     "corrected_deviance",
+     "corrected_weighted_counts",
+     "cross_validation",
+     "density_change_fraction",
+     "factor",
+     "input_pdf_z_edges",
+     "median_absolute_fractional_residual",
+     "observed_weighted_counts",
+     "pdf_rebinned",
+     "version",
+     "vis_magnitude_edges",
+     "z_edges"
+    ],
+    "numbers": 13370,
+    "sum": 7298.133
+   },
+   "version": {
+    "absolute_sum": 3.0,
+    "numbers": 1,
+    "sum": 3.0
+   }
+  },
+  "warnings": [
+   "M_eff is F814W-DM(z); mean K-correction is absorbed by M* evolution",
+   "Euclid SEMIMAJOR_AXIS is a detection-size proxy, not a half-light radius",
+   "Euclid MER radii below 0.10 arcsec are left-censored; their exact proxy values do not enter the response likelihood",
+   "PHZ activation gates failed: redshift_pdf_coverage, cross_validated_improvement"
+  ]
+ }
+}
