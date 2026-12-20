@@ -8,7 +8,7 @@ import numpy as np
 from numba import njit
 
 from euclid_polish.sky.observation.detector_grid import DETECTOR_FACTOR
-from euclid_polish.sky.observation.noise import _median_stack_scale, _resampled_exposures
+from euclid_polish.sky.observation.noise import median_stack_scale, resampled_exposures
 
 
 @njit(nogil=True, cache=True)
@@ -57,7 +57,7 @@ def _exposure_pixel_std() -> float:
 
     Persistence light is drawn in this unit.
     """
-    layers = _resampled_exposures((384, 384), DETECTOR_FACTOR, 16, np.random.default_rng(20261203))
+    layers = resampled_exposures((384, 384), DETECTOR_FACTOR, 16, np.random.default_rng(20261203))
     return float(layers.std())
 
 
@@ -73,7 +73,7 @@ def median_combined_light(light: np.ndarray, valid: np.ndarray, noise: np.ndarra
     n = light.shape[0]
     scale = np.zeros(n + 1)
     for count in range(1, n + 1):
-        scale[count] = np.sqrt(count) / (DETECTOR_FACTOR * _median_stack_scale(DETECTOR_FACTOR, count))
+        scale[count] = np.sqrt(count) / (DETECTOR_FACTOR * median_stack_scale(DETECTOR_FACTOR, count))
     out = np.zeros(light.shape[1:], np.float32)
     _median_shift(noise, light, valid, _exposure_pixel_std(), scale, out)
     return out

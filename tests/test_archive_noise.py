@@ -73,7 +73,7 @@ def test_unit_noise_scatter_and_correlation_match_a_median_stack(band):
 def test_stack_is_the_median_of_its_exposures(monkeypatch):
     """One exposure with a wild value cannot move a median of four."""
     band = Config.BAND_Y_E
-    real = noise_module._resampled_exposures
+    real = noise_module.resampled_exposures
 
     def with_outlier(shape, factor, n_exposures, rng):
         layers = real(shape, factor, n_exposures, rng)
@@ -81,7 +81,7 @@ def test_stack_is_the_median_of_its_exposures(monkeypatch):
         return layers
 
     clean = dithered_unit_noise((32, 32), band, np.random.default_rng(1))
-    monkeypatch.setattr(noise_module, "_resampled_exposures", with_outlier)
+    monkeypatch.setattr(noise_module, "resampled_exposures", with_outlier)
     hit = dithered_unit_noise((32, 32), band, np.random.default_rng(1))
     assert abs(float(hit[10, 10])) < 2.0
     np.testing.assert_array_equal(np.delete(hit.ravel(), 10 * 32 + 10),
@@ -90,9 +90,9 @@ def test_stack_is_the_median_of_its_exposures(monkeypatch):
 
 def test_median_scale_is_one_up_to_two_exposures_and_above_one_beyond():
     for factor in (1, 3):
-        assert noise_module._median_stack_scale(factor, 1) == 1.0
-        assert noise_module._median_stack_scale(factor, 2) == 1.0
-        assert 1.0 < noise_module._median_stack_scale(factor, 4) < 1.15
+        assert noise_module.median_stack_scale(factor, 1) == 1.0
+        assert noise_module.median_stack_scale(factor, 2) == 1.0
+        assert 1.0 < noise_module.median_stack_scale(factor, 4) < 1.15
 
 
 def test_exposure_count_follows_the_scenes_noise_level():

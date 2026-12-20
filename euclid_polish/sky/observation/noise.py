@@ -138,7 +138,7 @@ def _shifted_bilinear(
     return rows[:, x0] * (1.0 - wx) + rows[:, x0 + 1] * wx
 
 
-def _resampled_exposures(
+def resampled_exposures(
     shape: tuple[int, int],
     factor: int,
     n_exposures: int,
@@ -168,7 +168,7 @@ def _resampled_exposures(
 
 
 @lru_cache(maxsize=64)
-def _median_stack_scale(factor: int, n_exposures: int) -> float:
+def median_stack_scale(factor: int, n_exposures: int) -> float:
     """Large-area noise of a median stack over that of the mean of the same exposures.
 
     Up to two exposures the median is the mean. Beyond, the median is noisier. The value is measured once,
@@ -184,10 +184,14 @@ def _median_stack_scale(factor: int, n_exposures: int) -> float:
 
     median_var = mean_var = 0.0
     for _ in range(32):
-        layers = _resampled_exposures((side, side), factor, n_exposures, rng)
+        layers = resampled_exposures((side, side), factor, n_exposures, rng)
         median_var += box_var(np.median(layers, axis=0))
         mean_var += box_var(layers.mean(axis=0))
     return math.sqrt(median_var / mean_var)
+
+
+# Figure scripts outside the repository import this name.
+_median_stack_scale = median_stack_scale
 
 
 def dithered_unit_noise(
@@ -232,8 +236,8 @@ def dithered_unit_noise(
     if n_exposures < 1:
         raise ValueError(f"{band.name} needs at least one exposure")
     factor = _detector_factor(band)
-    layers = _resampled_exposures((height, width), factor, n_exposures, rng)
-    scale = math.sqrt(n_exposures) / (factor * _median_stack_scale(factor, n_exposures))
+    layers = resampled_exposures((height, width), factor, n_exposures, rng)
+    scale = math.sqrt(n_exposures) / (factor * median_stack_scale(factor, n_exposures))
     return np.median(layers, axis=0) * scale
 
 

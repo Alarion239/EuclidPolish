@@ -40,9 +40,10 @@ in all three bands.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from functools import lru_cache
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -59,7 +60,7 @@ from euclid_polish.sky.observation.detector_grid import (
     stencil_to_mosaic,
 )
 from euclid_polish.sky.observation.invalid_clusters import ClusterLibrary, Clusters
-from euclid_polish.sky.observation.noise import _resampled_exposures
+from euclid_polish.sky.observation.noise import resampled_exposures
 from euclid_polish.sky.observation.persistence_light import median_combined_light
 from euclid_polish.sky.observation.star_cores import StarCores
 
@@ -81,6 +82,17 @@ _PARAMS_PATH = Path(__file__).with_name("blank_pixel_params.json")
 def _all_params() -> dict:
     with open(_PARAMS_PATH, encoding="utf-8") as handle:
         return json.load(handle)
+
+
+class SkyBand(NamedTuple):
+    """A persistence band at a fixed place on the sky.
+
+    ``x`` and ``y`` are mosaic pixels from the center of the field, and ``width`` is in mosaic pixels.
+    """
+
+    x: float
+    y: float
+    width: float
 
 
 def blank_pixel_releases() -> tuple[str, ...]:
@@ -347,12 +359,12 @@ class BlankPixelModel:
             width = float(rng.choice(self._band_widths))
             det[(np.abs(across) <= width / 2) & (np.abs(along) <= length / 2)] |= _NISP
 
-    def _sky_bands(self, shape: tuple[int, int], theta_deg: float, rng: np.random.Generator) -> list:
+    def _sky_bands(self, shape: tuple[int, int], theta_deg: float,
+                   rng: np.random.Generator) -> list[SkyBand]:
         """Persistence bands of sources at fixed places on the sky.
 
         Every exposure lays its own band through such a place, so they overlap in the mosaic and leave the
-        long blank slivers seen with three or more exposures. Returns ``(x, y, width)`` in mosaic pixels
-        relative to the center.
+        long blank slivers seen with three or more exposures.
         """
         p = self.params
         extent = float(np.hypot(*shape))
@@ -364,10 +376,10 @@ class BlankPixelModel:
             along = rng.uniform(-(extent + length) / 2, (extent + length) / 2)
             across = rng.uniform(-extent / 2, extent / 2)
             width = DETECTOR_FACTOR * float(rng.choice(self._band_widths)) + DETECTOR_FACTOR
-            anchors.append((along * cos - across * sin, along * sin + across * cos, width))
+            anchors.append(SkyBand(along * cos - across * sin, along * sin + across * cos, width))
         return anchors
 
-    def _sky_band_mask(self, shape, theta_deg: float, anchors: list,
+    def _sky_band_mask(self, shape: tuple[int, int], theta_deg: float, anchors: Sequence[SkyBand],
                        rng: np.random.Generator) -> np.ndarray | None:
         if not anchors:
             return None
@@ -419,7 +431,7 @@ class BlankPixelModel:
         *,
         theta_deg: float,
         activity: float,
-        anchors: list | None,
+        anchors: Sequence[SkyBand] | None,
         shifts: np.ndarray | None,
     ) -> tuple[np.ndarray, np.ndarray | None]:
         """Invalid bits of one dither on the mosaic grid, and its light ``(3, H, W)`` or None."""
@@ -454,7 +466,7 @@ class BlankPixelModel:
         *,
         theta_deg: float,
         activity: float = 1.0,
-        anchors: list | None = None,
+        anchors: Sequence[SkyBand] | None = None,
         shifts: np.ndarray | None = None,
     ) -> np.ndarray:
         """Draw the invalid pixels of one dither on the mosaic grid, without star cores.
@@ -469,8 +481,8 @@ class BlankPixelModel:
             Rotation of the detector, in degrees.
         activity : float, optional
             Factor on the density of persistence clusters.
-        anchors : list of tuple, optional
-            Persistence bands at fixed places, ``(x, y, width)`` in mosaic pixels from the center.
+        anchors : sequence of SkyBand, optional
+            Persistence bands at fixed places.
         shifts : ndarray, shape (3, 2), optional
             Offsets of the bands from :meth:`band_shifts`.
 
@@ -561,7 +573,7 @@ class BlankPixelModel:
         light = np.zeros(shape + (len(BAND_NAMES),), np.float32)
         # One stack of fresh exposure noise serves the three bands, each
         # pairing it with its exposures in a different order.
-        noise = _resampled_exposures(shape, DETECTOR_FACTOR, len(lights), rng)
+        noise = resampled_exposures(shape, DETECTOR_FACTOR, len(lights), rng)
         for b, band in enumerate(BLANK_BAND_NAMES):
             order = np.roll(np.arange(len(lights)), b)
             light[..., BAND_NAMES.index(band)] = median_combined_light(
