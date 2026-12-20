@@ -103,22 +103,18 @@ def _register_members(app):
 
     @app.route("/ensemble/training-curves.json")
     def ensemble_training_curves_json():
-        """Training series (rollback-deduped) for the in-browser charts —
-        the registered models with a checkpoint here: joint + per-band PSNR, the
-        loss series, gradient norm and step time, with the facets the lines
-        color by — then the models of recent training jobs that are not pulled
-        yet (``remote``: training or finished on FASRC), read live from their
-        event streams. A registered model counts as local (never fetched); a
-        remote entry of a model the job log created as a
-        universal model carries ``universal: true``. Empty ``members`` → the
-        client shows an empty state."""
+        """The validation history of the registered models with a checkpoint here,
+        then of the models of recent training jobs that are only on FASRC
+        (``remote``), read live from the event files of their jobs.
+        ``remote_error`` says why those are missing when they could not be read."""
         base = ensemble_dir()
         registry = ensemble_registry.load_registry(base)
-        remote = remote_training_curves(
+        remote, remote_error = remote_training_curves(
             [*registry["active"], *registry["universal"]],
             [str(t.get("name")) for t in registry["archived"]],
             universal_names=ledger_universal_names(base=base))
-        return jsonify({"members": training_curves.local_training_curves() + remote})
+        return jsonify({"members": training_curves.local_training_curves() + remote,
+                        "remote_error": remote_error})
 
 
 def _register_archive(app):

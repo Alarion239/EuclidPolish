@@ -114,7 +114,7 @@ def test_training_curves_count_registered_universal_models_as_local(client, monk
     def fake_remote(local, archived, *, universal_names=()):
         seen.update(local=list(local), archived=list(archived),
                     universal=sorted(universal_names))
-        return []
+        return [], None
 
     monkeypatch.setattr(routes, "remote_training_curves", fake_remote)
     assert client.get("/ensemble/training-curves.json").status_code == 200

@@ -1,21 +1,20 @@
-"""Training curves of members that are still on FASRC.
+"""Training curves of models that are still on FASRC, for Runs › History.
 
-Models › Curves draws every pulled member from its ``training_log.csv``. A
-member that is training — or finished but not pulled yet — has no local log,
-so this module reads its curve from the job's Reporter event stream instead:
-the trainer writes one ``metric`` event per validation with the same columns
-as a training-log row. Every member of a recent ``ensemble_train`` submission
-(:data:`MAX_AGE_S`) that is not local (an active member or a registered
-universal model) and was never archived gets an entry — tagged ``universal``
-when the job log created it as a universal model; one SSH call reads the
-``metric`` lines of all their streams, and the result is reused for
-:data:`TTL_S` seconds because the page polls while a member trains.
+The curve of a model on this machine comes from its ``training_log.csv``. A
+model that trains, or that finished and was not pulled yet, has no local log:
+its curve is read from the event file of its job, where the trainer writes one
+``metric`` event per validation with the columns of a training-log row. Every
+model of an ``ensemble_train`` job submitted within :data:`MAX_AGE_S` that is
+neither registered here nor archived gets an entry. One SSH call reads the
+``metric`` lines of all the files, and the result is reused for :data:`TTL_S`
+seconds, because the page asks again while a model trains.
 """
 
 from __future__ import annotations
 
 import json
 import shlex
+import subprocess
 import threading
 import time
 from collections.abc import Iterable, Sequence
@@ -24,9 +23,11 @@ from typing import Any
 from euclid_polish.config import Config
 from euclid_polish.eval.stored_models.training_curves import series_from_records
 from euclid_polish.io.tolerant import as_int, finite, truthy
+from euclid_polish.training.kinds import LOSSES, POLISH
 from euclid_polish.web import fasrc_jobs
 from euclid_polish.web.cluster import squeue
-from euclid_polish.web.remote import STATE
+from euclid_polish.web.helpers import training_jobs
+from euclid_polish.web.remote import STATE, SSHError
 
 #: Members of ``ensemble_train`` jobs submitted this recently (seconds) are
 #: shown until they are pulled.
@@ -39,12 +40,22 @@ _cache: dict[str, Any] = {"at": 0.0, "key": None, "members": []}
 _lock = threading.Lock()
 
 
-def _member_specs(params: dict) -> list[dict]:
-    try:
-        spec = json.loads(params.get("member_spec") or "[]")
-    except (TypeError, ValueError):
-        return []
-    return [s if isinstance(s, dict) else {} for s in spec] if isinstance(spec, list) else []
+def _facets(params: dict[str, Any], index: int) -> dict[str, Any]:
+    """What array task ``index`` of a job trains with, under the keys of a local curve."""
+    values = training_jobs.task_values(params, index)
+    settings = training_jobs.task_settings(values)
+    learned = settings["learn_output_knee"]
+    return {
+        "loss_norm": values.get("loss") or LOSSES[POLISH][0],
+        "blocks": settings["num_res_blocks"] or Config.DEFAULT_NUM_RES_BLOCKS,
+        "asinh_knee": finite(values.get("asinh_knee")),
+        "asinh_knees": settings["asinh_knees"],
+        "output_knee": None if learned else settings["output_knee"],
+        "learned_output_knee": learned,
+        "knee_loss": values.get("knee_loss") if settings["asinh_knees"] else None,
+        "target_steps": as_int(params.get("steps")),
+        "starless": truthy(values.get("starless")),
+    }
 
 
 def remote_tasks(rows: Sequence[dict], skip: set[str], *,
@@ -59,44 +70,19 @@ def remote_tasks(rows: Sequence[dict], skip: set[str], *,
         submitted = finite(row.get("submitted_at"))
         if submitted is None or now - submitted > max_age_s:
             continue
-        try:
-            params = json.loads(row.get("params_json") or "{}")
-        except (TypeError, ValueError):
-            continue
-        if not isinstance(params, dict):
-            continue
-        mode = str(params.get("mode") or "add")
-        raw = params.get("members") if mode == "continue" else params.get("member_names")
-        names = [n.strip() for n in str(raw or "").split(",") if n.strip()]
-        count = max(1, as_int(params.get("array_count")) or 1)
-        specs = _member_specs(params)
+        params = training_jobs.job_params(row)
+        in_array = (as_int(params.get("array_count")) or 1) > 1
         jobid = str(row.get("jobid") or "")
-        for i, name in enumerate(names):
+        for i, name in enumerate(training_jobs.trained_names(params)):
             if name in seen:
                 continue
             path = (squeue.expand_array_path(row.get("events_path"), jobid, i)
-                    if count > 1 else row.get("events_path"))
+                    if in_array else row.get("events_path"))
             if not path or "%" in str(path):
                 continue
             seen.add(name)
-            spec = specs[i] if i < len(specs) else {}
-            learned = bool(spec.get("learn_output_knee", params.get("learn_output_knee")))
-            knees = spec.get("asinh_knees", params.get("asinh_knees"))
-            if isinstance(knees, str):
-                knees = [float(q) for q in knees.split(",") if q.strip()] or None
-            out.append({"name": name, "jobid": jobid, "events_path": str(path), "facets": {
-                "loss_norm": str(spec.get("loss") or params.get("loss") or "l1"),
-                "blocks": as_int(spec.get("num_res_blocks", params.get("num_res_blocks")))
-                or Config.DEFAULT_NUM_RES_BLOCKS,
-                "asinh_knee": finite(spec.get("asinh_knee", params.get("asinh_knee"))),
-                "asinh_knees": knees or None,
-                "output_knee": (None if learned
-                                else finite(spec.get("output_knee", params.get("output_knee")))),
-                "learned_output_knee": learned,
-                "knee_loss": spec.get("knee_loss", params.get("knee_loss")) if knees else None,
-                "target_steps": as_int(params.get("steps")),
-                "starless": truthy(spec.get("starless", params.get("starless"))),
-            }})
+            out.append({"name": name, "jobid": jobid, "events_path": str(path),
+                        "facets": _facets(params, i)})
     return out
 
 
@@ -163,35 +149,33 @@ def _tagged(members: Iterable[dict], universal: set[str]) -> list[dict]:
 
 
 def remote_training_curves(local_names: Iterable[str], archived_names: Iterable[str], *,
-                           universal_names: Iterable[str] = ()) -> list[dict]:
-    """Curve entries of the members of recent ``ensemble_train`` jobs that are
-    neither local (active members and registered universal models) nor
-    archived, read from their Reporter streams on FASRC; ``[]`` without a
-    connection. Each entry carries ``universal`` (its name is in
-    ``universal_names``: the job log created it as a universal model). The
-    fetch is cached for :data:`TTL_S` seconds."""
-    ssh = STATE.ssh
-    if ssh is None or not ssh.is_connected():
-        return []
-    skip = set(local_names) | set(archived_names)
-    universal = set(universal_names)
+                           universal_names: Iterable[str] = ()) -> tuple[list[dict], str | None]:
+    """The curves of the models of recent ``ensemble_train`` jobs that are on FASRC only, and why they are
+    missing if they could not be read.
+
+    A model in ``local_names`` (registered here) or ``archived_names`` gets no entry. Each entry carries
+    ``universal``: whether its name is in ``universal_names``. The curves are reused for :data:`TTL_S`
+    seconds."""
     now = time.time()
-    tasks = remote_tasks(fasrc_jobs.DB.list_by_step("ensemble_train"), skip, now=now)
+    tasks = remote_tasks(fasrc_jobs.DB.list_by_step("ensemble_train"),
+                         set(local_names) | set(archived_names), now=now)
+    if not tasks:
+        return [], None
+    universal = set(universal_names)
     key = tuple((t["name"], t["events_path"]) for t in tasks)
     with _lock:
         if _cache["key"] == key and now - _cache["at"] < TTL_S:
-            return _tagged(_cache["members"], universal)
-    if not tasks:
-        members: list[dict] = []
-    else:
-        try:
-            rc, text, _err = ssh.run(_fetch_command([t["events_path"] for t in tasks]),
-                                     timeout=20)
-        except Exception:  # noqa: BLE001 — a failed read just shows no remote curves
-            return []
-        if rc != 0:
-            return []
-        members = remote_entries(tasks, parse_metric_streams(text, len(tasks)))
+            return _tagged(_cache["members"], universal), None
+    ssh = STATE.ssh
+    if ssh is None or not ssh.is_connected():
+        return [], "not connected to FASRC"
+    try:
+        rc, text, err = ssh.run(_fetch_command([t["events_path"] for t in tasks]), timeout=20)
+    except (SSHError, OSError, subprocess.TimeoutExpired) as exc:
+        return [], str(exc)
+    if rc != 0:
+        return [], f"reading the curves ended with code {rc}: {err.strip()}"
+    members = remote_entries(tasks, parse_metric_streams(text, len(tasks)))
     with _lock:
         _cache.update(at=now, key=key, members=members)
-    return _tagged(members, universal)
+    return _tagged(members, universal), None

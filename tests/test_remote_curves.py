@@ -1,6 +1,6 @@
 """Live curves of members still on FASRC (web/helpers/remote_curves.py):
-which job members get an entry, the event-stream read and parse, the entry
-shape Models › Curves draws, the cache, and the curves endpoint merge."""
+which job members get an entry, the event-stream read and parse, the shape of
+an entry, the cache, and the curves endpoint merge."""
 from __future__ import annotations
 
 import json
@@ -142,9 +142,9 @@ def fake_fasrc(monkeypatch):
 
 
 def test_remote_curves_read_once_per_ttl(fake_fasrc, monkeypatch):
-    out = rc.remote_training_curves(["member_100"], [])
-    assert [m["name"] for m in out] == ["member_207", "member_208"]
-    assert rc.remote_training_curves(["member_100"], []) == out and fake_fasrc.calls == 1
+    out, error = rc.remote_training_curves(["member_100"], [])
+    assert error is None and [m["name"] for m in out] == ["member_207", "member_208"]
+    assert rc.remote_training_curves(["member_100"], []) == (out, None) and fake_fasrc.calls == 1
     monkeypatch.setattr(rc.time, "time", lambda: NOW + rc.TTL_S + 1)
     rc.remote_training_curves(["member_100"], [])
     assert fake_fasrc.calls == 2
@@ -154,20 +154,43 @@ def test_remote_entries_of_universal_models_are_tagged(fake_fasrc):
     """Members › Curves tells a universal model training on FASRC from a
     member in waiting: ``universal`` on every remote entry (the cache is
     shared, the tag is per call)."""
-    out = rc.remote_training_curves([], [], universal_names=["member_208"])
+    out, _ = rc.remote_training_curves([], [], universal_names=["member_208"])
     assert {m["name"]: m["universal"] for m in out} == {"member_207": False, "member_208": True}
-    again = rc.remote_training_curves([], [])
+    again, _ = rc.remote_training_curves([], [])
     assert [m["universal"] for m in again] == [False, False] and fake_fasrc.calls == 1
 
 
 def test_pulled_or_archived_members_are_not_fetched(fake_fasrc):
-    assert [m["name"] for m in rc.remote_training_curves(["member_207"], ["member_208"])] == []
+    assert rc.remote_training_curves(["member_207"], ["member_208"]) == ([], None)
     assert fake_fasrc.calls == 0
 
 
-def test_no_connection_means_no_remote_curves(fake_fasrc):
+def test_no_connection_is_the_reason_of_missing_curves(fake_fasrc):
     fake_fasrc.connected = False
-    assert rc.remote_training_curves([], []) == [] and fake_fasrc.calls == 0
+    assert rc.remote_training_curves([], []) == ([], "not connected to FASRC")
+    assert fake_fasrc.calls == 0
+
+
+@pytest.mark.parametrize(("answer", "reason"), [
+    (subprocess.TimeoutExpired("ssh", 20), "timed out after 20 seconds"),
+    (OSError("no ssh program"), "no ssh program"),
+    ((255, "", "Connection reset by peer"), "ended with code 255: Connection reset by peer"),
+])
+def test_a_failed_read_is_told_apart_from_no_training(fake_fasrc, monkeypatch, answer, reason):
+    def run(_command, timeout=60):
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(fake_fasrc, "run", run)
+    members, error = rc.remote_training_curves([], [])
+    assert members == [] and reason in error
+
+
+def test_an_output_knee_switched_off_as_text_is_not_learned():
+    (task,) = rc.remote_tasks([_row("8", ["member_212"], array=False, learn_output_knee="0",
+                                    output_knee="10")], set(), now=NOW)
+    assert task["facets"]["learned_output_knee"] is False and task["facets"]["output_knee"] == 10.0
 
 
 def test_curves_endpoint_appends_remote_members(tmp_path, monkeypatch):
@@ -177,12 +200,12 @@ def test_curves_endpoint_appends_remote_members(tmp_path, monkeypatch):
 
     def fake_remote(active, archived, *, universal_names=()):
         seen.update(active=list(active), archived=list(archived))
-        return [{"name": "member_207", "remote": True}]
+        return [{"name": "member_207", "remote": True}], "a reason"
 
     monkeypatch.setattr(routes, "remote_training_curves", fake_remote)
     app = create_app()
     app.config["TESTING"] = True
     with app.test_client() as client:
         body = client.get("/ensemble/training-curves.json").get_json()
-    assert body["members"] == [{"name": "member_207", "remote": True}]
+    assert body == {"members": [{"name": "member_207", "remote": True}], "remote_error": "a reason"}
     assert seen == {"active": [], "archived": []}

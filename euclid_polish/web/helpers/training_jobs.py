@@ -22,19 +22,27 @@ def _split_names(raw) -> list[str]:
     return [t.strip() for t in str(raw or "").split(",") if t.strip()]
 
 
+def job_params(row: Mapping[str, Any]) -> dict[str, Any]:
+    """The params a job was submitted with, from its row in a job log; empty when the row has none."""
+    try:
+        params = json.loads(row.get("params_json") or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return params if isinstance(params, dict) else {}
+
+
+def trained_names(params: Mapping[str, Any]) -> list[str]:
+    """The models that a training job creates or continues."""
+    return _split_names(params.get("member_names")) or _split_names(params.get("members"))
+
+
 def training_jobs() -> list[dict]:
     """Every ``ensemble_train`` submission in the local job log (newest
     first), with the members it created or continued and its recipe."""
     out = []
     for r in fasrc_jobs.JOBLOG.history_for_step("ensemble_train"):
-        try:
-            params = json.loads(r.get("params_json") or "{}")
-        except (TypeError, ValueError):
-            params = {}
-        if not isinstance(params, dict):
-            params = {}
+        params = job_params(r)
         mode = str(params.get("mode") or "add")
-        names = _split_names(params.get("member_names")) or _split_names(params.get("members"))
         out.append({
             "jobid": str(r.get("jobid") or ""),
             "state": str(r.get("state") or "").upper() or None,
@@ -49,7 +57,7 @@ def training_jobs() -> list[dict]:
             "partition": r.get("partition") or None,
             "gpu_util_mean": tolerant.finite(r.get("gpu_util_mean")),
             "mode": mode,
-            "member_names": names,
+            "member_names": trained_names(params),
             "steps": tolerant.as_int(params.get("steps")),
             "continue_basis": params.get("continue_basis"),
             "target_steps": tolerant.as_int(params.get("target_steps")),
@@ -128,16 +136,22 @@ def _fork_source(job: dict) -> str | None:
     return None
 
 
-def _own_job_recipe(job: dict, index: int) -> dict:
-    """What array task ``index`` of a job trains, before a fork's source is resolved: the
-    job's run-wide params overridden by the member's ``member_spec`` entry, the way
-    ``scripts/train_ensemble.py`` applies them."""
-    params = job.get("params") or {}
+def task_values(params: Mapping[str, Any], index: int) -> dict[str, Any]:
+    """What array task ``index`` of a job trains with: the run-wide ``params`` overridden by the
+    model's ``member_spec`` entry, the way ``scripts/train_ensemble.py`` applies them."""
     entries = _spec_entries(params)
-    values = {**params, **(entries[index] if 0 <= index < len(entries) else {})}
-    recipe = {name: _READERS[setting_type(name)](None if values.get(name) == "" else values.get(name))
-              for name in _JOB_SETTINGS}
-    return recipe | {"fork_from": _fork_source(job)}
+    return {**params, **(entries[index] if index < len(entries) else {})}
+
+
+def task_settings(values: Mapping[str, Any]) -> dict[str, Any]:
+    """The :data:`_JOB_SETTINGS` of :func:`task_values`, each in its type; None for one that is not set."""
+    return {name: _READERS[setting_type(name)](None if values.get(name) == "" else values.get(name))
+            for name in _JOB_SETTINGS}
+
+
+def _own_job_recipe(job: dict, index: int) -> dict:
+    """What array task ``index`` of a job trains, before a fork's source is resolved."""
+    return task_settings(task_values(job.get("params") or {}, index)) | {"fork_from": _fork_source(job)}
 
 
 def _own_ledger_recipes(jobs: list[dict]) -> dict[str, dict]:
@@ -258,8 +272,7 @@ def train_command_preview(form: dict) -> dict:
     if blank_seed:
         prepared["base_seed"] = ""
     command = step.build_command(prepared)
-    names = (_split_names(prepared.get("member_names"))
-             or _split_names(prepared.get("members")))
+    names = trained_names(prepared)
     array = step.array_shape(prepared)
     return {"ok": True, "mode": str(prepared.get("mode") or "add"),
             "member_names": names, "count": len(names),
