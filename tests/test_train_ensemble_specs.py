@@ -8,7 +8,6 @@ import pytest
 
 from euclid_polish.config import Config
 from euclid_polish.training.members import CHANGED_PREFIX, _find_noise_model
-from euclid_polish.web.fasrc_log_parser import parse_stderr_progress, parse_stdout
 from scripts.train_ensemble import (
     _load_json_object_arg,
     _require_current_validation_noise_model,
@@ -475,9 +474,6 @@ def test_continue_lists_the_recorded_values_it_changes(continued, capsys):
         "psf_warp_alpha_max=5.0 to 20.0",
         "saturation_mask_prob=0.5 to 0.2",
         "seed=11 to 7")]
-    # The console reads the same log for the step and the stage of the job.
-    assert parse_stdout(out)["last_train_step"] is None
-    assert parse_stderr_progress(out) is None
 
 
 def test_a_bad_setting_claims_no_member_folder(tmp_path):

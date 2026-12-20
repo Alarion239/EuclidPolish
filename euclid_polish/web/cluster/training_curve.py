@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+import contextlib
+import csv
+import io
+import json
 import os
 import shlex
 import subprocess
 from typing import Any
 
 from euclid_polish.observability.training_log import TrainingLog
-from euclid_polish.web import fasrc_log_parser
 from euclid_polish.web.fasrc_config import FasrcConfig
 from euclid_polish.web.remote import SSHError, SSHRunner
 
-_FIELDS = ("step", "psnr_stretched", "psnr_raw", "loss", "psnr_vis", "psnr_y_e", "psnr_j_e", "psnr_h_e")
+#: The values of an evaluation and what stands for a missing one. A network of VIS alone has no PSNR for the
+#: other bands.
+_FIELDS = {"step": 0.0, "psnr_stretched": 0.0, "psnr_raw": 0.0, "loss": 0.0,
+           "psnr_vis": None, "psnr_y_e": None, "psnr_j_e": None, "psnr_h_e": None}
 _MAX_POINTS = 600
 
 
@@ -32,8 +38,7 @@ def curve(ssh: SSHRunner, cfg: FasrcConfig, *, started_at: float, ended_at: floa
     if len(rows) > _MAX_POINTS:
         stride = (len(rows) + _MAX_POINTS - 1) // _MAX_POINTS
         rows = rows[::stride] + ([rows[-1]] if (len(rows) - 1) % stride else [])
-    return {"ok": True, "member": member,
-            "records": [{field: row.get(field) for field in _FIELDS} for row in rows]}
+    return {"ok": True, "member": member, "records": rows}
 
 
 def _rows(ssh: SSHRunner, started_at: float, ended_at: float, *logs: str) -> list[dict[str, Any]]:
@@ -46,8 +51,34 @@ def _rows(ssh: SSHRunner, started_at: float, ended_at: float, *logs: str) -> lis
         return []
     if rc != 0 or not text.strip():
         return []
-    records = fasrc_log_parser.parse_training_log(text, max_records=10_000_000)
-    return [record for record in records if started_at <= record.get("wall_time", 0.0) <= ended_at]
+    return [_values(row) for row in read_log(text)
+            if started_at <= (_number(row.get("wall_time")) or 0.0) <= ended_at]
+
+
+def read_log(text: str) -> list[dict[str, Any]]:
+    """The rows of a log as they are written: a table, or one JSON object per line in old logs."""
+    if text.lstrip().startswith("step,"):
+        return list(csv.DictReader(io.StringIO(text.lstrip())))
+    rows = []
+    for line in text.splitlines():
+        with contextlib.suppress(json.JSONDecodeError):
+            rows.append(json.loads(line))
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def _values(row: dict[str, Any]) -> dict[str, float | int | None]:
+    values = {}
+    for field, missing in _FIELDS.items():
+        number = _number(row.get(field))
+        values[field] = missing if number is None else number
+    return {**values, "step": int(values["step"])}
+
+
+def _number(cell: Any) -> float | None:
+    try:
+        return float(cell)
+    except (TypeError, ValueError):
+        return None
 
 
 def _newest_member_log(ssh: SSHRunner, models_dir: str) -> str:
