@@ -25,7 +25,6 @@ import numpy as np
 import tensorflow as tf
 from astropy import table as astropy_table
 from astroquery.esa.euclid import Euclid
-from scipy.special import ndtr
 
 from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import archive_fields
@@ -142,8 +141,6 @@ TILE_SIZE = 256
 ANALYSIS_SIZE = 255
 PIXEL_SCALE_ARCSEC = float(Config.VIS_PIXEL_SCALE_ARCSEC)
 FIELD_AREA_ARCMIN2 = (TILE_SIZE * PIXEL_SCALE_ARCSEC / 60.0) ** 2
-DEFAULT_CONE_RA = 267.4229
-DEFAULT_CONE_DEC = 64.8873
 DEFAULT_CONE_RADIUS_ARCMIN = math.sqrt((200 * FIELD_AREA_ARCMIN2) / math.pi)
 MAX_CATALOG_ROWS = 50_000
 SCALE_BOOTSTRAPS = 256
@@ -268,17 +265,6 @@ _PARAM_META = {
     "mass_scale": ("TNG mass scale", "ratio"),
 }
 
-_SHARED_PARAMETERS = {
-    "mag_vis": ("VIS magnitude", "AB mag"),
-    "mag_y_e": ("Y_E magnitude", "AB mag"),
-    "mag_j_e": ("J_E magnitude", "AB mag"),
-    "mag_h_e": ("H_E magnitude", "AB mag"),
-    "vis_y_color": ("VIS − Y colour", "AB mag"),
-    "y_j_color": ("Y − J colour", "AB mag"),
-    "j_h_color": ("J − H colour", "AB mag"),
-}
-
-
 def cache_dir() -> Path:
     """Q1: ``population_comparison``; DR1 calibration runs: its ``dr1`` folder."""
     return population_dir()
@@ -399,110 +385,6 @@ def _write_phz_pdf_cache(
     digest = hashlib.sha256(temporary.read_bytes()).hexdigest()
     os.replace(temporary, path)
     return digest
-
-
-def _summary_redshift_pdf(row: dict[str, Any]) -> np.ndarray | None:
-    """Approximate one PDF from cached PHZ modes without archive access."""
-    components: list[tuple[float, float]] = []
-    for center_key, area_key in (
-        ("phz_mode_1", "phz_mode_1_area"),
-        ("phz_mode_2", "phz_mode_2_area"),
-    ):
-        center = _finite(row.get(center_key))
-        area = _finite(row.get(area_key))
-        if (
-            center is not None and LF_Z_EDGES[0] <= center <= LF_Z_EDGES[-1]
-            and area is not None and area > 0.0
-        ):
-            components.append((center, area))
-    median = _finite(row.get("phz_median"))
-    if not components and median is not None and LF_Z_EDGES[0] <= median <= LF_Z_EDGES[-1]:
-        components.append((median, 1.0))
-    if not components:
-        return None
-
-    result = np.zeros(LF_Z_EDGES.size - 1, dtype=np.float64)
-    total_weight = sum(weight for _center, weight in components)
-    for center, weight in components:
-        # This is deliberately broader than one cached bin. It is a diagnostic
-        # approximation, not a replacement for the archived 601-point PDF.
-        sigma = max(0.05 * (1.0 + center), 0.5 * np.median(np.diff(LF_Z_EDGES)))
-        result += (weight / total_weight) * (
-            ndtr((LF_Z_EDGES[1:] - center) / sigma)
-            - ndtr((LF_Z_EDGES[:-1] - center) / sigma)
-        )
-    retained = float(np.sum(result))
-    if not math.isfinite(retained) or retained <= 0.0:
-        return None
-    result /= retained
-    return result.astype(np.float32)
-
-
-def recover_phz_pdf_cache_from_summaries(
-    progress: Callable[[int, int, str], None] | None = None,
-) -> dict[str, Any]:
-    """Build diagnostic PDFs from the PHZ scalar summaries already cached.
-
-    This performs no archive request. Reconstructed PDFs remain explicitly
-    ineligible for activation because their within-mode shapes are assumed.
-    """
-    catalog_path = euclid_catalog_path()
-    meta_path = euclid_catalog_meta_path()
-    meta = _read_json(meta_path)
-    if not catalog_path.is_file() or not meta:
-        raise FileNotFoundError("No cached Euclid MER + PHZ catalogue is available")
-    total = int(meta.get("rows") or 0)
-    object_ids: list[str] = []
-    probability: list[np.ndarray] = []
-    recovered_weight = 0.0
-    with catalog_path.open(newline="", encoding="utf-8") as handle:
-        for index, row in enumerate(csv.DictReader(handle), start=1):
-            magnitude = _finite(row.get("mag_vis"))
-            galaxy_probability = _finite(row.get("phz_gal_prob"))
-            point_probability = _finite(row.get("point_like_prob"))
-            if (
-                magnitude is not None and magnitude < 24.5
-                and galaxy_probability is not None
-                and 0.0 <= galaxy_probability <= 1.0
-                and point_probability is not None
-                and 0.0 <= point_probability <= 1.0
-            ):
-                reconstructed = _summary_redshift_pdf(row)
-                object_id = str(row.get("object_id") or "")
-                if reconstructed is not None and object_id:
-                    object_ids.append(object_id)
-                    probability.append(reconstructed)
-                    recovered_weight += galaxy_probability
-            if progress and index % 50_000 == 0:
-                progress(index, total, "recover PHZ PDFs from cached summaries")
-    if not object_ids:
-        raise ValueError("The cache contains no usable PHZ redshift summaries")
-
-    digest = _write_phz_pdf_cache(
-        euclid_phz_pdf_path(), object_ids, probability,
-    )
-    galaxy_weight = float((meta.get("phz_coverage") or {}).get("phz_galaxy_weight") or 0.0)
-    updated = {
-        **meta,
-        "phz_pdf_cache": str(euclid_phz_pdf_path()),
-        "phz_pdf_sha256": digest,
-        "phz_pdf_rows": len(object_ids),
-        "phz_pdf_source": "summary_reconstruction",
-        "phz_pdf_activation_eligible": False,
-        "phz_pdf_recovery": {
-            "method": "Gaussian mixture from cached PHZ modes",
-            "archive_query_performed": False,
-            "recovered_galaxy_weight": recovered_weight,
-            "recovered_fraction": (
-                recovered_weight / galaxy_weight if galaxy_weight > 0.0 else 0.0
-            ),
-            "limitation": "mode widths are assumed; full 601-point PDFs were not available",
-        },
-    }
-    _write_json(meta_path, updated)
-    if progress:
-        progress(total, total, "cached PHZ summary recovery complete")
-    return updated
 
 
 def read_phz_pdf_cache(path: str | Path | None = None) -> dict[str, np.ndarray]:
@@ -1607,50 +1489,6 @@ def _read_synthetic_sources(paths: Iterable[Path]) -> list[dict[str, Any]]:
     return rows
 
 
-def _synthetic_dataset_tng_prior(rows: list[dict[str, Any]]) -> float:
-    """Raw TNG budget that produced the displayed source truth.
-
-    New source catalogs persist the value per TNG row. Existing cached
-    catalogs predate that column and are known to use the legacy 60/arcmin²
-    generator; never reinterpret those pixels with the live Config value.
-    """
-    saved = [
-        value
-        for row in rows
-        if str(row.get("render")) == "tng"
-        if (
-            value := _finite(
-                row.get("galaxy_density_arcmin2")
-                or row.get("tng_density_arcmin2")
-            )
-        ) is not None
-    ]
-    if saved:
-        return float(np.median(saved))
-    return float(Config.TNG_LEGACY_DATASET_DENSITY_ARCMIN2)
-
-
-def _read_euclid_sources() -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
-    path = euclid_catalog_path()
-    meta = _read_json(euclid_catalog_meta_path())
-    if (
-        not path.is_file()
-        or meta is None
-        or meta.get("catalog_version") != CATALOG_VERSION
-    ):
-        return [], None
-    rows: list[dict[str, Any]] = []
-    with path.open(newline="") as handle:
-        for raw in csv.DictReader(handle):
-            row = {"type": raw.get("type", "unknown")}
-            for key in _PARAM_META:
-                if key != "objects_per_field":
-                    row[key] = _finite(raw.get(key))
-            _derive_colours(row)
-            rows.append(row)
-    return rows, meta
-
-
 def _histogram(values: Sequence[float]) -> dict[str, Any]:
     data = np.asarray(values, dtype=np.float64)
     data = data[np.isfinite(data)]
@@ -1718,198 +1556,6 @@ def _parameter_payload(rows: list[dict[str, Any]], area_arcmin2: float,
         "area_arcmin2": area_arcmin2,
         "parameters": parameters,
     }
-
-
-def _shared_histogram(
-    values: list[float],
-    edges: np.ndarray,
-    area_arcmin2: float,
-) -> dict[str, Any]:
-    data = np.asarray(values, dtype=np.float64)
-    data = data[np.isfinite(data)]
-    counts, _ = np.histogram(data, bins=edges)
-    return {
-        "x": ((edges[:-1] + edges[1:]) / 2).tolist(),
-        "density": (
-            counts / area_arcmin2
-            if area_arcmin2 > 0 else np.zeros_like(counts, dtype=float)
-        ).tolist(),
-        "count": int(data.size),
-        "range": [float(edges[0]), float(edges[-1])],
-    }
-
-
-def _shared_parameter_payload(
-    synthetic_rows: list[dict[str, Any]],
-    euclid_rows: list[dict[str, Any]],
-    synthetic_area_arcmin2: float,
-    euclid_area_arcmin2: float,
-) -> dict[str, Any]:
-    """Build only like-for-like observables on identical histogram bins."""
-
-    def comparison_class(row: dict[str, Any], *, euclid: bool) -> str | None:
-        kind = str(row.get("type", "unknown"))
-        if kind == "star":
-            return "star"
-        if kind == "galaxy" or (euclid and kind == "unknown"):
-            return "nonstellar"
-        return None
-
-    parameters: dict[str, Any] = {}
-    for parameter, (label, unit) in _SHARED_PARAMETERS.items():
-        values_by_class: dict[str, tuple[list[float], list[float]]] = {}
-        for kind in ("nonstellar", "star"):
-            synthetic_values = [
-                value for row in synthetic_rows
-                if comparison_class(row, euclid=False) == kind
-                if (value := _finite(row.get(parameter))) is not None
-            ]
-            euclid_values = [
-                value for row in euclid_rows
-                if comparison_class(row, euclid=True) == kind
-                if (value := _finite(row.get(parameter))) is not None
-            ]
-            if not synthetic_values or not euclid_values:
-                continue
-            values_by_class[kind] = (synthetic_values, euclid_values)
-        if values_by_class:
-            combined = np.asarray([
-                value
-                for pair in values_by_class.values()
-                for values in pair
-                for value in values
-            ], dtype=np.float64)
-            lo, hi = float(combined.min()), float(combined.max())
-            if hi <= lo:
-                lo, hi = lo - 0.5, hi + 0.5
-            bins = min(36, max(8, int(np.sqrt(combined.size))))
-            edges = np.linspace(float(lo), float(hi), bins + 1)
-            classes = {
-                kind: {
-                    "synthetic": _shared_histogram(
-                        synthetic_values, edges, synthetic_area_arcmin2
-                    ),
-                    "euclid": _shared_histogram(
-                        euclid_values, edges, euclid_area_arcmin2
-                    ),
-                }
-                for kind, (synthetic_values, euclid_values)
-                in values_by_class.items()
-            }
-            parameters[parameter] = {
-                "label": label,
-                "unit": unit,
-                "classes": classes,
-            }
-    return {
-        "parameters": parameters,
-        "class_labels": {
-            "nonstellar": "galaxies / non-stellar candidates",
-            "star": "stars",
-        },
-        "density_unit": "objects / arcmin² / bin",
-    }
-
-
-def _phz_probability_relation(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """Compact MER-galaxy versus PHZ-galaxy classification diagnostic."""
-    pairs = [
-        (1.0 - point, phz)
-        for row in rows
-        if (point := _finite(row.get("point_like_prob"))) is not None
-        if (phz := _finite(row.get("phz_gal_prob"))) is not None
-        if 0.0 <= point <= 1.0 and 0.0 <= phz <= 1.0
-    ]
-    if not pairs:
-        return None
-    values = np.asarray(pairs, dtype=np.float64)
-    edges = np.linspace(0.0, 1.0, 11)
-    index = np.clip(np.digitize(values[:, 0], edges) - 1, 0, 9)
-    counts = np.bincount(index, minlength=10)
-    summed = np.bincount(index, weights=values[:, 1], minlength=10)
-    mean = np.divide(
-        summed, counts, out=np.full(10, np.nan), where=counts > 0,
-    )
-    correlation = (
-        float(np.corrcoef(values[:, 0], values[:, 1])[0, 1])
-        if values.shape[0] > 2
-        and np.std(values[:, 0]) > 0.0 and np.std(values[:, 1]) > 0.0
-        else None
-    )
-    return {
-        "mer_galaxy_probability": (0.5 * (edges[:-1] + edges[1:])).tolist(),
-        "mean_phz_galaxy_probability": _json_curve(mean),
-        "objects": counts.astype(int).tolist(),
-        "correlation": correlation,
-        "interpretation": (
-            "MER uses 1-POINT_LIKE_PROB; PHZ_GAL_PROB is shown only as a "
-            "classification diagnostic and does not renormalize density"
-        ),
-    }
-
-
-def _tng_colour_conditioning_payload(
-    rows: list[dict[str, Any]],
-) -> dict[str, Any] | None:
-    """Compare rendered TNG colours before and after PHZ conditioning."""
-    groups = {
-        "current": [
-            row for row in rows
-            if row.get("render") == "tng"
-            and row.get("population_prior") != "joint_analytical_phz_v2"
-        ],
-        "phz_conditioned": [
-            row for row in rows
-            if row.get("render") == "tng"
-            and row.get("population_prior") == "joint_analytical_phz_v2"
-        ],
-    }
-    result: dict[str, Any] = {}
-    for key, label in (
-        ("vis_y_color", "VIS - Y"),
-        ("y_j_color", "Y - J"),
-        ("j_h_color", "J - H"),
-    ):
-        values = {
-            group: [
-                value for row in selected
-                if (value := _finite(row.get(key))) is not None
-            ]
-            for group, selected in groups.items()
-        }
-        combined = np.asarray([
-            value for group_values in values.values() for value in group_values
-        ], dtype=np.float64)
-        if not combined.size:
-            continue
-        low, high = np.percentile(combined, [0.5, 99.5])
-        if high <= low:
-            low, high = float(low) - 0.5, float(high) + 0.5
-        edges = np.linspace(float(low), float(high), 31)
-        series = {}
-        for group, group_values in values.items():
-            counts, _ = np.histogram(group_values, bins=edges)
-            series[group] = {
-                "probability": (
-                    counts / counts.sum() if counts.sum() else counts.astype(float)
-                ).tolist(),
-                "count": len(group_values),
-            }
-        result[key] = {
-            "label": label,
-            "x": (0.5 * (edges[:-1] + edges[1:])).tolist(),
-            "series": series,
-        }
-    return {
-        "colours": result,
-        "available": bool(
-            result and all(groups[group] for group in groups)
-        ),
-        "note": (
-            "The PHZ-conditioned curve appears after generating v2 fields; "
-            "PHZ never supplies rendered colours"
-        ),
-    } if result else None
 
 
 def _population_payload(

@@ -30,8 +30,6 @@ from euclid_polish.web.helpers.population_comparison import (
     _parameter_payload,
     _read_synthetic_sources,
     _scale_similarity,
-    _shared_parameter_payload,
-    _synthetic_dataset_tng_prior,
     availability,
     query_euclid_population,
     refresh_population_comparison,
@@ -358,49 +356,6 @@ def test_population_parameter_payload_plots_every_available_parameter():
     assert {"objects_per_field", "mag_vis", "z"} <= set(
         payload["parameters"]
     )
-
-
-def test_shared_population_parameters_keep_only_comparable_observables():
-    synthetic = [
-        {
-            "type": "galaxy", "mag_vis": 22.0, "re_arcsec": 0.3, "z": 0.8,
-        },
-        {
-            "type": "star", "mag_vis": 18.0, "mag_y_e": 17.5,
-            "vis_y_color": 0.5, "temperature_k": 5400.0,
-        },
-    ]
-    euclid = [
-        {
-            "type": "unknown", "mag_vis": 23.0, "semimajor_axis": 4.0,
-            "vis_snr": 12.0,
-        },
-        {
-            "type": "star", "mag_vis": 18.5, "mag_y_e": 18.0,
-            "vis_y_color": 0.5, "point_like_prob": 0.99,
-        },
-    ]
-
-    payload = _shared_parameter_payload(
-        synthetic, euclid, synthetic_area_arcmin2=2.0,
-        euclid_area_arcmin2=4.0,
-    )
-
-    assert set(payload["parameters"]) == {
-        "mag_vis", "mag_y_e", "vis_y_color",
-    }
-    assert set(payload["parameters"]["mag_vis"]["classes"]) == {
-        "nonstellar", "star",
-    }
-    assert set(payload["parameters"]["mag_y_e"]["classes"]) == {"star"}
-    nonstellar = payload["parameters"]["mag_vis"]["classes"]["nonstellar"]
-    assert nonstellar["synthetic"]["x"] == nonstellar["euclid"]["x"]
-    assert sum(nonstellar["synthetic"]["density"]) == pytest.approx(0.5)
-    assert sum(nonstellar["euclid"]["density"]) == pytest.approx(0.25)
-    assert "re_arcsec" not in payload["parameters"]
-    assert "semimajor_axis" not in payload["parameters"]
-    assert "z" not in payload["parameters"]
-    assert "vis_snr" not in payload["parameters"]
 
 
 def test_masked_catalog_values_are_missing_without_warning():
@@ -764,56 +719,6 @@ def test_archive_vector_parser_accepts_tap_string_arrays():
     ) is None
 
 
-def test_cached_phz_summary_recovery_requires_no_archive_query(
-    tmp_path, monkeypatch,
-):
-    catalog_path = tmp_path / "euclid_population.csv"
-    meta_path = tmp_path / "euclid_population_meta.json"
-    pdf_path = tmp_path / "euclid_population_phz_pdf.npz"
-    with catalog_path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=(
-            "object_id", "mag_vis", "phz_gal_prob", "phz_median",
-            "point_like_prob",
-            "phz_mode_1", "phz_mode_1_area", "phz_mode_2",
-            "phz_mode_2_area",
-        ))
-        writer.writeheader()
-        writer.writerows([
-            {
-                "object_id": "bright", "mag_vis": 22.0,
-                "phz_gal_prob": 0.8, "point_like_prob": 0.1,
-                "phz_median": 1.0,
-                "phz_mode_1": 0.9, "phz_mode_1_area": 0.7,
-                "phz_mode_2": 1.8, "phz_mode_2_area": 0.3,
-            },
-            {
-                "object_id": "faint", "mag_vis": 25.0,
-                "phz_gal_prob": 0.9, "point_like_prob": 0.1,
-                "phz_median": 2.0,
-            },
-        ])
-    meta_path.write_text(json.dumps({
-        "rows": 2,
-        "phz_coverage": {"phz_galaxy_weight": 0.8},
-    }))
-    monkeypatch.setattr(comparison, "euclid_catalog_path", lambda: catalog_path)
-    monkeypatch.setattr(comparison, "euclid_catalog_meta_path", lambda: meta_path)
-    monkeypatch.setattr(comparison, "euclid_phz_pdf_path", lambda: pdf_path)
-    monkeypatch.setattr(
-        comparison.Euclid, "launch_job_async",
-        lambda _query: pytest.fail("recovery must not query the archive"),
-    )
-
-    recovered = comparison.recover_phz_pdf_cache_from_summaries()
-    compact = comparison.read_phz_pdf_cache(pdf_path)
-
-    assert compact["object_id"].tolist() == ["bright"]
-    np.testing.assert_allclose(np.sum(compact["probability"], axis=1), 1.0)
-    assert recovered["phz_pdf_source"] == "summary_reconstruction"
-    assert recovered["phz_pdf_activation_eligible"] is False
-    assert recovered["phz_pdf_recovery"]["archive_query_performed"] is False
-
-
 def test_euclid_population_query_retries_after_session_refresh(
     tmp_path, monkeypatch,
 ):
@@ -991,26 +896,6 @@ def test_synthetic_catalog_derives_shared_colours(tmp_path):
     assert row["vis_y_color"] == pytest.approx(0.5)
     assert row["y_j_color"] == pytest.approx(0.3)
     assert row["j_h_color"] == pytest.approx(0.2)
-
-
-def test_synthetic_dataset_prior_distinguishes_legacy_and_saved_config(tmp_path):
-    legacy = tmp_path / "legacy.csv"
-    legacy.write_text(
-        "field_index,type,render,flux_vis_e\n"
-        "0,galaxy,tng,100\n"
-    )
-    current = tmp_path / "current.csv"
-    current.write_text(
-        "field_index,type,render,flux_vis_e,tng_density_arcmin2,tng_mf_alpha\n"
-        "0,galaxy,tng,100,200,-1.76\n"
-    )
-
-    assert _synthetic_dataset_tng_prior(
-        _read_synthetic_sources([legacy])
-    ) == pytest.approx(Config.TNG_LEGACY_DATASET_DENSITY_ARCMIN2)
-    assert _synthetic_dataset_tng_prior(
-        _read_synthetic_sources([current])
-    ) == pytest.approx(200.0)
 
 
 def test_ensure_ssh_connected_builds_shared_session(monkeypatch):

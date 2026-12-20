@@ -139,21 +139,6 @@ def _read_rows(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-def _robust_fit(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    weights = np.ones(len(y), dtype=np.float64)
-    coefficients = np.zeros(x.shape[1], dtype=np.float64)
-    for _ in range(12):
-        root = np.sqrt(weights)
-        coefficients = np.linalg.lstsq(x * root[:, None], y * root, rcond=None)[0]
-        residual = y - x @ coefficients
-        scale = max(1.4826 * np.median(np.abs(residual - np.median(residual))), 0.02)
-        ratio = np.abs(residual) / (1.5 * scale)
-        weights = np.ones_like(ratio)
-        outliers = ratio > 1
-        weights[outliers] = 1.0 / ratio[outliers]
-    return coefficients, y - x @ coefficients
-
-
 def _quantiles(values: np.ndarray, count: int = 33) -> list[float]:
     if values.size == 0:
         return []
