@@ -14,8 +14,8 @@ def validate_ra(value: str) -> Literal[True] | str:
         return 'RA is required'
     try:
         ra = float(value)
-        if not (Config.RA_MIN <= ra < Config.RA_MAX):
-            return f'RA must be between {Config.RA_MIN} and {Config.RA_MAX} degrees, got {ra}'
+        if not 0.0 <= ra <= 360.0:
+            return f'RA must be between 0 and 360 degrees, got {ra}'
     except ValueError:
         return 'RA must be a number'
     return True
@@ -27,8 +27,8 @@ def validate_dec(value: str) -> Literal[True] | str:
         return 'Dec is required'
     try:
         dec = float(value)
-        if not (Config.DEC_MIN <= dec <= Config.DEC_MAX):
-            return f'Dec must be between {Config.DEC_MIN} and +{Config.DEC_MAX} degrees, got {dec}'
+        if not -90.0 <= dec <= 90.0:
+            return f'Dec must be between -90 and +90 degrees, got {dec}'
     except ValueError:
         return 'Dec must be a number'
     return True

@@ -79,12 +79,6 @@ class Config:
     DEFAULT_CUTOUT_SIZE = 512           # VIS pixels
     DEFAULT_MAGNITUDE_LIMIT = 20.0      # AB mag
 
-    # Coordinates the menu program accepts, degrees.
-    RA_MIN = 265.0
-    RA_MAX = 275.0
-    DEC_MIN = 62.0
-    DEC_MAX = 70.0
-
     SUCCESS_PREFIX = "✓"
     ERROR_PREFIX = "✗"
     HEADER_WIDTH = 60                   # characters
