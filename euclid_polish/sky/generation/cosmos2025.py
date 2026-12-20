@@ -212,25 +212,135 @@ def circularized_effective_radius_arcsec(
 # Real catalog
 # ---------------------------------------------------------------------------
 
-class Cosmos2025Catalog(CosmosCatalog):
-    """Reads the real COSMOS2025 v1.1 master FITS into in-memory numpy arrays.
+@dataclass(frozen=True)
+class _MasterRows:
+    """The used columns of every row of the master catalog. Magnitudes have one column per band."""
 
-    Only the columns the simulator uses are loaded — RA/Dec, B+D geometry,
-    per-band bulge & disk magnitudes, and LePHARE redshift/type. The full
-    787k-row catalog (10 GB) is read once at construction; usable subsets
-    are filtered down to roughly ~few × 10⁵ galaxies depending on cuts.
+    catalog_id: np.ndarray
+    ra_deg: np.ndarray
+    dec_deg: np.ndarray
+    flag_star: np.ndarray
+    flag_blend: np.ndarray
+    warn_flag: np.ndarray
+    z_phot: np.ndarray
+    object_type: np.ndarray
+    disk_re_arcsec: np.ndarray
+    bulge_re_arcsec: np.ndarray
+    disk_q: np.ndarray
+    bulge_q: np.ndarray
+    angle_deg: np.ndarray
+    fit_chi2: np.ndarray
+    mag_bulge: np.ndarray
+    mag_disk: np.ndarray
+
+
+def _table(hdul: fits.HDUList, hdu: int) -> np.ndarray:
+    data = cast(fits.BinTableHDU, hdul[hdu]).data
+    if data is None:
+        raise OSError("COSMOS2025 catalog is missing a required table")
+    return data
+
+
+def _band_magnitudes(bulge_disk: np.ndarray, component: str) -> np.ndarray:
+    """Model magnitudes of the ``bulge`` or the ``disk``, one column per band."""
+    bands = Config.LR_INPUT_BAND_NAMES
+    magnitudes = np.empty((bulge_disk.shape[0], len(bands)), dtype=np.float64)
+    for k, band_name in enumerate(bands):
+        column = Config.COSMOS2025_BAND_TO_CATALOG_COLUMN[band_name]
+        magnitudes[:, k] = np.asarray(bulge_disk[f"mag_model_{component}_{column}"], dtype=np.float64)
+    return magnitudes
+
+
+def _read_master(path: str) -> _MasterRows:
+    with fits.open(path, memmap=True) as hdul:
+        photo = _table(hdul, Config.COSMOS2025_HDU_PHOTOMETRY)
+        lephare = _table(hdul, Config.COSMOS2025_HDU_LEPHARE)
+        bulge_disk = _table(hdul, Config.COSMOS2025_HDU_BD)
+        return _MasterRows(
+            catalog_id=np.asarray(photo["id"], dtype=np.int64),
+            ra_deg=np.asarray(photo["ra"], dtype=np.float64),
+            dec_deg=np.asarray(photo["dec"], dtype=np.float64),
+            flag_star=np.asarray(photo["flag_star"], dtype=np.int32),
+            flag_blend=np.asarray(photo["flag_blend"], dtype=np.int32),
+            warn_flag=np.asarray(photo["warn_flag"], dtype=np.int32),
+            z_phot=np.asarray(lephare["zfinal"], dtype=np.float64),
+            object_type=np.asarray(lephare["type"], dtype=np.int32),
+            disk_re_arcsec=np.asarray(bulge_disk["disk_radius_deg"], dtype=np.float64) * 3600.0,
+            bulge_re_arcsec=np.asarray(bulge_disk["bulge_radius_deg"], dtype=np.float64) * 3600.0,
+            disk_q=np.asarray(bulge_disk["disk_axratio"], dtype=np.float64),
+            bulge_q=np.asarray(bulge_disk["bulge_axratio"], dtype=np.float64),
+            angle_deg=np.asarray(bulge_disk["angle_bd"], dtype=np.float64),
+            fit_chi2=np.asarray(bulge_disk["fmf_b+d_chi2"], dtype=np.float64),
+            mag_bulge=_band_magnitudes(bulge_disk, "bulge"),
+            mag_disk=_band_magnitudes(bulge_disk, "disk"),
+        )
+
+
+def _brighter_than(rows: _MasterRows, max_mag: float) -> np.ndarray:
+    """Whether the VIS light of bulge and disk together is brighter than ``max_mag``.
+
+    HST F814W stands for VIS.
     """
+    vis = Config.LR_INPUT_BAND_NAMES.index("VIS")
+    bulge, disk = rows.mag_bulge[:, vis], rows.mag_disk[:, vis]
+    finite = np.isfinite(bulge) & np.isfinite(disk)
+    with np.errstate(invalid="ignore"):
+        total = np.where(finite,
+                         np.nan_to_num(ab_mag_to_electrons(bulge, Config.BAND_VIS), nan=0.0)
+                         + np.nan_to_num(ab_mag_to_electrons(disk, Config.BAND_VIS), nan=0.0),
+                         0.0)
+        magnitude = electrons_to_ab_mag(np.maximum(total, 1e-30), Config.BAND_VIS)
+    return finite & (magnitude < max_mag)
 
-    # Columns we pull from each HDU.
-    _PHOTO_COLS = ("id", "ra", "dec", "flag_star", "flag_blend", "warn_flag")
-    _LEPHARE_COLS = ("zfinal", "type", "mod_minchi2_phys")
-    _BD_GEOM_COLS = (
-        "ra_detec_bd", "dec_detec_bd",
-        "disk_radius_deg",  "disk_axratio",
-        "bulge_radius_deg", "bulge_axratio",
-        "angle_bd",
-        "fmf_b+d_chi2",
+
+def _usable(rows: _MasterRows, max_bd_chi2: float, max_mag: float) -> np.ndarray:
+    """Which rows are galaxies with clean flags, finite light and shape, a good fit and enough light."""
+    finite_mag = np.isfinite(rows.mag_bulge).all(axis=1) & np.isfinite(rows.mag_disk).all(axis=1)
+    finite_geometry = (
+        np.isfinite(rows.disk_re_arcsec) & np.isfinite(rows.bulge_re_arcsec)
+        & np.isfinite(rows.disk_q) & np.isfinite(rows.bulge_q) & np.isfinite(rows.angle_deg)
+        & (rows.disk_re_arcsec > 0) & (rows.bulge_re_arcsec > 0)
+        & (rows.disk_q > 0) & (rows.disk_q <= 1.0) & (rows.bulge_q > 0) & (rows.bulge_q <= 1.0)
     )
+    good_fit = np.isfinite(rows.fit_chi2) & (rows.fit_chi2 < max_bd_chi2)
+    is_galaxy = (rows.object_type == 0) & np.isfinite(rows.z_phot) & (rows.z_phot > 0.0)
+    clean = (rows.flag_star == 0) & (rows.flag_blend == 0) & (rows.warn_flag == 0)
+    return finite_mag & finite_geometry & good_fit & _brighter_than(rows, max_mag) & is_galaxy & clean
+
+
+def _band_electrons(magnitudes: np.ndarray) -> np.ndarray:
+    """Electrons of the whole stack for magnitudes with one column per band."""
+    electrons = np.empty_like(magnitudes)
+    for k, band_name in enumerate(Config.LR_INPUT_BAND_NAMES):
+        electrons[:, k] = ab_mag_to_electrons(magnitudes[:, k], Config.get_band(band_name))
+    return electrons
+
+
+class Cosmos2025Catalog(CosmosCatalog):
+    """The usable galaxies of the COSMOS2025 v1.1 master catalog, as arrays in memory.
+
+    The master file has 787 000 rows and 10 GB. It is read once, when the object is made. The cuts leave a
+    few 100 000 galaxies.
+
+    Parameters
+    ----------
+    path : str, optional
+        The master FITS file.
+    max_bd_chi2 : float, optional
+        Largest reduced chi-squared of the fit of bulge and disk.
+    max_mag : float, optional
+        Faint limit of the VIS (HST F814W) magnitude of bulge and disk together. The default 25.0 is about
+        the 5 sigma depth of the wide survey for an extended galaxy; fainter galaxies are below the noise.
+    verbose : bool, optional
+        Print how many galaxies stay.
+
+    Raises
+    ------
+    FileNotFoundError
+        If ``path`` does not exist.
+    OSError
+        If a table is missing in the file.
+    """
 
     def __init__(
         self,
@@ -240,20 +350,6 @@ class Cosmos2025Catalog(CosmosCatalog):
         max_mag: float = 25.0,
         verbose: bool = True,
     ):
-        """COSMOS2025 master catalog reader.
-
-        Parameters
-        ----------
-        max_mag : float, default 25.0
-            Faint-end cutoff on **total** VIS (HST F814W) magnitude
-            (``-2.5·log10(bulge_flux + disk_flux)``). Defaults to Euclid's
-            VIS wide-survey 5σ depth (~25.6 spec for point sources; we
-            anchor at 25.0 for typical extended galaxies). Galaxies
-            fainter than this are dropped — they would be below Euclid's
-            noise floor and contribute no useful signal to the simulated
-            LR scenes. Loosen to 26.0–26.5 to include marginal detections;
-            tighten further (e.g. 24.0) to keep only secure detections.
-        """
         if not os.path.isfile(path):
             raise FileNotFoundError(
                 f"COSMOS2025 catalog not found at {path}. "
@@ -265,108 +361,26 @@ class Cosmos2025Catalog(CosmosCatalog):
 
         if verbose:
             print(f"[cosmos2025] loading {path} ...")
+        rows = _read_master(path)
+        mask = _usable(rows, self.max_bd_chi2, self.max_mag)
 
-        with fits.open(path, memmap=True) as hdul:
-            photo_hdu = cast(
-                fits.BinTableHDU, hdul[Config.COSMOS2025_HDU_PHOTOMETRY]
-            )
-            leph_hdu = cast(
-                fits.BinTableHDU, hdul[Config.COSMOS2025_HDU_LEPHARE]
-            )
-            bd_hdu = cast(fits.BinTableHDU, hdul[Config.COSMOS2025_HDU_BD])
-            photo = photo_hdu.data
-            leph = leph_hdu.data
-            bd = bd_hdu.data
-            if photo is None or leph is None or bd is None:
-                raise OSError("COSMOS2025 catalog is missing a required table")
-
-            # Photo (sky position + flags)
-            ids       = np.asarray(photo["id"], dtype=np.int64)
-            ra_deg    = np.asarray(photo["ra"], dtype=np.float64)
-            dec_deg   = np.asarray(photo["dec"], dtype=np.float64)
-            flag_star = np.asarray(photo["flag_star"], dtype=np.int32)
-            flag_blend= np.asarray(photo["flag_blend"], dtype=np.int32)
-            warn_flag = np.asarray(photo["warn_flag"], dtype=np.int32)
-
-            # LePHARE
-            z_phot    = np.asarray(leph["zfinal"], dtype=np.float64)
-            obj_type  = np.asarray(leph["type"], dtype=np.int32)
-
-            # B+D geometry (radii in degrees → convert to arcsec)
-            disk_re_arcsec  = np.asarray(bd["disk_radius_deg"],  dtype=np.float64) * 3600.0
-            bulge_re_arcsec = np.asarray(bd["bulge_radius_deg"], dtype=np.float64) * 3600.0
-            disk_q          = np.asarray(bd["disk_axratio"],     dtype=np.float64)
-            bulge_q         = np.asarray(bd["bulge_axratio"],    dtype=np.float64)
-            angle_bd_deg    = np.asarray(bd["angle_bd"],         dtype=np.float64)
-            bd_chi2         = np.asarray(bd["fmf_b+d_chi2"],     dtype=np.float64)
-
-            # Per-band magnitudes (B+D model — separate bulge / disk)
-            bands = Config.LR_INPUT_BAND_NAMES
-            mag_bulge = np.empty((bd.shape[0], len(bands)), dtype=np.float64)
-            mag_disk  = np.empty((bd.shape[0], len(bands)), dtype=np.float64)
-            for k, band_name in enumerate(bands):
-                col = Config.COSMOS2025_BAND_TO_CATALOG_COLUMN[band_name]
-                mag_bulge[:, k] = np.asarray(bd[f"mag_model_bulge_{col}"], dtype=np.float64)
-                mag_disk[:,  k] = np.asarray(bd[f"mag_model_disk_{col}"],  dtype=np.float64)
-
-        # ---- Quality + viability mask ----
-        finite_mag = np.isfinite(mag_bulge).all(axis=1) & np.isfinite(mag_disk).all(axis=1)
-        finite_geom = (
-            np.isfinite(disk_re_arcsec) & np.isfinite(bulge_re_arcsec)
-            & np.isfinite(disk_q) & np.isfinite(bulge_q) & np.isfinite(angle_bd_deg)
-            & (disk_re_arcsec > 0) & (bulge_re_arcsec > 0)
-            & (disk_q > 0) & (disk_q <= 1.0) & (bulge_q > 0) & (bulge_q <= 1.0)
-        )
-        good_fit = np.isfinite(bd_chi2) & (bd_chi2 < self.max_bd_chi2)
-
-        # Total VIS flux = bulge + disk in the HST F814W (= VIS proxy) channel.
-        # The detectability cut uses the *total* flux: a galaxy is
-        # "Euclid-visible" iff its combined bulge + disk flux clears the VIS
-        # magnitude limit.
-        vis_idx = Config.LR_INPUT_BAND_NAMES.index("VIS")
-        vis_band = Config.BAND_VIS
-        # Need finite per-component VIS mags to compute the total mag safely.
-        finite_vis = np.isfinite(mag_bulge[:, vis_idx]) & np.isfinite(mag_disk[:, vis_idx])
-        with np.errstate(invalid="ignore"):
-            flux_bulge_vis = ab_mag_to_electrons(mag_bulge[:, vis_idx], vis_band)
-            flux_disk_vis  = ab_mag_to_electrons(mag_disk[:,  vis_idx], vis_band)
-            total_flux_vis = np.where(finite_vis,
-                                      np.nan_to_num(flux_bulge_vis, nan=0.0)
-                                      + np.nan_to_num(flux_disk_vis, nan=0.0),
-                                      0.0)
-            mag_total_vis = electrons_to_ab_mag(
-                np.maximum(total_flux_vis, 1e-30), vis_band)
-        bright_enough = finite_vis & (mag_total_vis < self.max_mag)
-        is_galaxy = (obj_type == 0) & np.isfinite(z_phot) & (z_phot > 0.0)
-        clean = (flag_star == 0) & (flag_blend == 0) & (warn_flag == 0)
-
-        mask = finite_mag & finite_geom & good_fit & bright_enough & is_galaxy & clean
-
-        # ---- Cache filtered arrays ----
-        self.catalog_id      = ids[mask]
-        self.ra_deg          = ra_deg[mask]
-        self.dec_deg         = dec_deg[mask]
-        self.z_phot          = z_phot[mask]
-        self.disk_re_arcsec  = disk_re_arcsec[mask]
-        self.bulge_re_arcsec = bulge_re_arcsec[mask]
-        self.disk_q          = disk_q[mask]
-        self.bulge_q         = bulge_q[mask]
-        # Catalog stores degrees, world coords; for rasterisation we just need
-        # an in-plane PA (the simulator's HR canvas has no celestial WCS).
-        # Use ``angle_bd`` directly as the in-image PA (radians).
-        self.angle_rad       = np.deg2rad(angle_bd_deg[mask])
-
-        # Convert per-component magnitudes → per-component electron fluxes per band
-        self.bulge_flux_e = np.empty_like(mag_bulge[mask])
-        self.disk_flux_e  = np.empty_like(mag_disk[mask])
-        for k, band_name in enumerate(Config.LR_INPUT_BAND_NAMES):
-            band = Config.get_band(band_name)
-            self.bulge_flux_e[:, k] = ab_mag_to_electrons(mag_bulge[mask][:, k], band)
-            self.disk_flux_e[:,  k] = ab_mag_to_electrons(mag_disk[mask][:,  k], band)
+        self.catalog_id = rows.catalog_id[mask]
+        self.ra_deg = rows.ra_deg[mask]
+        self.dec_deg = rows.dec_deg[mask]
+        self.z_phot = rows.z_phot[mask]
+        self.disk_re_arcsec = rows.disk_re_arcsec[mask]
+        self.bulge_re_arcsec = rows.bulge_re_arcsec[mask]
+        self.disk_q = rows.disk_q[mask]
+        self.bulge_q = rows.bulge_q[mask]
+        # A synthetic scene has no sky orientation, so the angle of the catalog serves as the angle in the
+        # image.
+        self.angle_rad = np.deg2rad(rows.angle_deg[mask])
+        self.bulge_flux_e = _band_electrons(rows.mag_bulge[mask])
+        self.disk_flux_e = _band_electrons(rows.mag_disk[mask])
 
         if verbose:
             n_total = int(mask.size)
-            n_kept  = int(mask.sum())
+            n_kept = int(mask.sum())
             print(f"[cosmos2025] {n_kept}/{n_total} galaxies kept after quality cuts "
                   f"({100.0*n_kept/n_total:.1f}%)")
 

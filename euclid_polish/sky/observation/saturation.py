@@ -23,6 +23,7 @@ the well and loses only the pixels above that level.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 import numpy as np
 from scipy.ndimage import find_objects, label, maximum, maximum_position
@@ -156,6 +157,94 @@ def saturation_mask_probability(
     return low + (high - low) * ramp
 
 
+@dataclass(frozen=True)
+class _Blackout:
+    """Checked settings of one call of :func:`apply_saturation_masking`."""
+
+    near_well: float
+    bright: float
+    ratio_start: float
+    ratio_full: float
+    extended_well_factor: float
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.near_well <= 1.0:
+            raise ValueError("mask_probability must be in [0, 1]")
+        if not 0.0 <= self.bright <= 1.0:
+            raise ValueError("bright_mask_probability must be in [0, 1]")
+        if not 0.0 < self.ratio_start < self.ratio_full:
+            raise ValueError("bright_well_ratios must satisfy 0 < start < full")
+        if not self.extended_well_factor >= 1.0:
+            raise ValueError("extended_well_factor must be >= 1")
+
+
+def _light_like(lr_4ch: np.ndarray, light: np.ndarray | None, name: str) -> np.ndarray | None:
+    """``light`` as an array, checked to have the shape of the observation."""
+    if light is None:
+        return None
+    light = np.asarray(light)
+    if light.shape != lr_4ch.shape:
+        raise ValueError(f"{name} shape {light.shape} must match lr_4ch shape {lr_4ch.shape}")
+    return light
+
+
+def _mostly_galaxy(trigger: np.ndarray, star: np.ndarray, wells: np.ndarray,
+                   peaks: np.ndarray) -> np.ndarray:
+    """Which sources have less than half of their peak from stars, in the band farthest above its well.
+
+    ``peaks`` has the row and column of the peak of each source.
+    """
+    extended = np.zeros(len(peaks), dtype=bool)
+    for i, (y, x) in enumerate(peaks):
+        band = int(np.argmax(trigger[y, x] / wells))
+        extended[i] = star[y, x, band] < 0.5 * trigger[y, x, band]
+    return extended
+
+
+def _choose_sources(trigger: np.ndarray, star: np.ndarray | None, wells: np.ndarray, saturated: np.ndarray,
+                    settings: _Blackout, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+    """Draw which sources are blacked out: the pixels of the chosen stars and those of the chosen galaxies."""
+    nothing = np.zeros_like(saturated)
+    if settings.near_well >= 1.0 and star is None:
+        return saturated, nothing
+    source_labels, n_sources = label(saturated)
+    if n_sources == 0:
+        return nothing, nothing
+    ids = np.arange(1, n_sources + 1)
+    # The band of a source that is farthest above its well sets how likely the source is blacked out.
+    well_ratio = np.max(trigger / wells.reshape((1, 1, -1)), axis=-1)
+    peak_ratio = np.asarray(maximum(well_ratio, labels=source_labels, index=ids), dtype=np.float64)
+    extended = np.zeros(n_sources, dtype=bool)
+    if star is not None:
+        extended = _mostly_galaxy(trigger, star, wells,
+                                  np.asarray(maximum_position(well_ratio, labels=source_labels, index=ids)))
+        peak_ratio = np.where(extended, peak_ratio / settings.extended_well_factor, peak_ratio)
+    chosen = np.ones(n_sources, dtype=bool)
+    if settings.near_well < 1.0:
+        chosen = rng.random(n_sources) < saturation_mask_probability(
+            peak_ratio, near_well=settings.near_well, bright=settings.bright,
+            ratio_start=settings.ratio_start, ratio_full=settings.ratio_full)
+    return np.isin(source_labels, ids[chosen & ~extended]), np.isin(source_labels, ids[chosen & extended])
+
+
+def _black_out_stars(channel: np.ndarray, trigger: np.ndarray, saturated: np.ndarray,
+                     model: StarSaturationModel, rng: np.random.Generator) -> None:
+    """Zero the bounding box of every saturated region of one band, and the rectangles at its peak."""
+    height, width = channel.shape
+    labelled, _ = label(saturated)
+    for region in find_objects(labelled):
+        if region is None:
+            continue
+        rows, columns = region
+        light = trigger[rows, columns]
+        peak_y, peak_x = np.unravel_index(int(np.argmax(light)), light.shape)
+        center_y, center_x = rows.start + int(peak_y), columns.start + int(peak_x)
+        channel[rows, columns] = 0.0
+        for (x0, y0, w, h) in model.rectangles(rng):
+            top, left = center_y + y0, center_x + x0
+            channel[max(0, top):max(0, min(height, top + h)), max(0, left):max(0, min(width, left + w))] = 0.0
+
+
 def apply_saturation_masking(
     lr_4ch: np.ndarray,
     model: StarSaturationModel,
@@ -207,100 +296,22 @@ def apply_saturation_masking(
     ValueError
         If a probability, ratio or factor is out of range, or the arrays differ in shape.
     """
-    trigger = lr_4ch if trigger_4ch is None else np.asarray(trigger_4ch)
     probability = float(mask_probability)
-    if not 0.0 <= probability <= 1.0:
-        raise ValueError("mask_probability must be in [0, 1]")
-    bright = (
-        probability if bright_mask_probability is None
-        else float(bright_mask_probability)
-    )
-    if not 0.0 <= bright <= 1.0:
-        raise ValueError("bright_mask_probability must be in [0, 1]")
-    ratio_start, ratio_full = (float(value) for value in bright_well_ratios)
-    if not 0.0 < ratio_start < ratio_full:
-        raise ValueError("bright_well_ratios must satisfy 0 < start < full")
-    if trigger.shape != lr_4ch.shape:
-        raise ValueError(
-            f"trigger_4ch shape {trigger.shape} must match lr_4ch shape "
-            f"{lr_4ch.shape}"
-        )
-    star = None if star_trigger_4ch is None else np.asarray(star_trigger_4ch)
-    if star is not None and star.shape != lr_4ch.shape:
-        raise ValueError(
-            f"star_trigger_4ch shape {star.shape} must match lr_4ch shape "
-            f"{lr_4ch.shape}"
-        )
-    factor = float(extended_well_factor)
-    if not factor >= 1.0:
-        raise ValueError("extended_well_factor must be >= 1")
+    settings = _Blackout(
+        near_well=probability,
+        bright=probability if bright_mask_probability is None else float(bright_mask_probability),
+        ratio_start=float(bright_well_ratios[0]), ratio_full=float(bright_well_ratios[1]),
+        extended_well_factor=float(extended_well_factor))
+    trigger = _light_like(lr_4ch, trigger_4ch, "trigger_4ch")
+    if trigger is None:
+        trigger = lr_4ch
+    star = _light_like(lr_4ch, star_trigger_4ch, "star_trigger_4ch")
     if probability <= 0.0:
         return
-    H, W = lr_4ch.shape[:2]
-    wells = np.asarray([
-        model.well_depth_e(Config.get_band(name)) for name in band_names
-    ], dtype=np.float32)
-    saturated_by_band = trigger >= wells.reshape((1, 1, -1))
-    selected_spatial = np.any(saturated_by_band, axis=-1)
-    extended_spatial = np.zeros_like(selected_spatial)
-    if probability < 1.0 or star is not None:
-        source_labels, n_sources = label(selected_spatial)
-        if n_sources == 0:
-            return
-        ids = np.arange(1, n_sources + 1)
-        # Each source's brightest band sets how likely it is blacked out.
-        well_ratio = np.max(trigger / wells.reshape((1, 1, -1)), axis=-1)
-        peak_ratio = np.asarray(
-            maximum(well_ratio, labels=source_labels, index=ids),
-            dtype=np.float64,
-        )
-        extended = np.zeros(n_sources, dtype=bool)
-        if star is not None:
-            peaks = maximum_position(well_ratio, labels=source_labels, index=ids)
-            for i, (y, x) in enumerate(peaks):
-                b = int(np.argmax(trigger[y, x] / wells))
-                extended[i] = star[y, x, b] < 0.5 * trigger[y, x, b]
-            # Galaxy light saturates only at the extended well.
-            peak_ratio = np.where(extended, peak_ratio / factor, peak_ratio)
-        if probability < 1.0:
-            source_probability = saturation_mask_probability(
-                peak_ratio,
-                near_well=probability,
-                bright=bright,
-                ratio_start=ratio_start,
-                ratio_full=ratio_full,
-            )
-            chosen = rng.random(n_sources) < source_probability
-        else:
-            chosen = np.ones(n_sources, dtype=bool)
-        if not chosen.any():
-            return
-        selected_spatial = np.isin(source_labels, ids[chosen & ~extended])
-        extended_spatial = np.isin(source_labels, ids[chosen & extended])
-    for k, _band_name in enumerate(band_names):
-        ch = lr_4ch[..., k]                      # view → writes propagate
-        trigger_ch = trigger[..., k]
-        # Galaxy light: only the pixels above the extended well go blank.
-        ch[extended_spatial & (trigger_ch >= factor * wells[k])] = 0.0
-        sat = saturated_by_band[..., k] & selected_spatial
-        if not sat.any():
-            continue
-        labelled, n_regions = label(sat)
-        if n_regions == 0:
-            continue
-        for sl in find_objects(labelled):
-            if sl is None:
-                continue
-            ys, xs = sl                          # bounding-box slices
-            sub = trigger_ch[ys, xs]
-            pj, pi = np.unravel_index(int(np.argmax(sub)), sub.shape)
-            cy, cx = ys.start + int(pj), xs.start + int(pi)
-            # Zero the whole bounding box → no pixel survives above the well.
-            ch[ys, xs] = 0.0
-            # Blocky border: 1–3 small rectangles around the saturated peak.
-            for (x0, y0, w, h) in model.rectangles(rng):
-                i0, j0 = cy + y0, cx + x0
-                ii0, ii1 = max(0, i0), min(H, i0 + h)
-                jj0, jj1 = max(0, j0), min(W, j0 + w)
-                if ii0 < ii1 and jj0 < jj1:
-                    ch[ii0:ii1, jj0:jj1] = 0.0
+    wells = np.asarray([model.well_depth_e(Config.get_band(name)) for name in band_names], dtype=np.float32)
+    saturated = trigger >= wells.reshape((1, 1, -1))
+    stars, galaxies = _choose_sources(trigger, star, wells, np.any(saturated, axis=-1), settings, rng)
+    for k in range(len(band_names)):
+        channel, light = lr_4ch[..., k], trigger[..., k]
+        channel[galaxies & (light >= settings.extended_well_factor * wells[k])] = 0.0
+        _black_out_stars(channel, light, saturated[..., k] & stars, model, rng)

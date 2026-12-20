@@ -13,8 +13,10 @@ import time
 
 import numpy as np
 import pytest
+from astropy.io import fits
 
 from euclid_polish.config import Config
+from euclid_polish.photometry import ab_mag_to_electrons
 from euclid_polish.sky.generation import cosmos2025 as P
 from euclid_polish.sky.generation.cosmos2025 import (
     Cosmos2025Catalog,
@@ -154,6 +156,46 @@ def test_open_cosmos2025_raises_on_missing(tmp_path):
     bogus = str(tmp_path / "nonexistent.fits")
     with pytest.raises(FileNotFoundError, match="COSMOS2025 catalog not found"):
         open_cosmos2025(path=bogus)
+
+
+def _master_file(path, **columns) -> None:
+    """A master catalog where every row is a good galaxy, except for ``columns``, which replace whole columns."""
+    rows = 6
+    tables = {
+        Config.COSMOS2025_HDU_PHOTOMETRY: {
+            "id": np.arange(rows), "ra": np.full(rows, 150.0), "dec": np.full(rows, 2.0),
+            "flag_star": np.zeros(rows, int), "flag_blend": np.zeros(rows, int), "warn_flag": np.zeros(rows, int)},
+        Config.COSMOS2025_HDU_LEPHARE: {"zfinal": np.full(rows, 1.0), "type": np.zeros(rows, int)},
+        Config.COSMOS2025_HDU_BD: {
+            "disk_radius_deg": np.full(rows, 0.5 / 3600), "disk_axratio": np.full(rows, 0.5),
+            "bulge_radius_deg": np.full(rows, 0.1 / 3600), "bulge_axratio": np.full(rows, 0.8),
+            "angle_bd": np.full(rows, 90.0), "fmf_b+d_chi2": np.full(rows, 1.0),
+            **{f"mag_model_{part}_{band}": np.full(rows, 23.0) for part in ("bulge", "disk")
+               for band in Config.COSMOS2025_BAND_TO_CATALOG_COLUMN.values()}},
+    }
+    hdus = [fits.PrimaryHDU()]
+    for number in range(1, max(tables) + 1):
+        table = {name: columns.get(name, values) for name, values in tables.get(number, {"x": np.zeros(1)}).items()}
+        hdus.append(fits.BinTableHDU.from_columns([
+            fits.Column(name, "K" if values.dtype.kind == "i" else "D", array=values)
+            for name, values in table.items()]))
+    fits.HDUList(hdus).writeto(path)
+
+
+def test_the_master_file_is_cut_to_usable_galaxies(tmp_path):
+    path = tmp_path / "master.fits"
+    vis = Config.COSMOS2025_BAND_TO_CATALOG_COLUMN["VIS"]
+    _master_file(path, **{
+        "flag_star": np.array([0, 1, 0, 0, 0, 0]), "zfinal": np.array([1.0, 1.0, np.nan, 1.0, 1.0, 1.0]),
+        "fmf_b+d_chi2": np.array([1.0, 1.0, 1.0, 50.0, 1.0, 1.0]),
+        # Each part alone is fainter than the limit; row 0 and row 5 pass it with both parts together.
+        f"mag_model_disk_{vis}": np.array([25.5, 25.5, 25.5, 25.5, 27.0, 25.5]),
+        f"mag_model_bulge_{vis}": np.array([25.5, 25.5, 25.5, 25.5, 27.0, 25.5])})
+    catalog = Cosmos2025Catalog(str(path), verbose=False)
+    assert catalog.catalog_id.tolist() == [0, 5]
+    galaxy = catalog.sample_galaxy(np.random.default_rng(0))
+    assert galaxy.disk_r_e_arcsec == pytest.approx(0.5) and galaxy.angle_rad == pytest.approx(np.pi / 2)
+    assert galaxy.bulge_flux_e[0] == pytest.approx(float(ab_mag_to_electrons(25.5, Config.BAND_VIS)))
 
 
 def test_concrete_classes_implement_cosmoscatalog_protocol():
