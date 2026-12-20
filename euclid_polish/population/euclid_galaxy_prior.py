@@ -10,7 +10,9 @@ lived here through v14 was deleted with the version bump.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from itertools import product
 from typing import cast
 
 import numpy as np
@@ -37,6 +39,86 @@ BRIGHT_BRIDGE_JOIN_MAGNITUDES = (16.4, 19.0, 20.9)
 type _Covariance2x2 = tuple[tuple[float, float], tuple[float, float]]
 
 
+@dataclass(frozen=True)
+class _BrightCounts:
+    """Galaxy counts in consecutive magnitude bins over a footprint."""
+
+    lower: np.ndarray
+    upper: np.ndarray
+    expected: np.ndarray
+    area_arcmin2: float
+
+    @classmethod
+    def over_bridge(cls, bins: list[dict], *, area_arcmin2: float, mag_bright: float) -> _BrightCounts:
+        """The bins from ``mag_bright`` to the faint end of the bridge."""
+        if not bins:
+            raise ValueError("Q1 bright-count bins are required")
+        try:
+            lower, upper, expected = (
+                np.asarray([float(item[key]) for item in bins], dtype=np.float64)
+                for key in ("mag_lo", "mag_hi", "expected_galaxies")
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Q1 bright-count bins are malformed") from exc
+        bridge_end = BRIGHT_BRIDGE_JOIN_MAGNITUDES[-1] - 1e-10
+        if (
+            lower.size < 30
+            or not np.all(np.isfinite(lower))
+            or not np.all(np.isfinite(upper))
+            or not np.all(np.isfinite(expected) & (expected >= 0.0))
+            or not np.all(upper > lower)
+            or not np.allclose(lower[1:], upper[:-1], atol=1e-10, rtol=0.0)
+            or not np.isclose(lower[0], mag_bright)
+            or upper[-1] < bridge_end
+            or not np.isfinite(area_arcmin2)
+            or area_arcmin2 <= 0.0
+        ):
+            raise ValueError("Q1 bright-count bins are malformed")
+        in_bridge = lower < bridge_end
+        counts = cls(lower[in_bridge], upper[in_bridge], expected[in_bridge], area_arcmin2)
+        if counts.lower.size < 30 or counts.upper[-1] < bridge_end:
+            raise ValueError("Q1 bright-count bins do not cover the bridge")
+        return counts
+
+    def modeled(self, law: ContinuousBrightBridgeFaintCappedMagnitudeLaw) -> np.ndarray:
+        """The counts that ``law`` predicts in each bin."""
+        return self.area_arcmin2 * np.asarray([
+            law.mass_before_break(lo, hi) for lo, hi in zip(self.lower, self.upper, strict=True)
+        ], dtype=np.float64)
+
+    def deviance(self, modeled: np.ndarray) -> float:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            log_ratio = np.where(
+                self.expected > 0.0,
+                np.log(self.expected / np.maximum(modeled, 1e-300)),
+                0.0,
+            )
+        return float(2.0 * np.sum(modeled - self.expected + self.expected * log_ratio))
+
+
+#: Bounds and starting points of the three bridge slopes, bright to faint.
+_BRIDGE_SLOPE_BOUNDS = ((0.05, 3.0), (0.01, 1.0), (0.05, 1.0))
+_BRIDGE_SLOPE_STARTS = ((1.0, 1.5, 2.0), (0.2, 0.35), (0.4, 0.6))
+
+
+def _best_bridge_slopes(objective: Callable[[np.ndarray], float]) -> tuple[float, float, float]:
+    """Minimize from every starting point and keep the best converged fit."""
+    fits = [
+        minimize(
+            objective, np.asarray(start), method="L-BFGS-B", bounds=_BRIDGE_SLOPE_BOUNDS,
+            options={"ftol": 1e-14, "gtol": 1e-9, "maxiter": 3000},
+        )
+        for start in product(*_BRIDGE_SLOPE_STARTS)
+    ]
+    best = min(
+        [fit for fit in fits if fit.success] or fits,
+        key=lambda fit: float(fit.fun),
+    )
+    if not best.success or not np.all(np.isfinite(best.x)):
+        raise ValueError(f"Continuous bright-count fit failed: {best.message}")
+    return float(best.x[0]), float(best.x[1]), float(best.x[2])
+
+
 def fit_continuous_generation_magnitude_law(
     fitted_law: StraightMagnitudeLaw,
     bright_bins: list[dict],
@@ -58,141 +140,38 @@ def fit_continuous_generation_magnitude_law(
     supplies the faint cap from the observed Q1 differential-count peak so
     this law cannot silently extrapolate to a fixed project-wide ceiling.
     """
-    if not bright_bins:
-        raise ValueError("Q1 bright-count bins are required")
-    try:
-        lower = np.asarray([
-            float(item["mag_lo"]) for item in bright_bins
-        ], dtype=np.float64)
-        upper = np.asarray([
-            float(item["mag_hi"]) for item in bright_bins
-        ], dtype=np.float64)
-        expected = np.asarray([
-            float(item["expected_galaxies"]) for item in bright_bins
-        ], dtype=np.float64)
-    except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError("Q1 bright-count bins are malformed") from exc
-    area = float(footprint_area_arcmin2)
     density_cap = float(density_cap_arcmin2_mag)
-    joins = BRIGHT_BRIDGE_JOIN_MAGNITUDES
-    if (
-        lower.size < 30
-        or lower.shape != upper.shape
-        or lower.shape != expected.shape
-        or not np.all(np.isfinite(lower))
-        or not np.all(np.isfinite(upper))
-        or not np.all(np.isfinite(expected) & (expected >= 0.0))
-        or not np.all(upper > lower)
-        or not np.allclose(lower[1:], upper[:-1], atol=1e-10, rtol=0.0)
-        or not np.isclose(lower[0], fitted_law.mag_bright)
-        or upper[-1] < joins[-1] - 1e-10
-        or not np.isfinite(area)
-        or area <= 0.0
-        or not np.isfinite(density_cap)
-        or density_cap <= 0.0
-    ):
-        raise ValueError("Q1 bright-count bins are malformed")
+    if not np.isfinite(density_cap) or density_cap <= 0.0:
+        raise ValueError(f"The faint density cap must be positive, got {density_cap}")
+    counts = _BrightCounts.over_bridge(
+        bright_bins, area_arcmin2=float(footprint_area_arcmin2), mag_bright=fitted_law.mag_bright)
 
-    fit_bins = lower < joins[-1] - 1e-10
-    lower = lower[fit_bins]
-    upper = upper[fit_bins]
-    expected = expected[fit_bins]
-    if lower.size < 30 or upper[-1] < joins[-1] - 1e-10:
-        raise ValueError("Q1 bright-count bins do not cover the bridge")
-
-    def interval_density(
-        bright_slopes: tuple[float, float, float],
-    ) -> np.ndarray:
-        law = ContinuousBrightBridgeFaintCappedMagnitudeLaw(
+    def bridge(slopes: tuple[float, float, float]) -> ContinuousBrightBridgeFaintCappedMagnitudeLaw:
+        return ContinuousBrightBridgeFaintCappedMagnitudeLaw(
             straight_law=fitted_law,
-            bright_slopes=bright_slopes,
-            bright_join_magnitudes=joins,
+            bright_slopes=slopes,
+            bright_join_magnitudes=BRIGHT_BRIDGE_JOIN_MAGNITUDES,
             density_cap_arcmin2_mag=density_cap,
         )
-        result = np.empty_like(lower)
-        for index, (lo, hi) in enumerate(zip(lower, upper, strict=True)):
-            mass = 0.0
-            for bright, faint, slope, intercept in law._line_components():
-                overlap_bright = max(lo, bright)
-                overlap_faint = min(hi, faint)
-                if overlap_faint <= overlap_bright:
-                    continue
-                mass += law._line_integral(
-                    slope,
-                    intercept,
-                    overlap_bright,
-                    overlap_faint,
-                )
-            result[index] = mass
-        return result
 
     def objective(parameters: np.ndarray) -> float:
-        slopes = (
-            float(parameters[0]),
-            float(parameters[1]),
-            float(parameters[2]),
-        )
-        modeled = area * interval_density(slopes)
+        modeled = counts.modeled(
+            bridge((float(parameters[0]), float(parameters[1]), float(parameters[2]))))
         return float(np.sum(
-            modeled - expected * np.log(np.maximum(modeled, 1e-300))
+            modeled - counts.expected * np.log(np.maximum(modeled, 1e-300))
         ))
 
-    bounds = (
-        (0.05, 3.0),
-        (0.01, 1.0),
-        (0.05, 1.0),
-    )
-    starts = []
-    for first_slope in (1.0, 1.5, 2.0):
-        for second_slope in (0.2, 0.35):
-            for third_slope in (0.4, 0.6):
-                starts.append(minimize(
-                    objective,
-                    np.asarray([
-                        first_slope, second_slope, third_slope,
-                    ]),
-                    method="L-BFGS-B",
-                    bounds=bounds,
-                    options={
-                        "ftol": 1e-14, "gtol": 1e-9, "maxiter": 3000,
-                    },
-                ))
-    successful = [candidate for candidate in starts if candidate.success]
-    result = min(
-        successful or starts,
-        key=lambda candidate: float(candidate.fun),
-    )
-    if not result.success or not np.all(np.isfinite(result.x)):
-        raise ValueError(f"Continuous bright-count fit failed: {result.message}")
-    bright_slopes = (
-        float(result.x[0]),
-        float(result.x[1]),
-        float(result.x[2]),
-    )
-    law = ContinuousBrightBridgeFaintCappedMagnitudeLaw(
-        straight_law=fitted_law,
-        bright_slopes=bright_slopes,
-        bright_join_magnitudes=joins,
-        density_cap_arcmin2_mag=density_cap,
-    )
-    modeled = area * interval_density(bright_slopes)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        log_ratio = np.where(
-            expected > 0.0,
-            np.log(expected / np.maximum(modeled, 1e-300)),
-            0.0,
-        )
-    deviance = float(2.0 * np.sum(
-        modeled - expected + expected * log_ratio
-    ))
+    law = bridge(_best_bridge_slopes(objective))
+    deviance = counts.deviance(counts.modeled(law))
+    bin_count = int(counts.lower.size)
     return law, {
-        "bright_fit_bin_count": int(lower.size),
-        "bright_fit_zero_bin_count": int(np.sum(expected <= 0.0)),
-        "bright_fit_expected_galaxies": float(np.sum(expected)),
+        "bright_fit_bin_count": bin_count,
+        "bright_fit_zero_bin_count": int(np.sum(counts.expected <= 0.0)),
+        "bright_fit_expected_galaxies": float(np.sum(counts.expected)),
         "bright_fit_poisson_deviance": deviance,
-        "bright_fit_deviance_per_bin": deviance / float(lower.size),
+        "bright_fit_deviance_per_bin": deviance / float(bin_count),
         "bright_fit_parameter_count": 3,
-        "bright_bridge_join_magnitudes": list(joins),
+        "bright_bridge_join_magnitudes": list(BRIGHT_BRIDGE_JOIN_MAGNITUDES),
         "bright_bridge_slopes": list(law.bright_slopes),
     }
 
@@ -481,6 +460,156 @@ def fit_conditional_aperture_fwhm_distribution(
 
 
 
+@dataclass(frozen=True)
+class _RadiusHistogram:
+    """Weighted log-radius counts of the magnitude bins that enter the radius fit."""
+
+    offset_mag: np.ndarray
+    radius_edges: np.ndarray
+    counts: np.ndarray
+    effective_weight: np.ndarray
+    selected_rows: int
+
+    @classmethod
+    def select(
+        cls, magnitude_edges: np.ndarray, radius_edges: np.ndarray,
+        selected: np.ndarray, expected: np.ndarray,
+        *, minimum_selected_per_bin: int, effective_weight_cap: float, fit_faint_magnitude: float,
+    ) -> _RadiusHistogram:
+        """Keep the well-populated bins down to the faint limit."""
+        shape = (magnitude_edges.size - 1, radius_edges.size - 1)
+        if (
+            magnitude_edges.ndim != 1
+            or radius_edges.ndim != 1
+            or min(shape) < 2
+            or selected.shape != shape
+            or expected.shape != shape
+            or not np.all(np.isfinite(magnitude_edges))
+            or not np.all(np.isfinite(radius_edges))
+            or not np.all(np.diff(magnitude_edges) > 0.0)
+            or not np.all(np.diff(radius_edges) > 0.0)
+            or not np.all(np.isfinite(selected) & (selected >= 0.0))
+            or not np.all(np.isfinite(expected) & (expected >= 0.0))
+            or minimum_selected_per_bin < 1
+            or not np.isfinite(effective_weight_cap)
+            or effective_weight_cap <= 0.0
+            or not np.isfinite(fit_faint_magnitude)
+        ):
+            raise ValueError("Linear binned radius-fit inputs are malformed")
+        magnitude = 0.5 * (magnitude_edges[:-1] + magnitude_edges[1:])
+        fitted = (
+            (np.sum(selected, axis=1) >= minimum_selected_per_bin)
+            & (np.sum(expected, axis=1) > 0.0)
+            & (magnitude <= fit_faint_magnitude)
+        )
+        counts = expected[fitted]
+        histogram = cls(
+            offset_mag=magnitude[fitted] - RADIUS_PIVOT_MAG,
+            radius_edges=radius_edges,
+            counts=counts,
+            effective_weight=np.minimum(np.sum(counts, axis=1), effective_weight_cap),
+            selected_rows=int(round(float(np.sum(selected[fitted])))),
+        )
+        if histogram.offset_mag.size < 20 or histogram.selected_rows < 100 or histogram.total_weight <= 0.0:
+            raise ValueError(
+                "At least 20 populated magnitude bins and 100 bounded PHZ/MER "
+                "Sersic radii are required"
+            )
+        return histogram
+
+    @property
+    def total_weight(self) -> float:
+        return float(np.sum(self.counts))
+
+    @property
+    def effective_counts(self) -> np.ndarray:
+        """The counts after the cap on the weight of one magnitude bin."""
+        return self.counts * (self.effective_weight / np.sum(self.counts, axis=1))[:, None]
+
+    @property
+    def radius_center(self) -> np.ndarray:
+        return 0.5 * (self.radius_edges[:-1] + self.radius_edges[1:])
+
+    @property
+    def mean_radius(self) -> np.ndarray:
+        """Mean log radius of each magnitude bin."""
+        return np.sum(
+            self.counts * self.radius_center[None, :], axis=1,
+        ) / np.sum(self.counts, axis=1)
+
+    @property
+    def weighted_design(self) -> np.ndarray:
+        """Design matrix of a straight line, each row scaled by the root of its weight."""
+        design = np.column_stack((np.ones_like(self.offset_mag), self.offset_mag))
+        return design * np.sqrt(self.effective_weight)[:, None]
+
+    def starting_point(self) -> np.ndarray:
+        """Intercept, slope and log scatter from a weighted straight line through the bin means."""
+        coefficients, *_ = np.linalg.lstsq(
+            self.weighted_design,
+            self.mean_radius * np.sqrt(self.effective_weight),
+            rcond=None,
+        )
+        design = np.column_stack((np.ones_like(self.offset_mag), self.offset_mag))
+        mean = design @ coefficients
+        effective_counts = self.effective_counts
+        scatter = float(np.sqrt(
+            np.sum(
+                effective_counts
+                * np.square(self.radius_center[None, :] - mean[:, None])
+            )
+            / float(np.sum(effective_counts))
+        ))
+        return np.asarray([
+            float(coefficients[0]),
+            float(coefficients[1]),
+            math.log(min(max(scatter, 0.05), 1.0)),
+        ])
+
+    def probabilities(self, parameters: np.ndarray) -> np.ndarray:
+        """Probability of each radius bin under a Gaussian cut at the edges of the histogram."""
+        intercept, slope, log_scatter = parameters
+        scatter = math.exp(float(log_scatter))
+        mean = intercept + slope * self.offset_mag
+        upper = (self.radius_edges[None, 1:] - mean[:, None]) / scatter
+        lower = (self.radius_edges[None, :-1] - mean[:, None]) / scatter
+        probability = ndtr(upper) - ndtr(lower)
+        return probability / np.maximum(
+            np.sum(probability, axis=1, keepdims=True), 1e-300,
+        )
+
+    def fit(self) -> tuple[float, float, float]:
+        """Maximum-likelihood intercept, slope and scatter."""
+        effective_counts = self.effective_counts
+        effective_total = float(np.sum(effective_counts))
+
+        def objective(parameters: np.ndarray) -> float:
+            probability = self.probabilities(parameters)
+            return -float(
+                np.sum(
+                    effective_counts
+                    * np.log(np.maximum(probability, 1e-300))
+                )
+                / effective_total
+            )
+
+        result = minimize(
+            objective,
+            self.starting_point(),
+            method="L-BFGS-B",
+            bounds=(
+                (float(self.radius_edges[0] - 1.0), float(self.radius_edges[-1] + 1.0)),
+                (-1.0, 1.0),
+                (math.log(0.03), math.log(1.5)),
+            ),
+            options={"ftol": 1e-14, "gtol": 1e-9, "maxiter": 5000},
+        )
+        if not result.success or not np.all(np.isfinite(result.x)):
+            raise ValueError(f"Linear conditional-radius fit failed: {result.message}")
+        intercept, slope, log_scatter = (float(value) for value in result.x)
+        return intercept, slope, math.exp(log_scatter)
+
+
 def fit_linear_conditional_radius_law_from_binned_counts(
     magnitude_edges: np.ndarray,
     log_radius_edges: np.ndarray,
@@ -500,149 +629,39 @@ def fit_linear_conditional_radius_law_from_binned_counts(
     is integrated over the unchanged 0.03--10 arcsec support and has no
     separate broad component.
     """
-    mag_edges = np.asarray(magnitude_edges, dtype=np.float64)
-    radius_edges = np.asarray(log_radius_edges, dtype=np.float64)
-    selected = np.asarray(selected_counts, dtype=np.float64)
-    counts = np.asarray(expected_counts, dtype=np.float64)
-    expected_shape = (mag_edges.size - 1, radius_edges.size - 1)
-    if (
-        mag_edges.ndim != 1
-        or radius_edges.ndim != 1
-        or mag_edges.size < 3
-        or radius_edges.size < 3
-        or selected.shape != expected_shape
-        or counts.shape != expected_shape
-        or not np.all(np.isfinite(mag_edges))
-        or not np.all(np.isfinite(radius_edges))
-        or not np.all(np.diff(mag_edges) > 0.0)
-        or not np.all(np.diff(radius_edges) > 0.0)
-        or not np.all(np.isfinite(selected) & (selected >= 0.0))
-        or not np.all(np.isfinite(counts) & (counts >= 0.0))
-        or int(minimum_selected_per_bin) < 1
-        or not np.isfinite(effective_weight_cap)
-        or effective_weight_cap <= 0.0
-        or not np.isfinite(fit_faint_magnitude)
-    ):
-        raise ValueError("Linear binned radius-fit inputs are malformed")
-
-    magnitude = 0.5 * (mag_edges[:-1] + mag_edges[1:])
-    selected_by_magnitude = np.sum(selected, axis=1)
-    expected_by_magnitude = np.sum(counts, axis=1)
-    fit_rows = (
-        (selected_by_magnitude >= int(minimum_selected_per_bin))
-        & (expected_by_magnitude > 0.0)
-        & (magnitude <= float(fit_faint_magnitude))
+    histogram = _RadiusHistogram.select(
+        np.asarray(magnitude_edges, dtype=np.float64),
+        np.asarray(log_radius_edges, dtype=np.float64),
+        np.asarray(selected_counts, dtype=np.float64),
+        np.asarray(expected_counts, dtype=np.float64),
+        minimum_selected_per_bin=int(minimum_selected_per_bin),
+        effective_weight_cap=float(effective_weight_cap),
+        fit_faint_magnitude=float(fit_faint_magnitude),
     )
-    selected_fit = selected[fit_rows]
-    counts_fit = counts[fit_rows]
-    magnitude_fit = magnitude[fit_rows]
-    row_weight = np.sum(counts_fit, axis=1)
-    total_selected = int(round(float(np.sum(selected_fit))))
-    total_weight = float(np.sum(counts_fit))
-    if magnitude_fit.size < 20 or total_selected < 100 or total_weight <= 0.0:
-        raise ValueError(
-            "At least 20 populated magnitude bins and 100 bounded PHZ/MER "
-            "Sersic radii are required"
-        )
+    intercept, slope, scatter = histogram.fit()
 
-    effective_row_weight = np.minimum(
-        row_weight, float(effective_weight_cap),
-    )
-    effective_counts = counts_fit * (
-        effective_row_weight / row_weight
-    )[:, None]
-    effective_total = float(np.sum(effective_counts))
-    radius_center = 0.5 * (radius_edges[:-1] + radius_edges[1:])
-    row_mean = np.sum(
-        counts_fit * radius_center[None, :], axis=1,
-    ) / row_weight
-    x = magnitude_fit - RADIUS_PIVOT_MAG
-    design = np.column_stack((np.ones_like(x), x))
-    root_weight = np.sqrt(effective_row_weight)
-    initial_coefficients, *_ = np.linalg.lstsq(
-        design * root_weight[:, None],
-        row_mean * root_weight,
-        rcond=None,
-    )
-    initial_mean = design @ initial_coefficients
-    initial_scatter = float(np.sqrt(
-        np.sum(
-            effective_counts
-            * np.square(radius_center[None, :] - initial_mean[:, None])
-        )
-        / effective_total
-    ))
-    initial = np.asarray([
-        float(initial_coefficients[0]),
-        float(initial_coefficients[1]),
-        math.log(min(max(initial_scatter, 0.05), 1.0)),
-    ])
-
-    def probabilities(parameters: np.ndarray) -> np.ndarray:
-        intercept, slope, log_scatter = parameters
-        scatter = math.exp(float(log_scatter))
-        mean = intercept + slope * x
-        upper = (radius_edges[None, 1:] - mean[:, None]) / scatter
-        lower = (radius_edges[None, :-1] - mean[:, None]) / scatter
-        probability = ndtr(upper) - ndtr(lower)
-        return probability / np.maximum(
-            np.sum(probability, axis=1, keepdims=True), 1e-300,
-        )
-
-    def objective(parameters: np.ndarray) -> float:
-        probability = probabilities(parameters)
-        return -float(
-            np.sum(
-                effective_counts
-                * np.log(np.maximum(probability, 1e-300))
-            )
-            / effective_total
-        )
-
-    result = minimize(
-        objective,
-        initial,
-        method="L-BFGS-B",
-        bounds=(
-            (float(radius_edges[0] - 1.0), float(radius_edges[-1] + 1.0)),
-            (-1.0, 1.0),
-            (math.log(0.03), math.log(1.5)),
-        ),
-        options={"ftol": 1e-14, "gtol": 1e-9, "maxiter": 5000},
-    )
-    if not result.success or not np.all(np.isfinite(result.x)):
-        raise ValueError(f"Linear conditional-radius fit failed: {result.message}")
-    intercept, slope, log_scatter = (float(value) for value in result.x)
-    scatter = math.exp(log_scatter)
-    modeled_row_mean = intercept + slope * x
-    residual = row_mean - modeled_row_mean
-    centered = row_mean - float(np.average(
-        row_mean, weights=effective_row_weight,
-    ))
-    total = float(np.sum(effective_row_weight * np.square(centered)))
-    residual_total = float(np.sum(
-        effective_row_weight * np.square(residual),
-    ))
-    r_squared = 1.0 - residual_total / total if total > 0.0 else 0.0
-    covariance = scatter**2 * np.linalg.pinv(
-        (design * root_weight[:, None]).T
-        @ (design * root_weight[:, None])
-    )
+    weight = histogram.effective_weight
+    row_mean = histogram.mean_radius
+    residual = row_mean - (intercept + slope * histogram.offset_mag)
+    centered = row_mean - float(np.average(row_mean, weights=weight))
+    total = float(np.sum(weight * np.square(centered)))
+    residual_total = float(np.sum(weight * np.square(residual)))
+    # Two separate arrays: NumPy multiplies an array by its own transpose with another BLAS routine, and the
+    # last digits of the covariance enter the fingerprint of the calibration.
+    covariance = scatter**2 * np.linalg.pinv(histogram.weighted_design.T @ histogram.weighted_design)
     return ConditionalRadiusLaw(
         version=RADIUS_MODEL_VERSION,
         pivot_mag=RADIUS_PIVOT_MAG,
         intercept_log10_arcsec=intercept,
         slope_log10_arcsec_per_mag=slope,
         scatter_dex=scatter,
-        log_radius_min=float(radius_edges[0]),
-        log_radius_max=float(radius_edges[-1]),
-        fitted_rows=total_selected,
+        log_radius_min=float(histogram.radius_edges[0]),
+        log_radius_max=float(histogram.radius_edges[-1]),
+        fitted_rows=histogram.selected_rows,
         clipped_rows=0,
-        weighted_rows=total_weight,
-        residual_rms_dex=float(np.sqrt(
-            residual_total / float(np.sum(effective_row_weight))
-        )),
-        r_squared=float(r_squared),
+        weighted_rows=histogram.total_weight,
+        residual_rms_dex=float(np.sqrt(residual_total / float(np.sum(weight)))),
+        r_squared=1.0 - residual_total / total if total > 0.0 else 0.0,
         covariance=(
             (float(covariance[0, 0]), float(covariance[0, 1])),
             (float(covariance[1, 0]), float(covariance[1, 1])),
@@ -661,6 +680,7 @@ def fit_linear_conditional_radius_law_from_binned_counts(
         fit_effective_weight_cap=float(effective_weight_cap),
         fit_faint_magnitude=float(fit_faint_magnitude),
     )
+
 
 def joint_density_grid(
     magnitude_law: ContinuousBrightBridgeFaintCappedMagnitudeLaw,

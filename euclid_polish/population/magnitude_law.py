@@ -284,6 +284,15 @@ class ContinuousBrightBridgeFaintCappedMagnitudeLaw:
             ))
         )
 
+    def mass_before_break(self, bright: float, faint: float) -> float:
+        """Galaxies per arcmin^2 between two magnitudes, without the flat part past the break."""
+        mass = 0.0
+        for component_bright, component_faint, slope, intercept in self._line_components():
+            low, high = max(bright, component_bright), min(faint, component_faint)
+            if high > low:
+                mass += self._line_integral(slope, intercept, low, high)
+        return mass
+
     def _component_masses(self) -> tuple[float, ...]:
         line_masses = tuple(
             self._line_integral(slope, intercept, bright, faint)
