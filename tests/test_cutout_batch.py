@@ -9,7 +9,7 @@ import pytest
 from astropy.io import fits
 from astropy.table import Table
 
-from euclid_polish.catalog import downloader
+from euclid_polish.catalog import archives, downloader
 from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.catalog.client import EuclidCatalog
 from euclid_polish.catalog.downloader import DownloadConfig
@@ -73,7 +73,7 @@ def sky_objects() -> list[CatalogObject]:
 @pytest.fixture
 def archive(monkeypatch):
     fake = FakeArchive()
-    monkeypatch.setattr(downloader, "Euclid", fake)
+    monkeypatch.setattr(archives, "euclid", lambda: fake)
     monkeypatch.setattr(downloader.time, "sleep", lambda _seconds: None)
     return fake
 

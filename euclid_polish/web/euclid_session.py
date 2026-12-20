@@ -11,8 +11,7 @@ from __future__ import annotations
 
 import contextlib
 
-from astroquery.esa.euclid import Euclid
-
+from euclid_polish.catalog import archives
 from euclid_polish.catalog.client import EuclidCatalog
 
 _catalog: EuclidCatalog | None = None
@@ -33,7 +32,7 @@ def logout() -> None:
     _catalog = None
     _user = None
     with contextlib.suppress(Exception):
-        Euclid.logout()
+        archives.euclid().logout()
 
 
 def is_authenticated() -> bool:

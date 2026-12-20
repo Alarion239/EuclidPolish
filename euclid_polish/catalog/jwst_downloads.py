@@ -8,10 +8,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from astroquery.esa.jwst import Jwst
-from astroquery.mast import Observations
-
-from euclid_polish.catalog import downloaded_fits
+from euclid_polish.catalog import archives, downloaded_fits
 from euclid_polish.io.archive_values import row_value, table_rows, text_of
 
 _IMAGE_SUFFIXES = (".fits", ".fits.gz", ".fit", ".fit.gz")
@@ -43,7 +40,7 @@ def _choose_jwst_product(rows: Iterable[Mapping[str, Any]]) -> str:
 
 
 def _download_jwst_esa(observation_id: str, destination: Path) -> str:
-    products = Jwst.get_product_list(
+    products = archives.jwst().get_product_list(
         # Detector-level rows cannot request a synthetic level-3 product;
         # ask ESA for every level it actually associates with this observation
         # and let ``_choose_jwst_product`` prefer the best available image.
@@ -56,7 +53,7 @@ def _download_jwst_esa(observation_id: str, destination: Path) -> str:
     )
     # astroquery's ESA JWST client writes the requested filename in the
     # process working directory; copy it immediately into our transaction.
-    downloaded = Jwst.get_product(file_name=product_name)
+    downloaded = archives.jwst().get_product(file_name=product_name)
     downloaded_fits.copy_downloaded(downloaded, destination)
     with contextlib.suppress(OSError):
         Path(str(downloaded)).unlink()
@@ -64,7 +61,7 @@ def _download_jwst_esa(observation_id: str, destination: Path) -> str:
 
 
 def _download_jwst_mast(observation_id: str, destination: Path) -> str:
-    products = Observations.get_product_list(  # pyright: ignore[reportAttributeAccessIssue] - made at run time
+    products = archives.mast().get_product_list(  # pyright: ignore[reportAttributeAccessIssue] - made at run time
         observation_id)
     if products is None:
         raise RuntimeError("MAST returned no JWST product table")
@@ -74,7 +71,7 @@ def _download_jwst_mast(observation_id: str, destination: Path) -> str:
         row for row in products
         if text_of(row_value(row, "productFilename", "product_filename")) == product_name
     ]
-    downloaded = Observations.download_products(
+    downloaded = archives.mast().download_products(
         selected or products[:1], download_dir=str(destination.parent), mrp_only=False,
     )
     if downloaded is None:

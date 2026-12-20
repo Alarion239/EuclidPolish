@@ -8,8 +8,8 @@ import os
 
 import numpy as np
 from astropy.table import MaskedColumn, Table
-from astroquery.esa.euclid import Euclid
 
+from euclid_polish.catalog import archives
 from euclid_polish.eval import flux_conservation as fc
 from euclid_polish.io import atomic
 
@@ -47,7 +47,7 @@ def fetch_catalogue(path: str) -> Table:
              f"WHERE right_ascension BETWEEN {FOOTPRINT['ra'][0]} AND {FOOTPRINT['ra'][1]} "
              f"AND declination BETWEEN {FOOTPRINT['dec'][0]} AND {FOOTPRINT['dec'][1]} "
              "AND spurious_flag = 0")
-    job = Euclid.launch_job_async(query)
+    job = archives.euclid().launch_job_async(query)
     table = None if job is None else job.get_results()
     if table is None:
         raise RuntimeError("the Euclid archive returned no MER catalog of the NEXUS field")

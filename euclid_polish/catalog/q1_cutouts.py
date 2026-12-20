@@ -21,9 +21,8 @@ from urllib.request import urlopen
 
 import astropy.units as u
 from astropy.coordinates import SkyCoord
-from astroquery.esa.euclid import Euclid
 
-from euclid_polish.catalog import downloaded_fits
+from euclid_polish.catalog import archives, downloaded_fits
 from euclid_polish.catalog.downloader import DownloadConfig, query_mosaic_tiles
 from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.io import atomic
@@ -108,7 +107,7 @@ def _mosaic_product(
 
 def _euclid_get_cutout(**kwargs: Any) -> Any:
     """``Euclid.get_cutout`` (a seam so tests never reach the archive)."""
-    return Euclid.get_cutout(**kwargs)
+    return archives.euclid().get_cutout(**kwargs)
 
 
 def cached_mosaic_product(tile_id: str, band_name: str) -> dict[str, Any] | None:
@@ -277,8 +276,8 @@ def euclid_tile(
         "FROM sedm.mosaic_product WHERE instrument_name = 'VIS' AND technique = 'IMAGE' "
         f"AND tile_index = '{escaped}'"
     )
-    Euclid.ROW_LIMIT = -1
-    job = Euclid.launch_job_async(query)
+    archives.euclid().ROW_LIMIT = -1
+    job = archives.euclid().launch_job_async(query)
     if job is None:
         raise RuntimeError(f"Euclid archive returned no query job for tile {tile_index}")
     results = job.get_results()
@@ -306,8 +305,8 @@ def euclid_tiles_covering(ra: float, dec: float, *, strict: bool = False) -> lis
         "FROM sedm.mosaic_product WHERE instrument_name = 'VIS' AND technique = 'IMAGE' "
         f"AND INTERSECTS(mosaic_product.fov, CIRCLE('ICRS', {ra:.10f}, {dec:.10f}, 0.0003)) = 1"
     )
-    Euclid.ROW_LIMIT = -1
-    job = Euclid.launch_job_async(query)
+    archives.euclid().ROW_LIMIT = -1
+    job = archives.euclid().launch_job_async(query)
     if job is None:
         if strict:
             raise RuntimeError("Euclid coverage query returned no TAP job")

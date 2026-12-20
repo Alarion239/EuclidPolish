@@ -1,10 +1,11 @@
 """Unit tests for the real-galaxy eval catalog builder (archive mocked)."""
 import csv
 import math
-import os
+from types import SimpleNamespace
 
 import pytest
 
+from euclid_polish.catalog import archives
 from euclid_polish.config import Config
 from euclid_polish.eval import galaxy_catalog as gc
 
@@ -15,7 +16,7 @@ def _no_archive(monkeypatch):
     def refused(query):
         pytest.fail("a test asked the Euclid archive")
 
-    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(refused))
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=refused))
 
 
 def test_diam_to_area_px_matches_circle():
@@ -117,7 +118,7 @@ def _lens_csv(tmp_path):
 
 def test_build_draws_3n_and_excludes_lenses(monkeypatch, tmp_path):
     monkeypatch.setattr(gc, "_login", lambda **k: True)
-    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(_fake_launch))
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=_fake_launch))
     out = tmp_path / "galaxies.csv"
     path, n = gc.build(str(out), n_galaxies=3, lens_catalog_path=_lens_csv(tmp_path),
                        seed=0, cone_radius_arcmin=3.0, oversample=4)
@@ -133,7 +134,7 @@ def test_build_emits_verbose_log(monkeypatch, tmp_path):
     # The standalone Query-galaxies step relies on build's log to be diagnosable:
     # the ADQL, the field count, and per-field raw/kept/pool counts must surface.
     monkeypatch.setattr(gc, "_login", lambda **k: True)
-    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(_fake_launch))
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=_fake_launch))
     logs = []
     gc.build(str(tmp_path / "galaxies.csv"), n_galaxies=3,
              lens_catalog_path=_lens_csv(tmp_path), seed=0, log=logs.append)
@@ -145,7 +146,7 @@ def test_build_emits_verbose_log(monkeypatch, tmp_path):
 
 def test_build_logs_shortfall(monkeypatch, tmp_path):
     monkeypatch.setattr(gc, "_login", lambda **k: True)
-    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(_fake_launch))
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=_fake_launch))
     logs = []
     # The fake fields supply only 3 unique good galaxies; ask for far more.
     gc.build(str(tmp_path / "g.csv"), n_galaxies=50,
@@ -167,7 +168,7 @@ def test_build_diagnoses_zero_cone(monkeypatch, tmp_path):
             return _FakeJob([[42]])
         return _FakeJob([])                            # galaxy SELECT finds nothing
 
-    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(fake_launch))
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=fake_launch))
     logs = []
     gc.build(str(tmp_path / "g.csv"), n_galaxies=3,
              lens_catalog_path=_lens_csv(tmp_path), seed=0, log=logs.append)
@@ -186,7 +187,7 @@ def test_build_diagnoses_zero_cone(monkeypatch, tmp_path):
 def test_build_relaxed_logs_profile(monkeypatch, tmp_path):
     # The default (exploratory) profile is relaxed and must say so in the log.
     monkeypatch.setattr(gc, "_login", lambda **k: True)
-    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(_fake_launch))
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=_fake_launch))
     logs = []
     gc.build(str(tmp_path / "g.csv"), n_galaxies=3,
              lens_catalog_path=_lens_csv(tmp_path), seed=0, log=logs.append)
@@ -204,7 +205,7 @@ def test_build_notes_coverage_gap_without_breakdown(monkeypatch, tmp_path):
             return _FakeJob([[0]])                     # bare cone empty everywhere
         return _FakeJob([])                            # no galaxies anywhere
 
-    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(fake_launch))
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=fake_launch))
     logs = []
     gc.build(str(tmp_path / "g.csv"), n_galaxies=1,
              lens_catalog_path=_lens_csv(tmp_path), seed=0, log=logs.append)
@@ -226,7 +227,7 @@ def test_build_relax_forces_breakdown_even_with_data(monkeypatch, tmp_path):
             {"object_id": 7, "right_ascension": 10.05, "declination": -5.0,
              "segmentation_area": 800.0, "flux_vis_psf": 50.0}])
 
-    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(fake_launch))
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=fake_launch))
     logs = []
     gc.build(str(tmp_path / "g.csv"), n_galaxies=1,
              lens_catalog_path=_lens_csv(tmp_path), seed=0, log=logs.append)
@@ -249,7 +250,7 @@ def test_build_with_client_skips_env_login(monkeypatch, tmp_path):
     # singleton), not env vars. When an already-authenticated client is passed,
     # build must NOT re-demand EUCLID_USER/PASSWORD — it should query and write.
     monkeypatch.setattr(gc, "_login", lambda **k: False)   # env login unavailable
-    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(_fake_launch))
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=_fake_launch))
     out = tmp_path / "galaxies.csv"
     path, n = gc.build(str(out), n_galaxies=3,
                        lens_catalog_path=_lens_csv(tmp_path), seed=0,
@@ -272,7 +273,7 @@ def test_build_reuses_cache_without_requery(monkeypatch, tmp_path):
 
 def test_build_seed_deterministic(monkeypatch, tmp_path):
     monkeypatch.setattr(gc, "_login", lambda **k: True)
-    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(_fake_launch))
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=_fake_launch))
     a, _ = gc.build(str(tmp_path / "a.csv"), n_galaxies=2,
                     lens_catalog_path=_lens_csv(tmp_path), seed=7)
     b, _ = gc.build(str(tmp_path / "b.csv"), n_galaxies=2,
@@ -307,7 +308,7 @@ def _failing_launch(query):
 
 @pytest.mark.parametrize("regenerate", [True, False])
 def test_a_build_without_one_answer_raises_and_leaves_the_stored_catalog(monkeypatch, tmp_path, regenerate):
-    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(_failing_launch))
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=_failing_launch))
     out = tmp_path / "galaxies.csv"
     out.write_text(EARLIER)
     with pytest.raises(RuntimeError, match=r"all 2 .*failed.*archive down") as err:
@@ -321,7 +322,7 @@ def test_a_partly_failed_regeneration_keeps_earlier_galaxies_and_names_them(monk
     def launch(query):
         return _fake_launch(query) if "20.0," in query else _failing_launch(query)
 
-    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(launch))
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=launch))
     out = tmp_path / "galaxies.csv"
     out.write_text(EARLIER)
     logs = []
@@ -333,7 +334,7 @@ def test_a_partly_failed_regeneration_keeps_earlier_galaxies_and_names_them(monk
 
 
 def test_a_regeneration_with_every_answer_keeps_no_earlier_galaxy(monkeypatch, tmp_path):
-    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(_fake_launch))
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=_fake_launch))
     out = tmp_path / "galaxies.csv"
     out.write_text(EARLIER)
     _, n = gc.build(str(out), n_galaxies=50, lens_catalog_path=_lens_csv(tmp_path), regenerate=True,

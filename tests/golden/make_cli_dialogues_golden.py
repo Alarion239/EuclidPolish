@@ -331,7 +331,7 @@ def _psf_sets(psf_dir: str, require_empirical: bool, target_pixel_scale: float) 
 #: Stand-ins of every case, by the name under which the menu modules import them.
 FAKES: dict[str, Any] = {
     "EuclidCatalog": FakeCatalog,
-    "Euclid": SimpleNamespace(logout=lambda: print("<archive logout>")),
+    "archives": SimpleNamespace(euclid=lambda: SimpleNamespace(logout=lambda: print("<archive logout>"))),
     "PSFExtractor": FakeExtractor,
     "ObservationSimulator": FakeForward,
     "SkySimulator": FakeSky,

@@ -1,22 +1,27 @@
-"""
-Euclid catalog package.
+"""Euclid catalogs: queries of the archive, downloads of cutouts, and the stored rows.
 
-The :class:`EuclidCatalog` client owns all live archive operations (auth,
-queries, cutout downloads); :class:`CatalogObject` is the queried-object record
-it returns and persists.
+:class:`EuclidCatalog` logs in, asks the archive and downloads. :class:`CatalogObject` is one queried object.
+The names resolve lazily, so the stored rows can be read without astroquery.
 """
 
-from euclid_polish.catalog.catalog_object import CatalogObject
-from euclid_polish.catalog.client import EuclidAuthError, EuclidCatalog
-from euclid_polish.catalog.downloader import ArchiveError, DownloadConfig
-from euclid_polish.catalog.validator import FitsValidator, angular_separation_arcsec
+from __future__ import annotations
 
-__all__ = [
-    "ArchiveError",
-    "EuclidCatalog",
-    "EuclidAuthError",
-    "CatalogObject",
-    "FitsValidator",
-    "DownloadConfig",
-    "angular_separation_arcsec",
-]
+from typing import TYPE_CHECKING
+
+from euclid_polish._lazy import attach
+
+if TYPE_CHECKING:
+    from euclid_polish.catalog.catalog_object import CatalogObject as CatalogObject
+    from euclid_polish.catalog.client import EuclidAuthError as EuclidAuthError
+    from euclid_polish.catalog.client import EuclidCatalog as EuclidCatalog
+    from euclid_polish.catalog.downloader import ArchiveError as ArchiveError
+    from euclid_polish.catalog.downloader import DownloadConfig as DownloadConfig
+    from euclid_polish.catalog.validator import FitsValidator as FitsValidator
+    from euclid_polish.catalog.validator import angular_separation_arcsec as angular_separation_arcsec
+
+__getattr__, __dir__, __all__ = attach(__name__, {
+    "catalog_object": ["CatalogObject"],
+    "client": ["EuclidAuthError", "EuclidCatalog"],
+    "downloader": ["ArchiveError", "DownloadConfig"],
+    "validator": ["FitsValidator", "angular_separation_arcsec"],
+})

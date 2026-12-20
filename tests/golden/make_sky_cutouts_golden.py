@@ -30,7 +30,7 @@ from astropy.io import fits
 from astropy.io.fits.hdu.base import _ValidHDU
 from astropy.table import Table
 
-from euclid_polish.catalog import downloader
+from euclid_polish.catalog import archives
 from euclid_polish.config import Config
 from scripts import fasrc_download_euclid_sky_cutouts as script
 
@@ -371,7 +371,7 @@ SCENARIOS = (single_disk, star_support, archive_fields, refusals)
 @contextlib.contextmanager
 def _stand_ins(root: Path) -> Iterator[FakeArchive]:
     archive = FakeArchive()
-    with mock.patch.object(downloader, "Euclid", archive), mock.patch.object(time, "sleep"), \
+    with mock.patch.object(archives, "euclid", lambda: archive), mock.patch.object(time, "sleep"), \
             mock.patch.object(_ValidHDU, "_get_timestamp", lambda _self: "2026-01-01T00:00:00"), \
             mock.patch.object(Config, "EUCLID_SKY_DIR", str(root / "euclid_sky")), \
             mock.patch.object(Config, "EUCLID_ARCHIVE_FIELDS_DIR", str(root / "euclid_sky/archive_fields")):

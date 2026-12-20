@@ -23,10 +23,8 @@ from typing import Any
 import astropy.units as u
 import numpy as np
 from astropy.coordinates import SkyCoord
-from astroquery.esa.euclid import Euclid
-from astroquery.esa.jwst import Jwst
-from astroquery.mast import Observations
 
+from euclid_polish.catalog import archives
 from euclid_polish.config import Config
 from euclid_polish.io.archive_values import number_of, row_value, table_rows, text_of, write_json
 
@@ -109,8 +107,8 @@ def _load_euclid_tiles(cache_dir: Path, *, refresh: bool) -> list[dict[str, Any]
         "FROM sedm.mosaic_product "
         "WHERE instrument_name = 'VIS' AND technique = 'IMAGE'"
     )
-    Euclid.ROW_LIMIT = -1
-    job = Euclid.launch_job_async(query)
+    archives.euclid().ROW_LIMIT = -1
+    job = archives.euclid().launch_job_async(query)
     if job is None:
         raise RuntimeError("Euclid archive returned no job for the VIS mosaic query")
     rows = table_rows(job.get_results())
@@ -237,7 +235,7 @@ def mast_rows_for_scope(
         return list(cached["rows"])
 
     coord = SkyCoord(ra=float(scope["center_ra"]), dec=float(scope["center_dec"]), unit="deg", frame="icrs")
-    table = Observations.query_criteria(  # pyright: ignore[reportAttributeAccessIssue] - made at run time
+    table = archives.mast().query_criteria(  # pyright: ignore[reportAttributeAccessIssue] - made at run time
         coordinates=coord,
         radius=float(scope["query_radius_deg"]) * u.deg,
         obs_collection="JWST",
@@ -261,7 +259,7 @@ def _esa_rows_for_scope(
         return list(cached["rows"])
 
     coord = SkyCoord(ra=float(scope["center_ra"]), dec=float(scope["center_dec"]), unit="deg", frame="icrs")
-    job = Jwst.cone_search(
+    job = archives.jwst().cone_search(
         coordinate=coord, radius=float(scope["query_radius_deg"]) * u.deg, async_job=True,
     )
     table = job.get_results() if hasattr(job, "get_results") else job
@@ -317,8 +315,8 @@ def _euclid_exact_matches(
         f"AND INTERSECTS(mosaic_product.fov, POLYGON('ICRS', {values})) = 1"
     )
     try:
-        Euclid.ROW_LIMIT = -1
-        job = Euclid.launch_job_async(query)
+        archives.euclid().ROW_LIMIT = -1
+        job = archives.euclid().launch_job_async(query)
         if job is None:
             return None
         rows = table_rows(job.get_results())

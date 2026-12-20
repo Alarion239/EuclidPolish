@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
+from euclid_polish.catalog import archives
 from euclid_polish.config import Config
-from euclid_polish.population import archive
 from euclid_polish.population.survey import galaxy_counts as q1_galaxy_counts
 
 
@@ -37,7 +38,7 @@ def test_q1_galaxy_counts_use_four_apertures_and_phz_galaxy_selection(
         queries.append(query)
         return _Job(next(rows))
 
-    monkeypatch.setattr(archive.Euclid, "launch_job_async", launch)
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job_async=launch))
     progress = []
     result = q1_galaxy_counts.query_q1_galaxy_aperture_counts(
         bright=14.0,
@@ -107,7 +108,7 @@ def test_q1_galaxy_query_checkpoints_and_resumes_without_requery(
             })
         return None
 
-    monkeypatch.setattr(archive.Euclid, "launch_job_async", fail_after_first)
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job_async=fail_after_first))
 
     with pytest.raises(RuntimeError, match="rejected"):
         q1_galaxy_counts.query_q1_galaxy_aperture_counts(
@@ -119,15 +120,13 @@ def test_q1_galaxy_query_checkpoints_and_resumes_without_requery(
     assert partial["complete"] is False
 
     resumed_queries = []
-    monkeypatch.setattr(
-        archive.Euclid,
-        "launch_job_async",
-        lambda query: resumed_queries.append(query) or _Job({
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(
+        launch_job_async=lambda query: resumed_queries.append(query) or _Job({
             "selected_galaxies": 1,
             "expected_galaxies": 0.75,
             "classification_variance": 0.1,
         }),
-    )
+    ))
     complete = q1_galaxy_counts.query_q1_galaxy_aperture_counts(
         bright=14.0, faint=14.2,
     )
@@ -139,26 +138,22 @@ def test_q1_galaxy_query_checkpoints_and_resumes_without_requery(
         "selected_galaxies"
     ] == 2
 
-    monkeypatch.setattr(
-        archive.Euclid,
-        "launch_job_async",
-        lambda _query: pytest.fail("completed bins must not be queried again"),
-    )
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(
+        launch_job_async=lambda _query: pytest.fail("completed bins must not be queried again"),
+    ))
     cached = q1_galaxy_counts.query_q1_galaxy_aperture_counts(
         bright=14.0, faint=14.2,
     )
     assert cached["completed_queries"] == 8
 
     extension_queries = []
-    monkeypatch.setattr(
-        archive.Euclid,
-        "launch_job_async",
-        lambda query: extension_queries.append(query) or _Job({
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(
+        launch_job_async=lambda query: extension_queries.append(query) or _Job({
             "selected_galaxies": 3,
             "expected_galaxies": 2.5,
             "classification_variance": 0.2,
         }),
-    )
+    ))
     extended = q1_galaxy_counts.query_q1_galaxy_aperture_counts(
         bright=14.0, faint=14.3,
     )

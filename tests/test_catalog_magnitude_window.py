@@ -8,14 +8,13 @@ appears as a flux UPPER bound (i.e. excludes BRIGHT stars).
 
 from __future__ import annotations
 
-import math
 import re
+from types import SimpleNamespace
 
-import numpy as np
 import pytest
 from astropy.table import Table
 
-import euclid_polish.catalog.client as client_module
+from euclid_polish.catalog import archives
 from euclid_polish.catalog.client import EuclidCatalog
 from euclid_polish.config import Config
 
@@ -45,7 +44,7 @@ def captured_query(monkeypatch):
         )
         return _FakeJob(empty)
 
-    monkeypatch.setattr(client_module.Euclid, "launch_job_async", fake_async)
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job_async=fake_async))
     return captured
 
 

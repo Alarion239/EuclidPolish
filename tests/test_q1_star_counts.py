@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
+from euclid_polish.catalog import archives
 from euclid_polish.config import Config
-from euclid_polish.population import archive
 from euclid_polish.population.survey import star_counts as q1_star_counts
 
 
@@ -51,7 +52,7 @@ def test_q1_phz_counts_are_probability_weighted_and_area_normalized(
         queries.append(query)
         return _Job(next(rows))
 
-    monkeypatch.setattr(archive.Euclid, "launch_job_async", launch)
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job_async=launch))
     progress = []
     result = q1_star_counts.query_q1_phz_star_counts(
         bright=20.0,
@@ -101,11 +102,9 @@ def test_q1_phz_count_refresh_preserves_previous_cache_on_failure(
     output = q1_star_counts.q1_star_counts_path()
     output.parent.mkdir(parents=True)
     output.write_text('{"sentinel": true}')
-    monkeypatch.setattr(
-        archive.Euclid,
-        "launch_job_async",
-        lambda _query: None,
-    )
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(
+        launch_job_async=lambda _query: None,
+    ))
 
     with pytest.raises(RuntimeError, match="rejected"):
         q1_star_counts.query_q1_phz_star_counts(

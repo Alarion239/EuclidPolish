@@ -10,9 +10,8 @@ from typing import Any
 
 import astropy.units as u
 from astropy.coordinates import SkyCoord
-from astroquery.esa.euclid import Euclid
 
-from euclid_polish.catalog import downloaded_fits, q1_cutouts
+from euclid_polish.catalog import archives, downloaded_fits, q1_cutouts
 from euclid_polish.config import Config
 from euclid_polish.eval.jwst_fields import registration
 from euclid_polish.eval.jwst_fields.sky_image import Progress, SkyImage, no_progress
@@ -114,7 +113,7 @@ def vis_from_archive(
         tick(2, steps, f"downloading Euclid VIS product {number}/{len(candidates)}")
         try:
             q1_cutouts.download_euclid_cutout(
-                Euclid, file_path=path, tile_index=candidate_index, coordinate=coordinate,
+                archives.euclid(), file_path=path, tile_index=candidate_index, coordinate=coordinate,
                 radius=(size_arcsec / 2.0) * u.arcsec, destination=destination)
             image = SkyImage.read(destination)
         except (OSError, RuntimeError, ValueError) as exc:

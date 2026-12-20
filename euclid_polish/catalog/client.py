@@ -20,8 +20,7 @@ import threading
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from astroquery.esa.euclid import Euclid
-
+from euclid_polish.catalog import archives
 from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.catalog.cutout_batch import CutoutBatch
 from euclid_polish.catalog.downloader import ArchiveError, DownloadConfig, fetch_cutout_at
@@ -74,7 +73,7 @@ class EuclidCatalog:
     def _do_login(self, user: str, password: str) -> None:
         with self._login_lock:
             try:
-                Euclid.login(user=user, password=password)
+                archives.euclid().login(user=user, password=password)
             except Exception as e:
                 raise EuclidAuthError(f"Euclid login failed: {e}") from e
             # Astroquery 0.4.11's Euclid wrapper catches HTTPError itself and
@@ -83,7 +82,7 @@ class EuclidCatalog:
             # not recorded as an authenticated WebUI session.  Test doubles
             # and older clients may not expose this private state; in that
             # case the absence of an exception remains the compatibility path.
-            logged_in = getattr(Euclid, "_TapPlus__isLoggedIn", None)
+            logged_in = getattr(archives.euclid(), "_TapPlus__isLoggedIn", None)
             if logged_in is False:
                 raise EuclidAuthError(
                     "Euclid login was rejected by the archive. Check the "
@@ -107,7 +106,7 @@ class EuclidCatalog:
             return False
         try:
             with self._login_lock:
-                Euclid.login(user=self._user, password=self._password)
+                archives.euclid().login(user=self._user, password=self._password)
             return True
         except Exception:
             return False
@@ -174,7 +173,7 @@ class EuclidCatalog:
         query = (f"SELECT TOP {num_stars} right_ascension, declination, "
                  f"flux_vis_psf, fluxerr_vis_psf FROM catalogue.mer_catalogue "
                  f"WHERE {' AND '.join(where)} ORDER BY flux_vis_psf DESC")
-        job = Euclid.launch_job_async(query)
+        job = archives.euclid().launch_job_async(query)
         results = job.get_results() if job is not None else None
 
         objs: list[CatalogObject] = []

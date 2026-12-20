@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
+from euclid_polish.catalog import archives
 from euclid_polish.population import archive
 
 
@@ -29,7 +32,7 @@ def jobs(monkeypatch):
         answers.queries.append(query)
         return answers.pop(0)
 
-    monkeypatch.setattr(archive.Euclid, "launch_job_async", launch)
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job_async=launch))
     return answers
 
 

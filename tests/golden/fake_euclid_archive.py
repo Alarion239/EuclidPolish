@@ -18,9 +18,9 @@ from urllib.request import OpenerDirector
 
 import numpy as np
 from astropy.table import Table
-from astroquery.esa.euclid import Euclid
 from pyvo import dal as pyvo_dal
 
+from euclid_polish.catalog import archives
 from euclid_polish.photometry import ab_mag_to_uJy, uJy_to_ab_mag
 
 _NUMBER = r"([0-9.eE+-]+)"
@@ -265,7 +265,7 @@ class FakeArchives:
     @contextlib.contextmanager
     def installed(self) -> Iterator[FakeArchives]:
         """Answer in place of the archives until the block ends."""
-        with (mock.patch.object(Euclid, "launch_job_async", self.launch_job_async),
+        with (mock.patch.object(archives, "euclid", lambda: self),
               mock.patch.object(OpenerDirector, "open", lambda *args: self.open_url(*args)),
               mock.patch.object(pyvo_dal, "TAPService", self.gaia_service)):
             yield self

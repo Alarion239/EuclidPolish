@@ -20,8 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from astroquery.esa.euclid import Euclid
-
+from euclid_polish.catalog import archives
 from euclid_polish.catalog.client import EuclidAuthError, EuclidCatalog
 from euclid_polish.catalog.validator import angular_separation_arcsec
 from euclid_polish.config import Config
@@ -148,7 +147,7 @@ def _login() -> bool:
 def _run_query(query: str) -> tuple[Any, str]:
     """Run a synchronous ADQL query; return ``(results_or_None, error)``."""
     try:
-        job = Euclid.launch_job(query)
+        job = archives.euclid().launch_job(query)
         return (job.get_results() if job is not None else None), ""
     except Exception as e:  # noqa: BLE001 — surfaced to the caller, never raised
         return None, f"{type(e).__name__}: {e}"

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from astropy.table import MaskedColumn, Table
 
+from euclid_polish.catalog import archives
 from euclid_polish.config import Config
-from euclid_polish.population import archive
 from euclid_polish.population.active_calibration import calibration_dir
 from euclid_polish.population.census import query
 from euclid_polish.population.census.files import euclid_catalog_path
@@ -95,7 +96,7 @@ def test_dr1_star_counts_query_dr1_tables_and_normalise_by_its_area(
         queries.append(query)
         return _Job(next(rows))
 
-    monkeypatch.setattr(archive.Euclid, "launch_job_async", launch)
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job_async=launch))
     result = star_counts.query_q1_phz_star_counts(bright=20.0, faint=20.1, bin_width=0.1)
     assert all("dr1.mer_catalogue_wide_survey" in q and "mer.tile_index IN (" in q
                for q in queries)

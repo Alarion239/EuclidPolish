@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import csv
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from euclid_polish.catalog import archives
 from euclid_polish.config import Config
-from euclid_polish.population import archive
 from euclid_polish.population.census import collect
 from euclid_polish.population.census.collect import (
     query_euclid_population_multi,
@@ -71,7 +72,7 @@ def euclid(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path))
     monkeypatch.delenv(RELEASE_ENV, raising=False)
     fake = FakeArchive()
-    monkeypatch.setattr(archive.Euclid, "launch_job_async", fake.launch_job_async)
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job_async=fake.launch_job_async))
     return fake
 
 

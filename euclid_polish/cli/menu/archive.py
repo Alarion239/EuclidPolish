@@ -5,10 +5,9 @@ from __future__ import annotations
 import contextlib
 import getpass
 
-from astroquery.esa.euclid import Euclid
 from questionary import select
 
-from euclid_polish.catalog import EuclidAuthError, EuclidCatalog
+from euclid_polish.catalog import EuclidAuthError, EuclidCatalog, archives
 from euclid_polish.cli.menu.prompts import MenuItem, StopAction
 from euclid_polish.cli.utils import print_cancelled, print_success
 
@@ -61,7 +60,7 @@ class ArchiveSession:
         self._login = None
         # The session ends here even when the archive cannot be told.
         with contextlib.suppress(Exception):
-            Euclid.logout()
+            archives.euclid().logout()
         print_success("Logged out.")
 
 

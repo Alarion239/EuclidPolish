@@ -1,7 +1,9 @@
 """Tests for euclid_polish.catalog.client.EuclidCatalog (astroquery mocked)."""
+from types import SimpleNamespace
+
 import pytest
 
-from euclid_polish.catalog import ArchiveError, client
+from euclid_polish.catalog import ArchiveError, archives, client
 from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.catalog.client import EuclidAuthError, EuclidCatalog
 
@@ -36,14 +38,14 @@ def no_env(monkeypatch):
 
 
 def test_no_credentials_raises(no_env, monkeypatch):
-    monkeypatch.setattr("euclid_polish.catalog.client.Euclid", _FakeEuclid())
+    monkeypatch.setattr(archives, "euclid", lambda: _FakeEuclid())
     with pytest.raises(EuclidAuthError):
         EuclidCatalog()
 
 
 def test_explicit_credentials_login(no_env, monkeypatch):
     fake = _FakeEuclid()
-    monkeypatch.setattr("euclid_polish.catalog.client.Euclid", fake)
+    monkeypatch.setattr(archives, "euclid", lambda: fake)
     EuclidCatalog(login="alice", password="pw")
     assert fake.logged_in == ("alice", "pw")
 
@@ -52,7 +54,7 @@ def test_env_credentials_login(monkeypatch):
     monkeypatch.setenv("EUCLID_USER", "bob")
     monkeypatch.setenv("EUCLID_PASSWORD", "secret")
     fake = _FakeEuclid()
-    monkeypatch.setattr("euclid_polish.catalog.client.Euclid", fake)
+    monkeypatch.setattr(archives, "euclid", lambda: fake)
     EuclidCatalog()
     assert fake.logged_in == ("bob", "secret")
 
@@ -61,7 +63,7 @@ def test_login_failure_raises(no_env, monkeypatch):
     class _Boom(_FakeEuclid):
         def login(self, **k):
             raise RuntimeError("bad creds")
-    monkeypatch.setattr("euclid_polish.catalog.client.Euclid", _Boom())
+    monkeypatch.setattr(archives, "euclid", lambda: _Boom())
     with pytest.raises(EuclidAuthError):
         EuclidCatalog(login="x", password="y")
 
@@ -69,7 +71,7 @@ def test_login_failure_raises(no_env, monkeypatch):
 def test_silently_rejected_astroquery_login_raises(no_env, monkeypatch):
     fake = _FakeEuclid()
     fake._TapPlus__isLoggedIn = False
-    monkeypatch.setattr("euclid_polish.catalog.client.Euclid", fake)
+    monkeypatch.setattr(archives, "euclid", lambda: fake)
     with pytest.raises(EuclidAuthError, match="rejected by the archive"):
         EuclidCatalog(login="x", password="y")
 
@@ -79,7 +81,7 @@ def test_query_bright_stars_returns_objects(monkeypatch):
              "flux_vis_psf": 500.0, "fluxerr_vis_psf": 5.0},
             {"right_ascension": 11.0, "declination": -4.0,
              "flux_vis_psf": 300.0, "fluxerr_vis_psf": 4.0}]
-    monkeypatch.setattr("euclid_polish.catalog.client.Euclid", _FakeEuclid(rows))
+    monkeypatch.setattr(archives, "euclid", lambda: _FakeEuclid(rows))
     cat = EuclidCatalog.anonymous()
     objs = cat.query_bright_stars(5)
     assert len(objs) == 2
@@ -90,7 +92,7 @@ def test_query_bright_stars_returns_objects(monkeypatch):
 def test_anonymous_needs_no_credentials_and_never_logs_in(no_env, monkeypatch):
     def refuse(**_kwargs):
         raise AssertionError("anonymous() must not log in")
-    monkeypatch.setattr(client.Euclid, "login", refuse)
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(login=refuse))
     cat = EuclidCatalog.anonymous()
     assert not cat.is_authenticated and cat.user is None
     assert cat.relogin() is False

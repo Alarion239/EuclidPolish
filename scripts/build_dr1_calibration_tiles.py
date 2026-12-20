@@ -31,9 +31,9 @@ from typing import Any
 
 import numpy as np
 from astropy.coordinates import SkyCoord
-from astroquery.esa.euclid import Euclid
 from scipy.spatial import cKDTree
 
+from euclid_polish.catalog import archives
 from euclid_polish.catalog.sky_fields.sphere import unit_vectors
 
 REPO = Path(__file__).resolve().parents[1]
@@ -75,7 +75,7 @@ def interior_wide_tiles() -> tuple[list[dict[str, Any]], int]:
 def archive_rows(tiles: list[str]) -> dict[str, int]:
     """Number of catalogue rows of each tile; a tile without rows is left out."""
     listed = ", ".join(str(int(tile)) for tile in tiles)
-    job: Any = Euclid.launch_job_async(
+    job: Any = archives.euclid().launch_job_async(
         f"SELECT mer.tile_index, COUNT(*) AS n FROM {MER_TABLE} AS mer "
         f"WHERE mer.tile_index IN ({listed}) GROUP BY mer.tile_index"
     )

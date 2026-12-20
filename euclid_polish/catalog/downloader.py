@@ -22,9 +22,9 @@ from typing import Any
 import astropy.units as u
 import numpy as np
 from astropy.coordinates import SkyCoord
-from astroquery.esa.euclid import Euclid
 from tqdm import tqdm
 
+from euclid_polish.catalog import archives
 from euclid_polish.catalog.validator import FitsValidator, angular_separation_arcsec
 from euclid_polish.config import Config
 from euclid_polish.image.saturation_hole import CORE_SIDE_PX
@@ -65,7 +65,7 @@ def query_mosaic_tiles(query: str, *, retries: int = 2,
     for attempt in range(max(1, retries)):
         try:
             with _TAP_QUERY_LOCK:
-                job = Euclid.launch_job_async(query)
+                job = archives.euclid().launch_job_async(query)
                 results = job.get_results() if job is not None else None
             if results is not None:
                 return results, ""
@@ -296,7 +296,7 @@ def download_one_cutout(
     """
     coord = SkyCoord(ra=ra, dec=dec, unit=(u.degree, u.degree), frame='icrs')
     try:
-        Euclid.get_cutout(
+        archives.euclid().get_cutout(
             file_path=mosaic['file_path'],
             instrument=config.instrument,
             id=mosaic['tile_index'],
@@ -389,7 +389,7 @@ def fetch_cutout_at(
     m = mosaics[int(idx)]
     file_path = f"{m['file_path']}/{m['file_name']}"
     try:
-        Euclid.get_cutout(
+        archives.euclid().get_cutout(
             file_path=file_path,
             instrument=cfg.instrument,
             id=int(np.asarray(m["tile_index"]).item()),

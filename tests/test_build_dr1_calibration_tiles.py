@@ -7,6 +7,7 @@ import re
 
 from astropy.table import Table
 
+from euclid_polish.catalog import archives
 from scripts import build_dr1_calibration_tiles as program
 
 
@@ -34,7 +35,7 @@ def test_the_stored_sample_is_drawn_again(monkeypatch, tmp_path, capsys):
     archive = _Archive(stored)
     output = tmp_path / "tiles.json"
     index = _index_under(tmp_path)
-    monkeypatch.setattr(program, "Euclid", archive)
+    monkeypatch.setattr(archives, "euclid", lambda: archive)
     monkeypatch.setattr(program, "OUTPUT", output)
     monkeypatch.setattr(program, "REPO", tmp_path)
     monkeypatch.setattr(program, "INDEX_PATH", index)

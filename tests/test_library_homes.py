@@ -19,17 +19,16 @@ import scripts.find_jwst_euclid_overlap as overlap_script
 import scripts.flux_conservation as flux_script
 import scripts.jwst_resolution as resolution_script
 import scripts.plot_flux_conservation as plot_script
-from euclid_polish.catalog import jwst_overlap
+from euclid_polish.catalog import archives, jwst_overlap
 from euclid_polish.eval import (
     flux_conservation,
     jwst_tiles,
     mer_photometry,
     power_spectrum,
-    real_metrics,
     record_sr,
 )
-from euclid_polish.image import records, wcs_keywords
-from euclid_polish.io import atomic, disk, fits_plane, fs_stamp
+from euclid_polish.image import records
+from euclid_polish.io import disk
 from euclid_polish.observability import cancel
 from euclid_polish.population import active_calibration
 from euclid_polish.visualization import population_plates
@@ -39,7 +38,6 @@ from euclid_polish.web.helpers import (
     population_calibration,
     publication_figures,
     sky_records,
-    viewer_data,
 )
 
 
@@ -163,7 +161,7 @@ def test_the_catalog_is_fetched_once_and_written_whole(tmp_path, monkeypatch):
             queries.append(query)
             return SimpleNamespace(get_results=lambda: table)
 
-    monkeypatch.setattr(mer_photometry, "Euclid", Archive)
+    monkeypatch.setattr(archives, "euclid", lambda: Archive)
     path = tmp_path / "flux" / "mer.fits"
     for _ in range(2):
         assert list(mer_photometry.fetch_catalogue(str(path))["object_id"]) == [1, 2]

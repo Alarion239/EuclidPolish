@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from astroquery.esa.euclid import Euclid
 
+from euclid_polish.catalog import archives
 from euclid_polish.io.archive_values import number_of
 from euclid_polish.io.atomic import write_text
 from euclid_polish.photometry import ab_mag_to_uJy
@@ -22,14 +22,14 @@ Progress = Callable[[int, int, str], None]
 
 def launch(query: str, relogin: Relogin | None) -> Any:
     """Start an archive job; after a refusal, sign in again and try once more. ``None`` when refused."""
-    job = Euclid.launch_job_async(query)
+    job = archives.euclid().launch_job_async(query)
     if job is not None or relogin is None:
         return job
     try:
         signed_in = relogin()
     except Exception:  # noqa: BLE001 - a failed sign-in is reported as the refused query
         signed_in = False
-    return Euclid.launch_job_async(query) if signed_in else None
+    return archives.euclid().launch_job_async(query) if signed_in else None
 
 
 def query_table(query: str, name: str, relogin: Relogin | None = None) -> Any:

@@ -5,7 +5,6 @@ input and pair inference through a model spec (plan WP-B2 handoffs d/f)."""
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -13,9 +12,8 @@ import pytest
 from astropy.io import fits
 from astropy.table import Table
 from astropy.wcs import WCS
-from astroquery.esa import jwst as esa_jwst
 
-from euclid_polish.catalog import downloaded_fits, jwst_downloads, jwst_overlap, q1_cutouts
+from euclid_polish.catalog import archives, downloaded_fits, jwst_downloads, jwst_overlap, q1_cutouts
 from euclid_polish.config import Config
 from euclid_polish.eval.jwst_fields import (
     inference,
@@ -27,7 +25,6 @@ from euclid_polish.eval.jwst_fields import (
 )
 from euclid_polish.eval.real_tiles import listing, nexus, pairs
 from euclid_polish.sky.observation import q1_mer_tiles
-from euclid_polish.web.helpers import jwst_euclid
 from tests import _real_fixtures as fx
 
 
@@ -177,10 +174,6 @@ def test_pair_lr_input_and_inference_through_a_spec(tmp_path, monkeypatch):
                                                 runner=fx.StubRunner())
 
 
-def test_the_jwst_archive_client_is_imported_at_the_top_of_the_module():
-    assert jwst_downloads.Jwst is esa_jwst.Jwst
-
-
 def test_esa_jwst_download_uses_the_module_client(tmp_path, monkeypatch):
     product = tmp_path / "jw_i2d.fits"
     fits.PrimaryHDU(np.ones((4, 4), np.float32)).writeto(product)
@@ -195,7 +188,7 @@ def test_esa_jwst_download_uses_the_module_client(tmp_path, monkeypatch):
             calls.append(("get", file_name))
             return str(product)
 
-    monkeypatch.setattr(jwst_downloads, "Jwst", FakeJwst())
+    monkeypatch.setattr(archives, "jwst", FakeJwst)
     destination = tmp_path / "out" / "jwst.fits"
     destination.parent.mkdir()
     assert jwst_downloads._download_jwst_esa("jw01", destination) == "jw_i2d.fits"
@@ -212,7 +205,7 @@ def test_mast_scope_query_shares_the_scripts_cache(tmp_path, monkeypatch):
             queries.append(kwargs)
             return Table({"obs_id": ["jw1"], "s_ra": [53.1], "s_dec": [-27.8]})
 
-    monkeypatch.setattr(jwst_overlap, "Observations", FakeObservations)
+    monkeypatch.setattr(archives, "mast", FakeObservations)
     scope = {"tile_ids": ["102044185"], "query_radius_deg": 0.55,
              "center_ra": 53.1, "center_dec": -27.8}
     rows = jwst_overlap.mast_rows_for_scope(scope, cache_dir=tmp_path, refresh=False)
