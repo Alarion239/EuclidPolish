@@ -333,14 +333,52 @@ def test_a_run_on_records_leaves_a_folder_that_describes_itself(tmp_path):
     assert (origin["op"], origin["forked_from"], origin["asinh_knee"]) == ("fork", str(folder), 10.0)
 
 
-def test_the_origin_of_the_caller_is_kept(tmp_path):
+def test_the_caller_can_give_the_origin_of_a_new_network(tmp_path):
     folder = tmp_path / "run"
-    folder.mkdir()
-    write_origin(folder, {"op": "add", "asinh_knee": None, "mine": 1})
-    before = (folder / "origin.json").read_text()
-    Model(str(folder), num_res_blocks=1).train(data=pairs(), steps=1, batch_size=1, evaluate_every=1)
-    assert (folder / "origin.json").read_text() == before
-    assert (folder / "polish.json").is_file()
+    Model(str(folder), num_res_blocks=1).train(data=pairs(), steps=1, batch_size=1, evaluate_every=1,
+                                               origin={"op": "add", "asinh_knee": None, "mine": 1})
+    origin = json.loads((folder / "origin.json").read_text())
+    assert list(origin) == ["op", "asinh_knee", "mine", "created_at", "commit"]
+    Model(str(folder)).train(data=pairs(), steps=2, batch_size=1, evaluate_every=1, origin={"op": "other"})
+    assert json.loads((folder / "origin.json").read_text()) == origin      # it says how the network started
+
+
+def test_a_first_run_that_ends_without_a_checkpoint_says_nothing_about_the_next(tmp_path):
+    """A folder without weights has no past, so the next run replaces what the first one wrote."""
+    folder = tmp_path / "run"
+
+    def stop(step: int, steps: int) -> None:
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        Model(str(folder), num_res_blocks=1, asinh_knee=100.0).train(
+            data=pairs(), steps=3, batch_size=1, evaluate_every=3, loss_norm="l2",
+            step_callback=stop, step_callback_every=1)
+    assert json.loads((folder / "origin.json").read_text())["asinh_knee"] == 100.0
+    model = Model(str(folder), num_res_blocks=1, asinh_knee=10.0)
+    model.train(data=pairs(), steps=1, batch_size=1, evaluate_every=1)
+    origin = json.loads((folder / "origin.json").read_text())
+    assert (origin["asinh_knee"], origin["loss_norm"]) == (10.0, "l1")
+    lr = np.random.default_rng(1).normal(0, 50, (12, 10, 4)).astype(np.float32)
+    np.testing.assert_allclose(Model(str(folder)).upsample_array(lr), load_model(folder)(lr), rtol=1e-5, atol=1e-3)
+
+
+@pytest.mark.parametrize(("keyword", "hint"), [
+    ("xla", "setting of that name is the keyword 'jit_compile'"), ("evaluate_evry", "did you mean 'evaluate_every'"),
+    ("num_res_blocks", "belongs to the model: Model")])
+def test_an_unknown_keyword_is_refused_before_a_file_is_written(tmp_path, keyword, hint):
+    folder = tmp_path / "run"
+    with pytest.raises(TypeError, match=f"no keyword '{keyword}'.*{hint}"):
+        Model(str(folder), num_res_blocks=1).train(data=pairs(), steps=1, batch_size=1, **{keyword: True})
+    assert not folder.exists()
+
+
+def test_model_and_load_model_read_one_description(tmp_path):
+    """polish.json is what the network was built from; an origin.json beside it may come from elsewhere."""
+    folder = save_member(tmp_path / "run", "custom knee")
+    read_model_spec(folder).save(folder)
+    write_origin(folder, {"op": "add", "asinh_knee": 100.0})
+    assert Model.load(folder).network_settings.asinh_knee == load_model(folder).spec.knees_e[0] == 30.0
 
 
 def _write(folder: Path, **settings: Any) -> ModelSpec:

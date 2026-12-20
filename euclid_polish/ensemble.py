@@ -25,7 +25,7 @@ from euclid_polish.model import Model
 from euclid_polish.training.kinds import check_retired
 from euclid_polish.training.members import MemberTrainSpec
 from euclid_polish.training.models.output_knee import learned_knee_bounds
-from euclid_polish.training.origin import checkpoint_exists, write_origin
+from euclid_polish.training.origin import checkpoint_exists
 from euclid_polish.training.recipe import (
     LEARNED_KNEE_BOUNDS_E,
     ExecutionSettings,
@@ -221,10 +221,14 @@ def train_members(
     for i, spec in enumerate(specs, start=1):
         model, recipe = _open_member(os.path.join(base_dir, spec.name), spec, run, scale=scale,
                                      num_res_blocks=num_res_blocks)
+        # A fork keeps the bounds of its source's output knee.
+        bounds = learned_knee_bounds(getattr(model, "_tf_model", None)) or LEARNED_KNEE_BOUNDS_E
+        origin = None if spec.op == "continue" else recipe.to_origin(
+            op=spec.op, forked_from=spec.forked_from, learned_knee_bounds=bounds)
         # A continued member resumes from its best checkpoint, the one that evaluation uses. The latest one
         # may come from a stretch without progress.
         step = model.train(lr_path, hr_path, resume_track="psnr" if spec.op == "continue" else "latest",
-                           **recipe.train_kwargs(), **train_kwargs)
+                           origin=origin, **recipe.train_kwargs(), **train_kwargs)
         if step is not None:
             stopped[spec.name] = (step, int(spec.target_steps))
             if on_diverged is not None:
@@ -240,22 +244,14 @@ def train_members(
 
 def _open_member(folder: str, spec: MemberTrainSpec, run: dict[str, Any], *, scale: int,
                  num_res_blocks: int) -> tuple[Model, TrainingRecipe]:
-    """Open or make the network of a job, with its ``origin.json``, and return it with its recipe.
+    """Open or make the network of a job, and return it with its recipe.
 
     ``run`` holds the settings of the whole run.
     """
-    created = not checkpoint_exists(folder)
-    os.makedirs(folder, exist_ok=True)
     asked = TrainingRecipe(network=spec.network(num_res_blocks),
                            execution=ExecutionSettings(seed=int(spec.seed)))
     model = Model(folder, scale=scale, init_weights_from=spec.init_from, **asked.model_kwargs())
-    recipe = spec.recipe(model.network_settings, **run)
-    if created and spec.op in ("add", "fork"):
-        # A fork keeps the bounds of its source's output knee.
-        bounds = learned_knee_bounds(getattr(model, "_tf_model", None)) or LEARNED_KNEE_BOUNDS_E
-        write_origin(folder, recipe.to_origin(op=spec.op, forked_from=spec.forked_from,
-                                              learned_knee_bounds=bounds))
-    return model, recipe
+    return model, spec.recipe(model.network_settings, **run)
 
 
 def evaluate_member_on_records(

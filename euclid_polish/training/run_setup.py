@@ -6,6 +6,7 @@ loss and the files of the run. The console reads the printed lines, so their wor
 
 from __future__ import annotations
 
+import inspect
 import logging
 import os
 from collections.abc import Callable, Mapping, Sequence
@@ -30,10 +31,11 @@ from euclid_polish.training.inference import member_search_dirs
 from euclid_polish.training.isotropy import MultiScaleIsotropy
 from euclid_polish.training.kinds import without_retired
 from euclid_polish.training.lr_schedule import WarmupCosineDecay
-from euclid_polish.training.origin import ORIGIN_FILENAME, write_model_spec, write_origin
+from euclid_polish.training.origin import write_model_spec, write_origin
 from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.plateau import PlateauGuard, PlateauLRReducer
 from euclid_polish.training.recipe import MODEL_SETTINGS, UNRECORDED, TrainingRecipe
+from euclid_polish.training.setting_checks import close_names
 from euclid_polish.training.settings import (
     FACTS,
     GROUP_OF,
@@ -47,6 +49,7 @@ from euclid_polish.training.settings import (
     ScheduleSettings,
     check_setting,
 )
+from euclid_polish.training.trainer import Trainer
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +99,9 @@ class TrainSettings(LossSettings, PenaltySettings, ObservationSettings, SceneSet
 _RUN_SETTINGS = ("resume_track", "star_prior_payload")
 #: Keyword of ``Model.train`` -> setting, for those of a recipe.
 _KEYWORDS = {facts.keyword: name for name, facts in FACTS.items() if name not in MODEL_SETTINGS}
+#: Keywords of ``Model.train`` that go to ``Trainer.train`` as they are.
+_LOOP_KEYWORDS = tuple(name for name, item in inspect.signature(Trainer.train).parameters.items()
+                       if item.kind is item.KEYWORD_ONLY and name not in _KEYWORDS)
 #: Settings that say how the Euclid examples are made; without effect when a TrainingData makes them.
 EXAMPLE_SETTINGS = (*(name for name, group in GROUP_OF.items() if group in ("observation", "scene")),
                     "star_prior_payload")
@@ -133,6 +139,8 @@ def resolve_settings(
     ValueError
         If a setting is out of range, if settings do not fit the network or each other, if a keyword competes
         with the recipe or with the data object, or if it asks for a loss or a setting that is gone.
+    TypeError
+        For a keyword that does not exist.
     """
     given = without_retired(keywords)
     if recipe is not None:
@@ -145,6 +153,8 @@ def resolve_settings(
         _drop_example_settings(given, data, by_caller=recipe is None)
     chosen = {name: given.pop(keyword) for keyword, name in _KEYWORDS.items() if keyword in given}
     run = {name: given.pop(name) for name in _RUN_SETTINGS if name in given}
+    for name in given:
+        _check_loop_keyword(name)
     checked = TrainingRecipe(network=network).replace(**{
         "steps": TrainSettings.steps, "batch_size": TrainSettings.batch_size, "seed": seed,
         "deterministic": deterministic, **chosen})
@@ -172,6 +182,19 @@ def _drop_example_settings(given: dict[str, Any], data: Mapping[str, Any], *, by
     if changed:
         print("  note: the data object makes the examples; unused settings of the recipe: "
               + ", ".join(changed))
+
+
+def _check_loop_keyword(name: str) -> None:
+    """Raise a TypeError unless ``name`` is a keyword of ``Trainer.train``."""
+    if name in _LOOP_KEYWORDS:
+        return
+    if name in MODEL_SETTINGS:
+        hint = f"; it belongs to the model: Model(folder, {name}=...)"
+    elif name in FACTS:
+        hint = f"; the setting of that name is the keyword {FACTS[name].keyword!r}"
+    else:
+        hint = close_names(name, (*_KEYWORDS, *_RUN_SETTINGS, *_LOOP_KEYWORDS))
+    raise TypeError(f"Model.train has no keyword {name!r}{hint}")
 
 
 def _keyword(name: str) -> str:
@@ -459,12 +482,13 @@ def provenance_fields(recipe: TrainingRecipe, record: dict[str, Any],
 def write_run_files(
     folder: str, recipe: TrainingRecipe, instrument: Instrument, *, forked_from: str | None,
     record: dict[str, Any], new: bool, learned_knee_bounds: tuple[float, float] | None,
-    data: Mapping[str, Any] | None,
+    data: Mapping[str, Any] | None, origin: Mapping[str, Any] | None = None,
 ) -> None:
     """Make a checkpoint folder describe itself, before its first checkpoint.
 
-    ``polish.json`` is always written. ``origin.json`` is written for a new network only, and never over the
-    one of the caller: it says how the network started, and a resumed run does not change that.
+    ``polish.json`` is always written. ``origin.json`` is written for a new network only: it says how the
+    network started, and a resumed run does not change that. A new network replaces the file of a run that
+    ended without a checkpoint.
 
     Parameters
     ----------
@@ -484,19 +508,14 @@ def write_run_files(
         Electrons. None without a learned output knee.
     data : mapping or None
         ``TrainingData.describe()`` of the examples; None for Euclid records and the live forward model.
+    origin : mapping, optional
+        The content of ``origin.json`` from the caller of ``Model.train``. Default: made from the rest.
     """
     os.makedirs(folder, exist_ok=True)
     bounds = learned_knee_bounds or LEARNED_KNEE_BOUNDS_E
-    if new and not os.path.exists(os.path.join(folder, ORIGIN_FILENAME)):
-        origin = recipe.to_origin(op="fork" if forked_from else "add", forked_from=forked_from,
-                                  learned_knee_bounds=bounds) | record
-        if data is not None:
-            for name in EXAMPLE_SETTINGS:
-                if name not in ("forward_onthefly", "target_psf_fwhm_arcsec"):
-                    origin.pop(name, None)
-            settings = recipe.settings()
-            origin |= {"target_psf_fwhm_arcsec": data.get("target_fwhm_arcsec"),
-                       **{name: settings[name] for name in UNRECORDED}, "data": dict(data)}
+    if new:
+        if origin is None:
+            origin = _own_origin(recipe, forked_from, bounds, data) | record
         write_origin(folder, origin)
     if data is not None and not new:
         _warn_if_relabeled(folder, instrument, data.get("target_fwhm_arcsec"))
@@ -504,6 +523,21 @@ def write_run_files(
         folder, recipe, instrument=instrument, learned_knee_bounds=bounds,
         target_fwhm_arcsec=(recipe.scene.target_psf_fwhm_arcsec if data is None
                             else data.get("target_fwhm_arcsec")))
+
+
+def _own_origin(recipe: TrainingRecipe, forked_from: str | None, learned_knee_bounds: tuple[float, float],
+                data: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The content of ``origin.json`` for a run whose caller gives none."""
+    origin = recipe.to_origin(op="fork" if forked_from else "add", forked_from=forked_from,
+                              learned_knee_bounds=learned_knee_bounds)
+    if data is None:
+        return origin
+    for name in EXAMPLE_SETTINGS:
+        if name not in ("forward_onthefly", "target_psf_fwhm_arcsec"):
+            origin.pop(name, None)
+    settings = recipe.settings()
+    return origin | {"target_psf_fwhm_arcsec": data.get("target_fwhm_arcsec"),
+                     **{name: settings[name] for name in UNRECORDED}, "data": dict(data)}
 
 
 def _warn_if_relabeled(folder: str, instrument: Instrument, target_fwhm_arcsec: float | None) -> None:

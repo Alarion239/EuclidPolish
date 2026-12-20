@@ -10,6 +10,7 @@ import pytest
 from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
 from euclid_polish.ensemble import MemberTrainSpec, TrainingDiverged, train_members
+from euclid_polish.training.origin import write_origin
 from euclid_polish.training.settings import NetworkSettings
 from scripts import train_ensemble
 
@@ -24,8 +25,11 @@ class _FakeModel:
         self.kwargs = {"seed": seed, "init_weights_from": init_weights_from,
                        "icnr": icnr}
 
-    def train(self, lr, hr, steps=0, batch_size=16, resume_track="latest",
+    def train(self, lr, hr, steps=0, batch_size=16, resume_track="latest", origin=None,
               **kw):
+        if origin is not None:
+            os.makedirs(self.checkpoint_dir, exist_ok=True)
+            write_origin(self.checkpoint_dir, origin)
         call = {"dir": self.checkpoint_dir, "steps": steps,
                 "resume_track": resume_track, **self.kwargs}
         _FakeModel.calls.append(call)

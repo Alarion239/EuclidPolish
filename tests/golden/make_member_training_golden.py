@@ -26,6 +26,7 @@ from euclid_polish.config import Config
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.training import members
 from euclid_polish.training.members import CHANGED_PREFIX, MemberTrainSpec
+from euclid_polish.training.origin import write_origin
 from euclid_polish.training.settings import FACTS, NetworkSettings
 from scripts import train_ensemble
 
@@ -132,7 +133,8 @@ class RecordingModel:
     calls: list[dict[str, Any]] = []
 
     def __init__(self, checkpoint_dir: str, **kwargs: Any) -> None:
-        self.call = {"member": Path(checkpoint_dir).name, "model": kwargs}
+        self.folder = Path(checkpoint_dir)
+        self.call = {"member": self.folder.name, "model": kwargs}
         self.calls.append(self.call)
         source = Path(kwargs.get("init_weights_from") or checkpoint_dir) / "origin.json"
         recorded = json.loads(source.read_text()) if source.exists() else {}
@@ -143,7 +145,9 @@ class RecordingModel:
             **known, learn_output_knee=bool(known["asinh_knees"]), icnr=kwargs.get("icnr", False),
             output_knee=learned.get("init_e") or kwargs.get("output_knee"))
 
-    def train(self, lr_path: str, hr_path: str, **kwargs: Any) -> None:
+    def train(self, lr_path: str, hr_path: str, *, origin: dict[str, Any] | None, **kwargs: Any) -> None:
+        if origin is not None:
+            write_origin(self.folder, origin)
         self.call["train"] = {"lr_path": lr_path, "hr_path": hr_path, **kwargs}
 
 

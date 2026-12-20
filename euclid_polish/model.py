@@ -11,7 +11,7 @@ import logging
 import math
 import os
 import warnings
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any, Self
 
@@ -32,23 +32,16 @@ from euclid_polish.training.augmentation import stretch_pair
 from euclid_polish.training.data import TrainingData
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, member_psf_sets
 from euclid_polish.training.inference import (
-    infer_checkpoint_artifact_mask,
-    infer_checkpoint_asinh_knee,
-    infer_checkpoint_asinh_knees,
-    infer_checkpoint_learned_output_knee,
-    infer_checkpoint_num_res_blocks,
     infer_checkpoint_output_knee_start,
     load_model_from_checkpoint,
-    member_search_dirs,
     reconstruct,
-    refuse_starless,
 )
 from euclid_polish.training.kinds import POLISH
 from euclid_polish.training.losses import reconstruction_loss
 from euclid_polish.training.models.output_knee import learned_knee_bounds, middle_knee
 from euclid_polish.training.models.wdsr import initialize_weight_norms
 from euclid_polish.training.models.wdsr import wdsr as _wdsr_build
-from euclid_polish.training.origin import ORIGIN_FILENAME, checkpoint_exists
+from euclid_polish.training.origin import checkpoint_exists
 from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.pipelines import PairStretch, live_pipeline, record_pipeline
 from euclid_polish.training.recipe import TrainingRecipe, check_crop
@@ -241,8 +234,7 @@ class Model:
         self._tf_model = load_model_from_checkpoint(folder, self._scale, self._network.num_res_blocks)
         self._network = self._network_in(folder)
         self.id = model_id_of_checkpoint(folder)
-        spec = run_setup.recorded_spec(folder)
-        if (infer_checkpoint_artifact_mask(folder) if spec is None else spec.artifact_mask) is not None:
+        if read_model_spec(folder).artifact_mask is not None:
             logger.warning("%s was trained on input with masked NISP artifacts. Model does not mask its "
                            "input; euclid_polish.load_model does", folder)
 
@@ -263,24 +255,15 @@ class Model:
         print(f"  ✓ fork: architecture + weights from {source}")
 
     def _network_in(self, folder: str) -> NetworkSettings:
-        """Describe the network in ``folder``: its depth and its output by the weights, its knees by
-        ``origin.json``, or by ``polish.json`` if there is no ``origin.json``."""
-        refuse_starless(folder)
-        blocks = infer_checkpoint_num_res_blocks(folder) or self._network.num_res_blocks
-        learned = infer_checkpoint_learned_output_knee(folder) is not None
-        has_origin = any(os.path.isfile(os.path.join(directory, ORIGIN_FILENAME))
-                         for directory in member_search_dirs(folder))
-        spec = None if has_origin else run_setup.recorded_spec(folder)
-        if spec is None:
-            knee, knees = infer_checkpoint_asinh_knee(folder), infer_checkpoint_asinh_knees(folder)
-        else:
-            learned = spec.output == "electrons"
-            first, *more = spec.knees_e
-            knee, knees = (None, spec.knees_e) if more else (first, None)
-            if knee == Config.STRETCH_SCALE_E:
-                knee = None                     # selects the stretch table of the Euclid bands
+        """Describe the network in ``folder``, as :func:`~euclid_polish.inference.load_model` reads it."""
+        spec = read_model_spec(folder)
+        learned = spec.output == "electrons"
+        first, *more = spec.knees_e
+        # Unset, the knee is that of the table of the Euclid bands.
+        by_table = first == Config.STRETCH_SCALE_E and spec.bands_in == EUCLID.band_names
         return NetworkSettings(
-            num_res_blocks=blocks, asinh_knee=None if knees else knee, asinh_knees=knees,
+            num_res_blocks=spec.num_res_blocks, asinh_knee=None if more or by_table else first,
+            asinh_knees=spec.knees_e if more else None,
             output_knee=infer_checkpoint_output_knee_start(folder) if learned else None,
             learn_output_knee=learned, icnr=self._network.icnr)
 
@@ -307,6 +290,7 @@ class Model:
         *,
         recipe: TrainingRecipe | None = None,
         data: TrainingData | None = None,
+        origin: Mapping[str, Any] | None = None,
         **keywords: Any,
     ) -> int | None:
         """Train the network and keep its best weights in the checkpoint folder.
@@ -329,6 +313,9 @@ class Model:
             model: build it with ``Model(folder, **recipe.model_kwargs())``.
         data : TrainingData, optional
             Source of training and validation pairs, in place of the files.
+        origin : mapping, optional
+            What the ``origin.json`` of a new network shall hold. Default: the settings of this call. A
+            network that has a checkpoint keeps the file it has.
         **keywords
             Any other setting of :class:`~euclid_polish.training.run_setup.TrainSettings`, and the keywords of
             :meth:`Trainer.train <euclid_polish.training.trainer.Trainer.train>`, such as ``evaluate_every``,
@@ -345,6 +332,8 @@ class Model:
         ValueError
             If settings do not fit together, or a setting is given twice: as a keyword and by ``recipe``, or
             as a keyword and by ``data``.
+        TypeError
+            For a keyword that does not exist.
 
         Notes
         -----
@@ -380,7 +369,7 @@ class Model:
 
         settings = run_setup.gate_plateau_guard(settings)
         penalties = run_setup.build_penalties(settings, equivariance, len(self._band_names))
-        trainer = self._build_trainer(settings, penalties, data, crops_record)
+        trainer = self._build_trainer(settings, penalties, data, crops_record, origin)
         stopped_at = trainer.train(train, valid_dataset, steps=settings.steps,
                                    evaluate_every=settings.evaluate_every, milestones=settings.milestones,
                                    **loop_keywords)
@@ -388,7 +377,7 @@ class Model:
         return stopped_at
 
     def _build_trainer(self, settings: TrainSettings, penalties: Penalties, data: TrainingData | None,
-                       crops_record: dict[str, Any]) -> Trainer:
+                       crops_record: dict[str, Any], origin: Mapping[str, Any] | None) -> Trainer:
         """Write the files that describe the run, and return the trainer with everything it needs."""
         recipe, bands = settings.recipe(self._network), self._instrument.bands
         loss = reconstruction_loss(
@@ -402,7 +391,7 @@ class Model:
             self._checkpoint_dir, recipe, self._instrument, forked_from=self._forked_from,
             record=crops_record, new=not checkpoint_exists(self._checkpoint_dir),
             learned_knee_bounds=learned_knee_bounds(self._tf_model),
-            data=None if data is None else data.describe())
+            data=None if data is None else data.describe(), origin=origin)
         return Trainer(
             network, loss=loss, learning_rate=run_setup.build_schedule(settings),
             checkpoint_dir=self._checkpoint_dir, min_learning_rate=settings.plateau_lr_min_lr,
@@ -421,6 +410,8 @@ class Model:
         """Raise ValueError if the recipe describes another network than this one."""
         own = {"seed": self._seed, **{name: getattr(self._network, name) for name in
                                       ("num_res_blocks", "asinh_knee", "asinh_knees", "learn_output_knee")}}
+        if self._network.kind == POLISH and own["asinh_knee"] is None:
+            own["asinh_knee"] = Config.STRETCH_SCALE_E
         wrong = [f"{name}={value!r} (the model has {own[name]!r})"
                  for name, value in recipe.model_kwargs().items()
                  if name in own and value is not None and value != own[name]]
