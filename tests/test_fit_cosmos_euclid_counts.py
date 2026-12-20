@@ -6,8 +6,11 @@ from dataclasses import asdict, replace
 
 import numpy as np
 import pytest
+from astropy.cosmology import Planck15
 
 from euclid_polish.population import joint_galaxy
+from euclid_polish.population.joint_galaxy.count_statistics import fit_fractional_overdispersion
+from euclid_polish.population.joint_galaxy.redshift_correction import _rebin_probability_mass
 from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.generation import cosmos_tng_prior
 
@@ -75,7 +78,7 @@ def test_size_relation_recovers_luminosity_and_redshift_trends():
     rng = np.random.default_rng(17)
     redshift = rng.uniform(0.10, 2.5, 5000)
     magnitude = rng.uniform(19.0, 26.5, 5000)
-    absolute_like = magnitude - joint_galaxy.Planck15.distmod(redshift).value
+    absolute_like = magnitude - Planck15.distmod(redshift).value
     magnitude_coordinate = absolute_like + 20.0
     redshift_coordinate = np.log10(1.0 + redshift)
     expected_log_kpc = (
@@ -87,7 +90,7 @@ def test_size_relation_recovers_luminosity_and_redshift_trends():
     scatter = 0.18 * np.exp(-0.015 * magnitude_coordinate)
     log_kpc = expected_log_kpc + rng.normal(0.0, scatter, len(redshift))
     kpc_per_arcsec = (
-        joint_galaxy.Planck15.kpc_proper_per_arcmin(redshift).value / 60.0
+        Planck15.kpc_proper_per_arcmin(redshift).value / 60.0
     )
     radius_arcsec = np.power(10.0, log_kpc) / kpc_per_arcsec
 
@@ -165,7 +168,7 @@ def test_phz_redshift_correction_rebins_pdf_mass_to_generation_grid():
 
 
 def test_phz_probability_rebin_splits_mass_by_bin_overlap():
-    rebinned = joint_galaxy._rebin_probability_mass(
+    rebinned = _rebin_probability_mass(
         np.asarray([[1.0, 0.0], [0.0, 1.0]]),
         np.asarray([0.0, 0.5, 1.0]),
         np.asarray([0.0, 0.25, 0.5, 0.75, 1.0]),
@@ -274,7 +277,7 @@ def test_extra_poisson_fractional_scatter_is_recovered():
     shape = 1.0 / true_tau**2
     observed = rng.negative_binomial(shape, shape / (shape + mean))
 
-    fitted = joint_galaxy._fit_fractional_overdispersion(observed, mean)
+    fitted = fit_fractional_overdispersion(observed, mean)
 
     assert fitted == pytest.approx(true_tau, abs=0.02)
 
