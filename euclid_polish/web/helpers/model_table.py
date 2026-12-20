@@ -18,6 +18,7 @@ from euclid_polish.eval.knee_psnr import KNEE_GRID_E, integrated_psnr
 from euclid_polish.eval.stored_models import locations, model_details, score_store, training_curves
 from euclid_polish.io import tolerant
 from euclid_polish.training.inference import infer_checkpoint_num_res_blocks
+from euclid_polish.training.kinds import LOSSES, POLISH
 from euclid_polish.training.origin import checkpoint_exists
 
 BAND_NAMES = tuple(Config.HR_TARGET_BAND_NAMES)
@@ -73,7 +74,7 @@ def _row(name: str, folder: str, job: Mapping[str, Any] | None) -> dict[str, Any
         "regime": _regime(bool(recipe.get("starless"))),
         "origin": origin,
         "op": recipe.get("op"), "forked_from": recipe.get("forked_from"),
-        "loss": recipe.get("loss_norm") or "l1",
+        "loss": recipe.get("loss_norm") or LOSSES[POLISH][0],
         "blocks": infer_checkpoint_num_res_blocks(folder),
         "asinh_knee": recipe.get("asinh_knee"),
         "asinh_knees": recipe.get("asinh_knees"),
