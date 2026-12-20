@@ -15,15 +15,15 @@ from euclid_polish.population.survey.star_counts import (
     query_q1_phz_star_counts,
     read_q1_phz_star_counts,
 )
+from euclid_polish.visualization.population_plates import (
+    render_star_population_calibration,
+)
 from euclid_polish.web import euclid_session
 from euclid_polish.web.helpers.population_calibration import (
     activate_star_candidate,
     star_state,
 )
 from euclid_polish.web.helpers.population_comparison import availability
-from euclid_polish.web.helpers.publication_figures import (
-    render_star_population_calibration,
-)
 from euclid_polish.web.helpers.star_population import star_distribution_payload
 from euclid_polish.web.jobs import REGISTRY
 

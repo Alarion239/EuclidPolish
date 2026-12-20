@@ -16,6 +16,10 @@ from euclid_polish.population.survey.galaxy_sizes import (
     query_q1_galaxy_radius_statistics,
     read_q1_galaxy_radius_statistics,
 )
+from euclid_polish.visualization.population_plates import (
+    render_galaxy_distribution_plate,
+    render_population_atlas,
+)
 from euclid_polish.web import errors, euclid_session
 from euclid_polish.web.helpers.galaxy_distributions import (
     build_galaxy_distributions,
@@ -28,10 +32,6 @@ from euclid_polish.web.helpers.population_calibration import (
     joint_galaxy_state_summary,
 )
 from euclid_polish.web.helpers.population_comparison import availability
-from euclid_polish.web.helpers.publication_figures import (
-    render_galaxy_distribution_plate,
-    render_population_atlas,
-)
 from euclid_polish.web.jobs import REGISTRY
 
 
