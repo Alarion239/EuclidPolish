@@ -21,6 +21,8 @@ from dataclasses import asdict, dataclass, fields
 from typing import Any
 
 from euclid_polish.config import Config
+from euclid_polish.training.setting_text import read_setting
+from euclid_polish.training.settings import FACTS, setting_default, setting_type
 
 CONFIG_DIR = os.path.expanduser("~/.euclid_polish")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "job_config.json")
@@ -28,6 +30,8 @@ CONFIG_PATH = os.path.join(CONFIG_DIR, "job_config.json")
 # Which JobConfig attribute feeds which param of which FASRC step. The submit
 # route injects these into the form before handing off, so the step cards no
 # longer render the fields. Keyed by step_id → {param_name: jobconfig_attr}.
+# The entry of the training step, every training setting among the fields, is
+# added below JobConfig.
 FASRC_STEP_PARAMS: dict[str, dict[str, str]] = {
     "download_euclid_cutouts": {"vis_pixels": "vis_pixels"},
     "extract_euclid_psf":      {"vis_pixels": "vis_pixels"},
@@ -44,22 +48,6 @@ FASRC_STEP_PARAMS: dict[str, dict[str, str]] = {
                                 "psf_warp_alpha_max": "psf_warp_alpha_max",
                                 "psf_warp_sigma": "psf_warp_sigma",
                                 "saturation_mask_prob": "saturation_mask_prob"},
-    # WDSR SR training: LR schedule (warmup → cosine) + reduce-LR-on-plateau
-    # guard. build_command translates these into --lr-* / --plateau-lr-* flags.
-    "ensemble_train":          {"lr_peak": "lr_peak",
-                                "lr_final": "lr_final",
-                                "lr_warmup_steps": "lr_warmup_steps",
-                                "psf_warp_prob": "psf_warp_prob",
-                                "psf_warp_alpha_max": "psf_warp_alpha_max",
-                                "psf_warp_sigma": "psf_warp_sigma",
-                                "saturation_mask_prob": "saturation_mask_prob",
-                                "plateau_lr_enabled": "plateau_lr_enabled",
-                                "plateau_lr_factor": "plateau_lr_factor",
-                                "plateau_lr_patience": "plateau_lr_patience",
-                                "plateau_lr_min_delta": "plateau_lr_min_delta",
-                                "plateau_lr_cooldown": "plateau_lr_cooldown",
-                                "plateau_lr_min_lr": "plateau_lr_min_lr",
-                                "plateau_lr_metric": "plateau_lr_metric"},
 }
 
 
@@ -94,9 +82,9 @@ def fasrc_params_for(step_id: str) -> dict[str, str]:
     return out
 
 
-#: Steps whose page submits its own values for some /config knobs (React
-#: Train members exposes experiment-local ensemble controls): /config only
-#: fills what the form left out. Every other step always inherits /config.
+#: Steps whose form may hold its own value of a /config knob, for one run:
+#: /config only fills what the form left out. Every other step always
+#: inherits /config.
 FORM_WINS_STEPS = frozenset({"ensemble_train"})
 
 
@@ -143,24 +131,24 @@ class JobConfig:
     # The learning rate of a training: warmup, then cosine decay, and a guard
     # that lowers it when the validation metric stalls. plateau_lr_enabled is
     # 0 or 1, because the form sends a number.
-    lr_peak:              float = Config.LR_PEAK
-    lr_final:             float = Config.LR_FINAL
-    lr_warmup_steps:      int   = Config.LR_WARMUP_STEPS
+    lr_peak:              float = setting_default("lr_peak")
+    lr_final:             float = setting_default("lr_final")
+    lr_warmup_steps:      int   = setting_default("lr_warmup_steps")
     # PSF-distribution augmentation shared by synthetic generation and live
     # training. Generated train/validate/test dirty exposures receive seeded,
     # reproducible draws; clean/HR targets are never deformed. In clean-only
     # on-the-fly training, train instead draws a fresh warp on every visit.
-    psf_warp_prob:        float = Config.TRAIN_PSF_WARP_PROB
-    psf_warp_alpha_max:   float = Config.TRAIN_PSF_WARP_ALPHA_MAX
-    psf_warp_sigma:       float = Config.TRAIN_PSF_WARP_SIGMA
-    saturation_mask_prob: float = Config.TRAIN_SATURATION_MASK_PROB
-    plateau_lr_enabled:   int   = int(Config.PLATEAU_LR_ENABLED)
-    plateau_lr_factor:    float = Config.PLATEAU_LR_FACTOR
-    plateau_lr_patience:  int   = Config.PLATEAU_LR_PATIENCE
-    plateau_lr_min_delta: float = Config.PLATEAU_LR_MIN_DELTA
-    plateau_lr_cooldown:  int   = Config.PLATEAU_LR_COOLDOWN
-    plateau_lr_min_lr:    float = Config.PLATEAU_LR_MIN_LR
-    plateau_lr_metric:    str   = Config.PLATEAU_LR_METRIC
+    psf_warp_prob:        float = setting_default("psf_warp_prob")
+    psf_warp_alpha_max:   float = setting_default("psf_warp_alpha_max")
+    psf_warp_sigma:       float = setting_default("psf_warp_sigma")
+    saturation_mask_prob: float = setting_default("saturation_mask_prob")
+    plateau_lr_enabled:   int   = int(setting_default("plateau_lr_enabled"))
+    plateau_lr_factor:    float = setting_default("plateau_lr_factor")
+    plateau_lr_patience:  int   = setting_default("plateau_lr_patience")
+    plateau_lr_min_delta: float = setting_default("plateau_lr_min_delta")
+    plateau_lr_cooldown:  int   = setting_default("plateau_lr_cooldown")
+    plateau_lr_min_lr:    float = setting_default("plateau_lr_min_lr")
+    plateau_lr_metric:    str   = setting_default("plateau_lr_metric")
     # Star field surface density; the activated calibration owns magnitudes.
     star_density_arcmin2: float = Config.DEFAULT_STAR_DENSITY_ARCMIN2
     # Strong lenses: surface density + velocity-dispersion range (σ_v² sets the
@@ -171,6 +159,10 @@ class JobConfig:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+FASRC_STEP_PARAMS["ensemble_train"] = {field.name: field.name for field in fields(JobConfig)
+                                       if field.name in FACTS}
 
 
 _FLAG_WORDS = {"1": True, "true": True, "yes": True, "on": True,
@@ -284,13 +276,18 @@ def update(patch: dict[str, Any]) -> JobConfig:
 
     Values are coerced to each field's declared type
     (:func:`coerce_field`); blanks and unconvertible values are ignored so a
-    partial form never wipes a value. VIS cutout is forced odd.
+    partial form never wipes a value. VIS cutout is forced odd. A bad value
+    of a training setting raises a ``ValueError`` in the words of the
+    training recipe, and nothing is saved.
     """
     cfg = load()
     for k, v in patch.items():
         if v is None or v == "":
             continue
         value = coerce_field(k, v)
+        if k in FACTS:
+            typed = parse_flag(v) if setting_type(k) is bool else value
+            read_setting(k, v if typed is None else typed)
         if value is not None:
             setattr(cfg, k, value)
     save(cfg)

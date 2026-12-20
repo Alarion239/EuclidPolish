@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from euclid_polish.config import Config
+from euclid_polish.training.settings import setting_default
 from euclid_polish.web import job_config
 from euclid_polish.web.app import create_app
 from euclid_polish.web.fasrc_pipeline import EnsembleTrainStep
@@ -170,9 +171,30 @@ def test_lr_plateau_mapped_for_ensemble_train():
 
 
 def test_saturation_mask_probability_is_capped_at_half(cfg_path):
-    c = job_config.update({"saturation_mask_prob": "0.9"})
-    assert c.saturation_mask_prob == 0.5
+    cfg_path.write_text('{"saturation_mask_prob": 0.9}')
     assert job_config.load().saturation_mask_prob == 0.5
+
+
+def test_a_bad_training_value_is_refused_in_the_words_of_the_recipe(client, cfg_path):
+    job_config.update({"lr_peak": "3e-4", "plateau_lr_enabled": "true", "n_train": "10"})
+    for name, value, message in (
+            ("lr_peak", "fast", "lr_peak must be a number, got 'fast'"),
+            ("lr_peak", "0", "lr_peak must be greater than 0, got 0.0"),
+            ("saturation_mask_prob", "0.9", "saturation_mask_prob must be in [0, 0.5], got 0.9"),
+            ("lr_warmup_steps", "2.5", "lr_warmup_steps must be a whole number of at least 0, got 2.5"),
+            ("plateau_lr_enabled", "maybe", "plateau_lr_enabled must be true or false, got 'maybe'"),
+            ("plateau_lr_metric", "loss", "plateau_lr_metric must be one of")):
+        answer = client.post("/api/config/save", data={"n_train": "20", name: value})
+        assert answer.status_code == 400
+        assert message in answer.get_json()["error"]
+    saved = job_config.load()
+    assert (saved.lr_peak, saved.plateau_lr_enabled, saved.n_train) == (3e-4, 1, 10)
+
+
+def test_the_training_fields_take_their_defaults_from_the_recipe():
+    defaults = job_config.defaults()
+    assert {name: defaults[name] for name in job_config.FASRC_STEP_PARAMS["ensemble_train"]} == {
+        name: setting_default(name) for name in job_config.FASRC_STEP_PARAMS["ensemble_train"]}
 
 
 def test_config_page_renders_lr_plateau_section(client, cfg_path):

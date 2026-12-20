@@ -108,7 +108,10 @@ def register(app):
                     "conflicts": conflicts,
                     "config": current, "version": _remember(current),
                 }), 409
-        cfg = job_config.update(fields)
+        try:
+            cfg = job_config.update(fields)
+        except ValueError as error:
+            return jsonify({"ok": False, "error": str(error)}), 400
         note = None
         try:
             requested = int(fields.get("vis_pixels", cfg.vis_pixels))
