@@ -16,18 +16,6 @@ def test_run_pipeline_script_imports():
     import scripts.run_pipeline  # noqa: F401
 
 
-def test_cli_class_constructs():
-    """InteractiveCLI class is well-formed and instantiates."""
-    from euclid_polish.cli.main import InteractiveCLI
-    cli = InteractiveCLI()
-    # Methods we touched in Phase 7 must exist.
-    assert hasattr(cli, "_generate_clean_data")
-    assert hasattr(cli, "_convolve_hr_to_lr")
-    assert hasattr(cli, "_extract_psf")
-    assert hasattr(cli, "_train_model")
-    assert hasattr(cli, "_show_psf_inventory")
-
-
 def test_psf_inventory_helper_works():
     """The CLI's PSF inventory helper returns a dict over all known bands."""
     from euclid_polish.config import Config

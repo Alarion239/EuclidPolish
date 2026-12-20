@@ -1,11 +1,4 @@
-"""
-Shared CLI helpers for EuclidPolish.
-
-Plain module-level functions for user-input validation and console display.
-These were previously grouped under stateless ``ValidationResult`` /
-``DisplayFormatter`` namespaces; since neither held any state, they are just
-functions.
-"""
+"""Checks of typed answers, and how the programs print headers, success and errors."""
 
 from typing import Literal
 

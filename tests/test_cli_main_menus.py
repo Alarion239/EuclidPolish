@@ -1,4 +1,4 @@
-"""Menu flows of the interactive CLI (:mod:`euclid_polish.cli.main`).
+"""Actions of the interactive menu (:mod:`euclid_polish.cli.menu`).
 
 Each test scripts the questionary / ``input()`` answers of one menu action and
 fakes every archive, model and subprocess call, so the flows run offline and
@@ -20,21 +20,34 @@ import numpy as np
 import pytest
 from astropy.io import fits
 
-import euclid_polish.cli.main as cli_main
 from euclid_polish import ensemble_registry
 from euclid_polish.catalog import CatalogObject
-from euclid_polish.cli.main import InteractiveCLI
+from euclid_polish.cli.menu import cutouts, psfs, reconstruction, star_catalog, training
+from euclid_polish.cli.menu import records as records_menu
+from euclid_polish.cli.menu.archive import ArchiveSession
+from euclid_polish.cli.menu.prompts import run_action
 from euclid_polish.config import Config
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import open_writer, read_images, tfrecord_path
 from euclid_polish.psf import PSF
+from euclid_polish.psf.psf_extractor import PSFExtractor
 from euclid_polish.sky.generation.source_catalog import SourceCatalogWriter, read_sources
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulatorConfig
+from euclid_polish.training.log_plot import default_log_path
 from tests._production_fixtures import FakeProductionModel
 
 BANDS = Config.LR_INPUT_BAND_NAMES
 HR_SCALE = Config.DEFAULT_PIXEL_SCALE
 LR_SCALE = Config.BAND_VIS.pixel_scale_lr_arcsec
+
+
+def replace(monkeypatch, name, value):
+    """Replace a name in every module of the menu that uses it."""
+    users = [module for module in list(sys.modules.values())
+             if getattr(module, "__name__", "").startswith("euclid_polish.cli.menu.") and name in vars(module)]
+    assert users, name
+    for module in users:
+        monkeypatch.setattr(module, name, value)
 
 
 class _Ask:
@@ -58,9 +71,9 @@ class Script:
         self.prompts: list[str] = []
         self.choices: list[list[dict]] = []
         monkeypatch.setattr(builtins, "input", self._input)
-        monkeypatch.setattr(cli_main, "select", self._select)
-        monkeypatch.setattr(cli_main, "confirm", self._confirm)
-        monkeypatch.setattr(cli_main, "checkbox", self._checkbox)
+        replace(monkeypatch, "select", self._select)
+        replace(monkeypatch, "confirm", self._confirm)
+        replace(monkeypatch, "checkbox", self._checkbox)
 
     def _input(self, prompt=""):
         self.prompts.append(prompt)
@@ -116,15 +129,6 @@ def records(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def no_single_model(monkeypatch):
-    """Any construction of the retired single-checkpoint model fails the test."""
-    def _forbidden(*_a, **_k):
-        raise AssertionError("the CLI must not build the retired single-checkpoint Model")
-    monkeypatch.setattr(cli_main, "Model", _forbidden, raising=False)
-    monkeypatch.setattr(cli_main, "load_model_from_checkpoint", _forbidden, raising=False)
-
-
-@pytest.fixture
 def production(monkeypatch, tmp_path):
     """The production model of the menus, whose SR is 5 e⁻ everywhere, and the folders it was loaded from."""
     model, loads = FakeProductionModel(5.0), []
@@ -132,8 +136,8 @@ def production(monkeypatch, tmp_path):
     def _load(base_dir=None, num_res_blocks=None, *, log=None):
         loads.append(base_dir)
         return model
-    monkeypatch.setattr(cli_main, "load_production_model", _load)
-    monkeypatch.setattr(cli_main, "default_ensemble_dir", lambda: str(tmp_path / "ensemble"))
+    replace(monkeypatch, "load_production_model", _load)
+    replace(monkeypatch, "default_ensemble_dir", lambda: str(tmp_path / "ensemble"))
     return SimpleNamespace(model=model, loads=loads)
 
 
@@ -143,7 +147,7 @@ def production(monkeypatch, tmp_path):
 
 def test_psf_band_picker_shows_archive_pixel_scale(monkeypatch):
     script = Script(monkeypatch, selects=[None])
-    InteractiveCLI()._extract_psf()
+    run_action(psfs.extract)
     labels = [c["name"] for c in script.choices[0]]
     assert [c["value"] for c in script.choices[0]] == [b.name for b in Config.BANDS]
     assert all('0.10"/pix' in label for label in labels), labels
@@ -155,18 +159,18 @@ def test_extract_psf_bumps_even_output_size_to_odd(tmp_path, monkeypatch, capsys
     cutouts.mkdir()
     seen = {}
 
-    class _Spy(cli_main.PSFExtractor):
+    class _Spy(PSFExtractor):
         def __init__(self, config=None):
             super().__init__(config)
             seen["config"] = self.config
 
         def get_cutout_files(self, cutout_dir, cutout_size=None):
             return []
-    monkeypatch.setattr(cli_main, "PSFExtractor", _Spy)
+    replace(monkeypatch, "PSFExtractor", _Spy)
     Script(monkeypatch,
            selects=["VIS", str(cutouts), str(tmp_path / "psf")],
            inputs=["64", "", "", "1024"])
-    InteractiveCLI()._extract_psf()
+    run_action(psfs.extract)
     assert seen["config"].effective_output_size == 1023
     assert "1023" in capsys.readouterr().out
 
@@ -177,10 +181,10 @@ def test_extract_psf_reports_invalid_config_instead_of_crashing(tmp_path, monkey
 
     def _reject(config=None):
         raise ValueError("Invalid PSFExtractionConfig: boom")
-    monkeypatch.setattr(cli_main, "PSFExtractor", _reject)
+    replace(monkeypatch, "PSFExtractor", _reject)
     Script(monkeypatch, selects=["VIS", str(cutouts), str(tmp_path / "psf")],
            inputs=["64", "", "", "1024"])
-    InteractiveCLI()._extract_psf()
+    run_action(psfs.extract)
     assert "boom" in capsys.readouterr().out
 
 
@@ -188,11 +192,11 @@ def test_extract_psf_reports_invalid_config_instead_of_crashing(tmp_path, monkey
 def test_extract_psf_rejects_a_bad_star_count(tmp_path, monkeypatch, capsys, answer):
     cutouts = tmp_path / "cutouts_vis"
     cutouts.mkdir()
-    monkeypatch.setattr(cli_main, "PSFExtractor",
+    replace(monkeypatch, "PSFExtractor",
                         lambda config=None: pytest.fail("no extraction for a bad star count"))
     Script(monkeypatch, selects=["VIS", str(cutouts), str(tmp_path / "psf")],
            inputs=["64", answer])
-    InteractiveCLI()._extract_psf()
+    run_action(psfs.extract)
     out = capsys.readouterr().out
     assert "✗" in out and "number of stars" in out.lower()
 
@@ -218,9 +222,9 @@ def test_visualize_psf_reads_the_band_psf_file(tmp_path, monkeypatch):
 
         def save_figure(self, path):
             saved.append(path)
-    monkeypatch.setattr(cli_main, "BaseVisualizer", _Viz)
+    replace(monkeypatch, "BaseVisualizer", _Viz)
     Script(monkeypatch, selects=["custom", "Y_E"], inputs=[str(psf_dir)])
-    InteractiveCLI()._visualize_psf()
+    run_action(psfs.visualize)
     assert saved == [pytest.approx(1.0),
                      os.path.join(str(tmp_path / "vis_psf"), "euclid_psf_Y_E.png")]
 
@@ -229,7 +233,7 @@ def test_visualize_psf_explains_a_file_without_a_pixel_scale(tmp_path, monkeypat
     name = Config.get_band("Y_E").psf_fits_filename
     fits.PrimaryHDU(np.ones((15, 15), np.float32)).writeto(tmp_path / name)
     Script(monkeypatch, selects=["custom", "Y_E"], inputs=[str(tmp_path)])
-    InteractiveCLI()._visualize_psf()
+    run_action(psfs.visualize)
     out = capsys.readouterr().out
     assert "✗" in out and "pixel" in out.lower() and "scale" in out.lower()
 
@@ -254,7 +258,7 @@ def test_check_integrity_scans_band_dirs_and_flags_that_band(tmp_path, monkeypat
     bad.parent.mkdir(parents=True)
     bad.write_bytes(b"not a fits file")
     Script(monkeypatch, selects=[str(out)])
-    InteractiveCLI()._check_integrity()
+    run_action(cutouts.check_integrity)
     text = capsys.readouterr().out
     assert "Total files:      2" in text
     objs = _by_id(out)
@@ -282,9 +286,9 @@ def test_visualize_cutouts_reads_the_band_dir(tmp_path, monkeypatch):
 
         def save_figure(self, path):
             saved.append(path)
-    monkeypatch.setattr(cli_main, "BaseVisualizer", _Viz)
+    replace(monkeypatch, "BaseVisualizer", _Viz)
     Script(monkeypatch, selects=[str(out), "Y_E"], inputs=["1"])
-    InteractiveCLI()._visualize_cutouts()
+    run_action(cutouts.visualize)
     assert saved and saved[-1] == os.path.join(str(tmp_path / "vis_cutouts"),
                                                "star_0001_Y_E.png")
     assert saved[0]["Band"] == "Y_E"
@@ -304,14 +308,32 @@ def test_download_summary_lists_rejected_ids(tmp_path, monkeypatch, capsys):
         @staticmethod
         def anonymous():
             return _Client()
-    monkeypatch.setattr(cli_main, "EuclidCatalog", _Catalog)
+    replace(monkeypatch, "EuclidCatalog", _Catalog)
     Script(monkeypatch, selects=[str(out)], checkboxes=[["VIS"]],
            inputs=["64", "1"], confirms=[True])
-    InteractiveCLI()._download_cutouts()
+    run_action(lambda: cutouts.download(ArchiveSession()))
     text = capsys.readouterr().out
     assert ("VIS: rejected (failed download/validation or saturated core) "
             "star ids = [7]") in text
     assert "VIS: not downloaded: mosaic lookup failed: timeout" in text
+
+
+def test_download_refuses_a_size_that_is_no_number(tmp_path, monkeypatch, capsys):
+    _catalog(tmp_path, [7])
+    Script(monkeypatch, selects=[str(tmp_path)], checkboxes=[["VIS"]], inputs=["wide"])
+    run_action(lambda: cutouts.download(ArchiveSession()))
+    assert "✗ Invalid cutout size: must be an integer" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("action", [
+    cutouts.check_integrity, cutouts.visualize, lambda: cutouts.download(ArchiveSession()),
+    lambda: star_catalog.show_info(ArchiveSession()), lambda: star_catalog.query_region(ArchiveSession()),
+    lambda: star_catalog.query_brightest(ArchiveSession()), star_catalog.draw_positions])
+def test_escape_at_the_folder_ends_the_action(monkeypatch, capsys, action):
+    script = Script(monkeypatch, selects=[None])
+    run_action(action)
+    assert capsys.readouterr().out == "\n✗ Cancelled\n"
+    assert len(script.prompts) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -351,12 +373,12 @@ def test_convolve_keeps_clean_and_writes_starfull_hr(records, monkeypatch, capsy
     with SourceCatalogWriter(os.path.join(str(records), "sources_validate.csv")) as w:
         w.add_field(1, {"stars": [_star(3.0, 4.0)]})
     _FakeForward.instances.clear()
-    monkeypatch.setattr(cli_main, "ObservationSimulator", _FakeForward)
-    monkeypatch.setattr(cli_main, "load_all_band_psf_sets", lambda **k: {})
-    monkeypatch.setattr(cli_main, "psf_inventory", lambda **k: {})
+    replace(monkeypatch, "ObservationSimulator", _FakeForward)
+    replace(monkeypatch, "load_all_band_psf_sets", lambda **k: {})
+    replace(monkeypatch, "psf_inventory", lambda **k: {})
     Script(monkeypatch, inputs=["", "n"], confirms=[True])
 
-    InteractiveCLI()._convolve_hr_to_lr()
+    run_action(records_menu.convolve)
 
     assert open(clean_path, "rb").read() == clean_bytes      # never reopened for writing
     hr = read_images(tfrecord_path(str(records), "hr_validate"), num_images=10)
@@ -382,13 +404,13 @@ def test_generate_records_each_fields_stars(records, tmp_path, monkeypatch):
 
         def simulate_field(self, rng):
             return _hr(), {"stars": [_star(2.0, 3.0)]}
-    monkeypatch.setattr(cli_main, "CosmosTngPrior", lambda path: [])
-    monkeypatch.setattr(cli_main, "active_star", lambda: {"stub": True})
-    monkeypatch.setattr(cli_main, "SkySimulator", _Sim)
-    monkeypatch.setattr(cli_main, "SkySimulatorConfig", lambda **k: k)
+    replace(monkeypatch, "CosmosTngPrior", lambda path: [])
+    replace(monkeypatch, "active_star", lambda: {"stub": True})
+    replace(monkeypatch, "SkySimulator", _Sim)
+    replace(monkeypatch, "SkySimulatorConfig", lambda **k: k)
     Script(monkeypatch, inputs=[str(catalog), "2", "0", "0", "", "12"], confirms=[True])
 
-    InteractiveCLI()._generate_clean_data()
+    run_action(records_menu.generate)
 
     stars = read_sources(os.path.join(str(records), "sources_train.csv"))
     assert sorted(stars) == [0, 1]
@@ -399,11 +421,6 @@ def test_generate_records_each_fields_stars(records, tmp_path, monkeypatch):
 # Training menu
 # ---------------------------------------------------------------------------
 
-def test_cli_module_has_no_single_model_entry_points():
-    assert not hasattr(cli_main, "Model")
-    assert not hasattr(cli_main, "load_model_from_checkpoint")
-
-
 def _touch_records(records, *names):
     for name in names:
         open(tfrecord_path(str(records), name), "wb").close()
@@ -412,28 +429,28 @@ def _touch_records(records, *names):
 def test_train_summary_lists_every_output_band(records, monkeypatch, capsys, production):
     _touch_records(records, "dirty_train", "hr_train", "clean_train")
     Script(monkeypatch, confirms=[False])
-    InteractiveCLI()._train_model()
+    run_action(training.train)
     out = capsys.readouterr().out
     assert "Output channels: 4 (VIS, Y_E, J_E, H_E)" in out
 
 
 def test_train_adds_a_model_via_train_ensemble(
-        records, tmp_path, monkeypatch, capsys, no_single_model, production):
+        records, tmp_path, monkeypatch, capsys, production):
     _touch_records(records, "dirty_train", "hr_train", "clean_train")
-    monkeypatch.setattr(cli_main, "next_member_names",
-                        lambda base, k: ["member_07"], raising=False)
+    replace(monkeypatch, "next_member_names",
+                        lambda base, k: ["member_07"])
     runs = []
-    monkeypatch.setattr(cli_main.subprocess, "run",
+    monkeypatch.setattr(subprocess, "run",
                         lambda cmd, **k: runs.append(cmd) or
                         subprocess.CompletedProcess(cmd, 0))
     scored = []
-    monkeypatch.setattr(cli_main, "evaluate_member_on_records",
+    replace(monkeypatch, "evaluate_member_on_records",
                         lambda mdir, rdir: scored.append((mdir, rdir)) or
                         {"subset": "test", "n_scored": 2, "psnr_stretched": 41.25},
-                        raising=False)
+                        )
     Script(monkeypatch, inputs=["16", "", "1000", "2", "100"], confirms=[True])
 
-    InteractiveCLI()._train_model()
+    run_action(training.train)
 
     ens = str(tmp_path / "ensemble")
     assert len(runs) == 1
@@ -458,21 +475,21 @@ def test_train_adds_a_model_via_train_ensemble(
 
 
 def test_train_reports_a_failed_member_run(records, monkeypatch, capsys,
-                                           no_single_model, production):
+                                           production):
     _touch_records(records, "dirty_train", "hr_train", "clean_train")
-    monkeypatch.setattr(cli_main, "next_member_names",
-                        lambda base, k: ["member_07"], raising=False)
-    monkeypatch.setattr(cli_main.subprocess, "run",
+    replace(monkeypatch, "next_member_names",
+                        lambda base, k: ["member_07"])
+    monkeypatch.setattr(subprocess, "run",
                         lambda cmd, **k: subprocess.CompletedProcess(cmd, 2))
-    monkeypatch.setattr(cli_main, "evaluate_member_on_records",
-                        lambda *a: pytest.fail("no eval after a failed run"), raising=False)
+    replace(monkeypatch, "evaluate_member_on_records",
+                        lambda *a: pytest.fail("no eval after a failed run"))
     Script(monkeypatch, confirms=[True])
-    InteractiveCLI()._train_model()
+    run_action(training.train)
     assert "exited with status 2" in capsys.readouterr().out
 
 
 def test_evaluate_scores_production_sr_on_the_starfull_target(
-        records, monkeypatch, capsys, no_single_model, production):
+        records, monkeypatch, capsys, production):
     """PSNR of the production SR (5 e⁻ everywhere) against ``hr_`` (6 and 7 e⁻), averaged over fields; ``clean_`` is unused."""
     monkeypatch.setattr(Config, "TARGET_PSF_FWHM_ARCSEC", 0.0)
     _write_records(records, "dirty_test", [_lr(0), _lr(1)])
@@ -480,7 +497,7 @@ def test_evaluate_scores_production_sr_on_the_starfull_target(
     _write_records(records, "clean_test", [_hr(0, value=1e4), _hr(1, value=1e4)])
     Script(monkeypatch, inputs=["", ""])
 
-    InteractiveCLI()._evaluate_model()
+    run_action(training.evaluate)
 
     out = capsys.readouterr().out
     assert production.loads and len(production.model.seen) == 2
@@ -496,7 +513,7 @@ def test_evaluate_scores_production_sr_on_the_starfull_target(
 
 
 def test_reconstruct_from_records_v2_with_production_model(
-        records, monkeypatch, no_single_model, production):
+        records, monkeypatch, production):
     monkeypatch.setattr(Config, "TARGET_PSF_FWHM_ARCSEC", 0.0)
     _write_records(records, "dirty_validate", [_lr(0)])
     _write_records(records, "hr_validate", [_hr(0, value=3.0)])
@@ -505,10 +522,10 @@ def test_reconstruct_from_records_v2_with_production_model(
     def _render(lr_images, model, out_dir, *, hr_images=None, **_k):
         rendered.update(lr=lr_images, model=model, hr=hr_images)
         return []
-    monkeypatch.setattr(cli_main, "reconstruct_and_render", _render)
+    replace(monkeypatch, "reconstruct_and_render", _render)
     Script(monkeypatch, selects=["tfrecord", "validate"], inputs=["1", ""])
 
-    InteractiveCLI()._reconstruct_image()
+    run_action(reconstruction.reconstruct)
 
     assert rendered["model"] is production.model
     assert [img.index for img in rendered["lr"]] == [0]
@@ -516,16 +533,16 @@ def test_reconstruct_from_records_v2_with_production_model(
 
 
 def test_reconstruct_file_uses_the_production_sr(
-        tmp_path, monkeypatch, no_single_model, production):
+        tmp_path, monkeypatch, production):
     lr_path = tmp_path / "lr.npy"
     np.save(lr_path, np.ones((4, 4, 4), np.float32))
     monkeypatch.setattr(Config, "VIS_RECONSTRUCTION_DIR", str(tmp_path / "recon"))
     plotted = {}
-    monkeypatch.setattr(cli_main, "plot_reconstruction",
+    replace(monkeypatch, "plot_reconstruction",
                         lambda lr, sr, **k: plotted.update(lr=lr, sr=sr, **k))
     Script(monkeypatch, selects=["file"], inputs=[str(lr_path), "", "", ""])
 
-    InteractiveCLI()._reconstruct_image()
+    run_action(reconstruction.reconstruct)
 
     assert plotted["sr"].shape == (8, 8, 4)
     assert float(plotted["sr"].mean()) == pytest.approx(5.0)
@@ -533,13 +550,13 @@ def test_reconstruct_file_uses_the_production_sr(
 
 
 def test_fetch_and_superresolve_uses_the_production_model(
-        tmp_path, monkeypatch, no_single_model, production):
+        tmp_path, monkeypatch, production):
     fetched = {}
-    monkeypatch.setattr(cli_main, "fetch_and_superresolve",
+    replace(monkeypatch, "fetch_and_superresolve",
                         lambda **k: fetched.update(k) or ("SR.fits", "SR.png"))
     Script(monkeypatch, inputs=["10", "-5", "8", str(tmp_path / "ens")])
 
-    InteractiveCLI()._fetch_and_superresolve()
+    run_action(lambda: reconstruction.fetch(ArchiveSession()))
 
     assert production.loads == [str(tmp_path / "ens")]
     assert fetched["model"] is production.model
@@ -563,7 +580,7 @@ def test_inspect_lists_every_model_of_the_registry(tmp_path, monkeypatch, capsys
     (_member(ens, "member_238", 9) / "origin.json").write_text(
         '{"asinh_knees": [1, 100], "learned_output_knee": {"init": 0.1}}')
     Script(monkeypatch)
-    InteractiveCLI()._inspect_checkpoints()
+    run_action(training.inspect)
     out = capsys.readouterr().out
     assert "member_02: 1 checkpoint(s), latest ckpt-5" in out
     assert "member_10: 1 checkpoint(s), latest ckpt-7" in out
@@ -575,13 +592,13 @@ def test_plot_training_log_defaults_to_the_newest_member(tmp_path, monkeypatch, 
     ens = tmp_path / "ensemble"
     _member(ens, "member_99", 5)
     newest = _member(ens, "member_100", 7)          # sorts before member_99 by name
-    log = cli_main.default_log_path(str(newest))
+    log = default_log_path(str(newest))
     open(log, "w").close()
     plotted = []
-    monkeypatch.setattr(cli_main, "plot_training_log",
+    replace(monkeypatch, "plot_training_log",
                         lambda path, out, smooth_window=0: plotted.append(path) or (0, 0))
     Script(monkeypatch)
-    InteractiveCLI()._plot_training_log()
+    run_action(training.plot_log)
     assert plotted == [log]
 
 
@@ -593,10 +610,10 @@ def test_visualize_training_data_reads_records_v2(records, tmp_path, monkeypatch
     monkeypatch.setattr(Config, "VIS_CLEAN_DIR", str(tmp_path / "vis_clean"))
     _write_records(records, "clean_train", [_hr(0)])
     drawn = []
-    monkeypatch.setattr(cli_main, "draw_clean_image",
+    replace(monkeypatch, "draw_clean_image",
                         lambda data, out, index=None, vmax=None: drawn.append(index))
     Script(monkeypatch, selects=["clean"], inputs=["1", ""])
-    InteractiveCLI()._visualize_training_data()
+    run_action(records_menu.visualize)
     assert drawn == [0]
 
 
@@ -606,9 +623,9 @@ def test_visualize_pairs_hr_target_with_dirty(records, tmp_path, monkeypatch):
     _write_records(records, "dirty_test", [_lr(0)])
     _write_records(records, "hr_test", [_hr(0, value=2.0)])
     pairs = []
-    monkeypatch.setattr(cli_main, "draw_clean_dirty_pair",
+    replace(monkeypatch, "draw_clean_dirty_pair",
                         lambda hr, lr, path, index=None, vmax=None:
                         pairs.append((index, float(hr.mean()))))
     Script(monkeypatch, selects=["pair"], inputs=["1", ""])
-    InteractiveCLI()._visualize_training_data()
+    run_action(records_menu.visualize)
     assert pairs == [(0, 2.0)]

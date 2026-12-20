@@ -35,6 +35,7 @@ from euclid_polish.config import Config
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import open_writer
 from euclid_polish.psf import PSF
+from euclid_polish.psf.psf_extractor import PSFExtractor
 from euclid_polish.sky.generation.source_catalog import SourceCatalogWriter
 from euclid_polish.training.log_plot import default_log_path
 from tests._production_fixtures import FakeProductionModel
@@ -86,7 +87,12 @@ class Dialogue:
     def select(self, message: str, choices: Any = (), **_: Any) -> _Ask:
         print(f"[select] {message}")
         self._print_choices(choices)
-        return _Ask(self._next(message))
+        answer = self._next(message)
+        # A menu returns only what it lists; a custom folder may also stand for the listed default.
+        if isinstance(answer, bool) or (message.endswith("Select an action:") and answer is not None
+                                        and answer not in [choice["value"] for choice in choices]):
+            raise AssertionError(f"{message!r} does not offer {answer!r}")
+        return _Ask(answer)
 
     def checkbox(self, message: str, choices: Any = (), **_: Any) -> _Ask:
         print(f"[checkbox] {message}")
@@ -206,7 +212,7 @@ class FakeCatalog:
 
     def query_bright_stars(self, number: int, **cuts: Any) -> list[CatalogObject]:
         print(f"<query {number} as {self.user}: {sorted(cuts.items())}>")
-        if cuts.get("ra") == 13.0:
+        if cuts.get("dec") == 65.0:
             raise RuntimeError("archive is down")
         return [CatalogObject(ra=150.0 + i * 0.01, dec=2.0, magnitude=17.0 + i) for i in (1, 2, 3)]
 
@@ -220,7 +226,7 @@ class FakeCatalog:
         return {"downloaded": 2, "valid": 2, "corrupted": 0, **troubles}
 
 
-class FakeExtractor(cli_main.PSFExtractor):
+class FakeExtractor(PSFExtractor):
     """Finds two cutouts and returns a PSF of one pixel."""
 
     def get_cutout_files(self, cutout_dir: str, cutout_size: int | None = None) -> list[str]:
@@ -371,17 +377,18 @@ CASES: dict[str, Case] = {
     "query": Case(_menu("euclid", "query", STARS, "", "", "", "", "15", True, "query", STARS, *_QUERY, True)),
     "query refuses": Case(_menu(
         "euclid", "query", STARS, "400", "", "", "", "", "query", STARS, "x", "", "", "", "",
-        "query", STARS, "10", "95", "", "", "", "query", STARS, "10", "5", "-1", "", "",
-        "query", STARS, "10", "5", "1", "many", "", "query", "custom", STARS, "10", "5", "1", "20", "low")),
-    "query fails": Case(_menu("euclid", "query", STARS, "13", "", "", "", "", True)),
-    "brightest": Case(_menu("euclid", *_BRIGHTEST, "2", True, "10", "5", "", True, "", True, "15", True, True)),
+        "query", STARS, "270", "95", "", "", "", "query", STARS, "270", "66", "-1", "", "",
+        "query", STARS, "270", "66", "1", "many", "", "query", "custom", STARS, "270", "66", "1", "20", "low")),
+    "query fails": Case(_menu("euclid", "query", STARS, "270", "65", "", "", "", True)),
+    "brightest": Case(_menu("euclid", *_BRIGHTEST, "2", True, "270", "66", "", True, "", True, "15", True, True)),
     "brightest with the defaults": Case(_menu("euclid", "query_brightest", "custom", STARS, "", False, False, False,
                                               True, True)),
     "brightest refuses": Case(_menu(
-        "euclid", *_BRIGHTEST, "none", *_BRIGHTEST, "5", True, "400", "5", "1", *_BRIGHTEST, "5", True, "4", "x", "1",
-        *_BRIGHTEST, "5", True, "4", "5", "0", *_BRIGHTEST, "5", False, True, "faint",
+        "euclid", *_BRIGHTEST, "none", *_BRIGHTEST, "5", True, "400", "66", "1",
+        *_BRIGHTEST, "5", True, "270", "x", "1", *_BRIGHTEST, "5", True, "270", "66", "0",
+        *_BRIGHTEST, "5", False, True, "faint",
         *_BRIGHTEST, "5", False, False, True, "", *_BRIGHTEST, "5", False, False, False, False, False)),
-    "brightest fails": Case(_menu("euclid", *_BRIGHTEST, "5", True, "13", "5", "1", False, False, True, True)),
+    "brightest fails": Case(_menu("euclid", *_BRIGHTEST, "5", True, "270", "65", "1", False, False, True, True)),
 
     "download without a catalog": Case(_menu("euclid", "download", STARS, False)),
     "download": Case(_menu("euclid", "download", STARS, ["VIS", "Y_E"], "64", "3", True), _catalog),
@@ -397,8 +404,8 @@ CASES: dict[str, Case] = {
     "integrity of an empty folder": Case(_menu("euclid", "check", STARS),
                                          lambda: os.makedirs(f"{STARS}/{Config.CUTOUTS_SUBDIR}")),
     "login": Case(_menu("euclid", "login", "cancel", "login", None, "login", "interactive", "wrong", "secret",
-                        "login", "interactive", "someone", "secret", "login", *_BRIGHTEST, "5", False, False, False,
-                        True, False, "logout", "logout", "login", "env")),
+                        "login", "interactive", "someone", "secret", *_BRIGHTEST, "5", False, False, False,
+                        True, False, "logout", "login", "env")),
 
     "psf inventory": Case(_menu("euclid", "psf_inventory", "", "psf_inventory", "elsewhere"), _psf),
     "psf extraction": Case(
