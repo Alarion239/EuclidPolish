@@ -11,9 +11,9 @@ from euclid_polish.sky.observation.noise import apply_archive_noise
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
-    default_psf_for_band,
 )
 from euclid_polish.sky.observation.optics import convolve_stars
+from euclid_polish.sky.observation.psf_input import default_psf_for_band
 
 
 @pytest.fixture
