@@ -181,7 +181,7 @@ def test_a_milestone_is_a_catalogue_spec_of_its_own(root):
 
 def test_the_processor_compares_every_measured_milestone_on_the_poster(monkeypatch):
     monkeypatch.setattr(pm, "done_steps", lambda member, res_dir: {2000000, 200000})
-    monkeypatch.setattr(pm.real_tiles, "list_entries",
+    monkeypatch.setattr(pm.listing, "list_entries",
                         lambda source: [SimpleNamespace(source=source, id="target_181255")])
     seen = {}
 
@@ -189,7 +189,7 @@ def test_the_processor_compares_every_measured_milestone_on_the_poster(monkeypat
         seen.update(tiles=tiles, specs=specs, label=label)
         return {"id": "x", "status": "done", "counts": {"outputs_computed": 1, "outputs_reused": 2}}
 
-    monkeypatch.setattr(pm.experiments, "run_experiment", fake_run)
+    monkeypatch.setattr(pm.tile_experiments, "run_experiment", fake_run)
     pm.poster_comparison("member_257", ["universal:member_249"], "res")
     assert seen["tiles"] == [("poster", "target_181255")]
     assert seen["specs"] == ["universal:member_249", "milestone:member_257@200000", "milestone:member_257@2000000"]
