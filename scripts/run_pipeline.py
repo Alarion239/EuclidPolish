@@ -633,6 +633,7 @@ def step_train(args: argparse.Namespace) -> None:
         tfrecord_path(args.records_dir, "dirty_train"),
         tfrecord_path(args.records_dir, "clean_train"),
         steps=args.steps,
+        batch_size=args.batch_size,
         evaluate_every=args.evaluate_every,
     )
 

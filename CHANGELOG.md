@@ -260,6 +260,8 @@ Names that are gone or have moved. Modules are named without `euclid_polish.`:
 
 ### Fixed
 
+- `run_pipeline.py --batch-size` was printed and recorded but not used: training always took 16 examples
+  per step. The default is still 16.
 - The PSNR of the low-resolution baseline was measured on an image four times too bright.
 - A cutout already on disk was used again without checking its position and size.
 - Two positions on both sides of RA 0 counted as far apart.
