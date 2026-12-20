@@ -24,7 +24,7 @@ from typing import Any
 
 from flask import jsonify, request, send_file
 
-from euclid_polish.io.tolerant import truthy
+from euclid_polish.io.tolerant import comma_list, truthy
 from euclid_polish.studies import battery as study_battery
 from euclid_polish.studies import fields as study_fields
 from euclid_polish.studies import render as study_render
@@ -64,7 +64,7 @@ def _form() -> dict[str, Any]:
 def _split(value: Any) -> list[str]:
     if isinstance(value, list):
         return [str(v).strip() for v in value if str(v).strip()]
-    return [v.strip() for v in str(value or "").split(",") if v.strip()]
+    return comma_list(value)
 
 
 def _remote_tracking_dir() -> str:

@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from euclid_polish.io.tolerant import comma_list
 from euclid_polish.web.saved_results.bundles import ViewerResultError
 from euclid_polish.web.viewer.display import BHR_FWHM_MAX_ARCSEC, BHR_FWHM_PARAM
 
@@ -75,7 +76,7 @@ def tier_list(value: object) -> list[str]:
         except json.JSONDecodeError as exc:
             raise ViewerResultError(400, "tiers must be valid JSON") from exc
     elif isinstance(value, str):
-        value = [part for part in value.split(",") if part.strip()]
+        value = comma_list(value)
     if not isinstance(value, Sequence) or isinstance(value, (bytes, bytearray, str)):
         raise ViewerResultError(400, "tiers must be a list")
     tiers = []

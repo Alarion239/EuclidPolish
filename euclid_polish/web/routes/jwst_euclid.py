@@ -25,6 +25,7 @@ from euclid_polish.eval.jwst_fields import (
 )
 from euclid_polish.eval.real_tiles import nexus, pairs
 from euclid_polish.eval.stored_models import model_list, model_specs
+from euclid_polish.io.tolerant import comma_list
 from euclid_polish.web import errors
 from euclid_polish.web.helpers import nexus_jobs
 from euclid_polish.web.jobs import REGISTRY
@@ -222,7 +223,7 @@ def api_nexus_matched_bands() -> ResponseReturnValue:
 
 def _requested_tiles(identifier: str) -> list[str] | None:
     """The tiles of a comma list of ids (``f200w-0040``) or source indices; None means all of them."""
-    tiles = [item.strip() for item in (request.form.get("tiles") or "").split(",") if item.strip()]
+    tiles = comma_list(request.form.get("tiles"))
     if not tiles:
         return None
     inference.selected_positions(nexus.read_field_manifest(identifier) or {}, tiles)

@@ -18,10 +18,6 @@ from euclid_polish.web import fasrc_jobs, job_config
 from euclid_polish.web.steps.registry import REGISTRY as STEP_REGISTRY
 
 
-def _split_names(raw) -> list[str]:
-    return [t.strip() for t in str(raw or "").split(",") if t.strip()]
-
-
 def job_params(row: Mapping[str, Any]) -> dict[str, Any]:
     """The params a job was submitted with, from its row in a job log; empty when the row has none."""
     try:
@@ -33,7 +29,7 @@ def job_params(row: Mapping[str, Any]) -> dict[str, Any]:
 
 def trained_names(params: Mapping[str, Any]) -> list[str]:
     """The models that a training job creates or continues."""
-    return _split_names(params.get("member_names")) or _split_names(params.get("members"))
+    return tolerant.comma_list(params.get("member_names")) or tolerant.comma_list(params.get("members"))
 
 
 def training_jobs() -> list[dict]:

@@ -48,6 +48,7 @@ from euclid_polish.config import Config  # noqa: E402
 from euclid_polish.ensemble import MemberTrainSpec, TrainingDiverged, train_members  # noqa: E402
 from euclid_polish.ensemble_registry import default_ensemble_dir  # noqa: E402
 from euclid_polish.image.tfio import tfrecord_path  # noqa: E402
+from euclid_polish.io.tolerant import comma_list  # noqa: E402
 from euclid_polish.observability import Reporter, ResourceSampler  # noqa: E402
 from euclid_polish.training.kinds import (  # noqa: E402
     LOSSES,
@@ -505,10 +506,6 @@ def _fail(message: object, cause: BaseException | None = None) -> NoReturn:
     raise SystemExit(2) from cause
 
 
-def _names(text: str) -> tuple[str, ...]:
-    return tuple(name.strip() for name in text.split(",") if name.strip())
-
-
 def _array_task(args: argparse.Namespace) -> int | None:
     """The position of the member that this job of a SLURM array trains; ``None``: all members."""
     if not args.array_task:
@@ -524,9 +521,10 @@ def build_specs(args: argparse.Namespace, base: str | PathLike[str]) -> list[Mem
     try:
         return plan_members(RunOptions(
             mode=args.mode, flags=vars(args), entries=member_entries(args.member_spec),
-            base_seed=args.base_seed, count=args.count, new_names=_names(args.member_names),
-            members=_names(args.members), extra_steps=args.extra_steps, target_steps=args.target_steps,
-            fork_from=args.fork_from, fork_track=args.fork_track, task=_array_task(args)), base)
+            base_seed=args.base_seed, count=args.count, new_names=tuple(comma_list(args.member_names)),
+            members=tuple(comma_list(args.members)), extra_steps=args.extra_steps,
+            target_steps=args.target_steps, fork_from=args.fork_from, fork_track=args.fork_track,
+            task=_array_task(args)), base)
     except (OSError, ValueError) as exc:
         _fail(exc, exc)
 

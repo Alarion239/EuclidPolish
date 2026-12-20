@@ -11,7 +11,7 @@ from euclid_polish.image import Image
 from euclid_polish.image.metrics import psnr
 from euclid_polish.io.archive_values import number_of
 from euclid_polish.io.checksums import file_sha256
-from euclid_polish.io.tolerant import as_flag, finite, read_json, truthy
+from euclid_polish.io.tolerant import as_flag, comma_list, finite, read_json, truthy
 from euclid_polish.observability.resource_advisor.slurm_text import parse_float
 
 
@@ -49,10 +49,10 @@ def test_a_typed_flag_is_yes_no_or_not_understood():
     assert [as_flag(value) for value in (None, "", "maybe", "1.0")] == [None] * 4
 
 
-def test_a_typed_flag_is_yes_no_or_not_understood():
-    assert [as_flag(value) for value in (True, "1", " Yes ", "on", "TRUE")] == [True] * 5
-    assert [as_flag(value) for value in (False, "0", "no", "off", "False")] == [False] * 5
-    assert [as_flag(value) for value in (None, "", "maybe", "1.0")] == [None] * 4
+def test_the_entries_of_a_comma_list():
+    assert comma_list(" a, b ,,c ,") == ["a", "b", "c"]
+    assert comma_list(None) == comma_list("") == comma_list(" , ") == []
+    assert comma_list(211) == ["211"]
 
 
 def test_a_file_without_an_object_reads_as_none(tmp_path):

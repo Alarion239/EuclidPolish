@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from euclid_polish.io.tolerant import comma_list
 from euclid_polish.web.helpers import knee_attribution_runs as runs
 from euclid_polish.web.helpers.knee_pixel_types import reports
 from euclid_polish.web.helpers.knee_pixel_types.samples import BANDS, KINDS
@@ -42,7 +43,7 @@ def parse_analyze_request(form: Mapping[str, Any]) -> dict[str, Any]:
     """
     run_id = str(form.get("run_id", "") or "").strip()
     record = _finished_run(run_id)
-    wanted = [spec.strip() for spec in str(form.get("models", "") or "").split(",") if spec.strip()]
+    wanted = comma_list(form.get("models"))
     for spec in wanted:
         _check_model(record, spec)
     return {"run_id": run_id, "models": wanted or list(record["models"])}

@@ -13,6 +13,7 @@ from euclid_polish import ensemble_registry
 from euclid_polish.ensemble_registry import member_name
 from euclid_polish.eval.stored_models import training_curves
 from euclid_polish.eval.stored_models.locations import ensemble_dir
+from euclid_polish.io.tolerant import comma_list
 from euclid_polish.web import errors
 from euclid_polish.web.errors import flag_arg
 from euclid_polish.web.fasrc_gate import requires_fasrc
@@ -48,9 +49,8 @@ def _universal_member_names() -> set[str]:
 
 
 def _form_list(name: str) -> list[str]:
-    values = request.form.getlist(name)
-    raw = ",".join(values) if len(values) > 1 else (request.form.get(name) or "")
-    return [token.strip() for token in str(raw).split(",") if token.strip()]
+    """The entries of a form field that is sent once with commas or several times."""
+    return comma_list(",".join(request.form.getlist(name)))
 
 
 def _register_members(app):

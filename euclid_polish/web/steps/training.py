@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from euclid_polish.ensemble_registry import default_ensemble_dir, next_member_names
+from euclid_polish.io.tolerant import comma_list
 from euclid_polish.training.kinds import RETIRED
 from euclid_polish.training.settings import GROUP_OF
 from euclid_polish.web import fasrc_jobs
@@ -33,11 +34,6 @@ from euclid_polish.web.steps.training_settings import (
 _MEMBER_NAME = re.compile(r"member_(\d+)")
 
 
-def _names(raw: Any) -> list[str]:
-    """The names of a comma-separated text."""
-    return [name.strip() for name in str(raw or "").split(",") if name.strip()]
-
-
 def submitted_member_names() -> set[str]:
     """Member names recorded ``add``/``fork`` training submissions claimed.
 
@@ -52,7 +48,7 @@ def submitted_member_names() -> set[str]:
             continue
         if str(params.get("mode", "add") or "add") not in ("add", "fork"):
             continue
-        names.update(_names(params.get("member_names")))
+        names.update(comma_list(params.get("member_names")))
     return names
 
 
@@ -138,7 +134,7 @@ class EnsembleTrainStep(FASRCPipelineStep):
     @staticmethod
     def _continued(params: Mapping[str, Any]) -> list[str]:
         """The models to continue, each once."""
-        names = list(dict.fromkeys(_names(params.get("members"))))
+        names = list(dict.fromkeys(comma_list(params.get("members"))))
         if not names:
             raise ValueError("continue mode needs at least one member")
         return names
@@ -206,7 +202,7 @@ class EnsembleTrainStep(FASRCPipelineStep):
             return [*names, "--target-steps", str(target)]
         count = self._count(params)
         # ``prepare_params`` allocates the names, past those of jobs that are still on the cluster.
-        names = _names(params.get("member_names")) or next_member_names(default_ensemble_dir(), count)
+        names = comma_list(params.get("member_names")) or next_member_names(default_ensemble_dir(), count)
         if len(names) != count:
             raise ValueError("prepared member names do not match count")
         argv = ["--count", str(count), "--member-names", ",".join(names),

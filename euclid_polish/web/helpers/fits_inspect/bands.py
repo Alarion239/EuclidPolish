@@ -8,6 +8,7 @@ from typing import Any
 from astropy.io import fits
 
 from euclid_polish.config import Config
+from euclid_polish.io.tolerant import comma_list
 
 BAND_NAMES: tuple[str, ...] = tuple(Config.LR_INPUT_BAND_NAMES)
 _BAND_SUFFIX = re.compile(r"^(?P<prefix>.*?)(?P<band>VIS|Y_E|J_E|H_E)$", re.IGNORECASE)
@@ -24,7 +25,7 @@ def band_list(header: fits.Header, primary: fits.Header | None, n: int) -> tuple
     for source in (header, primary):
         raw = (source or {}).get("BANDS")
         if raw:
-            names = [b.strip() for b in str(raw).split(",") if b.strip()]
+            names = comma_list(raw)
             if len(names) == n and all(b in BAND_NAMES for b in names):
                 return names, False
     if n == len(BAND_NAMES):

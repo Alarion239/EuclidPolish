@@ -15,6 +15,7 @@ from euclid_polish.eval.production_model import load_production_model
 from euclid_polish.image import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.io.fasrc_cache import records_local_dir, records_remote_dir
+from euclid_polish.io.tolerant import comma_list
 from euclid_polish.web import fasrc_fetcher
 from euclid_polish.web.errors import Refused
 from euclid_polish.web.helpers import sky_records
@@ -63,7 +64,7 @@ def _names(text: str, default: Sequence[str]) -> list[str]:
     """The names of a comma list, each once; ``default`` for an empty text."""
     if not text:
         return list(default)
-    return list(dict.fromkeys(name.strip() for name in text.split(",") if name.strip()))
+    return list(dict.fromkeys(comma_list(text)))
 
 
 # ---------------------------------------------------------------------------

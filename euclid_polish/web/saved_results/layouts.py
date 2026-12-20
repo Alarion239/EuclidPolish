@@ -10,6 +10,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from euclid_polish.io.tolerant import comma_list
 from euclid_polish.web.saved_results.bundles import ViewerResultError, get_result, results_root, write_json
 from euclid_polish.web.saved_results.grid_geometry import MAX_GRID_RESULTS, MAX_GRID_ROWS
 from euclid_polish.web.saved_results.recipes import parse_recipe
@@ -69,7 +70,7 @@ def _text_list(value: object, name: str) -> list[str]:
     if value is None or value == "":
         return []
     if isinstance(value, str):
-        value = [part for part in value.split(",") if part.strip()]
+        value = comma_list(value)
     if not isinstance(value, Sequence) or isinstance(value, (bytes, bytearray)):
         raise ViewerResultError(400, f"{name} must be a list")
     return [str(item).strip() for item in value]

@@ -8,6 +8,7 @@ from typing import Any
 
 from flask import Flask, abort, current_app, jsonify, request
 
+from euclid_polish.io.tolerant import comma_list
 from euclid_polish.web import errors, fasrc_config, fasrc_jobs, fasrc_mirror, fasrc_queue
 from euclid_polish.web.cluster import (
     accounting,
@@ -57,7 +58,7 @@ def _number(name: str, default: int, *, lo: int, hi: int) -> int:
 
 
 def _word_set(name: str) -> set[str]:
-    return {word.strip() for word in request.args.get(name, "").split(",") if word.strip()}
+    return set(comma_list(request.args.get(name)))
 
 
 # ---- settings and connection -------------------------------------------------

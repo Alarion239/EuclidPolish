@@ -13,6 +13,7 @@ from flask import jsonify, request
 
 from euclid_polish.catalog import jwst_discovery
 from euclid_polish.eval.stored_models import model_specs
+from euclid_polish.io.tolerant import comma_list
 from euclid_polish.web import errors, sky_pairing
 from euclid_polish.web.errors import Refused, flag_arg, refusing
 from euclid_polish.web.helpers import sky_atlas
@@ -46,7 +47,7 @@ def api_sky_at():
 def api_sky_jwst_discover():
     """Search the JWST archive (a job) over Q1 fields (comma list ``fields``) or a cone
     (``region=ra,dec,radius_deg``); ``refresh=1`` asks the archive again for places it answered before."""
-    fields = [name.strip() for name in (request.form.get("fields") or "").split(",") if name.strip()]
+    fields = comma_list(request.form.get("fields"))
     region = _region(request.form.get("region") or "")
     started = sky_pairing.start_discovery(
         fields, region, refresh=flag_arg("refresh"))

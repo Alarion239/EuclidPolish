@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from euclid_polish.io.tolerant import comma_list
+
 
 def submitted_params(job: dict[str, Any]) -> dict[str, Any]:
     """What a recorded job was submitted with; ``{}`` if the record cannot be read."""
@@ -26,6 +28,6 @@ def task_count(params: dict[str, Any]) -> int:
 def task_names(params: dict[str, Any]) -> list[str]:
     """The model each task trains, in the order of the tasks; ``task 3`` where no name was recorded."""
     key = "members" if params.get("mode") == "continue" else "member_names"
-    names = [name.strip() for name in str(params.get(key) or "").split(",") if name.strip()]
+    names = comma_list(params.get(key))
     count = task_count(params)
     return [*names[:count], *(f"task {i}" for i in range(len(names), count))]

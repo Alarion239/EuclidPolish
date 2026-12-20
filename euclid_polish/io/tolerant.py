@@ -51,6 +51,11 @@ def truthy(value: Any) -> bool:
     return bool(value)
 
 
+def comma_list(text: Any) -> list[str]:
+    """The entries of a text separated by commas, without white space and empty entries."""
+    return [entry.strip() for entry in str(text or "").split(",") if entry.strip()]
+
+
 def read_json(path: str | os.PathLike[str]) -> dict[str, Any] | None:
     """The object in a JSON file, ``None`` when the file does not hold one."""
     try:
@@ -61,4 +66,4 @@ def read_json(path: str | os.PathLike[str]) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
-__all__ = ["as_flag", "as_int", "finite", "finite_list", "read_json", "truthy"]
+__all__ = ["as_flag", "as_int", "comma_list", "finite", "finite_list", "read_json", "truthy"]

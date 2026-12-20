@@ -7,6 +7,7 @@ import math
 import shlex
 from typing import Any, ClassVar
 
+from euclid_polish.io.tolerant import comma_list
 from euclid_polish.web.helpers import population_calibration
 from euclid_polish.web.steps import populations
 from euclid_polish.web.steps.base import FASRCPipelineStep
@@ -131,8 +132,7 @@ class SyntheticGenerateStep(FASRCPipelineStep):
 def _what_to_rebuild(params: dict[str, Any], extra: list[str]) -> list[str]:
     """``--force`` makes everything again and ``--regenerate-splits`` only the named splits; without either,
     a run continues from what is there. The splits can also be among the ``extra`` words."""
-    splits = list(dict.fromkeys(
-        name.strip().lower() for name in str(params.get("regenerate_splits", "")).split(",") if name.strip()))
+    splits = list(dict.fromkeys(name.lower() for name in comma_list(params.get("regenerate_splits"))))
     unknown = [name for name in splits if name not in _SPLITS]
     if unknown:
         raise ValueError("invalid regeneration split(s): " + ", ".join(unknown))
