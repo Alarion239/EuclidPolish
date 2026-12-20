@@ -596,9 +596,9 @@ def test_figure_jobs_are_only_those_of_the_tests_that_ran(tmp_path):
 
 def test_another_records_dir_moves_the_records_and_their_fingerprint(tmp_path, monkeypatch):
     bc = common
-    monkeypatch.setattr(bc.ev, "universal_score_identity", lambda: {"records_fp": "mirror", "indices": [0]})
-    monkeypatch.setattr(bc.ev, "_sky_records_local_dir", lambda: "/mirror")
-    monkeypatch.setattr(bc.ev, "_eval_records_fingerprint", lambda d, subset: f"{subset}:{d}")
+    monkeypatch.setattr(bc.score_store, "score_identity", lambda: {"records_fp": "mirror", "indices": [0]})
+    monkeypatch.setattr(bc.fasrc_cache, "records_local_dir", lambda: "/mirror")
+    monkeypatch.setattr(bc.score_store, "test_records_fingerprint", lambda d: f"test:{d}")
     assert bc.records_dir() == "/mirror" and bc.score_identity()["records_fp"] == "mirror"
     with pytest.raises(ValueError):
         bc.use_records_dir(str(tmp_path / "missing"))
