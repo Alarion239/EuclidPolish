@@ -218,16 +218,45 @@ def scan_cutouts(
     return positions, corrupted
 
 
+#: A position farther than this from all tile centers is not covered; tiles are about 0.5 degrees wide.
+_MAX_TILE_SEPARATION_DEG = 0.5
+
+
+def _nearest_tiles(
+    ra: list[float], dec: list[float], config: DownloadConfig,
+    relogin: Callable[[], bool] | None = None,
+) -> list[tuple[dict[str, Any], float]]:
+    """The tile of the band with the nearest center for every position, and its distance in degrees.
+
+    One query asks for all tiles of the band. The list is empty when the archive has none. An
+    :class:`ArchiveError` is raised when the query fails.
+    """
+    where = [f"instrument_name = '{config.instrument}'"]
+    if config.filter_name:
+        where.append(f"filter_name = '{config.filter_name}'")
+    mosaics, error = query_mosaic_tiles(
+        "SELECT file_path, file_name, tile_index, ra, dec "
+        "FROM sedm.mosaic_product "
+        f"WHERE {' AND '.join(where)}", relogin=relogin)
+    if mosaics is None:
+        raise ArchiveError(f"mosaic lookup failed: {error}")
+    if len(mosaics) == 0:
+        return []
+    centers = SkyCoord(ra=np.asarray(mosaics["ra"]) * u.degree, dec=np.asarray(mosaics["dec"]) * u.degree,
+                       frame="icrs")
+    positions = SkyCoord(ra=np.asarray(ra) * u.degree, dec=np.asarray(dec) * u.degree, frame="icrs")
+    nearest, separation, _ = positions.match_to_catalog_sky(centers)
+    rows = (mosaics[int(index)] for index in nearest)
+    return [({"file_path": f"{row['file_path']}/{row['file_name']}",
+              "tile_index": int(np.asarray(row["tile_index"]).item())}, float(distance))
+            for row, distance in zip(rows, separation.to_value(u.degree), strict=True)]
+
+
 def resolve_mosaics(
     objects: list[Any], config: DownloadConfig, *,
     relogin: Callable[[], bool] | None = None,
 ) -> dict[int, dict[str, Any]]:
-    """Map every object to its mosaic tile in a single ADQL query.
-
-    Pulls the full mosaic catalogue from ``sedm.mosaic_product`` once
-    (filtered by instrument + optional filter), then matches each object to its
-    nearest tile centre (tiles are ~0.5° wide, so the nearest centre is the
-    containing tile within tile-overlap noise).
+    """Map every object to the mosaic tile that contains it, in a single ADQL query.
 
     Returns ``{id: {'file_path': '<path>/<name>', 'tile_index': int}}``; objects
     not covered by any tile are absent.
@@ -240,80 +269,49 @@ def resolve_mosaics(
     """
     if not objects:
         return {}
-
-    where_parts = [f"instrument_name = '{config.instrument}'"]
-    if config.filter_name:
-        where_parts.append(f"filter_name = '{config.filter_name}'")
-    query = (
-        "SELECT file_path, file_name, tile_index, ra, dec "
-        "FROM sedm.mosaic_product "
-        f"WHERE {' AND '.join(where_parts)}"
-    )
-    mosaics, err = query_mosaic_tiles(query, relogin=relogin)
-    if mosaics is None:
-        raise ArchiveError(f"mosaic lookup failed: {err}")
-    if len(mosaics) == 0:
+    nearest = _nearest_tiles([o.ra for o in objects], [o.dec for o in objects], config, relogin)
+    if not nearest:
         print(f"  Mosaic lookup returned 0 tiles for "
               f"instrument={config.instrument} "
               f"filter={config.filter_name or '-'}")
         return {}
+    return {obj.id: tile for obj, (tile, distance) in zip(objects, nearest, strict=True)
+            if obj.id is not None and distance <= _MAX_TILE_SEPARATION_DEG}
 
-    mosaic_coords = SkyCoord(
-        ra=np.asarray(mosaics['ra']) * u.degree,
-        dec=np.asarray(mosaics['dec']) * u.degree,
-        frame='icrs',
-    )
-    obj_coords = SkyCoord(
-        ra=np.asarray([o.ra for o in objects]) * u.degree,
-        dec=np.asarray([o.dec for o in objects]) * u.degree,
-        frame='icrs',
-    )
 
-    idx, sep, _ = obj_coords.match_to_catalog_sky(mosaic_coords)
-
-    max_sep = 0.5 * u.degree  # tile half-diagonal-ish; loose upper bound
-    out: dict[int, dict[str, Any]] = {}
-    for i, obj in enumerate(objects):
-        if sep[i] > max_sep:
-            continue
-        if obj.id is None:
-            continue
-        m = mosaics[int(idx[i])]
-        out[obj.id] = {
-            'file_path': f"{m['file_path']}/{m['file_name']}",
-            'tile_index': int(np.asarray(m['tile_index']).item()),
-        }
-    return out
+def _download(ra: float, dec: float, config: DownloadConfig, cutout_radius_arcmin: float, output_file: str,
+              mosaic: dict[str, Any]) -> None:
+    """Write the cutout of one tile to ``output_file``; an :class:`ArchiveError` says why there is none."""
+    try:
+        archives.euclid().get_cutout(
+            file_path=mosaic["file_path"],
+            instrument=config.instrument,
+            id=mosaic["tile_index"],
+            coordinate=SkyCoord(ra=ra, dec=dec, unit=(u.degree, u.degree), frame="icrs"),
+            radius=cutout_radius_arcmin * u.arcmin,
+            output_file=output_file,
+        )
+    except Exception as e:
+        raise ArchiveError(f"{type(e).__name__}: {e}") from e
+    if not (os.path.exists(output_file) and os.path.getsize(output_file) > 0):
+        raise ArchiveError("the downloaded file is empty")
 
 
 def download_one_cutout(
     ra: float, dec: float, config: DownloadConfig,
     cutout_radius_arcmin: float, output_file: str, mosaic: dict[str, Any],
 ) -> bool:
-    """Download a single cutout at ``(ra, dec)`` using a pre-resolved tile.
+    """Download the cutout at ``(ra, dec)`` from a tile of :func:`resolve_mosaics`.
 
-    Returns True iff ``get_cutout`` produced a non-empty file.
+    Returns whether there is a cutout; the reason of a failure is printed.
     """
-    coord = SkyCoord(ra=ra, dec=dec, unit=(u.degree, u.degree), frame='icrs')
     try:
-        archives.euclid().get_cutout(
-            file_path=mosaic['file_path'],
-            instrument=config.instrument,
-            id=mosaic['tile_index'],
-            coordinate=coord,
-            radius=cutout_radius_arcmin * u.arcmin,
-            output_file=output_file,
-        )
-    except Exception as e:
-        tqdm.write(f"  get_cutout failed for ({ra:.4f}, {dec:.4f}): "
-                   f"{type(e).__name__}: {e}")
+        _download(ra, dec, config, cutout_radius_arcmin, output_file, mosaic)
+    except ArchiveError as error:
+        tqdm.write(f"  get_cutout failed for ({ra:.4f}, {dec:.4f}): {error}")
         return False
-    return os.path.exists(output_file) and os.path.getsize(output_file) > 0
+    return True
 
-
-# ---------------------------------------------------------------------------
-# Ad-hoc single-position cutout helper (used by the inference UI)
-# ---------------------------------------------------------------------------
 
 def fetch_cutout_at(
     ra: float,
@@ -356,50 +354,18 @@ def fetch_cutout_at(
     arcsec_side = cfg.cutout_size * cfg.pixel_scale_arcsec
     cutout_radius_arcmin = (arcsec_side / 2.0) / 60.0
 
-    where = [f"instrument_name = '{cfg.instrument}'"]
-    if cfg.filter_name:
-        where.append(f"filter_name = '{cfg.filter_name}'")
-    query = (
-        "SELECT file_path, file_name, tile_index, ra, dec "
-        "FROM sedm.mosaic_product "
-        f"WHERE {' AND '.join(where)}"
-    )
-    mosaics, err = query_mosaic_tiles(query)
-    if mosaics is None:
-        return False, f"mosaic lookup failed: {err}"
-    if len(mosaics) == 0:
-        return False, "no mosaic tiles matched the band query"
-
-    star_coord = SkyCoord(ra=ra * u.degree, dec=dec * u.degree, frame="icrs")
-    tile_coords = SkyCoord(
-        ra=np.asarray(mosaics["ra"]) * u.degree,
-        dec=np.asarray(mosaics["dec"]) * u.degree,
-        frame="icrs",
-    )
-    idx, sep, _ = star_coord.match_to_catalog_sky(tile_coords)
-    separation_deg = float(
-        np.asarray(sep.to_value(u.degree)).reshape(-1)[0]
-    )
-    if separation_deg > 0.5:
-        return False, (
-            f"closest {band_name} tile is {separation_deg:.2f}° away "
-            f"— position likely outside Euclid Q1 coverage"
-        )
-
-    m = mosaics[int(idx)]
-    file_path = f"{m['file_path']}/{m['file_name']}"
     try:
-        archives.euclid().get_cutout(
-            file_path=file_path,
-            instrument=cfg.instrument,
-            id=int(np.asarray(m["tile_index"]).item()),
-            coordinate=star_coord,
-            radius=cutout_radius_arcmin * u.arcmin,
-            output_file=output_file,
-        )
-    except Exception as e:
-        return False, f"get_cutout failed: {type(e).__name__}: {e}"
-
-    if not (os.path.exists(output_file) and os.path.getsize(output_file) > 0):
-        return False, "downloaded file is empty"
+        nearest = _nearest_tiles([ra], [dec], cfg)
+    except ArchiveError as error:
+        return False, str(error)
+    if not nearest:
+        return False, "no mosaic tiles matched the band query"
+    tile, distance = nearest[0]
+    if distance > _MAX_TILE_SEPARATION_DEG:
+        return False, (f"closest {band_name} tile is {distance:.2f}° away "
+                       f"— position likely outside Euclid Q1 coverage")
+    try:
+        _download(ra, dec, cfg, cutout_radius_arcmin, output_file, tile)
+    except ArchiveError as error:
+        return False, f"get_cutout failed: {error}"
     return True, None
