@@ -74,8 +74,10 @@ recipe.network.num_res_blocks                          # 8
 - `polish()` and `euclid_polish()` are the [two models](#the-two-models) at full size. They need a GPU, and
   `euclid_polish()` needs crops of at least 128 HR pixels.
 - `production()` is the recipe of this group's Euclid network ([production training](production_training.md)):
-  `euclid_polish()` with its data options. It trains for hours on a GPU and needs the calibrated scenes.
-- `TrainingRecipe()` has the defaults of the table below, a short run of POLISH.
+  `euclid_polish()` with its data options and the 900,000 steps of member_279. It trains for hours on a GPU
+  and needs the calibrated scenes.
+- `TrainingRecipe()` has the defaults of the table below: POLISH for 1,000,000 steps of 4 crops, as long as
+  the lab's latest runs.
 - `recipe.to_dict()` and `TrainingRecipe.from_dict()` store a recipe as JSON.
 
 ### All settings

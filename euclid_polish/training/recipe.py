@@ -109,7 +109,8 @@ class TrainingRecipe:
 
     There are two models: :meth:`polish` gives the settings of POLISH and :meth:`euclid_polish` those of
     EuclidPOLISH. Use :meth:`small` for a first run on a laptop, and :meth:`production` for the exact settings
-    behind the lab's model. The defaults are those of ``scripts/train_ensemble.py``, a short run of POLISH.
+    behind the lab's model. The defaults are those of ``scripts/train_ensemble.py``: POLISH for the steps and
+    batch size of the lab's latest runs.
 
     Parameters
     ----------

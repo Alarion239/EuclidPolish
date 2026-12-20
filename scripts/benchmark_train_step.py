@@ -755,7 +755,7 @@ def _parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--fields-json", default=None,
                    help="precision mode: {'indices': [...], 'target_psf_fwhm_arcsec': x}")
     p.add_argument("--grad-batches", type=int, default=16)
-    p.add_argument("--grad-batch-size", type=int, default=4)
+    p.add_argument("--grad-batch-size", type=int, default=Config.DEFAULT_BATCH_SIZE)
     p.add_argument("--sr-dir", default=None, help="precision mode: where the SR outputs go")
     p.add_argument("--inputs", nargs="*", default=[], help="compare mode: precision-mode .npz files")
     p.add_argument("--out", default=None, help="results path (JSON; .npz in precision mode)")
