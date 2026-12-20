@@ -3,12 +3,32 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 from scipy.special import ndtr
 
+from euclid_polish.population.joint_galaxy.euclid_response import vis_magnitude
 from euclid_polish.population.joint_galaxy.results import EuclidResponseFit
+
+#: The two activity classes, split at :data:`QUENCHED_BELOW_LOGSSFR`.
+ACTIVITIES = ("quenched", "star_forming")
+QUENCHED_BELOW_LOGSSFR = -11.0
+#: Rates above this are failures of the physical fits, not galaxies.
+PATHOLOGICAL_LOGSSFR = -8.2
+
+CONDITIONAL_Z_EDGES = np.asarray([0.05, 0.3, 0.6, 1.0, 1.5, 2.0, 3.0, 4.0, 5.5])
+CONDITIONAL_MAG_EDGES = np.asarray([18.0, 20.0, 22.0, 23.0, 24.0, 24.5, 26.0, 28.0, 30.0])
+
+#: PHZ gives way to COSMOS linearly between these VIS magnitudes.
+BLEND_START_MAG = 24.0
+BLEND_END_MAG = 24.5
+BLEND_WIDTH_MAG = 0.5
+
+#: The sampler check passes when no marginal is off by more than this.
+MAXIMUM_SAMPLING_ERROR = 0.02
 
 
 def _effective_weight(weight: np.ndarray) -> float:
@@ -28,169 +48,279 @@ def _weighted_location_scale(
     return mean, max(math.sqrt(max(variance, 0.0)), 0.05)
 
 
+@dataclass(frozen=True)
+class PhysicalSample:
+    """Galaxies with a mass, a specific star-formation rate and a weight, one array element each."""
+
+    magnitude: np.ndarray
+    redshift: np.ndarray
+    mass: np.ndarray
+    ssfr: np.ndarray
+    weight: np.ndarray
+
+    @property
+    def rows(self) -> int:
+        return int(self.magnitude.size)
+
+    def followed_by(self, other: PhysicalSample) -> PhysicalSample:
+        return PhysicalSample(
+            magnitude=np.concatenate([self.magnitude, other.magnitude]),
+            redshift=np.concatenate([self.redshift, other.redshift]),
+            mass=np.concatenate([self.mass, other.mass]),
+            ssfr=np.concatenate([self.ssfr, other.ssfr]),
+            weight=np.concatenate([self.weight, other.weight]),
+        )
+
+
+def _ordered_percentiles(phz: Mapping[str, np.ndarray | int], name: str) -> np.ndarray:
+    """Rows whose 16th percentile, median and 84th percentile are finite and in order."""
+    low, median, high = (
+        np.asarray(phz[key], dtype=np.float64) for key in (f"{name}_p16", name, f"{name}_p84")
+    )
+    return (
+        np.isfinite(low) & np.isfinite(median) & np.isfinite(high)
+        & (low <= median) & (median <= high)
+    )
+
+
+def _phz_sample(phz: Mapping[str, np.ndarray | int]) -> PhysicalSample:
+    """The trusted PHZ galaxies, with a weight that fades out toward :data:`BLEND_END_MAG`."""
+    magnitude = np.asarray(phz["magnitude"], dtype=np.float64)
+    redshift = np.asarray(phz["physical_redshift"], dtype=np.float64)
+    mass = np.asarray(phz["logmass"], dtype=np.float64)
+    ssfr = np.asarray(phz["logsfr"], dtype=np.float64) - mass
+    weight = np.asarray(phz["galaxy_probability"], dtype=np.float64)
+    blend = np.clip((BLEND_END_MAG - magnitude) / BLEND_WIDTH_MAG, 0.0, 1.0)
+    valid = (
+        np.isfinite(magnitude) & np.isfinite(redshift)
+        & _ordered_percentiles(phz, "logmass")
+        & _ordered_percentiles(phz, "logsfr")
+        & _ordered_percentiles(phz, "sfhage")
+        & np.isfinite(weight) & (weight >= 0.0) & (weight <= 1.0)
+        & (np.asarray(phz["physical_flags"], dtype=np.float64) == 0.0)
+        & (np.asarray(phz["quality_flag"], dtype=np.float64) == 0.0)
+        & (ssfr < PATHOLOGICAL_LOGSSFR) & (magnitude < BLEND_END_MAG)
+    )
+    return PhysicalSample(
+        magnitude[valid], redshift[valid], mass[valid], ssfr[valid], weight[valid] * blend[valid],
+    )
+
+
+def _cosmos_sample(cosmos: Mapping[str, np.ndarray], response: EuclidResponseFit) -> PhysicalSample:
+    """The COSMOS galaxies at their expected VIS magnitude, weighted up past :data:`BLEND_START_MAG`."""
+    magnitude = vis_magnitude(
+        np.asarray(cosmos["magnitude"], dtype=np.float64),
+        slope=response.magnitude_slope, offset=response.vis_minus_f814w_mag,
+    )
+    redshift = np.asarray(cosmos["redshift"], dtype=np.float64)
+    mass = np.asarray(cosmos["logmass"], dtype=np.float64)
+    ssfr = np.asarray(cosmos["logssfr"], dtype=np.float64)
+    blend = np.clip((magnitude - BLEND_START_MAG) / BLEND_WIDTH_MAG, 0.0, 1.0)
+    valid = (
+        np.isfinite(magnitude) & np.isfinite(redshift)
+        & np.isfinite(mass) & np.isfinite(ssfr)
+        & (ssfr < PATHOLOGICAL_LOGSSFR) & (blend > 0.0)
+    )
+    return PhysicalSample(
+        magnitude[valid], redshift[valid], mass[valid], ssfr[valid], blend[valid],
+    )
+
+
+@dataclass(frozen=True)
+class _Pool:
+    """The galaxies that describe one redshift-magnitude cell: its own and, if few, its neighbors'."""
+
+    all: np.ndarray
+    by_activity: dict[str, np.ndarray]
+    radius: int
+    enough: bool
+
+
+class _CellPools:
+    """Find the smallest neighborhood of a cell in which both activity classes are well sampled."""
+
+    def __init__(self, sample: PhysicalSample, minimum_effective_weight: float) -> None:
+        self.shape = (CONDITIONAL_Z_EDGES.size - 1, CONDITIONAL_MAG_EDGES.size - 1)
+        self.minimum_effective_weight = minimum_effective_weight
+        self.weight = sample.weight
+        quenched = sample.ssfr < QUENCHED_BELOW_LOGSSFR
+        self.members = {"quenched": quenched, "star_forming": ~quenched}
+        self._z_bin = np.searchsorted(CONDITIONAL_Z_EDGES, sample.redshift, side="right") - 1
+        self._magnitude_bin = (
+            np.searchsorted(CONDITIONAL_MAG_EDGES, sample.magnitude, side="right") - 1
+        )
+
+    def pool(self, z_index: int, magnitude_index: int) -> _Pool:
+        widest = max(self.shape)
+        for radius in range(widest + 1):
+            near = (
+                (np.abs(self._z_bin - z_index) <= radius)
+                & (np.abs(self._magnitude_bin - magnitude_index) <= radius)
+                & (self._z_bin >= 0) & (self._magnitude_bin >= 0)
+            )
+            by_activity = {label: near & self.members[label] for label in ACTIVITIES}
+            if all(
+                _effective_weight(self.weight[selected]) >= self.minimum_effective_weight
+                for selected in by_activity.values()
+            ):
+                return _Pool(near, by_activity, radius, enough=True)
+        everything = np.ones(self.weight.shape, dtype=bool)
+        return _Pool(everything, dict(self.members), widest, enough=False)
+
+
+def _class_statistics(sample: PhysicalSample, selected: np.ndarray) -> dict[str, float]:
+    weight = sample.weight[selected]
+    mass_mean, mass_sigma = _weighted_location_scale(sample.mass[selected], weight)
+    ssfr_mean, ssfr_sigma = _weighted_location_scale(sample.ssfr[selected], weight)
+    return {
+        "mass_mean": mass_mean, "mass_sigma": mass_sigma,
+        "ssfr_mean": ssfr_mean, "ssfr_sigma": ssfr_sigma,
+        "effective_weight": _effective_weight(weight),
+    }
+
+
+def _class_payload(
+    sample: PhysicalSample, label: str, members: np.ndarray, pools: list[list[_Pool]],
+) -> dict[str, Any]:
+    """Statistics of one activity class: of the whole sample, then per redshift and magnitude cell."""
+    mass_mean, mass_sigma = _weighted_location_scale(sample.mass[members], sample.weight[members])
+    cells = [[_class_statistics(sample, pool.by_activity[label]) for pool in row] for row in pools]
+    return {
+        "global_mass_mean": mass_mean,
+        "global_mass_sigma": mass_sigma,
+        "global_effective_weight": _effective_weight(sample.weight[members]),
+        **{key: [[cell[key] for cell in row] for row in cells] for key in cells[0][0]},
+    }
+
+
+def _quenched_fraction(weight: np.ndarray, pool: _Pool) -> float:
+    total = float(np.sum(weight[pool.all]))
+    if total <= 0.0:
+        return 0.5
+    return float(np.sum(weight[pool.by_activity["quenched"]])) / total
+
+
 def fit_physical_conditionals(
     cosmos: dict[str, np.ndarray], phz: dict[str, np.ndarray | int],
     response: EuclidResponseFit,
     *, minimum_effective_weight: float = 64.0,
 ) -> dict[str, Any]:
     """Fit compact mass/activity conditionals, blending PHZ into COSMOS."""
-    z_edges = np.asarray([0.05, 0.3, 0.6, 1.0, 1.5, 2.0, 3.0, 4.0, 5.5])
-    magnitude_edges = np.asarray([18.0, 20.0, 22.0, 23.0, 24.0, 24.5, 26.0, 28.0, 30.0])
-    phz_magnitude = np.asarray(phz["magnitude"], dtype=np.float64)
-    phz_redshift = np.asarray(phz["physical_redshift"], dtype=np.float64)
-    phz_mass = np.asarray(phz["logmass"], dtype=np.float64)
-    phz_ssfr = np.asarray(phz["logsfr"], dtype=np.float64) - phz_mass
-    phz_mass_p16 = np.asarray(phz["logmass_p16"], dtype=np.float64)
-    phz_mass_p84 = np.asarray(phz["logmass_p84"], dtype=np.float64)
-    phz_sfr_p16 = np.asarray(phz["logsfr_p16"], dtype=np.float64)
-    phz_sfr_p84 = np.asarray(phz["logsfr_p84"], dtype=np.float64)
-    phz_age = np.asarray(phz["sfhage"], dtype=np.float64)
-    phz_age_p16 = np.asarray(phz["sfhage_p16"], dtype=np.float64)
-    phz_age_p84 = np.asarray(phz["sfhage_p84"], dtype=np.float64)
-    phz_weight = np.asarray(phz["galaxy_probability"], dtype=np.float64)
-    phz_flags = np.asarray(phz["physical_flags"], dtype=np.float64)
-    phz_quality = np.asarray(phz["quality_flag"], dtype=np.float64)
-    phz_blend = np.clip((24.5 - phz_magnitude) / 0.5, 0.0, 1.0)
-    phz_valid = (
-        np.isfinite(phz_magnitude) & np.isfinite(phz_redshift)
-        & np.isfinite(phz_mass) & np.isfinite(phz_ssfr)
-        & np.isfinite(phz_mass_p16) & np.isfinite(phz_mass_p84)
-        & np.isfinite(phz_sfr_p16) & np.isfinite(phz_sfr_p84)
-        & np.isfinite(phz_age) & np.isfinite(phz_age_p16)
-        & np.isfinite(phz_age_p84)
-        & (phz_mass_p16 <= phz_mass) & (phz_mass <= phz_mass_p84)
-        & (phz_sfr_p16 <= np.asarray(phz["logsfr"], dtype=np.float64))
-        & (np.asarray(phz["logsfr"], dtype=np.float64) <= phz_sfr_p84)
-        & (phz_age_p16 <= phz_age) & (phz_age <= phz_age_p84)
-        & np.isfinite(phz_weight) & (phz_weight >= 0.0) & (phz_weight <= 1.0)
-        & (phz_flags == 0.0) & (phz_quality == 0.0)
-        & (phz_ssfr < -8.2) & (phz_magnitude < 24.5)
-    )
-    pivot = 24.0
-    cosmos_magnitude = (
-        pivot
-        + response.magnitude_slope
-        * (np.asarray(cosmos["magnitude"], dtype=np.float64) - pivot)
-        + response.vis_minus_f814w_mag
-    )
-    cosmos_redshift = np.asarray(cosmos["redshift"], dtype=np.float64)
-    cosmos_mass = np.asarray(cosmos["logmass"], dtype=np.float64)
-    cosmos_ssfr = np.asarray(cosmos["logssfr"], dtype=np.float64)
-    cosmos_blend = np.clip((cosmos_magnitude - 24.0) / 0.5, 0.0, 1.0)
-    cosmos_valid = (
-        np.isfinite(cosmos_magnitude) & np.isfinite(cosmos_redshift)
-        & np.isfinite(cosmos_mass) & np.isfinite(cosmos_ssfr)
-        & (cosmos_ssfr < -8.2) & (cosmos_blend > 0.0)
-    )
-    magnitude = np.concatenate([
-        phz_magnitude[phz_valid], cosmos_magnitude[cosmos_valid],
-    ])
-    redshift = np.concatenate([
-        phz_redshift[phz_valid], cosmos_redshift[cosmos_valid],
-    ])
-    mass = np.concatenate([phz_mass[phz_valid], cosmos_mass[cosmos_valid]])
-    ssfr = np.concatenate([phz_ssfr[phz_valid], cosmos_ssfr[cosmos_valid]])
-    weight = np.concatenate([
-        phz_weight[phz_valid] * phz_blend[phz_valid],
-        cosmos_blend[cosmos_valid],
-    ])
-    activity = np.where(ssfr < -11.0, "quenched", "star_forming")
-    z_bin = np.searchsorted(z_edges, redshift, side="right") - 1
-    magnitude_bin = np.searchsorted(magnitude_edges, magnitude, side="right") - 1
-    shape = (z_edges.size - 1, magnitude_edges.size - 1)
-    quenched_fraction = np.zeros(shape, dtype=np.float64)
-    pooled_radius = np.zeros(shape, dtype=np.int64)
-    class_payload: dict[str, dict[str, Any]] = {}
-    class_stats: dict[str, dict[str, np.ndarray]] = {}
-    all_cells_valid = True
-    for label in ("quenched", "star_forming"):
-        global_selected = activity == label
-        global_effective = _effective_weight(weight[global_selected])
-        if global_effective < minimum_effective_weight:
-            all_cells_valid = False
-        global_mass_mean, global_mass_sigma = _weighted_location_scale(
-            mass[global_selected], weight[global_selected],
-        )
-        class_payload[label] = {
-            "global_mass_mean": global_mass_mean,
-            "global_mass_sigma": global_mass_sigma,
-            "global_effective_weight": global_effective,
-        }
-        class_stats[label] = {
-            key: np.full(shape, np.nan, dtype=np.float64)
-            for key in (
-                "mass_mean", "mass_sigma", "ssfr_mean", "ssfr_sigma",
-                "effective_weight",
-            )
-        }
-    for zi in range(shape[0]):
-        for mi in range(shape[1]):
-            selected_by_class: dict[str, np.ndarray] = {}
-            selected_all = np.zeros(magnitude.shape, dtype=bool)
-            selected_radius = max(shape)
-            for radius in range(max(shape) + 1):
-                local = (
-                    (np.abs(z_bin - zi) <= radius)
-                    & (np.abs(magnitude_bin - mi) <= radius)
-                    & (z_bin >= 0) & (magnitude_bin >= 0)
-                )
-                candidate = {
-                    label: local & (activity == label)
-                    for label in ("quenched", "star_forming")
-                }
-                if all(
-                    _effective_weight(weight[mask]) >= minimum_effective_weight
-                    for mask in candidate.values()
-                ):
-                    selected_by_class = candidate
-                    selected_all = local
-                    selected_radius = radius
-                    break
-            if not selected_by_class:
-                all_cells_valid = False
-                selected_by_class = {
-                    label: activity == label
-                    for label in ("quenched", "star_forming")
-                }
-                selected_all = np.ones(magnitude.shape, dtype=bool)
-            pooled_radius[zi, mi] = selected_radius
-            total_weight = float(np.sum(weight[selected_all]))
-            quenched_fraction[zi, mi] = (
-                float(np.sum(weight[selected_by_class["quenched"]]))
-                / total_weight if total_weight > 0.0 else 0.5
-            )
-            for label, selected in selected_by_class.items():
-                mass_mean, mass_sigma = _weighted_location_scale(
-                    mass[selected], weight[selected],
-                )
-                ssfr_mean, ssfr_sigma = _weighted_location_scale(
-                    ssfr[selected], weight[selected],
-                )
-                class_stats[label]["mass_mean"][zi, mi] = mass_mean
-                class_stats[label]["mass_sigma"][zi, mi] = mass_sigma
-                class_stats[label]["ssfr_mean"][zi, mi] = ssfr_mean
-                class_stats[label]["ssfr_sigma"][zi, mi] = ssfr_sigma
-                class_stats[label]["effective_weight"][zi, mi] = (
-                    _effective_weight(weight[selected])
-                )
-    for label in class_payload:
-        class_payload[label].update({
-            key: value.tolist() for key, value in class_stats[label].items()
-        })
+    trusted, deep = _phz_sample(phz), _cosmos_sample(cosmos, response)
+    sample = trusted.followed_by(deep)
+    cells = _CellPools(sample, minimum_effective_weight)
+    z_cells, magnitude_cells = cells.shape
+    pools = [[cells.pool(zi, mi) for mi in range(magnitude_cells)] for zi in range(z_cells)]
+    classes = {
+        label: _class_payload(sample, label, cells.members[label], pools) for label in ACTIVITIES
+    }
     return {
         "version": 1,
-        "z_edges": z_edges.tolist(),
-        "vis_magnitude_edges": magnitude_edges.tolist(),
-        "activity_threshold_logssfr": -11.0,
-        "pathological_upper_logssfr": -8.2,
+        "z_edges": CONDITIONAL_Z_EDGES.tolist(),
+        "vis_magnitude_edges": CONDITIONAL_MAG_EDGES.tolist(),
+        "activity_threshold_logssfr": QUENCHED_BELOW_LOGSSFR,
+        "pathological_upper_logssfr": PATHOLOGICAL_LOGSSFR,
         "minimum_effective_weight": minimum_effective_weight,
-        "phz_rows": int(np.sum(phz_valid)),
-        "cosmos_rows": int(np.sum(cosmos_valid)),
-        "quenched_fraction": quenched_fraction.tolist(),
-        "pooled_radius": pooled_radius.tolist(),
-        "classes": class_payload,
-        "all_cells_valid": all_cells_valid,
+        "phz_rows": trusted.rows,
+        "cosmos_rows": deep.rows,
+        "quenched_fraction": [[_quenched_fraction(sample.weight, pool) for pool in row] for row in pools],
+        "pooled_radius": [[pool.radius for pool in row] for row in pools],
+        "classes": classes,
+        "all_cells_valid": (
+            all(pool.enough for row in pools for pool in row)
+            and all(payload["global_effective_weight"] >= minimum_effective_weight
+                    for payload in classes.values())
+        ),
     }
+
+
+@dataclass(frozen=True)
+class _ConditionalLookup:
+    """The fitted conditionals at the cells of the finer draw cube."""
+
+    quenched_fraction: np.ndarray
+    mass_mean: dict[str, np.ndarray]
+    mass_sigma: dict[str, np.ndarray]
+
+    @classmethod
+    def at(cls, conditionals: Mapping[str, Any], draw: Mapping[str, np.ndarray]) -> _ConditionalLookup:
+        cell = np.ix_(
+            _nearest_bin(conditionals["z_edges"], draw["z_edges"]),
+            _nearest_bin(conditionals["vis_magnitude_edges"], draw["vis_magnitude_edges"]),
+        )
+        classes = conditionals["classes"]
+        return cls(
+            quenched_fraction=np.asarray(conditionals["quenched_fraction"], dtype=np.float64)[cell],
+            mass_mean={label: np.asarray(classes[label]["mass_mean"])[cell] for label in ACTIVITIES},
+            mass_sigma={label: np.asarray(classes[label]["mass_sigma"])[cell] for label in ACTIVITIES},
+        )
+
+
+def _nearest_bin(coarse_edges: np.ndarray, fine_edges: np.ndarray) -> np.ndarray:
+    """The coarse bin that holds the center of each fine bin, or the closest one outside the range."""
+    edges = np.asarray(coarse_edges, dtype=np.float64)
+    centers = 0.5 * (np.asarray(fine_edges[:-1]) + np.asarray(fine_edges[1:]))
+    return np.clip(np.searchsorted(edges, centers, side="right") - 1, 0, edges.size - 2)
+
+
+@dataclass(frozen=True)
+class _Marginals:
+    """What the check compares between the analytical model and the sampler."""
+
+    quenched_fraction: float
+    mean_logmass: float
+    redshift: np.ndarray
+    mass: np.ndarray
+
+
+_CHECK_MASS_EDGES = np.linspace(6.0, 13.0, 29)
+
+
+def _expected_marginals(density: np.ndarray, lookup: _ConditionalLookup) -> _Marginals:
+    total = float(np.sum(density))
+    quenched_fraction = 0.0
+    mean_logmass = 0.0
+    mass_probability = np.zeros(_CHECK_MASS_EDGES.size - 1, dtype=np.float64)
+    for cell in np.ndindex(density.shape):
+        cell_weight = float(density[cell]) / total
+        quenched = float(lookup.quenched_fraction[cell])
+        quenched_fraction += cell_weight * quenched
+        mean_logmass += cell_weight * (
+            quenched * float(lookup.mass_mean["quenched"][cell])
+            + (1.0 - quenched) * float(lookup.mass_mean["star_forming"][cell])
+        )
+        for label, class_probability in (("quenched", quenched), ("star_forming", 1.0 - quenched)):
+            mean = float(lookup.mass_mean[label][cell])
+            sigma = max(float(lookup.mass_sigma[label][cell]), 1e-6)
+            mass_probability += (
+                cell_weight * class_probability
+                * np.diff(ndtr((_CHECK_MASS_EDGES - mean) / sigma))
+            )
+    return _Marginals(
+        quenched_fraction, mean_logmass, np.sum(density, axis=1) / total, mass_probability,
+    )
+
+
+def _sampled_marginals(
+    density: np.ndarray, lookup: _ConditionalLookup, *, samples: int, seed: int,
+) -> _Marginals:
+    rng = np.random.default_rng(seed)
+    probability = density.ravel() / float(np.sum(density))
+    flat = rng.choice(probability.size, size=samples, p=probability)
+    cell = np.unravel_index(flat, density.shape)
+    is_quenched = rng.random(samples) < lookup.quenched_fraction[cell]
+    mass = np.empty(samples, dtype=np.float64)
+    for label, members in (("quenched", is_quenched), ("star_forming", ~is_quenched)):
+        mass[members] = rng.normal(
+            lookup.mass_mean[label][cell][members], lookup.mass_sigma[label][cell][members],
+        )
+    redshift_counts = np.bincount(cell[0], minlength=density.shape[0])
+    return _Marginals(
+        quenched_fraction=float(np.mean(is_quenched)),
+        mean_logmass=float(np.mean(mass)),
+        redshift=redshift_counts.astype(np.float64) / samples,
+        mass=np.histogram(mass, bins=_CHECK_MASS_EDGES)[0] / samples,
+    )
 
 
 def validate_physical_conditionals(
@@ -198,110 +328,33 @@ def validate_physical_conditionals(
     conditionals: dict[str, Any], *, samples: int = 20_000, seed: int = 731,
 ) -> dict[str, Any]:
     """Fixed-seed Monte Carlo check of the compact physical sampler."""
-    density = np.asarray(draw["density"], dtype=np.float64)
     factor = np.asarray(correction["factor"], dtype=np.float64)
-    density = density * factor[:, :, None]
-    marginal = np.sum(density, axis=2)
-    fine_z = 0.5 * (
-        np.asarray(draw["z_edges"][:-1]) + np.asarray(draw["z_edges"][1:])
-    )
-    fine_magnitude = 0.5 * (
-        np.asarray(draw["vis_magnitude_edges"][:-1])
-        + np.asarray(draw["vis_magnitude_edges"][1:])
-    )
-    z_edges = np.asarray(conditionals["z_edges"], dtype=np.float64)
-    magnitude_edges = np.asarray(
-        conditionals["vis_magnitude_edges"], dtype=np.float64,
-    )
-    z_lookup = np.clip(
-        np.searchsorted(z_edges, fine_z, side="right") - 1,
-        0, z_edges.size - 2,
-    )
-    magnitude_lookup = np.clip(
-        np.searchsorted(magnitude_edges, fine_magnitude, side="right") - 1,
-        0, magnitude_edges.size - 2,
-    )
-    quenched = np.asarray(conditionals["quenched_fraction"], dtype=np.float64)
-    class_payload = conditionals["classes"]
-    expected_quenched = 0.0
-    expected_mass = 0.0
-    total = float(np.sum(marginal))
-    expected_redshift = np.sum(marginal, axis=1) / total
-    mass_edges = np.linspace(6.0, 13.0, 29)
-    expected_mass_probability = np.zeros(mass_edges.size - 1, dtype=np.float64)
-    for zi in range(marginal.shape[0]):
-        for mi in range(marginal.shape[1]):
-            cell_weight = marginal[zi, mi] / total
-            q = quenched[z_lookup[zi], magnitude_lookup[mi]]
-            expected_quenched += cell_weight * q
-            expected_mass += cell_weight * (
-                q * class_payload["quenched"]["mass_mean"][z_lookup[zi]][magnitude_lookup[mi]]
-                + (1.0 - q)
-                * class_payload["star_forming"]["mass_mean"][z_lookup[zi]][magnitude_lookup[mi]]
-            )
-            for label, class_probability in (
-                ("quenched", q), ("star_forming", 1.0 - q),
-            ):
-                payload = class_payload[label]
-                mean = float(payload["mass_mean"][z_lookup[zi]][magnitude_lookup[mi]])
-                sigma = max(
-                    float(payload["mass_sigma"][z_lookup[zi]][magnitude_lookup[mi]]),
-                    1e-6,
-                )
-                expected_mass_probability += (
-                    cell_weight * class_probability
-                    * np.diff(ndtr((mass_edges - mean) / sigma))
-                )
-    rng = np.random.default_rng(seed)
-    flat_probability = marginal.ravel() / total
-    flat = rng.choice(flat_probability.size, size=samples, p=flat_probability)
-    z_index, magnitude_index = np.unravel_index(flat, marginal.shape)
-    coarse_z = z_lookup[z_index]
-    coarse_magnitude = magnitude_lookup[magnitude_index]
-    q_probability = quenched[coarse_z, coarse_magnitude]
-    is_quenched = rng.random(samples) < q_probability
-    mass_draw = np.empty(samples, dtype=np.float64)
-    for label, class_mask in (
-        ("quenched", is_quenched), ("star_forming", ~is_quenched),
-    ):
-        payload = class_payload[label]
-        mean = np.asarray(payload["mass_mean"])[coarse_z, coarse_magnitude]
-        sigma = np.asarray(payload["mass_sigma"])[coarse_z, coarse_magnitude]
-        mass_draw[class_mask] = rng.normal(mean[class_mask], sigma[class_mask])
-    sampled_redshift = np.bincount(
-        z_index, minlength=marginal.shape[0],
-    ).astype(np.float64) / samples
-    sampled_mass_probability = np.histogram(mass_draw, bins=mass_edges)[0] / samples
-    quenched_error = abs(float(np.mean(is_quenched)) - expected_quenched)
-    mass_error = abs(float(np.mean(mass_draw)) - expected_mass) / max(
-        abs(expected_mass), 1.0,
-    )
-    redshift_marginal_error = float(np.max(np.abs(
-        sampled_redshift - expected_redshift,
-    )))
-    mass_marginal_error = float(np.max(np.abs(
-        sampled_mass_probability - expected_mass_probability,
-    )))
-    maximum_error = max(
-        quenched_error, mass_error, redshift_marginal_error,
-        mass_marginal_error,
-    )
+    density = np.sum(np.asarray(draw["density"], dtype=np.float64) * factor[:, :, None], axis=2)
+    lookup = _ConditionalLookup.at(conditionals, draw)
+    expected = _expected_marginals(density, lookup)
+    sampled = _sampled_marginals(density, lookup, samples=samples, seed=seed)
+    errors = {
+        "quenched_fraction_error": abs(sampled.quenched_fraction - expected.quenched_fraction),
+        "mean_logmass_fractional_error": (
+            abs(sampled.mean_logmass - expected.mean_logmass) / max(abs(expected.mean_logmass), 1.0)
+        ),
+        "redshift_marginal_maximum_error": float(np.max(np.abs(sampled.redshift - expected.redshift))),
+        "mass_marginal_maximum_error": float(np.max(np.abs(sampled.mass - expected.mass))),
+    }
+    maximum_error = max(errors.values())
     return {
         "samples": int(samples),
         "seed": int(seed),
-        "expected_quenched_fraction": expected_quenched,
-        "sampled_quenched_fraction": float(np.mean(is_quenched)),
-        "expected_mean_logmass": expected_mass,
-        "sampled_mean_logmass": float(np.mean(mass_draw)),
-        "quenched_fraction_error": quenched_error,
-        "mean_logmass_fractional_error": mass_error,
-        "redshift_marginal_maximum_error": redshift_marginal_error,
-        "mass_marginal_maximum_error": mass_marginal_error,
-        "redshift_expected_probability": expected_redshift.tolist(),
-        "redshift_sampled_probability": sampled_redshift.tolist(),
-        "mass_edges": mass_edges.tolist(),
-        "mass_expected_probability": expected_mass_probability.tolist(),
-        "mass_sampled_probability": sampled_mass_probability.tolist(),
+        "expected_quenched_fraction": expected.quenched_fraction,
+        "sampled_quenched_fraction": sampled.quenched_fraction,
+        "expected_mean_logmass": expected.mean_logmass,
+        "sampled_mean_logmass": sampled.mean_logmass,
+        **errors,
+        "redshift_expected_probability": expected.redshift.tolist(),
+        "redshift_sampled_probability": sampled.redshift.tolist(),
+        "mass_edges": _CHECK_MASS_EDGES.tolist(),
+        "mass_expected_probability": expected.mass.tolist(),
+        "mass_sampled_probability": sampled.mass.tolist(),
         "maximum_error": maximum_error,
-        "valid": maximum_error <= 0.02,
+        "valid": maximum_error <= MAXIMUM_SAMPLING_ERROR,
     }
