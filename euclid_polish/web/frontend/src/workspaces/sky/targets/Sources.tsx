@@ -43,7 +43,7 @@ function GroupedDialog({ open, onOpenChange, defaultN }: { open: boolean; onOpen
       <div className="res-form">
         <NumberField label="Lens candidates per grade" value={n} onChange={setN} min={1} max={500}
           hint={value != null ? `and ${3 * value} Q1 galaxies` : "1–500"} />
-        <Checkbox checked={synthetic} onChange={setSynthetic}>Also the synthetic stamps (Models › Images)</Checkbox>
+        <Checkbox checked={synthetic} onChange={setSynthetic}>Also the synthetic stamps</Checkbox>
       </div>
     </Dialog>
   );

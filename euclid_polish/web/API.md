@@ -318,7 +318,7 @@ attached fields, see *Model studies* below).
   `sky` records have none. The `sky` collection's tiers are
   `dirty` (LR), `hr`, `bhr`, `clean` ("Clean (starless)", the starless scene
   — its own tier, never HR) and `sr` (listed only once the production SR was
-  generated over the split, Models › Images); each carries a one-sentence
+  generated over the split, Synthetic › Records); each carries a one-sentence
   `hint` (what the tier is: the chip's tooltip; any collection's tier may);
   records are read by position through a
   header-scanned TFRecord offset index (`helpers/sky_records.py`), O(1) per
@@ -1084,7 +1084,7 @@ return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
 | Methods | Path | Gate | Notes |
 |---|---|---|---|
 | GET, POST | `/api/evaluation/angular-power-spectrum` |  | The per-band HR-vs-SR angular power-spectrum PNG: served from its cache (`<eval_results>/angular_power_spectrum.png`), rendered when missing. `POST` re-renders → `{ok, rendered}`; `GET ?fresh=1` re-renders only for a same-origin request (a cross-site one gets the cache, or 404 when nothing is rendered yet — it never renders). 404 `{ok:false, error}` until the validation records and their SR cube exist. Every render also writes the curves to `angular_power_spectrum.json` beside the PNG. |
-| GET | `/api/evaluation/angular-power-spectrum.json` |  | The angular power spectrum as curves (Models › Diagnostics › Recovery draws them): `{subset, n_fields, field_n, pixel_scale, lr_scale, theta_max, band_names, bands{<band>: {psf_fwhm, linear\|asinh: {theta, T, T_lo, T_hi, r, r_lo, r_hi, count}}}}` (θ = 1/2k in arcsec; per-field median and 16–84%; `null` for empty bins). Cache only: 404 in words until a render (`POST /api/evaluation/angular-power-spectrum`) wrote it. |
+| GET | `/api/evaluation/angular-power-spectrum.json` |  | The angular power spectrum as curves: `{subset, n_fields, field_n, pixel_scale, lr_scale, theta_max, band_names, bands{<band>: {psf_fwhm, linear\|asinh: {theta, T, T_lo, T_hi, r, r_lo, r_hi, count}}}}` (θ = 1/2k in arcsec; per-field median and 16–84%; `null` for empty bins). Cache only: 404 in words until a render (`POST /api/evaluation/angular-power-spectrum`) wrote it. |
 | POST | `/api/evaluation/fetch-catalog` |  | Download + normalize the Euclid Q1 strong-lens catalog (Zenodo). |
 | GET | `/api/evaluation/objects/<object_id>` |  | One object's provenance card (`object_id` = `out_subdir`; `?run=` as for runs): the enriched manifest row (below) + `row` (raw), `members` (its `members.json`: `member_labels`, `combiner_kind`, `combiner_fingerprint`), `current` (the model an evaluation would load now), `files[{name, bytes, mtime}]`, `provenance` (the SR's `*.srcutoutartifact.json` sidecars, newest first: `id, created_at, produced_by, git, dirty, descriptors, file`), `sr_header` (provenance/geometry cards of `SR.fits`), `downloads{tier: /eval-files/…}`, `viewer{collection:"evaluation", id}`. 400 bad id, 404 unknown object. |
 | POST | `/api/evaluation/query-galaxies` |  | Query + cache the real-galaxy eval catalog as its own LOCAL step. |

@@ -40,7 +40,7 @@ Suggested viewer presets:
 
 | Figure | Page | Tiers |
 | --- | --- | --- |
-| selected real/synthetic field | Sky › Targets (real), Models › Images (synthetic stamps) | LR, HR |
+| selected real/synthetic field | Sky › Targets (real), Synthetic › Records (synthetic) | LR, HR |
 | synthetic reconstruction | Synthetic › Records | LR, SR, HR |
 | real Euclid reconstruction | Sky › Targets | LR and available SR tiers |
 | Euclid–JWST reference | Sky › Targets | LR, SR, JWST |

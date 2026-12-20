@@ -7,7 +7,7 @@
    filter at once), a badge only when a local file is corrupt or missing, and
    the "Generate and sync" drawer. Then the viewer (LR · HR · Blurred HR ·
    Clean; HR at the LR's surface brightness, so both tiers read alike; the
-   SR tier stays viewable, its generation moved to Models › Images). Below:
+   SR tier once "Generate SR" under the viewer has run). Below:
    the current record's truth sources, then the census (`?section=census`
    scrolls to it): Σ VIS and brightest-star histograms (a click opens the
    nearest record), the sources per arcmin² generated · prior · Q1 and the
@@ -515,7 +515,7 @@ export default function Records() {
             <p><b>LR</b>: the dirty synthetic Euclid image the model receives (0.1″, detector noise, warped PSFs).</p>
             <p><b>HR</b>: the truth at 0.05″, drawn at the LR's surface brightness so both tiers read alike.</p>
             <p><b>Blurred HR</b>: the HR truth convolved to the LR PSF (what a perfect LR would show).</p>
-            <p><b>Clean</b>: the starless target; <b>SR</b>: the production model's output (generated on Models › Images).</p>
+            <p><b>Clean</b>: the starless target; <b>SR</b>: the production model's output, once generated with the button under the viewer.</p>
           </Info>
           <DrawerButton flag="gen" icon="server" hint="The synthetic_generate step, the sync from FASRC and the generation knobs">Generate and sync</DrawerButton>
         </BarActions>

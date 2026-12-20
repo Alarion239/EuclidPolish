@@ -1705,11 +1705,11 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   link to its tab; fingerprints live in the `readiness` inspector.
 - **Records**: split switch (train disabled with its reason), the viewer (LR, HR at matched
   surface brightness, Blurred HR, Clean — each tier chip's tooltip is the backend's `hint`; the
-  SR tier appears only once the production SR was generated over the split, in Models › Images),
+  SR tier appears only once the production SR was generated over the split),
   truth-marker chips as legend and filter, the truth-source table, then the census (Σ VIS /
   brightest-star histograms, a click opens that record; sources per arcmin² generated · prior ·
-  Q1). Under the viewer, one caption line: "Open its SR in Models › Images" (or "Generate its SR…"
-  when the split has none; `recordsModel.ts recordSrLink`) and "N knobs changed · Edit" (§11.6;
+  Q1). Under the viewer, one caption line: the button that generates the split's SR
+  (`recordsModel.ts recordSrAction`) and "N knobs changed · Edit" (§11.6;
   not in the bar, which stays one row). The "Generate and sync" drawer (`?gen=1`) holds the step,
   the sync and the generation knobs read-only.
 - **Data toolbars** compact by levels instead of wrapping (`dataCommon.tsx DataBar compactable`,

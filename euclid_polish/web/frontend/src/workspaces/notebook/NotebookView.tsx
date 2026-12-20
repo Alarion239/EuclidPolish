@@ -55,7 +55,7 @@ export function NotebookView({ text, editable, title, initialDraft = "", prefill
   text: string; editable: boolean; title?: string;
   /** A prefilled entry (a page's "Log to notebook"), edited before it is added. */
   initialDraft?: string;
-  /** Where the prefill came from ("Models › Leaderboard"), said above the editor. */
+  /** Where the prefill came from ("Models › Universal"), said above the editor. */
   prefillFrom?: string;
   onAppended?: () => void;
 }) {

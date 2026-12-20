@@ -72,7 +72,7 @@ export async function runProductionPlan(plan: ProductionPlan): Promise<number> {
 export async function runGrouped(n: number, synthetic: boolean): Promise<boolean> {
   const yes = await confirm({
     title: "Run the grouped analysis?",
-    message: `Reconstructs up to ${n} lens candidates per grade and ${3 * n} Q1 galaxies with the production model${synthetic ? `, plus ${3 * n} synthetic lens and ${3 * n} synthetic galaxy stamps (Models › Images)` : ""}. A local TensorFlow job; current reconstructions are reused.`,
+    message: `Reconstructs up to ${n} lens candidates per grade and ${3 * n} Q1 galaxies with the production model${synthetic ? `, plus ${3 * n} synthetic lens and ${3 * n} synthetic galaxy stamps` : ""}. A local TensorFlow job; current reconstructions are reused.`,
     confirmLabel: "Run",
   });
   if (!yes) return false;
