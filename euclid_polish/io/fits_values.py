@@ -16,13 +16,24 @@ def image_hdu(hdul: fits.HDUList, hdu: int | str = 0) -> ImageHdu:
     return found
 
 
+def images(hdul: fits.HDUList) -> list[tuple[np.ndarray, fits.Header]]:
+    """``(pixels in the file's own type, header)`` of every image extension that has pixels, in file order."""
+    return [(np.asarray(hdu.data), hdu.header) for hdu in hdul
+            if isinstance(hdu, (fits.PrimaryHDU, fits.ImageHDU, fits.CompImageHDU)) and hdu.data is not None]
+
+
+def pixels(hdul: fits.HDUList, hdu: int | str = 0) -> np.ndarray:
+    """The pixels of one extension in the file's own type; :class:`ValueError` when it has none."""
+    data = image_hdu(hdul, hdu).data
+    if data is None:
+        raise ValueError(f"extension {hdu!r} of {hdul.filename()} has no pixels")
+    return np.asarray(data)
+
+
 def read_image(path: str, hdu: int | str = 0) -> tuple[np.ndarray, fits.Header]:
     """``(pixels as float32, header)`` of one image extension, axes as in the file."""
     with fits.open(path, memmap=False) as hdul:
-        image = image_hdu(hdul, hdu)
-        if image.data is None:
-            raise ValueError(f"extension {hdu!r} of {path} has no pixels")
-        return np.asarray(image.data, np.float32), image.header.copy()
+        return np.asarray(pixels(hdul, hdu), np.float32), image_hdu(hdul, hdu).header.copy()
 
 
 def number(header: fits.Header, key: str, default: float | None = None) -> float:
@@ -42,4 +53,4 @@ def image_shape(header: fits.Header | None) -> tuple[int, int] | None:
     return int(number(header, "NAXIS2")), int(number(header, "NAXIS1"))
 
 
-__all__ = ["ImageHdu", "image_hdu", "image_shape", "number", "read_image"]
+__all__ = ["ImageHdu", "image_hdu", "image_shape", "images", "number", "pixels", "read_image"]
