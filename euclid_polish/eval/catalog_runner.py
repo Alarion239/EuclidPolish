@@ -79,16 +79,21 @@ def base_manifest_row(obj, grade: str | None = None) -> dict[str, Any]:
     }
 
 
-def can_reuse_eval_object(obj_dir: str, identity: Mapping[str, Any] | None = None) -> bool:
+def can_reuse_eval_object(obj_dir: str, identity: Mapping[str, Any] | None = None,
+                          cutout_size: int | None = None) -> bool:
     """Whether the folder of an object holds its LR and SR images.
 
     With ``identity``, the SR must also come from that model: an SR of another model, of an earlier
-    checkpoint or of unknown origin has to be made again.
+    checkpoint or of unknown origin has to be made again. With ``cutout_size`` [VIS px], the model must
+    have seen a cutout of that side, as the ``CSIZE`` card of the SR tells: the borders of a cutout
+    change the SR near them.
     """
-    for name in ("original_stack.fits", "SR.fits"):
-        path = os.path.join(obj_dir, name)
+    sr_path = os.path.join(obj_dir, "SR.fits")
+    for path in (os.path.join(obj_dir, "original_stack.fits"), sr_path):
         if not (os.path.isfile(path) and os.path.getsize(path) > 0):
             return False
+    if cutout_size is not None and fits.getheader(sr_path).get("CSIZE") != cutout_size:
+        return False
     if identity is None:
         return True
     recorded = read_model_identity(obj_dir)
@@ -255,21 +260,19 @@ def enforce_object_sizes(obj_dir: str, *,
 
 
 def seed_object_from_cache(source_dir: str, out_dir: str, obj_id: str,
-                           identity: Mapping[str, Any] | None = None) -> bool:
+                           identity: Mapping[str, Any] | None = None, cutout_size: int | None = None) -> bool:
     """Copy the LR and SR images of an object, with the record of their model, into ``out_dir``.
 
-    A new run uses the cutouts of an earlier one in this way instead of downloading them again. Returns
-    False without a copy if ``source_dir`` lacks the object or ``out_dir`` has it. With ``identity``, an SR
-    of that model in ``source_dir`` replaces an SR of another model in ``out_dir``.
+    A new run uses the objects of an earlier one in this way instead of making them again. Returns
+    False without a copy if ``out_dir`` holds a reusable object or ``source_dir`` does not, as
+    :func:`can_reuse_eval_object` tells from ``identity`` and ``cutout_size``.
     """
     src_dir = object_output_dir(source_dir, obj_id)
     dst_dir = object_output_dir(out_dir, obj_id)
     if os.path.abspath(src_dir) == os.path.abspath(dst_dir):
         return False
-    if can_reuse_eval_object(dst_dir) and (
-            can_reuse_eval_object(dst_dir, identity) or not can_reuse_eval_object(src_dir, identity)):
-        return False
-    if not can_reuse_eval_object(src_dir):
+    if (can_reuse_eval_object(dst_dir, identity, cutout_size)
+            or not can_reuse_eval_object(src_dir, identity, cutout_size)):
         return False
     os.makedirs(dst_dir, exist_ok=True)
     remove_model_outputs(dst_dir)
@@ -327,8 +330,7 @@ def write_manifest_upsert(
 
 
 def eval_catalog_object(model: ProductionModel, obj, out_dir: str, *, cutout_size: int,
-                        asinh_scale: float | None, checkpoint: str,
-                        grade: str | None = None, render: bool = False,
+                        asinh_scale: float | None, grade: str | None = None, render: bool = False,
                         log: Callable[[str], None] | None = None
                         ) -> dict[str, Any]:
     """Reconstruct one catalog object → write its FITS, return a manifest row.
@@ -342,13 +344,13 @@ def eval_catalog_object(model: ProductionModel, obj, out_dir: str, *, cutout_siz
     obj_id = obj["id"]
     obj_dir = object_output_dir(out_dir, obj_id)
     rec = base_manifest_row(obj, grade=grade)
-    if can_reuse_eval_object(obj_dir, model.identity):
+    if can_reuse_eval_object(obj_dir, model.identity, cutout_size):
         enforce_object_sizes(obj_dir, log=emit)
         return reuse_catalog_object(obj, out_dir, grade=grade, log=emit)
     try:
         res = reconstruct_cutout_at(
             model, obj["ra"], obj["dec"], cutout_size, obj_dir,
-            asinh_scale=asinh_scale, checkpoint_dir=checkpoint, render=render)
+            asinh_scale=asinh_scale, render=render)
         write_model_identity(obj_dir, model.identity)
         for k in _METRIC_KEYS:
             rec[k] = res["metrics"].get(k)
@@ -414,7 +416,7 @@ def run_catalog_eval(
 
     def _reusable(obj_id: str) -> bool:
         return (identity is not None
-                and can_reuse_eval_object(object_output_dir(out_dir, obj_id), identity))
+                and can_reuse_eval_object(object_output_dir(out_dir, obj_id), identity, cutout_size))
 
     needs_model = any(not _reusable(row["id"]) for row in rows)
     if needs_model and model is None:
@@ -435,8 +437,7 @@ def run_catalog_eval(
         else:
             rec = eval_catalog_object(
                 model, row, out_dir, cutout_size=cutout_size,
-                asinh_scale=asinh_scale, checkpoint=ensemble_dir,
-                render=render, log=_emit)
+                asinh_scale=asinh_scale, render=render, log=_emit)
         n_ok, n_skip = (n_ok + 1, n_skip) if rec["ok"] else (n_ok, n_skip + 1)
         out_rows.append(rec)
         write_manifest_upsert(manifest_path, out_rows, _MANIFEST_COLS)

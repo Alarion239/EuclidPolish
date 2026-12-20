@@ -12,6 +12,7 @@ class FakeProductionModel:
     """One network whose SR is ``answer``: one value, one cube, or a function of the LR cube."""
 
     label = "universal model 238 (production)"
+    folder = "/models/ensemble/member_238"
 
     def __init__(self, answer: float | np.ndarray | Callable[[np.ndarray], np.ndarray] = 1.0,
                  fingerprint: str = "ckpt-5:10:20") -> None:

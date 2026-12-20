@@ -33,7 +33,7 @@ def _fetch(header_cards):
 def _run(out_dir, model):
     return cutout_reconstruction.reconstruct_cutout_at(
         model=model, ra=1.0, dec=2.0, cutout_size_vis_pixels=H,
-        out_dir=str(out_dir), render=False, checkpoint_dir="ckpt-x")
+        out_dir=str(out_dir), render=False)
 
 
 def test_a_downloaded_cutout_without_magzero_is_refused(tmp_path, monkeypatch):

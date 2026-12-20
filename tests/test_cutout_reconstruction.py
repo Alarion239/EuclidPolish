@@ -38,7 +38,7 @@ def _run(out_dir, **kwargs):
 
 
 def test_the_stack_and_the_sr_hold_every_band_on_the_same_sky(tmp_path, archive):
-    result = _run(tmp_path, render=False, checkpoint_dir="ckpt/" + "x" * 80, asinh_scale=50.0)
+    result = _run(tmp_path, render=False, asinh_scale=50.0)
     stack, stack_header = fits.getdata(result["stack_fits_path"], header=True)
     sr, sr_header = fits.getdata(result["sr_fits_path"], header=True)
     assert stack.shape == (4, SIZE, SIZE) and sr.shape == (4, 2 * SIZE, 2 * SIZE)
@@ -47,7 +47,7 @@ def test_the_stack_and_the_sr_hold_every_band_on_the_same_sky(tmp_path, archive)
     assert stack_header["BUNIT"] == sr_header["BUNIT"] == "electron"
     assert "EXTNAME" not in stack_header and "EXTNAME" not in sr_header
     assert sr_header["CDELT2"] == pytest.approx(stack_header["CDELT2"] / 2)
-    assert (sr_header["CSIZE"], sr_header["ASINH"], len(sr_header["CKPT"])) == (SIZE, 50.0, 60)
+    assert (sr_header["CSIZE"], sr_header["ASINH"], sr_header["CKPT"]) == (SIZE, 50.0, FakeProductionModel.folder)
     assert result["metrics"]["flux_ratio_sr_over_lr"] == pytest.approx(2.0)
     assert list(result["bands"]) == list(BANDS)
 

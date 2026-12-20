@@ -157,7 +157,7 @@ def _write_stack(lr_cube: np.ndarray, vis_header: fits.Header, out_dir: str) -> 
 
 
 def _sr_hdu(sr: np.ndarray, vis_header: fits.Header, request: CutoutRequest, *,
-            checkpoint_dir: str, knee_e: float) -> fits.PrimaryHDU:
+            checkpoint: str, knee_e: float) -> fits.PrimaryHDU:
     """The SR [e⁻], one plane per band, with the VIS WCS on the finer grid so that it overlays the stack."""
     planes = np.asarray(sr, dtype=np.float32)
     is_cube = planes.ndim == 3
@@ -172,17 +172,17 @@ def _sr_hdu(sr: np.ndarray, vis_header: fits.Header, request: CutoutRequest, *,
     hdu.header["RA"]    = (float(request.ra),  "Input RA (deg)")
     hdu.header["DEC"]   = (float(request.dec), "Input Dec (deg)")
     hdu.header["CSIZE"] = (int(request.size), "Input VIS cutout size (px)")
-    hdu.header["CKPT"]  = (checkpoint_dir[:60], "Checkpoint dir")
+    hdu.header["CKPT"]  = (checkpoint, "Checkpoint dir")
     hdu.header["ASINH"] = (knee_e, "asinh stretch knee used for plot")
     return hdu
 
 
-def _write_sr(hdu: fits.PrimaryHDU, request: CutoutRequest, out_dir: str, *, checkpoint_dir: str) -> str:
+def _write_sr(hdu: fits.PrimaryHDU, request: CutoutRequest, out_dir: str, *, checkpoint: str) -> str:
     """Write ``SR.fits`` with its provenance and remove what describes an earlier one."""
     path = os.path.join(out_dir, "SR.fits")
     try:
         write_sr_provenance(
-            hdu.header, checkpoint_dir=checkpoint_dir, sr_fits_path=path,
+            hdu.header, checkpoint_dir=checkpoint, sr_fits_path=path,
             descriptors={"ra": float(request.ra), "dec": float(request.dec),
                          "cutout_size": int(request.size),
                          "bands": ",".join(Config.LR_INPUT_BAND_NAMES)})
@@ -231,7 +231,6 @@ def reconstruct_cutout_at(
     *,
     asinh_scale: float | None = None,
     show_all_bands: bool = False,
-    checkpoint_dir: str = "",
     render: bool = True,
     progress: Callable[[int, int, str], None] | None = None,
 ) -> dict[str, Any]:
@@ -279,9 +278,9 @@ def reconstruct_cutout_at(
     vis_header = fits.getheader(files["VIS"])
     stack_path = _write_stack(lr_cube, vis_header, out_dir)
     tick(n_bands + 1, "rendering")
-    hdu = _sr_hdu(sr, vis_header, request, checkpoint_dir=str(checkpoint_dir),
+    hdu = _sr_hdu(sr, vis_header, request, checkpoint=model.folder,
                   knee_e=float(asinh_scale or Config.STRETCH_SCALE_E))
-    sr_path = _write_sr(hdu, request, out_dir, checkpoint_dir=str(checkpoint_dir))
+    sr_path = _write_sr(hdu, request, out_dir, checkpoint=model.folder)
     png_paths = (_render(lr_cube, sr, out_dir, asinh_scale=asinh_scale, show_all_bands=show_all_bands)
                  if render else [])
     tick(total, "saved outputs")

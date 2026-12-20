@@ -22,12 +22,12 @@ from astropy.wcs import WCS
 
 from euclid_polish.config import Config
 from euclid_polish.eval import catalog_runner, grouped_runner
+from euclid_polish.eval.jwst_fields import inference
 from euclid_polish.eval.model_identity import read_model_identity, write_model_identity
 from euclid_polish.web import app as web_app
 from euclid_polish.web.helpers import viewer_data
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import evaluation as evaluation_routes
-from euclid_polish.web.routes import jwst_euclid as jwst_routes
 from tests import _real_fixtures as fx
 from tests._production_fixtures import FakeProductionModel
 
@@ -57,7 +57,7 @@ def nexus(tmp_path, monkeypatch):
         calls.append((identifier, kwargs))
         return {"ok": True}
 
-    monkeypatch.setattr(jwst_routes, "run_starfull_nexus_field_inference", fake_run)
+    monkeypatch.setattr(inference, "run_starfull_nexus_field_inference", fake_run)
     app = web_app.create_app()
     app.config["TESTING"] = True
     with app.test_client() as client:
@@ -175,7 +175,7 @@ def test_eval_catalog_object_records_the_model_identity(tmp_path, monkeypatch):
     model = FakeProductionModel()
     rec = catalog_runner.eval_catalog_object(
         model, {"id": "a0", "ra": 1.0, "dec": 2.0, "grade": "A"}, str(tmp_path), cutout_size=55,
-        asinh_scale=None, checkpoint="")
+        asinh_scale=None)
     assert rec["ok"] is True
     assert read_model_identity(str(tmp_path / "a0")) == model.identity
 
@@ -188,7 +188,7 @@ def test_the_grouped_run_repeats_only_the_objects_of_another_model(tmp_path, mon
     for oid, model in (("a0", current), ("b0", FakeProductionModel(fingerprint="ckpt-4:1:1"))):
         (out / oid).mkdir(parents=True)
         _write(out / oid / "original_stack.fits", np.ones((4, 53, 53)))
-        _write(out / oid / "SR.fits", np.ones((4, 106, 106)))
+        _write(out / oid / "SR.fits", np.ones((4, 106, 106)), fits.Header({"CSIZE": 55}))
         write_model_identity(str(out / oid), model.identity)
     ran = []
 

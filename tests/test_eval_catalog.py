@@ -63,6 +63,14 @@ def _write_csv(tmp_path, text: str) -> str:
     return str(p)
 
 
+def _write_sr(folder, value: float, *, side: int = 106, made_at: int | None = 55) -> None:
+    """``SR.fits`` as a run leaves it; ``made_at`` is the side of the cutout that the network saw."""
+    header = fits.Header()
+    if made_at is not None:
+        header["CSIZE"] = made_at
+    fits.PrimaryHDU(np.full((4, side, side), value, np.float32), header=header).writeto(folder / "SR.fits")
+
+
 class TestReadEvalCatalog:
     def test_basic_and_aliases(self, tmp_path):
         # Uses the lens-catalog-style headers (id_str / right_ascension /
@@ -249,7 +257,7 @@ class TestReconstructCutoutAt:
         out_dir = str(tmp_path / "obj")
         res = cutout_reconstruction.reconstruct_cutout_at(
             model=FakeProductionModel(), ra=12.3, dec=-4.5, cutout_size_vis_pixels=h,
-            out_dir=out_dir, render=False, checkpoint_dir="ckpt-x",
+            out_dir=out_dir, render=False,
         )
 
         assert os.path.isfile(os.path.join(out_dir, "SR.fits"))
@@ -295,7 +303,7 @@ class TestReconstructCutoutAt:
 
         res = cutout_reconstruction.reconstruct_cutout_at(
             model=FakeProductionModel(), ra=12.3, dec=-4.5, cutout_size_vis_pixels=h,
-            out_dir=out_dir, render=False, checkpoint_dir="ckpt-x",
+            out_dir=out_dir, render=False,
         )
 
         assert os.path.isfile(res["stack_fits_path"])
@@ -542,9 +550,8 @@ class TestSyntheticCutouts:
             d.mkdir(parents=True)
             # Above the canonical 53²/106² so enforce_object_sizes crops, not drops.
             stack = np.ones((4, 64, 64), dtype=np.float32)
-            sr = np.full((4, 128, 128), 2.0, dtype=np.float32)
             fits.PrimaryHDU(stack).writeto(d / "original_stack.fits")
-            fits.PrimaryHDU(sr).writeto(d / "SR.fits")
+            _write_sr(d, 2.0, side=128, made_at=64)
             write_model_identity(str(d), FakeProductionModel().identity)
 
         monkeypatch.setattr(grouped_runner, "load_production_model",
@@ -556,7 +563,7 @@ class TestSyntheticCutouts:
         logs = []
         res = grouped_runner.run_grouped_analysis(
             str(out), n=1, catalog_path=str(catalog), include_synthetic=False,
-            log=logs.append)
+            cutout_size=64, log=logs.append)
 
         assert res["n_ok"] == 3
         # Existence is checked before download: each present object logs a skip,
@@ -677,8 +684,7 @@ class TestCenterCropAndReuse:
         sd.mkdir(parents=True)
         fits.PrimaryHDU(np.ones((4, 256, 256), np.float32)).writeto(
             sd / "original_stack.fits")
-        fits.PrimaryHDU(np.ones((4, 512, 512), np.float32)).writeto(
-            sd / "SR.fits")
+        _write_sr(sd, 1.0, side=512, made_at=256)
         write_model_identity(str(sd), FakeProductionModel().identity)
 
         monkeypatch.setattr(grouped_runner, "load_production_model",
@@ -690,7 +696,7 @@ class TestCenterCropAndReuse:
         out = tmp_path / "run"
         res = grouped_runner.run_grouped_analysis(
             str(out), n=1, catalog_path=str(catalog), include_synthetic=False,
-            lens_source_dir=str(source), log=lambda m: None)
+            cutout_size=256, lens_source_dir=str(source), log=lambda m: None)
 
         assert res["n_ok"] == 1
         # Seeded cutouts are center-cropped to the canonical 53² LR / 106² SR.
@@ -712,7 +718,7 @@ class TestCenterCropAndReuse:
             obj_dir = tmp_path / folder / "a0"
             obj_dir.mkdir(parents=True)
             fits.PrimaryHDU(np.ones((4, 53, 53), np.float32)).writeto(obj_dir / "original_stack.fits")
-            fits.PrimaryHDU(np.full((4, 106, 106), value, np.float32)).writeto(obj_dir / "SR.fits")
+            _write_sr(obj_dir, value)
             write_model_identity(str(obj_dir), identity)
         (tmp_path / "run" / "a0" / "mean.fits").write_text("a plane of the stale SR")
         monkeypatch.setattr(grouped_runner, "load_production_model",
@@ -726,6 +732,43 @@ class TestCenterCropAndReuse:
         assert res["n_ok"] == 1
         assert fits.getdata(tmp_path / "run" / "a0" / "SR.fits").max() == 2.0
         assert not (tmp_path / "run" / "a0" / "mean.fits").exists()
+
+    @pytest.mark.parametrize("made_at", [256, None])
+    def test_grouped_repeats_an_object_that_was_made_at_another_cutout_size(self, tmp_path, monkeypatch, made_at):
+        """The borders of a cutout change the SR, so one of another or an unknown size is not the one asked for."""
+        catalog = tmp_path / "lenses.csv"
+        catalog.write_text("id,ra,dec,grade\na0,1.0,2.0,A\n")
+        model = FakeProductionModel()
+        for folder in ("cache", "run"):
+            obj_dir = tmp_path / folder / "a0"
+            obj_dir.mkdir(parents=True)
+            fits.PrimaryHDU(np.ones((4, 53, 53), np.float32)).writeto(obj_dir / "original_stack.fits")
+            _write_sr(obj_dir, 1.0, made_at=made_at)
+            write_model_identity(str(obj_dir), model.identity)
+        sizes = []
+        monkeypatch.setattr(catalog_runner, "reconstruct_cutout_at",
+                            lambda _model, _ra, _dec, size, *_a, **_k: sizes.append(size) or 1 / 0)
+        res = grouped_runner.run_grouped_analysis(
+            str(tmp_path / "run"), n=1, catalog_path=str(catalog), include_synthetic=False, model=model,
+            include_galaxies=False, lens_source_dir=str(tmp_path / "cache"), log=lambda m: None)
+        assert sizes == [55] and res["n_ok"] == 0
+
+    def test_catalog_run_repeats_an_object_that_was_made_at_another_cutout_size(self, tmp_path, monkeypatch):
+        catalog = tmp_path / "lenses.csv"
+        catalog.write_text("id,ra,dec,grade\na0,1.0,2.0,A\n")
+        model = FakeProductionModel()
+        obj_dir = tmp_path / "run" / "a0"
+        obj_dir.mkdir(parents=True)
+        fits.PrimaryHDU(np.ones((4, 53, 53), np.float32)).writeto(obj_dir / "original_stack.fits")
+        _write_sr(obj_dir, 1.0, made_at=55)
+        write_model_identity(str(obj_dir), model.identity)
+        sizes = []
+        monkeypatch.setattr(catalog_runner, "reconstruct_cutout_at",
+                            lambda _model, _ra, _dec, size, *_a, **_k: sizes.append(size) or 1 / 0)
+        for size in (55, 256):
+            catalog_runner.run_catalog_eval(out_dir=str(tmp_path / "run"), catalog_path=str(catalog),
+                                            cutout_size=size, model=model, log=lambda m: None)
+        assert sizes == [256]
 
     def test_tqdm_progress_callback_runs(self):
         cb = tqdm_progress("t")

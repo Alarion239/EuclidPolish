@@ -57,10 +57,13 @@ class _Folders:
     out : str
     earlier_run : str or None
         Folder of another run.
+    download_size : int
+        Side of the cutouts of this run, VIS pixels.
     """
 
     out: str
     earlier_run: str | None
+    download_size: int
 
     def of(self, obj_id: str) -> str:
         """The folder of an object in this run."""
@@ -69,7 +72,8 @@ class _Folders:
     def has_current(self, obj_id: str, identity: Any) -> bool:
         """Whether this run or the earlier one holds the SR that the model ``identity`` would make."""
         return identity is not None and any(
-            catalog_runner.can_reuse_eval_object(catalog_runner.object_output_dir(folder, obj_id), identity)
+            catalog_runner.can_reuse_eval_object(
+                catalog_runner.object_output_dir(folder, obj_id), identity, self.download_size)
             for folder in (self.out, self.earlier_run) if folder)
 
 
@@ -141,14 +145,15 @@ def _lens_plan(catalog_path: str | None, grades: Sequence[str], n: int, log: Log
 
 
 def _evaluate_target(target: _Target, folders: _Folders, identity: Any, model: ProductionModel | None, *,
-                     download_size: int, asinh_scale: float | None, checkpoint: str,
-                     log: Log) -> dict[str, Any]:
+                     asinh_scale: float | None, log: Log) -> dict[str, Any]:
     """The manifest row of one real object, downloaded only if no current SR is on disk."""
     obj, grade = target.row, target.grade
     obj_dir = folders.of(obj["id"])
     if folders.earlier_run:
-        catalog_runner.seed_object_from_cache(folders.earlier_run, folders.out, obj["id"], identity)
-    from_cache = identity is not None and catalog_runner.can_reuse_eval_object(obj_dir, identity)
+        catalog_runner.seed_object_from_cache(folders.earlier_run, folders.out, obj["id"], identity,
+                                              folders.download_size)
+    from_cache = identity is not None and catalog_runner.can_reuse_eval_object(
+        obj_dir, identity, folders.download_size)
     error = ""
     if from_cache:
         log(f"  • {obj['id']}: already present locally — skipping download")
@@ -156,8 +161,8 @@ def _evaluate_target(target: _Target, folders: _Folders, identity: Any, model: P
         raise RuntimeError(f"{obj['id']} has no current SR and no model is loaded")
     else:
         made = catalog_runner.eval_catalog_object(
-            model, obj, folders.out, cutout_size=download_size, asinh_scale=asinh_scale,
-            checkpoint=checkpoint, grade=grade, log=log)
+            model, obj, folders.out, cutout_size=folders.download_size, asinh_scale=asinh_scale,
+            grade=grade, log=log)
         if not made.get("ok"):
             error = made.get("error") or "not evaluated"
     if not error:
@@ -211,8 +216,8 @@ def run_grouped_analysis(
     """Evaluate all groups into ``out_dir`` and write one manifest.
 
     Every object ends at the same size, ``EVAL_LR_SIZE`` LR pixels and ``EVAL_HR_SIZE`` SR pixels: larger
-    stamps are cropped around their center and smaller ones are dropped. An object whose SR is on disk and
-    comes from the same model is not downloaded again.
+    stamps are cropped around their center and smaller ones are dropped. An object whose SR is on disk is
+    not downloaded again if the same model made it from a cutout of the same size.
 
     Parameters
     ----------
@@ -234,7 +239,7 @@ def run_grouped_analysis(
     grades : sequence of str
     include_synthetic, include_galaxies : bool
     lens_source_dir : str, optional
-        Folder of another run whose downloads are copied instead of repeated.
+        Folder of another run. Its objects that this run would make again are copied instead.
     on_progress, log : callable, optional
         Default: a bar and print.
     model : ProductionModel, optional
@@ -251,7 +256,7 @@ def run_grouped_analysis(
         emit("nothing to evaluate")
         return {"out_dir": out_dir, "n": 0, "manifest": None}
 
-    folders = _Folders(out_dir, lens_source_dir)
+    folders = _Folders(out_dir, lens_source_dir, download_size=max(cutout_size, EVAL_LR_SIZE + DOWNLOAD_PAD))
     identity = model.identity if model is not None else current_eval_identity(ensemble_dir)
     if all(folders.has_current(target.row["id"], identity) for target in targets):
         if targets:
@@ -265,8 +270,7 @@ def run_grouped_analysis(
         label = f"{target.grade}: {target.row['id']}"
         progress(len(all_rows), total, label)
         all_rows.append(_evaluate_target(
-            target, folders, identity, model, download_size=max(cutout_size, EVAL_LR_SIZE + DOWNLOAD_PAD),
-            asinh_scale=asinh_scale, checkpoint=ensemble_dir, log=emit))
+            target, folders, identity, model, asinh_scale=asinh_scale, log=emit))
         progress(len(all_rows), total, label)
 
     manifest_path = os.path.join(out_dir, "manifest.csv")
