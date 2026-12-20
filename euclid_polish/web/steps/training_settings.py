@@ -129,6 +129,7 @@ def check_settings(params: Mapping[str, Any], *, models: int, new_network: bool)
     entries = member_entries(member_spec(params))
     for entry in entries if len(entries) >= models else [*entries, {}]:
         settings = member_settings(flags, entry)
+        read_setting("seed", entry.get("seed"))
         if new_network:
             settings["num_res_blocks"] = read_setting(
                 "num_res_blocks", entry.get("num_res_blocks", flags["num_res_blocks"]))

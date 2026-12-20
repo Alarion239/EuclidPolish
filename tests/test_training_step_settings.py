@@ -107,6 +107,9 @@ def test_a_bad_value_is_refused_in_the_words_of_the_recipe(form: dict[str, str],
     ({"member_spec": '[{"asinh_knee": 10, "asinh_knees": [1, 2]}]'}, "not both"),
     ({"member_spec": '[{"loss": "l2"}]', "count": "2", "loss_floor": "1"}, "loss_floor=1.0 needs"),
     ({"mode": "fork"}, "fork_from"),
+    ({"member_spec": '[{"seed": "x"}]'}, "seed must be a number, got 'x'"),
+    ({"member_spec": '[{"seed": -3}]'}, "seed must be a whole number of at least 0, got -3"),
+    ({"mode": "fork", "fork_from": "member_279", "member_spec": '[{"seed": "1.5"}]'}, "seed must be a whole number"),
 ])
 def test_settings_that_do_not_fit_are_refused_before_the_submit(form: dict[str, str], message: str):
     with pytest.raises(ValueError, match=message):
