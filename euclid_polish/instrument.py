@@ -28,6 +28,13 @@ from typing import Any
 
 _SCALE_RTOL = 1e-6
 
+#: Relative difference of a stated pixel scale that a trained network accepts. Headers round the scale, and
+#: one measured from a WCS varies over the field; a network does not notice one percent.
+NETWORK_SCALE_RTOL = 0.01
+#: The same for the scenes of the forward model and for training data. They are made on the grid of the
+#: instrument, so a difference beyond rounding means another grid.
+GRID_SCALE_RTOL = 1e-3
+
 
 @dataclass(frozen=True)
 class Band:

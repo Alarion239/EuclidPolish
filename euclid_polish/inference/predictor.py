@@ -23,6 +23,7 @@ from euclid_polish.inference.network import assign_weights, build_network, named
 from euclid_polish.inference.preprocess import check_artifact_mask, prepare_input
 from euclid_polish.inference.spec import ModelSpec
 from euclid_polish.inference.tiling import apply_tiled, average_orientations, smallest_tile
+from euclid_polish.instrument import NETWORK_SCALE_RTOL
 from euclid_polish.training.inference import reconstruct
 
 logger = logging.getLogger(__name__)
@@ -37,9 +38,6 @@ MEMBERS_FOLDER = "ensemble"
 AUTO_WHOLE_PIXELS = 1024
 #: ``tile="auto"``: side of the tiles for larger images.
 AUTO_TILE_PIXELS = 512
-
-#: Relative tolerance on the input pixel scale. Scales measured from a WCS scatter by far less.
-_SCALE_TOLERANCE = 0.01
 
 
 class SuperResolver:
@@ -223,7 +221,7 @@ class SuperResolver:
             raise ValueError(f"the model reads the bands {self.bands}; the image has {image.band_names}, "
                              f"without {', '.join(missing)}")
         expected = self.spec.pixel_scale_arcsec
-        if not math.isclose(image.pixel_scale_arcsec, expected, rel_tol=_SCALE_TOLERANCE):
+        if not math.isclose(image.pixel_scale_arcsec, expected, rel_tol=NETWORK_SCALE_RTOL):
             raise ValueError(f"the model reads images with {expected:g} arcsec/pixel, got "
                              f"{image.pixel_scale_arcsec:g}")
         channels = [image.band_names.index(band) for band in self.bands]

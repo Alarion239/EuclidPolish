@@ -23,6 +23,7 @@ import tensorflow as tf
 from tf_keras.initializers import Constant
 from tf_keras.layers import Layer
 
+from euclid_polish.config import Config
 from euclid_polish.training.settings import DEFAULT_OUTPUT_KNEE_E, LEARNED_KNEE_BOUNDS_E
 
 #: Attribute name of the trainable weight: the checkpoint key
@@ -39,9 +40,6 @@ LEGACY_KNEE_MIN_E = 0.1
 #: The logit is multiplied by this before the sigmoid, so under Adam the knee
 #: moves about ten times slower than an unscaled logit would.
 KNEE_LOGIT_SCALE = 0.1
-#: Stretched values are clipped to ±this before ``sinh`` (as every member's
-#: inference does), so the output stays finite.
-SINH_CLIP = 20.0
 
 
 def knee_logit_for(knee_e: float, min_e: float = KNEE_MIN_E,
@@ -79,8 +77,9 @@ def middle_knee(min_e: float, max_e: float) -> float:
 
 
 class LearnedOutputKnee(Layer):
-    """``x_b = k_b · sinh(clip(y_b, ±SINH_CLIP))`` with one trainable knee
-    ``k_b`` per band, bounded to ``(min_e, max_e)`` electrons."""
+    """``x_b = k_b · sinh(clip(y_b, ±c))`` with one trainable knee
+    ``k_b`` per band, bounded to ``(min_e, max_e)`` electrons. ``c`` is
+    :attr:`Config.SINH_STRETCH_CLIP`."""
 
     def __init__(self, init_knee_e: float = DEFAULT_OUTPUT_KNEE_E,
                  min_e: float = KNEE_MIN_E, max_e: float = KNEE_MAX_E, **kwargs):
@@ -112,7 +111,8 @@ class LearnedOutputKnee(Layer):
 
     def call(self, y):
         k = tf.cast(self.knees(), y.dtype)
-        return k * tf.sinh(tf.clip_by_value(y, -SINH_CLIP, SINH_CLIP))
+        clip = Config.SINH_STRETCH_CLIP      # keeps the output finite
+        return k * tf.sinh(tf.clip_by_value(y, -clip, clip))
 
     def get_config(self):
         return {**super().get_config(), "init_knee_e": self.init_knee_e,

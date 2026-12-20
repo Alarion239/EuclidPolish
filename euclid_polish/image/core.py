@@ -32,14 +32,12 @@ from euclid_polish.config import Config
 from euclid_polish.image.metrics import psnr
 from euclid_polish.image.units import electron_array, electron_factor
 from euclid_polish.image.wcs import FitsWCS, corner_offset_px
+from euclid_polish.instrument import NETWORK_SCALE_RTOL
 from euclid_polish.provenance.fits import read_stamp_cards, write_stamp_cards
 from euclid_polish.provenance.persistable import StampCarrier
 from euclid_polish.provenance.records import Format, Stamp
 
 __all__ = ["FitsWCS", "Image", "Role"]
-
-# An explicit pixel scale may differ from the one of the WCS by this fraction.
-_SCALE_TOLERANCE = 0.01
 
 
 def _check_scale(pixel_scale_arcsec: float, wcs: FitsWCS | None) -> None:
@@ -48,7 +46,7 @@ def _check_scale(pixel_scale_arcsec: float, wcs: FitsWCS | None) -> None:
         found = None if wcs is None else wcs.pixel_scale_arcsec()
     except ValueError:
         return
-    if found is not None and abs(found - pixel_scale_arcsec) > _SCALE_TOLERANCE * abs(pixel_scale_arcsec):
+    if found is not None and abs(found - pixel_scale_arcsec) > NETWORK_SCALE_RTOL * abs(pixel_scale_arcsec):
         raise ValueError(f"pixel_scale_arcsec={pixel_scale_arcsec:g} disagrees with the WCS, "
                          f"which gives {found:g} arcsec/pixel")
 

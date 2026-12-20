@@ -32,7 +32,7 @@ from euclid_polish.forward.base import ObservationModel
 from euclid_polish.image import Image, Role
 from euclid_polish.image.tfio import parse_example
 from euclid_polish.image.units import electron_array
-from euclid_polish.instrument import EUCLID, Instrument
+from euclid_polish.instrument import EUCLID, GRID_SCALE_RTOL, Instrument
 from euclid_polish.training.augmentation import blur_target_tf, cut_random_pair, random_crop, random_dihedral
 from euclid_polish.training.python_calls import PYTHON_CALLS
 from euclid_polish.training.settings import SceneSettings
@@ -50,9 +50,6 @@ _RECORD_SHUFFLE = 200
 
 #: Scenes whose crops are mixed before batching, so that a batch is not one exposure.
 _SCENES_IN_SHUFFLE = 16
-
-#: Relative tolerance of the pixel scale that an Image states, which FITS headers round.
-_SCALE_RTOL = 1e-3
 
 
 class TrainingData(ABC):
@@ -733,7 +730,7 @@ def _check_crop_fits(hr: np.ndarray, hr_crop: int) -> None:
 def _checked_pixels(field: Any, instrument: Instrument, scale_arcsec: float, what: str) -> np.ndarray:
     """The pixels of one field as float32 ``(H, W, C)``, all finite, bands in the order of the instrument."""
     if isinstance(field, Image):
-        if not math.isclose(field.pixel_scale_arcsec, scale_arcsec, rel_tol=_SCALE_RTOL):
+        if not math.isclose(field.pixel_scale_arcsec, scale_arcsec, rel_tol=GRID_SCALE_RTOL):
             raise ValueError(f"{what} has {field.pixel_scale_arcsec:g} arcsec per pixel, but "
                              f"{instrument.name} has {scale_arcsec:g} on this grid")
         field = field.reordered(instrument.band_names).data
@@ -835,7 +832,7 @@ def _check_stated_grid(path: str, instrument: Instrument, scale_arcsec: float) -
     if bands and tuple(bands.split(",")) != instrument.band_names:
         raise ValueError(f"{name} has the bands {bands}, but {instrument.name} has "
                          f"{','.join(instrument.band_names)}")
-    if stated and not math.isclose(stated, scale_arcsec, rel_tol=_SCALE_RTOL):
+    if stated and not math.isclose(stated, scale_arcsec, rel_tol=GRID_SCALE_RTOL):
         raise ValueError(f"{name} has {stated:g} arcsec per pixel, but {instrument.name} has "
                          f"{scale_arcsec:g} on this grid")
 

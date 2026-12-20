@@ -21,7 +21,7 @@ import tensorflow as tf
 from euclid_polish.config import Config
 from euclid_polish.image import Image, ImageSet, Role
 from euclid_polish.inference.checkpoint import latest_checkpoint, read_model_spec
-from euclid_polish.instrument import EUCLID, Instrument
+from euclid_polish.instrument import EUCLID, NETWORK_SCALE_RTOL, Instrument
 from euclid_polish.provenance.checkpoint import model_id_of_checkpoint
 from euclid_polish.provenance.defaults import mint_id
 from euclid_polish.provenance.ids import ProvId
@@ -52,9 +52,6 @@ from euclid_polish.training.trainer import Trainer, seed_everything
 __all__ = ["Model", "loss_floor_e", "member_record_paths"]
 
 logger = logging.getLogger(__name__)
-
-#: Relative tolerance of the pixel scale that an Image states, which FITS headers round.
-_SCALE_TOLERANCE = 0.01
 
 
 def member_record_paths(
@@ -442,7 +439,7 @@ class Model:
             raise ValueError(f"the data has the bands {grid.band_names} at {data.scale}x, but the model was "
                              f"built for {self._band_names} at {self._scale}x; build it with "
                              "Model(folder, instrument=data.instrument)")
-        if not math.isclose(grid.lr_scale_arcsec, self._pixel_scale_arcsec, rel_tol=_SCALE_TOLERANCE):
+        if not math.isclose(grid.lr_scale_arcsec, self._pixel_scale_arcsec, rel_tol=NETWORK_SCALE_RTOL):
             raise ValueError(f"the data has {grid.lr_scale_arcsec:g} arcsec per LR pixel, but the model was "
                              f"built for {self._pixel_scale_arcsec:g}")
         self._instrument = grid
@@ -589,7 +586,7 @@ class Model:
         if missing:
             raise ValueError(f"the model reads the bands {bands}; the image has {lr.band_names}, without "
                              f"{', '.join(missing)}")
-        if not math.isclose(lr.pixel_scale_arcsec, self._pixel_scale_arcsec, rel_tol=_SCALE_TOLERANCE):
+        if not math.isclose(lr.pixel_scale_arcsec, self._pixel_scale_arcsec, rel_tol=NETWORK_SCALE_RTOL):
             raise ValueError(f"the model reads images with {self._pixel_scale_arcsec:g} arcsec/pixel, got "
                              f"{lr.pixel_scale_arcsec:g}")
         if bands == lr.band_names:

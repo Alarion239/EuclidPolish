@@ -10,7 +10,7 @@ import numpy as np
 
 from euclid_polish.image import Image
 from euclid_polish.image.units import electron_array
-from euclid_polish.instrument import Instrument
+from euclid_polish.instrument import GRID_SCALE_RTOL, Instrument
 
 
 @dataclass(frozen=True)
@@ -106,7 +106,7 @@ def check_scene(
         raise ValueError(
             f"the scene has bands {tuple(scene.band_names)}, but {instrument.name} needs "
             f"{instrument.band_names} in this order")
-    if not math.isclose(scene.pixel_scale_arcsec, instrument.hr_scale_arcsec, rel_tol=1e-3):
+    if not math.isclose(scene.pixel_scale_arcsec, instrument.hr_scale_arcsec, rel_tol=GRID_SCALE_RTOL):
         raise ValueError(
             f"the scene has {scene.pixel_scale_arcsec:g} arcsec per pixel, but the HR grid of "
             f"{instrument.name} has {instrument.hr_scale_arcsec:g}")

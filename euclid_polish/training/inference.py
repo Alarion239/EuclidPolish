@@ -363,6 +363,6 @@ def reconstruct(
 
     stretched = _run(model, asinh_stretch(tf.constant(lr), knee))
     # A guard against an untrained network: sinh(20) is about 2.4e8, above any real source, and finite.
-    stretched = np.clip(stretched, -20.0, 20.0)
+    stretched = np.clip(stretched, -Config.SINH_STRETCH_CLIP, Config.SINH_STRETCH_CLIP)
     sr = inverse_asinh_stretch(tf.constant(stretched), knee).numpy().astype(np.float32)
     return lr[..., 0], sr[..., 0] if sr.shape[-1] == 1 else sr
