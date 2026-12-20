@@ -11,6 +11,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from multiprocessing.context import BaseContext
 
+import cv2
 import numpy as np
 
 from euclid_polish.forward.record_sets.files import SPLITS, is_complete, remove_files, sources_path
@@ -115,6 +116,9 @@ _maker: ShardMaker | None = None
 
 def _start_worker(models: ModelSetup, records_dir: str) -> None:
     global _maker
+    # There is a worker for every core, so a pool of OpenCV threads in each would only compete for them.
+    # Forked workers inherit the setting.
+    cv2.setNumThreads(1)
     _maker = ShardMaker.build(models, records_dir)
 
 
