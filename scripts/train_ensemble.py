@@ -49,6 +49,7 @@ from euclid_polish.image.tfio import tfrecord_path  # noqa: E402
 from euclid_polish.observability import Reporter, ResourceSampler  # noqa: E402
 from euclid_polish.training.kinds import (  # noqa: E402
     LOSSES,
+    PLAIN_KNEE_LOSS,
     POLISH,
     RETIRED,
     RetiredError,
@@ -111,9 +112,15 @@ def _loss(name: str) -> str:
 
 
 class _Retired(argparse.Action):
-    """A flag of a setting that is gone: it may only repeat the value that is left."""
+    """A flag of a setting that is gone: it may only repeat the value that is left.
+
+    A plain ``knee_loss`` stays in the arguments, because only the knees of a member decide about it.
+    """
 
     def __call__(self, parser, namespace, values, option_string=None) -> None:
+        if self.metavar == "knee_loss" and values == PLAIN_KNEE_LOSS:
+            namespace.knee_loss = values
+            return
         try:
             check_retired_text(str(self.metavar), values)
         except RetiredError as error:

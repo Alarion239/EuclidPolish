@@ -10,8 +10,9 @@ from euclid_polish.ensemble import EnsembleModel
 from euclid_polish.inference import load_model
 from euclid_polish.model import Model
 from euclid_polish.training import kinds
+from euclid_polish.training.origin import write_origin
 from euclid_polish.training.recipe import TrainingRecipe
-from euclid_polish.training.run_setup import TrainSettings
+from euclid_polish.training.run_setup import TrainSettings, resolve_settings
 from euclid_polish.training.settings import NetworkSettings
 from scripts.train_ensemble import build_specs, parse_args
 from tests import _inference_fixtures as fixtures
@@ -87,7 +88,8 @@ def test_another_value_names_the_setting_and_the_last_commit(tmp_path, capsys, n
     with pytest.raises(kinds.RetiredError, match=words):
         TrainingRecipe().replace(**EUCLID_POLISH, **{name: GONE[name]})
     with pytest.raises(kinds.RetiredError, match=words):
-        TrainingRecipe.from_origin({name: GONE[name]})
+        TrainingRecipe.from_origin({"asinh_knees": KNEES, "learned_output_knee": {"init_e": 0.1},
+                                    "knee_loss": "balanced", name: GONE[name]})
     with pytest.raises(SystemExit):
         _specs(tmp_path, **EUCLID_POLISH, **{name: GONE[name]})
     assert name in (said := capsys.readouterr().out) and "e9d992d4" in said
@@ -112,11 +114,65 @@ def test_the_flags_of_old_job_scripts_still_parse(tmp_path):
 
 
 @pytest.mark.parametrize("flags", [("--starless", "1"), ("--noise-aug", "0.5"), ("--bootstrap", "0.7"),
-                                   ("--knee-loss", "plain"), ("--loss", "l3")])
+                                   ("--knee-loss", "mean"), ("--loss", "l3")])
 def test_a_retired_flag_stops_the_script(capsys, flags):
     with pytest.raises(SystemExit):
         parse_args(["--count", "1", "--steps", "10", *flags])
     assert "e9d992d4" in capsys.readouterr().err
+
+
+def _recipe_of_an_older_version(**network) -> dict:
+    """What ``to_dict`` of a POLISH recipe gave when ``knee_loss`` was a setting, with ``"plain"`` the default."""
+    recipe = TrainingRecipe.small().to_dict()
+    recipe["network"] |= network
+    recipe["loss"] |= {"knee_loss": "plain", "loss_knees": None, "knee_tilt": 0.0, "loss_knee_weights": None,
+                       "lupton_loss": False}
+    recipe["penalties"] |= {"isotropy_per_batch": False, "brightness_consistency": False}
+    recipe["observation"] |= {"noise_aug": 0.0}
+    recipe["scene"] |= {"bootstrap": None, "starless": False}
+    return recipe
+
+
+def test_the_plain_mean_over_one_knee_is_no_setting(tmp_path):
+    """It was the default of every network, and did nothing with one knee."""
+    assert TrainingRecipe.from_dict(_recipe_of_an_older_version()) == TrainingRecipe.small()
+    assert TrainingRecipe().replace(knee_loss="plain") == TrainingRecipe()
+    assert TrainingRecipe.from_origin({"knee_loss": "plain"}) == TrainingRecipe.from_origin({})
+    assert (resolve_settings(None, {"knee_loss": "plain"}, network=NetworkSettings(), data=None)
+            == resolve_settings(None, {}, network=NetworkSettings(), data=None))
+    plain = _specs(tmp_path / "a", "--knee-loss", "plain", knee_loss="plain")
+    assert plain == _specs(tmp_path / "b")
+    assert _specs(tmp_path / "c", "--knee-loss", "plain", **EUCLID_POLISH, knee_loss="balanced").asinh_knees
+
+
+def test_the_plain_mean_over_several_knees_is_refused(tmp_path, capsys):
+    network = {"asinh_knees": list(KNEES), "learn_output_knee": True}
+    with pytest.raises(kinds.RetiredError, match="knee_loss='plain'"):
+        TrainingRecipe.from_dict(_recipe_of_an_older_version(**network))
+    with pytest.raises(kinds.RetiredError, match="knee_loss='plain'"):
+        TrainingRecipe().replace(**EUCLID_POLISH).replace(knee_loss="plain")
+    flags = ("--loss", "l2", "--asinh-knees", "1,10", "--learn-output-knee")
+    for argv, entry in (((*flags, "--knee-loss", "plain"), {}), (flags, {"knee_loss": "plain"}),
+                        (("--knee-loss", "plain"), EUCLID_POLISH)):
+        with pytest.raises(SystemExit) as stop:
+            _specs(tmp_path, *argv, **entry)
+        assert stop.value.code == 2 and "knee_loss='plain'" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("mode", [("continue", "--members"), ("fork", "--fork-from")])
+def test_the_knees_of_the_checkpoint_decide_about_the_plain_mean(tmp_path, capsys, monkeypatch, mode):
+    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step", lambda _folder: 10)
+    argv = ["--mode", mode[0], mode[1], "member_01", "--base-seed", "1", "--knee-loss", "plain"]
+    folder = tmp_path / "member_01"
+    folder.mkdir()
+    (folder / "checkpoint").touch()
+    write_origin(folder, TrainingRecipe().to_origin())
+    assert build_specs(parse_args(argv), str(tmp_path))
+    write_origin(folder, TrainingRecipe().replace(**EUCLID_POLISH).to_origin())
+    capsys.readouterr()
+    with pytest.raises(SystemExit):
+        build_specs(parse_args(argv), str(tmp_path))
+    assert "knee_loss='plain'" in capsys.readouterr().out
 
 
 def test_the_settings_of_model_train_hold_no_retired_one():

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import json
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import fields
 from typing import Any
 
@@ -98,8 +98,19 @@ def check_retired_text(name: str, text: Any) -> None:
     check_retired(name, text)
 
 
+def check_knee_loss(flags: Mapping[str, Any], entry: Mapping[str, Any],
+                    knees: Collection[float] | None) -> None:
+    """Raise a RetiredError if a member has a ``knee_loss`` that a network with these knees no longer has."""
+    asked = {**flags, **entry}
+    if "knee_loss" in asked:
+        without_retired({"knee_loss": asked["knee_loss"]}, knees=knees)
+
+
 def member_entries(text: str) -> list[dict[str, Any]]:
     """Return the entries of a ``--member-spec``, one per member, without the settings that are gone.
+
+    ``knee_loss`` stays in its entry for :func:`member_settings`, because the knees of the member decide which
+    one is possible.
 
     Raises
     ------
@@ -114,13 +125,17 @@ def member_entries(text: str) -> list[dict[str, Any]]:
         raise ValueError(f"--member-spec is not valid JSON: {exc}") from exc
     if not isinstance(spec, list) or not all(isinstance(entry, dict) for entry in spec):
         raise ValueError("--member-spec must be a JSON LIST of objects (one per member)")
-    entries = [without_retired(entry) for entry in spec]
-    for i, entry in enumerate(entries):
+    entries = []
+    for i, given in enumerate(spec):
+        entry = without_retired(given, knees=None)
         # A misspelled key would train the member with the defaults, for days.
         bad = set(entry) - set(MEMBER_SPEC_KEYS)
         if bad:
             raise ValueError(f"--member-spec[{i}]: unknown key(s) {sorted(bad)} "
                              f"(allowed: {sorted(MEMBER_SPEC_KEYS)})")
+        if "knee_loss" in given:
+            entry["knee_loss"] = given["knee_loss"]
+        entries.append(entry)
     return entries
 
 
@@ -133,14 +148,15 @@ def member_settings(flags: Mapping[str, Any], entry: Mapping[str, Any]) -> dict[
     Parameters
     ----------
     flags : mapping
-        A value for every setting that a member can have, as text or in its type.
+        A value for every setting that a member can have, as text or in its type, and perhaps ``knee_loss``.
     entry : mapping
         One of :func:`member_entries`.
 
     Raises
     ------
     ValueError
-        If a value is not valid, or if the network settings do not fit together.
+        If a value is not valid, if the network settings do not fit together, or for a ``knee_loss`` that
+        this network no longer has.
     """
     own = [name for name in MEMBER_SPEC_KEYS if name not in {"seed", "num_res_blocks"}]
     settings = {name: read_setting(name, entry.get(name, flags[name])) for name in own}
@@ -148,6 +164,7 @@ def member_settings(flags: Mapping[str, Any], entry: Mapping[str, Any]) -> dict[
     settings[resolution] = read_setting(resolution, flags[resolution])
     network = NetworkSettings(**{item.name: settings[item.name] for item in fields(NetworkSettings)
                                  if item.name in settings})
+    check_knee_loss(flags, entry, network.asinh_knees)
     settings["output_knee"] = network.output_knee
     settings["loss"] = settings["loss"] or loss_for(network.kind, None)
     return settings

@@ -22,7 +22,12 @@ from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import POLISH, RETIRED
 from euclid_polish.training.origin import ORIGIN_FILENAME, checkpoint_exists, read_origin
 from euclid_polish.training.recipe import TrainingRecipe, recorded_settings
-from euclid_polish.training.setting_text import member_entries, member_settings, read_setting
+from euclid_polish.training.setting_text import (
+    check_knee_loss,
+    member_entries,
+    member_settings,
+    read_setting,
+)
 from euclid_polish.training.settings import (
     FACTS,
     OFF,
@@ -379,7 +384,9 @@ def _continue_specs(args: argparse.Namespace, base: str, base_seed: int) -> list
             run_steps=target - step if target is not None else extra, **settings)
         origin = _read_origin(folder)
         recorded = _recorded(name, origin)
-        spec.recipe(_recorded_network(recorded) if origin else None, batch_size=args.batch_size)
+        network = _recorded_network(recorded) if origin else spec.network()
+        check_knee_loss(vars(args), override, network.asinh_knees)
+        spec.recipe(network, batch_size=args.batch_size)
         _report_changes(spec, recorded, args.batch_size)
         specs.append(spec)
     return specs
@@ -415,7 +422,9 @@ def _new_specs(args: argparse.Namespace, base: str, base_seed: int) -> list[Memb
         spec = MemberTrainSpec(
             name="", seed=read_setting("seed", override.get("seed", base_seed + i)), op=args.mode,
             target_steps=int(args.steps), run_steps=int(args.steps), **{**settings, **source})
-        spec.recipe(source_network, batch_size=args.batch_size)
+        network = source_network or spec.network()
+        check_knee_loss(vars(args), override, network.asinh_knees)
+        spec.recipe(network, batch_size=args.batch_size)
         specs.append(spec)
     # Folders are claimed last, so that a bad setting leaves none behind.
     names = (_fresh_names(args, base, k) if index is None

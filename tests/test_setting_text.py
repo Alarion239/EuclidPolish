@@ -48,7 +48,7 @@ def test_a_bad_value_is_named():
 
 def test_a_member_spec_is_a_list_of_known_settings():
     assert member_entries(" ") == []
-    assert member_entries('[{"loss": "l2", "knee_loss": "balanced", "bootstrap": 0}, {}]') == [{"loss": "l2"}, {}]
+    assert member_entries('[{"loss": "l2", "lupton_loss": false, "bootstrap": 0}, {}]') == [{"loss": "l2"}, {}]
     for text, message in (("[", "not valid JSON"), ("{}", "JSON LIST of objects"), ("[1]", "JSON LIST of objects"),
                           ('[{}, {"los": "l2"}]', r"--member-spec\[1\]: unknown key\(s\) \['los'\]")):
         with pytest.raises(ValueError, match=message):

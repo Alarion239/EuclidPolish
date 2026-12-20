@@ -9,7 +9,7 @@ This module needs only the standard library.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any
 
 POLISH = "POLISH"
@@ -36,6 +36,9 @@ RETIRED: dict[str, Any] = {
     "bootstrap": None,
     "starless": False,
 }
+#: The ``knee_loss`` of every network that older versions did not tell otherwise. With one knee it does
+#: nothing, so their recipes of POLISH hold it.
+PLAIN_KNEE_LOSS = "plain"
 #: Values of ``loss`` that are gone.
 RETIRED_LOSSES = ("l3", "mse", "berhu")
 
@@ -102,8 +105,14 @@ def check_retired(name: str, value: Any) -> None:
         raise RetiredError(f"{name}={value!r}")
 
 
-def without_retired(settings: Mapping[str, Any]) -> dict[str, Any]:
+def without_retired(settings: Mapping[str, Any], *, knees: Collection[float] | None) -> dict[str, Any]:
     """Return ``settings`` without those that are gone, after checking them.
+
+    Parameters
+    ----------
+    settings : mapping
+    knees : collection of float or None
+        ``asinh_knees`` of the network. Only several refuse :data:`PLAIN_KNEE_LOSS`.
 
     Raises
     ------
@@ -112,5 +121,6 @@ def without_retired(settings: Mapping[str, Any]) -> dict[str, Any]:
     """
     settings = dict(settings)
     for name in RETIRED.keys() & settings.keys():
-        check_retired(name, settings[name])
+        if name != "knee_loss" or settings[name] != PLAIN_KNEE_LOSS or len(knees or ()) > 1:
+            check_retired(name, settings[name])
     return {name: value for name, value in settings.items() if name not in RETIRED}

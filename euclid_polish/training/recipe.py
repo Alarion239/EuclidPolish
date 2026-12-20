@@ -89,7 +89,7 @@ def recorded_settings(origin: Mapping[str, Any]) -> dict[str, Any]:
     if origin.get("asinh_knees"):
         # A network with several knees that does not say how it combined them took a plain mean.
         origin = {"knee_loss": "plain", **origin}
-    origin = without_retired(origin)
+    origin = without_retired(origin, knees=origin.get("asinh_knees"))
     found = {name: origin[facts.origin_key] for name, facts in FACTS.items()
              if facts.recorded is not Recorded.IN_OUTPUT_KNEE and origin.get(facts.origin_key) is not None}
     learned = origin.get("learned_output_knee")
@@ -204,9 +204,10 @@ class TrainingRecipe:
         >>> TrainingRecipe().replace(steps=5000, lr_warmup_steps=500).schedule.steps
         5000
         """
-        changes = without_retired(changes)
         groups: dict[str, Any] = {name: changes.pop(name) for name in GROUPS
                                   if isinstance(changes.get(name), Settings)}
+        network = groups.get("network", self.network)
+        changes = without_retired(changes, knees=changes.get("asinh_knees", network.asinh_knees))
         per_group: dict[str, dict[str, Any]] = {}
         for name, value in changes.items():
             if name not in GROUP_OF:
@@ -283,7 +284,7 @@ class TrainingRecipe:
         for group, values in data.items():
             if group not in GROUPS:
                 raise ValueError(f"{group!r} is not a group of settings{close_names(group, GROUPS)}")
-            values = without_retired(values)
+            values = without_retired(values, knees=data.get("network", {}).get("asinh_knees"))
             known = [item.name for item in fields(GROUPS[group])]
             for name in values:
                 if name not in known:
