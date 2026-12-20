@@ -99,5 +99,8 @@ the same from a checkout, and `scripts/export_onnx.py` writes the network for th
   the data. Check faint features against the input.
 - The spread between networks trained alike is much smaller than their common error, so it is not an
   uncertainty.
-- A network knows one instrument, one pair of grids and one noise level. Retrain for another.
+- A network knows one instrument, one pair of grids, one noise level and one set of PSFs. Retrain for another.
+  A wrong PSF costs photometry: on eight simulated scenes blurred with a Gaussian of the nominal width, the
+  production network, which was trained on measured Euclid PSFs, returned 20 to 50% too much flux. With the
+  measured PSFs the same scenes came out within 5%.
 - Blank pixels, saturated cores and their surroundings are the least reliable places.
