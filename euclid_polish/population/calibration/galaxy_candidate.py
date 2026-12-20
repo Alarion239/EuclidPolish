@@ -11,7 +11,10 @@ import numpy as np
 
 from euclid_polish.io import fs_stamp
 from euclid_polish.population.active_calibration import read_calibration
-from euclid_polish.population.calibration.artifacts import joint_galaxy_candidate_path
+from euclid_polish.population.calibration.artifacts import (
+    active_joint_galaxy_path,
+    joint_galaxy_candidate_path,
+)
 from euclid_polish.population.conditional_color_sfr import (
     COLOR_SFR_SUPPORTED_VERSIONS,
     ConditionalColorSFRSampler,
@@ -111,3 +114,16 @@ def _curve(plot: Mapping[str, Any], x_name: str, y_name: str, *, points: int = 2
     if x.size < points or x.shape != y.shape or not np.all(np.isfinite(x) & np.isfinite(y)):
         raise ValueError(f"the curve {y_name} of {x_name} is not usable")
     return y
+
+
+def joint_galaxy_state() -> dict[str, Any]:
+    candidate = joint_galaxy_candidate()
+    active = read_calibration(active_joint_galaxy_path())
+    return {
+        "candidate": candidate,
+        "active": active,
+        "is_active": bool(
+            candidate and active and candidate.get("valid")
+            and candidate.get("fingerprint") == active.get("fingerprint")
+        ),
+    }

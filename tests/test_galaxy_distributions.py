@@ -8,13 +8,24 @@ import pytest
 from flask import Flask
 
 from euclid_polish.config import Config
+from euclid_polish.photometry import uJy_to_ab_mag
+from euclid_polish.population.distributions import (
+    census,
+    cosmos,
+    curves,
+    fitted,
+    generated,
+    magnitude_radius,
+    survey,
+)
+from euclid_polish.population.fields.geometry import FIELD_AREA_ARCMIN2
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import galaxy_distributions as helper
 from euclid_polish.web.routes import galaxy_distributions as routes
 
 
 def test_curve_is_surface_density_per_parameter_width():
-    curve = helper._curve(
+    curve = curves.density_curve(
         np.asarray([0.0, 1.0, 3.0]),
         np.asarray([20.0, 40.0]),
         10.0,
@@ -29,7 +40,7 @@ def test_curve_is_surface_density_per_parameter_width():
 
 def test_observed_count_support_integrates_partial_boundary_bin():
     trust_boundary = {"kind": "empirical_5sigma", "magnitude": 25.25}
-    support = helper._observed_count_support(
+    support = survey._observed_count_support(
         [
             {"mag_lo": 24.0, "mag_hi": 25.0, "density_arcmin2_mag": 2.0},
             {"mag_lo": 25.0, "mag_hi": 26.0, "density_arcmin2_mag": 4.0},
@@ -52,10 +63,10 @@ def test_radius_plot_spans_one_hundred_native_vis_pixels():
     expected_arcsec = 100.0 * float(Config.VIS_PIXEL_SCALE_ARCSEC)
     radius = helper._empty_parameters()["radius"]
 
-    assert helper.RADIUS_MAX_VIS_PIXELS == 100.0
-    assert pytest.approx(expected_arcsec) == helper.RADIUS_MAX_ARCSEC
+    assert curves.RADIUS_MAX_VIS_PIXELS == 100.0
+    assert pytest.approx(expected_arcsec) == curves.RADIUS_MAX_ARCSEC
     assert pytest.approx(np.log10(expected_arcsec)) == (
-        helper.LOG_RADIUS_EDGES[-1]
+        curves.LOG_RADIUS_EDGES[-1]
     )
     assert pytest.approx(np.log10(expected_arcsec)) == radius["x_domain"][-1]
     assert "100 native VIS pixels" in radius["note"]
@@ -69,7 +80,7 @@ def test_clean_image_half_light_measurement_uses_pixels_and_rejects_blends():
         "flux_vis_e": float(np.sum(image)), "re_arcsec": 0.18,
     }]
 
-    measured = helper._measure_field_half_light_radii(
+    measured = generated._measure_field_half_light_radii(
         image, rows, pixel_scale_arcsec=0.05,
     )
 
@@ -88,10 +99,8 @@ def test_actual_synthetic_catalogue_draws_are_added_to_every_parameter(
         "0,galaxy,tng,10,10,1000,900,800,700,0.2,24.0,0.9,0.3,0.2\n"
         "0,galaxy,tng,20,20,500,450,400,350,0.1,25.0,0.7,0.2,0.1\n"
     )
-    monkeypatch.setattr(helper, "source_catalogs", lambda include_training=False: [source])
-
     parameters = helper._empty_parameters()
-    result = helper._read_synthetic(parameters)
+    result = generated.read_generated(parameters, [source])
 
     assert result["available"] is True
     assert result["rows"] == 2
@@ -117,10 +126,8 @@ def test_off_field_galaxies_do_not_enter_distribution_counts(
         "0,galaxy,0,tng,10,10,1000,0.2,24.0,0.9,0.3,0.2\n"
         "0,galaxy,1,tng,-4,10,900,0.3,24.2,0.8,0.2,0.1\n"
     )
-    monkeypatch.setattr(helper, "source_catalogs", lambda include_training=False: [source])
-
     parameters = helper._empty_parameters()
-    result = helper._read_synthetic(parameters)
+    result = generated.read_generated(parameters, [source])
 
     assert result["available"] is True
     assert result["fields"] == 1
@@ -149,16 +156,10 @@ def test_training_catalog_is_optional_and_never_substitutes_total_vis_for_2fwhm(
         b"this training image record must never be opened"
     )
 
-    def paths(*, include_training=False):
-        sources = [test_source]
-        if include_training:
-            sources.append(train_source)
-        return sources
-
-    monkeypatch.setattr(helper, "source_catalogs", paths)
     parameters = helper._empty_parameters()
-    result = helper._read_synthetic(
+    result = generated.read_generated(
         parameters,
+        [test_source, train_source],
         include_training=True,
         measure_clean_images=True,
     )
@@ -172,7 +173,7 @@ def test_training_catalog_is_optional_and_never_substitutes_total_vis_for_2fwhm(
     ]
     assert result["parameter_coverage"]["vis_2fwhm"]["splits"] == ["test"]
     assert result["_joint_area_arcmin2"] == pytest.approx(
-        helper.FIELD_AREA_ARCMIN2,
+        FIELD_AREA_ARCMIN2,
     )
     assert "not substituted with total VIS" in result["_joint_detail"]
     assert (
@@ -210,11 +211,11 @@ def test_q1_radius_plot_exposes_normalized_clean_shape(monkeypatch):
         ],
     }
     monkeypatch.setattr(
-        helper, "read_q1_galaxy_radius_statistics", lambda: payload,
+        survey, "read_q1_galaxy_radius_statistics", lambda: payload,
     )
 
     parameters = helper._empty_parameters()
-    state = helper._read_q1_radius_statistics(parameters)
+    state = survey.read_survey_sizes(parameters)
     curves = parameters["radius"]["radius_series"]
     shape = curves["euclid_sersic_re_shape"]
     widths = np.log10([0.2 / 0.1, 0.8 / 0.2])
@@ -246,16 +247,16 @@ def test_joint_maps_compare_q1_and_actual_synthetic_draws_on_one_grid(
         ],
     }
     monkeypatch.setattr(
-        helper, "read_q1_galaxy_radius_statistics", lambda: q1,
+        magnitude_radius, "read_q1_galaxy_radius_statistics", lambda: q1,
     )
-    monkeypatch.setattr(helper, "joint_galaxy_candidate", lambda: None)
+    monkeypatch.setattr(magnitude_radius, "joint_galaxy_candidate", lambda: None)
     synthetic = {
         "area_arcmin2": 2.0,
         "_joint_vis_2fwhm_mag": [20.2, 20.8, 21.4, 22.1, 22.8, 23.6],
         "_joint_re_arcsec": [0.05, 0.08, 0.12, 0.2, 0.4, 0.8],
     }
 
-    result = helper._joint_magnitude_radius_maps(synthetic)
+    result = magnitude_radius.magnitude_radius_maps(synthetic)
 
     assert result["available"] is True
     assert [item["key"] for item in result["maps"]] == ["q1", "synthetic"]
@@ -297,7 +298,7 @@ def test_smoothed_joint_map_keeps_outer_tail_contours_distinct():
         -0.5 * ((y + 0.5 + 0.12 * (x - 25.0)) / 0.22) ** 2
     )
 
-    result = helper._joint_map(
+    result = magnitude_radius._joint_map(
         key="synthetic",
         label="generated",
         detail="test",
@@ -346,11 +347,11 @@ def test_euclid_aperture_growth_compares_all_vis_apertures_to_total_proxies(
             "vis_det": 1, "det_quality_flag": 0,
         })
     meta.write_text(json.dumps({"area_arcmin2": 1.0, "rows": 1}))
-    monkeypatch.setattr(helper, "euclid_catalog_path", lambda: catalog)
-    monkeypatch.setattr(helper, "euclid_catalog_meta_path", lambda: meta)
+    monkeypatch.setattr(census, "euclid_catalog_path", lambda: catalog)
+    monkeypatch.setattr(census, "euclid_catalog_meta_path", lambda: meta)
 
     parameters = helper._empty_parameters()
-    source = helper._read_euclid(parameters, lambda *_: None)
+    source = census.read_census(parameters, lambda *_: None)
     curves = source["aperture_growth"]["curves"]
     scatter = source["aperture_scatter"]
 
@@ -365,7 +366,7 @@ def test_euclid_aperture_growth_compares_all_vis_apertures_to_total_proxies(
     assert scatter["growth"]["g3"] == pytest.approx([-2.5 * np.log10(0.8)])
     assert "EXTENDED_FLAG galaxies" in scatter["selection"]
     brightness = parameters["magnitude"]["photometry_series"]
-    assert set(brightness) == set(helper.MER_BRIGHTNESS_SERIES)
+    assert set(brightness) == set(census.MER_BRIGHTNESS_SERIES)
     assert brightness["mer_vis_1fwhm"]["band"] == "Euclid VIS"
     assert brightness["mer_vis_1fwhm"]["weighted_count"] == pytest.approx(0.9)
     assert brightness["mer_vis_kron"]["estimator"] == "Kron total aperture"
@@ -420,11 +421,11 @@ def test_euclid_aperture_scatter_uses_phz_galaxies_when_extended_flag_is_unset(
             "fluxerr_vis_4fwhm_aper_uJy": 2.0,
         })
     meta.write_text(json.dumps({"area_arcmin2": 1.0, "rows": 2}))
-    monkeypatch.setattr(helper, "euclid_catalog_path", lambda: catalog)
-    monkeypatch.setattr(helper, "euclid_catalog_meta_path", lambda: meta)
+    monkeypatch.setattr(census, "euclid_catalog_path", lambda: catalog)
+    monkeypatch.setattr(census, "euclid_catalog_meta_path", lambda: meta)
 
     parameters = helper._empty_parameters()
-    source = helper._read_euclid(parameters, lambda *_: None)
+    source = census.read_census(parameters, lambda *_: None)
 
     assert source["aperture_scatter"]["count"] == 1
     assert "PHZ_GAL_PROB >= 0.5" in source["aperture_scatter"]["selection"]
@@ -434,7 +435,7 @@ def test_euclid_aperture_scatter_uses_phz_galaxies_when_extended_flag_is_unset(
     assert boundary["kind"] == "empirical_5sigma"
     assert boundary["sample_size"] == 1
     assert boundary["magnitude"] == pytest.approx(
-        float(helper.uJy_to_ab_mag(5.0 * 0.02))
+        float(uJy_to_ab_mag(5.0 * 0.02))
     )
     assert "not an extended-galaxy completeness guarantee" in (
         boundary["caveat"]
@@ -473,11 +474,11 @@ def test_euclid_radius_plot_adds_clean_phz_mer_sersic_re(
     meta.write_text(json.dumps({
         "area_arcmin2": 2.0, "rows": 2, "catalog_version": 7,
     }))
-    monkeypatch.setattr(helper, "euclid_catalog_path", lambda: catalog)
-    monkeypatch.setattr(helper, "euclid_catalog_meta_path", lambda: meta)
+    monkeypatch.setattr(census, "euclid_catalog_path", lambda: catalog)
+    monkeypatch.setattr(census, "euclid_catalog_meta_path", lambda: meta)
 
     parameters = helper._empty_parameters()
-    helper._read_euclid(parameters, lambda *_: None)
+    census.read_census(parameters, lambda *_: None)
 
     curve = parameters["radius"]["radius_series"]["euclid_sersic_re"]
     assert curve["label"] == "Euclid PHZ/MER · VIS Sérsic Rₑ"
@@ -500,11 +501,11 @@ def test_euclid_radius_plot_explains_stale_cache_without_sersic_re(
     meta.write_text(json.dumps({
         "area_arcmin2": 1.0, "rows": 1, "catalog_version": 6,
     }))
-    monkeypatch.setattr(helper, "euclid_catalog_path", lambda: catalog)
-    monkeypatch.setattr(helper, "euclid_catalog_meta_path", lambda: meta)
+    monkeypatch.setattr(census, "euclid_catalog_path", lambda: catalog)
+    monkeypatch.setattr(census, "euclid_catalog_meta_path", lambda: meta)
 
     parameters = helper._empty_parameters()
-    helper._read_euclid(parameters, lambda *_: None)
+    census.read_census(parameters, lambda *_: None)
 
     assert "euclid_sersic_re" not in parameters["radius"]["radius_series"]
     assert "version-7" in parameters["radius"]["radius_missing"][0]
@@ -532,7 +533,7 @@ def test_cosmos_brightness_keeps_native_estimators_separate(tmp_path, monkeypatc
     monkeypatch.setattr(Config, "COSMOS_POPULATION_PRIOR_PATH", str(path))
 
     parameters = helper._empty_parameters()
-    helper._read_cosmos(parameters)
+    cosmos.read_cosmos(parameters)
     brightness = parameters["magnitude"]["photometry_series"]
 
     assert len(brightness) == 15
@@ -582,12 +583,12 @@ def test_q1_bright_counts_extend_aperture_curves_to_fourteen(monkeypatch):
         },
     }
     monkeypatch.setattr(
-        helper,
+        survey,
         "read_q1_galaxy_aperture_counts",
         lambda: payload,
     )
     monkeypatch.setattr(
-        helper,
+        survey,
         "read_q1_galaxy_aperture_fit",
         lambda: {
             "scope": "apparent-brightness aperture curves only",
@@ -614,7 +615,7 @@ def test_q1_bright_counts_extend_aperture_curves_to_fourteen(monkeypatch):
             "magnitude": 14.12,
         },
     }
-    state = helper._read_q1_bright_counts(parameters)
+    state = survey.read_survey_counts(parameters)
     brightness = parameters["magnitude"]["photometry_series"]
 
     assert state["available"] is True
@@ -693,14 +694,14 @@ def test_fit_plot_adds_continuous_generation_and_separate_radius_shapes(
             "q1_weighted_density": [80.0, 20.0],
         }},
     }
-    monkeypatch.setattr(helper, "joint_galaxy_candidate", lambda: candidate)
+    monkeypatch.setattr(fitted, "joint_galaxy_candidate", lambda: candidate)
     monkeypatch.setattr(
-        helper,
+        fitted,
         "joint_galaxy_state",
         lambda: {"is_active": True, "active": candidate},
     )
 
-    state = helper._read_fit(parameters)
+    state = fitted.read_fitted(parameters)
     brightness = parameters["magnitude"]["photometry_series"][
         "generator_vis_f2"
     ]
@@ -739,27 +740,27 @@ def test_build_writes_compact_artifact_transactionally(tmp_path, monkeypatch):
     monkeypatch.setattr(helper, "_inputs", lambda: {"fixture": 1})
     monkeypatch.setattr(
         helper,
-        "_read_euclid",
+        "read_census",
         lambda parameters, progress: {"available": True, "rows": 3},
     )
     monkeypatch.setattr(
         helper,
-        "_read_cosmos",
+        "read_cosmos",
         lambda parameters: {"available": True, "rows": 4},
     )
     monkeypatch.setattr(
         helper,
-        "_read_fit",
+        "read_fitted",
         lambda parameters: {"available": True, "fingerprint": "abc"},
     )
     monkeypatch.setattr(
         helper,
-        "_read_synthetic",
-        lambda parameters, progress: {"available": True, "rows": 2},
+        "read_generated",
+        lambda parameters, sources, progress: {"available": True, "rows": 2},
     )
     monkeypatch.setattr(
         helper,
-        "_joint_magnitude_radius_maps",
+        "magnitude_radius_maps",
         lambda synthetic: {"available": True, "maps": []},
     )
     monkeypatch.setattr(helper, "_training_variant", lambda *_args: None)
@@ -799,9 +800,9 @@ def test_read_overlays_progressive_q1_checkpoints_without_full_rebuild(
         }
         return {"available": True, "completed_queries": 2}
 
-    monkeypatch.setattr(helper, "_read_q1_bright_counts", overlay)
+    monkeypatch.setattr(helper, "read_survey_counts", overlay)
     monkeypatch.setattr(
-        helper, "_read_fit", lambda _parameters: {"available": False}
+        helper, "read_fitted", lambda _parameters: {"available": False}
     )
 
     result = helper.read_galaxy_distributions()

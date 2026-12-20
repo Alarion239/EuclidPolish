@@ -12,21 +12,8 @@ from euclid_polish.population.active_calibration import (
 )
 from euclid_polish.population.archive import write_artifact
 from euclid_polish.population.calibration.artifacts import active_joint_galaxy_path, star_candidate_path
-from euclid_polish.population.calibration.galaxy_candidate import joint_galaxy_candidate
+from euclid_polish.population.calibration.galaxy_candidate import joint_galaxy_candidate, joint_galaxy_state
 from euclid_polish.web import job_config
-
-
-def joint_galaxy_state() -> dict[str, Any]:
-    candidate = joint_galaxy_candidate()
-    active = read_calibration(active_joint_galaxy_path())
-    return {
-        "candidate": candidate,
-        "active": active,
-        "is_active": bool(
-            candidate and active and candidate.get("valid")
-            and candidate.get("fingerprint") == active.get("fingerprint")
-        ),
-    }
 
 
 def joint_galaxy_payload_summary(
