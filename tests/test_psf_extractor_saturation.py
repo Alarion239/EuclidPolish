@@ -11,10 +11,13 @@ whose central N×N region contains any non-positive or NaN pixels.
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from euclid_polish.psf.psf_extractor import (
     PSFExtractionConfig,
     PSFExtractor,
+    Rejection,
+    StarRejected,
 )
 
 
@@ -49,8 +52,8 @@ def test_clipped_core_star_is_rejected():
     cfg = PSFExtractionConfig(psf_size=15, saturation_core_size=7,
                               progress_bar=False)
     ext = PSFExtractor(cfg)
-    star = ext.extract_psf_star_from_cutout(_make_clipped_star(core=5))
-    assert star is None
+    with pytest.raises(StarRejected, match="saturated"):
+        ext.extract_psf_star_from_cutout(_make_clipped_star(core=5))
 
 
 def test_nan_core_star_is_rejected():
@@ -60,7 +63,8 @@ def test_nan_core_star_is_rejected():
     cy = cx = img.shape[0] // 2
     img[cy, cx] = np.nan
     ext = PSFExtractor(cfg)
-    assert ext.extract_psf_star_from_cutout(img) is None
+    with pytest.raises(StarRejected, match="saturated"):
+        ext.extract_psf_star_from_cutout(img)
 
 
 def test_saturation_filter_disabled():
@@ -85,15 +89,17 @@ def test_filter_only_inspects_central_region():
     assert ext.extract_psf_star_from_cutout(img) is not None
 
 
-def test_rejection_counters_attribute_cause(tmp_path):
-    """End-to-end: feed a mix of clean + clipped + un-loadable cutouts
-    through ``extract_psf_stars_from_files`` and check the counters."""
+def test_rejection_counters_attribute_cause(tmp_path, capsys):
+    """End-to-end: feed a mix of clean, clipped, too small, dark and un-loadable
+    cutouts through ``extract_psf_stars_from_files`` and check the counters."""
     from astropy.io import fits
     files = []
-    # 3 clean, 2 clipped, 1 broken file
+    dark = np.full((33, 33), -1e4, np.float32)     # a positive core on a negative background
+    dark[12:21, 12:21] = 1.0
+    # 3 clean, 2 clipped, 1 too small, 1 without flux, 1 broken file
     for i, arr in enumerate([
         _make_clean_star(), _make_clean_star(), _make_clean_star(),
-        _make_clipped_star(), _make_clipped_star(),
+        _make_clipped_star(), _make_clipped_star(), _make_clean_star(side=11), dark,
     ]):
         path = tmp_path / f"star_{i:04d}_33.fits"
         fits.PrimaryHDU(arr).writeto(path, overwrite=True)
@@ -108,10 +114,12 @@ def test_rejection_counters_attribute_cause(tmp_path):
     ext = PSFExtractor(cfg)
     stars = ext.extract_psf_stars_from_files(files)
 
-    assert len(stars)                == 3
-    assert ext.n_rejected_saturated  == 2
-    assert ext.n_rejected_load       == 1
-    assert ext.n_rejected_edge       == 0
+    assert len(stars) == 3
+    assert ext.rejected == {Rejection.SATURATED: 2, Rejection.TOO_SMALL: 1, Rejection.NO_FLUX: 1,
+                            Rejection.UNREADABLE: 1}
+    printed = capsys.readouterr().out
+    assert "rejected 1 stars (flux sum not positive)" in printed
+    assert f"Could not load {broken}: OSError: " in printed      # the reason that astropy gives
 
 
 def test_extract_accepted_stars_keeps_indices(tmp_path):
@@ -135,6 +143,6 @@ def test_extract_accepted_stars_keeps_indices(tmp_path):
     accepted = ext.extract_accepted_stars(files)
 
     assert [sid for sid, _ in accepted] == [0, 2, 4]
-    assert ext.n_rejected_saturated == 2
+    assert ext.rejected == {Rejection.SATURATED: 2}
     # The legacy id-free wrapper returns the same stars, sans ids.
     assert len(ext.extract_psf_stars_from_files(files)) == 3

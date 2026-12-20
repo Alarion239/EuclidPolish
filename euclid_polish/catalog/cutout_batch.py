@@ -15,7 +15,6 @@ from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.catalog.downloader import (
     ArchiveError,
     DownloadConfig,
-    core_is_saturated,
     download_one_cutout,
     positions_match,
     resolve_mosaics,
@@ -23,6 +22,7 @@ from euclid_polish.catalog.downloader import (
 )
 from euclid_polish.catalog.validator import FitsValidator
 from euclid_polish.config import Config
+from euclid_polish.image.saturation_hole import core_is_saturated
 from euclid_polish.io.archive_values import number_of
 
 #: Called with the number of finished cutouts, their total and a label.

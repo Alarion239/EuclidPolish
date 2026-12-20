@@ -2,7 +2,7 @@
 
 Stateless helpers that :class:`~euclid_polish.catalog.cutout_batch.CutoutBatch`
 composes: mosaic-tile resolution, the on-disk cutout scan,
-position matching, a single ``get_cutout`` call, and the saturation check.
+position matching and a single ``get_cutout`` call.
 ``fetch_cutout_at`` is the standalone single-position fetch used by ad-hoc
 inference (it bypasses any catalog).
 """
@@ -27,6 +27,7 @@ from tqdm import tqdm
 
 from euclid_polish.catalog.validator import FitsValidator, angular_separation_arcsec
 from euclid_polish.config import Config
+from euclid_polish.image.saturation_hole import CORE_SIDE_PX
 
 #: Matches ``star_<id>_<size>.fits``; ``:04d`` is a *minimum* width so IDs ≥ 10000
 #: render with 5+ digits — ``\d+`` matches any digit count.
@@ -79,25 +80,6 @@ def query_mosaic_tiles(query: str, *, retries: int = 2,
     return None, last
 
 
-def core_is_saturated(data: np.ndarray, core_size: int) -> bool:
-    """True if the central ``core_size × core_size`` region is clipped.
-
-    The Euclid MER pipeline zeros pixels above well capacity, so an
-    oversaturated / clipped star has a hole (non-finite or ``<= 0`` values) at
-    its centre. Cutouts are centred on the star, so we inspect the central core.
-    ``core_size <= 0`` disables the check (returns False).
-    """
-    if core_size is None or core_size < 1 or data is None:
-        return False
-    ny, nx = data.shape[:2]
-    cy, cx = ny // 2, nx // 2
-    sh = int(core_size) // 2
-    core = data[max(0, cy - sh): cy + sh + 1, max(0, cx - sh): cx + sh + 1]
-    if core.size == 0:
-        return True
-    return bool((~np.isfinite(core)).any() or (core <= 0).any())
-
-
 @dataclass
 class DownloadConfig:
     """Configuration for cutout downloading (one band at a time).
@@ -122,13 +104,9 @@ class DownloadConfig:
     instrument: str = "VIS"
     filter_name: str | None = None
     pixel_scale_arcsec: float = Config.VIS_PIXEL_SCALE_ARCSEC
-    # Saturation/clipping rejection: a downloaded cutout is rejected when
-    # its central ``saturation_core_size × saturation_core_size`` region
-    # (centred on the star) contains any non-finite or ``<= 0`` pixel —
-    # the Euclid MER pipeline zeros out detector pixels above well
-    # capacity, so a clipped/saturated core shows up as that hole. Same
-    # check the PSF extractor applies. 0 disables.
-    saturation_core_size: int = 7
+    # A cutout is rejected when its star is saturated by the check of the PSF
+    # extractor (image/saturation_hole.py) on a square of this side. 0 disables.
+    saturation_core_size: int = CORE_SIDE_PX
 
     @classmethod
     def for_band(

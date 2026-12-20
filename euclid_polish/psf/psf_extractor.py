@@ -10,8 +10,11 @@ from __future__ import annotations
 import dataclasses
 import glob
 import os
+from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol, cast, overload
+from enum import Enum
+from typing import Any, Protocol, cast
 
 import numpy as np
 from astropy.io import fits
@@ -19,8 +22,26 @@ from photutils.psf import EPSFBuilder, EPSFStar, EPSFStars
 from tqdm import tqdm
 
 from euclid_polish.config import Config
+from euclid_polish.image.saturation_hole import CORE_SIDE_PX, core_is_saturated
 from euclid_polish.psf import PSF
 from euclid_polish.psf.fast_epsf import FastEPSFBuilder
+
+
+class Rejection(Enum):
+    """Why a cutout gives no star; the value is the reason that is printed."""
+
+    SATURATED = "clipped, saturated core"
+    TOO_SMALL = "cutout smaller than the stamp"
+    NO_FLUX = "flux sum not positive"
+    UNREADABLE = "FITS load error"
+
+
+class StarRejected(Exception):
+    """A cutout without a usable star."""
+
+    def __init__(self, reason: Rejection) -> None:
+        super().__init__(reason.value)
+        self.reason = reason
 
 
 class _EPSFImageModel(Protocol):
@@ -64,12 +85,9 @@ class PSFExtractionConfig:
     # Use the faster, numerically-identical FastEPSFBuilder (gridded-spline
     # residual resampling) instead of stock photutils EPSFBuilder.
     fast_builder: bool = Config.PSF_FAST_EPSF_BUILDER
-    # Saturation rejection: Euclid MER zeros out detector pixels that
-    # exceed well capacity. A star is rejected if its central
-    # ``saturation_core_size × saturation_core_size`` region (centred on
-    # the star) contains any non-positive or NaN pixels. Set
-    # ``saturation_core_size = 0`` to disable.
-    saturation_core_size: int = 7
+    # A star is rejected when the central square of this side says that it is
+    # saturated (image/saturation_hole.py). 0 disables.
+    saturation_core_size: int = CORE_SIDE_PX
 
     def validate(self) -> tuple[bool, str | None]:
         """Validate configuration."""
@@ -119,10 +137,8 @@ class PSFExtractor:
             raise ValueError(f"Invalid PSFExtractionConfig: {msg}")
         self.epsf: _EPSFImageModel | None = None
         self.fitted_stars: EPSFStars | None = None
-        # Per-run rejection counts populated by _extract_accepted.
-        self.n_rejected_saturated: int = 0
-        self.n_rejected_edge:      int = 0
-        self.n_rejected_load:      int = 0
+        #: How many cutouts of the last extraction were rejected, by reason.
+        self.rejected: Counter[Rejection] = Counter()
 
     def _epsf_builder_cls(self) -> type[EPSFBuilder]:
         """The ePSF builder class selected by ``config.fast_builder``."""
@@ -208,224 +224,73 @@ class PSFExtractor:
         else:
             return all_files
 
-    def load_cutout(self, filepath: str) -> np.ndarray | None:
-        """
-        Load a FITS cutout file.
+    def load_cutout(self, filepath: str) -> np.ndarray:
+        """The first image of a FITS file; a ValueError when it has none."""
+        with fits.open(filepath) as hdul:
+            for raw_hdu in hdul:
+                hdu = cast(fits.PrimaryHDU | fits.ImageHDU, raw_hdu)
+                if hdu.data is not None:
+                    return np.asarray(hdu.data)
+        raise ValueError("the file has no image")
 
-        Parameters:
-        -----------
-        filepath : str
-            Path to FITS file.
+    def extract_psf_star_from_cutout(self, image_data: np.ndarray) -> EPSFStar:
+        """The star in the middle of a cutout, on a stamp of ``psf_size`` pixels with unit sum.
 
-        Returns:
-        --------
-        numpy.ndarray or None
-            Image data, or None if loading failed.
-        """
-        try:
-            with fits.open(filepath) as hdul:
-                for raw_hdu in hdul:
-                    hdu = cast(fits.PrimaryHDU | fits.ImageHDU, raw_hdu)
-                    if hdu.data is not None:
-                        return np.asarray(hdu.data)
-        except Exception:
-            return None
-        return None
-
-    def _is_saturated_core(self, image_data: np.ndarray) -> bool:
-        """Return True if the star's central core looks saturated/clipped.
-
-        Checks the central ``saturation_core_size × saturation_core_size``
-        region for non-positive or NaN pixels (Euclid MER zeros out clipped
-        detector pixels). Returns False when ``saturation_core_size < 1``
-        (saturation checking disabled).
-        """
-        sat_n = int(self.config.saturation_core_size)
-        if sat_n < 1:
-            return False
-        ny, nx = image_data.shape
-        cy, cx = ny // 2, nx // 2
-        sh = sat_n // 2
-        core = image_data[max(0, cy - sh): cy + sh + 1,
-                          max(0, cx - sh): cx + sh + 1]
-        if core.size == 0:
-            return True
-        return bool((~np.isfinite(core)).any() or (core <= 0).any())
-
-    def extract_psf_star_from_cutout(
-        self,
-        image_data: np.ndarray
-    ) -> EPSFStar | None:
-        """
-        Extract a PSF star from a cutout image.
-
-        Assumes the star is centered in the image. Stars whose central
-        ``saturation_core_size × saturation_core_size`` region contains
-        any non-positive or NaN pixels are rejected — those are clipped
-        saturated cores from the Euclid MER pipeline. The rejection
-        leaves the bright wings intact and only avoids using stars where
-        the very peak is unreliable.
-
-        Returns ``None`` for any rejection (saturation, edge, etc.).
-        Note: ``self.n_rejected_*`` counters are NOT updated here — they
-        are only kept consistent inside
-        :meth:`_extract_accepted`, which catalogs the cause.
+        Raises
+        ------
+        StarRejected
+            If the star is saturated, the cutout is smaller than the stamp, or the stamp has no flux.
         """
         psf_size = self.config.psf_size
         ny, nx = image_data.shape
-        center_y, center_x = ny // 2, nx // 2
-
-        # ---- Saturation check: bright NISP stars have zero/NaN central cores
-        #      from the MER pipeline clipping pixels above well capacity.
-        if self._is_saturated_core(image_data):
-            return None
-
-        # Extract a centered cutout
+        if core_is_saturated(image_data, self.config.saturation_core_size):
+            raise StarRejected(Rejection.SATURATED)
         half_size = psf_size // 2
-        y_min = center_y - half_size
-        y_max = center_y + half_size + 1
-        x_min = center_x - half_size
-        x_max = center_x + half_size + 1
-
-        # Handle edge cases
-        if y_min < 0 or y_max > ny or x_min < 0 or x_max > nx:
-            return None
-
-        cutout = image_data[y_min:y_max, x_min:x_max]
-
-        # Verify cutout shape
-        if cutout.shape != (psf_size, psf_size):
-            return None
-
-        # Normalize cutout
+        y_min, x_min = ny // 2 - half_size, nx // 2 - half_size
+        if y_min < 0 or y_min + psf_size > ny or x_min < 0 or x_min + psf_size > nx:
+            raise StarRejected(Rejection.TOO_SMALL)
+        cutout = image_data[y_min:y_min + psf_size, x_min:x_min + psf_size]
         cutout_sum = np.sum(cutout)
-        if cutout_sum > 0:
-            cutout = cutout / cutout_sum
-        else:
-            return None
+        if not cutout_sum > 0:
+            raise StarRejected(Rejection.NO_FLUX)
+        return EPSFStar(data=cutout / cutout_sum, cutout_center=(half_size, half_size))
 
-        # Create EPSFStar object
-        epsf_star = EPSFStar(
-            data=cutout,
-            cutout_center=(half_size, half_size),
-        )
-
-        return epsf_star
-
-    @overload
-    def _extract_accepted(
-        self,
-        cutout_files: list[tuple[int, str]],
-        *,
-        keep_stars: Literal[True],
-    ) -> list[tuple[int, EPSFStar]]: ...
-
-    @overload
-    def _extract_accepted(
-        self,
-        cutout_files: list[tuple[int, str]],
-        *,
-        keep_stars: Literal[False],
-    ) -> list[tuple[int, str]]: ...
-
-    def _extract_accepted(
-        self,
-        cutout_files: list[tuple[int, str]],
-        *,
-        keep_stars: bool,
-    ) -> list[tuple[int, EPSFStar]] | list[tuple[int, str]]:
-        """Validate cutouts, optionally retaining the extracted stars.
-
-        With ``keep_stars=False``, only ``(index, filepath)`` is retained.
-        The image and temporary :class:`EPSFStar` are released before the
-        next file is loaded. This is the low-memory validation path used
-        before stars have been assigned to individual PSFs.
-
-        Updates ``self.n_rejected_*`` counters with the cause of every
-        rejection (load failure / edge crop / saturation). Saturation
-        rejection in particular catches MER-clipped bright NISP cores.
-        """
-        self.n_rejected_load = 0
-        self.n_rejected_edge = 0
-        self.n_rejected_saturated = 0
-        accepted_stars: list[tuple[int, EPSFStar]] = []
-        accepted_files: list[tuple[int, str]] = []
-
-        iterator = tqdm(
-            cutout_files,
-            desc="Processing cutouts",
-            disable=not self.config.progress_bar
-        )
-
-        sat_n = int(self.config.saturation_core_size)
-
-        for index, filepath in iterator:
-            image_data = None
-            epsf_star = None
+    def _accepted(self, cutout_files: list[tuple[int, str]]) -> Iterator[tuple[int, str, EPSFStar]]:
+        """Index, path and star of every usable cutout, read one at a time; counts and prints the others."""
+        self.rejected = Counter()
+        for index, filepath in tqdm(cutout_files, desc="Processing cutouts",
+                                    disable=not self.config.progress_bar):
             try:
-                image_data = self.load_cutout(filepath)
-                if image_data is None:
-                    self.n_rejected_load += 1
-                    print(f"  Warning: Could not load {filepath}")
-                    continue
-
-                # Pre-check saturation so we can attribute the rejection.
-                if self._is_saturated_core(image_data):
-                    self.n_rejected_saturated += 1
-                    continue
-
-                epsf_star = self.extract_psf_star_from_cutout(image_data)
-                if epsf_star is None:
-                    # Wasn't saturated (checked above) → edge crop failure.
-                    self.n_rejected_edge += 1
-                    continue
-
-                if keep_stars:
-                    accepted_stars.append((index, epsf_star))
-                else:
-                    accepted_files.append((index, filepath))
-                # Validation must never retain a star stamp. In extraction
-                # mode ``accepted_stars`` owns ``epsf_star``; either way the full
-                # loaded FITS image can be released before the next file.
-            except Exception as e:
-                self.n_rejected_load += 1
-                print(f"  Warning: Error processing {filepath}: {e}")
+                star = self.extract_psf_star_from_cutout(self.load_cutout(filepath))
+            except StarRejected as rejected:
+                self.rejected[rejected.reason] += 1
                 continue
-            finally:
-                # Explicitly break references on every path, including
-                # rejection and exception paths. In keep-stars mode the
-                # accepted list still owns the extracted EPSFStar.
-                epsf_star = None
-                image_data = None
-
-        if self.n_rejected_saturated:
-            print(f"  rejected {self.n_rejected_saturated} stars with clipped "
-                  f"({sat_n}×{sat_n}) saturated cores")
-        if self.n_rejected_edge:
-            print(f"  rejected {self.n_rejected_edge} stars (edge crop failure)")
-        if self.n_rejected_load:
-            print(f"  rejected {self.n_rejected_load} stars (FITS load error)")
-
-        return accepted_stars if keep_stars else accepted_files
+            except Exception as exc:
+                self.rejected[Rejection.UNREADABLE] += 1
+                print(f"  Warning: Could not load {filepath}: {type(exc).__name__}: {exc}")
+                continue
+            yield index, filepath, star
+        for reason in Rejection:
+            if self.rejected[reason]:
+                print(f"  rejected {self.rejected[reason]} stars ({reason.value})")
 
     def extract_accepted_stars(
         self,
         cutout_files: list[tuple[int, str]]
     ) -> list[tuple[int, EPSFStar]]:
         """Extract accepted PSF stars, **keeping each star's index**."""
-        return self._extract_accepted(cutout_files, keep_stars=True)
+        return [(index, star) for index, _, star in self._accepted(cutout_files)]
 
     def extract_accepted_files(
         self,
         cutout_files: list[tuple[int, str]],
     ) -> list[tuple[int, str]]:
-        """Return accepted file references without retaining star data.
+        """Index and path of every usable cutout.
 
-        Every FITS cutout is loaded and checked independently. Once its
-        validity is known, its image and normalized stamp are released; only
-        the small ``(star_id, filepath)`` reference remains.
+        The pixels of a cutout are released before the next one is kept, so that all bands can be checked
+        before the stars are assigned to PSFs.
         """
-        return self._extract_accepted(cutout_files, keep_stars=False)
+        return [(index, filepath) for index, filepath, _ in self._accepted(cutout_files)]
 
     def extract_psf_stars_from_files(
         self,

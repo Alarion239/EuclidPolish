@@ -127,8 +127,6 @@ def test_validation_releases_each_star_array(monkeypatch):
         return star
 
     monkeypatch.setattr(PSFExtractor, "load_cutout", fake_load)
-    monkeypatch.setattr(PSFExtractor, "_is_saturated_core",
-                        lambda self, image: False)
     monkeypatch.setattr(PSFExtractor, "extract_psf_star_from_cutout",
                         fake_extract)
     ext = PSFExtractor()
