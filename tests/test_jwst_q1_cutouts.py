@@ -16,8 +16,9 @@ from astropy.wcs import WCS
 from astroquery.esa import jwst as esa_jwst
 
 from euclid_polish.config import Config
+from euclid_polish.eval.real_tiles import listing
 from euclid_polish.sky.observation import q1_mer_tiles
-from euclid_polish.web.helpers import jwst_euclid, model_catalog, real_field, real_tiles
+from euclid_polish.web.helpers import jwst_euclid
 from tests import _real_fixtures as fx
 
 
@@ -142,9 +143,9 @@ def _saved_pair(root: Path, identifier: str = "pair-1") -> str:
 
 def test_pair_lr_input_and_inference_through_a_spec(tmp_path, monkeypatch):
     fx.point_store(tmp_path, monkeypatch)
-    fx.stub_regime(tmp_path, monkeypatch)
+    fx.stub_models(tmp_path, monkeypatch)
     identifier = _saved_pair(tmp_path)
-    (entry,) = real_tiles.list_entries("pair")
+    (entry,) = listing.list_entries("pair")
     assert not entry.model_ready and entry.bands == ("VIS",)
     calls: list[str] = []
     monkeypatch.setattr(jwst_euclid, "fetch_q1_cutout", fx.fake_cutout_writer(calls))
@@ -152,15 +153,15 @@ def test_pair_lr_input_and_inference_through_a_spec(tmp_path, monkeypatch):
     assert cube.shape == (256, 256, 4) and calls == list(Config.LR_INPUT_BAND_NAMES)
     assert manifest["lr_input"]["euclid_tile_index"] == "102158584"
     assert np.all(np.isfinite(cube))
-    real_tiles.invalidate()
-    (entry,) = real_tiles.list_entries("pair")
+    listing.invalidate()
+    (entry,) = listing.list_entries("pair")
     assert entry.model_ready and entry.has_jwst
     # a second call reuses the cached input
     jwst_euclid.pair_lr_input(identifier)
     assert len(calls) == 4
     result = jwst_euclid.run_starfull_pair_inference(identifier, runner=fx.StubRunner())
     record = result["inference"]
-    assert record["spec"] == "production" and record["combiner_kind"] == "spatial_gate"
+    assert record["spec"] == "production" and record["combiner_label"] == "Production · Universal 50"
     sr_path = jwst_euclid.pair_root() / identifier / record["files"]["starfull"]
     sr_header = fits.getheader(sr_path)
     lr_wcs = WCS(header).celestial
@@ -174,7 +175,6 @@ def test_pair_lr_input_and_inference_through_a_spec(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="unavailable|unknown"):
         jwst_euclid.run_starfull_pair_inference(identifier, spec="rbf",
                                                 runner=fx.StubRunner())
-    assert model_catalog.resolve_spec("production").available
 
 
 def test_archive_clients_and_discovery_helpers_are_module_imports():
@@ -307,18 +307,6 @@ def test_nexus_pair_vis_also_needs_a_fully_covering_q1_tile(tmp_path, monkeypatc
     assert fetched == ["1001", "1002"]
     assert manifest["euclid_selection"]["tile"] == "1002"
     assert manifest["euclid_vis_tile_index"] == "1002"
-
-
-def test_legacy_real_field_bands_come_from_the_containing_q1_tile(tmp_path, monkeypatch):
-    """The 256″ legacy real field downloads through the committed polygons too
-    (never the nearest-centre ``catalog.downloader.fetch_cutout_at``)."""
-    calls: list[str] = []
-    monkeypatch.setattr(jwst_euclid, "fetch_q1_cutout",
-                        fx.fake_cutout_writer(calls, nisp_scale=0.1, pad=0))
-    cube = real_field._load_or_download_lr(fx.NEXUS_RA, fx.NEXUS_DEC, tmp_path,
-                                           lambda *_a: None)
-    assert calls == list(Config.LR_INPUT_BAND_NAMES)
-    assert cube.shape == (real_field.FIELD_SIZE, real_field.FIELD_SIZE, 4)
 
 
 def test_cutouts_fall_back_to_irsa_when_the_esa_archive_is_down(monkeypatch, tmp_path):

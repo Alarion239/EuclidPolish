@@ -16,10 +16,12 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from euclid_polish.config import Config
+from euclid_polish.eval.real_tiles import cached_tiles, listing
+from euclid_polish.eval.stored_models import model_list, model_specs, prediction
 from euclid_polish.io import disk
 from euclid_polish.web import app as web_app
 from euclid_polish.web import remote
-from euclid_polish.web.helpers import experiments, jwst_euclid, model_catalog, real_tiles
+from euclid_polish.web.helpers import jwst_euclid, tile_download
 from euclid_polish.web.helpers import viewer_data as vd
 from euclid_polish.web.jobs import REGISTRY
 from tests import _real_fixtures as fx
@@ -30,10 +32,10 @@ TOL_DEG = 1e-9
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     store = fx.point_store(tmp_path, monkeypatch)
-    fx.stub_regime(tmp_path, monkeypatch)
+    fx.stub_models(tmp_path, monkeypatch)
     fx.make_nexus_field(n_tiles=2)
     runner = fx.StubRunner()
-    monkeypatch.setattr(model_catalog, "EnsembleMemberRunner", lambda *a, **k: runner)
+    monkeypatch.setattr(prediction, "CheckpointRunner", lambda *a, **k: runner)
     return {**store, "runner": runner}
 
 
@@ -55,7 +57,7 @@ def _wait(job_id: str, timeout: float = 30.0) -> dict:
     raise AssertionError(f"job {job_id} did not finish")
 
 
-def _run_experiment(client, tiles="nexus/f200w-0000", models="mean,member:member_1"):
+def _run_experiment(client, tiles="nexus/f200w-0000", models="production,member:member_1"):
     response = client.post("/api/experiments", data={"tiles": tiles, "models": models})
     assert response.status_code == 200, response.get_json()
     payload = response.get_json()
@@ -69,9 +71,9 @@ def test_sources_list_and_card(client):
     sources = client.get("/api/real/sources").get_json()["sources"]
     nexus = next(item for item in sources if item["id"] == "nexus")
     assert nexus["count"] == 2 and nexus["has_jwst"] and nexus["ready"]
-    listing = client.get("/api/real/nexus").get_json()
-    assert listing["count"] == 2
-    row = listing["tiles"][0]
+    listed = client.get("/api/real/nexus").get_json()
+    assert listed["count"] == 2
+    row = listed["tiles"][0]
     assert row["ref"] == "nexus/f200w-0000" and row["production_state"] == "missing"
     assert row["models"] == {} and row["tiers"] == ["lr", "jwst"]
     card = client.get("/api/real/nexus/f200w-0000").get_json()
@@ -113,32 +115,31 @@ def test_errors_are_json(client, path, status):
 
 def test_models_payload(client):
     """The panel lists production and the universal models from
-    PANEL_FIRST_MODEL on; mean, RBF, members and gates still resolve."""
+    PANEL_FIRST_MODEL on; members still resolve."""
     payload = client.get("/api/models").get_json()
     assert payload["regime"] == "starfull" and "members" not in payload
-    assert payload["first_model"] == model_catalog.PANEL_FIRST_MODEL
+    assert payload["first_model"] == model_specs.PANEL_FIRST_MODEL
     specs = {item["spec"]: item for item in payload["models"]}
     assert list(specs) == ["production"]
-    assert specs["production"]["available"] and specs["production"]["members"] == fx.LABELS
-    assert model_catalog.resolve_spec("gate:two").available
-    assert not model_catalog.resolve_spec("rbf").available
+    assert specs["production"]["available"] and specs["production"]["members"] == [fx.PRODUCTION]
+    assert model_list.resolve_spec("member:member_1").available
 
 
 def test_experiment_job_record_and_card(client, world):
-    payload, job = _run_experiment(client, models="production,mean")
-    assert payload["models"] == ["production", "mean"]
+    payload, job = _run_experiment(client, models="production,member:2")
+    assert payload["models"] == ["production", "member:member_2"]
     assert job["result"]["experiment_id"] == payload["experiment_id"]
     record = client.get(f"/api/experiments/{payload['experiment_id']}").get_json()
     assert record["status"] == "done" and record["job_id"] == payload["job_id"]
-    vis = record["results"]["nexus/f200w-0000"]["mean"]["metrics"]["per_band"]["VIS"]
+    vis = record["results"]["nexus/f200w-0000"]["member:member_2"]["metrics"]["per_band"]["VIS"]
     assert vis["flux_ratio"] == pytest.approx(2.0, rel=1e-5)
-    listing = client.get("/api/experiments").get_json()["experiments"]
-    assert listing[0]["id"] == payload["experiment_id"]
+    listed = client.get("/api/experiments").get_json()["experiments"]
+    assert listed[0]["id"] == payload["experiment_id"]
     card = client.get("/api/real/nexus/f200w-0000").get_json()
     assert card["models"]["production"]["state"] == "current"
     assert card["models"]["production"]["metrics"]["summary"]["n_peaks"] >= 1
-    # the card lists only the models the panel lists (the mean's output stays on disk)
-    assert list(card["models"]) == ["production"] and "m:mean" not in card["files"]
+    # the card lists only the models the panel lists (a member's output stays on disk)
+    assert list(card["models"]) == ["production"] and "m:member:member_2" not in card["files"]
     assert card["runnable_models"] == ["production"]
     assert card["experiments"] == [payload["experiment_id"]]
     row = client.get("/api/real/nexus").get_json()["tiles"][0]
@@ -146,7 +147,7 @@ def test_experiment_job_record_and_card(client, world):
     assert row["models"]["production"]["state"] == "current"
     # the listing carries each scored output's per-band SR/LR flux ratio
     # (Sky › Targets sorts and plots it without opening every card)
-    assert row["models"]["production"]["flux_ratio"]["VIS"] == pytest.approx(2.0, rel=1e-5)
+    assert row["models"]["production"]["flux_ratio"]["VIS"] == pytest.approx(50.0, rel=1e-5)
     assert set(row["models"]["production"]["flux_ratio"]) == {"VIS", "Y_E", "J_E", "H_E"}
     output = card["files"]["m:production"]
     assert output.endswith(".fits")
@@ -154,11 +155,12 @@ def test_experiment_job_record_and_card(client, world):
 
 
 @pytest.mark.parametrize("data,status", [
-    ({"tiles": "", "models": "mean"}, 400),
+    ({"tiles": "", "models": "production"}, 400),
     ({"tiles": "nexus/f200w-0000", "models": "bogus"}, 400),
-    ({"tiles": "nexus/f200w-0000", "models": "rbf"}, 400),
-    ({"tiles": "nexus/f200w-0099", "models": "mean"}, 404),
-    ({"tiles": "mars/1", "models": "mean"}, 404),
+    ({"tiles": "nexus/f200w-0000", "models": "rbf"}, 400),                # no network
+    ({"tiles": "nexus/f200w-0000", "models": "mean"}, 400),
+    ({"tiles": "nexus/f200w-0099", "models": "production"}, 404),
+    ({"tiles": "mars/1", "models": "production"}, 404),
 ])
 def test_experiment_request_validation(client, data, status):
     response = client.post("/api/experiments", data=data)
@@ -167,18 +169,18 @@ def test_experiment_request_validation(client, data, status):
 
 
 def test_image_fits_slices_carry_their_wcs(client, world):
-    _run_experiment(client, models="mean")
+    _run_experiment(client, models="member:1")
     lr = client.get("/api/real/nexus/f200w-0000/image.fits?tier=lr&band=J_E")
     assert lr.status_code == 200 and lr.mimetype == "application/fits"
     with fits.open(io.BytesIO(lr.data)) as hdul:
         lr_data, lr_header = hdul[0].data, hdul[0].header
     assert lr_data.shape == (40, 40) and lr_header["BUNIT"] == "electron"
-    tile = real_tiles.get_tile("nexus", "f200w-0000")
+    tile = listing.get_tile("nexus", "f200w-0000")
     np.testing.assert_allclose(lr_data, tile.lr_e[..., 2])
     source = WCS(tile.wcs_header).pixel_to_world_values(0, 0)
     served = WCS(lr_header).pixel_to_world_values(0, 0)
     assert abs(float(served[0]) - float(source[0])) < TOL_DEG
-    sr = client.get("/api/real/nexus/f200w-0000/image.fits?tier=m:mean&band=VIS")
+    sr = client.get("/api/real/nexus/f200w-0000/image.fits?tier=m:member:1&band=VIS")
     with fits.open(io.BytesIO(sr.data)) as hdul:
         sr_data, sr_header = hdul[0].data, hdul[0].header
     assert sr_data.shape == (80, 80)
@@ -197,10 +199,10 @@ def test_image_fits_slices_carry_their_wcs(client, world):
 
 
 def test_real_viewer_collection(client, world):
-    _run_experiment(client, models="production,mean")
+    _run_experiment(client, models="production,member:2")
     meta = client.get("/viewer/meta/real?source=nexus").get_json()
     assert meta["collection"] == "real" and meta["count"] == 2
-    # default tiers: only the specs the panel lists (the mean stays on ?models=)
+    # default tiers: only the specs the panel lists (members stay on ?models=)
     assert [tier["key"] for tier in meta["tiers"]] == ["lr", "jwst", "m:production"]
     first, second = meta["objects"]
     assert first["id"] == "f200w-0000" and "m:production" in first["tiers"]
@@ -209,8 +211,8 @@ def test_real_viewer_collection(client, world):
     lr = client.get("/viewer/cube/real/0?source=nexus&tier=lr")
     assert lr.status_code == 200 and lr.headers["X-Cube-Unit"] == "e-"
     lr_wcs = fx.served_wcs(lr.headers["X-Cube-WCS"])
-    mean = client.get("/viewer/meta/real?source=nexus&models=mean").get_json()
-    assert [t["key"] for t in mean["tiers"]][2:] == ["m:mean"]
+    member = client.get("/viewer/meta/real?source=nexus&models=member:2").get_json()
+    assert [t["key"] for t in member["tiers"]][2:] == ["m:member:member_2"]
     sr = client.get("/viewer/cube/real?source=nexus&tier=m:production&id=f200w-0000")
     assert sr.status_code == 200 and sr.headers["X-Cube-Index"] == "0"
     sr_wcs = fx.served_wcs(sr.headers["X-Cube-WCS"])
@@ -282,7 +284,7 @@ def test_nexus_field_production_inference_is_served_by_the_real_api(client, worl
     field = jwst_euclid.nexus_field_id("F200W")
     jwst_euclid.run_starfull_nexus_field_inference(field, tiles=["f200w-0000"],
                                                    runner=world["runner"])
-    real_tiles.invalidate()
+    listing.invalidate()
     card = client.get("/api/real/nexus/f200w-0000").get_json()
     assert card["production_state"] == "current"
     production = card["models"]["production"]
@@ -296,8 +298,8 @@ def test_nexus_field_production_inference_is_served_by_the_real_api(client, worl
         assert hdul[0].data.shape == (80, 80)
         sr_header = hdul[0].header
     _sr_matches_lr_grid(fits.getheader(io.BytesIO(lr.data)), sr_header)
-    listing = client.get("/api/real/nexus").get_json()["tiles"]
-    assert [row["production_state"] for row in listing] == ["current", "missing"]
+    listed = client.get("/api/real/nexus").get_json()["tiles"]
+    assert [row["production_state"] for row in listed] == ["current", "missing"]
     meta = client.get("/viewer/meta/real?source=nexus").get_json()
     assert "m:production" in [tier["key"] for tier in meta["tiers"]]
     first = meta["objects"][0]
@@ -340,7 +342,7 @@ def test_legacy_sr_wcs_comes_from_the_lr_grid_not_the_old_file(client, world):
                          "files": {"lr": tile["lr_file"],
                                    "starfull": "tiles/starfull_combiner_0001.fits"}}
     (directory / "manifest.json").write_text(json.dumps(manifest))
-    real_tiles.invalidate()
+    listing.invalidate()
     card = client.get("/api/real/nexus/f200w-0001").get_json()
     assert card["production_state"] == "stale"            # an older production SR
     assert "rbf" not in card["models"]                     # not a model the panel lists
@@ -351,29 +353,46 @@ def test_legacy_sr_wcs_comes_from_the_lr_grid_not_the_old_file(client, world):
 
 def test_pair_inference_outputs_are_served_and_tracked(client, world):
     pair = fx.make_pair()
-    real_tiles.invalidate()
+    listing.invalidate()
     before = client.get(f"/api/real/pair/{pair}").get_json()
     assert before["production_state"] == "missing" and before["model_ready"]
     jwst_euclid.run_starfull_pair_inference(pair, runner=world["runner"])
-    jwst_euclid.run_starfull_pair_inference(pair, spec="mean", runner=world["runner"])
-    real_tiles.invalidate()
+    jwst_euclid.run_starfull_pair_inference(pair, spec="member:2", runner=world["runner"])
+    listing.invalidate()
     card = client.get(f"/api/real/pair/{pair}").get_json()
     assert card["production_state"] == "current"
     assert card["legacy"]["spec"] == "production" and card["legacy"]["identity"]
-    # the mean's output stays served by its tier, but the card lists the panel's models
+    # a member's output stays served by its tier, but the card lists the panel's models
     assert {spec: m["state"] for spec, m in card["models"].items()} == {"production": "current"}
-    image = client.get(f"/api/real/pair/{pair}/image.fits?tier=m:mean&band=VIS")
+    image = client.get(f"/api/real/pair/{pair}/image.fits?tier=m:member:2&band=VIS")
     assert image.status_code == 200
     with fits.open(io.BytesIO(image.data)) as hdul:
         assert hdul[0].data.shape == (60, 60)
 
 
+def test_saved_combinations_of_networks_still_open(client):
+    """An output of a mean, an RBF or a gate, which nothing can run any more, opens by its name."""
+    for number, spec in enumerate(("mean", "rbf", "gate:two"), start=1):
+        saved = fx.save_combination("nexus", "f200w-0000", spec, float(number))
+        image = client.get(f"/api/real/nexus/f200w-0000/image.fits?tier=m:{spec}&band=VIS")
+        assert image.status_code == 200, image.get_json()
+        with fits.open(io.BytesIO(image.data)) as hdul:
+            np.testing.assert_array_equal(hdul[0].data, saved[..., 0])
+        meta = client.get(f"/viewer/meta/real?source=nexus&models={spec}").get_json()
+        tier = meta["tiers"][-1]
+        assert tier["key"] == f"m:{spec}" and not tier["available"]
+        cube = client.get(f"/viewer/cube/real/0?source=nexus&tier=m:{spec}")
+        assert cube.status_code == 200 and cube.headers["X-Cube-Unit"] == "e-"
+    card = client.get("/api/real/nexus/f200w-0000").get_json()
+    assert card["models"] == {} and card["production_state"] == "missing"
+
+
 def test_poster_target_is_one_row_whatever_runs_were_saved(client, world):
     fx.make_poster(world["poster"])
     fx.make_poster(world["poster"], run="combiner")       # an old run's SR: not a row, not a tier
-    real_tiles.invalidate()
-    listing = client.get("/api/real/poster").get_json()
-    assert [tile["ref"] for tile in listing["tiles"]] == ["poster/target_181255_test"]
+    listing.invalidate()
+    listed = client.get("/api/real/poster").get_json()
+    assert [tile["ref"] for tile in listed["tiles"]] == ["poster/target_181255_test"]
     card = client.get("/api/real/poster/target_181255_test").get_json()
     assert card["models"] == {} and card["production_state"] == "missing"
     assert card["model_ready"]
@@ -404,14 +423,14 @@ def test_real_tier_label_for_legacy_outputs():
 def test_experiment_refused_when_disk_is_full(client, monkeypatch):
     monkeypatch.setattr(disk, "free_bytes", lambda _path: 0)
     response = client.post("/api/experiments", data={"tiles": "nexus/f200w-0000",
-                                                     "models": "mean"})
+                                                     "models": "production"})
     payload = response.get_json()
     assert response.status_code == 507 and payload["code"] == "insufficient_storage"
     assert payload["needed_bytes"] > 0 and payload["free_bytes"] == 0
 
 
 def test_card_disk_counts_the_member_cache(client, world):
-    _run_experiment(client, models="mean")
+    _run_experiment(client, models="member:1,member:2,member:3")
     disk = client.get("/api/real/nexus/f200w-0000").get_json()["disk"]
     assert disk["cache_bytes"] >= 3 * 80 * 80 * 4 * 4 and disk["output_bytes"] > 0
     assert disk["total_bytes"] == sum(disk[key] for key in (
@@ -427,9 +446,9 @@ def test_caching_one_tile_twice_reattaches_instead_of_racing(client, monkeypatch
     def slow_cache(ra, dec, **_kwargs):
         calls.append((ra, dec))
         release.wait(10)
-        return {"id": real_tiles.real_tile_id(ra, dec)}
+        return {"id": cached_tiles.real_tile_id(ra, dec)}
 
-    monkeypatch.setattr(real_tiles, "cache_tile", slow_cache)
+    monkeypatch.setattr(tile_download, "cache_tile", slow_cache)
     here = {"ra": str(fx.NEXUS_RA), "dec": str(fx.NEXUS_DEC)}
     try:
         first = client.post("/api/real/tiles", data=here)
@@ -458,12 +477,12 @@ UNIVERSAL = "211·psnr"
 @pytest.fixture
 def universe(tmp_path, monkeypatch):
     store = fx.point_store(tmp_path, monkeypatch)
-    monkeypatch.setattr(model_catalog, "PANEL_FIRST_MODEL", 0)     # 211 predates the panel's 257
-    regime = fx.stub_regime(tmp_path, monkeypatch, universal=(UNIVERSAL,))
+    monkeypatch.setattr(model_specs, "PANEL_FIRST_MODEL", 0)     # 211 predates the panel's 257
+    models = fx.stub_models(tmp_path, monkeypatch, universal=(UNIVERSAL,))
     fx.make_nexus_field(n_tiles=2)
     runner = fx.StubRunner()
-    monkeypatch.setattr(model_catalog, "EnsembleMemberRunner", lambda *a, **k: runner)
-    return {**store, **regime, "runner": runner}
+    monkeypatch.setattr(prediction, "CheckpointRunner", lambda *a, **k: runner)
+    return {**store, **models, "runner": runner}
 
 
 @pytest.fixture
@@ -478,7 +497,8 @@ def test_models_payload_lists_universal_models_last(universal_client):
     payload = universal_client.get("/api/models").get_json()
     assert "members" not in payload
     rows = payload["models"]
-    assert [row["spec"] for row in rows] == ["production", "universal:member_211"]
+    assert [row["spec"] for row in rows] == [
+        "production", "universal:member_50", "universal:member_211"]
     row = rows[-1]
     assert row["spec"] == "universal:member_211" and row["label"] == "Universal 211"
     assert row["slug"] == "universal-member_211" and row["available"]
@@ -486,7 +506,6 @@ def test_models_payload_lists_universal_models_last(universal_client):
     assert row["details"]["class"] == "universal" and row["details"]["knee"] == "learned"
     assert row["details"]["num_res_blocks"] == 16 and row["details"]["steps"] == 2000
     assert row["details"]["train_hours"] == pytest.approx(2.0)
-    assert UNIVERSAL not in model_catalog.resolve_spec("mean").member_labels   # never a member
 
 
 def test_a_universal_model_runs_on_real_tiles_and_is_served(universal_client, universe):
@@ -521,10 +540,10 @@ def test_a_universal_model_runs_on_real_tiles_and_is_served(universal_client, un
 
 def test_pair_inference_with_a_universal_model(universal_client, universe):
     pair = fx.make_pair()
-    real_tiles.invalidate()
+    listing.invalidate()
     jwst_euclid.run_starfull_pair_inference(pair, spec="universal:211",
                                             runner=universe["runner"])
-    real_tiles.invalidate()
+    listing.invalidate()
     card = universal_client.get(f"/api/real/pair/{pair}").get_json()
     row = card["models"]["universal:member_211"]
     assert row["state"] == "current" and row["kind"] == "universal"
@@ -541,7 +560,7 @@ def test_real_default_tier_order(monkeypatch):
     assert vd._real_default_specs(outputs) == [
         "production", "universal:member_257", "universal:member_258",
         "milestone:member_257@200000", "milestone:member_257@1000000"]
-    monkeypatch.setattr(model_catalog, "PANEL_FIRST_MODEL", 0)
+    monkeypatch.setattr(model_specs, "PANEL_FIRST_MODEL", 0)
     assert vd._real_default_specs(outputs) == [
         "production", "universal:member_211", "universal:member_257", "universal:member_258",
         "milestone:member_227@15000000", "milestone:member_257@200000",

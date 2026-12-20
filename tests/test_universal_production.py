@@ -1,27 +1,30 @@
-"""Production as one universal model: the registry's production pointer,
-the model catalogue's ``production`` spec, the evaluators' model and its
-identity, the checks that name it, the Universal tab's reference, and the
-archive / restore of every spatial gate once production is no gate."""
+"""Production is one universal model: the registry's production pointer,
+the model list's ``production`` spec, the evaluators' model and its
+identity, the checks that name it and the Universal tab's reference."""
 from __future__ import annotations
 
 import json
 import os
 import shutil
-import zipfile
 
 import numpy as np
 import pytest
 
 from euclid_polish import ensemble_registry as er
 from euclid_polish.config import Config
-from euclid_polish.ensemble import member_fingerprint
+from euclid_polish.ensemble_registry import member_fingerprint
 from euclid_polish.eval import record_sr
-from euclid_polish.tracking import TrackingError, default_store
-from euclid_polish.tracking.store import TrackingStore
+from euclid_polish.eval.stored_models import (
+    locations,
+    model_list,
+    model_specs,
+    prediction,
+    score_store,
+)
+from euclid_polish.io import fasrc_cache
+from euclid_polish.tracking import default_store
 from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import ensemble_viz as ev
-from euclid_polish.web.helpers import model_catalog as mc
-from euclid_polish.web.helpers import system_alerts
+from euclid_polish.web.helpers import model_archive, system_alerts
 from euclid_polish.web.helpers import universal_models as um
 from euclid_polish.web.routes import system
 
@@ -41,10 +44,10 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "DEFAULT_CHECKPOINT_DIR", str(tmp_path / "ckpt/wdsr"))
     monkeypatch.setattr(Config, "VIS_DIR", str(tmp_path / "vis"))
     monkeypatch.setattr(Config, "TRACKING_DIR", str(tmp_path / "tracking"))
-    monkeypatch.setattr(ev, "_sky_records_local_dir", lambda: None)
-    monkeypatch.setattr(mc, "PANEL_FIRST_MODEL", 0)        # 211 / 238 predate the panel's 257
+    monkeypatch.setattr(fasrc_cache, "records_local_dir", lambda: str(tmp_path / "no-records"))
+    monkeypatch.setattr(model_specs, "PANEL_FIRST_MODEL", 0)        # 211 / 238 predate the panel's 257
     default_store().create_campaign("production test")
-    base = ev.ensemble_dir()
+    base = locations.ensemble_dir()
     _member(base, 1, SINGLE)
     er.add_universal_entry(base, "238")
     _member(base, 238, UNIVERSAL)
@@ -93,28 +96,32 @@ class _Members:
 
 def test_production_runs_the_universal_model_the_registry_names(env):
     er.set_production(env, "238")
-    spec = mc.resolve_spec("production")
-    assert spec.available and spec.reads == ("238·psnr",) and spec.combiner_dir is None
-    assert spec.label == "Production · Universal 238" and mc.is_single_model(spec)
-    assert spec.fingerprint == mc.resolve_spec("universal:member_238").fingerprint
+    spec = model_list.resolve_spec("production")
+    assert spec.available and spec.reads == ("238·psnr",)
+    assert spec.label == "Production · Universal 238"
+    assert spec.fingerprint == model_list.resolve_spec("universal:member_238").fingerprint
     assert spec.details["universal"] is True
     assert spec.details["model_spec"] == "universal:member_238"
-    payload = mc.catalog_payload()
+    payload = model_list.catalog_payload()
     assert payload["production_kind"] == "universal"
     assert payload["production"] == {"kind": "universal", "spec": "universal:member_238",
                                      "name": "member_238", "label": "Universal 238",
                                      "available": True, "reason": None}
-    out = mc.predict(spec, np.zeros((2, 2, 4), np.float32), _Members())
+    out = prediction.predict(spec, _Members())
     assert np.all(out == 7.0)
     shutil.rmtree(os.path.join(env, "member_238"))
-    gone = mc.resolve_spec("production")
+    gone = model_list.resolve_spec("production")
     assert not gone.available and gone.reason.startswith("production model member_238:")
 
 
-def test_without_a_pointer_production_stays_the_gate(env):
-    assert mc.production_summary()["kind"] == "gate"
-    spec = mc.resolve_spec("production")
-    assert spec.reason == "spatial_gate_combiner is not fitted"
+def test_without_a_pointer_there_is_no_production(env):
+    assert model_list.production_summary() == {
+        "kind": None, "spec": "production", "name": None, "label": "Production", "available": False,
+        "reason": "no model is production — choose one in Models › Universal"}
+    spec = model_list.resolve_spec("production")
+    assert not spec.available and spec.reads == () and spec.fingerprint is None
+    assert model_list.catalog_payload()["production_kind"] is None
+    assert system.check_production()["title"] == "No universal model is production"
 
 
 # ---- the evaluators' model ------------------------------------------------------ #
@@ -142,23 +149,19 @@ def test_the_checks_name_the_universal_production(env):
     assert check["facts"] == {"model": "universal:member_238", "label": "Universal 238"}
     stage = system_alerts.production_stage({"checks": [{**check, "id": "production"}]})
     assert stage["state"] == "current" and stage["reason"] == "Universal 238"
-    overview = ev.ensemble_overview(False)
-    ids = {c["id"]: c for c in overview["checks"]}
-    assert ids["production"]["ok"] and "gate" not in ids and "eval-gate" not in ids
-    assert overview["production_model"]["name"] == "member_238"
 
 
 def test_the_universal_tab_compares_with_the_production_models_score(env):
     er.set_production(env, "238")
     er.add_universal_entry(env, "211")              # registered before its dir lands
     _member(env, 211, UNIVERSAL)
-    store = ev.universal_scores_dir()
+    store = score_store.scores_dir()
     os.makedirs(store, exist_ok=True)
-    scores = {"schema": ev.UNIVERSAL_SCORES_SCHEMA, "identity": ev.universal_score_identity(),
+    scores = {"schema": score_store.SCHEMA, "identity": score_store.score_identity(),
               "models": {name: {"fingerprint": member_fingerprint(os.path.join(env, name)),
                                 "integrated": [mean] * 4, "mean": mean}
                          for name, mean in (("member_238", 62.0), ("member_211", 61.0))}}
-    with open(os.path.join(store, ev.UNIVERSAL_SCORES_INDEX), "w") as f:
+    with open(os.path.join(store, score_store.INDEX_NAME), "w") as f:
         json.dump(scores, f)
     payload = um.universal_payload()
     assert payload["production_model"] == "member_238" and payload["production_comparable"] is True
@@ -169,82 +172,12 @@ def test_the_universal_tab_compares_with_the_production_models_score(env):
     assert rows["member_238"]["vs_production_db"] == pytest.approx(0.0)
 
 
-# ---- archive / restore every gate ------------------------------------------------------ #
-
-def _gate_world():
-    regime = ev._ensemble_regime_dir(False)
-    for name in ("spatial_gate_combiner", "spatial_gate_v1", "spatial_gate_backup_20261002-204649"):
-        os.makedirs(os.path.join(regime, name))
-        with open(os.path.join(regime, name, "combiner.json"), "w") as f:
-            json.dump({"kind": "spatial_gate", "name": name}, f)
-    os.makedirs(os.path.join(regime, "spatial_gate_comparisons"))
-    for rel in ("spatial_gate_combiner_evals.json", "spatial_gate_comparison.json",
-                "spatial_gate_comparisons/20261013.json", "ensemble_evals.json"):
-        with open(os.path.join(regime, rel), "w") as f:
-            json.dump({"file": rel}, f)
-    cubes = os.path.join(regime, "cubes")
-    os.makedirs(cubes)
-    np.save(os.path.join(cubes, "comb_spatial_gate_00001.npy"), np.zeros(2))
-    with open(os.path.join(cubes, "viz_index.json"), "w") as f:
-        json.dump({"member_labels": [], "indices": [1], "has_combiner_spatial_gate": True}, f)
-    return regime
-
-
-def test_every_gate_archives_into_one_zip_and_restores(env):
-    regime = _gate_world()
-    with pytest.raises(RuntimeError, match="still the spatial gate"):
-        ev.job_archive_gates(_Cap())
-    er.set_production(env, "238")
-    out = ev.job_archive_gates(_Cap())
-    assert out["items"] == ["spatial_gate_backup_20261002-204649", "spatial_gate_combiner",
-                            "spatial_gate_combiner_evals.json", "spatial_gate_comparison.json",
-                            "spatial_gate_comparisons", "spatial_gate_v1"]
-    assert not [n for n in os.listdir(regime) if n.startswith("spatial_gate_")]
-    assert os.path.isfile(os.path.join(regime, "ensemble_evals.json"))     # not a gate file
-    assert not os.path.exists(os.path.join(regime, "cubes", "comb_spatial_gate_00001.npy"))
-    with open(os.path.join(regime, "cubes", "viz_index.json")) as f:
-        assert json.load(f)["has_combiner_spatial_gate"] is False
-    zpath = os.path.join(default_store().current_dir, "models", out["zip"])
-    with zipfile.ZipFile(zpath) as zf:
-        names = set(zf.namelist())
-        assert json.loads(zf.read("ARCHIVE.json"))["production"] == "member_238"
-    assert "spatial_gate_combiner/combiner.json" in names
-    assert "spatial_gate_comparisons/20261013.json" in names
-    assert out["zip"] in default_store().read_log()
-    archives = ev.gate_archives()
-    assert [a["name"] for a in archives] == [out["zip"]] and archives[0]["items"] == out["items"]
-    assert ev.combiner_variants(False)["archives"][0]["n_items"] == 6
-    assert mc.resolve_spec("production").available                     # 238 still runs
-
-    restored = ev.job_restore_gates(_Cap())
-    assert restored["restored"] == out["items"] and restored["production"] == "member_238"
-    with open(os.path.join(regime, "spatial_gate_v1", "combiner.json")) as f:
-        assert json.load(f)["name"] == "spatial_gate_v1"
-    with pytest.raises(RuntimeError, match="already in the regime dir"):
-        ev.job_restore_gates(_Cap())
-
-
-def test_a_failed_zip_puts_every_gate_back(env, monkeypatch):
-    regime = _gate_world()
-    er.set_production(env, "238")
-
-    def boom(self, *_a, **_k):
-        raise TrackingError("disk full")
-
-    monkeypatch.setattr(TrackingStore, "archive_model_zip", boom)
-    with pytest.raises(TrackingError):
-        ev.job_archive_gates(_Cap())
-    assert sorted(n for n in os.listdir(regime) if n.startswith("spatial_gate_")) == [
-        "spatial_gate_backup_20261002-204649", "spatial_gate_combiner",
-        "spatial_gate_combiner_evals.json", "spatial_gate_comparison.json",
-        "spatial_gate_comparisons", "spatial_gate_v1"]
-    assert not [n for n in os.listdir(regime) if n.startswith(".gate-archive")]
-
+# ---- archive ------------------------------------------------------------------------------ #
 
 def test_the_production_model_cannot_be_archived(env):
     er.set_production(env, "238")
     with pytest.raises(RuntimeError, match="production model"):
-        ev.job_archive_member(_Cap(), name="member_238")
+        model_archive.job_archive_member(_Cap(), name="member_238")
 
 
 # ---- routes ------------------------------------------------------------------------------ #
@@ -253,9 +186,6 @@ def test_routes_set_production_to_universal_models_only(env):
     app = create_app()
     app.config["TESTING"] = True
     with app.test_client() as client:
-        # the gate archive / restore routes went with the panel clean-up
-        assert client.post("/ensemble/combiners/archive").status_code == 404
-        assert client.post("/ensemble/combiners/restore").status_code == 404
         r = client.post("/ensemble/production", data={"model": "universal:member_238"})
         assert r.get_json() == {"ok": True, "production": "member_238",
                                 "spec": "universal:member_238"}
@@ -264,7 +194,4 @@ def test_routes_set_production_to_universal_models_only(env):
         assert r.status_code == 400 and "production model" in r.get_json()["error"]
         assert client.post("/ensemble/production", data={"model": "1"}).status_code == 400
         assert client.post("/ensemble/production", data={}).status_code == 400
-        # universal models only: the gate can no longer be made production
-        r = client.post("/ensemble/production", data={"model": "gate"})
-        assert r.status_code == 400 and r.get_json()["ok"] is False
         assert er.production_name(env) == "member_238"

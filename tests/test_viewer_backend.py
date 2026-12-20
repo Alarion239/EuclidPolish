@@ -268,7 +268,7 @@ def test_real_field_tiles_carry_offset_wcs_and_positions(client, tmp_path, monke
     manifest = {"field_id": "f1", "count": 4, "grid_side": 2, "tile_size": 10,
                 "member_labels": [], "combiner_kinds": [], "pca_n": 0}
     monkeypatch.setattr(vd, "_real_field_manifest", lambda _params: manifest)
-    monkeypatch.setattr(vd.real_field, "field_dir", lambda _identifier: tmp_path)
+    monkeypatch.setattr(vd.cached_fields, "field_dir", lambda _identifier: tmp_path)
 
     meta = client.get("/viewer/meta/real-field").get_json()
     tile3 = meta["objects"][3]
@@ -287,42 +287,25 @@ def test_real_field_tiles_carry_offset_wcs_and_positions(client, tmp_path, monke
     assert sr.headers["X-Cube-Unit"] == "e-"
 
 
-def test_real_field_labels_say_which_members_ran(tmp_path, monkeypatch):
+def test_the_saved_planes_of_a_real_field_still_open(tmp_path, monkeypatch):
+    """A field saved with several networks: their average, the gate's image and each network."""
     _write(tmp_path / "original_stack.fits", np.zeros((4, 10, 10)), _header())
     cubes = tmp_path / "cubes"
     cubes.mkdir()
-    for tier in ("sr", "std", "member0", "member2"):
-        np.save(cubes / f"{tier}_000.npy", np.zeros((20, 20, 4), np.float32))
+    for value, tier in enumerate(("sr", "comb_spatial_gate", "member0", "member2")):
+        np.save(cubes / f"{tier}_000.npy", np.full((20, 20, 4), value, np.float32))
     manifest = {"field_id": "f1", "count": 1, "grid_side": 1, "tile_size": 10,
-                "member_labels": ["170·psnr", "171·psnr", "172·psnr"],
-                "run_members": [0, 2], "run_member_labels": ["170·psnr", "172·psnr"],
-                "member_scope": "gate", "combiner_kinds": [], "pca_n": 1}
+                "member_labels": ["170·psnr", "171·psnr", "172·psnr"]}
     monkeypatch.setattr(vd, "_real_field_manifest", lambda _params: manifest)
-    monkeypatch.setattr(vd.real_field, "field_dir", lambda _identifier: tmp_path)
+    monkeypatch.setattr(vd.cached_fields, "field_dir", lambda _identifier: tmp_path)
 
     meta = vd._real_field_meta({})
-    tiers = {tier["key"]: tier["label"] for tier in meta["tiers"]}
-
-    # Only the members that ran are offered, keyed by their ensemble position.
-    assert [key for key in tiers if key.startswith("member")] == ["member0", "member2"]
-    assert tiers["sr"] == "SR (mean of 2 of 3 members: the production gate's)"
-    assert meta["run_member_labels"] == ["170·psnr", "172·psnr"]
-    assert meta["member_scope"] == "gate"
-    _cube, info = vd._real_field_cube(0, "sr", {})
-    assert info["label"].startswith("SR (starfull mean of 2 of 3 members: the production gate's)")
-    _cube, info = vd._real_field_cube(0, "std", {})
-    assert info["label"].startswith("stdSR (starfull, 2 of 3 members: the production gate's)")
-
-
-def test_real_field_labels_before_member_scopes_cover_every_member(tmp_path, monkeypatch):
-    manifest = {"field_id": "f1", "count": 0, "grid_side": 1, "tile_size": 10,
-                "member_labels": ["170·psnr", "171·psnr"], "combiner_kinds": [], "pca_n": 1}
-    monkeypatch.setattr(vd, "_real_field_manifest", lambda _params: manifest)
-
-    tiers = {tier["key"]: tier["label"] for tier in vd._real_field_meta({})["tiers"]}
-
-    assert tiers["sr"] == "SR (mean)"
-    assert [key for key in tiers if key.startswith("member")] == ["member0", "member1"]
+    assert meta["default_tier"] == "sr" and meta["member_labels"] == manifest["member_labels"]
+    assert {tier["key"] for tier in meta["tiers"]} == {"sr", "comb_spatial_gate", "member0", "member2"}
+    for value, tier in enumerate(("sr", "comb_spatial_gate", "member0", "member2")):
+        cube, info = vd._real_field_cube(0, tier, {})
+        assert np.all(cube == value) and info["label"]
+    assert vd._real_field_cube(0, "member2", {})[1]["label"].startswith("SR 172·psnr")
 
 
 # ---------------------------------------------------------------------------
@@ -392,76 +375,6 @@ def test_jwst_euclid_pair_serves_lr_and_native_jwst_wcs(client, tmp_path, monkey
     jwst = client.get("/viewer/cube/jwst-euclid/0?tier=jwst&jwst_band=F200W")
     assert jwst.headers["X-Cube-Unit"] == "MJy/sr"
     _assert_same_sky(_world(_served_wcs(jwst), 0, 0), _world(WCS(jwst_header), 0, 0))
-
-
-# ---------------------------------------------------------------------------
-# ensemble collection (contract C6)
-# ---------------------------------------------------------------------------
-
-@pytest.fixture
-def ensemble_cubes(tmp_path, monkeypatch):
-    manifest = {"subset": "test", "indices": [3], "member_labels": ["00·a", "01·b"]}
-    monkeypatch.setattr(vd, "_ensemble_manifest", lambda _starless: manifest)
-    monkeypatch.setattr(vd, "_ensemble_cubes_dir", lambda _starless: str(tmp_path))
-    monkeypatch.setattr(vd, "_sky_records_local_dir", lambda: "")
-    np.save(tmp_path / "sr_00003.npy", np.full((6, 6, 4), 2.0, np.float32))
-    return tmp_path
-
-
-def test_ensemble_defaults_to_the_starfull_regime():
-    assert vd._ensemble_starless({}) is False
-    assert vd._ensemble_starless({"mode": "starless"}) is True
-
-
-def test_ensemble_sr_is_the_one_production_tier_and_mean_is_its_own(
-        ensemble_cubes, monkeypatch):
-    loadable = {vd.SPATIAL_GATE_KIND, vd.RAW_INCREMENTAL_MINMEANMAX_RBF_KIND}
-    monkeypatch.setattr(vd, "_load_field_combiner",
-                        lambda _s, _labels, kind: object() if kind in loadable else None)
-    meta = vd._ensemble_meta({})
-    tiers = {tier["key"]: tier for tier in meta["tiers"]}
-    assert tiers["sr"]["label"] == "SR · production gate"
-    assert tiers["mean"]["label"] == "Mean of members"
-    rbf = vd.COMBINER_MODELS[vd.RAW_INCREMENTAL_MINMEANMAX_RBF_KIND].cube_prefix
-    gate = vd.COMBINER_MODELS[vd.SPATIAL_GATE_KIND].cube_prefix
-    # One SR tier: the production gate (`sr`); the legacy RBF has none.
-    assert rbf not in tiers and gate not in tiers
-    assert meta["default_tier"] == "sr"
-    assert meta["morph_base_tier"] == "mean"
-    assert all(tier.get("unit") == "e-" for key, tier in tiers.items()
-               if key in {"lr", "sr", "mean", "std"})
-    assert [obj["id"] for obj in meta["objects"]] == ["test:3"]
-
-    seen = []
-
-    def combined(_starless, rec_index, labels, model_kind):
-        seen.append((rec_index, tuple(labels), model_kind))
-        return np.full((6, 6, 4), 9.0, np.float32)
-
-    monkeypatch.setattr(vd, "_combiner_field_cube", combined)
-    sr, sr_info = vd._ensemble_cube(0, "sr", {})
-    mean, mean_info = vd._ensemble_cube(0, "mean", {})
-    assert float(sr.mean()) == 9.0 and seen == [(3, ("00·a", "01·b"), vd.SPATIAL_GATE_KIND)]
-    assert "production gate" in sr_info["label"]
-    assert float(mean.mean()) == 2.0 and "Mean of members" in mean_info["label"]
-
-
-def test_ensemble_without_a_gate_offers_the_mean(ensemble_cubes, monkeypatch):
-    monkeypatch.setattr(vd, "_load_field_combiner", lambda *_args: None)
-    meta = vd._ensemble_meta({"mode": "starfull"})
-    keys = [tier["key"] for tier in meta["tiers"]]
-    assert "sr" not in keys and "mean" in keys
-    assert meta["default_tier"] == "mean"
-
-
-def test_ensemble_member_subset_serves_the_subset_mean(ensemble_cubes, monkeypatch):
-    for index, value in enumerate((1.0, 3.0)):
-        np.save(ensemble_cubes / f"member{index}_00003.npy",
-                np.full((6, 6, 4), value, np.float32))
-    for tier in ("sr", "mean"):
-        cube, info = vd._ensemble_cube(0, tier, {"members": "0,1"})
-        assert np.allclose(cube, 2.0)
-        assert "subset mean" in info["label"]
 
 
 # ---------------------------------------------------------------------------

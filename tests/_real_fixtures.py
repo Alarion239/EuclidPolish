@@ -12,20 +12,17 @@ import numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
 
+from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
-from euclid_polish.eval.spatial_gate import MIX_LINEAR, SpatialGateCombiner, save_spatial_gate
-from euclid_polish.eval.spatial_gate_fit import init_params
+from euclid_polish.eval.real_tiles import listing, poster
+from euclid_polish.eval.stored_models import checkpoints, locations, model_specs
 from euclid_polish.io import disk
-from euclid_polish.web.helpers import (
-    experiments,
-    jwst_euclid,
-    model_catalog,
-    real_tiles,
-    sky_atlas,
-)
+from euclid_polish.web.helpers import jwst_euclid, sky_atlas
 
 NEXUS_RA, NEXUS_DEC = 268.4625, 65.19917
+#: The active members and the production model of :func:`stub_models`.
 LABELS = ["1·psnr", "2·psnr", "3·psnr"]
+PRODUCTION = "50·psnr"
 
 
 def wcs_header(ra: float, dec: float, scale_arcsec: float, shape: tuple[int, int],
@@ -193,22 +190,15 @@ def point_store(tmp_path: Path, monkeypatch) -> dict:
     monkeypatch.setattr(Config, "EVAL_CATALOG_DIR", str(data / "eval_catalogs"))
     monkeypatch.setattr(Config, "EUCLID_SKY_DIR", str(data / "euclid_sky"))
     monkeypatch.setattr(Config, "EUCLID_PSF_DIR", str(data / "euclid_psf"))
-    monkeypatch.setattr(real_tiles, "poster_root", lambda: tmp_path / "poster")
+    monkeypatch.setattr(poster, "poster_root", lambda: tmp_path / "poster")
     monkeypatch.setattr(sky_atlas, "stars_path", lambda: None)
     monkeypatch.setattr(sky_atlas, "_cached_psf_clusters_json", lambda: None)
     # Disk-space guards must not depend on the machine running the tests.
     monkeypatch.setattr(disk, "free_bytes", lambda _path: 10 ** 15)
-    real_tiles.invalidate()
+    listing.invalidate()
     sky_atlas.invalidate()
     jwst_euclid._NEXUS_POLYGONS.clear()
     return {"data": data, "poster": tmp_path / "poster"}
-
-
-def uniform_gate(labels) -> SpatialGateCombiner:
-    params = init_params(len(labels), 4, 8, False, [0, 0, 0, 0], seed=1)
-    params["b_out"] = np.zeros_like(params["b_out"])
-    return SpatialGateCombiner(list(labels), params, width=8, use_lr=False,
-                               mix_space=MIX_LINEAR, fit_meta={"loss": "test"})
 
 
 #: A universal model's recipe (learned output knee, depth 16) — ``origin.json``.
@@ -222,10 +212,12 @@ UNIVERSAL_ORIGIN = {
 
 def write_universal_member(ensemble: Path, label: str, *, hours: float = 2.0,
                            steps: int = 2000) -> Path:
-    """A universal model's dir ``<ensemble>/member_<N>``: its ``origin.json``
+    """A universal model's dir ``<ensemble>/member_<N>``: its checkpoint, its ``origin.json``
     and a ``training_log.csv`` of two 1000-step rows summing to ``hours``."""
-    directory = ensemble / model_catalog.member_name(label)
+    directory = ensemble / model_specs.member_name(label)
     directory.mkdir(parents=True, exist_ok=True)
+    (directory / "checkpoint").write_text('model_checkpoint_path: "ckpt-5"\n', encoding="utf-8")
+    (directory / "ckpt-5.index").write_bytes(b"idx")
     (directory / "origin.json").write_text(json.dumps(UNIVERSAL_ORIGIN), encoding="utf-8")
     half = hours * 3600.0 / 2
     (directory / "training_log.csv").write_text(
@@ -234,28 +226,44 @@ def write_universal_member(ensemble: Path, label: str, *, hours: float = 2.0,
     return directory
 
 
-def stub_regime(tmp_path: Path, monkeypatch, *, universal: tuple[str, ...] = ()) -> dict:
-    """Three fake STARFULL members, a production gate over them, one variant;
-    plus a pulled universal model (registered, checkpointed, with its recipe)
-    per ``universal`` label. The ensemble dir is a fresh ``tmp_path`` dir, so
-    nothing reads the real checkpoints or registry."""
-    root = tmp_path / "regime" / "starfull"
-    ensemble = tmp_path / "regime" / "ensemble"
-    save_spatial_gate(uniform_gate(LABELS), str(root / "spatial_gate_combiner"))
-    save_spatial_gate(uniform_gate(LABELS[:2]), str(root / "spatial_gate_two"))
+def stub_models(tmp_path: Path, monkeypatch, *, universal: tuple[str, ...] = ()) -> dict:
+    """Three fake active members, and the registered universal model
+    :data:`PRODUCTION` that is production; plus a pulled universal model per
+    ``universal`` label, each checkpointed and with its recipe. They live in a
+    fresh ``tmp_path`` dir, so nothing reads the real checkpoints or registry."""
+    ensemble = tmp_path / "models" / "ensemble"
+    registered = [PRODUCTION, *universal]
     fingerprints = {label: f"ckpt-{i}:10:100" for i, label in enumerate(LABELS)}
-    for label in universal:
+    for label in registered:
+        ensemble_registry.add_universal_entry(str(ensemble), label.split("·")[0])
         write_universal_member(ensemble, label)
         fingerprints[label] = f"ckpt-{label.split('·')[0]}:10:100"
-    registered = list(universal)
-    monkeypatch.setattr(model_catalog, "regime_dir", lambda: root)
-    monkeypatch.setattr(model_catalog, "ensemble_dir", lambda: str(ensemble))
-    monkeypatch.setattr(model_catalog, "active_member_labels", lambda: list(LABELS))
-    monkeypatch.setattr(model_catalog, "universal_labels", lambda: list(registered))
-    monkeypatch.setattr(model_catalog, "member_fingerprints",
+    ensemble_registry.set_production(str(ensemble), PRODUCTION.split("·")[0])
+    monkeypatch.setattr(locations, "ensemble_dir", lambda: str(ensemble))
+    monkeypatch.setattr(checkpoints, "active_member_labels", lambda: list(LABELS))
+    monkeypatch.setattr(checkpoints, "universal_labels", lambda: list(registered))
+    monkeypatch.setattr(checkpoints, "member_fingerprints",
                         lambda labels: {label: fingerprints.get(label) for label in labels})
-    return {"root": root, "fingerprints": fingerprints, "ensemble": ensemble,
-            "universal": registered}
+    return {"fingerprints": fingerprints, "ensemble": ensemble, "universal": registered}
+
+
+def save_combination(source: str, identifier: str, spec: str, value: float = 3.0,
+                     side: int = 80) -> np.ndarray:
+    """A stored SR of several networks combined (``mean``, ``rbf``, ``gate:<name>``), with the files
+    and the sidecar keys of the time when such models ran; returns its ``(side, side, 4)`` cube."""
+    directory = locations.output_dir(source, identifier)
+    directory.mkdir(parents=True, exist_ok=True)
+    slug = spec.replace(":", "-")
+    cube = np.full((side, side, 4), value, np.float32)
+    fits.PrimaryHDU(np.moveaxis(cube, -1, 0),
+                    header=wcs_header(NEXUS_RA, NEXUS_DEC, 0.05, (side, side), bunit="electron")).writeto(
+        directory / f"{slug}.fits")
+    (directory / f"{slug}.json").write_text(json.dumps({
+        "spec": spec, "slug": slug, "kind": spec.split(":")[0], "label": f"Saved {spec}", "fingerprint": "old",
+        "member_labels": LABELS, "member_fingerprints": ["a", "b", "c"], "combiner_kind": "spatial_gate",
+        "combiner_fingerprint": "c0", "lr_sha": "x", "shape": [side, side, 4], "file": f"{slug}.fits",
+        "created": "2026-09-30T00:00:00+00:00", "source": source, "id": identifier}), encoding="utf-8")
+    return cube
 
 
 class StubRunner:

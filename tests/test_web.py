@@ -25,7 +25,6 @@ from euclid_polish.web.fasrc_config import FasrcConfig
 from euclid_polish.web.fasrc_fetcher import FetchResult
 from euclid_polish.web.helpers import sky_records, status
 from euclid_polish.web.helpers import viewer_data as vd
-from euclid_polish.web.helpers.ensemble_viz import _ensemble_regime_dir, ensemble_status
 from euclid_polish.web.helpers.status import _record_count
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import galaxy_distributions as galaxy_routes
@@ -66,10 +65,10 @@ def test_app_prefix_redirects_to_canonical_route(client):
     assert r.headers["Location"] == "/sky/targets"  # one hop, not via /inference
 
 
-def test_ensemble_page_renders(client):
+def test_models_page_renders(client):
     _assert_react_shell(client.get("/models"))
     _assert_react_shell(client.get("/models/universal"))
-    # the gate-era tabs (leaderboard, members, combiner, …) were removed
+    # addresses of tabs that no longer exist lead to the models
     removed = client.get("/models/combiner")
     assert removed.status_code == 308 and removed.headers["Location"] == "/models/universal"
     legacy = client.get("/ensemble")
@@ -82,17 +81,6 @@ def test_ensemble_page_renders(client):
     starless = client.get("/models/starless")
     assert starless.status_code == 308
     assert starless.headers["Location"] == "/models"
-
-
-def test_ensemble_status_no_members(monkeypatch, tmp_path):
-    monkeypatch.setattr(Config, "DEFAULT_CHECKPOINT_DIR",
-                        str(tmp_path / "ckpt" / "wdsr"))
-    monkeypatch.setattr(Config, "VIS_DIR", str(tmp_path / "vis"))
-    st = ensemble_status()
-    assert st["n_members"] == 0 and st["members"] == []
-    assert "result_pngs" not in st and "tfrecords" not in st   # cards removed
-    assert "eval_subset" in st
-    assert not os.path.isdir(str(tmp_path / "vis" / "ensemble"))   # read-only
 
 
 def test_catalog_page_renders(client):

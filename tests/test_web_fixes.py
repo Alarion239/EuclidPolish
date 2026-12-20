@@ -5,17 +5,17 @@ the training-curve loss series."""
 
 from __future__ import annotations
 
-import inspect
 import json
 import os
 import time
 
 import pytest
 
+from euclid_polish.eval.stored_models import locations, training_curves
 from euclid_polish.tracking import timetravel as tt
 from euclid_polish.web import job_config, remote
 from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import ensemble_viz, status
+from euclid_polish.web.helpers import status
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import ensemble as ensemble_routes
 from euclid_polish.web.routes import tng as tng_routes
@@ -40,24 +40,13 @@ def _wait(job_id: str, timeout: float = 5.0) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# STARFULL is the default regime of every ensemble route
+# STARFULL is the default regime of every model route
 # ---------------------------------------------------------------------------
-
-def test_ensemble_evaluate_job_has_no_starless_default():
-    """The job itself must not fall back to the starless regime: a caller
-    that forgets ``starless`` fails loudly instead of evaluating the wrong
-    members against the wrong target (STARFULL is the default regime)."""
-    param = inspect.signature(ensemble_viz.job_ensemble_evaluate).parameters["starless"]
-    assert param.kind is inspect.Parameter.KEYWORD_ONLY
-    assert param.default is inspect.Parameter.empty
-    with pytest.raises(TypeError, match="starless"):
-        ensemble_viz.job_ensemble_evaluate(None, num_images=1)
-
 
 def test_ensemble_reads_default_to_starfull(client, monkeypatch):
     regimes = []
-    monkeypatch.setattr(ensemble_routes, "members_payload",
-                        lambda starless: regimes.append(starless) or {})
+    monkeypatch.setattr(ensemble_routes.model_table, "members_payload",
+                        lambda starless, jobs: regimes.append(starless) or {})
     monkeypatch.setattr(ensemble_routes, "universal_payload",
                         lambda starless: regimes.append(starless) or {})
     client.get("/ensemble/members.json")
@@ -317,12 +306,11 @@ def test_training_curves_keep_the_loss_series(tmp_path, monkeypatch):
     (member / "origin.json").write_text(json.dumps({"loss_norm": "l2"}))
     (member / "training_log.csv").write_text(
         "step,psnr_stretched,combined_loss\n1000,40,0.5\n2000,41,0.25\n")
-    monkeypatch.setattr(ensemble_viz, "ensemble_dir", lambda: str(base))
+    monkeypatch.setattr(locations, "ensemble_dir", lambda: str(base))
     monkeypatch.setattr("euclid_polish.ensemble_registry.active_member_dirs",
                         lambda _b: [str(member)])
-    monkeypatch.setattr(ensemble_viz, "_sky_records_local_dir", lambda: None)
     series = [[1000, 0.5], [2000, 0.25]]
-    (entry,) = ensemble_viz.training_curves_payload()
+    (entry,) = training_curves.active_training_curves()
     assert entry["loss_series"] == series
     assert entry["loss_norm"] == "l2"
     assert entry["loss"] == series               # the series, never the norm (W-Ensemble)

@@ -49,7 +49,7 @@ def _wait(job_id: str, timeout: float = 20.0) -> dict:
 @pytest.fixture
 def nexus(tmp_path, monkeypatch):
     fx.point_store(tmp_path, monkeypatch)
-    fx.stub_regime(tmp_path, monkeypatch)
+    fx.stub_models(tmp_path, monkeypatch)
     field = fx.make_nexus_field(n_tiles=2)
     calls: list[tuple[str, dict]] = []
 
@@ -229,31 +229,20 @@ def _eval_store(root, *, with_mean: bool):
                          "out_subdir": "o_old"})
 
 
-def test_evaluation_collection_centres_the_movie_on_the_member_mean(tmp_path, monkeypatch):
+def test_evaluation_collection_still_opens_a_saved_mean(tmp_path, monkeypatch):
+    """The average of several networks, saved by an old evaluation, is one more plane of its object."""
     root = tmp_path / "eval_results"
     monkeypatch.setattr(Config, "EVAL_RESULTS_DIR", str(root))
     _eval_store(root, with_mean=True)
     meta = viewer_data.get_meta("evaluation", {})
-    assert meta["morph_base_tier"] == "mean"
     assert "mean" in [t["key"] for t in meta["tiers"]]
     by_id = {o["id"]: o for o in meta["objects"]}
     assert "mean" in by_id["o_mean"]["tiers"] and "mean" not in by_id["o_old"]["tiers"]
     cube, info = viewer_data.get_cube("evaluation", 0, "mean", {})
     assert float(cube.mean()) == pytest.approx(3.0)
     assert info["wcs"]["CD1_1"] == pytest.approx(-0.05 / 3600)
-    # An object written before the mean was persisted centres on its SR.
-    cube, info = viewer_data.get_cube("evaluation", 1, "mean", {})
-    assert float(cube.mean()) == pytest.approx(2.0)
-    assert "SR" in info["label"]
-
-
-def test_evaluation_collection_without_any_mean_keeps_sr_centre(tmp_path, monkeypatch):
-    root = tmp_path / "eval_results"
-    monkeypatch.setattr(Config, "EVAL_RESULTS_DIR", str(root))
-    _eval_store(root, with_mean=False)
-    meta = viewer_data.get_meta("evaluation", {})
-    assert "morph_base_tier" not in meta
-    assert "mean" not in [t["key"] for t in meta["tiers"]]
+    with pytest.raises(viewer_data.ViewerError, match="not available"):
+        viewer_data.get_cube("evaluation", 1, "mean", {})
 
 
 # ---------------------------------------------------------------------------

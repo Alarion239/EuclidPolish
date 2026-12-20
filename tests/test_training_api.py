@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 import tensorflow as tf
 
+from euclid_polish.eval.stored_models.training_time import train_time
 from euclid_polish.forward import ForwardModel, noise
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import tfrecord_path, write_images
@@ -33,7 +34,6 @@ from euclid_polish.training.origin import write_origin
 from euclid_polish.training.recipe import UNRECORDED, TrainingRecipe
 from euclid_polish.training.trainer import Trainer
 from euclid_polish.web.fasrc_log_parser import parse_training_log
-from euclid_polish.web.helpers.model_catalog import training_log_summary
 from euclid_polish.web.helpers.remote_curves import series_from_records
 from tests._inference_fixtures import save_member
 
@@ -187,7 +187,7 @@ def test_other_bands_have_their_own_columns_in_the_log(tmp_path):
     log_plot.plot_training_log(str(log), str(tmp_path / "log.png"))
     assert plot_labels(records, tmp_path) >= set(names)
     assert [row["step"] for row in parse_training_log(log.read_text())] == [1, 2]
-    assert training_log_summary(str(tmp_path / "run"))["rows"] == 2
+    assert train_time(str(tmp_path / "run"))["rows"] == 2
     assert series_from_records(records)["psnr"]
     train(pairs(camera), tmp_path / "run", recipe=chosen.replace(steps=3), resume=True)
     assert not list((tmp_path / "run").glob("training_log.*.bak"))

@@ -25,7 +25,7 @@ JADES_REGION = "POLYGON ICRS 53.10 -27.83 53.22 -27.83 53.22 -27.73 53.10 -27.73
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     store = fx.point_store(tmp_path, monkeypatch)
-    fx.stub_regime(tmp_path, monkeypatch)
+    fx.stub_models(tmp_path, monkeypatch)
     fx.make_nexus_field(n_tiles=2)
     fx.make_eval_store()
     fx.make_poster(store["poster"])
@@ -321,7 +321,7 @@ def test_pair_route(client, mast, monkeypatch):
 def test_pair_route_tests_the_nexus_tiles_not_their_hull(tmp_path, monkeypatch):
     """An L of three NEXUS tiles: the hull holds the empty corner, the tiles do not."""
     fx.point_store(tmp_path, monkeypatch)
-    fx.stub_regime(tmp_path, monkeypatch)
+    fx.stub_models(tmp_path, monkeypatch)
     fx.make_nexus_field(offsets=[(0, 0), (1, 0), (0, 1)])
     app = web_app.create_app()
     app.config["TESTING"] = True

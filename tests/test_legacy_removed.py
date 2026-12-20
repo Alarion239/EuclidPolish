@@ -18,7 +18,6 @@ from euclid_polish.web import fasrc_config, fasrc_fetcher, remote
 from euclid_polish.web.fasrc_config import FasrcConfig
 from euclid_polish.web.fasrc_fetcher import FetchResult
 from euclid_polish.web.helpers import (
-    ensemble_viz,
     fits_render,
     jobs_impl,
     status,
@@ -129,9 +128,6 @@ def test_dead_route_modules_are_deleted():
     (fits_render, "_arrays_to_fits_bytes"),
     (fits_render, "_psf_preview_payload"),
     (status, "_cutout_layout_status"),
-    (ensemble_viz, "job_ensemble_render"),
-    (ensemble_viz, "regenerate_power_spectrum"),
-    (ensemble_viz, "regenerate_eval_diagnostics"),
     (evaluation_routes, "_list_catalogs"),
     (evaluation_routes, "_render_object_png"),
     (fits_render, "_render_psf_panel_png"),

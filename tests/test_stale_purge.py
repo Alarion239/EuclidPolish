@@ -1,30 +1,22 @@
-"""The automatic stale-cube purge: the durable request flag, the idle-time
-job the registry hook starts, and the end-to-end effect on the member-cube
-buckets (an Evaluate after a purge infers only what the purge removed)."""
+"""The automatic purge of stale network outputs: the durable request flag, the
+idle-time job the registry hook starts, and what the purge deletes."""
 from __future__ import annotations
 
+import json
 import shutil
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from euclid_polish import ensemble_registry as er
+from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
-from euclid_polish.web.helpers import ensemble_viz as ev
+from euclid_polish.eval.stored_models import locations
 from euclid_polish.web.helpers import purge_requests, stale_purge
 from euclid_polish.web.jobs import JobRegistry
-from tests._ensemble_cube_cache_fixtures import (
-    N_FIELDS,
-    Cap,
-    FakeEnsemble,
-    make_env,
-    member_dir,
-    regenerate_records,
-    run_counts,
-    set_checkpoint,
-)
+from tests._model_fixtures import write_member
 
 
 def test_requests_accumulate_and_clear_only_with_their_token():
@@ -43,69 +35,42 @@ def test_requests_accumulate_and_clear_only_with_their_token():
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "EUCLID_INFERENCE_DIR", str(tmp_path / "inference"))
-    return make_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(Config, "DEFAULT_CHECKPOINT_DIR", str(tmp_path / "ckpt" / "wdsr"))
+    base = Path(locations.ensemble_dir())
+    write_member(base, 1)
+    ensemble_registry.add_universal_entry(str(base), "257")
+    write_member(base, 257)
+    return base
 
 
-def _evaluate():
-    return ev.job_ensemble_evaluate(Cap(), num_images=N_FIELDS, starless=False)
+def _cached(base: Path, number: int, fingerprint: str | None) -> Path:
+    """A cached SR of model ``number``, made by the checkpoint ``fingerprint``."""
+    folder = locations.member_cache_dir("nexus", "t1")
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"member_{number:02d}.npy"
+    np.save(path, np.zeros(4, np.float32))
+    path.with_suffix(".json").write_text(json.dumps(
+        {"label": f"{number:02d}·psnr", "member_fingerprint": fingerprint}))
+    return path
 
 
-def _member_files(directory, key):
-    return sorted(p.name for p in directory.glob(f"member_{key}_*.npy"))
-
-
-def test_after_a_continued_member_the_purge_leaves_only_that_member_to_infer(env):
-    _evaluate()
-    set_checkpoint(env["base"], 2, step=2)
-
-    report = stale_purge.purge_stale_caches()
-
-    assert report["bytes_freed"] > 0
-    assert [b["dropped"] for b in report["buckets"]] == [["02·psnr"]]
-    assert _member_files(env["cubes"], "02") == []
-    FakeEnsemble.reset()
-    _evaluate()
-    assert run_counts() == {"02·psnr": N_FIELDS}
-    for rec in range(N_FIELDS):
-        stack = np.stack([np.load(env["cubes"] / f"member_{k}_{rec:05d}.npy")
-                          for k in ("01", "02", "03")])
-        np.testing.assert_allclose(np.load(env["cubes"] / f"sr_{rec:05d}.npy"),
-                                   stack.mean(0), rtol=1e-6)
-
-
-def test_after_an_archive_the_next_evaluate_runs_no_member(env):
-    _evaluate()
-    er.archive_member_entry(str(env["base"]), "member_03", zip_path="models/x.zip",
-                            commit=None)
-    ev._mark_archive_stale(False, "member_03")
-    shutil.rmtree(member_dir(env["base"], 3))
-
-    stale_purge.purge_stale_caches()
-
-    assert _member_files(env["cubes"], "03") == []
-    FakeEnsemble.reset()
-    summary = _evaluate()
-    assert run_counts() == {}
-    assert summary["member_labels"] == ["01·psnr", "02·psnr"]
-
-
-def test_regenerated_records_wipe_the_bucket(env):
-    _evaluate()
-    regenerate_records(env["records"], "test")
+def test_the_purge_deletes_the_outputs_of_replaced_and_departed_checkpoints(env):
+    current = _cached(env, 257, ensemble_registry.member_fingerprint(str(env / "member_257")))
+    replaced = _cached(env, 1, "ckpt-1:1:1")
+    departed = _cached(env, 9, "ckpt-9:1:1")
 
     report = stale_purge.purge_stale_caches()
 
-    assert report["buckets"][0]["wiped"] == "made from other records"
-    assert not env["cubes"].exists()
+    assert report["bytes_freed"] > 0 and report["files_deleted"] == 4
+    assert report["member_sr_cache"]["members"] == ["01·psnr", "09·psnr"]
+    assert current.is_file() and not replaced.exists() and not departed.exists()
 
 
-def test_an_unreadable_ensemble_purges_nothing(env):
-    _evaluate()
-    shutil.rmtree(env["base"])
+def test_a_folder_without_checkpoints_purges_nothing(env):
+    cached = _cached(env, 1, "ckpt-1:1:1")
+    shutil.rmtree(env)
 
-    report = stale_purge.purge_stale_caches()
-
-    assert report["bytes_freed"] == 0 and env["cubes"].is_dir()
+    assert stale_purge.purge_stale_caches()["bytes_freed"] == 0 and cached.is_file()
 
 
 def test_the_hook_starts_the_purge_only_when_the_registry_is_idle(monkeypatch):
@@ -149,7 +114,7 @@ def test_a_failing_purge_does_not_restart_itself(monkeypatch):
 
 
 def _empty_report():
-    return {"buckets": [], "real_fields": [], "bytes_freed": 0, "files_deleted": 0,
+    return {"bytes_freed": 0, "files_deleted": 0,
             "member_sr_cache": {"bytes_freed": 0, "files_deleted": 0, "members": []}}
 
 
