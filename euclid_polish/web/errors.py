@@ -20,6 +20,9 @@ malformed value is a 400 (never a silent fallback to the default).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 from flask import Flask, abort, current_app, jsonify, request
 from werkzeug.exceptions import HTTPException
 
@@ -33,6 +36,15 @@ class Refused(HTTPException):
     def __init__(self, reason: str, status: int = 400) -> None:
         super().__init__(reason)
         self.code = status
+
+
+@contextmanager
+def refusing(*errors: type[Exception], status: int = 400) -> Iterator[None]:
+    """Answer ``errors`` of the block, which say what is wrong with the request, with their message."""
+    try:
+        yield
+    except errors as error:
+        raise Refused(str(error), status) from error
 
 
 def json_errors_for(app: Flask, *prefixes: str) -> None:

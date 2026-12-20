@@ -217,7 +217,7 @@ class TestRoots:
         def never(*_args):
             raise AssertionError("a refused path must not be backed up")
         store = type("Store", (), {"backup_fits": staticmethod(never)})()
-        monkeypatch.setattr("euclid_polish.web.routes.tracking.tracking_default_store", lambda: store)
+        monkeypatch.setattr("euclid_polish.web.notebook.default_store", lambda: store)
         outside = roots["tmp"] / "secret.txt"
         outside.write_text("x")
         client = create_app().test_client()
