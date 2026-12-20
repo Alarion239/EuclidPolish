@@ -20,7 +20,7 @@ https://docs.rc.fas.harvard.edu/kb/rsync/, https://docs.rc.fas.harvard.edu/kb/fa
   * **LRU eviction**: when the evictable part of the cache exceeds
     ``max_cache_bytes`` (default 4 GB) we delete the oldest evictable
     files. The dataset mirrors a sync writes here (:func:`pinned_mirrors`:
-    the synthetic records, the star catalogue) are pinned: never evicted
+    the synthetic records, the star catalog) are pinned: never evicted
     and not counted against the cap. An in-memory size index (one walk
     per process to build) keeps a pull under the cap from walking the
     cache; an eviction walks it once.
@@ -38,6 +38,7 @@ from __future__ import annotations
 import contextlib
 import os
 import shlex
+import subprocess
 import threading
 import time
 from collections.abc import Iterable
@@ -48,7 +49,7 @@ from euclid_polish.config import Config
 from euclid_polish.io.fasrc_cache import local_path_for as _local_path_for
 from euclid_polish.io.fasrc_cache import records_remote_dir
 from euclid_polish.web import fasrc_config
-from euclid_polish.web.remote import STATE
+from euclid_polish.web.remote import STATE, SSHError
 
 # ---------------------------------------------------------------------------
 # Safety: which remote paths are reachable
@@ -83,19 +84,11 @@ def is_allowed_remote_path(remote_path: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Local cache layout
-# ---------------------------------------------------------------------------
-
-def _ensure_parent_dir(path: str) -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-
-
-# ---------------------------------------------------------------------------
 # Pinned dataset mirrors
 # ---------------------------------------------------------------------------
 
 def stars_catalog_remote_path() -> str:
-    """The remote star catalogue the FASRC-side brightest-N query writes."""
+    """The remote star catalog the FASRC-side brightest-N query writes."""
     return f"{fasrc_config.load().data_dir}/euclid_stars/{Config.CATALOG_FILE}"
 
 
@@ -146,10 +139,6 @@ def _lock_for(path: str) -> threading.Lock:
             _LOCKS_REGISTRY[path] = lock
         return lock
 
-
-# ---------------------------------------------------------------------------
-# Result type — keep the public API small
-# ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class FetchResult:
@@ -314,11 +303,8 @@ def _evict_lru_until_under(limit: int, protect: set | None = None, *, rescan: bo
 
     ``protect`` is a set of paths that must never be evicted — pass the
     file a fetch just pulled so the eviction can't delete the very file the
-    caller is about to ``stat`` (which previously raised a
-    ``FileNotFoundError`` and broke the "never raises" contract). A
-    protected file still counts toward the total, so if it alone exceeds
-    ``limit`` the cache simply stays over budget for this call rather than
-    corrupting the fetch.
+    caller is about to read. A protected file still counts toward the total,
+    so if it alone exceeds ``limit`` the cache stays over budget.
     """
     protect = {os.path.realpath(p) for p in (protect or ())}
     pins = _pinned_paths()
@@ -352,13 +338,12 @@ def _evict_lru_until_under(limit: int, protect: set | None = None, *, rescan: bo
 # ---------------------------------------------------------------------------
 
 def _remote_size_bytes(remote_path: str) -> tuple[bool, int | None, str | None]:
-    """``stat -c %s <path>`` over SSH → ``(ok, size_or_None, err)``."""
+    """``(found, size, what went wrong)`` of a file on the cluster."""
     if STATE.ssh is None or not STATE.ssh.is_connected():
         return False, None, "ssh not connected"
-    cmd = f"stat -c %s {shlex.quote(remote_path)}"
     try:
-        rc, out, err = STATE.ssh.run(cmd, timeout=10)
-    except Exception as e:
+        rc, out, err = STATE.ssh.run(f"stat -c %s {shlex.quote(remote_path)}", timeout=10)
+    except (SSHError, OSError, subprocess.SubprocessError) as e:
         return False, None, f"{type(e).__name__}: {e}"
     if rc != 0:
         return False, None, (err.strip() or "file not found on remote")
@@ -376,198 +361,83 @@ def fetch_one_file(
     force: bool = False,
     protect_paths: set[str] | None = None,
 ) -> FetchResult:
-    """Pull one file from FASRC into the local cache.
+    """Copy one file from the cluster into the cache; a failure is in the result, never an exception.
 
-    Returns a :class:`FetchResult` — never raises. Idempotent for the
-    same ``remote_path`` within ``cache_ttl``.
+    A copy younger than ``cache_ttl`` is returned as it is, unless ``force`` asks for the present one
+    (rsync sends only what changed). A file over ``max_bytes`` is refused. ``protect_paths`` are files in
+    the cache that must not be removed to make room, for a copy of several files that belong together.
 
-    ``force=True`` bypasses the TTL cache entirely and always re-rsyncs.
-    Use this for explicit "Sync now" buttons — rsync itself is still
-    incremental at the byte level, so a no-op sync of an unchanged file
-    is cheap.
-
-    ``protect_paths`` lets an explicit multi-file sync keep its whole requested
-    set intact while the LRU makes room.  Paths are local cache paths; they are
-    never read or written except as exclusion entries for eviction.
-
-    The function intentionally does no batching or background sync —
-    every call corresponds to a user-initiated action (click on a
-    file). FASRC's docs flag bulk parallel transfers on login nodes,
-    so we keep it strictly one-at-a-time.
+    Files come one at a time, because the login nodes are not for parallel transfers.
     """
     if not is_allowed_remote_path(remote_path):
-        return FetchResult(ok=False,
-                           error=f"path not under allowed FASRC roots: {remote_path}")
-
+        return FetchResult(ok=False, error=f"path not under allowed FASRC roots: {remote_path}")
     local = _local_path_for(remote_path)
-    # 1. Serve from cache if fresh and present — skipped when force=True.
-    if not force and os.path.isfile(local):
-        try:
-            age = time.time() - os.path.getmtime(local)
-            size = os.path.getsize(local)
-        except OSError:
-            age, size = float("inf"), 0
-        if age < cache_ttl:
-            return FetchResult(
-                ok=True, local_path=local, from_cache=True,
-                size_bytes=size,
-            )
-
-    # 2. Stat the remote to enforce the size cap before transfer.
-    ok, remote_size, err = _remote_size_bytes(remote_path)
-    if not ok:
-        return FetchResult(ok=False, error=err)
+    if not force and (cached := _fresh_copy(local, cache_ttl)):
+        return cached
+    found, remote_size, error = _remote_size_bytes(remote_path)
+    if not found:
+        return FetchResult(ok=False, error=error)
     if remote_size is not None and remote_size > max_bytes:
-        return FetchResult(
-            ok=False,
-            size_bytes=remote_size,
-            error=(f"file is {remote_size / 1e6:.0f} MB — over the "
-                   f"{max_bytes // (1024 * 1024)} MB pull cap. "
-                   "Use Globus or a compute-node-mediated transfer for "
-                   "large files."),
-        )
-
-    # 3. Single-flight: serialise concurrent pulls of the same file.
-    lock = _lock_for(remote_path)
-    with lock:
-        # Re-check after acquiring the lock in case another thread
-        # finished the pull while we were waiting — skipped on force.
-        if not force and os.path.isfile(local):
-            try:
-                age = time.time() - os.path.getmtime(local)
-            except OSError:
-                age = float("inf")
-            if age < cache_ttl:
-                return FetchResult(
-                    ok=True, local_path=local, from_cache=True,
-                    size_bytes=os.path.getsize(local),
-                )
-
-        _ensure_parent_dir(local)
-        ssh = STATE.ssh
-        if ssh is None:
-            return FetchResult(ok=False, error="ssh not connected")
-        try:
-            rc, _out, err = ssh.rsync_pull(
-                remote_path,
-                os.path.dirname(local),
-                # NO ``-t``: we deliberately let the local copy take the
-                # *fetch* time as its mtime, not the remote's. The cache
-                # is keyed on "how long ago did WE pull this" for both the
-                # TTL freshness check AND the LRU eviction order — using the
-                # remote mtime made a file pulled from an old remote look
-                # instantly stale (defeating the TTL) and look like the
-                # least-recently-used file (so the LRU evicted the file we
-                # had just fetched, then crashed stat-ing it). ``--inplace``
-                # avoids the temp-file rename for big-but-allowed files.
-                extra_args=["--inplace"],
-                timeout=120,
-            )
-        except Exception as e:
-            return FetchResult(ok=False,
-                               error=f"rsync failed: {type(e).__name__}: {e}")
-        if rc != 0:
-            return FetchResult(ok=False,
-                               error=f"rsync exit {rc}: {err.strip()}")
-
-        if not os.path.isfile(local):
-            return FetchResult(
-                ok=False,
-                error=f"rsync reported success but local file missing: {local}",
-            )
-
-        # ``rsync --inplace`` may leave an unchanged destination carrying its
-        # old remote mtime.  The cache's TTL/LRU semantics are about when *we*
-        # fetched it, so stamp the successful local fetch explicitly.
+        return FetchResult(ok=False, size_bytes=remote_size, error=(
+            f"file is {remote_size / 1e6:.0f} MB — over the {max_bytes // (1024 * 1024)} MB pull cap. "
+            "Use Globus or a compute-node-mediated transfer for large files."))
+    with _lock_for(remote_path):
+        # Another thread can have copied it during the wait for the lock.
+        if not force and (cached := _fresh_copy(local, cache_ttl)):
+            return cached
+        error = _pull(remote_path, local)
+        if error is not None:
+            return FetchResult(ok=False, error=error)
+        _make_room(local, protect_paths or set())
         with contextlib.suppress(OSError):
-            os.utime(local, None)
+            remote_size = os.path.getsize(local)
+        return FetchResult(ok=True, local_path=local, size_bytes=remote_size)
 
-        # Keep the evictable part of the cache below the cap. The size index
-        # answers without walking; only an eviction walks (once, and not at
-        # all when this pull has just built the index). Pinned mirrors
-        # neither count nor get evicted. ``protect`` the file we just pulled
-        # so the eviction can never delete it out from under the ``getsize``
-        # below (it now also has a fresh mtime, so it's the LAST eviction
-        # candidate anyway — belt and suspenders).
-        pins = _pinned_paths()
-        with _INDEX_LOCK:
-            built_now = _cache_root() != _INDEX_ROOT
-            index = _index_locked()
-            _record_locked(local)
-            _pinned, evictable = _split_bytes(index, pins)
-        if evictable > Config.WebFetch.MAX_CACHE_BYTES:
-            protected = {local}
-            protected.update(protect_paths or ())
-            _evict_lru_until_under(Config.WebFetch.MAX_CACHE_BYTES,
-                                   protect=protected, rescan=not built_now)
 
-        # Defensive ``getsize``: honour the "never raises" contract even if
-        # a concurrent pull/eviction removed the file in the gap above.
-        try:
-            size_bytes = os.path.getsize(local)
-        except OSError:
-            size_bytes = remote_size if remote_size is not None else None
-        return FetchResult(
-            ok=True, local_path=local, from_cache=False,
-            size_bytes=size_bytes,
-        )
-
-# ---------------------------------------------------------------------------
-# Remote directory listing (cheap — single SSH round-trip)
-# ---------------------------------------------------------------------------
-
-def list_remote_dir(
-    remote_dir: str,
-    *,
-    glob_pattern: str = "*",
-    max_entries: int = 500,
-    max_depth: int = 1,
-) -> tuple[bool, list[dict[str, object]], str | None]:
-    """List one remote directory via ``find`` over the existing SSH session.
-
-    Returns ``(ok, entries, error)`` where each entry is
-    ``{"name": ..., "size": int, "mtime": float}``.
-
-    Defaults to ``max_depth=1`` so the listing is fast on a shared
-    login node. A caller that passes a larger depth to see nested files
-    is responsible for de-duplicating by basename: ``name`` is the bare
-    file name (``%f``), so files in different subdirectories can share it.
-    """
-    if not is_allowed_remote_path(remote_dir):
-        return False, [], f"path not under allowed FASRC roots: {remote_dir}"
-    if STATE.ssh is None or not STATE.ssh.is_connected():
-        return False, [], "ssh not connected"
-
-    # find ... -printf '%f|%s|%T@\n'  → name | size | mtime
-    cmd = (
-        f"find {shlex.quote(remote_dir)} -maxdepth {int(max_depth)} -type f "
-        f"-name {shlex.quote(glob_pattern)} "
-        f"-printf '%f|%s|%T@\\n' | head -n {int(max_entries)}"
-    )
+def _fresh_copy(local: str, cache_ttl: int) -> FetchResult | None:
+    """The file in the cache, if it was copied less than ``cache_ttl`` seconds ago."""
     try:
-        rc, out, err = STATE.ssh.run(cmd, timeout=15)
-    except Exception as e:
-        return False, [], f"{type(e).__name__}: {e}"
-    if rc != 0:
-        # Treat missing directory as empty rather than error.
-        if "No such file or directory" in err:
-            return True, [], None
-        return False, [], err.strip() or "find failed"
+        stat = os.stat(local)
+    except OSError:
+        return None
+    if not os.path.isfile(local) or time.time() - stat.st_mtime >= cache_ttl:
+        return None
+    return FetchResult(ok=True, local_path=local, from_cache=True, size_bytes=stat.st_size)
 
-    entries: list[dict[str, object]] = []
-    for line in out.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        parts = line.split("|")
-        if len(parts) < 3:
-            continue
-        try:
-            entries.append({
-                "name":  parts[0],
-                "size":  int(parts[1]),
-                "mtime": float(parts[2]),
-            })
-        except ValueError:
-            continue
-    return True, entries, None
+
+def _pull(remote_path: str, local: str) -> str | None:
+    """Copy the file to ``local``; returns what went wrong."""
+    ssh = STATE.ssh
+    if ssh is None:
+        return "ssh not connected"
+    os.makedirs(os.path.dirname(local), exist_ok=True)
+    try:
+        rc, _out, err = ssh.rsync_pull(
+            remote_path, os.path.dirname(local), extra_args=["--inplace"], timeout=120)
+    except (SSHError, OSError, subprocess.SubprocessError) as e:
+        return f"rsync failed: {type(e).__name__}: {e}"
+    if rc != 0:
+        return f"rsync exit {rc}: {err.strip()}"
+    if not os.path.isfile(local):
+        return f"rsync reported success but local file missing: {local}"
+    # The age of a copy and the order of removal count from the copying, so the file does not keep the time
+    # it has on the cluster.
+    with contextlib.suppress(OSError):
+        os.utime(local, None)
+    return None
+
+
+def _make_room(local: str, protect_paths: set[str]) -> None:
+    """Remove the oldest files if the new file ``local`` made the cache too large.
+
+    The size index answers without a walk; only a removal walks, unless the index was just built.
+    """
+    pins = _pinned_paths()
+    with _INDEX_LOCK:
+        built_now = _cache_root() != _INDEX_ROOT
+        index = _index_locked()
+        _record_locked(local)
+        _pinned, evictable = _split_bytes(index, pins)
+    if evictable > Config.WebFetch.MAX_CACHE_BYTES:
+        _evict_lru_until_under(Config.WebFetch.MAX_CACHE_BYTES, protect={local, *protect_paths},
+                               rescan=not built_now)

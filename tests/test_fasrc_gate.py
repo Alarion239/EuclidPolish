@@ -285,7 +285,7 @@ _SSH_METHODS = {"run", "stream", "rsync_pull", "rsync_push", "write_text"}
 # when the receiver is visibly an SSH session (``ssh.write_text(...)``).
 _SSH_ONLY_METHODS = {"write_text"}
 _SSH_NAMES = {
-    "fetch_one_file", "ensure_ssh_connected", "list_remote_dir",
+    "fetch_one_file", "ensure_ssh_connected",
     "run_remote_python", "rsync_pull", "rsync_push",
 }
 
