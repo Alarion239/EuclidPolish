@@ -12,10 +12,12 @@ downloaded at most once across runs.
 from __future__ import annotations
 
 import csv
+import io
 import math
 import os
 import random
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 from astroquery.esa.euclid import Euclid
@@ -23,7 +25,8 @@ from astroquery.esa.euclid import Euclid
 from euclid_polish.catalog.client import EuclidAuthError, EuclidCatalog
 from euclid_polish.catalog.validator import angular_separation_arcsec
 from euclid_polish.config import Config
-from euclid_polish.eval.eval_catalog import read_eval_catalog
+from euclid_polish.eval.eval_catalog import CatalogError, read_eval_catalog
+from euclid_polish.io import atomic
 from euclid_polish.io.archive_values import number_of
 from euclid_polish.photometry import uJy_to_ab_mag
 
@@ -215,24 +218,88 @@ def _near_any_lens(ra: float, dec: float, lenses: list[dict[str, Any]],
 
 
 def _read_cached(out_csv: str) -> list[dict[str, Any]]:
-    """Read a saved galaxy catalog (stable order), or []."""
+    """Read a saved galaxy catalog (stable order), or [] without one."""
     if not os.path.isfile(out_csv):
         return []
-    rows: list[dict[str, Any]] = []
-    with open(out_csv, newline="") as f:
-        for r in csv.DictReader(f):
-            rows.append({"id": r["id"], "ra": float(r["ra"]),
-                         "dec": float(r["dec"]), "grade": r.get("grade", GAL_GRADE)})
-    return rows
+    try:
+        rows = read_eval_catalog(out_csv)
+    except CatalogError as error:
+        raise CatalogError(f"the stored galaxy catalog cannot be read: {error}. Repair it, or draw a new one "
+                           "(--regenerate, or 'Discard the cached draw' in the console)") from error
+    return [{"id": r["id"], "ra": r["ra"], "dec": r["dec"], "grade": r["grade"] or GAL_GRADE} for r in rows]
 
 
 def _write(out_csv: str, rows: list[dict[str, Any]]) -> None:
-    os.makedirs(os.path.dirname(out_csv) or ".", exist_ok=True)
-    with open(out_csv, "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["id", "ra", "dec", "grade"])
-        for r in rows:
-            w.writerow([r["id"], r["ra"], r["dec"], r.get("grade", GAL_GRADE)])
+    text = io.StringIO()
+    writer = csv.writer(text)
+    writer.writerow(["id", "ra", "dec", "grade"])
+    writer.writerows([r["id"], r["ra"], r["dec"], r["grade"]] for r in rows)
+    atomic.write_text(out_csv, text.getvalue())
+
+
+@dataclass
+class _ConeSearch:
+    """The new galaxies around the lenses and how the queries went."""
+
+    pool: list[dict[str, Any]] = field(default_factory=list)
+    queried: int = 0
+    errors: list[str] = field(default_factory=list)
+
+
+def _search_cones(fields: list[dict[str, Any]], *, seen_ids: set[str], wanted: int, radius_deg: float,
+                  relax: bool, emit: Callable[[str], None]) -> _ConeSearch:
+    """Query the cones around the lenses ``fields`` until ``wanted`` new galaxies are found."""
+    search = _ConeSearch()
+    seen = set(seen_ids)
+    diagnosed = False                                # run the 0-cone cascade once
+    for fld in fields:
+        if len(search.pool) >= wanted:
+            emit(f"pool target reached ({len(seen_ids) + len(search.pool)}) — "
+                 f"stopping after {search.queried} field(s)")
+            break
+        search.queried += 1
+        results, err = _run_query(
+            galaxy_adql(fld["ra"], fld["dec"], radius_deg, relax=relax))
+        if err:
+            search.errors.append(err)
+            emit(f"  field ({fld['ra']:.4f}, {fld['dec']:.4f}): query failed: {err}")
+            continue
+        raw = len(results) if results is not None else 0
+        cands = _candidates_from_results(results)
+        kept = 0
+        lens_excl = 0                                # dropped: too close to a lens
+        for cand in cands:
+            if cand["id"] in seen:
+                continue
+            if _near_any_lens(cand["ra"], cand["dec"], fields, LENS_EXCLUDE_ARCSEC):
+                lens_excl += 1                       # never include the lenses themselves
+                continue
+            seen.add(cand["id"])
+            search.pool.append(cand)
+            kept += 1
+        emit(f"  field ({fld['ra']:.4f}, {fld['dec']:.4f}): "
+             f"{raw} raw → {len(cands)} passed mag floor → "
+             f"+{kept} new ({lens_excl} dropped as lens-coincident) "
+             f"(pool {len(search.pool)})")
+        # Show the per-cut breakdown once, on a field that actually HAS MER
+        # coverage so the flag value distribution is meaningful. A 0-raw field
+        # whose bare cone is also empty is just a coverage gap (Q1's footprint is
+        # patchy) — note it in one line and keep looking for a populated field.
+        if not diagnosed and (raw == 0 or relax):
+            bare, berr = _cone_count(fld["ra"], fld["dec"], radius_deg)
+            if not berr and bare == 0:
+                emit(f"  (coverage gap at ({fld['ra']:.4f}, {fld['dec']:.4f}): "
+                     "0 MER sources in this cone — not a cut)")
+            else:
+                _diagnose_zero_cone(fld["ra"], fld["dec"], radius_deg, emit)
+                diagnosed = True
+    return search
+
+
+def _earlier_galaxies(out: str, rows: list[dict[str, Any]], missing: int) -> list[dict[str, Any]]:
+    """Up to ``missing`` galaxies of the stored catalog that ``rows`` does not have."""
+    ids = {r["id"] for r in rows}
+    return [r for r in _read_cached(out) if r["id"] not in ids][:missing]
 
 
 def build(out_csv: str | None = None, *, n_galaxies: int,
@@ -246,6 +313,11 @@ def build(out_csv: str | None = None, *, n_galaxies: int,
     Drawn from the same fields as the lenses (cone queries around each lens
     RA/Dec). The CSV is cached: already-drawn galaxies are kept (stable ids →
     their cutouts are reused, never re-downloaded); only the shortfall is queried.
+    ``regenerate`` draws all of them again.
+
+    If every query fails, :class:`RuntimeError` is raised and the stored catalog stays.
+    If some fail and the others give too few galaxies, a regeneration keeps galaxies of
+    the stored catalog in their place and names them in the log.
 
     Authentication: the cone queries run on astroquery's process-global
     ``Euclid`` session. Pass ``client`` to supply an already-authenticated
@@ -272,8 +344,6 @@ def build(out_csv: str | None = None, *, n_galaxies: int,
     fields = list(lenses)
     rng.shuffle(fields)
 
-    pool: list[dict[str, Any]] = []
-    seen_ids = {r["id"] for r in cached}
     target_pool = oversample * n_galaxies
     radius_deg = cone_radius_arcmin / 60.0
 
@@ -294,54 +364,24 @@ def build(out_csv: str | None = None, *, n_galaxies: int,
         emit("ADQL (per field):"
              + galaxy_adql(f0["ra"], f0["dec"], radius_deg, relax=relax))
 
-    queried = 0
-    diagnosed = False                                # run the 0-cone cascade once
-    for fld in fields:
-        if len(cached) + len(pool) >= target_pool:
-            emit(f"pool target reached ({len(cached) + len(pool)}) — "
-                 f"stopping after {queried} field(s)")
-            break
-        queried += 1
-        results, err = _run_query(
-            galaxy_adql(fld["ra"], fld["dec"], radius_deg, relax=relax))
-        if err:
-            emit(f"  field ({fld['ra']:.4f}, {fld['dec']:.4f}): query failed: {err}")
-            continue
-        raw = len(results) if results is not None else 0
-        cands = _candidates_from_results(results)
-        kept = 0
-        lens_excl = 0                                # dropped: too close to a lens
-        for cand in cands:
-            if cand["id"] in seen_ids:
-                continue
-            if _near_any_lens(cand["ra"], cand["dec"], lenses, LENS_EXCLUDE_ARCSEC):
-                lens_excl += 1                       # never include the lenses themselves
-                continue
-            seen_ids.add(cand["id"])
-            pool.append(cand)
-            kept += 1
-        emit(f"  field ({fld['ra']:.4f}, {fld['dec']:.4f}): "
-             f"{raw} raw → {len(cands)} passed mag floor → "
-             f"+{kept} new ({lens_excl} dropped as lens-coincident) "
-             f"(pool {len(pool)})")
-        # Show the per-cut breakdown once, on a field that actually HAS MER
-        # coverage so the flag value distribution is meaningful. A 0-raw field
-        # whose bare cone is also empty is just a coverage gap (Q1's footprint is
-        # patchy) — note it in one line and keep looking for a populated field.
-        if not diagnosed and (raw == 0 or relax):
-            bare, berr = _cone_count(fld["ra"], fld["dec"], radius_deg)
-            if not berr and bare == 0:
-                emit(f"  (coverage gap at ({fld['ra']:.4f}, {fld['dec']:.4f}): "
-                     "0 MER sources in this cone — not a cut)")
-            else:
-                _diagnose_zero_cone(fld["ra"], fld["dec"], radius_deg, emit)
-                diagnosed = True
+    search = _search_cones(fields, seen_ids={r["id"] for r in cached}, wanted=target_pool - len(cached),
+                           radius_deg=radius_deg, relax=relax, emit=emit)
+    if search.errors and len(search.errors) == search.queried:
+        raise RuntimeError(f"all {search.queried} queries of the Euclid archive failed, so {out} stays as it "
+                           f"was; try again later. Last error: {search.errors[-1]}")
 
+    pool = search.pool
     rng.shuffle(pool)
     need = n_galaxies - len(cached)
     drawn = pool[:need]
     rows = cached + [{"id": d["id"], "ra": d["ra"], "dec": d["dec"],
                       "grade": GAL_GRADE} for d in drawn]
+    if search.errors:
+        kept = _earlier_galaxies(out, rows, n_galaxies - len(rows)) if regenerate else cached
+        emit(f"⚠ {len(search.errors)} of {search.queried} archive queries failed; kept from the earlier "
+             f"catalog: {', '.join(r['id'] for r in kept) or 'nothing'}")
+        if regenerate:
+            rows += kept
     if len(rows) < n_galaxies:
         emit(f"⚠ only {len(rows)} galaxies found (< {n_galaxies} requested); using all")
     _write(out, rows)

@@ -9,6 +9,15 @@ from euclid_polish.config import Config
 from euclid_polish.eval import galaxy_catalog as gc
 
 
+@pytest.fixture(autouse=True)
+def _no_archive(monkeypatch):
+    """A test that forgets to replace the query must fail instead of asking the archive."""
+    def refused(query):
+        pytest.fail("a test asked the Euclid archive")
+
+    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(refused))
+
+
 def test_diam_to_area_px_matches_circle():
     # diameter 5" at 0.1"/px → radius 25 px → area = pi*25^2.
     area = gc._diam_to_area_px(5.0)
@@ -286,3 +295,55 @@ def test_cli_invokes_build(monkeypatch, tmp_path):
     rc = cli.main(["--n", "6", "--lens", "lenses.csv", "--out", str(tmp_path / "g.csv")])
     assert rc == 0
     assert captured["n_galaxies"] == 6 and captured["lens"] == "lenses.csv"
+
+
+EARLIER = ("id,ra,dec,grade\n"
+           "gal_91,10.1,-5.0,gal\ngal_92,10.2,-5.0,gal\ngal_93,20.1,30.0,gal\n")
+
+
+def _failing_launch(query):
+    raise OSError("archive down")
+
+
+@pytest.mark.parametrize("regenerate", [True, False])
+def test_a_build_without_one_answer_raises_and_leaves_the_stored_catalog(monkeypatch, tmp_path, regenerate):
+    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(_failing_launch))
+    out = tmp_path / "galaxies.csv"
+    out.write_text(EARLIER)
+    with pytest.raises(RuntimeError, match=r"all 2 .*failed.*archive down") as err:
+        gc.build(str(out), n_galaxies=5, lens_catalog_path=_lens_csv(tmp_path), regenerate=regenerate,
+                 client=object())
+    assert str(out) in str(err.value)
+    assert out.read_text() == EARLIER
+
+
+def test_a_partly_failed_regeneration_keeps_earlier_galaxies_and_names_them(monkeypatch, tmp_path):
+    def launch(query):
+        return _fake_launch(query) if "20.0," in query else _failing_launch(query)
+
+    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(launch))
+    out = tmp_path / "galaxies.csv"
+    out.write_text(EARLIER)
+    logs = []
+    _, n = gc.build(str(out), n_galaxies=4, lens_catalog_path=_lens_csv(tmp_path), regenerate=True,
+                    client=object(), log=logs.append)
+    ids = [row["id"] for row in csv.DictReader(out.open())]
+    assert n == 4 and set(ids[:2]) == {"gal_3", "gal_4"} and ids[2:] == ["gal_91", "gal_92"]
+    assert any("1 of 2" in line and "gal_91, gal_92" in line for line in logs)
+
+
+def test_a_regeneration_with_every_answer_keeps_no_earlier_galaxy(monkeypatch, tmp_path):
+    monkeypatch.setattr(gc.Euclid, "launch_job", staticmethod(_fake_launch))
+    out = tmp_path / "galaxies.csv"
+    out.write_text(EARLIER)
+    _, n = gc.build(str(out), n_galaxies=50, lens_catalog_path=_lens_csv(tmp_path), regenerate=True,
+                    client=object())
+    assert n == 3 and {row["id"] for row in csv.DictReader(out.open())} == {"gal_1", "gal_3", "gal_4"}
+
+
+def test_a_catalog_without_its_columns_is_an_error_and_stays(tmp_path):
+    out = tmp_path / "galaxies.csv"
+    out.write_text("")
+    with pytest.raises(ValueError, match=r"galaxies\.csv.*--regenerate"):
+        gc.build(str(out), n_galaxies=5, lens_catalog_path=_lens_csv(tmp_path), client=object())
+    assert out.read_text() == ""
