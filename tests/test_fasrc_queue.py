@@ -271,3 +271,13 @@ def test_resume_after_halt_when_not_halted_is_a_noop(q):
     db = FakeDB({"5": {"jobid": "5", "state": "RUNNING"}})
     q.resume_after_halt(db, FakeLog())
     assert q.active_jobid == "5"
+
+
+def test_a_damaged_queue_file_is_kept_and_stops_the_queue(tmp_path):
+    path = tmp_path / "fasrc_queue.json"
+    path.write_text('{"items": [{"id": "a", "label": "train')
+    queue = JobQueue(path=str(path))
+    assert queue.halted and "fasrc_queue.json.damaged" in str(queue.halted_reason)
+    assert JobQueue(path=str(path)).halted          # also after a restart
+    queue.enqueue(SPEC, "next")
+    assert (tmp_path / "fasrc_queue.json.damaged").read_text().endswith('"label": "train')

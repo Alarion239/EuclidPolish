@@ -23,7 +23,6 @@ keeps the sbatch-rendering logic.
 
 from __future__ import annotations
 
-import json
 import os
 import threading
 import time
@@ -32,6 +31,8 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
+from euclid_polish.io.damaged import DamagedFileError
+from euclid_polish.io.settings_file import read_settings, write_settings
 from euclid_polish.web import fasrc_config
 
 QUEUE_PATH = os.path.join(fasrc_config.CONFIG_DIR, "fasrc_queue.json")
@@ -98,9 +99,12 @@ class JobQueue:
 
     def _load(self) -> None:
         try:
-            with open(self.path) as fp:
-                d = json.load(fp)
-        except (OSError, json.JSONDecodeError):
+            d = read_settings(self.path)
+        except DamagedFileError:
+            # Kept aside for the user, because the next change of the queue writes the file again.
+            os.replace(self.path, self.path + ".damaged")
+            self._halt(f"the saved queue could not be read and is now {self.path}.damaged. Submit the jobs "
+                       "that were waiting in it again.")
             return
         self.items = d.get("items", []) or []
         self.active_jobid = d.get("active_jobid")
@@ -108,16 +112,12 @@ class JobQueue:
         self.halted_reason = d.get("halted_reason")
 
     def _save(self) -> None:
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        tmp = self.path + ".tmp"
-        with open(tmp, "w") as fp:
-            json.dump({
-                "items":         self.items,
-                "active_jobid":  self.active_jobid,
-                "halted":        self.halted,
-                "halted_reason": self.halted_reason,
-            }, fp, indent=2)
-        os.replace(tmp, self.path)
+        write_settings(self.path, {
+            "items":         self.items,
+            "active_jobid":  self.active_jobid,
+            "halted":        self.halted,
+            "halted_reason": self.halted_reason,
+        })
 
     # ------------------------------- queries ------------------------------
 
