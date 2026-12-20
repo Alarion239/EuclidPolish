@@ -15,7 +15,7 @@ from euclid_polish.eval.stored_models import locations, training_curves
 from euclid_polish.tracking import timetravel as tt
 from euclid_polish.web import job_config, remote
 from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import status
+from euclid_polish.web.helpers import status, tng_radii
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import ensemble as ensemble_routes
 from euclid_polish.web.routes import tng as tng_routes
@@ -198,7 +198,7 @@ def test_refresh_catalog_is_gated_offline(client, monkeypatch):
 
 @pytest.fixture
 def radii(tmp_path, monkeypatch):
-    monkeypatch.setattr(tng_routes, "_radii_cache_path",
+    monkeypatch.setattr(tng_radii, "status_path",
                         lambda: str(tmp_path / "radii_status.json"))
     calls = []
 
@@ -255,8 +255,8 @@ def test_a_failed_validation_goes_stale_quickly(client, radii, tmp_path, monkeyp
     short failure TTL — a success stays fresh for the full hour."""
     monkeypatch.setattr(remote.STATE, "ssh", _Up())
     cache = tmp_path / "radii_status.json"
-    age = tng_routes._RADII_FAILED_TTL_S + 60
-    assert age < tng_routes._RADII_TTL_S
+    age = tng_radii.FAILED_TTL_S + 60
+    assert age < tng_radii.TTL_S
     cache.write_text(json.dumps({"valid": False, "failed": True, "reasons": ["timeout"],
                                  "checked_at": time.time() - age}))
     assert client.get("/api/tng/radii/status").get_json()["stale"] is True

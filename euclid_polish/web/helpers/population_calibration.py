@@ -1,4 +1,4 @@
-"""Versioned calibration artifacts for galaxy density and stellar priors."""
+"""The fitted galaxy and star populations as the console shows and activates them."""
 
 from __future__ import annotations
 
@@ -63,6 +63,10 @@ def activate_joint_galaxy_candidate() -> dict[str, Any]:
 
 
 def star_state() -> dict[str, Any]:
+    """The fitted and the active star population, and whether they are the same one.
+
+    A candidate of an earlier fit is returned as invalid, with the reason among its warnings.
+    """
     candidate = read_calibration(star_candidate_path())
     active = read_calibration(active_star_path())
     candidate_current = is_current_star_calibration(candidate)
@@ -76,13 +80,9 @@ def star_state() -> dict[str, Any]:
                 "PHZ_STAR_PROB and colours from Euclid point sources alone"
             ],
         }
-    is_active = False
-    if (candidate is not None and active is not None
-            and candidate_current and active_current):
-        is_active = bool(
-            candidate.get("valid")
-            and candidate.get("fingerprint") == active.get("fingerprint")
-        )
+    is_active = (
+        candidate is not None and active is not None and candidate_current and active_current
+        and bool(candidate.get("valid")) and candidate.get("fingerprint") == active.get("fingerprint"))
     return {
         "candidate": candidate,
         "active": active if active_current else None,
@@ -91,6 +91,7 @@ def star_state() -> dict[str, Any]:
 
 
 def activate_star_candidate() -> dict[str, Any]:
+    """Generate from the fitted star population from now on; :class:`ValueError` without a valid one."""
     candidate = read_calibration(star_candidate_path())
     if (candidate is None or not is_current_star_calibration(candidate)
             or not candidate.get("valid")):
@@ -98,7 +99,3 @@ def activate_star_candidate() -> dict[str, Any]:
     payload = {**candidate, "active": True}
     write_artifact(active_star_path(), payload)
     return payload
-
-
-def write_star_candidate(payload: dict[str, Any]) -> None:
-    write_artifact(star_candidate_path(), payload)

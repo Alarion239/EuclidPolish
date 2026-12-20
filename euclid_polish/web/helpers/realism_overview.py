@@ -22,21 +22,19 @@ writes: fixes are the POST jobs each item's ``action`` names.
 
 from __future__ import annotations
 
-import json
-import math
-import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from euclid_polish.config import Config
+from euclid_polish.io.tolerant import finite, read_json
 from euclid_polish.population.calibration.artifacts import active_joint_galaxy_path
 from euclid_polish.population.survey.galaxy_counts import read_q1_galaxy_aperture_counts
 from euclid_polish.population.survey.galaxy_sizes import read_q1_galaxy_radius_statistics
 from euclid_polish.sky.observation.mer_noise_levels import TABLE_PATH
 from euclid_polish.web import euclid_session, job_config
-from euclid_polish.web.helpers import galaxy_distributions, population_comparison
+from euclid_polish.web.helpers import galaxy_distributions, population_comparison, tng_radii
 from euclid_polish.web.helpers.paths import _sky_records_local_dir
 from euclid_polish.web.helpers.population_calibration import active_star_path, joint_galaxy_state, star_state
 from euclid_polish.web.helpers.status import psf_inventory_payload
@@ -52,11 +50,6 @@ STAR_BLOCKER = (
     "activate a valid Euclid stellar calibration before generating fields"
 )
 
-#: Last remote TNG radius-manifest validation, cached by ``routes/tng.py``
-#: (``POST /api/tng/radii/refresh``). Same file and TTLs as there.
-TNG_RADII_TTL_S = 3600.0
-TNG_RADII_FAILED_TTL_S = 300.0
-
 STATES = ("ok", "warn", "bad", "unknown")
 
 #: The two row groups of Synthetic › Status.
@@ -67,16 +60,8 @@ DIAGNOSTIC = "diagnostic"
 RECORD_SPLITS = ("test", "validate")
 
 
-def tng_radii_cache_path() -> Path:
-    return Path(Config.DATA_DIR) / "_tng_infographics" / "tng_radius_manifest_status.json"
-
-
 def _density(payload: dict[str, Any] | None) -> float | None:
-    try:
-        value = float(((payload or {}).get("generation") or {})["surface_density_arcmin2"])
-    except (KeyError, TypeError, ValueError):
-        return None
-    return value if math.isfinite(value) else None
+    return finite(((payload or {}).get("generation") or {}).get("surface_density_arcmin2"))
 
 
 def _item(item_id: str, label: str, state: str, title: str, *, detail: str | None = None,
@@ -236,17 +221,8 @@ def star_item(state: dict[str, Any], records_at: float | None = None) -> dict[st
                 detail="Query stars, then fit the cached data on Stars.")
 
 
-def _read_json(path: Path) -> dict[str, Any] | None:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return payload if isinstance(payload, dict) else None
-
-
 def tng_radii_item(now: float | None = None) -> dict[str, Any]:
-    cached = _read_json(tng_radii_cache_path())
-    now = time.time() if now is None else now
+    cached = tng_radii.last_validation()
     refresh = _action(
         "Validate TNG radii on FASRC", "/api/tng/radii/refresh", requires_fasrc=True,
         confirm="Runs scripts/validate_tng_radius_manifest.py on the cluster (up to a few "
@@ -257,11 +233,6 @@ def tng_radii_item(now: float | None = None) -> dict[str, Any]:
         return _item("tng-radii", "TNG radii", "unknown", "TNG radius manifest not validated",
                      detail="Validate the remote manifest once FASRC is connected.", to=to,
                      action=refresh, facts={"cached": False})
-    try:
-        checked_at = float(cached.get("checked_at") or 0.0)
-    except (TypeError, ValueError):
-        checked_at = 0.0
-    ttl = TNG_RADII_FAILED_TTL_S if cached.get("failed") else TNG_RADII_TTL_S
     facts = {
         "cached": True,
         "valid": bool(cached.get("valid")),
@@ -269,8 +240,8 @@ def tng_radii_item(now: float | None = None) -> dict[str, Any]:
         "expected_count": cached.get("expected_count"),
         "failed_count": cached.get("failed_count"),
         "manifest_fingerprint": cached.get("manifest_fingerprint"),
-        "checked_at": checked_at or None,
-        "stale": now - checked_at > ttl,
+        "checked_at": finite(cached.get("checked_at")) or None,
+        "stale": tng_radii.is_stale(cached, now),
         "reasons": list(cached.get("reasons") or []),
     }
     if cached.get("valid"):
@@ -288,7 +259,7 @@ def noise_model_item(check_records_noise: Callable[[], dict[str, Any]] | None = 
     """The noise-level table the generator draws from; its ``records`` tick is
     the Home ``records-noise`` check (``routes/system.py``, passed in by
     ``routes/realism.py`` so this helper never imports a route module)."""
-    table = _read_json(TABLE_PATH) or {}
+    table = read_json(TABLE_PATH) or {}
     rows = table.get("rows") or []
     records = None
     if check_records_noise is not None:
@@ -534,6 +505,6 @@ __all__ = [
     "DIAGNOSTIC", "GALAXY_BLOCKER", "GALAXY_DENSITY_BLOCKER", "GENERATION", "STAR_BLOCKER",
     "archive_sync_action", "comparison_item", "galaxy_item", "galaxy_plots_item", "generation_gate",
     "local_records_time", "noise_model_item", "noise_records_tick", "overview_payload", "psf_item",
-    "records_tick", "saturation_item", "star_item", "tng_radii_cache_path", "tng_radii_item",
+    "records_tick", "saturation_item", "star_item", "tng_radii_item",
     "training_item", "training_sync_action",
 ]

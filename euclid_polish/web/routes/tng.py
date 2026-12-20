@@ -28,13 +28,12 @@ from flask import Flask, Response, jsonify, request, send_file
 
 from euclid_polish.config import Config
 from euclid_polish.io.atomic import write_text
-from euclid_polish.io.tolerant import finite, read_json
 from euclid_polish.tng.properties import gather_properties
 from euclid_polish.web import fasrc_config
 from euclid_polish.web.cluster import login_node
 from euclid_polish.web.fasrc_fetcher import _local_path_for, fetch_one_file
 from euclid_polish.web.fasrc_gate import requires_fasrc
-from euclid_polish.web.helpers import tng_explorer
+from euclid_polish.web.helpers import tng_explorer, tng_radii
 from euclid_polish.web.jobs import REGISTRY as JOB_REGISTRY
 from euclid_polish.web.remote import STATE, SSHSession
 from euclid_polish.web.route_table import RouteTable
@@ -93,19 +92,7 @@ def _keep_in_gallery(path: str) -> None:
 _TNG_KEY_PATH = "~/" + os.path.basename(Config.Tng.API_KEY_FILE)
 _TNG_KEY_REMOTE = '"$HOME/' + os.path.basename(Config.Tng.API_KEY_FILE) + '"'
 
-
-#: A cached radius validation older than this is reported ``stale`` by the
-#: status GET (the client then asks for ``POST /api/tng/radii/refresh``).
-_RADII_TTL_S = 3600.0
-#: A cached *failure* (often a transient SSH timeout) goes stale much sooner,
-#: so a retry is offered after minutes rather than an hour.
-_RADII_FAILED_TTL_S = 300.0
 _RADII_JOB_KIND = "tng-radii"
-
-
-def _radii_cache_path() -> str:
-    return os.path.join(Config.DATA_DIR, _CALIBRATION_SUBDIR,
-                        "tng_radius_manifest_status.json")
 
 
 def _validate_radius_manifest() -> dict:
@@ -136,19 +123,6 @@ def _validate_radius_manifest() -> dict:
     return payload
 
 
-def _write_radii_cache(payload: dict) -> None:
-    write_text(_radii_cache_path(), json.dumps(payload))
-
-
-def _radii_cache_stale(cached: dict | None) -> bool:
-    """Missing, or older than its TTL (a failure's TTL is the short one)."""
-    if cached is None:
-        return True
-    ttl = _RADII_FAILED_TTL_S if cached.get("failed") else _RADII_TTL_S
-    checked_at = finite(cached.get("checked_at", 0))
-    return checked_at is None or time.time() - checked_at > ttl
-
-
 def _radii_refresh_job(cap: Any) -> dict:
     """Validate once and cache the answer — a failure is cached too (with
     ``checked_at`` and ``failed``, stale after the short failure TTL)."""
@@ -156,10 +130,10 @@ def _radii_refresh_job(cap: Any) -> dict:
     try:
         payload = {**_validate_radius_manifest(), "checked_at": time.time()}
     except Exception as exc:
-        _write_radii_cache({"valid": False, "reasons": [str(exc)],
-                            "failed": True, "checked_at": time.time()})
+        failure = {"valid": False, "reasons": [str(exc)], "failed": True, "checked_at": time.time()}
+        write_text(tng_radii.status_path(), json.dumps(failure))
         raise
-    _write_radii_cache(payload)
+    write_text(tng_radii.status_path(), json.dumps(payload))
     cap.tick(1, 1, "validated")
     return payload
 
@@ -253,18 +227,17 @@ def tng_radii_status():
 
     Read-only: validation runs the remote checker (up to 180 s over
     SSH) in a job started by ``POST /api/tng/radii/refresh``. This GET
-    serves the cached result plus ``stale`` (cache missing, older than
-    :data:`_RADII_TTL_S`, or a failure older than
-    :data:`_RADII_FAILED_TTL_S`) and ``refresh_job`` (the running
+    serves the cached result plus ``stale`` (cache missing, or
+    :func:`tng_radii.is_stale`) and ``refresh_job`` (the running
     validation job, if any); a client refreshes when ``stale`` and
     ``connected`` and no job runs. Works offline.
     """
-    cached = read_json(_radii_cache_path())
+    cached = tng_radii.last_validation()
     connected = _connected_session() is not None
     base = cached or {"valid": False, "reasons": [
         "not validated yet" + ("" if connected else " — connect to FASRC")]}
     return jsonify({**base, "cached": cached is not None,
-                    "stale": _radii_cache_stale(cached),
+                    "stale": cached is None or tng_radii.is_stale(cached),
                     "connected": connected,
                     "refresh_job": _radii_refresh_running()})
 

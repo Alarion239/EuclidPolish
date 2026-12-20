@@ -15,7 +15,7 @@ import pytest
 from euclid_polish.config import Config
 from euclid_polish.web import fasrc_pipeline
 from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import galaxy_distributions, population_calibration, star_population
+from euclid_polish.web.helpers import galaxy_distributions, population_calibration, star_population, tng_radii
 from euclid_polish.web.helpers import realism_overview as overview
 from euclid_polish.web.helpers.noise_levels import noise_position
 from euclid_polish.web.jobs import REGISTRY
@@ -229,7 +229,7 @@ def test_gate_matches_synthetic_generate_prepare_params(monkeypatch, galaxy, sta
 def test_tng_radii_item_reads_the_validation_cache(monkeypatch, tmp_path):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path))
     assert overview.tng_radii_item()["state"] == "unknown"
-    path = overview.tng_radii_cache_path()
+    path = Path(tng_radii.status_path())
     path.parent.mkdir(parents=True)
     now = time.time()
     path.write_text(json.dumps({"valid": True, "valid_count": 5770, "expected_count": 5770,
