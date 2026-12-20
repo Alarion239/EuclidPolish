@@ -19,7 +19,7 @@ UNROTATED kernels). This module precomputes the rotations once:
     picks a seeded random subset of source clusters (with all their
     rotations), so each ensemble member can train against its own PSF
     sub-population — same idea as bootstrap over fields. ``crop_to``
-    centre-crops kernels at read time (the crop-local forward only needs the
+    center-crops kernels at read time (the crop-local forward only needs the
     truncated support; a 257² crop is 4× less RAM than the full 511²).
 
 Pool kernels are stored CLEANED (wing-preserving radial taper) and at the
@@ -212,8 +212,8 @@ def load_band_rotpool(
     all rolls) are read — different seeds → different PSF sub-populations,
     the PSF analogue of bootstrap-over-fields. The choice is over cluster
     indices, so the same (seed, count) picks the same physical sky regions
-    in every band. ``crop_to`` centre-crops kernels while reading (memmap →
-    only the crop is materialised). NO background cleaning is applied — pool
+    in every band. ``crop_to`` center-crops kernels while reading (memmap →
+    only the crop is materialized). NO background cleaning is applied — pool
     kernels were cleaned at build time.
     """
     path = rotpool_path(band, psf_dir)

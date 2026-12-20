@@ -26,7 +26,7 @@ _SENTINEL = "00000000"
 class ProvId:
     """An 8-hex provenance identifier.
 
-    Construction validates and normalises to lowercase, so ``ProvId("4B1E7A90")``
+    Construction validates and normalizes to lowercase, so ``ProvId("4B1E7A90")``
     and ``ProvId("4b1e7a90")`` compare equal and hash identically.
     """
 
@@ -39,7 +39,7 @@ class ProvId:
                 f"ProvId must be 8 hex characters, got {self.value!r}"
             )
         # Frozen dataclass: bypass the immutability guard to store the
-        # normalised form.
+        # normalized form.
         object.__setattr__(self, "value", normalised)
 
     def __str__(self) -> str:

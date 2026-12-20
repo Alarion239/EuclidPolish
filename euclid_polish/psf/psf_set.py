@@ -66,7 +66,7 @@ class PSFSet(StampCarrier):
     ----------
     psfs
         The K cluster PSFs. All must share ``pixel_scale`` and shape
-        and be sum=1 normalised (the constructor does not enforce it;
+        and be sum=1 normalized (the constructor does not enforce it;
         :meth:`from_psfs` / :meth:`from_fits` do).
     pixel_scale
         Arcsec/pixel of every member's grid (they all match).
@@ -134,7 +134,7 @@ class PSFSet(StampCarrier):
         centroids: list[tuple[float, float]] | None = None,
         n_stars: list[int] | None = None,
     ) -> PSFSet:
-        """Build a set from a list of PSFs, normalising each to sum=1.
+        """Build a set from a list of PSFs, normalizing each to sum=1.
 
         Requires all members to share pixel scale and shape — the mean
         and the sampling weights are only meaningful on a common grid.

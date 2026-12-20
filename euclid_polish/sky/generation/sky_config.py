@@ -21,7 +21,7 @@ class SkySimulatorConfig:
     image_size:               int   = Config.DEFAULT_IMAGE_SIZE
     pixel_scale:              float = Config.DEFAULT_PIXEL_SCALE     # arcsec/pix
     galaxy_density_arcmin2:   float = Config.GALAXY_DENSITY_ARCMIN2
-    # Galaxy centres outside the saved field are proposed out to half the
+    # Galaxy centers outside the saved field are proposed out to half the
     # 32-block WDSR receptive field (69 LR pixels; half ≈ 3.4 arcsec = 68 HR
     # pixels).  A source-specific 4 R_e reach test rejects irrelevant
     # proposals before donor selection or TNG rendering.

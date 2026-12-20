@@ -110,7 +110,7 @@ def draw_off_field_stars(
         Positions in pixels of the grid, all outside the field.
     magnitudes : ndarray, shape (N,)
         VIS magnitudes.
-    colours : ndarray of int, shape (N,)
+    colors : ndarray of int, shape (N,)
         Row of ``prior.colour_ratios`` for each star.
     """
     H, W = field_shape

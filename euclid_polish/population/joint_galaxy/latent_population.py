@@ -90,7 +90,7 @@ def tng_draw_population_cube(
     """Project the latent population into pre-observation TNG draw space.
 
     Only the fitted F814W-to-true-VIS transfer and Euclid field normalization
-    enter.  MER size broadening, catalogue completeness, radius censoring, and
+    enter.  MER size broadening, catalog completeness, radius censoring, and
     the empirical Euclid measurement-error curve are deliberately excluded;
     those effects belong after TNG rendering.
     """

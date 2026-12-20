@@ -88,8 +88,8 @@ def draw_bright_stars(
     stellar_prior: EmpiricalStellarPrior, mag_min: float, pixel_scale_arcsec: float,
 ) -> list[dict]:
     """Star records for the in-field stars brighter than ``stellar_prior``'s
-    law (``mag_min`` .. its bright end) at the DR1 Wide counts; colours from
-    the stellar prior's Euclid colour model (its brightest bin)."""
+    law (``mag_min`` .. its bright end) at the DR1 Wide counts; colors from
+    the stellar prior's Euclid color model (its brightest bin)."""
     area_deg2 = (n_side * pixel_scale_arcsec / 3600.0) ** 2
     mags = draw_infield_bright_magnitudes(
         rng, prior, float(mag_min), float(stellar_prior.magnitude_law.mag_bright), area_deg2)

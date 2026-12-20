@@ -1,6 +1,6 @@
 """The three Euclid Quick Release 1 (Q1) deep fields.
 
-One committed table of field centres, shared by every population query and
+One committed table of field centers, shared by every population query and
 sky-coverage helper. A field *label* is derived from a sky position with
 :func:`q1_field_for` instead of trusting a stored string, because some
 archive samples and noise tiles on disk have EDF-F and EDF-S swapped.
@@ -8,7 +8,7 @@ archive samples and noise tiles on disk have EDF-F and EDF-S swapped.
 EDF-F (Fornax) lies next to the Chandra Deep Field South (RA ≈ 53°, Dec ≈
 −28°); EDF-S is further south (RA ≈ 61°, Dec ≈ −48°); EDF-N sits at the north
 ecliptic pole. ``radius_deg`` is the cone radius the Q1 population queries
-use around each centre.
+use around each center.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from euclid_polish.image.wcs import angular_separation_deg
 
 @dataclass(frozen=True)
 class Q1Field:
-    """One Q1 deep field: centre (ICRS degrees) and query-cone radius."""
+    """One Q1 deep field: center (ICRS degrees) and query-cone radius."""
 
     name: str
     ra: float
@@ -43,7 +43,7 @@ Q1_FIELD_CONES: tuple[tuple[float, float, float], ...] = tuple(
 def q1_field_for(ra: float, dec: float) -> str | None:
     """Name of the Q1 deep field whose cone contains ``(ra, dec)``, else ``None``.
 
-    The nearest centre wins if cones ever overlap (they do not today).
+    The nearest center wins if cones ever overlap (they do not today).
     """
     best: tuple[float, str] | None = None
     for field in Q1_FIELDS:

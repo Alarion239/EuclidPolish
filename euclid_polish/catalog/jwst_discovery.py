@@ -23,7 +23,7 @@ from euclid_polish.io.tolerant import read_json
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import angular_separation_deg
 
-#: Candidate cone around each Euclid tile centre and the largest field cone.
+#: Candidate cone around each Euclid tile center and the largest field cone.
 DISCOVERY_RADIUS_DEG = 0.55
 DISCOVERY_MAX_CONE_DEG = 3.0
 FOOTPRINTS_VERSION = 1
@@ -250,7 +250,7 @@ def discover_jwst_overlap(
 
 def footprints_in_cone(ra: float, dec: float, radius_deg: float,
                        *, limit: int = 2000) -> dict[str, Any]:
-    """Cached JWST footprints whose centre (or any vertex) lies within
+    """Cached JWST footprints whose center (or any vertex) lies within
     ``radius_deg`` of ``(ra, dec)``."""
     payload = load_footprints()
     items = []

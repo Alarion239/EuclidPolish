@@ -3,7 +3,7 @@ Per-band PSF loading and management.
 
 The PSF extraction pipeline (:mod:`euclid_polish.psf.psf_extractor`) is
 band-agnostic — it takes a directory of star cutouts and produces an
-empirical ePSF as a single normalised FITS file. To support the multi-band
+empirical ePSF as a single normalized FITS file. To support the multi-band
 forward model we just need a thin wrapper that, given a band name, returns
 the appropriate PSF:
 
@@ -74,7 +74,7 @@ def psf_half_pixels_for_band(
         half = max(PSF_MIN_HALF_PIXELS,
                    ceil(factor × fwhm / pixel_scale))
 
-    The full kernel side is ``2 × half + 1`` (always odd, so the centre
+    The full kernel side is ``2 × half + 1`` (always odd, so the center
     pixel sits on the centroid).
     """
     if pixel_scale <= 0:
@@ -114,7 +114,7 @@ def load_band_psf(
 
     Resolution order:
 
-      1. ``psf_dir / band.psf_fits_filename`` exists → load it, normalise,
+      1. ``psf_dir / band.psf_fits_filename`` exists → load it, normalize,
          clean background, resample to ``target_pixel_scale`` if needed.
       2. Otherwise raise :class:`FileNotFoundError`, unless the fallback is
          allowed (``require_empirical=False``, or ``None`` with

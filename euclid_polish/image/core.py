@@ -528,7 +528,7 @@ class Image(StampCarrier):
 
     @staticmethod
     def crop_array(arr: np.ndarray, side: int, *, pad_value: float = 0.0) -> np.ndarray:
-        """Centre-crop a 2-D/3-D array to ``(side, side)``, padding if smaller."""
+        """Center-crop a 2-D/3-D array to ``(side, side)``, padding if smaller."""
         if side < 1:
             raise ValueError(f"side must be ≥ 1, got {side}")
         a = np.asarray(arr)
@@ -549,7 +549,7 @@ class Image(StampCarrier):
         return a[i0:i0 + side, j0:j0 + side, :]
 
     def centre_cropped_to(self, side: int) -> Image:
-        """Centre-crop (or zero-pad up to) a square ``(side, side, C)``."""
+        """Center-crop (or zero-pad up to) a square ``(side, side, C)``."""
         wcs = self.fits_wcs
         if wcs is not None:
             height, width = self.spatial_shape
@@ -560,7 +560,7 @@ class Image(StampCarrier):
 
     @staticmethod
     def _crop_start(size: int, side: int) -> int:
-        """First source pixel of a centre crop; negative where it pads."""
+        """First source pixel of a center crop; negative where it pads."""
         pad = max(0, (side - size + 1) // 2)
         return (size + 2 * pad - side) // 2 - pad
 

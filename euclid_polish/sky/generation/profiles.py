@@ -1,5 +1,5 @@
 """
-Vectorised Sersic-profile rasterisation.
+Vectorized Sersic-profile rasterization.
 
 Renders galaxies as one or two analytic Sersic profiles (bulge n=4,
 disk n=1 — both fixed; a joint Sersic with free n is supported for
@@ -8,7 +8,7 @@ profiles; in the scenes for training every galaxy is a TNG stamp.
 
 * ``sersic_b_n(n)``           — Ciotti & Bertin 1999 inverse-Gamma constant b_n.
 * ``sersic_amp_from_flux(...)``— closed-form amplitude given the total flux.
-* ``draw_sersic(...)``        — rasterise one elliptical Sersic onto a grid.
+* ``draw_sersic(...)``        — rasterize one elliptical Sersic onto a grid.
 * ``draw_bulge_disk(...)``    — convenience: sum of n=4 bulge + n=1 disk.
 
 The amplitude convention is the standard intensity-at-half-light-radius
@@ -50,7 +50,7 @@ def sersic_b_n(n: float) -> float:
     """
     if n <= 0:
         raise ValueError(f"Sersic n must be positive, got {n}")
-    # gammaincinv(a, y) solves P(a, x) = y where P is the regularised
+    # gammaincinv(a, y) solves P(a, x) = y where P is the regularized
     # lower incomplete gamma function. b_n satisfies P(2n, b_n) = 0.5.
     return float(gammaincinv(2.0 * n, 0.5))
 
@@ -116,7 +116,7 @@ def _default_csub(n: float, r_e_pix: float) -> int:
     compactness bump from ``Config.SERSIC_CSUB_COMPACTNESS_BUMPS`` if the
     source is compact + high-n enough that a single pixel near the
     centroid spans many e-folds of intensity. The final csub is forced
-    odd (so the centre sub-pixel coincides with the pixel centre) and
+    odd (so the center sub-pixel coincides with the pixel center) and
     capped at ``Config.SERSIC_CSUB_MAX_CAP``.
 
     Accuracy is better than 1% for n ≤ 4 and r_e_pix ≥ 2 — the regime of
@@ -171,7 +171,7 @@ def draw_sersic(
     out: np.ndarray | None = None,
     add: bool = True,
 ) -> np.ndarray:
-    """Rasterise one elliptical Sersic profile onto a 2-D grid.
+    """Rasterize one elliptical Sersic profile onto a 2-D grid.
 
     The grid spans pixel indices [0, H) × [0, W); centroid ``(x0, y0)``
     is in **pixel units**, ``r_e`` is in **arcsec** (converted internally
@@ -400,7 +400,7 @@ def evaluate_sersic_at_coords(
     this evaluates the analytic profile at user-supplied coordinates
     (originally the ray-shot source-plane positions produced by lenstronomy,
     before lensed sources became TNG stamps).
-    The flux normalisation matches :func:`draw_sersic`: passing identical
+    The flux normalization matches :func:`draw_sersic`: passing identical
     ``flux, n, r_e, q, theta`` and evaluating on a regular grid yields the
     same per-pixel values as ``draw_sersic`` with ``csub=1``.
 

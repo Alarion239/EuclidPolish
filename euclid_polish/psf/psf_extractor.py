@@ -366,7 +366,7 @@ class PSFExtractor:
     def psf_from_epsf(epsf: _EPSFImageModel, pixel_scale: float) -> PSF:
         """Wrap an ``ImagePSF`` in a typed :class:`PSF` (FWHM measured).
 
-        Parametrised on ``epsf`` so the per-cluster loop can wrap each
+        Parametrized on ``epsf`` so the per-cluster loop can wrap each
         cluster's model; :meth:`to_psf` uses ``self.epsf``.
 
         ``pixel_scale`` is the oversampled-grid scale (native /

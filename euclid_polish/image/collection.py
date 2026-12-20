@@ -28,7 +28,7 @@ class ImageSet:
 
     * :meth:`from_images` — eager, backed by an in-memory list.
     * :meth:`read` — **lazy**, backed by a TFRecord path; records are streamed
-      on demand and never fully materialised in RAM.
+      on demand and never fully materialized in RAM.
 
     Both modes expose the same collection protocol (``__iter__``, ``__len__``,
     ``__getitem__``, :meth:`write`, :meth:`by_role`, :meth:`split`).

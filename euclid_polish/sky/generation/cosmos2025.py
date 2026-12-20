@@ -67,7 +67,7 @@ def _four_band_fluxes(values: object) -> tuple[float, float, float, float]:
 
 @dataclass(frozen=True)
 class GalaxyParams:
-    """All per-galaxy parameters needed to rasterise a B+D source.
+    """All per-galaxy parameters needed to rasterize a B+D source.
 
     Geometry is shared between the bulge and disk (centroid + PA); the two
     components have independent radii, axis ratios, and per-band fluxes.
@@ -147,8 +147,8 @@ def circularized_effective_radius_arcsec(
 
         f_b·P(2n_b, b_{n_b}·(R/re_b)^{1/n_b}) + f_d·P(2n_d, b_{n_d}·(R/re_d)^{1/n_d})
 
-    (``P`` the regularised lower incomplete gamma; ``re`` circularised) is solved
-    for the ``R`` enclosing half the total bulge+disk flux by vectorised
+    (``P`` the regularized lower incomplete gamma; ``re`` circularized) is solved
+    for the ``R`` enclosing half the total bulge+disk flux by vectorized
     bisection. Fluxes are the per-band electron counts (pass VIS for the SR band).
     """
     reb = np.asarray(bulge_re, float) * np.sqrt(np.clip(np.asarray(bulge_q, float), 1e-3, 1.0))

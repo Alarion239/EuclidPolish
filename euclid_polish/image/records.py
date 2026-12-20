@@ -12,7 +12,7 @@ target, ``clean`` = the scene without its stars) with a ``sources_<split>.csv`` 
 * **Inventory.** :func:`records_inventory` lists, per split, the files with
   their sizes and record counts.
 * **Truth sources.** :func:`record_sources` returns one record's sources from
-  the generator's sidecar CSV (HR pixel coordinates, pixel centres at
+  the generator's sidecar CSV (HR pixel coordinates, pixel centers at
   integers), :func:`record_source_detail` one source with every column,
   :func:`sources_summary` a per-record census for the split.
 * **Identity.** :func:`records_fingerprint` is a content fingerprint that ignores
@@ -343,7 +343,7 @@ def _counts(rows: list[dict[str, Any]]) -> dict[str, int]:
 
 def record_sources(records_dir: str, subset: str, field_index: int) -> dict[str, Any]:
     """One record's truth sources: ``{subset, field_index, present, sources,
-    counts}``; positions are HR pixels (pixel centres at integers)."""
+    counts}``; positions are HR pixels (pixel centers at integers)."""
     parsed = _parsed_sources(sources_csv_path(records_dir, subset))
     rows = (parsed or {}).get(int(field_index), [])
     return {"subset": subset, "field_index": int(field_index), "present": parsed is not None,

@@ -443,7 +443,7 @@ class PSF(StampCarrier):
     def radially_tapered(self, r_in_arcsec: float, r_out_arcsec: float, *,
                          crop: bool = True) -> PSF:
         """Cosine taper from ``r_in_arcsec`` (weight 1) to ``r_out_arcsec``
-        (weight 0) about the stamp centre, renormalised to sum 1.
+        (weight 0) about the stamp center, renormalized to sum 1.
 
         With ``crop`` the stamp is cut to the smallest odd side that holds the
         taper's support (never enlarged). Used to hand a kernel's outer light
@@ -470,10 +470,10 @@ class PSF(StampCarrier):
         return replace(self, data=data.astype(self.data.dtype, copy=False))
 
     def centre_cropped_to(self, side: int, *, renormalise: bool = True) -> PSF:
-        """Return a ``(side, side)`` PSF centred on the geometric
-        centre, padding with zeros if the input is smaller.
+        """Return a ``(side, side)`` PSF centered on the geometric
+        center, padding with zeros if the input is smaller.
 
-        ``side`` must be odd so the centre pixel is unambiguous.
+        ``side`` must be odd so the center pixel is unambiguous.
         ``renormalise=True`` (default) re-divides by the new sum
         so the cropped kernel still integrates to 1.
         """
@@ -498,10 +498,10 @@ class PSF(StampCarrier):
 
     def recentred(self, *, on: str = "peak", subpixel: bool = True) -> PSF:
         """Shift the kernel so its peak / flux centroid lands on the
-        geometric centre of the stamp.
+        geometric center of the stamp.
 
         ``on`` ∈ {"peak", "centroid"}:
-          * ``peak``     — integer-pixel argmax to centre (fast, exact).
+          * ``peak``     — integer-pixel argmax to center (fast, exact).
           * ``centroid`` — flux-weighted (sub-pixel).
 
         ``subpixel=True`` enables fractional-pixel ``scipy.ndimage.shift``
@@ -556,7 +556,7 @@ class PSF(StampCarrier):
         order: int = 3,
         clip_negative: bool = True,
     ) -> PSF:
-        """Rotate the kernel ``angle_deg`` degrees about its centre.
+        """Rotate the kernel ``angle_deg`` degrees about its center.
 
         Models the telescope ROLL: the diffraction spikes are fixed in the
         instrument frame, but each Euclid pointing has a different roll, so
@@ -573,12 +573,12 @@ class PSF(StampCarrier):
         interpolation, no flux loss, no ringing. Any other angle resamples
         onto the rotated grid with a spline (``order``: 3 = cubic, 1 =
         bilinear). The kernel is odd-sided and (after ``.recentred()``)
-        centred, so rotation is about the true centre pixel and the peak
+        centered, so rotation is about the true center pixel and the peak
         stays put.
 
         ``clip_negative`` (default True) zeroes the small negative pixels a
         cubic spline rings into the sharp spikes; the result is then
-        renormalised to sum=1 (interpolation does not conserve flux
+        renormalized to sum=1 (interpolation does not conserve flux
         exactly). ``mode="constant"`` fills the rotated-in corners with 0
         (sky); rotation preserves radius-from-centre, so all energy within
         radius ``N/2`` stays in frame at every angle and the corner-clipped
@@ -633,7 +633,7 @@ class PSF(StampCarrier):
         deforming an HR target.  Bilinear interpolation (``order=1``) matches
         the reference implementation, reflected boundaries avoid artificial
         zero seams, negative interpolation values are clipped, and the result
-        is renormalised to unit sum so a warp cannot change source flux.
+        is renormalized to unit sum so a warp cannot change source flux.
         ``alpha=0`` is an exact no-op.
         """
         alpha = float(alpha)
@@ -744,7 +744,7 @@ class PSF(StampCarrier):
 
         Returns a numpy array, NOT a ``PSF`` — the result is an image
         rendered through this PSF, not another PSF. The kernel is
-        defensively normalised to sum=1 here (so a convolution can't
+        defensively normalized to sum=1 here (so a convolution can't
         silently rescale flux), matching the contract every
         downstream consumer (pair-gen, trainer augmentations) already
         relies on.

@@ -1,4 +1,4 @@
-"""``CatalogObject`` — one Euclid catalogue object (a queried row).
+"""``CatalogObject`` — one Euclid catalog object (a queried row).
 
 Holds the object's sky position + PSF photometry and its per-``(band, size)``
 cutout-download status, and (de)serialises a list of objects to the ``stars.csv``
@@ -58,7 +58,7 @@ class DamagedCatalogError(ValueError):
 
 @dataclass
 class CatalogObject:
-    """A Euclid catalogue object: position, PSF photometry, download status."""
+    """A Euclid catalog object: position, PSF photometry, download status."""
 
     ra: float
     dec: float
@@ -230,7 +230,7 @@ class CatalogObject:
         """Atomically write ``objects`` to ``path`` and stamp a stable prov id.
 
         The write renders to a unique temp file then renames, keeps a one-deep
-        ``.bak`` of the prior catalog, and is serialised across threads. A stable
+        ``.bak`` of the prior catalog, and is serialized across threads. A stable
         :class:`ProvId` is minted once through the provenance store into
         ``<path>.prov.json`` and reused; a store failure leaves the catalog
         unstamped (the next write tries again) rather than failing the write.

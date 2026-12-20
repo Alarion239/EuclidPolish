@@ -376,7 +376,7 @@ class TotalVISNormalization:
 
 @dataclass(frozen=True, slots=True)
 class VIS2FWHMNormalization:
-    """Shared scalar fixing the centred MER VIS two-FWHM aperture flux."""
+    """Shared scalar fixing the centered MER VIS two-FWHM aperture flux."""
 
     target_flux_e: float
     achieved_flux_e: float
@@ -487,7 +487,7 @@ class EmpiricalColorTransform:
 
     @property
     def colors_mag(self) -> tuple[float, float, float]:
-        """AB colours (VIS−Y, Y−J, J−H) implied by the target ratios."""
+        """AB colors (VIS−Y, Y−J, J−H) implied by the target ratios."""
         ratio_y, ratio_j, ratio_h = self.target_ratios
         return (
             float(2.5 * np.log10(ratio_y)),
@@ -810,7 +810,7 @@ class RenderedTNG:
         return transformed.with_trace(self.trace.with_redshift(transform))
 
     def colored(self, transform: EmpiricalColorTransform) -> RenderedTNG:
-        """Apply and record the empirical per-band colour scaling."""
+        """Apply and record the empirical per-band color scaling."""
         colored = self.scaled_by_band(transform.band_factors)
         return colored.with_trace(self.trace.with_color(transform))
 

@@ -105,7 +105,7 @@ def _bounded_crop_slices(
     shape: tuple[int, int],
     max_side: int,
 ) -> tuple[slice, slice]:
-    """Centre-crop without moving an integer or half-integer image centre."""
+    """Center-crop without moving an integer or half-integer image center."""
 
     def bounded_side(current: int, limit: int) -> int:
         side = min(current, max(1, limit))
@@ -231,9 +231,8 @@ class TNGRenderer:
     ) -> RenderedTNG:
         """Render nominal radius geometry and then apply redshift photometry.
 
-        LEGACY-PRIOR-ONLY: the active joint prior colours stamps from the
-        empirical colour model (``apply_empirical_colors``); this path serves
-        the ``CosmosTngPrior`` / default ``PhzGalaxyPopulationPrior`` branch.
+        For galaxies that a prior draws with a redshift. The joint prior draws
+        none and gives a stamp its colors with :meth:`apply_empirical_colors`.
         """
         rendered = self._render_observed_geometry(view, target_re_arcsec, rng)
         rendered = self.apply_redshift_photometry(
@@ -275,7 +274,7 @@ class TNGRenderer:
 
         With ``chromatic=False`` only the achromatic Tolman ``(1+z)^-3``
         dimming is applied — the caller supplies band ratios afterwards from
-        the empirical colour model (``apply_empirical_colors``). Priors
+        the empirical color model (``apply_empirical_colors``). Priors
         without measured colors take the drift of the SED instead.
         """
         redshift_value = float(redshift)
@@ -364,7 +363,7 @@ class TNGRenderer:
         psf_fwhm_arcsec: float,
         psf_identity: str = "",
     ) -> RenderedTNG:
-        """Apply one shared scalar fixing the centred VIS two-FWHM flux."""
+        """Apply one shared scalar fixing the centered VIS two-FWHM flux."""
         if not np.isclose(
             rendered.pixel_scale_arcsec,
             self.pixel_scale_arcsec,

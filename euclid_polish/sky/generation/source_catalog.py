@@ -4,7 +4,7 @@
 TFRecord schema stores only pixels. This module persists that source list as a
 CSV next to the records (``sources_<subset>.csv``) so the evaluation can crop
 postage stamps centered on a known lens or galaxy, and so the forward op can
-re-inject a field's fixed stars, including their sampled four-band colours,
+re-inject a field's fixed stars, including their sampled four-band colors,
 temperature, and extinction (the scene is stored STARLESS). One row per
 galaxy, per lens, and per star.
 """
@@ -44,9 +44,9 @@ SOURCE_COLS = ["field_index", "type", "render", "x_pix", "y_pix",
                "morphology_mass_kernel_bandwidth_quantile",
                "morphology_ssfr_kernel_bandwidth_quantile",
                "morphology_worker_use_count", "morphology_activity_class",
-               # Empirical colour+SFR draw (v15 joint prior): the drawn
+               # Empirical color+SFR draw (joint prior): the drawn
                # deconvolved NISP/VIS 2FWHM flux ratios, their mag-space
-               # colours, and the SFR that steered the donor match.
+               # colors, and the SFR that steered the donor match.
                "morphology_target_sfr_rank", "morphology_tng_sfr_rank",
                "morphology_sfr_rank_delta",
                "morphology_sfr_kernel_bandwidth_quantile",
@@ -55,7 +55,7 @@ SOURCE_COLS = ["field_index", "type", "render", "x_pix", "y_pix",
                "sfr_log10", "sfr_rank", "sfr_class", "sfr_borrowed",
                "color_pooling", "color_neighborhood_rows",
                "color_calibration_fingerprint",
-               # Per-component lens colours (empty for galaxies/stars).
+               # Per-component lens colors (empty for galaxies/stars).
                "lens_color_policy", "lens_sfr_class", "source_sfr_class",
                "lens_vis_minus_y_mag", "lens_y_j_color_mag",
                "lens_j_h_color_mag", "lens_color_pooling",
@@ -84,7 +84,7 @@ SOURCE_COLS = ["field_index", "type", "render", "x_pix", "y_pix",
                "aperture_psf_source", "brightness_scale",
                "brightness_transfer",
                # Per-band stellar magnitudes (empty for galaxies/lenses); the
-               # forward op re-injects fixed stars with their sampled colour.
+               # forward op re-injects fixed stars with their sampled color.
                "mag_vis", "mag_y_e", "mag_j_e", "mag_h_e"]
 
 

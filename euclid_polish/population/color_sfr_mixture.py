@@ -1,6 +1,6 @@
-"""PROTOTYPE: joint Gaussian-mixture model of galaxy colours, SFR and mass.
+"""PROTOTYPE: joint Gaussian-mixture model of galaxy colors, SFR and mass.
 
-An alternative to the colour+SFR forest (:mod:`conditional_color_sfr`). In
+An alternative to the color+SFR forest (:mod:`conditional_color_sfr`). In
 each VIS-magnitude bin, the joint distribution of
 
     x = (Y/VIS, J/VIS, H/VIS flux ratios, log SFR, log M*, log R_e, VIS mag)
@@ -12,11 +12,11 @@ own noise covariance and its own set of observed dimensions, so
 - measurement noise is removed jointly, correlations included: the three
   ratios share the VIS flux error, which XD models as a covariance;
 - rows with no usable PHZ physical fit (two thirds of the weight) still
-  constrain the colours, size and magnitude, and rows with an unusable
+  constrain the colors, size and magnitude, and rows with an unusable
   Sérsic radius still constrain everything else (missing dimensions are
   marginalized, not imputed or borrowed);
 - generation conditions the mixture on the drawn magnitude and size with the
-  exact Gaussian conditional, so colour, SFR and mass come out jointly, with
+  exact Gaussian conditional, so color, SFR and mass come out jointly, with
   their correlations and their dependence on brightness and size.
 
 NumPy plus scikit-learn k-means seeding. Not wired into generation: this
@@ -33,7 +33,7 @@ from sklearn.cluster import KMeans
 
 from euclid_polish.population.conditional_color_sfr import QUENCHED_BELOW_LOGSSFR
 
-#: Dimension order of the modelled vector.
+#: Dimension order of the modeled vector.
 MIXTURE_DIMENSIONS = ("ratio_y", "ratio_j", "ratio_h", "log_sfr", "log_mass", "log_re", "vis_mag")
 SFR_DIM, MASS_DIM, RE_DIM, MAG_DIM = 3, 4, 5, 6
 #: Log SFR is censored from below here before fitting (PHZ's unphysical tail).
@@ -162,7 +162,7 @@ def mixture_rows(rows, flux_vis_snr: np.ndarray, log_mass: np.ndarray,
     observed[:, :3] = True
     shared = rows.ratio[:, :, None] * rows.ratio[:, None, :] / flux_vis_snr[:, None, None] ** 2
     noise[:, :3, :3] = shared
-    # The diagonal from the catalogue variance already includes the VIS term.
+    # The diagonal from the catalog variance already includes the VIS term.
     idx = np.arange(3)
     noise[:, idx, idx] = rows.ratio_var
     valid = rows.sfr_valid & np.isfinite(log_mass)
@@ -200,7 +200,7 @@ def magnitude_bins(magnitude: np.ndarray, sfr_valid: np.ndarray, *,
         if (n_all >= min_rows and n_sfr >= min_sfr_rows) or i == len(edges) - 1:
             merged.append(edges[i])
         i += 1
-    # The faint remainder may be thin: merge it into its neighbour.
+    # The faint remainder may be thin: merge it into its neighbor.
     while len(merged) > 2:
         n_all, n_sfr = counts(merged[-2], merged[-1] + 1e-9)
         if n_all >= min_rows and n_sfr >= min_sfr_rows:

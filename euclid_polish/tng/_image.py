@@ -3,7 +3,7 @@
 SKIRT broadband images are commonly stored as surface brightness in MJy/sr.
 The helpers here load those products into validated native images, preserve their
 intensive units while rebinning, provide controlled rotation augmentation, and
-measure centred curves of growth.  They do not assign a distance or redshift,
+measure centered curves of growth.  They do not assign a distance or redshift,
 or convert into detector-specific units.
 """
 
@@ -207,7 +207,7 @@ def star_light_with_glow(
     the stars SKIRT's scattered light is drawn on an octree of dust cubes
     (flat facets, straight edges, shadow rays; Baes et al. 2024), so only a
     smooth version of it is kept, close to the galaxy: the off-star light
-    blurred by ``Config.Tng.SCATTER_GLOW_BLUR_PC`` (normalised over the
+    blurred by ``Config.Tng.SCATTER_GLOW_BLUR_PC`` (normalized over the
     off-star pixels, so no starlight leaks into it), times exp(-d / FADE)
     (reaching zero at ``GLOW_FADE_REACH`` fade lengths) with d the distance
     from the galaxy's outline (the star mask smoothed by
@@ -617,7 +617,7 @@ def _downsample_surface_brightness_array(
 #: the edge of the SKIRT frame or a crop square otherwise ends on a hard
 #: straight step (square, or octagonal once rotated), the one faint truth
 #: feature with a preferred axis. A disc inside the inscribed circle is
-#: unchanged by rotation about the frame centre. The taper is exponential and
+#: unchanged by rotation about the frame center. The taper is exponential and
 #: starts far in, because the stellar halos reach the frame's edge in 45 % of
 #: the views: with a cos² from 0.7 of the rim they keep ~0.1-1 e-/px there and
 #: drop to 0 within half an R_e, a crisp circle at knees <= 0.01 e-.
@@ -644,8 +644,8 @@ def _soft_circular_window_array(
     arr: np.ndarray,
     margin_px: float = SOFT_WINDOW_RIM_MARGIN_PX,
 ) -> np.ndarray:
-    """Every band of an HWC cube times the soft circular window (centred on
-    the frame centre the rotation uses, ``((h-1)/2, (w-1)/2)``), its rim
+    """Every band of an HWC cube times the soft circular window (centered on
+    the frame center the rotation uses, ``((h-1)/2, (w-1)/2)``), its rim
     ``margin_px`` inside the inscribed circle."""
     a = np.asarray(arr, dtype=np.float32)
     if a.ndim != 3:
@@ -757,10 +757,10 @@ def _measure_halflight_radius_px(
     band: str | None = None,
     frac: float = 0.5,
 ) -> float:
-    """Radius in pixels enclosing ``frac`` of positive flux about the centre.
+    """Radius in pixels enclosing ``frac`` of positive flux about the center.
 
-    SKIRT atlas products centre their target galaxies geometrically.  For other
-    products, callers should centre the source before using this helper.
+    SKIRT atlas products center their target galaxies geometrically.  For other
+    products, callers should center the source before using this helper.
     ``band`` may be omitted only for a single-channel image.  Empty or
     non-positive images return NaN.
     """
@@ -805,7 +805,7 @@ def _centered_rotation_crop_slices(
     enclosed_fraction: float,
     padding: float,
 ) -> tuple[slice, slice]:
-    """Centred square crop large enough to rotate the enclosed source light.
+    """Centered square crop large enough to rotate the enclosed source light.
 
     The half-side is the requested curve-of-growth radius times ``sqrt(2)`` and
     ``padding``.  Its side is snapped to a multiple of ``rebin`` for subsequent

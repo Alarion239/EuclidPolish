@@ -19,10 +19,10 @@ Supported conversions (and their exact provenance):
   * **AB magnitude ↔ electrons** — the AB definition
     ``m = ZP − 2.5·log10(flux)`` applied at the stack zeropoint.
   * **µJy ↔ AB magnitude** — the AB system is *defined* by
-    ``m = 8.90 − 2.5·log10(F[Jy])`` (Oke & Gunn 1983 normalisation,
+    ``m = 8.90 − 2.5·log10(F[Jy])`` (Oke & Gunn 1983 normalization,
     f_ν(AB 0) ≈ 3631 Jy); in µJy the constant is exactly
     ``8.90 + 2.5·log10(1e6) = 23.90`` (``Config.AB_ZP_UJY``). Euclid MER
-    catalogue flux columns (``flux_vis_psf``, ``flux_*_aper``, …) are µJy.
+    catalog flux columns (``flux_vis_psf``, ``flux_*_aper``, …) are µJy.
   * **µJy → electrons** — composition of the two above (single expression so
     no intermediate rounding).
   * **Archive ADU/s → electrons** — Euclid archive mosaics are served in
@@ -30,7 +30,7 @@ Supported conversions (and their exact provenance):
     m_AB = MAGZERO). Matching magnitudes on both scales gives the factor
     ``10^((sim_zeropoint_e − MAGZERO)/2.5)`` (VIS: ≈7.6e3 at the Q1
     mosaics' MAGZERO = 24.6); validated
-    against MER catalogue photometry by ``scripts/verify_star_photometry.py``.
+    against MER catalog photometry by ``scripts/verify_star_photometry.py``.
   * **MJy/sr (surface brightness) → electrons/pixel** — for SKIRT mocks
     (``BUNIT = MJy/sr``); intensive quantity × pixel solid angle → µJy →
     electrons.
@@ -118,7 +118,7 @@ def electrons_to_ab_mag(flux_e, band: BandConfig):
 # --------------------------------------------------------------------------- #
 
 def uJy_to_electrons(flux_uJy: float, band: BandConfig) -> float:
-    """Catalogue flux (µJy, AB) → electrons over ``band``'s stack — the scale
+    """Catalog flux (µJy, AB) → electrons over ``band``'s stack — the scale
     the model uses. Routes through the AB
     system: ``e⁻ = flux_µJy · 10^(0.4·(band.sim_zeropoint_e − AB_ZP_UJY))``.
     Algebraically identical to ``ab_mag_to_electrons(uJy_to_ab_mag(f), band)``

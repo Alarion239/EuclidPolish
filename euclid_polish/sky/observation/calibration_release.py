@@ -1,7 +1,7 @@
 """Which Euclid release the population calibration is measured on.
 
 The galaxy/star population calibration (aperture counts, radius and FWHM laws,
-the colour+SFR catalogue, star counts and colours) uses Q1 unless told
+the color+SFR catalog, star counts and colors) uses Q1 unless told
 otherwise. Setting ``EUCLID_POLISH_CALIBRATION_RELEASE=dr1`` points every one
 of those archive queries at the DR1 Wide Survey instead:
 
@@ -33,14 +33,14 @@ from euclid_polish.sky.observation.q1_fields import Q1_FIELD_CONES, Q1_FIELDS
 RELEASE_ENV = "EUCLID_POLISH_CALIBRATION_RELEASE"
 DR1_TILES_PATH = Path(__file__).with_name("dr1_calibration_tiles.json")
 
-#: The released Q1 deep-field footprint (the Q1 count normalisation).
+#: The released Q1 deep-field footprint (the Q1 count normalization).
 Q1_AREA_DEG2 = 63.1
 #: Radius of each stellar-colour field (the Q1 sample uses three such cones).
 COLOR_FIELD_RADIUS_DEG = 0.35
-#: DR1 colour fields: cones on this many sample tiles. Interior tiles have
-#: Wide neighbours, so a 0.35 deg cone around a centre stays inside the survey.
+#: DR1 color fields: cones on this many sample tiles. Interior tiles have
+#: Wide neighbors, so a 0.35 deg cone around a center stays inside the survey.
 DR1_COLOR_FIELD_COUNT = 8
-#: DR1 colour+SFR catalogue: 5' cones on this many sample tiles (Q1 has 24
+#: DR1 color+SFR catalog: 5' cones on this many sample tiles (Q1 has 24
 #: cones on saved star positions).
 DR1_POPULATION_CONE_COUNT = 24
 #: SERSIC_VISNIR_FLAGS bits that only record why a successful Levmar fit
@@ -74,8 +74,8 @@ class CalibrationRelease:
     cones: tuple[tuple[float, float, float], ...] = ()
     tiles: tuple[str, ...] = ()
     irsa_tables: Mapping[str, str] = field(default_factory=dict)
-    #: ESA's DR1 tables time out on cone + LEFT OUTER JOIN; the colour+SFR
-    #: catalogue query then runs as INNER parts joined client-side.
+    #: ESA's DR1 tables time out on cone + LEFT OUTER JOIN; the color+SFR
+    #: catalog query then runs as INNER parts joined client-side.
     split_outer_joins: bool = False
     #: SERSIC_VISNIR_FLAGS values that mark a usable VIS Sersic fit.
     sersic_ok_flags: tuple[int, ...] = (0,)
@@ -110,7 +110,7 @@ class CalibrationRelease:
         return f"{column} IN ({listed})"
 
     def sersic_flags_ok(self, flags: float | None) -> bool:
-        """Python twin of :meth:`sersic_flags_predicate` for catalogue rows."""
+        """Python twin of :meth:`sersic_flags_predicate` for catalog rows."""
         if flags is None or not math.isfinite(float(flags)):
             return False
         value = float(flags)
@@ -218,7 +218,7 @@ def population_dir() -> Path:
 
 
 def dr1_population_cone_centers() -> list[dict]:
-    """Centres for the DR1 colour+SFR catalogue cones (sample tile centres)."""
+    """Centers for the DR1 color+SFR catalog cones (sample tile centers)."""
     return [
         {"ra": float(tile["ra"]), "dec": float(tile["dec"]), "tile": str(tile["tile"])}
         for tile in dr1_tile_rows()[:DR1_POPULATION_CONE_COUNT]

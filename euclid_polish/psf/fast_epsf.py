@@ -11,7 +11,7 @@ same value (matches to floating-point round-off, ~1e-12).
 hot path); everything else — sigma-clipping, stacking, recentering,
 convergence, the ``_LegacyEPSFModel`` plumbing — is inherited unchanged. Any
 star whose sample points are not a complete grid (e.g. masked/NaN pixels)
-transparently falls back to stock photutils behaviour.
+transparently falls back to stock photutils behavior.
 
 See docs/superpowers/specs/2026-06-29-fast-epsf-builder-design.md.
 """

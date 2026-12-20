@@ -17,7 +17,7 @@ redshift ``z`` every observable is derived from that single draw:
    log-log-interpolates the stamp's *own* 4-point SED at the blueshifted
    wavelengths, and (b) a stochastic tilt ``exp(ε · ln(λ_b/λ_H))`` with
    ``ε ~ N(0, σ(z))``, anchored at H (the band least exposed to the rest-UV
-   extrapolation). The randomness broadens the colour distribution around the
+   extrapolation). The randomness broadens the color distribution around the
    deterministic four-point estimate.
 
 The same module derives lens velocity dispersion from a supplied stellar mass
@@ -157,7 +157,7 @@ def band_drift_factors(
     max_lnln_slope: float = 6.0,
     ratio_clip: tuple[float, float] = (1e-2, 1e2),
 ) -> tuple[np.ndarray, dict]:
-    """Multiplicative per-band factors modelling redshift ``z``'s photometry.
+    """Multiplicative per-band factors modeling redshift ``z``'s photometry.
 
     Three pieces per band (physics in the module docstring): the
     deterministic drift — the stamp's own SED log-log-interpolated at

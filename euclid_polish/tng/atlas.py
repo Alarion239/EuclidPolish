@@ -323,7 +323,7 @@ class TNGAtlas:
         """Return ascending ``galaxies`` indices with a shrink-only view.
 
         A galaxy qualifies when its largest native R_e reaches
-        ``target / pixel_scale`` pixels; one vectorised comparison over the
+        ``target / pixel_scale`` pixels; one vectorized comparison over the
         precomputed maxima.
         """
         target = positive_finite(target_re_arcsec, "target_re_arcsec")

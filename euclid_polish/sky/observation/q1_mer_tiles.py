@@ -8,14 +8,14 @@ noise campaign measured it, the scene-sized 4-band sky level
 (``mer_noise_levels.json``) or the reason the tile was rejected.
 
 The geometry helpers work on small spherical polygons (well under a
-hemisphere): a polygon is projected gnomonically about its own centre, so RA
+hemisphere): a polygon is projected gnomonically about its own center, so RA
 wrap-around and convergence of meridians are handled exactly, and the planar
 tests (ray casting, edge distances, segment intersection) then apply.
 
 A cutout at ``(ra, dec)`` must come from the tile whose polygon *contains*
 the point — ideally deepest inside it (MER tiles overlap by a margin, so a
-point near one tile's edge sits comfortably inside its neighbour). Choosing
-the tile with the nearest centre instead returns empty or partial cutouts at
+point near one tile's edge sits comfortably inside its neighbor). Choosing
+the tile with the nearest center instead returns empty or partial cutouts at
 tile edges.
 """
 
@@ -35,7 +35,7 @@ Point = tuple[float, float]
 
 @dataclass(frozen=True)
 class Q1Tile:
-    """One Q1 MER tile: id, centre, VIS footprint polygon and annotations."""
+    """One Q1 MER tile: id, center, VIS footprint polygon and annotations."""
 
     tile: str
     ra: float
@@ -69,7 +69,7 @@ def _unit(ra: float, dec: float) -> tuple[float, float, float]:
 
 
 def polygon_centre(polygon: Sequence[Point]) -> Point:
-    """Centre of a small spherical polygon (normalised mean unit vector)."""
+    """Center of a small spherical polygon (normalized mean unit vector)."""
     xs = ys = zs = 0.0
     for ra, dec in polygon:
         x, y, z = _unit(ra, dec)
@@ -153,7 +153,7 @@ def _segments_cross(a: Point, b: Point, c: Point, d: Point) -> bool:
 
 def polygons_intersect(a: Sequence[Point], b: Sequence[Point]) -> bool:
     """Whether two small spherical polygons overlap (edge crossing or
-    containment), tested on the tangent plane about ``a``'s centre."""
+    containment), tested on the tangent plane about ``a``'s center."""
     ra0, dec0 = polygon_centre(a)
     pa, pb = _projected(a, ra0, dec0), _projected(b, ra0, dec0)
     if pa is None or pb is None or len(pa) < 3 or len(pb) < 3:
@@ -167,7 +167,7 @@ def polygons_intersect(a: Sequence[Point], b: Sequence[Point]) -> bool:
 
 
 def square_polygon(ra: float, dec: float, side_arcsec: float) -> list[Point]:
-    """North-up square of ``side_arcsec`` centred on ``(ra, dec)``
+    """North-up square of ``side_arcsec`` centered on ``(ra, dec)``
     (corners in the order SE, SW, NW, NE on the sky)."""
     half = side_arcsec / 7200.0
     cos_dec = max(math.cos(math.radians(dec)), 1e-6)
@@ -209,7 +209,7 @@ def tile_by_id(tile_id: str) -> Q1Tile | None:
 
 
 def _near(tile: Q1Tile, ra: float, dec: float) -> bool:
-    # MER tiles span ~0.53 deg; skip the exact test for far-away centres.
+    # MER tiles span ~0.53 deg; skip the exact test for far-away centers.
     cos_dec = max(math.cos(math.radians(dec)), 1e-3)
     dra = abs((ra - tile.ra + 180.0) % 360.0 - 180.0) * cos_dec
     return dra < 1.5 and abs(dec - tile.dec) < 1.5
@@ -247,7 +247,7 @@ def best_tile(ra: float, dec: float, *, half_size_deg: float = 0.0,
     if not scored:
         return None
     margin, tile = scored[0]
-    # A square cutout of half-size h fits when the centre is >= h·√2 from
+    # A square cutout of half-size h fits when the center is >= h·√2 from
     # every edge in the worst case; requiring >= h is exact for the
     # north-aligned MER tiles and never rejects a cutout that fits.
     return tile if margin >= half_size_deg else None

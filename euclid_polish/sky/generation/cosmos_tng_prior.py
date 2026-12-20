@@ -1,14 +1,14 @@
 """COSMOS2025 physical prior for TNG morphology draws.
 
 COSMOS supplies redshift, stellar mass, apparent size, and an HST/ACS F814W
-brightness anchor. TNG supplies the Euclid VIS/NISP morphology and colours.
+brightness anchor. TNG supplies the Euclid VIS/NISP morphology and colors.
 The F814W anchor is mapped to VIS by the fitted observation transfer, then one
 shared scalar normalizes all four TNG channels so their ratios are preserved.
 
 That describes :class:`CosmosTngPrior`. The module also holds
 :class:`JointGalaxyPopulationPrior`, the Euclid joint prior: it draws a VIS
-radius, a radius-conditioned VIS 2FWHM brightness, and empirical colours+SFR
-from the conditional colour+SFR forest (no redshift, no COSMOS row), so there
+radius, a radius-conditioned VIS 2FWHM brightness, and empirical colors+SFR
+from the conditional color+SFR forest (no redshift, no COSMOS row), so there
 the NISP/VIS ratios come from that draw rather than from TNG.
 """
 from __future__ import annotations
@@ -64,9 +64,9 @@ class CosmosTngDraw:
     activity_class: str = "unknown"
     logssfr: float = float("nan")
     physical_model_fingerprint: str = ""
-    # Empirical colour+SFR draw (joint prior only; the other priors keep
+    # Empirical color+SFR draw (joint prior only; the other priors keep
     # the defaults). Ratios are deconvolved NISP/VIS 2FWHM fluxes for the
-    # renderer; the mag-space colours exist for records and plots.
+    # renderer; the mag-space colors exist for records and plots.
     ratio_y: float = float("nan")
     ratio_j: float = float("nan")
     ratio_h: float = float("nan")
@@ -586,11 +586,11 @@ class CosmosTngPrior(GalaxyPrior):
 
 
 class JointGalaxyPopulationPrior(GalaxyPrior):
-    """Euclid prior: radius, conditioned brightness, then empirical colours.
+    """Euclid prior: radius, conditioned brightness, then empirical colors.
 
-    Redshift is not drawn: the redshift dependence of galaxy colours enters
-    implicitly through the empirical colour distributions at each magnitude
-    (the conditional colour+SFR forest resamples real Q1 rows).
+    Redshift is not drawn: the redshift dependence of galaxy colors enters
+    implicitly through the empirical color distributions at each magnitude
+    (the conditional color+SFR forest resamples real Q1 rows).
     """
 
     morphology_mode = RANDOM_DONORS
@@ -750,7 +750,7 @@ class JointGalaxyPopulationPrior(GalaxyPrior):
         magnitude: float,
         re_arcsec: float,
     ) -> ColorSFRDraw:
-        """Resample empirical (colours, SFR) at the sampled brightness/size."""
+        """Resample empirical (colors, SFR) at the sampled brightness/size."""
         return self.color_sfr_sampler.sample(magnitude, re_arcsec, rng)
 
     def complete_draw(
@@ -760,7 +760,7 @@ class JointGalaxyPopulationPrior(GalaxyPrior):
         *,
         color_rng: np.random.Generator | None = None,
     ) -> CosmosTngDraw:
-        """Attach jointly sampled VIS brightness and empirical colours+SFR."""
+        """Attach jointly sampled VIS brightness and empirical colors+SFR."""
         magnitude, flux = self.sample_brightness(
             rng, radius_arcsec=geometry.re_arcsec,
         )

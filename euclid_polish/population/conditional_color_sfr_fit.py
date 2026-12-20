@@ -1,4 +1,4 @@
-"""Fit the conditional colour+SFR forest from the cached Euclid Q1 sample.
+"""Fit the conditional color+SFR forest from the cached Euclid Q1 sample.
 
 This is the ONLY module in the population package that imports scikit-learn:
 the forest is grown here at calibration time and exported as plain arrays
@@ -58,7 +58,7 @@ def color_sfr_split_problem(
     """Forest inputs and standardized split-criterion targets.
 
     Targets are the asinh-softened NISP/VIS ratios plus log SFR. Missing SFRs
-    are imputed FIT-TIME-ONLY by k-NN over (magnitude, colours) so SFR has a
+    are imputed FIT-TIME-ONLY by k-NN over (magnitude, colors) so SFR has a
     voice in where the regime boundaries fall; sampled SFR values always come
     from real SFR-valid rows (the sampler's borrow policy). Log SFR is
     censored from below at ``sfr_censor_logsfr`` first: PHZ's

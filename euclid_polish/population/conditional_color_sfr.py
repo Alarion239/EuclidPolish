@@ -1,34 +1,34 @@
-"""Empirical conditional colour+SFR sampler: forest leaf resampling.
+"""Empirical conditional color+SFR sampler: forest leaf resampling.
 
 The model is a conditional-distribution random forest in the quantile-forest
 construction (Meinshausen 2006; Ćevid et al. 2022): trees partition the
 (VIS 2FWHM magnitude, log10 R_e, R_e-resolved) feature space into regions of
-homogeneous NISP/VIS colours and SFR, every leaf stores the *real* Euclid Q1
-catalogue rows routed to it, and a draw resamples one catalogue row from the
+homogeneous NISP/VIS colors and SFR, every leaf stores the *real* Euclid Q1
+catalog rows routed to it, and a draw resamples one catalog row from the
 weighted union of the query point's leaves across all trees. The joint of
-(colours, SFR) inside a neighbourhood is therefore exactly empirical.
+(colors, SFR) inside a neighborhood is therefore exactly empirical.
 
 Measurement noise is removed by analytic one-component extreme deconvolution
-(Bovy, Hogg & Roweis 2011) *within the drawn neighbourhood*: MER NISP fluxes
+(Bovy, Hogg & Roweis 2011) *within the drawn neighborhood*: MER NISP fluxes
 are forced photometry at the VIS position, so each row's flux ratio is
 ``true + N(0, var_row)`` with the per-row variance propagated from the
-catalogue flux errors. Per draw, the neighbourhood's intrinsic variance is
+catalog flux errors. Per draw, the neighborhood's intrinsic variance is
 its observed spread minus its reported noise variance (floored at zero) and
 the drawn row's true ratio is sampled from its Gaussian posterior around the
-neighbourhood location. Marginalized over rows this reproduces the intrinsic
+neighborhood location. Marginalized over rows this reproduces the intrinsic
 distribution under the local-Gaussian model: bright rows come back
-essentially raw (k → 1), while noise-dominated faint neighbourhoods collapse
-toward the local colour relation — all the data can identify there. Negative
+essentially raw (k → 1), while noise-dominated faint neighborhoods collapse
+toward the local color relation — all the data can identify there. Negative
 observed fluxes are informative and kept; the final ratio is floored at a
 small positive value only against extreme posterior tails.
 
 A few percent of MER rows report absurd flux errors (tens of µJy against a
-~0.2 µJy typical σ), so every neighbourhood statistic is ROBUST: the location
+~0.2 µJy typical σ), so every neighborhood statistic is ROBUST: the location
 is the weighted median, the observed spread the weighted 16–84 half-width,
 and the noise level the weighted mean of the reported variances over rows
 below 25× their weighted median. A junk-σ
-row still enters a neighbourhood, but its own posterior gain k ≈ 0 collapses
-it to the local relation, and it cannot poison the neighbourhood estimates.
+row still enters a neighborhood, but its own posterior gain k ≈ 0 collapses
+it to the local relation, and it cannot poison the neighborhood estimates.
 
 Fitting lives in :mod:`euclid_polish.population.conditional_color_sfr_fit`
 (the only place scikit-learn is imported); this module is pure NumPy so the
@@ -57,7 +57,7 @@ COLOR_SFR_MODEL_KIND = "conditional_color_sfr_forest"
 #: Ensemble size; every tree contributes its leaf population to a draw.
 COLOR_SFR_FOREST_TREES = 50
 #: Minimum effective galaxy weight per leaf (sets the smoothing scale).
-#: Chosen by 5-fold CV of the neighbourhood's CRPS on held-out Q1 rows
+#: Chosen by 5-fold CV of the neighborhood's CRPS on held-out Q1 rows
 #: (scripts/tune_color_sfr_forest.py): 200 doubles the skill of 25 (+0.013 ± 0.001
 #: paired), whose small leaves predicted the VIS ≥ 25 rows worse than the
 #: unconditional distribution; 400 ties overall but loses at the bright end,
@@ -72,13 +72,13 @@ COLOR_SFR_MAX_FEATURES = 0.67
 COLOR_SFR_SPLIT_CENSOR_LOGSFR = -5.0
 #: Seeded forest growth so refits on identical inputs are identical.
 COLOR_SFR_FIT_SEED = 20260913
-#: asinh softening (ratio units) for the split-criterion colour transform.
+#: asinh softening (ratio units) for the split-criterion color transform.
 COLOR_SFR_ASINH_SOFTENING = 0.1
-#: Posterior colour draws are floored at this NISP/VIS flux ratio.
+#: Posterior color draws are floored at this NISP/VIS flux ratio.
 COLOR_SFR_RATIO_FLOOR = 1e-4
-#: Colour-training rows need this VIS 2FWHM S/N: below it the VIS flux sits
+#: Color-training rows need this VIS 2FWHM S/N: below it the VIS flux sits
 #: in the ratio DENOMINATOR at its own noise level, so the measured ratios
-#: blow up non-Gaussianly and carry no colour information. Fainter generated
+#: blow up non-Gaussianly and carry no color information. Fainter generated
 #: magnitudes terminal-pool at the deepest rows above this floor.
 COLOR_SFR_VIS_SNR_FLOOR = 5.0
 #: Galaxies with a lower log10(SFR / stellar mass / yr) are quenched, for the colors and for the TNG donors.
@@ -145,7 +145,7 @@ def weighted_quantile(
 
 
 def ratios_to_colors(ratios: np.ndarray) -> tuple[float, float, float]:
-    """AB colours (VIS−Y, Y−J, J−H) from positive NISP/VIS flux ratios."""
+    """AB colors (VIS−Y, Y−J, J−H) from positive NISP/VIS flux ratios."""
     r = np.asarray(ratios, dtype=np.float64)
     if r.shape != (3,) or not np.all(np.isfinite(r)) or np.any(r <= 0.0):
         raise ValueError("colour conversion requires three positive ratios")
@@ -157,7 +157,7 @@ def ratios_to_colors(ratios: np.ndarray) -> tuple[float, float, float]:
 
 @dataclass(frozen=True)
 class ColorSFRDraw:
-    """One resampled catalogue neighbour with deconvolved colours."""
+    """One resampled catalog neighbor with deconvolved colors."""
 
     ratio_y: float
     ratio_j: float
@@ -180,7 +180,7 @@ class ColorSFRDraw:
 
 @dataclass(frozen=True)
 class _RowTable:
-    """The catalogue rows that the leaves point to, one array element each."""
+    """The catalog rows that the leaves point to, one array element each."""
 
     ratio: np.ndarray
     ratio_var: np.ndarray
@@ -355,7 +355,7 @@ def robust_band_moments(
 
 
 class ConditionalColorSFRSampler:
-    """Load-time-validated forest sampler over real catalogue rows."""
+    """Load-time-validated forest sampler over real catalog rows."""
 
     def __init__(self, payload: dict[str, Any]):
         self.version = int(payload.get("version") or 0)
@@ -430,7 +430,7 @@ class ConditionalColorSFRSampler:
         rows: np.ndarray,
         weights: np.ndarray,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Robust per-band (location, intrinsic variance) of a neighbourhood."""
+        """Robust per-band (location, intrinsic variance) of a neighborhood."""
         location = np.empty(3, dtype=np.float64)
         intrinsic = np.empty(3, dtype=np.float64)
         for band in range(3):
@@ -443,7 +443,7 @@ class ConditionalColorSFRSampler:
     def _row_noise_covariance(self, row: int, vis_snr: float) -> np.ndarray:
         """3×3 noise covariance of one row's ratios.
 
-        The diagonal is the catalogue variance (NISP and VIS terms); the
+        The diagonal is the catalog variance (NISP and VIS terms); the
         off-diagonal is the shared VIS-flux error, r_a·r_b / SNR_VIS².
         """
         ratio = self._rows.ratio[row]
@@ -457,7 +457,7 @@ class ConditionalColorSFRSampler:
         weights: np.ndarray,
         vis_snr: np.ndarray,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Robust (location, 3×3 intrinsic covariance) of a neighbourhood.
+        """Robust (location, 3×3 intrinsic covariance) of a neighborhood.
 
         Per band, the location and observed spread are the weighted median
         and 16–84 half-width (as in the per-band version). The correlations
@@ -499,7 +499,7 @@ class ConditionalColorSFRSampler:
         eigenvalues, eigenvectors = np.linalg.eigh(0.5 * (intrinsic + intrinsic.T))
         # Floor at 1e-6 of the largest eigenvalue rather than 0: an exactly
         # singular intrinsic covariance would pull even noise-free rows to the
-        # neighbourhood median along its null directions.
+        # neighborhood median along its null directions.
         floor = 1e-6 * max(float(eigenvalues[-1]), 0.0)
         intrinsic = (eigenvectors * np.maximum(eigenvalues, floor)) @ eigenvectors.T
         return location, 0.5 * (intrinsic + intrinsic.T)
@@ -514,7 +514,7 @@ class ConditionalColorSFRSampler:
         """Posterior draw of the chosen row's true ratios (analytic XD).
 
         Version 2: one 3×3 Gaussian posterior, so correlated intrinsic
-        colours and correlated (shared-VIS) noise are handled jointly.
+        colors and correlated (shared-VIS) noise are handled jointly.
         Version 1: three independent per-band posteriors.
         """
         if self._rows.vis_snr is not None:
@@ -593,7 +593,7 @@ class ConditionalColorSFRSampler:
         re_arcsec: float,
         rng: np.random.Generator,
     ) -> ColorSFRDraw:
-        """Draw (colours, SFR) at a sampled VIS 2FWHM magnitude and radius."""
+        """Draw (colors, SFR) at a sampled VIS 2FWHM magnitude and radius."""
         mag = float(magnitude)
         radius = float(re_arcsec)
         if not (math.isfinite(mag) and math.isfinite(radius) and radius > 0.0):
@@ -610,7 +610,7 @@ class ConditionalColorSFRSampler:
         sfr_class: str,
         rng: np.random.Generator,
     ) -> ColorSFRDraw:
-        """Draw (colours, SFR) restricted to one activity class (lens path)."""
+        """Draw (colors, SFR) restricted to one activity class (lens path)."""
         mag = float(magnitude)
         if not math.isfinite(mag):
             raise ValueError("colour+SFR class sampling requires a magnitude")

@@ -55,7 +55,7 @@ def choose_q1_tile(ra: float, dec: float, size_arcsec: float) -> q1_mer_tiles.Q1
 
     The tile whose polygon contains the point, deepest inside it — preferring
     one whose margin also holds the whole ``size_arcsec`` box — never the
-    nearest tile centre (which produced empty/partial cutouts at tile edges).
+    nearest tile center (which produced empty/partial cutouts at tile edges).
     ``None`` outside every Q1 footprint.
     """
     tile = q1_mer_tiles.best_tile(ra, dec, half_size_deg=float(size_arcsec) / 7200.0)
@@ -135,7 +135,7 @@ def fetch_q1_cutout(
     chosen from the committed Q1 polygons (:func:`choose_q1_tile`, or the
     given ``tile`` — one of :func:`q1_mer_tiles.tiles_containing`) and its
     band product is resolved by ``tile_index`` — one small TAP query per
-    (tile, band), cached — instead of the nearest tile centre within 0.5°.
+    (tile, band), cached — instead of the nearest tile center within 0.5°.
     """
     config = DownloadConfig.for_band(band_name, cutout_size_vis_pixels=cutout_size_vis_pixels)
     ok, error = config.validate()

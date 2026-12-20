@@ -56,7 +56,7 @@ def query_mosaic_tiles(query: str, *, retries: int = 2,
     so a session that lapsed between bands self-heals. When ``relogin`` is given,
     it is invoked between attempts to refresh the session.
 
-    The TAP call is serialised by ``_TAP_QUERY_LOCK`` so concurrent band
+    The TAP call is serialized by ``_TAP_QUERY_LOCK`` so concurrent band
     downloads don't run several async jobs on the shared session at once.
 
     Returns ``(results_or_None, error_message)``.
@@ -92,9 +92,8 @@ class DownloadConfig:
       * which Euclid archive instrument + filter to query
       * which pixel scale to use for the cutout-radius calculation.
 
-    Build one from a band name via :meth:`for_band` for a config fully
-    populated from that band's :class:`BandConfig`; the bare init exists for
-    back-compat tests.
+    :meth:`for_band` fills all fields from the :class:`BandConfig` of a band.
+    Without it the fields that depend on the band keep the values of VIS.
     """
     cutout_size: int = Config.DEFAULT_CUTOUT_SIZE
     position_tolerance: float = Config.Matching.DOWNLOAD_POSITION_TOL_ARCSEC

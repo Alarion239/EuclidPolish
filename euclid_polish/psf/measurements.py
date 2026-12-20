@@ -123,8 +123,8 @@ def flux_centroid(data: np.ndarray) -> tuple[float, float]:
 
 def peak_offset_from_centre(data: np.ndarray) -> tuple[float, float]:
     """``(argmax_y - centre_y, argmax_x - centre_x)`` — integer-pixel
-    offset of the PSF's brightest pixel from the geometric centre of
-    the stamp. Useful for "is this PSF properly centred?" checks.
+    offset of the PSF's brightest pixel from the geometric center of
+    the stamp. Useful for "is this PSF properly centered?" checks.
 
     Equivalent in arcsec = multiply by ``pixel_scale``.
     """

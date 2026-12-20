@@ -1,20 +1,20 @@
-"""Empirical Euclid stellar colours for synthetic point sources.
+"""Empirical Euclid stellar colors for synthetic point sources.
 
-Colours come from Euclid alone: a star of VIS magnitude ``m`` adopts the
-colours (VIS−Y, Y−J, J−H) of one real Q1 point source in the 0.5-mag bin
+Colors come from Euclid alone: a star of VIS magnitude ``m`` adopts the
+colors (VIS−Y, Y−J, J−H) of one real Q1 point source in the 0.5-mag bin
 holding ``m``, drawn by its PHZ star probability, with measurement noise
 removed by one-component extreme deconvolution within that bin (Bovy, Hogg &
-Roweis 2011). This is the galaxy colour forest's resampling with magnitude as
+Roweis 2011). This is the galaxy color forest's resampling with magnitude as
 the only conditioning variable, so the forest's leaves reduce to magnitude
 bins. A bin with too little star weight (the saturated bright end, the faint
 end where Q1 stops classifying point sources) uses its nearest populated bin.
 
-Unlike the galaxy forest, the deconvolution works on the three colours
-jointly and in magnitudes. Stars lie on a tight, compact locus in colour
+Unlike the galaxy forest, the deconvolution works on the three colors
+jointly and in magnitudes. Stars lie on a tight, compact locus in color
 space (Y−J and J−H barely move while VIS−Y spans a magnitude), and adjacent
-colours share a band's error. In flux-ratio space the same locus is a long
+colors share a band's error. In flux-ratio space the same locus is a long
 ray, whose narrow Y−J direction a single Gaussian estimates badly. Magnitudes
-are safe here: colour rows need S/N ≥ 5 in every band.
+are safe here: color rows need S/N ≥ 5 in every band.
 """
 
 from __future__ import annotations
@@ -33,10 +33,10 @@ STAR_COLOR_MODEL_KIND = "q1_point_source_color_resampling_v1"
 STAR_COLOR_BIN_WIDTH_MAG = 0.5
 #: Minimum PHZ star weight a bin needs to be sampled on its own.
 STAR_COLOR_MIN_BIN_WEIGHT = 25.0
-#: Modelled colours, in payload order.
+#: Modeled colors, in payload order.
 STAR_COLOR_NAMES = ("vis_y", "y_j", "j_h")
 #: Rows further than this many robust sigmas from the bin median in any
-#: colour are left out of the bin's correlation (they are still drawn).
+#: color are left out of the bin's correlation (they are still drawn).
 _COVARIANCE_CLIP_SIGMA = 4.0
 #: 2.5 / ln 10: magnitude error per unit fractional flux error.
 _MAG_PER_FRACTIONAL_FLUX = 2.5 / math.log(10.0)
@@ -53,7 +53,7 @@ def _psd(matrix: np.ndarray) -> np.ndarray:
 def color_noise_covariance(mag_sigma: np.ndarray) -> np.ndarray:
     """Noise covariance of (VIS−Y, Y−J, J−H) from per-band magnitude errors.
 
-    ``mag_sigma`` has shape (..., 4) for VIS, Y, J, H. Adjacent colours share
+    ``mag_sigma`` has shape (..., 4) for VIS, Y, J, H. Adjacent colors share
     a band, so their errors anticorrelate.
     """
     v = np.asarray(mag_sigma, dtype=np.float64) ** 2
@@ -81,12 +81,12 @@ def bin_moments(
     noise_covariance: np.ndarray,
     weights: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """(location, intrinsic covariance) of one bin's colours.
+    """(location, intrinsic covariance) of one bin's colors.
 
-    Location is the weighted median of each colour. The observed covariance
-    has each colour's weighted 16–84 half-width as its scale (as the galaxy
+    Location is the weighted median of each color. The observed covariance
+    has each color's weighted 16–84 half-width as its scale (as the galaxy
     forest uses) and the correlation of the rows within 4 robust sigmas in
-    every colour. The noise covariance is the weighted mean over rows whose
+    every color. The noise covariance is the weighted mean over rows whose
     noise trace is below 25× the median (a few percent of MER rows report
     absurd errors, which must not swamp the noise term). Intrinsic =
     observed − noise, projected to positive semidefinite.
@@ -125,12 +125,12 @@ def deconvolved_draw(
     row_noise: np.ndarray,
     rng: np.random.Generator,
 ) -> np.ndarray:
-    """Posterior draw of one row's true colours (analytic XD, all three jointly).
+    """Posterior draw of one row's true colors (analytic XD, all three jointly).
 
     The gain is the matrix K = Σ (Σ + C)⁻¹ for intrinsic covariance Σ and the
     row's noise covariance C: a precise row keeps its measurement (K → 1), a
-    noise-dominated one falls back to the bin centre plus the intrinsic
-    scatter (K → 0), along the locus rather than colour by colour.
+    noise-dominated one falls back to the bin center plus the intrinsic
+    scatter (K → 0), along the locus rather than color by color.
     """
     gain = intrinsic @ np.linalg.pinv(intrinsic + row_noise, hermitian=True)
     mean = location + gain @ (row_color - location)
@@ -157,7 +157,7 @@ def _populated_bin_sources(bin_weight: np.ndarray, min_weight: float) -> np.ndar
 
 
 def magnitude_errors(flux: np.ndarray, flux_error: np.ndarray) -> np.ndarray:
-    """Linearised AB magnitude errors 2.5/ln10 · σ_F / F."""
+    """Linearized AB magnitude errors 2.5/ln10 · σ_F / F."""
     return _MAG_PER_FRACTIONAL_FLUX * np.asarray(flux_error) / np.asarray(flux)
 
 
@@ -237,7 +237,7 @@ class StarColorModel:
     magnitude_edges: np.ndarray
     bin_source: np.ndarray
     color: np.ndarray
-    #: Per-row (3, 3) noise covariance of the colours.
+    #: Per-row (3, 3) noise covariance of the colors.
     noise_covariance: np.ndarray
     weight: np.ndarray
     bin_rows: tuple[np.ndarray, ...]
@@ -322,7 +322,7 @@ class StarColorModel:
 
 @dataclass(frozen=True)
 class EmpiricalStellarPrior:
-    """Activated Q1 star-count law plus the Euclid colour resampler."""
+    """Activated Q1 star-count law plus the Euclid color resampler."""
 
     magnitude_law: StraightMagnitudeLaw
     color_model: StarColorModel

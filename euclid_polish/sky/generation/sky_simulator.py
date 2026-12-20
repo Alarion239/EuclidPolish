@@ -3,11 +3,11 @@ Multi-band clean-HR scene generator.
 
 Every field galaxy uses a resolved TNG50 SKIRT morphology. The active Euclid
 prior supplies a VIS Sérsic half-light radius, a jointly conditioned VIS 2FWHM
-aperture brightness, and an empirical (colours, SFR) draw resampled from real
-Q1 catalogue rows at that brightness and radius. The observed radius stays
+aperture brightness, and an empirical (colors, SFR) draw resampled from real
+Q1 catalog rows at that brightness and radius. The observed radius stays
 fixed; one shared scale sets the exact VIS aperture target, then three
 per-band scalars set the drawn NISP/VIS flux ratios (no redshift is assigned —
-the z dependence of colours lives inside the empirical colour distributions).
+the z dependence of colors lives inside the empirical color distributions).
 The SFR steers only the TNG donor choice, through a rank-space kernel. The
 same brightness draw supplies the MER photometric FWHM that defines the
 aperture radius and target PSF used by the normalization.

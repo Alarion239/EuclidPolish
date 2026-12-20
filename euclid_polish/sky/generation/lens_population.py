@@ -1,5 +1,5 @@
 """
-Strong-lens geometry sampling and rasterisation.
+Strong-lens geometry sampling and rasterization.
 
 Implements the Collett 2015 (arXiv:1507.02657) galaxy-galaxy lens population:
 each lens is a Singular Isothermal Ellipsoid (SIE) plus a small external
@@ -9,9 +9,9 @@ source light both come from the current SKIRT/TNG atlas.
 
 Coordinate conventions:
   * The HR canvas is in pixels at ``Config.DEFAULT_PIXEL_SCALE`` (0.05″/pix).
-  * The lens centre is placed in HR pixel coordinates (``centre_x_pix`` /
-    ``centre_y_pix``; ``None`` → canvas centre); the source offset is in
-    arcsec relative to the *lens centre*; angles are in radians (CCW from +x).
+  * The lens center is placed in HR pixel coordinates (``centre_x_pix`` /
+    ``centre_y_pix``; ``None`` → canvas center); the source offset is in
+    arcsec relative to the *lens center*; angles are in radians (CCW from +x).
   * ``theta_E`` is the SIE Einstein radius in arcsec.
 """
 
@@ -49,12 +49,12 @@ class LensParams:
     shear_gamma1:     float
     shear_gamma2:     float
 
-    # Source position relative to the lens centre (arcsec, lens-frame)
+    # Source position relative to the lens center (arcsec, lens-frame)
     src_dx_arcsec:    float
     src_dy_arcsec:    float
 
     # Placement on the simulator canvas (HR pixel coords).
-    # None means "use the canvas centre" (the default before placement).
+    # None means "use the canvas center" (the default before placement).
     centre_x_pix:     float | None = None
     centre_y_pix:     float | None = None
 
@@ -98,7 +98,7 @@ def _sample_disk_offset(
 ) -> tuple[float, float]:
     """Uniform-in-disk source offset within LENS_SOURCE_OFFSET_FRAC × θ_E.
 
-    Returns (dx, dy) in arcsec relative to the lens centre. Sampling
+    Returns (dx, dy) in arcsec relative to the lens center. Sampling
     uniformly in the disk preferentially yields strong-lensing geometries
     (caustic crossings, fold images) over pure weak shear.
     """
@@ -150,7 +150,7 @@ def sample_lens_geometry(
 
 
 # ---------------------------------------------------------------------------
-# Lens / source rasterisation
+# Lens / source rasterization
 # ---------------------------------------------------------------------------
 
 def _build_lenstronomy_lens(params: LensParams):
@@ -226,7 +226,7 @@ def _lensed_source_from_stamp(
     stamp: np.ndarray, dx: np.ndarray, dy: np.ndarray, pixel_scale: float,
 ) -> np.ndarray:
     """Lensed image of a TNG **source stamp**: bilinear-sample the ``(Hs,Ws,4)``
-    source-plane stamp (centred at the source, ``pixel_scale`` arcsec/px) at the
+    source-plane stamp (centered at the source, ``pixel_scale`` arcsec/px) at the
     ray-shot source-plane coords ``(dx, dy)`` [arcsec] for every image pixel.
 
     The stamp is electrons-per-pixel at the same pixel scale as the image, so
@@ -263,7 +263,7 @@ def render_lens_to_multiband_canvas(
     canvas_4ch  : ``(H, W, 4)`` float32 array, modified in place.
     params      : :class:`LensParams` instance (already placed with
                   ``centre_x_pix`` / ``centre_y_pix``; ``None`` → canvas
-                  centre).
+                  center).
     pixel_scale : arcsec/pixel of ``canvas_4ch``.
     lens_light_stamp : foreground electron
                        :class:`~euclid_polish.tng.types.RenderedTNG`.

@@ -1,11 +1,11 @@
-"""Select the Euclid Q1 catalogue rows that train the conditional colour+SFR forest.
+"""Select the Euclid Q1 catalog rows that train the conditional color+SFR forest.
 
 Row selection deliberately keeps the faint end. MER NISP photometry is forced
 at the VIS position, so negative NISP aperture fluxes are unbiased noisy
 measurements and are KEPT — filtering them would truncation-bias the faint
-colour distribution. Only a non-positive VIS flux (the detection band) drops a
-row. Colours live in NISP/VIS flux-ratio space with per-row noise variances
-propagated from the catalogue flux errors; the sampler deconvolves them at
+color distribution. Only a non-positive VIS flux (the detection band) drops a
+row. Colors live in NISP/VIS flux-ratio space with per-row noise variances
+propagated from the catalog flux errors; the sampler deconvolves them at
 draw time.
 """
 
@@ -55,7 +55,7 @@ def _optional_float(row: dict[str, str], key: str) -> float | None:
 
 
 class ColorSFRRows(NamedTuple):
-    """The colour-model row selection, one array entry per selected row.
+    """The color-model row selection, one array entry per selected row.
 
     ``resolved`` marks a usable circularized Sérsic radius; unresolved rows
     carry the radius-law median in ``log_radius``. Rows without a usable PHZ
@@ -151,7 +151,7 @@ def _star_formation(row: dict[str, str]) -> tuple[float, int]:
 
 
 def _select_row(row: dict[str, str], radius_law: ConditionalRadiusLaw) -> _Row | None:
-    """The training row of one catalogue line, or ``None`` if the selection rejects it."""
+    """The training row of one catalog line, or ``None`` if the selection rejects it."""
     try:
         flux_vis = float(row["flux_vis_2fwhm_aper_uJy"])
         error_vis = float(row["fluxerr_vis_2fwhm_aper_uJy"])
@@ -197,7 +197,7 @@ def read_color_sfr_rows(
     *,
     radius_law: ConditionalRadiusLaw,
 ) -> ColorSFRRows:
-    """Stream the cached catalogue and apply the colour-model row selection."""
+    """Stream the cached catalog and apply the color-model row selection."""
     catalog_path = Path(catalog_path)
     if not catalog_path.is_file():
         raise ValueError("A cached Euclid population catalogue is required")

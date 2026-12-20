@@ -2,9 +2,9 @@
 
 The prior intentionally has no latent luminosity or size-evolution model.  A
 compact three-dimensional grid is built directly from the cached MER+PHZ
-catalogue: each object contributes its fractional galaxy membership times its
+catalog: each object contributes its fractional galaxy membership times its
 redshift PDF at its measured circularized size and detection-band Kron
-magnitude.  TNG supplies morphology and colours; this prior supplies only the
+magnitude.  TNG supplies morphology and colors; this prior supplies only the
 observed redshift, apparent size, and VIS brightness anchor.
 """
 from __future__ import annotations
@@ -235,7 +235,7 @@ def build_phz_galaxy_population_payload(
     and a valid ``POINT_LIKE_PROB`` are used.  The weight is
     ``1 - POINT_LIKE_PROB``, matching the project's fractional galaxy policy.
     No magnitude or radius clipping is applied, so rare bright and large
-    catalogue objects remain in the draw distribution.
+    catalog objects remain in the draw distribution.
     """
     catalog_version, area_arcmin2 = _read_area(Path(meta_path))
     pdfs = _read_redshift_pdfs(Path(pdf_path))
