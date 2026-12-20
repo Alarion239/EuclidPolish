@@ -13,7 +13,7 @@ from astropy.io import fits
 
 from euclid_polish.catalog.downloader import fetch_cutout_at
 from euclid_polish.config import Config
-from euclid_polish.eval.model_identity import remove_model_identity
+from euclid_polish.eval.model_identity import remove_model_outputs
 from euclid_polish.eval.production_model import ProductionModel
 from euclid_polish.eval.sr_provenance import write_sr_provenance
 from euclid_polish.image import Image
@@ -178,7 +178,7 @@ def _sr_hdu(sr: np.ndarray, vis_header: fits.Header, request: CutoutRequest, *,
 
 
 def _write_sr(hdu: fits.PrimaryHDU, request: CutoutRequest, out_dir: str, *, checkpoint_dir: str) -> str:
-    """Write ``SR.fits`` with its provenance and remove the record of the model behind an earlier one."""
+    """Write ``SR.fits`` with its provenance and remove what describes an earlier one."""
     path = os.path.join(out_dir, "SR.fits")
     try:
         write_sr_provenance(
@@ -188,7 +188,7 @@ def _write_sr(hdu: fits.PrimaryHDU, request: CutoutRequest, out_dir: str, *, che
                          "bands": ",".join(Config.LR_INPUT_BAND_NAMES)})
     except Exception as exc:  # noqa: BLE001 - an SR without provenance is still an SR
         print(f"  [provenance] SR.fits not stamped: {exc}")
-    remove_model_identity(out_dir)
+    remove_model_outputs(out_dir)
     hdu.writeto(path, overwrite=True, output_verify="silentfix")
     print(f"  ✓ saved SR  → {path}")
     return path

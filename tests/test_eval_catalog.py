@@ -702,6 +702,31 @@ class TestCenterCropAndReuse:
         with fits.open(source / "a0" / "original_stack.fits") as h:
             assert h[0].data.shape == (4, 256, 256)
 
+    def test_grouped_replaces_a_stale_object_by_the_current_one_of_the_source(self, tmp_path, monkeypatch):
+        """After a change of the production model, a run repeated from an updated source needs no model."""
+        catalog = tmp_path / "lenses.csv"
+        catalog.write_text("id,ra,dec,grade\na0,1.0,2.0,A\n")
+        current = FakeProductionModel().identity
+        for folder, value, identity in (("cache", 2.0, current),
+                                        ("run", 1.0, {**current, "combiner_fingerprint": "old"})):
+            obj_dir = tmp_path / folder / "a0"
+            obj_dir.mkdir(parents=True)
+            fits.PrimaryHDU(np.ones((4, 53, 53), np.float32)).writeto(obj_dir / "original_stack.fits")
+            fits.PrimaryHDU(np.full((4, 106, 106), value, np.float32)).writeto(obj_dir / "SR.fits")
+            write_model_identity(str(obj_dir), identity)
+        (tmp_path / "run" / "a0" / "mean.fits").write_text("a plane of the stale SR")
+        monkeypatch.setattr(grouped_runner, "load_production_model",
+                            lambda *a, **k: pytest.fail("model should not load"))
+        monkeypatch.setattr(grouped_runner, "current_eval_identity", lambda _base: current)
+
+        res = grouped_runner.run_grouped_analysis(
+            str(tmp_path / "run"), n=1, catalog_path=str(catalog), include_synthetic=False,
+            include_galaxies=False, lens_source_dir=str(tmp_path / "cache"), log=lambda m: None)
+
+        assert res["n_ok"] == 1
+        assert fits.getdata(tmp_path / "run" / "a0" / "SR.fits").max() == 2.0
+        assert not (tmp_path / "run" / "a0" / "mean.fits").exists()
+
     def test_tqdm_progress_callback_runs(self):
         cb = tqdm_progress("t")
         cb(0, 3, "a")

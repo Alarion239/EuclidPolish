@@ -9,7 +9,7 @@ from euclid_polish.eval.catalog_runner import can_reuse_eval_object
 from euclid_polish.eval.model_identity import (
     object_model_state,
     read_model_identity,
-    remove_model_identity,
+    remove_model_outputs,
     write_model_identity,
 )
 
@@ -23,9 +23,17 @@ def test_the_record_round_trips_and_can_be_removed(tmp_path):
     assert read_model_identity(folder) is None
     write_model_identity(folder, CURRENT)
     assert read_model_identity(folder) == json.loads((tmp_path / "members.json").read_text()) == CURRENT
-    remove_model_identity(folder)
-    remove_model_identity(folder)
+    remove_model_outputs(folder)
+    remove_model_outputs(folder)
     assert read_model_identity(folder) is None
+
+
+def test_the_planes_of_an_earlier_ensemble_go_with_its_sr(tmp_path):
+    kept = ("original_stack.fits", "SR.fits", "HR.fits")
+    for name in (*kept, "mean.fits", "std.fits", "pca0.fits", "pca1.fits", "disagreement.json", "members.json"):
+        (tmp_path / name).write_text("x")
+    remove_model_outputs(str(tmp_path))
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(kept)
 
 
 @pytest.mark.parametrize(("recorded", "reason"), [
