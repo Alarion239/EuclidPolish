@@ -1,4 +1,4 @@
-"""Test 2 — the grid: AxisExcess (:mod:`euclid_polish.training.grid_penalty`)
+"""Test 2 — the grid: AxisExcess (:mod:`euclid_polish.eval.axis_excess`)
 z-scores of 64-px windows, the share with z ≥ 3 (and z ≥ 6), the four bands
 pooled, on three samples:
 
@@ -28,6 +28,7 @@ from scipy import ndimage
 from scipy.ndimage import zoom
 
 from euclid_polish.eval import flux_conservation as fc
+from euclid_polish.eval.axis_excess import default_detector
 from euclid_polish.eval.battery.common import (
     MER_CATALOGUE,
     RESOLUTION_CACHE,
@@ -41,7 +42,6 @@ from euclid_polish.eval.battery.common import (
     test_fields,
 )
 from euclid_polish.eval.real_tiles import listing
-from euclid_polish.training.grid_penalty import default_detector
 
 W = 64
 BORDER = 32
