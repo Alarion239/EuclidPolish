@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import os
+from collections.abc import Iterable
 from typing import Any
 
 _FLAG_WORDS = {"1": True, "true": True, "yes": True, "on": True,
@@ -22,6 +23,11 @@ def finite(value: Any) -> float | None:
     except (TypeError, ValueError):
         return None
     return number if math.isfinite(number) else None
+
+
+def finite_list(values: Iterable[Any]) -> list[float | None]:
+    """The numbers of a curve as JSON can hold them: ``None`` where they are not finite."""
+    return [finite(value) for value in values]
 
 
 def as_int(value: Any) -> int | None:
@@ -55,4 +61,4 @@ def read_json(path: str | os.PathLike[str]) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
-__all__ = ["as_flag", "as_int", "finite", "read_json", "truthy"]
+__all__ = ["as_flag", "as_int", "finite", "finite_list", "read_json", "truthy"]

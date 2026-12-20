@@ -48,6 +48,7 @@ from PIL import Image as PILImage
 from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import listing, tile_entry
 from euclid_polish.eval.stored_models import model_list, model_specs
+from euclid_polish.io.tolerant import finite
 from euclid_polish.visualization.color import eye_rgb
 from euclid_polish.web.helpers import (
     viewer_data,
@@ -204,7 +205,7 @@ def resolve_request(tiles: str | Sequence[Any], model: str) -> tuple[str, list[P
         resolved.append(PlateTile(
             index=position, id=identifier,
             source_index=int(number.group(1)) if number else position,
-            ra=_finite(obj.get("ra")), dec=_finite(obj.get("dec")),
+            ra=finite(obj.get("ra")), dec=finite(obj.get("dec")),
             field_id=_field_id(identifier),
             model_state=states.get(spec),
         ))
@@ -225,10 +226,6 @@ def _field_id(identifier: str) -> str | None:
         return str(listing.get_entry(SOURCE, identifier).extras.get("field_id") or "") or None
     except tile_entry.RealTileError:
         return None
-
-
-def _finite(value: Any) -> float | None:
-    return float(value) if isinstance(value, (int, float)) and np.isfinite(value) else None
 
 
 def _asinh_display(data: np.ndarray) -> np.ndarray:

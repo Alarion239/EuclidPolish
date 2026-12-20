@@ -43,7 +43,7 @@ from typing import Any, TypeGuard
 from urllib.parse import urlencode
 
 from euclid_polish import ensemble_registry
-from euclid_polish.io.tolerant import truthy
+from euclid_polish.io.tolerant import finite, truthy
 from euclid_polish.web.helpers import nexus_plates, panel
 from euclid_polish.web.helpers.model_table import members_payload
 from euclid_polish.web.helpers.realism_overview import overview_payload
@@ -134,12 +134,6 @@ def member_range(names: Iterable[str]) -> str | None:
             parts.extend(nums[i : j + 1])
         i = j + 1
     return f"{'member' if len(nums) == 1 else 'members'} {', '.join(parts)}"
-
-
-def _num(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value) if value == value and abs(value) != float("inf") else None
 
 
 def _check(alerts: Mapping[str, Any] | None, check_id: str) -> Mapping[str, Any] | None:
@@ -401,15 +395,15 @@ def real_sr_stage(alerts: Mapping[str, Any] | None) -> dict[str, Any]:
         return _loading("real-sr", to)
     c = _check(alerts, "real-sr")
     facts = (c or {}).get("facts") or {}
-    stale = int(_num(facts.get("stale")) or 0)
-    current = int(_num(facts.get("current")) or 0)
+    stale = int(finite(facts.get("stale")) or 0)
+    current = int(finite(facts.get("current")) or 0)
     if _bad(c) and stale:
         # Land on exactly the sets this check counted (Targets' "All" also
         # holds the catalogue sets, which it does not count).
         stale_sets = {
             _TARGET_SETS[str(s.get("source"))]
             for s in facts.get("sources") or []
-            if isinstance(s, Mapping) and _num(s.get("stale")) and str(s.get("source")) in _TARGET_SETS
+            if isinstance(s, Mapping) and finite(s.get("stale")) and str(s.get("source")) in _TARGET_SETS
         }
         sets = [name for name in _TARGET_SET_ORDER if name in stale_sets]
         query = urlencode({"state": "stale", **({"set": ",".join(sets)} if sets else {})})

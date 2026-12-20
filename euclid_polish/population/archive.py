@@ -10,8 +10,8 @@ from typing import Any
 import numpy as np
 from astroquery.esa.euclid import Euclid
 
+from euclid_polish.io.archive_values import number_of
 from euclid_polish.io.atomic import write_text
-from euclid_polish.io.tolerant import finite
 from euclid_polish.photometry import ab_mag_to_uJy
 
 #: Signs in again; returns whether that worked.
@@ -63,8 +63,7 @@ def field(row: Any, name: str) -> Any:
 
 def number(row: Any, name: str) -> float | None:
     """A column as a float; ``None`` when it is absent, masked or not finite."""
-    value = field(row, name)
-    return None if np.ma.is_masked(value) else finite(value)
+    return number_of(field(row, name))
 
 
 def identifier(row: Any, name: str) -> str:

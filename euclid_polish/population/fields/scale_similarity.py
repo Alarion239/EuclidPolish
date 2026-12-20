@@ -10,7 +10,8 @@ from typing import Any
 
 import numpy as np
 
-from euclid_polish.population.fields.bootstrap import BOOTSTRAP_DRAWS, ParentClusters, json_curve
+from euclid_polish.io.tolerant import finite_list
+from euclid_polish.population.fields.bootstrap import BOOTSTRAP_DRAWS, ParentClusters
 
 
 @dataclass(frozen=True)
@@ -93,9 +94,9 @@ def scale_similarity(
     return {
         "k": k.tolist(),
         "log_shape_ratio": {
-            "median": json_curve(best.log_ratio),
-            "p16": json_curve(ratio_p16),
-            "p84": json_curve(ratio_p84),
+            "median": finite_list(best.log_ratio),
+            "p16": finite_list(ratio_p16),
+            "p84": finite_list(ratio_p84),
         },
         "overlap": _interval(best.overlap, [draw.overlap for draw in draws]),
         "variance_ratio": _interval(best.variance_ratio, [draw.variance_ratio for draw in draws]),

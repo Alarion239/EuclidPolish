@@ -33,7 +33,7 @@ import pandas as pd
 
 from euclid_polish.catalog.validator import angular_separation_arcsec
 from euclid_polish.config import Config
-from euclid_polish.io.tolerant import finite
+from euclid_polish.io.archive_values import number_of
 from euclid_polish.provenance.defaults import default_store
 from euclid_polish.provenance.ids import ProvId
 from euclid_polish.provenance.records import Stamp
@@ -46,11 +46,6 @@ _OPT_FLOAT_COLS = ("flux_psf_uJy", "fluxerr_psf_uJy")
 #: Serialises catalog writes across threads — parallel band downloads share one
 #: ``stars.csv`` and would otherwise race on the temp file.
 _write_lock = threading.Lock()
-
-
-def _finite_float(value) -> float | None:
-    """A cell of a catalog table as a float, None when it is masked or not a finite number."""
-    return None if np.ma.is_masked(value) else finite(value)
 
 
 @dataclass
@@ -145,13 +140,13 @@ class CatalogObject:
         """This object as a flat CSV row dict (base scalars + flag columns)."""
         row: dict[str, Any] = {
             "id":        self.id,
-            "ra":        _finite_float(self.ra),
-            "dec":       _finite_float(self.dec),
-            "magnitude": _finite_float(self.magnitude),
+            "ra":        number_of(self.ra),
+            "dec":       number_of(self.dec),
+            "magnitude": number_of(self.magnitude),
             "kind":      self.kind,
         }
         for k in _OPT_FLOAT_COLS:
-            v = _finite_float(getattr(self, k))
+            v = number_of(getattr(self, k))
             if v is not None:
                 row[k] = v
         for kind in _FLAG_KINDS:
@@ -164,10 +159,10 @@ class CatalogObject:
     @classmethod
     def from_row(cls, row: dict[str, Any]) -> CatalogObject:
         """Build a :class:`CatalogObject` from a CSV row dict."""
-        v = _finite_float(row.get("id"))
+        v = number_of(row.get("id"))
         obj_id = int(v) if v is not None else None
-        ra = _finite_float(row.get("ra"))
-        dec = _finite_float(row.get("dec"))
+        ra = number_of(row.get("ra"))
+        dec = number_of(row.get("dec"))
         raw_kind = row.get("kind")
         object_kind = raw_kind.strip() if isinstance(raw_kind, str) and raw_kind.strip() else "star"
         flags: dict[str, dict[str, dict[str, bool]]] = {k: {} for k in _FLAG_KINDS}
@@ -185,9 +180,9 @@ class CatalogObject:
             ra=ra if ra is not None else float("nan"),
             dec=dec if dec is not None else float("nan"),
             id=obj_id,
-            magnitude=_finite_float(row.get("magnitude")),
-            flux_psf_uJy=_finite_float(row.get("flux_psf_uJy")),
-            fluxerr_psf_uJy=_finite_float(row.get("fluxerr_psf_uJy")),
+            magnitude=number_of(row.get("magnitude")),
+            flux_psf_uJy=number_of(row.get("flux_psf_uJy")),
+            fluxerr_psf_uJy=number_of(row.get("fluxerr_psf_uJy")),
             kind=object_kind,
             flags=flags,
         )

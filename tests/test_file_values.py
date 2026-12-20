@@ -7,9 +7,9 @@ import math
 import numpy as np
 import pytest
 
-from euclid_polish.catalog.catalog_object import _finite_float
 from euclid_polish.image import Image
 from euclid_polish.image.metrics import psnr
+from euclid_polish.io.archive_values import number_of
 from euclid_polish.io.checksums import file_sha256
 from euclid_polish.io.tolerant import as_flag, finite, read_json, truthy
 from euclid_polish.observability.resource_advisor.slurm_text import parse_float
@@ -34,7 +34,7 @@ def test_a_flag_is_no_number_in_a_job_record():
 
 def test_a_masked_cell_of_a_catalog_table_is_missing(recwarn):
     column = np.ma.array([1.0, 2.0], mask=[False, True])
-    assert [_finite_float(value) for value in column] == [1.0, None]
+    assert [number_of(value) for value in column] == [1.0, None]
     assert not recwarn.list
 
 

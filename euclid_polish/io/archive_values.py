@@ -30,8 +30,8 @@ def text_of(value: Any) -> str:
 
 
 def number_of(value: Any) -> float | None:
-    """``value`` as a finite number, ``None`` when it is not one."""
-    return finite(text_of(value))
+    """``value`` as a finite number, ``None`` when it is masked or not one."""
+    return None if np.ma.is_masked(value) else finite(value)
 
 
 def safe_name(value: str, fallback: str = "unknown") -> str:

@@ -8,6 +8,8 @@ from typing import Any
 
 import numpy as np
 
+from euclid_polish.io.tolerant import finite_list
+
 BOOTSTRAP_DRAWS = 256
 
 
@@ -32,11 +34,6 @@ class ParentClusters:
         return np.concatenate([self._groups[index] for index in selected])
 
 
-def json_curve(values: np.ndarray) -> list[float | None]:
-    """The values as a list that JSON can hold: ``None`` where they are not finite."""
-    return [float(value) if np.isfinite(value) else None for value in np.asarray(values).reshape(-1)]
-
-
 def grouped_curve_summary(rows: Sequence[np.ndarray], parent_ids: Sequence[str],
                           *, seed: int) -> dict[str, Any]:
     """Median and 16-84% range of one curve per field, and the interval of the median over the parents."""
@@ -56,12 +53,12 @@ def grouped_curve_summary(rows: Sequence[np.ndarray], parent_ids: Sequence[str],
         median_p16 = np.nanpercentile(boot, 16, axis=0)
         median_p84 = np.nanpercentile(boot, 84, axis=0)
     return {
-        "p16": json_curve(p16),
-        "median": json_curve(median),
-        "p84": json_curve(p84),
+        "p16": finite_list(p16),
+        "median": finite_list(median),
+        "p84": finite_list(p84),
         "median_ci": {
-            "p16": json_curve(median_p16),
-            "p84": json_curve(median_p84),
+            "p16": finite_list(median_p16),
+            "p84": finite_list(median_p84),
         },
         "independent_parents": len(clusters),
         "interval": "field-to-field 16–84% range",

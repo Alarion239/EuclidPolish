@@ -28,6 +28,7 @@ from euclid_polish.eval.subsets import eval_subset
 from euclid_polish.image.records import records_fingerprint
 from euclid_polish.image.tfio import read_images, tfrecord_path
 from euclid_polish.io import atomic
+from euclid_polish.io.tolerant import finite_list
 from euclid_polish.training.target_blur import blur_target_array
 
 #: Line color per band, from blue to red.
@@ -51,11 +52,6 @@ _K_MIN, _K_BINS = 0.06, 28
 def spectrum_target_name(subset: str) -> str:
     """The name of the record that the SR of ``subset`` is scored against."""
     return f"{SPECTRUM_TARGET_KIND}_{subset}"
-
-
-def _finite_list(values) -> list[float | None]:
-    """A curve for JSON: NaN and infinity become None."""
-    return [float(v) if np.isfinite(v) else None for v in np.asarray(values, dtype=np.float64)]
 
 
 def _field_pairs(subset: str, target_path: str) -> Iterator[tuple[np.ndarray, np.ndarray]]:
@@ -85,10 +81,10 @@ def _band_entry(name: str, spectra: dict[str, MedianSpectrum]) -> dict[str, Any]
     for space, spectrum in spectra.items():
         curves = spectrum.curves()
         entry[space] = {
-            "theta": _finite_list(0.5 / curves["k"]), "T": _finite_list(curves["T"]),
-            "T_lo": _finite_list(curves["T_lo"]), "T_hi": _finite_list(curves["T_hi"]),
-            "r": _finite_list(curves["r"]), "r_lo": _finite_list(curves["r_lo"]),
-            "r_hi": _finite_list(curves["r_hi"]), "count": _finite_list(curves["count"]),
+            "theta": finite_list(0.5 / curves["k"]), "T": finite_list(curves["T"]),
+            "T_lo": finite_list(curves["T_lo"]), "T_hi": finite_list(curves["T_hi"]),
+            "r": finite_list(curves["r"]), "r_lo": finite_list(curves["r_lo"]),
+            "r_hi": finite_list(curves["r_hi"]), "count": finite_list(curves["count"]),
         }
     return entry
 

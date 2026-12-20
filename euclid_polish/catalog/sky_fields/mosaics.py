@@ -14,6 +14,7 @@ from astropy.table import Table
 from euclid_polish.catalog.downloader import query_mosaic_tiles
 from euclid_polish.catalog.sky_fields.sphere import unit_vector, unit_vectors
 from euclid_polish.config import Config
+from euclid_polish.io.tolerant import finite
 
 __all__ = ["MOSAIC_PRODUCT_TYPE", "covering_mosaics", "fov_clearance_deg", "mosaic_query"]
 
@@ -48,14 +49,6 @@ def _text(value: Any) -> str:
     if isinstance(value, bytes):
         return value.decode("utf-8", errors="replace").strip()
     return str(value).strip()
-
-
-def _optional_float(value: Any) -> float | None:
-    try:
-        result = float(value)
-    except (TypeError, ValueError):
-        return None
-    return result if math.isfinite(result) else None
 
 
 def _fov_corners(fov: str) -> np.ndarray | None:
@@ -167,8 +160,8 @@ def _mosaic(row: Any, band_name: str, release: str) -> dict[str, Any] | None:
         **text,
         "parent_id": hashlib.sha256(key.encode("utf-8")).hexdigest()[:20],
         "file_path": f"{text['file_path'].rstrip('/')}/{text['file_name']}",
-        "mosaic_ra": _optional_float(_cell(row, "ra")),
-        "mosaic_dec": _optional_float(_cell(row, "dec")),
+        "mosaic_ra": finite(_cell(row, "ra")),
+        "mosaic_dec": finite(_cell(row, "dec")),
         "coverage_method": _COVERAGE_METHOD,
     }
 

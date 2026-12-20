@@ -23,13 +23,14 @@ from typing import Any
 
 from astroquery.esa.euclid import Euclid
 
-from euclid_polish.catalog.catalog_object import CatalogObject, _finite_float
+from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.catalog.cutout_batch import CutoutBatch
 from euclid_polish.catalog.downloader import ArchiveError, DownloadConfig, fetch_cutout_at
 from euclid_polish.catalog.validator import FitsValidator
 from euclid_polish.config import Config
 from euclid_polish.image import Image
 from euclid_polish.image.euclid import read_euclid_cutouts
+from euclid_polish.io.archive_values import number_of
 from euclid_polish.photometry import ab_mag_to_uJy, uJy_to_ab_mag
 from euclid_polish.provenance.defaults import mint_id
 from euclid_polish.provenance.records import Stamp
@@ -179,15 +180,15 @@ class EuclidCatalog:
 
         objs: list[CatalogObject] = []
         for row in results or []:
-            flux = _finite_float(row["flux_vis_psf"])
-            ra_value = _finite_float(row["right_ascension"])
-            dec_value = _finite_float(row["declination"])
+            flux = number_of(row["flux_vis_psf"])
+            ra_value = number_of(row["right_ascension"])
+            dec_value = number_of(row["declination"])
             if (
                 flux is None or flux <= 0
                 or ra_value is None or dec_value is None
             ):
                 continue
-            ferr = _finite_float(row["fluxerr_vis_psf"])
+            ferr = number_of(row["fluxerr_vis_psf"])
             objs.append(CatalogObject(
                 ra=ra_value, dec=dec_value,
                 magnitude=float(uJy_to_ab_mag(flux)), flux_psf_uJy=flux,
@@ -231,9 +232,9 @@ class EuclidCatalog:
 
         objs: list[CatalogObject] = []
         for row in results or []:
-            r = _finite_float(row["right_ascension"])
-            d = _finite_float(row["declination"])
-            flux = _finite_float(row["flux_vis_psf"])
+            r = number_of(row["right_ascension"])
+            d = number_of(row["declination"])
+            flux = number_of(row["flux_vis_psf"])
             if r is None or d is None or flux is None or flux <= 0:
                 continue
             mag = float(uJy_to_ab_mag(flux))

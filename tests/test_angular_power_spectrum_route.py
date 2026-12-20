@@ -9,6 +9,7 @@ import pytest
 
 from euclid_polish.config import Config
 from euclid_polish.eval import power_spectrum
+from euclid_polish.io.tolerant import finite_list
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import evaluation_runs
 from euclid_polish.web.routes import evaluation as evaluation_routes
@@ -47,4 +48,4 @@ def test_the_angular_power_spectrum_is_served_as_curves_cache_only(client, tmp_p
 
 
 def test_the_spectrum_curves_are_json_ready():
-    assert power_spectrum._finite_list([1.0, np.nan, np.inf, 2]) == [1.0, None, None, 2.0]
+    assert finite_list([1.0, np.nan, np.inf, 2]) == [1.0, None, None, 2.0]

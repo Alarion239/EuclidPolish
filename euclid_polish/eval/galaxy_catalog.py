@@ -18,13 +18,13 @@ import random
 from collections.abc import Callable
 from typing import Any
 
-import numpy as np
 from astroquery.esa.euclid import Euclid
 
 from euclid_polish.catalog.client import EuclidAuthError, EuclidCatalog
 from euclid_polish.catalog.validator import angular_separation_arcsec
 from euclid_polish.config import Config
 from euclid_polish.eval.eval_catalog import read_eval_catalog
+from euclid_polish.io.archive_values import number_of
 from euclid_polish.photometry import uJy_to_ab_mag
 
 #: Group label for a real field galaxy (parallels the synthetic ``syn-gal``).
@@ -107,22 +107,6 @@ def galaxy_adql(ra: float, dec: float, radius_deg: float,
     """
 
 
-def _unmask_float(value: Any) -> float | None:
-    """Float from a possibly-masked/None TAP cell, or None if not finite.
-
-    A masked astropy/numpy cell is treated as missing up front: ``float()`` on a
-    masked element warns ("converting a masked element to nan") before yielding
-    nan, so we short-circuit on the mask to keep the per-field log clean.
-    """
-    if value is None or value is np.ma.masked or np.ma.is_masked(value):
-        return None
-    try:
-        f = float(value)
-    except (TypeError, ValueError):
-        return None
-    return f if math.isfinite(f) else None
-
-
 def _candidates_from_results(results: Any,
                              mag_floor: float = Config.GalaxySelection.MAG_FLOOR
                              ) -> list[dict[str, Any]]:
@@ -136,9 +120,9 @@ def _candidates_from_results(results: Any,
     if results is None:
         return out
     for row in results:
-        ra = _unmask_float(row[_RA_COL])
-        dec = _unmask_float(row[_DEC_COL])
-        flux = _unmask_float(row[_FLUX_COL])
+        ra = number_of(row[_RA_COL])
+        dec = number_of(row[_DEC_COL])
+        flux = number_of(row[_FLUX_COL])
         if ra is None or dec is None or flux is None or flux <= 0:
             continue
         mag = uJy_to_ab_mag(flux)

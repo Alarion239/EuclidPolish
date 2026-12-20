@@ -11,7 +11,7 @@ from typing import Any
 
 from tqdm import tqdm
 
-from euclid_polish.catalog.catalog_object import CatalogObject, _finite_float
+from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.catalog.downloader import (
     ArchiveError,
     DownloadConfig,
@@ -23,6 +23,7 @@ from euclid_polish.catalog.downloader import (
 )
 from euclid_polish.catalog.validator import FitsValidator
 from euclid_polish.config import Config
+from euclid_polish.io.archive_values import number_of
 
 #: Called with the number of finished cutouts, their total and a label.
 Progress = Callable[[int, int, str], None]
@@ -30,7 +31,7 @@ Progress = Callable[[int, int, str], None]
 
 def _has_position(star: CatalogObject) -> bool:
     """Whether the archive can be asked for ``star``. Rows made from orphan files can lack coordinates."""
-    return star.id is not None and _finite_float(star.ra) is not None and _finite_float(star.dec) is not None
+    return star.id is not None and number_of(star.ra) is not None and number_of(star.dec) is not None
 
 
 def _remove(path: str) -> None:

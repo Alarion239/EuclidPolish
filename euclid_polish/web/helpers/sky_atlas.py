@@ -45,6 +45,7 @@ from euclid_polish.eval import tile_experiments
 from euclid_polish.eval.real_tiles import listing, nexus, tile_entry, tile_results
 from euclid_polish.eval.stored_models import locations, model_list, model_specs
 from euclid_polish.io import fs_stamp
+from euclid_polish.io.tolerant import finite
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import Q1_FIELDS, q1_field_for
 from euclid_polish.web.helpers.status import _cached_fasrc_catalog_dir, _cached_psf_clusters_json
@@ -274,14 +275,6 @@ def _csv_rows(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-def _float(value: Any) -> float | None:
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    return number if math.isfinite(number) else None
-
-
 def lens_catalog_path() -> Path:
     return Path(Config.EVAL_CATALOG_DIR) / "lens_catalog" / "lenses.csv"
 
@@ -293,7 +286,7 @@ def galaxy_catalog_path() -> Path:
 def _lenses() -> dict[str, Any]:
     rows = []
     for row in _csv_rows(lens_catalog_path()):
-        ra, dec = _float(row.get("ra")), _float(row.get("dec"))
+        ra, dec = finite(row.get("ra")), finite(row.get("dec"))
         if ra is None or dec is None:
             continue
         rows.append([_round(ra), _round(dec), row.get("grade") or "",
@@ -305,7 +298,7 @@ def _lenses() -> dict[str, Any]:
 def _galaxies() -> dict[str, Any]:
     rows = []
     for row in _csv_rows(galaxy_catalog_path()):
-        ra, dec = _float(row.get("ra")), _float(row.get("dec"))
+        ra, dec = finite(row.get("ra")), finite(row.get("dec"))
         if ra is not None and dec is not None:
             rows.append([_round(ra), _round(dec), row.get("id") or "", q1_field_for(ra, dec)])
     return _points(["ra", "dec", "id", "field"], rows, prefix="galaxies/", id_column="id")
@@ -334,10 +327,10 @@ def _stars() -> dict[str, Any]:
     rows = []
     if path is not None:
         for row in _csv_rows(path):
-            ra, dec = _float(row.get("ra")), _float(row.get("dec"))
+            ra, dec = finite(row.get("ra")), finite(row.get("dec"))
             if ra is None or dec is None:
                 continue
-            rows.append([round(ra, 6), round(dec, 6), _round(_float(row.get("magnitude")), 3),
+            rows.append([round(ra, 6), round(dec, 6), _round(finite(row.get("magnitude")), 3),
                          star_flags(row)])
     payload = _points(["ra", "dec", "mag", "flags"], rows, prefix="stars/")
     payload["flag_bits"] = dict(STAR_FLAG_BITS)
@@ -355,18 +348,18 @@ def _psf_clusters() -> dict[str, Any]:
             for index, cluster in enumerate(clusters):
                 if not isinstance(cluster, Mapping):
                     continue
-                ra, dec = _float(cluster.get("ra")), _float(cluster.get("dec"))
+                ra, dec = finite(cluster.get("ra")), finite(cluster.get("dec"))
                 if ra is not None and dec is not None:
-                    fwhm = _float(cluster.get("fwhm_arcsec") or cluster.get("fwhm"))
+                    fwhm = finite(cluster.get("fwhm_arcsec") or cluster.get("fwhm"))
                     rows.append([_round(ra), _round(dec), fwhm, index + 1, f"cluster-{index + 1:03d}"])
     if not rows:
         source = "local"
         local = Path(Config.EUCLID_PSF_DIR) / "euclid_psf_VIS.fits"
         with contextlib.suppress(OSError), fits.open(local, memmap=False) as hdul:
             for index, hdu in enumerate(hdul[1:]):
-                ra, dec = _float(hdu.header.get("RA")), _float(hdu.header.get("DEC"))
+                ra, dec = finite(hdu.header.get("RA")), finite(hdu.header.get("DEC"))
                 if ra is not None and dec is not None:
-                    rows.append([_round(ra), _round(dec), _float(hdu.header.get("FWHM")),
+                    rows.append([_round(ra), _round(dec), finite(hdu.header.get("FWHM")),
                                  index + 1, f"cluster-{index + 1:03d}"])
     payload = _points(["ra", "dec", "fwhm_arcsec", "cluster", "id"], rows,
                       prefix="psf-clusters/", id_column="id")
