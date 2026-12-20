@@ -18,8 +18,8 @@ from typing import Any
 import numpy as np
 from flask import abort, jsonify, request
 
-from euclid_polish.eval.catalog_runner import current_eval_identity, eval_model_identity
-from euclid_polish.eval.ensemble_infer import load_eval_ensemble
+from euclid_polish.eval.model_identity import current_eval_identity
+from euclid_polish.eval.production_model import load_production_model
 from euclid_polish.image import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.web import fasrc_fetcher as _fasrc_fetcher
@@ -51,8 +51,8 @@ def register(app):
         cache — as a background job (``kind="sky-sync"``, one at a time: a
         running sync's id is returned with ``already_running``).
 
-        The held-out **test** split is the eval set and **validate** is what
-        the ensemble combiner fits on, so both are pulled by default; the
+        The held-out **test** split scores the models and **validate** is
+        what training validates on, so both are pulled by default; the
         large ``train`` split is opt-in (``include_train=1`` or
         ``subsets=test,validate,train``). ``kinds`` narrows the files (comma
         list of ``dirty,hr,clean,sources``; default all). Missing shards (a
@@ -81,7 +81,7 @@ def register(app):
     def api_sky_sr_status():
         """State of Synthetic › Records (local, cheap: headers only).
 
-        ``can_generate`` is true when dirty records and an active ensemble
+        ``can_generate`` is true when dirty records and the production model
         are present; ``sr`` counts SR cubes per split; ``splits`` has the
         per-split inventory (dirty/hr/clean TFRecords with record counts, the
         sources CSV) and the SR tier's ``state`` against the model an SR run
@@ -91,7 +91,7 @@ def register(app):
         subsets = sky_records.present_subsets(records_dir)
         ckpt = sky_records.checkpoint_present()
         inventory = sky_records.records_inventory(records_dir)
-        identity = _current_identity()
+        identity = current_eval_identity()
         splits = {}
         for subset, entry in inventory.items():
             lr = tfrecord_path(records_dir, f"dirty_{subset}")
@@ -113,23 +113,22 @@ def register(app):
     @app.route("/api/sky/generate-sr", methods=["POST"])
     def api_sky_generate_sr():
         """Run the production SR over the local dirty records (a job,
-        ``kind="sky-generate-sr"``): STARFULL members through the production
-        combiner (member mean when no current combiner loads).
+        ``kind="sky-generate-sr"``).
 
         ``subsets`` (comma list; default every split with dirty records)
         picks the splits; a split that already has SR cubes is skipped unless
         ``overwrite=1``, which first deletes that split's cubes. Each split
         records the model identity + input records in ``sr_<split>.json`` so
         the SR tier's staleness can be shown. Refuses (400) without records
-        or active members; a running SR job's id is returned with
+        or a production model; a running SR job's id is returned with
         ``already_running``."""
         records_dir = _sky_records_local_dir()
         present = sky_records.present_subsets(records_dir)
         if not present:
             return jsonify({"ok": False, "error": "no sky records — sync them first"}), 400
         if not sky_records.checkpoint_present():
-            return jsonify({"ok": False, "error": "no active ensemble members — train them in "
-                            "Models › Train or pull them in Models › Members"}), 400
+            return jsonify({"ok": False, "error": "no production model on disk — pull one and "
+                            "choose it in Models › Universal"}), 400
         raw = str(request.values.get("subsets", "") or "").strip()
         wanted = [s.strip() for s in raw.split(",") if s.strip()] if raw else list(present)
         unknown = [s for s in wanted if s not in sky_records.SUBSETS]
@@ -221,14 +220,6 @@ def _running_job(kind: str) -> str | None:
     return None
 
 
-def _current_identity() -> dict[str, Any] | None:
-    """The model an SR run would load now (members + production combiner)."""
-    try:
-        return current_eval_identity()
-    except Exception:  # noqa: BLE001 - no registry / unreadable combiner: unknown
-        return None
-
-
 def _sync_selection(values) -> tuple[list[str], list[str]]:
     raw = str(values.get("subsets", "") or "").strip()
     if raw:
@@ -311,11 +302,7 @@ def _job_generate_sr(cap, records_dir: str, subsets: list[str], overwrite: bool)
     def log(message: str) -> None:
         cap.write(message if message.endswith("\n") else message + "\n")
 
-    # The production gate over only the STARFULL members it reads (the plain
-    # mean of every STARFULL member, logged as a warning, when no current gate
-    # loads) — never the mixed-regime plain mean.
-    model = load_eval_ensemble(log=log)
-    identity = eval_model_identity(model)
+    model = load_production_model(log=log)
     os.makedirs(sky_records.sky_sr_dir(), exist_ok=True)
     generated: dict[str, int] = {}
     skipped: list[str] = []
@@ -336,8 +323,8 @@ def _job_generate_sr(cap, records_dir: str, subsets: list[str], overwrite: bool)
             log=log)
         for i, sr in enumerate(sr_set):
             np.save(sky_records.sr_path(subset, i), sr.data)
-        sky_records.write_sr_manifest(subset, identity, lr_path, count=len(sr_set),
+        sky_records.write_sr_manifest(subset, model.identity, lr_path, count=len(sr_set),
                                       model_label=model.label)
         generated[subset] = len(sr_set)
     return {"generated": generated, "skipped": skipped, "model": model.label,
-            "identity": identity}
+            "identity": model.identity}

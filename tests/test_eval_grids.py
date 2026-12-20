@@ -11,6 +11,7 @@ from euclid_polish.config import Config
 from euclid_polish.eval import synthetic_runner, transformation_summary
 from euclid_polish.eval.catalog_runner import MANIFEST_COLS, write_manifest_upsert
 from euclid_polish.eval.grids import METRICS_VERSION, lr_on_sr_grid
+from tests._production_fixtures import FakeProductionModel
 
 
 @pytest.mark.parametrize("shape", [(3, 5), (3, 5, 4)])
@@ -34,22 +35,10 @@ def test_lr_on_sr_grid_rejects_bad_arguments():
 
 
 class _Record:
+    pixel_scale_arcsec = 0.1
+
     def __init__(self, data):
         self.index, self.data = 0, data
-
-
-class _TruthModel:
-    """Returns the truth, as a single-model production run."""
-
-    member_labels = run_labels = ("00·psnr",)
-    n_members = 1
-    combiner_kind = None
-
-    def __init__(self, sr):
-        self.sr = sr
-
-    def member_arrays(self, _lr):
-        return self.sr[None]
 
 
 def test_a_flat_sky_gives_a_near_perfect_lr_baseline(tmp_path, monkeypatch):
@@ -64,7 +53,7 @@ def test_a_flat_sky_gives_a_near_perfect_lr_baseline(tmp_path, monkeypatch):
         0: [{"type": "lens", "x_pix": 64.0, "y_pix": 64.0, "flux_vis_e": 1.0}]})
 
     result = synthetic_runner.run_synthetic_eval(
-        str(tmp_path / "run"), n=1, model=_TruthModel(truth), records_dir=str(tmp_path),
+        str(tmp_path / "run"), n=1, model=FakeProductionModel(truth), records_dir=str(tmp_path),
         on_progress=lambda *a: None, log=lambda *a: None)
 
     (row,) = result["rows"]

@@ -13,18 +13,11 @@ import pytest
 from astropy.io import fits
 
 from euclid_polish.config import Config
+from euclid_polish.eval import cutout_reconstruction
 from euclid_polish.photometry import adu_per_s_to_electrons_factor
-from euclid_polish.web.helpers import jobs_impl
+from tests._production_fixtures import FakeProductionModel
 
 H = W = 8
-
-
-def _fake_sr(calls):
-    def fake_sr_from_model(model, lr_cube):
-        calls.append(lr_cube)
-        sr = np.ones((2 * H, 2 * W, lr_cube.shape[-1]), np.float32)
-        return lr_cube[..., 0], sr, None
-    return fake_sr_from_model
 
 
 def _fetch(header_cards):
@@ -37,19 +30,18 @@ def _fetch(header_cards):
     return fake_fetch
 
 
-def _run(out_dir):
-    return jobs_impl.reconstruct_cutout_at(
-        model=None, ra=1.0, dec=2.0, cutout_size_vis_pixels=H,
+def _run(out_dir, model):
+    return cutout_reconstruction.reconstruct_cutout_at(
+        model=model, ra=1.0, dec=2.0, cutout_size_vis_pixels=H,
         out_dir=str(out_dir), render=False, checkpoint_dir="ckpt-x")
 
 
 def test_a_downloaded_cutout_without_magzero_is_refused(tmp_path, monkeypatch):
-    calls: list = []
-    monkeypatch.setattr(jobs_impl, "fetch_cutout_at", _fetch({}))
-    monkeypatch.setattr(jobs_impl, "sr_from_model", _fake_sr(calls))
+    model = FakeProductionModel()
+    monkeypatch.setattr(cutout_reconstruction, "fetch_cutout_at", _fetch({}))
     with pytest.raises(ValueError, match="MAGZERO"):
-        _run(tmp_path / "obj")
-    assert calls == []                                   # the model never sees ADU/s
+        _run(tmp_path / "obj", model)
+    assert model.seen == []                                   # the model never sees ADU/s
 
 
 def test_a_cached_cutout_with_a_non_finite_magzero_is_refused(tmp_path, monkeypatch):
@@ -62,24 +54,22 @@ def test_a_cached_cutout_with_a_non_finite_magzero_is_refused(tmp_path, monkeypa
             os.path.join(out_dir, f"{band_name}.fits"))
         (out_dir / f"{band_name}.request.json").write_text(json.dumps(
             {"ra": 1.0, "dec": 2.0, "cutout_size_vis_pixels": H}))
-    calls: list = []
-    monkeypatch.setattr(jobs_impl, "fetch_cutout_at",
+    model = FakeProductionModel()
+    monkeypatch.setattr(cutout_reconstruction, "fetch_cutout_at",
                         lambda *a, **k: pytest.fail("cached band FITS should be reused"))
-    monkeypatch.setattr(jobs_impl, "sr_from_model", _fake_sr(calls))
     with pytest.raises(ValueError, match="no finite MAGZERO"):
-        _run(out_dir)
-    assert calls == []
+        _run(out_dir, model)
+    assert model.seen == []
 
 
 def test_the_header_magzero_sets_the_electron_scale(tmp_path, monkeypatch):
-    calls: list = []
-    monkeypatch.setattr(jobs_impl, "fetch_cutout_at", _fetch({"MAGZERO": 24.6}))
-    monkeypatch.setattr(jobs_impl, "sr_from_model", _fake_sr(calls))
-    res = _run(tmp_path / "obj")
+    model = FakeProductionModel()
+    monkeypatch.setattr(cutout_reconstruction, "fetch_cutout_at", _fetch({"MAGZERO": 24.6}))
+    res = _run(tmp_path / "obj", model)
     for band_name in Config.LR_INPUT_BAND_NAMES:
         factor = adu_per_s_to_electrons_factor(24.6, Config.get_band(band_name))
         assert factor > 1.0
         assert res["bands"][band_name]["magzero"] == pytest.approx(24.6)
         assert res["bands"][band_name]["adu_to_e"] == pytest.approx(factor)
-    np.testing.assert_allclose(calls[0][..., 0],
+    np.testing.assert_allclose(model.seen[0][..., 0],
                                adu_per_s_to_electrons_factor(24.6, Config.get_band("VIS")), rtol=1e-6)

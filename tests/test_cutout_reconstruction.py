@@ -7,6 +7,7 @@ from astropy.io import fits
 
 from euclid_polish.config import Config
 from euclid_polish.web.helpers import jobs_impl
+from tests._production_fixtures import FakeProductionModel
 
 BANDS = Config.LR_INPUT_BAND_NAMES
 SIZE = 16
@@ -14,7 +15,7 @@ SIZE = 16
 
 @pytest.fixture
 def archive(monkeypatch):
-    """Cutouts with an archive-like header, and a model that repeats the pixels."""
+    """Cutouts with an archive-like header."""
     def fetch(*, ra, dec, band_name, output_file, cutout_size_vis_pixels):
         header = fits.Header()
         header["EXTNAME"] = "VIS.SCI"
@@ -28,12 +29,12 @@ def archive(monkeypatch):
         return True, None
 
     monkeypatch.setattr(jobs_impl, "fetch_cutout_at", fetch)
-    monkeypatch.setattr(jobs_impl, "sr_from_model",
-                        lambda _model, lr: (lr[..., 0], lr.repeat(2, 0).repeat(2, 1) / 2, None))
 
 
 def _run(out_dir, **kwargs):
-    return jobs_impl.reconstruct_cutout_at(None, 150.0, 2.0, SIZE, str(out_dir), **kwargs)
+    """Reconstruct one position with a model that repeats the pixels."""
+    model = FakeProductionModel(lambda lr: lr.repeat(2, 0).repeat(2, 1) / 2)
+    return jobs_impl.reconstruct_cutout_at(model, 150.0, 2.0, SIZE, str(out_dir), **kwargs)
 
 
 def test_the_stack_and_the_sr_hold_every_band_on_the_same_sky(tmp_path, archive):

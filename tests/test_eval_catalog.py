@@ -18,18 +18,25 @@ import pytest
 from astropy.io import fits
 
 from euclid_polish.config import Config
-from euclid_polish.ensemble import ensemble_available
-from euclid_polish.eval import catalog_runner, galaxy_catalog, grouped_runner, lens_catalog, synthetic_runner
+from euclid_polish.eval import (
+    catalog_runner,
+    cutout_reconstruction,
+    galaxy_catalog,
+    grouped_runner,
+    lens_catalog,
+    synthetic_runner,
+)
 from euclid_polish.eval import catalog_runner as cr
-from euclid_polish.eval import synthetic_runner as sr
-from euclid_polish.eval.catalog_runner import can_reuse_eval_object, center_crop
+from euclid_polish.eval.catalog_runner import center_crop
 from euclid_polish.eval.eval_catalog import CatalogError, read_eval_catalog
 from euclid_polish.eval.grouped_runner import retire_stale_synthetic
+from euclid_polish.eval.model_identity import write_model_identity
 from euclid_polish.eval.progress import tqdm_progress
+from euclid_polish.eval.stamp_geometry import crop_stamp
 from euclid_polish.web import euclid_session
 from euclid_polish.web.app import create_app
 from euclid_polish.web.fasrc_pipeline import REGISTRY
-from euclid_polish.web.helpers import jobs_impl
+from tests._production_fixtures import FakeProductionModel
 
 
 @pytest.fixture(autouse=True)
@@ -237,18 +244,11 @@ class TestReconstructCutoutAt:
             fits.PrimaryHDU(data, header=hdr).writeto(output_file, overwrite=True)
             return True, None
 
-        def fake_sr_from_model(model, lr_cube):
-            # SR cube is 2× the LR grid, 4 bands — matches the real model shape.
-            sr = np.ones((2 * h, 2 * w, lr_cube.shape[-1]), dtype=np.float32)
-            return lr_cube[..., 0], sr, None
-
-        monkeypatch.setattr(jobs_impl, "fetch_cutout_at", fake_fetch)
-        # jobs_impl imports sr_from_model at module scope — patch it there.
-        monkeypatch.setattr(jobs_impl, "sr_from_model", fake_sr_from_model)
+        monkeypatch.setattr(cutout_reconstruction, "fetch_cutout_at", fake_fetch)
 
         out_dir = str(tmp_path / "obj")
-        res = jobs_impl.reconstruct_cutout_at(
-            model=None, ra=12.3, dec=-4.5, cutout_size_vis_pixels=h,
+        res = cutout_reconstruction.reconstruct_cutout_at(
+            model=FakeProductionModel(), ra=12.3, dec=-4.5, cutout_size_vis_pixels=h,
             out_dir=out_dir, render=False, checkpoint_dir="ckpt-x",
         )
 
@@ -289,18 +289,12 @@ class TestReconstructCutoutAt:
                 json.dump({"ra": 12.3, "dec": -4.5, "cutout_size_vis_pixels": h}, f)
 
         monkeypatch.setattr(
-            jobs_impl, "fetch_cutout_at",
+            cutout_reconstruction, "fetch_cutout_at",
             lambda *a, **k: pytest.fail("cached band FITS should be reused"))
 
-        def fake_sr_from_model(model, lr_cube):
-            sr = np.ones((2 * h, 2 * w, lr_cube.shape[-1]), dtype=np.float32)
-            return lr_cube[..., 0], sr, None
 
-        # jobs_impl imports sr_from_model at module scope — patch it there.
-        monkeypatch.setattr(jobs_impl, "sr_from_model", fake_sr_from_model)
-
-        res = jobs_impl.reconstruct_cutout_at(
-            model=None, ra=12.3, dec=-4.5, cutout_size_vis_pixels=h,
+        res = cutout_reconstruction.reconstruct_cutout_at(
+            model=FakeProductionModel(), ra=12.3, dec=-4.5, cutout_size_vis_pixels=h,
             out_dir=out_dir, render=False, checkpoint_dir="ckpt-x",
         )
 
@@ -308,49 +302,6 @@ class TestReconstructCutoutAt:
         assert os.path.isfile(res["sr_fits_path"])
 
 
-    def test_pruned_model_disagreement_covers_the_members_that_ran(self, tmp_path,
-                                                                   monkeypatch):
-        """A pruned production gate runs 2 of its 3 fitted members: the
-        std/PCA cubes are over those 2 and members.json records them, while
-        member_labels stays the gate's full fitted list (the identity)."""
-        h = w = 12
-
-        def fake_fetch(*, ra, dec, band_name, output_file, cutout_size_vis_pixels):
-            hdr = fits.Header()
-            hdr["MAGZERO"] = 30.0
-            fits.PrimaryHDU(np.ones((h, w), np.float32), header=hdr).writeto(
-                output_file, overwrite=True)
-            return True, None
-
-        members = np.stack([np.full((2 * h, 2 * w, 4), v, np.float32) for v in (1.0, 3.0)])
-
-        def fake_sr_from_model(model, lr_cube):
-            return lr_cube[..., 0], members.mean(axis=0), members
-
-        class _Pruned:
-            member_labels = ["a·psnr", "b·psnr", "c·psnr"]
-            run_labels = ["a·psnr", "c·psnr"]
-            n_members = 3
-            n_run = 2
-            combiner_kind = "spatial_gate"
-
-        monkeypatch.setattr(jobs_impl, "fetch_cutout_at", fake_fetch)
-        monkeypatch.setattr(jobs_impl, "sr_from_model", fake_sr_from_model)
-        out_dir = tmp_path / "obj"
-        jobs_impl.reconstruct_cutout_at(
-            model=_Pruned(), ra=1.0, dec=2.0, cutout_size_vis_pixels=h,
-            out_dir=str(out_dir), render=False, checkpoint_dir="ckpt-x")
-        recorded = json.loads((out_dir / "members.json").read_text())
-        assert recorded["member_labels"] == ["a·psnr", "b·psnr", "c·psnr"]
-        assert recorded["disagreement_members"] == ["a·psnr", "c·psnr"]
-        with fits.open(out_dir / "std.fits") as hdul:
-            np.testing.assert_allclose(np.asarray(hdul[0].data)[0], 1.0, rtol=1e-5)
-        assert (out_dir / "pca0.fits").is_file()
-
-
-# --------------------------------------------------------------------------- #
-# Routes
-# --------------------------------------------------------------------------- #
 
 @pytest.fixture
 def client():
@@ -453,7 +404,7 @@ class TestEvaluationRoutes:
         """When logged in, the step spawns a job that runs galaxy_catalog.build
         with the WebUI's session client and this step's own n_galaxies."""
 
-        sentinel = object()
+        sentinel = FakeProductionModel()
         monkeypatch.setattr(euclid_session, "catalog", lambda: sentinel)
         lenses = tmp_path / "lenses.csv"
         lenses.write_text("id,ra,dec,grade\nL1,10.0,-5.0,A\n")
@@ -577,34 +528,6 @@ class TestLensCatalogModule:
 
 
 class TestSyntheticCutouts:
-    def test_select_central_source_picks_closest_fitting(self):
-        srcs = [
-            {"type": "galaxy", "x_pix": 128.0, "y_pix": 128.0},  # center, fits
-            {"type": "galaxy", "x_pix": 130.0, "y_pix": 131.0},  # near center
-            {"type": "galaxy", "x_pix": 5.0,   "y_pix": 5.0},    # edge, rejected
-            {"type": "lens",   "x_pix": 128.0, "y_pix": 128.0},  # wrong type
-        ]
-        pick = sr.select_central_source(srcs, "galaxy", field=256, m=64)
-        assert pick is not None and pick["x_pix"] == 128.0
-
-    def test_select_central_source_can_prefer_bright_galaxy(self):
-        srcs = [
-            {"type": "galaxy", "x_pix": 128.0, "y_pix": 128.0,
-             "flux_vis_e": 50.0},
-            {"type": "galaxy", "x_pix": 160.0, "y_pix": 128.0,
-             "flux_vis_e": 5000.0},
-            {"type": "galaxy", "x_pix": 250.0, "y_pix": 128.0,
-             "flux_vis_e": 1e9},  # too close to edge for a 64px stamp
-        ]
-        pick = sr.select_central_source(
-            srcs, "galaxy", field=256, m=64, prefer_bright=True)
-        assert pick is not None
-        assert pick["flux_vis_e"] == 5000.0
-
-    def test_select_central_source_rejects_all_when_edge(self):
-        srcs = [{"type": "lens", "x_pix": 10.0, "y_pix": 10.0}]
-        assert sr.select_central_source(srcs, "lens", field=256, m=64) is None
-
     def test_grouped_reuses_existing_lens_outputs_without_model_load(
             self, tmp_path, monkeypatch):
         catalog = tmp_path / "lenses.csv"
@@ -622,15 +545,13 @@ class TestSyntheticCutouts:
             sr = np.full((4, 128, 128), 2.0, dtype=np.float32)
             fits.PrimaryHDU(stack).writeto(d / "original_stack.fits")
             fits.PrimaryHDU(sr).writeto(d / "SR.fits")
+            write_model_identity(str(d), FakeProductionModel().identity)
 
-        monkeypatch.setattr(grouped_runner, "load_eval_ensemble",
+        monkeypatch.setattr(grouped_runner, "load_production_model",
                             lambda *a, **k: pytest.fail("model should not load"))
         monkeypatch.setattr(catalog_runner, "eval_catalog_object",
                             lambda *a, **k: pytest.fail("lens should be reused"))
-        # 1-member reuse path: a single active label ⇒ no disagreement cubes
-        # demanded, so these SR-only objects are reused as-is.
-        monkeypatch.setattr(grouped_runner, "active_labels",
-                            lambda *a, **k: ["00·psnr"])
+        monkeypatch.setattr(grouped_runner, "current_eval_identity", lambda _base: FakeProductionModel().identity)
 
         logs = []
         res = grouped_runner.run_grouped_analysis(
@@ -652,12 +573,12 @@ class TestSyntheticCutouts:
 
     def test_crop_stamp_hr_and_lr(self):
         hr = np.arange(256 * 256, dtype=np.float32).reshape(256, 256)
-        stamp = sr.crop_stamp(hr, cx=128.0, cy=100.0, m=64)
+        stamp = crop_stamp(hr, cx=128.0, cy=100.0, m=64)
         assert stamp.shape == (64, 64)
         # center (cx,cy) maps to rows [cy-32:cy+32], cols [cx-32:cx+32]
         assert stamp[0, 0] == hr[68, 96]
         lr = np.arange(128 * 128, dtype=np.float32).reshape(128, 128)
-        lstamp = sr.crop_stamp(lr, cx=64.0, cy=50.0, m=32)
+        lstamp = crop_stamp(lr, cx=64.0, cy=50.0, m=32)
         assert lstamp.shape == (32, 32)
 
     def test_grouped_skips_synthetic_without_records(self, tmp_path, monkeypatch):
@@ -758,14 +679,13 @@ class TestCenterCropAndReuse:
             sd / "original_stack.fits")
         fits.PrimaryHDU(np.ones((4, 512, 512), np.float32)).writeto(
             sd / "SR.fits")
+        write_model_identity(str(sd), FakeProductionModel().identity)
 
-        monkeypatch.setattr(grouped_runner, "load_eval_ensemble",
+        monkeypatch.setattr(grouped_runner, "load_production_model",
                             lambda *a, **k: pytest.fail("model should not load"))
         monkeypatch.setattr(catalog_runner, "eval_catalog_object",
                             lambda *a, **k: pytest.fail("should not download"))
-        # 1-member reuse path: single active label → no movie cubes demanded.
-        monkeypatch.setattr(grouped_runner, "active_labels",
-                            lambda *a, **k: ["00·psnr"])
+        monkeypatch.setattr(grouped_runner, "current_eval_identity", lambda _base: FakeProductionModel().identity)
 
         out = tmp_path / "run"
         res = grouped_runner.run_grouped_analysis(
@@ -789,7 +709,7 @@ class TestCenterCropAndReuse:
         cb(3, 3, "done")         # closes the bar without raising
 
 def test_run_catalog_eval_accepts_preloaded_model(tmp_path, monkeypatch):
-    """When a model is passed in, load_eval_ensemble is NOT called and the
+    """When a model is passed in, load_production_model is NOT called and the
     supplied model object is threaded to eval_catalog_object."""
 
     # A catalog with one object that is NOT cached (forces needs_model path).
@@ -797,8 +717,8 @@ def test_run_catalog_eval_accepts_preloaded_model(tmp_path, monkeypatch):
     cat.write_text("id,ra,dec,grade\nobj1,10.0,-5.0,A\n")
 
     def _boom(*a, **k):
-        raise AssertionError("load_eval_ensemble must NOT be called when model= is supplied")
-    monkeypatch.setattr(catalog_runner, "load_eval_ensemble", _boom)
+        raise AssertionError("load_production_model must NOT be called when model= is supplied")
+    monkeypatch.setattr(catalog_runner, "load_production_model", _boom)
 
     seen = {}
 
@@ -811,7 +731,7 @@ def test_run_catalog_eval_accepts_preloaded_model(tmp_path, monkeypatch):
         return rec
     monkeypatch.setattr(catalog_runner, "eval_catalog_object", _fake_eval_object)
 
-    sentinel = object()
+    sentinel = FakeProductionModel()
     result = catalog_runner.run_catalog_eval(
         out_dir=str(tmp_path / "out"), catalog_path=str(cat), model=sentinel)
     assert seen["model"] is sentinel
@@ -819,11 +739,11 @@ def test_run_catalog_eval_accepts_preloaded_model(tmp_path, monkeypatch):
 
 
 def test_run_grouped_accepts_preloaded_model(tmp_path, monkeypatch):
-    """A supplied model= skips load_eval_ensemble and threads through to eval_catalog_object."""
+    """A supplied model= skips load_production_model and threads through to eval_catalog_object."""
 
     def _boom(*a, **k):
-        raise AssertionError("load_eval_ensemble must NOT be called when model= supplied")
-    monkeypatch.setattr(grouped_runner, "load_eval_ensemble", _boom)
+        raise AssertionError("load_production_model must NOT be called when model= supplied")
+    monkeypatch.setattr(grouped_runner, "load_production_model", _boom)
 
     seen = {}
 
@@ -852,11 +772,7 @@ def test_run_grouped_accepts_preloaded_model(tmp_path, monkeypatch):
     cat = tmp_path / "lenses.csv"
     cat.write_text("id,ra,dec,grade\nlensA,10.0,-5.0,A\n")
 
-    class _StubEnsemble:
-        n_members = 1
-        member_labels = ["00·psnr"]
-
-    sentinel = _StubEnsemble()
+    sentinel = FakeProductionModel()
     result = grouped_runner.run_grouped_analysis(
         str(tmp_path / "out"), 0, catalog_path=str(cat),
         include_synthetic=False, include_galaxies=False, model=sentinel,
@@ -907,36 +823,8 @@ def test_grouped_downloads_padded_size(monkeypatch, tmp_path):
         return {"ok": False, "error": "stub"}      # not produced → harmless drop
 
     monkeypatch.setattr(catalog_runner, "eval_catalog_object", fake_eval)
-    monkeypatch.setattr(grouped_runner, "load_eval_ensemble", lambda *a, **k: object())
+    monkeypatch.setattr(grouped_runner, "load_production_model", lambda *a, **k: object())
     grouped_runner.run_grouped_analysis(
         str(tmp_path / "out"), n=1, catalog_path=str(cat),
         include_synthetic=False, include_galaxies=False, log=lambda m: None)
     assert seen["cutout_size"] == grouped_runner.EVAL_LR_SIZE + grouped_runner.DOWNLOAD_PAD
-
-
-def test_can_reuse_requires_disagreement_cubes(tmp_path):
-    """An SR-only object is reusable by default, but must be re-run (not reused)
-    when the disagreement cubes are required (ensemble runs)."""
-
-    d = str(tmp_path)
-    for name in ("original_stack.fits", "SR.fits"):
-        with open(os.path.join(d, name), "wb") as f:
-            f.write(b"x")
-    assert can_reuse_eval_object(d) is True
-    assert can_reuse_eval_object(d, require_disagreement=True) is False
-    for name in ("std.fits", "pca0.fits"):
-        with open(os.path.join(d, name), "wb") as f:
-            f.write(b"x")
-    assert can_reuse_eval_object(d, require_disagreement=True) is True
-
-
-def test_ensemble_available_probe(tmp_path):
-    """Cheap availability probe: a member dir counts only with a checkpoint."""
-
-    base = tmp_path / "ensemble"
-    (base / "member_00").mkdir(parents=True)
-    assert ensemble_available(str(base)) is False           # dir but no checkpoint
-    with open(base / "member_00" / "ckpt.index", "wb") as f:
-        f.write(b"x")                                        # a *.index → checkpoint
-    assert ensemble_available(str(base)) is True
-    assert ensemble_available(str(tmp_path / "missing")) is False

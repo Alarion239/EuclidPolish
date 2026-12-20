@@ -3,7 +3,7 @@
 The poster renders the training populations (activated galaxy-population
 artifact + stellar prior, at their densities), carries the stars as the
 forward's separate star plane, and reconstructs a field with the production
-model (``load_eval_ensemble`` + ``sr_from_model``). Everything that would
+model (``load_production_model``). Everything that would
 touch TNG stamps, PSFs, the forward model or a network is faked.
 """
 
@@ -23,6 +23,7 @@ from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulatorConfig
 from euclid_polish.web import fasrc_config
 from euclid_polish.web.fasrc_pipeline import REGISTRY
+from tests._production_fixtures import FakeProductionModel
 from tests._star_fixtures import fixture_star_color_model
 
 GALAXY_DENSITY = 151.25
@@ -106,40 +107,23 @@ class _FakeForward:
         return SimpleNamespace(data=lr), SimpleNamespace(data=data)
 
 
-class _FakeEnsemble:
-    """The surface sr_from_model + eval_model_identity read (plain mean)."""
-
-    member_labels = ["170·psnr", "171·psnr"]
-    run_labels = ["170·psnr", "171·psnr"]
-    combiner_kind = None
-    n_members = n_run = 2
-    label = "member mean (2 STARFULL models)"
-
-    def member_arrays(self, lr):
-        up = np.repeat(np.repeat(np.asarray(lr, np.float32), 2, 0), 2, 1)
-        return np.stack([up, up + 1.0])
-
-    def combine(self, members, lr):
-        return members.mean(axis=0)
-
-
 @pytest.fixture
 def fakes(monkeypatch):
-    """Fake the simulator, forward, PSFs, galaxy prior and ensemble loader."""
+    """Fake the simulator, forward, PSFs, galaxy prior and model loader."""
     _FakeSky.instances.clear()
     _FakeForward.calls.clear()
     loads: list[tuple] = []
 
     def fake_load(base_dir=None, num_res_blocks=None, *, log=None, **_kw):
         loads.append((base_dir, num_res_blocks))
-        return _FakeEnsemble()
+        return FakeProductionModel()
 
     monkeypatch.setattr(poster, "SkySimulator", _FakeSky)
     monkeypatch.setattr(poster, "ObservationSimulator", _FakeForward)
     monkeypatch.setattr(poster, "load_all_band_psf_sets", lambda **_kw: {})
     monkeypatch.setattr(poster, "population_prior_from_payload",
                         lambda payload: ("prior", payload["fingerprint"]))
-    monkeypatch.setattr(poster, "load_eval_ensemble", fake_load)
+    monkeypatch.setattr(poster, "load_production_model", fake_load)
     return SimpleNamespace(loads=loads)
 
 
@@ -258,7 +242,7 @@ def test_field_forward_carries_the_star_plane_and_runs_the_production_model(fake
     scene = np.zeros((32, 32, 4), np.float32)
     stars = poster.star_plane(scene.shape, [dict(_STAR)])
 
-    dirty, sr, identity, label = poster.forward_and_reconstruct(
+    dirty, sr, model = poster.forward_and_reconstruct(
         scene, stars, 5, psf_dir="unused", ensemble_dir="/x/ensemble",
         num_res_blocks=8)
 
@@ -279,37 +263,13 @@ def test_field_forward_carries_the_star_plane_and_runs_the_production_model(fake
     assert fakes.loads == [("/x/ensemble", 8)]
     assert dirty.shape == (16, 16, 4) and dirty[10, 5, 0] > 0.0
     assert sr.shape == (32, 32, 4)
-    assert identity["member_labels"] == ["170·psnr", "171·psnr"]
-    assert identity["combiner_kind"] is None
-    assert label == _FakeEnsemble.label
+    assert model.label == FakeProductionModel.label
 
 
-def test_model_cards_are_ascii_and_name_combiner_and_members():
-    cards = {key: value for key, value, _ in poster.model_cards(
-        {"member_labels": ["170·psnr", "171·psnr", "195·psnr"],
-         "run_labels": ["170·psnr", "195·psnr"],
-         "combiner_kind": "spatial_gate", "combiner_fingerprint": "f" * 64},
-        "spatial gate over 2 of 3 STARFULL models")}
-    assert cards["COMBINER"] == "spatial_gate"
-    assert cards["MEMBERS"] == "170.psnr,171.psnr,195.psnr"
-    assert cards["RUNMEMB"] == "170.psnr,195.psnr"
-    assert (cards["NMEMBERS"], cards["NRUN"]) == (3, 2)
-    assert cards["COMBFP"] == "f" * 64
-    long_label = "spatial gate (convolutional, convex) over 18 of 26 STARFULL models"
-    labels = [f"{i}·psnr" for i in range(26)]
-    for identity in ({"member_labels": labels},
-                     {"member_labels": labels, "combiner_kind": "spatial_gate",
-                      "combiner_fingerprint": "0123456789abcdef" * 4}):
-        header = fits.Header()
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")       # no truncated-card warning
-            for key, value, comment in poster.model_cards(identity, long_label):
-                header[key] = (value, comment)
-            header.tostring()
-        assert header["MODEL"] == long_label
-        assert header["MEMBERS"].split(",")[-1] == "25.psnr"
-        assert header["COMBFP"] == identity.get("combiner_fingerprint", "")
-        assert header["COMBINER"] == identity.get("combiner_kind", "member_mean")
+def test_model_cards_are_ascii_and_name_the_checkpoint():
+    cards = dict(poster.model_cards("network 238·psnr", "ckpt-21:4101737:1795658438"))
+    assert cards == {"MODEL": "network 238.psnr", "MODELFP": "ckpt-21:4101737:1795658438"}
+    assert dict(poster.model_cards("x", None))["MODELFP"] == ""
 
 
 def test_field_main_writes_clean_dirty_sr_with_model_identity(fakes, monkeypatch,
@@ -339,9 +299,8 @@ def test_field_main_writes_clean_dirty_sr_with_model_identity(fakes, monkeypatch
         assert hdul[0].header["GALAXYDE"] == GALAXY_DENSITY
         sr = hdul["SR_VIS"].header
         assert "CKPT" not in sr
-        assert sr["COMBINER"] == "member_mean"
-        assert sr["MEMBERS"] == "170.psnr,171.psnr"
-        assert sr["NRUN"] == 2
+        assert sr["MODEL"] == "universal model 238 (production)"
+        assert sr["MODELFP"] == "ckpt-5:10:20"
     assert (tmp_path / "_poster" / poster.PNG_NAME).stat().st_size > 0
 
 

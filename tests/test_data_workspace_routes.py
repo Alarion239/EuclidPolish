@@ -34,6 +34,7 @@ from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import psfs as psfs_routes
 from euclid_polish.web.routes import tng as tng_routes
 from euclid_polish.web.routes import views as views_routes
+from tests._production_fixtures import FakeProductionModel
 
 OFFLINE = {"ok": False, "error": "FASRC not connected", "code": "fasrc_offline"}
 
@@ -89,8 +90,7 @@ def records(tmp_path, monkeypatch):
     for module in (views_routes, vd):
         monkeypatch.setattr(module, "_sky_records_local_dir", lambda: str(rdir))
     monkeypatch.setattr(Config, "VIS_DIR", str(tmp_path))
-    monkeypatch.setattr(views_routes, "_current_identity", lambda: {
-        "member_labels": ["01·psnr"], "combiner_kind": None, "combiner_fingerprint": None})
+    monkeypatch.setattr(views_routes, "current_eval_identity", lambda: FakeProductionModel().identity)
     return rdir
 
 
@@ -105,7 +105,7 @@ def test_sr_status_lists_every_split_and_answers_offline(client, records, offlin
     assert test["sr"]["state"] == "missing"
     assert body["splits"]["validate"]["present"] is False
     assert body["subsets"] == ["test"]
-    assert body["model"]["member_labels"] == ["01·psnr"]
+    assert body["model"]["member_labels"] == ["238·psnr"]
     assert body["sync_job"] is None and body["generate_job"] is None
 
 
@@ -191,9 +191,8 @@ def test_sky_sync_validation_and_offline_gate(client, records, monkeypatch):
 
 
 class _FakeModel:
-    label = "fake gate over 1 STARFULL models"
-    member_labels = ["01·psnr"]
-    combiner_kind = None
+    label = "fake network"
+    identity = FakeProductionModel().identity
 
     def __init__(self, calls):
         self.calls = calls
@@ -211,10 +210,8 @@ class _FakeModel:
 
 def test_generate_sr_job_writes_cubes_and_the_model_identity(client, records, monkeypatch):
     calls = []
-    monkeypatch.setattr(views_routes, "load_eval_ensemble", lambda log=None: _FakeModel(calls))
+    monkeypatch.setattr(views_routes, "load_production_model", lambda log=None: _FakeModel(calls))
     monkeypatch.setattr(views_routes.sky_records, "checkpoint_present", lambda *_a: True)
-    monkeypatch.setattr(views_routes, "eval_model_identity", lambda model: {
-        "member_labels": ["01·psnr"], "combiner_kind": None, "combiner_fingerprint": None})
     body = client.post("/api/sky/generate-sr").get_json()
     assert body["subsets"] == ["test"] and body["overwrite"] is False
     job = _wait(body["job_id"])

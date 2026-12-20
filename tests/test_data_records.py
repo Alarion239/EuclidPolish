@@ -200,8 +200,7 @@ def test_sources_missing_file_is_empty_not_an_error(tmp_path):
 # SR identity + staleness
 # ---------------------------------------------------------------------------
 
-IDENTITY = {"member_labels": ["01·psnr", "02·psnr"], "combiner_kind": "spatial_gate",
-            "combiner_fingerprint": "abc"}
+IDENTITY = {"member_labels": ["238·psnr"], "combiner_kind": "universal", "combiner_fingerprint": "abc"}
 
 
 @pytest.fixture
@@ -221,15 +220,15 @@ def test_sr_state_current_stale_missing_partial(tmp_path, sr_dir):
     assert sky_records.sr_state("test", IDENTITY, records)["state"] == "missing"
 
     _make_sr("test", 2)
-    sky_records.write_sr_manifest("test", IDENTITY, records, count=2, model_label="gate")
+    sky_records.write_sr_manifest("test", IDENTITY, records, count=2, model_label="model 238")
     state = sky_records.sr_state("test", IDENTITY, records)
     assert state["state"] == "current" and state["count"] == 2 and state["records_count"] == 2
-    assert state["manifest"]["model_label"] == "gate"
+    assert state["manifest"]["model_label"] == "model 238"
 
-    newer = {**IDENTITY, "member_labels": ["01·psnr", "03·psnr"]}
+    newer = {**IDENTITY, "member_labels": ["279·psnr"]}
     stale = sky_records.sr_state("test", newer, records)
     assert stale["state"] == "stale"
-    assert any("members" in r for r in stale["reasons"])
+    assert stale["reasons"] == ["production changed (universal model 238 → universal model 279)"]
 
     time.sleep(0.01)
     _write(tmp_path, "dirty_test", 2, size=4, seed=1)          # regenerated records (same size)

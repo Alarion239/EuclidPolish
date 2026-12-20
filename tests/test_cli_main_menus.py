@@ -3,8 +3,7 @@
 Each test scripts the questionary / ``input()`` answers of one menu action and
 fakes every archive, model and subprocess call, so the flows run offline and
 fast. They pin the on-disk layouts the CLI reads (per-band cutout dirs, the v2
-records), the production-model path (ensemble + production combiner, never
-the retired single checkpoint) and the forward step's record contract
+records), the production model and the forward step's record contract
 (``clean_`` untouched, ``hr_`` + ``dirty_`` written with the recorded stars).
 """
 
@@ -15,12 +14,14 @@ import importlib
 import os
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from astropy.io import fits
 
 import euclid_polish.cli.main as cli_main
+from euclid_polish import ensemble_registry
 from euclid_polish.catalog import CatalogObject
 from euclid_polish.cli.main import InteractiveCLI
 from euclid_polish.config import Config
@@ -29,6 +30,7 @@ from euclid_polish.image.tfio import open_writer, read_images, tfrecord_path
 from euclid_polish.psf import PSF
 from euclid_polish.sky.generation.source_catalog import SourceCatalogWriter, read_sources
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulatorConfig
+from tests._production_fixtures import FakeProductionModel
 
 BANDS = Config.LR_INPUT_BAND_NAMES
 HR_SCALE = Config.DEFAULT_PIXEL_SCALE
@@ -103,27 +105,6 @@ def _write_cutout(path, value=1.0):
     fits.PrimaryHDU(data).writeto(path, overwrite=True)
 
 
-class _FakeEnsemble:
-    """Production-model double: ``member_arrays`` gives two members and
-    ``combine`` (the production gate) a result distinct from their mean."""
-
-    def __init__(self, sr_value=5.0):
-        self.sr_value = float(sr_value)
-        self.label = "spatial gate over 2 STARFULL models"
-        self.n_members = self.n_run = 2
-        self.member_labels = self.run_labels = ["00·psnr", "01·psnr"]
-        self.combine_calls = 0
-
-    def member_arrays(self, lr):
-        h, w = np.asarray(lr).shape[:2]
-        return np.stack([np.zeros((2 * h, 2 * w, 4), np.float32),
-                         np.full((2 * h, 2 * w, 4), 100.0, np.float32)])
-
-    def combine(self, members, lr):
-        self.combine_calls += 1
-        return np.full(members.shape[1:], self.sr_value, np.float32)
-
-
 @pytest.fixture
 def records(tmp_path, monkeypatch):
     """Point the v2 records at tmp (and the retired v1 dir at an empty one)."""
@@ -144,18 +125,16 @@ def no_single_model(monkeypatch):
 
 
 @pytest.fixture
-def fake_ensemble(monkeypatch, tmp_path):
-    model = _FakeEnsemble()
-    calls = []
+def production(monkeypatch, tmp_path):
+    """The production model of the menus, whose SR is 5 e⁻ everywhere, and the folders it was loaded from."""
+    model, loads = FakeProductionModel(5.0), []
 
-    def _load(base_dir=None, num_res_blocks=None, *, log=None, combiner_dir=None):
-        calls.append(base_dir)
+    def _load(base_dir=None, num_res_blocks=None, *, log=None):
+        loads.append(base_dir)
         return model
-    monkeypatch.setattr(cli_main, "load_eval_ensemble", _load, raising=False)
-    monkeypatch.setattr(cli_main, "default_ensemble_dir",
-                        lambda: str(tmp_path / "ensemble"), raising=False)
-    model.load_calls = calls
-    return model
+    monkeypatch.setattr(cli_main, "load_production_model", _load)
+    monkeypatch.setattr(cli_main, "default_ensemble_dir", lambda: str(tmp_path / "ensemble"))
+    return SimpleNamespace(model=model, loads=loads)
 
 
 # ---------------------------------------------------------------------------
@@ -417,7 +396,7 @@ def test_generate_records_each_fields_stars(records, tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Training menu: the production ensemble, never the retired checkpoint
+# Training menu
 # ---------------------------------------------------------------------------
 
 def test_cli_module_has_no_single_model_entry_points():
@@ -430,7 +409,7 @@ def _touch_records(records, *names):
         open(tfrecord_path(str(records), name), "wb").close()
 
 
-def test_train_summary_lists_every_output_band(records, monkeypatch, capsys, fake_ensemble):
+def test_train_summary_lists_every_output_band(records, monkeypatch, capsys, production):
     _touch_records(records, "dirty_train", "hr_train", "clean_train")
     Script(monkeypatch, confirms=[False])
     InteractiveCLI()._train_model()
@@ -438,8 +417,8 @@ def test_train_summary_lists_every_output_band(records, monkeypatch, capsys, fak
     assert "Output channels: 4 (VIS, Y_E, J_E, H_E)" in out
 
 
-def test_train_adds_an_ensemble_member_via_train_ensemble(
-        records, tmp_path, monkeypatch, capsys, no_single_model, fake_ensemble):
+def test_train_adds_a_model_via_train_ensemble(
+        records, tmp_path, monkeypatch, capsys, no_single_model, production):
     _touch_records(records, "dirty_train", "hr_train", "clean_train")
     monkeypatch.setattr(cli_main, "next_member_names",
                         lambda base, k: ["member_07"], raising=False)
@@ -479,7 +458,7 @@ def test_train_adds_an_ensemble_member_via_train_ensemble(
 
 
 def test_train_reports_a_failed_member_run(records, monkeypatch, capsys,
-                                           no_single_model, fake_ensemble):
+                                           no_single_model, production):
     _touch_records(records, "dirty_train", "hr_train", "clean_train")
     monkeypatch.setattr(cli_main, "next_member_names",
                         lambda base, k: ["member_07"], raising=False)
@@ -493,9 +472,8 @@ def test_train_reports_a_failed_member_run(records, monkeypatch, capsys,
 
 
 def test_evaluate_scores_production_sr_on_the_starfull_target(
-        records, monkeypatch, capsys, no_single_model, fake_ensemble):
-    """PSNR of the production SR (the gate's ``combine``, 5 e⁻ everywhere)
-    against ``hr_`` (6 and 7 e⁻), averaged over fields; ``clean_`` is unused."""
+        records, monkeypatch, capsys, no_single_model, production):
+    """PSNR of the production SR (5 e⁻ everywhere) against ``hr_`` (6 and 7 e⁻), averaged over fields; ``clean_`` is unused."""
     monkeypatch.setattr(Config, "TARGET_PSF_FWHM_ARCSEC", 0.0)
     _write_records(records, "dirty_test", [_lr(0), _lr(1)])
     _write_records(records, "hr_test", [_hr(0, value=6.0), _hr(1, value=7.0)])
@@ -505,7 +483,7 @@ def test_evaluate_scores_production_sr_on_the_starfull_target(
     InteractiveCLI()._evaluate_model()
 
     out = capsys.readouterr().out
-    assert fake_ensemble.load_calls and fake_ensemble.combine_calls == 2
+    assert production.loads and len(production.model.seen) == 2
     peak, knee = float(Config.PSNR_PEAK_E), float(Config.STRETCH_SCALE_E)
     peak_str = float(Config.PSNR_PEAK_STRETCHED)
     raw = np.mean([10 * np.log10(peak ** 2 / (v - 5.0) ** 2) for v in (6.0, 7.0)])
@@ -518,7 +496,7 @@ def test_evaluate_scores_production_sr_on_the_starfull_target(
 
 
 def test_reconstruct_from_records_v2_with_production_model(
-        records, monkeypatch, no_single_model, fake_ensemble):
+        records, monkeypatch, no_single_model, production):
     monkeypatch.setattr(Config, "TARGET_PSF_FWHM_ARCSEC", 0.0)
     _write_records(records, "dirty_validate", [_lr(0)])
     _write_records(records, "hr_validate", [_hr(0, value=3.0)])
@@ -532,13 +510,13 @@ def test_reconstruct_from_records_v2_with_production_model(
 
     InteractiveCLI()._reconstruct_image()
 
-    assert rendered["model"] is fake_ensemble
+    assert rendered["model"] is production.model
     assert [img.index for img in rendered["lr"]] == [0]
     assert float(rendered["hr"][0].data.mean()) == pytest.approx(3.0)
 
 
 def test_reconstruct_file_uses_the_production_sr(
-        tmp_path, monkeypatch, no_single_model, fake_ensemble):
+        tmp_path, monkeypatch, no_single_model, production):
     lr_path = tmp_path / "lr.npy"
     np.save(lr_path, np.ones((4, 4, 4), np.float32))
     monkeypatch.setattr(Config, "VIS_RECONSTRUCTION_DIR", str(tmp_path / "recon"))
@@ -550,12 +528,12 @@ def test_reconstruct_file_uses_the_production_sr(
     InteractiveCLI()._reconstruct_image()
 
     assert plotted["sr"].shape == (8, 8, 4)
-    assert float(plotted["sr"].mean()) == pytest.approx(fake_ensemble.sr_value)
+    assert float(plotted["sr"].mean()) == pytest.approx(5.0)
     assert plotted["output_path"].startswith(str(tmp_path / "recon"))
 
 
-def test_fetch_and_superresolve_uses_production_ensemble(
-        tmp_path, monkeypatch, no_single_model, fake_ensemble):
+def test_fetch_and_superresolve_uses_the_production_model(
+        tmp_path, monkeypatch, no_single_model, production):
     fetched = {}
     monkeypatch.setattr(cli_main, "fetch_and_superresolve",
                         lambda **k: fetched.update(k) or ("SR.fits", "SR.png"))
@@ -563,8 +541,8 @@ def test_fetch_and_superresolve_uses_production_ensemble(
 
     InteractiveCLI()._fetch_and_superresolve()
 
-    assert fake_ensemble.load_calls == [str(tmp_path / "ens")]
-    assert fetched["model"] is fake_ensemble
+    assert production.loads == [str(tmp_path / "ens")]
+    assert fetched["model"] is production.model
 
 
 def _member(ensemble_dir, name, step):
@@ -577,19 +555,23 @@ def _member(ensemble_dir, name, step):
     return d
 
 
-def test_inspect_lists_each_active_member(tmp_path, monkeypatch, capsys, fake_ensemble):
+def test_inspect_lists_every_model_of_the_registry(tmp_path, monkeypatch, capsys, production):
     ens = tmp_path / "ensemble"
     _member(ens, "member_02", 5)
     _member(ens, "member_10", 7)
+    ensemble_registry.add_universal_entry(str(ens), "member_238")
+    (_member(ens, "member_238", 9) / "origin.json").write_text(
+        '{"asinh_knees": [1, 100], "learned_output_knee": {"init": 0.1}}')
     Script(monkeypatch)
     InteractiveCLI()._inspect_checkpoints()
     out = capsys.readouterr().out
     assert "member_02: 1 checkpoint(s), latest ckpt-5" in out
     assert "member_10: 1 checkpoint(s), latest ckpt-7" in out
-    assert "Total: 2 member(s)" in out
+    assert "member_238: 1 checkpoint(s), latest ckpt-9" in out
+    assert "Total: 3 model(s)" in out
 
 
-def test_plot_training_log_defaults_to_the_newest_member(tmp_path, monkeypatch, fake_ensemble):
+def test_plot_training_log_defaults_to_the_newest_member(tmp_path, monkeypatch, production):
     ens = tmp_path / "ensemble"
     _member(ens, "member_99", 5)
     newest = _member(ens, "member_100", 7)          # sorts before member_99 by name

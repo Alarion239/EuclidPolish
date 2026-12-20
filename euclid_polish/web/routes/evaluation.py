@@ -25,6 +25,7 @@ import json
 import math
 import os
 import re
+from collections.abc import Mapping
 from typing import Any
 
 from astropy.io import fits
@@ -39,6 +40,7 @@ from euclid_polish.eval import (
     power_spectrum,
     transformation_summary,
 )
+from euclid_polish.eval.model_identity import current_eval_identity, object_model_state, read_model_identity
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.sky.observation.q1_fields import q1_field_for
 from euclid_polish.web import errors, euclid_session, fasrc_config
@@ -92,7 +94,7 @@ def _is_ok(row: dict[str, Any]) -> bool:
     return str(row.get("ok", "")).strip().lower() == "true"
 
 
-def _identity_payload(identity: dict[str, Any]) -> dict[str, Any]:
+def _identity_payload(identity: Mapping[str, Any]) -> dict[str, Any]:
     labels = list(identity.get("member_labels") or [])
     return {"n_members": len(labels), "member_labels": labels,
             "combiner_kind": identity.get("combiner_kind"),
@@ -100,7 +102,7 @@ def _identity_payload(identity: dict[str, Any]) -> dict[str, Any]:
 
 
 def _enrich_row(row: dict[str, Any], run_dir: str,
-                identity: dict[str, Any]) -> dict[str, Any]:
+                identity: Mapping[str, Any] | None) -> dict[str, Any]:
     """A manifest row + ``kind``, ``field``, the SR's model ``state`` against
     ``identity`` (``current|stale|unknown``, ``null`` for a failed object),
     ``state_reason``, the recorded model (``n_members``, ``combiner_kind``),
@@ -116,7 +118,7 @@ def _enrich_row(row: dict[str, Any], run_dir: str,
     if not (_is_ok(row) and sub and _SAFE_OBJECT.fullmatch(sub)):
         return out
     obj_dir = os.path.join(run_dir, sub)
-    state = catalog_runner.object_model_state(obj_dir, identity)
+    state = object_model_state(obj_dir, identity)
     out.update({"state": state["state"], "state_reason": state["reason"],
                 "n_members": state["n_members"], "combiner_kind": state["combiner_kind"],
                 "tiers": [tier for tier, name in _DOWNLOADS.items()
@@ -130,7 +132,7 @@ def _run_summary(run_dir: str, run_name: str) -> dict[str, Any]:
     """Summary for one resolved evaluation run directory: every manifest row
     enriched (:func:`_enrich_row`), the model an evaluation would load now
     (``current``), state ``counts`` and per-grade ``groups`` of the ok rows."""
-    identity = catalog_runner.current_eval_identity()
+    identity = current_eval_identity()
     rows = [_enrich_row(r, run_dir, identity) for r in _read_manifest(run_dir)]
     ok_rows = [r for r in rows if _is_ok(r)]
     counts = {"current": 0, "stale": 0, "unknown": 0}
@@ -148,7 +150,7 @@ def _run_summary(run_dir: str, run_name: str) -> dict[str, Any]:
         "n": len(rows),
         "n_ok": len(ok_rows),
         "mtime": os.path.getmtime(mani) if os.path.isfile(mani) else 0,
-        "current": _identity_payload(identity),
+        "current": _identity_payload(identity or {}),
         "counts": counts,
         "groups": groups,
         "columns": list(catalog_runner.MANIFEST_COLS),
@@ -195,7 +197,7 @@ def _object_card(run_dir: str, sub: str) -> dict[str, Any]:
     row = next((r for r in rows if str(r.get("out_subdir") or r.get("id")) == sub), None)
     if row is None and not os.path.isdir(obj_dir):
         abort(404, description=f"unknown evaluation object {sub!r}")
-    identity = catalog_runner.current_eval_identity()
+    identity = current_eval_identity()
     enriched = _enrich_row(row or {"id": sub, "out_subdir": sub, "ok": "True"},
                            run_dir, identity)
     files = []
@@ -217,8 +219,8 @@ def _object_card(run_dir: str, sub: str) -> dict[str, Any]:
         "id": str((row or {}).get("id") or sub),
         "out_subdir": sub,
         "row": row,
-        "members": catalog_runner.read_model_identity(obj_dir),
-        "current": _identity_payload(identity),
+        "members": read_model_identity(obj_dir),
+        "current": _identity_payload(identity or {}),
         "disagreement": disagreement,
         "files": files,
         "provenance": _provenance(obj_dir),
@@ -353,8 +355,6 @@ def register(app):
         out_dir = Config.EVAL_RESULTS_DIR
 
         def _run(cap):
-            cap.write("model: STARFULL members through the production combiner "
-                      "(member mean when no current combiner loads)\n")
             return grouped_runner.run_grouped_analysis(
                 out_dir=out_dir, n=n, include_synthetic=include_synth,
                 include_galaxies=True,           # real galaxies always included (fixed control)

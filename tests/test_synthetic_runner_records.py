@@ -8,12 +8,12 @@ import pytest
 
 from euclid_polish.config import Config
 from euclid_polish.eval import synthetic_runner as sr
+from euclid_polish.image import Image
 
 
-class _Img:
-    def __init__(self, index, data):
-        self.index = index
-        self.data = data
+def _image(index, side):
+    return Image(data=np.zeros((side, side, 4), np.float32), pixel_scale_arcsec=0.1,
+                 band_names=Config.LR_INPUT_BAND_NAMES, is_clean=False, index=index)
 
 
 @pytest.fixture
@@ -49,11 +49,11 @@ def test_no_matching_fields_names_the_split_it_read(tmp_path, monkeypatch):
 
     def fake_read(path, num_images=0):
         if "dirty" in str(path):
-            return [_Img(0, np.zeros((64, 64, 4), np.float32))]
-        return [_Img(1, np.zeros((128, 128, 4), np.float32))]   # no LR/HR index in common
+            return [_image(0, 64)]
+        return [_image(1, 128)]   # no LR/HR index in common
 
     monkeypatch.setattr(sr, "read_images", fake_read)
-    monkeypatch.setattr(sr, "read_sources", lambda path: {0: [], 1: []})
+    monkeypatch.setattr(sr, "read_sources", lambda path: {0: [{"type": "lens"}], 1: [{"type": "lens"}]})
     logs: list[str] = []
     res = sr.run_synthetic_eval(str(tmp_path / "out"), n=1, records_dir=str(tmp_path),
                                 on_progress=lambda *a: None, log=logs.append)

@@ -1,8 +1,7 @@
 """scripts/infer_euclid_cutout.py reconstructs through the production model.
 
-By default the script loads ``load_eval_ensemble`` and writes a 4-band SR cube
-whose header names the combiner and members; ``--model`` runs one model folder
-and ``--files`` reads local cutouts. The archive download is faked.
+By default the script writes the 4-band SR cube of the production model, which the
+header names; ``--model`` runs one model folder and ``--files`` reads local cutouts. The archive download is faked.
 """
 
 from __future__ import annotations
@@ -14,23 +13,13 @@ from astropy.io import fits
 import scripts.infer_euclid_cutout as infer
 from euclid_polish.config import Config
 from euclid_polish.image import Image, Role
+from tests._production_fixtures import FakeProductionModel
 
 SIDE = 8
 
 
-class _FakeEnsemble:
-    member_labels = ["170·psnr", "171·psnr", "195·psnr"]
-    run_labels = ["170·psnr", "195·psnr"]
-    combiner_kind = "spatial_gate"
-    n_members, n_run = 3, 2
-    label = "spatial gate (convolutional, convex) over 2 of 3 STARFULL models"
-
-    def member_arrays(self, lr):
-        up = np.repeat(np.repeat(np.asarray(lr, np.float32), 2, 0), 2, 1)
-        return np.stack([up, 3.0 * up])
-
-    def combine(self, members, lr):
-        return members.mean(axis=0)
+def _twice(lr):
+    return 2.0 * np.repeat(np.repeat(lr, 2, 0), 2, 1)
 
 
 def _fake_fetch(*, ra, dec, band_name, output_file, cutout_size_vis_pixels):
@@ -48,14 +37,14 @@ def loads(monkeypatch):
 
     def fake_load(base_dir=None, num_res_blocks=None, *, log=None, **_kw):
         calls.append((base_dir, num_res_blocks))
-        return _FakeEnsemble()
+        return FakeProductionModel(_twice)
 
     monkeypatch.setattr(infer, "fetch_cutout_at", _fake_fetch)
-    monkeypatch.setattr(infer, "load_eval_ensemble", fake_load)
+    monkeypatch.setattr(infer, "load_production_model", fake_load)
     return calls
 
 
-def test_reconstructs_with_the_production_ensemble(loads, tmp_path):
+def test_reconstructs_with_the_production_model(loads, tmp_path):
     rc = infer.main(["--ra", "150.1", "--dec", "2.2", "--vis-pixels", str(SIDE),
                      "--ensemble-dir", "/x/ensemble", "--out-dir", str(tmp_path)])
 
@@ -63,17 +52,13 @@ def test_reconstructs_with_the_production_ensemble(loads, tmp_path):
     assert loads == [("/x/ensemble", Config.DEFAULT_NUM_RES_BLOCKS)]
     with fits.open(tmp_path / "SR.fits") as hdul:
         sr, header = hdul[0].data, hdul[0].header
-    # A 4-band cube, one plane per band (band 0 = VIS), at 2× the LR side;
-    # the production combine of the two members that ran (mean of x and 3x).
+    # A 4-band cube, one plane per band (band 0 = VIS), at 2× the LR side.
     assert sr.shape == (len(Config.LR_INPUT_BAND_NAMES), 2 * SIDE, 2 * SIDE)
     with fits.open(tmp_path / "original_stack.fits") as hdul:
         stack = hdul[0].data
     assert np.allclose(sr[:, ::2, ::2], 2.0 * stack)
     assert header["BANDS"] == ",".join(Config.LR_INPUT_BAND_NAMES)
-    assert header["COMBINER"] == "spatial_gate"
-    assert header["MEMBERS"] == "170.psnr,171.psnr,195.psnr"
-    assert header["RUNMEMB"] == "170.psnr,195.psnr"
-    assert header["MODEL"].startswith("spatial gate")
+    assert header["MODEL"] == "universal model 238 (production)"
 
 
 def test_default_ensemble_location_and_no_checkpoint_flag(loads, tmp_path):
@@ -82,13 +67,6 @@ def test_default_ensemble_location_and_no_checkpoint_flag(loads, tmp_path):
     assert loads == [(None, Config.DEFAULT_NUM_RES_BLOCKS)]   # registry default
     with pytest.raises(SystemExit):
         infer.parse_args(["--ra", "1", "--dec", "2", "--ckpt-dir", "ckpt/wdsr"])
-
-
-def test_plain_mean_fallback_is_recorded(loads, tmp_path, monkeypatch):
-    monkeypatch.setattr(_FakeEnsemble, "combiner_kind", None)
-    assert infer.main(["--ra", "1", "--dec", "2", "--vis-pixels", str(SIDE),
-                       "--out-dir", str(tmp_path)]) == 0
-    assert fits.getheader(tmp_path / "SR.fits")["COMBINER"] == "member_mean"
 
 
 def _write_cutouts(folder, bands=Config.LR_INPUT_BAND_NAMES, blank=False):
@@ -122,14 +100,14 @@ def test_files_replace_the_download(loads, tmp_path, monkeypatch):
     assert header["CRPIX1"] == 7.5 and header["PC2_2"] == pytest.approx(2.777777777778e-05 / 2)
 
 
-def test_one_model_folder_replaces_the_ensemble(tmp_path, monkeypatch):
+def test_one_model_folder_replaces_the_production_model(tmp_path, monkeypatch):
     class _Model:
         def __call__(self, image):
             assert image.role is Role.REAL and image.band_names == ("VIS",)
             return Image(data=np.ones((2 * SIDE, 2 * SIDE, 1), np.float32), pixel_scale_arcsec=0.05,
                          band_names=("VIS",), is_clean=True, role=Role.SR)
 
-    monkeypatch.setattr(infer, "load_eval_ensemble", lambda *a, **k: pytest.fail("must not load"))
+    monkeypatch.setattr(infer, "load_production_model", lambda *a, **k: pytest.fail("must not load"))
     monkeypatch.setattr(infer, "load_model", lambda path: _Model() if path == "runs/mine" else None)
     out = tmp_path / "out"
     assert infer.main(["--model", "runs/mine", "--files", *_write_cutouts(tmp_path, ("VIS",)),
@@ -152,7 +130,7 @@ def test_bad_arguments_are_explained(argv, message, capsys):
     assert message in capsys.readouterr().err
 
 
-def test_missing_band_for_the_ensemble_is_an_error(loads, tmp_path, capsys):
+def test_missing_band_for_the_production_model_is_an_error(loads, tmp_path, capsys):
     argv = ["--files", *_write_cutouts(tmp_path, ("VIS",)), "--out-dir", str(tmp_path / "out")]
     assert infer.main(argv) == 1
     assert "no file for band Y_E, J_E, H_E" in capsys.readouterr().out

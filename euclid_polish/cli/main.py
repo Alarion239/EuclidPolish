@@ -51,8 +51,9 @@ from euclid_polish.ensemble_registry import (
     active_member_dirs,
     default_ensemble_dir,
     next_member_names,
+    universal_member_dirs,
 )
-from euclid_polish.eval.ensemble_infer import load_eval_ensemble, sr_from_model
+from euclid_polish.eval.production_model import load_production_model
 from euclid_polish.eval.subsets import eval_subset
 from euclid_polish.forward import observation_config
 from euclid_polish.image import Image
@@ -96,8 +97,7 @@ from euclid_polish.visualization.methods import (
 )
 from euclid_polish.visualization.reconstruction import plot_reconstruction
 
-#: ``scripts/train_ensemble.py`` — the entry point every ensemble member is
-#: trained through (the WebUI's FASRC step runs the same script).
+#: The script that trains every model. The console runs the same one on FASRC.
 _TRAIN_ENSEMBLE_SCRIPT = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
     "scripts", "train_ensemble.py",
@@ -142,13 +142,12 @@ def _forward_with_recorded_stars(forward, sky_starless: Image, stars, rng) -> tu
 
 
 def _say(message: str) -> None:
-    """Print a model-loading note (production gate, member-mean fallback)."""
+    """Print a line of the model loader."""
     print(f"  {message.rstrip()}")
 
 
 def _blurred_target(image: Image) -> Image:
-    """``image`` blurred to the training target PSF — the HR reference the
-    members are supervised and scored against."""
+    """``image`` at the resolution of the training target, the truth that models are scored against."""
     return dataclasses.replace(
         image,
         data=blur_target_array(
@@ -157,6 +156,12 @@ def _blurred_target(image: Image) -> Image:
             pixel_scale_arcsec=image.pixel_scale_arcsec,
         ),
     )
+
+
+def _model_dirs(base_dir: str) -> list[str]:
+    """The folders of all models that the registry of ``base_dir`` lists and the disk holds."""
+    listed = {*active_member_dirs(base_dir), *universal_member_dirs(base_dir)}
+    return sorted((d for d in listed if os.path.isdir(d)), key=_member_number)
 
 
 def _member_number(member_dir: str) -> int:
@@ -186,7 +191,7 @@ class InteractiveCLI:
         },
         "training": {
             "name": "Model Training",
-            "description": "Train ensemble members, run the production model",
+            "description": "Train models, run the production model",
             "icon": "🧠",
         },
         "visualization": {
@@ -1209,17 +1214,17 @@ class InteractiveCLI:
             traceback.print_exc()
 
     def _training_menu(self):
-        """Model training menu: ensemble members and the production model."""
+        """Model training menu."""
         while True:
             choice = select(
                 "🧠 Model Training - Select an action:",
                 choices=[
-                    {"name": "🏋️  Train a new ensemble member (WDSR)", "value": "train"},
+                    {"name": "🏋️  Train a new model (WDSR)", "value": "train"},
                     {"name": "📈 Evaluate the production model", "value": "evaluate"},
                     {"name": "🔬 Reconstruct image (inference)", "value": "reconstruct"},
                     {"name": "🌐 Fetch a sky position & super-resolve", "value": "fetch_sr"},
-                    {"name": "🔄 Inspect member checkpoints", "value": "inspect"},
-                    {"name": "📉 Plot a member's training log", "value": "plot_log"},
+                    {"name": "🔄 Inspect model checkpoints", "value": "inspect"},
+                    {"name": "📉 Plot a model's training log", "value": "plot_log"},
                     {"name": "🔙 Back to main menu", "value": "back"},
                 ]
             ).ask()
@@ -1241,25 +1246,22 @@ class InteractiveCLI:
                 self._plot_training_log()
 
     @staticmethod
-    def _ask_ensemble_dir() -> str:
-        """Prompt for the ensemble root (default: THE model location)."""
+    def _ask_models_dir() -> str:
+        """Prompt for the folder that holds the trained models."""
         default = default_ensemble_dir()
-        return input(f"Ensemble directory (default {default}): ").strip() or default
+        return input(f"Models directory (default {default}): ").strip() or default
 
     def _train_model(self):
-        """Train one NEW ensemble member (4-channel LR → 4-channel VIS+NISP HR).
+        """Train one new model on the ``dirty_train`` → ``hr_train`` records.
 
-        Runs ``scripts/train_ensemble.py --mode add --count 1``, the entry point
-        the WebUI's FASRC ensemble step runs, so the member is created, seeded,
-        recorded (``origin.json``) and trained like every other member:
-        STARFULL, on the ``dirty_train`` → ``hr_train`` records. Its name comes
-        from the registry (archived indices are never reused) and it joins the
-        active ensemble once it has a checkpoint.
+        Runs ``scripts/train_ensemble.py --mode add --count 1``, as the console does
+        on FASRC, so the model is named, seeded and recorded in the same way. The
+        registry lists it once it has a checkpoint.
         """
         num_res_blocks = (
             input(f"Number of residual blocks (default {Config.DEFAULT_NUM_RES_BLOCKS}): ").strip()
             or str(Config.DEFAULT_NUM_RES_BLOCKS))
-        base_dir = self._ask_ensemble_dir()
+        base_dir = self._ask_models_dir()
         steps = (input(f"Training steps (default {Config.DEFAULT_TRAIN_STEPS}): ").strip()
                  or str(Config.DEFAULT_TRAIN_STEPS))
         batch_size = (input(f"Batch size (default {Config.DEFAULT_BATCH_SIZE}): ").strip()
@@ -1277,8 +1279,7 @@ class InteractiveCLI:
             print("\n✗ Invalid input: all values must be integers")
             return
 
-        # A record-mode STARFULL member trains on dirty_train → hr_train;
-        # train_ensemble.py checks the validation records it also reads.
+        # train_ensemble.py checks the validation records that it also reads.
         records_dir = Config.RECORDS_DIR_V2
         missing = [name for name in ("dirty_train", "hr_train")
                    if not os.path.exists(tfrecord_path(records_dir, name))]
@@ -1289,13 +1290,13 @@ class InteractiveCLI:
 
         name = next_member_names(base_dir, 1)[0]
         print("\nConfiguration:")
-        print(f"  New member: {name}")
+        print(f"  New model: {name}")
         print(f"  Residual blocks: {num_res_blocks_val}")
         print(f"  Training steps: {steps_val}")
         print(f"  Batch size: {batch_size_val}")
         print(f"  Evaluate every: {evaluate_every_val} steps")
         print(f"  Records: {records_dir}")
-        print(f"  Ensemble directory: {base_dir}")
+        print(f"  Models directory: {base_dir}")
         print(f"  Input channels: {Config.NUM_LR_CHANNELS} "
               f"({', '.join(Config.LR_INPUT_BAND_NAMES)})")
         print(f"  Output channels: {Config.NUM_HR_CHANNELS} "
@@ -1318,9 +1319,7 @@ class InteractiveCLI:
                           f"status {returncode}")
                     return
 
-                # Post-training score of the new member on the held-out test
-                # set (else validate), in the space it trained in. The member
-                # is trained either way, so a failed score is only a warning.
+                # The model is trained either way, so a failed score is only a warning.
                 try:
                     metrics = evaluate_member_on_records(
                         os.path.join(base_dir, name), records_dir)
@@ -1333,8 +1332,7 @@ class InteractiveCLI:
                 except Exception as e:
                     print(f"\n⚠️  Post-training evaluation of {name} failed: {e}")
 
-                print(f"\n✓ Training completed! {name} is an active ensemble member; "
-                      "the production combiner reads it after its next refit.")
+                print(f"\n✓ Training completed! The registry lists {name}.")
 
             except KeyboardInterrupt:
                 print("\n\n⚠️  Training interrupted by user")
@@ -1345,11 +1343,9 @@ class InteractiveCLI:
     def _evaluate_model(self):
         """Evaluate the production model on the held-out test set (else validate).
 
-        The production model is the STARFULL ensemble through its production
-        combiner (:func:`load_eval_ensemble`), scored against the starfull
-        ``hr_`` target blurred to the training target PSF.
+        The truth is the ``hr_`` target, blurred to the training target PSF.
         """
-        base_dir = self._ask_ensemble_dir()
+        base_dir = self._ask_models_dir()
         n_fields_str = (
             input(f"Number of fields to evaluate "
                   f"(default {Config.DEFAULT_VALIDATE_IMAGES}): ").strip()
@@ -1374,7 +1370,7 @@ class InteractiveCLI:
 
         try:
             print(f"\nLoading the production model from {base_dir}...")
-            model = load_eval_ensemble(base_dir, log=_say)
+            model = load_production_model(base_dir, log=_say)
             lr_images = read_images(dirty_eval, num_images=n_fields)
             hr_images = [_blurred_target(h)
                          for h in read_images(hr_eval, num_images=n_fields)]
@@ -1398,15 +1394,15 @@ class InteractiveCLI:
             traceback.print_exc()
 
     def _inspect_checkpoints(self):
-        """List the checkpoints of every active ensemble member."""
-        base_dir = self._ask_ensemble_dir()
+        """List the checkpoints of every model in the registry."""
+        base_dir = self._ask_models_dir()
 
-        members = [d for d in active_member_dirs(base_dir) if os.path.isdir(d)]
+        members = _model_dirs(base_dir)
         if not members:
-            print(f"\n✗ No active ensemble members in {base_dir}")
+            print(f"\n✗ No models in {base_dir}")
             return
 
-        print(f"\nActive members in {base_dir}:\n")
+        print(f"\nModels in {base_dir}:\n")
         for member_dir in members:
             ckpt_state = tf.train.get_checkpoint_state(member_dir)
             paths = list(ckpt_state.all_model_checkpoint_paths) if ckpt_state else []
@@ -1414,16 +1410,15 @@ class InteractiveCLI:
             tail = f"latest {os.path.basename(latest)}" if latest else "no checkpoint"
             print(f"  {os.path.basename(member_dir)}: {len(paths)} checkpoint(s), {tail}")
 
-        print(f"\n  Total: {len(members)} member(s)")
+        print(f"\n  Total: {len(members)} model(s)")
 
     def _plot_training_log(self):
-        """Plot the per-evaluation loss / PSNR curves from a member's training log."""
+        """Plot the per-evaluation loss / PSNR curves from a model's training log."""
 
-        members = active_member_dirs(default_ensemble_dir())
-        default_dir = (max(members, key=_member_number) if members
-                       else default_ensemble_dir())
+        members = _model_dirs(default_ensemble_dir())
+        default_dir = members[-1] if members else default_ensemble_dir()
         member_dir = input(
-            f"Member directory (default {default_dir}): "
+            f"Model directory (default {default_dir}): "
         ).strip() or default_dir
 
         log_path = default_log_path(member_dir)
@@ -1450,8 +1445,7 @@ class InteractiveCLI:
             traceback.print_exc()
 
     def _reconstruct_image(self):
-        """Super-resolve LR images with the production model (the STARFULL
-        ensemble through its production combiner)."""
+        """Super-resolve LR images with the production model."""
         # Branch-local inputs, pre-bound so the later reads are always defined
         # (one of the two branches below fills them).
         chosen_lr: list[Image] | None = None
@@ -1519,10 +1513,10 @@ class InteractiveCLI:
             print_cancelled()
             return
 
-        base_dir = self._ask_ensemble_dir()
+        base_dir = self._ask_models_dir()
         try:
             print(f"\nLoading the production model from {base_dir}...")
-            model = load_eval_ensemble(base_dir, log=_say)
+            model = load_production_model(base_dir, log=_say)
             if chosen_lr is not None and chosen_hr is not None:
                 hr_for_render = [h for h in chosen_hr if h is not None]
                 saved = reconstruct_and_render(
@@ -1567,7 +1561,8 @@ class InteractiveCLI:
 
             print("Running super-resolution...")
             lr_cube = np.load(lr_file).astype(np.float32)
-            lr_data, sr_data, _members = sr_from_model(model, lr_cube)
+            lr_data = lr_cube[..., 0] if lr_cube.ndim == 3 else lr_cube
+            sr_data = model.super_resolve(lr_cube)
             basename = os.path.basename(lr_file).replace(".", "_")
             output_path = os.path.join(
                 Config.VIS_RECONSTRUCTION_DIR,
@@ -1593,7 +1588,7 @@ class InteractiveCLI:
         ra_str = input("RA in degrees (ICRS): ").strip()
         dec_str = input("Dec in degrees (ICRS): ").strip()
         size_str = input("Cutout side in VIS pixels (default 256): ").strip() or "256"
-        base_dir = self._ask_ensemble_dir()
+        base_dir = self._ask_models_dir()
 
         try:
             ra = float(ra_str)
@@ -1606,7 +1601,7 @@ class InteractiveCLI:
         out_dir = os.path.join(Config.EUCLID_INFERENCE_DIR, "adhoc")
         try:
             print(f"\nLoading the production model from {base_dir}...")
-            model = load_eval_ensemble(base_dir, log=_say)
+            model = load_production_model(base_dir, log=_say)
             fits_path, png_path = fetch_and_superresolve(
                 ra=ra, dec=dec, size=size, model=model, out_dir=out_dir,
                 catalog=self._euclid_client(),

@@ -12,9 +12,8 @@ With ``--ra/--dec`` the four archive cutouts are downloaded first and kept as
 ``raw_<band>.fits``. With ``--files`` existing cutouts are used. Either way they
 are archive images in ADU/s, converted to electrons with their MAGZERO.
 
-The default is the lab's production model (``load_eval_ensemble``): the network the
-registry names, else the spatial gate, else the plain mean of the members, which is
-logged. ``--model DIR`` runs one trained model folder instead.
+The default is the lab's production model, the network that the registry names.
+``--model DIR`` runs one trained model folder instead.
 
 Usage:
     python scripts/infer_euclid_cutout.py \
@@ -29,6 +28,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from functools import partial
 
 import numpy as np
 from astropy.io import fits
@@ -39,7 +39,7 @@ if _PROJECT_ROOT not in sys.path:
 
 from euclid_polish.catalog.downloader import fetch_cutout_at
 from euclid_polish.config import Config
-from euclid_polish.eval.ensemble_infer import load_eval_ensemble, sr_from_model
+from euclid_polish.eval.production_model import ProductionModel, load_production_model
 from euclid_polish.image import Image
 from euclid_polish.image.euclid import read_euclid_cutouts
 from euclid_polish.image.wcs import scaled_wcs_header
@@ -48,7 +48,7 @@ from euclid_polish.photometry import adu_per_s_to_electrons_factor
 
 
 def _ascii(value) -> str:
-    """FITS header text must be ASCII (member labels carry a '·')."""
+    """FITS header text must be ASCII."""
     return (str(value).replace("·", ".")
             .encode("ascii", "replace").decode("ascii"))
 
@@ -123,20 +123,15 @@ def download_cutouts(args: argparse.Namespace) -> dict[str, str] | None:
     return files
 
 
-def _run_ensemble(model, lr: Image) -> tuple[np.ndarray, dict]:
+def _run_production_model(model: ProductionModel, lr: Image) -> tuple[np.ndarray, dict]:
     """SR cube of the production model, and the header cards naming it."""
     # Pixels without data enter the model as 0, as they do in training.
     cube = np.nan_to_num(lr.data, nan=0.0, posinf=0.0, neginf=0.0)
-    _lr_vis, sr, _members = sr_from_model(model, cube)
-    return np.asarray(sr, dtype=np.float32), {
+    return model.super_resolve(cube), {
         "OBJECT": "Euclid SR (WDSR, 4-band)",
         "BANDS": (",".join(lr.band_names), "NAXIS3 plane order (band 0 = VIS)"),
         "BUNIT": "electron",
-        "MODEL": _ascii(model.label),    # no comment: labels run long
-        # member_mean = the plain mean of the members
-        "COMBINER": (model.combiner_kind or "member_mean", "production combiner"),
-        "MEMBERS": (",".join(map(_ascii, model.member_labels)), "fitted member labels"),
-        "RUNMEMB": (",".join(map(_ascii, model.run_labels)), "member labels that ran"),
+        "MODEL": _ascii(model.label),
     }
 
 
@@ -156,11 +151,13 @@ def main(argv: list[str] | None = None) -> int:
     os.makedirs(args.out_dir, exist_ok=True)
 
     if args.model is not None:
-        model = load_model(args.model)
-        print(f"model: {model}")
+        single = load_model(args.model)
+        print(f"model: {single}")
+        reconstruct = partial(_run_single_model, single, name=args.model)
     else:
-        model = load_eval_ensemble(args.ensemble_dir, args.num_res_blocks, log=print)
-        print(f"model: {model.label}")
+        production = load_production_model(args.ensemble_dir, args.num_res_blocks, log=print)
+        print(f"model: {production.label}")
+        reconstruct = partial(_run_production_model, production)
 
     if args.files is not None:
         files, pixel_scale = args.files, None
@@ -168,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
         files, pixel_scale = download_cutouts(args), Config.VIS_PIXEL_SCALE_ARCSEC
         if files is None:
             return 1
-    # The ensemble reads all four bands; one model may read fewer.
+    # The production model reads all four bands; another model may read fewer.
     bands = Config.LR_INPUT_BAND_NAMES if args.model is None else None
     try:
         lr = read_euclid_cutouts(files, bands=bands, pixel_scale_arcsec=pixel_scale)
@@ -181,10 +178,7 @@ def main(argv: list[str] | None = None) -> int:
               f"  ADU/s→e⁻={factor:.1f}")
 
     print(f"running model on cube {lr.shape} …")
-    if args.model is not None:
-        sr, sr_cards = _run_single_model(model, lr, args.model)
-    else:
-        sr, sr_cards = _run_ensemble(model, lr)
+    sr, sr_cards = reconstruct(lr)
     print(f"  LR: {lr.shape}   SR: {sr.shape}")
 
     # Both outputs keep every card of the first band's archive header. All

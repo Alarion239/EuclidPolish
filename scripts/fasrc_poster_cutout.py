@@ -31,9 +31,8 @@ Four modes (one object per mode, chosen at random — except ``field``):
                   generation renders a validate/test field. Additionally
                   forward-models the scene to a noisy mock-Euclid stack (stars
                   carried as the separate star plane, as for validate/test)
-                  and reconstructs it with the production model: the network
-                  the registry names, else the spatial gate, else the plain
-                  mean of the STARFULL members (logged).
+                  and reconstructs it with the production model, the network
+                  that the registry names.
 
 Outputs (under ``$EUCLID_POLISH_DATA_DIR/_poster/``, fixed names so each run
 overwrites the previous result the WebUI then fetches):
@@ -43,8 +42,7 @@ overwrites the previous result the WebUI then fetches):
                        Field mode stacks the whole triplet into this ONE
                        file: CLEAN_VIS…CLEAN_H_E (0.05″), DIRTY_VIS…DIRTY_H_E
                        (0.10″, noisy), and SR_VIS…SR_H_E (0.05″; each header
-                       names the model — combiner and members) — so a single
-                       download carries everything.
+                       names the model) — so a single download carries everything.
   poster_cutout.png    preview montage (field: clean | dirty | SR VIS | SR
                        eye colour).
 
@@ -79,8 +77,7 @@ if _PROJECT_ROOT not in sys.path:
 import contextlib
 
 from euclid_polish.config import Config
-from euclid_polish.eval.catalog_runner import eval_model_identity
-from euclid_polish.eval.ensemble_infer import load_eval_ensemble, sr_from_model
+from euclid_polish.eval.production_model import ProductionModel, load_production_model
 from euclid_polish.forward import observation_config
 from euclid_polish.image import Image
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
@@ -282,7 +279,7 @@ def generate_cutout(
         ),
         lens_density_arcmin2=Config.LENS_DENSITY_ARCMIN2 if field else 0.0,
         # Poster lenses must be eye-visible: rejected analytically inside
-        # _add_lens_pure before any stamp is rendered.
+        # TNGLenses before any stamp is rendered.
         lens_require_showable=(mode == "lens"),
         star_prior_payload=star_prior_payload,
     )
@@ -310,7 +307,7 @@ def generate_cutout(
     seq = seed if seed >= 0 else int(np.random.SeedSequence().entropy % (2**32))
     if mode == "lens":
         # The analytic pre-rejection handles most of the selection inside
-        # _add_lens_pure; whole-field retries remain only for the rare
+        # TNGLenses; whole-field retries remain only for the rare
         # post-render backstop failures.
         max_tries *= 3
     for attempt in range(max_tries):
@@ -393,7 +390,7 @@ def build_cutout_hdul(
 def forward_and_reconstruct(
     scene: np.ndarray, stars: np.ndarray | None, seed: int, *, psf_dir: str,
     ensemble_dir: str | None = None, num_res_blocks: int | None = None,
-) -> tuple[np.ndarray, np.ndarray, dict, str]:
+) -> tuple[np.ndarray, np.ndarray, ProductionModel]:
     """Field mode's second half: clean HR → noisy mock-Euclid LR → SR.
 
     The forward synthetic generation runs for a validate/test field: per-band
@@ -401,12 +398,8 @@ def forward_and_reconstruct(
     training recipe, except that saturated sources are blacked out by
     rectangles instead of the DR1 blank pixels. The stars are
     passed as the separate ``star_hr_4ch`` plane so saturation tells star
-    cores from galaxy light. The SR is the production model
-    (:func:`load_eval_ensemble` + :func:`sr_from_model`): the network the
-    registry names as production, else the spatial gate, else the plain mean
-    of the STARFULL members (logged). Returns ``(dirty_lr_4ch, sr_hr_4ch, identity,
-    model_label)``; ``identity`` is :func:`eval_model_identity`'s
-    ``{member_labels, combiner_kind, combiner_fingerprint, run_labels}``.
+    cores from galaxy light. Returns ``(dirty_lr_4ch, sr_hr_4ch, model)`` with the
+    production model that made the SR.
     """
     psf_sets = load_all_band_psf_sets(
         psf_dir=psf_dir, target_pixel_scale=Config.DEFAULT_PIXEL_SCALE)
@@ -424,42 +417,25 @@ def forward_and_reconstruct(
                           star_hr_4ch=stars)
     dirty = np.asarray(lr.data, dtype=np.float32)
 
-    model = load_eval_ensemble(ensemble_dir, num_res_blocks,
-                               log=lambda msg: print(f"[poster] {msg}"))
-    _lr_vis, sr, _members = sr_from_model(model, dirty)
-    return (dirty, np.asarray(sr, dtype=np.float32),
-            eval_model_identity(model), str(model.label))
+    model = load_production_model(ensemble_dir, num_res_blocks,
+                                  log=lambda msg: print(f"[poster] {msg}"))
+    return dirty, model.super_resolve(dirty), model
 
 
 def _ascii(value) -> str:
-    """FITS header text must be ASCII (member labels carry a '·')."""
+    """FITS header text must be ASCII."""
     return (str(value).replace("·", ".")
             .encode("ascii", "replace").decode("ascii"))
 
 
-def model_cards(identity: dict, model_label: str) -> list[tuple[str, object, str]]:
-    """Header cards naming the production model behind an SR: its combiner
-    (``member_mean`` = the plain mean) and members — the full fitted list
-    and the ones that ran (the combiner's reads)."""
-    members = [_ascii(v) for v in identity.get("member_labels") or []]
-    run = [_ascii(v) for v in identity.get("run_labels") or members]
-    return [
-        ("MODEL", _ascii(model_label), ""),   # no comment: labels run long
-        ("COMBINER", identity.get("combiner_kind") or "member_mean",
-         "production combiner"),
-        # The combiner artifact's sha256: 64 hex characters fill the card,
-        # so no comment.
-        ("COMBFP", identity.get("combiner_fingerprint") or "", ""),
-        ("NMEMBERS", len(members), "members the model was fitted on"),
-        ("NRUN", len(run), "members that ran"),
-        ("MEMBERS", ",".join(members), "fitted member labels"),
-        ("RUNMEMB", ",".join(run), "member labels that ran"),
-    ]
+def model_cards(label: str, fingerprint: str | None) -> list[tuple[str, str]]:
+    """Header cards that name the model behind an SR and its checkpoint."""
+    return [("MODEL", _ascii(label)), ("MODELFP", _ascii(fingerprint or ""))]
 
 
 def append_field_companions(
     hdul: fits.HDUList, dirty: np.ndarray, sr: np.ndarray,
-    *, identity: dict, model_label: str,
+    *, model: ProductionModel,
 ) -> None:
     """Stack the dirty LR bands and the 4-band SR cube into the field FITS.
 
@@ -481,7 +457,7 @@ def append_field_companions(
         hdu.header["BUNIT"] = ("electron", "noisy LR flux over the stack")
         hdul.append(hdu)
     # One SR_<band> extension per band, mirroring the DIRTY_<band> convention.
-    cards = model_cards(identity, model_label)
+    cards = model_cards(model.label, model.identity["combiner_fingerprint"])
     for k, name in enumerate(BAND_NAMES):
         sp = fits.ImageHDU(data=np.ascontiguousarray(sr[..., k]),
                            name=f"SR_{name}")
@@ -489,8 +465,8 @@ def append_field_companions(
         sp.header["PIXSCALE"] = (float(Config.DEFAULT_PIXEL_SCALE),
                                  "arcsec/pixel (HR grid)")
         sp.header["BUNIT"] = ("electron", "super-resolved sky")
-        for key, value, comment in cards:
-            sp.header[key] = (value, comment)
+        for key, value in cards:
+            sp.header[key] = value
         hdul.append(sp)
 
 
@@ -674,13 +650,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.mode == "field":
         print("[poster] forward-modelling + reconstructing with the "
               "production model …")
-        dirty, sr, identity, model_label = forward_and_reconstruct(
+        dirty, sr, model = forward_and_reconstruct(
             scene, stars, used_seed, psf_dir=args.psf_dir,
             ensemble_dir=args.ensemble_dir,
             num_res_blocks=args.num_res_blocks)
-        print(f"[poster] reconstruction: {model_label}")
-        append_field_companions(hdul, dirty, sr, identity=identity,
-                                model_label=model_label)
+        print(f"[poster] reconstruction: {model.label}")
+        append_field_companions(hdul, dirty, sr, model=model)
 
     if not args.save:
         buf = io.BytesIO()

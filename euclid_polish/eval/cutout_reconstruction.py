@@ -13,8 +13,8 @@ from astropy.io import fits
 
 from euclid_polish.catalog.downloader import fetch_cutout_at
 from euclid_polish.config import Config
-from euclid_polish.eval.disagreement import remove_model_outputs, write_disagreement_cubes
-from euclid_polish.eval.ensemble_infer import sr_from_model
+from euclid_polish.eval.model_identity import remove_model_identity
+from euclid_polish.eval.production_model import ProductionModel
 from euclid_polish.eval.sr_provenance import write_sr_provenance
 from euclid_polish.image import Image
 from euclid_polish.image.euclid import read_euclid_cutouts
@@ -178,7 +178,7 @@ def _sr_hdu(sr: np.ndarray, vis_header: fits.Header, request: CutoutRequest, *,
 
 
 def _write_sr(hdu: fits.PrimaryHDU, request: CutoutRequest, out_dir: str, *, checkpoint_dir: str) -> str:
-    """Write ``SR.fits`` with its provenance and remove what an earlier model left about its own SR."""
+    """Write ``SR.fits`` with its provenance and remove the record of the model behind an earlier one."""
     path = os.path.join(out_dir, "SR.fits")
     try:
         write_sr_provenance(
@@ -188,27 +188,10 @@ def _write_sr(hdu: fits.PrimaryHDU, request: CutoutRequest, out_dir: str, *, che
                          "bands": ",".join(Config.LR_INPUT_BAND_NAMES)})
     except Exception as exc:  # noqa: BLE001 - an SR without provenance is still an SR
         print(f"  [provenance] SR.fits not stamped: {exc}")
-    remove_model_outputs(out_dir)
+    remove_model_identity(out_dir)
     hdu.writeto(path, overwrite=True, output_verify="silentfix")
     print(f"  ✓ saved SR  → {path}")
     return path
-
-
-def _write_disagreement(model: Any, members: np.ndarray, out_dir: str) -> None:
-    """Write the disagreement cubes of the members that ran.
-
-    They cover the full field: ``enforce_object_sizes`` crops them with the SR, so they stay aligned.
-    A pruned production gate runs only the members it reads.
-    """
-    labels = list(getattr(model, "member_labels", []) or [])
-    run = list(getattr(model, "run_labels", None) or labels)
-    try:
-        write_disagreement_cubes(
-            out_dir, members, member_labels=labels,
-            disagreement_members=run if len(run) == len(members) else None)
-        print("  ✓ saved disagreement cubes (std + pca)")
-    except Exception as exc:  # noqa: BLE001 — never kill a run over the movie
-        print(f"  [disagreement] cubes not written: {exc}")
 
 
 def _flux_conservation(lr_cube: np.ndarray, sr: np.ndarray) -> dict[str, float | None]:
@@ -240,7 +223,7 @@ def _render(lr_cube: np.ndarray, sr: np.ndarray, out_dir: str, *,
 
 
 def reconstruct_cutout_at(
-    model,
+    model: ProductionModel,
     ra: float,
     dec: float,
     cutout_size_vis_pixels: int,
@@ -260,17 +243,16 @@ def reconstruct_cutout_at(
     (so the model sees the same scale it trained on; a band whose header has
     no finite ``MAGZERO``, or that does not share the pixel grid of the others,
     raises ``ValueError``), stacks to ``(H, W, 4)``,
-    runs the ensemble (``sr_from_model``), and writes ``original_stack.fits``
-    + ``SR.fits`` (plus the disagreement cubes when more than one member ran
-    and, when ``render``, ``eye.png`` + ``solar.png``) into ``out_dir``.
+    runs ``model``, and writes ``original_stack.fits`` + ``SR.fits`` (and, when
+    ``render``, ``eye.png`` + ``solar.png``) into ``out_dir``.
     There is no forward-model residual for real cutouts (see
     :func:`_flux_conservation`); the metrics are a VIS flux-conservation check.
 
     ``out_dir`` is created if absent. A band cutout already in it is reused only
     when it answers the same position and size (``<band>.request.json``, or the
     shape and WCS center of a cutout without that sidecar); otherwise it is
-    downloaded again. The disagreement cubes and the model record of an earlier
-    SR are removed before the new one is written. ``progress`` is an optional
+    downloaded again. The model record of an earlier SR is removed before the new
+    one is written. ``progress`` is an optional
     ``(done, total, label)`` callback (e.g. wrapping a job's ``cap.tick``).
 
     Returns a dict with the output paths, per-band info, and the
@@ -293,15 +275,13 @@ def reconstruct_cutout_at(
     bands = _describe_bands(image, files)
 
     tick(n_bands, "running model")
-    _, sr, members = sr_from_model(model, lr_cube)
+    sr = model.super_resolve(lr_cube)
     vis_header = fits.getheader(files["VIS"])
     stack_path = _write_stack(lr_cube, vis_header, out_dir)
     tick(n_bands + 1, "rendering")
     hdu = _sr_hdu(sr, vis_header, request, checkpoint_dir=str(checkpoint_dir),
                   knee_e=float(asinh_scale or Config.STRETCH_SCALE_E))
     sr_path = _write_sr(hdu, request, out_dir, checkpoint_dir=str(checkpoint_dir))
-    if members is not None:
-        _write_disagreement(model, members, out_dir)
     png_paths = (_render(lr_cube, sr, out_dir, asinh_scale=asinh_scale, show_all_bands=show_all_bands)
                  if render else [])
     tick(total, "saved outputs")

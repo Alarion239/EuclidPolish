@@ -15,7 +15,7 @@ import pytest
 from euclid_polish import ensemble_registry as er
 from euclid_polish.config import Config
 from euclid_polish.ensemble import member_fingerprint
-from euclid_polish.eval import catalog_runner, ensemble_infer, record_sr
+from euclid_polish.eval import record_sr
 from euclid_polish.tracking import TrackingError, default_store
 from euclid_polish.tracking.store import TrackingStore
 from euclid_polish.web.app import create_app
@@ -119,53 +119,6 @@ def test_without_a_pointer_production_stays_the_gate(env):
 
 # ---- the evaluators' model ------------------------------------------------------ #
 
-class _FakeEnsemble:
-    made: list[dict] = []
-
-    def __init__(self, base, **kwargs):
-        self.made.append(kwargs)
-        self.member_labels = list(kwargs.get("labels") or ["01·psnr"])
-        self.n_members = len(self.member_labels)
-
-    def member_arrays(self, lr, *_a, **_k):
-        return np.ones((self.n_members, 4, 4, 4), np.float32)
-
-
-def test_the_eval_model_is_the_universal_production(env, monkeypatch):
-    er.set_production(env, "238")
-    _FakeEnsemble.made = []
-    monkeypatch.setattr(ensemble_infer, "EnsembleModel", _FakeEnsemble)
-    logs: list[str] = []
-    model = ensemble_infer.load_eval_ensemble(env, log=logs.append)
-    assert _FakeEnsemble.made[-1]["labels"] == ["238·psnr"]
-    assert _FakeEnsemble.made[-1]["include_universal"] is True
-    assert model.combiner_kind == "universal" and model.member_labels == ["238·psnr"]
-    assert logs[-1] == "using universal model 238 (production)"
-    identity = catalog_runner.eval_model_identity(model)
-    assert identity["combiner_kind"] == "universal"
-    assert identity["combiner_fingerprint"] == member_fingerprint(os.path.join(env, "member_238"))
-    assert catalog_runner.current_eval_identity(env) == identity
-    needs = catalog_runner.reuse_requirements(identity)
-    assert needs["member_labels"] == ["238·psnr"] and needs["identity"] is identity
-
-
-def test_a_production_model_that_does_not_load_falls_back_to_the_mean_loudly(env, monkeypatch):
-    er.set_production(env, "238")
-
-    class Failing(_FakeEnsemble):
-        def __init__(self, base, **kwargs):
-            if kwargs.get("include_universal"):
-                raise ValueError("no checkpoint")
-            super().__init__(base, **kwargs)
-
-    monkeypatch.setattr(ensemble_infer, "EnsembleModel", Failing)
-    logs: list[str] = []
-    model = ensemble_infer.load_eval_ensemble(env, log=logs.append)
-    assert model.combiner_kind is None
-    assert "falls back to the plain member mean" in logs[-1]
-    assert "production model 238·psnr does not load" in logs[-1]
-
-
 def test_an_sr_made_by_the_gate_reads_production_changed(monkeypatch):
     recorded = {"member_labels": ["1·psnr", "2·psnr"], "combiner_kind": "spatial_gate",
                 "combiner_fingerprint": "a"}
@@ -176,7 +129,7 @@ def test_an_sr_made_by_the_gate_reads_production_changed(monkeypatch):
     state = record_sr.sr_state("test", current, None)
     assert state["state"] == "stale"
     assert state["reasons"] == [
-        "production changed (the spatial_gate combiner → universal model 238)"]
+        "production changed (the spatial_gate combiner of 2 networks → universal model 238)"]
 
 
 # ---- checks and payloads ------------------------------------------------------------ #

@@ -1,8 +1,6 @@
 """Testable, non-interactive inference operations the CLI menus call.
 
-Pure functions over the production model — the STARFULL ensemble plus its
-production combiner from :func:`~euclid_polish.eval.ensemble_infer.load_eval_ensemble`,
-predicted through :func:`~euclid_polish.eval.ensemble_infer.sr_from_model` —
+Functions over the production model, :func:`~euclid_polish.eval.production_model.load_production_model`,
 ``EuclidCatalog.fetch`` and ``Image``/``ImageSet``, with no input()/questionary.
 """
 from __future__ import annotations
@@ -14,28 +12,23 @@ import numpy as np
 
 from euclid_polish.catalog import EuclidCatalog
 from euclid_polish.config import Config
-from euclid_polish.eval.ensemble_infer import sr_from_model
+from euclid_polish.eval.production_model import ProductionModel
 from euclid_polish.image import Image, ImageSet, Role
 from euclid_polish.provenance.defaults import mint_id
 from euclid_polish.provenance.records import Stamp
 from euclid_polish.visualization.reconstruction import plot_imageset
 
 
-def production_sr(model, lr: Image, *, store=None) -> Image:
+def production_sr(model: ProductionModel, lr: Image, *, store=None) -> Image:
     """The production super-resolution of ``lr`` as an SR :class:`Image`.
 
-    ``model`` is the production model (an
-    :class:`~euclid_polish.eval.ensemble_infer.EvalEnsemble`); the SR is its
-    combiner applied to the members it runs (:func:`sr_from_model`), never a
-    plain member average behind the combiner's back. The SR stamp's parent is
-    ``lr``'s id when ``lr`` carries one; the new id is minted via ``store``
+    The SR stamp's parent is ``lr``'s id when ``lr`` carries one; the new id is minted via ``store``
     (or the default store), degrading to an unstamped-but-correct artifact.
     The SR lies on the same sky as ``lr``: its WCS is magnified to the finer grid.
     """
     # Pixels without data enter the model as 0, as they do in training.
     cube = np.nan_to_num(lr.data, nan=0.0, posinf=0.0, neginf=0.0)
-    _lr_vis, sr, _members = sr_from_model(model, cube)
-    sr = np.asarray(sr, dtype=np.float32)
+    sr = model.super_resolve(cube)
     bands = (lr.band_names if sr.ndim == 3 and sr.shape[-1] == len(lr.band_names)
              else ("VIS",))
     parents = (lr.stamp.id,) if lr.stamp is not None else ()
@@ -56,7 +49,7 @@ def _psnr_db(a: np.ndarray, b: np.ndarray, peak: float) -> float:
 
 
 def evaluate_production_sr(
-    model,
+    model: ProductionModel,
     lr_images: Sequence[Image],
     hr_images: Sequence[Image],
     *,
@@ -67,10 +60,8 @@ def evaluate_production_sr(
     Fields pair by record ``index``; an LR field without a target is skipped.
     Returns ``{"n_scored", "psnr_raw", "psnr_stretched"}`` — the per-field PSNR
     averaged over the scored fields, in raw electrons (peak
-    ``Config.PSNR_PEAK_E``) and in the asinh space the members train in
-    (knee ``Config.STRETCH_SCALE_E``, peak ``Config.PSNR_PEAK_STRETCHED``), the
-    same definitions :meth:`~euclid_polish.ensemble.EnsembleModel.evaluate`
-    reports per member.
+    ``Config.PSNR_PEAK_E``) and in asinh space (knee ``Config.STRETCH_SCALE_E``,
+    peak ``Config.PSNR_PEAK_STRETCHED``).
     """
     hr_by_index = {h.index: h for h in hr_images}
     knee = float(Config.STRETCH_SCALE_E)
@@ -79,8 +70,7 @@ def evaluate_production_sr(
     for i, lr in enumerate(lr_images):
         hr = hr_by_index.get(lr.index)
         if hr is not None:
-            _lr_vis, sr, _members = sr_from_model(model, lr.data)
-            sr = np.asarray(sr, np.float32)
+            sr = model.super_resolve(lr.data)
             truth = np.asarray(hr.data, np.float32)
             raw.append(_psnr_db(sr, truth, float(Config.PSNR_PEAK_E)))
             stretched.append(_psnr_db(np.arcsinh(sr / knee), np.arcsinh(truth / knee),
@@ -94,7 +84,7 @@ def evaluate_production_sr(
 
 def reconstruct_and_render(
     lr_images: list[Image],
-    model,
+    model: ProductionModel,
     out_dir: str,
     *,
     hr_images: list[Image] | None = None,
@@ -107,7 +97,7 @@ def reconstruct_and_render(
     ----------
     lr_images : list of Image
         The dirty LR inputs.
-    model : EvalEnsemble
+    model : ProductionModel
         The production model (see :func:`production_sr`).
     out_dir : str
         Output directory (created if absent).
@@ -143,7 +133,7 @@ def fetch_and_superresolve(
     ra: float,
     dec: float,
     size: int,
-    model,
+    model: ProductionModel,
     out_dir: str,
     regime: str = "eye",
     store=None,
@@ -157,7 +147,7 @@ def fetch_and_superresolve(
         ICRS coordinates in degrees.
     size : int
         Cutout side in VIS pixels (0.10"/pix grid).
-    model : EvalEnsemble
+    model : ProductionModel
         The production model (see :func:`production_sr`).
     out_dir : str
         Output directory (created if absent).
