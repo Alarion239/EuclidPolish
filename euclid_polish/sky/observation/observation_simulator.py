@@ -29,6 +29,7 @@ from euclid_polish.image import Image, Role
 from euclid_polish.instrument import EUCLID, Instrument
 from euclid_polish.provenance.defaults import mint_id
 from euclid_polish.provenance.records import Stamp
+from euclid_polish.provenance.store import ProvStore
 from euclid_polish.psf import PSF
 from euclid_polish.psf.model import PSFModel, on_hr_grid
 from euclid_polish.psf.psf_set import PSFSet
@@ -74,6 +75,9 @@ from euclid_polish.sky.observation.saturation import (
     apply_saturation_masking,
 )
 
+#: A scene is made on the HR grid, so its pixel scale differs by rounding only.
+_SCENE_SCALE_TOLERANCE_ARCSEC = 1e-4
+
 
 @dataclass(frozen=True)
 class _CustomNoise:
@@ -96,8 +100,9 @@ class _SceneDraws:
     """What all bands of one scene share."""
 
     wings: tuple[DistantStarWing, ...]
-    noise_state: Any                                 # MosaicNoiseState, or what a custom noise model drew
-    psf_sample: Any                                  # None for the mean kernel of a set
+    noise_state: MosaicNoiseState                    # empty without the built-in noise
+    custom_noise_state: Any                          # whatever the noise model of the caller drew
+    psf_sample: Any                                  # whatever the PSF model drew, None for its mean kernel
     field_stars: SceneStars | None
     off_field_stars: SceneStars | None
 
@@ -259,16 +264,17 @@ class ObservationSimulator:
                 fade_length_min_lr_pix=cfg.distant_star_wing_fade_length_min_lr_pix,
                 fade_length_max_lr_pix=cfg.distant_star_wing_fade_length_max_lr_pix,
             )
-        noise_state: Any = MosaicNoiseState()
+        noise_state = MosaicNoiseState()
+        custom_noise_state = None
         if custom_noise is not None:
-            noise_state = custom_noise.draw(lr_shape, self.instrument)
+            custom_noise_state = custom_noise.draw(lr_shape, self.instrument)
         elif cfg.add_noise:
             noise_state = self._mosaic.draw(lr_shape, self.instrument, rng)
         psf_sample = self._psf.sample(rng) if cfg.randomize_psf else None
         field_stars = (self._far_field.draw_stars(star_data, rng)
                        if self._far_field is not None and star_data is not None else None)
         off_field_stars = self._off_field.draw(hr_shape, rng) if self._off_field is not None else None
-        return _SceneDraws(wings, noise_state, psf_sample, field_stars, off_field_stars)
+        return _SceneDraws(wings, noise_state, custom_noise_state, psf_sample, field_stars, off_field_stars)
 
     def _observe_optics(
         self, k: int, scene: np.ndarray, stars: np.ndarray | None, draws: _SceneDraws,
@@ -323,7 +329,7 @@ class ObservationSimulator:
         """One band with its noise, detector artifacts and distant-star wing."""
         cfg = self.config
         if custom_noise is not None:
-            lr_e = custom_noise.apply(signal_e, band, draws.noise_state)
+            lr_e = custom_noise.apply(signal_e, band, draws.custom_noise_state)
             if cfg.add_artifacts:
                 lr_e = inject_mosaic_artifacts(
                     lr_e, band, rng, cfg.artifact_config, pixel_sigma_e=pixel_scatter(lr_e - signal_e))
@@ -346,14 +352,14 @@ class ObservationSimulator:
     def apply_saturation(
         self,
         lr_stack: np.ndarray,
-        trigger_stack: np.ndarray,
+        trigger: np.ndarray,
         rng: np.random.Generator,
-        star_trigger_stack: np.ndarray | None = None,
+        star_trigger: np.ndarray | None = None,
     ) -> None:
         """Black out saturated sources of ``lr_stack`` in place.
 
-        ``trigger_stack`` is the pre-noise optical signal that decides which
-        sources saturate; ``star_trigger_stack`` is the star plane's share of
+        ``trigger`` is the pre-noise optical signal that decides which
+        sources saturate; ``star_trigger`` is the star plane's share of
         it, which lets galaxy light saturate at the extended well (see
         :func:`apply_saturation_masking`). Uses this simulator's well depths
         and blackout probabilities, and does nothing when saturation is off.
@@ -363,8 +369,8 @@ class ObservationSimulator:
         apply_saturation_masking(
             lr_stack, self._sat_model, rng,
             band_names=self.instrument.band_names,
-            trigger_4ch=trigger_stack,
-            star_trigger_4ch=star_trigger_stack,
+            trigger=trigger,
+            star_trigger=star_trigger,
             mask_probability=self.config.saturation_mask_prob,
             bright_mask_probability=self.config.saturation_mask_prob_bright,
             bright_well_ratios=self.config.saturation_mask_ramp_well_ratios,
@@ -375,12 +381,12 @@ class ObservationSimulator:
         lr_stack: np.ndarray,
         rng: np.random.Generator,
         sky_levels: dict[str, float] | None = None,
-        trigger_stack: np.ndarray | None = None,
-        star_trigger_stack: np.ndarray | None = None,
+        trigger: np.ndarray | None = None,
+        star_trigger: np.ndarray | None = None,
     ) -> None:
         """Zero the pixels of ``lr_stack`` that no exposure measured.
 
-        With ``add_saturation`` and the scene's pre-noise ``trigger_stack``
+        With ``add_saturation`` and the scene's pre-noise ``trigger``
         (and the stars' share of it) the cores of bright stars are among
         them, in all four bands; the other blanks fall on NISP only.
 
@@ -401,11 +407,11 @@ class ObservationSimulator:
             return
         sky_levels = sky_levels or {}
         depth = _depth_quantile(sky_levels.get("H_E"), rng)
-        cores = self._sat_model is not None and trigger_stack is not None
+        cores = self._sat_model is not None and trigger is not None
         blank, light, _ = self._blank_model.draw_with_light(
             lr_stack.shape[:2], depth, rng,
-            trigger=trigger_stack if cores else None,
-            star_trigger=star_trigger_stack if cores else None,
+            trigger=trigger if cores else None,
+            star_trigger=star_trigger if cores else None,
         )
         for k, name in enumerate(BLANK_MASK_BAND_NAMES):
             plane = lr_stack[..., self.instrument.index(name)]
@@ -420,7 +426,8 @@ class ObservationSimulator:
     # Whole scenes
     # ------------------------------------------------------------------ #
 
-    def apply(self, hr: Image, rng: np.random.Generator | None = None, *, store: Any = None) -> Image:
+    def apply(self, hr: Image, rng: np.random.Generator | None = None, *,
+              store: ProvStore | None = None) -> Image:
         """Observe a scene and return only the observation, stamped with the scene as its parent.
 
         Parameters
@@ -448,7 +455,7 @@ class ObservationSimulator:
 
     def _check_scene(self, hr_4ch: Image, star_hr_4ch: np.ndarray | None) -> np.ndarray | None:
         """Raise ValueError if the scene does not fit; return the star plane as float32."""
-        if abs(hr_4ch.pixel_scale_arcsec - self.config.hr_pixel_scale) > 1e-4:
+        if abs(hr_4ch.pixel_scale_arcsec - self.config.hr_pixel_scale) > _SCENE_SCALE_TOLERANCE_ARCSEC:
             raise ValueError(
                 f"hr_4ch.pixel_scale_arcsec={hr_4ch.pixel_scale_arcsec} does not "
                 f"match forward.hr_pixel_scale={self.config.hr_pixel_scale}"
@@ -519,23 +526,23 @@ class ObservationSimulator:
             star_signals.append(np.zeros_like(signals[-1]) if star_signal_e is None
                                 else star_signal_e.astype(np.float32, copy=False))
         lr_stack = np.stack(observed, axis=-1)
-        trigger_stack = np.stack(signals, axis=-1)
+        trigger = np.stack(signals, axis=-1)
         # Without a star plane nobody can tell star cores from galaxy light.
-        star_trigger_stack = (
+        star_trigger = (
             np.stack(star_signals, axis=-1)
             if star_data is not None or draws.off_field_stars is not None else None)
 
         if self._blank_model is None:
-            self.apply_saturation(lr_stack, trigger_stack, rng, star_trigger_stack)
+            self.apply_saturation(lr_stack, trigger, rng, star_trigger)
         else:
             sky_levels = None if custom_noise is not None else draws.noise_state.sky_rms_e
-            self.apply_blank_pixels(lr_stack, rng, sky_levels, trigger_stack, star_trigger_stack)
+            self.apply_blank_pixels(lr_stack, rng, sky_levels, trigger, star_trigger)
             if self._trails is not None:
                 self._trails.blank(lr_stack, rng, star_plane=star_data, off_field=draws.off_field_stars,
                                    psf_sample=draws.psf_sample)
         if artifact_rng is not None:
             lr_stack = apply_artifacts(
-                lr_stack, trigger_stack, self._extra_artifacts, self.instrument, artifact_rng)
+                lr_stack, trigger, self._extra_artifacts, self.instrument, artifact_rng)
 
         return self._observation(hr_4ch, lr_stack), _clean_target(hr_4ch, scene, star_data)
 

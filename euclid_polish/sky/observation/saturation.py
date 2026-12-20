@@ -251,8 +251,8 @@ def apply_saturation_masking(
     rng: np.random.Generator,
     *,
     band_names: Sequence[str],
-    trigger_4ch: np.ndarray | None = None,
-    star_trigger_4ch: np.ndarray | None = None,
+    trigger: np.ndarray | None = None,
+    star_trigger: np.ndarray | None = None,
     mask_probability: float = 1.0,
     bright_mask_probability: float | None = None,
     bright_well_ratios: tuple[float, float] = Config.SATURATION_MASK_RAMP_WELL_RATIOS,
@@ -274,10 +274,10 @@ def apply_saturation_masking(
         Random source.
     band_names : sequence of str
         Bands of the last axis.
-    trigger_4ch : ndarray, shape (H, W, C), optional
+    trigger : ndarray, shape (H, W, C), optional
         The scene before noise and artifacts, which decides what saturates. Without it ``lr_4ch`` decides,
         and cosmic rays and hot pixels can then black out patches as large as a star.
-    star_trigger_4ch : ndarray, shape (H, W, C), optional
+    star_trigger : ndarray, shape (H, W, C), optional
         The part of the trigger that comes from stars. A source with less than half of its peak from stars
         then counts as galaxy light: its well is ``extended_well_factor`` times higher, and it loses only the
         pixels above that level. Without it every source counts as a star.
@@ -302,10 +302,10 @@ def apply_saturation_masking(
         bright=probability if bright_mask_probability is None else float(bright_mask_probability),
         ratio_start=float(bright_well_ratios[0]), ratio_full=float(bright_well_ratios[1]),
         extended_well_factor=float(extended_well_factor))
-    trigger = _light_like(lr_4ch, trigger_4ch, "trigger_4ch")
+    trigger = _light_like(lr_4ch, trigger, "trigger")
     if trigger is None:
         trigger = lr_4ch
-    star = _light_like(lr_4ch, star_trigger_4ch, "star_trigger_4ch")
+    star = _light_like(lr_4ch, star_trigger, "star_trigger")
     if probability <= 0.0:
         return
     wells = np.asarray([model.well_depth_e(Config.get_band(name)) for name in band_names], dtype=np.float32)

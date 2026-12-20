@@ -122,7 +122,7 @@ def test_separate_trigger_does_not_expand_detector_artifacts():
         m,
         np.random.default_rng(2),
         band_names=_BANDS,
-        trigger_4ch=trigger,
+        trigger=trigger,
     )
 
     assert lr[5, 5, band_index] == pytest.approx(well * 20.0)
@@ -132,13 +132,13 @@ def test_separate_trigger_does_not_expand_detector_artifacts():
 def test_separate_trigger_shape_must_match_dirty_image():
     m = StarSaturationModel()
     lr = np.zeros((20, 20, len(_BANDS)), dtype=np.float32)
-    with pytest.raises(ValueError, match="trigger_4ch shape"):
+    with pytest.raises(ValueError, match="trigger shape"):
         apply_saturation_masking(
             lr,
             m,
             np.random.default_rng(0),
             band_names=_BANDS,
-            trigger_4ch=np.zeros((19, 20, len(_BANDS)), dtype=np.float32),
+            trigger=np.zeros((19, 20, len(_BANDS)), dtype=np.float32),
         )
 
 
@@ -266,7 +266,7 @@ def test_galaxy_light_below_extended_well_is_never_blanked():
     before = lr.copy()
     apply_saturation_masking(
         lr, m, np.random.default_rng(0), band_names=_BANDS,
-        trigger_4ch=before, star_trigger_4ch=np.zeros_like(lr),
+        trigger=before, star_trigger=np.zeros_like(lr),
         mask_probability=1.0)
     np.testing.assert_array_equal(lr, before)
 
@@ -280,7 +280,7 @@ def test_galaxy_core_loses_only_pixels_above_extended_well():
     trigger = lr.copy()
     apply_saturation_masking(
         lr, m, np.random.default_rng(0), band_names=_BANDS,
-        trigger_4ch=trigger, star_trigger_4ch=np.zeros_like(lr),
+        trigger=trigger, star_trigger=np.zeros_like(lr),
         mask_probability=1.0)
     assert lr[22:26, 22:26, k].max() == 0.0                # core blanked
     halo = trigger[..., k] == np.float32(well * 2.0)
@@ -296,7 +296,7 @@ def test_star_dominated_source_keeps_the_box_blackout():
     trigger = lr.copy()
     apply_saturation_masking(
         lr, m, np.random.default_rng(0), band_names=_BANDS,
-        trigger_4ch=trigger, star_trigger_4ch=trigger.copy(),
+        trigger=trigger, star_trigger=trigger.copy(),
         mask_probability=1.0)
     assert lr[18:30, 18:30, k].max() == 0.0                # whole box blanked
     assert lr[..., k].max() < well
@@ -310,14 +310,14 @@ def test_galaxy_and_star_share_one_probability_draw_order():
     apply_saturation_masking(a, m, np.random.default_rng(5), band_names=_BANDS,
                              mask_probability=0.5)
     apply_saturation_masking(b, m, np.random.default_rng(5), band_names=_BANDS,
-                             trigger_4ch=lr, star_trigger_4ch=lr.copy(),
+                             trigger=lr, star_trigger=lr.copy(),
                              mask_probability=0.5)
     np.testing.assert_array_equal(a, b)
 
 
 @pytest.mark.parametrize("kwargs, match", [
-    ({"star_trigger_4ch": np.zeros((19, 20, len(_BANDS)), np.float32)}, "star_trigger_4ch shape"),
-    ({"star_trigger_4ch": np.zeros((20, 20, len(_BANDS)), np.float32),
+    ({"star_trigger": np.zeros((19, 20, len(_BANDS)), np.float32)}, "star_trigger shape"),
+    ({"star_trigger": np.zeros((20, 20, len(_BANDS)), np.float32),
       "extended_well_factor": 0.5}, "extended_well_factor"),
 ])
 def test_star_plane_settings_are_validated(kwargs, match):

@@ -45,7 +45,7 @@ def default_store() -> ProvStore:
     return _default_store_cache
 
 
-def mint_id(store=None) -> ProvId:
+def mint_id(store: ProvStore | None = None) -> ProvId:
     """Mint a fresh :class:`ProvId`, or give the sentinel when the store cannot be read.
 
     Every operator (simulator, forward model, archive, trained model) mints its
