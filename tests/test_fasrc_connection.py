@@ -193,3 +193,18 @@ def test_ensure_ssh_connected_reuses_a_live_session(fake_ssh):
     assert remote.ensure_ssh_connected() is session
     assert len(fake_ssh.instances) == 1
     assert remote.STATE.last_error is None
+
+
+def test_damaged_settings_are_the_reason_for_no_connection(tmp_path, monkeypatch):
+    path = tmp_path / "fasrc.json"
+    path.write_text('{"ssh_user": "astro",')
+    monkeypatch.setattr(fasrc_config, "CONFIG_PATH", str(path))
+    monkeypatch.setattr(remote.STATE, "ssh", None)
+    monkeypatch.setattr(remote.STATE, "last_error", None)
+    with pytest.raises(SSHError, match="fasrc.json cannot be read"):
+        remote.connect_from_config()
+    assert "fasrc.json cannot be read" in remote.STATE.public_status()["last_error"]
+    client = web_app.create_app().test_client()
+    answer = client.post("/api/fasrc/config", data={"ssh_user": "other"})
+    assert answer.status_code == 500 and "delete it" in answer.get_json()["error"]
+    assert path.read_text() == '{"ssh_user": "astro",'

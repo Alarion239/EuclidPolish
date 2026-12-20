@@ -9,6 +9,7 @@ from euclid_polish.training.settings import setting_default
 from euclid_polish.web import job_config
 from euclid_polish.web.app import create_app
 from euclid_polish.web.fasrc_pipeline import EnsembleTrainStep
+from euclid_polish.web.helpers.realism_overview import saturation_item
 
 
 @pytest.fixture
@@ -49,6 +50,19 @@ def test_blank_fields_are_ignored(cfg_path):
     c = job_config.update({"n_valid": "", "n_train": "77"})
     assert c.n_valid == 42                  # blank didn't wipe it
     assert c.n_train == 77
+
+
+@pytest.mark.parametrize("text", ['{"n_train": 9000, "n_test": 77,', "[1, 2]"])
+def test_a_damaged_file_is_reported_and_kept(client, cfg_path, text):
+    cfg_path.write_text(text)
+    with pytest.raises(ValueError, match="job_config.json cannot be read"):
+        job_config.load()
+    for answer in (client.get("/api/config"), client.post("/api/config/save", data={"n_valid": "50"})):
+        assert answer.status_code == 500
+        assert "job_config.json cannot be read" in answer.get_json()["error"]
+    item = saturation_item()
+    assert item["state"] == "bad" and "job_config.json" in item["detail"]
+    assert cfg_path.read_text() == text
 
 
 def test_save_endpoint_round_trips(client, cfg_path):

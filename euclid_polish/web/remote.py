@@ -35,6 +35,7 @@ from collections.abc import Generator
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.web import fasrc_config
 
 
@@ -423,6 +424,13 @@ _CONNECT_LOCK = threading.Lock()
 NO_SSH_USER = "set ssh_user in Settings first"
 
 
+def _not_connected(reason: str) -> SSHError:
+    """The error to raise when no session could be opened; the status shows its reason."""
+    STATE.ssh = None
+    STATE.last_error = reason
+    return SSHError(reason)
+
+
 def connect_from_config() -> SSHSession:
     """Open the shared session from the saved FASRC settings.
 
@@ -432,11 +440,12 @@ def connect_from_config() -> SSHSession:
     with it. Callers that must honor the test kill switch
     (``EUCLID_POLISH_DISABLE_AUTO_SSH``) check it before calling.
     """
-    cfg = fasrc_config.load()
+    try:
+        cfg = fasrc_config.load()
+    except DamagedFileError as exc:
+        raise _not_connected(str(exc)) from exc
     if not cfg.ssh_user:
-        STATE.ssh = None
-        STATE.last_error = NO_SSH_USER
-        raise SSHError(NO_SSH_USER)
+        raise _not_connected(NO_SSH_USER)
     session = SSHSession(SSHConfig(
         user=cfg.ssh_user,
         host=cfg.ssh_host,
@@ -447,9 +456,7 @@ def connect_from_config() -> SSHSession:
         session.connect()
     except Exception as exc:
         message = str(exc) if isinstance(exc, SSHError) else f"{type(exc).__name__}: {exc}"
-        STATE.ssh = None
-        STATE.last_error = message
-        raise SSHError(message) from exc
+        raise _not_connected(message) from exc
     STATE.ssh = session
     STATE.connected_at = time.time()
     STATE.last_error = None

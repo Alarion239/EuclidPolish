@@ -26,6 +26,7 @@ matplotlib.use("Agg")
 
 from flask import Flask, jsonify, redirect, request, send_file
 
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.io.tolerant import truthy
 from euclid_polish.web import errors, fasrc_queue
 from euclid_polish.web.cluster import reconcile
@@ -131,6 +132,8 @@ def create_app() -> Flask:
     # Every /api/* error is JSON {ok: false, error} (C6/C8); route modules add
     # their non-/api prefixes (``/viewer/``, ``/ensemble/`` …) themselves.
     errors.json_errors_for(app, "/api/")
+    app.register_error_handler(
+        DamagedFileError, lambda error: errors.json_http_error(errors.Refused(str(error), 500)))
 
     # ---------------------------------------------------------------- #
     # Auto-connect to FASRC on launch. The console is offline-first: a

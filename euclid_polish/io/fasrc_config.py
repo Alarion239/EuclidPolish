@@ -10,11 +10,11 @@ other users set their own in the form on first use.
 
 from __future__ import annotations
 
-import contextlib
-import json
 import os
 from dataclasses import asdict, dataclass
 from typing import Any
+
+from euclid_polish.io.settings_file import read_settings, write_settings
 
 CONFIG_DIR = os.path.expanduser("~/.euclid_polish")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "fasrc.json")
@@ -65,16 +65,10 @@ class FasrcConfig:
 
 
 def load() -> FasrcConfig:
-    """Read the persisted config, falling back to defaults for missing keys."""
-    if not os.path.isfile(CONFIG_PATH):
-        return FasrcConfig()
-    try:
-        with open(CONFIG_PATH) as fp:
-            data = json.load(fp) or {}
-    except (OSError, json.JSONDecodeError):
-        return FasrcConfig()
+    """The saved settings, with the defaults of the keys the file does not have. A damaged file raises a
+    :class:`~euclid_polish.io.damaged.DamagedFileError`."""
     cfg = FasrcConfig()
-    for k, v in data.items():
+    for k, v in read_settings(CONFIG_PATH).items():
         if hasattr(cfg, k) and v is not None:
             setattr(cfg, k, v)
     return cfg
@@ -104,14 +98,7 @@ def save(cfg: FasrcConfig) -> None:
                     "into the real ~/.euclid_polish/fasrc.json: looks "
                     "like a smoke-test tmp dir. Use monkeypatch in tests."
                 )
-    os.makedirs(CONFIG_DIR, exist_ok=True)
-    tmp = CONFIG_PATH + ".tmp"
-    with open(tmp, "w") as fp:
-        json.dump(cfg.to_dict(), fp, indent=2, sort_keys=True)
-    os.replace(tmp, CONFIG_PATH)
-    # Tighten perms — file may end up holding paths but never secrets.
-    with contextlib.suppress(OSError):
-        os.chmod(CONFIG_PATH, 0o600)
+    write_settings(CONFIG_PATH, cfg.to_dict())
 
 
 def update(patch: dict[str, Any]) -> FasrcConfig:

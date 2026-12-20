@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from euclid_polish.config import Config
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.io.tolerant import finite, read_json
 from euclid_polish.population.calibration.artifacts import active_joint_galaxy_path
 from euclid_polish.population.survey.galaxy_counts import read_q1_galaxy_aperture_counts
@@ -331,8 +332,9 @@ def saturation_item(config: Callable[[], Any] = job_config.load) -> dict[str, An
     over ``SATURATION_MASK_RAMP_WELL_RATIOS`` × the well."""
     try:
         base = float(config().saturation_mask_prob)
-    except Exception:  # noqa: BLE001 — an unreadable job config falls back to the code default
-        base = float(Config.TRAIN_SATURATION_MASK_PROB)
+    except DamagedFileError as error:
+        return _item("saturation", "Saturation rule", "bad", "The job settings cannot be read",
+                     detail=str(error), to="/system/config")
     low, high = (float(v) for v in Config.SATURATION_MASK_RAMP_WELL_RATIOS)
     facts = {
         "base_probability": base,

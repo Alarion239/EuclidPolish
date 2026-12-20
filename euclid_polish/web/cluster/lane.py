@@ -27,8 +27,8 @@ from euclid_polish.web.steps.base import FASRCPipelineStep
 from euclid_polish.web.steps.registry import REGISTRY as STEPS
 from euclid_polish.web.steps.resources import StepResources
 
-#: Held from the look at the running jobs until the next one is recorded. Two submissions at the same time would
-#: otherwise both find the lane free and give their new models the same names.
+#: Held from the look at the running jobs until the next one is recorded. Two submissions at the same time
+#: would otherwise both find the lane free and give their new models the same names.
 _SENDING = threading.Lock()
 
 

@@ -12,7 +12,6 @@ user tweaks between runs.
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
 import os
@@ -21,6 +20,7 @@ from dataclasses import asdict, dataclass, fields
 from typing import Any
 
 from euclid_polish.config import Config
+from euclid_polish.io.settings_file import read_settings, write_settings
 from euclid_polish.io.tolerant import as_flag
 from euclid_polish.training.setting_text import read_setting
 from euclid_polish.training.settings import FACTS, setting_default, setting_limits, setting_type
@@ -220,17 +220,11 @@ def load() -> JobConfig:
     """Read the persisted config, defaulting any missing key.
 
     Values are coerced to each field's declared type (a flag saved as a JSON
-    ``true`` loads as ``1``); an unconvertible value keeps the default.
+    ``true`` loads as ``1``); an unconvertible value keeps the default. A
+    damaged file raises a :class:`~euclid_polish.io.damaged.DamagedFileError`.
     """
-    if not os.path.isfile(CONFIG_PATH):
-        return JobConfig()
-    try:
-        with open(CONFIG_PATH) as fp:
-            data = json.load(fp) or {}
-    except (OSError, json.JSONDecodeError):
-        return JobConfig()
     cfg = JobConfig()
-    for k, v in data.items():
+    for k, v in read_settings(CONFIG_PATH).items():
         value = coerce_field(k, v)
         if value is not None:
             setattr(cfg, k, value)
@@ -248,13 +242,7 @@ def save(cfg: JobConfig) -> None:
         max(float(cfg.saturation_mask_prob), 0.0),
         Config.TRAIN_SATURATION_MASK_PROB_MAX,
     )
-    os.makedirs(CONFIG_DIR, exist_ok=True)
-    tmp = CONFIG_PATH + ".tmp"
-    with open(tmp, "w") as fp:
-        json.dump(cfg.to_dict(), fp, indent=2, sort_keys=True)
-    os.replace(tmp, CONFIG_PATH)
-    with contextlib.suppress(OSError):
-        os.chmod(CONFIG_PATH, 0o600)
+    write_settings(CONFIG_PATH, cfg.to_dict())
 
 
 def version_of(values: dict[str, Any]) -> str:
