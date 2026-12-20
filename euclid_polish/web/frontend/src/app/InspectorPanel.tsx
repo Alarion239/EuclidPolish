@@ -49,6 +49,7 @@ function Pins({ current }: { current: InspectTarget }) {
 /** "tile" → "Tile", "realtile" → "Realtile": the kind above the title, in
  *  sentence case (it is a label, not data). */
 export function kindLabel(kind: string): string {
+  if (kind === "member") return "Model";   // the kind is in saved links; its word is not shown
   const k = kind.replace(/[_-]+/g, " ").trim();
   return k ? k[0].toUpperCase() + k.slice(1) : kind;
 }

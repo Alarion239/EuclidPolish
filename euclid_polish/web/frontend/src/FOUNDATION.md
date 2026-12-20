@@ -1271,7 +1271,7 @@ const href = inspectHref({ kind: "tile", id: "nexus/12" }, location); // "/sky/a
 ```
 
 - The panel shows the registered component for `current.kind` (a later registration of a kind
-  wins until unregistered) under its kind in sentence case ("Star", `kindLabel`), with
+  wins until unregistered) under its kind in sentence case ("Star"; `member` reads "Model"; `kindLabel`), with
   back/forward (the store's history), pin (pinned targets are chips at the top), copy link and
   close. Its content has its own error boundary and Suspense.
 - Focus: opening moves focus into the panel (the `<aside>`, `tabIndex=-1`), except away from a

@@ -3,11 +3,18 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it } from "vitest";
 import { useInspector } from "../state/inspector";
 import { openInspector, useInspectorRegistry } from "./inspector";
-import { InspectorPanel } from "./InspectorPanel";
+import { InspectorPanel, kindLabel } from "./InspectorPanel";
 
 afterEach(() => {
   useInspector.getState().reset();
   useInspectorRegistry.getState().reset();
+});
+
+describe("kindLabel", () => {
+  it("reads a kind in sentence case, and the member kind of saved links as Model", () => {
+    expect(kindLabel("tile")).toBe("Tile");
+    expect(kindLabel("member")).toBe("Model");
+  });
 });
 
 describe("<InspectorPanel>", () => {
