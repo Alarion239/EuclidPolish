@@ -1,14 +1,7 @@
-"""Default progress reporting for local eval runs.
+"""A progress bar for evaluations that run in a terminal or a notebook.
 
-The catalog / grouped / synthetic runners report progress through a plain
-``on_progress(done, total, label)`` callback so the WebUI background job can
-drive its own progress bar. When that callback is omitted — i.e. the loop is
-run locally from a CLI or a notebook — there was previously *no* visible
-progress at all, only log lines, which reads as "nothing is happening".
-
-:func:`tqdm_progress` returns a ready-made callback backed by a lazily-created
-``tqdm`` bar so any local run shows a real progress bar. The runners install it
-as the default whenever the caller passes no ``on_progress``.
+The runners of the evaluation report through a callback ``on_progress(done, total, label)``. They use
+:func:`tqdm_progress` if the caller gives none.
 """
 
 from __future__ import annotations

@@ -1,9 +1,4 @@
-"""Pixel-stamp cropping geometry — pure numpy, no ML / archive deps.
-
-``crop_stamp`` used to live in :mod:`euclid_polish.eval.synthetic_runner`, but
-that module imports the astroquery-backed Euclid stack at module scope. Keeping
-the crop primitive here provides a lightweight, reusable geometry helper.
-"""
+"""Cropping of pixel stamps."""
 
 from __future__ import annotations
 

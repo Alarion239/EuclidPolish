@@ -1,6 +1,6 @@
 """Knee-independent PSNR: PSNR as a function of the asinh knee, and its mean.
 
-The stretched PSNR the ensemble is scored with compares ``asinh(x / knee)``
+The stretched PSNR of the training compares ``asinh(x / knee)``
 images, and the knee decides which brightnesses count: below the knee errors
 are weighed linearly, above it logarithmically. A single knee therefore
 favours models trained near it. :func:`knee_psnr` evaluates the PSNR over a

@@ -231,7 +231,7 @@ def _near_any_lens(ra: float, dec: float, lenses: list[dict[str, Any]],
 
 
 def _read_cached(out_csv: str) -> list[dict[str, Any]]:
-    """Read a previously-written galaxy catalog (stable order), or []."""
+    """Read a saved galaxy catalog (stable order), or []."""
     if not os.path.isfile(out_csv):
         return []
     rows: list[dict[str, Any]] = []

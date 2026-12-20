@@ -10,9 +10,9 @@ target PSF, both ``(H, W, C)`` electrons; a ``BORDER``-pixel frame dropped):
   flat σ²), the coherence ``Re<S T*> / sqrt(<|S|²><|T|²>)`` (1 where the
   output follows the truth at that period) and the transfer
   ``sqrt(<|S|²> / <|T|²>)`` (1 where it has the truth's amplitude, < 1 too
-  smooth, > 1 invented structure — as ``eval/power_spectrum.py`` defines
+  smooth, > 1 invented structure — as ``eval/angular_power.py`` defines
   both). Windows are summed, not medianed: in asinh space a bright star
-  no longer dominates.
+  does not dominate.
 * **Direction of the error** in asinh(x / 0.01 e⁻), as the isotropy penalty
   measures it (``training/isotropy.py``): every window's error power over its
   own round expectation (ring means interpolated log-log to each bin's |k|),

@@ -1,10 +1,8 @@
-"""Truth-free SR metrics for REAL tiles (Sky › Compare, spec §7.3).
+"""SR metrics for real tiles, which have no truth (Sky › Compare).
 
-Definitions follow the 2026-09-23/25 real-galaxy analysis (memory
-``project_combiner_real_galaxy_holes``). All fluxes are electrons; ``lr`` is
-``(H, W, C)`` on the LR grid, ``sr`` is ``(f·H, f·W, C)`` on the SR grid
-(``f`` = 2 for STARFULL members), bands in ``Config.LR_INPUT_BAND_NAMES``
-order.
+All fluxes are electrons; ``lr`` is ``(H, W, C)`` on the LR grid, ``sr`` is
+``(f·H, f·W, C)`` on the SR grid (``f`` = 2), bands in
+``Config.LR_INPUT_BAND_NAMES`` order.
 
 Per band:
 
