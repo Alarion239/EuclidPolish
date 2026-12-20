@@ -26,7 +26,7 @@ import numpy as np
 
 from euclid_polish.config import BandConfig, Config
 from euclid_polish.image import Image, Role
-from euclid_polish.instrument import EUCLID
+from euclid_polish.instrument import EUCLID, Instrument
 from euclid_polish.provenance.defaults import mint_id
 from euclid_polish.provenance.records import Stamp
 from euclid_polish.psf import PSF
@@ -73,6 +73,22 @@ from euclid_polish.sky.observation.saturation import (
     StarSaturationModel,
     apply_saturation_masking,
 )
+
+
+@dataclass(frozen=True)
+class _CustomNoise:
+    """A noise model of the caller with its own random stream for one scene."""
+
+    model: NoiseModel
+    rng: np.random.Generator
+
+    def draw(self, lr_shape: tuple[int, int], instrument: Instrument) -> Any:
+        """What all bands of the scene share."""
+        return self.model.draw(lr_shape, instrument, self.rng)
+
+    def apply(self, signal_e: np.ndarray, band: BandConfig, state: Any) -> np.ndarray:
+        """One band with its noise."""
+        return apply_noise(self.model, signal_e, band, state, self.rng)
 
 
 @dataclass(frozen=True)
@@ -225,7 +241,7 @@ class ObservationSimulator:
         hr_shape: tuple[int, int],
         star_data: np.ndarray | None,
         rng: np.random.Generator,
-        noise_rng: np.random.Generator | None,
+        custom_noise: _CustomNoise | None,
     ) -> _SceneDraws:
         """Draw what all bands share. The order of the draws is fixed; see docs/forward_model.md."""
         cfg = self.config
@@ -244,9 +260,8 @@ class ObservationSimulator:
                 fade_length_max_lr_pix=cfg.distant_star_wing_fade_length_max_lr_pix,
             )
         noise_state: Any = MosaicNoiseState()
-        if self._noise_model is not None:
-            assert noise_rng is not None
-            noise_state = self._noise_model.draw(lr_shape, self.instrument, noise_rng)
+        if custom_noise is not None:
+            noise_state = custom_noise.draw(lr_shape, self.instrument)
         elif cfg.add_noise:
             noise_state = self._mosaic.draw(lr_shape, self.instrument, rng)
         psf_sample = self._psf.sample(rng) if cfg.randomize_psf else None
@@ -303,13 +318,12 @@ class ObservationSimulator:
         band: BandConfig,
         draws: _SceneDraws,
         rng: np.random.Generator,
-        noise_rng: np.random.Generator | None,
+        custom_noise: _CustomNoise | None,
     ) -> np.ndarray:
         """One band with its noise, detector artifacts and distant-star wing."""
         cfg = self.config
-        if self._noise_model is not None:
-            assert noise_rng is not None
-            lr_e = apply_noise(self._noise_model, signal_e, band, draws.noise_state, noise_rng)
+        if custom_noise is not None:
+            lr_e = custom_noise.apply(signal_e, band, draws.noise_state)
             if cfg.add_artifacts:
                 lr_e = inject_mosaic_artifacts(
                     lr_e, band, rng, cfg.artifact_config, pixel_sigma_e=pixel_scatter(lr_e - signal_e))
@@ -486,7 +500,7 @@ class ObservationSimulator:
             rng = np.random.default_rng()
         # Children leave the stream of the built-in stages as it is. They are
         # made in this order so that extra artifacts do not change the noise.
-        noise_rng = rng.spawn(1)[0] if self._noise_model is not None else None
+        custom_noise = None if self._noise_model is None else _CustomNoise(self._noise_model, rng.spawn(1)[0])
         artifact_rng = rng.spawn(1)[0] if self._extra_artifacts else None
 
         rebin = self.instrument.rebin
@@ -494,13 +508,13 @@ class ObservationSimulator:
         scene = hr_4ch.data[:height, :width, :]
         if star_data is not None:
             star_data = star_data[:height, :width, :]
-        draws = self._draw_scene((height, width), star_data, rng, noise_rng)
+        draws = self._draw_scene((height, width), star_data, rng, custom_noise)
 
         observed, signals, star_signals = [], [], []
         for k, band in enumerate(self.instrument.bands):
             signal_e, star_signal_e = self._observe_optics(
                 k, scene[..., k], None if star_data is None else star_data[..., k], draws)
-            observed.append(self._add_band_noise(signal_e, band, draws, rng, noise_rng))
+            observed.append(self._add_band_noise(signal_e, band, draws, rng, custom_noise))
             signals.append(signal_e.astype(np.float32, copy=False))
             star_signals.append(np.zeros_like(signals[-1]) if star_signal_e is None
                                 else star_signal_e.astype(np.float32, copy=False))
@@ -514,7 +528,7 @@ class ObservationSimulator:
         if self._blank_model is None:
             self.apply_saturation(lr_stack, trigger_stack, rng, star_trigger_stack)
         else:
-            sky_levels = None if self._noise_model is not None else draws.noise_state.sky_rms_e
+            sky_levels = None if custom_noise is not None else draws.noise_state.sky_rms_e
             self.apply_blank_pixels(lr_stack, rng, sky_levels, trigger_stack, star_trigger_stack)
             if self._trails is not None:
                 self._trails.blank(lr_stack, rng, star_plane=star_data, off_field=draws.off_field_stars,

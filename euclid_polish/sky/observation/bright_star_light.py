@@ -25,11 +25,12 @@ from euclid_polish.sky.observation.bright_star_trails import (
     trail_axis,
 )
 from euclid_polish.sky.observation.far_field import (
+    FarFieldPainter,
     FarFieldParams,
+    FarFieldStars,
     draw_jitter,
     far_field_flux,
     join_radii,
-    render_far_field,
     spike_ridges,
 )
 from euclid_polish.sky.observation.mer_noise_levels import load_mer_noise_levels
@@ -170,20 +171,18 @@ class FarFieldLight:
                psf_sample: PSFSample | None, lr_shape: tuple[int, int]) -> np.ndarray:
         """Light of band ``k`` on the LR grid, for groups of stars with their lowest level in electrons."""
         band: BandConfig = self._instrument.bands[k]
-        angles, rel = self._spikes.of(band.name, psf, psf_sample)
-        r_in, r_out = self._annuli[band.name]
-        return render_far_field(
-            lr_shape,
-            _on_lr_grid(np.concatenate([stars.row for stars, _ in groups]), self._instrument),
-            _on_lr_grid(np.concatenate([stars.column for stars, _ in groups]), self._instrument),
-            np.concatenate([np.asarray(stars.flux_e[:, k], np.float64) for stars, _ in groups]),
+        painter = FarFieldPainter(
             self._params.bands[band.name], self._params,
             pixel_scale_arcsec=self._instrument.hr_scale_arcsec * float(self._instrument.rebin),
-            angles=angles, rel=rel, r_in=r_in, r_out=r_out,
+            spikes=self._spikes.of(band.name, psf, psf_sample), join=self._annuli[band.name])
+        return painter.paint(lr_shape, FarFieldStars(
+            y=_on_lr_grid(np.concatenate([stars.row for stars, _ in groups]), self._instrument),
+            x=_on_lr_grid(np.concatenate([stars.column for stars, _ in groups]), self._instrument),
+            flux_e=np.concatenate([np.asarray(stars.flux_e[:, k], np.float64) for stars, _ in groups]),
             halo_jitter=np.concatenate([stars.halo_jitter for stars, _ in groups]),
             spike_jitter=np.concatenate([stars.spike_jitter for stars, _ in groups]),
-            min_peak_e=np.concatenate([np.full(stars.row.size, floor) for stars, floor in groups]),
-        )
+            floor_e=np.concatenate([np.full(stars.row.size, floor) for stars, floor in groups]),
+        ))
 
 
 class OffFieldStars:

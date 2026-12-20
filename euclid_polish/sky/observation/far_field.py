@@ -355,6 +355,189 @@ def _ray_entry(y0: float, x0: float, dy: float, dx: float, h_max: float,
     return t_lo if t_lo <= t_hi else None
 
 
+@dataclass(frozen=True)
+class FarFieldStars:
+    """Stars of one band on a grid, one entry per star.
+
+    Parameters
+    ----------
+    y, x : ndarray
+        Positions in pixels of the grid, with whole numbers at pixel centers. They may lie outside.
+    flux_e : ndarray
+        Total flux in electrons.
+    halo_jitter, spike_jitter : ndarray
+        Factors from :func:`draw_jitter`.
+    floor_e : ndarray
+        Faintest level to draw, in electrons per pixel.
+    """
+
+    y: np.ndarray
+    x: np.ndarray
+    flux_e: np.ndarray
+    halo_jitter: np.ndarray
+    spike_jitter: np.ndarray
+    floor_e: np.ndarray
+
+
+@dataclass(frozen=True)
+class _Star:
+    """One star: position in arcsec, flux per tabulated fraction, jitters and faintest level."""
+
+    y: float
+    x: float
+    scale: float
+    halo: float
+    spike: float
+    floor: float
+
+
+@dataclass(frozen=True)
+class _Spike:
+    """One spike: its direction, and its height relative to the mean one."""
+
+    cos: float
+    sin: float
+    height: float
+
+
+@dataclass(frozen=True)
+class _Box:
+    """A part of the grid, and the coordinates of its pixels in arcsec."""
+
+    rows: slice
+    columns: slice
+    y: np.ndarray
+    x: np.ndarray
+
+
+class FarFieldPainter:
+    """Draws the far field of stars in one band on grids of one pixel size.
+
+    Each star is drawn only where it reaches its floor: the halo out to the radius where it falls below, and
+    each spike as a strip out to its own limit. A star that reaches it nowhere is skipped.
+
+    Parameters
+    ----------
+    band : FarFieldBand
+        The law of the band.
+    params : FarFieldParams
+        Reference pixel and largest radius.
+    pixel_scale_arcsec : float
+        Pixel side of the grids.
+    spikes : tuple of ndarray
+        Directions and relative heights of the spikes, from :func:`spike_ridges`.
+    join : tuple of float
+        The join annulus ``(r_in, r_out)`` in arcsec.
+    """
+
+    def __init__(self, band: FarFieldBand, params: FarFieldParams, *, pixel_scale_arcsec: float,
+                 spikes: tuple[np.ndarray, np.ndarray], join: tuple[float, float]) -> None:
+        self._band = band
+        self._r_max = params.r_max_arcsec
+        self._pixel = float(pixel_scale_arcsec)
+        self._area = (self._pixel / params.pixel_scale_arcsec) ** 2
+        self._r_in, self._r_out = join
+        angles, heights = spikes
+        self._spikes = [_Spike(*spike) for spike in zip(
+            np.cos(angles), np.sin(angles), np.asarray(heights, np.float64), strict=True)]
+        self._radii = np.geomspace(self._r_in, self._r_max, 256)
+        self._halo = band.halo_at(self._radii)
+        self._ridge = band.ridge_at(self._radii)
+
+    def paint(self, shape: tuple[int, int], stars: FarFieldStars) -> np.ndarray:
+        """Light of ``stars`` on a grid of ``shape``, as float32 electrons per pixel."""
+        out = np.zeros(shape, np.float64)
+        for y, x, flux, halo, spike, floor in zip(
+                stars.y, stars.x, stars.flux_e, stars.halo_jitter, stars.spike_jitter, stars.floor_e,
+                strict=True):
+            star = _Star(float(y) * self._pixel, float(x) * self._pixel, float(flux) * self._area,
+                         halo, spike, floor)
+            if not self._peak(star, shape) > star.floor:
+                continue
+            self._add_halo(out, star)
+            for ridge in self._spikes:
+                self._add_spike(out, star, ridge)
+        return out.astype(np.float32)
+
+    def _peak(self, star: _Star, shape: tuple[int, int]) -> float:
+        """The brightest far-field pixel of a star on the grid, 0 if all of it is too far away.
+
+        It is at ``r_in``. For a star off the grid it is at the nearest grid pixel, or on a spike where its
+        ray enters the grid, widened by 3 sigma.
+        """
+        band = self._band
+        height, width = (shape[0] - 1) * self._pixel, (shape[1] - 1) * self._pixel
+        near = np.hypot(max(0.0, -star.y, star.y - height), max(0.0, -star.x, star.x - width))
+        if near > self._r_max:
+            return 0.0
+        if not near > self._r_in:
+            highest = max(spike.height for spike in self._spikes)
+            return star.scale * max(self._halo[0] * star.halo, self._ridge[0] * star.spike * highest)
+        peak = star.scale * float(band.halo_at(np.array([near]))[0]) * star.halo
+        for spike in self._spikes:
+            entry = _ray_entry(
+                star.y, star.x, spike.sin, spike.cos, height, width, 3.0 * band.spike_sigma_arcsec)
+            if entry is not None:
+                ridge = float(band.ridge_at(np.array([max(entry, self._r_in)]))[0])
+                peak = max(peak, star.scale * ridge * star.spike * spike.height)
+        return peak
+
+    def _add_halo(self, out: np.ndarray, star: _Star) -> None:
+        reach = self._reach(self._halo, star.scale * star.halo, star.floor)
+        if not reach > 0.0:
+            return
+        box = self._box(out.shape, star.y - reach, star.y + reach, star.x - reach, star.x + reach)
+        if box is None:
+            return
+        r = np.hypot(box.y - star.y, box.x - star.x)
+        inside = (r >= self._r_in) & (r <= reach)
+        if inside.any():
+            halo = star.scale * star.halo * self._band.halo_at(np.maximum(r, self._r_in))
+            out[box.rows, box.columns] += np.where(
+                inside, halo * (1.0 - join_weight(r, self._r_in, self._r_out)), 0.0)
+
+    def _add_spike(self, out: np.ndarray, star: _Star, spike: _Spike) -> None:
+        amplitude = star.scale * star.spike * spike.height
+        reach = self._reach(self._ridge, amplitude, star.floor)
+        if reach <= 0.0:
+            return
+        sigma = self._band.spike_sigma_arcsec
+        half_width = 4.0 * sigma
+        y_ends = (star.y + self._r_in * spike.sin, star.y + reach * spike.sin)
+        x_ends = (star.x + self._r_in * spike.cos, star.x + reach * spike.cos)
+        box = self._box(out.shape, min(y_ends) - half_width, max(y_ends) + half_width,
+                        min(x_ends) - half_width, max(x_ends) + half_width)
+        if box is None:
+            return
+        dy, dx = box.y - star.y, box.x - star.x
+        along = dx * spike.cos + dy * spike.sin
+        across = dy * spike.cos - dx * spike.sin
+        r = np.hypot(dy, dx)
+        inside = ((along > 0.0) & (along <= reach) & (np.abs(across) <= half_width)
+                  & (r >= self._r_in) & (r <= self._r_max))
+        if inside.any():
+            out[box.rows, box.columns] += np.where(
+                inside, amplitude * self._band.ridge_at(np.maximum(along, self._r_in))
+                * np.exp(-0.5 * (across / sigma) ** 2)
+                * (1.0 - join_weight(r, self._r_in, self._r_out)), 0.0)
+
+    def _reach(self, curve: np.ndarray, amplitude: float, floor: float) -> float:
+        """Radius in arcsec out to which a tabulated profile stays above ``floor``, 0 if nowhere."""
+        above = amplitude * curve >= floor
+        return float(self._radii[above].max()) if above.any() else 0.0
+
+    def _box(self, shape: tuple[int, ...], y0: float, y1: float, x0: float, x1: float) -> _Box | None:
+        """The pixels of the grid between these limits in arcsec, None without any."""
+        pixel = self._pixel
+        i0, i1 = max(0, int(np.floor(y0 / pixel))), min(shape[0], int(np.ceil(y1 / pixel)) + 1)
+        j0, j1 = max(0, int(np.floor(x0 / pixel))), min(shape[1], int(np.ceil(x1 / pixel)) + 1)
+        if i1 <= i0 or j1 <= j0:
+            return None
+        return _Box(slice(i0, i1), slice(j0, j1),
+                    (np.arange(i0, i1, dtype=np.float64) * pixel)[:, None],
+                    (np.arange(j0, j1, dtype=np.float64) * pixel)[None, :])
+
+
 def render_far_field(
     shape: tuple[int, int],
     ys: np.ndarray,
@@ -372,116 +555,32 @@ def render_far_field(
     spike_jitter: np.ndarray | None = None,
     min_peak_e: float | np.ndarray = 0.0,
 ) -> np.ndarray:
-    """Draw the far field of stars in one band.
-
-    Each star is drawn only where it reaches ``min_peak_e``: the halo out to the radius where it falls below,
-    and each spike as a strip out to its own limit. A star that reaches it nowhere is skipped.
+    """Draw the far field of stars given as plain arrays, with :class:`FarFieldPainter`.
 
     Parameters
     ----------
     shape : tuple of int
         ``(H, W)`` of the grid.
-    ys, xs : ndarray, shape (N,)
-        Positions in pixels of this grid, with whole numbers at pixel centers. They may lie outside.
-    fluxes : ndarray, shape (N,), electrons
-        Total flux of each star in this band.
-    band : FarFieldBand
-        The law of the band.
-    params : FarFieldParams
-        Reference pixel and largest radius.
-    pixel_scale_arcsec : float
-        Pixel side of the grid.
+    ys, xs, fluxes, halo_jitter, spike_jitter, min_peak_e
+        The fields of :class:`FarFieldStars`, in this order. The jitters are 1 by default, and one number as
+        ``min_peak_e`` holds for all stars.
+    band, params, pixel_scale_arcsec
+        As for :class:`FarFieldPainter`.
     angles, rel : ndarray
         Directions and relative heights of the spikes, from :func:`spike_ridges`.
     r_in, r_out : float
         The join annulus in arcsec.
-    halo_jitter, spike_jitter : ndarray, shape (N,), optional
-        Factors from :func:`draw_jitter`. Default 1.
-    min_peak_e : float or ndarray, shape (N,), optional
-        Faintest level to draw, in electrons per pixel.
 
     Returns
     -------
     ndarray, shape (H, W), float32, electrons per pixel
     """
-    out = np.zeros(shape, np.float64)
     n = len(fluxes)
-    if n == 0:
-        return out.astype(np.float32)
-    hj = np.ones(n) if halo_jitter is None else np.asarray(halo_jitter, np.float64)
-    sj = np.ones(n) if spike_jitter is None else np.asarray(spike_jitter, np.float64)
-    ps = float(pixel_scale_arcsec)
-    area = (ps / params.pixel_scale_arcsec) ** 2
-    sig = band.spike_sigma_arcsec
-    r_max = params.r_max_arcsec
-    rg = np.geomspace(r_in, r_max, 256)
-    halo_g, ridge_g = band.halo_at(rg), band.ridge_at(rg)
-    cos_a, sin_a = np.cos(angles), np.sin(angles)
-    rel = np.asarray(rel, np.float64)
-    h_max, w_max = (shape[0] - 1) * ps, (shape[1] - 1) * ps
-    floor = np.broadcast_to(np.asarray(min_peak_e, np.float64), (n,))
-
-    def reach(curve: np.ndarray, amp: float, lo: float) -> float:
-        above = amp * curve >= lo
-        return float(rg[above].max()) if above.any() else 0.0
-
-    def box(y0: float, y1: float, x0: float, x1: float):
-        i0, i1 = max(0, int(np.floor(y0 / ps))), min(shape[0], int(np.ceil(y1 / ps)) + 1)
-        j0, j1 = max(0, int(np.floor(x0 / ps))), min(shape[1], int(np.ceil(x1 / ps)) + 1)
-        if i1 <= i0 or j1 <= j0:
-            return None
-        return (slice(i0, i1), slice(j0, j1),
-                (np.arange(i0, i1, dtype=np.float64) * ps)[:, None],
-                (np.arange(j0, j1, dtype=np.float64) * ps)[None, :])
-
-    for y, x, f, h, s, lo in zip(ys, xs, fluxes, hj, sj, floor, strict=True):
-        scale = float(f) * area
-        yo, xo = float(y) * ps, float(x) * ps
-        # Brightest far-field pixel: at r_in, or at the nearest grid pixel of
-        # a star off the grid (its halo there, or a ridge where its ray
-        # enters the grid, widened by 3σ).
-        near = np.hypot(max(0.0, -yo, yo - h_max), max(0.0, -xo, xo - w_max))
-        if near > r_max:
-            continue
-        if near > r_in:
-            peak = scale * float(band.halo_at(np.array([near]))[0]) * h
-            for c, sn, rk in zip(cos_a, sin_a, rel, strict=True):
-                t = _ray_entry(yo, xo, sn, c, h_max, w_max, 3.0 * sig)
-                if t is not None:
-                    peak = max(peak, scale * float(band.ridge_at(np.array([max(t, r_in)]))[0]) * s * rk)
-        else:
-            peak = scale * max(halo_g[0] * h, ridge_g[0] * s * rel.max())
-        if not peak > lo:
-            continue
-        # Halo, inside the radius where it still reaches ``lo``.
-        rh = reach(halo_g, scale * h, lo)
-        b = box(yo - rh, yo + rh, xo - rh, xo + rh) if rh > 0.0 else None
-        if b is not None:
-            sy_, sx_, gy, gx = b
-            r = np.hypot(gy - yo, gx - xo)
-            m = (r >= r_in) & (r <= rh)
-            if m.any():
-                halo = scale * h * band.halo_at(np.maximum(r, r_in))
-                out[sy_, sx_] += np.where(m, halo * (1.0 - join_weight(r, r_in, r_out)), 0.0)
-        # Ridges, each along its own strip.
-        for c, sn, rk in zip(cos_a, sin_a, rel, strict=True):
-            rr = reach(ridge_g, scale * s * rk, lo)
-            if rr <= 0.0:
-                continue
-            pad = 4.0 * sig
-            ya, yb = yo + r_in * sn, yo + rr * sn
-            xa, xb = xo + r_in * c, xo + rr * c
-            b = box(min(ya, yb) - pad, max(ya, yb) + pad, min(xa, xb) - pad, max(xa, xb) + pad)
-            if b is None:
-                continue
-            sy_, sx_, gy, gx = b
-            dy, dx = gy - yo, gx - xo
-            along = dx * c + dy * sn
-            perp = dy * c - dx * sn
-            r = np.hypot(dy, dx)
-            m = (along > 0.0) & (along <= rr) & (np.abs(perp) <= pad) & (r >= r_in) & (r <= r_max)
-            if m.any():
-                out[sy_, sx_] += np.where(
-                    m, scale * s * rk * band.ridge_at(np.maximum(along, r_in))
-                    * np.exp(-0.5 * (perp / sig) ** 2) * (1.0 - join_weight(r, r_in, r_out)), 0.0)
-    return out.astype(np.float32)
+    stars = FarFieldStars(
+        ys, xs, fluxes,
+        np.ones(n) if halo_jitter is None else np.asarray(halo_jitter, np.float64),
+        np.ones(n) if spike_jitter is None else np.asarray(spike_jitter, np.float64),
+        np.broadcast_to(np.asarray(min_peak_e, np.float64), (n,)))
+    painter = FarFieldPainter(band, params, pixel_scale_arcsec=pixel_scale_arcsec, spikes=(angles, rel),
+                              join=(r_in, r_out))
+    return painter.paint(shape, stars)
