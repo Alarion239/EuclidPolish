@@ -21,7 +21,7 @@ from collections.abc import Callable, Sequence
 
 import tensorflow as tf
 
-from euclid_polish.training.augmentation import asinh_stretch_multi_knee, expand_to_knees
+from euclid_polish.training.augmentation import asinh_stretch_multi_knee, channel_count, expand_to_knees
 from euclid_polish.training.loss_names import (  # noqa: F401  (re-exported)
     BERHU_DEFAULT_C,
     KNEE_LOSS_MODES,
@@ -151,15 +151,14 @@ def channel_balanced_loss(name: str, weights: Sequence[float] | None = None) -> 
     w = None if weights is None else tf.constant([float(v) for v in weights], tf.float32)
 
     def _balanced(a, b):
-        per_channel = tf.stack([base(a[..., i:i + 1], b[..., i:i + 1])
-                                for i in range(int(a.shape[-1]))])
+        channels = channel_count(a)
+        if weights is not None and len(weights) != channels:
+            raise ValueError(f"{len(weights)} weights for {channels} channels")
+        per_channel = tf.stack([base(a[..., i:i + 1], b[..., i:i + 1]) for i in range(channels)])
         logs = tf.math.log(tf.maximum(per_channel, 1e-12))
         if w is None:
             return tf.exp(tf.reduce_mean(logs))
         weight = tf.cast(w, logs.dtype)
-        if int(weight.shape[0]) != int(per_channel.shape[0]):
-            raise ValueError(f"{int(weight.shape[0])} weights for "
-                             f"{int(per_channel.shape[0])} channels")
         return tf.exp(tf.reduce_sum(weight * logs) / tf.reduce_sum(weight))
     return _balanced
 
@@ -355,6 +354,10 @@ def reconstruction_loss(
     balanced = bool(knees) and knee_loss == "balanced"
     weights = _channel_weights(scored, n_bands, balanced, loss_knee_weights, knee_tilt)
     loss = channel_balanced_loss(norm, weights) if balanced else build_loss(norm)
+    if not electrons_out and output_knee is None:
+        return loss
+    if scored is None or knees is None:
+        raise ValueError("a network with one output image is scored at knees: pass those of its input")
     if electrons_out:
         loss = (knee_floored_loss(loss, scored, floor_e, n_bands) if floor_e
                 else knee_stretched_loss(loss, scored))
@@ -366,9 +369,11 @@ def reconstruction_loss(
 def _channel_weights(scored: Sequence[float] | None, n_bands: int, balanced: bool,
                      knee_weights: Sequence[float] | None, tilt: float) -> list[float] | None:
     """Weights of the channels of a balanced loss, or None if they are all the same."""
-    if tilt and not balanced:
-        raise ValueError("knee_tilt needs a multi-knee member with knee_loss='balanced'")
-    tilted = knee_tilt_weights(scored, float(tilt), n_bands) if tilt else None
+    tilted = None
+    if tilt:
+        if not balanced or scored is None:
+            raise ValueError("knee_tilt needs a multi-knee member with knee_loss='balanced'")
+        tilted = knee_tilt_weights(scored, float(tilt), n_bands)
     if not knee_weights:
         return tilted
     if not balanced or scored is None:

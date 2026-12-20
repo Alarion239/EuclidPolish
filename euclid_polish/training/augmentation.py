@@ -143,13 +143,29 @@ def asinh_stretch_multi_knee(x: tf.Tensor, knees: Sequence[float]) -> tf.Tensor:
     return tf.concat([tf.asinh(x / tf.cast(q, x.dtype)) for q in knees], axis=-1)
 
 
+def channel_count(image: tf.Tensor) -> int:
+    """Return the number of channels, the last axis, of a batch or an image.
+
+    Raises
+    ------
+    ValueError
+        If TensorFlow does not know it while it traces.
+    """
+    channels = image.shape[-1]
+    if channels is None:
+        raise ValueError(f"the number of channels must be known, got shape {image.shape}")
+    return int(channels)
+
+
 def inverse_asinh_stretch_multi_knee(y: tf.Tensor, knees: Sequence[float]) -> tf.Tensor:
     """Inverse of :func:`asinh_stretch_multi_knee`: ``(..., K·C)`` stretched →
     ``(K, ..., C)`` electrons, one image per knee."""
     n = len(knees)
-    c = int(y.shape[-1]) // n
-    return tf.stack([tf.sinh(y[..., i * c:(i + 1) * c]) * tf.cast(q, y.dtype)
-                     for i, q in enumerate(knees)], axis=0)
+    c = channel_count(y) // n
+    blocks = [y[..., i * c:(i + 1) * c]  # pyright: ignore[reportArgumentType]  # the stub knows no "..."
+              for i in range(n)]
+    return tf.stack([tf.sinh(block) * tf.cast(q, y.dtype)
+                     for block, q in zip(blocks, knees, strict=True)], axis=0)
 
 
 def expand_to_knees(y: tf.Tensor, output_knee: float, knees: Sequence[float]) -> tf.Tensor:
@@ -213,7 +229,7 @@ def random_dihedral(lr: tf.Tensor, hr: tf.Tensor, *, seed: tf.Tensor | None = No
         flip = tf.random.uniform([], 0, 2, dtype=tf.int32)
     else:
         orientation = tf.random.stateless_uniform([], seed, 0, 8, dtype=tf.int32)
-        k, flip = orientation % 4, orientation // 4
+        k, flip = tf.math.floormod(orientation, 4), orientation // 4
     lr = tf.image.rot90(lr, k)
     hr = tf.image.rot90(hr, k)
     lr = tf.cond(flip > 0, lambda: tf.image.flip_left_right(lr), lambda: lr)
@@ -272,8 +288,9 @@ def random_crop(
         row = tf.random.uniform([], 0, last[0] * scale + 1, dtype=tf.int32) // scale
         col = tf.random.uniform([], 0, last[1] * scale + 1, dtype=tf.int32) // scale
     else:
-        draws = tf.random.stateless_uniform([2], seed, None, None, dtype=tf.int32)
-        row, col = tf.unstack(draws % (last + 1))
+        draws = tf.random.stateless_uniform(
+            [2], seed, None, None, dtype=tf.int32)  # pyright: ignore[reportArgumentType]  # None: every integer
+        row, col = tf.unstack(tf.math.floormod(draws, last + 1))
     lr = lr[row: row + lr_patch_size, col: col + lr_patch_size, :]
     top, left = row * scale, col * scale
     hr = hr[top: top + hr_patch_size, left: left + hr_patch_size, :]

@@ -158,8 +158,10 @@ def _evaluate_multi_knee(model, dataset, knees: Sequence[float],
             (peaks ** 2)[None, :, None] / tf.maximum(mse_kc, 1e-30)) / ln10)
         mae_list.append(tf.reduce_mean(tf.abs(hr - sr)))
         block = slice(head * c, (head + 1) * c)
-        hr_e = tf.sinh(tf.clip_by_value(hr[..., block], -_SINH_CLIP, _SINH_CLIP)) * head_knee
-        sr_e = tf.sinh(tf.clip_by_value(sr[..., block], -_SINH_CLIP, _SINH_CLIP)) * head_knee
+        hr_block = hr[..., block]
+        sr_block = sr[..., block]  # pyright: ignore[reportArgumentType]  # the stub knows no "..."
+        hr_e = tf.sinh(tf.clip_by_value(hr_block, -_SINH_CLIP, _SINH_CLIP)) * head_knee
+        sr_e = tf.sinh(tf.clip_by_value(sr_block, -_SINH_CLIP, _SINH_CLIP)) * head_knee
         raw_list.append(tf.image.psnr(hr_e, sr_e, max_val=_PSNR_MAX_VAL_RAW))
     psnr_kc = tf.reduce_mean(tf.concat(channel_list, axis=0), axis=0)     # (K, C)
     return {

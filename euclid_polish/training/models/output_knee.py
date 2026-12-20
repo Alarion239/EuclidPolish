@@ -105,10 +105,12 @@ class LearnedOutputKnee(Layer):
     def build(self, input_shape):
         self.output_knee_logit = self.add_weight(
             name=KNEE_WEIGHT_NAME, shape=(int(input_shape[-1]),),
-            initializer=Constant(self._init_logit), trainable=True)
+            initializer=Constant(self._init_logit),  # pyright: ignore[reportArgumentType]  # the stub wants an int
+            trainable=True)
         self.output_knee_bounds_e = self.add_weight(
             name=KNEE_BOUNDS_NAME, shape=(2,),
-            initializer=Constant([self.min_e, self.max_e]), trainable=False)
+            initializer=Constant([self.min_e, self.max_e]),  # pyright: ignore[reportArgumentType]  # the stub wants an int
+            trainable=False)
         super().build(input_shape)
 
     def knees(self) -> tf.Tensor:

@@ -46,6 +46,9 @@ from euclid_polish.training.settings import DEFAULT_ISOTROPY_SCALES as DEFAULT_S
 from euclid_polish.training.settings import DEFAULT_ISOTROPY_TOLERANCE as DEFAULT_TOLERANCE
 from euclid_polish.training.settings import LEGACY_ISOTROPY_SCALES as LEGACY_SCALES
 
+#: Weight of the past in the moving average of the spectra, per step. 0 judges every batch by itself.
+DEFAULT_DECAY = 0.99
+
 
 def canonical_scales(scales: Sequence[Sequence[float]]) -> tuple[tuple[float, float, float, float], ...]:
     """Return the scales as ``(window, shortest, longest, weight)`` floats. Three numbers mean weight 1."""
@@ -88,7 +91,7 @@ class ResidualIsotropy(tf.Module):
     """
 
     def __init__(self, knee_e: float = DEFAULT_KNEE_E, n_bands: int = 4, window: int = 64,
-                 period_min: float = 3.0, period_max: float = 21.0, decay: float = 0.99,
+                 period_min: float = 3.0, period_max: float = 21.0, decay: float = DEFAULT_DECAY,
                  tolerance: float = DEFAULT_TOLERANCE, floor_e: float = 1e-4,
                  name: str = "residual_isotropy"):
         super().__init__(name=name)
@@ -233,7 +236,7 @@ class MultiScaleIsotropy(tf.Module):
     """
 
     def __init__(self, scales: Sequence[Sequence[float]] = DEFAULT_SCALES,
-                 knee_e: float = DEFAULT_KNEE_E, n_bands: int = 4, decay: float = 0.99,
+                 knee_e: float = DEFAULT_KNEE_E, n_bands: int = 4, decay: float = DEFAULT_DECAY,
                  tolerance: float = DEFAULT_TOLERANCE, floor_e: float = 1e-4,
                  name: str = "multi_scale_isotropy"):
         super().__init__(name=name)

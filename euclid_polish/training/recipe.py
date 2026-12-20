@@ -216,7 +216,7 @@ class TrainingRecipe:
     # -- rules between groups -- #
 
     def _check_loss(self) -> None:
-        knees, loss = self.network.asinh_knees, self.loss
+        knees, loss = self.network.asinh_knees or (), self.loss
         for name in ("loss_knees", "loss_floor", "knee_tilt", "loss_knee_weights", "lupton_loss"):
             need(knees or not getattr(loss, name),
                   f"{name}={getattr(loss, name)!r} needs asinh_knees (a multi-knee member)")

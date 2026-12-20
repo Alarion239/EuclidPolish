@@ -119,4 +119,4 @@ def write_model_spec(folder: str | PathLike[str], recipe: TrainingRecipe, *, ins
         artifact_mask=nisp_artefacts.INPUT_VERSION if masked else None,
         target_fwhm_arcsec=(recipe.scene.target_psf_fwhm_arcsec if target_fwhm_arcsec is ...
                             else target_fwhm_arcsec),
-        **output).save(folder)
+        **output).save(Path(folder))

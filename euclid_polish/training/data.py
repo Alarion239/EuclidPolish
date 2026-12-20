@@ -847,7 +847,8 @@ def _first_record_pair(lr_path: str, hr_path: str, instrument: Instrument) -> Pa
                          f"{instrument.name}: {error.message}") from error
     if first is None:
         raise ValueError(f"{names} hold no common record")
-    pair = _checked_pair(*first, instrument, f"{names}: ")
+    lr, hr = first
+    pair = _checked_pair(lr, hr, instrument, f"{names}: ")
     for path, scale in ((lr_path, instrument.lr_scale_arcsec), (hr_path, instrument.hr_scale_arcsec)):
         _check_stated_grid(path, instrument, scale)
     return pair

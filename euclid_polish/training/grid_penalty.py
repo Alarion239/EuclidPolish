@@ -27,6 +27,8 @@ from __future__ import annotations
 import numpy as np
 import tensorflow as tf
 
+from euclid_polish.training.augmentation import channel_count
+
 
 def _gaussian_kernel(sigma: float, truncate: float = 4.0) -> np.ndarray:
     radius = int(truncate * sigma + 0.5)          # as scipy.ndimage.gaussian_filter
@@ -93,7 +95,7 @@ class AxisExcess:
         img = tf.convert_to_tensor(img, tf.float32)
         k = tf.constant(self._kernel)
         pad = (len(self._kernel) - 1) // 2
-        channels = int(img.shape[-1])
+        channels = channel_count(img)
         padded = tf.pad(img, [[0, 0], [pad, pad], [pad, pad], [0, 0]], mode="SYMMETRIC")
         kh = tf.tile(tf.reshape(k, (-1, 1, 1, 1)), (1, 1, channels, 1))
         kw = tf.tile(tf.reshape(k, (1, -1, 1, 1)), (1, 1, channels, 1))
@@ -106,7 +108,7 @@ class AxisExcess:
         (trailing rows/columns that do not fill a window are dropped)."""
         w = self.window
         img = tf.convert_to_tensor(img, tf.float32)
-        if (img.shape[1] is not None and img.shape[1] < w) or (img.shape[2] is not None and img.shape[2] < w):
+        if any(side is not None and side < w for side in img.shape[1:3]):
             raise ValueError(f"image {tuple(img.shape[1:3])} is smaller than one {w}-pixel window")
         b, h, wd, c = (tf.shape(img)[i] for i in range(4))
         nh, nw = h // w, wd // w

@@ -413,6 +413,7 @@ class Model:
         else:
             run_setup.check_crop(settings, int(settings.hr_crop_size), self._scale)
             hr_crop = int(settings.hr_crop_size)
+            assert lr_path is not None and hr_path is not None      # checked above
             train, valid, brightness = self._open_records(lr_path, hr_path, settings)
         train, real_sky = run_setup.with_real_sky(
             train, settings, lr_crop=hr_crop // self._scale, stretch=self.batch_stretch(), seed=self._seed)

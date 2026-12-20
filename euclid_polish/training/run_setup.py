@@ -35,7 +35,7 @@ from euclid_polish.training.forward_onthefly import (
     bright_star_kwargs,
 )
 from euclid_polish.training.inference import member_search_dirs
-from euclid_polish.training.isotropy import MultiScaleIsotropy, canonical_scales
+from euclid_polish.training.isotropy import DEFAULT_DECAY, MultiScaleIsotropy, canonical_scales
 from euclid_polish.training.loss_names import LOSS_NAMES, plateau_guard_applies
 from euclid_polish.training.losses import knee_tilt_weights
 from euclid_polish.training.lr_schedule import WarmupCosineDecay
@@ -339,18 +339,19 @@ def check_batches(dataset: tf.data.Dataset, instrument: Instrument, what: str) -
     if not isinstance(dataset, tf.data.Dataset):
         raise ValueError(f"{what} must return a tf.data.Dataset, got {type(dataset).__name__}")
     spec = dataset.element_spec
+    lr, hr = spec if isinstance(spec, tuple) and len(spec) == 2 else (None, None)
     expected = (f"{what} must yield (lr, hr) of float32 electrons, shapes (B, h, w, {len(instrument.bands)}) "
                 f"and (B, {instrument.rebin}*h, {instrument.rebin}*w, {len(instrument.bands)})")
-    if not (isinstance(spec, tuple) and len(spec) == 2 and all(isinstance(s, tf.TensorSpec) for s in spec)):
+    if not (isinstance(lr, tf.TensorSpec) and isinstance(hr, tf.TensorSpec)):
         raise ValueError(f"{expected}, got {spec}")
-    lr, hr = spec
     if lr.shape.rank != 4 or hr.shape.rank != 4 or {lr.dtype, hr.dtype} != {tf.float32}:
         raise ValueError(f"{expected}, got {spec}")
     sides_fit = all(small is None or large is None or large == instrument.rebin * small
                     for small, large in zip(lr.shape[1:3], hr.shape[1:3], strict=True))
     if not sides_fit or not {lr.shape[3], hr.shape[3]} <= {len(instrument.bands), None}:
         raise ValueError(f"{expected}, got {spec}")
-    return None if hr.shape[1] is None or hr.shape[2] is None else min(hr.shape[1], hr.shape[2])
+    height, width = hr.shape[1:3]
+    return None if height is None or width is None else min(height, width)
 
 
 # ---------------------------------------------------------------------------
@@ -436,8 +437,8 @@ def build_isotropy(settings: TrainSettings, n_bands: int) -> tuple[MultiScaleIso
     tolerance = (DEFAULT_ISOTROPY_TOLERANCE if settings.isotropy_tolerance is None
                  else float(settings.isotropy_tolerance))
     scales = isotropy_scales(settings)
-    per_batch = {"decay": 0.0} if settings.isotropy_per_batch else {}
-    penalty = MultiScaleIsotropy(scales, knee_e=knee, n_bands=n_bands, tolerance=tolerance, **per_batch)
+    penalty = MultiScaleIsotropy(scales, knee_e=knee, n_bands=n_bands, tolerance=tolerance,
+                                 decay=0.0 if settings.isotropy_per_batch else DEFAULT_DECAY)
     return penalty, {
         "isotropy_penalty": float(settings.isotropy_penalty),
         "isotropy_knee": knee,
