@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 import numpy as np
 from scipy.optimize import least_squares
 
-from euclid_polish.population.joint_galaxy.cosmology import COSMOLOGY
+from euclid_polish.population.joint_galaxy.cosmology import (
+    COSMOLOGY,
+    comoving_volume_per_arcmin2,
+)
 from euclid_polish.population.joint_galaxy.count_statistics import (
     finite_covariance_errors,
     fit_fractional_overdispersion,
@@ -26,19 +30,19 @@ from euclid_polish.population.joint_galaxy.grids import (
 from euclid_polish.population.joint_galaxy.results import SchechterEvolutionFit
 
 
-def _lf_expected_counts(
-    parameters: np.ndarray,
-    *,
-    z_edges: np.ndarray = LF_Z_EDGES,
-    magnitude_edges: np.ndarray = LF_MAG_EDGES,
-    area_arcmin2: float = COSMOS_AREA_ARCMIN2,
+def schechter_density(
+    parameters: Sequence[float] | np.ndarray, z: np.ndarray, magnitude: np.ndarray,
 ) -> np.ndarray:
+    """Galaxies per Mpc^3 and magnitude at each redshift and F814W magnitude.
+
+    ``parameters`` are ``log phi*``, ``M*`` and ``alpha`` at redshift zero, the slopes of ``M*``,
+    ``log phi*`` and ``alpha`` with ``log10(1 + z)``, and the quadratic terms of ``M*`` and ``log phi*``
+    (:attr:`SchechterEvolutionFit.parameters`).
+    """
     (
         log_phi, m_star_0, alpha_0, q_evolution, p_evolution,
         alpha_evolution, q_quadratic, p_quadratic,
     ) = parameters
-    z = 0.5 * (z_edges[:-1] + z_edges[1:])
-    magnitude = 0.5 * (magnitude_edges[:-1] + magnitude_edges[1:])
     zz, mm = np.meshgrid(z, magnitude, indexing="ij")
     log1pz = np.log10(1.0 + zz)
     m_star = (
@@ -53,18 +57,19 @@ def _lf_expected_counts(
     phi_star = np.exp(log_phi) * np.power(
         1.0 + zz, p_evolution + p_quadratic * log1pz,
     )
-    density = (
+    return (
         0.4 * np.log(10.0) * phi_star
         * np.power(ratio, alpha + 1.0) * np.exp(-ratio)
     )
-    steradian_to_arcmin2 = ((180.0 / np.pi) * 60.0) ** 2
-    volume = (
-        COSMOLOGY.differential_comoving_volume(z).value
-        / steradian_to_arcmin2
-    )[:, None]
+
+
+def _expected_counts(parameters: np.ndarray, area_arcmin2: float) -> np.ndarray:
+    """Galaxies per cell of the fitted redshift-magnitude histogram."""
+    z = 0.5 * (LF_Z_EDGES[:-1] + LF_Z_EDGES[1:])
+    magnitude = 0.5 * (LF_MAG_EDGES[:-1] + LF_MAG_EDGES[1:])
     return (
-        area_arcmin2 * volume * np.diff(z_edges)[:, None]
-        * np.diff(magnitude_edges)[None, :] * density
+        area_arcmin2 * comoving_volume_per_arcmin2(z)[:, None] * np.diff(LF_Z_EDGES)[:, None]
+        * np.diff(LF_MAG_EDGES)[None, :] * schechter_density(parameters, z, magnitude)
     )
 
 
@@ -87,9 +92,7 @@ def fit_schechter_evolution(
     )
 
     def poisson_residual(parameters: np.ndarray) -> np.ndarray:
-        predicted = _lf_expected_counts(
-            parameters, area_arcmin2=area_arcmin2,
-        )
+        predicted = _expected_counts(parameters, area_arcmin2)
         return signed_poisson_residual(observed, predicted).ravel()
 
     initial = np.asarray([
@@ -108,7 +111,7 @@ def fit_schechter_evolution(
         ftol=1e-11,
         gtol=1e-11,
     )
-    predicted = _lf_expected_counts(result.x, area_arcmin2=area_arcmin2)
+    predicted = _expected_counts(result.x, area_arcmin2)
     fractional_scatter = fit_fractional_overdispersion(observed, predicted)
     deviance = float(np.sum(signed_poisson_residual(observed, predicted) ** 2))
     nb_deviance = float(np.sum(signed_negative_binomial_residual(
@@ -131,28 +134,3 @@ def fit_schechter_evolution(
         standard_errors=finite_covariance_errors(result, dof),
     )
     return fit, observed, predicted
-
-
-def schechter_density(
-    fit: SchechterEvolutionFit, z: np.ndarray, magnitude: np.ndarray,
-) -> np.ndarray:
-    zz, mm = np.meshgrid(z, magnitude, indexing="ij")
-    log1pz = np.log10(1.0 + zz)
-    m_star = (
-        fit.m_star_0 + fit.m_star_log1pz_slope * log1pz
-        + fit.m_star_log1pz_quadratic * log1pz**2
-    )
-    alpha = fit.alpha + fit.alpha_log1pz_slope * log1pz
-    absolute_like = mm - COSMOLOGY.distmod(z).value[:, None]
-    ratio = np.power(
-        10.0, np.clip(0.4 * (m_star - absolute_like), -20.0, 20.0)
-    )
-    phi_star = np.exp(fit.log_phi_star) * np.power(
-        1.0 + zz,
-        fit.log_phi_log1pz_slope
-        + fit.log_phi_log1pz_quadratic * log1pz,
-    )
-    return (
-        0.4 * np.log(10.0) * phi_star
-        * np.power(ratio, alpha + 1.0) * np.exp(-ratio)
-    )

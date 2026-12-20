@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, NamedTuple
 
 import numpy as np
 from scipy.optimize import least_squares
@@ -20,19 +23,41 @@ from euclid_polish.population.joint_galaxy.grids import (
 )
 from euclid_polish.population.joint_galaxy.results import EuclidResponseFit
 
+#: Magnitude at which the F814W-to-VIS relation has no slope term.
+TRANSFER_PIVOT_MAG = 24.0
+#: How sources below the resolution limit enter the fit: with their measured radius, not at all, or only
+#: through their magnitude.
+UNRESOLVED_POLICIES = ("keep", "drop", "censor")
 
-def _unpack_response(parameters: np.ndarray) -> tuple[float, ...]:
-    return (
-        float(np.exp(parameters[0])),
-        float(parameters[1]),
-        float(np.exp(parameters[2])),
-        float(np.exp(parameters[3])),
-        float(np.exp(parameters[4])),
-        float(np.exp(parameters[5])),
-        float(parameters[6]),
-        float(np.exp(parameters[7])),
-        float(np.exp(parameters[8])),
-    )
+
+class ResponseParameters(NamedTuple):
+    """The physical values of the fitted response."""
+
+    population_scale: float
+    vis_minus_f814w_mag: float
+    magnitude_slope: float
+    scatter_mag: float
+    size_scale: float
+    size_floor_arcsec: float
+    completeness_m50: float
+    completeness_width_mag: float
+    surface_brightness_penalty: float
+
+    @classmethod
+    def from_fitted(cls, parameters: np.ndarray) -> ResponseParameters:
+        """The optimizer works with the logarithm of every value that must be positive."""
+        return cls(*(
+            float(np.exp(value)) if name in _FITTED_AS_LOG else float(value)
+            for name, value in zip(cls._fields, parameters, strict=True)
+        ))
+
+
+_FITTED_AS_LOG = frozenset(ResponseParameters._fields) - {"vis_minus_f814w_mag", "completeness_m50"}
+
+
+def vis_magnitude(f814w: np.ndarray, *, slope: float, offset: float) -> np.ndarray:
+    """Mean VIS magnitude of sources with F814W magnitudes ``f814w``."""
+    return TRANSFER_PIVOT_MAG + slope * (f814w - TRANSFER_PIVOT_MAG) + offset
 
 
 def euclid_flux_error_model(
@@ -103,19 +128,18 @@ def predict_euclid_histogram(
     measurement_flux_error_uJy: float,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Pass the latent population through the fitted Euclid response."""
-    (
-        population_scale, offset, slope, intrinsic_scatter, size_scale, size_floor,
-        m50, width, surface_brightness_penalty,
-    ) = _unpack_response(parameters)
+    response = ResponseParameters.from_fitted(parameters)
     latent_m, latent_log_r = np.meshgrid(
         latent_magnitude, latent_log_radius, indexing="ij",
     )
     weights = np.asarray(latent_magnitude_radius_density, dtype=np.float64).ravel()
     source_magnitude = latent_m.ravel()
     source_radius = np.power(10.0, latent_log_r.ravel())
-    mean_vis = 24.0 + slope * (source_magnitude - 24.0) + offset
+    mean_vis = vis_magnitude(
+        source_magnitude, slope=response.magnitude_slope, offset=response.vis_minus_f814w_mag,
+    )
     observed_radius = np.sqrt(
-        np.square(size_scale * source_radius) + size_floor**2
+        np.square(response.size_scale * source_radius) + response.size_floor_arcsec**2
     )
     observed_log_radius = np.log10(observed_radius)
     radius_index = np.searchsorted(
@@ -123,7 +147,7 @@ def predict_euclid_histogram(
     ) - 1
     magnitude_centers = 0.5 * (magnitude_edges[:-1] + magnitude_edges[1:])
     magnitude_probability = _flux_space_magnitude_probability(
-        mean_vis, intrinsic_scatter, magnitude_edges,
+        mean_vis, response.scatter_mag, magnitude_edges,
         measurement_flux_error_uJy,
     )
     mean_surface_brightness = (
@@ -131,12 +155,12 @@ def predict_euclid_histogram(
         + 2.5 * np.log10(2.0 * np.pi * observed_radius[:, None] ** 2)
     )
     logit = (
-        (m50 - magnitude_centers[None, :]) / width
-        - surface_brightness_penalty * (mean_surface_brightness - 24.0)
+        (response.completeness_m50 - magnitude_centers[None, :]) / response.completeness_width_mag
+        - response.surface_brightness_penalty * (mean_surface_brightness - 24.0)
     )
     completeness = 1.0 / (1.0 + np.exp(-np.clip(logit, -60.0, 60.0)))
     contribution = (
-        population_scale * weights[:, None]
+        response.population_scale * weights[:, None]
         * magnitude_probability * completeness
     )
     predicted = np.zeros(
@@ -148,6 +172,176 @@ def predict_euclid_histogram(
         if np.any(selected):
             predicted[:, index] = np.sum(contribution[selected], axis=0)
     return predicted, completeness
+
+
+@dataclass(frozen=True)
+class _FittedParameters:
+    """Start, prior width and bounds of the parameters of one fit; the prior is centered on the start."""
+
+    start: np.ndarray
+    prior_width: np.ndarray
+    lower: np.ndarray
+    upper: np.ndarray
+
+    @classmethod
+    def table(cls, *rows: tuple[float, float, float, float]) -> _FittedParameters:
+        """One row per parameter: start, prior width, lower and upper bound."""
+        return cls(*np.asarray(rows, dtype=np.float64).T)
+
+    def prior_residual(self, parameters: np.ndarray) -> np.ndarray:
+        return (parameters - self.start) / self.prior_width
+
+    def minimize(self, data_residual: Callable[[np.ndarray], np.ndarray], *, max_nfev: int) -> Any:
+        """Least-squares fit of the data and the prior together."""
+        def residual(parameters: np.ndarray) -> np.ndarray:
+            return np.concatenate((data_residual(parameters), self.prior_residual(parameters)))
+
+        return least_squares(
+            residual, self.start, bounds=(self.lower, self.upper), max_nfev=max_nfev,
+            xtol=2e-9, ftol=2e-9, gtol=2e-9,
+        )
+
+
+#: Population scale, magnitude offset, magnitude slope, magnitude scatter.
+_TRANSFER = _FittedParameters.table(
+    (0.0, 0.35, math.log(0.2), math.log(5.0)),
+    (0.0, 0.70, -1.5, 1.5),
+    (0.0, 0.25, math.log(0.5), math.log(1.5)),
+    (math.log(0.25), 0.8, math.log(0.02), math.log(1.20)),
+)
+#: Size scale, size floor, completeness magnitude, completeness width, surface-brightness penalty.
+_SIZE_AND_COMPLETENESS = _FittedParameters.table(
+    (0.0, 0.60, math.log(0.2), math.log(5.0)),
+    (math.log(0.09), 0.55, math.log(0.02), math.log(0.35)),
+    (25.2, 1.4, 22.0, 28.5),
+    (math.log(0.40), 0.8, math.log(0.04), math.log(2.0)),
+    (math.log(0.20), 1.2, math.log(0.005), math.log(5.0)),
+)
+
+
+@dataclass(frozen=True)
+class _RadiusBins:
+    """The radius bins of the fitted plane, split at the resolution limit."""
+
+    edges: np.ndarray
+    unresolved: np.ndarray
+    resolved: np.ndarray
+    policy: str
+
+    @classmethod
+    def split(cls, log_radius_edges: np.ndarray, radius_arcsec: float, policy: str) -> _RadiusBins:
+        if policy not in UNRESOLVED_POLICIES:
+            raise ValueError(f"unsupported unresolved policy: {policy}")
+        edges = np.asarray(log_radius_edges, dtype=np.float64)
+        threshold = math.log10(radius_arcsec)
+        if policy != "keep" and not np.any(np.isclose(edges, threshold, atol=1e-10, rtol=0.0)):
+            raise ValueError("unresolved radius must be an explicit histogram edge")
+        return cls(
+            edges=edges,
+            unresolved=edges[1:] <= threshold + 1e-10,
+            resolved=edges[:-1] >= threshold - 1e-10,
+            policy=policy,
+        )
+
+    def residual(self, observed: np.ndarray, predicted: np.ndarray) -> np.ndarray:
+        """Residuals of a magnitude-radius plane under the policy."""
+        if self.policy == "keep":
+            return signed_poisson_residual(observed, predicted).ravel()
+        resolved = signed_poisson_residual(
+            observed[:, self.resolved], predicted[:, self.resolved],
+        ).ravel()
+        if self.policy == "drop":
+            return resolved
+        unresolved = signed_poisson_residual(
+            np.sum(observed[:, self.unresolved], axis=1),
+            np.sum(predicted[:, self.unresolved], axis=1),
+        ).ravel()
+        return np.concatenate((resolved, unresolved))
+
+
+@dataclass(frozen=True)
+class _LatentPlane:
+    """The latent population summed over redshift, per square arcminute."""
+
+    density: np.ndarray
+    magnitude: np.ndarray
+    log_radius: np.ndarray
+
+    @classmethod
+    def from_cube(cls, cube: dict[str, np.ndarray]) -> _LatentPlane:
+        return cls(
+            density=np.sum(np.asarray(cube["density"], dtype=np.float64), axis=0),
+            magnitude=np.asarray(cube["magnitude"], dtype=np.float64),
+            log_radius=np.asarray(cube["log_radius"]),
+        )
+
+
+@dataclass(frozen=True)
+class _BrightCounts:
+    """The high-S/N magnitude counts, which fix the normalization and the F814W-to-VIS relation."""
+
+    latent: _LatentPlane
+    observed: np.ndarray
+    bright: np.ndarray
+    area_arcmin2: float
+    flux_error_uJy: float
+
+    def data_residual(self, parameters: np.ndarray) -> np.ndarray:
+        scale, slope, scatter = (float(np.exp(parameters[index])) for index in (0, 2, 3))
+        mean_vis = vis_magnitude(self.latent.magnitude, slope=slope, offset=float(parameters[1]))
+        probability = _flux_space_magnitude_probability(
+            mean_vis, scatter, EUCLID_MAG_EDGES, self.flux_error_uJy,
+        )
+        density = scale * np.sum(self.latent.density, axis=1) @ probability
+        predicted = density * self.area_arcmin2
+        return signed_poisson_residual(self.observed[self.bright], predicted[self.bright])
+
+
+@dataclass(frozen=True)
+class _MeasuredPlane:
+    """The full magnitude-radius plane, which fixes measured size and completeness."""
+
+    latent: _LatentPlane
+    observed: np.ndarray
+    bins: _RadiusBins
+    transfer: np.ndarray
+    area_arcmin2: float
+    flux_error_uJy: float
+
+    def all_parameters(self, parameters: np.ndarray) -> np.ndarray:
+        """The frozen transfer followed by the parameters of this fit."""
+        return np.concatenate((self.transfer, parameters))
+
+    def predicted_density(self, parameters: np.ndarray) -> np.ndarray:
+        density, _ = predict_euclid_histogram(
+            self.latent.density, self.latent.magnitude, self.latent.log_radius,
+            self.all_parameters(parameters),
+            log_radius_edges=self.bins.edges,
+            measurement_flux_error_uJy=self.flux_error_uJy,
+        )
+        return density
+
+    def data_residual(self, parameters: np.ndarray) -> np.ndarray:
+        return self.bins.residual(self.observed, self.predicted_density(parameters) * self.area_arcmin2)
+
+
+def _bright_bins(magnitude_max: float) -> np.ndarray:
+    centers = 0.5 * (EUCLID_MAG_EDGES[:-1] + EUCLID_MAG_EDGES[1:])
+    bright = centers < magnitude_max
+    if int(np.sum(bright)) < 8:
+        raise ValueError("bright transfer window contains too few magnitude bins")
+    return bright
+
+
+def _response_errors(
+    values: ResponseParameters, transfer_errors: tuple[float, ...], plane_errors: tuple[float, ...],
+) -> tuple[float, ...]:
+    """1-sigma errors of the physical values: an error of a logarithm is a relative error."""
+    return tuple(
+        error * value if name in _FITTED_AS_LOG else error
+        for name, value, error in zip(
+            values._fields, values, (*transfer_errors, *plane_errors), strict=True)
+    )
 
 
 def fit_euclid_response(
@@ -171,27 +365,7 @@ def fit_euclid_response(
     """
     if area_arcmin2 <= 0.0:
         raise ValueError("Euclid area must be positive")
-    if unresolved_policy not in {"keep", "drop", "censor"}:
-        raise ValueError(f"unsupported unresolved policy: {unresolved_policy}")
-    radius_edges = np.asarray(log_radius_edges, dtype=np.float64)
-    threshold = math.log10(unresolved_radius_arcsec)
-    if unresolved_policy != "keep" and not np.any(
-        np.isclose(radius_edges, threshold, atol=1e-10, rtol=0.0)
-    ):
-        raise ValueError("unresolved radius must be an explicit histogram edge")
-    unresolved_bins = radius_edges[1:] <= threshold + 1e-10
-    resolved_bins = radius_edges[:-1] >= threshold - 1e-10
-    magnitude = np.asarray(euclid["magnitude"], dtype=np.float64)
-    radius = np.asarray(euclid["radius_arcsec"], dtype=np.float64)
-    weight = np.asarray(euclid["weight"], dtype=np.float64)
-    observed, _, _ = np.histogram2d(
-        magnitude, np.log10(radius),
-        bins=(EUCLID_MAG_EDGES, radius_edges),
-        weights=weight,
-    )
-    latent_magnitude_radius = np.sum(
-        np.asarray(latent_cube["density"], dtype=np.float64), axis=0,
-    )
+    bins = _RadiusBins.split(log_radius_edges, unresolved_radius_arcsec, unresolved_policy)
     flux_error = (
         euclid_flux_error_model(euclid)
         if measurement_flux_error_uJy is None
@@ -199,152 +373,49 @@ def fit_euclid_response(
     )
     if not np.isfinite(flux_error) or flux_error <= 0.0:
         raise ValueError("explicit Euclid VIS flux error is invalid")
+    magnitude = np.asarray(euclid["magnitude"], dtype=np.float64)
+    weight = np.asarray(euclid["weight"], dtype=np.float64)
+    latent = _LatentPlane.from_cube(latent_cube)
 
-    magnitude_centers = 0.5 * (EUCLID_MAG_EDGES[:-1] + EUCLID_MAG_EDGES[1:])
-    bright_bins = magnitude_centers < bright_transfer_magnitude_max
-    if int(np.sum(bright_bins)) < 8:
-        raise ValueError("bright transfer window contains too few magnitude bins")
-    observed_magnitude, _ = np.histogram(
-        magnitude, bins=EUCLID_MAG_EDGES, weights=weight,
+    bright = _BrightCounts(
+        latent=latent,
+        observed=np.histogram(magnitude, bins=EUCLID_MAG_EDGES, weights=weight)[0],
+        bright=_bright_bins(bright_transfer_magnitude_max),
+        area_arcmin2=area_arcmin2,
+        flux_error_uJy=flux_error,
     )
-    latent_magnitude_density = np.sum(latent_magnitude_radius, axis=1)
-
-    def bright_prediction(parameters: np.ndarray) -> np.ndarray:
-        scale = float(np.exp(parameters[0]))
-        offset = float(parameters[1])
-        slope = float(np.exp(parameters[2]))
-        scatter = float(np.exp(parameters[3]))
-        mean_vis = (
-            24.0 + slope * (
-                np.asarray(latent_cube["magnitude"], dtype=np.float64) - 24.0
-            ) + offset
-        )
-        probability = _flux_space_magnitude_probability(
-            mean_vis, scatter, EUCLID_MAG_EDGES, flux_error,
-        )
-        return scale * latent_magnitude_density @ probability
-
-    def bright_data_residual(parameters: np.ndarray) -> np.ndarray:
-        predicted = bright_prediction(parameters) * area_arcmin2
-        return signed_poisson_residual(
-            observed_magnitude[bright_bins], predicted[bright_bins],
-        )
-
-    def bright_residual(parameters: np.ndarray) -> np.ndarray:
-        priors = np.asarray([
-            parameters[0] / 0.35,
-            parameters[1] / 0.70,
-            parameters[2] / 0.25,
-            (parameters[3] - math.log(0.25)) / 0.8,
-        ])
-        return np.concatenate((bright_data_residual(parameters), priors))
-
-    bright_initial = np.asarray([0.0, 0.0, 0.0, math.log(0.25)])
-    bright_lower = np.asarray([
-        math.log(0.2), -1.5, math.log(0.5), math.log(0.02),
-    ])
-    bright_upper = np.asarray([
-        math.log(5.0), 1.5, math.log(1.5), math.log(1.20),
-    ])
-    bright_result = least_squares(
-        bright_residual, bright_initial,
-        bounds=(bright_lower, bright_upper), max_nfev=800,
-        xtol=2e-9, ftol=2e-9, gtol=2e-9,
+    transfer = _TRANSFER.minimize(bright.data_residual, max_nfev=800)
+    plane = _MeasuredPlane(
+        latent=latent,
+        observed=np.histogram2d(
+            magnitude, np.log10(np.asarray(euclid["radius_arcsec"], dtype=np.float64)),
+            bins=(EUCLID_MAG_EDGES, bins.edges), weights=weight,
+        )[0],
+        bins=bins,
+        transfer=np.asarray(transfer.x, dtype=np.float64),
+        area_arcmin2=area_arcmin2,
+        flux_error_uJy=flux_error,
     )
-    frozen_transfer = np.asarray(bright_result.x, dtype=np.float64)
+    response = _SIZE_AND_COMPLETENESS.minimize(plane.data_residual, max_nfev=1200)
 
-    def response_parameters(parameters: np.ndarray) -> np.ndarray:
-        return np.concatenate((frozen_transfer, parameters))
-
-    def data_residual(response_only_parameters: np.ndarray) -> np.ndarray:
-        parameters = response_parameters(response_only_parameters)
-        predicted_density, _ = predict_euclid_histogram(
-            latent_magnitude_radius,
-            np.asarray(latent_cube["magnitude"]),
-            np.asarray(latent_cube["log_radius"]),
-            parameters,
-            log_radius_edges=radius_edges,
-            measurement_flux_error_uJy=flux_error,
-        )
-        predicted = predicted_density * area_arcmin2
-        if unresolved_policy == "keep":
-            return signed_poisson_residual(observed, predicted).ravel()
-        resolved = signed_poisson_residual(
-            observed[:, resolved_bins], predicted[:, resolved_bins],
-        ).ravel()
-        if unresolved_policy == "drop":
-            return resolved
-        unresolved = signed_poisson_residual(
-            np.sum(observed[:, unresolved_bins], axis=1),
-            np.sum(predicted[:, unresolved_bins], axis=1),
-        ).ravel()
-        return np.concatenate((resolved, unresolved))
-
-    def residual(response_only_parameters: np.ndarray) -> np.ndarray:
-        catalogue_residual = data_residual(response_only_parameters)
-        priors = np.asarray([
-            response_only_parameters[0] / 0.60,
-            (response_only_parameters[1] - math.log(0.09)) / 0.55,
-            (response_only_parameters[2] - 25.2) / 1.4,
-            (response_only_parameters[3] - math.log(0.40)) / 0.8,
-            (response_only_parameters[4] - math.log(0.20)) / 1.2,
-        ])
-        return np.concatenate((catalogue_residual, priors))
-
-    initial = np.asarray([
-        0.0, math.log(0.09), 25.2, math.log(0.40), math.log(0.20),
-    ])
-    lower = np.asarray([
-        math.log(0.2), math.log(0.02), 22.0, math.log(0.04), math.log(0.005),
-    ])
-    upper = np.asarray([
-        math.log(5.0), math.log(0.35), 28.5, math.log(2.0), math.log(5.0),
-    ])
-    result = least_squares(
-        residual, initial, bounds=(lower, upper), max_nfev=1200,
-        xtol=2e-9, ftol=2e-9, gtol=2e-9,
-    )
-    all_parameters = response_parameters(result.x)
-    predicted_density, _ = predict_euclid_histogram(
-        latent_magnitude_radius,
-        np.asarray(latent_cube["magnitude"]),
-        np.asarray(latent_cube["log_radius"]),
-        all_parameters,
-        log_radius_edges=radius_edges,
-        measurement_flux_error_uJy=flux_error,
-    )
-    final_data_residual = data_residual(result.x)
-    deviance = float(np.sum(final_data_residual**2))
-    dof = max(1, final_data_residual.size - len(all_parameters))
-    values = _unpack_response(all_parameters)
-    bright_data = bright_data_residual(bright_result.x)
-    bright_deviance = float(np.sum(bright_data**2))
-    bright_dof = max(1, bright_data.size - len(bright_result.x))
-    bright_errors = np.asarray(
-        finite_covariance_errors(bright_result, bright_dof), dtype=np.float64,
-    )
-    response_errors = np.asarray(
-        finite_covariance_errors(result, dof), dtype=np.float64,
-    )
-    transformed_errors = np.concatenate((bright_errors, response_errors))
-    for index in (0, 2, 3, 4, 5, 7, 8):
-        transformed_errors[index] *= values[index]
+    bright_residual = bright.data_residual(transfer.x)
+    bright_dof = max(1, bright_residual.size - len(transfer.x))
+    plane_residual = plane.data_residual(response.x)
+    parameters = plane.all_parameters(response.x)
+    dof = max(1, plane_residual.size - len(parameters))
+    values = ResponseParameters.from_fitted(parameters)
     fit = EuclidResponseFit(
-        population_scale=values[0],
-        vis_minus_f814w_mag=values[1],
-        magnitude_slope=values[2],
-        scatter_mag=values[3],
+        **values._asdict(),
         measurement_flux_error_uJy=flux_error,
-        size_scale=values[4],
-        size_floor_arcsec=values[5],
-        completeness_m50=values[6],
-        completeness_width_mag=values[7],
-        surface_brightness_penalty=values[8],
         bright_transfer_magnitude_max=float(bright_transfer_magnitude_max),
-        bright_poisson_deviance=bright_deviance,
+        bright_poisson_deviance=float(np.sum(bright_residual**2)),
         bright_dof=bright_dof,
-        poisson_deviance=deviance,
+        poisson_deviance=float(np.sum(plane_residual**2)),
         dof=dof,
-        standard_errors=tuple(float(value) for value in transformed_errors),
+        standard_errors=_response_errors(
+            values,
+            finite_covariance_errors(transfer, bright_dof),
+            finite_covariance_errors(response, dof),
+        ),
     )
-    return fit, observed, predicted_density
+    return fit, plane.observed, plane.predicted_density(response.x)

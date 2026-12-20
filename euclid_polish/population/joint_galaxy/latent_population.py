@@ -5,7 +5,11 @@ from __future__ import annotations
 import numpy as np
 from scipy.special import ndtr
 
-from euclid_polish.population.joint_galaxy.cosmology import COSMOLOGY
+from euclid_polish.population.joint_galaxy.cosmology import (
+    COSMOLOGY,
+    comoving_volume_per_arcmin2,
+)
+from euclid_polish.population.joint_galaxy.euclid_response import vis_magnitude
 from euclid_polish.population.joint_galaxy.grids import (
     LATENT_LOG_RE_EDGES,
     LATENT_MAG_EDGES,
@@ -32,14 +36,9 @@ def latent_population_cube(
     z = 0.5 * (z_edges[:-1] + z_edges[1:])
     magnitude = 0.5 * (magnitude_edges[:-1] + magnitude_edges[1:])
     log_radius = 0.5 * (log_radius_edges[:-1] + log_radius_edges[1:])
-    lf_density = schechter_density(lf_fit, z, magnitude)
-    steradian_to_arcmin2 = ((180.0 / np.pi) * 60.0) ** 2
-    volume = (
-        COSMOLOGY.differential_comoving_volume(z).value
-        / steradian_to_arcmin2
-    )[:, None]
+    lf_density = schechter_density(lf_fit.parameters, z, magnitude)
     zm_density = (
-        lf_density * volume * np.diff(z_edges)[:, None]
+        lf_density * comoving_volume_per_arcmin2(z)[:, None] * np.diff(z_edges)[:, None]
         * np.diff(magnitude_edges)[None, :]
     )
     absolute_like = (
@@ -96,10 +95,8 @@ def tng_draw_population_cube(
     those effects belong after TNG rendering.
     """
     latent_magnitude = np.asarray(latent_cube["magnitude"], dtype=np.float64)
-    mean_vis = (
-        24.0
-        + response_fit.magnitude_slope * (latent_magnitude - 24.0)
-        + response_fit.vis_minus_f814w_mag
+    mean_vis = vis_magnitude(
+        latent_magnitude, slope=response_fit.magnitude_slope, offset=response_fit.vis_minus_f814w_mag,
     )
     intrinsic_scatter = float(response_fit.scatter_mag)
     upper = (

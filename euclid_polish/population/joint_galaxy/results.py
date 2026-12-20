@@ -8,6 +8,8 @@ from typing import Any
 
 @dataclass(frozen=True)
 class SchechterEvolutionFit:
+    """The Schechter function at redshift zero and its evolution with ``log10(1 + z)``."""
+
     log_phi_star: float
     m_star_0: float
     alpha: float
@@ -22,9 +24,20 @@ class SchechterEvolutionFit:
     dof: int
     standard_errors: tuple[float, ...]
 
+    @property
+    def parameters(self) -> tuple[float, ...]:
+        """The values that :func:`~.luminosity_function.schechter_density` takes, in its order."""
+        return (
+            self.log_phi_star, self.m_star_0, self.alpha,
+            self.m_star_log1pz_slope, self.log_phi_log1pz_slope, self.alpha_log1pz_slope,
+            self.m_star_log1pz_quadratic, self.log_phi_log1pz_quadratic,
+        )
+
 
 @dataclass(frozen=True)
 class SizeEvolutionFit:
+    """Mean log size and its scatter as functions of luminosity and redshift."""
+
     log10_r0_kpc: float
     magnitude_slope: float
     log1pz_slope: float
@@ -40,6 +53,8 @@ class SizeEvolutionFit:
 
 @dataclass(frozen=True)
 class EuclidResponseFit:
+    """How Euclid measures the latent population; the fields are the values of the fitted response."""
+
     population_scale: float
     vis_minus_f814w_mag: float
     magnitude_slope: float
