@@ -3,164 +3,25 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import html
 import json
 from collections import Counter
 from functools import partial
 from pathlib import Path
 
-import matplotlib
 import numpy as np
-from matplotlib.figure import Figure
 from scipy.stats import spearmanr
 
 from . import BANDS
 from .archive import DPDD, digest, read_json, save_json, utc_now
-from .numerics import amplitude_decision, clustered_interval
-
-
-def number(value, digits=3):
-    return f"{value:.{digits}g}" if isinstance(value, (int, float)) else "unavailable"
-
-
-def interval_text(value):
-    return "unavailable" if value is None else f"[{number(value[0])}, {number(value[1])}]"
+from .diagnostics import exposure_summary, pointing_diagnostics
+from .figures import cached_figure, difference_figure, mer_figure
+from .text import interval_text, number
 
 
 def image_tag(path, alt):
     data = base64.b64encode(Path(path).read_bytes()).decode("ascii")
     return f'<img loading="lazy" src="data:image/png;base64,{data}" alt="{html.escape(alt)}">'
-
-
-def cached_figure(root, stem, records, render):
-    """Resume report rendering only when input arrays and renderer are unchanged."""
-    for row in records:
-        if "arrays" in row and digest(root / row["arrays"]) != row["arrays_sha256"]:
-            raise ValueError("Measurement arrays changed since measurement")
-    fingerprint = hashlib.sha256(
-        json.dumps(
-            {
-                "records": records,
-                "renderer_sha256": digest(Path(__file__)),
-                "matplotlib": matplotlib.__version__,
-                "numpy": np.__version__,
-            },
-            sort_keys=True,
-        ).encode()
-    ).hexdigest()
-    path = root / "figures" / (stem + ".png")
-    record_path = path.with_suffix(".json")
-    if path.exists() and record_path.exists():
-        record = read_json(record_path)
-        if record["fingerprint"] == fingerprint and record["png_sha256"] == digest(path):
-            return path
-    path = render()
-    save_json(record_path, {"fingerprint": fingerprint, "png_sha256": digest(path)})
-    return path
-
-
-def panel(ax, array, title, mode="image"):
-    a = np.asarray(array, float)
-    values = a[np.isfinite(a)]
-    if mode == "mask":
-        im = ax.imshow(a, origin="lower", cmap="gray_r", vmin=0, vmax=1)
-    elif mode == "z":
-        im = ax.imshow(a, origin="lower", cmap="RdBu_r", vmin=-5, vmax=5)
-    elif mode == "flags":
-        im = ax.imshow(np.where(a > 0, np.log2(np.maximum(a, 1)) + 1, 0), origin="lower", cmap="magma")
-    elif mode == "rms":
-        logged = np.full(a.shape, np.nan)
-        logged[a > 0] = np.log10(a[a > 0])
-        finite = logged[np.isfinite(logged)]
-        lo, hi = np.quantile(finite, [0.01, 0.99]) if finite.size else (0, 1)
-        im = ax.imshow(logged, origin="lower", cmap="viridis", vmin=lo, vmax=hi)
-    elif values.size:
-        lo, hi = np.quantile(values, [0.01, 0.99])
-        im = ax.imshow(a, origin="lower", cmap="gray" if mode == "image" else "viridis", vmin=lo, vmax=hi)
-    else:
-        im = ax.imshow(a, origin="lower", cmap="gray")
-    ax.set_title(title, fontsize=9)
-    ax.set_xticks([])
-    ax.set_yticks([])
-    ax.figure.colorbar(im, ax=ax, fraction=0.045, pad=0.02)
-
-
-def mer_figure(root, patch_id, rows):
-    figure = Figure(figsize=(15, 11), layout="constrained")
-    axes = figure.subplots(4, 5)
-    for index, band in enumerate(BANDS):
-        row = next((r for r in rows if r["band"] == band), None)
-        if row is None or row["status"] != "measured":
-            for ax in axes[index]:
-                ax.axis("off")
-            axes[index, 0].text(0.1, 0.5, f"{band}: unavailable", transform=axes[index, 0].transAxes)
-            continue
-        path = root / row["arrays"]
-        if digest(path) != row["arrays_sha256"]:
-            raise ValueError("MER measurement arrays changed since measurement")
-        with np.load(path) as a:
-            panel(axes[index, 0], a["science"], f"{band}: science")
-            panel(
-                axes[index, 1],
-                a["official_rms"],
-                f"log10(total RMS); median {number(row['official_rms_median'])}",
-                "rms",
-            )
-            panel(axes[index, 2], a["flags"], "Flags: log2(value)+1", "flags")
-            panel(
-                axes[index, 3],
-                a["legacy_mask"],
-                f"Legacy excluded: {row['legacy_mask_fraction']:.1%}",
-                "mask",
-            )
-            panel(
-                axes[index, 4],
-                np.where(a["legacy_mask"], np.nan, a["legacy_residual"]),
-                f"Used residual; MAD {number(row['legacy_mad'])}",
-            )
-    figure.suptitle(
-        f"{patch_id} · reference-stack-equivalent electrons/pixel\n"
-        "Image display clipped at 1st/99th percentiles; measurements retain the full distributions.",
-        fontsize=12,
-    )
-    path = root / "figures" / (patch_id + "_mer.png")
-    figure.savefig(path, dpi=105)
-    return path
-
-
-def difference_figure(root, row):
-    figure = Figure(figsize=(12, 7), layout="constrained")
-    axes = figure.subplots(2, 3)
-    path = root / row["arrays"]
-    if digest(path) != row["arrays_sha256"]:
-        raise ValueError("Difference arrays changed since measurement")
-    with np.load(path) as a:
-        panel(axes[0, 0], a["matched_a"], "Background-subtracted, matched A")
-        panel(axes[0, 1], a["matched_b"], "Background-subtracted, matched B")
-        panel(axes[0, 2], np.where(a["valid"], a["difference"], np.nan), "Difference A − B")
-        panel(axes[1, 0], a["z"], "Z = difference / predicted RMS", "z")
-        panel(axes[1, 1], a["valid"], "Valid transformation footprints", "mask")
-        z = a["z"][np.isfinite(a["z"])]
-        if z.size:
-            counts, edges = np.histogram(z, bins=np.linspace(-8, 8, 81))
-            axes[1, 2].stairs(counts / (z.size * np.diff(edges)), edges, color="#1a6c8e")
-        x = np.linspace(-8, 8, 500)
-        axes[1, 2].plot(x, np.exp(-x * x / 2) / np.sqrt(2 * np.pi), color="#b44b32", label="N(0,1)")
-        axes[1, 2].set_yscale("log")
-        axes[1, 2].set_xlabel("Z (display range ±8)")
-        axes[1, 2].legend()
-        axes[1, 2].set_title(
-            f"All-tail statistics include pixels outside plot\nstd(Z)={number(row['statistics']['std_z'])}",
-            fontsize=9,
-        )
-    figure.suptitle(
-        f"{row['patch_id']} · {row['band']} · pair {row['pair_index']} · "
-        f"{row['pixel_scale_arcsec']} arcsec/pixel"
-    )
-    path = root / "figures" / f"{row['patch_id']}_{row['band']}_pair{row['pair_index']}.png"
-    figure.savefig(path, dpi=105)
-    return path
 
 
 def table(headers, rows):
@@ -173,108 +34,6 @@ def table(headers, rows):
         )
         + "</tbody></table></div>"
     )
-
-
-def exposure_summary(rows):
-    summary = {}
-    for band in BANDS:
-        available = [
-            r
-            for r in rows
-            if r["band"] == band and r["status"] == "measured" and r["stratum"] != "bright-star stress case"
-        ]
-        by_pointing = {}
-        for row in available:
-            by_pointing.setdefault(row["sample_id"], []).append(row)
-        values = [float(np.mean([r["statistics"]["std_z"] for r in group])) for group in by_pointing.values()]
-        ancestry = [
-            sorted({e for r in group for e in r["input_exposure_ids"]}) for group in by_pointing.values()
-        ]
-        result = clustered_interval(values, ancestry)
-        result["amplitude_target"] = amplitude_decision(result["ci95"])
-        if band == "VIS":
-            result["amplitude_target"] = "provisional: PSF grid coordinates unverified"
-        result["pair_count"] = len(available)
-        result["weighting"] = (
-            "Average disjoint pairs within each pointing, then equal weight "
-            "per pointing; cluster bootstrap by shared native exposure"
-        )
-        summary[band] = result
-    return summary
-
-
-def pointing_diagnostics(rows):
-    """Descriptive associations on equally weighted pointings, never pixels."""
-    records = []
-    associations = {}
-    for band in BANDS:
-        groups = {}
-        for row in rows:
-            if (
-                row["band"] == band
-                and row["status"] == "measured"
-                and row["stratum"] != "bright-star stress case"
-            ):
-                groups.setdefault(row["patch_id"], []).append(row)
-        for patch_id, group in groups.items():
-            brightness, correlations, apertures = [], [], []
-            for row in group:
-                stats = row["statistics"]
-                strata = stats["brightness_strata"]
-                if (
-                    len(strata) >= 3
-                    and min(strata[0]["count"], strata[2]["count"]) >= 10
-                    and strata[0]["std_z"] > 0
-                ):
-                    brightness.append(strata[2]["std_z"] / strata[0]["std_z"])
-                correlations.extend(
-                    c["covariance_z"] / stats["std_z"] ** 2
-                    for c in stats["spatial_covariance"]
-                    if c["lag_yx"] in ([0, 1], [1, 0])
-                    and c["pairs"] >= 64
-                    and c["covariance_z"] is not None
-                    and stats["std_z"] > 0
-                )
-                apertures.extend(
-                    a["measured_sum_variance"] / a["mean_predicted_sum_variance"]
-                    for a in stats["apertures"]
-                    if a["square_side_pixels"] == 3
-                    and a["count"] >= 8
-                    and a["measured_sum_variance"] is not None
-                    and a["mean_predicted_sum_variance"] > 0
-                )
-            records.append(
-                {
-                    "band": band,
-                    "patch_id": patch_id,
-                    "std_z": float(np.mean([r["statistics"]["std_z"] for r in group])),
-                    "valid_fraction": float(np.mean([r["statistics"]["valid_fraction"] for r in group])),
-                    "native_exposure_count": group[0]["native_exposure_count"],
-                    "bright_to_faint_scatter": float(np.mean(brightness)) if brightness else None,
-                    "lag_one_correlation": float(np.mean(correlations)) if correlations else None,
-                    "aperture_variance_ratio_3px": float(np.mean(apertures)) if apertures else None,
-                }
-            )
-        associations[band] = {}
-        for metric in (
-            "valid_fraction",
-            "native_exposure_count",
-            "bright_to_faint_scatter",
-            "lag_one_correlation",
-        ):
-            pairs = [(r[metric], r["std_z"]) for r in records if r["band"] == band and r[metric] is not None]
-            associations[band][metric] = {
-                "pointings": len(pairs),
-                "spearman_rho": float(spearmanr(*zip(*pairs, strict=True)).statistic)
-                if len(pairs) >= 3 and len({x for x, _ in pairs}) > 1 and len({y for _, y in pairs}) > 1
-                else None,
-            }
-    return {
-        "pointings": records,
-        "associations_with_std_z": associations,
-        "interpretation": "Descriptive associations only, no causal attribution or significance claim; "
-        "pair statistics averaged within each pointing.",
-    }
 
 
 def build_report(root):

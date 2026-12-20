@@ -22,7 +22,7 @@ from astropy.wcs import WCS
 
 from euclid_polish.noise_assessment import BANDS
 from euclid_polish.noise_assessment.archive import digest, read_json, save_json
-from euclid_polish.noise_assessment.exposures import measure_exposures
+from euclid_polish.noise_assessment.differences import measure_exposures
 from euclid_polish.noise_assessment.measurement import measure_mer, mer_conversion
 from euclid_polish.noise_assessment.report import build_report
 

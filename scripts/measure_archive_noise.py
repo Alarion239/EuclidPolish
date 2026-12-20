@@ -15,10 +15,8 @@ sys.path.insert(0, str(REPO))
 os.environ.setdefault("MPLCONFIGDIR", "/private/tmp/euclid_noise_mpl")
 
 from euclid_polish.noise_assessment.archive import acquire_mer, initialize, read_json  # noqa: E402
-from euclid_polish.noise_assessment.exposures import (  # noqa: E402
-    acquire_exposures,
-    measure_exposures,
-)
+from euclid_polish.noise_assessment.differences import measure_exposures  # noqa: E402
+from euclid_polish.noise_assessment.exposures import acquire_exposures  # noqa: E402
 from euclid_polish.noise_assessment.measurement import (  # noqa: E402
     measure_mer,
     select_validation,
