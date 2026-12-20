@@ -1,4 +1,4 @@
-"""Source of truth for which ensemble members are active.
+"""Source of truth for which trained networks are registered and which one is production.
 
 The registry file lives at ``<ensemble parent>/ensemble_registry.json`` — one
 level ABOVE the ensemble dir on purpose: the FASRC checkpoint mirror
@@ -17,12 +17,10 @@ has never seen (not active, archived or universal) is auto-added to ``active``
 tombstones are permanent: a member dir reappearing on disk (e.g. mirrored back
 from FASRC after a local archive) is NOT re-activated.
 
-``universal`` lists standalone models: single-image multi-knee members
-(:func:`is_universal_origin`) pulled to compare on their own. They live in the
-same ``member_NNN`` dirs and namespace as members but are NOT ensemble members
-— not in the mean, the gates, Evaluate or any cache keyed on the active
-labels (:func:`active_member_dirs`, :func:`active_labels` and
-:func:`regime_labels` stay ensemble-only). A pull registers the name BEFORE its
+``universal`` lists the single-image multi-knee models
+(:func:`is_universal_origin`). They live in the same ``member_NNN`` dirs and
+namespace as the active members, but :func:`active_member_dirs`,
+:func:`active_labels` and :func:`regime_labels` leave them out. A pull registers the name BEFORE its
 rsync, so the bootstrap never activates the arriving dir, and an entry is
 never dropped for a missing dir (mid-pull, or deleted by the mirror); a pull
 whose rsync fails removes the registration it added
@@ -39,10 +37,9 @@ module-level lock: jobs are threads in the console process, and page reads
 bootstrap-write too.
 
 ``production`` names the registered universal model that IS the production
-model — the model catalogue's ``production`` spec and the evaluators' model
-(:func:`production_name`, :func:`set_production`). Absent, production is the
-legacy production gate (``<vis>/ensemble/starfull/spatial_gate_combiner``).
-The production model cannot be archived or unregistered while it is
+model — the ``production`` spec of the model list and the evaluators' model
+(:func:`production_name`, :func:`set_production`). Absent, no model is
+production. The production model cannot be archived or unregistered while it is
 production.
 """
 
@@ -64,7 +61,7 @@ _MEMBER_GLOB = "member_*"
 REGISTRY_FILENAME = "ensemble_registry.json"
 _MEMBER_SPELLING = re.compile(r"^(?:member_)?(\d{1,6})(?:·psnr)?$")
 
-#: Tombstone ``class`` values: an ensemble member or a universal model.
+#: Tombstone ``class`` values: an active member or a universal model.
 MEMBER_CLASS = "member"
 UNIVERSAL_CLASS = "universal"
 #: The registry key of the production pointer (see the module docstring).
@@ -246,7 +243,7 @@ def load_registry(base_dir: str) -> dict[str, Any]:
 
 def production_name(base_dir: str) -> str | None:
     """The universal model named production (``"member_238"``), or ``None``
-    when production is the legacy production gate. The name is returned even
+    when no model is production. The name is returned even
     when it is no longer a loadable universal model, so callers report why
     production is unavailable instead of silently using something else."""
     entry = load_registry(base_dir).get(PRODUCTION_KEY)
@@ -255,8 +252,7 @@ def production_name(base_dir: str) -> str | None:
 
 def set_production(base_dir: str, name: str | None) -> str | None:
     """Make the registered universal model ``name`` (any :func:`member_name`
-    spelling) production, or clear the pointer (``None``: production is the
-    production gate again). Returns the stored name. Raises
+    spelling) production, or clear the pointer (``None``). Returns the stored name. Raises
     :class:`ValueError` for a name that is not a registered universal model
     with a checkpoint on disk."""
     with _LOCK:
@@ -296,10 +292,7 @@ def regime_labels(base_dir: str, starless: bool) -> list[str]:
     :class:`~euclid_polish.ensemble.EnsembleModel` loads for that regime:
     registry-active ∩ has-checkpoint ∩ matching star regime, in member order.
 
-    The starfull and starless reconstructions are fully detached — each keeps
-    its own cube/eval/combiner artifacts — so this (NOT :func:`active_labels`,
-    which spans both regimes) is the per-regime membership fingerprint those
-    caches validate against."""
+    :func:`active_labels` spans both regimes."""
     out = []
     for d in active_member_dirs(base_dir):
         if (os.path.isdir(d) and _checkpoint_exists(d)

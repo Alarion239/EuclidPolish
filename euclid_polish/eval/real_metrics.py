@@ -329,12 +329,9 @@ def compact_metrics(metrics: Mapping[str, Any]) -> dict[str, Any]:
     Parameters
     ----------
     metrics : mapping
-        A :func:`tile_metrics` result, with ``gate_core_weights`` added when a gate
-        made the image.
+        A :func:`tile_metrics` result.
     """
-    return {"per_band": metrics.get("per_band"), "summary": metrics.get("summary"),
-            **({"gate_core_weights": metrics["gate_core_weights"]}
-               if "gate_core_weights" in metrics else {})}
+    return {"per_band": metrics.get("per_band"), "summary": metrics.get("summary")}
 
 
 __all__ = [

@@ -470,8 +470,8 @@ class Config:
 
     VIS_RECONSTRUCTION_DIR       = os.path.join(DATA_DIR, "vis/reconstruction")
     # Real-sky products per position: ``adhoc/`` (CLI and scripts/infer_euclid_cutout.py),
-    # ``real_fields/`` (web/helpers/real_field.py) and others, with band FITS and SR FITS. They are kept,
-    # so that a position can be shown again without a download; the console serves them.
+    # ``real_fields/`` (eval/real_tiles/cached_fields.py) and others, with band FITS and SR FITS. They are
+    # kept, so that a position can be shown again without a download; the console serves them.
     EUCLID_INFERENCE_DIR         = os.path.join(DATA_DIR, "euclid_inference")
 
     # Catalogs of evaluation targets: CSV files with columns ``id,ra,dec[,grade]``.
