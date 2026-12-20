@@ -61,11 +61,11 @@ def _register_members(app):
     @app.route("/ensemble/member/<name>.json")
     def ensemble_member_json(name: str):
         """One model's inspector payload (active, universal or archived)."""
-        jobs = training_jobs()
         try:
-            detail = model_table.member_detail(name, jobs)
+            name = member_name(name)
         except ValueError as exc:
             return _bad(str(exc))
+        detail = model_table.member_detail(name, training_jobs())
         if detail is None:
             return _bad(f"unknown member {name}", 404)
         return jsonify(detail)

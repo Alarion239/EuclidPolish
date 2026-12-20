@@ -51,7 +51,7 @@ def universal_folders(base: str | None = None) -> dict[str, str]:
     """``{name: folder}`` of the registered universal models with a checkpoint here, by number."""
     folders = {os.path.basename(folder): folder
                for folder in ensemble_registry.universal_member_dirs(base or locations.ensemble_dir())
-               if not ensemble_registry.member_is_starless(folder)}
+               if not ensemble_registry.listed_as_starless(folder)}
     return dict(sorted(folders.items(), key=lambda item: model_specs.model_number(item[0]) or -1))
 
 

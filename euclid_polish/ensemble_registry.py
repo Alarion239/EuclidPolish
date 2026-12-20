@@ -46,6 +46,7 @@ from typing import Any
 
 from euclid_polish.config import Config
 from euclid_polish.inference.spec import read_json_object
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.tracking._utils import write_json
 from euclid_polish.training.origin import checkpoint_exists, read_origin
 
@@ -85,6 +86,18 @@ def member_label(name: str) -> str:
 def member_is_starless(member_dir: str) -> bool:
     """Return whether the ``origin.json`` of a network says that its target leaves the stars out."""
     return bool(read_origin(member_dir).get("starless", False))
+
+
+def listed_as_starless(member_dir: str) -> bool:
+    """Return :func:`member_is_starless` for a list of networks.
+
+    A network whose ``origin.json`` cannot be read counts as one with stars. It stays in the list, which can
+    say what is wrong with it, and loading it raises the error.
+    """
+    try:
+        return member_is_starless(member_dir)
+    except (DamagedFileError, OSError):
+        return False
 
 
 def is_universal_origin(origin: Mapping[str, Any] | None) -> bool:
@@ -264,7 +277,7 @@ def regime_labels(base_dir: str, starless: bool) -> list[str]:
     out = []
     for d in active_member_dirs(base_dir):
         if (checkpoint_exists(d)
-                and member_is_starless(d) == bool(starless)):
+                and listed_as_starless(d) == bool(starless)):
             out.append(os.path.basename(d).removeprefix("member_") + "·psnr")
     return out
 

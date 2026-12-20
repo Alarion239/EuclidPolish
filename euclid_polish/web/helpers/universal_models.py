@@ -180,7 +180,7 @@ def _universal_reference(name: str, scores: dict, identity_ok: bool) -> dict | N
 
 def _model_row(name: str, d: str, *, jobs: list[dict], by_member: dict,
                scores: dict, identity_ok: bool, production: dict | None) -> dict:
-    origin = model_details.read_origin(d) or {}
+    origin, _problem = model_details.listed_origin(d)
     tt = training_time.train_time(d)
     step = tt["steps"] if tt["steps"] is not None else model_details.last_step(d)
     fingerprint = member_fingerprint(d)
@@ -252,9 +252,10 @@ def universal_payload() -> dict:
     production_name = ensemble_registry.production_name(base)
     production = (_universal_reference(production_name, scores, identity_ok)
                   if production_name is not None else None)
+    targets = panel.universal_targets(base)
     models = [_model_row(name, d, jobs=jobs, by_member=by_member, scores=scores,
                          identity_ok=identity_ok, production=production)
-              for name, d in panel.universal_targets(base).items()]
+              for name, d in targets.items()]
     fasrc = [row for row in fasrc_universal_rows(jobs, registry)
              if panel.in_panel(row["name"])]
     out.update({
@@ -268,6 +269,7 @@ def universal_payload() -> dict:
         "fasrc": fasrc,
     })
     notes = out["notes"]
+    notes.extend(model_details.damaged_origins(targets.values()))
     missing = [n for n in registry["universal"]
                if panel.in_panel(n) and n not in {m["name"] for m in models}]
     if missing:

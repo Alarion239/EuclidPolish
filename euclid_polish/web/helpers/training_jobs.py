@@ -179,10 +179,10 @@ def _origin_inherited(origin: dict) -> dict:
 def _source_inherited(src: str, own: dict[str, dict], base: str,
                       seen: frozenset[str]) -> dict | None:
     """What a fork of ``src`` inherits: the local ``<base>/<src>/origin.json``
-    when present, else ``src``'s ledger recipe (itself resolved through a
+    when present and readable, else ``src``'s ledger recipe (itself resolved through a
     chain of forks); ``None`` for an unknown source or a cycle."""
-    origin = model_details.read_origin(os.path.join(base, src))
-    if isinstance(origin, dict):
+    origin, _problem = model_details.listed_origin(os.path.join(base, src))
+    if origin:
         return _origin_inherited(origin)
     if src in seen or src not in own:
         return None

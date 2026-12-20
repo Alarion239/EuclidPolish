@@ -16,6 +16,8 @@ only read: no TensorFlow, nothing written.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
 from euclid_polish.ensemble_registry import member_fingerprint
@@ -58,7 +60,7 @@ def _model_entry(name: str, d: str, *, scores: dict, identity: dict) -> tuple[di
     """One model's summary row and its stored record."""
     record = score_store.read_spectra(name)
     status = spectra_status(record, d, identity)
-    origin = model_details.read_origin(d) or {}
+    origin, _problem = model_details.listed_origin(d)
     score = scores["models"].get(name) or {}
     shown = record if record and record.get("available") else {}
     available = bool(shown)
@@ -99,11 +101,11 @@ def _truth_power(entries: list[tuple[dict, dict | None]]) -> list | None:
     return None
 
 
-def _entries() -> tuple[list[tuple[dict, dict | None]], dict]:
+def _entries(targets: Mapping[str, str]) -> tuple[list[tuple[dict, dict | None]], dict]:
     identity = score_store.score_identity()
     scores = score_store.read_scores()
     entries = [_model_entry(name, d, scores=scores, identity=identity)
-               for name, d in panel.universal_targets().items()]
+               for name, d in targets.items()]
     return entries, identity
 
 
@@ -113,11 +115,12 @@ def spectra_payload() -> dict:
     recipe, radial spectra, axis/diagonal table and angular profiles; the
     2-D maps are served one model at a time by :func:`spectra_map_payload`).
     Reads cached files only."""
-    entries, identity = _entries()
+    targets = panel.universal_targets()
+    entries, identity = _entries(targets)
     models = [row for row, _record in entries]
     missing = [m["name"] for m in models if m["status"] == "missing"]
     stale = [m["name"] for m in models if m["status"] == "stale"]
-    notes: list[str] = []
+    notes = model_details.damaged_origins(targets.values())
     if missing:
         notes.append(f"{len(missing)} model(s) without spectra (listed in `missing`) — compute "
                      "them (the score job with spectra)")

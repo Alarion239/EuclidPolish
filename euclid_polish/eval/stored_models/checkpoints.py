@@ -42,11 +42,13 @@ def unrunnable_reason(folder: str, fingerprint: str | None) -> str | None:
     """Why the registered universal model in ``folder`` cannot run now (``None`` when it can)."""
     if not fingerprint:
         return "universal model has no checkpoint (not pulled yet)"
-    origin = model_details.read_origin(folder)
-    if origin is None and not os.path.isfile(os.path.join(folder, SPEC_FILENAME)):
+    origin, problem = model_details.listed_origin(folder)
+    if problem is not None:
+        return problem
+    if not origin and not os.path.isfile(os.path.join(folder, SPEC_FILENAME)):
         # The weights do not tell at which knees the network expects its input.
         return "universal model has no origin.json yet (its knees are unknown)"
-    if (origin or {}).get("starless"):
+    if origin.get("starless"):
         return "universal model is starless (real tiles run STARFULL models only)"
     return None
 

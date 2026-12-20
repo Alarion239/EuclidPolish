@@ -363,7 +363,7 @@ def current_model_ids() -> list[dict[str, Any]]:
         if not pid:
             continue
         out.append({"id": pid, "member": os.path.basename(d),
-                    "regime": "starless" if ensemble_registry.member_is_starless(d) else "starfull",
+                    "regime": "starless" if ensemble_registry.listed_as_starless(d) else "starfull",
                     "dir": _rel(d)})
     return out
 

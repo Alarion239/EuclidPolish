@@ -88,7 +88,7 @@ def local_training_curves() -> list[dict]:
         if series is None:
             continue
         name = os.path.basename(folder)
-        origin = model_details.read_origin(folder) or {}
+        origin, _problem = model_details.listed_origin(folder)
         out.append({
             "name": name,
             "label": ensemble_registry.member_label(name),

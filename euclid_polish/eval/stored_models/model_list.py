@@ -100,10 +100,12 @@ def _member_specs() -> list[ModelSpec]:
     fingerprints = checkpoints.member_fingerprints(active)
     out = []
     for checkpoint in active:
-        spec = f"{model_specs.MEMBER_PREFIX}{ensemble_registry.member_name(checkpoint)}"
+        name = ensemble_registry.member_name(checkpoint)
+        spec = f"{model_specs.MEMBER_PREFIX}{name}"
+        _origin, problem = model_details.listed_origin(os.path.join(locations.ensemble_dir(), name))
         out.append(_network_spec(
             spec, "member", model_specs.spec_label(spec), checkpoint, fingerprints.get(checkpoint),
-            reason=None if fingerprints.get(checkpoint) else "member has no checkpoint",
+            reason=problem if fingerprints.get(checkpoint) else "member has no checkpoint",
             details=model_details.member_details(checkpoint, ensemble_registry.MEMBER_CLASS)))
     return out
 
@@ -129,14 +131,14 @@ def _milestone_specs() -> list[ModelSpec]:
     member then step; ``details`` = the member's recipe and the step."""
     out = []
     for member in milestones.local_members():
-        origin = model_details.read_origin(str(milestones.local_root() / member)) or {}
+        origin, problem = model_details.listed_origin(str(milestones.local_root() / member))
         for step in milestones.local_steps(member):
             checkpoint = model_specs.milestone_label(member, step)
             fingerprint = member_fingerprint(checkpoints.milestone_dir(checkpoint))
             spec = model_specs.milestone_spec(member, step)
             out.append(_network_spec(
                 spec, "milestone", model_specs.spec_label(spec), checkpoint, fingerprint,
-                reason=None if fingerprint else "milestone has no checkpoint",
+                reason=problem if fingerprint else "milestone has no checkpoint",
                 details={"milestone": True, "member": member, "step": step,
                          "target_steps": tolerant.as_int(origin.get("target_steps")),
                          "num_res_blocks": tolerant.as_int(origin.get("num_res_blocks"))}))

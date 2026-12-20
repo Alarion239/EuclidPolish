@@ -19,10 +19,11 @@ from euclid_polish.config import Config
 from euclid_polish.ensemble_registry import checkpoint_name
 from euclid_polish.io import atomic
 from euclid_polish.observability.training_log import TrainingLog
+from euclid_polish.training.origin import ORIGIN_FILENAME
 
 _STEP_DIR = re.compile(r"^step_(\d{9})$")
 #: The member files a milestone's own dir needs besides its checkpoint.
-METADATA = ("origin.json", "provenance.json")
+METADATA = (ORIGIN_FILENAME, "provenance.json")
 
 
 def local_root() -> Path:

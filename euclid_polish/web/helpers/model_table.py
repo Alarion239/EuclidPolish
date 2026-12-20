@@ -38,7 +38,7 @@ def jobs_by_member(jobs: Sequence[dict]) -> dict[str, dict]:
     return out
 
 
-def training_progress(step: int | None, origin: Mapping[str, Any] | None,
+def training_progress(step: int | None, origin: Mapping[str, Any],
                       job: Mapping[str, Any] | None) -> dict[str, Any]:
     """Steps reached vs the target, and whether the training stopped short.
 
@@ -46,7 +46,7 @@ def training_progress(step: int | None, origin: Mapping[str, Any] | None,
     continued the model up to N steps, else ``origin.json``'s. A model whose
     job is still live is ``running``; one below its target once the job ended
     is ``timeout`` (the SLURM time limit, or a crash, stopped it)."""
-    target = tolerant.as_int((origin or {}).get("target_steps"))
+    target = tolerant.as_int(origin.get("target_steps"))
     if job and job.get("mode") == "continue" and job.get("continue_basis") == "target" \
             and job.get("target_steps"):
         target = int(job["target_steps"])
@@ -61,10 +61,8 @@ def training_progress(step: int | None, origin: Mapping[str, Any] | None,
             "status": status, "timeout": status == "timeout"}
 
 
-def _row(name: str, folder: str, job: Mapping[str, Any] | None) -> dict[str, Any]:
-    """One model as a row: its origin, recipe, progress, newest job and size."""
-    origin = model_details.read_origin(folder)
-    recipe = origin or {}
+def _row(name: str, folder: str, recipe: Mapping[str, Any], job: Mapping[str, Any] | None) -> dict[str, Any]:
+    """One model as a row: its recipe (its ``origin.json``), progress, newest job and size."""
     step = model_details.last_step(folder)
     loss_best = os.path.join(folder, "loss_best")
     seed = recipe.get("seed")
@@ -72,7 +70,7 @@ def _row(name: str, folder: str, job: Mapping[str, Any] | None) -> dict[str, Any
         "name": name, "label": ensemble_registry.member_label(name),
         "starless": bool(recipe.get("starless", False)),
         "regime": _regime(bool(recipe.get("starless"))),
-        "origin": origin,
+        "origin": recipe or None,
         "op": recipe.get("op"), "forked_from": recipe.get("forked_from"),
         "loss": recipe.get("loss_norm") or LOSSES[POLISH][0],
         "blocks": infer_checkpoint_num_res_blocks(folder),
@@ -85,7 +83,7 @@ def _row(name: str, folder: str, job: Mapping[str, Any] | None) -> dict[str, Any
         "icnr": recipe.get("icnr"), "seed": seed if seed is not None else model_details.seed(folder),
         "commit": recipe.get("commit"), "created_at": recipe.get("created_at"),
         "noise_model": recipe.get("noise_model"),
-        "step": step, **training_progress(step, origin, job),
+        "step": step, **training_progress(step, recipe, job),
         "job": {key: job[key] for key in _JOB_KEYS} if job else None,
         "has_loss_best": checkpoint_exists(loss_best),
         "size_mb": round(model_details.dir_size_mb(folder), 1),
@@ -111,10 +109,11 @@ def members_payload(jobs: Sequence[dict] = ()) -> dict[str, Any]:
     without_stars = 0
     for name in registry["active"]:
         folder = os.path.join(base, name)
-        if ensemble_registry.member_is_starless(folder):
+        if ensemble_registry.listed_as_starless(folder):
             without_stars += 1
         elif checkpoint_exists(folder):
-            rows.append(_row(name, folder, newest.get(name)))
+            recipe, _problem = model_details.listed_origin(folder)
+            rows.append(_row(name, folder, recipe, newest.get(name)))
     return {
         "regime": _regime(False),
         "members": rows,
@@ -176,7 +175,7 @@ def member_detail(name: str, jobs: Sequence[dict] = ()) -> dict[str, Any] | None
         "row": None, "curves": None, "knee": None}
     if not (active or universal) or not checkpoint_exists(folder):
         return out
-    out["row"] = _row(name, folder, jobs_by_member(jobs).get(name))
+    out["row"] = _row(name, folder, model_details.read_origin(folder), jobs_by_member(jobs).get(name))
     out["curves"] = training_curves.training_series(folder)
     if universal:
         fields, out["knee"] = _scored(name, folder)
