@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -222,136 +223,92 @@ def effective_sample_size(weights: np.ndarray) -> float:
 
 
 
-def joint_quantile_transport_weights(
-    donor_mass_quantiles: np.ndarray,
-    donor_ssfr_quantiles: np.ndarray,
-    target_mass_quantile: float,
-    target_ssfr_quantile: float,
-    *,
-    mass_bandwidth: float,
-    ssfr_bandwidth: float,
-    minimum_effective_donors: int = MORPHOLOGY_MIN_EFFECTIVE_DONORS,
-    balance_weights: np.ndarray | None = None,
-) -> tuple[np.ndarray, float, float, float]:
-    """Two-dimensional mass-sSFR rank transport with a diversity floor."""
-    mass = np.asarray(donor_mass_quantiles, dtype=float)
-    ssfr = np.asarray(donor_ssfr_quantiles, dtype=float)
-    target_mass = float(target_mass_quantile)
-    target_ssfr = float(target_ssfr_quantile)
-    initial_mass = float(mass_bandwidth)
-    initial_ssfr = float(ssfr_bandwidth)
-    if (
-        mass.ndim != 1 or not mass.size or ssfr.shape != mass.shape
-        or not np.isfinite(mass).all() or not np.isfinite(ssfr).all()
-        or not np.isfinite(target_mass) or not 0.0 <= target_mass <= 1.0
-        or not np.isfinite(target_ssfr) or not 0.0 <= target_ssfr <= 1.0
-        or not np.isfinite(initial_mass) or initial_mass <= 0.0
-        or not np.isfinite(initial_ssfr) or initial_ssfr <= 0.0
-    ):
-        raise ValueError("invalid joint morphology quantile-transport inputs")
-    if balance_weights is None:
-        balance = np.ones(mass.size, dtype=np.float64)
-    else:
-        balance = np.asarray(balance_weights, dtype=float)
-        if (
-            balance.shape != mass.shape or not np.isfinite(balance).all()
-            or np.any(balance <= 0.0)
-        ):
-            raise ValueError("invalid morphology donor balance weights")
+@dataclass(frozen=True)
+class TransportWeights:
+    """How likely each donor is picked for one target.
 
-    required = min(max(1, int(minimum_effective_donors)), mass.size)
-    scale = 1.0
-    used_mass = initial_mass
-    used_ssfr = initial_ssfr
-    weights = np.zeros_like(mass, dtype=np.float64)
-    for _ in range(64):
-        used_mass = min(4.0, initial_mass * scale)
-        used_ssfr = min(4.0, initial_ssfr * scale)
-        distance2 = (
-            ((mass - target_mass) / used_mass) ** 2
-            + ((ssfr - target_ssfr) / used_ssfr) ** 2
-        )
-        weights = np.asarray(
-            np.exp(-0.5 * distance2) * balance,
-            dtype=np.float64,
-        )
-        effective = effective_sample_size(weights)
-        if effective >= required - 1e-9 or (
-            used_mass >= 4.0 and used_ssfr >= 4.0
-        ):
-            break
-        scale *= 1.25
-    total = float(np.sum(weights))
-    if not np.isfinite(total) or total <= 0.0:
-        raise ValueError("joint morphology quantile transport has zero probability")
-    probabilities = weights / total
-    return (
-        probabilities,
-        float(used_mass),
-        float(used_ssfr),
-        effective_sample_size(probabilities),
-    )
-
-
-def sfr_rank_transport_weights(
-    donor_sfr_quantiles: np.ndarray,
-    target_sfr_quantile: float,
-    *,
-    bandwidth: float,
-    minimum_effective_donors: int = MORPHOLOGY_MIN_EFFECTIVE_DONORS,
-    balance_weights: np.ndarray | None = None,
-) -> tuple[np.ndarray, float, float]:
-    """One-dimensional SFR rank transport with the same diversity floor.
-
-    The 1-D counterpart of :func:`joint_quantile_transport_weights`: a
-    Gaussian kernel in SFR percentile-rank space, bandwidth inflated ×1.25
-    until the effective donor count reaches the floor. Rank space makes the
-    match immune to the dynamic-range mismatch between the all-redshift
-    catalogue SFRs and the z = 0 TNG atlas; zero-SFR donors sit in a shared
-    censored bottom rank.
+    Attributes
+    ----------
+    probabilities : ndarray, shape (n_donors,)
+    bandwidths : tuple of float
+        Kernel width that was used on each axis, in rank.
+    effective_donors : float
+        :func:`effective_sample_size` of the probabilities.
     """
-    ranks = np.asarray(donor_sfr_quantiles, dtype=float)
-    target = float(target_sfr_quantile)
-    initial = float(bandwidth)
+
+    probabilities: np.ndarray
+    bandwidths: tuple[float, ...]
+    effective_donors: float
+
+
+#: A kernel of this width is flat over the ranks, which lie between 0 and 1, so widening stops here.
+_FLAT_BANDWIDTH = 4.0
+
+
+def rank_transport_weights(
+    donor_ranks: Sequence[np.ndarray],
+    target_ranks: Sequence[float],
+    *,
+    bandwidths: Sequence[float],
+    minimum_effective_donors: int = MORPHOLOGY_MIN_EFFECTIVE_DONORS,
+    balance_weights: np.ndarray | None = None,
+) -> TransportWeights:
+    """Weight donors by a Gaussian kernel around the target in percentile-rank space.
+
+    The kernel is widened by 1.25 on all axes until the effective number of donors reaches the floor. Ranks
+    make the match immune to the different dynamic ranges of the survey catalog and the z = 0 TNG atlas;
+    donors with zero SFR share the lowest rank.
+
+    Parameters
+    ----------
+    donor_ranks : sequence of ndarray, shape (n_donors,)
+        The ranks of the donors on each axis, such as mass and sSFR, between 0 and 1.
+    target_ranks, bandwidths : sequence of float
+        Rank of the target and first kernel width on each axis.
+    minimum_effective_donors : int
+        The floor; all donors if there are fewer.
+    balance_weights : ndarray, shape (n_donors,), optional
+        Factors on the kernel, such as less weight for donors that were used often.
+
+    Returns
+    -------
+    TransportWeights
+    """
+    axes = [np.asarray(ranks, dtype=float) for ranks in donor_ranks]
+    targets = [float(rank) for rank in target_ranks]
+    initial = [float(width) for width in bandwidths]
+    shape = axes[0].shape
     if (
-        ranks.ndim != 1 or not ranks.size or not np.isfinite(ranks).all()
-        or not np.isfinite(target) or not 0.0 <= target <= 1.0
-        or not np.isfinite(initial) or initial <= 0.0
+        not len(axes) == len(targets) == len(initial) or len(shape) != 1 or not shape[0]
+        or any(ranks.shape != shape or not np.isfinite(ranks).all() for ranks in axes)
+        or any(not 0.0 <= rank <= 1.0 for rank in targets)
+        or any(not np.isfinite(width) or width <= 0.0 for width in initial)
     ):
-        raise ValueError("invalid SFR quantile-transport inputs")
+        raise ValueError("invalid quantile-transport inputs: every axis needs one finite rank per donor, a "
+                         "target rank between 0 and 1 and a positive bandwidth")
     if balance_weights is None:
-        balance = np.ones(ranks.size, dtype=np.float64)
+        balance = np.ones(shape, dtype=np.float64)
     else:
         balance = np.asarray(balance_weights, dtype=float)
-        if (
-            balance.shape != ranks.shape or not np.isfinite(balance).all()
-            or np.any(balance <= 0.0)
-        ):
+        if balance.shape != shape or not np.isfinite(balance).all() or np.any(balance <= 0.0):
             raise ValueError("invalid morphology donor balance weights")
 
-    required = min(max(1, int(minimum_effective_donors)), ranks.size)
+    required = min(max(1, int(minimum_effective_donors)), shape[0])
     scale = 1.0
-    used = initial
-    weights = np.zeros_like(ranks, dtype=np.float64)
-    for _ in range(64):
-        used = min(4.0, initial * scale)
-        distance2 = ((ranks - target) / used) ** 2
-        weights = np.asarray(
-            np.exp(-0.5 * distance2) * balance, dtype=np.float64,
-        )
-        effective = effective_sample_size(weights)
-        if effective >= required - 1e-9 or used >= 4.0:
+    while True:
+        used = [min(_FLAT_BANDWIDTH, width * scale) for width in initial]
+        distance2 = sum(((ranks - target) / width) ** 2
+                        for ranks, target, width in zip(axes, targets, used, strict=True))
+        weights = np.exp(-0.5 * distance2) * balance
+        if (effective_sample_size(weights) >= required - 1e-9
+                or all(width >= _FLAT_BANDWIDTH for width in used)):
             break
         scale *= 1.25
     total = float(np.sum(weights))
     if not np.isfinite(total) or total <= 0.0:
-        raise ValueError("SFR quantile transport has zero probability")
+        raise ValueError("quantile transport has zero probability")
     probabilities = weights / total
-    return (
-        probabilities,
-        float(used),
-        effective_sample_size(probabilities),
-    )
+    return TransportWeights(probabilities, tuple(used), effective_sample_size(probabilities))
 
 
 def _transfer_fingerprint(payload: dict, fit: dict) -> str:

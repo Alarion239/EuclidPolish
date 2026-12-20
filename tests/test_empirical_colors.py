@@ -14,7 +14,7 @@ from euclid_polish.sky.generation import tng_lenses
 from euclid_polish.sky.generation.cosmos_tng_prior import (
     JointGalaxyPopulationPrior,
     conditional_ssfr_quantiles,
-    sfr_rank_transport_weights,
+    rank_transport_weights,
 )
 from euclid_polish.sky.generation.lens_population import LensParams
 from euclid_polish.sky.generation.sky_simulator import (
@@ -53,24 +53,20 @@ def _electron_ratio(band_name: str, flux_ratio: float) -> float:
 def test_sfr_rank_transport_widens_to_the_effective_donor_floor():
     ranks = np.linspace(0.0, 1.0, 200)
 
-    probabilities, used_bandwidth, effective = sfr_rank_transport_weights(
-        ranks, 0.5, bandwidth=1e-4, minimum_effective_donors=64,
-    )
+    weights = rank_transport_weights([ranks], [0.5], bandwidths=[1e-4], minimum_effective_donors=64)
 
-    assert probabilities.shape == ranks.shape
-    assert np.isclose(np.sum(probabilities), 1.0)
-    assert effective >= 64.0 - 1e-6
-    assert used_bandwidth > 1e-4
+    assert weights.probabilities.shape == ranks.shape
+    assert np.isclose(np.sum(weights.probabilities), 1.0)
+    assert weights.effective_donors >= 64.0 - 1e-6
+    assert weights.bandwidths[0] > 1e-4
 
 
 def test_sfr_rank_transport_balance_multiplies_a_flat_kernel():
     ranks = np.full(4, 0.5)
     balance = np.asarray([1.0, 2.0, 3.0, 4.0])
 
-    probabilities, _, _ = sfr_rank_transport_weights(
-        ranks, 0.5, bandwidth=1.0, minimum_effective_donors=1,
-        balance_weights=balance,
-    )
+    probabilities = rank_transport_weights(
+        [ranks], [0.5], bandwidths=[1.0], minimum_effective_donors=1, balance_weights=balance).probabilities
 
     assert probabilities == pytest.approx(balance / balance.sum())
 
@@ -84,18 +80,15 @@ def test_sfr_rank_transport_reaches_the_censored_zero_sfr_mass():
     censored_rank = ranks[0]
     assert ranks[1] == censored_rank  # shared bottom point mass
 
-    probabilities, _, _ = sfr_rank_transport_weights(
-        ranks, censored_rank, bandwidth=0.05, minimum_effective_donors=1,
-    )
+    probabilities = rank_transport_weights(
+        [ranks], [censored_rank], bandwidths=[0.05], minimum_effective_donors=1).probabilities
 
     assert probabilities[0] == probabilities[1] == np.max(probabilities)
 
 
 def test_sfr_rank_transport_rejects_invalid_targets():
     with pytest.raises(ValueError, match="quantile-transport"):
-        sfr_rank_transport_weights(
-            np.asarray([0.2, 0.8]), float("nan"), bandwidth=0.1,
-        )
+        rank_transport_weights([np.asarray([0.2, 0.8])], [float("nan")], bandwidths=[0.1])
 
 
 # --------------------------------------------------------------------------- #

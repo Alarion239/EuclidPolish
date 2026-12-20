@@ -9,7 +9,7 @@ from euclid_polish.sky.generation.cosmos_tng_prior import (
     conditional_mass_quantiles,
     conditional_ssfr_quantiles,
     cross_validated_mass_bandwidth,
-    joint_quantile_transport_weights,
+    rank_transport_weights,
 )
 
 
@@ -155,20 +155,10 @@ def test_joint_mass_ssfr_transport_uses_both_ranks_and_diversity_floor():
     mass = np.tile((np.arange(10) + 0.5) / 10, 10)
     ssfr = np.repeat((np.arange(10) + 0.5) / 10, 10)
 
-    weights, mass_bandwidth, ssfr_bandwidth, effective = (
-        joint_quantile_transport_weights(
-            mass,
-            ssfr,
-            0.05,
-            0.95,
-            mass_bandwidth=0.03,
-            ssfr_bandwidth=0.03,
-            minimum_effective_donors=64,
-        )
-    )
+    weights = rank_transport_weights(
+        (mass, ssfr), (0.05, 0.95), bandwidths=(0.03, 0.03), minimum_effective_donors=64)
 
-    assert weights.sum() == pytest.approx(1.0)
-    assert mass_bandwidth > 0.03
-    assert ssfr_bandwidth > 0.03
-    assert effective >= 64.0 - 1e-6
-    assert int(np.argmax(weights)) == 90
+    assert weights.probabilities.sum() == pytest.approx(1.0)
+    assert min(weights.bandwidths) > 0.03
+    assert weights.effective_donors >= 64.0 - 1e-6
+    assert int(np.argmax(weights.probabilities)) == 90

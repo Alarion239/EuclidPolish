@@ -14,12 +14,10 @@ import numpy as np
 from euclid_polish.sky.generation.cosmos_tng_prior import (
     MORPHOLOGY_ACTIVITY_THRESHOLD_LOGSSFR,
     MORPHOLOGY_BALANCE_POWER,
-    MORPHOLOGY_MIN_EFFECTIVE_DONORS,
     conditional_mass_quantiles,
     conditional_ssfr_quantiles,
     cross_validated_mass_bandwidth,
-    joint_quantile_transport_weights,
-    sfr_rank_transport_weights,
+    rank_transport_weights,
 )
 from euclid_polish.tng import TNGAtlas, TNGGalaxy
 
@@ -207,20 +205,17 @@ class TNGDonors:
                 f"TNG atlas has no shrink-only {label!r} morphology donor "
                 f"for R_e={target_re_arcsec:g} arcsec"
             )
-        probabilities, mass_bandwidth, ssfr_bandwidth, effective = joint_quantile_transport_weights(
-            properties.mass_quantile[candidates],
-            properties.ssfr_quantile[candidates],
-            mass_quantile,
-            ssfr_quantile,
-            mass_bandwidth=properties.mass_bandwidth[label],
-            ssfr_bandwidth=properties.ssfr_bandwidth[label],
-            minimum_effective_donors=MORPHOLOGY_MIN_EFFECTIVE_DONORS,
+        weights = rank_transport_weights(
+            (properties.mass_quantile[candidates], properties.ssfr_quantile[candidates]),
+            (mass_quantile, ssfr_quantile),
+            bandwidths=(properties.mass_bandwidth[label], properties.ssfr_bandwidth[label]),
             balance_weights=self._balance(candidates),
         )
+        mass_bandwidth, ssfr_bandwidth = weights.bandwidths
         return self._pick(
-            rng, properties, candidates, probabilities, effective,
+            rng, properties, candidates, weights.probabilities, weights.effective_donors,
             target_mass_quantile=mass_quantile, target_ssfr_quantile=ssfr_quantile,
-            mass_bandwidth=float(mass_bandwidth), ssfr_bandwidth=float(ssfr_bandwidth))
+            mass_bandwidth=mass_bandwidth, ssfr_bandwidth=ssfr_bandwidth)
 
     def pick_any(self, rng: np.random.Generator, *, target_re_arcsec: float) -> DonorPick:
         """Pick a donor whatever its properties."""
@@ -242,15 +237,11 @@ class TNGDonors:
             "SFR-matched TNG donor selection requires complete mass and SFR")
         sfr_rank = _checked_rank(sfr_rank, "target SFR rank")
         candidates = self.eligible_indices(target_re_arcsec)
-        probabilities, bandwidth, effective = sfr_rank_transport_weights(
-            properties.sfr_rank[candidates],
-            sfr_rank,
-            bandwidth=properties.sfr_bandwidth,
-            minimum_effective_donors=MORPHOLOGY_MIN_EFFECTIVE_DONORS,
-            balance_weights=self._balance(candidates),
-        )
-        return self._pick(rng, properties, candidates, probabilities, effective, commit=commit,
-                          target_sfr_rank=sfr_rank, sfr_bandwidth=float(bandwidth))
+        weights = rank_transport_weights(
+            (properties.sfr_rank[candidates],), (sfr_rank,),
+            bandwidths=(properties.sfr_bandwidth,), balance_weights=self._balance(candidates))
+        return self._pick(rng, properties, candidates, weights.probabilities, weights.effective_donors,
+                          commit=commit, target_sfr_rank=sfr_rank, sfr_bandwidth=weights.bandwidths[0])
 
     def _properties_for(self, requirement: str) -> DonorProperties:
         if self._properties is None:
