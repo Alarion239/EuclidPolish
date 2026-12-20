@@ -39,12 +39,12 @@ from scipy import ndimage
 from euclid_polish.config import Config
 from euclid_polish.eval import knee_attribution as ka
 from euclid_polish.eval.battery.common import MER_CATALOGUE, Battery, ModelInfo, catalogue_column, records_dir
+from euclid_polish.eval.battery.reobservation import block_noise_factors, core_kernel
 from euclid_polish.eval.jwst_tiles import nexus_entries
 from euclid_polish.eval.real_tiles import listing
 from euclid_polish.image.collection import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.io.npz import write_npz
-from euclid_polish.training.brightness import BRIGHTNESS_KERNEL_PX, block_noise_factors, core_kernel
 from euclid_polish.training.forward_onthefly import member_psf_sets
 from euclid_polish.training.target_blur import blur_target_array
 
@@ -83,7 +83,7 @@ def ring_names() -> list[str]:
 def kernels() -> tf.Tensor:
     """The mean-ePSF 41 × 41 HR re-observation kernel per band ``(41, 41, 4, 1)``."""
     sets, _note = member_psf_sets(seed=0)
-    k = np.stack([core_kernel(sets[b.name].mean().data, BRIGHTNESS_KERNEL_PX) for b in BANDS], -1)
+    k = np.stack([core_kernel(sets[b.name].mean().data) for b in BANDS], -1)
     return tf.constant(k[..., None], tf.float32)
 
 
