@@ -228,10 +228,12 @@ class ProvIndex:
         return [self._ref(up, role) for role, up in _upstream(entry)]
 
     def downstream(self, pid: str) -> list[dict[str, Any]]:
-        kids = sorted(self.children.get(str(pid).lower(), ()),
-                      key=lambda k: str((self.entries.get(k) or {}).get("created_at") or ""),
-                      reverse=True)
-        return [self._ref(k, "child") for k in kids]
+        return [self._ref(child, "child") for child in self._newest_children(str(pid).lower())]
+
+    def _newest_children(self, pid: str) -> list[str]:
+        """The records made from ``pid``, newest first, then by id."""
+        return sorted(self.children.get(pid, ()), reverse=True,
+                      key=lambda child: (str(self.entries[child].get("created_at") or ""), child))
 
     def _ref(self, pid: str, role: str) -> dict[str, Any]:
         entry = self.entries.get(pid)
@@ -254,7 +256,7 @@ class ProvIndex:
                 entry = self.entries.get(current)
                 nxt = [up for _r, up in _upstream(entry)] if entry else []
             else:
-                nxt = list(self.children.get(current, ()))
+                nxt = self._newest_children(current)
             for n in nxt:
                 if n not in seen:
                     seen.add(n)

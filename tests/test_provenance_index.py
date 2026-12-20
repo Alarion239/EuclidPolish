@@ -248,3 +248,19 @@ def test_summary_reports_a_background_build(client, monkeypatch):
     assert body["building"] is False
     monkeypatch.setattr(pi, "is_building", lambda: True)
     assert client.get("/api/provenance/summary").get_json()["building"] is True
+
+
+def test_descendants_come_newest_first_in_the_same_order_every_time():
+    """The children of a record have no order of their own: without one the list, and which of them
+    a short list shows, changes with every start of the console."""
+    index = pi.ProvIndex()
+    ids = [f"{number:08x}" for number in range(1, 13)]
+    index.entries = {pid: {"created_at": "2026-01-02" if number < 6 else "2026-01-01", "kind": "process",
+                           "label": pid, "parents": ["000000ff"], "produced_by": None, "inputs": []}
+                     for number, pid in enumerate(ids)}
+    index.link()
+    newest, oldest = ids[:6], ids[6:]
+    expected = [*reversed(newest), *reversed(oldest)]
+    items, total = index.walk("000000ff", "descendants", cap=8)
+    assert total == 12 and [item["id"] for item in items] == expected[:8]
+    assert [item["id"] for item in index.downstream("000000ff")] == expected
