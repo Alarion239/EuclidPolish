@@ -248,7 +248,7 @@ def _nearest_tiles(
     rows = (mosaics[int(index)] for index in nearest)
     return [({"file_path": f"{row['file_path']}/{row['file_name']}",
               "tile_index": int(np.asarray(row["tile_index"]).item())}, float(distance))
-            for row, distance in zip(rows, separation.to_value(u.degree), strict=True)]
+            for row, distance in zip(rows, np.asarray(separation.to_value(u.degree)), strict=True)]
 
 
 def resolve_mosaics(
