@@ -1,4 +1,4 @@
-"""Test 2 — the grid: AxisExcess (:mod:`euclid_polish.eval.axis_excess`)
+"""Test 2 — the grid: AxisExcess (:mod:`euclid_polish.training.grid_penalty`)
 z-scores of 64-px windows, the share with z ≥ 3 (and z ≥ 6), the four bands
 pooled, on three samples:
 
@@ -13,12 +13,13 @@ pooled, on three samples:
 
 Reference rows (no model): the Euclid input (cubic ×2), JWST F200W, the truth
 and white noise. Shares are pooled over windows and bands; CIs and the paired
-differences resample tiles / fields (2026-10-29 grid test, a93122dd detector).
+differences resample tiles / fields.
 """
 from __future__ import annotations
 
 import glob
 import os
+from functools import cache
 
 import numpy as np
 import tensorflow as tf
@@ -28,7 +29,6 @@ from scipy import ndimage
 from scipy.ndimage import zoom
 
 from euclid_polish.eval import flux_conservation as fc
-from euclid_polish.eval.axis_excess import default_detector
 from euclid_polish.eval.battery.common import (
     MER_CATALOGUE,
     RESOLUTION_CACHE,
@@ -42,6 +42,7 @@ from euclid_polish.eval.battery.common import (
     test_fields,
 )
 from euclid_polish.eval.real_tiles import listing
+from euclid_polish.training.grid_penalty import AxisExcess, default_detector
 
 W = 64
 BORDER = 32
@@ -50,14 +51,11 @@ KNEE_FRAC = 0.2                 # asinh knee of the "a" statistics, × the per-S
 NAMED = ("f200w-0141", "f200w-0038", "f200w-0106", "f200w-0362")
 #: The real tiles and synthetic fields of the figures.
 FIGURE_TILES = ("f200w-0141", "f200w-0038", "f200w-0106", "f200w-0362", "f200w-0205", "f200w-0415")
-_DET = None
 
 
-def detector():
-    global _DET
-    if _DET is None:
-        _DET = default_detector()
-    return _DET
+@cache
+def detector() -> AxisExcess:
+    return default_detector()
 
 
 # --------------------------------------------------------------------------- #
@@ -87,17 +85,9 @@ def highpass(img: np.ndarray) -> np.ndarray:
 
 def window_stats(img: np.ndarray, origins) -> dict[str, np.ndarray]:
     """z, amplitude and score of each window of the whole image's high-pass."""
-    det = detector()
     hp = highpass(img)
     wins = np.stack([hp[y:y + W, x:x + W, :] for y, x in origins])
-    wins = np.transpose(wins, (0, 3, 1, 2))
-    on, pred = det.ring_power(tf.constant(wins))
-    excess, spread = det._excess_and_spread(on, pred)
-    excess, spread = excess.numpy(), spread.numpy()
-    on_s = tf.reduce_sum(on, -1).numpy()
-    pred_s = tf.reduce_sum(pred, -1).numpy()
-    amp = np.sign(excess) * np.sqrt(np.abs(excess) / det._norm)
-    return {"z": excess / spread, "amp": amp, "score": on_s / (pred_s + 1e-30)}
+    return detector().statistics(tf.constant(np.transpose(wins, (0, 3, 1, 2))))
 
 
 def protocol_z(img: np.ndarray, border: int) -> np.ndarray:

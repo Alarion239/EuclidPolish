@@ -1,25 +1,27 @@
 """A differentiable detector of pixel-grid-aligned artifacts (the "grid").
 
 Networks put faint lines along the pixel rows and columns into low-signal
-light of real Euclid images. The sky has no reason
-to prefer the detector's axes, so the signature is power concentrated on the
-frequency axes. Per square window of the high-passed image (image minus its
-Gaussian blur, mirror-padded so tile edges add nothing), tapered by a
-circular Hann window, the FFT power on the axes (``|kx|`` or ``|ky|`` within
-``half_width`` bins) of every integer radius ring (periods ``period_min`` to
-``period_max`` pixels) is compared with what the rest of the same ring
-predicts for it. Summed over the rings this gives, per window and band:
+light of real Euclid images. The sky has no reason to prefer the detector's
+axes, so the signature is power concentrated on the frequency axes. Per
+square window of the high-passed image (image minus its Gaussian blur,
+mirror-padded so tile edges add nothing), tapered by a circular Hann window,
+the FFT power on the axes (``|kx|`` or ``|ky|`` within ``half_width`` bins)
+of every integer radius ring (periods ``period_min`` to ``period_max``
+pixels) is compared with what the rest of the same ring predicts for it.
+Summed over the rings this gives, per window and band:
 
 * :meth:`AxisExcess.score`: on-axis power over its prediction (1 = isotropic),
 * :meth:`AxisExcess.zscore`: the excess in units of its fluctuation for an
   isotropic image,
-* :meth:`AxisExcess.amplitude`: the excess as a signed RMS amplitude in image
-  units (Parseval).
+* the amplitude: the excess as a signed RMS amplitude in image units (Parseval).
+
+:meth:`AxisExcess.statistics` gives the three for chosen windows.
 
 The excess is signed, so an isotropic image scores 0 on average whatever its
 power spectrum; the fluctuation is exact for white noise and within ~20 %
-for steep spectra. It needs no truth, so it serves both as a metric on real
-images and as a training penalty (:meth:`AxisExcess.penalty`).
+for steep spectra. It needs no truth, so it measures real images too: the
+model battery does. No training recipe uses :meth:`AxisExcess.penalty`; the
+scripts that study the grid call it, and import this module from here.
 """
 
 from __future__ import annotations
@@ -148,11 +150,15 @@ class AxisExcess:
         excess, spread = self._excess_and_spread(*self._ring_power_of(img))
         return excess / spread
 
-    def amplitude(self, img: tf.Tensor) -> tf.Tensor:
-        """The axis excess as a signed RMS amplitude in image units → ``(B, nh, nw, C)``."""
-        on, predicted = self._ring_power_of(img)
-        excess = tf.reduce_sum(on - predicted, axis=-1) / self._norm
-        return tf.sign(excess) * tf.sqrt(tf.abs(excess))
+    def statistics(self, win: tf.Tensor) -> dict[str, np.ndarray]:
+        """``z``, ``amp`` and ``score`` of high-passed windows ``(..., w, w)``, each ``(...)``."""
+        on, predicted = self.ring_power(win)
+        excess, spread = (value.numpy() for value in self._excess_and_spread(on, predicted))
+        on_sum = tf.reduce_sum(on, -1).numpy()
+        predicted_sum = tf.reduce_sum(predicted, -1).numpy()
+        return {"z": excess / spread,
+                "amp": np.sign(excess) * np.sqrt(np.abs(excess) / self._norm),
+                "score": on_sum / (predicted_sum + 1e-30)}
 
     def penalty(self, img: tf.Tensor, scale, gate: float = 2.0, floor: float = 0.01) -> tf.Tensor:
         """Mean over windows and bands of the axis excess beyond ``gate``

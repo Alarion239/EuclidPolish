@@ -7,7 +7,7 @@ import pytest
 import tensorflow as tf
 from scipy.ndimage import gaussian_filter
 
-from euclid_polish.eval.axis_excess import AxisExcess, default_detector
+from euclid_polish.training.grid_penalty import AxisExcess, default_detector
 
 W = 64
 
@@ -45,6 +45,10 @@ def _reference(img: np.ndarray) -> dict[str, np.ndarray]:
     return {k: np.array(v) for k, v in out.items()}
 
 
+def _statistics(det: AxisExcess, img: np.ndarray) -> dict[str, np.ndarray]:
+    return det.statistics(det.windows(det.highpass(img)))
+
+
 def _stripes(shape, period, rms, diagonal=False):
     yy, xx = np.mgrid[0:shape[0], 0:shape[1]]
     phase = (xx + yy) / np.sqrt(2.0) if diagonal else xx
@@ -65,7 +69,9 @@ def test_matches_a_numpy_reference():
     rng = np.random.default_rng(3)
     img = (rng.normal(size=(1, 128, 192, 2)) + _stripes((128, 192), 6.0, 0.3)[None, ..., None]).astype(np.float32)
     det = default_detector()
-    got = {"score": det.score(img).numpy(), "z": det.zscore(img).numpy(), "amp": det.amplitude(img).numpy()}
+    got = _statistics(det, img)
+    np.testing.assert_array_equal(got["z"], det.zscore(img).numpy())
+    np.testing.assert_allclose(got["score"], det.score(img).numpy(), rtol=1e-6)
     for c in range(2):
         ref = _reference(img[0, ..., c])
         for k in ref:
@@ -91,7 +97,7 @@ def test_axis_aligned_stripes_are_caught_and_diagonal_ones_are_not():
     plain = det.zscore(noise[None, ..., None]).numpy()
     assert np.all(axis > 4.0)
     assert diag.mean() < plain.mean() + 1.0
-    amp = det.amplitude((noise + _stripes(noise.shape, 5.0, 0.3))[None, ..., None]).numpy()
+    amp = _statistics(det, (noise + _stripes(noise.shape, 5.0, 0.3))[None, ..., None])["amp"]
     assert 0.2 < np.median(amp) < 0.45                           # the injected RMS, 0.3
 
 
