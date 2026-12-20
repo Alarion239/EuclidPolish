@@ -24,10 +24,11 @@ FAST = {"xla": "1", "bf16": "1"}
 SLOW = {"xla": "0", "bf16": "0"}
 SCALES = [[128, 2, 3, 1.0], [128, 3, 6, 1.0], [128, 6, 12, 1.0], [128, 12, 24, 1.0], [128, 24, 48, 1.0],
           [128, 48, 64, 1.0]]
-PRODUCTION = {
+EUCLID_POLISH = {
     "loss": "l2", "num_res_blocks": 16, "asinh_knees": [0.001, 0.01, 0.1, 1, 10, 100, 1000, 10000],
     "output_knee": 10, "learn_output_knee": True, "loss_floor": 1.0, "isotropy_penalty": 0.5,
-    "isotropy_knee": 0.01, "isotropy_scales": SCALES, "isotropy_tolerance": 0.05, "blank_pixels": "dr1",
+    "isotropy_knee": 0.01, "isotropy_scales": SCALES, "isotropy_tolerance": 0.05, "blank_pixels": "dr1"}
+PRODUCTION = EUCLID_POLISH | {
     "real_equivariance": 0.3, "real_equivariance_tiles": "data/real/tiles.npy", "real_equivariance_batch": 2,
     "real_equivariance_ramp": [0.223333, 0.446667], "real_equivariance_mask": [4, 4]}
 FORMS: dict[str, dict[str, str]] = {
@@ -53,7 +54,7 @@ FORMS: dict[str, dict[str, str]] = {
     "add EuclidPOLISH for 15 million steps": {
         "mode": "add", "count": "1", "steps": "15000000", "evaluate_every": "5000",
         "milestones": "200000,500000,1000000,2000000,4000000,8000000,15000000",
-        "member_spec": json.dumps([PRODUCTION | {"seed": 2898473870, "icnr": False, "real_equivariance": 0}]),
+        "member_spec": json.dumps([EUCLID_POLISH | {"seed": 2898473870, "icnr": False}]),
         **BATCH, **FAST},
     "add POLISH at two knees": {
         "mode": "add", "count": "2", "steps": "70000",

@@ -155,7 +155,7 @@ class TestRegistry:
         step = REGISTRY.get("ensemble_train")
         assert step.needs_gpu and step.defaults.n_gpus == 1
         assert step.fixed_gpus == 1
-        argv = step.build_command({"n_members": 7, "steps": 150000,
+        argv = step.build_command({"count": 7, "steps": 150000,
                                    "base_seed": 42})
         assert "scripts/train_ensemble.py" in argv
         assert argv[argv.index("--mode") + 1] == "add"      # legacy default
@@ -165,26 +165,19 @@ class TestRegistry:
         assert argv[argv.index("--steps") + 1] == "150000"
         assert argv[argv.index("--base-seed") + 1] == "42"
 
-    def test_ensemble_train_defaults_to_starfull(self, monkeypatch):
-        """No star-regime param → STARFULL: no --starless flag is emitted, so
-        the trainer's own starfull default applies."""
+    def test_a_setting_that_is_gone_is_refused_before_the_submit(self, monkeypatch):
+        """Its last value still passes, and then leaves the job: older pages and saved forms send it."""
         monkeypatch.setattr(
             "euclid_polish.web.steps.training.next_member_names",
             lambda base, k: ["member_09"])
-        argv = REGISTRY.get("ensemble_train").build_command({
-            "mode": "add", "count": 1, "steps": 1000,
-        })
-        assert "--starless" not in argv
-
-    def test_ensemble_train_opts_into_starless(self, monkeypatch):
-        """starless=1 is the opt-in and must be passed through explicitly."""
-        monkeypatch.setattr(
-            "euclid_polish.web.steps.training.next_member_names",
-            lambda base, k: ["member_09"])
-        argv = REGISTRY.get("ensemble_train").build_command({
-            "mode": "add", "count": 1, "steps": 1000, "starless": "1",
-        })
-        assert argv[argv.index("--starless") + 1] == "1"
+        step = REGISTRY.get("ensemble_train")
+        form = {"mode": "add", "count": "1", "steps": "1000"}
+        for name, value in (("starless", "1"), ("noise_aug", "0.5"), ("bootstrap", "0.7"),
+                            ("knee_loss", "plain"), ("loss", "l3"), ("member_spec", '[{"noise_aug": 1}]')):
+            with pytest.raises(ValueError, match="no longer supported"):
+                step.prepare_params({**form, name: value})
+        prepared = step.prepare_params({**form, "starless": "0", "noise_aug": "0", "bootstrap": ""})
+        assert not {"starless", "noise_aug", "bootstrap"} & set(prepared)
 
     def test_ensemble_train_passes_training_geometry(self, monkeypatch):
         monkeypatch.setattr(
@@ -250,9 +243,9 @@ class TestRegistry:
         # Blank / -1 base seed → no --base-seed (entropy on the cluster).
         step = REGISTRY.get("ensemble_train")
         assert "--base-seed" not in step.build_command(
-            {"n_members": 5, "base_seed": ""})
+            {"count": 5, "base_seed": ""})
         assert "--base-seed" not in step.build_command(
-            {"n_members": 5, "base_seed": "-1"})
+            {"count": 5, "base_seed": "-1"})
 
     def test_ensemble_train_add_mode_passes_depth(self, monkeypatch):
         monkeypatch.setattr(
@@ -294,7 +287,7 @@ class TestRegistry:
         with pytest.raises(ValueError, match="at least one member"):
             REGISTRY.get("ensemble_train").build_command(
                 {"mode": "continue", "members": " , "})
-        with pytest.raises(ValueError, match="positive"):
+        with pytest.raises(ValueError, match="extra_steps: must be ≥ 1"):
             REGISTRY.get("ensemble_train").build_command(
                 {"mode": "continue", "members": "member_03",
                  "extra_steps": -1})
@@ -861,7 +854,7 @@ class TestSbatchRendering:
     def test_gpu_step_emits_gres_line(self, cfg):
         step = REGISTRY.get("ensemble_train")
         out = step.build_sbatch_body(
-            params={"steps": 1000, "n_members": 2},
+            params={"steps": 1000, "count": 2},
             resources=step.defaults, cfg=cfg, label="x",
         )
         assert "--gres=gpu:1" in out["body"]
@@ -876,7 +869,7 @@ class TestSbatchRendering:
     def test_ensemble_array_parallelism_is_capped(self, cfg):
         step = REGISTRY.get("ensemble_train")
         out = step.build_sbatch_body(
-            params={"steps": 1000, "n_members": 3,
+            params={"steps": 1000, "count": 3,
                     "array_max_parallel": 99},
             resources=step.defaults, cfg=cfg, label="x",
         )

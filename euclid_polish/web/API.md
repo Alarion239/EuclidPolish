@@ -246,6 +246,12 @@ Every registered FASRC step (`euclid_polish/web/fasrc_pipeline.py`) declares
 (`job_config.FASRC_STEP_PARAMS`: scene counts, densities, PSF warp, LR
 schedule, `vis_pixels` …) are not task params.
 
+The fields of the training settings in `ensemble_train` follow from the training
+recipe (`steps/training_settings.py`) and carry two more keys: `group`, the group
+of the setting in the recipe (`network`, `loss`, `penalties`, `observation`,
+`scene`, `schedule` or `execution`), and `unset`, as text, the value that a run
+has when the field stays empty. A bad value is refused in the words of the recipe.
+
 - `GET /api/fasrc/steps/status` publishes `task_params` and `last_params` (the
   typed task params of the step's newest `COMPLETED` run in the job log;
   blank values → `null`; `null` when it never completed). Fresh-entropy
@@ -803,7 +809,7 @@ All local (never gated); JSON errors under `/api/system` (`errors.json_errors_fo
 | Methods | Path | Gate | Notes |
 |---|---|---|---|
 | GET | `/api/config` |  | The universal job config (`~/.euclid_polish/job_config.json`): `{ok, config, version, defaults, types, used_by, steps}` — `version` is a content hash of the effective config; `defaults` every field's default (a reset = saving the default), `types` `{field: "int"\|"float"\|"str"}`, `used_by` `{field: [step_id…]}` (the FASRC steps its value is injected into, `job_config.FASRC_STEP_PARAMS` inverted; local-only knobs such as `asinh_scale` are absent), `steps` `{step_id: label}`. |
-| POST | `/api/config/save` |  | Persist ONLY the posted job-config fields (unknown keys and blanks ignored) → `{ok, config, version, note}`. With `base_version` (the `version` the client loaded) a posted field changed server-side since then is refused **409** `{ok:false, code:"config_conflict", conflicts:{field:{base,current}}, config, version}`; fields the server did not change merge. An unknown `base_version` conflicts on every posted field whose value differs now. Without `base_version`: last write wins (legacy). |
+| POST | `/api/config/save` |  | Persist ONLY the posted job-config fields (unknown keys and blanks ignored) → `{ok, config, version, note}`. A bad value of a training setting is refused **400** in the words of the training recipe, and nothing is saved. With `base_version` (the `version` the client loaded) a posted field changed server-side since then is refused **409** `{ok:false, code:"config_conflict", conflicts:{field:{base,current}}, config, version}`; fields the server did not change merge. An unknown `base_version` conflicts on every posted field whose value differs now. Without `base_version`: last write wins (legacy). |
 
 ### Local git (`routes/git.py`)
 

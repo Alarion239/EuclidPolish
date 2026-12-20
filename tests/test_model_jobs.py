@@ -97,7 +97,7 @@ def test_train_preview_names_and_command(env):
     er.archive_member_entry(base, "member_05", zip_path="models/z.zip", commit=None)
     out = training_jobs.train_command_preview({
         "mode": "add", "count": "2", "steps": "70000",
-        "member_spec": json.dumps([{"loss": "l2", "asinh_knees": [0.1, 10], "output_knee": 10},
+        "member_spec": json.dumps([{"loss": "l2", "asinh_knees": [0.1, 10], "learn_output_knee": True},
                                    {"loss": "l1"}])})
     assert out["member_names"] == ["member_06", "member_07"]     # tombstone 05 never reused
     assert out["array"] == {"tasks": 2, "max_parallel": 2}

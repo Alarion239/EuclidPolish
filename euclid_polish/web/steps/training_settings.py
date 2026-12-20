@@ -1,0 +1,164 @@
+"""The settings of the training step: the fields of its form, their checks and their flags.
+
+The fields follow from the facts of the settings (:data:`~euclid_polish.training.settings.FACTS`), so a new
+setting of the recipe is on the form without a line here.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from euclid_polish.training.kinds import RETIRED
+from euclid_polish.training.recipe import TrainingRecipe
+from euclid_polish.training.setting_text import (
+    check_retired_text,
+    member_entries,
+    member_settings,
+    read_setting,
+    write_setting,
+)
+from euclid_polish.training.settings import (
+    FACTS,
+    GROUP_OF,
+    Recorded,
+    ScheduleSettings,
+    setting_default,
+    setting_help,
+    setting_type,
+)
+from euclid_polish.web.job_config import FASRC_STEP_PARAMS
+from euclid_polish.web.steps.task_params import TaskParam, TaskParamError, TaskParamType, is_blank
+
+#: The settings that ``scripts/train_ensemble.py`` has a flag for. The seeds follow from ``base_seed``.
+FLAG_SETTINGS = tuple(name for name, facts in FACTS.items()
+                      if name != "seed" and (facts.per_member or GROUP_OF[name] != "execution"))
+#: Those that System > Config owns. The form does not show them.
+CONFIG_SETTINGS = frozenset(FASRC_STEP_PARAMS["ensemble_train"])
+#: Settings that every run has and that only the live forward model reads.
+LIVE_SETTINGS = frozenset(name for name in FLAG_SETTINGS
+                          if GROUP_OF[name] in ("observation", "scene") and name != "forward_onthefly"
+                          and FACTS[name].recorded is Recorded.ALWAYS and not FACTS[name].kept)
+#: Settings that are true or false and whose flag takes 1 or 0. The flag of the others takes no value.
+ONE_OR_ZERO = frozenset({"forward_onthefly", "plateau_lr_enabled", "plateau_lr_recovery"})
+
+_FORM_TYPES: dict[type, TaskParamType] = {bool: "bool", int: "int", float: "float"}
+
+
+@dataclass(frozen=True)
+class SettingParam(TaskParam):
+    """The form field of a training setting. The recipe checks its value and words the refusal."""
+
+    def read(self, raw: Any) -> Any:
+        """The value in the type of the recipe."""
+        try:
+            return read_setting(self.name, super().parse(raw) if self.type == "bool" else raw)
+        except ValueError as error:
+            raise TaskParamError(str(error)) from error
+
+    def parse(self, raw: Any) -> Any:
+        """The value in the type of the field: a word or a list is text."""
+        value = self.read(raw)
+        return write_setting(value) if self.type == "str" else value
+
+    def to_dict(self) -> dict[str, Any]:
+        """The wire shape, with the group of the setting and, as text, what the run uses without a value."""
+        facts, default = FACTS[self.name], setting_default(self.name)
+        return super().to_dict() | {
+            "group": GROUP_OF[self.name],
+            "unset": write_setting(facts.stands_for if default is None else default)}
+
+
+def _setting_param(name: str) -> SettingParam:
+    """The field of one setting. The steps and the switches start as in the recipe, the others blank."""
+    kind, choices = setting_type(name), FACTS[name].choices
+    return SettingParam(name, "choice" if choices else _FORM_TYPES.get(kind, "str"),
+                        setting_default(name) if kind is bool or name == "steps" else None,
+                        setting_help(name), choices=choices)
+
+
+_PARAMS = {name: _setting_param(name) for name in FLAG_SETTINGS}
+
+
+def _given(params: Mapping[str, Any]) -> dict[str, Any]:
+    """The settings that a form gives, in the types of the recipe."""
+    return {name: param.read(params[name]) for name, param in _PARAMS.items()
+            if not is_blank(params.get(name))}
+
+
+def member_spec(params: Mapping[str, Any]) -> str:
+    """The text of the ``member_spec`` of a form."""
+    return str(params.get("member_spec") or "").strip()
+
+
+def uses_live_forward(params: Mapping[str, Any]) -> bool:
+    """Whether any model of the job trains on the live forward model."""
+    return bool(_given(params).get("forward_onthefly")
+                or any(entry.get("forward_onthefly") for entry in member_entries(member_spec(params))))
+
+
+def check_settings(params: Mapping[str, Any], *, models: int, new_network: bool) -> str:
+    """Check all settings of a job as the training program will, and return the loss of the run.
+
+    Parameters
+    ----------
+    params : mapping
+        The filled form.
+    models : int
+        Models of the job. One without an entry in ``member_spec`` has the settings of the run.
+    new_network : bool
+        Whether the form also decides the network. That of a continued or forked model is on the cluster, so
+        there only the program can check the settings against it.
+
+    Raises
+    ------
+    ValueError
+        In the words of the recipe, for a value that is not valid, for settings that do not fit together and
+        for a setting that is gone.
+    """
+    for name in RETIRED:
+        if not is_blank(params.get(name)):
+            check_retired_text(name, params[name])
+    flags = {name: setting_default(name) for name in FACTS} | _given(params)
+    schedule = ScheduleSettings(**{name: flags[name] for name in FACTS if GROUP_OF[name] == "schedule"})
+    flags["loss"] = member_settings(flags, {})["loss"]
+    entries = member_entries(member_spec(params))
+    for entry in entries if len(entries) >= models else [*entries, {}]:
+        settings = member_settings(flags, entry)
+        if new_network:
+            settings["num_res_blocks"] = read_setting(
+                "num_res_blocks", entry.get("num_res_blocks", flags["num_res_blocks"]))
+            recipe = TrainingRecipe(schedule=schedule).replace(**settings)
+            recipe.check_electrons_in(recipe.observation.forward_onthefly)
+    return flags["loss"]
+
+
+def setting_flags(params: Mapping[str, Any], names: Iterable[str]) -> list[str]:
+    """The command line of these settings, as far as the form gives them."""
+    given, argv = _given(params), []
+    for name in names:
+        value = given.get(name)
+        is_switch = isinstance(value, bool)
+        if value is None or (is_switch and value == setting_default(name) and name not in CONFIG_SETTINGS):
+            continue
+        argv.append("--" + name.replace("_", "-"))
+        if GROUP_OF[name] == "schedule" and setting_type(name) is float:
+            argv.append(str(params[name]).strip())      # a rate stays as System > Config shows it
+        elif not is_switch or name in ONE_OR_ZERO:
+            argv.append(write_setting(value))
+    return argv
+
+
+def member_spec_flags(params: Mapping[str, Any]) -> list[str]:
+    """The ``--member-spec`` of the form."""
+    text = member_spec(params)
+    if not text:
+        return []
+    member_entries(text)
+    return ["--member-spec", json.dumps(json.loads(text))]
+
+
+#: The form fields, in the order of the recipe.
+SETTING_PARAMS = tuple(param for name, param in _PARAMS.items() if name not in CONFIG_SETTINGS)

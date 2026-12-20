@@ -93,12 +93,6 @@ FORMS: dict[str, tuple[dict[str, str], ...]] = {
         {"mode": "continue", "members": "member_03, member_04,member_03", "array_max_parallel": "9"},
         {"mode": "continue", "members": "member_03", "continue_basis": "target", "target_steps": "900000"},
         {"mode": "continue"}, {"mode": "fork", "fork_from": "member_02", "fork_track": "loss"},
-        {**TRAIN, "num_res_blocks": "8", "batch_size": "2", "evaluate_every": "500", "milestones": "1000, 2000",
-         "loss": "l2", "noise_aug": "0.5", "bootstrap": "0.8", "asinh_knee": "10", "icnr": "1", "xla": "on",
-         "bf16": "true", "starless": "1", "target_psf_fwhm_arcsec": "0.1", "array_max_parallel": "1"},
-        {**TRAIN, "asinh_knees": "0.001,1,100", "output_knee": "0.1", "knee_loss": "balanced",
-         "forward_onthefly": "1", "psf_subset": "64", "crops_per_field": "8", "hr_crop_size": "256",
-         "psf_warp_prob": "0.5", "lr_peak": "0.0005"},
         {**TRAIN, "member_spec": '[{"loss":"l2"},{"forward_onthefly":true}]', "psf_subset": "0"},
         {**TRAIN, "member_spec": "{}"}, {**TRAIN, "asinh_knees": "-1"}, {**TRAIN, "milestones": "a"}),
 }

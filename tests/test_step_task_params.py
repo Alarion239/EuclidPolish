@@ -109,7 +109,7 @@ def test_every_step_declares_a_valid_schema(step):
         assert param.type in {"int", "float", "str", "bool", "choice", "json"}
         assert param.help
         if param.type == "choice":
-            assert param.choices and param.default in param.choices
+            assert param.choices and param.default in (None, *param.choices)
         if param.default is not None:
             assert param.parse(param.form_value(param.default)) == param.default
 
@@ -207,21 +207,6 @@ def test_euclid_query_defaults_are_the_last_real_run():
     assert "--magnitude-min 18" in joined
     assert "--magnitude-limit 19" in joined
     assert "--snr-min 50" in joined
-
-
-def test_ensemble_train_emits_the_multi_knee_knobs(hermetic_build):
-    step = REGISTRY.get("ensemble_train")
-    params = step.fill_task_params({
-        "asinh_knees": "0.1,1,10,100,1000,10000", "output_knee": "10",
-        "knee_loss": "balanced", "evaluate_every": "2500",
-    })
-    joined = " ".join(step.build_command(params))
-    assert "--asinh-knees 0.1,1,10,100,1000,10000" in joined
-    assert "--output-knee 10" in joined
-    assert "--knee-loss balanced" in joined
-    assert "--evaluate-every 2500" in joined
-    plain = " ".join(step.build_command(step.fill_task_params({})))
-    assert "--asinh-knees" not in plain and "--knee-loss" not in plain
 
 
 def test_last_task_params_is_the_newest_completed_run(tmp_path):
@@ -538,7 +523,7 @@ def test_current_submission_live_is_empty_without_live_jobs(client, monkeypatch)
     # Train members (add / continue / fork) as the current page posts them.
     ("ensemble_train", {
         "mode": "add", "count": "1", "steps": "60000",
-        "member_spec": '[{"loss":"l2","noise_aug":0,"bootstrap":0}]',
+        "member_spec": '[{"loss":"l2","num_res_blocks":32,"icnr":true}]',
         "array_max_parallel": "2", "batch_size": "4", "forward_onthefly": "1",
         "hr_crop_size": "256", "crops_per_field": "8", "psf_subset": "64",
         "psf_warp_prob": "1", "psf_warp_alpha_max": "20", "psf_warp_sigma": "3",

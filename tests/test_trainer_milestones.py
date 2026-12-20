@@ -79,4 +79,4 @@ def test_the_console_command_carries_milestones(hermetic_build):  # noqa: F811
     assert "--evaluate-every 5000" in joined and "--milestones 200000,500000,1000000" in joined
     assert "--milestones" not in " ".join(step.build_command(step.fill_task_params({})))
     with pytest.raises(ValueError, match="milestones"):
-        step.build_command(step.fill_task_params({"milestones": "2e5"}))
+        step.fill_task_params({"milestones": "200000, later"})
