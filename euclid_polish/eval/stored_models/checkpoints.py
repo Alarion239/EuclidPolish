@@ -10,6 +10,7 @@ from euclid_polish import ensemble_registry
 from euclid_polish.ensemble_registry import member_fingerprint
 from euclid_polish.eval.stored_models import locations, milestones, model_details, model_specs
 from euclid_polish.inference.spec import SPEC_FILENAME
+from euclid_polish.training.origin import ORIGIN_FILENAME
 
 
 def active_member_labels() -> list[str]:
@@ -45,7 +46,7 @@ def unrunnable_reason(folder: str, fingerprint: str | None) -> str | None:
     origin, problem = model_details.listed_origin(folder)
     if problem is not None:
         return problem
-    if not origin and not os.path.isfile(os.path.join(folder, SPEC_FILENAME)):
+    if not any(os.path.isfile(os.path.join(folder, name)) for name in (ORIGIN_FILENAME, SPEC_FILENAME)):
         # The weights do not tell at which knees the network expects its input.
         return "universal model has no origin.json yet (its knees are unknown)"
     if origin.get("starless"):
