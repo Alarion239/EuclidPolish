@@ -53,7 +53,7 @@ import json
 import os
 import re
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -141,6 +141,47 @@ def _checkpoint_exists(d: str) -> bool:
     # Mirrors sky_records.checkpoint_present — cheap, no TensorFlow import.
     return (os.path.isfile(os.path.join(d, "checkpoint"))
             or bool(glob.glob(os.path.join(d, "*.index"))))
+
+
+def member_fingerprint(mdir: str) -> str | None:
+    """Cheap identity of a member's PSNR-best checkpoint (no TF, no loading).
+
+    ``<ckpt-name>:<bytes>:<index-mtime>`` of the manifest's current checkpoint.
+    Any further training saves a new ``ckpt-N`` (new name); a re-pull of
+    identical files keeps name/size/mtime (rsync preserves times), so the
+    fingerprint changes iff the served weights change. ``None`` when the member
+    has no checkpoint yet. Used to cache per-member eval results — a member is
+    only re-scored when this changes.
+    """
+    manifest = os.path.join(mdir, "checkpoint")
+    if not os.path.isfile(manifest):
+        return None
+    name = None
+    with open(manifest) as f:
+        for line in f:
+            m = re.match(r'model_checkpoint_path:\s*"(.+)"', line.strip())
+            if m:
+                name = os.path.basename(m.group(1))
+                break
+    if not name:
+        return None
+    index = os.path.join(mdir, f"{name}.index")
+    if not os.path.isfile(index):
+        return None
+    total = 0
+    for fn in os.listdir(mdir):
+        if fn == f"{name}.index" or re.fullmatch(
+                re.escape(name) + r"\.data-\d+-of-\d+", fn):
+            total += os.path.getsize(os.path.join(mdir, fn))
+    return f"{name}:{total}:{int(os.path.getmtime(index))}"
+
+
+def member_fingerprints(base_dir: str, labels: Iterable[str]) -> dict[str, str | None]:
+    """``{label: member_fingerprint}`` for member labels (``"196·psnr"`` →
+    ``<base_dir>/member_196``); ``None`` for a member without a checkpoint."""
+    return {str(label): member_fingerprint(os.path.join(
+                base_dir, "member_" + str(label).split("·")[0].removeprefix("member_")))
+            for label in labels}
 
 
 def registry_path(base_dir: str) -> str:

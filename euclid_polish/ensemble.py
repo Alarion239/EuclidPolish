@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import dataclasses
 import os
-import re
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
@@ -34,10 +33,9 @@ import numpy as np
 
 from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
-from euclid_polish.ensemble_registry import (  # re-exports
-    default_ensemble_dir,
-    member_is_starless,
-)
+from euclid_polish.ensemble_registry import default_ensemble_dir, member_is_starless
+from euclid_polish.ensemble_registry import member_fingerprint as member_fingerprint
+from euclid_polish.ensemble_registry import member_fingerprints as member_fingerprints
 from euclid_polish.eval.subsets import eval_subset
 from euclid_polish.image import Image, ImageSet, Role
 from euclid_polish.image.tfio import tfrecord_path
@@ -64,47 +62,6 @@ _MEMBER_GLOB = "member_*"
 def member_dir(base_dir: str, i: int) -> str:
     """Checkpoint directory for ensemble member ``i`` under ``base_dir``."""
     return os.path.join(base_dir, MEMBER_DIR_FMT.format(int(i)))
-
-
-def member_fingerprint(mdir: str) -> str | None:
-    """Cheap identity of a member's PSNR-best checkpoint (no TF, no loading).
-
-    ``<ckpt-name>:<bytes>:<index-mtime>`` of the manifest's current checkpoint.
-    Any further training saves a new ``ckpt-N`` (new name); a re-pull of
-    identical files keeps name/size/mtime (rsync preserves times), so the
-    fingerprint changes iff the served weights change. ``None`` when the member
-    has no checkpoint yet. Used to cache per-member eval results — a member is
-    only re-scored when this changes.
-    """
-    manifest = os.path.join(mdir, "checkpoint")
-    if not os.path.isfile(manifest):
-        return None
-    name = None
-    with open(manifest) as f:
-        for line in f:
-            m = re.match(r'model_checkpoint_path:\s*"(.+)"', line.strip())
-            if m:
-                name = os.path.basename(m.group(1))
-                break
-    if not name:
-        return None
-    index = os.path.join(mdir, f"{name}.index")
-    if not os.path.isfile(index):
-        return None
-    total = 0
-    for fn in os.listdir(mdir):
-        if fn == f"{name}.index" or re.fullmatch(
-                re.escape(name) + r"\.data-\d+-of-\d+", fn):
-            total += os.path.getsize(os.path.join(mdir, fn))
-    return f"{name}:{total}:{int(os.path.getmtime(index))}"
-
-
-def member_fingerprints(base_dir: str, labels: Iterable[str]) -> dict[str, str | None]:
-    """``{label: member_fingerprint}`` for member labels (``"196·psnr"`` →
-    ``<base_dir>/member_196``); ``None`` for a member without a checkpoint."""
-    return {str(label): member_fingerprint(os.path.join(
-                base_dir, "member_" + str(label).split("·")[0].removeprefix("member_")))
-            for label in labels}
 
 
 class TrainingDiverged(RuntimeError):
