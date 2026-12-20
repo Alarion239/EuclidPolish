@@ -6,21 +6,17 @@ clear in the other.
 
 ## Which model runs
 
-`eval.ensemble_infer.load_eval_ensemble()` gives the model of the evaluations of real targets:
-
-1. the network that the registry names as production;
-2. else the active members combined by the spatial gate;
-3. else their plain mean, with a warning.
-
-For a single network in your own code use `ep.load_model` ([inference](inference.md)). Other tools take a
-model by name:
+Evaluations run the network that the registry names as production, and stop with an error when there is none
+(`eval/production_model.py`). For a network in your own code use `ep.load_model` ([inference](inference.md)).
+Other tools take a model by name:
 
 | Name | Model |
 |---|---|
 | `production` | What the registry names |
-| `universal:member_NNN` | One network |
+| `universal:member_NNN` | A registered network |
 | `milestone:member_NNN@STEP` | The state of a network at a kept step |
-| `member:NNN`, `mean`, `gate:<name>` | One ensemble member, the mean, a spatial gate |
+
+Saved results of older models (`mean`, `rbf`, `gate:<name>`) still open, but these models can not run any more.
 
 ## The model test battery
 
@@ -46,8 +42,6 @@ On the `test` split, which training never sees:
 - **Direction of the error** and the pixel-grid detector `AxisExcess` (`training/grid_penalty.py`).
 - **Knee attribution** (`eval/knee_attribution.py`, `scripts/knee_pixel_types.py`): which input knees and bands
   a pixel of the result depends on.
-- **Spread between members** (`eval/ensemble_diagnostics.py`). Networks trained alike make similar errors, so
-  their spread is not an uncertainty.
 
 ## On real sky
 
@@ -77,22 +71,6 @@ have a truth. Every object stores `SR.fits`, `original_stack.fits` and the ident
 replaces only the results it changes. `scripts/render_nexus_comparisons.py` draws Euclid, result and JWST side by
 side; JWST is a reference for shapes, not the truth.
 
-## Combining several networks
-
-An older way to get one result from several networks, kept for old results. The spatial gate
-(`eval/spatial_gate.py`) is a small convolutional network that gives each member a weight per pixel and band; the
-result is the weighted mean. Networks with several knees, used alone, have replaced it.
-
-```bash
-python scripts/fit_spatial_gate.py fit --out-name spatial_gate_trial
-python scripts/fit_spatial_gate.py compare --gates spatial_gate_combiner spatial_gate_trial
-```
-
-It fits on stored results of the active members on the `validate` split and never writes the production gate.
-`--members used` keeps the members with a weight of at least 0.5% somewhere. Do not edit
-`eval/spatial_gate_fit.py` during a fit: TensorFlow reads the source again. `eval/combiner.py` holds still older
-combiners, only to read old files.
-
 ## Studies and figures
 
 - A **study** (`euclid_polish/studies/`) freezes a comparison with its numbers, curves and figures under
@@ -101,5 +79,4 @@ combiners, only to read old files.
   `build_psf_noise_drafts.py` the PSF and noise figures. Some panels read files exported from the browser, from
   the folder in `EUCLIDPOLISH_FIGURE_EXPORTS`; set it, because its default is one person's folder.
   [`paper_figures/README.md`](../paper_figures/README.md) has the details.
-- `scripts/render_poster_combiner_triptych.py` draws the poster target with a spatial gate, so it needs one.
 - [Presentation figures](presentation_figures.md) explains the export from the console.

@@ -24,7 +24,7 @@
 | `population/` | Fits of the galaxy population |
 | `tng/` | The TNG50-SKIRT galaxy images |
 | `catalog/` | Euclid archive client and star catalog |
-| `ensemble.py`, `ensemble_registry.py` | Several networks together, and the registry |
+| `ensemble.py`, `ensemble_registry.py` | Networks by name, and the registry |
 | `eval/`, `studies/` | Metrics, test battery, frozen comparisons |
 | `noise_assessment/` | A report on archive noise; generation does not use it |
 | `visualization/` | Figures and color composites |

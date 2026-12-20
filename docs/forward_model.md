@@ -103,17 +103,17 @@ the setting that turns a stage on; a stage without one always runs.
 | L1 | Galaxy blur | Gaussian smoothing of the galaxies, same width in every band | `galaxy_blur_prob` | `training/forward_onthefly.py` |
 | L2 | Flux scale | Multiplies the galaxies by one factor | `galaxy_flux_scale_prob` | `training/forward_onthefly.py` |
 | L3 | Smooth light | Adds a piece of one large Sersic galaxy | `smooth_light_prob` | `training/smooth_light.py` |
-| L4 | Stars | Deposits a new set of stars on the star plane, then those brighter than the stellar law | `inject_stars`, `infield_bright_stars` | `sky/generation/sky_simulator.py` |
+| L4 | Stars | Deposits a new set of stars on the star plane, then those brighter than the stellar law | `inject_stars`, `infield_bright_stars` | `sky/generation/scene_stars.py` |
 | 1 | PSF | Takes one kernel per band for the whole scene, rolls it, warps it | `randomize_psf` (else the mean kernel) | `psf/model.py`, `psf/core.py` |
 | 2 | Convolution | FFT for the scene, direct stamping for stars in and around the field | | `obs/optics.py`, `psf/fast_ops.py` |
 | 3 | Rebin | Sums 2x2 pixels | | `image/core.py` |
-| 4 | Far field | Halo and spikes of stars beyond the kernel stamp. The result so far is the noise-free *trigger* | `bright_star_far_field`, `off_field_stars` | `obs/bright_stars.py` |
+| 4 | Far field | Halo and spikes of stars beyond the kernel stamp. The result so far is the noise-free *trigger* | `bright_star_far_field`, `off_field_stars` | `obs/bright_star_light.py`, with `far_field.py` and `off_field_stars.py` |
 | 5 | Noise | Median of dithered exposures, scaled by the sky level and the photon noise | `add_noise` | `obs/noise.py` |
 | 6 | Detector artifacts | Cosmic rays, hot pixels, streaks, dead pixels | `add_artifacts`, with noise | `obs/artifacts.py` |
 | 7 | Distant-star wings | A straight wing of a star far outside the field | `add_distant_star_wings`, stage 6 on, `off_field_stars` off | `obs/field_variations.py` |
 | 8a | Saturation blackout | Zeroes rectangles where the trigger passes the well | `add_saturation`, no `blank_pixels` | `obs/saturation.py` |
 | 8b | Blank pixels | Zeroes what every exposure lost (star cores, persistence, cosmic rays); adds persistence light | `blank_pixels` | `obs/blank_pixels.py` |
-| 9 | Trails | Zeroes the bleed and persistence trails of bright stars | `bright_star_trails` and 8b | `obs/bright_stars.py` |
+| 9 | Trails | Zeroes the bleed and persistence trails of bright stars | `bright_star_trails` and 8b | `obs/bright_star_trails.py` |
 | L5 | NISP artifacts | Pastes real single-band artifacts, then masks them as the viewer does | `nisp_artefacts_mode` | `obs/nisp_artefacts.py` |
 | L6 | Target and crops | Blurs the target, cuts aligned crops | | `training/target_blur.py`, `training/forward_onthefly.py` |
 

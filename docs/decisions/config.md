@@ -215,7 +215,7 @@ because the Python loop holds the lock that the forward model needs.
 
 `DEFAULT_CHECKPOINT_DIR`
 
-Once the folder of the single model. Since every model is an ensemble of one or more members, only its parent is used, for
+Once the folder of the single model. Networks now live in numbered folders, so only its parent is used, for
 `ensemble/` and `ensemble_registry.json`.
 
 ## TNG surface-brightness cut

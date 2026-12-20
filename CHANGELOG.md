@@ -13,6 +13,16 @@ be replaced. The production pixels are unchanged; golden tests now pin them.
 
 What behaves differently for code that already used the package:
 
+- **Only single networks run.** The combiners, spatial gates, averages and spread of several networks, the
+  ensemble evaluation and the freezing of ensemble studies are gone, with their scripts and console pages.
+  Saved results, studies and checkpoints still open. `EnsembleModel` loads and trains networks by name.
+  Commit `e9d992d4` is the last one with the old code.
+- Evaluations run the production network of the registry and raise an error without one. Their manifests no
+  longer have `run_labels`, and SR files no longer have the cards of a combiner.
+- `.npz` files and exported weights written with numpy 2.0 or 2.1 no longer hold an extra array
+  `allow_pickle`.
+- `scripts/eval_grouped.py --lens-source` reuses the results of the source run, as its help says.
+- No module outside `euclid_polish.web` imports the console. `web.helpers.fs_stamp` is now `io.fs_stamp`.
 - **FITS files must say what they hold.** `Image.from_fits` raises for a file of other software without an
   electron unit or a pixel scale. Pass `unit=` and `pixel_scale_arcsec=`. Unnamed bands are `b0`, `b1`, ...,
   no longer `VIS`, and the image no longer counts as clean. Read archive cutouts with `read_euclid_cutouts`.

@@ -102,8 +102,8 @@ def canonical_spec(raw: str) -> str:
             raise ValueError(f"bad gate spec {raw!r} (use gate:<variant>)")
         return f"{GATE_PREFIX}{name}"
     raise ValueError(
-        f"unknown model spec {raw!r}: use production, mean, rbf, "
-        "member:<name>, gate:<variant>, universal:<name> or milestone:<name>@<step>")
+        f"unknown model spec {raw!r}: use production, universal:<name>, member:<name> or "
+        "milestone:<name>@<step>")
 
 
 def parse_specs(raw: str | Iterable[str]) -> list[str]:

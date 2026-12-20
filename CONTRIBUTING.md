@@ -66,8 +66,7 @@ cli, web, scripts
 ```
 
 A module imports only from its own layer or one above it in this list. The full list is `LAYERS` in
-`tests/test_layering.py`. `eval` and `studies` still import some `web` helpers; the test names each of these
-imports, and that list may only shrink. The package never imports `scripts`.
+`tests/test_layering.py`. No module outside `web` imports the console, and the package never imports `scripts`.
 A package `__init__` exports names lazily through `euclid_polish._lazy.attach`; list a new name in its table
 and in the `TYPE_CHECKING` block.
 
@@ -99,7 +98,7 @@ and from `rng.spawn(1)[0]`, which leaves the parent stream as it was.
 | a PSF | Often nothing: `as_psf_model` takes a `PSF`, a path, a function, or a dict of these per band. Otherwise subclass `PSFModel` (`psf/model.py`): `sample(rng)` draws what all bands share, `kernel(band, sample)` returns a unit-sum PSF on the high-resolution grid. |
 | a noise model | Subclass `NoiseModel` (`forward/noise.py`): `draw` makes the per-scene state, `apply` adds noise to one band, in electrons. |
 | an artifact | Subclass `Artifact` (`forward/artifacts.py`): `draw` picks positions and strengths, `apply` paints them on the low-resolution image. `apply` may change the image it gets and must return it; the arrays of `context` are read-only. |
-| a training setting | In `training/recipe.py`, add a field with a check to its group, with a default that changes nothing. Put its name in `_ORIGIN_IF_USED`, so that `origin.json` records it and the network can be rebuilt, or in `UNRECORDED`; add it to `SWITCHES` with the setting that turns it on, which may be itself. Carry it through `TrainSettings` (`training/run_setup.py`) and `MemberTrainSpec` (`training/members.py`), and add it to `_KEPT` there if a continued network must keep it. Give it a flag in `scripts/train_ensemble.py` and a row in `docs/training.md`. `tests/test_training_recipe.py` and `tests/test_examples.py` notice a setting that is missing in the lists or the table. |
+| a training setting | Add a field with a check to its group in `training/settings.py`, with a default that changes nothing; `TrainSettings` and `MemberTrainSpec` inherit it. In `training/recipe.py` put its name in `_ORIGIN_IF_USED`, so that `origin.json` records it and the network can be rebuilt, or in `UNRECORDED`; add it to `SWITCHES` with the setting that turns it on, which may be itself; second names go in `_OTHER_NAMES`. Add it to `_KEPT` in `training/members.py` if a continued network must keep it. Give it a flag in `scripts/train_ensemble.py` and a row in `docs/training.md`. `tests/test_training_recipe.py` and `tests/test_examples.py` notice a setting that is missing in the lists or the table. |
 
 Each of these needs a test that fails without it. For a random stage, also test that the same seed gives the
 same image, and that the golden tests still pass with the stage off.

@@ -19,8 +19,9 @@ Older notes and commit messages mention things that are gone.
 | Spatial gate as production | 2026-10-21 | one network named by the registry; the gates are archived |
 | TNG star mask (dusty light kept only on stars) | 2026-10-20 | whole dusty frames; dust-box and periodic-box donors excluded (env opt-in remains) |
 | ICNR on by default for new members | 2026-10-25 | on again since 2026-11-18 ([models.md](models.md#icnr)) |
-| Spatial-gate pages of the console (leaderboard, members, combiner, diagnostics, images) | 2026-11-02 | Models › Universal; the gate code and `scripts/fit_spatial_gate.py` remain |
+| Spatial-gate pages of the console (leaderboard, members, combiner, diagnostics, images) | 2026-11-02 | Models › Universal |
 | Rectangular saturation blackout as default | 2026-11-22 | measured blank pixels (`blank_pixels`); `off` keeps the blackout |
+| Combiners, spatial gates, means and spread of several networks, ensemble evaluation, freezing of studies of ensembles | 2026-12-20 | one network; saved results and studies still open. The last commit with this code is `e9d992d4` |
 | Silent Gaussian PSF for a missing band | 2026-11-19 in production, 2026-12-19 in the library | an error; `--allow-gaussian-psf` or `gaussian_fallback=True` |
 
 Still in the repository, but not used for production:
@@ -30,6 +31,5 @@ Still in the repository, but not used for production:
   `euclid_polish.train`.
 - `training/forward_op.py` (`EuclidVISForwardOp`), used only by tests.
 - `apply_band_noise`, the old detector noise, and the COSMOS flags of `run_pipeline.py`.
-- The spatial gate and the older combiners ([evaluation](../evaluation.md#combining-several-networks)).
 - BerHu loss: old networks load, new ones cannot select it.
 - The plateau guard and the non-negativity penalty (`Config.NONNEG_SR_WEIGHT = 0`), both off.

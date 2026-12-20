@@ -35,7 +35,7 @@ EUCLID_POLISH_DISABLE_AUTO_SSH=1 python scripts/serve.py       # do not connect 
 | System | `/system/<tab>` | `connections`, `config`, `lineage`, `code`, `storage`, `appearance` |
 
 **Models › Universal** compares networks by score and training time, fetches finished ones from the cluster and
-sets the production model. It lists networks from `PANEL_FIRST_MODEL` on (`web/helpers/model_catalog.py`).
+sets the production model. It lists networks from `PANEL_FIRST_MODEL` on (`eval/stored_models/model_specs.py`).
 
 Two rules for changes: opening a page never starts a job, and nothing stays pinned over an image.
 

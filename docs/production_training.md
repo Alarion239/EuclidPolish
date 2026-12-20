@@ -118,7 +118,7 @@ Numbers are never used twice. `ckpt/ensemble_registry.json` has four entries:
 | Key | Meaning |
 |---|---|
 | `universal` | Networks that are used alone: several input knees, one output image |
-| `active` | Members of the ensemble, used for their mean or a [spatial gate](evaluation.md#combining-several-networks) |
+| `active` | Networks of the older kind, with one input knee; usually empty |
 | `archived` | Networks stored as a zip in the lab notebook; they can be restored |
 | `production` | The name of the network that evaluations and products use |
 

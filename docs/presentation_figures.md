@@ -10,7 +10,7 @@ the galaxy population calibration, galaxy distributions, and stellar
 population calibration plates, the NEXUS comparison plates, and the synthetic
 poster scene. Sheet builds the publication contact sheet from crops saved in
 any viewer, each linking back to the viewer it came from; Studies holds frozen
-whole-ensemble comparisons.
+comparisons of models.
 
 ## Reconstruction and PSF figures
 
