@@ -46,6 +46,21 @@ def test_training_jobs_map_members_to_their_newest_job(env):
     assert by["member_01"]["jobid"] == "41" and by["member_02"]["jobid"] == "42"
 
 
+def test_a_job_names_the_settings_that_are_gone(env):
+    def entry(**settings):
+        return json.dumps([settings])
+
+    _record_job("41", ["member_01"], noise_aug="0", bootstrap="0", starless="0", knee_loss="plain", loss="l1")
+    _record_job("42", ["member_02"], starless="1", member_spec=entry(loss="l3", bootstrap=0.7))
+    _record_job("43", ["member_03"], member_spec=entry(asinh_knees=[0.1, 10], output_knee=10, knee_loss="plain"))
+    _record_job("44", ["member_04"],
+                member_spec=entry(asinh_knees=[0.1, 10], learn_output_knee=True, knee_loss="balanced"))
+    _record_job("45", ["member_05"], member_spec="[{broken")
+    assert {job["jobid"]: job["retired"] for job in training_jobs.training_jobs()} == {
+        "41": [], "42": ["loss=l3", "bootstrap=0.7", "starless=1"],
+        "43": ["learn_output_knee=0", "knee_loss=plain"], "44": [], "45": []}
+
+
 def test_restore_member_from_its_tracking_zip(env):
     base = locations.ensemble_dir()
     write_member(base, 1)

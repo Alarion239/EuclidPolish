@@ -24,6 +24,8 @@ WORDS = {
     "ValueError: milestones must be comma-separated whole steps":
         "TaskParamError: milestones must be a number, got 'a'",
 }
+#: Routes that the recorded console did not have.
+NEW_ROUTES = ("GET /ensemble/train/recipes.json",)
 #: What a form of the training step holds for a switch that nobody touched.
 SWITCHES = {param.name: param.form_value(param.default) for param in SETTING_PARAMS if param.type == "bool"}
 
@@ -56,7 +58,10 @@ def both(tmp_path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict[str, Any], dic
     # The label stands in the job script, whose hash is recorded.
     monkeypatch.setattr(STEPS.get("ensemble_train"), "label", "Train ensemble (N members, distinct seeds)")
     reference = _of_today(json.loads(REFERENCE.read_text(encoding="utf-8")))
-    return tuple(map(_without_training_fields, (describe(tmp_path.resolve(), monkeypatch), reference)))
+    described = describe(tmp_path.resolve(), monkeypatch)
+    for route in NEW_ROUTES:
+        del described["routes"][route]
+    return _without_training_fields(described), _without_training_fields(reference)
 
 
 def _differences(now: Any, reference: Any, where: str) -> Iterator[str]:

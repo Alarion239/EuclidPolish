@@ -19,6 +19,7 @@ from euclid_polish.web.steps.training_settings import (
     FLAG_SETTINGS,
     LIVE_SETTINGS,
     SETTING_PARAMS,
+    recipe_forms,
 )
 from scripts.train_ensemble import parse_args
 
@@ -29,6 +30,9 @@ OTHER = {"noise_texture_jitter": True, "nisp_artefacts": "real", "bright_stars":
          "evaluate_every": 2500, "milestones": (5000, 10000), "batch_size": 8, "crops_per_field": 16,
          "hr_crop_size": 384, "lr_peak": 1e-4, "plateau_lr_enabled": True, "plateau_lr_min_delta_rel": 0.001,
          "plateau_rollback_min_gap": 2.0, "plateau_lr_recovery": False}
+
+#: Text of the settings of EuclidPOLISH whose value is a list.
+OTHERS = {"isotropy_scales": "128:2:3:1", "real_equivariance_ramp": "0.1,0.2", "real_equivariance_mask": "4,4"}
 
 
 @pytest.fixture(autouse=True)
@@ -70,7 +74,9 @@ def test_the_program_reads_what_the_form_gave():
 def test_a_field_says_what_the_run_uses_without_it():
     fields = {param.name: param.to_dict() for param in SETTING_PARAMS}
     assert fields["psf_subset"] == {"name": "psf_subset", "type": "int", "default": None, "unset": "64",
-                                    "group": "observation", "help": setting_help("psf_subset")}
+                                    "group": "observation", "help": setting_help("psf_subset"),
+                                    "kept": False, "list": False}
+    assert fields["galaxy_blur_prob"]["kept"] and fields["asinh_knees"]["list"]
     assert fields["blank_pixels"]["choices"][-1] == "off"
     assert fields["isotropy_scales"]["unset"] == "64:3:21:1,64:2:3:0.003,128:21:42:1"
     assert fields["steps"]["default"] == 100_000
@@ -129,6 +135,32 @@ def test_the_last_run_fills_the_form_with_text_and_numbers():
     row = {"state": "COMPLETED", "params_json": json.dumps(params)}
     assert training.EnsembleTrainStep().last_task_params([row]) == {
         "isotropy_scales": "64:3:21:1,128:21:42:2", "batch_size": 4}
+
+
+@pytest.mark.parametrize("kind", ["POLISH", "EuclidPOLISH"])
+def test_the_recipe_of_the_form_is_the_one_of_the_library(kind: str):
+    form = recipe_forms()[kind]
+    recipe = (TrainingRecipe.polish() if kind == "POLISH" else TrainingRecipe.euclid_polish()).replace(
+        forward_onthefly=True, icnr=True)
+    values = {name: text for name, text in form["values"].items() if text != ""}
+    assert {name: read_setting(name, text) if setting_type(name) is not bool else text == "1"
+            for name, text in values.items()} == {
+        name: value for name, value in recipe.settings().items() if name in form["values"] and value not in (None, ())}
+    learned = {"learn_output_knee": "1"} if kind == "EuclidPOLISH" else {}
+    assert _prepare({**values, **learned})["loss"] == recipe.loss_name
+
+
+@pytest.mark.parametrize(("kind", "other"), [("POLISH", "EuclidPOLISH"), ("EuclidPOLISH", "POLISH")])
+def test_each_network_offers_its_own_settings(kind: str, other: str):
+    forms = recipe_forms()
+    recipe = TrainingRecipe.production("tiles.npy").replace(asinh_knee=None) if kind == "EuclidPOLISH" \
+        else TrainingRecipe.polish()
+    values = {"asinh_knee": 10.0, "loss": "l1", "asinh_knees": (1.0, 2.0), "real_equivariance_tiles": "x.npy"}
+    both = set(forms[kind]["settings"]) & set(forms[other]["settings"])
+    assert both == {"num_res_blocks", "icnr"}
+    for name in set(forms[other]["settings"]) - both:
+        with pytest.raises(ValueError, match=r".+"):
+            recipe.replace(**{name: values.get(name, read_setting(name, OTHERS.get(name, "1")))})
 
 
 def test_the_step_imports_without_tensorflow():

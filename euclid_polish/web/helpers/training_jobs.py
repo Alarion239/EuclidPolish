@@ -5,10 +5,15 @@ from __future__ import annotations
 import json
 import os
 import shlex
+from collections.abc import Callable, Mapping
+from typing import Any
 
 from euclid_polish import ensemble_registry
 from euclid_polish.eval.stored_models import locations, model_details
 from euclid_polish.io import tolerant
+from euclid_polish.training.kinds import RETIRED, RETIRED_LOSSES, RetiredError
+from euclid_polish.training.setting_text import check_retired_text
+from euclid_polish.training.settings import GROUP_OF, setting_type
 from euclid_polish.web import fasrc_jobs, job_config
 from euclid_polish.web.fasrc_pipeline import REGISTRY as STEP_REGISTRY
 
@@ -54,6 +59,7 @@ def training_jobs() -> list[dict]:
             "target_steps": tolerant.as_int(params.get("target_steps")),
             "extra_steps": tolerant.as_int(params.get("extra_steps")),
             "params": {k: v for k, v in params.items() if not str(k).startswith("_")},
+            "retired": _retired_settings(params),
         })
     return out
 
@@ -71,10 +77,45 @@ def _knee_list(value) -> list[float] | None:
     return knees or None
 
 
-#: Recipe keys a fork takes from its SOURCE checkpoint, never from its own
-#: params or ``member_spec`` (model.py's fork path copies the knees, the
-#: output knee and the learned-knee head; the depth comes with the weights).
-_FORK_INHERITED = ("asinh_knees", "output_knee", "learn_output_knee", "num_res_blocks")
+#: The settings that the job log tells about a model, with how to read one of each type.
+_JOB_SETTINGS = ("asinh_knees", "output_knee", "learn_output_knee", "num_res_blocks", "steps", "batch_size",
+                 "crops_per_field", "xla", "bf16")
+_READERS: dict[type, Callable[[Any], Any]] = {
+    tuple: _knee_list, float: tolerant.finite, int: tolerant.as_int, bool: tolerant.truthy}
+#: Those that a fork takes from its source, never from its own params or ``member_spec``: its network comes
+#: from the checkpoint.
+_FORK_INHERITED = tuple(name for name in _JOB_SETTINGS if GROUP_OF[name] == "network")
+
+
+def _spec_entries(params: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The ``member_spec`` of a job, one entry per model; empty if the log holds none that can be read."""
+    spec = params.get("member_spec")
+    if isinstance(spec, str):
+        try:
+            spec = json.loads(spec) if spec.strip() else None
+        except ValueError:
+            return []
+    return [entry if isinstance(entry, dict) else {} for entry in spec] if isinstance(spec, list) else []
+
+
+def _retired_settings(params: Mapping[str, Any]) -> list[str]:
+    """What a job trained with that no model can have any more, as ``name=value``."""
+    found = []
+    for entry in _spec_entries(params) or [{}]:
+        values = {**params, **entry}
+        several = len(_knee_list(values.get("asinh_knees")) or ()) > 1
+        if several and not tolerant.truthy(values.get("learn_output_knee")):
+            found.append("learn_output_knee=0")
+        if values.get("loss") in RETIRED_LOSSES:
+            found.append(f"loss={values['loss']}")
+        for name in RETIRED:
+            # How the knees are combined says nothing about a network with one.
+            if values.get(name) not in (None, "") and (several or name != "knee_loss"):
+                try:
+                    check_retired_text(name, values[name])
+                except RetiredError:
+                    found.append(f"{name}={values[name]}")
+    return list(dict.fromkeys(found))
 
 
 def _fork_source(job: dict) -> str | None:
@@ -95,31 +136,11 @@ def _own_job_recipe(job: dict, index: int) -> dict:
     """:func:`job_member_recipe` before a fork's source is resolved: the
     job's run-wide params overridden by the member's ``member_spec`` entry."""
     params = job.get("params") or {}
-    spec = params.get("member_spec")
-    if isinstance(spec, str):
-        try:
-            spec = json.loads(spec) if spec.strip() else None
-        except ValueError:
-            spec = None
-    over = (spec[index] if isinstance(spec, list) and 0 <= index < len(spec)
-            and isinstance(spec[index], dict) else {})
-
-    def pick(key):
-        value = over.get(key, params.get(key))
-        return None if value == "" else value
-
-    return {
-        "asinh_knees": _knee_list(pick("asinh_knees")),
-        "output_knee": tolerant.finite(pick("output_knee")),
-        "learn_output_knee": tolerant.truthy(pick("learn_output_knee")),
-        "num_res_blocks": tolerant.as_int(pick("num_res_blocks")),
-        "steps": tolerant.as_int(params.get("steps")),
-        "batch_size": tolerant.as_int(pick("batch_size")),
-        "crops_per_field": tolerant.as_int(pick("crops_per_field")),
-        "xla": tolerant.truthy(pick("xla")),
-        "bf16": tolerant.truthy(pick("bf16")),
-        "fork_from": _fork_source(job),
-    }
+    entries = _spec_entries(params)
+    values = {**params, **(entries[index] if 0 <= index < len(entries) else {})}
+    recipe = {name: _READERS[setting_type(name)](None if values.get(name) == "" else values.get(name))
+              for name in _JOB_SETTINGS}
+    return recipe | {"fork_from": _fork_source(job)}
 
 
 def _own_ledger_recipes(jobs: list[dict]) -> dict[str, dict]:

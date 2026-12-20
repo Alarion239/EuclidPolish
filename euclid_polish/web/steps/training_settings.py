@@ -11,7 +11,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from euclid_polish.training.kinds import RETIRED
+from euclid_polish.training.kinds import EUCLID_POLISH, POLISH, RETIRED
 from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish.training.setting_text import (
     check_retired_text,
@@ -64,11 +64,13 @@ class SettingParam(TaskParam):
         return write_setting(value) if self.type == "str" else value
 
     def to_dict(self) -> dict[str, Any]:
-        """The wire shape, with the group of the setting and, as text, what the run uses without a value."""
+        """The wire shape, with what the Train page needs to know about the setting."""
         facts, default = FACTS[self.name], setting_default(self.name)
         return super().to_dict() | {
             "group": GROUP_OF[self.name],
-            "unset": write_setting(facts.stands_for if default is None else default)}
+            "unset": write_setting(facts.stands_for if default is None else default),
+            "kept": facts.kept,
+            "list": setting_type(self.name) is tuple}
 
 
 def _setting_param(name: str) -> SettingParam:
@@ -162,3 +164,38 @@ def member_spec_flags(params: Mapping[str, Any]) -> list[str]:
 
 #: The form fields, in the order of the recipe.
 SETTING_PARAMS = tuple(param for name, param in _PARAMS.items() if name not in CONFIG_SETTINGS)
+
+#: The settings that only one of the two networks has. ``learn_output_knee`` is what tells them apart, and
+#: EuclidPOLISH has one loss, so neither is a choice.
+_ONLY = {POLISH: {"asinh_knee", "loss"},
+         EUCLID_POLISH: {"asinh_knees", "output_knee", "loss_floor",
+                         *(name for name in FLAG_SETTINGS if GROUP_OF[name] == "penalties")}}
+
+
+def recipe_of(kind: str) -> TrainingRecipe:
+    """The recipe that the Train page starts a model of this kind with.
+
+    It trains on the live forward model, which needs only the clean scenes. ICNR is on, because without it the
+    upsampling layer leaves a checkerboard that neither long training nor the isotropy penalty removes.
+    """
+    recipe = TrainingRecipe.euclid_polish() if kind == EUCLID_POLISH else TrainingRecipe.polish()
+    return recipe.replace(forward_onthefly=True, icnr=True)
+
+
+def recipe_forms() -> dict[str, dict[str, Any]]:
+    """What the Train page offers for POLISH and for EuclidPOLISH.
+
+    Returns
+    -------
+    dict
+        Kind to ``settings``, the names of the fields that each model of a job has, and ``values``, the recipe
+        as the text of all fields.
+    """
+    forms = {}
+    for kind, other in ((POLISH, EUCLID_POLISH), (EUCLID_POLISH, POLISH)):
+        values = recipe_of(kind).settings()
+        forms[kind] = {
+            "settings": [name for name in FLAG_SETTINGS if GROUP_OF[name] in ("network", "loss", "penalties")
+                         and name != "learn_output_knee" and name not in _ONLY[other]],
+            "values": {param.name: write_setting(values[param.name]) for param in SETTING_PARAMS}}
+    return forms

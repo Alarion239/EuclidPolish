@@ -59,7 +59,7 @@ def _capture(monkeypatch, name):
 
 
 def test_read_endpoints_answer_without_models(client):
-    for url in ("/ensemble/members.json", "/ensemble/training-jobs.json",
+    for url in ("/ensemble/members.json", "/ensemble/training-jobs.json", "/ensemble/train/recipes.json",
                 "/ensemble/training-curves.json", "/ensemble/universal.json",
                 "/ensemble/universal/spectra.json", "/ensemble/universal/milestones.json"):
         r = client.get(url)

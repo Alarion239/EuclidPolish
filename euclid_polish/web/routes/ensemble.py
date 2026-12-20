@@ -29,6 +29,7 @@ from euclid_polish.web.helpers.training_jobs import (
 from euclid_polish.web.helpers.universal_models import job_universal_score, universal_payload
 from euclid_polish.web.helpers.universal_spectra import spectra_map_payload, spectra_payload
 from euclid_polish.web.jobs import REGISTRY
+from euclid_polish.web.steps.training_settings import recipe_forms
 
 
 def _mode_starless(default: str = "starfull") -> bool:
@@ -249,6 +250,12 @@ def _register_universal_jobs(app):
             lambda cap: job_universal_pull(cap, members=members),
             kind="universal-pull")
         return jsonify({"ok": True, "job_id": job.job_id, "already_running": not started})
+
+    @app.route("/ensemble/train/recipes.json")
+    def ensemble_train_recipes():
+        """What the Train form starts from: the fields and the values of
+        POLISH and of EuclidPOLISH, from the training recipe."""
+        return jsonify({"recipes": recipe_forms()})
 
     @app.route("/ensemble/train/preview", methods=["POST"])
     def ensemble_train_preview():
