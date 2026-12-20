@@ -585,7 +585,7 @@ def test_jwst_colour_groups_use_every_filter_in_wavelength_order():
         {"filter": "F444W"},
         {"filter": "F150W"},
     ]
-    blue, green, red = jwst_pairs._color_channel_groups(entries)
+    blue, green, red = jwst_pairs._color_channels(entries)
     assert blue == [1, 4]
     assert green == [2, 0]
     assert red == [3]
@@ -607,8 +607,8 @@ def test_jwst_colour_and_temperature_preserve_native_band_brightness(monkeypatch
         np.full((2, 2), 10.0, dtype=np.float32),
         np.full((2, 2), 50.0, dtype=np.float32),
     ]
-    monkeypatch.setattr(jwst_pairs, "_aligned_planes",
-                        lambda _manifest, _directory: (entries, planes, "F100W", 0.03, None))
+    aligned = jwst_pairs._AlignedFilters(entries, planes, grid_filter="F100W", pixel_scale=0.03, wcs=None)
+    monkeypatch.setattr(jwst_pairs, "_aligned_filters", lambda _manifest, _directory: aligned)
 
     colour, colour_meta = jwst_pairs._color_cube({}, "")
     temperature, temperature_meta = jwst_pairs._temperature_cube({}, "")

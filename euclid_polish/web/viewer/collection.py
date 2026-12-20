@@ -2,23 +2,24 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
+#: Query parameters of a request.
+Params = Mapping[str, str]
+#: A float32 cube ``(H, W, C)`` and what the viewer is told about it (see :mod:`..helpers.viewer_data`).
+Served = tuple[np.ndarray, dict[str, Any]]
+
 
 class ViewerError(Exception):
-    """Raised by a collection loader; ``code`` maps to an HTTP status."""
+    """A request that a collection cannot serve; ``code`` is the HTTP status."""
 
     def __init__(self, code: int, message: str = ""):
         super().__init__(message or f"viewer error {code}")
         self.code = code
-
-
-Meta = Callable[[dict[str, str]], dict[str, Any]]
-Cube = Callable[[int, str, dict[str, str]], tuple[np.ndarray, dict[str, Any]]]
 
 
 @dataclass(frozen=True)
@@ -26,5 +27,12 @@ class Collection:
     """A named source of cutouts: ``meta(params)`` lists them, ``cube(index, tier, params)`` reads one."""
 
     name: str
-    meta: Meta
-    cube: Cube
+    meta: Callable[[Params], dict[str, Any]]
+    cube: Callable[[int, str, Params], Served]
+
+
+def item_at[ItemT](items: Sequence[ItemT], index: int, message: str = "index out of range") -> ItemT:
+    """The item at ``index``; :class:`ViewerError` 404 when the list has none there."""
+    if not 0 <= index < len(items):
+        raise ViewerError(404, message)
+    return items[index]

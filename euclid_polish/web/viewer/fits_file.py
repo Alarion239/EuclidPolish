@@ -13,98 +13,189 @@ from __future__ import annotations
 import math
 import os
 import re
-from collections import OrderedDict
 from collections.abc import Mapping
-from typing import Any, cast
+from dataclasses import dataclass
+from functools import lru_cache
+from typing import Any
 
 import numpy as np
 from werkzeug.exceptions import HTTPException
 
-from euclid_polish.config import Config
 from euclid_polish.image.wcs_keywords import celestial_wcs_keywords
-from euclid_polish.photometry import adu_per_s_to_electrons_factor
+from euclid_polish.io.tolerant import finite
 from euclid_polish.web.helpers import fits_inspect
 from euclid_polish.web.helpers.paths import _resolve_inspectable_fits, _safe_relpath
-from euclid_polish.web.viewer.collection import Collection, ViewerError
-from euclid_polish.web.viewer.display import BAND_NAMES, robust_display_scale
-from euclid_polish.web.viewer.headers import unit_from_header
+from euclid_polish.web.viewer.collection import Collection, Params, Served, ViewerError
+from euclid_polish.web.viewer.display import ASINH_KNEE_E, BAND_NAMES, LR_PIXEL_SCALE, robust_display_scale
+from euclid_polish.web.viewer.headers import electrons_per_adu_s, unit_name
 
-_SUMMARY_CACHE: OrderedDict[tuple[str, int, int], dict[str, Any]] = OrderedDict()
-_SUMMARY_CACHE_MAX = 64
-#: Tiers beyond this many (other than the selected one) are hidden chips.
+#: Image HDUs after this many are hidden chips, except the selected one.
 _SHOWN_TIERS = 12
+#: The viewer's white is this many knees of its stretch.
+_WHITE_KNEES = 30.0
+#: The percentile of a bright file that becomes its white. The core of the poster galaxy (VIS 12.2 AB, 0.1 %
+#: of its pixels above 31 k e⁻) keeps its structure, and a few hot pixels above it do not set the scale.
+_WHITE_PERCENTILE = 99.99
 _NOT_IN_CHANNEL = re.compile(r"[^A-Za-z0-9_.+-]")
+_NISP_SUFFIX = re.compile(r"(^|_)([YJH])_E$", re.IGNORECASE)
 
 
-def _file_summary(params: dict[str, str]) -> tuple[str, dict[str, Any]]:
+# ------------------------------------------------------------------ the file and its tiers
+
+def _hdu_label(name: str | None, index: int) -> str:
+    """The label of an image HDU: what it is first ("LR_VIS" → "LR VIS · HDU 1", "SR_Y_E" → "SR Y · HDU 6"),
+    because the chip shows the part before " · "."""
+    words = _NISP_SUFFIX.sub(r"\1\2", str(name or "").strip()).replace("_", " ").strip()
+    return f"{words} · HDU {index}" if words else f"HDU {index}"
+
+
+def _group_label(group: Mapping[str, Any]) -> str:
+    """The label of a group of band HDUs: "LR colour · VIS Y J H"."""
+    prefix = str(group.get("prefix") or "").rstrip("_- ").strip()
+    bands = " ".join(_NISP_SUFFIX.sub(r"\1\2", str(band)) for band in group.get("bands") or BAND_NAMES)
+    return f"{prefix} colour · {bands}" if prefix else f"Colour · {bands}"
+
+
+@dataclass(frozen=True)
+class _ImageHdu:
+    """One image HDU: a single image, a stack of planes, or a cube of the four bands."""
+
+    row: Mapping[str, Any]
+
+    @property
+    def index(self) -> int:
+        return int(self.row["index"])
+
+    @property
+    def key(self) -> str:
+        return f"h{self.index}"
+
+    @property
+    def label(self) -> str:
+        return _hdu_label(self.row.get("name"), self.index)
+
+    @property
+    def bunit(self) -> str:
+        return self.row.get("bunit") or ""
+
+    @property
+    def planes(self) -> int:
+        return int(self.row.get("planes") or 0)
+
+    @property
+    def first_band(self) -> str | None:
+        return self.row.get("band")
+
+    def is_color(self, params: Params) -> bool:
+        """Whether this is a four-band cube that the request wants as one color image."""
+        return (self.row.get("ndim") == 3 and bool(self.row.get("bands"))
+                and (params.get("stack") or "bands") != "planes")
+
+    def serves(self, plane: int, params: Params) -> bool:
+        return self.is_color(params) or self.planes == 1 or plane < self.planes
+
+
+@dataclass(frozen=True)
+class _BandGroup:
+    """Four image HDUs that hold the four bands of one image."""
+
+    row: Mapping[str, Any]
+
+    @property
+    def index(self) -> int:
+        return int(self.row["hdus"][0])
+
+    @property
+    def key(self) -> str:
+        return self.row["id"]
+
+    @property
+    def label(self) -> str:
+        return _group_label(self.row)
+
+    @property
+    def bunit(self) -> str:
+        return self.row.get("bunit") or ""
+
+    @property
+    def first_band(self) -> str | None:
+        return self.row["bands"][0]
+
+    def serves(self, plane: int, params: Params) -> bool:
+        return True
+
+
+@dataclass(frozen=True)
+class _File:
+    """A FITS file, what it holds, and the state of it that was read."""
+
+    path: str
+    mtime_ns: int
+    size: int
+    rows: list[dict[str, Any]]
+    images: list[_ImageHdu]
+    groups: list[_BandGroup]
+
+    def group(self, key: str) -> _BandGroup | None:
+        return next((group for group in self.groups if group.key == key), None)
+
+    def image(self, index: int) -> _ImageHdu | None:
+        return next((image for image in self.images if image.index == index), None)
+
+
+@lru_cache(maxsize=64)
+def _summary_of_version(path: str, mtime_ns: int, size: int) -> dict[str, Any]:
+    """The summary of one state of a file; the last two arguments only tell the states apart."""
+    return fits_inspect.file_summary(path)
+
+
+def _open_file(params: Params) -> _File:
     raw = (params.get("path") or "").strip()
     if not raw:
         raise ViewerError(400, "pass ?path=<project-relative FITS path>")
     try:
-        real = _resolve_inspectable_fits(raw)
+        path = _resolve_inspectable_fits(raw)
     except HTTPException as exc:
         raise ViewerError(exc.code or 400, exc.description or "bad FITS path") from exc
-    stat = os.stat(real)
-    key = (real, int(stat.st_mtime_ns), int(stat.st_size))
-    summary = _SUMMARY_CACHE.get(key)
-    if summary is None:
-        try:
-            summary = fits_inspect.file_summary(real)
-        except fits_inspect.InspectError as exc:
-            raise ViewerError(exc.code, str(exc)) from exc
-        _SUMMARY_CACHE[key] = summary
-        if len(_SUMMARY_CACHE) > _SUMMARY_CACHE_MAX:
-            _SUMMARY_CACHE.popitem(last=False)
-    else:
-        _SUMMARY_CACHE.move_to_end(key)
-    return real, summary
+    stat = os.stat(path)
+    try:
+        summary = _summary_of_version(path, stat.st_mtime_ns, stat.st_size)
+    except fits_inspect.InspectError as exc:
+        raise ViewerError(exc.code, str(exc)) from exc
+    rows = summary["hdus"]
+    images = [_ImageHdu(row) for row in rows if row.get("type") == "image" and row.get("viewable")]
+    groups = [_BandGroup(group) for group in summary.get("band_groups") or []]
+    return _File(path, stat.st_mtime_ns, stat.st_size, rows, images, groups)
 
 
-def _viewable_images(summary: Mapping[str, Any]) -> list[dict[str, Any]]:
-    return [h for h in summary["hdus"] if h.get("type") == "image" and h.get("viewable")]
-
-
-def _is_color_cube(hdu: Mapping[str, Any], params: dict[str, str]) -> bool:
-    """A 3-D cube of the four Euclid bands, served as one colour cube."""
-    return (hdu.get("ndim") == 3 and bool(hdu.get("bands"))
-            and (params.get("stack") or "bands") != "planes")
-
-
-def _selection(params: dict[str, str], summary: Mapping[str, Any]) -> dict[str, Any]:
-    """The HDU (or band group) whose planes are the objects."""
-    images = _viewable_images(summary)
-    groups = summary.get("band_groups") or []
+def _selected(file: _File, params: Params) -> _ImageHdu | _BandGroup:
+    """The HDU or band group of the request. A file with band HDUs opens as its color image."""
     raw = (params.get("hdu") or "").strip()
+    if not raw:
+        if not file.groups and not file.images:
+            raise ViewerError(415, "this file has no image HDU to display")
+        return file.groups[0] if file.groups else file.images[0]
     if raw.startswith("b:"):
-        for group in groups:
-            if group["id"] == raw:
-                return {"group": group, "key": group["id"]}
-        raise ViewerError(404, f"no band group {raw!r} in this file")
-    if raw:
-        try:
-            wanted = int(raw)
-        except ValueError as exc:
-            raise ViewerError(400, f"bad hdu {raw!r}") from exc
-        for hdu in summary["hdus"]:
-            if hdu["index"] == wanted:
-                if hdu in images:
-                    return {"hdu": hdu, "key": f"h{wanted}"}
-                raise ViewerError(415, f"HDU {wanted} ({hdu.get('name')}) is not a viewable image: "
-                                       f"{hdu.get('reason') or hdu.get('type')}")
+        group = file.group(raw)
+        if group is None:
+            raise ViewerError(404, f"no band group {raw!r} in this file")
+        return group
+    try:
+        wanted = int(raw)
+    except ValueError as exc:
+        raise ViewerError(400, f"bad hdu {raw!r}") from exc
+    image = file.image(wanted)
+    if image is not None:
+        return image
+    row = next((row for row in file.rows if row["index"] == wanted), None)
+    if row is None:
         raise ViewerError(404, f"no HDU {wanted} in this file")
-    # A file of band HDUs opens as its colour composite (as the Files page).
-    if groups:
-        return {"group": groups[0], "key": groups[0]["id"]}
-    if images:
-        return {"hdu": images[0], "key": f"h{images[0]['index']}"}
-    raise ViewerError(415, "this file has no image HDU to display")
+    raise ViewerError(415, f"HDU {wanted} ({row.get('name')}) is not a viewable image: "
+                           f"{row.get('reason') or row.get('type')}")
 
 
-def _unit(bunit: str | None) -> str:
-    return unit_from_header({"BUNIT": bunit or ""}, default="arb")
-
-
-def _display_bin(params: dict[str, str]) -> int | None:
+def _display_bin(params: Params) -> int | None:
+    """The requested binning, None for the automatic one."""
     raw = (params.get("bin") or "").strip()
     if not raw or raw == "auto":
         return None
@@ -112,252 +203,199 @@ def _display_bin(params: dict[str, str]) -> int | None:
         value = int(raw)
     except ValueError as exc:
         raise ViewerError(400, f"bad bin {raw!r}") from exc
-    if value < 1 or value > 256:
+    if not 1 <= value <= 256:
         raise ViewerError(400, "bin must be 1–256")
     return value
 
 
-def _tier_serves(hdu: Mapping[str, Any], plane: int, params: dict[str, str]) -> bool:
-    planes = int(hdu.get("planes") or 0)
-    return _is_color_cube(hdu, params) or planes == 1 or plane < planes
+# ------------------------------------------------------------------ meta
 
-
-_NISP_HDU_SUFFIX = re.compile(r"(^|_)([YJH])_E$", re.IGNORECASE)
-
-
-def _hdu_label(name: str | None, index: int) -> str:
-    """An image HDU's tier label: its name in words first, the index second
-    ("LR_VIS" → "LR VIS · HDU 1", "SR_Y_E" → "SR Y · HDU 6"), so the chip
-    (the part before " · ") says what the image is."""
-    raw = str(name or "").strip()
-    pretty = _NISP_HDU_SUFFIX.sub(r"\1\2", raw).replace("_", " ").strip()
-    return f"{pretty} · HDU {index}" if pretty else f"HDU {index}"
-
-
-def _group_label(group: Mapping[str, Any]) -> str:
-    """A 4-band HDU group's label: "LR colour · VIS Y J H"."""
-    head = str(group.get("prefix") or "").rstrip("_- ").strip()
-    bands = " ".join(_NISP_HDU_SUFFIX.sub(r"\1\2", str(b)) for b in group.get("bands") or BAND_NAMES)
-    return f"{head} colour · {bands}" if head else f"Colour · {bands}"
-
-
-#: White-point cache: (file, mtime, size, selection) → the plane's bright end (e⁻).
-_WHITE_CACHE: OrderedDict[tuple[Any, ...], float | None] = OrderedDict()
-#: The percentile the white point of a bright file sits at: the core of the
-#: poster galaxy (VIS 12.2 AB, 0.1 % of its pixels above 31 k e⁻) keeps its
-#: structure; a few hot pixels above it do not set the scale.
-_WHITE_PERCENTILE = 99.99
-
-
-def _white(real: str, selected: Mapping[str, Any]) -> float | None:
-    """The bright end (e⁻) of the selected HDU's first plane (a group's VIS
-    HDU), or None when the selection is not in electrons (or has no finite
-    pixel). Archive-rate groups count in electrons (MAGZERO), as served."""
-    group, hdu = selected.get("group"), selected.get("hdu")
-    source = group if group is not None else hdu
-    if source is None:
+def _electron_factor(plane: fits_inspect.Plane, bunit: str, band: str | None) -> float | None:
+    """Electrons over the stack per ADU/s of an archive image of a Euclid band, None for any other image."""
+    if unit_name(bunit, "arb") != "ADU/s" or band not in BAND_NAMES:
         return None
-    stat = os.stat(real)
-    key = (real, int(stat.st_mtime_ns), int(stat.st_size), selected["key"])
-    if key in _WHITE_CACHE:
-        _WHITE_CACHE.move_to_end(key)
-        return _WHITE_CACHE[key]
-    white: float | None = None
-    bunit = source.get("bunit")
-    index = int(group["hdus"][0]) if group is not None else int(hdu["index"])
-    band = (group["bands"][0] if group is not None else hdu.get("band"))
+    header = plane.header if "MAGZERO" in plane.header or plane.primary is None else plane.primary
+    return electrons_per_adu_s(header, band)
+
+
+@lru_cache(maxsize=64)
+def _bright_end(path: str, mtime_ns: int, size: int, hdu: int, bunit: str, band: str | None) -> float | None:
+    """The bright end (e⁻) of the first plane of an HDU, None when it is not in electrons or is all NaN."""
     try:
-        served = fits_inspect.read_plane(real, index, 0)
+        plane = fits_inspect.read_plane(path, hdu, 0)
     except fits_inspect.InspectError:
-        served = None
-    if served is not None:
-        factor = 1.0 if _unit(bunit) == "e-" else _electron_factor(served, bunit, band)
-        finite = served.data[np.isfinite(served.data)]
-        if factor is not None and finite.size:
-            white = float(np.percentile(finite, _WHITE_PERCENTILE)) * float(factor)
-    _WHITE_CACHE[key] = white
-    if len(_WHITE_CACHE) > _SUMMARY_CACHE_MAX:
-        _WHITE_CACHE.popitem(last=False)
-    return white
+        return None
+    factor = 1.0 if unit_name(bunit, "arb") == "e-" else _electron_factor(plane, bunit, band)
+    values = plane.data[np.isfinite(plane.data)]
+    if factor is None or not values.size:
+        return None
+    return float(np.percentile(values, _WHITE_PERCENTILE)) * factor
 
 
-def _meta(params: dict[str, str]) -> dict[str, Any]:
-    real, summary = _file_summary(params)
-    _display_bin(params)
-    selected = _selection(params, summary)
-    images = _viewable_images(summary)
-    groups = summary.get("band_groups") or []
+def _tiers(file: _File, selected_key: str) -> list[dict[str, Any]]:
     tiers: list[dict[str, Any]] = []
-    for position, hdu in enumerate(images):
-        key = f"h{hdu['index']}"
-        tier = {"key": key, "label": _hdu_label(hdu.get("name"), int(hdu["index"])),
-                "unit": _unit(hdu.get("bunit"))}
-        if position >= _SHOWN_TIERS and key != selected["key"]:
-            tier["hidden"] = True
-        tiers.append(tier)
-    for group in groups:
-        tiers.append({"key": group["id"], "label": _group_label(group),
-                      "unit": _unit(group.get("bunit"))})
+    for position, image in enumerate(file.images):
+        hidden = position >= _SHOWN_TIERS and image.key != selected_key
+        tiers.append({"key": image.key, "label": image.label, "unit": unit_name(image.bunit, "arb"),
+                      **({"hidden": True} if hidden else {})})
+    tiers += [{"key": group.key, "label": group.label, "unit": unit_name(group.bunit, "arb")}
+              for group in file.groups]
+    return tiers
 
-    wcs = (selected.get("group") or selected.get("hdu") or {}).get("wcs")
-    position = ({"ra": float(wcs["ra"]), "dec": float(wcs["dec"])} if wcs else {})
-    hdu = selected.get("hdu")
-    if hdu is None or _is_color_cube(hdu, params):
-        label = "4-band colour" if hdu is None else f"{hdu['name']} · bands"
-        objects = [{"id": "p0", "label": label, **position}]
-        planes = 1
-    else:
-        shape = tuple(hdu["shape"])
-        planes = min(int(hdu["planes"]), fits_inspect.MAX_PLANES)
-        keys = [t["key"] for t in tiers]
-        by_key = {f"h{h['index']}": h for h in images}
-        objects = []
-        for plane in range(planes):
-            serving = [k for k in keys if k.startswith("b:") or _tier_serves(by_key[k], plane, params)]
-            objects.append({
-                "id": f"p{plane}",
-                "label": fits_inspect.plane_label(shape, plane, hdu.get("bands")),
-                "tiers": serving, **position,
-            })
+
+def _objects(file: _File, selected: _ImageHdu | _BandGroup, params: Params) -> list[dict[str, Any]]:
+    """The planes of the selected HDU with the tiers that have such a plane; a color image is one object."""
+    wcs = selected.row.get("wcs")
+    position = {"ra": float(wcs["ra"]), "dec": float(wcs["dec"])} if wcs else {}
+    if isinstance(selected, _BandGroup):
+        return [{"id": "p0", "label": "4-band colour", **position}]
+    if selected.is_color(params):
+        return [{"id": "p0", "label": f"{selected.row['name']} · bands", **position}]
+    shape = tuple(selected.row["shape"])
+    return [{
+        "id": f"p{plane}",
+        "label": fits_inspect.plane_label(shape, plane, selected.row.get("bands")),
+        "tiers": [tier.key for tier in (*file.images, *file.groups) if tier.serves(plane, params)],
+        **position,
+    } for plane in range(min(selected.planes, fits_inspect.MAX_PLANES))]
+
+
+def _meta(params: Params) -> dict[str, Any]:
+    file = _open_file(params)
+    _display_bin(params)
+    selected = _selected(file, params)
+    objects = _objects(file, selected, params)
+    stacked = isinstance(selected, _BandGroup) or selected.is_color(params)
     meta: dict[str, Any] = {
         "count": len(objects),
-        "tiers": tiers,
-        "default_tier": selected["key"],
+        "tiers": _tiers(file, selected.key),
+        "default_tier": selected.key,
         "band_names": list(BAND_NAMES),
         "objects": objects,
-        "source": _safe_relpath(real),
+        "source": _safe_relpath(file.path),
         "empty_label": "No image planes in this HDU.",
         "fits": {
-            "path": _safe_relpath(real), "hdu": selected["key"], "planes": planes,
-            "planes_truncated": bool(hdu is not None and int(hdu.get("planes") or 0) > planes),
-            "stacked": bool(hdu is None or _is_color_cube(hdu, params)),
+            "path": _safe_relpath(file.path),
+            "hdu": selected.key,
+            "planes": len(objects),
+            "planes_truncated": isinstance(selected, _ImageHdu) and selected.planes > len(objects),
+            "stacked": stacked,
         },
     }
-    if (params.get("render") or "") == "log":
-        meta["render_mode"] = "log"
-    else:
-        # A bright file (the poster galaxy's core is ~100× the default white of
-        # 30·K0 = 3000 e⁻): its white point moves to the plane's bright end, so
-        # the core keeps its structure; every tier of the file shares it.
-        white = _white(real, selected)
-        if white is not None and white > 30.0 * float(Config.STRETCH_SCALE_E):
-            meta["default_asinh"] = white / 30.0
+    if params.get("render") == "log":
+        return meta | {"render_mode": "log"}
+    # A bright file gets its own white, the same for all its tiers, so that a galaxy core keeps its structure.
+    white = _bright_end(file.path, file.mtime_ns, file.size,
+                        selected.index, selected.bunit, selected.first_band)
+    if white is not None and white > _WHITE_KNEES * ASINH_KNEE_E:
+        meta["default_asinh"] = white / _WHITE_KNEES
     return meta
 
 
-def _channel_name(name: str | None, fallback: str) -> str:
-    cleaned = _NOT_IN_CHANNEL.sub("_", str(name or ""))[:32].strip("_")
-    return cleaned or fallback
+# ------------------------------------------------------------------ cubes
+
+@dataclass(frozen=True)
+class _Shown:
+    """The planes of one tile of the viewer, one per channel."""
+
+    planes: list[fits_inspect.Plane]
+    bands: list[str]
+    label: str
+    bunit: str
 
 
-def _plane_info(served: fits_inspect.Plane) -> tuple[dict[str, Any] | None, float]:
-    """The compact WCS and pixel scale (″) of a served (binned) plane."""
-    wcs, _constructed = fits_inspect.celestial_wcs(served.header, served.full_shape, served.primary)
-    keywords = celestial_wcs_keywords(fits_inspect.binned_wcs(wcs, served.bin, served.offset))
-    if wcs is not None:
-        matrix = np.asarray(wcs.pixel_scale_matrix, dtype=np.float64)
-        scale = math.sqrt(abs(float(np.linalg.det(matrix)))) * 3600.0
-    else:
-        raw = served.header.get("PIXSCALE", served.header.get("PXSCALE", 0.0))
-        try:
-            scale = float(cast(str | float, raw) or 0.0)
-        except (TypeError, ValueError):
-            scale = 0.0
-    if not (math.isfinite(scale) and scale > 0):
-        # No WCS and no PIXSCALE: assume the Euclid VIS grid (the wire format
-        # needs a positive scale); the Files page says the scale is assumed.
-        scale = float(Config.VIS_PIXEL_SCALE_ARCSEC)
-    return keywords, scale * served.bin
-
-
-def _electron_factor(served: fits_inspect.Plane, bunit: str | None, band: str | None) -> float | None:
-    """e⁻ per ADU/s of an archive-rate Euclid band plane (its ``MAGZERO``), else None."""
-    if _unit(bunit) != "ADU/s" or band not in BAND_NAMES:
-        return None
-    raw = served.header.get("MAGZERO", (served.primary or {}).get("MAGZERO"))
+def _read_plane(file: _File, hdu: int, plane: int, bin_factor: int | None) -> fits_inspect.Plane:
     try:
-        magzero = float(cast(str | float, raw))
-    except (TypeError, ValueError):
-        return None
-    if not math.isfinite(magzero):
-        return None
-    return adu_per_s_to_electrons_factor(magzero, Config.get_band(band))
-
-
-def _read_plane(real: str, hdu: int, plane: int, bin_factor: int | None) -> fits_inspect.Plane:
-    try:
-        return fits_inspect.read_plane(real, hdu, plane, bin=bin_factor)
+        return fits_inspect.read_plane(file.path, hdu, plane, bin=bin_factor)
     except fits_inspect.InspectError as exc:
         raise ViewerError(exc.code, str(exc)) from exc
 
 
-def _cube(index: int, tier: str, params: dict[str, str]):
-    real, summary = _file_summary(params)
+def _image_planes(file: _File, image: _ImageHdu, index: int, params: Params) -> _Shown:
     bin_factor = _display_bin(params)
-    selected = _selection(params, summary)
-    tier = tier or selected["key"]
-    if index < 0:
-        raise ViewerError(404, "index out of range")
+    name, bands = image.row["name"], image.row.get("bands")
+    if image.is_color(params):
+        planes = [_read_plane(file, image.index, plane, bin_factor) for plane in range(image.planes)]
+        return _Shown(planes, list(image.row["bands"]), f"{name} · bands", image.bunit)
+    plane = 0 if image.planes == 1 else index
+    if plane >= image.planes:
+        raise ViewerError(404, f"HDU {image.index} has no plane {plane}")
+    served = _read_plane(file, image.index, plane, bin_factor)
+    plane_name = fits_inspect.plane_label(served.shape, plane, bands)
+    band = image.first_band or (bands[plane] if bands and len(served.shape) == 3 else None)
+    channel = _NOT_IN_CHANNEL.sub("_", str(band or name or ""))[:32].strip("_") or "data"
+    label = name if plane_name == "image" else f"{name} · {plane_name}"
+    return _Shown([served], [channel], label, image.bunit)
+
+
+def _shown(file: _File, tier: str, index: int, params: Params) -> _Shown:
     if tier.startswith("b:"):
-        group = next((g for g in summary.get("band_groups") or [] if g["id"] == tier), None)
+        group = file.group(tier)
         if group is None:
             raise ViewerError(404, f"no band group {tier!r}")
-        served = [_read_plane(real, h, 0, bin_factor) for h in group["hdus"]]
-        head, bands = served[0], list(group["bands"])
-        name, bunit = _group_label(group), group.get("bunit")
-        factors = [_electron_factor(p, bunit, b) for p, b in zip(served, bands, strict=True)]
-        if all(f is not None for f in factors):
-            # Archive-rate bands: one colour cube in electrons (MAGZERO), so the
-            # composite colours are physical, as in every other collection.
-            cube = np.stack([p.data * np.float32(f) for p, f in zip(served, factors, strict=True)], axis=-1)
-            bunit, name = "electron", f"{name} · e- via MAGZERO"
-        else:
-            cube = np.stack([p.data for p in served], axis=-1)
-    elif tier.startswith("h"):
-        try:
-            hdu_index = int(tier[1:])
-        except ValueError as exc:
-            raise ViewerError(400, f"bad tier {tier!r}") from exc
-        hdu = next((h for h in _viewable_images(summary) if h["index"] == hdu_index), None)
-        if hdu is None:
-            raise ViewerError(404, f"HDU {hdu_index} is not a viewable image")
-        bunit = hdu.get("bunit")
-        if _is_color_cube(hdu, params):
-            served = [_read_plane(real, hdu_index, k, bin_factor) for k in range(int(hdu["planes"]))]
-            cube = np.stack([p.data for p in served], axis=-1)
-            head, bands = served[0], list(hdu["bands"])
-            name = f"{hdu['name']} · bands"
-        else:
-            plane = 0 if int(hdu["planes"]) == 1 else index
-            if plane >= int(hdu["planes"]):
-                raise ViewerError(404, f"HDU {hdu_index} has no plane {plane}")
-            head = _read_plane(real, hdu_index, plane, bin_factor)
-            cube = head.data[..., None]
-            plane_name = fits_inspect.plane_label(head.shape, plane, hdu.get("bands"))
-            bands_of = hdu.get("bands") if len(head.shape) == 3 else None
-            band = hdu.get("band") or (bands_of[plane] if bands_of else None)
-            bands = [_channel_name(band or hdu["name"], "data")]
-            name = hdu["name"] if plane_name == "image" else f"{hdu['name']} · {plane_name}"
-    else:
+        planes = [_read_plane(file, hdu, 0, _display_bin(params)) for hdu in group.row["hdus"]]
+        return _Shown(planes, list(group.row["bands"]), group.label, group.bunit)
+    if not tier.startswith("h"):
         raise ViewerError(400, f"bad tier {tier!r}")
-    keywords, pixscale = _plane_info(head)
-    unit = _unit(bunit)
-    label = name + (f" · binned x{head.bin}" if head.bin > 1 else "")
+    try:
+        hdu = int(tier[1:])
+    except ValueError as exc:
+        raise ViewerError(400, f"bad tier {tier!r}") from exc
+    image = file.image(hdu)
+    if image is None:
+        raise ViewerError(404, f"HDU {hdu} is not a viewable image")
+    return _image_planes(file, image, index, params)
+
+
+def _grid(plane: fits_inspect.Plane) -> tuple[dict[str, Any] | None, float]:
+    """``(WCS keywords, pixel scale in arcsec)`` of a plane as it is served, after its binning."""
+    wcs, _constructed = fits_inspect.celestial_wcs(plane.header, plane.full_shape, plane.primary)
+    keywords = celestial_wcs_keywords(fits_inspect.binned_wcs(wcs, plane.bin, plane.offset))
+    if wcs is not None:
+        scale = math.sqrt(abs(float(np.linalg.det(np.asarray(wcs.pixel_scale_matrix, np.float64))))) * 3600.0
+    else:
+        scale = finite(plane.header.get("PIXSCALE", plane.header.get("PXSCALE"))) or 0.0
+    if not (math.isfinite(scale) and scale > 0):
+        # The viewer needs a scale: that of VIS is assumed, and the Files page says so.
+        scale = LR_PIXEL_SCALE
+    return keywords, scale * plane.bin
+
+
+def _cube(index: int, tier: str, params: Params) -> Served:
+    file = _open_file(params)
+    _display_bin(params)
+    tier = tier or _selected(file, params).key
+    if index < 0:
+        raise ViewerError(404, "index out of range")
+    shown = _shown(file, tier, index, params)
+    first = shown.planes[0]
+    factors = [_electron_factor(plane, shown.bunit, band)
+               for plane, band in zip(shown.planes, shown.bands, strict=True)]
+    in_electrons = [plane.data * np.float32(factor)
+                    for plane, factor in zip(shown.planes, factors, strict=True) if factor is not None]
+    label, unit = shown.label, unit_name(shown.bunit, "arb")
+    if tier.startswith("b:") and len(in_electrons) == len(shown.planes):
+        # The bands of an archive image have their own zeropoints: the colors are physical only in electrons.
+        cube = np.stack(in_electrons, axis=-1)
+        label, unit = f"{label} · e- via MAGZERO", "e-"
+    else:
+        cube = np.stack([plane.data for plane in shown.planes], axis=-1)
+    if first.bin > 1:
+        label += f" · binned x{first.bin}"
+    keywords, pixel_scale = _grid(first)
     info: dict[str, Any] = {
+        # The label travels in an HTTP header, which is Latin-1.
         "label": label.encode("latin-1", "replace").decode("latin-1"),
-        "asinh": float(Config.STRETCH_SCALE_E),
-        "pixscale": pixscale,
+        "asinh": ASINH_KNEE_E,
+        "pixscale": pixel_scale,
         "unit": unit,
         "wcs": keywords,
-        "bands": tuple(bands),
+        "bands": tuple(shown.bands),
     }
-    factor = _electron_factor(head, bunit, bands[0]) if len(bands) == 1 else None
-    if factor is not None:
-        # An archive-rate band: display as its electrons (MAGZERO), readout native.
-        info["display_scale"] = factor
+    if len(factors) == 1 and factors[0] is not None:
+        # Shown like its electrons; the served values stay in ADU/s.
+        info["display_scale"] = factors[0]
     elif unit != "e-":
-        # Unknown units: put the robust bright end at white (display only; the
-        # served values and the readout stay native).
         info["display_scale"] = robust_display_scale(cube)
     return cube, info
 

@@ -5,41 +5,21 @@ from __future__ import annotations
 import math
 import os
 import warnings
-from collections import OrderedDict
 from collections.abc import Mapping
+from functools import lru_cache
 from typing import Any
 
 import numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
 
+from euclid_polish.config import Config
 from euclid_polish.image.wcs_keywords import celestial_wcs_keywords
+from euclid_polish.io import fits_values
+from euclid_polish.io.tolerant import finite
+from euclid_polish.photometry import adu_per_s_to_electrons_factor
 
-
-def as_image_hdu(
-    hdu: object,
-) -> fits.PrimaryHDU | fits.ImageHDU | fits.CompImageHDU | None:
-    """Narrow one heterogeneous HDUList member to an image HDU."""
-    if isinstance(hdu, (fits.PrimaryHDU, fits.ImageHDU, fits.CompImageHDU)):
-        return hdu
-    return None
-
-
-def world_centre(keywords: Mapping[str, Any] | None, height: int,
-                  width: int) -> tuple[float, float] | None:
-    """``(ra, dec)`` of an image's centre under ``keywords``."""
-    if keywords is None:
-        return None
-    try:
-        wcs = WCS(fits.Header(dict(keywords)))
-        ra, dec = wcs.pixel_to_world_values((width - 1) / 2.0, (height - 1) / 2.0)
-    except Exception:  # noqa: BLE001
-        return None
-    ra, dec = float(ra) % 360.0, float(dec)
-    return (ra, dec) if math.isfinite(ra) and math.isfinite(dec) else None
-
-
-UNIT_ALIASES = {
+_UNIT_NAMES = {
     "electron": "e-", "electrons": "e-", "e-": "e-", "e": "e-",
     "electron/pixel": "e-", "electrons/pixel": "e-", "e-/pixel": "e-",
     "mjy/sr": "MJy/sr", "mjysr-1": "MJy/sr", "mjy.sr-1": "MJy/sr",
@@ -47,75 +27,74 @@ UNIT_ALIASES = {
 }
 
 
-def unit_from_header(header: Mapping[str, Any] | None, default: str = "arb") -> str:
-    """The viewer unit of a FITS ``BUNIT`` (``e-``, ``MJy/sr``, ``ADU/s``)."""
-    raw = "".join(str((header or {}).get("BUNIT") or "").strip().lower().split())
-    return UNIT_ALIASES.get(raw, default)
+def unit_name(text: str, default: str) -> str:
+    """The viewer's name of a unit (``e-``, ``MJy/sr``, ``ADU/s``), ``default`` for one it does not know."""
+    return _UNIT_NAMES.get("".join(text.lower().split()), default)
 
 
-_HEADER_CACHE: OrderedDict[tuple[str, int, int], fits.Header | None] = OrderedDict()
-_HEADER_CACHE_MAX = 256
+def unit_from_header(header: fits.Header | Mapping[str, Any] | None, default: str = "arb") -> str:
+    """The viewer's name of a header's ``BUNIT``."""
+    return unit_name(str((header or {}).get("BUNIT") or ""), default)
 
 
-def _fits_header(path: str | os.PathLike[str], hdu: int = 0) -> fits.Header | None:
-    """One HDU's header without reading pixels (cached by path + mtime)."""
-    try:
-        stat = os.stat(path)
-    except OSError:
-        return None
-    key = (os.fspath(path), int(stat.st_mtime_ns), int(hdu))
-    if key in _HEADER_CACHE:
-        _HEADER_CACHE.move_to_end(key)
-        return _HEADER_CACHE[key]
-    try:
-        header: fits.Header | None = fits.getheader(path, hdu)
-    except (OSError, IndexError, KeyError):
-        header = None
-    _HEADER_CACHE[key] = header
-    if len(_HEADER_CACHE) > _HEADER_CACHE_MAX:
-        _HEADER_CACHE.popitem(last=False)
-    return header
-
-
-_FILE_WCS_CACHE: OrderedDict[tuple[str, int, int], dict[str, Any] | None] = OrderedDict()
-
-
-def file_wcs(path: str | os.PathLike[str], hdu: int = 0) -> dict[str, Any] | None:
-    """Compact WCS of one FITS HDU (cached by path + mtime; ``None`` if none)."""
-    try:
-        stat = os.stat(path)
-    except OSError:
-        return None
-    key = (os.fspath(path), int(stat.st_mtime_ns), int(hdu))
-    if key not in _FILE_WCS_CACHE:
-        _FILE_WCS_CACHE[key] = celestial_wcs_keywords(_fits_header(path, hdu))
-        if len(_FILE_WCS_CACHE) > _HEADER_CACHE_MAX:
-            _FILE_WCS_CACHE.popitem(last=False)
-    else:
-        _FILE_WCS_CACHE.move_to_end(key)
-    keywords = _FILE_WCS_CACHE[key]
-    return dict(keywords) if keywords is not None else None
-
-
-def image_unit(path: str, default: str = "arb") -> str:
-    """Viewer unit of the first HDU carrying a ``BUNIT`` (headers only);
-    ``default`` (itself normalised, e.g. a manifest's ``"MJy/sr"``) else."""
-    fallback = UNIT_ALIASES.get("".join(default.lower().split()), default)
+def unit_of_file(path: str, default: str = "arb") -> str:
+    """The unit of the first image of a file that carries a ``BUNIT``, else ``default`` by its viewer name."""
+    fallback = unit_name(default, default)
     try:
         with fits.open(path, memmap=True, lazy_load_hdus=True) as hdul:
             for hdu in hdul:
-                if hdu.header.get("BUNIT"):
+                if isinstance(hdu, fits_values.ImageHdu) and hdu.header.get("BUNIT"):
                     return unit_from_header(hdu.header, default=fallback)
     except OSError:
         pass
     return fallback
 
 
-def pixscale_of(header: Any, default: float) -> float:
+def electrons_per_adu_s(header: fits.Header, band: str) -> float | None:
+    """Electrons over the stack of ``band`` per ADU/s by the ``MAGZERO`` of an archive image, else None."""
+    magzero = finite(header.get("MAGZERO"))
+    return None if magzero is None else adu_per_s_to_electrons_factor(magzero, Config.get_band(band))
+
+
+def world_center(keywords: Mapping[str, Any] | None, height: int, width: int) -> tuple[float, float] | None:
+    """``(ra, dec)`` of the center of an image with these WCS keywords, None when they place it nowhere."""
+    if keywords is None:
+        return None
+    try:
+        wcs = WCS(fits.Header(dict(keywords)))
+        ra, dec = wcs.pixel_to_world_values((width - 1) / 2.0, (height - 1) / 2.0)
+    except Exception:  # noqa: BLE001 - keywords of unknown files
+        return None
+    ra, dec = float(ra) % 360.0, float(dec)
+    return (ra, dec) if math.isfinite(ra) and math.isfinite(dec) else None
+
+
+@lru_cache(maxsize=256)
+def _wcs_of_version(path: str, mtime_ns: int, hdu: int) -> dict[str, Any] | None:
+    """The WCS keywords of one state of a file; ``mtime_ns`` only tells the states apart."""
+    try:
+        header = fits.getheader(path, hdu)
+    except (OSError, IndexError, KeyError):
+        return None
+    return celestial_wcs_keywords(header)
+
+
+def file_wcs(path: str | os.PathLike[str], hdu: int = 0) -> dict[str, Any] | None:
+    """The WCS keywords of one HDU, read again only when the file changed; None when it has no WCS."""
+    try:
+        mtime_ns = os.stat(path).st_mtime_ns
+    except OSError:
+        return None
+    keywords = _wcs_of_version(os.fspath(path), mtime_ns, hdu)
+    return dict(keywords) if keywords is not None else None
+
+
+def pixel_scale_of(header: Any) -> float:
+    """The pixel scale (arcsec) of a header's celestial WCS, 0 when it has none."""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             matrix = WCS(header).celestial.pixel_scale_matrix
         return float(math.sqrt(abs(np.linalg.det(matrix))) * 3600.0)
-    except Exception:  # noqa: BLE001 - heterogeneous headers
-        return default
+    except Exception:  # noqa: BLE001 - archive headers vary
+        return 0.0

@@ -5,17 +5,27 @@ from __future__ import annotations
 import contextlib
 import csv
 import os
-from typing import Any, cast
+from typing import Any
 
 from astropy.io import fits
 
 from euclid_polish.config import Config
 from euclid_polish.image.wcs_keywords import scaled_wcs_keywords
+from euclid_polish.io import fits_values
+from euclid_polish.io.tolerant import finite
 from euclid_polish.training.target_blur import blur_target_array
-from euclid_polish.web.viewer.collection import Collection, ViewerError
-from euclid_polish.web.viewer.display import BAND_NAMES, as_hwc, bhr_fwhm_arcsec, finite_float
+from euclid_polish.web.viewer.collection import Collection, Params, Served, ViewerError, item_at
+from euclid_polish.web.viewer.display import (
+    ASINH_KNEE_E,
+    BAND_NAMES,
+    LR_PIXEL_SCALE,
+    SR_PIXEL_SCALE,
+    as_hwc,
+    bhr_fwhm_arcsec,
+)
 from euclid_polish.web.viewer.headers import file_wcs, unit_from_header
 
+#: The file of each tier. ``mean`` and ``std`` exist only for objects that several networks were run on.
 _TIER_FILES = {
     "LR": "original_stack.fits",
     "SR": "SR.fits",
@@ -23,13 +33,17 @@ _TIER_FILES = {
     "HR": "HR.fits",
     "std": "std.fits",
 }
-#: Chip order of the evaluation tiers (``BHR`` follows ``HR``).
+#: The tiers as the viewer lists them. ``BHR`` is made from ``HR``.
 _TIER_ORDER = ["LR", "SR", "mean", "HR", "BHR", "std"]
 _TIER_LABELS = {"std": "stdSR", "mean": "Mean of members"}
 
 
-def _read_eval_manifest(root: str) -> list[dict[str, str]]:
-    """Rows of the shared eval store's ``manifest.csv`` (empty when absent)."""
+def _store() -> str:
+    return os.path.abspath(Config.EVAL_RESULTS_DIR)
+
+
+def _read_manifest(root: str) -> list[dict[str, str]]:
+    """The rows of the store's ``manifest.csv``, none when there is no such file."""
     path = os.path.join(root, "manifest.csv")
     if not os.path.isfile(path):
         return []
@@ -37,113 +51,84 @@ def _read_eval_manifest(root: str) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-def _listed_objects() -> list[dict[str, Any]]:
-    """Return manifest objects with their available on-disk tiers and grade."""
-    root = os.path.abspath(Config.EVAL_RESULTS_DIR)
-    rows = _read_eval_manifest(root)
-    objs: list[dict[str, Any]] = []
-    for r in rows:
-        if str(r.get("ok", "")).lower() != "true":
-            continue
-        sub = r.get("out_subdir") or r.get("id")
-        if not sub:
-            continue
-        obj_dir = os.path.join(root, sub)
-        tiers = [k for k, fn in _TIER_FILES.items()
-                 if os.path.isfile(os.path.join(obj_dir, fn))]
-        # BHR is persisted by new synthetic evaluations and can be derived from
-        # HR for older raw-target results, so it follows every available HR.
-        if "HR" in tiers:
-            tiers.insert(tiers.index("HR") + 1, "BHR")
-        if not tiers:
-            continue
-        grade = (r.get("grade") or "").strip()
-        position = {}
-        ra, dec = finite_float(r.get("ra")), finite_float(r.get("dec"))
-        if ra is not None and dec is not None:
-            position = {"ra": ra, "dec": dec}
-        objs.append({
-            "subdir": sub,
-            "label": (f"{r.get('id', sub)}" + (f" · {grade}" if grade else "")),
-            "grade": grade,
-            "tiers": tiers,
-            **position,
-        })
-    return objs
-
-
-def _meta(params: dict[str, str]) -> dict[str, Any]:
-    objs = _listed_objects()
-    # All tiers seen across the run, ordered LR→SR→mean→HR→BHR→std, for the chip strip.
-    seen = {t for o in objs for t in o["tiers"]}
-    tiers = [{"key": k, "label": _TIER_LABELS.get(k, k), "unit": "e-"}
-             for k in _TIER_ORDER if k in seen]
-    default = "SR" if any(t["key"] == "SR" for t in tiers) else (
-        tiers[0]["key"] if tiers else "SR")
+def _object_of_row(root: str, row: dict[str, str]) -> dict[str, Any] | None:
+    """The viewer object of one manifest row, None when its evaluation failed or left no image."""
+    subdir = row.get("out_subdir") or row.get("id")
+    if str(row.get("ok", "")).lower() != "true" or not subdir:
+        return None
+    tiers = [tier for tier, name in _TIER_FILES.items() if os.path.isfile(os.path.join(root, subdir, name))]
+    if not tiers:
+        return None
+    if "HR" in tiers:
+        tiers.insert(tiers.index("HR") + 1, "BHR")
+    grade = (row.get("grade") or "").strip()
+    ra, dec = finite(row.get("ra")), finite(row.get("dec"))
     return {
-        "count": len(objs),
+        # The id is the output folder, which the rows of the Evaluation page name too.
+        "id": str(subdir),
+        "label": f"{row.get('id', subdir)}" + (f" · {grade}" if grade else ""),
+        "grade": grade,
         "tiers": tiers,
-        "default_tier": default,
-        "band_names": list(BAND_NAMES),
-        # The object id is the output subdir — the manifest id may be
-        # sanitised into it (catalog_runner._safe_id) — so it matches the
-        # /api/evaluation rows' ``viewer_id`` and the ``eval/<subdir>`` refs.
-        "objects": [{"id": str(o["subdir"]), "label": o["label"],
-                     "grade": o["grade"], "tiers": o["tiers"], "subdir": o["subdir"],
-                     **{key: o[key] for key in ("ra", "dec") if key in o}}
-                    for o in objs],
+        "subdir": subdir,
+        **({"ra": ra, "dec": dec} if ra is not None and dec is not None else {}),
     }
 
 
-def _cube(index: int, tier: str, params: dict[str, str]):
-    objs = _listed_objects()
-    if index < 0 or index >= len(objs):
-        raise ViewerError(404, "index out of range")
-    obj = objs[index]
-    root = os.path.abspath(Config.EVAL_RESULTS_DIR)
-    asinh = float(Config.STRETCH_SCALE_E)
-    key = next((k for k in (*_TIER_FILES, "BHR") if k.lower() == tier.lower()), None)
-    if key is None or key not in obj["tiers"]:
+def _listed_objects() -> list[dict[str, Any]]:
+    root = _store()
+    found = (_object_of_row(root, row) for row in _read_manifest(root))
+    return [entry for entry in found if entry is not None]
+
+
+def _meta(_params: Params) -> dict[str, Any]:
+    objects = _listed_objects()
+    present = {tier for entry in objects for tier in entry["tiers"]}
+    keys = [tier for tier in _TIER_ORDER if tier in present]
+    return {
+        "count": len(objects),
+        "tiers": [{"key": key, "label": _TIER_LABELS.get(key, key), "unit": "e-"} for key in keys],
+        "default_tier": "SR" if "SR" in keys or not keys else keys[0],
+        "band_names": list(BAND_NAMES),
+        "objects": objects,
+    }
+
+
+def _cube(index: int, tier: str, params: Params) -> Served:
+    entry = item_at(_listed_objects(), index)
+    key = next((name for name in _TIER_ORDER if name.lower() == tier.lower()), None)
+    if key is None or key not in entry["tiers"]:
         raise ViewerError(404, f"{tier} not available for this object")
-    # BHR comes from the raw HR: a persisted BHR.fits records the evaluation
-    # target, but cannot respond to the viewer slider.
-    path = os.path.join(root, obj["subdir"], _TIER_FILES["HR" if key == "BHR" else key])
-    with fits.open(path, memmap=False) as hdul:
-        primary = cast(fits.PrimaryHDU, hdul[0])
-        data = primary.data
-        header = primary.header
-        with contextlib.suppress(TypeError, ValueError):
-            asinh = float(cast(
-                str | float, header.get("ASINH", asinh),
-            ))
+    folder = os.path.join(_store(), entry["subdir"])
+    # A saved BHR.fits is the target of the evaluation and cannot follow the viewer's slider.
+    with fits.open(os.path.join(folder, _TIER_FILES["HR" if key == "BHR" else key]), memmap=False) as hdul:
+        primary = fits_values.image_hdu(hdul)
+        data, header = primary.data, primary.header
     if data is None:
         raise ViewerError(415, "primary FITS HDU contains no image")
+    asinh = ASINH_KNEE_E
+    with contextlib.suppress(KeyError, ValueError):
+        asinh = fits_values.number(header, "ASINH", ASINH_KNEE_E)
     cube = as_hwc(data, layout="chw")
+    label = _TIER_LABELS.get(key, tier)
     if key == "BHR":
-        cube = blur_target_array(
-            cube, bhr_fwhm_arcsec(params),
-            pixel_scale_arcsec=Config.DEFAULT_PIXEL_SCALE,
-        )
-    is_lr = tier.lower() in {"lr", "original", "original_stack"}
-    tier_scale = (Config.VIS_PIXEL_SCALE_ARCSEC if is_lr
-                  else Config.DEFAULT_PIXEL_SCALE)
-    display_tier = ("BHR (blurred HR)" if key == "BHR"
-                    else _TIER_LABELS.get(key, tier))
+        cube = blur_target_array(cube, bhr_fwhm_arcsec(params), pixel_scale_arcsec=SR_PIXEL_SCALE)
+        label = "BHR (blurred HR)"
     return cube, {
-            "label": f"{obj['label']} · {display_tier}", "asinh": asinh,
-            "pixscale": float(tier_scale),
-            "unit": unit_from_header(header, default="e-"),
-            **_tier_wcs(os.path.join(root, obj["subdir"]), is_lr=is_lr,
-                             synthetic="HR" in obj["tiers"])}
+        "label": f"{entry['label']} · {label}",
+        "asinh": asinh,
+        "pixscale": LR_PIXEL_SCALE if key == "LR" else SR_PIXEL_SCALE,
+        "unit": unit_from_header(header, default="e-"),
+        **_tier_wcs(folder, is_lr=key == "LR", synthetic="HR" in entry["tiers"]),
+    }
 
 
-def _tier_wcs(obj_dir: str, *, is_lr: bool, synthetic: bool) -> dict[str, Any]:
-    """``{"wcs": …}`` for an eval tier: the LR cutout's WCS, or that WCS ×2
-    for every SR-grid tier (SR / mean / std share the SR grid). Synthetic
-    objects (they carry an HR truth) have no sky position."""
+def _tier_wcs(folder: str, *, is_lr: bool, synthetic: bool) -> dict[str, Any]:
+    """``{"wcs": …}`` of a tier: that of the LR cutout, magnified ×2 for the SR grid.
+
+    Empty for a synthetic object, which has an HR truth and no position on the sky."""
     if synthetic:
         return {}
-    lr = file_wcs(os.path.join(obj_dir, _TIER_FILES["LR"]))
+    lr = file_wcs(os.path.join(folder, _TIER_FILES["LR"]))
     wcs = lr if is_lr else scaled_wcs_keywords(lr, 2)
     return {"wcs": wcs} if wcs else {}
 

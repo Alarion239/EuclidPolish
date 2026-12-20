@@ -2,73 +2,81 @@
 
 from __future__ import annotations
 
-import math
 import os
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import (
-    nexus,
-)
+from euclid_polish.eval.real_tiles import nexus
 from euclid_polish.image.wcs_keywords import celestial_wcs_keywords, scaled_wcs_keywords
-from euclid_polish.web.viewer.collection import Collection, ViewerError
-from euclid_polish.web.viewer.display import BAND_NAMES, plain_label, robust_display_scale
-from euclid_polish.web.viewer.headers import UNIT_ALIASES, unit_from_header
+from euclid_polish.web.viewer.collection import Collection, Params, Served, ViewerError, item_at
+from euclid_polish.web.viewer.display import (
+    ASINH_KNEE_E,
+    BAND_NAMES,
+    LR_PIXEL_SCALE,
+    SR_PIXEL_SCALE,
+    plain_label,
+    robust_display_scale,
+)
+from euclid_polish.web.viewer.headers import unit_from_header, unit_name
 from euclid_polish.web.viewer.saved_images import (
     FIELD_ID,
     blur_to_sr_pixel,
     lr_wcs,
     manifest_position,
     product_path,
-    read_cube,
     read_cube_and_header,
+    recorded_pixel_scale,
 )
 
 
-def _field_manifest(params: dict[str, str]) -> tuple[dict[str, Any], str]:
+def _field_manifest(params: Params) -> tuple[dict[str, Any], str]:
+    """``(manifest, folder)`` of the field in the request."""
     identifier = (params.get("field") or "").strip()
-    if not FIELD_ID.fullmatch(identifier):
-        raise ViewerError(404, "NEXUS tiled field not found")
-    manifest = nexus.read_field_manifest(identifier)
+    manifest = nexus.read_field_manifest(identifier) if FIELD_ID.fullmatch(identifier) else None
     if manifest is None:
         raise ViewerError(404, "NEXUS tiled field not found")
     return manifest, str(nexus.nexus_field_root() / identifier)
 
 
-def _jwst_unit(tiles: list[Any]) -> str:
-    """NEXUS NIRCam mosaics are MJy/sr; trust a tile's recorded unit first."""
+def _part(record: Mapping[str, Any], key: str) -> Mapping[str, Any]:
+    """The mapping under ``key`` of a manifest record, empty when it holds none."""
+    value = record.get(key)
+    return value if isinstance(value, Mapping) else {}
+
+
+def _jwst_unit(tiles: Sequence[Any]) -> str:
+    """The unit on record for the JWST images of the tiles; the NIRCam mosaics of NEXUS are in MJy/sr."""
     for tile in tiles:
-        metadata = tile.get("jwst_metadata", {}) if isinstance(tile, Mapping) else {}
-        recorded = str((metadata or {}).get("units") or "").strip()
+        if not isinstance(tile, Mapping):
+            continue
+        recorded = str(_part(tile, "jwst_metadata").get("units") or "").strip()
         if recorded:
-            return UNIT_ALIASES.get("".join(recorded.lower().split()), recorded)
+            return unit_name(recorded, recorded)
     return "MJy/sr"
 
 
-def _meta(params: dict[str, str]) -> dict[str, Any]:
+def _filter(manifest: Mapping[str, Any]) -> str:
+    return str(manifest.get("filter") or "JWST")
+
+
+def _sr_file(tile: Mapping[str, Any]) -> str | None:
+    source = _part(_part(tile, "inference"), "files").get("starfull")
+    return source if isinstance(source, str) and source else None
+
+
+def _tile_tiers(tile: Mapping[str, Any], directory: str) -> list[str]:
+    """The tiers of a tile. SR is listed once it exists or its model input does, so that it can be made."""
+    candidates = (tile.get("lr_file"), _sr_file(tile))
+    has_sr = any(isinstance(name, str) and os.path.isfile(os.path.join(directory, name))
+                 for name in candidates)
+    return ["lr", *(["sr"] if has_sr else []), "jwst", "jwst_blur"]
+
+
+def _meta(params: Params) -> dict[str, Any]:
     manifest, directory = _field_manifest(params)
-    tiles = manifest.get("tiles", [])
+    tiles = manifest.get("tiles")
     if not isinstance(tiles, list) or not tiles:
         raise ViewerError(404, "NEXUS tiled field has no covered Euclid tiles")
-
-    def _available_tiers(tile: Mapping[str, Any]) -> list[str]:
-        lr_file = tile.get("lr_file")
-        inference = tile.get("inference", {})
-        files = inference.get("files", {}) if isinstance(inference, Mapping) else {}
-        sr_file = files.get("starfull") if isinstance(files, Mapping) else None
-        has_registered_lr = (
-            isinstance(lr_file, str) and os.path.isfile(os.path.join(directory, lr_file))
-        )
-        has_sr = (
-            isinstance(sr_file, str) and os.path.isfile(os.path.join(directory, sr_file))
-        )
-        tiers = ["lr"]
-        if has_registered_lr or has_sr:
-            tiers.append("sr")
-        tiers.extend(("jwst", "jwst_blur"))
-        return tiers
-
     jwst_unit = _jwst_unit(tiles)
     identifier = str(manifest.get("field_id") or "nexus")
     return {
@@ -76,10 +84,8 @@ def _meta(params: dict[str, str]) -> dict[str, Any]:
         "tiers": [
             {"key": "lr", "label": "LR · Euclid · 255 px", "unit": "e-"},
             {"key": "sr", "label": "SR", "unit": "e-"},
-            {"key": "jwst", "label": f"NEXUS {manifest.get('filter') or 'JWST'} (native)",
-             "unit": jwst_unit},
-            {"key": "jwst_blur", "label": "JWST · Gaussian blur · FWHM 1 SR px",
-             "unit": jwst_unit},
+            {"key": "jwst", "label": f"NEXUS {_filter(manifest)} (native)", "unit": jwst_unit},
+            {"key": "jwst_blur", "label": "JWST · Gaussian blur · FWHM 1 SR px", "unit": jwst_unit},
         ],
         "default_tier": "lr",
         "band_names": list(BAND_NAMES),
@@ -89,81 +95,73 @@ def _meta(params: dict[str, str]) -> dict[str, Any]:
         "objects": [{
             "id": f"{identifier}/{int(tile.get('index', index)):04d}",
             **manifest_position(tile),
-            "label": (
-                f"{index} · RA {float(tile.get('ra_deg', 0.0)):.5f}, "
-                f"Dec {float(tile.get('dec_deg', 0.0)):.5f}"
-            ),
-            "tiers": _available_tiers(tile),
-            "jwst_bands": [str(manifest.get("filter") or "JWST")],
+            "label": f"{index} · RA {float(tile.get('ra_deg', 0.0)):.5f}, "
+                     f"Dec {float(tile.get('dec_deg', 0.0)):.5f}",
+            "tiers": _tile_tiers(tile, directory),
+            "jwst_bands": [_filter(manifest)],
         } for index, tile in enumerate(tiles) if isinstance(tile, Mapping)],
     }
 
 
-def _cube(index: int, tier: str, params: dict[str, str]):
+def _lr_cube(directory: str, lr_file: object) -> Served:
+    cube, header = read_cube_and_header(product_path(directory, lr_file))
+    bands = list(BAND_NAMES[:cube.shape[-1]])
+    return cube, {
+        "label": "LR · Euclid VIS+Y+J+H · matched 255 × 255 tile" if len(bands) == len(BAND_NAMES)
+        else "Euclid VIS · matched 255 × 255 tile",
+        "asinh": ASINH_KNEE_E,
+        "pixscale": LR_PIXEL_SCALE,
+        # In electrons, as the LR of every other tile, so the viewer's own scale fits: no display scale.
+        "bands": bands,
+        "transfer_group": "euclid",
+        "unit": "e-",
+        "wcs": celestial_wcs_keywords(header),
+    }
+
+
+def _jwst_cube(manifest: Mapping[str, Any], tile: Mapping[str, Any], directory: str) -> Served:
+    cube, header = read_cube_and_header(product_path(directory, tile.get("jwst_file")))
+    return cube, {
+        "label": f"NEXUS native · {_filter(manifest)}",
+        "asinh": 100.0,
+        "pixscale": recorded_pixel_scale(tile.get("jwst_metadata")) or 0.0,
+        "bands": [_filter(manifest)],
+        "display_scale": robust_display_scale(cube),
+        "transfer_group": "jwst",
+        "unit": unit_from_header(header, default=_jwst_unit([tile])),
+        "wcs": celestial_wcs_keywords(header),
+    }
+
+
+def _cube(index: int, tier: str, params: Params) -> Served:
     manifest, directory = _field_manifest(params)
-    tiles = manifest.get("tiles", [])
-    if not isinstance(tiles, list) or not 0 <= index < len(tiles):
-        raise ViewerError(404, "NEXUS tiled field index out of range")
-    tile = tiles[index]
+    tiles = manifest.get("tiles")
+    tile = item_at(tiles if isinstance(tiles, list) else [], index, "NEXUS tiled field index out of range")
     if not isinstance(tile, Mapping):
         raise ViewerError(404, "NEXUS tile is invalid")
-    lr_source = tile.get("lr_file") or tile.get("euclid_file")
+    lr_file = tile.get("lr_file") or tile.get("euclid_file")
+    inference = _part(tile, "inference")
+    sr_pixel_scale = float(inference.get("pixel_scale_arcsec") or SR_PIXEL_SCALE)
     if tier == "lr":
-        cube, header = read_cube_and_header(product_path(directory, lr_source))
-        bands = list(BAND_NAMES[:cube.shape[-1]])
-        return cube, {
-            "label": "LR · Euclid VIS+Y+J+H · matched 255 × 255 tile" if len(bands) == 4
-            else "Euclid VIS · matched 255 × 255 tile",
-            "asinh": float(Config.STRETCH_SCALE_E),
-            "pixscale": float(Config.VIS_PIXEL_SCALE_ARCSEC),
-            # The registered NEXUS Euclid cube is already in the same raw
-            # electron units as the real-tile LR in Sky › Targets.  Do not
-            # apply the archive-only robust scale here: it made faint
-            # background/noise much brighter before the shared asinh clip.
-            "bands": bands,
-            "transfer_group": "euclid",
-            "unit": "e-",
-            "wcs": celestial_wcs_keywords(header),
-        }
+        return _lr_cube(directory, lr_file)
     if tier == "sr":
-        inference = tile.get("inference", {}) if isinstance(tile, Mapping) else {}
-        files = inference.get("files", {}) if isinstance(inference, Mapping) else {}
-        source = files.get("starfull") if isinstance(files, Mapping) else None
-        if not isinstance(source, str) or not source:
+        sr_file = _sr_file(tile)
+        if sr_file is None:
             raise ViewerError(404, "The starfull inference is not available for this NEXUS tile")
-        cube = read_cube(product_path(directory, source))
+        cube, _header = read_cube_and_header(product_path(directory, sr_file))
         return cube, {
             "label": plain_label(str(inference.get("combiner_label") or "SR")),
-            "asinh": float(Config.STRETCH_SCALE_E),
-            "pixscale": float(inference.get("pixel_scale_arcsec") or Config.DEFAULT_PIXEL_SCALE),
+            "asinh": ASINH_KNEE_E,
+            "pixscale": sr_pixel_scale,
             "bands": list(BAND_NAMES[:cube.shape[-1]]),
             "transfer_group": "euclid",
             "unit": "e-",
-            # SR grid = the tile's LR grid magnified ×2 (one consistent rule).
-            "wcs": scaled_wcs_keywords(lr_wcs(directory, lr_source), 2),
+            "wcs": scaled_wcs_keywords(lr_wcs(directory, lr_file), 2),
         }
-    if tier in {"jwst", "jwst_blur"}:
-        cube, header = read_cube_and_header(product_path(directory, tile.get("jwst_file")))
-        metadata = tile.get("jwst_metadata", {}) if isinstance(tile, Mapping) else {}
-        scales = metadata.get("pixel_scale_arcsec", []) if isinstance(metadata, Mapping) else []
-        scale = float(scales[0]) if isinstance(scales, list) and scales else 0.0
-        result = cube, {
-            "label": f"NEXUS native · {manifest.get('filter') or 'JWST'}",
-            "asinh": 100.0, "pixscale": scale if math.isfinite(scale) else 0.0,
-            "bands": [str(manifest.get("filter") or "JWST")],
-            "display_scale": robust_display_scale(cube),
-            "transfer_group": "jwst",
-            "unit": unit_from_header(header, default=_jwst_unit([tile])),
-            "wcs": celestial_wcs_keywords(header),
-        }
-        if tier == "jwst_blur":
-            inference = tile.get("inference", {}) if isinstance(tile, Mapping) else {}
-            sr_scale = float(
-                inference.get("pixel_scale_arcsec") or Config.DEFAULT_PIXEL_SCALE
-            ) if isinstance(inference, Mapping) else float(Config.DEFAULT_PIXEL_SCALE)
-            return blur_to_sr_pixel(*result, sr_pixel_scale_arcsec=sr_scale)
-        return result
-    raise ViewerError(400, "bad NEXUS tiled-field tier")
+    if tier not in {"jwst", "jwst_blur"}:
+        raise ViewerError(400, "bad NEXUS tiled-field tier")
+    served = _jwst_cube(manifest, tile, directory)
+    return blur_to_sr_pixel(served, sr_pixel_scale) if tier == "jwst_blur" else served
 
 
 COLLECTION = Collection("nexus-field", _meta, _cube)

@@ -78,6 +78,14 @@ def test_fetched_cubes_serve_every_product(remote):
         viewer_data.get_cube("study", 1, "mask", params)       # a natural field has no holes
 
 
+def test_a_field_without_the_scale_of_its_hr_refuses_the_blurred_hr(remote, monkeypatch):
+    _fetch(remote, "test-00001")
+    monkeypatch.setattr(study_cache.FieldCache, "read_json", lambda *_args: {"target": {"fwhm_arcsec": 0.066}})
+    with pytest.raises(ViewerError, match="no pixel scale of its HR") as err:
+        viewer_data.get_cube("study", 1, "bhr", {"study": STUDY_ID})
+    assert err.value.code == 415
+
+
 def test_unknown_study_is_404():
     with pytest.raises(ViewerError) as err:
         viewer_data.get_meta("study", {"study": "20260101-000000-nope"})
