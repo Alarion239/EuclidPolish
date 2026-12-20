@@ -21,10 +21,11 @@ import shutil
 import subprocess
 import threading
 
-try:                                            # psutil is a project dep, but
-    import psutil  # never let its absence break a
-except Exception:                               # training run.
-    psutil = None                               # type: ignore[assignment]
+# psutil is a dependency of the project, but a broken installation must not stop a training run.
+try:
+    import psutil
+except Exception:
+    psutil = None
 
 from euclid_polish.observability.reporter import Reporter
 

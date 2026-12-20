@@ -4,37 +4,40 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from operator import itemgetter
 from typing import Any
 
 from euclid_polish.observability.resource_advisor.basis import (
     LEVEL_EXACT,
     LEVEL_SIMILAR,
     MIN_LEVEL_RUNS,
+    Basis,
     select_basis,
 )
 from euclid_polish.observability.resource_advisor.run_usage import (
-    _FULL_RUN_STATES,
+    FULL_RUN_STATES,
     OUT_OF_MEMORY,
     TIMEOUT,
     RunUsage,
-    _as_runs,
-    _clean_units,
+    as_runs,
+    whole_if_exact,
 )
 from euclid_polish.observability.resource_advisor.slurm_text import (
     TIME_CAP_S,
-    _gb,
-    _human_duration,
-    _int,
-    _plural,
     format_memory,
     format_time,
+    gigabytes,
+    human_duration,
+    parse_int,
     parse_memory_mb,
     parse_time_s,
+    plural,
     round_memory_gb,
     round_time_s,
 )
-from euclid_polish.observability.resource_advisor.statistics import _round, median, percentile
-from euclid_polish.observability.resource_advisor.step_profiles import StepProfile, profile_for
+from euclid_polish.observability.resource_advisor.statistics import median, percentile, rounded
+from euclid_polish.observability.resource_advisor.step_profiles import Key, StepProfile, profile_for
 
 #: ``high`` confidence needs this many runs at ``exact`` / ``similar``.
 HIGH_CONFIDENCE_RUNS = 5
@@ -100,12 +103,49 @@ def _same_value(name: str, current: str | None, recommended: str | None) -> bool
     if current is None or recommended is None:
         return current == recommended
     if name in ("n_cpus", "n_gpus"):
-        return _int(current) == _int(recommended)
+        return parse_int(current) == parse_int(recommended)
     if name == "memory":
         a, b = parse_memory_mb(current, bare_unit="G"), parse_memory_mb(recommended, bare_unit="G")
         return a is not None and b is not None and abs(a - b) < 1.0
     a_s, b_s = parse_time_s(current), parse_time_s(recommended)
     return a_s is not None and b_s is not None and abs(a_s - b_s) < 1.0
+
+
+@dataclass(frozen=True)
+class _Plan:
+    """The run to advise on."""
+
+    step_id: str
+    profile: StepProfile
+    gpu_step: bool
+    units: float | None
+    units_label: str
+    key: Key
+    key_label: str
+
+    @classmethod
+    def of(
+        cls, step_id: str, params: dict[str, Any], runs: Sequence[RunUsage], needs_gpu: bool | None
+    ) -> _Plan:
+        profile = profile_for(step_id)
+        units, units_label = profile.work(params)
+        key, key_label = profile.similarity(params)
+        if needs_gpu is None:
+            needs_gpu = profile.gpu or any((r.gpus or 0) > 0 for r in runs)
+        return cls(step_id, profile, bool(needs_gpu), units, units_label, key, key_label)
+
+    def basis(self, runs: Sequence[RunUsage], cpus: int | None) -> Basis:
+        return select_basis(runs, self.profile, self.key, self.key_label, cpus)
+
+
+@dataclass(frozen=True)
+class _Advice:
+    """One resource: the form's text, why, and what else the user should know."""
+
+    value: str
+    reason: str = ""
+    notes: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
 
 
 def recommend(
@@ -121,67 +161,50 @@ def recommend(
 ) -> dict[str, Any]:
     """Resources for the next run of ``step_id`` with task ``params``.
 
-    ``runs`` are ledger rows or :class:`RunUsage` (other steps' are ignored);
-    ``current`` the form's ``{n_cpus, n_gpus, memory, time_limit}`` (any may
-    be missing: ``defaults`` fill the blanks the "keep" rules keep). Returns
-    the API's Recommendation (without ``ok``): ``available`` is false — and
-    the current values are echoed — when the step has no usable past run.
-    The recommendation is its own recommendation: asking again with its
-    resources (after Apply) changes nothing.
+    Parameters
+    ----------
+    step_id : str
+        Pipeline step.
+    runs : iterable of RunUsage or mapping
+        Ledger rows; those of other steps are ignored.
+    params : mapping, optional
+        Task parameters of the planned run.
+    current : mapping, optional
+        The form's ``{n_cpus, n_gpus, memory, time_limit}``; any may be missing.
+    needs_gpu : bool, optional
+        Whether the step uses a GPU (default: what its profile and past runs say).
+    fixed_cpus, fixed_gpus : int, optional
+        Counts that the step does not let the user change.
+    defaults : mapping, optional
+        Values of the blank fields of ``current``.
+
+    Returns
+    -------
+    dict
+        The API's Recommendation without ``ok``. ``available`` is false, and the current values come back,
+        when the step has no usable past run. The advice is stable: asking again with its own resources
+        changes nothing.
     """
-    profile = profile_for(step_id)
-    params = dict(params or {})
-    step_runs = [r for r in _as_runs(runs) if r.step_id == step_id]
-    gpu_step = bool(needs_gpu) if needs_gpu is not None else (
-        profile.gpu or any((r.gpus or 0) > 0 for r in step_runs))
+    step_runs = [r for r in as_runs(runs) if r.step_id == step_id]
+    plan = _Plan.of(step_id, dict(params or {}), step_runs, needs_gpu)
     form = _clean_current(current)
-    base = _fill(form, defaults)
-    if fixed_cpus is not None:
-        base["n_cpus"] = str(int(fixed_cpus))
-    if fixed_gpus is not None:
-        base["n_gpus"] = str(int(fixed_gpus))
+    resources = _fill(form, defaults)
+    for name, fixed in (("n_cpus", fixed_cpus), ("n_gpus", fixed_gpus)):
+        if fixed is not None:
+            resources[name] = str(int(fixed))
 
-    planned_units, units_label = profile.work(params)
-    key, key_label = profile.similarity(params)
-    current_cpus = _int(base.get("n_cpus"))
-    basis = select_basis(step_runs, profile, key, key_label, current_cpus)
-    notes: list[str] = []
+    cpus, cpu_advice, basis = _settle_cpus(
+        plan, step_runs, parse_int(resources.get("n_cpus")), fixed=fixed_cpus is not None)
+    notes = [GPU_MEMORY_NOTE] if plan.gpu_step else []
     warnings: list[str] = []
-    reasons: dict[str, str] = {}
-    if gpu_step:
-        notes.append(GPU_MEMORY_NOTE)
-
-    # ---- CPUs --------------------------------------------------------------
-    # A new count re-matches the runs at that count (a step whose memory
-    # scales with its CPUs has a per-count exact level) until the rule holds
-    # there, so memory and time come from runs like the recommended one and
-    # asking again after Apply changes nothing.
-    rec_cpus = current_cpus
-    cpu_note = ""
-    if fixed_cpus is None and current_cpus is not None and basis.runs:
-        for _ in range(_MAX_CPU_ROUNDS):
-            cpus, reason, note = _cpu_rule(basis.runs, gpu_step, rec_cpus)
-            if cpus == rec_cpus:
-                break
-            rec_cpus, reasons["n_cpus"], cpu_note = cpus, reason, note
-            basis = select_basis(step_runs, profile, key, key_label, rec_cpus)
-
     result: dict[str, Any] = {
         "step_id": step_id,
         "available": bool(basis.runs),
         "confidence": "low",
-        "resources": dict(base),
+        "resources": resources,
         "current": form,
         "changes": [],
-        "basis": {
-            "level": basis.level,
-            "level_label": basis.level_label,
-            "n_runs": len(basis.runs),
-            "jobids": [r.jobid for r in basis.runs],
-            "units": _clean_units(planned_units),
-            "units_label": units_label,
-            "rate_s_per_unit": None,
-        },
+        "basis": _describe_basis(plan, basis),
         "notes": notes,
         "warnings": warnings,
     }
@@ -189,209 +212,294 @@ def recommend(
         notes.append("No completed, out-of-memory or timed-out run of this step yet: "
                      "nothing to learn from.")
         return result
-
-    n = len(basis.runs)
-    if basis.fell_back and basis.level is not None:
+    if basis.fell_back:
         notes.append(f"Fewer than {MIN_LEVEL_RUNS} runs at the closest match: "
                      f"using {basis.level_label}.")
-    if cpu_note:
-        notes.append(cpu_note)
-    if fixed_cpus is not None:
-        reasons["n_cpus"] = "fixed for this step"
-    if fixed_gpus is not None:
-        reasons["n_gpus"] = "fixed for this step"
-    if rec_cpus is not None:
-        result["resources"]["n_cpus"] = str(rec_cpus)
 
-    # ---- memory ------------------------------------------------------------
-    memory_mb, memory_reason = _recommend_memory(basis.runs, profile, rec_cpus)
-    if memory_mb is not None:
-        result["resources"]["memory"] = format_memory(round_memory_gb(memory_mb))
-        reasons["memory"] = memory_reason
-
-    # ---- time --------------------------------------------------------------
-    time_s, time_reason, rate = _recommend_time(
-        basis.runs, planned_units, units_label, profile, rec_cpus, notes, warnings)
-    if time_s is not None:
-        result["resources"]["time_limit"] = format_time(time_s)
-        reasons["time_limit"] = time_reason
-        result["basis"]["rate_s_per_unit"] = _round(rate, 6)
-
-    # ---- confidence ----------------------------------------------------------
-    # A step without a key has one kind of run: its step level is "similar".
-    alike = basis.level in (LEVEL_EXACT, LEVEL_SIMILAR) or not key
-    units_known = rate is not None or not profile.has_units
-    if n >= HIGH_CONFIDENCE_RUNS and alike and units_known:
-        result["confidence"] = "high"
-    elif n >= MIN_LEVEL_RUNS:
-        result["confidence"] = "medium"
-    if n < MIN_LEVEL_RUNS:
-        warnings.append(f"Only {_plural(n, 'past run')} to learn from: treat this as a rough guide.")
-
-    for name in RESOURCE_FIELDS:
-        recommended = result["resources"].get(name)
-        if recommended is None or _same_value(name, form.get(name), recommended):
-            continue
-        result["changes"].append({
-            "field": name,
-            "current": form.get(name),
-            "recommended": recommended,
-            "reason": reasons.get(name) or "the current field is blank",
-        })
+    time_advice, rate = _recommend_time(basis.runs, plan, cpus)
+    advice = {
+        "n_cpus": cpu_advice,
+        "n_gpus": None if fixed_gpus is None else _Advice(str(int(fixed_gpus)), "fixed for this step"),
+        "memory": _recommend_memory(basis.runs, plan.profile, cpus),
+        "time_limit": time_advice,
+    }
+    for name, item in advice.items():
+        if item is not None:
+            resources[name] = item.value
+            notes.extend(item.notes)
+            warnings.extend(item.warnings)
+    result["basis"]["rate_s_per_unit"] = rounded(rate, 6)
+    result["confidence"] = _confidence(plan, basis, rate)
+    if len(basis.runs) < MIN_LEVEL_RUNS:
+        warnings.append(f"Only {plural(len(basis.runs), 'past run')} to learn from: "
+                        "treat this as a rough guide.")
+    result["changes"] = _changes(form, resources, advice)
     return result
 
 
-def _cpu_rule(runs: Sequence[RunUsage], gpu_step: bool, cpus: int) -> tuple[int, str, str]:
-    """``(cpus, reason, note)`` the basis ``runs`` suggest for a form asking
-    ``cpus``; the count unchanged (and blank texts) when the rule keeps it.
+def _describe_basis(plan: _Plan, basis: Basis) -> dict[str, Any]:
+    return {
+        "level": basis.level,
+        "level_label": basis.level_label,
+        "n_runs": len(basis.runs),
+        "jobids": [r.jobid for r in basis.runs],
+        "units": whole_if_exact(plan.units),
+        "units_label": plan.units_label,
+        "rate_s_per_unit": None,
+    }
 
-    A CPU step whose median efficiency is below 35% gets the p75 of its busy
-    cores + 30%. A GPU step never loses CPUs; a starved one (GPU mostly idle
-    while its CPUs are busy) gets 1.5x the CPUs its runs had, so asking again
-    with that count keeps it.
+
+def _confidence(plan: _Plan, basis: Basis, rate: float | None) -> str:
+    # A step without a key has one kind of run: its step level is "similar".
+    alike = basis.level in (LEVEL_EXACT, LEVEL_SIMILAR) or not plan.key
+    units_known = rate is not None or not plan.profile.has_units
+    if len(basis.runs) >= HIGH_CONFIDENCE_RUNS and alike and units_known:
+        return "high"
+    return "medium" if len(basis.runs) >= MIN_LEVEL_RUNS else "low"
+
+
+def _changes(
+    form: Mapping[str, str | None], resources: Mapping[str, str | None],
+    advice: Mapping[str, _Advice | None],
+) -> list[dict[str, str | None]]:
+    """The fields of the form whose recommended quantity differs."""
+    changes: list[dict[str, str | None]] = []
+    for name in RESOURCE_FIELDS:
+        recommended, item = resources.get(name), advice.get(name)
+        if recommended is None or _same_value(name, form.get(name), recommended):
+            continue
+        changes.append({
+            "field": name,
+            "current": form.get(name),
+            "recommended": recommended,
+            "reason": (item.reason if item is not None else "") or "the current field is blank",
+        })
+    return changes
+
+
+# -- CPUs ------------------------------------------------------------------------------------------------
+
+def _settle_cpus(
+    plan: _Plan, runs: Sequence[RunUsage], cpus: int | None, *, fixed: bool
+) -> tuple[int | None, _Advice | None, Basis]:
+    """The CPU count, its advice, and the runs that match at that count.
+
+    A new count re-matches the runs (a step whose memory scales with its CPUs has an exact level per count)
+    until the rule holds there. So memory and time come from runs like the recommended one.
     """
-    full = [r for r in runs if r.state in _FULL_RUN_STATES] or list(runs)
-    eff = median(r.cpu_efficiency for r in full)
-    if eff is None:
-        return cpus, "", ""
-    if not gpu_step:
-        busy = percentile((r.cores_used for r in full), 75)
-        if busy is None or eff >= CPU_REDUCE_BELOW_EFFICIENCY:
-            return cpus, "", ""
-        fewer = max(1, math.ceil(busy * CPU_REDUCE_HEADROOM - 1e-9))
-        if fewer >= cpus:
-            return cpus, "", ""
-        return fewer, (f"median CPU efficiency {eff:.0%} over {_plural(len(full), 'run')}: "
-                       f"p75 {busy:.1f} cores busy (+30%)"), "Fewer CPUs may lengthen the run."
-    util = median(r.gpu_util for r in full)
-    had = median(r.cpus for r in full)
-    if (util is None or had is None or util >= GPU_STARVED_BELOW_UTIL
-            or eff <= GPU_STARVED_ABOVE_CPU_EFFICIENCY):
-        return cpus, "", ""
+    basis = plan.basis(runs, cpus)
+    if fixed:
+        advice = None if cpus is None else _Advice(str(cpus), "fixed for this step")
+        return cpus, advice, basis
+    advice = None
+    for _ in range(_MAX_CPU_ROUNDS):
+        if cpus is None or not basis.runs:
+            break
+        changed = _cpu_rule(basis.runs, plan.gpu_step, cpus)
+        if changed is None:
+            break
+        cpus, advice = changed
+        basis = plan.basis(runs, cpus)
+    return cpus, advice, basis
+
+
+def _cpu_rule(runs: Sequence[RunUsage], gpu_step: bool, cpus: int) -> tuple[int, _Advice] | None:
+    """Another CPU count than ``cpus`` that the runs suggest, or ``None`` to keep it."""
+    full = [r for r in runs if r.state in FULL_RUN_STATES] or list(runs)
+    efficiency = median(r.cpu_efficiency for r in full)
+    if efficiency is None:
+        return None
+    if gpu_step:
+        return _more_cpus_for_a_starved_gpu(full, efficiency, cpus)
+    return _fewer_idle_cpus(full, efficiency, cpus)
+
+
+def _fewer_idle_cpus(
+    runs: Sequence[RunUsage], efficiency: float, cpus: int
+) -> tuple[int, _Advice] | None:
+    """The p75 of the busy cores + 30%, when the median efficiency is below 35%."""
+    busy = percentile((r.cores_used for r in runs), 75)
+    if busy is None or efficiency >= CPU_REDUCE_BELOW_EFFICIENCY:
+        return None
+    fewer = max(1, math.ceil(busy * CPU_REDUCE_HEADROOM - 1e-9))
+    if fewer >= cpus:
+        return None
+    return fewer, _Advice(
+        str(fewer),
+        f"median CPU efficiency {efficiency:.0%} over {plural(len(runs), 'run')}: "
+        f"p75 {busy:.1f} cores busy (+30%)",
+        notes=("Fewer CPUs may lengthen the run.",))
+
+
+def _more_cpus_for_a_starved_gpu(
+    runs: Sequence[RunUsage], efficiency: float, cpus: int
+) -> tuple[int, _Advice] | None:
+    """1.5x the CPUs the runs had, when the GPU was mostly idle while its CPUs were busy.
+
+    A GPU step never loses CPUs, and asking again with the new count keeps it.
+    """
+    utilization = median(r.gpu_util for r in runs)
+    had = median(r.cpus for r in runs)
+    if (utilization is None or had is None or utilization >= GPU_STARVED_BELOW_UTIL
+            or efficiency <= GPU_STARVED_ABOVE_CPU_EFFICIENCY):
+        return None
     more = math.ceil(had * GPU_STARVED_CPU_FACTOR - 1e-9)
     if more <= cpus:
-        return cpus, "", ""
-    return more, (f"median GPU utilisation {util:.0f}% while CPU efficiency is {eff:.0%} "
-                  f"over {_plural(len(full), 'run')} at {had:g} CPUs (×1.5)"), (
-        "GPU waits on the input pipeline (starved): add CPUs.")
+        return None
+    return more, _Advice(
+        str(more),
+        f"median GPU utilisation {utilization:.0f}% while CPU efficiency is {efficiency:.0%} "
+        f"over {plural(len(runs), 'run')} at {had:g} CPUs (×1.5)",
+        notes=("GPU waits on the input pipeline (starved): add CPUs.",))
 
 
-def _recommend_memory(runs: Sequence[RunUsage], profile: StepProfile,
-                      cpus: int | None) -> tuple[float | None, str]:
-    """``(MB before rounding, reason)``; ``(None, "")`` without evidence.
+# -- memory ----------------------------------------------------------------------------------------------
 
-    p90 of the completed / timed-out runs' peaks × 1.2; every out-of-memory
-    run of the basis sets a floor of its request × 1.25. Both are per CPU
-    (× ``cpus``) when the step's memory scales with its CPUs.
+def _recommend_memory(
+    runs: Sequence[RunUsage], profile: StepProfile, cpus: int | None
+) -> _Advice | None:
+    """The p90 of the peaks x 1.2, and at least 1.25x the request of every out-of-memory run.
+
+    Both are per CPU when the step's memory scales with its CPUs. ``None`` without evidence.
     """
     per_cpu = profile.memory_scales_with_cpus and cpus is not None
-    full = [r for r in runs if r.state in _FULL_RUN_STATES and r.peak_mem_mb is not None]
-    ooms = [r for r in runs if r.state == OUT_OF_MEMORY and r.req_memory_mb is not None]
-    if per_cpu:
-        full = [r for r in full if r.cpus]
-        ooms = [r for r in ooms if r.cpus]
+    peaks = [(r, r.peak_mem_mb) for r in runs
+             if r.state in FULL_RUN_STATES and r.peak_mem_mb is not None and (r.cpus or not per_cpu)]
+    killed = [(r, r.req_memory_mb) for r in runs
+              if r.state == OUT_OF_MEMORY and r.req_memory_mb is not None and (r.cpus or not per_cpu)]
 
-    def scaled(r: RunUsage, mb: float) -> float:
-        return mb / r.cpus * cpus if per_cpu and r.cpus and cpus is not None else mb
+    def at_planned_cpus(run: RunUsage, mb: float) -> float:
+        return mb / run.cpus * cpus if per_cpu and run.cpus and cpus is not None else mb
 
-    peak = percentile((scaled(r, r.peak_mem_mb) for r in full if r.peak_mem_mb is not None), 90)
-    floor = max((scaled(r, r.req_memory_mb) * OOM_FLOOR_FACTOR
-                 for r in ooms if r.req_memory_mb is not None), default=None)
-    if peak is None and floor is None:
-        return None, ""
-    parts: list[str] = []
+    candidates: list[float] = []
+    reasons: list[str] = []
+    peak = percentile((at_planned_cpus(r, mb) for r, mb in peaks), 90)
     if peak is not None:
-        asked = median(r.req_memory_mb for r in full)
+        candidates.append(peak * HEADROOM)
+        over = f"over {plural(len(peaks), 'run')} (+20%)"
         if per_cpu:
-            per = percentile((r.peak_mem_mb / r.cpus for r in full
-                              if r.peak_mem_mb is not None and r.cpus), 90) or 0.0
-            parts.append(f"p90 peak {per / 1024:.2f} GB/CPU × {cpus} CPUs = {_gb(peak)} "
-                         f"over {_plural(len(full), 'run')} (+20%)")
+            each = percentile((mb / r.cpus for r, mb in peaks if r.cpus), 90) or 0.0
+            reasons.append(f"p90 peak {each / 1024:.2f} GB/CPU × {cpus} CPUs = {gigabytes(peak)} {over}")
         else:
-            of = f" of {_gb(asked)}" if asked else ""
-            parts.append(f"p90 peak {_gb(peak)}{of} over {_plural(len(full), 'run')} (+20%)")
-    if ooms:
-        worst = max(ooms, key=lambda r: r.req_memory_mb or 0.0)
-        parts.append(f"{_plural(len(ooms), 'OOM')} at up to {_gb(worst.req_memory_mb or 0.0)}"
-                     + (f" ({worst.cpus} CPUs)" if per_cpu else ""))
-    mb = max(v for v in (peak * HEADROOM if peak is not None else None, floor) if v is not None)
-    return mb, "; ".join(parts)
+            asked = median(r.req_memory_mb for r, _ in peaks)
+            of = f" of {gigabytes(asked)}" if asked else ""
+            reasons.append(f"p90 peak {gigabytes(peak)}{of} {over}")
+    if killed:
+        candidates.append(max(at_planned_cpus(r, mb) * OOM_FLOOR_FACTOR for r, mb in killed))
+        worst, request = max(killed, key=itemgetter(1))
+        reasons.append(f"{plural(len(killed), 'OOM')} at up to {gigabytes(request)}"
+                       + (f" ({worst.cpus} CPUs)" if per_cpu else ""))
+    if not candidates:
+        return None
+    return _Advice(format_memory(round_memory_gb(max(candidates))), "; ".join(reasons))
 
 
-def _comparable(runs: Sequence[RunUsage], planned_units: float) -> list[RunUsage]:
-    """The runs whose work is within :data:`COMPARABLE_WORK_FACTOR` of the plan."""
-    lo, hi = planned_units / COMPARABLE_WORK_FACTOR, planned_units * COMPARABLE_WORK_FACTOR
-    return [r for r in runs if r.units and lo <= r.units <= hi]
+# -- time ------------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class _TimedRun:
+    """A run with its elapsed time at the planned CPU count."""
+
+    run: RunUsage
+    elapsed_s: float
+    stretched: bool
+
+    @classmethod
+    def of(cls, run: RunUsage, profile: StepProfile, cpus: int | None) -> _TimedRun:
+        """A run at more than ``cpus`` is stretched by the ratio on a step whose time scales with its CPUs."""
+        stretch = 1.0
+        if profile.time_scales_with_cpus and run.cpus and cpus:
+            stretch = max(1.0, run.cpus / cpus)
+        return cls(run, (run.elapsed_s or 0.0) * stretch, stretch > 1.0)
+
+    @property
+    def rate(self) -> float:
+        """Seconds per unit of work."""
+        return self.elapsed_s / (self.run.units or 1.0)
 
 
-def _recommend_time(runs: Sequence[RunUsage], planned_units: float | None, units_label: str,
-                    profile: StepProfile, cpus: int | None, notes: list[str],
-                    warnings: list[str]) -> tuple[float | None, str, float | None]:
-    """``(seconds, reason, p90 rate or None)``; ``(None, "", None)`` without
-    evidence. Appends the units / timeout / cap notes and warnings.
+@dataclass(frozen=True)
+class _TimeEstimate:
+    """The p90 time of the planned work, and what each run it came from would take for that work."""
 
-    The per-unit rate is over the runs of comparable size (all sizes when
-    none is). On a step whose time scales with its CPUs, a run measured at
-    more than the planned ``cpus`` counts as ``elapsed × its CPUs / cpus``.
-    """
-    timed = [r for r in runs if r.state in _FULL_RUN_STATES and r.elapsed_s]
-    if not timed:
-        return None, "", None
-
-    def stretch(r: RunUsage) -> float:
-        if not profile.time_scales_with_cpus or not r.cpus or not cpus:
-            return 1.0
-        return max(1.0, r.cpus / cpus)
-
-    def elapsed(r: RunUsage) -> float:
-        return (r.elapsed_s or 0.0) * stretch(r)
-
-    with_units = [r for r in timed if r.units]
-    per_unit = planned_units is not None and bool(with_units)
+    seconds: float
+    reason: str
+    needed_s: list[tuple[_TimedRun, float]]
     rate: float | None = None
-    if per_unit and planned_units is not None:
-        used = _comparable(with_units, planned_units)
-        if not used:
-            used = with_units
-            notes.append(f"No past run within {COMPARABLE_WORK_FACTOR:g}× of the planned work: "
-                         "the time rate mixes runs of every size.")
+    notes: tuple[str, ...] = ()
 
-        def needed(r: RunUsage) -> float:
-            """What ``r`` would take for the planned work (at the planned CPUs)."""
-            return elapsed(r) / (r.units or 1.0) * planned_units
 
-        rate = percentile((elapsed(r) / (r.units or 1.0) for r in used), 90) or 0.0
-        estimate = rate * planned_units
-        unit = units_label[:-1] if units_label.endswith("s") else units_label
-        of = " of comparable size" if len(used) < len(with_units) else ""
-        reason = (f"p90 {rate:.3g} s/{unit} × {_clean_units(planned_units):,} {units_label} = "
-                  f"{_human_duration(estimate)} over {_plural(len(used), 'run')}{of}")
+def _estimate_from_work(
+    runs: Sequence[_TimedRun], planned_units: float, units_label: str
+) -> _TimeEstimate:
+    """The rate of the runs of comparable size (of all sizes when none is) times the planned work."""
+    low, high = planned_units / COMPARABLE_WORK_FACTOR, planned_units * COMPARABLE_WORK_FACTOR
+    used = [r for r in runs if r.run.units and low <= r.run.units <= high]
+    notes: tuple[str, ...] = ()
+    if not used:
+        used = list(runs)
+        notes = (f"No past run within {COMPARABLE_WORK_FACTOR:g}× of the planned work: "
+                 "the time rate mixes runs of every size.",)
+    rate = percentile((r.rate for r in used), 90) or 0.0
+    seconds = rate * planned_units
+    unit = units_label[:-1] if units_label.endswith("s") else units_label
+    of = " of comparable size" if len(used) < len(runs) else ""
+    return _TimeEstimate(
+        seconds,
+        f"p90 {rate:.3g} s/{unit} × {whole_if_exact(planned_units):,} {units_label} = "
+        f"{human_duration(seconds)} over {plural(len(used), 'run')}{of}",
+        [(r, r.rate * planned_units) for r in used],
+        rate=rate,
+        notes=notes)
+
+
+def _estimate_from_elapsed(runs: Sequence[_TimedRun], plan: _Plan) -> _TimeEstimate:
+    seconds = percentile((r.elapsed_s for r in runs), 90) or 0.0
+    notes: tuple[str, ...] = ()
+    if plan.profile.has_units:
+        notes = ("Units unknown for this plan (cache-first resume / continue to target): "
+                 "time from whole-run elapsed." if plan.units is None else
+                 "No past run with a known amount of work: time from whole-run elapsed.",)
+    return _TimeEstimate(
+        seconds,
+        f"p90 elapsed {human_duration(seconds)} over {plural(len(runs), 'run')}",
+        [(r, r.elapsed_s) for r in runs],
+        notes=notes)
+
+
+def _recommend_time(
+    runs: Sequence[RunUsage], plan: _Plan, cpus: int | None
+) -> tuple[_Advice | None, float | None]:
+    """The time limit and the seconds per unit of work; ``None`` for what the runs cannot tell."""
+    timed = [_TimedRun.of(r, plan.profile, cpus) for r in runs
+             if r.state in FULL_RUN_STATES and r.elapsed_s]
+    if not timed:
+        return None, None
+    with_units = [r for r in timed if r.run.units]
+    if plan.units is not None and with_units:
+        estimate = _estimate_from_work(with_units, plan.units, plan.units_label)
     else:
-        if profile.has_units:
-            notes.append(
-                "Units unknown for this plan (cache-first resume / continue to target): "
-                "time from whole-run elapsed." if planned_units is None else
-                "No past run with a known amount of work: time from whole-run elapsed.")
-        used = timed
-        needed = elapsed
-        estimate = percentile((elapsed(r) for r in used), 90) or 0.0
-        reason = f"p90 elapsed {_human_duration(estimate)} over {_plural(len(used), 'run')}"
-    if any(stretch(r) > 1.0 for r in used):
+        estimate = _estimate_from_elapsed(timed, plan)
+
+    reason = estimate.reason
+    if any(r.stretched for r, _ in estimate.needed_s):
         reason += f", runs at more CPUs stretched to {cpus}"
-    seconds = max(estimate * HEADROOM, estimate + MIN_TIME_MARGIN_S)
-    # A timed-out run is a lower bound: if it would time out again under the
-    # (rounded) recommendation, give it 1.5x what it already ran.
-    timeouts = [needed(r) for r in used if r.state == TIMEOUT]
     reason += " (+20%, at least +5 min)"
+    seconds = max(estimate.seconds * HEADROOM, estimate.seconds + MIN_TIME_MARGIN_S)
+    warnings: list[str] = []
+    # A timed-out run is a lower bound: if it would time out again under the rounded limit, it gets 1.5x
+    # what it already ran.
+    timeouts = [needed for r, needed in estimate.needed_s if r.run.state == TIMEOUT]
     if timeouts:
-        reason += f"; {_plural(len(timeouts), 'timeout')}"
+        reason += f"; {plural(len(timeouts), 'timeout')}"
         longest = max(timeouts)
         if longest >= round_time_s(seconds):
             seconds = longest * TIMEOUT_BUMP_FACTOR
             warnings.append(
-                f"A past run timed out after the equivalent of {_human_duration(longest)}: "
+                f"A past run timed out after the equivalent of {human_duration(longest)}: "
                 "bumped to 1.5× that.")
     if seconds > TIME_CAP_S:
         warnings.append(f"Capped at {format_time(TIME_CAP_S)} (the partition limit); "
                         "the run may need more.")
-    return round_time_s(seconds), reason, rate
+    advice = _Advice(format_time(round_time_s(seconds)), reason, estimate.notes, tuple(warnings))
+    return advice, estimate.rate

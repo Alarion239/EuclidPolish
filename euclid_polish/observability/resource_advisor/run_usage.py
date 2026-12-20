@@ -8,12 +8,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from euclid_polish.observability.resource_advisor.slurm_text import (
-    _float,
-    _int,
+    parse_float,
+    parse_int,
     parse_memory_mb,
     parse_time_s,
 )
-from euclid_polish.observability.resource_advisor.statistics import _max_or_none, _ratio, _round
+from euclid_polish.observability.resource_advisor.statistics import largest, ratio, rounded
 from euclid_polish.observability.resource_advisor.step_profiles import Key, profile_for
 
 COMPLETED = "COMPLETED"
@@ -23,7 +23,7 @@ TIMEOUT = "TIMEOUT"
 COUNTED_STATES = frozenset({COMPLETED, OUT_OF_MEMORY, TIMEOUT})
 #: Of those, the runs whose peak memory / utilisation ran to the end (an
 #: out-of-memory run was killed partway: only its request is evidence).
-_FULL_RUN_STATES = frozenset({COMPLETED, TIMEOUT})
+FULL_RUN_STATES = frozenset({COMPLETED, TIMEOUT})
 
 #: Summary state bucket of each (normalised) SLURM state.
 _STATE_BUCKETS: dict[str, str] = {
@@ -37,7 +37,7 @@ _STATE_BUCKETS: dict[str, str] = {
     "SUSPENDED": "running",
 }
 STATE_KEYS = ("completed", "oom", "timeout", "failed", "cancelled", "running")
-_FINISHED_BUCKETS = frozenset({"completed", "oom", "timeout", "failed", "cancelled"})
+FINISHED_BUCKETS = frozenset({"completed", "oom", "timeout", "failed", "cancelled"})
 
 
 def normalize_state(value: Any) -> str:
@@ -106,25 +106,25 @@ class RunUsage:
             "cpus": self.cpus,
             "gpus": self.gpus,
             "req_memory": self.req_memory,
-            "req_memory_mb": _round(self.req_memory_mb, 1),
+            "req_memory_mb": rounded(self.req_memory_mb, 1),
             "req_time_limit": self.req_time_limit,
             "req_time_s": self.req_time_s,
             "elapsed_s": self.elapsed_s,
-            "cpu_efficiency": _round(self.cpu_efficiency, 4),
-            "cores_used": _round(self.cores_used, 2),
-            "peak_mem_mb": _round(self.peak_mem_mb, 1),
-            "mem_ratio": _round(self.mem_ratio, 4),
-            "time_ratio": _round(self.time_ratio, 4),
-            "gpu_util": _round(self.gpu_util, 1),
-            "gpu_mem_used_mb": _round(self.gpu_mem_used_mb, 1),
-            "units": _clean_units(self.units),
+            "cpu_efficiency": rounded(self.cpu_efficiency, 4),
+            "cores_used": rounded(self.cores_used, 2),
+            "peak_mem_mb": rounded(self.peak_mem_mb, 1),
+            "mem_ratio": rounded(self.mem_ratio, 4),
+            "time_ratio": rounded(self.time_ratio, 4),
+            "gpu_util": rounded(self.gpu_util, 1),
+            "gpu_mem_used_mb": rounded(self.gpu_mem_used_mb, 1),
+            "units": whole_if_exact(self.units),
             "units_label": self.units_label,
             "key_label": self.key_label,
             "label": self.label,
         }
 
 
-def _clean_units(value: float | None) -> float | int | None:
+def whole_if_exact(value: float | None) -> float | int | None:
     if value is None:
         return None
     return int(value) if value == int(value) else value
@@ -135,31 +135,31 @@ def normalize_row(row: Mapping[str, Any]) -> RunUsage:
     step_id = str(row.get("step_id") or "")
     profile = profile_for(step_id)
     params = _parse_params(row.get("params_json"))
-    cpus = _int(row.get("alloc_cpus")) or _int(row.get("req_cpus"))
-    gpus = _int(row.get("alloc_gpus")) or _int(row.get("req_gpus"))
+    cpus = parse_int(row.get("alloc_cpus")) or parse_int(row.get("req_cpus"))
+    gpus = parse_int(row.get("alloc_gpus")) or parse_int(row.get("req_gpus"))
     req_memory = str(row.get("req_memory") or "")
     req_memory_mb = parse_memory_mb(req_memory)
     if req_memory_mb is None:
-        alloc_mb = _float(row.get("alloc_memory_mb"))
+        alloc_mb = parse_float(row.get("alloc_memory_mb"))
         req_memory_mb = alloc_mb if alloc_mb and alloc_mb > 0 else None
     req_time_limit = str(row.get("req_time_limit") or "")
     req_time_s = parse_time_s(req_time_limit)
-    elapsed_s = _float(row.get("elapsed_seconds"))
+    elapsed_s = parse_float(row.get("elapsed_seconds"))
     if elapsed_s is not None and elapsed_s < 0:
         elapsed_s = None
-    cpu_efficiency = _float(row.get("cpu_efficiency"))
+    cpu_efficiency = parse_float(row.get("cpu_efficiency"))
     if cpu_efficiency is not None and cpu_efficiency < 0:
         cpu_efficiency = None
     cores_used = (cpu_efficiency * cpus
                   if cpu_efficiency is not None and cpus is not None else None)
-    peak_mem_mb = _max_or_none(_float(row.get("max_rss_mb")),
-                               _float(row.get("jobstats_cpu_memory_used_mb")))
-    gpu_util = _float(row.get("jobstats_gpu_util"))
+    peak_mem_mb = largest(parse_float(row.get("max_rss_mb")),
+                               parse_float(row.get("jobstats_cpu_memory_used_mb")))
+    gpu_util = parse_float(row.get("jobstats_gpu_util"))
     if gpu_util is None:
-        gpu_util = _float(row.get("gpu_util_mean"))
-    gpu_mem_used_mb = _float(row.get("jobstats_gpu_memory_used_mb"))
+        gpu_util = parse_float(row.get("gpu_util_mean"))
+    gpu_mem_used_mb = parse_float(row.get("jobstats_gpu_memory_used_mb"))
     if gpu_mem_used_mb is None:
-        gpu_mem_used_mb = _float(row.get("gpu_mem_peak_mb"))
+        gpu_mem_used_mb = parse_float(row.get("gpu_mem_peak_mb"))
     units, units_label = profile.work(params)
     key, key_label = profile.similarity(params)
     return RunUsage(
@@ -179,8 +179,8 @@ def normalize_row(row: Mapping[str, Any]) -> RunUsage:
         cpu_efficiency=cpu_efficiency,
         cores_used=cores_used,
         peak_mem_mb=peak_mem_mb,
-        mem_ratio=_ratio(peak_mem_mb, req_memory_mb),
-        time_ratio=_ratio(elapsed_s, req_time_s),
+        mem_ratio=ratio(peak_mem_mb, req_memory_mb),
+        time_ratio=ratio(elapsed_s, req_time_s),
         gpu_util=gpu_util,
         gpu_mem_used_mb=gpu_mem_used_mb,
         units=units,
@@ -195,7 +195,7 @@ def normalize_rows(rows: Iterable[Mapping[str, Any]]) -> tuple[RunUsage, ...]:
     return tuple(normalize_row(row) for row in rows)
 
 
-def _as_runs(items: Iterable[RunUsage | Mapping[str, Any]]) -> list[RunUsage]:
+def as_runs(items: Iterable[RunUsage | Mapping[str, Any]]) -> list[RunUsage]:
     return [item if isinstance(item, RunUsage) else normalize_row(item) for item in items]
 
 

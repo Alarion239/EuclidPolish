@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from euclid_polish.observability.resource_advisor.slurm_text import _float, _int, _truthy
+from euclid_polish.observability.resource_advisor.slurm_text import is_true, parse_float, parse_int
 
 Key = tuple[Any, ...]
 
@@ -77,7 +77,7 @@ def _synthetic_plan(params: Mapping[str, Any]) -> tuple[str, list[str]]:
     submission may carry them only in ``extra_flags`` (``--force``,
     ``--regenerate-splits[=]a,b``), which ``run_pipeline.py`` honours too.
     """
-    force = _truthy(params.get("force"))
+    force = is_true(params.get("force"))
     splits = _split_list(params.get("regenerate_splits"))
     if not force and not splits:
         try:
@@ -104,7 +104,7 @@ def _synthetic_units(params: Mapping[str, Any]) -> float | None:
     mode, splits = _synthetic_plan(params)
     if mode == "resume":
         return None
-    counts = [_int(params.get(_SPLIT_COUNT_PARAM[s])) for s in splits]
+    counts = [parse_int(params.get(_SPLIT_COUNT_PARAM[s])) for s in splits]
     if any(c is None for c in counts):
         return None
     return float(sum(c for c in counts if c is not None))
@@ -113,8 +113,8 @@ def _synthetic_units(params: Mapping[str, Any]) -> float | None:
 def _synthetic_key(params: Mapping[str, Any]) -> tuple[Key, str]:
     mode, splits = _synthetic_plan(params)
     what = mode if mode != "splits" else ",".join(sorted(splits))
-    image_size = _int(params.get("image_size"))
-    onthefly = _truthy(params.get("onthefly_train"))
+    image_size = parse_int(params.get("image_size"))
+    onthefly = is_true(params.get("onthefly_train"))
     label = {"all": "all splits", "resume": "cache-first resume"}.get(mode, "+".join(splits))
     parts = [label]
     if image_size is not None:
@@ -134,8 +134,8 @@ def _ensemble_units(params: Mapping[str, Any]) -> float | None:
         basis = str(params.get("continue_basis") or "extra").strip().lower()
         if basis != "extra":
             return None  # up to an absolute target: depends on each member's step
-        return _float(params.get("extra_steps"))
-    return _float(params.get("steps"))
+        return parse_float(params.get("extra_steps"))
+    return parse_float(params.get("steps"))
 
 
 def _member_spec(params: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -152,11 +152,11 @@ def _member_spec(params: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 def _ensemble_key(params: Mapping[str, Any]) -> tuple[Key, str]:
     kind = "continue" if _ensemble_mode(params) == "continue" else "new"
-    batch_size = _int(params.get("batch_size"))
-    hr_crop = _int(params.get("hr_crop_size"))
+    batch_size = parse_int(params.get("batch_size"))
+    hr_crop = parse_int(params.get("hr_crop_size"))
     spec = _member_spec(params)
-    run_blocks = _int(params.get("num_res_blocks"))
-    blocks = {_int(item.get("num_res_blocks")) or run_blocks for item in spec} or {run_blocks}
+    run_blocks = parse_int(params.get("num_res_blocks"))
+    blocks = {parse_int(item.get("num_res_blocks")) or run_blocks for item in spec} or {run_blocks}
     depth = tuple(sorted(blocks, key=lambda b: (b is None, b or 0)))
     multi_knee = bool(str(params.get("asinh_knees") or "").strip()) or any(
         item.get("asinh_knees") not in (None, "", []) for item in spec)
@@ -170,7 +170,7 @@ def _ensemble_key(params: Mapping[str, Any]) -> tuple[Key, str]:
 
 
 def _steps_units(params: Mapping[str, Any]) -> float | None:
-    return _float(params.get("steps"))
+    return parse_float(params.get("steps"))
 
 
 PROFILES: dict[str, StepProfile] = {

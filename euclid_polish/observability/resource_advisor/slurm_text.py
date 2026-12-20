@@ -17,7 +17,7 @@ TIME_CAP_S = 3 * 86400
 _TRUE_WORDS = frozenset({"1", "true", "yes", "on"})
 
 
-def _float(value: Any) -> float | None:
+def parse_float(value: Any) -> float | None:
     """A finite float from a CSV cell / JSON value, else ``None``."""
     if value is None or isinstance(value, bool):
         return None
@@ -28,15 +28,15 @@ def _float(value: Any) -> float | None:
     return out if math.isfinite(out) else None
 
 
-def _int(value: Any) -> int | None:
+def parse_int(value: Any) -> int | None:
     """An integer (``"4"``, ``4``, ``"4.0"``), else ``None``."""
-    out = _float(value)
+    out = parse_float(value)
     if out is None or out != int(out):
         return None
     return int(out)
 
 
-def _truthy(value: Any) -> bool:
+def is_true(value: Any) -> bool:
     if isinstance(value, bool):
         return value
     return str(value if value is not None else "").strip().lower() in _TRUE_WORDS
@@ -116,7 +116,7 @@ def format_time(seconds: float) -> str:
     return f"{hours}:{minutes:02d}:{secs:02d}"
 
 
-def _human_duration(seconds: float) -> str:
+def human_duration(seconds: float) -> str:
     if seconds >= 3600:
         return f"{seconds / 3600:.1f} h"
     if seconds >= 60:
@@ -124,10 +124,10 @@ def _human_duration(seconds: float) -> str:
     return f"{seconds:.0f} s"
 
 
-def _gb(mb: float) -> str:
+def gigabytes(mb: float) -> str:
     gb = mb / 1024.0
     return f"{gb:.1f} GB" if gb < 100 else f"{gb:.0f} GB"
 
 
-def _plural(n: int, word: str) -> str:
+def plural(n: int, word: str) -> str:
     return f"{n} {word}" if n == 1 else f"{n} {word}s"

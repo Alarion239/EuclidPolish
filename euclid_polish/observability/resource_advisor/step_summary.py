@@ -6,12 +6,12 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from euclid_polish.observability.resource_advisor.run_usage import (
-    _FINISHED_BUCKETS,
+    FINISHED_BUCKETS,
     STATE_KEYS,
     RunUsage,
-    _as_runs,
+    as_runs,
 )
-from euclid_polish.observability.resource_advisor.statistics import _round, median, percentile
+from euclid_polish.observability.resource_advisor.statistics import median, percentile, rounded
 from euclid_polish.observability.resource_advisor.step_profiles import profile_for
 
 #: Dashboard step order: these first, then by the newest submission.
@@ -29,14 +29,14 @@ def summarize_step(step_id: str, runs: Iterable[RunUsage | Mapping[str, Any]], *
     allocation too). An array job counts ONE task's allocation.
     """
     profile = profile_for(step_id)
-    step_runs = [r for r in _as_runs(runs) if r.step_id == step_id]
+    step_runs = [r for r in as_runs(runs) if r.step_id == step_id]
     states: dict[str, int] = dict.fromkeys(STATE_KEYS, 0)
     for r in step_runs:
         if r.bucket:
             states[r.bucket] += 1
-    finished = sum(states[k] for k in _FINISHED_BUCKETS)
+    finished = sum(states[k] for k in FINISHED_BUCKETS)
     counted = [r for r in step_runs if r.counted]
-    spent = [r for r in step_runs if r.bucket in _FINISHED_BUCKETS and (r.elapsed_s or 0) > 0]
+    spent = [r for r in step_runs if r.bucket in FINISHED_BUCKETS and (r.elapsed_s or 0) > 0]
     gpu_step = bool(needs_gpu) if needs_gpu is not None else (
         profile.gpu or any((r.gpus or 0) > 0 for r in step_runs))
 
@@ -50,14 +50,14 @@ def summarize_step(step_id: str, runs: Iterable[RunUsage | Mapping[str, Any]], *
         "needs_gpu": gpu_step,
         "runs": len(step_runs),
         "states": states,
-        "success_rate": _round(states["completed"] / finished, 4) if finished else None,
+        "success_rate": rounded(states["completed"] / finished, 4) if finished else None,
         "last_submitted_at": max((r.submitted_at for r in step_runs if r.submitted_at),
                                  default=None),
-        "cpu_efficiency": _round(median(r.cpu_efficiency for r in counted), 4),
-        "gpu_util": _round(median(r.gpu_util for r in counted), 1),
-        "mem_ratio": _round(median(r.mem_ratio for r in counted), 4),
-        "time_ratio": _round(median(r.time_ratio for r in counted), 4),
-        "peak_mem_p90_mb": _round(percentile((r.peak_mem_mb for r in counted), 90), 1),
+        "cpu_efficiency": rounded(median(r.cpu_efficiency for r in counted), 4),
+        "gpu_util": rounded(median(r.gpu_util for r in counted), 1),
+        "mem_ratio": rounded(median(r.mem_ratio for r in counted), 4),
+        "time_ratio": rounded(median(r.time_ratio for r in counted), 4),
+        "peak_mem_p90_mb": rounded(percentile((r.peak_mem_mb for r in counted), 90), 1),
         "cpu_hours_alloc": hours((r.cpus, r.elapsed_s) for r in spent),
         "cpu_hours_used": hours((r.cores_used, r.elapsed_s) for r in spent),
         "gpu_hours_alloc": hours((r.gpus, r.elapsed_s) for r in spent),

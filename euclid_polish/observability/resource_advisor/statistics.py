@@ -21,16 +21,16 @@ def median(values: Iterable[float | None]) -> float | None:
     return percentile(values, 50)
 
 
-def _round(value: float | None, digits: int) -> float | None:
+def rounded(value: float | None, digits: int) -> float | None:
     return None if value is None else round(value, digits)
 
 
-def _max_or_none(*values: float | None) -> float | None:
+def largest(*values: float | None) -> float | None:
     present = [v for v in values if v is not None]
     return max(present) if present else None
 
 
-def _ratio(num: float | None, den: float | None) -> float | None:
+def ratio(num: float | None, den: float | None) -> float | None:
     if num is None or den is None or den <= 0:
         return None
     return num / den
