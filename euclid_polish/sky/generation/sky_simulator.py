@@ -209,6 +209,7 @@ class SkySimulator:
         n_galaxies: int | None = None,
         n_stars:   int | None = None,
         n_lenses:  int | None = None,
+        position: tuple[float, float] | None = None,
         deposit_stars: bool = False,
     ) -> tuple[Image, dict]:
         """Render one clean HR field in 4 bands.
@@ -224,6 +225,9 @@ class SkySimulator:
         n_galaxies, n_stars, n_lenses : int, optional
             Number of sources. By default it is drawn from the densities. With ``n_galaxies`` there are no
             galaxies outside the field.
+        position : tuple of float, optional
+            ``(x, y)`` in HR pixels for every source in the field, for example the center of a cutout of one
+            object. By default each source gets a random position.
         deposit_stars : bool, optional
             Put the stars on the pixels too.
 
@@ -245,13 +249,13 @@ class SkySimulator:
         canvas = np.zeros(
             (config.image_size, config.image_size, Config.NUM_LR_CHANNELS), dtype=np.float32)
         records = _SceneRecords()
-        self._add_galaxies(canvas, jobs, records)
-        records.stars.extend(self._draw_stars(streams.stars, n_stars))
+        self._add_galaxies(canvas, jobs, records, position)
+        records.stars.extend(self._draw_stars(streams.stars, n_stars, position))
         if deposit_stars:
             for star in records.stars:
                 deposit_star_record(canvas, star)
         for _ in range(n_lenses):
-            lens = self._add_lens(canvas, streams.lenses)
+            lens = self._add_lens(canvas, streams.lenses, position)
             if lens is not None:
                 records.lenses.append(lens)
 
@@ -266,10 +270,6 @@ class SkySimulator:
         return sky, metadata
 
     # ------------------------------------------------------------------ #
-    def _random_pix(self, rng: np.random.Generator) -> tuple[float, float]:
-        """Position of a source in the field. A script that wants the source elsewhere replaces this."""
-        return self._field.random_position(rng)
-
     def _galaxy_jobs(self, streams: _FieldStreams, n_galaxies: int | None) -> list[_GalaxyJob]:
         """The galaxies to draw, those in the field first."""
         if n_galaxies is not None:
@@ -298,7 +298,8 @@ class SkySimulator:
         proposals = rng.integers(0, np.iinfo(np.uint64).max, size=count, dtype=np.uint64)
         return [int(seed) for seed in proposals[keep]]
 
-    def _add_galaxies(self, canvas: np.ndarray, jobs: Sequence[_GalaxyJob], records: _SceneRecords) -> None:
+    def _add_galaxies(self, canvas: np.ndarray, jobs: Sequence[_GalaxyJob], records: _SceneRecords,
+                      position: tuple[float, float] | None) -> None:
         """Render ``jobs`` in order. While one renders, the files of the next donor are read."""
         self._prefetch_next_donor(jobs, -1)
         for index, job in enumerate(jobs):
@@ -306,7 +307,7 @@ class SkySimulator:
             record = self._add_tng_galaxy(
                 canvas,
                 rng,
-                position=self._field.random_frame_position(rng) if job.off_field else None,
+                position=self._field.random_frame_position(rng) if job.off_field else position,
                 off_field=job.off_field,
                 on_view_chosen=partial(self._prefetch_next_donor, jobs, index),
             )
@@ -329,7 +330,7 @@ class SkySimulator:
         if galaxy is None:
             return None
         if position is None:
-            position = self._random_pix(rng)
+            position = self._field.random_position(rng)
         intersects = composite_stamp(canvas, galaxy.rendered.data, *position)
         if off_field and not intersects:
             return None
@@ -360,28 +361,32 @@ class SkySimulator:
         except Exception:
             log.exception("looking ahead to the next donor failed; its files are read when it renders")
 
-    def _draw_stars(self, rng: np.random.Generator, n_stars: int) -> list[dict]:
+    def _draw_stars(self, rng: np.random.Generator, n_stars: int,
+                    position: tuple[float, float] | None) -> list[dict]:
         """Records of ``n_stars`` stars, and of the bright ones that their law leaves out."""
-        stars = [self._draw_star(rng) for _ in range(n_stars)]
+        stars = [self._draw_star(rng, position) for _ in range(n_stars)]
         if self.config.infield_bright_stars and self.stellar_prior is not None:
             stars += draw_bright_stars(
                 rng, self.config.image_size, prior=load_off_field_prior(), stellar_prior=self.stellar_prior,
                 mag_min=self.config.infield_bright_mag_min, pixel_scale_arcsec=self.config.pixel_scale)
         return stars
 
-    def _draw_star(self, rng: np.random.Generator) -> dict:
+    def _draw_star(self, rng: np.random.Generator, position: tuple[float, float] | None) -> dict:
         """Record of one star: its position and its magnitude in every band."""
-        position = self._random_pix(rng)
+        if position is None:
+            position = self._field.random_position(rng)
         if self.stellar_prior is None:
             raise ValueError("an active empirical stellar prior is required")
         return draw_star_record(rng, position, self.stellar_prior)
 
-    def _add_lens(self, canvas: np.ndarray, rng: np.random.Generator) -> dict | None:
+    def _add_lens(self, canvas: np.ndarray, rng: np.random.Generator,
+                  position: tuple[float, float] | None) -> dict | None:
         """Add one strong lens to ``canvas``. None if no system could be drawn."""
         system = None if self._lenses is None else self._lenses.generate(rng)
         if system is None:
             return None
-        position = self._random_pix(rng)
+        if position is None:
+            position = self._field.random_position(rng)
         system.paint(canvas, position)
         return system.record(position)
 

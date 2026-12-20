@@ -201,8 +201,8 @@ def test_off_field_rng_preserves_existing_streams_and_zero_padding(tmp_path):
     for simulator in (base, extended):
         simulator.config.star_density_arcmin2 = 2000.0
         simulator.config.lens_density_arcmin2 = 2000.0
-        simulator._draw_star = lambda rng: {"token": float(rng.random())}
-        simulator._add_lens = lambda _canvas, rng: {
+        simulator._draw_star = lambda rng, _position: {"token": float(rng.random())}
+        simulator._add_lens = lambda _canvas, rng, _position: {
             "token": float(rng.random())
         }
 
@@ -233,6 +233,22 @@ def test_off_field_rng_preserves_existing_streams_and_zero_padding(tmp_path):
     assert all(row["off_field"] for row in extended_meta["off_field_galaxies"])
 
 
+def test_every_source_of_the_field_goes_to_a_given_position(tmp_path):
+    simulator = _simulator(tmp_path, galaxy_density_arcmin2=500.0)
+    counts = {"n_galaxies": 1, "n_stars": 0, "n_lenses": 0}
+
+    centered, meta = simulator.simulate_field(np.random.default_rng(3), position=(31.5, 31.5), **counts)
+    simulator.reset_donor_balance()
+    elsewhere, other = simulator.simulate_field(np.random.default_rng(3), **counts)
+
+    galaxy, random = meta["galaxies"][0], other["galaxies"][0]
+    assert (galaxy["x_pix"], galaxy["y_pix"]) == (31.5, 31.5)
+    assert (random["x_pix"], random["y_pix"]) != (31.5, 31.5)
+    assert random["subhalo_id"] == galaxy["subhalo_id"]
+    assert random["flux_e_per_band"] == galaxy["flux_e_per_band"]
+    assert centered.data.sum() > 0 and elsewhere.data.sum() > 0
+
+
 def test_off_field_poisson_thinning_is_nested_and_metadata_is_separate(
     tmp_path,
 ):
@@ -245,7 +261,7 @@ def test_off_field_poisson_thinning_is_nested_and_metadata_is_separate(
             self, _canvas, rng, *, position=None, off_field=False, **_kwargs,
         ):
             x_pix, y_pix = (
-                position if position is not None else self._random_pix(rng)
+                position if position is not None else self._field.random_position(rng)
             )
             return {
                 "x_pix": float(x_pix),
