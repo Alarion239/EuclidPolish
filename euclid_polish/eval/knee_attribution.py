@@ -44,22 +44,20 @@ import numpy as np
 import tensorflow as tf
 
 from euclid_polish.config import Config
-from euclid_polish.eval.spatial_gate_compare import BRIGHTNESS_EDGES, BRIGHTNESS_NAMES
 from euclid_polish.training.augmentation import asinh_stretch_multi_knee
 from euclid_polish.training.inference import default_head_knee
 from euclid_polish.training.models.output_knee import SINH_CLIP
 
-#: Predicted-image bins: the combiner diagnostic's brightness classes.
-PRED_CLASSES: tuple[str, ...] = tuple(BRIGHTNESS_NAMES)
+#: Brightness classes of a predicted image, split at BRIGHTNESS_EDGES_E.
+PRED_CLASSES: tuple[str, ...] = ("sky", "faint", "mid", "bright", "core")
 #: Synthetic truth classes, in priority order (first match wins).
 TRUTH_CLASSES: tuple[str, ...] = ("saturated", "star core", "star wing", "galaxy core",
                                   "galaxy outskirts", "faint", "sky")
 #: Real-tile classes: the predicted bins plus LR pixels that are 0 or non-finite.
 REAL_CLASSES: tuple[str, ...] = PRED_CLASSES + ("blank",)
-#: The predicted-bin edges in electrons, ≈ (2.0, 10.0, 52.1, 362.7): the
-#: combiner diagnostic's edges are in ``asinh(x / 100)`` units.
+#: The edges of PRED_CLASSES in electrons, about (2.0, 10.0, 52.1, 362.7), from their asinh(x / 100) values.
 BRIGHTNESS_EDGES_E: tuple[float, ...] = tuple(
-    float(Config.STRETCH_SCALE_E * math.sinh(edge)) for edge in BRIGHTNESS_EDGES)
+    float(Config.STRETCH_SCALE_E * math.sinh(edge)) for edge in (0.02, 0.1, 0.5, 2.0))
 #: Truth above this (and up to the first edge) is "faint", below it "sky".
 FAINT_FLOOR_E = 0.01
 #: Brightness-curve bins: half-decade edges from 1e-3 to 1e7 e⁻ (21 edges).

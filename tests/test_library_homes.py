@@ -21,7 +21,6 @@ import scripts.jwst_resolution as resolution_script
 import scripts.plot_flux_conservation as plot_script
 from euclid_polish.catalog import jwst_overlap
 from euclid_polish.eval import (
-    ensemble_diagnostics,
     flux_conservation,
     jwst_tiles,
     mer_photometry,
@@ -120,15 +119,7 @@ def _spectrum_data() -> dict:
 def test_drawing_a_figure_leaves_the_pyplot_state_of_the_caller_alone(tmp_path):
     plt.close("all")
     mine = plt.figure()
-    rng = np.random.default_rng(0)
-    truth = rng.lognormal(3.0, 1.0, (32, 32))
-    acc = ensemble_diagnostics.EnsembleDiagnosticsAccumulator()
-    members = truth[None] + rng.normal(0.0, 5.0, (4, 32, 32))
-    acc.add(truth, members.mean(axis=0), members)
     try:
-        assert ensemble_diagnostics.render_std_vs_error(str(tmp_path / "a.png"), acc)
-        assert ensemble_diagnostics.render_std_vs_brightness(str(tmp_path / "b.png"), acc)
-        assert ensemble_diagnostics.render_calibration(str(tmp_path / "c.png"), acc)
         assert power_spectrum.render_power_spectrum_figure(str(tmp_path / "d.png"), _spectrum_data())
         assert plt.get_fignums() == [mine.number]
     finally:
