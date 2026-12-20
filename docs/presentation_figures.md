@@ -4,8 +4,8 @@ EuclidPolish exports figures from the same cached arrays and display transfer
 used by the WebUI. Export does not publish, refit, query an archive, or alter a
 field.
 
-The **Figures** workspace at `/figures` is the central index (the old
-`/visualization` URL redirects to `/figures/plates`). Its Plates tab previews
+The **Figures** workspace at `/figures` is the central index.
+Its Plates tab previews
 the galaxy population calibration, galaxy distributions, and stellar
 population calibration plates, the NEXUS comparison plates, and the synthetic
 poster scene. Sheet builds the publication contact sheet from crops saved in
@@ -28,7 +28,7 @@ menu. A reliable workflow is:
 The output is a fixed high-resolution PNG with descriptive panel names outside
 the image and physical scale bars when pixel scale is known. Each panel includes
 its displayed band, its stretch (the asinh knee by default), and a heatbar whose
-ticks are labelled with the pixel signal in the tier's unit (electrons for
+ticks are labeled with the pixel signal in the tier's unit (electrons for
 Euclid tiers, MJy/sr for JWST). Titles, parameters, and heatbar ticks use a large presentation type
 scale that remains readable after the plate is placed on a slide. The plate
 deliberately omits field identifiers and pixel dimensions; keep those in the
@@ -62,13 +62,13 @@ zero.
 
 The same tab provides a four-panel **Stellar population calibration** plate:
 Q1 PHZ VIS counts with the Q1-normalized straight law over 12–25, plus VIS−Y,
-Y−J, and J−H colour checks. The native Gaia G_AB counts and their shared-slope
+Y−J, and J−H color checks. The native Gaia G_AB counts and their shared-slope
 fit are drawn only when the paper figure asks for them (`include_gaia=True`).
-The plot keeps the fitted true-colour
-population, estimated true colours of observed stars, estimated colours with
-simulated Euclid noise, and raw Euclid catalogue colours visually distinct.
+The plot keeps the fitted true-color
+population, estimated true colors of observed stars, estimated colors with
+simulated Euclid noise, and raw Euclid catalog colors visually distinct.
 
-The catalogue and PSF-cluster views (Synthetic › PSF) are interactive charts
+The catalog and PSF-cluster views (Synthetic › PSF) are interactive charts
 with their own PNG and CSV downloads. The calibration plates and the Studies
 chart exports share a presentation profile: 20 pt figure titles, 17 pt panel
 titles, 15 pt axis labels, 12.5 pt ticks, and 11.5 pt legends and notes.

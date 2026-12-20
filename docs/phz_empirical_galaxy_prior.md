@@ -3,7 +3,7 @@
 The default field-galaxy draw is deliberately an observed-space baseline. It
 does not fit a latent luminosity function or a size-evolution relation.
 
-For every usable MER+PHZ catalogue row, define
+For every usable MER+PHZ catalog row, define
 
 \[
 w_i = 1-P_{{\rm point},i}, \qquad

@@ -35,7 +35,7 @@ that straight region are the law. Its analytical 12--25 integral sets the
 generator surface density.
 
 **Gaia comparison.** Native Gaia `G_AB` counts in three fixed 0.35-degree cones,
-one at the centre of each Q1 deep field (EDF-N, EDF-S, EDF-F), are binned at
+one at the center of each Q1 deep field (EDF-N, EDF-S, EDF-F), are binned at
 0.5 mag and given their own straight-region fit. The fit records Gaia's slope
 and its difference from the Q1 slope in standard errors; it never enters the
 law. The diagnostic applies only the Gaia (E)DR3 Vega-to-AB zero-point offset
@@ -43,25 +43,25 @@ and does not transform Gaia G into VIS. The cones are retrieved synchronously
 from the ARI Gaia DR3 TAP mirror; any TAP overflow fails closed instead of
 caching a truncated sample.
 
-**Colours.** A star of VIS magnitude \(m\) adopts the colours (VIS−Y, Y−J,
+**Colors.** A star of VIS magnitude \(m\) adopts the colors (VIS−Y, Y−J,
 J−H) of one real Q1 point source in the 0.5-mag VIS-PSF bin holding \(m\),
-drawn by its `PHZ_STAR_PROB`. The colour sample is Euclid alone: point sources
+drawn by its `PHZ_STAR_PROB`. The color sample is Euclid alone: point sources
 (`POINT_LIKE_PROB >= 0.9`, up to 500 per 0.5-mag bin, no Gaia match required)
 in the same three fixed fields, with 3-FWHM aperture fluxes at S/N ≥ 5 in all
 four bands. Measurement noise is removed by one-component extreme
 deconvolution (Bovy, Hogg & Roweis 2011) within the bin: the intrinsic
 covariance is the observed covariance (robust 16–84 widths with the 4σ-clipped
 correlation) minus the mean reported noise covariance, and a drawn row's true
-colours are sampled from their Gaussian posterior. This is the galaxy colour
+colors are sampled from their Gaussian posterior. This is the galaxy color
 forest's resampling with magnitude as the only condition, so the leaves
 reduce to magnitude bins. Unlike the galaxy forest it deconvolves the three
-colours jointly and in magnitudes: stars lie on a tight locus (Y−J and J−H
+colors jointly and in magnitudes: stars lie on a tight locus (Y−J and J−H
 follow VIS−Y) that per-band deconvolution, or a Gaussian in flux-ratio space,
 would widen. Bins with less than 25 star weight (the saturated bright end,
 the faint end where Q1 stops classifying point sources) use their nearest
 populated bin. A posterior-predictive gate re-noises every deconvolved row
 with its own flux errors and requires the median and 16–84 width of each
-colour to match the raw catalogue.
+color to match the raw catalog.
 
 ## Active Euclid-only galaxy model
 
@@ -109,7 +109,7 @@ b_1=(a_2-a_1)j_1+b_2.
 Thus the bright bridge contributes only three fitted degrees of freedom: its
 three slopes.
 
-The radius calibration is also a bounded aggregate, not an object catalogue.
+The radius calibration is also a bounded aggregate, not an object catalog.
 It uses one straight conditional mean and one scatter at every magnitude,
 
 \[
@@ -137,7 +137,7 @@ Every grouped bin is weighted by `PHZ_GAL_PROB`.
 
 Generation marginalizes the two-dimensional law over brightness and draws
 circularized VIS Sérsic \(R_e\) first, then draws \(m\mid R_e\) from the same
-joint law (and the empirical colours and SFR below) before choosing a donor.
+joint law (and the empirical colors and SFR below) before choosing a donor.
 It chooses a diversity-balanced TNG donor only from galaxies with at least one
 natively large-enough orientation, then area-downsamples an eligible
 orientation to that radius. It never enlarges a TNG stamp. The
@@ -178,46 +178,46 @@ Spatial downsampling does not set brightness. After downsampling, the
 independent common four-band flux factor is
 \(c=F_{\rm goal,2FWHM}/F_{\rm measured,2FWHM}\).
 
-## Empirical colours and SFR (v15)
+## Empirical colors and SFR (v15)
 
 No per-galaxy redshift is assigned. All remaining photometric and physical
 properties — the three NISP/VIS 2FWHM flux ratios and the star-formation
-rate — are resampled from real Q1 catalogue rows through a conditional
+rate — are resampled from real Q1 catalog rows through a conditional
 random forest (quantile-forest construction: Meinshausen 2006; Ćevid et
 al. 2022). Trees partition the \((m_{\rm VIS,2FWHM}, \log_{10}R_e)\) plane
-into regions of homogeneous colours and SFR; a synthetic galaxy adopts the
-measured fluxes and SFR of one catalogue neighbour drawn from its matching
+into regions of homogeneous colors and SFR; a synthetic galaxy adopts the
+measured fluxes and SFR of one catalog neighbor drawn from its matching
 leaves across trees. Because a forest's leaves are adaptively chosen bins,
-this samples the observed joint \(p(\hbox{colours},{\rm SFR}\mid m,R_e)\)
+this samples the observed joint \(p(\hbox{colors},{\rm SFR}\mid m,R_e)\)
 with no functional form; out-of-support queries land in the terminal
 leaves (nearest populated data, never an invented trend). The redshift
-dependence of colours enters implicitly through the empirical colour
+dependence of colors enters implicitly through the empirical color
 distributions at each magnitude.
 
 MER NISP fluxes are forced photometry at the VIS position, so faint rows
 carry unbiased but noisy measurements (negative fluxes are kept — cutting
-them would truncation-bias the faint colours). Colour-training rows do
+them would truncation-bias the faint colors). Color-training rows do
 require VIS 2FWHM S/N ≥ 5: the VIS flux sits in the ratio denominator, so
 below its own noise the measured ratios blow up non-Gaussianly and carry no
-colour information; fainter generated magnitudes terminal-pool at the
+color information; fainter generated magnitudes terminal-pool at the
 deepest rows above the floor. Measurement noise is removed by analytic
 one-component extreme deconvolution (Bovy, Hogg & Roweis 2011) within each
-drawn neighbourhood, on robust statistics (weighted-median location, 16–84
+drawn neighborhood, on robust statistics (weighted-median location, 16–84
 half-width observed spread, and a junk-tail-trimmed mean of the reported
 noise variances — a few percent of MER rows report errors hundreds of times
 the typical σ): the intrinsic variance is observed minus noise, and the
 drawn row's true ratio is sampled from its Gaussian posterior. Bright rows
-come back essentially raw; noise-dominated faint neighbourhoods collapse
-toward the local colour relation, which is all the data identify there.
+come back essentially raw; noise-dominated faint neighborhoods collapse
+toward the local color relation, which is all the data identify there.
 
 Rendering anchors the VIS 2FWHM aperture flux with one shared scalar as
 before, then multiplies the three NISP planes by scalars that realize the
 drawn flux ratios exactly. The drawn SFR steers only the TNG donor choice:
-a Gaussian kernel in log-SFR percentile rank (catalogue rank against the
+a Gaussian kernel in log-SFR percentile rank (catalog rank against the
 atlas rank, zero-SFR donors sharing one censored bottom rank), widened
 until at least 64 donors contribute effectively. Strong-lens systems keep
 their redshift-driven geometry and achromatic Tolman dimming, but their
-deflector and source colours come from the same empirical model,
+deflector and source colors come from the same empirical model,
 conditioned on quenched and star-forming rows respectively.
 
 The forest is grown by scikit-learn at fit time only and exported as plain
@@ -228,21 +228,21 @@ arrays into the fingerprinted artifact; generation traverses it in NumPy.
 Version 15 contains the continuous three-slope bright bridge/main/flat
 brightness law, whose flat level is re-derived from the observed Q1 count
 peak, the single straight, no-tail circularized-Sérsic-radius law, the
-magnitude-conditioned MER aperture-FWHM distribution, and the colour+SFR
+magnitude-conditioned MER aperture-FWHM distribution, and the color+SFR
 forest above. It is the only supported population artifact contract; older
 versions must be refitted before use. The fitting step reads no TNG image; TNG
 is used only after activation as an SFR-rank-matched morphology donor. This deliberately modest
 model aims for plausible source counts and sizes rather than an exact
-catalogue replica.
+catalog replica.
 
 ## What is fitted versus imposed
 
 The main Q1 brightness coefficients, three bright-bridge slopes, Q1
 differential-density peak, straight radius intercept and slope, radius
-scatter, and the entire conditional colour+SFR joint (resampled catalogue
+scatter, and the entire conditional color+SFR joint (resampled catalog
 rows) are data-derived. The fixed VIS joins 16.4, 19.0, and 20.9, finite
 14--29 magnitude range, policy of holding the count density flat at the
 observed peak, radius bounds, homogeneous positions, Poisson scene counts,
-the Gaussian measurement model behind the colour deconvolution, and the
+the Gaussian measurement model behind the color deconvolution, and the
 SFR-rank kernel for TNG donor assignment are imposed choices. No COSMOS or
 TNG distribution is fitted.

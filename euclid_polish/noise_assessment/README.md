@@ -29,7 +29,7 @@ python scripts/measure_archive_noise.py status
 44-position manifest, four-band parent manifest, and saved example provenance.
 The original VIS cutouts and four example NPZs must be available for the initial
 snapshot. `init` freezes the reference WCS and copies the four example arrays into
-the output directory, so later measurement stages no longer depend on their
+the output directory, so later measurement stages do not depend on their
 original workspace paths. The defaults match this checkout.
 
 `manifest.json` freezes the sampling and archive identities; `exposures.json`
@@ -51,7 +51,7 @@ excluded from the validation summary unless it is one of the selected positions.
 ## Numerical definitions
 
 - Official MER RMS is **total** uncertainty including source photon noise. The
-  legacy statistic is the existing masked, plane-subtracted MAD; its implementation
+  other statistic is the masked, plane-subtracted MAD of the repository; its implementation
   is called directly. Their ratio compares different estimands.
 - Native product units remain in the arrays. A separate photometric comparison
   scale uses the canonical repository zeropoint conversion. RMS gets the same
@@ -118,7 +118,7 @@ NIR background FITS headers can retain earlier astrometry than their associated
 science frames. The Q1 product definition explicitly describes matching native,
 unresampled detector arrays. Background subtraction therefore uses matching
 `DET_ID`, dimensions, and native pixel indices; the sky-WCS discrepancy is recorded.
-Resampling the old background WCS onto the new science WCS would move the model
+Resampling the earlier background WCS onto the science WCS would move the model
 to the wrong detector pixels. VIS auxiliary WCS discrepancies are rejected.
 
 The VIS PSF file contains 9×9 snapshots of 21×21 pixels but no snapshot coordinates.

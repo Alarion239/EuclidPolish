@@ -23,7 +23,7 @@ from astropy.io import fits
 import euclid_polish as ep
 from euclid_polish.cli import app
 from euclid_polish.training.recipe import TrainingRecipe
-from euclid_polish.training.settings import Facts
+from euclid_polish.training.settings import FACTS, Facts
 from scripts import train_ensemble
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -166,6 +166,21 @@ def test_settings_table_matches_the_recipe() -> None:
     actual = {name: (group, getattr(getattr(recipe, group), name))
               for group, settings in recipe.to_dict().items() for name in settings}
     assert documented == actual
+
+
+def test_settings_table_says_what_none_stands_for() -> None:
+    cells = dict(re.findall(r"^\| `(\w+)` \| \w+ \| `None` \(([^)]*)\)", page("docs/training.md"), re.M))
+    numbers = {name: [float(number) for number in re.findall(r"\d+(?:\.\d+)?", cell)]
+               for name, cell in cells.items()}
+    for name, facts in FACTS.items():
+        match facts.stands_for:
+            case int() | float() as value:
+                assert numbers[name] == [value], name
+            case (int() | float(), *_) as values:
+                assert numbers[name] == list(values), name
+            case ((_, *_), *_) as windows:
+                assert numbers[name] == [min(low for _, low, _, _ in windows),
+                                         max(high for _, _, high, _ in windows)], name
 
 
 def test_contributing_names_the_facts_of_a_training_setting() -> None:
