@@ -252,6 +252,8 @@ Names that are gone or have moved. Modules are named without `euclid_polish.`:
 - Console: lineage, training curves and status list every registered network. A damaged manifest or source of real
   tiles is reported instead of looking empty.
 - Console: flags in an address accept `1`, `true`, `yes` and `on` everywhere.
+- The switches in the environment for the TNG atlas and for the PSF fallback accept the same words.
+- The console starts with a damaged log of the cluster jobs and gives the reason when the log is read.
 - A JSON file that should hold an object and holds something else counts as missing, like a damaged one.
 - The interactive menu takes its folders from `Config`, and so from `EUCLID_POLISH_DATA_DIR`.
 - Comments in the public modules state present reasons; their history moved to `docs/decisions/`.
