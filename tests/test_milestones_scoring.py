@@ -1,4 +1,4 @@
-"""Measuring a long run's milestones (helpers/milestones.py): specs, the
+"""Measuring a long run's milestones (eval/stored_models/milestones.py): specs, the
 pulled steps, a milestone materialized as an ensemble dir of its own (its
 checkpoint, the member's metadata, the training log cut at its step), the
 milestone score store, the JWST runner and the processor's notion of done."""
@@ -6,20 +6,32 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import tensorflow as tf
 
 from euclid_polish.eval import jwst_tiles
-from euclid_polish.web.helpers import milestones
-from euclid_polish.web.helpers import universal_models as um
+from euclid_polish.eval.stored_models import (
+    checkpoints,
+    milestone_scores,
+    milestones,
+    model_list,
+    model_specs,
+    prediction,
+    score_store,
+    scoring,
+)
+from euclid_polish.io import fasrc_cache
+from scripts import process_milestones as pm
 
 
 @pytest.fixture()
 def root(tmp_path, monkeypatch):
     monkeypatch.setattr(milestones, "local_root", lambda: tmp_path / "milestones")
-    monkeypatch.setattr(milestones, "scores_dir", lambda: tmp_path / "scores" / "milestones")
+    monkeypatch.setattr(milestone_scores, "scores_dir", lambda: tmp_path / "scores" / "milestones")
     return tmp_path / "milestones"
 
 
@@ -60,12 +72,36 @@ def test_a_milestone_materializes_as_an_ensemble_dir_of_its_own(root):
         milestones.materialize(member, 999)
 
 
+def test_loading_a_milestone_again_writes_nothing(root):
+    """A materialized milestone is only read: no file is replaced while what it was made from stands."""
+    _milestone(root, "member_257", 200000, 2.0)
+    (root / "member_257" / "origin.json").write_text("{}")
+    log = root / "member_257" / "training_log.csv"
+    log.write_text("step,duration_s\n100000,80\n300000,80\n")
+    folder = os.path.join(milestones.materialize("member_257", 200000), "member_257")
+
+    def state():
+        return {entry.name: (entry.stat().st_mtime_ns, entry.stat().st_ino) for entry in os.scandir(folder)}
+
+    before = state()
+    assert {"checkpoint", "origin.json", "training_log.csv"} < set(before)
+    milestones.materialize("member_257", 200000)
+    assert state() == before
+
+    log.write_text("step,duration_s\n100000,80\n200000,90\n")          # a longer log was pulled
+    milestones.materialize("member_257", 200000)
+    changed = {name for name, value in state().items() if value != before[name]}
+    assert changed == {"training_log.csv"}
+    with open(os.path.join(folder, "training_log.csv")) as handle:
+        assert [row["step"] for row in csv.DictReader(handle)] == ["100000", "200000"]
+
+
 def test_a_score_goes_to_the_milestone_store_not_the_universal_one(root, monkeypatch, tmp_path):
     member = "member_257"
     _milestone(root, member, 200000, 2.0)
     identity = {"indices": [1, 2], "records_fp": "fp", "target_psf_fwhm_arcsec": 0.066}
-    monkeypatch.setattr(milestones.ev, "_sky_records_local_dir", lambda: str(tmp_path))
-    monkeypatch.setattr(milestones.ev, "universal_score_identity", lambda: identity)
+    monkeypatch.setattr(fasrc_cache, "records_local_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(score_store, "score_identity", lambda: identity)
     seen = {}
 
     def fake_score(cap, name, d, ident, records_dir, *, done, total, ensemble_dir=None):
@@ -73,18 +109,18 @@ def test_a_score_goes_to_the_milestone_store_not_the_universal_one(root, monkeyp
         return ({"mean": 60.1, "integrated": [55.0, 64.0, 61.0, 60.4]}, np.zeros((2, 21, 4)), [1, 2],
                 {"available": True})
 
-    monkeypatch.setattr(um, "_score_model", fake_score)
-    entry = milestones.score(None, member, 200000)
+    monkeypatch.setattr(scoring, "score_model", fake_score)
+    entry = milestone_scores.score_milestone(None, member, 200000)
     assert entry["step"] == 200000 and entry["mean"] == 60.1
     assert seen["name"] == member and seen["d"].startswith(seen["ensemble_dir"])
     store = tmp_path / "scores" / "milestones"
-    assert milestones.read_scores(member)["steps"]["200000"]["mean"] == 60.1
+    assert milestone_scores.read_scores(member)["steps"]["200000"]["mean"] == 60.1
     assert (store / f"{member}@200000.npz").is_file() and (store / f"{member}@200000.spectra.json").is_file()
     # another identity starts the store afresh
-    monkeypatch.setattr(milestones.ev, "universal_score_identity", lambda: {**identity, "records_fp": "new"})
+    monkeypatch.setattr(score_store, "score_identity", lambda: {**identity, "records_fp": "new"})
     _milestone(root, member, 500000, 5.0)
-    milestones.score(None, member, 500000)
-    assert list(milestones.read_scores(member)["steps"]) == ["500000"]
+    milestone_scores.score_milestone(None, member, 500000)
+    assert list(milestone_scores.read_scores(member)["steps"]) == ["500000"]
 
 
 def test_the_jwst_runner_runs_a_milestone(monkeypatch):
@@ -99,12 +135,10 @@ def test_the_jwst_runner_runs_a_milestone(monkeypatch):
 
 
 def test_the_processor_counts_a_milestone_done_once_scored_and_measured_in_every_band(root, tmp_path, monkeypatch):
-    from scripts import process_milestones as pm
-
     member = "member_257"
     res = tmp_path / "res"
     res.mkdir()
-    monkeypatch.setattr(milestones, "read_scores", lambda m: {"steps": {"200000": {}, "500000": {}}})
+    monkeypatch.setattr(pm.milestones, "read_scores", lambda m: {"steps": {"200000": {}, "500000": {}}})
     for band in pm.BANDS:
         models = {"lr": {}, "milestone:member_257@200000": {}, "milestone:member_999@500000": {}}
         if band != "VIS":
@@ -114,38 +148,33 @@ def test_the_processor_counts_a_milestone_done_once_scored_and_measured_in_every
 
 
 def test_a_milestone_is_a_catalogue_spec_of_its_own(root):
-    from euclid_polish.web.helpers import model_catalog as mc
-
-    assert mc.canonical_spec("milestone:257@2000000") == "milestone:member_257@2000000"
-    assert mc.canonical_spec(" milestone:member_257@0200000 ") == "milestone:member_257@200000"
+    assert model_specs.canonical_spec("milestone:257@2000000") == "milestone:member_257@2000000"
+    assert model_specs.canonical_spec(" milestone:member_257@0200000 ") == "milestone:member_257@200000"
     for bad in ("milestone:member_257", "milestone:x@1", "milestone:257@"):
         with pytest.raises(ValueError, match="milestone"):
-            mc.canonical_spec(bad)
+            model_specs.canonical_spec(bad)
     spec = "milestone:member_257@200000"
-    assert mc.spec_kind(spec) == "milestone" and mc.spec_slug(spec) == "milestone-member_257-200000"
-    assert mc.spec_member_label(spec) == "257@200000" and mc.is_milestone_label("257@200000")
-    assert not mc.is_milestone_label("257·psnr")
-    assert mc.spec_label(spec) == "Milestone 257 @ 0.2M"
-    assert mc.spec_label("milestone:member_257@15000000") == "Milestone 257 @ 15M"
+    assert model_specs.spec_kind(spec) == "milestone" and model_specs.spec_slug(spec) == "milestone-member_257-200000"
+    assert model_specs.spec_member_label(spec) == "257@200000" and model_specs.is_milestone_label("257@200000")
+    assert not model_specs.is_milestone_label("257·psnr")
+    assert model_specs.spec_label(spec) == "Milestone 257 @ 0.2M"
+    assert model_specs.spec_label("milestone:member_257@15000000") == "Milestone 257 @ 15M"
 
-    assert mc._milestone_specs() == []
+    assert model_list._milestone_specs() == []
     for step in (2000000, 200000):
         _milestone(root, "member_257", step, step / 1e6)
     (root / "member_257" / "origin.json").write_text(json.dumps({"target_steps": 15000000, "num_res_blocks": 16}))
-    specs = mc._milestone_specs()
+    specs = model_list._milestone_specs()
     assert [s.spec for s in specs] == ["milestone:member_257@200000", "milestone:member_257@2000000"]
     first = specs[0]
     assert first.kind == "milestone" and first.available and first.reads == ("257@200000",)
     assert first.fingerprint and first.fingerprint != specs[1].fingerprint
     assert first.details == {"milestone": True, "member": "member_257", "step": 200000,
                              "target_steps": 15000000, "num_res_blocks": 16}
-    assert mc.is_single_model(first)
-    assert mc.member_fingerprints(["257@200000"])["257@200000"].startswith("ckpt-200000:")
+    assert checkpoints.member_fingerprints(["257@200000"])["257@200000"].startswith("ckpt-200000:")
 
 
 def test_the_runner_runs_a_milestone_from_its_own_ensemble_dir(root):
-    from euclid_polish.web.helpers import model_catalog as mc
-
     _milestone(root, "member_257", 200000, 2.0)
     built = []
 
@@ -156,7 +185,7 @@ def test_the_runner_runs_a_milestone_from_its_own_ensemble_dir(root):
         def member_arrays(self, lr):
             return np.stack([np.full((8, 8, 4), 7.0, np.float32)])
 
-    runner = mc.EnsembleMemberRunner(factory=Fake, labels=["257@200000"])
+    runner = prediction.CheckpointRunner(factory=Fake, labels=["257@200000"])
     out = runner.predict(np.ones((4, 4, 4), np.float32), "257@200000")
     runner.predict(np.ones((4, 4, 4), np.float32), "257@200000")
     assert out.shape == (8, 8, 4) and float(out[0, 0, 0]) == 7.0
@@ -167,10 +196,6 @@ def test_the_runner_runs_a_milestone_from_its_own_ensemble_dir(root):
 
 
 def test_the_processor_compares_every_measured_milestone_on_the_poster(monkeypatch):
-    from types import SimpleNamespace
-
-    from scripts import process_milestones as pm
-
     monkeypatch.setattr(pm, "done_steps", lambda member, res_dir: {2000000, 200000})
     monkeypatch.setattr(pm.real_tiles, "list_entries",
                         lambda source: [SimpleNamespace(source=source, id="target_181255")])
@@ -191,8 +216,8 @@ def test_the_console_payload_joins_scores_and_jwst_scans(tmp_path, monkeypatch):
     scores, res = tmp_path / "scores", tmp_path / "res"
     scores.mkdir()
     res.mkdir()
-    monkeypatch.setattr(milestones, "scores_dir", lambda: scores)
-    monkeypatch.setattr(milestones, "resolution_dir", lambda: res)
+    monkeypatch.setattr(milestone_scores, "scores_dir", lambda: scores)
+    monkeypatch.setattr(milestone_scores, "resolution_dir", lambda: res)
     (scores / "member_257.json").write_text(json.dumps({"identity": {}, "steps": {
         "8000000": {"mean": 62.5, "integrated": [56.7, 66.6, 63.7, 62.9], "scored_hours": 37.3,
                     "learned_knees": [0.06, 0.01, 0.02, 0.02], "scored_at": "2026-10-27T10:00:00+00:00"},
@@ -204,7 +229,7 @@ def test_the_console_payload_joins_scores_and_jwst_scans(tmp_path, monkeypatch):
                    "production": {"knee_scan": scan}, "universal:member_218": {"knee_scan": scan},
                    "universal:member_258": {"knee_scan": scan}}}))
     (scores / "member_249.json").write_text(json.dumps({"identity": {}, "steps": {"200000": {"mean": 60.0}}}))
-    out = milestones.report_payload()
+    out = milestone_scores.report_payload()
     (m,) = out["members"]
     assert m["member"] == "member_257" and [r["step"] for r in m["steps"]] == [200000, 8000000]
     assert m["steps"][1]["spec"] == "milestone:member_257@8000000" and m["steps"][1]["hours"] == 37.3

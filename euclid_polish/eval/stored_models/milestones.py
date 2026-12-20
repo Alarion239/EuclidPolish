@@ -9,6 +9,7 @@ beside the member's ``origin.json``, ``provenance.json`` and ``training_log.csv`
 from __future__ import annotations
 
 import csv
+import io
 import os
 import re
 import shutil
@@ -18,6 +19,7 @@ import tensorflow as tf
 
 from euclid_polish.config import Config
 from euclid_polish.ensemble import EnsembleModel
+from euclid_polish.io import atomic
 from euclid_polish.training.trainer import TRAINING_LOG_FILENAME
 
 _SPEC = re.compile(r"^milestone:(member_\d+)@(\d+)$")
@@ -74,20 +76,30 @@ def local_steps(member: str) -> list[int]:
     return sorted(steps)
 
 
-def _log_until(src: Path, dst: Path, step: int) -> None:
-    """``training_log.csv`` rows up to ``step`` (the milestone's own hours and
-    steps for its score)."""
-    if not src.is_file():
+def _keep(path: Path, content: bytes) -> None:
+    """Give ``path`` this content; a file that has it already is not touched."""
+    if path.is_file() and path.read_bytes() == content:
         return
-    with open(src, newline="", encoding="utf-8") as fh:
+    with atomic.temporary_sibling(path) as temporary:
+        temporary.write_bytes(content)
+        os.replace(temporary, path)
+
+
+def _log_until(log: Path, step: int) -> bytes | None:
+    """The rows of a ``training_log.csv`` up to ``step`` (the milestone's own hours and
+    steps for its score); ``None`` without a log or rows."""
+    if not log.is_file():
+        return None
+    with open(log, newline="", encoding="utf-8") as fh:
         rows = list(csv.DictReader(fh))
     if not rows:
-        return
+        return None
     kept = [r for r in rows if r.get("step") and int(float(r["step"])) <= step]
-    with open(dst, "w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
-        writer.writeheader()
-        writer.writerows(kept)
+    text = io.StringIO(newline="")
+    writer = csv.DictWriter(text, fieldnames=list(rows[0].keys()))
+    writer.writeheader()
+    writer.writerows(kept)
+    return text.getvalue().encode("utf-8")
 
 
 def materialize(member: str, step: int) -> str:
@@ -95,7 +107,8 @@ def materialize(member: str, step: int) -> str:
     ``<root>/<member>/ensembles/<step dir>/<member>/`` with the member's
     metadata, the milestone's checkpoint (hard links, else copies), a
     ``checkpoint`` index naming it and the training log cut at ``step``;
-    returns the ensemble dir (its parent). Idempotent."""
+    returns the ensemble dir (its parent). A folder that is up to date is
+    only read."""
     root = member_root(member)
     src = root / "milestones" / step_dirname(step)
     latest = tf.train.latest_checkpoint(str(src))
@@ -115,10 +128,12 @@ def materialize(member: str, step: int) -> str:
                     shutil.copy2(path, target)
     for name in METADATA:
         if (root / name).is_file():
-            shutil.copy2(root / name, dst / name)
-    _log_until(root / TRAINING_LOG_FILENAME, dst / TRAINING_LOG_FILENAME, int(step))
-    (dst / "checkpoint").write_text(f'model_checkpoint_path: "{prefix}"\n'
-                                    f'all_model_checkpoint_paths: "{prefix}"\n', encoding="utf-8")
+            _keep(dst / name, (root / name).read_bytes())
+    log = _log_until(root / TRAINING_LOG_FILENAME, int(step))
+    if log is not None:
+        _keep(dst / TRAINING_LOG_FILENAME, log)
+    _keep(dst / "checkpoint", (f'model_checkpoint_path: "{prefix}"\n'
+                               f'all_model_checkpoint_paths: "{prefix}"\n').encode())
     return str(ensemble)
 
 
