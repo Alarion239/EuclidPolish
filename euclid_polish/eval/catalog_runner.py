@@ -32,6 +32,7 @@ from euclid_polish.ensemble import default_ensemble_dir, member_fingerprint
 from euclid_polish.ensemble_registry import regime_labels
 from euclid_polish.eval import lens_catalog
 from euclid_polish.eval.combiner import COMBINER_MODELS, combiner_artifact_fingerprint
+from euclid_polish.eval.cutout_reconstruction import reconstruct_cutout_at
 from euclid_polish.eval.ensemble_infer import (
     UNIVERSAL_PRODUCTION_KIND,
     load_eval_ensemble,
@@ -40,7 +41,6 @@ from euclid_polish.eval.ensemble_infer import (
 )
 from euclid_polish.eval.eval_catalog import read_eval_catalog
 from euclid_polish.eval.progress import tqdm_progress
-from euclid_polish.web.helpers.jobs_impl import reconstruct_cutout_at
 
 # Per-object metric keys (from reconstruct_cutout_at) + the manifest columns.
 _METRIC_KEYS = ("lr_total_e", "sr_total_e", "flux_ratio_sr_over_lr")
