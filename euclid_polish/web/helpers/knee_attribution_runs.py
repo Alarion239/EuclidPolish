@@ -31,14 +31,15 @@ from PIL import Image
 
 from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel
 from euclid_polish.eval import knee_attribution as ka
 from euclid_polish.eval.real_tiles import listing
 from euclid_polish.eval.stored_models import locations, milestones, model_list, model_specs, score_store
+from euclid_polish.eval.stored_models.networks import load_network
 from euclid_polish.image.collection import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io.fasrc_cache import records_local_dir
+from euclid_polish.model import Model
 from euclid_polish.observability.cancel import JobCancelled
 from euclid_polish.training.inference import infer_checkpoint_asinh_knees
 from euclid_polish.training.target_blur import blur_target_array
@@ -170,21 +171,13 @@ def candidate_models() -> list[dict[str, Any]]:
     return out
 
 
-def _load(spec: str):
-    """``(KneeNet, member Model)`` of one spec (the ensemble-only rule: a
-    member loads as an ensemble of one)."""
+def _load(spec: str) -> tuple[ka.KneeNet, Model]:
+    """The network of one spec, and as a function of its knees."""
     item = model_list.resolve_spec(spec)
     if item.kind not in _KINDS or len(item.reads) != 1:
         raise ValueError(f"{spec}: not a single multi-knee model")
-    if item.kind == "milestone":                            # its own ensemble dir of one
-        member_name, step = model_specs.milestone_of(item.reads[0])
-        model = EnsembleModel(milestones.materialize(member_name, step), labels=[member_name],
-                              include_universal=True, starless=False)
-    else:
-        model = EnsembleModel(locations.ensemble_dir(), labels=[item.reads[0]],
-                              include_universal=True, starless=False)
-    member = model.members[0]
-    return ka.KneeNet.from_member(member), member
+    model = load_network(item.reads[0]).model
+    return ka.KneeNet.from_member(model), model
 
 
 # --------------------------------------------------------------------------- #

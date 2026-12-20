@@ -28,7 +28,6 @@ import tensorflow as tf
 from astropy.table import Table
 
 from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel
 from euclid_polish.ensemble_registry import member_fingerprint
 from euclid_polish.eval.jwst_tiles import euclid_input
 from euclid_polish.eval.real_tiles import listing
@@ -40,6 +39,7 @@ from euclid_polish.eval.stored_models import (
     score_store,
     scoring,
 )
+from euclid_polish.eval.stored_models.networks import StoredNetwork, load_network
 from euclid_polish.image import Image
 from euclid_polish.io import atomic, fasrc_cache
 from euclid_polish.io.npz import write_npz
@@ -98,11 +98,12 @@ def resolve(spec: str) -> ModelInfo:
     ``milestone:``); :class:`ValueError` for an unavailable one."""
     canonical = model_specs.canonical_spec(spec)
     slug = model_specs.spec_slug(canonical)
-    if canonical.startswith("milestone:"):
-        member, step = milestones.parse_spec(canonical)
+    if model_specs.spec_kind(canonical) == "milestone":
+        member, step = model_specs.parse_milestone_spec(canonical)
         member_dir = os.path.join(milestones.materialize(member, step), member)
         return ModelInfo(canonical, slug, f"{member.removeprefix('member_')}@{step_text(step)}",
-                         "milestone", member, member, step, member_dir, _fingerprint(canonical, member_dir))
+                         "milestone", model_specs.milestone_label(member, step), member, step, member_dir,
+                         _fingerprint(canonical, member_dir))
     item = model_list.resolve_spec(canonical)
     if not item.available:
         raise ValueError(f"{canonical}: not available ({item.reason})")
@@ -122,31 +123,25 @@ class ModelRunner:
 
     def __init__(self) -> None:
         self._info: ModelInfo | None = None
-        self._model: EnsembleModel | None = None
+        self._network: StoredNetwork | None = None
 
-    def model(self, info: ModelInfo) -> EnsembleModel:
-        if self._model is not None and self._info == info:
-            return self._model
+    def network(self, info: ModelInfo) -> StoredNetwork:
+        if self._network is not None and self._info == info:
+            return self._network
         self.release()
-        if info.step is not None:
-            model = milestones.load(info.member, info.step)
-        else:
-            model = EnsembleModel(locations.ensemble_dir(), labels=[info.label],
-                                  include_universal=True, starless=False)
-        self._model, self._info = model, info
-        return model
+        self._network, self._info = load_network(info.label), info
+        return self._network
 
     def release(self) -> None:
-        if self._model is not None:
-            self._model, self._info = None, None
+        if self._network is not None:
+            self._network, self._info = None, None
             tf.keras.backend.clear_session()
             gc.collect()
 
     def sr(self, info: ModelInfo, lr: np.ndarray) -> np.ndarray:
         """The model's SR of ``lr`` (electrons, ``(2h, 2w, 4)``), as every
         console path computes it."""
-        stack = self.model(info).member_arrays(np.ascontiguousarray(lr, np.float32))
-        return np.asarray(stack[0], np.float32)
+        return self.network(info).super_resolve(lr)
 
 
 # --------------------------------------------------------------------------- #

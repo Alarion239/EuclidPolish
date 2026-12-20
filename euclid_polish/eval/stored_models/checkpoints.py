@@ -6,8 +6,6 @@ import hashlib
 import os
 from collections.abc import Iterable
 
-import numpy as np
-
 from euclid_polish import ensemble_registry
 from euclid_polish.ensemble_registry import member_fingerprint
 from euclid_polish.eval.stored_models import locations, milestones, model_details, model_specs
@@ -18,7 +16,7 @@ def active_member_labels() -> list[str]:
     return list(ensemble_registry.regime_labels(locations.ensemble_dir(), False))
 
 
-def universal_labels() -> list[str]:
+def registered_universal_labels() -> list[str]:
     """``NN·psnr`` labels of every REGISTERED universal model, in name order —
     on disk or not (one still being pulled lists as unavailable)."""
     return [model_specs.member_label(name)
@@ -39,35 +37,17 @@ def milestone_dir(label: str) -> str:
     return str(milestones.local_root() / member / "milestones" / milestones.step_dirname(step))
 
 
-def unrunnable_reason(label: str, fingerprint: str | None) -> str | None:
-    """Why a registered universal model cannot run now (``None`` when it can)."""
+def unrunnable_reason(folder: str, fingerprint: str | None) -> str | None:
+    """Why the registered universal model in ``folder`` cannot run now (``None`` when it can)."""
     if not fingerprint:
         return "universal model has no checkpoint (not pulled yet)"
-    origin = model_details.read_origin(os.path.join(locations.ensemble_dir(), model_specs.member_name(label)))
+    origin = model_details.read_origin(folder)
     if origin is None:
         # Without its recipe a multi-knee checkpoint would load single-knee.
         return "universal model has no origin.json yet (its knees are unknown)"
     if origin.get("starless"):
         return "universal model is starless (real tiles run STARFULL models only)"
     return None
-
-
-def runnable_universal_labels(labels: Iterable[str]) -> list[str]:
-    """``labels`` that are registered universal models able to run now (a
-    checkpoint and a STARFULL recipe on disk), in the order given."""
-    wanted = list(dict.fromkeys(labels))
-    registered = set(universal_labels()) if wanted else set()
-    candidates = [label for label in wanted if label in registered]
-    fps = member_fingerprints(candidates)
-    return [label for label in candidates if unrunnable_reason(label, fps.get(label)) is None]
-
-
-def array_sha(array: np.ndarray) -> str:
-    """Content hash of an LR input (float32, C order) — keys cached outputs."""
-    data = np.ascontiguousarray(np.asarray(array, np.float32))
-    digest = hashlib.sha256(str(data.shape).encode("utf-8"))
-    digest.update(data.tobytes())
-    return digest.hexdigest()[:16]
 
 
 def _hash(*parts: str) -> str:

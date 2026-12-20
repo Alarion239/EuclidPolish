@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 
 from euclid_polish.io import tolerant
-from euclid_polish.training.trainer import TRAINING_LOG_FILENAME
+from euclid_polish.observability.training_log import TrainingLog
 
 _TRAIN_TIME_LOCK = threading.Lock()
 _TRAIN_TIME_CACHE: dict[tuple[str, int, int], dict] = {}
@@ -66,11 +66,11 @@ def _read_log_text(path: str) -> str | None:
     if path.endswith(".zip") and os.path.isfile(path):
         try:
             with zipfile.ZipFile(path) as zf:
-                return zf.read(TRAINING_LOG_FILENAME).decode("utf-8", errors="replace")
+                return zf.read(TrainingLog.FILENAME).decode("utf-8", errors="replace")
         except (OSError, KeyError, zipfile.BadZipFile):
             return None
     try:
-        with open(os.path.join(path, TRAINING_LOG_FILENAME), encoding="utf-8",
+        with open(os.path.join(path, TrainingLog.FILENAME), encoding="utf-8",
                   errors="replace") as handle:
             return handle.read()
     except OSError:
@@ -90,7 +90,7 @@ def train_time(path: str) -> dict:
     ``rows`` = non-baseline rows, ``rollback_rows`` = rows re-training a step
     already logged, ``first_wall``/``last_wall`` = ISO UTC of the
     ``wall_time`` span. Cached per file state (size + mtime)."""
-    log = path if path.endswith(".zip") else os.path.join(path, TRAINING_LOG_FILENAME)
+    log = path if path.endswith(".zip") else os.path.join(path, TrainingLog.FILENAME)
     try:
         st = os.stat(log)
     except OSError:

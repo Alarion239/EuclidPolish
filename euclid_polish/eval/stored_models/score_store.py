@@ -16,7 +16,6 @@ from euclid_polish.config import Config
 from euclid_polish.eval.knee_psnr import KNEE_GRID_E
 from euclid_polish.eval.model_spectra import SCHEMA as MODEL_SPECTRA_SCHEMA
 from euclid_polish.eval.stored_models import locations
-from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.io import fasrc_cache, tolerant
 from euclid_polish.training.target_blur import validate_target_fwhm_arcsec
 
@@ -56,7 +55,7 @@ def test_records_fingerprint(records_dir: str) -> str | None:
     parts = []
     for kind in ("dirty", "hr"):
         try:
-            info = os.stat(tfrecord_path(records_dir, f"{kind}_test"))
+            info = os.stat(os.path.join(records_dir, f"{kind}_test.tfrecord"))
         except OSError:
             return None
         parts.append(f"{kind}:{info.st_size}:{info.st_mtime_ns}")

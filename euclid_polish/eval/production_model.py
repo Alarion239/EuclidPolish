@@ -7,9 +7,9 @@ from collections.abc import Callable, Iterable
 import numpy as np
 
 from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel
 from euclid_polish.ensemble_registry import default_ensemble_dir, production_name, registry_path
 from euclid_polish.eval.model_identity import ModelIdentity, describe_model, network_identity
+from euclid_polish.eval.stored_models.networks import StoredNetwork, load_network
 from euclid_polish.image import Image, Role
 
 
@@ -18,20 +18,24 @@ class ProductionModel:
 
     Parameters
     ----------
-    networks : EnsembleModel
-        The loaded network.
+    network : StoredNetwork
     identity : ModelIdentity
-        Which network it is.
+        The network in the form of the saved records.
     """
 
-    def __init__(self, networks: EnsembleModel, identity: ModelIdentity) -> None:
-        self._networks = networks
+    def __init__(self, network: StoredNetwork, identity: ModelIdentity) -> None:
+        self._network = network
         self.identity = identity
 
     @property
     def label(self) -> str:
         """str : The model in words, for logs and FITS headers."""
         return f"{describe_model(self.identity)} (production)"
+
+    @property
+    def folder(self) -> str:
+        """str : Folder of the checkpoint."""
+        return self._network.folder
 
     def super_resolve(self, lr: np.ndarray) -> np.ndarray:
         """Super-resolve one cube.
@@ -46,18 +50,27 @@ class ProductionModel:
         ndarray of float32, shape (2 H, 2 W, C)
             Electrons.
         """
-        return np.asarray(self._networks.member_arrays(np.asarray(lr, dtype=np.float32))[0], dtype=np.float32)
+        return self._network.super_resolve(lr)
 
     def upsample_batch(self, lr_images: Iterable[Image], *,
                        on_progress: Callable[[int, int, str], None] | None = None,
                        log: Callable[[str], None] | None = None) -> list[Image]:
-        """The SR of every image, in order."""
+        """The SR of every image, in order.
+
+        Raises
+        ------
+        ValueError
+            If the network returns another number of bands than an image has.
+        """
         images = list(lr_images)
         out: list[Image] = []
         for i, lr in enumerate(images):
             sr = self.super_resolve(lr.data)
-            bands = lr.band_names if sr.ndim == 3 and sr.shape[-1] == len(lr.band_names) else ("VIS",)
-            out.append(Image(data=sr, pixel_scale_arcsec=Config.DEFAULT_PIXEL_SCALE, band_names=bands,
+            n_bands = sr.shape[-1] if sr.ndim == 3 else 1
+            if n_bands != len(lr.band_names):
+                raise ValueError(f"{self.label} returned {n_bands} band(s) for an image of "
+                                 f"{len(lr.band_names)} ({', '.join(lr.band_names)})")
+            out.append(Image(data=sr, pixel_scale_arcsec=Config.DEFAULT_PIXEL_SCALE, band_names=lr.band_names,
                              is_clean=True, role=Role.SR, index=lr.index, subset=lr.subset))
             if on_progress is not None:
                 on_progress(i + 1, len(images), f"field {lr.index}")
@@ -90,11 +103,10 @@ def load_production_model(base_dir: str | None = None, num_res_blocks: int | Non
         raise RuntimeError(f"the registry {registry_path(base)} names no production model: "
                            "choose one in Models › Universal")
     try:
-        networks = EnsembleModel(base, labels=[name], starless=False, include_universal=True,
-                                 num_res_blocks=num_res_blocks or Config.DEFAULT_NUM_RES_BLOCKS)
+        network = load_network(name, base_dir=base, num_res_blocks=num_res_blocks)
     except ValueError as exc:
         raise RuntimeError(f"the production model {os.path.join(base, name)} does not load: {exc}") from exc
-    model = ProductionModel(networks, network_identity(name, base))
+    model = ProductionModel(network, network_identity(name, base))
     if log is not None:
         log(f"using {model.label}")
     return model

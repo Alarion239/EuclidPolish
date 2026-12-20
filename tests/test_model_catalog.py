@@ -31,7 +31,7 @@ def models(tmp_path, monkeypatch):
     universal: list[str] = []
     monkeypatch.setattr(locations, "ensemble_dir", lambda: str(tmp_path / "ensemble"))
     monkeypatch.setattr(checkpoints, "active_member_labels", lambda: list(LABELS))
-    monkeypatch.setattr(checkpoints, "universal_labels", lambda: list(universal))
+    monkeypatch.setattr(checkpoints, "registered_universal_labels", lambda: list(universal))
     monkeypatch.setattr(checkpoints, "member_fingerprints",
                         lambda labels: {label: fingerprints.get(label) for label in labels})
     return {"fingerprints": fingerprints, "universal": universal,
@@ -163,43 +163,6 @@ def test_delete_outputs_matches_spec_slugs_exactly(tmp_path, monkeypatch):
     removed = output_store.delete_outputs("nexus", "f200w-0001", specs=["gate:v1.2"])
     assert sorted(p.rsplit("/", 1)[1] for p in removed) == ["gate-v1.2.fits", "gate-v1.2.json"]
     assert set(output_store.list_outputs("nexus", "f200w-0001")) == {"mean"}
-
-
-class _LabelEnsemble:
-    """Fake ``EnsembleModel``: restores exactly ``labels=`` (every active
-    member without it); member ``k·psnr`` predicts ``k·lr``."""
-
-    active: list[str] = []
-    built: list[dict] = []
-
-    def __init__(self, base_dir, **kwargs):
-        type(self).built.append(kwargs)
-        self.member_labels = list(kwargs.get("labels") or type(self).active)
-
-    def member_arrays(self, lr, indices):
-        return np.stack([lr * float(self.member_labels[i].split("·")[0]) for i in indices])
-
-
-def test_member_runner_restores_only_the_members_it_needs(monkeypatch):
-    """The runner restores exactly the requested members (``labels=``), not a
-    registry prefix: a job that asks for members 2 and 4 loads 2 checkpoints."""
-    active = ["1·psnr", "2·psnr", "3·psnr", "4·psnr"]
-    monkeypatch.setattr(checkpoints, "active_member_labels", lambda: list(active))
-    monkeypatch.setattr(checkpoints, "universal_labels", lambda: [])
-    monkeypatch.setattr(_LabelEnsemble, "active", active)
-    monkeypatch.setattr(_LabelEnsemble, "built", [])
-    runner = prediction.CheckpointRunner("/nowhere", factory=_LabelEnsemble,
-                                     labels=["4·psnr", "2·psnr", "9·psnr"])
-    out = runner.predict(np.ones((2, 2, 4), np.float32), "4·psnr")
-    np.testing.assert_allclose(out, 4.0)
-    # the unknown 9·psnr is left out of the restore, and reported at predict
-    assert _LabelEnsemble.built == [{"starless": False, "labels": ["4·psnr", "2·psnr"]}]
-    with pytest.raises(KeyError):
-        runner.predict(np.ones((2, 2, 4), np.float32), "9·psnr")      # not active at all
-    assert len(_LabelEnsemble.built) == 1                             # no rebuild for it
-    everything = prediction.CheckpointRunner("/nowhere", factory=_LabelEnsemble)
-    everything.predict(np.ones((2, 2, 4), np.float32), "4·psnr")
-    assert _LabelEnsemble.built[-1] == {"starless": False}
 
 
 # ---------------------------------------------------------------------------
@@ -391,58 +354,3 @@ def test_predict_a_universal_model(universe):
         model_list.resolve_spec("universal:999")
     with pytest.raises(ValueError, match="unavailable"):
         prediction.predict(model_list.resolve_spec("universal:212"), members)
-
-
-def test_member_runner_restores_universal_models_with_explicit_labels(universe, monkeypatch):
-    """A universal model loads through ``EnsembleModel(include_universal=True,
-    labels=…)``, active members without that flag, and one being pulled is
-    never restored."""
-    monkeypatch.setattr(_LabelEnsemble, "active", list(LABELS))
-    monkeypatch.setattr(_LabelEnsemble, "built", [])
-    lr = np.ones((2, 2, 4), np.float32)
-    runner = prediction.CheckpointRunner("/nowhere", factory=_LabelEnsemble,
-                                     labels=["2·psnr", UNIVERSAL, "212·psnr"])
-    np.testing.assert_allclose(runner.predict(lr, UNIVERSAL), 211.0)
-    assert _LabelEnsemble.built == [{"starless": False, "labels": ["2·psnr", UNIVERSAL],
-                                     "include_universal": True}]
-    with pytest.raises(KeyError, match="universal model"):
-        runner.predict(lr, "212·psnr")                                 # no checkpoint
-    assert len(_LabelEnsemble.built) == 1
-    # an active-only runner widens to a universal model on demand
-    widened = prediction.CheckpointRunner("/nowhere", factory=_LabelEnsemble, labels=["1·psnr"])
-    widened.predict(lr, "1·psnr")
-    assert _LabelEnsemble.built[-1] == {"starless": False, "labels": ["1·psnr"]}
-    np.testing.assert_allclose(widened.predict(lr, UNIVERSAL), 211.0)
-    assert _LabelEnsemble.built[-1] == {"starless": False, "labels": ["1·psnr", UNIVERSAL],
-                                        "include_universal": True}
-
-
-def test_member_runner_never_plans_a_label_twice(universe, monkeypatch):
-    """A planned universal model that is not runnable at the first build (its
-    checkpoint mid-pull) is left out; once it can run, the rebuild restores it
-    ONCE — never ``member_212 is listed twice`` for every later predict."""
-    monkeypatch.setattr(_LabelEnsemble, "active", list(LABELS))
-    monkeypatch.setattr(_LabelEnsemble, "built", [])
-    lr = np.ones((2, 2, 4), np.float32)
-    runner = prediction.CheckpointRunner("/nowhere", factory=_LabelEnsemble,
-                                     labels=["2·psnr", "212·psnr"])
-    np.testing.assert_allclose(runner.predict(lr, "2·psnr"), 2.0)
-    assert _LabelEnsemble.built == [{"starless": False, "labels": ["2·psnr"]}]
-    with pytest.raises(KeyError):
-        runner.predict(lr, "212·psnr")                                 # still being pulled
-    # the pull lands: a checkpoint and a STARFULL recipe
-    _write_member(universe["ensemble"] / "member_212", origin=LEARNED)
-    universe["fingerprints"]["212·psnr"] = "ckpt-212:10:100"
-    np.testing.assert_allclose(runner.predict(lr, "212·psnr"), 212.0)
-    np.testing.assert_allclose(runner.predict(lr, "2·psnr"), 2.0)
-    assert _LabelEnsemble.built[1:] == [{"starless": False, "labels": ["2·psnr", "212·psnr"],
-                                         "include_universal": True}]
-    assert runner._labels == ["2·psnr", "212·psnr"]
-
-
-def test_member_runner_restores_each_label_once(monkeypatch):
-    """Backstop: duplicates never reach ``EnsembleModel`` whatever the plan holds."""
-    monkeypatch.setattr(checkpoints, "active_member_labels", lambda: list(LABELS))
-    monkeypatch.setattr(checkpoints, "universal_labels", lambda: [])
-    assert prediction.CheckpointRunner._runnable(["1·psnr", "2·psnr", "1·psnr"]) == (
-        ["1·psnr", "2·psnr"], set())

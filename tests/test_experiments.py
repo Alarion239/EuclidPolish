@@ -196,62 +196,6 @@ def test_plan_refuses_outputs_that_do_not_fit_on_disk(world, monkeypatch):
     assert info.value.needed >= 4 * 80 * 80 * 4 * 4 and "free" in str(info.value)
 
 
-def test_default_runner_is_told_which_members_the_job_needs(world, monkeypatch):
-    made: list[dict] = []
-
-    def factory(*args, **kwargs):
-        made.append(kwargs)
-        return fx.StubRunner()
-
-    monkeypatch.setattr(prediction, "CheckpointRunner", factory)
-    experiments.run_experiment([("nexus", "f200w-0000")], ["member:member_2", "member:member_1"])
-    assert made == [{"labels": ["2·psnr", "1·psnr"]}]
-
-
-def test_default_runner_skips_members_of_specs_already_current(world, monkeypatch):
-    """A spec whose output is already current on every tile needs no member:
-    the runner is only told about the members still to run."""
-    experiments.run_experiment([("nexus", "f200w-0000")], ["production"], runner=fx.StubRunner())
-    made: list[dict] = []
-
-    def factory(*args, **kwargs):
-        made.append(kwargs)
-        return fx.StubRunner()
-
-    monkeypatch.setattr(prediction, "CheckpointRunner", factory)
-    experiments.run_experiment([("nexus", "f200w-0000")], ["production", "member:member_3"])
-    assert made == [{"labels": ["3·psnr"]}]
-
-
-def test_member_runner_widens_to_the_union_when_asked_for_another_member(monkeypatch):
-    active = ["1·psnr", "2·psnr", "3·psnr"]
-    monkeypatch.setattr(checkpoints, "active_member_labels", lambda: list(active))
-    monkeypatch.setattr(checkpoints, "universal_labels", lambda: [])
-    built: list[dict] = []
-
-    class FakeEnsemble:
-        def __init__(self, base_dir, **kwargs):
-            built.append(kwargs)
-            self.member_labels = list(kwargs.get("labels") or active)
-
-        def member_arrays(self, lr, indices):
-            return np.stack([lr * float(self.member_labels[i].split("·")[0])
-                             for i in indices])
-
-    runner = prediction.CheckpointRunner("/nowhere", factory=FakeEnsemble,
-                                                labels=["1·psnr"])
-    lr = np.ones((2, 2, 4), np.float32)
-    np.testing.assert_allclose(runner.predict(lr, "1·psnr"), 1.0)
-    np.testing.assert_allclose(runner.predict(lr, "3·psnr"), 3.0)   # rebuilt: the union
-    assert built == [{"starless": False, "labels": ["1·psnr"]},
-                     {"starless": False, "labels": ["1·psnr", "3·psnr"]}]
-    np.testing.assert_allclose(runner.predict(lr, "1·psnr"), 1.0)   # no further rebuild
-    assert len(built) == 2
-    with pytest.raises(KeyError):
-        runner.predict(lr, "9·psnr")
-    assert len(built) == 2                                           # unknown: no rebuild
-
-
 def test_purge_removes_member_sr_entries_made_by_another_checkpoint(tmp_path, monkeypatch):
     root = tmp_path / "cache"
     monkeypatch.setattr(locations, "member_cache_root", lambda: root)
@@ -315,18 +259,6 @@ def test_a_universal_model_runs_like_a_member_and_is_cached_by_its_checkpoint(un
                                        runner=runner)
     assert fresh["results"]["nexus/f200w-0000"]["universal:member_211"]["state"] == "computed"
     assert runner.calls == [UNIVERSAL]
-
-
-def test_default_runner_is_told_about_universal_models(universe, monkeypatch):
-    made: list[dict] = []
-
-    def factory(*args, **kwargs):
-        made.append(kwargs)
-        return fx.StubRunner()
-
-    monkeypatch.setattr(prediction, "CheckpointRunner", factory)
-    experiments.run_experiment([("nexus", "f200w-0000")], ["universal:211", "member:member_2"])
-    assert made == [{"labels": [UNIVERSAL, "2·psnr"]}]
 
 
 def test_an_unpulled_universal_model_is_skipped_with_its_reason(universe):

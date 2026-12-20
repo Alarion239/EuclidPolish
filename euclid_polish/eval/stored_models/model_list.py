@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -74,8 +75,9 @@ def _production_spec() -> ModelSpec:
     checkpoint = model_specs.member_label(name)
     universal_spec = f"{model_specs.UNIVERSAL_PREFIX}{name}"
     fingerprint = checkpoints.member_fingerprints([checkpoint]).get(checkpoint)
-    reason = (checkpoints.unrunnable_reason(checkpoint, fingerprint)
-              if checkpoint in checkpoints.universal_labels()
+    folder = os.path.join(locations.ensemble_dir(), name)
+    reason = (checkpoints.unrunnable_reason(folder, fingerprint)
+              if checkpoint in checkpoints.registered_universal_labels()
               else f"{name} is no longer a registered universal model")
     return _network_spec(
         model_specs.SPEC_PRODUCTION, "production", f"Production · {model_specs.spec_label(universal_spec)}",
@@ -101,14 +103,16 @@ def _member_specs() -> list[ModelSpec]:
 
 def _universal_specs() -> list[ModelSpec]:
     """One spec per registered universal model, on disk or not."""
-    universal = checkpoints.universal_labels()
+    universal = checkpoints.registered_universal_labels()
     fingerprints = checkpoints.member_fingerprints(universal)
     out = []
     for checkpoint in universal:
-        spec = f"{model_specs.UNIVERSAL_PREFIX}{model_specs.member_name(checkpoint)}"
+        name = model_specs.member_name(checkpoint)
+        spec = f"{model_specs.UNIVERSAL_PREFIX}{name}"
         out.append(_network_spec(
             spec, "universal", model_specs.spec_label(spec), checkpoint, fingerprints.get(checkpoint),
-            reason=checkpoints.unrunnable_reason(checkpoint, fingerprints.get(checkpoint)),
+            reason=checkpoints.unrunnable_reason(os.path.join(locations.ensemble_dir(), name),
+                                                 fingerprints.get(checkpoint)),
             details=model_details.member_details(checkpoint, ensemble_registry.UNIVERSAL_CLASS)))
     return out
 
@@ -122,7 +126,7 @@ def _milestone_specs() -> list[ModelSpec]:
         for step in milestones.local_steps(member):
             checkpoint = model_specs.milestone_label(member, step)
             fingerprint = member_fingerprint(checkpoints.milestone_dir(checkpoint))
-            spec = milestones.spec_for(member, step)
+            spec = model_specs.milestone_spec(member, step)
             out.append(_network_spec(
                 spec, "milestone", model_specs.spec_label(spec), checkpoint, fingerprint,
                 reason=None if fingerprint else "milestone has no checkpoint",
@@ -135,7 +139,7 @@ def _milestone_specs() -> list[ModelSpec]:
 def list_specs() -> list[ModelSpec]:
     """Every model spec: production, each active member, each registered
     universal model and each pulled milestone (unavailable ones carry a
-    ``reason``). Read-only; never opens a checkpoint (no TensorFlow)."""
+    ``reason``). Read-only; opens no checkpoint, so it needs no TensorFlow."""
     return [_production_spec(), *_member_specs(), *_universal_specs(), *_milestone_specs()]
 
 

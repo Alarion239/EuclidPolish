@@ -8,9 +8,9 @@ from collections.abc import Iterable
 from euclid_polish import ensemble_registry
 from euclid_polish.eval.stored_models import locations, model_details
 from euclid_polish.io import tolerant
+from euclid_polish.observability.training_log import TrainingLog
 from euclid_polish.training import log_plot
 from euclid_polish.training.inference import infer_checkpoint_num_res_blocks
-from euclid_polish.training.trainer import TRAINING_LOG_FILENAME
 
 #: Band → training-log column of its validation PSNR.
 BAND_LOG_COLUMNS = {"VIS": "psnr_vis", "Y_E": "psnr_y_e",
@@ -63,7 +63,7 @@ def series_from_records(records: Iterable[dict]) -> dict | None:
 def training_series(member_dir: str) -> dict | None:
     """One model's rollback-deduped validation history from its training log
     (:func:`series_from_records`), ``None`` without a log."""
-    path = os.path.join(member_dir, TRAINING_LOG_FILENAME)
+    path = os.path.join(member_dir, TrainingLog.FILENAME)
     if not os.path.isfile(path):
         return None
     try:

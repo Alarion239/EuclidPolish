@@ -7,6 +7,7 @@ input it was made from. A retrained model or a re-cached tile makes an entry sta
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -28,6 +29,14 @@ BUDGET_BYTES = 4 * 1024 ** 3
 
 #: Labels of trained models (``170·psnr``) — the only entries a purge judges.
 _MEMBER_LABEL = re.compile(r"\d+·psnr")
+
+
+def array_sha(array: np.ndarray) -> str:
+    """Content hash of an LR input (float32, C order), the key of cached outputs."""
+    data = np.ascontiguousarray(np.asarray(array, np.float32))
+    digest = hashlib.sha256(str(data.shape).encode("utf-8"))
+    digest.update(data.tobytes())
+    return digest.hexdigest()[:16]
 
 
 def purge_stale(base_dir: str | None = None) -> dict[str, Any]:

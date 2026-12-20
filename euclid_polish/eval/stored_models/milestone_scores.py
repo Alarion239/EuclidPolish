@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
 from euclid_polish.config import Config
-from euclid_polish.eval.stored_models import milestones, model_specs, score_store, scoring
+from euclid_polish.eval.stored_models import model_specs, score_store, scoring
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io import fasrc_cache, tolerant
 
@@ -34,11 +33,9 @@ def score_milestone(cap: scoring.ProgressBar, member: str, step: int) -> dict[st
     identity = score_store.score_identity()
     if identity["records_fp"] is None:
         raise RuntimeError("the test records (dirty_test + hr_test) are not local")
-    ensemble = milestones.materialize(member, step)
-    member_dir = os.path.join(ensemble, member)
     entry, curves, fields, record = scoring.score_model(
-        cap, member, member_dir, identity, fasrc_cache.records_local_dir(),
-        done=0, total=len(identity["indices"]), ensemble_dir=ensemble)
+        cap, model_specs.milestone_label(member, step), identity, fasrc_cache.records_local_dir(),
+        done=0, total=len(identity["indices"]))
     store = scores_dir()
     store.mkdir(parents=True, exist_ok=True)
     index = read_scores(member)
@@ -92,16 +89,17 @@ def report_payload() -> dict[str, Any]:
         rows = []
         for key in sorted(steps, key=int):
             e = steps[key]
-            rows.append({"step": int(key), "spec": milestones.spec_for(member, int(key)),
+            rows.append({"step": int(key), "spec": model_specs.milestone_spec(member, int(key)),
                          "mean": e.get("mean"), "integrated": e.get("integrated"),
                          "hours": e.get("scored_hours"), "learned_knees": e.get("learned_knees"),
                          "scored_at": e.get("scored_at")})
         resolution = {}
         for band, rep in reports.items():
+            own = f"{model_specs.MILESTONE_PREFIX}{member}@"
             models = {spec: _knee_scan(m) for spec, m in (rep.get("models") or {}).items()
-                      if spec.startswith(f"milestone:{member}@")
-                      or (not spec.startswith("milestone:") and model_specs.is_panel_spec(spec))}
-            if any(spec.startswith("milestone:") for spec in models):
+                      if spec.startswith(own)
+                      or (model_specs.spec_kind(spec) != "milestone" and model_specs.is_panel_spec(spec))}
+            if any(spec.startswith(own) for spec in models):
                 meta = rep.get("meta") or {}
                 resolution[band] = {"jwst_filter": meta.get("jwst_filter"),
                                     "noise_sb": meta.get("euclid_noise_sb"),

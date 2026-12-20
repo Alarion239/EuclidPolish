@@ -227,7 +227,7 @@ class _TileInput:
         tile = listing.get_tile(entry.source, entry.id, entry=entry)
         finite = np.isfinite(tile.lr_e)
         lr = np.where(finite, tile.lr_e, 0.0).astype(np.float32)
-        return cls(entry, tile, lr, checkpoints.array_sha(lr), float(1.0 - finite.mean()))
+        return cls(entry, tile, lr, sr_cache.array_sha(lr), float(1.0 - finite.mean()))
 
     def save(self, item: model_list.ModelSpec, sr: np.ndarray, extra: Mapping[str, Any]) -> dict[str, Any]:
         """Store one output of this tile; returns its sidecar."""
@@ -278,14 +278,6 @@ class _ExperimentRun:
         self.needed = model_list.needed_members(runnable)
         self._total = len(entries) * (len(self.needed) + len(runnable))
         self._step = 0
-
-    def default_runner(self) -> prediction.CheckpointRunner:
-        """A runner of the networks whose outputs are missing or stale on some
-        tile (it loads another one if that guess proves wrong)."""
-        to_run = [item for item in self.runnable if any(
-            (tile_results.tile_outputs(entry, self._fingerprints).get(item.spec) or {}).get("fingerprint")
-            != item.fingerprint for entry in self.entries)]
-        return prediction.CheckpointRunner(labels=model_list.needed_members(to_run))
 
     def _advance(self, message: str) -> None:
         self._step += 1
@@ -393,7 +385,7 @@ def run_experiment(
     _write_record(record)
     check = check_cancelled or (lambda: None)
     run = _ExperimentRun(entries, runnable, record, tick=progress or (lambda *_a: None), check=check)
-    runner = runner or run.default_runner()
+    runner = runner or prediction.CheckpointRunner()
     started = time.monotonic()
     try:
         with _one_at_a_time(check, log):

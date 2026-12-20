@@ -61,6 +61,19 @@ def milestone_of(label: str) -> tuple[str, int]:
     return f"member_{match.group(1)}", int(match.group(2))
 
 
+def milestone_spec(member: str, step: int) -> str:
+    """``("member_257", 200000)`` → ``"milestone:member_257@200000"``."""
+    return f"{MILESTONE_PREFIX}{member_name(member)}@{int(step)}"
+
+
+def parse_milestone_spec(spec: str) -> tuple[str, int]:
+    """``"milestone:member_257@200000"`` → ``("member_257", 200000)``; ValueError for any other spec."""
+    label = spec_member_label(spec)
+    if label is None or not is_milestone_label(label):
+        raise ValueError(f"not a milestone spec (milestone:member_<N>@<step>): {spec!r}")
+    return milestone_of(label)
+
+
 def step_text(step: int) -> str:
     """``200000`` → ``0.2M``, ``15000000`` → ``15M``, ``50000`` → ``50k``."""
     if step >= 100_000:

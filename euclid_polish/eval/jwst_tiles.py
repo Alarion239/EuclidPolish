@@ -18,10 +18,9 @@ from scipy.ndimage import zoom
 
 from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel
 from euclid_polish.eval import jwst_resolution as jr
 from euclid_polish.eval.real_tiles import listing, tile_entry
-from euclid_polish.eval.stored_models import locations, milestones, model_list
+from euclid_polish.eval.stored_models import model_list, networks
 from euclid_polish.io import atomic, fits_plane
 from euclid_polish.io.npz import write_npz
 from euclid_polish.training.inference import scaled_wcs_header
@@ -217,16 +216,11 @@ def band_runner(spec: str, band: str) -> Callable[[np.ndarray], np.ndarray]:
         # grid_mode keeps the fine pixels aligned with the coarse ones, as in an SR.
         return lambda lr: zoom(np.nan_to_num(lr[..., b].astype(np.float64)), 2, order=3,
                                grid_mode=True, mode="grid-mirror") / 4.0
-    if spec.startswith("milestone:"):
-        model = milestones.load(*milestones.parse_spec(spec))
-    else:
-        item = model_list.resolve_spec(spec)
-        if not item.available:
-            raise ValueError(f"{spec}: not a runnable model ({item.reason})")
-        model = EnsembleModel(locations.ensemble_dir(), labels=[item.reads[0]],
-                              include_universal=True, starless=False)
-    return lambda lr: np.asarray(model.member_arrays(np.ascontiguousarray(lr, np.float32))[0],
-                                 np.float32)[..., b]
+    item = model_list.resolve_spec(spec)
+    if not item.available:
+        raise ValueError(f"{spec}: not a runnable model ({item.reason})")
+    network = networks.load_network(item.reads[0])
+    return lambda lr: network.super_resolve(lr)[..., b]
 
 
 def noise_sigma(images: Iterable[np.ndarray]) -> float:

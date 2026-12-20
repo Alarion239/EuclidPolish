@@ -28,6 +28,7 @@ from euclid_polish.eval.stored_models import (
     locations,
     model_specs,
     model_table,
+    networks,
     score_store,
     scoring,
     training_time,
@@ -456,21 +457,19 @@ def test_members_payload_and_member_detail_serve_registered_universal_models(env
 
 # ---- score job ---------------------------------------------------------------- #
 
-class _FakeEnsemble:
-    """An ensemble of one: SR = nearest-neighbour ×2 of the LR, scaled per
-    model (``SCALE``) — 211 perfect, 196 10 % bright."""
+class _FakeNetwork:
+    """SR = nearest-neighbor ×2 of the LR, scaled per model (``SCALE``): 211 perfect, 196 10 % bright."""
 
     SCALE = {"211·psnr": 1.0, "196·psnr": 1.1}
-    made: list[dict] = []
+    made: list[str] = []
 
-    def __init__(self, base_dir, *, labels, include_universal, starless):
-        self.made.append({"labels": list(labels), "include_universal": include_universal,
-                          "starless": starless})
-        self.scale = self.SCALE[labels[0]]
+    def __init__(self, label, folder):
+        self.made.append(label)
+        self.fingerprint = er.member_fingerprint(folder)
+        self.scale = self.SCALE[label]
 
-    def member_arrays(self, lr):
-        up = np.repeat(np.repeat(np.asarray(lr, np.float32), 2, axis=0), 2, axis=1)
-        return (up * self.scale)[None]
+    def super_resolve(self, lr):
+        return np.repeat(np.repeat(np.asarray(lr, np.float32), 2, axis=0), 2, axis=1) * self.scale
 
 
 def _records(env, monkeypatch, *, fp="fp", size=4):
@@ -489,8 +488,8 @@ def _records(env, monkeypatch, *, fp="fp", size=4):
     monkeypatch.setattr(score_store, "test_records_fingerprint", lambda _dir: fp)
     monkeypatch.setattr(scoring, "ImageSet", SimpleNamespace(read=read))
     monkeypatch.setattr(scoring, "tfrecord_path", lambda d, name: os.path.join(d, name))
-    _FakeEnsemble.made = []
-    monkeypatch.setattr(scoring, "EnsembleModel", _FakeEnsemble)
+    _FakeNetwork.made = []
+    monkeypatch.setattr(networks, "StoredNetwork", _FakeNetwork)
     monkeypatch.setattr(scoring, "infer_checkpoint_learned_output_knee",
                         lambda d: (5.0, 6.0, 7.0, 8.0) if d.endswith("211") else None)
     monkeypatch.setattr(scoring, "checkpoint_step", lambda d: 3000)
@@ -524,9 +523,7 @@ def test_score_job_scores_with_the_leaderboard_metric_into_its_own_store(env, mo
     out = um.job_universal_score(cap)
     assert out["scored"] == ["member_196", "member_211"] and out["reused"] == []
     assert out["failed"] == {} and out["identity"]["indices"] == [0, 1]
-    assert _FakeEnsemble.made == [
-        {"labels": ["196·psnr"], "include_universal": True, "starless": False},
-        {"labels": ["211·psnr"], "include_universal": True, "starless": False}]
+    assert _FakeNetwork.made == ["196·psnr", "211·psnr"]
     index = score_store.read_scores()
     assert index["identity"] == {"records_fp": "fp", "subset": "test", "indices": [0, 1],
                                  "target_psf_fwhm_arcsec": 0.066, "knees": list(KNEE_GRID_E)}
@@ -548,7 +545,7 @@ def test_score_job_scores_with_the_leaderboard_metric_into_its_own_store(env, mo
 
     again = um.job_universal_score(_Cap())
     assert again["scored"] == [] and again["reused"] == ["member_196", "member_211"]
-    assert len(_FakeEnsemble.made) == 2                       # nothing reloaded
+    assert len(_FakeNetwork.made) == 2                       # nothing reloaded
     forced = um.job_universal_score(_Cap(), members=["211"], force=True)
     assert forced["scored"] == ["member_211"] and forced["reused"] == []
     with pytest.raises(RuntimeError, match="member_170"):

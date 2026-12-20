@@ -16,7 +16,6 @@ import numpy as np
 
 from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel
 from euclid_polish.ensemble_registry import member_fingerprint
 from euclid_polish.eval.knee_psnr import KNEE_GRID_E, integrated_psnr, knee_psnr, stretched_truth
 from euclid_polish.eval.model_spectra import SpectraAccumulator, field_sums
@@ -24,6 +23,7 @@ from euclid_polish.eval.stored_models import (
     locations,
     model_details,
     model_specs,
+    networks,
     score_store,
     training_time,
 )
@@ -136,32 +136,28 @@ class FieldMeasurements:
         return np.stack(self._curves)
 
 
-def score_model(cap: ProgressBar, name: str, d: str, identity: dict, records_dir: str, *,
-                done: int, total: int, ensemble_dir: str | None = None
-                ) -> tuple[dict, np.ndarray, list[int], dict]:
-    """Score one model on the identity's test fields: ``(index entry, curves
-    (F, K, C), fields, spectra record)`` — the spectra come from the same
-    outputs and truths. ``d`` is the model's folder and ``ensemble_dir`` the
-    folder around it (a milestone has its own, see :mod:`.milestones`)."""
-    label = ensemble_registry.member_label(name)
+def score_model(cap: ProgressBar, label: str, identity: dict, records_dir: str, *,
+                done: int, total: int) -> tuple[dict, np.ndarray, list[int], dict]:
+    """Score the network of a checkpoint label (a milestone's too) on the
+    identity's test fields: ``(index entry, curves (F, K, C), fields, spectra
+    record)`` — the spectra come from the same outputs and truths."""
     started = time.monotonic()
-    fingerprint = member_fingerprint(d)           # before loading: a pull mid-score → stale
-    logged = training_time.train_time(d)          # the training this checkpoint had
-    logged_steps = logged["steps"] if logged["steps"] is not None else model_details.last_step(d)
-    model = EnsembleModel(ensemble_dir or locations.ensemble_dir(), labels=[label], include_universal=True,
-                          starless=False)
+    folder = networks.network_folder(label)
+    name = os.path.basename(folder)
+    logged = training_time.train_time(folder)     # the training this checkpoint had
+    logged_steps = logged["steps"] if logged["steps"] is not None else model_details.last_step(folder)
+    network = networks.StoredNetwork(label, folder)
     fwhm = float(identity["target_psf_fwhm_arcsec"])
     n_wanted = len(identity["indices"])
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         measured = FieldMeasurements(pool, fwhm)
         for n, (index, lr, target) in enumerate(field_pairs(records_dir, identity["indices"])):
-            sr = np.asarray(model.member_arrays(lr)[0], np.float32)
-            measured.add(index, sr, target)
+            measured.add(index, network.super_resolve(lr), target)
             cap.tick(done + n + 1, total, f"{name}: field {n + 1}/{n_wanted}")
         stack = measured.curves()
     integrated = integrated_psnr(stack.mean(axis=0))
-    learned = infer_checkpoint_learned_output_knee(d)
-    entry = {"fingerprint": fingerprint,
+    learned = infer_checkpoint_learned_output_knee(folder)
+    entry = {"fingerprint": network.fingerprint,
              "integrated": np.round(integrated, 4).tolist(),
              "mean": round(float(np.mean(integrated)), 4),
              "n_fields": len(measured.fields),
@@ -169,9 +165,9 @@ def score_model(cap: ProgressBar, name: str, d: str, identity: dict, records_dir
              "seconds": round(time.monotonic() - started, 1),
              "learned_knees": ([round(float(q), 4) for q in learned]
                                if learned is not None else None),
-             "served_step": checkpoint_step(d),
+             "served_step": checkpoint_step(folder),
              "scored_hours": logged["hours"], "scored_steps": logged_steps}
-    record = {**measured.spectra.result(list(BAND_NAMES)), "name": name, "fingerprint": fingerprint,
+    record = {**measured.spectra.result(list(BAND_NAMES)), "name": name, "fingerprint": network.fingerprint,
               "identity": identity, "served_step": entry["served_step"],
               "computed_at": entry["scored_at"]}
     return entry, stack, measured.fields, record
@@ -288,8 +284,8 @@ def score_universal_models(cap: ProgressBar, *, members: Iterable[str] | None = 
     for k, name in enumerate(todo):
         log(f"  • scoring {name} on {per_model} test fields")
         try:
-            entry, curves, fields, record = score_model(cap, name, targets[name], identity, records_dir,
-                                                        done=k * per_model, total=total)
+            entry, curves, fields, record = score_model(cap, model_specs.member_label(name), identity,
+                                                        records_dir, done=k * per_model, total=total)
         except Exception as exc:  # noqa: BLE001 — one model never voids the others
             failed[name] = f"{type(exc).__name__}: {exc}"
             log(f"  ! {name} not scored: {failed[name]}")

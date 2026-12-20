@@ -20,7 +20,7 @@ from euclid_polish.eval.stored_models import (
     milestones,
     model_list,
     model_specs,
-    prediction,
+    networks,
     score_store,
     scoring,
 )
@@ -42,11 +42,11 @@ def _milestone(root, member, step, value):
 
 
 def test_specs_round_trip_and_reject_anything_else():
-    assert milestones.spec_for("member_257", 200000) == "milestone:member_257@200000"
-    assert milestones.parse_spec("milestone:member_257@200000") == ("member_257", 200000)
+    assert model_specs.milestone_spec("member_257", 200000) == "milestone:member_257@200000"
+    assert model_specs.parse_milestone_spec("milestone:member_257@200000") == ("member_257", 200000)
     for bad in ("universal:member_257", "milestone:member_x@1", "milestone:member_257", "milestone:../x@1"):
         with pytest.raises(ValueError):
-            milestones.parse_spec(bad)
+            model_specs.parse_milestone_spec(bad)
 
 
 def test_a_milestone_materializes_as_an_ensemble_dir_of_its_own(root):
@@ -104,15 +104,15 @@ def test_a_score_goes_to_the_milestone_store_not_the_universal_one(root, monkeyp
     monkeypatch.setattr(score_store, "score_identity", lambda: identity)
     seen = {}
 
-    def fake_score(cap, name, d, ident, records_dir, *, done, total, ensemble_dir=None):
-        seen.update(name=name, d=d, ensemble_dir=ensemble_dir)
+    def fake_score(cap, label, ident, records_dir, *, done, total):
+        seen.update(label=label)
         return ({"mean": 60.1, "integrated": [55.0, 64.0, 61.0, 60.4]}, np.zeros((2, 21, 4)), [1, 2],
                 {"available": True})
 
     monkeypatch.setattr(scoring, "score_model", fake_score)
     entry = milestone_scores.score_milestone(None, member, 200000)
     assert entry["step"] == 200000 and entry["mean"] == 60.1
-    assert seen["name"] == member and seen["d"].startswith(seen["ensemble_dir"])
+    assert seen == {"label": "257@200000"}
     store = tmp_path / "scores" / "milestones"
     assert milestone_scores.read_scores(member)["steps"]["200000"]["mean"] == 60.1
     assert (store / f"{member}@200000.npz").is_file() and (store / f"{member}@200000.spectra.json").is_file()
@@ -123,15 +123,19 @@ def test_a_score_goes_to_the_milestone_store_not_the_universal_one(root, monkeyp
     assert list(milestone_scores.read_scores(member)["steps"]) == ["500000"]
 
 
-def test_the_jwst_runner_runs_a_milestone(monkeypatch):
-    class Fake:
-        def member_arrays(self, lr):
-            return [np.stack([lr[..., c].repeat(2, 0).repeat(2, 1) + c for c in range(4)], -1)]
+def test_the_jwst_runner_runs_a_milestone(root, monkeypatch):
+    _milestone(root, "member_257", 200000, 2.0)
 
-    monkeypatch.setattr(milestones, "load", lambda member, step: Fake())
+    class Fake:
+        def super_resolve(self, lr):
+            return np.stack([lr[..., c].repeat(2, 0).repeat(2, 1) + c for c in range(4)], -1)
+
+    loaded = []
+    monkeypatch.setattr(networks, "load_network", lambda label: loaded.append(label) or Fake())
     run = jwst_tiles.band_runner("milestone:member_257@200000", "J_E")
     lr = np.ones((4, 4, 4), np.float32)
     assert run(lr).shape == (8, 8) and float(run(lr)[0, 0]) == 3.0
+    assert loaded == ["257@200000"]
 
 
 def test_the_processor_counts_a_milestone_done_once_scored_and_measured_in_every_band(root, tmp_path, monkeypatch):
@@ -172,27 +176,6 @@ def test_a_milestone_is_a_catalogue_spec_of_its_own(root):
     assert first.details == {"milestone": True, "member": "member_257", "step": 200000,
                              "target_steps": 15000000, "num_res_blocks": 16}
     assert checkpoints.member_fingerprints(["257@200000"])["257@200000"].startswith("ckpt-200000:")
-
-
-def test_the_runner_runs_a_milestone_from_its_own_ensemble_dir(root):
-    _milestone(root, "member_257", 200000, 2.0)
-    built = []
-
-    class Fake:
-        def __init__(self, base, *, labels, include_universal, starless):
-            built.append((base, labels, include_universal, starless))
-
-        def member_arrays(self, lr):
-            return np.stack([np.full((8, 8, 4), 7.0, np.float32)])
-
-    runner = prediction.CheckpointRunner(factory=Fake, labels=["257@200000"])
-    out = runner.predict(np.ones((4, 4, 4), np.float32), "257@200000")
-    runner.predict(np.ones((4, 4, 4), np.float32), "257@200000")
-    assert out.shape == (8, 8, 4) and float(out[0, 0, 0]) == 7.0
-    assert len(built) == 1                                    # loaded once, reused
-    base, labels, include_universal, starless = built[0]
-    assert base.endswith("ensembles/step_000200000") and labels == ["member_257"]
-    assert include_universal and starless is False
 
 
 def test_the_processor_compares_every_measured_milestone_on_the_poster(monkeypatch):

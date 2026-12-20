@@ -141,7 +141,7 @@ def shared_kernel() -> tf.Tensor:
 
 def network(bt: Battery, info: ModelInfo):
     """``(forward, gain)`` of the model's served member."""
-    net = ka.KneeNet.from_member(bt.runner.model(info).members[0])
+    net = ka.KneeNet.from_member(bt.runner.network(info).model)
     return make_fns(net, shared_kernel())
 
 
