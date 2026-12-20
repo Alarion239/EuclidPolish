@@ -1,16 +1,12 @@
-"""LR→SR(→HR) reconstruction figures.
+"""Figures of a reconstruction: LR input, SR and, if it is known, the truth.
 
-The visualization layer sits *above* the data layer: it imports
-:class:`~euclid_polish.image.Image` / :class:`~euclid_polish.image.ImageSet` and
-builds rich figures on top of them. (The image package stays a leaf and never
-imports visualization.) Two entry points:
-
-* :func:`plot_reconstruction` — the array-level renderer (used by the CLI and
-  WebUI; ``training.inference`` re-exports it for back-compat).
-* :func:`plot_imageset` — the OO entry: hand it an ``ImageSet`` and it picks the
-  LR / SR / HR images by role and renders them.
+:func:`plot_reconstruction` draws arrays. :func:`plot_imageset` takes the images of an
+:class:`~euclid_polish.image.ImageSet` by their role.
 """
 from __future__ import annotations
+
+from functools import partial
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -44,7 +40,7 @@ def _image_stats(data: np.ndarray) -> dict:
     }
 
 
-def _residual_asinh_stats(residual_stretched: np.ndarray, residual_e: np.ndarray) -> dict:
+def _residual_asinh_stats(residual_stretched: np.ndarray) -> dict:
     """Stats describing the residual structure in asinh space."""
     finite = residual_stretched[np.isfinite(residual_stretched)]
     p1, p50, p99 = np.percentile(finite, [1, 50, 99])
@@ -78,10 +74,7 @@ def _noise_floor_vis_e() -> float:
     return float(np.sqrt(sky_e + dark_e + read_var))
 
 
-def _residual_metrics(residual_stretched: np.ndarray,
-                      residual_e: np.ndarray,
-                      hr_stretched: np.ndarray,
-                      hr_e: np.ndarray) -> dict:
+def _residual_metrics(residual_stretched: np.ndarray, residual_e: np.ndarray) -> dict:
     """PSNR / RMSE / MAE numbers for the reconstruction in both spaces.
 
     Peaks come from ``Config.PSNR_PEAK_*`` (mag-17 star).
@@ -108,6 +101,142 @@ def _residual_metrics(residual_stretched: np.ndarray,
     }
 
 
+def _color_cube(data: np.ndarray | None) -> np.ndarray | None:
+    """``data`` if it is a cube with one plane per band, else None."""
+    if data is None or data.ndim != 3 or data.shape[-1] != len(Config.LR_INPUT_BAND_NAMES):
+        return None
+    return data
+
+
+class _Figure:
+    """The panels of a reconstruction figure, with the settings that all of them share.
+
+    The LR image is always the VIS plane in gray: the NISP planes are much noisier and would hide it in a
+    color composite.
+
+    Parameters
+    ----------
+    rows, cols : int
+        Size of the grid.
+    size : (float, float)
+        Size of the figure in inches.
+    lr, sr : array
+        The LR VIS plane, and the SR as a cube or as a VIS plane.
+    vmax : float, optional
+        Upper end of the gray scales.
+    scale : float
+        Knee of the asinh panels in electrons.
+    rgb_mode : str
+        Color regime, "eye" or "calibrated".
+    """
+
+    def __init__(self, rows: int, cols: int, size: tuple[float, float], lr: np.ndarray, sr: np.ndarray, *,
+                 vmax: float | None, scale: float, rgb_mode: str) -> None:
+        self.panels = BaseVisualizer(rows=rows, cols=cols, figsize=size, vmax=vmax)
+        self.lr = lr
+        self.sr_cube = _color_cube(sr)
+        self.sr_vis = sr if self.sr_cube is None else self.sr_cube[..., 0]
+        self.scale = scale
+        self.rgb_mode = rgb_mode
+
+    def plane(self, data: np.ndarray, stretch: str, title: str, **options: Any) -> None:
+        """One plane on an intensity scale."""
+        self.panels.add_scale_panel(data, stretch=stretch, asinh_scale=self.scale,
+                                    title_suffix=f"\n{title}", **options)
+
+    def color(self, cube: np.ndarray, stretch: str, title: str, *, legend: bool = False) -> None:
+        """One cube as a color composite; ``legend`` adds the temperature strip of the eye regime."""
+        self.panels.add_rgb_scale_panel(cube, stretch=stretch, asinh_scale=self.scale,
+                                        title_suffix=f"\n{title}", rgb_mode=self.rgb_mode,
+                                        temp_legend=legend and self.rgb_mode == "eye")
+
+    def difference(self, data: np.ndarray, stretch: str, title: str, **options: Any) -> None:
+        """One plane on a scale that is symmetric around zero."""
+        self.panels.add_diverging_panel(data, stretch=stretch, asinh_scale=self.scale,
+                                        title_suffix=f"\n{title}", **options)
+
+    def sr(self, stretch: str, *, legend: bool = False) -> None:
+        """The SR in color if it has all bands, else in gray."""
+        if self.sr_cube is None:
+            self.plane(self.sr_vis, stretch, "Reconstruction (SR)", cmap="gray")
+        else:
+            self.color(self.sr_cube, stretch, "Reconstruction (SR)", legend=legend)
+
+    def statistics(self, data: np.ndarray, title: str, stats: dict) -> None:
+        """A table of numbers about ``data``."""
+        self.panels.add_statistics_panel(data, {"title": title, "stats": stats, "include_data_stats": False})
+
+    def save(self, path: str, note: str = "") -> None:
+        """Title the figure, with the color regime if the SR has colors, and write it."""
+        if self.sr_cube is not None:
+            note += " — eye color" if self.rgb_mode == "eye" else " — solar color"
+        plt.suptitle("Super-Resolution Reconstruction" + note, fontsize=16)
+        self.panels.save_figure(path)
+
+
+def _draw_bands(figure: _Figure, lr_cube: np.ndarray) -> None:
+    """One column per LR band and one for the SR; below them the SR planes if there are four."""
+    for stretch in ("linear", "asinh"):
+        for k, name in enumerate(Config.LR_INPUT_BAND_NAMES):
+            figure.plane(lr_cube[..., k], stretch, f"Dirty (LR · {name})", cmap="gray")
+        figure.sr(stretch, legend=stretch == "asinh")
+    if figure.sr_cube is not None:
+        for k, name in enumerate(Config.LR_INPUT_BAND_NAMES):
+            figure.plane(figure.sr_cube[..., k], "asinh", f"SR · {name}", cmap="gray")
+
+
+def _draw_pair(figure: _Figure, predicted_dirty: np.ndarray | None, residual: np.ndarray | None,
+               dirty_hi_pct: float | None) -> None:
+    """LR and SR side by side, then the forward-modeled SR and its residual if they are given.
+
+    The color bar of the LR panel is an inset, so that LR and SR have the same size on the page.
+    """
+    for stretch in ("linear", "asinh"):
+        figure.plane(figure.lr, stretch, "Dirty (LR, VIS)", cmap="gray", colorbar_inset=True,
+                     hi_percentile=dirty_hi_pct)
+        figure.sr(stretch, legend=stretch == "asinh")
+        if predicted_dirty is not None:
+            figure.plane(predicted_dirty, stretch, "VIS PSF ⨂ SR + 2× rebin\n(predicted LR)", cmap="gray")
+        if residual is not None:
+            label = {"colorbar_label": "LR e⁻"} if stretch == "linear" else {}
+            figure.difference(residual, stretch, "Residual = Dirty − Predicted", **label)
+
+
+def _draw_truth(figure: _Figure, hr: np.ndarray, hr_cube: np.ndarray | None) -> None:
+    """LR, SR, HR, the residual and the relative error, with a row of statistics.
+
+    Residuals and statistics compare the VIS planes.
+    """
+    hr_stretched = np.arcsinh(hr / figure.scale).astype(np.float32)
+    sr_stretched = np.arcsinh(figure.sr_vis / figure.scale).astype(np.float32)
+    residual = (hr - figure.sr_vis).astype(np.float32)
+    residual_stretched = (hr_stretched - sr_stretched).astype(np.float32)
+    floor = _noise_floor_vis_e()
+
+    for stretch in ("linear", "asinh"):
+        figure.plane(figure.lr, stretch, "Dirty (LR, VIS)", cmap="gray")
+        figure.sr(stretch)
+        if hr_cube is None:
+            figure.plane(hr, stretch, "True Sky (HR)")
+        else:
+            figure.color(hr_cube, stretch, "True Sky (HR)", legend=stretch == "asinh")
+        if stretch == "linear":
+            figure.difference(residual, stretch, "Residual = HR − SR (raw e⁻)")
+            figure.panels.add_relative_error_panel(residual, hr, floor=floor, title_suffix="\nraw e⁻")
+        else:
+            figure.difference(residual, stretch, "Residual = HR − SR")
+            figure.panels.add_relative_error_panel(
+                residual_stretched, hr_stretched, floor=float(np.arcsinh(floor / figure.scale)),
+                title_suffix="\nasinh space")
+
+    figure.statistics(figure.lr, "LR (dirty input):", _image_stats(figure.lr))
+    figure.statistics(figure.sr_vis, "SR (model output, VIS):", _image_stats(figure.sr_vis))
+    figure.statistics(hr, "HR (ground truth):", _image_stats(hr))
+    figure.statistics(residual_stretched, "Residual (asinh space):",
+                      _residual_asinh_stats(residual_stretched))
+    figure.statistics(residual, "PSNR / error metrics:", _residual_metrics(residual_stretched, residual))
+
+
 def plot_reconstruction(
     lr_data: np.ndarray,
     sr_data: np.ndarray,
@@ -123,304 +252,63 @@ def plot_reconstruction(
     rgb_mode: str = "eye",
     dirty_hi_pct: float | None = None,
 ) -> None:
-    """
-    Visualize LR input, SR output, and (optionally) HR ground truth.
+    """Draw the LR input, the SR and, if it is known, the truth.
 
-    Layout when HR is provided — 3 rows × 5 cols (SR / HR cells render in
-    colour when their 4-band cubes exist; LR is always VIS grayscale):
+    Every image has a linear and an asinh panel. With ``hr_data`` the figure also shows the residual, the
+    relative error and statistics. Without it, the figure shows LR and SR, or every band of the LR with
+    ``show_all_bands``.
 
-        Row 1 (raw / linear):       LR raw | SR raw | HR raw | residual raw | rel-err raw
-        Row 2 (asinh):              LR asinh | SR asinh | HR asinh | residual asinh | rel-err asinh
-        Row 3 (stats):              LR stats | SR stats | HR stats | asinh-residual | PSNR
-
-    All asinh panels share ``asinh_scale`` (default ``Config.STRETCH_SCALE_E``,
-    the network's training scale), so brightness is directly comparable to
-    the loss.
-
-    When HR is missing, falls back to a 2-row LR | SR layout (linear +
-    asinh, plus ``predicted_dirty`` / ``residual`` columns when given), or
-    the per-band grid with ``show_all_bands``.
-
-    Color composites: SR and HR render in the regime picked by
-    ``rgb_mode``:
-
-      * ``"eye"`` (default) — the PHYSICAL mode (per-pixel blackbody
-        color temperature → CIE Planckian-locus hue, absolute luminance
-        keyed to the asinh knee — see
-        :func:`euclid_polish.visualization.color.eye_rgb`). The
-        transform is image-independent, so an SR-vs-HR hue difference is
-        a reconstruction error, never a rendering artifact; a
-        blackbody-T legend strip beside the asinh HR (or SR) panel
-        translates hue back to SED temperature.
-      * ``"calibrated"`` — the solar-balanced adaptive mode (per-image
-        [p1, p99.5] windows), the depth-adaptive rendering the /sky
-        record viewer's "solar" chip uses.
-
-    Inference jobs render the SAME figure once per regime so both
-    color readings sit side-by-side in the gallery. The residual /
-    metric panels stay on the VIS channel (channel 0) regardless, so
-    the numbers remain comparable with historical single-band runs.
+    Parameters
+    ----------
+    lr_data : array
+        VIS plane of the LR image in electrons, as all images here.
+    sr_data : array
+        SR cube with all bands, or its VIS plane.
+    hr_data : array, optional
+        VIS plane of the truth.
+    output_path : str
+        The figure file.
+    vmax : float, optional
+        Upper end of the gray scales.
+    lr_cube : array, optional
+        LR cube with all bands, for ``show_all_bands``.
+    hr_cube : array, optional
+        Truth with all bands, for color panels.
+    asinh_scale : float, optional
+        Knee of the asinh panels. Default: ``Config.STRETCH_SCALE_E``.
+    show_all_bands : bool
+        Show every LR band.
+    predicted_dirty, residual : array, optional
+        The SR seen through the PSF of the instrument, and the LR image minus it. Both are shown only
+        without ``hr_data``.
+    rgb_mode : {"eye", "calibrated"}
+        Colors of cubes with all bands. "eye" maps the color temperature of each pixel to its hue
+        (:func:`euclid_polish.visualization.color.eye_rgb`), so two images can be compared. "calibrated"
+        is balanced on the Sun and adapts to each image.
+    dirty_hi_pct : float, optional
+        Percentile of the LR image that is drawn white. A higher one shows the structure of a bright source.
     """
     if rgb_mode not in ("eye", "calibrated"):
-        raise ValueError(
-            f"rgb_mode must be 'eye' or 'calibrated'; got {rgb_mode!r}"
-        )
-    # Asinh-stretch knee used in every "asinh" panel of this plot. The
-    # caller can override per-run from the UI (especially useful on
-    # real Euclid cutouts where the source-to-sky brightness ratio is
-    # different from the simulator's). ``None`` → fall back to the
-    # training scale ``Config.STRETCH_SCALE_E`` so default behaviour is
-    # unchanged for everyone who doesn't pass the parameter.
-    shared_scale = float(asinh_scale) if asinh_scale and asinh_scale > 0 \
-                   else float(Config.STRETCH_SCALE_E)
+        raise ValueError(f"rgb_mode must be 'eye' or 'calibrated'; got {rgb_mode!r}")
+    scale = float(asinh_scale) if asinh_scale and asinh_scale > 0 else float(Config.STRETCH_SCALE_E)
+    sr = np.asarray(sr_data)
+    figure = partial(_Figure, lr=lr_data, sr=sr, vmax=vmax, scale=scale, rgb_mode=rgb_mode)
 
-    # 4-band SR (the VIS+NISP model): keep the cube for color panels and
-    # use the VIS plane (channel 0) for every residual / metric panel.
-    _nbands = len(Config.LR_INPUT_BAND_NAMES)
-    sr_cube = (np.asarray(sr_data)
-               if (np.asarray(sr_data).ndim == 3
-                   and np.asarray(sr_data).shape[-1] == _nbands)
-               else None)
-    sr_vis = sr_cube[..., 0] if sr_cube is not None else np.asarray(sr_data)
-
-    # Regime tag in the figure title so the eye / solar renders of the
-    # same scene are distinguishable in the gallery.
-    regime_note = ("" if sr_cube is None else
-                   (" — eye color" if rgb_mode == "eye" else " — solar color"))
-
-    def _add_sr_panel(vis_obj, stretch, temp_legend=False):
-        """SR panel — color in the requested ``rgb_mode`` when the 4-band
-        cube exists, else grayscale. The blackbody-T legend only applies
-        to the eye regime."""
-        if sr_cube is not None:
-            vis_obj.add_rgb_scale_panel(
-                sr_cube, stretch=stretch, asinh_scale=shared_scale,
-                title_suffix="\nReconstruction (SR)",
-                rgb_mode=rgb_mode,
-                temp_legend=temp_legend and rgb_mode == "eye")
-        else:
-            kw = {"asinh_scale": shared_scale} if stretch == "asinh" else {}
-            vis_obj.add_scale_panel(sr_vis, stretch=stretch,
-                                    title_suffix="\nReconstruction (SR)",
-                                    cmap="gray", **kw)
-
-    if hr_data is None:
-        # Real-Euclid inference flow: no HR truth available. Two layout
-        # modes:
-        #
-        #   (a) ``show_all_bands=True`` (and a 4-band LR cube is
-        #       supplied) → 2 × 5 grid showing each LR band as its own
-        #       grayscale panel + SR, both linear and asinh. Useful for
-        #       diagnosing per-band issues (saturation, NISP CR
-        #       artefacts, persistence) the colour composite would
-        #       blend together.
-        #
-        #   (b) default → 2 × 2 LR (VIS gray) + SR (colour when 4-band,
-        #       else gray).
-        nbands = len(Config.LR_INPUT_BAND_NAMES)
-        if (show_all_bands and lr_cube is not None and lr_cube.ndim == 3
-                and lr_cube.shape[-1] == nbands):
-            # Third row for the per-band SR planes when the model emits
-            # all four bands.
-            nrows = 3 if sr_cube is not None else 2
-            vis = BaseVisualizer(rows=nrows, cols=nbands + 1,
-                                 figsize=(6 * (nbands + 1), 6 * nrows),
-                                 vmax=vmax)
-            # Row 1 — linear per-band LR + SR (color when 4-band).
-            for k, name in enumerate(Config.LR_INPUT_BAND_NAMES):
-                vis.add_scale_panel(
-                    lr_cube[..., k], stretch="linear",
-                    title_suffix=f"\nDirty (LR · {name})",
-                    cmap="gray",
-                )
-            _add_sr_panel(vis, "linear")
-            # Row 2 — asinh per-band LR + SR (color when 4-band).
-            for k, name in enumerate(Config.LR_INPUT_BAND_NAMES):
-                vis.add_scale_panel(
-                    lr_cube[..., k], stretch="asinh",
-                    asinh_scale=shared_scale,
-                    title_suffix=f"\nDirty (LR · {name})",
-                    cmap="gray",
-                )
-            _add_sr_panel(vis, "asinh", temp_legend=True)
-            # Row 3 — per-band SR planes (asinh), one per output band.
-            if sr_cube is not None:
-                for k, name in enumerate(Config.LR_INPUT_BAND_NAMES):
-                    vis.add_scale_panel(
-                        sr_cube[..., k], stretch="asinh",
-                        asinh_scale=shared_scale,
-                        title_suffix=f"\nSR · {name}",
-                        cmap="gray",
-                    )
-            plt.suptitle("Super-Resolution Reconstruction (per-band view)"
-                         + regime_note, fontsize=16)
-            vis.save_figure(output_path)
-            return
-
-        # Default 2 × 2 layout: Dirty LR | SR, in linear and asinh rows.
-        # Dirty LR is always rendered in VIS-only grayscale (a 4-band colour
-        # composite is dominated by the much-noisier NISP channels and
-        # visually underplays the VIS plane the model targets); SR renders in
-        # the chosen colour regime. The LR panel uses an inset colorbar so it
-        # does NOT shrink relative to the colorbar-less SR panel — LR and SR
-        # then sit the same on-screen size, which is what makes them pleasant
-        # to compare side by side.
-        #
-        # There is intentionally no "predicted LR" / forward-model residual
-        # column for real cutouts: those would forward-model SR through *our*
-        # committed VIS PSF, but the true Euclid PSF is position-dependent and
-        # unknown at an arbitrary (RA, Dec), so the residual measures the PSF
-        # mismatch rather than the reconstruction. (predicted_dirty / residual
-        # are still accepted for the synthetic / known-PSF callers.)
-        has_predicted = predicted_dirty is not None
-        has_residual  = residual is not None
-        cols = 2 + int(has_predicted) + int(has_residual)
-        vis = BaseVisualizer(rows=2, cols=cols, figsize=(9 * cols, 18),
-                             vmax=vmax)
-
-        # Row 1 — linear. ``dirty_hi_pct`` lets the caller raise the upper clip
-        # so a bright central galaxy stops saturating and its internal (lens)
-        # structure shows.
-        vis.add_scale_panel(lr_data, stretch="linear",
-                            title_suffix="\nDirty (LR, VIS)",
-                            cmap="gray", colorbar_inset=True,
-                            hi_percentile=dirty_hi_pct)
-        _add_sr_panel(vis, "linear")
-        if has_predicted:
-            vis.add_scale_panel(
-                predicted_dirty, stretch="linear",
-                title_suffix="\nVIS PSF ⨂ SR + 2× rebin\n(predicted LR)",
-                cmap="gray",
-            )
-        if has_residual:
-            vis.add_diverging_panel(
-                residual, stretch="linear",
-                title_suffix="\nResidual = Dirty − Predicted",
-                colorbar_label="LR e⁻",
-            )
-
-        # Row 2 — asinh (loss-aligned stretch).
-        vis.add_scale_panel(lr_data, stretch="asinh",
-                            asinh_scale=shared_scale,
-                            title_suffix="\nDirty (LR, VIS)",
-                            cmap="gray", colorbar_inset=True,
-                            hi_percentile=dirty_hi_pct)
-        _add_sr_panel(vis, "asinh", temp_legend=True)
-        if has_predicted:
-            vis.add_scale_panel(
-                predicted_dirty, stretch="asinh", asinh_scale=shared_scale,
-                title_suffix="\nVIS PSF ⨂ SR + 2× rebin\n(predicted LR)",
-                cmap="gray",
-            )
-        if has_residual:
-            vis.add_diverging_panel(
-                residual, stretch="asinh", asinh_scale=shared_scale,
-                title_suffix="\nResidual = Dirty − Predicted",
-            )
-        plt.suptitle("Super-Resolution Reconstruction" + regime_note,
-                     fontsize=16)
-        vis.save_figure(output_path)
-        return
-
-    # Pre-compute residuals & noise floors (used as denominator clamps in
-    # the rel-err panels so they don't blow up at sky-floor pixels).
-    # Residual / metric panels compare the VIS planes (channel 0) so the
-    # numbers stay comparable with historical single-band runs.
-    hr_stretched       = np.arcsinh(hr_data / shared_scale).astype(np.float32)
-    sr_stretched       = np.arcsinh(sr_vis / shared_scale).astype(np.float32)
-    residual_e         = (hr_data - sr_vis).astype(np.float32)
-    residual_stretched = (hr_stretched - sr_stretched).astype(np.float32)
-    floor_e            = _noise_floor_vis_e()
-    floor_str          = float(np.arcsinh(floor_e / shared_scale))
-
-    # 3 × 5 layout. SR / HR cells render in colour when their 4-band
-    # cubes are available — directly comparable composites since the
-    # 4-band model emits every band.
-    vis = BaseVisualizer(rows=3, cols=5, figsize=(45, 24), vmax=vmax)
-
-    nbands = len(Config.LR_INPUT_BAND_NAMES)
-    # LR (dirty) is always rendered VIS-only grayscale. NISP channels
-    # are much noisier than VIS and a 4-band colour composite makes
-    # the dirty image look worse than what the model actually sees —
-    # the user wants to inspect the VIS channel the network targets.
-    # HR (clean truth) keeps the 4-band colour composite since it's
-    # noise-free and the colour informs galaxy-SED interpretation.
-    hr_color_cube = (
-        hr_cube
-        if hr_cube is not None and hr_cube.ndim == 3 and hr_cube.shape[-1] == nbands
-        else None
-    )
-
-    # ---- Row 1: linear (raw electrons) ----
-    vis.add_scale_panel(lr_data, stretch="linear",
-                        title_suffix="\nDirty (LR, VIS)",
-                        cmap="gray")
-    _add_sr_panel(vis, "linear")
-    if hr_color_cube is not None:
-        vis.add_rgb_scale_panel(hr_color_cube, stretch="linear",
-                                title_suffix="\nTrue Sky (HR)",
-                                rgb_mode=rgb_mode)
+    lr_bands = _color_cube(lr_cube) if show_all_bands else None
+    if hr_data is not None:
+        truth_figure = figure(3, 5, (45, 24))
+        _draw_truth(truth_figure, hr_data, _color_cube(hr_cube))
+        truth_figure.save(output_path)
+    elif lr_bands is not None:
+        rows, cols = 2 if _color_cube(sr) is None else 3, len(Config.LR_INPUT_BAND_NAMES) + 1
+        band_figure = figure(rows, cols, (6 * cols, 6 * rows))
+        _draw_bands(band_figure, lr_bands)
+        band_figure.save(output_path, " (per-band view)")
     else:
-        vis.add_scale_panel(hr_data, stretch="linear",
-                            title_suffix="\nTrue Sky (HR)")
-    vis.add_diverging_panel(residual_e, stretch="linear",
-                            title_suffix="\nResidual = HR − SR (raw e⁻)",
-                            colorbar_label="Residual (e⁻)")
-    vis.add_relative_error_panel(residual_e, hr_data, floor=floor_e,
-                                 title_suffix="\nraw e⁻")
-
-    # ---- Row 2: asinh (loss-aligned) ----
-    vis.add_scale_panel(lr_data, stretch="asinh", asinh_scale=shared_scale,
-                        title_suffix="\nDirty (LR, VIS)",
-                        cmap="gray")
-    _add_sr_panel(vis, "asinh")
-    if hr_color_cube is not None:
-        # Temperature legend on the asinh HR panel (eye regime only) —
-        # one hue ↔ T_eff dictionary serves every eye panel.
-        vis.add_rgb_scale_panel(hr_color_cube, stretch="asinh",
-                                asinh_scale=shared_scale,
-                                title_suffix="\nTrue Sky (HR)",
-                                rgb_mode=rgb_mode,
-                                temp_legend=(rgb_mode == "eye"))
-    else:
-        vis.add_scale_panel(hr_data, stretch="asinh", asinh_scale=shared_scale,
-                            title_suffix="\nTrue Sky (HR)")
-    vis.add_diverging_panel(residual_e, stretch="asinh", asinh_scale=shared_scale,
-                            title_suffix="\nResidual = HR − SR")
-    vis.add_relative_error_panel(residual_stretched, hr_stretched, floor=floor_str,
-                                 title_suffix="\nasinh space")
-
-    # ---- Row 3: stats ----
-    vis.add_statistics_panel(lr_data, {
-        "title": "LR (dirty input):",
-        "stats": _image_stats(lr_data),
-        "include_data_stats": False,
-    })
-    vis.add_statistics_panel(sr_vis, {
-        "title": "SR (model output, VIS):",
-        "stats": _image_stats(sr_vis),
-        "include_data_stats": False,
-    })
-    vis.add_statistics_panel(hr_data, {
-        "title": "HR (ground truth):",
-        "stats": _image_stats(hr_data),
-        "include_data_stats": False,
-    })
-    vis.add_statistics_panel(residual_stretched, {
-        "title": "Residual (asinh space):",
-        "stats": _residual_asinh_stats(residual_stretched, residual_e),
-        "include_data_stats": False,
-    })
-    vis.add_statistics_panel(residual_e, {
-        "title": "PSNR / error metrics:",
-        "stats": _residual_metrics(residual_stretched, residual_e,
-                                   hr_stretched, hr_data),
-        "include_data_stats": False,
-    })
-
-    plt.suptitle("Super-Resolution Reconstruction" + regime_note,
-                 fontsize=16)
-    vis.save_figure(output_path)
+        cols = 2 + (predicted_dirty is not None) + (residual is not None)
+        pair_figure = figure(2, cols, (9 * cols, 18))
+        _draw_pair(pair_figure, predicted_dirty, residual, dirty_hi_pct)
+        pair_figure.save(output_path)
 
 
 def _first(images: ImageSet, role: Role) -> Image | None:
