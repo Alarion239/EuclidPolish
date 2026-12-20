@@ -85,9 +85,10 @@ export default function MemberInspector({ id }: InspectorProps) {
   const num = memberNumber(d.name);
   const tab = (t: string, q = "") => navigate(`${pagePath("models", { tab: t })}${q}`);
   const k = r ? kneeText(r) : null;
-  const universal = !d.archived;
-  const stale = universal && r?.score_stale === true;
-  const isProduction = universal && production?.name === d.name;
+  const here = !d.archived;
+  const universal = here && r?.class === "universal";
+  const stale = r?.score_stale === true;
+  const isProduction = here && production?.name === d.name;
   const doArchive = async () => {
     if (await confirm({ title: `Archive ${d.name}?`, tone: "danger", confirmLabel: "Archive",
       message: `Zipped to the tracking campaign, tombstoned and deleted (also on FASRC when connected). Restorable from the zip${universal ? ", as a universal model again" : ""}.` })) {
@@ -99,16 +100,19 @@ export default function MemberInspector({ id }: InspectorProps) {
       <div className="mdl-insp__head">
         <span className="mdl-insp__title">#{num}</span>
         {isProduction && <Badge tone="accent">production</Badge>}
-        {universal ? <Badge tone="accent">universal</Badge> : <Badge tone="warn">archived</Badge>}
+        {universal && <Badge tone="accent">universal</Badge>}
+        {d.archived && <Badge tone="warn">archived</Badge>}
         {r?.status === "timeout" && <Badge tone="warn">TIMEOUT</Badge>}
         {r?.status === "running" && <Badge tone="info" dot>training</Badge>}
         {r && <Badge>{r.loss.toUpperCase()}</Badge>}
         {k && <Badge tone={k.kind === "multi" ? "accent" : undefined}>{k.text}</Badge>}
       </div>
-      {universal && (
+      {here && (
         <div className="mdl-row">
-          <Button size="sm" onClick={() => tab("universal")}>Universal</Button>
-          <Button size="sm" variant="ghost" onClick={() => navigate(compareHref([`universal:${d.name}`], production?.spec ?? null))}>Compare on real fields</Button>
+          {universal && <>
+            <Button size="sm" onClick={() => tab("universal")}>Universal</Button>
+            <Button size="sm" variant="ghost" onClick={() => navigate(compareHref([`universal:${d.name}`], production?.spec ?? null))}>Compare on real fields</Button>
+          </>}
           <Button size="sm" variant="danger" loading={archive.busy} onClick={doArchive} disabled={isProduction}
             title={isProduction ? "The production model: make another model production first (Models › Universal)" : undefined}>Archive</Button>
         </div>
@@ -121,7 +125,7 @@ export default function MemberInspector({ id }: InspectorProps) {
             ["zip", d.archived.zip_found ? `${d.archived.zip} (${d.archived.campaign})` : `${d.archived.zip ?? "—"} — not found`],
           ]} />
           <Button size="sm" disabled={!d.archived.zip_found} loading={restore.busy} onClick={async () => {
-            if (await confirm({ title: `Restore ${d.name}?`, message: restoreText({ class: "universal" }), confirmLabel: "Restore" })) {
+            if (await confirm({ title: `Restore ${d.name}?`, message: restoreText(d.archived), confirmLabel: "Restore" })) {
               await restore.run("/ensemble/restore-member", { member: d.name });
             }
           }}>Restore from zip</Button>
@@ -149,7 +153,7 @@ export default function MemberInspector({ id }: InspectorProps) {
           ["noise model", r.noise_model ?? "—"],
         ]} />
       )}
-      {universal && <>
+      {here && <>
         <Section title="Training curves"><CurvesPlot d={d} /></Section>
         {r?.origin && <Section title="origin.json" collapsible defaultOpen={false}><JsonTree data={r.origin} expandDepth={1} /></Section>}
       </>}

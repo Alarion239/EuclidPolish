@@ -32,11 +32,11 @@ import {
   Badge, Button, Callout, Caption, Card, CardBody, CardHead, Checkbox, CopyButton, FactsList, Field, IconButton, Input,
   NumberField, Page, Segmented, Select, Switch, Toolbar, ToolbarGroup, ToolbarSeparator, ToolbarSpacer, Tooltip, confirm, toast,
 } from "../../../ui";
-import { url, useMembers, useTrainingJobs, type MemberRow, type TrainingJob } from "../api";
-import { CONFIG_FORWARD_KEYS, changedConfigKnobs, forwardModelFacts, kneeText, knobsChangedText, lrScheduleText, memberName, memberNumber, runningBatches, stepsText, submitLabel } from "../model";
+import { url, useMembers, useTrainingJobs, useUniversal, type TrainingJob } from "../api";
+import { CONFIG_FORWARD_KEYS, changedConfigKnobs, forwardModelFacts, knobsChangedText, lrScheduleText, memberName, memberNumber, runningBatches, submitLabel } from "../model";
 import {
   DEFAULT_MULTI_KNEES, KNEE_LOSSES, LOSSES, RECIPE_RESOURCES, buildParams, continueTarget, defaultForm, defaultResources,
-  formFromJob, lastBatch, newRow, recipeSummary, validate, type Resources, type SpecRow, type TrainForm, type TrainMode,
+  formFromJob, lastBatch, newRow, recipeSummary, startModels, validate, type Resources, type SpecRow, type StartModel, type TrainForm, type TrainMode,
 } from "../trainModel";
 import { ResourceAdvice } from "../../shared/ResourceAdvice";
 import type { AdviceField } from "../../shared/resourceAdviceModel";
@@ -88,7 +88,7 @@ function SpecRowEditor({ row, i, mode, onChange, onRemove, onDuplicate, canRemov
   );
 }
 
-function ContinuePicker({ rows, picked, onChange }: { rows: MemberRow[]; picked: string[]; onChange: (v: string[]) => void }) {
+function ContinuePicker({ rows, picked, onChange }: { rows: StartModel[]; picked: string[]; onChange: (v: string[]) => void }) {
   const set = new Set(picked);
   const timeouts = rows.filter((m) => m.timeout).map((m) => m.name);
   return (
@@ -101,13 +101,13 @@ function ContinuePicker({ rows, picked, onChange }: { rows: MemberRow[]; picked:
       </div>
       <div className="mdl-picker" role="group" aria-label="Models to continue">
         {rows.map((m) => (
-          <label key={m.name} className="mdl-pick" data-on={set.has(m.name)} style={{ ["--sw" as string]: LOSS_COLOR[m.loss] }}>
+          <label key={m.name} className="mdl-pick" data-on={set.has(m.name)} style={m.loss ? { ["--sw" as string]: LOSS_COLOR[m.loss] } : undefined}>
             <span className="mdl-pick__top">
               <span>#{memberNumber(m.name)}{m.timeout ? " ⚠" : ""}</span>
               <Checkbox checked={set.has(m.name)} aria-label={`Continue ${m.name}`}
                 onChange={(on) => onChange(on ? [...picked, m.name] : picked.filter((x) => x !== m.name))} />
             </span>
-            <span className="mdl-pick__meta">{stepsText(m.step, m.target_steps)} · {m.loss} · {kneeText(m).text}</span>
+            <span className="mdl-pick__meta">{m.steps} · {m.recipe}</span>
           </label>
         ))}
       </div>
@@ -150,6 +150,7 @@ export default function Train() {
 
 function TrainPage() {
   const members = useMembers();
+  const universal = useUniversal();
   const jobs = useTrainingJobs();
   const steps = useResource<{ ssh_connected: boolean; steps: StepInfo[] }>("/api/fasrc/steps/status", [], { ttl: 60_000 });
   const config = useResource<ConfigPayload>(url.config(), [], { ttl: 60_000 });
@@ -190,17 +191,20 @@ function TrainPage() {
     setResFrom(d.from);
     setResSeed(resKind(form.mode));
   }, [jobs.data, jobs.error, res, resSeed, form.mode]);
+  // Both lists, so that a target is never read from half of the models.
+  const starts = useMemo(() => (members.loading || universal.loading ? null : startModels(members.data?.members ?? [], universal.data?.models ?? [])),
+    [members.loading, members.data, universal.loading, universal.data]);
   const ownRes = (r: Resources) => { setRes(r); setResSeed(null); };
   // Models handed over to continue (?members=) run up to their recorded
   // target (the largest among them), not a fixed +20k (once, when the rows
   // arrive).
   const targetSet = useRef(false);
   useEffect(() => {
-    if (targetSet.current || form.mode !== "continue" || !urlMembers || !members.data) return;
+    if (targetSet.current || form.mode !== "continue" || !urlMembers || !starts) return;
     targetSet.current = true;
-    const t = continueTarget(members.data.members, form.members);
+    const t = continueTarget(starts, form.members);
     if (t) setForm((f) => ({ ...f, continueBasis: "target", targetSteps: String(t) }));
-  }, [members.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [starts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patch = (p: Partial<TrainForm>) => setForm((f) => ({ ...f, ...p }));
   const setMode = (m: TrainMode) => { patch({ mode: m }); setUrlMode(m); };
@@ -280,7 +284,6 @@ function TrainPage() {
     { id: "train-submit", label: `Train: ${label}`, group: "Train", disabled: offline || !!errors.length, run: () => void submit() },
   ]);
 
-  const activeRows = members.data?.members ?? [];
   const jobOptions = (jobs.data?.jobs ?? []).slice(0, 40).map((j) => ({
     value: j.jobid, label: `${j.jobid} · ${j.submitted_at?.slice(0, 10) ?? ""} · ${recipeSummary(j)}`, hint: j.state ?? "",
   }));
@@ -333,7 +336,7 @@ function TrainPage() {
                     hint="models already at N are skipped" />
                 : <NumberField label="Extra steps" value={form.extraSteps} onChange={(v) => patch({ extraSteps: v })} min={1000} step={1000} />}
             </div>
-            <ContinuePicker rows={activeRows} picked={form.members} onChange={(v) => patch({ members: v })} />
+            <ContinuePicker rows={starts ?? []} picked={form.members} onChange={(v) => patch({ members: v })} />
           </CardBody>
         </Card>
       ) : (
@@ -350,7 +353,7 @@ function TrainPage() {
               {form.mode === "fork" && <>
                 <Field label="Fork from">
                   <Select searchable value={form.forkFrom} onChange={(v) => patch({ forkFrom: v })} placeholder="pick a model"
-                    options={activeRows.map((m) => ({ value: m.name, label: `#${memberNumber(m.name)}`, hint: `${m.loss} · ${kneeText(m).text}` }))} />
+                    options={(starts ?? []).map((m) => ({ value: m.name, label: `#${memberNumber(m.name)}`, hint: m.recipe }))} />
                 </Field>
                 <Field label="Track"><Select value={form.forkTrack} onChange={(v) => patch({ forkTrack: v as TrainForm["forkTrack"] })}
                   options={[{ value: "psnr", label: "PSNR-best" }, { value: "loss", label: "loss-best" }]} /></Field>

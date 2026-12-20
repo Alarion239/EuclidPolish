@@ -6,7 +6,9 @@
    values System › Config owns (PSF warp, saturation mask; job_config
    FASRC_STEP_PARAMS) are never sent: the step fills them from Config, so
    Config is their one source. */
-import type { TrainingJob } from "./api";
+import type { MemberRow, TrainingJob, UniversalRow } from "./api";
+import { kneeText, stepsText } from "./model";
+import { kneeWords } from "./universal";
 
 export type TrainMode = "add" | "continue" | "fork";
 export const LOSSES = ["l1", "l2", "l3", "mse"] as const;
@@ -116,6 +118,34 @@ export function defaultResources(jobs: readonly TrainingJob[], mode: TrainMode =
     time_limit: done.req_time_limit || RECIPE_RESOURCES.time_limit,
     from: done.jobid,
   };
+}
+
+/** A network that Continue and Fork can start from. */
+export type StartModel = {
+  name: string; target_steps: number | null;
+  /** It stopped short of its target. */
+  timeout: boolean;
+  /** Its loss, when the source of the row records one. */
+  loss: string | null;
+  /** Steps (Continue only) and recipe, in a few words. */
+  steps: string; recipe: string;
+};
+
+/** The networks here that a run can start from, newest first: the universal
+ *  models and the active networks that are not universal. */
+export function startModels(rows: readonly MemberRow[], universal: readonly UniversalRow[]): StartModel[] {
+  const fromRow = (m: MemberRow): StartModel => ({
+    name: m.name, target_steps: m.target_steps ?? null, timeout: m.timeout, loss: m.loss,
+    steps: stepsText(m.step, m.target_steps), recipe: `${m.loss} · ${kneeText(m).text}`,
+  });
+  const fromUniversal = (u: UniversalRow): StartModel => ({
+    name: u.name, target_steps: u.target_steps ?? null, loss: null,
+    timeout: u.steps != null && u.target_steps != null && u.steps < u.target_steps,
+    steps: stepsText(u.steps, u.target_steps),
+    recipe: [u.num_res_blocks != null && `depth ${u.num_res_blocks}`, `${kneeWords(u)} knee`].filter(Boolean).join(" · "),
+  });
+  return [...universal.filter((u) => u.fingerprint != null).map(fromUniversal), ...rows.map(fromRow)]
+    .sort((a, b) => Number(b.name.replace(/\D/g, "")) - Number(a.name.replace(/\D/g, "")));
 }
 
 /** Continue TIMEOUT models: run the picked ones up to their

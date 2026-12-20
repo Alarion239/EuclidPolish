@@ -15,7 +15,7 @@ import { useInspector } from "../../state/inspector";
 import { useSelection } from "../../state/selection";
 import { resetConfirm } from "../../ui";
 import type { MemberDetail, MemberRow } from "./api";
-import { payload as universalPayload, universalProduction } from "./testing/universalFixture";
+import { payload as universalPayload, universalProduction, urow } from "./testing/universalFixture";
 import MemberInspector from "./MemberInspector";
 import Train from "./tabs/Train";
 import Universal from "./tabs/Universal";
@@ -388,6 +388,26 @@ describe("train", () => {
     await waitFor(() => expect(posts("/ensemble/train/preview").at(-1)?.form).toMatchObject({ continue_basis: "target", target_steps: "70000" }));
   });
 
+  it("offers the universal models to continue and to fork, and continues one up to its own target", async () => {
+    routes["GET /ensemble/members.json?mode=starfull"] = () => ({ body: { members: [], archived: [], universal: ["member_211", "member_258"] } });
+    routes["GET /ensemble/universal.json?mode=starfull"] = () => ({ body: universalPayload({ models: [
+      urow(211, { steps: 1_000_000, target_steps: 1_000_000 }), urow(258, { steps: 620_000, target_steps: 1_000_000 }),
+    ] }) });
+    show(<Train />, "/models/train?mode=continue&members=member_258");
+    const group = await screen.findByRole("group", { name: "Models to continue" });
+    expect((await within(group).findByRole("checkbox", { name: "Continue member_258" }) as HTMLInputElement).checked).toBe(true);
+    expect(within(group).getByRole("checkbox", { name: "Continue member_211" })).toBeTruthy();
+    expect(within(group).getByText("620k / 1000k · depth 16 · learned knee")).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole("spinbutton", { name: "Up to step" }) as HTMLInputElement).value).toBe("1000000"));
+    // the one that stopped short of its target
+    fireEvent.click(screen.getByRole("button", { name: "all" }));
+    fireEvent.click(screen.getByRole("button", { name: "TIMEOUT models (1)" }));
+    expect((within(group).getByRole("checkbox", { name: "Continue member_211" }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole("radio", { name: "Fork" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Fork from/ }));
+    expect(await screen.findByRole("option", { name: /#258/ })).toBeTruthy();
+  });
+
   it("advises the resources for the built params; Apply sets them per model and keeps the 'As job' hint", async () => {
     routes["POST /api/fasrc/resources/ensemble_train/recommend"] = () => ({ body: {
       ok: true, step_id: "ensemble_train", available: true, confidence: "high",
@@ -447,6 +467,15 @@ describe("model inspector", () => {
     await waitFor(() => expect(posts("/ensemble/archive-member")[0]?.form).toEqual({ member: "member_211" }));
     fireEvent.click(screen.getByRole("button", { name: "Compare on real fields" }));
     await waitFor(() => expect(lastLocation).toBe("/sky/compare?new=1&models=production,universal:member_211"));
+  });
+
+  it("says what a restore registers: an archived network that is not a universal model is active again", async () => {
+    routes["GET /ensemble/member/member_09.json"] = () => ({ body: { ...DETAIL, name: "member_09", label: "9·psnr", active: false, row: null,
+      archived: MEMBERS.archived[0] } });
+    show(<MemberInspector id="member_09" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Restore from zip" }));
+    const dlg = await screen.findByRole("alertdialog", { name: /Restore member_09/ });
+    expect(dlg.textContent).toContain("Unzips the archive and registers the model as active again.");
   });
 
   it("restores an archived universal model in its own words", async () => {
