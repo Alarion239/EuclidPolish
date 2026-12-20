@@ -6,16 +6,15 @@ import numpy as np
 import pytest
 from flask import Flask
 
-from euclid_polish.web.helpers import galaxy_distributions as distributions
-from euclid_polish.web.helpers.galaxy_corner import (
+from euclid_polish.population.distributions.contours import mass_fraction_contours
+from euclid_polish.population.distributions.corner import (
     CORNER_VARIABLES,
     EXPLORER_BINS,
-    _forward_noise_model_colours,
     build_galaxy_corner,
-    mass_fraction_contours,
-    orient_joint_pair,
-    split_joint_pairs,
+    forward_noise_model_colors,
 )
+from euclid_polish.web.helpers import galaxy_distributions as distributions
+from euclid_polish.web.helpers.galaxy_corner import orient_joint_pair, split_joint_pairs
 from euclid_polish.web.routes import galaxy_distributions as routes
 from tests.test_conditional_color_sfr import synthetic_rows, write_fixture_catalog
 from tests.test_euclid_galaxy_prior import active_payload
@@ -202,7 +201,7 @@ def test_forward_noise_widens_model_colours_by_the_q1_ratio_variance():
     model = np.zeros((count, len(CORNER_VARIABLES)))
     model[:, 0] = 22.0
     # Flat colours: every flux ratio is 1, so σ_ratio 0.1 → σ_colour ≈ 0.109.
-    noised = _forward_noise_model_colours(model, donors, np.random.default_rng(1))
+    noised = forward_noise_model_colors(model, donors, np.random.default_rng(1))
 
     assert np.std(noised[:, 3]) == pytest.approx(2.5 / np.log(10) * 0.1, rel=0.05)
     # Y − J differences two noised ratios: √2 wider.
@@ -220,7 +219,7 @@ def test_forward_noise_drops_colours_of_non_positive_ratios():
     model = np.zeros((4000, len(CORNER_VARIABLES)))
     model[:, 0] = 22.2
 
-    noised = _forward_noise_model_colours(model, donors, np.random.default_rng(2))
+    noised = forward_noise_model_colors(model, donors, np.random.default_rng(2))
 
     missing = np.mean(~np.isfinite(noised[:, 3]))
     assert 0.25 < missing < 0.45                            # P(1 + 2N ≤ 0) ≈ 0.31

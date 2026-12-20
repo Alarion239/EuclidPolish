@@ -28,6 +28,8 @@ from euclid_polish.population.census.files import (
     euclid_catalog_path,
     euclid_phz_pdf_path,
 )
+from euclid_polish.population.distributions.contours import mass_fraction_contours
+from euclid_polish.population.distributions.corner import build_galaxy_corner
 from euclid_polish.population.euclid_galaxy_prior import (
     ConditionalRadiusLaw,
     joint_density_grid,
@@ -59,12 +61,7 @@ from euclid_polish.sky.observation.calibration_release import (
     population_dir,
 )
 from euclid_polish.web.helpers.comparison_inputs import source_catalogs
-from euclid_polish.web.helpers.galaxy_corner import (
-    build_galaxy_corner,
-    mass_fraction_contours,
-    orient_joint_pair,
-    split_joint_pairs,
-)
+from euclid_polish.web.helpers.galaxy_corner import orient_joint_pair, split_joint_pairs
 from euclid_polish.web.helpers.population_calibration import joint_galaxy_state
 
 ARTIFACT_VERSION = 26

@@ -31,10 +31,10 @@ os.environ.setdefault("EUCLID_POLISH_DISABLE_AUTO_SSH", "1")
 from euclid_polish.config import Config
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import write_images
+from euclid_polish.population.distributions.corner import build_galaxy_corner
 from euclid_polish.sky.observation import calibration_release
 from euclid_polish.web import euclid_session, job_config
 from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers.galaxy_corner import build_galaxy_corner
 from euclid_polish.web.helpers.paths import _sky_records_local_dir
 from euclid_polish.web.jobs import REGISTRY
 from tests.golden.fake_euclid_archive import FakeArchives
