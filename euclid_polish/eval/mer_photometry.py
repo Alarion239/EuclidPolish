@@ -57,11 +57,16 @@ def fetch_catalogue(path: str) -> Table:
     return table
 
 
+def column(table: Table, name: str) -> np.ndarray:
+    """One numeric column as float64, with NaN where the archive has no value."""
+    values = table[name]
+    return np.asarray(values.filled(np.nan) if isinstance(values, MaskedColumn) else values, np.float64)
+
+
 def galaxies(table: Table) -> Table:
     """The rows detected in VIS that are extended (``POINT_LIKE_PROB`` < 0.1) with Kron S/N ≥ 10."""
-    def col(name):
-        column = table[name]
-        return np.asarray(column.filled(np.nan) if isinstance(column, MaskedColumn) else column, np.float64)
+    def col(name: str) -> np.ndarray:
+        return column(table, name)
 
     keep = ((col("vis_det") == 1) & (col("point_like_prob") < 0.1)
             & (col("flux_detection_total") >= 10 * col("fluxerr_detection_total"))
@@ -69,4 +74,4 @@ def galaxies(table: Table) -> Table:
     return table[keep]  # pyright: ignore[reportReturnType] - a boolean mask selects a Table
 
 
-__all__ = ["FOOTPRINT", "MARGIN_LR_PX", "fetch_catalogue", "galaxies"]
+__all__ = ["FOOTPRINT", "MARGIN_LR_PX", "column", "fetch_catalogue", "galaxies"]
