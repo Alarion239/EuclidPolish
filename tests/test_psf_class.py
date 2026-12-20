@@ -149,11 +149,21 @@ class TestPSFOperations:
         assert out.data.shape == psf.data.shape
         assert out.data.dtype == psf.data.dtype
 
-    def test_with_unit_sum_safe_on_zero_sum(self):
-        psf = PSF(data=np.zeros((9, 9), dtype=np.float32), pixel_scale=0.05)
-        out = psf.with_unit_sum()
-        assert out is psf
-        assert not np.isnan(out.data).any()
+    @pytest.mark.parametrize(("value", "reason"), [
+        (np.nan, "1 non-finite pixels of 81"), (-5.0, "positive sum, got -4"), (-1.0, "positive sum, got 0")])
+    def test_a_kernel_that_cannot_be_normalized_is_refused(self, tmp_path, value, reason):
+        data = np.zeros((9, 9), dtype=np.float32)
+        data[4, 4] = 1.0
+        data[0, 0] = value
+        path = tmp_path / "bad.fits"
+        fits.writeto(path, data, fits.Header({"PXSCALE": 0.05}))
+        with pytest.raises(ValueError, match=reason):
+            PSF(data=data, pixel_scale=0.05).with_unit_sum()
+        with pytest.raises(ValueError, match=f"bad.fits.*{reason}"):
+            PSF.from_fits(path)
+        with pytest.raises(ValueError, match=f"PRIMARY of .*bad.fits.*{reason}"):
+            PSFSet.from_fits(path)
+        assert np.array_equal(PSF.from_fits(path, normalise=False).data, data, equal_nan=True)
 
     def test_resampled_to_changes_grid_preserves_flux(self):
         # 31² @ 0.025"/pix → resample to 0.05"/pix. Should ~halve the

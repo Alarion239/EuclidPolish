@@ -128,8 +128,8 @@ def test_an_even_kernel_on_the_right_scale_is_centered():
 
 
 @pytest.mark.parametrize("data, message", [
-    (np.zeros((5, 5)), "band 'VIS' must have a finite, positive sum"),
-    (np.full((5, 5), np.nan), "band 'VIS' must have a finite, positive sum"),
+    (np.zeros((5, 5)), "the PSF must have a positive sum"),
+    (np.full((5, 5), np.nan), "the PSF has 25 non-finite pixels"),
     (np.ones(5), r"band 'VIS' must be 2-D, got shape \(5,\)"),
 ])
 def test_unusable_kernels_are_refused(data, message):

@@ -434,7 +434,7 @@ class PSFSet(StampCarrier):
         Raises
         ------
         ValueError
-            If the pixel scale is neither given nor in the header.
+            If the pixel scale is neither given nor in the header, or a kernel cannot be normalized.
         OSError
             If the file or the extension has no image.
         """
@@ -467,8 +467,9 @@ class PSFSet(StampCarrier):
                     float(cast(Any, h.header["FWHM"]))
                     if "FWHM" in h.header else None
                 )
-                members.append(PSF(data=data, pixel_scale=scale,
-                                   fwhm_arcsec=fwhm, oversampling=oversamp))
+                member = PSF(data=data, pixel_scale=scale, fwhm_arcsec=fwhm, oversampling=oversamp)
+                members.append(member.with_unit_sum(f"the PSF {h.name or 'PRIMARY'} of {fits_path}")
+                               if normalise else member)
                 if "RA" in h.header and "DEC" in h.header:
                     centroids.append((
                         float(cast(Any, h.header["RA"])),
@@ -482,8 +483,6 @@ class PSFSet(StampCarrier):
                     have_counts = True
                 else:
                     star_counts.append(0)
-        if normalise:
-            members = [p.with_unit_sum() for p in members]
         result = cls(
             psfs=members,
             pixel_scale=float(members[0].pixel_scale),

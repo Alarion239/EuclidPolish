@@ -88,6 +88,17 @@ def _positive(name: str, value: float) -> float:
     return number
 
 
+def _usable_sum(data: np.ndarray, name: str) -> float:
+    """The sum of a kernel; an error when the kernel cannot be scaled to unit sum."""
+    total = float(np.asarray(data).sum())
+    if not math.isfinite(total):
+        bad = int(np.count_nonzero(~np.isfinite(data)))
+        raise ValueError(f"{name} has {bad} non-finite pixels of {np.size(data)}")
+    if total <= 0:
+        raise ValueError(f"{name} must have a positive sum, got {total:g}")
+    return total
+
+
 @dataclass(eq=False, repr=False)
 class PSF(StampCarrier):
     """A PSF kernel and its pixel scale.
@@ -202,13 +213,7 @@ class PSF(StampCarrier):
         values = np.asarray(data, dtype=np.float64)
         if values.ndim != 2 or values.size == 0:
             raise ValueError(f"a PSF must be a 2-D image, got shape {values.shape}")
-        bad = int(np.count_nonzero(~np.isfinite(values)))
-        if bad:
-            raise ValueError(f"the PSF has {bad} non-finite pixels of {values.size}")
-        total = float(values.sum())
-        if total <= 0:
-            raise ValueError(f"the PSF must have a positive sum, got {total:g}")
-        return cls(data=(values / total).astype(np.float32), pixel_scale=scale)
+        return cls(data=(values / _usable_sum(values, "the PSF")).astype(np.float32), pixel_scale=scale)
 
     @classmethod
     def from_function(
@@ -313,15 +318,18 @@ class PSF(StampCarrier):
     # Operations — each returns a NEW PSF
     # ------------------------------------------------------------------
 
-    def with_unit_sum(self) -> PSF:
-        """Return a new PSF with ``data / data.sum()`` (defensive).
+    def with_unit_sum(self, name: str = "the PSF") -> PSF:
+        """Return the kernel scaled to unit sum, or this object when the sum is 1 within rounding.
 
-        No-op when the input is already sum=1 within float tolerance.
-        Returns the same instance if the sum is ≤ 0 (degenerate;
-        caller's problem to handle).
+        ``name`` is what an error calls the kernel.
+
+        Raises
+        ------
+        ValueError
+            If a pixel is not finite or the sum is not positive.
         """
-        s = self.total_flux
-        if s <= 0 or abs(s - 1.0) < 1e-7:
+        s = _usable_sum(self.data, name)
+        if abs(s - 1.0) < 1e-7:
             return self
         return replace(
             self,
@@ -819,7 +827,7 @@ class PSF(StampCarrier):
         Raises
         ------
         ValueError
-            If the pixel scale is neither given nor in the header.
+            If the pixel scale is neither given nor in the header, or the kernel cannot be normalized.
         OSError
             If the extension has no image.
         """
@@ -840,7 +848,7 @@ class PSF(StampCarrier):
             oversampling=int(cast(Any, header["OVERSAMP"])) if "OVERSAMP" in header else None,
         )
         if normalise:
-            psf = psf.with_unit_sum()
+            psf = psf.with_unit_sum(f"the PSF of {fits_path}")
         if stamp is not None:
             psf = psf.with_stamp(stamp)
         return psf

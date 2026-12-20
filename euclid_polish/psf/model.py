@@ -309,7 +309,7 @@ def as_psf_model(source: Any, instrument: Instrument = EUCLID) -> PSFModel:
         return source
     if isinstance(source, Mapping):
         _check_bands(source, instrument)
-        sets = {name: _as_set(value, f"band {name!r}") for name, value in source.items()}
+        sets = {name: _as_set(value, f"the PSF of band {name!r}") for name, value in source.items()}
         return EnsemblePSF(sets, instrument=instrument)
     if callable(source):
         return CallablePSF(cast(Callable[[np.random.Generator], Mapping[str, PSF]], source), instrument)
@@ -321,7 +321,7 @@ def _as_set(value: Any, what: str, *more: str) -> PSFSet:
     if isinstance(value, PSFSet):
         return value
     if isinstance(value, PSF):
-        return PSFSet.from_psfs([value])
+        return PSFSet.from_psfs([value.with_unit_sum(what)])
     if isinstance(value, (str, os.PathLike)):
         return PSFSet.from_fits(value)
     forms = ", ".join(("a PSF", "a PSFSet", "the path of a FITS file", *more))
