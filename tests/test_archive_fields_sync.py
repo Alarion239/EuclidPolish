@@ -1,21 +1,21 @@
-"""Focused route contracts for synchronising multipoint archive fields."""
+"""Copying the collection of archive fields from the cluster, and its addresses."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from flask import Flask
 
 from euclid_polish.eval.real_tiles import archive_manifest as manifest_rules
+from euclid_polish.web import archive_field_sync as sync
 from euclid_polish.web import remote
 from euclid_polish.web.app import create_app
-from euclid_polish.web.routes import archive_fields as routes
 
 
 class _Capture:
@@ -36,13 +36,6 @@ def _json_bytes(payload: object) -> bytes:
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _route_app() -> Flask:
-    app = Flask(__name__)
-    app.config.update(TESTING=True)
-    routes.register(app)
-    return app
 
 
 def _remote_fixture(tmp_path: Path, *, bundle_sha: str | None = None) -> dict[str, Any]:
@@ -134,25 +127,27 @@ def _install_sync_fakes(
         )
         plan = manifest_rules.Plan(payload["source_release"], payload["source"]["manifest_sha256"],
                                    payload["source"]["plan_fingerprint"], payload["plan_fingerprint"])
-        return manifest_rules.Manifest(payload, plan, payload["collection_fingerprint"], 1, ())
+        fields = tuple(SimpleNamespace(sample_id=sample["sample_id"], bundle_sha256=sample["bundle_sha256"])
+                       for sample in payload["samples"])
+        return manifest_rules.Manifest(payload, plan, payload["collection_fingerprint"], 1, fields)
 
-    monkeypatch.setattr(routes.fasrc_config, "load", lambda: SimpleNamespace(
+    monkeypatch.setattr(sync.fasrc_config, "load", lambda: SimpleNamespace(
         data_dir="/remote/data",
     ))
-    monkeypatch.setattr(routes, "ensure_ssh_connected", lambda: None)
-    monkeypatch.setattr(routes.fasrc_fetcher, "fetch_one_file", fetch)
+    monkeypatch.setattr(sync, "ensure_ssh_connected", lambda: None)
+    monkeypatch.setattr(sync.fasrc_fetcher, "fetch_one_file", fetch)
     monkeypatch.setattr(manifest_rules, "SAMPLE_COUNT", 1)
-    monkeypatch.setattr(routes.archive_fields, "collection_root", lambda: local_root)
+    monkeypatch.setattr(sync.archive_fields, "collection_root", lambda: local_root)
     monkeypatch.setattr(
-        routes.archive_fields,
+        sync.archive_fields,
         "manifest_path",
         lambda: local_root / "archive_fields_manifest.json",
     )
     monkeypatch.setattr(
-        routes.archive_fields, "source_manifest_path", lambda: local_source,
+        sync.archive_fields, "source_manifest_path", lambda: local_source,
     )
     monkeypatch.setattr(manifest_rules, "read_manifest", read_manifest)
-    monkeypatch.setattr(routes.archive_fields, "availability", lambda: {
+    monkeypatch.setattr(sync.archive_fields, "availability", lambda: {
         "ready": True,
         "sample_count": 1,
         "parent_count": 1,
@@ -169,9 +164,9 @@ def test_archive_fields_get_is_local_and_available_without_ssh(
         "reasons": ["multipoint archive manifest is unavailable"],
     }
     monkeypatch.setattr(remote.STATE, "ssh", None)
-    monkeypatch.setattr(routes.archive_fields, "availability", lambda: expected)
+    monkeypatch.setattr(sync.archive_fields, "availability", lambda: expected)
     monkeypatch.setattr(
-        routes.fasrc_fetcher,
+        sync.fasrc_fetcher,
         "fetch_one_file",
         lambda *_args, **_kwargs: pytest.fail("GET must not contact FASRC"),
     )
@@ -182,42 +177,32 @@ def test_archive_fields_get_is_local_and_available_without_ssh(
     assert response.get_json() == expected
 
 
-def test_archive_fields_post_delegates_once_until_job_releases_lock(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    targets = []
-    monkeypatch.setattr(routes, "_SYNC_LOCK", threading.Lock())
-    monkeypatch.setattr(
-        routes,
-        "_sync_archive_fields",
-        lambda cap: {"ready": True, "capture": cap},
-    )
+def test_a_second_sync_is_refused_while_one_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    entered, release = threading.Event(), threading.Event()
 
-    def spawn(*, label: str, target):
-        assert label == "archive fields: synchronize multipoint collection"
-        targets.append(target)
-        return f"sync-job-{len(targets)}"
+    def copy(_cap) -> dict[str, Any]:
+        entered.set()
+        assert release.wait(10)
+        return {"ready": True}
 
-    monkeypatch.setattr(routes.REGISTRY, "spawn", spawn)
-    client = _route_app().test_client()
+    monkeypatch.setattr(sync, "synchronize", copy)
+    client = create_app().test_client()
 
     first = client.post("/api/archive-fields/sync")
+    assert entered.wait(10)
     duplicate = client.post("/api/archive-fields/sync")
+    release.set()
 
     assert first.status_code == 200
-    assert first.get_json() == {"ok": True, "job_id": "sync-job-1"}
+    job = sync.REGISTRY.get(first.get_json()["job_id"])
+    assert job.label == "archive fields: synchronize multipoint collection"
     assert duplicate.status_code == 409
-    assert duplicate.get_json() == {
-        "ok": False,
-        "error": "archive sync is already running",
-    }
-    capture = _Capture()
-    assert targets[0](capture) == {"ready": True, "capture": capture}
-
-    after_completion = client.post("/api/archive-fields/sync")
-    assert after_completion.status_code == 200
-    assert after_completion.get_json() == {"ok": True, "job_id": "sync-job-2"}
-    targets[1](capture)
+    assert duplicate.get_json() == {"ok": False, "error": "archive sync is already running"}
+    deadline = time.monotonic() + 10
+    while job.status == "running" and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert job.result == {"ready": True}
+    assert client.post("/api/archive-fields/sync").status_code == 200
 
 
 @pytest.mark.parametrize(
@@ -231,7 +216,7 @@ def test_archive_fields_post_delegates_once_until_job_releases_lock(
 )
 def test_remote_archive_sample_path_must_be_exact(remote_path: str) -> None:
     with pytest.raises(RuntimeError, match="outside the expected collection"):
-        routes._remote_sample_path(
+        sync.remote_sample_path(
             {"sample_id": 0, "output_path": remote_path},
             "/remote/data/euclid_sky/archive_fields",
         )
@@ -246,7 +231,7 @@ def test_archive_sync_relocates_complete_snapshot_and_source_provenance(
         monkeypatch, tmp_path, remote_files,
     )
 
-    result = routes._sync_archive_fields(_Capture())
+    result = sync.synchronize(_Capture())
 
     assert result == {"ready": True, "sample_count": 1, "parent_count": 1}
     installed_bundle = local_root / "cutouts" / "field_0000.fits"
@@ -292,7 +277,7 @@ def test_archive_sync_hash_failure_preserves_previous_local_generation(
     local_source.write_bytes(b"previous-source-manifest")
 
     with pytest.raises(RuntimeError, match="failed its SHA256 check"):
-        routes._sync_archive_fields(_Capture())
+        sync.synchronize(_Capture())
 
     assert old_bundle.read_bytes() == b"previous-bundle"
     assert old_manifest.read_bytes() == b"previous-manifest"
