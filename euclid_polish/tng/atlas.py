@@ -13,6 +13,7 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.tng import box_face
+from euclid_polish.tng._checks import positive_finite
 from euclid_polish.tng._paths import ORIENTATIONS as _ORIENTATIONS
 from euclid_polish.tng._paths import TNG_FITS_BANDS, dust_free_twin
 from euclid_polish.tng._paths import resolve_fits_path as _resolve_fits_path
@@ -160,13 +161,6 @@ def _box_galaxies(root: Path, galaxies: list[TNGGalaxy]) -> frozenset[str]:
     if Config.Tng.REQUIRE_DUST_FREE:
         boxed |= {galaxy.subhalo_id for galaxy in galaxies if galaxy.subhalo_id not in measured}
     return frozenset(boxed)
-
-
-def _positive_finite(value: float, name: str) -> float:
-    number = float(value)
-    if not np.isfinite(number) or number <= 0.0:
-        raise ValueError(f"{name} must be finite and positive, got {value!r}")
-    return number
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -332,8 +326,8 @@ class TNGAtlas:
         ``target / pixel_scale`` pixels; one vectorised comparison over the
         precomputed maxima.
         """
-        target = _positive_finite(target_re_arcsec, "target_re_arcsec")
-        pixel_scale = _positive_finite(
+        target = positive_finite(target_re_arcsec, "target_re_arcsec")
+        pixel_scale = positive_finite(
             pixel_scale_arcsec, "pixel_scale_arcsec"
         )
         minimum_native_re_px = target / pixel_scale
@@ -376,8 +370,8 @@ class TNGAtlas:
     ) -> tuple[TNGView, ...]:
         """Return this galaxy's orientations that need no enlargement."""
         selected = self._require_galaxy(galaxy)
-        target = _positive_finite(target_re_arcsec, "target_re_arcsec")
-        pixel_scale = _positive_finite(
+        target = positive_finite(target_re_arcsec, "target_re_arcsec")
+        pixel_scale = positive_finite(
             pixel_scale_arcsec, "pixel_scale_arcsec"
         )
         return tuple(

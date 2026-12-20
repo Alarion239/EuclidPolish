@@ -20,7 +20,7 @@ from euclid_polish.tng import (
     TNGPropertyCatalog,
     TNGRadiusManifest,
 )
-from euclid_polish.tng.atlas import _positive_finite
+from euclid_polish.tng._checks import positive_finite
 
 PIXEL_SCALE = 0.05
 N_GALAXIES = 1000
@@ -51,8 +51,8 @@ def _old_eligible_galaxies(
     target_re_arcsec: float,
     pixel_scale_arcsec: float,
 ) -> tuple[TNGGalaxy, ...]:
-    target = _positive_finite(target_re_arcsec, "target_re_arcsec")
-    pixel_scale = _positive_finite(
+    target = positive_finite(target_re_arcsec, "target_re_arcsec")
+    pixel_scale = positive_finite(
         pixel_scale_arcsec, "pixel_scale_arcsec"
     )
     minimum_native_re_px = target / pixel_scale

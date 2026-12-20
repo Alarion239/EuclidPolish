@@ -107,11 +107,7 @@ class StraightMagnitudeLaw:
         if payload.get("kind") != "straight_log10_differential_counts":
             raise ValueError("magnitude distribution is not a straight count law")
         try:
-            covariance_array = np.asarray(payload["covariance"], dtype=np.float64)
-            covariance = tuple(
-                tuple(float(value) for value in row)
-                for row in covariance_array
-            )
+            (var_slope, cross), (cross_again, var_intercept) = payload["covariance"]
             law = cls(
                 slope=float(payload["slope"]),
                 intercept=float(payload["intercept"]),
@@ -119,7 +115,8 @@ class StraightMagnitudeLaw:
                 mag_faint=float(payload["mag_faint"]),
                 fit_bright=float(payload["fit_bright"]),
                 fit_faint=float(payload["fit_faint"]),
-                covariance=covariance,  # type: ignore[arg-type]
+                covariance=(
+                    (float(var_slope), float(cross)), (float(cross_again), float(var_intercept))),
                 r_squared=float(payload["r_squared"]),
                 rms_log10_density=float(payload["rms_log10_density"]),
                 source=str(payload["source"]),

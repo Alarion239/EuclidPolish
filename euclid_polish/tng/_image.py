@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from os import PathLike
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import cv2
 import numpy as np
@@ -79,7 +79,8 @@ def _lit_pixels(twin: str | PathLike[str]) -> np.ndarray:
     """Where one dust-free frame is > 0. A direct comparison gives what
     ``nan_to_num(float64(x)) > 0`` gives: NaN and -inf are dark, +inf lit."""
     with fits.open(twin, memmap=False) as hdul:
-        return np.asarray(hdul[0].data) > 0.0
+        primary: Any = hdul[0]
+        return np.asarray(primary.data) > 0.0
 
 
 def _union_mask(twins: Sequence[Path], lit: Sequence[np.ndarray]) -> np.ndarray:
@@ -138,10 +139,10 @@ def finish_view_read(
     them and calling :func:`load_star_mask` gives, checked in the same order,
     with each pixel converted once.
     """
-    planes = [
-        _tng_plane_array(*future.result(), path)
-        for future, path in zip(read.primaries, read.paths, strict=True)
-    ]
+    planes = []
+    for future, path in zip(read.primaries, read.paths, strict=True):
+        data, header = future.result()
+        planes.append(_tng_plane_array(data, header, path))
     # The planes' grids are checked as TNGSurfaceBrightnessImage.stack does.
     first_shape, scale = planes[0][0].shape, planes[0][1]
     for index, (array, plane_scale) in enumerate(planes):

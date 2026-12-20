@@ -24,6 +24,7 @@ import numpy as np
 from euclid_polish.config import Config
 from euclid_polish.image import Image, Role
 from euclid_polish.photometry import electrons_to_ab_mag
+from euclid_polish.tng._checks import four_floats, positive_finite
 from euclid_polish.tng._image import (
     _rotate_surface_brightness,
     finish_view_read,
@@ -44,13 +45,6 @@ type FileIdentity = tuple[tuple[str, int, int], ...]
 type DriftMode = Literal["sed_interp", "parametric", "achromatic"]
 
 
-def _positive_finite(value: float, name: str) -> float:
-    number = float(value)
-    if not np.isfinite(number) or number <= 0.0:
-        raise ValueError(f"{name} must be finite and positive, got {value!r}")
-    return number
-
-
 def _nonnegative_finite(value: float, name: str) -> float:
     number = float(value)
     if not np.isfinite(number) or number < 0.0:
@@ -67,7 +61,7 @@ def _four_positive(
         raise ValueError(f"{name} must contain four values, got {len(result)}")
     if not all(np.isfinite(value) and value > 0.0 for value in result):
         raise ValueError(f"{name} must contain finite positive values")
-    return result  # type: ignore[return-value]
+    return four_floats(result)
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,7 +92,7 @@ class TNGView:
         object.__setattr__(
             self,
             "native_re_px",
-            _positive_finite(self.native_re_px, "native_re_px"),
+            positive_finite(self.native_re_px, "native_re_px"),
         )
         object.__setattr__(
             self,
@@ -117,12 +111,12 @@ class TNGView:
 
     def native_re_arcsec(self, pixel_scale_arcsec: float) -> float:
         """Nominal native half-light radius when assigned to an angular grid."""
-        scale = _positive_finite(pixel_scale_arcsec, "pixel_scale_arcsec")
+        scale = positive_finite(pixel_scale_arcsec, "pixel_scale_arcsec")
         return self.native_re_px * scale
 
     def can_render(self, target_re_arcsec: float, pixel_scale_arcsec: float) -> bool:
         """Whether the requested radius is reachable without donor enlargement."""
-        target = _positive_finite(target_re_arcsec, "target_re_arcsec")
+        target = positive_finite(target_re_arcsec, "target_re_arcsec")
         return self.native_re_arcsec(pixel_scale_arcsec) >= target
 
     def file_identity(self) -> FileIdentity:
@@ -243,9 +237,9 @@ class NominalRadiusGeometry:
         object.__setattr__(
             self,
             "target_re_arcsec",
-            _positive_finite(self.target_re_arcsec, "target_re_arcsec"),
+            positive_finite(self.target_re_arcsec, "target_re_arcsec"),
         )
-        scale = _positive_finite(self.scale_factor, "scale_factor")
+        scale = positive_finite(self.scale_factor, "scale_factor")
         if scale > 1.0:
             raise ValueError(f"nominal-radius rendering must be shrink-only, got {scale!r}")
         object.__setattr__(self, "scale_factor", scale)
@@ -277,7 +271,7 @@ class PhysicalRedshiftGeometry:
         object.__setattr__(
             self,
             "continuous_rebin_factor",
-            _positive_finite(
+            positive_finite(
                 self.continuous_rebin_factor,
                 "continuous_rebin_factor",
             ),
@@ -285,12 +279,12 @@ class PhysicalRedshiftGeometry:
         object.__setattr__(
             self,
             "compactness",
-            _positive_finite(self.compactness, "compactness"),
+            positive_finite(self.compactness, "compactness"),
         )
         object.__setattr__(
             self,
             "apparent_re_arcsec",
-            _positive_finite(self.apparent_re_arcsec, "apparent_re_arcsec"),
+            positive_finite(self.apparent_re_arcsec, "apparent_re_arcsec"),
         )
         object.__setattr__(
             self,
@@ -330,7 +324,7 @@ class TNGRedshiftTransform:
         epsilon = float(self.drift_epsilon)
         if not np.isfinite(epsilon):
             raise ValueError("drift_epsilon must be finite")
-        dimming = _positive_finite(self.dimming_factor, "dimming_factor")
+        dimming = positive_finite(self.dimming_factor, "dimming_factor")
         object.__setattr__(self, "redshift", redshift)
         object.__setattr__(self, "band_factors", factors)
         object.__setattr__(self, "drift_epsilon", epsilon)
@@ -358,17 +352,17 @@ class TotalVISNormalization:
         object.__setattr__(
             self,
             "target_flux_e",
-            _positive_finite(self.target_flux_e, "target_flux_e"),
+            positive_finite(self.target_flux_e, "target_flux_e"),
         )
         object.__setattr__(
             self,
             "achieved_flux_e",
-            _positive_finite(self.achieved_flux_e, "achieved_flux_e"),
+            positive_finite(self.achieved_flux_e, "achieved_flux_e"),
         )
         object.__setattr__(
             self,
             "brightness_scale",
-            _positive_finite(self.brightness_scale, "brightness_scale"),
+            positive_finite(self.brightness_scale, "brightness_scale"),
         )
 
     def record_fields(self) -> dict[str, Any]:
@@ -400,22 +394,22 @@ class VIS2FWHMNormalization:
         object.__setattr__(
             self,
             "target_flux_e",
-            _positive_finite(self.target_flux_e, "target_flux_e"),
+            positive_finite(self.target_flux_e, "target_flux_e"),
         )
         object.__setattr__(
             self,
             "achieved_flux_e",
-            _positive_finite(self.achieved_flux_e, "achieved_flux_e"),
+            positive_finite(self.achieved_flux_e, "achieved_flux_e"),
         )
         object.__setattr__(
             self,
             "brightness_scale",
-            _positive_finite(self.brightness_scale, "brightness_scale"),
+            positive_finite(self.brightness_scale, "brightness_scale"),
         )
         object.__setattr__(
             self,
             "psf_fwhm_arcsec",
-            _positive_finite(self.psf_fwhm_arcsec, "psf_fwhm_arcsec"),
+            positive_finite(self.psf_fwhm_arcsec, "psf_fwhm_arcsec"),
         )
         object.__setattr__(self, "psf_source", str(self.psf_source))
         object.__setattr__(self, "psf_fingerprint", str(self.psf_fingerprint))
@@ -703,7 +697,7 @@ class RenderedTNG:
             raise ValueError("rendered TNG pixels must be finite")
         if np.any(image.data < 0.0):
             raise ValueError("clean rendered TNG pixels must be non-negative")
-        _positive_finite(
+        positive_finite(
             image.pixel_scale_arcsec,
             "rendered TNG pixel_scale_arcsec",
         )
@@ -779,7 +773,7 @@ class RenderedTNG:
 
     @property
     def fluxes_e(self) -> tuple[float, float, float, float]:
-        return tuple(self.flux_e(band) for band in self.bands)  # type: ignore[return-value]
+        return four_floats(self.flux_e(band) for band in self.bands)
 
     @property
     def flux_e_per_band(self) -> dict[str, float]:
@@ -787,7 +781,7 @@ class RenderedTNG:
 
     def scaled(self, factor: float) -> RenderedTNG:
         """Return a stamp multiplied by one positive, band-shared scalar."""
-        scale = _positive_finite(factor, "factor")
+        scale = positive_finite(factor, "factor")
         return type(self)(
             image=replace(
                 self._image,
@@ -826,7 +820,7 @@ class RenderedTNG:
 
     def normalised_to_total_vis(self, target_flux_e: float) -> RenderedTNG:
         """Apply and record one shared scalar matching total VIS electrons."""
-        target = _positive_finite(target_flux_e, "target_flux_e")
+        target = positive_finite(target_flux_e, "target_flux_e")
         current = self.flux_e("VIS")
         if not np.isfinite(current) or current <= 0.0:
             raise ValueError("cannot normalize an empty VIS stamp")

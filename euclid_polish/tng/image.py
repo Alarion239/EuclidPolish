@@ -14,12 +14,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-
-def _positive_finite(value: float, name: str) -> float:
-    number = float(value)
-    if not np.isfinite(number) or number <= 0.0:
-        raise ValueError(f"{name} must be finite and positive, got {value!r}")
-    return number
+from euclid_polish.tng._checks import positive_finite
 
 
 @dataclass(frozen=True, slots=True, eq=False, repr=False)
@@ -98,7 +93,7 @@ class TNGSurfaceBrightnessImage:
         object.__setattr__(
             self,
             "pixel_scale_pc",
-            _positive_finite(self.pixel_scale_pc, "pixel_scale_pc"),
+            positive_finite(self.pixel_scale_pc, "pixel_scale_pc"),
         )
 
     def __repr__(self) -> str:
@@ -119,11 +114,12 @@ class TNGSurfaceBrightnessImage:
 
     @property
     def shape(self) -> tuple[int, int, int]:
-        return self.data.shape  # type: ignore[return-value]
+        height, width, bands = self.data.shape
+        return height, width, bands
 
     @property
     def spatial_shape(self) -> tuple[int, int]:
-        return self.data.shape[:2]  # type: ignore[return-value]
+        return self.shape[:2]
 
     @property
     def num_channels(self) -> int:

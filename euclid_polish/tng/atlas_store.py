@@ -101,7 +101,7 @@ def _finished_downloads(work: Path) -> list[Path]:
             and len(_work_frames(d)) >= _promised(marker)]
 
 
-def _write_atomically(target: Path, fill: Callable[[BinaryIO], None]) -> None:
+def _write_atomically(target: Path, fill: Callable[[BinaryIO], object]) -> None:
     temporary = target.with_name(f".{target.name}.part")
     try:
         with open(temporary, "wb") as out:
@@ -177,7 +177,7 @@ def archive_to_store(
             if (frames := _unarchived(galaxy, store / galaxy.name))
             or _marker(store / galaxy.name) != _marker(galaxy)]
     with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
-        read = sum(pool.map(lambda job: _archive_galaxy(*job, level), todo))
+        read = sum(pool.map(lambda job: _archive_galaxy(*job, level=level), todo))
     complete = _complete_store_galaxies(store)
     return {"finished": len(finished), "archived": len(todo), "in_store": len(finished) - len(todo),
             "bytes_read": int(read), "store_galaxies": len(complete),

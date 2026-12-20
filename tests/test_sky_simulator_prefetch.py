@@ -44,7 +44,7 @@ def test_the_look_ahead_guesses_the_donor_the_draw_takes(atlas_paths, monkeypatc
     peeked, loaded = [], []
     renderer = simulator.tng_renderer
     real_prefetch = renderer.prefetch
-    real_load = renderer._native_source_keyed
+    real_load = renderer.sources.load
 
     def prefetch(view):
         peeked.append((view.subhalo_id, view.orientation))
@@ -55,7 +55,7 @@ def test_the_look_ahead_guesses_the_donor_the_draw_takes(atlas_paths, monkeypatc
         return real_load(view)
 
     monkeypatch.setattr(renderer, "prefetch", prefetch)
-    monkeypatch.setattr(renderer, "_native_source_keyed", load)
+    monkeypatch.setattr(renderer.sources, "load", load)
     rng = np.random.default_rng(5)
     for _ in range(3):
         simulator.simulate_field(rng)

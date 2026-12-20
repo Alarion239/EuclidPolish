@@ -28,7 +28,6 @@ from euclid_polish.tng._image import _load_tng_plane
 from euclid_polish.tng.renderer import (
     TNG_RADIUS_RENDERING,
     TNGRenderer,
-    _circularize_psf_kernel,
 )
 from euclid_polish.tng.types import (
     PhysicalRedshiftGeometry,
@@ -36,6 +35,7 @@ from euclid_polish.tng.types import (
     TNGView,
     VIS2FWHMNormalization,
 )
+from euclid_polish.tng.vis_aperture import circularize_psf_kernel
 
 
 def _write_frame(path: Path, data: np.ndarray) -> None:
@@ -331,7 +331,7 @@ def test_2fwhm_normalization_uses_one_scale_and_preserves_colours(tmp_path):
 def test_compact_aperture_response_matches_full_fft(image_shape, psf_shape):
     rng = np.random.default_rng(81)
     vis = rng.random(image_shape, dtype=np.float32)
-    psf = _circularize_psf_kernel(rng.random(psf_shape, dtype=np.float32))
+    psf = circularize_psf_kernel(rng.random(psf_shape, dtype=np.float32))
     blurred = fftconvolve(vis.astype(np.float64), psf.astype(np.float64), mode="same")
     yy, xx = np.indices(image_shape, dtype=np.float64)
     centre_y = 0.5 * (image_shape[0] - 1)
@@ -345,7 +345,7 @@ def test_compact_aperture_response_matches_full_fft(image_shape, psf_shape):
 
     actual = TNGRenderer(
         pixel_scale_arcsec=0.05
-    )._measure_vis_2fwhm_aperture_flux(
+    ).apertures.flux(
         vis,
         circular_psf=psf,
         psf_fwhm_arcsec=0.2,
@@ -367,7 +367,7 @@ def test_mer_2fwhm_radius_uses_catalogue_fwhm_on_render_grid():
 
     actual = TNGRenderer(
         pixel_scale_arcsec=pixel_scale
-    )._measure_vis_2fwhm_aperture_flux(
+    ).apertures.flux(
         vis,
         circular_psf=np.ones((1, 1), dtype=np.float32),
         psf_fwhm_arcsec=mer_fwhm_arcsec,

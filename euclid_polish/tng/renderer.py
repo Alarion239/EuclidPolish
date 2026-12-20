@@ -1,26 +1,17 @@
 """Render validated TNG atlas views onto the Euclid clean-sky grid.
 
-The public boundary is deliberately typed. :class:`TNGView` identifies one
-native atlas orientation, :class:`TNGRenderer` owns the expensive caches and
-scientific transformations, and every render is returned as
-:class:`RenderedTNG`. Raw ndarrays remain private numerical implementation
-details; callers cannot accidentally confuse native MJy/sr pixels on a
-physical grid with rendered electrons/pixel on an angular grid.
+:class:`TNGView` identifies one native atlas orientation, :class:`TNGRenderer` turns it into a stamp, and
+every render is a :class:`RenderedTNG`. Raw arrays stay inside the package, so native MJy/sr pixels on a
+physical grid cannot be confused with rendered electrons/pixel on an angular grid.
 """
 
 from __future__ import annotations
 
 import hashlib
-import math
-import os
-from collections import OrderedDict
-from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from typing import cast
+from typing import Any
 
 import numpy as np
-from scipy.signal import fftconvolve
 
 from euclid_polish.config import Config
 from euclid_polish.image import Image, Role
@@ -28,12 +19,12 @@ from euclid_polish.photometry import (
     ab_mag_to_electrons,
     mjy_per_sr_to_electrons_factor,
 )
+from euclid_polish.tng._checks import four_floats, positive_finite
 from euclid_polish.tng._image import (
     GLOW_FADE_REACH,
     SOFT_WINDOW_DECADES,
     SOFT_WINDOW_INNER_FRACTION,
     SOFT_WINDOW_RIM_MARGIN_PX,
-    ViewRead,
     _block_mean,
     _centered_rotation_crop_slices,
     _downsample_surface_brightness,
@@ -42,9 +33,9 @@ from euclid_polish.tng._image import (
     _soft_circular_window_array,
     _stochastic_round_factor,
     compile_glow_kernels,
-    start_view_read,
 )
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage
+from euclid_polish.tng.native_sources import ROTATION_CROP_PADDING, NativeSources
 from euclid_polish.tng.redshift import (
     band_drift_factors,
     compactness_factor,
@@ -66,11 +57,12 @@ from euclid_polish.tng.types import (
     TNGView,
     VIS2FWHMNormalization,
 )
+from euclid_polish.tng.vis_aperture import VISApertures
 
 ARBITRARY_ROTATION_MIN_REBIN = 4
 TNG_ROTATION_CROP_ENCLOSED_FRACTION = 0.99
-TNG_ROTATION_CROP_PADDING = 1.05
 TNG_MAX_REBIN_FACTOR = 64
+
 
 def rendering_name(star_mask: bool) -> str:
     """v6: exponential stamp edge, periodic-box donors out, glow ends at
@@ -100,67 +92,13 @@ def renderer_fingerprint(star_mask: bool) -> str:
 
 TNG_RADIUS_RENDERING = rendering_name(Config.Tng.STAR_MASK)
 TNG_RADIUS_RENDERER_FINGERPRINT = renderer_fingerprint(Config.Tng.STAR_MASK)
-#: Half-width (dex) of the smooth roll-off that replaced the hard surface-
-#: brightness cut of lensed sources: weight 0 at cut − this, 1 at cut + this.
+#: Half-width (dex) of the smooth roll-off around a surface-brightness cut: the weight is 0 at cut − this and
+#: 1 at cut + this.
 SB_CUT_ROLLOFF_DEX = 0.2
 
 _SOURCE_CACHE_MAX_BYTES = 256 * 1024 * 1024
 _APERTURE_CACHE_MAX_BYTES = 16 * 1024 * 1024
 _CIRCULAR_PSF_CACHE_MAX_BYTES = 16 * 1024 * 1024
-#: Threads reading donor FITS files: one view's eight, plus a prefetched one's.
-_READ_THREADS = 16
-
-
-def _positive_finite(value: float, name: str) -> float:
-    number = float(value)
-    if not np.isfinite(number) or number <= 0.0:
-        raise ValueError(f"{name} must be finite and positive, got {value!r}")
-    return number
-
-
-def _four_floats(
-    values: Iterable[float],
-) -> tuple[float, float, float, float]:
-    result = tuple(float(value) for value in values)
-    if len(result) != 4:
-        raise ValueError(f"expected four TNG band values, got {len(result)}")
-    return cast(tuple[float, float, float, float], result)
-
-
-def _array_fingerprint(values: np.ndarray) -> str:
-    contiguous = np.ascontiguousarray(values)
-    digest = hashlib.sha256()
-    digest.update(str(contiguous.shape).encode("ascii"))
-    digest.update(contiguous.dtype.str.encode("ascii"))
-    digest.update(contiguous.view(np.uint8))
-    return digest.hexdigest()
-
-
-def _circularize_psf_kernel(kernel: np.ndarray) -> np.ndarray:
-    values = np.asarray(kernel, dtype=np.float64)
-    if (
-        values.ndim != 2
-        or min(values.shape) < 3
-        or not np.all(np.isfinite(values))
-    ):
-        raise ValueError("aperture PSF kernel must be a finite 2-D array")
-    yy, xx = np.indices(values.shape, dtype=np.float64)
-    cy = 0.5 * (values.shape[0] - 1)
-    cx = 0.5 * (values.shape[1] - 1)
-    radius = np.floor(np.hypot(yy - cy, xx - cx) + 0.5).astype(np.int64)
-    radial_sum = np.bincount(radius.ravel(), weights=values.ravel())
-    radial_count = np.bincount(radius.ravel())
-    profile = np.divide(
-        radial_sum,
-        radial_count,
-        out=np.zeros_like(radial_sum),
-        where=radial_count > 0,
-    )
-    circular = profile[radius]
-    total = float(np.sum(circular, dtype=np.float64))
-    if not np.isfinite(total) or total <= 0.0:
-        raise ValueError("aperture PSF kernel has non-positive total flux")
-    return np.asarray(circular / total, dtype=np.float32)
 
 
 def _bounded_crop_slices(
@@ -186,6 +124,32 @@ def _bounded_crop_slices(
     )
 
 
+def _redshift_transform(
+    factors: np.ndarray, metadata: dict[str, Any], redshift: float
+) -> TNGRedshiftTransform:
+    return TNGRedshiftTransform(
+        redshift=redshift,
+        band_factors=four_floats(factors),
+        drift_mode=metadata["drift_mode"],
+        drift_epsilon=float(metadata["drift_eps"]),
+        dimming_factor=float(metadata["dimming"]),
+    )
+
+
+def _drift_transform(
+    sed_fnu: tuple[float, float, float, float], redshift: float, rng: np.random.Generator | None
+) -> TNGRedshiftTransform:
+    """Band factors of the stamp's own spectrum seen at ``redshift``."""
+    return _redshift_transform(*band_drift_factors(sed_fnu, redshift, rng), redshift)
+
+
+def _achromatic_transform(redshift: float) -> TNGRedshiftTransform:
+    """Tolman dimming alone, the same factor in every band."""
+    dimming = tolman_dimming_factor(redshift)
+    metadata = {"drift_mode": "achromatic", "drift_eps": 0.0, "dimming": dimming}
+    return _redshift_transform(np.full(4, dimming, dtype=np.float64), metadata, redshift)
+
+
 class TNGRenderer:
     """Render TNG views and own all process-local image and PSF caches."""
 
@@ -198,7 +162,7 @@ class TNGRenderer:
         aperture_cache_max_bytes: int = _APERTURE_CACHE_MAX_BYTES,
         circular_psf_cache_max_bytes: int = _CIRCULAR_PSF_CACHE_MAX_BYTES,
     ) -> None:
-        self.pixel_scale_arcsec = _positive_finite(
+        self.pixel_scale_arcsec = positive_finite(
             pixel_scale_arcsec, "pixel_scale_arcsec"
         )
         if max_output_side is not None and int(max_output_side) < 1:
@@ -206,30 +170,12 @@ class TNGRenderer:
         self.max_output_side = (
             None if max_output_side is None else int(max_output_side)
         )
-        self._source_cache_max_bytes = max(0, int(source_cache_max_bytes))
-        self._aperture_cache_max_bytes = max(0, int(aperture_cache_max_bytes))
-        self._circular_psf_cache_max_bytes = max(
-            0, int(circular_psf_cache_max_bytes)
+        self.sources = NativeSources(source_cache_max_bytes)
+        self.apertures = VISApertures(
+            self.pixel_scale_arcsec,
+            response_cache_max_bytes=aperture_cache_max_bytes,
+            psf_cache_max_bytes=circular_psf_cache_max_bytes,
         )
-        self._source_cache: OrderedDict[
-            tuple, TNGSurfaceBrightnessImage
-        ] = OrderedDict()
-        self._source_cache_bytes = 0
-        self._native_photometry_cache: dict[tuple, NativePhotometry] = {}
-        self._aperture_cache: OrderedDict[tuple, np.ndarray] = OrderedDict()
-        self._aperture_cache_bytes = 0
-        self._circular_psf_cache: OrderedDict[tuple, np.ndarray] = OrderedDict()
-        self._circular_psf_cache_bytes = 0
-        # Each donor view's rotation crop, a function of its pixels alone:
-        # kept after the (large) source itself is evicted.
-        self._observed_crop_cache: dict[tuple, tuple[slice, slice]] = {}
-        # FITS reads run on this process's own thread pool (made on first use
-        # in the process that renders: a forked worker gets a fresh one).
-        self._reader: ThreadPoolExecutor | None = None
-        self._reader_pid = 0
-        self._prefetched: dict[tuple, ViewRead] = {}
-        self._prefetch_hits = 0
-        self._prefetch_misses = 0
 
     @staticmethod
     def warm_up() -> None:
@@ -237,60 +183,32 @@ class TNGRenderer:
         this once, before forking its workers)."""
         compile_glow_kernels()
 
-    def _read_pool(self) -> ThreadPoolExecutor:
-        if self._reader is None or self._reader_pid != os.getpid():
-            self._reader = ThreadPoolExecutor(
-                max_workers=_READ_THREADS, thread_name_prefix="tng-read",
-            )
-            self._reader_pid = os.getpid()
-            self._prefetched = {}
-        return self._reader
-
     def prefetch(self, view: TNGView) -> None:
-        """Start reading ``view``'s files in the background, for a render
-        that will probably need them next.
+        """Start reading ``view``'s files in the background, for a render that will probably need them next.
 
-        Only a hint: the render that asks for this view takes the files
-        already read; any other render reads its own. A view's pixels are
-        the same either way, so a wrong guess costs one wasted read.
+        Only a hint: the render that asks for this view takes the files already read; any other render
+        reads its own.
         """
-        if any(key[1:3] == (view.subhalo_id, view.orientation)
-               for key in self._source_cache):
-            return                      # (almost surely) still loaded
-        paths = view.fits_paths()
-        if paths in self._prefetched:
-            return
-        pool = self._read_pool()
-        self._prefetched[paths] = start_view_read(paths, pool)
-        # The current galaxy's read (asked for one galaxy earlier) and the
-        # next one's; older guesses were wrong and are dropped.
-        while len(self._prefetched) > 2:
-            del self._prefetched[next(iter(self._prefetched))]
+        self.sources.prefetch(view)
 
     def clear_caches(self) -> None:
         """Release every donor and PSF cache owned by this renderer."""
-        self._source_cache.clear()
-        self._source_cache_bytes = 0
-        self._native_photometry_cache.clear()
-        self._aperture_cache.clear()
-        self._aperture_cache_bytes = 0
-        self._circular_psf_cache.clear()
-        self._circular_psf_cache_bytes = 0
-        self._observed_crop_cache.clear()
-        self._prefetched = {}
+        self.sources.clear()
+        self.apertures.clear()
 
     def cache_info(self) -> dict[str, int]:
         """Return compact cache counts and resident-byte totals."""
+        sources, apertures = self.sources, self.apertures
         return {
-            "source_entries": len(self._source_cache),
-            "source_bytes": self._source_cache_bytes,
-            "native_photometry_entries": len(self._native_photometry_cache),
-            "aperture_entries": len(self._aperture_cache),
-            "aperture_bytes": self._aperture_cache_bytes,
-            "circular_psf_entries": len(self._circular_psf_cache),
-            "circular_psf_bytes": self._circular_psf_cache_bytes,
-            "prefetch_hits": self._prefetch_hits,
-            "prefetch_misses": self._prefetch_misses,
+            "source_entries": len(sources.images),
+            "source_bytes": sources.images.nbytes,
+            "native_photometry_entries": len(sources.photometries),
+            "aperture_entries": len(apertures.responses),
+            "aperture_bytes": apertures.responses.nbytes,
+            "circular_psf_entries": len(apertures.circular_psfs),
+            "circular_psf_bytes": apertures.circular_psfs.nbytes,
+            "prefetch_hits": sources.prefetch_hits,
+            "prefetch_misses": sources.prefetch_misses,
         }
 
     def render_observed_radius(
@@ -343,14 +261,8 @@ class TNGRenderer:
         ``chromatic=True`` lens fallback; the active joint prior never
         drifts bands with redshift.
         """
-        sed_fnu = self._native_sed_from_render(rendered)
-        factors, metadata = band_drift_factors(sed_fnu, redshift, rng)
-        transform = TNGRedshiftTransform(
-            redshift=float(redshift),
-            band_factors=_four_floats(factors),
-            drift_mode=metadata["drift_mode"],
-            drift_epsilon=float(metadata["drift_eps"]),
-            dimming_factor=float(metadata["dimming"]),
+        transform = _drift_transform(
+            self._vis_to_h_surface_brightness(rendered.image), float(redshift), rng
         )
         return rendered.transformed_at_redshift(transform)
 
@@ -384,63 +296,15 @@ class TNGRenderer:
         rebin = _stochastic_round_factor(continuous_rebin, rng)
         rotation = self._draw_physical_rotation(rng, rebin)
 
-        native = self._native_source(view)
-        source = native
-        if rotation.is_arbitrary:
-            rows, columns = _centered_rotation_crop_slices(
-                native,
-                rebin,
-                band="VIS",
-                enclosed_fraction=TNG_ROTATION_CROP_ENCLOSED_FRACTION,
-                padding=TNG_ROTATION_CROP_PADDING,
-            )
-            # Soft circular window first: no light reaches a straight edge,
-            # its rim clear of the cubic kernel and of one rebin block.
-            margin = SOFT_WINDOW_RIM_MARGIN_PX + rebin
-            source = _soft_circular_window(native.cropped(rows, columns), margin)
-            source = rotation.apply(source)
-            surface_brightness = _block_mean(source, rebin)
-        else:
-            surface_brightness = _block_mean(
-                _soft_circular_window(source, SOFT_WINDOW_RIM_MARGIN_PX + rebin),
-                rebin,
-            )
-            surface_brightness = rotation.apply(surface_brightness)
-
-        electron_image = self._surface_brightness_to_electrons(surface_brightness)
-        if chromatic:
-            sed_fnu = _four_floats(
-                float(
-                    np.sum(
-                        electron_image.data[
-                            ..., electron_image.band_names.index(band)
-                        ],
-                        dtype=np.float64,
-                    )
-                )
-                / mjy_per_sr_to_electrons_factor(
-                    Config.get_band(band), self.pixel_scale_arcsec
-                )
-                for band in electron_image.band_names
-            )
-            factors, metadata = band_drift_factors(
-                sed_fnu, redshift_value, rng
-            )
-        else:
-            dimming = tolman_dimming_factor(redshift_value)
-            factors = np.full(4, dimming, dtype=np.float64)
-            metadata = {
-                "drift_mode": "achromatic",
-                "drift_eps": 0.0,
-                "dimming": dimming,
-            }
-        transform = TNGRedshiftTransform(
-            redshift=redshift_value,
-            band_factors=_four_floats(factors),
-            drift_mode=metadata["drift_mode"],
-            drift_epsilon=float(metadata["drift_eps"]),
-            dimming_factor=float(metadata["dimming"]),
+        electron_image = self._surface_brightness_to_electrons(
+            self._rebinned_source(view, rotation, rebin)
         )
+        if chromatic:
+            transform = _drift_transform(
+                self._vis_to_h_surface_brightness(electron_image), redshift_value, rng
+            )
+        else:
+            transform = _achromatic_transform(redshift_value)
         geometry = PhysicalRedshiftGeometry(
             rebin_factor=rebin,
             continuous_rebin_factor=continuous_rebin,
@@ -462,7 +326,7 @@ class TNGRenderer:
             geometry=geometry,
             redshift=transform,
         )
-        combined = np.asarray(factors, dtype=np.float32)
+        combined = np.asarray(transform.band_factors, dtype=np.float32)
         combined *= np.float32((rebin / geometric_rebin) ** 2)
         rendered = RenderedTNG(
             image=replace(
@@ -471,10 +335,31 @@ class TNGRenderer:
             ),
             trace=trace,
         )
-        rendered = self._truncate_surface_brightness(
+        return self._truncate_surface_brightness(
             rendered, float(surface_brightness_cut_mag_arcsec2)
         )
-        return rendered
+
+    def _rebinned_source(
+        self, view: TNGView, rotation: TNGRotation, rebin: int
+    ) -> TNGSurfaceBrightnessImage:
+        """The native image, rotated and averaged over ``rebin`` x ``rebin`` blocks.
+
+        The soft circular window comes first: no light reaches a straight edge, and its rim is clear of the
+        cubic kernel and of one block. Quarter turns are exact on either grid, so they act on the small one.
+        """
+        native = self.sources.load(view).image
+        margin = SOFT_WINDOW_RIM_MARGIN_PX + rebin
+        if not rotation.is_arbitrary:
+            return rotation.apply(_block_mean(_soft_circular_window(native, margin), rebin))
+        rows, columns = _centered_rotation_crop_slices(
+            native,
+            rebin,
+            band="VIS",
+            enclosed_fraction=TNG_ROTATION_CROP_ENCLOSED_FRACTION,
+            padding=ROTATION_CROP_PADDING,
+        )
+        source = _soft_circular_window(native.cropped(rows, columns), margin)
+        return _block_mean(rotation.apply(source), rebin)
 
     def normalize_vis_2fwhm(
         self,
@@ -493,12 +378,12 @@ class TNGRenderer:
             atol=1e-12,
         ):
             raise ValueError("rendered stamp and renderer use different grids")
-        target = _positive_finite(target_flux_e, "target_flux_e")
-        fwhm = _positive_finite(psf_fwhm_arcsec, "psf_fwhm_arcsec")
-        circular_psf, fingerprint = self._cached_circularized_psf(
+        target = positive_finite(target_flux_e, "target_flux_e")
+        fwhm = positive_finite(psf_fwhm_arcsec, "psf_fwhm_arcsec")
+        circular_psf, fingerprint = self.apertures.circularized_psf(
             psf_kernel, psf_identity=psf_identity
         )
-        measured = self._measure_vis_2fwhm_aperture_flux(
+        measured = self.apertures.flux(
             rendered.plane("VIS"),
             circular_psf=circular_psf,
             psf_fwhm_arcsec=fwhm,
@@ -560,7 +445,7 @@ class TNGRenderer:
             factors.append(electron_ratio * vis_flux / band_flux)
         transform = EmpiricalColorTransform(
             target_ratios=ratios,
-            band_factors=_four_floats(factors),
+            band_factors=four_floats(factors),
             color_pooling=color_pooling,
             neighborhood_rows=int(neighborhood_rows),
             calibration_fingerprint=calibration_fingerprint,
@@ -569,25 +454,7 @@ class TNGRenderer:
 
     def native_photometry(self, view: TNGView) -> NativePhotometry:
         """Return cached native VIS radial profile and four-band sums."""
-        key = self._source_key(view)
-        cached = self._native_photometry_cache.get(key)
-        if cached is not None:
-            return cached
-        source = self._native_source(view)
-        vis = np.asarray(source.plane("VIS"), dtype=np.float64)
-        radii = _radius_int_grid(vis.shape)
-        flux = np.bincount(radii.ravel(), weights=vis.ravel())
-        count = np.bincount(radii.ravel()).astype(np.float64)
-        profile = flux / np.maximum(count, 1.0)
-        photometry = NativePhotometry(
-            vis_mean_profile_mjy_sr=profile,
-            band_sums_mjy_sr=_four_floats(tuple(
-                float(np.sum(source.plane(band), dtype=np.float64))
-                for band in source.bands
-            )),
-        )
-        self._native_photometry_cache[key] = photometry
-        return photometry
+        return self.sources.photometry(view)
 
     def predict_visible_radius_arcsec(
         self,
@@ -665,7 +532,7 @@ class TNGRenderer:
         target_re_arcsec: float,
         rng: np.random.Generator | None,
     ) -> RenderedTNG:
-        target = _positive_finite(target_re_arcsec, "target_re_arcsec")
+        target = positive_finite(target_re_arcsec, "target_re_arcsec")
         if not view.can_render(target, self.pixel_scale_arcsec):
             scale = target / view.native_re_arcsec(self.pixel_scale_arcsec)
             raise ValueError(
@@ -674,15 +541,15 @@ class TNGRenderer:
             )
         scale = target / view.native_re_arcsec(self.pixel_scale_arcsec)
         rotation = self._draw_nominal_rotation(rng)
-        key, native = self._native_source_keyed(view)
-        rows, columns = self._observed_crop(key, native)
+        native = self.sources.load(view)
+        rows, columns = self.sources.rotation_crop(native)
         # Soft circular window first: no light reaches a straight edge of the
         # frame or the crop square (which rotation would turn into an octagon).
         # Its rim clears the cubic kernel and the 1/scale native pixels the
         # area shrink averages into each output pixel. Cropped and windowed in
         # one pass: the window's product is the new array.
-        source = native.adopting(_soft_circular_window_array(
-            native.data[rows, columns], SOFT_WINDOW_RIM_MARGIN_PX + 1.0 / scale
+        source = native.image.adopting(_soft_circular_window_array(
+            native.image.data[rows, columns], SOFT_WINDOW_RIM_MARGIN_PX + 1.0 / scale
         ))
         source = rotation.apply(source)
         surface_brightness = _downsample_surface_brightness(source, scale)
@@ -718,71 +585,6 @@ class TNGRenderer:
             trace=trace,
         )
 
-    def _native_source(self, view: TNGView) -> TNGSurfaceBrightnessImage:
-        return self._native_source_keyed(view)[1]
-
-    def _observed_crop(
-        self, key: tuple, native: TNGSurfaceBrightnessImage,
-    ) -> tuple[slice, slice]:
-        """The centred square holding 99.9% of the donor's VIS light, which
-        the observed-radius render rotates (memoised per source key)."""
-        crop = self._observed_crop_cache.get(key)
-        if crop is None:
-            crop = _centered_rotation_crop_slices(
-                native,
-                1,
-                band="VIS",
-                enclosed_fraction=0.999,
-                padding=TNG_ROTATION_CROP_PADDING,
-            )
-            self._observed_crop_cache[key] = crop
-        return crop
-
-    def _native_source_keyed(
-        self, view: TNGView,
-    ) -> tuple[tuple, TNGSurfaceBrightnessImage]:
-        key = self._source_key(view)
-        cached = self._source_cache.pop(key, None)
-        if cached is not None:
-            self._source_cache[key] = cached
-            return key, cached
-        paths = view.fits_paths()
-        read = self._prefetched.pop(paths, None)
-        if read is None:
-            self._prefetch_misses += 1
-            read = start_view_read(paths, self._read_pool())
-        else:
-            self._prefetch_hits += 1
-        source = view.load_surface_brightness(read)
-        if source.data.nbytes <= self._source_cache_max_bytes:
-            logical_key = key[:3]
-            for old_key in list(self._source_cache):
-                if old_key[:3] == logical_key and old_key != key:
-                    evicted = self._source_cache.pop(old_key)
-                    self._source_cache_bytes -= int(evicted.data.nbytes)
-                    self._native_photometry_cache.pop(old_key, None)
-            while (
-                self._source_cache
-                and self._source_cache_bytes + source.data.nbytes
-                > self._source_cache_max_bytes
-            ):
-                evicted_key, evicted = self._source_cache.popitem(last=False)
-                self._source_cache_bytes -= int(evicted.data.nbytes)
-                self._native_photometry_cache.pop(evicted_key, None)
-            self._source_cache[key] = source
-            self._source_cache_bytes += int(source.data.nbytes)
-        return key, source
-
-    @staticmethod
-    def _source_key(view: TNGView) -> tuple:
-        return (
-            str(view.galaxy_dir.resolve()),
-            view.subhalo_id,
-            view.orientation,
-            view.radius_manifest_fingerprint,
-            view.file_identity(),
-        )
-
     def _surface_brightness_to_electrons(
         self,
         source: TNGSurfaceBrightnessImage,
@@ -811,17 +613,13 @@ class TNGRenderer:
             role=Role.CLEAN,
         )
 
-    def _native_sed_from_render(
-        self, rendered: RenderedTNG
-    ) -> tuple[float, float, float, float]:
-        values = _four_floats(tuple(
-            rendered.flux_e(band)
-            / mjy_per_sr_to_electrons_factor(
-                Config.get_band(band), self.pixel_scale_arcsec
-            )
-            for band in rendered.bands
-        ))
-        return values
+    def _vis_to_h_surface_brightness(self, image: Image) -> tuple[float, float, float, float]:
+        """Summed surface brightness of each band in MJy/sr: the spectrum that a redshift drifts."""
+        return four_floats(
+            float(np.sum(image.data[..., index], dtype=np.float64))
+            / mjy_per_sr_to_electrons_factor(Config.get_band(band), self.pixel_scale_arcsec)
+            for index, band in enumerate(image.band_names)
+        )
 
     @staticmethod
     def _draw_nominal_rotation(
@@ -893,136 +691,3 @@ class TNGRenderer:
             data=_soft_circular_window_array(data[row0:row1, col0:col1, :]),
         )
         return RenderedTNG(image=image, trace=rendered.trace)
-
-    def _cached_circularized_psf(
-        self,
-        kernel: np.ndarray,
-        *,
-        psf_identity: str,
-    ) -> tuple[np.ndarray, str]:
-        values = np.ascontiguousarray(kernel, dtype=np.float32)
-        input_fingerprint = _array_fingerprint(values)
-        key = (str(psf_identity), input_fingerprint)
-        cached = self._circular_psf_cache.pop(key, None)
-        if cached is not None:
-            self._circular_psf_cache[key] = cached
-            return cached, _array_fingerprint(cached)
-        circular = _circularize_psf_kernel(values)
-        circular.setflags(write=False)
-        if circular.nbytes <= self._circular_psf_cache_max_bytes:
-            while (
-                self._circular_psf_cache
-                and self._circular_psf_cache_bytes + circular.nbytes
-                > self._circular_psf_cache_max_bytes
-            ):
-                _, evicted = self._circular_psf_cache.popitem(last=False)
-                self._circular_psf_cache_bytes -= int(evicted.nbytes)
-            self._circular_psf_cache[key] = circular
-            self._circular_psf_cache_bytes += int(circular.nbytes)
-        return circular, _array_fingerprint(circular)
-
-    def _aperture_response(
-        self,
-        aperture: np.ndarray,
-        circular_psf: np.ndarray,
-        *,
-        psf_identity: str,
-        psf_fwhm_arcsec: float,
-        centre_parity: tuple[int, int],
-    ) -> np.ndarray:
-        aperture_values = np.ascontiguousarray(aperture, dtype=np.uint8)
-        psf_values = np.ascontiguousarray(circular_psf, dtype=np.float32)
-        key = (
-            str(psf_identity),
-            _array_fingerprint(psf_values),
-            float(psf_fwhm_arcsec),
-            self.pixel_scale_arcsec,
-            tuple(int(value) for value in centre_parity),
-            aperture_values.shape,
-            aperture_values.tobytes(),
-        )
-        cached = self._aperture_cache.pop(key, None)
-        if cached is not None:
-            self._aperture_cache[key] = cached
-            return cached
-        response = fftconvolve(
-            aperture_values.astype(np.float64),
-            np.asarray(psf_values[::-1, ::-1], dtype=np.float64),
-            mode="full",
-        )
-        response = np.asarray(response, dtype=np.float64)
-        response.setflags(write=False)
-        if response.nbytes <= self._aperture_cache_max_bytes:
-            while (
-                self._aperture_cache
-                and self._aperture_cache_bytes + response.nbytes
-                > self._aperture_cache_max_bytes
-            ):
-                _, evicted = self._aperture_cache.popitem(last=False)
-                self._aperture_cache_bytes -= int(evicted.nbytes)
-            self._aperture_cache[key] = response
-            self._aperture_cache_bytes += int(response.nbytes)
-        return response
-
-    def _measure_vis_2fwhm_aperture_flux(
-        self,
-        vis: np.ndarray,
-        *,
-        circular_psf: np.ndarray,
-        psf_fwhm_arcsec: float,
-        psf_identity: str,
-    ) -> float:
-        image = np.asarray(vis, dtype=np.float64)
-        kernel = np.asarray(circular_psf, dtype=np.float32)
-        if image.ndim != 2 or min(image.shape) < 1:
-            raise ValueError("VIS aperture measurement requires a 2-D image")
-        if kernel.ndim != 2 or min(kernel.shape) < 1:
-            raise ValueError("VIS aperture measurement requires a 2-D PSF")
-        radius = psf_fwhm_arcsec / self.pixel_scale_arcsec
-        height, width = image.shape
-        centre_y = 0.5 * (height - 1)
-        centre_x = 0.5 * (width - 1)
-        row0 = max(0, int(math.ceil(centre_y - radius)))
-        row1 = min(height - 1, int(math.floor(centre_y + radius)))
-        col0 = max(0, int(math.ceil(centre_x - radius)))
-        col1 = min(width - 1, int(math.floor(centre_x + radius)))
-        yy, xx = np.indices(
-            (row1 - row0 + 1, col1 - col0 + 1), dtype=np.float64
-        )
-        aperture = np.hypot(
-            yy + row0 - centre_y, xx + col0 - centre_x
-        ) <= radius
-        if not np.any(aperture):
-            return 0.0
-        response = self._aperture_response(
-            aperture,
-            kernel,
-            psf_identity=psf_identity,
-            psf_fwhm_arcsec=psf_fwhm_arcsec,
-            centre_parity=(height % 2, width % 2),
-        )
-        kernel_height, kernel_width = kernel.shape
-        same_row0 = (kernel_height - 1) // 2
-        same_col0 = (kernel_width - 1) // 2
-        input_row0 = row0 + same_row0 - (kernel_height - 1)
-        input_col0 = col0 + same_col0 - (kernel_width - 1)
-        response_row0 = max(0, -input_row0)
-        response_col0 = max(0, -input_col0)
-        response_row1 = min(response.shape[0], height - input_row0)
-        response_col1 = min(response.shape[1], width - input_col0)
-        if response_row1 <= response_row0 or response_col1 <= response_col0:
-            return 0.0
-        image_row0 = input_row0 + response_row0
-        image_col0 = input_col0 + response_col0
-        image_row1 = input_row0 + response_row1
-        image_col1 = input_col0 + response_col1
-        return float(
-            np.sum(
-                image[image_row0:image_row1, image_col0:image_col1]
-                * response[
-                    response_row0:response_row1,
-                    response_col0:response_col1,
-                ],
-                dtype=np.float64,
-            )
-        )
