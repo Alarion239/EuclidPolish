@@ -222,12 +222,6 @@ class StudyStore:
             atomic.write_json(self._existing(study_id) / MANIFEST, payload,
                                     indent=2, allow_nan=False)
 
-    def update_manifest(self, study_id: str, **changes: Any) -> dict[str, Any]:
-        with _LOCK:
-            manifest = {**self._require_open(study_id), **changes}
-            self.write_manifest(study_id, manifest)
-            return manifest
-
     def write_number(self, study_id: str, name: str, data: bytes) -> dict[str, Any]:
         """Write one numbers file of an incomplete study; its hash goes into
         the manifest. Returns ``{sha256, bytes}``."""

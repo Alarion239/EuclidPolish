@@ -221,19 +221,6 @@ def kron_summary(bt: Battery, infos: list[ModelInfo]) -> dict:
     return out
 
 
-def fluxes_npz(bt: Battery, infos: list[ModelInfo]) -> dict[str, np.ndarray]:
-    """The per-galaxy fluxes in ``scripts/flux_conservation.py``'s
-    ``<report>_fluxes.npz`` layout (``scripts/plot_flux_conservation.py`` reads it)."""
-    geo = geometry(bt)
-    cols = catalogue_columns(bt, geo)
-    out = {"object_id": cols["object_id"], "vis_mag": cols["vis_mag"],
-           **{f"lr:{k.removeprefix('lr_')}": v for k, v in geo.items() if k.startswith("lr_")}}
-    for info in infos:
-        if bt.store.read(info, "flux"):
-            out.update({f"{info.spec}:{k}": v for k, v in bt.store.arrays(info, "flux").items()})
-    return out
-
-
 # --------------------------------------------------------------------------- #
 # synthetic SR / truth
 # --------------------------------------------------------------------------- #

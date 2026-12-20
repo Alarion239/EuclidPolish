@@ -422,10 +422,10 @@ def test_the_panel_lists_only_models_from_the_first_model_on(env, monkeypatch):
     er.load_registry(base)
     _job("90", ["member_230"], spec=[SPEC_LEARNED])
     _job("91", ["member_261"], spec=[SPEC_LEARNED])
-    assert list(um.universal_targets(base)) == ["member_211", "member_257", "member_260"]
+    assert list(panel.universal_targets(base)) == ["member_211", "member_257", "member_260"]
     monkeypatch.setattr(panel, "PANEL_FIRST_MODEL", 257)
-    assert list(um.universal_targets(base)) == ["member_257", "member_260"]
-    assert um.universal_targets(base)["member_257"] == os.path.join(base, "member_257")
+    assert list(panel.universal_targets(base)) == ["member_257", "member_260"]
+    assert panel.universal_targets(base)["member_257"] == os.path.join(base, "member_257")
     p = um.universal_payload()
     assert [m["name"] for m in p["models"]] == ["member_257", "member_260"]
     assert [r["name"] for r in p["fasrc"]] == ["member_261"]
@@ -756,7 +756,7 @@ def test_pull_registers_before_the_rsync_and_never_activates(env, monkeypatch):
     reg = er.load_registry(base)
     assert reg["universal"] == ["member_211"] and "member_211" not in reg["active"]
     assert not os.path.exists(os.path.join(base, "member_211", "ckpt-1.data-00000-of-00001"))
-    assert "member_211" in um.universal_targets(base)
+    assert "member_211" in panel.universal_targets(base)
     assert purge_requests.read_pending()["reasons"] == ["pulled universal member_211"]
 
 
@@ -885,4 +885,4 @@ def test_a_universal_model_archives_and_restores_as_a_universal_model(env, monke
     assert restored["member"] == "member_211"
     reg = er.load_registry(base)
     assert reg["universal"] == ["member_211"] and reg["active"] == ["member_170"]
-    assert "member_211" in um.universal_targets(base)
+    assert "member_211" in panel.universal_targets(base)

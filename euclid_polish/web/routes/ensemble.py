@@ -59,20 +59,6 @@ def _form_bool(name: str, default: bool = False) -> bool:
     return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
 
-def _form_number(name: str, default, cast, *, lo=None, hi=None):
-    """A form number within [lo, hi]; ValueError names the field."""
-    raw = request.form.get(name)
-    if raw is None or str(raw).strip() == "":
-        return default
-    try:
-        value = cast(raw)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{name} must be a number") from exc
-    if (lo is not None and value < lo) or (hi is not None and value > hi):
-        raise ValueError(f"{name} must be within [{lo}, {hi}]")
-    return value
-
-
 def _form_list(name: str) -> list[str]:
     values = request.form.getlist(name)
     raw = ",".join(values) if len(values) > 1 else (request.form.get(name) or "")

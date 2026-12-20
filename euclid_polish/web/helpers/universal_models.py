@@ -38,13 +38,11 @@ from euclid_polish.eval.stored_models import (
 )
 from euclid_polish.io import tolerant
 from euclid_polish.web.helpers import model_table, panel, training_jobs
-from euclid_polish.web.helpers.panel import universal_targets
 
-# Analysis scripts outside the package measure fields with these names.
+# Analysis scripts under data/evaluations/ and docs/ measure fields with these names.
 _test_pairs = scoring.field_pairs
 _field_truth = scoring.field_truth
 _field_curve = scoring.field_curve
-_score_model = scoring.score_model
 
 #: Hardware label per SLURM partition. ``gpu`` = one full A100-SXM4-80GB;
 #: ``gpu_test`` books 4 MIG 3g.20gb slices (for the CPUs) but trains on one.
@@ -314,5 +312,4 @@ __all__ = [
     "job_universal_score",
     "ledger_jobs",
     "universal_payload",
-    "universal_targets",
 ]

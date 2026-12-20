@@ -216,7 +216,7 @@ def _load_locked(base_dir: str) -> dict[str, Any]:
     archived = list(reg.get("archived", []))
     tombstoned = {str(t.get("name")) for t in archived}
     listed = [str(n) for n in reg.get("universal") or []]
-    # One class per name: a tombstone is permanent and an ensemble member
+    # One class per name: a tombstone is permanent and an active member
     # outranks a universal registration (only a hand edit makes either clash).
     universal = sorted(set(listed) - set(active) - tombstoned)
     changed = universal != listed
@@ -288,7 +288,7 @@ def active_labels(base_dir: str) -> list[str]:
     validate against the per-regime :func:`regime_labels`, not this list.
     Evaluation uses only each member's
     PSNR-best checkpoint — the ``loss_best/`` sub-track is still saved during
-    training (and can seed forks) but is NOT part of the ensemble."""
+    training (and can seed forks) but is never run."""
     return [os.path.basename(d).removeprefix("member_") + "·psnr"
             for d in active_member_dirs(base_dir)]
 
@@ -335,8 +335,8 @@ def add_universal_entry(base_dir: str, name: str) -> str:
     """Register ``name`` (any :func:`member_name` spelling) as a universal
     model and return its normalised name. Idempotent (no write when already
     registered). Call it BEFORE the pull's rsync so the arriving dir is never
-    bootstrapped into the ensemble. Raises :class:`ValueError` for a
-    malformed name, an active ensemble member or a tombstoned name (archived
+    adopted into the active list. Raises :class:`ValueError` for a
+    malformed name, an active member or a tombstoned name (archived
     names are never reused)."""
     name = member_name(name)
     with _LOCK:
