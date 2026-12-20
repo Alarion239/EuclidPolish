@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import csv
 import json
+import logging
 import os
 import threading
 import time
@@ -37,6 +38,8 @@ from datetime import UTC, datetime
 from typing import Any, TextIO
 
 from euclid_polish.io.damaged import DamagedFileError
+
+logger = logging.getLogger(__name__)
 
 # Embedded population calibrations can make ``params_json`` substantially
 # larger than Python's conservative 128 KiB CSV default.  Every JobLog read
@@ -177,10 +180,12 @@ class JobLog:
         self._cache_rows: list[dict[str, str]] = []
         self._cache_key: tuple[int, int, int] | None = None
         os.makedirs(os.path.dirname(csv_path) or ".", exist_ok=True)
-        if not os.path.exists(csv_path):
-            self._write_header()
-        else:
-            self._migrate_header_if_needed()
+        try:
+            with self._lock:
+                self._prepare_file_locked()
+        except DamagedFileError as error:
+            # The owner of the log starts without it. Every read and write below raises the error again.
+            logger.warning("%s", error)
 
     # ------------------------------------------------------------------
     # Public API
@@ -190,13 +195,17 @@ class JobLog:
         """Append a freshly-submitted job's row to the CSV.
 
         ``submitted_at`` is set automatically if the caller left it blank.
+        Raises :class:`DamagedFileError` and writes nothing if the file is no
+        job log.
         """
         if not record.submitted_at:
             record.submitted_at = _utc_now_iso()
-        with self._lock, open(self.csv_path, "a", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=self.COLUMNS,
-                               extrasaction="ignore")
-            w.writerow(self._stringify(asdict(record)))
+        with self._lock:
+            self._prepare_file_locked()
+            with open(self.csv_path, "a", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=self.COLUMNS,
+                                   extrasaction="ignore")
+                w.writerow(self._stringify(asdict(record)))
             # The next read parses the grown file.
             self._cache_key = None
 
@@ -330,21 +339,21 @@ class JobLog:
         with open(self.csv_path, "w", newline="", encoding="utf-8") as f:
             csv.writer(f).writerow(self.COLUMNS)
 
-    def _migrate_header_if_needed(self) -> None:
-        """If the on-disk header is missing any current column, rewrite
-        the file with the full schema and blank values for new columns.
-        Keeps old logs readable across :class:`JobRecord` evolutions."""
-        with self._lock:
-            if not os.path.exists(self.csv_path):
-                return
-            with open(self.csv_path, newline="", encoding="utf-8") as f:
-                version = _file_version(os.fstat(f.fileno()))
-                header, rows = self._parse(f)
-            if header == self.COLUMNS:
-                # Already current: the rows just parsed seed the read cache.
-                self._cache_rows, self._cache_key = rows, version
-                return
-            self._write_all_locked(rows)
+    def _prepare_file_locked(self) -> None:
+        """Make the file ready for a new row: create it if there is none,
+        and if its header is not the current one, rewrite it with the full
+        schema and blank values for new columns."""
+        if not os.path.exists(self.csv_path):
+            self._write_header()
+            return
+        with open(self.csv_path, newline="", encoding="utf-8") as f:
+            version = _file_version(os.fstat(f.fileno()))
+            header, rows = self._parse(f)
+        if header == self.COLUMNS:
+            # Already current: the rows just parsed seed the read cache.
+            self._cache_rows, self._cache_key = rows, version
+            return
+        self._write_all_locked(rows)
 
     def _rows_locked(self) -> list[dict[str, str]]:
         """Every row, parsed again only when the file changed on disk.

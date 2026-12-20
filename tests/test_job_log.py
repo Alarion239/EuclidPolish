@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.observability import JobLog, JobRecord
 
 
@@ -48,12 +49,36 @@ class TestConstruction:
 
         assert reopened.get("large")["params_json"] == payload
 
-    def test_a_file_that_is_no_job_log_is_refused_and_kept(self, tmp_path):
+    @pytest.mark.parametrize("content", [
+        b"42,ensemble_train,RUNNING\n43,ensemble_train,RUNNING\n", b"jobid,label\n\xff\xfe,x\n"])
+    def test_a_damaged_file_is_refused_at_every_use_and_kept(self, tmp_path, content):
         p = tmp_path / "log.csv"
-        p.write_text("42,ensemble_train,RUNNING\n43,ensemble_train,RUNNING\n")
-        with pytest.raises(ValueError, match="log.csv cannot be read"):
-            JobLog(str(p))
-        assert p.read_text().startswith("42,")
+        p.write_bytes(content)
+        log = JobLog(str(p))
+        uses = [log.list_all, lambda: log.get("42"), lambda: log.history_for_step("ensemble_train"),
+                lambda: log.record_post_mortem("42", {"state": "COMPLETED"}),
+                lambda: log.record_submission(JobRecord(jobid="44"))]
+        for use in uses * 2:
+            with pytest.raises(DamagedFileError, match="log.csv cannot be read"):
+                use()
+        assert p.read_bytes() == content
+
+    def test_a_damaged_file_that_was_moved_away_is_followed_by_a_new_log(self, tmp_path):
+        p = tmp_path / "log.csv"
+        p.write_bytes(b"42,ensemble_train,RUNNING\n")
+        log = JobLog(str(p))
+        p.rename(tmp_path / "damaged.csv")
+        log.record_submission(JobRecord(jobid="44", label="new"))
+        assert [(row["jobid"], row["label"]) for row in log.list_all()] == [("44", "new")]
+        assert list(_rows(p)[0]) == JobLog.COLUMNS
+
+    def test_a_row_after_the_file_was_repaired_lands_in_its_columns(self, tmp_path):
+        p = tmp_path / "log.csv"
+        p.write_bytes(b"42,ensemble_train\n")
+        log = JobLog(str(p))
+        p.write_bytes(b"label,jobid\nfirst,42\n")
+        log.record_submission(JobRecord(jobid="44", label="new"))
+        assert [(row["jobid"], row["label"]) for row in log.list_all()] == [("42", "first"), ("44", "new")]
 
 
 # ---------------------------------------------------------------------------
