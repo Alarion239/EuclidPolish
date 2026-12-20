@@ -7,7 +7,6 @@ the sky atlas draws.
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import math
 import re
@@ -28,6 +27,8 @@ from euclid_polish.sky.observation.q1_fields import angular_separation_deg
 DISCOVERY_RADIUS_DEG = 0.55
 DISCOVERY_MAX_CONE_DEG = 3.0
 FOOTPRINTS_VERSION = 1
+#: The columns of the overlap table that tell its rows apart.
+_KEY_COLUMNS = ("jwst_archive", "euclid_tile_index", "jwst_observation_id")
 _S_REGION_TOKEN = re.compile(r"[A-Za-z]+|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 
 
@@ -89,16 +90,33 @@ def discovery_tiles(*, fields: Iterable[str] | None = None,
     return tiles
 
 
+def _damaged(path: Path, reason: object) -> ValueError:
+    return ValueError(f"{path} is damaged ({reason}), and an update would lose what it holds. Restore it "
+                      "from a copy, or move it away to start a new one.")
+
+
 def _read_overlap_csv(path: Path) -> dict[tuple[str, str, str], dict[str, Any]]:
-    rows: dict[tuple[str, str, str], dict[str, Any]] = {}
+    """The stored overlap table by :func:`_row_key`, empty when there is no file yet."""
     if not path.is_file():
-        return rows
-    with contextlib.suppress(OSError, csv.Error), path.open(newline="", encoding="utf-8") as handle:
-        for row in csv.DictReader(handle):
-            key = _row_key(row)
-            if all(key):
-                rows[key] = dict(row)
-    return rows
+        return {}
+    try:
+        with path.open(newline="", encoding="utf-8") as handle:
+            reader = csv.DictReader(handle)
+            columns = reader.fieldnames or ()
+            rows = [dict(row) for row in reader]
+    except (csv.Error, UnicodeDecodeError) as exc:
+        raise _damaged(path, exc) from exc
+    if not set(_KEY_COLUMNS) <= set(columns):
+        raise _damaged(path, f"it has no columns {', '.join(_KEY_COLUMNS)}")
+    return {key: row for row in rows if all(key := _row_key(row))}
+
+
+def _read_footprints() -> dict[str, Any]:
+    """The stored footprints to add to; a damaged file is refused."""
+    path = footprints_path()
+    if path.is_file() and read_json(path) is None:
+        raise _damaged(path, "it holds no JSON object")
+    return load_footprints()
 
 
 @dataclass(frozen=True)
@@ -144,8 +162,8 @@ def _footprint(obs_id: str, jwst: Mapping[str, Any], match: _Match) -> dict[str,
 
 
 def _row_key(row: Mapping[str, Any]) -> tuple[str, str, str]:
-    return (text_of(row.get("jwst_archive")), text_of(row.get("euclid_tile_index")),
-            text_of(row.get("jwst_observation_id")))
+    archive, tile, observation = (text_of(row.get(column)) for column in _KEY_COLUMNS)
+    return archive, tile, observation
 
 
 def discover_jwst_overlap(
@@ -177,7 +195,8 @@ def discover_jwst_overlap(
         list(tile_rows.values()), DISCOVERY_RADIUS_DEG, DISCOVERY_MAX_CONE_DEG)
     cache_dir = overlap_root()
     cache_dir.mkdir(parents=True, exist_ok=True)
-    footprints = load_footprints()
+    stored = _read_overlap_csv(cache_dir / "overlap.csv")
+    footprints = _read_footprints()
     known = footprints["footprints"]
     found: dict[tuple[str, str, str], dict[str, Any]] = {}
     candidates = exact_obs = 0
@@ -198,13 +217,13 @@ def discover_jwst_overlap(
             for tile in match.tiles:
                 row = jwst_overlap.output_row(
                     tile_rows[tile.tile], jwst, backend="mast", status=match.status, method=match.method)
-                found[(row["jwst_archive"], row["euclid_tile_index"], row["jwst_observation_id"])] = row
+                found[_row_key(row)] = row
             obs_id = text_of(row_value(jwst, "obs_id", "observationid", "observation_id"))
             if obs_id:
                 known[obs_id] = _footprint(obs_id, jwst, match)
     if progress:
         progress(len(groups), len(groups), "writing the overlap cache")
-    rows = sorted({**_read_overlap_csv(cache_dir / "overlap.csv"), **found}.values(), key=_row_key)
+    rows = sorted({**stored, **found}.values(), key=_row_key)
     jwst_overlap.write_csv(cache_dir / "overlap.csv", rows)
     now = datetime.now(UTC).isoformat()
     scope_names = sorted({str(tile.region) for tile in tiles if tile.region})

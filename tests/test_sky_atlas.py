@@ -264,6 +264,21 @@ def test_discovery_writes_exact_rows_footprints_and_merges(world, mast, monkeypa
     assert {"jw-second", "jw01180-o001_t001_nircam_clear-f200w"} <= ids
 
 
+@pytest.mark.parametrize(("name", "damage"), [
+    ("overlap.csv", b""),
+    ("overlap.csv", b"\0\0\0\0"),
+    ("overlap.csv", b"\xff\xfe not text"),
+    ("jwst_footprints.json", b'{"version": 1, "footprints": {'),
+])
+def test_discovery_keeps_a_damaged_table(world, mast, name, damage):
+    path = jwst_overlap.overlap_root() / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(damage)
+    with pytest.raises(ValueError, match=f"{name}.* is damaged.*[Mm]ove it away"):
+        jwst_discovery.discover_jwst_overlap(fields=["EDF-F"])
+    assert path.read_bytes() == damage
+
+
 def test_discovery_scope_validation(world):
     with pytest.raises(ValueError):
         jwst_discovery.discover_jwst_overlap(region=(150.1, 2.2, 0.1))

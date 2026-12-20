@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 import math
+import os
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -27,6 +28,7 @@ from astropy.coordinates import SkyCoord
 
 from euclid_polish.catalog import archives
 from euclid_polish.config import Config
+from euclid_polish.io import atomic
 from euclid_polish.io.archive_values import number_of, row_value, table_rows, text_of, write_json
 
 _LOGGER = logging.getLogger(__name__)
@@ -294,7 +296,7 @@ def _euclid_exact_matches(
     cache_dir: Path,
     refresh: bool,
 ) -> list[dict[str, Any]] | None:
-    """The VIS tiles whose ``fov`` intersects the ``s_region`` of a JWST observation, as Euclid's archive says.
+    """The VIS tiles whose ``fov`` intersects the ``s_region`` of a JWST observation, by Euclid's archive.
 
     ``None`` when the observation has no polygon or the archive gives no answer. Only an answer is cached, so
     that a timeout or an expired session does not decide about the observation for good.
@@ -501,8 +503,9 @@ def discover(
 
 def write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
     """Write :func:`output_row` rows in the fixed column order of the overlap table."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=_CSV_FIELDS, extrasaction="ignore")
-        writer.writeheader()
-        writer.writerows(rows)
+    with atomic.temporary_sibling(path) as temporary:
+        with temporary.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=_CSV_FIELDS, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(rows)
+        os.replace(temporary, path)
