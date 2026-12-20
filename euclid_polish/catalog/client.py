@@ -14,29 +14,18 @@ return cutout FITS / a multi-band :class:`~euclid_polish.image.Image`.
 
 from __future__ import annotations
 
-import contextlib
 import math
 import os
 import tempfile
 import threading
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
 from astroquery.esa.euclid import Euclid
-from tqdm import tqdm
 
 from euclid_polish.catalog.catalog_object import CatalogObject, _finite_float
-from euclid_polish.catalog.downloader import (
-    ArchiveError,
-    DownloadConfig,
-    core_is_saturated,
-    download_one_cutout,
-    fetch_cutout_at,
-    positions_match,
-    resolve_mosaics,
-    scan_cutouts,
-)
+from euclid_polish.catalog.cutout_batch import CutoutBatch
+from euclid_polish.catalog.downloader import ArchiveError, DownloadConfig, fetch_cutout_at
 from euclid_polish.catalog.validator import FitsValidator
 from euclid_polish.config import Config
 from euclid_polish.image import Image
@@ -48,7 +37,6 @@ from euclid_polish.provenance.records import Stamp
 
 class EuclidAuthError(RuntimeError):
     """Raised when Euclid authentication cannot be established."""
-
 
 
 class EuclidCatalog:
@@ -331,210 +319,7 @@ class EuclidCatalog:
         query, every ``download_failed`` flag stays as it was and the summary
         has an ``"error"`` entry with the reason.
         """
-        validator = validator or FitsValidator()
-        band = config.band
-        cutout_size = config.cutout_size
-        catalog_path = os.path.join(output_dir, Config.CATALOG_FILE)
-        cutout_dir = Config.cutout_dir_for_band(
-            band, root=os.path.join(output_dir, Config.CUTOUTS_SUBDIR))
-        os.makedirs(cutout_dir, exist_ok=True)
-
-        # Cleared flags put the objects back in the pending set below.
-        cleared: list[CatalogObject] = []
-        if retry_failed:
-            for o in objects:
-                if o.is_download_failed(cutout_size, band=band):
-                    o.clear_download_failed(cutout_size, band=band)
-                    cleared.append(o)
-            if cleared:
-                print(f"  retry-failed: cleared {len(cleared)} download_failed "
-                      f"flags for {band} (size {cutout_size})")
-
-        # Scan existing FITS files (size-aware) and reconcile corruption.
-        existing_fits, corrupted_disk = scan_cutouts(cutout_dir, validator)
-        if corrupted_disk:
-            by_id = {o.id: o for o in objects}
-            for star_id, size, filepath in corrupted_disk:
-                o = by_id.get(star_id)
-                if o is not None and size is not None:
-                    o.set_corrupted(size, band=band)
-                with contextlib.suppress(Exception):
-                    os.remove(filepath)
-            CatalogObject.write(objects, catalog_path)
-
-        pixel_scale_arcmin = config.pixel_scale_arcsec / 60.0
-        cutout_radius_arcmin = (cutout_size / 2.0) * pixel_scale_arcmin
-
-        # Walk every existing file (all sizes) and reconcile validity.
-        matched: set = set()  # objects with a valid cutout at cutout_size
-        by_id = {o.id: o for o in objects}
-        for star_id, files in existing_fits.items():
-            o = by_id.get(star_id)
-            if o is None:
-                continue
-            for fra, fdec, fsize, _ in files:
-                if not positions_match(fra, fdec, o.ra, o.dec,
-                                       config.position_tolerance):
-                    continue
-                if not o.is_valid(fsize, band=band):
-                    o.set_valid(fsize, band=band)
-                if abs(fsize - cutout_size) <= config.size_tolerance:
-                    matched.add(star_id)
-
-        # Pending = not corrupted/failed at the requested (band, size).
-        pending = [o for o in objects
-                   if not o.is_corrupted(cutout_size, band=band)
-                   and not o.is_download_failed(cutout_size, band=band)]
-        if ids is not None:
-            pending = [o for o in pending if o.id in ids]
-        needing = [o for o in pending
-                   if o.id not in matched or not o.is_valid(cutout_size, band=band)]
-
-        CatalogObject.write(objects, catalog_path)
-
-        if not needing:
-            valid = sum(1 for o in objects if o.is_valid(cutout_size, band=band))
-            corrupted = sum(1 for o in objects
-                            if o.is_corrupted(cutout_size, band=band))
-            failed = sum(1 for o in objects
-                         if o.is_download_failed(cutout_size, band=band))
-            if failed:
-                print(f"  {band}: nothing pending, but {failed} stars are "
-                      f"flagged download_failed — rerun with --retry-failed.")
-            return {'downloaded': 0, 'valid': valid, 'corrupted': corrupted,
-                    'failed': failed, 'cutout_size': cutout_size, 'band': band}
-
-        # Recovered/orphaned catalog rows can lack usable WCS coordinates.  Do
-        # not let one such row abort SkyCoord matching for the entire band;
-        # record it as failed for this (band, size) and resolve the rest.
-        invalid_objects = [
-            o for o in needing
-            if (
-                o.id is None
-                or _finite_float(o.ra) is None
-                or _finite_float(o.dec) is None
-            )
-        ]
-        resolvable = [
-            o for o in needing
-            if (
-                o.id is not None
-                and _finite_float(o.ra) is not None
-                and _finite_float(o.dec) is not None
-            )
-        ]
-        if invalid_objects:
-            print(f"  ⚠️  {len(invalid_objects)} stars have a missing id or "
-                  f"non-finite RA/Dec — skipping and marking failed for {band} "
-                  f"size {cutout_size}")
-
-        # Resolve every usable object → mosaic tile in ONE ADQL query.
-        print(f"  Resolving mosaic tiles for {len(resolvable)} stars...")
-        try:
-            mosaic_lookup = resolve_mosaics(resolvable, config, relogin=self.relogin)
-        except ArchiveError as exc:
-            # An unanswered query says nothing about coverage: no flag changes.
-            print(f"  ✗ {band}: {exc} — no star was flagged, run again later")
-            for o in cleared:
-                o.set_download_failed(cutout_size, band=band)
-            CatalogObject.write(objects, catalog_path)
-            return {
-                'downloaded': 0,
-                'valid': sum(1 for o in objects if o.is_valid(cutout_size, band=band)),
-                'corrupted': sum(1 for o in objects
-                                 if o.is_corrupted(cutout_size, band=band)),
-                'failed': sum(1 for o in objects
-                              if o.is_download_failed(cutout_size, band=band)),
-                'cutout_size': cutout_size,
-                'band': band,
-                'error': str(exc),
-            }
-        for o in invalid_objects:
-            o.set_download_failed(cutout_size, band=band)
-        unmatched_ids = {
-            o.id for o in resolvable
-            if o.id is not None and o.id not in mosaic_lookup
-        }
-        if unmatched_ids:
-            print(f"  ⚠️  {len(unmatched_ids)} stars not covered by any "
-                  f"{band} tile — marking failed")
-        with_mosaics = [o for o in needing if o.id in mosaic_lookup]
-
-        rejected_ids: list[int] = []
-
-        def _download_and_validate(o: CatalogObject) -> tuple[int, bool]:
-            object_id = o.id
-            if object_id is None:
-                raise ValueError("catalog object has no id")
-            mosaic = mosaic_lookup[object_id]
-            output_file = os.path.join(
-                cutout_dir, f"star_{object_id:04d}_{cutout_size}.fits")
-            for _ in range(2):     # one retry on validation failure
-                if not download_one_cutout(o.ra, o.dec, config,
-                                           cutout_radius_arcmin, output_file,
-                                           mosaic):
-                    continue
-                is_valid, _ = validator.validate_cutout(
-                    output_file, o.ra, o.dec, config.position_tolerance)
-                if is_valid:
-                    # Reject oversaturated / clipped cores (MER zeros the peak
-                    # of bright stars) — same check the PSF extractor applies.
-                    data = validator.get_data(output_file)
-                    if data is None:
-                        with contextlib.suppress(OSError):
-                            os.unlink(output_file)
-                        return object_id, False
-                    if core_is_saturated(data, config.saturation_core_size):
-                        with contextlib.suppress(OSError):
-                            os.unlink(output_file)
-                        return object_id, False
-                    return object_id, True
-                with contextlib.suppress(OSError):
-                    os.unlink(output_file)
-            return object_id, False
-
-        if with_mosaics:
-            with ThreadPoolExecutor(max_workers=config.max_workers) as pool:
-                futures = [pool.submit(_download_and_validate, o)
-                           for o in with_mosaics]
-                progress = tqdm(
-                    as_completed(futures), total=len(futures),
-                    desc=f"Downloading (size {cutout_size}, {config.max_workers}x)",
-                    disable=not show_progress)
-                n_total = len(futures)
-                for done_i, fut in enumerate(progress, start=1):
-                    star_id, ok = fut.result()
-                    if not ok:
-                        rejected_ids.append(star_id)
-                    if progress_cb is not None:
-                        progress_cb(done_i, n_total, f"star_{star_id:04d}")
-
-        # Update flags — per-(band, size).
-        new_valid_ids = [o.id for o in with_mosaics if o.id not in rejected_ids]
-        for o in objects:
-            if o.id in new_valid_ids:
-                o.set_valid(cutout_size, band=band)
-            if o.id in rejected_ids:
-                o.set_corrupted(cutout_size, band=band)
-            if o.id in unmatched_ids:
-                o.set_download_failed(cutout_size, band=band)
-
-        CatalogObject.write(objects, catalog_path)
-
-        final_valid = sum(1 for o in objects if o.is_valid(cutout_size, band=band))
-        final_corrupted = sum(1 for o in objects
-                              if o.is_corrupted(cutout_size, band=band))
-        final_failed = sum(1 for o in objects
-                           if o.is_download_failed(cutout_size, band=band))
-        return {
-            'downloaded': len(new_valid_ids),
-            'valid': final_valid,
-            'corrupted': final_corrupted,
-            'failed': final_failed,
-            'rejected_ids': rejected_ids,
-            'unmatched_ids': sorted(unmatched_ids),
-            'invalid_coordinate_ids': sorted(
-                o.id for o in invalid_objects if o.id is not None),
-            'cutout_size': cutout_size,
-            'band': band,
-        }
+        batch = CutoutBatch(objects, output_dir, config, validator or FitsValidator())
+        return batch.download(
+            relogin=self.relogin, ids=ids, retry_failed=retry_failed,
+            show_progress=show_progress, progress_cb=progress_cb)

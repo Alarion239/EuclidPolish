@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 from astropy.io import fits
 
@@ -97,7 +99,8 @@ class FitsValidator:
 
     def _center(self, filepath: str) -> tuple[float, float] | None:
         with fits.open(filepath) as hdul:
-            hdu = next((hdu for hdu in hdul if hdu.is_image and len(hdu.shape) == 2), None)
+            hdus: list[Any] = list(hdul)
+            hdu = next((hdu for hdu in hdus if hdu.is_image and len(hdu.shape) == 2), None)
             return None if hdu is None else FitsWCS.from_header(hdu.header).center(hdu.shape)
 
     def get_data(self, filepath: str) -> np.ndarray | None:

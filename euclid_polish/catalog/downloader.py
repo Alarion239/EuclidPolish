@@ -1,7 +1,7 @@
 """Cutout-download primitives for the Euclid archive.
 
-Stateless helpers the :class:`~euclid_polish.catalog.client.EuclidCatalog`
-batch downloader composes: mosaic-tile resolution, the on-disk cutout scan,
+Stateless helpers that :class:`~euclid_polish.catalog.cutout_batch.CutoutBatch`
+composes: mosaic-tile resolution, the on-disk cutout scan,
 position matching, a single ``get_cutout`` call, and the saturation check.
 ``fetch_cutout_at`` is the standalone single-position fetch used by ad-hoc
 inference (it bypasses any catalog).

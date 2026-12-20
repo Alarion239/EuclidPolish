@@ -154,8 +154,10 @@ def cache_key(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
 
 
-def table_rows(table: Iterable[Any]) -> list[dict[str, Any]]:
+def table_rows(table: Iterable[Any] | None) -> list[dict[str, Any]]:
     """Convert an Astropy table to ordinary dictionaries."""
+    if table is None:
+        raise ValueError("The archive returned no table")
     names = list(getattr(table, "colnames", []))
     return [{name: _jsonable(row[name]) for name in names} for row in table]
 
@@ -299,7 +301,7 @@ def mast_rows_for_scope(
         return list(cached["rows"])
 
     coord = SkyCoord(ra=float(scope["center_ra"]), dec=float(scope["center_dec"]), unit="deg", frame="icrs")
-    table = Observations.query_criteria(
+    table = Observations.query_criteria(  # pyright: ignore[reportAttributeAccessIssue] - made at run time
         coordinates=coord,
         radius=float(scope["query_radius_deg"]) * u.deg,
         obs_collection="JWST",
@@ -403,7 +405,7 @@ def distance_deg(tile: Mapping[str, Any], jwst: Mapping[str, Any]) -> float | No
     dec = _float(_row_value(jwst, "s_dec", "dec", "dec_deg", "target_dec"))
     tile_ra = _float(tile.get("ra"))
     tile_dec = _float(tile.get("dec"))
-    if None in {ra, dec, tile_ra, tile_dec}:
+    if ra is None or dec is None or tile_ra is None or tile_dec is None:
         return None
     return _angular_distance_deg(ra, dec, tile_ra, tile_dec)
 
