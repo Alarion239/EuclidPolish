@@ -9,6 +9,7 @@ import pytest
 
 from euclid_polish.web import fasrc_jobs
 from euclid_polish.web.cluster import reconcile, squeue, states
+from euclid_polish.web.cluster.durations import parse_duration_s
 
 
 @pytest.fixture
@@ -192,15 +193,13 @@ def test_squeue_fmt_uses_pipes():
     assert "\\t" not in squeue.SQUEUE_FMT
 
 
-def test_parse_slurm_time_handles_all_three_formats():
-    p = squeue.parse_slurm_time
-    assert p("0:30")        == 30.0
-    assert p("1:23")        == 83.0
-    assert p("01:23:45")    == 3600 + 23*60 + 45
-    assert p("2-00:00:00")  == 2 * 86400
-    assert p(None)          == 0.0
-    assert p("")            == 0.0
-    assert p("garbage")     == 0.0
+@pytest.mark.parametrize(("text", "seconds"), [
+    ("15", 15.0), ("0:30", 30.0), ("1:23", 83.0), ("09:32.5", 572.5), ("01:23:45", 3600 + 23 * 60 + 45),
+    ("2-00:00:00", 2 * 86400), (None, None), ("", None), ("garbage", None), ("Unknown", None),
+    ("x-01:00:00", None), ("1:2:3:4", None),
+])
+def test_durations_of_slurm_are_read(text, seconds):
+    assert parse_duration_s(text) == seconds
 
 
 # ---------------------------------------------------------------------------

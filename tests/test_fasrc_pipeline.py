@@ -22,6 +22,7 @@ from euclid_polish.web.fasrc_pipeline import (
     FASRCPipelineStep,
     StepRegistry,
     StepResources,
+    TaskParamError,
 )
 from euclid_polish.web.steps import training
 from scripts.fasrc_poster_cutout import _counts_for_mode, _record_ok
@@ -379,12 +380,19 @@ class TestRegistry:
         argv = step.build_command({"n_cpus": 16, "executor": "thread"})
         assert argv[argv.index("--executor") + 1] == "thread"
 
-    def test_tng_skirt_step_executor_garbage_dropped(self):
-        """An unrecognised executor value is not forwarded (the script keeps
-        its own default)."""
-        step = REGISTRY.get("download_tng_skirt")
-        argv = step.build_command({"n_cpus": 16, "executor": "magic"})
-        assert "--executor" not in argv
+    @pytest.mark.parametrize(("step_id", "params"), [
+        ("download_tng_skirt", {"executor": "magic"}),
+        ("tng_grid", {"band": "ZZ"}),
+        ("tng_grid", {"downsample": "9"}),
+        ("tng_grid", {"mode": "bogus"}),
+        ("tng_stack", {"band": "RGB"}),
+        ("poster_cutout", {"mode": "bogus"}),
+    ])
+    def test_an_unknown_choice_is_refused(self, monkeypatch, step_id, params):
+        """A job never runs with another value than the one that was asked for."""
+        monkeypatch.setattr(self._PICK, lambda *a, **k: [])
+        with pytest.raises(TaskParamError, match=next(iter(params))):
+            REGISTRY.get(step_id).build_command(params)
 
     def test_tng_skirt_step_is_cpu_only(self):
         step = REGISTRY.get("download_tng_skirt")
@@ -411,12 +419,11 @@ class TestRegistry:
     def test_tng_grid_step_band_and_downsample(self, monkeypatch):
         monkeypatch.setattr(self._PICK, lambda *a, **k: [])   # no cache
         step = REGISTRY.get("tng_grid")
-        argv = step.build_command({"band": "rgb", "downsample": 4})
-        assert argv[argv.index("--band") + 1] == "RGB"        # upper-cased
+        argv = step.build_command({"band": "RGB", "downsample": "4"})
+        assert argv[argv.index("--band") + 1] == "RGB"
         assert argv[argv.index("--downsample") + 1] == "4"
         assert argv[argv.index("--seed") + 1] == "-1"         # random fallback
-        # Bad values coerced to safe defaults.
-        argv2 = step.build_command({"band": "ZZ", "downsample": 9})
+        argv2 = step.build_command({})
         assert argv2[argv2.index("--band") + 1] == "VIS"
         assert argv2[argv2.index("--downsample") + 1] == "1"
 
@@ -436,16 +443,9 @@ class TestRegistry:
         assert "most massive" in argv[argv.index("--note") + 1]
         assert "--seed" not in argv
 
-    def test_tng_grid_step_unknown_mode_coerced_to_random(self, monkeypatch):
-        seen = {}
-        monkeypatch.setattr(
-            self._PICK, lambda mode, n, **k: seen.update(mode=mode) or [])
-        REGISTRY.get("tng_grid").build_command({"mode": "bogus"})
-        assert seen["mode"] == "random"
-
     def test_tng_stack_step_explicit_id_wins(self):
         argv = REGISTRY.get("tng_stack").build_command(
-            {"band": "h", "galaxy_id": "167396"})
+            {"band": "H", "galaxy_id": "167396"})
         assert argv[argv.index("--band") + 1] == "H"
         assert argv[argv.index("--id") + 1] == "167396"
         assert "--seed" not in argv
@@ -463,12 +463,11 @@ class TestRegistry:
         assert argv[argv.index("--seed") + 1] == "-1"
 
     def test_poster_cutout_modes(self):
-        """All current modes pass through; unknown modes fall back to TNG."""
         step = REGISTRY.get("poster_cutout")
         for mode in ("star", "lens", "tng", "field"):
             argv = step.build_command({"mode": mode})
             assert argv[argv.index("--mode") + 1] == mode
-        argv = step.build_command({"mode": "bogus"})
+        argv = step.build_command({})
         assert argv[argv.index("--mode") + 1] == "tng"
 
     def test_poster_star_freezes_active_stellar_prior(self, monkeypatch):

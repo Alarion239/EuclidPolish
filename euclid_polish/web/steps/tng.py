@@ -9,7 +9,7 @@ from euclid_polish.web.steps.base import FASRCPipelineStep
 from euclid_polish.web.steps.resources import (
     StepResources,
 )
-from euclid_polish.web.steps.task_params import TaskParam
+from euclid_polish.web.steps.task_params import TaskParam, given_options, is_on
 
 
 class TngSkirtAtlasDownloadStep(FASRCPipelineStep):
@@ -50,39 +50,20 @@ class TngSkirtAtlasDownloadStep(FASRCPipelineStep):
         )
 
     def build_command(self, params: dict[str, Any]) -> list[str]:
-        # Workers default to one download thread per allocated CPU, but the
-        # form can set them independently: the work is network-I/O bound, so a
-        # single CPU drives many concurrent transfers — running more workers
-        # than CPUs is the cheaper way to saturate the link without allocating
-        # extra cores. Blank/0 in the form → fall back to the CPU count.
-        n_cpus  = int(params.get("n_cpus", 16) or 16)
-        workers = int(params.get("workers", 0) or 0)
-        if workers <= 0:
-            workers = n_cpus
-        cmd = [
+        # The work waits on the network, so more workers than CPUs pay off. Without a number: one per CPU.
+        command = [
             "scripts/fasrc_download_tng_skirt_atlas.py",
-            "--workers", str(max(1, workers)),
+            "--workers", str(self.setting(params, "workers") or self.cpus(params)),
+            "--executor", self.setting(params, "executor"),
         ]
-        # Parallelism backend: 'process' (default) is true multi-core; 'thread'
-        # is lighter but GIL-capped on extraction. Only emit a recognised value.
-        executor = str(params.get("executor", "process")).strip().lower()
-        if executor in ("process", "thread"):
-            cmd += ["--executor", executor]
-        # Optional cap on galaxies (blank/0 → all ~1153; small N for a test).
-        limit = int(params.get("limit", 0) or 0)
+        limit = self.setting(params, "limit")
         if limit > 0:
-            cmd += ["--limit", str(limit)]
-        # Keep each .tar.gz alongside its FITS (default: delete to save disk).
-        if str(params.get("keep_archive", "")).strip() in (
-                "1", "true", "True", "on", "yes"):
-            cmd += ["--keep-archive"]
-        # Override: re-download everything, ignoring .done markers. Without
-        # it a galaxy still re-downloads when its marker's FITS are missing
-        # (integrity check), so a swept atlas self-heals either way.
-        if str(params.get("force", "")).strip().lower() in (
-                "1", "true", "yes", "on"):
-            cmd += ["--force"]
-        return cmd
+            command += ["--limit", str(limit)]
+        if is_on(params, "keep_archive"):
+            command.append("--keep-archive")
+        if is_on(params, "force"):
+            command.append("--force")
+        return command
 
 
 class MeasureTngRadiiStep(FASRCPipelineStep):
@@ -111,56 +92,27 @@ class MeasureTngRadiiStep(FASRCPipelineStep):
         )
 
     def build_command(self, params: dict[str, Any]) -> list[str]:
-        cmd = ["scripts/measure_tng_radii.py"]
-        for key, flag in (("tng_dir", "--tng-dir"),
-                          ("tng_properties", "--properties"),
-                          ("tng_radius_manifest", "--output"),
-                          ("tng_parameter_summary", "--summary")):
-            value = str(params.get(key, "") or "").strip()
-            if value:
-                cmd += [flag, value]
-        try:
-            workers = int(params.get("n_cpus") or self.defaults.n_cpus)
-        except (TypeError, ValueError):
-            workers = self.defaults.n_cpus
-        cmd += ["--workers", str(max(1, workers))]
-        return cmd
+        options = given_options(params, {"tng_dir": "--tng-dir",
+                                         "tng_properties": "--properties",
+                                         "tng_radius_manifest": "--output",
+                                         "tng_parameter_summary": "--summary"})
+        return ["scripts/measure_tng_radii.py", *options, "--workers", str(self.cpus(params))]
 
 
-# Galaxy-selection modes for the grid/stack. The pick happens locally (where
-# the histogram property cache lives), and the chosen ids ride to the FASRC job
-# via --ids/--id.
 _TNG_MODES = ("random", "most_massive", "least_massive", "most_star_forming",
               "least_star_forming", "biggest_radius", "smallest_radius")
 
 
-def _tng_mode(params: dict[str, Any]) -> str:
-    m = str(params.get("mode", "random")).strip().lower()
-    return m if m in _TNG_MODES else "random"
+class _ChosenGalaxies(FASRCPipelineStep):
+    """A picture of galaxies that are chosen here, where the table of their properties is."""
+
+    def choose(self, params: dict[str, Any], count: int) -> list[str]:
+        """The ids of ``count`` galaxies; empty without the table, and then the job chooses at random."""
+        return tng_selection.pick_by_mode(self.setting(params, "mode"), count,
+                                          temperature=self.setting(params, "temperature"))
 
 
-def _tng_temperature(params: dict[str, Any]) -> float:
-    try:
-        t = float(params.get("temperature", 0.3))
-    except (TypeError, ValueError):
-        t = 0.3
-    return min(1.0, max(0.0, t))
-
-
-def _tng_note(mode: str, temperature: float) -> str:
-    pretty = mode.replace("_", " ")
-    return pretty if mode == "random" else f"{pretty} · T={temperature:.2f}"
-
-
-def _tng_select(mode: str, n: int, temperature: float) -> list[str]:
-    """Select ``n`` galaxy ids locally by mode (empty if no property cache).
-
-    Looked up on the module at call time so tests can patch
-    ``euclid_polish.tng.selection.pick_by_mode``."""
-    return tng_selection.pick_by_mode(mode, n, temperature=temperature)
-
-
-class TngGridStep(FASRCPipelineStep):
+class TngGridStep(_ChosenGalaxies):
     """Render the 5×5 (galaxies × viewpoints) image grid as a CPU job →
     ``_infographics/grid.png``. Band ∈ VIS/Y/J/H/RGB; downsample ×1/×2/×4. The
     5 galaxies are chosen by ``mode`` (random, or the most/least extreme in
@@ -192,31 +144,23 @@ class TngGridStep(FASRCPipelineStep):
         )
 
     def build_command(self, params: dict[str, Any]) -> list[str]:
-        band = str(params.get("band", "VIS") or "VIS").upper()
-        if band not in ("VIS", "Y", "J", "H", "RGB"):
-            band = "VIS"
-        downsample = int(params.get("downsample", 1) or 1)
-        if downsample not in (1, 2, 4):
-            downsample = 1
-        mode = _tng_mode(params)
-        temperature = _tng_temperature(params)
-        cmd = [
+        command = [
             "scripts/fasrc_tng_infographic.py",
             "--mode", "grid", "--save",
-            "--band", band,
-            "--downsample", str(downsample),
+            "--band", self.setting(params, "band"),
+            "--downsample", self.setting(params, "downsample"),
         ]
-        ids = _tng_select(mode, 5, temperature)
-        if ids:
-            cmd += ["--ids", ",".join(ids), "--note", _tng_note(mode, temperature)]
-        else:
-            # No local property cache yet → random pick on the node. (Render the
-            # histograms first to enable the most/least modes.)
-            cmd += ["--seed", "-1"]
-        return cmd
+        ids = self.choose(params, 5)
+        if not ids:
+            return [*command, "--seed", "-1"]
+        mode = self.setting(params, "mode")
+        note = mode.replace("_", " ")
+        if mode != "random":
+            note += f" · T={self.setting(params, 'temperature'):.2f}"
+        return [*command, "--ids", ",".join(ids), "--note", note]
 
 
-class TngStackStep(FASRCPipelineStep):
+class TngStackStep(_ChosenGalaxies):
     """Bundle one band's 5 viewpoint frames of a galaxy into a multi-extension
     FITS → ``_infographics/stack.fits``. The galaxy is an explicit id, else
     chosen by ``mode`` (temperature-weighted) like the grid."""
@@ -244,24 +188,11 @@ class TngStackStep(FASRCPipelineStep):
         )
 
     def build_command(self, params: dict[str, Any]) -> list[str]:
-        band = str(params.get("band", "VIS") or "VIS").upper()
-        if band not in ("VIS", "Y", "J", "H"):
-            band = "VIS"
-        cmd = [
+        command = [
             "scripts/fasrc_tng_infographic.py",
             "--mode", "stack", "--save",
-            "--band", band,
+            "--band", self.setting(params, "band"),
         ]
-        gid = str(params.get("galaxy_id", "")).strip()
-        if gid:
-            cmd += ["--id", gid]
-            return cmd
-        # No explicit id → pick one by mode (temperature-weighted).
-        mode = _tng_mode(params)
-        temperature = _tng_temperature(params)
-        ids = _tng_select(mode, 1, temperature)
-        if ids:
-            cmd += ["--id", ids[0]]
-        else:
-            cmd += ["--seed", "-1"]      # no cache → random pick on the node
-        return cmd
+        galaxy = self.setting(params, "galaxy_id")
+        ids = self.choose(params, 1) if galaxy is None else [galaxy]
+        return [*command, "--id", ids[0]] if ids else [*command, "--seed", "-1"]

@@ -1,34 +1,20 @@
-"""Structured job-status aggregator.
+"""The status of a job, folded from the events its script writes.
 
-Pulls the JSONL events stream that :class:`~euclid_polish.observability
-.reporter.Reporter` writes on the FASRC side and folds it into a
-:class:`JobStatus` value the web UI can render directly.
-
-Design
-------
-* **One round-trip per fetch.** A single ``cat <events_path>`` over the
-  existing ControlMaster SSH session pulls the entire file. Events
-  files stay small (a few hundred KB even after a long job), so we
-  don't bother with incremental tailing.
-
-* **One pass per fetch.** Folding events into a status is O(N) over
-  the events list — last ``stage`` event wins, last ``step`` wins,
-  all ``warn`` / ``error`` accumulate. Trivially extensible: add a
-  new ``kind`` and a new handler.
-
-* **Stateless.** Each ``fetch`` call returns a fresh :class:`JobStatus`
-  derived purely from what's on disk. No long-lived background loop,
-  no per-job caches in process memory.
+A :class:`~euclid_polish.observability.reporter.Reporter` in the job appends one JSON line per event to a
+file. The whole file is read with one command on every poll, which is cheap (a few hundred KB after a long
+job), and nothing is kept between polls.
 """
 
 from __future__ import annotations
 
 import contextlib
+import itertools
 import json
 import shlex
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NamedTuple
 
 from euclid_polish.config import Config
 from euclid_polish.web.remote import SSHRunner
@@ -109,8 +95,7 @@ _RESOURCE_SERIES_CAP = 60
 
 #: Cap on the training-metrics history handed to the UI. One sample per
 #: evaluate (every ``evaluate_every`` steps), so 500 covers a very long
-#: run; the newest are kept. The full curve still lives in the training-log
-#: artifact — this is just the live readout.
+#: run; the newest are kept. The training log has all of them.
 _METRICS_CAP = 500
 
 
@@ -194,19 +179,15 @@ class JobStatus:
     #: ``resource`` sample stream. ``None`` when the job emitted no samples
     #: (older scripts, or one that didn't start the ResourceSampler).
     resources:    ResourceUsage | None  = None
-    #: Latest training-metrics sample folded from the ``metric`` event
-    #: stream (loss, PSNR, gradient norms, …) — the live training
-    #: progress the WebUI used to scrape from the ``.out`` log. ``None``
-    #: until the first evaluate emits a metric event.
+    #: The latest evaluation of a training (loss, PSNR, gradient norms, …);
+    #: ``None`` until the first one.
     latest_metrics: dict[str, Any] | None = None
     #: Full (capped) history of metric samples in arrival order — one per
     #: evaluate. Drives the live loss/PSNR readout and the in-card
     #: validation list without reading the training-log file.
     metrics:        tuple[dict[str, Any], ...] = ()
     #: The latest metric sample that wrote a checkpoint (``saved`` truthy),
-    #: as a short ``"step N"`` marker — the events-native replacement for
-    #: the ``Checkpoint saved`` log line (the ckpt auto-mirror that keyed on
-    #: it is gone; checkpoint pulls are manual).
+    #: as a short ``"step N"`` marker.
     last_checkpoint: str | None          = None
     warnings:     tuple[Event, ...]        = ()
     errors:       tuple[Event, ...]        = ()
@@ -241,226 +222,203 @@ class JobStatus:
 # Folding logic — events → status
 # ---------------------------------------------------------------------------
 
-def fold_events(text: str) -> JobStatus:
-    """Parse the events file's text and fold it into a :class:`JobStatus`.
+class _Point(NamedTuple):
+    """How far a count was at one time."""
 
-    Lines that fail to parse as JSON are skipped silently — a job
-    crashing mid-write can leave a partial last line. Lines with an
-    unknown ``kind`` are also skipped; we'd rather lose forward
-    compatibility than 500 the status endpoint.
+    ts: float
+    current: int
+    total: int
+
+
+@dataclass(frozen=True)
+class _Worker:
+    """The last report of one unit of a parallel phase."""
+
+    at: _Point
+    pid: Any
+
+
+class _Folding:
+    """What the events read so far add up to. Each kind of event has a method (:data:`_KINDS`).
+
+    A method raises ``TypeError`` or ``ValueError`` for a value it cannot read.
     """
-    stage:     str | None          = None
-    stages:    list[StageEvent]        = []
-    step:      StepProgress | None = None
-    warnings:  list[Event]             = []
-    errors:    list[Event]             = []
-    saw_any    = False
-    #: Per-stage step history: list of (ts, current, total) tuples for
-    #: every step event since the latest ``stage`` event. Cleared on
-    #: every stage transition so rate/ETA only ever average inside the
-    #: current stage — a fast download stage's rate doesn't pollute the
-    #: ETA of a slow training stage that follows.
-    stage_step_history: list[tuple[float, int, int]] = []
 
-    # Parallel-phase aggregation. ``by_worker`` keeps each worker unit's
-    # latest (ts, current, total, pid); ``parallel_history`` records the
-    # cumulative-over-time so the bar's rate/ETA work on the aggregate.
-    parallel_total:   int = 0
-    parallel_workers: int = 0
-    by_worker: dict[str, tuple[float, int, int, Any]] = {}
-    parallel_history: list[tuple[float, int, int]] = []
+    def __init__(self) -> None:
+        self.stages: list[StageEvent] = []
+        self.step: StepProgress | None = None
+        #: Steps of the current stage only: a fast download must not speed up the estimate for the training.
+        self.steps: list[_Point] = []
+        self.parallel_total = 0
+        self.parallel_workers = 0
+        self.workers: dict[str, _Worker] = {}
+        #: The sum over the workers after each of their reports.
+        self.sums: list[_Point] = []
+        self.samples: dict[str, list[float]] = {"cpu": [], "gpu": [], "gpu_mem": []}
+        self.metrics: list[dict[str, Any]] = []
+        self.last_checkpoint: str | None = None
+        self.warnings: list[Event] = []
+        self.errors: list[Event] = []
 
-    # Resource-utilisation samples (CPU/GPU). Kept as separate per-metric
-    # series because a CPU-only job emits ``cpu`` without ``gpu``.
-    res_cpu:     list[float] = []
-    res_gpu:     list[float] = []
-    res_gpu_mem: list[float] = []
+    def on_stage(self, value: str, ts: float) -> None:
+        self.stages.append(StageEvent(ts=ts, name=value))
+        self.steps = []
 
-    # Training-metrics samples (one per evaluate) folded from the ``metric``
-    # event stream. ``last_checkpoint`` is the latest sample that wrote a
-    # checkpoint — the events-native replacement for the ".out" log line.
-    metrics:         list[dict[str, Any]] = []
-    last_checkpoint: str | None        = None
+    def on_step(self, value: dict[str, Any], ts: float) -> None:
+        current, total = int(value.get("current", 0)), int(value.get("total", 0))
+        self.step = StepProgress(current=current, total=total, label=str(value.get("label", "")))
+        self.steps.append(_Point(ts, current, total))
 
-    for raw in text.splitlines():
-        raw = raw.strip()
-        if not raw:
-            continue
+    def on_parallel(self, value: dict[str, Any], _ts: float) -> None:
+        """A new parallel phase, whose bar starts from nothing."""
+        self.workers = {}
+        self.sums = []
+        self.parallel_total = int(value.get("total", 0))
+        self.parallel_workers = int(value.get("workers", 0))
+
+    def on_worker(self, value: dict[str, Any], ts: float) -> None:
+        at = _Point(ts, int(value.get("current", 0)), int(value.get("total", 0)))
+        self.workers[str(value.get("worker_id", ""))] = _Worker(at, value.get("pid"))
+        reports = [worker.at for worker in self.workers.values()]
+        self.sums.append(_Point(ts, sum(report.current for report in reports),
+                                self.parallel_total or sum(report.total for report in reports)))
+
+    def on_resource(self, value: dict[str, Any], _ts: float) -> None:
+        for name, samples in self.samples.items():
+            if name in value:
+                with contextlib.suppress(TypeError, ValueError):
+                    samples.append(float(value[name]))
+
+    def on_metric(self, value: dict[str, Any], ts: float) -> None:
+        """One evaluation. It gets the time of the event where the script did not give one."""
+        self.metrics.append({"wall_time": ts, **value})
+        if value.get("saved"):
+            step = value.get("step")
+            self.last_checkpoint = f"step {int(step)}" if step is not None else "saved"
+
+    def on_warn(self, value: str, ts: float) -> None:
+        self.warnings.append(Event(ts=ts, msg=value))
+
+    def on_error(self, value: str, ts: float) -> None:
+        self.errors.append(Event(ts=ts, msg=value))
+
+    def parallel(self) -> ParallelProgress | None:
+        if not self.sums:
+            return None
+        newest = max(worker.at.ts for worker in self.workers.values())
+        active = {worker.pid for worker in self.workers.values()
+                  if worker.pid is not None and worker.at.current < worker.at.total
+                  and newest - worker.at.ts <= _PARALLEL_ACTIVE_WINDOW_S}
+        return ParallelProgress(current=self.sums[-1].current, total=self.sums[-1].total,
+                                active_workers=len(active), n_workers=self.parallel_workers)
+
+    def status(self) -> JobStatus:
+        """The status so far. In a parallel phase the sum over the workers takes the place of the step."""
+        parallel = self.parallel()
+        step = StepProgress(parallel.current, parallel.total) if parallel else self.step
+        rate, eta = _pace(self.sums if parallel else self.steps)
+        return JobStatus(
+            stage=self.stages[-1].name if self.stages else None,
+            stages=tuple(self.stages),
+            step=step,
+            step_rate_per_s=rate,
+            step_eta_s=eta,
+            parallel=parallel,
+            resources=_resources(self.samples["cpu"], self.samples["gpu"], self.samples["gpu_mem"]),
+            latest_metrics=self.metrics[-1] if self.metrics else None,
+            metrics=tuple(self.metrics[-_METRICS_CAP:]),
+            last_checkpoint=self.last_checkpoint,
+            warnings=tuple(self.warnings),
+            errors=tuple(self.errors),
+            last_fetched=time.time(),
+            has_events=True,
+        )
+
+
+#: For each kind of event the type of its value and what to do with it.
+_KINDS: dict[str, tuple[type, Callable[[_Folding, Any, float], None]]] = {
+    "stage":    (str, _Folding.on_stage),
+    "step":     (dict, _Folding.on_step),
+    "parallel": (dict, _Folding.on_parallel),
+    "worker":   (dict, _Folding.on_worker),
+    "resource": (dict, _Folding.on_resource),
+    "metric":   (dict, _Folding.on_metric),
+    "warn":     (str, _Folding.on_warn),
+    "error":    (str, _Folding.on_error),
+}
+
+
+def fold_events(text: str) -> JobStatus:
+    """The status a stream of events adds up to.
+
+    A job can die in the middle of a line, and its script can be newer than the console, so a line that is
+    not JSON, a kind that is not known and a value that cannot be read are passed over.
+    """
+    folding = _Folding()
+    any_event = False
+    for line in text.splitlines():
         try:
-            ev = json.loads(raw)
+            event = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if not isinstance(ev, dict):
+        if not isinstance(event, dict):
             continue
-        kind  = ev.get("kind")
-        value = ev.get("value")
-        ts    = ev.get("ts")
-        try:
-            ts_f = float(ts) if isinstance(ts, (str, int, float)) else 0.0
-        except ValueError:
-            ts_f = 0.0
-        saw_any = True
+        any_event = True
+        value = event.get("value")
+        value_type, add = _KINDS.get(str(event.get("kind")), (None, None))
+        if value_type is not None and add is not None and isinstance(value, value_type):
+            with contextlib.suppress(TypeError, ValueError):
+                add(folding, value, _time_of(event))
+    return folding.status() if any_event else JobStatus(last_fetched=time.time())
 
-        if kind == "stage" and isinstance(value, str):
-            stage = value
-            stages.append(StageEvent(ts=ts_f, name=value))
-            # Reset per-stage step history — a new stage means we start
-            # measuring rate from its first step event.
-            stage_step_history = []
-        elif kind == "step" and isinstance(value, dict):
-            try:
-                cur = int(value.get("current", 0))
-                tot = int(value.get("total", 0))
-                step = StepProgress(
-                    current=cur,
-                    total=tot,
-                    label=str(value.get("label", "")),
-                )
-            except (TypeError, ValueError):
-                continue
-            stage_step_history.append((ts_f, cur, tot))
-        elif kind == "parallel" and isinstance(value, dict):
-            try:
-                parallel_total   = int(value.get("total", 0))
-                parallel_workers = int(value.get("workers", 0))
-            except (TypeError, ValueError):
-                pass
-            # A new parallel phase (e.g. train → validate) starts fresh:
-            # reset the per-worker aggregation so its bar tracks only this
-            # phase, the same way a ``stage`` event resets the step history.
-            by_worker = {}
-            parallel_history = []
-        elif kind == "worker" and isinstance(value, dict):
-            try:
-                wid = str(value.get("worker_id", ""))
-                cur = int(value.get("current", 0))
-                tot = int(value.get("total", 0))
-            except (TypeError, ValueError):
-                continue
-            by_worker[wid] = (ts_f, cur, tot, value.get("pid"))
-            # Cumulative across every worker unit seen so far.
-            cumulative = sum(v[1] for v in by_worker.values())
-            grand = parallel_total or sum(v[2] for v in by_worker.values())
-            parallel_history.append((ts_f, cumulative, grand))
-        elif kind == "resource" and isinstance(value, dict):
-            for key, bucket in (("cpu", res_cpu), ("gpu", res_gpu),
-                                ("gpu_mem", res_gpu_mem)):
-                if key in value:
-                    with contextlib.suppress(TypeError, ValueError):
-                        bucket.append(float(value[key]))
-        elif kind == "metric" and isinstance(value, dict):
-            # One evaluate's metrics. Stamp the event ts so a consumer can
-            # plot against wall time even if the producer didn't include it.
-            sample = dict(value)
-            sample.setdefault("wall_time", ts_f)
-            metrics.append(sample)
-            # ``saved`` truthy ⇒ this eval wrote a checkpoint; remember it as
-            # a compact marker (cheaper + more reliable than grepping ".out"
-            # for "Checkpoint saved").
-            if value.get("saved"):
-                step_no = value.get("step")
-                last_checkpoint = (f"step {int(step_no)}"
-                                   if step_no is not None else "saved")
-        elif kind == "warn" and isinstance(value, str):
-            warnings.append(Event(ts=ts_f, msg=value))
-        elif kind == "error" and isinstance(value, str):
-            errors.append(Event(ts=ts_f, msg=value))
-        # Unknown kinds are silently dropped — forward compatibility.
 
-    # Parallel phase: fold the per-worker stream into one cumulative bar
-    # (so the existing progress/rate/ETA path works unchanged) plus a live
-    # count of how many worker processes are crunching right now.
-    parallel: ParallelProgress | None = None
-    if parallel_history:
-        _, cum, grand = parallel_history[-1]
-        step = StepProgress(current=cum, total=grand, label="")
-        newest_ts = max(v[0] for v in by_worker.values())
-        active_pids = {
-            v[3] for v in by_worker.values()
-            if v[3] is not None and v[1] < v[2]
-            and (newest_ts - v[0]) <= _PARALLEL_ACTIVE_WINDOW_S
-        }
-        parallel = ParallelProgress(
-            current=cum, total=grand,
-            active_workers=len(active_pids),
-            n_workers=parallel_workers,
-        )
+def _time_of(event: dict[str, Any]) -> float:
+    try:
+        return float(event.get("ts") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
 
-    # Rate + ETA from steps within the *current* stage, via an EMA of
-    # per-step duration so recent intervals dominate. A plain
-    # total/total average lets a slow first interval (graph compilation,
-    # cold disk cache) pin the ETA pessimistic for the whole run; the
-    # EMA decays it away. We average *seconds per step* (not steps/s)
-    # so events that report uneven step strides — one tile vs 50 train
-    # steps — fold in on a common per-step basis. Intervals with
-    # non-positive Δt or Δsteps (clock skew, a rewound counter, a resume
-    # that re-emits an earlier step) are skipped, not folded.
-    # During a parallel phase the cumulative-over-time history drives the
-    # rate/ETA; otherwise the per-stage serial step history does.
-    rate_history = parallel_history if parallel_history else stage_step_history
-    step_rate_per_s: float | None = None
-    step_eta_s:      float | None = None
-    ema_spp: float | None = None        # EMA of seconds-per-step
-    for (t0, c0, _), (t1, c1, _tot1) in zip(
-        rate_history, rate_history[1:], strict=False
-    ):
-        d_t = t1 - t0
-        d_n = c1 - c0
-        if d_t <= 0 or d_n <= 0:
-            continue
-        spp = d_t / d_n
-        ema_spp = (spp if ema_spp is None
-                   else (1.0 - Config.WebFetch.STEP_RATE_EMA_ALPHA) * ema_spp
-                        + Config.WebFetch.STEP_RATE_EMA_ALPHA * spp)
-    if ema_spp is not None and ema_spp > 0:
-        step_rate_per_s = 1.0 / ema_spp
-        _, last_cur, last_tot = rate_history[-1]
-        if last_tot > 0:
-            remaining = max(0, last_tot - last_cur)
-            step_eta_s = remaining * ema_spp
 
-    # Resource utilisation: smoothed live value (last-N mean) + run
-    # aggregates (mean/peak) + a capped recent series for the sparkline.
-    def _smooth(xs: list[float]) -> float | None:
-        if not xs:
-            return None
-        tail = xs[-_RESOURCE_SMOOTH_WINDOW:]
-        return sum(tail) / len(tail)
+def _pace(history: list[_Point]) -> tuple[float | None, float | None]:
+    """Steps per second and the seconds left; ``(None, None)`` until two reports moved forward.
 
-    def _mean(xs: list[float]) -> float | None:
-        return (sum(xs) / len(xs)) if xs else None
+    The seconds per step are averaged with the recent ones weighing most, or a slow start (compiling,
+    a cold cache) would hold the estimate up for the whole run. A report that does not move forward, from a
+    clock that jumps or a job that resumes, is passed over.
+    """
+    weight = Config.WebFetch.STEP_RATE_EMA_ALPHA
+    per_step: float | None = None
+    for before, after in itertools.pairwise(history):
+        seconds, steps = after.ts - before.ts, after.current - before.current
+        if seconds > 0 and steps > 0:
+            recent = seconds / steps
+            per_step = recent if per_step is None else (1.0 - weight) * per_step + weight * recent
+    if per_step is None:
+        return None, None
+    last = history[-1]
+    return 1.0 / per_step, max(0, last.total - last.current) * per_step if last.total > 0 else None
 
-    resources: ResourceUsage | None = None
-    if res_cpu or res_gpu:
-        resources = ResourceUsage(
-            cpu_percent=_smooth(res_cpu),
-            gpu_percent=_smooth(res_gpu),
-            gpu_mem_percent=_smooth(res_gpu_mem),
-            cpu_mean=_mean(res_cpu),
-            cpu_peak=max(res_cpu) if res_cpu else None,
-            gpu_mean=_mean(res_gpu),
-            gpu_peak=max(res_gpu) if res_gpu else None,
-            gpu_mem_peak=max(res_gpu_mem) if res_gpu_mem else None,
-            n_samples=max(len(res_cpu), len(res_gpu)),
-            cpu_series=tuple(res_cpu[-_RESOURCE_SERIES_CAP:]),
-            gpu_series=tuple(res_gpu[-_RESOURCE_SERIES_CAP:]),
-        )
 
-    return JobStatus(
-        stage=stage,
-        stages=tuple(stages),
-        step=step,
-        step_rate_per_s=step_rate_per_s,
-        step_eta_s=step_eta_s,
-        parallel=parallel,
-        resources=resources,
-        latest_metrics=(metrics[-1] if metrics else None),
-        metrics=tuple(metrics[-_METRICS_CAP:]),
-        last_checkpoint=last_checkpoint,
-        warnings=tuple(warnings),
-        errors=tuple(errors),
-        last_fetched=time.time(),
-        has_events=saw_any,
+def _resources(cpu: list[float], gpu: list[float], gpu_mem: list[float]) -> ResourceUsage | None:
+    """Recent and overall use; ``None`` without samples. A job without a GPU has only CPU samples."""
+    if not cpu and not gpu:
+        return None
+
+    def mean(samples: list[float]) -> float | None:
+        return sum(samples) / len(samples) if samples else None
+
+    return ResourceUsage(
+        cpu_percent=mean(cpu[-_RESOURCE_SMOOTH_WINDOW:]),
+        gpu_percent=mean(gpu[-_RESOURCE_SMOOTH_WINDOW:]),
+        gpu_mem_percent=mean(gpu_mem[-_RESOURCE_SMOOTH_WINDOW:]),
+        cpu_mean=mean(cpu),
+        cpu_peak=max(cpu, default=None),
+        gpu_mean=mean(gpu),
+        gpu_peak=max(gpu, default=None),
+        gpu_mem_peak=max(gpu_mem, default=None),
+        n_samples=max(len(cpu), len(gpu)),
+        cpu_series=tuple(cpu[-_RESOURCE_SERIES_CAP:]),
+        gpu_series=tuple(gpu[-_RESOURCE_SERIES_CAP:]),
     )
 
 
@@ -469,15 +427,8 @@ def fold_events(text: str) -> JobStatus:
 # ---------------------------------------------------------------------------
 
 class JobStatusFetcher:
-    """Read a remote ``.events`` file and fold it into :class:`JobStatus`.
-
-    One SSH ``cat`` per fetch — no local caching, no background loop.
-    Status responses are short-lived (while a job runs the console
-    re-polls them every few seconds — each job's SLURM monitor every 3 s,
-    the live SLURM feed every 10 s — and re-renders on every response),
-    so a stale cache would only create staleness bugs without buying
-    anything.
-    """
+    """Reads the event files of jobs on the cluster, without keeping anything: the pages poll every few
+    seconds and would show an old copy."""
 
     def __init__(self, ssh: SSHRunner | None) -> None:
         self.ssh = ssh

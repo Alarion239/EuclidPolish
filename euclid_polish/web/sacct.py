@@ -33,6 +33,7 @@ import re
 import shlex
 from typing import Any
 
+from euclid_polish.web.cluster.durations import parse_duration_s
 from euclid_polish.web.remote import SSHRunner
 
 #: Fields fetched from ``sacct``. Order is enforced via ``-o`` so we
@@ -92,11 +93,10 @@ def fetch_sacct_stats(ssh: SSHRunner, jobid: str) -> dict[str, Any] | None:
 # ---------------------------------------------------------------------------
 
 def parse_sacct_output(text: str) -> dict[str, Any]:
-    """Fold one job's multi-row ``sacct -P`` output into a flat dict.
+    """Fold the rows of one job into the columns of :class:`~euclid_polish.observability.JobRecord`.
 
-    The returned dict's keys map directly to :class:`JobRecord`
-    post-mortem field names so :meth:`JobLog.record_post_mortem` can
-    consume it without further translation.
+    A job has a row of its own and rows for its steps. The peak memory, the CPU time and the GPU use are in
+    the ``.batch`` step. The columns of the GPU are left out for a job without one.
     """
     rows = [
         dict(zip(_SACCT_FIELDS, line.split("|"), strict=False))
@@ -105,101 +105,64 @@ def parse_sacct_output(text: str) -> dict[str, Any]:
     ]
     if not rows:
         return {}
+    tasks = [row for row in rows if re.fullmatch(r"\d+_\d+", row["JobID"])]
+    batches = [row for row in rows if row["JobID"].endswith(".batch")]
+    job = next((row for row in rows if re.fullmatch(r"\d+", row["JobID"])), tasks[0] if tasks else rows[0])
+    if len(tasks) > 1:
+        job = {**job, **_outcome_of_tasks(tasks)}
 
-    # An array query returns ``123_0``, ``123_1``, ... top rows (plus each
-    # task's .batch/.extern rows). Fold the task lifecycle into the parent:
-    # the parent succeeds only when every task succeeds. Allocation fields
-    # remain per task, which is the honest unit for an array submission.
-    task_rows = [r for r in rows
-                 if re.fullmatch(r"\d+_\d+", r.get("JobID", ""))]
-    main_row = next((r for r in rows if re.fullmatch(r"\d+", r["JobID"])),
-                    task_rows[0] if task_rows else rows[0])
-    batch_rows = [r for r in rows if r["JobID"].endswith(".batch")]
-    batch_row = batch_rows[0] if batch_rows else None
-    if len(task_rows) > 1:
-        states = [_clean_state(r.get("State")) for r in task_rows]
-        failed_state = next((s for s in states if s != "COMPLETED"), None)
-        main_row = dict(main_row)
-        main_row["State"] = failed_state or "COMPLETED"
-        if failed_state:
-            failed_row = next(r for r in task_rows
-                              if _clean_state(r.get("State")) == failed_state)
-            main_row["ExitCode"] = failed_row.get("ExitCode", "")
-        main_row["ElapsedRaw"] = str(max(
-            (_parse_int(r.get("ElapsedRaw")) or 0 for r in task_rows),
-            default=0,
-        ))
-
-    elapsed_sec = _parse_int(main_row.get("ElapsedRaw")) or 0
-    # CPU time actually CONSUMED (user+system across all cores) — TotalCPU,
-    # NOT CPUTimeRAW. CPUTimeRAW = Elapsed × NCPUS is merely the *allocated*
-    # CPU time, so using it makes efficiency a constant 1.0. TotalCPU is
-    # what ``seff`` divides by (Elapsed × NCPUS) to get real utilisation.
-    # Prefer the batch step (where the work runs); fall back to the main row.
-    if len(batch_rows) > 1:
-        cpu_seconds = sum(
-            _parse_slurm_duration_secs(r.get("TotalCPU")) or 0.0
-            for r in batch_rows
-        )
-    else:
-        cpu_seconds = (
-            _parse_slurm_duration_secs((batch_row or {}).get("TotalCPU"))
-            or _parse_slurm_duration_secs(main_row.get("TotalCPU"))
-            or 0.0
-        )
-    alloc_cpus = _parse_int(main_row.get("AllocCPUS")) or 0
-    cpu_efficiency: float | None = None
-    if len(task_rows) > 1:
-        allocated_cpu_seconds = sum(
-            (_parse_int(r.get("ElapsedRaw")) or 0)
-            * (_parse_int(r.get("AllocCPUS")) or alloc_cpus)
-            for r in task_rows
-        )
-        if allocated_cpu_seconds > 0:
-            cpu_efficiency = cpu_seconds / allocated_cpu_seconds
-    elif elapsed_sec > 0 and alloc_cpus > 0:
-        cpu_efficiency = cpu_seconds / (elapsed_sec * alloc_cpus)
-
-    alloc_tres  = main_row.get("AllocTRES", "")
-    alloc_gpus  = _gres_count_from_tres(alloc_tres, "gres/gpu")
-    alloc_mem_mb = _tres_mem_mb(alloc_tres)
-
-    # MaxRSS + GPU usage typically live on the batch step.
-    max_rss_values = [_parse_mem_mb(r.get("MaxRSS")) for r in batch_rows]
-    max_rss_mb = max((v for v in max_rss_values if v is not None), default=None)
-    req_mem_mb = _parse_mem_mb(main_row.get("ReqMem"))
-
-    # GPU util/mem from NVML job accounting (gres/gpuutil = mean compute %,
-    # gres/gpumem = peak GPU memory). On the batch step; fall back to main.
-    gpu_tres = ((batch_row or {}).get("TRESUsageInTot")
-                or main_row.get("TRESUsageInTot") or "")
-    gpu_util = _parse_float(_tres_field(gpu_tres, "gres/gpuutil"))
-    gpu_mem_mb = _parse_mem_mb(_tres_field(gpu_tres, "gres/gpumem"))
-
+    cpu_seconds = _cpu_seconds(job, batches)
+    granted = job.get("AllocTRES", "")
+    granted_mb = _tres_mem_mb(granted)
+    peaks = [peak for row in batches if (peak := _parse_mem_mb(row.get("MaxRSS"))) is not None]
     out: dict[str, Any] = {
-        "state":           _clean_state(main_row.get("State")),
-        "exit_code":       (main_row.get("ExitCode") or "").strip(),
-        "started_at":      _normalise_sacct_time(main_row.get("Start")),
-        "ended_at":        _normalise_sacct_time(main_row.get("End")),
-        "elapsed_seconds": float(elapsed_sec),
-        "cpu_seconds":     float(cpu_seconds),
-        "cpu_efficiency":  cpu_efficiency,
-        "max_rss_mb":      max_rss_mb,
-        "alloc_cpus":      alloc_cpus,
-        "alloc_gpus":      alloc_gpus,
-        "alloc_memory_mb": alloc_mem_mb if alloc_mem_mb is not None else req_mem_mb,
+        "state":           _clean_state(job.get("State")),
+        "exit_code":       (job.get("ExitCode") or "").strip(),
+        "started_at":      _normalise_sacct_time(job.get("Start")),
+        "ended_at":        _normalise_sacct_time(job.get("End")),
+        "elapsed_seconds": float(_parse_int(job.get("ElapsedRaw")) or 0),
+        "cpu_seconds":     cpu_seconds,
+        "cpu_efficiency":  _cpu_efficiency(cpu_seconds, job, tasks if len(tasks) > 1 else [job]),
+        "max_rss_mb":      max(peaks, default=None),
+        "alloc_cpus":      _parse_int(job.get("AllocCPUS")) or 0,
+        "alloc_gpus":      _gres_count_from_tres(granted, "gres/gpu"),
+        "alloc_memory_mb": granted_mb if granted_mb is not None else _parse_mem_mb(job.get("ReqMem")),
     }
-    # Only emit GPU keys when present so a CPU-only job (or pre-NVML cluster)
-    # leaves the columns blank rather than zeroed.
+    used = (batches[0].get("TRESUsageInTot") if batches else "") or job.get("TRESUsageInTot") or ""
+    gpu_util = _parse_float(_tres_field(used, "gres/gpuutil"))
     if gpu_util is not None:
         out["gpu_util_mean"] = gpu_util
+    gpu_mem_mb = _parse_mem_mb(_tres_field(used, "gres/gpumem"))
     if gpu_mem_mb is not None:
-        # Keep the historical key for old consumers, but also expose an
-        # explicit unit-bearing key so it cannot be confused with the live
-        # sampler's percentage field.
-        out["gpu_mem_peak"] = gpu_mem_mb
-        out["gpu_mem_peak_mb"] = gpu_mem_mb
+        # ``gpu_mem_peak`` is in MB here and in percent from the job's own samples; the second key is never
+        # ambiguous.
+        out["gpu_mem_peak"] = out["gpu_mem_peak_mb"] = gpu_mem_mb
     return out
+
+
+def _outcome_of_tasks(tasks: list[dict[str, str]]) -> dict[str, str]:
+    """State, exit code and time of an array: it completed only if every task did, and took as long as the
+    longest one. What was granted stays that of one task."""
+    failed = next((row for row in tasks if _clean_state(row.get("State")) not in ("", "COMPLETED")), None)
+    elapsed = max(_parse_int(row.get("ElapsedRaw")) or 0 for row in tasks)
+    outcome = {"State": "COMPLETED", "ElapsedRaw": str(elapsed)}
+    if failed is not None:
+        outcome.update(State=_clean_state(failed.get("State")), ExitCode=failed.get("ExitCode", ""))
+    return outcome
+
+
+def _cpu_seconds(job: dict[str, str], batches: list[dict[str, str]]) -> float:
+    """The CPU time that was used. ``CPUTimeRAW`` is the time that was granted, so it says nothing."""
+    used = sum(parse_duration_s(row.get("TotalCPU")) or 0.0 for row in batches)
+    return used if used or len(batches) > 1 else parse_duration_s(job.get("TotalCPU")) or 0.0
+
+
+def _cpu_efficiency(cpu_seconds: float, job: dict[str, str], tasks: list[dict[str, str]]) -> float | None:
+    """The used part of the CPU time granted to the tasks (a plain job is its own only task)."""
+    granted = sum((_parse_int(task.get("ElapsedRaw")) or 0)
+                  * (_parse_int(task.get("AllocCPUS")) or _parse_int(job.get("AllocCPUS")) or 0)
+                  for task in tasks)
+    return cpu_seconds / granted if granted > 0 else None
 
 
 # ---------------------------------------------------------------------------
@@ -245,38 +208,6 @@ def _tres_field(tres: str | None, key: str) -> str | None:
         if sep and k.strip() == key:
             return v.strip()
     return None
-
-
-def _parse_slurm_duration_secs(s: Any) -> float | None:
-    """Parse a SLURM duration (e.g. ``TotalCPU``) into seconds.
-
-    Formats: ``"SS.mmm"``, ``"MM:SS.mmm"``, ``"HH:MM:SS"``,
-    ``"DD-HH:MM:SS"``. Returns None on empty / unparseable input."""
-    if s is None:
-        return None
-    raw = str(s).strip()
-    if not raw or raw in ("Unknown", "None", "N/A"):
-        return None
-    days = 0.0
-    if "-" in raw:
-        d, raw = raw.split("-", 1)
-        try:
-            days = float(d)
-        except ValueError:
-            return None
-    try:
-        parts = [float(p) for p in raw.split(":")]
-    except ValueError:
-        return None
-    if len(parts) == 3:
-        h, m, sec = parts
-    elif len(parts) == 2:
-        h, m, sec = 0.0, parts[0], parts[1]
-    elif len(parts) == 1:
-        h, m, sec = 0.0, 0.0, parts[0]
-    else:
-        return None
-    return days * 86400.0 + h * 3600.0 + m * 60.0 + sec
 
 
 _MEM_RE = re.compile(r"^\s*([0-9]*\.?[0-9]+)\s*([KMGT]?)\s*([cn]?)\s*$",

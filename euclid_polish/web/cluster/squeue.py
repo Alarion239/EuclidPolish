@@ -66,25 +66,3 @@ def expand_array_path(path: str | None, parent_jobid: str, index: int) -> str | 
     if not path:
         return None
     return str(path).replace("%A", str(parent_jobid)).replace("%a", str(index))
-
-
-def parse_slurm_time(t: str | None) -> float:
-    """SLURM ``d-hh:mm:ss`` / ``hh:mm:ss`` / ``mm:ss`` → seconds.
-
-    Returns 0.0 on anything we can't parse rather than raising — the
-    elapsed field can be blank for pending jobs.
-    """
-    if not t:
-        return 0.0
-    s = 0.0
-    if "-" in t:
-        days, t = t.split("-", 1)
-        try:
-            s += int(days) * 86400
-        except ValueError:
-            return 0.0
-    parts = [int(x) for x in t.split(":") if x.isdigit()]
-    while len(parts) < 3:
-        parts.insert(0, 0)
-    s += parts[0] * 3600 + parts[1] * 60 + parts[2]
-    return s

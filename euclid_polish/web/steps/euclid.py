@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 from typing import Any
 
 from euclid_polish.config import Config
@@ -10,7 +9,7 @@ from euclid_polish.web.steps.base import FASRCPipelineStep
 from euclid_polish.web.steps.resources import (
     StepResources,
 )
-from euclid_polish.web.steps.task_params import TaskParam
+from euclid_polish.web.steps.task_params import TaskParam, given_options, is_blank, is_on
 
 
 class VISNoiseSampleStep(FASRCPipelineStep):
@@ -48,35 +47,22 @@ class VISNoiseSampleStep(FASRCPipelineStep):
         )
 
     def build_command(self, params: dict[str, Any]) -> list[str]:
-        cmd = [
+        command = [
             "scripts/fasrc_download_euclid_sky_cutouts.py",
             "--sampling-mode", "star-support",
-            "--n-clusters", str(int(params.get("n_clusters", 44) or 44)),
-            "--samples-per-cluster", str(int(
-                params.get("samples_per_cluster", 1) or 1
-            )),
-            "--vis-pixels", str(int(params.get("vis_pixels", 2560) or 2560)),
-            "--workers", str(max(1, int(
-                params.get("workers", 1) or 1
-            ))),
-            "--seed", str(int(params.get("seed", 42) or 42)),
-            "--source-release", str(
-                params.get("source_release", "Q1_R1") or "Q1_R1"
-            ),
+            "--n-clusters", str(self.setting(params, "n_clusters")),
+            "--samples-per-cluster", str(self.setting(params, "samples_per_cluster")),
+            "--vis-pixels", str(self.setting(params, "vis_pixels")),
+            "--workers", str(self.setting(params, "workers")),
+            "--seed", str(self.setting(params, "seed")),
+            "--source-release", self.setting(params, "source_release"),
         ]
-        for key, flag in (
-            ("star_support_csv", "--star-support-csv"),
-            ("sampling_manifest", "--sampling-manifest"),
-            ("output_dir", "--output-dir"),
-        ):
-            value = str(params.get(key, "") or "").strip()
-            if value:
-                cmd += [flag, value]
-        if str(params.get("regenerate_catalog", "")).strip().lower() in (
-            "1", "true", "yes", "on",
-        ):
-            cmd.append("--regenerate-catalog")
-        return cmd
+        command += given_options(params, {"star_support_csv": "--star-support-csv",
+                                          "sampling_manifest": "--sampling-manifest",
+                                          "output_dir": "--output-dir"})
+        if is_on(params, "regenerate_catalog"):
+            command.append("--regenerate-catalog")
+        return command
 
 
 class ArchiveFieldSampleStep(FASRCPipelineStep):
@@ -109,44 +95,28 @@ class ArchiveFieldSampleStep(FASRCPipelineStep):
         )
 
     def build_command(self, params: dict[str, Any]) -> list[str]:
-        cmd = [
+        command = [
             "scripts/fasrc_download_euclid_sky_cutouts.py",
             "--sampling-mode", "archive-fields",
             "--vis-pixels", "256",
-            "--workers", str(max(1, int(params.get("workers", 1) or 1))),
-            "--source-release", str(
-                params.get("source_release", "Q1_R1") or "Q1_R1"
-            ),
+            "--workers", str(self.setting(params, "workers")),
+            "--source-release", self.setting(params, "source_release"),
         ]
-        for key, flag in (
-            ("source_sampling_manifest", "--source-sampling-manifest"),
-            ("sampling_manifest", "--sampling-manifest"),
-            ("output_dir", "--output-dir"),
-        ):
-            value = str(params.get(key, "") or "").strip()
-            if value:
-                cmd += [flag, value]
-        if str(params.get("regenerate_catalog", "")).strip().lower() in (
-            "1", "true", "yes", "on",
-        ):
-            cmd.append("--regenerate-catalog")
-        if str(params.get("force_redownload", "")).strip().lower() in (
-            "1", "true", "yes", "on",
-        ):
-            cmd.append("--force-redownload")
-        return cmd
-
-
-#: Brightest-N of the last real catalogue run — the schema default AND the
-#: ``build_command`` fallback (the old 200 silently overwrote the catalogue).
-EUCLID_QUERY_NUM_STARS = 10_000
+        command += given_options(params, {"source_sampling_manifest": "--source-sampling-manifest",
+                                          "sampling_manifest": "--sampling-manifest",
+                                          "output_dir": "--output-dir"})
+        if is_on(params, "regenerate_catalog"):
+            command.append("--regenerate-catalog")
+        if is_on(params, "force_redownload"):
+            command.append("--force-redownload")
+        return command
 
 
 class EuclidQueryStep(FASRCPipelineStep):
     # Defaults are the last real catalogue run (10,000 stars, 18 ≤ VIS ≤ 19,
     # S/N ≥ 50). A blank cut means "no cut"; a blank count is the default.
     task_params = (
-        TaskParam("num_stars", "int", EUCLID_QUERY_NUM_STARS,
+        TaskParam("num_stars", "int", 10_000,
                   "Brightest N stars to keep.", min=1),
         TaskParam("magnitude_min", "float", 18.0,
                   "Brightest VIS magnitude kept (blank = no bright cut).",
@@ -171,19 +141,12 @@ class EuclidQueryStep(FASRCPipelineStep):
         )
 
     def build_command(self, params: dict[str, Any]) -> list[str]:
-        num_stars = int(str(params.get("num_stars") or "").strip()
-                        or EUCLID_QUERY_NUM_STARS)
-        cmd = ["scripts/query_brightest_stars.py", "--num-stars", str(num_stars)]
-        mag_min = str(params.get("magnitude_min", "")).strip()
-        if mag_min:
-            cmd += ["--magnitude-min", f"{float(mag_min):g}"]
-        mag_lim = str(params.get("magnitude_limit", "")).strip()
-        if mag_lim:
-            cmd += ["--magnitude-limit", f"{float(mag_lim):g}"]
-        snr_min = str(params.get("snr_min", "")).strip()
-        if snr_min:
-            cmd += ["--snr-min", f"{float(snr_min):g}"]
-        return cmd
+        command = ["scripts/query_brightest_stars.py", "--num-stars", str(self.setting(params, "num_stars"))]
+        for name, option in (("magnitude_min", "--magnitude-min"), ("magnitude_limit", "--magnitude-limit"),
+                             ("snr_min", "--snr-min")):
+            if not is_blank(params.get(name)):
+                command += [option, f"{float(params[name]):g}"]
+        return command
 
 
 class EuclidVerifyPhotometryStep(FASRCPipelineStep):
@@ -205,10 +168,8 @@ class EuclidVerifyPhotometryStep(FASRCPipelineStep):
         )
 
     def build_command(self, params: dict[str, Any]) -> list[str]:
-        n    = int(params.get("n", 40) or 40)
-        size = int(params.get("size", 256) or 256)
         return ["scripts/verify_star_photometry.py",
-                "--n", str(n), "--size", str(size)]
+                "--n", str(self.setting(params, "n")), "--size", str(self.setting(params, "size"))]
 
 
 class EuclidCutoutDownloadStep(FASRCPipelineStep):
@@ -230,12 +191,10 @@ class EuclidCutoutDownloadStep(FASRCPipelineStep):
         )
 
     def build_command(self, params: dict[str, Any]) -> list[str]:
-        vis_pixels = int(params.get("vis_pixels", 512))
-        workers    = int(str(params.get("workers") or "").strip() or 8)
         return [
             "scripts/download_all_bands.py",
-            "--vis-pixels", str(vis_pixels),
-            "--workers",    str(workers),
+            "--vis-pixels", str(int(params.get("vis_pixels", 512))),
+            "--workers",    str(self.setting(params, "workers")),
         ]
 
 
@@ -267,34 +226,21 @@ class EuclidPSFExtractStep(FASRCPipelineStep):
         )
 
     def build_command(self, params: dict[str, Any]) -> list[str]:
-        vis_pixels    = int(params.get("vis_pixels", 512))
-        stars_per_psf = int(str(params.get("stars_per_psf") or "").strip()
-                            or Config.PSF_STARS_PER_CLUSTER)
-        # Minimum cluster size: clusters smaller than this are merged into a
-        # neighbour, so no ePSF is built from fewer than ``min_stars`` stars.
-        min_stars = int(params.get(
-            "min_stars_per_psf", Config.PSF_MIN_STARS_PER_CLUSTER,
-        ) or Config.PSF_MIN_STARS_PER_CLUSTER)
-        # Use every allocated CPU to build cluster PSFs in parallel.
-        n_cpus = int(params.get("n_cpus", 8) or 8)
-        cmd = [
+        command = [
             "scripts/extract_all_band_psfs.py",
-            "--vis-pixels",        str(vis_pixels),
-            "--stars-per-psf",     str(stars_per_psf),
-            "--min-stars-per-psf", str(min_stars),
-            "--max-procs",         str(n_cpus),
+            "--vis-pixels",        str(int(params.get("vis_pixels", 512))),
+            "--stars-per-psf",     str(self.setting(params, "stars_per_psf")),
+            "--min-stars-per-psf", str(self.setting(params, "min_stars_per_psf")),
+            "--max-procs",         str(self.cpus(params)),
         ]
-        # Optional cap on total stars considered per band (blank/0 → all good
-        # cutouts, then clustered into groups of stars_per_psf).
-        num_stars = int(params.get("num_stars", 0) or 0)
+        num_stars = self.setting(params, "num_stars")
         if num_stars > 0:
-            cmd += ["--num-stars", str(num_stars)]
-        # Optional explicit final ePSF size (oversampled px); 0/blank →
-        # photutils' default (cutout_size × oversampling + 1).
+            command += ["--num-stars", str(num_stars)]
+        # Without it the side is that of the cutout times the oversampling, plus one pixel.
         output_size = int(params.get("output_size", 0) or 0)
         if output_size > 0:
-            cmd += ["--output-size", str(output_size)]
-        return cmd
+            command += ["--output-size", str(output_size)]
+        return command
 
 
 class PSFRotationPoolStep(FASRCPipelineStep):
@@ -334,18 +280,15 @@ class PSFRotationPoolStep(FASRCPipelineStep):
         )
 
     def build_command(self, params: dict[str, Any]) -> list[str]:
-        rotations = int(params.get("rotations", 12) or 12)
-        cmd = [
+        command = [
             "scripts/pregenerate_psf_rotations.py",
-            "--rotations", str(rotations),
-            # Rotate on every allocated CPU.
-            "--workers", str(int(params.get("n_cpus", 16) or 16)),
+            "--rotations", str(self.setting(params, "rotations")),
+            "--workers", str(self.cpus(params)),
         ]
-        seed = str(params.get("seed", "")).strip()
-        if seed:
-            with contextlib.suppress(ValueError):
-                cmd += ["--seed", str(int(seed))]
-        crop = int(params.get("crop", 0) or 0)
+        seed = self.setting(params, "seed")
+        if seed is not None:
+            command += ["--seed", str(seed)]
+        crop = self.setting(params, "crop")
         if crop > 0:
-            cmd += ["--crop", str(crop)]
-        return cmd
+            command += ["--crop", str(crop)]
+        return command

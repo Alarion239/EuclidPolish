@@ -11,11 +11,11 @@ from typing import Any
 from euclid_polish.observability import JobLog
 from euclid_polish.web import fasrc_jobs
 from euclid_polish.web.cluster.accounting import collect
+from euclid_polish.web.cluster.durations import parse_duration_s
 from euclid_polish.web.cluster.squeue import (
     SqueueError,
     aggregate_squeue_state,
     array_squeue_rows,
-    parse_slurm_time,
     queued_jobs,
 )
 from euclid_polish.web.cluster.states import SPECULATIVE_TERMINAL, TERMINAL_STATES
@@ -110,7 +110,7 @@ def _settle(jobs: JobDB, job: dict[str, Any], squeue_rows: list[dict[str, Any]])
         return None
     now = time.time()
     if live is not None:
-        started = (now - max(parse_slurm_time(row.get("time")) for row in listed)
+        started = (now - max(parse_duration_s(row.get("time")) or 0.0 for row in listed)
                    if live == "RUNNING" else None)
         jobs.update_state(jobid, state=live, started_at=started, clear_ended=revived)
         return live

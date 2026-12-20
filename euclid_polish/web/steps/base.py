@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 
 from euclid_polish.web import fasrc_config
-from euclid_polish.web.cluster import squeue
+from euclid_polish.web.cluster.durations import parse_duration_s
 from euclid_polish.web.steps.resources import (
     GPU_TEST_MAX_CPUS_PER_GPU,
     GPU_TEST_MAX_TIME_S,
@@ -20,7 +20,7 @@ from euclid_polish.web.steps.resources import (
     StepResources,
 )
 from euclid_polish.web.steps.script import render_sbatch_body
-from euclid_polish.web.steps.task_params import TaskParam, TaskParamError, _blank
+from euclid_polish.web.steps.task_params import TaskParam, TaskParamError, is_blank
 
 
 @dataclass
@@ -82,12 +82,22 @@ class FASRCPipelineStep(ABC):
         partition's 12 h raises ``ValueError``."""
         if resources.partition != GPU_TEST_PARTITION:
             return resources
-        if squeue.parse_slurm_time(resources.time_limit) > GPU_TEST_MAX_TIME_S:
+        if (parse_duration_s(resources.time_limit) or 0.0) > GPU_TEST_MAX_TIME_S:
             raise ValueError(f"{GPU_TEST_PARTITION} allows at most 12:00:00, "
                              f"not {resources.time_limit}")
         resources.n_gpus = max(int(resources.n_gpus),
                                math.ceil(int(resources.n_cpus) / GPU_TEST_MAX_CPUS_PER_GPU))
         return resources
+
+    def setting(self, params: Mapping[str, Any], name: str) -> Any:
+        """The typed value of a task param, or its default where ``params`` has none."""
+        param = next(param for param in self.task_params if param.name == name)
+        raw = params.get(name)
+        return param.default if is_blank(raw) else param.parse(raw)
+
+    def cpus(self, params: Mapping[str, Any]) -> int:
+        """The CPUs of the allocation."""
+        return max(1, int(params.get("n_cpus") or self.defaults.n_cpus))
 
     @abstractmethod
     def build_command(self, params: dict[str, Any]) -> list[str]:
@@ -118,7 +128,7 @@ class FASRCPipelineStep(ABC):
         """
         out = dict(form)
         for param in self.task_params:
-            if param.name in out and not _blank(out[param.name]):
+            if param.name in out and not is_blank(out[param.name]):
                 param.parse(out[param.name])
                 continue
             posted_blank = param.name in out
@@ -157,7 +167,7 @@ class FASRCPipelineStep(ABC):
                 param = by_name.get(name)
                 if param is None:
                     continue
-                if _blank(raw) or not param.prefill:
+                if is_blank(raw) or not param.prefill:
                     out[name] = None
                     continue
                 with contextlib.suppress(TaskParamError):
@@ -196,11 +206,7 @@ class FASRCPipelineStep(ABC):
 
     # ------------------------------------------------------------------ #
 
-    #: Subclasses override this class-level constant to control where
-    #: their log files land. Pipeline steps live under
-    #: ``logs/pipeline``; ``run_pipeline.py`` jobs (:class:`RunPipelineStep`)
-    #: live under ``logs/jobs``. Declared as ``ClassVar`` so the dataclass
-    #: machinery doesn't promote it to a per-instance field.
+    #: The folder of the log files.
     log_dir_prefix:  ClassVar[str] = "logs/pipeline"
 
     def banner_line(self, label: str) -> str:
@@ -241,7 +247,6 @@ class FASRCPipelineStep(ABC):
             relative_log_dir=log_dir,
             resources=resources,
             cfg=cfg,
-            label=label,
             cmd_argv=self.build_command(prepared),
             banner_line=self.banner_line(label),
             step_id=self.step_id,

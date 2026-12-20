@@ -15,13 +15,14 @@ import time
 import pytest
 
 from euclid_polish.observability import JobLog, JobRecord
+from euclid_polish.tng import selection
 from euclid_polish.web import fasrc_jobs, fasrc_queue, job_config
 from euclid_polish.web import remote as web_remote
 from euclid_polish.web.app import create_app
 from euclid_polish.web.cluster import reconcile, submission
 from euclid_polish.web.fasrc_pipeline import REGISTRY, TaskParam, TaskParamError
 from euclid_polish.web.helpers import population_calibration
-from euclid_polish.web.steps import tng, training
+from euclid_polish.web.steps import training
 
 RESOURCES = {"n_cpus": "1", "n_gpus": "0", "memory": "4G", "time_limit": "0:30:00"}
 
@@ -89,7 +90,7 @@ def test_task_param_form_value_round_trips():
 @pytest.fixture
 def hermetic_build(monkeypatch):
     """``build_command`` without local caches (TNG picks, member registry)."""
-    monkeypatch.setattr(tng, "_tng_select",
+    monkeypatch.setattr(selection, "pick_by_mode",
                         lambda mode, n, temperature: [str(i) for i in range(n)])
     monkeypatch.setattr(training, "next_member_names",
                         lambda _base, count: [f"member_{900 + i}" for i in range(count)])

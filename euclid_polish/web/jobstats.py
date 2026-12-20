@@ -16,10 +16,12 @@ from __future__ import annotations
 import json
 import re
 import shlex
+import subprocess
 from datetime import UTC, datetime
 from typing import Any
 
-from euclid_polish.web.remote import SSHRunner
+from euclid_polish.web.cluster.durations import parse_duration_s
+from euclid_polish.web.remote import SSHError, SSHRunner
 
 
 def build_jobstats_command(jobid: str, *, cluster: str | None = None) -> str:
@@ -38,13 +40,13 @@ def fetch_jobstats_stats(
     timeout: int = 30,
 ) -> dict[str, Any] | None:
     """Fetch and parse a Jobstats report, or return ``None`` on failure."""
-    if ssh is None or not ssh.is_connected():
+    if not ssh.is_connected():
         return None
     try:
         rc, out, _err = ssh.run(
             build_jobstats_command(jobid, cluster=cluster), timeout=timeout,
         )
-    except Exception:
+    except (subprocess.TimeoutExpired, SSHError):
         return None
     if rc != 0 or not out.strip():
         return None
@@ -56,225 +58,126 @@ def fetch_jobstats_stats(
     return stats
 
 
+#: The overall values: the column, and how its line starts.
+_TEXT_LINES = {
+    "state": "State:",
+    "jobstats_cluster": "Cluster:",
+    "jobstats_job_name": "Job Name:",
+    "jobstats_qos_partition": "QOS/Partition:",
+    "jobstats_started_at": "Start Time:",
+}
+_COUNT_LINES = {"alloc_cpus": "CPU Cores:", "alloc_gpus": "GPUs:", "jobstats_nodes": "Nodes:"}
+_DURATION_LINES = {"elapsed_seconds": "Run Time:", "jobstats_time_limit_seconds": "Time Limit:"}
+_PERCENT_BARS = {
+    "jobstats_cpu_util": "CPU utilization",
+    "jobstats_cpu_memory_util": "CPU memory usage",
+    "jobstats_gpu_util": "GPU utilization",
+    "jobstats_gpu_memory_util": "GPU memory usage",
+}
+
+
 def parse_jobstats_output(text: str) -> dict[str, Any]:
-    """Parse a Jobstats text report into normalized post-mortem fields.
+    """The values of a report, or ``{}`` for a text that is not one.
 
-    The returned keys are intentionally namespaced with ``jobstats_`` for
-    utilization-specific values.  Lifecycle fields use the same names as
-    :class:`~euclid_polish.observability.job_log.JobRecord` so the result can
-    be merged with ``sacct`` data without another translation layer.
+    Values of Jobstats alone have names that start with ``jobstats_``; the others have the names of
+    :class:`~euclid_polish.observability.job_log.JobRecord`. The tables per node are stored as JSON, and a
+    missing overall value is computed from them.
     """
-    if not text or "Slurm Job Statistics" not in text:
+    if "Slurm Job Statistics" not in text:
         return {}
-
     lines = text.splitlines()
-    out: dict[str, Any] = {}
+    out = {**_overall(lines), **_usage_bars(lines)}
 
-    scalar_patterns: tuple[tuple[str, str, str], ...] = (
-        ("state", r"^\s*State:\s*(.+?)\s*$", "text"),
-        ("jobstats_cluster", r"^\s*Cluster:\s*(.+?)\s*$", "text"),
-        ("jobstats_job_name", r"^\s*Job Name:\s*(.+?)\s*$", "text"),
-        ("jobstats_qos_partition", r"^\s*QOS/Partition:\s*(.+?)\s*$", "text"),
-        ("jobstats_started_at", r"^\s*Start Time:\s*(.+?)\s*$", "text"),
-    )
-    for key, pattern, _kind in scalar_patterns:
-        match = _search_line(lines, pattern)
-        if match:
-            out[key] = match.group(1).strip()
-
-    for key, pattern in (
-        ("alloc_cpus", r"^\s*CPU Cores:\s*(\d+)"),
-        ("alloc_gpus", r"^\s*GPUs:\s*(\d+)"),
-        ("jobstats_nodes", r"^\s*Nodes:\s*(\d+)"),
-    ):
-        match = _search_line(lines, pattern)
-        if match:
-            out[key] = int(match.group(1))
-
-    memory_line = _search_line(lines, r"^\s*CPU Memory:\s*(.+?)\s*$")
-    if memory_line:
-        memory_match = re.match(r"\s*([^\s(]+)", memory_line.group(1))
-        if memory_match:
-            out["alloc_memory_mb"] = _parse_size_mb(memory_match.group(1))
-
-    runtime_line = _search_line(lines, r"^\s*Run Time:\s*(.+?)\s*$")
-    if runtime_line:
-        out["elapsed_seconds"] = _parse_duration_seconds(runtime_line.group(1))
-    limit_line = _search_line(lines, r"^\s*Time Limit:\s*(.+?)\s*$")
-    if limit_line:
-        out["jobstats_time_limit_seconds"] = _parse_duration_seconds(limit_line.group(1))
-
-    overall_patterns = (
-        ("jobstats_cpu_util", "CPU utilization"),
-        ("jobstats_cpu_memory_util", "CPU memory usage"),
-        ("jobstats_gpu_util", "GPU utilization"),
-        ("jobstats_gpu_memory_util", "GPU memory usage"),
-    )
-    for key, label in overall_patterns:
-        match = _search_line(
-            lines,
-            rf"^\s*{re.escape(label)}\s*\[[^\]]*?([0-9]+(?:\.[0-9]+)?)%\]",
-        )
-        if match:
-            out[key] = float(match.group(1))
-
-    cpu_nodes = _parse_cpu_nodes(lines)
-    if cpu_nodes:
-        out["jobstats_cpu_nodes_json"] = json.dumps(
-            cpu_nodes, ensure_ascii=False, separators=(",", ":"),
-        )
-        used = [n["efficiency_percent"] for n in cpu_nodes
-                if n.get("efficiency_percent") is not None]
-        if "jobstats_cpu_util" not in out and used:
-            out["jobstats_cpu_util"] = sum(used) / len(used)
-
-    cpu_memory_nodes = _parse_cpu_memory_nodes(lines)
-    if cpu_memory_nodes:
-        out["jobstats_cpu_memory_nodes_json"] = json.dumps(
-            cpu_memory_nodes, ensure_ascii=False, separators=(",", ":"),
-        )
-        total_used = sum(n["used_mb"] for n in cpu_memory_nodes
-                          if n.get("used_mb") is not None)
-        total_alloc = sum(n["allocated_mb"] for n in cpu_memory_nodes
-                          if n.get("allocated_mb") is not None)
-        if total_alloc > 0:
-            out.setdefault("jobstats_cpu_memory_used_mb", total_used)
-            out.setdefault("jobstats_cpu_memory_alloc_mb", total_alloc)
-            out.setdefault("jobstats_cpu_memory_util",
-                           100.0 * total_used / total_alloc)
-
-    gpu_nodes = _parse_gpu_util_nodes(lines)
-    gpu_memory_nodes = _parse_gpu_memory_nodes(lines)
-    if gpu_nodes:
-        out["jobstats_gpu_nodes_json"] = json.dumps(
-            gpu_nodes, ensure_ascii=False, separators=(",", ":"),
-        )
-        values = [n["util_percent"] for n in gpu_nodes
-                  if n.get("util_percent") is not None]
-        if "jobstats_gpu_util" not in out and values:
-            out["jobstats_gpu_util"] = sum(values) / len(values)
-    if gpu_memory_nodes:
-        out["jobstats_gpu_memory_nodes_json"] = json.dumps(
-            gpu_memory_nodes, ensure_ascii=False, separators=(",", ":"),
-        )
-        used = sum(n["used_mb"] for n in gpu_memory_nodes
-                   if n.get("used_mb") is not None)
-        total = sum(n["total_mb"] for n in gpu_memory_nodes
-                    if n.get("total_mb") is not None)
+    cpus = _cpu_nodes(lines)
+    cpu_memory = _cpu_memory_nodes(lines)
+    gpus = _gpu_nodes(lines)
+    gpu_memory = _gpu_memory_nodes(lines)
+    for column, table in (("jobstats_cpu_nodes_json", cpus), ("jobstats_cpu_memory_nodes_json", cpu_memory),
+                          ("jobstats_gpu_nodes_json", gpus), ("jobstats_gpu_memory_nodes_json", gpu_memory),
+                          ("jobstats_notes_json", _parse_notes(lines))):
+        if table:
+            out[column] = json.dumps(table, ensure_ascii=False, separators=(",", ":"))
+    if cpus:
+        out.setdefault("jobstats_cpu_util", sum(node["efficiency_percent"] for node in cpus) / len(cpus))
+    if gpus:
+        out.setdefault("jobstats_gpu_util", sum(gpu["util_percent"] for gpu in gpus) / len(gpus))
+    for prefix, table, total_name, total_key in (
+            ("jobstats_cpu_memory", cpu_memory, "alloc", "allocated_mb"),
+            ("jobstats_gpu_memory", gpu_memory, "total", "total_mb")):
+        used = sum(row["used_mb"] or 0.0 for row in table)
+        total = sum(row[total_key] or 0.0 for row in table)
         if total > 0:
-            out.setdefault("jobstats_gpu_memory_used_mb", used)
-            out.setdefault("jobstats_gpu_memory_total_mb", total)
-            out.setdefault("jobstats_gpu_memory_util", 100.0 * used / total)
-
-    notes = _parse_notes(lines)
-    if notes:
-        out["jobstats_notes_json"] = json.dumps(
-            notes, ensure_ascii=False, separators=(",", ":"),
-        )
-
-    # A valid report with only lifecycle data is still useful, but reject a
-    # shell error or an unrelated banner that happens to contain the title.
+            out[f"{prefix}_used_mb"] = used
+            out[f"{prefix}_{total_name}_mb"] = total
+            out.setdefault(f"{prefix}_util", 100.0 * used / total)
     return out if out.get("state") or "jobstats_cpu_util" in out else {}
 
 
-def _search_line(lines: list[str], pattern: str) -> re.Match[str] | None:
-    compiled = re.compile(pattern)
-    return next((match for line in lines if (match := compiled.match(line))), None)
+def _overall(lines: list[str]) -> dict[str, Any]:
+    """The values that stand on a line of their own."""
+    def value_of(label: str) -> str | None:
+        found = (line.strip().removeprefix(label).strip() for line in lines
+                 if line.strip().startswith(label))
+        return next(filter(None, found), None)
+
+    out: dict[str, Any] = {}
+    for column, label in _TEXT_LINES.items():
+        if (value := value_of(label)) is not None:
+            out[column] = value
+    for column, label in _COUNT_LINES.items():
+        if count := re.match(r"\d+", value_of(label) or ""):
+            out[column] = int(count.group())
+    if (memory := value_of("CPU Memory:")) is not None and (size := re.match(r"[^\s(]+", memory)):
+        out["alloc_memory_mb"] = _parse_size_mb(size.group())
+    for column, label in _DURATION_LINES.items():
+        if (value := value_of(label)) is not None:
+            out[column] = parse_duration_s(value)
+    return out
 
 
-def _parse_cpu_nodes(lines: list[str]) -> list[dict[str, Any]]:
-    result: list[dict[str, Any]] = []
-    in_section = False
-    for line in lines:
-        if line.strip().startswith("CPU utilization per node"):
-            in_section = True
-            continue
-        if in_section and line.strip().startswith("CPU memory usage per node"):
-            break
-        if not in_section:
-            continue
-        match = re.match(
-            r"^\s*(\S+):\s*(\S+)/(\S+)\s+\(efficiency=([0-9.]+)%\)",
-            line,
-        )
-        if not match:
-            continue
-        result.append({
-            "node": match.group(1),
-            "used_seconds": _parse_duration_seconds(match.group(2)),
-            "allocated_seconds": _parse_duration_seconds(match.group(3)),
-            "efficiency_percent": float(match.group(4)),
-        })
-    return result
+def _usage_bars(lines: list[str]) -> dict[str, float]:
+    """The bars of the overall use, such as ``GPU utilization  [|||||  74%]``."""
+    out = {}
+    for column, label in _PERCENT_BARS.items():
+        bar = re.compile(rf"\s*{label}\s*\[[^\]]*?([0-9]+(?:\.[0-9]+)?)%\]")
+        found = next(filter(None, map(bar.match, lines)), None)
+        if found:
+            out[column] = float(found.group(1))
+    return out
 
 
-def _parse_cpu_memory_nodes(lines: list[str]) -> list[dict[str, Any]]:
-    result: list[dict[str, Any]] = []
-    in_section = False
-    for line in lines:
-        if line.strip().startswith("CPU memory usage per node"):
-            in_section = True
-            continue
-        if in_section and line.strip().startswith("GPU utilization per node"):
-            break
-        if not in_section:
-            continue
-        match = re.match(r"^\s*(\S+):\s*(\S+)/(\S+)\s+\(", line)
-        if not match:
-            continue
-        result.append({
-            "node": match.group(1),
-            "used_mb": _parse_size_mb(match.group(2)),
-            "allocated_mb": _parse_size_mb(match.group(3)),
-        })
-    return result
+def _table(lines: list[str], title: str, end: str, row: str) -> list[re.Match[str]]:
+    """The lines of one table per node that look like ``row``; it runs from its title to the next one."""
+    stripped = [line.strip() for line in lines]
+    start = next((i for i, line in enumerate(stripped) if line.startswith(title)), len(stripped))
+    stop = next((i for i, line in enumerate(stripped) if i > start and line.startswith(end)), len(stripped))
+    return [match for line in stripped[start + 1:stop] if (match := re.match(row, line))]
 
 
-def _parse_gpu_util_nodes(lines: list[str]) -> list[dict[str, Any]]:
-    result: list[dict[str, Any]] = []
-    in_section = False
-    for line in lines:
-        if line.strip().startswith("GPU utilization per node"):
-            in_section = True
-            continue
-        if in_section and line.strip().startswith("GPU memory usage per node"):
-            break
-        if not in_section:
-            continue
-        match = re.match(r"^\s*(\S+)\s+\((GPU\s+[^)]+)\):\s*([0-9.]+)%", line)
-        if match:
-            result.append({
-                "node": match.group(1),
-                "gpu": match.group(2),
-                "util_percent": float(match.group(3)),
-            })
-    return result
+def _cpu_nodes(lines: list[str]) -> list[dict[str, Any]]:
+    return [{"node": row[1], "used_seconds": parse_duration_s(row[2]),
+             "allocated_seconds": parse_duration_s(row[3]), "efficiency_percent": float(row[4])}
+            for row in _table(lines, "CPU utilization per node", "CPU memory usage per node",
+                              r"(\S+):\s*(\S+)/(\S+)\s+\(efficiency=([0-9.]+)%\)")]
 
 
-def _parse_gpu_memory_nodes(lines: list[str]) -> list[dict[str, Any]]:
-    result: list[dict[str, Any]] = []
-    in_section = False
-    for line in lines:
-        if line.strip().startswith("GPU memory usage per node"):
-            in_section = True
-            continue
-        if in_section and line.strip().startswith("Notes"):
-            break
-        if not in_section:
-            continue
-        match = re.match(
-            r"^\s*(\S+)\s+\((GPU\s+[^)]+)\):\s*(\S+)/(\S+)\s+\(([0-9.]+)%\)",
-            line,
-        )
-        if match:
-            result.append({
-                "node": match.group(1),
-                "gpu": match.group(2),
-                "used_mb": _parse_size_mb(match.group(3)),
-                "total_mb": _parse_size_mb(match.group(4)),
-                "util_percent": float(match.group(5)),
-            })
-    return result
+def _cpu_memory_nodes(lines: list[str]) -> list[dict[str, Any]]:
+    return [{"node": row[1], "used_mb": _parse_size_mb(row[2]), "allocated_mb": _parse_size_mb(row[3])}
+            for row in _table(lines, "CPU memory usage per node", "GPU utilization per node",
+                              r"(\S+):\s*(\S+)/(\S+)\s+\(")]
+
+
+def _gpu_nodes(lines: list[str]) -> list[dict[str, Any]]:
+    return [{"node": row[1], "gpu": row[2], "util_percent": float(row[3])}
+            for row in _table(lines, "GPU utilization per node", "GPU memory usage per node",
+                              r"(\S+)\s+\((GPU\s+[^)]+)\):\s*([0-9.]+)%")]
+
+
+def _gpu_memory_nodes(lines: list[str]) -> list[dict[str, Any]]:
+    return [{"node": row[1], "gpu": row[2], "used_mb": _parse_size_mb(row[3]),
+             "total_mb": _parse_size_mb(row[4]), "util_percent": float(row[5])}
+            for row in _table(lines, "GPU memory usage per node", "Notes",
+                              r"(\S+)\s+\((GPU\s+[^)]+)\):\s*(\S+)/(\S+)\s+\(([0-9.]+)%\)")]
 
 
 def _parse_notes(lines: list[str]) -> list[str]:
@@ -307,32 +210,6 @@ def _parse_size_mb(value: str) -> float | None:
     if not match:
         return None
     return float(match.group(1)) * _SIZE_MB.get((match.group(2) or "").upper(), 1.0)
-
-
-def _parse_duration_seconds(value: str) -> float | None:
-    raw = str(value).strip()
-    if not raw or raw in {"Unknown", "None", "N/A"}:
-        return None
-    days = 0.0
-    if "-" in raw:
-        day_text, raw = raw.split("-", 1)
-        try:
-            days = float(day_text)
-        except ValueError:
-            return None
-    try:
-        parts = [float(part) for part in raw.split(":")]
-    except ValueError:
-        return None
-    if len(parts) == 3:
-        hours, minutes, seconds = parts
-    elif len(parts) == 2:
-        hours, minutes, seconds = 0.0, parts[0], parts[1]
-    elif len(parts) == 1:
-        hours, minutes, seconds = 0.0, 0.0, parts[0]
-    else:
-        return None
-    return days * 86400 + hours * 3600 + minutes * 60 + seconds
 
 
 def _utc_now_iso() -> str:

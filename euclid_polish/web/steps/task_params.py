@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -130,5 +131,21 @@ class TaskParam:
         return str(value)
 
 
-def _blank(value: Any) -> bool:
+def is_blank(value: Any) -> bool:
+    """Whether a form gives no value: the field is absent or empty."""
     return value is None or (isinstance(value, str) and value.strip() == "")
+
+
+def is_on(params: Mapping[str, Any], name: str) -> bool:
+    """Whether a flag of a form is set; an absent or unknown word is not."""
+    return str(params.get(name, "")).strip().lower() in _TRUE_WORDS
+
+
+def given_options(params: Mapping[str, Any], options: Mapping[str, str]) -> list[str]:
+    """The command-line options of the texts that a form gives, from parameter name to option."""
+    out: list[str] = []
+    for name, option in options.items():
+        value = str(params.get(name) or "").strip()
+        if value:
+            out += [option, value]
+    return out
