@@ -78,7 +78,7 @@ def test_a_peek_leaves_the_donor_balance_alone(atlas_paths):
     assert np.array_equal(simulator._donors.use_counts, counts)
 
 
-def test_a_failing_look_ahead_never_stops_the_field(atlas_paths, monkeypatch):
+def test_a_failing_look_ahead_is_logged_and_never_stops_the_field(atlas_paths, monkeypatch, caplog):
     simulator = make_simulator(atlas_paths)
 
     def broken(*args, **kwargs):
@@ -87,3 +87,4 @@ def test_a_failing_look_ahead_never_stops_the_field(atlas_paths, monkeypatch):
     monkeypatch.setattr(simulator, "_peek_tng_view", broken)
     image, meta = simulator.simulate_field(np.random.default_rng(3))
     assert meta["n_galaxies"] > 0 and np.isfinite(image.data).all()
+    assert "look-ahead bug" in caplog.text

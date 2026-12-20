@@ -20,6 +20,7 @@ grid, one channel per band ordered as :attr:`Config.LR_INPUT_BAND_NAMES`
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from functools import partial
@@ -62,6 +63,8 @@ __all__ = [
     "SkySimulator", "SkySimulatorConfig", "_deposit_star", "draw_bright_stars", "inject_bright_stars",
     "inject_random_stars", "star_band_magnitudes_from_record",
 ]
+
+log = logging.getLogger(__name__)
 
 _OFF_FIELD_GALAXY_SEED_TAG = 0x4F464647  # ``OFFG``
 
@@ -344,7 +347,7 @@ class SkySimulator:
     def _prefetch_next_donor(self, jobs: Sequence[_GalaxyJob], after: int) -> None:
         """Start to read the donor of the first galaxy after ``jobs[after]`` that will render one.
 
-        This is only a look-ahead: no draw depends on it. No error of it may stop the field.
+        This is only a look-ahead: no draw depends on it. Its errors are logged and do not stop the field.
         """
         try:
             for job in jobs[after + 1:]:
@@ -355,7 +358,7 @@ class SkySimulator:
                 if not job.off_field:
                     return
         except Exception:
-            return
+            log.exception("looking ahead to the next donor failed; its files are read when it renders")
 
     def _draw_stars(self, rng: np.random.Generator, n_stars: int) -> list[dict]:
         """Records of ``n_stars`` stars, and of the bright ones that their law leaves out."""

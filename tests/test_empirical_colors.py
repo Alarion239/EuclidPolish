@@ -10,16 +10,19 @@ from astropy.io import fits
 
 from euclid_polish.config import Config
 from euclid_polish.image import Image, Role
+from euclid_polish.sky.generation import tng_lenses
 from euclid_polish.sky.generation.cosmos_tng_prior import (
     JointGalaxyPopulationPrior,
     conditional_ssfr_quantiles,
     sfr_rank_transport_weights,
 )
+from euclid_polish.sky.generation.lens_population import LensParams
 from euclid_polish.sky.generation.sky_simulator import (
     SkySimulator,
     SkySimulatorConfig,
 )
 from euclid_polish.sky.generation.source_catalog import _galaxy_row
+from euclid_polish.sky.generation.tng_donors import UnusableStampError
 from euclid_polish.tng.radius_manifest import build_manifest
 from euclid_polish.tng.renderer import TNGRenderer
 from euclid_polish.tng.types import (
@@ -345,3 +348,24 @@ def test_lens_component_coloring_is_class_conditioned(tmp_path):
         assert colored.flux_e("Y_E") / colored.flux_e("VIS") == pytest.approx(
             _electron_ratio("Y_E", draw.ratio_y), rel=1e-6,
         )
+
+
+def test_a_lens_without_light_is_drawn_again_and_a_broken_file_is_an_error(tmp_path, monkeypatch, caplog):
+    lenses = _joint_simulator(tmp_path)._lenses
+    geometry = LensParams(0.5, 2.0, 50.0, 0.8, 0.0, 0.0, 0.0, 0.0, 0.0)
+    monkeypatch.setattr(tng_lenses, "sample_lens_geometry", lambda _rng, _sigma_v: geometry)
+    monkeypatch.setattr(lenses, "_is_showable", lambda *_args: True)
+
+    def without_light(*_args):
+        raise UnusableStampError("lens component has no measurable VIS flux")
+
+    monkeypatch.setattr(lenses, "_render", without_light)
+    assert lenses.generate(np.random.default_rng(0)) is None
+    assert "none of 32 drawn lens systems can be used" in caplog.text
+
+    def unreadable(*_args):
+        raise OSError("Empty or corrupt FITS file")
+
+    monkeypatch.setattr(lenses, "_render", unreadable)
+    with pytest.raises(OSError, match="corrupt FITS"):
+        lenses.generate(np.random.default_rng(0))

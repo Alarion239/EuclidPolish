@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import dataclass, replace
 from typing import Any
@@ -18,6 +19,7 @@ from euclid_polish.sky.generation.lens_population import (
     sample_lens_geometry,
 )
 from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
+from euclid_polish.sky.generation.tng_donors import UnusableStampError
 from euclid_polish.tng import TNGAtlas, TNGGalaxy, TNGRenderer
 from euclid_polish.tng.redshift import (
     compactness_factor,
@@ -25,6 +27,8 @@ from euclid_polish.tng.redshift import (
     sigma_v_from_stellar_mass,
 )
 from euclid_polish.tng.types import N_ORIENTATIONS, TNG_NATIVE_PC_PER_PIXEL, RenderedTNG, TNGView
+
+log = logging.getLogger(__name__)
 
 _NAN = float("nan")
 _ATTEMPTS = 32
@@ -142,11 +146,12 @@ class TNGLenses:
         self._colors = colors
 
     def generate(self, rng: np.random.Generator) -> SceneLens | None:
-        """Draw systems until one can be used. None if 32 in a row cannot."""
+        """Draw systems until one can be used. None, with a logged warning, if 32 in a row cannot."""
         for _ in range(_ATTEMPTS):
             system = self._attempt(rng)
             if system is not None:
                 return system
+        log.warning("none of %d drawn lens systems can be used; the scene gets one lens less", _ATTEMPTS)
         return None
 
     def _attempt(self, rng: np.random.Generator) -> SceneLens | None:
@@ -167,7 +172,7 @@ class TNGLenses:
             return None
         try:
             deflector_light, source_light = self._render(params, view, source_view, rng)
-        except (OSError, TypeError, ValueError):
+        except UnusableStampError:
             return None
         return SceneLens(params, _Deflector(view, stellar_mass, sigma_v, re_arcsec),
                          deflector_light, source_light, self._config.pixel_scale)
@@ -219,13 +224,16 @@ class TNGLenses:
         """``stamp`` with colors drawn for its VIS magnitude and its class. The VIS light stays."""
         vis_mag = float(electrons_to_ab_mag(stamp.flux_e("VIS"), Config.get_band("VIS")))
         if not math.isfinite(vis_mag):
-            raise ValueError("lens component has no measurable VIS flux")
+            raise UnusableStampError("lens component has no measurable VIS flux")
         draw = colors.sample_class_conditioned(vis_mag, sfr_class, rng)
-        colored = self._renderer.apply_empirical_colors(
-            stamp,
-            target_ratios=draw.ratios,
-            color_pooling=draw.pooling,
-            neighborhood_rows=draw.neighborhood_rows,
-            calibration_fingerprint=colors.calibration_fingerprint,
-        )
+        try:
+            colored = self._renderer.apply_empirical_colors(
+                stamp,
+                target_ratios=draw.ratios,
+                color_pooling=draw.pooling,
+                neighborhood_rows=draw.neighborhood_rows,
+                calibration_fingerprint=colors.calibration_fingerprint,
+            )
+        except ValueError as exc:
+            raise UnusableStampError(str(exc)) from exc
         return _ComponentLight(colored, sfr_class, draw)
