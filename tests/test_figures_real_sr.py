@@ -11,6 +11,7 @@ from flask import Flask
 from PIL import Image
 
 from euclid_polish.eval.stored_models import locations, model_list, model_specs, output_store, prediction
+from euclid_polish.web.helpers import real_sr_previews
 from euclid_polish.web.routes import figures
 
 
@@ -31,7 +32,7 @@ def _sr(side: int) -> np.ndarray:
 def store(tmp_path, monkeypatch):
     monkeypatch.setattr(locations, "outputs_root", lambda: tmp_path / "outputs")
     monkeypatch.setattr(model_list, "current_fingerprints", lambda specs=None: {"production": "fp-now"})
-    figures._REAL_THUMBS.clear()
+    real_sr_previews._rendered_thumbnail.cache_clear()
     older = output_store.save_output("nexus", "f200w-0040", _spec("fp-old"), _sr(256),
                                       lr_header=None, lr_sha=None)
     output_store.update_output_meta("nexus", "f200w-0040", "production",
@@ -68,7 +69,7 @@ def test_thumbnail_is_a_memoised_colour_jpeg(store):
     assert response.status_code == 200 and response.mimetype == "image/jpeg"
     with Image.open(io.BytesIO(response.data)) as image:
         assert image.mode == "RGB" and max(image.size) == 96
-    assert figures.real_sr_thumbnail("nexus", "f200w-0040", 96) is figures.real_sr_thumbnail("nexus", "f200w-0040", 96)
+    assert real_sr_previews.real_sr_thumbnail("nexus", "f200w-0040", 96) is real_sr_previews.real_sr_thumbnail("nexus", "f200w-0040", 96)
 
 
 def test_thumbnail_refuses_missing_and_unsafe_tiles(store):

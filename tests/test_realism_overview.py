@@ -18,6 +18,7 @@ from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import galaxy_distributions, population_calibration, star_population
 from euclid_polish.web.helpers import realism_overview as overview
 from euclid_polish.web.helpers.noise_levels import noise_position
+from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import population_comparison as pc_routes
 from euclid_polish.web.routes import realism as realism_routes
 
@@ -358,7 +359,7 @@ def test_training_sync_job_can_rebuild_the_galaxy_plots(monkeypatch):
         captured["target"] = target
         return "job-1"
 
-    monkeypatch.setattr(pc_routes.REGISTRY, "spawn", spawn)
+    monkeypatch.setattr(REGISTRY, "spawn", spawn)
     client = create_app().test_client()
     assert client.post("/api/population-comparison/sync-training-catalog",
                        data={"rebuild": "1"}).get_json() == {"ok": True, "job_id": "job-1"}

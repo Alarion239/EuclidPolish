@@ -22,6 +22,7 @@ from euclid_polish.population.survey.star_colors import (
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import star_population
 from euclid_polish.web.helpers.star_population import _star_distribution_from_rows
+from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import star_distribution as routes
 from tests._star_fixtures import fixture_star_color_model
 
@@ -362,7 +363,7 @@ def test_star_query_runs_only_stellar_counts_and_colours(monkeypatch):
         assert set(result) == {"q1_counts", "color_sample"}
         return "star-query-job"
 
-    monkeypatch.setattr(routes.REGISTRY, "spawn", spawn)
+    monkeypatch.setattr(REGISTRY, "spawn", spawn)
 
     response = create_app().test_client().post("/api/star-distribution/query")
 
@@ -430,7 +431,7 @@ def test_cached_stellar_fit_does_not_query_gaia_or_require_euclid_login(monkeypa
         target(Capture())
         return "gaia-job"
 
-    monkeypatch.setattr(routes.REGISTRY, "spawn", spawn)
+    monkeypatch.setattr(REGISTRY, "spawn", spawn)
     monkeypatch.setattr(
         routes.euclid_session,
         "catalog",

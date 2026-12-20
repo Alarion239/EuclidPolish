@@ -22,6 +22,7 @@ from euclid_polish.population.distributions import (
 from euclid_polish.population.fields.geometry import FIELD_AREA_ARCMIN2
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import galaxy_distributions as helper
+from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import galaxy_distributions as routes
 
 
@@ -856,7 +857,7 @@ def test_query_mer_phz_runs_only_galaxy_brackets_and_fits(monkeypatch):
         target(Capture())
         return "all-mer-phz"
 
-    monkeypatch.setattr(routes.REGISTRY, "spawn", spawn)
+    monkeypatch.setattr(REGISTRY, "spawn", spawn)
     routes.register(app)
 
     response = app.test_client().post(
@@ -880,7 +881,7 @@ def test_q1_aperture_fit_route_uses_count_cache_not_cones(monkeypatch):
         lambda: {"complete": False, "fit_ready": True},
     )
     monkeypatch.setattr(
-        routes.REGISTRY,
+        REGISTRY,
         "spawn",
         lambda *args, **kwargs: "q1-aperture-fit-job",
     )
@@ -963,7 +964,7 @@ def test_galaxy_prior_fit_refits_from_the_cached_brackets_without_a_login(monkey
         result.update(target(Capture()))
         return "galaxy-fit"
 
-    monkeypatch.setattr(routes.REGISTRY, "spawn", spawn)
+    monkeypatch.setattr(REGISTRY, "spawn", spawn)
     routes.register(app)
 
     response = app.test_client().post("/api/galaxy-distributions/fit")
@@ -986,7 +987,7 @@ def test_galaxy_prior_fit_waits_for_complete_caches(monkeypatch, counts, radius,
     _complete_caches(monkeypatch, counts=counts, radius=radius)
     if counts == {}:
         monkeypatch.setattr(routes, "_q1_counts_state", lambda: None)
-    monkeypatch.setattr(routes.REGISTRY, "spawn", lambda **_kw: pytest.fail("no job while a cache is incomplete"))
+    monkeypatch.setattr(REGISTRY, "spawn", lambda **_kw: pytest.fail("no job while a cache is incomplete"))
     routes.register(app)
 
     response = app.test_client().post("/api/galaxy-distributions/fit")
