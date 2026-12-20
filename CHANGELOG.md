@@ -58,8 +58,12 @@ What behaves differently for code that already used the package:
   PSFs given to a forward model refuse pixels that are not finite and a sum that is not positive.
 - `Image`, `PSF` and `PSFSet` compare by identity.
 - `Model.train` refuses a keyword that it does not have and names a similar one.
-- **A damaged `origin.json` or `ensemble_registry.json` is an error.** A network used to open with default knees, and
-  the next change of the registry used to replace the file.
+- **A damaged file is an error.** A file that exists and cannot be read raises `io.damaged.DamagedFileError`, a
+  `ValueError` that names the file: `origin.json`, `ensemble_registry.json`, checkpoints, exported weights, star and
+  galaxy catalogs, settings and the job log. A network used to open with default knees, and the next write used to
+  replace the file.
+- `scripts/rebuild_stars_catalog.py` keeps a star catalog that it cannot read as `stars.csv.corrupt` and builds a new
+  one from the cutouts.
 - `EuclidCatalog.fetch` raises `ArchiveError` when the archive fails, and `ValueError` when the bands do not
   share one grid.
 - `scripts/train_ensemble.py` checks all settings before it makes folders. A diverged network is reported, the
@@ -73,8 +77,7 @@ What behaves differently for code that already used the package:
   `stamp_m` (and `grades`).
 - `FitsValidator.get_header` is gone; use `get_center`.
 - `ObservationSimulator.target_lr_pixel_scale_arcsec` is gone; use `instrument.lr_scale_arcsec`.
-- `eval.power_spectrum` functions take the folder of the records, and `studies.candidates` whether the cluster
-  is connected, as arguments.
+- `eval.power_spectrum` functions take the folder of the records as the argument `records_dir`.
 - **Bad training values are refused, not dropped.** `Model.train`, recipes, member specs, command lines and the
   console share one check. It refuses a negative learning rate or warmup, a probability above 1, milestones that
   are not multiples of `evaluate_every`, and 0 or 1 for a true/false setting of `Model.train`.
@@ -85,9 +88,91 @@ What behaves differently for code that already used the package:
 - Scene generation stops when a frame of a TNG lens cannot be read. It used to leave the lens out. A lens that
   cannot be used for another reason is logged.
 - `scripts/run_pipeline.py` refuses bad observation options before it generates anything.
-- `training.forward_op`, `provenance.resolve`, the class `InteractiveCLI` and several functions and `Config`
-  entries that nothing used are gone, among them `Config.RA_MIN`, `RA_MAX`, `DEC_MIN` and `DEC_MAX`.
 - Console: the spread of several networks (`std`) of old evaluations is no longer shown. The files stay.
+
+Names that are gone or have moved. Modules are named without `euclid_polish.`:
+
+- **Photometry and PSFs:** `photometry.mjy_per_sr_to_electrons` is gone: multiply by
+  `mjy_per_sr_to_electrons_factor`. `PSFSet.sample_for_generation(rng)` is
+  `psf_set.apply_sample(psf_set.draw_sample(rng))`.
+- **Saturation and blank pixels:** the arguments `trigger_stack` and `star_trigger_stack` of
+  `ObservationSimulator.apply_saturation` and `apply_blank_pixels`, and `trigger_4ch` and `star_trigger_4ch` of
+  `apply_saturation_masking`, are now `trigger` and `star_trigger`.
+- **Recipes:** `TrainingRecipe.to_member_spec` and `from_member_spec` are gone. Use `recipe.settings()`, a dict of
+  all settings, and `recipe.replace(**settings)`. `NetworkSettings.single_image` is gone: every network returns
+  one image. The constants of `training.recipe` are in `training.settings`, such as `DEFAULT_ISOTROPY_SCALES`, and
+  the types `Scales` and `Check` in `training.setting_checks`; `TRAIN_KEYWORDS` and `SWITCHES` are gone.
+- **Member plans:** `training.members.build_specs(args, base)` is `members.plan_members(options, base)`, which
+  takes `RunOptions` instead of parsed arguments. `MemberTrainSpec` and `run_setup.TrainSettings` name their
+  settings as the recipe does: `loss_norm` is `loss`, `jit_compile` is `xla`, `mixed_precision` is `bf16` and
+  `target_fwhm_arcsec` is `target_psf_fwhm_arcsec`. The keywords of `Model.train` stay.
+- **`training.run_setup`:** `check_settings`, `isotropy_scales`, `equivariance_ramp_fractions`,
+  `equivariance_mask`, `build_isotropy`, `build_brightness`, `RealSkyPenalty`, `trainer_keywords` and
+  `SETTING_NAMES` are gone. The recipe checks the settings and `build_penalties` makes the penalties.
+  `resolve_settings` needs `network=`, and `provenance_fields` and `write_run_files` take a recipe. `check_crop`
+  is in `training.recipe`.
+- **`training.trainer`:** the constants `GRAD_CLIP_NORM` and `GRAD_SPIKE_*` are in `Config`. `spike_threshold` and
+  `resume_peak_seeds` are in `training.spike_guard`, `prune_orphaned_checkpoints` and `restore_keeping_loss_bar`
+  in `training.checkpoints`, and the column names of the log in `training.validation`. `TRAINING_LOG_FILENAME` is
+  gone. `Trainer` no longer takes `nonneg_sr_weight`, `plateau_*`, `isotropy*`, `equivariance*`, `brightness`,
+  `output_knee` and `output_electrons`; `plateau_lr_min_lr` is `min_learning_rate`. Arguments after
+  `checkpoint_dir` are keyword-only.
+- **`PlateauLRReducer`** has no defaults: pass `mode`, `patience`, `min_delta`, `min_delta_rel` and `cooldown`.
+  They were `"min"`, 5000, 1e-4, 0.0 and 2000.
+- **Losses and stretches:** `channel_balanced_loss(a, b)` is the L2 loss itself and no longer builds one.
+  `reconstruction_loss` takes `name` (it was `norm`), `n_bands`, `knees` and `floor_e`. `expand_to_knees`,
+  `add_lr_noise`, `inverse_asinh_stretch_multi_knee`, `lupton_loss` and the functions `knee_*` for other losses
+  than `knee_floored_loss` and `knee_stretched_loss` are gone.
+- **Networks:** `wdsr` and `res_block` no longer take `res_block_scaling`, `scaling` and the kernel sizes, and
+  `evaluate` no longer takes `output_knee` and `output_electrons`. `models.resolve_single` is gone. `reconstruct`
+  and `load_model_from_checkpoint` read the output knee and the channels from the checkpoint and no longer take
+  them; `reconstruct_heads`, `default_head_knee`, `infer_checkpoint_output_knee` and `Model.upsample_heads` are
+  gone.
+- **Data pipelines:** `record_pipeline` and `live_pipeline` no longer take `noise_aug_rn`, `bootstrap_keep` and
+  `bootstrap_seed`. The `validate_*` functions and the two default sizes of `training.forward_onthefly` are gone:
+  the recipe holds them. `smooth_light.MAX_CENTRE_RE` and `MAX_CENTRE_TRIES` are spelled `MAX_CENTER_*`.
+- **Several networks:** `ensemble.load_ensemble` is `EnsembleModel(base_dir, labels=...)`, whose `member_arrays`
+  gives the images. `member_dir` and `MEMBER_DIR_FMT` are `ensemble_registry.member_name(number)`. `pca_field`,
+  `ensemble_available`, `evaluate_member_stacks`, `evaluate_on_records` and the methods `predict`,
+  `predict_images`, `upsample`, `upsample_batch`, `disagreement`, `evaluate` and `member_ids` are gone.
+  `evaluate_member_on_records` takes `folder` (it was `mdir`). `ensemble_registry.active_labels` and
+  `universal_labels` are gone.
+- **Evaluation with the production network:** `load_production_model` of `eval.production_model` replaces
+  `load_production_combiner`, `EvalEnsemble` and `production_plan`. `eval.ensemble_infer` keeps
+  `load_eval_ensemble`, without `combiner_dir`, and `sr_from_model(model, lr)`. The identity of the model of a
+  saved result is in `eval.model_identity`: `network_identity`, `current_eval_identity`, `read_model_identity`,
+  `write_model_identity` and `object_model_state`. `can_reuse_eval_object` no longer takes `require_disagreement`
+  and `member_labels`, and `eval_catalog_object` no longer takes `checkpoint`.
+  `synthetic_runner.field_reconstruction` and `select_central_source` are gone.
+- **Console helpers:** scoring moved from `web.helpers.universal_models` to `eval.stored_models.scoring`
+  (`score_model`), and `universal_targets`, whose values are now the folders alone, to `web.helpers.panel`.
+- **Power spectra:** `cross_power_2d`, `k_magnitude_2d`, `bin_powers` and `ratios_from_powers` are in
+  `eval.angular_power`. The classes and figures for several networks are gone.
+- **Battery:** the parts of `eval.battery.outskirts` are in `outskirt_inputs`, `outskirt_network`, `outskirt_gain`
+  and `outskirt_sources`, and `synthetic_hosts` needs `records_dir=`. `step_text` and `score_identity` of
+  `battery.common` are in `eval.stored_models`. `battery.flux.fluxes_npz` and `battery.grid.REFERENCES` are gone.
+- **Modules that are gone:** `eval.combiner`, `eval.disagreement`, `eval.ensemble_cube_cache`,
+  `eval.ensemble_diagnostics`, `eval.gate_members`, `eval.spatial_gate`, `eval.spatial_gate_compare`,
+  `eval.spatial_gate_fit`, `studies.candidates`, `studies.freeze`, `studies.numbers`, `training.brightness`,
+  `training.forward_op`, `training.loss_names`, `training.stage_timer` and `provenance.resolve`. What
+  `studies.fields`, `studies.cache` and `studies.store` had for freezing a study is gone too.
+- **Noise report and job advice:** the figures, tables and formatting of `noise_assessment.report` are in
+  `noise_assessment.figures`, `page` and `text`; `target_wcs`, `load_transformed` and `measure_exposures` are in
+  `noise_assessment.differences` and `robust_sigma` in `noise_assessment.numerics`.
+  `observability.resource_advisor` is a package; its constants are in its modules `basis`, `recommendation`,
+  `run_usage`, `slurm_text` and `step_summary`.
+- **Observation:** `depth_variation` is in `sky.observation.observation_config` and `default_psf_for_band` in
+  `sky.observation.psf_input`. `core_is_saturated` of `catalog.downloader` is in `image.saturation_hole`.
+- **Gone without a replacement:** `EuclidCatalog.query_galaxies`, `TNGAtlas.eligible_galaxies`,
+  `TNGRenderer.clear_caches`, `radius_manifest.load_parameter_summary`, `magnitude_law.fit_shared_slope`,
+  `ProvId.as_filename_token`, `Reporter.silence_tqdm`, `BlankPixelModel.extended_level_e`, `AxisExcess.amplitude`,
+  `GalaxyParams.total_flux_e`, `CosmosCatalog.typical_band_electron_ratios`, `log_plot.ensemble_training_series`,
+  the two functions `*_transport_weights` of `cosmos_tng_prior`, the thresholds `*_LOGSSFR`,
+  `COLOR_SFR_RATIO_BANDS`, `RATIO_DIMS`, `TNG_ROTATION_CROP_PADDING`, `output_knee.DEFAULT_INIT_KNEE_E` and
+  `SINH_CLIP`, `noise_assessment.archive.digest`, the class `InteractiveCLI`, and of `Config` `RA_MIN`, `RA_MAX`,
+  `DEC_MIN`, `DEC_MAX`, `HR_TARGET_BAND_NAME`, `TNG_ATLAS_PARAMETERS_PATH`, `STAR_BAND_OFFSETS_MAG`,
+  `STAR_SATURATION_FWHM_ARCSEC`, `STAR_SATURATION_CALIB_MAG`, `TNG_LEGACY_DATASET_DENSITY_ARCMIN2`,
+  `EUCLID_SKY_CUTOUTS_DIR` and `EUCLID_ARCHIVE_FIELDS_MANIFEST`.
 
 ### Added
 
@@ -159,6 +244,10 @@ What behaves differently for code that already used the package:
   `training.settings.setting_limits()`, and `GET /api/config` sends them as `limits`.
 - Console: a job that you clone as a fork takes its network from the job log when its source is not on this
   machine. If neither knows it, Submit waits until you choose a source.
+- Console: Runs › History names the models whose training log is missing on this machine and gives the reason why the
+  one on the cluster could not be read.
+- Console: a damaged `origin.json` of one model no longer takes down the Models pages. They name the model and the
+  reason.
 - A score says how many of the test fields it used, and warns when some are missing.
 - Console: lineage, training curves and status list every registered network. A damaged manifest or source of real
   tiles is reported instead of looking empty.

@@ -23,7 +23,7 @@ continued member goes on as before whatever the default is today:
 
 ## What a continued member keeps
 
-`members._continue_identity`
+`members.continue_identity`
 
 The console form that continues a member sends only the number of steps. The flags then hold their defaults,
 which once would have retrained an L2 member with L1, or turned a network that keeps the stars into one that
