@@ -3,17 +3,18 @@
 
 A thin CLI over :mod:`euclid_polish.web.helpers.nexus_plates` — the same
 renderer the Figures › Plates job runs (``POST /api/figures/nexus-plates``).
-Each tile is read through the C9 ``real`` viewer collection: the registered
-four-band Euclid LR, the SR of one model spec (``--model``: production, mean,
-rbf, member:member_<N>, gate:<variant>; the RBF-era cached NEXUS SRs are
-``rbf``) and native NEXUS, so a plate shows exactly the arrays the viewer
-shows. All panels cover the same 25.5″ tile. ``--band VIS`` (or another
+Each tile is read through the ``real`` viewer collection: the registered
+four-band Euclid LR, the saved SR of one model spec and native NEXUS, so a
+plate shows exactly the arrays the viewer shows. ``--model`` takes production,
+universal:member_<N>, milestone:member_<N>@<step> or member:member_<N>; mean,
+rbf and gate:<variant> name combinations of networks, of which only saved
+results exist. All panels cover the same 25.5″ tile. ``--band VIS`` (or another
 band) stretches every panel on its own; ``--band temp`` renders LR and SR in
 the viewer's "Temp" colour while NEXUS stays native grey. NEXUS is an
 external morphological reference in a different band and unit, not a
 photometric truth for the SR.
 
-    python scripts/render_nexus_comparisons.py --tiles 40,42,70,178 --model rbf --band VIS,temp --tag m169-188
+    python scripts/render_nexus_comparisons.py --tiles 40,42,70,178 --model universal:279 --band VIS,temp
 """
 from __future__ import annotations
 
@@ -37,7 +38,8 @@ def main() -> int:
     parser.add_argument("--band", default=nexus_plates.DEFAULT_BAND,
                         help="Euclid band(s) for LR/SR (VIS, Y_E, J_E, H_E) or 'temp'; comma list")
     parser.add_argument("--model", default="production",
-                        help="model spec of the SR panel (production, mean, rbf, member:…, gate:…)")
+                        help="model spec of the SR panel (production, universal:…, milestone:…, member:…; "
+                             "mean, rbf and gate:… from saved results only)")
     parser.add_argument("--tag", default="",
                         help="output sub-directory, e.g. the member range (default <model>-<date>)")
     parser.add_argument("--out-dir", default="",

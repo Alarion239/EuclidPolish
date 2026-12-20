@@ -2,12 +2,12 @@
 (the Leaderboard's metric) and the error direction of the spectra record, on
 the score's test fields.
 
-Read from the console's universal-score store (``Models › Universal`` and its
+Read from the stored scores (``Models › Universal`` and its
 ``milestones/``) when it holds an entry of the same checkpoint and identity;
 otherwise — or with ``rescore`` — measured here from the SR cache with the
 score job's own per-field measures (:class:`.scoring.FieldMeasurements`),
 fields in the same order, so a measured score equals a stored one bit for bit.
-Nothing is written to the console's store.
+Nothing is written to the stored scores.
 """
 from __future__ import annotations
 
