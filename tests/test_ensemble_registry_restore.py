@@ -47,6 +47,29 @@ def test_member_is_starless_lives_in_the_registry(tmp_path):
     assert er.regime_labels(base, False) == ["00·psnr"]
 
 
+def test_a_damaged_origin_is_not_taken_for_a_network_with_stars(tmp_path):
+    folder = _mk_member(str(tmp_path / "ensemble"), 1, starless=True)
+    with open(os.path.join(folder, "origin.json"), "w") as f:
+        f.write('{"starless": true')
+    with pytest.raises(ValueError, match=r"member_01/origin\.json is not valid JSON"):
+        er.member_is_starless(folder)
+
+
+@pytest.mark.parametrize("text", ['{"archived": [{"name": "member_00"}]', "[]", ""])
+def test_a_damaged_registry_is_refused_and_kept(tmp_path, text):
+    """Read as an empty one, it would lose the universal models, the archive and the production model."""
+    base = str(tmp_path / "ensemble")
+    _mk_member(base, 0)
+    with open(er.registry_path(base), "w") as f:
+        f.write(text)
+    with pytest.raises(ValueError, match="ensemble_registry.json"):
+        er.load_registry(base)
+    with pytest.raises(ValueError, match="ensemble_registry.json"):
+        er.add_universal_entry(base, "member_211")
+    with open(er.registry_path(base)) as f:
+        assert f.read() == text
+
+
 def _tracking(tmp_path):
     root = tmp_path / "tracking"
     (root / "current" / "models").mkdir(parents=True)

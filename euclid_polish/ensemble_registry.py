@@ -41,12 +41,13 @@ import re
 import threading
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from euclid_polish.config import Config
-from euclid_polish.io.tolerant import read_json
+from euclid_polish.inference.spec import read_json_object
 from euclid_polish.tracking._utils import _write_json
-from euclid_polish.training.origin import checkpoint_exists
+from euclid_polish.training.origin import checkpoint_exists, read_origin
 
 _MEMBER_GLOB = "member_*"
 REGISTRY_FILENAME = "ensemble_registry.json"
@@ -83,8 +84,7 @@ def member_label(name: str) -> str:
 
 def member_is_starless(member_dir: str) -> bool:
     """Return whether the ``origin.json`` of a network says that its target leaves the stars out."""
-    origin = read_json(os.path.join(member_dir, "origin.json")) or {}
-    return bool(origin.get("starless", False))
+    return bool(read_origin(member_dir).get("starless", False))
 
 
 def is_universal_origin(origin: Mapping[str, Any] | None) -> bool:
@@ -175,9 +175,18 @@ def _production_entry(raw: Any) -> dict[str, Any] | None:
     return {"name": member_name(str(raw["name"])), "set_at": raw.get("set_at")}
 
 
+def _read_registry(base_dir: str) -> dict[str, Any]:
+    """The stored registry, ``{}`` if there is none yet. A damaged one raises ValueError: the next write would
+    replace it, and only this file knows the universal models, the archive and the production model."""
+    try:
+        return read_json_object(Path(registry_path(base_dir)))
+    except FileNotFoundError:
+        return {}
+
+
 def _load_locked(base_dir: str) -> dict[str, Any]:
     """:func:`load_registry` for a caller already holding :data:`_LOCK`."""
-    reg = read_json(registry_path(base_dir)) or {}
+    reg = _read_registry(base_dir)
     active = [str(n) for n in reg.get("active", [])]
     archived = list(reg.get("archived", []))
     tombstoned = {str(t.get("name")) for t in archived}
@@ -208,7 +217,8 @@ def _load_locked(base_dir: str) -> dict[str, Any]:
 def load_registry(base_dir: str) -> dict[str, Any]:
     """Load + bootstrap the registry; persists any change it makes. Always
     returns ``{"active", "archived", "universal"}`` (plus ``production`` when
-    set); a write always carries all of them."""
+    set); a write always carries all of them. Raises :class:`ValueError` for
+    a damaged file."""
     with _LOCK:
         return _load_locked(base_dir)
 

@@ -6,7 +6,6 @@ The weights decide about the shape of the network. How its input was stretched i
 
 from __future__ import annotations
 
-import contextlib
 import os
 import re
 from collections.abc import Callable, Sequence
@@ -18,7 +17,6 @@ from tf_keras.models import Model
 
 from euclid_polish.config import Config
 from euclid_polish.image.wcs import scaled_wcs_header  # noqa: F401  # scripts of the user import it from here
-from euclid_polish.io.tolerant import read_json
 from euclid_polish.training.augmentation import (
     asinh_stretch,
     asinh_stretch_multi_knee,
@@ -35,6 +33,7 @@ from euclid_polish.training.models.output_knee import (
     stored_bounds,
 )
 from euclid_polish.training.models.wdsr import SKIP_KERNEL_SIZE, wdsr
+from euclid_polish.training.origin import ORIGIN_FILENAME, read_origin
 from euclid_polish.visualization.reconstruction import (
     plot_reconstruction,  # noqa: F401  # scripts of the user import it from here
 )
@@ -174,12 +173,19 @@ def member_search_dirs(checkpoint_dir: str) -> list[str]:
 
 
 def _origin_value[T](checkpoint_dir: str, key: str, convert: Callable[[Any], T]) -> T | None:
-    """``convert(origin[key])`` from the nearest ``origin.json`` that has ``key``, or None."""
+    """``convert(origin[key])`` from the nearest ``origin.json`` that has ``key``, or None.
+
+    Raises ValueError for a damaged file or value: without its knees a network returns wrong pixels.
+    """
     for folder in member_search_dirs(checkpoint_dir):
-        value = (read_json(os.path.join(folder, "origin.json")) or {}).get(key)
+        value = read_origin(folder).get(key)
         if value is not None:
-            with contextlib.suppress(TypeError, ValueError):
+            try:
                 return convert(value)
+            except (AttributeError, TypeError, ValueError) as error:
+                raise ValueError(
+                    f"{os.path.join(folder, ORIGIN_FILENAME)} records {key}={value!r}, which is no value of "
+                    "that setting. Correct the file or restore a copy of it") from error
     return None
 
 

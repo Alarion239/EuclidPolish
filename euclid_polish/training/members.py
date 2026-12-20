@@ -20,7 +20,7 @@ from euclid_polish.config import Config
 from euclid_polish.forward.record_sets.provenance import record_noise_model
 from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import POLISH, RETIRED
-from euclid_polish.training.origin import checkpoint_exists, read_origin
+from euclid_polish.training.origin import ORIGIN_FILENAME, checkpoint_exists, read_origin
 from euclid_polish.training.recipe import TrainingRecipe, recorded_settings
 from euclid_polish.training.setting_text import member_entries, member_settings, read_setting
 from euclid_polish.training.settings import (
@@ -278,7 +278,7 @@ def _read_origin(member_dir: str | PathLike[str]) -> dict[str, Any]:
     try:
         return read_origin(member_dir)
     except (OSError, ValueError) as exc:
-        _fail(f"cannot read {os.path.join(member_dir, 'origin.json')}: {exc}", exc)
+        _fail(f"cannot read {os.path.join(member_dir, ORIGIN_FILENAME)}: {exc}", exc)
 
 
 # -- what a continued member keeps -- #

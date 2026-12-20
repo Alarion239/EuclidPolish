@@ -12,6 +12,7 @@ from euclid_polish.config import Config
 from euclid_polish.inference import ModelSpec, read_model_spec
 from euclid_polish.model import Model
 from euclid_polish.sky.observation import nisp_artefacts
+from euclid_polish.training.inference import infer_checkpoint_asinh_knee
 from tests._inference_fixtures import BLOCKS, CONTRACTS, KNEES, LEARNED, save_checkpoint, save_member
 
 EUCLID_BANDS = ("VIS", "Y_E", "J_E", "H_E")
@@ -122,6 +123,19 @@ def test_damaged_origin_is_an_error_not_a_default(tmp_path):
     (folder / "origin.json").write_text('{"asinh_knee": 30')
     with pytest.raises(ValueError, match=r"origin\.json is not valid JSON"):
         read_model_spec(folder)
+
+
+def test_the_settings_of_a_damaged_origin_are_an_error_not_a_default(tmp_path):
+    """At another knee than its own, a network returns other pixels everywhere."""
+    folder = save_member(tmp_path / "m", "custom knee")
+    (folder / "origin.json").write_text('{"asinh_knee": 30')
+    with pytest.raises(ValueError, match=r"origin\.json is not valid JSON"):
+        infer_checkpoint_asinh_knee(str(folder))
+    (folder / "origin.json").write_text('{"asinh_knee": "thirty"}')
+    with pytest.raises(ValueError, match=r"m/origin\.json records asinh_knee='thirty', which is no value"):
+        infer_checkpoint_asinh_knee(str(folder))
+    (folder / "origin.json").unlink()
+    assert infer_checkpoint_asinh_knee(str(folder)) is None
 
 
 def test_polish_json_wins_and_covers_the_folders_below(tmp_path):

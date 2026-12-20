@@ -219,10 +219,11 @@ class ModelSpec:
 
 def read_json_object(path: Path) -> dict[str, Any]:
     """Read a JSON file that holds one object; a ValueError names the file if it does not."""
+    repair = "Correct the file or restore a copy of it"
     try:
         data = json.loads(path.read_text())
     except ValueError as error:
-        raise ValueError(f"{path} is not valid JSON: {error}") from error
+        raise ValueError(f"{path} is not valid JSON: {error}. {repair}") from error
     if not isinstance(data, dict):
-        raise ValueError(f"{path} must hold a JSON object, got {type(data).__name__}")
+        raise ValueError(f"{path} must hold a JSON object, got {type(data).__name__}. {repair}")
     return data
