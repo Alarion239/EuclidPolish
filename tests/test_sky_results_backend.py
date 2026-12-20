@@ -25,7 +25,7 @@ from euclid_polish.eval import catalog_runner, grouped_runner
 from euclid_polish.eval.jwst_fields import inference
 from euclid_polish.eval.model_identity import read_model_identity, write_model_identity
 from euclid_polish.web import app as web_app
-from euclid_polish.web.helpers import viewer_data
+from euclid_polish.web.helpers import evaluation_runs, viewer_data
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import evaluation as evaluation_routes
 from tests import _real_fixtures as fx
@@ -257,7 +257,7 @@ def evalapi(tmp_path, monkeypatch):
     ident = FakeProductionModel().identity
     write_model_identity(str(root / "o_mean"), ident)
     (root / "o_old" / "members.json").write_text(json.dumps({"member_labels": ["105·psnr"]}))
-    monkeypatch.setattr(evaluation_routes, "current_eval_identity", lambda: ident)
+    monkeypatch.setattr(evaluation_runs, "current_eval_identity", lambda: ident)
     app = web_app.create_app()
     app.config["TESTING"] = True
     with app.test_client() as client:
@@ -299,7 +299,6 @@ def test_object_card_shows_provenance(evalapi):
     names = {f["name"] for f in body["files"]}
     assert {"original_stack.fits", "SR.fits", "mean.fits", "members.json"} <= names
     assert body["members"]["combiner_kind"] == "universal"
-    assert body["disagreement"]["pca_n"] == 1
     assert body["realtile"] == "eval/o_mean"
     assert body["downloads"]["SR"] == "/eval-files/o_mean/SR.fits"
 

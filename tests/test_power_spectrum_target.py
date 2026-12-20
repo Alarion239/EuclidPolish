@@ -24,7 +24,7 @@ from euclid_polish.image import Image
 from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.training.target_blur import blur_target_array
 from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import sky_records
+from euclid_polish.web.helpers import evaluation_runs, sky_records
 from euclid_polish.web.routes import evaluation as evaluation_routes
 
 N = 64
@@ -66,7 +66,8 @@ def records(tmp_path, monkeypatch):
     """A hermetic records dir (the synced test split) and SR-cube dir."""
     rdir = tmp_path / "records"
     rdir.mkdir()
-    monkeypatch.setattr(evaluation_routes, "_sky_records_local_dir", lambda: str(rdir))
+    for module in (evaluation_routes, evaluation_runs):
+        monkeypatch.setattr(module, "_sky_records_local_dir", lambda: str(rdir))
     monkeypatch.setattr(Config, "VIS_DIR", str(tmp_path / "vis"))
     monkeypatch.setattr(Config, "EVAL_RESULTS_DIR", str(tmp_path / "res"))
     os.makedirs(Config.EVAL_RESULTS_DIR)
