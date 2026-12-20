@@ -16,9 +16,9 @@ from euclid_polish.inference.tiling import (
 from tests._inference_fixtures import BLOCKS, field, save_member
 
 MARGIN = BLOCKS + 2
-#: The convolutions of some CPUs round differently for another image size. The network works on
-#: ``asinh(electrons / knee)``, where this is below 1e-4; a margin that is too small changes it by about 1.
-ROUNDING = 1e-3
+#: The convolutions of some CPUs round differently for another image size: up to 1.2e-3 in single pixels on
+#: the Linux machines of the tests. A margin that is too small changes a result by about 1.
+ROUNDING = 5e-3
 
 
 def assert_same(actual, expected):
