@@ -27,12 +27,14 @@ import math
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import numpy as np
-from astropy import units as u
 from astropy.coordinates import SkyCoord
 from astroquery.esa.euclid import Euclid
 from scipy.spatial import cKDTree
+
+from euclid_polish.catalog.sky_fields.sphere import unit_vectors
 
 REPO = Path(__file__).resolve().parents[1]
 INDEX_PATH = REPO / "services" / "cutout" / "index" / "dr1.json"
@@ -47,30 +49,17 @@ MIN_NEIGHBOURS = 6
 MIN_ROW_FRACTION = 0.5
 
 
-def unit_vectors(ra_deg: np.ndarray, dec_deg: np.ndarray) -> np.ndarray:
-    ra, dec = np.radians(ra_deg), np.radians(dec_deg)
-    return np.c_[np.cos(dec) * np.cos(ra), np.cos(dec) * np.sin(ra), np.sin(dec)]
-
-
-def chord(angle_deg: float) -> float:
-    return 2.0 * math.sin(math.radians(angle_deg) / 2.0)
-
-
-def interior_wide_tiles() -> tuple[list[dict], int]:
+def interior_wide_tiles() -> tuple[list[dict[str, Any]], int]:
+    """The Wide tiles with a full ring of Wide neighbours, and the number of all Wide tiles."""
     index = json.loads(INDEX_PATH.read_text())
-    columns = index["columns"]
-    rows = [dict(zip(columns, row, strict=True)) for row in index["tiles"]]
+    rows = [dict(zip(index["columns"], row, strict=True)) for row in index["tiles"]]
     wide = [row for row in rows if int(row["deep"]) == 0]
     ra = np.array([float(row["ra"]) for row in wide])
     dec = np.array([float(row["dec"]) for row in wide])
-    tree = cKDTree(unit_vectors(ra, dec))
-    neighbours = [
-        len(hits) - 1
-        for hits in tree.query_ball_point(
-            unit_vectors(ra, dec), chord(NEIGHBOUR_RADIUS_DEG),
-        )
-    ]
-    galactic = SkyCoord(ra * u.deg, dec * u.deg).galactic
+    centers = unit_vectors(ra, dec)
+    chord = 2.0 * math.sin(math.radians(NEIGHBOUR_RADIUS_DEG) / 2.0)
+    within = np.asarray(cKDTree(centers).query_ball_point(centers, chord, return_length=True))
+    positions: Any = SkyCoord(ra, dec, unit="deg")  # its frames are attributes made at run time
     return [
         {
             "tile": str(row["tile"]),
@@ -78,19 +67,35 @@ def interior_wide_tiles() -> tuple[list[dict], int]:
             "dec": round(float(row["dec"]), 7),
             "galactic_b": round(float(b), 3),
         }
-        for row, count, b in zip(wide, neighbours, galactic.b.deg, strict=True)
-        if count >= MIN_NEIGHBOURS
+        for row, count, b in zip(wide, within, positions.galactic.b.deg, strict=True)
+        if count - 1 >= MIN_NEIGHBOURS
     ], len(wide)
 
 
 def archive_rows(tiles: list[str]) -> dict[str, int]:
+    """Number of catalogue rows of each tile; a tile without rows is left out."""
     listed = ", ".join(str(int(tile)) for tile in tiles)
-    query = (
+    job: Any = Euclid.launch_job_async(
         f"SELECT mer.tile_index, COUNT(*) AS n FROM {MER_TABLE} AS mer "
         f"WHERE mer.tile_index IN ({listed}) GROUP BY mer.tile_index"
     )
-    table = Euclid.launch_job_async(query).get_results()
+    table = job.get_results() if job is not None else None
+    if table is None:
+        raise SystemExit("the ESA archive refused the query of the tile row counts")
     return {str(int(row["tile_index"])): int(row["n"]) for row in table}
+
+
+def drop_damaged(
+    candidates: list[dict[str, Any]], rows: dict[str, int], count: int,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], float]:
+    """The first ``count`` complete candidates, the incomplete ones, and the median row count."""
+    median = float(np.median(list(rows.values()))) if rows else 0.0
+    counted = [{**tile, "rows": rows.get(tile["tile"], 0)} for tile in candidates]
+    complete = [tile for tile in counted if tile["rows"] >= MIN_ROW_FRACTION * median]
+    damaged = [tile for tile in counted if tile["rows"] < MIN_ROW_FRACTION * median]
+    if len(complete) < count:
+        raise SystemExit(f"only {len(complete)} usable tiles among {len(candidates)} candidates")
+    return complete[:count], damaged, median
 
 
 def main() -> int:
@@ -106,17 +111,7 @@ def main() -> int:
     # Draw a margin so dropped tiles can be replaced without re-seeding.
     candidates = [interior[i] for i in order[: int(args.count * 1.2) + 10]]
     rows = archive_rows([tile["tile"] for tile in candidates])
-    median = float(np.median(list(rows.values()))) if rows else 0.0
-    kept, dropped = [], []
-    for tile in candidates:
-        n = rows.get(tile["tile"], 0)
-        if n < MIN_ROW_FRACTION * median:
-            dropped.append({**tile, "rows": n})
-            continue
-        if len(kept) < args.count:
-            kept.append({**tile, "rows": n})
-    if len(kept) < args.count:
-        raise SystemExit(f"only {len(kept)} usable tiles among {len(candidates)} candidates")
+    kept, dropped, median = drop_damaged(candidates, rows, args.count)
 
     core_area = CORE_SIDE_DEG**2
     payload = {
