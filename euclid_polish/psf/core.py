@@ -248,7 +248,8 @@ class PSF(StampCarrier):
 
     @property
     def shape(self) -> tuple[int, int]:
-        return tuple(self.data.shape)   # type: ignore[return-value]
+        height, width = self.data.shape
+        return height, width
 
     @property
     def total_flux(self) -> float:

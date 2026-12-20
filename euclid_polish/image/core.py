@@ -163,12 +163,14 @@ class Image(StampCarrier):
     @property
     def shape(self) -> tuple[int, int, int]:
         """``(H, W, C)``."""
-        return self.data.shape  # type: ignore[return-value]
+        height, width, bands = self.data.shape
+        return height, width, bands
 
     @property
     def spatial_shape(self) -> tuple[int, int]:
         """``(H, W)``."""
-        return self.data.shape[:2]  # type: ignore[return-value]
+        height, width, _ = self.data.shape
+        return height, width
 
     @property
     def num_channels(self) -> int:
