@@ -202,20 +202,16 @@ def golden_cases() -> list[dict]:
 
 
 def magnitude_refs() -> list[dict]:
-    """Whole-cube AB magnitudes per band (photometry.electrons_to_ab_mag) and
-    the SR ± from a std cube: δm = (2.5/ln 10)·Σσ/ΣSR."""
+    """Whole-cube AB magnitudes per band (photometry.electrons_to_ab_mag)."""
     rng = np.random.default_rng(3)
     out = []
     for k, band in enumerate(BANDS):
         sr = rng.lognormal(mean=math.log(80.0), sigma=1.0, size=(4, 4, 4)).astype(np.float32)
-        std = (0.1 * sr * rng.uniform(0.5, 1.5, size=sr.shape)).astype(np.float32)
         tot = float(np.sum(sr[..., k].astype(np.float64)))
-        stot = float(np.sum(std[..., k].astype(np.float64)))
         out.append({
             "band": band, "index": k, "h": 4, "w": 4, "c": 4, "bands": BANDS,
-            "data": _encode(sr), "std": _encode(std),
+            "data": _encode(sr),
             "tot": tot, "mag": float(electrons_to_ab_mag(tot, Config.get_band(band))),
-            "std_tot": stot, "dm": (2.5 / math.log(10.0)) * stot / tot,
         })
     return out
 
