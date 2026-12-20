@@ -179,6 +179,8 @@ class JobLog:
         # only ever copied out (see ``_rows_locked``).
         self._cache_rows: list[dict[str, str]] = []
         self._cache_key: tuple[int, int, int] | None = None
+        # The file version that is known to be a job log with the current header.
+        self._ready_key: tuple[int, int, int] | None = None
         os.makedirs(os.path.dirname(csv_path) or ".", exist_ok=True)
         try:
             with self._lock:
@@ -208,6 +210,7 @@ class JobLog:
                 w.writerow(self._stringify(asdict(record)))
             # The next read parses the grown file.
             self._cache_key = None
+            self._ready_key = _file_version(os.stat(self.csv_path))
 
     def record_post_mortem(self, jobid: str, stats: dict[str, Any]) -> bool:
         """Fill the post-mortem columns for ``jobid`` from ``stats``.
@@ -345,15 +348,16 @@ class JobLog:
         schema and blank values for new columns."""
         if not os.path.exists(self.csv_path):
             self._write_header()
-            return
-        with open(self.csv_path, newline="", encoding="utf-8") as f:
-            version = _file_version(os.fstat(f.fileno()))
-            header, rows = self._parse(f)
-        if header == self.COLUMNS:
-            # Already current: the rows just parsed seed the read cache.
-            self._cache_rows, self._cache_key = rows, version
-            return
-        self._write_all_locked(rows)
+        elif _file_version(os.stat(self.csv_path)) != self._ready_key:
+            with open(self.csv_path, newline="", encoding="utf-8") as f:
+                version = _file_version(os.fstat(f.fileno()))
+                header, rows = self._parse(f)
+            if header == self.COLUMNS:
+                # Already current: the rows just parsed seed the read cache.
+                self._cache_rows, self._cache_key = rows, version
+            else:
+                self._write_all_locked(rows)
+        self._ready_key = _file_version(os.stat(self.csv_path))
 
     def _rows_locked(self) -> list[dict[str, str]]:
         """Every row, parsed again only when the file changed on disk.
