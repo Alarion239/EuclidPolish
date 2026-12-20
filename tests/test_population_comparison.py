@@ -12,6 +12,8 @@ import pytest
 
 from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import archive_manifest
+from euclid_polish.image.core import Image
+from euclid_polish.image.tfio import write_images
 from euclid_polish.web import remote
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import comparison_inputs, synthetic_census
@@ -514,3 +516,44 @@ def test_source_field_counts_are_memoised_per_file_state(tmp_path, monkeypatch):
     path.write_text("field_index,x\n0,1\n5,2\n3,4\n", encoding="utf-8")
     assert synthetic_census.source_field_count([path]) == 3
     assert len(reads) == 2
+
+
+def test_build_measures_only_the_fields_that_may_be_compared(tmp_path, monkeypatch):
+    """The collection stores more fields than the comparison uses: the star-avoiding centers stay out."""
+    rng = np.random.default_rng(3)
+    records = tmp_path / "records"
+    records.mkdir()
+    scenes = [Image(rng.normal(100.0, 5.0, (256, 256, 4)).astype(np.float32), 0.1,
+                    Config.LR_INPUT_BAND_NAMES, False) for _ in range(2)]
+    write_images(scenes, "dirty_test", records_dir=str(records))
+    (records / "sources_test.csv").write_text(
+        "field_index,type,render,subhalo_id,x_pix,y_pix,mag_vis\n"
+        "0,galaxy,tng,,50,60,21\n1,star,,,70,80,19\n")
+    monkeypatch.setattr(comparison_inputs, "_sky_records_local_dir", lambda: str(records))
+    stored = [
+        archive_manifest.ArchiveField(
+            sample_id=index, source_sample_id=0, parent_id="parent-0", field="EDF-N", ra=17.2, dec=66.1,
+            source_release="Q1", source_plan_fingerprint="p" * 64, position_index=index,
+            position_name=name, path=Path(f"field_{index}.fits"), bundle_sha256="b" * 64)
+        for index, name in enumerate(("center", "northeast", "southwest"))
+    ]
+    collection = SimpleNamespace(
+        comparison_fields=tuple(stored[1:]),
+        load=lambda field: rng.normal(90.0, 5.0, (256, 256, 4)).astype(np.float32))
+    monkeypatch.setattr(comparison.archive_fields, "load_collection", lambda: collection)
+    monkeypatch.setattr(comparison.archive_fields, "availability", lambda: {
+        "valid": True, "ready": True, "complete": True, "current": True,
+        "sample_count": 3, "comparison_sample_count": 2, "collection_fingerprint": "c" * 64,
+    })
+    cache = tmp_path / "comparison.json"
+    monkeypatch.setattr(comparison, "comparison_path", lambda: cache)
+    steps = []
+
+    payload = comparison.build_comparison(progress=lambda *step: steps.append(step))
+
+    assert json.loads(cache.read_text()) == payload
+    assert payload["samples"]["synthetic"]["fields"] == 2
+    assert payload["samples"]["real"]["parent_sample_counts"] == {"parent-0": 2}
+    assert [sample["sample_id"] for sample in payload["samples"]["real"]["samples"]] == [1, 2]
+    assert payload["fields"]["source_detection"]["synthetic"]["truth_galaxies"] == [1, 0]
+    assert [step[:2] for step in steps] == [(1, 4), (2, 4), (3, 4), (4, 4)]

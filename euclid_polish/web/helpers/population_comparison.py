@@ -253,7 +253,7 @@ def build_comparison(
         raise FileNotFoundError(
             "multipoint Euclid archive collection has no collection fingerprint"
         )
-    real_count = int(archive_state.get("sample_count") or 0)
+    real_count = int(archive_state.get("comparison_sample_count") or 0)
     if real_count <= 0:
         raise FileNotFoundError(
             "multipoint Euclid archive collection has no completed samples"
