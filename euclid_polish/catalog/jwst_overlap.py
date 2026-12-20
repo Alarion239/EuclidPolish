@@ -15,6 +15,7 @@ import logging
 import math
 import re
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -438,6 +439,42 @@ def output_row(
     }
 
 
+@dataclass
+class _Overlaps:
+    """What the search found so far. A row is kept once per archive, observation and tile."""
+
+    rows: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict)
+    candidates: set[tuple[str, str]] = field(default_factory=set)
+    exact: set[tuple[str, str]] = field(default_factory=set)
+
+    def add(self, tile: Mapping[str, Any], jwst: Mapping[str, Any], *, backend: str, status: str,
+            method: str) -> None:
+        key = (backend, _jwst_identity(jwst, backend), _text(tile.get("tile_index")))
+        self.rows[key] = output_row(tile, jwst, backend=backend, status=status, method=method)
+
+    def sorted_rows(self) -> list[dict[str, Any]]:
+        return sorted(self.rows.values(), key=lambda row: (
+            row["jwst_archive"], row["euclid_tile_index"], row["jwst_observation_id"]))
+
+
+def _add_observation(found: _Overlaps, jwst: Mapping[str, Any], group: list[dict[str, Any]], *, backend: str,
+                     radius_deg: float, cache_dir: Path, refresh: bool) -> None:
+    """Add the tiles that one JWST observation covers, or those near it if it has no usable polygon."""
+    identity = (backend, _jwst_identity(jwst, backend))
+    found.candidates.add(identity)
+    exact = _euclid_exact_matches(jwst, cache_dir=cache_dir, refresh=refresh) if backend == "mast" else None
+    if exact is not None:
+        found.exact.add(identity)
+        for tile in exact:
+            found.add(tile, jwst, backend=backend, status="exact_intersection",
+                      method="euclid_fov_vs_jwst_s_region")
+        return
+    for tile in group:
+        distance = distance_deg(tile, jwst)
+        if distance is not None and distance <= radius_deg:
+            found.add(tile, jwst, backend=backend, status="candidate_only", method="tile_center_radius")
+
+
 def discover(
     *,
     cache_dir: Path,
@@ -479,12 +516,9 @@ def discover(
         The settings and counts of the run.
     """
     tiles = _load_euclid_tiles(cache_dir, refresh=refresh)
-    connected_groups = _euclid_tile_groups(tiles)
     groups = split_euclid_groups(tiles, radius_deg, max_cone_deg)
     backends = ["mast", "esa"] if jwst_archive == "both" else [jwst_archive]
-    rows: dict[tuple[str, str, str], dict[str, Any]] = {}
-    candidate_ids: set[str] = set()
-    exact_ids: set[str] = set()
+    found = _Overlaps()
 
     scope_end = len(groups) if scope_limit is None else min(len(groups), scope_start + scope_limit)
     selected_groups = groups[scope_start:scope_end]
@@ -497,64 +531,29 @@ def discover(
         )
         for backend in backends:
             finder = mast_rows_for_scope if backend == "mast" else _esa_rows_for_scope
-            jwst_rows = finder(scope, cache_dir=cache_dir, refresh=refresh)
-            for jwst in jwst_rows:
-                if not is_direct_imaging(jwst) or (public_only and not is_public(jwst)):
-                    continue
-                jwst_key = (backend, _jwst_identity(jwst, backend))
-                candidate_ids.add("|".join(jwst_key))
-                exact = (
-                    _euclid_exact_matches(jwst, cache_dir=cache_dir, refresh=refresh)
-                    if backend == "mast" else None
-                )
-                if exact is not None:
-                    exact_ids.add("|".join(jwst_key))
-                    for exact_tile in exact:
-                        tile_match = dict(exact_tile)
-                        key = (backend, _jwst_identity(jwst, backend), _text(exact_tile.get("tile_index")))
-                        rows[key] = output_row(
-                            tile_match, jwst, backend=backend,
-                            status="exact_intersection", method="euclid_fov_vs_jwst_s_region",
-                        )
-                    continue
+            for jwst in finder(scope, cache_dir=cache_dir, refresh=refresh):
+                if is_direct_imaging(jwst) and (is_public(jwst) or not public_only):
+                    _add_observation(found, jwst, group, backend=backend, radius_deg=radius_deg,
+                                     cache_dir=cache_dir, refresh=refresh)
 
-                # No usable JWST polygon: retain only nearby tile candidates,
-                # not every tile in the field-level cone.
-                for tile in group:
-                    distance = distance_deg(tile, jwst)
-                    if distance is None or distance > radius_deg:
-                        continue
-                    key = (backend, _jwst_identity(jwst, backend), _text(tile.get("tile_index")))
-                    rows[key] = output_row(
-                        tile, jwst, backend=backend,
-                        status="candidate_only", method="tile_center_radius",
-                    )
-
-    result = sorted(
-        rows.values(),
-        key=lambda row: (
-            row["jwst_archive"],
-            row["euclid_tile_index"],
-            row["jwst_observation_id"],
-        ),
-    )
+    rows = found.sorted_rows()
     manifest = {
         "created_utc": datetime.now(UTC).isoformat(),
         "jwst_archive": jwst_archive,
         "radius_deg": radius_deg,
         "public_only": public_only,
         "euclid_tile_count": len(tiles),
-        "euclid_field_group_count": len(connected_groups),
+        "euclid_field_group_count": len(_euclid_tile_groups(tiles)),
         "euclid_query_scope_count": len(groups),
         "processed_scope_start": scope_start,
         "processed_scope_count": len(selected_groups),
         "partial": scope_start != 0 or scope_end != len(groups),
-        "jwst_candidate_count": len(candidate_ids),
-        "exact_intersection_observation_count": len(exact_ids),
-        "result_count": len(result),
+        "jwst_candidate_count": len(found.candidates),
+        "exact_intersection_observation_count": len(found.exact),
+        "result_count": len(rows),
         "exact_intersections_require_mast_s_region": True,
     }
-    return result, manifest
+    return rows, manifest
 
 
 def write_csv(path: Path, rows: list[dict[str, Any]]) -> None:

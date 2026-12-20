@@ -19,6 +19,9 @@ import astropy.units as u
 import matplotlib.pyplot as plt
 import numpy as np
 from astropy.coordinates import SkyCoord
+from matplotlib.axes import Axes
+from matplotlib.collections import PathCollection
+from matplotlib.figure import Figure
 from scipy.ndimage import gaussian_filter
 
 from euclid_polish.visualization.base import (
@@ -178,17 +181,87 @@ def _star_arrays(stars: list[dict]):
     return ra, dec, mag, corr
 
 
-def plot_star_positions(stars: list[dict], fig=None):
-    """Render the catalog's sky positions on an Aitoff projection.
+def _scatter_good(ax: Axes, x: np.ndarray, y: np.ndarray, sizes: np.ndarray, mag: np.ndarray,
+                  corrupted: np.ndarray, *, alpha: float) -> PathCollection:
+    """Draw the good stars as dots colored by magnitude."""
+    valid = ~corrupted
+    return ax.scatter(x[valid], y[valid], s=sizes[valid], c=mag[valid], cmap="YlOrRd_r", alpha=alpha,
+                      edgecolors="none", label=f"valid ({int(valid.sum())})", rasterized=True)
 
-    If all stars cluster in a small region (≲ 10° in RA or Dec) we add
-    a tangent-plane zoom panel on the right; otherwise the Aitoff
-    full-sky view is the whole figure.
 
-    Returns the populated matplotlib figure (caller saves / displays).
+def _scatter_corrupted(ax: Axes, x: np.ndarray, y: np.ndarray, sizes: np.ndarray,
+                       corrupted: np.ndarray) -> list[PathCollection]:
+    """Draw the corrupted stars, if there are any, as gray crosses."""
+    if not corrupted.any():
+        return []
+    return [ax.scatter(x[corrupted], y[corrupted], s=sizes[corrupted], c="#4b5563", marker="x",
+                       linewidths=0.75, alpha=0.28, label=f"corrupted ({int(corrupted.sum())})", rasterized=True)]
+
+
+def _draw_full_sky(fig: Figure, ax: Axes, ra: np.ndarray, dec: np.ndarray, sizes: np.ndarray,
+                   mag: np.ndarray, corrupted: np.ndarray) -> None:
+    """Draw the stars on an Aitoff axis. ``ra`` and ``dec`` are in degrees."""
+    coords = SkyCoord(ra=ra * u.deg, dec=dec * u.deg, frame="icrs")
+    # Astropy makes the attributes of a frame at run time, so a type checker does not know them.
+    ra_angle, dec_angle = cast(Any, coords.ra), cast(Any, coords.dec)
+    # The sign makes right ascension increase to the left, as on every sky map.
+    longitude = -np.asarray(ra_angle.wrap_at(180 * u.deg).radian, dtype=np.float64)
+    latitude = np.asarray(dec_angle.radian, dtype=np.float64)
+
+    crosses = _scatter_corrupted(ax, longitude, latitude, sizes, corrupted)
+    dots = _scatter_good(ax, longitude, latitude, sizes, mag, corrupted, alpha=0.72)
+    colorbar = fig.colorbar(dots, ax=ax, shrink=0.72, pad=0.05)
+    colorbar.set_label("VIS magnitude (AB)", fontsize=AXIS_LABEL_SIZE)
+    colorbar.ax.tick_params(labelsize=TICK_LABEL_SIZE)
+    ax.set_title(
+        f"Stellar catalog — {len(ra):,} sources (ICRS Aitoff)",
+        pad=24, fontsize=PANEL_TITLE_SIZE,
+    )
+    ax.grid(True, color="#888", alpha=0.3)
+    # Matplotlib puts the ticks at -150 to 150 degrees of the longitude above. These are their right
+    # ascensions between 0 and 360 degrees.
+    ax.set_xticklabels(
+        ["150°", "120°", "90°", "60°", "30°", "0°",
+         "330°", "300°", "270°", "240°", "210°"],
+    )
+    ax.legend(handles=[dots, *crosses], loc="lower left", fontsize=LEGEND_SIZE, frameon=False)
+
+
+def _draw_zoom(ax: Axes, ra: np.ndarray, dec: np.ndarray, sizes: np.ndarray, mag: np.ndarray,
+               corrupted: np.ndarray) -> None:
+    """Draw the region of the stars on a plain axis in degrees."""
+    _scatter_good(ax, ra, dec, sizes, mag, corrupted, alpha=0.8)
+    _scatter_corrupted(ax, ra, dec, sizes, corrupted)
+    ax.invert_xaxis()                      # right ascension increases to the left
+    ax.set_xlabel("ICRS RA (deg)", fontsize=AXIS_LABEL_SIZE)
+    ax.set_ylabel("ICRS Dec (deg)", fontsize=AXIS_LABEL_SIZE)
+    ax.set_aspect("equal", adjustable="datalim")
+    ax.grid(True, alpha=0.3)
+    ax.set_title(
+        f"Zoom — ΔRA≈{np.ptp(ra):.2f}°  ΔDec≈{np.ptp(dec):.2f}°",
+        fontsize=PANEL_TITLE_SIZE,
+    )
+
+
+def plot_star_positions(stars: list[dict], fig: Figure | None = None) -> Figure:
+    """Draw the stars on a map of the whole sky.
+
+    If all stars lie within 10 degrees in right ascension and in declination, a second panel shows their
+    region.
+
+    Parameters
+    ----------
+    stars : list of dict
+        Stars with ``ra`` and ``dec`` in degrees, ``magnitude`` and optionally ``corrupted``.
+    fig : matplotlib.figure.Figure, optional
+        Figure to draw into. A new one by default.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure, which the caller saves or shows.
     """
-
-    ra, dec, mag, corr = _star_arrays(stars)
+    ra, dec, mag, corrupted = _star_arrays(stars)
     if ra.size == 0:
         if fig is None:
             fig = plt.figure(figsize=(12, 6.5))
@@ -199,94 +272,20 @@ def plot_star_positions(stars: list[dict], fig=None):
         ax.set_axis_off()
         return fig
 
-    # Build SkyCoord once and reuse its wrapped values for Aitoff.
-    coords = SkyCoord(ra=ra * u.deg, dec=dec * u.deg, frame="icrs")
-    # Negate wrapped longitude so right ascension increases to the left, as
-    # required for conventional astronomical sky maps.
-    # Astropy exposes frame attributes dynamically, so its static type is much
-    # wider than the concrete Longitude/Latitude values created above.
-    ra_angle = cast(Any, coords.ra)
-    dec_angle = cast(Any, coords.dec)
-    ra_rad = -np.asarray(ra_angle.wrap_at(180 * u.deg).radian, dtype=np.float64)
-    dec_rad = np.asarray(dec_angle.radian, dtype=np.float64)
-    # Visual sizing — brighter stars (lower mag) → larger dots, capped.
-    # Range floored so even faint stars are visible against the sky grid.
+    # Brighter stars get larger dots. The limits keep faint stars visible on the grid, and many stars
+    # make all dots smaller.
     crowding_scale = max(0.22, min(1.0, (5000.0 / len(stars)) ** 0.5))
     sizes = np.clip((21.0 - mag) ** 2 * 2.0, 10.0, 80.0) * crowding_scale
-
-    # Decide whether to show a zoom panel: yes if the cluster is small.
-    ra_span  = float(ra.max()  - ra.min())
-    dec_span = float(dec.max() - dec.min())
-    show_zoom = (ra_span < 10.0 and dec_span < 10.0 and len(stars) > 1)
+    show_zoom = len(stars) > 1 and np.ptp(ra) < 10.0 and np.ptp(dec) < 10.0
 
     if fig is None:
         fig = plt.figure(figsize=(16, 7.5) if show_zoom else (13, 7.5))
-    if show_zoom:
-        ax_sky  = fig.add_subplot(1, 2, 1, projection="aitoff")
-        ax_zoom = fig.add_subplot(1, 2, 2)
-    else:
-        ax_sky  = fig.add_subplot(1, 1, 1, projection="aitoff")
-        ax_zoom = None
-
-    # ---- Full-sky Aitoff scatter ----
-    valid = ~corr
-    corrupted_scatter = None
-    if corr.any():
-        corrupted_scatter = ax_sky.scatter(
-            ra_rad[corr], dec_rad[corr], s=sizes[corr],
-            c="#4b5563", marker="x", linewidths=0.75, alpha=0.28,
-            label=f"corrupted ({int(corr.sum())})",
-            rasterized=True,
-        )
-    sc = ax_sky.scatter(
-        ra_rad[valid], dec_rad[valid], s=sizes[valid], c=mag[valid],
-        cmap="YlOrRd_r", alpha=0.72, edgecolors="none",
-        label=f"valid ({int(valid.sum())})", rasterized=True,
-    )
-    colorbar = fig.colorbar(sc, ax=ax_sky, shrink=0.72, pad=0.05)
-    colorbar.set_label("VIS magnitude (AB)", fontsize=AXIS_LABEL_SIZE)
-    colorbar.ax.tick_params(labelsize=TICK_LABEL_SIZE)
-    ax_sky.set_title(
-        f"Stellar catalog — {len(stars):,} sources (ICRS Aitoff)",
-        pad=24, fontsize=PANEL_TITLE_SIZE,
-    )
-    ax_sky.grid(True, color="#888", alpha=0.3)
-    # Matplotlib places Aitoff ticks at −150°…150°. With the negated longitude
-    # above, label those positions as ICRS RA in the conventional 0°…360° form.
-    ax_sky.set_xticklabels(
-        ["150°", "120°", "90°", "60°", "30°", "0°",
-         "330°", "300°", "270°", "240°", "210°"],
-    )
-    legend_handles = [sc]
-    if corrupted_scatter is not None:
-        legend_handles.append(corrupted_scatter)
-    ax_sky.legend(
-        handles=legend_handles, loc="lower left",
-        fontsize=LEGEND_SIZE, frameon=False,
-    )
-
-    # ---- Optional tangent-plane zoom on the cluster ----
-    if ax_zoom is not None:
-        ax_zoom.scatter(
-            ra[valid], dec[valid], s=sizes[valid], c=mag[valid],
-            cmap="YlOrRd_r", alpha=0.8, edgecolors="none",
-        )
-        if corr.any():
-            ax_zoom.scatter(
-                ra[corr], dec[corr], s=sizes[corr], c="#4b5563",
-                marker="x", linewidths=0.75, alpha=0.28,
-                rasterized=True,
-            )
-        ax_zoom.invert_xaxis()                      # RA increases leftward
-        ax_zoom.set_xlabel("ICRS RA (deg)", fontsize=AXIS_LABEL_SIZE)
-        ax_zoom.set_ylabel("ICRS Dec (deg)", fontsize=AXIS_LABEL_SIZE)
-        ax_zoom.set_aspect("equal", adjustable="datalim")
-        ax_zoom.grid(True, alpha=0.3)
-        ax_zoom.set_title(
-            f"Zoom — ΔRA≈{ra_span:.2f}°  ΔDec≈{dec_span:.2f}°",
-            fontsize=PANEL_TITLE_SIZE,
-        )
-
+    columns = 2 if show_zoom else 1
+    sky = fig.add_subplot(1, columns, 1, projection="aitoff")
+    zoom = fig.add_subplot(1, columns, 2) if show_zoom else None
+    _draw_full_sky(fig, sky, ra, dec, sizes, mag, corrupted)
+    if zoom is not None:
+        _draw_zoom(zoom, ra, dec, sizes, mag, corrupted)
     apply_presentation_figure(fig)
     fig.tight_layout()
     return fig
