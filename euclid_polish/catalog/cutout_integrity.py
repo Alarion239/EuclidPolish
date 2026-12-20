@@ -23,7 +23,7 @@ import numpy as np
 from astropy.io import fits
 
 from euclid_polish.catalog.catalog_object import CatalogObject, DamagedCatalogError
-from euclid_polish.catalog.downloader import _FNAME_RE
+from euclid_polish.catalog.downloader import CUTOUT_FILE_NAME
 from euclid_polish.catalog.validator import FitsValidator
 from euclid_polish.config import Config
 
@@ -84,7 +84,7 @@ def rebuild_catalog_from_cutouts(
     for bn in band_names:
         band_dir = Config.cutout_dir_for_band(bn, root=cutouts_root)
         for path in glob.glob(os.path.join(band_dir, "star_[0-9]*_*.fits")):
-            m = _FNAME_RE.search(os.path.basename(path))
+            m = CUTOUT_FILE_NAME.search(os.path.basename(path))
             if m:
                 id_to_path.setdefault(int(m.group(1)), path)
 
@@ -144,7 +144,7 @@ def validate_all_cutouts(
     for bn in band_names:
         band_dir = Config.cutout_dir_for_band(bn, root=cutouts_root)
         for path in sorted(glob.glob(os.path.join(band_dir, "star_[0-9]*_*.fits"))):
-            m = _FNAME_RE.search(os.path.basename(path))
+            m = CUTOUT_FILE_NAME.search(os.path.basename(path))
             if m:
                 tasks.append((int(m.group(1)), bn, int(m.group(2)), path))
 
@@ -221,7 +221,7 @@ def purge_incomplete_cutouts(
     for bn in band_names:
         band_dir = Config.cutout_dir_for_band(bn, root=cutouts_root)
         for path in glob.glob(os.path.join(band_dir, "star_[0-9]*_*.fits")):
-            m = _FNAME_RE.search(os.path.basename(path))
+            m = CUTOUT_FILE_NAME.search(os.path.basename(path))
             if m:
                 id_to_paths.setdefault(int(m.group(1)), []).append(path)
 

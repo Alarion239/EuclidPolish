@@ -46,7 +46,7 @@ from typing import Any
 
 from euclid_polish.config import Config
 from euclid_polish.inference.spec import read_json_object
-from euclid_polish.tracking._utils import _write_json
+from euclid_polish.tracking._utils import write_json
 from euclid_polish.training.origin import checkpoint_exists, read_origin
 
 _MEMBER_GLOB = "member_*"
@@ -210,7 +210,7 @@ def _load_locked(base_dir: str) -> dict[str, Any]:
     if production is not None:
         out[PRODUCTION_KEY] = production         # carried through every write
     if changed and (on_disk or archived or universal):
-        _write_json(registry_path(base_dir), out)
+        write_json(registry_path(base_dir), out)
     return out
 
 
@@ -249,7 +249,7 @@ def set_production(base_dir: str, name: str | None) -> str | None:
                 raise ValueError(f"{name} has no checkpoint on disk")
             reg[PRODUCTION_KEY] = {"name": name,
                                    "set_at": datetime.now(UTC).isoformat(timespec="seconds")}
-        _write_json(registry_path(base_dir), reg)
+        write_json(registry_path(base_dir), reg)
     return name
 
 
@@ -302,7 +302,7 @@ def add_universal_entry(base_dir: str, name: str) -> str:
             raise ValueError(f"{name} is archived (tombstoned)")
         if name not in reg["universal"]:
             reg["universal"] = sorted([*reg["universal"], name])
-            _write_json(registry_path(base_dir), reg)
+            write_json(registry_path(base_dir), reg)
     return name
 
 
@@ -321,7 +321,7 @@ def remove_universal_entry(base_dir: str, name: str) -> str:
             raise ValueError(f"{name} is not a registered universal model")
         _refuse_production(reg, name)
         reg["universal"] = [n for n in reg["universal"] if n != name]
-        _write_json(registry_path(base_dir), reg)
+        write_json(registry_path(base_dir), reg)
     return name
 
 
@@ -379,7 +379,7 @@ def archive_member_entry(base_dir: str, name: str, *, zip_path: str,
             "commit": commit,
             "class": cls,
         })
-        _write_json(registry_path(base_dir), reg)
+        write_json(registry_path(base_dir), reg)
     return reg
 
 
@@ -404,7 +404,7 @@ def restore_member_entry(base_dir: str, name: str) -> dict[str, Any]:
         reg["archived"] = [t for t in reg["archived"] if str(t.get("name")) != name]
         key = "universal" if tombstone_class(tomb) == UNIVERSAL_CLASS else "active"
         reg[key] = sorted([*reg[key], name])
-        _write_json(registry_path(base_dir), reg)
+        write_json(registry_path(base_dir), reg)
     return reg
 
 

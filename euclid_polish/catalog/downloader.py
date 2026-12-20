@@ -31,7 +31,7 @@ from euclid_polish.image.saturation_hole import CORE_SIDE_PX
 
 #: Matches ``star_<id>_<size>.fits``; ``:04d`` is a *minimum* width so IDs ≥ 10000
 #: render with 5+ digits — ``\d+`` matches any digit count.
-_FNAME_RE = re.compile(r"star_(\d+)_(\d+)\.fits$")
+CUTOUT_FILE_NAME = re.compile(r"star_(\d+)_(\d+)\.fits$")
 
 #: Serialises the TAP mosaic-tile query across threads. ``astroquery``'s
 #: ``Euclid`` is a process-wide singleton wrapping one TAP session; firing
@@ -202,7 +202,7 @@ def scan_cutouts(
 
     for filepath in fits_files:
         filename = os.path.basename(filepath)
-        m = _FNAME_RE.search(filename)
+        m = CUTOUT_FILE_NAME.search(filename)
         if m is None:
             print(f"Warning: unexpected cutout filename {filename!r}")
             continue

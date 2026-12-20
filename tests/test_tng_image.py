@@ -9,10 +9,10 @@ import numpy as np
 import pytest
 
 from euclid_polish.tng._image import (
-    _block_mean,
-    _downsample_surface_brightness,
-    _measure_halflight_radius_px,
-    _rotate_surface_brightness,
+    block_mean,
+    downsample_surface_brightness,
+    measure_halflight_radius_px,
+    rotate_surface_brightness,
 )
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage
 
@@ -181,15 +181,15 @@ def test_tng_resampling_updates_physical_sampling_not_surface_brightness():
         bands=("VIS",),
     )
 
-    rebinned = _block_mean(source, 2)
-    downsampled = _downsample_surface_brightness(source, 0.5)
+    rebinned = block_mean(source, 2)
+    downsampled = downsample_surface_brightness(source, 0.5)
 
     assert rebinned.shape == downsampled.shape == (2, 2, 1)
     assert rebinned.pixel_scale_pc == downsampled.pixel_scale_pc == 200.0
     np.testing.assert_allclose(rebinned.data, 7.0)
     np.testing.assert_allclose(downsampled.data, 7.0)
     with pytest.raises(ValueError, match="cannot be enlarged"):
-        _downsample_surface_brightness(source, 1.01)
+        downsample_surface_brightness(source, 1.01)
 
 
 def test_tng_arbitrary_rotation_and_half_light_measurement_keep_native_type():
@@ -197,14 +197,14 @@ def test_tng_arbitrary_rotation_and_half_light_measurement_keep_native_type():
     data[2:7, 3:6, 0] = 1.0
     source = _image(data, bands=("VIS",))
 
-    rotated = _rotate_surface_brightness(source, 17.0)
+    rotated = rotate_surface_brightness(source, 17.0)
 
     assert isinstance(rotated, TNGSurfaceBrightnessImage)
     assert rotated.shape == source.shape
     assert rotated.bands == source.bands
     assert rotated.pixel_scale_pc == source.pixel_scale_pc
     assert np.all(rotated.data >= 0.0)
-    assert np.isfinite(_measure_halflight_radius_px(source))
+    assert np.isfinite(measure_halflight_radius_px(source))
 
 
 @pytest.mark.parametrize("setting", ["", "cv2.setNumThreads(0)"])       # macOS reports no other change

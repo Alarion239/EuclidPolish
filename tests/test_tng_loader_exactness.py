@@ -21,7 +21,7 @@ from scipy.ndimage import distance_transform_edt
 
 from euclid_polish.config import Config
 from euclid_polish.tng import _image as tng_image
-from euclid_polish.tng.atlas import TNGGalaxy, _resolve_fits_path, _scan_complete_galaxies
+from euclid_polish.tng.atlas import TNGGalaxy, _resolve_fits_path, scan_complete_galaxies
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage
 from euclid_polish.tng.radius_manifest import _file_identity, _inventory
 from euclid_polish.tng.types import TNG_FITS_BANDS, TNG_MODEL_BANDS, TNGView, dust_free_twin
@@ -211,7 +211,7 @@ def test_concurrent_view_load_is_bitwise_the_per_plane_load(tmp_path, monkeypatc
     assert image.bands == TNG_MODEL_BANDS and image.pixel_scale_pc == 100.0
     assert _same(mask, reference_mask)
     assert _same(tng_image.load_star_mask(paths, required=True), reference_mask)
-    single = tng_image._load_tng_plane(paths[2], "J")
+    single = tng_image.load_tng_plane(paths[2], "J")
     assert _same(single.data, planes[..., 2:3])
 
 
@@ -283,7 +283,7 @@ def test_atlas_scan_matches_per_file_checks(tmp_path, monkeypatch):
     _atlas(tmp_path)
     for required in (False, True):
         monkeypatch.setattr(Config.Tng, "REQUIRE_DUST_FREE", required)
-        found = {g.subhalo_id for g in _scan_complete_galaxies(tmp_path, include_box_galaxies=True)}
+        found = {g.subhalo_id for g in scan_complete_galaxies(tmp_path, include_box_galaxies=True)}
         expected = set()
         for folder in tmp_path.iterdir():
             if not folder.is_dir() or not (folder / Config.Tng.DONE_MARKER).is_file():

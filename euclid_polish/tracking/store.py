@@ -42,7 +42,7 @@ from euclid_polish.io.tolerant import read_json
 from euclid_polish.observability.training_log import TrainingLog
 from euclid_polish.provenance.gitinfo import capture_git as git_commit_info
 
-from ._utils import _now_iso, _write_json
+from ._utils import now_iso, write_json
 
 # Project root = three levels up from this file (…/euclid_polish/tracking/).
 # Used as the cwd for the git-commit stamp so it works regardless of where
@@ -165,14 +165,14 @@ class TrackingStore:
                 "slug":           _slugify(title),
                 "status":         "active",
                 "description":    description.strip(),
-                "created_at":     _now_iso(),
+                "created_at":     now_iso(),
                 "created_commit": commit,
                 "saved_at":       None,
                 "saved_commit":   None,
             }
             for sub in ("models", "fits", "images"):
                 os.makedirs(os.path.join(self.current_dir, sub), exist_ok=True)
-            _write_json(os.path.join(self.current_dir, "metadata.json"), meta)
+            write_json(os.path.join(self.current_dir, "metadata.json"), meta)
             # Seed the notebook + the (empty) job log.
             log = (
                 f"# {title}\n\n"
@@ -198,9 +198,9 @@ class TrackingStore:
             self._require_current()
             meta = self.current() or {}
             meta["status"] = "saved"
-            meta["saved_at"] = _now_iso()
+            meta["saved_at"] = now_iso()
             meta["saved_commit"] = git_commit_info(self.repo_root)
-            _write_json(
+            write_json(
                 os.path.join(self.current_dir, "metadata.json"), meta,
             )
             os.makedirs(self.archive_dir, exist_ok=True)
@@ -249,7 +249,7 @@ class TrackingStore:
         """Append a timestamped entry to the notebook."""
         with _LOCK:
             self._require_current()
-            entry = f"\n## {_now_iso()}\n\n{text.strip()}\n"
+            entry = f"\n## {now_iso()}\n\n{text.strip()}\n"
             with open(os.path.join(self.current_dir, "log.md"), "a") as fp:
                 fp.write(entry)
 
@@ -265,7 +265,7 @@ class TrackingStore:
             "source_path": os.path.abspath(source_path),
             "files":       files,
             "size_bytes":  size_bytes,
-            "created_at":  _now_iso(),
+            "created_at":  now_iso(),
             "commit":      git_commit_info(self.repo_root),
         }
 
@@ -302,7 +302,7 @@ class TrackingStore:
                 name=stored_name, comment=comment, source_path=src_path,
                 files=[stored_name], size_bytes=os.path.getsize(dest),
             )
-            _write_json(os.path.join(dest_dir, stored_name + ".meta.json"), meta)
+            write_json(os.path.join(dest_dir, stored_name + ".meta.json"), meta)
             return meta
 
     def backup_model(self, ckpt_dir: str | None = None, comment: str = "",
@@ -338,7 +338,7 @@ class TrackingStore:
                 kind="model", name=os.path.basename(dest_dir), comment=comment,
                 source_path=ckpt_dir, files=files, size_bytes=size,
             )
-            _write_json(os.path.join(dest_dir, "meta.json"), meta)
+            write_json(os.path.join(dest_dir, "meta.json"), meta)
             return meta
 
     def archive_model_zip(self, src_dir: str, name: str,
@@ -374,7 +374,7 @@ class TrackingStore:
                 kind="model-zip", name=os.path.basename(dest), comment=comment,
                 source_path=src_dir, files=files,
                 size_bytes=os.path.getsize(dest))
-            _write_json(dest + ".meta.json", meta)
+            write_json(dest + ".meta.json", meta)
             return meta
 
     def list_backups(self) -> dict[str, list[dict[str, Any]]]:
@@ -467,7 +467,7 @@ class TrackingStore:
         """
         with _LOCK:
             rec = dict(record)
-            rec.setdefault("logged_at", _now_iso())
+            rec.setdefault("logged_at", now_iso())
             rec.setdefault("commit", git_commit_info(self.repo_root))
             if self.has_current():
                 path = os.path.join(self.current_dir, "fasrc_jobs.jsonl")

@@ -12,8 +12,8 @@ Three stretch modes are supported on intensity panels:
                 negatives) and logarithmic for ``|x| >> scale`` (compresses
                 bright stars). ``scale`` defaults to
                 ``Config.STRETCH_SCALE_E`` — the knee the network trains in
-                (see :func:`_asinh_scale`); the per-image MAD scale (±1 in
-                stretched units ≈ ±1σ of the noise) is :func:`_asinh_scale_mad`.
+                (see :func:`network_asinh_scale`); the per-image MAD scale (±1 in
+                stretched units ≈ ±1σ of the noise) is :func:`mad_asinh_scale`.
 * ``log10``   — log of clamped data. Useful for strictly-positive
                 domains like PSFs and cutouts; misleading on sky-subtracted
                 images that contain negatives.
@@ -67,20 +67,20 @@ def _percentile_bounds(
     return vmin, vmax
 
 
-def _asinh_scale(data: np.ndarray) -> float:
+def network_asinh_scale(data: np.ndarray) -> float:
     """Default asinh scale used by all training-aligned visualization.
 
     Returns ``Config.STRETCH_SCALE_E`` — the same scale the network trains in.
     Using the same constant everywhere makes the viz directly comparable
     across images and to the loss / PSNR metrics.
 
-    :func:`_asinh_scale_mad` adapts the stretch to one image instead, for data
+    :func:`mad_asinh_scale` adapts the stretch to one image instead, for data
     in other units, such as Q1 cutouts in ADU/s.
     """
     return float(Config.STRETCH_SCALE_E)
 
 
-def _asinh_scale_mad(data: np.ndarray) -> float:
+def mad_asinh_scale(data: np.ndarray) -> float:
     """Per-image asinh scale based on median absolute deviation.
 
     For sparse images where MAD = 0 (most pixels identical), fall back to a
@@ -216,7 +216,7 @@ class BaseVisualizer:
             im = ax.imshow(display, cmap=cmap, origin="lower",
                            interpolation="nearest", vmin=vmin, vmax=vmax)
         elif stretch == "asinh":
-            scale = asinh_scale if asinh_scale is not None else _asinh_scale(data)
+            scale = asinh_scale if asinh_scale is not None else network_asinh_scale(data)
             display = np.arcsinh(data / scale)
             vmin, vmax = _percentile_bounds(display, hi=_hi)
             title = f"asinh (scale={scale:.3g}){title_suffix}"
@@ -353,7 +353,7 @@ class BaseVisualizer:
         (under-predicted) render red; zero is white.
         """
         if stretch == "asinh":
-            scale = asinh_scale if asinh_scale is not None else _asinh_scale(data)
+            scale = asinh_scale if asinh_scale is not None else network_asinh_scale(data)
             display = np.arcsinh(data / scale)
             cbar_label = f"asinh({colorbar_label} / {scale:.3g})"
             title = f"residual asinh (scale={scale:.3g}){title_suffix}"

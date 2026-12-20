@@ -92,14 +92,27 @@ def test_gather_reports_failed_requests_and_does_not_store_them(tmp_path, monkey
     monkeypatch.setattr(P, "_get_json", fake_get)
     assert set(P.gather_properties(str(tmp_path), ["1", "2"], "key")) == {"1"}
     assert "1 of 2 requests" in caplog.text and "TNG2: OSError: 504 gateway timeout" in caplog.text
-    assert set(P._read_cache(str(tmp_path / P.PROPERTIES_CSV))) == {"1"}
+    assert set(P.read_cache(str(tmp_path / P.PROPERTIES_CSV))) == {"1"}
 
 
-def test_gather_raises_when_every_request_fails(tmp_path, monkeypatch):
+def test_gather_keeps_known_galaxies_when_the_only_missing_one_fails_again(tmp_path, monkeypatch, caplog):
+    def fake_get(url, key, timeout=30):
+        if "/subhalos/7/" in url:
+            raise OSError("404 Not Found")
+        return {"sfr": 2.0, "mass_stars": 1.0, "halfmassrad_stars": 1.0, "mass": 3.0}
+    monkeypatch.setattr(P, "_get_json", fake_get)
+    first = P.gather_properties(str(tmp_path), ["1", "2", "7"], "key")
+    caplog.clear()
+    assert P.gather_properties(str(tmp_path), ["1", "2", "7"], "key") == first
+    assert set(first) == {"1", "2"}
+    assert "1 of 1 requests" in caplog.text and "TNG7: OSError: 404 Not Found" in caplog.text
+
+
+def test_gather_raises_when_requests_fail_and_nothing_is_known(tmp_path, monkeypatch):
     def refuse(url, key, timeout=30):
         raise OSError("401 Unauthorized")
     monkeypatch.setattr(P, "_get_json", refuse)
-    with pytest.raises(RuntimeError, match="none of 2 requests.*token.*401 Unauthorized"):
+    with pytest.raises(RuntimeError, match="2 of 2 requests.*token.*401 Unauthorized"):
         P.gather_properties(str(tmp_path), ["1", "2"], "badkey")
     assert not (tmp_path / P.PROPERTIES_CSV).exists()
 
@@ -114,7 +127,7 @@ def test_cache_round_trip(tmp_path):
             "22":  {"sfr": float("nan"), "mass_stars": 5.0,
                     "m_halo": 6.0, "reff": 7.0}}
     P._write_cache(path, rows)
-    back = P._read_cache(path)
+    back = P.read_cache(path)
     assert back["111"]["sfr"] == pytest.approx(1.0)
     assert np.isnan(back["22"]["sfr"])
     assert back["22"]["mass_stars"] == pytest.approx(5.0)
@@ -135,7 +148,7 @@ def test_gather_queries_only_missing_concurrently(tmp_path, monkeypatch):
     # 111 served from cache; only the missing two queried (concurrent → set).
     assert set(calls) == {"222", "333"}
     assert set(out) == {"111", "222", "333"}
-    assert "222" in P._read_cache(os.path.join(work, P.PROPERTIES_CSV))
+    assert "222" in P.read_cache(os.path.join(work, P.PROPERTIES_CSV))
     # Second call: all cached → no fetch.
     monkeypatch.setattr(P, "fetch_properties", _raise)
     out2 = P.gather_properties(work, ["111", "222", "333"], "key")

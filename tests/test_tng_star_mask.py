@@ -16,7 +16,7 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter
 from euclid_polish.config import Config
 from euclid_polish.tng import renderer
 from euclid_polish.tng._image import GLOW_FADE_REACH, star_light_with_glow, start_view_read
-from euclid_polish.tng.atlas import _scan_complete_galaxies
+from euclid_polish.tng.atlas import scan_complete_galaxies
 from euclid_polish.tng.radius_manifest import algorithm_version, build_manifest
 from euclid_polish.tng.types import TNGView, dust_free_twin
 from tests._stand_ins import write_tng_frame
@@ -137,11 +137,11 @@ def test_without_twins_frames_are_unmasked_unless_required(tmp_path, monkeypatch
     folder = _galaxy(tmp_path, twins=False)
     image = _view(folder).load_surface_brightness().data
     assert np.all(image > 0)                                 # unmasked: the box is still there
-    assert [g.subhalo_id for g in _scan_complete_galaxies(tmp_path)] == ["42"]
+    assert [g.subhalo_id for g in scan_complete_galaxies(tmp_path)] == ["42"]
     monkeypatch.setattr(Config.Tng, "REQUIRE_DUST_FREE", True)
     with pytest.raises(FileNotFoundError):
         _view(folder).load_surface_brightness()
-    assert _scan_complete_galaxies(tmp_path) == ()
+    assert scan_complete_galaxies(tmp_path) == ()
 
 
 def test_the_cache_identity_covers_the_twins(tmp_path):

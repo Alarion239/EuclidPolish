@@ -90,7 +90,7 @@ from euclid_polish.sky.generation.sky_simulator import (
     SkySimulatorConfig,
 )
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulator
-from euclid_polish.tng.properties import _fig_to_png
+from euclid_polish.tng.properties import fig_to_png
 from euclid_polish.visualization.base import grayscale_norm
 from euclid_polish.visualization.color import eye_rgb
 from euclid_polish.web.helpers.population_calibration import (
@@ -497,7 +497,7 @@ def render_field_preview_png(
         f"{source_meta.get('n_stars', 0)} stars, "
         f"{source_meta.get('n_lenses', 0)} lenses", fontsize=12)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
-    return _fig_to_png(fig)
+    return fig_to_png(fig)
 
 
 def render_preview_png(
@@ -525,7 +525,7 @@ def render_preview_png(
     fig.suptitle(f"{MODE_TITLE[mode]} (clean, seed {seed}){extra}",
                  fontsize=12)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
-    return _fig_to_png(fig)
+    return fig_to_png(fig)
 
 
 # ---------------------------------------------------------------------------

@@ -17,7 +17,7 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from euclid_polish.config import Config
-from euclid_polish.tng._image import _radius_int_grid
+from euclid_polish.tng._image import radius_int_grid
 from euclid_polish.tng.atlas import TNGGalaxy
 from euclid_polish.tng.radius_manifest import TNGRadiusManifest
 from euclid_polish.tng.renderer import (
@@ -49,7 +49,7 @@ def _halflight_radius_px(rendered: RenderedTNG, band: str = "VIS") -> float:
     if total <= 0.0:
         return float("nan")
     profile = np.bincount(
-        _radius_int_grid(positive.shape).ravel(),
+        radius_int_grid(positive.shape).ravel(),
         weights=positive.ravel(),
     )
     cumulative = np.cumsum(profile)

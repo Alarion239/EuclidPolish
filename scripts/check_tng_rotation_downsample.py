@@ -56,7 +56,7 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from euclid_polish.config import Config  # noqa: E402
-from euclid_polish.tng._image import _block_mean, _load_tng_plane  # noqa: E402
+from euclid_polish.tng._image import block_mean, load_tng_plane  # noqa: E402
 from euclid_polish.tng.atlas import TNGGalaxy  # noqa: E402
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage  # noqa: E402
 
@@ -171,8 +171,8 @@ def analyse_galaxy(
     rotated = _cumulative_rotate(win, angle_step, n_rot, order)
     rms, flux = [], []
     for k in k_list:
-        d_direct = _block_mean(win, int(k))
-        d_rot = _block_mean(rotated, int(k))
+        d_direct = block_mean(win, int(k))
+        d_rot = block_mean(rotated, int(k))
         rms.append(_rel_rms(d_rot, d_direct))
         flux.append(_flux_err(d_rot, d_direct))
     return np.array(rms), np.array(flux), win.shape[0]
@@ -232,7 +232,7 @@ def main() -> int:
         if not path.is_file():
             print(f"  ⚠ {gid}: missing {path.name} — skipping")
             continue
-        image = _load_tng_plane(path, args.band)
+        image = load_tng_plane(path, args.band)
         rms, flux, side = analyse_galaxy(
             image, k_list=k_list, angle_step=args.angle_step, n_rot=args.n_rot,
             order=args.order, crop_frac=args.crop_frac, margin=args.margin)

@@ -49,11 +49,11 @@ if _PROJECT_ROOT not in sys.path:
 
 from euclid_polish.config import Config
 from euclid_polish.observability.reporter import Reporter
-from euclid_polish.tng._image import _block_mean, _load_tng_plane
+from euclid_polish.tng._image import block_mean, load_tng_plane
 from euclid_polish.tng.atlas import TNGGalaxy
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage
 from euclid_polish.tng.properties import (
-    _fig_to_png,
+    fig_to_png,
     load_api_key,
     placeholder_png,
     render_histograms_for_ids,
@@ -133,9 +133,9 @@ def _load_cell_band(gdir: str, gid: str, orient: int, fits_band: str,
     path = TNGGalaxy(Path(gdir), gid).fits_path(orient, fits_band)
     if not path.is_file():
         return None
-    image = _load_tng_plane(path, fits_band)
+    image = load_tng_plane(path, fits_band)
     if downsample > 1:
-        image = _block_mean(image, downsample)
+        image = block_mean(image, downsample)
     return image
 
 
@@ -199,7 +199,7 @@ def render_grid(tng_dir: str, band: str, downsample: int, seed: int, *,
         title += f"  ·  {note}"
     fig.suptitle(title, fontsize=12)
     fig.tight_layout(rect=(0, 0, 1, 0.97))
-    return _fig_to_png(fig)
+    return fig_to_png(fig)
 
 
 def build_stack_hdul(tng_dir: str, gid: str, band: str) -> fits.HDUList:

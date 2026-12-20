@@ -16,7 +16,7 @@ from euclid_polish.tng._image import (
     SOFT_WINDOW_INNER_FRACTION,
     SOFT_WINDOW_RIM_MARGIN_PX,
     _rotate_arbitrary_array,
-    _soft_circular_window_array,
+    soft_circular_window_array,
 )
 from euclid_polish.tng.renderer import SB_CUT_ROLLOFF_DEX, TNGRenderer
 from euclid_polish.tng.types import TNGRotation, TNGView
@@ -61,7 +61,7 @@ class _FixedAngle(TNGRenderer):
 
 def test_window_is_one_inside_zero_beyond_the_rim_and_the_same_in_every_band():
     cube = np.ones((101, 101, 4), np.float32)
-    w = _soft_circular_window_array(cube)
+    w = soft_circular_window_array(cube)
     rim = 101 / 2.0 - SOFT_WINDOW_RIM_MARGIN_PX
     rows, cols = np.ogrid[:101, :101]
     r = np.hypot(rows - 50.0, cols - 50.0)
@@ -78,7 +78,7 @@ def test_the_taper_is_a_straight_line_in_log_brightness_with_no_cliff_at_the_rim
     reach the frame's edge fade out instead of ending on a crisp circle at
     low knees (the cos² window did, 2026-10-20)."""
     size = 401
-    w = _soft_circular_window_array(np.ones((size, size, 1), np.float32))[..., 0]
+    w = soft_circular_window_array(np.ones((size, size, 1), np.float32))[..., 0]
     rim = size / 2.0 - SOFT_WINDOW_RIM_MARGIN_PX
     inner = SOFT_WINDOW_INNER_FRACTION * rim
     c = (size - 1) // 2
@@ -94,7 +94,7 @@ def test_the_taper_is_a_straight_line_in_log_brightness_with_no_cliff_at_the_rim
 @pytest.mark.parametrize("angle", [0.0, 17.0, 30.0, 45.0])
 def test_a_windowed_frame_has_no_light_on_its_edge_at_any_rotation(angle):
     cube = np.ones((120, 120, 4), np.float32)          # lit to every edge
-    rotated = _rotate_arbitrary_array(_soft_circular_window_array(cube), angle)
+    rotated = _rotate_arbitrary_array(soft_circular_window_array(cube), angle)
     assert _ring(rotated).max() < 1e-4
     plain = _rotate_arbitrary_array(cube, angle)       # what it used to be
     assert _ring(plain).max() > 0.5

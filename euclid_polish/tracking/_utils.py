@@ -8,13 +8,13 @@ import os
 from typing import Any
 
 
-def _now_iso() -> str:
+def now_iso() -> str:
     return datetime.datetime.now(datetime.UTC).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
     )
 
 
-def _write_json(path: str, obj: Any) -> None:
+def write_json(path: str, obj: Any) -> None:
     """Atomic JSON write (makedirs + tmp + os.replace)."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"

@@ -67,7 +67,7 @@ def artefacts_of(e: np.ndarray):
                 continue
             region = lab[y0:y1, x0:x1] == lbl
             for _ in range(na.ARTEFACT_GROW):
-                region = na._grow4(region)
+                region = na.grow4(region)
             if not good[b, y0:y1, x0:x1][region].all():
                 continue
             v = z[b, y0:y1, x0:x1]

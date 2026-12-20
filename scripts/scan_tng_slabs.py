@@ -38,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from euclid_polish.config import Config  # noqa: E402
 from euclid_polish.io.fits_values import pixels  # noqa: E402
 
-KEEP_FRACTION = 0.999          # the renderer's crop: _centered_rotation_crop_slices(enclosed_fraction=0.999)
+KEEP_FRACTION = 0.999          # the renderer's crop: centered_rotation_crop_slices(enclosed_fraction=0.999)
 FAINT_FRACTION = 1e-7          # of the frame's flux per pixel (3-px smoothing)
 FLAT_TOLERANCE = 0.10          # within 10 % of the 9x9 median
 MEDIAN_SIZE = 9

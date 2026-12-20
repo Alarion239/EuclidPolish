@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 
 
-def _regular_file_names(directory: Path) -> frozenset[str]:
+def regular_file_names(directory: Path) -> frozenset[str]:
     """Names of the regular files (symlinks followed, as ``Path.is_file``) in
     ``directory``: one directory read instead of a stat per file, which is
     what an atlas scan costs on network storage."""
@@ -52,7 +52,7 @@ def _resolve_fits_name(
     return padded if padded in names else unpadded
 
 
-def _galaxy_frame_names(
+def galaxy_frame_names(
     galaxy: TNGGalaxy,
     names: frozenset[str],
 ) -> list[str]:
@@ -90,7 +90,7 @@ class TNGGalaxy:
         """Return every complete donor galaxy under an atlas root (galaxies
         carrying the SKIRT dust box or cut by the periodic box are left out,
         see ``_box_galaxies`` and ``box_face``)."""
-        return _scan_complete_galaxies(Path(root))
+        return scan_complete_galaxies(Path(root))
 
 
 def _galaxy_sort_key(galaxy: TNGGalaxy) -> tuple[int, int | str]:
@@ -100,7 +100,7 @@ def _galaxy_sort_key(galaxy: TNGGalaxy) -> tuple[int, int | str]:
         return (1, galaxy.subhalo_id)
 
 
-def _scan_complete_galaxies(
+def scan_complete_galaxies(
     root: Path, *, include_box_galaxies: bool = False,
 ) -> tuple[TNGGalaxy, ...]:
     if not root.is_dir():
@@ -109,7 +109,7 @@ def _scan_complete_galaxies(
     with os.scandir(root) as entries:
         directories = [root / entry.name for entry in entries if entry.is_dir()]
     for directory in directories:
-        names = _regular_file_names(directory)
+        names = regular_file_names(directory)
         if Config.Tng.DONE_MARKER not in names:
             continue
         # On FASRC a galaxy is complete once its download finished with the
@@ -121,7 +121,7 @@ def _scan_complete_galaxies(
                 directory / Config.Tng.DONE_MARKER).read_text(encoding="utf-8", errors="replace").split():
             continue
         galaxy = TNGGalaxy(directory=directory, subhalo_id=directory.name)
-        frames = _galaxy_frame_names(galaxy, names)
+        frames = galaxy_frame_names(galaxy, names)
         if all(name in names for name in frames) and (
             not Config.Tng.REQUIRE_DUST_FREE
             or all(dust_free_twin(name).name in names for name in frames)
@@ -248,7 +248,7 @@ class TNGAtlas:
                 else None,
             )
         )
-        galaxies = _scan_complete_galaxies(atlas_root)
+        galaxies = scan_complete_galaxies(atlas_root)
         status = validate_manifest(
             str(atlas_root),
             properties_path=str(properties_source),

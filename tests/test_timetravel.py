@@ -358,7 +358,7 @@ def test_a_spawn_that_fails_after_launch_stops_the_server(fake_server_sandbox, m
     def disk_full(_path, _data):
         raise OSError("disk full")
 
-    monkeypatch.setattr(tt, "_write_json", disk_full)
+    monkeypatch.setattr(tt, "write_json", disk_full)
     with pytest.raises(OSError, match="disk full"):
         tt.spawn_server(fake_server_sandbox["short"], port=_unused_port(), wait_s=20)
     assert _gone(_pid_in(fake_server_sandbox, "server.pid"), timeout=0)

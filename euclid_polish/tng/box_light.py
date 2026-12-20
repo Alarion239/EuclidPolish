@@ -34,7 +34,7 @@ from astropy.io import fits
 from euclid_polish.config import Config
 from euclid_polish.io.tolerant import read_json
 from euclid_polish.tng._paths import dust_free_twin
-from euclid_polish.tng.atlas import TNGGalaxy, _scan_complete_galaxies
+from euclid_polish.tng.atlas import TNGGalaxy, scan_complete_galaxies
 
 TABLE_VERSION = 1
 _ORIENTATIONS = range(1, 6)
@@ -85,7 +85,7 @@ def refresh(root: str | Path, *, workers: int = 8) -> dict[str, Any]:
         return _identity(galaxy)
 
     # ~20 stat calls per galaxy: concurrent, as each is a network round trip.
-    scanned = _scan_complete_galaxies(root, include_box_galaxies=True)
+    scanned = scan_complete_galaxies(root, include_box_galaxies=True)
     with ThreadPoolExecutor(max_workers=16) as pool:
         identities = list(pool.map(twinned_identity, scanned))
     entries: dict[str, Any] = {}

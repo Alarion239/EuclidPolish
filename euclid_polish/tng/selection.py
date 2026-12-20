@@ -25,7 +25,7 @@ import os
 import numpy as np
 
 from euclid_polish.config import Config
-from euclid_polish.tng.properties import PROPERTIES_CSV, _read_cache
+from euclid_polish.tng.properties import PROPERTIES_CSV, read_cache
 
 # mode → (property key, want the largest first?)
 _MODE_PROPERTY = {
@@ -89,5 +89,5 @@ def pick_by_mode(mode: str, n: int, *, temperature: float = 0.3, rng=None
                  ) -> list[str]:
     """Read the local property cache and select ids; ``[]`` if the cache is
     absent/empty (caller falls back to a node-side random pick)."""
-    props = _read_cache(local_properties_path())
+    props = read_cache(local_properties_path())
     return select_ids(props, mode, n, temperature=temperature, rng=rng)

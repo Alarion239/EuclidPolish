@@ -131,7 +131,7 @@ def finish_view_read(
     its star mask, ``None`` when a dust-free twin is missing (the caller
     decides, as :func:`load_star_mask` does) or the mask is off.
 
-    Exactly what loading each plane with :func:`_load_tng_plane`, stacking
+    Exactly what loading each plane with :func:`load_tng_plane`, stacking
     them and calling :func:`load_star_mask` gives, checked in the same order,
     with each pixel converted once.
     """
@@ -417,7 +417,7 @@ def _block_mean_f32(image, factor):
     return out
 
 
-def _load_tng_plane(
+def load_tng_plane(
     path: str | PathLike[str],
     band_name: str,
 ) -> TNGSurfaceBrightnessImage:
@@ -450,7 +450,7 @@ def _tng_plane_array(
     header: fits.Header,
     path: str | PathLike[str],
 ) -> tuple[np.ndarray, float]:
-    """Check one SKIRT plane (see :func:`_load_tng_plane`); returns its pixels
+    """Check one SKIRT plane (see :func:`load_tng_plane`); returns its pixels
     as stored and its physical pixel scale in pc."""
     if data is None:
         raise ValueError(f"empty primary HDU: {path}")
@@ -513,7 +513,7 @@ def _physical_pixel_scale_pc(
     return scales_pc[0]
 
 
-def _block_mean(
+def block_mean(
     image: TNGSurfaceBrightnessImage,
     factor: int,
 ) -> TNGSurfaceBrightnessImage:
@@ -555,7 +555,7 @@ def _block_mean_array(arr: np.ndarray, factor: int) -> np.ndarray:
     return np.asarray(result, dtype=np.float32)
 
 
-def _downsample_surface_brightness(
+def downsample_surface_brightness(
     image: TNGSurfaceBrightnessImage,
     scale: float,
 ) -> TNGSurfaceBrightnessImage:
@@ -629,18 +629,18 @@ SOFT_WINDOW_RIM_MARGIN_PX = 2.0
 SOFT_WINDOW_MAX_MARGIN_FRACTION = 0.3
 
 
-def _soft_circular_window(
+def soft_circular_window(
     image: TNGSurfaceBrightnessImage,
     margin_px: float = SOFT_WINDOW_RIM_MARGIN_PX,
 ) -> TNGSurfaceBrightnessImage:
-    """``image`` times :func:`_soft_circular_window_array`'s weight."""
+    """``image`` times :func:`soft_circular_window_array`'s weight."""
     _require_tng_image(image)
     return image.adopting(
-        _soft_circular_window_array(image.as_array(), margin_px)
+        soft_circular_window_array(image.as_array(), margin_px)
     )
 
 
-def _soft_circular_window_array(
+def soft_circular_window_array(
     arr: np.ndarray,
     margin_px: float = SOFT_WINDOW_RIM_MARGIN_PX,
 ) -> np.ndarray:
@@ -677,7 +677,7 @@ def _soft_window_weight(height: int, width: int, margin: float) -> np.ndarray:
     return weight
 
 
-def _rotate_surface_brightness(
+def rotate_surface_brightness(
     image: TNGSurfaceBrightnessImage,
     angle_deg: float,
 ) -> TNGSurfaceBrightnessImage:
@@ -728,13 +728,13 @@ def _require_tng_image(image: TNGSurfaceBrightnessImage) -> None:
         )
 
 
-#: Grids of :func:`_radius_int_grid`. The limit is in bytes, because nearly every scaled stamp has its own
+#: Grids of :func:`radius_int_grid`. The limit is in bytes, because nearly every scaled stamp has its own
 #: shape, and one grid of the atlas is as large as hundreds of small ones.
 _RADIUS_GRIDS: LRUByteCache[np.ndarray] = LRUByteCache(64 * 1024 * 1024)
 _RADIUS_GRIDS_LOCK = threading.Lock()
 
 
-def _radius_int_grid(shape: tuple[int, int]) -> np.ndarray:
+def radius_int_grid(shape: tuple[int, int]) -> np.ndarray:
     """Distance of every pixel from the center of an image, rounded down to whole pixels."""
     key = height, width = int(shape[0]), int(shape[1])
     with _RADIUS_GRIDS_LOCK:
@@ -751,7 +751,7 @@ def _radius_int_grid(shape: tuple[int, int]) -> np.ndarray:
     return grid
 
 
-def _measure_halflight_radius_px(
+def measure_halflight_radius_px(
     image: TNGSurfaceBrightnessImage,
     *,
     band: str | None = None,
@@ -785,7 +785,7 @@ def _measure_halflight_radius_px_array(
     total = float(a.sum())
     if total <= 0.0:
         return float("nan")
-    radii = _radius_int_grid(a.shape)
+    radii = radius_int_grid(a.shape)
     profile = np.bincount(radii.ravel(), weights=a.ravel())
     cumulative = np.cumsum(profile)
     target = fraction * total
@@ -797,7 +797,7 @@ def _measure_halflight_radius_px_array(
     return float(index - 1 + subpixel)
 
 
-def _centered_rotation_crop_slices(
+def centered_rotation_crop_slices(
     image: TNGSurfaceBrightnessImage,
     rebin: int,
     *,
@@ -861,7 +861,7 @@ def _centered_rotation_crop_slices_array(
     )
 
 
-def _stochastic_round_factor(
+def stochastic_round_factor(
     factor: float,
     rng: np.random.Generator | None,
 ) -> int:

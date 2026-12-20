@@ -13,7 +13,7 @@ from astropy.io import fits
 
 from euclid_polish.config import Config
 from euclid_polish.tng import box_light
-from euclid_polish.tng.atlas import TNGGalaxy, _scan_complete_galaxies
+from euclid_polish.tng.atlas import TNGGalaxy, scan_complete_galaxies
 from scripts import run_pipeline
 
 SIZE = 64
@@ -46,7 +46,7 @@ def _expected_share(box: float) -> float:
 def test_the_share_of_light_where_no_star_is(tmp_path):
     _galaxy(tmp_path, "1", box=1e-3)
     _galaxy(tmp_path, "2", box=0.0)
-    boxed, clean = sorted(_scan_complete_galaxies(tmp_path), key=lambda g: g.subhalo_id)
+    boxed, clean = sorted(scan_complete_galaxies(tmp_path), key=lambda g: g.subhalo_id)
     assert box_light.outside_star_fractions(boxed) == pytest.approx([_expected_share(1e-3)] * 5, rel=1e-5)
     assert box_light.outside_star_fractions(clean) == [0.0] * 5
 
@@ -57,9 +57,9 @@ def test_box_galaxies_are_no_donors(tmp_path, monkeypatch):
     _galaxy(tmp_path, "2", box=0.0)
     result = box_light.refresh(tmp_path, workers=2)
     assert (result["galaxies"], result["measured"], result["left_out"]) == (2, 2, ["1"])
-    assert [g.subhalo_id for g in _scan_complete_galaxies(tmp_path)] == ["2"]
+    assert [g.subhalo_id for g in scan_complete_galaxies(tmp_path)] == ["2"]
     assert [g.subhalo_id for g in TNGGalaxy.discover(tmp_path)] == ["2"]
-    assert [g.subhalo_id for g in _scan_complete_galaxies(tmp_path, include_box_galaxies=True)] == ["1", "2"]
+    assert [g.subhalo_id for g in scan_complete_galaxies(tmp_path, include_box_galaxies=True)] == ["1", "2"]
     table = json.loads((tmp_path / Config.Tng.BOX_LIGHT_TABLE).read_text())
     assert table["galaxies"]["1"]["fractions"] == pytest.approx([_expected_share(1e-3)] * 5, rel=1e-4)
 
@@ -78,15 +78,15 @@ def test_refresh_measures_only_new_or_changed_galaxies(tmp_path):
 
 def test_generation_on_fasrc_needs_the_table_and_keeps_one_atlas_per_run(tmp_path, monkeypatch):
     _galaxy(tmp_path, "1", box=0.0)
-    assert [g.subhalo_id for g in _scan_complete_galaxies(tmp_path)] == ["1"]   # no table: atlas as it is
+    assert [g.subhalo_id for g in scan_complete_galaxies(tmp_path)] == ["1"]   # no table: atlas as it is
     monkeypatch.setattr(Config.Tng, "REQUIRE_DUST_FREE", True)
     with pytest.raises(FileNotFoundError, match="box_light"):
-        _scan_complete_galaxies(tmp_path)
+        scan_complete_galaxies(tmp_path)
     box_light.refresh(tmp_path)
     _galaxy(tmp_path, "2", box=0.0)                   # finished downloading after the table was written
-    assert [g.subhalo_id for g in _scan_complete_galaxies(tmp_path)] == ["1"]   # joins at the next refresh
+    assert [g.subhalo_id for g in scan_complete_galaxies(tmp_path)] == ["1"]   # joins at the next refresh
     box_light.refresh(tmp_path)
-    assert [g.subhalo_id for g in _scan_complete_galaxies(tmp_path)] == ["1", "2"]
+    assert [g.subhalo_id for g in scan_complete_galaxies(tmp_path)] == ["1", "2"]
 
 
 def test_generation_refreshes_the_table_first(tmp_path, monkeypatch):
@@ -97,7 +97,7 @@ def test_generation_refreshes_the_table_first(tmp_path, monkeypatch):
     assert not (tmp_path / Config.Tng.BOX_LIGHT_TABLE).exists()
     args.galaxy_density_arcmin2 = 150.0
     run_pipeline._refresh_box_light_table(args, workers=1)
-    assert _scan_complete_galaxies(tmp_path) == ()
+    assert scan_complete_galaxies(tmp_path) == ()
 
 
 def test_on_fasrc_a_galaxy_counts_once_its_download_finished(tmp_path, monkeypatch):
@@ -107,7 +107,7 @@ def test_on_fasrc_a_galaxy_counts_once_its_download_finished(tmp_path, monkeypat
     folder = _galaxy(tmp_path, "1", box=0.0)
     (folder / Config.Tng.DONE_MARKER).write_text("20 fits\n")             # frames still arriving
     box_light.refresh(tmp_path)
-    assert _scan_complete_galaxies(tmp_path, include_box_galaxies=True) == ()
+    assert scan_complete_galaxies(tmp_path, include_box_galaxies=True) == ()
     (folder / Config.Tng.DONE_MARKER).write_text("40 fits with-nodust\n")  # download finished
     box_light.refresh(tmp_path)
-    assert [g.subhalo_id for g in _scan_complete_galaxies(tmp_path)] == ["1"]
+    assert [g.subhalo_id for g in scan_complete_galaxies(tmp_path)] == ["1"]

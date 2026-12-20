@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import os
 
-from euclid_polish.provenance._util import _atomic_write_json
+from euclid_polish.provenance._util import atomic_write_json
 from euclid_polish.provenance.ids import ProvId
 from euclid_polish.provenance.records import Stamp
 
@@ -27,7 +27,7 @@ def write_checkpoint_provenance(ckpt_dir: str, stamp: Stamp) -> str:
     """Write (atomically) the checkpoint's provenance stamp; return its path."""
     os.makedirs(ckpt_dir, exist_ok=True)
     path = checkpoint_provenance_path(ckpt_dir)
-    _atomic_write_json(path, stamp.to_dict())
+    atomic_write_json(path, stamp.to_dict())
     return path
 
 

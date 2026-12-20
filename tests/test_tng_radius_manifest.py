@@ -160,13 +160,13 @@ def test_ensure_manifest_measures_only_new_orientations(tmp_path, monkeypatch):
     _atlas(atlas, "43")
     _properties(properties, "42", "43")
     loaded: list[str] = []
-    original_load = module._load_tng_plane
+    original_load = module.load_tng_plane
 
     def counted_load(path, band_name):
         loaded.append(str(path))
         return original_load(path, band_name)
 
-    monkeypatch.setattr(module, "_load_tng_plane", counted_load)
+    monkeypatch.setattr(module, "load_tng_plane", counted_load)
     result = ensure_manifest(
         str(atlas),
         properties_path=str(properties),

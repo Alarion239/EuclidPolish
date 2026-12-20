@@ -26,8 +26,8 @@ from scipy.ndimage import gaussian_filter
 
 from euclid_polish.visualization.base import (
     BaseVisualizer,
-    _asinh_scale,
-    _asinh_scale_mad,
+    mad_asinh_scale,
+    network_asinh_scale,
 )
 from euclid_polish.visualization.presentation_style import (
     AXIS_LABEL_SIZE,
@@ -127,7 +127,7 @@ def draw_cutout(
     per-image MAD scale instead.
     """
     title = f"Cutout — Star {star_id:04d}" if star_id is not None else "Cutout"
-    _draw_single_electrons(data, output_path, title, asinh_scale=_asinh_scale_mad(data))
+    _draw_single_electrons(data, output_path, title, asinh_scale=mad_asinh_scale(data))
 
 
 def draw_psf(data: np.ndarray, output_path: str) -> None:
@@ -156,7 +156,7 @@ def draw_clean_dirty_pair(
     """
     # Use the same asinh scale the network trains in, so the viz is
     # directly comparable to the loss/PSNR metrics.
-    shared_scale = _asinh_scale(lr_data)  # = Config.STRETCH_SCALE_E
+    shared_scale = network_asinh_scale(lr_data)  # = Config.STRETCH_SCALE_E
     hr_display = _smooth_for_display(hr_data) if _is_sparse(hr_data) else hr_data
 
     vis = BaseVisualizer(rows=2, cols=3, figsize=(22, 12), vmin=vmin, vmax=vmax)

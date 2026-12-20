@@ -80,7 +80,7 @@ def _nearest_measured(z: np.ndarray, good: np.ndarray, y: int, x: int) -> np.nda
     return np.zeros(0)
 
 
-def _grow4(m: np.ndarray) -> np.ndarray:
+def grow4(m: np.ndarray) -> np.ndarray:
     """Grow a mask by its four neighbors."""
     g = m.copy()
     g[1:] |= m[:-1]
@@ -180,7 +180,7 @@ def single_band_artefacts(electrons: np.ndarray) -> np.ndarray:
     for b in (1, 2, 3):
         m = cores[b]
         for _ in range(ARTEFACT_GROW):
-            m = _grow4(m)
+            m = grow4(m)
         out[b] = m & good[b]
     return out
 

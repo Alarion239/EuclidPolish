@@ -17,7 +17,7 @@ import json
 import os
 import re
 
-from euclid_polish.provenance._util import _atomic_write_json
+from euclid_polish.provenance._util import atomic_write_json
 from euclid_polish.provenance.checkpoint import PROVENANCE_FILENAME
 from euclid_polish.provenance.ids import ProvId
 from euclid_polish.provenance.records import ProvRecord, record_from_dict
@@ -117,7 +117,7 @@ class ProvStore:
         directory = sidecar_dir or self.index_dir
         os.makedirs(directory, exist_ok=True)
         path = os.path.join(directory, f"{record.id}.{record.kind}.json")
-        _atomic_write_json(path, record.to_dict())
+        atomic_write_json(path, record.to_dict())
         self._index[str(record.id)] = path
         return path
 

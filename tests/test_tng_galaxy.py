@@ -24,7 +24,7 @@ from euclid_polish.tng import (
     TNGPropertyCatalog,
     TNGRadiusManifest,
 )
-from euclid_polish.tng._image import _load_tng_plane
+from euclid_polish.tng._image import load_tng_plane
 from euclid_polish.tng.renderer import (
     TNG_RADIUS_RENDERING,
     TNGRenderer,
@@ -91,7 +91,7 @@ def test_tng_plane_loader_rejects_invalid_units_grids_and_shape(tmp_path):
     with fits.open(wrong_unit, mode="update") as hdul:
         hdul[0].header["BUNIT"] = "Jy/sr"
     with pytest.raises(ValueError, match="BUNIT must be"):
-        _load_tng_plane(wrong_unit, "VIS")
+        load_tng_plane(wrong_unit, "VIS")
 
     angular_grid = tmp_path / "angular_grid.fits"
     write_tng_frame(angular_grid, np.ones((4, 4), dtype=np.float32))
@@ -99,19 +99,19 @@ def test_tng_plane_loader_rejects_invalid_units_grids_and_shape(tmp_path):
         hdul[0].header["CUNIT1"] = "arcsec"
         hdul[0].header["CUNIT2"] = "arcsec"
     with pytest.raises(ValueError, match="physical pixel scale"):
-        _load_tng_plane(angular_grid, "VIS")
+        load_tng_plane(angular_grid, "VIS")
 
     rectangular_grid = tmp_path / "rectangular_grid.fits"
     write_tng_frame(rectangular_grid, np.ones((4, 4), dtype=np.float32))
     with fits.open(rectangular_grid, mode="update") as hdul:
         hdul[0].header["CDELT2"] = 200.0
     with pytest.raises(ValueError, match="must be square"):
-        _load_tng_plane(rectangular_grid, "VIS")
+        load_tng_plane(rectangular_grid, "VIS")
 
     cube = tmp_path / "cube.fits"
     write_tng_frame(cube, np.ones((2, 4, 4), dtype=np.float32))
     with pytest.raises(ValueError, match="two-dimensional"):
-        _load_tng_plane(cube, "VIS")
+        load_tng_plane(cube, "VIS")
 
 
 def test_tng_galaxy_discovers_complete_inventory_and_resolves_paths(tmp_path):

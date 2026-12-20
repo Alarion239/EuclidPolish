@@ -25,14 +25,14 @@ from euclid_polish.tng._image import (
     SOFT_WINDOW_DECADES,
     SOFT_WINDOW_INNER_FRACTION,
     SOFT_WINDOW_RIM_MARGIN_PX,
-    _block_mean,
-    _centered_rotation_crop_slices,
-    _downsample_surface_brightness,
-    _radius_int_grid,
-    _soft_circular_window,
-    _soft_circular_window_array,
-    _stochastic_round_factor,
+    block_mean,
+    centered_rotation_crop_slices,
     compile_glow_kernels,
+    downsample_surface_brightness,
+    radius_int_grid,
+    soft_circular_window,
+    soft_circular_window_array,
+    stochastic_round_factor,
 )
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage
 from euclid_polish.tng.native_sources import ROTATION_CROP_PADDING, NativeSources
@@ -286,7 +286,7 @@ class TNGRenderer:
         continuous_rebin = min(
             float(TNG_MAX_REBIN_FACTOR), geometric_rebin * compactness
         )
-        rebin = _stochastic_round_factor(continuous_rebin, rng)
+        rebin = stochastic_round_factor(continuous_rebin, rng)
         rotation = self._draw_physical_rotation(rng, rebin)
 
         electron_image = self._surface_brightness_to_electrons(
@@ -343,16 +343,16 @@ class TNGRenderer:
         native = self.sources.load(view).image
         margin = SOFT_WINDOW_RIM_MARGIN_PX + rebin
         if not rotation.is_arbitrary:
-            return rotation.apply(_block_mean(_soft_circular_window(native, margin), rebin))
-        rows, columns = _centered_rotation_crop_slices(
+            return rotation.apply(block_mean(soft_circular_window(native, margin), rebin))
+        rows, columns = centered_rotation_crop_slices(
             native,
             rebin,
             band="VIS",
             enclosed_fraction=TNG_ROTATION_CROP_ENCLOSED_FRACTION,
             padding=ROTATION_CROP_PADDING,
         )
-        source = _soft_circular_window(native.cropped(rows, columns), margin)
-        return _block_mean(rotation.apply(source), rebin)
+        source = soft_circular_window(native.cropped(rows, columns), margin)
+        return block_mean(rotation.apply(source), rebin)
 
     def normalize_vis_2fwhm(
         self,
@@ -541,11 +541,11 @@ class TNGRenderer:
         # Its rim clears the cubic kernel and the 1/scale native pixels the
         # area shrink averages into each output pixel. Cropped and windowed in
         # one pass: the window's product is the new array.
-        source = native.image.adopting(_soft_circular_window_array(
+        source = native.image.adopting(soft_circular_window_array(
             native.image.data[rows, columns], SOFT_WINDOW_RIM_MARGIN_PX + 1.0 / scale
         ))
         source = rotation.apply(source)
-        surface_brightness = _downsample_surface_brightness(source, scale)
+        surface_brightness = downsample_surface_brightness(source, scale)
         support_clipped = False
         if self.max_output_side is not None and (
             surface_brightness.shape[0] > self.max_output_side
@@ -558,7 +558,7 @@ class TNGRenderer:
                 crop_rows, crop_columns
             )
             # The clip is a straight cut through light: end it softly too.
-            surface_brightness = _soft_circular_window(surface_brightness)
+            surface_brightness = soft_circular_window(surface_brightness)
             support_clipped = True
         geometry = NominalRadiusGeometry(
             target_re_arcsec=target,
@@ -662,7 +662,7 @@ class TNGRenderer:
                 trace=rendered.trace,
             )
         total = data.sum(axis=2, dtype=np.float64)
-        radii = _radius_int_grid(total.shape)
+        radii = radius_int_grid(total.shape)
         profile = np.bincount(radii.ravel(), weights=total.ravel())
         cumulative = np.cumsum(profile)
         # The stamp keeps r(99.5%) + 4 px untouched, inside a soft circular
@@ -681,6 +681,6 @@ class TNGRenderer:
         )
         image = replace(
             rendered.image,
-            data=_soft_circular_window_array(data[row0:row1, col0:col1, :]),
+            data=soft_circular_window_array(data[row0:row1, col0:col1, :]),
         )
         return RenderedTNG(image=image, trace=rendered.trace)

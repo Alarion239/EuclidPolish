@@ -26,10 +26,10 @@ from euclid_polish.image import Image, Role
 from euclid_polish.photometry import electrons_to_ab_mag
 from euclid_polish.tng._checks import four_floats, positive_finite
 from euclid_polish.tng._image import (
-    _rotate_surface_brightness,
     finish_view_read,
     load_star_mask,
     load_view_frames,
+    rotate_surface_brightness,
     star_light_with_glow,
 )
 from euclid_polish.tng._paths import TNG_FITS_BANDS, dust_free_twin, resolve_fits_path
@@ -213,7 +213,7 @@ class TNGRotation:
         if self.angle_deg is not None:
             # TNG augmentation uses its validated cubic surface-brightness
             # rotation rather than a generic image interpolation policy.
-            return _rotate_surface_brightness(image, self.angle_deg)
+            return rotate_surface_brightness(image, self.angle_deg)
         return image.rotated_quarter(self.quarter_turns)
 
     def record_fields(self) -> dict[str, Any]:

@@ -7,7 +7,7 @@ import os
 from typing import Any
 
 
-def _atomic_write_json(path: str, obj: Any) -> None:
+def atomic_write_json(path: str, obj: Any) -> None:
     """Atomic JSON write (tmp + os.replace) — the provenance-store idiom."""
     tmp = path + ".tmp"
     with open(tmp, "w") as fp:

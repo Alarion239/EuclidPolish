@@ -11,8 +11,8 @@ import numpy as np
 from euclid_polish.tng._checks import four_floats
 from euclid_polish.tng._image import (
     ViewRead,
-    _centered_rotation_crop_slices,
-    _radius_int_grid,
+    centered_rotation_crop_slices,
+    radius_int_grid,
     start_view_read,
 )
 from euclid_polish.tng._lru import LRUByteCache
@@ -104,7 +104,7 @@ class NativeSources:
             return cached
         source = self.load(view)
         vis = np.asarray(source.image.plane("VIS"), dtype=np.float64)
-        radii = _radius_int_grid(vis.shape)
+        radii = radius_int_grid(vis.shape)
         flux = np.bincount(radii.ravel(), weights=vis.ravel())
         count = np.bincount(radii.ravel()).astype(np.float64)
         photometry = NativePhotometry(
@@ -120,7 +120,7 @@ class NativeSources:
         """The centered square with 99.9% of the VIS light, which the observed-radius render rotates."""
         crop = self._rotation_crops.get(source.key)
         if crop is None:
-            crop = _centered_rotation_crop_slices(
+            crop = centered_rotation_crop_slices(
                 source.image, 1, band="VIS", enclosed_fraction=0.999, padding=ROTATION_CROP_PADDING
             )
             self._rotation_crops[source.key] = crop

@@ -131,7 +131,7 @@ def fetch_properties(subhalo_id: str, key: str, *, timeout: int = 30
 # Cache (per-galaxy CSV)
 # ---------------------------------------------------------------------------
 
-def _read_cache(path: str) -> dict[str, dict[str, float]]:
+def read_cache(path: str) -> dict[str, dict[str, float]]:
     if not os.path.isfile(path):
         return {}
     rows: dict[str, dict[str, float]] = {}
@@ -152,6 +152,11 @@ def _is_failed_row(props: dict[str, float]) -> bool:
     """
     vals = [props.get(k, float("nan")) for k in _CSV_FIELDS if k != "id"]
     return not any(np.isfinite(v) for v in vals)
+
+
+def _known(rows: dict[str, dict[str, float]], ids: list[str]) -> dict[str, dict[str, float]]:
+    """The rows of the ``ids`` that hold at least one property."""
+    return {g: rows[g] for g in ids if g in rows and not _is_failed_row(rows[g])}
 
 
 def _write_cache(path: str, rows: dict[str, dict[str, float]]) -> None:
@@ -181,11 +186,12 @@ def gather_properties(work_dir: str, ids: list[str], key: str, *,
     Raises
     ------
     RuntimeError
-        If every request fails, as with a wrong token.
+        If requests fail and none of the ``ids`` has known properties, as with a wrong token.
     """
     cache_path = os.path.join(work_dir, PROPERTIES_CSV)
-    cache = _read_cache(cache_path)
-    missing = [g for g in ids if g not in cache or _is_failed_row(cache[g])]
+    cache = read_cache(cache_path)
+    known = _known(cache, ids)
+    missing = [g for g in ids if g not in known]
     if key and missing:
         if reporter is not None:
             reporter.set_stage(f"querying TNG API ({len(missing)} galaxies)")
@@ -202,9 +208,10 @@ def gather_properties(work_dir: str, ids: list[str], key: str, *,
                 done += 1
                 if reporter is not None:
                     reporter.set_step(done, len(missing), f"TNG{gid}")
-        if len(failures) == len(missing):
-            raise RuntimeError(f"the TNG API answered none of {len(missing)} requests; check the API token "
-                               f"and the network. First error: {failures[0]}")
+        if failures and not _known(cache, ids):
+            raise RuntimeError(f"no properties of {len(ids)} TNG galaxies: {len(failures)} of {len(missing)} "
+                               "requests to the TNG API failed. Check the API token and the network. "
+                               f"First error: {failures[0]}")
         _write_cache(cache_path, cache)
         if failures:
             message = (f"{len(failures)} of {len(missing)} requests to the TNG API failed; run this again to "
@@ -212,7 +219,7 @@ def gather_properties(work_dir: str, ids: list[str], key: str, *,
             _LOGGER.warning(message)
             if reporter is not None:
                 reporter.set_stage(message)
-    known = {g: cache[g] for g in ids if g in cache and not _is_failed_row(cache[g])}
+    known = _known(cache, ids)
     _LOGGER.info("properties: %d galaxies, %d resolved", len(ids), len(known))
     return known
 
@@ -221,7 +228,7 @@ def gather_properties(work_dir: str, ids: list[str], key: str, *,
 # Plotting
 # ---------------------------------------------------------------------------
 
-def _fig_to_png(fig: Figure) -> bytes:
+def fig_to_png(fig: Figure) -> bytes:
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=120, bbox_inches="tight")
     return buf.getvalue()
@@ -232,7 +239,7 @@ def placeholder_png(message: str) -> bytes:
     ax = fig.subplots()
     ax.text(0.5, 0.5, message, ha="center", va="center", fontsize=13, wrap=True)
     ax.axis("off")
-    return _fig_to_png(fig)
+    return fig_to_png(fig)
 
 
 def sfr_population(props: dict[str, dict[str, float]]):
@@ -326,7 +333,7 @@ def plot_histograms(props: dict[str, dict[str, float]]) -> bytes:
         ax.grid(alpha=0.25)
     fig.suptitle(f"TNG50-1 downloaded galaxies — n={len(props)}", fontsize=13)
     fig.tight_layout(rect=(0, 0, 1, 0.97))
-    return _fig_to_png(fig)
+    return fig_to_png(fig)
 
 
 def render_histograms_for_ids(work_dir: str, ids: list[str], key: str, *,

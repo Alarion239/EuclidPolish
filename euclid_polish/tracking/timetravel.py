@@ -44,7 +44,7 @@ from typing import Any
 from euclid_polish.config import Config
 from euclid_polish.io.tolerant import read_json
 
-from ._utils import _now_iso, _write_json
+from ._utils import now_iso, write_json
 
 _PROJECT_ROOT = os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -247,7 +247,7 @@ def prepare_local_sandbox(
         "ckpt_dir":       ckpt_dir,
         "home":           home,
         "server_log":     os.path.join(root, "server.log"),
-        "created_at":     _now_iso(),
+        "created_at":     now_iso(),
         "source":         source or {},
         "linked_inputs":  linked,
         "seeded_files":   seeded,
@@ -257,7 +257,7 @@ def prepare_local_sandbox(
         "url":            None,
         "reused":         False,
     }
-    _write_json(meta_path, meta)
+    write_json(meta_path, meta)
     return meta
 
 
@@ -269,7 +269,7 @@ def write_home_fasrc_config(short: str, cfg_dict: dict[str, Any]) -> str:
     """
     home = os.path.join(sandbox_dir(short), "home")
     path = os.path.join(home, ".euclid_polish", "fasrc.json")
-    _write_json(path, cfg_dict)
+    write_json(path, cfg_dict)
     with contextlib.suppress(OSError):
         os.chmod(path, 0o600)
     return path
@@ -281,7 +281,7 @@ def set_sandbox_remote(short: str, remote: dict[str, Any] | None) -> None:
     if meta is None:
         return
     meta["remote"] = remote
-    _write_json(os.path.join(meta["root"], "sandbox.json"), meta)
+    write_json(os.path.join(meta["root"], "sandbox.json"), meta)
 
 
 def _source_payload(source: Any) -> tuple[dict[str, Any], str]:
@@ -384,7 +384,7 @@ def spawn_server(short: str, *, port: int | None = None,
             time.sleep(0.2)
 
         meta.update({"port": port, "pid": proc.pid, "url": url})
-        _write_json(os.path.join(meta["root"], "sandbox.json"), meta)
+        write_json(os.path.join(meta["root"], "sandbox.json"), meta)
     except BaseException:
         # Ctrl-C during the boot wait, or the pid record failed to write:
         # its own session shields the server from the terminal's SIGINT and
@@ -462,7 +462,7 @@ def stop_server(short: str) -> dict[str, Any]:
     meta["pid"] = None
     meta["url"] = None
     meta["port"] = None
-    _write_json(os.path.join(meta["root"], "sandbox.json"), meta)
+    write_json(os.path.join(meta["root"], "sandbox.json"), meta)
     return {"ok": True}
 
 

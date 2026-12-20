@@ -25,16 +25,16 @@ from euclid_polish.config import Config
 from euclid_polish.io.checksums import file_sha256, json_sha256
 from euclid_polish.io.tolerant import read_json
 from euclid_polish.tng._image import (
-    _load_tng_plane,
-    _measure_halflight_radius_px,
     load_star_mask,
+    load_tng_plane,
+    measure_halflight_radius_px,
     star_light_with_glow,
 )
 from euclid_polish.tng.atlas import (
     TNGGalaxy,
-    _galaxy_frame_names,
-    _regular_file_names,
-    _scan_complete_galaxies,
+    galaxy_frame_names,
+    regular_file_names,
+    scan_complete_galaxies,
 )
 from euclid_polish.tng.catalog import TNGPropertyCatalog
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage
@@ -245,8 +245,8 @@ def _regular_file_identity(path: Path) -> dict[str, int | str] | None:
 
 def _galaxy_inventory(galaxy: TNGGalaxy) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
-    names = _regular_file_names(galaxy.directory)
-    for name in _galaxy_frame_names(galaxy, names):
+    names = regular_file_names(galaxy.directory)
+    for name in galaxy_frame_names(galaxy, names):
         path = galaxy.directory / name
         identity = _regular_file_identity(path)
         entries.append(identity if identity is not None else
@@ -329,7 +329,7 @@ def _rendered_vis_frame(galaxy: TNGGalaxy, orientation: int) -> TNGSurfaceBright
     With the star mask, light scattered by dust outside the stars does not count: the SKIRT box would inflate
     the half-light radius by up to 1.7x.
     """
-    frame = _load_tng_plane(galaxy.fits_path(orientation, "VIS"), "VIS")
+    frame = load_tng_plane(galaxy.fits_path(orientation, "VIS"), "VIS")
     if not Config.Tng.STAR_MASK:
         return frame
     mask = load_star_mask(
@@ -362,7 +362,7 @@ def _measure_orientation(
         if view.has_mass and saved is not None and saved.get("vis_file") == identity:
             return _Measurement({**saved, "vis_path": os.path.abspath(vis_path)}, reused=True)
         frame = _rendered_vis_frame(view.galaxy, view.number)
-        radius_px = float(_measure_halflight_radius_px(frame, band="VIS"))
+        radius_px = float(measure_halflight_radius_px(frame, band="VIS"))
         if not view.has_mass:
             raise ValueError("missing finite positive mass_stars property")
         if not np.isfinite(radius_px) or radius_px <= 0.0:
@@ -391,7 +391,7 @@ def build_manifest(
     A report is written atomically when ``output_path`` is supplied, including
     invalid entries, so the UI can show exactly why a job is not submit-ready.
     """
-    galaxies = _scan_complete_galaxies(Path(tng_dir))
+    galaxies = scan_complete_galaxies(Path(tng_dir))
     properties_path = properties_path or os.path.join(
         Config.DATA_DIR, "_tng_infographics", "tng_properties.csv"
     )
@@ -555,7 +555,7 @@ def validate_manifest(
 ) -> dict[str, Any]:
     """Cheap submit-time validation against file inventory and manifest rows.
 
-    ``galaxies`` is a caller's scan of ``tng_dir`` (``_scan_complete_galaxies``)
+    ``galaxies`` is a caller's scan of ``tng_dir`` (``scan_complete_galaxies``)
     to validate against instead of scanning again."""
     properties_path = properties_path or os.path.join(
         Config.DATA_DIR, "_tng_infographics", "tng_properties.csv"
@@ -566,7 +566,7 @@ def validate_manifest(
         return {"valid": False, "reason": f"missing radius manifest: {path}",
                 "path": path}
     if galaxies is None:
-        galaxies = _scan_complete_galaxies(Path(tng_dir))
+        galaxies = scan_complete_galaxies(Path(tng_dir))
     inventory = _inventory(galaxies)
     current_fp = json_sha256({
         "algorithm_version": algorithm_version(),
