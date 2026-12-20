@@ -108,4 +108,4 @@ def start_pull() -> tuple[Job, bool]:
         return {"last_rc": last.last_rc, "remote_dir": last.remote_dir,
                 "local_dir": last.local_dir, "last_run_at": last.last_run_at}
 
-    return JOB_REGISTRY.spawn_exclusive("FASRC: pull ensemble checkpoints", run, kind=_JOB_KIND)
+    return JOB_REGISTRY.spawn_exclusive("FASRC: pull network checkpoints", run, kind=_JOB_KIND)

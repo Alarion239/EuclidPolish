@@ -69,7 +69,7 @@ export function plainLabel(label: string): string {
 
 /** A label in sentence case: an all-lowercase phrase gets a capital
  *  ("test stamps" → "Test stamps"); names with capitals
- *  ("stdSR", "SR 169·psnr") are kept as they are (in plain words, plainLabel). */
+ *  ("residual (SR − HR)", "SR 169·psnr") are kept as they are (in plain words, plainLabel). */
 export function sentenceLabel(label: string): string {
   const s = plainLabel(label);
   return /^[a-z][a-z0-9 -]*$/.test(s) ? s[0].toUpperCase() + s.slice(1) : s;

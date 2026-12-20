@@ -51,7 +51,7 @@ class FasrcConfig:
     def resolved_tng_store_dir(self) -> str:
         return self.tng_store_dir or f"{self.repo_path.rstrip('/')}/data/tng_skirt_store"
 
-    # ── Local mirror for pulled ensemble checkpoints ───────────────────────
+    # ── Local mirror for pulled network checkpoints ────────────────────────
     local_ckpt_mirror:  str = ""         # blank → default_ensemble_dir()
 
     # No sbatch defaults and no science knobs here: each FASRC step declares

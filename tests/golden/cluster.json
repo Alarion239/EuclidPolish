@@ -7198,7 +7198,7 @@
      "ok": true
     },
     "job": {
-     "label": "FASRC: pull ensemble checkpoints",
+     "label": "FASRC: pull network checkpoints",
      "kind": "fasrc-mirror",
      "status": "done",
      "error": null,

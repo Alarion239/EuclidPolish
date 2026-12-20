@@ -608,7 +608,7 @@ Later, with no SPA (source or bundle) reference: the matplotlib PNGs
 `/api/jwst-euclid/field.json` and `/api/jwst-euclid/scan-coverage`
 (`tests/test_legacy_removed.py` pins them).
 
-### Files workspace (`routes/files.py`, `helpers/{paths,fits_inspect,fits_render}.py`)
+### Files workspace (`routes/files.py`, `helpers/paths.py`, `helpers/fits_inspect/`, `helpers/fits_render.py`)
 
 - **Roots** (`paths.inspect_roots()`, computed per request): evaluation
   results, Euclid inference, JWST × Euclid, Euclid sky, star cutouts, band
@@ -728,7 +728,7 @@ progress comes from its `.events` stream, `/api/fasrc/jobs/<jobid>/status`).
 | GET | `/api/fasrc/git-status` | fasrc | The FASRC checkout after a `git fetch`: `{repo, branch, ahead, behind (vs its upstream), head (full hash), local_head (this laptop's HEAD), relation {relation: same\|remote_behind\|remote_ahead\|diverged\|unknown, ahead, behind} (FASRC HEAD vs local HEAD; unknown when the local repo lacks that commit), dirty, dirty_files (≤ 50 porcelain lines), last{hash,subject,relative}}`. |
 | GET | `/api/fasrc/jobs/<jobid>/status` |  | Structured status from one job's `.events` stream; an empty status offline (never gated). |
 | GET | `/api/fasrc/mirror/status` |  | The last checkpoint pull `{last_run_at, last_rc, last_error, last_stdout, remote_dir, local_dir, job_id}` (`job_id` of a pull running now, else null). Manual only: there is no periodic mirror. Local. |
-| POST | `/api/fasrc/mirror/trigger` | fasrc | Pull the remote ensemble checkpoints into the local mirror as a local job (`kind="fasrc-mirror"`): `{ok, job_id}` (a running pull's id with `already_running`). `rsync --delete-after` removes local files the FASRC copy lacks, so `confirm=1` is required (else 400 `code:"confirm_required"`). Universal models the job log created on FASRC (forks of universal models included) that are neither active, registered universal, archived nor read by a local gate or cube manifest are excluded (`--exclude`), so the registry bootstrap never makes them ensemble members. |
+| POST | `/api/fasrc/mirror/trigger` | fasrc | Pull the remote network checkpoints into the local mirror as a local job (`kind="fasrc-mirror"`): `{ok, job_id}` (a running pull's id with `already_running`). `rsync --delete-after` removes local files the FASRC copy lacks, so `confirm=1` is required (else 400 `code:"confirm_required"`). Universal models the job log created on FASRC (forks of universal models included) that are neither active, registered universal, archived nor read by a local gate or cube manifest are excluded (`--exclude`), so the registry bootstrap never makes them ensemble members. |
 | GET | `/api/fasrc/queue` | fasrc | The user's live `squeue` rows. |
 | POST | `/api/fasrc/queue/clear` |  | Clear the local submission queue. |
 | POST | `/api/fasrc/queue/remove` |  | Remove one queued submission (`id`): `{ok, queue}`. |

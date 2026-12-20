@@ -11,12 +11,11 @@ describe("shortTierLabel", () => {
     expect(shortTierLabel("SR 169·psnr")).toBe("SR 169");
     expect(shortTierLabel("RBF · minibatched convex all-asinh RBF")).toBe("RBF");
     expect(shortTierLabel("Mean of members")).toBe("Mean of members");
-    expect(shortTierLabel("stdSR")).toBe("stdSR");
   });
   it("capitalises an all-lowercase label", () => {
     expect(shortTierLabel("test stamps")).toBe("Test stamps");
     expect(sentenceLabel("test stamps")).toBe("Test stamps");
-    expect(sentenceLabel("stdSR")).toBe("stdSR");
+    expect(sentenceLabel("residual (SR − HR)")).toBe("residual (SR − HR)");
     expect(sentenceLabel("SR 169·psnr")).toBe("SR 169·psnr");
   });
   it("keeps the readout's tier names short (the first word of a long one)", () => {
@@ -41,7 +40,7 @@ describe("shortTierLabel", () => {
     expect(sentenceLabel("NEXUS F200W · native")).toBe("NEXUS F200W (native)");
     expect(sentenceLabel("JWST · native")).toBe("JWST (native)");
     expect(shortTierLabel("JWST · native")).toBe("JWST");
-    expect(plainLabel("stdSR (STARFULL members)")).toBe("stdSR (starfull members)");
+    expect(plainLabel("SR (STARFULL members)")).toBe("SR (starfull members)");
   });
 });
 
