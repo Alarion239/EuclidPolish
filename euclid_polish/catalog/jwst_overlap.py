@@ -14,7 +14,7 @@ import json
 import logging
 import math
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -154,8 +154,8 @@ def cache_key(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
 
 
-def table_rows(table: Iterable[Any] | None) -> list[dict[str, Any]]:
-    """Convert an Astropy table to ordinary dictionaries."""
+def table_rows(table: Any) -> list[dict[str, Any]]:
+    """Convert the Astropy table of an archive response to ordinary dictionaries."""
     if table is None:
         raise ValueError("The archive returned no table")
     names = list(getattr(table, "colnames", []))
