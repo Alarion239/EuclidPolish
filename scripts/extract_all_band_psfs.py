@@ -33,19 +33,18 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import csv
+import contextlib
 import glob
 import json
-import math
 import os
 import sys
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import dataclass
 
-# Cap per-process BLAS threads BEFORE numpy/scipy import. We run the ePSF
-# builds in a process pool (``--max-procs`` workers, one (band, cluster) build
-# each); without this each worker would spawn one BLAS thread per core,
-# oversubscribing the CPUs the job allocates.
-# ``setdefault`` honours an explicit override from the environment.
+# One BLAS thread per process, set before numpy is imported: the ePSFs are built in a process pool, and one
+# thread per core in every worker would oversubscribe the CPUs of the job. An explicit value from the
+# environment is kept.
 os.environ.setdefault("OMP_NUM_THREADS",      "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 os.environ.setdefault("MKL_NUM_THREADS",      "1")
@@ -54,10 +53,7 @@ _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-import contextlib
-
 import numpy as np
-from sklearn.cluster import KMeans
 
 from euclid_polish.config import BandConfig, Config
 from euclid_polish.observability.reporter import Reporter
@@ -67,119 +63,84 @@ from euclid_polish.psf.psf_extractor import (
     PSFExtractor,
     odd_output_size,
 )
+from euclid_polish.psf.star_clusters import cluster_star_indices, load_star_positions
 
 
-def _cutout_dir_for_band(band: BandConfig) -> str:
-    """Return the current per-band cutout directory."""
-    return Config.cutout_dir_for_band(
-        band.name,
-        root=os.path.join(Config.DEFAULT_OUTPUT_DIR, "cutouts"),
-    )
+@dataclass(frozen=True)
+class BandStars:
+    """The usable stars of one band: extraction settings and the cutout file of each star id."""
+
+    cfg: PSFExtractionConfig
+    scale: float
+    filename: str
+    accepted: dict[int, str]
 
 
-def _load_star_positions(stars_csv: str) -> dict[int, tuple[float, float]]:
-    """Map star ``id → (ra, dec)`` from the catalog CSV.
+@dataclass(frozen=True)
+class StarClusters:
+    """The stars of each PSF, the same in every band."""
 
-    Used to spatially cluster the stars accepted in every band before
-    extraction. Returns an empty dict if the file is missing — callers then
-    fall back to a single ePSF per band from all common stars (the old
-    behaviour).
-    """
-    if not os.path.isfile(stars_csv):
-        return {}
-    positions: dict[int, tuple[float, float]] = {}
-    with open(stars_csv) as fh:
-        for row in csv.DictReader(fh):
+    members: list[list[int]]
+    centroids: list[tuple[float, float]] | None
+    """Mean (ra, dec) of each cluster, or None when a cluster has no star with a known position."""
+
+    @property
+    def star_counts(self) -> list[int]:
+        return [len(stars) for stars in self.members]
+
+
+class EpsfCache:
+    """Built ePSFs on disk, one file per (band, cluster), so that a job stopped by its time limit resumes."""
+
+    def __init__(self, directory: str):
+        self.directory = directory
+        self._signature_path = os.path.join(directory, "signature.json")
+
+    def path(self, band: str, cluster: int) -> str:
+        return os.path.join(self.directory, f"{band}_PSF{cluster:03d}.fits")
+
+    def has(self, band: str, cluster: int) -> bool:
+        return os.path.isfile(self.path(band, cluster))
+
+    def save(self, band: str, cluster: int, psf: PSF) -> None:
+        psf.save(self.directory, os.path.basename(self.path(band, cluster)))
+
+    def _files(self) -> list[str]:
+        return glob.glob(os.path.join(self.directory, "*_PSF*.fits"))
+
+    def _remove_files(self) -> None:
+        for path in self._files():
+            with contextlib.suppress(OSError):
+                os.remove(path)
+
+    def prepare(self, signature: dict) -> None:
+        """Keep the cached ePSFs if they were built from the same inputs, else remove them.
+
+        ``signature`` holds the cluster members and the extraction settings.
+        """
+        os.makedirs(self.directory, exist_ok=True)
+        old = None
+        if os.path.isfile(self._signature_path):
             try:
-                positions[int(row["id"])] = (float(row["ra"]), float(row["dec"]))
-            except (KeyError, ValueError, TypeError):
-                continue
-    return positions
+                with open(self._signature_path) as f:
+                    old = json.load(f)
+            except (OSError, json.JSONDecodeError):
+                old = None
+        if old != signature:
+            self._remove_files()
+            with open(self._signature_path, "w") as f:
+                json.dump(signature, f, indent=2, sort_keys=True)
+            if old is not None:
+                print("  cache: inputs changed → cleared stale ePSF cache")
+        elif n := len(self._files()):
+            print(f"  cache: resuming — {n} ePSF(s) already built")
 
-
-def _merge_small_clusters(
-    clusters: list[list[int]],
-    coord_by_idx: dict[int, np.ndarray],
-    min_stars: int,
-) -> list[list[int]]:
-    """Merge any cluster smaller than ``min_stars`` into its nearest
-    neighbour (by centroid) until every cluster meets the floor or only one
-    remains. Guarantees ≥ ``min_stars`` per cluster whenever the total
-    allows it (a single field with < min_stars stars stays as one cluster)."""
-    clusters = [list(c) for c in clusters]
-
-    def centroid(c: list[int]) -> np.ndarray:
-        return np.mean([coord_by_idx[i] for i in c], axis=0)
-
-    while len(clusters) > 1:
-        sizes = [len(c) for c in clusters]
-        s = int(np.argmin(sizes))
-        if sizes[s] >= min_stars:
-            break
-        cs = centroid(clusters[s])
-        nearest, best = None, None
-        for j, c in enumerate(clusters):
-            if j == s:
-                continue
-            d = float(np.sum((centroid(c) - cs) ** 2))
-            if best is None or d < best:
-                best, nearest = d, j
-        clusters[nearest].extend(clusters[s])
-        del clusters[s]
-    return clusters
-
-
-def cluster_star_indices(
-    ids: list[int],
-    positions: dict[int, tuple[float, float]],
-    stars_per_psf: int,
-    *,
-    min_stars: int = Config.PSF_MIN_STARS_PER_CLUSTER,
-) -> list[list[int]]:
-    """Group the ``ids`` into spatially-coherent clusters of ~``stars_per_psf``.
-
-    K = max(1, round(n / stars_per_psf)) clusters via K-Means++ on the sky
-    positions (RA scaled by cos(dec₀) so Euclidean distance ≈ angular
-    separation), then any cluster smaller than ``min_stars`` is merged into
-    its nearest neighbour — so the average is ~``stars_per_psf`` but no ePSF
-    is ever built from fewer than ``min_stars`` stars (noisy under-sampled
-    PSFs). Returns a list of clusters, each a list of positions *into*
-    ``ids`` (so callers can index their parallel star list).
-
-    Stars without a catalog position are dropped. With < ``stars_per_psf``
-    positioned stars, or no positions at all, returns a single cluster of
-    every index (one ePSF, the old behaviour).
-    """
-    pts = []
-    keep = []
-    for i, sid in enumerate(ids):
-        pos = positions.get(sid)
-        if pos is not None:
-            keep.append(i)
-            pts.append(pos)
-    if len(keep) < max(1, int(stars_per_psf)):
-        # Too few positioned stars to split — one ePSF from everything.
-        return [list(range(len(ids)))]
-
-    arr = np.asarray(pts, dtype=np.float64)
-    dec0 = float(np.mean(arr[:, 1]))
-    scaled = np.column_stack([
-        arr[:, 0] * math.cos(math.radians(dec0)),
-        arr[:, 1],
-    ])
-    k = max(1, round(len(keep) / float(stars_per_psf)))
-    if k == 1:
-        return [list(keep)]
-    labels = KMeans(
-        n_clusters=k, init="k-means++", n_init=10, random_state=0,
-    ).fit_predict(scaled)
-    clusters: list[list[int]] = [[] for _ in range(k)]
-    for local_i, lab in enumerate(labels):
-        clusters[int(lab)].append(keep[local_i])
-    clusters = [c for c in clusters if c]
-    # Enforce the per-cluster floor (merge under-sized clusters).
-    coord_by_idx = {keep[j]: scaled[j] for j in range(len(keep))}
-    return _merge_small_clusters(clusters, coord_by_idx, int(min_stars))
+    def clear(self) -> None:
+        self._remove_files()
+        with contextlib.suppress(OSError):
+            os.remove(self._signature_path)
+        with contextlib.suppress(OSError):
+            os.rmdir(self.directory)
 
 
 def parse_args() -> argparse.Namespace:
@@ -248,59 +209,30 @@ def parse_args() -> argparse.Namespace:
     return ap.parse_args()
 
 
-def _prepare_cache(cache_dir: str, signature: dict, reporter: Reporter) -> None:
-    """Make the cache dir ready and invalidate it if the inputs changed.
+def _cutout_dir_for_band(band: BandConfig) -> str:
+    return Config.cutout_dir_for_band(
+        band.name, root=os.path.join(Config.DEFAULT_OUTPUT_DIR, "cutouts"))
 
-    The cache is keyed implicitly on ``signature`` (cluster membership +
-    extraction params). If a stored signature differs (params changed, more
-    cutouts downloaded, different clustering), any stale ``*_PSF*.fits`` are
-    cleared so we never reuse a kernel that no longer corresponds to its
-    (band, cluster) slot. A matching signature → resume from what's there.
-    """
-    os.makedirs(cache_dir, exist_ok=True)
-    sig_path = os.path.join(cache_dir, "signature.json")
-    old = None
-    if os.path.isfile(sig_path):
-        try:
-            with open(sig_path) as f:
-                old = json.load(f)
-        except (OSError, json.JSONDecodeError):
-            old = None
-    if old != signature:
-        for f in glob.glob(os.path.join(cache_dir, "*_PSF*.fits")):
-            with contextlib.suppress(OSError):
-                os.remove(f)
-        with open(sig_path, "w") as f:
-            json.dump(signature, f, indent=2, sort_keys=True)
-        if old is not None:
-            print("  cache: inputs changed → cleared stale ePSF cache")
-    else:
-        n = len(glob.glob(os.path.join(cache_dir, "*_PSF*.fits")))
-        if n:
-            print(f"  cache: resuming — {n} ePSF(s) already built")
+
+def _native_cutout_size(band: BandConfig, args: argparse.Namespace) -> int:
+    """Side of the band's cutouts in native pixels."""
+    if args.vis_pixels is not None:
+        return band.cutout_size_for_arcsec(args.vis_pixels * Config.BAND_VIS.pixel_scale_lr_arcsec)
+    if args.cutout_size is not None:
+        return args.cutout_size
+    return Config.DEFAULT_CUTOUT_SIZE
 
 
 def load_accepted_band(
     band: BandConfig, args: argparse.Namespace, reporter: Reporter,
-) -> dict | None:
-    """Load one band's cutouts and reject saturated/edge stars.
+) -> BandStars | None:
+    """Check one band's cutouts and drop saturated and edge stars.
 
-    Returns ``{cfg, scale, filename, accepted}`` where ``accepted`` is
-    ``{star_id: filepath}`` for every star that passes the checks, or ``None``
-    to skip the band (no cutouts / no usable stars). Each image is released
-    immediately after validation; no star stamps are retained here. No
-    clustering here — the clustering is done ONCE on the stars common to all
-    bands, so cluster numbering is shared (see :func:`main`)."""
+    Only the paths of the accepted stars are kept; each image is released after its check. ``None`` skips
+    the band: it has no cutouts or no usable star.
+    """
     cutout_dir = _cutout_dir_for_band(band)
-
-    if args.vis_pixels is not None:
-        arcsec = args.vis_pixels * Config.BAND_VIS.pixel_scale_lr_arcsec
-        cutout_size = band.cutout_size_for_arcsec(arcsec)
-    elif args.cutout_size is not None:
-        cutout_size = args.cutout_size
-    else:
-        cutout_size = Config.DEFAULT_CUTOUT_SIZE
-
+    cutout_size = _native_cutout_size(band, args)
     print(f"=== {band.name} ===")
     print(f"  cutouts:     {cutout_dir}")
     print(f"  cutout-size: {cutout_size} px (native)")
@@ -310,12 +242,10 @@ def load_accepted_band(
               f"Run the cutout downloader for band={band.name} first.")
         return None
 
-    # ``psf_size`` is the *native* centred crop EPSFBuilder receives from each
-    # star (the natural EPSF grid is ``psf_size × ovs + 1``).
+    # The centered crop that EPSFBuilder receives from each star: the largest odd side inside the cutout.
     psf_size = cutout_size - 1 if cutout_size % 2 == 0 else cutout_size - 2
-    # tqdm only when interactive; under SLURM (events path set) the Reporter
-    # drives the UI bar, so per-iteration tqdm would just flood the .err log.
     cfg = PSFExtractionConfig(
+        # In a job the Reporter drives the progress bar, and tqdm would only fill the error log.
         progress_bar=(reporter.events_path is None),
         psf_size=psf_size,
         output_size=args.output_size,
@@ -337,49 +267,11 @@ def load_accepted_band(
         print("  ⚠️  no usable stars after saturation/edge rejection — skipping.")
         return None
     print(f"  accepted {len(accepted)} good stars")
-    return {
-        "cfg":      cfg,
-        "scale":    band.epsf_pixel_scale_arcsec,
-        "filename": band.psf_fits_filename,
-        # File references only. Star pixels are reloaded later, for one PSF
-        # cluster at a time, and released as soon as that PSF is built.
-        "accepted": dict(accepted),
-    }
+    return BandStars(cfg, band.epsf_pixel_scale_arcsec, band.psf_fits_filename, dict(accepted))
 
 
-def _build_cluster_psf(payload):
-    """Worker: load and build ONE cluster's ePSF.
-
-    Top-level + picklable. ``payload`` is
-    ``(cfg, epsf_pixel_scale, cutout_files)``. Only this PSF's files are
-    loaded, and its extracted stars are released before the worker returns.
-    Returns a :class:`PSF` (picklable). EPSFBuilder runs
-    single-threaded (BLAS capped at the module top), so N workers use N cores.
-    """
-    cfg, scale, cutout_files = payload
-    extractor = PSFExtractor(cfg)
-    stars = extractor.extract_psf_stars_from_files(cutout_files)
-    epsf, fitted_stars = extractor.build_epsf_from_stars(stars)
-    psf = extractor.psf_from_epsf(epsf, scale)
-    del fitted_stars, epsf, stars
-    return psf
-
-
-def main() -> int:
-    args = parse_args()
-    reporter = Reporter.from_env()
-    if args.cutout_size is not None and args.vis_pixels is not None:
-        print("✗ Pass either --cutout-size or --vis-pixels, not both.")
-        return 1
-    if args.output_size is not None and args.output_size <= 0:
-        print(f"✗ --output-size must be positive, got {args.output_size}.")
-        return 1
-    requested = [name.strip() for name in args.bands.split(",") if name.strip()]
-    bands = [Config.get_band(name) for name in requested]
-    n_workers = max(1, int(args.max_procs))
-    # The ePSF side actually built: an even --output-size is bumped down to odd.
+def _print_settings(args: argparse.Namespace, bands: list[BandConfig], n_workers: int) -> None:
     out_side = odd_output_size(args.output_size)
-
     print(f"Extracting ePSF for bands: {[b.name for b in bands]}")
     print(f"  num-stars    = {args.num_stars if args.num_stars else 'all'} (cap)")
     print(f"  stars-per-psf= {args.stars_per_psf}  (→ K=round(n_good/N) PSFs/band)")
@@ -395,237 +287,240 @@ def main() -> int:
     print(f"  psf-dir      = {args.psf_dir}")
     print(f"  workers      = {n_workers} parallel ePSF builds\n")
 
-    # Phase 1 — validate each band one star at a time. Only IDs and paths
-    # survive this phase; image arrays are released after each check.
-    reporter.set_stage("validating stars one at a time")
-    band_data: dict[str, dict] = {}
-    for bi, band in enumerate(bands, start=1):
-        d = load_accepted_band(band, args, reporter)
-        if d is not None:
-            band_data[band.name] = d
-        reporter.set_step(bi, len(bands), f"validated {band.name}")
-        print()
-    if not band_data:
-        print("No bands had usable cutouts; nothing to build.")
-        return 0
 
-    # Cluster ONCE on the stars accepted in ALL present bands, so every band's
-    # ePSFs share the same clustering + numbering (cluster ci = the same stars,
-    # same field region, in every band — required for the cross-band-consistent
-    # generation sampler).
-    present = [b.name for b in bands if b.name in band_data]      # band order
-    common = set.intersection(*(set(band_data[b]["accepted"]) for b in present))
-    print(f"{len(common)} star(s) valid in all {len(present)} band(s) "
-          f"{present}")
-    positions = _load_star_positions(args.stars_csv)
-    common_pos = sorted(i for i in common if i in positions) if positions else []
-    if common_pos:
-        idx_clusters = cluster_star_indices(
-            common_pos, positions, args.stars_per_psf,
-            min_stars=args.min_stars_per_psf)
-        clusters = [[common_pos[i] for i in c] for c in idx_clusters if c]
+def load_bands(
+    bands: list[BandConfig], args: argparse.Namespace, reporter: Reporter,
+) -> dict[str, BandStars]:
+    """The accepted stars of every band that has some, in band order."""
+    reporter.set_stage("validating stars one at a time")
+    stars_by_band: dict[str, BandStars] = {}
+    for step, band in enumerate(bands, start=1):
+        stars = load_accepted_band(band, args, reporter)
+        if stars is not None:
+            stars_by_band[band.name] = stars
+        reporter.set_step(step, len(bands), f"validated {band.name}")
+        print()
+    return stars_by_band
+
+
+def _centroids(
+    clusters: list[list[int]], positions: dict[int, tuple[float, float]],
+) -> list[tuple[float, float]] | None:
+    centroids = []
+    for stars in clusters:
+        points = [positions[i] for i in stars if i in positions]
+        if not points:
+            return None
+        centroids.append((float(np.mean([p[0] for p in points])), float(np.mean([p[1] for p in points]))))
+    return centroids if np.all(np.isfinite(centroids)) else None
+
+
+def cluster_common_stars(
+    stars_by_band: dict[str, BandStars], args: argparse.Namespace,
+) -> StarClusters | None:
+    """Cluster the stars accepted in every band, or return None if there are none.
+
+    One clustering for all bands makes cluster ``i`` the same stars, and so the same region of the field,
+    in every band. The simulation relies on it: it draws one cluster for the four bands of a scene.
+    """
+    common = set.intersection(*(set(stars.accepted) for stars in stars_by_band.values()))
+    print(f"{len(common)} star(s) valid in all {len(stars_by_band)} band(s) "
+          f"{list(stars_by_band)}")
+    positions = load_star_positions(args.stars_csv)
+    positioned = sorted(i for i in common if i in positions)
+    if positioned:
+        groups = cluster_star_indices(
+            positioned, positions, args.stars_per_psf, min_stars=args.min_stars_per_psf)
+        members = [[positioned[i] for i in group] for group in groups if group]
     elif common:
         print("  ⚠️  no catalog positions for the common stars — one shared "
               "ePSF per band from all common stars.")
-        clusters = [sorted(common)]
+        members = [sorted(common)]
     else:
         print("No stars are valid in every band; nothing to build.")
-        return 0
+        return None
+    clusters = StarClusters(members, _centroids(members, positions))
+    print(f"{len(members)} shared cluster(s) (target {args.stars_per_psf}/PSF, "
+          f"min {args.min_stars_per_psf}): sizes {clusters.star_counts}\n")
+    return clusters
 
-    n_clusters = len(clusters)
-    star_counts = [len(c) for c in clusters]
-    centroids: list[tuple[float, float]] = []
-    for c in clusters:
-        pts = [positions[i] for i in c if i in positions]
-        centroids.append((float(np.mean([p[0] for p in pts])),
-                          float(np.mean([p[1] for p in pts]))) if pts
-                         else (float("nan"), float("nan")))
-    have_centroids = bool(positions) and all(
-        np.isfinite(a) and np.isfinite(b) for a, b in centroids)
-    print(f"{n_clusters} shared cluster(s) (target {args.stars_per_psf}/PSF, "
-          f"min {args.min_stars_per_psf}): sizes {star_counts}\n")
 
-    # ── Per-(band, cluster) ePSF cache → resumable + low-memory. Each kernel
-    # is flushed to disk the moment it's built (so a re-submitted, time-limited
-    # job skips what's done), and the final per-band FITS is merged from the
-    # cache — we never hold all K×B kernels in RAM at once.
-    cache_dir = args.cache_dir or os.path.join(args.psf_dir, ".epsf_cache")
-    signature = {
-        "version": 1,
-        "bands": present,
-        "output_size": out_side,
-        "stars_per_psf": int(args.stars_per_psf),
-        "min_stars_per_psf": int(args.min_stars_per_psf),
-        "clusters": [sorted(int(i) for i in c) for c in clusters],
-        "accepted_per_band": {b: len(band_data[b]["accepted"]) for b in present},
-    }
-    _prepare_cache(cache_dir, signature, reporter)
+def _build_cluster_psf(payload: tuple[PSFExtractionConfig, float, list[tuple[int, str]]]) -> PSF:
+    """Build the ePSF of one cluster from ``(settings, pixel scale, [(star id, cutout file)])``.
 
-    def _cache_path(band_name: str, ci: int) -> str:
-        return os.path.join(cache_dir, f"{band_name}_PSF{ci:03d}.fits")
+    It runs in a worker process. The extracted stars are released before it returns.
+    """
+    cfg, scale, cutout_files = payload
+    extractor = PSFExtractor(cfg)
+    stars = extractor.extract_psf_stars_from_files(cutout_files)
+    epsf, fitted_stars = extractor.build_epsf_from_stars(stars)
+    psf = extractor.psf_from_epsf(epsf, scale)
+    del fitted_stars, epsf, stars
+    return psf
 
-    # Drop the now-unused (non-common) file references.
-    used = set().union(*clusters)
-    for b in present:
-        band_data[b]["accepted"] = {i: band_data[b]["accepted"][i]
-                                    for i in used if i in band_data[b]["accepted"]}
 
-    # Phase 2 — build only the not-yet-cached (band, cluster) ePSFs, flushing
-    # each to the cache the instant it's built. Resilient + memory-bounded:
-    #   * workers are recycled after each build (max_tasks_per_child=1) so a
-    #     worker can't accumulate RAM across PSFs and OOM the job — the big
-    #     511×511 ePSF builds were exhausting a worker, killing it, and (since
-    #     one dead worker breaks the whole pool) dumping the entire batch;
-    #   * builds run in chunks, so we never pickle every payload at once;
-    #   * if the pool still breaks (worker OOM-killed / crashes), we rebuild it
-    #     and resume from the on-disk cache — a single death no longer loses the
-    #     run; only the in-flight kernels are retried.
-    all_pairs = [(bn, ci) for bn in present for ci in range(n_clusters)]
-    pending = [(bn, ci) for bn, ci in all_pairs
-               if not os.path.isfile(_cache_path(bn, ci))]
-    total = len(all_pairs)
-    done = total - len(pending)                    # cached ones already built
-    reporter.set_stage(f"building {len(pending)} ePSF(s) ({done} cached) "
-                       f"on {n_workers} worker(s)")
-    reporter.set_step(done, total, "building ePSFs")
+class EpsfBuilds:
+    """Builds the ePSF of every (band, cluster) that is not cached yet and writes it to the cache at once."""
 
-    def _flush(band_name: str, ci: int, psf) -> None:
-        """Write a built kernel to its cache slot. Only
-        successes advance the bar; failures are left to be retried."""
-        nonlocal done
-        ok = psf is not None
-        if ok:
-            psf.save(cache_dir, os.path.basename(_cache_path(band_name, ci)))
-            done += 1
-        reporter.set_step(done, total, f"{band_name}: PSF {ci}")
-        print(f"[{done}/{total}] {band_name} PSF {ci}"
-              f"{'' if ok else ' (FAILED, will retry)'}", flush=True)
+    def __init__(
+        self, stars_by_band: dict[str, BandStars], clusters: StarClusters, cache: EpsfCache,
+        reporter: Reporter,
+    ):
+        self._stars = stars_by_band
+        self._clusters = clusters
+        self._cache = cache
+        self._reporter = reporter
+        self._pairs = [(band, i) for band in stars_by_band for i in range(len(clusters.members))]
+        self._done = len(self._pairs) - len(self.pending())
 
-    def _payload(bn: str, ci: int):
-        return (band_data[bn]["cfg"], band_data[bn]["scale"],
-                [(i, band_data[bn]["accepted"][i]) for i in clusters[ci]])
+    def pending(self) -> list[tuple[str, int]]:
+        return [(band, i) for band, i in self._pairs if not self._cache.has(band, i)]
 
-    if n_workers <= 1:
-        for bn, ci in pending:
-            try:
-                psf = _build_cluster_psf(_payload(bn, ci))
-            except Exception as e:
-                reporter.warn(f"{bn} cluster {ci} failed: "
-                              f"{type(e).__name__}: {e}")
-                psf = None
-            _flush(bn, ci, psf)
-            del psf
-    else:
-        # Keep only one cluster per worker in flight. Each worker loads only
-        # that cluster's files and exits after the PSF is cached, releasing
-        # EPSFBuilder's fitted-star arrays before another cluster is loaded.
-        chunk = n_workers
+    def run(self, n_workers: int) -> None:
+        self._reporter.set_stage(f"building {len(self.pending())} ePSF(s) ({self._done} cached) "
+                                 f"on {n_workers} worker(s)")
+        self._reporter.set_step(self._done, len(self._pairs), "building ePSFs")
+        if n_workers <= 1:
+            for band, i in self.pending():
+                self._finish(band, i, lambda band=band, i=i: _build_cluster_psf(self._payload(band, i)))
+        else:
+            self._run_in_pools(n_workers)
+
+    def _payload(self, band: str, i: int) -> tuple[PSFExtractionConfig, float, list[tuple[int, str]]]:
+        stars = self._stars[band]
+        return stars.cfg, stars.scale, [(star, stars.accepted[star]) for star in self._clusters.members[i]]
+
+    def _finish(self, band: str, i: int, result: Callable[[], PSF]) -> None:
+        """Cache the ePSF that ``result()`` gives; a build that failed stays pending."""
+        try:
+            psf = result()
+        except Exception as e:  # a broken pool too: one lost build must not end the others
+            self._reporter.warn(f"{band} cluster {i} failed: {type(e).__name__}: {e}")
+            psf = None
+        if psf is not None:
+            self._cache.save(band, i, psf)
+            self._done += 1
+        self._reporter.set_step(self._done, len(self._pairs), f"{band}: PSF {i}")
+        print(f"[{self._done}/{len(self._pairs)}] {band} PSF {i}"
+              f"{'' if psf is not None else ' (FAILED, will retry)'}", flush=True)
+
+    def _run_in_pools(self, n_workers: int) -> None:
+        """Build in batches of one cluster per worker, each batch in a fresh pool.
+
+        A large ePSF can exhaust the memory of a worker, and one dead worker breaks its whole pool. A worker
+        therefore ends after one build, and what a broken pool lost is tried again in the next one, until two
+        batches in a row add nothing.
+        """
         stalls = 0
+        pending = self.pending()
         while pending:
-            before = len(pending)
-            batch = pending[:chunk]
-            try:
-                # Recycle each worker after one build so memory can't grow.
-                pool = ProcessPoolExecutor(max_workers=n_workers,
-                                           max_tasks_per_child=1)
-            except TypeError:                      # Python < 3.11
-                pool = ProcessPoolExecutor(max_workers=n_workers)
-            with pool:
-                futmap = {pool.submit(_build_cluster_psf, _payload(bn, ci)): (bn, ci)
-                          for bn, ci in batch}
-                for fut in as_completed(futmap):
-                    bn, ci = futmap[fut]
-                    try:
-                        psf = fut.result()
-                    except Exception as e:         # incl. BrokenProcessPool
-                        reporter.warn(f"{bn} cluster {ci} failed: "
-                                      f"{type(e).__name__}: {e}")
-                        psf = None
-                    _flush(bn, ci, psf)
-                    del psf
-            # Re-derive what's left from the cache: successes (flushed) drop
-            # out; a broken pool's lost tasks stay and get retried in a fresh
-            # pool next round.
-            pending = [(bn, ci) for bn, ci in pending
-                       if not os.path.isfile(_cache_path(bn, ci))]
-            if len(pending) >= before:
-                stalls += 1
-                reporter.warn(f"ePSF build made no progress (attempt {stalls}) "
-                              "— the worker pool likely OOM-died")
-                if stalls >= 2:
-                    reporter.error("giving up on the remaining ePSF(s) after "
-                                   "repeated pool failures; lower the CPU count, "
-                                   "raise --mem, or reduce the output size")
-                    break
-            else:
+            with ProcessPoolExecutor(max_workers=n_workers, max_tasks_per_child=1) as pool:
+                futures = {pool.submit(_build_cluster_psf, self._payload(band, i)): (band, i)
+                           for band, i in pending[:n_workers]}
+                for future in as_completed(futures):
+                    self._finish(*futures[future], future.result)
+            before, pending = len(pending), self.pending()
+            if len(pending) < before:
                 stalls = 0
+                continue
+            stalls += 1
+            self._reporter.warn(f"ePSF build made no progress (attempt {stalls}) "
+                                "— the worker pool likely OOM-died")
+            if stalls >= 2:
+                self._reporter.error("giving up on the remaining ePSF(s) after "
+                                     "repeated pool failures; lower the CPU count, "
+                                     "raise --mem, or reduce the output size")
+                return
 
-    # Phase 3 — a cluster survives only if EVERY present band built it, so the
-    # saved PSFSets keep identical numbering (cluster ci ↔ same stars in all
-    # bands). Save one PSFSet per band over the surviving clusters.
+
+def _save_band(band: str, filename: str, psf_set: PSFSet, psf_dir: str) -> None:
+    os.makedirs(psf_dir, exist_ok=True)
+    saved = psf_set.save(psf_dir, filename=filename)
+    # A rotation pool made from the former kernels would silently stay in use for training.
+    stale_pool = os.path.join(psf_dir, f"euclid_psf_rotpool_{band}.fits")
+    if os.path.isfile(stale_pool):
+        os.remove(stale_pool)
+        print(f"  ↻ removed stale rotation pool → {stale_pool}")
+    print(f"  ✓ {band}: {psf_set.n} PSF(s), shape={psf_set.shape} "
+          f"→ {saved}")
+
+
+def merge_bands(
+    bands: list[BandConfig], stars_by_band: dict[str, BandStars], clusters: StarClusters,
+    cache: EpsfCache, psf_dir: str, reporter: Reporter,
+) -> dict[str, bool]:
+    """Write one multi-PSF FITS per band from the cache; returns which bands were written.
+
+    A cluster is kept only if every band built it, so that its number is the same in every band.
+    """
     print("=" * 50)
-    # A cluster survives only if EVERY present band has it cached (built), so
-    # the saved PSFSets keep identical numbering across bands.
-    survive = [ci for ci in range(n_clusters)
-               if all(os.path.isfile(_cache_path(bn, ci)) for bn in present)]
-    if len(survive) < n_clusters:
-        print(f"  ⚠️  dropped {n_clusters - len(survive)} cluster(s) that failed "
+    n_clusters = len(clusters.members)
+    built = [i for i in range(n_clusters) if all(cache.has(band, i) for band in stars_by_band)]
+    if len(built) < n_clusters:
+        print(f"  ⚠️  dropped {n_clusters - len(built)} cluster(s) that failed "
               f"in ≥1 band (kept numbering consistent across bands)")
     reporter.set_stage("merging cached ePSFs → per-band FITS")
-    succeeded = []
-    for band in bands:
-        if band.name not in present:
-            succeeded.append((band.name, False))
+    written = {}
+    for band in (b.name for b in bands):
+        written[band] = band in stars_by_band and bool(built)
+        if band not in stars_by_band:
             continue
-        # Read this band's surviving kernels back from the cache (only one
-        # band's worth of kernels is ever in RAM here).
-        psfs = [PSF.from_fits(_cache_path(band.name, ci)) for ci in survive]
-        if not psfs:
-            reporter.error(f"{band.name}: no clusters survived in every band")
-            print(f"  ✗ {band.name}: no clusters survived in every band")
-            succeeded.append((band.name, False))
+        if not built:
+            reporter.error(f"{band}: no clusters survived in every band")
+            print(f"  ✗ {band}: no clusters survived in every band")
             continue
         psf_set = PSFSet.from_psfs(
-            psfs,
-            centroids=[centroids[ci] for ci in survive] if have_centroids else None,
-            n_stars=[star_counts[ci] for ci in survive])
-        os.makedirs(args.psf_dir, exist_ok=True)
-        saved = psf_set.save(args.psf_dir, filename=band_data[band.name]["filename"])
-        # Rotation pools are derivatives of these source kernels. Leaving an
-        # old pool in place would make on-the-fly training silently keep using
-        # the former percentile-cut wings after a successful re-extraction.
-        stale_pool = os.path.join(
-            args.psf_dir, f"euclid_psf_rotpool_{band.name}.fits",
-        )
-        if os.path.isfile(stale_pool):
-            os.remove(stale_pool)
-            print(f"  ↻ removed stale rotation pool → {stale_pool}")
-        print(f"  ✓ {band.name}: {psf_set.n} PSF(s), shape={psf_set.shape} "
-              f"→ {saved}")
-        succeeded.append((band.name, True))
+            [PSF.from_fits(cache.path(band, i)) for i in built],
+            centroids=[clusters.centroids[i] for i in built] if clusters.centroids else None,
+            n_stars=[clusters.star_counts[i] for i in built])
+        _save_band(band, stars_by_band[band].filename, psf_set, psf_dir)
+    return written
+
+
+def main() -> int:
+    args = parse_args()
+    reporter = Reporter.from_env()
+    if args.cutout_size is not None and args.vis_pixels is not None:
+        print("✗ Pass either --cutout-size or --vis-pixels, not both.")
+        return 1
+    if args.output_size is not None and args.output_size <= 0:
+        print(f"✗ --output-size must be positive, got {args.output_size}.")
+        return 1
+    bands = [Config.get_band(name.strip()) for name in args.bands.split(",") if name.strip()]
+    n_workers = max(1, int(args.max_procs))
+    _print_settings(args, bands, n_workers)
+
+    stars_by_band = load_bands(bands, args, reporter)
+    if not stars_by_band:
+        print("No bands had usable cutouts; nothing to build.")
+        return 0
+    clusters = cluster_common_stars(stars_by_band, args)
+    if clusters is None:
+        return 0
+
+    cache = EpsfCache(args.cache_dir or os.path.join(args.psf_dir, ".epsf_cache"))
+    cache.prepare({
+        "version": 1,
+        "bands": list(stars_by_band),
+        "output_size": odd_output_size(args.output_size),
+        "stars_per_psf": int(args.stars_per_psf),
+        "min_stars_per_psf": int(args.min_stars_per_psf),
+        "clusters": [sorted(stars) for stars in clusters.members],
+        "accepted_per_band": {band: len(stars.accepted) for band, stars in stars_by_band.items()},
+    })
+    EpsfBuilds(stars_by_band, clusters, cache, reporter).run(n_workers)
+    written = merge_bands(bands, stars_by_band, clusters, cache, args.psf_dir, reporter)
 
     print("Summary:")
-    for name, ok in succeeded:
+    for name, ok in written.items():
         print(f"  {'✓' if ok else '✗'} {name}")
-    n_ok = sum(1 for _, ok in succeeded if ok)
-    print(f"\n{n_ok}/{len(succeeded)} bands extracted; the forward model "
+    print(f"\n{sum(written.values())}/{len(written)} bands extracted; the forward model "
           "refuses a missing band unless --allow-gaussian-psf is given.")
-
-    # Reclaim the cache once every requested band's final FITS is written.
-    # On a partial run we keep it so the next submit resumes.
-    all_done = n_ok == len(succeeded)
-    if all_done and not args.keep_cache:
-        for f in glob.glob(os.path.join(cache_dir, "*_PSF*.fits")):
-            with contextlib.suppress(OSError):
-                os.remove(f)
-        for extra in (os.path.join(cache_dir, "signature.json"),):
-            with contextlib.suppress(OSError):
-                os.remove(extra)
-        with contextlib.suppress(OSError):
-            os.rmdir(cache_dir)
+    if not all(written.values()):
+        print(f"  cache: kept at {cache.directory} — re-submit to resume the rest.")
+    elif not args.keep_cache:
+        cache.clear()
         print("  cache: cleared (all bands done).")
-    elif not all_done:
-        print(f"  cache: kept at {cache_dir} — re-submit to resume the rest.")
     return 0
 
 

@@ -1,5 +1,5 @@
-"""Tests for the spatial-clustering helpers + the per-PSF progress reporting
-in ``scripts/extract_all_band_psfs.py`` — the K-Means++ grouping of good stars
+"""Tests for :mod:`euclid_polish.psf.star_clusters` and the per-PSF progress reporting
+of ``scripts/extract_all_band_psfs.py``: the K-Means++ grouping of good stars
 into ~N-sized clusters (one ePSF each), the catalog-position loader, and the
 single monotonic ``set_step`` bar over every ePSF (cumulative across bands)."""
 
@@ -17,7 +17,8 @@ import pytest
 from euclid_polish.config import Config
 from euclid_polish.observability.reporter import Reporter
 from euclid_polish.psf import PSF
-from euclid_polish.psf.psf_extractor import PSFExtractor
+from euclid_polish.psf.psf_extractor import PSFExtractionConfig, PSFExtractor
+from euclid_polish.psf.star_clusters import cluster_star_indices, load_star_positions
 
 gen = importlib.import_module("scripts.extract_all_band_psfs")
 
@@ -35,7 +36,7 @@ def test_cluster_splits_into_round_n_over_k_groups():
     ids = list(range(30))
     positions = {i: (10.0 + (i // 10) * 0.5, 2.0 + (i % 10) * 1e-3)
                  for i in ids}
-    clusters = gen.cluster_star_indices(ids, positions, stars_per_psf=10,
+    clusters = cluster_star_indices(ids, positions, stars_per_psf=10,
                                         min_stars=5)
     assert len(clusters) == 3
     assert sorted(len(c) for c in clusters) == [10, 10, 10]
@@ -54,7 +55,7 @@ def test_cluster_enforces_min_stars_floor():
         positions[i] = (10.0 + (i % 20) * 1e-3, 2.0 + (i // 20) * 1e-3)
     for i in range(200, 210):
         positions[i] = (50.0 + (i - 200) * 1e-3, 40.0)     # far clump of 10
-    clusters = gen.cluster_star_indices(ids, positions, stars_per_psf=100,
+    clusters = cluster_star_indices(ids, positions, stars_per_psf=100,
                                         min_stars=50)
     assert all(len(c) >= 50 for c in clusters), [len(c) for c in clusters]
     # Every id still assigned exactly once.
@@ -63,7 +64,7 @@ def test_cluster_enforces_min_stars_floor():
 
 def test_cluster_returns_single_group_without_positions():
     ids = list(range(30))
-    clusters = gen.cluster_star_indices(ids, {}, stars_per_psf=10)
+    clusters = cluster_star_indices(ids, {}, stars_per_psf=10)
     assert len(clusters) == 1
     assert sorted(clusters[0]) == ids
 
@@ -71,7 +72,7 @@ def test_cluster_returns_single_group_without_positions():
 def test_cluster_single_group_when_too_few_positioned():
     ids = list(range(30))
     positions = {0: (1.0, 2.0)}            # only one star has a position
-    clusters = gen.cluster_star_indices(ids, positions, stars_per_psf=10)
+    clusters = cluster_star_indices(ids, positions, stars_per_psf=10)
     assert len(clusters) == 1
     assert sorted(clusters[0]) == ids
 
@@ -80,7 +81,7 @@ def test_cluster_k_one_when_n_exceeds_count():
     ids = list(range(8))
     positions = {i: (10.0 + i * 0.01, 2.0) for i in ids}
     # 8 stars, N=100 → fewer than N positioned → one cluster.
-    clusters = gen.cluster_star_indices(ids, positions, stars_per_psf=100)
+    clusters = cluster_star_indices(ids, positions, stars_per_psf=100)
     assert len(clusters) == 1
 
 
@@ -92,14 +93,14 @@ def test_load_star_positions_reads_id_ra_dec(tmp_path):
         "1,150.2,2.3,20.0\n"
         "2,,,\n"                # malformed row is skipped
     )
-    positions = gen._load_star_positions(str(csv_path))
+    positions = load_star_positions(str(csv_path))
     assert positions[0] == pytest.approx((150.1, 2.2))
     assert positions[1] == pytest.approx((150.2, 2.3))
     assert 2 not in positions
 
 
 def test_load_star_positions_missing_file_is_empty(tmp_path):
-    assert gen._load_star_positions(str(tmp_path / "nope.csv")) == {}
+    assert load_star_positions(str(tmp_path / "nope.csv")) == {}
 
 
 # ---------------------------------------------------------------------------
@@ -174,8 +175,8 @@ def test_load_accepted_band_returns_paths_and_gates_tqdm(tmp_path, monkeypatch):
     d = gen.load_accepted_band(Config.BAND_VIS, _fake_args(tmp_path),
                                Reporter(events_path=str(tmp_path / "j.events")))
     assert seen["progress_bar"] is False
-    assert set(d["accepted"]) == set(range(9))
-    assert d["accepted"][0] == "f0"
+    assert set(d.accepted) == set(range(9))
+    assert d.accepted[0] == "f0"
 
     # Interactive (no events path) → tqdm ON.
     gen.load_accepted_band(Config.BAND_VIS, _fake_args(tmp_path),
@@ -199,7 +200,6 @@ def test_build_cluster_psf_loads_only_cluster_files(monkeypatch):
         staticmethod(lambda epsf, scale:
                      PSF(data=np.full((5, 5), 1.0 / 25, np.float32),
                          pixel_scale=scale)))
-    from euclid_polish.psf.psf_extractor import PSFExtractionConfig
     cfg = PSFExtractionConfig(psf_size=5, progress_bar=False)
     psf = gen._build_cluster_psf((cfg, 0.025,
                                   [(1, "one.fits"), (2, "two.fits")]))
@@ -212,12 +212,10 @@ def _patch_main(tmp_path, monkeypatch, accepts, idx_clusters, positions=None):
     """Stub load_accepted_band / clustering / build / args so ``main`` runs
     over fake data. ``accepts`` maps band name → set of accepted star ids."""
     def fake_band(band, args, reporter):
-        return {"cfg": None, "scale": band.epsf_pixel_scale_arcsec,
-                "filename": band.psf_fits_filename,
-                "accepted": {i: f"{band.name}-{i}.fits"
-                             for i in accepts[band.name]}}
+        return gen.BandStars(PSFExtractionConfig(), band.epsf_pixel_scale_arcsec, band.psf_fits_filename,
+                             {i: f"{band.name}-{i}.fits" for i in accepts[band.name]})
     monkeypatch.setattr(gen, "load_accepted_band", fake_band)
-    monkeypatch.setattr(gen, "_load_star_positions",
+    monkeypatch.setattr(gen, "load_star_positions",
                         lambda csv: positions if positions is not None
                         else {i: (10.0 + i * 0.01, 2.0) for i in range(6)})
     monkeypatch.setattr(gen, "cluster_star_indices",
@@ -458,8 +456,8 @@ def test_load_accepted_band_accepts_even_output_size(tmp_path, monkeypatch):
     d = gen.load_accepted_band(Config.BAND_VIS, _fake_args(tmp_path, output_size=1024),
                                Reporter(events_path=None))
     assert d is not None
-    assert d["cfg"].output_size == 1024
-    assert d["cfg"].effective_output_size == 1023
+    assert d.cfg.output_size == 1024
+    assert d.cfg.effective_output_size == 1023
 
 
 def test_cache_signature_records_the_built_odd_size(tmp_path, monkeypatch):
