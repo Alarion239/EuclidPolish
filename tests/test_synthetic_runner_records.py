@@ -23,7 +23,7 @@ def no_records(tmp_path, monkeypatch):
     v2.mkdir()
     synced.mkdir()
     monkeypatch.setattr(Config, "RECORDS_DIR_V2", str(v2))
-    monkeypatch.setattr(sr, "_sky_records_local_dir", lambda: str(synced))
+    monkeypatch.setattr(sr, "records_local_dir", lambda: str(synced))
     return v2, synced
 
 

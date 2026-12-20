@@ -18,7 +18,10 @@ from flask import abort, jsonify
 from werkzeug.exceptions import default_exceptions
 
 from euclid_polish.config import Config
-from euclid_polish.web.fasrc_fetcher import _local_path_for, records_remote_dir
+
+# The routes and helpers import both from here.
+from euclid_polish.io.fasrc_cache import records_local_dir as _sky_records_local_dir  # noqa: F401
+from euclid_polish.io.fasrc_cache import records_remote_dir as _sky_records_remote_dir  # noqa: F401
 
 #: The repository root (``poster/``, ``output/`` live here).
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -33,25 +36,6 @@ BROWSE_MAX_ENTRIES = 5000
 SEARCH_MAX_RESULTS = 500
 SEARCH_MAX_DIRS = 20_000
 SEARCH_MAX_SECONDS = 4.0
-
-
-def _sky_records_remote_dir() -> str:
-    """The remote synthetic records dir (:func:`fasrc_fetcher.records_remote_dir`,
-    which also pins its local mirror in the fetch cache)."""
-    return records_remote_dir()
-
-
-def _sky_records_local_dir() -> str:
-    """Local cache dir mirroring the remote synthetic records dir.
-
-    Same convention as :func:`fasrc_fetcher._local_path_for`, so the
-    viewer reads exactly what ``/api/sky/sync`` (fetch_one_file)
-    writes. The synthetic generator runs on FASRC, so the preview
-    renders the synced shards — not a stale local copy. The dir is a
-    pinned mirror (:func:`fasrc_fetcher.pinned_mirrors`): the fetch
-    cache's LRU never evicts it and its bytes do not count against the cap."""
-    any_path = f"{_sky_records_remote_dir()}/clean_validate.tfrecord"
-    return os.path.dirname(_local_path_for(any_path))
 
 
 def _viewer_results_dir() -> str:

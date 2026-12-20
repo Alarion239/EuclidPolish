@@ -49,9 +49,9 @@ from euclid_polish.eval.progress import tqdm_progress
 from euclid_polish.eval.stamp_geometry import crop_stamp  # re-export (back-compat)
 from euclid_polish.eval.subsets import EVAL_SUBSET, EVAL_SUBSET_FALLBACK, eval_subset
 from euclid_polish.image.tfio import read_images, tfrecord_path
+from euclid_polish.io.fasrc_cache import records_local_dir
 from euclid_polish.sky.generation.source_catalog import read_sources, source_is_off_field
 from euclid_polish.training.target_blur import blur_target_array
-from euclid_polish.web.helpers.paths import _sky_records_local_dir
 
 __all__ = [
     "crop_stamp",
@@ -66,7 +66,7 @@ def default_records_dir() -> str | None:
     """Local dir holding the eval TFRecords — the held-out ``test`` split or,
     for datasets generated before it, ``validate`` (what :func:`eval_subset`
     then reads) — or ``None`` if neither is present."""
-    for d in (Config.RECORDS_DIR_V2, _sky_records_local_dir()):
+    for d in (Config.RECORDS_DIR_V2, records_local_dir()):
         if d and any(os.path.isfile(tfrecord_path(d, f"dirty_{s}"))
                      for s in (EVAL_SUBSET, EVAL_SUBSET_FALLBACK)):
             return d

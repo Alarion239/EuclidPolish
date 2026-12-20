@@ -45,6 +45,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from euclid_polish.config import Config
+from euclid_polish.io.fasrc_cache import local_path_for as _local_path_for
+from euclid_polish.io.fasrc_cache import records_remote_dir
 from euclid_polish.web import fasrc_config
 from euclid_polish.web.remote import STATE
 
@@ -84,18 +86,6 @@ def is_allowed_remote_path(remote_path: str) -> bool:
 # Local cache layout
 # ---------------------------------------------------------------------------
 
-def _local_path_for(remote_path: str) -> str:
-    """Deterministic local cache path for a given remote absolute path.
-
-    We strip the leading ``/`` and place under ``Config.FASRC_CACHE_DIR``
-    so two different remote paths can't collide and ``os.path.realpath``
-    gives a predictable result. The path is also what the inspector page
-    sees in its safety check (already whitelists subtrees of ``data/``).
-    """
-    rel = remote_path.lstrip("/")
-    return os.path.realpath(os.path.join(Config.FASRC_CACHE_DIR, rel))
-
-
 def _ensure_parent_dir(path: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
 
@@ -103,17 +93,6 @@ def _ensure_parent_dir(path: str) -> None:
 # ---------------------------------------------------------------------------
 # Pinned dataset mirrors
 # ---------------------------------------------------------------------------
-
-#: Where the synthetic generator writes its TFRecord shards and sources CSVs,
-#: relative to the FASRC ``data_dir``.
-RECORDS_REMOTE_SUBDIR = "images/records_v2"
-
-
-def records_remote_dir() -> str:
-    """The remote synthetic records dir: what the records sync and the
-    training-catalogue sync pull (``helpers.paths._sky_records_remote_dir``)."""
-    return f"{fasrc_config.load().data_dir}/{RECORDS_REMOTE_SUBDIR}"
-
 
 def stars_catalog_remote_path() -> str:
     """The remote star catalogue the FASRC-side brightest-N query writes."""
