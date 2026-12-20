@@ -9,7 +9,7 @@
    fields, and the step fills them in. */
 import type { TaskParam } from "../runs/steps/stepForm";
 import type { KneeInfo, MemberRow, TrainingJob, UniversalRow } from "./api";
-import { isTruthy, kneeText, stepsText } from "./model";
+import { isTruthy, kneeText, memberName, stepsText } from "./model";
 import { kneeWords } from "./universal";
 
 export type TrainMode = "add" | "continue" | "fork";
@@ -37,8 +37,9 @@ export type Recipe = {
 };
 export type TrainSchema = { fields: SettingField[]; recipes: Record<ModelKind, Recipe> };
 
-/** One new model. */
-export type ModelRow = { kind: ModelKind; values: Values; seed: string };
+/** One new model. `kind` is null for a cloned fork whose source's network is
+ *  not known: its values are then all that the job recorded. */
+export type ModelRow = { kind: ModelKind | null; values: Values; seed: string };
 
 export type TrainForm = {
   mode: TrainMode;
@@ -88,10 +89,18 @@ export const defaultForm = (schema: TrainSchema, kind: ModelKind = EUCLID_POLISH
 
 /** Another network for the rows that `pickRow` names, with its recipe. Once
  *  all models are of one kind, the job-wide values that still stood as in the
- *  other recipe follow. */
+ *  other recipe follow. A cloned row without a network only gets its name: it
+ *  and the job keep what was recorded. */
 export function setKind(schema: TrainSchema, form: TrainForm, kind: ModelKind, pickRow: (i: number) => boolean = () => true): TrainForm {
-  const rows = form.rows.map((r, i) => (pickRow(i) && r.kind !== kind ? { ...newRow(schema, kind), seed: r.seed } : r));
-  if (!rows.every((r) => r.kind === kind)) return { ...form, rows };
+  const other = new Set(schema.recipes[kind === POLISH ? EUCLID_POLISH : POLISH].settings);
+  const own = new Set(schema.recipes[kind].settings);
+  const named = (r: ModelRow): ModelRow =>
+    ({ ...r, kind, values: Object.fromEntries(Object.entries(r.values).filter(([name]) => own.has(name) || !other.has(name))) });
+  const rows = form.rows.map((r, i) => {
+    if (!pickRow(i) || r.kind === kind) return r;
+    return r.kind ? { ...newRow(schema, kind), seed: r.seed } : named(r);
+  });
+  if (form.rows.some((r) => r.kind === null) || !rows.every((r) => r.kind === kind)) return { ...form, rows };
   const before = recipeRun(schema, kind === POLISH ? EUCLID_POLISH : POLISH), after = recipeRun(schema, kind);
   const run = Object.fromEntries(Object.entries(form.run).map(([k, v]) => [k, v === before[k] ? after[k] : v]));
   return { ...form, rows, run };
@@ -113,7 +122,8 @@ function specValue(field: SettingField, text: string): unknown {
 export function buildSpec(schema: TrainSchema, rows: readonly ModelRow[], mode: TrainMode): Record<string, unknown>[] {
   const inherited = new Set(mode === "fork" ? schema.fields.filter((f) => f.group === "network").map((f) => f.name) : []);
   return rows.map((row) => {
-    const entry = Object.fromEntries(Object.entries(schema.recipes[row.kind].fixed).filter(([name]) => !inherited.has(name)));
+    const fixed = row.kind ? schema.recipes[row.kind].fixed : {};
+    const entry = Object.fromEntries(Object.entries(fixed).filter(([name]) => !inherited.has(name)));
     for (const f of rowFields(schema, row, mode)) if (row.values[f.name].trim() !== "") entry[f.name] = specValue(f, row.values[f.name]);
     if (row.seed.trim() !== "") entry.seed = Number.isFinite(Number(row.seed)) ? Number(row.seed) : row.seed.trim();
     return entry;
@@ -139,14 +149,18 @@ export function buildParams(schema: TrainSchema, f: TrainForm): Record<string, s
   };
 }
 
-/** What still has to be picked before there is a command to ask for. */
-export function missing(f: TrainForm): string | null {
+/** What still has to be picked before there is a command to ask for.
+ *  `sourceKnown`: the network of the model to fork from is known. */
+export function missing(f: TrainForm, sourceKnown: boolean): string | null {
   if (f.mode === "continue") {
     if (!f.members.length) return "pick at least one model to continue";
     return (f.continueBasis === "target" ? f.targetSteps : f.extraSteps).trim() ? null : "say how many steps to train";
   }
   if (f.mode === "fork" && !f.forkFrom) return "pick the model to fork from";
-  return null;
+  if (f.mode === "fork" && !sourceKnown) {
+    return `The network of ${f.forkFrom} is not known: no model and no job of this machine records it. Pick another source.`;
+  }
+  return f.rows.some((r) => r.kind === null) ? "pick the network of each model" : null;
 }
 
 /* ── past jobs ─────────────────────────────────────────────────────────── */
@@ -176,17 +190,30 @@ function jobEntries(job: TrainingJob): Entry[] {
 const kneeCount = (value: unknown): number => (Array.isArray(value) ? value : str(value).split(",").filter(Boolean)).length;
 const kindOf = (entry: Entry, params: Entry): ModelKind => (kneeCount(entry.asinh_knees ?? params.asinh_knees) > 1 ? EUCLID_POLISH : POLISH);
 
+/** The network of a model as the newest job that created it recorded it
+ *  (`jobs` newest first); a fork has the network of its source. Null when no
+ *  job tells, or for a network that can no longer be trained. */
+export function recordedKind(jobs: readonly TrainingJob[], name: string): ModelKind | null {
+  const i = jobs.findIndex((j) => j.mode !== "continue" && j.member_names.includes(name));
+  if (i < 0) return null;
+  const job = jobs[i], p = job.params ?? {};
+  if (job.mode === "fork") return recordedKind(jobs.slice(i + 1), memberName(str(p.fork_from)) ?? "");
+  const entry = jobEntries(job)[job.member_names.indexOf(name)] ?? {};
+  const kind = kindOf(entry, p);
+  return kind === EUCLID_POLISH && !isTruthy(entry.learn_output_knee ?? p.learn_output_knee) ? null : kind;
+}
+
 /** A past ensemble_train job → a form (clone / "Repeat last batch"). What the
  *  job left open stays open, and the program's default holds. Seeds and model
  *  names are never cloned. `forkKind` is the network of the fork's source,
- *  which the job itself need not name. */
-export function formFromJob(schema: TrainSchema, job: TrainingJob, forkKind?: ModelKind | null): TrainForm {
+ *  null when it is not known: the rows then keep the settings of both recipes. */
+export function formFromJob(schema: TrainSchema, job: TrainingJob, forkKind: ModelKind | null = null): TrainForm {
   const p = job.params ?? {};
   const base = defaultForm(schema);
   const mode: TrainMode = job.mode === "continue" || job.mode === "fork" ? job.mode : "add";
   const rows = jobEntries(job).map((entry): ModelRow => {
-    const kind = (mode === "fork" && forkKind) || kindOf(entry, p);
-    const own = new Set(schema.recipes[kind].settings);
+    const kind = mode === "fork" ? forkKind : kindOf(entry, p);
+    const own = new Set((kind ? [kind] : MODEL_KINDS).flatMap((k) => schema.recipes[k].settings));
     const fields = schema.fields.filter((f) => own.has(f.name) || (f.name in entry && !MODEL_GROUPS.has(f.group)));
     return { kind, values: Object.fromEntries(fields.map((f) => [f.name, fieldText(f, entry[f.name] ?? p[f.name])])), seed: "" };
   });

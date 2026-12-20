@@ -471,6 +471,34 @@ describe("train", () => {
     expect(screen.queryByText(/bootstrap|noise aug|knee loss|starless|starfull/i)).toBeNull();
   });
 
+  it("takes the network of a cloned fork from the job log, and without one asks for another source beside Submit", async () => {
+    routes["GET /api/fasrc/status"] = () => ({ body: { ssh_connected: true } });
+    const fork = { ...TRAIN_JOB, jobid: "53724374", mode: "fork", member_names: ["member_240"],
+      params: { mode: "fork", count: "1", steps: "100000", fork_from: "member_227", member_spec: '[{"loss":"l2","loss_floor":0.25}]' } };
+    const made = { ...TRAIN_JOB, jobid: "53306565", member_names: ["member_227"],
+      params: { mode: "add", member_spec: '[{"loss":"l2","asinh_knees":[0.1,1,10],"learn_output_knee":true}]' } };
+    routes["GET /ensemble/training-jobs.json"] = () => ({ body: { jobs: [fork, made] } });
+    const view = show(<Train />, "/models/train?from=53724374");
+    const submit = await screen.findByRole("button", { name: /^Submit/ });
+    await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
+    expect((screen.getByRole("combobox", { name: "Model" }) as HTMLSelectElement).value).toBe("EuclidPOLISH");
+    expect(screen.getByRole("button", { name: /Fork from/ }).textContent).toContain("#227");
+    const sent = posts("/ensemble/train/preview").at(-1)!.form;
+    expect(sent.fork_from).toBe("member_227");
+    expect(JSON.parse(sent.member_spec)).toMatchObject([{ loss: "l2", loss_floor: 0.25 }]);
+    view.unmount();
+    queryClient.clear();
+    calls.length = 0;
+    routes["GET /ensemble/training-jobs.json"] = () => ({ body: { jobs: [fork] } });
+    show(<Train />, "/models/train?from=53724374");
+    const reason = await screen.findByText(/^The network of member_227 is not known/);
+    const refused = screen.getByRole("button", { name: /^Submit/ }) as HTMLButtonElement;
+    expect(reason.parentElement).toBe(refused.parentElement);
+    expect(refused.disabled).toBe(true);
+    expect((screen.getByRole("combobox", { name: "Model" }) as HTMLSelectElement).selectedOptions[0].textContent).toBe("unknown");
+    expect((screen.getByRole("spinbutton", { name: "Loss floor" }) as HTMLInputElement).value).toBe("0.25");
+  });
+
   it("marks and sends a data option that was changed for this batch", async () => {
     show(<Train />, "/models/train");
     fireEvent.click(await screen.findByRole("switch", { name: /Change the data options/ }));

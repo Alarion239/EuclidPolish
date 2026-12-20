@@ -4,7 +4,7 @@ import { TRAIN_SCHEMA } from "./testing/trainFixture";
 import { urow } from "./testing/universalFixture";
 import {
   buildParams, buildSpec, continueTarget, defaultForm, defaultResources, formFromJob, lastBatch, missing, newRow,
-  recipeSummary, rowFields, runFields, setKind, settingFields, settingLabel, settingText, startModels, type TrainForm,
+  recipeSummary, recordedKind, rowFields, runFields, setKind, settingFields, settingLabel, settingText, startModels, type TrainForm,
 } from "./trainModel";
 
 const S = TRAIN_SCHEMA;
@@ -63,10 +63,10 @@ describe("the two models", () => {
   });
 
   it("says what is left to pick", () => {
-    expect(missing(form())).toBeNull();
-    expect(missing(form({ mode: "continue" }))).toBe("pick at least one model to continue");
-    expect(missing(form({ mode: "continue", members: ["member_1"], continueBasis: "target" }))).toBe("say how many steps to train");
-    expect(missing(form({ mode: "fork" }))).toBe("pick the model to fork from");
+    expect(missing(form(), false)).toBeNull();
+    expect(missing(form({ mode: "continue" }), false)).toBe("pick at least one model to continue");
+    expect(missing(form({ mode: "continue", members: ["member_1"], continueBasis: "target" }), false)).toBe("say how many steps to train");
+    expect(missing(form({ mode: "fork" }), false)).toBe("pick the model to fork from");
   });
 });
 
@@ -85,7 +85,38 @@ describe("a past job as a form", () => {
   it("reads a fork whose job does not name the network", () => {
     const job: TrainingJob = { ...JOB, mode: "fork", params: { mode: "fork", count: "1", fork_from: "member_279", member_spec: '[{"loss":"l2","isotropy_penalty":0.5}]' } };
     expect(formFromJob(S, job, "EuclidPOLISH").rows[0]).toMatchObject({ kind: "EuclidPOLISH", values: { isotropy_penalty: "0.5", loss_floor: "" } });
-    expect(formFromJob(S, job).rows[0].kind).toBe("POLISH");
+  });
+
+  it("reads the network of a source that is not on this machine from the job that trained it", () => {
+    const made: TrainingJob = { jobid: "53306565", state: "COMPLETED", mode: "add", member_names: ["member_226", "member_227"],
+      params: { mode: "add", member_spec: JSON.stringify([{ loss: "l1" }, EUCLID_ENTRY]) } };
+    const fork: TrainingJob = { jobid: "53724374", state: "COMPLETED", mode: "fork", member_names: ["member_240"],
+      params: { mode: "fork", count: "1", fork_from: "member_227", member_spec: '[{"loss":"l2","loss_floor":0.25,"noise_texture_jitter":0.3}]' } };
+    const more: TrainingJob = { ...made, jobid: "53800000", mode: "continue" };
+    const jobs = [more, fork, made];                               // newest first
+    expect(recordedKind(jobs, "member_227")).toBe("EuclidPOLISH");
+    expect(recordedKind(jobs, "member_226")).toBe("POLISH");
+    expect(recordedKind(jobs, "member_240")).toBe("EuclidPOLISH");   // a fork has the network of its source
+    expect(recordedKind(jobs, "member_9")).toBeNull();
+    expect(recordedKind([fork], "member_240")).toBeNull();
+    // several knees with a fixed output knee: a network that can no longer be trained
+    expect(recordedKind([{ ...made, member_names: ["member_5"], params: { asinh_knees: "1,10,100", output_knee: "10" } }], "member_5")).toBeNull();
+    expect(formFromJob(S, fork, recordedKind(jobs, "member_227")).rows[0]).toMatchObject({ kind: "EuclidPOLISH", values: { loss_floor: "0.25" } });
+  });
+
+  it("keeps every recorded setting of a fork whose source is not known, and asks for another source", () => {
+    const fork: TrainingJob = { jobid: "53724374", state: "COMPLETED", mode: "fork", member_names: ["member_240"],
+      params: { mode: "fork", count: "1", steps: "100000", fork_from: "member_227", member_spec: '[{"loss":"l2","loss_floor":0.25,"noise_texture_jitter":0.3}]' } };
+    const f = formFromJob(S, fork, null);
+    expect(f.rows[0]).toMatchObject({ kind: null, values: { loss: "l2", loss_floor: "0.25" } });
+    expect(JSON.parse(buildParams(S, f).member_spec)[0]).toMatchObject({ loss: "l2", loss_floor: 0.25 });
+    expect(missing(f, false)).toBe("The network of member_227 is not known: no model and no job of this machine records it. Pick another source.");
+    // the source picked then names the network; what the job recorded stays
+    const picked = setKind(S, { ...f, forkFrom: "member_279" }, "EuclidPOLISH");
+    expect(picked.rows[0]).toMatchObject({ kind: "EuclidPOLISH", values: { loss_floor: "0.25" } });
+    expect(picked.run.steps).toBe("100000");
+    expect(missing(picked, true)).toBeNull();
+    expect(missing({ ...f, mode: "add" }, true)).toBe("pick the network of each model");
   });
 
   it("gives way to the default for a loss that is gone, and reads a broken spec as none", () => {

@@ -31,8 +31,8 @@ import {
 import { url, useMembers, useTrainingJobs, useUniversal, type TrainingJob } from "../api";
 import { CONFIG_FORWARD_KEYS, changedConfigKnobs, forwardModelFacts, isTruthy, knobsChangedText, lrScheduleText, memberName, memberNumber, submitLabel } from "../model";
 import {
-  EUCLID_POLISH, MODEL_KINDS, buildParams, continueTarget, defaultForm, defaultResources, formFromJob, lastBatch, missing, newRow,
-  recipeSummary, runFields, setKind, settingFields, settingLabel, settingText, startModels, stepResources,
+  MODEL_KINDS, buildParams, continueTarget, defaultForm, defaultResources, formFromJob, lastBatch, missing, newRow,
+  recipeSummary, recordedKind, runFields, setKind, settingFields, settingLabel, settingText, startModels, stepResources,
   type ModelKind, type ModelRow, type Resources, type StartModel, type TrainForm, type TrainMode, type TrainSchema, type Values,
 } from "../trainModel";
 import { ContinuePicker, ModelRowEditor, RunningBatch, SettingFields } from "../trainParts";
@@ -40,6 +40,8 @@ import { useStepsStatus, type Step } from "../../runs/steps/StepCard";
 import { ResourceAdvice } from "../../shared/ResourceAdvice";
 import type { AdviceField } from "../../shared/resourceAdviceModel";
 import "../models.css";
+
+const NO_JOBS: TrainingJob[] = [];
 
 type Preview = { ok: boolean; mode: string; member_names: string[]; count: number; array: { tasks: number; max_parallel: number } | null;
   command: string[]; command_text: string; base_seed: string | number | null; star_prior: boolean };
@@ -62,6 +64,7 @@ export default function Train() {
   const [urlMember] = useUrlState("member", "");
   const members = useMembers();
   const universal = useUniversal();
+  const jobs = useTrainingJobs();
   const steps = useStepsStatus();
   const recipes = useResource<{ recipes: TrainSchema["recipes"] }>(url.trainRecipes(), [], { ttl: Infinity });
   // Both lists, so that a target is never read from half of the models.
@@ -73,36 +76,38 @@ export default function Train() {
   return (
     <Page className="mdl-page">
       <RunningBatch />
-      {schema && step && starts
-        ? <TrainPage key={`${urlMembers}|${urlMember}`} schema={schema} step={step} starts={starts} urlMembers={urlMembers} urlMember={urlMember} />
+      {schema && step && starts && !jobs.loading
+        ? <TrainPage key={`${urlMembers}|${urlMember}`} schema={schema} step={step} starts={starts} jobs={jobs.data?.jobs ?? NO_JOBS} reloadJobs={jobs.reload} urlMembers={urlMembers} urlMember={urlMember} />
         : error ? <Callout tone="bad" title="The training form cannot be read">{String(error)}</Callout> : <Skeleton height={240} />}
     </Page>
   );
 }
 
-const kindOfModel = (starts: readonly StartModel[], name: string): ModelKind | null => starts.find((m) => m.name === name)?.kind ?? null;
+/** The network of a model to fork from: as the models here tell it, else as
+ *  the job that trained it recorded it. */
+const sourceKind = (starts: readonly StartModel[], jobs: readonly TrainingJob[], name: string): ModelKind | null =>
+  starts.find((m) => m.name === name)?.kind ?? recordedKind(jobs, name);
 
 /** The form as the URL asks for it. Models handed over to continue run up to
  *  their recorded target (the largest among them), not a fixed +20k. */
-function urlForm(schema: TrainSchema, starts: readonly StartModel[], mode: TrainMode, urlMembers: string, urlMember: string): TrainForm {
+function urlForm(schema: TrainSchema, starts: readonly StartModel[], jobs: readonly TrainingJob[], mode: TrainMode, urlMembers: string, urlMember: string): TrainForm {
   const form: TrainForm = { ...defaultForm(schema), mode };
   if (urlMembers) form.members = urlMembers.split(",").map((n) => memberName(n)).filter((n): n is string => !!n);
   const target = mode === "continue" ? continueTarget(starts, form.members) : null;
   if (target) { form.continueBasis = "target"; form.targetSteps = String(target); }
   form.forkFrom = (urlMember && memberName(urlMember)) || "";
-  const kind = kindOfModel(starts, form.forkFrom);
+  const kind = sourceKind(starts, jobs, form.forkFrom);
   return mode === "fork" && kind ? setKind(schema, form, kind) : form;
 }
 
-function TrainPage({ schema, step, starts, urlMembers, urlMember }: {
-  schema: TrainSchema; step: TrainStep; starts: StartModel[]; urlMembers: string; urlMember: string;
+function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMember }: {
+  schema: TrainSchema; step: TrainStep; starts: StartModel[]; jobs: TrainingJob[]; reloadJobs: () => void; urlMembers: string; urlMember: string;
 }) {
-  const jobs = useTrainingJobs();
   const config = useResource<ConfigPayload>(url.config(), [], { ttl: 60_000 });
   const fasrc = useFasrcStatus().data;
   const [urlMode, setUrlMode] = useUrlState<TrainMode>("mode", "add");
   const [from, setFrom] = useUrlState("from", "");
-  const [form, setForm] = useState<TrainForm>(() => urlForm(schema, starts, urlMode, urlMembers, urlMember));
+  const [form, setForm] = useState<TrainForm>(() => urlForm(schema, starts, jobs, urlMode, urlMembers, urlMember));
   /** The cloned job and what it trained with that is gone. */
   const [gone, setGone] = useState<{ jobid: string; settings: string[] } | null>(null);
   const [override, setOverride] = useState(false);
@@ -122,36 +127,34 @@ function TrainPage({ schema, step, starts, urlMembers, urlMember }: {
   // the step's defaults; another mode or length re-seeds until they are edited.
   const seed = resKind(form);
   useEffect(() => {
-    if (!jobs.data && !jobs.error) return;
     if (res && (resSeed == null || resSeed === seed)) return;
-    const { from: source, ...d } = defaultResources(jobs.data?.jobs ?? [], form.mode, step.defaults, Number(form.run.steps));
+    const { from: source, ...d } = defaultResources(jobs, form.mode, step.defaults, Number(form.run.steps));
     setRes(d);
     setResFrom(source);
     setResSeed(seed);
-  }, [jobs.data, jobs.error, res, resSeed, seed, step.defaults, form.mode, form.run.steps]);
+  }, [jobs, res, resSeed, seed, step.defaults, form.mode, form.run.steps]);
   const ownRes = (r: Resources) => { setRes(r); setResSeed(null); };
 
   const patch = (p: Partial<TrainForm>) => setForm((f) => ({ ...f, ...p }));
   const setRun = (p: Values) => setForm((f) => ({ ...f, run: { ...f.run, ...p } }));
   const setRow = (i: number, p: Partial<ModelRow>) => setForm((f) => ({ ...f, rows: f.rows.map((r, j) => (j === i ? { ...r, ...p } : r)) }));
-  const forkKind = form.mode === "fork" ? kindOfModel(starts, form.forkFrom) : null;
+  const forkKind = sourceKind(starts, jobs, form.forkFrom);
   const setMode = (m: TrainMode) => {
-    const kind = m === "fork" ? kindOfModel(starts, form.forkFrom) : null;
-    setForm((f) => (kind ? setKind(schema, { ...f, mode: m }, kind) : { ...f, mode: m }));
+    setForm((f) => (m === "fork" && forkKind ? setKind(schema, { ...f, mode: m }, forkKind) : { ...f, mode: m }));
     setUrlMode(m);
   };
   const setForkFrom = (name: string) => {
-    const kind = kindOfModel(starts, name);
+    const kind = sourceKind(starts, jobs, name);
     setForm((f) => (kind ? setKind(schema, { ...f, forkFrom: name }, kind) : { ...f, forkFrom: name }));
   };
   const addRow = (kind: ModelKind) => patch({ rows: [...form.rows, newRow(schema, kind)] });
   const reset = () => {
-    setForm((f) => ({ ...defaultForm(schema, f.rows[0]?.kind), mode: f.mode }));
+    setForm((f) => ({ ...defaultForm(schema, f.rows[0]?.kind ?? undefined), mode: f.mode }));
     setFrom(""); ownRes(stepResources(step.defaults)); setResFrom(null); setOverride(false); setGone(null);
   };
 
   const clone = (job: TrainingJob) => {
-    const f = formFromJob(schema, job, kindOfModel(starts, String(job.params?.fork_from ?? "")));
+    const f = formFromJob(schema, job, sourceKind(starts, jobs, memberName(String(job.params?.fork_from ?? "")) ?? ""));
     setForm(f);
     setGone(job.retired?.length ? { jobid: job.jobid, settings: job.retired } : null);
     setUrlMode(f.mode);
@@ -166,15 +169,15 @@ function TrainPage({ schema, step, starts, urlMembers, urlMember }: {
     }
     toast.info(`Cloned job ${job.jobid}`, { description: recipeSummary(job) });
   };
-  // ?from=<jobid> deep link → clone once the job list arrives
+  // ?from=<jobid> deep link
   useEffect(() => {
     if (!from || cloned.current === from) return;
-    const job = jobs.data?.jobs.find((j) => j.jobid === from);
+    const job = jobs.find((j) => j.jobid === from);
     if (job) { cloned.current = from; clone(job); }
-  }, [from, jobs.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [from, jobs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const params = useMemo(() => buildParams(schema, form), [schema, form]);
-  const toPick = missing(form);
+  const toPick = missing(form, forkKind != null);
   const body = JSON.stringify(params);
   useEffect(() => {
     if (toPick) { setPreview(null); setPreviewError(null); return; }
@@ -211,13 +214,13 @@ function TrainPage({ schema, step, starts, urlMembers, urlMember }: {
       setSubmitted({ jobid, queued: r.queued });
       if (jobid) toast.success(`Submitted SLURM job ${jobid}`, { action: { label: "Monitor", onClick: () => openInspector({ kind: "job", id: `slurm/${jobid}` }) } });
       else toast.success(r.queued ? "Queued behind the active FASRC job" : "Submitted");
-      void jobs.reload();
+      reloadJobs();
     } catch (e) {
       toast.error("Submit failed", { description: e instanceof Error ? e.message : String(e) });
     } finally { setSubmitting(false); }
   }
 
-  const last = lastBatch(jobs.data?.jobs ?? []);
+  const last = lastBatch(jobs);
   usePageActions([
     { id: "train-last", label: "Train: repeat the last batch recipe", group: "Train", disabled: !last, run: () => last && clone(last) },
     { id: "train-recipe", label: "Train: reset to the recipe", group: "Train", run: reset },
@@ -225,11 +228,11 @@ function TrainPage({ schema, step, starts, urlMembers, urlMember }: {
     { id: "train-submit", label: `Train: ${label}`, group: "Train", disabled: offline || !preview, run: () => void submit() },
   ]);
 
-  const jobOptions = (jobs.data?.jobs ?? []).slice(0, 40).map((j) => ({
+  const jobOptions = jobs.slice(0, 40).map((j) => ({
     value: j.jobid, label: `${j.jobid} · ${j.submitted_at?.slice(0, 10) ?? ""} · ${recipeSummary(j)}`, hint: j.state ?? "",
   }));
-  const kind = form.rows[0]?.kind ?? EUCLID_POLISH;
-  const recipe = schema.recipes[kind].values;
+  const kind = form.rows[0].kind;
+  const recipe = kind ? schema.recipes[kind].values : form.run;
   const fields = runFields(schema, form.mode);
   const dataFields = fields.filter((f) => f.group === "observation" || f.group === "scene");
   const cfg = config.data?.config;
@@ -245,6 +248,9 @@ function TrainPage({ schema, step, starts, urlMembers, urlMember }: {
       <Link to={CONFIG_PATH} title={`The ${what} values live in System › Config`}>{changed ? `${changed} · Edit` : "Edit in System › Config"}</Link>
     </Button>
   );
+  // A source that only the job log knows is on FASRC alone.
+  const sources = !form.forkFrom || starts.some((m) => m.name === form.forkFrom) ? starts
+    : [{ name: form.forkFrom, recipe: `${forkKind ?? "unknown network"} · not on this machine` }, ...starts];
   const recipeFacts = dataFields.flatMap((f) => {
     const value = settingText(f, form.run[f.name] ?? "");
     return value ? [{ label: settingLabel(f.name), value }] : [];
@@ -260,7 +266,7 @@ function TrainPage({ schema, step, starts, urlMembers, urlMember }: {
         </Tooltip>
         <ToolbarGroup label="Clone">
           <Select searchable size="sm" aria-label="Clone a past job" value={from} placeholder="a past job…"
-            onChange={(id) => { const j = jobs.data?.jobs.find((x) => x.jobid === id); if (j) clone(j); }} options={jobOptions} />
+            onChange={(id) => { const j = jobs.find((x) => x.jobid === id); if (j) clone(j); }} options={jobOptions} />
         </ToolbarGroup>
         <ToolbarSpacer />
         <Button size="sm" variant="ghost" icon="reset" onClick={reset}>Recipe</Button>
@@ -285,14 +291,14 @@ function TrainPage({ schema, step, starts, urlMembers, urlMember }: {
           <CardHead title={form.mode === "fork" ? "Fork into new models" : "New models"}
             sub={form.mode === "fork" ? "the network and its weights come from an existing model" : "one row per model"}
             right={<div className="mdl-row">
-              {(form.mode === "add" ? MODEL_KINDS : [kind]).map((k) => <Button key={k} size="sm" icon="plus" onClick={() => addRow(k)}>{k}</Button>)}
+              {(form.mode === "add" ? MODEL_KINDS : MODEL_KINDS.filter((k) => k === kind)).map((k) => <Button key={k} size="sm" icon="plus" onClick={() => addRow(k)}>{k}</Button>)}
             </div>} />
           <CardBody>
             {form.mode === "fork" && (
               <div className="mdl-form mdl-form--gap">
                 <Field label="Fork from">
                   <Select searchable value={form.forkFrom} onChange={setForkFrom} placeholder="pick a model"
-                    options={starts.map((m) => ({ value: m.name, label: `#${memberNumber(m.name)}`, hint: m.recipe }))} />
+                    options={sources.map((m) => ({ value: m.name, label: `#${memberNumber(m.name)}`, hint: m.recipe }))} />
                 </Field>
                 <Field label="Track"><Select value={form.forkTrack} onChange={(v) => patch({ forkTrack: v as TrainForm["forkTrack"] })}
                   options={[{ value: "psnr", label: "PSNR-best" }, { value: "loss", label: "loss-best" }]} /></Field>
@@ -300,7 +306,7 @@ function TrainPage({ schema, step, starts, urlMembers, urlMember }: {
             )}
             <div className="mdl-spec">
               {form.rows.map((r, i) => (
-                <ModelRowEditor key={i} schema={schema} row={r} i={i} mode={form.mode} fixedKind={forkKind != null}
+                <ModelRowEditor key={i} schema={schema} row={r} i={i} mode={form.mode} fixedKind={form.mode === "fork" && !!form.forkFrom}
                   onKind={(k) => setForm((f) => setKind(schema, f, k, (j) => j === i))} onChange={(p) => setRow(i, p)} canRemove={form.rows.length > 1}
                   onRemove={() => patch({ rows: form.rows.filter((_, j) => j !== i) })}
                   onDuplicate={() => patch({ rows: [...form.rows.slice(0, i + 1), { ...r, seed: "" }, ...form.rows.slice(i + 1)] })} />
@@ -367,7 +373,6 @@ function TrainPage({ schema, step, starts, urlMembers, urlMember }: {
             {gone && <Callout tone="warn" title={`Job ${gone.jobid} used settings that are gone`}>
               The clone leaves them out: <span className="mdl-mono">{gone.settings.join(", ")}</span>
             </Callout>}
-            {toPick && <Callout tone="warn" title="Before submitting">{toPick}</Callout>}
             {previewError && <Callout tone="bad" title="The submit would be refused"><span className="mdl-mono">{previewError}</span></Callout>}
             {preview && <>
               <div className="mdl-row">
@@ -384,6 +389,7 @@ function TrainPage({ schema, step, starts, urlMembers, urlMember }: {
             <div className="mdl-row">
               <Button variant="primary" icon="server" loading={submitting} disabled={offline || !preview || !res}
                 onClick={() => void submit()}>{label}</Button>
+              {toPick && <span className="mdl-warn">{toPick}</span>}
               {offline && <span className="mdl-warn">FASRC offline{fasrc?.last_error ? `: ${fasrc.last_error}` : ""}</span>}
               {submitted?.jobid && <Button size="sm" variant="ghost" onClick={() => openInspector({ kind: "job", id: `slurm/${submitted.jobid}` })}>Monitor job {submitted.jobid}</Button>}
               {submitted?.queued && <Badge tone="info">queued locally</Badge>}

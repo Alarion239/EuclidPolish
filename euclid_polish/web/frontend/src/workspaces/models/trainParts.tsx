@@ -32,12 +32,12 @@ export function SettingFields({ fields, values, recipe, onChange }: {
 /** One new model: which network, then its own settings. */
 export function ModelRowEditor({ schema, row, i, mode, fixedKind, onKind, onChange, onRemove, onDuplicate, canRemove }: {
   schema: TrainSchema; row: ModelRow; i: number; mode: TrainMode;
-  /** The source of a fork decides the network. */
+  /** The source of a fork decides the network (not known: null). */
   fixedKind: boolean;
   onKind: (k: ModelKind) => void; onChange: (p: Partial<ModelRow>) => void; onRemove: () => void; onDuplicate: () => void; canRemove: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const recipe = schema.recipes[row.kind].values;
+  const recipe = row.kind ? schema.recipes[row.kind].values : row.values;
   const fields = rowFields(schema, row, mode);
   const penalties = fields.filter((f) => f.group === "penalties");
   const set = (p: Values) => onChange({ values: { ...row.values, ...p } });
@@ -50,7 +50,7 @@ export function ModelRowEditor({ schema, row, i, mode, fixedKind, onKind, onChan
     <div className="mdl-spec__row" role="group" aria-label={`Model ${i + 1}`}>
       <span className="mdl-spec__idx">#{i + 1}</span>
       <Field label="Model">
-        <Select value={row.kind} disabled={fixedKind} onChange={(v) => onKind(v as ModelKind)} options={MODEL_KINDS.map((k) => ({ value: k, label: k }))} />
+        <Select value={row.kind ?? ""} placeholder="unknown" disabled={fixedKind} onChange={(v) => onKind(v as ModelKind)} options={MODEL_KINDS.map((k) => ({ value: k, label: k }))} />
       </Field>
       <SettingFields fields={fields.filter((f) => f.group !== "penalties")} values={row.values} recipe={recipe} onChange={set} />
       <NumberField label="Seed" value={row.seed} onChange={(v) => onChange({ seed: v })} placeholder="auto" />
