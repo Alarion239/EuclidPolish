@@ -122,40 +122,41 @@ def get_run(run_id: str) -> dict[str, Any]:
     return record
 
 
-#: A record's summary by path, kept while its (mtime, size) holds: a mixed
-#: run's record is tens of MB, so the list parses each one once.
-_SUMMARIES: dict[Path, tuple[tuple[int, int], dict[str, Any]]] = {}
+#: A record is tens of MB of samples behind a head of a few hundred characters.
+_HEAD_CHARS = 1 << 16
+#: Where the samples of a record start. No string of the head can hold it, because JSON escapes quotes.
+_SAMPLES = ', "models": {'
+
+
+def _read_head(path: Path) -> dict[str, Any]:
+    """What a record says before its samples: the whole record when no samples start in its first part."""
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read(_HEAD_CHARS)
+        head, samples, _rest = text.partition(_SAMPLES)
+        return json.loads(head + "}" if samples else text + handle.read())
 
 
 def _summary(path: Path) -> dict[str, Any] | None:
     try:
-        stat = path.stat()
-        key = (stat.st_mtime_ns, stat.st_size)
-        hit = _SUMMARIES.get(path)
-        if hit and hit[0] == key:
-            return hit[1]
-        record = json.loads(path.read_text(encoding="utf-8"))
+        record = _read_head(path)
     except (OSError, ValueError):
         return None
     params = record.get("params") or {}
-    row = {"id": record.get("id"), "created": record.get("created"),
-           "finished": record.get("finished"), "status": record.get("status"),
-           "models": params.get("models", []), "synthetic": params.get("synthetic", 0),
-           "tiles": params.get("tiles", []), "per_class": params.get("per_class"),
-           "sampling": params.get("sampling", "class"), "per_band": params.get("per_band"),
-           "seed": params.get("seed"), "version": record.get("version")}
-    _SUMMARIES[path] = (key, row)
-    return row
+    return {"id": record.get("id"), "created": record.get("created"),
+            "finished": record.get("finished"), "status": record.get("status"),
+            "models": params.get("models", []), "synthetic": params.get("synthetic", 0),
+            "tiles": params.get("tiles", []), "per_class": params.get("per_class"),
+            "sampling": params.get("sampling", "class"), "per_band": params.get("per_band"),
+            "seed": params.get("seed"), "version": record.get("version")}
 
 
 def list_runs(limit: int = 200) -> list[dict[str, Any]]:
-    """Run summaries, newest first (no samples; each record parsed once
-    while it is unchanged)."""
+    """Run summaries, newest first, without reading the samples."""
     folder = root()
     if not folder.is_dir():
         return []
     rows = (_summary(path) for path in sorted(folder.glob("*.json"), reverse=True)[:limit])
-    return [dict(row) for row in rows if row is not None]
+    return [row for row in rows if row is not None]
 
 
 # --------------------------------------------------------------------------- #

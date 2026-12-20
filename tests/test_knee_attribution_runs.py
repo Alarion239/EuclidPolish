@@ -261,3 +261,31 @@ def test_the_runs_list_follows_a_rewritten_record(tiny):
     assert runs.list_runs()[0]["seed"] == 3                     # from the cache, still the record's
     runs._write(dict(record, status="done", finished="2026-10-15T00:00:09+00:00"))
     assert runs.list_runs()[0]["status"] == "done"
+
+
+def _stored_record(run_id, samples):
+    return {"version": 3, "id": run_id, "created": "2026-10-15T00:00:00+00:00", "finished": None,
+            "status": "running", "params": {"models": ["universal:member_257"], "synthetic": 2,
+                                            "tiles": ['a ", "models": {" tile'], "per_class": 4, "seed": 1},
+            "models": samples, "errors": {}}
+
+
+def test_the_list_of_runs_never_parses_the_samples(tiny, monkeypatch):
+    runs._write(_stored_record("20261015-000008-abcdef", {"universal:member_257": {"x": [0.5] * 50000}}))
+    parsed = []
+    loads = json.loads
+    monkeypatch.setattr(runs.json, "loads", lambda text: parsed.append(len(text)) or loads(text))
+    (row,) = runs.list_runs()
+    assert row["id"] == "20261015-000008-abcdef" and row["status"] == "running" and row["finished"] is None
+    assert row["models"] == ["universal:member_257"] and row["tiles"] == ['a ", "models": {" tile']
+    assert row["sampling"] == "class" and row["per_band"] is None
+    assert parsed and max(parsed) < 1000
+
+
+def test_the_list_of_runs_reads_a_record_in_another_layout_and_skips_a_damaged_one(tiny):
+    folder = runs.root()
+    folder.mkdir(parents=True)
+    record = _stored_record("20261015-000009-abcdef", {"m": {"x": [0.5] * 50000}})
+    (folder / "20261015-000009-abcdef.json").write_text(json.dumps(record, indent=1))
+    (folder / "20261015-000010-abcdef.json").write_text('{"version": 3, "id"')
+    assert [row["id"] for row in runs.list_runs()] == ["20261015-000009-abcdef"]
