@@ -40,7 +40,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from flask import jsonify, request
+from flask import jsonify
 
 from euclid_polish.config import Config
 from euclid_polish.eval import tile_experiments
@@ -50,6 +50,7 @@ from euclid_polish.forward.record_sets import provenance
 from euclid_polish.io.disk import MIN_FREE_BYTES
 from euclid_polish.tracking.store import TrackingStore
 from euclid_polish.web import errors, fasrc_fetcher
+from euclid_polish.web.errors import flag_arg
 from euclid_polish.web.helpers import (
     sky_atlas,
     system_alerts,
@@ -642,10 +643,6 @@ def alerts_payload(*, fresh: bool = False) -> dict[str, Any]:
     return payload
 
 
-def _truthy(value: str | None) -> bool:
-    return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
-
-
 def register(app):
     errors.json_errors_for(app, "/api/system")
 
@@ -662,13 +659,13 @@ def register(app):
     @app.get("/api/system/alerts")
     def api_system_alerts():
         """The Home health checks (memoised; ``?fresh=1`` recomputes)."""
-        return jsonify(alerts_payload(fresh=_truthy(request.args.get("fresh"))))
+        return jsonify(alerts_payload(fresh=flag_arg("fresh")))
 
     @app.get("/api/system/loop")
     def api_system_loop():
         """The staleness service: one verdict per Loop stage (Home's Loop
         strip and System › Lineage). Memoised; ``?fresh=1`` recomputes it
         and the alerts it reads. Read-only: never starts a job."""
-        fresh = _truthy(request.args.get("fresh"))
+        fresh = flag_arg("fresh")
         return jsonify(system_alerts.loop_payload(
             alerts=lambda: alerts_payload(fresh=fresh), check_records_noise=check_records_noise, fresh=fresh))

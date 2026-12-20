@@ -12,6 +12,7 @@ import time
 import pytest
 
 from euclid_polish.eval.stored_models import locations, training_curves
+from euclid_polish.io.tolerant import as_flag
 from euclid_polish.tracking import timetravel as tt
 from euclid_polish.web import job_config, remote
 from euclid_polish.web.app import create_app
@@ -153,8 +154,8 @@ def test_config_flags_load_and_update_as_their_declared_int(cfg_path):
     assert job_config.fasrc_params_for("ensemble_train")["plateau_lr_enabled"] == "1"
     assert job_config.update({"plateau_lr_enabled": "off"}).plateau_lr_enabled == 0
     assert job_config.update({"plateau_lr_enabled": "true"}).plateau_lr_enabled == 1
-    assert job_config.parse_flag("off") is False and job_config.parse_flag("1") is True
-    assert job_config.parse_flag("maybe") is None
+    assert as_flag("off") is False and as_flag("1") is True
+    assert as_flag("maybe") is None
 
 
 def test_config_save_without_a_base_version_keeps_working(client, cfg_path):

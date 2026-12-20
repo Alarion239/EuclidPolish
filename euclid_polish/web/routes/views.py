@@ -8,12 +8,11 @@ from __future__ import annotations
 from flask import jsonify, request
 
 from euclid_polish.web import record_jobs
-from euclid_polish.web.errors import Refused
+from euclid_polish.web.errors import Refused, flag_arg
 from euclid_polish.web.fasrc_gate import requires_fasrc
 from euclid_polish.web.helpers import sky_records
 from euclid_polish.web.helpers.paths import _sky_records_local_dir
 from euclid_polish.web.helpers.status import _list_vis_pngs
-from euclid_polish.web.job_config import parse_flag
 from euclid_polish.web.route_table import RouteTable
 
 ROUTES = RouteTable()
@@ -36,7 +35,7 @@ def api_sky_sync():
     {<kind>_<subset>: {ok, size_bytes, error?}}, subsets, include_train}``.
     """
     return jsonify({"ok": True, **record_jobs.start_sync(
-        _value("subsets"), _value("kinds"), include_train=_flag("include_train"))})
+        _value("subsets"), _value("kinds"), include_train=flag_arg("include_train"))})
 
 
 @ROUTES.get("/api/sky/sr-status")
@@ -50,7 +49,7 @@ def api_sky_sr_status():
 def api_sky_generate_sr():
     """Run the production model over the dirty records (a job; ``already_running`` with the id of one that
     runs). ``subsets`` is a comma list. A split that has SR cubes is skipped without ``overwrite=1``."""
-    started = record_jobs.start_generating(_value("subsets"), overwrite=_flag("overwrite"))
+    started = record_jobs.start_generating(_value("subsets"), overwrite=flag_arg("overwrite"))
     return jsonify({"ok": True, **started})
 
 
@@ -81,10 +80,6 @@ def api_sky_record_source():
 
 def _value(name: str) -> str:
     return request.values.get(name, "").strip()
-
-
-def _flag(name: str) -> bool:
-    return parse_flag(_value(name)) is True
 
 
 def _subset() -> str:

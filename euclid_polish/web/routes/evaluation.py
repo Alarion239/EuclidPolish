@@ -33,7 +33,8 @@ from euclid_polish.eval import (
     transformation_summary,
 )
 from euclid_polish.web import errors, euclid_session, fasrc_config
-from euclid_polish.web.fasrc_gate import requires_fasrc
+from euclid_polish.web.errors import flag_arg
+from euclid_polish.web.fasrc_gate import confirmed, requires_fasrc
 from euclid_polish.web.helpers import evaluation_runs
 from euclid_polish.web.helpers.paths import _sky_records_local_dir
 from euclid_polish.web.jobs import REGISTRY as JOB_REGISTRY
@@ -104,7 +105,7 @@ def api_evaluation_run_grouped():
         n = int(f.get("n", 5) or 5)
     except ValueError:
         return jsonify({"ok": False, "error": "n must be an int"}), 400
-    include_synth = str(f.get("synthetic", "1")).lower() in ("1", "true", "on", "yes")
+    include_synth = flag_arg("synthetic", default=True)
     out_dir = Config.EVAL_RESULTS_DIR
 
     def _run(cap):
@@ -144,8 +145,7 @@ def api_evaluation_query_galaxies():
     # The drawn set is cached and only topped up; toggle this to discard the
     # cache and re-query (needed after a selection-criteria change so a stale
     # set isn't kept).
-    regenerate = str(request.form.get("regenerate", "")).lower() in (
-        "1", "true", "on", "yes")
+    regenerate = flag_arg("regenerate")
 
     # Galaxies are drawn from the strong-lens fields, so the lens catalog
     # must exist; fetch it from Zenodo if it's missing (same as the grouped
@@ -219,8 +219,7 @@ def api_evaluation_sync():
     window mid-transfer — which also DELETES local results the cluster
     lacks, so the request must carry an explicit ``confirm=1``.
     """
-    if str(request.form.get("confirm", "")).strip().lower() not in (
-            "1", "true", "yes"):
+    if not confirmed(request.form.get("confirm")):
         return jsonify({"ok": False, "code": "confirm_required", "error": (
             "syncing mirrors FASRC with rsync --delete-after and removes "
             "local results the cluster does not have; resend with confirm=1"

@@ -24,6 +24,7 @@ from typing import Any
 
 from flask import jsonify, request, send_file
 
+from euclid_polish.io.tolerant import truthy
 from euclid_polish.studies import battery as study_battery
 from euclid_polish.studies import fields as study_fields
 from euclid_polish.studies import render as study_render
@@ -33,6 +34,7 @@ from euclid_polish.studies.cache import FieldCache
 from euclid_polish.studies.store import StudyError, StudyStore
 from euclid_polish.tracking import sync as tracking_sync
 from euclid_polish.web import errors, fasrc_config
+from euclid_polish.web.errors import flag_arg
 from euclid_polish.web.fasrc_gate import FASRC_OFFLINE_PAYLOAD, requires_fasrc
 from euclid_polish.web.jobs import REGISTRY, start_exclusive
 from euclid_polish.web.remote import STATE
@@ -50,10 +52,6 @@ def _study_error(exc: StudyError):
     if exc.code == 503:
         return jsonify({**FASRC_OFFLINE_PAYLOAD, "error": str(exc)}), 503
     return _fail(str(exc), exc.code)
-
-
-def _truthy(value) -> bool:
-    return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _form() -> dict[str, Any]:
@@ -204,7 +202,7 @@ def _register_delete(app):
     @app.post("/api/studies/<study_id>/delete")
     def api_study_delete(study_id: str):
         form = _form()
-        if not _truthy(form.get("confirm")):
+        if not truthy(form.get("confirm")):
             return _fail("deleting a study also deletes its holylabs field store; "
                          "resend with confirm=1", 400, code="confirm_required")
         fetching = REGISTRY.running(FETCH_KIND)
@@ -215,7 +213,7 @@ def _register_delete(app):
         store = StudyStore()
         try:
             out = store.delete(study_id, STATE.ssh, remote_tracking_dir=_remote_tracking_dir(),
-                               local_only=_truthy(form.get("local_only")))
+                               local_only=truthy(form.get("local_only")))
         except StudyError as exc:
             return _study_error(exc)
         FieldCache().remove_study(study_id)
@@ -282,7 +280,7 @@ def _register_files(app):
         except StudyError as exc:
             return _study_error(exc)
         return send_file(BytesIO(body), mimetype=mimetype, max_age=0,
-                         as_attachment=_truthy(request.args.get("download")),
+                         as_attachment=flag_arg("download"),
                          download_name=filename)
 
     @app.get("/api/studies/<study_id>/numbers/<path:name>")
@@ -294,5 +292,5 @@ def _register_files(app):
             return _study_error(exc)
         media = _MEDIA.get(name.rsplit(".", 1)[-1].lower(), "application/octet-stream")
         return send_file(BytesIO(body), mimetype=media, max_age=0,
-                         as_attachment=_truthy(request.args.get("download")),
+                         as_attachment=flag_arg("download"),
                          download_name=f"study-{study_id}-{name.replace('/', '-')}")

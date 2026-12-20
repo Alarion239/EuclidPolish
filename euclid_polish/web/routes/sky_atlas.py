@@ -14,9 +14,8 @@ from flask import jsonify, request
 from euclid_polish.catalog import jwst_discovery
 from euclid_polish.eval.stored_models import model_specs
 from euclid_polish.web import errors, sky_pairing
-from euclid_polish.web.errors import Refused, refusing
+from euclid_polish.web.errors import Refused, flag_arg, refusing
 from euclid_polish.web.helpers import sky_atlas
-from euclid_polish.web.job_config import parse_flag
 from euclid_polish.web.route_table import RouteTable
 
 ROUTES = RouteTable()
@@ -50,7 +49,7 @@ def api_sky_jwst_discover():
     fields = [name.strip() for name in (request.form.get("fields") or "").split(",") if name.strip()]
     region = _region(request.form.get("region") or "")
     started = sky_pairing.start_discovery(
-        fields, region, refresh=parse_flag(request.form.get("refresh")) is True)
+        fields, region, refresh=flag_arg("refresh"))
     return jsonify({"ok": True, **started, "fields": fields, "region": list(region) if region else None})
 
 

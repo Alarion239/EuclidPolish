@@ -7,14 +7,9 @@ from collections.abc import Callable
 
 from flask import Response, abort, request, send_file
 
-from euclid_polish.io.tolerant import truthy
+from euclid_polish.web.errors import flag_arg
 
 _MIME_TYPES = {"png": "image/png", "pdf": "application/pdf", "svg": "image/svg+xml"}
-
-
-def requested_flag(name: str) -> bool:
-    """Whether the address sets the argument ``name`` (``1``, ``true``, ``yes``, ``on``)."""
-    return truthy(request.args.get(name, ""))
 
 
 def requested_format() -> str:
@@ -44,5 +39,5 @@ def send_figure(render: Callable[[int], bytes], image_format: str, *, name: str,
     except (TypeError, ValueError) as exc:
         abort(400, description=f"could not render {what}: {exc}")
     return send_file(
-        io.BytesIO(figure), mimetype=_MIME_TYPES[image_format], as_attachment=not requested_flag("inline"),
+        io.BytesIO(figure), mimetype=_MIME_TYPES[image_format], as_attachment=not flag_arg("inline"),
         download_name=f"{name}.{image_format}", max_age=0)

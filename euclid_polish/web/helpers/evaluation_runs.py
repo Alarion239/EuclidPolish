@@ -49,10 +49,6 @@ def read_manifest(run_dir: str) -> list[dict[str, str]]:
         return list(csv.DictReader(f))
 
 
-def _is_ok(row: dict[str, Any]) -> bool:
-    return str(row.get("ok", "")).strip().lower() == "true"
-
-
 def _identity_payload(identity: Mapping[str, Any]) -> dict[str, Any]:
     labels = list(identity.get("member_labels") or [])
     return {"n_members": len(labels), "member_labels": labels,
@@ -74,7 +70,7 @@ def _enrich_row(row: dict[str, Any], run_dir: str,
     out.update({"kind": kind, "field": q1_field_for(ra, dec) if ra is not None and dec is not None
                 else None, "viewer_id": sub or None, "realtile": None, "state": None,
                 "state_reason": None, "n_members": None, "combiner_kind": None, "tiers": []})
-    if not (_is_ok(row) and sub and _SAFE_OBJECT.fullmatch(sub)):
+    if not (tolerant.truthy(row.get("ok")) and sub and _SAFE_OBJECT.fullmatch(sub)):
         return out
     obj_dir = os.path.join(run_dir, sub)
     state = object_model_state(obj_dir, identity)
@@ -93,7 +89,7 @@ def run_summary(run_dir: str, run_name: str) -> dict[str, Any]:
     (``current``), state ``counts`` and per-grade ``groups`` of the ok rows."""
     identity = current_eval_identity()
     rows = [_enrich_row(r, run_dir, identity) for r in read_manifest(run_dir)]
-    ok_rows = [r for r in rows if _is_ok(r)]
+    ok_rows = [r for r in rows if tolerant.truthy(r.get("ok"))]
     counts = {"current": 0, "stale": 0, "unknown": 0}
     groups: dict[str, int] = {}
     for r in ok_rows:
@@ -205,7 +201,7 @@ def list_runs() -> list[dict[str, Any]]:
         if not (os.path.isdir(rd) and os.path.isfile(mani)):
             continue
         rows = read_manifest(rd)
-        n_ok = sum(_is_ok(r) for r in rows)
+        n_ok = sum(tolerant.truthy(r.get("ok")) for r in rows)
         runs.append({
             "name":  name,
             "n":     len(rows),

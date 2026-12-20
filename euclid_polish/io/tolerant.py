@@ -11,6 +11,9 @@ import math
 import os
 from typing import Any
 
+_FLAG_WORDS = {"1": True, "true": True, "yes": True, "on": True,
+               "0": False, "false": False, "no": False, "off": False}
+
 
 def finite(value: Any) -> float | None:
     """``value`` as a float, ``None`` when it is not a finite number."""
@@ -27,10 +30,18 @@ def as_int(value: Any) -> int | None:
     return None if number is None else int(number)
 
 
+def as_flag(value: Any) -> bool | None:
+    """A typed flag (``1``/``0``, ``true``/``false``, ``yes``/``no``, ``on``/``off``) as a bool.
+
+    ``None`` when it is another word, for a caller that refuses what it does not understand.
+    """
+    return value if isinstance(value, bool) else _FLAG_WORDS.get(str(value).strip().lower())
+
+
 def truthy(value: Any) -> bool:
     """A recorded flag (``True``, ``"1"``, ``"1.0"``, ``"true"``, ``"yes"``, ``"on"``) as a bool."""
     if isinstance(value, str):
-        return value.strip().lower() in ("1", "1.0", "true", "yes", "on")
+        return as_flag(value) is True or value.strip() == "1.0"
     return bool(value)
 
 
@@ -44,4 +55,4 @@ def read_json(path: str | os.PathLike[str]) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
-__all__ = ["as_int", "finite", "read_json", "truthy"]
+__all__ = ["as_flag", "as_int", "finite", "read_json", "truthy"]

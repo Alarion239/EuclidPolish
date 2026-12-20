@@ -16,6 +16,7 @@ response. ``create_app`` registers the whole ``/api/`` prefix.
 
 :func:`int_arg` is the one integer query-argument parser of the routes: a
 malformed value is a 400 (never a silent fallback to the default).
+:func:`flag_arg` reads the flags of the routes.
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ from contextlib import contextmanager
 
 from flask import Flask, abort, current_app, jsonify, request
 from werkzeug.exceptions import HTTPException
+
+from euclid_polish.io.tolerant import truthy
 
 #: ``app.extensions`` key holding the registered JSON-error path prefixes.
 EXTENSION_KEY = "euclid_polish.json_error_prefixes"
@@ -76,6 +79,13 @@ def json_http_error(error: HTTPException):
         more = error.more if isinstance(error, Refused) else {}
         return jsonify({"ok": False, "error": error.description or error.name, **more}), error.code or 500
     return error
+
+
+def flag_arg(name: str, default: bool = False) -> bool:
+    """Whether the address or the form sets the flag ``name`` (``1``, ``true``, ``yes``, ``on``);
+    ``default`` when it is absent."""
+    given = request.values.get(name)
+    return default if given is None else truthy(given)
 
 
 def int_arg(name: str, default: int, *, lo: int | None = None, hi: int | None = None,

@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify
 
-from euclid_polish.io.tolerant import truthy
 from euclid_polish.web import euclid_session, fasrc_fetcher
-from euclid_polish.web.helpers.figure_download import requested_flag
+from euclid_polish.web.errors import flag_arg
 from euclid_polish.web.helpers.galaxy_distributions import build_galaxy_distributions
 from euclid_polish.web.helpers.paths import _sky_records_remote_dir
 from euclid_polish.web.helpers.population_comparison import (
@@ -35,7 +34,7 @@ def api_population_comparison():
     schema, else null; ``previous`` is then the last cache built at an
     older schema (Synthetic › Fields shows it with a stale badge and a
     Measure button, never rebuilding it on a visit), else null."""
-    include_training = requested_flag("include_training")
+    include_training = flag_arg("include_training")
     comparison = _with_one_population(read_comparison(), include_training)
     previous = None
     if comparison is None:
@@ -73,7 +72,7 @@ def api_population_comparison_sync_training_catalog():
     their training variant exists — one job instead of a client-side
     chain that breaks when the page is left."""
     remote = f"{_sky_records_remote_dir()}/sources_train.csv"
-    rebuild = truthy(request.form.get("rebuild", ""))
+    rebuild = flag_arg("rebuild")
     return start_job(
         "population comparison: training source catalog",
         lambda cap: _sync_training_catalog(cap, remote, rebuild))

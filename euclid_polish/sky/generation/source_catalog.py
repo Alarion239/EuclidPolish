@@ -17,7 +17,7 @@ import math
 import os
 from typing import Any
 
-from euclid_polish.io.tolerant import finite
+from euclid_polish.io.tolerant import finite, truthy
 
 SOURCE_COLS = ["field_index", "type", "render", "x_pix", "y_pix",
                "off_field",
@@ -133,11 +133,8 @@ _RECORDS = ("tng_render_trace", "lens_tng_trace", "source_tng_trace")
 
 
 def source_is_off_field(source: dict[str, Any]) -> bool:
-    """Read the backward-compatible off-field marker from parsed or CSV rows."""
-    value = source.get("off_field", False)
-    if isinstance(value, str):
-        return value.strip().lower() in {"1", "true", "yes", "on"}
-    return bool(value)
+    """Whether a source, as drawn or as a row of the CSV file, lies outside its field; old rows do not say."""
+    return truthy(source.get("off_field", False))
 
 
 def _flux_vis(src: dict[str, Any]):

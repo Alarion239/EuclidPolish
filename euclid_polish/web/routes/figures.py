@@ -23,9 +23,8 @@ from typing import Any
 from flask import Flask, Response, jsonify, request, send_file
 
 from euclid_polish.web import errors
-from euclid_polish.web.errors import Refused, refusing
+from euclid_polish.web.errors import Refused, flag_arg, refusing
 from euclid_polish.web.helpers import nexus_plates, real_sr_previews
-from euclid_polish.web.helpers.figure_download import requested_flag
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.route_table import RouteTable
 
@@ -97,7 +96,7 @@ def api_figures_nexus_plate_file(tag: str, name: str):
         preview = nexus_plates.thumbnail(path, _integer(thumb, "thumb must be an integer"))
         return send_file(BytesIO(preview), mimetype="image/jpeg", max_age=0, etag=False,
                          last_modified=path.stat().st_mtime)
-    return send_file(path, mimetype="image/png", as_attachment=requested_flag("download"),
+    return send_file(path, mimetype="image/png", as_attachment=flag_arg("download"),
                      download_name=f"{tag}_{name}", max_age=0)
 
 

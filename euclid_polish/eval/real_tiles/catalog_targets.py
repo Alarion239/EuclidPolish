@@ -41,7 +41,7 @@ class CatalogTargets(TileSource):
         root = Path(Config.EVAL_RESULTS_DIR)
         entries = []
         for row in _eval_rows():
-            if str(row.get("ok", "")).lower() != "true":
+            if not tolerant.truthy(row.get("ok")):
                 continue
             sub = str(row.get("out_subdir") or row.get("id") or "")
             ra, dec = tolerant.finite(row.get("ra")), tolerant.finite(row.get("dec"))

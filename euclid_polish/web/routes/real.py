@@ -32,6 +32,7 @@ from euclid_polish.eval.real_tiles import (
 from euclid_polish.eval.stored_models import model_list, model_specs, output_store
 from euclid_polish.io import disk
 from euclid_polish.web import errors
+from euclid_polish.web.errors import flag_arg
 from euclid_polish.web.helpers import panel, sky_atlas, tile_download
 from euclid_polish.web.helpers.paths import _safe_relpath, root_of
 from euclid_polish.web.jobs import REGISTRY, start_exclusive
@@ -39,10 +40,6 @@ from euclid_polish.web.jobs import REGISTRY, start_exclusive
 
 def _fail(message: str, status: int = 400, **extra):
     return jsonify({"ok": False, "error": message, **extra}), status
-
-
-def _truthy(value) -> bool:
-    return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _float_arg(source, name: str) -> float:
@@ -262,7 +259,7 @@ def _register_tile_jobs(app):
             return _fail(str(exc))
         if not (0.0 <= ra < 360.0 and -90.0 <= dec <= 90.0):
             return _fail("ra must be in [0, 360) and dec in [-90, 90]")
-        refusal = _q1_refusal(ra, dec, _truthy(request.form.get("force")))
+        refusal = _q1_refusal(ra, dec, flag_arg("force"))
         if refusal is not None:
             return refusal
         identifier = cached_tiles.real_tile_id(ra, dec)

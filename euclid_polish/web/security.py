@@ -30,6 +30,8 @@ from urllib.parse import urlsplit
 from flask import Flask, abort, jsonify, request
 from werkzeug.exceptions import SecurityError
 
+from euclid_polish.web.errors import flag_arg
+
 _UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 # Werkzeug compares the Host header without its port. "[::1]" matches a
@@ -127,7 +129,7 @@ def fresh_requested() -> bool:
     """``?fresh=1`` — honored only for a same-origin request (the SPA's own
     re-render button); a cross-site ``<img src=…?fresh=1>`` gets the cached
     render. The state-changing way to re-render is the route's POST."""
-    fresh = request.args.get("fresh", "").strip().lower() in ("1", "true", "yes")
+    fresh = flag_arg("fresh")
     return fresh and is_same_origin_request()
 
 

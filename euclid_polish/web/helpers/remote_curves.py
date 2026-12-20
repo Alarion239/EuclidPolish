@@ -23,7 +23,7 @@ from typing import Any
 
 from euclid_polish.config import Config
 from euclid_polish.eval.stored_models.training_curves import series_from_records
-from euclid_polish.io.tolerant import as_int, finite
+from euclid_polish.io.tolerant import as_int, finite, truthy
 from euclid_polish.web import fasrc_jobs
 from euclid_polish.web.cluster import squeue
 from euclid_polish.web.remote import STATE
@@ -95,8 +95,7 @@ def remote_tasks(rows: Sequence[dict], skip: set[str], *,
                 "learned_output_knee": learned,
                 "knee_loss": spec.get("knee_loss", params.get("knee_loss")) if knees else None,
                 "target_steps": as_int(params.get("steps")),
-                "starless": str(spec.get("starless", params.get("starless", "0"))).strip()
-                in ("1", "true", "True"),
+                "starless": truthy(spec.get("starless", params.get("starless"))),
             }})
     return out
 

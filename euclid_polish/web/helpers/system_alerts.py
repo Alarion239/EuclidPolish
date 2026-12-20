@@ -43,6 +43,7 @@ from typing import Any, TypeGuard
 from urllib.parse import urlencode
 
 from euclid_polish import ensemble_registry
+from euclid_polish.io.tolerant import truthy
 from euclid_polish.web.helpers import nexus_plates, panel
 from euclid_polish.web.helpers.model_table import members_payload
 from euclid_polish.web.helpers.realism_overview import overview_payload
@@ -53,7 +54,6 @@ LOOP_TTL_S = 60.0
 #: How long a finished batch counts as new (the Models › Universal pull window).
 WAITING_DAYS = 14
 _TERMINAL_WITH_CHECKPOINT = {"COMPLETED", "TIMEOUT"}
-_TRUTHY = {"1", "true", "yes", "on"}
 
 STAGE_LABELS = {
     "priors": "Priors",
@@ -273,7 +273,7 @@ def records_stage(
 def _job_regime(job: Mapping[str, Any]) -> str:
     """The regime a past training job trained in (run-wide flag or a per-member one)."""
     params = job.get("params") or {}
-    if str(params.get("starless") or "").lower() in _TRUTHY:
+    if truthy(params.get("starless")):
         return "starless"
     spec = params.get("member_spec")
     if isinstance(spec, str):

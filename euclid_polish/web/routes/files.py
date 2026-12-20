@@ -12,6 +12,7 @@ from flask.typing import ResponseReturnValue
 
 from euclid_polish.config import Config
 from euclid_polish.web import errors, fasrc_fetcher
+from euclid_polish.web.errors import flag_arg
 from euclid_polish.web.fasrc_gate import requires_fasrc
 from euclid_polish.web.helpers import fits_inspect
 from euclid_polish.web.helpers.fits_render import _fits_file_info, _render_fits_to_png_adaptive
@@ -38,10 +39,6 @@ from euclid_polish.web.version import process_tracker
 ROUTES = RouteTable()
 
 MIN_PREVIEW_SIDE, DEFAULT_PREVIEW_SIDE, MAX_PREVIEW_SIDE = 16, 512, 2048
-
-
-def _flag(name: str) -> bool:
-    return request.args.get(name, "").lower() in ("1", "true", "yes")
 
 
 # ------------------------------------------------------------------ files of two folders
@@ -76,7 +73,7 @@ def serve_inference_files(relpath: str) -> Response:
 @ROUTES.get("/api/jobs")
 def api_jobs() -> Response:
     """The local jobs, the newest first; ``?summary=1`` leaves out their logs."""
-    return jsonify(REGISTRY.list(summary=_flag("summary")))
+    return jsonify(REGISTRY.list(summary=flag_arg("summary")))
 
 
 @ROUTES.get("/api/jobs/<job_id>")
@@ -187,7 +184,7 @@ def api_inspect_table() -> Response:
         offset=errors.int_arg("offset", 0, lo=0),
         limit=errors.int_arg("limit", 200, lo=1, hi=fits_inspect.TABLE_PAGE_MAX),
         sort=request.args.get("sort", "").strip() or None,
-        desc=_flag("desc"),
+        desc=flag_arg("desc"),
     ))
 
 

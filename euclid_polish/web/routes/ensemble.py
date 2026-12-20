@@ -14,6 +14,7 @@ from euclid_polish.ensemble_registry import member_name
 from euclid_polish.eval.stored_models import training_curves
 from euclid_polish.eval.stored_models.locations import ensemble_dir
 from euclid_polish.web import errors
+from euclid_polish.web.errors import flag_arg
 from euclid_polish.web.fasrc_gate import requires_fasrc
 from euclid_polish.web.fasrc_pipeline import TaskParamError
 from euclid_polish.web.helpers import milestones, model_table
@@ -51,13 +52,6 @@ def _active_member_names() -> set[str]:
 def _universal_member_names() -> set[str]:
     """The registered universal models (standalone, ``member_NN``)."""
     return set(ensemble_registry.load_registry(ensemble_dir())["universal"])
-
-
-def _form_bool(name: str, default: bool = False) -> bool:
-    raw = request.form.get(name)
-    if raw is None or raw == "":
-        return default
-    return str(raw).strip().lower() in ("1", "true", "yes", "on")
 
 
 def _form_list(name: str) -> list[str]:
@@ -215,8 +209,8 @@ def _register_universal_jobs(app):
         unknown = [n for n in members if n not in local]
         if unknown:
             return _bad("not a local universal model with a checkpoint: " + ", ".join(unknown))
-        force = _form_bool("force")
-        spectra = _form_bool("spectra")
+        force = flag_arg("force")
+        spectra = flag_arg("spectra")
         what = ", ".join(members) if members else "every universal model"
         job, started = REGISTRY.spawn_exclusive(
             f"universal: score {what} on the test fields"

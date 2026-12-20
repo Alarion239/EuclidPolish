@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
+from euclid_polish.io.tolerant import as_flag
 from euclid_polish.web import fasrc_config, fasrc_jobs, fasrc_queue, job_config
 from euclid_polish.web.cluster import submission
 from euclid_polish.web.cluster.reconcile import refresh_from_squeue
@@ -35,7 +36,7 @@ def complete_form(step: FASRCPipelineStep, form: Mapping[str, str]) -> dict[str,
         raise Refused("missing explicit confirmation token. Refresh the page "
                       "and click Submit again — the flow shows a dialog with "
                       "the full payload before any FASRC submit.")
-    if (step.step_id == "archive_field_sample" and job_config.parse_flag(form.get("force_redownload"))
+    if (step.step_id == "archive_field_sample" and as_flag(form.get("force_redownload"))
             and not confirmed(form.get("confirm_force_redownload"))):
         raise Refused("forcing a multipoint archive re-download requires its "
                       "separate confirmation dialog")

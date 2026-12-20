@@ -21,6 +21,7 @@ from dataclasses import asdict, dataclass, fields
 from typing import Any
 
 from euclid_polish.config import Config
+from euclid_polish.io.tolerant import as_flag
 from euclid_polish.training.setting_text import read_setting
 from euclid_polish.training.settings import FACTS, setting_default, setting_type
 
@@ -165,18 +166,6 @@ FASRC_STEP_PARAMS["ensemble_train"] = {field.name: field.name for field in field
                                        if field.name in FACTS}
 
 
-_FLAG_WORDS = {"1": True, "true": True, "yes": True, "on": True,
-               "0": False, "false": False, "no": False, "off": False}
-
-
-def parse_flag(raw: Any) -> bool | None:
-    """A form/JSON flag (``1/0``, ``true/false``, ``yes/no``, ``on/off``, or a
-    real bool) as a bool; ``None`` when it is not a flag word."""
-    if isinstance(raw, bool):
-        return raw
-    return _FLAG_WORDS.get(str(raw).strip().lower())
-
-
 def _field_type(name: str) -> type | None:
     """The declared type of a :class:`JobConfig` field (its default's type)."""
     for field in fields(JobConfig):
@@ -209,13 +198,13 @@ def coerce_field(name: str, raw: Any) -> Any:
     if kind is str:
         return str(raw)
     if kind is bool:
-        return parse_flag(raw)
+        return as_flag(raw)
     if isinstance(raw, bool):
         return kind(raw)
     try:
         number = float(str(raw).strip())
     except ValueError:
-        flag = parse_flag(raw) if kind is int else None
+        flag = as_flag(raw) if kind is int else None
         return None if flag is None else int(flag)
     if kind is float:
         return number
@@ -286,7 +275,7 @@ def update(patch: dict[str, Any]) -> JobConfig:
             continue
         value = coerce_field(k, v)
         if k in FACTS:
-            typed = parse_flag(v) if setting_type(k) is bool else value
+            typed = as_flag(v) if setting_type(k) is bool else value
             read_setting(k, v if typed is None else typed)
         if value is not None:
             setattr(cfg, k, value)

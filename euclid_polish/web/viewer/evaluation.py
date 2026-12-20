@@ -12,7 +12,7 @@ from astropy.io import fits
 from euclid_polish.config import Config
 from euclid_polish.image.wcs_keywords import scaled_wcs_keywords
 from euclid_polish.io import fits_values
-from euclid_polish.io.tolerant import finite
+from euclid_polish.io.tolerant import finite, truthy
 from euclid_polish.training.target_blur import blur_target_array
 from euclid_polish.web.viewer.collection import Collection, Params, Served, ViewerError, item_at
 from euclid_polish.web.viewer.display import (
@@ -54,7 +54,7 @@ def _read_manifest(root: str) -> list[dict[str, str]]:
 def _object_of_row(root: str, row: dict[str, str]) -> dict[str, Any] | None:
     """The viewer object of one manifest row, None when its evaluation failed or left no image."""
     subdir = row.get("out_subdir") or row.get("id")
-    if str(row.get("ok", "")).lower() != "true" or not subdir:
+    if not truthy(row.get("ok")) or not subdir:
         return None
     tiers = [tier for tier, name in _TIER_FILES.items() if os.path.isfile(os.path.join(root, subdir, name))]
     if not tiers:

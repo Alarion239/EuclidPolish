@@ -6,10 +6,6 @@ from flask import jsonify, request
 from euclid_polish.web import errors, git_ops
 
 
-def _flag(name: str) -> bool:
-    return str(request.form.get(name, "")).strip().lower() in ("1", "true", "yes", "on")
-
-
 def _paths() -> list[str]:
     """``paths`` (repeatable; one value may hold several newline-separated
     paths), taken literally as ``/api/git/status`` lists them."""
@@ -33,7 +29,7 @@ def register(app):
     def api_git_diff():
         """``?staged=1`` for the index; ``?path=`` for one file/directory (an
         untracked file's unstaged diff is its content)."""
-        staged = request.args.get("staged", "0") in ("1", "true", "yes")
+        staged = errors.flag_arg("staged")
         path = request.args.get("path")
         return jsonify({"diff": git_ops.diff(staged=staged, path=path),
                         "staged": staged, "path": path})
@@ -70,8 +66,8 @@ def register(app):
         400 without a selection, 409 ``refused_files`` with the list."""
         msg = request.form.get("message", "").strip()
         paths = _paths()
-        out = git_ops.commit(msg, paths or None, all_files=_flag("all"),
-                             force=_flag("force"))
+        out = git_ops.commit(msg, paths or None, all_files=errors.flag_arg("all"),
+                             force=errors.flag_arg("force"))
         if out.get("ok"):
             return jsonify(out), 200
         return jsonify(out), (409 if out.get("code") == "refused_files" else 400)

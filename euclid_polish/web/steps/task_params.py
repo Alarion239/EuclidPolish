@@ -8,11 +8,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from euclid_polish.io.tolerant import as_flag
+
 TaskParamType = Literal["int", "float", "str", "bool", "choice", "json"]
 #: What an explicitly blank (empty/whitespace) submitted value means.
 BlankPolicy = Literal["default", "unset"]
-_TRUE_WORDS = frozenset({"1", "true", "yes", "on"})
-_FALSE_WORDS = frozenset({"", "0", "false", "no", "off"})
 
 
 class TaskParamError(ValueError):
@@ -82,14 +82,10 @@ class TaskParam:
         """Typed value of one (string) form value; raises :class:`TaskParamError`."""
         text = raw.strip() if isinstance(raw, str) else raw
         if self.type == "bool":
-            if isinstance(text, bool):
-                return text
-            word = str(text).strip().lower()
-            if word in _TRUE_WORDS:
-                return True
-            if word in _FALSE_WORDS:
-                return False
-            raise self._bad(raw, "must be a boolean (1/0, true/false)")
+            flag = False if text == "" else as_flag(text)
+            if flag is None:
+                raise self._bad(raw, "must be a boolean (1/0, true/false)")
+            return flag
         if self.type == "int":
             try:
                 number = float(text)
@@ -138,7 +134,7 @@ def is_blank(value: Any) -> bool:
 
 def is_on(params: Mapping[str, Any], name: str) -> bool:
     """Whether a flag of a form is set; an absent or unknown word is not."""
-    return str(params.get(name, "")).strip().lower() in _TRUE_WORDS
+    return as_flag(params.get(name)) is True
 
 
 def given_options(params: Mapping[str, Any], options: Mapping[str, str]) -> list[str]:

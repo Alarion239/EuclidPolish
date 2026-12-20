@@ -13,6 +13,7 @@ from PIL import Image
 
 from euclid_polish.config import Config
 from euclid_polish.eval.grids import METRICS_VERSION
+from euclid_polish.io.tolerant import truthy
 
 GROUP_COLORS = {
     "A": "#2a5db0",
@@ -89,7 +90,7 @@ def render_transformation_summary(run_dir: str, out_png: str) -> str | None:
         rows = [
             row
             for row in csv.DictReader(handle)
-            if row.get("id") and str(row.get("ok", "")).lower() == "true"
+            if row.get("id") and truthy(row.get("ok"))
         ]
     if not rows:
         return None

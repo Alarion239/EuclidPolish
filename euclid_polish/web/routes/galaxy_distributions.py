@@ -24,8 +24,8 @@ from euclid_polish.visualization.population_plates import (
     render_population_atlas,
 )
 from euclid_polish.web import errors, euclid_session
-from euclid_polish.web.errors import Refused, refusing
-from euclid_polish.web.helpers.figure_download import requested_flag, requested_format, send_figure
+from euclid_polish.web.errors import Refused, flag_arg, refusing
+from euclid_polish.web.helpers.figure_download import requested_format, send_figure
 from euclid_polish.web.helpers.galaxy_distributions import (
     build_galaxy_distributions,
     read_galaxy_distributions,
@@ -89,7 +89,7 @@ def view_galaxy_distribution_plate():
     image_format = requested_format()
 
     def render(dpi: int) -> bytes:
-        page = read_galaxy_distributions(include_training=requested_flag("include_training"))
+        page = read_galaxy_distributions(include_training=flag_arg("include_training"))
         return render_galaxy_distribution_plate(page, output_format=image_format, dpi=dpi)
 
     return send_figure(
@@ -112,7 +112,7 @@ def view_population_atlas():
 @ROUTES.get("/api/galaxy-distributions")
 def api_galaxy_distributions():
     return jsonify({
-        **read_galaxy_distributions(include_training=requested_flag("include_training")),
+        **read_galaxy_distributions(include_training=flag_arg("include_training")),
         "availability": availability(),
         "authenticated": euclid_session.is_authenticated(),
         "q1_counts": _q1_counts_state(),

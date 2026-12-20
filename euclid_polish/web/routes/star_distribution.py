@@ -19,8 +19,8 @@ from euclid_polish.population.survey.star_counts import (
 )
 from euclid_polish.visualization.population_plates import render_star_population_calibration
 from euclid_polish.web import errors, euclid_session
-from euclid_polish.web.errors import Refused
-from euclid_polish.web.helpers.figure_download import requested_flag, requested_format, send_figure
+from euclid_polish.web.errors import Refused, flag_arg
+from euclid_polish.web.helpers.figure_download import requested_format, send_figure
 from euclid_polish.web.helpers.population_calibration import activate_star_candidate, star_state
 from euclid_polish.web.helpers.population_comparison import availability
 from euclid_polish.web.helpers.population_jobs import archive_catalog, stage_progress, start_job
@@ -62,7 +62,7 @@ def api_star_distribution():
         "authenticated": euclid_session.is_authenticated(),
         "color_sample": q1_stellar_color_sample_state(),
         "calibration": star_state(),
-        "distribution": star_distribution_payload(include_training=requested_flag("include_training")),
+        "distribution": star_distribution_payload(include_training=flag_arg("include_training")),
         "availability": availability(),
         "q1_counts": _q1_counts_state(),
     })

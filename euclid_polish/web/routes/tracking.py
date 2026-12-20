@@ -6,9 +6,8 @@ from flask import jsonify, request
 
 from euclid_polish.tracking import TrackingError, default_store, dirty_warning, timetravel
 from euclid_polish.web import notebook
-from euclid_polish.web.errors import Refused, int_arg, refusing
+from euclid_polish.web.errors import Refused, flag_arg, int_arg, refusing
 from euclid_polish.web.fasrc_gate import requires_fasrc
-from euclid_polish.web.job_config import parse_flag
 from euclid_polish.web.route_table import RouteTable
 
 ROUTES = RouteTable()
@@ -36,7 +35,7 @@ def api_tracking_jobs():
     """
     campaign = (request.args.get("campaign") or "current").strip()
     with refusing(TrackingError, status=404):
-        if request.args.get("ids") in ("1", "true", "yes"):
+        if flag_arg("ids"):
             jobids = notebook.job_ids(campaign)
             return jsonify({"ok": True, "campaign": campaign, "total": len(jobids), "jobids": jobids})
         offset = int_arg("offset", 0, lo=0, hi=10**9, clamp=True)
@@ -102,7 +101,7 @@ def api_timetravel_restore():
     """Restore the code of a model backup, of a FITS or image backup, or of a campaign in a sandbox."""
     origin = notebook.Origin(campaign=_text("campaign") or "current", model=_text("model"),
                              backup=_text("backup"), kind=_text("kind"))
-    on_cluster = parse_flag(_text("remote")) is True
+    on_cluster = flag_arg("remote")
     with refusing(TrackingError, timetravel.TimeTravelError):
         restored = notebook.restore(origin, on_cluster=on_cluster)
     return jsonify({**restored, "warning": dirty_warning(restored["commit"])})
