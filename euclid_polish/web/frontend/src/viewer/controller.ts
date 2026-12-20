@@ -2,7 +2,7 @@
  * zustand store plus the loading logic ported from the pre-rework
  * static/cutout_viewer.js closure (meta, index/tier loads with revision
  * guards, prefetch, in-place parameter refresh, the BHR convolution refresh,
- * the disagreement movie, lens selection, save-to-results) and the new
+ * lens selection, save-to-results) and the new
  * inspection features (pan/zoom view, pixel readout with WCS, residual
  * tiers, profiles). React components subscribe to slices of `store`; the
  * canvases draw imperatively through registered FrameHandles. */
@@ -20,11 +20,7 @@ import { cubeKey, cubeUrl, fetchMeta, metaUrl, noteMeta, sharedCubeCache, Viewer
 import { SNAP_MIN_FILL, frameDpr, snappedDrawSide, zoomPreset } from "./draw";
 import { exportStem, heatbarStops, publicationUnitLabel, type HeatbarInfo } from "./export";
 import { LAYOUT_STORAGE_KEY, LEGACY_LAYOUT_STORAGE_KEY, figureLayout, parseLayout, type Fit } from "./fit";
-import {
-  MORPH_FRAMES, MOVIE_RADIUS, MovieStore, morphBaseTier, morphCoefficients, movieBytes, movieKey, movieLabel,
-  pcaCount, slotAt, synthesizeMorphFrame,
-} from "./movie";
-import { magInfo, magLabel, pixelValues, sigmaMagnitude } from "./readout";
+import { magInfo, magLabel, pixelValues } from "./readout";
 import { finiteSorted, percentile, robustStats } from "./stats";
 import { frameAutoStats, prepareColor, renderPrepared, renderSigned, type DisplayParams } from "./render";
 import { computeResidual, parseResidualKey, residualKey, residualLabel, residualMismatch, type ResidualOp } from "./residual";
@@ -74,7 +70,7 @@ export type FrameHandle = {
   element: HTMLElement;
   /** Frame CSS side (px). */
   size(): number;
-  /** Re-blit source → visible (after a movie tick). */
+  /** Re-blit source → visible. */
   redraw(): void;
 };
 
@@ -119,22 +115,12 @@ export type ViewerStoreState = {
   profile: ProfileGeom | null;
   playing: boolean;
   playMs: number;
-  morphAmp: number;
-  morphSpeed: number;
-  morphMembers: string | null;
-  movieProgress: Record<string, number | null>;
   save: SaveStatus;
   saveInFlight: boolean;
   recording: boolean;
   hot: boolean;
   /** Bumped when a frame's pixels change (lens popups redraw). */
   drawn: number;
-};
-
-type MovieEntry = {
-  frames: (Prepared | null)[];
-  w: number; h: number; mode: string; bytes: number; color: string; amp: number; done: boolean;
-  label: string; pixscale: number; rec: CubeRec;
 };
 
 /** The one viewer that answers document-level keys (most recently hovered,
@@ -162,7 +148,7 @@ const errMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const SHELL_SHIFT_KEYS = new Set(["d", "j", "t"]);
 
 /** Whether Shift+`letter` belongs to the shell or to a shortcut a page has
- *  bound (the useShortcut registry, e.g. an ensemble page's Shift+E). */
+ *  bound (the useShortcut registry, e.g. a page's Shift+E). */
 export function shiftComboClaimed(letter: string): boolean {
   const l = letter.toLowerCase();
   if (SHELL_SHIFT_KEYS.has(l)) return true;
@@ -186,9 +172,6 @@ export class ViewerController {
   private bhrRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   private playTimer: ReturnType<typeof setInterval> | null = null;
   private blinkTimer: ReturnType<typeof setInterval> | null = null;
-  private morphRaf: number | null = null;
-  private buildToken = 0;
-  private movies = new MovieStore<MovieEntry>();
   private saveController: AbortController | null = null;
   private life = new AbortController();
   private destroyed = false;
@@ -226,7 +209,6 @@ export class ViewerController {
       pixelExact: readStorage(PIXEL_EXACT_STORAGE_KEY) === "1",
       bar: { rows: reservedBarRows(props.collection, 0, safeStorage()), compact: false, wrap: [], overflow: [], collapsed: [] }, mags: {},
       playing: false, playMs: PLAY_INTERVAL_MS,
-      morphAmp: 1.6, morphSpeed: 0.5, morphMembers: null, movieProgress: {},
       save: { text: "", tone: "" }, saveInFlight: false, recording: false, hot: false, drawn: 0,
     }));
     this.api = this.buildApi();
@@ -418,7 +400,7 @@ export class ViewerController {
     }
     this.afterDisplayChange();
   }
-  /** Colour changed (store or override): refresh overlays, the movie keeps playing. */
+  /** Colour changed (store or override): refresh the overlays. */
   afterDisplayChange() {
     this.refreshOverlays();
     this.notify();
@@ -514,13 +496,13 @@ export class ViewerController {
     return false;
   }
 
-  private cacheKeyFor(tier: string, index: number, extra?: Params) {
-    return cubeKey(this.collection, tier, index, this.s.params, extra);
+  private cacheKeyFor(tier: string, index: number) {
+    return cubeKey(this.collection, tier, index, this.s.params);
   }
 
-  fetchCube(tier: string, index: number, extra?: Params, signal?: AbortSignal): Promise<CubeRec> {
-    const key = this.cacheKeyFor(tier, index, extra);
-    return this.cache.load(key, cubeUrl(this.collection, index, tier, this.s.params, extra), signal ?? this.life.signal);
+  fetchCube(tier: string, index: number, signal?: AbortSignal): Promise<CubeRec> {
+    const key = this.cacheKeyFor(tier, index);
+    return this.cache.load(key, cubeUrl(this.collection, index, tier, this.s.params), signal ?? this.life.signal);
   }
 
   private setStatus(tier: string, st: FrameStatus) {
@@ -557,14 +539,11 @@ export class ViewerController {
       params.jwst_band = "colour";
     }
     this.set({ index, params });
-    this.buildToken++;
-    this.stopMorph();
     const keys = this.frameKeys();
     this.set({ shown: {}, status: Object.fromEntries(keys.map((k) => [k, { kind: "loading" } as FrameStatus])), readout: null });
     this.updateSaveControls();
     await Promise.all(keys.map(async (tier) => {
       if (!this.tierAvail(tier)) { this.setStatus(tier, { kind: "missing", message: this.missingTierLabel(tier) }); return; }
-      if (tier === "morph") { await this.startMorph(index); return; }
       const tierRevision = this.tierRefreshRevisions.get(tier) || 0;
       const stale = () => revision !== this.showRevision || this.s.index !== index || !this.frameKeys().includes(tier)
         || (this.tierRefreshRevisions.get(tier) || 0) !== tierRevision;
@@ -584,7 +563,7 @@ export class ViewerController {
     this.notify();
   }
 
-  /** A served cube, or a residual computed from two (+ σ) served cubes. */
+  /** A served cube, or a residual computed from two served cubes. */
   private async loadShown(tier: string, index: number): Promise<Shown> {
     const r = parseResidualKey(tier);
     if (!r) return { kind: "cube", rec: await this.fetchCube(tier, index) };
@@ -594,11 +573,7 @@ export class ViewerController {
     const B = { ...B0, unit: B0.unit || this.tierMeta(r.b)?.unit || "" };
     const why = residualMismatch(A, B);
     if (why) throw new ViewerError(0, `${this.tierLabel(r.a)} (${A.w}×${A.h}) and ${this.tierLabel(r.b)} (${B.w}×${B.h}) ${why}`);
-    let S: CubeRec | null = null;
-    if (r.op === "chi" && (this.s.meta?.tiers ?? []).some((t) => t.key === "std") && r.a !== "std" && r.b !== "std") {
-      try { S = await this.fetchCube("std", index); } catch { S = null; }
-    }
-    const res = computeResidual(r.op, A, B, S);
+    const res = computeResidual(r.op, A, B);
     if (!res) throw new ViewerError(0, `${this.tierLabel(r.a)} and ${this.tierLabel(r.b)} cannot be combined`);
     const fine = res.h === A.h ? A : B;
     return {
@@ -613,20 +588,12 @@ export class ViewerController {
   prefetch(index: number) {
     const s = this.s;
     if (!this.nav || s.params.psf_warp === "1" || !s.meta) return;
-    const subset = s.morphMembers;
-    const extra = subset ? { members: subset } : undefined;
-    const nPca = pcaCount(s.meta, subset);
     for (const di of [1, 2, 3, -1]) {
       const j = index + di;
       if (j < 0 || j >= s.meta.count) continue;
       for (const t of this.frameKeys()) {
-        if (t === "morph") {
-          this.fetchCube(morphBaseTier(s.meta), j, extra).catch(() => {});
-          for (let k = 0; k < nPca; k++) this.fetchCube(`pca${k}`, j, extra).catch(() => {});
-        } else {
-          const r = parseResidualKey(t);
-          for (const key of r ? [r.a, r.b] : [t]) if (this.tierAvailAt(key, j)) this.fetchCube(key, j).catch(() => {});
-        }
+        const r = parseResidualKey(t);
+        for (const key of r ? [r.a, r.b] : [t]) if (this.tierAvailAt(key, j)) this.fetchCube(key, j).catch(() => {});
       }
     }
   }
@@ -638,15 +605,12 @@ export class ViewerController {
     const token = ++this.paramRefreshToken;
     const revision = ++this.showRevision;
     const index = this.s.index;
-    this.buildToken++;
-    this.stopMorph();
     this.cache.deletePrefix(`${this.collection}|`);
     this.prepCache.clear();
     this.updateSaveControls();
     const keys = this.frameKeys();
     await Promise.all(keys.map(async (tier) => {
       if (!this.tierAvail(tier)) return;
-      if (tier === "morph") { await this.startMorph(index); return; }
       const stale = () => token !== this.paramRefreshToken || revision !== this.showRevision
         || this.s.index !== index || !this.frameKeys().includes(tier);
       this.setStatus(tier, { kind: "loading" });
@@ -723,15 +687,11 @@ export class ViewerController {
   // ---- colour prepare + render ------------------------------------------------
   prepare(rec: CubeRec, color: string, scheme: string[] | undefined): Prepared {
     const key = `${rec.key}:${color}:${scheme ? scheme.join(",") : ""}`;
-    if (!rec.noCache) {
-      const hit = this.prepCache.get(key);
-      if (hit) return hit;
-    }
+    const hit = this.prepCache.get(key);
+    if (hit) return hit;
     const prepared = prepareCore(rec, (this.s.meta as ViewerMeta).color, color, scheme);
-    if (!rec.noCache) {
-      this.prepCache.set(key, prepared);
-      if (this.prepCache.size > 48) this.prepCache.delete(this.prepCache.keys().next().value as string);
-    }
+    this.prepCache.set(key, prepared);
+    if (this.prepCache.size > 48) this.prepCache.delete(this.prepCache.keys().next().value as string);
     return prepared;
   }
 
@@ -831,7 +791,7 @@ export class ViewerController {
     return info;
   }
 
-  /** Frame labels: tier label + magnitude (± σ on SR when a std tier exists). */
+  /** Frame labels: tier label + magnitude. */
   refreshOverlays() {
     const s = this.s;
     if (!s.meta) return;
@@ -840,7 +800,7 @@ export class ViewerController {
     const mags: Record<string, string> = {};
     for (const [tier, shown] of Object.entries(s.shown)) {
       if (shown.kind === "residual") {
-        const sig = shown.op === "chi" ? ` (σ: ${shown.rec.sigmaSource === "tier" ? "std tier" : "robust MAD"})` : "";
+        const sig = shown.op === "chi" ? " (σ: robust MAD)" : "";
         overlay[tier] = `${this.tierLabel(tier)}${sig}`;
         continue;
       }
@@ -849,25 +809,6 @@ export class ViewerController {
       if (mag) mags[tier] = mag.replace(/^ · /, "");
     }
     this.set({ overlay: { ...s.overlay, ...overlay }, mags });
-    const sr = Object.keys(s.shown).find((t) => t.toLowerCase() === "sr");
-    if (sr && (s.meta.tiers || []).some((t) => t.key === "std")) void this.addSigmaToSR(sr);
-  }
-
-  private async addSigmaToSR(tier: string) {
-    const s = this.s;
-    const shown = s.shown[tier];
-    if (!shown || shown.kind !== "cube" || !s.meta) return;
-    const color = this.settings().color;
-    const mi = magInfo(shown.rec, s.meta.color, color);
-    if (!mi || mi.mag == null) return;
-    const idx = s.index;
-    let std: CubeRec;
-    try { std = await this.fetchCube("std", idx); } catch { return; }
-    if (this.s.index !== idx || this.settings().color !== color || this.s.shown[tier] !== shown) return;
-    const si = magInfo(std, s.meta.color, color);
-    if (!si || !(si.tot > 0)) return;
-    const mag = magLabel(mi, sigmaMagnitude(mi, si));
-    this.set({ overlay: { ...this.s.overlay, [tier]: (shown.rec.label || this.tierLabel(tier)) + mag }, mags: { ...this.s.mags, [tier]: mag.replace(/^ · /, "") } });
   }
 
   // ---- frames / geometry ----------------------------------------------------------
@@ -1098,7 +1039,7 @@ export class ViewerController {
     this.set({ altLens: on });
     if (!on && !this.s.frozen) this.hideHover();
   }
-  setPanels(patch: Partial<Pick<ViewerStoreState, "profileOpen" | "swipe" | "morphAmp" | "morphSpeed">>) { this.set(patch); }
+  setPanels(patch: Partial<Pick<ViewerStoreState, "profileOpen" | "swipe">>) { this.set(patch); }
   /** The frame grid reports its fit (the figure follows the on-screen rows). */
   setFit(fit: Fit) {
     const f = this.s.fit;
@@ -1321,144 +1262,11 @@ export class ViewerController {
     if (this.s.compare === "blink") this.setCompare("blink");
   }
 
-  // ---- the disagreement movie --------------------------------------------------------
-  setMorphMembers(csv: string | null) {
-    const v = csv == null || csv === "" ? null : String(csv);
-    if (v === this.s.morphMembers) return;
-    this.set({ morphMembers: v });
-    if (this.s.tiers.includes("morph")) void this.show({ preserveFrozen: true });
-  }
-
-  private stopMorph() {
-    if (this.morphRaf != null) cancelAnimationFrame(this.morphRaf);
-    this.morphRaf = null;
-  }
-
-  private movieFresh(e: MovieEntry | undefined, color: string): e is MovieEntry {
-    return !!e && e.done && e.color === color && e.amp === this.s.morphAmp;
-  }
-
-  private movieColorKey(): string {
-    const st = this.settings();
-    const { color, scheme } = prepareColor(st.color, st.rgb);
-    return `${color}${scheme ? `:${scheme.join(",")}` : ""}`;
-  }
-
-  private async movieCubes(index: number, subset: string | null) {
-    const meta = this.s.meta as ViewerMeta;
-    const extra = subset ? { members: subset } : undefined;
-    const n = pcaCount(meta, subset);
-    const sr = await this.fetchCube(morphBaseTier(meta), index, extra);
-    const comps: CubeRec[] = [];
-    for (let k = 0; k < n; k++) {
-      try { comps.push(await this.fetchCube(`pca${k}`, index, extra)); } catch { /* fewer PCs */ }
-    }
-    const metaAmps = (meta.pca_amps && meta.pca_amps[index]) || [];
-    const amps = comps.map((c, k) => (c.amp != null ? c.amp : (metaAmps[k] || 0)));
-    return { sr, comps, amps, label: movieLabel(subset, comps) };
-  }
-
-  private async buildMovie(index: number, subset: string | null, token: number, onProgress?: (p: number) => void): Promise<MovieEntry | null> {
-    const key = movieKey(index, subset);
-    const colorKey = this.movieColorKey();
-    const existing = this.movies.get(key);
-    if (this.movieFresh(existing, colorKey)) return existing;
-    const amp = this.s.morphAmp;
-    let ing;
-    try { ing = await this.movieCubes(index, subset); } catch { return null; }
-    if (token !== this.buildToken) return null;
-    const { sr, comps, amps, label } = ing;
-    const data = new Float32Array(sr.data.length);
-    const entry: MovieEntry = {
-      frames: new Array(MORPH_FRAMES).fill(null), w: sr.w, h: sr.h, mode: "gray", bytes: 0, color: colorKey, amp,
-      done: false, label, pixscale: sr.pixscale, rec: sr,
-    };
-    this.movies.set(key, entry);
-    const st = this.settings();
-    const { color, scheme } = prepareColor(st.color, st.rgb);
-    const compData = comps.map((c) => c.data);
-    for (let slot = 0; slot < MORPH_FRAMES; slot++) {
-      if (token !== this.buildToken || this.destroyed) { this.movies.delete(key); return null; }
-      synthesizeMorphFrame(sr.data, compData, morphCoefficients(amps, amp, slot / MORPH_FRAMES), data);
-      entry.frames[slot] = this.prepare({ ...sr, key: `mv:${key}:${slot}`, data, noCache: true }, color, scheme);
-      onProgress?.((slot + 1) / MORPH_FRAMES);
-      await new Promise((r) => setTimeout(r, 0));
-    }
-    entry.mode = entry.frames[0] ? entry.frames[0].mode : "gray";
-    entry.bytes = movieBytes(MORPH_FRAMES, entry.w, entry.h, entry.mode);
-    entry.done = true;
-    this.movies.evict();
-    return entry;
-  }
-
-  private playMovie(index: number, entry: MovieEntry) {
-    this.stopMorph();
-    let phase = 0, last = performance.now();
-    let lastAmp = this.s.morphAmp, lastColor = this.movieColorKey(), changedAt = 0;
-    this.setShown("morph", { kind: "cube", rec: { ...entry.rec, label: entry.label, noCache: true } });
-    this.setStatus("morph", { kind: "ready" });
-    this.set({ overlay: { ...this.s.overlay, morph: entry.label } });
-    const drawSlot = (slot: number) => {
-      const prep = entry.frames[slot];
-      const h = this.frames.get("morph");
-      if (!prep || !h) return;
-      const img = renderPrepared(prep, this.displayParams(entry.rec));
-      if (h.source.width !== entry.w || h.source.height !== entry.h) { h.source.width = entry.w; h.source.height = entry.h; }
-      h.source.getContext("2d")?.putImageData(img, 0, 0);
-      h.redraw();
-      if (this.s.hover || this.s.frozen) this.set({ drawn: this.s.drawn + 1 });
-    };
-    drawSlot(0);
-    const tick = (now: number) => {
-      // Colour / amplitude change the prepare → rebuild once the slider settles.
-      const colorKey = this.movieColorKey();
-      if (this.s.morphAmp !== lastAmp || colorKey !== lastColor) { lastAmp = this.s.morphAmp; lastColor = colorKey; changedAt = now; }
-      if ((entry.amp !== this.s.morphAmp || entry.color !== colorKey) && now - changedAt > 250) { void this.startMorph(index); return; }
-      phase += ((now - last) / 1000) * this.s.morphSpeed;
-      last = now;
-      drawSlot(slotAt(phase));
-      this.morphRaf = requestAnimationFrame(tick);
-    };
-    this.morphRaf = requestAnimationFrame(tick);
-  }
-
-  private async prefetchMovies(index: number, subset: string | null, token: number) {
-    const count = this.s.meta?.count ?? 0;
-    for (let d = 1; d <= MOVIE_RADIUS; d++) {
-      for (const j of [index + d, index - d]) {
-        if (token !== this.buildToken || this.destroyed) return;
-        if (j < 0 || j >= count) continue;
-        if (this.movies.totalBytes() > this.movies.budget) return;
-        if (this.movieFresh(this.movies.peek(movieKey(j, subset)), this.movieColorKey())) continue;
-        await this.buildMovie(j, subset, token);
-      }
-    }
-  }
-
-  async startMorph(index: number) {
-    this.stopMorph();
-    const token = ++this.buildToken;
-    const subset = this.s.morphMembers;
-    const key = movieKey(index, subset);
-    this.movies.playing = key;
-    let entry = this.movies.get(key);
-    if (!this.movieFresh(entry, this.movieColorKey())) {
-      this.set({ movieProgress: { ...this.s.movieProgress, morph: 0 } });
-      entry = (await this.buildMovie(index, subset, token, (p) => this.set({ movieProgress: { ...this.s.movieProgress, morph: p } }))) ?? undefined;
-      this.set({ movieProgress: { ...this.s.movieProgress, morph: null } });
-      if (token !== this.buildToken) return;
-      if (!entry) { this.setStatus("morph", { kind: "error", message: "movie unavailable" }); return; }
-    }
-    this.playMovie(index, entry);
-    void this.prefetchMovies(index, subset, token);
-  }
-
   // ---- save crop to results -----------------------------------------------------------
   saveBlockReason(): string {
     const s = this.s;
     if (s.saveInFlight) return "A crop is already being saved.";
     if (!s.frozen) return "Click an image (lens tool) to freeze a matched crop first.";
-    if (s.tiers.includes("morph")) return "Animated morph frames cannot be saved as science cubes.";
     const frames = this.frameKeys();
     if (!frames.length) return "No image frames are open.";
     if (frames.length > RESULT_MAX_TIERS) return `Select at most ${RESULT_MAX_TIERS} result tiers.`;
@@ -1601,9 +1409,6 @@ export class ViewerController {
     if (this.playTimer) clearInterval(this.playTimer);
     if (this.blinkTimer) clearInterval(this.blinkTimer);
     this.recorder?.stop();
-    this.stopMorph();
-    this.buildToken++;
-    this.movies.clear();
     this.frames.clear();
   }
 
@@ -1642,7 +1447,6 @@ export class ViewerController {
         this.set({ params: { ...this.s.params, ...(patch || {}) } });
         return this.refreshVisible();
       },
-      setMorphMembers: (csv) => this.setMorphMembers(csv),
       getIndex: () => this.s.index,
       isReady: () => !!this.s.meta,
       getState: () => this.getState(),

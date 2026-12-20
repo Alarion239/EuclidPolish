@@ -19,36 +19,36 @@ describe("URLs and keys", () => {
   it("builds the cube URL by index or by object id, params included", () => {
     expect(cubeUrl("nexus-field", 3, "jwst", { field: "f1" })).toBe("/viewer/cube/nexus-field/3?tier=jwst&field=f1");
     expect(cubeUrl("sky", { id: "test:4" }, "hr", { subset: "test" })).toBe("/viewer/cube/sky?tier=hr&subset=test&id=test%3A4");
-    expect(metaUrl("ensemble", { mode: "starfull", members: "0,3" })).toBe("/viewer/meta/ensemble?mode=starfull&members=0%2C3");
+    expect(metaUrl("cutouts", { catalog: "q1", ids: "0,3" })).toBe("/viewer/meta/cutouts?catalog=q1&ids=0%2C3");
     expect(metaUrl("cutouts", {})).toBe("/viewer/meta/cutouts");
   });
-  it("keys include the collection and every param (a movie subset never collides)", () => {
-    expect(cubeKey("ensemble", "sr", 2, { mode: "starfull" })).toBe("ensemble|sr:2:mode=starfull");
-    expect(cubeKey("ensemble", "sr", 2, { mode: "starfull", members: "1,2" }))
-      .not.toBe(cubeKey("ensemble", "sr", 2, { mode: "starfull" }));
+  it("keys include the collection and every param (a warp seed never collides)", () => {
+    expect(cubeKey("sky", "lr", 2, { subset: "test" })).toBe("sky|lr:2:subset=test");
+    expect(cubeKey("sky", "lr", 2, { subset: "test", psf_warp_seed: "5" }))
+      .not.toBe(cubeKey("sky", "lr", 2, { subset: "test" }));
   });
 });
 
 describe("parseCube reads every X-Cube-* header", () => {
-  it("shape, bands, units, WCS, index, display scale, PCA amplitude", async () => {
+  it("shape, bands, units, WCS, index, display scale", async () => {
     const r = cubeResponse(2, 3, 1, {
       "X-Cube-Bands": "F200W", "X-Cube-Label": "NEXUS native · F200W", "X-Cube-Pixscale": "0.03",
       "X-Cube-Transfer-Group": "jwst", "X-Cube-Display-Scale": "17743.0", "X-Cube-Unit": "MJy/sr",
-      "X-Cube-WCS": WCS, "X-Cube-Index": "12", "X-Cube-Amp": "0.5", "X-Cube-Var": "0.25", "X-Cube-Asinh": "100.0",
+      "X-Cube-WCS": WCS, "X-Cube-Index": "12", "X-Cube-Asinh": "100.0",
     });
     const rec = parseCube("k", r.headers, await r.arrayBuffer());
     expect(rec).toMatchObject({
       key: "k", h: 2, w: 3, c: 1, bands: ["F200W"], label: "NEXUS native · F200W", pixscale: 0.03,
-      transferGroup: "jwst", displayScale: 17743, unit: "MJy/sr", index: 12, amp: 0.5, varexp: 0.25, directRgb: false,
+      transferGroup: "jwst", displayScale: 17743, unit: "MJy/sr", index: 12, directRgb: false,
       bytes: 24,
     });
     expect(rec.wcs?.proj).toBe("TAN");
     expect(rec.data[5]).toBe(5);
   });
-  it("defaults: group 'default', display scale 1, no unit, no WCS, no amplitude", async () => {
+  it("defaults: group 'default', display scale 1, no unit, no WCS", async () => {
     const r = cubeResponse(1, 1, 4);
     const rec = parseCube("k", r.headers, await r.arrayBuffer());
-    expect(rec).toMatchObject({ transferGroup: "default", displayScale: 1, unit: "", wcs: null, amp: null, index: null, bands: [] });
+    expect(rec).toMatchObject({ transferGroup: "default", displayScale: 1, unit: "", wcs: null, index: null, bands: [] });
   });
   it("a body that does not match the declared shape is an error, not a misread", async () => {
     const r = cubeResponse(2, 2, 1, { "X-Cube-Shape": "3,3,1" });
@@ -58,10 +58,10 @@ describe("parseCube reads every X-Cube-* header", () => {
 
 describe("server errors are surfaced verbatim", () => {
   it("JSON {error}", async () => {
-    const e = await readViewerError(new Response(JSON.stringify({ error: "no combiner for this regime" }), { status: 404 }));
+    const e = await readViewerError(new Response(JSON.stringify({ error: "no model for this tile" }), { status: 404 }));
     expect(e).toBeInstanceOf(ViewerError);
     expect(e.status).toBe(404);
-    expect(e.message).toBe("no combiner for this regime");
+    expect(e.message).toBe("no model for this tile");
   });
   it("plain text and empty bodies", async () => {
     expect((await readViewerError(new Response("boom", { status: 500 }))).message).toBe("boom");

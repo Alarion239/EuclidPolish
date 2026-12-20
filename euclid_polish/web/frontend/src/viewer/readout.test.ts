@@ -1,22 +1,20 @@
 import { describe, expect, it } from "vitest";
 import golden from "./__fixtures__/color_golden.json";
 import type { ColorMeta } from "./color";
-import { EMPTY_MAX_FINITE, MIN_COVERAGE, READOUT_WRAP_WIDTH, cubeCoverage, cubeIsEmpty, cubeIsSparse, formatValue, readoutLineWidth, readoutLines, magInfo, magLabel, pixelAt, pixelValues, sigmaMagnitude, unitLabel } from "./readout";
+import { EMPTY_MAX_FINITE, MIN_COVERAGE, READOUT_WRAP_WIDTH, cubeCoverage, cubeIsEmpty, cubeIsSparse, formatValue, readoutLineWidth, readoutLines, magInfo, magLabel, pixelAt, pixelValues, unitLabel } from "./readout";
 
 type Mag = { band: string; index: number; h: number; w: number; c: number; bands: string[];
-  data: number[]; std: number[]; tot: number; mag: number; std_tot: number; dm: number };
+  data: number[]; tot: number; mag: number };
 const G = golden as unknown as { color_meta: ColorMeta; magnitudes: Mag[] };
 
 describe("the magnitude overlay (photometry.electrons_to_ab_mag parity)", () => {
   for (const m of G.magnitudes) {
     it(m.band, () => {
       const rec = { h: m.h, w: m.w, c: m.c, bands: m.bands, data: Float32Array.from(m.data) };
-      const std = { h: m.h, w: m.w, c: m.c, bands: m.bands, data: Float32Array.from(m.std) };
       const mi = magInfo(rec, G.color_meta, m.band)!;
       expect(mi.name).toBe(m.band);
       expect(mi.tot / m.tot).toBeCloseTo(1, 9);
       expect(mi.mag).toBeCloseTo(m.mag, 9);
-      expect(sigmaMagnitude(mi, magInfo(std, G.color_meta, m.band)!)).toBeCloseTo(m.dm, 9);
     });
   }
   it("composite colours fall back to band 0; log mode, display-only and non-positive sums have none", () => {
@@ -143,10 +141,6 @@ describe("readoutLines (the lines the readout reserves, before any hover)", () =
   });
   it("a collection without positions saves the sky part", () => {
     expect(readoutLines([{ name: "LR", unit: "e-" }], w7, { width: 300, hasSky: false })).toBe(2);
-  });
-  it("SR's magnitude ± σ (with a std tier) is counted", () => {
-    const sr = [{ name: "LR", unit: "e-" }, { name: "SR", unit: "e-", sigma: true }];
-    expect(readoutLineWidth(sr, w7)).toBeGreaterThan(readoutLineWidth([{ name: "LR", unit: "e-" }, { name: "SR", unit: "e-" }], w7));
   });
   it("never more than four lines", () => {
     const many = Array.from({ length: 12 }, (_, i) => ({ name: `M${i}`, unit: "e-" }));

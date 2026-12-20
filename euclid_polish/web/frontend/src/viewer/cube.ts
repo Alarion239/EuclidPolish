@@ -9,7 +9,6 @@
  *   X-Cube-Unit ("e-", "MJy/sr", "ADU/s", "arb")
  *   X-Cube-WCS (compact JSON of the tier's celestial WCS, FITS convention)
  *   X-Cube-Index (resolved position; also for ?id= requests)
- *   X-Cube-Amp / X-Cube-Var (PCA eigen-image amplitude / variance fraction)
  *   X-Cube-Direct-RGB "1" (a JWST colour composite).
  * Errors are JSON {error} with the status code; the message is shown verbatim.
  *
@@ -32,13 +31,9 @@ export type CubeRec = CubeLike & {
   displayScale: number;
   unit: string;
   directRgb: boolean;
-  amp: number | null;
-  varexp: number;
   wcs: Wcs | null;
   index: number | null;
   bytes: number;
-  /** The movie's frames mutate every tick: never cache their colour prep. */
-  noCache?: boolean;
   /** Whole-cube band sums (magnitude overlay), filled lazily. */
   sums?: Record<number, number>;
 };
@@ -68,16 +63,16 @@ export function metaUrl(collection: string, params: Params): string {
 }
 
 /** `/viewer/cube/<c>/<index>?tier=…` or, for an object id, `/viewer/cube/<c>?tier=…&id=…`. */
-export function cubeUrl(collection: string, at: number | { id: string }, tier: string, params: Params, extra?: Params): string {
-  const entries: [string, string][] = [["tier", tier], ...paramEntries({ ...params, ...(extra ?? {}) })];
+export function cubeUrl(collection: string, at: number | { id: string }, tier: string, params: Params): string {
+  const entries: [string, string][] = [["tier", tier], ...paramEntries(params)];
   if (typeof at === "number") return `/viewer/cube/${encodeURIComponent(collection)}/${at}${query(entries)}`;
   return `/viewer/cube/${encodeURIComponent(collection)}${query([...entries, ["id", at.id]])}`;
 }
 
-/** Cache key: collection + tier + index + every param (so a movie member
- *  subset or a PSF warp seed never collides with the plain cube). */
-export function cubeKey(collection: string, tier: string, index: number, params: Params, extra?: Params): string {
-  const suffix = new URLSearchParams(paramEntries({ ...params, ...(extra ?? {}) })).toString();
+/** Cache key: collection + tier + index + every param (so a PSF warp
+ *  seed never collides with the plain cube). */
+export function cubeKey(collection: string, tier: string, index: number, params: Params): string {
+  const suffix = new URLSearchParams(paramEntries(params)).toString();
   return `${collection}|${tier}:${index}${suffix ? `:${suffix}` : ""}`;
 }
 
@@ -106,7 +101,6 @@ export function parseCube(key: string, headers: Headers, buffer: ArrayBuffer): C
   if (!(h > 0 && w > 0 && c > 0) || buffer.byteLength !== h * w * c * 4) {
     throw new ViewerError(0, `cube shape ${headers.get("X-Cube-Shape") || "?"} does not match ${buffer.byteLength} bytes`);
   }
-  const amp = num(headers.get("X-Cube-Amp"));
   const scale = num(headers.get("X-Cube-Display-Scale"));
   const index = num(headers.get("X-Cube-Index"));
   return {
@@ -120,8 +114,6 @@ export function parseCube(key: string, headers: Headers, buffer: ArrayBuffer): C
     unit: headers.get("X-Cube-Unit") || "",
     bands: (headers.get("X-Cube-Bands") || "").split(",").filter(Boolean),
     directRgb: headers.get("X-Cube-Direct-RGB") === "1",
-    amp: Number.isFinite(amp) ? amp : null,
-    varexp: num(headers.get("X-Cube-Var")) || 0,
     wcs: parseWcs(headers.get("X-Cube-WCS")),
     index: Number.isInteger(index) ? index : null,
     bytes: buffer.byteLength,

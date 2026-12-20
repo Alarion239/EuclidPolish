@@ -1,7 +1,7 @@
 /* The popover panels of the viewer's control bar (Bar.tsx):
  *
  *   TierMenu     every tier as a checkbox, with its extras on its entry
- *                (BHR target FWHM, JWST band, movie amplitude / speed)
+ *                (BHR target FWHM, JWST band)
  *   DisplayRow   a quick row under the bar: knee, brightness, stretch (in the
  *                group's display unit), and "More display settings" — black
  *                point, colormaps, invert, NaN colour, matching surface
@@ -74,8 +74,6 @@ function TierExtras({ tier }: { tier: TierMeta | null }) {
   const ctrl = useController();
   const meta = useViewer((s) => s.meta);
   const params = useViewer((s) => s.params);
-  const morphAmp = useViewer((s) => s.morphAmp);
-  const morphSpeed = useViewer((s) => s.morphSpeed);
   if (!meta) return null;
   const key = tier?.key.toLowerCase() ?? null;
   const keys = (meta.tiers ?? []).map((t) => t.key.toLowerCase());
@@ -84,8 +82,7 @@ function TierExtras({ tier }: { tier: TierMeta | null }) {
   // An extra sits on its tier's entry; without that tier it heads the list (tier = null).
   const showBhr = !!bhr && (key === "bhr" || (tier === null && !keys.includes("bhr")));
   const showJwst = jwst.length > 1 && (key === "jwst" || (tier === null && !keys.includes("jwst")));
-  const showMorph = key === "morph";
-  if (!showBhr && !showJwst && !showMorph) return null;
+  if (!showBhr && !showJwst) return null;
   const bhrParam = bhr?.param || "bhr_fwhm_arcsec";
   const bhrValue = Number.isFinite(Number(params[bhrParam])) ? Number(params[bhrParam]) : Number(bhr?.default_arcsec);
   return (
@@ -106,16 +103,6 @@ function TierExtras({ tier }: { tier: TierMeta | null }) {
             }))} />
         </Row>
       )}
-      {showMorph && <>
-        <Row label="Movie amplitude">
-          <Slider value={morphAmp} min={0.05} max={3} scale="log" aria-label="Movie amplitude" showValue
-            format={(v) => `${v.toFixed(2)}σ`} onChange={(v) => ctrl.setPanels({ morphAmp: v })} />
-        </Row>
-        <Row label="Movie speed">
-          <Slider value={morphSpeed} min={0.1} max={2} scale="log" aria-label="Movie speed" showValue
-            format={(v) => `${v.toFixed(2)}×`} onChange={(v) => ctrl.setPanels({ morphSpeed: v })} />
-        </Row>
-      </>}
     </div>
   );
 }
@@ -421,9 +408,9 @@ function ResidualPicker() {
   const ctrl = useController();
   const meta = useViewer((s) => s.meta);
   const residuals = useViewer((s) => s.residuals);
-  const candidates = (meta?.tiers ?? []).filter((t) => !t.disabled && t.key !== "morph" && !/^pca\d+$/.test(t.key));
+  const candidates = (meta?.tiers ?? []).filter((t) => !t.disabled);
   const [a, setA] = useState(candidates.find((t) => t.key.toLowerCase() === "sr")?.key ?? candidates[0]?.key ?? "");
-  const [b, setB] = useState(candidates.find((t) => ["hr", "lr", "mean"].includes(t.key.toLowerCase()) && t.key.toLowerCase() !== a.toLowerCase())?.key ?? candidates[1]?.key ?? "");
+  const [b, setB] = useState(candidates.find((t) => ["hr", "lr"].includes(t.key.toLowerCase()) && t.key.toLowerCase() !== a.toLowerCase())?.key ?? candidates[1]?.key ?? "");
   const [op, setOp] = useState<ResidualOp>("diff");
   const options = candidates.map((t) => ({ value: t.key, label: t.label }));
   if (candidates.length < 2) return <p className="cv-menu__note">A residual needs two tiers.</p>;
@@ -438,7 +425,7 @@ function ResidualPicker() {
       <div className="cv-respick__row">
         <Button size="sm" variant="primary" disabled={!a || !b || a === b} onClick={() => ctrl.addResidual(op, a, b)}>Add residual tier</Button>
       </div>
-      <p className="cv-menu__note">Computed in the browser; a coarser tier is resampled onto the finer grid (flux per pixel conserved). σ is the std tier when there is one, else the robust σ of the difference.</p>
+      <p className="cv-menu__note">Computed in the browser; a coarser tier is resampled onto the finer grid (flux per pixel conserved). σ is the robust σ of the difference.</p>
       {residuals.length > 0 && (
         <ul className="cv-respick__list">
           {residuals.map((k) => (

@@ -14,8 +14,8 @@ describe("shortTierLabel", () => {
     expect(shortTierLabel("stdSR")).toBe("stdSR");
   });
   it("capitalises an all-lowercase label", () => {
-    expect(shortTierLabel("disagreement movie")).toBe("Disagreement movie");
-    expect(sentenceLabel("disagreement movie")).toBe("Disagreement movie");
+    expect(shortTierLabel("test stamps")).toBe("Test stamps");
+    expect(sentenceLabel("test stamps")).toBe("Test stamps");
     expect(sentenceLabel("stdSR")).toBe("stdSR");
     expect(sentenceLabel("SR 169·psnr")).toBe("SR 169·psnr");
   });
@@ -23,8 +23,8 @@ describe("shortTierLabel", () => {
     expect(readoutTierName("Mean of 30 STARFULL members")).toBe("Mean");
     expect(readoutTierName("SR · production gate")).toBe("SR");
     expect(readoutTierName("Production")).toBe("Production");
-    expect(readoutTierName("disagreement movie")).toBe("Disagreement");
-    // two gate variants never share a readout name
+    expect(readoutTierName("background residual")).toBe("Background");
+    // two variants never share a readout name (saved outputs of old models keep their labels)
     expect(readoutTierNames(["LR", "Gate full30s1 · 30 members", "Gate full30s2 · 30 members", "Gate p20"]))
       .toEqual(["LR", "Gate full30s1", "Gate full30s2", "Gate p20"]);
     expect(readoutTierNames(["Mean of 30 STARFULL members", "SR · production gate"])).toEqual(["Mean", "SR"]);
@@ -208,7 +208,7 @@ describe("narrow bars: a More menu instead of wrapping (300–480 px)", () => {
   });
 
   it("long tier names: the tier chips collapse to the selected ones after the band chips", () => {
-    // Disagreement at 420 px: six chips (Mean of members, Disagreement movie …) 372 px, the selected two + menu 96 px
+    // 420 px: six chips 372 px, the selected two + menu 96 px
     const items = [
       { id: "tiers", row: 1 as const, width: 372, shrink: 96 },
       { id: "colour", row: 1 as const, width: 230, shrink: 76 },
@@ -267,7 +267,7 @@ describe("navigation counter", () => {
 describe("moreShape (which shape of More display settings hides less of the frames)", () => {
   const box = (left: number, top: number, side: number) => ({ left, top, right: left + side, bottom: top + side });
   it("three frames in one row right under the trigger: one narrow column covers less", () => {
-    // Disagreement at 1024 × 768 with the Display row open: 3 × 241 at top 242, trigger right 946
+    // Three frames at 1024 × 768 with the Display row open: 3 × 241 at top 242, trigger right 946
     const frames = [box(265, 242, 241), box(508, 242, 241), box(751, 242, 241)];
     expect(moreShape(frames, { left: 800, top: 205, right: 946, bottom: 236 }, 1024)).toBe("narrow");
   });

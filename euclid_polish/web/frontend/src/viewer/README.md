@@ -2,8 +2,8 @@
 
 The image viewer of the console: raw Float32 cubes from `/viewer/cube/*`
 rendered in the browser, with pan/zoom, a pixel readout with RA/Dec, residual
-tiers, blink and swipe, histograms, profiles, the magnifier lens, the
-disagreement movie and PNG / publication-figure / video export. It replaces
+tiers, blink and swipe, histograms, profiles, the magnifier lens
+and PNG / publication-figure / video export. It replaces
 the pre-rework `static/cutout_viewer.js` (deleted; last version at commit
 `0ad56d9`). Specs: `docs/superpowers/specs/2026-09-25-webui-rework-design.md` §6,
 and the image-first pass `docs/superpowers/specs/2026-09-27-image-first-viewer-design.md`
@@ -21,7 +21,7 @@ import { ImageViewer, type ViewerApi } from "../../viewer";
 
 | Prop | Meaning |
 |---|---|
-| `collection` | `/viewer/meta/<collection>` (C6): `sky`, `cutouts`, `evaluation`, `ensemble`, `archive-fields`, `real-field`, `jwst-euclid`, `nexus-field`, `psfs`, … |
+| `collection` | `/viewer/meta/<collection>` (C6): `sky`, `cutouts`, `evaluation`, `archive-fields`, `real-field`, `jwst-euclid`, `nexus-field`, `psfs`, … |
 | `params` | Collection query params (`subset`, `mode`, `field`, …). A change remounts the engine. |
 | `tiers` | Initial tiers (default: `meta.default_tier`), filtered by the initial object's own `tiers` once it is resolved. A viewer narrower than 480 px (the inspector panel, the bottom sheet) opens with at most the first two, unless the URL names its tiers. |
 | `initialIndex` / `initialId` | Initial object (a meta `id` wins; unknown ids fall back to the server's `?id=` lookup). Resolved BEFORE the tiers are filtered. |
@@ -37,7 +37,7 @@ import { ImageViewer, type ViewerApi } from "../../viewer";
 `goTo(i)`, `goToId(id)`, `setTiers(keys)`, `setView({color, knee, gain})`
 (per-viewer override of every transfer group; remembered before the meta
 loads), `setParams(patch)` (refresh the visible cubes in place, e.g. the PSF
-warp seed), `setMorphMembers(csv | null)`, `getIndex()`, `isReady()`,
+warp seed), `getIndex()`, `isReady()`,
 `getState()`, `exportFigure()`, `savePng()`, `saveCropToResults()`, `reload()`,
 `zoomTo(ra, dec, fovArcsec)`, `resetView()`, `zoomBy(factor)` (one zoom
 step, landing on an integer device-pixel magnification; out past the
@@ -82,7 +82,7 @@ the Display row open are portalled and follow the app theme.
   does a row still wrap; no control is ever cut off or scrolled out of sight
   (barModel tests sweep 300–480 px). A group in More, or collapsed, keeps
   the width it had in the bar (no flip-flop). Measured: 37 px for one row,
-  67 px for two (the NEXUS tile card at 228 px and Disagreement at 356 px:
+  67 px for two (the NEXUS tile card at 228 px, three tiers at 356 px:
   67 px, was 97–127 px). The result lives in the viewer store (`bar`), so
   the frame grid refits in the same layout pass. Before the meta arrives the
   bar reserves the rows it had last time for the collection (`localStorage`
@@ -95,14 +95,14 @@ the Display row open are portalled and follow the app theme.
   `navPosition` / `parsePosition`); labels and URLs keep the 0-based index,
   which the tooltip names.
 - **Tier chips**: every tier that is not `hidden` (at most `MAX_TIER_CHIPS`,
-  plus any selected one), short names (`shortTierLabel`: "SR · production
-  gate" → "SR"; the full label in the tooltip / accessible name). A tier the
+  plus any selected one), short names (`shortTierLabel`: "SR ·
+  production" → "SR"; the full label in the tooltip / accessible name). A tier the
   current object does not have is DIMMED and not clickable (never struck
   through); its tooltip and accessible name say why — the backend's
   `missing_tier_labels[key]`, else "Not available for this object". The
-  tier menu lists every tier (hidden member tiers under "More tiers") with
+  tier menu lists every tier (hidden tiers under "More tiers") with
   its extras on its entry: the BHR target FWHM slider on BHR, the JWST band
-  on JWST, the movie amplitude / speed on the movie.
+  on JWST.
 - **Bands**: the collection's `band_names` (NISP shown as Y J H), then
   Lupton, Temp and Vivid (H / (Y+J)/2 / VIS, each band stretched on its own
   with the poster-galaxy balance, `color.ts` `VIVID_WHITE`), with their Q–U
@@ -182,7 +182,7 @@ without scrolling, whatever sits above the viewer (tab strip, toolbar,
 caption, the version banner). What sits above it is watched cheaply: a
 ResizeObserver on every element that precedes the viewer or an ancestor (up
 to the scroll box), and a childList MutationObserver on each ancestor — a
-banner dismissed or a toolbar that wraps refits it (Disagreement at 720 ×
+banner dismissed or a toolbar that wraps refits it (three frames at 720 ×
 720: dismissing the banner moved the viewer up 52 px and the frames grew
 228 → 254 px, the readout still ending at 711 of 720). The page-side fit
 workarounds (Data `ViewerStage` / `viewerFit.ts`, Sky `FitBox` /
@@ -203,7 +203,7 @@ figure follows the on-screen rows (`figureLayout`), and a saved crop's
 `display.layout` keeps the old two values ("one-row" | "two-rows").
 
 Measured (1024 × 768 unless noted; frame top / side / readout bottom, the
-stage ends at 768): Disagreement 173 / 278 (2 + 1) / 759, 241 px in one row
+stage ends at 768): three frames 173 / 278 (2 + 1) / 759, 241 px in one row
 with the Display row open; Records 277 / 363 / 668 (737 with the Display
 row); Visual 232 / 363 / 645; Experiments 210 / 241 / 502 (one row: a 2 + 1 grid of 249 px lost to the empty-cell cost); Catalog eval
 224 / 363 / 615; Inspect 264 / 371 / 663; Cutouts at 1280 × 800 222 / 542 /
@@ -221,7 +221,7 @@ tiers on an integer fraction of its grid (LR 0.1″ next to HR 0.05″) are
 integer magnifications too and blink / swipe / side by side line up; it is
 centred on whole device pixels. A snap that would keep less than
 `SNAP_MIN_FILL` (80 %) of the cell keeps the full cell instead (a 1.97× fit
-snaps to 1×: half the side — Disagreement at 1024: 128 of 252 px; Records:
+snaps to 1×: half the side — three frames at 1024: 128 of 252 px; Records:
 255 of 363 px), drawn "sharp-bilinear" (nearest neighbour to ⌈scale⌉ in a
 scratch canvas, then bilinear down: square pixels of equal size, ≤ 1 device
 px of blend at their edges). "Pixel-exact fit" in the layout menu
@@ -379,8 +379,8 @@ listed in the ? sheet.
   (`X-Cube-Unit`, else the meta tier `unit`), crosshairs on every frame.
 - **Residual tiers** (`residual.ts`): `A − B`, `log₂(A/B)`, `(A − B)/σ` for two
   loaded tiers; a coarser tier is upsampled by an integer factor onto the finer
-  grid, ÷f² (flux per pixel conserved); σ is the `std` tier when present, else
-  the robust σ of the difference. Channels pair by band name (`X-Cube-Bands`;
+  grid, ÷f² (flux per pixel conserved); σ is the robust σ
+  of the difference. Channels pair by band name (`X-Cube-Bands`;
   by position only without names); tiers with no common band or different
   units (unit from `X-Cube-Unit`, else the meta tier) are refused with the
   reason shown in the frame (`residualMismatch`). Values are native, so the
@@ -398,12 +398,8 @@ listed in the ? sheet.
   pixel scale; optional per-arcsec² normalisation. Tiers in different units
   get separate plots (one y-axis per unit, labelled band [unit]). A line
   released outside the frame ends on the image edge.
-- **Movie** (`movie.ts`): `morph_base_tier` (default `sr`) + Σ amp·sin·PC over
-  48 pre-prepared frames; each tick re-runs only the transfer; neighbours are
-  cached in the background inside a 1.4 GB LRU.
 - **Magnitudes**: whole-cube AB magnitude of the shown band for e⁻ tiers
-  (`zeropoint_ab_e_total − 2.5 log₁₀ Σ`), ± (2.5/ln 10)·Σσ/ΣSR on SR when a
-  `std` tier exists.
+  (`zeropoint_ab_e_total − 2.5 log₁₀ Σ`).
 - **Exports** (`export.ts`): PNG of the frames as shown (each frame's drawn
   image, its `crop`, placed as on screen: a snapped image leaves its
   surround out); the publication
@@ -436,7 +432,7 @@ listed in the ? sheet.
 1. Backend (`helpers/viewer_data.py`): add the tier to the collection meta
    (`{key, label, unit}`) and serve it from `get_cube` with `info` keys `label`,
    `pixscale`, `unit`, `wcs` (the tier's own grid), and when relevant
-   `transfer_group`, `display_scale`, `direct_rgb`, `amp`/`var`. Document it in
+   `transfer_group`, `display_scale`, `direct_rgb`. Document it in
    `euclid_polish/web/API.md` (C6).
 2. Nothing in the viewer changes: the tier appears as a chip; the readout,
    residuals and profiles use its unit and WCS. Only a tier that must not be
@@ -454,7 +450,7 @@ listed in the ? sheet.
   checks `color.ts` against `color.py` from Node: the unrounded float chain
   at 1e-4 (as the pre-rework script did) and the rendered RGBA bytes.
 - `wcs.test.ts` (astropy fixture), `selection`, `cube` (incl. the shared
-  meta request and `noteMeta`), `movie`, `render`, `stats`, `residual`,
+  meta request and `noteMeta`), `render`, `stats`, `residual`,
   `readout` (incl. coverage and the reserved readout lines), `export` (incl.
   the cropped PNG composite), `draw` (the draw plan, the snapped side and
   its 80 % rule, the zoom presets), `area`, `fit` (fit sizing under an

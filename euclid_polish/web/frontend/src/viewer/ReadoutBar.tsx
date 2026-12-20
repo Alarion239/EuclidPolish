@@ -70,12 +70,8 @@ export function ReadoutBar() {
     const el = ref.current;
     if (!el || !meta) return;
     const keys = ctrl.frameKeys();
-    const hasStd = (meta.tiers ?? []).some((t) => t.key === "std");
     const names = tierNamesOf(ctrl, keys);
-    const tiers = keys.map((k, i) => ({
-      name: names[i], unit: ctrl.tierMeta(k)?.unit ?? "",
-      sigma: hasStd && k.toLowerCase() === "sr",
-    }));
+    const tiers = keys.map((k, i) => ({ name: names[i], unit: ctrl.tierMeta(k)?.unit ?? "" }));
     const hasSky = anyWcs || (meta.objects ?? []).some((o) => Number.isFinite(o.ra));
     const decide = () => {
       const cs = getComputedStyle(el);

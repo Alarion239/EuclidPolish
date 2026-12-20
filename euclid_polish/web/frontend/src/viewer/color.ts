@@ -359,13 +359,3 @@ export function transferCore(prep: Prepared, knee: number, gain: number, K0: num
   }
   return img;
 }
-
-export type RenderOpts = { color?: string; knee?: number; gain?: number; K0?: number };
-
-/** Render one N-band cube to ImageData with the viewer's exact default
- *  pipeline (the ensemble back-trace stamps use it for viewer-parity colour). */
-export function renderCubeImageData(rec: CubeLike, colorMeta: ColorMeta, opts: RenderOpts = {}): ImageData {
-  const prep = prepareCore(rec, colorMeta, opts.color || "VIS");
-  const knee = opts.knee || 100;
-  return transferCore(prep, knee, opts.gain != null ? opts.gain : 1.0, opts.K0 || knee);
-}

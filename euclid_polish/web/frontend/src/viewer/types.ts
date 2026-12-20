@@ -41,11 +41,6 @@ export type ViewerMeta = {
   transfer_groups?: string[];
   jwst_band_options?: { value: string; label: string }[];
   bhr_fwhm_control?: { param?: string; default_arcsec: number; min_arcsec: number; max_arcsec: number; step_arcsec: number };
-  morph_base_tier?: string;
-  pca_n?: number;
-  pca_max?: number;
-  pca_amps?: number[][];
-  member_labels?: string[];
   index?: number;
   [k: string]: unknown;
 };
@@ -64,8 +59,7 @@ export type FrameStatus =
   | { kind: "missing"; message: string }
   | { kind: "error"; message: string; hint?: string };
 
-/** What a frame shows: a served cube or a client residual. The movie frame
- *  holds its base cube as a "cube" and paints its own frames. */
+/** What a frame shows: a served cube or a client residual. */
 export type Shown =
   | { kind: "cube"; rec: CubeRec }
   | { kind: "residual"; rec: Residual & { key: string; pixscale: number; wcs: CubeRec["wcs"]; displayScale: 1; transferGroup: string }; op: ResidualOp; a: string; b: string };
@@ -127,7 +121,6 @@ export type ViewerApi = {
   setView(patch: { color?: string; knee?: number; gain?: number }): void;
   /** Patch cube-query parameters and refresh the visible pixels in place. */
   setParams(patch: Record<string, string>): Promise<void>;
-  setMorphMembers(csv: string | null): void;
   getIndex(): number;
   isReady(): boolean;
   getState(): ViewerState;

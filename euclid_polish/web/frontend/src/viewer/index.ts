@@ -5,8 +5,8 @@ export type { FrameHandle, ViewerStoreState } from "./controller";
 export type {
   ImageViewerProps, Readout, ReadoutTier, TierMeta, ToolbarMode, ViewerApi, ViewerMeta, ViewerObject, ViewerState, ViewerTool,
 } from "./types";
-export { renderCubeImageData, prepareCore, transferCore } from "./color";
-export type { ColorMeta, CubeLike, Prepared, RenderOpts } from "./color";
+export { prepareCore, transferCore } from "./color";
+export type { ColorMeta, CubeLike, Prepared } from "./color";
 export { parseWcs, pixToSky, skyToPix } from "./wcs";
 export { markerShapes, markersOnTier } from "./markers";
 export type { MarkerShape, ViewerMarker, ViewerMarkers } from "./markers";

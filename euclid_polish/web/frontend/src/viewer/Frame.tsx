@@ -1,7 +1,7 @@
 /* One image frame: the tier's rendered cube (a natural-resolution source
  * canvas) drawn into the visible canvas through the shared pan/zoom view,
  * with its overlays (label + magnitude, lens box, synchronized crosshair,
- * profile geometry, temperature legend, movie progress, messages) and the
+ * profile geometry, temperature legend, messages) and the
  * pointer interactions (pan drag, wheel/pinch zoom, lens hover/freeze,
  * shift-drag line profile, click radial profile, double-click reset). */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -47,7 +47,6 @@ export function Frame({ tier, hidden = false, clip, label, labelRight = false }:
   const frozen = useViewer((s) => s.frozen);
   const readout = useViewer((s) => s.readout);
   const profile = useViewer((s) => s.profile);
-  const progress = useViewer((s) => s.movieProgress[tier] ?? null);
   useViewer((s) => s.pixelExact);   // the drawn rectangle (layoutOf) follows it
   const settings = useSettings();
   const markers = useMarkers();
@@ -85,7 +84,7 @@ export function Frame({ tier, hidden = false, clip, label, labelRight = false }:
     drawFrame(ctx, source, L, dpr, scratch);
   }, [layout, source, scratch]);
 
-  // Register with the engine (movie frames, lens popups, exports).
+  // Register with the engine (lens popups, exports).
   useLayoutEffect(() => {
     const el = elRef.current, vis = visRef.current;
     if (!el || !vis) return;
@@ -120,9 +119,9 @@ export function Frame({ tier, hidden = false, clip, label, labelRight = false }:
   // frame not following Euclid.)
   const area = useViewer((s) => (shown?.kind === "cube" ? ctrl.displayFactorOf(shown.rec, s, settings) : 1));
 
-  // Render the cube with the display settings (the movie draws itself).
+  // Render the cube with the display settings.
   useEffect(() => {
-    if (!shown || tier === "morph") return;
+    if (!shown) return;
     if (empty) { source.width = 0; source.height = 0; redraw(); return; }
     const img = ctrl.renderShown(shown, settings);
     if (!img) return;
@@ -322,7 +321,7 @@ export function Frame({ tier, hidden = false, clip, label, labelRight = false }:
 
   const message = status?.kind === "error" || status?.kind === "missing" ? status.message : "";
   const hint = status?.kind === "error" ? status.hint : undefined;
-  const loading = status?.kind === "loading" || (tier === "morph" && progress != null);
+  const loading = status?.kind === "loading";
   // A minimal label: the tier's short name; the full label (cube label +
   // magnitude) on hover, in the frame's accessible name and in the readout.
   const residualTier = tier.startsWith("res:");
@@ -391,12 +390,6 @@ export function Frame({ tier, hidden = false, clip, label, labelRight = false }:
       {!message && sparse && (
         <div className="cv-msg cv-msg--quiet cv-msg--foot"><span>Little {name || "image"} data here<br /><em>Only {
           coverage.finite.toLocaleString("en")} of {coverage.total.toLocaleString("en")} values have data (the rest is outside its coverage)</em></span></div>
-      )}
-      {tier === "morph" && progress != null && (
-        <div className="cv-movie-prog" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
-          <div className="cv-movie-prog__fill" style={{ width: `${Math.round(progress * 100)}%` }} />
-          <div className="cv-movie-prog__lbl">Caching the movie… {Math.round(progress * 100)}%</div>
-        </div>
       )}
     </div>
   );

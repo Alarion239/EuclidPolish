@@ -4,16 +4,14 @@
  * (composite colours fall back to band 0):
  *   mag = zeropoint_ab_e_total − 2.5·log₁₀(Σe⁻)
  * with the stack zeropoint served precomputed (BandConfig.sim_zeropoint_e —
- * the same anchor as euclid_polish/photometry.py; never re-derived here). On
- * the SR frame of a collection with a `std` tier the one-sigma ensemble
- * disagreement adds ± (2.5/ln 10)·Σσ/ΣSR. Held to photometry.py by
- * readout.test.ts (golden fixture). */
+ * the same anchor as euclid_polish/photometry.py; never re-derived here). Held
+ * to photometry.py by readout.test.ts (golden fixture). */
 import { bandLabel } from "./barModel";
 import type { ColorMeta } from "./color";
 
 export type MagInfo = { name: string; tot: number; mag: number | null };
 
-type SummableCube = { data: Float32Array; c: number; bands?: string[]; sums?: Record<number, number>; noCache?: boolean; unit?: string };
+type SummableCube = { data: Float32Array; c: number; bands?: string[]; sums?: Record<number, number>; unit?: string };
 
 const isElectrons = (unit: string | undefined) => !unit || unit === "e-" || unit === "e⁻" || unit.toLowerCase() === "electron";
 
@@ -23,7 +21,7 @@ export function magInfo(rec: SummableCube, colorMeta: ColorMeta, color: string):
   // and arbitrary-unit kernels have no AB magnitude here).
   if (!isElectrons(rec.unit)) return null;
   const bands = colorMeta.bands;
-  if (!bands || rec.noCache || !rec.data) return null;
+  if (!bands || !rec.data) return null;
   const names = rec.bands && rec.bands.length === rec.c ? rec.bands : (colorMeta.band_names || []);
   const bi = Math.max(0, names.indexOf(color));   // composite → band 0
   const c = rec.c || 1;
@@ -43,17 +41,10 @@ export function magInfo(rec: SummableCube, colorMeta: ColorMeta, color: string):
   return { name, tot, mag };
 }
 
-/** δm of the SR magnitude from the std cube's sum. */
-export function sigmaMagnitude(sr: MagInfo, std: MagInfo): number {
-  return (2.5 / Math.LN10) * (std.tot / sr.tot);
-}
-
 /** " · VIS 21.43 AB" (or "" without a magnitude). */
-export function magLabel(mi: MagInfo | null, dm?: number | null): string {
+export function magLabel(mi: MagInfo | null): string {
   if (!mi || mi.mag == null) return "";
-  return dm != null && Number.isFinite(dm)
-    ? ` · ${bandLabel(mi.name)} ${mi.mag.toFixed(2)} ± ${dm.toFixed(2)} AB`
-    : ` · ${bandLabel(mi.name)} ${mi.mag.toFixed(2)} AB`;
+  return ` · ${bandLabel(mi.name)} ${mi.mag.toFixed(2)} AB`;
 }
 
 type PixelCube = { data: Float32Array; w: number; h: number; c: number };
@@ -140,14 +131,13 @@ export function formatValue(v: number): string {
 }
 
 type ReadoutParts = { position: number[]; values: number[] };
-/** One shown tier in the readout: its name, unit, and whether its magnitude
- *  carries a ± σ (SR next to a std tier). */
-export type ReadoutTierPart = { name: string; unit: string; sigma?: boolean };
+/** One shown tier in the readout: its name and unit. */
+export type ReadoutTierPart = { name: string; unit: string };
 
 /** The readout's parts (css px, the readout's font via `measure`) while
  *  hovering and while idle: the position (x y; RA Dec + the copy button)
  *  and the values (the band, then each tier's name + a worst-case value +
- *  its unit; idle: each tier's name + band + magnitude (± σ), the field size). */
+ *  its unit; idle: each tier's name + band + magnitude, the field size). */
 function readoutParts(tiers: readonly ReadoutTierPart[], measure: (text: string) => number, o: { copy?: number; hasSky?: boolean }): { hover: ReadoutParts; idle: ReadoutParts } {
   const copy = o.copy ?? 25;
   const sky = o.hasSky === false ? [] : [measure("00h00m00.00s +00°00′00.0″") + copy];
@@ -158,8 +148,7 @@ function readoutParts(tiers: readonly ReadoutTierPart[], measure: (text: string)
     },
     idle: {
       position: sky,
-      // (SR's magnitude carries the ensemble's ± σ when there is a std tier)
-      values: [...tiers.map((t) => measure(`${t.name} VIS 00.00${t.sigma ? " ± 0.00" : ""} AB`)), measure("0.0× 00.0″")],
+      values: [...tiers.map((t) => measure(`${t.name} VIS 00.00 AB`)), measure("0.0× 00.0″")],
     },
   };
 }

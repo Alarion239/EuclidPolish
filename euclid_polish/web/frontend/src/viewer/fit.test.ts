@@ -33,7 +33,7 @@ describe("columnsFor", () => {
     // …and a grid clearly larger with no empty cell wins: 4 frames in 1000 × 700 (see above)
   });
   it("auto: an empty cell costs 6 % — a 2 + 1 grid must beat one row by more than that", () => {
-    // Disagreement at 720 × 720: 654 × 458, one row 216 px, 2 + 1 228 px (+5.6 %) → one row
+    // Three frames at 720 × 720: 654 × 458, one row 216 px, 2 + 1 228 px (+5.6 %) → one row
     expect(columnsFor("auto", 3, 654, 458)).toBe(3);
     expect(fitFrames({ n: 3, width: 654, height: 458, mode: "auto" }).side).toBe(216);
     // Experiments at 1024 × 768 (review): 728 × 500, one row 241 px, 2 + 1 249 px (+3 %) → one row
@@ -90,7 +90,7 @@ describe("availableHeight", () => {
 
 describe("heightUnderTop", () => {
   it("subtracts how far below its scroll box's top the viewer starts", () => {
-    // Disagreement at 1024 × 768: stage 720, the table 110 px down (banner,
+    // Three frames at 1024 × 768: stage 720, the table 110 px down (banner,
     // tabs), a two-row bar 67 + readout 28: 720 − 110 − 95 − 8
     expect(heightUnderTop({ viewport: 720, chrome: 95, lead: 110 })).toBe(507);
     // one frame: side 507, so the frame AND the readout end inside the stage
@@ -117,7 +117,7 @@ describe("heightUnderTop", () => {
   it("a fractional lead rounds up (the readout never ends a pixel under the fold)", () => {
     expect(heightUnderTop({ viewport: 720, chrome: 95, lead: 109.2 })).toBe(507);
   });
-  it("the Disagreement case of the review: 3 frames under a 110 px lead end inside the 720 px stage", () => {
+  it("3 frames under a 110 px lead end inside the 720 px stage", () => {
     const height = heightUnderTop({ viewport: 720, chrome: 67 + 28, lead: 110 });
     const f = fitFrames({ n: 3, width: 728, height, mode: "auto" });
     const bottom = 48 + 110 + 67 + f.rows * f.side + (f.rows - 1) * 2 + 28;

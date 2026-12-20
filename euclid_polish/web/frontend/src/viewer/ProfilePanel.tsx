@@ -28,7 +28,7 @@ export function ProfilePanel() {
   const [bandPick, setBandPick] = useState<string | null>(null);
   const [perArea, setPerArea] = useState(false);
   const [rmax, setRmax] = useState(3);
-  const keys = ctrl.frameKeys().filter((k) => shown[k] && k !== "morph");
+  const keys = ctrl.frameKeys().filter((k) => shown[k]);
   const bandsAll = Array.from(new Set(keys.flatMap((k) => {
     const r = shown[k]!.rec;
     return r.bands.length === r.c ? r.bands : (ctrl.s.meta?.band_names.slice(0, r.c) ?? []);

@@ -1,9 +1,8 @@
 /* Client-side residual tiers: A − B, log₂(A / B) and (A − B)/σ for any two
  * loaded tiers on matching grids. A coarser tier is resampled onto the finer
  * grid by an integer factor (block replication, divided by f² so the flux per
- * pixel is conserved: LR e⁻/0.1″-px → e⁻/0.05″-px). σ is the `std` tier
- * (ensemble disagreement) when it is loaded, else the robust (MAD) σ of the
- * difference, per band.
+ * pixel is conserved: LR e⁻/0.1″-px → e⁻/0.05″-px). σ is the robust (MAD) σ
+ * of the difference, per band.
  *
  * Channels are paired BY BAND NAME (X-Cube-Bands; positionally only when a
  * tier has no names), in A's order, and two tiers are refused when they share
@@ -12,7 +11,7 @@
  * are native (the served Float32), so the display scale plays no part.
  *
  * A residual tier's key is `res:<op>:<a>:<b>` with the tier keys
- * URI-encoded (real-collection tiers such as `m:member:…` contain colons). */
+ * URI-encoded (real-collection tiers such as `m:universal:…` contain colons). */
 import { robustStats } from "./stats";
 
 export type ResidualOp = "diff" | "ratio" | "chi";
@@ -22,7 +21,6 @@ export type Grid = { data: Float32Array; h: number; w: number; c: number; bands?
 
 export type Residual = {
   data: Float32Array; h: number; w: number; c: number; bands: string[]; unit: string;
-  sigmaSource?: "tier" | "mad";
 };
 
 export function residualKey(op: ResidualOp, a: string, b: string): string {
@@ -111,7 +109,7 @@ export function residualMismatch(A: Grid, B: Grid): string | null {
 }
 
 /** The residual of A and B (null when residualMismatch refuses them). */
-export function computeResidual(op: ResidualOp, A: Grid, B: Grid, sigma?: Grid | null): Residual | null {
+export function computeResidual(op: ResidualOp, A: Grid, B: Grid): Residual | null {
   if (residualMismatch(A, B)) return null;
   const grid = commonGrid(A, B) as NonNullable<ReturnType<typeof commonGrid>>;
   const a = upsample(A, grid.fa), b = upsample(B, grid.fb);
@@ -129,30 +127,14 @@ export function computeResidual(op: ResidualOp, A: Grid, B: Grid, sigma?: Grid |
   } else {
     for (let p = 0; p < npx; p++) for (let k = 0; k < c; k++) out[p * c + k] = at(a, p, ka[k]) - at(b, p, kb[k]);
   }
-  let sigmaSource: "tier" | "mad" | undefined;
   if (op === "chi") {
-    const sg = sigma ? commonGrid(sigma, grid) : null;
-    const S = sigma && sg && sg.h === h && sg.w === w && sg.fb === 1 ? upsample(sigma, sg.fa) : null;
-    // σ's channel for each output band: by name when σ names its channels,
-    // else A's channel index (the std tier is on the SR's band order).
-    const sn = S ? named(S) : null;
-    const ks = S ? bands.map((name, k) => (sn ? sn.indexOf(name) : ka[k] < S.c ? ka[k] : -1)) : [];
-    if (S && c && ks.every((k) => k >= 0)) {
-      sigmaSource = "tier";
-      for (let p = 0; p < npx; p++) for (let k = 0; k < c; k++) {
-        const s = at(S, p, ks[k]);
-        out[p * c + k] = s > 0 ? out[p * c + k] / s : NaN;
-      }
-    } else {
-      sigmaSource = "mad";
-      for (let k = 0; k < c; k++) {
-        const band = new Float32Array(npx);
-        for (let p = 0; p < npx; p++) band[p] = out[p * c + k];
-        const s = robustStats(band).sigma;
-        for (let p = 0; p < npx; p++) out[p * c + k] = s > 0 ? out[p * c + k] / s : NaN;
-      }
+    for (let k = 0; k < c; k++) {
+      const band = new Float32Array(npx);
+      for (let p = 0; p < npx; p++) band[p] = out[p * c + k];
+      const s = robustStats(band).sigma;
+      for (let p = 0; p < npx; p++) out[p * c + k] = s > 0 ? out[p * c + k] / s : NaN;
     }
   }
   const unit = op === "ratio" ? "log₂" : op === "chi" ? "σ" : (A.unit || B.unit || "");
-  return { data: out, h, w, c, bands, unit, sigmaSource };
+  return { data: out, h, w, c, bands, unit };
 }

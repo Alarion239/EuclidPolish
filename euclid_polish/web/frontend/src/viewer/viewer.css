@@ -279,14 +279,6 @@
 }
 .cv-legend { flex: 1; width: 12px; border-radius: 3px; box-shadow: 0 0 0 1px rgba(255,255,255,.18); }
 .cv-legend-tick { font: var(--fs-2xs)/1 var(--font-mono); color: #c4cad4; }
-.cv-movie-prog {
-  position: absolute; left: 14%; right: 14%; bottom: 16px; height: 20px; z-index: 6;
-  border-radius: 10px; background: rgba(0, 0, 0, .55); overflow: hidden;
-  font: var(--fw-medium) var(--fs-xs) var(--font-sans); color: #fff;
-}
-.cv-movie-prog__fill { position: absolute; inset: 0; width: 0; background: rgba(150, 175, 215, .5); transition: width var(--dur-instant) linear; }
-.cv-movie-prog__lbl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-
 /* ---- readout: one line of reserved height ---- */
 .cv-readout {
   display: flex; align-items: center; gap: var(--s3);

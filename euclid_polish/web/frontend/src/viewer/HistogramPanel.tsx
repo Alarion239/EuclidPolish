@@ -28,7 +28,7 @@ export function HistogramPanel({ width = 640 }: { width?: number } = {}) {
   const view = useViewer((s) => s.view);
   const readoutTier = useViewer((s) => s.readout?.tier ?? null);
   const settings = useSettings();
-  const keys = ctrl.frameKeys().filter((k) => shown[k]?.kind === "cube" && k !== "morph");
+  const keys = ctrl.frameKeys().filter((k) => shown[k]?.kind === "cube");
   const [picked, setPicked] = useState<string | null>(null);
   const tier = picked && keys.includes(picked) ? picked : (readoutTier && keys.includes(readoutTier) ? readoutTier : keys[0]);
   const entry = tier ? shown[tier] : undefined;

@@ -474,23 +474,6 @@ describe("ViewerController", () => {
     expect(c.getState().tool).toBe("pan");
     c.destroy();
   });
-
-  it("the disagreement movie centres on meta.morph_base_tier", async () => {
-    const m = meta({ tiers: [...meta().tiers, { key: "mean", label: "Mean" }, { key: "morph", label: "movie" }], morph_base_tier: "mean", pca_n: 1 });
-    mockBackend((url) => {
-      if (url.pathname.startsWith("/viewer/meta/")) return json(m);
-      const tier = url.searchParams.get("tier");
-      if (tier === "mean" || tier === "pca0") return cube(2, 2, 4, () => 1, { "X-Cube-Amp": "0.5" });
-      return defaultHandler(m)(url);
-    });
-    const c = new ViewerController({ collection: "ensemble", tiers: ["morph"] });
-    await c.start();
-    await waitFor(() => expect(c.s.status.morph).toEqual({ kind: "ready" }));
-    const centre = calls.filter((u) => u.includes("/viewer/cube/ensemble/0?")).map((u) => new URLSearchParams(u.split("?")[1]).get("tier"));
-    expect(centre).toContain("mean");
-    expect(centre).not.toContain("sr");
-    c.destroy();
-  });
 });
 
 /** LR/SR (e⁻) plus a one-band JWST-like tier in MJy/sr. */

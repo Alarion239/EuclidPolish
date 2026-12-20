@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import golden from "./__fixtures__/color_golden.json";
 import {
-  abFluxNorm, asinhTransfer, eyeTGrid, planckFnu, planckianXY, prepareCore, renderCubeImageData,
+  abFluxNorm, asinhTransfer, eyeTGrid, planckFnu, planckianXY, prepareCore,
   shownBandIndex, solarBalance, srgbGamma, transferCore, VIVID_WHITE, xyToLinearSrgb, type ColorMeta, type CubeLike,
 } from "./color";
 
@@ -121,21 +121,6 @@ describe("parity with visualization/color.py", () => {
     const rec: CubeLike = { h: 1, w: e.cube.length, c: 4, bands: ["VIS", "Y_E", "J_E", "H_E"], data: Float32Array.from(e.cube.flat()) };
     const img = transferCore(prepareCore(rec, G.color_meta, "temp"), e.asinh_scale_e, 1, e.asinh_scale_e);
     e.rgb.forEach((px, i) => px.forEach((v, k) => expect(Math.abs(img.data[i * 4 + k] / 255 - v)).toBeLessThan(2e-3 + 0.5 / 255)));
-  });
-});
-
-describe("renderCubeImageData (the back-trace stamps' entry point)", () => {
-  it("equals prepare + transfer with the viewer defaults", () => {
-    const c = G.cases.find((x) => x.name === "lupton")!;
-    const exp = G.engine.cases.find((x) => x.name === "lupton")!.renders[0];
-    const img = renderCubeImageData(recOf(c), G.color_meta, { color: "lupton", knee: 100, gain: 1, K0: 100 });
-    expect(Array.from(img.data)).toEqual(exp.rgba);
-  });
-  it("falls back to knee 100, gain 1 and K0 = knee", () => {
-    const c = G.cases.find((x) => x.name === "gray-VIS")!;
-    const a = renderCubeImageData(recOf(c), G.color_meta, {});
-    const b = transferCore(prepareCore(recOf(c), G.color_meta, "VIS"), 100, 1, 100);
-    expect(Array.from(a.data)).toEqual(Array.from(b.data));
   });
 });
 

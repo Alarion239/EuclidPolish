@@ -23,9 +23,9 @@ export const GAIN_SLIDER_RANGE: [number, number] = [0.1, 10];
 export const MAX_TIER_CHIPS = 7;
 
 /** A short chip / frame name from a meta tier label: the part before the
- *  first " · " or " (" ("SR · production gate" → "SR", "BHR (blurred HR)" →
+ *  first " · " or " (" ("SR · production" → "SR", "BHR (blurred HR)" →
  *  "BHR", "SR 169·psnr" → "SR 169"). An all-lowercase label gets a capital
- *  ("disagreement movie" → "Disagreement movie"). */
+ *  ("test stamps" → "Test stamps"). */
 export function shortTierLabel(label: string): string {
   const full = String(label ?? "").trim();
   const parts = full.split(/\s*·\s*|\s+\(/);
@@ -44,7 +44,7 @@ export function readoutTierName(label: string): string {
 }
 
 /** The readout names of the shown tiers, each unique: a name shared by two
- *  tiers ("Gate full30s1" and "Gate full30s2" both cut to "Gate") keeps its
+ *  tiers ("Universal 257" and "Universal 279" both cut to "Universal") keeps its
  *  short label, or the full label if that is shared too. */
 export function readoutTierNames(labels: readonly string[]): string[] {
   const names = labels.map(readoutTierName);
@@ -68,7 +68,7 @@ export function plainLabel(label: string): string {
 }
 
 /** A label in sentence case: an all-lowercase phrase gets a capital
- *  ("disagreement movie" → "Disagreement movie"); names with capitals
+ *  ("test stamps" → "Test stamps"); names with capitals
  *  ("stdSR", "SR 169·psnr") are kept as they are (in plain words, plainLabel). */
 export function sentenceLabel(label: string): string {
   const s = plainLabel(label);

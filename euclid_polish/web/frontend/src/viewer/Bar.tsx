@@ -42,7 +42,7 @@ function TierChips({ collapsed = false }: { collapsed?: boolean }) {
   if (!meta) return null;
   const all = meta.tiers ?? [];
   const chips = chipTiers(all, tiers).filter((t) => !collapsed || tiers.includes(t.key));
-  const hasMenu = collapsed || all.length > chips.length || !!meta.bhr_fwhm_control || (meta.jwst_band_options?.length ?? 0) > 1 || all.some((t) => t.key === "morph");
+  const hasMenu = collapsed || all.length > chips.length || !!meta.bhr_fwhm_control || (meta.jwst_band_options?.length ?? 0) > 1;
   if (all.length < 2 && !hasMenu) return null;
   return (
     <div className="cv-bar__group cv-bar__tiers" role="group" aria-label="Tiers" data-g="tiers" data-collapsed={collapsed ? "" : undefined}>

@@ -10,7 +10,7 @@ const rec = (h: number, w: number, c: number, fill: (y: number, x: number, k: nu
 describe("residual tier keys", () => {
   it("round-trip and label", () => {
     expect(residualKey("diff", "sr", "hr")).toBe("res:diff:sr:hr");
-    expect(parseResidualKey("res:chi:sr:mean")).toEqual({ op: "chi", a: "sr", b: "mean" });
+    expect(parseResidualKey("res:chi:sr:lr")).toEqual({ op: "chi", a: "sr", b: "lr" });
     expect(parseResidualKey("res:xx:sr:hr")).toBeNull();
     expect(parseResidualKey("sr")).toBeNull();
     expect(residualLabel("ratio", "SR", "HR")).toBe("log₂(SR / HR)");
@@ -47,14 +47,12 @@ describe("computeResidual", () => {
     expect(r.data[4]).toBeCloseTo(1, 12);
     expect(r.unit).toBe("log₂");
   });
-  it("(A − B)/σ with a σ tier, else the robust σ of the difference", () => {
-    const S = rec(2, 2, 2, () => 0.5);
-    const r = computeResidual("chi", A, B, S)!;
-    expect(Array.from(r.data)).toEqual([0, 2, 2, 4, 2, 4, 4, 6]);
-    expect(r.sigmaSource).toBe("tier");
-    const m = computeResidual("chi", A, B)!;
-    expect(m.sigmaSource).toBe("mad");
-    expect(Number.isFinite(m.data[0])).toBe(true);
+  it("(A − B)/σ with the robust σ of the difference, per band", () => {
+    const r = computeResidual("chi", A, B)!;
+    // band 0 is 0, 1, 1, 2: median 1, MAD 0.5
+    const s = 1.4826 * 0.5;
+    [0, 1 / s, 1 / s, 2 / s].forEach((v, p) => expect(r.data[p * 2]).toBeCloseTo(v, 5));
+    expect(r.unit).toBe("σ");
   });
   it("pairs channels by band name, not by position", () => {
     const four = rec(1, 1, 4, (_y, _x, k) => 100 * (k + 1));            // VIS 100, Y 200, J 300, H 400
@@ -62,12 +60,6 @@ describe("computeResidual", () => {
     const r = computeResidual("diff", four, two)!;
     expect(r.bands).toEqual(["VIS", "J_E"]);
     expect(Array.from(r.data)).toEqual([100 - 1, 300 - 3]);
-    // the σ tier is matched by band name too
-    const S = { ...rec(1, 1, 2, (_y, _x, k) => (k ? 10 : 20)), bands: ["J_E", "VIS"] };   // σ_J 20, σ_VIS 10
-    const chi = computeResidual("chi", four, two, S)!;
-    expect(chi.sigmaSource).toBe("tier");
-    expect(chi.data[0]).toBeCloseTo(99 / 10, 5);
-    expect(chi.data[1]).toBeCloseTo(297 / 20, 5);
     // unnamed channels fall back to positional pairing
     const anon = { ...rec(1, 1, 2, () => 1), bands: [] };
     expect(computeResidual("diff", four, anon)!.bands).toEqual(["VIS", "Y_E"]);
