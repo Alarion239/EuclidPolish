@@ -1,4 +1,4 @@
-"""git routes for the EuclidPolish web UI (extracted from app.py)."""
+"""The addresses of the git actions on System › Code."""
 from __future__ import annotations
 
 from flask import jsonify, request

@@ -11,25 +11,29 @@
 | `forward/` | `ForwardModel`, `EuclidForwardModel`, noise and artifact parts |
 | `sky/generation/` | `SersicScenes`; `SkySimulator` with the priors of galaxies, stars and lenses |
 | `sky/observation/` | `ObservationSimulator`, the Euclid forward model, stage by stage |
+| `forward/record_sets/` | Making, resuming and merging the record files of simulated fields |
 | `training/` | `train`, `TrainingRecipe`, `TrainingData`; network, losses, penalties, trainer |
 | `inference/` | `load_model`, `SuperResolver`, `ModelSpec`, tiling, export |
 | `model.py` | `Model`: a network in a checkpoint folder, behind `train` |
 | `config.py` | `Config`: paths and the constants of the production runs |
-| `cli/` | The `euclid-polish` command; `main.py` is the older interactive menu |
+| `cli/` | `app.py` is the `euclid-polish` command. `main.py` is the older interactive menu, with one module per topic in `menu/` |
+| `io/` | Whole-file writes, checksums, readers of FITS, JSON and archive values |
 
 ## This group's research code: also in `euclid_polish/`
 
 | Path | Contents |
 |---|---|
-| `population/` | Fits of the galaxy population |
+| `population/` | Fits of the galaxy and star populations: `survey/` (what the archive says), `census/` (sources around saved stars), `calibration/` (the fits), `cosmos2025/`, `joint_galaxy/`, `distributions/` and `fields/` (comparisons with synthetic fields), and the color forests |
 | `tng/` | The TNG50-SKIRT galaxy images |
-| `catalog/` | Euclid archive client and star catalog |
+| `catalog/` | Euclid archive client, cutouts and the JWST search; `sky_fields/` chooses and downloads fields of real sky |
+| `psf/star_clusters.py` | The regions of stars that share one measured PSF |
 | `ensemble.py`, `ensemble_registry.py` | Networks by name, and the registry |
-| `eval/`, `studies/` | Metrics, test battery, frozen comparisons |
+| `eval/` | Metrics and evaluation runs: `battery/` (the test battery), `stored_models/` (networks on disk, their scores and outputs), `real_tiles/` (tiles of real sky), `jwst_fields/` (Euclid and JWST images of the same sky) |
+| `studies/` | Frozen comparisons of networks |
 | `noise_assessment/` | A report on archive noise; generation does not use it |
-| `visualization/` | Figures and color composites |
+| `visualization/` | Figures and color composites; `population_plates/` draws the fitted populations |
 | `provenance/`, `tracking/`, `observability/` | Lineage, lab notebook, progress of jobs |
-| `web/` | The [console](console.md); `frontend/` is its React source |
+| `web/` | The [console](console.md): `routes/` (addresses), `helpers/` (what the pages show), `steps/` (the jobs one can submit), `cluster/` (submitting and following them), `viewer/` (image collections), `saved_results/` (crops and figures saved from the viewer), `frontend/` (the React source) |
 
 ## Around the package
 

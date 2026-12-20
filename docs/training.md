@@ -134,7 +134,7 @@ object decides these things, and says so when you change one.
 | `plateau_lr_min_delta` | schedule | `0.0` | Smallest absolute progress |
 | `plateau_lr_min_delta_rel` | schedule | `0.01` | Smallest relative progress |
 | `plateau_lr_cooldown` | schedule | `2000` | Steps after a cut before the next |
-| `plateau_lr_min_lr` | schedule | `1e-06` | Lowest learning rate of a cut |
+| `plateau_lr_min_lr` | schedule | `1e-06` | Lowest learning rate of every step, with or without cuts |
 | `plateau_lr_metric` | schedule | `"combined_loss"` | The metric that is watched; the other is `"psnr_stretched"` |
 | `plateau_rollback_min_gap` | schedule | `0.2` | dB below the best PSNR at which a stall restores the best network |
 | `plateau_lr_recovery` | schedule | `True` | Undo one cut at each new best PSNR |

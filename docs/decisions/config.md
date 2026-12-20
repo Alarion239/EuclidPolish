@@ -266,4 +266,4 @@ path has its own. Four of them alone use ~1.5 GB of the cache budget.
 ## Grouped constants
 
 `Config.Matching` and the other nested classes hold constants that once sat in the modules that use them. Catalog matching and
-reuse of archive cutouts each had a `POSITION_TOLERANCE_ARCSEC`, with different values on purpose: 0.05" and 0.5".
+reuse of archive cutouts each had a position tolerance, with different values on purpose: 0.05" and 0.5".

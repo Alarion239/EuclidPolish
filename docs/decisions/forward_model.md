@@ -7,7 +7,7 @@ The measurements and choices behind `euclid_polish/sky/observation/`, `euclid_po
 
 ## Noise texture: median of dithered exposures
 
-`noise.dithered_unit_noise`, `noise.exposures_for_level`
+`noise.dithered_unit_noise`, `noise.coverage_exposures`
 
 MER combines the exposures with a per-pixel median. On the empty sky of 44 Q1 MER cutouts (measured
 2026-10-28) the correlation of neighboring pixels is 0.205 in VIS and 0.80 in NISP.

@@ -429,7 +429,7 @@ listed in the ? sheet.
 
 ## Adding a collection tier
 
-1. Backend (`helpers/viewer_data.py`): add the tier to the collection meta
+1. Backend (`web/viewer/`, one module per collection): add the tier to the collection meta
    (`{key, label, unit}`) and serve it from `get_cube` with `info` keys `label`,
    `pixscale`, `unit`, `wcs` (the tier's own grid), and when relevant
    `transfer_group`, `display_scale`, `direct_rgb`. Document it in

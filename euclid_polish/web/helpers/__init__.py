@@ -1,1 +1,1 @@
-"""Helper functions for the web UI (extracted from app.py)."""
+"""What the pages of the console show and do, one module per topic."""

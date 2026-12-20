@@ -37,7 +37,7 @@ with blank saturated cores.
 
 ## Plateau guard
 
-`Trainer` (`plateau_*`), `run_setup.gate_plateau_guard`
+`plateau.PlateauGuard`, `run_setup.build_plateau_guard`
 
 The guard was made for the skip-only floor, a real local optimum of the L1 loss, because a median does not
 move for rare point sources. L2 gives erased stars a high loss, so there the guard never helps,
@@ -49,7 +49,7 @@ A plateau cut is taken back at a new best PSNR. The stall counter restarts with 
 
 ## Gradient-spike guard
 
-`spike_threshold`, `resume_peak_seeds`, `Trainer.train`
+`spike_guard.spike_threshold`, `spike_guard.resume_peak_seeds`
 
 A spike restores the last checkpoint instead of skipping the step: skipping freezes a network that has
 already diverged. The bar was a flat 50 at first. Networks with low knees or a tilted loss have larger
@@ -72,7 +72,7 @@ older files behind, and member folders doubled from 44.6 to 89.2 MB.
 
 ## Compiled step, several steps per call
 
-`Trainer.train_steps`, `Model._training_network`
+`steps.py`, `window.WindowStatistics`, `Trainer.train_steps`
 
 Reading the step counter back after every step made the GPU and the Python loop take turns. The counter and
 the window statistics now stay on the device and are read once per validation. Stretching at every knee
@@ -130,7 +130,7 @@ The penalty asks for equivariance during training, on the sky that has no truth.
 
 ## Checkpoints kept at the end
 
-`Trainer.final_checkpoint_manager`
+`Trainer.checkpoints.final`
 
 Both save-best tracks stop when validation stops improving. A fine-tune stalled at step 55k of 300k and the
 rest of it was lost, so the last state is saved in `final/` whatever its score.

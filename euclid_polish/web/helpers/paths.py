@@ -1,10 +1,8 @@
-"""paths helpers for the EuclidPolish web UI (extracted from app.py).
+"""The files that the Files page may list, open and back up.
 
-The Files workspace (the former Inspect workspace, spec §8.6) reads FITS
-files from a fixed set of *inspectable roots* (:func:`inspect_roots`): every
-path the file browser lists or the inspector opens must resolve (symlinks
-expanded) inside one of them, so a crafted ``?fits=../../etc/passwd`` can
-never escape the data tree.
+It reads FITS files from a fixed set of *inspectable roots* (:func:`inspect_roots`): every path that the
+file browser lists or the inspector opens must resolve, with its symbolic links followed, to a place inside
+one of them. A crafted ``?fits=../../etc/passwd`` cannot leave the data tree.
 """
 from __future__ import annotations
 

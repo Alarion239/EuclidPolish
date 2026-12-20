@@ -1,4 +1,4 @@
-"""status helpers for the EuclidPolish web UI (extracted from app.py)."""
+"""What is on this machine of the star catalog, the cutouts and the PSFs."""
 from __future__ import annotations
 
 import contextlib

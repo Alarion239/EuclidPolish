@@ -35,14 +35,14 @@ EUCLID_POLISH_DISABLE_AUTO_SSH=1 python scripts/serve.py       # do not connect 
 | System | `/system/<tab>` | `connections`, `config`, `lineage`, `code`, `storage`, `appearance` |
 
 **Models › Universal** compares networks by score and training time, fetches finished ones from the cluster and
-sets the production model. It lists networks from `PANEL_FIRST_MODEL` on (`eval/stored_models/model_specs.py`).
+sets the production model. It lists networks from `PANEL_FIRST_MODEL` on (`web/helpers/panel.py`).
 
 Two rules for changes: opening a page never starts a job, and nothing stays pinned over an image.
 
 ## Pipeline steps
 
-Every cluster job is a `FASRCPipelineStep` in `euclid_polish/web/fasrc_pipeline.py`, submitted from
-Runs › Steps.
+Every cluster job is a `FASRCPipelineStep`. The modules of `euclid_polish/web/steps/` define them, each step with
+its form and its command; you submit them from Runs › Steps.
 
 | Step | Script | Purpose |
 |---|---|---|

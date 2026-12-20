@@ -1,4 +1,4 @@
-"""fits_render helpers for the EuclidPolish web UI (extracted from app.py)."""
+"""PNG images of one FITS plane, and the star cutouts of a band."""
 from __future__ import annotations
 
 import io
