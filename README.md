@@ -73,13 +73,20 @@ resampled noise, cosmic rays, saturation, blank pixels. It needs the measured PS
 
 ## Train
 
+There are two models, and a recipe for each:
+
+- **POLISH** (`ep.TrainingRecipe.polish()`) is the published method: it reads the image in one brightness stretch
+  and returns it in the same one.
+- **EuclidPOLISH** (`ep.TrainingRecipe.euclid_polish()`) reads the image in several stretches at once, so that
+  faint light and bright cores count alike, and returns electrons. This group's Euclid network is one of these.
+
 ```python
 data = ep.SimulatedPairs(ep.SersicScenes(size=256, instrument=camera), forward, target_fwhm_arcsec=0.13)
 model = ep.train(data, "runs/mycam", recipe=ep.TrainingRecipe.small(steps=2000))
 sr = model(observation.lr)
 ```
 
-`small` is a network for trying things out, which takes about ten minutes on a laptop. Its scenes are simple
+`small` is a small POLISH network for trying things out, which takes about ten minutes on a laptop. Its scenes are simple
 Sérsic galaxies and are not calibrated, so do not use it for science.
 
 From a shell, for Euclid:
@@ -102,7 +109,7 @@ euclid-polish upsample --model runs/mine --files demo/lr.fits --out demo/sr.fits
 | Instrument | `EUCLID` | an `Instrument` made of `Band`s | `instrument=` |
 | Scenes | `SersicScenes` | a function, an object with `draw`, or an array | `SimulatedPairs(scenes, ...)` |
 | Training data | `SimulatedPairs`, `ArrayPairs`, `RecordPairs` | a `TrainingData` | `train(data, ...)` |
-| Network, loss, schedule | `TrainingRecipe.small`, `.production` | `recipe.replace(...)` | `train(..., recipe=...)` |
+| Network, loss, schedule | `TrainingRecipe.small`, `.polish`, `.euclid_polish`, `.production` | `recipe.replace(...)` | `train(..., recipe=...)` |
 
 [docs/extending.md](docs/extending.md) has a complete example of each.
 

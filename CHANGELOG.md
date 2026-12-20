@@ -15,8 +15,22 @@ What behaves differently for code that already used the package:
 
 - **Only single networks run.** The combiners, spatial gates, averages and spread of several networks, the
   ensemble evaluation and the freezing of ensemble studies are gone, with their scripts and console pages.
-  Saved results, studies and checkpoints still open. `EnsembleModel` loads and trains networks by name.
+  Saved results, studies and checkpoints still open. `EnsembleModel` loads networks by name.
   Commit `e9d992d4` is the last one with the old code.
+- **There are two models, POLISH and EuclidPOLISH.** POLISH has one knee, EuclidPOLISH several knees, a learned
+  output knee per band and a balanced L2 loss. Everything else is gone: networks with one output per knee or with a
+  fixed output knee, targets without stars, the losses `l3`, `mse` and `berhu`, and the settings `knee_loss`,
+  `loss_knees`, `knee_tilt`, `loss_knee_weights`, `lupton_loss`, `isotropy_per_batch`, `brightness_consistency`,
+  `noise_aug` and `bootstrap`. Command lines, `--member-spec` and `origin.json` with the value that the two models
+  use (`knee_loss` balanced, the others off) still work. Anything else, and a checkpoint of another kind, raises
+  an error that names commit `e9d992d4`, the last one that can use it.
+- Several `asinh_knees` now need `learn_output_knee` and the `l2` loss. A `knee_loss` that is left out means
+  balanced; it used to mean a plain mean. A learned output knee without a start begins at 0.1 e⁻ everywhere;
+  `TrainingRecipe` used to raise an error.
+- `training.losses` has the functions `l1_loss` and `l2_loss` instead of `lp_loss`, `mse_loss`, `berhu_loss` and
+  `build_loss`. `OnTheFlyForward` no longer takes `starless`, and `EnsembleModel` takes only `starless=False`.
+  `EnsembleModel.train_members` is now the function `ensemble.train_members`, `n_members` is `len(members)`, and
+  `Model.network_settings` says what a network reads and returns.
 - Evaluations run the production network of the registry and raise an error without one. Their manifests no
   longer have `run_labels`, and SR files no longer have the cards of a combiner.
 - `.npz` files and exported weights written with numpy 2.0 or 2.1 no longer hold an extra array
@@ -43,7 +57,7 @@ What behaves differently for code that already used the package:
   share one grid.
 - `scripts/train_ensemble.py` checks all settings before it makes folders. A diverged network is reported, the
   others still train, and the script exits with 1, so the cluster marks the job as failed.
-  `EnsembleModel.train_members` raises `TrainingDiverged` at the end.
+  `ensemble.train_members` raises `TrainingDiverged` at the end.
 - `psnr_lr_hr` in old synthetic evaluations was wrong. New ones have `metrics_version` 2; the summary leaves
   old rows out and asks you to run the evaluation again.
 - Helpers for JWST and real-sky tests moved from `scripts/` and `web/` into `euclid_polish`
@@ -73,8 +87,8 @@ What behaves differently for code that already used the package:
   `simulator=`.
 - **Scenes without data files:** `SersicScenes`.
 - **Training:** `train(data, folder, recipe=...)` with `SimulatedPairs`, `ArrayPairs`, `RecordPairs` or a
-  `TrainingData` of your own. `TrainingRecipe` holds every setting and checks it, with `small()` and
-  `production()`. `Model.train` takes `recipe=` and `data=`. The data is checked against the instrument:
+  `TrainingData` of your own. `TrainingRecipe` holds every setting and checks it, with the named recipes
+  `small()`, `polish()`, `euclid_polish()` and `production()`. `Model.train` takes `recipe=` and `data=`. The data is checked against the instrument:
   bands, pixel scale and unit. The log has one PSNR column per band.
 - **Inference:** `load_model`, `SuperResolver` and `ModelSpec`: bands by name, checked pixel scale, sky
   coordinates, tiling without seams, averaging over orientations, missing pixels, pickling. `save_pretrained`

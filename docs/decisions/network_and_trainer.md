@@ -1,8 +1,29 @@
 # Decisions behind the network and the trainer
 
 The history of `euclid_polish/model.py` and of `trainer.py`, `losses.py`, `lr_schedule.py`, `isotropy.py`,
-`equivariance.py` and `brightness.py` in `euclid_polish/training/`. The code says what holds now. Member
+`equivariance.py` and `kinds.py` in `euclid_polish/training/`. The code says what holds now. Member
 numbers refer to the model registry, job numbers to SLURM on FASRC.
+
+## Two models
+
+`kinds.network_kind`
+
+Since 2026-12-20 there are two networks, POLISH and EuclidPOLISH. Before, the number of input knees, the kind of
+output, the loss and its weights could be combined freely. The user kept the two that are in use:
+
+- Several input knees with one output image per knee: one image that is scored at every knee did better.
+- Several input knees with a fixed output knee: the knee that is learned per band has replaced it.
+- A plain mean over bands and knees: the channels with the largest stretched errors decide it, which are the
+  smallest knees by orders of magnitude. The geometric mean weighs all alike.
+- Weights on the knees, a tilt, and knees that are read but not scored: tried so that very low knees inform the
+  network without rewarding structure below the noise. The loss floor does that in units of the noise.
+- Reverse Huber loss, until 2026-07-08: the networks did not resolve stars, had lower PSNR and worse power
+  spectra than with L2, and fell into degenerate plateaus.
+- L3, the mean square error, one asinh magnitude per band, a penalty on light that Euclid would see to be wrong,
+  isotropy judged per batch: no network that is kept uses them.
+- Extra noise and a random part of the scenes: they made the networks of an ensemble differ, and only single
+  networks are used now.
+- Targets without stars: networks that erase stars have not been in use since 2026-10-02.
 
 ## Learning-rate schedule
 
@@ -16,10 +37,10 @@ with blank saturated cores.
 
 ## Plateau guard
 
-`Trainer` (`plateau_*`), `loss_names.plateau_guard_applies`
+`Trainer` (`plateau_*`), `run_setup.gate_plateau_guard`
 
 The guard was made for the skip-only floor, a real local optimum of the L1 loss, because a median does not
-move for rare point sources. L2, L3 and MSE give erased stars a high loss, so there the guard never helps,
+move for rare point sources. L2 gives erased stars a high loss, so there the guard never helps,
 and its stall detector cut the learning rate during slow genuine climbs. It therefore acts on L1 only, and
 it is off by default since 2026-09-25.
 
@@ -57,29 +78,12 @@ Reading the step counter back after every step made the GPU and the Python loop 
 the window statistics now stay on the device and are read once per validation. Stretching at every knee
 happens on the device too: on the CPU it made the batches six times wider before the copy.
 
-## Reverse Huber loss
+## Exact matches
 
-`berhu_loss`
-
-Deprecated on 2026-07-08: members trained with it did not resolve stars, had lower PSNR and worse power
-spectra than with L2, and fell into degenerate plateaus. `build_loss` still knows it, so that those members
-load.
-
-## Exact matches in a p-norm
-
-`lp_loss`
+`l2_loss`
 
 The gradient of the root at 0 is infinite. Two outputs of one network on a crop with D4 symmetry, in the
 first form of the equivariance penalty, matched exactly and made the gradient NaN.
-
-## Knees of the loss
-
-`reconstruction_loss`, `knee_subset_loss`, `knee_channel_weights`
-
-Members read 8 knees and are scored at 0.1 to 1e4 e- only when very low knees should inform the network
-without rewarding sub-noise structure. Under a loss floor, every knee far below the floor scores the same
-relative error, so a weight of 3 on the lowest knee stands for the three equal channels of 1e-3, 1e-2 and
-0.1 e-.
 
 ## Residual isotropy
 
@@ -123,16 +127,6 @@ The penalty asks for equivariance during training, on the sky that has no truth.
   and the penalty left a rim of +0.03 e- on the outer 3 SR px. Both places are no longer charged. Member 279
   with the mask has no empty patch and is otherwise equal to 278. Members without a recorded mask ran
   unmasked.
-
-## Brightness consistency
-
-`training/brightness.py`
-
-- Beyond the tolerance the charge is linear. A squared excess would give the gradient of the first step,
-  about 1e18, to the few pixels that are thousands of sigma off.
-- Blocks of 2, 4 and 8 archive pixels are there because single pixels miss a faint galaxy that lost 10% of
-  its light: each pixel is only 0.1 sigma low.
-- The 41 px PSF core holds about 94% of a VIS ePSF and all but 0.1% of a NISP one.
 
 ## Checkpoints kept at the end
 

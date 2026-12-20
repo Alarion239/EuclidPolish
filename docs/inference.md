@@ -28,6 +28,9 @@ No trained network is distributed with the package. Train one ([training](traini
   time, so record the folder with your results.
 
 It only reads. A folder without a checkpoint raises an error; it never gives a network with random weights.
+`model.spec.kind` says which of the [two models](training.md#the-two-models) it is, POLISH or EuclidPOLISH; both
+are used in the same way. An old checkpoint of another kind raises an error that names the last commit that can
+run it.
 
 ```python
 print(model.bands, model.scale, model.spec.knees_e, model.spec.target_fwhm_arcsec)

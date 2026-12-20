@@ -15,6 +15,24 @@ From a shell, `euclid-polish train --psf gaussian --steps 2000 --out runs/mine` 
 scenes. They are observed with the full Euclid model (warped PSF, mosaic noise, blank pixels) and cut into
 crops of `hr_crop_size`, 96 pixels in the small recipe.
 
+## The two models
+
+| | POLISH | EuclidPOLISH |
+|---|---|---|
+| Recipe | `TrainingRecipe.polish()` | `TrainingRecipe.euclid_polish()` |
+| Reads the image | in one stretch, `asinh(x / 100 e⁻)` | in eight stretches, from 0.001 to 10,000 e⁻ |
+| Returns | the image in the same stretch | electrons, through a stretch per band that it learns |
+| Loss | `l1` or `l2` of the stretched image | `l2` at every stretch and band, all with equal weight |
+| Penalties | none | below the noise nothing counts; no preferred direction; optionally, turned real sky gives the turned result |
+| Used for | first tries, small networks | the Euclid images of this group |
+
+[POLISH](https://arxiv.org/abs/2111.03249) is the published method, EuclidPOLISH this group's extension of it.
+There are no other kinds, and a recipe that mixes the two raises an error.
+
+```python
+recipe = ep.TrainingRecipe.euclid_polish(steps=200_000)      # the name of the model is all it takes
+```
+
 ## Data
 
 | Class | Examples |
@@ -49,11 +67,13 @@ recipe = recipe.replace(num_res_blocks=8, loss="l1")   # any setting, by its own
 recipe.network.num_res_blocks                          # 8
 ```
 
-- `small()` is a network of 4 blocks with one knee. In a [test](decisions/training.md#the-small-recipe) it kept
+- `small()` is POLISH with 4 blocks. In a [test](decisions/training.md#the-small-recipe) it kept
   the flux of faint and middling sources to a few percent, but bright stars came out up to twice too bright.
-- `TrainingRecipe()` has the defaults of the table below.
-- `production()` is the recipe of this group's Euclid network ([production training](production_training.md)).
-  It trains for hours on a GPU and needs the calibrated scenes.
+- `polish()` and `euclid_polish()` are the [two models](#the-two-models) at full size. They need a GPU, and
+  `euclid_polish()` needs crops of at least 128 HR pixels.
+- `production()` is the recipe of this group's Euclid network ([production training](production_training.md)):
+  `euclid_polish()` with its data options. It trains for hours on a GPU and needs the calibrated scenes.
+- `TrainingRecipe()` has the defaults of the table below, a short run of POLISH.
 - `recipe.to_dict()` and `TrainingRecipe.from_dict()` store a recipe as JSON.
 
 ### All settings
@@ -67,29 +87,22 @@ object decides these things, and says so when you change one.
 | Setting | Group | Default | Meaning |
 |---|---|---|---|
 | `num_res_blocks` | network | `32` | Residual blocks; a block reaches one LR pixel further |
-| `asinh_knee` | network | `None` (100 e⁻) | The one knee of input and target, electrons |
-| `asinh_knees` | network | `None` | Read the input at several knees instead of one |
-| `output_knee` | network | `None` | With several knees: return one image at this knee; the start of a learned knee |
-| `learn_output_knee` | network | `False` | Train the output knee, one per band; the network returns electrons |
+| `asinh_knee` | network | `None` (100 e⁻) | POLISH: the knee of input and target, electrons |
+| `asinh_knees` | network | `None` | EuclidPOLISH: the knees the input is read at |
+| `learn_output_knee` | network | `False` | EuclidPOLISH: train an output knee per band and return electrons. Needs `asinh_knees`, and the other way round |
+| `output_knee` | network | `None` (0.1 e⁻) | EuclidPOLISH: where the learned knees start |
 | `icnr` | network | `False` | Start the upsampling layer without a checkerboard |
-| `loss` | loss | `"l1"` | `"l1"`, `"l2"`, `"l3"` or `"mse"`, on stretched images |
-| `knee_loss` | loss | `"plain"` | `"balanced"`: geometric mean of one loss per band and knee |
-| `loss_knees` | loss | `None` (all) | Knees that the output is scored at |
+| `loss` | loss | `None` (`l1`; EuclidPOLISH `l2`) | `"l1"` or `"l2"`, on stretched images. EuclidPOLISH has only `"l2"`, the geometric mean over bands and knees |
 | `loss_floor` | loss | `None` | Ignore detail below this fraction of the pixel noise |
-| `knee_tilt` | loss | `0.0` | Below 0 the balanced loss favors low knees, above 0 high ones |
-| `loss_knee_weights` | loss | `None` | One weight per scored knee |
-| `lupton_loss` | loss | `False` | Score one asinh magnitude per band instead of the knees |
 | `isotropy_penalty` | penalties | `0.0` | Weight of the penalty on errors that prefer a direction, such as a pixel grid |
 | `isotropy_knee` | penalties | `None` (0.01 e⁻) | Knee at which that error is measured |
 | `isotropy_scales` | penalties | `None` (2 to 42 px) | Entries of window, shortest period, longest period, weight; HR pixels |
-| `isotropy_per_batch` | penalties | `False` | Judge every batch alone, not a moving average |
 | `isotropy_tolerance` | penalties | `None` (0.05) | Directional excess that costs nothing |
 | `real_equivariance` | penalties | `0.0` | Weight of the penalty on real sky: a turned input must give the turned output |
 | `real_equivariance_tiles` | penalties | `None` | The `.npy` file with the real crops |
 | `real_equivariance_batch` | penalties | `None` (`batch_size`) | Real crops per step |
 | `real_equivariance_ramp` | penalties | `None` (0.2, 0.4) | Fractions of the run where the weight starts and is full |
 | `real_equivariance_mask` | penalties | `None` (4, 4) | LR pixels left out at the crop edge and around blank pixels |
-| `brightness_consistency` | penalties | `False` | The result, observed again, must match the truth within the noise |
 | `forward_onthefly` | observation | `False` | Observe every scene anew at each visit |
 | `psf_subset` | observation | `None` (64) | PSF clusters a run draws from |
 | `psf_warp_prob` | observation | `1.0` | Share of exposures with a warped PSF |
@@ -97,14 +110,11 @@ object decides these things, and says so when you change one.
 | `psf_warp_sigma` | observation | `3.0` | Smoothness of the warp, HR pixels |
 | `saturation_mask_prob` | observation | `0.2` | Share of saturated sources with a blank core, if `blank_pixels` is off |
 | `noise_texture_jitter` | observation | `False` | Vary the number of dithered exposures |
-| `noise_aug` | observation | `0.0` | Extra noise on the input, in units of the read noise |
 | `nisp_artefacts` | observation | `"off"` | `"real"`: paste and mask real NISP artifacts; `"mask"`: the mask alone |
 | `blank_pixels` | observation | `"dr1_light2"` | Blank the pixels no exposure measured, as in this release; `"off"`: none |
 | `bright_stars` | observation | `"off"` | Halos, spikes and trails of bright stars |
 | `crops_per_field` | scene | `8` | Crops from one observed scene |
 | `hr_crop_size` | scene | `256` | Side of a crop, HR pixels |
-| `bootstrap` | scene | `None` (all) | Share of the scenes a run trains on |
-| `starless` | scene | `False` | Remove the stars from the target |
 | `target_psf_fwhm_arcsec` | scene | `0.066` | Gaussian that smooths the target |
 | `galaxy_blur_prob` | scene | `0.0` | Share of visits with smoothed galaxies |
 | `galaxy_blur_fwhm_max` | scene | `0.4` | Widest of these smoothings, arcsec |
@@ -134,9 +144,14 @@ object decides these things, and says so when you change one.
 | `steps_per_call` | execution | `25` | Steps per TensorFlow call |
 | `device_prefetch` | execution | `True` | Copy the next batch to the GPU ahead of time |
 
-Some settings need others: the knee settings need `asinh_knees`, the penalties need `learn_output_knee`. A
-recipe that does not fit together raises an error that says what is missing. The windows of `isotropy_scales`,
-up to 128 pixels by default, must also fit the training crops.
+Some settings need others: `loss_floor` and the penalties need EuclidPOLISH. A recipe that does not fit
+together raises an error that says what is missing. The windows of `isotropy_scales`, up to 128 pixels by
+default, must also fit the training crops.
+
+Older versions had more kinds of networks, losses and settings
+([list](decisions/removed_features.md#networks-and-training-settings)). Their names are still read if they hold
+the one value that the two models use, such as `knee_loss="balanced"`. Any other value raises an error with the
+last commit that can use it.
 
 ## Resume
 

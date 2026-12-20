@@ -27,12 +27,10 @@ continued member goes on as before whatever the default is today:
 
 The console form that continues a member sends only the number of steps. The flags then hold their defaults,
 which once would have retrained an L2 member with L1, or turned a network that keeps the stars into one that
-erases them. `origin.json` therefore wins over the flags for everything that defines what the member learns.
-A `--member-spec` entry changes a setting on purpose and wins over `origin.json`, except for the star regime
-and the target.
+erased them. `origin.json` therefore wins over the flags for everything that defines what the member learns.
+A `--member-spec` entry changes a setting on purpose and wins over `origin.json`, except for the target.
 
-The seed, the batch size, the PSF warp, the saturation mask, the PSF subset, the crops, the extra noise, the
-bootstrap and the choice of the live forward model are *not* kept. They follow the flags of the run, which
+The seed, the batch size, the PSF warp, the saturation mask, the PSF subset, the crops and the choice of the live forward model are *not* kept. They follow the flags of the run, which
 now prints each recorded value it changes.
 
 A single entry such as `{"isotropy_knee": 0.1}` used to be judged alone and failed with "needs an

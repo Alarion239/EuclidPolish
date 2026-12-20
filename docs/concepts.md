@@ -74,19 +74,19 @@ A band name must not contain a comma, because files join the names with commas.
 
 Sky images span many decades, from below the noise to saturated stars. A network therefore does not see
 electrons but `asinh(x / knee)`. Well below the knee this is linear in `x`, well above it logarithmic. A low
-knee shows faint light, a high knee shows bright cores. The default is one knee of 100 e⁻. A network can read
-the same image at several knees, stacked as channels.
+knee shows faint light, a high knee shows bright cores. The [two models](training.md#the-two-models) differ
+here: POLISH reads the image at one knee, by default 100 e⁻, and EuclidPOLISH reads it at several knees,
+stacked as channels.
 
 ## What a network returns
 
 You normally do not need this: `load_model(...)(image)` always gives electrons. `ModelSpec.output` says what
 the raw network returns:
 
-| `output` | The raw network returns | Trained with |
+| `output` | The raw network returns | Model |
 |---|---|---|
-| `"stretched"` | one image, `asinh(x / output_knee_e)` | one knee, or several knees and a fixed `output_knee` |
-| `"heads"` | one stretched image per knee; the one nearest 100 e⁻ is used | several knees, no `output_knee` |
-| `"electrons"` | electrons, through a trained knee per band | `learn_output_knee=True` |
+| `"stretched"` | one image, `asinh(x / output_knee_e)` | POLISH |
+| `"electrons"` | electrons, through a trained knee per band | EuclidPOLISH |
 
 ## Randomness
 

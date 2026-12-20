@@ -15,14 +15,15 @@ the console. For your own data or instrument, use [`ep.train`](training.md) inst
   filters), a 3×3 convolution and a 2× pixel shuffle. Weight normalization, no batch normalization.
 - Each output band also has a direct path, a 5×5 convolution and a pixel shuffle, that reads only its own
   band. Information crosses between bands in the residual blocks.
-- The production network reads each band at eight knees, 10⁻³ to 10⁴ e⁻. It returns one image in electrons
-  through a knee per band that is trained with the weights.
+- The production network is EuclidPOLISH, one of the [two models](training.md#the-two-models). It reads each
+  band at eight knees, 10⁻³ to 10⁴ e⁻, and returns one image in electrons through a knee per band that is
+  trained with the weights.
 
 ## Objective
 
 - **Target:** the scene with its stars, smoothed to 0.066″ FWHM. The truth is always synthetic.
 - **Loss:** root mean square error of the stretched images at each of the eight knees, combined as a geometric
-  mean, so that faint light and bright cores count alike (`--loss l2 --knee-loss balanced`). Detail below the
+  mean, so that faint light and bright cores count alike (`--loss l2`). Detail below the
   pixel noise earns nothing (`--loss-floor 1`).
 - **Isotropy penalty** (`training/isotropy.py`): averaged over recent batches, the error must not prefer a
   direction. Without it, networks with very low knees paint a grid along the pixel axes.
@@ -63,7 +64,7 @@ This is `TrainingRecipe.production()` as flags. A test keeps the two equal.
 python -u scripts/train_ensemble.py --mode add --count 1 --steps 900000 --evaluate-every 5000 \
     --batch-size 4 --num-res-blocks 16 \
     --asinh-knees 0.001,0.01,0.1,1,10,100,1000,10000 --output-knee 10 --learn-output-knee \
-    --loss l2 --knee-loss balanced --loss-floor 1 \
+    --loss l2 --loss-floor 1 \
     --isotropy-penalty 0.5 --isotropy-knee 0.01 --isotropy-tolerance 0.05 \
     --isotropy-scales 128:2:3:1,128:3:6:1,128:6:12:1,128:12:24:1,128:24:48:1,128:48:64:1 \
     --real-equivariance 0.3 --real-equivariance-tiles data/real_equivariance/edf_fs_4000.npy \
@@ -80,8 +81,8 @@ python -u scripts/train_ensemble.py --mode add --count 1 --steps 900000 --evalua
 - It takes a GPU, 16 CPUs and 32 GB of memory. `--xla` compiles the step and `--bf16` runs the residual blocks
   in bfloat16, both for training only. `scripts/benchmark_train_step.py` and
   `scripts/benchmark_forward_onthefly.py` time the network and the simulation.
-- **The defaults of the script are not this recipe** (`l1`, depth 32, one knee, stored observations, 100,000
-  steps), so pass the flags.
+- **The defaults of the script are not this recipe.** They train POLISH (`l1`, depth 32, one knee) on stored
+  observations for 100,000 steps. EuclidPOLISH needs `--asinh-knees`, `--learn-output-knee` and `--loss l2`.
 
 Other settings are in the [table of settings](training.md#all-settings); every setting is a flag or a key of
 `--member-spec`. `--member-spec` takes a JSON list with one object per network, for runs that compare settings:
@@ -90,7 +91,7 @@ Other settings are in the [table of settings](training.md#all-settings); every s
 python -u scripts/train_ensemble.py --mode add --count 2 --steps 200000 --loss l2 \
     --forward-onthefly 1 --num-res-blocks 16 --xla --bf16 \
     --star-prior-file data/population_comparison/calibrations/star_population_active.json \
-    --member-spec '[{"asinh_knees":[1,10,100,1000],"learn_output_knee":true,"knee_loss":"balanced"},{"asinh_knee":30}]'
+    --member-spec '[{"asinh_knees":[1,10,100,1000],"learn_output_knee":true},{"asinh_knee":30}]'
 ```
 
 ## Continue and fork
@@ -103,7 +104,7 @@ python -u scripts/train_ensemble.py --mode fork --fork-from member_NNN --count 1
 ```
 
 - **Continue** goes on from the best checkpoint. What defines the network and what it learns stays as recorded
-  in `origin.json`; batch size, PSF warp, crops, bootstrap and the data path follow the flags, and the script
+  in `origin.json`; batch size, PSF warp, crops and the data path follow the flags, and the script
   prints each one that changes. The learning rate is that of the new, longer schedule at the current step, so
   it jumps up.
 - **Fork** copies weights, depth and knees into a new folder and starts at step 0 with a new schedule. The loss
