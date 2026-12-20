@@ -284,6 +284,114 @@ def _inventory(
     return entries
 
 
+@dataclass(frozen=True)
+class _Orientation:
+    """One view to measure. Only galaxies with a stellar mass can be donors."""
+
+    galaxy: TNGGalaxy
+    number: int
+    has_mass: bool
+
+    @property
+    def key(self) -> tuple[str, int]:
+        return self.galaxy.subhalo_id, self.number
+
+
+@dataclass(frozen=True)
+class _Measurement:
+    """The manifest entry of one view, and whether it comes from the previous manifest."""
+
+    entry: dict[str, Any]
+    reused: bool = False
+
+    @property
+    def failure(self) -> dict[str, str] | None:
+        if self.entry["valid"]:
+            return None
+        return {
+            "subhalo_id": self.entry["subhalo_id"],
+            "orientation": str(self.entry["orientation"]),
+            "error": self.entry["error"],
+        }
+
+
+def _valid_entries(path: str) -> dict[tuple[str, int], dict[str, Any]]:
+    """The measured views of an intact manifest of this algorithm, by subhalo and orientation."""
+    previous = load_manifest(path)
+    if (
+        not previous
+        or previous.get("version") != MANIFEST_VERSION
+        or previous.get("algorithm_version") != algorithm_version()
+        or previous.get("manifest_fingerprint") != _manifest_fingerprint(previous)
+    ):
+        return {}
+    entries: dict[tuple[str, int], dict[str, Any]] = {}
+    for entry in previous.get("entries", []):
+        if not isinstance(entry, dict) or not entry.get("valid"):
+            continue
+        try:
+            key = str(entry["subhalo_id"]), int(entry["orientation"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        entries[key] = dict(entry)
+    return entries
+
+
+def _rendered_vis_frame(galaxy: TNGGalaxy, orientation: int) -> TNGSurfaceBrightnessImage:
+    """The VIS frame as the renderer uses it.
+
+    With the star mask, light scattered by dust outside the stars does not count: the SKIRT box would inflate
+    the half-light radius by up to 1.7x.
+    """
+    frame = _load_tng_plane(galaxy.fits_path(orientation, "VIS"), "VIS")
+    if not Config.Tng.STAR_MASK:
+        return frame
+    mask = load_star_mask(
+        [galaxy.fits_path(orientation, band) for band in TNG_FITS_BANDS],
+        required=Config.Tng.REQUIRE_DUST_FREE,
+    )
+    if mask is None:
+        return frame
+    return TNGSurfaceBrightnessImage(
+        data=star_light_with_glow(frame.data, mask, pixel_scale_pc=frame.pixel_scale_pc),
+        bands=frame.bands,
+        pixel_scale_pc=frame.pixel_scale_pc,
+    )
+
+
+def _measure_orientation(
+    view: _Orientation, previous: Mapping[tuple[str, int], dict[str, Any]]
+) -> _Measurement:
+    """Half-light radius of one view; an error becomes an invalid entry."""
+    vis_path = view.galaxy.fits_path(view.number, "VIS")
+    entry: dict[str, Any] = {
+        "subhalo_id": view.galaxy.subhalo_id,
+        "orientation": view.number,
+        "vis_path": os.path.abspath(vis_path),
+        "valid": False,
+    }
+    try:
+        identity = _file_identity(str(vis_path))
+        saved = previous.get(view.key)
+        if view.has_mass and saved is not None and saved.get("vis_file") == identity:
+            return _Measurement({**saved, "vis_path": os.path.abspath(vis_path)}, reused=True)
+        frame = _rendered_vis_frame(view.galaxy, view.number)
+        radius_px = float(_measure_halflight_radius_px(frame, band="VIS"))
+        if not view.has_mass:
+            raise ValueError("missing finite positive mass_stars property")
+        if not np.isfinite(radius_px) or radius_px <= 0.0:
+            raise ValueError("VIS curve-of-growth returned no positive R_e")
+    except (OSError, ValueError, TypeError) as exc:
+        return _Measurement({**entry, "error": str(exc)})
+    return _Measurement({
+        **entry,
+        "valid": True,
+        "native_re_px": radius_px,
+        "shape": [int(frame.shape[0]), int(frame.shape[1])],
+        "vis_file": identity,
+    })
+
+
 def build_manifest(
     tng_dir: str,
     *,
@@ -302,128 +410,43 @@ def build_manifest(
         Config.DATA_DIR, "_tng_infographics", "tng_properties.csv"
     )
     properties = TNGPropertyCatalog.read(properties_path)
-    reusable: dict[tuple[str, int], dict[str, Any]] = {}
-    if reuse_existing and output_path:
-        previous = load_manifest(output_path)
-        if (
-            previous
-            and previous.get("version") == MANIFEST_VERSION
-            and previous.get("algorithm_version") == algorithm_version()
-            and previous.get("manifest_fingerprint")
-            == _manifest_fingerprint(previous)
-        ):
-            for entry in previous.get("entries", []):
-                if not isinstance(entry, dict) or not entry.get("valid"):
-                    continue
-                try:
-                    key = (
-                        str(entry["subhalo_id"]),
-                        int(entry["orientation"]),
-                    )
-                except (KeyError, TypeError, ValueError):
-                    continue
-                reusable[key] = dict(entry)
-    tasks: list[tuple[TNGGalaxy, int, bool]] = []
-    for galaxy in galaxies:
-        props = properties.get(galaxy.subhalo_id)
-        mass = (
-            props.stellar_mass_msun if props is not None else float("nan")
+
+    def has_mass(galaxy: TNGGalaxy) -> bool:
+        found = properties.get(galaxy.subhalo_id)
+        return found is not None and bool(
+            np.isfinite(found.stellar_mass_msun) and found.stellar_mass_msun > 0.0
         )
-        has_properties = bool(np.isfinite(mass) and mass > 0.0)
-        for orientation in range(1, N_ORIENTATIONS + 1):
-            tasks.append((galaxy, orientation, has_properties))
 
-    def measure(
-        task: tuple[TNGGalaxy, int, bool],
-    ) -> tuple[dict[str, Any], dict[str, str] | None, bool]:
-        galaxy, orientation, has_properties = task
-        gid = galaxy.subhalo_id
-        vis_path = galaxy.fits_path(orientation, "VIS")
-        row: dict[str, Any] = {
-            "subhalo_id": gid,
-            "orientation": int(orientation),
-            "vis_path": os.path.abspath(vis_path),
-            "valid": False,
-        }
-        failure = None
-        try:
-            identity = _file_identity(str(vis_path))
-            previous = reusable.get((gid, orientation))
-            if (
-                has_properties
-                and previous is not None
-                and previous.get("vis_file") == identity
-            ):
-                previous["vis_path"] = os.path.abspath(vis_path)
-                return previous, None, True
-            frame = _load_tng_plane(vis_path, "VIS")
-            # Measured on the frame the renderer uses: with the star mask, not
-            # on the dust-scattered light outside the stars (the SKIRT box
-            # inflated R_e by up to 1.7x).
-            mask = (load_star_mask(
-                [galaxy.fits_path(orientation, band) for band in TNG_FITS_BANDS],
-                required=Config.Tng.REQUIRE_DUST_FREE,
-            ) if Config.Tng.STAR_MASK else None)
-            if mask is not None:
-                frame = TNGSurfaceBrightnessImage(
-                    data=star_light_with_glow(frame.data, mask, pixel_scale_pc=frame.pixel_scale_pc),
-                    bands=frame.bands, pixel_scale_pc=frame.pixel_scale_pc,
-                )
-            re_px = float(_measure_halflight_radius_px(frame, band="VIS"))
-            if not has_properties:
-                raise ValueError("missing finite positive mass_stars property")
-            if not np.isfinite(re_px) or re_px <= 0.0:
-                raise ValueError("VIS curve-of-growth returned no positive R_e")
-            row.update({
-                "valid": True,
-                "native_re_px": re_px,
-                "shape": [int(frame.shape[0]), int(frame.shape[1])],
-                "vis_file": identity,
-            })
-        except (OSError, ValueError, TypeError) as exc:
-            row["error"] = str(exc)
-            failure = {
-                "subhalo_id": gid,
-                "orientation": str(orientation),
-                "error": str(exc),
-            }
-        return row, failure, False
-
-    worker_count = max(1, int(workers))
-    if worker_count == 1:
-        measured = map(measure, tasks)
-        measured_rows = list(measured)
-    else:
-        with ThreadPoolExecutor(max_workers=worker_count) as pool:
-            measured_rows = list(pool.map(measure, tasks))
-    entries = [row for row, _, _ in measured_rows]
-    failures = [
-        failure for _, failure, _ in measured_rows if failure is not None
+    views = [
+        _Orientation(galaxy, number, has_mass(galaxy))
+        for galaxy in galaxies
+        for number in range(1, N_ORIENTATIONS + 1)
     ]
-    reused_count = sum(reused for _, _, reused in measured_rows)
+    previous = _valid_entries(output_path) if reuse_existing and output_path else {}
+    with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
+        measured = list(pool.map(lambda view: _measure_orientation(view, previous), views))
 
-    inventory = _inventory(galaxies)
-    inventory_fingerprint = _fingerprint({
-        "algorithm_version": algorithm_version(),
-        "inventory": inventory,
-        "properties": _property_identity(properties_path),
-    })
-    valid_count = sum(bool(row.get("valid")) for row in entries)
-    expected_count = len(galaxies) * N_ORIENTATIONS
+    failures = [m.failure for m in measured if m.failure is not None]
+    valid_count = len(measured) - len(failures)
+    reused_count = sum(m.reused for m in measured)
     report: dict[str, Any] = {
         "version": MANIFEST_VERSION,
         "algorithm_version": algorithm_version(),
         "tng_dir": os.path.abspath(tng_dir),
         "properties_file": _property_identity(properties_path),
-        "atlas_inventory_fingerprint": inventory_fingerprint,
-        "expected_count": int(expected_count),
-        "valid_count": int(valid_count),
-        "failed_count": int(len(failures)),
-        "reused_count": int(reused_count),
-        "measured_count": int(len(entries) - reused_count),
-        "valid": bool(expected_count > 0 and valid_count == expected_count),
+        "atlas_inventory_fingerprint": _fingerprint({
+            "algorithm_version": algorithm_version(),
+            "inventory": _inventory(galaxies),
+            "properties": _property_identity(properties_path),
+        }),
+        "expected_count": len(views),
+        "valid_count": valid_count,
+        "failed_count": len(failures),
+        "reused_count": reused_count,
+        "measured_count": len(measured) - reused_count,
+        "valid": bool(views) and valid_count == len(views),
         "failures": failures,
-        "entries": entries,
+        "entries": [m.entry for m in measured],
     }
     report["manifest_fingerprint"] = _manifest_fingerprint(report)
     if output_path:
