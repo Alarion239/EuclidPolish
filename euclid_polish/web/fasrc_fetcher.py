@@ -194,14 +194,6 @@ def _cache_files(root: str | None = None) -> list[tuple[str, int, float]]:
     return out
 
 
-def reset_cache_index() -> None:
-    """Forget the size index; the next pull rebuilds it with one walk."""
-    global _INDEX_ROOT
-    with _INDEX_LOCK:
-        _INDEX.clear()
-        _INDEX_ROOT = None
-
-
 def _rebuild_index_locked() -> dict[str, tuple[int, float]]:
     """Re-read the index from disk (one walk). Caller holds ``_INDEX_LOCK``."""
     global _INDEX_ROOT

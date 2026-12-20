@@ -134,6 +134,10 @@ def test_max_files_truncates_the_walk(layout):
 
 # --------------------------------------------------------------------------- routes
 
+def _empty_cache(monkeypatch):
+    monkeypatch.setattr(pi, "_CACHE", {"index": None, "key": None, "at": 0.0})
+
+
 @pytest.fixture
 def client(layout, monkeypatch):
     monkeypatch.setattr(Config, "PROV_DIR", layout["prov"], raising=False)
@@ -142,11 +146,10 @@ def client(layout, monkeypatch):
                         os.path.join(layout["ckpt"], "wdsr"), raising=False)
     monkeypatch.setattr(pi, "current_model_ids", lambda ensemble_dir=None: layout["current"])
     monkeypatch.chdir(layout["tmp"])
-    pi.reset_cache()
+    _empty_cache(monkeypatch)
     app = create_app()
     app.config["TESTING"] = True
-    yield app.test_client()
-    pi.reset_cache()
+    return app.test_client()
 
 
 def test_summary_route(client):
@@ -208,7 +211,7 @@ def _slow_builds(monkeypatch):
 
     monkeypatch.setattr(pi, "build_index", build_index)
     monkeypatch.setattr(pi, "current_model_ids", lambda ensemble_dir=None: [])
-    pi.reset_cache()
+    _empty_cache(monkeypatch)
     return release, builds
 
 
@@ -228,10 +231,9 @@ def test_an_expired_index_is_served_while_it_rebuilds_in_the_background(monkeypa
         time.sleep(0.01)
     assert builds == [1, 2]                                  # single flight
     release.set()
-    assert pi.wait_for_refresh(5)
+    pi._REFRESH["thread"].join(5)
     fresh = pi.get_index()
     assert fresh.build_seconds == 2.0 and not pi.is_building()
-    pi.reset_cache()
 
 
 def test_an_explicit_rebuild_waits_for_the_new_index(monkeypatch):
@@ -240,7 +242,6 @@ def test_an_explicit_rebuild_waits_for_the_new_index(monkeypatch):
     release.set()
     rebuilt = pi.get_index(rebuild=True)
     assert rebuilt.build_seconds == 2.0 and builds == [1, 2]
-    pi.reset_cache()
 
 
 def test_summary_reports_a_background_build(client, monkeypatch):

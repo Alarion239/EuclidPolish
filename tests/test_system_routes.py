@@ -176,7 +176,6 @@ def test_refresh_splits_the_fetch_cache_into_pinned_and_evictable_bytes(client, 
     monkeypatch.setattr(Config, "FASRC_CACHE_DIR", str(cache))
     monkeypatch.setattr(fasrc_config, "load", lambda: fasrc_config.FasrcConfig(data_dir="/n/data"))
     monkeypatch.setattr(system_facts, "REPO_ROOT", str(tmp_path))
-    fasrc_fetcher.reset_cache_index()
 
     job = _wait(client.post("/api/system/disk-usage/refresh").get_json()["job_id"])
     assert job["status"] == "done", job["error"]
@@ -191,7 +190,6 @@ def test_refresh_splits_the_fetch_cache_into_pinned_and_evictable_bytes(client, 
     item = next(i for i in body["roots"]["items"] if i["id"] == "data/_fasrc_cache")
     assert item["bytes"] == 1040
     assert item["pinned_bytes"] == 750 and item["evictable_bytes"] == 290
-    fasrc_fetcher.reset_cache_index()
 
 
 def test_refresh_runs_one_job_at_a_time(client, monkeypatch):

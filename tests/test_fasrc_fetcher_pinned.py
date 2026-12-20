@@ -68,9 +68,7 @@ def ssh(tmp_path, monkeypatch):
     monkeypatch.setattr(ff, "_remote_size_bytes",
                         lambda p: (True, fake.sizes.get(p, 100), None))
     monkeypatch.setattr(remote_module.STATE, "ssh", fake)
-    ff.reset_cache_index()
-    yield fake
-    ff.reset_cache_index()
+    return fake
 
 
 def _plant(remote: str, size: int, mtime: float) -> str:

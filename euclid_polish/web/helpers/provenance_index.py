@@ -486,21 +486,6 @@ def is_building() -> bool:
     return thread is not None and thread.is_alive()
 
 
-def wait_for_refresh(timeout: float | None = None) -> bool:
-    """Join the running background rebuild; ``True`` once none runs."""
-    with _LOCK:
-        thread = _REFRESH["thread"]
-    if thread is not None:
-        thread.join(timeout)
-    return not is_building()
-
-
-def reset_cache() -> None:
-    wait_for_refresh(10)
-    with _LOCK:
-        _CACHE.update(index=None, key=None, at=0.0)
-
-
 def read_record(entry: dict[str, Any]) -> dict[str, Any] | None:
     """The record as stored on disk (the sidecar, or the checkpoint stamp)."""
     path = entry.get("file")
