@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.web import fasrc_pipeline
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import galaxy_distributions, population_calibration, star_population, tng_radii
 from euclid_polish.web.helpers import realism_overview as overview
@@ -21,6 +20,7 @@ from euclid_polish.web.helpers.noise_levels import noise_position
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import population_comparison as pc_routes
 from euclid_polish.web.routes import realism as realism_routes
+from euclid_polish.web.steps.generation import SyntheticGenerateStep
 
 ACTIVE_GALAXY = {"fingerprint": "g" * 64, "valid": True, "version": 15,
                  "generation": {"surface_density_arcmin2": 372.8}}
@@ -215,7 +215,7 @@ def test_gate_matches_synthetic_generate_prepare_params(monkeypatch, galaxy, sta
     monkeypatch.setattr(population_calibration, "joint_galaxy_state", lambda: galaxy)
     monkeypatch.setattr(population_calibration, "star_state", lambda: star)
     gate = overview.generation_gate(galaxy, star)
-    step = fasrc_pipeline.SyntheticGenerateStep()
+    step = SyntheticGenerateStep()
     try:
         step.prepare_params({})
     except ValueError as exc:

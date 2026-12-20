@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from euclid_polish.web import fasrc_config
 from euclid_polish.web.cluster.submission import submit_sbatch_script
-from euclid_polish.web.fasrc_pipeline import REGISTRY, StepResources
+from euclid_polish.web.steps.registry import REGISTRY
+from euclid_polish.web.steps.resources import StepResources
 
 
 class _FakeSSH:

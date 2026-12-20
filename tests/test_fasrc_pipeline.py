@@ -13,18 +13,15 @@ from euclid_polish.config import Config
 from euclid_polish.population.euclid_galaxy_prior import (
     JOINT_EUCLID_GALAXY_VERSION,
 )
-from euclid_polish.web import fasrc_config, fasrc_pipeline, remote
+from euclid_polish.web import fasrc_config, remote
 from euclid_polish.web.app import create_app
-from euclid_polish.web.fasrc_pipeline import (
-    REGISTRY,
-    EnsembleTrainStep,
-    EuclidCutoutDownloadStep,
-    FASRCPipelineStep,
-    StepRegistry,
-    StepResources,
-    TaskParamError,
-)
 from euclid_polish.web.steps import training
+from euclid_polish.web.steps.base import FASRCPipelineStep
+from euclid_polish.web.steps.euclid import EuclidCutoutDownloadStep
+from euclid_polish.web.steps.registry import REGISTRY, StepRegistry
+from euclid_polish.web.steps.resources import StepResources
+from euclid_polish.web.steps.task_params import TaskParamError
+from euclid_polish.web.steps.training import EnsembleTrainStep
 from scripts.fasrc_poster_cutout import _counts_for_mode, _record_ok
 
 
@@ -1111,7 +1108,7 @@ class TestFixedCpusEnforcement:
                 return ["scripts/verify_star_photometry.py"]
 
         monkeypatch.setitem(
-            fasrc_pipeline.REGISTRY.by_id, "locked_cpu_test", _LockedStep())
+            REGISTRY.by_id, "locked_cpu_test", _LockedStep())
         self._stub_ssh(monkeypatch)
         app = create_app()
         client = app.test_client()

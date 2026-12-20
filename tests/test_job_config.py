@@ -8,8 +8,8 @@ from euclid_polish.config import Config
 from euclid_polish.training.settings import setting_default
 from euclid_polish.web import job_config
 from euclid_polish.web.app import create_app
-from euclid_polish.web.fasrc_pipeline import EnsembleTrainStep
 from euclid_polish.web.helpers.realism_overview import saturation_item
+from euclid_polish.web.steps.training import EnsembleTrainStep
 
 
 @pytest.fixture

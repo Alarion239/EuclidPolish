@@ -41,7 +41,7 @@ from euclid_polish.web.helpers.population_calibration import active_star_path, j
 from euclid_polish.web.helpers.status import psf_inventory_payload
 
 #: The ``synthetic_generate`` refusals, verbatim from
-#: ``fasrc_pipeline.SyntheticGenerateStep.prepare_params`` (a parity test
+#: ``web.steps.generation.SyntheticGenerateStep.prepare_params`` (a parity test
 #: holds the two together).
 GALAXY_BLOCKER = (
     "activate the Euclid VIS 2FWHM × Sérsic-R_e galaxy fit before generating fields"

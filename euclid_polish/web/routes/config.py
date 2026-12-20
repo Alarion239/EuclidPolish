@@ -19,7 +19,7 @@ from typing import Any
 from flask import jsonify, request
 
 from euclid_polish.web import job_config
-from euclid_polish.web.fasrc_pipeline import REGISTRY as STEP_REGISTRY
+from euclid_polish.web.steps.registry import REGISTRY as STEP_REGISTRY
 
 #: Recently served config snapshots by version, so a save can tell which
 #: posted fields changed server-side since the client loaded its copy. An

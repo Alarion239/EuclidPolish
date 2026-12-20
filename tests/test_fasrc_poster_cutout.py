@@ -22,7 +22,7 @@ from euclid_polish.config import Config
 from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulatorConfig
 from euclid_polish.web import fasrc_config
-from euclid_polish.web.fasrc_pipeline import REGISTRY
+from euclid_polish.web.steps.registry import REGISTRY
 from tests._production_fixtures import FakeProductionModel
 from tests._star_fixtures import fixture_star_color_model
 

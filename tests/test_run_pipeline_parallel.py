@@ -471,7 +471,7 @@ def test_subset_incomplete_while_parts_remain(tmp_path):
 
 
 def test_synthetic_step_forwards_onthefly_flag():
-    from euclid_polish.web.fasrc_pipeline import REGISTRY
+    from euclid_polish.web.steps.registry import REGISTRY
     step = REGISTRY.get("synthetic_generate")
     base = {"n_train": 10, "n_valid": 2, "n_test": 2, "image_size": 96,
             "galaxy_density_arcmin2": 100.0}
@@ -481,7 +481,7 @@ def test_synthetic_step_forwards_onthefly_flag():
 
 
 def test_synthetic_steps_forward_generation_warp_knobs():
-    from euclid_polish.web.fasrc_pipeline import REGISTRY
+    from euclid_polish.web.steps.registry import REGISTRY
     params = {
         "n_train": 10, "n_valid": 2, "n_test": 2, "image_size": 96,
         "galaxy_density_arcmin2": 100.0,
@@ -498,7 +498,7 @@ def test_synthetic_steps_forward_generation_warp_knobs():
 def test_synthetic_step_forwards_targeted_regeneration_splits():
     import pytest
 
-    from euclid_polish.web.fasrc_pipeline import REGISTRY
+    from euclid_polish.web.steps.registry import REGISTRY
     step = REGISTRY.get("synthetic_generate")
     base = {"n_train": 10, "n_valid": 2, "n_test": 2, "image_size": 96,
             "galaxy_density_arcmin2": 100.0}
@@ -528,7 +528,7 @@ def test_synthetic_step_forwards_targeted_regeneration_splits():
 def test_synthetic_step_is_standalone_no_training_knobs():
     """Generation is decoupled from training — the command carries --skip-train
     and NONE of the training-only knobs (--batch-size / --steps)."""
-    from euclid_polish.web.fasrc_pipeline import REGISTRY
+    from euclid_polish.web.steps.registry import REGISTRY
     step = REGISTRY.get("synthetic_generate")
     cmd = step.build_command({
         "n_train": 10, "n_valid": 2, "n_test": 2, "image_size": 96,

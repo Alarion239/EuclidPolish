@@ -14,9 +14,9 @@ from euclid_polish.observability import JobLog
 from euclid_polish.web import fasrc_jobs, job_config, remote
 from euclid_polish.web.app import create_app
 from euclid_polish.web.cluster import submission
-from euclid_polish.web.fasrc_pipeline import REGISTRY as STEP_REGISTRY
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import resources as resource_routes
+from euclid_polish.web.steps.registry import REGISTRY as STEP_REGISTRY
 
 _VT = {"regenerate_splits": "validate,test", "n_train": "6400", "n_valid": "100",
        "n_test": "100", "image_size": "510"}

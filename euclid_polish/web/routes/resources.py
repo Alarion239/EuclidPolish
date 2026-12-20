@@ -27,8 +27,9 @@ from flask import abort, jsonify, request
 from euclid_polish.observability import resource_advisor as advisor
 from euclid_polish.observability.resource_advisor import RunUsage
 from euclid_polish.web import fasrc_jobs, job_config
-from euclid_polish.web.fasrc_pipeline import REGISTRY as STEP_REGISTRY
-from euclid_polish.web.fasrc_pipeline import FASRCPipelineStep, TaskParamError
+from euclid_polish.web.steps.base import FASRCPipelineStep
+from euclid_polish.web.steps.registry import REGISTRY as STEP_REGISTRY
+from euclid_polish.web.steps.task_params import TaskParamError
 
 #: ``GET /api/fasrc/resources/<step_id>`` lists at most this many runs.
 _MAX_RUNS = 200

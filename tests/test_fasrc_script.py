@@ -21,7 +21,8 @@ from __future__ import annotations
 import pytest
 
 from euclid_polish.web.fasrc_config import FasrcConfig
-from euclid_polish.web.fasrc_pipeline import REGISTRY, StepResources
+from euclid_polish.web.steps.registry import REGISTRY
+from euclid_polish.web.steps.resources import StepResources
 
 
 @pytest.fixture(autouse=True)

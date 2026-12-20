@@ -233,7 +233,7 @@ def test_member_spec_rejects_bad_loss(tmp_path):
 
 
 def test_ensemble_train_step_forwards_icnr(monkeypatch):
-    from euclid_polish.web.fasrc_pipeline import EnsembleTrainStep
+    from euclid_polish.web.steps.training import EnsembleTrainStep
     monkeypatch.setattr(
         "euclid_polish.web.steps.training.next_member_names",
         lambda base, k: [f"member_{i:02d}" for i in range(k)])
@@ -246,7 +246,7 @@ def test_ensemble_train_step_forwards_icnr(monkeypatch):
 
 
 def test_ensemble_train_step_rejects_bad_member_spec(monkeypatch):
-    from euclid_polish.web.fasrc_pipeline import EnsembleTrainStep
+    from euclid_polish.web.steps.training import EnsembleTrainStep
     monkeypatch.setattr(
         "euclid_polish.web.steps.training.next_member_names",
         lambda base, k: ["member_00"])

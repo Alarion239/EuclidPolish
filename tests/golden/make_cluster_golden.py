@@ -45,10 +45,10 @@ from euclid_polish.web import (
     remote,
 )
 from euclid_polish.web.app import create_app
-from euclid_polish.web.fasrc_pipeline import REGISTRY as STEPS
-from euclid_polish.web.fasrc_pipeline import StepResources
 from euclid_polish.web.helpers import population_calibration
 from euclid_polish.web.jobs import REGISTRY as JOBS
+from euclid_polish.web.steps.registry import REGISTRY as STEPS
+from euclid_polish.web.steps.resources import StepResources
 
 REFERENCE = Path(__file__).with_name("cluster.json")
 NOW = 1_790_000_000.0

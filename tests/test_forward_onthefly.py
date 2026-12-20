@@ -365,7 +365,7 @@ def test_build_specs_forward_flags(tmp_path):
 
 
 def test_ensemble_train_step_forwards_onthefly_flags(monkeypatch):
-    from euclid_polish.web.fasrc_pipeline import EnsembleTrainStep
+    from euclid_polish.web.steps.training import EnsembleTrainStep
     monkeypatch.setattr(
         "euclid_polish.web.steps.training.next_member_names",
         lambda base, k: ["member_00"])

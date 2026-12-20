@@ -16,7 +16,6 @@ from euclid_polish.eval.stored_models.locations import ensemble_dir
 from euclid_polish.web import errors
 from euclid_polish.web.errors import flag_arg
 from euclid_polish.web.fasrc_gate import requires_fasrc
-from euclid_polish.web.fasrc_pipeline import TaskParamError
 from euclid_polish.web.helpers import milestones, model_table
 from euclid_polish.web.helpers.model_archive import job_archive_member, job_restore_member
 from euclid_polish.web.helpers.model_pull import job_universal_pull
@@ -30,6 +29,7 @@ from euclid_polish.web.helpers.training_jobs import (
 from euclid_polish.web.helpers.universal_models import job_universal_score, universal_payload
 from euclid_polish.web.helpers.universal_spectra import spectra_map_payload, spectra_payload
 from euclid_polish.web.jobs import REGISTRY
+from euclid_polish.web.steps.task_params import TaskParamError
 from euclid_polish.web.steps.training_settings import recipe_forms
 
 

@@ -15,7 +15,7 @@ from euclid_polish.training.kinds import RETIRED, RETIRED_LOSSES, RetiredError
 from euclid_polish.training.setting_text import check_retired_text
 from euclid_polish.training.settings import GROUP_OF, setting_type
 from euclid_polish.web import fasrc_jobs, job_config
-from euclid_polish.web.fasrc_pipeline import REGISTRY as STEP_REGISTRY
+from euclid_polish.web.steps.registry import REGISTRY as STEP_REGISTRY
 
 
 def _split_names(raw) -> list[str]:
