@@ -10,19 +10,10 @@ from euclid_polish.eval.combiner import (
     ACTIVE_COMBINER_KINDS,
     BAND_NAMES,
     COMBINER_MODELS,
-    CROSS_STAGE_MIN_SEPARATION,
-    DEFAULT_WITHIN_STAGE_MIN_SEPARATION,
     RAW_INCREMENTAL_FROZEN_MINMEANMAX_RBF_KIND,
     RAW_INCREMENTAL_MINMEANMAX_RBF_KIND,
     FitBufferAccumulator,
     RawIncrementalMinMeanMaxRBFCombiner,
-    _all_inference_features,
-    _best_member_achievable_l1_gain,
-    _best_psnr_initial_logits,
-    _member_interval_error_floor,
-    _recoverable_error,
-    _weighted_kmeans,
-    _weighted_separated_center_indices,
     combiner_model_spec,
     fit_combiner,
     fit_combiner_minibatched,
@@ -30,6 +21,19 @@ from euclid_polish.eval.combiner import (
     normalize_model_kind,
     save_combiner,
 )
+from euclid_polish.eval.combiner.asinh_space import (
+    _all_inference_features,
+    _best_member_achievable_l1_gain,
+    _member_interval_error_floor,
+    _recoverable_error,
+)
+from euclid_polish.eval.combiner.centers import (
+    CROSS_STAGE_MIN_SEPARATION,
+    DEFAULT_WITHIN_STAGE_MIN_SEPARATION,
+    _weighted_kmeans,
+    _weighted_separated_center_indices,
+)
+from euclid_polish.eval.combiner.rbf_gate import _best_psnr_initial_logits
 from euclid_polish.eval.spatial_gate import SPATIAL_GATE_KIND
 
 
