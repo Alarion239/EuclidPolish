@@ -122,7 +122,7 @@ class PSFSet(StampCarrier):
         return len(self.psfs)
 
     @property
-    def shape(self) -> tuple[int, int]:
+    def shape(self) -> tuple[int, ...]:
         return self.psfs[0].shape
 
     # ------------------------------------------------------------------

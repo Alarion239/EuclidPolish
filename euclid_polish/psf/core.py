@@ -247,9 +247,9 @@ class PSF(StampCarrier):
     # ------------------------------------------------------------------
 
     @property
-    def shape(self) -> tuple[int, int]:
-        height, width = self.data.shape
-        return height, width
+    def shape(self) -> tuple[int, ...]:
+        """Shape of the pixels. A usable PSF has two axes; :class:`~euclid_polish.psf.PSFModel` checks it."""
+        return tuple(self.data.shape)
 
     @property
     def total_flux(self) -> float:
