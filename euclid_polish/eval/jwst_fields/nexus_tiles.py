@@ -3,25 +3,22 @@
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
-import astropy.units as u
 import numpy as np
-from astropy.coordinates import SkyCoord
 from astropy.io import fits
-from astropy.nddata import Cutout2D
-from astropy.nddata.utils import NoOverlapError, PartialOverlapError
+from astropy.wcs import WCS
 
 from euclid_polish.catalog import downloaded_fits
 from euclid_polish.config import Config
 from euclid_polish.eval.jwst_fields import registration
+from euclid_polish.eval.jwst_fields.band_cube import in_electrons, read_band_cube
+from euclid_polish.eval.jwst_fields.sky_image import SkyImage
 from euclid_polish.eval.real_tiles import fits_images, nexus
 from euclid_polish.eval.stored_models import model_list, model_specs
 from euclid_polish.io import atomic
-from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
 
 
 def tile_key(ra: float, dec: float) -> str:
@@ -29,16 +26,14 @@ def tile_key(ra: float, dec: float) -> str:
     return f"{ra:.7f}:{dec:.7f}"
 
 
-def tile_centre(wcs: Any, bounds: tuple[int, int, int, int]) -> tuple[float, float]:
+def tile_centre(wcs: WCS, bounds: tuple[int, int, int, int]) -> tuple[float, float]:
     """Compute a source-tile centre without touching an existing JWST file."""
     x0, y0, x1, y1 = bounds
-    centre = wcs.pixel_to_world((x0 + x1 - 1) / 2, (y0 + y1 - 1) / 2)
-    return float(centre.ra.deg), float(centre.dec.deg)
+    ra, dec = wcs.pixel_to_world_values((x0 + x1 - 1) / 2, (y0 + y1 - 1) / 2)
+    return float(ra), float(dec)
 
 
-def exact_vis_tile(
-    path: Path, *, ra: float, dec: float,
-) -> tuple[np.ndarray, Any, Any] | None:
+def exact_vis_tile(path: Path, *, ra: float, dec: float) -> SkyImage | None:
     """Crop an archive VIS cutout onto the exact 255-pixel NEXUS tile grid.
 
     The Euclid cutout service rounds a radius request to whole pixels, so a
@@ -46,34 +41,20 @@ def exact_vis_tile(
     VIS pixels and rewrite the file as the 255×255 grid centred on the tile;
     ``None`` when the cutout cannot contain that grid.
     """
-    data, header, wcs, _ = fits_images.find_image(path)
     side = nexus.NEXUS_TILE_SIDE
-    if data.shape == (side, side):
-        return data, header, wcs
+    image = SkyImage.read(path)
+    if image.data.shape == (side, side):
+        return image
     try:
-        cutout = Cutout2D(
-            data, position=SkyCoord(ra=ra * u.deg, dec=dec * u.deg, frame="icrs"),
-            size=(side, side), wcs=wcs, mode="strict",
-        )
-    except (NoOverlapError, PartialOverlapError, ValueError):
+        tile = registration.centered_grid(
+            image, ra=ra, dec=dec, side=side, source_name=path.name,
+            history="Euclid VIS archive cutout cropped to the exact NEXUS tile grid")
+    except registration.GridOutsideImageError:
         return None
-    tile = np.ascontiguousarray(cutout.data, dtype=np.float32)
-    source_header = header.copy()
-    # The archive grid uses a CD matrix; drop every linear-transform card so
-    # the cropped WCS is written in one self-consistent form.
-    for key in [key for key in source_header
-                if re.fullmatch(r"(CD|PC)\d_\d|CDELT\d", key)]:
-        del source_header[key]
-    tile_header = fits_images.primary_image_header(
-        source_header, cutout.wcs, path.name,
-        "Euclid VIS archive cutout cropped to the exact NEXUS tile grid",
-    )
     with atomic.temporary_sibling(path, ".fits") as temporary:
-        fits.PrimaryHDU(tile, header=tile_header).writeto(
-            temporary, overwrite=True, output_verify="silentfix",
-        )
+        tile.write(temporary)
         os.replace(temporary, path)
-    return tile, tile_header, cutout.wcs
+    return tile
 
 
 def has_bands(directory: Path, tile: Mapping[str, Any], bands: Iterable[str]) -> bool:
@@ -86,47 +67,38 @@ def has_registered_lr(directory: Path, tile: Mapping[str, Any]) -> bool:
     return isinstance(path, str) and downloaded_fits.is_readable_fits(directory / path)
 
 
-def cache_tile_lr(directory: Path, tile: dict[str, Any]) -> tuple[np.ndarray, Any]:
+def cache_tile_lr(directory: Path, tile: dict[str, Any]) -> tuple[np.ndarray, fits.Header]:
     """Register one cached NEXUS tile's four Euclid bands onto its VIS WCS."""
     source_index = int(tile.get("source_index", tile.get("index", 0)))
     lr_relative = str(tile.get("lr_file") or f"tiles/euclid_lr_vis_y_j_h_{source_index:04d}.fits")
-    lr_path = directory / lr_relative
-    if downloaded_fits.is_readable_fits(lr_path):
-        with fits.open(lr_path, memmap=False) as hdul:
-            primary = cast(fits.PrimaryHDU, hdul[0])
-            data = np.asarray(primary.data, dtype=np.float32)
-            header = primary.header.copy()
-        if data.ndim == 3 and data.shape[0] == len(Config.LR_INPUT_BAND_NAMES):
-            tile["lr_file"] = lr_relative
-            return np.moveaxis(data, 0, -1), header
-    files = nexus.euclid_files(tile)
+    saved = read_band_cube(directory / lr_relative)
+    if saved is not None:
+        tile["lr_file"] = lr_relative
+        return saved
     if not has_bands(directory, tile, Config.LR_INPUT_BAND_NAMES):
         raise RuntimeError("all four Euclid bands have not been cached for this tile")
-    vis_data, vis_header, vis_wcs, _ = fits_images.find_image(directory / files["VIS"])
-    bands: list[np.ndarray] = []
+    files = nexus.euclid_files(tile)
+    vis = SkyImage.read(directory / files["VIS"])
+    planes: list[np.ndarray] = []
     for band_name in Config.LR_INPUT_BAND_NAMES:
-        data, header, wcs, _ = fits_images.find_image(directory / files[band_name])
-        registered = data if band_name == "VIS" else registration.align_to_target(
-            data, wcs, vis_wcs, vis_data.shape,
-        )
-        if registered.shape != vis_data.shape or not fits_images.has_signal(registered):
+        image = SkyImage.read(directory / files[band_name])
+        registered = image.data if band_name == "VIS" else registration.align_to_target(
+            image.data, image.wcs, vis.wcs, (vis.data.shape[0], vis.data.shape[1]))
+        if registered.shape != vis.data.shape or not fits_images.has_signal(registered):
             raise RuntimeError(f"{band_name} cannot be registered onto the VIS tile")
         if not np.all(np.isfinite(registered)):
             raise RuntimeError(f"{band_name} does not fully cover the VIS tile")
-        band = Config.get_band(band_name)
-        bands.append(registered * adu_per_s_to_electrons_factor(
-            header_magzero(header, source=f"{band_name} tile"), band,
-        ))
-    cube = np.stack(bands, axis=-1).astype(np.float32)
-    header = fits_images.primary_image_header(vis_header, vis_wcs, Path(files["VIS"]).name,
-                                   "NEXUS Euclid VIS+Y+J+H registered input tile")
+        planes.append(in_electrons(registered, image.header, band_name))
+    cube = np.stack(planes, axis=-1).astype(np.float32)
+    header = fits_images.primary_image_header(vis.header, vis.wcs, Path(files["VIS"]).name,
+                                              "NEXUS Euclid VIS+Y+J+H registered input tile")
     header["BANDS"] = (",".join(Config.LR_INPUT_BAND_NAMES), "input channel order")
     header["REGWCS"] = ("VIS", "all Euclid input bands registered to VIS WCS")
     fits.PrimaryHDU(np.moveaxis(cube, -1, 0), header=header).writeto(
-        lr_path, overwrite=True, output_verify="silentfix",
+        directory / lr_relative, overwrite=True, output_verify="silentfix",
     )
     tile["lr_file"] = lr_relative
-    tile["lr_metadata"] = fits_images.pixel_metadata(cube[..., 0], vis_wcs, header)
+    tile["lr_metadata"] = fits_images.pixel_metadata(cube[..., 0], vis.wcs, header)
     return cube, header
 
 

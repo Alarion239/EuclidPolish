@@ -85,14 +85,14 @@ def test_nexus_source_tiles_use_exact_255_pixel_euclid_footprints(tmp_path, monk
     data[850:, 850:] = np.nan                     # an empty cell is skipped
     mosaic = _gzip_mosaic(tmp_path, data, _nexus_wcs())
     _no_whole_mosaic_reads(monkeypatch, mosaic)
-    plane, header, wcs, tiles = nexus_mosaics.source_tiles(mosaic, filter_name="F200W")
-    try:
+    with fits_plane.open_plane(mosaic) as plane:
+        tiles = nexus_mosaics.source_tiles(plane, filter_name="F200W")
         assert tiles == [(0, 0, 850, 850), (850, 0, 1700, 850), (0, 850, 850, 1700)]
-        assert plane.shape == (1700, 1700) and header["BUNIT"] == "MJy/sr"
-        assert wcs.has_celestial
-        np.testing.assert_array_equal(plane[0:850, 850:1700], np.ones((850, 850), np.float32))
-    finally:
-        plane.close()
+        saved = nexus_mosaics.write_source_tile(plane, tiles[1], tmp_path / "tile.fits")
+    np.testing.assert_array_equal(saved.data, np.ones((850, 850), np.float32))
+    assert saved.header["BUNIT"] == "MJy/sr"
+    written = fits_images.find_image(tmp_path / "tile.fits")[2]
+    assert written.pixel_to_world(0, 0).separation(_nexus_wcs().pixel_to_world(850, 0)).arcsec < 1e-6
 
 
 @pytest.mark.parametrize("pixel", [(1200, 1000), (3, 1995)])   # interior, partial edge
@@ -113,17 +113,17 @@ def test_nexus_cutout_is_cropped_from_the_plane_not_the_whole_mosaic(tmp_path, m
     destination = tmp_path / "cutout.fits"
     tracemalloc.start()
     try:
-        cutout, cutout_header, cutout_wcs = nexus_mosaics.write_cutout(
+        cutout = nexus_mosaics.write_cutout(
             mosaic, ra=float(centre.ra.deg), dec=float(centre.dec.deg), size_arcsec=6.0,
             destination=destination)
         _current, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
-    np.testing.assert_array_equal(cutout, reference[0])
-    assert cutout.dtype == np.float32
-    assert cutout_wcs.wcs.compare(reference[1].wcs)
-    assert cutout_header["BUNIT"] == "MJy/sr"
-    np.testing.assert_array_equal(fits.getdata(destination), cutout)
+    np.testing.assert_array_equal(cutout.data, reference[0])
+    assert cutout.data.dtype == np.float32
+    assert cutout.wcs.wcs.compare(reference[1].wcs)
+    assert cutout.header["BUNIT"] == "MJy/sr"
+    np.testing.assert_array_equal(fits.getdata(destination), cutout.data)
     assert peak < data.nbytes / 4, f"peak {peak / 1e6:.1f} MB for a {data.nbytes / 1e6:.1f} MB mosaic"
 
 
@@ -165,17 +165,11 @@ def test_nexus_download_reuses_cached_tiles_while_filling_missing_bands(tmp_path
     wcs.wcs.cdelt = [-0.1 / 3600.0, 0.1 / 3600.0]
     wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
     header = wcs.to_header()
-    source = np.ones((850, 850), dtype=np.float32)
+    mosaic = tmp_path / "nexus.fits"
+    fits.PrimaryHDU(np.ones((850, 850), dtype=np.float32), header=header).writeto(mosaic)
     calls: list[str] = []
 
-    monkeypatch.setattr(nexus_mosaics, "download_mosaic", lambda *_args, **_kwargs: tmp_path / "nexus.fits")
-    monkeypatch.setattr(nexus_mosaics, "source_tiles",
-        lambda *_args, **_kwargs: (source, header, wcs, [(0, 0, 850, 850)]),
-    )
-
-    def write_jwst(_data, _header, _wcs, _bounds, destination, **_kwargs):
-        fits.PrimaryHDU(source, header=header).writeto(destination, overwrite=True)
-        return source, header, wcs, 268.4625, 65.19917
+    monkeypatch.setattr(nexus_mosaics, "download_mosaic", lambda *_args, **_kwargs: mosaic)
 
     def fetch_cutout_at(*, ra, dec, band_name, output_file, cutout_size_vis_pixels, **_kwargs):
         calls.append(band_name)
@@ -190,7 +184,6 @@ def test_nexus_download_reuses_cached_tiles_while_filling_missing_bands(tmp_path
         fits.PrimaryHDU(data, header=cutout_header).writeto(output_file, overwrite=True)
         return True, None
 
-    monkeypatch.setattr(nexus_mosaics, "write_source_tile", write_jwst)
     monkeypatch.setattr(q1_cutouts, "fetch_q1_cutout", fetch_cutout_at)
 
     first = nexus_field.download_nexus_field(filter_name="F200W")
@@ -210,17 +203,11 @@ def test_nexus_download_crops_rounded_archive_vis_cutouts_to_exact_tiles(tmp_pat
     source_wcs.wcs.crval = [268.4625, 65.19917]
     source_wcs.wcs.cdelt = [-0.03 / 3600.0, 0.03 / 3600.0]
     source_wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
-    source = np.ones((850, 850), dtype=np.float32)
+    mosaic = tmp_path / "nexus.fits"
+    fits.PrimaryHDU(np.ones((850, 850), dtype=np.float32), header=source_wcs.to_header()).writeto(mosaic)
     vis_requests: list[int] = []
 
-    monkeypatch.setattr(nexus_mosaics, "download_mosaic", lambda *_args, **_kwargs: tmp_path / "nexus.fits")
-    monkeypatch.setattr(nexus_mosaics, "source_tiles",
-        lambda *_args, **_kwargs: (source, source_wcs.to_header(), source_wcs, [(0, 0, 850, 850)]),
-    )
-
-    def write_jwst(_data, _header, _wcs, _bounds, destination, **_kwargs):
-        fits.PrimaryHDU(source, header=source_wcs.to_header()).writeto(destination, overwrite=True)
-        return source, source_wcs.to_header(), source_wcs, 268.4625, 65.19917
+    monkeypatch.setattr(nexus_mosaics, "download_mosaic", lambda *_args, **_kwargs: mosaic)
 
     def fetch_cutout_at(*, ra, dec, band_name, output_file, cutout_size_vis_pixels, **_kwargs):
         # Mimic the Euclid cutout service: a CD-matrix TAN grid centred on the
@@ -242,7 +229,6 @@ def test_nexus_download_crops_rounded_archive_vis_cutouts_to_exact_tiles(tmp_pat
         )
         return True, None
 
-    monkeypatch.setattr(nexus_mosaics, "write_source_tile", write_jwst)
     monkeypatch.setattr(q1_cutouts, "fetch_q1_cutout", fetch_cutout_at)
 
     manifest = nexus_field.download_nexus_field(filter_name="F200W")

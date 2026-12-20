@@ -7,21 +7,25 @@ here.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.request import urlopen
 
 import numpy as np
 from astropy.coordinates import SkyCoord
-from astropy.io import fits
 
 from euclid_polish.catalog import downloaded_fits
 from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.config import Config
 from euclid_polish.eval.jwst_fields import locations, registration
+from euclid_polish.eval.jwst_fields.sky_image import Progress, SkyImage, no_progress
 from euclid_polish.eval.real_tiles import fits_images, nexus
 from euclid_polish.io import atomic, fits_plane
 from euclid_polish.io.archive_values import safe_name
+
+#: ``(x0, y0, x1, y1)`` of a tile in the pixels of its mosaic.
+TileBounds = tuple[int, int, int, int]
 
 # NEXUS's quick-release mosaics are deliberately cached once, then cropped
 # locally.  The public archive distributes full mosaics (F200W is about 1 GB),
@@ -66,48 +70,42 @@ def nexus_product_options() -> list[dict[str, Any]]:
     ]
 
 
-def download_mosaic(
-    filter_name: str, *, progress: Any | None = None,
-) -> Path:
+def _stream_to(url: str, target: Path, report: Callable[[int], None]) -> None:
+    """Write the answer of ``url`` to ``target``; ``report`` hears the percentage when the server tells the
+    size."""
+    downloaded = 0
+    with urlopen(url, timeout=60) as response, target.open("wb") as output:
+        length = int(response.headers.get("Content-Length") or 0)
+        while chunk := response.read(1024 * 1024):
+            output.write(chunk)
+            downloaded += len(chunk)
+            if length:
+                report(min(99, int(100 * downloaded / length)))
+
+
+def download_mosaic(filter_name: str, *, progress: Progress | None = None) -> Path:
     """Fetch one published NEXUS QDR mosaic once, with an atomic cache write."""
+    tick = progress or no_progress
     product = PRODUCTS.get(filter_name.upper())
     if product is None:
         raise ValueError(f"unsupported NEXUS quick-release filter {filter_name!r}")
     destination = nexus_mosaic_root() / str(product["filename"])
     if downloaded_fits.is_readable_fits(destination):
-        if progress:
-            progress(1, 4, f"reusing NEXUS {filter_name} mosaic")
+        tick(1, 4, f"reusing NEXUS {filter_name} mosaic")
         return destination
     destination.parent.mkdir(parents=True, exist_ok=True)
-    url = f"{RELEASE_URL}/{product['filename']}"
-    downloaded = 0
-    if progress:
-        progress(0, 4, f"downloading NEXUS {filter_name} mosaic ({product['download_size']})")
+    label = f"downloading NEXUS {filter_name} mosaic"
+    tick(0, 4, f"{label} ({product['download_size']})")
     try:
         with atomic.temporary_sibling(destination, ".part") as temporary:
-            with urlopen(url, timeout=60) as response, temporary.open("wb") as output:
-                length = int(response.headers.get("Content-Length") or 0)
-                while True:
-                    chunk = response.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    output.write(chunk)
-                    downloaded += len(chunk)
-                    if progress and length:
-                        percent = min(99, int(100 * downloaded / length))
-                        progress(0, 4, f"downloading NEXUS {filter_name} mosaic ({percent}%)")
+            _stream_to(f"{RELEASE_URL}/{product['filename']}", temporary,
+                       lambda percent: tick(0, 4, f"{label} ({percent}%)"))
             if not downloaded_fits.is_readable_fits(temporary):
                 raise RuntimeError("NEXUS quick-release response was not a readable FITS mosaic")
             os.replace(temporary, destination)
     except OSError as exc:
         raise RuntimeError(f"could not download NEXUS {filter_name} mosaic: {exc}") from exc
     return destination
-
-
-def close_plane(data: Any) -> None:
-    """Close a :class:`fits_plane.FitsPlane` (a plain array needs nothing)."""
-    if isinstance(data, fits_plane.FitsPlane):
-        data.close()
 
 
 def write_cutout(
@@ -117,7 +115,7 @@ def write_cutout(
     dec: float,
     size_arcsec: float,
     destination: Path,
-) -> tuple[np.ndarray, Any, Any]:
+) -> SkyImage:
     """Extract a native-grid NEXUS cutout and preserve its science WCS.
 
     The mosaic (F200W: a 4.46 GB float32 plane, gzip-compressed) is never
@@ -126,64 +124,44 @@ def write_cutout(
     ``astype`` copy)."""
     coordinate = SkyCoord(ra=ra, dec=dec, unit="deg", frame="icrs")
     with fits_plane.open_plane(mosaic_path) as plane:
-        header = plane.header
-        cutout, cutout_wcs = registration.native_sky_cutout(plane, plane.wcs, coordinate, size_arcsec)
-    if not fits_images.has_signal(cutout):
+        source_header = plane.header
+        data, wcs = registration.native_sky_cutout(plane, plane.wcs, coordinate, size_arcsec)
+    if not fits_images.has_signal(data):
         raise RuntimeError("selected NEXUS position has no usable mosaic pixels")
-    cutout_header = fits_images.primary_image_header(
-        header, cutout_wcs, mosaic_path.name, "Native NEXUS QDR cutout",
-    )
-    fits.PrimaryHDU(cutout, header=cutout_header).writeto(
-        destination, overwrite=True, output_verify="silentfix",
-    )
-    return cutout, cutout_header, cutout_wcs
+    header = fits_images.primary_image_header(source_header, wcs, mosaic_path.name, "Native NEXUS QDR cutout")
+    cutout = SkyImage(data, header, wcs)
+    cutout.write(destination)
+    return cutout
 
 
-def source_tiles(
-    mosaic_path: Path, *, filter_name: str,
-) -> tuple[fits_plane.FitsPlane, Any, Any, list[tuple[int, int, int, int]]]:
-    """Derive complete 255-Euclid-pixel tiles from the mosaic WCS itself.
+def jwst_tile_side(filter_name: str) -> int:
+    """Side in mosaic pixels of a tile of :data:`.nexus.NEXUS_TILE_SIDE` Euclid VIS pixels."""
+    pixel_scale_arcsec = float(PRODUCTS[filter_name]["pixel_scale_mas"]) / 1000.0
+    return int(round(nexus.NEXUS_TILE_SIDE * Config.VIS_PIXEL_SCALE_ARCSEC / pixel_scale_arcsec))
 
-    Returns the mosaic as an OPEN :class:`fits_plane.FitsPlane` (sliced like
-    an array; the caller closes it): the scan reads one full-width row strip
-    at a time, so the whole plane is never in memory."""
-    product = PRODUCTS[filter_name]
-    jwst_side = int(round(
-        nexus.NEXUS_TILE_SIDE * Config.VIS_PIXEL_SCALE_ARCSEC
-        / (float(product["pixel_scale_mas"]) / 1000.0)
-    ))
-    if jwst_side < 1:
+
+def source_tiles(plane: fits_plane.FitsPlane, *, filter_name: str) -> list[TileBounds]:
+    """The bounds of every complete 255-Euclid-pixel tile of the mosaic that holds light, in mosaic order.
+
+    The scan reads one full-width row strip at a time, so the whole plane is never in memory. Empty padded
+    regions are left out here, before any request to the Euclid archive."""
+    side = jwst_tile_side(filter_name)
+    if side < 1:
         raise RuntimeError("NEXUS pixel scale cannot form Euclid-sized tiles")
-    plane = fits_plane.open_plane(mosaic_path)
-    try:
-        tiles: list[tuple[int, int, int, int]] = []
-        for y0 in range(0, plane.shape[0] - jwst_side + 1, jwst_side):
-            for x0 in range(0, plane.shape[1] - jwst_side + 1, jwst_side):
-                tile = plane[y0:y0 + jwst_side, x0:x0 + jwst_side]
-                # Keep the source mosaic's natural footprint and omit empty
-                # padded regions before issuing any Euclid archive requests.
-                if fits_images.has_signal(tile):
-                    tiles.append((x0, y0, x0 + jwst_side, y0 + jwst_side))
-        if not tiles:
-            raise RuntimeError("NEXUS mosaic has no non-empty 255-pixel Euclid tiles")
-    except BaseException:
-        plane.close()
-        raise
-    return plane, plane.header, plane.wcs, tiles
+    tiles = [(x0, y0, x0 + side, y0 + side)
+             for y0 in range(0, plane.shape[0] - side + 1, side)
+             for x0 in range(0, plane.shape[1] - side + 1, side)
+             if fits_images.has_signal(plane[y0:y0 + side, x0:x0 + side])]
+    if not tiles:
+        raise RuntimeError("NEXUS mosaic has no non-empty 255-pixel Euclid tiles")
+    return tiles
 
 
-def write_source_tile(
-    data: np.ndarray, header: Any, wcs: Any,
-    bounds: tuple[int, int, int, int], destination: Path,
-    *, product_name: str,
-) -> tuple[np.ndarray, Any, Any, float, float]:
-    """Save one exact source-pixel NEXUS tile and return its sky centre."""
+def write_source_tile(plane: fits_plane.FitsPlane, bounds: TileBounds, destination: Path) -> SkyImage:
+    """Save one tile of the mosaic with its own pixels."""
     x0, y0, x1, y1 = bounds
-    tile = np.ascontiguousarray(data[y0:y1, x0:x1], dtype=np.float32)
-    tile_wcs = wcs.slice((slice(y0, y1), slice(x0, x1)))
-    centre = tile_wcs.pixel_to_world((tile.shape[1] - 1) / 2, (tile.shape[0] - 1) / 2)
-    tile_header = fits_images.primary_image_header(header, tile_wcs, product_name, "NEXUS native mosaic tile")
-    fits.PrimaryHDU(tile, header=tile_header).writeto(
-        destination, overwrite=True, output_verify="silentfix",
-    )
-    return tile, tile_header, tile_wcs, float(centre.ra.deg), float(centre.dec.deg)
+    wcs = plane.wcs.slice((slice(y0, y1), slice(x0, x1)))
+    header = fits_images.primary_image_header(plane.header, wcs, plane.path.name, "NEXUS native mosaic tile")
+    tile = SkyImage(np.ascontiguousarray(plane[y0:y1, x0:x1], dtype=np.float32), header, wcs)
+    tile.write(destination)
+    return tile

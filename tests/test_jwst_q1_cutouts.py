@@ -106,17 +106,8 @@ def test_mosaic_product_is_resolved_by_tile_index_and_cached(monkeypatch):
 def test_nexus_download_records_polygons_tile_ids_and_footprint(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path / "data"))
     header = fx.wcs_header(fx.NEXUS_RA, fx.NEXUS_DEC, 0.03, (850, 850))
-    wcs = WCS(header)
-    source = np.ones((850, 850), dtype=np.float32)
+    fits.PrimaryHDU(np.ones((850, 850), np.float32), header=header).writeto(tmp_path / "m.fits")
     monkeypatch.setattr(nexus_mosaics, "download_mosaic", lambda *a, **k: tmp_path / "m.fits")
-    monkeypatch.setattr(nexus_mosaics, "source_tiles",
-                        lambda *a, **k: (source, header, wcs, [(0, 0, 850, 850)]))
-
-    def write_jwst(_data, _header, _wcs, _bounds, destination, **_kwargs):
-        fits.PrimaryHDU(source, header=header).writeto(destination, overwrite=True)
-        return source, header, wcs, fx.NEXUS_RA, fx.NEXUS_DEC
-
-    monkeypatch.setattr(nexus_mosaics, "write_source_tile", write_jwst)
     monkeypatch.setattr(q1_cutouts, "fetch_q1_cutout", fx.fake_cutout_writer())
     manifest = nexus_field.download_nexus_field(filter_name="F200W")
     (tile,) = manifest["tiles"]
@@ -287,6 +278,24 @@ def test_pair_vis_comes_from_the_containing_q1_tile_with_full_coverage(tmp_path,
     assert manifest["euclid_selection"]["coverage"] == pytest.approx(1.0)
     vis = fits.getdata(pairs.pair_root() / manifest["field_id"] / "euclid_vis.fits")
     assert vis.shape == (300, 300) and np.all(vis != 0)
+
+
+def test_a_pair_keeps_the_filters_that_could_be_downloaded(tmp_path, monkeypatch):
+    row, _fetched = _pair_world(tmp_path, monkeypatch, coverage_by_tile={"1001": 1.0})
+    good = jwst_downloads.download_jwst
+
+    def one_is_missing(archive, observation_id, destination):
+        if observation_id == "jw-lost":
+            raise RuntimeError("no product")
+        return good(archive, observation_id, destination)
+
+    monkeypatch.setattr(jwst_downloads, "download_jwst", one_is_missing)
+    products = [{**row, "jwst_observation_id": "jw-lost", "jwst_filters": "F090W"},
+                {**row, "jwst_observation_id": "jw2", "jwst_filters": "F150W"}]
+    manifest = pair_download.download_and_align_pair({**row, "jwst_products": products}, size_arcsec=30.0)
+    assert manifest["jwst_download_errors"] == ["F090W: no product"]
+    assert [band["file"] for band in manifest["jwst_bands"]] == ["jwst_native.fits"]
+    assert manifest["jwst_observation_id"] == "jw-lost" and manifest["jwst_product"] == "jw_i2d.fits"
 
 
 def test_pair_download_refuses_a_partial_euclid_box(tmp_path, monkeypatch):

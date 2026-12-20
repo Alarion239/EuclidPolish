@@ -2,207 +2,231 @@
 
 from __future__ import annotations
 
-import json
-import os
 import shutil
-import tempfile
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import astropy.units as u
 from astropy.coordinates import SkyCoord
-from astropy.io import fits
 
 from euclid_polish.catalog import jwst_downloads
 from euclid_polish.eval.jwst_fields import locations, previews, registration, vis_cutout
+from euclid_polish.eval.jwst_fields.pair_folder import new_pair_folder, usable_manifest
+from euclid_polish.eval.jwst_fields.sky_image import Progress, SkyImage, no_progress
 from euclid_polish.eval.real_tiles import fits_images, pairs
 from euclid_polish.io.archive_values import jsonable, safe_name, text_of, write_json
+
+#: JWST products without an instrument name are listed under this one.
+_UNNAMED_INSTRUMENT = "JWST imaging"
+_NO_UNIT = "archive header not specified"
+
+
+@dataclass(frozen=True)
+class _PairRequest:
+    """One location to save: its row, its JWST products (the first names the pair) and the box on the sky."""
+
+    row: Mapping[str, Any]
+    products: list[dict[str, Any]]
+    archive: str
+    observation_id: str
+    tile_index: str
+    ra: float
+    dec: float
+    size_arcsec: float
+
+    @classmethod
+    def of(cls, row: Mapping[str, Any], size_arcsec: float) -> _PairRequest:
+        products = [dict(product) for product in row.get("jwst_products", [])] or [dict(row)]
+        archive, observation_id = _product_source(products[0])
+        tile_index = text_of(row.get("euclid_tile_index"))
+        ra, dec = locations.field_coordinates(row)
+        if not tile_index or not observation_id or ra is None or dec is None:
+            raise ValueError("pair row needs Euclid tile, JWST observation id, and Euclid coordinates")
+        if not 1.0 <= float(size_arcsec) <= 120.0:
+            raise ValueError("size_arcsec must be between 1 and 120 arcsec")
+        return cls(row, products, archive, observation_id, tile_index, ra, dec, float(size_arcsec))
+
+    @property
+    def identifier(self) -> str:
+        return text_of(self.row.get("field_id")) or locations.field_id(
+            self.archive, self.tile_index, self.observation_id, self.size_arcsec)
+
+    @property
+    def coordinate(self) -> SkyCoord:
+        return SkyCoord(ra=self.ra, dec=self.dec, unit="deg", frame="icrs")
+
+    @property
+    def steps(self) -> int:
+        """Progress steps: the coverage check, the VIS cutout, one per JWST product and the publishing."""
+        return len(self.products) + 3
+
+
+@dataclass(frozen=True)
+class _JwstBand:
+    """One saved JWST filter: its entry in the manifest and its image."""
+
+    entry: dict[str, Any]
+    image: SkyImage
+
+
+def _product_source(product: Mapping[str, Any]) -> tuple[str, str]:
+    """The archive and the observation id of one JWST product."""
+    return (text_of(product.get("jwst_archive") or "esa").lower(),
+            text_of(product.get("jwst_observation_id") or product.get("jwst_obsid")))
+
+
+def _find_vis(request: _PairRequest, destination: Path, progress: Progress | None) -> vis_cutout.VisSearch:
+    search = vis_cutout.vis_from_q1(
+        request.ra, request.dec, request.size_arcsec, destination, progress=progress, steps=request.steps)
+    if search.cutout is None and not search.tried:
+        # Outside every committed Q1 polygon: fall back to the archive's
+        # own footprint search (INTERSECTS), still requiring full coverage.
+        search = vis_cutout.vis_from_archive(
+            request.row, request.tile_index, request.ra, request.dec, request.size_arcsec, destination,
+            progress=progress, steps=request.steps)
+    return search
+
+
+def _field_cutout(source: SkyImage, request: _PairRequest, product_name: str) -> SkyImage:
+    """The box of the pair cut out of a JWST product on the product's own pixel grid."""
+    data, wcs = registration.native_sky_cutout(
+        source.data, source.wcs, request.coordinate, request.size_arcsec)
+    if not fits_images.has_signal(data):
+        raise RuntimeError("native-grid cutout has no non-zero pixels at this location")
+    header = fits_images.primary_image_header(
+        source.header, wcs, product_name, "JWST native-grid cutout; no resampling onto the Euclid grid")
+    return SkyImage(data, header, wcs, source.hdu_name)
+
+
+def _save_jwst_bands(
+    request: _PairRequest, directory: Path, tick: Progress,
+) -> tuple[list[_JwstBand], list[str]]:
+    """Download every JWST product of the pair; the filters that failed are returned as messages, because one
+    missing product must not cost the others."""
+    bands: list[_JwstBand] = []
+    errors: list[str] = []
+    for number, product in enumerate(request.products, start=1):
+        archive, observation_id = _product_source(product)
+        band = locations.jwst_filter_name(product) or f"JWST{number}"
+        tick(number + 2, request.steps, f"downloading JWST {band} ({number}/{len(request.products)})")
+        try:
+            download_path = directory / f"jwst_download_{safe_name(band.lower())}.fits"
+            product_name = jwst_downloads.download_jwst(archive, observation_id, download_path)
+            source = SkyImage.read(download_path)
+            band = locations.jwst_header_filter(source.header, band)
+            image = _field_cutout(source, request, product_name)
+            relative = f"jwst/{safe_name(band.lower())}.fits" if bands else "jwst_native.fits"
+            (directory / relative).parent.mkdir(parents=True, exist_ok=True)
+            image.write(directory / relative)
+            bands.append(_JwstBand({
+                "key": f"jwst{len(bands)}",
+                "filter": band,
+                "archive": archive,
+                "observation_id": observation_id,
+                "product": product_name,
+                "instrument": text_of(product.get("jwst_instrument")) or _UNNAMED_INSTRUMENT,
+                "file": relative,
+                "metadata": image.metadata(),
+                "native_is_field_cutout": True,
+            }, image))
+        except Exception as exc:  # noqa: BLE001 - preserve other filters when one product is unavailable
+            errors.append(f"{band}: {exc}")
+    return bands, errors
+
+
+def _pair_manifest(request: _PairRequest, vis: vis_cutout.VisCutout, selection: dict[str, Any],
+                   bands: list[_JwstBand], errors: list[str],
+                   display: dict[str, dict[str, float]]) -> dict[str, Any]:
+    row, primary, first = request.row, request.products[0], bands[0]
+    euclid_file = text_of(vis.tile.get("file_name") or row.get("euclid_file_name"))
+    return {
+        "version": 3,
+        "field_id": request.identifier,
+        "euclid_vis_tile_index": text_of(vis.tile.get("tile_index")) or request.tile_index,
+        "euclid_selection": selection,
+        "jwst_archive": request.archive,
+        "jwst_observation_id": request.observation_id,
+        "jwst_product": first.entry["product"],
+        "jwst_instrument": text_of(primary.get("jwst_instrument")) or _UNNAMED_INSTRUMENT,
+        "jwst_filters": ", ".join(band.entry["filter"] for band in bands),
+        "jwst_bands": [band.entry for band in bands],
+        "jwst_download_errors": errors,
+        "euclid_tile_index": request.tile_index,
+        "euclid_file_name": euclid_file,
+        "euclid_product": euclid_file,
+        "target_name": text_of(row.get("jwst_target_name")),
+        "ra_deg": request.ra,
+        "dec_deg": request.dec,
+        "size_arcsec": request.size_arcsec,
+        "shape": list(vis.image.data.shape),
+        "jwst_native_is_field_cutout": True,
+        "euclid_hdu": vis.image.hdu_name,
+        "jwst_hdu": first.image.hdu_name,
+        "euclid_metadata": vis.image.metadata(),
+        "jwst_metadata": first.image.metadata(),
+        "alignment": {
+            "method": "native WCS cutout",
+            "target_grid": "each instrument native pixel grid",
+            "source_units": text_of(first.image.header.get("BUNIT")) or _NO_UNIT,
+            "target_units": text_of(vis.image.header.get("BUNIT")) or _NO_UNIT,
+        },
+        "display": display,
+        "files": {
+            "euclid": "euclid_vis.fits",
+            "jwst_native": "jwst_native.fits",
+            "euclid_png": "euclid_vis.png",
+            "jwst_png": "jwst_native.png",
+        },
+        "source_row": jsonable(dict(primary)),
+        "source_products": jsonable(request.products),
+    }
 
 
 def download_and_align_pair(
     row: Mapping[str, Any],
     *,
     size_arcsec: float = 30.0,
-    progress: Any | None = None,
+    progress: Progress | None = None,
 ) -> dict[str, Any]:
     """Download one Euclid field and all selected JWST filters atomically."""
-    product_rows = [dict(product) for product in row.get("jwst_products", [])]
-    if not product_rows:
-        product_rows = [dict(row)]
-    primary_row = product_rows[0]
-    archive = text_of(primary_row.get("jwst_archive") or "esa").lower()
-    tile_index = text_of(row.get("euclid_tile_index"))
-    observation_id = text_of(primary_row.get("jwst_observation_id") or primary_row.get("jwst_obsid"))
-    ra, dec = locations.field_coordinates(row)
-    if not tile_index or not observation_id or ra is None or dec is None:
-        raise ValueError("pair row needs Euclid tile, JWST observation id, and Euclid coordinates")
-    if not 1.0 <= float(size_arcsec) <= 120.0:
-        raise ValueError("size_arcsec must be between 1 and 120 arcsec")
-
-    identifier = text_of(row.get("field_id")) or locations.field_id(
-        archive, tile_index, observation_id, float(size_arcsec),
-    )
-    final_dir = pairs.pair_root() / identifier
-    manifest_path = final_dir / "manifest.json"
-    if manifest_path.exists():
-        try:
-            cached_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            cached_manifest = None
-        if isinstance(cached_manifest, dict) and pairs.pair_is_usable(final_dir, cached_manifest):
-            return cached_manifest
+    tick = progress or no_progress
+    request = _PairRequest.of(row, size_arcsec)
+    final_dir = pairs.pair_root() / request.identifier
+    if (final_dir / "manifest.json").exists():
+        saved = usable_manifest(final_dir)
+        if saved is not None:
+            return saved
         # A previous archive response can be formally valid FITS but contain
         # only zeros when the requested center missed the tile footprint.
         shutil.rmtree(final_dir, ignore_errors=True)
-
-    pairs.pair_root().mkdir(parents=True, exist_ok=True)
-    temporary_dir = Path(tempfile.mkdtemp(prefix=f".{identifier}.", dir=pairs.pair_root()))
-    try:
-        temporary_dir.mkdir(parents=True, exist_ok=True)
-        if progress:
-            progress(1, len(product_rows) + 3, "checking Euclid VIS coverage")
-        euclid_path = temporary_dir / "euclid_vis.fits"
-        coordinate = SkyCoord(ra=ra, dec=dec, unit="deg", frame="icrs")
-        radius = (float(size_arcsec) / 2.0) * u.arcsec
-        selected, selection = vis_cutout.vis_from_q1(
-            ra, dec, float(size_arcsec), euclid_path, progress=progress,
-            steps=len(product_rows) + 3)
-        if selected is None and not selection["tried"]:
-            # Outside every committed Q1 polygon: fall back to the archive's
-            # own footprint search (INTERSECTS), still requiring full coverage.
-            selected, selection = vis_cutout.vis_from_archive(
-                row, tile_index, coordinate, radius, euclid_path, progress=progress,
-                steps=len(product_rows) + 3)
-        if selected is None:
+    with new_pair_folder(request.identifier) as directory:
+        tick(1, request.steps, "checking Euclid VIS coverage")
+        search = _find_vis(request, directory / "euclid_vis.fits", progress)
+        if search.cutout is None:
             raise RuntimeError(
                 "no Euclid VIS product fully covers this JWST location "
-                f"({float(size_arcsec):g}″ box): " + "; ".join(selection["tried"][:4]))
-
-        tile, file_path, euclid_data, euclid_header, euclid_wcs, euclid_hdu = selected
-
-        jwst_bands: list[dict[str, Any]] = []
-        jwst_errors: list[str] = []
-        primary_data = primary_header = primary_wcs = primary_product = None
-        primary_hdu = "PRIMARY"
-        for product_index, product_row in enumerate(product_rows, start=1):
-            product_archive = text_of(product_row.get("jwst_archive") or "esa").lower()
-            product_observation = text_of(
-                product_row.get("jwst_observation_id") or product_row.get("jwst_obsid"),
-            )
-            band = locations.jwst_filter_name(product_row) or f"JWST{product_index}"
-            band_key = safe_name(band.lower())
-            if progress:
-                progress(
-                    product_index + 2, len(product_rows) + 3,
-                    f"downloading JWST {band} ({product_index}/{len(product_rows)})",
-                )
-            try:
-                download_path = temporary_dir / f"jwst_download_{band_key}.fits"
-                product_name = jwst_downloads.download_jwst(
-                    product_archive, product_observation, download_path)
-                jwst_data, jwst_header, jwst_wcs, jwst_hdu = fits_images.find_image(download_path)
-                band = locations.jwst_header_filter(jwst_header, band)
-                band_key = safe_name(band.lower())
-                jwst_native, jwst_native_wcs = registration.native_sky_cutout(
-                    jwst_data, jwst_wcs, coordinate, float(size_arcsec),
-                )
-                if not fits_images.has_signal(jwst_native):
-                    raise RuntimeError("native-grid cutout has no non-zero pixels at this location")
-                jwst_native_header = fits_images.primary_image_header(
-                    jwst_header, jwst_native_wcs, product_name,
-                    "JWST native-grid cutout; no resampling onto the Euclid grid",
-                )
-                relative_path = "jwst_native.fits" if not jwst_bands else f"jwst/{band_key}.fits"
-                output_path = temporary_dir / relative_path
-                output_path.parent.mkdir(parents=True, exist_ok=True)
-                fits.PrimaryHDU(data=jwst_native, header=jwst_native_header).writeto(
-                    output_path, overwrite=True, output_verify="silentfix",
-                )
-                metadata = fits_images.pixel_metadata(jwst_native, jwst_native_wcs, jwst_native_header)
-                jwst_bands.append({
-                    "key": f"jwst{len(jwst_bands)}",
-                    "filter": band,
-                    "archive": product_archive,
-                    "observation_id": product_observation,
-                    "product": product_name,
-                    "instrument": text_of(product_row.get("jwst_instrument")) or "JWST imaging",
-                    "file": relative_path,
-                    "metadata": metadata,
-                    "native_is_field_cutout": True,
-                })
-                if primary_data is None:
-                    primary_data = jwst_native
-                    primary_header = jwst_native_header
-                    primary_wcs = jwst_native_wcs
-                    primary_product, primary_hdu = product_name, jwst_hdu
-            except Exception as exc:  # noqa: BLE001 - preserve other filters when one product is unavailable
-                jwst_errors.append(f"{band}: {exc}")
-        if not jwst_bands or primary_data is None or primary_header is None or primary_wcs is None:
-            detail = "; ".join(jwst_errors[:3]) or "no usable JWST science product"
+                f"({request.size_arcsec:g}″ box): " + "; ".join(search.tried[:4]))
+        bands, errors = _save_jwst_bands(request, directory, tick)
+        if not bands:
+            detail = "; ".join(errors[:3]) or "no usable JWST science product"
             raise RuntimeError(f"no JWST filter could be downloaded for this location: {detail}")
-
-        euclid_png = temporary_dir / "euclid_vis.png"
-        jwst_png = temporary_dir / "jwst_native.png"
-        euclid_display = previews.write_display_png(euclid_data, euclid_png, (0.40, 0.76, 1.0))
-        jwst_display = previews.write_display_png(primary_data, jwst_png, (1.0, 0.69, 0.28))
-        if progress:
-            progress(len(product_rows) + 3, len(product_rows) + 3, "publishing complete location")
-
-        manifest = {
-            "version": 3,
-            "field_id": identifier,
-            "euclid_vis_tile_index": text_of(tile.get("tile_index")) or tile_index,
-            "euclid_selection": selection,
-            "jwst_archive": archive,
-            "jwst_observation_id": observation_id,
-            "jwst_product": primary_product,
-            "jwst_instrument": text_of(primary_row.get("jwst_instrument")) or "JWST imaging",
-            "jwst_filters": ", ".join(entry["filter"] for entry in jwst_bands),
-            "jwst_bands": jwst_bands,
-            "jwst_download_errors": jwst_errors,
-            "euclid_tile_index": tile_index,
-            "euclid_file_name": text_of(tile.get("file_name") or row.get("euclid_file_name")),
-            "euclid_product": text_of(tile.get("file_name") or row.get("euclid_file_name")),
-            "target_name": text_of(row.get("jwst_target_name")),
-            "ra_deg": ra,
-            "dec_deg": dec,
-            "size_arcsec": float(size_arcsec),
-            "shape": list(euclid_data.shape),
-            "jwst_native_is_field_cutout": True,
-            "euclid_hdu": euclid_hdu,
-            "jwst_hdu": primary_hdu,
-            "euclid_metadata": fits_images.pixel_metadata(euclid_data, euclid_wcs, euclid_header),
-            "jwst_metadata": fits_images.pixel_metadata(primary_data, primary_wcs, primary_header),
-            "alignment": {
-                "method": "native WCS cutout",
-                "target_grid": "each instrument native pixel grid",
-                "source_units": text_of(primary_header.get("BUNIT")) or "archive header not specified",
-                "target_units": text_of(euclid_header.get("BUNIT")) or "archive header not specified",
-            },
-            "display": {"euclid": euclid_display, "jwst": jwst_display},
-            "files": {
-                "euclid": "euclid_vis.fits",
-                "jwst_native": "jwst_native.fits",
-                "euclid_png": "euclid_vis.png",
-                "jwst_png": "jwst_native.png",
-            },
-            "source_row": jsonable(dict(primary_row)),
-            "source_products": jsonable(product_rows),
+        display = {
+            "euclid": previews.write_display_png(
+                search.cutout.image.data, directory / "euclid_vis.png", (0.40, 0.76, 1.0)),
+            "jwst": previews.write_display_png(
+                bands[0].image.data, directory / "jwst_native.png", (1.0, 0.69, 0.28)),
         }
-        write_json(temporary_dir / "manifest.json", manifest)
-        final_dir.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(temporary_dir, final_dir)
-        return manifest
-    except Exception:
-        shutil.rmtree(temporary_dir, ignore_errors=True)
-        raise
+        tick(request.steps, request.steps, "publishing complete location")
+        manifest = _pair_manifest(request, search.cutout, search.selection, bands, errors, display)
+        write_json(directory / "manifest.json", manifest)
+    return manifest
 
 
 def download_remaining_locations(
     *,
     size_arcsec: float = 30.0,
-    progress: Any | None = None,
+    progress: Progress | None = None,
 ) -> dict[str, Any]:
     """Save every remaining usable location, sequentially and cache-first.
 
@@ -215,6 +239,7 @@ def download_remaining_locations(
     if not 1.0 <= float(size_arcsec) <= 120.0:
         raise ValueError("size_arcsec must be between 1 and 120 arcsec")
 
+    tick = progress or no_progress
     groups, _ = locations.location_groups()
     saved = [row for row in groups if row.get("available")]
     no_coverage = [
@@ -228,14 +253,12 @@ def download_remaining_locations(
     downloaded: list[dict[str, str]] = []
     failed: list[dict[str, str]] = []
     total = len(candidates)
-    if progress:
-        progress(0, total, "preparing remaining sky locations")
+    tick(0, total, "preparing remaining sky locations")
 
     for number, row in enumerate(candidates, start=1):
         identifier = text_of(row.get("field_id"))
         target = text_of(row.get("jwst_target_name")) or identifier
-        if progress:
-            progress(number - 1, total, f"location {number}/{total}: {target}")
+        tick(number - 1, total, f"location {number}/{total}: {target}")
         print(f"Downloading location {number}/{total}: {target}")
         try:
             download_and_align_pair(row, size_arcsec=size_arcsec)
@@ -244,8 +267,7 @@ def download_remaining_locations(
         except Exception as exc:  # noqa: BLE001 - a later location may still work
             failed.append({"field_id": identifier, "target_name": target, "error": str(exc)})
             print(f"Skipped failed location {number}/{total}: {target}: {exc}")
-        if progress:
-            progress(number, total, f"completed location {number}/{total}: {target}")
+        tick(number, total, f"completed location {number}/{total}: {target}")
 
     return {
         "location_count": len(groups),

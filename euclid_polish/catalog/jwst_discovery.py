@@ -12,7 +12,8 @@ import csv
 import json
 import math
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -97,11 +98,57 @@ def _read_overlap_csv(path: Path) -> dict[tuple[str, str, str], dict[str, Any]]:
         return rows
     with contextlib.suppress(OSError, csv.Error), path.open(newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
-            key = (text_of(row.get("jwst_archive")), text_of(row.get("euclid_tile_index")),
-                   text_of(row.get("jwst_observation_id")))
+            key = _row_key(row)
             if all(key):
                 rows[key] = dict(row)
     return rows
+
+
+@dataclass(frozen=True)
+class _Match:
+    """The Q1 tiles that one JWST observation covers and how that was decided."""
+
+    tiles: list[q1_mer_tiles.Q1Tile]
+    polygons: list[list[list[float]]]
+    status: str
+    method: str
+
+
+def _match(jwst: Mapping[str, Any], tiles: Sequence[q1_mer_tiles.Q1Tile]) -> _Match:
+    """Exact intersection with the footprint that MAST gives, else the tiles whose center is near."""
+    polygons = parse_s_region(row_value(jwst, "s_region", "stc_s"))
+    if polygons:
+        outlines = [[(ra, dec) for ra, dec in polygon] for polygon in polygons]
+        covered = [tile for tile in tiles
+                   if any(q1_mer_tiles.polygons_intersect(outline, tile.polygon) for outline in outlines)]
+        return _Match(covered, polygons, "exact_intersection", "q1_polygon_vs_jwst_s_region")
+    distances = [jwst_overlap.distance_deg({"ra": tile.ra, "dec": tile.dec}, jwst) for tile in tiles]
+    near = [tile for tile, distance in zip(tiles, distances, strict=True)
+            if (distance or 1e9) <= DISCOVERY_RADIUS_DEG]
+    return _Match(near, polygons, "candidate_only", "tile_center_radius")
+
+
+def _footprint(obs_id: str, jwst: Mapping[str, Any], match: _Match) -> dict[str, Any]:
+    """One observation as the footprints layer of the atlas reads it."""
+    return {
+        "obs_id": obs_id,
+        "instrument": text_of(row_value(jwst, "instrument_name", "instrument")),
+        "filters": text_of(row_value(jwst, "filters", "filter")),
+        "target": text_of(row_value(jwst, "target_name", "targetname")),
+        "proposal_id": text_of(row_value(jwst, "proposal_id")),
+        "exptime_s": number_of(row_value(jwst, "t_exptime", "exposure_time")),
+        "ra": number_of(row_value(jwst, "s_ra", "ra")),
+        "dec": number_of(row_value(jwst, "s_dec", "dec")),
+        "polygons": match.polygons,
+        "status": match.status,
+        "euclid_tiles": sorted({tile.tile for tile in match.tiles}),
+        "fields": sorted({str(tile.region) for tile in match.tiles if tile.region}),
+    }
+
+
+def _row_key(row: Mapping[str, Any]) -> tuple[str, str, str]:
+    return (text_of(row.get("jwst_archive")), text_of(row.get("euclid_tile_index")),
+            text_of(row.get("jwst_observation_id")))
 
 
 def discover_jwst_overlap(
@@ -110,7 +157,7 @@ def discover_jwst_overlap(
     region: tuple[float, float, float] | None = None,
     refresh: bool = False,
     public_only: bool = True,
-    progress: Any | None = None,
+    progress: Callable[[int, int, str], None] | None = None,
 ) -> dict[str, Any]:
     """Find public JWST imaging overlapping Q1 and cache it for pairing.
 
@@ -120,18 +167,17 @@ def discover_jwst_overlap(
     the committed Q1 MER polygons, so the exact test (MAST ``s_region`` ∩
     tile polygon) runs locally instead of one Euclid TAP query per JWST
     observation, and the scope can be limited to fields or a cone. Results
-    MERGE into ``overlap.csv`` / ``overlap.json`` (read by
-    :func:`overlap_rows` → pairing) and ``jwst_footprints.json`` (the atlas's
-    footprints layer).
+    MERGE into ``overlap.csv`` / ``overlap.json`` (the rows that pairing reads) and
+    ``jwst_footprints.json`` (the atlas's footprints layer).
     """
     tiles = discovery_tiles(fields=fields, region=region)
     if not tiles:
         raise ValueError("no Q1 MER tile lies in the requested discovery scope")
+    tile_rows = {tile.tile: {"tile_index": tile.tile, "ra": tile.ra, "dec": tile.dec, "file_name": ""}
+                 for tile in tiles}
     by_id = {tile.tile: tile for tile in tiles}
-    tile_rows = [{"tile_index": tile.tile, "ra": tile.ra, "dec": tile.dec, "file_name": ""}
-                 for tile in tiles]
     groups = jwst_overlap.split_euclid_groups(
-        tile_rows, DISCOVERY_RADIUS_DEG, DISCOVERY_MAX_CONE_DEG)
+        list(tile_rows.values()), DISCOVERY_RADIUS_DEG, DISCOVERY_MAX_CONE_DEG)
     cache_dir = overlap_root()
     cache_dir.mkdir(parents=True, exist_ok=True)
     footprints = load_footprints()
@@ -142,57 +188,26 @@ def discover_jwst_overlap(
         if progress:
             progress(number, len(groups), f"MAST cone {number + 1}/{len(groups)}")
         scope = jwst_overlap.scope_for_tiles(group, DISCOVERY_RADIUS_DEG)
-        jwst_rows = jwst_overlap.mast_rows_for_scope(scope, cache_dir=cache_dir, refresh=refresh)
         group_tiles = [by_id[str(row["tile_index"])] for row in group]
-        for jwst in jwst_rows:
+        for jwst in jwst_overlap.mast_rows_for_scope(scope, cache_dir=cache_dir, refresh=refresh):
             if not jwst_overlap.is_direct_imaging(jwst) or (
                     public_only and not jwst_overlap.is_public(jwst)):
                 continue
             candidates += 1
-            obs_id = text_of(row_value(jwst, "obs_id", "observationid", "observation_id"))
-            polygons = parse_s_region(row_value(jwst, "s_region", "stc_s"))
-            if polygons:
-                matches = [tile for tile in group_tiles
-                           if any(q1_mer_tiles.polygons_intersect(poly, tile.polygon)
-                                  for poly in polygons)]
-                status, method = "exact_intersection", "q1_polygon_vs_jwst_s_region"
-                exact_obs += bool(matches)
-            else:
-                matches = [tile for tile in group_tiles
-                           if (jwst_overlap.distance_deg(
-                               {"ra": tile.ra, "dec": tile.dec}, jwst) or 1e9)
-                           <= DISCOVERY_RADIUS_DEG]
-                status, method = "candidate_only", "tile_center_radius"
-            if not matches:
+            match = _match(jwst, group_tiles)
+            if not match.tiles:
                 continue
-            for tile in matches:
+            exact_obs += bool(match.polygons)
+            for tile in match.tiles:
                 row = jwst_overlap.output_row(
-                    {"tile_index": tile.tile, "ra": tile.ra, "dec": tile.dec, "file_name": ""},
-                    jwst, backend="mast", status=status, method=method)
-                found[(row["jwst_archive"], row["euclid_tile_index"],
-                       row["jwst_observation_id"])] = row
+                    tile_rows[tile.tile], jwst, backend="mast", status=match.status, method=match.method)
+                found[(row["jwst_archive"], row["euclid_tile_index"], row["jwst_observation_id"])] = row
+            obs_id = text_of(row_value(jwst, "obs_id", "observationid", "observation_id"))
             if obs_id:
-                known[obs_id] = {
-                    "obs_id": obs_id,
-                    "instrument": text_of(row_value(jwst, "instrument_name", "instrument")),
-                    "filters": text_of(row_value(jwst, "filters", "filter")),
-                    "target": text_of(row_value(jwst, "target_name", "targetname")),
-                    "proposal_id": text_of(row_value(jwst, "proposal_id")),
-                    "exptime_s": number_of(row_value(jwst, "t_exptime", "exposure_time")),
-                    "ra": number_of(row_value(jwst, "s_ra", "ra")),
-                    "dec": number_of(row_value(jwst, "s_dec", "dec")),
-                    "polygons": polygons,
-                    "status": status,
-                    "euclid_tiles": sorted({tile.tile for tile in matches}),
-                    "fields": sorted({str(tile.region) for tile in matches if tile.region}),
-                }
+                known[obs_id] = _footprint(obs_id, jwst, match)
     if progress:
         progress(len(groups), len(groups), "writing the overlap cache")
-    merged = _read_overlap_csv(cache_dir / "overlap.csv")
-    merged.update(found)
-    rows = sorted(merged.values(), key=lambda row: (
-        text_of(row.get("jwst_archive")), text_of(row.get("euclid_tile_index")),
-        text_of(row.get("jwst_observation_id"))))
+    rows = sorted({**_read_overlap_csv(cache_dir / "overlap.csv"), **found}.values(), key=_row_key)
     jwst_overlap.write_csv(cache_dir / "overlap.csv", rows)
     now = datetime.now(UTC).isoformat()
     scope_names = sorted({str(tile.region) for tile in tiles if tile.region})

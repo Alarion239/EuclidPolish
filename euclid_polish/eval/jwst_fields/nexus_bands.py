@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -16,12 +18,13 @@ from scipy.ndimage import map_coordinates
 from euclid_polish.catalog import downloaded_fits
 from euclid_polish.config import Config
 from euclid_polish.eval.jwst_fields import nexus_mosaics
+from euclid_polish.eval.jwst_fields.sky_image import Progress, SkyImage, no_progress
 from euclid_polish.eval.real_tiles import fits_images, nexus
-from euclid_polish.io import atomic, fits_plane
+from euclid_polish.io import atomic, fits_plane, fits_values
 from euclid_polish.io.archive_values import write_json
 
 #: The early-release wide epoch-1 pointing-01 mosaics (they cover the deep
-#: field), under :func:`nexus_mosaic_root`; H's F200W is the field's own tile.
+#: field), under :func:`.nexus_mosaics.nexus_mosaic_root`; H's F200W is the field's own tile.
 NEXUS_EDR_MOSAIC = "edr_wide_ep1_01/wide_ep1_01_{filter}_i2d_data.fits.gz"
 #: Rows of the tile footprint's bounding box added on every side before resampling.
 _MATCHED_MARGIN = 2
@@ -47,7 +50,7 @@ class _ForwardRows:
     backward jump, and neighbouring tiles overlap in rows, so the rows a later
     window can still need are kept here instead."""
 
-    def __init__(self, plane: Any) -> None:
+    def __init__(self, plane: fits_plane.FitsPlane) -> None:
         self.plane = plane
         self.chunks: list[tuple[int, np.ndarray]] = []    # (first row, full-width rows)
         self.end = 0
@@ -84,9 +87,12 @@ def _resample_bilinear(window: np.ndarray, y: np.ndarray, x: np.ndarray) -> np.n
     return out
 
 
+def _source_index(tile: Mapping[str, Any]) -> int:
+    return int(tile.get("source_index", tile.get("index", 0)))
+
+
 def _matched_band_file(tile: Mapping[str, Any], filter_name: str) -> str:
-    index = int(tile.get("source_index", tile.get("index", 0)))
-    return f"tiles/jwst_{filter_name.lower()}_{index:04d}.fits"
+    return f"tiles/jwst_{filter_name.lower()}_{_source_index(tile):04d}.fits"
 
 
 def _record_matched_bands(directory: Path, filter_name: str, mosaic: Path,
@@ -113,7 +119,75 @@ def _record_matched_bands(directory: Path, filter_name: str, mosaic: Path,
     write_json(path, manifest)
 
 
-def cache_nexus_matched_bands(field_id: str, *, progress: Any | None = None) -> dict[str, Any]:
+@dataclass(frozen=True)
+class _TileWindow:
+    """The grid of one tile and the window ``[y0, y1) × [x0, x1)`` of the mosaic that it needs."""
+
+    index: int
+    wcs: WCS
+    shape: tuple[int, int]
+    y0: int
+    y1: int
+    x0: int
+    x1: int
+
+    @classmethod
+    def of(cls, tile: Mapping[str, Any], directory: Path, plane: fits_plane.FitsPlane) -> _TileWindow:
+        header = fits.getheader(directory / str(tile["jwst_file"]))
+        wcs = WCS(header).celestial
+        shape = (int(fits_values.number(header, "NAXIS2")), int(fits_values.number(header, "NAXIS1")))
+        x, y = plane.wcs.world_to_pixel_values(*wcs.pixel_to_world_values(*_grid_border(shape)))
+        rows, columns = plane.shape
+        return cls(_source_index(tile), wcs, shape,
+                   y0=max(0, int(np.floor(np.min(y))) - _MATCHED_MARGIN),
+                   y1=min(rows, int(np.ceil(np.max(y))) + _MATCHED_MARGIN + 1),
+                   x0=max(0, int(np.floor(np.min(x))) - _MATCHED_MARGIN),
+                   x1=min(columns, int(np.ceil(np.max(x))) + _MATCHED_MARGIN + 1))
+
+    def sample(self, rows: _ForwardRows) -> np.ndarray | None:
+        """The mosaic on the grid of the tile, or None where it has no light."""
+        if self.y1 <= self.y0 or self.x1 <= self.x0:
+            return None
+        yy, xx = np.mgrid[0:self.shape[0], 0:self.shape[1]]
+        x, y = rows.plane.wcs.world_to_pixel_values(*self.wcs.pixel_to_world_values(xx, yy))
+        data = _resample_bilinear(rows.get(self.y0, self.y1, self.x0, self.x1), y - self.y0, x - self.x0)
+        return data if fits_images.has_signal(data) else None
+
+
+def _write_matched_tile(target: Path, data: np.ndarray, wcs: WCS, plane: fits_plane.FitsPlane,
+                        filter_name: str) -> None:
+    header = fits_images.primary_image_header(
+        plane.header, wcs, plane.path.name,
+        f"NEXUS early-release {filter_name} resampled (bilinear) onto the F200W tile grid")
+    header["BUNIT"] = str(plane.header.get("BUNIT") or "MJy/sr")
+    header["FILTER"] = filter_name
+    with atomic.temporary_sibling(target, ".fits") as temporary:
+        SkyImage(data, header, wcs).write(temporary)
+        os.replace(temporary, target)
+
+
+def _cache_filter(directory: Path, filter_name: str, tiles: list[Mapping[str, Any]],
+                  report: Callable[[str], None]) -> tuple[dict[int, str], set[int]]:
+    """Write one filter on the grids of ``tiles`` in one forward pass over its mosaic: the files by tile index
+    and the tiles that the mosaic does not cover."""
+    files: dict[int, str] = {}
+    uncovered: set[int] = set()
+    with fits_plane.open_plane(nexus_edr_mosaic_path(filter_name)) as plane:
+        windows = [(_TileWindow.of(tile, directory, plane), _matched_band_file(tile, filter_name))
+                   for tile in tiles]
+        rows = _ForwardRows(plane)
+        for window, relative in sorted(windows, key=lambda item: item[0].y0):
+            report(f"NEXUS {filter_name} tile {window.index:04d}")
+            data = window.sample(rows)
+            if data is None:
+                uncovered.add(window.index)
+                continue
+            _write_matched_tile(directory / relative, data, window.wcs, plane, filter_name)
+            files[window.index] = relative
+    return files, uncovered
+
+
+def cache_nexus_matched_bands(field_id: str, *, progress: Progress | None = None) -> dict[str, Any]:
     """Add the NIRCam filters matched to VIS, Y and J to a NEXUS field.
 
     For each filter (:func:`nexus_matched_filters`) the cached early-release
@@ -133,78 +207,32 @@ def cache_nexus_matched_bands(field_id: str, *, progress: Any | None = None) -> 
              if isinstance(tile, Mapping) and isinstance(tile.get("jwst_file"), str)
              and downloaded_fits.is_readable_fits(directory / str(tile["jwst_file"]))]
     filters = nexus_matched_filters(manifest)
-    known_uncovered = manifest.get("jwst_band_uncovered") or {}
-    work: dict[str, list[Mapping[str, Any]]] = {}
-    for filter_name in filters:
-        skip = {int(index) for index in known_uncovered.get(filter_name) or []}
-        work[filter_name] = [
-            tile for tile in tiles
-            if int(tile.get("source_index", tile.get("index", 0))) not in skip
-            and not downloaded_fits.is_readable_fits(directory / _matched_band_file(tile, filter_name))]
+    known = manifest.get("jwst_band_uncovered") or {}
+    uncovered = {name: {int(index) for index in known.get(name) or []} for name in filters}
+    work = {name: [tile for tile in tiles if _source_index(tile) not in uncovered[name]
+                   and not downloaded_fits.is_readable_fits(directory / _matched_band_file(tile, name))]
+            for name in filters}
     missing = [nexus_edr_mosaic_path(name) for name in filters
                if work[name] and not nexus_edr_mosaic_path(name).is_file()]
     if missing:
         raise RuntimeError("NEXUS early-release mosaic not cached: "
                            + ", ".join(os.fspath(path) for path in missing))
+    tick = progress or no_progress
     total = max(1, sum(len(todo) for todo in work.values()))
-    done = 0
+    done = itertools.count()
     summary: dict[str, Any] = {}
-    for filter_name in filters:
-        mosaic = nexus_edr_mosaic_path(filter_name)
-        todo = {int(tile.get("source_index", tile.get("index", 0))) for tile in work[filter_name]}
-        files: dict[int, str] = {}
-        uncovered = {int(index) for index in known_uncovered.get(filter_name) or []}
-        for tile in tiles:
-            index = int(tile.get("source_index", tile.get("index", 0)))
-            if index not in todo and index not in uncovered:
-                files[index] = _matched_band_file(tile, filter_name)
-        written = 0
+    for name in filters:
+        todo = {_source_index(tile) for tile in work[name]}
+        existing = {_source_index(tile): _matched_band_file(tile, name) for tile in tiles
+                    if _source_index(tile) not in todo | uncovered[name]}
+        written: dict[int, str] = {}
         if todo:
-            with fits_plane.open_plane(mosaic) as plane:
-                ny, nx = plane.shape
-                boxes = []
-                for tile in work[filter_name]:
-                    header = fits.getheader(directory / str(tile["jwst_file"]))
-                    tile_wcs = WCS(header).celestial
-                    shape = (int(header["NAXIS2"]), int(header["NAXIS1"]))
-                    bx, by = plane.wcs.world_to_pixel_values(
-                        *tile_wcs.pixel_to_world_values(*_grid_border(shape)))
-                    y0 = max(0, int(np.floor(np.min(by))) - _MATCHED_MARGIN)
-                    y1 = min(ny, int(np.ceil(np.max(by))) + _MATCHED_MARGIN + 1)
-                    x0 = max(0, int(np.floor(np.min(bx))) - _MATCHED_MARGIN)
-                    x1 = min(nx, int(np.ceil(np.max(bx))) + _MATCHED_MARGIN + 1)
-                    boxes.append(((y0, y1, x0, x1), tile, tile_wcs, shape))
-                rows = _ForwardRows(plane)
-                for (y0, y1, x0, x1), tile, tile_wcs, shape in sorted(boxes, key=lambda item: item[0][0]):
-                    index = int(tile.get("source_index", tile.get("index", 0)))
-                    done += 1
-                    if progress:
-                        progress(done - 1, total, f"NEXUS {filter_name} tile {index:04d}")
-                    data = None
-                    if y1 > y0 and x1 > x0:
-                        yy, xx = np.mgrid[0:shape[0], 0:shape[1]]
-                        mx, my = plane.wcs.world_to_pixel_values(
-                            *tile_wcs.pixel_to_world_values(xx, yy))
-                        data = _resample_bilinear(rows.get(y0, y1, x0, x1), my - y0, mx - x0)
-                    if data is None or not fits_images.has_signal(data):
-                        uncovered.add(index)
-                        continue
-                    relative = _matched_band_file(tile, filter_name)
-                    header = fits_images.primary_image_header(
-                        plane.header, tile_wcs, mosaic.name,
-                        f"NEXUS early-release {filter_name} resampled (bilinear) onto the F200W tile grid")
-                    header["BUNIT"] = str(plane.header.get("BUNIT") or "MJy/sr")
-                    header["FILTER"] = filter_name
-                    target = directory / relative
-                    with atomic.temporary_sibling(target, ".fits") as temporary:
-                        fits.PrimaryHDU(data, header=header).writeto(
-                            temporary, overwrite=True, output_verify="silentfix")
-                        os.replace(temporary, target)
-                    files[index] = relative
-                    written += 1
-        _record_matched_bands(directory, filter_name, mosaic, files, uncovered)
-        summary[filter_name] = {"written": written, "existing": len(files) - written,
-                                "uncovered": len(uncovered)}
-    if progress:
-        progress(total, total, "NEXUS matched bands cached")
+            written, empty = _cache_filter(
+                directory, name, work[name], lambda label: tick(next(done), total, label))
+            uncovered[name] |= empty
+        _record_matched_bands(directory, name, nexus_edr_mosaic_path(name), {**existing, **written},
+                              uncovered[name])
+        summary[name] = {"written": len(written), "existing": len(existing),
+                         "uncovered": len(uncovered[name])}
+    tick(total, total, "NEXUS matched bands cached")
     return summary

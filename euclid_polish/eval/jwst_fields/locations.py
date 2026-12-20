@@ -10,6 +10,8 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+from astropy.io import fits
+
 from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.eval.real_tiles import pairs
 from euclid_polish.image.wcs import angular_separation_arcsec
@@ -55,7 +57,7 @@ def jwst_filter_name(row: Mapping[str, Any]) -> str:
     return ""
 
 
-def jwst_header_filter(header: Mapping[str, Any], fallback: str = "JWST") -> str:
+def jwst_header_filter(header: fits.Header, fallback: str = "JWST") -> str:
     """Prefer the actual archive filter/pupil once a JWST FITS is downloaded."""
     for value in (header.get("FILTER"), header.get("PUPIL")):
         match = _JWST_FILTER.search(text_of(value))
