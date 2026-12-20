@@ -9,8 +9,7 @@ the whole forward model on every visit of a clean field and cuts aligned LR and 
 * One field is expensive and a crop is not, so every visit gives several crops. They share the PSF draw and
   the noise, as parts of one exposure do. The shuffle of the input pipeline spreads them over the batches.
 
-The PSFs come from :func:`member_psf_sets`: a seeded random subset of the rotated kernel pools, different
-for each member of an ensemble.
+The PSFs come from :func:`member_psf_sets`: a seeded random subset of the rotated kernel pools.
 
 tf.data calls :meth:`OnTheFlyForward.crops` from several threads. Each call takes its own child of one
 ``SeedSequence`` under a lock; the heavy work runs without it.
@@ -18,10 +17,9 @@ tf.data calls :meth:`OnTheFlyForward.crops` from several threads. Each call take
 
 from __future__ import annotations
 
-import inspect
 import os
 import threading
-from typing import Any
+from dataclasses import dataclass, fields
 
 import numpy as np
 
@@ -47,51 +45,20 @@ from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulatorConfig,
 )
 from euclid_polish.sky.observation.off_field_stars import load_off_field_prior
-from euclid_polish.training.settings import DEFAULT_PSF_SUBSET, SceneSettings
+from euclid_polish.training.settings import DEFAULT_PSF_SUBSET, SceneSettings, check_setting
 from euclid_polish.training.smooth_light import field_colour, smooth_light
 from euclid_polish.training.target_blur import (
     blur_target_array,
     validate_target_fwhm_arcsec,
 )
 
-#: Crops per visit, and their HR side. 256 is about half a field of 510 pixels
-#: and a whole number of LR pixels; 255 is not.
-DEFAULT_CROPS_PER_FIELD = SceneSettings.crops_per_field
-DEFAULT_ONTHEFLY_HR_CROP_SIZE = SceneSettings.hr_crop_size
-
-
-def validate_galaxy_blur(prob: float, fwhm_max_arcsec: float) -> tuple[float, float]:
-    """Validate the galaxy pre-blur knobs: ``prob`` in [0, 1], the FWHM cap
-    in (0, Config.TARGET_PSF_FWHM_MAX_ARCSEC] arcsec."""
-    p, fwhm = float(prob), float(fwhm_max_arcsec)
-    if not 0.0 <= p <= 1.0:
-        raise ValueError(f"galaxy_blur_prob must be in [0, 1], got {prob!r}")
-    if not 0.0 < fwhm <= Config.TARGET_PSF_FWHM_MAX_ARCSEC:
-        raise ValueError("galaxy_blur_fwhm_max must be in (0, "
-                         f"{Config.TARGET_PSF_FWHM_MAX_ARCSEC:g}] arcsec, got {fwhm_max_arcsec!r}")
-    return p, fwhm
-
-
-def validate_galaxy_flux_scale(prob: float) -> float:
-    """Validate the galaxy flux-scale probability (in [0, 1])."""
-    p = float(prob)
-    if not 0.0 <= p <= 1.0:
-        raise ValueError(f"galaxy_flux_scale_prob must be in [0, 1], got {prob!r}")
-    return p
-
-
-def validate_smooth_light(prob: float) -> float:
-    """``smooth_light_prob`` as a float in [0, 1]."""
-    prob = float(prob)
-    if not 0.0 <= prob <= 1.0:
-        raise ValueError(f"smooth_light_prob must be in [0, 1], got {prob!r}")
-    return prob
-
 
 def bright_star_kwargs(recipe: str | None) -> dict:
-    """:class:`OnTheFlyForward` keyword arguments of a ``bright_stars``
-    recipe (``sky.observation.bright_star_recipe.parse_bright_star_recipe``), the
-    in-field cap defaulting to ``Config.TRAIN_INFIELD_BRIGHT_MAG_MIN``."""
+    """Return the keywords of :class:`OnTheFlyForward` that a ``bright_stars`` recipe stands for.
+
+    See :func:`~euclid_polish.sky.observation.bright_star_recipe.parse_bright_star_recipe`. Without a
+    magnitude in the recipe, the brightest star has ``Config.TRAIN_INFIELD_BRIGHT_MAG_MIN``.
+    """
     kw = parse_bright_star_recipe(recipe)
     if kw["infield_bright_mag_min"] is None:
         kw["infield_bright_mag_min"] = Config.TRAIN_INFIELD_BRIGHT_MAG_MIN
@@ -148,14 +115,54 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
                   "for roll diversity + PSF bagging)")
 
 
-#: The keywords of :class:`OnTheFlyForward` that describe the observation. An
-#: injected simulator has its own settings for them.
-_OBSERVATION_KEYWORDS = (
-    "add_noise", "add_artifacts", "add_saturation", "pixel_scale_arcsec",
-    "psf_warp_prob", "psf_warp_alpha_max", "psf_warp_sigma", "saturation_mask_prob",
-    "noise_texture_jitter", "blank_pixels", "bright_star_far_field", "nisp_psf_taper",
-    "off_field_stars", "bright_star_trails",
-)
+@dataclass(frozen=True, kw_only=True)
+class _Observation:
+    """The keywords of :class:`OnTheFlyForward` that describe the observation.
+
+    An injected simulator has its own settings for them.
+    """
+
+    add_noise: bool = True
+    add_artifacts: bool = True
+    add_saturation: bool = True
+    pixel_scale_arcsec: float = Config.DEFAULT_PIXEL_SCALE
+    psf_warp_prob: float = Config.TRAIN_PSF_WARP_PROB
+    psf_warp_alpha_max: float = Config.TRAIN_PSF_WARP_ALPHA_MAX
+    psf_warp_sigma: float = Config.TRAIN_PSF_WARP_SIGMA
+    saturation_mask_prob: float = Config.TRAIN_SATURATION_MASK_PROB
+    noise_texture_jitter: bool = False
+    blank_pixels: str | None = Config.TRAIN_BLANK_PIXELS
+    bright_star_far_field: bool = Config.TRAIN_BRIGHT_STAR_FAR_FIELD
+    nisp_psf_taper: bool = Config.TRAIN_NISP_PSF_TAPER
+    off_field_stars: bool = Config.TRAIN_OFF_FIELD_STARS
+    bright_star_trails: bool = Config.TRAIN_BRIGHT_STAR_TRAILS
+
+    def simulator(self, psf_sets: dict[str, PSFSet]) -> ObservationSimulator:
+        """Return the simulator of this observation."""
+        release = None if self.blank_pixels in (None, "", "off") else self.blank_pixels
+        jitter = self.noise_texture_jitter
+        return ObservationSimulator(
+            psf_sets_by_band=psf_sets,
+            config=ObservationSimulatorConfig(
+                hr_pixel_scale=self.pixel_scale_arcsec,
+                add_noise=self.add_noise, add_artifacts=self.add_artifacts,
+                add_saturation=self.add_saturation,
+                psf_warp_prob=self.psf_warp_prob,
+                psf_warp_alpha_max=self.psf_warp_alpha_max,
+                psf_warp_sigma=self.psf_warp_sigma,
+                saturation_mask_prob=check_setting("saturation_mask_prob", self.saturation_mask_prob),
+                noise_texture_exposures=Config.NOISE_TEXTURE_JITTER_EXPOSURES if jitter else None,
+                noise_texture_white_max=Config.NOISE_TEXTURE_JITTER_WHITE_MAX if jitter else 0.0,
+                blank_pixels=release,
+                bright_star_far_field=self.bright_star_far_field,
+                nisp_psf_taper=self.nisp_psf_taper,
+                off_field_stars=self.off_field_stars,
+                bright_star_trails=self.bright_star_trails and release is not None,
+            ))
+
+    def changed(self) -> list[str]:
+        """Return the names of the keywords that are not at their default."""
+        return [item.name for item in fields(self) if getattr(self, item.name) != item.default]
 
 
 class OnTheFlyForward:
@@ -230,124 +237,91 @@ class OnTheFlyForward:
         psf_sets: dict[str, PSFSet] | None = None,
         *,
         seed: int | None = None,
-        crops_per_field: int = DEFAULT_CROPS_PER_FIELD,
-        hr_crop_size: int = DEFAULT_ONTHEFLY_HR_CROP_SIZE,
+        crops_per_field: int = SceneSettings.crops_per_field,
+        hr_crop_size: int = SceneSettings.hr_crop_size,
         scale: int = Config.DEFAULT_REBIN_FACTOR,
-        add_noise: bool = True,
-        add_artifacts: bool = True,
-        add_saturation: bool = True,
+        add_noise: bool = _Observation.add_noise,
+        add_artifacts: bool = _Observation.add_artifacts,
+        add_saturation: bool = _Observation.add_saturation,
         inject_stars: bool = True,
         star_density_arcmin2: float | None = None,
         star_prior_payload: dict | None = None,
-        pixel_scale_arcsec: float = Config.DEFAULT_PIXEL_SCALE,
-        psf_warp_prob: float = Config.TRAIN_PSF_WARP_PROB,
-        psf_warp_alpha_max: float = Config.TRAIN_PSF_WARP_ALPHA_MAX,
-        psf_warp_sigma: float = Config.TRAIN_PSF_WARP_SIGMA,
-        saturation_mask_prob: float = Config.TRAIN_SATURATION_MASK_PROB,
+        pixel_scale_arcsec: float = _Observation.pixel_scale_arcsec,
+        psf_warp_prob: float = _Observation.psf_warp_prob,
+        psf_warp_alpha_max: float = _Observation.psf_warp_alpha_max,
+        psf_warp_sigma: float = _Observation.psf_warp_sigma,
+        saturation_mask_prob: float = _Observation.saturation_mask_prob,
         target_fwhm_arcsec: float = Config.TARGET_PSF_FWHM_ARCSEC,
-        noise_texture_jitter: bool = False,
+        noise_texture_jitter: bool = _Observation.noise_texture_jitter,
         galaxy_blur_prob: float = Config.TRAIN_GALAXY_BLUR_PROB,
         galaxy_blur_fwhm_max_arcsec: float = Config.TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC,
         galaxy_flux_scale_prob: float = Config.TRAIN_GALAXY_FLUX_SCALE_PROB,
         smooth_light_prob: float = Config.TRAIN_SMOOTH_LIGHT_PROB,
         nisp_artefacts_mode: str = Config.TRAIN_NISP_ARTEFACTS,
-        blank_pixels: str | None = Config.TRAIN_BLANK_PIXELS,
-        bright_star_far_field: bool = Config.TRAIN_BRIGHT_STAR_FAR_FIELD,
-        nisp_psf_taper: bool = Config.TRAIN_NISP_PSF_TAPER,
-        off_field_stars: bool = Config.TRAIN_OFF_FIELD_STARS,
+        blank_pixels: str | None = _Observation.blank_pixels,
+        bright_star_far_field: bool = _Observation.bright_star_far_field,
+        nisp_psf_taper: bool = _Observation.nisp_psf_taper,
+        off_field_stars: bool = _Observation.off_field_stars,
         infield_bright_stars: bool = Config.TRAIN_INFIELD_BRIGHT_STARS,
         infield_bright_mag_min: float = Config.TRAIN_INFIELD_BRIGHT_MAG_MIN,
-        bright_star_trails: bool = Config.TRAIN_BRIGHT_STAR_TRAILS,
+        bright_star_trails: bool = _Observation.bright_star_trails,
         simulator: ObservationSimulator | EuclidForwardModel | None = None,
     ) -> None:
-        if simulator is None:
-            if psf_sets is None:
-                raise ValueError("give psf_sets, a PSFSet for every band, or a simulator")
-            if not 0.0 <= float(saturation_mask_prob) <= Config.TRAIN_SATURATION_MASK_PROB_MAX:
-                raise ValueError(
-                    "saturation_mask_prob must be in [0, "
-                    f"{Config.TRAIN_SATURATION_MASK_PROB_MAX:g}] for training"
-                )
-            release = str(blank_pixels) if blank_pixels and blank_pixels != "off" else None
-            self._sim = ObservationSimulator(
-                psf_sets_by_band=psf_sets,
-                config=ObservationSimulatorConfig(
-                    hr_pixel_scale=float(pixel_scale_arcsec),
-                    add_noise=add_noise, add_artifacts=add_artifacts,
-                    add_saturation=add_saturation,
-                    psf_warp_prob=float(psf_warp_prob),
-                    psf_warp_alpha_max=float(psf_warp_alpha_max),
-                    psf_warp_sigma=float(psf_warp_sigma),
-                    saturation_mask_prob=float(saturation_mask_prob),
-                    noise_texture_exposures=(
-                        Config.NOISE_TEXTURE_JITTER_EXPOSURES if noise_texture_jitter else None),
-                    noise_texture_white_max=(
-                        float(Config.NOISE_TEXTURE_JITTER_WHITE_MAX) if noise_texture_jitter else 0.0),
-                    blank_pixels=release,
-                    bright_star_far_field=bool(bright_star_far_field),
-                    nisp_psf_taper=bool(nisp_psf_taper),
-                    off_field_stars=bool(off_field_stars),
-                    bright_star_trails=bool(bright_star_trails) and release is not None,
-                ))
-        else:
-            given = locals()
-            _refuse_observation_settings({name: given[name] for name in _OBSERVATION_KEYWORDS}, psf_sets)
-            self._sim = _unwrapped(simulator)
+        observation = _Observation(
+            add_noise=add_noise, add_artifacts=add_artifacts, add_saturation=add_saturation,
+            pixel_scale_arcsec=pixel_scale_arcsec, psf_warp_prob=psf_warp_prob,
+            psf_warp_alpha_max=psf_warp_alpha_max, psf_warp_sigma=psf_warp_sigma,
+            saturation_mask_prob=saturation_mask_prob, noise_texture_jitter=noise_texture_jitter,
+            blank_pixels=blank_pixels, bright_star_far_field=bright_star_far_field,
+            nisp_psf_taper=nisp_psf_taper, off_field_stars=off_field_stars,
+            bright_star_trails=bright_star_trails)
+        self._sim = _simulator(observation, psf_sets, simulator)
         config = self._sim.config
         self.blank_pixels = config.blank_pixels
         self.noise_texture_jitter = config.noise_texture_exposures is not None
         self.pixel_scale_arcsec = float(config.hr_pixel_scale)
         self.scale = int(scale)
-        instrument = self._sim.instrument
-        if self.scale != instrument.rebin:
-            raise ValueError(
-                f"scale must be {instrument.rebin}, got {scale}: the observation sums "
-                f"{instrument.rebin} x {instrument.rebin} pixels of {instrument.hr_scale_arcsec:g} arcsec "
-                f"into one of {instrument.lr_scale_arcsec:g} arcsec")
-        self.crops_per_field = int(crops_per_field)
-        if self.crops_per_field < 1:
-            raise ValueError(f"crops_per_field must be at least 1, got {crops_per_field}")
+        self.crops_per_field = check_setting("crops_per_field", crops_per_field)
         self.hr_crop_size = int(hr_crop_size)
-        if self.hr_crop_size < self.scale or self.hr_crop_size % self.scale:
-            raise ValueError(
-                f"hr_crop_size must be a positive multiple of the scale {self.scale}, got {hr_crop_size}")
+        self._check_grids()
         self.target_fwhm_arcsec = validate_target_fwhm_arcsec(target_fwhm_arcsec)
 
         # Changes of the galaxies, before the stars are drawn.
-        self.galaxy_blur_prob, self.galaxy_blur_fwhm_max_arcsec = validate_galaxy_blur(
-            galaxy_blur_prob, galaxy_blur_fwhm_max_arcsec)
-        self.galaxy_flux_scale_prob = validate_galaxy_flux_scale(galaxy_flux_scale_prob)
-        self.smooth_light_prob = validate_smooth_light(smooth_light_prob)
+        self.galaxy_blur_prob = check_setting("galaxy_blur_prob", galaxy_blur_prob)
+        self.galaxy_blur_fwhm_max_arcsec = check_setting("galaxy_blur_fwhm_max", galaxy_blur_fwhm_max_arcsec)
+        self.galaxy_flux_scale_prob = check_setting("galaxy_flux_scale_prob", galaxy_flux_scale_prob)
+        self.smooth_light_prob = check_setting("smooth_light_prob", smooth_light_prob)
         self.nisp_artefacts = nisp_artefacts.validate_mode(nisp_artefacts_mode)
         self._artefact_library = (nisp_artefacts.load_library()
                                   if self.nisp_artefacts == "real" else None)
 
-        # Stars.
-        self.infield_bright_stars = bool(infield_bright_stars)
+        self.infield_bright_stars = infield_bright_stars
         self.infield_bright_mag_min = float(infield_bright_mag_min)
-        self._bright_prior = load_off_field_prior() if self.infield_bright_stars else None
-        self.inject_stars = bool(inject_stars)
-        self.stellar_prior = (
-            EmpiricalStellarPrior.from_payload(star_prior_payload)
-            if star_prior_payload else None
-        )
+        self._bright_prior = load_off_field_prior() if infield_bright_stars else None
+        self.inject_stars = inject_stars
+        self.stellar_prior = (EmpiricalStellarPrior.from_payload(star_prior_payload) if star_prior_payload
+                              else None)
         if star_density_arcmin2 is None:
-            star_density_arcmin2 = (
-                stellar_prior_density_arcmin2(star_prior_payload)
-                if star_prior_payload else Config.DEFAULT_STAR_DENSITY_ARCMIN2
-            )
+            star_density_arcmin2 = (stellar_prior_density_arcmin2(star_prior_payload) if star_prior_payload
+                                    else Config.DEFAULT_STAR_DENSITY_ARCMIN2)
         self.star_density_arcmin2 = float(star_density_arcmin2)
-        if (
-            self.inject_stars
-            and self.star_density_arcmin2 > 0.0
-            and self.stellar_prior is None
-        ):
-            raise ValueError(
-                "star injection requires an active empirical stellar prior"
-            )
+        if inject_stars and self.star_density_arcmin2 > 0.0 and self.stellar_prior is None:
+            raise ValueError("star injection requires an active empirical stellar prior")
         self._seq = np.random.SeedSequence(seed)
         # SeedSequence.spawn is not thread-safe.
         self._seq_lock = threading.Lock()
+
+    def _check_grids(self) -> None:
+        """Raise ValueError unless the crops and the scale fit the pixel grids of the simulator."""
+        instrument = self._sim.instrument
+        if self.scale != instrument.rebin:
+            raise ValueError(
+                f"scale must be {instrument.rebin}, got {self.scale}: the observation sums "
+                f"{instrument.rebin} x {instrument.rebin} pixels of {instrument.hr_scale_arcsec:g} arcsec "
+                f"into one of {instrument.lr_scale_arcsec:g} arcsec")
+        if self.hr_crop_size < self.scale or self.hr_crop_size % self.scale:
+            raise ValueError(f"hr_crop_size must be a positive multiple of the scale {self.scale}, "
+                             f"got {self.hr_crop_size}")
 
     def _rng(self) -> np.random.Generator:
         with self._seq_lock:
@@ -429,10 +403,8 @@ class OnTheFlyForward:
         band_names = self._sim.instrument.band_names
         if field.ndim != 3 or field.shape[-1] != len(band_names):
             raise ValueError(f"expected (H, W, {len(band_names)}) clean field, got {field.shape}")
-        c, s = self.hr_crop_size, self.scale
-        if field.shape[0] < c or field.shape[1] < c:
-            raise ValueError(
-                f"field {field.shape[:2]} smaller than the HR crop {c}")
+        if min(field.shape[:2]) < self.hr_crop_size:
+            raise ValueError(f"field {field.shape[:2]} smaller than the HR crop {self.hr_crop_size}")
         rng = self._rng()
         field = self._blur_galaxies(field, rng)
         field = self._scale_galaxies(field, rng)
@@ -446,7 +418,6 @@ class OnTheFlyForward:
                       band_names=band_names, is_clean=True)
         observed, truth = self._sim.process(scene, rng, star_hr_4ch=stars)
         lr = self._nisp_artefacts(np.asarray(observed.data, np.float32), rng)
-        height, width = truth.spatial_shape
         target = np.asarray(truth.data, np.float32)
         # Blurring before the crops are cut keeps their borders free of edge effects.
         hr = blur_target_array(
@@ -454,14 +425,17 @@ class OnTheFlyForward:
             pixel_scale_arcsec=self.pixel_scale_arcsec,
         )
 
-        lr_crops = np.empty((self.crops_per_field, c // s, c // s, lr.shape[-1]),
-                            np.float32)
-        hr_crops = np.empty((self.crops_per_field, c, c, hr.shape[-1]),
-                            np.float32)
+        return self._cut(lr, hr, rng)
+
+    def _cut(self, lr: np.ndarray, hr: np.ndarray,
+             rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
+        """Cut ``crops_per_field`` random crops of both images, at whole LR pixels."""
+        c, s = self.hr_crop_size, self.scale
+        lr_crops = np.empty((self.crops_per_field, c // s, c // s, lr.shape[-1]), np.float32)
+        hr_crops = np.empty((self.crops_per_field, c, c, hr.shape[-1]), np.float32)
         max_x = (hr.shape[0] - c) // s * s
         max_y = (hr.shape[1] - c) // s * s
         for k in range(self.crops_per_field):
-            # Whole LR pixels, as the crops from records.
             x = int(rng.integers(0, max_x + 1)) // s * s
             y = int(rng.integers(0, max_y + 1)) // s * s
             hr_crops[k] = hr[x: x + c, y: y + c, :]
@@ -469,20 +443,19 @@ class OnTheFlyForward:
         return lr_crops, hr_crops
 
 
-def _unwrapped(simulator: ObservationSimulator | EuclidForwardModel) -> ObservationSimulator:
+def _simulator(observation: _Observation, psf_sets: dict[str, PSFSet] | None,
+               simulator: ObservationSimulator | EuclidForwardModel | None) -> ObservationSimulator:
+    """Return the given simulator, or the one that ``observation`` describes."""
+    if simulator is None:
+        if psf_sets is None:
+            raise ValueError("give psf_sets, a PSFSet for every band, or a simulator")
+        return observation.simulator(psf_sets)
+    ignored = observation.changed() if psf_sets is None else ["psf_sets", *observation.changed()]
+    if ignored:
+        raise ValueError(f"the simulator has its own {', '.join(ignored)}; set them there")
     if isinstance(simulator, EuclidForwardModel):
         return simulator.simulator
     if not isinstance(simulator, ObservationSimulator):
         raise TypeError("simulator must be an ObservationSimulator or an EuclidForwardModel, got "
                         f"{type(simulator).__name__}")
     return simulator
-
-
-def _refuse_observation_settings(given: dict[str, Any], psf_sets: dict[str, PSFSet] | None) -> None:
-    """Raise ValueError when settings that an injected simulator would ignore differ from their default."""
-    defaults = inspect.signature(OnTheFlyForward.__init__).parameters
-    ignored = [name for name, value in given.items() if value != defaults[name].default]
-    if psf_sets is not None:
-        ignored.insert(0, "psf_sets")
-    if ignored:
-        raise ValueError(f"the simulator has its own {', '.join(ignored)}; set them there")

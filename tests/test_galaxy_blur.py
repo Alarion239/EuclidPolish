@@ -13,7 +13,7 @@ from euclid_polish.config import Config
 from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.training import forward_onthefly as fwd_mod
-from euclid_polish.training.forward_onthefly import OnTheFlyForward, validate_galaxy_blur
+from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from euclid_polish.training.members import _continue_identity
 from scripts.train_ensemble import build_specs, parse_args
 from tests._stand_ins import UntrainedModel
@@ -30,11 +30,12 @@ def _field(n=96):
     return field
 
 
-def test_validate_galaxy_blur_ranges():
-    assert validate_galaxy_blur(0.5, 0.4) == (0.5, 0.4)
-    for bad in ((-0.1, 0.4), (1.1, 0.4), (0.5, 0.0), (0.5, Config.TARGET_PSF_FWHM_MAX_ARCSEC + 1)):
-        with pytest.raises(ValueError):
-            validate_galaxy_blur(*bad)
+@pytest.mark.parametrize("bad", [
+    {"galaxy_blur_prob": -0.1}, {"galaxy_blur_prob": 1.1}, {"galaxy_blur_fwhm_max_arcsec": 0.0},
+    {"galaxy_blur_fwhm_max_arcsec": Config.TARGET_PSF_FWHM_MAX_ARCSEC + 1}])
+def test_the_blur_has_a_possible_range(bad):
+    with pytest.raises(ValueError, match="galaxy_blur"):
+        OnTheFlyForward(load_all_band_psf_sets(psf_dir="/nonexistent_dir_for_test"), **{**KW, **bad})
 
 
 def test_blur_smooths_galaxies_conserves_flux_and_is_off_by_default():

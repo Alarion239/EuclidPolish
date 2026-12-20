@@ -12,17 +12,17 @@ from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
 from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
-from euclid_polish.training.forward_onthefly import OnTheFlyForward, validate_galaxy_flux_scale
+from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from euclid_polish.training.members import _continue_identity
+from euclid_polish.training.settings import check_setting
 from scripts.train_ensemble import build_specs, parse_args
 from tests.test_galaxy_blur import KW, UntrainedModel, _field
 
 
 def test_validate_and_off_by_default():
-    assert validate_galaxy_flux_scale(0.1) == 0.1
     for bad in (-0.1, 1.1):
         with pytest.raises(ValueError):
-            validate_galaxy_flux_scale(bad)
+            check_setting("galaxy_flux_scale_prob", bad)
     sets = load_all_band_psf_sets(psf_dir="/nonexistent_dir_for_test")
     off = OnTheFlyForward(sets, **KW)
     field = _field()

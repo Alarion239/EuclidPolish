@@ -431,6 +431,7 @@ class SceneSettings(Settings):
     """
 
     crops_per_field: int = _setting(8, whole(1), **_OF_THE_RUN)
+    # About half a field of 510 pixels, and a whole number of LR pixels.
     hr_crop_size: int = _setting(256, whole(1), **_OF_THE_RUN)
     target_psf_fwhm_arcsec: float = _setting(
         Config.TARGET_PSF_FWHM_ARCSEC, between(0, Config.TARGET_PSF_FWHM_MAX_ARCSEC, unit=" arcsec"),

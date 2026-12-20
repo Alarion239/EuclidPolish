@@ -13,18 +13,18 @@ from euclid_polish.config import Config
 from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.sky.observation.noise import background_sigma_e
-from euclid_polish.training.forward_onthefly import OnTheFlyForward, validate_smooth_light
+from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from euclid_polish.training.members import _continue_identity
+from euclid_polish.training.settings import check_setting
 from euclid_polish.training.smooth_light import field_colour, smooth_light
 from scripts.train_ensemble import build_specs, parse_args
 from tests.test_galaxy_blur import KW, UntrainedModel, _field
 
 
 def test_validate_and_off_by_default_keeps_the_field_and_rng():
-    assert validate_smooth_light(0.2) == 0.2
     for bad in (-0.1, 1.1):
         with pytest.raises(ValueError):
-            validate_smooth_light(bad)
+            check_setting("smooth_light_prob", bad)
     sets = load_all_band_psf_sets(psf_dir="/nonexistent_dir_for_test")
     off = OnTheFlyForward(sets, **KW)
     field = _field()

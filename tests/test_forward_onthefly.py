@@ -19,12 +19,8 @@ from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.model import Model
 from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
-from euclid_polish.training.forward_onthefly import (
-    DEFAULT_CROPS_PER_FIELD,
-    DEFAULT_ONTHEFLY_HR_CROP_SIZE,
-    OnTheFlyForward,
-    member_psf_sets,
-)
+from euclid_polish.training.forward_onthefly import OnTheFlyForward, member_psf_sets
+from euclid_polish.training.settings import SceneSettings
 from scripts.train_ensemble import build_specs, parse_args
 from tests._star_fixtures import fixture_star_color_model
 
@@ -337,8 +333,8 @@ def test_onthefly_pipeline_stretches_every_knee(gaussian_sets, tmp_path):
 
 def test_new_onthefly_geometry_defaults(gaussian_sets):
     fwd = OnTheFlyForward(gaussian_sets, seed=1, inject_stars=False)
-    assert fwd.crops_per_field == DEFAULT_CROPS_PER_FIELD == 8
-    assert fwd.hr_crop_size == DEFAULT_ONTHEFLY_HR_CROP_SIZE == 256
+    assert fwd.crops_per_field == SceneSettings.crops_per_field == 8
+    assert fwd.hr_crop_size == SceneSettings.hr_crop_size == 256
     args = parse_args([])
     assert args.batch_size == 4
     assert args.crops_per_field == 8
