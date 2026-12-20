@@ -36,16 +36,7 @@ from euclid_polish.tng.types import (
     VIS2FWHMNormalization,
 )
 from euclid_polish.tng.vis_aperture import circularize_psf_kernel
-
-
-def _write_frame(path: Path, data: np.ndarray) -> None:
-    hdu = fits.PrimaryHDU(np.asarray(data, dtype=">f4"))
-    hdu.header["BUNIT"] = "MJy/sr"
-    hdu.header["CDELT1"] = 100.0
-    hdu.header["CUNIT1"] = "pc"
-    hdu.header["CDELT2"] = 100.0
-    hdu.header["CUNIT2"] = "pc"
-    hdu.writeto(path, overwrite=True)
+from tests._stand_ins import write_tng_frame
 
 
 def _write_fake_galaxy(
@@ -63,7 +54,7 @@ def _write_fake_galaxy(
     base[centre - 2 : centre + 10, centre - 6 : centre + 6] += 200.0
     for orientation in range(1, 6):
         for index, band in enumerate(("VIS", "Y", "J", "H"), start=1):
-            _write_frame(
+            write_tng_frame(
                 directory
                 / f"TNG{subhalo_id}_O{orientation}_Euclid_{band}.fits",
                 base * index,
@@ -96,14 +87,14 @@ def test_surface_brightness_conversion_matches_ujy_route():
 
 def test_tng_plane_loader_rejects_invalid_units_grids_and_shape(tmp_path):
     wrong_unit = tmp_path / "wrong_unit.fits"
-    _write_frame(wrong_unit, np.ones((4, 4), dtype=np.float32))
+    write_tng_frame(wrong_unit, np.ones((4, 4), dtype=np.float32))
     with fits.open(wrong_unit, mode="update") as hdul:
         hdul[0].header["BUNIT"] = "Jy/sr"
     with pytest.raises(ValueError, match="BUNIT must be"):
         _load_tng_plane(wrong_unit, "VIS")
 
     angular_grid = tmp_path / "angular_grid.fits"
-    _write_frame(angular_grid, np.ones((4, 4), dtype=np.float32))
+    write_tng_frame(angular_grid, np.ones((4, 4), dtype=np.float32))
     with fits.open(angular_grid, mode="update") as hdul:
         hdul[0].header["CUNIT1"] = "arcsec"
         hdul[0].header["CUNIT2"] = "arcsec"
@@ -111,14 +102,14 @@ def test_tng_plane_loader_rejects_invalid_units_grids_and_shape(tmp_path):
         _load_tng_plane(angular_grid, "VIS")
 
     rectangular_grid = tmp_path / "rectangular_grid.fits"
-    _write_frame(rectangular_grid, np.ones((4, 4), dtype=np.float32))
+    write_tng_frame(rectangular_grid, np.ones((4, 4), dtype=np.float32))
     with fits.open(rectangular_grid, mode="update") as hdul:
         hdul[0].header["CDELT2"] = 200.0
     with pytest.raises(ValueError, match="must be square"):
         _load_tng_plane(rectangular_grid, "VIS")
 
     cube = tmp_path / "cube.fits"
-    _write_frame(cube, np.ones((2, 4, 4), dtype=np.float32))
+    write_tng_frame(cube, np.ones((2, 4, 4), dtype=np.float32))
     with pytest.raises(ValueError, match="two-dimensional"):
         _load_tng_plane(cube, "VIS")
 

@@ -8,6 +8,7 @@ import pytest
 from euclid_polish.catalog import archives
 from euclid_polish.config import Config
 from euclid_polish.eval import galaxy_catalog as gc
+from tests._stand_ins import ArchiveJob
 
 
 @pytest.fixture(autouse=True)
@@ -84,25 +85,17 @@ def test_candidates_handle_none_results():
     assert gc._candidates_from_results(None) == []
 
 
-class _FakeJob:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def get_results(self):
-        return self._rows
-
-
 def _fake_launch(query):
     # Field at ra=10 returns one good galaxy + one sitting ON the lens (excluded);
     # field at ra=20 returns two good galaxies.
     if "10.0," in query:
-        return _FakeJob([
+        return ArchiveJob([
             {"object_id": 1, "right_ascension": 10.01, "declination": -5.0,
              "segmentation_area": 800.0, "flux_vis_psf": 50.0},
             {"object_id": 2, "right_ascension": 10.0, "declination": -5.0,
              "segmentation_area": 800.0, "flux_vis_psf": 50.0},
         ])
-    return _FakeJob([
+    return ArchiveJob([
         {"object_id": 3, "right_ascension": 20.02, "declination": 30.0,
          "segmentation_area": 800.0, "flux_vis_psf": 50.0},
         {"object_id": 4, "right_ascension": 20.03, "declination": 30.01,
@@ -164,9 +157,9 @@ def test_build_diagnoses_zero_cone(monkeypatch, tmp_path):
         if "COUNT(*)" in query:
             # The bare cone has 42 sources; the point_like cut is what zeroes it.
             if f"{gc._POINTLIKE_COL} = 0" in query:
-                return _FakeJob([[0]])
-            return _FakeJob([[42]])
-        return _FakeJob([])                            # galaxy SELECT finds nothing
+                return ArchiveJob([[0]])
+            return ArchiveJob([[42]])
+        return ArchiveJob([])                            # galaxy SELECT finds nothing
 
     monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=fake_launch))
     logs = []
@@ -202,8 +195,8 @@ def test_build_notes_coverage_gap_without_breakdown(monkeypatch, tmp_path):
 
     def fake_launch(query):
         if "COUNT(*)" in query:
-            return _FakeJob([[0]])                     # bare cone empty everywhere
-        return _FakeJob([])                            # no galaxies anywhere
+            return ArchiveJob([[0]])                     # bare cone empty everywhere
+        return ArchiveJob([])                            # no galaxies anywhere
 
     monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job=fake_launch))
     logs = []
@@ -222,8 +215,8 @@ def test_build_relax_forces_breakdown_even_with_data(monkeypatch, tmp_path):
 
     def fake_launch(query):
         if "COUNT(*)" in query:
-            return _FakeJob([[42]])
-        return _FakeJob([
+            return ArchiveJob([[42]])
+        return ArchiveJob([
             {"object_id": 7, "right_ascension": 10.05, "declination": -5.0,
              "segmentation_area": 800.0, "flux_vis_psf": 50.0}])
 

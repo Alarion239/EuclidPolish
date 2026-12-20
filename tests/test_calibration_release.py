@@ -22,6 +22,7 @@ from euclid_polish.sky.observation.calibration_release import (
     active_release,
     population_dir,
 )
+from tests._stand_ins import ArchiveJob
 
 
 @pytest.fixture
@@ -73,14 +74,6 @@ def test_unknown_release_is_refused():
         calibration_release.release("dr2")
 
 
-class _Job:
-    def __init__(self, row):
-        self.row = row
-
-    def get_results(self):
-        return [self.row]
-
-
 def test_dr1_star_counts_query_dr1_tables_and_normalise_by_its_area(
     dr1, monkeypatch, tmp_path,
 ):
@@ -94,7 +87,7 @@ def test_dr1_star_counts_query_dr1_tables_and_normalise_by_its_area(
 
     def launch(query):
         queries.append(query)
-        return _Job(next(rows))
+        return ArchiveJob([next(rows)])
 
     monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job_async=launch))
     result = star_counts.query_q1_phz_star_counts(bright=20.0, faint=20.1, bin_width=0.1)

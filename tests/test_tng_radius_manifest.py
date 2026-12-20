@@ -20,16 +20,7 @@ from euclid_polish.tng.radius_manifest import (
     write_parameter_summary,
 )
 from euclid_polish.tng.renderer import TNGRenderer
-
-
-def _write_frame(path: Path, data: np.ndarray) -> None:
-    hdu = fits.PrimaryHDU(np.asarray(data, dtype=">f4"))
-    hdu.header["BUNIT"] = "MJy/sr"
-    hdu.header["CDELT1"] = 100.0
-    hdu.header["CUNIT1"] = "pc"
-    hdu.header["CDELT2"] = 100.0
-    hdu.header["CUNIT2"] = "pc"
-    hdu.writeto(path, overwrite=True)
+from tests._stand_ins import write_tng_frame
 
 
 def _atlas(root: Path, subhalo_id: str = "42", size: int = 64) -> Path:
@@ -45,7 +36,7 @@ def _atlas(root: Path, subhalo_id: str = "42", size: int = 64) -> Path:
             (1.0, 2.0, 3.0, 4.0),
             strict=True,
         ):
-            _write_frame(
+            write_tng_frame(
                 folder
                 / f"TNG{subhalo_id}_O{orientation}_Euclid_{band}.fits",
                 frame * amplitude,
@@ -120,7 +111,7 @@ def test_manifest_is_atomic_and_validates_inventory(tmp_path):
     )["valid"]
 
     path = atlas / "42" / "TNG42_O3_Euclid_VIS.fits"
-    _write_frame(path, np.ones((64, 64), dtype=np.float32))
+    write_tng_frame(path, np.ones((64, 64), dtype=np.float32))
     status = validate_manifest(
         str(atlas),
         properties_path=str(properties),

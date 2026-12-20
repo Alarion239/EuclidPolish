@@ -6,14 +6,7 @@ import pytest
 from euclid_polish.catalog import ArchiveError, archives, client
 from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.catalog.client import EuclidAuthError, EuclidCatalog
-
-
-class _FakeJob:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def get_results(self):
-        return self._rows
+from tests._stand_ins import ArchiveJob
 
 
 class _FakeEuclid:
@@ -25,10 +18,10 @@ class _FakeEuclid:
         self.logged_in = (user, password)
 
     def launch_job_async(self, query):
-        return _FakeJob(self.rows)
+        return ArchiveJob(self.rows)
 
     def launch_job(self, query):
-        return _FakeJob(self.rows)
+        return ArchiveJob(self.rows)
 
 
 @pytest.fixture

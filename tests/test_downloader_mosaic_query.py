@@ -13,14 +13,7 @@ from types import SimpleNamespace
 
 from euclid_polish.catalog import archives
 from euclid_polish.catalog import downloader as D
-
-
-class _FakeJob:
-    def __init__(self, results):
-        self._r = results
-
-    def get_results(self):
-        return self._r
+from tests._stand_ins import ArchiveJob
 
 
 def _relogin_counter(counter):
@@ -31,7 +24,7 @@ def _relogin_counter(counter):
 def test_query_returns_results(monkeypatch):
     c = {"relogin": 0}
     monkeypatch.setattr(D.time, "sleep", lambda *_a, **_k: None)
-    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job_async=lambda q: _FakeJob(["t1", "t2"])))
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job_async=lambda q: ArchiveJob(["t1", "t2"])))
     res, err = D.query_mosaic_tiles("SELECT ...", relogin=_relogin_counter(c))
     assert res == ["t1", "t2"] and err == ""
     assert c["relogin"] == 0                       # no retry needed
@@ -43,7 +36,7 @@ def test_none_then_success_retries_with_relogin(monkeypatch):
 
     def fake_launch(q):
         c["q"] += 1
-        return None if c["q"] == 1 else _FakeJob(["ok"])   # expired, then fresh
+        return None if c["q"] == 1 else ArchiveJob(["ok"])   # expired, then fresh
     monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job_async=fake_launch))
     res, err = D.query_mosaic_tiles("q", retries=2, relogin=_relogin_counter(c))
     assert res == ["ok"] and c["q"] == 2 and c["relogin"] == 1

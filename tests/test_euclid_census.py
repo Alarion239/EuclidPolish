@@ -32,6 +32,7 @@ from euclid_polish.population.census.redshift_pdf import PHZ_PDF_GRID, rebin_red
 from euclid_polish.population.census.rows import result_vector
 from euclid_polish.population.joint_galaxy import LF_Z_EDGES
 from euclid_polish.sky.observation.calibration_release import RELEASE_ENV
+from tests._stand_ins import ArchiveJob
 
 ONE_CONE = ({"star_id": "a", "ra": 10.0, "dec": 20.0, "magnitude": 18.0},)
 TWO_CONES = (*ONE_CONE, {"star_id": "b", "ra": 30.0, "dec": 40.0, "magnitude": 19.0})
@@ -57,14 +58,7 @@ class FakeArchive:
     def launch_job_async(self, query):
         self.queries.append(query)
         answer = self.answers.pop(0)
-        return None if answer is None else self._Job(answer)
-
-    class _Job:
-        def __init__(self, rows):
-            self._rows = rows
-
-        def get_results(self):
-            return self._rows
+        return None if answer is None else ArchiveJob(answer)
 
 
 @pytest.fixture
@@ -247,7 +241,7 @@ def test_a_failed_cone_keeps_the_previous_cache(euclid, monkeypatch, second, err
     euclid.answers = [[source(1)], second]
     if second is not None:
         tables = iter([[source(1)], None])
-        monkeypatch.setattr(FakeArchive._Job, "get_results", lambda _job: next(tables))
+        monkeypatch.setattr(ArchiveJob, "get_results", lambda _job: next(tables))
 
     with pytest.raises(error, match=message):
         query_euclid_population_multi(centers=TWO_CONES, radius_arcmin=1.0)

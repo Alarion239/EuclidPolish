@@ -6,7 +6,6 @@ and step outputs."""
 from __future__ import annotations
 
 import json
-import time
 
 import pytest
 
@@ -14,7 +13,7 @@ from euclid_polish.observability import JobRecord
 from euclid_polish.web import fasrc_config, fasrc_jobs, fasrc_mirror, fasrc_queue, git_ops, remote
 from euclid_polish.web.app import create_app
 from euclid_polish.web.cluster import accounting
-from euclid_polish.web.jobs import REGISTRY
+from tests._stand_ins import wait_for_job
 
 
 class ScriptedSSH:
@@ -56,16 +55,6 @@ def client(cfg):
     app = create_app()
     app.config["TESTING"] = True
     return app.test_client()
-
-
-def _wait(job_id, timeout=10.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        job = REGISTRY.get(job_id)
-        if job is not None and job.to_dict()["status"] != "running":
-            return job.to_dict()
-        time.sleep(0.02)
-    raise AssertionError(f"job {job_id} did not finish")
 
 
 def _record(jobid, *, step, state="", db_state=None, params=None, submitted="2026-09-01T00:00:00Z"):
@@ -180,7 +169,7 @@ def test_refresh_accounting_runs_as_a_cancellable_job(client, monkeypatch):
     monkeypatch.setattr(accounting, "refresh_all_post_mortems", fake_refresh)
     r = client.post("/api/fasrc/refresh-accounting", data={"scope": "unresolved"})
     assert r.status_code == 200
-    job = _wait(r.get_json()["job_id"])
+    job = wait_for_job(r.get_json()["job_id"])
     assert job["status"] == "done", job
     assert job["kind"] == "fasrc-accounting"
     assert job["result"]["resolved"] == {"42": "COMPLETED"}
@@ -208,7 +197,7 @@ def test_mirror_trigger_pulls_in_a_job(client, monkeypatch, cfg):
     monkeypatch.setattr(fasrc_mirror, "STATE", remote.STATE)
     r = client.post("/api/fasrc/mirror/trigger", data={"confirm": "1"})
     assert r.status_code == 200
-    job = _wait(r.get_json()["job_id"])
+    job = wait_for_job(r.get_json()["job_id"])
     assert job["status"] == "done", job
     assert job["kind"] == "fasrc-mirror"
     assert ssh.pulls and ssh.pulls[0][2] == ("--delete-after",)

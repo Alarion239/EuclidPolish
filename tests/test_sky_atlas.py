@@ -7,7 +7,6 @@ from __future__ import annotations
 import csv
 import json
 import threading
-import time
 
 import pytest
 
@@ -16,9 +15,9 @@ from euclid_polish.eval.jwst_fields import locations, nexus_field, nexus_pair, p
 from euclid_polish.population.census import files
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.web import app as web_app
-from euclid_polish.web.helpers import jwst_euclid, sky_atlas
-from euclid_polish.web.jobs import REGISTRY
+from euclid_polish.web.helpers import sky_atlas
 from tests import _real_fixtures as fx
+from tests._stand_ins import wait_for_job
 
 JADES = (53.16, -27.78)
 # A NIRCam footprint around JADES (inside Q1 tile 102044185, EDF-F).
@@ -41,16 +40,6 @@ def client(world):
     app.config["TESTING"] = True
     with app.test_client() as c:
         yield c
-
-
-def _wait(job_id: str, timeout: float = 30.0) -> dict:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        job = REGISTRY.get(job_id)
-        if job is not None and job.status != "running":
-            return job.to_dict()
-        time.sleep(0.05)
-    raise AssertionError(f"job {job_id} did not finish")
 
 
 def _mast_rows():
@@ -316,7 +305,7 @@ def test_sky_routes(client, mast):
                        data={"region": "150.1,2.2,0.1"}).status_code == 400
     started = client.post("/api/sky/jwst/discover", data={"fields": "EDF-F"}).get_json()
     assert started["ok"] and started["tile_count"] == 72
-    job = _wait(started["job_id"])
+    job = wait_for_job(started["job_id"])
     assert job["status"] == "done", job["error"]
     assert job["kind"] == "jwst-discover" and job["result"]["footprint_count"] == 2
     cone = client.get("/api/sky/jwst/footprints?ra=53.16&dec=-27.78&r=0.3").get_json()
@@ -341,7 +330,7 @@ def test_pair_route(client, mast, monkeypatch):
                            data={"obs_id": "jw01180-o001_t001_nircam_clear-f200w"})
     payload = response.get_json()
     assert response.status_code == 200 and payload["mode"] == "archive"
-    job = _wait(payload["job_id"])
+    job = wait_for_job(payload["job_id"])
     assert job["status"] == "done", job["error"]
     assert job["kind"] == "jwst-pair" and inputs == [payload["pair_id"]]
     nexus_calls = []
@@ -350,7 +339,7 @@ def test_pair_route(client, mast, monkeypatch):
     near = client.post("/api/sky/jwst/pair",
                        data={"ra": str(fx.NEXUS_RA + 0.001), "dec": str(fx.NEXUS_DEC)}).get_json()
     assert near["mode"] == "nexus"
-    assert _wait(near["job_id"])["status"] == "done"
+    assert wait_for_job(near["job_id"])["status"] == "done"
     assert nexus_calls and nexus_calls[0]["filter_name"] == "F200W"
 
 
@@ -375,7 +364,7 @@ def test_pair_route_tests_the_nexus_tiles_not_their_hull(tmp_path, monkeypatch):
         inside = client.post("/api/sky/jwst/pair", data={"ra": str(fx.tile_position(0, 1)[0]),
                                                          "dec": str(fx.tile_position(0, 1)[1])})
         assert inside.status_code == 200 and inside.get_json()["mode"] == "nexus"
-        assert _wait(inside.get_json()["job_id"])["status"] == "done"
+        assert wait_for_job(inside.get_json()["job_id"])["status"] == "done"
     assert calls and calls[0]["filter_name"] == "F200W"
 
 
@@ -420,11 +409,11 @@ def test_nexus_mosaic_jobs_run_one_at_a_time(client, monkeypatch):
         assert other_filter.status_code == 409
     finally:
         release.set()
-    assert _wait(job_id)["status"] == "done"
+    assert wait_for_job(job_id)["status"] == "done"
     after = client.post("/api/sky/jwst/pair",
                         data={"ra": str(fx.NEXUS_RA + 0.001), "dec": str(fx.NEXUS_DEC)})
     assert after.status_code == 200 and after.get_json()["mode"] == "nexus"
-    job = _wait(after.get_json()["job_id"])
+    job = wait_for_job(after.get_json()["job_id"])
     assert job["status"] == "done", job["error"]
     assert job["kind"] == "nexus-mosaic"
 

@@ -7,7 +7,6 @@ from __future__ import annotations
 import io
 import json
 import threading
-import time
 from pathlib import Path
 
 import numpy as np
@@ -19,15 +18,14 @@ from euclid_polish.catalog import q1_cutouts
 from euclid_polish.config import Config
 from euclid_polish.eval.jwst_fields import inference, nexus_mosaics
 from euclid_polish.eval.real_tiles import cached_tiles, listing, nexus
-from euclid_polish.eval.stored_models import model_list, model_specs, prediction
+from euclid_polish.eval.stored_models import model_list, prediction
 from euclid_polish.io import disk
 from euclid_polish.web import app as web_app
 from euclid_polish.web import remote
-from euclid_polish.web.helpers import jwst_euclid, panel, tile_download
-from euclid_polish.web.helpers import viewer_data as vd
-from euclid_polish.web.jobs import REGISTRY
+from euclid_polish.web.helpers import panel, tile_download
 from euclid_polish.web.viewer import real_tiles
 from tests import _real_fixtures as fx
+from tests._stand_ins import wait_for_job
 
 TOL_DEG = 1e-9
 
@@ -50,21 +48,11 @@ def client(world):
         yield c
 
 
-def _wait(job_id: str, timeout: float = 30.0) -> dict:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        job = REGISTRY.get(job_id)
-        if job is not None and job.status != "running":
-            return job.to_dict()
-        time.sleep(0.05)
-    raise AssertionError(f"job {job_id} did not finish")
-
-
 def _run_experiment(client, tiles="nexus/f200w-0000", models="production,member:member_01"):
     response = client.post("/api/experiments", data={"tiles": tiles, "models": models})
     assert response.status_code == 200, response.get_json()
     payload = response.get_json()
-    job = _wait(payload["job_id"])
+    job = wait_for_job(payload["job_id"])
     assert job["status"] == "done", job["error"]
     assert job["kind"] == "real-experiment"
     return payload, job
@@ -248,7 +236,7 @@ def test_cache_tile_endpoint(client, world, monkeypatch):
                                                     "dec": str(fx.NEXUS_DEC), "run": "production"})
     payload = response.get_json()
     assert response.status_code == 200 and payload["ref"].startswith("tile/")
-    job = _wait(payload["job_id"])
+    job = wait_for_job(payload["job_id"])
     assert job["status"] == "done", job["error"]
     assert job["kind"] == "real-tile"
     assert job["result"]["tile"] == payload["id"]
@@ -466,7 +454,7 @@ def test_caching_one_tile_twice_reattaches_instead_of_racing(client, monkeypatch
     finally:
         release.set()
     for response in (first, elsewhere):
-        assert _wait(response.get_json()["job_id"])["status"] == "done"
+        assert wait_for_job(response.get_json()["job_id"])["status"] == "done"
     assert len(calls) == 2
 
 
@@ -517,7 +505,7 @@ def test_a_universal_model_runs_on_real_tiles_and_is_served(universal_client, un
     assert response.status_code == 200, response.get_json()
     payload = response.get_json()
     assert payload["models"] == ["production", "universal:member_211"]
-    assert _wait(payload["job_id"])["status"] == "done"
+    assert wait_for_job(payload["job_id"])["status"] == "done"
     card = universal_client.get("/api/real/nexus/f200w-0000").get_json()
     row = card["models"]["universal:member_211"]
     assert row["state"] == "current" and row["kind"] == "universal"

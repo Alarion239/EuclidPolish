@@ -9,14 +9,7 @@ import pytest
 
 from euclid_polish.catalog import archives
 from euclid_polish.population import archive
-
-
-class _Job:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def get_results(self):
-        return self._rows
+from tests._stand_ins import ArchiveJob
 
 
 @pytest.fixture
@@ -37,7 +30,7 @@ def jobs(monkeypatch):
 
 
 def test_a_refused_query_is_tried_again_after_signing_in(jobs):
-    jobs.extend([None, _Job([{"count": 1}])])
+    jobs.extend([None, ArchiveJob([{"count": 1}])])
     sign_ins = []
 
     table = archive.query_table("SELECT 1", "test", lambda: not sign_ins.append(1))
@@ -48,7 +41,7 @@ def test_a_refused_query_is_tried_again_after_signing_in(jobs):
 
 
 def test_an_anonymous_query_needs_no_sign_in(jobs):
-    jobs.append(_Job([{"count": 1}]))
+    jobs.append(ArchiveJob([{"count": 1}]))
 
     assert archive.query_row("SELECT 1", "test") == {"count": 1}
 
@@ -68,7 +61,7 @@ def test_a_refused_query_names_itself(jobs, relogin):
 
 @pytest.mark.parametrize("rows", [None, [], [{}, {}]])
 def test_an_aggregate_query_must_answer_with_one_row(jobs, rows):
-    jobs.append(_Job(rows))
+    jobs.append(ArchiveJob(rows))
 
     with pytest.raises(RuntimeError, match="returned no"):
         archive.query_row("SELECT 1", "test")

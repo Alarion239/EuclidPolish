@@ -20,6 +20,7 @@ from euclid_polish.web import fasrc_config, fasrc_fetcher
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import health, system_alerts, system_facts
 from euclid_polish.web.jobs import REGISTRY
+from tests._stand_ins import wait_for_job
 
 GIB = 1024 ** 3
 Usage = namedtuple("Usage", "total used free")
@@ -39,16 +40,6 @@ def _fresh_state(tmp_path, monkeypatch):
     monkeypatch.setattr(system_facts, "DISK_USAGE_CACHE_PATH", str(tmp_path / "cache" / "disk.json"))
     monkeypatch.setattr(system_facts, "_DISK_CACHE", None)
     monkeypatch.setattr(health, "_ALERTS", None)
-
-
-def _wait(job_id: str, timeout: float = 10.0) -> dict:
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        job = REGISTRY.get(job_id).to_dict()
-        if job["status"] != "running":
-            return job
-        time.sleep(0.02)
-    raise AssertionError(f"job {job_id} never finished")
 
 
 # ---------------------------------------------------------------------------
@@ -135,7 +126,7 @@ def test_refresh_job_measures_every_root_and_caches_it(client, tmp_path, monkeyp
     monkeypatch.setattr(system_facts, "REPO_ROOT", str(tmp_path))
     started = client.post("/api/system/disk-usage/refresh").get_json()
     assert started["ok"] is True
-    job = _wait(started["job_id"])
+    job = wait_for_job(started["job_id"])
     assert job["status"] == "done", job["error"]
     assert job["kind"] == system_facts.DISK_USAGE_JOB_KIND
     roots = client.get("/api/system").get_json()["roots"]
@@ -177,7 +168,7 @@ def test_refresh_splits_the_fetch_cache_into_pinned_and_evictable_bytes(client, 
     monkeypatch.setattr(fasrc_config, "load", lambda: fasrc_config.FasrcConfig(data_dir="/n/data"))
     monkeypatch.setattr(system_facts, "REPO_ROOT", str(tmp_path))
 
-    job = _wait(client.post("/api/system/disk-usage/refresh").get_json()["job_id"])
+    job = wait_for_job(client.post("/api/system/disk-usage/refresh").get_json()["job_id"])
     assert job["status"] == "done", job["error"]
     body = client.get("/api/system").get_json()
 
@@ -201,7 +192,7 @@ def test_refresh_runs_one_job_at_a_time(client, monkeypatch):
     second = client.post("/api/system/disk-usage/refresh").get_json()["job_id"]
     assert first == second
     assert client.get("/api/system").get_json()["roots"]["refresh_job"] == first
-    _wait(first)
+    wait_for_job(first)
 
 
 def test_old_cache_reads_stale(client, monkeypatch):

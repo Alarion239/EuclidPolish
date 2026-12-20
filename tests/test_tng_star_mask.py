@@ -11,7 +11,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from astropy.io import fits
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 from euclid_polish.config import Config
@@ -20,6 +19,7 @@ from euclid_polish.tng._image import GLOW_FADE_REACH, star_light_with_glow, star
 from euclid_polish.tng.atlas import _scan_complete_galaxies
 from euclid_polish.tng.radius_manifest import algorithm_version, build_manifest
 from euclid_polish.tng.types import TNGView, dust_free_twin
+from tests._stand_ins import write_tng_frame
 
 SIZE = 96
 BANDS = ("VIS", "Y", "J", "H")
@@ -29,14 +29,6 @@ BANDS = ("VIS", "Y", "J", "H")
 def _star_mask_on(monkeypatch):
     """These tests are about the mask; the ones about whole frames switch it off."""
     monkeypatch.setattr(Config.Tng, "STAR_MASK", True)
-
-
-def _write_frame(path: Path, data: np.ndarray) -> None:
-    hdu = fits.PrimaryHDU(np.asarray(data, dtype=">f4"))
-    hdu.header["BUNIT"] = "MJy/sr"
-    for key, value in (("CDELT1", 100.0), ("CUNIT1", "pc"), ("CDELT2", 100.0), ("CUNIT2", "pc")):
-        hdu.header[key] = value
-    hdu.writeto(path, overwrite=True)
 
 
 def _stars() -> np.ndarray:
@@ -57,13 +49,13 @@ def _galaxy(root: Path, gid: str = "42", twins: bool = True, h_only_star: bool =
     for orientation in range(1, 6):
         for b, band in enumerate(BANDS):
             dusty = 0.8 * stars * (b + 1) + box
-            _write_frame(folder / f"TNG{gid}_O{orientation}_Euclid_{band}.fits", dusty)
+            write_tng_frame(folder / f"TNG{gid}_O{orientation}_Euclid_{band}.fits", dusty)
             if twins:
                 free = stars * (b + 1)
                 if h_only_star and band == "H":
                     free = free.copy()
                     free[80, 80] = 1.0               # a star only the H twin sees
-                _write_frame(folder / f"TNG{gid}_O{orientation}_Euclid_{band}_nodust.fits", free)
+                write_tng_frame(folder / f"TNG{gid}_O{orientation}_Euclid_{band}_nodust.fits", free)
     (folder / Config.Tng.DONE_MARKER).touch()
     return folder
 

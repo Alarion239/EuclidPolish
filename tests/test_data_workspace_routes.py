@@ -14,7 +14,6 @@ import csv
 import io
 import json
 import os
-import time
 from types import SimpleNamespace
 
 import numpy as np
@@ -30,12 +29,12 @@ from euclid_polish.web import fasrc_fetcher, record_jobs, remote
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import psf_inventory, sky_records, star_catalog, star_mirror, tng_explorer
 from euclid_polish.web.helpers import viewer_data as vd
-from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import psfs as psfs_routes
 from euclid_polish.web.routes import tng as tng_routes
 from euclid_polish.web.routes import views as views_routes
 from euclid_polish.web.viewer import synthetic_records
 from tests._production_fixtures import FakeProductionModel
+from tests._stand_ins import wait_for_job
 
 OFFLINE = {"ok": False, "error": "FASRC not connected", "code": "fasrc_offline"}
 
@@ -51,16 +50,6 @@ def client():
 @pytest.fixture
 def offline(monkeypatch):
     monkeypatch.setattr(remote.STATE, "ssh", None)
-
-
-def _wait(job_id: str, timeout: float = 20.0) -> dict:
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        job = REGISTRY.get(job_id).to_dict()
-        if job["status"] != "running":
-            return job
-        time.sleep(0.02)
-    raise AssertionError(f"job {job_id} never finished")
 
 
 def _images(n: int, size: int, role: Role = Role.HR) -> list[Image]:
@@ -162,7 +151,7 @@ def test_sky_sync_runs_as_a_job_and_pulls_the_selection(client, records, monkeyp
     assert r.status_code == 200
     body = r.get_json()
     assert body["ok"] is True and body["subsets"] == ["test", "validate"]
-    job = _wait(body["job_id"])
+    job = wait_for_job(body["job_id"])
     assert job["status"] == "done" and job["kind"] == "sky-sync"
     result = job["result"]
     assert result["files"]["sources_test"]["ok"] is True
@@ -175,7 +164,7 @@ def test_sky_sync_runs_as_a_job_and_pulls_the_selection(client, records, monkeyp
     assert all(force for p, force, _m in pulled if p.endswith(".skytfrecordartifact.json"))
 
     pulled.clear()
-    job = _wait(client.post("/api/sky/sync", data={"subsets": "train", "kinds": "clean,sources"})
+    job = wait_for_job(client.post("/api/sky/sync", data={"subsets": "train", "kinds": "clean,sources"})
                 .get_json()["job_id"])
     assert sorted(p.rsplit("/", 1)[1] for p, _f, _m in pulled
                   if not p.endswith(".skytfrecordartifact.json")) == ["clean_train.tfrecord",
@@ -215,7 +204,7 @@ def test_generate_sr_job_writes_cubes_and_the_model_identity(client, records, mo
     monkeypatch.setattr(record_jobs.sky_records, "checkpoint_present", lambda *_a: True)
     body = client.post("/api/sky/generate-sr").get_json()
     assert body["subsets"] == ["test"] and body["overwrite"] is False
-    job = _wait(body["job_id"])
+    job = wait_for_job(body["job_id"])
     assert job["status"] == "done", job["error"]
     assert job["result"]["generated"] == {"test": 3}
     assert sky_records.sr_count("test") == 3
@@ -224,11 +213,11 @@ def test_generate_sr_job_writes_cubes_and_the_model_identity(client, records, mo
     assert client.get("/api/sky/sr-status").get_json()["splits"]["test"]["sr"]["state"] == "current"
 
     # Existing SR is kept without overwrite …
-    job = _wait(client.post("/api/sky/generate-sr").get_json()["job_id"])
+    job = wait_for_job(client.post("/api/sky/generate-sr").get_json()["job_id"])
     assert job["result"]["skipped"] == ["test"] and calls == [3]
     # … and regenerated from scratch with it.
     np.save(sky_records.sr_path("test", 9), np.zeros((1, 1, 1), np.float32))   # a stray old cube
-    job = _wait(client.post("/api/sky/generate-sr", data={"overwrite": "1", "subsets": "test"})
+    job = wait_for_job(client.post("/api/sky/generate-sr", data={"overwrite": "1", "subsets": "test"})
                 .get_json()["job_id"])
     assert job["result"]["generated"] == {"test": 3} and calls == [3, 3]
     assert sky_records.sr_count("test") == 3
@@ -471,7 +460,7 @@ def test_psf_sync_job_records_each_band_outcome(client, psf_cache, monkeypatch):
     monkeypatch.setattr(psfs_routes._fasrc_fetcher, "fetch_one_file", fake_fetch)
     monkeypatch.setattr(psfs_routes, "_sync_clusters_meta", lambda cfg: {"ok": True, "n_clusters": 2})
     body = client.post("/api/euclid-psf/sync").get_json()
-    job = _wait(body["job_id"])
+    job = wait_for_job(body["job_id"])
     assert job["status"] == "done" and job["kind"] == "psf-sync"
     assert job["result"]["files"]["Y_E"]["missing_remote"] is True
     states = {b["name"]: b["state"] for b in client.get("/api/euclid-psf/inventory").get_json()["bands"]}
@@ -479,7 +468,7 @@ def test_psf_sync_job_records_each_band_outcome(client, psf_cache, monkeypatch):
                       "H_E": "no_empirical"}
 
     meta = client.post("/api/euclid-psf/sync-meta").get_json()
-    assert _wait(meta["job_id"])["result"] == {"ok": True, "n_clusters": 2}
+    assert wait_for_job(meta["job_id"])["result"] == {"ok": True, "n_clusters": 2}
 
 
 def test_psf_syncs_are_gated_offline(client, offline):
@@ -551,7 +540,7 @@ def test_tng_result_get_is_cache_only_and_the_pull_is_a_job(client, tmp_path, mo
         return fasrc_fetcher.FetchResult(ok=True, local_path=str(local), size_bytes=len(png))
 
     monkeypatch.setattr(tng_routes, "fetch_one_file", fake_fetch)
-    job = _wait(client.post("/api/tng/result/pull", data={"kind": "grid"}).get_json()["job_id"])
+    job = wait_for_job(client.post("/api/tng/result/pull", data={"kind": "grid"}).get_json()["job_id"])
     assert job["status"] == "done" and job["result"]["grid"]["ok"] is True
     r = client.get("/tng/result/grid.png")
     assert r.status_code == 200 and r.data == png
@@ -587,7 +576,7 @@ def test_tng_properties_refresh_job_queries_missing_galaxies(client, tng_dir, mo
         return {"1": {}, "9": {}}
 
     monkeypatch.setattr(tng_routes, "gather_properties", fake_gather)
-    job = _wait(client.post("/api/tng/properties/refresh").get_json()["job_id"])
+    job = wait_for_job(client.post("/api/tng/properties/refresh").get_json()["job_id"])
     assert job["status"] == "done", job["error"]
     assert job["result"] == {"n_ids": 2, "n_resolved": 2}
     assert seen["ids"] == ["1", "9"] and seen["key"] == "k" and seen["work"] == str(tng_dir)

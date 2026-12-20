@@ -13,7 +13,6 @@ from __future__ import annotations
 import csv
 import json
 import os
-import time
 
 import numpy as np
 import pytest
@@ -26,21 +25,9 @@ from euclid_polish.eval.jwst_fields import inference
 from euclid_polish.eval.model_identity import read_model_identity, write_model_identity
 from euclid_polish.web import app as web_app
 from euclid_polish.web.helpers import evaluation_runs, viewer_data
-from euclid_polish.web.jobs import REGISTRY
-from euclid_polish.web.routes import evaluation as evaluation_routes
 from tests import _real_fixtures as fx
 from tests._production_fixtures import FakeProductionModel
-
-
-def _wait(job_id: str, timeout: float = 20.0) -> dict:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        job = REGISTRY.get(job_id)
-        if job is not None and job.status != "running":
-            return job.to_dict()
-        time.sleep(0.02)
-    raise AssertionError(f"job {job_id} did not finish")
-
+from tests._stand_ins import wait_for_job
 
 # ---------------------------------------------------------------------------
 # POST /api/jwst-euclid/nexus/infer — tile subset + model spec
@@ -71,7 +58,7 @@ def test_nexus_infer_passes_tile_subset_and_spec(nexus):
     body = response.get_json()
     assert body["ok"] is True and body["spec"] == "member:member_02"
     assert body["tiles"] == ["f200w-0001", "0"]
-    job = _wait(body["job_id"])
+    job = wait_for_job(body["job_id"])
     assert job["kind"] == "nexus-inference"
     identifier, kwargs = nexus["calls"][0]
     assert identifier == nexus["field"]
@@ -83,7 +70,7 @@ def test_nexus_infer_defaults_to_production_on_every_tile(nexus):
     response = nexus["client"].post("/api/jwst-euclid/nexus/infer",
                                     data={"field_id": nexus["field"]})
     assert response.status_code == 200, response.get_json()
-    _wait(response.get_json()["job_id"])
+    wait_for_job(response.get_json()["job_id"])
     _identifier, kwargs = nexus["calls"][0]
     assert kwargs["tiles"] is None
     assert kwargs["spec"] == "production"

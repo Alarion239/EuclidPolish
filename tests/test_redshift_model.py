@@ -9,7 +9,6 @@ from unittest import mock
 
 import numpy as np
 import pytest
-from astropy.io import fits
 
 from euclid_polish.config import Config
 from euclid_polish.tng.catalog import TNGPropertyCatalog
@@ -26,6 +25,7 @@ from euclid_polish.tng.redshift import (
 )
 from euclid_polish.tng.renderer import TNGRenderer
 from euclid_polish.tng.types import PhysicalRedshiftGeometry, TNGView
+from tests._stand_ins import write_tng_frame
 
 
 def test_angular_diameter_distance_reference_values():
@@ -163,16 +163,6 @@ def test_property_catalog_reads_real_repo_csv():
     assert all(mass > 1e8 for mass in masses)
 
 
-def _write_frame(path: Path, data: np.ndarray) -> None:
-    hdu = fits.PrimaryHDU(np.asarray(data, dtype=">f4"))
-    hdu.header["BUNIT"] = "MJy/sr"
-    hdu.header["CDELT1"] = 100.0
-    hdu.header["CUNIT1"] = "pc"
-    hdu.header["CDELT2"] = 100.0
-    hdu.header["CUNIT2"] = "pc"
-    hdu.writeto(path, overwrite=True)
-
-
 def _write_fake_tng_galaxy(
     root: Path,
     subhalo_id: str,
@@ -188,7 +178,7 @@ def _write_fake_tng_galaxy(
     centre = size // 2
     base[centre - 8 : centre + 8, centre - 8 : centre + 8] = 300.0
     for band in ("VIS", "Y", "J", "H"):
-        _write_frame(
+        write_tng_frame(
             directory / f"TNG{subhalo_id}_O1_Euclid_{band}.fits", base
         )
     (directory / Config.Tng.DONE_MARKER).touch()

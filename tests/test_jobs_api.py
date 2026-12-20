@@ -9,6 +9,7 @@ import pytest
 
 from euclid_polish.web.app import create_app
 from euclid_polish.web.jobs import REGISTRY
+from tests._stand_ins import wait_for_job
 
 
 @pytest.fixture
@@ -19,19 +20,9 @@ def client():
         yield c
 
 
-def _wait(job_id: str, status: str = "running", timeout: float = 3.0) -> dict:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        job = REGISTRY.get(job_id)
-        if job is not None and job.status != status:
-            return job.to_dict()
-        time.sleep(0.005)
-    raise AssertionError(f"job {job_id} stayed {status}")
-
-
 def test_jobs_list_carries_kind_cancellable_result(client):
     job_id = REGISTRY.spawn("api result", lambda _cap: {"answer": 42}, kind="api-test")
-    _wait(job_id)
+    wait_for_job(job_id)
 
     jobs = client.get("/api/jobs").get_json()
     job = next(j for j in jobs if j["job_id"] == job_id)
@@ -46,7 +37,7 @@ def test_summary_listing_has_no_logs(client):
         cap.write("secret log line\n")
 
     job_id = REGISTRY.spawn("api summary", target)
-    _wait(job_id)
+    wait_for_job(job_id)
 
     summary = client.get("/api/jobs?summary=1").get_json()
     job = next(j for j in summary if j["job_id"] == job_id)
@@ -58,7 +49,7 @@ def test_summary_listing_has_no_logs(client):
 
 def test_single_job_keeps_its_log_tail(client):
     job_id = REGISTRY.spawn("api single", lambda cap: cap.write("tail\n"))
-    _wait(job_id)
+    wait_for_job(job_id)
     payload = client.get(f"/api/jobs/{job_id}").get_json()
     assert payload["job_id"] == job_id
     assert payload["log"] == "tail\n"
@@ -85,14 +76,14 @@ def test_cancel_endpoint_stops_a_ticking_job(client):
     response = client.post(f"/api/jobs/{job_id}/cancel")
     assert response.status_code == 200
     assert response.get_json() == {"ok": True}
-    payload = _wait(job_id)
+    payload = wait_for_job(job_id)
     assert payload["status"] == "cancelled"
     assert client.get(f"/api/jobs/{job_id}").get_json()["status"] == "cancelled"
 
 
 def test_cancel_of_a_finished_job_conflicts(client):
     job_id = REGISTRY.spawn("api done", lambda _cap: None)
-    _wait(job_id)
+    wait_for_job(job_id)
     response = client.post(f"/api/jobs/{job_id}/cancel")
     assert response.status_code == 409
     body = response.get_json()

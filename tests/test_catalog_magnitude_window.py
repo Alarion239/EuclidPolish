@@ -17,14 +17,7 @@ from astropy.table import Table
 from euclid_polish.catalog import archives
 from euclid_polish.catalog.client import EuclidCatalog
 from euclid_polish.config import Config
-
-
-class _FakeJob:
-    def __init__(self, table: Table):
-        self._table = table
-
-    def get_results(self) -> Table:
-        return self._table
+from tests._stand_ins import ArchiveJob
 
 
 @pytest.fixture
@@ -42,7 +35,7 @@ def captured_query(monkeypatch):
                    "flux_vis_psf", "fluxerr_vis_psf"),
             dtype=("f8", "f8", "f8", "f8"),
         )
-        return _FakeJob(empty)
+        return ArchiveJob(empty)
 
     monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job_async=fake_async))
     return captured

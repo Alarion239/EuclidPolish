@@ -18,8 +18,8 @@ from euclid_polish.web import job_config, remote
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import star_mirror, tng_radii
 from euclid_polish.web.jobs import REGISTRY
-from euclid_polish.web.routes import ensemble as ensemble_routes
 from euclid_polish.web.routes import tng as tng_routes
+from tests._stand_ins import wait_for_job
 
 
 @pytest.fixture
@@ -28,16 +28,6 @@ def client():
     app.config["TESTING"] = True
     with app.test_client() as c:
         yield c
-
-
-def _wait(job_id: str, timeout: float = 5.0) -> dict:
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        job = REGISTRY.get(job_id).to_dict()
-        if job["status"] != "running":
-            return job
-        time.sleep(0.02)
-    raise AssertionError(f"job {job_id} never finished")
 
 
 @pytest.mark.parametrize("address", ["/ensemble/members.json", "/ensemble/universal.json"])
@@ -211,7 +201,7 @@ def test_radii_status_offline_returns_immediately_without_a_job(client, radii, m
 def test_radii_refresh_job_fills_the_cache(client, radii, monkeypatch):
     monkeypatch.setattr(remote.STATE, "ssh", _Up())
     job_id = client.post("/api/tng/radii/refresh").get_json()["job_id"]
-    job = _wait(job_id)
+    job = wait_for_job(job_id)
     assert job["status"] == "done" and job["kind"] == "tng-radii"
     assert radii[0][0] == "scripts/validate_tng_radius_manifest.py"
     body = client.get("/api/tng/radii/status").get_json()

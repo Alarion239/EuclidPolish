@@ -10,14 +10,7 @@ import pytest
 from euclid_polish.catalog import archives
 from euclid_polish.config import Config
 from euclid_polish.population.survey import star_counts as q1_star_counts
-
-
-class _Job:
-    def __init__(self, row):
-        self.row = row
-
-    def get_results(self):
-        return [self.row]
+from tests._stand_ins import ArchiveJob
 
 
 def test_q1_phz_counts_are_probability_weighted_and_area_normalized(
@@ -50,7 +43,7 @@ def test_q1_phz_counts_are_probability_weighted_and_area_normalized(
 
     def launch(query):
         queries.append(query)
-        return _Job(next(rows))
+        return ArchiveJob([next(rows)])
 
     monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job_async=launch))
     progress = []

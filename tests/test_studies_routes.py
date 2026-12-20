@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import os
 import threading
-import time
 from types import SimpleNamespace
 
 import pytest
 
 from euclid_polish.web import app as web_app
 from euclid_polish.web import remote
-from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import studies as routes
+from tests._stand_ins import wait_for_job
 from tests._studies_fixtures import LABELS, REPO, STUDY_ID, place_study
 
 
@@ -31,16 +30,6 @@ def client(world):
     app.config["TESTING"] = True
     with app.test_client() as c:
         yield c
-
-
-def _wait(job_id: str, timeout: float = 30.0) -> dict:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        job = REGISTRY.get(job_id)
-        if job is not None and job.status != "running":
-            return job.to_dict()
-        time.sleep(0.05)
-    raise AssertionError(f"job {job_id} did not finish")
 
 
 def _snapshot(root):
@@ -97,7 +86,7 @@ def test_view_export_fetch_and_delete(client, world):
     fetch = client.post(f"/api/studies/{sid}/fields/test-00001/fetch").get_json()
     assert sorted(fetch["products"]) == sorted(["field.json", "truth.json", "lr", "hr", "mean",
                                                  "gate"])
-    job = _wait(fetch["job_id"])
+    job = wait_for_job(fetch["job_id"])
     assert job["status"] == "done" and "member_01" not in job["result"]["fetched"]
     field = client.get(f"/api/studies/{sid}").get_json()["fields"][1]
     assert field["fetched"] is True and field["members_fetched"] == 0
@@ -111,11 +100,11 @@ def test_view_export_fetch_and_delete(client, world):
                        data={"products": "member_99"}).status_code == 400
     one = client.post(f"/api/studies/{sid}/fields/test-00001/fetch",
                       data={"products": "member_03"}).get_json()
-    assert _wait(one["job_id"])["result"]["fetched"] == ["member_03"]
+    assert wait_for_job(one["job_id"])["result"]["fetched"] == ["member_03"]
     assert client.get(f"/viewer/cube/study/1?study={sid}&tier=member2").status_code == 200
     every = client.post(f"/api/studies/{sid}/fields/test-00001/fetch",
                         data={"products": "members"}).get_json()
-    assert sorted(_wait(every["job_id"])["result"]["fetched"]) == ["member_01", "member_02"]
+    assert sorted(wait_for_job(every["job_id"])["result"]["fetched"]) == ["member_01", "member_02"]
 
     assert client.post(f"/api/studies/{sid}/delete").status_code == 400
     deleted = client.post(f"/api/studies/{sid}/delete", data={"confirm": "1"}).get_json()
@@ -164,8 +153,6 @@ def test_fetches_run_one_at_a_time_and_block_delete(client, world):
         assert deleting.status_code == 409 and "being fetched" in deleting.get_json()["error"]
     finally:
         gate.set()
-    assert _wait(first["job_id"])["status"] == "done"
+    assert wait_for_job(first["job_id"])["status"] == "done"
     assert client.post(f"/api/studies/{sid}/delete", data={"confirm": "1"}).get_json()["ok"]
     assert not (world["tmp"] / "vis" / "study_fields" / sid).exists()
-
-
