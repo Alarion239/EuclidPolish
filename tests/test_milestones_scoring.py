@@ -176,6 +176,7 @@ def test_a_milestone_is_a_catalogue_spec_of_its_own(root):
     assert first.fingerprint and first.fingerprint != specs[1].fingerprint
     assert first.details == {"milestone": True, "member": "member_257", "step": 200000,
                              "target_steps": 15000000, "num_res_blocks": 16}
+    assert first.to_dict()["member_names"] == ["member_257@200000"]
     assert checkpoints.member_fingerprints(["257@200000"])["257@200000"].startswith("ckpt-200000:")
 
 

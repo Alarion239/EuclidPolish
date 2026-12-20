@@ -47,7 +47,7 @@ class ModelSpec:
             "spec": self.spec, "kind": self.kind, "label": self.label,
             "slug": self.slug,
             "members": list(self.reads),
-            "member_names": [ensemble_registry.member_name(label) for label in self.reads],
+            "member_names": [model_specs.output_stem(label) for label in self.reads],
             "reads": list(self.reads),
             "n_members": len(self.reads),
             "available": self.available, "reason": self.reason,
