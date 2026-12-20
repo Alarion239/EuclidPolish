@@ -815,7 +815,7 @@ def validation_path(train_path: str) -> str:
     folder, name = os.path.split(train_path)
     if "_train." not in name:
         raise ValueError(f"cannot derive the validation file of {name!r}, which has no '_train.' in its "
-                         f"name; rename it, or use RecordPairs with validation=(lr_path, hr_path)")
+                         f"name; rename it, or pass validation=(lr_path, hr_path) to RecordPairs")
     return os.path.join(folder, name.replace("_train.", "_validate."))
 
 
