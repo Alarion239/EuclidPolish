@@ -57,9 +57,12 @@ from euclid_polish.training.setting_checks import (
 DEFAULT_PSF_SUBSET = 64
 #: Electrons per HR pixel. Knee of the stretch in which the isotropy penalty measures the error.
 DEFAULT_ISOTROPY_KNEE_E = 0.01
-#: ``(window, shortest period, longest period, weight)`` of every scale, in HR pixels. The weight of the 2 to
-#: 3 px band gives it the same gradient per unit of anisotropy as the others.
-DEFAULT_ISOTROPY_SCALES: Scales = ((64.0, 3.0, 21.0, 1.0), (64.0, 2.0, 3.0, 0.003), (128.0, 21.0, 42.0, 1.0))
+#: ``(window, shortest period, longest period, weight)`` in HR pixels, of the members whose ``origin.json`` has
+#: an isotropy penalty but no scales.
+LEGACY_ISOTROPY_SCALES: Scales = ((64.0, 3.0, 21.0, 1.0),)
+#: The scales of a new network. The weight of the 2 to 3 px band gives it the same gradient per unit of
+#: anisotropy as the others.
+DEFAULT_ISOTROPY_SCALES: Scales = (*LEGACY_ISOTROPY_SCALES, (64.0, 2.0, 3.0, 0.003), (128.0, 21.0, 42.0, 1.0))
 #: Relative excess of one direction over its ring that costs nothing. It covers the scatter of the moving
 #: average and the small bias of the isotropic expectation.
 DEFAULT_ISOTROPY_TOLERANCE = 0.05
@@ -75,9 +78,6 @@ LEARNED_KNEE_BOUNDS_E = (0.01, 1.0e4)
 #: Electrons. Where a new learned output knee starts. Training moves it down from larger values and has not
 #: converged at the end of any run, so a start far above costs steps.
 DEFAULT_OUTPUT_KNEE_E = 0.1
-
-#: The scales of members whose ``origin.json`` has an isotropy penalty but no scales.
-LEGACY_ISOTROPY_SCALES: Scales = ((64.0, 3.0, 21.0, 1.0),)
 
 
 #: Values of a setting that is off.

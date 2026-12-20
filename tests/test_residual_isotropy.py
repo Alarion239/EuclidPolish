@@ -42,6 +42,14 @@ def _one_scale(**given: Any) -> ResidualIsotropy:
     return ResidualIsotropy(**{"window": int(window), "period_min": period_min, "period_max": period_max, **given})
 
 
+def test_without_a_scale_it_judges_the_first_of_the_default_scales():
+    """Analysis scripts make the penalty with ``ResidualIsotropy(n_bands=4)`` and call ``normalised_spectra``."""
+    default, named = ResidualIsotropy(n_bands=4), _one_scale(n_bands=4)
+    assert (default.window, default.period_min, default.period_max) == (64, 3.0, 21.0)
+    residual = tf.constant(np.random.default_rng(0).standard_normal((2, 128, 128, 4)), tf.float32)
+    np.testing.assert_array_equal(default.normalised_spectra(residual), named.normalized_spectra(residual))
+
+
 def _isotropic_field(alpha: float, n: int, size: int = 256, seed: int = 0) -> np.ndarray:
     """``n`` Gaussian random fields with power spectrum ``|k|**alpha``."""
     rng = np.random.default_rng(seed)

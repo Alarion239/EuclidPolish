@@ -50,6 +50,8 @@ from euclid_polish.training.settings import LEGACY_ISOTROPY_SCALES as LEGACY_SCA
 #: Weight of the past in the moving average of the spectra, per step. 0 judges every batch by itself.
 DEFAULT_DECAY = 0.99
 
+_WINDOW, _PERIOD_MIN, _PERIOD_MAX, _ = LEGACY_SCALES[0]
+
 
 def canonical_scales(scales: Sequence[Sequence[float]]) -> tuple[tuple[float, float, float, float], ...]:
     """Return the scales as ``(window, shortest, longest, weight)`` floats. Three numbers mean weight 1."""
@@ -65,11 +67,13 @@ def canonical_scales(scales: Sequence[Sequence[float]]) -> tuple[tuple[float, fl
 class ResidualIsotropy(tf.Module):
     """The penalty at one scale, with its moving average. See the module for the formula.
 
+    Without arguments it judges the first of the default scales.
+
     Parameters
     ----------
-    window : int
+    window : int, optional
         Side of the square windows, HR pixels.
-    period_min, period_max : float
+    period_min, period_max : float, optional
         HR pixels. Range of periods that is judged, from 2 up.
     knee_e : float
         Electrons. Knee of the stretch that the error is measured in.
@@ -84,9 +88,10 @@ class ResidualIsotropy(tf.Module):
         any error does not divide by 0.
     """
 
-    def __init__(self, *, window: int, period_min: float, period_max: float, knee_e: float = DEFAULT_KNEE_E,
-                 n_bands: int = 4, decay: float = DEFAULT_DECAY, tolerance: float = DEFAULT_TOLERANCE,
-                 floor_e: float = 1e-4, name: str = "residual_isotropy"):
+    def __init__(self, *, window: int = int(_WINDOW), period_min: float = _PERIOD_MIN,
+                 period_max: float = _PERIOD_MAX, knee_e: float = DEFAULT_KNEE_E, n_bands: int = 4,
+                 decay: float = DEFAULT_DECAY, tolerance: float = DEFAULT_TOLERANCE, floor_e: float = 1e-4,
+                 name: str = "residual_isotropy"):
         super().__init__(name=name)
         w = int(window)
         if not knee_e > 0:
@@ -170,6 +175,8 @@ class ResidualIsotropy(tf.Module):
         expected = tf.exp(tf.einsum("ncr,ar->nca", tf.math.log(ring_mean + self._floor_power),
                                     self._interp))
         return tf.gather(power, self._annulus, axis=-1) / expected
+
+    normalised_spectra = normalized_spectra     # analysis scripts outside the repository use this spelling
 
     def _excess(self, mean: tf.Tensor) -> tf.Tensor:
         """``E`` of the module docstring, per band and bin."""
