@@ -30,6 +30,9 @@ import argparse
 import os
 import sys
 import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -41,15 +44,19 @@ os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")   # login node: CPU only
 
 from euclid_polish.config import Config  # noqa: E402
 from euclid_polish.image import Image  # noqa: E402
-from euclid_polish.image.tfio import tfrecord_path  # noqa: E402
+from euclid_polish.image.tfio import read_images, tfrecord_path  # noqa: E402
 from euclid_polish.psf import PSF  # noqa: E402
 from euclid_polish.psf.psf_library import load_all_band_psf_sets  # noqa: E402
-from euclid_polish.psf.psf_set import PSFSample  # noqa: E402
+from euclid_polish.psf.psf_set import PSFSample, PSFSet  # noqa: E402
 from euclid_polish.sky.observation.noise import apply_archive_noise  # noqa: E402
 from euclid_polish.sky.observation.observation_simulator import (  # noqa: E402
     ObservationSimulator,
     ObservationSimulatorConfig,
 )
+from euclid_polish.training.forward_onthefly import OnTheFlyForward  # noqa: E402
+
+BANDS = list(Config.LR_INPUT_BAND_NAMES)
+HR_CROP = int(Config.DEFAULT_HR_CROP_SIZE)
 
 
 def parse_args(argv=None):
@@ -79,10 +86,7 @@ def parse_args(argv=None):
     return p.parse_args(argv)
 
 
-# --------------------------------------------------------------------------- #
-# timing helpers
-# --------------------------------------------------------------------------- #
-def _bench(fn, repeats: int) -> tuple[float, float]:
+def _bench(fn: Callable[[], object], repeats: int) -> tuple[float, float]:
     """Median (wall_ms, cpu_ms) of ``fn()`` over ``repeats`` runs."""
     walls, cpus = [], []
     for _ in range(repeats):
@@ -108,209 +112,172 @@ def _crop_kernel(psf: PSF, pad: int) -> PSF:
     return PSF(data=k[lo:hi, lo:hi].copy(), pixel_scale=psf.pixel_scale)
 
 
-# --------------------------------------------------------------------------- #
-def main() -> int:
-    args = parse_args()
-    pads = [int(x) for x in args.pads.split(",") if x.strip()]
-    hr_crop = int(Config.DEFAULT_HR_CROP_SIZE)          # 96 → LR 48
-    bands = list(Config.LR_INPUT_BAND_NAMES)
-    ncpu = os.cpu_count() or 1
-    print("=== on-the-fly forward-model benchmark ===")
-    print(f"host CPUs: {ncpu} · batch {args.batch_size} · HR crop {hr_crop}px "
-          f"· GPU step budget {args.gpu_step_ms:.0f} ms/batch")
-    print("(login node: wall ≫ cpu on a stage ⇒ contention; trust the cpu "
-          "column for compute, read throughput is a lower bound)\n")
+@dataclass(frozen=True)
+class GpuBudget:
+    """The GPU step that the input pipeline must keep up with."""
 
-    # ---- data ------------------------------------------------------------ #
-    if args.synthetic:
-        rng0 = np.random.default_rng(0)
-        fields = [Image(data=np.abs(rng0.normal(10, 5, (510, 510, 4))
-                                    ).astype(np.float32),
-                        pixel_scale_arcsec=Config.DEFAULT_PIXEL_SCALE,
-                        band_names=Config.LR_INPUT_BAND_NAMES,
-                        is_clean=True, index=i)
-                  for i in range(args.n_fields)]
-        print(f"synthetic fields: {len(fields)} × {fields[0].data.shape}\n")
-    else:
-        clean_path = tfrecord_path(args.records_dir, "clean_train")
-        if not os.path.exists(clean_path):
-            print(f"✗ no clean_train records at {clean_path} — pass "
-                  "--records-dir or use --synthetic")
-            return 2
-        from euclid_polish.image.tfio import read_images
-        w0 = time.perf_counter()
-        fields = read_images(clean_path, num_images=args.n_fields)
-        read_s = time.perf_counter() - w0
-        mb = sum(f.data.nbytes for f in fields) / 1e6
-        print(f"data read: {len(fields)} fields ({mb:.0f} MB) in {read_s:.2f} s"
-              f" → {len(fields) / read_s:.1f} fields/s, {mb / read_s:.0f} MB/s"
-              f"  [{clean_path}]")
-        if not fields:
-            print("✗ zero records read")
-            return 2
-        print(f"field shape: {fields[0].data.shape} @ "
-              f"{fields[0].pixel_scale_arcsec}\"/pix\n")
+    batch: int
+    step_ms: float
 
-    # ---- PSFs ------------------------------------------------------------ #
-    w0 = time.perf_counter()
-    psf_sets = load_all_band_psf_sets(psf_dir=args.psf_dir,
-                                      target_pixel_scale=Config.DEFAULT_PIXEL_SCALE)
-    print(f"PSF sets loaded in {time.perf_counter() - w0:.2f} s (one-time):")
-    for name in bands:
+    def need(self, cpu_ms_per_example: float) -> tuple[float, float]:
+        """``(CPU seconds per batch, CPU workers needed)`` for the cost of one example."""
+        per_batch_ms = cpu_ms_per_example * self.batch
+        return per_batch_ms / 1e3, per_batch_ms / self.step_ms
+
+
+def synthetic_fields(count: int) -> list[Image]:
+    rng = np.random.default_rng(0)
+    fields = [Image(data=np.abs(rng.normal(10, 5, (510, 510, 4))).astype(np.float32),
+                    pixel_scale_arcsec=Config.DEFAULT_PIXEL_SCALE,
+                    band_names=Config.LR_INPUT_BAND_NAMES,
+                    is_clean=True, index=i)
+              for i in range(count)]
+    print(f"synthetic fields: {len(fields)} × {fields[0].data.shape}\n")
+    return fields
+
+
+def read_fields(records_dir: str, count: int) -> list[Image]:
+    """Read and time the first clean training fields; an empty list after a message when there are none."""
+    clean_path = tfrecord_path(records_dir, "clean_train")
+    if not os.path.exists(clean_path):
+        print(f"✗ no clean_train records at {clean_path} — pass "
+              "--records-dir or use --synthetic")
+        return []
+    start = time.perf_counter()
+    fields = read_images(clean_path, num_images=count)
+    read_s = time.perf_counter() - start
+    mb = sum(f.data.nbytes for f in fields) / 1e6
+    print(f"data read: {len(fields)} fields ({mb:.0f} MB) in {read_s:.2f} s"
+          f" → {len(fields) / read_s:.1f} fields/s, {mb / read_s:.0f} MB/s"
+          f"  [{clean_path}]")
+    if not fields:
+        print("✗ zero records read")
+        return []
+    print(f"field shape: {fields[0].data.shape} @ "
+          f"{fields[0].pixel_scale_arcsec}\"/pix\n")
+    return fields
+
+
+def load_psf_sets(psf_dir: str) -> dict[str, PSFSet]:
+    start = time.perf_counter()
+    psf_sets = load_all_band_psf_sets(psf_dir=psf_dir, target_pixel_scale=Config.DEFAULT_PIXEL_SCALE)
+    print(f"PSF sets loaded in {time.perf_counter() - start:.2f} s (one-time):")
+    for name in BANDS:
         ps = psf_sets[name]
         print(f"  {name}: {ps.n} kernel(s) {ps.shape} @ {ps.pixel_scale}\"/pix")
     print()
+    return psf_sets
 
-    fwd = ObservationSimulator(
-        psf_sets_by_band=psf_sets,
-        config=ObservationSimulatorConfig(
-            add_noise=True, add_artifacts=True, add_saturation=True,
-            # Time the training operator: per-source blackout draws.
-            saturation_mask_prob=Config.TRAIN_SATURATION_MASK_PROB,
-        ))
-    rng = np.random.default_rng(1)
-    field = fields[0]
-    hr = np.asarray(field.data, np.float32)
 
-    # ---- stage micro-benchmarks (full 510² field) ------------------------- #
+def _add_noise(lr_bands: dict[str, np.ndarray], rng: np.random.Generator, *, artifacts: bool) -> None:
+    for name in BANDS:
+        apply_archive_noise(lr_bands[name], Config.get_band(name), rng, add_artifacts=artifacts)
+
+
+def time_stages(hr: np.ndarray, psf_sets: dict[str, PSFSet], simulator: ObservationSimulator,
+                rng: np.random.Generator, repeats: int) -> dict[str, PSF]:
+    """Time every stage of the simulation on one full field; returns the rotated kernels that it used."""
     print("— per-stage, FULL field (one channel = VIS unless noted) —")
     sample = PSFSample(index=0, angle=137.0)            # force a rotation
-
     rotated: dict[str, PSF] = {}
+    convolved: dict[str, np.ndarray] = {}
+    rebinned: dict[str, np.ndarray] = {}
 
-    def _rotate_all():
-        for name in bands:
-            rotated[name] = psf_sets[name].apply_sample(sample)
-    _row("PSF rotate (all 4 bands, order-3)", *_bench(_rotate_all, args.repeats))
+    def rotate() -> None:
+        rotated.update({name: psf_sets[name].apply_sample(sample) for name in BANDS})
 
-    vis_psf = rotated["VIS"]
-    conv_out: dict[str, np.ndarray] = {}
+    def convolve() -> None:
+        convolved.update({name: rotated[name].convolved_with(hr[..., k]) for k, name in enumerate(BANDS)})
 
-    def _conv_all():
-        for name in bands:
-            conv_out[name] = rotated[name].convolved_with(hr[..., bands.index(name)])
-    _row("fftconvolve (all 4 bands, full field)", *_bench(_conv_all, args.repeats))
+    def rebin() -> None:
+        rebinned.update({name: ObservationSimulator.sum_rebin(convolved[name], 2) for name in BANDS})
 
-    reb: dict[str, np.ndarray] = {}
-
-    def _rebin_all():
-        for name in bands:
-            reb[name] = ObservationSimulator.sum_rebin(conv_out[name], 2)
-    _row("sum-rebin ×2 (all 4 bands)", *_bench(_rebin_all, args.repeats))
-
-    def _noise_all():
-        for name in bands:
-            apply_archive_noise(
-                reb[name], Config.get_band(name), rng, add_artifacts=False,
-            )
+    _row("PSF rotate (all 4 bands, order-3)", *_bench(rotate, repeats))
+    _row("fftconvolve (all 4 bands, full field)", *_bench(convolve, repeats))
+    _row("sum-rebin ×2 (all 4 bands)", *_bench(rebin, repeats))
     _row("MER noise (native NISP + resample, 4 bands)",
-         *_bench(_noise_all, args.repeats))
-
-    def _noise_art_all():
-        for name in bands:
-            apply_archive_noise(
-                reb[name], Config.get_band(name), rng, add_artifacts=True,
-            )
+         *_bench(lambda: _add_noise(rebinned, rng, artifacts=False), repeats))
     _row("MER noise + artifacts (4 bands)",
-         *_bench(_noise_art_all, args.repeats))
+         *_bench(lambda: _add_noise(rebinned, rng, artifacts=True), repeats))
+    lr_stack = np.stack([rebinned[n] for n in BANDS], axis=-1).astype(np.float32)
+    # The noise-free stack is both the dirty image and the trigger here.
+    _row("saturation masking (stack)",
+         *_bench(lambda: simulator.apply_saturation(lr_stack.copy(), lr_stack, rng), repeats))
+    return rotated
 
-    lr_stack = np.stack([reb[n] for n in bands], axis=-1).astype(np.float32)
 
-    def _sat():
-        # The noise-free stack is both the dirty image and the trigger here.
-        fwd.apply_saturation(lr_stack.copy(), lr_stack, rng)
-    _row("saturation masking (stack)", *_bench(_sat, args.repeats))
-
-    # end-to-end, median across fields
-    walls, cpus = [], []
-    for f in fields:
-        w, c = _bench(lambda f=f: fwd.process(f, rng), 1)
-        walls.append(w)
-        cpus.append(c)
-    full_wall, full_cpu = float(np.median(walls)), float(np.median(cpus))
-    _row("FULL process() (4 bands, e2e)", full_wall, full_cpu,
+def time_full_fields(fields: list[Image], simulator: ObservationSimulator, rng: np.random.Generator,
+                     budget: GpuBudget) -> None:
+    """Design A: simulate a whole field for every training example."""
+    times = [_bench(lambda f=f: simulator.process(f, rng), 1) for f in fields]
+    wall, cpu = (float(np.median(column)) for column in zip(*times, strict=True))
+    _row("FULL process() (4 bands, e2e)", wall, cpu,
          f"(median over {len(fields)} fields)")
     print()
-
-    # ---- design A projection: full-field per example ---------------------- #
-    batch = int(args.batch_size)
     print("— design A: full-field forward per training example —")
-    per_batch = full_cpu * batch
-    workers = per_batch / args.gpu_step_ms
-    print(f"  {full_cpu:.0f} ms cpu/example → {per_batch / 1e3:.1f} s/batch({batch})"
+    batch_s, workers = budget.need(cpu)
+    print(f"  {cpu:.0f} ms cpu/example → {batch_s:.1f} s/batch({budget.batch})"
           f" → needs ~{workers:.0f} parallel CPU workers to hide behind a "
-          f"{args.gpu_step_ms:.0f} ms GPU step\n")
+          f"{budget.step_ms:.0f} ms GPU step\n")
 
-    # ---- design B: crop-local forward ------------------------------------- #
+
+def time_crops(fields: list[Image], rotated: dict[str, PSF], pads: list[int], rng: np.random.Generator,
+               repeats: int, budget: GpuBudget) -> None:
+    """Design B: simulate only a crop and a halo around it, with the kernel cut to the halo.
+
+    The cut makes an error that depends on the field, since the wings of a bright star dominate it. It is
+    measured against the whole kernel on every field, and printed next to the VIS read noise.
+    """
     print("— design B: crop-local forward (HR crop + pad halo, truncated "
           "kernel) —")
-    # Reference: full-kernel full-field VIS convolutions to score each pad's
-    # truncation error in the crop interior. The error is FIELD-DEPENDENT
-    # (a bright star's wings dominate it), so it is scored on every loaded
-    # field and reported as median + worst, in electrons vs the VIS read
-    # noise.
-    rn_vis = float(Config.get_band("VIS").read_noise_e)
-    y0 = (hr.shape[0] - hr_crop) // 2 // 2 * 2          # block-aligned centre crop
-    conv_refs = [vis_psf.convolved_with(np.asarray(f.data, np.float32)[..., 0])
-                 [y0: y0 + hr_crop, y0: y0 + hr_crop] for f in fields]
+    read_noise = float(Config.get_band("VIS").read_noise_e)
+    hr = np.asarray(fields[0].data, np.float32)
+    start = (hr.shape[0] - HR_CROP) // 2 // 2 * 2       # block-aligned centre crop
+    vis = [np.asarray(f.data, np.float32)[..., 0] for f in fields]
+    references = [rotated["VIS"].convolved_with(image)[start: start + HR_CROP, start: start + HR_CROP]
+                  for image in vis]
     print(f"  {'pad':>4s} {'kernel':>8s} {'flux kept':>9s} "
           f"{'ms/example(cpu)':>16s} {'s/batch':>8s} {'workers':>8s}   "
-          f"trunc RMS med/worst e⁻ (RN {rn_vis:.1f})")
+          f"trunc RMS med/worst e⁻ (RN {read_noise:.1f})")
     for pad in pads:
-        patch = hr[y0 - pad: y0 + hr_crop + pad,
-                   y0 - pad: y0 + hr_crop + pad, :]
-        if patch.shape[0] != hr_crop + 2 * pad:
+        halo = slice(start - pad, start + HR_CROP + pad)
+        patch = hr[halo, halo, :]
+        if patch.shape[0] != HR_CROP + 2 * pad:
             print(f"  {pad:>4d}  (field too small for this pad — skipped)")
             continue
-        kern = {n: _crop_kernel(rotated[n], pad) for n in bands}
-        flux_kept = float(np.asarray(kern["VIS"].data, np.float64).sum()
-                          / np.asarray(vis_psf.data, np.float64).sum())
+        kernels = {name: _crop_kernel(rotated[name], pad) for name in BANDS}
+        core = slice(pad, pad + HR_CROP)
 
-        def _one_example(kern=kern, patch=patch, pad=pad):
-            for j, name in enumerate(bands):
-                c = kern[name].convolved_with(patch[..., j])
-                core = c[pad: pad + hr_crop, pad: pad + hr_crop]
-                lr = ObservationSimulator.sum_rebin(core, 2)
-                apply_archive_noise(
-                    lr, Config.get_band(name), rng, add_artifacts=True,
-                )
+        def one_example(kernels=kernels, patch=patch, core=core) -> None:
+            _add_noise({name: ObservationSimulator.sum_rebin(
+                kernels[name].convolved_with(patch[..., k])[core, core], 2)
+                for k, name in enumerate(BANDS)}, rng, artifacts=True)
 
-        wall, cpu = _bench(_one_example, args.repeats)
-        # truncation accuracy per field: crop-local (truncated, renormalised)
-        # vs the full-kernel full-field convolution over the same interior.
-        rmss = []
-        for f, c_ref in zip(fields, conv_refs, strict=True):
-            fp = np.asarray(f.data, np.float32)[
-                y0 - pad: y0 + hr_crop + pad, y0 - pad: y0 + hr_crop + pad, 0]
-            c_loc = kern["VIS"].convolved_with(fp)[
-                pad: pad + hr_crop, pad: pad + hr_crop]
-            rmss.append(float(np.sqrt(np.mean((c_loc - c_ref) ** 2))))
-        med, worst = float(np.median(rmss)), float(np.max(rmss))
-        per_batch = cpu * batch
-        workers = per_batch / args.gpu_step_ms
+        _wall, cpu = _bench(one_example, repeats)
+        errors = [float(np.sqrt(np.mean(
+            (kernels["VIS"].convolved_with(image[halo, halo])[core, core] - reference) ** 2)))
+            for image, reference in zip(vis, references, strict=True)]
+        flux_kept = float(np.asarray(kernels["VIS"].data, np.float64).sum()
+                          / np.asarray(rotated["VIS"].data, np.float64).sum())
+        median, worst = float(np.median(errors)), float(np.max(errors))
+        batch_s, workers = budget.need(cpu)
         print(f"  {pad:>4d} {2 * pad + 1:>7d}² {flux_kept:>8.4f} "
-              f"{cpu:>13.1f} ms {per_batch / 1e3:>7.2f} s {workers:>8.1f}   "
-              f"{med:.3f} / {worst:.3f} e⁻ "
-              f"({med / rn_vis * 100:.0f}% / {worst / rn_vis * 100:.0f}% RN)")
+              f"{cpu:>13.1f} ms {batch_s:>7.2f} s {workers:>8.1f}   "
+              f"{median:.3f} / {worst:.3f} e⁻ "
+              f"({median / read_noise * 100:.0f}% / {worst / read_noise * 100:.0f}% RN)")
     print()
 
-    # ---- extras ------------------------------------------------------------ #
-    # ---- design C: thread scaling of the SHIPPED training path ----------- #
-    # tf.data parallelizes the numpy_function forward with THREADS, so the
-    # scaling ceiling is set by how much of OnTheFlyForward releases the GIL
-    # (FFT convolution mostly does; numpy random sampling mostly doesn't).
-    # This measures aggregate throughput of the exact class training uses —
-    # the answer to "will more allocated CPUs be utilized?".
-    from concurrent.futures import ThreadPoolExecutor
 
-    from euclid_polish.training.forward_onthefly import OnTheFlyForward
+def time_threads(field: Image, psf_sets: dict[str, PSFSet], ncpu: int) -> None:
+    """Design C: throughput of the simulation that training uses, against the number of threads.
 
+    tf.data runs the simulation in threads, so its ceiling is set by how much of it releases the GIL: FFT
+    convolution mostly does, numpy random sampling mostly does not.
+    """
     print("— design C: OnTheFlyForward thread scaling (K=16 crops/field) —")
-    fwd_hook = OnTheFlyForward(
-        psf_sets, seed=0, crops_per_field=16, inject_stars=False,
-    )
-    fld = np.asarray(fields[0].data, np.float32)
-    fwd_hook.crops(fld)                                    # warm-up / traces
+    forward = OnTheFlyForward(psf_sets, seed=0, crops_per_field=16, inject_stars=False)
+    hr = np.asarray(field.data, np.float32)
+    forward.crops(hr)                                    # warm-up / traces
     base_rate = None
     print(f"  {'threads':>8s} {'fields/s':>9s} {'ex/s (K=16)':>12s} "
           f"{'speedup':>8s} {'ms/batch(16)':>13s}")
@@ -318,11 +285,10 @@ def main() -> int:
         if nthreads > ncpu:
             break
         n_jobs = max(2 * nthreads, 6)
-        w0 = time.perf_counter()
+        start = time.perf_counter()
         with ThreadPoolExecutor(max_workers=nthreads) as ex:
-            list(ex.map(lambda _i: fwd_hook.crops(fld), range(n_jobs)))
-        dt = time.perf_counter() - w0
-        rate = n_jobs / dt
+            list(ex.map(lambda _i: forward.crops(hr), range(n_jobs)))
+        rate = n_jobs / (time.perf_counter() - start)
         base_rate = base_rate or rate
         ex_s = rate * 16
         print(f"  {nthreads:>8d} {rate:>9.2f} {ex_s:>12.0f} "
@@ -331,18 +297,51 @@ def main() -> int:
           "noise, python glue — saturate; allocate CPUs up to ~the plateau, "
           "then raise crops/field instead)\n")
 
-    print("— notes —")
-    print("  · flux kept < 1 and trunc RMS are the PHYSICS cost of the pad: "
-        "wing flux the truncated kernel redistributes. Safe when RMS ≪ read noise.")
-    print("  · rotation can be amortised: pre-rotate a pool of kernels per "
-        "epoch (e.g. 64 rolls × clusters) and draw from it — the rotate row "
-        "above then drops out of the per-example cost.")
-    print("  · workers = CPU processes needed to hide the forward step behind "
-        "the GPU step; the training nodes currently allocate 4 CPUs "
-        "(~2 effective under contention).")
-    print("  · a GPU-side variant (batched tf.nn.conv2d / FFT inside the "
-        "input-consuming train step) pays ~0 CPU; this script bounds the "
-        "CPU designs only.")
+
+NOTES = """\
+— notes —
+  · flux kept < 1 and trunc RMS are the PHYSICS cost of the pad: \
+wing flux the truncated kernel redistributes. Safe when RMS ≪ read noise.
+  · rotation can be amortised: pre-rotate a pool of kernels per \
+epoch (e.g. 64 rolls × clusters) and draw from it — the rotate row \
+above then drops out of the per-example cost.
+  · workers = CPU processes needed to hide the forward step behind \
+the GPU step; the training nodes currently allocate 4 CPUs \
+(~2 effective under contention).
+  · a GPU-side variant (batched tf.nn.conv2d / FFT inside the \
+input-consuming train step) pays ~0 CPU; this script bounds the \
+CPU designs only."""
+
+
+def main() -> int:
+    args = parse_args()
+    pads = [int(x) for x in args.pads.split(",") if x.strip()]
+    ncpu = os.cpu_count() or 1
+    print("=== on-the-fly forward-model benchmark ===")
+    print(f"host CPUs: {ncpu} · batch {args.batch_size} · HR crop {HR_CROP}px "
+          f"· GPU step budget {args.gpu_step_ms:.0f} ms/batch")
+    print("(login node: wall ≫ cpu on a stage ⇒ contention; trust the cpu "
+          "column for compute, read throughput is a lower bound)\n")
+
+    fields = (synthetic_fields(args.n_fields) if args.synthetic
+              else read_fields(args.records_dir, args.n_fields))
+    if not fields:
+        return 2
+    psf_sets = load_psf_sets(args.psf_dir)
+    simulator = ObservationSimulator(
+        psf_sets_by_band=psf_sets,
+        config=ObservationSimulatorConfig(
+            add_noise=True, add_artifacts=True, add_saturation=True,
+            # Time the training operator: per-source blackout draws.
+            saturation_mask_prob=Config.TRAIN_SATURATION_MASK_PROB,
+        ))
+    rng = np.random.default_rng(1)
+    budget = GpuBudget(int(args.batch_size), args.gpu_step_ms)
+    rotated = time_stages(np.asarray(fields[0].data, np.float32), psf_sets, simulator, rng, args.repeats)
+    time_full_fields(fields, simulator, rng, budget)
+    time_crops(fields, rotated, pads, rng, args.repeats, budget)
+    time_threads(fields[0], psf_sets, ncpu)
+    print(NOTES)
     return 0
 
 
