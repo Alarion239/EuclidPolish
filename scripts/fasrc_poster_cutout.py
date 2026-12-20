@@ -91,6 +91,7 @@ from euclid_polish.sky.generation.sky_simulator import (
 )
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulator
 from euclid_polish.tng.properties import _fig_to_png
+from euclid_polish.visualization.base import grayscale_norm
 from euclid_polish.visualization.color import eye_rgb
 from euclid_polish.web.helpers.population_calibration import (
     active_star,
@@ -488,7 +489,7 @@ def render_field_preview_png(
                           asinh_scale_e=float(Config.STRETCH_SCALE_E))
             ax.imshow(np.clip(rgb, 0.0, 1.0), origin="lower")
         else:
-            ax.imshow(_grayscale_norm(im), origin="lower", cmap="gray")
+            ax.imshow(grayscale_norm(im), origin="lower", cmap="gray")
         ax.set_title(title, fontsize=10)
         ax.set_xticks([]); ax.set_yticks([])
     fig.suptitle(
@@ -499,21 +500,6 @@ def render_field_preview_png(
     return _fig_to_png(fig)
 
 
-def _grayscale_norm(arr: np.ndarray) -> np.ndarray:
-    """Asinh stretch (scale = 90th pct of positive flux) + [0.5, 99.5] clip.
-
-    Same house stretch as scripts/fasrc_tng_infographic.py so the poster
-    cutouts match the rest of the TNG/infographic imagery."""
-    d = np.clip(np.asarray(arr, dtype=np.float32), 0.0, None)
-    pos = d[d > 0]
-    scale = float(np.percentile(pos, 90)) if pos.size else 1.0
-    s = np.arcsinh(d / max(scale, 1e-12))
-    lo, hi = np.percentile(s, [0.5, 99.5])
-    if hi <= lo:
-        hi = lo + 1.0
-    return np.clip((s - lo) / (hi - lo), 0.0, 1.0)
-
-
 def render_preview_png(
     data: np.ndarray, *, mode: str, seed: int, source_meta: dict,
 ) -> bytes:
@@ -521,7 +507,7 @@ def render_preview_png(
     n = len(BAND_NAMES)
     fig, axes = plt.subplots(1, n, figsize=(n * 2.4, 2.7))
     for k, (ax, name) in enumerate(zip(axes, BAND_NAMES, strict=False)):
-        ax.imshow(_grayscale_norm(data[..., k]), origin="lower", cmap="gray")
+        ax.imshow(grayscale_norm(data[..., k]), origin="lower", cmap="gray")
         ax.set_title(name, fontsize=11)
         ax.set_xticks([]); ax.set_yticks([])
     # A short caption with the most telling parameter per mode.

@@ -59,6 +59,7 @@ from euclid_polish.tng.properties import (
     render_histograms_for_ids,
 )
 from euclid_polish.tng.types import TNG_FITS_BANDS
+from euclid_polish.visualization.base import grayscale_norm
 
 ORIENTATIONS: tuple[int, ...] = (1, 2, 3, 4, 5)
 GRID_GALAXIES = 5
@@ -127,18 +128,6 @@ def render_histograms(tng_dir: str, *, api_key: str = "",
 # Image grid + stacked FITS (need the FITS pixels → these stay FASRC jobs)
 # ---------------------------------------------------------------------------
 
-def _grayscale_norm(arr: np.ndarray) -> np.ndarray:
-    """Asinh stretch (scale = 90th pct of positive flux) + [0.5, 99.5] clip."""
-    d = np.clip(np.asarray(arr, dtype=np.float32), 0.0, None)
-    pos = d[d > 0]
-    scale = float(np.percentile(pos, 90)) if pos.size else 1.0
-    s = np.arcsinh(d / max(scale, 1e-12))
-    lo, hi = np.percentile(s, [0.5, 99.5])
-    if hi <= lo:
-        hi = lo + 1.0
-    return np.clip((s - lo) / (hi - lo), 0.0, 1.0)
-
-
 def _load_cell_band(gdir: str, gid: str, orient: int, fits_band: str,
                     downsample: int) -> TNGSurfaceBrightnessImage | None:
     path = TNGGalaxy(Path(gdir), gid).fits_path(orient, fits_band)
@@ -172,7 +161,7 @@ def render_cell(gdir: str, gid: str, orient: int, band: str,
             stretch=max(ref, 1e-12),  # pyright: ignore[reportArgumentType] - a float; astropy has no annotations
         )
     image = _load_cell_band(gdir, gid, orient, band, downsample)
-    return None if image is None else _grayscale_norm(image.plane(band))
+    return None if image is None else grayscale_norm(image.plane(band))
 
 
 def render_grid(tng_dir: str, band: str, downsample: int, seed: int, *,

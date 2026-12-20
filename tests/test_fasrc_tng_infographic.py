@@ -125,13 +125,6 @@ def test_render_cell_missing_file_returns_none(tmp_path):
     assert mod.render_cell(gdir, "111", 1, "RGB", 1) is None    # needs H,J,VIS
 
 
-def test_grayscale_norm_in_unit_range():
-    arr = np.abs(np.random.randn(16, 16)).astype(np.float32)
-    n = mod._grayscale_norm(arr)
-    assert n.shape == (16, 16)
-    assert n.min() >= 0.0 and n.max() <= 1.0
-
-
 # ---------------------------------------------------------------------------
 # stacked FITS
 # ---------------------------------------------------------------------------

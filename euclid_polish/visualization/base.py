@@ -100,6 +100,22 @@ def _asinh_scale_mad(data: np.ndarray) -> float:
     return std if std > 1e-6 else 1.0
 
 
+def grayscale_norm(arr: np.ndarray) -> np.ndarray:
+    """Positive flux as gray levels from 0 to 1.
+
+    The asinh stretch bends at the 90th percentile of the positive pixels, and the gray levels
+    span the 0.5 to 99.5 percentiles of the stretched image.
+    """
+    d = np.clip(np.asarray(arr, dtype=np.float32), 0.0, None)
+    pos = d[d > 0]
+    scale = float(np.percentile(pos, 90)) if pos.size else 1.0
+    s = np.arcsinh(d / max(scale, 1e-12))
+    lo, hi = np.percentile(s, [0.5, 99.5])
+    if hi <= lo:
+        hi = lo + 1.0
+    return np.clip((s - lo) / (hi - lo), 0.0, 1.0)
+
+
 class BaseVisualizer:
     """Thin wrapper around a matplotlib GridSpec figure."""
 

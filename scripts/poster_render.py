@@ -2,7 +2,7 @@
 """Render clean, borderless grayscale astro panels for the poster pipeline figure.
 
 Each output PNG is a single square, axis-free, colorbar-free image with the
-*house* asinh stretch (matching ``fasrc_tng_infographic._grayscale_norm``:
+*house* asinh stretch (matching ``visualization.base.grayscale_norm``:
 asinh at the 90th-percentile-of-positive-flux scale, then a [0.5, 99.5] clip).
 Feed it whatever FITS you choose for each pipeline stage — the stretch is shared
 so the panels read consistently side by side.
@@ -38,7 +38,7 @@ from euclid_polish.io.fits_values import images, pixels  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
-# Stretch — house convention from fasrc_tng_infographic._grayscale_norm,
+# Stretch — the house convention of visualization.base.grayscale_norm,
 # generalized so the asinh scale and clip percentiles can be borrowed from a
 # reference frame (keeps a clean/dirty/SR triple on one absolute scale).
 # ---------------------------------------------------------------------------
