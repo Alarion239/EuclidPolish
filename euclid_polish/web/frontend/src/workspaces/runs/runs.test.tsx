@@ -442,6 +442,21 @@ describe("Runs › History", () => {
     expect(await screen.findByText(/step 1/)).toBeTruthy();
     expect(gets("/api/fasrc/runs/log?path=logs%2Fpipeline%2Ftrain-9.out").length).toBeGreaterThan(0);
     expect(await screen.findByText(/Median 44 s per 1000 steps over models 7–8/)).toBeTruthy();
+    expect(screen.queryByText(/could not be read/)).toBeNull();
+  });
+
+  it("says why the curves of models on FASRC are missing", async () => {
+    let members: unknown[] = [];
+    routes["GET /ensemble/training-curves.json"] = () => ({ body: { members, remote_error: "not connected to FASRC" } });
+    const first = show(<History />, "/runs/history?run=9");
+    expect(await screen.findByText("No training log of models 7–8 on this laptop, and the one on FASRC could not be read: not connected to FASRC")).toBeTruthy();
+    expect(screen.queryByText(/pull the models first/)).toBeNull();
+    first.unmount();
+    queryClient.clear();
+    members = [{ name: "member_7", step_time: [[1000, 40]] }];
+    show(<History />, "/runs/history?run=9");
+    expect(await screen.findByText(/Median 40 s per 1000 steps over model 7/)).toBeTruthy();
+    expect(screen.getByText("No training log of model 8 on this laptop, and the one on FASRC could not be read: not connected to FASRC")).toBeTruthy();
   });
 });
 

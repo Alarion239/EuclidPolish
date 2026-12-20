@@ -1,7 +1,7 @@
 /* Typed endpoints of the Runs workspace (euclid_polish/web/API.md: FASRC
  * jobs, history, logs, queue, steps). URL builders + response shapes only. */
 import type { Recommendation } from "../shared/resourceAdviceModel";
-import type { HistoryRow } from "./model";
+import type { HistoryRow, StepTimeCurve } from "./model";
 import type { Step } from "./steps/stepForm";
 
 export type { HistoryRow, Recommendation };
@@ -127,5 +127,7 @@ export type CampaignChoices = {
   jobs_count: number; unassigned_count: number;
 };
 
-/** Training series per model (the wall time per 1000 steps of a run). */
+/** Training series per model (the wall time per 1000 steps of a run); `remote_error`
+ *  says why the models that are only on FASRC are missing. */
 export const TRAINING_CURVES_URL = "/ensemble/training-curves.json";
+export type TrainingCurvesResp = { members: StepTimeCurve[]; remote_error?: string | null };

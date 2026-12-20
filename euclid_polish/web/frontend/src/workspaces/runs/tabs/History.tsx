@@ -30,7 +30,7 @@ import {
 } from "../../../ui";
 import {
   TRACKING_STATE_URL, TRAINING_CURVES_URL, campaignJobIdsUrl, historyUrl, runsUrl, type CampaignChoices,
-  type CampaignJobIds, type HistoryResp, type RunRow, type RunsResp,
+  type CampaignJobIds, type HistoryResp, type RunRow, type RunsResp, type TrainingCurvesResp,
 } from "../api";
 import { TrackedJobs } from "../../notebook/TrackedJobs";
 import { ConnectionBar } from "../Connection";
@@ -39,7 +39,7 @@ import { LocalJobCard } from "../LocalJob";
 import { LogViewer, runTarget } from "../LogViewer";
 import {
   accountingNotes, cpuUsage, exitCodeText, formatMemory, gpuUsage, hasGpu, historyItems, jobLabel, jobStateTone, modelNames, modelsText,
-  memoryUsage, paramsSummary, revealBelowFold, rowParams, wallPer1k, type HistoryItem, type HistoryRow, type StepTimeCurve,
+  memoryUsage, paramsSummary, revealBelowFold, rowParams, wallPer1k, type HistoryItem, type HistoryRow,
 } from "../model";
 import { useStepsStatus } from "../steps/StepCard";
 import "../runs.css";
@@ -55,9 +55,13 @@ const LOCAL_DONE: Record<string, string> = { DONE: "COMPLETED" };
 /** The seconds per 1000 steps of the models an ensemble_train run trained. */
 function WallTime({ row }: { row: HistoryRow }) {
   const models = useMemo(() => modelNames(rowParams(row)), [row]);
-  const curves = useResource<{ members: StepTimeCurve[] }>(models.length ? TRAINING_CURVES_URL : null, [], { ttl: 120_000 });
+  const curves = useResource<TrainingCurvesResp>(models.length ? TRAINING_CURVES_URL : null, [], { ttl: 120_000 });
   const w = useMemo(() => wallPer1k(curves.data?.members ?? [], models), [curves.data, models]);
   if (!models.length) return null;
+  const missing = models.filter((name) => !w.models.some((m) => m.name === name && m.points.length));
+  const unread = missing.length && curves.data?.remote_error
+    ? <Callout tone="warn">{`No training log of ${modelsText(missing)} on this laptop, and the one on FASRC could not be read: ${curves.data.remote_error}`}</Callout>
+    : null;
   const series = w.models.map((m, i) => ({
     x: m.points.map((p) => p[0]), y: m.points.map((p) => p[1]), color: categorical(i), name: m.name.replace("member_", "#"),
   }));
@@ -66,7 +70,7 @@ function WallTime({ row }: { row: HistoryRow }) {
       <h3 className="runs-section-title">Wall time per 1000 steps</h3>
       {curves.loading && !curves.data ? <Skeleton height={160} />
         : curves.error && !curves.data ? <Callout tone="bad">{curves.error.message}</Callout>
-        : !series.some((s) => s.x.length) ? <p className="runs-note">No training log of {modelsText(models)} on this laptop yet (pull the models first).</p>
+        : !series.some((s) => s.x.length) ? unread ?? <p className="runs-note">No training log of {modelsText(models)} on this laptop yet (pull the models first).</p>
         : (
           <>
             <Plot xDomain={[0, Math.max(1, ...series.flatMap((s) => s.x))]} yDomain={[0, Math.max(1, ...series.flatMap((s) => s.y)) * 1.1]}
@@ -76,6 +80,7 @@ function WallTime({ row }: { row: HistoryRow }) {
               Median {formatNumber(w.median, { sig: 3 })} s per 1000 steps over {modelsText(w.models.map((m) => m.name))};
               each model's whole training log on this laptop.
             </Caption>
+            {unread}
           </>
         )}
     </section>
