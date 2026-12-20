@@ -57,6 +57,9 @@ What behaves differently for code that already used the package:
 - **A PSF that cannot be normalized is an error.** `PSF.from_fits`, `PSFSet.from_fits`, `PSF.with_unit_sum` and
   PSFs given to a forward model refuse pixels that are not finite and a sum that is not positive.
 - `Image`, `PSF` and `PSFSet` compare by identity.
+- `Model.train` refuses a keyword that it does not have and names a similar one.
+- **A damaged `origin.json` or `ensemble_registry.json` is an error.** A network used to open with default knees, and
+  the next change of the registry used to replace the file.
 - `EuclidCatalog.fetch` raises `ArchiveError` when the archive fails, and `ValueError` when the bands do not
   share one grid.
 - `scripts/train_ensemble.py` checks all settings before it makes folders. A diverged network is reported, the
@@ -184,6 +187,7 @@ What behaves differently for code that already used the package:
 - `scripts/run_pipeline.py` without a galaxy prior crashed.
 - A network trained with `Model.train` alone lost its knees when loaded again; so did the milestones of a run.
 - A diverged run was reported as finished.
+- A first run that ended without a checkpoint left an `origin.json` that the next run in the folder kept.
 - A damaged checkpoint gave an obscure TensorFlow error; it now names the folder.
 - Cutouts were checked against the reference pixel of the header, not their center.
 - Running a catalog evaluation a second time cropped the images of the first run.
