@@ -1,10 +1,10 @@
-/* Synthetic › Noise: how a scene gets its noise, and whether the realised
+/* Synthetic › Noise: how a scene gets its noise, and whether the realized
    noise matches real Euclid LR. Read-only (GET /api/noise, the committed Q1
-   MER level table; GET /api/population-comparison for the realised noise).
+   MER level table; GET /api/population-comparison for the realized noise).
 
    Top to bottom: the three sentences of how a scene gets its noise; the sky
    noise level per band (the field legend on top, "294 Q1 positions in
-   EDF-N/S/F", each panel's median · p5–p95); the realised background σ,
+   EDF-N/S/F", each panel's median · p5–p95); the realized background σ,
    synthetic vs real per band (the tab's summary line, a small comparison
    table and the per-field background-vs-robust-noise figure; a stale field
    statistics cache keeps its last result behind a badge, measured on Fields);
@@ -142,7 +142,7 @@ function Histograms({ payload, fields, jitter }: { payload: NoisePayload; fields
   );
 }
 
-/* ── realised noise: synthetic vs real LR ─────────────────────────────── */
+/* ── realized noise: synthetic vs real LR ─────────────────────────────── */
 
 function RealisedNoise() {
   const pixels = usePixels(false);

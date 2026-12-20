@@ -1,4 +1,4 @@
-/* Sky › Compare (console regrouping): which model is safest on real bright
+/* Sky › Compare: which model is safest on real bright
  * objects? Models on real tiles, no truth: holes, enclosed flux and total
  * flux against the LR, with JWST where a tile has it. The only producer of
  * the real-holes numbers that Models › Universal and Home read.

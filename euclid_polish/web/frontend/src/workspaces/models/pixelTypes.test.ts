@@ -1,4 +1,4 @@
-/* The pixel types' pure model: the listing normalised, a figure's file per
+/* The pixel types' pure model: the listing normalized, a figure's file per
  * field set × band × grouping, the labels, the models a comparison can take
  * and whether two of them pair their pixels, and an analysis' band facts. */
 import { describe, expect, it } from "vitest";

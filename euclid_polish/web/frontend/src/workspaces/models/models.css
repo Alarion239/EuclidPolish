@@ -1,5 +1,5 @@
 /* Models workspace (workspaces/models). Scoped under .ws--models (and the
-   inspector's .mdl-insp). Every colour is a token; layouts collapse by the
+   inspector's .mdl-insp). Every color is a token; layouts collapse by the
    page's own width (container queries), so the ~720 px pane never scrolls
    sideways. Tab control bars are the kit's Toolbar (they scroll with the
    page: nothing pins over the images). */

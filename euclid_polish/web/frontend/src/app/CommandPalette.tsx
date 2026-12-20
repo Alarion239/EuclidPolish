@@ -1,4 +1,4 @@
-/* ⌘K command palette (spec §4, cmdk): search over
+/* ⌘K command palette: search over
  *   - suggestions from the typed text (RA/Dec, model N, NEXUS tile N, FITS
  *     path — `paletteSuggestions`), first;
  *   - the current page's actions (`usePageActions`);

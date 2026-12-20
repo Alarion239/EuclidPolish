@@ -10,7 +10,7 @@ import { useResolvedTheme } from "../../../state/prefs";
 import { Caption } from "../../../ui";
 import { TARGET_SETS, fluxStrip, stripCoverage, type TargetRow, type TargetSetId } from "./model";
 
-/** A set keeps its colour whichever sets are shown (its place in the chips). */
+/** A set keeps its color whichever sets are shown (its place in the chips). */
 const setColor = (set: TargetSetId) => categorical(Math.max(0, TARGET_SETS.findIndex((s) => s.id === set)));
 
 const ROW_PX = 46;

@@ -2,8 +2,8 @@ import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
 // Unit tests (vitest + happy-dom + testing-library). Tests live next to the
-// module they cover (`src/**/*.test.ts[x]`); `test/` holds suites ported from
-// the old node:test runner. See src/FOUNDATION.md → "2. Tooling" ("How to
+// module they cover (`src/**/*.test.ts[x]`); `test/` holds the suites about
+// several modules. See src/FOUNDATION.md → "2. Tooling" ("How to
 // write tests").
 export default defineConfig({
   plugins: [react()],

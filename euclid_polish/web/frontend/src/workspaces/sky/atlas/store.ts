@@ -4,7 +4,7 @@
  * the engine reports it), the cursor + pixel readout, the hovered feature,
  * the region-selection mode, narrow-layout panel state. (The pixel overlays
  * and blink are URL state: pixelOverlays.ts, `img` / `blink`.)
- * `useSkyDisplay` — the Display panel's "Sky" section (per-background colour
+ * `useSkyDisplay` — the Display panel's "Sky" section (per-background color
  * settings, grid, marker scale, overlay stretch); persisted per viewer
  * ("ep-sky-display", try/catch storage), sanitised on load. */
 import { create } from "zustand";
@@ -48,7 +48,7 @@ export const useAtlas = create<AtlasState>()((set) => ({
 
 /* ── the Display panel's Sky section ─────────────────────────────────── */
 
-/** `follow`: take the colour from the Display panel (overlayColor.ts); off →
+/** `follow`: take the color from the Display panel (overlayColor.ts); off →
  *  the own colormap / stretch / cuts below. */
 export type OverlayStretch = { follow: boolean; colormap: string; stretch: string; minCut: number | null; maxCut: number | null };
 
@@ -56,9 +56,9 @@ export type SkyDisplay = {
   byBase: Record<string, BaseColor>;
   grid: boolean;
   gridOpacity: number;
-  /** Marker size multiplier (catalogue points, centroid markers). */
+  /** Marker size multiplier (catalog points, centroid markers). */
   markerScale: number;
-  /** Colour of the FITS pixel overlays (LR / SR / JWST). */
+  /** Color of the FITS pixel overlays (LR / SR / JWST). */
   overlay: OverlayStretch;
 };
 

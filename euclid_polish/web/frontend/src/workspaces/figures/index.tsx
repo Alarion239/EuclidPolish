@@ -1,9 +1,8 @@
-/* Figures workspace, `/figures/<tab>` (console regrouping): which figures you
+/* Figures workspace, `/figures/<tab>`: which figures you
    have for the paper and the poster, whether they are made from the current
    model, and how to export them. Plates (the calibration plates, NEXUS
    comparison plates and the synthetic poster scene) and Sheet (the
-   publication contact sheet built from the crops saved in any viewer; it
-   absorbs the old Grid and Results pages) and Studies (saved
+   publication contact sheet built from the crops saved in any viewer) and Studies (saved
    comparisons: charts, exports, attached fields). Loading the workspace registers
    the `figure:<result id>` inspector kind. */
 import { Workspace, defineTabs } from "../../app/workspace";

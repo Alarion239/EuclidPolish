@@ -1,12 +1,9 @@
-/* Guard (spec 2026-09-27, "Statistics: readable, informative, nothing
- * useless"): no page presents statistics as cards. The Stat, StatStrip and
- * Kpi tiles and their styles are gone; pages state numbers with SummaryLine,
+/* Guard: no page presents statistics as cards. Pages state numbers with SummaryLine,
  * FactsList, Caption, Details (ui/facts.tsx) or a table.
  *
  * Test files are not scanned: they are not pages, and several assert that a
- * page renders none of the old tile classes (`querySelector(".ui-kpi")` must
- * stay null), which names the class without using it. A test that rendered a
- * tile would not compile, since the components no longer exist. */
+ * page renders none of the tile classes (`querySelector(".ui-kpi")` must
+ * stay null), which names the class without using it. */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";

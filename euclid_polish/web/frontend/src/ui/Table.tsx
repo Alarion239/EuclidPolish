@@ -1,5 +1,5 @@
-/* Compat: the simple non-virtualised Table of the pre-rework pages. New code
-   uses DataTable (sorting, filtering, selection, virtualisation, CSV).
+/* The simple non-virtualized Table for small static tables; DataTable has
+   sorting, filtering, selection, virtualization and CSV.
    Clickable rows are keyboard-reachable (Tab, Enter/Space). */
 import type { ReactNode } from "react";
 import { Empty } from "./display";

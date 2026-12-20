@@ -78,7 +78,7 @@ export function formatCount(v: Maybe, fallback = DASH): string {
   return isFiniteNumber(v) ? nf({ maximumFractionDigits: 0 }).format(Math.round(v)) : fallback;
 }
 
-/** An expected or modelled count at ≈3 significant figures ("≈403k",
+/** An expected or modeled count at ≈3 significant figures ("≈403k",
  *  "≈16.6M", "≈1,200", "≈5.08"). Measured counts use formatCount instead.
  *  Rounds before choosing the suffix, so 999,950 reads "≈1M", not "≈1,000k". */
 export function formatApprox(v: Maybe, { sign = true }: { sign?: boolean } = {}): string {

@@ -316,7 +316,7 @@ describe("Sheet tab · rows and the live preview", () => {
     const legend = await screen.findByRole("list", { name: "Colours in the sheet" });
     expect(within(legend).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["one band: grey", "VIS + H_E: VIS azure, H_E amber"]);
     expect([...legend.querySelectorAll("i")].map((i) => i.getAttribute("data-tone"))).toEqual(["grey", "vis", "h"]);
-    // the rows carry the same colour as their marker
+    // the rows carry the same color as their marker
     expect(document.querySelectorAll('.fig-row[data-tone="grey"]').length).toBe(1);
     expect(document.querySelectorAll('.fig-row[data-tone="vis-h"]').length).toBe(1);
   });

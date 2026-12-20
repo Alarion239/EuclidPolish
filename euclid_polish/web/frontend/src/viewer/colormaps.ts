@@ -2,7 +2,7 @@
  * viridis, magma, inferno and cividis are matplotlib 3.11's maps and `rdbu`
  * is matplotlib's RdBu_r (negative = blue, zero = white, positive = red — the
  * residual convention), sampled at 33 evenly spaced stops and linearly
- * interpolated; gray is exact. Theme-independent by design (science colour). */
+ * interpolated; gray is exact. Theme-independent by design (science color). */
 import type { Colormap } from "../state/display";
 
 const STOPS: Record<Exclude<Colormap, "gray">, string> = {
@@ -59,8 +59,7 @@ export function colormapGradient(name: Colormap, stops = 9): string {
   return `linear-gradient(90deg, ${parts.join(", ")})`;
 }
 
-/** "#rgb" / "#rrggbb" → [r, g, b]; anything else → magenta (the v1 C7 NaN
- *  default). The NaN colour of the display settings never takes the magenta
+/** "#rgb" / "#rrggbb" → [r, g, b]; anything else → magenta. The NaN color of the display settings never takes the magenta
  *  path: sanitizeDisplay keeps it a #rrggbb hex (default #404040). */
 export function parseCssColor(css: string): [number, number, number] {
   const s = String(css || "").trim();

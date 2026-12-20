@@ -340,20 +340,20 @@ describe("per-frame statistics (Files)", () => {
       { key: "h1", label: "LR VIS", hdu: 1, plane: 0 },
       { key: "h2", label: "LR Y", hdu: 2, plane: 0 },
     ]);
-    // a colour group: VIS, Y, J and H each get a row (the band chip is the histogram's only)
+    // a color group: VIS, Y, J and H each get a row (the band chip is the histogram's only)
     expect(frameTargets(s, hduByKey(s, "b:LR_")!, ["b:LR_"], { stacked: true, plane: 0 })).toEqual([
       { key: "b:LR_#0", label: "LR colour · VIS", hdu: 1, plane: 0 },
       { key: "b:LR_#1", label: "LR colour · Y", hdu: 2, plane: 0 },
       { key: "b:LR_#2", label: "LR colour · J", hdu: 3, plane: 0 },
       { key: "b:LR_#3", label: "LR colour · H", hdu: 4, plane: 0 },
     ]);
-    // a band cube drawn in colour: a row per plane; one plane at a time: the plane shown
+    // a band cube drawn in color: a row per plane; one plane at a time: the plane shown
     const csel = hduByKey(s, "0")!;
     expect(frameTargets(s, csel, ["h0"], { stacked: true, plane: 0 }).map((f) => [f.label, f.plane])).toEqual([
       ["PRIMARY · VIS", 0], ["PRIMARY · Y", 1], ["PRIMARY · J", 2], ["PRIMARY · H", 3]]);
     expect(frameTargets(s, csel, ["h0"], { stacked: false, plane: 3 })).toEqual([
       { key: "h0", label: "PRIMARY · H", hdu: 0, plane: 3 }]);
-    // a compared cube that is not the selected HDU is drawn in colour too
+    // a compared cube that is not the selected HDU is drawn in color too
     expect(frameTargets(s, sel, ["h1", "h0"], { stacked: false, plane: 0 }).map((f) => f.key)).toEqual(
       ["h1", "h0#0", "h0#1", "h0#2", "h0#3"]);
     // an unknown tier key is skipped, duplicates collapse

@@ -1,7 +1,7 @@
-/* Synthetic workspace, the pages that were Data (Records; PSF: catalogue,
+/* Synthetic workspace, the pages that were Data (Records; PSF: catalog,
    cutouts, ePSFs; Galaxies › TNG templates) + their inspector cards. Scoped
-   by .dt-* classes; every colour is a token (the few fixed
-   image-surround / marker-key colours are declared once on .dt-page and
+   by .dt-* classes; every color is a token (the few fixed
+   image-surround / marker-key colors are declared once on .dt-page and
    mirror the viewer's light table, src/viewer/viewer.css); layouts collapse by
    their container's width (the user's pane is often ~720 px wide).
 
@@ -13,7 +13,7 @@
 .dt-page {
   container: dt-page / inline-size; display: flex; flex-direction: column; gap: var(--s3); min-width: 0;
   /* the viewer's light table (viewer.css --cv-table / --cv-ink) for image
-     surfaces outside it (gallery thumbnails), and the truth-marker colours
+     surfaces outside it (gallery thumbnails), and the truth-marker colors
      (viewer.css --cv-mk-*) for the keys that explain them */
   --dt-table: #161719;
   --dt-table-ink: #050506;
@@ -77,7 +77,7 @@
 
 /* ── records: the image's caption row (record + truth-source overlay; the
    circles are the viewer's markers, src/viewer/markers.ts, and these keys
-   match their colours) ── */
+   match their colors) ── */
 .dt-figure { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
 .dt-caption {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2);

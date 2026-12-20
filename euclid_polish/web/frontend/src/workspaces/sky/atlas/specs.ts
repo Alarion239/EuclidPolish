@@ -1,5 +1,5 @@
-/* What to draw (pure): catalogue × URL layer settings × loaded data × view →
- * one RenderSpec per layer (visibility, opacity, colour scale, LOD). */
+/* What to draw (pure): catalog × URL layer settings × loaded data × view →
+ * one RenderSpec per layer (visibility, opacity, color scale, LOD). */
 import { lodFor } from "../../../sky/lod";
 import { scaleFor, type ColorScale, type SkyPalette } from "./colorScale";
 import type { LayerData } from "./layerData";
@@ -11,8 +11,8 @@ const DEFAULT_OPACITY: Record<LayerInfo["kind"], number> = { points: 0.9, polygo
 
 /** Below this field of view (deg) a coverage layer — the Q1 / JWST MOCs, the
  *  Q1 deep-field circles and MER tiles — is drawn as an outline only: zoomed
- *  into the covered sky, a filled one tinted the Euclid colour imagery (the
- *  NEXUS preset at 27′ sits inside EDF-N's circle and the Q1 MOC), and colour
+ *  into the covered sky, a filled one tinted the Euclid color imagery (the
+ *  NEXUS preset at 27′ sits inside EDF-N's circle and the Q1 MOC), and color
  *  judgement needs a neutral surround. */
 export const MOC_FILL_MIN_FOV = 2;
 

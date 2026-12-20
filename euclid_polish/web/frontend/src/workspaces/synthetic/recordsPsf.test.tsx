@@ -1,4 +1,4 @@
-/* Synthetic › Records, PSF (catalogue → cutouts → ePSF) and the Galaxies
+/* Synthetic › Records, PSF (catalog → cutouts → ePSF) and the Galaxies
  * TNG templates, plus the star / truth / psf / tng inspector cards, against
  * a mocked backend (routes/{views,cutouts,psfs,tng}.py). The image viewer is
  * mocked: it reports an object through onState, records goTo / goToId and

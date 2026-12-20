@@ -1,5 +1,5 @@
 /* The remote sky imagery the atlas can show (verified 2026-09-25, all with
- * CORS; see the rework spec §7.1): background HiPS (one at a time), overlay
+ * CORS): background HiPS (one at a time), overlay
  * HiPS (any number, with opacity), coverage MOCs and the quick-jump targets.
  * Pure data. HiPS are given by service URL, never by ID (IDs need a
  * MocServer round trip, and the ESASky Euclid HiPS is not registered there). */
@@ -21,7 +21,7 @@ export type BaseSurvey = {
   /** HiPS service URL; null = no imagery (black background, works offline). */
   url: string | null;
   format?: HipsFormat;
-  /** Initial colour settings (FITS tiles: from the HiPS `hips_pixel_cut`). */
+  /** Initial color settings (FITS tiles: from the HiPS `hips_pixel_cut`). */
   color?: HipsColor;
   credit?: string;
 };

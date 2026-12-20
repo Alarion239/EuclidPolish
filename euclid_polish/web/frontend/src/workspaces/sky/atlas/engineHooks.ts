@@ -28,7 +28,7 @@ export function rendererFor(engine: SkyEngine): LayerRenderer {
 
 export const ATLAS_PATH = "/sky/atlas";
 
-/** Centre the atlas on a position (navigates there from any page; one
+/** Center the atlas on a position (navigates there from any page; one
  *  history entry, so Back returns to the previous view). */
 export function useFlyTo(): (v: { ra: number; dec: number; fov?: number }) => void {
   const show = useShowOnSky();
@@ -41,7 +41,7 @@ const viewPatch = (v: View) => ({
   ra: fmtCoord(v.ra), dec: fmtCoord(v.dec), ...(v.fov != null ? { fov: fmtFovParam(v.fov) } : {}), goto: null,
 });
 
-/** Add pixel overlays to the atlas's `img` param and/or centre it, from any
+/** Add pixel overlays to the atlas's `img` param and/or center it, from any
  *  page (on the atlas the other params are kept). Moving the view pushes a
  *  history entry; adding overlays alone edits the current one. */
 export function useShowOnSky(): (o: { view?: View; overlays?: readonly PixelOverlaySetting[] }) => void {

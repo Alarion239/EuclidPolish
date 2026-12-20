@@ -1,7 +1,7 @@
 /* LogView: a log/terminal output panel with search (highlight, match count,
    next/previous, only-matching filter), follow (sticks to the end while you
    are at the end; scrolling up pauses it), wrap toggle, copy and download.
-   LogTail is the compat, toolbar-less variant with the same follow logic. */
+   LogTail is the toolbar-less variant with the same follow logic. */
 import {
   useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode,
   type RefObject,
@@ -56,7 +56,7 @@ function useFollow(el: RefObject<HTMLElement | null>, text: string, follow: bool
   return { onScroll, paused, jumpToEnd };
 }
 
-/** Compat: plain scrolling log tail (no toolbar), following the end. */
+/** Plain scrolling log tail (no toolbar), following the end. */
 export function LogTail({ text, style, className }: { text: string; style?: CSSProperties; className?: string }) {
   const ref = useRef<HTMLPreElement>(null);
   const { onScroll } = useFollow(ref, text, true);

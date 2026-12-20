@@ -1,11 +1,11 @@
 /* Draws the atlas layers into Aladin (imperative; the pure decisions —
- * colours, LOD, what is visible — are made by the caller).
+ * colors, LOD, what is visible — are made by the caller).
  *
  * One entry per layer: a coverage MOC (`A.MOCFromURL`, live opacity/colour
- * setters), a graphic overlay of polygons / circles (zoomed in), a catalogue
+ * setters), a graphic overlay of polygons / circles (zoomed in), a catalog
  * of centroid markers (zoomed out, or point layers), and for JWST rows their
  * observation footprints. An entry is rebuilt only when its signature (data
- * version, colour scale, opacity, LOD, marker size) changes; hidden layers
+ * version, color scale, opacity, LOD, marker size) changes; hidden layers
  * keep their primitives for an instant re-show. Every drawn object maps back
  * to its feature (WeakMap), so Aladin's click/hover callbacks resolve to
  * inspector targets. */
@@ -27,7 +27,7 @@ export type RenderSpec = {
   markerScale: number;
   /** Coverage layers (MOCs, the Q1 fields and tiles): fill the area (zoomed
    *  out, or a fill the user set), else only its outline, so the imagery inside
-   *  the covered sky keeps a neutral colour (specs.ts `coverageFill`). */
+   *  the covered sky keeps a neutral color. */
   fill?: boolean;
 };
 
@@ -96,7 +96,7 @@ export class LayerRenderer {
     this.repaint();
   }
 
-  /** The feature behind an Aladin object (a shape or a catalogue source). */
+  /** The feature behind an Aladin object (a shape or a catalog source). */
   featureOf(obj: unknown): SkyFeature | null {
     if (!obj || typeof obj !== "object") return null;
     const hit = this.byObject.get(obj as object);
@@ -119,7 +119,7 @@ export class LayerRenderer {
     this.repaint();
   }
 
-  /** Emphasise one feature (the inspected tile / source); null clears it. */
+  /** Emphasize one feature (the inspected tile / source); null clears it. */
   setFocus(f: SkyFeature | null): void {
     const { A, al } = this.engine;
     if (this.focus) { al.removeOverlay(this.focus); this.focus = null; }

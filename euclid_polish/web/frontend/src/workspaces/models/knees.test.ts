@@ -1,12 +1,12 @@
-/* The pure shaping behind Models › Knees (knee attribution): normalising the
+/* The pure shaping behind Models › Knees (knee attribution): normalizing the
  * payloads (a partial record never breaks; the version-2 fields read null in
- * an older record), the brightness curves (geometric bin centres, empty bins
+ * an older record), the brightness curves (geometric bin centers, empty bins
  * skipped), the class bars in the spec's order, the gradient-vs-ablation
  * agreement, the cross-band matrix, the local (3×3) split in every gradient
  * view (the receptive field's for an older record), the input band (one
  * input's own knee split, all under the ablation split or for an older
  * record), the per-electron warning and the noise σ line, the explorer's dots and their
- * dominant knee, one colour per knee value, the run form (default pick,
+ * dominant knee, one color per knee value, the run form (default pick,
  * validation, the POSTed fields, the confirm's estimate) and the field image
  * URL (the backend's slug rule). */
 import { describe, expect, it } from "vitest";
@@ -184,7 +184,7 @@ describe("the aggregates", () => {
   it("measures the agreement of the two splits and the dominant knee", () => {
     expect(agreement([0.5, 0.5], [0.5, 0.5])).toBe(1);
     expect(agreement([1, 0], [0, 1])).toBe(0);
-    expect(agreement([0.6, 0.4], [0.3, 0.2])).toBeCloseTo(1, 12); // renormalised
+    expect(agreement([0.6, 0.4], [0.3, 0.2])).toBeCloseTo(1, 12); // renormalized
     expect(agreement([0, 0], [1, 0])).toBeNull();
     expect(dominantKnee([0.1, 0.7, 0.2])).toBe(1);
     expect(dominantKnee([])).toBe(-1);

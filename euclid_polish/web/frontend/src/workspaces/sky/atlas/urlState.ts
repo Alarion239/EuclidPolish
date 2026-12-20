@@ -4,7 +4,7 @@
  *             &ov=jwst-nircam:0.6&layers=moc-q1,nexus-tiles:0.5,stars::by.mag
  *             &sel=c:268.46,65.2,0.1&inspect=tile:nexus/f200w-0012
  *
- * `layers` entries are `id[:opacity[:colour]]` (colour = a sky token such as
+ * `layers` entries are `id[:opacity[:colour]]` (color = a sky token such as
  * `cat-3` / `good`, or `by.<prop>`); "-" means every layer off (absent means
  * the defaults). `ov` entries are `id[:opacity]`. `sel` is a region:
  * `c:ra,dec,r` or `p:ra,dec;ra,dec;…` (degrees). `goto` (palette) is a name or
@@ -168,7 +168,7 @@ export function patchSearch(search: string, patch: Readonly<Record<string, strin
   return out.length ? `?${out.join("&")}` : "";
 }
 
-/** The view that frames a feature: centred on it, the field of view a few
+/** The view that frames a feature: centered on it, the field of view a few
  *  times its size (a NEXUS tile, 25.6″ → ~2.6′), at least 1.2′ and at most
  *  30°. A deep link that names only the inspected feature (`?inspect=` with no
  *  `ra`/`dec`) opens here instead of on the whole sky. */

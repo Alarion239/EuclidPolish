@@ -84,12 +84,7 @@ function useLiveItems() {
   return { feed, fasrc, slurmAnswered, squeue, all };
 }
 
-/** The live list and the selected job's monitor (also the fasrc.tsx
- *  `CurrentSubmission` panel). */
-export function LiveJobs({ scope = "all" }: { scope?: Scope }) {
-  return <LiveList live={useLiveItems()} scope={scope} />;
-}
-
+/** The live list and the selected job's monitor. */
 function LiveList({ live, scope }: { live: Live; scope: Scope }) {
   const { feed, fasrc, slurmAnswered, squeue, all } = live;
   const [job, setJob] = useUrlState("job", "");

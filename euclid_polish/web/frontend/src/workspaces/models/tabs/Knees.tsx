@@ -1,6 +1,5 @@
 /* Models › Knees (`/models/knees`): knee attribution — which asinh knees a
-   multi-knee model relies on, for which pixels (spec
-   docs/superpowers/specs/2026-10-15-knee-attribution-design.md). Two views
+   multi-knee model relies on, for which pixels. Two views
    (?view=): the attribution below, and the pixel types (`pixel-types`:
    ../attribution/PixelTypes — which kinds of pixel a model reads through
    which knee, and two models compared on the same pixels). From the top:

@@ -9,7 +9,7 @@
  * theme/tokens.css keys on. Components that must recompute on a theme flip
  * (canvas figures reading tokens) use `useResolvedTheme()`.
  *
- * The pre-rework key "ep-theme" ("light" | "dark") is migrated on first load.
+ * Without saved prefs, the theme of the key "ep-theme" ("light" | "dark") holds.
  */
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
@@ -56,7 +56,7 @@ export const DEFAULT_PREFS: Readonly<Prefs> = Object.freeze({
 });
 
 export const PREFS_STORAGE_KEY = "ep-prefs";
-/** Pre-rework theme key ("light" | "dark"), read once for migration. */
+/** An earlier theme key ("light" | "dark"), read once for migration. */
 export const LEGACY_THEME_KEY = "ep-theme";
 
 const oneOf = <T extends string>(v: unknown, options: readonly T[], fallback: T): T =>
@@ -92,7 +92,7 @@ export function initialPrefs(): Prefs {
   return { ...DEFAULT_PREFS, theme: legacy === "dark" || legacy === "light" ? legacy : DEFAULT_PREFS.theme };
 }
 
-/* ── system colour scheme ────────────────────────────────────────────────── */
+/* ── system color scheme ────────────────────────────────────────────────── */
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
@@ -105,7 +105,7 @@ function darkQuery(): MediaQueryList | null {
   }
 }
 
-/** The OS colour scheme ("light" when unknown). */
+/** The OS color scheme ("light" when unknown). */
 export function systemTheme(): ResolvedTheme {
   return darkQuery()?.matches ? "dark" : "light";
 }
@@ -115,7 +115,7 @@ export function resolveTheme(pref: ThemePref): ResolvedTheme {
   return pref === "system" ? systemTheme() : pref;
 }
 
-/** Subscribe to OS colour-scheme changes; returns the unsubscribe. */
+/** Subscribe to OS color-scheme changes; returns the unsubscribe. */
 function onSystemThemeChange(fn: () => void): () => void {
   const mql = darkQuery();
   if (!mql) return () => {};

@@ -46,7 +46,7 @@ export function xDomainOf(parameter: Parameter, xs: number[]): [number, number] 
 
 const markerEvery = (n: number) => Math.max(1, Math.ceil(n / 18));
 
-/** The three-source marginal (colours): Euclid rings, generated dots, fit line. */
+/** The three-source marginal (colors): Euclid rings, generated dots, fit line. */
 export function densitySeries(parameter: Parameter): Series[] {
   const axis = xAxisOf(parameter);
   return MARGINAL_ORDER.flatMap((key) => {
@@ -199,7 +199,7 @@ export function colorVarianceSeries(colors: Colors): Series[] {
 
 /* ─── joint magnitude × radius maps ─────────────────────────────────────── */
 
-/** Q1 gray, generated blue dashed, model red solid; each contour labelled by
+/** Q1 gray, generated blue dashed, model red solid; each contour labeled by
  *  its enclosed mass; radius on a log axis in arcsec. */
 export function jointMapSeries(data: JointMaps): Series[] {
   const q1 = data.maps.find((m) => m.key === "q1");

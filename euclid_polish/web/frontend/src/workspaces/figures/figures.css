@@ -1,5 +1,5 @@
 /* Figures workspace (plates · sheet + the figure inspector card).
-   Scoped by .fig-* classes; every colour is a token; layouts collapse by the
+   Scoped by .fig-* classes; every color is a token; layouts collapse by the
    page container's width (the user's pane is often ~720 px). */
 
 .fig-page { container: fig-page / inline-size; display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
@@ -64,7 +64,7 @@
 
 /* the full-size view: the whole window (a thin inset) on the viewer's
    neutral dark light table in BOTH themes (the same fixed surround and
-   scoped dark palette as .cv-table in viewer/viewer.css: colour judgement
+   scoped dark palette as .cv-table in viewer/viewer.css: color judgement
    needs an untinted surround; every pairing AA). One header row, then the
    stage takes the rest. The inset / head / panel-row sizes come from
    model.ts LIGHTBOX (set inline), so the "never smaller than the preview"
@@ -107,7 +107,7 @@
 .fig-lightbox__stage[data-scale="fit"] { overflow: hidden; }
 .fig-lightbox__stage[data-scale="fit"] .fig-image { position: absolute; inset: 6px; }
 .fig-lightbox__stage[data-scale="fit"] .fig-image img:not(.is-loading) { width: 100%; height: 100%; max-width: none; object-fit: contain; }
-/* Fit width / Actual size: in the page flow, centred while smaller than the stage, scrolling when larger */
+/* Fit width / Actual size: in the page flow, centered while smaller than the stage, scrolling when larger */
 .fig-lightbox__stage:not([data-scale="fit"]) { display: flex; }
 .fig-lightbox__stage:not([data-scale="fit"]) .fig-image { flex: none; margin: auto; padding: 6px; }
 .fig-lightbox__stage[data-scale="width"] .fig-image { width: 100%; box-sizing: border-box; }
@@ -205,8 +205,8 @@
   align-items: center; gap: 2px var(--s2); padding: var(--s1) var(--s2); border-radius: var(--r-md);
   border: 1px solid var(--border); border-inline-start: 3px solid var(--tone); background: var(--bg-0);
 }
-/* a row's marker is the colour the sheet draws it in (model.ts modeTone):
-   one band grey; the VIS + H_E composite VIS azure over H_E amber */
+/* a row's marker is the color the sheet draws it in (model.ts modeTone):
+   one band gray; the VIS + H_E composite VIS azure over H_E amber */
 .fig-row[data-tone="grey"] { --tone: var(--text-faint); }
 .fig-row[data-tone="vis-h"] { --tone: var(--amber); border-image: linear-gradient(var(--band-vis), var(--amber)) 0 0 0 1; border-inline-start-width: 3px; }
 .fig-row[data-missing] { background: var(--warn-soft); }
@@ -215,7 +215,7 @@
 .fig-row__fields { grid-area: fields; display: flex; flex-wrap: wrap; gap: var(--s1); min-width: 0; }
 .fig-row__fields .ui-select { flex: 1 1 110px; min-width: 0; }
 .fig-row__actions { grid-area: actions; display: inline-flex; gap: 0; }
-/* the preview's legend: the colours the sheet itself uses */
+/* the preview's legend: the colors the sheet itself uses */
 .fig-legend {
   list-style: none; margin: 0; padding: 0;
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); font-size: var(--fs-xs); color: var(--text-dim);

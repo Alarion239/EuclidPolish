@@ -104,7 +104,7 @@ describe("Sky atlas", () => {
     await waitFor(() => expect(fake.overlays.some((o) => o.items.length === 2)).toBe(true));
     expect(calls.some((u) => u.includes("/api/sky/layer/nexus-tiles"))).toBe(true);
     expect(calls.some((u) => u.includes("/api/sky/layer/lens-candidates"))).toBe(false);
-    // The background HiPS (Euclid Q1 colour) is the first stack entry.
+    // The background HiPS (Euclid Q1 color) is the first stack entry.
     expect(fake.layers.get(fake.stack[0])?.url).toMatch(/CDS_P_Euclid_Q1_color$/);
     expect(await screen.findByText("NEXUS × Euclid tiles")).toBeTruthy();
   });
@@ -267,7 +267,7 @@ describe("Sky atlas", () => {
   it("reads the pixel value only on a FITS background (an RGB survey has none)", async () => {
     const { unmount } = show("/sky/atlas?ra=268.38&dec=65.1&fov=0.2&layers=-");
     await screen.findByText("FoV");
-    expect(screen.queryByText("Pixel")).toBeNull();                    // Euclid colour: PNG tiles
+    expect(screen.queryByText("Pixel")).toBeNull();                    // Euclid color: PNG tiles
     unmount();
     show("/sky/atlas?ra=268.38&dec=65.1&fov=0.2&layers=-&base=q1-vis");
     expect(await screen.findByText("Pixel")).toBeTruthy();

@@ -9,16 +9,16 @@
  *                         multiple of native pixels, in device pixels, that
  *                         fits its cell (`snappedDrawSide`, one side for
  *                         every frame of the grid so blink / swipe / side by
- *                         side line up) and centred on whole device pixels —
+ *                         side line up) and centered on whole device pixels —
  *                         when that keeps at least SNAP_MIN_FILL (80 %) of
  *                         the cell; a snap that would shrink the image more
  *                         (a 1.97× fit snaps to 1×: half the side) keeps the
  *                         full cell, drawn sharp-bilinear below. "Pixel-exact
  *                         fit" (the layout menu) always snaps.
- *   scale ≈ integer ≥ 1   nearest neighbour (every pixel k × k device px)
+ *   scale ≈ integer ≥ 1   nearest neighbor (every pixel k × k device px)
  *   scale > 1 otherwise   (a user zoom, a tier whose grid is not an integer
  *                         multiple of the finest) "sharp bilinear": nearest
- *                         neighbour to the next integer multiple k = ⌈scale⌉
+ *                         neighbor to the next integer multiple k = ⌈scale⌉
  *                         in a scratch canvas, then bilinear down to the
  *                         frame (square pixels of equal size, ≤ 1 device px
  *                         of blend at their edges)

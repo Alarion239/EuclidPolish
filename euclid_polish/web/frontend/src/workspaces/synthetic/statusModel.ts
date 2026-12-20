@@ -1,7 +1,7 @@
 /* Synthetic › Status and the realism verdicts shared by the ingredient tabs
    (pure; statusModel.test.ts): each row's one verdict number with its unit,
    the generation gate as words, the records tick, the last field statistics
-   (a stale cache keeps its result, flagged) and the realised background
+   (a stale cache keeps its result, flagged) and the realized background
    noise per band. No React, no fetch. */
 import type { Tone } from "../../ui";
 import { formatCount, formatNumber, formatRelative } from "../../format";
@@ -63,7 +63,7 @@ export function lastComparison(p: PixelsPayload | null | undefined): { compariso
 
 export type BandNoise = { band: Band; synthetic: number; real: number; ratio: number };
 
-/** Realised background noise per band: the median over fields of the robust
+/** Realized background noise per band: the median over fields of the robust
  *  σ (1.4826 × MAD) of the synthetic and real LR, and their ratio. */
 export function backgroundNoise(fields: FieldComparison): BandNoise[] {
   return fields.bands.flatMap((band) => {
@@ -77,10 +77,10 @@ export function backgroundNoise(fields: FieldComparison): BandNoise[] {
 export const noiseRatiosText = (rows: readonly BandNoise[]) =>
   rows.map((r) => `${bandShort(r.band)} ${r.ratio.toFixed(2)}`).join(" · ");
 
-/** Worst |ratio − 1| of the realised noise is outside the tolerance. */
+/** Worst |ratio − 1| of the realized noise is outside the tolerance. */
 export const noiseOff = (rows: readonly BandNoise[]) => rows.some((r) => Math.abs(r.ratio - 1) > TOLERANCE.noise);
 
-/** The realised-noise verdict over every band: "1.00" when one band, else the
+/** The realized-noise verdict over every band: "1.00" when one band, else the
  *  range with the worst band named ("0.86–1.00, H worst"), warn-toned when any
  *  band is outside the tolerance; null without rows. */
 export function noiseVerdict(rows: readonly BandNoise[]): Verdict | null {

@@ -1,5 +1,5 @@
 /* The native pixel-types data helpers: the file names, the guards against a
- * non-view body, stamp decoding and colouring, quantile series and the
+ * non-view body, stamp decoding and coloring, quantile series and the
  * σ texts. */
 import { describe, expect, it } from "vitest";
 import {

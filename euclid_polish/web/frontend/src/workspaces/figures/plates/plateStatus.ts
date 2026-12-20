@@ -10,7 +10,7 @@
  *    Status rows of GET /api/realism/overview: `galaxy-model`, `star-prior`
  *    and, for the galaxy 2×2, the `galaxy-plots` cache it reads);
  *  - a NEXUS render is current when its recorded model fingerprint is the
- *    catalogue's (GET /api/models) and no tile output predates the model;
+ *    catalog's (GET /api/models) and no tile output predates the model;
  *  - the synthetic poster scene is the last pulled poster_cutout result. */
 import { formatRelative } from "../../../format";
 import type { PlateRender, PlateRun, PosterStatus } from "../api";

@@ -1,8 +1,8 @@
-/* The pure shaping of Models › Spectra: the payloads normalised (a null kept
+/* The pure shaping of Models › Spectra: the payloads normalized (a null kept
  * as a gap, what is not a number dropped, the measurements' defaults), the
  * toolbar's choices, the default pick (the best ∫PSNR, the newest without
  * the isotropy rule, then the newest; current spectra first), the URL's
- * pick (in pick order) and its cap, a colour per shown model, the notes the
+ * pick (in pick order) and its cap, a color per shown model, the notes the
  * page does not repeat, the curves by period (ascending, gaps kept) and by
  * angle, the axes' domains and ticks, where the coherence falls to ½, the
  * axis / diagonal rows and the grid verdict, the map as a heat layer with

@@ -1,5 +1,5 @@
 /* DataTable: the console's table for anything list-shaped (models, tiles,
-   runs, stars, jobs). Virtualised (TanStack Virtual) so thousands of rows
+   runs, stars, jobs). Virtualized (TanStack Virtual) so thousands of rows
    stay fast; multi-key sort, a filter mini-language, column visibility,
    checkbox selection with shift-ranges, keyboard row navigation, row →
    inspector, CSV export, sticky header, optional URL-bound sort/filter.
@@ -77,11 +77,11 @@ export type DataTableProps<T> = {
   /* export + layout */
   /** Adds a CSV button; the file is `<exportName>.csv`. */
   exportName?: string;
-  /** Scroll viewport max-height (px or CSS). "auto" = no inner scroll (disables virtualisation). */
+  /** Scroll viewport max-height (px or CSS). "auto" = no inner scroll (disables virtualization). */
   height?: number | string;
   /** Row height estimate in px (default 34, or 28 when `dense`; rows are measured). */
   rowHeight?: number;
-  /** true / false, or the row count above which rows are virtualised (default 150). */
+  /** true / false, or the row count above which rows are virtualized (default 150). */
   virtualize?: boolean | number;
   /** Extra controls at the right of the toolbar. */
   toolbar?: ReactNode;
@@ -271,8 +271,7 @@ function DataTableView<T>(p: DataTableProps<T>) {
   };
 
   /* ── activation / inspector ──
-     `inspect` writes the inspector STORE (state/inspector.ts). The shell
-     (WP-F3, app/inspector.ts) owns the `?inspect=kind:id` URL and must mirror
+     `inspect` writes the inspector STORE (state/inspector.ts). The shell owns the `?inspect=kind:id` URL and must mirror
      store → URL (and URL → store) so a row opened here is shareable. */
   const inspected = useInspector((s) => s.current);
   /** A plain click or Enter: the row becomes the anchor of the next Shift range. */
@@ -291,7 +290,7 @@ function DataTableView<T>(p: DataTableProps<T>) {
     return sameTarget(p.inspect(row), inspected);
   };
 
-  /* ── virtualisation ── */
+  /* ── virtualization ── */
   const headRef = useRef<HTMLTableSectionElement>(null);
   const rowH = rowHeight ?? (dense ? 28 : 34);
   const threshold = typeof virtualize === "number" ? virtualize : 150;

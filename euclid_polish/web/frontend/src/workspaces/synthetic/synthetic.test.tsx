@@ -1,4 +1,4 @@
-/* Synthetic workspace (console regrouping): Status, the shared training
+/* Synthetic workspace: Status, the shared training
  * header, Galaxies, Stars, Noise and Fields against a mocked backend
  * (/api/realism/overview, /api/noise, /api/galaxy-distributions,
  * /api/star-distribution, /api/population-comparison, the archive / sky
@@ -461,7 +461,7 @@ describe("galaxies", () => {
     await waitFor(() => expect(params().get("px")).toBe("log_sfr"));
     // The magnitude × radius map states its numbers in its caption.
     expect(screen.getByText(/^Q1 shading: .* objects arcmin⁻² inside the map · .* · contours enclose /)).toBeTruthy();
-    // The model draws are forward noised, so their contour widths compare with the raw Q1 colours.
+    // The model draws are forward noised, so their contour widths compare with the raw Q1 colors.
     expect(screen.getByText(/upper triangle · 6,000 model draws inside VIS 18\.00–26\.00, colours with Q1 measurement noise/)).toBeTruthy();
   });
 
@@ -592,7 +592,7 @@ describe("stars", () => {
     }
     expect(container.querySelectorAll(".rl-panel")).toHaveLength(7);
     expect(screen.getByText(/^Q1 footprint 63\.1 deg² · colours from the Q1 point sources in 3 fixed Q1 fields/)).toBeTruthy();
-    // The model's colour draws are forward noised with the Q1 flux errors.
+    // The model's color draws are forward noised with the Q1 flux errors.
     expect(screen.getByRole("button", { name: "model (VIS law · colour draws with Q1 noise)" })).toBeTruthy();
     expect(screen.getByText(/the model's colour draws and the generated stars are compared over the Q1 colour sample's VIS 17\.1–21\.3 with Q1 measurement noise \(flux errors borrowed from 3,456 Q1 stars at the same VIS\)$/)).toBeTruthy();
     expect(screen.getByText(/training toggle adds the train split to the generated stars only/)).toBeTruthy();

@@ -16,7 +16,7 @@ export const LIVE_STATES = new Set(["PENDING", "RUNNING", "REQUEUED", "RESIZING"
   "CONFIGURING"]);
 
 /** Badge tone of a SLURM / job-ledger state (RUNNING is the accent-less
- *  default; PENDING, UNKNOWN and anything unrecognised warn). */
+ *  default; PENDING, UNKNOWN and anything unrecognized warn). */
 export function jobStateTone(state: string | null | undefined): "good" | "warn" | "bad" | "info" | undefined {
   const s = String(state ?? "").trim().toUpperCase().split(" ")[0];
   if (GOOD.has(s)) return "good";
@@ -123,7 +123,7 @@ export function memoryUsage(row: HistoryRow): Usage {
   return { used, requested, pct };
 }
 
-/** GPUs used at peak / requested; `mean` utilisation; `memPct` GPU memory. */
+/** GPUs used at peak / requested; `mean` utilization; `memPct` GPU memory. */
 export function gpuUsage(row: HistoryRow): Usage & { memPct: number | null; memUsed: number | null; memTotal: number | null } {
   const requested = finiteNumber(row.req_gpus) ?? finiteNumber(row.alloc_gpus);
   const peak = finiteNumber(row.gpu_util_peak);

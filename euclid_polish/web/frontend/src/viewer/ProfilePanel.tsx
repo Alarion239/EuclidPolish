@@ -1,12 +1,12 @@
 /* Line and radial profiles across every visible tier. Shift-drag on a frame
  * draws a line; a click (with this panel open) or shift-click sets a radial
- * profile centre. The geometry lives on the tier it was drawn on and is
- * mapped onto every other tier through the sky (WCS) or by normalised
+ * profile center. The geometry lives on the tier it was drawn on and is
+ * mapped onto every other tier through the sky (WCS) or by normalized
  * position, so LR, SR and JWST sample the same sky; distances are in arcsec
  * when every tier has a pixel scale. "per arcsec²" divides by the pixel area
  * (e⁻/px → e⁻/″²), which makes 0.1″ and 0.05″ tiers directly comparable.
  * Tiers in different units (e⁻ beside a JWST MJy/sr tier) are never drawn on
- * one y-axis: each unit gets its own plot, labelled with the band(s) sampled
+ * one y-axis: each unit gets its own plot, labeled with the band(s) sampled
  * and the unit. */
 import { useMemo, useState } from "react";
 import Plot from "../charts/Plot";

@@ -1,4 +1,4 @@
-/* The Aladin Lite engine of the Sky atlas (spec §7.1, sky_tech §2).
+/* The Aladin Lite engine of the Sky atlas.
  *
  *   const engine = await getSkyEngine({ view, theme, background });
  *   engine.attach(slotDiv);        // show it inside the atlas
@@ -69,7 +69,7 @@ export type SkyView = { ra: number; dec: number; fov: number };
 export type EngineInit = {
   view: SkyView & { proj: string };
   theme: "light" | "dark";
-  /** CSS colour behind the imagery (and the whole sky with no background HiPS). */
+  /** CSS color behind the imagery (and the whole sky with no background HiPS). */
   background: string;
   /** Initial size of the parking box (the first slot's size). */
   size?: { width: number; height: number };
@@ -82,7 +82,7 @@ export type StackEntry = {
   signature: string;
   make: (A: AladinStatic) => AladinImageLayer;
   opacity?: number;
-  /** Colour applied live (no rebuild) whenever it changes. */
+  /** Color applied live (no rebuild) whenever it changes. */
   color?: BaseColor;
 };
 
@@ -150,7 +150,7 @@ type StackLayer = { entry: StackEntry; layer: AladinImageLayer; name: string; co
 
 const colorSig = (c: BaseColor | undefined) => (c ? JSON.stringify(c) : "");
 
-/** Apply colour settings to an image layer (unknown setters are skipped). */
+/** Apply color settings to an image layer (unknown setters are skipped). */
 export function applyLayerColor(layer: AladinImageLayer, color: BaseColor): void {
   if (color.colormap || color.stretch || color.reversed != null) {
     layer.setColormap(color.colormap ?? "native", { stretch: color.stretch, reversed: color.reversed });
@@ -191,7 +191,7 @@ export class SkyEngine {
         if (name === "mouseMove") args = [this.icrsMove(args[0] as { x: number; y: number })];
         (this.events.emit as (e: string, ...a: unknown[]) => void)(name, ...args);
         if (name === "positionChanged" || name === "zoomChanged" || name === "resizeChanged") this.scheduleView();
-        // A resize clears the 2-D catalogue canvas without a repaint of the
+        // A resize clears the 2-D catalog canvas without a repaint of the
         // overlays (3.8.2): ask for one.
         if (name === "resizeChanged") this.redraw();
       }) as (...args: never[]) => void);
@@ -316,7 +316,7 @@ export class SkyEngine {
     }
   }
 
-  /** Resolve a name with Sesame (Aladin's `gotoObject`) and centre on it. */
+  /** Resolve a name with Sesame (Aladin's `gotoObject`) and center on it. */
   gotoObject(name: string): Promise<[number, number]> {
     return new Promise((resolve, reject) => {
       this.al.gotoObject(name, {
@@ -413,7 +413,7 @@ export class SkyEngine {
       const name = `ov:${entry.key}`;
       this.al.setOverlayImageLayer(layer, name);
       if (entry.opacity != null) layer.setOpacity(entry.opacity);
-      // The colour went in as creation options; later changes are applied live.
+      // The color went in as creation options; later changes are applied live.
       this.overlays.set(entry.key, { entry, layer, name, colorSig: colorSig(entry.color) });
     }
   }
@@ -463,7 +463,7 @@ export class SkyEngine {
 
   private onContextMenu = (e: MouseEvent) => {
     // Captured on the host so neither the browser's menu nor Aladin's own
-    // (3.8.2 opens its default menu from a catalogue-canvas listener even with
+    // (3.8.2 opens its default menu from a catalog-canvas listener even with
     // showContextMenu: false) appears: only the atlas's "Sky actions" menu.
     e.preventDefault();
     e.stopPropagation();

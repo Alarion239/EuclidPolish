@@ -13,7 +13,7 @@
      ∫PSNR mean | VIS | Y | J | H (?y=), "Compare all on real fields" (Sky ›
      Compare's new comparison with production and every local universal
      spec), Log to notebook and the Run menu;
-   - the plot by training time (log hours: a dot per model coloured by depth,
+   - the plot by training time (log hours: a dot per model colored by depth,
      a ring for a MIG slice of gpu_test, faded for a stale score at the hours
      it was scored; production as a line) or by training length (log steps:
      a line per depth through its models); a click opens the nearest model;
@@ -25,7 +25,7 @@
      Try pull, Pull again per row).
    The panel lists models from #257 on (helpers/universal_models.py).
    Opening the page reads caches only (GETs: the payload, the Sky › Compare
-   runs and their records, the catalogue); every job and the production
+   runs and their records, the catalog); every job and the production
    switch ask first. */
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -65,7 +65,7 @@ import "../models.css";
 const tabPath = (tab: string) => pagePath("models", { tab });
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const hoursNum = (h: number) => hoursText(h).replace(/ h$/, "");
-/** A server note as a sentence: capitalised, with a full stop. */
+/** A server note as a sentence: capitalized, with a full stop. */
 const sentence = (t: string) => {
   const s = t.trim();
   return s ? `${s[0].toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? "" : "."}` : s;
@@ -205,7 +205,7 @@ export default function Universal() {
   const specs = useMemo(() => [...rows.map((r) => r.spec), ...(prodName ? ["production"] : [])], [rows, prodName]);
   const [ids, setIds] = useState<string[]>([]);
   const records = useExperimentDetails(ids);
-  // An unreadable catalogue leaves every run "earlier" (nothing proven current), never "checking…" forever.
+  // An unreadable catalog leaves every run "earlier" (nothing proven current), never "checking…" forever.
   const catalogFailed = !!catalog.error && !catalog.data;
   const real = useMemo(() => realPicks(specs, exps.data?.experiments, records.details,
     catalog.data ?? (catalogFailed ? { models: [] } : null), undefined, records.failed), [specs, exps.data, records, catalog.data, catalogFailed]);
@@ -279,7 +279,7 @@ export default function Universal() {
       }
     }
     const guides: Guide[] = [];
-    // production's line, in its depth colour (as its dot)
+    // production's line, in its depth color (as its dot)
     if (prodValue != null) {
       guides.push({ axis: "y", v: prodValue, color: colorOf(prodRow?.depth ?? null), dash: [6, 3], width: 1.4,
         label: prodLabel ? `production · ${prodLabel}` : "production" });

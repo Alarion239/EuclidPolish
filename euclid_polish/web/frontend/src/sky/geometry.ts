@@ -136,7 +136,7 @@ export function icrsToGalactic(ra: number, dec: number): RaDec {
 
 /* ── views ────────────────────────────────────────────────────────────── */
 
-/** A view (centre + field of view) framing the points with a margin. */
+/** A view (center + field of view) framing the points with a margin. */
 export function fitView(
   points: readonly RaDec[],
   { minFov = 0.005, margin = 1.3 }: { minFov?: number; margin?: number } = {},

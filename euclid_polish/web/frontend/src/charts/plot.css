@@ -53,7 +53,7 @@
 }
 .plot__tool:hover { color: var(--text); border-color: var(--accent); }
 
-/* legend (v1 look; toggle entries are buttons) */
+/* legend (toggle entries are buttons) */
 .plot-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 10px 2px 2px; font-size: var(--fs-sm); }
 .plot-legend__item { display: inline-flex; align-items: center; gap: 7px; color: var(--text-dim); }
 .plot-legend__item--toggle {

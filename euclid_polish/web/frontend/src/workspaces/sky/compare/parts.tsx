@@ -2,9 +2,8 @@
  * footer under the viewer, the band strip (one metric per band, a dot per
  * model), the pivot table (models × VIS / Y / J / H for that metric, the best
  * value per band marked), the history's columns and the one sentence. A
- * model has ONE colour here: its dot in the strip and its swatch in the
- * table (specColors: the categorical cycle in the order of recordSpecs, one
- * ramp over the universal models). */
+ * model has ONE color here: its dot in the strip and its swatch in the
+ * table. */
 import { useMemo } from "react";
 import Plot from "../../../charts/Plot";
 import { categorical } from "../../../colors";
@@ -19,7 +18,7 @@ import { compareSentence, deltaMags, headlineText, pivotBest, pivotRows, specCol
 
 type Band = (typeof BANDS)[number];
 
-/** Each spec's colour, in the record's model order (universal models on their own ramp). */
+/** Each spec's color, in the record's model order (universal models on their own ramp). */
 export function useSpecColors(record: ExperimentRecord): Record<string, string> {
   return useMemo(() => specColors(recordSpecs(record)), [record]);
 }

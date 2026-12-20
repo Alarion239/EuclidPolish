@@ -1,7 +1,7 @@
 /* The Layers panel: the background survey (a Select), overlay HiPS
  * (opacity), pixel overlays of real tiles (opacity, blink), and every data
  * layer by group — Real tiles, Targets, Scene inputs, Coverage — with its
- * visibility, opacity, colour, muted count, legend and zoom-to. A layer's
+ * visibility, opacity, color, muted count, legend and zoom-to. A layer's
  * data is filled in the tab that owns it (a shown layer, its options and an
  * empty layer's note link there) or, for positional data, from the sky
  * itself; the panel starts no job. */

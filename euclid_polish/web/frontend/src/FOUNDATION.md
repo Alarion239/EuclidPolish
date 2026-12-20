@@ -1,7 +1,7 @@
 # EuclidPolish SPA foundation
 
 This is the shared frontend API that every workspace builds on: contracts C1, C7 and C8 of
-`docs/superpowers/plans/2026-09-25-webui-rework.md`. The spec (behaviour) is
+`docs/superpowers/plans/2026-09-25-webui-rework.md`. The spec (behavior) is
 `docs/superpowers/specs/2026-09-25-webui-rework-design.md`.
 
 > **Status:** the foundation is complete. WP-F1 (tooling, tokens, data layer, stores,
@@ -14,7 +14,7 @@ This is the shared frontend API that every workspace builds on: contracts C1, C7
 
 Rules that apply everywhere:
 
-- Every colour comes from a CSS token (`theme/tokens.css`). Never hard-code a hex value in a
+- Every color comes from a CSS token (`theme/tokens.css`). Never hard-code a hex value in a
   component.
 - GET through `useResource` (or `apiGet`). POST through `apiPost` or `useJob`. Never call raw
   `fetch` from a page.
@@ -49,7 +49,7 @@ Rules that apply everywhere:
 | `app/status.ts` | `useVersion` (C3), `useFasrcStatus` (C4), `useSystemAlerts`, `bannerKey`, `buildKey`, `useConsoleBuild` / `useConsoleUpdate` |
 | `app/inspectorWidth.ts` | The docked inspector's opening width (`defaultInspectorWidth`, `dockedInspectorWidth`, `useWindowWidth`; §10.4) |
 | `app/ErrorBoundary.tsx`, `NotFound.tsx`, `useStageScroll.ts` | Per-tab error boundary, 404 page, stage scroll management |
-| `state/display.ts` | Display (colour) settings store (C7) |
+| `state/display.ts` | Display (color) settings store (C7) |
 | `state/prefs.ts` | Theme, accent, density, rail collapsed, inspector width |
 | `state/inspector.ts` | Inspector target, history and pins |
 | `state/selection.ts` | Cross-view selection sets |
@@ -57,11 +57,11 @@ Rules that apply everywhere:
 | `hooks/` | `useUrlState`, `useShortcut` / `bindShortcut`, `useMediaQuery`, `usePolling`, plus re-exports of `useResource` / `invalidate` |
 | `format.ts` | Number, SI, bytes, duration, magnitude, RA/Dec and date formatting; `parseSkyCoord` |
 | `ticks.ts` | Linear, log, decade and magnitude ticks; `extent`, `paddedDomain`, `unionDomain` |
-| `colors.ts` | Canvas colour readers: `C.*`, `categorical`, `LOSS_COLOR`, `bandColor`, `statusColor`, `viridis` |
+| `colors.ts` | Canvas color readers: `C.*`, `categorical`, `LOSS_COLOR`, `bandColor`, `statusColor`, `viridis` |
 | `theme/` | `tokens.css` (the token contract), `base.css` (element styles, `.muted`, `.eyebrow` — a sentence-case small label —, `.sr-only`), `index.css` (entry point); `tokens.test.ts` and `chrome.test.ts` (§8) |
 | `ui/` | UI kit v2 on Radix (§9): controls, overlays, `confirm`, `toast`, display primitives, `Toolbar`, `DataTable`, `LogView`, `JsonTree`, `JobProgress`, `Icon`, download/clipboard helpers, `UiProvider` |
 | `charts/` | `Plot` v2, `Legend`, `useLegend` (§9.4); the pure maths is in `plotModel.ts` |
-| `viewer/` | Viewer engine v2 (§12): `<ImageViewer>`, `ViewerApi`, the colour core, WCS, cube transport; `viewer/README.md` |
+| `viewer/` | Viewer engine v2 (§12): `<ImageViewer>`, `ViewerApi`, the color core, WCS, cube transport; `viewer/README.md` |
 | `workspaces/<id>/` | One folder per workspace: `index.tsx` + lazy `tabs/<Tab>.tsx` (§11); `workspaces/shared/` the pieces several use (§11.6) |
 | `fasrc.tsx` | The public facade of the FASRC step card and SLURM monitor (§11.5) |
 
@@ -122,7 +122,7 @@ How to write tests:
   the poller, hold the response in a deferred, or make the fake realistic. Note that `waitFor`
   rethrows its callback's last error when it times out, so a budget overrun can look like a
   failed assertion.
-- pytest never reads `frontend/src`. The frontend's behaviour is tested here.
+- pytest never reads `frontend/src`. The frontend's behavior is tested here.
 
 Dependencies are pinned to exact versions in `package.json`. Only WP-F and WP-V add
 dependencies.
@@ -301,8 +301,8 @@ transferFor(effective, "jwst");                                    // {knee, gai
   - `colormap`: `gray`
   - `residualColormap`: `rdbu`
   - `invert`: `false`
-  - `nanColor`: `#404040` (neutral dark grey; persist v3 migrates the old untouched defaults
-    `#ff00ff` and `#5b6475`, never a colour the user picked)
+  - `nanColor`: `#404040` (neutral dark gray; persist v3 migrates the old untouched defaults
+    `#ff00ff` and `#5b6475`, never a color the user picked)
   - `matchSurfaceBrightness`: `false` (opt-in: scale e⁻ tiers by (ref / pixscale)² before the stretch)
   - `linked`: `true`
   - `wheel`: `zoom-when-focused`
@@ -424,7 +424,7 @@ Every formatter returns `"—"` for null, NaN or ±∞. The output is locale-ind
 |---|---|
 | `formatNumber` | `formatNumber(3.14159, {digits: 2})` → `"3.14"`, `formatNumber(2.5e-5)` → `"2.5e-5"`, `{signed, unit}` |
 | `formatCount` | `43401` → `"43,401"` |
-| `formatApprox` | `403069.7` → `"≈403k"`, `16.6e6` → `"≈16.6M"` (expected or modelled counts, ≈3 significant figures) |
+| `formatApprox` | `403069.7` → `"≈403k"`, `16.6e6` → `"≈16.6M"` (expected or modeled counts, ≈3 significant figures) |
 | `formatPercent` | `0.1234` → `"12.3%"` |
 | `formatSI` | `(2.5e6, {unit: "e⁻"})` → `"2.5 Me⁻"` |
 | `formatBytes` | `1536` → `"1.5 KiB"` (binary units) |
@@ -447,7 +447,7 @@ Every generator returns `Tick[] = {v, label}`, the shape `Plot` takes.
 | `linearTicks([lo, hi], {count})`, `linearTickValues`, `niceStep`, `formatTick` | linear ticks on a 1-2-5 step |
 | `fitLinearTicks([lo, hi], {min, max, format})` | a chart's automatic axis: 4–6 ticks (3 or 7 when no nice step lands there) on a 1-2-2.5-5 step, 2.5 only when it is the one that fits |
 | `logTicks([lo, hi], {space: "value"\|"log10", maxTicks})` | 1-2-5 mantissas over a few decades, decades over wide ranges |
-| `decadeTicks` | integer decades labelled 10ⁿ |
+| `decadeTicks` | integer decades labeled 10ⁿ |
 | `magnitudeTicks([lo, hi], {invert})` | whole, half or tenth magnitudes |
 | `extent`, `paddedDomain(values, {pad, minSpan, includeZero})`, `unionDomain` | domains |
 
@@ -504,7 +504,7 @@ The test also enforces WCAG AA (≥ 4.5:1) in both themes:
 - `--on-accent` on a filled `--accent`.
 
 Keyboard focus shows a `--ring` box-shadow. Box-shadows are not painted in forced-colors mode
-(Windows High Contrast), so `base.css` also sets a transparent outline, which forced colours
+(Windows High Contrast), so `base.css` also sets a transparent outline, which forced colors
 repaint. A `@media (forced-colors: active)` rule then forces a `CanvasText` outline on every
 `:focus-visible`, including components that set `outline: none`.
 
@@ -514,7 +514,7 @@ sets at runtime, `--radix-*`, are exempt).
 `theme/chrome.test.ts` checks the kit's own stylesheets (`ui/*.css`, `charts/*.css`,
 `app/*.css`, `theme/base.css`):
 
-- no raw colour (hex, `rgb()`, `hsl()`): every colour is a token;
+- no raw color (hex, `rgb()`, `hsl()`): every color is a token;
 - no `text-transform` (labels are sentence case as authored — ALL-CAPS turned "σ" into "Σ") and
   no letter-spaced eyebrow (`--ls-eyebrow` stays defined only for old workspace CSS);
 - table headers, field labels, segmented choices, badges, tabs, chips and menu labels use
@@ -529,7 +529,7 @@ To read a token in canvas code, use the `colors.ts` readers (`C.main`, `categori
 the state, e.g. an out-of-memory run, with a marker shape and a legend label beside it). To redraw on a theme flip, add `useResolvedTheme()` to the
 figure's dependencies. A theme or accent flip also re-renders the active workspace tab and the
 inspector content (`useTokenRerender`, §11.1), so a token read during render (`color: C.muted`
-in JSX) picks up the new theme; memoised values and effects still need the dependency.
+in JSX) picks up the new theme; memoized values and effects still need the dependency.
 
 ---
 
@@ -557,7 +557,7 @@ Conventions for every component:
 - Buttons are `type="button"` unless you pass `type="submit"`.
 - Every control forwards its `ref` and accepts `aria-label`, so it can be a Tooltip or Popover
   trigger.
-- Focus shows the shared `--ring`. Colours come from tokens only.
+- Focus shows the shared `--ring`. Colors come from tokens only.
 - `tone` is one of `neutral | good | warn | bad | info | accent`.
 - Labels (field and fact labels, table headers, segmented choices, badges, tabs, chips, menu
   labels, eyebrows) are drawn in the UI face (`--font-sans`) exactly as authored: no
@@ -770,13 +770,13 @@ A page presents its numbers like this:
    unit in the column header, not in every cell.
 4. **Counts on the controls that use them.** Sample sizes go in legend labels, chip counts and
    segmented options, each count once per screen.
-5. **Captions.** Normalisation area, release, retrieval date, model version: one muted
+5. **Captions.** Normalization area, release, retrieval date, model version: one muted
    `Caption` under the figure it qualifies.
 6. **Details.** Only provenance-level numbers (fingerprints, hashes, bin counts, tree counts,
    query configuration, bytes) are collapsed in `Details`. A necessary number never hides there.
 7. **Status.** A badge appears only on a problem; the OK state is one quiet line or nothing.
    Progress counters appear only inside a running job (`JobProgress`).
-8. **Rounding.** Counts are integers (`formatCount`); expected or modelled counts ≈3 significant
+8. **Rounding.** Counts are integers (`formatCount`); expected or modeled counts ≈3 significant
    figures (`formatApprox`: "≈403k", never "403,069.7"); slopes and scatters 2 significant
    figures in prose; dB 2 decimals; one unit per quantity everywhere (the Q1 deep-field area is
    63.1 deg² on every page).
@@ -799,12 +799,12 @@ A page presents its numbers like this:
 
 - `SummaryLine({children, className})` is a `<p>` at body size (max 80ch). `Num({children,
   tone})` is a `<strong>` with tabular numerals that never wraps; `tone` other than `neutral`
-  sets `data-tone` and colours it.
+  sets `data-tone` and colors it.
 - `FactsList({title, facts, className})` renders a `<section>` with an optional h3 `title` and a
   `<dl>`; each `Fact` (`{label, value, unit?, hint?, tone?}`) is one `role="group"` row. The
   value and unit never wrap apart (on a row too narrow for both the value drops to its own
   right-aligned line). A `hint` makes the label a focusable tooltip trigger (dotted underline);
-  a `tone` colours the value. Falsy entries are skipped, and a list with no rows renders nothing.
+  a `tone` colors the value. Falsy entries are skipped, and a list with no rows renders nothing.
   Rows flow into as many ~16rem columns as fit.
 - `Caption({children, className})` is one muted `<p>` at `--fs-xs`.
 - `Details({summary, children, className})` is a closed native `<details>`: provenance only.
@@ -944,8 +944,8 @@ activate the row.
 - `urlKey` keeps the filter and sort in the URL as `<key>.q` and `<key>.sort` (`-psnr,name`).
   It needs a router.
 - The header is sticky. `height` is the viewport's max-height (default 560). `height="auto"`
-  means no inner scroll and no virtualisation.
-- Rows are virtualised above `virtualize` rows (default 150; `true`/`false` force it). They are
+  means no inner scroll and no virtualization.
+- Rows are virtualized above `virtualize` rows (default 150; `true`/`false` force it). They are
   measured, and `rowHeight` is only the estimate.
 - `empty` sets the no-rows message (with no rows the toolbar shows no "0 rows" beside it). A
   filter that matches nothing shows "Clear filter". `loading` shows a skeleton.
@@ -1024,15 +1024,15 @@ A click without a drag still fires `onPlotClick` / `onHeatClick`, mapped through
 zoom and any log axis. Heat plots show the hovered cell's count in the tooltip.
 
 **Ticks.** An axis whose caller passes no ticks (`xTicks` / `yTicks` undefined) gets generated
-ticks with their grid lines, labelled by `xFormat` / `yFormat`: 4–6 on a nice linear step
+ticks with their grid lines, labeled by `xFormat` / `yFormat`: 4–6 on a nice linear step
 (`fitLinearTicks`), or on a log axis 1-2-5 steps over a few decades and decades beyond (`logTicks`,
 at most 6). The count is sized to the plot (`thinnedViewTicks`, pure): generated ticks are thinned
-(down to 2) until neighbouring x labels sit their own width + 12 px apart and y ticks 22 px apart,
+(down to 2) until neighboring x labels sit their own width + 12 px apart and y ticks 22 px apart,
 so a small chart (an inspector's 228 × 137 px plot) never overprints its labels; the caller's own
 ticks are never thinned. Pass `[]` for an axis without numbers. When zoomed, the caller's ticks are kept if at
 least 3 remain in view; otherwise they are generated the same way (`viewTicks`, one path). An
 uncontrolled zoom resets when `xDomain`/`yDomain` change. Tick labels are data (mono); the
-title, axis labels, in-plot band / guide / series labels and the colour-bar label are words (the
+title, axis labels, in-plot band / guide / series labels and the color-bar label are words (the
 UI face).
 
 The plot redraws only when the drawn inputs change. The inputs are compared structurally, and
@@ -1040,7 +1040,7 @@ handlers are ignored, so `series={[{ x: data.x, y: data.y, color: C.main }]}` re
 render costs nothing. Two function-valued inputs are drawn:
 
 - `heat.color` is compared by identity: a new closure redraws (a tint change shows at once), so
-  memoise it when the parent re-renders often.
+  memoize it when the parent re-renders often.
 - `xFormat`/`yFormat` label the generated ticks (an axis without caller ticks, or a zoomed one);
   those ticks are compared by their labels, so an inline formatter is free and a changed one
   redraws.
@@ -1076,7 +1076,7 @@ are in `charts/types.ts`, re-exported by `Plot.tsx`.
 
 - happy-dom has no layout and no canvas: `getContext` returns null. The Plot still computes its
   geometry and handles pointer events at the default 640×320 size.
-- A virtualised `DataTable` needs a viewport height. Stub
+- A virtualized `DataTable` needs a viewport height. Stub
   `HTMLElement.prototype.offsetHeight` for `.ui-dt__scroll`, as `DataTable.test.tsx` does.
 - Radix menus open on `pointerdown` (`fireEvent.pointerDown(trigger, { button: 0 })`). Tabs
   activate on `mouseDown`.
@@ -1095,7 +1095,7 @@ are in `charts/types.ts`, re-exported by `Plot.tsx`.
   context (`recordCanvas()` in `Plot.test.tsx`: `fillText` texts and `moveTo`→`lineTo` segments).
 - happy-dom drops CSS `max()` / `min()` values set through `style` (a DataTable `<col>` with a
   `minWidth`, the table width): assert the layout maths (`colWidthCss`, `fitColumns`) instead.
-  A DataTable's narrow-width behaviour needs a `clientWidth` (and `scrollWidth` for the edge
+  A DataTable's narrow-width behavior needs a `clientWidth` (and `scrollWidth` for the edge
   shade) stubbed for `.ui-dt__scroll`.
 
 ## 10. Shell, router, palette, shortcuts, inspector, jobs, display
@@ -1173,7 +1173,7 @@ only), breadcrumbs (workspace [(params)] › tab › the inspected entity's titl
 not answering (`useServerHealth().down`, §4.2), the calm "Server not responding — retrying"
 chip in its place (a warn line under the bar marks everything below as possibly stale; it asks
 `/api/version` again every 5 s while the tab is visible, a click retries now, a polite live
-region announces the outage and the recovery) — the job tray (its count greys and its popover
+region announces the outage and the recovery) — the job tray (its count grays and its popover
 says "the job states it last sent" while the server is down), the "Open a file" icon (→ Files),
 the Display button, the theme toggle and the ? sheet button.
 
@@ -1306,7 +1306,7 @@ const href = inspectHref({ kind: "tile", id: "nexus/12" }, location); // "/sky/a
   | Kind | Id | Registered by |
   |---|---|---|
   | `readiness`, `noisepos`, `archivefield` | Status row id · Q1 tile · archive field id | `workspaces/synthetic/register.ts` |
-  | `star`, `truth`, `psf`, `tng` | catalogue row · `<split>/<index>/<row>` · cluster index · subhalo id | `workspaces/synthetic/register.ts` |
+  | `star`, `truth`, `psf`, `tng` | catalog row · `<split>/<index>/<row>` · cluster index · subhalo id | `workspaces/synthetic/register.ts` |
   | `member` | `member_<n>` | `workspaces/models/register.ts` |
   | `tile`, `source` | `nexus/<n>` · `<layer>/<id>` | `workspaces/sky/atlas/inspectors/register.tsx` |
   | `realtile`, `experiment` | `<source>/<id>` · experiment id | `workspaces/sky/results/register.tsx` |
@@ -1381,7 +1381,7 @@ usePageActions([
 
   "Nothing matches" shows only when there is nothing to pick (no suggestion either).
 
-  **URL contract for W-SkyAtlas:** the atlas tab reads `?ra&dec` (degrees; centre the view) and
+  **URL contract for W-SkyAtlas:** the atlas tab reads `?ra&dec` (degrees; center the view) and
   `?goto=` (a name or coordinate string for `gotoObject`).
 
 ### 10.6 Jobs in the shell: `app/JobTray.tsx`
@@ -1412,9 +1412,9 @@ stage — the shell sets `data-display` and the body shrinks — so the viewers 
 instead of sitting half under it; below 640 px it overlays. Closing it returns focus to what
 opened it (the Display settings button, or what had focus for `Shift+D`; else that button),
 unless focus had already moved to the page. Sections: the current page's own first (registered below), then Image
-(colour mode, custom RGB bands, stretch, colormap, residual colormap, NaN colour, invert, and the
+(color mode, custom RGB bands, stretch, colormap, residual colormap, NaN color, invert, and the
 knee (0.1–10⁴, log) / brightness / black point of one transfer group at a time — Default, Euclid
-in e⁻, JWST in MJy/sr), then Viewers (link all viewers, mouse-wheel behaviour); "Reset to
+in e⁻, JWST in MJy/sr), then Viewers (link all viewers, mouse-wheel behavior); "Reset to
 defaults". Labels are sentence case and match the viewer's Display menu. A workspace adds its
 own section:
 
@@ -1482,9 +1482,9 @@ export default function SyntheticWorkspace() {
   include-training toggle). Nothing a tab owns goes there, so the strip never reshapes.
 - A theme or accent flip re-renders the active tab (and `children`, which `<Workspace>` clones
   for that reason): the route elements above a workspace are static, and the legacy pages read
-  colour tokens during render. `bindPrefsToDocument` has already updated `<html data-theme>`
+  color tokens during render. `bindPrefsToDocument` has already updated `<html data-theme>`
   when that render runs. `useTokenRerender()` (exported from `app/workspace.tsx`) gives the same
-  behaviour to other hosts; the inspector panel uses it.
+  behavior to other hosts; the inspector panel uses it.
 - A tab module default-exports its component and owns its URL state (`useUrlState`), palette
   actions (`usePageActions`), inspector kinds (`registerInspector`), and its empty/loading/error
   states. Co-locate its CSS in the workspace folder, scoped by a workspace class (`.ws--<id>` is
@@ -1719,10 +1719,10 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   have no page-side stretch; the gallery asks `/cutout-image?stretch=star`.
 - **Galaxies** views `distributions` (default) · `relations` · `joint` · `templates` (the TNG
   atlas); **Stars** is one view (the VIS density panel with the trusted window — Q1 point
-  sources, Q1 PHZ, the law, the generated stars; no Gaia series — then six colour PDFs over the Q1
-  colour sample's VIS window, forward-noised model draws); **Noise** leads with
-  "How a scene gets its noise" and compares realised background σ per band; **PSF** is the chain
-  catalogue → cutouts → ePSF (`?view=`, switching drops the other view's `?band=`; the ePSF view
+  sources, Q1 PHZ, the law, the generated stars; no Gaia series — then six color PDFs over the Q1
+  color sample's VIS window, forward-noised model draws); **Noise** leads with
+  "How a scene gets its noise" and compares realized background σ per band; **PSF** is the chain
+  catalog → cutouts → ePSF (`?view=`, switching drops the other view's `?band=`; the ePSF view
   leads with "Used by the last generation run", the `psf_kinds` the records' provenance
   recorded — `GET /api/euclid-psf/inventory` `generation`, `psf/psfModel.ts generationPsfLine` — and
   falls back to what the synced ePSFs say for records generated before that stamp); **Fields**
@@ -1743,7 +1743,7 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
 - **Universal** (`universal.ts`, pure): a summary line (the best model and its training time
   against production), callouts with confirmed jobs (`jobs.ts scoreUniversal`, `pullUniversal`:
   the models that finished on FASRC; the failed ones are pulled from their own row), ONE plot by
-  training time (log hours, a dot per model coloured by depth, a ring for a MIG slice, faded for
+  training time (log hours, a dot per model colored by depth, a ring for a MIG slice, faded for
   a stale score) or by training length, the long runs' milestones, the models table (Δ vs
   production, a stale model's Δ marked `*`; real holes / R̃ from the newest Sky › Compare run that
   scored THIS checkpoint) and the models on FASRC. "Make production…" (`jobs.ts setProduction`)
@@ -1818,14 +1818,14 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   Render stays disabled, naming the tiles, while production has not run on some ("Run in Sky ›
   Compare").
 - **Sheet** (was Grid and Results): the saved-crop pool (table or gallery, `?pool=`), the rows —
-  recipes product × band, VIS · Y_E · J_E · H_E (one band in grey), VIS + H_E (VIS azure, H_E amber)
+  recipes product × band, VIS · Y_E · J_E · H_E (one band in gray), VIS + H_E (VIS azure, H_E amber)
   or native — and the live A4 preview with its legend. A cell a column lacks does not blank the
   sheet: the preview, the full-size view and the downloads ask for `missing=blank`
-  (`api.ts gridUrl(…, missing)`) and the server draws a grey "Not available" cell in place;
+  (`api.ts gridUrl(…, missing)`) and the server draws a gray "Not available" cell in place;
   `gridStatus` refuses only when no cell is available. The limits are named only once reached.
 - **Studies** (`?study=<id>`; `studies/`): saved comparisons of models (API.md "Model studies"). The list
   (an incomplete study says so; confirmed delete) and one study: what was frozen (summary line, facts, the
-  sidecar note, provenance in Details), the selection (models, group by, colour by, named selections
+  sidecar note, provenance in Details), the selection (models, group by, color by, named selections
   saved to the study's sidecar), the six charts (`?chart=` knee · integrated · paired · gate · training ·
   real) and the attached fields. Every chart draws the backend's chart table (`…/figure/<chart>.csv`,
   `api.ts useStudyCsv`), the rows its PDF / PNG / SVG export draws, so the page never recomputes a
@@ -1841,10 +1841,10 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
 ### 11.12 Files: page notes
 
 - One page (was `/inspect`), also reachable from the top bar's "Open a file", ⌘K and every FITS
-  action ("Open in Files"). A results FITS opens on LR colour | SR colour, drawn in colour (a
+  action ("Open in Files"). A results FITS opens on LR color | SR color, drawn in color (a
   per-viewer Lupton override, `model.ts compareDisplay`; the Display panel stays VIS); a bright
   file's white point comes from the server and the page seeds the knee from its p99.9
-  (`model.ts brightExposure`). The HDU picker is labelled "HDU" (name first); the viewer's chips
+  (`model.ts brightExposure`). The HDU picker is labeled "HDU" (name first); the viewer's chips
   pick the images. A squeezed breadcrumb gives way in the middle (`model.ts middleSplit`). The
   per-frame statistics are one table.
 
@@ -1854,13 +1854,13 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   monitor, the fail-stop submission queue. Nothing reads "FASRC offline" or "Nothing is running"
   before the status answers.
 - **History**: one ledger of the finished runs (SLURM + local), filtered by source / step / state /
-  campaign (`?campaign=current` = the jobs the active campaign logged), with labelled Clone and
+  campaign (`?campaign=current` = the jobs the active campaign logged), with labeled Clone and
   Logs; the selected run's log opens beside the table (`?run=<jobid>|local:<id>&logs=1`); the
   Source chips carry the counts. `ensemble_train` rows show wall time per 1000 steps.
 - **Resources** (`?step=`, default `ensemble_train`; spec `2026-09-30-resource-advisor-design.md`):
   what past runs asked for vs used, from the local job ledger's sacct + Jobstats accounting (`GET
   /api/fasrc/resources[/<step>]`, offline; opening only reads). The step list (runs, completed
-  share, OOM / timeout badges, median CPU efficiency and GPU utilisation) beside the picked step: one
+  share, OOM / timeout badges, median CPU efficiency and GPU utilization) beside the picked step: one
   `SummaryLine` (completed of finished, then what ran out of memory, timed out, failed…), the medians
   and the allocated-but-unused CPU / GPU / memory hours as `FactsList`s (no tiles: §9.2), the
   recommendation "For the next run like the last one" (the advisor on the latest counted run's
@@ -1870,7 +1870,7 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   runs as status-coloured diamonds) and the recent runs with requested-vs-used bars (a row opens the
   `job:slurm/<id>` inspector). Every allocation is per array task; on GPU steps a caption says the
   GPU memory % is no usage number (TensorFlow preallocates the card).
-- **Steps**: the step catalogue grouped by stage (`?stage=`), one step's card (`?step=`,
+- **Steps**: the step catalog grouped by stage (`?stage=`), one step's card (`?step=`,
   `?clone=`), each linking the tab whose drawer embeds it.
 
 ### 11.14 Notebook: page notes
@@ -1939,24 +1939,24 @@ api.zoomBy(1.5); api.setTool("lens"); api.setFocus(true);   // one integer-pixel
   transfer, bit-identical to the pre-rework engine (golden-tested); stretches, colormaps, black
   point, invert and `matchSurfaceBrightness` (each e⁻ tier × (ref / pixscale)² before the
   stretch, ref = the coarsest shown; off by default, off = bit-identical) are opt-in; NaN pixels
-  take `nanColor` (a neutral dark grey by default). The per-viewer link switch reads "Use the
+  take `nanColor` (a neutral dark gray by default). The per-viewer link switch reads "Use the
   page-wide display settings".
-- **Colour keys and linking** (behaviour change from the old engine, whose colour was per
-  viewer): while linked, a viewer's Q–Y keys and colour chips set the Display panel colour, so
-  every linked viewer follows; unlink for per-viewer colour. The JWST "temperature" chip is a
+- **Color keys and linking** (behavior change from the old engine, whose color was per
+  viewer): while linked, a viewer's Q–Y keys and color chips set the Display panel color, so
+  every linked viewer follows; unlink for per-viewer color. The JWST "temperature" chip is a
   per-viewer override.
 - **Geometry**: pan/zoom, the lens and exported crops are matched across tiers through each
-  tier's `X-Cube-WCS` (normalised position only without one); pointer coordinates are measured
+  tier's `X-Cube-WCS` (normalized position only without one); pointer coordinates are measured
   from the frame's padding box (inside its 1 px border).
 - **URL state** (`urlKey`): `v.<k>.id` (or `.i`), `.t` tiers, `.r` residual tiers, `.z` view,
-  `.c` colour override; the default (mount-time) state is not written, nor a tier set the object
+  `.c` color override; the default (mount-time) state is not written, nor a tier set the object
   has none of. The object is resolved before the tiers are filtered by its own `tiers`. All
   viewers flush their URL writes in one tick.
-- **Prefetch**: only a navigating viewer (`nav`) warms its neighbours, each with its own
+- **Prefetch**: only a navigating viewer (`nav`) warms its neighbors, each with its own
   `meta.objects[j].tiers`.
 - **Wheel** follows `display.wheel` (default: zoom only when the viewer is focused or ⌘/Ctrl is held;
   a plain wheel scrolls the page).
-- **Other surfaces** that need the viewer's colour use `prepareCore` + `transferCore` from
+- **Other surfaces** that need the viewer's color use `prepareCore` + `transferCore` from
   `viewer/color.ts`.
 - **Backend contract**: `/viewer/meta` + `/viewer/cube` with the `X-Cube-*` headers of C6
   (`euclid_polish/web/API.md`); errors are shown verbatim.

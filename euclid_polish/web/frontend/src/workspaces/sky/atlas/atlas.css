@@ -1,6 +1,6 @@
-/* Sky atlas (spec §7.1). Scoped by .sky-* classes (and .ws--sky for the
-   full-height layout); every colour is a token. The --sky-* tokens are the
-   colours drawn ON the sky: the imagery is dark in both app themes, so they
+/* Sky atlas. Scoped by .sky-* classes (and .ws--sky for the
+   full-height layout); every color is a token. The --sky-* tokens are the
+   colors drawn ON the sky: the imagery is dark in both app themes, so they
    are bright in both (the dark theme's palette). */
 :root {
   --sky-bg: #000000;

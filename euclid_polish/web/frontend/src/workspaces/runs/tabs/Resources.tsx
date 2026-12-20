@@ -1,8 +1,8 @@
 /* Runs › Resources (`/runs/resources`): what past runs of each FASRC step
  * asked for against what they used — the local job ledger's sacct + Jobstats
  * accounting, read offline (`GET /api/fasrc/resources[/<step>]`) — and what to
- * ask for next (the resource advisor, spec 2026-09-30). The step list (runs,
- * completed share, OOM / timeouts, median CPU efficiency and GPU utilisation)
+ * ask for next (the resource advisor). The step list (runs,
+ * completed share, OOM / timeouts, median CPU efficiency and GPU utilization)
  * sits beside the picked step: one summary sentence, the medians and the
  * allocated-but-unused hours, the recommendation "for the next run like the
  * last one" with a link to where the step is submitted (none for a retired

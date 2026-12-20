@@ -1,4 +1,4 @@
-/* Home (console regrouping; statistics rule of the 2026-09-27 spec): what
+/* Home: what
  * changed since you last looked, what is running and what needs you now.
  * Top to bottom:
  *  1. one verdict sentence for the production model ("Universal 257",
@@ -197,11 +197,11 @@ export default function Dashboard() {
     { id: "home:refresh", label: "Refresh Home", group: "Home", keywords: ["reload", "loop", "summary"], run: refreshAll },
     { id: "home:log", label: "Log the unlogged results to the notebook…", group: "Home", keywords: ["notebook", "tracking"], run: logCatchUp },
   ]);
-  // No verdict before the catalogue says what production is.
+  // No verdict before the catalog says what production is.
   const modelsPending = models.loading && !models.data;
   const summaryLoading = modelsPending || (universal.loading && !universal.data);
 
-  // The catalogue or the Loop failing: the only note above the strip.
+  // The catalog or the Loop failing: the only note above the strip.
   let note: ReactNode = null;
   if (models.error && !models.data) note = `Could not read the model catalogue: ${models.error.message}`;
   else if (loopFailed) note = `Could not read the Loop (GET ${LOOP_URL}): ${loop.error?.message ?? "no answer"}. Restart the server if it predates the staleness service.`;

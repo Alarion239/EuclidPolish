@@ -1,6 +1,6 @@
 /* Lazy layer payloads: `GET /api/sky/layer/<id>` is fetched the first time a
  * layer is switched on (shared TanStack cache — the source inspector reads
- * the same entries) and normalised once per fetch. */
+ * the same entries) and normalized once per fetch. */
 import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { apiGet, ApiError } from "../../../api/client";
@@ -46,7 +46,7 @@ const combine = (results: UseQueryResult<LayerPayload>[]): Slim[] => results.map
 }));
 
 /** Data of the enabled server layers (client MOC layers need none). With
- *  `eager` (the catalogue has not arrived yet), an enabled id the catalogue
+ *  `eager` (the catalog has not arrived yet), an enabled id the catalog
  *  does not list is fetched at its default URL anyway (`stubLayerInfo`). */
 export function useLayerData(layers: readonly LayerInfo[], enabled: readonly string[], eager = false): Record<string, LayerData> {
   const targets = useMemo(

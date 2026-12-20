@@ -1,4 +1,4 @@
-/* UI kit v2 — component styles. Every colour, size and duration is a token
+/* UI kit v2 — component styles. Every color, size and duration is a token
    (theme/tokens.css). Pages use a few
    of the classes raw: .ui-btn on <a>, .ui-chip, .ui-table. */
 
@@ -466,7 +466,7 @@
 @keyframes ui-pop-in { from { opacity: 0; transform: translateY(-2px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes ui-dialog-in { from { opacity: 0; transform: translate(-50%, -48%) scale(.98); } to { opacity: 1; transform: translate(-50%, -50%); } }
 
-/* ════ Table (compat) ════════════════════════════════════════════════════ */
+/* ════ Table ═════════════════════════════════════════════════════════════ */
 .ui-table-wrap { overflow-x: auto; }
 .ui-table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
 .ui-table th {

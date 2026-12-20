@@ -1,4 +1,4 @@
-/* Colour of the FITS pixel overlays on the sky (pure).
+/* Color of the FITS pixel overlays on the sky (pure).
  *
  * By default an overlay follows the Display panel (C7), like every image
  * viewer: its colormap, stretch and invert, and — for the electron tiers (LR,
@@ -50,5 +50,5 @@ export function overlayColor(
   return out;
 }
 
-/** Stable key of a colour (a change re-applies it to the layer). */
+/** Stable key of a color (a change re-applies it to the layer). */
 export const colorKey = (c: BaseColor) => JSON.stringify([c.colormap, c.stretch, c.reversed, c.minCut, c.maxCut]);

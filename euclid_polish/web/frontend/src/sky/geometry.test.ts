@@ -61,7 +61,7 @@ describe("sky geometry", () => {
   });
 
   it("ICRS → galactic (known anchors)", () => {
-    // The galactic centre and the north galactic pole (J2000).
+    // The galactic center and the north galactic pole (J2000).
     const [l0, b0] = icrsToGalactic(266.40499, -28.93617);
     expect(Math.min(l0, 360 - l0)).toBeLessThan(0.01);
     expect(b0).toBeCloseTo(0, 2);

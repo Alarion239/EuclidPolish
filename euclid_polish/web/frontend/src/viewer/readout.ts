@@ -1,7 +1,7 @@
 /* Pixel readout and the magnitude overlay of the image viewer (pure).
  *
  * The overlay magnitude is the whole cube's integrated flux in the shown band
- * (composite colours fall back to band 0):
+ * (composite colors fall back to band 0):
  *   mag = zeropoint_ab_e_total − 2.5·log₁₀(Σe⁻)
  * with the stack zeropoint served precomputed (BandConfig.sim_zeropoint_e —
  * the same anchor as euclid_polish/photometry.py; never re-derived here). Held
@@ -85,7 +85,7 @@ export const EMPTY_MAX_FINITE = 1000;
  *  mosaic: 58 of 722 500 pixels on the NEXUS tile f200w-0000). The frame
  *  then shows the neutral surround with a quiet "No JWST data here" instead
  *  of a flat NaN-coloured square, and the readout says "no data"; partial
- *  coverage keeps the image and paints its NaN pixels in the NaN colour. */
+ *  coverage keeps the image and paints its NaN pixels in the NaN color. */
 export function cubeIsEmpty(rec: { data: Float32Array } | null | undefined): boolean {
   const c = cubeCoverage(rec);
   return c.total > 0 && c.fraction < MIN_COVERAGE && c.finite < EMPTY_MAX_FINITE;

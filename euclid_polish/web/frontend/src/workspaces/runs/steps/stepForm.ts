@@ -1,4 +1,4 @@
-/* The pure model of the schema-driven FASRC step form (spec §8.7, contract C5).
+/* The pure model of the schema-driven FASRC step form.
  *
  * `/api/fasrc/steps/status` publishes each step's `task_params` (name, type,
  * default, min/max, choices, help, required) and `last_params` (the typed task

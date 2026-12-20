@@ -1,7 +1,7 @@
 /* Runs › History (`/runs/history`): every run that has ended or is on
  * record — the FASRC job ledger (works offline) and this server's finished
  * local jobs — in ONE table, filtered by source, step, state and campaign
- * (the jobs a tracking campaign logged). Each row has labelled Clone and Logs
+ * (the jobs a tracking campaign logged). Each row has labeled Clone and Logs
  * buttons; the selected run opens beside the table: its resource use, its
  * .out / .err log (paged, follow, search the whole file on FASRC) and, for
  * ensemble_train, the wall time per 1000 steps of the models it trained.
@@ -10,7 +10,7 @@
  * (+ `logged=1`: the jobs that campaign logged, with their commit),
  * `run` (a SLURM job id, `local:<id>` or `log:<name>`), `logs=1`, the
  * table's `h.q` / `h.sort`, the log viewer's `task/lkind/lpage/follow/lq`
- * and the log-file pages' `rp`. The interim `hstep` / `hstate` keys are
+ * and the log-file pages' `rp`. The earlier `hstep` / `hstate` keys are
  * read once as `step` / `state`. */
 import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
@@ -175,7 +175,7 @@ export default function History() {
   const [logged, setLogged] = useUrlState("logged", false);
   const [oldStep, setOldStep] = useUrlState("hstep", "");
   const [oldState, setOldState] = useUrlState("hstate", "");
-  // Links written during the regrouping carry the interim keys: read them once.
+  // An earlier link carries these keys: read them once.
   useEffect(() => {
     if (oldStep) { if (!step) setStep(oldStep); setOldStep(""); }
     if (oldState) { if (!state) setState(oldState); setOldState(""); }

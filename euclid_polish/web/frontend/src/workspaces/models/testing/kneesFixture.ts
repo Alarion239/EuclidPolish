@@ -1,4 +1,4 @@
-/* Fixtures of Models › Knees (the knee-attribution API, spec 2026-10-15),
+/* Fixtures of Models › Knees (the knee-attribution API),
  * imported by tests only: knees.test.ts and kneesTab.test.tsx.
  * One finished run ("20261015-101500-abc123", record version 3) of two
  * universal models: #222 at eight knees (10⁻³ … 10⁴ e⁻) and #221 at six

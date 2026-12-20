@@ -2,10 +2,10 @@
    draws morphologies from): pure helpers, templates.test.ts.
    - zeroStrip / floorDomain: galaxies whose plotted property is exactly zero
      (SFR = 0: the quenched ones) cannot sit on a log axis, so they are drawn
-     on a labelled strip just below the axis's positive range instead of
+     on a labeled strip just below the axis's positive range instead of
      silently dropped;
    - marginalGuides: the histogram under the explorer (its marginal) marks
-     the median and the 16–84% range, labelled at 2 significant figures in
+     the median and the 16–84% range, labeled at 2 significant figures in
      the property's unit;
    - templatesCaption / radiusManifestLine: the atlas caption and the radius
      manifest's ONE state (its fix lives on Status). */

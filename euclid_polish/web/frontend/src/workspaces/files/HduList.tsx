@@ -1,4 +1,4 @@
-/* The HDU list of a file (+ its 4-band colour groups): one row per HDU; a
+/* The HDU list of a file (+ its 4-band color groups): one row per HDU; a
    click selects it. */
 import { useMemo } from "react";
 import { formatBytes, formatCount } from "../../format";

@@ -3,7 +3,7 @@
  * can import it eagerly and `tile:` / `source:` links open on any page):
  *   tile:<source>/<id>    a real tile with sky actions (the palette's
  *                         `tile:nexus/<n>` = `nexus/f200w-<NNNN>`)
- *   source:<layer>/<id>   a catalogue object / coverage feature;
+ *   source:<layer>/<id>   a catalog object / coverage feature;
  *   source:at/<ra>,<dec>  "what covers this point"
  * The cards are lazy (the tile card pulls in the image viewer); the
  * inspector panel provides the Suspense boundary. */

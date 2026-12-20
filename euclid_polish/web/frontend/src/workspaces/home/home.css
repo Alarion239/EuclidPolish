@@ -1,6 +1,6 @@
 /* Home (workspaces/home). Container queries: the stage narrows when the
    inspector is open, so the layout follows the page's own width. Nothing is
-   sticky; every colour is a token. */
+   sticky; every color is a token. */
 .home { container: home / inline-size; display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
 
 /* the verdict sentence, its caption and the one endpoint note */

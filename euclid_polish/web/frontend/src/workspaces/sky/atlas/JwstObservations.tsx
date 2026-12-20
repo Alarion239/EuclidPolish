@@ -1,8 +1,7 @@
 /* "Discovered JWST observations" (JWST tools menu, palette): every MAST
  * observation the discovery found overlapping Euclid Q1 (the `jwst-mast`
  * layer), as a searchable table — row → its source card, "Pair" downloads a
- * JWST × Euclid pair, "Show" flies there. It replaces the legacy JWST × Euclid
- * page's location browser (search, instrument filter, per-location download). */
+ * JWST × Euclid pair, "Show" flies there. */
 import { useMemo } from "react";
 import { useResource } from "../../../api/query";
 import { formatCount, formatDec, formatRA } from "../../../format";

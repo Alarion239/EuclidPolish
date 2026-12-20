@@ -1,6 +1,6 @@
 /* Sky › Targets, pure logic (unit-tested in model.test.ts): the target sets,
  * the eval-store adapter that maps real tiles (`production_state`) and the
- * catalogue evaluation's objects (`current / stale / unknown / failed`) onto
+ * catalog evaluation's objects (`current / stale / unknown / failed`) onto
  * ONE vocabulary — current / stale / missing, plus "made by <model>" in
  * words — the per-set sentence, the flux SR/LR strip and the "Run production
  * on stale" plan. No React, no fetch. */
@@ -23,7 +23,7 @@ export type TargetSet = {
   noun: [string, string];
   /** The C9 real-tile store the set lists (tile sets). */
   store?: SourceId;
-  /** Catalogue-evaluation grades the set lists (catalogue sets). */
+  /** Catalog-evaluation grades the set lists (catalog sets). */
   grades?: readonly string[];
   /** Listed under "more" (not a science target of the paper). */
   more?: boolean;
@@ -61,7 +61,7 @@ const SET_IDS = new Set<string>(TARGET_SETS.map((s) => s.id));
 /** The sets a plain visit shows (every science target; "more" stays off). */
 export const DEFAULT_SETS: readonly TargetSetId[] = TARGET_SETS.filter((s) => !s.more).map((s) => s.id);
 
-/** The old real-tile store ids (`?src=` of the interim handover) → sets. */
+/** The real-tile store ids (`?src=` of an earlier link) → sets. */
 const STORE_SETS: Record<string, TargetSetId[]> = {
   nexus: ["nexus"], poster: ["poster"], tile: ["cached"], field: ["legacy"], pair: ["pairs"],
   eval: ["lenses", "galaxies"],
@@ -78,8 +78,8 @@ const splitList = (raw: string) => raw.split(",").map((s) => s.trim()).filter(Bo
  *  the redirect maps only whole values). */
 const setIds = (id: string): string[] => (SET_IDS.has(id) ? [id] : STORE_SETS[id] ?? []);
 
-/** The chosen sets from `?set=` (v2, old store ids mapped), else the interim
- *  `?src=` store ids; unknown ids are dropped, the order is the chips'.
+/** The chosen sets from `?set=` (store ids mapped), else the store ids of
+ *  `?src=`; unknown ids are dropped, the order is the chips'.
  *  Empty = the default. */
 export function parseSets(set: string, src: string): TargetSetId[] {
   if (set.trim()) return inOrder(splitList(set).flatMap(setIds));
@@ -95,7 +95,7 @@ export type TargetsPatch = { set?: string; src?: string; g?: string[]; st?: stri
 /** The one-shot rewrite of an old Catalog-eval / Real-results link that
  *  landed on Targets (null when there is nothing to rewrite):
  *  - `?g=` was the old page's group list (`A,B`, `lensA`, `gal`, `galaxies`):
- *    it chose the catalogue sets too, so when the sets are the catalogue's
+ *    it chose the catalog sets too, so when the sets are the catalog's
  *    (or the default) they keep lenses only when a lens grade is listed and
  *    galaxies only when `gal` is (never adding a set); `?g=` keeps only the
  *    lens grades.
@@ -139,7 +139,7 @@ export function lensGrades(g: readonly string[]): string[] {
 }
 
 /** Rows per set for the chips: tile stores from `/api/real/sources`, the
- *  catalogue sets from the evaluation manifest's reconstructions (a failed
+ *  catalog sets from the evaluation manifest's reconstructions (a failed
  *  cutout has no LR to run on: it is counted by `failedCutouts`). Unknown
  *  counts are left out. */
 export function setCounts(
@@ -161,7 +161,7 @@ export function setCounts(
   return out;
 }
 
-/** Catalogue cutouts that failed to download, per catalogue set. With
+/** Catalog cutouts that failed to download, per catalog set. With
  *  `grades` (the ?g= lens-grade filter), only the lens candidates of those
  *  grades count, as in the table. */
 export function failedCutouts(
@@ -194,7 +194,7 @@ export type TargetRow = {
   reason: string | null;
   /** The model that made the production SR, in words ("Universal 279"). */
   madeBy: string | null;
-  /** Total SR/LR flux in VIS of the headline output (the catalogue objects' own flux column). */
+  /** Total SR/LR flux in VIS of the headline output (the catalog objects' own flux column). */
   flux: number | null;
   /** Worst-band hole % and median R of a scored output (real-tile metrics). */
   holes: number | null;
@@ -241,7 +241,7 @@ export function madeByTile(models: Record<string, Pick<TileModelRow, "label" | "
 /** The `combiner_kind` a SR of one network records (eval/model_identity.py). */
 const ONE_NETWORK = "universal";
 
-/** The model a catalogue evaluation recorded, in words: "Universal 279" ("a
+/** The model a catalog evaluation recorded, in words: "Universal 279" ("a
  *  universal model" when its label is not at hand); an older SR names how it
  *  combined how many networks. Null without a record. */
 export function evalModelText(m: { n_members?: number | null; member_labels?: readonly string[] | null; combiner_kind?: string | null } | null | undefined): string | null {
@@ -267,7 +267,7 @@ export function tileState(t: Pick<TileRow, "production_state" | "models">): Stat
   return { state, reason, madeBy: madeByTile(models) };
 }
 
-/** A catalogue object's production SR in the one vocabulary (its evaluation
+/** A catalog object's production SR in the one vocabulary (its evaluation
  *  record: current / stale / unknown → stale; a failed cutout → missing). */
 export function evalState(r: Pick<EvalRow, "ok" | "state" | "state_reason" | "error" | "combiner_kind" | "n_members"> & { member_labels?: string[] | null }): StateWords {
   if (!evalOk(r)) return { state: "missing", reason: `the cutout failed${r.error ? `: ${r.error}` : ""}`, madeBy: null };
@@ -294,7 +294,7 @@ export function tileTargets(set: TargetSetId, tiles: readonly TileRow[]): Target
   });
 }
 
-/** The catalogue evaluation's real objects (lens candidates, Q1 galaxies)
+/** The catalog evaluation's real objects (lens candidates, Q1 galaxies)
  *  as target rows; the synthetic stamps are Models' (left out). A failed
  *  cutout is a row only with `failed` (it reads "missing", with its error). */
 export function evalTargets(rows: readonly EvalRow[], opts: { failed?: boolean } = {}): TargetRow[] {
@@ -322,7 +322,7 @@ export function evalTargets(rows: readonly EvalRow[], opts: { failed?: boolean }
 export type CardStatus = StateWords & { text: string };
 
 /** One sentence for the tile card: the production SR's state, who made it
- *  and why it is stale. A catalogue object (`eval/`) reads its evaluation
+ *  and why it is stale. A catalog object (`eval/`) reads its evaluation
  *  record (null while that loads), like its row in Targets. */
 export function cardStatus(
   card: Pick<TileCard, "source" | "production_state" | "models">,

@@ -20,7 +20,7 @@ export const pctText = (fraction: number | null | undefined): string => {
   return fraction > 0 && fraction < 0.005 ? "<1%" : `${Math.round(fraction * 100)}%`;
 };
 
-/** "71%" of a 0–100 utilisation, "—" when unknown. */
+/** "71%" of a 0–100 utilization, "—" when unknown. */
 export const utilText = (percent: number | null | undefined): string => (fin(percent) ? `${Math.round(percent)}%` : "—");
 
 /** "766" / "1,230" CPU-hours: three significant figures. */
@@ -141,8 +141,8 @@ export function yAxis(s: RunSeries): { scale: "linear" | "log"; domain: [number,
   return { scale: "log", domain: [lo / 1.5, hi * 1.5] };
 }
 
-/** At most `max` x ticks at evenly spaced runs, labelled with the
- *  submission day ("09-14"); a day already labelled is not repeated. */
+/** At most `max` x ticks at evenly spaced runs, labeled with the
+ *  submission day ("09-14"); a day already labeled is not repeated. */
 export function runTicks(runs: readonly RunUsage[], max = 5): Tick[] {
   const n = runs.length;
   if (!n) return [];

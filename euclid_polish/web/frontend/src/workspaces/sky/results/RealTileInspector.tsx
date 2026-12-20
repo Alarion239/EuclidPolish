@@ -3,12 +3,12 @@
  * Targets and Compare open `tile:`) both render it, from GET
  * /api/real/<source>/<id> (C9) — the same design wherever it was opened.
  *
- * Top to bottom (console regrouping): the viewer (`real` collection with ONLY
- * this tile's own tiers — a catalogue object `eval/<id>`: the `evaluation`
+ * Top to bottom: the viewer (`real` collection with ONLY
+ * this tile's own tiers — a catalog object `eval/<id>`: the `evaluation`
  * collection's LR and SR; two large frames, LR and the model it shows) with a
  * footer giving that model's VIS Δm against the LR (warn-toned beyond
  * 0.1 mag); ONE status sentence in the Targets vocabulary (current / stale /
- * missing, "made by <model>" in words; a catalogue object reads its
+ * missing, "made by <model>" in words; a catalog object reads its
  * evaluation record); the two headline numbers of the model shown (worst-band
  * holes, median R); the actions (Compare models on this tile, Open in Files,
  * FITS, show on sky, run models, more); the models table (a row shows that
@@ -47,7 +47,7 @@ import "./results.css";
 
 type ModelRow = CardModel & { spec: string };
 
-/** A catalogue object's frames: its LR beside the catalogue evaluation's SR. */
+/** A catalog object's frames: its LR beside the catalog evaluation's SR. */
 const EVAL_TIERS = ["LR", "SR"];
 
 const MODEL_COLUMNS: DataColumn<ModelRow>[] = [
@@ -62,7 +62,7 @@ const MODEL_COLUMNS: DataColumn<ModelRow>[] = [
   { id: "created", header: "Created", accessor: (m) => m.created ?? "", cell: (m) => (m.created ? formatDateTime(m.created) : "—"), hidden: true },
 ];
 
-/** The catalogue evaluation's own record of an `eval/` object (the SR files
+/** The catalog evaluation's own record of an `eval/` object (the SR files
  *  and provenance); its state is the card's status sentence. */
 function EvalProvenance({ card }: { card: EvalObjectCard }) {
   const prov = card.provenance?.[0];
@@ -97,7 +97,7 @@ export default function RealTileInspector({ id }: { id: string }) {
   const [api, setApi] = useState<ViewerApi | null>(null);
   const focus = picked && c?.models?.[picked] ? picked : (specs.find((s) => c?.models?.[s]?.metrics?.per_band) ?? specs[0] ?? null);
   const params = useMemo(() => realTileViewerParams(source, specs), [source, specs]);
-  // A catalogue object's SR lives in the catalogue evaluation (not the model
+  // A catalog object's SR lives in the catalog evaluation (not the model
   // store): its card shows the `evaluation` collection's LR beside that SR.
   const evalViewer = source === "eval" && evalCard.data?.viewer?.collection ? evalCard.data.viewer : null;
   const viewerTiers = useMemo(() => (evalViewer ? EVAL_TIERS : cardViewerTiers(focus ? [focus] : specs, !!c?.has_jwst)),
@@ -133,12 +133,12 @@ export default function RealTileInspector({ id }: { id: string }) {
   const hasPos = c.ra != null && c.dec != null;
   const ra = c.ra ?? 0, dec = c.dec ?? 0;
   const fov = tileFovDeg(c);
-  // A catalogue object's state is its evaluation record's (the store's own
+  // A catalog object's state is its evaluation record's (the store's own
   // state stands in only when that record cannot be read).
   const status = source === "eval" && (evalCard.data || evalCard.loading)
     ? cardStatus(c, evalCard.data ?? null) : cardStatus({ ...c, source: source === "eval" ? "tile" : c.source });
   const headline = cardHeadline(c, focus);
-  // A catalogue object has no holes or R: its LR and SR fluxes are its numbers.
+  // A catalog object has no holes or R: its LR and SR fluxes are its numbers.
   const evalFacts = source === "eval" && !headline ? evalHeadline(evalCard.data) : null;
   const delta = cardDelta(c, focus, status?.madeBy);
   const files = cardFiles(c, specs);

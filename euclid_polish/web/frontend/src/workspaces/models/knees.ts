@@ -1,8 +1,8 @@
 /* Pure shaping behind Models › Knees (knee attribution: which asinh knees a
    multi-knee model relies on, for which pixels). No React here:
-   - normalise the server's payloads (runs, models, the run record) so a
+   - normalize the server's payloads (runs, models, the run record) so a
      partial record (a run still writing) never breaks the view;
-   - the brightness curves (bin centres = geometric means of the edges, null
+   - the brightness curves (bin centers = geometric means of the edges, null
      bins skipped), the class bars, the gradient-vs-ablation agreement, the
      cross-band matrix and the field explorer's dots (dominant knee);
    - the split drawn (the receptive-field gradient, the local 3×3 gradient
@@ -11,8 +11,8 @@
      record before the local or the per-input split; the ablation has no
      per-input split), the per-electron (version 1) warning and the field's
      noise σ line;
-   - one colour per knee value on a sequential ramp (faint knee → bright
-     knee), the same value the same colour in every panel;
+   - one color per knee value on a sequential ramp (faint knee → bright
+     knee), the same value the same color in every panel;
    - the run form: defaults, validation (the sampling and its samples per
      band too), the confirm's estimate and the POSTed fields; the field
      image URL (the backend's slug rule). */
@@ -59,7 +59,7 @@ export const SAMPLINGS: readonly KneeSampling[] = ["class", "uniform", "mixed"];
 export const DEFAULT_PER_BAND = 1024;
 export const MAX_PER_BAND = 8192;
 
-/* ── normalisation ─────────────────────────────────────────────────────── */
+/* ── normalization ─────────────────────────────────────────────────────── */
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -230,7 +230,7 @@ export function modelShort(spec: string): string {
 export const sharePct = (v: number | null | undefined, digits = 0) =>
   v == null || !Number.isFinite(v) ? "—" : `${(v * 100).toFixed(digits)}%`;
 
-/* ── colours ───────────────────────────────────────────────────────────── */
+/* ── colors ───────────────────────────────────────────────────────────── */
 
 /** The knee values of several models, ascending and de-duplicated. */
 export function kneeUnion(lists: readonly (readonly number[])[]): number[] {
@@ -243,9 +243,9 @@ export function kneeUnion(lists: readonly (readonly number[])[]): number[] {
  *  so each theme drops the end that lacks contrast. */
 export const KNEE_RAMP: Record<"light" | "dark", [number, number]> = { light: [0.04, 0.84], dark: [0.2, 1] };
 
-/** Knee → colour on a sequential ramp (viridis, faint knee dark → bright
+/** Knee → color on a sequential ramp (viridis, faint knee dark → bright
  *  knee light) by its rank among `union`, so the same knee value has the same
- *  colour in every panel. `range`: the part of the ramp used (KNEE_RAMP). */
+ *  color in every panel. `range`: the part of the ramp used (KNEE_RAMP). */
 export function kneeRamp(union: readonly number[], range: [number, number] = KNEE_RAMP.light): (q: number) => string {
   const n = union.length;
   const [lo, hi] = range;
@@ -262,7 +262,7 @@ export function kneeRamp(union: readonly number[], range: [number, number] = KNE
 
 export const bandIndex = (band: string) => Math.max(0, (KNEE_BANDS as readonly string[]).indexOf(band));
 
-/** Bin centres: the geometric mean of each pair of positive edges (the
+/** Bin centers: the geometric mean of each pair of positive edges (the
  *  arithmetic mean otherwise). */
 export function binCentres(edges: readonly number[]): number[] {
   const out: number[] = [];
@@ -446,7 +446,7 @@ export function dominantKnee(s: readonly number[] | null | undefined): number {
 }
 
 /** How far the gradient and the ablation split agree: 1 − ½ Σ|g − a| over
- *  the shares renormalised to 1 (1 = the same split, 0 = disjoint; null when
+ *  the shares renormalized to 1 (1 = the same split, 0 = disjoint; null when
  *  either is all zero). */
 export function agreement(g: readonly number[], a: readonly number[]): number | null {
   const sum = (v: readonly number[]) => v.reduce((s, x) => s + (Number.isFinite(x) && x > 0 ? x : 0), 0);

@@ -106,7 +106,7 @@ describe("regime and grid status", () => {
     expect(gridStatus({ ...base, columns: ["a"], rows: [] }).text).toMatch(/at least one row/);
     expect(gridStatus({ ...base, columns: ["a", "b", "c"], rows: ["dirty:VIS"] }).text).toMatch(/At most 2 columns/);
     expect(gridStatus({ ...base, columns: ["zz"], rows: ["dirty:VIS"] }).text).toMatch(/no longer saved/);
-    // a missing cell no longer blocks the sheet: it renders, grey "Not available" in place
+    // a missing cell no longer blocks the sheet: it renders, gray "Not available" in place
     const partial = gridStatus({ ...base, columns: ["a", "b"], rows: ["dirty:VIS", "sr:VIS"] });
     expect(partial).toMatchObject({ canRender: true, missing: true, unsupported: 1, tone: "warn", text: "1 cell not available (grey in the sheet)" });
     expect(gridStatus({ ...base, columns: ["a", "b"], rows: ["dirty:VIS", "sr:VIS", "hr:VIS"] }).text).toBe("3 cells not available (grey in the sheet)");

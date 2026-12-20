@@ -1,7 +1,7 @@
-/* Sky › Targets (console regrouping): what production SR does on each real
- * science target, and is it current? Organised by target, not by store:
+/* Sky › Targets: what production SR does on each real
+ * science target, and is it current? Organized by target, not by store:
  * NEXUS × JWST, the poster galaxy, the Q1 lens candidates and Q1 galaxies
- * (the real half of the old catalogue evaluation), cached tiles, and under
+ * (the catalog evaluation), cached tiles, and under
  * "more" the legacy real field and JWST pairs. Both backends (the real-tile
  * store's `production_state`, the evaluation manifest's object states) read
  * as ONE vocabulary through targets/model.ts: current / stale / missing,
@@ -43,7 +43,7 @@ const TTL = { ttl: 60_000 };
 const STATES = ["all", "current", "stale", "missing"] as const;
 const STATE_WORD: Record<string, string> = { all: "All", current: "Current", stale: "Stale", missing: "Missing" };
 
-/** A saved crop of the old Catalog-eval browser links `?v.cev.id=<object>`:
+/** A saved crop of an evaluation object links `?v.cev.id=<object>`:
  *  open that object's card instead (once), and drop the key. */
 function useEvalViewerLink() {
   const [cev, setCev] = useUrlState("v.cev.id", "");

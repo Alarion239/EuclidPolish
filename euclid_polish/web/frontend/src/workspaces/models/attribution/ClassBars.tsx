@@ -1,5 +1,5 @@
 /* Models › Knees › By pixel class: one stacked bar per class (and per model
-   overlaid), the segments the knees' shares in the knee colours, classes in
+   overlaid), the segments the knees' shares in the knee colors, classes in
    the spec's order with their sample count; the gradient split over the
    receptive field or the local 3×3 one (σ-weighted over every input band,
    or one input band's own split) or the ablation split (the caller's
@@ -22,7 +22,7 @@ const SET_TITLE: Record<FieldSet, string> = {
   real: "Real fields · brightness classes",
 };
 
-/** A stacked bar of shares (each segment its knee's colour; hover names it). */
+/** A stacked bar of shares (each segment its knee's color; hover names it). */
 export function ShareStack({ shares, knees, color, label }: {
   shares: readonly number[]; knees: readonly number[]; color: (q: number) => string; label: string;
 }) {

@@ -1,7 +1,7 @@
 /* Synthetic › Galaxies: the tab's words and gates (pure; synthetic.test.tsx) —
    magnitude ranges at one shared precision, whether the cached Q1 brackets
    are complete enough to refit without an archive query, and the one caption
-   under each marginal panel (what it is normalised to, which samples it
+   under each marginal panel (what it is normalized to, which samples it
    draws), built from the payload so no number is made up. */
 import { formatCount, formatNumber } from "../../../format";
 import type { GalaxyPayload } from "../api";
@@ -58,9 +58,9 @@ export function marginalCaptions(api: GalaxyPayload): MarginalCaptions {
   };
 }
 
-/** How the joint views name the model's colours: noised with the Q1
+/** How the joint views name the model's colors: noised with the Q1
  *  flux-ratio errors (forward noised, so contour widths compare with the raw
- *  Q1 colours) or, on a cache built before that, deconvolved. */
+ *  Q1 colors) or, on a cache built before that, deconvolved. */
 export function modelColourWording(noise?: { applied: boolean } | null): string {
   return noise?.applied ? "colours with Q1 measurement noise" : "deconvolved colours (an older build: rebuild the plots to add Q1 noise)";
 }

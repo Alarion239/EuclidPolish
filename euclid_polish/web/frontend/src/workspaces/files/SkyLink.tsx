@@ -1,4 +1,4 @@
-/* "Show on sky": a router link to the Sky atlas centred on an image's WCS
+/* "Show on sky": a router link to the Sky atlas centered on an image's WCS
    (`/sky/atlas?ra&dec&fov`), styled as a small button with its icon. */
 import { Link } from "react-router-dom";
 import { formatRaDec } from "../../format";

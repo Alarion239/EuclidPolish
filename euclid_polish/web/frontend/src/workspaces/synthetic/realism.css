@@ -1,5 +1,5 @@
 /* Synthetic workspace, realism-check styles (rl-*). Scoped under .ws--synthetic (and the
-   inspector's .rl-insp). Every colour is a token; layouts collapse by the
+   inspector's .rl-insp). Every color is a token; layouts collapse by the
    page's own width (container queries), so the ~720 px pane never scrolls
    sideways. */
 .ws--synthetic .page { container-type: inline-size; min-width: 0; }
@@ -184,10 +184,10 @@
 .rl-scores { margin: var(--s3) 0 0; min-width: 0; }
 
 /* ── visual: two viewer lanes ────────────────────────────────────────── */
-/* ── visual: ONE dark instrument block (image-first pass) ─────────────────
+/* ── visual: ONE dark instrument block ─────────────────
    The shared display row, the two viewers side by side and a caption under
    each, on the viewer's neutral light-table surround (the same fixed values
-   and scoped dark palette as .cv-table in viewer/viewer.css: colour
+   and scoped dark palette as .cv-table in viewer/viewer.css: color
    judgement needs an untinted surround; every pairing AA). */
 .rl-vis {
   --rl-lt-bg: #161719; --rl-lt-rule: #26282b;
@@ -243,7 +243,7 @@
   .rl-vis__inline { display: none; }
   .rl-vis__more { display: inline-flex; }
 }
-/* below the width the whole row needs (colours + Display + "Same transfer"
+/* below the width the whole row needs (colors + Display + "Same transfer"
    + zoom / lens / fit / reset / ⓘ ≈ 720 px), the switch keeps its label for
    screen readers and in its tooltip but not on screen, so the row stays one
    line (the first frame then starts within the ~140 px budget) */

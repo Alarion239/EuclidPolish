@@ -1,11 +1,11 @@
 /* Typed endpoints of Models › Knees (knee attribution; spec
    docs/superpowers/specs/2026-10-15-knee-attribution-design.md › API):
-   the runs list, the multi-knee model catalogue, one run record, the field
+   the runs list, the multi-knee model catalog, one run record, the field
    images and the start of a run; the pixel types (§ Pixel types): the
-   analyses and comparisons, their figures and the start of either. Every payload is read through
+   analyzes and comparisons, their figures and the start of either. Every payload is read through
    `normalise*` in ./knees.ts (the server's record may be partial while a run
    is still writing), so a missing array never breaks the view. The real-tile
-   choices reuse Sky's tile catalogue client (../sky/results/api). */
+   choices reuse Sky's tile catalog client (../sky/results/api). */
 import { useResource } from "../../api/query";
 import { URLS as SKY_URLS, type SourcesPayload, type TileList } from "../sky/results/api";
 
@@ -27,7 +27,7 @@ export type KneeRunSummary = {
  *  pixels per band) or both pooled (weights halved). */
 export type KneeSampling = "class" | "uniform" | "mixed";
 
-/** One multi-knee catalogue model (GET /api/knee-attribution/models). */
+/** One multi-knee catalog model (GET /api/knee-attribution/models). */
 export type KneeModelChoice = {
   spec: string; label: string; knees: number[]; depth: number | null;
   kind: "universal" | "member" | string; available: boolean; reason?: string | null;
@@ -166,17 +166,17 @@ export const kneeUrl = {
   /** A field image by slugs (when the record carries no `image` URL). */
   field: (id: string, modelSlug: string, refSlug: string) =>
     `/api/knee-attribution/${enc(id)}/field/${enc(modelSlug)}/${enc(refSlug)}.png`,
-  /** The pixel-types analyses and comparisons. */
+  /** The pixel-types analyzes and comparisons. */
   pixelTypes: () => "/api/knee-attribution/pixel-types",
   /** One figure or summary of an analysis/comparison folder; `v` (the
    *  folder's time) makes a re-analysis a new URL. */
   pixelFile: (folder: string, name: string, v?: string) =>
     `/api/knee-attribution/pixel-types/file/${folder.split("/").map(enc).join("/")}/${enc(name)}${v ? `?v=${enc(v)}` : ""}`,
-  /** POST: analyse a run (form: run_id, models?). */
+  /** POST: analyze a run (form: run_id, models?). */
   pixelAnalyse: () => "/api/knee-attribution/pixel-types/analyse",
   /** POST: compare two models (form: a, b = `<run id>|<spec>`, tag?). */
   pixelCompare: () => "/api/knee-attribution/pixel-types/compare",
-  /** Sky's real-tile catalogue: the sources and one source's tiles. */
+  /** Sky's real-tile catalog: the sources and one source's tiles. */
   sources: () => SKY_URLS.sources,
   tiles: (source: string) => SKY_URLS.list(source),
 };
@@ -202,7 +202,7 @@ export const useTileSources = (enabled: boolean) =>
 export const useTileList = (source: string | null) =>
   useResource<TileList>(source ? kneeUrl.tiles(source) : null, [source], { ttl: MIN });
 
-/** The pixel-types analyses and comparisons; `poll` (ms) while a job runs. */
+/** The pixel-types analyzes and comparisons; `poll` (ms) while a job runs. */
 export const usePixelReports = (enabled: boolean, poll?: number) =>
   useResource<unknown>(enabled ? kneeUrl.pixelTypes() : null, [], { ttl: 30_000, poll });
 /** One file (a native view, stamps, pairs) of an analysis or comparison

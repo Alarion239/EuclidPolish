@@ -3,7 +3,7 @@
  *   - labels are sentence case as authored, in the UI face: no
  *     text-transform (ALL-CAPS turned "σ" into "Σ" and "HR" choices into
  *     "hr"), no letter-spaced eyebrow;
- *   - every colour of the kit, the charts and the shell is a token: no raw
+ *   - every color of the kit, the charts and the shell is a token: no raw
  *     hex / rgb() / hsl() outside theme/tokens.css (a hard-coded #fff gallery
  *     cell carried 2.4:1 captions in the dark theme).
  * Data values (table numbers, readouts, ticks, badges' numbers in cells) may

@@ -1,5 +1,5 @@
 /* One study (`/figures/studies?study=<id>`): what was frozen, the selection
- * (models, grouping, colour, named selections saved in the study's
+ * (models, grouping, color, named selections saved in the study's
  * sidecar), the six charts from the frozen numbers with their exports, and
  * the attached fields. A battery study has its own view (BatteryStudy).
  * Reads only on open; every write is a button. */
@@ -101,7 +101,7 @@ function Loaded({ detail, reload }: { detail: StudyDetail; reload: () => void })
   const colourBy = groupFields.includes(colourRaw) ? colourRaw : "loss";
   const picked = membersRaw.filter((l) => labels.includes(l));
   const members = useMemo(() => (picked.length ? all.filter((x) => picked.includes(x.label)) : all), [picked.join(","), all]); // eslint-disable-line react-hooks/exhaustive-deps
-  // One group → colour map for every chart (StudyCharts makePalette).
+  // One group → color map for every chart (StudyCharts makePalette).
   const theme = useResolvedTheme();
   const palette = useMemo(() => makePalette(members), [members, theme]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickMembers = (next: string[]) => {

@@ -106,7 +106,7 @@ describe("model picker", () => {
     // not pulled yet: disabled, with the reason
     expect((within(group).getByRole("checkbox", { name: /universal:member_209/ }) as HTMLInputElement).disabled).toBe(true);
     expect(within(group).getByText("no checkpoint: pull it from FASRC")).toBeTruthy();
-    // quick picks: production + every other available universal model (catalogue order), then + all universal on top of a pick
+    // quick picks: production + every other available universal model (catalog order), then + all universal on top of a pick
     fireEvent.click(screen.getByRole("button", { name: "Production + universal" }));
     expect(seen.at(-1)).toEqual(["production", "universal:member_211"]);
     fireEvent.click(screen.getByRole("button", { name: "+ all universal" }));
@@ -278,7 +278,7 @@ describe("the real-tile card", () => {
       viewer: { collection: "evaluation", id: "lensA" },
     } });
     const { container } = show(<RealTileInspector id="eval/lensA" />);
-    // its SR lives in the catalogue evaluation: the card shows that collection's LR beside SR
+    // its SR lives in the catalog evaluation: the card shows that collection's LR beside SR
     expect((await screen.findByTestId("viewer")).textContent).toBe("evaluation|lensA|LR,SR|");
     // the reason already names the model: said once
     expect(await screen.findByText(

@@ -98,7 +98,7 @@ export function useUrlLegend(key: string) {
   };
 }
 
-/** A swatch for legends drawn in HTML (token colour passed in). */
+/** A swatch for legends drawn in HTML (token color passed in). */
 export function Swatch({ color, dash = false }: { color: string; dash?: boolean }) {
   return <i className="rl-swatch" data-dash={dash || undefined} style={{ ["--sw" as string]: color }} aria-hidden="true" />;
 }
@@ -144,7 +144,7 @@ export function BoundedPlot(props: PlotProps & { boundsLabel: string }) {
   };
   return (
     <div className="rl-bounded">
-      {/* a caller that picks no ticks still gets labelled axes (Plot draws only the ticks it is given) */}
+      {/* a caller that picks no ticks still gets labeled axes (Plot draws only the ticks it is given) */}
       <Plot {...plot} view={view} onViewChange={setView}
         xTicks={plot.xTicks ?? autoTicks(plot.xDomain, plot.xScale, plot.xFormat)}
         yTicks={plot.yTicks ?? autoTicks(plot.yDomain, plot.yScale, plot.yFormat)} />

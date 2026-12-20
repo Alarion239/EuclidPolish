@@ -1,4 +1,4 @@
-/* Job tray (spec §4): the top-bar button with the running count and a popover
+/* Job tray: the top-bar button with the running count and a popover
  * listing local jobs (`/api/jobs?summary=1`) and live SLURM jobs
  * (`/api/fasrc/current-submission`) from the ONE shared jobs feed
  * (`useJobsFeed`). Rows show progress and ETA, cancel (SLURM cancels ask

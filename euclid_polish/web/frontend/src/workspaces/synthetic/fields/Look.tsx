@@ -3,15 +3,15 @@
    archive collection (the compared offset tiles) and one synthetic dirty LR
    record, indexed independently, on ONE dark instrument block:
 
-     ┌ shared row: colour · knee · brightness (a Display menu when narrow) ┐
+     ┌ shared row: color · knee · brightness (a Display menu when narrow) ┐
      │             · same transfer · zoom both · lens · fit both · reset · ⓘ │
      ├ real viewer (nav bar only) ─────┬ synthetic viewer (nav bar only) ──┤
      ├ caption: real sample · inspect  ┴ caption: synthetic split · count ┘
 
-   The shared row is the only colour control: both viewers show its transfer
+   The shared row is the only color control: both viewers show its transfer
    (setView), so the two lanes are always rendered alike (./sync.ts; the
    transfer is the URL's `?c=&k=&g=`, default Lupton so NISP-only blackouts
-   stay visible). Keys typed in a viewer (Q–Y colours, the horizontal-wheel
+   stay visible). Keys typed in a viewer (Q–Y colors, the horizontal-wheel
    brightness) are edits too: with "Same transfer" on (`?lock=`, default)
    they reach both viewers. Each lane's count is its sample: the real lane
    holds the fields the statistics compare. The archive sync lives in the
@@ -109,7 +109,7 @@ export function Look({ onReference, statsRealFields }: { onReference: () => void
     const api = apis.current[lane];
     if (api && !shows(reported.current[lane], sharedRef.current)) api.setView(viewPatch(sharedRef.current));
   }, []);
-  // A new shared transfer (the shared row, a reset, a palette colour, an edit
+  // A new shared transfer (the shared row, a reset, a palette color, an edit
   // while locked) reaches both viewers; re-locking brings a viewer edited on
   // its own back.
   useEffect(() => { apply("real"); apply("syn"); }, [shared, lock, apply]);

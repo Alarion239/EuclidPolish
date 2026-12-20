@@ -4,8 +4,8 @@
 
    - Templates: the caption (galaxies, those with a measured Rₑ), a badge
      only when something matters (no API token, properties older than 90
-     days); the property explorer (any two properties, log axes, colour by a
-     third; the SFR = 0 galaxies on a labelled floor strip instead of
+     days); the property explorer (any two properties, log axes, color by a
+     third; the SFR = 0 galaxies on a labeled floor strip instead of
      dropped; a click opens the `tng` inspector) with the histogram of its x
      property underneath as its marginal (median and 16–84% drawn, at 2
      significant figures); the galaxy table; the template thumbnails of the

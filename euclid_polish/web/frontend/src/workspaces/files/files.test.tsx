@@ -11,6 +11,7 @@ import { resetConfirm } from "../../ui";
 import type { BrowseResponse, InspectResponse, TablePage } from "./api";
 import FitsInspector from "./FitsInspector";
 import FilesPage from "./FilesPage";
+import "./register";
 
 type Reply = { status?: number; body: unknown };
 let routes: Record<string, (url: URL, init: RequestInit) => Reply>;
@@ -198,7 +199,7 @@ describe("a file", () => {
     // non-finite column: every pixel is finite); no min/max, no preview card
     const table = await screen.findByRole("table", { name: "Statistics of the frames shown" });
     const row = await within(table).findByRole("row", { name: /PRIMARY · VIS/ });
-    // the colour cube has one row per band: VIS, Y, J, H
+    // the color cube has one row per band: VIS, Y, J, H
     expect(within(table).getAllByRole("rowheader").map((h) => h.textContent)).toEqual(
       ["PRIMARY · VIS", "PRIMARY · Y", "PRIMARY · J", "PRIMARY · H"]);
     await waitFor(() => expect(row.textContent).toContain("159.5"));
@@ -215,7 +216,7 @@ describe("a file", () => {
     const sky = screen.getAllByRole("link", { name: /Show on sky/ });
     expect(sky.length).toBe(1);
     expect(sky[0].getAttribute("href")).toMatch(/^\/sky\/atlas\?ra=150\.000000&dec=2\.000000&fov=/);
-    // the page's HDU picker is labelled as what it is (not a copy of the viewer's chips): the name first
+    // the page's HDU picker is labeled as what it is (not a copy of the viewer's chips): the name first
     const pick = screen.getByRole("combobox", { name: "HDU for the header, table and statistics" });
     expect(pick.textContent).toContain("PRIMARY (HDU 0)");
     // a crumb keeps its whole name for assistive tech while its middle may give way

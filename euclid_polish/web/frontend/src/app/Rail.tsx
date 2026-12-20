@@ -1,4 +1,4 @@
-/* The workspace rail (spec §4): brand, the nine workspaces from the route
+/* The workspace rail: brand, the nine workspaces from the route
  * manifest with their icons (Home, Synthetic, Models, Sky, Figures, Files,
  * Runs, Notebook, System), a health-alert badge on Home (warn/bad checks
  * of /api/system/alerts), a running-jobs badge on Runs (it lands on Runs ›

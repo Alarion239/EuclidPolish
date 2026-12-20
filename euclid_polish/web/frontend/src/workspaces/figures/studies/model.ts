@@ -107,7 +107,7 @@ export function figureUrl(id: string, chart: Chart, format: FigureFormat, sel: C
   return `${base(id)}/${chart}?${q.toString()}`;
 }
 
-/* ── recipe keys (colour and the group reference options) ─────────────── */
+/* ── recipe keys (color and the group reference options) ─────────────── */
 
 export const MISSING = "—";
 

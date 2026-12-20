@@ -139,8 +139,8 @@ export function productionUniversalSpec(models: readonly Pick<ModelSpecRow, "kin
 
 export type ModelGroup = { id: string; label: string; items: ModelSpecRow[] };
 
-/** The model catalogue grouped for pickers: production, universal models,
- *  milestones — each group in catalogue order. */
+/** The model catalog grouped for pickers: production, universal models,
+ *  milestones — each group in catalog order. */
 export function groupModels(models: readonly ModelSpecRow[]): ModelGroup[] {
   const groups: ModelGroup[] = [
     { id: "production", label: "Production", items: [] },
@@ -156,7 +156,7 @@ const UNIVERSAL_NUMBERS = [
   "num_res_blocks", "steps", "target_steps", "batch_size", "crops_per_field", "output_knee", "train_hours",
 ] as const;
 
-/** A catalogue row's universal details, typed (null when it is not a
+/** A catalog row's universal details, typed (null when it is not a
  *  universal model): kind `universal`, or production when its details say
  *  `universal: true`. Missing or malformed fields are left out. */
 export function universalDetails(m: Partial<Pick<ModelSpecRow, "kind" | "details">>): UniversalDetails | null {
@@ -369,7 +369,7 @@ export type ExperimentCost = {
   unknown: string[];
 };
 
-/** The upper bound of an experiment's work from the model catalogue
+/** The upper bound of an experiment's work from the model catalog
  *  (`GET /api/models`: each spec's `reads`, the checkpoint it runs). The SR
  *  cache is not visible to the client, so this is "at most". */
 export function experimentCost(specs: readonly string[], catalogue: readonly ModelSpecRow[], nTiles: number): ExperimentCost {
@@ -515,7 +515,7 @@ export function cardHeadline(
 
 /** The footer under the card's viewer: the shown model's total VIS flux
  *  against the LR as "Δm +1.28 (flux ×0.31)", warned beyond 0.1 mag. A
- *  catalogue object (`eval/`) records its SR's ratio itself; that SR is
+ *  catalog object (`eval/`) records its SR's ratio itself; that SR is
  *  named by what made it (`madeBy`, the status sentence's words), never
  *  "production" (it may predate the production model). */
 export function cardDelta(
@@ -531,7 +531,7 @@ export function cardDelta(
   return text ? { label, text, warn: deltaMagWarn(fluxDeltaMag(ratio)) } : null;
 }
 
-/** A catalogue object's two headline numbers (it has no holes or R): the
+/** A catalog object's two headline numbers (it has no holes or R): the
  *  total VIS flux of its LR and of its SR, in electrons (the footer gives
  *  their ratio as Δm). Null when neither is recorded. */
 export function evalHeadline(row: { lr_total_e?: unknown; sr_total_e?: unknown } | null | undefined): CardFact[] | null {
@@ -542,7 +542,7 @@ export function evalHeadline(row: { lr_total_e?: unknown; sr_total_e?: unknown }
   return facts.length ? facts : null;
 }
 
-/** The card's "Open in Files" entries: the LR, a catalogue object's own SR,
+/** The card's "Open in Files" entries: the LR, a catalog object's own SR,
  *  then each model output that is one FITS file Files can open (`/files?fits=`). */
 export function cardFiles(card: Pick<CardLike, "files">, specs: readonly string[]): { key: string; label: string; href: string }[] {
   const files = card.files ?? {};

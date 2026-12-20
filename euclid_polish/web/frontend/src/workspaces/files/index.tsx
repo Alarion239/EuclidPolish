@@ -1,4 +1,4 @@
-/* Files workspace, `/files` (console regrouping; was /inspect): what is inside
+/* Files workspace, `/files`: what is inside
    a FITS file, and where it came from. No tabs. The page is ./FilesPage.tsx
    (`?fits=`, `?path=`, `dir`, `q`, `hdu`, `slice`, `view`); the `fits`
    inspector kind is registered by ./register.ts (imported here, and by the

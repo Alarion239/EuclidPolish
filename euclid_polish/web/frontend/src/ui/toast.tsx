@@ -1,7 +1,7 @@
 /* Toasts (sonner). `toast("Saved")`, `toast.success(...)`, `toast.error(...)`,
    `toast.warning(...)`, `toast.info(...)`, `toast.promise(p, {...})`,
    `toast.dismiss(id)`. <Toaster/> is mounted once by UiProvider and follows
-   the app theme; its colours come from the tokens (ui.css). */
+   the app theme; its colors come from the tokens (ui.css). */
 import { Toaster as Sonner, toast } from "sonner";
 import { useResolvedTheme } from "../state/prefs";
 

@@ -59,7 +59,7 @@ export type Resource<T> = {
   loading: boolean;
   /** True whenever a request is in flight (including background refreshes). */
   fetching: boolean;
-  /** The failure, when there is NO data to show (compat: truthy on failure). */
+  /** The failure, when there is NO data to show. */
   error: ApiError | null;
   /** A failed background refresh while (older) data is still shown. */
   staleError: ApiError | null;

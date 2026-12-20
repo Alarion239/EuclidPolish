@@ -126,7 +126,7 @@ describe("chart kit", () => {
   });
 
   it("integrates a binned density over a window, with partial edge bins", () => {
-    // Centres 1, 2, 3 (width 1): bins [0.5, 1.5], [1.5, 2.5], [2.5, 3.5].
+    // Centers 1, 2, 3 (width 1): bins [0.5, 1.5], [1.5, 2.5], [2.5, 3.5].
     expect(integrateDensity([1, 2, 3], [1, 2, 4], 0, 10)).toBeCloseTo(7);
     expect(integrateDensity([1, 2, 3], [1, 2, 4], 1, 3)).toBeCloseTo(0.5 + 2 + 2);
     expect(integrateDensity([1, 2, 3], [1, null, 4], 1.5, 3.5)).toBeCloseTo(4);

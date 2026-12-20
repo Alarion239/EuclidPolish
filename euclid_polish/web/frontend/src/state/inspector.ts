@@ -2,7 +2,7 @@
  *
  * A target is `{kind, id}` (e.g. member:member_196, tile:nexus/123,
  * job:local/<id>, fits:<path>); it is mirrored in the URL as
- * `?inspect=kind:id` by the shell (app/inspector.ts, WP-F3), which also owns
+ * `?inspect=kind:id` by the shell (app/inspector.ts), which also owns
  * the kind → component registry. This module is the state only:
  * current target, open flag, back/forward history, pins (persisted).
  * The panel width is a layout pref (`usePrefs().inspectorWidth`).

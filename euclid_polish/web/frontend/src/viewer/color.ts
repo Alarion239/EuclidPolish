@@ -1,19 +1,18 @@
-/* Colour core of the image viewer — ported verbatim from the pre-rework
- * static/cutout_viewer.js, which ported it from visualization/color.py.
+/* Color core of the image viewer: visualization/color.py in TypeScript.
  *
- *   prepareCore  : cube + colour mode → Prepared   (EXPENSIVE: the per-pixel
+ *   prepareCore  : cube + color mode → Prepared   (EXPENSIVE: the per-pixel
  *                  temperature fit for "temp", the band composite for "lupton")
  *   transferCore : Prepared + knee/gain/K0 → ImageData  (CHEAP: the locked
  *                  absolute asinh transfer, re-run on every slider tick)
  *
- * The locked default (spec 2026-06-24 unified cutout viewer): absolute asinh,
+ * The locked default: absolute asinh,
  * t = clip(asinh(I·gain/Kc) / asinh(30·K0·factor/Kc), 0, 1) with Kc = knee·factor,
  * K0 = meta.color.default_asinh (white at 30·K0 e⁻, VIS-equivalent).
  *
  * This module has NO imports so Node can load it directly
- * (scripts/check_viewer_parity.mjs). Held to the old engine's outputs and to
- * color.py by color.test.ts (golden fixture from scripts/_viewer_parity_ref.py).
- * New stretches, colormaps, black point and NaN colour are separate code paths
+ * (scripts/check_viewer_parity.mjs). color.test.ts holds it to color.py and to the
+ * recorded outputs in __fixtures__/color_golden.json.
+ * New stretches, colormaps, black point and NaN color are separate code paths
  * in render.ts; with the defaults render.ts calls transferCore unchanged.
  */
 
@@ -59,18 +58,18 @@ export type CubeLike = {
   bands?: string[];
   /** Display-only contrast factor (`X-Cube-Display-Scale`). */
   displayScale?: number;
-  /** JWST colour composite: channels 0..2 are R, G, B (`X-Cube-Direct-RGB`). */
+  /** JWST color composite: channels 0..2 are R, G, B (`X-Cube-Direct-RGB`). */
   directRgb?: boolean;
 };
 
 export type PreparedMode = "gray" | "gray-log" | "lupton" | "direct-rgb" | "temp" | "vivid";
 
 /** "vivid": R = H_E, G = mean(Y_E, J_E), B = VIS, each channel stretched on
- *  its own (white cores, saturated colour) instead of Lupton's shared
+ *  its own (white cores, saturated color) instead of Lupton's shared
  *  intensity. The bands are balanced by these white points, e⁻ relative to
  *  VIS: the 99.8th-percentile levels of the poster galaxy's inner 25.6″
  *  (target_181255), the figure this mode reproduces. A fixed balance, so
- *  every frame and panel is coloured alike and colour differences are real. */
+ *  every frame and panel is colored alike and color differences are real. */
 export const VIVID_WHITE: Readonly<Record<string, number>> = Object.freeze({
   VIS: 1.0, Y_E: 0.2088, J_E: 0.2929, H_E: 0.3799,
 });
@@ -95,7 +94,7 @@ export type Prepared = {
   npx: number;
 };
 
-/** AB-flux normalisation: e⁻-over-stack → proportional AB flux density,
+/** AB-flux normalization: e⁻-over-stack → proportional AB flux density,
  *  anchored on the served zeropoint_ab_e_total (= BandConfig.sim_zeropoint_e). */
 export function abFluxNorm(band: BandConstants): number {
   return 1.0 / Math.pow(10, 0.4 * band.zeropoint_ab_e_total);
@@ -137,7 +136,7 @@ export function planckianXY(T: number): [number, number] {
   return [x, y];
 }
 
-/** (x, y) chromaticity → linear sRGB (D65), normalised so the max channel = 1. */
+/** (x, y) chromaticity → linear sRGB (D65), normalized so the max channel = 1. */
 export function xyToLinearSrgb(x: number, y: number): [number, number, number] {
   const Y = 1.0;
   const X = x / y;
@@ -156,7 +155,7 @@ export function srgbGamma(c: number): number {
   return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1.0 / 2.4) - 0.055;
 }
 
-/** Log-spaced colour-temperature grid over the locus fit's validity. */
+/** Log-spaced color-temperature grid over the locus fit's validity. */
 export function eyeTGrid(n: number): Float64Array {
   const out = new Float64Array(n);
   const lo = Math.log(EYE_T_MIN), hi = Math.log(EYE_T_MAX);
@@ -172,7 +171,7 @@ export function asinhTransfer(I: number, gain: number, Kc: number, norm: number)
 
 /** The channel names of a cube: its `X-Cube-Bands` when they match its
  *  channel count, else the collection's band order. */
-/** The channel of a cube shown for colour `color`: the band itself, else
+/** The channel of a cube shown for color `color`: the band itself, else
  *  the filter matched to it (`euclid_band`: a NEXUS cube shows F090W for
  *  VIS), else the first channel. */
 export function shownBandIndex(names: readonly string[], color: string, bands?: Record<string, BandConstants>): number {
@@ -186,7 +185,7 @@ export function cubeBandNames(rec: Pick<CubeLike, "bands" | "c">, colorMeta: Pic
     ? rec.bands : colorMeta.band_names.slice(0, rec.c);
 }
 
-/** Prepare a cube for display in colour mode `color` (a band name, "lupton",
+/** Prepare a cube for display in color mode `color` (a band name, "lupton",
  *  "temp", "vivid"). `rgbScheme` overrides the Lupton R, G, B bands (the "rgb" custom
  *  mapping); by default it is the served `rgb_scheme` ([H_E, J_E, VIS]). */
 export function prepareCore(rec: CubeLike, colorMeta: ColorMeta, color: string, rgbScheme?: string[]): Prepared {
@@ -284,7 +283,7 @@ export function prepareCore(rec: CubeLike, colorMeta: ColorMeta, color: string, 
       prepared = { mode: "temp", hueR, hueG, hueB, I, factor };
     }
   } else {
-    // A colour chosen for a different camera is never applied to this image.
+    // A color chosen for a different camera is never applied to this image.
     // For a one-filter JWST frame this resolves to its sole native channel.
     const k = shownBandIndex(names, color, colorMeta.bands);
     const I = new Float32Array(npx);

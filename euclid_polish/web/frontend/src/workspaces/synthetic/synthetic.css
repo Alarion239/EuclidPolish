@@ -1,6 +1,6 @@
 /* Synthetic workspace: the pieces the merged tabs share (syn-*) — the Status
    gate and rows, the drawers every ingredient tab ends with, the view
-   switch, sample chips and the small comparison tables. Colours are tokens
+   switch, sample chips and the small comparison tables. Colors are tokens
    only; layouts collapse by the page's own width (the page is an
    inline-size container, realism.css), so a ~720 px pane never scrolls
    sideways. Nothing here is sticky: every row scrolls with the page. */

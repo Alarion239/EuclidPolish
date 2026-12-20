@@ -1,6 +1,4 @@
-/* Models › Knees › Pixel types: the pure model of the view (spec
-   docs/superpowers/specs/2026-10-15-knee-attribution-design.md › Pixel
-   types). The figures are drawn by the server's analysis and comparison jobs
+/* Models › Knees › Pixel types: the pure model of the view. The figures are drawn by the server's analysis and comparison jobs
    (helpers/knee_pixel_types/); this module names them, picks the
    file for a figure × field set × band × grouping, lists the models a
    comparison can take and says whether two of them sample the same pixels. */
@@ -92,7 +90,7 @@ export const parseBasis = (v: string): GroupBasis => (v === "raw" ? "raw" : "lea
 export const pixelFigure = (key: PixelFigure) => PIXEL_FIGURES.find((f) => f.key === key) ?? PIXEL_FIGURES[1];
 export const compareFigure = (key: CompareFigure) => COMPARE_FIGURES.find((f) => f.key === key) ?? COMPARE_FIGURES[0];
 
-/* ── normalisation ─────────────────────────────────────────────────────── */
+/* ── normalization ─────────────────────────────────────────────────────── */
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);

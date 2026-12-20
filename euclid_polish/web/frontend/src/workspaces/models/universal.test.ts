@@ -1,6 +1,6 @@
 /* The pure shaping of Models › Universal: the toolbar choices, metrics, the
  * rows (a stale score placed where it was made, Δ vs production only when
- * comparable), depth colours, the plots' points and lines, the nearest point
+ * comparable), depth colors, the plots' points and lines, the nearest point
  * to a click, what to score and pull (pullable / failed / pull again), the
  * real-field facts from the newest run that scored THIS model, the Sky ›
  * Compare deep link and the summary. */
@@ -169,7 +169,7 @@ describe("real fields", () => {
     }
     expect(picks.get("universal:member_210")).toMatchObject({ state: "earlier", expId: "e2" });
     expect(ids).toEqual(["e3", "e2", "e1"]);
-    // no catalogue yet: nothing is current
+    // no catalog yet: nothing is current
     expect(realPicks(["universal:member_211"], EXPS, details, null).picks.get("universal:member_211")).toEqual({ state: "loading" });
   });
 

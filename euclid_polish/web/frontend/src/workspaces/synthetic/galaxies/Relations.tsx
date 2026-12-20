@@ -2,8 +2,8 @@
    brightness → radius (Q1 bracket means vs the one straight
    truncated-Gaussian law; the slope and scatter in the caption at 2
    significant figures) and brightness → MER aperture FWHM (the empirical
-   histogram model with 16th–84th bars). The empirical colour model (the
-   forest's median colours and the variance split behind its noise
+   histogram model with 16th–84th bars). The empirical color model (the
+   forest's median colors and the variance split behind its noise
    deconvolution) is the Prior drawer's fit diagnostic (ColorModel). On the
    Synthetic chart kit; radii on a physical log axis. */
 import Plot, { type Series } from "../../../charts/Plot";
@@ -98,8 +98,8 @@ export function FwhmRelation({ candidate }: { candidate: GalaxyCandidate }) {
   );
 }
 
-/** The colour-forest fit diagnostic (the Prior drawer): the conditional
- *  median colours and the observed vs noise flux-ratio variance by magnitude. */
+/** The color-forest fit diagnostic (the Prior drawer): the conditional
+ *  median colors and the observed vs noise flux-ratio variance by magnitude. */
 export function ColorModel({ candidate }: { candidate: GalaxyCandidate }) {
   const colors = candidate.plots?.conditional_colors;
   if (!colors) return null;

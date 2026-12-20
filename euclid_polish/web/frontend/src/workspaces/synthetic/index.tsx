@@ -1,4 +1,4 @@
-/* Synthetic workspace, `/synthetic/<tab>` (console regrouping): what goes into
+/* Synthetic workspace, `/synthetic/<tab>`: what goes into
    a synthetic scene, whether each ingredient matches real Euclid Q1, whether
    the records are built from the current ingredients, and whether you can
    generate. Every ingredient tab has the same layout, top to bottom: the
@@ -8,7 +8,7 @@
    reference", `?ref=1`).
 
    Tabs: Status (can you generate), Records (what comes out), Galaxies (with
-   the TNG templates), Stars, Noise, PSF (catalogue → cutouts → ePSF) and
+   the TNG templates), Stars, Noise, PSF (catalog → cutouts → ePSF) and
    Fields (synthetic vs real LR). The one header beside the tabs is the
    include-training toggle (./header.tsx), shown only on the tabs whose
    numbers the training split changes. Inspector kinds: ./register.ts. */

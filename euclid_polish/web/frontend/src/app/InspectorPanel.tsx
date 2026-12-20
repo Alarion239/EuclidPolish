@@ -1,4 +1,4 @@
-/* The right-hand Inspector panel (spec §4): renders the current
+/* The right-hand Inspector panel: renders the current
  * `{kind, id}` target through the registry (app/inspector.ts), with
  * back/forward, pin, copy-link and close. The shell docks it in a resizable
  * panel (width persisted in prefs) on wide screens and shows it as a sheet

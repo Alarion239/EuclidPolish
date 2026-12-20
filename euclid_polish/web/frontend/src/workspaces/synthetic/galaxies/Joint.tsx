@@ -7,7 +7,7 @@
      joint-pair, shading + contour levels, a click reads which contour holds a
      point, "Swap axes");
    - the magnitude × radius maps (gray Q1, blue dashed generated, red solid
-     model contours labelled by enclosed mass). */
+     model contours labeled by enclosed mass). */
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import Plot, { type Guide, type Heat, type Series } from "../../../charts/Plot";
 import { C } from "../../../colors";

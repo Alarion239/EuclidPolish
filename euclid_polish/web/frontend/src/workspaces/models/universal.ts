@@ -1,7 +1,7 @@
 /* Pure logic of Models › Universal (unit-tested in universal.test.ts): the
    toolbar's choices (x axis, metric), the universal models' rows (status,
    the chosen metric, hardware, Δ vs production), the two plots' points and
-   per-depth lines with their depth colour slots, the nearest point to a
+   per-depth lines with their depth color slots, the nearest point to a
    click, the real-field facts of each spec from the newest Sky › Compare
    run that scored THIS model, the Sky › Compare deep link, what to score
    and what to pull, and the summary. No React, no DOM.
@@ -153,10 +153,10 @@ export function shapeRows(p: UniversalPayload, opts: { metric: Metric }): Shaped
   });
 }
 
-/* ── depth colours ─────────────────────────────────────────────────────── */
+/* ── depth colors ─────────────────────────────────────────────────────── */
 
 /** The categorical slots a depth takes, skipping --cat-0 and --cat-2 (the
- *  production line's colours elsewhere in the console) in both themes. */
+ *  production line's colors elsewhere in the console) in both themes. */
 export const DEPTH_SLOTS: readonly number[] = [1, 3, 4, 5, 6, 7];
 
 /** The depths present, shallow to deep; unknown last. */
@@ -293,7 +293,7 @@ type ExpDetail = { id: string; fingerprints?: Record<string, string | null> | nu
 type Catalog = { models: readonly { spec: string; fingerprint?: string | null }[] };
 
 /** One spec's real facts: from the newest Sky › Compare run that scored the
- *  CURRENT model (its fingerprint equals the catalogue's), else the run that
+ *  CURRENT model (its fingerprint equals the catalog's), else the run that
  *  scored an earlier one, else none; "loading" while a record is not in. */
 export type RealPick =
   | { state: "current"; expId: string; created?: string; label?: string; tileSet: string; bench: Bench }
@@ -307,7 +307,7 @@ export const REAL_WALK = 3;
 /** Each spec's real facts (`picks`) and the run records the walk reads
  *  (`ids`: every record it needs, loaded or not, so keep fetching all of
  *  them). Per spec, its runs newest first, at most `walk`: the first whose
- *  recorded fingerprint is the catalogue's wins; a record not in yet stops
+ *  recorded fingerprint is the catalog's wins; a record not in yet stops
  *  the walk ("loading"); one that could not be read (`failed`) is skipped. */
 export function realPicks(specs: readonly string[], exps: readonly ExperimentSummary[] | null | undefined,
   details: ReadonlyMap<string, ExpDetail>, catalog: Catalog | null | undefined, walk = REAL_WALK,

@@ -168,7 +168,7 @@ describe("Home · the production verdict", () => {
     });
     expect(cap.textContent).toBe("one universal model · scored 3 h ago");
     expect(within(cap).getByRole("link", { name: "one universal model" }).getAttribute("href")).toBe("/models/universal");
-    // only the catalogue and the universal payload: no ensemble reads
+    // only the catalog and the universal payload: no ensemble reads
     expect(calls.some((c) => /\/ensemble\/(overview|knee-psnr|members|status)|\/api\/system\/production/.test(c.url))).toBe(false);
   });
 

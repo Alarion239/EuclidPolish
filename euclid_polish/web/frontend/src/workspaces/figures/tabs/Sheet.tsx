@@ -1,12 +1,11 @@
-/* Figures › Sheet (console regrouping; absorbs the old Grid and Results
- * pages): the publication contact sheet. Left, the saved-crop pool of the
+/* Figures › Sheet: the publication contact sheet. Left, the saved-crop pool of the
  * sheet's regime (table or gallery, find, rename, delete, source viewer,
  * sky, Files; a tick makes a crop a column) with the column order, then the
  * rows — display recipes (product × band, VIS, Y_E, J_E, H_E, the VIS + H_E
  * composite, native) — to reorder. Right, the live A4 preview with the
- * legend of the colours it uses; a click opens it full size. The PNG / PDF
+ * legend of the colors it uses; a click opens it full size. The PNG / PDF
  * are rebuilt server-side from the saved raw cubes with the locked absolute
- * asinh transfer; a cell a column lacks is drawn grey "Not available" in
+ * asinh transfer; a cell a column lacks is drawn gray "Not available" in
  * place (`missing=blank`). The sheet's limits are named only once reached.
  * Regime, columns, rows, template, dpi, the preview and the pool's view and
  * find text live in the URL (`/figures/results` lands on `?pool=gallery`;
@@ -98,7 +97,7 @@ export default function Sheet() {
   const rowCap = capText(rows.length, norm.maxRows, "rows");
   const legend = sheetLegend(rows);
 
-  // A cell a column lacks is drawn grey "Not available" in place (status.missing).
+  // A cell a column lacks is drawn gray "Not available" in place (status.missing).
   const sheet = (format: "png" | "pdf", dpiValue: number, inline = false) => gridUrl(cols, rows, format, dpiValue, inline, status.missing);
   const previewQuery = status.canRender ? sheet("png", PREVIEW_DPI, true) : null;
   const settledSrc = useSettled(previewQuery, 450);

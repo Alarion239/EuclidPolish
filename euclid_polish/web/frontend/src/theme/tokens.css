@@ -1,5 +1,5 @@
 /* ============================================================================
-   EuclidPolish — design tokens (the ONE colour/type/space contract).
+   EuclidPolish — design tokens (the ONE color/type/space contract).
 
    Every component reads these variables; no hardcoded hex in components.
    Themes: LIGHT is the default (`:root`); DARK is `:root[data-theme="dark"]`.
@@ -8,7 +8,7 @@
    through `prefers-color-scheme` and write the RESOLVED theme to
    <html data-theme> (plus data-theme-pref, data-accent, data-density), so
    canvas code that reads tokens with getComputedStyle always sees concrete
-   colours.
+   colors.
 
    Contrast (WCAG AA, ≥ 4.5:1, both themes — enforced by
    src/theme/tokens.test.ts):
@@ -84,11 +84,11 @@
   --series-guide: #c2ccd9;      /* grid guide */
   --series-visfwhm: #2563eb;    /* VIS PSF marker */
 
-  /* — categorical (facet colouring) — */
+  /* — categorical (facet coloring) — */
   --cat-0: #2563eb; --cat-1: #0f9d58; --cat-2: #d97706; --cat-3: #7c3aed;
   --cat-4: #db2777; --cat-5: #0e8f96; --cat-6: #dc2626; --cat-7: #927608;
 
-  /* — reconstruction-loss colours (model facets) — */
+  /* — reconstruction-loss colors (model facets) — */
   --loss-l1: #2563eb; --loss-l2: #0f9d58; --loss-l3: #d97706; --loss-mse: #0e8f96;
   --loss-berhu: #7c3aed;        /* deprecated loss; kept only for old models */
 

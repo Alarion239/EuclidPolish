@@ -1,5 +1,5 @@
 /* Stars tab: pure series builders on the chart kit. The VIS density is a
-   physical value on a log y axis; the colour panels are unit-area PDFs. */
+   physical value on a log y axis; the color panels are unit-area PDFs. */
 import type { Band as PlotBand, Guide, Series } from "../../../charts/Plot";
 import { C, categorical } from "../../../colors";
 import type { ModelNoise, StarDensityKey, StarDensityParameter, StarDistribution } from "../api";
@@ -7,7 +7,7 @@ import { formatCount } from "../../../format";
 import { extent } from "../../../ticks";
 import { positiveOrNull } from "../chartKit";
 
-/** The VIS magnitude panel, then the six Euclid colour panels. */
+/** The VIS magnitude panel, then the six Euclid color panels. */
 export const DENSITY_ORDER: StarDensityKey[] = ["vis", "vis_y", "vis_j", "vis_h", "y_j", "y_h", "j_h"];
 
 /** The density curves, one legend key each (toggled together across the
@@ -15,7 +15,7 @@ export const DENSITY_ORDER: StarDensityKey[] = ["vis", "vis_y", "vis_j", "vis_h"
 export const DENSITY_KEYS = {
   pointSources: "point sources",
   q1: "Q1 PHZ",
-  /** The colour panels' Euclid curve: the four-band colours of the fixed-field Q1 point sources. */
+  /** The color panels' Euclid curve: the four-band colors of the fixed-field Q1 point sources. */
   fourBand: "Euclid four-band",
   model: "model",
   synthetic: "generated",
@@ -26,7 +26,7 @@ export const DENSITY_KEYS = {
 export const densityColor = {
   pointSources: () => categorical(1),
   q1: () => C.main,
-  // Its own hue: the colour panels' four-band curve is a separate legend toggle from the VIS Q1 PHZ curve.
+  // Its own hue: the color panels' four-band curve is a separate legend toggle from the VIS Q1 PHZ curve.
   fourBand: () => categorical(7),
   model: () => categorical(3),
   synthetic: () => categorical(4),
@@ -34,8 +34,8 @@ export const densityColor = {
   gaiaFit: () => categorical(2),
 };
 
-/** One panel's curves. On the VIS panel the Euclid curve is the Q1 PHZ counts; on a colour panel it
- *  is the fixed-field Q1 point sources' four-band colours. The VIS panel also draws, for comparison,
+/** One panel's curves. On the VIS panel the Euclid curve is the Q1 PHZ counts; on a color panel it
+ *  is the fixed-field Q1 point sources' four-band colors. The VIS panel also draws, for comparison,
  *  the native Gaia G_AB counts and their own straight fit. */
 export function densitySeries(parameter: StarDensityParameter, trainingIncluded: boolean, panel: StarDensityKey = "vis"): Series[] {
   const out: Series[] = [];
@@ -92,7 +92,7 @@ export function trustedWindow(parameter: StarDensityParameter): [number, number]
 
 type DensityComparison = NonNullable<StarDistribution["density_comparison"]>;
 
-/** Stars per arcmin² in the generated catalogues, or null without a rendered area. */
+/** Stars per arcmin² in the generated catalogs, or null without a rendered area. */
 export function generatedDensity(c: DensityComparison): number | null {
   const n = c.synthetic_star_count, area = c.synthetic_area_arcmin2;
   return n != null && area != null && area > 0 ? n / area : null;
@@ -104,10 +104,10 @@ export function densityDelta(c: DensityComparison): number | null {
   return generated != null && c.model_density_arcmin2 > 0 ? generated / c.model_density_arcmin2 - 1 : null;
 }
 
-/* ─── Synthetic › Stars: the colour panels as normalised PDFs ──────────── */
+/* ─── Synthetic › Stars: the color panels as normalized PDFs ──────────── */
 
-/** `y` scaled to unit area over `x` (trapezoids on the bin centres), so the
- *  colour distributions compare in shape whatever their normalisation
+/** `y` scaled to unit area over `x` (trapezoids on the bin centers), so the
+ *  color distributions compare in shape whatever their normalization
  *  (Q1-matched stars, model draws and generated stars differ in area and
  *  count); null where the input is not finite; all-null without area. */
 export function normalisedPdf(x: readonly number[], y: readonly (number | null | undefined)[]): (number | null)[] {
@@ -120,7 +120,7 @@ export function normalisedPdf(x: readonly number[], y: readonly (number | null |
   return y.map((v) => (v == null || !Number.isFinite(v) || !(area > 0) ? null : v / area));
 }
 
-/** The legend names of the Stars tab (one per curve key; the colour panels
+/** The legend names of the Stars tab (one per curve key; the color panels
  *  share the model and generated keys with the VIS panel). */
 export const STAR_LEGEND = {
   pointSources: "Q1 point sources",
@@ -131,13 +131,13 @@ export const STAR_LEGEND = {
   gaiaFit: "Gaia fit (comparison)",
 } as const;
 
-/** The model curve's legend name: the VIS law, and whether its colour draws
+/** The model curve's legend name: the VIS law, and whether its color draws
  *  carry Q1 measurement noise (forward noised) or are intrinsic. */
 export function starModelLabel(noise?: ModelNoise | null): string {
   return noise?.applied ? "model (VIS law · colour draws with Q1 noise)" : "model (VIS law · intrinsic colour draws)";
 }
 
-/** The caption clause on the colour panels' model draws and generated stars. */
+/** The caption clause on the color panels' model draws and generated stars. */
 export function modelNoiseNote(noise?: ModelNoise | null): string {
   if (noise?.applied) {
     const window = noise.vis_window ? ` over the Q1 colour sample's VIS ${noise.vis_window[0].toFixed(1)}–${noise.vis_window[1].toFixed(1)}` : "";
@@ -147,8 +147,8 @@ export function modelNoiseNote(noise?: ModelNoise | null): string {
   return `the model's colour draws carry no measurement noise${noise?.detail ? ` (${noise.detail})` : ""}`;
 }
 
-/** One colour panel's curves as unit-area PDFs: the Q1 point sources'
- *  four-band colours, the model's colour draws and the generated stars. */
+/** One color panel's curves as unit-area PDFs: the Q1 point sources'
+ *  four-band colors, the model's color draws and the generated stars. */
 export function colourPdfSeries(parameter: StarDensityParameter, noise?: ModelNoise | null): Series[] {
   const x = parameter.x;
   return [

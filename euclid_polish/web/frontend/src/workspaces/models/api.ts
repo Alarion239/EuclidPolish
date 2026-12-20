@@ -1,7 +1,7 @@
 /* Typed endpoints of the Models workspace (routes/ensemble.py; shapes in
    euclid_polish/web/API.md › Ensemble), plus the few reads it shares with
-   other workspaces (the Sky › Compare runs, the model catalogue, the
-   catalogue evaluation's synthetic stamps, the SR over the local records,
+   other workspaces (the Sky › Compare runs, the model catalog, the
+   catalog evaluation's synthetic stamps, the SR over the local records,
    System › Config), typed here to the fields this workspace uses. */
 import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -78,7 +78,7 @@ export type UniversalScore = {
  *  "A100 MIG slice", "mixed"), with the jobs that trained it. */
 export type UniversalHardware = { partition: string | null; label: string | null; jobs: string[] };
 /** One universal model: a network trained at several knees with one output
- *  image (spec `universal:member_NNN`). */
+ *  image. */
 export type UniversalRow = {
   name: string; label: string; spec: string; class: "universal";
   num_res_blocks?: number | null; steps?: number | null; served_step?: number | null; target_steps?: number | null;
@@ -155,7 +155,7 @@ export type TrainingJob = {
 export type CatalogProduction = {
   kind: "universal" | null; spec: string; name: string | null; label: string; available?: boolean; reason?: string | null;
 };
-/** The model catalogue (GET /api/models): each spec's fingerprint, and what
+/** The model catalog (GET /api/models): each spec's fingerprint, and what
  *  production is. */
 export type ModelCatalog = {
   models: { spec: string; label?: string; fingerprint?: string | null; available?: boolean }[];
@@ -195,7 +195,7 @@ const combineDetails = (results: UseQueryResult<ExperimentDetail>[]): DetailSlim
   results.map((r) => ({ data: r.data, at: r.dataUpdatedAt, failed: r.isError && !r.data }));
 
 /** Several Sky › Compare run records at once (the Universal tab checks each
- *  model's newest run against the catalogue), keyed by id. `details`: the records in; `failed`: the ids that
+ *  model's newest run against the catalog), keyed by id. `details`: the records in; `failed`: the ids that
  *  could not be read (the rest are still loading). */
 export function useExperimentDetails(ids: readonly string[]): { details: Map<string, ExperimentDetail>; failed: Set<string> } {
   const key = ids.join(",");

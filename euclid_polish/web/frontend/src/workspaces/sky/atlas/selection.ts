@@ -1,6 +1,6 @@
 /* Region selection (pure): Aladin's `al.select` hands back a screen-pixel
  * shape; it becomes a sky region (URL `sel`) and the selection is every
- * visible feature whose centre lies inside — recomputed from the region, so
+ * visible feature whose center lies inside — recomputed from the region, so
  * a shared link reproduces it. */
 import { angularDistance, regionContains, type RaDec, type Region } from "../../../sky/geometry";
 import type { AladinSelectionShape } from "../../../sky/types";

@@ -1,5 +1,5 @@
 /* Sky › Compare, pure logic (unit-tested in model.test.ts): the pivot of one
- * metric (models × VIS/Y/J/H), each model's colour, the Δm of each model
+ * metric (models × VIS/Y/J/H), each model's color, the Δm of each model
  * against the LR, the history's headline result, the long-form CSV and the
  * New-comparison target sets. No React, no fetch. */
 import { categorical, viridis } from "../../../colors";
@@ -60,9 +60,9 @@ export function deltaMags(record: ExperimentRecord, scope: string, band: string)
   return out;
 }
 
-/* ── one colour per model ──────────────────────────────────────────────── */
+/* ── one color per model ──────────────────────────────────────────────── */
 
-/** Each spec's colour, in the record's model order (sortSpecs): the
+/** Each spec's color, in the record's model order (sortSpecs): the
  *  categorical cycle for production, milestones and older products (counted
  *  among themselves, so adding universal models changes none of theirs), and
  *  ONE viridis ramp over the universal models — a dozen of them against
@@ -145,7 +145,7 @@ export function compareSentence(record: ExperimentRecord, scope: string): Senten
   return out;
 }
 
-/** "seed vs pruning · 2026-09-27" (the id when unlabelled). */
+/** "seed vs pruning · 2026-09-27" (the id when unlabeled). */
 export function comparisonLabel(e: Pick<ExperimentSummary, "id" | "label" | "created">): string {
   if (!e.label) return e.id;
   return e.created ? `${e.label} · ${formatDate(e.created, { utc: true })}` : e.label;

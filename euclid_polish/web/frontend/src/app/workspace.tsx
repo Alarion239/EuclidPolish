@@ -26,7 +26,7 @@
  * tab strip.
  *
  * A theme or accent flip re-renders the active tab (or `children`): the route
- * elements above a workspace are static, and pages read colour tokens
+ * elements above a workspace are static, and pages read color tokens
  * during render (`categorical()`, `C.muted`), so
  * nothing else would repaint them in the new theme (`useTokenRerender`).
  */

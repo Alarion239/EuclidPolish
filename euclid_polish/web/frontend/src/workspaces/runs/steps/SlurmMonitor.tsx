@@ -224,7 +224,7 @@ export function TrainingCurve(
     const xDomain: [number, number] = [Math.min(...xs), Math.max(Math.max(...xs), Math.min(...xs) + 1)];
     const yDomain = paddedDomain(ys, { pad: 0.06, minSpan: 0.5 }) as [number, number];
     return { series, xDomain, yDomain, xTicks: linearTicks(xDomain, { count: 5 }), yTicks: linearTicks(yDomain, { count: 5 }) };
-    // theme: token colours are read at build time
+    // theme: token colors are read at build time
   }, [recs, metric, theme]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!startedAt) return null;
   return (

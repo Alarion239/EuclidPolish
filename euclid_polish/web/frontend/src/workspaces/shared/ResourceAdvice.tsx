@@ -1,4 +1,4 @@
-/* "Recommended from N past runs" (spec 2026-09-30, resource advisor): the
+/* "Recommended from N past runs": the
  * compact callout under a submission form's resources — the FASRC step card
  * (every step, Synthetic › generate included) and Models › Train's Resources
  * card. It asks `POST /api/fasrc/resources/<step>/recommend` with the form's

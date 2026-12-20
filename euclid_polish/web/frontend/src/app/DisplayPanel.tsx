@@ -1,14 +1,14 @@
-/* The global Display (colour) panel (spec §4, C7): edits `useDisplay`, which
+/* The global Display (color) panel: edits `useDisplay`, which
  * every linked image viewer follows. It is a NON-modal side sheet on the
  * right, under the top bar: no overlay, the page stays live, and clicking or
  * dragging an image does not close it — you watch the knee, stretch or
  * colormap change on the images while you adjust. Esc, Done or the close
  * button closes it (Shift+D opens it).
  * Sections: the current page's own section first (`registerDisplaySection`,
- * e.g. the Sky atlas's "Sky"), then Image (colour mode, custom RGB mapping,
- * stretch, colormaps, NaN colour, invert, and the knee / brightness / black
+ * e.g. the Sky atlas's "Sky"), then Image (color mode, custom RGB mapping,
+ * stretch, colormaps, NaN color, invert, and the knee / brightness / black
  * point of one transfer group at a time) and Viewers (link all viewers,
- * wheel behaviour). The absolute-asinh stretch with knee 100 e⁻ is the
+ * wheel behavior). The absolute-asinh stretch with knee 100 e⁻ is the
  * locked default. Labels match the viewer's own Display menu.
  * From 640 px up the sheet takes its width FROM the stage (the shell reserves
  * it, `data-display`), so the images refit beside it instead of sitting under

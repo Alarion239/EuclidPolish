@@ -1,4 +1,4 @@
-/* Every workspace folder honours the C8 contract: `index.tsx` default-exports
+/* Every workspace folder honors the C8 contract: `index.tsx` default-exports
  * the workspace and declares exactly the manifest's tabs, and every tab
  * module loads to a component — so every old page is reachable at its new
  * URL and no manifest tab is left without a module. */

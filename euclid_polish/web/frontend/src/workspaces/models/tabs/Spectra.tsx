@@ -8,7 +8,7 @@
      notes and the models whose spectra cannot be measured (why);
    - the toolbar (URL state): the section (?s= power | coherence |
      direction), the band (?band=) and the models shown (?m=, at most eight,
-     in pick order, each keeping one colour in every figure; by default the
+     in pick order, each keeping one color in every figure; by default the
      best ∫PSNR, the newest trained without the isotropy rule and the
      newest);
    - Power: each output's radial power against the truth's by period
@@ -18,7 +18,7 @@
    - Direction, at a period band (?pb=, a toolbar choice): which models
      show a pixel-axis grid there (axis / diagonal ≥ 1.2; one band at a time,
      as 2–3 px exceeds it for every model), one model's 2-D error map (?map=,
-     fetched on demand; log colour about 1 with the period rings; a click
+     fetched on demand; log color about 1 with the period rings; a click
      reads a cell), the angular profiles, and every model's axis / diagonal
      ratio per period band.
    Opening the page reads only (GETs); the one job starts after a confirm. */
@@ -57,7 +57,7 @@ const POLL = 10_000;
 const TRUTH = "truth";
 const PERIOD_LABEL = "period [px], fine → coarse";
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** A server note as a sentence: capitalised, with a full stop. */
+/** A server note as a sentence: capitalized, with a full stop. */
 const sentence = (t: string) => {
   const s = t.trim();
   return s ? `${s[0].toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? "" : "."}` : s;

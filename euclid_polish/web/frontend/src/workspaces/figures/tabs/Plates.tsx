@@ -1,4 +1,4 @@
-/* Figures › Plates (console regrouping): the figures for the paper and the
+/* Figures › Plates: the figures for the paper and the
  * poster, one at a time (`?plate=`), each named after its title — Galaxy
  * population calibration, Galaxy distributions, Stellar population
  * calibration, NEXUS comparison and Synthetic poster scene. Every plate

@@ -1,5 +1,5 @@
 /* Synthetic › PSF: the chain real Euclid stars → their cutouts → the
-   empirical PSFs, as pure helpers (psfModel.test.ts): the catalogue's
+   empirical PSFs, as pure helpers (psfModel.test.ts): the catalog's
    headline counts, the magnitude-window caption, one 100% stacked validity
    bar per band, the target star's marker, the "which PSF does generation
    use" line, the ePSF vs Gaussian FWHM rows and the cluster FWHM map. */
@@ -54,7 +54,7 @@ export function validityBars(stats: StarsPayload["band_stats"]): ValidityBar[] {
   });
 }
 
-/** The catalogue target at the centre of its cutout (a star cross). */
+/** The catalog target at the center of its cutout (a star cross). */
 export function starMarker(size: number | null | undefined, id: string | null | undefined) {
   if (!size || !id) return null;
   const c = (size - 1) / 2;

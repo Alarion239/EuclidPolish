@@ -1,4 +1,4 @@
-/* Sky workspace, `/sky/<tab>` (console regrouping): what SR does on real
+/* Sky workspace, `/sky/<tab>`: what SR does on real
    Euclid sky. Atlas (the celestial sphere: where is it?), Targets (production
    SR on each science target, and is it current?) and Compare (which model is
    safest on real bright objects?). Loading the workspace registers the
@@ -6,7 +6,7 @@
    (`realtile`, `experiment`).
 
    Targets reads its v2 keys itself (`?set=`, `?g=`, `?state=`) and, once, the
-   interim store ids (`?src=`) of links copied before the merge; Compare reads
+   store ids (`?src=`) of earlier links; Compare reads
    `?exp=`, `?scope=`, `?metric=`, `?tiles=`, `?models=`, `?new=1` and `?defs=1`. */
 import { Workspace, defineTabs } from "../../app/workspace";
 import "./atlas/inspectors/register";

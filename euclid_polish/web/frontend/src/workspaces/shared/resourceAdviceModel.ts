@@ -1,5 +1,4 @@
-/* The resource advisor's recommendation (spec 2026-09-30, "Resource
- * advisor"): the shape of `POST /api/fasrc/resources/<step>/recommend` and of
+/* The resource advisor's recommendation: the shape of `POST /api/fasrc/resources/<step>/recommend` and of
  * the `recommendation` of `GET /api/fasrc/resources/<step>`, and the pure
  * helpers the "Recommended from N past runs" callout (ResourceAdvice.tsx: the
  * step card, Models › Train) and Runs › Resources' recommendation card share:

@@ -69,7 +69,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export type RunResult = { jobId: string | null; experimentId: string | null } | null;
 
-/** The model catalogue for a cost estimate (the query cache, else one GET;
+/** The model catalog for a cost estimate (the query cache, else one GET;
  *  null when it cannot be read — the confirm then names no numbers). */
 async function modelCatalogue(): Promise<ModelSpecRow[] | null> {
   const cached = getResourceData<ModelsPayload>(URLS.models);

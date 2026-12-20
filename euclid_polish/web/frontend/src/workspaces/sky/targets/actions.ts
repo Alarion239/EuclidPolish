@@ -1,6 +1,6 @@
 /* Sky › Targets actions: "Run production on stale" (one confirm for the
  * whole plan, then local jobs in the tray) and the Sources (grouped
- * analysis, Q1 lens catalogue, real-galaxy query, the FASRC sync of the
+ * analysis, Q1 lens catalog, real-galaxy query, the FASRC sync of the
  * evaluation results), each confirmed first.
  * Every server refusal is shown with the server's own error text. */
 import { apiPost } from "../../../api/client";
@@ -13,7 +13,7 @@ import type { ProductionPlan } from "./model";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
 
-/** After a catalogue job: the evaluation rows, the eval tiles and the atlas. */
+/** After a catalog job: the evaluation rows, the eval tiles and the atlas. */
 export function refreshTargets(): void {
   refreshResults();
   void invalidate(URLS.evalRuns);
@@ -96,7 +96,7 @@ export async function queryGalaxies(n: number, regenerate: boolean): Promise<boo
   return r.ok;
 }
 
-/** Download the Euclid Q1 strong-lens catalogue (synchronous). */
+/** Download the Euclid Q1 strong-lens catalog (synchronous). */
 export async function fetchLensCatalogue(): Promise<boolean> {
   const yes = await confirm({
     title: "Fetch the Q1 strong-lens catalogue?",
@@ -116,7 +116,7 @@ export async function fetchLensCatalogue(): Promise<boolean> {
   }
 }
 
-/** Pull the catalogue evaluation's results from FASRC. The server refuses it
+/** Pull the catalog evaluation's results from FASRC. The server refuses it
  *  without confirm=1 (it runs `rsync --delete-after`), so ask first. */
 export async function syncEvaluation(): Promise<boolean> {
   const yes = await confirm({
@@ -137,7 +137,7 @@ export async function syncEvaluation(): Promise<boolean> {
   }
 }
 
-/** Drop the evaluation run's cached eye/solar PNGs, so the catalogue objects'
+/** Drop the evaluation run's cached eye/solar PNGs, so the catalog objects'
  *  images re-render from their FITS (older gallery renders). Local files only,
  *  no cluster round-trip; the renders come back on the next view. */
 export async function dropCachedPngs(): Promise<boolean> {

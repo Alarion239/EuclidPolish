@@ -1,4 +1,4 @@
-/* JWST on the Euclid f_ν scale (pure; spec 2026-10-03-jwst-fnu-scale-design).
+/* JWST on the Euclid f_ν scale (pure).
  *
  * A JWST frame in MJy/sr is normally scaled by its own brightest pixels (the
  * served robust display scale) and has its own transfer group, so Euclid and
@@ -43,15 +43,15 @@ const isElectrons = (unit: string | null | undefined) => {
 };
 
 /** Whether a frame follows Euclid: the option is on, the frame is a one-image
- *  JWST frame in MJy/sr (not a colour composite) and the collection has a
+ *  JWST frame in MJy/sr (not a color composite) and the collection has a
  *  Euclid transfer group to follow. */
 export function fnuFollows(rec: FnuRec | null | undefined, on: boolean, hasEuclid: boolean): boolean {
   return !!rec && on && hasEuclid && rec.transferGroup === "jwst" && !rec.directRgb && isMjySr(rec.unit);
 }
 
-/** The Euclid band the JWST frame is translated through: the shown colour
+/** The Euclid band the JWST frame is translated through: the shown color
  *  when it is a calibrated Euclid band with an f_ν constant, else VIS (the
- *  colour modes' knee is already VIS-equivalent). */
+ *  color modes' knee is already VIS-equivalent). */
 export function fnuBand(color: string, colorMeta: FnuColorMeta | null | undefined): string {
   const b = colorMeta?.bands?.[color];
   return b && !b.display_only && Number(b.e_per_mjy_sr_arcsec2) > 0 ? color : "VIS";

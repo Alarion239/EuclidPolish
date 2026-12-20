@@ -1,4 +1,4 @@
-/* System workspace, `/system/<tab>` (console regrouping): is the console
+/* System workspace, `/system/<tab>`: is the console
    connected, configured, on the right code and within its disk budget, and
    where did a product come from? Tabs:
      connections  FASRC, the Euclid archive session, FASRC-side credentials

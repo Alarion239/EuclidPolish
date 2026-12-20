@@ -158,7 +158,7 @@ describe("layer model", () => {
     const known = withClientLayers([]);
     const merged = withStubLayers(known, ["moc-q1", "nexus-tiles", "stars"], { "nexus-tiles": { payload }, stars: { payload: null } });
     expect(merged.map((l) => l.id)).toEqual([...known.map((l) => l.id), "nexus-tiles"]);
-    // Nothing to add: a copy of the catalogue.
+    // Nothing to add: a copy of the catalog.
     expect(withStubLayers(known, ["moc-q1"], {})).toEqual(known);
   });
 });

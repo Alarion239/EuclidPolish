@@ -267,7 +267,7 @@ export function galaxyPayload(patch: Partial<GalaxyPayload> = {}): GalaxyPayload
 
 /* ─── stars ─────────────────────────────────────────────────────────────── */
 
-/* The VIS panel carries the Q1 point sources and the Q1 fit window; a colour panel carries only Q1,
+/* The VIS panel carries the Q1 point sources and the Q1 fit window; a color panel carries only Q1,
    the model and the generated stars. No panel carries a Gaia series (deleted). */
 const starDensity = (label: string, x: number[]) => ({
   label, x_label: `${label} [AB mag]`, x, x_domain: [x[0], x[x.length - 1]] as [number, number],

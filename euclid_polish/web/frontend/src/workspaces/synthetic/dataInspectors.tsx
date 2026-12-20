@@ -1,5 +1,5 @@
 /* Synthetic inspector kinds of Records, PSF and the TNG templates (registered by ./register.ts):
- *   star:<id>                   a star of the FASRC-mirror catalogue
+ *   star:<id>                   a star of the FASRC-mirror catalog
  *   truth:<split>/<index>/<row> a synthetic truth source of a training record
  *   psf:<cluster index>         a spatial ePSF cluster
  *   tng:<subhalo id>            a TNG50 SKIRT-atlas galaxy */

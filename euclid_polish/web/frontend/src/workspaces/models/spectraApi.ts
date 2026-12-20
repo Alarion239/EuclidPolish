@@ -62,7 +62,7 @@ export type SpectraPayload = {
   bands: string[];
   /** [shortest, longest] period of each direction band (px). */
   period_bands: [number, number][];
-  /** The angle bins' centres (degrees; 0° and 90° are the pixel axes). */
+  /** The angle bins' centers (degrees; 0° and 90° are the pixel axes). */
   angle_deg: number[];
   /** The radial rings' periods (px), coarse to fine. */
   period_px: number[];

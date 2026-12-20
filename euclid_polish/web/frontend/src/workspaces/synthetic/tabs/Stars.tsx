@@ -4,13 +4,13 @@
    the legend with the sample sizes, the wide VIS density panel with the
    trusted window shaded (Q1 point sources, Q1 PHZ stars, the model law, the
    generated stars; for comparison the native Gaia G counts and their own
-   fit), then the six colour panels as unit-area PDFs (Q1 point sources, the
-   model's colour draws, the generated stars) and one caption (the Q1 area,
-   the colour sample and its fields). Then the drawers: Prior (`?prior=1`:
+   fit), then the six color panels as unit-area PDFs (Q1 point sources, the
+   model's color draws, the generated stars) and one caption (the Q1 area,
+   the color sample and its fields). Then the drawers: Prior (`?prior=1`:
    the fit sample in one sentence, Fit and Activate, both confirmed, the
-   colour-field inputs collapsed) and How this is produced (`?how=1`: the
+   color-field inputs collapsed) and How this is produced (`?how=1`: the
    confirmed "Query stars · MER + PHZ + Gaia", its job, the query result as
-   facts). The Gaia colour and CMD views were deleted: an old `?view=` shows
+   facts). An earlier `?view=` shows
    this view (`?view=prior` opens the Prior drawer). The shared header's
    training toggle changes only the generated curve (a cue says so). */
 import { useEffect, type ReactNode } from "react";
@@ -243,7 +243,7 @@ export default function StarsTab() {
   const prior = useDrawer("prior");
   const how = useDrawer("how");
   const openPrior = prior.setOpen;
-  // The deleted views fall back to this one; the old prior view opens its drawer.
+  // The views of earlier links fall back to this one; the prior view opens its drawer.
   const [legacyView, setLegacyView] = useUrlState("view", "");
   useEffect(() => {
     if (!legacyView) return;

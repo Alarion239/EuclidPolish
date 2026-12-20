@@ -68,7 +68,7 @@ export function ReadinessInspector({ id }: InspectorProps) {
 }
 
 /** A 4×4 sub-tile grid, each cell shaded by its level relative to the grid's
- *  median (token colour mixed over the surface). */
+ *  median (token color mixed over the surface). */
 function SubGrid({ band, values, side }: { band: string; values: (number | null)[]; side: number }) {
   const finite = values.filter((v): v is number => v != null && Number.isFinite(v)).sort((a, b) => a - b);
   const median = finite.length ? finite[Math.floor(finite.length / 2)] : 1;

@@ -1,5 +1,5 @@
 /* Sky › Compare (tabs/Compare.tsx, compare/*): scoped by .cmp-*; every
-   colour is a token. The toolbar, tables, sections and plots are the kit's;
+   color is a token. The toolbar, tables, sections and plots are the kit's;
    .res-* (results.css) provides the shared form and chip pieces. Nothing is
    sticky: the head scrolls away with the page. */
 .cmp-page { gap: var(--s3); }

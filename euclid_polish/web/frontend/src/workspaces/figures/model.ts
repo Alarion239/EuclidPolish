@@ -67,9 +67,9 @@ export function recipeLabel(key: string): string {
   return `${band} ${product}`;
 }
 
-/** How the sheet draws a recipe row (viewer_results.py): one band in grey
+/** How the sheet draws a recipe row (viewer_results.py): one band in gray
  *  (absolute asinh; NEXUS F200W `native` is one band too), or the VIS + H_E
- *  false colour (VIS azure, H_E amber). */
+ *  false color (VIS azure, H_E amber). */
 export type SheetTone = "grey" | "vis-h";
 
 export function modeTone(mode: string): SheetTone {
@@ -88,7 +88,7 @@ const LEGEND: Record<SheetTone, LegendEntry> = {
   "vis-h": { id: "vis-h", swatches: [{ tone: "vis", label: "VIS" }, { tone: "h", label: "H_E" }], text: "VIS + H_E: VIS azure, H_E amber" },
 };
 
-/** The legend of the colours the sheet's rows use, in the order of the
+/** The legend of the colors the sheet's rows use, in the order of the
  *  rows' first appearance (only the kinds present). */
 export function sheetLegend(rows: readonly string[]): LegendEntry[] {
   const seen: SheetTone[] = [];
@@ -213,7 +213,7 @@ export function commonRecipes(results: readonly SavedResult[]): RecipeKey[] {
 
 /** The grid's state for the status line and whether it can render.
  *  `missing`: some cells are not available — the sheet renders anyway, those
- *  cells grey "Not available" in place (`gridUrl(…, missing)`). */
+ *  cells gray "Not available" in place (`gridUrl(…, missing)`). */
 export type GridStatus = { canRender: boolean; tone: "good" | "warn" | "bad"; text: string; unsupported: number; missing: boolean };
 
 export function gridStatus(opts: {
@@ -332,7 +332,7 @@ export function sourceLabel(r: SavedResult): string {
   return c || "viewer";
 }
 
-/** The Sky atlas at the result's centre (saved position, else the object's). */
+/** The Sky atlas at the result's center (saved position, else the object's). */
 export function skyLink(r: SavedResult): string | null {
   const ra = r.center?.ra ?? r.source?.object?.ra;
   const dec = r.center?.dec ?? r.source?.object?.dec;
@@ -442,7 +442,7 @@ export const LIGHTBOX = { inset: 12, head: 44, panels: 36 } as const;
 
 /** The sheet preview's cap (css px), also fed to figures.css: beside the
  *  editors it sits `stickyTop` below the app top bar under a `head` (the
- *  status row and the colour legend);
+ *  status row and the color legend);
  *  stacked above them it keeps `stackedChrome` for the tab strip and the bar
  *  (never below `stackedMin`); the paper pads the image by `pad` a side. */
 export const PREVIEW = { stickyTop: 8, head: 72, stackedChrome: 220, stackedMin: 320, pad: 8 } as const;

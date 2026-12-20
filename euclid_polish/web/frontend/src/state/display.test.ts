@@ -25,7 +25,7 @@ describe("display store (C7)", () => {
     expect(s.colormap).toBe("gray");
     expect(s.residualColormap).toBe("rdbu");
     expect(s.invert).toBe(false);
-    expect(s.nanColor).toBe("#404040");                  // neutral dark grey (untinted)
+    expect(s.nanColor).toBe("#404040");                  // neutral dark gray (untinted)
     expect(s.matchSurfaceBrightness).toBe(false);         // opt-in (the user has not decided the default)
     expect(s.linked).toBe(true);
     expect(s.wheel).toBe("zoom-when-focused");
@@ -118,7 +118,7 @@ describe("display store (C7)", () => {
       expect(useDisplay.getState().nanColor).toBe("#404040");
       expect(useDisplay.getState().colormap).toBe("magma");          // the rest is kept
     }
-    // a colour the user picked stays (in any version)
+    // a color the user picked stays (in any version)
     localStorage.setItem(DISPLAY_STORAGE_KEY, JSON.stringify({ state: { nanColor: "#00ff00" }, version: 2 }));
     await useDisplay.persist.rehydrate();
     expect(useDisplay.getState().nanColor).toBe("#00ff00");
@@ -146,12 +146,12 @@ describe("display store (C7)", () => {
     // #rgb is expanded: <input type=color> (both pickers) only reads #rrggbb
     expect(sanitizeDisplay({ nanColor: " #0A0 " }).nanColor).toBe("#00AA00");
     expect(sanitizeDisplay({ nanColor: "#00ff00" }).nanColor).toBe("#00ff00");
-    // a hand-edited persisted value renders the grey the picker shows, not magenta
+    // a hand-edited persisted value renders the gray the picker shows, not magenta
     localStorage.setItem(DISPLAY_STORAGE_KEY, JSON.stringify({ state: { nanColor: "salmon" }, version: 3 }));
     await useDisplay.persist.rehydrate();
     expect(useDisplay.getState().nanColor).toBe(DEFAULT_DISPLAY.nanColor);
     expect(parseCssColor(useDisplay.getState().nanColor)).toEqual([0x40, 0x40, 0x40]);
-    // an invalid override keeps the current colour
+    // an invalid override keeps the current color
     useDisplay.getState().set({ nanColor: "#123456" });
     useDisplay.getState().set({ nanColor: "blue" });
     expect(useDisplay.getState().nanColor).toBe("#123456");

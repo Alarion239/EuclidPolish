@@ -17,7 +17,7 @@ import { cx } from "./slot";
 
 const HasTooltipProvider = createContext(false);
 
-/** One shared tooltip provider (skip-delay between neighbouring tooltips).
+/** One shared tooltip provider (skip-delay between neighboring tooltips).
  *  `UiProvider` mounts it; a Tooltip rendered outside it brings its own. */
 export function TooltipProvider({ children, delay = 350 }: { children: ReactNode; delay?: number }) {
   return (

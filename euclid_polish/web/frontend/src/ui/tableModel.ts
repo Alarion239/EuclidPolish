@@ -376,7 +376,7 @@ export function fitColumns(
 }
 
 /** Stable px widths per column id, estimated from the header and the first
- *  `sample` rows (so virtualised rows scrolling in never reflow the table).
+ *  `sample` rows (so virtualized rows scrolling in never reflow the table).
  *  A numeric `width` is used as-is; string widths are left to CSS (absent,
  *  unless a `minWidth` gives a floor); every width is floored at `minWidth`. */
 export function estimateWidths<T>(

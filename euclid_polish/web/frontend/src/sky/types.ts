@@ -10,7 +10,7 @@ export type AladinEventName =
   | "positionChanged" | "zoomChanged" | "mouseMove" | "projectionChanged" | "cooFrameChanged"
   | "resizeChanged" | "select" | "objectsSelected";
 
-/** A catalogue source (`A.source`); our payload rides in `data`. */
+/** A catalog source (`A.source`); our payload rides in `data`. */
 export interface AladinSource {
   ra: number;
   dec: number;

@@ -26,7 +26,7 @@ const RUN: E[] = [
 ];
 
 // As the palette passes them: the page's own actions, then pages and
-// commands (favoured on a tie), then the global "Run a job" group.
+// commands (favored on a tie), then the global "Run a job" group.
 const groups = (): RankGroup<E>[] => [
   { heading: "Models", items: PAGE_ACTIONS },
   { heading: "Pages", items: PAGES, bias: 2 },

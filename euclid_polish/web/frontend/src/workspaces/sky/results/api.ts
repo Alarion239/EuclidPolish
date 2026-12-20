@@ -77,7 +77,7 @@ export type TileCard = Omit<TileRow, "models"> & {
 
 /* ── GET /api/models ───────────────────────────────────────────────────── */
 
-/** `universal` = a registered multi-knee network (spec `universal:member_NNN`);
+/** `universal` = a registered multi-knee network;
  *  `milestone` = a long run's milestone checkpoint (`milestone:member_NNN@STEP`). */
 export type ModelKind = "production" | "universal" | "milestone";
 
@@ -104,7 +104,7 @@ export type UniversalDetails = UniversalFacts & {
   knee?: "learned" | "fixed" | null;
 };
 
-/** A catalogue row's `details` on the wire: free-form, with the universal
+/** A catalog row's `details` on the wire: free-form, with the universal
  *  fields named. */
 export type ModelDetails = Record<string, unknown> & UniversalFacts & {
   universal?: boolean; knee?: string | null;
@@ -212,7 +212,7 @@ export function splitRef(ref: string): [string, string] {
   return i < 0 ? [ref, ""] : [ref.slice(0, i), ref.slice(i + 1)];
 }
 
-/** The atlas URL centred on a position, inspecting the real tile (its
+/** The atlas URL centered on a position, inspecting the real tile (its
  *  `tile:` card — the same card as `realtile:`, and the atlas highlights it). */
 export function atlasHref(ra: number, dec: number, ref?: string): string {
   const q = new URLSearchParams({ ra: ra.toFixed(6), dec: dec.toFixed(6) });

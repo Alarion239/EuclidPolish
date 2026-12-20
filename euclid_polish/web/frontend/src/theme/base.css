@@ -28,7 +28,7 @@ a:hover { color: var(--accent-press); }
 
 /* Keyboard focus is always visible (zero specificity: components may restyle).
    The ring is a box-shadow; the TRANSPARENT outline is invisible normally but
-   is repainted with a system colour in forced-colors mode (Windows High
+   is repainted with a system color in forced-colors mode (Windows High
    Contrast), where box-shadows are not painted at all. */
 :where(a, button, [role="button"], [role="tab"], [role="option"], [role="menuitem"],
   [tabindex]:not([tabindex="-1"]), summary):focus-visible {
@@ -37,7 +37,7 @@ a:hover { color: var(--accent-press); }
   box-shadow: var(--ring);
   border-radius: var(--r-sm);
 }
-/* Forced colours: every focused control (inputs too) gets a real outline,
+/* Forced colors: every focused control (inputs too) gets a real outline,
    overriding component rules that use `outline: none` + a box-shadow ring. */
 @media (forced-colors: active) {
   :focus-visible {

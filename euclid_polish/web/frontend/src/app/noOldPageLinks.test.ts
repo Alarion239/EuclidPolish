@@ -1,6 +1,5 @@
-/* Guard (console regrouping, plan "Console phases 2–6", task F5): no source
- * file links to an old page URL. Every page moved (spa_routes.json v2), and
- * an old URL only survives as a redirect; a link to it costs a redirect hop,
+/* Guard: no source file links to an old page URL. An old URL is only a
+ * redirect (spa_routes.json); a link to it costs a redirect hop,
  * drops query keys the rule does not carry, and hides the page's new name.
  *
  * A string or template literal is an old page link when
@@ -9,7 +8,7 @@
  *      source of the manifest (`redirectTarget`), which Flask and the router
  *      both answer with the move — backend URLs never are (tests/test_spa_routes.py
  *      pins that no Flask endpoint is a redirect source); or
- *   2. it starts with one of the old page prefixes the plan lists, except the
+ *   2. it starts with one of the old page prefixes (`OLD_PREFIXES`), except the
  *      backend URLs under them (`API_UNDER_OLD_PREFIXES`).
  * Comments are not scanned (they may say where a page came from), nor are
  * test files (they mount old URLs to prove the redirects), nor the `/app`
@@ -36,7 +35,7 @@ export function stripComments(source: string): string {
     .replace(/(^|[^:"'`\\])\/\/[^\n]*/gm, "$1");
 }
 
-/** Old page prefixes named by the plan (task F5). */
+/** Prefixes that only old page URLs have. */
 const OLD_PREFIXES = [
   "/sky/results", "/sky/experiments", "/sky/catalog-eval", "/realism", "/data", "/ops", "/settings",
   "/inspect", "/figures/grid", "/figures/results",

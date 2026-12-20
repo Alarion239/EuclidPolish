@@ -1,6 +1,6 @@
 /* Galaxies › marginals: VIS 2FWHM brightness (Q1 aggregate, generated
    galaxies, the generation law, with the Q1 support overlays), the
-   surface-density radii, the three NISP/VIS colours and the normalized
+   surface-density radii, the three NISP/VIS colors and the normalized
    half-light shape — a two-column grid of panels on the chart kit. Every
    panel keeps its explanations (the server's note, the curve definitions and
    disclosures) in ONE header popover; the curve pickers are compact chips
@@ -31,7 +31,7 @@ function useSelection(urlKey: string, defaults: string[]): [string[], (keys: str
 
 /** A figure panel: title, at most one short subtitle, the long text in the
  *  header's info popover, and one muted caption under the figure (what it is
- *  normalised to, which samples it draws). */
+ *  normalized to, which samples it draws). */
 export function MarginalPanel(
   { title, sub, about, caption, wide = false, children }: {
     title: string; sub?: string; about?: ReactNode; caption?: ReactNode; wide?: boolean; children: ReactNode;
@@ -107,7 +107,7 @@ const styleOf = (series: Series[]) => {
   return (key: string) => ({ color: byKey.get(key)?.color ?? surveyColor("euclid"), dash: !!byKey.get(key)?.dash?.length });
 };
 
-/* ─── colours (three-source marginal) ───────────────────────────────────── */
+/* ─── colors (three-source marginal) ───────────────────────────────────── */
 
 export function DensityPanel({ parameter, name, caption }: { parameter: Parameter; name: string; caption?: ReactNode }) {
   const series = densitySeries(parameter);

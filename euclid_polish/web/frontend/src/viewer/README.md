@@ -27,7 +27,7 @@ import { ImageViewer, type ViewerApi } from "../../viewer";
 | `initialIndex` / `initialId` | Initial object (a meta `id` wins; unknown ids fall back to the server's `?id=` lookup). Resolved BEFORE the tiers are filtered. |
 | `urlKey` | URL-state prefix `v.<urlKey>.*` (off when absent). |
 | `toolbar` | The control bar: `"full"` (default); `"compact"` (no tools or export menus, and a basic Display row with knee + brightness: tiers, bands, Display, compare, a lens toggle, zoom, navigation, layout, Open large); `"none"` (no bar, or with `nav` a bar of navigation, export and Open large only). |
-| `nav` | Navigation (◀ position / count ▶, run-through) in the bar (default `true`); only a navigating viewer prefetches its neighbours. The export menu is in every full bar, with or without `nav`. |
+| `nav` | Navigation (◀ position / count ▶, run-through) in the bar (default `true`); only a navigating viewer prefetches its neighbors. The export menu is in every full bar, with or without `nav`. |
 | `display` | Per-viewer display override (wins over the Display panel). |
 | `onState(s)` | Every state change: the old `getState()` keys (`index, tier, tiers, color, layout, knee, gain, transfers, params, selection`) + `id, view, tool, compare`. |
 | `onReady(api)` | The `ViewerApi` once mounted, `null` on teardown. |
@@ -52,7 +52,7 @@ The viewer is ONE neutral dark block in both themes (`.cv-table`): the
 control bar, the Display row when open, the frames edge to edge with 2 px
 gaps (no per-frame border, radius or shadow), and a readout of reserved
 height (one 28 px line; 2–4 lines in a narrow viewer — no layout jump). The
-surround is neutral (`#161719`, untinted: colour judgement on astronomy
+surround is neutral (`#161719`, untinted: color judgement on astronomy
 images needs it); the kit controls on it read a scoped dark palette (AA:
 text ≥ 12.8, dim ≥ 7.2, faint ≥ 5.1, accent ≥ 5.8 on every table surface;
 the user's accent preset in its dark-theme value). The popovers the bar and
@@ -69,7 +69,7 @@ the Display row open are portalled and follow the app theme.
 
 - **Bar** (`Bar.tsx`, `BarMenus.tsx`, pure model `barModel.ts`). ONE row
   when it fits; else two — what is shown (tier chips + the tier menu, the
-  band / colour choice) above how it is shown (Display, compare, tools ▾,
+  band / color choice) above how it is shown (Display, compare, tools ▾,
   zoom, navigation, layout ▾, export ▾, Open large). `barLayout` decides
   from the measured group widths (each group carries `data-g`): one row with
   the Display text, else one row icon-only, else two rows (icon-only when
@@ -123,7 +123,7 @@ the Display row open are portalled and follow the app theme.
   opens the rest in a popover that is wide and short so it covers as little
   of the frames as it can (up to 600 px wide, two columns once it has 540
   px; never scrolls): the black point and a reset per group, colormap,
-  residual colormap, invert and NaN colour; then "Match surface brightness
+  residual colormap, invert and NaN color; then "Match surface brightness
   across pixel scales", "Use the page-wide display settings" (the link),
   "Histogram and cuts" and the Display panel. The histogram is a page of its
   own in the popover ("Back" returns to the settings), so it replaces the
@@ -143,12 +143,12 @@ the Display row open are portalled and follow the app theme.
   `MIN_COVERAGE` (1 %) AND fewer than `EMPTY_MAX_FINITE` (1000) values (a
   JWST cutout outside the mosaic: 58 of 722 500 pixels on the NEXUS tile
   `f200w-0000`; `cubeIsEmpty`) — draws the neutral surround with a quiet
-  centred caption, "No JWST data here" (the tier's short label), and the
+  centered caption, "No JWST data here" (the tier's short label), and the
   readout says "no data" for it. A sparse tier — under 1 % but at least 1000
   values, a real corner of data on a big cutout (`cubeIsSparse`) — is
   painted, with a quiet "Little JWST data here" at its foot that lets the
   pointer through. Partial coverage keeps the image and paints its NaN
-  pixels in the NaN colour (a neutral dark grey, `#404040`).
+  pixels in the NaN color (a neutral dark gray, `#404040`).
 - **Readout**: hovering — x y, RA Dec (copy), the shown band, every visible
   tier's value with its unit; idle — the object's position, each tier's
   magnitude, the zoom and field; at the right the save status or the
@@ -219,10 +219,10 @@ floor(side · dpr / w) · w / dpr for the finest tier that is magnified
 (`snappedDrawSide`) — ONE side for every frame of the grid, so coarser
 tiers on an integer fraction of its grid (LR 0.1″ next to HR 0.05″) are
 integer magnifications too and blink / swipe / side by side line up; it is
-centred on whole device pixels. A snap that would keep less than
+centered on whole device pixels. A snap that would keep less than
 `SNAP_MIN_FILL` (80 %) of the cell keeps the full cell instead (a 1.97× fit
 snaps to 1×: half the side — three frames at 1024: 128 of 252 px; Records:
-255 of 363 px), drawn "sharp-bilinear" (nearest neighbour to ⌈scale⌉ in a
+255 of 363 px), drawn "sharp-bilinear" (nearest neighbor to ⌈scale⌉ in a
 scratch canvas, then bilinear down: square pixels of equal size, ≤ 1 device
 px of blend at their edges). "Pixel-exact fit" in the layout menu
 (`localStorage` `euclid-polish.viewer.pixel-exact`) always snaps. Below 1×
@@ -265,7 +265,7 @@ jump behind it). "Open large" (⛶) is always a visible button in the bar.
 | `v.<k>.t` | tiers (comma list; absent = the default tier) |
 | `v.<k>.r` | residual tiers (`res:<op>:<a>:<b>`) |
 | `v.<k>.z` | the view: `u,v,<side ″>` or `u,v,r<relative side>`, `u,v` on the first frame's grid |
-| `v.<k>.c` | the colour when this viewer overrides the Display panel |
+| `v.<k>.c` | the color when this viewer overrides the Display panel |
 
 Writes are replace-mode and debounced; every mounted viewer's writes are
 flushed in one tick (`useUrlState` coalesces a tick; separate ticks could
@@ -273,7 +273,7 @@ overwrite each other). The default state is not written: visiting a page
 leaves its URL alone. `id` / `i` appear once the object differs from the
 mount-time one (`initialIndex` / `initialId`), `t` once the tiers differ
 from the mount-time `tiers` prop (else `meta.default_tier`), `c` once the
-colour override differs from the one in place when the meta arrived (the
+color override differs from the one in place when the meta arrived (the
 `display` prop or a page's `setView` from `onReady`); a key the URL already
 carried stays written. The tiers are compared with the ones the viewer
 settled on at its first load (`controller.initialTiers`: the page's tiers as
@@ -291,13 +291,13 @@ switch is "Use the page-wide display settings" in More display settings):
 - **Overridden fields** (`setView`, the `display` prop, `v.<k>.c`) stay
   per-viewer; edits of those fields stay per-viewer.
 - **Unlinking** a viewer copies the current settings into its override.
-- **Behaviour change from the old engine:** the old engine's colour was per
-  viewer. Now, while a viewer is linked (the default), its Q–Y colour keys and
-  colour chips set the Display panel's colour, so every linked viewer on the
+- **Behavior change from the old engine:** the old engine's color was per
+  viewer. Now, while a viewer is linked (the default), its Q–Y color keys and
+  color chips set the Display panel's color, so every linked viewer on the
   page (and on later pages) follows — the C7 "Link all viewers" semantics.
   Unlink the viewer (toolbar link toggle) or turn linking off in the Display
-  panel for per-viewer colours. The JWST "temperature" band chip is the
-  exception: it is a choice about that viewer's JWST frame, so its Temp colour
+  panel for per-viewer colors. The JWST "temperature" band chip is the
+  exception: it is a choice about that viewer's JWST frame, so its Temp color
   is a per-viewer override, dropped again when another band is chosen.
 
 Transfer groups: `meta.transfer_groups` ∩ {euclid, jwst} each get a knee /
@@ -307,7 +307,7 @@ e⁻ (`color.ts`, bit-identical to the old engine). Opt-in paths live in
 `render.ts`: stretches `linear | sqrt | log` (same black/white anchors),
 `asinh-auto | zscale` (limits from the frame), black point, colormaps (gray,
 viridis, magma, inferno, cividis, RdBu), invert. NaN pixels always take the
-Display panel's NaN colour (default a neutral dark grey `#404040`; persisted
+Display panel's NaN color (default a neutral dark gray `#404040`; persisted
 state v3 migrates an untouched old default, magenta `#ff00ff` or slate
 `#5b6475`).
 
@@ -315,14 +315,14 @@ state v3 migrates an untouched old default, magenta `#ff00ff` or slate
 `DisplaySettings.matchSurfaceBrightness`, OFF by default — the user has not
 decided the default): under the shared e⁻/pixel stretch, HR and SR at 0.05″
 look about 4× dimmer than LR at 0.1″ at the same surface brightness (Records
-record 0: galaxy centre LR 1323 e⁻ vs HR 433.7 e⁻ at VIS 21.48 vs 21.51 AB).
+record 0: galaxy center LR 1323 e⁻ vs HR 433.7 e⁻ at VIS 21.48 vs 21.51 AB).
 When on, each e⁻ tier's display values are scaled by (ref / pixscale)²
 before the stretch, ref = the coarsest shown e⁻ tier (pixscale from
 `X-Cube-Pixscale`) — implemented as knee, black point and white reference ÷
 that factor. The readout, magnitudes, histogram values and exports stay
 native e⁻ per pixel; the Display row names it ("Surface brightness
 matched") and the knee reads "e⁻ per 0.1″ px". Off, every factor is 1 and
-the colour output is bit-identical to before (the golden parity tests are
+the color output is bit-identical to before (the golden parity tests are
 unchanged). MJy/sr tiers and single-scale collections are untouched.
 
 ## Interaction
@@ -358,15 +358,15 @@ listed in the ? sheet.
   at natural resolution into an offscreen canvas, then drawn into the
   visible canvas through the shared view (`selection.frameLayout` via
   `controller.layoutOf`: the whole image at the grid's snapped side,
-  centred, or the view's square crop filling the frame; `draw.ts` picks
+  centered, or the view's square crop filling the frame; `draw.ts` picks
   nearest, sharp-bilinear or smooth).
-- **Pan/zoom and the lens share one geometry** (`selection.ts`): a centre on
-  the tier it was made on (`sourceTier`, normalised) plus a side in arcsec,
+- **Pan/zoom and the lens share one geometry** (`selection.ts`): a center on
+  the tier it was made on (`sourceTier`, normalized) plus a side in arcsec,
   resolved per tier by its pixel scale, so LR 0.1″, SR 0.05″ and JWST 0.03″
-  frames show the same sky. The centre reaches every other tier through both
+  frames show the same sky. The center reaches every other tier through both
   tiers' WCS (`controller.selectionOn` / `cropOf` / `layoutOf`, the same
   mapping as the readout), so footprints that differ slightly (NEXUS: up to
-  ~2.4 JWST px) still line up; without a WCS the normalised centre is shared.
+  ~2.4 JWST px) still line up; without a WCS the normalized center is shared.
 - **Pointer → image**: frame CSS coordinates are measured from the frame's
   padding box (`selection.contentBoxOrigin`: the border box moved in by the
   frame's border, `clientLeft`/`clientTop` — 0 on the light table, 1 px in
@@ -375,7 +375,7 @@ listed in the ? sheet.
 - **Readout.** The pointer's continuous image position on the hovered tier →
   RA/Dec through its `X-Cube-WCS` (`wcs.ts`, TAN/SIN, CD or PC+CDELT,
   checked against astropy) → every other tier's pixel through its own WCS
-  (or by normalised position without one). Values are native units
+  (or by normalized position without one). Values are native units
   (`X-Cube-Unit`, else the meta tier `unit`), crosshairs on every frame.
 - **Residual tiers** (`residual.ts`): `A − B`, `log₂(A/B)`, `(A − B)/σ` for two
   loaded tiers; a coarser tier is upsampled by an integer factor onto the finer
@@ -395,8 +395,8 @@ listed in the ? sheet.
   absolute stretches.
 - **Profiles** (`ProfilePanel`): line / radial profiles on every visible
   tier, mapped through the sky; distances in arcsec when every tier has a
-  pixel scale; optional per-arcsec² normalisation. Tiers in different units
-  get separate plots (one y-axis per unit, labelled band [unit]). A line
+  pixel scale; optional per-arcsec² normalization. Tiers in different units
+  get separate plots (one y-axis per unit, labeled band [unit]). A line
   released outside the frame ends on the image edge.
 - **Magnitudes**: whole-cube AB magnitude of the shown band for e⁻ tiers
   (`zeropoint_ab_e_total − 2.5 log₁₀ Σ`).
@@ -411,7 +411,7 @@ listed in the ? sheet.
   black point; linear / sqrt / log from black to black + 30·K0/gain;
   asinh-auto / zscale from the frame's own limits, `render.frameAutoStats`),
   the stretch named in the text, and the gradient drawn from its colormap
-  (reversed when inverted; colour composites keep a luminance bar); webm video.
+  (reversed when inverted; color composites keep a luminance bar); webm video.
 - **Transport** (`cube.ts`): one shared byte-bounded LRU (400 MB) keyed by
   collection + tier + index + params, in-flight dedupe, per-consumer abort.
   `/viewer/meta` goes through the app's query cache (`api/query.ts`, keyed by
@@ -421,7 +421,7 @@ listed in the ? sheet.
   meta changed (`noteMeta`: object identity, then a content hash), on an
   explicit `reload()`, or on a params refresh (`setParams`) — never merely
   because a viewer mounted, so returning to a view downloads nothing. The
-  neighbours (+1…+3, −1) are prefetched only by a navigating viewer
+  neighbors (+1…+3, −1) are prefetched only by a navigating viewer
   (`nav`), each with its OWN tiers (`meta.objects[j].tiers`,
   `tierAvailAt`): a tile without JWST is never asked for it (no 404s).
   Server errors (`{error}`) are shown verbatim, with `missing_tier_labels`
@@ -467,7 +467,7 @@ listed in the ? sheet.
   the row under the bar with More display settings in a popover (keys stay
   with its sliders, Esc closes it), the basic compact row, surface-brightness
   matching (off = unchanged display params; on: knee ÷ 4 on SR, the readout
-  native), the object resolved before the tiers, per-object neighbour
+  native), the object resolved before the tiers, per-object neighbor
   prefetch and none without navigation, a narrow viewer's two tiers, the
   snapped layout and Pixel-exact fit, `zoomBy` / `setTool`, dimmed
   unavailable chips with their reason, no disabled-only tier set in the URL,

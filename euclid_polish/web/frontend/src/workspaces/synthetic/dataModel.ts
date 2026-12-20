@@ -359,7 +359,7 @@ export function quantileEdges(values: readonly number[], n: number): number[] {
 
 export type ScatterGroup = { key: string; label: string; t: number; x: number[]; y: number[]; ids: (number | string)[] };
 
-/** Scatter points grouped into colour quantiles of `colorBy` (+ a "no value"
+/** Scatter points grouped into color quantiles of `colorBy` (+ a "no value"
  *  group), skipping points an axis cannot show. `t` ∈ [0, 1] for a colormap. */
 export function scatterGroups(
   rows: readonly TngRow[], x: string, y: string, colorBy: string,
@@ -483,7 +483,7 @@ export function resumeSafeStep<S extends { last_params?: Record<string, unknown>
 /** The toolbar's compact level (dataCommon.tsx DataBar): the first level whose
  *  one-row width fits the bar (`widths[level]`, the children's natural widths
  *  plus the gaps with that level applied), else the most compact one. Level
- *  0 is the labelled bar. */
+ *  0 is the labeled bar. */
 export function compactLevelFor(widths: readonly number[], available: number): number {
   if (!(available > 0) || !widths.length) return 0;
   const i = widths.findIndex((w) => w <= available - 1);

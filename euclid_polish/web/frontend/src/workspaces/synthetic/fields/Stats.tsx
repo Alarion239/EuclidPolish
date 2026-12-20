@@ -1,6 +1,6 @@
 /* Synthetic › Fields › statistics and detection: the LR pixels the model is
    trained on (synthetic test + validate) against the multipoint Euclid
-   archive fields, one 255 × 255 centre crop at 0.1″ per field.
+   archive fields, one 255 × 255 center crop at 0.1″ per field.
    - Stats: six figures (brightness distribution, quantile profile,
      angular-scale power, mean vs field variation, inter-band correlation,
      the wide scale-spectrum similarity with the NISP score table), then the
@@ -187,7 +187,7 @@ function ScaleScores({ fields, bands }: { fields: FieldComparison; bands: Band[]
   return <div className="rl-scores"><Table columns={columns} rows={rows} rowKey={(b) => b} aria-label="Scale-spectrum similarity per NISP band" /></div>;
 }
 
-/** The field geometry under the figures it qualifies: the analysed centre
+/** The field geometry under the figures it qualifies: the analyzed center
  *  crop (255 × 255 of the 256-px tiles) and its area. */
 export function geometryText(g: Comparison["geometry"]): string {
   const side = g.analysis_size || g.tile_size;

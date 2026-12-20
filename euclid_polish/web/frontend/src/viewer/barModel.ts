@@ -1,12 +1,12 @@
 /* Pure model of the viewer's control bar (src/viewer/README.md, the "Bar"
- * entry of "Look: one light table"): which tiers get a chip, the colour
+ * entry of "Look: one light table"): which tiers get a chip, the color
  * choices, short labels, the display unit of a transfer group, number
  * formatting for the knee field, the keyboard-sequence guard, the bar's
  * row layout and reserved rows, the navigation counter and the shape of
  * "More display settings". */
 import type { TierMeta } from "./types";
 
-/** Colour keys of the old engine: Q W E R T Y → the bands, then Lupton, Temp;
+/** Color keys: Q W E R T Y → the bands, then Lupton, Temp;
  *  U → Vivid. */
 export const COLOR_KEYS = ["q", "w", "e", "r", "t", "y", "u"];
 export const COLOR_MODES_EXTRA = [
@@ -92,7 +92,7 @@ export function chipTiers(tiers: TierMeta[], selected: readonly string[], max = 
 
 export type ColourOption = { key: string; label: string; title: string; shortcut?: string };
 
-/** The band / colour choices: the collection's bands, then Lupton, Temp and
+/** The band / color choices: the collection's bands, then Lupton, Temp and
  *  Vivid, each with its key (Q–U). None for a log-rendered collection (PSFs)
  *  or when every shown tier is a single plane (a native one-filter image:
  *  there is no band to choose). */

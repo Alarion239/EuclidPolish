@@ -1,6 +1,6 @@
 /* The Synthetic chart kit: ONE palette and one set of series builders for every
  * Synthetic figure (the galaxy marginals and relations, the three joint galaxy
- * views, the stellar plots, the noise and field-statistics plots). Colours
+ * views, the stellar plots, the noise and field-statistics plots). Colors
  * are read from theme tokens at call time (colors.ts), so a figure rebuilt on
  * a theme flip picks up the new values; ticks and domains come from ticks.ts.
  * Everything here is pure except the token readers. */
@@ -23,7 +23,7 @@ export const formatSigned = (...args: Parameters<typeof formatNumber>): string =
 export type SourceKey = "euclid" | "synthetic" | "cosmos" | "fit";
 export type Survey = SourceKey | "generation";
 
-/** Survey colours: Q1/Euclid blue, generated amber, fitted model red,
+/** Survey colors: Q1/Euclid blue, generated amber, fitted model red,
  *  COSMOS green, the generation law teal (categorical tokens). */
 export function surveyColor(survey: Survey): string {
   switch (survey) {
@@ -52,7 +52,7 @@ export function jointColor(source: JointSource, view: "pairs" | "maps" = "pairs"
   return source === "q1" ? categorical(0) : categorical(2);
 }
 
-/** Colour of a colour index by its redder band (VIS−Y → Y, Y−J → J, J−H → H). */
+/** Color of a color index by its redder band (VIS−Y → Y, Y−J → J, J−H → H). */
 export const colorIndexColor = (redderBand: "Y" | "J" | "H") => bandColor(redderBand);
 
 /* ─── numbers and axes ──────────────────────────────────────────────────── */
@@ -76,7 +76,7 @@ export function logDomain(values: readonly (number | null | undefined)[], fallba
   return [10 ** lo, 10 ** hi];
 }
 
-/** A labelled axis in log10 coordinates ("log₁₀ Rₑ (arcsec)") read as
+/** A labeled axis in log10 coordinates ("log₁₀ Rₑ (arcsec)") read as
  *  physical values: "Rₑ (arcsec, log scale)". */
 export function physicalLogAxisLabel(label: string): string {
   const physical = label.replace(/^log₁₀\s*/, "");
@@ -110,7 +110,7 @@ export function contourStyle(fraction: number): { width: number; opacity: number
 export type ContourPath = { x: number[]; y: number[] };
 export type Contour = { mass_fraction: number; paths: ContourPath[] };
 
-/** Contour lines as Plot series, labelled once (on the longest path) by the
+/** Contour lines as Plot series, labeled once (on the longest path) by the
  *  enclosed mass. `mapY` maps the path's y (e.g. log10 → physical). */
 export function contourSeries(
   contours: readonly Contour[],
@@ -150,8 +150,8 @@ export function stepSeries(edges: readonly number[], density: readonly number[])
   return { x, y };
 }
 
-/** ∫ density dx over [lo, hi] for a binned density given at bin centres `x` (ascending). Each bin spans
- *  the midpoints to its neighbours (the edge bins mirror their one neighbour) and contributes the part
+/** ∫ density dx over [lo, hi] for a binned density given at bin centers `x` (ascending). Each bin spans
+ *  the midpoints to its neighbors (the edge bins mirror their one neighbor) and contributes the part
  *  of it inside the window; missing values contribute nothing. Null when no bin overlaps the window. */
 export function integrateDensity(
   x: readonly number[], density: readonly (number | null | undefined)[], lo: number, hi: number,
@@ -292,12 +292,12 @@ export const domainOf = (values: readonly (number | null | undefined)[], minSpan
 
 export const fmt = (v: number | null | undefined, digits = 2) => formatNumber(v, { digits });
 
-/* ─── colour mixing (heat shading from tokens) ──────────────────────────── */
+/* ─── color mixing (heat shading from tokens) ──────────────────────────── */
 
 export type Rgb = [number, number, number];
 
-/** A token's resolved colour (`#rgb`, `#rrggbb`, `rgb()`/`rgba()`) as RGB;
- *  `fallback` for anything else (e.g. a named colour). */
+/** A token's resolved color (`#rgb`, `#rrggbb`, `rgb()`/`rgba()`) as RGB;
+ *  `fallback` for anything else (e.g. a named color). */
 export function parseRgb(color: string, fallback: Rgb = [128, 128, 128]): Rgb {
   const text = color.trim();
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text);
@@ -312,7 +312,7 @@ export function parseRgb(color: string, fallback: Rgb = [128, 128, 128]): Rgb {
 }
 
 /** `tint` laid over `base` with `weight` ∈ [0, 1], as an opaque `rgb()` (heat
- *  cells overlap their neighbours slightly: translucent ones double up in the
+ *  cells overlap their neighbors slightly: translucent ones double up in the
  *  seams, so shading is an opaque blend). */
 export function mixRgb(tint: Rgb, base: Rgb, weight: number): string {
   const w = Math.max(0, Math.min(1, weight));
@@ -321,8 +321,8 @@ export function mixRgb(tint: Rgb, base: Rgb, weight: number): string {
 
 const RAMPS = new Map<string, (t: number) => string>();
 
-/** Heat colour ramp of one sample's density: `tint` over the card surface,
- *  from a faint wash (t = 0) to 65 % (t = 1). Memoised per colour pair, so a
+/** Heat color ramp of one sample's density: `tint` over the card surface,
+ *  from a faint wash (t = 0) to 65 % (t = 1). Memoized per color pair, so a
  *  re-render hands Plot the same function (its `heat.color` is compared by
  *  identity) and a theme flip — new token values — gets a new one. */
 export function tintRamp(tint: string, surface: string): (t: number) => string {

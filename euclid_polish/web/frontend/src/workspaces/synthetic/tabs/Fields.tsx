@@ -41,7 +41,7 @@ export const FIELD_VIEWS = [
   { value: "detection", label: "Detection" },
 ] as const;
 type View = (typeof FIELD_VIEWS)[number]["value"];
-/** The absorbed pages' own values for the view key. */
+/** The values that links to earlier pages carry in the view key. */
 const ALIASES: Record<string, View> = { pixels: "stats", census: "stats", inputs: "stats" };
 
 const interval2 = (i: { median: number; p16: number; p84: number }) => `(${i.p16.toFixed(2)}–${i.p84.toFixed(2)})`;
@@ -110,7 +110,7 @@ export default function FieldsTab() {
   const cache = payload?.availability.comparison_cache;
   const realReady = !!payload?.availability.real.ready;
   const built = comparison?.provenance?.generated_at;
-  // An absorbed page's value (Pixels › census, …) settles on its new view.
+  // An earlier page's value (Pixels › census, …) settles on its new view.
   useEffect(() => { if (ALIASES[rawView]) setView(ALIASES[rawView]); }, [rawView, setView]);
   const byParent = useMemo(() => {
     const map = new Map<string, string>();

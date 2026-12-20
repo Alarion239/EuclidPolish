@@ -3,13 +3,13 @@
    is read-only; every action is a keyed, confirmed job (../galaxies/actions.ts).
 
    Toolbar: the view (?view=) — distributions (default: the two trust boxes
-   above the wide brightness panel, then size, the three colours and the
+   above the wide brightness panel, then size, the three colors and the
    radius shape, each with a caption), relations (brightness → radius and →
    MER aperture FWHM), joint (the corner plot with n on hover, the pair
    explorer, the magnitude × radius map) and templates (the TNG50-1 atlas the
    morphologies come from) — a badge only on a problem, then the drawers and
    the plate download. Drawers at the foot: Prior (`?prior=1`: the integrated
-   density against the generated fields, the model laws, the colour-forest
+   density against the generated fields, the model laws, the color-forest
    fit diagnostic, Fit / Activate) and How this is produced (`?how=1`: the
    Q1 MER + PHZ query, the cones, the plot rebuild and the TNG steps). The
    old model view opens the Prior drawer; the figure view is Figures ›
@@ -124,7 +124,7 @@ export default function GalaxiesTab() {
   const prior = useDrawer("prior");
   const how = useDrawer("how");
   const openPrior = prior.setOpen;
-  // The absorbed page's views: the model view is the Prior drawer now, the
+  // The views of earlier links: the model view is the Prior drawer, the
   // figure view Figures › Plates (an old link lands here on distributions).
   useEffect(() => {
     if (rawView === "model") { openPrior(true); setView("distributions"); }

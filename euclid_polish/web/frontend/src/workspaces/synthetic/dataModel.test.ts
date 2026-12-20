@@ -309,7 +309,7 @@ describe("cutout gallery tiles", () => {
 
 describe("toolbar compaction", () => {
   it("takes the first level whose one row fits, else the most compact", () => {
-    // Records at a 792 px stage (728 px of bar): labelled 982, icon-only actions 902, dot badges 742, overlay menu 612
+    // Records at a 792 px stage (728 px of bar): labeled 982, icon-only actions 902, dot badges 742, overlay menu 612
     expect(compactLevelFor([982, 902, 742, 612], 728)).toBe(3);
     expect(compactLevelFor([982, 902, 742, 612], 760)).toBe(2);
     expect(compactLevelFor([700, 650], 728)).toBe(0);

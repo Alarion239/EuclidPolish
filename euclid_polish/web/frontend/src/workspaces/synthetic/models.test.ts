@@ -52,7 +52,7 @@ describe("stars model", () => {
     // No panel carries a Gaia series (the native counts and the projection were deleted).
     const colour = distribution.density_comparison!.parameters.vis_j;
     expect("gaia" in colour).toBe(false);
-    // Its Euclid curve is the matched stars' four-band colours (its own legend key), not Q1 PHZ.
+    // Its Euclid curve is the matched stars' four-band colors (its own legend key), not Q1 PHZ.
     expect(densitySeries(colour, false, "vis_j").map((s) => s.key)).toEqual(["Euclid four-band", "model", "generated"]);
     const [lo, hi] = densityDomain(colour);
     expect(lo).toBeCloseTo(1e-3);

@@ -1,8 +1,8 @@
-/* Where the atlas opens when the URL names no position (console
- * regrouping): framed on the last real tile you inspected (remembered in
+/* Where the atlas opens when the URL names no position:
+ * framed on the last real tile you inspected (remembered in
  * this browser), else on EDF-N, the Q1 deep field that holds the NEXUS
  * mosaic, the poster galaxy and the legacy real field. The other deep fields
- * are one quick jump away. Not the all-sky Mollweide: it showed no data. */
+ * are one quick jump away. Not the all-sky Mollweide, which shows no data. */
 import { readStorage, writeStorage } from "../../../state/storage";
 import { featureView } from "./urlState";
 
@@ -27,7 +27,7 @@ export function parseLastTile(raw: string | null): HomeView | null {
   return { ra, dec, fov, ...(typeof ref === "string" && ref ? { ref } : {}) };
 }
 
-/** Remember a real tile the inspector showed (its centre, framed a few times its size). */
+/** Remember a real tile the inspector showed (its center, framed a few times its size). */
 export function rememberTile(ref: string, ra: number | null | undefined, dec: number | null | undefined, sizeDeg: number): void {
   if (!finite(ra) || !finite(dec)) return;
   const v = featureView({ ra, dec, sizeDeg });

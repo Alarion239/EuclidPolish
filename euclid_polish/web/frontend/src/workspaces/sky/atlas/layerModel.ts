@@ -1,12 +1,12 @@
-/* The atlas's layer model (pure): the backend catalogue (`GET /api/sky/layers`,
- * contract C9), the client-side coverage MOCs, and one normalised feature
+/* The atlas's layer model (pure): the backend catalog (`GET /api/sky/layers`,
+ * contract C9), the client-side coverage MOCs, and one normalized feature
  * shape for every layer payload (`GET /api/sky/layer/<id>`: points rows,
  * polygon features, circle features). */
 import { centroid, polygonDiameter, type RaDec } from "../../../sky/geometry";
 import { COVERAGE_MOCS } from "../../../sky/surveys";
 import type { InspectTarget } from "../../../state/inspector";
 
-/** The Layers panel groups (console regrouping), in panel order: the real
+/** The Layers panel groups, in panel order: the real
  *  tiles SR runs on, the science targets, the real inputs of the synthetic
  *  scenes and coverage. */
 export type LayerGroup = "real" | "targets" | "inputs" | "coverage";
@@ -97,7 +97,7 @@ export const GROUP_LABEL: Record<LayerGroup, string> = {
 };
 const GROUP_ORDER: LayerGroup[] = ["real", "targets", "inputs", "coverage"];
 
-/** A catalogue group from the server (an older server's `results` /
+/** A catalog group from the server (an older server's `results` /
  *  `catalogues` land in the nearest new group). */
 export function layerGroup(raw: unknown): LayerGroup {
   if (raw === "real" || raw === "targets" || raw === "inputs" || raw === "coverage") return raw;
@@ -116,16 +116,16 @@ export const CLIENT_LAYERS: readonly LayerInfo[] = COVERAGE_MOCS.map((m) => ({
   url: null, client: true, mocUrl: m.url,
 }));
 
-/** The server catalogue with the client MOCs first in "coverage" (every
- *  group normalised: see layerGroup). */
+/** The server catalog with the client MOCs first in "coverage" (every
+ *  group normalized: see layerGroup). */
 export function withClientLayers(server: readonly LayerInfo[]): LayerInfo[] {
   const known = new Set(server.map((l) => l.id));
   return [...CLIENT_LAYERS.filter((l) => !known.has(l.id)), ...server.map((l) => ({ ...l, group: layerGroup(l.group) }))];
 }
 
-/** A stand-in catalogue row for a layer whose payload arrived before the
- *  catalogue (a cold `/api/sky/layers` can take seconds): the payload names
- *  its kind, group and label; the style waits for the catalogue. */
+/** A stand-in catalog row for a layer whose payload arrived before the
+ *  catalog (a cold `/api/sky/layers` can take seconds): the payload names
+ *  its kind, group and label; the style waits for the catalog. */
 export function stubLayerInfo(id: string, payload?: Pick<LayerPayload, "label" | "group" | "kind" | "count"> | null): LayerInfo {
   const group = layerGroup(payload?.group);
   return {
@@ -134,7 +134,7 @@ export function stubLayerInfo(id: string, payload?: Pick<LayerPayload, "label" |
   };
 }
 
-/** The catalogue plus stand-ins for enabled layers it does not list yet. */
+/** The catalog plus stand-ins for enabled layers it does not list yet. */
 export function withStubLayers(
   known: readonly LayerInfo[], enabled: readonly string[],
   payloads: Readonly<Record<string, { payload: LayerPayload | null } | undefined>>,
@@ -180,7 +180,7 @@ export function tileRefOf(f: Pick<SkyFeature, "inspect">): string | null {
   return f.inspect?.kind === "tile" ? f.inspect.id : null;
 }
 
-/* ── normalisation ───────────────────────────────────────────────────── */
+/* ── normalization ───────────────────────────────────────────────────── */
 
 const num = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
@@ -285,7 +285,7 @@ export function footprintFeatures(r: FootprintsResponse | null | undefined): Sky
   return out;
 }
 
-/** The loaded feature an inspector target points at (tile refs normalised). */
+/** The loaded feature an inspector target points at (tile refs normalized). */
 export function findFeatureByTarget(
   target: InspectTarget | null | undefined,
   byLayer: Readonly<Record<string, readonly SkyFeature[]>>,

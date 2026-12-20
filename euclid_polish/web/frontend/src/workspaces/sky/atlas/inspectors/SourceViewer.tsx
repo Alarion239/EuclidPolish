@@ -1,8 +1,8 @@
-/* The mini viewer of a `source:` card, for the catalogue layers whose objects
+/* The mini viewer of a `source:` card, for the catalog layers whose objects
  * have pixels in a viewer collection (C6):
  *   psf-clusters/<cluster-NNN>          → `psfs` (the FASRC-cache ePSFs)
  *   lens-candidates/<id>, galaxies/<id> → `evaluation` (LR / SR of the
- *                                          catalogue-eval reconstruction, when
+ *                                          catalog-eval reconstruction, when
  *                                          one exists: real tile `eval/<id>`)
  * Real tiles (eval objects, archive / real fields, pairs, NEXUS) open the
  * tile card, which has its own `real` viewer. */

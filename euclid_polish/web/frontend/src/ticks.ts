@@ -195,7 +195,7 @@ const isDecade = (v: number) => Math.abs(Math.log10(v) - Math.round(Math.log10(v
 
 export type LogTickOpts = { maxTicks?: number; space?: LogSpace; format?: (v: number) => string };
 
-/** Labelled log ticks. Decade-only sets read as powers (10⁻², 1, 10, 10²);
+/** Labeled log ticks. Decade-only sets read as powers (10⁻², 1, 10, 10²);
  *  1-2-5 sets as plain numbers. With `space: "log10"` the domain and the
  *  positions are exponents. */
 export function logTicks([lo, hi]: Domain, opts: LogTickOpts = {}): Tick[] {

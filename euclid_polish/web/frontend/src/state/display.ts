@@ -1,13 +1,12 @@
-/* Display (colour) settings store — contract C7.
+/* Display (color) settings store — contract C7.
  *
  * The global Display panel edits this store; every image viewer reads it
- * (WP-V) unless it has a per-viewer override (`linked: false` in the viewer,
+ * unless it has a per-viewer override (`linked: false` in the viewer,
  * merged with `mergeDisplay`). Persisted to localStorage ("ep-display"),
  * sanitised on load so a stale/hand-edited value can never break a viewer.
  *
  * Locked default: absolute asinh ("asinh-abs") with knee 100 e⁻, gain 1,
- * black 0 (spec 2026-06-24 unified cutout viewer; parity with
- * visualization/color.py). New stretches/colormaps are opt-in.
+ * black 0. New stretches/colormaps are opt-in.
  */
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -30,7 +29,7 @@ export type DisplaySettings = {
   colormap: Colormap;
   residualColormap: Colormap;
   invert: boolean;
-  /** Colour painted for NaN pixels, "#rrggbb" (a neutral dark grey by
+  /** Color painted for NaN pixels, "#rrggbb" (a neutral dark gray by
    *  default; sanitising expands "#rgb"). */
   nanColor: string;
   /** Show every e⁻ tier per unit area of the coarsest linked pixel scale
@@ -90,10 +89,10 @@ export const DEFAULT_DISPLAY: Readonly<DisplaySettings> = Object.freeze(DEFAULTS
 
 export const DISPLAY_STORAGE_KEY = "ep-display";
 
-/** The v1 NaN default (magenta), migrated away in persisted state v2. */
+/** The NaN default of persisted state v1 (magenta). */
 export const LEGACY_NAN_DEFAULT = "#ff00ff";
-/** Every earlier NaN default (v1 magenta, v2 tinted slate): persisted state
- *  before v3 still carrying one of them gets the neutral grey. */
+/** The NaN defaults of persisted states v1 (magenta) and v2 (tinted slate): a
+ *  state before v3 that carries one of them gets the neutral gray. */
 export const LEGACY_NAN_DEFAULTS: readonly string[] = [LEGACY_NAN_DEFAULT, "#5b6475"];
 
 const oneOf = <T extends string>(v: unknown, options: readonly T[], fallback: T): T =>
@@ -105,7 +104,7 @@ const finite = (v: unknown, fallback: number) =>
   (typeof v === "number" && Number.isFinite(v) ? v : fallback);
 /** "#rrggbb" ("#rgb" expanded, trimmed), else `fallback`: the one form both
  *  the renderer (viewer/colormaps.ts parseCssColor) and the <input
- *  type=color> pickers read, so the NaN colour drawn is the one they show. */
+ *  type=color> pickers read, so the NaN color drawn is the one they show. */
 const hexColor = (v: unknown, fallback: string) => {
   const s = typeof v === "string" ? v.trim() : "";
   if (/^#[0-9a-f]{6}$/i.test(s)) return s;
@@ -191,9 +190,8 @@ export const useDisplay = create<DisplayStore>()(
       name: DISPLAY_STORAGE_KEY,
       version: 3,
       storage: safeJSONStorage,
-      // v1 persisted the loud magenta NaN default, v2 a tinted slate; carry
-      // an untouched old default forward to the neutral v3 grey, but keep any
-      // colour the user picked.
+      // A state before v3 that still has the default NaN color of its version
+      // gets the neutral gray; a color the user picked stays.
       migrate: (persisted, version) => {
         const p = (persisted && typeof persisted === "object" ? { ...persisted } : {}) as Record<string, unknown>;
         if (version < 3 && typeof p.nanColor === "string" && LEGACY_NAN_DEFAULTS.includes(p.nanColor.trim().toLowerCase())) {

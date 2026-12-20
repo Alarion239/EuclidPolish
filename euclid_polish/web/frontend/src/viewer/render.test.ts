@@ -86,7 +86,7 @@ describe("signed (residual) rendering", () => {
   it("a linear scale saturates at ±range", () => {
     const img = renderSigned(Float32Array.from([5, -2.5]), 2, 1, { ...base, colormap: "gray", scale: "linear", range: 5 }).data;
     expect(img[0]).toBe(255);
-    expect(img[4]).toBe(Math.round(0.25 * 255));   // signed maps round, so 0 is exactly the centre (128)
+    expect(img[4]).toBe(Math.round(0.25 * 255));   // signed maps round, so 0 is exactly the center (128)
   });
 });
 

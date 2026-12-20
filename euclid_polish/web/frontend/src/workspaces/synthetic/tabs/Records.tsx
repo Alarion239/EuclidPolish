@@ -276,7 +276,7 @@ const KIND_LABEL: Record<CensusRow["kind"], string> = { galaxies: "Galaxies", st
 /** Generated vs prior vs Q1 sources per arcmin² (galaxies and stars from the
  *  shared galaxy / star payloads, over one VIS window per row; lenses from
  *  this split's census and the configured prior). Never waits for the pixel
- *  cache; the training toggle adds the train split's catalogue. */
+ *  cache; the training toggle adds the train split's catalog. */
 function DensityTable({ census, lensPrior }: { census: SourcesCensus | null | undefined; lensPrior: number | null }) {
   const [training] = useIncludeTraining();
   const galaxies = useGalaxies(training);

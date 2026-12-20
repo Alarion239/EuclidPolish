@@ -72,7 +72,7 @@ afterEach(() => {
 
 /* fake workspaces (no real pages) — the sky atlas registers a page action;
    synthetic/noise, the home page and the "probe" inspector read the theme during
-   render, like the pages that read colour tokens (categorical(), C.muted). */
+   render, like the pages that read color tokens (categorical(), C.muted). */
 function SkyAtlas() {
   usePageActions([{ id: "fly", label: "Fly to NEXUS", group: "Sky", run: () => { (window as unknown as { flew: number }).flew = 1; } }]);
   return <p>sky:atlas</p>;

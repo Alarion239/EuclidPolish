@@ -1,5 +1,5 @@
 /* Sky › Targets (tabs/Targets.tsx): the per-set sentences, the flux strip and
-   the table's state cells. Scoped by .tg-*; every colour is a token. The
+   the table's state cells. Scoped by .tg-*; every color is a token. The
    toolbar, table and cards are the kit's; .res-* (results.css) provides the
    shared tile / RA-Dec cells. */
 .tg-page { gap: var(--s3); }

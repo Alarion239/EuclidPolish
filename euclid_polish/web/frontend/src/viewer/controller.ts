@@ -1,8 +1,7 @@
 /* ViewerController — the engine behind one <ImageViewer>: a per-instance
- * zustand store plus the loading logic ported from the pre-rework
- * static/cutout_viewer.js closure (meta, index/tier loads with revision
+ * zustand store plus the loading logic (meta, index/tier loads with revision
  * guards, prefetch, in-place parameter refresh, the BHR convolution refresh,
- * lens selection, save-to-results) and the new
+ * lens selection, save-to-results) and the
  * inspection features (pan/zoom view, pixel readout with WCS, residual
  * tiers, profiles). React components subscribe to slices of `store`; the
  * canvases draw imperatively through registered FrameHandles. */
@@ -182,7 +181,7 @@ export class ViewerController {
   private tierLimit: number | null;
   /** The tiers the viewer settled on at its first load (UrlSync's default). */
   initialTiers: string[] | null = null;
-  /** Whether the viewer navigates (the bar's ◀ ▶): only then are neighbours prefetched. */
+  /** Whether the viewer navigates (the bar's ◀ ▶): only then are neighbors prefetched. */
   nav = true;
   readonly api: ViewerApi;
 
@@ -354,7 +353,7 @@ export class ViewerController {
   }
 
   // ---- display edits (toolbar / keyboard / histogram) -----------------------
-  /** A colour / transfer edit goes where the effective value comes from: this
+  /** A color / transfer edit goes where the effective value comes from: this
    *  viewer's override when it has one (or is unlinked), else the Display panel. */
   setColor(color: string) {
     const o = this.s.override;
@@ -376,7 +375,7 @@ export class ViewerController {
     this.set({ override: { ...this.s.override, ...patch } });
     this.afterDisplayChange();
   }
-  /** Stretch, colormap, invert, NaN colour … from the viewer's Display
+  /** Stretch, colormap, invert, NaN color … from the viewer's Display
    *  popover: each field goes to the Display panel while linked and not
    *  overridden here, else to this viewer's override. */
   setDisplay(patch: Partial<Omit<DisplaySettings, "groups" | "color" | "linked">>) {
@@ -399,7 +398,7 @@ export class ViewerController {
     }
     this.afterDisplayChange();
   }
-  /** Colour changed (store or override): refresh the overlays. */
+  /** Color changed (store or override): refresh the overlays. */
   afterDisplayChange() {
     this.refreshOverlays();
     this.notify();
@@ -582,7 +581,7 @@ export class ViewerController {
   }
 
   /** Warm the cubes of the next indices (+1..+3, −1) for every frame — each
-   *  neighbour's own tiers only (meta.objects[j].tiers: a tile without JWST
+   *  neighbor's own tiers only (meta.objects[j].tiers: a tile without JWST
    *  is not asked for it), and nothing for a viewer without navigation. */
   prefetch(index: number) {
     const s = this.s;
@@ -659,8 +658,8 @@ export class ViewerController {
     this.set({ params });
     if (key === "jwst_band") {
       // The temperature band is a choice about THIS viewer's JWST frame: its
-      // Temp colour is a per-viewer override (the Display panel, and so every
-      // other linked viewer, keeps its colour); leaving it drops the override.
+      // Temp color is a per-viewer override (the Display panel, and so every
+      // other linked viewer, keeps its color); leaving it drops the override.
       if (value === "temperature") this.setOverride({ color: "temp" });
       else if (this.settings().color === "temp") {
         const { color: _drop, ...rest } = this.s.override;
@@ -683,7 +682,7 @@ export class ViewerController {
     this.bhrRefreshTimer = setTimeout(() => { void this.refreshTier("bhr"); }, 90);
   }
 
-  // ---- colour prepare + render ------------------------------------------------
+  // ---- color prepare + render ------------------------------------------------
   prepare(rec: CubeRec, color: string, scheme: string[] | undefined): Prepared {
     const key = `${rec.key}:${color}:${scheme ? scheme.join(",") : ""}`;
     const hit = this.prepCache.get(key);
@@ -745,10 +744,10 @@ export class ViewerController {
     return { scale: "asinh", ...this.residualScale_(rec.key, k, band), band: bandName };
   }
 
-  /** The publication heat bar of one frame: its unit and display scale (the
-   *  WP-B1b handoff) and the display it is rendered with — stretch, black
+  /** The publication heat bar of one frame: its unit and display scale,
+   *  and the display it is rendered with — stretch, black
    *  point, the auto limits of asinh-auto / zscale, colormap and invert —
-   *  so the exported plate is labelled with what its panels show. */
+   *  so the exported plate is labeled with what its panels show. */
   heatbarInfo(tier: string, settings = this.settings()): HeatbarInfo | null {
     const shown = this.s.shown[tier];
     if (!shown || !this.s.meta) return null;
@@ -827,11 +826,11 @@ export class ViewerController {
     return this.frameKeys().map((k) => this.geomOf(k)).filter((g): g is FrameGeom => !!g && g.ready);
   }
   /** `sel` as `tier` sees it. A selection (the pan/zoom view, the lens, the
-   *  frozen crop) is made on one tier (`sourceTier`); its centre is that
+   *  frozen crop) is made on one tier (`sourceTier`); its center is that
    *  tier's point mapped through both tiers' WCS (as the readout and the
    *  profiles are), so frames whose footprints differ slightly still show the
    *  same sky. Without a WCS on either side (or when the source tier is not
-   *  shown) the normalised (u, v) is shared as-is. The side is angular. */
+   *  shown) the normalized (u, v) is shared as-is. The side is angular. */
   selectionOn(tier: string, sel: Selection): Selection {
     const src = sel.sourceTier;
     if (!src || src === tier) return sel;
@@ -849,7 +848,7 @@ export class ViewerController {
   /** Which part of the image `tier`'s frame of side S draws for `view`: the
    *  view's crop filling the frame, or the whole image at the grid's snapped
    *  side (an integer multiple of native pixels in device px, draw.ts),
-   *  centred. Markers, the readout, the lens, profiles, swipe and the PNG
+   *  centered. Markers, the readout, the lens, profiles, swipe and the PNG
    *  export all go through this rectangle. */
   layoutOf(tier: string, S?: number, view: Selection | null = this.s.view): FrameLayout | null {
     const g = this.geomOf(tier);
@@ -876,7 +875,7 @@ export class ViewerController {
   }
 
   // ---- pan / zoom view ------------------------------------------------------------
-  /** Zoom the shared view by `factor` about normalised (u, v) of `tier`. */
+  /** Zoom the shared view by `factor` about normalized (u, v) of `tier`. */
   zoomView(tier: string, factor: number, anchor?: { u: number; v: number }) {
     const g = this.geomOf(tier) ?? this.readyGeoms()[0];
     if (!g) return;
@@ -890,7 +889,7 @@ export class ViewerController {
     const cu = cur ? (crop as NonNullable<typeof crop>).cx / g.width : 0.5;
     const cv = cur ? (crop as NonNullable<typeof crop>).cy / g.height : 0.5;
     const a = anchor ?? { u: cu, v: cv };
-    // keep the anchor fixed on screen: new centre = a + (c − a)·(nextSide/side)
+    // keep the anchor fixed on screen: new center = a + (c − a)·(nextSide/side)
     const r = nextSide / side;
     const u = a.u + (cu - a.u) * r;
     const v = a.v + (cv - a.v) * r;
@@ -908,7 +907,7 @@ export class ViewerController {
     if (!g || !L || !this.s.view) return;
     const du = -(dX * (L.sw / L.dw)) / g.width;
     const dv = -(dY * (L.sh / L.dh)) / g.height;
-    // The drag is measured on `tier`: move the view's centre in its coordinates.
+    // The drag is measured on `tier`: move the view's center in its coordinates.
     const base = this.selectionOn(tier, start);
     this.set({ view: clampSelectionToFrames({ ...base, sourceTier: tier, u: base.u + du, v: base.v + dv }, this.readyGeoms()) });
     this.afterViewChange();
@@ -1000,7 +999,7 @@ export class ViewerController {
   clearReadout() { if (this.s.readout) this.set({ readout: null }); }
 
   /** A continuous point of `from` on the grid of `to`: through the sky when
-   *  both tiers have a WCS, else by normalised position. */
+   *  both tiers have a WCS, else by normalized position. */
   mapPoint(from: string, to: string, fx: number, fy: number): { x: number; y: number } | null {
     if (from === to) return { x: fx, y: fy };
     const a = this.s.shown[from]?.rec, b = this.s.shown[to]?.rec;
@@ -1013,7 +1012,7 @@ export class ViewerController {
     return { x: (fx / a.w) * b.w, y: (fy / a.h) * b.h };
   }
 
-  /** The prepared colour mode a frame renders in (temp legend, histogram). */
+  /** The prepared color mode a frame renders in (temp legend, histogram). */
   preparedMode(shown: Shown, settings = this.settings()): string {
     if (shown.kind !== "cube" || !this.s.meta) return "signed";
     const { color, scheme } = prepareColor(settings.color, settings.rgb);
@@ -1295,7 +1294,7 @@ export class ViewerController {
       tiers: this.frameKeys(),
       params: { ...s.params },
       selection: serializeSelection(s.frozen),
-      // `layout` keeps the old two values ("one-row" | "two-rows": the arrangement
+      // `layout` has two values ("one-row" | "two-rows": the arrangement
       // on screen); the backend refuses unknown display fields (viewer_results._display).
       display: { color: st.color, layout: figureLayout(s.fit, this.frameKeys().length), knee: st.knee, gain: st.gain, transfers: st.transfers },
     };
@@ -1326,9 +1325,8 @@ export class ViewerController {
   setRecorder(r: { stop: () => void } | null) { this.recorder = r; this.set({ recording: !!r }); }
   getRecorder() { return this.recorder; }
 
-  /** The old engine's document-level keys (q–y colour, ← →, Space, S; like
-   *  the old engine, Shift+letter = the letter) plus the new view keys
-   *  (+ − 0, L lens, B blink, F focus, Esc). */
+  /** The document-level keys: q–y color, ← →, Space, S (Shift+letter = the
+   *  letter), and the view keys (+ − 0, L lens, B blink, F focus, Esc). */
   private onKey = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
     if (t && typeof t.matches === "function" && t.matches("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;

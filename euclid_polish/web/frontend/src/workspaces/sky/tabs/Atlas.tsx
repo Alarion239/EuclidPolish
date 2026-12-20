@@ -1,4 +1,4 @@
-/* Sky › Atlas — where is it? (console regrouping): Aladin Lite v3 with the
+/* Sky › Atlas — where is it?: Aladin Lite v3 with the
  * Euclid / JWST / all-sky HiPS and every local dataset as layers, grouped
  * Real tiles / Targets / Scene inputs / Coverage (each linked to the tab that
  * owns its data); click → inspector card, region selection → bulk compare /
@@ -93,7 +93,7 @@ export default function Atlas() {
   const catalogue = useResource<LayersResponse>("/api/sky/layers", [], { ttl: 60_000 });
   const known = useMemo(() => withClientLayers(catalogue.data?.layers ?? []), [catalogue.data]);
   const enabledIds = useMemo(() => url.layers.map((l) => l.id), [url.layers]);
-  // Until the catalogue arrives the enabled layers load (and draw) on their own.
+  // Until the catalog arrives the enabled layers load (and draw) on their own.
   const data = useLayerData(known, enabledIds, !catalogue.data);
   const layers = useMemo(() => (catalogue.data ? known : withStubLayers(known, enabledIds, data)), [catalogue.data, known, enabledIds, data]);
   const palette = useMemo(() => { void theme; return readSkyPalette(); }, [theme]);

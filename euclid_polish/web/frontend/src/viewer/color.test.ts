@@ -1,4 +1,4 @@
-/* The TS colour core against the golden values of the pre-rework engine
+/* The TS color core against the golden values of the pre-rework engine
  * (static/cutout_viewer.js, run in Node) and visualization/color.py.
  * Regenerate the fixture with scripts/_viewer_parity_ref.py --write-golden. */
 import { describe, expect, it } from "vitest";
@@ -189,6 +189,6 @@ describe("a NEXUS cube shows the filter matched to the shown Euclid band", () =>
     expect(shownBandIndex(NEXUS, "J_E", meta.bands)).toBe(2);
     expect(shownBandIndex(["F200W"], "VIS", meta.bands)).toBe(0);     // a one-filter cube: its own channel
     expect(shownBandIndex(NEXUS, "lupton", meta.bands)).toBe(0);
-    expect(shownBandIndex(NEXUS, "Y_E")).toBe(0);                     // no colour meta: the first
+    expect(shownBandIndex(NEXUS, "Y_E")).toBe(0);                     // no color meta: the first
   });
 });

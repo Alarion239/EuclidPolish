@@ -130,18 +130,18 @@ export function heightUnderTop(o: { viewport: number; chrome: number; lead?: num
 }
 
 export const LAYOUT_STORAGE_KEY = "euclid-polish.viewer.layout";
-/** The pre-2026-09-27 key ("one-row" | "two-rows"). */
+/** An earlier key ("one-row" | "two-rows"). */
 export const LEGACY_LAYOUT_STORAGE_KEY = "euclid-polish.cutout-viewer.layout";
 
-/** The saved layout. Without one, the old key's explicit "two rows" becomes
- *  "grid"; its "one row" was the old default, so it becomes "auto". */
+/** The saved layout. Without one, the earlier key's explicit "two rows" becomes
+ *  "grid"; its "one row" was a default, so it becomes "auto". */
 export function parseLayout(raw: string | null | undefined, legacy?: string | null): LayoutMode {
   if (raw && (LAYOUT_MODES as readonly string[]).includes(raw)) return raw as LayoutMode;
   if (raw == null && legacy === "two-rows") return "grid";
   return "auto";
 }
 
-/** The old two-value layout the publication figure understands. */
+/** The two-value layout that the publication figure understands. */
 export function figureLayout(fit: Pick<Fit, "rows"> | null, n: number): "one-row" | "two-rows" {
   return fit && fit.rows > 1 && n > 2 ? "two-rows" : "one-row";
 }

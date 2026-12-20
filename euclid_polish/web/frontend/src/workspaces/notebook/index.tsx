@@ -1,4 +1,4 @@
-/* Notebook workspace, `/notebook/<tab>` (console regrouping): what we tried
+/* Notebook workspace, `/notebook/<tab>`: what we tried
    and concluded, and how to get the exact state back. Tabs:
      log        the active campaign's lab notebook (campaign bar, a new
                 entry — prefilled from a page's "Log to notebook" — and the

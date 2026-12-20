@@ -41,7 +41,7 @@ describe("target sets", () => {
     expect(q({ set: "lenses,galaxies", g: ["lensB", "galaxies"] })).toEqual({ g: ["B"] });
     expect(q({ set: "lenses", g: ["B", "gal"] })).toEqual({ g: ["B"] });   // never adds a set
     expect(q({ g: ["gal"] })).toEqual({ set: "galaxies", g: [] });
-    expect(q({ set: "nexus,lenses", g: ["A"] })).toBeNull();              // not the catalogue's sets: kept
+    expect(q({ set: "nexus,lenses", g: ["A"] })).toBeNull();              // not the catalog's sets: kept
     // the old state filter (unknown is stale now)
     expect(q({ set: "lenses", st: "unknown" })).toEqual({ st: "", state: "stale" });
     expect(q({ set: "lenses", st: "all" })).toEqual({ st: "" });
@@ -139,7 +139,7 @@ describe("the eval-store adapter: one current / stale / missing vocabulary", () 
       .toBe("legacy RBF combiner (10 members)");
     expect(madeByTile({})).toBeNull();
     expect(madeByTile({ production: { label: "Production · Universal 279" } })).toBe("Universal 279");
-    // a catalogue SR: the network it records, or how an older one combined several
+    // a catalog SR: the network it records, or how an older one combined several
     expect(evalModelText({ member_labels: ["279·psnr"], combiner_kind: "universal" })).toBe("Universal 279");
     expect(evalModelText({ n_members: 1, combiner_kind: "universal" })).toBe("a universal model");   // a table row carries no label
     expect(evalModelText({ n_members: 22, combiner_kind: null })).toBe("mean of 22 networks");

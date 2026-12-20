@@ -1,4 +1,4 @@
-/* Runs workspace, `/runs/<tab>` (console regrouping): what is running or
+/* Runs workspace, `/runs/<tab>`: what is running or
    queued, locally and on FASRC, how past runs went, and which step produces
    what. Tabs:
      live     one list of the running local jobs and the live SLURM jobs, the
@@ -9,7 +9,7 @@
      resources  what past runs of each step asked for vs used (the job
               ledger's sacct + Jobstats accounting) and the resources to
               ask for next (the resource advisor)
-     steps    the FASRC step catalogue by pipeline stage, one step's card
+     steps    the FASRC step catalog by pipeline stage, one step's card
    The inspector kinds `prov`, `campaign` and `commit` are registered by the
    System and Notebook workspaces (../system/register.ts,
    ../notebook/register.ts), which the shell imports. */

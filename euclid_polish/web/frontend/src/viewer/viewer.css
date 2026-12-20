@@ -1,9 +1,9 @@
 /* Image viewer (viewer engine v2, src/viewer/README.md "Look").
 
    The viewer is ONE neutral dark "light table" in both themes: the control
-   bar, the frames edge to edge with 2 px gaps, and a one-line readout. Colour
+   bar, the frames edge to edge with 2 px gaps, and a one-line readout. Color
    judgement on astronomy images needs a neutral (untinted) surround, so the
-   table uses the viewer's own fixed colours below, and the kit controls on it
+   table uses the viewer's own fixed colors below, and the kit controls on it
    read a scoped dark palette (every text/surface pairing is AA: text 12.8+,
    dim 7.2+, faint 5.1+, accent 5.8+ on every table surface). The popovers the
    bar opens are portalled and follow the app theme. */
@@ -256,7 +256,7 @@
   color: var(--text-dim); font-size: var(--fs-md); line-height: var(--lh-snug, 1.35); padding: 0 24px;
 }
 .cv-msg em { color: var(--text); font-style: normal; font-size: var(--fs-sm); }
-/* a tier with no data here (every pixel blank): a quiet caption, centred on
+/* a tier with no data here (every pixel blank): a quiet caption, centered on
    the neutral ink (no flat NaN-coloured square) */
 .cv-msg--quiet { color: var(--text-dim); font-size: var(--fs-sm); }
 .cv-msg--quiet em { color: var(--text-faint); font-size: var(--fs-xs); }

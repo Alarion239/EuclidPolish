@@ -1,5 +1,5 @@
-/* Display primitives: Badge, Chip, DefList, Callout, EmptyState (+ compat
-   Empty), Skeleton, Spinner, ProgressBar, Kbd, CopyButton.
+/* Display primitives: Badge, Chip, DefList, Callout, EmptyState,
+   Empty, Skeleton, Spinner, ProgressBar, Kbd, CopyButton.
    Statistics are stated with ui/facts.tsx (SummaryLine, FactsList, Caption,
    Details), never as tiles. */
 import {
@@ -121,7 +121,7 @@ export function EmptyState(
   );
 }
 
-/** Compat: the old one-line muted empty/loading block. */
+/** A one-line muted empty/loading block. */
 export function Empty({ children, className, style }: { children?: ReactNode; className?: string; style?: CSSProperties }) {
   return <div className={cx("ui-empty", className)} style={style}>{children}</div>;
 }

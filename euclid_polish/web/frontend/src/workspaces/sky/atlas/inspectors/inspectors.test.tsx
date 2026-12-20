@@ -181,7 +181,7 @@ describe("source and point cards", () => {
     show(<SourceInspector id="lens-candidates/L1" />);
     expect(await screen.findByText("grade C")).toBeTruthy();
     expect(screen.getByRole("button", { name: "What covers this point" })).toBeTruthy();
-    // No catalogue-eval reconstruction of L1 (the eval tile 404s): a note, no viewer.
+    // No catalog-eval reconstruction of L1 (the eval tile 404s): a note, no viewer.
     expect(await screen.findByText("No catalogue-eval reconstruction of this object yet.")).toBeTruthy();
     expect(screen.queryByTestId("viewer")).toBeNull();
   });

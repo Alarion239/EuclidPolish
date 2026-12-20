@@ -1,7 +1,7 @@
 /* Pixel statistics of the image viewer (pure): robust statistics and zscale
  * for the auto stretches, histograms of the visible region, line and radial
  * profiles. Coordinates are CONTINUOUS image coordinates: pixel (i, j) covers
- * [i, i+1) × [j, j+1) and its centre is (i + 0.5, j + 0.5). */
+ * [i, i+1) × [j, j+1) and its center is (i + 0.5, j + 0.5). */
 
 export type BandCube = { data: Float32Array; w: number; h: number; c: number };
 

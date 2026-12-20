@@ -72,7 +72,7 @@ describe("cubeIsEmpty", () => {
     for (let i = 0; i < 58; i++) d[i * 997] = 1;
     expect(cubeIsEmpty({ data: d })).toBe(true);
     expect(cubeCoverage({ data: d }).finite).toBe(58);
-    // a partly covered cutout keeps its image (and the NaN colour for the rest)
+    // a partly covered cutout keeps its image (and the NaN color for the rest)
     const half = new Float32Array(100).fill(NaN).fill(3, 0, 50);
     expect(cubeIsEmpty({ data: half })).toBe(false);
   });
@@ -93,7 +93,7 @@ describe("cubeIsEmpty", () => {
   });
   it("is true only when no pixel of any band is finite (or below 1 %)", () => {
     expect(cubeIsEmpty({ data: Float32Array.from([NaN, NaN, Infinity, -Infinity]) })).toBe(true);
-    expect(cubeIsEmpty({ data: Float32Array.from([NaN, NaN, 0, NaN]) })).toBe(false);   // partial NaNs keep the NaN colour
+    expect(cubeIsEmpty({ data: Float32Array.from([NaN, NaN, 0, NaN]) })).toBe(false);   // partial NaNs keep the NaN color
     expect(cubeIsEmpty({ data: new Float32Array(0) })).toBe(false);
     expect(cubeIsEmpty(null)).toBe(false);
   });

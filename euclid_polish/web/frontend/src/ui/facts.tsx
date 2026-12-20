@@ -1,5 +1,4 @@
-/* Statistics presentation (spec 2026-09-27, "Statistics: readable,
-   informative, nothing useless"). A page states its answer in one
+/* Statistics presentation. A page states its answer in one
    SummaryLine, lists the supporting numbers it needs in a FactsList (label,
    value and unit on one readable row), qualifies figures with a Caption, and
    collapses provenance-only numbers in Details. No tiles. */

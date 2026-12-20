@@ -3,7 +3,7 @@
    curves (per-band PSNR, loss, gradient norm, step time), Models ›
    Universal, Sky › Compare and Archive (a stale ∫PSNR marked); an archived
    one restores from its zip as a universal model. The production model
-   (the catalogue's `production`, GET /api/models) is badged and cannot be
+   (the catalog's `production`, GET /api/models) is badged and cannot be
    archived. GET /ensemble/member/<name>.json. */
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";

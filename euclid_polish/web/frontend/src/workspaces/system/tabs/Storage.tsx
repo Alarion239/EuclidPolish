@@ -5,7 +5,7 @@
  * SR cache, the disk usage per data root (measured by a job, only on
  * "Measure now"), then FASRC: the remote sizes as a sortable table, the
  * remote file browser and Re-link data; and the maintenance actions (sync the
- * catalogue-evaluation results from FASRC, drop their cached PNGs), each
+ * catalog-evaluation results from FASRC, drop their cached PNGs), each
  * confirmed. Data roots open in the inspector (`root:<id>`).
  * URL: `side=fasrc` (open on FASRC), `dir` (the remote browser's folder), the
  * tables' `roots.*` / `du.*` / `rf.*`. */
@@ -228,7 +228,7 @@ function FasrcStorage({ connected }: { connected: boolean }) {
   );
 }
 
-/** Sync the catalogue evaluation's results from FASRC (rsync --delete-after, confirmed). */
+/** Sync the catalog evaluation's results from FASRC (rsync --delete-after, confirmed). */
 async function syncEvaluation() {
   if (!(await confirm({ title: "Sync the evaluation results from FASRC?",
     message: "rsync --delete-after will delete local-only results in data/eval_results that FASRC does not have.",

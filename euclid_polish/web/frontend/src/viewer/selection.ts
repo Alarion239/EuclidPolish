@@ -1,7 +1,6 @@
-/* Selection geometry of the image viewer (pure; ported from the pre-rework
- * static/cutout_viewer.js lens code).
+/* Selection geometry of the image viewer (pure).
  *
- * A Selection is ONE shared square region of the sky: a normalised centre
+ * A Selection is ONE shared square region of the sky: a normalized center
  * (u, v ∈ [0, 1] of each frame) plus an angular side in arcsec (or a side
  * relative to the frame when a tier has no pixel scale). Resolving it on a
  * frame gives that frame's pixel crop, so LR at 0.1″, SR at 0.05″ and JWST
@@ -154,7 +153,7 @@ export function normalizeSelectionScale(selection: Selection, frames: FrameGeom[
   return { ...selection, angularSideArcsec, relativeSide };
 }
 
-/** Clamp the canonical centre once to the intersection valid in every ready frame. */
+/** Clamp the canonical center once to the intersection valid in every ready frame. */
 export function clampSelectionToFrames(selection: Selection, frames: FrameGeom[]): Selection {
   const normalized = normalizeSelectionScale(selection, frames);
   let uMin = 0, uMax = 1, vMin = 0, vMax = 1;
@@ -162,7 +161,7 @@ export function clampSelectionToFrames(selection: Selection, frames: FrameGeom[]
     const sourceSide = requestedSourceSide(fr, normalized);
     if (!(sourceSide != null && sourceSide > 0)) continue;
     // The save endpoint rounds crop sides to source pixels. Ceil here keeps
-    // the shared centre valid under that later integer conversion as well.
+    // the shared center valid under that later integer conversion as well.
     const boundedSide = Math.min(Math.min(fr.width, fr.height), Math.ceil(sourceSide));
     const halfU = boundedSide / (2 * fr.width);
     const halfV = boundedSide / (2 * fr.height);
@@ -176,7 +175,7 @@ export function clampSelectionToFrames(selection: Selection, frames: FrameGeom[]
   return { ...normalized, u, v };
 }
 
-/** The selection under the pointer at normalised (u, v) of frame `fr`,
+/** The selection under the pointer at normalized (u, v) of frame `fr`,
  *  keeping the previous one's size (or starting at the default lens zoom). */
 export function selectionAt(
   fr: FrameGeom, u: number, v: number, previous: Selection | null, frames: FrameGeom[], side: number,
@@ -264,7 +263,7 @@ export type FrameLayout = {
 
 /** The full image, contained (never distorted) in a square of `drawSide`
  *  css px (default: the whole frame; draw.ts `snappedDrawSide` makes it a
- *  whole multiple of native pixels) centred in the frame of side S — on
+ *  whole multiple of native pixels) centered in the frame of side S — on
  *  whole device pixels at `dpr` — or the view's square crop filling the
  *  frame (a user zoom may be any magnification). */
 export function frameLayout(
@@ -309,7 +308,7 @@ export function imageToFrame(L: FrameLayout, x: number, y: number): { x: number;
   return { x: L.dx + ((x - L.sx) / L.sw) * L.dw, y: L.dy + ((y - L.sy) / L.sh) * L.dh };
 }
 
-/** Move the view centre by (du, dv) (normalised), clamped to every frame. */
+/** Move the view center by (du, dv) (normalized), clamped to every frame. */
 export function panSelection(view: Selection, du: number, dv: number, frames: FrameGeom[]): Selection {
   return clampSelectionToFrames({ ...view, u: view.u + du, v: view.v + dv }, frames);
 }

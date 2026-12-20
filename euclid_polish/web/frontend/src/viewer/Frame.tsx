@@ -62,7 +62,7 @@ export function Frame({ tier, hidden = false, clip, label, labelRight = false }:
   const pinch = useRef<{ d: number } | null>(null);
   const [profileDraft, setProfileDraft] = useState<{ p0: { x: number; y: number }; p1: { x: number; y: number } } | null>(null);
 
-  // The view resolved on this tier (its centre matched through the WCS).
+  // The view resolved on this tier (its center matched through the WCS).
   const layout = useCallback((): FrameLayout | null => {
     if (!sizeRef.current) return null;
     return ctrl.layoutOf(tier, sizeRef.current);
@@ -110,7 +110,7 @@ export function Frame({ tier, hidden = false, clip, label, labelRight = false }:
   // under 1 % and under 1000 values) is not painted as a flat NaN-coloured
   // square: the frame keeps the neutral ink and says so. A sparse cube (a
   // real corner of data) is painted, with a quiet caption at its foot.
-  // Partial coverage keeps the NaN colour.
+  // Partial coverage keeps the NaN color.
   const empty = shown?.kind === "cube" && cubeIsEmpty(shown.rec);
   const sparse = shown?.kind === "cube" && cubeIsSparse(shown.rec);
   const coverage = shown?.kind === "cube" ? cubeCoverage(shown.rec) : { finite: 0, total: 0, fraction: 1 };

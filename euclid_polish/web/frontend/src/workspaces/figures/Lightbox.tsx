@@ -1,4 +1,4 @@
-/* The full-size view of a figure image (image-first pass 2026-09-27): the
+/* The full-size view of a figure image: the
  * whole window (a thin inset) on the viewer's neutral dark light table in
  * both themes, ONE header row (title, what it is, scale, actions, close) and
  * the image as large as the rest allows — always larger than the in-page

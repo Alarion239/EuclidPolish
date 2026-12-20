@@ -53,7 +53,7 @@ export type Band = {
 };
 
 /* Optional density layer drawn UNDER the grid/guides/series — a 2D histogram
-   painted as a heatmap (log-count normalised by default, empty cells
+   painted as a heatmap (log-count normalized by default, empty cells
    transparent). Edges are in the same data units as the axes. */
 export type Heat = {
   z: number[][];        // z[i][j] = count in x-bin i, y-bin j
@@ -65,7 +65,7 @@ export type Heat = {
   colorTicks?: Tick[];  // values/labels in z units
   colorLabel?: string;
   /** t∈[0,1] → css color (default viridis). A drawn input compared by
-   *  identity: a new closure redraws the plot, so memoise it. */
+   *  identity: a new closure redraws the plot, so memoize it. */
   color?: (t: number) => string;
 };
 
@@ -134,7 +134,7 @@ export type PlotProps = {
   /** Controlled hidden series keys (with onHiddenChange). */
   hidden?: string[];
   onHiddenChange?: (hidden: string[]) => void;
-  /** Series key to emphasise (others dim), e.g. from an external legend. */
+  /** Series key to emphasize (others dim), e.g. from an external legend. */
   emphasis?: string | null;
   /** Enables the PNG and CSV export buttons; the files are `<exportName>.png/.csv`. */
   exportName?: string;

@@ -65,7 +65,7 @@ describe("production against universal models", () => {
     const uni = specs.filter((s) => s.startsWith("universal:")).map((s) => colors[s]);
     expect(new Set(uni).size).toBe(12);                                   // no repeat past 8 models
     expect(uni.every((c) => /^#[0-9a-f]{6}$/.test(c))).toBe(true);
-    // the others keep the colours they have without universal models in the run
+    // the others keep the colors they have without universal models in the run
     expect([colors.production, colors.mean, colors["gate:p20"]]).toEqual(Object.values(specColors(["production", "mean", "gate:p20"])));
     expect(uni).not.toContain(colors.production);
   });

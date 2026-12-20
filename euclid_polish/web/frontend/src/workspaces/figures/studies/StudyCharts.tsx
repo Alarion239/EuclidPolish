@@ -18,24 +18,24 @@ import {
   minus, num, pairedRows, selectionText, sortKneeKeys, sparseTicks, type Chart, type ChartSelection, type CsvRow, type PairedRow,
 } from "./model";
 
-/* ── colours ──────────────────────────────────────────────────────────── */
+/* ── colors ──────────────────────────────────────────────────────────── */
 
 export type Facet = { key: string; label: string; color: string };
 
-/** One recipe field's colours: the loss keeps the console's loss colour
+/** One recipe field's colors: the loss keeps the console's loss color
  *  (as Models › Train); any other field's groups take the export
  *  palette's hues (SLOT_ORDER) in first-seen order over the selected models,
- *  the order the backend export colours them in. `facet(label)` is a
+ *  the order the backend export colors them in. `facet(label)` is a
  *  model's group. */
 export type FieldColours = { of: (group: string) => Facet; facet: (label: string) => Facet; items: Facet[] };
 export type Palette = (field: string) => FieldColours;
 
 /** The backend export's PALETTE (studies/render.py) as theme tokens, in its
  *  order: blue, orange, green, purple, magenta, brown, teal; the export's
- *  grey / amber / indigo have no distinct token, so red closes the cycle. */
+ *  gray / amber / indigo have no distinct token, so red closes the cycle. */
 const SLOT_ORDER = [0, 2, 1, 3, 4, 7, 5, 6];
 
-/** The ONE group → colour map every chart of a study view reads. Build it
+/** The ONE group → color map every chart of a study view reads. Build it
  *  once per selection (StudyView) and on a theme flip (the tokens change). */
 export function makePalette(members: readonly StudyMember[]): Palette {
   const cache = new Map<string, FieldColours>();
@@ -504,7 +504,7 @@ const REAL_COLUMNS = [
 /** A Sky › Compare model: a number reads "model 170", other specs stay as they are. */
 const comparedName = (m: string) => (/^\d/.test(m) ? modelName(m) : m);
 
-/** Holes % and median R per model as grouped bars (one colour per band):
+/** Holes % and median R per model as grouped bars (one color per band):
  *  every band's series spans every slot, so each bar is one slot wide. */
 function RealBars({ rows }: { rows: CsvRow[] }) {
   const models = [...new Set(rows.map((r) => r.model))];

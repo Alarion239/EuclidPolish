@@ -6,7 +6,7 @@
      set (?pk=), the band (?band=) and, for the groups, whether pixels are
      grouped by their knee or by the network's own preference over the
      chain rule (?pg=); the figure chips (?pf=) pick the figure the server
-     drew, the band facts come from its summary.json; below, Analyse… runs the
+     drew, the band facts come from its summary.json; below, Analyze… runs the
      analysis of a finished run (a confirmed local job);
    - two models compared on the same pixels: the comparison (?pc=), its
      figure (?pcf=), and Compare… for a new pair (two models of runs with one

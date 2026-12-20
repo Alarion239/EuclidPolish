@@ -7,7 +7,7 @@
  * only below ~300 px does a row still wrap. No control is ever cut off or
  * scrolled out of sight.
  *
- *   what  tier chips ▾ · band / colour
+ *   what  tier chips ▾ · band / color
  *   how   Display · compare · tools ▾ ·······  − + fit · ◀ i / n ▶ ▶▶ · layout ▾ · export ▾ · ⋯ · Open large
  *
  * Everything touched every minute is one click; the rest lives in the

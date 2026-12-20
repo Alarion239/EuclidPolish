@@ -1,4 +1,4 @@
-/* Synthetic › PSF › catalogue: the real Euclid Q1 stars the empirical PSFs
+/* Synthetic › PSF › catalog: the real Euclid Q1 stars the empirical PSFs
    are built from, over the FASRC-mirror stars.csv (43k stars; never the
    stale 200-row local copy; works offline).
 
@@ -7,7 +7,7 @@
    table (search, sort, CSV; a row opens the `star` inspector; the selection
    is the shared `star` selection; each row links to the atlas), then the
    magnitude histogram (all / the usable ones / the filtered ones) with the
-   caption that explains its edges (the euclid_query windows). The catalogue
+   caption that explains its edges (the euclid_query windows). The catalog
    mirror's freshness shows only when it is stale. Every filter is in the
    URL. */
 import { useMemo, useState } from "react";

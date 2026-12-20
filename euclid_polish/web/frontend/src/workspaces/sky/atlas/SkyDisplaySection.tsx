@@ -1,5 +1,5 @@
 /* The Display panel's "Sky" section (registered while the atlas is mounted):
- * colour of the current background HiPS (colormap, stretch, cuts, reverse
+ * color of the current background HiPS (colormap, stretch, cuts, reverse
  * for FITS tiles; gamma, saturation, brightness, contrast for all), the
  * FITS pixel overlays' stretch, the coordinate grid and the marker size. */
 import { useEffect, useState } from "react";

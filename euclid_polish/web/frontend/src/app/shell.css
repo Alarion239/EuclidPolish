@@ -1,6 +1,6 @@
 /* The console shell: rail, top bar, stage, inspector, job tray, command
    palette, shortcut sheet, Display panel and the workspace tab strip. Every
-   colour is a token (theme/tokens.css); light is the default theme. */
+   color is a token (theme/tokens.css); light is the default theme. */
 
 /* ── frame ─────────────────────────────────────────────────────────────── */
 .shell {
@@ -355,7 +355,7 @@
   background: var(--surface-1); color: var(--text); box-shadow: var(--shadow-3);
   animation: cmdk-in var(--dur-fast) var(--ease-out);
 }
-/* Keeps the centring translate while it pops in (the kit's ui-pop-in
+/* Keeps the centering translate while it pops in (the kit's ui-pop-in
    animates transform to none, so the palette slid in from the right half). */
 @keyframes cmdk-in {
   from { opacity: 0; transform: translateX(-50%) translateY(-2px) scale(.98); }
@@ -463,9 +463,8 @@
 }
 .display-switch { display: flex; align-items: center; min-height: var(--ctl-h); }
 
-/* Console regrouping: the pages absorbed into Synthetic, Models and System
-   collapse by their own width (container queries), as they did under their
-   old workspace roots (.ws--realism, .ws--ensemble, .ws--settings). */
+/* The pages of Synthetic, Models and System collapse by their own width
+   (container queries). */
 .ws--synthetic .page,
 .ws--models .page,
 .ws--system .page { container-type: inline-size; min-width: 0; }

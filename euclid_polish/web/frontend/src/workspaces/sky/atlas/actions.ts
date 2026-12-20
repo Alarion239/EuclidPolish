@@ -207,7 +207,7 @@ export async function downloadAllPairs(): Promise<StartResult | null> {
   return r;
 }
 
-/** A layer's own fill action (catalogue downloads, syncs…). */
+/** A layer's own fill action (catalog downloads, syncs…). */
 export async function runFillAction(action: { url: string; label: string; requires_fasrc?: boolean }): Promise<StartResult | null> {
   const ok = await confirm({
     title: `${action.label}?`,
@@ -263,7 +263,7 @@ export async function cacheNexusMatchedBands(fieldId?: string): Promise<StartRes
 }
 
 /** Run the production model on the stale tiles of the cached NEXUS field
- *  (`/api/jwst-euclid/nexus/infer`; the legacy JWST × Euclid page's action). */
+ *  (`/api/jwst-euclid/nexus/infer`). */
 export async function runNexusProduction(fieldId?: string): Promise<StartResult | null> {
   const field = await nexusField(fieldId);
   if (!field) return null;

@@ -3,7 +3,7 @@
      density as the summary line (against the generated fields), the model
      laws as visible facts (2 significant figures), the SFR / Rₑ coverage as a
      sentence, the brightness law and fingerprints collapsed (provenance), the
-     colour-forest fit diagnostic, then Fit (from the cached Q1 data) and
+     color-forest fit diagnostic, then Fit (from the cached Q1 data) and
      Activate, both confirmed.
    - SourceLedger + QueryPanel (the How-this-is-produced drawer, `?how=1`):
      the three data layers as one sentence each, then the ONE Q1 MER + PHZ

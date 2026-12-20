@@ -1,11 +1,11 @@
 /* Pure shaping behind Models › Spectra (unit-tested in spectra.test.ts). No
    React, no DOM:
-   - normalise the server's payloads (the summary and one model's record):
+   - normalize the server's payloads (the summary and one model's record):
      any number may be null and a row may carry no spectra at all;
    - the toolbar's choices (section, band, period band) and the model
      picker: the models with spectra, the default pick (the best ∫PSNR, the
      newest trained without the isotropy rule, then the newest), the URL's
-     pick capped at eight, each shown model's colour slot (its place in the
+     pick capped at eight, each shown model's color slot (its place in the
      pick); the server notes the page does not already say;
    - the curves by period (ascending, a null kept as a gap) and by angle,
      their axes, and where the coherence falls to ½;
@@ -55,7 +55,7 @@ export const DEFAULT_PERIOD_LINES = [21, 3];
 /** The compute confirm's cost model: the spectra of one model on the test fields. */
 export const SECONDS_PER_MODEL = 25;
 
-/* ── normalisation ─────────────────────────────────────────────────────── */
+/* ── normalization ─────────────────────────────────────────────────────── */
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -220,9 +220,9 @@ export function limitPick(next: readonly string[], max = MAX_SHOWN): string[] {
 }
 
 /** Each shown model's slot on the categorical palette: its place in the pick
- *  (eight slots for at most eight models, so no two share a colour). A
- *  model keeps its colour in every figure and when another is picked; one
- *  colour per model over all of them would repeat, the palette having eight. */
+ *  (eight slots for at most eight models, so no two share a color). A
+ *  model keeps its color in every figure and when another is picked; one
+ *  color per model over all of them would repeat, the palette having eight. */
 export function colourSlots(shown: readonly string[]): Map<string, number> {
   return new Map(shown.map((n, i) => [n, i % 8]));
 }
@@ -313,7 +313,7 @@ export const truthRow = (p: Pick<SpectraPayload, "bands" | "truth_power">, band:
   p.truth_power?.[bandIndex(p.bands, band)] ?? null;
 
 /** A row of the angular profile at period band `key` against the angle bins
- *  (the payload's centres, else n bins over 0–180°). */
+ *  (the payload's centers, else n bins over 0–180°). */
 export function angularCurve(p: Pick<SpectraPayload, "bands" | "angle_deg">, m: SpectraModel, key: string, band: string): Curve {
   const row = m.angular?.[key]?.[bandIndex(p.bands, band)] ?? [];
   const x = p.angle_deg.length === row.length ? p.angle_deg : row.map((_, i) => ((i + 0.5) * 180) / row.length);
@@ -445,7 +445,7 @@ export function gridVerdict(rows: readonly DirectionRow[], key: string): { measu
 
 /** The map in one band as a heat layer: x-major cells (z[i][j] at kx[i],
  *  ky[j] — the transpose of the server's rows), each log₂ of its ratio
- *  (null or ≤ 0 → NaN: left blank), unit cells centred on the k values;
+ *  (null or ≤ 0 → NaN: left blank), unit cells centered on the k values;
  *  `size`: the window's width in px (period = size / |k|); `extent`: the
  *  half-width of the square domain around the k grid. */
 export type MapLayer = {
@@ -476,7 +476,7 @@ export function mapLayer(rec: SpectraRecord | null | undefined, band: string): M
   };
 }
 
-/** The map's colour range: a ratio from ½ to 2 on a log scale (log₂ −1 … 1), white at 1. */
+/** The map's color range: a ratio from ½ to 2 on a log scale (log₂ −1 … 1), white at 1. */
 export const MAP_LOG2_RANGE: [number, number] = [-1, 1];
 export const MAP_COLOR_TICKS: Tick[] = [0.5, 1, 2].map((v) => ({ v: Math.log2(v), label: String(v) }));
 /** Map axis ticks: every 16 cycles. */
@@ -487,7 +487,7 @@ export function mapTicks(extent: number): Tick[] {
 }
 
 const RDBU = colormapLut("rdbu");
-/** The map's diverging colour (the viewer's residual colormap, RdBu_r):
+/** The map's diverging color (the viewer's residual colormap, RdBu_r):
  *  t = 0 blue, ½ white, 1 red. Module-level, so the plot sees one identity. */
 export function divergingColor(t: number): string {
   const i = Math.round(Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0.5)) * 255) * 3;

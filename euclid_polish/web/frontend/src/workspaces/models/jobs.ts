@@ -55,7 +55,7 @@ export function scoreUniversal(names: readonly string[], nFields: number, force 
 /** Compute the universal models' spectra (Models › Spectra; confirmed): the
  *  universal score job with `spectra=1`, which runs every universal model
  *  whose score or spectra are missing or stale. `missing`: the models the
- *  confirm names; `estimate`: its cost line (spectra.ts spectraEstimate). */
+ *  confirm names; `estimate`: its cost line. */
 export function computeSpectra(missing: readonly string[], nFields: number, estimate: string) {
   return startJob({
     key: JOB.universalScore, url: url.universalScore(), label: "Compute spectra",
@@ -106,7 +106,7 @@ export function startKneeAttribution(fields: Record<string, string>, estimate: s
   });
 }
 
-/** Analyse a run's pixel types (confirmed): `fields` = {run_id, models?}. */
+/** Analyze a run's pixel types (confirmed): `fields` = {run_id, models?}. */
 export function startPixelTypes(fields: Record<string, string>, estimate: string) {
   return startJob({
     key: JOB.kneePixelTypes, url: kneeUrl.pixelAnalyse(), label: "Pixel types",
@@ -132,7 +132,7 @@ export function startPixelCompare(fields: Record<string, string>, what: string) 
   });
 }
 
-/** The reads that name production: the catalogue and the Universal payload
+/** The reads that name production: the catalog and the Universal payload
  *  (Home reads both). */
 const PRODUCTION_READS = [url.models(), url.universal()];
 

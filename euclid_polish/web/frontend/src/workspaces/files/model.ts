@@ -78,13 +78,12 @@ export function planeAxesLabel(axes: readonly number[]): string {
   return axes.map((_, k) => axisName(ndim, k)).join(" × ");
 }
 
-// ---- payload normalisation ---------------------------------------------------------
+// ---- payload normalization ---------------------------------------------------------
 
 const TABLE_KINDS = new Set(["BinTableHDU", "TableHDU"]);
 
-/** Fill the fields a pre-rework server (or a partial payload) leaves out, so a
- *  server that was not restarted after an update degrades instead of crashing:
- *  the old `/api/inspect` sent only `{hdu_index, name, kind, shape, dtype, cards}`. */
+/** Fill the fields that a payload leaves out, so that a server that was not
+ *  restarted after an update degrades instead of crashing. */
 export function normalizeSummary(raw: InspectResponse): InspectResponse {
   const hdus = (raw.hdus ?? []).map((h): HduSummary => {
     const index = h.index ?? h.hdu_index ?? 0;
@@ -120,7 +119,7 @@ export function hduByKey(s: InspectResponse, key: string): Selected | null {
   return hdu ? { key, hdu, group: null } : null;
 }
 
-/** The first 4-band colour group (a file of band HDUs opens as its colour
+/** The first 4-band color group (a file of band HDUs opens as its color
  *  composite), else the first viewable image, else the first table / vector,
  *  else HDU 0. */
 export function defaultHduKey(s: InspectResponse): string {
@@ -131,7 +130,7 @@ export function defaultHduKey(s: InspectResponse): string {
   return String(other?.index ?? 0);
 }
 
-/** The first view of a file with two or more colour groups (a results FITS:
+/** The first view of a file with two or more color groups (a results FITS:
  *  LR and SR): those groups side by side, when one of them is selected. An
  *  HDU picked by hand, or a lone group, keeps the viewer's own default. */
 export function compareTiers(s: InspectResponse, sel: Selected): string[] | undefined {
@@ -140,8 +139,8 @@ export function compareTiers(s: InspectResponse, sel: Selected): string[] | unde
 }
 
 /** The per-viewer display of that first comparison: the chips, frame labels
- *  and readout say "colour", so the two composites are drawn in colour
- *  (Lupton) rather than the console's default VIS greyscale. A per-viewer
+ *  and readout say "colour", so the two composites are drawn in color
+ *  (Lupton) rather than the console's default VIS grayscale. A per-viewer
  *  override (the Display panel is untouched); the bar's band group changes it. */
 export function compareDisplay(tiers: readonly string[] | undefined): { color: "lupton" } | undefined {
   return tiers && tiers.length ? { color: "lupton" } : undefined;
@@ -229,7 +228,7 @@ export function defaultView(hdu: HduSummary | null, group?: BandGroup | null): V
 }
 
 /** The viewer's `fits` collection params for a selection (the defaults —
- *  colour stacking, auto bin, the Display stretch — are left out). */
+ *  color stacking, auto bin, the Display stretch — are left out). */
 export function viewerParams(fits: string, sel: Selected, o: { stack: string; bin: string; render: string }): Record<string, string> {
   const p: Record<string, string> = { path: fits, hdu: sel.key };
   if (sel.hdu?.ndim === 3 && sel.hdu.bands && o.stack === "planes") p.stack = "planes";
@@ -238,7 +237,7 @@ export function viewerParams(fits: string, sel: Selected, o: { stack: string; bi
   return p;
 }
 
-/** A `?slice=` link (spec §3: `/files?path=&hdu=&slice=`) → the viewer
+/** A `?slice=` link → the viewer
  *  object of that plane (`p<k>`) and whether a band cube must switch to one
  *  plane at a time. `raw` is a flat plane index, a band name (`J_E`, `j`, `H`)
  *  or a multi-index (`1,2` / `[1, 2]`, numpy order); indices are clamped.
@@ -278,7 +277,7 @@ export function fovArcsec(wcs: WcsSummary): number {
   return Math.max(wcs.width_arcsec, wcs.height_arcsec);
 }
 
-/** The Sky atlas centred on the image, with ~3× its extent for context
+/** The Sky atlas centered on the image, with ~3× its extent for context
  *  (`fov` in degrees, at least 0.01°). */
 export function skyHref(wcs: WcsSummary): string {
   const fov = Math.max(0.01, Math.min(180, 3 * wcs.fov_deg));
@@ -402,7 +401,7 @@ const bandWord = (band: string | null | undefined) => String(band ?? "").replace
 
 /** The frames of the statistics table, in the viewer's order: one row per
  *  shown tier (`h<index>` or a band group id), and one per band when the tier
- *  is a colour frame (a band group, or a band cube drawn in colour), so VIS,
+ *  is a color frame (a band group, or a band cube drawn in color), so VIS,
  *  Y, J and H each get their own row. A cube shown one plane at a time reads
  *  the plane shown. Unknown keys are skipped. Row keys are unique: a band row
  *  is `<tier>#<band index>`. */

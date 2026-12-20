@@ -1,10 +1,10 @@
-/* <ImageViewer> — viewer engine v2 (spec §6). See src/viewer/README.md.
+/* <ImageViewer> — viewer engine v2. See src/viewer/README.md.
  *
  *   <ImageViewer collection="nexus-field" params={{ field }} tiers={["lr", "sr", "jwst"]}
  *     urlKey="nexus" onReady={(api) => …} toolbar="full" />
  *
  * One ViewerController per (collection, params); the Display panel store
- * (C7) drives the colour of every linked viewer. */
+ * (C7) drives the color of every linked viewer. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useInRouterContext, useLocation } from "react-router-dom";
 import { useUrlState } from "../hooks/useUrlState";
@@ -104,7 +104,7 @@ function UrlSync({ urlKey, base }: { urlKey: string; base: UrlBase }) {
   const view = useViewer((s) => s.view);
   const override = useViewer((s) => s.override);
   const owner = useRef({});
-  // The colour override in place when the meta arrived (the `display` prop, or
+  // The color override in place when the meta arrived (the `display` prop, or
   // a page's setView from onReady) is the page's default, not URL state.
   const baseColor = useRef<string | null | undefined>(undefined);
   if (meta && baseColor.current === undefined) baseColor.current = typeof override.color === "string" ? override.color : null;
@@ -422,10 +422,10 @@ function ViewerCore(props: ImageViewerProps & { search: string }) {
     };
   }, [collection, paramsKey, urlKey]);
 
-  // Only a navigating viewer prefetches its neighbours.
+  // Only a navigating viewer prefetches its neighbors.
   useEffect(() => { if (ctrl) ctrl.nav = nav; }, [ctrl, nav]);
 
-  // Colour-mode changes from the Display panel refresh the magnitude overlays.
+  // Color-mode changes from the Display panel refresh the magnitude overlays.
   useEffect(() => {
     if (!ctrl) return;
     return useDisplay.subscribe((s, prev) => {

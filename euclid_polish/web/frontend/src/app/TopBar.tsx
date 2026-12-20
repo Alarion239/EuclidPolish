@@ -1,4 +1,4 @@
-/* The top bar (spec §4), one line at every width: breadcrumbs (workspace ›
+/* The top bar, one line at every width: breadcrumbs (workspace ›
  * tab › inspected entity), the ⌘K palette trigger, the FASRC connection badge
  * (→ System › Connections) — or, while the local server is not answering,
  * the calm "Server not responding — retrying" status in its place — the job

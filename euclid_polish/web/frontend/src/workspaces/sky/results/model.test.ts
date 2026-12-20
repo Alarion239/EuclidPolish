@@ -361,7 +361,7 @@ describe("the tile card's headline, Δm footer and files", () => {
   it("puts the VIS Δm against the LR in the footer, warned beyond 0.1 mag", () => {
     expect(cardDelta(CARD, "production")).toEqual({ label: "production", text: "Δm +1.27 (flux ×0.31)", warn: true });
     expect(cardDelta(CARD, "gate:p20")).toBeNull();
-    // a catalogue object carries its SR's flux ratio itself, named by what made it
+    // a catalog object carries its SR's flux ratio itself, named by what made it
     const evalCard = { source: "eval", models: {}, extras: { flux_ratio_sr_over_lr: 0.97 } };
     expect(cardDelta(evalCard, null, "Universal 279"))
       .toEqual({ label: "SR (Universal 279)", text: "Δm +0.03 (flux ×0.97)", warn: false });
@@ -382,7 +382,7 @@ describe("the tile card's headline, Δm footer and files", () => {
       { key: "m:production", label: "production", href: "/files?fits=real_outputs%2Fposter%2Fnew4%2Fproduction.fits" },
     ]);
     expect(cardFiles({ files: undefined }, ["production"])).toEqual([]);
-    // a catalogue object's own evaluation SR
+    // a catalog object's own evaluation SR
     expect(cardFiles({ files: { lr: "data/eval_results/o/original_stack.fits", sr: "data/eval_results/o/SR.fits" } }, []).map((f) => f.label))
       .toEqual(["LR", "SR (catalogue evaluation)"]);
   });

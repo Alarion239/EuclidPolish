@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import tokensCss from "./tokens.css?raw";
 import baseCss from "./base.css?raw";
 
-/* ── tiny CSS/colour helpers (hex only; the token file uses hex colours) ── */
+/* ── tiny CSS/colour helpers (hex only; the token file uses hex colors) ── */
 function block(css: string, selector: string): Record<string, string> {
   const start = css.indexOf(`${selector} {`);
   if (start < 0) throw new Error(`no block ${selector}`);

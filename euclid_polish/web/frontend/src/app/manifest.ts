@@ -114,7 +114,7 @@ function index(manifest: RouteManifest): Index {
   return map;
 }
 
-/** Every exact page path (normalised, no trailing slash). */
+/** Every exact page path (normalized, no trailing slash). */
 export function pagePaths(manifest: RouteManifest = MANIFEST): string[] {
   return [...index(manifest).keys()];
 }

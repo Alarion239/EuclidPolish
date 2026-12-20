@@ -124,7 +124,7 @@ export type GalaxySource = {
   measured_radius_rows?: number;
   /** Q1 (euclid) cache schema, and its population-cone count when the payload carries it. */
   schema_version?: number; cone_count?: number;
-  /** Generated (synthetic) catalogue fields. */
+  /** Generated (synthetic) catalog fields. */
   fields?: number;
 };
 export type Q1Counts = {
@@ -175,9 +175,9 @@ export type CornerVariable = { key: string; label: string; unit: string; domain:
   outside_fraction?: { q1: number; model: number } };
 export type CornerCell = { row: number; col: number; source: "q1" | "model"; rows: number; contours: Contour[] };
 export type CornerDiagonal = { edges: number[]; q1: number[]; model: number[] };
-/** Whether the model's colour draws carry Q1 measurement noise (forward
+/** Whether the model's color draws carry Q1 measurement noise (forward
  *  noising): the galaxy corner names the noised variables; the stellar
- *  comparison its donor count and the VIS window its colour panels share
+ *  comparison its donor count and the VIS window its color panels share
  *  (model draws and generated stars both windowed and noised), or why they
  *  stayed intrinsic. Absent on a
  *  cache built before forward noising. */
@@ -237,7 +237,7 @@ export type StarDensityParameter = {
   fit_ranges?: { q1?: [number | null, number | null] };
 };
 export type StarDistribution = {
-  /** The Euclid colour sample (rows, rows the fit uses, point-like rows) the prior fits colours on. */
+  /** The Euclid color sample (rows, rows the fit uses, point-like rows) the prior fits colors on. */
   color_sample_rows: number; color_rows_used: number; pointlike_over_0_9: number;
   training_included?: boolean;
   density_comparison: null | {

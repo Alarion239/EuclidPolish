@@ -4,13 +4,13 @@
  *                (BHR target FWHM, JWST band)
  *   DisplayRow   a quick row under the bar: knee, brightness, stretch (in the
  *                group's display unit), and "More display settings" — black
- *                point, colormaps, invert, NaN colour, matching surface
+ *                point, colormaps, invert, NaN color, matching surface
  *                brightness, the histogram and the page-wide settings switch
  *                in a popover; `basic` = knee + brightness in the row
  *   ToolsMenu    pan / lens, the profile panel, residual tiers, playback
  *
  * Every edit goes through the controller (linked → the Display panel store,
- * overridden / unlinked → this viewer), as the old toolbar did. */
+ * overridden / unlinked → this viewer). */
 import { useRef, useState, type ReactNode } from "react";
 import { openDisplayPanel } from "../app/shellStore";
 import { COLORMAPS, DEFAULT_DISPLAY, STRETCHES, useDisplay, type Colormap, type Stretch } from "../state/display";
@@ -241,7 +241,7 @@ export function DisplayRow({ basic = false }: { basic?: boolean }) {
  *  theme) that takes the shape hiding less of the frames — one column, or
  *  wide and short in two: the stretch in a basic row,
  *  the black point and a reset per transfer group, colormaps, invert and NaN
- *  colour; then matching surface brightness and the page-wide settings
+ *  color; then matching surface brightness and the page-wide settings
  *  switch — so it covers as little of the frames as it can and never
  *  scrolls. The histogram is a page of its own ("Histogram and cuts",
  *  "Back"), replacing the settings rather than growing the popover. */
@@ -394,7 +394,7 @@ function BlackPoint({ value, scale, unit, label, onChange }: { value: number; sc
 }
 
 /** <input type=color> needs #rrggbb (sanitizeDisplay already keeps the NaN
- *  colour in that form; the rest is a guard). */
+ *  color in that form; the rest is a guard). */
 function toHex(css: string): string {
   const s = String(css || "").trim();
   if (/^#[0-9a-f]{6}$/i.test(s)) return s;

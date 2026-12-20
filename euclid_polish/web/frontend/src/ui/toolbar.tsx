@@ -30,7 +30,7 @@ export function Toolbar(
   );
 }
 
-/** A labelled cluster of controls: the visible label (sentence case) names
+/** A labeled cluster of controls: the visible label (sentence case) names
  *  the group; `hideLabel` keeps it for screen readers only. */
 export function ToolbarGroup(
   { label, children, hideLabel = false, className }: {

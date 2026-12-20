@@ -1,5 +1,5 @@
 /* The Files browser: every inspectable root (in pipeline-stage order, each
-   labelled with its stage), breadcrumbs, a folder listing (filter as you type)
+   labeled with its stage), breadcrumbs, a folder listing (filter as you type)
    and a bounded deep search below the folder (Enter). A row opens a folder or
    a FITS file; the side-panel button opens a file in the inspector without
    leaving the page. The name column takes the width: size and date drop out

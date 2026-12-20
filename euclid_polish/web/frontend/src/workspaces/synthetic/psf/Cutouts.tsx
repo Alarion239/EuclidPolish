@@ -1,13 +1,13 @@
 /* Synthetic › PSF › cutouts: the real Euclid star cutouts the ePSFs are
    stacked from, image first.
 
-   One row above the viewer: the star in it (its field and its catalogue VIS
+   One row above the viewer: the star in it (its field and its catalog VIS
    magnitude, kept apart from the viewer readout's magnitude, which is the
-   whole cutout's: neighbours and sky included), its catalogue card and the
+   whole cutout's: neighbors and sky included), its catalog card and the
    atlas; at the right, a badge only when it matters (offline: cached stars
-   only; a stale catalogue) and the catalogue link. Then the navigator (viewer
+   only; a stale catalog) and the catalog link. Then the navigator (viewer
    collection `cutouts`, served in electrons via each band's MAGZERO, the
-   target marked at the centre) with the cutouts cached on this machine
+   target marked at the center) with the cutouts cached on this machine
    beside it when there is room (else below): one band at a time (`?band=`),
    ONE thumbnail per star on its own per-star stretch, the navigator's star
    outlined, a click shows that star. The navigator's count is its pager's
@@ -48,7 +48,7 @@ const thumbTitle = (it: CutoutTile) =>
   it.sizes.length > 1 ? `${it.file} (cached at ${it.sizes.join(" and ")} px)` : it.file;
 
 /** The gallery band: `?band=` (the old /cutouts/<band> links land there),
- *  else the interim `?gband=`, else VIS. */
+ *  else an earlier link's `?gband=`, else VIS. */
 function useGalleryBand(): [string, (b: string) => void] {
   const [band, setBand] = useUrlState("band", "");
   const [legacy, setLegacy] = useUrlState("gband", "");

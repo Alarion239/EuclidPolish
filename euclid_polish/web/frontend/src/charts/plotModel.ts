@@ -185,7 +185,7 @@ export function nearestPoint(
     }
     const c = nearestIndex(s.x, xv);
     if (c < 0) return;
-    // the nearest-x point and the nearest valid neighbours on each side
+    // the nearest-x point and the nearest valid neighbors on each side
     consider(si, c);
     for (const dir of [-1, 1]) {
       let seen = 0;
@@ -241,7 +241,7 @@ export function tooltipReadout(
 /* ─── generated ticks (an axis without caller ticks, or a zoomed view) ───── */
 
 /** Ticks for an axis over `domain`: the caller's ticks inside it when at
- *  least `min` remain, else generated ones labelled with `format` (default:
+ *  least `min` remain, else generated ones labeled with `format` (default:
  *  the shared tick format) — 4–6 on a nice linear step, or on a log axis
  *  1-2-5 mantissas over a few decades and decades beyond. Plot uses it for
  *  an axis whose caller passed no ticks (`ticks` undefined) and for a zoomed
@@ -264,7 +264,7 @@ export function viewTicks(
 }
 
 /** viewTicks sized to the plot: generated ticks are thinned (6 → 2) until
- *  neighbours sit at least `gap(ticks)` px apart on `toPx` — for x the
+ *  neighbors sit at least `gap(ticks)` px apart on `toPx` — for x the
  *  widest label plus a margin, for y a text line — so a small chart (an
  *  inspector's 228 px plot) never overprints its labels. The caller's own
  *  ticks (kept when enough fall inside the view) are never thinned. */
@@ -345,7 +345,7 @@ export function sameValue(a: unknown, b: unknown): boolean {
  *  `xFormat`/`yFormat` only label generated ticks (an axis without caller
  *  ticks, or a zoomed one) and the DOM text (tooltip, screen-reader summary);
  *  Plot compares those ticks by their output. A nested drawn function (`heat.color`) is compared by identity, so
- *  a new colour closure redraws; memoise it to avoid needless repaints. */
+ *  a new color closure redraws; memoize it to avoid needless repaints. */
 export function sameInputs(a: object, b: object): boolean {
   const A = a as Record<string, unknown>, B = b as Record<string, unknown>;
   for (const k of new Set([...Object.keys(A), ...Object.keys(B)])) {

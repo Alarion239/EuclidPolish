@@ -9,7 +9,7 @@
  *   X-Cube-Unit ("e-", "MJy/sr", "ADU/s", "arb")
  *   X-Cube-WCS (compact JSON of the tier's celestial WCS, FITS convention)
  *   X-Cube-Index (resolved position; also for ?id= requests)
- *   X-Cube-Direct-RGB "1" (a JWST colour composite).
+ *   X-Cube-Direct-RGB "1" (a JWST color composite).
  * Errors are JSON {error} with the status code; the message is shown verbatim.
  *
  * /viewer/meta goes through the app's query cache (api/query.ts, keyed by

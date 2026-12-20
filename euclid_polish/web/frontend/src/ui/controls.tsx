@@ -28,7 +28,7 @@ type AriaInvalid = InputHTMLAttributes<HTMLElement>["aria-invalid"];
 const RAW_CONTROLS = new Set(["input", "select", "textarea"]);
 type RawControlProps = { "aria-describedby"?: string; "aria-invalid"?: AriaInvalid };
 
-/** A labelled control. The `<label>` wraps the label text and the control, so
+/** A labeled control. The `<label>` wraps the label text and the control, so
  *  any child (kit control or raw element) is associated; `hint` adds a "?"
  *  popover next to the label. `description` (inline help) and `error` show
  *  below, OUTSIDE the label: they describe the control (aria-describedby),
@@ -64,7 +64,7 @@ export function Field(
       "aria-invalid": own["aria-invalid"] ?? (hasError || undefined),
     });
   }
-  // The root is a <span> (valid wherever the old <label> root was). The
+  // The root is a <span> (valid inside a <label>). The
   // structure inside the label never depends on `error`, so an error
   // appearing while the user types does not remount (and blur) the control.
   return (
@@ -181,7 +181,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, NativeTextarea & {
 
 /* ─── NumberField ─────────────────────────────────────────────────────────── */
 
-/** Labelled number input. `onChange` receives the raw string (so partial input
+/** Labeled number input. `onChange` receives the raw string (so partial input
  *  like "1e" or "-" survives while typing); parse on submit. */
 export function NumberField(
   { label, value, onChange, min, max, step, disabled, hint, unit, placeholder, onEnter, size,
@@ -257,7 +257,7 @@ export function Select<T extends string>(
   );
 }
 
-/** Many choices from a searchable checklist; the trigger summarises the pick. */
+/** Many choices from a searchable checklist; the trigger summarizes the pick. */
 export function MultiSelect<T extends string>(
   { value, onChange, options, disabled, placeholder, size = "md", className, style, id,
     "aria-label": ariaLabel, maxSummary = 2 }: SelectBase<T> & {

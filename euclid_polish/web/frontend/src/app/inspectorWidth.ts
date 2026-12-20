@@ -5,7 +5,7 @@
  * they drag it, the panel opens at a default fitted to the window: wide
  * enough for a ~480 px viewer inside (512 px, the body padding is 16 px a
  * side) when the window allows, narrower so the main content keeps about
- * 560 px — but never below 380 px (a ~348 px viewer, the old default) when
+ * 560 px — but never below 380 px (a ~348 px viewer) when
  * the window cannot give both: the image wins over the main content, which
  * then keeps only its hard 320 px minimum. The default width preference
  * (`DEFAULT_PREFS.inspectorWidth`) stands for "never resized". */
@@ -16,7 +16,7 @@ import { DEFAULT_PREFS, INSPECTOR_WIDTH_RANGE } from "../state/prefs";
 export const INSPECTOR_TARGET_PX = 512;
 /** What the main content keeps when the inspector opens at its default. */
 export const MAIN_MIN_PX = 560;
-/** The default never opens narrower than this (the old fixed default) when
+/** The default never opens narrower than this when
  *  the window cannot give both the target viewer and MAIN_MIN_PX. */
 export const INSPECTOR_FLOOR_PX = 380;
 /** The resize separator (shell.css .shell__sep). */

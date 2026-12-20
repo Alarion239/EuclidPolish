@@ -138,7 +138,7 @@ describe("ViewerController", () => {
     mockBackend(defaultHandler());
     const c = new ViewerController({ collection: "test", tiers: ["lr", "sr"] });
     await c.start();
-    c.hoverAt("lr", 2.5, 1.5);            // LR pixel (2, 1), 0-based centre
+    c.hoverAt("lr", 2.5, 1.5);            // LR pixel (2, 1), 0-based center
     const r = c.s.readout!;
     expect(r.tiers.map((t) => [t.tier, t.x, t.y])).toEqual([["lr", 2, 1], ["sr", 5, 3]]);
     expect(r.tiers[0].values).toEqual([10 + (1 * 4 + 2) * 4, 11 + (1 * 4 + 2) * 4, 12 + 24, 13 + 24]);
@@ -363,7 +363,7 @@ describe("ViewerController", () => {
     expect(z.auto!.lo).toBeGreaterThanOrEqual(10);
     expect(z.auto!.hi).toBeLessThanOrEqual(70);
     expect(z.auto!.hi).toBeGreaterThan(z.auto!.lo);
-    // a colour composite keeps a luminance bar whatever the colormap
+    // a color composite keeps a luminance bar whatever the colormap
     c.setOverride({ color: "lupton", invert: false });
     expect(c.heatbarInfo("lr")!.stops).toEqual(heatbarStops("gray", false, "lupton"));
     c.destroy();
@@ -392,7 +392,7 @@ describe("ViewerController", () => {
     const c = new ViewerController({ collection: "test", tiers: ["lr", "sr"] });
     await c.start();
     await waitFor(() => expect(calls.some((u) => u.includes("/viewer/cube/test/2?"))).toBe(true));
-    // neighbour 1 has no SR: it is not asked for it (no 404s for neighbour tiles)
+    // neighbor 1 has no SR: it is not asked for it (no 404s for neighbor tiles)
     expect(calls.filter((u) => u.includes("/viewer/cube/test/1?") && u.includes("tier=sr"))).toEqual([]);
     expect(calls.some((u) => u.includes("/viewer/cube/test/1?") && u.includes("tier=lr"))).toBe(true);
     c.destroy();
@@ -1008,7 +1008,7 @@ describe("<Frame> pointer → image", () => {
     await waitFor(() => expect(container.querySelector(".cv-frame[data-tier='sr'] .cv-mk")).not.toBeNull());
     expect(container.querySelector(".cv-frame[data-tier='lr'] .cv-mk")).toBeNull();
     const mk = container.querySelector<SVGGElement>(".cv-frame[data-tier='sr'] .cv-mk")!;
-    // SR is 8×8 px in a 240 px frame: pixel 3's centre is 3.5 × 30 = 105 css px
+    // SR is 8×8 px in a 240 px frame: pixel 3's center is 3.5 × 30 = 105 css px
     const circle = mk.querySelector("circle.cv-mk__shape")!;
     expect(Number(circle.getAttribute("cx"))).toBeCloseTo(105);
     expect(Number(circle.getAttribute("r"))).toBeCloseTo(30);

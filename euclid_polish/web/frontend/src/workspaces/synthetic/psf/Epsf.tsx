@@ -1,4 +1,4 @@
-/* Synthetic › PSF › ePSF: the empirical PSFs synchronised from the FASRC
+/* Synthetic › PSF › ePSF: the empirical PSFs synchronized from the FASRC
    extraction, image first.
 
    The headline line: which kernels synthetic generation convolves with
@@ -8,7 +8,7 @@
    (the warp's α and σ in the switch's tooltip) — and the ePSF viewer (one
    object per spatial cluster, one tier per band). Below: the ePSF vs
    Gaussian-fallback FWHM per band (a small comparison table; the kernel,
-   file and sync time collapsed), and the cluster FWHM map (RA/Dec coloured
+   file and sync time collapsed), and the cluster FWHM map (RA/Dec colored
    by one band's FWHM; a click shows that cluster and opens its card; the
    table stays one click away). The syncs and extraction steps are in the
    How-this-is-produced drawer. The viewer object is in the URL. */

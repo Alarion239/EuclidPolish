@@ -4,7 +4,7 @@
    the confirmed "Generate validate+test on FASRC" (a dialog with the step
    card; the train split is one chip away). Then two groups of rows from GET
    /api/realism/overview: what generation reads (galaxies, stars, noise, PSF,
-   TNG radii, the saturation rule, the training catalogue) and the diagnostic
+   TNG radii, the saturation rule, the training catalog) and the diagnostic
    caches the realism checks read (galaxy plots; field statistics, which also
    owns a missing or changed real reference). Each row: a state dot, its
    name, ONE verdict number with its unit (statusModel.ts rowVerdict, from

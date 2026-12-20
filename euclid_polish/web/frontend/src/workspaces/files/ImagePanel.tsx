@@ -1,6 +1,6 @@
 /* An image HDU (or a 4-band HDU group) of any dimensionality in the viewer
    (collection `fits`), image first: one control row (the page's HDU / view
-   picker, then colour/planes stacking, display bin, log render, HDU
+   picker, then color/planes stacking, display bin, log render, HDU
    comparison; the plane picker for a cube), the viewer at the full size the
    stage allows, then one statistics table with a row per frame the viewer
    shows, the selected plane's histogram (its clipping in a tooltip) and the
@@ -160,12 +160,12 @@ export function ImagePanel({ fits, summary, sel, unit, head, facts }: {
 
   const wcs = group?.wcs ?? hdu?.wcs;
 
-  // A results FITS opens on LR and SR colour side by side (the comparison it is for).
+  // A results FITS opens on LR and SR color side by side (the comparison it is for).
   const firstTiers = useMemo(() => compareTiers(summary, sel), [summary, sel]);
   const firstDisplay = useMemo(() => compareDisplay(firstTiers), [firstTiers]);
   const shownKey = (vstate?.tiers ?? firstTiers ?? [group ? group.id : `h${hdu?.index ?? 0}`]).join(",");
   const shownTiers = useMemo(() => shownKey.split(",").filter(Boolean), [shownKey]);
-  // A colour frame gets one row per band; the band chip below picks the histogram only.
+  // A color frame gets one row per band; the band chip below picks the histogram only.
   const frames = useMemo(() => frameTargets(summary, sel, shownTiers, { stacked, plane }),
     [summary, sel, shownTiers, stacked, plane]);
   // A bright target (the poster galaxy's core at VIS 12 AB): the server moves

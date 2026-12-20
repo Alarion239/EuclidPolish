@@ -1,5 +1,5 @@
 /* Synthetic › Fields (field statistics): pure series builders on the chart
-   kit. Every figure draws the four bands in their band colours
+   kit. Every figure draws the four bands in their band colors
    (--band-vis/-y/-j/-h); synthetic LR is solid with filled circles, real
    Euclid LR dashed with diamonds / hatched outlines. `visible` filters the
    bands and the two samples (the toolbar's toggles). */

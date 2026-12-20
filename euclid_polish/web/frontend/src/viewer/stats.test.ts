@@ -61,6 +61,6 @@ describe("region and profiles on a cube band", () => {
     const p = radialProfile(rec, 1, { x: 2, y: 2 }, 2, 1);
     expect(p.r).toEqual([0.5, 1.5]);
     expect(p.v).toEqual([1, 1]);
-    expect(p.n[0]).toBe(4);   // the four pixels whose centres are 0.707 px away
+    expect(p.n[0]).toBe(4);   // the four pixels whose centers are 0.707 px away
   });
 });

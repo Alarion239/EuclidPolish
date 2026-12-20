@@ -110,7 +110,7 @@ export type Suggestion =
 const fmt = (v: number) => String(Number(v.toFixed(5)));
 
 /** What the palette offers for free text, in order:
- *  - "RA Dec" (degrees or sexagesimal) → the Sky atlas centred there
+ *  - "RA Dec" (degrees or sexagesimal) → the Sky atlas centered there
  *    (`/sky/atlas?ra=&dec=`);
  *  - "model 279" / "member_279" / "member279" → the model inspector
  *    (`member:member_279`; "models" is a word, not model "s");

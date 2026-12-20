@@ -1,5 +1,5 @@
-/* Models › Knees (knee attribution). Every colour is a token; the knee
-   colours come from colors.ts (viridis, inline on the segments and dots).
+/* Models › Knees (knee attribution). Every color is a token; the knee
+   colors come from colors.ts (viridis, inline on the segments and dots).
    Layouts collapse by the page's own width (container queries on .page). */
 
 /* the run panel */
@@ -76,7 +76,7 @@
 .kn-field__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; image-rendering: pixelated; }
 .kn-field__dots { position: absolute; inset: 0; width: 100%; height: 100%; }
 .kn-field__none { position: absolute; inset: 0; display: grid; place-items: center; font-size: var(--fs-sm); color: var(--text-faint); }
-/* a thin light ring keeps a dark knee colour visible on the dark sky; the
+/* a thin light ring keeps a dark knee color visible on the dark sky; the
    hovered dot gets a heavier ring */
 .kn-dot { fill: var(--series-muted); stroke: var(--paper); stroke-width: 1; vector-effect: non-scaling-stroke; cursor: crosshair; }
 .kn-dot[data-on] { stroke-width: 2.5; }
@@ -88,7 +88,7 @@
 /* the view switch (attribution | pixel types) */
 .kn-view { justify-content: flex-start; }
 
-/* the pixel types: figure chips wrap; the start rows (analyse, compare) line
+/* the pixel types: figure chips wrap; the start rows (analyze, compare) line
    their fields up with the button */
 .kn-pt__figs { flex-wrap: wrap; max-width: 100%; }
 .kn-pt__figure { margin: 0; min-width: 0; }
@@ -102,7 +102,7 @@
 /* the native pixel-types figures (PixelNative.tsx): small multiples, stamp
    grids (canvas stamps scaled up, pixels kept sharp, a crosshair on the
    sampled pixel), knee-type cards, the type mix and the share-difference
-   table. Stamps are images: their colour maps do not follow the theme. */
+   table. Stamps are images: their color maps do not follow the theme. */
 .kn-pt__native { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
 .kn-pt__png { align-self: flex-end; font-size: var(--fs-xs); color: var(--text-dim); }
 .kn-pt__multiples { display: grid; gap: var(--s4); grid-template-columns: repeat(2, minmax(0, 1fr)); }

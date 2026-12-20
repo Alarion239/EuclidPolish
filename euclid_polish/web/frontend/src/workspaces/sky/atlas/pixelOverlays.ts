@@ -1,5 +1,5 @@
 /* Pixel overlays on the sky: LR / SR(<spec>) / JWST planes of real tiles as
- * `A.image` layers (spec §7.1, `GET /api/real/<source>/<id>/image.fits`).
+ * `A.image` layers.
  * They are URL state, so a reload, Back or a shared link keeps them:
  *
  *   img=nexus/f200w-0200|m:rbf|VIS@0.8,!archive/007|lr|Y_E&blink=1

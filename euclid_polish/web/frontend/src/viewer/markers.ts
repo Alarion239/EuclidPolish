@@ -1,6 +1,6 @@
 /* Point markers drawn over the frames (e.g. the truth sources of a training
  * record on its HR image). Coordinates live on one reference pixel grid with
- * pixel centres at integers (the numpy convention of the source catalogues);
+ * pixel centers at integers (the numpy convention of the source catalogs);
  * every tier maps them onto its own grid by the width/height ratio, and the
  * shared pan/zoom view maps them onto the frame. Pure geometry here; the
  * drawing and pointer handling are in Frame.tsx. */
@@ -9,14 +9,14 @@ import { imageToFrame, type FrameLayout } from "./selection";
 
 export type ViewerMarker = {
   key: string;
-  /** Position and radius on `ViewerMarkers.grid` (pixel centres at integers). */
+  /** Position and radius on `ViewerMarkers.grid` (pixel centers at integers). */
   x: number;
   y: number;
   r: number;
   /** Styling hook (`galaxy`, `star`, `lens`, …); a star draws as a cross. */
   kind?: string;
   title?: string;
-  /** Drawn faded and dashed (e.g. a source centred outside the frame). */
+  /** Drawn faded and dashed (e.g. a source centered outside the frame). */
   dim?: boolean;
 };
 

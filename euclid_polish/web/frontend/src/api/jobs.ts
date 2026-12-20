@@ -1,6 +1,6 @@
 /* Jobs data layer (contracts C2 + C8): local background jobs and SLURM jobs.
  *
- *   useJob(key?)       — compat `{job, error, busy, run(url, data, {onDone}),
+ *   useJob(key?)       — `{job, error, busy, run(url, data, {onDone}),
  *                        reset}` (+ `cancel`). `run` POSTs a form; a
  *                        `{job_id}` reply is polled at /api/jobs/<id> with a
  *                        0.5 → 2 s backoff until it ends. Every started job
@@ -248,7 +248,7 @@ async function fetchSlurm({ signal }: { signal: AbortSignal }): Promise<SlurmFee
   }
 }
 
-/** Refetch both feeds now (e.g. right after starting or cancelling a job). */
+/** Refetch both feeds now (e.g. right after starting or canceling a job). */
 export function refreshJobsFeed(): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: JOBS_FEED_KEY });
 }
@@ -368,7 +368,7 @@ function useJobDetail(id: string | null, enabled: boolean, onGone?: (msg: string
   }, [id, enabled]);
 }
 
-/* ── useJob (compat) ─────────────────────────────────────────────────────── */
+/* ── useJob ──────────────────────────────────────────────────────────────── */
 
 export type RunOpts = { onDone?: (job: Job) => void };
 
@@ -455,7 +455,7 @@ export function useJob(key?: string): UseJob {
   return { job, error, busy, run, reset, cancel };
 }
 
-/* ── useTrackedJob (compat) ──────────────────────────────────────────────── */
+/* ── useTrackedJob ───────────────────────────────────────────────────────── */
 
 /**
  * Discover a matching RUNNING job even when it was started from another tab

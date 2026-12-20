@@ -1,4 +1,4 @@
-/* The schema-driven FASRC step card (spec §8.7, contract C5), shared by every
+/* The schema-driven FASRC step card, shared by every
  * page that embeds a pipeline step (re-exported from src/fasrc.tsx):
  *
  *   <StepById stepId="euclid_query" />                      // looks the step up
@@ -12,8 +12,7 @@
  * advisor's "Recommended from N past runs" callout (shared/ResourceAdvice:
  * asked with exactly the task params the submit posts; Apply sets the
  * editable resource fields). Output artifacts and the run history (clone a
- * run) sit under the form. Props are backward compatible with the pre-rework
- * StepCard. */
+ * run) sit under the form. */
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, apiPost, isFasrcOffline } from "../../../api/client";

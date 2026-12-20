@@ -1,15 +1,15 @@
-/* The display pipeline on top of the verbatim colour core (color.ts).
+/* The display pipeline on top of the verbatim color core (color.ts).
  *
  * With the locked defaults (absolute asinh, black 0, gray colormap, no
  * invert) `renderPrepared` IS `transferCore`, byte for byte, plus one new
- * pass: NaN pixels are painted with the Display panel's NaN colour (the old
+ * pass: NaN pixels are painted with the Display panel's NaN color (the old
  * engine rendered them black, indistinguishable from empty sky). Every other
  * setting is an opt-in, separate code path:
  *   stretch   linear / sqrt / log — anchored at the same black and white as
  *             asinh-abs (white = 30·K0·factor / gain); asinh-auto / zscale —
  *             limits from the frame's own robust statistics (knee-free);
  *   black     subtracted before the transfer (knee units, e⁻ VIS-equivalent);
- *   colormap  single-band frames only (composites keep their colours);
+ *   colormap  single-band frames only (composites keep their colors);
  *   vivid     each channel takes the stretch on its own;
  *   invert    flips the luminance (gray/colormap) or the RGB bytes.
  * `renderSigned` draws residual tiers with a diverging colormap about zero. */
@@ -40,7 +40,7 @@ export function isDefaultDisplay(p: DisplayParams, mode = "gray"): boolean {
   return p.stretch === "asinh-abs" && p.black === 0 && !p.invert && cmapOk;
 }
 
-/** The prepareCore colour for a Display colour mode: "rgb" is a Lupton
+/** The prepareCore color for a Display color mode: "rgb" is a Lupton
  *  composite over the chosen bands; every other mode passes through
  *  ("native" is unknown to prepareCore, which then shows channel 0). */
 export function prepareColor(color: string, rgb: [string, string, string]): { color: string; scheme: string[] | undefined } {
@@ -177,7 +177,7 @@ export type SignedParams = DisplayParams & {
   range?: number;
 };
 
-/** A signed map (residual) → ImageData, zero at the colormap centre. */
+/** A signed map (residual) → ImageData, zero at the colormap center. */
 export function renderSigned(values: Float32Array, w: number, h: number, p: SignedParams): ImageData {
   const img = new ImageData(w, h);
   const out = img.data;

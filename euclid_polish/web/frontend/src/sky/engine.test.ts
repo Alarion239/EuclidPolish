@@ -155,7 +155,7 @@ describe("sky engine", () => {
   it("keeps a right-click away from Aladin's own context menu (only ours opens)", async () => {
     const e = await getSkyEngine(INIT);
     // Aladin 3.8.2 opens its default menu from a contextmenu listener on its
-    // catalogue canvas, whatever showContextMenu says.
+    // catalog canvas, whatever showContextMenu says.
     const canvas = document.createElement("canvas");
     e.host.appendChild(canvas);
     const aladinMenu = vi.fn();

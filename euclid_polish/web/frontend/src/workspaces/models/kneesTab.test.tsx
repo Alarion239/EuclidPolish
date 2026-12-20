@@ -1,6 +1,6 @@
 /* Models › Knees against a mocked Flask (the knee-attribution API of spec
  * 2026-10-15, fixtures in ./testing/kneesFixture): opening the tab only
- * GETs (no POST, and no catalogue read while the run panel is closed); the
+ * GETs (no POST, and no catalog read while the run panel is closed); the
  * main chart draws one line per knee in each model's panel with the knee
  * legend; the class bars list the classes in order with their n, and the
  * split toggle changes the values; the local (3×3) split swaps the chart,
@@ -466,7 +466,7 @@ describe("knees tab › pixel types", () => {
 
   it("Analyse… asks with the estimate and POSTs the run", async () => {
     show("/models/knees?view=pixel-types");
-    fireEvent.click(await screen.findByRole("button", { name: "Re-analyse…" }));      // #222 of the run is analysed
+    fireEvent.click(await screen.findByRole("button", { name: "Re-analyse…" }));      // #222 of the run is analyzed
     const dlg = await screen.findByRole("alertdialog", { name: "Analyse the pixel types?" });
     expect(dlg.textContent).toContain("Local job: 2 models, ~4 min.");
     await answer("Analyse the pixel types?", "Analyse");

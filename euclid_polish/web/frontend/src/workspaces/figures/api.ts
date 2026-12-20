@@ -5,8 +5,8 @@ import { apiPost } from "../../api/client";
 import { invalidate } from "../../api/query";
 
 export type FigureTier = "dirty" | "sr" | "hr" | "bhr" | "jwst";
-/** One band in grey (VIS, Y_E, J_E, H_E), the VIS + H_E false colour, or a
- *  tier's own colour (`native`: NEXUS F200W). Y_E / J_E rows appear once the
+/** One band in gray (VIS, Y_E, J_E, H_E), the VIS + H_E false color, or a
+ *  tier's own color (`native`: NEXUS F200W). Y_E / J_E rows appear once the
  *  backend lists them in `supported.modes`. */
 export type FigureMode = "VIS" | "Y_E" | "J_E" | "H_E" | "VIS_H" | "native";
 export type FigureRegime = "real" | "synthetic";
@@ -133,7 +133,7 @@ export function fitsUrl(id: string, tier: string): string {
 }
 
 /** The server-rendered sheet. `missing`: draw the cells a column lacks as
- *  grey "Not available" cells (`missing=blank`) instead of refusing. */
+ *  gray "Not available" cells (`missing=blank`) instead of refusing. */
 export function gridUrl(ids: readonly string[], rows: readonly string[], format: "png" | "pdf", dpi: number, inline = false, missing = false): string {
   const q = new URLSearchParams();
   for (const id of ids) q.append("result", id);

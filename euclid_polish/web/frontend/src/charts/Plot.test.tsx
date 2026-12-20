@@ -405,7 +405,7 @@ describe("Plot v2 export and redraw", () => {
       heat={{ z, xEdges: e, yEdges: e, color: () => "rgb(0, 0, 255)" }} />);  // a new tint
     expect(spy.mock.calls.length).toBeGreaterThan(n);
 
-    // zoomed: generated ticks are labelled by xFormat; a new formatter giving the
+    // zoomed: generated ticks are labeled by xFormat; a new formatter giving the
     // same labels costs nothing, one giving new labels redraws
     const view: PlotView = { x: [2, 4], y: null };
     rerender(<Plot xDomain={X} yDomain={Y} series={SERIES} view={view} xFormat={(v) => `${v} e`} />);

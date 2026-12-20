@@ -69,7 +69,7 @@ export default function FitsInspector({ id }: { id: string }) {
         <Tabs value={current} onChange={(v) => setView(v as View)} variant="line" aria-label="FITS view"
           tabs={views.map((v) => ({ id: v, label: VIEW_LABELS[v] }))}>
           {sel && current === "image" && (
-            // No toolbar: the frame gets the panel's width; colour follows the
+            // No toolbar: the frame gets the panel's width; color follows the
             // Display panel, the full controls are one click away (Open in Files).
             <ImageViewer collection="fits" params={viewerParams(s.rel, sel, { stack: "bands", bin: "auto", render: "asinh" })}
               toolbar="none" nav={false} />

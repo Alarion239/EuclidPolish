@@ -12,7 +12,7 @@
  *    (`/api/experiments`), its worst band's hole % (the share of bright LR
  *    pixels the SR blanks), shown only when that run scored THIS production
  *    model (its recorded fingerprint, `/api/experiments/<id>`, equals the
- *    catalogue's, `/api/models`); else "no real benchmark for" it.
+ *    catalog's, `/api/models`); else "no real benchmark for" it.
  *  - tracking catch-up: the `tracking` health check's `facts.unlogged`
  *    (results written after the newest `## <ISO>` heading of log.md), one
  *    line each, for the "Log to notebook" entry

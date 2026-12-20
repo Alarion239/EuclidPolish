@@ -7,7 +7,7 @@
    the curves, the knee-share difference, the look-around and the same
    pixels' stamps. Stamps keep the PNGs' orientation: each is turned so the
    scene's brighter side is up (then right), so the bright light sits above
-   and right of the centre by construction; distances and the radial
+   and right of the center by construction; distances and the radial
    profiles do not depend on that turn. */
 import { useEffect, useMemo, useRef } from "react";
 import Plot, { type Guide, type Heat, type Series } from "../../../charts/Plot";
@@ -25,9 +25,9 @@ import {
 const MAGMA_LUT = lut(MAGMA);
 const CIVIDIS_LUT = lut(CIVIDIS);
 const GROUP_LABEL: Record<string, string> = { lower: "Lower knee", usual: "Usual", higher: "Higher knee" };
-/** The groups' colours, read from the theme at draw time. */
+/** The groups' colors, read from the theme at draw time. */
 const groupColor = (g: string) => (g === "lower" ? categorical(0) : g === "higher" ? categorical(6) : C.muted);
-/** The density's colour: grey with the count (theme-neutral). */
+/** The density's color: gray with the count (theme-neutral). */
 const DENSITY = (t: number) => `rgba(110, 118, 135, ${(0.12 + 0.78 * t).toFixed(3)})`;
 const X_DOMAIN: [number, number] = [-3, 5];
 const X_TICKS = logTicks(X_DOMAIN, { space: "log10" }).map((t) => ({ ...t, label: `${t.label}σ` }));
@@ -121,7 +121,7 @@ function kneeGuides(b: AnalysisBandView, knees: number[]): Guide[] {
 }
 
 export function KneeMap({ view }: { view: AnalysisView }) {
-  useResolvedTheme();                                  // themed series colours redraw on a theme flip
+  useResolvedTheme();                                  // themed series colors redraw on a theme flip
   const panels = KNEE_BANDS.filter((b) => view.bands[b]);
   return (
     <div className="kn-pt__multiples">

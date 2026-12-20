@@ -37,7 +37,7 @@ export function wantsFootprints(fovDeg: number): boolean {
 }
 
 /** The per-view JWST footprint query (`/api/sky/jwst/footprints`): a cone
- *  of radius = the field of view (it covers the corners), its centre snapped to a grid of a third of
+ *  of radius = the field of view (it covers the corners), its center snapped to a grid of a third of
  *  the radius so panning reuses the cached answer instead of refetching on
  *  every move. Null when zoomed out past FOOTPRINT_FETCH_FOV. */
 export function footprintsQuery(view: { ra: number; dec: number; fov: number } | null): string | null {

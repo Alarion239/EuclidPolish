@@ -1,9 +1,9 @@
-/* Colour scales of the atlas layers (pure, given a palette).
+/* Color scales of the atlas layers (pure, given a palette).
  *
- * Every colour comes from the sky tokens (`--sky-*` in atlas.css: bright
+ * Every color comes from the sky tokens (`--sky-*` in atlas.css: bright
  * values that read on dark sky imagery in BOTH app themes) or the viridis
  * ramp; the backend's style hex values are ignored (only `color_by` is used).
- * A layer's colour is one of: a fixed token, a categorical map (SR state,
+ * A layer's color is one of: a fixed token, a categorical map (SR state,
  * lens grade, field…), a sequential viridis ramp over the data range (sky
  * level, magnitude, FWHM…) or a diverging ramp (SR/LR flux ratio around 1).
  * Anything with `state: "rejected"` (unobserved Q1 tiles) is drawn in `bad`. */
@@ -33,7 +33,7 @@ export function readSkyPalette(el: Element = document.documentElement): SkyPalet
   return { ...out, cat: SKY_CAT_TOKENS.map(read) };
 }
 
-/* ── colour maths ────────────────────────────────────────────────────── */
+/* ── color maths ────────────────────────────────────────────────────── */
 
 function parseHex(c: string): [number, number, number] | null {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c.trim());
@@ -51,7 +51,7 @@ export function lerpColor(a: string, b: string, t: number): string {
   return `#${pa.map((x, i) => hex2(x + (pb[i] - x) * k)).join("")}`;
 }
 
-/** `#rrggbb` → `rgba(r, g, b, a)`; other colour strings pass through. */
+/** `#rrggbb` → `rgba(r, g, b, a)`; other color strings pass through. */
 export function withAlpha(color: string, alpha: number): string {
   const p = parseHex(color);
   if (!p) return color;
@@ -76,7 +76,7 @@ export type Legend = {
 
 export const FIXED_TOKENS = ["accent", "good", "warn", "bad", "info", ...SKY_CAT_TOKENS.map((_, i) => `cat-${i}`)] as const;
 
-/** The token a layer uses when it has no colour-by (stable per layer). */
+/** The token a layer uses when it has no color-by (stable per layer). */
 const LAYER_TOKEN: Record<string, string> = {
   "moc-q1": "accent", "moc-jwst": "cat-4", "q1-fields": "cat-3", "q1-tiles": "cat-0",
   "nexus-footprint": "cat-2", "nexus-tiles": "cat-2", "real-tiles": "cat-5", "real-fields": "cat-6",
@@ -227,7 +227,7 @@ export function legendFor(s: ColorScale): Legend {
   };
 }
 
-/* ── colour choices for a layer row ──────────────────────────────────── */
+/* ── color choices for a layer row ──────────────────────────────────── */
 
 const NOT_COLOURABLE = new Set([
   "ra", "dec", "label", "id", "ref", "name", "obs_id", "tile", "field_id", "star_id", "polygon",
@@ -237,7 +237,7 @@ const NOT_COLOURABLE = new Set([
 
 export type ColorChoice = { value: string; label: string };
 
-/** "" (the layer default), `by.<prop>` for colourable props, then fixed tokens. */
+/** "" (the layer default), `by.<prop>` for colorable props, then fixed tokens. */
 export function colorOptions(info: LayerInfo, features: readonly SkyFeature[]): ColorChoice[] {
   const by = info.style.color_by;
   const out: ColorChoice[] = [{ value: "", label: by ? `Default · ${PROP_LABEL[by] ?? by}` : "Default" }];

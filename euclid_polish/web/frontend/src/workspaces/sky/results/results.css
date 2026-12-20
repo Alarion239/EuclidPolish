@@ -1,5 +1,5 @@
 /* Sky › Targets / Compare + the real-tile and comparison inspector cards
-   (shared pieces). Scoped by .res-* classes; every colour is a
+   (shared pieces). Scoped by .res-* classes; every color is a
    token; layouts collapse by their container's width (the user's pane is
    often ~720 px). */
 .res-page { container: res-page / inline-size; display: flex; flex-direction: column; gap: var(--s3); }

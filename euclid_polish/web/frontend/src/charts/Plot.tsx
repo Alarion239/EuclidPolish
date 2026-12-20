@@ -1,7 +1,7 @@
-/* Plot v2 — the one reusable canvas chart. Every figure in the app is
+/* Plot — the one reusable canvas chart. Every figure in the app is
    {domain, ticks, bands, series, guides, heat}; no page hand-rolls axes.
 
-   v2 adds, on top of the unchanged v1 props and look: hover crosshair +
+   Beside the drawing: hover crosshair +
    tooltip (nearest series + every line at that x), legend click-to-toggle
    and hover-emphasis, box-zoom / wheel-zoom / pan / reset (mouse and
    keyboard), log y, linked cursors (`syncKey`), PNG/CSV export, an ARIA
@@ -63,7 +63,7 @@ function computeLayout(W: number, H: number, p: PlotProps, f: Fonts): Layout {
   const widestYTick = Math.max(0, ...(p.yTicks ?? []).map((t) => measure(t.label, tickFont)));
   const lastXTickWidth = p.xTicks?.length ? measure(p.xTicks[p.xTicks.length - 1].label, tickFont) : 0;
   // Tick text and axis titles have separate lanes; a heat plot reserves the
-  // right margin for its colorbar (v1 margins, unchanged).
+  // right margin for its colorbar.
   const m = {
     l: Math.max(p.yLabel ? 76 : 42, Math.ceil(widestYTick) + (p.yLabel ? 38 : 16)),
     r: p.heat ? 74 : Math.max(22, Math.ceil(lastXTickWidth / 2) + 7),
@@ -78,7 +78,7 @@ function computeLayout(W: number, H: number, p: PlotProps, f: Fonts): Layout {
   };
 }
 
-/* ─── painting (v1 renderer, now scale-aware) ─────────────────────────────── */
+/* ─── painting ─────────────────────────────────────────────────────────────── */
 
 function drawMarker(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number,
   marker: Series["marker"] = "filled") {
@@ -157,7 +157,7 @@ function paint(ctx: CanvasRenderingContext2D, L: Layout, p: PlotProps, series: S
     ctx.restore();
   }
 
-  // bands (below grid and data); hatching keeps them legible without colour
+  // bands (below grid and data); hatching keeps them legible without color
   const bandRect = (band: Band) => {
     const a = band.axis === "x" ? tx(band.from) : ty(band.from);
     const b = band.axis === "x" ? tx(band.to) : ty(band.to);
@@ -511,7 +511,7 @@ function Swatch({ it }: { it: LegendItem }) {
   );
 }
 
-/** Legend. Static by default (v1). With `onToggle`, entries are toggle
+/** Legend. Static by default. With `onToggle`, entries are toggle
  *  buttons (aria-pressed = shown); `onHover` reports the hovered/focused key
  *  (for emphasis). Keys default to labels. */
 export function Legend(
@@ -674,7 +674,7 @@ export default function Plot(p: PlotProps) {
 
   /* effective (drawn) props + layout. An axis whose caller passed no ticks
      (`xTicks`/`yTicks` undefined; `[]` means none) and a zoomed axis get
-     generated ticks, labelled by xFormat/yFormat, with their grid lines;
+     generated ticks, labeled by xFormat/yFormat, with their grid lines;
      they are compared by their output, so an inline formatter costs nothing
      and a changed one redraws. */
   const emphasis = p.emphasis ?? legendEmph;

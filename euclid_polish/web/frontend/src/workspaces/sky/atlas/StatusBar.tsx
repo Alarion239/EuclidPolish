@@ -1,7 +1,7 @@
-/* Status bar: cursor (or centre) RA/Dec in sexagesimal + degrees, a galactic
+/* Status bar: cursor (or center) RA/Dec in sexagesimal + degrees, a galactic
  * toggle, the field of view, the projection and — on a FITS background
  * (Euclid VIS / Y / J / H) — the HiPS value under the cursor (`readPixel`).
- * An RGB background (colour PNG / JPEG tiles) has no physical pixel value,
+ * An RGB background (color PNG / JPEG tiles) has no physical pixel value,
  * so the readout is not shown there. */
 import { formatDec, formatDeg, formatRA } from "../../../format";
 import { formatFov, icrsToGalactic } from "../../../sky/geometry";

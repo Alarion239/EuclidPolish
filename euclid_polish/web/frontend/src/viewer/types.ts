@@ -93,8 +93,7 @@ export type LensPlacement = { left: number; top: number; corner: string | null }
 
 export type SaveStatus = { text: string; tone: "" | "busy" | "saved" | "error"; kind?: "save-blocker" };
 
-/** The state the old engine exposed through getState()/onChange (unchanged
- *  keys), plus the new view state. */
+/** The state that getState() and onState give. */
 export type ViewerState = {
   index: number;
   id: string | null;
@@ -117,7 +116,7 @@ export type ViewerApi = {
   /** Go to the object whose meta id is `id` (falls back to the server's ?id= lookup). */
   goToId(id: string): Promise<boolean>;
   setTiers(keys: string | string[]): void;
-  /** Per-viewer colour / knee / gain (wins over the Display panel). */
+  /** Per-viewer color / knee / gain (wins over the Display panel). */
   setView(patch: { color?: string; knee?: number; gain?: number }): void;
   /** Patch cube-query parameters and refresh the visible pixels in place. */
   setParams(patch: Record<string, string>): Promise<void>;
@@ -128,7 +127,7 @@ export type ViewerApi = {
   savePng(): void;
   saveCropToResults(): Promise<void>;
   reload(): Promise<void>;
-  /** Centre the view on (ra, dec) with a field of view of `fovArcsec`. */
+  /** Center the view on (ra, dec) with a field of view of `fovArcsec`. */
   zoomTo(ra: number, dec: number, fovArcsec?: number): boolean;
   resetView(): void;
   /** One zoom step by about `factor` (> 1 in, < 1 out), landing on an integer
@@ -156,7 +155,7 @@ export type ImageViewerProps = {
   initialId?: string;
   /** Instance id (keyboard arbitration, ARIA); default: the collection. */
   id?: string;
-  /** URL-state prefix `v.<urlKey>.` (index/id, tiers, view, colour). Off when absent. */
+  /** URL-state prefix `v.<urlKey>.` (index/id, tiers, view, color). Off when absent. */
   urlKey?: string;
   onState?: (s: ViewerState) => void;
   onReady?: (api: ViewerApi | null) => void;

@@ -7,7 +7,7 @@
    - `archivefield:<id>` — one multipoint archive field (metadata + a compact
      viewer, links to Fields and the atlas);
    - `star:<id>`, `truth:<split>/<index>/<row>`, `psf:<cluster index>`,
-     `tng:<subhalo id>` — a catalogue star, a record's truth source, a PSF
+     `tng:<subhalo id>` — a catalog star, a record's truth source, a PSF
      cluster and a TNG galaxy. */
 import { lazy } from "react";
 import { registerInspector } from "../../app/inspector";

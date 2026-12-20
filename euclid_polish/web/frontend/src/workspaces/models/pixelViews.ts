@@ -3,7 +3,7 @@
    (helpers/knee_pixel_types/views.py and comparison.py), and the pure
    helpers the renderers use — the file names, the stamp decoding (8-bit
    pixels on the row's asinh scale, row 0 = top: the scene's brighter side is
-   up) and the stamp colour maps. A folder without these files (an analysis
+   up) and the stamp color maps. A folder without these files (an analysis
    from before them) falls back to its PNGs. */
 import type { FieldSet, KneeBand } from "./knees";
 
@@ -116,7 +116,7 @@ export function stampRgba(bytes: Uint8Array, table: Uint8ClampedArray): Uint8Cla
   return out;
 }
 
-/** "−0.3 … 42σ (asinh)": a row's colour scale in words. */
+/** "−0.3 … 42σ (asinh)": a row's color scale in words. */
 export function normText(norm: readonly number[] | undefined): string {
   if (!norm || norm.length < 2) return "";
   const f = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toPrecision(2));

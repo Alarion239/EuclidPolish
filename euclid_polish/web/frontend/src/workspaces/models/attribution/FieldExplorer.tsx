@@ -1,6 +1,6 @@
 /* Models › Knees › Field explorer: one field of the run as its SR (or LR)
    asinh PNG with the sampled pixels of the chosen band drawn on it as dots,
-   each in the colour of its dominant knee (the largest gradient share, over
+   each in the color of its dominant knee (the largest gradient share, over
    the receptive field or, with `kind` "local", the local 3×3 block). An
    SVG overlay in the field's own HR coordinates (shape [H, W]) is stretched
    over the image, so the dots land on their pixels at any size and for the

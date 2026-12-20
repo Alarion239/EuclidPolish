@@ -1,7 +1,7 @@
 /* Models › Knees › New run: the collapsible run panel. Pick multi-knee models
-   (the catalogue's GET /api/knee-attribution/models; unavailable ones listed
+   (the catalog's GET /api/knee-attribution/models; unavailable ones listed
    with their reason, the newest universal models preselected), the number of
-   synthetic test fields, real tiles (Sky's tile catalogue: the poster galaxy,
+   synthetic test fields, real tiles (Sky's tile catalog: the poster galaxy,
    the NEXUS tiles and the cached Q1 tiles, with a filter box), the sampling
    (per class; uniform; or mixed, both pooled — what the pixel types want:
    true prevalences and, under one seed, the same pixels in every run), the
@@ -60,7 +60,7 @@ function RunBody({ draft, setDraft, busy, onStarted }: {
 }) {
   const modelsRes = useKneeModels();
   const models = useMemo(() => normaliseModels(modelsRes.data), [modelsRes.data]);
-  // a pick the catalogue no longer runs is dropped (the POST would refuse it)
+  // a pick the catalog no longer runs is dropped (the POST would refuse it)
   const picked = (draft.models ?? defaultModelPick(models))
     .filter((spec) => !models.length || models.some((m) => m.spec === spec && m.available));
   const set = (patch: Partial<RunDraft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -158,7 +158,7 @@ function ModelRow({ m, on, onChange }: { m: KneeModelChoice; on: boolean; onChan
   );
 }
 
-/** Real tiles from Sky's catalogue: poster, NEXUS and cached tiles (the
+/** Real tiles from Sky's catalog: poster, NEXUS and cached tiles (the
  *  sources that hold any), filtered by ref or label. */
 function TilePicker({ selected, filter, onFilter, onToggle, onClear }: {
   selected: string[]; filter: string; onFilter: (v: string) => void; onToggle: (ref: string, on: boolean) => void; onClear: () => void;

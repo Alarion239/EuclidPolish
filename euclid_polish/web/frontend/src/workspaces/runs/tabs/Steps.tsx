@@ -1,4 +1,4 @@
-/* Runs › Steps (`/runs/steps`): the FASRC step catalogue as a list that is
+/* Runs › Steps (`/runs/steps`): the FASRC step catalog as a list that is
  * always visible, grouped by pipeline stage (Reference data, Noise and
  * fields, Generation, Training, Figures), and the selected step's card
  * (params, resources, a confirmed Queue / Submit, its previous runs). Each

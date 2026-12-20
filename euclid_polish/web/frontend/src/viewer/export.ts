@@ -1,11 +1,11 @@
-/* Exports of the image viewer (ported from the pre-rework engine):
+/* Exports of the image viewer:
  *   ⬇ PNG     — a composite of the visible frames as shown (pan/zoom, overlay
  *               labels) at up to 2× device pixels;
  *   ⬇ Figure  — a white-paper publication plate (≤ 4800 px wide): panel
  *               titles, literal pixels (no smoothing), an arcsec scale bar and
  *               a heat bar per panel; a frozen crop exports as matched crops;
  *   ⏺ video   — the visible frames recorded at 30 fps as .webm.
- * The heat bar is unit-aware (WP-B1b handoff): it names the tier's unit
+ * The heat bar is unit-aware: it names the tier's unit
  * (X-Cube-Unit, else the meta tier's `unit`; Euclid tiers without one are
  * e⁻), and for a non-e⁻ unit or a display scale ≠ 1 the knee text and the
  * tick values are divided by the display scale (the transfer runs on
@@ -69,8 +69,8 @@ export type HeatbarInfo = {
 };
 
 /** The bar's gradient: the frame's colormap for a single-band frame
- *  (reversed when inverted, as render.ts flips the lookup index); a colour
- *  composite (Lupton, Temp, direct RGB) keeps its colours, so its bar is the
+ *  (reversed when inverted, as render.ts flips the lookup index); a color
+ *  composite (Lupton, Temp, direct RGB) keeps its colors, so its bar is the
  *  luminance ramp (inverted too when the frame is). */
 export function heatbarStops(colormap: Colormap, invert: boolean, mode: string, n = 17): string[] {
   const lut = colormapLut(mode === "gray" || mode === "gray-log" ? colormap : "gray");

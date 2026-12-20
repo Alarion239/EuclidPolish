@@ -1,9 +1,9 @@
-/* Inspector kind `source` — a catalogue object or coverage feature on the
+/* Inspector kind `source` — a catalog object or coverage feature on the
  * atlas: `source:<layer>/<id>` (C9 inspect links: `lens-candidates/<id>`,
  * `stars/<row>`, `q1-tiles/<tile>`, `jwst-mast/<obs_id>`, …), plus the sky
  * point card `source:at/<ra>,<dec>` ("what covers this point").
  * The feature comes from the layer payload (the atlas's cache entry); PSF
- * clusters and catalogue objects with a reconstruction get a viewer at the
+ * clusters and catalog objects with a reconstruction get a viewer at the
  * top of the card, image first (SourceViewer.tsx). */
 import { useMemo, type ReactNode } from "react";
 import { openInspector } from "../../../../app/inspector";
@@ -65,7 +65,7 @@ function LayerFeature({ layer, fid }: { layer: string; fid: string }) {
   const obsId = layer === "jwst-mast" ? String(f.props.obs_id ?? f.key) : null;
   return (
     <div className="sky-card">
-      {/* image first (PSF clusters, catalogue objects with a reconstruction) */}
+      {/* image first (PSF clusters, catalog objects with a reconstruction) */}
       <SourceViewer layer={layer} fid={f.key} />
       <h3 className="sky-card__title">{f.label}</h3>
       <div className="sky-card__badges">

@@ -1,5 +1,5 @@
 /* Sky › Targets › Sources: where the targets come from — the grouped
- * analysis (lens candidates + Q1 galaxies), the Q1 lens catalogue, the
+ * analysis (lens candidates + Q1 galaxies), the Q1 lens catalog, the
  * real-galaxy query (the one Euclid archive login of System › Connections),
  * the FASRC sync of the evaluation results, dropping the evaluation
  * run's cached eye/solar PNGs and caching a 25.6″ tile anywhere in Q1.

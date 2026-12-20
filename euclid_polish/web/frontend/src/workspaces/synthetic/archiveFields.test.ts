@@ -1,5 +1,5 @@
 /* The multipoint archive provenance strings (was test/archiveFields.test.ts;
-   its SyntheticReal/fasrc source-text checks are behaviour tests now: see
+   its SyntheticReal/fasrc source-text checks are behavior tests now: see
    synthetic.test.tsx › fields). */
 import { describe, expect, it } from "vitest";
 import {

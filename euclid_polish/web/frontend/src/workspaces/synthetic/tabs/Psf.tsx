@@ -3,14 +3,14 @@
 
    The header sentence ("Real Euclid Q1 stars the empirical PSFs are built
    from: 43,401 stars, 17,917 usable (valid in all 4 bands at 511 px)"), then
-   the view (?view=): catalogue (default: filters, the star table, the
+   the view (?view=): catalog (default: filters, the star table, the
    magnitude histogram), cutouts (the navigator with the target marked, the
    cached gallery, the per-band validity bars) and epsf (what generation
    uses, the kernel viewer with FWHM and the live warps, ePSF vs Gaussian
    FWHM, the cluster FWHM map). Switching views drops the other view's
-   `?band=` (the catalogue's band filter, the gallery's band). The
+   `?band=` (the catalog's band filter, the gallery's band). The
    How-this-is-produced drawer (`?how=1`) holds, in chain order, the
-   catalogue steps (euclid_query, euclid_verify_photometry) and "Pull
+   catalog steps (euclid_query, euclid_verify_photometry) and "Pull
    stars.csv", the cutout download (download_euclid_cutouts), the ePSF steps
    (extract_euclid_psf, psf_rotation_pool) and the two ePSF syncs; every
    action is confirmed. Nothing starts on a visit. */
@@ -125,7 +125,7 @@ export default function PsfTab() {
   const [, setBand] = useUrlState("band", "");
   const [, setGallery] = useUrlState("gpage", 1);
   const view: View = (VIEW_SET.has(rawView) ? rawView : "catalogue") as View;
-  // The views share one URL: the catalogue's `band` filter and the gallery's
+  // The views share one URL: the catalog's `band` filter and the gallery's
   // `band` / page belong to their own view.
   const setView = (v: string) => { setRawView(v); setBand(""); setGallery(1); };
   const stars = useStars();

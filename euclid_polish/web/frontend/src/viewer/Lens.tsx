@@ -19,7 +19,7 @@ function LensPopup({ tier, placement, selection, frozen, order }: {
   const ref = useRef<HTMLCanvasElement>(null);
   const vp = currentViewport();
   const side = lensSide(vp);
-  // The shared selection resolved on this tier (centre matched through the WCS).
+  // The shared selection resolved on this tier (center matched through the WCS).
   const crop = ctrl.cropOf(tier, selection);
 
   useEffect(() => {
