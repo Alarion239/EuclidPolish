@@ -4,21 +4,24 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Iterator
+from itertools import islice
 
 import numpy as np
 from astropy.convolution import convolve
 from astropy.io import fits
 from astropy.stats import sigma_clipped_stats
-from astropy.table import Table
 from astropy.wcs import WCS
 from photutils.segmentation import SourceCatalog, deblend_sources, detect_sources, make_2dgaussian_kernel
 
 from euclid_polish.config import Config
-from euclid_polish.eval.battery.common import MER_CATALOGUE, Battery, catalogue_column
+from euclid_polish.eval.battery.common import Battery
 from euclid_polish.eval.battery.outskirt_network import KERNEL_HALF, block_factors, fit_kernel, rebin
+from euclid_polish.eval.battery.outskirt_sources import catalog
 from euclid_polish.eval.battery.records import SyntheticRecords
 from euclid_polish.eval.jwst_tiles import nexus_entries
 from euclid_polish.eval.real_tiles import listing
+from euclid_polish.image import Image
 from euclid_polish.image.collection import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.io.npz import write_npz
@@ -37,15 +40,28 @@ def load_inputs() -> tuple[np.ndarray, dict[str, np.ndarray]]:
     return K, src
 
 
+def _in_order(records_dir: str, name: str, n: int | None = None) -> Iterator[Image]:
+    """The first ``n`` records of a file (None: all), which must be the test fields 0, 1, 2, …"""
+    path = tfrecord_path(records_dir, name)
+    found = 0
+    for i, record in enumerate(ImageSet.read(path, num_images=n)):
+        if record.index != i:
+            raise ValueError(f"{path}: record {i} is test field {record.index}. The outskirt test takes the "
+                             "fields by their number; sync or generate the test records again")
+        found += 1
+        yield record
+    if n is not None and found < n:
+        raise ValueError(f"{path} holds {found} of the {n} test fields that the outskirt test needs; "
+                         "sync or generate the test records again")
+
+
 def rc_rows(bt: Battery, n: int) -> np.ndarray:
     """The starless targets of test fields 0 … n−1 at the target PSF, 2 × 2
     summed to the LR grid ``(n, 255, 255, 4)`` float32 (``RC_syn``)."""
     def compute():
         fwhm = float(Config.TARGET_PSF_FWHM_ARCSEC)
         rows = []
-        path = tfrecord_path(bt.records.folder, "clean_test")
-        for i, clean in enumerate(ImageSet.read(path, num_images=n)):
-            assert clean.index == i, (clean.index, i)
+        for clean in _in_order(bt.records.folder, "clean_test", n):
             t = blur_target_array(np.asarray(clean.data, np.float32), fwhm,
                                   pixel_scale_arcsec=clean.pixel_scale_arcsec)
             rows.append(rebin(np.asarray(t, np.float32)))
@@ -57,13 +73,8 @@ def rc_rows(bt: Battery, n: int) -> np.ndarray:
 
 def synthetic_hosts(records_dir: str, n: int) -> np.ndarray:
     """The LR inputs of test fields 50 … 50 + n − 1 ``(n, 255, 255, 4)`` float32."""
-    want = SYN_HOST_OFFSET + n
-    out = []
-    for i, lr in enumerate(ImageSet.read(tfrecord_path(records_dir, "dirty_test"), num_images=want)):
-        assert lr.index == i, (lr.index, i)
-        if i >= SYN_HOST_OFFSET:
-            out.append(np.asarray(lr.data, np.float32))
-    return np.stack(out)
+    records = _in_order(records_dir, "dirty_test", SYN_HOST_OFFSET + n)
+    return np.stack([np.asarray(lr.data, np.float32) for lr in islice(records, SYN_HOST_OFFSET, None)])
 
 
 def real_host_ids(n: int) -> list[str]:
@@ -102,16 +113,15 @@ def _rows(cat) -> dict[str, np.ndarray]:
 
 def regenerate_inputs(out_dir: str, records_dir: str | None = None, log=print) -> dict[str, str]:
     """Rebuild ``K_syn.npy``, ``sources_syn.npz`` and ``outskirt_zp.json`` into
-    ``out_dir`` from the test records, the NEXUS tiles and the MER catalogue
-    (2026-10-28 ``synth_run.py fields`` + ``detect.py``; no model)."""
+    ``out_dir`` from the test records, the NEXUS tiles and the MER catalog
+    (no model runs)."""
     os.makedirs(out_dir, exist_ok=True)
     rdir = SyntheticRecords.at(records_dir).folder
     fwhm = float(Config.TARGET_PSF_FWHM_ARCSEC)
     factors = block_factors()
-    streams = [ImageSet.read(tfrecord_path(rdir, k)) for k in ("dirty_test", "hr_test", "clean_test")]
+    streams = [_in_order(rdir, name) for name in ("dirty_test", "hr_test", "clean_test")]
     lr_syn, RT, RC = [], [], []
-    for i, (lr, hr, clean) in enumerate(zip(*streams, strict=False)):
-        assert lr.index == hr.index == clean.index == i
+    for lr, hr, clean in zip(*streams, strict=False):
         lr_syn.append(np.asarray(lr.data, np.float32))
         for dst, im in ((RT, hr), (RC, clean)):
             t = blur_target_array(np.asarray(im.data, np.float32), fwhm,
@@ -119,14 +129,9 @@ def regenerate_inputs(out_dir: str, records_dir: str | None = None, log=print) -
             dst.append(rebin(np.asarray(t, np.float32)))
     K = fit_kernel(np.asarray(RT), lr_syn, factors)
     np.save(os.path.join(out_dir, "K_syn.npy"), K)
-    log(f"K_syn centre {K[:, KERNEL_HALF, KERNEL_HALF].round(3)}")
+    log(f"K_syn center {K[:, KERNEL_HALF, KERNEL_HALF].round(3)}")
     # the VIS e⁻ → AB zero point from the real MER cross-match
-    t = Table.read(MER_CATALOGUE)
-    mer = {k: catalogue_column(t, k) for k in ("right_ascension", "declination", "point_like_prob",
-                                   "flux_detection_total")}
-    with np.errstate(divide="ignore", invalid="ignore"):
-        mer["mag"] = np.where(mer["flux_detection_total"] > 0,
-                              -2.5 * np.log10(mer["flux_detection_total"]) + 23.9, np.nan)
+    mer = catalog()
     zp_terms = []
     for n, entry in enumerate(nexus_entries()):
         lr = np.asarray(listing.get_tile("nexus", entry.id, entry=entry).lr_e, np.float32)

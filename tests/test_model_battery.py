@@ -18,6 +18,7 @@ from euclid_polish.eval.battery import (
     grid,
     growth,
     holes,
+    outskirt_inputs,
     outskirt_network,
     outskirt_sources,
     outskirts,
@@ -37,6 +38,7 @@ from euclid_polish.eval.battery.common import (
 )
 from euclid_polish.eval.battery.records import SyntheticRecords
 from euclid_polish.eval.stored_models import model_specs
+from euclid_polish.image import Image, Role
 
 
 def _info(spec="universal:member_238", member="member_238", step=None, fingerprint="ckpt-81:1:2") -> ModelInfo:
@@ -377,13 +379,34 @@ def test_outskirt_bins_and_the_shared_bootstrap():
 
 
 def test_outskirt_source_maps_assign_the_brighter_source():
+    trim = outskirt_network.TRIM
     s = {"tile": np.array([0, 0]), "mag": np.array([20.0, 22.0]), "kron_px": np.array([3.0, 3.0]),
-         "x": np.array([20.0 + outskirt_network.TRIM, 30.0 + outskirt_network.TRIM]), "y": np.array([20.0 + outskirt_network.TRIM] * 2),
+         "x": np.array([20.0 + trim, 30.0 + trim]), "y": np.array([20.0 + trim] * 2),
          "theta": np.zeros(2), "ellipticity": np.zeros(2), "star": np.array([False, True])}
-    rn, star, mag = outskirt_sources.maps(s, 0, shape=(40, 40))
-    assert rn[20, 20] == 0.0 and not star[20, 20] and mag[20, 20] == 20.0
-    assert rn[20, 30] == 0.0 and star[20, 30]
-    assert rn[0, 0] == pytest.approx(min(np.hypot(20, 20) / 3.0, 9.0))
+    maps = outskirt_sources.field_maps(s, 0, shape=(40, 40))
+    assert maps.r_norm[20, 20] == 0.0 and not maps.star[20, 20] and maps.mag[20, 20] == 20.0
+    assert maps.r_norm[20, 30] == 0.0 and maps.star[20, 30] and maps.dist[20, 33] == 3.0
+    assert maps.r_norm[10, 20] == pytest.approx(10 / 3.0)
+    assert np.isinf(maps.r_norm[0, 0]) and np.isnan(maps.mag[0, 0])             # beyond 4 r_Kron of both
+
+
+def test_outskirt_sums_leave_out_the_blank_pixels_of_each_band():
+    rings = np.array([[0, 1], [1, 1]])
+    where = np.ones((2, 2, 4), bool)
+    where[0, 1, 3] = False
+    total = np.zeros((2, 4))
+    outskirts._accumulate(total, (rings,), where, np.ones((2, 2, 4)))
+    assert total.tolist() == [[1, 1, 1, 1], [3, 3, 3, 2]]
+
+
+@pytest.mark.parametrize("stored, message", [([0, 2], "record 1 is test field 2"),
+                                             ([0], "holds 1 of the 2 test fields")])
+def test_outskirt_records_that_are_not_the_first_test_fields_are_an_error(monkeypatch, stored, message):
+    monkeypatch.setattr(outskirt_inputs.ImageSet, "read", lambda path, num_images=None: [
+        Image(data=np.zeros((4, 4, 4), np.float32), pixel_scale_arcsec=0.05,
+              band_names=("VIS", "Y_E", "J_E", "H_E"), is_clean=True, role=Role.HR, index=index) for index in stored])
+    with pytest.raises(ValueError, match=message):
+        list(outskirt_inputs._in_order("/records", "clean_test", 2))
 
 
 # --------------------------------------------------------------------------- #

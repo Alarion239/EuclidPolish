@@ -60,7 +60,9 @@ def make_fns(net, kernel):
 
 
 def rebin(x: np.ndarray) -> np.ndarray:
-    return x.reshape(255, 2, 255, 2, 4).sum((1, 3))
+    """``(2h, 2w, C)`` summed over 2 × 2 blocks: an SR image on the LR grid."""
+    h, w, c = x.shape
+    return x.reshape(h // 2, 2, w // 2, 2, c).sum((1, 3))
 
 
 def network(bt: Battery, info: ModelInfo):

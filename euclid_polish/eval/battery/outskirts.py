@@ -13,14 +13,16 @@
   faint, slightly extended blob, and A_fit / LR with A_fit = K_fit ⊛ rebin(SR)
   (K_fit fitted per model), both per r / r_Kron ring of MER galaxies.
 
-Exactly the 2026-10-28/29 pipeline (underflux investigation, tests257
-outskirts): the network runs through :class:`KneeNet` (the served member
-read the way the console serves it) inside one ``tf.function``. Inputs: ``K``
-and the synthetic sources (``data/K_syn.npy``, ``data/sources_syn.npz``, small,
-committed; :func:`regenerate_inputs` rebuilds them) and ``RC``, rebuilt from the
-``clean_test`` records.
+The network runs through :class:`~euclid_polish.eval.knee_attribution.KneeNet`
+inside one ``tf.function``. ``K`` and the detected sources of the synthetic
+fields are committed (``data/K_syn.npy``, ``data/sources_syn.npz``);
+:func:`.outskirt_inputs.regenerate_inputs` rebuilds them. ``RC`` comes from the
+``clean_test`` records. The gain profile is in :mod:`.outskirt_gain`.
 """
 from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from typing import NamedTuple
 
 import numpy as np
 import tensorflow as tf
@@ -36,62 +38,92 @@ from euclid_polish.eval.battery.outskirt_inputs import (
     synthetic_hosts,
 )
 from euclid_polish.eval.battery.outskirt_network import TRIM, network, rebin
-from euclid_polish.eval.battery.outskirt_sources import MAG_EDGES, R_EDGES, bins, maps, ring_names
+from euclid_polish.eval.battery.outskirt_sources import MAG_EDGES, R_EDGES, bins, field_maps, ring_names
 
 #: Gaussian hosts: per-band σ (e⁻) and lag-1 correlation of real Euclid / training (v5) noise.
 SIG = {"real": np.array([18.44, 1.972, 2.124, 2.095]), "syn": np.array([20.89, 2.101, 2.25, 2.165])}
 LAG1 = {"real": np.array([0.196, 0.76, 0.762, 0.762]), "syn": np.array([0.243, 0.829, 0.832, 0.826])}
 DECK_HOSTS = ("real-like noise", "training-like noise")
 INJECT_HOSTS = ("real NEXUS tiles", "synthetic test fields")
+N_RINGS = len(R_EDGES) - 1
+RING_LIMIT = 9                  # r / r_Kron beyond which a pixel belongs to no galaxy
+FAINT_BIN = 2                   # the first magnitude bin of the hosts with m > 19.5
 N_BOOT = 4000
 BOOT_SEED = 12345
 #: The quoted ring (index into the r / r_Kron rings): 2–2.5 r_Kron.
 QUOTED_RING = 4
 
 
-def injected(rc: np.ndarray, K: np.ndarray) -> np.ndarray:
-    return np.stack([ndimage.correlate(rc[..., b], K[b], mode="constant") for b in range(4)], -1)
-
-
 # --------------------------------------------------------------------------- #
 # injection
 # --------------------------------------------------------------------------- #
+
+class _Galaxy(NamedTuple):
+    """One injected galaxy."""
+
+    injected: np.ndarray            # its light through the LR kernel, (255, 255, 4)
+    truth: np.ndarray               # its light on the valid grid
+    inside: np.ndarray              # valid-grid pixels that belong to a galaxy
+    mag_bin: np.ndarray
+    ring: np.ndarray
+
+
+def _galaxies(bt: Battery, n: int) -> Iterator[_Galaxy]:
+    """The galaxies of the test fields 0 … n−1."""
+    kernel, sources = load_inputs()
+    for j, starless in enumerate(rc_rows(bt, n)):
+        light = np.asarray(starless, np.float64)
+        injected = np.stack([ndimage.correlate(light[..., b], kernel[b], mode="constant") for b in range(4)],
+                            -1)
+        r_norm, _dist, star, mag = field_maps(sources, j)
+        mag_bin, ring = bins(r_norm, np.nan_to_num(mag, nan=99))
+        yield _Galaxy(injected, light[TRIM:-TRIM, TRIM:-TRIM], ~star & (r_norm < RING_LIMIT), mag_bin, ring)
+
+
+def _response(forward: Callable, host: np.ndarray, with_galaxy: np.ndarray) -> np.ndarray:
+    """How much the SR changes, summed to the LR grid, on the valid grid."""
+    def sr(lr: np.ndarray) -> np.ndarray:
+        return rebin(forward(tf.constant(lr[None].astype(np.float32)))[0].numpy()[0])
+
+    return (sr(with_galaxy) - sr(host))[TRIM:-TRIM, TRIM:-TRIM]
+
+
+def _accumulate(total: np.ndarray, cells: tuple[np.ndarray, ...], where: np.ndarray,
+                values: np.ndarray) -> None:
+    """Add ``values (H, W, band)`` at the pixels ``where (H, W, band)`` to ``total (*cell, band)``, in the
+    cell whose indices the arrays ``cells`` hold."""
+    for b in range(4):
+        ok = where[..., b]
+        np.add.at(total[..., b], tuple(cell[ok] for cell in cells), values[..., b][ok])
+
+
+def _gaussian_host(white: np.ndarray, key: str) -> np.ndarray:
+    """White noise ``(255, 255, 4)`` smoothed to the correlation, and scaled to the σ, of a kind of noise."""
+    host = np.empty(white.shape)
+    for b in range(4):
+        noise = ndimage.gaussian_filter(white[..., b], np.sqrt(1 / (4 * -np.log(LAG1[key][b]))), mode="wrap")
+        host[..., b] = noise / noise.std() * SIG[key][b]
+    return host
+
 
 def run_deck(bt: Battery, info: ModelInfo) -> dict:
     """Gaussian hosts: ``acc (2 hosts, 2 [recovered, truth], ring, band)`` and
     the per-field sums ``acc_f (N, 2, 2, ring, band)``, host m > 19.5."""
     def compute():
         n = bt.limits.hosts or N_HOSTS
-        K, src = load_inputs()
-        RC = rc_rows(bt, n)
-        fwd, _ = network(bt, info)
-
-        def sr(x):
-            return rebin(fwd(tf.constant(x[None].astype(np.float32)))[0].numpy()[0])
-
-        nr = len(R_EDGES) - 1
-        acc = np.zeros((2, 2, nr, 4))
-        acc_f = np.zeros((n, 2, 2, nr, 4))
-        for j in range(n):
-            rc = np.asarray(RC[j], np.float64)
-            inj = injected(rc, K)
-            rn, star, mag = maps(src, j)
-            mi, ri = bins(rn, np.nan_to_num(mag, nan=99))
-            sel = ~star & (rn < 9) & (mi >= 2)
-            tru = rc[TRIM:-TRIM, TRIM:-TRIM]
+        forward, _gain = network(bt, info)
+        # The total is not the sum of the fields: the order of the additions is in the stored digits.
+        acc = np.zeros((2, 2, N_RINGS, 4))
+        acc_f = np.zeros((n, 2, 2, N_RINGS, 4))
+        for j, galaxy in enumerate(_galaxies(bt, n)):
+            where = np.repeat((galaxy.inside & (galaxy.mag_bin >= FAINT_BIN))[..., None], 4, axis=-1)
             white = np.random.default_rng(j).standard_normal((255, 255, 4))
             for h, key in enumerate(("real", "syn")):
-                base = np.empty((255, 255, 4))
-                for b in range(4):
-                    noise = ndimage.gaussian_filter(white[..., b], np.sqrt(1 / (4 * -np.log(LAG1[key][b]))),
-                                                    mode="wrap")
-                    base[..., b] = noise / noise.std() * SIG[key][b]
-                rec = (sr(base + inj) - sr(base))[TRIM:-TRIM, TRIM:-TRIM]
-                for b in range(4):
-                    np.add.at(acc[h, 0, :, b], ri[sel], rec[..., b][sel])
-                    np.add.at(acc[h, 1, :, b], ri[sel], tru[..., b][sel])
-                    np.add.at(acc_f[j, h, 0, :, b], ri[sel], rec[..., b][sel])
-                    np.add.at(acc_f[j, h, 1, :, b], ri[sel], tru[..., b][sel])
+                host = _gaussian_host(white, key)
+                recovered = _response(forward, host, host + galaxy.injected)
+                for total in (acc[h], acc_f[j, h]):
+                    _accumulate(total[0], (galaxy.ring,), where, recovered)
+                    _accumulate(total[1], (galaxy.ring,), where, galaxy.truth)
         return {"hosts": list(DECK_HOSTS), "n_galaxies": n}, {"acc": acc, "acc_f": acc_f, "r_edges": R_EDGES}
 
     return bt.stage(info, "outskirts_deck", compute)
@@ -103,38 +135,22 @@ def run_hosts(bt: Battery, info: ModelInfo) -> dict:
     (host m > 19.5)."""
     def compute():
         n = bt.limits.hosts or N_HOSTS
-        K, src = load_inputs()
-        RC = rc_rows(bt, n)
         syn_hosts = synthetic_hosts(bt.records.folder, n)
         real_ids = real_host_ids(n)
-        fwd, _ = network(bt, info)
-
-        def sr(x):
-            return rebin(fwd(tf.constant(x[None].astype(np.float32)))[0].numpy()[0])
-
-        nm, nr = len(MAG_EDGES) - 1, len(R_EDGES) - 1
-        acc = {h: {k: np.zeros((nm, nr, 4)) for k in ("rec", "tru")} for h in ("real", "syn")}
-        acc_f = np.zeros((n, 2, 2, nr, 4))
-        for j in range(n):
-            rc = np.asarray(RC[j], np.float64)
-            inj = injected(rc, K)
-            rn, star, mag = maps(src, j)
-            mi, ri = bins(rn, np.nan_to_num(mag, nan=99))
-            gal = ~star & (rn < 9)
-            tru = rc[TRIM:-TRIM, TRIM:-TRIM]
-            for h, (host, base) in enumerate((("real", np.asarray(real_lr(real_ids[j]), np.float64)),
-                                              ("syn", np.asarray(syn_hosts[j], np.float64)))):
-                ok_host = base != 0
-                rec = (sr(np.where(ok_host, base + inj, 0.0)) - sr(base))[TRIM:-TRIM, TRIM:-TRIM]
-                hole = ~ok_host[TRIM:-TRIM, TRIM:-TRIM]
-                for b in range(4):
-                    ok = gal & ~hole[..., b]
-                    idx = (mi[ok], ri[ok])
-                    np.add.at(acc[host]["rec"][..., b], idx, rec[..., b][ok])
-                    np.add.at(acc[host]["tru"][..., b], idx, tru[..., b][ok])
-                    f = ok & (mi >= 2)
-                    np.add.at(acc_f[j, h, 0, :, b], ri[f], rec[..., b][f])
-                    np.add.at(acc_f[j, h, 1, :, b], ri[f], tru[..., b][f])
+        forward, _gain = network(bt, info)
+        acc = {h: {k: np.zeros((len(MAG_EDGES) - 1, N_RINGS, 4)) for k in ("rec", "tru")}
+               for h in ("real", "syn")}
+        acc_f = np.zeros((n, 2, 2, N_RINGS, 4))
+        for j, galaxy in enumerate(_galaxies(bt, n)):
+            for h, (key, lr) in enumerate((("real", real_lr(real_ids[j])), ("syn", syn_hosts[j]))):
+                host = np.asarray(lr, np.float64)
+                measured = host != 0                                # a blank pixel stays blank
+                recovered = _response(forward, host, np.where(measured, host + galaxy.injected, 0.0))
+                where = galaxy.inside[..., None] & measured[TRIM:-TRIM, TRIM:-TRIM]
+                faint = where & (galaxy.mag_bin >= FAINT_BIN)[..., None]
+                for k, (name, values) in enumerate((("rec", recovered), ("tru", galaxy.truth))):
+                    _accumulate(acc[key][name], (galaxy.mag_bin, galaxy.ring), where, values)
+                    _accumulate(acc_f[j, h, k], (galaxy.ring,), faint, values)
         arrays = {"acc_f": acc_f, "r_edges": R_EDGES,
                   **{f"{h}_{k}": v for h, d in acc.items() for k, v in d.items()}}
         return {"hosts": list(INJECT_HOSTS), "n_galaxies": n, "real_tiles": real_ids}, arrays
@@ -153,7 +169,7 @@ def deck_recovery(acc: np.ndarray) -> np.ndarray:
 
 def hosts_recovery(arrays: dict, host: str) -> np.ndarray:
     """``(ring, band)`` recovered fraction of an injection host, host m > 19.5."""
-    return arrays[f"{host}_rec"][2:].sum(0) / arrays[f"{host}_tru"][2:].sum(0)
+    return arrays[f"{host}_rec"][FAINT_BIN:].sum(0) / arrays[f"{host}_tru"][FAINT_BIN:].sum(0)
 
 
 def boot_index(n: int) -> np.ndarray:

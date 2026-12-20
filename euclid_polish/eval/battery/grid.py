@@ -28,6 +28,7 @@ from astropy.wcs import WCS
 from scipy import ndimage
 from scipy.ndimage import zoom
 
+from euclid_polish.config import Config
 from euclid_polish.eval import flux_conservation as fc
 from euclid_polish.eval.battery.common import (
     MER_CATALOGUE,
@@ -221,7 +222,7 @@ def catalogue_masks(bt: Battery, meta: dict, arrays: dict) -> dict[str, np.ndarr
         ra, dec, plp, flux, vis_det, kr, ell, pa = (catalogue_column(cat, name) for name in (
             "right_ascension", "declination", "point_like_prob", "flux_detection_total", "vis_det",
             "kron_radius", "ellipticity", "position_angle"))
-        mag = 23.9 - 2.5 * np.log10(np.clip(flux, 1e-6, None))
+        mag = Config.AB_ZP_UJY - 2.5 * np.log10(np.clip(flux, 1e-6, None))
         star = np.isfinite(plp) & (plp > 0.5) & np.isfinite(mag)
         gal = (vis_det == 1) & (plp < 0.1) & (kr > 0) & np.isfinite(ell)
         r_star = 10.0 * 10 ** (0.25 * (21.0 - mag))

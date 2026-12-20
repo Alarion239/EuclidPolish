@@ -16,8 +16,9 @@ from euclid_polish.eval.battery.outskirt_network import (
     fit_kernel,
     kernels,
     network,
+    rebin,
 )
-from euclid_polish.eval.battery.outskirt_sources import MAG_EDGES, R_EDGES, catalogue, source_maps
+from euclid_polish.eval.battery.outskirt_sources import MAG_EDGES, R_EDGES, bins, catalog, tile_maps
 from euclid_polish.eval.jwst_tiles import nexus_entries
 from euclid_polish.eval.real_tiles import listing
 
@@ -38,7 +39,7 @@ def tile_features(lr: np.ndarray, a: np.ndarray, header: str, cat: dict) -> dict
     host magnitude, hole, LR and A − LR."""
     lrv = lr[TRIM:-TRIM, TRIM:-TRIM]
     shape = lrv.shape[:2]
-    best, dist, star, mag = source_maps(cat, header, shape)
+    best, dist, star, mag = tile_maps(cat, header, shape)
     hole = (lrv == 0) | ~np.isfinite(lrv)
     cls = np.full(shape, CLASSES.index("background"), np.int8)
     covered = best < 2.5
@@ -75,7 +76,7 @@ def run_gain(bt: Battery, info: ModelInfo) -> dict:
         for j, lr in enumerate(lrs):
             x = tf.constant(lr[None])
             sr, _a = fwd(x)
-            R[j] = sr.numpy()[0].reshape(255, 2, 255, 2, 4).sum((1, 3))
+            R[j] = rebin(sr.numpy()[0])
             for b in range(4):
                 G[j, b] = gain(x, tf.constant(b)).numpy()[0]
         G.flush()
@@ -92,10 +93,10 @@ def run_gain(bt: Battery, info: ModelInfo) -> dict:
 
 def gain_profile(G: np.ndarray, R: np.ndarray, lrs: list[np.ndarray], headers: list[str]) -> dict:
     """Blob gain medians and A_fit / LR per (band, host magnitude bin, ring)."""
-    cat = catalogue()
+    cat = catalog()
     factors = block_factors()
     k = np.pad(kernels().numpy()[..., 0], ((0, 1), (0, 1), (0, 0)))
-    psf_lr = k.reshape(21, 2, 21, 2, 4).sum((1, 3))
+    psf_lr = rebin(k)
     psf_lr /= psf_lr.sum((0, 1))
     blob = np.stack([ndimage.gaussian_filter(np.pad(psf_lr[..., c], 12), 3.0) for c in range(4)], -1)
     blob /= blob.sum((0, 1))
@@ -107,12 +108,11 @@ def gain_profile(G: np.ndarray, R: np.ndarray, lrs: list[np.ndarray], headers: l
     for j, lr in enumerate(lrs):
         r = np.asarray(R[j], np.float64)
         a_fit = np.stack([ndimage.correlate(r[..., b], K[b], mode="constant") for b in range(4)],
-                         -1)[10:-10, 10:-10]
+                         -1)[TRIM:-TRIM, TRIM:-TRIM]
         f = tile_features(np.asarray(lr), a_fit, headers[j], cat)
         rn, mag, hole = f["rnorm"][:, 0], f["mag"][:, 0], f["hole"]
-        mi = np.where(np.isfinite(mag), np.clip(np.digitize(np.nan_to_num(mag), MAG_EDGES) - 1, 0, nm - 1),
-                      -1)
-        ri = np.clip(np.digitize(rn, R_EDGES) - 1, 0, nr - 1)
+        mi, ri = bins(rn, np.nan_to_num(mag))
+        mi = np.where(np.isfinite(mag), mi, -1)
         for b in range(4):
             nonstar = ~np.isin(f["cls"][:, b], star_cls) & (mi >= 0)
             m = nonstar & ~hole[:, b] & np.isfinite(f["diff"][:, b]) & np.isfinite(f["lr"][:, b])
