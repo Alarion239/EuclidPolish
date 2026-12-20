@@ -1,0 +1,1786 @@
+{
+ "description": "Train ensemble members: add new ones, continue existing, or fork.\n\nMembers live in ``<base-dir>/member_NN/`` and train on the same train/validate\nTFRecords, each with a distinct seed (recorded in its provenance).  A WebUI\nsubmission uses a SLURM array and this process trains exactly one selected\nmember; direct CLI use without ``--array-task`` may still train sequentially.\n\nModes:\n  --mode add       (default) create --count NEW members and train only them.\n  --mode continue  train --members m,… either for --extra-steps MORE steps\n                   each, or up to the absolute --target-steps checkpoint\n                   (warm cosine restart: the schedule recomputes over the\n                   new absolute total; warmup is already past).\n  --mode fork      create --count new members initialized from\n                   --fork-from's weights (--fork-track psnr|loss), step 0,\n                   fresh optimizer + LR schedule.\n\nNew-member names normally arrive via --member-names (allocated from the\nLOCAL registry at WebUI submit time so archived indices are never reused);\nwithout it the script takes the next free on-disk indices.\n\n    python -u scripts/train_ensemble.py --mode add --count 3 --steps 200000\n    python -u scripts/train_ensemble.py --mode continue --members member_03 --extra-steps 50000\n    python -u scripts/train_ensemble.py --mode continue --members member_03 --target-steps 200000\n    python -u scripts/train_ensemble.py --mode fork --fork-from member_02 --count 2\n",
+ "flags": [
+  {
+   "flags": [
+    "-h",
+    "--help"
+   ],
+   "name": "help",
+   "action": "_HelpAction",
+   "type": null,
+   "default": "==SUPPRESS==",
+   "choices": null,
+   "help": "show this help message and exit"
+  },
+  {
+   "flags": [
+    "--base-dir"
+   ],
+   "name": "base_dir",
+   "action": "_StoreAction",
+   "type": null,
+   "default": null,
+   "choices": null,
+   "help": "Ensemble root holding member_NN/ (default: <ckpt parent>/ensemble)."
+  },
+  {
+   "flags": [
+    "--records-dir"
+   ],
+   "name": "records_dir",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "<folder>",
+   "choices": null,
+   "help": null
+  },
+  {
+   "flags": [
+    "--mode"
+   ],
+   "name": "mode",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "add",
+   "choices": [
+    "add",
+    "continue",
+    "fork"
+   ],
+   "help": null
+  },
+  {
+   "flags": [
+    "--count"
+   ],
+   "name": "count",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": null,
+   "choices": null,
+   "help": "add/fork: how many new members (default 5 for add, 1 for fork)."
+  },
+  {
+   "flags": [
+    "--member-names"
+   ],
+   "name": "member_names",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "",
+   "choices": null,
+   "help": "Explicit new-member names (comma-separated), allocated by the WebUI from the registry. Absent → next free on-disk indices."
+  },
+  {
+   "flags": [
+    "--array-task"
+   ],
+   "name": "array_task",
+   "action": "_StoreTrueAction",
+   "type": null,
+   "default": false,
+   "choices": null,
+   "help": "Train only the member selected by SLURM_ARRAY_TASK_ID. Requires explicit member names for add/fork mode."
+  },
+  {
+   "flags": [
+    "--members"
+   ],
+   "name": "members",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "",
+   "choices": null,
+   "help": "continue: comma-separated existing member names."
+  },
+  {
+   "flags": [
+    "--extra-steps"
+   ],
+   "name": "extra_steps",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": null,
+   "choices": null,
+   "help": "continue: train each member this many MORE steps (default: 50000 when neither continuation option is given)."
+  },
+  {
+   "flags": [
+    "--target-steps"
+   ],
+   "name": "target_steps",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": null,
+   "choices": null,
+   "help": "continue: train each member UP TO this absolute step; each member adds target-current, and members already there are successful no-ops."
+  },
+  {
+   "flags": [
+    "--fork-from"
+   ],
+   "name": "fork_from",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "",
+   "choices": null,
+   "help": "fork: source member name (e.g. member_02)."
+  },
+  {
+   "flags": [
+    "--fork-track"
+   ],
+   "name": "fork_track",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "psnr",
+   "choices": [
+    "psnr",
+    "loss"
+   ],
+   "help": "fork: which of the source's save-best checkpoints seeds the new member's weights."
+  },
+  {
+   "flags": [
+    "--base-seed"
+   ],
+   "name": "base_seed",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": -1,
+   "choices": null,
+   "help": "Member i is seeded base_seed+i. -1 (default) draws a fresh entropy base seed; the value used is recorded on each member's provenance for replay."
+  },
+  {
+   "flags": [
+    "--steps"
+   ],
+   "name": "steps",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": 100000,
+   "choices": null,
+   "help": null
+  },
+  {
+   "flags": [
+    "--loss"
+   ],
+   "name": "loss",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "l1",
+   "choices": [
+    "l1",
+    "l2",
+    "l3",
+    "mse"
+   ],
+   "help": "Reconstruction loss on the asinh residuals: l1=MAE, l2=RMSE, l3=root mean cube, mse=mean squared error. Only MSE omits the outer p-th root. (berhu was tried and deprecated.)"
+  },
+  {
+   "flags": [
+    "--noise-aug"
+   ],
+   "name": "noise_aug",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.0,
+   "choices": null,
+   "help": "Extra Gaussian LR noise in READ-NOISE units (VIS 3.6 e⁻, NISP 6.1 e⁻ per unit), drawn fresh per crop on top of the baked-in realization. 0 = off. Decorrelates members; ~0.5–1.0 is a sane range."
+  },
+  {
+   "flags": [
+    "--bootstrap"
+   ],
+   "name": "bootstrap",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.0,
+   "choices": null,
+   "help": "Train each member on this fraction (0<f<1) of the training fields — a deterministic pseudo-random subset keyed by the member's seed, stable across epochs/resumes. 0/1 = off (all fields)."
+  },
+  {
+   "flags": [
+    "--forward-onthefly"
+   ],
+   "name": "forward_onthefly",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": 0,
+   "choices": null,
+   "help": "1/0 — train on the LIVE forward model instead of the baked dirty records: each visit of a clean field re-draws PSF (from the member's bagged pre-rotated pool) + noise + artifacts on the FULL field (out-of-crop stars contaminate crops exactly as in a real exposure), then cuts crops-per-field training crops. Needs clean_train records; dirty records are ignored for training (validation still uses them)."
+  },
+  {
+   "flags": [
+    "--psf-subset"
+   ],
+   "name": "psf_subset",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": 0,
+   "choices": null,
+   "help": "PSF bagging: each member draws its kernels from this many source clusters of the pre-rotated pool (subset keyed by the member's seed; different members → different instrument-response bags). 0 = default (64). Only with --forward-onthefly."
+  },
+  {
+   "flags": [
+    "--crops-per-field"
+   ],
+   "name": "crops_per_field",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": 8,
+   "choices": null,
+   "help": "On-the-fly mode: random crops cut per forward-modelled field before the crop-level shuffle. Default: 8."
+  },
+  {
+   "flags": [
+    "--hr-crop-size"
+   ],
+   "name": "hr_crop_size",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": 256,
+   "choices": null,
+   "help": "On-the-fly mode: HR side of each aligned training example. Default: 256 (128 LR), the nearest scale-aligned half-side crop of a 510² field. Must be divisible by the 2x scale."
+  },
+  {
+   "flags": [
+    "--psf-warp-prob"
+   ],
+   "name": "psf_warp_prob",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 1.0,
+   "choices": null,
+   "help": "On-the-fly mode: probability that the shared observation PSF receives an elastic warp. Default 1; 0 disables."
+  },
+  {
+   "flags": [
+    "--psf-warp-alpha-max"
+   ],
+   "name": "psf_warp_alpha_max",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 20.0,
+   "choices": null,
+   "help": "On-the-fly mode: upper bound for observation-PSF elastic-warp alpha, sampled uniformly from [0,max] per exposure. Default 20, matching polish-pub."
+  },
+  {
+   "flags": [
+    "--psf-warp-sigma"
+   ],
+   "name": "psf_warp_sigma",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 3.0,
+   "choices": null,
+   "help": "On-the-fly mode: Gaussian smoothing scale of the warp displacement field in HR pixels. Default 3, matching polish-pub."
+  },
+  {
+   "flags": [
+    "--saturation-mask-prob"
+   ],
+   "name": "saturation_mask_prob",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.2,
+   "choices": null,
+   "help": "On-the-fly mode: probability that an above-well source receives a dark rectangular core. Default 0.2; maximum 0.5 so intact bright stars remain common."
+  },
+  {
+   "flags": [
+    "--starless"
+   ],
+   "name": "starless",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": 0,
+   "choices": null,
+   "help": "1/0 — DEFAULT 0 (starfull): the forward injects a fresh star realization each visit and keeps it in the target, so the model RECONSTRUCTS stars (scored on lr↔hr). 1 = starless: same injected stars in the LR but the target is the starless scene, so the model learns to ERASE them (scored on lr↔clean). Recorded in origin.json; drives the /ensemble eval mode. Forks always inherit their source member's regime."
+  },
+  {
+   "flags": [
+    "--star-prior-json"
+   ],
+   "name": "star_prior_json",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "",
+   "choices": null,
+   "help": "JSON-encoded activated point-source prior for live on-the-fly star magnitudes and colours."
+  },
+  {
+   "flags": [
+    "--star-prior-file"
+   ],
+   "name": "star_prior_file",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "",
+   "choices": null,
+   "help": "Path to the activated point-source prior JSON."
+  },
+  {
+   "flags": [
+    "--asinh-knee"
+   ],
+   "name": "asinh_knee",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": null,
+   "choices": null,
+   "help": "Per-member asinh stretch knee in ELECTRONS — the linear/log crossover of asinh(x/knee) the network sees on both input and target. Default (unset) = the per-band config 100 e⁻ (what every existing member trained under). A different knee reweights the loss across brightness (a lower knee compresses bright cores harder, a higher one keeps them more linear) → a genuinely different estimator → ensemble diversity, with no TFRecord regen (it's an on-the-fly normalization). ADD members only; continue/fork inherit the existing/source member's knee."
+  },
+  {
+   "flags": [
+    "--asinh-knees"
+   ],
+   "name": "asinh_knees",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "",
+   "choices": null,
+   "help": "Comma-separated asinh knees in ELECTRONS for a MULTI-KNEE member (e.g. 0.001,0.01,0.1,1,10,100,1000,10000): the LR input and the HR target are stretched at every knee and stacked on the channel axis (4 bands x K knees in and out), so the network sees and predicts every brightness scale. Excludes --asinh-knee. ADD members only; continue/fork read it from origin.json."
+  },
+  {
+   "flags": [
+    "--output-knee"
+   ],
+   "name": "output_knee",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": null,
+   "choices": null,
+   "help": "With --asinh-knees: output ONE image, stretched at this knee (e⁻), scored at every knee against the multi-knee target, instead of one image per knee."
+  },
+  {
+   "flags": [
+    "--learn-output-knee"
+   ],
+   "name": "learn_output_knee",
+   "action": "_StoreTrueAction",
+   "type": null,
+   "default": false,
+   "choices": null,
+   "help": "With --asinh-knees: learn the output knee during training, one value per band, bounded to 0.01–10⁴ e⁻ and starting at --output-knee (default 0.1 e⁻); the member then outputs electrons. ADD members only; continue/fork read it from the checkpoint. Member-spec key: learn_output_knee (true/false)."
+  },
+  {
+   "flags": [
+    "--loss-floor"
+   ],
+   "name": "loss_floor",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": null,
+   "choices": null,
+   "help": "Learned-knee member: floor inside the loss stretch, asinh((x + f)/k) on prediction and target, as a fraction of each band's per-pixel sky scatter (1 = the noise). Unbiased, unlike noise on the targets; below f the loss stops rewarding sub-noise detail. Member-spec key: loss_floor."
+  },
+  {
+   "flags": [
+    "--knee-tilt"
+   ],
+   "name": "knee_tilt",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.0,
+   "choices": null,
+   "help": "Balanced multi-knee member: tilt the loss across its scored knees, knee k weighing (k / k_ref)^tilt with k_ref their geometric mean (< 0: more weight on the small knees, faint light; > 0: on the large ones, bright cores). 0 = equal. Member-spec key: knee_tilt."
+  },
+  {
+   "flags": [
+    "--loss-knee-weights"
+   ],
+   "name": "loss_knee_weights",
+   "action": "_StoreAction",
+   "type": null,
+   "default": null,
+   "choices": null,
+   "help": "Balanced multi-knee member: comma-separated loss weight per scored knee, normalised to a mean of 1 (times the tilt's when both are set). E.g. 3,1,1,1,1,1 on knees 0.1…1e4 under a loss floor keeps the weight the three identical sub-noise knees 1e-3/1e-2/0.1 had. Member-spec key: loss_knee_weights (list)."
+  },
+  {
+   "flags": [
+    "--lupton-loss"
+   ],
+   "name": "lupton_loss",
+   "action": "_StoreTrueAction",
+   "type": null,
+   "default": false,
+   "choices": null,
+   "help": "Learned-knee member: train on one Lupton asinh magnitude per band, softened at its per-pixel sky scatter, instead of the knee grid (no loss_knees, loss_floor or knee_tilt with it). Member-spec key: lupton_loss."
+  },
+  {
+   "flags": [
+    "--brightness-consistency"
+   ],
+   "name": "brightness_consistency",
+   "action": "_StoreTrueAction",
+   "type": null,
+   "default": false,
+   "choices": null,
+   "help": "Learned-knee live member: the sky re-observed as Euclid would (PSF + 2x sum-rebin) must match the truth within Euclid's noise at blocks of 1/2/4/8 archive pixels; the excess beyond 1 sigma multiplies the stop-gradient loss (euclid_polish.training.brightness). Member-spec key: brightness_consistency."
+  },
+  {
+   "flags": [
+    "--noise-texture-jitter"
+   ],
+   "name": "noise_texture_jitter",
+   "action": "_StoreTrueAction",
+   "type": null,
+   "default": false,
+   "choices": null,
+   "help": "Live training: randomise the noise texture per scene and band (dithered exposure count and a white share, Config.NOISE_TEXTURE_JITTER_*), so the member cannot fit one texture. Member-spec key: noise_texture_jitter."
+  },
+  {
+   "flags": [
+    "--galaxy-blur-prob"
+   ],
+   "name": "galaxy_blur_prob",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.0,
+   "choices": null,
+   "help": "Live training: share of field visits whose clean GALAXY light is smoothed by a Gaussian (FWHM ~ U(0, --galaxy-blur-fwhm-max) arcsec, all bands) before the stars are added and the field is observed; stars stay sharp. 0 = off. Member-spec key: galaxy_blur_prob."
+  },
+  {
+   "flags": [
+    "--galaxy-flux-scale-prob"
+   ],
+   "name": "galaxy_flux_scale_prob",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.0,
+   "choices": null,
+   "help": "Live training: share of field visits whose clean GALAXY light is multiplied by s ~ LogUniform(10.0, 100.0) before the stars are added, so bright extended cores saturate and blank like real bright nuclei; stars untouched. 0 = off. Member-spec key: galaxy_flux_scale_prob."
+  },
+  {
+   "flags": [
+    "--smooth-light-prob"
+   ],
+   "name": "smooth_light_prob",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.0,
+   "choices": null,
+   "help": "Live training: share of field visits that get a piece of a large smooth Sersic galaxy (r_e ~ LogU(2.0, 100.0)\") in truth and input, so smooth extended light is not deleted on real sky. 0 = off. Member-spec key: smooth_light_prob."
+  },
+  {
+   "flags": [
+    "--nisp-artefacts"
+   ],
+   "name": "nisp_artefacts",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "off",
+   "choices": [
+    "off",
+    "mask",
+    "real"
+   ],
+   "help": "Live training: 'real' pastes real DR1 single-band NISP artefacts (persistence arcs, cosmic-ray remnants) into the LR input and blanks them with the viewer's mask; 'mask' only applies the mask; 'off' neither. Member-spec key: nisp_artefacts."
+  },
+  {
+   "flags": [
+    "--blank-pixels"
+   ],
+   "name": "blank_pixels",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "dr1_light2",
+   "choices": [
+    "dr1",
+    "q1",
+    "dr1_light",
+    "dr1_light2",
+    "off"
+   ],
+   "help": "Live training: blank (zero) the pixels that no exposure of the stack measured — persistence masks, cosmic rays, bad pixels, bright star cores — at this release's rates (euclid_polish.sky.observation.blank_pixels; default dr1_light2; dr1_light adds unmasked persistence light and the J/H/Y detector shift to dr1; dr1_light2 refits that light to DR1). 'off' keeps the legacy rectangular saturation blackout. Member-spec key: blank_pixels."
+  },
+  {
+   "flags": [
+    "--bright-stars"
+   ],
+   "name": "bright_stars",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "off",
+   "choices": null,
+   "help": "Live training: bright-star recipe (euclid_polish.sky.observation.bright_stars): 'off' (default), 'on' (the adopted recipe: far,nisp_taper,off_field,trails,infield=9) or a comma list of far (halo + spikes beyond the ePSF stamp), nisp_taper (cut the NISP pedestal), off_field (stars outside the field; needs far), trails (VIS bleed + NISP persistence; needs --blank-pixels), infield or infield=<VIS cap> (stars brighter than VIS 12, cap default 9). Member-spec key: bright_stars."
+  },
+  {
+   "flags": [
+    "--galaxy-blur-fwhm-max"
+   ],
+   "name": "galaxy_blur_fwhm_max",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.4,
+   "choices": null,
+   "help": "Largest galaxy pre-blur FWHM in arcsec (default 0.4). Member-spec key: galaxy_blur_fwhm_max."
+  },
+  {
+   "flags": [
+    "--isotropy-penalty"
+   ],
+   "name": "isotropy_penalty",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.0,
+   "choices": null,
+   "help": "Learned-knee live member: weight λ of the residual-isotropy penalty (euclid_polish.training.isotropy). On average over recent batches the error must not prefer a direction, which a pixel-axis grid does. 0 = off. Member-spec key: isotropy_penalty."
+  },
+  {
+   "flags": [
+    "--isotropy-knee"
+   ],
+   "name": "isotropy_knee",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": null,
+   "choices": null,
+   "help": "The asinh knee (e⁻) the isotropy penalty stretches the error at (default 0.01: nearly logarithmic, faint light counts as much as bright). Member-spec key: isotropy_knee."
+  },
+  {
+   "flags": [
+    "--isotropy-scales"
+   ],
+   "name": "isotropy_scales",
+   "action": "_StoreAction",
+   "type": null,
+   "default": null,
+   "choices": null,
+   "help": "The isotropy penalty's scales, window:shortest:longest period in px[:weight], comma-separated (default 64:3:21:1,64:2:3:0.003,128:21:42:1). Member-spec key: isotropy_scales, a list of [window, shortest, longest(, weight)]."
+  },
+  {
+   "flags": [
+    "--isotropy-per-batch"
+   ],
+   "name": "isotropy_per_batch",
+   "action": "_StoreTrueAction",
+   "type": null,
+   "default": false,
+   "choices": null,
+   "help": "Judge each batch's error directions by that batch alone, not by the moving average over recent batches. Member-spec key: isotropy_per_batch."
+  },
+  {
+   "flags": [
+    "--isotropy-tolerance"
+   ],
+   "name": "isotropy_tolerance",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": null,
+   "choices": null,
+   "help": "How far above its ring's mean a direction's error power may sit before the isotropy penalty charges it (default 0.05). Member-spec key: isotropy_tolerance."
+  },
+  {
+   "flags": [
+    "--real-equivariance"
+   ],
+   "name": "real_equivariance",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.0,
+   "choices": null,
+   "help": "Learned-knee live member: weight λ of the real-sky dihedral equivariance penalty (euclid_polish.training.equivariance): the SR of a flipped/rotated real crop must be the flipped/rotated SR, in units of the member's loss. 0 = off. Member-spec key: real_equivariance."
+  },
+  {
+   "flags": [
+    "--real-equivariance-tiles"
+   ],
+   "name": "real_equivariance_tiles",
+   "action": "_StoreAction",
+   "type": null,
+   "default": null,
+   "choices": null,
+   "help": "The real LR tiles for --real-equivariance: a .npy of (N, S, S, 4) float32 electrons. Member-spec key: real_equivariance_tiles."
+  },
+  {
+   "flags": [
+    "--real-equivariance-batch"
+   ],
+   "name": "real_equivariance_batch",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": null,
+   "choices": null,
+   "help": "Real crops per step (default: the training batch). Member-spec key: real_equivariance_batch."
+  },
+  {
+   "flags": [
+    "--real-equivariance-ramp"
+   ],
+   "name": "real_equivariance_ramp",
+   "action": "_StoreAction",
+   "type": null,
+   "default": null,
+   "choices": null,
+   "help": "'start,full': fractions of the run over which the equivariance λ ramps in from 0 (default 0.2,0.4). Member-spec key: real_equivariance_ramp ([start, full])."
+  },
+  {
+   "flags": [
+    "--real-equivariance-mask"
+   ],
+   "name": "real_equivariance_mask",
+   "action": "_StoreAction",
+   "type": null,
+   "default": null,
+   "choices": null,
+   "help": "'border,blank': LR px of the real crop's edge and around exactly-zero input pixels that the equivariance penalty does not charge (default 4,4; 0,0 = unmasked). Member-spec key: real_equivariance_mask ([border, blank])."
+  },
+  {
+   "flags": [
+    "--loss-knees"
+   ],
+   "name": "loss_knees",
+   "action": "_StoreAction",
+   "type": null,
+   "default": null,
+   "choices": null,
+   "help": "Comma-separated knees (e⁻) a single-image multi-knee member is SCORED at — a subset of the knees it reads (default: all of them). E.g. 0.1,1,10,100,1000,10000 keeps the 1e-3/1e-2 inputs but drops them from the loss. Recorded in origin.json; continue keeps it. Member-spec key: loss_knees (list)."
+  },
+  {
+   "flags": [
+    "--knee-loss"
+   ],
+   "name": "knee_loss",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "plain",
+   "choices": [
+    "plain",
+    "balanced"
+   ],
+   "help": "How a multi-knee member combines its channels' errors: 'plain' = the --loss over all channels at once (dominated by the lowest knees and VIS); 'balanced' = every channel (band x knee) weighted equally (geometric mean of the per-channel losses, i.e. the mean PSNR over bands and knees)."
+  },
+  {
+   "flags": [
+    "--target-psf-fwhm-arcsec"
+   ],
+   "name": "target_psf_fwhm_arcsec",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.066,
+   "choices": null,
+   "help": "Desired Gaussian PSF FWHM of PSF-free clean/HR training and evaluation targets in arcseconds. Default 0.066; 0 disables target smoothing. This does not change the dirty-image PSF."
+  },
+  {
+   "flags": [
+    "--icnr"
+   ],
+   "name": "icnr",
+   "action": "_StoreTrueAction",
+   "type": null,
+   "default": false,
+   "choices": null,
+   "help": "ICNR-initialise the sub-pixel (pixel-shuffle) convs so the upsampler starts as a checkerboard-free nearest-neighbour resize — kills the background speckle / peristellar hot-dots that L2 otherwise spends training budget learning to cancel. Init-only (ADD members only; fork/continue load weights and ignore it); old checkpoints restore identically."
+  },
+  {
+   "flags": [
+    "--xla"
+   ],
+   "name": "xla",
+   "action": "_StoreTrueAction",
+   "type": null,
+   "default": false,
+   "choices": null,
+   "help": "Compile the training step with XLA (training only; checkpoints and inference are unchanged). Member-spec key: xla (true/false)."
+  },
+  {
+   "flags": [
+    "--bf16"
+   ],
+   "name": "bf16",
+   "action": "_StoreTrueAction",
+   "type": null,
+   "default": false,
+   "choices": null,
+   "help": "Run the residual blocks' convolutions in bfloat16 while training (weights, residual stream, skip and output stay float32; inference stays float32). Member-spec key: bf16 (true/false)."
+  },
+  {
+   "flags": [
+    "--member-spec"
+   ],
+   "name": "member_spec",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "",
+   "choices": null,
+   "help": "Per-member override JSON, applied positionally: '[{\"loss\":\"l2\",\"noise_aug\":1.0,\"bootstrap\":0.7,\"num_res_blocks\":16}, {}, …]'. Members beyond the list length use the run-wide flags. Keys: loss, noise_aug, bootstrap, num_res_blocks (add mode), seed, forward_onthefly, psf_subset, crops_per_field, psf_warp_prob, psf_warp_alpha_max, psf_warp_sigma, saturation_mask_prob, icnr."
+  },
+  {
+   "flags": [
+    "--batch-size"
+   ],
+   "name": "batch_size",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": 4,
+   "choices": null,
+   "help": "Training examples per optimizer update. Default 4 for 256² HR crops (about the pixels of one 510² field while mixing parent exposures)."
+  },
+  {
+   "flags": [
+    "--evaluate-every"
+   ],
+   "name": "evaluate_every",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": 1000,
+   "choices": null,
+   "help": null
+  },
+  {
+   "flags": [
+    "--milestones"
+   ],
+   "name": "milestones",
+   "action": "_StoreAction",
+   "type": null,
+   "default": null,
+   "choices": null,
+   "help": "Comma-separated steps whose state each member keeps for good (milestones/step_<N>/ in its checkpoint dir), e.g. 200000,500000,1000000; each a multiple of --evaluate-every."
+  },
+  {
+   "flags": [
+    "--num-res-blocks"
+   ],
+   "name": "num_res_blocks",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": 32,
+   "choices": null,
+   "help": null
+  },
+  {
+   "flags": [
+    "--lr-peak"
+   ],
+   "name": "lr_peak",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.0005,
+   "choices": null,
+   "help": null
+  },
+  {
+   "flags": [
+    "--lr-final"
+   ],
+   "name": "lr_final",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 2e-05,
+   "choices": null,
+   "help": null
+  },
+  {
+   "flags": [
+    "--lr-warmup-steps"
+   ],
+   "name": "lr_warmup_steps",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": 2000,
+   "choices": null,
+   "help": null
+  },
+  {
+   "flags": [
+    "--plateau-lr-enabled"
+   ],
+   "name": "plateau_lr_enabled",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": 0,
+   "choices": null,
+   "help": "1/0 — reduce LR (+ rollback) when the val metric stalls. Applies to L1 members ONLY (its job is escaping L1's degenerate skip-only basin); forced off for L2/L3/BerHu, which have no such basin."
+  },
+  {
+   "flags": [
+    "--plateau-lr-factor"
+   ],
+   "name": "plateau_lr_factor",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.5,
+   "choices": null,
+   "help": null
+  },
+  {
+   "flags": [
+    "--plateau-lr-patience"
+   ],
+   "name": "plateau_lr_patience",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": 5000,
+   "choices": null,
+   "help": null
+  },
+  {
+   "flags": [
+    "--plateau-lr-min-delta"
+   ],
+   "name": "plateau_lr_min_delta",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.0,
+   "choices": null,
+   "help": null
+  },
+  {
+   "flags": [
+    "--plateau-lr-min-delta-rel"
+   ],
+   "name": "plateau_lr_min_delta_rel",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.01,
+   "choices": null,
+   "help": "Relative improvement threshold (fraction of |best|); effective threshold = max(min_delta, |best|·rel)."
+  },
+  {
+   "flags": [
+    "--plateau-lr-cooldown"
+   ],
+   "name": "plateau_lr_cooldown",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": 2000,
+   "choices": null,
+   "help": null
+  },
+  {
+   "flags": [
+    "--plateau-lr-min-lr"
+   ],
+   "name": "plateau_lr_min_lr",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 1e-06,
+   "choices": null,
+   "help": null
+  },
+  {
+   "flags": [
+    "--plateau-lr-metric"
+   ],
+   "name": "plateau_lr_metric",
+   "action": "_StoreAction",
+   "type": null,
+   "default": "combined_loss",
+   "choices": [
+    "combined_loss",
+    "psnr_stretched"
+   ],
+   "help": null
+  },
+  {
+   "flags": [
+    "--plateau-rollback-min-gap"
+   ],
+   "name": "plateau_rollback_min_gap",
+   "action": "_StoreAction",
+   "type": "float",
+   "default": 0.2,
+   "choices": null,
+   "help": "A plateau firing this far (dB) below the run's best restores the best-PSNR checkpoint before cooling (degenerate-basin escape) instead of reducing the LR in place."
+  },
+  {
+   "flags": [
+    "--plateau-lr-recovery"
+   ],
+   "name": "plateau_lr_recovery",
+   "action": "_StoreAction",
+   "type": "int",
+   "default": 1,
+   "choices": null,
+   "help": "1/0 — undo one plateau LR cut per NEW best PSNR (cuts are provisional; the LR climbs back toward the schedule value once training moves again)."
+  }
+ ],
+ "parsed": {
+  "": {
+   "base_dir": null,
+   "mode": "add",
+   "count": null,
+   "member_names": "",
+   "array_task": false,
+   "members": "",
+   "extra_steps": null,
+   "target_steps": null,
+   "fork_from": "",
+   "fork_track": "psnr",
+   "base_seed": -1,
+   "steps": 100000,
+   "loss": "l1",
+   "noise_aug": 0.0,
+   "bootstrap": 0.0,
+   "forward_onthefly": 0,
+   "psf_subset": 0,
+   "crops_per_field": 8,
+   "hr_crop_size": 256,
+   "psf_warp_prob": 1.0,
+   "psf_warp_alpha_max": 20.0,
+   "psf_warp_sigma": 3.0,
+   "saturation_mask_prob": 0.2,
+   "starless": 0,
+   "star_prior_json": "",
+   "star_prior_file": "",
+   "asinh_knee": null,
+   "asinh_knees": "",
+   "output_knee": null,
+   "learn_output_knee": false,
+   "loss_floor": null,
+   "knee_tilt": 0.0,
+   "loss_knee_weights": null,
+   "lupton_loss": false,
+   "brightness_consistency": false,
+   "noise_texture_jitter": false,
+   "galaxy_blur_prob": 0.0,
+   "galaxy_flux_scale_prob": 0.0,
+   "smooth_light_prob": 0.0,
+   "nisp_artefacts": "off",
+   "blank_pixels": "dr1_light2",
+   "bright_stars": "off",
+   "galaxy_blur_fwhm_max": 0.4,
+   "isotropy_penalty": 0.0,
+   "isotropy_knee": null,
+   "isotropy_scales": null,
+   "isotropy_per_batch": false,
+   "isotropy_tolerance": null,
+   "real_equivariance": 0.0,
+   "real_equivariance_tiles": null,
+   "real_equivariance_batch": null,
+   "real_equivariance_ramp": null,
+   "real_equivariance_mask": null,
+   "loss_knees": null,
+   "knee_loss": "plain",
+   "target_psf_fwhm_arcsec": 0.066,
+   "icnr": false,
+   "xla": false,
+   "bf16": false,
+   "member_spec": "",
+   "batch_size": 4,
+   "evaluate_every": 1000,
+   "milestones": null,
+   "num_res_blocks": 32,
+   "lr_peak": 0.0005,
+   "lr_final": 2e-05,
+   "lr_warmup_steps": 2000,
+   "plateau_lr_enabled": 0,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_rollback_min_gap": 0.2,
+   "plateau_lr_recovery": 1
+  },
+  "--mode add --count 3 --steps 200000": {
+   "base_dir": null,
+   "mode": "add",
+   "count": 3,
+   "member_names": "",
+   "array_task": false,
+   "members": "",
+   "extra_steps": null,
+   "target_steps": null,
+   "fork_from": "",
+   "fork_track": "psnr",
+   "base_seed": -1,
+   "steps": 200000,
+   "loss": "l1",
+   "noise_aug": 0.0,
+   "bootstrap": 0.0,
+   "forward_onthefly": 0,
+   "psf_subset": 0,
+   "crops_per_field": 8,
+   "hr_crop_size": 256,
+   "psf_warp_prob": 1.0,
+   "psf_warp_alpha_max": 20.0,
+   "psf_warp_sigma": 3.0,
+   "saturation_mask_prob": 0.2,
+   "starless": 0,
+   "star_prior_json": "",
+   "star_prior_file": "",
+   "asinh_knee": null,
+   "asinh_knees": "",
+   "output_knee": null,
+   "learn_output_knee": false,
+   "loss_floor": null,
+   "knee_tilt": 0.0,
+   "loss_knee_weights": null,
+   "lupton_loss": false,
+   "brightness_consistency": false,
+   "noise_texture_jitter": false,
+   "galaxy_blur_prob": 0.0,
+   "galaxy_flux_scale_prob": 0.0,
+   "smooth_light_prob": 0.0,
+   "nisp_artefacts": "off",
+   "blank_pixels": "dr1_light2",
+   "bright_stars": "off",
+   "galaxy_blur_fwhm_max": 0.4,
+   "isotropy_penalty": 0.0,
+   "isotropy_knee": null,
+   "isotropy_scales": null,
+   "isotropy_per_batch": false,
+   "isotropy_tolerance": null,
+   "real_equivariance": 0.0,
+   "real_equivariance_tiles": null,
+   "real_equivariance_batch": null,
+   "real_equivariance_ramp": null,
+   "real_equivariance_mask": null,
+   "loss_knees": null,
+   "knee_loss": "plain",
+   "target_psf_fwhm_arcsec": 0.066,
+   "icnr": false,
+   "xla": false,
+   "bf16": false,
+   "member_spec": "",
+   "batch_size": 4,
+   "evaluate_every": 1000,
+   "milestones": null,
+   "num_res_blocks": 32,
+   "lr_peak": 0.0005,
+   "lr_final": 2e-05,
+   "lr_warmup_steps": 2000,
+   "plateau_lr_enabled": 0,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_rollback_min_gap": 0.2,
+   "plateau_lr_recovery": 1
+  },
+  "--mode continue --members member_03 --extra-steps 50000": {
+   "base_dir": null,
+   "mode": "continue",
+   "count": null,
+   "member_names": "",
+   "array_task": false,
+   "members": "member_03",
+   "extra_steps": 50000,
+   "target_steps": null,
+   "fork_from": "",
+   "fork_track": "psnr",
+   "base_seed": -1,
+   "steps": 100000,
+   "loss": "l1",
+   "noise_aug": 0.0,
+   "bootstrap": 0.0,
+   "forward_onthefly": 0,
+   "psf_subset": 0,
+   "crops_per_field": 8,
+   "hr_crop_size": 256,
+   "psf_warp_prob": 1.0,
+   "psf_warp_alpha_max": 20.0,
+   "psf_warp_sigma": 3.0,
+   "saturation_mask_prob": 0.2,
+   "starless": 0,
+   "star_prior_json": "",
+   "star_prior_file": "",
+   "asinh_knee": null,
+   "asinh_knees": "",
+   "output_knee": null,
+   "learn_output_knee": false,
+   "loss_floor": null,
+   "knee_tilt": 0.0,
+   "loss_knee_weights": null,
+   "lupton_loss": false,
+   "brightness_consistency": false,
+   "noise_texture_jitter": false,
+   "galaxy_blur_prob": 0.0,
+   "galaxy_flux_scale_prob": 0.0,
+   "smooth_light_prob": 0.0,
+   "nisp_artefacts": "off",
+   "blank_pixels": "dr1_light2",
+   "bright_stars": "off",
+   "galaxy_blur_fwhm_max": 0.4,
+   "isotropy_penalty": 0.0,
+   "isotropy_knee": null,
+   "isotropy_scales": null,
+   "isotropy_per_batch": false,
+   "isotropy_tolerance": null,
+   "real_equivariance": 0.0,
+   "real_equivariance_tiles": null,
+   "real_equivariance_batch": null,
+   "real_equivariance_ramp": null,
+   "real_equivariance_mask": null,
+   "loss_knees": null,
+   "knee_loss": "plain",
+   "target_psf_fwhm_arcsec": 0.066,
+   "icnr": false,
+   "xla": false,
+   "bf16": false,
+   "member_spec": "",
+   "batch_size": 4,
+   "evaluate_every": 1000,
+   "milestones": null,
+   "num_res_blocks": 32,
+   "lr_peak": 0.0005,
+   "lr_final": 2e-05,
+   "lr_warmup_steps": 2000,
+   "plateau_lr_enabled": 0,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_rollback_min_gap": 0.2,
+   "plateau_lr_recovery": 1
+  },
+  "--mode continue --members member_03,member_04 --target-steps 200000 --array-task": {
+   "base_dir": null,
+   "mode": "continue",
+   "count": null,
+   "member_names": "",
+   "array_task": true,
+   "members": "member_03,member_04",
+   "extra_steps": null,
+   "target_steps": 200000,
+   "fork_from": "",
+   "fork_track": "psnr",
+   "base_seed": -1,
+   "steps": 100000,
+   "loss": "l1",
+   "noise_aug": 0.0,
+   "bootstrap": 0.0,
+   "forward_onthefly": 0,
+   "psf_subset": 0,
+   "crops_per_field": 8,
+   "hr_crop_size": 256,
+   "psf_warp_prob": 1.0,
+   "psf_warp_alpha_max": 20.0,
+   "psf_warp_sigma": 3.0,
+   "saturation_mask_prob": 0.2,
+   "starless": 0,
+   "star_prior_json": "",
+   "star_prior_file": "",
+   "asinh_knee": null,
+   "asinh_knees": "",
+   "output_knee": null,
+   "learn_output_knee": false,
+   "loss_floor": null,
+   "knee_tilt": 0.0,
+   "loss_knee_weights": null,
+   "lupton_loss": false,
+   "brightness_consistency": false,
+   "noise_texture_jitter": false,
+   "galaxy_blur_prob": 0.0,
+   "galaxy_flux_scale_prob": 0.0,
+   "smooth_light_prob": 0.0,
+   "nisp_artefacts": "off",
+   "blank_pixels": "dr1_light2",
+   "bright_stars": "off",
+   "galaxy_blur_fwhm_max": 0.4,
+   "isotropy_penalty": 0.0,
+   "isotropy_knee": null,
+   "isotropy_scales": null,
+   "isotropy_per_batch": false,
+   "isotropy_tolerance": null,
+   "real_equivariance": 0.0,
+   "real_equivariance_tiles": null,
+   "real_equivariance_batch": null,
+   "real_equivariance_ramp": null,
+   "real_equivariance_mask": null,
+   "loss_knees": null,
+   "knee_loss": "plain",
+   "target_psf_fwhm_arcsec": 0.066,
+   "icnr": false,
+   "xla": false,
+   "bf16": false,
+   "member_spec": "",
+   "batch_size": 4,
+   "evaluate_every": 1000,
+   "milestones": null,
+   "num_res_blocks": 32,
+   "lr_peak": 0.0005,
+   "lr_final": 2e-05,
+   "lr_warmup_steps": 2000,
+   "plateau_lr_enabled": 0,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_rollback_min_gap": 0.2,
+   "plateau_lr_recovery": 1
+  },
+  "--mode fork --fork-from member_02 --fork-track loss --count 2 --base-seed 7": {
+   "base_dir": null,
+   "mode": "fork",
+   "count": 2,
+   "member_names": "",
+   "array_task": false,
+   "members": "",
+   "extra_steps": null,
+   "target_steps": null,
+   "fork_from": "member_02",
+   "fork_track": "loss",
+   "base_seed": 7,
+   "steps": 100000,
+   "loss": "l1",
+   "noise_aug": 0.0,
+   "bootstrap": 0.0,
+   "forward_onthefly": 0,
+   "psf_subset": 0,
+   "crops_per_field": 8,
+   "hr_crop_size": 256,
+   "psf_warp_prob": 1.0,
+   "psf_warp_alpha_max": 20.0,
+   "psf_warp_sigma": 3.0,
+   "saturation_mask_prob": 0.2,
+   "starless": 0,
+   "star_prior_json": "",
+   "star_prior_file": "",
+   "asinh_knee": null,
+   "asinh_knees": "",
+   "output_knee": null,
+   "learn_output_knee": false,
+   "loss_floor": null,
+   "knee_tilt": 0.0,
+   "loss_knee_weights": null,
+   "lupton_loss": false,
+   "brightness_consistency": false,
+   "noise_texture_jitter": false,
+   "galaxy_blur_prob": 0.0,
+   "galaxy_flux_scale_prob": 0.0,
+   "smooth_light_prob": 0.0,
+   "nisp_artefacts": "off",
+   "blank_pixels": "dr1_light2",
+   "bright_stars": "off",
+   "galaxy_blur_fwhm_max": 0.4,
+   "isotropy_penalty": 0.0,
+   "isotropy_knee": null,
+   "isotropy_scales": null,
+   "isotropy_per_batch": false,
+   "isotropy_tolerance": null,
+   "real_equivariance": 0.0,
+   "real_equivariance_tiles": null,
+   "real_equivariance_batch": null,
+   "real_equivariance_ramp": null,
+   "real_equivariance_mask": null,
+   "loss_knees": null,
+   "knee_loss": "plain",
+   "target_psf_fwhm_arcsec": 0.066,
+   "icnr": false,
+   "xla": false,
+   "bf16": false,
+   "member_spec": "",
+   "batch_size": 4,
+   "evaluate_every": 1000,
+   "milestones": null,
+   "num_res_blocks": 32,
+   "lr_peak": 0.0005,
+   "lr_final": 2e-05,
+   "lr_warmup_steps": 2000,
+   "plateau_lr_enabled": 0,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_rollback_min_gap": 0.2,
+   "plateau_lr_recovery": 1
+  },
+  "--forward-onthefly 1 --psf-subset 64 --crops-per-field 8 --hr-crop-size 256 --psf-warp-prob 0.5 --psf-warp-alpha-max 5 --psf-warp-sigma 2.5 --saturation-mask-prob 0.5 --starless 1 --star-prior-json {}": {
+   "base_dir": null,
+   "mode": "add",
+   "count": null,
+   "member_names": "",
+   "array_task": false,
+   "members": "",
+   "extra_steps": null,
+   "target_steps": null,
+   "fork_from": "",
+   "fork_track": "psnr",
+   "base_seed": -1,
+   "steps": 100000,
+   "loss": "l1",
+   "noise_aug": 0.0,
+   "bootstrap": 0.0,
+   "forward_onthefly": 1,
+   "psf_subset": 64,
+   "crops_per_field": 8,
+   "hr_crop_size": 256,
+   "psf_warp_prob": 0.5,
+   "psf_warp_alpha_max": 5.0,
+   "psf_warp_sigma": 2.5,
+   "saturation_mask_prob": 0.5,
+   "starless": 1,
+   "star_prior_json": "{}",
+   "star_prior_file": "",
+   "asinh_knee": null,
+   "asinh_knees": "",
+   "output_knee": null,
+   "learn_output_knee": false,
+   "loss_floor": null,
+   "knee_tilt": 0.0,
+   "loss_knee_weights": null,
+   "lupton_loss": false,
+   "brightness_consistency": false,
+   "noise_texture_jitter": false,
+   "galaxy_blur_prob": 0.0,
+   "galaxy_flux_scale_prob": 0.0,
+   "smooth_light_prob": 0.0,
+   "nisp_artefacts": "off",
+   "blank_pixels": "dr1_light2",
+   "bright_stars": "off",
+   "galaxy_blur_fwhm_max": 0.4,
+   "isotropy_penalty": 0.0,
+   "isotropy_knee": null,
+   "isotropy_scales": null,
+   "isotropy_per_batch": false,
+   "isotropy_tolerance": null,
+   "real_equivariance": 0.0,
+   "real_equivariance_tiles": null,
+   "real_equivariance_batch": null,
+   "real_equivariance_ramp": null,
+   "real_equivariance_mask": null,
+   "loss_knees": null,
+   "knee_loss": "plain",
+   "target_psf_fwhm_arcsec": 0.066,
+   "icnr": false,
+   "xla": false,
+   "bf16": false,
+   "member_spec": "",
+   "batch_size": 4,
+   "evaluate_every": 1000,
+   "milestones": null,
+   "num_res_blocks": 32,
+   "lr_peak": 0.0005,
+   "lr_final": 2e-05,
+   "lr_warmup_steps": 2000,
+   "plateau_lr_enabled": 0,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_rollback_min_gap": 0.2,
+   "plateau_lr_recovery": 1
+  },
+  "--asinh-knees 0.1,10 --learn-output-knee --output-knee 10 --knee-loss balanced --loss-knees 0.1 --loss-floor 1 --knee-tilt -0.25 --loss-knee-weights 3,1 --lupton-loss --brightness-consistency": {
+   "base_dir": null,
+   "mode": "add",
+   "count": null,
+   "member_names": "",
+   "array_task": false,
+   "members": "",
+   "extra_steps": null,
+   "target_steps": null,
+   "fork_from": "",
+   "fork_track": "psnr",
+   "base_seed": -1,
+   "steps": 100000,
+   "loss": "l1",
+   "noise_aug": 0.0,
+   "bootstrap": 0.0,
+   "forward_onthefly": 0,
+   "psf_subset": 0,
+   "crops_per_field": 8,
+   "hr_crop_size": 256,
+   "psf_warp_prob": 1.0,
+   "psf_warp_alpha_max": 20.0,
+   "psf_warp_sigma": 3.0,
+   "saturation_mask_prob": 0.2,
+   "starless": 0,
+   "star_prior_json": "",
+   "star_prior_file": "",
+   "asinh_knee": null,
+   "asinh_knees": "0.1,10",
+   "output_knee": 10.0,
+   "learn_output_knee": true,
+   "loss_floor": 1.0,
+   "knee_tilt": -0.25,
+   "loss_knee_weights": "3,1",
+   "lupton_loss": true,
+   "brightness_consistency": true,
+   "noise_texture_jitter": false,
+   "galaxy_blur_prob": 0.0,
+   "galaxy_flux_scale_prob": 0.0,
+   "smooth_light_prob": 0.0,
+   "nisp_artefacts": "off",
+   "blank_pixels": "dr1_light2",
+   "bright_stars": "off",
+   "galaxy_blur_fwhm_max": 0.4,
+   "isotropy_penalty": 0.0,
+   "isotropy_knee": null,
+   "isotropy_scales": null,
+   "isotropy_per_batch": false,
+   "isotropy_tolerance": null,
+   "real_equivariance": 0.0,
+   "real_equivariance_tiles": null,
+   "real_equivariance_batch": null,
+   "real_equivariance_ramp": null,
+   "real_equivariance_mask": null,
+   "loss_knees": "0.1",
+   "knee_loss": "balanced",
+   "target_psf_fwhm_arcsec": 0.066,
+   "icnr": false,
+   "xla": false,
+   "bf16": false,
+   "member_spec": "",
+   "batch_size": 4,
+   "evaluate_every": 1000,
+   "milestones": null,
+   "num_res_blocks": 32,
+   "lr_peak": 0.0005,
+   "lr_final": 2e-05,
+   "lr_warmup_steps": 2000,
+   "plateau_lr_enabled": 0,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_rollback_min_gap": 0.2,
+   "plateau_lr_recovery": 1
+  },
+  "--isotropy-penalty 0.5 --isotropy-knee 0.01 --isotropy-scales 64:3:21:1 --isotropy-per-batch --isotropy-tolerance 0 --real-equivariance 1 --real-equivariance-tiles t.npy --real-equivariance-batch 2 --real-equivariance-ramp 0.2,0.4 --real-equivariance-mask 4,4": {
+   "base_dir": null,
+   "mode": "add",
+   "count": null,
+   "member_names": "",
+   "array_task": false,
+   "members": "",
+   "extra_steps": null,
+   "target_steps": null,
+   "fork_from": "",
+   "fork_track": "psnr",
+   "base_seed": -1,
+   "steps": 100000,
+   "loss": "l1",
+   "noise_aug": 0.0,
+   "bootstrap": 0.0,
+   "forward_onthefly": 0,
+   "psf_subset": 0,
+   "crops_per_field": 8,
+   "hr_crop_size": 256,
+   "psf_warp_prob": 1.0,
+   "psf_warp_alpha_max": 20.0,
+   "psf_warp_sigma": 3.0,
+   "saturation_mask_prob": 0.2,
+   "starless": 0,
+   "star_prior_json": "",
+   "star_prior_file": "",
+   "asinh_knee": null,
+   "asinh_knees": "",
+   "output_knee": null,
+   "learn_output_knee": false,
+   "loss_floor": null,
+   "knee_tilt": 0.0,
+   "loss_knee_weights": null,
+   "lupton_loss": false,
+   "brightness_consistency": false,
+   "noise_texture_jitter": false,
+   "galaxy_blur_prob": 0.0,
+   "galaxy_flux_scale_prob": 0.0,
+   "smooth_light_prob": 0.0,
+   "nisp_artefacts": "off",
+   "blank_pixels": "dr1_light2",
+   "bright_stars": "off",
+   "galaxy_blur_fwhm_max": 0.4,
+   "isotropy_penalty": 0.5,
+   "isotropy_knee": 0.01,
+   "isotropy_scales": "64:3:21:1",
+   "isotropy_per_batch": true,
+   "isotropy_tolerance": 0.0,
+   "real_equivariance": 1.0,
+   "real_equivariance_tiles": "t.npy",
+   "real_equivariance_batch": 2,
+   "real_equivariance_ramp": "0.2,0.4",
+   "real_equivariance_mask": "4,4",
+   "loss_knees": null,
+   "knee_loss": "plain",
+   "target_psf_fwhm_arcsec": 0.066,
+   "icnr": false,
+   "xla": false,
+   "bf16": false,
+   "member_spec": "",
+   "batch_size": 4,
+   "evaluate_every": 1000,
+   "milestones": null,
+   "num_res_blocks": 32,
+   "lr_peak": 0.0005,
+   "lr_final": 2e-05,
+   "lr_warmup_steps": 2000,
+   "plateau_lr_enabled": 0,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_rollback_min_gap": 0.2,
+   "plateau_lr_recovery": 1
+  },
+  "--noise-texture-jitter --galaxy-blur-prob 0.5 --galaxy-blur-fwhm-max 0.4 --galaxy-flux-scale-prob 0.05 --smooth-light-prob 0.2 --nisp-artefacts mask --blank-pixels q1 --bright-stars far,off_field": {
+   "base_dir": null,
+   "mode": "add",
+   "count": null,
+   "member_names": "",
+   "array_task": false,
+   "members": "",
+   "extra_steps": null,
+   "target_steps": null,
+   "fork_from": "",
+   "fork_track": "psnr",
+   "base_seed": -1,
+   "steps": 100000,
+   "loss": "l1",
+   "noise_aug": 0.0,
+   "bootstrap": 0.0,
+   "forward_onthefly": 0,
+   "psf_subset": 0,
+   "crops_per_field": 8,
+   "hr_crop_size": 256,
+   "psf_warp_prob": 1.0,
+   "psf_warp_alpha_max": 20.0,
+   "psf_warp_sigma": 3.0,
+   "saturation_mask_prob": 0.2,
+   "starless": 0,
+   "star_prior_json": "",
+   "star_prior_file": "",
+   "asinh_knee": null,
+   "asinh_knees": "",
+   "output_knee": null,
+   "learn_output_knee": false,
+   "loss_floor": null,
+   "knee_tilt": 0.0,
+   "loss_knee_weights": null,
+   "lupton_loss": false,
+   "brightness_consistency": false,
+   "noise_texture_jitter": true,
+   "galaxy_blur_prob": 0.5,
+   "galaxy_flux_scale_prob": 0.05,
+   "smooth_light_prob": 0.2,
+   "nisp_artefacts": "mask",
+   "blank_pixels": "q1",
+   "bright_stars": "far,off_field",
+   "galaxy_blur_fwhm_max": 0.4,
+   "isotropy_penalty": 0.0,
+   "isotropy_knee": null,
+   "isotropy_scales": null,
+   "isotropy_per_batch": false,
+   "isotropy_tolerance": null,
+   "real_equivariance": 0.0,
+   "real_equivariance_tiles": null,
+   "real_equivariance_batch": null,
+   "real_equivariance_ramp": null,
+   "real_equivariance_mask": null,
+   "loss_knees": null,
+   "knee_loss": "plain",
+   "target_psf_fwhm_arcsec": 0.066,
+   "icnr": false,
+   "xla": false,
+   "bf16": false,
+   "member_spec": "",
+   "batch_size": 4,
+   "evaluate_every": 1000,
+   "milestones": null,
+   "num_res_blocks": 32,
+   "lr_peak": 0.0005,
+   "lr_final": 2e-05,
+   "lr_warmup_steps": 2000,
+   "plateau_lr_enabled": 0,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_rollback_min_gap": 0.2,
+   "plateau_lr_recovery": 1
+  },
+  "--loss l3 --noise-aug 1 --bootstrap 0.8 --asinh-knee 10 --target-psf-fwhm-arcsec 0.1 --icnr --xla --bf16 --batch-size 2 --evaluate-every 10 --milestones 10,20 --num-res-blocks 8 --lr-peak 1e-3 --lr-final 1e-6 --lr-warmup-steps 5 --plateau-lr-enabled 1 --plateau-lr-factor 0.25 --plateau-lr-patience 7 --plateau-lr-min-delta 0.1 --plateau-lr-min-delta-rel 0.2 --plateau-lr-cooldown 3 --plateau-lr-min-lr 1e-7 --plateau-lr-metric psnr_stretched --plateau-rollback-min-gap 0.3 --plateau-lr-recovery 0": {
+   "base_dir": null,
+   "mode": "add",
+   "count": null,
+   "member_names": "",
+   "array_task": false,
+   "members": "",
+   "extra_steps": null,
+   "target_steps": null,
+   "fork_from": "",
+   "fork_track": "psnr",
+   "base_seed": -1,
+   "steps": 100000,
+   "loss": "l3",
+   "noise_aug": 1.0,
+   "bootstrap": 0.8,
+   "forward_onthefly": 0,
+   "psf_subset": 0,
+   "crops_per_field": 8,
+   "hr_crop_size": 256,
+   "psf_warp_prob": 1.0,
+   "psf_warp_alpha_max": 20.0,
+   "psf_warp_sigma": 3.0,
+   "saturation_mask_prob": 0.2,
+   "starless": 0,
+   "star_prior_json": "",
+   "star_prior_file": "",
+   "asinh_knee": 10.0,
+   "asinh_knees": "",
+   "output_knee": null,
+   "learn_output_knee": false,
+   "loss_floor": null,
+   "knee_tilt": 0.0,
+   "loss_knee_weights": null,
+   "lupton_loss": false,
+   "brightness_consistency": false,
+   "noise_texture_jitter": false,
+   "galaxy_blur_prob": 0.0,
+   "galaxy_flux_scale_prob": 0.0,
+   "smooth_light_prob": 0.0,
+   "nisp_artefacts": "off",
+   "blank_pixels": "dr1_light2",
+   "bright_stars": "off",
+   "galaxy_blur_fwhm_max": 0.4,
+   "isotropy_penalty": 0.0,
+   "isotropy_knee": null,
+   "isotropy_scales": null,
+   "isotropy_per_batch": false,
+   "isotropy_tolerance": null,
+   "real_equivariance": 0.0,
+   "real_equivariance_tiles": null,
+   "real_equivariance_batch": null,
+   "real_equivariance_ramp": null,
+   "real_equivariance_mask": null,
+   "loss_knees": null,
+   "knee_loss": "plain",
+   "target_psf_fwhm_arcsec": 0.1,
+   "icnr": true,
+   "xla": true,
+   "bf16": true,
+   "member_spec": "",
+   "batch_size": 2,
+   "evaluate_every": 10,
+   "milestones": "10,20",
+   "num_res_blocks": 8,
+   "lr_peak": 0.001,
+   "lr_final": 1e-06,
+   "lr_warmup_steps": 5,
+   "plateau_lr_enabled": 1,
+   "plateau_lr_factor": 0.25,
+   "plateau_lr_patience": 7,
+   "plateau_lr_min_delta": 0.1,
+   "plateau_lr_min_delta_rel": 0.2,
+   "plateau_lr_cooldown": 3,
+   "plateau_lr_min_lr": 1e-07,
+   "plateau_lr_metric": "psnr_stretched",
+   "plateau_rollback_min_gap": 0.3,
+   "plateau_lr_recovery": 0
+  },
+  "--member-spec [{\"loss\":\"l2\"},{}] --base-dir ens --records-dir records --member-names member_01,member_02": {
+   "base_dir": "ens",
+   "mode": "add",
+   "count": null,
+   "member_names": "member_01,member_02",
+   "array_task": false,
+   "members": "",
+   "extra_steps": null,
+   "target_steps": null,
+   "fork_from": "",
+   "fork_track": "psnr",
+   "base_seed": -1,
+   "steps": 100000,
+   "loss": "l1",
+   "noise_aug": 0.0,
+   "bootstrap": 0.0,
+   "forward_onthefly": 0,
+   "psf_subset": 0,
+   "crops_per_field": 8,
+   "hr_crop_size": 256,
+   "psf_warp_prob": 1.0,
+   "psf_warp_alpha_max": 20.0,
+   "psf_warp_sigma": 3.0,
+   "saturation_mask_prob": 0.2,
+   "starless": 0,
+   "star_prior_json": "",
+   "star_prior_file": "",
+   "asinh_knee": null,
+   "asinh_knees": "",
+   "output_knee": null,
+   "learn_output_knee": false,
+   "loss_floor": null,
+   "knee_tilt": 0.0,
+   "loss_knee_weights": null,
+   "lupton_loss": false,
+   "brightness_consistency": false,
+   "noise_texture_jitter": false,
+   "galaxy_blur_prob": 0.0,
+   "galaxy_flux_scale_prob": 0.0,
+   "smooth_light_prob": 0.0,
+   "nisp_artefacts": "off",
+   "blank_pixels": "dr1_light2",
+   "bright_stars": "off",
+   "galaxy_blur_fwhm_max": 0.4,
+   "isotropy_penalty": 0.0,
+   "isotropy_knee": null,
+   "isotropy_scales": null,
+   "isotropy_per_batch": false,
+   "isotropy_tolerance": null,
+   "real_equivariance": 0.0,
+   "real_equivariance_tiles": null,
+   "real_equivariance_batch": null,
+   "real_equivariance_ramp": null,
+   "real_equivariance_mask": null,
+   "loss_knees": null,
+   "knee_loss": "plain",
+   "target_psf_fwhm_arcsec": 0.066,
+   "icnr": false,
+   "xla": false,
+   "bf16": false,
+   "member_spec": "[{\"loss\":\"l2\"},{}]",
+   "batch_size": 4,
+   "evaluate_every": 1000,
+   "milestones": null,
+   "num_res_blocks": 32,
+   "lr_peak": 0.0005,
+   "lr_final": 2e-05,
+   "lr_warmup_steps": 2000,
+   "plateau_lr_enabled": 0,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_rollback_min_gap": 0.2,
+   "plateau_lr_recovery": 1
+  },
+  "--loss l4": {
+   "error": "train_ensemble.py: error: argument --loss: invalid choice: 'l4' (choose from l1, l2, l3, mse)"
+  },
+  "--blank-pixels dr2": {
+   "error": "train_ensemble.py: error: argument --blank-pixels: invalid choice: 'dr2' (choose from dr1, q1, dr1_light, dr1_light2, off)"
+  },
+  "--steps many": {
+   "error": "train_ensemble.py: error: argument --steps: invalid int value: 'many'"
+  },
+  "--extra-steps 5 --target-steps 6": {
+   "error": "train_ensemble.py: error: argument --target-steps: not allowed with argument --extra-steps"
+  }
+ }
+}
