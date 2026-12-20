@@ -44,7 +44,7 @@ def load_star_mask(
 
     SKIRT's dusty frames carry dust-scattered light far beyond the stars: in
     massive galaxies a flat box filling the simulation volume, with straight
-    edges, radial streaks and shadows (2026-10-19, subhalo 117266: 15-36 % of
+    edges, radial streaks and shadows (subhalo 117266: 15-36 % of
     the VIS light, absent from every dust-free view). Light where no dust-free
     band has any is scattered light only, so a frame keeps its pixels where
     the mask is true; one mask for all bands keeps the edges identical.
@@ -185,9 +185,8 @@ def _zero_non_finite(values: np.ndarray) -> None:
 
 #: The glow's fade reaches exactly zero this many fade lengths from the
 #: outline. A plain exp(-d / FADE), computed only that far out (exp(-14) ~
-#: 1e-6 of the glow), stopped on the straight edges of the computed region: a
-#: faint rectangle around bright galaxies at knee 1e-3 (434357 in validate 18,
-#: 2026-10-20).
+#: 1e-6 of the glow), stops on the straight edges of the computed region: a
+#: faint rectangle around bright galaxies at knee 1e-3.
 GLOW_FADE_REACH = 14.0
 
 
@@ -621,11 +620,11 @@ def _downsample_surface_brightness_array(
 #: later shrink averages many native pixels into one. Light that runs into
 #: the edge of the SKIRT frame or a crop square otherwise ends on a hard
 #: straight step (square, or octagonal once rotated), the one faint truth
-#: feature with a preferred axis (2026-10-18 audit). A disc inside the
-#: inscribed circle is unchanged by rotation about the frame centre. Until
-#: 2026-10-20 the taper was a cos² from 0.7 of the rim: the stellar halos
-#: that reach the frame's edge (45 % of the views) kept ~0.1-1 e-/px there and
-#: dropped to 0 within half an R_e, a crisp circle at knees <= 0.01 e-.
+#: feature with a preferred axis. A disc inside the inscribed circle is
+#: unchanged by rotation about the frame centre. The taper is exponential and
+#: starts far in, because the stellar halos reach the frame's edge in 45 % of
+#: the views: with a cos² from 0.7 of the rim they keep ~0.1-1 e-/px there and
+#: drop to 0 within half an R_e, a crisp circle at knees <= 0.01 e-.
 SOFT_WINDOW_INNER_FRACTION = 0.5
 SOFT_WINDOW_DECADES = 6.0
 SOFT_WINDOW_RIM_MARGIN_PX = 2.0

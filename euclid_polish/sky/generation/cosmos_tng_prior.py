@@ -64,8 +64,8 @@ class CosmosTngDraw:
     activity_class: str = "unknown"
     logssfr: float = float("nan")
     physical_model_fingerprint: str = ""
-    # Empirical colour+SFR draw (joint prior only; legacy priors keep the
-    # defaults). Ratios are deconvolved NISP/VIS 2FWHM fluxes for the
+    # Empirical colour+SFR draw (joint prior only; the other priors keep
+    # the defaults). Ratios are deconvolved NISP/VIS 2FWHM fluxes for the
     # renderer; the mag-space colours exist for records and plots.
     ratio_y: float = float("nan")
     ratio_j: float = float("nan")

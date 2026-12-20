@@ -14,7 +14,7 @@ Three stretch modes are supported on intensity panels:
                 ``Config.STRETCH_SCALE_E`` — the knee the network trains in
                 (see :func:`_asinh_scale`); the per-image MAD scale (±1 in
                 stretched units ≈ ±1σ of the noise) is :func:`_asinh_scale_mad`.
-* ``log10``   — legacy log of clamped data. Useful for strictly-positive
+* ``log10``   — log of clamped data. Useful for strictly-positive
                 domains like PSFs and cutouts; misleading on sky-subtracted
                 images that contain negatives.
 """
@@ -74,10 +74,8 @@ def _asinh_scale(data: np.ndarray) -> float:
     Using the same constant everywhere makes the viz directly comparable
     across images and to the loss / PSNR metrics.
 
-    The legacy MAD-based behaviour is still available via
-    :func:`_asinh_scale_mad` for callers that explicitly want a per-image
-    adaptive stretch (used by domains where the data is in different units,
-    e.g. Q1 ADU/s cutouts).
+    :func:`_asinh_scale_mad` adapts the stretch to one image instead, for data
+    in other units, such as Q1 cutouts in ADU/s.
     """
     return float(Config.STRETCH_SCALE_E)
 
@@ -178,7 +176,7 @@ class BaseVisualizer:
         ----------
         stretch : {"linear", "asinh", "log10"}
             How pixel values are mapped to colour. ``"asinh"`` is recommended
-            for sky-subtracted electron data. ``"log10"`` is a legacy clamp-
+            for sky-subtracted electron data. ``"log10"`` is a clamp-
             to-positive log for PSF/cutout-like inputs.
         asinh_scale : float, optional
             ``scale`` parameter for the asinh stretch. ``None`` uses

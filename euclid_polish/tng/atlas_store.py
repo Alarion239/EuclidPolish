@@ -2,10 +2,8 @@
 
 Generation reads the SKIRT atlas from a working copy on scratch
 (``Config.TNG_SKIRT_DIR``; netscratch on FASRC). Netscratch purges files
-whose modification time is over 90 days old, and tar extraction used to keep
-the archives' 2023 timestamps, so freshly downloaded frames were swept
-(2026-07-06, and again before 2026-10-18: each time a full re-download from
-an overloaded server). The permanent copy is a store in lab storage
+whose modification time is over 90 days old, and the server that the atlas
+comes from is slow. The permanent copy is a store in lab storage
 (``Config.TNG_SKIRT_STORE_DIR``; holylabs on FASRC) that holds every frame
 gzip-compressed: lossless and ~4x smaller (the full atlas with its dust-free
 twins is ~0.1 TiB instead of 0.45 TiB), so it fits in the lab quota.

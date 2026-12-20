@@ -257,9 +257,8 @@ class TNGRenderer:
     ) -> RenderedTNG:
         """Apply the observed-radius renderer's transform to an existing stamp.
 
-        LEGACY-PRIOR-ONLY: retained for the legacy prior branch and the
-        ``chromatic=True`` lens fallback; the active joint prior never
-        drifts bands with redshift.
+        Only for priors without measured colors and for lenses with
+        ``chromatic=True``. The joint prior never drifts bands with redshift.
         """
         transform = _drift_transform(
             self._vis_to_h_surface_brightness(rendered.image), float(redshift), rng
@@ -281,8 +280,8 @@ class TNGRenderer:
 
         With ``chromatic=False`` only the achromatic Tolman ``(1+z)^-3``
         dimming is applied — the caller supplies band ratios afterwards from
-        the empirical colour model (``apply_empirical_colors``). The legacy
-        SED-drift photometry stays available for the legacy-prior fallback.
+        the empirical colour model (``apply_empirical_colors``). Priors
+        without measured colors take the drift of the SED instead.
         """
         redshift_value = float(redshift)
         compactness = compactness_factor(redshift_value)
@@ -649,8 +648,8 @@ class TNGRenderer:
             return rendered
         data = rendered.as_array(copy=True)
         # One VIS-driven weight for every band, rolling off smoothly in log
-        # surface brightness around the cut. A hard per-band cut left a hard
-        # isophote edge and band-dependent supports (2026-10-18 audit).
+        # surface brightness around the cut. A hard per-band cut leaves a hard
+        # isophote edge and supports that differ between bands.
         vis = data[..., rendered.bands.index("VIS")]
         threshold = (
             ab_mag_to_electrons(cutoff_mag_arcsec2, Config.get_band("VIS"))

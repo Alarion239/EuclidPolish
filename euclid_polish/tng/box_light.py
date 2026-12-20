@@ -4,7 +4,7 @@ SKIRT re-gridded the TNG50 dust onto an octree of cubes (Baes et al. 2024,
 §2.4.2). Far from a galaxy the cubes are large and evenly dusty, so their
 scattered light lands as flat facets whose straight edges run along the
 simulation axes, with radial shadow rays and a box at the edge of the grid
-(2026-10-19: 36 % of the VIS light of subhalo 117266). The star mask removes
+(36 % of the VIS light of subhalo 117266). The star mask removes
 it off the stars, but in such a galaxy it also lies on the faint outskirt
 stars as a flat plateau. It is bimodal: 338 of 342 galaxies have under 0.5 %
 of their VIS light where no star is, 4 have 3-36 %. A galaxy above

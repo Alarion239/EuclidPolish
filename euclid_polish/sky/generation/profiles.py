@@ -3,8 +3,8 @@ Vectorised Sersic-profile rasterisation.
 
 Renders galaxies as one or two analytic Sersic profiles (bulge n=4,
 disk n=1 — both fixed; a joint Sersic with free n is supported for
-single-component fits). The scene generator no longer uses it (every field
-galaxy and lens light is a TNG stamp); it is kept as a tested library:
+single-component fits). The scenes of :mod:`sersic_scenes` are made of these
+profiles; in the scenes for training every galaxy is a TNG stamp.
 
 * ``sersic_b_n(n)``           — Ciotti & Bertin 1999 inverse-Gamma constant b_n.
 * ``sersic_amp_from_flux(...)``— closed-form amplitude given the total flux.

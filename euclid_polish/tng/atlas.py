@@ -116,7 +116,7 @@ def _scan_complete_galaxies(
         # dust-free twins: the tagged marker is written after the last frame.
         # Every folder still holds an untagged marker from the dusty-only
         # download, so frames being written would otherwise pass as complete
-        # and change under a run (validate+test 54103254, 2026-10-20).
+        # and change under a run.
         if Config.Tng.REQUIRE_DUST_FREE and Config.Tng.DUST_FREE_TAG not in (
                 directory / Config.Tng.DONE_MARKER).read_text(encoding="utf-8", errors="replace").split():
             continue

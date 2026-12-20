@@ -16,12 +16,10 @@ UltraVISTA Y/J/H ↦ Euclid NISP Y_E/J_E/H_E (close-bandpass proxies).
 
 :class:`Cosmos2025Catalog` reads the real FITS file, filters to galaxies
 with viable B+D fits and finite per-band magnitudes, and can cache the
-filtered arrays as a compact ``.npz``. Scene generation no longer samples it
-(the generator draws from the population priors in :mod:`cosmos_tng_prior`
-and :mod:`phz_galaxy_prior`); its last production consumer, the HST-derived
-TFRecord workflow, was deleted with the HST lane on 2026-09-20.
-:func:`circularized_effective_radius_arcsec` is still used by
-``scripts/fasrc_extract_cosmos_population.py``.
+filtered arrays as a compact ``.npz``. Scene generation does not sample it:
+it draws from the population priors in :mod:`cosmos_tng_prior` and
+:mod:`phz_galaxy_prior`. ``scripts/fasrc_extract_cosmos_population.py`` uses
+:func:`circularized_effective_radius_arcsec`.
 """
 
 from __future__ import annotations
@@ -111,8 +109,7 @@ class GalaxyParams:
 # ---------------------------------------------------------------------------
 
 class CosmosCatalog(ABC):
-    """Sampling interface over a COSMOS B+D catalog (no longer used by the
-    multi-band scene generator, which samples the population priors).
+    """Sampling interface over a COSMOS catalog of bulge and disk fits.
 
     Concrete subclasses must expose ``bulge_flux_e`` and ``disk_flux_e``
     as ``(N, NUM_LR_CHANNELS)`` float arrays so the shared
@@ -146,14 +143,6 @@ class CosmosCatalog(ABC):
         Entry 0 (VIS) is exactly 1.0 by construction; NISP entries
         express the "typical galaxy" Euclid-stack electron count in
         that band as a fraction of its VIS electron count.
-
-        Was used by the HST-derived TFRecord generator
-        (``scripts/fasrc_generate_hst_tfrecords.py``, deleted with the HST
-        lane on 2026-09-20) to paint NISP HR channels from the single-band
-        HST F814W cutout: each pixel's NISP brightness was
-        ``VIS_pixel × typical_ratio[band]`` — a per-pixel global colour,
-        every source in the cutout treated as a typical-colour galaxy. It
-        has no production caller now.
         """
         total_e = np.asarray(self.bulge_flux_e + self.disk_flux_e,
                              dtype=np.float64)             # (N, 4)

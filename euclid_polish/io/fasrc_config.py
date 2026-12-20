@@ -4,9 +4,8 @@ Lives in ``~/.euclid_polish/fasrc.json`` so it survives Flask restarts
 and isn't tracked by git. The user can edit it directly or via the
 settings form in System › Connections (``/api/fasrc/config``).
 
-All fields default to the values that match this developer's setup
-(see git history / fasrc_train.sh); other users override them through
-the UI on first use.
+The defaults of the fields are the paths of the lab that runs the project;
+other users set their own in the form on first use.
 """
 
 from __future__ import annotations
@@ -58,9 +57,8 @@ class FasrcConfig:
     # No sbatch defaults and no science knobs here: each FASRC step declares
     # its own resources (``StepResources`` defaults, partition fixed per step)
     # and ``task_params`` (``fasrc_pipeline.TaskParam``), and /config holds the
-    # shared job knobs. The old ``partition/n_gpus/n_cpus/memory/time_limit``
-    # defaults were read by nothing and were removed (W-Ops, 2026-09-26);
-    # legacy keys still present in an old ``fasrc.json`` are ignored.
+    # shared job knobs. Unknown keys of a ``fasrc.json`` are ignored, because
+    # files of older versions hold such defaults.
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

@@ -273,7 +273,7 @@ class PSF(StampCarrier):
         """FWHM in pixels.
 
         ``method`` ∈
-          * ``"row"``     — single row through the peak (legacy fallback).
+          * ``"row"``     — single row through the peak.
           * ``"radial"``  — azimuthally-averaged profile (default; best
                             for spike-bearing PSFs).
           * ``"area_eq"`` — 2× equivalent radius of the > peak/2 area.
@@ -340,10 +340,10 @@ class PSF(StampCarrier):
         An EPSFBuilder kernel carries residual stacking noise across the
         whole square stamp. A radial taper prevents the stamp boundary from
         being imprinted around a bright star without deleting faint flux.
-        Two controls are retained (each ≤ 0 disables it):
+        Two controls, each disabled by a value ≤ 0:
 
-        * **floor**: optional legacy percentile cut. It is disabled by
-          default because the old 90th-percentile setting erased real wings;
+        * **floor**: a percentile below which pixels are cut. It is off by
+          default because a cut at the 90th percentile erases real wings;
         * **radial taper**: a cosine roll-off takes the kernel smoothly to
           zero between ``taper_inner_frac`` and ``taper_outer_frac`` of the
           half-side, so no square boundary survives.
@@ -439,7 +439,7 @@ class PSF(StampCarrier):
 
         With ``crop`` the stamp is cut to the smallest odd side that holds the
         taper's support (never enlarged). Used to hand a kernel's outer light
-        to an analytic far field (``sky/observation/bright_stars.py``) and to
+        to an analytic far field (``sky/observation/far_field.py``) and to
         remove the flat outer pedestal of the NISP ePSFs.
         """
         if not 0.0 < r_in_arcsec < r_out_arcsec:

@@ -16,7 +16,7 @@ class SkySimulatorConfig:
     """Field-level config for the multi-band simulator.
 
     ``galaxy_density_arcmin2`` controls a single Euclid-conditioned TNG
-    population. There is no analytic Sérsic field-galaxy branch.
+    population.
     """
     image_size:               int   = Config.DEFAULT_IMAGE_SIZE
     pixel_scale:              float = Config.DEFAULT_PIXEL_SCALE     # arcsec/pix
@@ -46,7 +46,7 @@ class SkySimulatorConfig:
     star_density_arcmin2:     float = Config.DEFAULT_STAR_DENSITY_ARCMIN2
     star_prior_payload:       dict | None = None
     # Stars brighter than the stellar law's bright end (VIS 12) down to
-    # ``infield_bright_mag_min``, at the DR1 Wide counts (bright_stars.py).
+    # ``infield_bright_mag_min``, at the DR1 Wide counts (off_field_stars.py).
     infield_bright_stars:     bool  = False
     infield_bright_mag_min:   float = Config.TRAIN_INFIELD_BRIGHT_MAG_MIN
     # Lenses

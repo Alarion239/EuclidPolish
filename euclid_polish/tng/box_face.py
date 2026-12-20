@@ -5,7 +5,7 @@ periodic box (35000 ckpc/h): a galaxy near a box face lost every star beyond
 the face plane, in its dust-free frames as much as in its dusty ones. Where an
 orientation sees the plane edge-on the galaxy's light ends on a straight line
 - 229934, 16 kpc from x = 0, through its halo in O1, O4 and O5; 580250,
-0.7 kpc away, through its disc (2026-10-20). Those galaxies are no donors.
+0.7 kpc away, through its disc. Those galaxies are no donors.
 
 ``box_face_galaxies.json`` lists every atlas galaxy within ``reach_kpc`` of a
 face with its distance to the nearest one (subhalo positions from the TNG

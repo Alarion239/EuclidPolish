@@ -150,7 +150,7 @@ class Config:
     # A continued member keeps the release its origin.json names.
     TRAIN_BLANK_PIXELS = "dr1_light2"
 
-    # --- Bright stars (sky/observation/bright_stars.py) ---
+    # --- Bright stars (sky/observation/bright_star_recipe.py) ---
     # Halo and spike ridges beyond the ePSF stamp, as measured in DR1.
     TRAIN_BRIGHT_STAR_FAR_FIELD = False
     # Taper the NISP ePSFs where the far field starts: this removes their 7-9% outer pedestal and moves

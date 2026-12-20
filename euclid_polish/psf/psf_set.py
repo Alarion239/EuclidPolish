@@ -174,9 +174,8 @@ class PSFSet(StampCarrier):
         """Field-averaged PSF (plain mean of the members; sum=1).
 
         Valid because every member is sum=1 → the unweighted mean is
-        also sum=1. This is the single-PSF representative the legacy
-        consumers (inference forward op, viz) get from ``HDU[0]``. Its
-        ``fwhm_arcsec`` is measured from the averaged kernel (as the
+        also sum=1. Readers of a single kernel (inference forward op, viz)
+        get it from ``HDU[0]``. Its ``fwhm_arcsec`` is measured from the averaged kernel (as the
         extractor measures each member), so it is available for a set
         loaded from any file, with or without HDU0's ``FWHM`` card.
         """

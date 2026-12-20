@@ -110,8 +110,7 @@ class Reporter:
         Callers that want to suppress tqdm bars (e.g. because a Reporter
         is driving the WebUI progress bar and a parallel tqdm bar would
         just flood ``.err``) should call :meth:`silence_tqdm` explicitly
-        before this method — it is no longer a hidden side-effect of
-        construction.
+        before this method.
         """
         events_path = os.environ.get(ENV_EVENTS_PATH)
         return cls(events_path=events_path)
@@ -216,8 +215,8 @@ class Reporter:
         self._emit("resource", dict(sample), echo=False)
 
     def metric(self, metrics: dict) -> None:
-        """Emit one structured metrics sample — the training "progress" the
-        WebUI used to scrape out of the ``.out`` log.
+        """Emit one structured metrics sample — the training progress that
+        the WebUI shows.
 
         ``metrics`` is a flat dict from one evaluate: ``step``/``total``,
         ``loss``, ``psnr_stretched``/``psnr_raw``, gradient norms,
