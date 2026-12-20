@@ -391,6 +391,37 @@ def test_jwst_euclid_pair_serves_lr_and_native_jwst_wcs(client, tmp_path, monkey
     _assert_same_sky(_world(_served_wcs(jwst), 0, 0), _world(WCS(jwst_header), 0, 0))
 
 
+@pytest.mark.parametrize("jwst_band", ["F200W", "colour"])
+def test_a_jwst_image_without_a_recorded_pixel_scale_uses_that_of_its_wcs(client, tmp_path, monkeypatch, jwst_band):
+    header = _header(crval=(53.16, -27.78), crpix=(8.0, 8.0), scale=0.03 / 3600, bunit="MJy/sr")
+    _write(tmp_path / "jwst.fits", np.ones((16, 16)), header)
+    manifest = {"field_id": "pair1", "jwst_bands": [
+        {"filter": "F200W", "file": "jwst.fits", "native_is_field_cutout": True}]}
+    monkeypatch.setattr(jwst_pairs, "_saved_pairs", lambda: [(manifest, str(tmp_path))])
+    response = client.get(f"/viewer/cube/jwst-euclid/0?tier=jwst&jwst_band={jwst_band}")
+    assert response.status_code == 200
+    assert float(response.headers["X-Cube-Pixscale"]) == pytest.approx(0.03)
+
+
+def test_a_nexus_image_without_a_recorded_pixel_scale_uses_that_of_its_wcs(client, tmp_path, monkeypatch):
+    _write(tmp_path / "jwst.fits", np.ones((16, 16)), _header(scale=0.03 / 3600))
+    manifest = {"field_id": "n", "filter": "F200W", "tiles": [{"index": 0, "jwst_file": "jwst.fits"}]}
+    monkeypatch.setattr(nexus_tiles, "_field_manifest", lambda _params: (manifest, str(tmp_path)))
+    response = client.get("/viewer/cube/nexus-field/0?field=n&tier=jwst")
+    assert response.status_code == 200
+    assert float(response.headers["X-Cube-Pixscale"]) == pytest.approx(0.03)
+
+
+def test_a_cube_without_any_pixel_scale_is_refused(client, tmp_path, monkeypatch):
+    _write(tmp_path / "jwst.fits", np.ones((16, 16)), fits.Header())
+    manifest = {"field_id": "n", "filter": "F200W", "tiles": [{"index": 0, "jwst_file": "jwst.fits"}]}
+    monkeypatch.setattr(nexus_tiles, "_field_manifest", lambda _params: (manifest, str(tmp_path)))
+    for tier in ("jwst", "jwst_blur"):
+        response = client.get(f"/viewer/cube/nexus-field/0?field=n&tier={tier}")
+        assert response.status_code == 415
+        assert "no pixel scale" in response.get_json()["error"]
+
+
 # ---------------------------------------------------------------------------
 # multi-channel cubes and ids
 # ---------------------------------------------------------------------------

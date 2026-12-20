@@ -21,11 +21,11 @@ from euclid_polish.web.viewer.headers import unit_from_header, unit_name
 from euclid_polish.web.viewer.saved_images import (
     FIELD_ID,
     blur_to_sr_pixel,
+    jwst_pixel_scale,
     lr_wcs,
     manifest_position,
     product_path,
     read_cube_and_header,
-    recorded_pixel_scale,
 )
 
 
@@ -124,7 +124,7 @@ def _jwst_cube(manifest: Mapping[str, Any], tile: Mapping[str, Any], directory: 
     return cube, {
         "label": f"NEXUS native · {_filter(manifest)}",
         "asinh": 100.0,
-        "pixscale": recorded_pixel_scale(tile.get("jwst_metadata")) or 0.0,
+        "pixscale": jwst_pixel_scale(tile.get("jwst_metadata"), header),
         "bands": [_filter(manifest)],
         "display_scale": robust_display_scale(cube),
         "transfer_group": "jwst",

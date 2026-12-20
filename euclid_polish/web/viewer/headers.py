@@ -89,12 +89,15 @@ def file_wcs(path: str | os.PathLike[str], hdu: int = 0) -> dict[str, Any] | Non
     return dict(keywords) if keywords is not None else None
 
 
-def pixel_scale_of(header: Any) -> float:
-    """The pixel scale (arcsec) of a header's celestial WCS, 0 when it has none."""
+def pixel_scale_of(source: fits.Header | WCS) -> float:
+    """The pixel scale (arcsec) of a celestial WCS or of the one in a header, 0 when there is none."""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            matrix = WCS(header).celestial.pixel_scale_matrix
+            wcs = source if isinstance(source, WCS) else WCS(source)
+            if not wcs.has_celestial:
+                return 0.0
+            matrix = wcs.celestial.pixel_scale_matrix
         return float(math.sqrt(abs(np.linalg.det(matrix))) * 3600.0)
     except Exception:  # noqa: BLE001 - archive headers vary
         return 0.0

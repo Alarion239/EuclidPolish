@@ -18,6 +18,7 @@ from euclid_polish.io import fits_values
 from euclid_polish.io.tolerant import finite
 from euclid_polish.web.viewer.collection import Served, ViewerError
 from euclid_polish.web.viewer.display import as_hwc
+from euclid_polish.web.viewer.headers import pixel_scale_of
 
 FIELD_ID = re.compile(r"^[A-Za-z0-9._-]{1,220}$")
 _FWHM_PER_SIGMA = 2.0 * math.sqrt(2.0 * math.log(2.0))
@@ -84,11 +85,16 @@ def manifest_position(manifest: Mapping[str, Any]) -> dict[str, float]:
     return {"ra": ra, "dec": dec} if ra is not None and dec is not None else {}
 
 
-def recorded_pixel_scale(metadata: object) -> float | None:
-    """The pixel scale (arcsec) in the metadata that was saved with an image, None when it has none."""
+def jwst_pixel_scale(metadata: object, source: fits.Header | WCS) -> float:
+    """The pixel scale (arcsec) that was recorded with a JWST image, else that of its WCS."""
     scales = metadata.get("pixel_scale_arcsec") if isinstance(metadata, Mapping) else None
     scale = finite(scales[0]) if isinstance(scales, list) and scales else None
-    return scale if scale is not None and scale > 0 else None
+    if scale is None or scale <= 0:
+        # Without its numerical noise, so that filters of one camera have equal scales.
+        scale = round(pixel_scale_of(source), 9)
+    if scale <= 0:
+        raise ViewerError(415, "the JWST image has no pixel scale in its manifest or its WCS")
+    return scale
 
 
 def blur_to_sr_pixel(served: Served, sr_pixel_scale_arcsec: float) -> Served:
@@ -98,12 +104,9 @@ def blur_to_sr_pixel(served: Served, sr_pixel_scale_arcsec: float) -> Served:
     this convolution.
     """
     cube, info = served
-    jwst_pixel_scale = float(info["pixscale"])
-    if jwst_pixel_scale <= 0:
-        raise ViewerError(404, "JWST pixel scale is unavailable for SR-matched blur")
     if not math.isfinite(sr_pixel_scale_arcsec) or sr_pixel_scale_arcsec <= 0:
         raise ViewerError(500, "SR pixel scale is invalid")
-    sigma_pixels = sr_pixel_scale_arcsec / jwst_pixel_scale / _FWHM_PER_SIGMA
+    sigma_pixels = sr_pixel_scale_arcsec / float(info["pixscale"]) / _FWHM_PER_SIGMA
     label = f"{info['label']} · Gaussian blur · FWHM {sr_pixel_scale_arcsec:.3f}\" (1 SR px)"
     return _smoothed(cube, (sigma_pixels, sigma_pixels, 0.0)), {**info, "label": label}
 

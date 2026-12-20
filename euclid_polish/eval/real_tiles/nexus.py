@@ -15,10 +15,9 @@ from astropy.io import fits
 from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import headers, legacy_outputs, tile_entry
-from euclid_polish.eval.real_tiles.tile_source import TileSource, jwst_plane
+from euclid_polish.eval.real_tiles.tile_source import TileSource, jwst_plane, vis_in_electrons
 from euclid_polish.io.archive_values import number_of, safe_name
 from euclid_polish.io.fs_stamp import tree_stamp
-from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
 
 NEXUS_TILE_SIDE = 255
 
@@ -183,8 +182,7 @@ class NexusTiles(TileSource):
             raise tile_entry.RealTileError(404, f"{entry.ref} has no cached Euclid LR")
         cube, header = headers.fits_cube(path)
         if cube.shape[-1] == 1:                      # VIS-only (ADU/s) cache
-            cube = cube * adu_per_s_to_electrons_factor(
-                header_magzero(header, source="NEXUS VIS"), Config.get_band("VIS"))
+            cube = vis_in_electrons(cube, header, entry.ref)
         return cube, header
 
     def lr_path(self, entry: tile_entry.TileEntry) -> Path | None:

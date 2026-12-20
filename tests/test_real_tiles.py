@@ -11,7 +11,15 @@ from astropy.wcs import WCS
 
 from euclid_polish.catalog import q1_cutouts
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import cached_tiles, legacy_outputs, listing, tile_entry, tile_results
+from euclid_polish.eval.real_tiles import (
+    cached_tiles,
+    legacy_outputs,
+    listing,
+    nexus,
+    pairs,
+    tile_entry,
+    tile_results,
+)
 from euclid_polish.eval.stored_models import checkpoints, model_specs
 from euclid_polish.photometry import adu_per_s_to_electrons_factor
 from euclid_polish.sky.observation import q1_mer_tiles
@@ -29,6 +37,20 @@ def test_sources_are_listed_even_when_empty(store):
     ids = [item["id"] for item in payload["sources"]]
     assert ids == list(listing.TILE_SOURCES)
     assert all(item["count"] == 0 and not item["ready"] for item in payload["sources"])
+
+
+@pytest.mark.parametrize("source", ["nexus", "pair"])
+def test_an_archive_vis_image_without_its_zeropoint_is_refused_by_name(tmp_path, monkeypatch, source):
+    folder = tmp_path / "field"
+    folder.mkdir()
+    fits.PrimaryHDU(np.ones((4, 4), np.float32)).writeto(folder / "vis.fits")
+    monkeypatch.setattr(nexus, "_directory", lambda _entry: folder)
+    monkeypatch.setattr(pairs, "pair_root", lambda: tmp_path)
+    entry = tile_entry.TileEntry(source=source, id="field", label="", ra=None, dec=None,
+                                 bands=("VIS",), extras={"vis_file": "vis.fits"})
+    with pytest.raises(tile_entry.RealTileError, match="no finite MAGZERO") as refused:
+        listing.get_tile(source, "field", entry=entry)
+    assert refused.value.code == 415
 
 
 def test_nexus_tiles_list_with_ids_positions_polygons_and_jwst(store):

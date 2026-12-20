@@ -9,7 +9,9 @@ from typing import Any, ClassVar
 import numpy as np
 from astropy.io import fits
 
+from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import headers, tile_entry
+from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
 
 
 class TileSource(ABC):
@@ -61,6 +63,15 @@ class TileSource(ABC):
 
     def to_dict(self) -> dict[str, str]:
         return {"label": self.label, "description": self.description}
+
+
+def vis_in_electrons(cube: np.ndarray, header: fits.Header, ref: str) -> np.ndarray:
+    """An archive VIS image (ADU/s) in electrons over the VIS stack, by the zeropoint in its header."""
+    try:
+        magzero = header_magzero(header, source=f"VIS image of {ref}")
+    except ValueError as exc:
+        raise tile_entry.RealTileError(415, str(exc)) from exc
+    return cube * adu_per_s_to_electrons_factor(magzero, Config.get_band("VIS"))
 
 
 def jwst_plane(path: Path, band: str) -> dict[str, Any]:

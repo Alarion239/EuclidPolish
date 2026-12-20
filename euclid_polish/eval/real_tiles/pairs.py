@@ -11,13 +11,11 @@ import numpy as np
 from astropy.io import fits
 
 from euclid_polish.catalog.jwst_overlap import overlap_root
-from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import fits_images, headers, legacy_outputs, tile_entry
-from euclid_polish.eval.real_tiles.tile_source import TileSource, jwst_plane
+from euclid_polish.eval.real_tiles.tile_source import TileSource, jwst_plane, vis_in_electrons
 from euclid_polish.io import fits_values
 from euclid_polish.io.archive_values import number_of, text_of
 from euclid_polish.io.fs_stamp import tree_stamp
-from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
 
 
 def pair_root() -> Path:
@@ -144,8 +142,7 @@ class PairTiles(TileSource):
     def load(self, entry: tile_entry.TileEntry) -> tuple[np.ndarray, fits.Header | None]:
         cube, header = headers.fits_cube(self._euclid_file(entry))
         if cube.shape[-1] == 1:
-            cube = cube * adu_per_s_to_electrons_factor(
-                header_magzero(header, source="pair VIS"), Config.get_band("VIS"))
+            cube = vis_in_electrons(cube, header, entry.ref)
         return cube, headers.wcs_only_header(header)
 
     def lr_path(self, entry: tile_entry.TileEntry) -> Path | None:

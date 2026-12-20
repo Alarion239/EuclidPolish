@@ -106,6 +106,8 @@ def resolve_index(collection: str, object_id: str, params: Params) -> int:
 def get_cube(collection: str, index: int, tier: str, params: Params) -> Served:
     """One tier of one object as a C-ordered float32 cube, with its display facts."""
     cube, info = _collection(collection).cube(index, tier, params)
+    if not info["pixscale"] > 0:
+        raise ViewerError(415, f"{info.get('label') or tier} has no pixel scale in its file")
     return np.ascontiguousarray(cube, dtype=np.float32), info
 
 

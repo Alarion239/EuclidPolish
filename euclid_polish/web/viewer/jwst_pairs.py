@@ -6,7 +6,6 @@ default, ``colour``) or the filters of a temperature color (``temperature``).
 
 from __future__ import annotations
 
-import math
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -35,12 +34,12 @@ from euclid_polish.web.viewer.saved_images import (
     approximate_color_band,
     blur_to_sr_pixel,
     filter_wavelength_um,
+    jwst_pixel_scale,
     lr_wcs,
     manifest_position,
     product_path,
     read_cube_and_header,
     read_sky_image,
-    recorded_pixel_scale,
 )
 
 _NOT_A_FILTER = {"CLEAR", "N/A", "NONE", "UNKNOWN"}
@@ -109,8 +108,7 @@ class _AlignedFilters:
     entries: list[dict[str, Any]]
     planes: list[np.ndarray]
     grid_filter: str
-    #: Pixel scale (arcsec) of the grid, 0 when no image has one on record.
-    pixel_scale: float
+    pixel_scale: float  # arcsec
     wcs: WCS | None
 
 
@@ -123,8 +121,8 @@ def _aligned_filters(manifest: Mapping[str, Any], directory: str) -> _AlignedFil
             continue
     if not loaded:
         raise ViewerError(404, "saved field has no usable JWST images")
-    scales = [recorded_pixel_scale(entry.get("metadata")) for entry, _data, _wcs in loaded]
-    finest = min(range(len(loaded)), key=lambda index: scales[index] or math.inf)
+    scales = [jwst_pixel_scale(entry.get("metadata"), wcs) for entry, _data, wcs in loaded]
+    finest = scales.index(min(scales))
     grid_entry, grid_data, grid_wcs = loaded[finest]
     entries, planes = [], []
     for entry, data, wcs in loaded:
@@ -139,7 +137,7 @@ def _aligned_filters(manifest: Mapping[str, Any], directory: str) -> _AlignedFil
     if not planes:
         raise ViewerError(404, "JWST cameras do not overlap on this field")
     return _AlignedFilters(entries, planes, grid_filter=str(grid_entry.get("filter") or "JWST"),
-                           pixel_scale=scales[finest] or 0.0, wcs=grid_wcs)
+                           pixel_scale=scales[finest], wcs=grid_wcs)
 
 
 def _color_channels(entries: list[dict[str, Any]]) -> tuple[list[int], list[int], list[int]]:
@@ -223,7 +221,7 @@ def _filter_cube(manifest: Mapping[str, Any], directory: str, name: str) -> Serv
     return as_hwc(data), {
         "label": f"JWST native · {name} · display-normalised only",
         "asinh": 100.0,
-        "pixscale": recorded_pixel_scale(metadata) or 0.0,
+        "pixscale": jwst_pixel_scale(metadata, wcs),
         "bands": [name],
         "display_scale": robust_display_scale(data),
         "transfer_group": "jwst",
