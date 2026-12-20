@@ -16,12 +16,14 @@ to ``<root>/fields/<id>/`` for the console's field explorer.
 from __future__ import annotations
 
 import io
+import itertools
 import json
 import os
 import re
 import uuid
 import zlib
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -64,8 +66,30 @@ MAX_PER_BAND = 8192
 #: present), uniformly (``per_band`` pixels per band, classes as common as
 #: they are) or both pooled (``mixed``, weights halved).
 SAMPLINGS = ("class", "uniform", "mixed")
+#: The pixel classes of each kind of field.
+_CLASSES = {"synthetic": ka.TRUTH_CLASSES, "real": ka.REAL_CLASSES}
 #: Models a run accepts: multi-knee members, served as universal or member specs.
 _KINDS = ("universal", "member", "milestone")
+
+
+@dataclass(frozen=True)
+class Sampling:
+    """Which pixels of a field a run samples, and whether it also switches each knee off."""
+
+    per_class: int
+    seed: int
+    ablation: bool
+    mode: str
+    per_band: int
+
+    def pick(self, codes: np.ndarray, ref: str) -> dict[str, np.ndarray]:
+        """The sampled pixels of one field, from its class codes."""
+        rng = field_rng(self.seed, ref)
+        if self.mode == "uniform":
+            return ka.sample_uniform(codes, self.per_band, rng)
+        if self.mode == "mixed":
+            return ka.sample_mixed(codes, self.per_class, self.per_band, rng)
+        return ka.sample_pixels(codes, self.per_class, rng)
 
 
 class JobProgress(Protocol):
@@ -324,10 +348,9 @@ def _round(values: np.ndarray, digits: int) -> list:
     return np.round(np.asarray(values, np.float64), digits).tolist()
 
 
-def _field_samples(net: ka.KneeNet, lr_e: np.ndarray, codes: np.ndarray, values: np.ndarray,
-                   class_names: Sequence[str], *, per_class: int, rng: np.random.Generator,
-                   ablation: bool, sigma_e: np.ndarray, sampling: str = "class",
-                   per_band: int = 512) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
+def _field_samples(net: ka.KneeNet, lr_e: np.ndarray, picked: Mapping[str, np.ndarray], values: np.ndarray,
+                   class_names: Sequence[str], *, ablation: bool, sigma_e: np.ndarray
+                   ) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
     """One field's samples: ``(JSON row samples, numpy part for aggregate)``.
     The per-input knee splits (C × K per sample) and the local band shares
     only go to the part: they would multiply the record's size. Each row
@@ -335,12 +358,6 @@ def _field_samples(net: ka.KneeNet, lr_e: np.ndarray, codes: np.ndarray, values:
     ``knee_share_own_local``: the split of the input band it predicts, the
     one comparable across retrains) and its ``weight`` (field pixels it
     stands for)."""
-    if sampling == "uniform":
-        picked = ka.sample_uniform(codes, per_band, rng)
-    elif sampling == "mixed":
-        picked = ka.sample_mixed(codes, per_class, per_band, rng)
-    else:
-        picked = ka.sample_pixels(codes, per_class, rng)
     shares = ka.attribute(net, lr_e, picked, ablation=ablation, sigma_e=sigma_e)
     band, y, x = picked["band"], picked["y"], picked["x"]
     value_e = values[y, x, band].astype(np.float64)
@@ -385,32 +402,32 @@ def _save_field(run_id: str, spec: str, ref: str, sr_e: np.ndarray, lr_e: np.nda
     return (f"/api/knee-attribution/{run_id}/field/{slug(spec)}/{slug(ref)}.png")
 
 
-def _one_field(run_id: str, spec: str, net: ka.KneeNet, member: Model, ref: str, lr_e: np.ndarray, *,
-               truth: tuple[np.ndarray, np.ndarray] | None = None, per_class: int,
-               rng: np.random.Generator, ablation: bool, sampling: str = "class", per_band: int = 512
+def _one_field(run_id: str, spec: str, net: ka.KneeNet, member: Model, ref: str, lr_e: np.ndarray | None,
+               truth: tuple[np.ndarray, np.ndarray] | None, sampling: Sampling
                ) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
-    """One field of one model: ``(the record's field row, the aggregate
-    part)``. A synthetic field classes its pixels by ``truth`` (galaxies, stars),
-    a real one by the predicted image."""
+    """One field of one model: ``(the record's field row, the aggregate part)``.
+
+    A synthetic field classes its pixels by ``truth`` (galaxies, stars). A real tile has no truth and is
+    classed by the predicted image; its ``lr_e`` is None and is read here.
+    """
     # One clean LR for the SR, the classes and the attribution alike (a
     # non-finite pixel would turn the SR around it into NaN).
-    lr_e = np.nan_to_num(np.asarray(lr_e, np.float32), nan=0.0, posinf=0.0, neginf=0.0)
+    lr_e = np.nan_to_num(np.asarray(_real_lr(ref) if lr_e is None else lr_e, np.float32),
+                         nan=0.0, posinf=0.0, neginf=0.0)
     sr_e = np.asarray(member.upsample_array(lr_e), np.float32)
     if truth is not None:
+        kind = "synthetic"
         h, w = sr_e.shape[:2]
         galaxy, star = truth
         codes, values = ka.truth_classes(galaxy[:h, :w], star[:h, :w], lr_e)
-        names = ka.TRUTH_CLASSES
     else:
+        kind = "real"
         codes, values = ka.real_classes(sr_e, lr_e)
-        names = ka.REAL_CLASSES
     sigma_e = ka.noise_sigma(lr_e)
-    row, part = _field_samples(net, lr_e, codes, values, names, per_class=per_class,
-                               rng=rng, ablation=ablation, sigma_e=sigma_e,
-                               sampling=sampling, per_band=per_band)
+    row, part = _field_samples(net, lr_e, sampling.pick(codes, ref), values, _CLASSES[kind],
+                               ablation=sampling.ablation, sigma_e=sigma_e)
     image = _save_field(run_id, spec, ref, sr_e, lr_e, None if truth is None else values)
-    return ({"ref": ref, "kind": "real" if truth is None else "synthetic",
-             "shape": list(sr_e.shape[:2]), "image": image,
+    return ({"ref": ref, "kind": kind, "shape": list(sr_e.shape[:2]), "image": image,
              "noise_sigma_e": _round(sigma_e, 4), "samples": row}, part)
 
 
@@ -421,18 +438,17 @@ def job_knee_attribution(cap: JobProgress, *, run_id: str, models: Sequence[str]
     """The job: every model over every field, the record rewritten after each
     model; ``{run_id, status, errors}``. A cancelled run keeps the models it
     finished, status ``cancelled``."""
+    pixels = Sampling(int(per_class), int(seed), bool(ablation), str(sampling), int(per_band))
     record: dict[str, Any] = {
         "version": RECORD_VERSION, "id": run_id,
         "created": datetime.now(UTC).isoformat(), "finished": None, "status": "running",
         "params": {"models": list(models), "synthetic": int(synthetic), "tiles": list(tiles),
-                   "per_class": int(per_class), "seed": int(seed), "ablation": bool(ablation),
-                   "sampling": str(sampling), "per_band": int(per_band)},
+                   "per_class": pixels.per_class, "seed": pixels.seed, "ablation": pixels.ablation,
+                   "sampling": pixels.mode, "per_band": pixels.per_band},
         "models": {}, "errors": {}}
     _write(record)
     try:
-        _run_models(cap, record, run_id, models, synthetic_indices(synthetic), tiles,
-                    per_class=per_class, seed=seed, ablation=ablation, sampling=sampling,
-                    per_band=per_band)
+        _run_models(cap, record, run_id, models, synthetic_indices(synthetic), tiles, pixels)
     except (JobCancelled, KeyboardInterrupt):
         record["status"] = "cancelled"
         raise
@@ -450,8 +466,7 @@ def job_knee_attribution(cap: JobProgress, *, run_id: str, models: Sequence[str]
 
 
 def _run_models(cap: JobProgress, record: dict[str, Any], run_id: str, models: Sequence[str],
-                indices: Sequence[int], tiles: Sequence[str], *, per_class: int, seed: int,
-                ablation: bool, sampling: str = "class", per_band: int = 512) -> None:
+                indices: Sequence[int], tiles: Sequence[str], sampling: Sampling) -> None:
     """Every model over every field into ``record`` (rewritten after each model)."""
     n_fields = len(indices) + len(tiles)
     total = max(1, len(models) * n_fields)
@@ -467,37 +482,23 @@ def _run_models(cap: JobProgress, record: dict[str, Any], run_id: str, models: S
                                  "depth": net.depth, "aggregate": {}, "fields": []}
         parts: dict[str, list[dict[str, np.ndarray]]] = {"synthetic": [], "real": []}
 
-        for ref, lr_e, galaxy, star in _synthetic_fields(indices):
+        fields = itertools.chain(
+            ((ref, lr_e, (galaxy, star)) for ref, lr_e, galaxy, star in _synthetic_fields(indices)),
+            ((ref, None, None) for ref in tiles))
+        for ref, lr_e, truth in fields:
             cap.check_cancelled()
             cap.tick(done, total, f"{spec}: {ref}")
             try:
-                field, part = _one_field(run_id, spec, net, member, ref, lr_e,
-                                         truth=(galaxy, star), per_class=per_class,
-                                         rng=field_rng(seed, ref), ablation=ablation, sampling=sampling,
-                                         per_band=per_band)
+                field, part = _one_field(run_id, spec, net, member, ref, lr_e, truth, sampling)
                 entry["fields"].append(field)
-                parts["synthetic"].append(part)
+                parts[field["kind"]].append(part)
             except Exception as exc:  # noqa: BLE001 — one field never stops the run
                 record["errors"][f"{spec}|{ref}"] = f"{type(exc).__name__}: {exc}"
             done += 1
-        for ref in tiles:
-            cap.check_cancelled()
-            cap.tick(done, total, f"{spec}: {ref}")
-            try:
-                field, part = _one_field(run_id, spec, net, member, ref, _real_lr(ref),
-                                         per_class=per_class, rng=field_rng(seed, ref),
-                                         ablation=ablation, sampling=sampling, per_band=per_band)
-                entry["fields"].append(field)
-                parts["real"].append(part)
-            except Exception as exc:  # noqa: BLE001
-                record["errors"][f"{spec}|{ref}"] = f"{type(exc).__name__}: {exc}"
-            done += 1
-        n_bands = len(entry["bands"])
-        if parts["synthetic"]:
-            entry["aggregate"]["synthetic"] = ka.aggregate(
-                parts["synthetic"], ka.TRUTH_CLASSES, n_bands, net.knees)
-        if parts["real"]:
-            entry["aggregate"]["real"] = ka.aggregate(parts["real"], ka.REAL_CLASSES, n_bands, net.knees)
+        for kind, kind_parts in parts.items():
+            if kind_parts:
+                entry["aggregate"][kind] = ka.aggregate(kind_parts, _CLASSES[kind], len(entry["bands"]),
+                                                        net.knees)
         record["models"][spec] = entry
         _write(record)
     cap.tick(total, total, "done")
