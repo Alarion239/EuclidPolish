@@ -164,4 +164,4 @@ def _cube(index: int, tier: str, params: Params) -> Served:
     return blur_to_sr_pixel(served, sr_pixel_scale) if tier == "jwst_blur" else served
 
 
-COLLECTION = Collection("nexus-field", _meta, _cube)
+COLLECTION = Collection("nexus-field", _meta, _cube, real_sky=True, saved_params=frozenset({"field"}))

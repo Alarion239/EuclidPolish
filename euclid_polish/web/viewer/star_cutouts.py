@@ -89,4 +89,4 @@ def _cube(index: int, tier: str, params: Params) -> Served:
     return cube, info
 
 
-COLLECTION = Collection("cutouts", _meta, _cube)
+COLLECTION = Collection("cutouts", _meta, _cube, real_sky=True, saved_params=frozenset())

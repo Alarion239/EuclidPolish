@@ -1,4 +1,9 @@
-"""Checks of what a browser sends: the parts of a request to save a crop, and labels."""
+"""Checks of a request to save a crop.
+
+Everything here comes from a browser, and most of it is kept in the manifest of the result. Every function
+takes a raw value and returns a clean one, or refuses it by name (:class:`~.bundles.ViewerResultError`, status
+400).
+"""
 
 from __future__ import annotations
 
@@ -6,36 +11,27 @@ import json
 import math
 import re
 from collections.abc import Mapping, Sequence
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
 
-from euclid_polish.web.helpers import viewer_data
 from euclid_polish.web.saved_results.bundles import ViewerResultError
-from euclid_polish.web.viewer import display
+from euclid_polish.web.viewer.display import BHR_FWHM_MAX_ARCSEC, BHR_FWHM_PARAM
 
 MAX_TIERS = 4
 MAX_ANGULAR_SIDE_ARCSEC = 120.0
-_SAFE_TOKEN = re.compile(r"^[A-Za-z0-9._+-]{1,220}$")
-_SAFE_SIMPLE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-# ``real`` collection model specs (C9): production, member:member_<N>,
-# universal:member_<N>, or the spec of any saved output; a comma list of at most 64.
+_MAX_MODELS = 64
+#: Upper limits of the settings of a display stretch.
+_DISPLAY_LIMITS = {"knee": 1.0e12, "gain": 1.0e6}
+
+_TOKEN = re.compile(r"^[A-Za-z0-9._+-]{1,220}$")
+_NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _MODEL_SPEC = re.compile(r"^[A-Za-z0-9._+-]{1,64}(?::[A-Za-z0-9._+-]{1,64})?$")
 _TIER_KEY = re.compile(r"^[A-Za-z0-9._+:-]{1,120}$")
-_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
-_PARAMS_BY_COLLECTION: dict[str, frozenset[str]] = {
-    "sky": frozenset({"subset", viewer_data.BHR_FWHM_PARAM}),
-    "cutouts": frozenset(),
-    "evaluation": frozenset({viewer_data.BHR_FWHM_PARAM}),
-    "archive-fields": frozenset(),
-    "real-field": frozenset({"field"}),
-    "jwst-euclid": frozenset({"jwst_band"}),
-    "nexus-field": frozenset({"field"}),
-    "psfs": frozenset({"psf_warp", "psf_warp_seed"}),
-    # C9 real tiles: ``m:<spec>`` tiers are the SR panel (one per result).
-    "real": frozenset({"source", "models", "jwst_band"}),
-}
+_CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f]")
 
 
-def _json_object(value: Any, name: str) -> dict[str, Any]:
+def _object(value: object, name: str) -> dict[str, Any]:
+    """A JSON object, also one that a form sent as text."""
     if isinstance(value, str):
         try:
             value = json.loads(value)
@@ -46,17 +42,40 @@ def _json_object(value: Any, name: str) -> dict[str, Any]:
     return {str(key): item for key, item in value.items()}
 
 
+def finite_number(value: Any, name: str) -> float:
+    message = f"{name} must be a finite number"
+    if isinstance(value, bool):
+        raise ViewerResultError(400, message)
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ViewerResultError(400, message) from exc
+    if not math.isfinite(number):
+        raise ViewerResultError(400, message)
+    return number
 
-def _tier_list(value: Any) -> list[str]:
-    if isinstance(value, str):
-        stripped = value.strip()
-        if stripped.startswith("["):
-            try:
-                value = json.loads(stripped)
-            except json.JSONDecodeError as exc:
-                raise ViewerResultError(400, "tiers must be valid JSON") from exc
-        else:
-            value = [part.strip() for part in stripped.split(",") if part.strip()]
+
+def object_index(value: Any) -> int:
+    if isinstance(value, bool):
+        raise ViewerResultError(400, "index must be an integer")
+    try:
+        index = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ViewerResultError(400, "index must be an integer") from exc
+    if index < 0:
+        raise ViewerResultError(400, "index must be non-negative")
+    return index
+
+
+def tier_list(value: object) -> list[str]:
+    """The keys of the requested tiers, sent as a list, as its JSON text or separated by commas."""
+    if isinstance(value, str) and value.strip().startswith("["):
+        try:
+            value = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise ViewerResultError(400, "tiers must be valid JSON") from exc
+    elif isinstance(value, str):
+        value = [part for part in value.split(",") if part.strip()]
     if not isinstance(value, Sequence) or isinstance(value, (bytes, bytearray, str)):
         raise ViewerResultError(400, "tiers must be a list")
     tiers = []
@@ -64,196 +83,183 @@ def _tier_list(value: Any) -> list[str]:
         if not isinstance(item, str) or not item.strip():
             raise ViewerResultError(400, "every tier must be a non-empty string")
         tiers.append(item.strip())
-    if not tiers or len(tiers) > MAX_TIERS:
+    if not 1 <= len(tiers) <= MAX_TIERS:
         raise ViewerResultError(400, f"select between 1 and {MAX_TIERS} tiers")
     return tiers
 
 
-
 def request_payload(raw: Mapping[str, Any]) -> dict[str, Any]:
-    """Decode the common JSON/form wire representation into one mapping."""
+    """The body of a request with its parts decoded, whether it came as JSON or as a form."""
     payload = {str(key): value for key, value in raw.items()}
     for name in ("params", "selection", "display"):
-        payload[name] = _json_object(payload.get(name, {}), name)
-    payload["tiers"] = _tier_list(payload.get("tiers"))
+        payload[name] = _object(payload.get(name, {}), name)
+    payload["tiers"] = tier_list(payload.get("tiers"))
     return payload
 
 
-
-def finite_number(value: Any, name: str) -> float:
-    if isinstance(value, bool):
-        raise ViewerResultError(400, f"{name} must be a finite number")
-    try:
-        number = float(value)
-    except (TypeError, ValueError) as exc:
-        raise ViewerResultError(400, f"{name} must be a finite number") from exc
-    if not math.isfinite(number):
-        raise ViewerResultError(400, f"{name} must be a finite number")
-    return number
-
-
-
-def viewer_params(collection: str, raw: Any) -> dict[str, str]:
-    params = _json_object(raw, "params")
-    allowed = _PARAMS_BY_COLLECTION.get(collection)
-    if allowed is None:
-        raise ViewerResultError(404, "unknown viewer collection")
-    unknown = set(params) - allowed
-    if unknown:
-        raise ViewerResultError(400, f"unsupported viewer parameter: {sorted(unknown)[0]}")
-
-    clean: dict[str, str] = {}
-    for key, raw_value in params.items():
-        if not isinstance(raw_value, (str, int, float)) or isinstance(raw_value, bool):
-            raise ViewerResultError(400, f"viewer parameter {key} must be scalar")
-        value = str(raw_value).strip()
-        if not value or "/" in value or "\\" in value or "\x00" in value or ".." in value:
-            raise ViewerResultError(400, f"viewer parameter {key} is invalid")
-        if key == viewer_data.BHR_FWHM_PARAM:
-            fwhm = finite_number(value, f"viewer parameter {key}")
-            if not 0.0 <= fwhm <= display.BHR_FWHM_MAX_ARCSEC:
-                raise ViewerResultError(400, f"viewer parameter {key} is outside its range")
-        elif key == "psf_warp":
-            if value not in {"0", "1"}:
-                raise ViewerResultError(400, "psf_warp must be 0 or 1")
-        elif key == "psf_warp_seed":
-            try:
-                seed = int(value)
-            except ValueError as exc:
-                raise ViewerResultError(400, "psf_warp_seed must be a uint32") from exc
-            if not 0 <= seed <= 2**32 - 1:
-                raise ViewerResultError(400, "psf_warp_seed must be a uint32")
-        elif key in {"subset", "source"}:
-            if not _SAFE_SIMPLE.fullmatch(value):
-                raise ViewerResultError(400, f"viewer parameter {key} is invalid")
-        elif key == "models":
-            specs = [part.strip() for part in value.split(",")]
-            if (not specs or len(specs) > 64
-                    or any(not _MODEL_SPEC.fullmatch(spec) for spec in specs)):
-                raise ViewerResultError(400, "models must be a comma list of model specs")
-            value = ",".join(specs)
-        elif not _SAFE_TOKEN.fullmatch(value):
-            raise ViewerResultError(400, f"viewer parameter {key} is invalid")
-        clean[key] = value
-    return clean
-
-
-
-def crop_selection(raw: Any) -> dict[str, Any]:
-    value = _json_object(raw, "selection")
-    u = finite_number(value.get("u"), "selection.u")
-    v = finite_number(value.get("v"), "selection.v")
-    if not 0.0 <= u <= 1.0 or not 0.0 <= v <= 1.0:
-        raise ViewerResultError(400, "selection center must lie in the unit square")
-
-    angular_raw = value.get("angular_side_arcsec", value.get("angularSide"))
-    relative_raw = value.get("relative_side", value.get("relativeSide"))
-    fallback_safe = value.get(
-        "relative_fallback_safe", value.get("relativeFallbackSafe", False),
-    ) is True
-    # The tier the selection was made on (the viewer's ``sourceTier``): its
-    # (u, v) is resolved there and mapped to the other tiers through the WCS.
-    source_raw = value.get("source_tier", value.get("sourceTier"))
-    source_tier: dict[str, str] = {}
-    if source_raw is not None:
-        if not isinstance(source_raw, str) or not _TIER_KEY.fullmatch(source_raw.strip()):
-            raise ViewerResultError(400, "selection.source_tier is invalid")
-        source_tier = {"source_tier": source_raw.strip()}
-
-    if angular_raw is not None:
-        angular = finite_number(angular_raw, "selection.angular_side_arcsec")
-        if not 0.0 < angular <= MAX_ANGULAR_SIDE_ARCSEC:
-            raise ViewerResultError(
-                400,
-                f"selection angular side must be in (0, {MAX_ANGULAR_SIDE_ARCSEC:g}] arcsec",
-            )
-        return {
-            "u": u,
-            "v": v,
-            "mode": "angular",
-            "angular_side_arcsec": angular,
-            "relative_side": None,
-            "relative_fallback_safe": fallback_safe,
-            **source_tier,
-        }
-
-    if not fallback_safe:
-        raise ViewerResultError(
-            400,
-            "selection needs an angular side; relative fallback must be explicitly marked safe",
-        )
-    relative = finite_number(relative_raw, "selection.relative_side")
-    if not 0.0 < relative <= 1.0:
-        raise ViewerResultError(400, "selection relative side must be in (0, 1]")
-    return {
-        "u": u,
-        "v": v,
-        "mode": "relative",
-        "angular_side_arcsec": None,
-        "relative_side": relative,
-        "relative_fallback_safe": True,
-        **source_tier,
-    }
-
-
-
-def display_settings(raw: Any) -> dict[str, Any]:
-    """Keep a small, finite display-provenance block without applying it."""
-    value = _json_object(raw, "display")
-    unknown = set(value) - {"color", "mode", "layout", "knee", "gain", "transfers"}
-    if unknown:
-        raise ViewerResultError(400, f"unsupported display field: {sorted(unknown)[0]}")
-    out: dict[str, Any] = {"applied_to_fits": False}
-    for key in ("color", "mode", "layout"):
-        if key not in value:
-            continue
-        item = value[key]
-        if not isinstance(item, str) or not _SAFE_TOKEN.fullmatch(item):
-            raise ViewerResultError(400, f"display.{key} is invalid")
-        out[key] = item
-    for key, maximum in (("knee", 1.0e12), ("gain", 1.0e6)):
-        if key not in value:
-            continue
-        item = finite_number(value[key], f"display.{key}")
-        if not 0.0 < item <= maximum:
-            raise ViewerResultError(400, f"display.{key} is outside the supported range")
-        out[key] = item
-
-    if "transfers" in value:
-        transfers = _json_object(value["transfers"], "display.transfers")
-        if len(transfers) > 8:
-            raise ViewerResultError(400, "display.transfers has too many groups")
-        clean_transfers: dict[str, dict[str, float]] = {}
-        for group, settings_raw in transfers.items():
-            if not _SAFE_SIMPLE.fullmatch(group):
-                raise ViewerResultError(400, "display transfer group is invalid")
-            settings = _json_object(settings_raw, f"display.transfers.{group}")
-            if set(settings) - {"knee", "gain"}:
-                raise ViewerResultError(400, "display transfer settings are invalid")
-            clean: dict[str, float] = {}
-            for key, maximum in (("knee", 1.0e12), ("gain", 1.0e6)):
-                if key in settings:
-                    item = finite_number(settings[key], f"display.transfers.{group}.{key}")
-                    if not 0.0 < item <= maximum:
-                        raise ViewerResultError(400, "display transfer is outside the supported range")
-                    clean[key] = item
-            clean_transfers[group] = clean
-        out["transfers"] = clean_transfers
-    return out
-
-
-
-def clean_label(value: Any, *, name: str, maximum: int, allow_empty: bool) -> str:
+def clean_label(value: object, *, name: str, maximum: int, allow_empty: bool) -> str:
+    """A label that a person typed, with its white space collapsed."""
     if value is None:
         value = ""
     if not isinstance(value, str):
         raise ViewerResultError(400, f"{name} must be a string")
-    text = " ".join(value.split()) if not _CONTROL_CHARS.search(value) else None
-    if text is None:
+    if _CONTROL_CHARACTER.search(value):
         raise ViewerResultError(400, f"{name} must not contain control characters")
+    text = " ".join(value.split())
     if not text and not allow_empty:
         raise ViewerResultError(400, f"{name} must not be empty")
     if len(text) > maximum:
         raise ViewerResultError(400, f"{name} must be at most {maximum} characters")
     return text
 
+
+# ------------------------------------------------------------------ the parameters of the collection
+
+def _param(key: str, value: str) -> str:
+    """The clean value of one parameter of a collection."""
+    if key == BHR_FWHM_PARAM:
+        if not 0.0 <= finite_number(value, f"viewer parameter {key}") <= BHR_FWHM_MAX_ARCSEC:
+            raise ViewerResultError(400, f"viewer parameter {key} is outside its range")
+        return value
+    if key == "psf_warp":
+        if value not in {"0", "1"}:
+            raise ViewerResultError(400, "psf_warp must be 0 or 1")
+        return value
+    if key == "psf_warp_seed":
+        try:
+            seed = int(value)
+        except ValueError:
+            seed = -1
+        if not 0 <= seed <= 2**32 - 1:
+            raise ViewerResultError(400, "psf_warp_seed must be a uint32")
+        return value
+    if key == "models":
+        specs = [part.strip() for part in value.split(",")]
+        if len(specs) > _MAX_MODELS or not all(_MODEL_SPEC.fullmatch(spec) for spec in specs):
+            raise ViewerResultError(400, "models must be a comma list of model specs")
+        return ",".join(specs)
+    if not (_NAME if key in {"subset", "source"} else _TOKEN).fullmatch(value):
+        raise ViewerResultError(400, f"viewer parameter {key} is invalid")
+    return value
+
+
+def viewer_params(raw: object, allowed: frozenset[str]) -> dict[str, str]:
+    """The parameters that the collection was opened with. They name files, so none may hold a path."""
+    params = _object(raw, "params")
+    unknown = sorted(set(params) - allowed)
+    if unknown:
+        raise ViewerResultError(400, f"unsupported viewer parameter: {unknown[0]}")
+    clean = {}
+    for key, raw_value in params.items():
+        if not isinstance(raw_value, (str, int, float)) or isinstance(raw_value, bool):
+            raise ViewerResultError(400, f"viewer parameter {key} must be scalar")
+        value = str(raw_value).strip()
+        if not value or any(part in value for part in ("/", "\\", "\x00", "..")):
+            raise ViewerResultError(400, f"viewer parameter {key} is invalid")
+        clean[key] = _param(key, value)
+    return clean
+
+
+# ------------------------------------------------------------------ the selected square
+
+@dataclass(frozen=True)
+class Selection:
+    """A square of an object.
+
+    ``u`` and ``v`` are its center as fractions of the width and height of ``source_tier`` (None: any tier).
+    Its ``side`` is in arcsec or, in the ``relative`` mode, a fraction of the shorter side of the image.
+    """
+
+    u: float
+    v: float
+    mode: Literal["angular", "relative"]
+    side: float
+    relative_fallback_safe: bool
+    source_tier: str | None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "u": self.u,
+            "v": self.v,
+            "mode": self.mode,
+            "angular_side_arcsec": self.side if self.mode == "angular" else None,
+            "relative_side": self.side if self.mode == "relative" else None,
+            "relative_fallback_safe": self.relative_fallback_safe,
+            **({"source_tier": self.source_tier} if self.source_tier is not None else {}),
+        }
+
+
+def crop_selection(raw: object) -> Selection:
+    """The selected square, with the names of the manifest or those of the viewer (``angularSide``)."""
+    value = _object(raw, "selection")
+    u = finite_number(value.get("u"), "selection.u")
+    v = finite_number(value.get("v"), "selection.v")
+    if not 0.0 <= u <= 1.0 or not 0.0 <= v <= 1.0:
+        raise ViewerResultError(400, "selection center must lie in the unit square")
+    source_tier = value.get("source_tier", value.get("sourceTier"))
+    if source_tier is not None:
+        if not isinstance(source_tier, str) or not _TIER_KEY.fullmatch(source_tier.strip()):
+            raise ViewerResultError(400, "selection.source_tier is invalid")
+        source_tier = source_tier.strip()
+    may_be_relative = value.get("relative_fallback_safe", value.get("relativeFallbackSafe")) is True
+    angular = value.get("angular_side_arcsec", value.get("angularSide"))
+    if angular is not None:
+        side = finite_number(angular, "selection.angular_side_arcsec")
+        if not 0.0 < side <= MAX_ANGULAR_SIDE_ARCSEC:
+            raise ViewerResultError(
+                400, f"selection angular side must be in (0, {MAX_ANGULAR_SIDE_ARCSEC:g}] arcsec")
+        return Selection(u, v, "angular", side, may_be_relative, source_tier)
+    if not may_be_relative:
+        raise ViewerResultError(
+            400, "selection needs an angular side; relative fallback must be explicitly marked safe")
+    side = finite_number(value.get("relative_side", value.get("relativeSide")), "selection.relative_side")
+    if not 0.0 < side <= 1.0:
+        raise ViewerResultError(400, "selection relative side must be in (0, 1]")
+    return Selection(u, v, "relative", side, True, source_tier)
+
+
+# ------------------------------------------------------------------ how it was shown
+
+def _stretch(settings: Mapping[str, Any], name: str, out_of_range: str) -> dict[str, float]:
+    """The ``knee`` and ``gain`` of a display stretch, those that are given."""
+    stretch = {}
+    for key, maximum in _DISPLAY_LIMITS.items():
+        if key in settings:
+            stretch[key] = finite_number(settings[key], f"{name}.{key}")
+            if not 0.0 < stretch[key] <= maximum:
+                raise ViewerResultError(400, out_of_range.format(key=key))
+    return stretch
+
+
+def display_settings(raw: object) -> dict[str, Any]:
+    """How the viewer showed the crop. The manifest keeps it as a note; no saved pixel depends on it."""
+    value = _object(raw, "display")
+    unknown = sorted(set(value) - {"color", "mode", "layout", "knee", "gain", "transfers"})
+    if unknown:
+        raise ViewerResultError(400, f"unsupported display field: {unknown[0]}")
+    settings: dict[str, Any] = {"applied_to_fits": False}
+    for key in ("color", "mode", "layout"):
+        if key in value:
+            if not isinstance(value[key], str) or not _TOKEN.fullmatch(value[key]):
+                raise ViewerResultError(400, f"display.{key} is invalid")
+            settings[key] = value[key]
+    settings |= _stretch(value, "display", "display.{key} is outside the supported range")
+    if "transfers" in value:
+        settings["transfers"] = _transfers(_object(value["transfers"], "display.transfers"))
+    return settings
+
+
+def _transfers(groups: Mapping[str, Any]) -> dict[str, dict[str, float]]:
+    """The stretches of the groups of tiers that have one of their own."""
+    if len(groups) > 8:
+        raise ViewerResultError(400, "display.transfers has too many groups")
+    stretches = {}
+    for group, raw in groups.items():
+        if not _NAME.fullmatch(group):
+            raise ViewerResultError(400, "display transfer group is invalid")
+        name = f"display.transfers.{group}"
+        settings = _object(raw, name)
+        if set(settings) - set(_DISPLAY_LIMITS):
+            raise ViewerResultError(400, "display transfer settings are invalid")
+        stretches[group] = _stretch(settings, name, "display transfer is outside the supported range")
+    return stretches

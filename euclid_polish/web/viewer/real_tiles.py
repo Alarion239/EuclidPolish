@@ -264,4 +264,5 @@ def _cube(index: int, tier: str, params: Params) -> Served:
     raise ViewerError(400, f"bad real-tile tier {tier!r} (lr, jwst, m:<spec>)")
 
 
-COLLECTION = Collection("real", _meta, _cube)
+COLLECTION = Collection("real", _meta, _cube, real_sky=True,
+                        saved_params=frozenset({"source", "models", "jwst_band"}))

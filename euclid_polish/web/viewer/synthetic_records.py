@@ -17,6 +17,7 @@ from euclid_polish.web.viewer.collection import Collection, Params, Served, View
 from euclid_polish.web.viewer.display import (
     ASINH_KNEE_E,
     BAND_NAMES,
+    BHR_FWHM_PARAM,
     SR_PIXEL_SCALE,
     as_hwc,
     bhr_fwhm_arcsec,
@@ -123,4 +124,4 @@ def _cube(index: int, tier: str, params: Params) -> Served:
     }
 
 
-COLLECTION = Collection("sky", _meta, _cube)
+COLLECTION = Collection("sky", _meta, _cube, saved_params=frozenset({"subset", BHR_FWHM_PARAM}))

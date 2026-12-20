@@ -65,4 +65,4 @@ def _cube(index: int, tier: str, _params: Params) -> Served:
     }
 
 
-COLLECTION = Collection("archive-fields", _meta, _cube)
+COLLECTION = Collection("archive-fields", _meta, _cube, real_sky=True, saved_params=frozenset())

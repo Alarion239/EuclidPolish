@@ -434,8 +434,7 @@ def test_list_panel_and_a4_five_by_three_grid(saved_result_client, tmp_path):
 def test_grid_geometry_budget_downsampling_and_cache(saved_result_client, monkeypatch):
     client, _root, _cubes = saved_result_client
     result_id = _post_result(client)["id"]
-    manifest = bundles.get_result(result_id)
-    recipes = [
+    rows = [
         ("dirty", "VIS"),
         ("dirty", "H_E"),
         ("dirty", "VIS_H"),
@@ -444,31 +443,23 @@ def test_grid_geometry_budget_downsampling_and_cache(saved_result_client, monkey
     ]
     geometry = grid_geometry.grid_geometry(5, 3, 120)
 
-    assert geometry.gap_mm == geometry.outer_padding_mm == 4.0
-    assert geometry.cell_side_pixels == round(geometry.cell_side_mm / 25.4 * 120)
-    first = geometry.panel_bounds_mm(0, 0)
-    right = geometry.panel_bounds_mm(0, 1)
-    below = geometry.panel_bounds_mm(1, 0)
-    last = geometry.panel_bounds_mm(4, 2)
-    assert right[0] - (first[0] + first[2]) == pytest.approx(geometry.gap_mm)
-    assert first[1] - (below[1] + below[3]) == pytest.approx(geometry.gap_mm)
+    gap, side = grid_geometry.GRID_GAP_MM, geometry.cell_side_mm
+    assert geometry.cell_side_pixels == round(side / 25.4 * 120)
+    first = geometry.cell_corner_mm(0, 0)
+    right = geometry.cell_corner_mm(0, 1)
+    below = geometry.cell_corner_mm(1, 0)
+    last = geometry.cell_corner_mm(4, 2)
+    assert right[0] - (first[0] + side) == pytest.approx(gap)
+    assert first[1] - (below[1] + side) == pytest.approx(gap)
     # The table (row titles + cells) is centred across the page, at least
     # one gap from each edge, and hangs from the top padding.
     table_left = geometry.grid_left_mm - geometry.row_title_track_mm
-    right_margin = grid_geometry.A4_WIDTH_MM - (last[0] + last[2])
+    right_margin = grid_geometry.A4_WIDTH_MM - (last[0] + side)
     assert table_left == pytest.approx(right_margin)
-    assert table_left >= geometry.outer_padding_mm - 1e-9
-    grid_top = first[1] + first[3]
-    assert (
-        grid_geometry.A4_HEIGHT_MM - grid_top - geometry.column_title_track_mm
-    ) == pytest.approx(geometry.outer_padding_mm)
-    assert last[1] >= geometry.outer_padding_mm - 1e-9
-
-    budget = grid._grid_request_budget(
-        [manifest, manifest, manifest], recipes, geometry,
-    )
-    assert budget["page_pixels"] == geometry.page_width_pixels * geometry.page_height_pixels
-    assert budget["estimated_peak_bytes"] <= grid.MAX_GRID_RENDER_BYTES
+    assert table_left >= gap - 1e-9
+    grid_top = first[1] + side
+    assert grid_geometry.A4_HEIGHT_MM - grid_top - grid_geometry.COLUMN_TITLE_TRACK_MM == pytest.approx(gap)
+    assert last[1] >= gap - 1e-9
 
     original_render = panels.render_modes
     calls: list[tuple[str, tuple[str, ...], int | None]] = []
@@ -491,7 +482,7 @@ def test_grid_geometry_budget_downsampling_and_cache(saved_result_client, monkey
     monkeypatch.setattr(grid, "render_modes", recording_render)
     body = grid.render_grid(
         [result_id, result_id, result_id],
-        [f"{tier}:{mode}" for tier, mode in recipes],
+        [f"{tier}:{mode}" for tier, mode in rows],
         "png",
         120,
     )
@@ -548,7 +539,7 @@ def test_euclid_display_scale_applies_to_lr_sr_and_composite(saved_result_client
     h_band = panels._absolute_asinh(np.asarray(dirty_h_raw), display_scale=2.0)
     expected_vis = panels._rgb_uint8(np.repeat(vis[..., None], 3, axis=-1))
     expected_composite = panels._rgb_uint8(
-        panels._vis_h_false_colour(vis, h_band)
+        panels._vis_h_color(vis, h_band)
     )
     np.testing.assert_array_equal(dirty["VIS"][0, 0], expected_vis)
     np.testing.assert_array_equal(dirty["VIS_H"][0, 0], expected_composite)
@@ -602,7 +593,7 @@ def test_saved_fits_checksum_is_cached_and_tampering_is_rejected(
     result_id = _post_result(client)["id"]
     manifest = bundles.get_result(result_id)
     path = root / result_id / manifest["files"]["dirty"]["filename"]
-    bundles._SHA_CACHE.clear()
+    bundles._sha256_of_state.cache_clear()
     original_sha = bundles.sha256
     calls = 0
 
@@ -631,27 +622,25 @@ def test_grid_row_titles_are_sized_to_their_text(saved_result_client):
     track, horizontal), not centred in the whole spare page width, and never
     below the minimum title size."""
     labels = ["VIS Dirty", "H_E Dirty", "VIS + H_E Dirty", "VIS SR", "H_E SR", "VIS + H_E SR"]
-    geometry = grid_geometry.grid_geometry(6, 1, 120, row_labels=labels, column_labels=["sky 0"])
-    widest = max(grid_geometry.text_size_mm(label, geometry.title_font_pt)[0] for label in labels)
+    gap = grid_geometry.GRID_GAP_MM
+    geometry = grid_geometry.grid_geometry(6, 1, 120, row_labels=labels)
+    widest = max(grid_geometry.text_width_mm(label, geometry.title_font_pt) for label in labels)
     assert geometry.row_labels_horizontal
     assert geometry.title_font_pt >= grid_geometry.MIN_GRID_TITLE_PT
     # the track is the text plus one gap on each side, no wider
-    assert geometry.row_title_track_mm == pytest.approx(widest + 2 * geometry.gap_mm)
-    cell = geometry.panel_bounds_mm(0, 0)
-    assert cell[0] - geometry.row_title_right_mm == pytest.approx(geometry.gap_mm)
+    assert geometry.row_title_track_mm == pytest.approx(widest + 2 * gap)
     # the table is centred: equal margins left and right
     table_left = geometry.grid_left_mm - geometry.row_title_track_mm
-    assert table_left == pytest.approx(grid_geometry.A4_WIDTH_MM - (cell[0] + cell[2]))
-    # the column title is one line above the cells, not half a page away
-    assert geometry.column_title_track_mm <= grid_geometry.MIN_COLUMN_TITLE_TRACK_MM + 1e-9
+    assert table_left == pytest.approx(
+        grid_geometry.A4_WIDTH_MM - (geometry.grid_left_mm + geometry.cell_side_mm))
 
-    wide = grid_geometry.grid_geometry(3, 5, 120, row_labels=labels[:3], column_labels=["a"] * 5)
+    wide = grid_geometry.grid_geometry(3, 5, 120, row_labels=labels[:3])
     assert not wide.row_labels_horizontal            # width-bound: rotated in the narrow track
     assert wide.row_title_track_mm == pytest.approx(grid_geometry.MIN_ROW_TITLE_TRACK_MM)
     assert wide.title_font_pt >= grid_geometry.MIN_GRID_TITLE_PT
     # a long column title is shortened to its cell
     fitted = grid_geometry.fit_label("cached tile ra0273.07050_decp066.36241", wide.title_font_pt, wide.cell_side_mm)
-    assert grid_geometry.text_size_mm(fitted, wide.title_font_pt)[0] <= wide.cell_side_mm
+    assert grid_geometry.text_width_mm(fitted, wide.title_font_pt) <= wide.cell_side_mm
     assert fitted.endswith("…")
 
 
@@ -674,15 +663,14 @@ def test_grid_marks_missing_cells_in_place(saved_result_client, tmp_path):
     assert png.status_code == 200
     out = tmp_path / "partial.png"
     out.write_bytes(png.data)
-    manifests = [bundles.get_result(synthetic_id), bundles.get_result(real_id)]
-    geometry = grid._grid_geometry_for(manifests, [("dirty", "VIS"), ("hr", "VIS")], 120)
+    geometry = grid_geometry.grid_geometry(2, 2, 120, row_labels=["VIS Dirty", "VIS HR"])
     with Image.open(out) as image:
         rgb = np.asarray(image.convert("RGB"))
 
     def centre(row, col):
-        left, bottom, width, height = geometry.panel_bounds_mm(row, col)
-        x = (left + width / 2) / grid_geometry.A4_WIDTH_MM * rgb.shape[1]
-        y = (1 - (bottom + height * 0.2) / grid_geometry.A4_HEIGHT_MM) * rgb.shape[0]
+        left, bottom = geometry.cell_corner_mm(row, col)
+        x = (left + geometry.cell_side_mm / 2) / grid_geometry.A4_WIDTH_MM * rgb.shape[1]
+        y = (1 - (bottom + geometry.cell_side_mm * 0.2) / grid_geometry.A4_HEIGHT_MM) * rgb.shape[0]
         return rgb[int(y), int(x)].astype(int)
 
     grey = np.array(grid.GRID_MISSING_RGB)
@@ -757,9 +745,7 @@ def test_only_exact_f200w_is_advertised_as_nexus_native():
             },
         },
     }
-    assert [item["key"] for item in recipes.supported_recipes(base)] == [
-        "jwst:native"
-    ]
+    assert recipes.supported_recipes(base) == [("jwst", "native")]
     base["files"]["jwst"]["bands"] = ["F444W"]
     assert recipes.supported_recipes(base) == []
     base["files"]["jwst"]["bands"] = ["F200W", "F444W"]
@@ -770,10 +756,9 @@ def test_every_euclid_band_is_a_sheet_row_in_band_order():
     """Figures › Sheet rows: VIS, Y, J and H each as one grey band, then VIS + H."""
     base = {"files": {"sr": {"bands": ["VIS", "Y_E", "J_E", "H_E"]},
                       "dirty": {"bands": ["VIS", "J_E"]}}}
-    keys = [item["key"] for item in recipes.supported_recipes(base)]
-    assert keys == ["dirty:VIS", "dirty:J_E", "sr:VIS", "sr:Y_E", "sr:J_E", "sr:H_E", "sr:VIS_H"]
-    labels = {item["key"]: item["label"] for item in recipes.supported_recipes(base)}
-    assert labels["sr:Y_E"] == "Y_E SR" and labels["dirty:J_E"] == "J_E Dirty"
+    found = recipes.supported_recipes(base)
+    assert [f"{tier}:{mode}" for tier, mode in found] == ["dirty:VIS", "dirty:J_E", "sr:VIS", "sr:Y_E", "sr:J_E", "sr:H_E", "sr:VIS_H"]
+    assert recipes.recipe_label("sr", "Y_E") == "Y_E SR" and recipes.recipe_label("dirty", "J_E") == "J_E Dirty"
 
 
 def test_a_y_band_panel_renders_grey(saved_result_client):

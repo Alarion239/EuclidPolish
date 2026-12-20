@@ -22,6 +22,7 @@ from euclid_polish.config import Config
 # The routes and helpers import both from here.
 from euclid_polish.io.fasrc_cache import records_local_dir as _sky_records_local_dir  # noqa: F401
 from euclid_polish.io.fasrc_cache import records_remote_dir as _sky_records_remote_dir  # noqa: F401
+from euclid_polish.web.saved_results import bundles
 
 #: The repository root (``poster/``, ``output/`` live here).
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -38,19 +39,6 @@ SEARCH_MAX_DIRS = 20_000
 SEARCH_MAX_SECONDS = 4.0
 
 
-def _viewer_results_dir() -> str:
-    """The saved viewer-results root (``helpers.viewer_results.results_root``).
-
-    Duplicated here (three lines) because ``viewer_results`` imports
-    ``viewer_data``, which imports this module: importing it would be a cycle.
-    """
-    explicit = os.environ.get("EUCLID_POLISH_RESULTS_DIR")
-    if explicit:
-        return os.path.expanduser(explicit)
-    data_root = os.environ.get("EUCLID_POLISH_DATA_DIR") or os.fspath(Config.DATA_DIR)
-    return os.path.join(os.path.expanduser(data_root), "viewer_results")
-
-
 def _root_specs() -> list[tuple[str, str, str]]:
     """``(id, label, configured path)`` of every inspectable root, in browse order."""
     data = os.fspath(Config.DATA_DIR)
@@ -61,7 +49,7 @@ def _root_specs() -> list[tuple[str, str, str]]:
         ("sky", "Euclid sky (archive fields)", Config.EUCLID_SKY_DIR),
         ("stars", "Euclid star cutouts", Config.DEFAULT_OUTPUT_DIR),
         ("psf", "Band PSFs", Config.EUCLID_PSF_DIR),
-        ("viewer-results", "Viewer results", _viewer_results_dir()),
+        ("viewer-results", "Viewer results", os.fspath(bundles.results_root())),
         ("population", "Population comparison", os.path.join(data, "population_comparison")),
         ("tng", "TNG SKIRT", Config.TNG_SKIRT_DIR),
         ("vis", "Figures & reconstructions", Config.VIS_DIR),

@@ -18,6 +18,7 @@ from euclid_polish.web.viewer.collection import Collection, Params, Served, View
 from euclid_polish.web.viewer.display import (
     ASINH_KNEE_E,
     BAND_NAMES,
+    BHR_FWHM_PARAM,
     LR_PIXEL_SCALE,
     SR_PIXEL_SCALE,
     as_hwc,
@@ -133,4 +134,4 @@ def _tier_wcs(folder: str, *, is_lr: bool, synthetic: bool) -> dict[str, Any]:
     return {"wcs": wcs} if wcs else {}
 
 
-COLLECTION = Collection("evaluation", _meta, _cube)
+COLLECTION = Collection("evaluation", _meta, _cube, saved_params=frozenset({BHR_FWHM_PARAM}))

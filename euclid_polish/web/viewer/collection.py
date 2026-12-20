@@ -24,11 +24,24 @@ class ViewerError(Exception):
 
 @dataclass(frozen=True)
 class Collection:
-    """A named source of cutouts: ``meta(params)`` lists them, ``cube(index, tier, params)`` reads one."""
+    """A named source of cutouts: ``meta(params)`` lists them, ``cube(index, tier, params)`` reads one.
+
+    Attributes
+    ----------
+    real_sky : bool
+        Whether the cutouts show the real sky.
+    saved_params : frozenset[str] or None
+        The parameters that a saved crop records, None when crops of this collection cannot be saved.
+    shows_jwst_in_color : bool
+        Whether the JWST tier combines several filters unless the request names one.
+    """
 
     name: str
     meta: Callable[[Params], dict[str, Any]]
     cube: Callable[[int, str, Params], Served]
+    real_sky: bool = False
+    saved_params: frozenset[str] | None = None
+    shows_jwst_in_color: bool = False
 
 
 def item_at[ItemT](items: Sequence[ItemT], index: int, message: str = "index out of range") -> ItemT:

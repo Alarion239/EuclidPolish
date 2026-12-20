@@ -134,4 +134,4 @@ def _cube(index: int, tier: str, params: Params) -> Served:
     }
 
 
-COLLECTION = Collection("psfs", _meta, _cube)
+COLLECTION = Collection("psfs", _meta, _cube, saved_params=frozenset({"psf_warp", "psf_warp_seed"}))

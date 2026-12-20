@@ -49,7 +49,7 @@ from euclid_polish.web.viewer.display import (
     receptive_field_constants,
 )
 
-_COLLECTIONS = {
+COLLECTIONS: dict[str, Collection] = {
     module.COLLECTION.name: module.COLLECTION
     for module in (
         synthetic_records, star_cutouts, evaluation, archive_samples, field_tiles, jwst_pairs,
@@ -59,9 +59,9 @@ _COLLECTIONS = {
 
 
 def _collection(name: str) -> Collection:
-    if name not in _COLLECTIONS:
+    if name not in COLLECTIONS:
         raise ViewerError(404, "unknown collection")
-    return _COLLECTIONS[name]
+    return COLLECTIONS[name]
 
 
 def get_meta(collection: str, params: Params) -> dict[str, Any]:
@@ -114,6 +114,7 @@ def get_cube(collection: str, index: int, tier: str, params: Params) -> Served:
 __all__ = [
     "BAND_NAMES",
     "BHR_FWHM_PARAM",
+    "COLLECTIONS",
     "ViewerError",
     "color_constants",
     "get_cube",

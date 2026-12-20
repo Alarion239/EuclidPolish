@@ -1,141 +1,157 @@
-"""The same square of sky in every tier of an object."""
+"""The same square of sky in every tier of an object.
+
+The center of a selection is a point of one tier. Where the tiers have a celestial WCS the point goes through
+the sky to the other tiers, as the lens of the viewer does; without one, it is the same fraction of each
+image. Pixel ``i`` covers ``[i, i + 1)`` here, so the center of a pixel of a WCS (0-based) is at ``i + 0.5``.
+"""
 
 from __future__ import annotations
 
 import math
 import warnings
 from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass
 from typing import Any
 
+import numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
 
+from euclid_polish.image import wcs_keywords
 from euclid_polish.web.saved_results.bundles import ViewerResultError
+from euclid_polish.web.saved_results.request import Selection
 
 MAX_CROP_SIDE_PIXELS = 4096
-MAX_CROP_PIXELS = MAX_CROP_SIDE_PIXELS**2
-#: The WCS keywords a tier must carry for sky-matched crops (C6 CD form).
-WCS_KEYS = ("CTYPE1", "CTYPE2", "CRVAL1", "CRVAL2", "CRPIX1", "CRPIX2",
-             "CD1_1", "CD1_2", "CD2_1", "CD2_2")
+_WCS_TEXT_KEYS = ("CTYPE1", "CTYPE2")
+_WCS_NUMBER_KEYS = ("CRVAL1", "CRVAL2", "CRPIX1", "CRPIX2", "CD1_1", "CD1_2", "CD2_1", "CD2_2")
+WCS_KEYS = (*_WCS_TEXT_KEYS, *_WCS_NUMBER_KEYS)
 
 
-def _crop_bounds(
-    shape: tuple[int, int, int],
-    pixscale: float,
-    selection: Mapping[str, Any],
-    center: tuple[float, float] | None = None,
-) -> dict[str, Any]:
-    """Pixel bounds of the square crop. ``center`` is the continuous crop
-    centre on this tier (pixel ``i`` spans ``[i, i+1)``); default the
-    selection's normalised ``(u, v)`` on this tier's grid."""
-    height, width, _channels = shape
+def clean_wcs(raw: object) -> dict[str, Any] | None:
+    """The WCS keywords of a tier, None when one is missing or makes no sense."""
+    if not isinstance(raw, Mapping):
+        return None
+    text = {key: value for key in _WCS_TEXT_KEYS if isinstance(value := raw.get(key), str) and value.strip()}
+    numbers = {key: float(value) for key in _WCS_NUMBER_KEYS
+               if isinstance(value := raw.get(key), (int, float)) and not isinstance(value, bool)
+               and math.isfinite(value)}
+    if len(text) < len(_WCS_TEXT_KEYS) or len(numbers) < len(_WCS_NUMBER_KEYS):
+        return None
+    if numbers["CD1_1"] * numbers["CD2_2"] - numbers["CD1_2"] * numbers["CD2_1"] == 0.0:
+        return None
+    return text | numbers
+
+
+@dataclass(frozen=True)
+class SourceTier:
+    """One tier of an object, as the viewer shows it."""
+
+    source_tier: str
+    logical: str
+    cube: np.ndarray
+    bands: list[str]
+    pixel_scale: float
+    label: str
+    asinh: float
+    display_scale: float | None
+    direct_rgb: bool
+    transfer_group: str
+    wcs: dict[str, Any] | None
+
+    def sky(self) -> WCS | None:
+        if self.wcs is None:
+            return None
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                wcs = WCS(fits.Header(self.wcs)).celestial
+        except Exception:  # noqa: BLE001 - keywords that astropy refuses
+            return None
+        return wcs if wcs.naxis == 2 and wcs.has_celestial else None
+
+
+@dataclass(frozen=True)
+class Bounds:
+    """The pixels of a square crop, and its side on the sky."""
+
+    x0: int
+    x1: int
+    y0: int
+    y1: int
+    side_pixels: int
+    actual_angular_side_arcsec: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    def crop(self, cube: np.ndarray) -> np.ndarray:
+        return np.ascontiguousarray(cube[self.y0:self.y1, self.x0:self.x1, :], dtype=np.float32)
+
+    def wcs(self, keywords: dict[str, Any] | None) -> dict[str, Any] | None:
+        """The WCS of the crop, from that of the image."""
+        return wcs_keywords.shifted_wcs_keywords(keywords, dx=self.x0, dy=self.y0) if keywords else None
+
+
+def _center_of(tier: SourceTier, selection: Selection) -> tuple[float, float]:
+    """The center of the selection as a fraction of this tier."""
+    height, width = tier.cube.shape[:2]
+    return selection.u * width, selection.v * height
+
+
+def _bounds(tier: SourceTier, selection: Selection, center: tuple[float, float]) -> Bounds:
+    height, width, _channels = tier.cube.shape
     if height <= 0 or width <= 0:
         raise ViewerResultError(415, "cube has an empty spatial axis")
-    if selection["mode"] == "angular":
-        side_float = float(selection["angular_side_arcsec"]) / pixscale
-        side = int(round(side_float))
+    if selection.mode == "angular":
+        side = round(selection.side / tier.pixel_scale)
     else:
-        side = int(round(float(selection["relative_side"]) * min(height, width)))
+        side = round(selection.side * min(height, width))
     if side < 1:
         raise ViewerResultError(400, "selection is smaller than one source pixel")
     if side > min(height, width):
         raise ViewerResultError(400, "selection is larger than one or more source cubes")
-    if side > MAX_CROP_SIDE_PIXELS or side * side > MAX_CROP_PIXELS:
+    if side > MAX_CROP_SIDE_PIXELS:
         raise ViewerResultError(413, "selection crop is too large")
-
-    if center is None:
-        center_x = float(selection["u"]) * width
-        center_y = float(selection["v"]) * height
-    else:
-        center_x, center_y = center
+    center_x, center_y = center
     if not (math.isfinite(center_x) and math.isfinite(center_y)):
         raise ViewerResultError(422, "the selection centre is not on every tier's sky")
-    # Snap float noise from the WCS round trip so an exact .5 never flips.
-    x0 = int(round(round(center_x - side / 2.0, 6)))
-    y0 = int(round(round(center_y - side / 2.0, 6)))
+    # The inner rounding removes the noise of the trip through the sky, so that an exact half never flips.
+    x0 = round(round(center_x - side / 2.0, 6))
+    y0 = round(round(center_y - side / 2.0, 6))
     if x0 < 0 or y0 < 0 or x0 + side > width or y0 + side > height:
         raise ViewerResultError(
-            422,
-            "selection center cannot support the requested matched crop in every tier",
-        )
-    return {
-        "x0": x0,
-        "x1": x0 + side,
-        "y0": y0,
-        "y1": y0 + side,
-        "side_pixels": side,
-        "actual_angular_side_arcsec": side * pixscale,
-    }
+            422, "selection center cannot support the requested matched crop in every tier")
+    return Bounds(x0, x0 + side, y0, y0 + side, side, side * tier.pixel_scale)
 
 
-
-def clean_wcs(raw: Any) -> dict[str, Any] | None:
-    """A tier's C6 WCS keywords, or None when absent/malformed."""
-    if not isinstance(raw, Mapping):
-        return None
-    out: dict[str, Any] = {}
-    for key in WCS_KEYS:
-        value = raw.get(key)
-        if key.startswith("CTYPE"):
-            if not isinstance(value, str) or not value.strip():
-                return None
-            out[key] = value
-        else:
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-                return None
-            out[key] = float(value)
-    if out["CD1_1"] * out["CD2_2"] - out["CD1_2"] * out["CD2_1"] == 0.0:
-        return None
-    return out
+def _anchor(tiers: Sequence[SourceTier], skies: Sequence[WCS | None], selection: Selection) -> int | None:
+    """Which tier the center is a point of: the one the selection names, else the first one with a WCS.
+    None when that tier has no WCS, so that the center cannot go through the sky."""
+    for index, (tier, sky) in enumerate(zip(tiers, skies, strict=True)):
+        if selection.source_tier is None:
+            if sky is not None:
+                return index
+        elif tier.source_tier.lower() == selection.source_tier.lower():
+            return index if sky is not None else None
+    return None
 
 
-
-def _wcs_object(keywords: Mapping[str, Any]) -> WCS | None:
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            wcs = WCS(fits.Header(dict(keywords))).celestial
-    except Exception:  # noqa: BLE001 - malformed keywords
-        return None
-    return wcs if wcs.naxis == 2 and wcs.has_celestial else None
-
-
-
-def matched_bounds(
-    loaded: Sequence[dict[str, Any]], selection: Mapping[str, Any],
-) -> dict[str, float] | None:
-    """Set ``item["bounds"]`` for every tier, matched on the sky.
-
-    The selection centre is the (u, v) of its source tier (``source_tier``,
-    else the first tier with a WCS); it reaches every other tier with a WCS
-    through both WCSs (continuous pixel ``x`` ↔ 0-based centre ``x − 0.5``,
-    as the viewer's ``mapPoint``). Tiers without a WCS — or every tier when
-    the source tier has none — use the normalised (u, v). Returns the sky
-    centre ``{ra, dec}`` (deg) or None."""
-    for item in loaded:
-        item["wcs_object"] = _wcs_object(item["wcs"]) if item.get("wcs") else None
-    wanted = str(selection.get("source_tier") or "").lower()
-    if wanted:
-        anchor = next((item for item in loaded
-                       if item["source_tier"].lower() == wanted), None)
-        if anchor is not None and anchor["wcs_object"] is None:
-            anchor = None
-    else:
-        anchor = next((item for item in loaded if item["wcs_object"] is not None), None)
-
-    sky: tuple[float, float] | None = None
-    if anchor is not None:
-        height, width = anchor["cube"].shape[:2]
-        fx, fy = float(selection["u"]) * width, float(selection["v"]) * height
-        ra, dec = anchor["wcs_object"].pixel_to_world_values(fx - 0.5, fy - 0.5)
-        if math.isfinite(float(ra)) and math.isfinite(float(dec)):
-            sky = (float(ra), float(dec))
-
-    for item in loaded:
-        center = None
-        if sky is not None and item is not anchor and item["wcs_object"] is not None:
-            px, py = item["wcs_object"].world_to_pixel_values(sky[0], sky[1])
-            center = (float(px) + 0.5, float(py) + 0.5)
-        item["bounds"] = _crop_bounds(item["cube"].shape, item["pixscale"], selection, center)
-    return {"ra": sky[0] % 360.0, "dec": sky[1]} if sky is not None else None
-
+def matched_bounds(tiers: Sequence[SourceTier],
+                   selection: Selection) -> tuple[list[Bounds], dict[str, float] | None]:
+    """``(bounds in every tier, {ra, dec} of the center in degrees)``; the center is None without a WCS."""
+    skies = [tier.sky() for tier in tiers]
+    centers = [_center_of(tier, selection) for tier in tiers]
+    sky_center = None
+    anchor = _anchor(tiers, skies, selection)
+    anchor_sky = None if anchor is None else skies[anchor]
+    if anchor is not None and anchor_sky is not None:
+        x, y = centers[anchor]
+        ra, dec = (float(value) for value in anchor_sky.pixel_to_world_values(x - 0.5, y - 0.5))
+        if math.isfinite(ra) and math.isfinite(dec):
+            sky_center = {"ra": ra % 360.0, "dec": dec}
+            for index, sky in enumerate(skies):
+                if sky is not None and index != anchor:
+                    px, py = sky.world_to_pixel_values(ra, dec)
+                    centers[index] = (float(px) + 0.5, float(py) + 0.5)
+    bounds = [_bounds(tier, selection, center) for tier, center in zip(tiers, centers, strict=True)]
+    return bounds, sky_center

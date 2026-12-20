@@ -117,4 +117,4 @@ def _cube(index: int, tier: str, params: Params) -> Served:
     }
 
 
-COLLECTION = Collection("real-field", _meta, _cube)
+COLLECTION = Collection("real-field", _meta, _cube, real_sky=True, saved_params=frozenset({"field"}))

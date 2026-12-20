@@ -1,13 +1,16 @@
-"""What the console lists about saved results."""
+"""What the console lists about saved results: no checksums and no absolute paths."""
 
 from __future__ import annotations
 
 import contextlib
 import os
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
-from euclid_polish.web.helpers import paths
+from euclid_polish.web.helpers import viewer_data
+from euclid_polish.web.helpers.paths import _safe_relpath
+from euclid_polish.web.saved_results import grid_geometry
 from euclid_polish.web.saved_results.bundles import (
     LOGICAL_TIER_ORDER,
     RESULT_ID,
@@ -17,143 +20,131 @@ from euclid_polish.web.saved_results.bundles import (
     load_manifest,
     results_root,
 )
-from euclid_polish.web.saved_results.grid_geometry import (
-    DEFAULT_GRID_DPI,
-    MAX_GRID_DPI,
-    MAX_GRID_RESULTS,
-    MAX_GRID_ROWS,
-    MIN_GRID_DPI,
-)
 from euclid_polish.web.saved_results.panels import ASINH_KNEE_E, ASINH_WHITE_E
-from euclid_polish.web.saved_results.recipes import DISPLAY_MODES, supported_recipes, thumbnail_recipe
+from euclid_polish.web.saved_results.recipes import (
+    DISPLAY_MODES,
+    recipe_label,
+    supported_recipes,
+    thumbnail_recipe,
+)
 
-REAL_COLLECTIONS = frozenset({
-    "archive-fields", "cutouts", "real-field", "jwst-euclid", "nexus-field", "real",
-})
-
-
-def source_label(source: Mapping[str, Any]) -> str:
-    obj = source.get("object")
-    label = obj.get("label") if isinstance(obj, Mapping) else None
-    if not isinstance(label, str) or not label.strip():
-        label = f"{source.get('collection', 'viewer')} {source.get('index', '')}".strip()
-    return label
-
-_PUBLIC_FILE_KEYS = (
+_PUBLIC_KEYS = (
     "filename", "shape_hwc", "bands", "pixscale_arcsec", "source_tier", "source_label",
     "display_scale", "direct_rgb", "transfer_group",
 )
 
 
-def _public_files(manifest: Mapping[str, Any]) -> tuple[dict[str, dict[str, Any]], int, dict[str, str]]:
-    """``({logical: public entry}, bundle bytes, {logical: inspect path})``
-    — no checksums, no absolute paths."""
-    files = manifest.get("files")
-    directory = results_root() / str(manifest.get("id") or "")
-    out: dict[str, dict[str, Any]] = {}
-    inspect: dict[str, str] = {}
-    total = 0
-    if not isinstance(files, Mapping):
-        return out, total, inspect
-    for logical in LOGICAL_TIER_ORDER:
-        entry = files.get(logical)
-        if not isinstance(entry, Mapping):
-            continue
-        public = {key: entry.get(key) for key in _PUBLIC_FILE_KEYS if key in entry}
-        public["wcs"] = entry.get("wcs") is True
-        out[logical] = public
-        path = bundle_file(directory, entry.get("filename"))
-        if path is not None:
-            with contextlib.suppress(OSError):
-                total += path.stat().st_size
-            inspect[logical] = paths._safe_relpath(os.fspath(path))
-    return out, total, inspect
+def source_label(source: Mapping[str, Any]) -> str:
+    """The label of a result that nobody renamed: that of the object it was cut from."""
+    obj = source.get("object")
+    label = obj.get("label") if isinstance(obj, Mapping) else None
+    if isinstance(label, str) and label.strip():
+        return label
+    return f"{source.get('collection', 'viewer')} {source.get('index', '')}".strip()
 
+
+def result_label(manifest: Mapping[str, Any]) -> str:
+    """The label that a person gave the result, else :func:`source_label`."""
+    label = manifest.get("label")
+    return label.strip() if isinstance(label, str) and label.strip() else source_label(_source(manifest))
+
+
+def _source(manifest: Mapping[str, Any]) -> Mapping[str, Any]:
+    source = manifest.get("source")
+    return source if isinstance(source, Mapping) else {}
+
+
+def _regime(source: Mapping[str, Any]) -> str:
+    """``real`` or ``synthetic`` sky. The first results that were saved do not record it."""
+    if source.get("regime") in {"real", "synthetic"}:
+        return source["regime"]
+    collection = viewer_data.COLLECTIONS.get(str(source.get("collection")))
+    return "real" if collection is not None and collection.real_sky else "synthetic"
+
+
+def _total_bytes(paths: Mapping[str, Path]) -> int:
+    total = 0
+    for path in paths.values():
+        with contextlib.suppress(OSError):
+            total += path.stat().st_size
+    return total
+
+
+def _center(manifest: Mapping[str, Any]) -> dict[str, Any] | None:
+    center = manifest.get("center")
+    if not isinstance(center, Mapping):
+        return None
+    return dict(center) if all(isinstance(center.get(key), (int, float)) for key in ("ra", "dec")) else None
 
 
 def result_summary(manifest: Mapping[str, Any]) -> dict[str, Any]:
-    raw_source = manifest.get("source", {})
-    source = raw_source if isinstance(raw_source, Mapping) else {}
-    default_label = source_label(source)
-    user_label = manifest.get("label")
-    label = user_label.strip() if isinstance(user_label, str) and user_label.strip() else default_label
-    recipe_options = supported_recipes(manifest)
-    recipes = [recipe["key"] for recipe in recipe_options]
-    regime = source.get("regime") if isinstance(source, Mapping) else None
-    if regime not in {"real", "synthetic"}:
-        regime = "real" if source.get("collection") in REAL_COLLECTIONS else "synthetic"
-    files, total_bytes, inspect_paths = _public_files(manifest)
-    wcs_tiers = [tier for tier in LOGICAL_TIER_ORDER if files.get(tier, {}).get("wcs")]
-    center = manifest.get("center")
-    if not (isinstance(center, Mapping) and all(
-            isinstance(center.get(key), (int, float)) for key in ("ra", "dec"))):
-        center = None
+    source = _source(manifest)
+    files = manifest["files"]
+    entries = {logical: files[logical] for logical in LOGICAL_TIER_ORDER if logical in files}
+    folder = results_root() / str(manifest["id"])
+    paths = {logical: path for logical, entry in entries.items()
+             if (path := bundle_file(folder, entry.get("filename"))) is not None}
+    wcs_tiers = [logical for logical, entry in entries.items() if entry.get("wcs") is True]
+    recipes = supported_recipes(manifest)
     return {
         "id": manifest["id"],
         "created_utc": manifest.get("created_utc"),
-        "label": label,
-        "default_label": default_label,
-        "regime": regime,
+        "label": result_label(manifest),
+        "default_label": source_label(source),
+        "regime": _regime(source),
         "source": source,
         "selection": manifest.get("selection"),
         "logical_tiers": manifest.get("logical_tiers", []),
         "bands": manifest.get("bands", {}),
         "pixscale_arcsec": manifest.get("pixscale_arcsec", {}),
-        "recipes": recipes,
-        "recipe_options": recipe_options,
+        "recipes": [f"{logical}:{mode}" for logical, mode in recipes],
+        "recipe_options": [{
+            "tier": logical,
+            "mode": mode,
+            "key": f"{logical}:{mode}",
+            "label": recipe_label(logical, mode),
+        } for logical, mode in recipes],
         "thumbnail": thumbnail_recipe(recipes),
-        "files": files,
-        "bytes": total_bytes,
-        "inspect_paths": inspect_paths,
+        "files": {logical: {key: entry[key] for key in _PUBLIC_KEYS if key in entry}
+                  | {"wcs": logical in wcs_tiers} for logical, entry in entries.items()},
+        "bytes": _total_bytes(paths),
+        "inspect_paths": {logical: _safe_relpath(os.fspath(path)) for logical, path in paths.items()},
         "display": manifest.get("display", {}),
-        "wcs_preserved": bool(files) and len(wcs_tiers) == len(files),
+        "wcs_preserved": len(wcs_tiers) == len(entries),
         "wcs_tiers": wcs_tiers,
-        "center": dict(center) if center else None,
+        "center": _center(manifest),
     }
 
 
-
 def get_result_summary(result_id: str) -> dict[str, Any]:
-    """Return the public, path-free summary for one complete saved result."""
     return result_summary(get_result(result_id))
 
 
-
 def list_results() -> dict[str, Any]:
+    """Every complete result, the newest first, and what sheets of them can look like."""
     root = results_root()
-    summaries = []
-    if root.is_dir():
-        for directory in sorted(root.iterdir(), key=lambda path: path.name):
-            if not directory.is_dir() or not RESULT_ID.fullmatch(directory.name):
-                continue
-            manifest = load_manifest(
-                directory, expected_id=directory.name, verify_hashes=True,
-            )
-            if manifest is not None:
-                summaries.append(result_summary(manifest))
+    folders = sorted(root.iterdir()) if root.is_dir() else []
+    manifests = [load_manifest(folder, expected_id=folder.name, verify_hashes=True)
+                 for folder in folders if folder.is_dir() and RESULT_ID.fullmatch(folder.name)]
+    summaries = [result_summary(manifest) for manifest in manifests if manifest is not None]
     summaries.sort(key=lambda item: str(item.get("created_utc") or ""), reverse=True)
     return {
         "schema_version": SCHEMA_VERSION,
         "axis_defaults": {"columns": "results", "rows": "recipes"},
         "limits": {
-            "max_results": MAX_GRID_RESULTS,
-            "max_rows": MAX_GRID_ROWS,
+            "max_results": grid_geometry.MAX_GRID_RESULTS,
+            "max_rows": grid_geometry.MAX_GRID_ROWS,
         },
         "supported": {
             "logical_tiers": list(LOGICAL_TIER_ORDER),
             "modes": list(DISPLAY_MODES),
-            "transfer": {
-                "kind": "asinh_absolute",
-                "knee_e": ASINH_KNEE_E,
-                "white_e": ASINH_WHITE_E,
-            },
+            "transfer": {"kind": "asinh_absolute", "knee_e": ASINH_KNEE_E, "white_e": ASINH_WHITE_E},
             "dpi": {
                 "preview": 120,
-                "default": DEFAULT_GRID_DPI,
-                "min": MIN_GRID_DPI,
-                "max": MAX_GRID_DPI,
+                "default": grid_geometry.DEFAULT_GRID_DPI,
+                "min": grid_geometry.MIN_GRID_DPI,
+                "max": grid_geometry.MAX_GRID_DPI,
             },
         },
         "results": summaries,
     }
-
