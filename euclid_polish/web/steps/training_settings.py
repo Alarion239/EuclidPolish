@@ -11,7 +11,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from euclid_polish.training.kinds import EUCLID_POLISH, POLISH, RETIRED
+from euclid_polish.training.kinds import EUCLID_POLISH, POLISH, RETIRED, loss_for
 from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish.training.setting_text import (
     check_retired_text,
@@ -165,10 +165,12 @@ def member_spec_flags(params: Mapping[str, Any]) -> list[str]:
 #: The form fields, in the order of the recipe.
 SETTING_PARAMS = tuple(param for name, param in _PARAMS.items() if name not in CONFIG_SETTINGS)
 
-#: The settings that only one of the two networks has. ``learn_output_knee`` is what tells them apart, and
-#: EuclidPOLISH has one loss, so neither is a choice.
+#: What makes a ``member_spec`` entry EuclidPOLISH. It has one loss, so that is no choice.
+_FIXED: dict[str, dict[str, Any]] = {
+    POLISH: {}, EUCLID_POLISH: {"learn_output_knee": True, "loss": loss_for(EUCLID_POLISH, None)}}
+#: The settings that only one of the two networks has.
 _ONLY = {POLISH: {"asinh_knee", "loss"},
-         EUCLID_POLISH: {"asinh_knees", "output_knee", "loss_floor",
+         EUCLID_POLISH: {"asinh_knees", "output_knee", "learn_output_knee", "loss_floor",
                          *(name for name in FLAG_SETTINGS if GROUP_OF[name] == "penalties")}}
 
 
@@ -188,14 +190,15 @@ def recipe_forms() -> dict[str, dict[str, Any]]:
     Returns
     -------
     dict
-        Kind to ``settings``, the names of the fields that each model of a job has, and ``values``, the recipe
-        as the text of all fields.
+        Kind to ``settings``, the names of the fields that each model of a job has, ``fixed``, what its
+        ``member_spec`` entry holds besides, and ``values``, the recipe as the text of all fields.
     """
     forms = {}
     for kind, other in ((POLISH, EUCLID_POLISH), (EUCLID_POLISH, POLISH)):
         values = recipe_of(kind).settings()
         forms[kind] = {
             "settings": [name for name in FLAG_SETTINGS if GROUP_OF[name] in ("network", "loss", "penalties")
-                         and name != "learn_output_knee" and name not in _ONLY[other]],
+                         and name not in _ONLY[other] and name not in _FIXED[kind]],
+            "fixed": _FIXED[kind],
             "values": {param.name: write_setting(values[param.name]) for param in SETTING_PARAMS}}
     return forms

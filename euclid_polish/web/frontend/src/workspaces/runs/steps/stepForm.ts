@@ -18,6 +18,8 @@ export type TaskParam = {
   max?: number;
   choices?: string[];
   required?: boolean;
+  /** What a run uses when the field stays empty (training settings). */
+  unset?: string;
 };
 
 export type StepDefaults = {
@@ -256,7 +258,7 @@ export const humanName = (name: string): string => name.replace(/_/g, " ");
 export function paramFacts(p: TaskParam): string {
   const parts: string[] = [];
   const def = toFormValue(p, p.default);
-  parts.push(def === "" ? "default: unset" : `default: ${p.type === "bool" ? (def === "1" ? "on" : "off") : def}`);
+  parts.push(def === "" ? `default: ${p.unset || "unset"}` : `default: ${p.type === "bool" ? (def === "1" ? "on" : "off") : def}`);
   if (p.min != null && p.max != null) parts.push(`${p.min} – ${p.max}`);
   else if (p.min != null) parts.push(`≥ ${p.min}`);
   else if (p.max != null) parts.push(`≤ ${p.max}`);

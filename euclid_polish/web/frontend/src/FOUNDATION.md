@@ -1552,7 +1552,7 @@ workspace has its own subsection below (§11.7–§11.15).
 |---|---|---|
 | `/` Home | `workspaces/home/Dashboard.tsx` (+ `homeModel.ts` headlines and the notebook catch-up entry, `loop.ts` Loop strip / Running now / thumbnails) | — |
 | `synthetic` | `tabs/{Status,Records,Galaxies,Stars,Noise,Psf,Fields}.tsx` (+ `galaxies/`, `stars/`, `psf/`, `fields/`, `statusModel.ts`, `recordsModel.ts`, `noiseModel.ts`, `generate.tsx`, `header.tsx`) | `readiness`, `noisepos`, `archivefield`, `star`, `truth`, `psf`, `tng` |
-| `models` | `tabs/{Universal,Knees,Spectra,Train}.tsx` (+ `attribution/`, `MilestonesSection.tsx`, `MemberInspector.tsx`, `model.ts`, `universal.ts`, `production.ts`, `knees.ts`, `spectra.ts`, `trainModel.ts`, `jobs.ts`, `notes.ts`, `common.tsx`, `testing/` the payload fixtures) | `member` |
+| `models` | `tabs/{Universal,Knees,Spectra,Train}.tsx` (+ `attribution/`, `MilestonesSection.tsx`, `MemberInspector.tsx`, `model.ts`, `universal.ts`, `production.ts`, `knees.ts`, `spectra.ts`, `trainModel.ts`, `trainParts.tsx`, `jobs.ts`, `notes.ts`, `common.tsx`, `testing/` the payload fixtures) | `member` |
 | `sky` | `tabs/{Atlas,Targets,Compare}.tsx` (+ `atlas/`, `targets/`, `compare/`, `results/` the tile card and model picker, `src/sky/` Aladin engine) | `tile`, `source`, `realtile`, `experiment` |
 | `figures` | `tabs/{Plates,Sheet,Studies}.tsx` (+ `plates/`, `sheet/`, `grid/`, `studies/`) | `figure` |
 | `files` | `FilesPage.tsx` (`?fits=`, `?path=`, `dir`, `q`, `hdu`, `slice`, `view`) | `fits` |
@@ -1754,8 +1754,15 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   confirm.
 - The model inspector (`member:member_279`) badges the production model, which cannot be
   archived; an archived model is restored from its zip.
-- **Train** seeds CPUs / memory / time from the newest COMPLETED job of the same kind
-  (`trainModel.ts defaultResources`, else the recipe); under them the `ResourceAdvice` for the
+- **Train** offers the two networks, POLISH and EuclidPOLISH, one row per model, then the data
+  options and the schedule. Its fields, their help and the values it starts from come from the
+  training recipe on the server (the `task_params` of `ensemble_train` and
+  `GET /ensemble/train/recipes.json`); `trainModel.ts` holds no setting, default or rule of its own,
+  and a bad value comes back from the preview in the words of the recipe. Settings of the network,
+  the loss and the penalties travel per model in `member_spec`, the others hold for the job. A clone
+  of a job that used a setting that is gone says so (`retired` of the job).
+- Its resources: CPUs / memory / time from the newest COMPLETED job of the same kind
+  (`trainModel.ts defaultResources`, else the step's defaults); under them the `ResourceAdvice` for the
   built params (`buildParams`), per model = per array task, whose Apply owns the resources like an
   edit (the "As job X" hint stays); "Continue" (`?mode=continue&members=`) trains up to the
   models' `target_steps`; the submit confirm names CPUs, memory and time and its label repeats

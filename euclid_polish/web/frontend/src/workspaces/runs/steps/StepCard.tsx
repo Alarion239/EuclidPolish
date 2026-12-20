@@ -21,8 +21,8 @@ import { refreshJobsFeed, useJobsFeed } from "../../../api/jobs";
 import { invalidate, useResource } from "../../../api/query";
 import { formatDateTime, formatDuration } from "../../../format";
 import {
-  Badge, Button, Callout, Card, CardBody, CardHead, DataTable, Field, IconButton, Input, NumberField, Section,
-  Segmented, Select, Skeleton, Switch, Textarea, Tooltip, confirm, toast, type DataColumn,
+  Badge, Button, Callout, Card, CardBody, CardHead, DataTable, Field, IconButton, Input, Section,
+  Skeleton, Tooltip, confirm, toast, type DataColumn,
 } from "../../../ui";
 import {
   STEPS_STATUS_URL, stepHistoryUrl, type StepHistoryResp, type StepsStatus, type SubmitResp,
@@ -33,10 +33,11 @@ import {
 } from "../model";
 import {
   applyAdvisedResources, changedParams, dangerReasons, defaultResources, defaultValues, editableResources, humanName,
-  initialValues, isChanged, paramFacts, resourcesFromRow, submitBody, submitParams, validateResources, validateValues,
-  visibleParams, type FormValues, type Resources, type Step, type TaskParam,
+  initialValues, resourcesFromRow, submitBody, submitParams, validateResources, validateValues,
+  visibleParams, type FormValues, type Resources, type Step,
 } from "./stepForm";
 import { ResourceAdvice } from "../../shared/ResourceAdvice";
+import { ParamField } from "./ParamField";
 import { SlurmMonitor } from "./SlurmMonitor";
 import "./steps.css";
 
@@ -72,54 +73,6 @@ type Outcome = { kind: "submitted"; jobid: string } | { kind: "queued"; position
 const RESOURCE_LABEL: Record<keyof Resources, string> = {
   n_cpus: "CPUs", n_gpus: "GPUs", memory: "Memory", time_limit: "Time limit",
 };
-
-/* ── one task-param control ───────────────────────────────────────────────── */
-
-function ParamField({ param, value, error, onChange, disabled }: {
-  param: TaskParam; value: string; error?: string; onChange: (v: string) => void; disabled?: boolean;
-}) {
-  const changed = isChanged(param, value);
-  const hint = (
-    <span className="ops-param__hint">
-      {param.help && <span>{param.help}</span>}
-      <span className="ops-dim mono">{param.name} · {param.type} · {paramFacts(param)}</span>
-    </span>
-  );
-  let control: ReactNode;
-  switch (param.type) {
-    case "bool":
-      control = <Switch checked={value === "1" || value.toLowerCase() === "true"} disabled={disabled}
-        onChange={(on) => onChange(on ? "1" : "0")} aria-label={humanName(param.name)} />;
-      break;
-    case "choice": {
-      const choices = param.choices ?? [];
-      control = choices.length <= 3 && choices.every((c) => c.length <= 10)
-        ? <Segmented size="sm" value={value} onChange={onChange} disabled={disabled} aria-label={humanName(param.name)}
-            options={choices.map((c) => ({ value: c, label: c }))} />
-        : <Select size="sm" value={value} onChange={onChange} disabled={disabled}
-            options={choices.map((c) => ({ value: c, label: c }))} />;
-      break;
-    }
-    case "int":
-    case "float":
-      control = <NumberField size="sm" value={value} onChange={onChange} disabled={disabled}
-        min={param.min} max={param.max} step={param.type === "int" ? 1 : "any"}
-        placeholder={param.default == null ? "unset" : undefined} aria-label={humanName(param.name)} />;
-      break;
-    case "json":
-      control = <Textarea value={value} onChange={onChange} rows={2} disabled={disabled} spellCheck={false}
-        className="mono" placeholder={param.default == null ? "unset" : undefined} />;
-      break;
-    default:
-      control = <Input size="sm" value={value} onChange={onChange} disabled={disabled} spellCheck={false}
-        autoComplete="off" placeholder={param.default == null ? "unset (default)" : undefined} />;
-  }
-  return (
-    <div className="ops-param" data-changed={changed || undefined} data-type={param.type}>
-      <Field label={humanName(param.name)} hint={hint} error={error}>{control}</Field>
-    </div>
-  );
-}
 
 /* ── run history of one step ──────────────────────────────────────────────── */
 

@@ -247,9 +247,9 @@ const SUMMARY_SKIP = new Set(["confirm", "partition", "n_cpus", "n_gpus", "memor
   "preset", "array_count", "array_max_parallel", "base_seed", "count", "member_names", "members", "n_members",
   "member_spec", "fork_track", "executor", "workers"]);
 /** The knobs that define what a run made, shown first (the rest follow in
- *  schema order): a model's loss, knee and regime before its batch size. */
-const SUMMARY_FIRST = ["loss", "knee_loss", "mode", "starless", "steps", "target_steps", "extra_steps", "fork_from",
-  "icnr", "noise_aug", "bootstrap", "lr_peak", "n_train", "n_valid", "n_test"];
+ *  schema order): a model's loss and steps before its batch size. */
+const SUMMARY_FIRST = ["loss", "mode", "steps", "target_steps", "extra_steps", "fork_from", "icnr", "lr_peak",
+  "n_train", "n_valid", "n_test"];
 
 /** "k=v · k=v" of the first `max` user-facing params, the defining knobs
  *  first: blanks, bookkeeping and internal `_`-prefixed keys (star-prior
@@ -304,12 +304,14 @@ export function modelsText(names: readonly string[]): string {
   return contiguous ? `models ${sorted[0]}–${sorted[sorted.length - 1]}` : `models ${sorted.join(", ")}`;
 }
 
-/** A SLURM job's label with the models it trains ("Train ensemble ·
- *  models 199–202"; the step's generic "(N members, distinct seeds)" gives
- *  way to the names), unless the label already names them. */
+/** A SLURM job's label with the models it makes: "Train models 199–202" for
+ *  a training job, whatever its label said when it was submitted, and
+ *  "<label> · models 199–202" for another, unless the label already names
+ *  them. */
 export function jobLabel(row: ParamsCarrier & { label?: string | null; step_id?: string | null }): string {
   const raw = String(row.label || row.step_id || "");
   const models = modelsText(modelNames(paramsOf(row)));
+  if (row.step_id === "ensemble_train") return models ? `Train ${models}` : "Train models";
   if (!models || raw.includes(models)) return raw;
   const base = raw.replace(/\s*\([^)]*\)\s*$/, "");
   return base ? `${base} · ${models}` : models;

@@ -10,8 +10,8 @@ from typing import Any
 import pytest
 
 from euclid_polish.training.recipe import TrainingRecipe
-from euclid_polish.training.setting_text import read_setting, write_setting
-from euclid_polish.training.settings import FACTS, setting_help, setting_type
+from euclid_polish.training.setting_text import member_settings, read_setting, write_setting
+from euclid_polish.training.settings import FACTS, GROUP_OF, setting_help, setting_type
 from euclid_polish.web.steps import training
 from euclid_polish.web.steps.task_params import TaskParamError
 from euclid_polish.web.steps.training_settings import (
@@ -30,9 +30,6 @@ OTHER = {"noise_texture_jitter": True, "nisp_artefacts": "real", "bright_stars":
          "evaluate_every": 2500, "milestones": (5000, 10000), "batch_size": 8, "crops_per_field": 16,
          "hr_crop_size": 384, "lr_peak": 1e-4, "plateau_lr_enabled": True, "plateau_lr_min_delta_rel": 0.001,
          "plateau_rollback_min_gap": 2.0, "plateau_lr_recovery": False}
-
-#: Text of the settings of EuclidPOLISH whose value is a list.
-OTHERS = {"isotropy_scales": "128:2:3:1", "real_equivariance_ramp": "0.1,0.2", "real_equivariance_mask": "4,4"}
 
 
 @pytest.fixture(autouse=True)
@@ -138,29 +135,35 @@ def test_the_last_run_fills_the_form_with_text_and_numbers():
 
 
 @pytest.mark.parametrize("kind", ["POLISH", "EuclidPOLISH"])
-def test_the_recipe_of_the_form_is_the_one_of_the_library(kind: str):
+def test_the_form_of_a_model_is_the_recipe_of_the_library(kind: str):
     form = recipe_forms()[kind]
     recipe = (TrainingRecipe.polish() if kind == "POLISH" else TrainingRecipe.euclid_polish()).replace(
         forward_onthefly=True, icnr=True)
-    values = {name: text for name, text in form["values"].items() if text != ""}
-    assert {name: read_setting(name, text) if setting_type(name) is not bool else text == "1"
-            for name, text in values.items()} == {
-        name: value for name, value in recipe.settings().items() if name in form["values"] and value not in (None, ())}
-    learned = {"learn_output_knee": "1"} if kind == "EuclidPOLISH" else {}
-    assert _prepare({**values, **learned})["loss"] == recipe.loss_name
+    own = [*form["settings"], *form["fixed"]]
+    spec = {name: form["values"][name] for name in form["settings"] if form["values"][name]} | form["fixed"]
+    spec |= {name: text == "1" for name, text in spec.items() if setting_type(name) is bool and text in ("0", "1")}
+    run = {name: text for name, text in form["values"].items() if text and name not in own and GROUP_OF[name] not in
+           ("network", "loss", "penalties")}
+    args = parse_args(_command({**run, "member_spec": json.dumps([spec])})[1:])
+    settings = member_settings(vars(args), json.loads(args.member_spec)[0])
+    expected = recipe.settings()
+    assert {name: settings[name] for name in own if name in settings} == {
+        name: expected[name] for name in own if name in settings}
+    assert (int(args.steps), int(args.evaluate_every), args.forward_onthefly, args.xla) == (
+        expected["steps"], expected["evaluate_every"], 1, expected["xla"])
 
 
 @pytest.mark.parametrize(("kind", "other"), [("POLISH", "EuclidPOLISH"), ("EuclidPOLISH", "POLISH")])
-def test_each_network_offers_its_own_settings(kind: str, other: str):
+def test_a_network_refuses_the_settings_of_the_other(kind: str, other: str):
     forms = recipe_forms()
-    recipe = TrainingRecipe.production("tiles.npy").replace(asinh_knee=None) if kind == "EuclidPOLISH" \
-        else TrainingRecipe.polish()
-    values = {"asinh_knee": 10.0, "loss": "l1", "asinh_knees": (1.0, 2.0), "real_equivariance_tiles": "x.npy"}
+    recipe = TrainingRecipe.polish() if kind == "POLISH" else TrainingRecipe.production("tiles.npy")
     both = set(forms[kind]["settings"]) & set(forms[other]["settings"])
     assert both == {"num_res_blocks", "icnr"}
+    texts = {"loss": "l1", "isotropy_scales": "128:2:3:1", "real_equivariance_ramp": "0.1,0.2",
+             "asinh_knees": "1,10", "real_equivariance_mask": "4,4"}
     for name in set(forms[other]["settings"]) - both:
         with pytest.raises(ValueError, match=r".+"):
-            recipe.replace(**{name: values.get(name, read_setting(name, OTHERS.get(name, "1")))})
+            recipe.replace(**{name: read_setting(name, texts.get(name, "1"))})
 
 
 def test_the_step_imports_without_tensorflow():

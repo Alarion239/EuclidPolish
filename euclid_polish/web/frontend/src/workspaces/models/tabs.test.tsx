@@ -15,6 +15,7 @@ import { useInspector } from "../../state/inspector";
 import { useSelection } from "../../state/selection";
 import { resetConfirm } from "../../ui";
 import type { MemberDetail, MemberRow } from "./api";
+import { TRAIN_FIELDS, TRAIN_RECIPES } from "./testing/trainFixture";
 import { payload as universalPayload, universalProduction, urow } from "./testing/universalFixture";
 import MemberInspector from "./MemberInspector";
 import Train from "./tabs/Train";
@@ -44,7 +45,7 @@ const member = (n: number, patch: Partial<MemberRow> = {}): MemberRow => ({
 
 const MEMBERS = {
   members: [
-    member(196, { asinh_knee: null, asinh_knees: [0.1, 1, 10, 100, 1000, 10000], output_knee: 10, knee_loss: "balanced",
+    member(196, { asinh_knee: null, asinh_knees: [0.1, 1, 10, 100, 1000, 10000], output_knee: 10,
       knee_integrated: { VIS: 54.7, Y_E: 64.1, J_E: 60.7, H_E: 60.3, mean: 59.96 } }),
     member(197, { asinh_knee: null, asinh_knees: [0.1, 1, 10, 100, 1000, 10000], output_knee: null }),
     member(178, { step: 52000, fraction: 52 / 70, status: "timeout", timeout: true }),
@@ -64,8 +65,8 @@ const TRAIN_JOB = {
   jobid: "48107719", state: "COMPLETED", submitted_at: "2026-09-24T04:54:24Z", ended_at: new Date(Date.now() - 86_400_000).toISOString(), mode: "add",
   member_names: ["member_195", "member_196"], req_time_limit: "3:00:00", req_memory: "32G", req_cpus: 4,
   params: { mode: "add", count: 2, steps: "70000", member_spec: JSON.stringify([
-    { loss: "l2", bootstrap: 0.7, asinh_knees: [0.1, 1, 10, 100, 1000, 10000], knee_loss: "balanced", output_knee: 10, num_res_blocks: 32, icnr: true },
-    { loss: "l2", bootstrap: 0.7, asinh_knee: 3000, num_res_blocks: 32, icnr: true }]) },
+    { loss: "l2", asinh_knees: [0.1, 1, 10, 100, 1000, 10000], learn_output_knee: true, output_knee: 10, num_res_blocks: 32, icnr: true },
+    { loss: "l2", asinh_knee: 3000, num_res_blocks: 32, icnr: true }]) },
 };
 
 beforeEach(() => {
@@ -75,8 +76,10 @@ beforeEach(() => {
     "GET /api/experiments": () => ({ body: { experiments: [] } }),
     "GET /api/models": () => ({ body: { models: [] } }),
     "GET /ensemble/training-jobs.json": () => ({ body: { jobs: [TRAIN_JOB] } }),
+    "GET /ensemble/train/recipes.json": () => ({ body: { recipes: TRAIN_RECIPES } }),
+    "GET /ensemble/universal.json?mode=starfull": () => ({ body: universalPayload({ models: [] }) }),
     "GET /api/fasrc/steps/status": () => ({ body: { ssh_connected: false, steps: [{ step_id: "ensemble_train",
-      defaults: { partition: "gpu", n_cpus: 4, n_gpus: 1, memory: "32G", time_limit: "48:00:00" }, fixed_gpus: 1 }] } }),
+      defaults: { partition: "gpu", n_cpus: 4, n_gpus: 1, memory: "32G", time_limit: "48:00:00" }, fixed_gpus: 1, task_params: TRAIN_FIELDS }] } }),
     "GET /api/fasrc/status": () => ({ body: { ssh_connected: false, last_error: "timed out" } }),
     "GET /api/config": () => ({ body: { config: { psf_warp_prob: 1, psf_warp_alpha_max: 5, psf_warp_sigma: 3, saturation_mask_prob: 0.5,
       lr_peak: 0.0002, lr_final: 1e-6, lr_warmup_steps: 2000, plateau_lr_enabled: false } } }),
@@ -323,7 +326,7 @@ describe("train", () => {
     fireEvent.click(screen.getByRole("button", { name: "Repeat last batch" }));
     await waitFor(() => {
       const spec = JSON.parse(posts("/ensemble/train/preview").at(-1)!.form.member_spec);
-      expect(spec[0]).toMatchObject({ asinh_knees: [0.1, 1, 10, 100, 1000, 10000], output_knee: 10, knee_loss: "balanced" });
+      expect(spec[0]).toMatchObject({ asinh_knees: [0.1, 1, 10, 100, 1000, 10000], output_knee: 10, learn_output_knee: true, loss: "l2" });
       expect(spec[1]).toMatchObject({ asinh_knee: 3000 });
     });
     const submit = await screen.findByRole("button", { name: "Submit 2 models to SLURM" });
@@ -363,7 +366,7 @@ describe("train", () => {
 
   it("sends a test run to the step's test partition", async () => {
     routes["GET /api/fasrc/steps/status"] = () => ({ body: { ssh_connected: true, steps: [{ step_id: "ensemble_train",
-      defaults: { partition: "gpu", n_cpus: 24, n_gpus: 1, memory: "32G", time_limit: "48:00:00" }, fixed_gpus: 1, test_partition: "gpu_test" }] } });
+      defaults: { partition: "gpu", n_cpus: 24, n_gpus: 1, memory: "32G", time_limit: "48:00:00" }, fixed_gpus: 1, test_partition: "gpu_test", task_params: TRAIN_FIELDS }] } });
     routes["GET /api/fasrc/status"] = () => ({ body: { ssh_connected: true } });
     routes["POST /api/fasrc/steps/ensemble_train/submit"] = () => ({ body: { ok: true, jobid: "52300000" } });
     show(<Train />, "/models/train");
@@ -374,7 +377,7 @@ describe("train", () => {
     fireEvent.click(submit);
     await answer(/^Submit 1 model/, "Submit");
     await waitFor(() => expect(posts("/api/fasrc/steps/ensemble_train/submit").at(-1)?.form)
-      .toMatchObject({ partition: "gpu_test", n_gpus: "1", xla: "0", bf16: "0" }));
+      .toMatchObject({ partition: "gpu_test", n_gpus: "1", steps: "900000", xla: "1" }));
   });
 
   it("starts from the last finished batch's resources and continues TIMEOUT models up to their target", async () => {
@@ -427,7 +430,7 @@ describe("train", () => {
     const ask = posts("/api/fasrc/resources/ensemble_train/recommend").at(-1)!;
     const preview = posts("/ensemble/train/preview").at(-1)!;
     expect((ask.json as { params: unknown }).params).toEqual(preview.form);          // the same built params
-    expect((ask.json as { resources: unknown }).resources).toEqual({ n_cpus: "4", n_gpus: "1", memory: "32G", time_limit: "3:00:00" });
+    expect((ask.json as { resources: unknown }).resources).toEqual({ n_cpus: "4", n_gpus: "1", memory: "32G", time_limit: "48:00:00" });
     expect(document.querySelector(".radv__field")?.textContent).toBe("CPUs / model");  // per array task
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect((cpus as HTMLInputElement).value).toBe("6"));
@@ -436,15 +439,50 @@ describe("train", () => {
     expect(screen.getByText(/As job 48107719/)).toBeTruthy();
   });
 
-  it("offers no star regime and never sends one, even for a clone of a legacy starless batch", async () => {
+  it("names what a cloned job trained with that is gone, and never sends it", async () => {
     routes["GET /ensemble/training-jobs.json"] = () => ({ body: { jobs: [
-      { ...TRAIN_JOB, jobid: "47000001", params: { ...TRAIN_JOB.params, starless: "1" } }] } });
+      { ...TRAIN_JOB, jobid: "47000001", retired: ["bootstrap=0.7", "starless=1"], params: { ...TRAIN_JOB.params, bootstrap: "0.7", starless: "1" } }] } });
     show(<Train />, "/models/train?from=47000001");
+    expect(await screen.findByText("bootstrap=0.7, starless=1")).toBeTruthy();
     await waitFor(() => expect(JSON.parse(posts("/ensemble/train/preview").at(-1)!.form.member_spec)).toHaveLength(2));
-    expect(posts("/ensemble/train/preview").every((c) => !("starless" in c.form))).toBe(true);
-    expect(screen.queryByRole("radiogroup", { name: "Regime" })).toBeNull();
-    expect(screen.queryByText(/starless|starfull|regime/i)).toBeNull();
+    expect(posts("/ensemble/train/preview").every((c) => !("starless" in c.form) && !("bootstrap" in c.form))).toBe(true);
     expect(await screen.findByRole("button", { name: "Submit 2 models to SLURM" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Recipe" }));
+    expect(screen.queryByText("bootstrap=0.7, starless=1")).toBeNull();
+  });
+
+  it("offers the two models, each with its own settings, and the submit's refusal in the server's words", async () => {
+    routes["POST /ensemble/train/preview"] = (form) => (form.member_spec.includes('"many"')
+      ? { status: 400, body: { ok: false, error: "num_res_blocks must be a number, got 'many'" } }
+      : { body: { ok: true, mode: "add", member_names: ["member_199"], count: 1, array: null, command: [], command_text: "python", base_seed: null, star_prior: true } });
+    show(<Train />, "/models/train");
+    const row = await screen.findByRole("group", { name: "Model 1" });
+    expect(within(row).getByText("Isotropy penalty 0.5")).toBeTruthy();
+    expect(within(row).queryByText("Isotropy scales")).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "Edit the penalties" }));
+    expect((within(row).getByRole("textbox", { name: "Isotropy scales" }) as HTMLInputElement).value).toBe("128:2:3:1,128:48:64:1");
+    expect(within(row).queryByText("Loss")).toBeNull();                  // EuclidPOLISH has one loss
+    fireEvent.change(within(row).getByRole("combobox", { name: "Model" }), { target: { value: "POLISH" } });
+    expect(await within(row).findByText("Loss")).toBeTruthy();
+    expect(within(row).queryByText("Asinh knees")).toBeNull();
+    expect((screen.getByRole("spinbutton", { name: "Steps" }) as HTMLInputElement).value).toBe("100000");
+    await waitFor(() => expect(JSON.parse(posts("/ensemble/train/preview").at(-1)!.form.member_spec)).toEqual([{ num_res_blocks: 32, icnr: true, loss: "l1" }]));
+    // gone from the form: the variants there no longer are
+    expect(screen.queryByText(/bootstrap|noise aug|knee loss|starless|starfull/i)).toBeNull();
+  });
+
+  it("marks and sends a data option that was changed for this batch", async () => {
+    show(<Train />, "/models/train");
+    fireEvent.click(await screen.findByRole("switch", { name: /Change the data options/ }));
+    fireEvent.change(screen.getByRole("spinbutton", { name: "HR crop size" }), { target: { value: "384" } });
+    await waitFor(() => expect(posts("/ensemble/train/preview").at(-1)?.form.hr_crop_size).toBe("384"));
+  });
+
+  it("starts no job and submits nothing when the page opens", async () => {
+    show(<Train />, "/models/train");
+    expect(await screen.findByText("member_199")).toBeTruthy();
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.url).filter((u) => u !== "/ensemble/train/preview"))
+      .toEqual(calls.filter((c) => c.url === "/api/fasrc/resources/ensemble_train/recommend").map((c) => c.url));
   });
 });
 

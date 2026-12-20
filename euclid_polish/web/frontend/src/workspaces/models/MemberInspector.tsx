@@ -142,7 +142,6 @@ export default function MemberInspector({ id }: InspectorProps) {
           </span> : "—"],
           ["knee", k ? k.title : "—"],
           ["depth", r.blocks != null ? `${r.blocks} blocks` : "—"],
-          ["bootstrap · noise", `${r.bootstrap ?? "off"} · ${r.noise_aug ?? 0} RN`],
           ["ICNR", r.icnr ? "yes" : "no"],
           r.forked_from ? ["forked from", r.forked_from] : null,
           ["seed", r.seed != null ? String(r.seed) : "—"],

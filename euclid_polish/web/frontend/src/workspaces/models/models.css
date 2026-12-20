@@ -57,17 +57,18 @@
 .mdl-spec { display: flex; flex-direction: column; gap: 6px; }
 /* the model's number sits in the row's left gutter, outside the field grid:
    a 28 px grid column also took the fields that wrapped onto a second grid
-   row (Bootstrap / Seed squeezed to 28 px, their labels overlapping) */
+   row, squeezed to 28 px with their labels overlapping */
 .mdl-spec__row {
   position: relative;
   display: grid; gap: var(--s2); align-items: end;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); padding: var(--s2) var(--s2) var(--s2) 40px;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); padding: var(--s2) var(--s2) var(--s2) 40px;
   border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-1);
 }
 .mdl-spec__idx { position: absolute; left: var(--s2); top: calc(var(--s2) + 26px); font: var(--fw-semibold) var(--fs-xs) var(--font-mono); color: var(--text-dim); }
 .mdl-spec__row .ui-field { min-width: 0; }
 .mdl-spec__row .ui-input, .mdl-spec__row .ui-select { width: 100%; min-width: 0; }
 .mdl-spec__wide { grid-column: span 2; }
+.mdl-spec__full { grid-column: 1 / -1; }
 .mdl-form { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); align-items: end; }
 .mdl-form .ui-field, .mdl-form .ui-input, .mdl-form .ui-select { min-width: 0; width: 100%; }
 .mdl-cmd {

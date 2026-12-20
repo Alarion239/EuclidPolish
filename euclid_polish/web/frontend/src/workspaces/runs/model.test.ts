@@ -119,8 +119,8 @@ describe("paramsSummary", () => {
   it("leaves out array and seed bookkeeping and puts the model-defining knobs first", () => {
     expect(paramsSummary({
       array_count: 4, array_max_parallel: 4, base_seed: 4039766209, batch_size: 4, count: 4, member_names: ["member_199"],
-      member_spec: "[{}]", crops_per_field: 2, loss: "l1", knee_loss: "multi", mode: "starfull", steps: 70000, icnr: 1,
-    }, 5)).toBe("loss=l1 · knee_loss=multi · mode=starfull · steps=70000 · icnr=1");
+      member_spec: "[{}]", crops_per_field: 2, loss: "l1", mode: "starfull", steps: 70000, icnr: 1,
+    }, 4)).toBe("loss=l1 · mode=starfull · steps=70000 · icnr=1");
   });
 });
 
@@ -155,13 +155,15 @@ describe("job labels name the models", () => {
     expect(modelsText([])).toBe("");
   });
   it("adds the models to a SLURM job's label once", () => {
-    expect(jobLabel({ label: "Train ensemble", step_id: "ensemble_train",
-      params_json: JSON.stringify({ member_names: "member_199,member_200" }) })).toBe("Train ensemble · models 199–200");
-    expect(jobLabel({ label: null, step_id: "ensemble_train", params: { member_names: "member_7" } }))
-      .toBe("ensemble_train · model 7");
+    expect(jobLabel({ label: "Train models", step_id: "ensemble_train",
+      params_json: JSON.stringify({ member_names: "member_199,member_200" }) })).toBe("Train models 199–200");
+    // a job from before has another label
+    expect(jobLabel({ label: "Train ensemble (N members, distinct seeds)", step_id: "ensemble_train", params: { member_names: "member_7" } }))
+      .toBe("Train model 7");
+    expect(jobLabel({ label: null, step_id: "ensemble_train" })).toBe("Train models");
     expect(jobLabel({ label: "euclid_query", step_id: "euclid_query" })).toBe("euclid_query");
-    expect(jobLabel({ label: "Train ensemble (N members, distinct seeds)",
-      params: { member_names: "member_199,member_200,member_201,member_202" } })).toBe("Train ensemble · models 199–202");
+    expect(jobLabel({ label: "Pull (two files)",
+      params: { member_names: "member_199,member_200,member_201,member_202" } })).toBe("Pull · models 199–202");
     expect(jobLabel({ label: "models 199–200 continue", params: { mode: "continue", members: "member_199,member_200" } }))
       .toBe("models 199–200 continue");
   });
@@ -198,7 +200,7 @@ describe("Runs › Live: one list of local and SLURM jobs", () => {
     // running first (newest first among them), then the pending job
     expect(items.map((i) => i.key)).toEqual(["slurm:200", "local:a", "slurm:300"]);
     expect(items[1]).toMatchObject({ source: "local", state: "RUNNING", label: "job a", progress: "tile 2 / 4 (50%)" });
-    expect(items[0]).toMatchObject({ source: "slurm", label: "Train · models 199–200", where: "holygpu1", elapsed: "1:00 / 3:00:00" });
+    expect(items[0]).toMatchObject({ source: "slurm", label: "Train models 199–200", where: "holygpu1", elapsed: "1:00 / 3:00:00" });
     expect(items[2]).toMatchObject({ state: "PENDING", where: "(Priority)" });
     expect(scopeCounts(items)).toEqual({ all: 3, local: 1, slurm: 2 });
   });
@@ -223,7 +225,7 @@ describe("Runs › History: one ledger of local and SLURM runs", () => {
     const local = [job("r", { status: "running" }), job("d", { started: Date.parse("2026-09-21T10:00:00Z") / 1000, duration: 30, status: "failed" })];
     const items = historyItems(ledger, local);
     expect(items.map((i) => i.key)).toEqual(["12", "local:d", "11"]);
-    expect(items[0]).toMatchObject({ source: "slurm", state: "TIMEOUT", step: "ensemble_train", label: "ensemble_train · models 7–8" });
+    expect(items[0]).toMatchObject({ source: "slurm", state: "TIMEOUT", step: "ensemble_train", label: "Train models 7–8" });
     expect(items[1]).toMatchObject({ source: "local", state: "FAILED", step: "k", elapsed: 30, label: "job d" });
     expect(items[2].elapsed).toBe(120);
   });

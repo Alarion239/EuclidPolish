@@ -9,11 +9,11 @@ const RUN = (p: Partial<RunUsage> & { jobid: string }): RunUsage => ({
   submitted_at: null, state: "COMPLETED", partition: "gpu", cpus: 16, gpus: 1, req_memory: "32G", req_memory_mb: 32768,
   req_time_limit: "3:00:00", req_time_s: 10800, elapsed_s: 9000, cpu_efficiency: 0.5, cores_used: 8, peak_mem_mb: 16384,
   mem_ratio: 0.5, time_ratio: 0.83, gpu_util: 70, gpu_mem_used_mb: 79000, units: 70000, units_label: "steps",
-  key_label: "new · batch 16", label: "Train ensemble", ...p,
+  key_label: "new · batch 16", label: "Train models", ...p,
 });
 
 const SUMMARY: StepSummary = {
-  step_id: "ensemble_train", label: "Train ensemble", needs_gpu: true, registered: true, runs: 58,
+  step_id: "ensemble_train", label: "Train models", needs_gpu: true, registered: true, runs: 58,
   states: { completed: 28, oom: 3, timeout: 16, failed: 6, cancelled: 5, running: 0 },
   success_rate: 0.5, last_submitted_at: "2026-09-27T21:25:02Z", cpu_efficiency: 0.42, gpu_util: 71.4, mem_ratio: 0.4,
   time_ratio: 0.9, peak_mem_p90_mb: 20000, cpu_hours_alloc: 2000, cpu_hours_used: 800, gpu_hours_alloc: 120,

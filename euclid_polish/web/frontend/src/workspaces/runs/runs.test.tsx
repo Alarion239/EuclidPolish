@@ -311,7 +311,7 @@ describe("Runs › Live", () => {
   beforeEach(() => {
     routes["GET /api/jobs"] = () => ({ body: [localJob("a"), localJob("b", { status: "done" })] });
     routes["GET /api/fasrc/current-submission"] = () => ({ body: { ok: true, current: null, queue: { count: 0, items: [], halted: false },
-      live: [{ jobid: "100", state: "RUNNING", label: "Train ensemble", step_id: "ensemble_train", submitted_at: 1_790_000_100,
+      live: [{ jobid: "100", state: "RUNNING", label: "Train models", step_id: "ensemble_train", submitted_at: 1_790_000_100,
         params_json: JSON.stringify({ member_names: "member_199,member_200,member_201,member_202" }), nodes: "holygpu1",
         time: "2:00:00", time_limit: "3:00:00" }] } });
     routes["GET /api/fasrc/queue"] = () => ({ body: { ok: true, rows: [
@@ -325,25 +325,25 @@ describe("Runs › Live", () => {
   it("lists the local and SLURM jobs in one table, the labels naming the models, with scope counts", async () => {
     show(<Live />);
     const grid = await screen.findByRole("grid", { name: "Running and queued jobs" });
-    expect(await within(grid).findByText("Train ensemble · models 199–202")).toBeTruthy();
+    expect(await within(grid).findByText("Train models 199–202")).toBeTruthy();
     expect(within(grid).getByText("job a")).toBeTruthy();
     expect(within(grid).queryByText("job b")).toBeNull();                         // finished: in History
     expect((await within(grid).findAllByText("smoke-single")).length).toBeGreaterThan(0); // CLI, read-only
     expect(screen.queryByRole("button", { name: "Cancel smoke-single" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Cancel Train ensemble · models 199–202" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancel Train models 199–202" })).toBeTruthy();
     const scope = screen.getByRole("radiogroup", { name: "Scope" });
     await waitFor(() => expect(within(scope).getByRole("radio", { name: "SLURM · 2" })).toBeTruthy());
     expect(within(scope).getByRole("radio", { name: "This laptop · 1" })).toBeTruthy();
     fireEvent.click(within(scope).getByRole("radio", { name: "This laptop · 1" }));
     await waitFor(() => expect(params().get("scope")).toBe("local"));
-    await waitFor(() => expect(within(grid).queryByText("Train ensemble · models 199–202")).toBeNull());
+    await waitFor(() => expect(within(grid).queryByText("Train models 199–202")).toBeNull());
   });
 
   it("opens a local job's log beside the list, and a SLURM job's monitor", async () => {
     show(<Live />, "/runs/live?job=local:a");
     expect(await screen.findByText("tick")).toBeTruthy();
     const grid = await screen.findByRole("grid", { name: "Running and queued jobs" });
-    fireEvent.click(await within(grid).findByText("Train ensemble · models 199–202"));
+    fireEvent.click(await within(grid).findByText("Train models 199–202"));
     await waitFor(() => expect(params().get("job")).toBe("100"));
     await waitFor(() => expect(gets("/api/fasrc/jobs/100/status").length).toBeGreaterThan(0));
   });
@@ -373,7 +373,7 @@ const LEDGER = {
   rows: [
     { jobid: "7", step_id: "euclid_query", state: "", db_state: "UNKNOWN", state_display: "UNKNOWN",
       submitted_at: "2026-09-01T00:00:00Z", params: { num_stars: "10" }, req_cpus: "2", req_gpus: "1" },
-    { jobid: "9", step_id: "ensemble_train", label: "Train ensemble", state: "TIMEOUT", submitted_at: "2026-09-02T00:00:00Z",
+    { jobid: "9", step_id: "ensemble_train", label: "Train models", state: "TIMEOUT", submitted_at: "2026-09-02T00:00:00Z",
       params: { member_names: "member_7,member_8" }, req_gpus: "1", jobstats_gpu_util: "78", elapsed_seconds: "10800",
       log_path: "logs/pipeline/train-9.out", err_path: "logs/pipeline/train-9.err" },
   ],
@@ -396,7 +396,7 @@ describe("Runs › History", () => {
     show(<History />, "/runs/history");
     const grid = await screen.findByRole("grid", { name: "Run history" });
     expect(await within(grid).findByText("UNKNOWN")).toBeTruthy();
-    expect(within(grid).getByText("Train ensemble · models 7–8")).toBeTruthy();
+    expect(within(grid).getByText("Train models 7–8")).toBeTruthy();
     expect(await within(grid).findByText("job d")).toBeTruthy();                  // a finished local job
     fireEvent.click(screen.getByRole("button", { name: /Reconcile 1/ }));
     await waitFor(() => expect(posts("/api/fasrc/refresh-accounting")[0]?.form).toEqual({ scope: "unresolved" }));
@@ -409,10 +409,10 @@ describe("Runs › History", () => {
     expect(clone.textContent).toBe("Clone");
     expect(clone.getAttribute("href")).toBe("/runs/steps?step=ensemble_train&clone=9");
     const query = within(grid).getByText("UNKNOWN").closest("tr") as HTMLElement;
-    const train = within(grid).getByText("Train ensemble · models 7–8").closest("tr") as HTMLElement;
+    const train = within(grid).getByText("Train models 7–8").closest("tr") as HTMLElement;
     expect(train.textContent).toContain("78%");
     expect(query.textContent).not.toContain("mem");                       // euclid_query is a CPU step
-    fireEvent.click(within(train).getByRole("button", { name: "Logs of Train ensemble · models 7–8" }));
+    fireEvent.click(within(train).getByRole("button", { name: "Logs of Train models 7–8" }));
     await waitFor(() => expect(params().get("run")).toBe("9"));
     expect(params().get("logs")).toBe("1");
   });
@@ -428,7 +428,7 @@ describe("Runs › History", () => {
     const grid = screen.getByRole("grid", { name: "Run history" });
     await waitFor(() => expect(within(grid).queryByText("UNKNOWN")).toBeNull());
     expect(within(grid).queryByText("job d")).toBeNull();                          // campaigns log FASRC jobs only
-    expect(within(grid).getByText("Train ensemble · models 7–8")).toBeTruthy();
+    expect(within(grid).getByText("Train models 7–8")).toBeTruthy();
   });
 
   it("opens the selected run's log and, for a training run, its wall time per 1000 steps", async () => {
@@ -449,7 +449,7 @@ describe("Runs › History", () => {
 
 describe("Runs › Steps", () => {
   const OTHER: Step = { ...QUERY, step_id: "vis_noise_sample", label: "Sample VIS noise", task_params: [], last_params: null, outputs: [] };
-  const TRAIN: Step = { ...QUERY, step_id: "ensemble_train", label: "Train ensemble", needs_gpu: true, task_params: [], last_params: null, outputs: [] };
+  const TRAIN: Step = { ...QUERY, step_id: "ensemble_train", label: "Train models", needs_gpu: true, task_params: [], last_params: null, outputs: [] };
   beforeEach(() => {
     routes["GET /api/fasrc/steps/status"] = () => ({ body: { ok: true, ssh_connected: true, steps: [QUERY, OTHER, TRAIN] } });
     for (const s of ["vis_noise_sample", "euclid_query", "ensemble_train"]) {
@@ -461,7 +461,7 @@ describe("Runs › Steps", () => {
     show(<Steps />, "/runs/steps?step=ensemble_train");
     const nav = await screen.findByRole("navigation", { name: "FASRC steps by stage" });
     expect(within(nav).getAllByRole("heading").map((h) => h.textContent)).toEqual(["Reference data", "Noise and fields", "Training"]);
-    const item = within(nav).getByText("Train ensemble").closest("button");
+    const item = within(nav).getByText("Train models").closest("button");
     expect(item?.getAttribute("aria-current")).toBe("true");
     expect(screen.getByRole("link", { name: /Models › Train/ }).getAttribute("href")).toBe("/models/train");
   });
@@ -502,9 +502,9 @@ describe("Runs › Resources", () => {
     submitted_at: "2026-09-20T10:00:00Z", state: "COMPLETED", partition: "gpu", cpus: 16, gpus: 1, req_memory: "32G",
     req_memory_mb: 32768, req_time_limit: "3:00:00", req_time_s: 10800, elapsed_s: 9000, cpu_efficiency: 0.8,
     cores_used: 12.8, peak_mem_mb: 16384, mem_ratio: 0.5, time_ratio: 0.83, gpu_util: 71, gpu_mem_used_mb: 79000,
-    units: 70000, units_label: "steps", key_label: "new · batch 16 · 16 blocks", label: "Train ensemble · model 199", ...p,
+    units: 70000, units_label: "steps", key_label: "new · batch 16 · 16 blocks", label: "Train model 199", ...p,
   });
-  const TRAIN = SUMMARY({ step_id: "ensemble_train", label: "Train ensemble", needs_gpu: true, gpu_util: 71,
+  const TRAIN = SUMMARY({ step_id: "ensemble_train", label: "Train models", needs_gpu: true, gpu_util: 71,
     gpu_hours_alloc: 10, gpu_hours_used: 7 });
   const GEN = SUMMARY({ step_id: "synthetic_generate", label: "Generate synthetic data", runs: 9,
     states: { ...STATES, completed: 7, oom: 2, timeout: 0 } });
@@ -543,7 +543,7 @@ describe("Runs › Resources", () => {
   it("opens on ensemble_train: the summary, the recommendation with its submit link, the charts and the runs", async () => {
     show(<Resources />, "/runs/resources");
     const nav = await screen.findByRole("navigation", { name: "Steps with past runs" });
-    expect(within(nav).getByText("Train ensemble").closest("button")?.getAttribute("aria-current")).toBe("true");
+    expect(within(nav).getByText("Train models").closest("button")?.getAttribute("aria-current")).toBe("true");
     expect(within(nav).getByText("2 OOM")).toBeTruthy();
     expect(await screen.findByText(/finished runs completed/)).toBeTruthy();
     expect(document.querySelector(".ui-summary")?.textContent).toContain("1 ran out of memory and 1 hit the time limit");
@@ -556,7 +556,7 @@ describe("Runs › Resources", () => {
     expect(screen.getByText(/TensorFlow preallocates the whole card/)).toBeTruthy();
     expect(screen.getByRole("figure", { name: "Peak memory vs requested" })).toBeTruthy();
     expect(screen.getByRole("figure", { name: "Elapsed vs time limit" })).toBeTruthy();
-    const table = screen.getByRole("grid", { name: "Train ensemble runs" });
+    const table = screen.getByRole("grid", { name: "Train models runs" });
     expect(within(table).getByText("TIMEOUT")).toBeTruthy();
     expect(within(table).getAllByText("16 GB / 32 GB")).toHaveLength(2);          // the COMPLETED and TIMEOUT runs
     // opening the page only reads
@@ -565,7 +565,7 @@ describe("Runs › Resources", () => {
 
   it("a run row opens the job inspector", async () => {
     show(<Resources />, "/runs/resources");
-    const table = await screen.findByRole("grid", { name: "Train ensemble runs" });
+    const table = await screen.findByRole("grid", { name: "Train models runs" });
     fireEvent.click(within(table).getByText("#48000000 · 2026-09-20", { exact: false }));
     expect(useInspector.getState().current).toEqual({ kind: "job", id: "slurm/48000000" });
   });

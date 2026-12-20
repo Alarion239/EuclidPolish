@@ -16,7 +16,7 @@ export const urow = (n: number, patch: Partial<UniversalRow> = {}): UniversalRow
   name: `member_${n}`, label: `${n}·psnr`, spec: `universal:member_${n}`, class: "universal",
   num_res_blocks: 16, steps: 200_000, served_step: 198_000, target_steps: 200_000, batch_size: 4, crops_per_field: 8,
   knee: "learned", output_knee: null, learned_knees: [8.1, 12, 15, 20], jit_compile: false, mixed_precision: false,
-  bootstrap: null, seed: 2898473870, train_hours: 2.5, train_rows: 200,
+  seed: 2898473870, train_hours: 2.5, train_rows: 200,
   hardware: { partition: "gpu", label: "A100", jobs: ["51865478"] },
   fingerprint: `fp${n}`, score: score(61), vs_production_db: null, created_at: "2026-10-01T00:00:00Z", commit: "abc1234",
   ...patch,

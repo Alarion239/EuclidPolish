@@ -41,17 +41,16 @@ export function kneeText(m: KneeInfo): { text: string; kind: KneeKind; title: st
   const knees = Array.isArray(m.asinh_knees) ? m.asinh_knees.filter((v) => Number.isFinite(v)) : [];
   if (knees.length > 1) {
     const span = `${knum(Math.min(...knees))}–${knum(Math.max(...knees))} e⁻`;
-    const loss = m.knee_loss && m.knee_loss !== "plain" ? `, ${m.knee_loss} channels` : "";
     if (m.output_knee != null) {
       return { text: `multi ×${knees.length} → ${knum(m.output_knee)}`, kind: "multi", sort: 1e6 + m.output_knee,
-        title: `Trained at ${knees.length} knees (${span}) at once${loss}; one output image stretched at ${knum(m.output_knee)} e⁻` };
+        title: `Trained at ${knees.length} knees (${span}) at once; one output image stretched at ${knum(m.output_knee)} e⁻` };
     }
     if (m.learned_output_knee) {
       return { text: `multi ×${knees.length} → learned`, kind: "multi", sort: 1.5e6,
-        title: `Trained at ${knees.length} knees (${span}) at once${loss}; one output image, its knee learned per band` };
+        title: `Trained at ${knees.length} knees (${span}) at once; one output image, its knee learned per band` };
     }
     return { text: `multi ×${knees.length} heads`, kind: "multi", sort: 2e6,
-      title: `Trained at ${knees.length} knees (${span})${loss}; one output image per knee` };
+      title: `Trained at ${knees.length} knees (${span}); one output image per knee` };
   }
   if (m.asinh_knee != null && Number.isFinite(m.asinh_knee)) {
     return { text: `${knum(m.asinh_knee)} e⁻`, kind: "single", sort: m.asinh_knee, title: `Asinh knee ${m.asinh_knee} e⁻` };
@@ -156,6 +155,8 @@ export function benchmarkExperiment(exps: readonly ExperimentSummary[] | null | 
 export const compareRunPath = (expId: string) => `/sky/compare?${new URLSearchParams({ exp: expId }).toString()}`;
 
 const TRUTHY = ["1", "true", "yes", "on"];
+/** A recorded flag: true, 1, "on", ... */
+export const isTruthy = (v: unknown): boolean => TRUTHY.includes(String(v).toLowerCase());
 
 /** The Restore confirm of an archived model, by its tombstone's class (what
  *  the registry lists it as again). */
@@ -257,8 +258,7 @@ const sci = (v: number) => (Math.abs(v) < 0.01 && v !== 0 ? v.toExponential().re
 export function lrScheduleText(config: Record<string, unknown> | null | undefined): string | null {
   const peak = fnum(config?.lr_peak), final = fnum(config?.lr_final), warm = fnum(config?.lr_warmup_steps);
   if (peak == null) return null;
-  const guard = config?.plateau_lr_enabled;
-  const on = guard === true || TRUTHY.includes(String(guard).toLowerCase());
+  const on = isTruthy(config?.plateau_lr_enabled);
   return [`LR ${warm ? `warmup ${formatCount(warm)} steps to ` : ""}${sci(peak)}${final != null ? `, then cosine to ${sci(final)}` : ""}`,
     `plateau guard ${on ? "on" : "off"}`].join("; ");
 }

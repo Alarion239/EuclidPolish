@@ -18,7 +18,7 @@ export const BAND_SHORT: Record<string, string> = { VIS: "VIS", Y_E: "Y", J_E: "
 
 export type Series2 = [number, number][];
 export type KneeInfo = {
-  asinh_knee?: number | null; asinh_knees?: number[] | null; output_knee?: number | null; knee_loss?: string | null;
+  asinh_knee?: number | null; asinh_knees?: number[] | null; output_knee?: number | null;
   /** One output image whose knee is learned per band (no fixed `output_knee`). */
   learned_output_knee?: boolean | null;
 };
@@ -35,7 +35,7 @@ export type MemberRow = KneeInfo & {
   class?: "universal" | null;
   origin: Record<string, unknown> | null; op?: string | null; forked_from?: string | null;
   loss: string; blocks?: number | null;
-  noise_aug?: number | null; bootstrap?: number | null; icnr?: boolean | null; seed?: number | null;
+  icnr?: boolean | null; seed?: number | null;
   commit?: string | null; created_at?: string | null; noise_model?: string | null;
   step?: number | null; target_steps?: number | null; fraction?: number | null;
   status: MemberStatus; timeout: boolean; job: MemberJob | null;
@@ -90,7 +90,7 @@ export type UniversalRow = {
   knee: "learned" | "fixed"; output_knee?: number | null;
   /** The learned output knee per band (e⁻), recorded when it was scored. */
   learned_knees?: (number | null)[] | null;
-  jit_compile?: boolean | null; mixed_precision?: boolean | null; bootstrap?: number | null; seed?: number | null;
+  jit_compile?: boolean | null; mixed_precision?: boolean | null; seed?: number | null;
   /** Σ duration_s of its training_log.csv windows (rolled-back ones included), in hours. */
   train_hours: number | null; train_rows: number;
   /** The training hours and steps when its score was made (null: an older
@@ -148,6 +148,8 @@ export type TrainingJob = {
   gpu_util_mean?: number | null; mode: string; member_names: string[]; steps?: number | null;
   continue_basis?: string | null; target_steps?: number | null; extra_steps?: number | null;
   params: Record<string, unknown>;
+  /** What it trained with that no model can have any more (`name=value`). */
+  retired?: string[];
 };
 
 /* ── shared reads (other workspaces' endpoints, the fields used here) ──── */
@@ -173,6 +175,7 @@ export const url = {
   /** POST `model` = universal:member_NNN (instant, no job). */
   production: () => "/ensemble/production",
   trainingJobs: () => "/ensemble/training-jobs.json",
+  trainRecipes: () => "/ensemble/train/recipes.json",
   universal: () => `/ensemble/universal.json?mode=${REGIME}`,
   universalScore: () => "/ensemble/universal/score",
   universalPull: () => "/ensemble/universal/pull",
