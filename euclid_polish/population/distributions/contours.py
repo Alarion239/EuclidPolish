@@ -9,30 +9,20 @@ import numpy as np
 
 
 def mass_contour_thresholds(
-    density: np.ndarray,
-    cell_mass: np.ndarray,
-    fractions: tuple[float, ...],
+    density: np.ndarray, cell_mass: np.ndarray, fractions: tuple[float, ...],
 ) -> list[tuple[float, float]]:
-    """Density thresholds enclosing fixed fractions of joint population mass."""
+    """Each fraction with the density above which the cells hold that share of the mass."""
     values = np.asarray(density, dtype=np.float64).ravel()
     mass = np.asarray(cell_mass, dtype=np.float64).ravel()
-    keep = (
-        np.isfinite(values) & np.isfinite(mass)
-        & (values > 0.0) & (mass > 0.0)
-    )
+    keep = np.isfinite(values) & np.isfinite(mass) & (values > 0.0) & (mass > 0.0)
     values, mass = values[keep], mass[keep]
-    if values.size < 2 or float(np.sum(mass)) <= 0.0:
+    if values.size < 2:
         return []
     order = np.argsort(values)[::-1]
     cumulative = np.cumsum(mass[order]) / np.sum(mass)
+    last = len(order) - 1
     return [
-        (
-            fraction,
-            float(values[order[min(
-                int(np.searchsorted(cumulative, fraction)),
-                len(order) - 1,
-            )]]),
-        )
+        (fraction, float(values[order[min(int(np.searchsorted(cumulative, fraction)), last)]]))
         for fraction in fractions
     ]
 
@@ -44,9 +34,10 @@ def mass_fraction_contours(
     y_center: np.ndarray,
     fractions: tuple[float, ...],
 ) -> list[dict[str, Any]]:
-    """Trace plot-ready contours enclosing the requested mass fractions.
+    """Trace the contours that enclose the given shares of the mass.
 
-    ``density`` and ``cell_mass`` are indexed ``[x, y]``.
+    ``density`` and ``cell_mass`` are indexed ``[x, y]``. Every contour has its ``mass_fraction``, its
+    ``level`` and its ``paths`` as ``x`` and ``y`` lists.
     """
     generator = contourpy.contour_generator(
         x=np.asarray(x_center, dtype=np.float64),
@@ -56,31 +47,16 @@ def mass_fraction_contours(
     )
     contours = []
     seen: set[float] = set()
-    for mass_fraction, level in mass_contour_thresholds(
-        density, cell_mass, fractions,
-    ):
-        # Sparse histograms can assign more than one enclosed-mass fraction to
-        # the same density threshold.  One geometric line is sufficient; its
-        # label retains every represented fraction.
-        rounded = round(level, 12)
-        if rounded in seen:
+    for mass_fraction, level in mass_contour_thresholds(density, cell_mass, fractions):
+        # A sparse histogram can have the same threshold for several fractions: one line is enough.
+        if round(level, 12) in seen:
             continue
-        seen.add(rounded)
-        paths = []
-        for raw_vertices in generator.lines(level):
-            vertices = np.asarray(raw_vertices, dtype=np.float64)
-            if vertices.ndim != 2 or vertices.shape[1] < 2:
-                continue
-            if vertices.shape[0] < 2:
-                continue
-            paths.append({
-                "x": vertices[:, 0].astype(float).tolist(),
-                "y": vertices[:, 1].astype(float).tolist(),
-            })
+        seen.add(round(level, 12))
+        paths = [
+            {"x": vertices[:, 0].tolist(), "y": vertices[:, 1].tolist()}
+            for vertices in (np.asarray(line, dtype=np.float64) for line in generator.lines(level))
+            if vertices.ndim == 2 and vertices.shape[0] >= 2
+        ]
         if paths:
-            contours.append({
-                "mass_fraction": mass_fraction,
-                "level": level,
-                "paths": paths,
-            })
+            contours.append({"mass_fraction": mass_fraction, "level": level, "paths": paths})
     return contours
