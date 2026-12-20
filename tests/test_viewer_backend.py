@@ -439,8 +439,6 @@ def test_cutouts_objects_carry_their_catalogue_positions(tmp_path, monkeypatch):
         stars.append(star)
     stars[-1].flags["valid"].pop("H_E", None)          # not valid in all 4 bands
     CatalogObject.write(stars, str(tmp_path / Config.CATALOG_FILE))
-    monkeypatch.setattr(web_status, "_fasrc_catalog_dir",
-                        lambda force=False: str(tmp_path))
     # The navigator reads the synchronised mirror only (no SSH, offline-safe).
     monkeypatch.setattr(web_status, "_cached_fasrc_catalog_dir", lambda: str(tmp_path))
 
@@ -452,7 +450,7 @@ def test_cutouts_objects_carry_their_catalogue_positions(tmp_path, monkeypatch):
     assert (by_id["12"]["ra"], by_id["12"]["dec"]) == (52.5, -28.25)
     assert "ra" not in by_id["7"] and "dec" not in by_id["7"]
     assert meta["count"] == 3
-    assert web_status._valid_4band_stars() == (64, [3, 7, 12])
+    assert web_status._cached_valid_4band_stars() == (64, [3, 7, 12])
 
 
 def _cutout_files(tmp_path, monkeypatch, magzero):

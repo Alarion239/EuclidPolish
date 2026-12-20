@@ -39,7 +39,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypeGuard
 from urllib.parse import urlencode
 
 from euclid_polish import ensemble_registry
@@ -149,8 +149,8 @@ def _check(alerts: Mapping[str, Any] | None, check_id: str) -> Mapping[str, Any]
     return None
 
 
-def _bad(check: Mapping[str, Any] | None) -> bool:
-    return bool(check) and check.get("state") in {"warn", "bad"}
+def _bad(check: Mapping[str, Any] | None) -> TypeGuard[Mapping[str, Any]]:
+    return check is not None and check.get("state") in {"warn", "bad"}
 
 
 def _stage(stage_id: str, state: str, reason: str, *, to: str, detail: str | None = None) -> dict[str, Any]:

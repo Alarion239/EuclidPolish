@@ -571,8 +571,10 @@ def _legacy_renders(directory: Path, pngs: list[str]) -> list[dict[str, Any]]:
     """Renders of a pre-W-Figures run: grouped by band from the file names;
     ``provenance.json`` (the last band it wrote) adds positions and identity."""
     provenance = _read_json(directory / LEGACY_PROVENANCE) or {}
-    positions = {int(item.get("index")): item for item in provenance.get("tiles") or []
+    positions = {item["index"]: item for item in provenance.get("tiles") or []
                  if isinstance(item, Mapping) and isinstance(item.get("index"), int)}
+    labels = {index: item["inference"].get("combiner_label") for index, item in positions.items()
+              if isinstance(item.get("inference"), Mapping)}
     tile_ids = _real_tile_ids(provenance.get("field_id"))
     by_band: dict[str, dict[str, Any]] = {}
     for name in pngs:
@@ -583,20 +585,18 @@ def _legacy_renders(directory: Path, pngs: list[str]) -> list[dict[str, Any]]:
             entry = by_band.setdefault(band, {"band": band, "tiles": [], "sheet": None})
             index = int(tile.group(1))
             info = positions.get(index, {})
-            inference = info.get("inference") if isinstance(info.get("inference"), Mapping) else {}
             real_id = tile_ids.get(index)
             entry["tiles"].append({
                 "index": index, "id": real_id, "file": name,
                 "ref": f"{SOURCE}/{real_id}" if real_id else None,
                 "ra_deg": info.get("ra_deg"), "dec_deg": info.get("dec_deg"),
                 "model_state": None, "legacy": True,
-                "sr_label": inference.get("combiner_label"),
+                "sr_label": labels.get(index),
             })
         elif sheet and not sheet.group(2):
             entry = by_band.setdefault(sheet.group(1), {"band": sheet.group(1), "tiles": [], "sheet": None})
             entry["sheet"] = name
-    first_inference = next((item.get("inference") for item in positions.values()
-                            if isinstance(item.get("inference"), Mapping)), None) or {}
+    first_label = next(iter(labels.values()), None)
     out = []
     for band in BANDS:
         entry = by_band.get(band)
@@ -605,11 +605,31 @@ def _legacy_renders(directory: Path, pngs: list[str]) -> list[dict[str, Any]]:
         entry["tiles"].sort(key=lambda item: item["index"])
         out.append({
             **entry, "model": None, "legacy": True,
-            "model_label": first_inference.get("combiner_label") or "legacy SR (RBF era)",
+            "model_label": first_label or "legacy SR (RBF era)",
             "model_short": "legacy SR", "field_id": provenance.get("field_id"),
             "created": None, "filter": None,
         })
     return out
+
+
+def _plate_files(directory: Path) -> tuple[list[dict[str, Any]], float]:
+    """The plates of a run by name, and when the newest file of the run was written."""
+    files = []
+    newest = 0.0
+    for path in sorted(directory.iterdir(), key=lambda item: item.name):
+        if not path.is_file() or path.name.startswith("."):
+            continue
+        with contextlib.suppress(OSError):
+            stat = path.stat()
+            newest = max(newest, stat.st_mtime)
+            row = {"name": path.name, "size": stat.st_size}
+            if tile := _TILE_FILE.fullmatch(path.name):
+                files.append(row | {"kind": "tile", "band": tile.group(2), "tile_index": int(tile.group(1)),
+                                    "model_slug": tile.group(3) or None})
+            elif sheet := _SHEET_FILE.fullmatch(path.name):
+                files.append(row | {"kind": "sheet", "band": sheet.group(1), "tile_index": None,
+                                    "model_slug": sheet.group(2) or None})
+    return files, newest
 
 
 def list_runs() -> dict[str, Any]:
@@ -621,24 +641,7 @@ def list_runs() -> dict[str, Any]:
         for directory in sorted(root.iterdir(), key=lambda path: path.name):
             if not directory.is_dir() or directory.is_symlink() or not _TAG.fullmatch(directory.name):
                 continue
-            files = []
-            newest = 0.0
-            for path in sorted(directory.iterdir(), key=lambda item: item.name):
-                if not path.is_file() or path.name.startswith("."):
-                    continue
-                with contextlib.suppress(OSError):
-                    stat = path.stat()
-                    newest = max(newest, stat.st_mtime)
-                    tile = _TILE_FILE.fullmatch(path.name)
-                    sheet = _SHEET_FILE.fullmatch(path.name)
-                    if tile or sheet:
-                        files.append({
-                            "name": path.name, "size": stat.st_size,
-                            "kind": "tile" if tile else "sheet",
-                            "band": tile.group(2) if tile else sheet.group(1),
-                            "tile_index": int(tile.group(1)) if tile else None,
-                            "model_slug": (tile.group(3) if tile else sheet.group(2)) or None,
-                        })
+            files, newest = _plate_files(directory)
             if not files:
                 continue
             manifest = _read_json(directory / MANIFEST) or {}

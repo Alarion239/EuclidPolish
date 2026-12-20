@@ -1,11 +1,14 @@
 """status helpers for the EuclidPolish web UI (extracted from app.py)."""
 from __future__ import annotations
 
+import contextlib
 import json
+import math
 import os
 import threading
 import time
-from typing import Any, cast
+from operator import itemgetter
+from typing import Any
 
 from astropy.io import fits
 
@@ -13,6 +16,7 @@ from euclid_polish.catalog.catalog_object import CatalogObject, summarize
 from euclid_polish.config import Config
 from euclid_polish.eval.stored_models import locations
 from euclid_polish.image.tfio import tfrecord_path
+from euclid_polish.instrument import Band
 from euclid_polish.psf import PSF
 from euclid_polish.psf.psf_library import psf_inventory
 from euclid_polish.web import fasrc_config
@@ -73,9 +77,12 @@ def catalog_cache_info() -> dict[str, Any]:
             "mtime": float(st.st_mtime), "age_s": max(0.0, time.time() - float(st.st_mtime))}
 
 
+#: A cutout size and the stars that have a cutout of this size in every band.
+FourBandStars = tuple[int | None, list[CatalogObject]]
+
 _CATALOG_LOCK = threading.Lock()
 _CATALOG_MEMO: dict[str, tuple[tuple[int, int], list[CatalogObject]]] = {}
-_VALID4_MEMO: dict[str, tuple[tuple[int, int], tuple[int | None, list[CatalogObject]]]] = {}
+_VALID4_MEMO: dict[str, tuple[tuple[int, int], FourBandStars]] = {}
 
 
 def _catalog_key(path: str) -> tuple[int, int] | None:
@@ -104,36 +111,13 @@ def read_catalog_objects(path: str) -> list[CatalogObject]:
     return objects
 
 
-def _valid_4band_stars(force: bool = False):
-    """Stars valid in ALL 4 bands at ONE common cutout size, from the FASRC
-    ``stars.csv``. Returns ``(size, [star_id, ...])`` (ids sorted) for the
-    size with the most such stars, or ``(None, [])`` when there's no catalog
-    or none qualify. ``force`` re-pulls the catalog; navigation passes False
-    so it reads the already-cached copy instead of rsync-ing per image."""
-    size, objects = _valid_4band_star_objects(force=force)
-    return size, [int(o.id) for o in objects if o.id is not None]
+def _cached_valid_4band_star_objects() -> FourBandStars:
+    """Stars valid in all four bands at one common cutout size, from the
+    synchronised ``stars.csv`` (no SSH, no rsync).
 
-
-def _valid_4band_star_objects(force: bool = False):
-    """:func:`_valid_4band_stars` with the catalogue rows: ``(size,
-    [CatalogObject, ...])`` sorted by id — so callers also get each star's
-    ``ra``/``dec`` without re-reading ``stars.csv``."""
-    return _valid_4band_star_objects_at(_fasrc_catalog_dir(force=force))
-
-
-def _cached_valid_4band_star_objects():
-    """:func:`_valid_4band_star_objects` over the synchronised mirror only —
-    no SSH, no rsync (the cutouts navigator and its totals; works offline)."""
-    return _valid_4band_star_objects_at(_cached_fasrc_catalog_dir())
-
-
-def _cached_valid_4band_stars():
-    """:func:`_valid_4band_stars` over the synchronised mirror only."""
-    size, objects = _cached_valid_4band_star_objects()
-    return size, [int(o.id) for o in objects if o.id is not None]
-
-
-def _valid_4band_star_objects_at(cat_dir: str | None):
+    Returns the size with the most such stars and their catalog rows by id, or
+    ``(None, [])`` without a catalog or such a star."""
+    cat_dir = _cached_fasrc_catalog_dir()
     if cat_dir is None:
         return None, []
     path = os.path.join(cat_dir, Config.CATALOG_FILE)
@@ -152,11 +136,17 @@ def _valid_4band_star_objects_at(cat_dir: str | None):
     return result
 
 
-def _valid_4band_select(objects: list[CatalogObject]):
+def _cached_valid_4band_stars() -> tuple[int | None, list[int]]:
+    """:func:`_cached_valid_4band_star_objects` with the ids only."""
+    size, objects = _cached_valid_4band_star_objects()
+    return size, [int(o.id) for o in objects if o.id is not None]
+
+
+def _valid_4band_select(objects: list[CatalogObject]) -> FourBandStars:
     if not objects:
         return None, []
     band_names = [b.name for b in Config.BANDS]
-    by_size: dict[int, list[CatalogObject]] = {}
+    by_size: dict[int, list[tuple[int, CatalogObject]]] = {}
     for o in objects:
         # Sizes valid in EVERY band = intersection of each band's valid sizes;
         # any band with no valid size disqualifies the star.
@@ -170,11 +160,11 @@ def _valid_4band_select(objects: list[CatalogObject]):
         if per_band is None or o.id is None:
             continue
         for sz in set.intersection(*per_band):
-            by_size.setdefault(sz, []).append(o)
+            by_size.setdefault(sz, []).append((int(o.id), o))
     if not by_size:
         return None, []
     best = max(by_size, key=lambda sz: len(by_size[sz]))
-    return best, sorted(by_size[best], key=lambda o: int(o.id))
+    return best, [star for _, star in sorted(by_size[best], key=itemgetter(0))]
 
 
 def _ensure_local_star_cutout(band: str, sid: int, size: int) -> str | None:
@@ -224,26 +214,6 @@ def _cached_catalog_status() -> dict[str, Any]:
     """Summary of the already-synchronised catalogue — no SSH, no rsync
     (``GET /api/status``); ``POST /api/status/refresh-catalog`` re-pulls."""
     return {**_catalog_status_at(_cached_fasrc_catalog_dir()), "cached": True}
-
-
-def _fasrc_psf_dir(force: bool = True) -> str | None:
-    """Pull the FASRC Euclid ePSFs into the local cache; return the dir
-    holding them, or None if none are on FASRC yet.
-
-    The all-band extraction job writes ``euclid_psf_<band>.fits`` to
-    netscratch ``$DATA_DIR/euclid_psf``, so the laptop UI must rsync those
-    down and read them — not a stale local copy. The four band files share
-    one remote dir, so they land in one local cache dir."""
-    cfg = fasrc_config.load()
-    local_dir: str | None = None
-    for band in Config.BANDS:
-        remote = f"{cfg.data_dir}/euclid_psf/{band.psf_fits_filename}"
-        res = _fasrc_fetcher.fetch_one_file(
-            remote, force=force,
-            max_bytes=Config.WebFetch.MAX_PSF_PULL_BYTES)
-        if res.ok and res.local_path and os.path.isfile(res.local_path):
-            local_dir = os.path.dirname(res.local_path)
-    return local_dir
 
 
 #: Cluster-metadata sidecar living next to the ePSF FITS on FASRC — per
@@ -326,16 +296,29 @@ def _psf_band_path(band) -> str:
 _PSF_HEADER_MEMO: dict[str, tuple[tuple[int, int], dict[str, Any]]] = {}
 
 
-def _header_float(header, *keys: str) -> float | None:
+def _primary_hdu(hdul: fits.HDUList) -> fits.PrimaryHDU:
+    primary = hdul[0]
+    if not isinstance(primary, fits.PrimaryHDU):
+        raise ValueError("the file does not start with a primary HDU")
+    return primary
+
+
+def _header_float(header: fits.Header, *keys: str) -> float | None:
+    """The first of the cards that holds a number."""
     for key in keys:
-        if key in header:
-            try:
-                value = float(cast(Any, header[key]))
-            except (TypeError, ValueError):
-                continue
-            if value == value:                  # not NaN
+        card = header.get(key)
+        if not isinstance(card, int | float | str):
+            continue
+        with contextlib.suppress(ValueError):
+            value = float(card)
+            if not math.isnan(value):
                 return value
     return None
+
+
+def _header_int(header: fits.Header, key: str) -> int | None:
+    value = _header_float(header, key)
+    return None if value is None else int(value)
 
 
 def _measured_mean_fwhm(data, pixel_scale: float | None) -> float | None:
@@ -359,28 +342,28 @@ def psf_file_summary(path: str) -> dict[str, Any]:
         if hit is not None and hit[0] == key:
             return hit[1]
     with fits.open(real, memmap=True, lazy_load_hdus=True) as hdul:
-        primary = hdul[0].header
-        shape = [int(primary.get("NAXIS2", 0) or 0), int(primary.get("NAXIS1", 0) or 0)]
+        mean_kernel = _primary_hdu(hdul)
+        primary = mean_kernel.header
+        shape = [_header_int(primary, "NAXIS2") or 0, _header_int(primary, "NAXIS1") or 0]
         clusters = []
         for index, hdu in enumerate(hdul[1:]):
             header = hdu.header
-            if int(header.get("NAXIS", 0) or 0) < 2:
+            if (_header_int(header, "NAXIS") or 0) < 2:
                 continue
-            n_stars = header.get("NSTARS")
             clusters.append({
                 "index": index + 1,
                 "ra": _header_float(header, "RA"),
                 "dec": _header_float(header, "DEC"),
-                "n_stars": int(cast(Any, n_stars)) if n_stars is not None else None,
+                "n_stars": _header_int(header, "NSTARS"),
                 "fwhm_arcsec": _header_float(header, "FWHM"),
             })
-        n_psf = primary.get("NPSF")
+        n_psf = _header_int(primary, "NPSF")
         pixel_scale = _header_float(primary, "PXSCALE", "PIXSCALE")
         fwhm = _header_float(primary, "FWHM")
         if fwhm is None:
-            fwhm = _measured_mean_fwhm(hdul[0].data, pixel_scale)
+            fwhm = _measured_mean_fwhm(mean_kernel.data, pixel_scale)
         summary = {
-            "n_psf": int(cast(Any, n_psf)) if n_psf is not None else max(1, len(clusters)),
+            "n_psf": n_psf if n_psf is not None else max(1, len(clusters)),
             "shape": shape,
             "pixel_scale": pixel_scale,
             "fwhm_arcsec": fwhm,
@@ -389,6 +372,76 @@ def psf_file_summary(path: str) -> dict[str, Any]:
     if key is not None:
         _PSF_HEADER_MEMO[real] = (key, summary)
     return summary
+
+
+def _psf_band_row(band: Band, last: dict[str, Any] | None
+                  ) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """One band of the inventory and the summary of its cached file (``last``
+    is the outcome of its last sync)."""
+    path = _psf_band_path(band)
+    item: dict[str, Any] = {
+        "name": band.name,
+        "fwhm": band.psf_fwhm_arcsec,
+        "oversampling": band.epsf_oversampling,
+        "epsf_pixel_scale": band.epsf_pixel_scale_arcsec,
+        "last_sync": last,
+    }
+    try:
+        st = os.stat(path)
+    except OSError:
+        failed = last is not None and not last.get("ok")
+        error = last.get("error") if last is not None and failed else None
+        if failed and remote_missing(error):
+            item.update(state="no_empirical", empirical=False)
+        else:
+            item.update(state="not_cached", empirical=False, error=error)
+        return item, None
+    item.update(state="empirical", empirical=True, path=_safe_relpath(path) or path,
+                size_bytes=int(st.st_size), synced_at=float(st.st_mtime))
+    try:
+        summary = psf_file_summary(path)
+    except Exception as exc:  # noqa: BLE001 - a broken file is reported, not raised
+        item["error"] = f"{type(exc).__name__}: {exc}"
+        return item, None
+    item.update(n_psf=summary["n_psf"], shape=summary["shape"],
+                pixel_scale=summary["pixel_scale"], measured_fwhm=summary["fwhm_arcsec"])
+    return item, summary
+
+
+def _read_psf_clusters(path: str) -> list[dict[str, Any]]:
+    """The rows of the cluster-metadata JSON; none from a damaged file."""
+    try:
+        with open(path) as handle:
+            rows = json.load(handle).get("clusters", [])
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def _psf_cluster_row(row: dict[str, Any], index: int,
+                     summaries: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """One spatial cluster: the FWHM of each band comes from its cached file,
+    else from what the cluster's own row recorded."""
+    fwhm_by_band: dict[str, float | None] = {}
+    for name, summary in summaries.items():
+        match = next((c for c in summary["clusters"] if c["index"] == index), None)
+        fwhm_by_band[name] = match.get("fwhm_arcsec") if match else None
+    recorded = row.get("fwhm_by_band")
+    if isinstance(recorded, dict):
+        for name, value in recorded.items():
+            if fwhm_by_band.get(name) is None and isinstance(value, int | float):
+                fwhm_by_band[name] = float(value)
+    vis_fwhm = row.get("fwhm_arcsec")
+    if fwhm_by_band.get(Config.BAND_VIS.name) is None and isinstance(vis_fwhm, int | float):
+        fwhm_by_band[Config.BAND_VIS.name] = float(vis_fwhm)
+    ra, dec, n_stars = row.get("ra"), row.get("dec"), row.get("n_stars")
+    return {
+        "index": index, "id": f"cluster-{index:03d}",
+        "ra": ra if isinstance(ra, int | float) else None,
+        "dec": dec if isinstance(dec, int | float) else None,
+        "n_stars": int(n_stars) if isinstance(n_stars, int | float) else None,
+        "fwhm_by_band": fwhm_by_band,
+    }
 
 
 def psf_inventory_payload() -> dict[str, Any]:
@@ -411,80 +464,21 @@ def psf_inventory_payload() -> dict[str, Any]:
     bands = []
     summaries: dict[str, dict[str, Any]] = {}
     for band in Config.BANDS:
-        path = _psf_band_path(band)
-        last = sync_bands.get(band.name) or None
-        item: dict[str, Any] = {
-            "name": band.name,
-            "fwhm": band.psf_fwhm_arcsec,
-            "oversampling": band.epsf_oversampling,
-            "epsf_pixel_scale": band.epsf_pixel_scale_arcsec,
-            "last_sync": last,
-        }
-        try:
-            st = os.stat(path)
-        except OSError:
-            st = None
-        if st is not None:
-            item.update(state="empirical", empirical=True, path=_safe_relpath(path) or path,
-                        size_bytes=int(st.st_size), synced_at=float(st.st_mtime))
-            try:
-                summary = psf_file_summary(path)
-                summaries[band.name] = summary
-                item.update(n_psf=summary["n_psf"], shape=summary["shape"],
-                            pixel_scale=summary["pixel_scale"],
-                            measured_fwhm=summary["fwhm_arcsec"])
-            except Exception as exc:  # noqa: BLE001 - a broken file is reported, not raised
-                item["error"] = f"{type(exc).__name__}: {exc}"
-        elif last and not last.get("ok") and remote_missing(last.get("error")):
-            item.update(state="no_empirical", empirical=False)
-        else:
-            item.update(state="not_cached", empirical=False,
-                        error=(last or {}).get("error") if last and not last.get("ok") else None)
+        item, summary = _psf_band_row(band, sync_bands.get(band.name) or None)
         bands.append(item)
-
-    clusters: list[dict[str, Any]] = []
+        if summary is not None:
+            summaries[band.name] = summary
     meta_path = _cached_psf_clusters_json()
-    meta_rows: list[dict[str, Any]] = []
-    if meta_path:
-        try:
-            with open(meta_path) as handle:
-                raw = json.load(handle).get("clusters", [])
-            meta_rows = [row for row in raw if isinstance(row, dict)]
-        except (OSError, ValueError, AttributeError):
-            meta_rows = []
-    vis = summaries.get(Config.BAND_VIS.name, {}).get("clusters", [])
-    base = meta_rows or vis
-    for position, row in enumerate(base):
-        index = int(row.get("index") or position + 1)
-        fwhm_by_band: dict[str, float | None] = {}
-        for name, summary in summaries.items():
-            match = next((c for c in summary["clusters"] if c["index"] == index), None)
-            fwhm_by_band[name] = match.get("fwhm_arcsec") if match else None
-        recorded = row.get("fwhm_by_band")
-        if isinstance(recorded, dict):
-            for name, value in recorded.items():
-                if fwhm_by_band.get(name) is None and isinstance(value, int | float):
-                    fwhm_by_band[name] = float(value)
-        if fwhm_by_band.get(Config.BAND_VIS.name) is None:
-            vis_fwhm = row.get("fwhm_arcsec")
-            if isinstance(vis_fwhm, int | float):
-                fwhm_by_band[Config.BAND_VIS.name] = float(vis_fwhm)
-        n_stars = row.get("n_stars")
-        clusters.append({
-            "index": index, "id": f"cluster-{index:03d}",
-            "ra": row.get("ra") if isinstance(row.get("ra"), int | float) else None,
-            "dec": row.get("dec") if isinstance(row.get("dec"), int | float) else None,
-            "n_stars": int(n_stars) if isinstance(n_stars, int | float) else None,
-            "fwhm_by_band": fwhm_by_band,
-        })
-    meta_stat = _catalog_key(meta_path) if meta_path else None
+    recorded = _read_psf_clusters(meta_path) if meta_path else []
+    measured = summaries.get(Config.BAND_VIS.name, {}).get("clusters", [])
     return {
         "bands": bands,
         "generation": _records_psf_generation(),
-        "clusters": clusters,
-        "clusters_source": "metadata" if meta_rows else ("vis_headers" if vis else None),
+        "clusters": [_psf_cluster_row(row, int(row.get("index") or position + 1), summaries)
+                     for position, row in enumerate(recorded or measured)],
+        "clusters_source": "metadata" if recorded else ("vis_headers" if measured else None),
         "clusters_meta": {"present": bool(meta_path),
-                          "synced_at": os.path.getmtime(meta_path) if meta_stat else None},
+                          "synced_at": os.path.getmtime(meta_path) if meta_path else None},
         "last_sync": status.get("checked_at"),
     }
 
@@ -533,10 +527,8 @@ def _psf_status() -> dict[str, Any]:
                 # (NPSF header on the multi-extension format; 1 for a legacy
                 # single-PSF FITS).
                 with fits.open(path) as _hdul:
-                    primary = cast(fits.PrimaryHDU, _hdul[0])
-                    item["n_psf"] = int(cast(
-                        str | int, primary.header.get("NPSF", 1),
-                    ))
+                    n_psf = _header_int(_primary_hdu(_hdul).header, "NPSF")
+                item["n_psf"] = 1 if n_psf is None else n_psf
             except Exception as e:
                 item["error"] = str(e)
         bands.append(item)

@@ -97,10 +97,15 @@ def _load(path: str) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
+def _section(rec: dict[str, Any], key: str) -> dict[str, Any]:
+    """A nested mapping of a record, empty when it is missing or something else."""
+    value = rec.get(key)
+    return value if isinstance(value, dict) else {}
+
+
 def _label(rec: dict[str, Any], kind: str) -> str:
     if kind in PROCESS_KINDS:
-        config = rec.get("config") if isinstance(rec.get("config"), dict) else {}
-        ctype = config.get("config_type") if config else None
+        ctype = _section(rec, "config").get("config_type")
         return f"{kind}{f' · {ctype}' if ctype else ''}"
     path = rec.get("path")
     if isinstance(path, str) and path:
@@ -111,9 +116,8 @@ def _label(rec: dict[str, Any], kind: str) -> str:
 
 def _entry(rec: dict[str, Any], *, pid: str, kind: str, file: str,
            source: str) -> dict[str, Any]:
-    git = rec.get("git") if isinstance(rec.get("git"), dict) else {}
-    desc = rec.get("descriptors") if isinstance(rec.get("descriptors"), dict) else {}
-    config = rec.get("config") if isinstance(rec.get("config"), dict) else {}
+    git = _section(rec, "git")
+    desc = _section(rec, "descriptors")
     return {
         "id": pid, "kind": kind, "source": source, "file": file,
         "category": ("process" if kind in PROCESS_KINDS else "artifact"),
@@ -124,7 +128,7 @@ def _entry(rec: dict[str, Any], *, pid: str, kind: str, file: str,
         "label": _label(rec, kind),
         "git": git.get("short") or (str(git.get("hash"))[:7] if git.get("hash") else None),
         "dirty": bool(git.get("dirty")) if git else None,
-        "config_type": config.get("config_type") if config else None,
+        "config_type": _section(rec, "config").get("config_type"),
         "seed": rec.get("seed"),
         "produced_by": _one_id(rec.get("produced_by")),
         "parents": _ids(rec.get("parents")),
@@ -304,7 +308,7 @@ class ProvIndex:
 
     def counts(self) -> dict[str, Any]:
         kinds: dict[str, int] = {}
-        verdicts = dict.fromkeys(VERDICTS, 0)
+        verdicts: dict[str, int] = dict.fromkeys(VERDICTS, 0)
         for pid, entry in self.entries.items():
             kinds[entry["kind"]] = kinds.get(entry["kind"], 0) + 1
             v = self.verdict(pid)

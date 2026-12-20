@@ -580,9 +580,7 @@ def test_audit_sees_the_real_cross_module_helpers():
     for key in [
         ("euclid_polish.web.helpers.status", "_catalog_status"),
         ("euclid_polish.web.helpers.status", "_fasrc_catalog_dir"),
-        ("euclid_polish.web.helpers.status", "_valid_4band_stars"),
         ("euclid_polish.web.helpers.status", "_ensure_local_star_cutout"),
-        ("euclid_polish.web.helpers.status", "_fasrc_psf_dir"),
         ("euclid_polish.web.helpers.model_pull", "job_universal_pull"),
         ("euclid_polish.web.cluster.submission", "submit_sbatch_script"),
         ("euclid_polish.tracking.sync", "push"),

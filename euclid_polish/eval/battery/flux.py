@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import numpy as np
 from astropy.wcs import WCS
-from photutils.aperture import ApertureMask, EllipticalAperture, aperture_photometry
+from photutils.aperture import ApertureMask, EllipticalAperture
 from photutils.segmentation import SegmentationImage, SourceCatalog, detect_sources
 
 from euclid_polish.config import Config
@@ -226,8 +226,8 @@ def kron_summary(bt: Battery, infos: list[ModelInfo]) -> dict:
 # --------------------------------------------------------------------------- #
 
 def kron(img: np.ndarray, x: float, y: float, a: float, b: float, th: float) -> float:
-    table = aperture_photometry(img, EllipticalAperture((x, y), a, b, th), method="exact")
-    return float(table["aperture_sum"][0])
+    sums, _ = EllipticalAperture((x, y), a, b, th).do_photometry(img, method="exact")
+    return float(sums[0])
 
 
 def segment(v: np.ndarray) -> tuple[SegmentationImage | None, float, float]:
