@@ -20,13 +20,11 @@ from euclid_polish.config import Config
 from euclid_polish.inference.spec import SPEC_FILENAME, ModelSpec, read_json_object
 from euclid_polish.instrument import EUCLID, Band, Instrument
 from euclid_polish.psf import PSFSet
+from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
 from euclid_polish.sky.observation.noise import pixel_scatter_factor
 from euclid_polish.training.data import TrainingData
 from euclid_polish.training.equivariance import RealEquivariance, load_real_tiles, real_crop_dataset
-from euclid_polish.training.forward_onthefly import (
-    OnTheFlyForward,
-    bright_star_kwargs,
-)
+from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from euclid_polish.training.inference import member_search_dirs
 from euclid_polish.training.isotropy import MultiScaleIsotropy
 from euclid_polish.training.kinds import without_retired
@@ -142,7 +140,7 @@ def resolve_settings(
     TypeError
         For a keyword that does not exist.
     """
-    given = without_retired(keywords)
+    given = without_retired(keywords, knees=network.asinh_knees)
     if recipe is not None:
         clash = sorted(given.keys() & _KEYWORDS.keys())
         if clash:

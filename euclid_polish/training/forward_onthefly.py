@@ -39,7 +39,6 @@ from euclid_polish.sky.generation.stellar_sed import (
     stellar_prior_density_arcmin2,
 )
 from euclid_polish.sky.observation import nisp_artefacts
-from euclid_polish.sky.observation.bright_star_recipe import parse_bright_star_recipe
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
@@ -51,18 +50,6 @@ from euclid_polish.training.target_blur import (
     blur_target_array,
     validate_target_fwhm_arcsec,
 )
-
-
-def bright_star_kwargs(recipe: str | None) -> dict:
-    """Return the keywords of :class:`OnTheFlyForward` that a ``bright_stars`` recipe stands for.
-
-    See :func:`~euclid_polish.sky.observation.bright_star_recipe.parse_bright_star_recipe`. Without a
-    magnitude in the recipe, the brightest star has ``Config.TRAIN_INFIELD_BRIGHT_MAG_MIN``.
-    """
-    kw = parse_bright_star_recipe(recipe)
-    if kw["infield_bright_mag_min"] is None:
-        kw["infield_bright_mag_min"] = Config.TRAIN_INFIELD_BRIGHT_MAG_MIN
-    return kw
 
 
 def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,

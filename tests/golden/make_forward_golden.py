@@ -26,6 +26,7 @@ from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.sky.generation.sky_simulator import inject_bright_stars
 from euclid_polish.sky.generation.stellar_sed import EmpiricalStellarPrior
 from euclid_polish.sky.observation.artifacts import ArtifactConfig
+from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
 from euclid_polish.sky.observation.bright_stars import (
     draw_trail_masks,
     load_off_field_prior,
@@ -36,7 +37,7 @@ from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
 )
-from euclid_polish.training.forward_onthefly import OnTheFlyForward, bright_star_kwargs
+from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from tests._star_fixtures import fixture_star_color_model
 from tests.golden.store import Golden, main
 

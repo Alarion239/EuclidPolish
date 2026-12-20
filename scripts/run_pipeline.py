@@ -53,7 +53,7 @@ from euclid_polish.observability.stage_timer import StageTimer
 from euclid_polish.sky.generation.phz_galaxy_prior import build_phz_galaxy_population_payload
 from euclid_polish.sky.generation.sky_simulator import SkySimulatorConfig
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
-from euclid_polish.sky.observation.bright_star_recipe import parse_bright_star_recipe
+from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulatorConfig
 from euclid_polish.tng import box_face, box_light
 from euclid_polish.tng.atlas_store import sync_working_copy
@@ -388,18 +388,9 @@ def _record_run(args: argparse.Namespace) -> RecordRun:
     )
 
 
-def _bright_star_switches(recipe: str | None) -> dict:
-    """Forward/generator switches of a bright-star recipe, the in-field cap
-    defaulting to ``Config.TRAIN_INFIELD_BRIGHT_MAG_MIN``."""
-    kw = parse_bright_star_recipe(recipe)
-    if kw["infield_bright_mag_min"] is None:
-        kw["infield_bright_mag_min"] = Config.TRAIN_INFIELD_BRIGHT_MAG_MIN
-    return kw
-
-
 def _infield_kwargs(recipe: str | None) -> dict:
     """SkySimulatorConfig switches of a bright-star recipe (in-field stars)."""
-    kw = _bright_star_switches(recipe)
+    kw = bright_star_kwargs(recipe)
     return {"infield_bright_stars": kw["infield_bright_stars"],
             "infield_bright_mag_min": kw["infield_bright_mag_min"]}
 
@@ -484,7 +475,7 @@ def _observation_config_from_args(args: argparse.Namespace) -> ObservationSimula
     if not 0.0 <= args.saturation_mask_prob <= Config.TRAIN_SATURATION_MASK_PROB_MAX:
         raise ValueError(f"saturation_mask_prob must be in [0, {Config.TRAIN_SATURATION_MASK_PROB_MAX:g}] "
                          "for training data")
-    stars = _bright_star_switches(args.bright_stars)
+    stars = bright_star_kwargs(args.bright_stars)
     if stars["bright_star_trails"] and args.blank_pixels == "off":
         raise ValueError("bright_stars trails need --blank-pixels (a release)")
     return observation_config(
