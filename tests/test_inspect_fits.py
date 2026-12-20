@@ -15,7 +15,7 @@ from euclid_polish.config import Config
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import fits_inspect
 from euclid_polish.web.helpers.fits_render import (
-    _fits_file_info,
+    fits_file_info,
 )
 from euclid_polish.web.helpers.paths import inspectable_roots, resolve_inspectable_fits, safe_relpath
 
@@ -124,7 +124,7 @@ class TestHeaderReader:
         assert "OBJECT" in keys
 
     def test_file_info_basename_and_size(self, cutout_fits):
-        info = _fits_file_info(cutout_fits)
+        info = fits_file_info(cutout_fits)
         assert info["basename"] == "star_0001_512.fits"
         assert info["size_kb"] > 0
 

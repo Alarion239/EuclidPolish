@@ -15,7 +15,7 @@ from euclid_polish.web import errors, fasrc_fetcher
 from euclid_polish.web.errors import flag_arg
 from euclid_polish.web.fasrc_gate import requires_fasrc
 from euclid_polish.web.helpers import fits_inspect
-from euclid_polish.web.helpers.fits_render import _fits_file_info, _render_fits_to_png_adaptive
+from euclid_polish.web.helpers.fits_render import fits_file_info, render_fits_to_png_adaptive
 from euclid_polish.web.helpers.paths import (
     browse_inspectable,
     inspect_roots,
@@ -140,7 +140,7 @@ def api_inspect_fits() -> Response:
     path = _requested_fits()
     summary = _inspect(fits_inspect.file_summary, path, cards=True)
     return jsonify({
-        "file": _fits_file_info(path),
+        "file": fits_file_info(path),
         "hdus": summary["hdus"],
         "band_groups": summary["band_groups"],
         "scan_truncated": summary["scan_truncated"],
@@ -223,7 +223,7 @@ def inspect_fits_preview() -> Response:
     path = _requested_fits()
     side = _preview_side()
     hdu = errors.int_arg("hdu", 0, lo=0) if request.args.get("hdu", "") != "" else None
-    png = _render_fits_to_png_adaptive(path, size=side, hdu=hdu, plane=errors.int_arg("plane", 0, lo=0))
+    png = render_fits_to_png_adaptive(path, size=side, hdu=hdu, plane=errors.int_arg("plane", 0, lo=0))
     response = send_file(io.BytesIO(png), mimetype="image/png", max_age=0)
     response.headers["Cache-Control"] = "no-store, must-revalidate"
     return response

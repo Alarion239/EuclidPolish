@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 from typing import Any
 
 import numpy as np
@@ -14,7 +15,9 @@ from PIL import Image
 from euclid_polish.config import BandConfig, Config
 from euclid_polish.io.fits_values import ImageHdu
 from euclid_polish.web.helpers import fits_inspect
-from euclid_polish.web.helpers._const import _CUTOUT_FNAME_RE
+
+#: The file names of star cutouts. No slash and no second folder: a name cannot leave the folder of its band.
+_CUTOUT_FNAME_RE = re.compile(r"^[A-Za-z0-9_.\-]+\.fits$")
 
 
 def _two_dimensional_image_data(hdu: object) -> np.ndarray | None:
@@ -24,7 +27,7 @@ def _two_dimensional_image_data(hdu: object) -> np.ndarray | None:
     return np.asarray(hdu.data)
 
 
-def _resolve_cutout_path(band_name: str, filename: str,
+def resolve_cutout_path(band_name: str, filename: str,
                          output_dir: str) -> str:
     """Map ``(band, filename)`` → safe absolute FITS path.
 
@@ -60,7 +63,7 @@ def _default_image_hdu(fits_path: str) -> int:
     abort(415, description="this file has no 2-D image HDU to preview")
 
 
-def _render_fits_to_png_adaptive(fits_path: str, size: int, *, hdu: int | None = None,
+def render_fits_to_png_adaptive(fits_path: str, size: int, *, hdu: int | None = None,
                                  plane: int = 0) -> bytes:
     """Render one plane of any image HDU to a PNG thumbnail (data-adaptive).
 
@@ -69,7 +72,7 @@ def _render_fits_to_png_adaptive(fits_path: str, size: int, *, hdu: int | None =
     ``size`` px (aspect kept); large planes are read binned through
     :func:`fits_inspect.read_plane`, never whole.
 
-    The band-aware :func:`_render_fits_to_png` hardcodes an asinh knee
+    The band-aware :func:`render_fits_to_png` hardcodes an asinh knee
     (``band.asinh_stretch_scale_e``, 100 e⁻ for every band) tuned for
     Euclid sky cutouts. That stretch is meaningless for files outside
     that domain — a unit-flux PSF sums to 1 over 511² pixels (values
@@ -116,7 +119,7 @@ def _render_fits_to_png_adaptive(fits_path: str, size: int, *, hdu: int | None =
     return buf.getvalue()
 
 
-def _render_fits_to_png(fits_path: str, band: BandConfig,
+def render_fits_to_png(fits_path: str, band: BandConfig,
                         size: int | None = None) -> bytes:
     """Load a cutout FITS, apply per-band asinh stretch, return PNG bytes.
 
@@ -127,7 +130,7 @@ def _render_fits_to_png(fits_path: str, band: BandConfig,
     Use this only for files whose pixel scale you know (Euclid sky
     cutouts, per-band thumbnails). For the universal /inspect view —
     where the file could be anything — use
-    :func:`_render_fits_to_png_adaptive` instead, which derives the
+    :func:`render_fits_to_png_adaptive` instead, which derives the
     contrast window from the data and doesn't assume cutout units.
     """
 
@@ -162,7 +165,7 @@ def _render_fits_to_png(fits_path: str, band: BandConfig,
     return buf.getvalue()
 
 
-def _list_band_cutouts(band_name: str, output_dir: str) -> list[str]:
+def list_band_cutouts(band_name: str, output_dir: str) -> list[str]:
     """Sorted list of cutout filenames present for ``band_name``."""
     band_dir = Config.cutout_dir_for_band(
         band_name, root=os.path.join(output_dir, "cutouts"),
@@ -175,7 +178,7 @@ def _list_band_cutouts(band_name: str, output_dir: str) -> list[str]:
     )
 
 
-def _fits_file_info(path: str) -> dict[str, Any]:
+def fits_file_info(path: str) -> dict[str, Any]:
     """Lightweight ``ls``-style metadata for the inspector header card."""
     st = os.stat(path)
     return {

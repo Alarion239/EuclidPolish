@@ -202,15 +202,15 @@ class TestRoots:
         png = roots["eval"] / "panel.png"
         png.write_bytes(b"\x89PNG")
         with create_app().test_request_context():
-            assert paths._resolve_trackable_file(_rel(band_cube)) == os.path.realpath(band_cube)
-            assert paths._resolve_trackable_file(_rel(str(png))) == os.path.realpath(png)
+            assert paths.resolve_trackable_file(_rel(band_cube)) == os.path.realpath(band_cube)
+            assert paths.resolve_trackable_file(_rel(str(png))) == os.path.realpath(png)
             outside = roots["tmp"] / "secret.txt"
             outside.write_text("x")
             for raw, code, text in ((str(outside), 403, "outside the inspectable"),
                                     (_rel(str(roots["eval"] / "nope.fits")), 404, "no such file"),
                                     ("", 400, "pass path=")):
                 with pytest.raises(HTTPException) as err:
-                    paths._resolve_trackable_file(raw)
+                    paths.resolve_trackable_file(raw)
                 assert err.value.code == code and text in (err.value.description or "")
 
     def test_the_track_button_shows_why_a_path_is_refused(self, roots, monkeypatch):

@@ -17,10 +17,10 @@ from euclid_polish.config import Config
 from euclid_polish.web.errors import Refused, json_errors_for
 from euclid_polish.web.helpers import star_catalog
 from euclid_polish.web.helpers.fits_render import (
-    _list_band_cutouts,
-    _render_fits_to_png,
-    _render_fits_to_png_adaptive,
-    _resolve_cutout_path,
+    list_band_cutouts,
+    render_fits_to_png,
+    render_fits_to_png_adaptive,
+    resolve_cutout_path,
 )
 from euclid_polish.web.helpers.paths import root_of
 from euclid_polish.web.helpers.star_mirror import catalog_cache_info, four_band_stars
@@ -80,7 +80,7 @@ def register(app):
             per_page = max(12, min(int(request.args.get("per_page", 60)), 240))
         except ValueError:
             per_page = 60
-        files = _list_band_cutouts(band_name, out_dir)
+        files = list_band_cutouts(band_name, out_dir)
         total = len(files)
         n_pages = max(1, (total + per_page - 1) // per_page)
         page = min(page, n_pages)
@@ -114,9 +114,9 @@ def register(app):
             band = Config.get_band(band_name)
         except ValueError:
             abort(404)
-        fits_path = _resolve_cutout_path(band_name, filename, out_dir)
-        png = (_render_fits_to_png_adaptive(fits_path, size or 256) if stretch == "star"
-               else _render_fits_to_png(fits_path, band, size=size))
+        fits_path = resolve_cutout_path(band_name, filename, out_dir)
+        png = (render_fits_to_png_adaptive(fits_path, size or 256) if stretch == "star"
+               else render_fits_to_png(fits_path, band, size=size))
         return send_file(io.BytesIO(png), mimetype="image/png",
                          max_age=3600)
 

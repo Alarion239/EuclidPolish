@@ -19,7 +19,7 @@ from euclid_polish.training.log_plot import plot_training_log
 from euclid_polish.web import fasrc_config, fasrc_jobs
 from euclid_polish.web.errors import Refused
 from euclid_polish.web.fasrc_gate import fasrc_connected
-from euclid_polish.web.helpers.paths import _resolve_trackable_ckpt, _resolve_trackable_file
+from euclid_polish.web.helpers.paths import resolve_trackable_ckpt, resolve_trackable_file
 from euclid_polish.web.remote import STATE
 
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -107,7 +107,7 @@ def write_log(text: str, *, replace: bool) -> str:
 def back_up_model(checkpoint_dir: str, comment: str, name: str | None) -> dict[str, Any]:
     """Copy a checkpoint into the active campaign, with a plot of its training log."""
     store = default_store()
-    record = store.backup_model(_resolve_trackable_ckpt(checkpoint_dir or Config.DEFAULT_CHECKPOINT_DIR),
+    record = store.backup_model(resolve_trackable_ckpt(checkpoint_dir or Config.DEFAULT_CHECKPOINT_DIR),
                                 comment, name)
     folder = store.model_backup_dir("current", record["name"])
     log = os.path.join(folder, TrainingLog.FILENAME)
@@ -125,7 +125,7 @@ def back_up_file(kind: str, path: str, comment: str, name: str | None) -> dict[s
         raise Refused(f"unknown kind {kind!r}")
     store = default_store()
     back_up = store.backup_fits if kind == "fits" else store.backup_image
-    return back_up(_resolve_trackable_file(path), comment, name)
+    return back_up(resolve_trackable_file(path), comment, name)
 
 
 def push() -> dict[str, Any]:

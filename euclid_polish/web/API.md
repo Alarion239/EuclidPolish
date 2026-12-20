@@ -605,7 +605,7 @@ tiles inspect as `realtile:<source>/<id>`, others as `source:<layer>/<id>`.
   `{id: "b:<prefix>", label, hdus, bands, shape, wcs, bunit}`. A `.gz` over
   256 MB lists only its primary (`scan_truncated`).
 - **Track** (`POST /api/tracking/backup kind=fits|image path=`): the path check
-  (`helpers/paths._resolve_trackable_file`) answers 400 / 403 / 404 with a JSON
+  (`helpers/paths.resolve_trackable_file`) answers 400 / 403 / 404 with a JSON
   `{ok: false, error}` body even though `/api/tracking` is not a JSON-error prefix.
 - **Planes** are memory-mapped (never whole-file reads) and binned for display
   (auto: longer side ≤ 2048; never above 4096): a block mean up to 4096² source

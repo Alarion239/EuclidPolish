@@ -273,7 +273,7 @@ def browse_inspectable(raw_dir: str, query: str = "") -> dict[str, Any]:
     return {**payload, **list_inspect_dir(real)}
 
 
-def _resolve_trackable_file(raw_path: str) -> str:
+def resolve_trackable_file(raw_path: str) -> str:
     """Validate a file the user wants to back up into the tracking store.
 
     Same allow-listing as :func:`resolve_inspectable_fits` (so a crafted
@@ -291,7 +291,7 @@ def _resolve_trackable_file(raw_path: str) -> str:
     raise Refused(f"{raw_path} is outside the inspectable data roots", 403)
 
 
-def _resolve_trackable_ckpt(raw_path: str) -> str:
+def resolve_trackable_ckpt(raw_path: str) -> str:
     """Validate a checkpoint *directory* for a model backup.
 
     Constrained to live under the checkpoint root (``./ckpt`` by default)
