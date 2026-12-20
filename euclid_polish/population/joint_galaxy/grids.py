@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 COSMOS_FIT_MAG_MIN = 18.0
@@ -21,3 +23,10 @@ EUCLID_MAG_EDGES = np.arange(20.0, 28.0001, 0.25)
 EUCLID_LOG_RE_EDGES = np.arange(np.log10(0.075), np.log10(1.5001), 0.10)
 TNG_DRAW_VIS_MAG_EDGES = np.arange(18.0, 30.0001, 0.20)
 BRIGHT_TRANSFER_MAG_MAX = 24.0
+
+#: Measured radii below this are the resolution of Euclid, not of the galaxies.
+EUCLID_UNRESOLVED_RADIUS_ARCSEC = 0.10
+#: The Euclid radius bins with that radius as an edge, so that a fit can censor the bins below it.
+EUCLID_CENSORED_LOG_RE_EDGES = np.unique(np.append(
+    EUCLID_LOG_RE_EDGES, math.log10(EUCLID_UNRESOLVED_RADIUS_ARCSEC),
+))
