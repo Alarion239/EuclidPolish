@@ -329,7 +329,7 @@ def write_manifest_upsert(
 
 
 def eval_catalog_object(model: ProductionModel, obj, out_dir: str, *, cutout_size: int,
-                        asinh_scale: float | None, grade: str | None = None, render: bool = False,
+                        asinh_scale: float | None = None, grade: str | None = None, render: bool = False,
                         log: Callable[[str], None] | None = None
                         ) -> dict[str, Any]:
     """Reconstruct one catalog object → write its FITS, return a manifest row.

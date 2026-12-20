@@ -590,14 +590,15 @@ class TestSyntheticCutouts:
 
     def test_grouped_skips_synthetic_without_records(self, tmp_path, monkeypatch):
         # No validation records → synthetic raises internally; the grouped run
-        # must still finish and write a (possibly empty) manifest. grades=() so
-        # there's no lens network work.
+        # must still finish and write a (possibly empty) manifest. The catalog
+        # is empty, so there's no lens network work.
         monkeypatch.setattr(synthetic_runner, "default_records_dir",
                             lambda: None)
+        catalog = tmp_path / "lenses.csv"
+        catalog.write_text("id,ra,dec,grade\n")
         out = str(tmp_path / "run")
         res = grouped_runner.run_grouped_analysis(
-            out, n=1, grades=(), include_synthetic=True, stamp_m=64,
-            log=lambda m: None)
+            out, n=1, catalog_path=str(catalog), include_synthetic=True, log=lambda m: None)
         assert res["groups"] == {}
         assert res["manifest"] is None or os.path.isfile(res["manifest"])
 

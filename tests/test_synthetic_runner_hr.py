@@ -37,9 +37,9 @@ def one_field(monkeypatch):
     return sources
 
 
-def _run(tmp_path, n, model, **kwargs):
+def _run(tmp_path, n, model):
     return sr.run_synthetic_eval(str(tmp_path / "eval"), n=n, model=model, records_dir=str(tmp_path),
-                                 on_progress=lambda *a: None, log=lambda *a: None, **kwargs)
+                                 on_progress=lambda *a: None, log=lambda *a: None)
 
 
 def test_stamps_fit_in_the_field_and_the_brightest_source_comes_first():
@@ -98,8 +98,8 @@ def test_the_record_of_an_earlier_model_is_replaced(tmp_path, one_field):
 
 
 def test_a_stamp_that_is_too_small_is_dropped(tmp_path, one_field):
-    one_field.append(_source(64.0, 64.0))
-    result = _run(tmp_path, 1, FakeProductionModel(), stamp_m=63)
+    one_field.append(_source(75.0, 64.0))         # its LR stamp ends one pixel outside the field
+    result = _run(tmp_path, 1, FakeProductionModel())
     assert (result["n_ok"], result["n_skip"]) == (0, 1)
     assert result["rows"][0]["error"] == "stamp below 53×53 LR / 106×106 SR/HR"
     assert not (tmp_path / "eval" / "syn-gal_0000_0").exists()

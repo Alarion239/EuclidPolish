@@ -11,7 +11,7 @@ import csv
 import os
 import shutil
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -126,10 +126,8 @@ def _galaxy_plan(log: Log, max_n: int | None = None) -> list[dict[str, Any]]:
     return rows
 
 
-def _lens_plan(catalog_path: str | None, grades: Sequence[str], n: int, log: Log) -> list[_Target]:
+def _lens_plan(catalog_path: str | None, n: int, log: Log) -> list[_Target]:
     """The first ``n`` lenses of each grade. The default catalog is downloaded if it is missing."""
-    if not grades:
-        return []
     catalog = catalog_path or catalog_runner.default_catalog_path()
     if not os.path.isfile(catalog):
         if catalog_path:
@@ -137,7 +135,7 @@ def _lens_plan(catalog_path: str | None, grades: Sequence[str], n: int, log: Log
         log(f"catalog {catalog} not found — fetching from Zenodo…")
         lens_catalog.fetch(catalog)
     targets: list[_Target] = []
-    for grade in grades:
+    for grade in LENS_GRADES:
         rows = read_eval_catalog(catalog, grade=grade, max_n=n)
         log(f"grade {grade}: {len(rows)} lens(es)")
         targets.extend(_Target(grade, row) for row in rows)
@@ -145,7 +143,7 @@ def _lens_plan(catalog_path: str | None, grades: Sequence[str], n: int, log: Log
 
 
 def _evaluate_target(target: _Target, folders: _Folders, identity: Any, model: ProductionModel | None, *,
-                     asinh_scale: float | None, log: Log) -> dict[str, Any]:
+                     log: Log) -> dict[str, Any]:
     """The manifest row of one real object, downloaded only if no current SR is on disk."""
     obj, grade = target.row, target.grade
     obj_dir = folders.of(obj["id"])
@@ -161,8 +159,7 @@ def _evaluate_target(target: _Target, folders: _Folders, identity: Any, model: P
         raise RuntimeError(f"{obj['id']} has no current SR and no model is loaded")
     else:
         made = catalog_runner.eval_catalog_object(
-            model, obj, folders.out, cutout_size=folders.download_size, asinh_scale=asinh_scale,
-            grade=grade, log=log)
+            model, obj, folders.out, cutout_size=folders.download_size, grade=grade, log=log)
         if not made.get("ok"):
             error = made.get("error") or "not evaluated"
     if not error:
@@ -178,9 +175,8 @@ def _evaluate_target(target: _Target, folders: _Folders, identity: Any, model: P
 
 
 def _evaluate_synthetic(out_dir: str, manifest_path: str, n: int, *, model: ProductionModel | None,
-                        ensemble_dir: str, num_res_blocks: int | None, asinh_scale: float | None,
-                        stamp_m: int, seed: int, on_progress: Progress,
-                        log: Log) -> tuple[list[dict[str, Any]], set[str]]:
+                        ensemble_dir: str, seed: int, on_progress: Progress, log: Log
+                        ) -> tuple[list[dict[str, Any]], set[str]]:
     """The rows of the synthetic stamps and the ids of the stamps that they replace.
 
     A failure is logged and gives no rows, so that the real objects keep their results.
@@ -188,8 +184,8 @@ def _evaluate_synthetic(out_dir: str, manifest_path: str, n: int, *, model: Prod
     log("synthetic subgroups (syn-lens / syn-gal)…")
     try:
         rows = synthetic_runner.run_synthetic_eval(
-            out_dir, n, model=model, ensemble_dir=ensemble_dir, num_res_blocks=num_res_blocks,
-            asinh_scale=asinh_scale, stamp_m=stamp_m, seed=seed, on_progress=on_progress, log=log)["rows"]
+            out_dir, n, model=model, ensemble_dir=ensemble_dir, seed=seed, on_progress=on_progress,
+            log=log)["rows"]
         return rows, retire_stale_synthetic(out_dir, manifest_path, rows, log)
     except Exception as e:  # noqa: BLE001 - the real objects keep their results
         log(f"synthetic subgroups skipped: {type(e).__name__}: {e}")
@@ -201,11 +197,7 @@ def run_grouped_analysis(
     cutout_size: int = EVAL_LR_SIZE,
     catalog_path: str | None = None,
     ensemble_dir: str | None = None,
-    num_res_blocks: int | None = None,
-    asinh_scale: float | None = None,
-    stamp_m: int = EVAL_HR_SIZE,
     seed: int = 0,
-    grades: Sequence[str] = LENS_GRADES,
     include_synthetic: bool = True,
     include_galaxies: bool = True,
     lens_source_dir: str | None = None,
@@ -228,15 +220,10 @@ def run_grouped_analysis(
         Side of a download in VIS pixels, at least a little more than ``EVAL_LR_SIZE``.
     catalog_path : str, optional
         Lens catalog. The default one is downloaded if it is missing.
-    ensemble_dir, num_res_blocks : optional
+    ensemble_dir : str, optional
         Passed to :func:`~euclid_polish.eval.production_model.load_production_model`.
-    asinh_scale : float, optional
-        Knee for the pictures, in electrons.
-    stamp_m : int
-        Side of a synthetic stamp in HR pixels.
     seed : int
         Seed of the choice of the synthetic fields.
-    grades : sequence of str
     include_synthetic, include_galaxies : bool
     lens_source_dir : str, optional
         Folder of another run. Its objects that this run would make again are copied instead.
@@ -248,7 +235,7 @@ def run_grouped_analysis(
     emit: Log = log or print
     progress = on_progress or tqdm_progress("grouped")
     ensemble_dir = ensemble_dir or default_ensemble_dir()
-    targets = _lens_plan(catalog_path, grades, n, emit)
+    targets = _lens_plan(catalog_path, n, emit)
     if include_galaxies:
         targets += [_Target("gal", row) for row in _galaxy_plan(emit, max_n=CLASS_MULT * n)]
     total = len(targets) + (2 * CLASS_MULT * n if include_synthetic else 0)
@@ -262,15 +249,14 @@ def run_grouped_analysis(
         if targets:
             emit("A/B/C lens outputs already present — reusing cached FITS")
     elif model is None:
-        model = load_production_model(ensemble_dir, num_res_blocks, log=emit)
+        model = load_production_model(ensemble_dir, log=emit)
     os.makedirs(out_dir, exist_ok=True)
 
     all_rows: list[dict[str, Any]] = []
     for target in targets:
         label = f"{target.grade}: {target.row['id']}"
         progress(len(all_rows), total, label)
-        all_rows.append(_evaluate_target(
-            target, folders, identity, model, asinh_scale=asinh_scale, log=emit))
+        all_rows.append(_evaluate_target(target, folders, identity, model, log=emit))
         progress(len(all_rows), total, label)
 
     manifest_path = os.path.join(out_dir, "manifest.csv")
@@ -278,8 +264,7 @@ def run_grouped_analysis(
     if include_synthetic:
         n_real = len(targets)
         stamps, replaced = _evaluate_synthetic(
-            out_dir, manifest_path, CLASS_MULT * n, model=model, ensemble_dir=ensemble_dir,
-            num_res_blocks=num_res_blocks, asinh_scale=asinh_scale, stamp_m=stamp_m, seed=seed,
+            out_dir, manifest_path, CLASS_MULT * n, model=model, ensemble_dir=ensemble_dir, seed=seed,
             on_progress=lambda done, n_stamps, label: progress(n_real + done, n_real + n_stamps, label),
             log=emit)
         all_rows += stamps

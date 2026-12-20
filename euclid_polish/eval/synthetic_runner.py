@@ -121,11 +121,11 @@ def _manifest_row(stamp: PlannedStamp) -> dict[str, Any]:
 
 
 def _evaluate_stamp(out_dir: str, stamp: PlannedStamp, field: StampCubes, model: ProductionModel, *,
-                    stamp_size: int, asinh_scale: float, log: Log) -> dict[str, Any]:
+                    log: Log) -> dict[str, Any]:
     """Cut, write and score one stamp. A stamp below the size of the evaluation is removed again."""
     obj_dir = os.path.join(out_dir, stamp.id)
-    cubes = cut_stamp(stamp.center, stamp_size, field)
-    write_stamp(obj_dir, stamp, cubes, model.identity, asinh_scale=asinh_scale)
+    cubes = cut_stamp(stamp.center, EVAL_HR_SIZE, field)
+    write_stamp(obj_dir, stamp, cubes, model.identity, asinh_scale=float(Config.STRETCH_SCALE_E))
     if enforce_object_sizes(obj_dir, log=log):
         return {"ok": True, **_scores(cubes)}
     shutil.rmtree(obj_dir, ignore_errors=True)
@@ -134,8 +134,8 @@ def _evaluate_stamp(out_dir: str, stamp: PlannedStamp, field: StampCubes, model:
     return {"error": error}
 
 
-def _plan(records_dir: str | None, n: int, stamp_size: int, seed: int,
-          log: Log) -> tuple[SyntheticFields | None, list[PlannedStamp]]:
+def _plan(records_dir: str | None, n: int, seed: int, log: Log
+          ) -> tuple[SyntheticFields | None, list[PlannedStamp]]:
     """Read the fields and choose the stamps; an empty plan has been explained in the log."""
     folder = records_dir or default_records_dir()
     if folder is None:
@@ -146,7 +146,7 @@ def _plan(records_dir: str | None, n: int, stamp_size: int, seed: int,
     fields = _read_fields(folder, eval_subset(folder), max(n * 12, 60), log)
     if fields is None:
         return None, []
-    plan = plan_stamps(fields.sources, n, field=fields.size, m=stamp_size, seed=seed, log=log)
+    plan = plan_stamps(fields.sources, n, field=fields.size, m=EVAL_HR_SIZE, seed=seed, log=log)
     if not plan:
         log("no fittable sources found in the window.")
     return fields, plan
@@ -157,9 +157,6 @@ def run_synthetic_eval(
     model: ProductionModel | None = None,
     records_dir: str | None = None,
     ensemble_dir: str | None = None,
-    num_res_blocks: int | None = None,
-    asinh_scale: float | None = None,
-    stamp_m: int = EVAL_HR_SIZE,
     seed: int = 0,
     on_progress: Callable[[int, int, str], None] | None = None,
     log: Log | None = None,
@@ -178,12 +175,8 @@ def run_synthetic_eval(
         Default: the production model of the registry in ``ensemble_dir``.
     records_dir : str, optional
         Default: :func:`default_records_dir`.
-    ensemble_dir, num_res_blocks : optional
+    ensemble_dir : str, optional
         Passed to :func:`~euclid_polish.eval.production_model.load_production_model`.
-    asinh_scale : float, optional
-        Knee for the pictures of the stamps, in electrons.
-    stamp_m : int
-        Side of a stamp in HR pixels. An odd size is rounded up.
     seed : int
         Seed of the order of the fields.
     on_progress : callable, optional
@@ -198,12 +191,10 @@ def run_synthetic_eval(
     """
     emit: Log = log or print
     progress = on_progress or tqdm_progress("synthetic")
-    stamp_size = int(stamp_m) + int(stamp_m) % 2
-    fields, plan = _plan(records_dir, n, stamp_size, seed, emit)
+    fields, plan = _plan(records_dir, n, seed, emit)
     if fields is None or not plan:
         return {"rows": [], "n_ok": 0, "n_skip": 0, "groups": {}}
-    network = model or load_production_model(ensemble_dir, num_res_blocks, log=emit)
-    scale = float(asinh_scale or Config.STRETCH_SCALE_E)
+    network = model or load_production_model(ensemble_dir, log=emit)
 
     rows: list[dict[str, Any]] = []
     cubes: StampCubes | None = None
@@ -215,8 +206,7 @@ def run_synthetic_eval(
             if cubes is None or stamp.field != in_memory:
                 cubes, in_memory = _reconstruct(network, fields, stamp.field), stamp.field
                 emit(f"  field {stamp.field}: inference")
-            row.update(_evaluate_stamp(out_dir, stamp, cubes, network, stamp_size=stamp_size,
-                                       asinh_scale=scale, log=emit))
+            row.update(_evaluate_stamp(out_dir, stamp, cubes, network, log=emit))
         except Exception as e:  # noqa: BLE001 - one bad field must not stop the run
             row["error"] = f"{type(e).__name__}: {e}"
             emit(f"  ! {stamp.id} skipped: {row['error']}")
