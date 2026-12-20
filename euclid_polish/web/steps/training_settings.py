@@ -123,6 +123,8 @@ def check_settings(params: Mapping[str, Any], *, models: int, new_network: bool)
             check_retired_text(name, params[name])
     flags = {name: setting_default(name) for name in FACTS} | _given(params)
     schedule = ScheduleSettings(**{name: flags[name] for name in FACTS if GROUP_OF[name] == "schedule"})
+    if not is_blank(params.get("knee_loss")):
+        flags["knee_loss"] = params["knee_loss"]        # the knees of each model decide about it
     flags["loss"] = member_settings(flags, {})["loss"]
     entries = member_entries(member_spec(params))
     for entry in entries if len(entries) >= models else [*entries, {}]:

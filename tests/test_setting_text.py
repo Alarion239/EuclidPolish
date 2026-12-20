@@ -67,12 +67,13 @@ def test_the_flags_stand_under_the_entry_of_a_member():
 
 
 def test_the_last_value_of_a_setting_that_is_gone_is_accepted():
-    for name, text in (("noise_aug", "0"), ("noise_aug", "0.0"), ("knee_loss", "balanced"), ("starless", "0"),
-                       ("bootstrap", "")):
+    for name, text in (("noise_aug", "0"), ("noise_aug", "0.0"), ("knee_loss", "balanced"), ("knee_loss", "plain"),
+                       ("starless", "0"), ("bootstrap", "")):
         check_retired_text(name, text)
+    check_retired_text("knee_loss", "plain", knees=[10.0])
     for name, text in (("noise_aug", "0.5"), ("knee_loss", "plain"), ("starless", "1")):
         with pytest.raises(RetiredError, match=name):
-            check_retired_text(name, text)
+            check_retired_text(name, text, knees=[0.1, 10.0])
 
 
 def test_the_module_imports_without_tensorflow():

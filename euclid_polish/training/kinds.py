@@ -98,8 +98,14 @@ def loss_for(kind: str, loss: str | None) -> str:
     return loss
 
 
-def check_retired(name: str, value: Any) -> None:
-    """Raise a :class:`RetiredError` if the retired setting ``name`` has another value than its last one."""
+def check_retired(name: str, value: Any, *, knees: Collection[float] | None = None) -> None:
+    """Raise a :class:`RetiredError` if the retired setting ``name`` has another value than its last one.
+
+    ``knees`` are the ``asinh_knees`` of the network. :data:`PLAIN_KNEE_LOSS` is refused for several only: how
+    the knees are combined says nothing about a network with one.
+    """
+    if name == "knee_loss" and value == PLAIN_KNEE_LOSS and len(knees or ()) <= 1:
+        return
     off = not RETIRED[name]
     if value != RETIRED[name] and not (off and (value is None or value in (0, "", [], ()))):
         raise RetiredError(f"{name}={value!r}")
@@ -112,7 +118,7 @@ def without_retired(settings: Mapping[str, Any], *, knees: Collection[float] | N
     ----------
     settings : mapping
     knees : collection of float or None
-        ``asinh_knees`` of the network. Only several refuse :data:`PLAIN_KNEE_LOSS`.
+        ``asinh_knees`` of the network, for :func:`check_retired`.
 
     Raises
     ------
@@ -121,6 +127,5 @@ def without_retired(settings: Mapping[str, Any], *, knees: Collection[float] | N
     """
     settings = dict(settings)
     for name in RETIRED.keys() & settings.keys():
-        if name != "knee_loss" or settings[name] != PLAIN_KNEE_LOSS or len(knees or ()) > 1:
-            check_retired(name, settings[name])
+        check_retired(name, settings[name], knees=knees)
     return {name: value for name, value in settings.items() if name not in RETIRED}

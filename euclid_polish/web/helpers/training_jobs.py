@@ -103,16 +103,15 @@ def _retired_settings(params: Mapping[str, Any]) -> list[str]:
     found = []
     for entry in _spec_entries(params) or [{}]:
         values = {**params, **entry}
-        several = len(_knee_list(values.get("asinh_knees")) or ()) > 1
-        if several and not tolerant.truthy(values.get("learn_output_knee")):
+        knees = _knee_list(values.get("asinh_knees")) or []
+        if len(knees) > 1 and not tolerant.truthy(values.get("learn_output_knee")):
             found.append("learn_output_knee=0")
         if values.get("loss") in RETIRED_LOSSES:
             found.append(f"loss={values['loss']}")
         for name in RETIRED:
-            # How the knees are combined says nothing about a network with one.
-            if values.get(name) not in (None, "") and (several or name != "knee_loss"):
+            if values.get(name) not in (None, ""):
                 try:
-                    check_retired_text(name, values[name])
+                    check_retired_text(name, values[name], knees=knees)
                 except RetiredError:
                     found.append(f"{name}={values[name]}")
     return list(dict.fromkeys(found))

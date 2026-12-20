@@ -119,11 +119,25 @@ class TestRegistry:
         step = REGISTRY.get("ensemble_train")
         form = {"mode": "add", "count": "1", "steps": "1000"}
         for name, value in (("starless", "1"), ("noise_aug", "0.5"), ("bootstrap", "0.7"),
-                            ("knee_loss", "plain"), ("loss", "l3"), ("member_spec", '[{"noise_aug": 1}]')):
+                            ("knee_loss", "sum"), ("loss", "l3"), ("member_spec", '[{"noise_aug": 1}]')):
             with pytest.raises(ValueError, match="no longer supported"):
                 step.prepare_params({**form, name: value})
         prepared = step.prepare_params({**form, "starless": "0", "noise_aug": "0", "bootstrap": ""})
         assert not {"starless", "noise_aug", "bootstrap"} & set(prepared)
+
+    def test_a_plain_knee_loss_is_refused_for_several_knees_only(self, monkeypatch):
+        """With one knee it says nothing, as in the arguments of the training program."""
+        monkeypatch.setattr(
+            "euclid_polish.web.steps.training.next_member_names",
+            lambda base, k: ["member_09"])
+        step = REGISTRY.get("ensemble_train")
+        form = {"mode": "add", "count": "1", "steps": "1000", "knee_loss": "plain"}
+        assert "knee_loss" not in step.prepare_params(form)
+        several = json.dumps([{"loss": "l2", "asinh_knees": [0.1, 10], "learn_output_knee": True}])
+        for knees in ({"asinh_knees": "0.1,10", "learn_output_knee": "1"}, {"member_spec": several}):
+            with pytest.raises(ValueError, match="knee_loss='plain'.*no longer supported"):
+                step.prepare_params({**form, **knees})
+            step.prepare_params({**form, **knees, "knee_loss": "balanced"})
 
     def test_ensemble_train_passes_training_geometry(self, monkeypatch):
         monkeypatch.setattr(

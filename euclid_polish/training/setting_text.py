@@ -91,11 +91,12 @@ def write_setting(value: Any) -> str:
     return str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)
 
 
-def check_retired_text(name: str, text: Any) -> None:
-    """Raise a RetiredError if the text of a setting that is gone is not its last value."""
+def check_retired_text(name: str, text: Any, *, knees: Collection[float] | None = None) -> None:
+    """Raise a RetiredError if the text of a setting that is gone is not its last value in a network with
+    these knees (:func:`~euclid_polish.training.kinds.check_retired`)."""
     with contextlib.suppress(ValueError):       # raised by a word
         text = json.loads(str(text))
-    check_retired(name, text)
+    check_retired(name, text, knees=knees)
 
 
 def check_knee_loss(flags: Mapping[str, Any], entry: Mapping[str, Any],
