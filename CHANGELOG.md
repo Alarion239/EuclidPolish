@@ -36,7 +36,8 @@ What behaves differently for code that already used the package:
 - `.npz` files and exported weights written with numpy 2.0 or 2.1 no longer hold an extra array
   `allow_pickle`.
 - `scripts/eval_grouped.py --lens-source` reuses the results of the source run, as its help says.
-- No module outside `euclid_polish.web` imports the console. `web.helpers.fs_stamp` is now `io.fs_stamp`.
+- No module outside `euclid_polish.web` imports the console. `web.helpers.fs_stamp` is now `io.fs_stamp`, and the
+  archive counts, the census and the population fits moved from `web.helpers` to `population`.
 - **FITS files must say what they hold.** `Image.from_fits` raises for a file of other software without an
   electron unit or a pixel scale. Pass `unit=` and `pixel_scale_arcsec=`. Unnamed bands are `b0`, `b1`, ...,
   no longer `VIS`, and the image no longer counts as clean. Read archive cutouts with `read_euclid_cutouts`.
@@ -66,6 +67,19 @@ What behaves differently for code that already used the package:
 - `ObservationSimulator.target_lr_pixel_scale_arcsec` is gone; use `instrument.lr_scale_arcsec`.
 - `eval.power_spectrum` functions take the folder of the records, and `studies.candidates` whether the cluster
   is connected, as arguments.
+- **Bad training values are refused, not dropped.** `Model.train`, recipes, member specs, command lines and the
+  console share one check. It refuses a negative learning rate or warmup, a probability above 1, milestones that
+  are not multiples of `evaluate_every`, and 0 or 1 for a true/false setting of `Model.train`.
+- `Trainer` takes `penalties=` and `plateau=`, and `Trainer.train` needs `steps=` and `evaluate_every=`.
+  `Trainer.checkpoints` holds the three checkpoint managers as `best`, `loss_best` and `final`.
+- `asinh_stretch` and `inverse_asinh_stretch` replace `asinh_stretch_lr`, `asinh_stretch_hr` and their inverses.
+- A galaxy prior of your own must inherit `GalaxyPrior`.
+- Scene generation stops when a frame of a TNG lens cannot be read. It used to leave the lens out. A lens that
+  cannot be used for another reason is logged.
+- `scripts/run_pipeline.py` refuses bad observation options before it generates anything.
+- `training.forward_op`, `provenance.resolve`, the class `InteractiveCLI` and several functions and `Config`
+  entries that nothing used are gone, among them `Config.RA_MIN`, `RA_MAX`, `DEC_MIN` and `DEC_MAX`.
+- Console: the spread of several networks (`std`) of old evaluations is no longer shown. The files stay.
 
 ### Added
 
@@ -102,6 +116,10 @@ What behaves differently for code that already used the package:
 - **Command line:** `euclid-polish` with `upsample`, `simulate`, `train`, `info` and `export`.
 - `scripts/infer_euclid_cutout.py` reads local files (`--files`) and runs one model folder (`--model`).
 - `EuclidCatalog.anonymous()` for public data without a login.
+- **Console, Train page:** the form offers the two models, POLISH and EuclidPOLISH, and starts from their recipes.
+  A past job names the settings that no model has any more. `GET /ensemble/train/recipes.json` gives the recipes.
+- The Euclid census warns when a cone holds more sources than one query returns (50 000), also in the log of the
+  job. Its rows are the same.
 - **Documentation:** a short README, [docs/](docs/index.md) with concepts, inference, training, extending and
   the lab pages, [examples/](examples), `docs/decisions/`, `CONTRIBUTING.md`, `CITATION.cff`.
 - **Tests:** golden tests of scenes, observations and training runs; a test of the import layers; tests that
@@ -127,6 +145,13 @@ What behaves differently for code that already used the package:
 - `OnTheFlyForward` refuses a scale that does not match its pixel grids (2 for Euclid). It used to misalign.
 - Figures are drawn without changing the Matplotlib backend of the process.
 - Results and caches are written to a temporary file and renamed, so an interrupted run leaves no broken file.
+- Console: System › Config answers 400 with the reason for a bad training value. The time limit of a training job
+  comes from a past job only if that one was at least as long.
+- Console: lineage, training curves and status list every registered network. A damaged manifest or source of real
+  tiles is reported instead of looking empty.
+- Console: flags in an address accept `1`, `true`, `yes` and `on` everywhere.
+- A JSON file that should hold an object and holds something else counts as missing, like a damaged one.
+- The interactive menu takes its folders from `Config`, and so from `EUCLID_POLISH_DATA_DIR`.
 - Comments in the public modules state present reasons; their history moved to `docs/decisions/`.
 
 ### Fixed
@@ -152,5 +177,18 @@ What behaves differently for code that already used the package:
 - A diverged run was reported as finished.
 - A damaged checkpoint gave an obscure TensorFlow error; it now names the folder.
 - Cutouts were checked against the reference pixel of the header, not their center.
+- Running a catalog evaluation a second time cropped the images of the first run.
+- Evaluations reused a result made at another cutout size, and the card `CKPT` of an SR named the folder of all
+  networks.
+- The interactive menu accepted only positions near one field, RA 265 to 275 and Dec 62 to 70. It also crashed on
+  Escape at a folder question and on a cutout size that is not a whole number.
+- The console and the evaluations refused a EuclidPOLISH folder with `polish.json` but without `origin.json`, which
+  `load_model` accepts.
+- The console dropped a training value that it could not read and started the job with the default.
+- The training curve of a cluster job had no PSNR per band.
+- A cluster job whose argument contained a line break got a script that Slurm refuses.
+- The field comparison of the console could not be built again.
+- The viewer failed on a JWST image without a recorded pixel scale and on a VIS image without a zeropoint.
+- The display copies of the knee attribution and two saved populations held an extra array `allow_pickle`.
 - The lint step of CI, which stopped every run before the tests.
 - Provenance no longer records the commit of another project whose repository contains the installed package.
