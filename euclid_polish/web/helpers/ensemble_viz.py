@@ -21,7 +21,6 @@ import base64
 import contextlib
 import dataclasses
 import glob
-import hashlib
 import json
 import os
 import re
@@ -53,7 +52,6 @@ from euclid_polish.eval.combiner import (
     RAW_INCREMENTAL_MINMEANMAX_RBF_KIND,
     combiner_artifact_fingerprint,
     combiner_model_spec,
-    combiner_region_ids,
     fit_combiner_minibatched,
     load_combiner,
     normalize_model_kind,
@@ -322,7 +320,6 @@ def _member_scoring_records_fingerprint(records_dir: str | None,
 
 _RAW_INCREMENTAL_MINMEANMAX_RBF_KIND = RAW_INCREMENTAL_MINMEANMAX_RBF_KIND
 _RBF_KIND = _RAW_INCREMENTAL_MINMEANMAX_RBF_KIND
-_PCA_GATE_KINDS = {_RAW_INCREMENTAL_MINMEANMAX_RBF_KIND}
 #: Spatial gate fit: share of validate fields held out for checkpoint
 #: selection, and how many training fields get a blackout-augmented copy.
 SPATIAL_GATE_HOLDOUT_FRACTION = 0.15
@@ -1076,185 +1073,6 @@ def _combiner_payload_path(starless: bool, model_kind: str | None = None) -> str
                         _combiner_payload_name(model_kind))
 
 
-def _combiner_signature(comb) -> str:
-    """Stable signature for the fitted combiner parameters and member order."""
-    h = hashlib.sha256()
-    h.update(str(comb.kind).encode())
-    h.update(json.dumps(list(comb.member_labels), separators=(",", ":")).encode())
-    for value in (comb.coefficients, comb.centers, comb.scales,
-                  comb.sigmas, comb.increment_ids,
-                  comb.reference_features, comb.output_floors):
-        a = np.ascontiguousarray(value)
-        h.update(str(a.dtype).encode())
-        h.update(a.tobytes())
-    return h.hexdigest()
-
-
-def _unavailable_hr_weight_diagnostic(comb, *, target: str, reason: str) -> dict:
-    return {
-        "available": False,
-        "reason": reason,
-        "subset": "validate",
-        "target": target,
-        "member_labels": list(comb.weight_labels),
-        "source_member_labels": list(comb.member_labels),
-        "bands": {},
-        "n_fields": 0,
-        "n_pixels": 0,
-        "combiner_signature": _combiner_signature(comb),
-        "records_fp": comb.records_fp,
-    }
-
-
-def _hr_weight_diagnostic_from_bucket(comb, *, starless: bool,
-                                      cubes_dir: str, target: str,
-                                      max_pixels_per_bin: int = 10_000) -> dict:
-    """Aggregate fitted weights by the corresponding validation target brightness.
-
-    The target is used only to label/bin already-computed weights. It is never
-    passed to ``comb``. The member stack and target are read from the same
-    validation cache, and the manifest/member/fingerprint checks prevent
-    silently pairing weights with a different dataset.
-    """
-    manifest = read_bucket_manifest(cubes_dir)
-    if manifest is None:
-        return _unavailable_hr_weight_diagnostic(
-            comb, target=target, reason="validation cube manifest is missing")
-
-    labels = manifest_member_labels(manifest)
-    if labels != list(comb.member_labels):
-        return _unavailable_hr_weight_diagnostic(
-            comb, target=target, reason="validation cubes do not match combiner members")
-    if str(manifest.get("subset", "")) != "validate":
-        return _unavailable_hr_weight_diagnostic(
-            comb, target=target, reason="validation cube manifest has the wrong subset")
-    cache_fp = manifest.get("records_fp") or manifest.get("dirty_records_fp")
-    if comb.records_fp is not None and cache_fp != comb.records_fp:
-        return _unavailable_hr_weight_diagnostic(
-            comb, target=target, reason="validation cubes do not match combiner records")
-
-    indices = [int(i) for i in manifest.get("indices", []) or []]
-    rdir = _sky_records_local_dir()
-    target_path = tfrecord_path(rdir, f"{target}_validate") if rdir else ""
-    if not indices or not rdir or not os.path.exists(target_path):
-        return _unavailable_hr_weight_diagnostic(
-            comb, target=target, reason="validation target records are missing")
-
-    targets = {r.index: r for r in read_images(
-        target_path, num_images=max(indices) + 1)}
-    n_bins = 25
-    lo, hi = map(float, comb.level_range)
-    edges = np.linspace(lo, hi, n_bins + 1)
-    centers = (edges[:-1] + edges[1:]) / 2.0
-    source_m = len(comb.member_labels)
-    weight_labels = list(comb.weight_labels)
-    weight_m = len(weight_labels)
-    sums = {name: np.zeros((n_bins, weight_m), np.float64) for name in comb.band_names}
-    counts = {name: np.zeros(n_bins, np.int64) for name in comb.band_names}
-    samples = {name: [[] for _ in range(n_bins)] for name in comb.band_names}
-    per_field = max(1, int(max_pixels_per_bin) // max(len(indices), 1))
-    rng = np.random.default_rng(0)
-    used_fields = set()
-
-    for rec in indices:
-        target_image = targets.get(rec)
-        if target_image is None:
-            continue
-        paths = bucket_member_paths(manifest, cubes_dir, labels, rec)
-        if not all(path is not None and os.path.isfile(path) for path in paths):
-            continue
-        stack = np.stack([np.load(path).astype(np.float32) for path in paths], 0)
-        truth = np.asarray(target_image.data, np.float32)
-        if truth.ndim != 3 or stack.ndim != 4 or stack.shape[1:] != truth.shape:
-            continue
-        used_fields.add(int(rec))
-        for ci, name in enumerate(comb.band_names):
-            scale = float(Config.get_band(name).asinh_stretch_scale_e)
-            x = np.arcsinh(stack[..., ci].reshape(source_m, -1).T / scale)
-            y = np.arcsinh(truth[..., ci].reshape(-1) / scale)
-            bin_idx = np.clip(np.digitize(y, edges) - 1, 0, n_bins - 1)
-            for bi in np.unique(bin_idx):
-                sel = np.flatnonzero(bin_idx == bi)
-                if not len(sel):
-                    continue
-                pick = sel if len(sel) <= per_field else rng.choice(
-                    sel, size=per_field, replace=False)
-                # The diagnostic must stay bounded at K=64: evaluating every
-                # pixel of 100 510² fields costs billions of RBF operations.
-                # A deterministic, per-field brightness-stratified reservoir
-                # gives each occupied brightness bin equal representation and
-                # is exactly the sample used for its percentile ribbons.
-                picked_weights = np.asarray(
-                    comb.band_weights(name, x[pick]), np.float64)
-                sums[name][bi] += picked_weights.sum(axis=0)
-                counts[name][bi] += len(pick)
-                samples[name][bi].append(picked_weights.astype(np.float32))
-
-    if not used_fields:
-        return _unavailable_hr_weight_diagnostic(
-            comb, target=target, reason="no matching validation fields were found")
-
-    bands = {}
-    for name in comb.band_names:
-        mean = np.full((n_bins, weight_m), np.nan, np.float64)
-        valid = counts[name] > 0
-        mean[valid] = sums[name][valid] / counts[name][valid, None]
-        p16 = np.full_like(mean, np.nan)
-        p84 = np.full_like(mean, np.nan)
-        for bi, rows in enumerate(samples[name]):
-            if not rows:
-                continue
-            sample = np.concatenate(rows, axis=0)
-            p16[bi] = np.percentile(sample, 16, axis=0)
-            p84[bi] = np.percentile(sample, 84, axis=0)
-        scale = float(Config.get_band(name).asinh_stretch_scale_e)
-        bands[name] = {
-            "brightness_asinh": _jsonable(centers),
-            "brightness_e": _jsonable(np.sinh(centers) * scale),
-            "mean": _jsonable(mean),
-            "p16": _jsonable(p16),
-            "p84": _jsonable(p84),
-            "counts": [int(x) for x in counts[name]],
-        }
-
-    return {
-        "available": True,
-        "subset": "validate",
-        "target": target,
-        "member_labels": weight_labels,
-        "source_member_labels": list(comb.member_labels),
-        "bands": bands,
-        "n_fields": len(used_fields),
-        "n_pixels": int(max((int(x.sum()) for x in counts.values()), default=0)),
-        "combiner_signature": _combiner_signature(comb),
-        "records_fp": comb.records_fp,
-    }
-
-
-def _hr_weight_diagnostic(comb, *, starless: bool,
-                          ) -> dict:
-    target = "clean" if starless else "hr"
-    if comb.kind == _RAW_INCREMENTAL_MINMEANMAX_RBF_KIND:
-        return _unavailable_hr_weight_diagnostic(
-            comb, target=target,
-            reason="this residual combiner has no member-routing weights")
-    cubes_dir = _ensemble_cubes_dir("validate", starless=starless)
-    return _hr_weight_diagnostic_from_bucket(
-        comb, starless=starless, cubes_dir=cubes_dir, target=target)
-
-
-def _cached_hr_weight_diagnostic(existing: dict | None, comb) -> dict | None:
-    if not isinstance(existing, dict):
-        return None
-    if (existing.get("combiner_signature") == _combiner_signature(comb)
-            and existing.get("member_labels") == list(comb.weight_labels)
-            and existing.get("source_member_labels", list(comb.member_labels))
-                == list(comb.member_labels)
-            and existing.get("records_fp") == comb.records_fp):
-        return existing
-    return None
-
-
 def _validate_records_present(rdir: str | None, *, starless: bool) -> bool:
     target = "clean" if starless else "hr"
     return bool(rdir) and all(
@@ -1402,102 +1220,6 @@ def _fill_validate_cubes(cap, cubes_dir: str, *, base: str, starless: bool,
                                       "pca_n": ENSEMBLE_PCA_COMPONENTS})
     prune_bucket_fields(cubes_dir, kept)
     return sorted(kept)
-
-
-def _collect_bounded_ablation_patches(
-    comb, *, indices: list[int], labels: list[str], val_dir: str,
-    records_dir: str, target: str, max_fields: int = 4,
-    max_patches: int = 64, patch_size: int = 32,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Collect one compact validation patch per occupied VIS RBF region.
-
-    Candidate centres combine bright truth pixels, high member-disagreement
-    pixels, and a coarse spatial grid. Only one full cached member field is
-    resident at a time; returned storage is hard-capped at roughly 24 MB for a
-    20-member ensemble.
-    """
-
-    wanted = sorted(int(i) for i in indices)[:max(1, int(max_fields))]
-    if not wanted:
-        return (np.empty((0, len(labels), patch_size, patch_size, 4), np.float32),
-                np.empty((0, patch_size, patch_size, 4), np.float32),
-                np.empty((0, 4), np.int32))
-    target_iter = iter(ImageSet.read(
-        tfrecord_path(records_dir, f"{target}_validate"),
-        num_images=max(wanted) + 1))
-    current = next(target_iter, None)
-    selected: dict[int, tuple[np.ndarray, np.ndarray]] = {}
-    half = int(patch_size) // 2
-    vis_scale = float(Config.get_band("VIS").asinh_stretch_scale_e)
-
-    for idx in wanted:
-        while current is not None and _record_index(current) < idx:
-            current = next(target_iter, None)
-        record = current if current is not None and _record_index(current) == idx else None
-        stack = load_cached_member_stack(
-            idx, subset="validate", cubes_dir=val_dir, active=labels)
-        if record is None or stack is None:
-            continue
-        stack = np.asarray(stack, np.float32)
-        truth = np.asarray(record.data, np.float32)
-        _m, height, width, _c = stack.shape
-        if height < patch_size or width < patch_size:
-            continue
-        vis = np.arcsinh(stack[..., 0] / vis_scale)
-        truth_vis = np.abs(np.arcsinh(truth[..., 0] / vis_scale)).reshape(-1)
-        disagreement = (np.max(vis, axis=0) - np.min(vis, axis=0)).reshape(-1)
-        budget = min(1024, height * width)
-        bright = np.argpartition(truth_vis, -budget)[-budget:]
-        disagree = np.argpartition(disagreement, -budget)[-budget:]
-        gy, gx = np.mgrid[half:height - half:8, half:width - half:8]
-        grid = (gy.reshape(-1) * width + gx.reshape(-1)).astype(np.int64)
-        ordered = np.concatenate((bright[::-1], disagree[::-1], grid))
-        seen_positions: set[int] = set()
-        valid: list[int] = []
-        for flat in ordered:
-            flat = int(flat)
-            if flat in seen_positions:
-                continue
-            seen_positions.add(flat)
-            y, x = divmod(flat, width)
-            if half <= y < height - half and half <= x < width - half:
-                valid.append(flat)
-        if not valid:
-            continue
-        ys = np.asarray(valid, np.int64) // width
-        xs = np.asarray(valid, np.int64) % width
-        X = vis[:, ys, xs].T
-        regions = combiner_region_ids(comb, X, band="VIS")
-        for pos, region in zip(valid, regions, strict=True):
-            region = int(region)
-            if region in selected:
-                continue
-            y, x = divmod(int(pos), width)
-            selected[region] = (
-                stack[:, y - half:y + half, x - half:x + half, :].copy(),
-                truth[y - half:y + half, x - half:x + half, :].copy(),
-            )
-            if len(selected) >= int(max_patches):
-                break
-        del vis, disagreement, truth_vis, stack, truth
-        if len(selected) >= int(max_patches):
-            break
-
-    vis_regions = np.asarray(sorted(selected), np.int32)
-    if not len(vis_regions):
-        return (np.empty((0, len(labels), patch_size, patch_size, 4), np.float32),
-                np.empty((0, patch_size, patch_size, 4), np.float32),
-                np.empty((0, 4), np.int32))
-    patch_stacks = np.stack([selected[int(r)][0] for r in vis_regions]).astype(np.float32)
-    patch_truth = np.stack([selected[int(r)][1] for r in vis_regions]).astype(np.float32)
-    centres = patch_stacks[:, :, half, half, :]
-    region_columns = []
-    for ci, name in enumerate(comb.band_names):
-        scale = float(Config.get_band(name).asinh_stretch_scale_e)
-        X = np.arcsinh(centres[..., ci] / scale)
-        region_columns.append(combiner_region_ids(comb, X, band=name))
-    regions = np.stack(region_columns, axis=1).astype(np.int32)
-    return patch_stacks, patch_truth, regions
 
 
 def _prepare_validate_cubes(cap, *, starless: bool, num_images: int,
@@ -2025,7 +1747,6 @@ def _spatial_gate_payload(comb: SpatialGateCombiner, *, starless: bool) -> dict:
 # ---------------------------------------------------------------------------
 
 
-
 def _atomic_json(path: str, value: dict) -> None:
     tmp = f"{path}.tmp"
     with open(tmp, "w") as f:
@@ -2279,37 +2000,6 @@ def compute_evaluation_payload(starless: bool) -> dict | None:
                              coherence=coherence)
     payload["regime"] = _regime_slug(starless)
     with open(_evals_payload_path(starless), "w") as f:
-        json.dump(payload, f)
-    return payload
-
-
-def refresh_evaluation_diagnostics(starless: bool) -> dict | None:
-    """Refresh only pixel diagnostics + trace samples from cached cubes.
-
-    This is the schema-migration path for an otherwise current
-    ``ensemble_evals.json``.  It deliberately preserves the cached spectrum,
-    coherence and metric blocks, avoiding their substantially more expensive
-    FFT pass when a new pixel-level plot is introduced.
-    """
-    path = _evals_payload_path(starless)
-    try:
-        with open(path) as f:
-            payload = json.load(f)
-    except (OSError, json.JSONDecodeError):
-        return compute_evaluation_payload(starless)
-
-    diag = EnsembleDiagnosticsAccumulator()
-    for hr_v, mean_v, mem_v, model_v, _lr_v, rec in _iter_cached_fields(starless):
-        diag.add(hr_v, mean_v, mem_v, combiners=model_v, field_index=rec)
-    if diag.n_fields == 0:
-        return None
-    _write_diag_samples(starless, diag)
-    diagnostics = diag.to_payload()
-    payload.update(diagnostics)
-    payload["n_fields"] = int(diag.n_fields)
-    payload["n_members"] = int(diag.n_members)
-    payload["regime"] = _regime_slug(starless)
-    with open(path, "w") as f:
         json.dump(payload, f)
     return payload
 
@@ -2897,15 +2587,6 @@ def _apply_combiner_to_test_cubes(starless: bool,
         man["has_combiner"] = True
     write_bucket_manifest(cubes_dir, man)
     return True
-
-
-def _apply_all_combiners_to_test_cubes(starless: bool) -> bool:
-    """Refresh all fitted ordinary combiners from one shared member cache."""
-    # Do not pass a generator to ``any``: it would stop after a fitted RBF and
-    # silently skip refreshing a model-specific cube cache.
-    applied = [_apply_combiner_to_test_cubes(starless, kind)
-               for kind in _ORDINARY_COMBINER_KINDS]
-    return any(applied)
 
 
 def _reconcile_combiner_on_archives(regime_dir: str, starless: bool,
