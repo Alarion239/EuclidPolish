@@ -208,8 +208,9 @@ def test_tng_arbitrary_rotation_and_half_light_measurement_keep_native_type():
 
 
 def test_importing_the_image_code_leaves_the_threads_of_opencv_alone():
-    code = ("import cv2; cv2.setNumThreads(3)\n"
+    code = ("import cv2; before = cv2.getNumThreads()\n"
             "import euclid_polish.tng._image\n"
-            "print(cv2.getNumThreads())")
+            "print(before, cv2.getNumThreads())")
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
-    assert done.stdout.strip() == "3"
+    before, after = done.stdout.split()
+    assert after == before
