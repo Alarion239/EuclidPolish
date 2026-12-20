@@ -1,7 +1,7 @@
-"""The star catalogue explorer of Synthetic › PSF (catalogue) (``GET /api/catalog/stars``).
+"""The star catalog explorer of Synthetic › PSF (catalogue) (``GET /api/catalog/stars``).
 
 Serves the synchronised FASRC-mirror ``stars.csv`` (the brightest-N query's
-43k-star catalogue on netscratch, pulled into ``data/_fasrc_cache``) as
+43k-star catalog on netscratch, pulled into ``data/_fasrc_cache``) as
 compact columnar rows — **never** the stale 200-row ``data/euclid_stars``
 copy. Cache-only: no SSH, no rsync, works offline; the explicit refresh is
 ``POST /api/status/refresh-catalog``.

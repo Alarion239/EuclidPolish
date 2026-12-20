@@ -85,7 +85,7 @@ export const URLS = {
   alerts: "/api/system/alerts",
 } as const;
 
-/* ── star catalogue (routes/cutouts.py) ────────────────────────────────── */
+/* ── star catalog (routes/cutouts.py) ────────────────────────────────── */
 
 export type StarsPayload = {
   present: boolean; source: string; path: string | null; local_path: string | null;

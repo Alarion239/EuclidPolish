@@ -98,7 +98,7 @@ def stars_catalog_remote_path() -> str:
 #: a sibling such as ``records_v2_local_backup_*`` stays evictable.
 _PINNED_MIRRORS = (
     ("records", "Synthetic records", records_remote_dir),
-    ("stars-catalog", "Star catalogue", stars_catalog_remote_path),
+    ("stars-catalog", "Star catalog", stars_catalog_remote_path),
 )
 
 

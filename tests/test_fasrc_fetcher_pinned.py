@@ -1,6 +1,6 @@
 """``fasrc_fetcher``: the dataset mirrors in the fetch cache are pinned.
 
-The synced synthetic records (``images/records_v2``) and the star catalogue
+The synced synthetic records (``images/records_v2``) and the star catalog
 mirror (``euclid_stars/stars.csv``) live in the generic LRU fetch cache. The
 LRU must never evict them, and their bytes must not count against the cap, so
 an ordinary pull (an ePSF stack, a FITS inspect) evicts only other pulls. The

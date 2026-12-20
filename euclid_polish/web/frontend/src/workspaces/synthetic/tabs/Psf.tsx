@@ -55,12 +55,12 @@ function HowDrawer() {
   const [pulling, setPulling] = useState(false);
   const pullCatalogue = async () => {
     if (!(await confirm({ title: "Pull stars.csv from FASRC?", confirmLabel: "Pull",
-      message: "Re-copies the star catalogue from netscratch over the local mirror (a few MB)." }))) return;
+      message: "Re-copies the star catalog from netscratch over the local mirror (a few MB)." }))) return;
     setPulling(true);
     try {
       await apiPost(URLS.refreshCatalog, {});
       await Promise.all([invalidate("/api/catalog/"), invalidate("/api/star-cutouts/"), invalidate("/api/status")]);
-      toast.success("Star catalogue pulled from FASRC");
+      toast.success("Star catalog pulled from FASRC");
     } catch (e) {
       toast.error(isFasrcOffline(e) ? "FASRC not connected" : "Catalogue pull failed",
         { description: e instanceof Error ? e.message : String(e) });
@@ -77,9 +77,9 @@ function HowDrawer() {
     <Tooltip content={online ? hint : OFFLINE_HINT}><span>{button}</span></Tooltip>
   );
   return (
-    <Drawer flag="how" title="How this is produced" sub="the star catalogue, its cutouts and the ePSFs, on FASRC">
+    <Drawer flag="how" title="How this is produced" sub="the star catalog, its cutouts and the ePSFs, on FASRC">
       <div className="rl-stack">
-        <h3 className="syn-subtitle">1 · Star catalogue</h3>
+        <h3 className="syn-subtitle">1 · Star catalog</h3>
         <div className="rl-row">
           {gated("Pull stars.csv", "Re-pull stars.csv from FASRC (confirmed)",
             <Button size="sm" icon="download" loading={pulling} disabled={!online} onClick={() => void pullCatalogue()}>Pull stars.csv</Button>)}
@@ -160,7 +160,7 @@ export default function PsfTab() {
       ) : (
         <LoadState loading={stars.loading && !stars.data} error={stars.error} onRetry={() => void stars.reload()} lines={6}>
           {stars.data && !stars.data.present ? (
-            <EmptyState icon="database" title="The FASRC star catalogue is not synchronised"
+            <EmptyState icon="database" title="The FASRC star catalog is not synchronised"
               action={<Button variant="primary" onClick={how.reveal}>How this is produced</Button>}>
               Pull stars.csv, or build it with the euclid_query step.
             </EmptyState>

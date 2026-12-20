@@ -158,7 +158,7 @@ def test_refresh_job_measures_every_root_and_caches_it(client, tmp_path, monkeyp
 
 
 def test_refresh_splits_the_fetch_cache_into_pinned_and_evictable_bytes(client, tmp_path, monkeypatch):
-    """System › Storage: the synced dataset mirrors (records, star catalogue)
+    """System › Storage: the synced dataset mirrors (records, star catalog)
     are pinned in the fetch cache, so only the rest counts against its cap."""
     data = _tree(tmp_path)
     cache = data / "_fasrc_cache"

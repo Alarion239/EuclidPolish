@@ -390,7 +390,7 @@ describe("PSF › catalogue", () => {
     await waitFor(() => expect(within(grid).getAllByRole("row")).toHaveLength(2));   // header + star 1
     expect(within(grid).getByRole("img", { name: "VIS valid, Y valid, J valid, H valid" })).toBeTruthy();
     expect(screen.getByText("1 of 3 shown")).toBeTruthy();
-    expect(screen.getByRole("figure", { name: "Magnitude distribution of the star catalogue" })).toBeTruthy();
+    expect(screen.getByRole("figure", { name: "Magnitude distribution of the star catalog" })).toBeTruthy();
     expect(screen.getByText(/windows' edges \(last run: brightest 10,000, VIS 18–19, S\/N ≥ 50\)\.$/)).toBeTruthy();
     // Deleted: 'valid in a band', the best-band counts, the VIS range, the per-band meter table.
     for (const gone of [/valid in a band/, /corrupted$/, /^16\.00–19\.01/]) expect(screen.queryByText(gone)).toBeNull();
@@ -402,7 +402,7 @@ describe("PSF › catalogue", () => {
     const rows = Array.from({ length: 130_000 }, (_x, i) => [i + 1, 10, 10, 16 + (i % 300) / 100, 1, 0.1, "EDF-N", V, V, V, V, 1]);
     routes["GET /api/catalog/stars"] = () => ({ body: { ...STARS, rows, summary: { ...STARS.summary, total: rows.length } } });
     show(<Psf />, "/synthetic/psf");
-    expect(await screen.findByRole("figure", { name: "Magnitude distribution of the star catalogue" }, { timeout: 8000 })).toBeTruthy();
+    expect(await screen.findByRole("figure", { name: "Magnitude distribution of the star catalog" }, { timeout: 8000 })).toBeTruthy();
   }, 20_000);
 
   it("a band-state filter narrows the table; the Best band filter uses a star's best band", async () => {
@@ -428,7 +428,7 @@ describe("PSF › catalogue", () => {
   it("an unsynchronised mirror points at How this is produced, never a local copy", async () => {
     routes["GET /api/catalog/stars"] = () => ({ body: { ...STARS, present: false, rows: [], summary: null, band_stats: [] } });
     show(<Psf />, "/synthetic/psf");
-    expect(await screen.findByText("The FASRC star catalogue is not synchronised")).toBeTruthy();
+    expect(await screen.findByText("The FASRC star catalog is not synchronised")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "How this is produced" }).at(-1)!);
     await waitFor(() => expect(loc()).toContain("how=1"));
   });
@@ -550,7 +550,7 @@ describe("PSF › How this is produced", () => {
     routes["POST /api/euclid-psf/sync"] = () => ({ body: { ok: true, job_id: "p1" } });
     routes["GET /api/jobs/p1"] = () => ({ body: RUNNING_JOB("p1", "PSFs: sync ePSFs from FASRC") });
     show(<Psf />, "/synthetic/psf?how=1");
-    for (const h of ["1 · Star catalogue", "2 · Cutouts", "3 · ePSFs"]) expect(await screen.findByRole("heading", { name: h })).toBeTruthy();
+    for (const h of ["1 · Star catalog", "2 · Cutouts", "3 · ePSFs"]) expect(await screen.findByRole("heading", { name: h })).toBeTruthy();
     for (const name of [/Query the catalogue/, /Verify the photometry scale/, /Download the star cutouts/, /Extract the ePSFs/, /Pre-rotate the kernel pools/]) {
       expect(screen.getByRole("button", { name })).toBeTruthy();
     }

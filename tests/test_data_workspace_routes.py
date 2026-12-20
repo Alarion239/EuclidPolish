@@ -1,6 +1,6 @@
 """Backend of the former Data workspace, now Synthetic › Records / PSF /
 Galaxies (spec §8.4): records (inventory, SR tier state, truth sources,
-sync + generate-SR jobs, the viewer's clean tier), the star catalogue
+sync + generate-SR jobs, the viewer's clean tier), the star catalog
 explorer and cutouts (offline, FASRC-mirror only), the PSF inventory +
 sync jobs, and the TNG explorer / result pulls.
 
@@ -243,7 +243,7 @@ def test_generate_sr_rejects_unknown_or_absent_splits(client, records, monkeypat
 
 
 # ---------------------------------------------------------------------------
-# star catalogue + cutouts
+# star catalog + cutouts
 # ---------------------------------------------------------------------------
 
 def _star(sid, ra, dec, mag, valid=(), corrupted=(), failed=()):

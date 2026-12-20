@@ -19,7 +19,7 @@ const payload = (rows: (number | string | null)[][]): StarsPayload => ({
 const V511 = 1 | (1 << 4);          // valid at 511
 const V_BOTH = 1 | (1 << 3) | (1 << 4);
 
-describe("star catalogue", () => {
+describe("star catalog", () => {
   const stars = decodeStars(payload([
     [1, 269.7, 66.0, 17.5, 275, 0.4, "EDF-N", V511, V511, V511, V511, 1],
     [2, 61.2, -48.4, 18.2, 180, 0.5, "EDF-S", V_BOTH, 0, 0, 2, 0],

@@ -1,4 +1,4 @@
-"""Star catalogue + star cutout routes (Synthetic › PSF, catalogue and cutouts).
+"""Star catalog + star cutout routes (Synthetic › PSF, catalogue and cutouts).
 
 Everything here reads the synchronised FASRC-mirror ``stars.csv`` and the
 local cutout cache only: no SSH, works offline. The explicit catalogue pull
@@ -57,7 +57,7 @@ def register(app):
 
     @app.route("/api/catalog/stars")
     def api_catalog_stars():
-        """The star catalogue explorer's payload (see ``helpers/star_catalog``):
+        """The star catalog explorer's payload (see ``helpers/star_catalog``):
         compact rows of the FASRC-mirror ``stars.csv`` + summary, per-band
         validity and the mirror's freshness. Cache-only."""
         return jsonify(star_catalog.stars_payload())

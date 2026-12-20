@@ -305,7 +305,7 @@ def _galaxies() -> dict[str, Any]:
 
 
 def stars_path() -> Path | None:
-    """The FASRC-mirror ``stars.csv`` (the 43k-star catalogue) — never the
+    """The FASRC-mirror ``stars.csv`` (the 43k-star catalog) — never the
     stale local ``data/euclid_stars/stars.csv`` copy."""
     directory = _cached_fasrc_catalog_dir()
     return Path(directory) / Config.CATALOG_FILE if directory else None

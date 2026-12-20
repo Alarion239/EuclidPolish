@@ -164,7 +164,7 @@ export function Cutouts({ data }: { data: StarsPayload }) {
   const onViewerState = (s: ViewerState) => { setCurrent(s.id); };
   if (t && !t.catalog.present) {
     return (
-      <EmptyState icon="database" title="No synchronised star catalogue"
+      <EmptyState icon="database" title="No synchronised star catalog"
         action={<Button asChild variant="primary"><Link to="/synthetic/psf?how=1">How this is produced</Link></Button>}>
         The navigator reads the FASRC catalogue mirror: pull stars.csv first.
       </EmptyState>

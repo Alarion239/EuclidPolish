@@ -26,7 +26,7 @@ class VISNoiseSampleStep(FASRCPipelineStep):
         TaskParam("seed", "int", 42, "Sampling seed."),
         TaskParam("source_release", "str", "Q1_R1", "Euclid archive release."),
         TaskParam("star_support_csv", "str", None,
-                  "Star catalogue defining the support (blank = default)."),
+                  "Star catalog defining the support (blank = default)."),
         TaskParam("sampling_manifest", "str", None,
                   "Sampling-plan manifest path (blank = default)."),
         TaskParam("output_dir", "str", None, "Output directory (blank = default)."),

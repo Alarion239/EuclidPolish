@@ -103,7 +103,7 @@ function MagHistogram({ all, shown, usable, filtered, caption }: {
       <Plot xDomain={[lo, hi]} yDomain={[floor, top * (logY ? 1.6 : 1.08)]} yScale={logY ? "log" : "linear"}
         xTicks={magnitudeTicks([lo, hi])} yTicks={logY ? undefined : linearTicks([0, top])}
         xLabel="VIS magnitude (AB)" yLabel="stars per 0.05 mag" series={series} aspect={0.34}
-        legend="auto" exportName="star-magnitudes" aria-label="Magnitude distribution of the star catalogue"
+        legend="auto" exportName="star-magnitudes" aria-label="Magnitude distribution of the star catalog"
         xFormat={(v) => v.toFixed(2)} />
       <Caption>{caption}</Caption>
     </figure>

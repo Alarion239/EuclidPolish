@@ -1,6 +1,6 @@
 /* Synthetic workspace data (the realism checks, the priors, Status):
    payload types and the typed resources of every tab (all local, read-only
-   GETs; the jobs are in ./jobs.ts). Records, the star catalogue, the PSFs
+   GETs; the jobs are in ./jobs.ts). Records, the star catalog, the PSFs
    and TNG are in ./dataApi.ts. */
 import { useResource } from "../../api/query";
 import type { ArchiveCollectionMeta } from "./archiveFields";

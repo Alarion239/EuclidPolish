@@ -60,7 +60,7 @@ def assign_q1_fields(stars: pd.DataFrame) -> pd.DataFrame:
         distance[use] = candidate[use]
     keep = labels != ""
     if not np.any(keep):
-        raise ValueError("Star catalogue has no support in the Q1 deep fields")
+        raise ValueError("Star catalog has no support in the Q1 deep fields")
     return stars.loc[keep].reset_index(drop=True).assign(field=labels[keep])
 
 

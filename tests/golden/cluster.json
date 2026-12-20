@@ -2651,7 +2651,7 @@
         },
         {
          "default": null,
-         "help": "Star catalogue defining the support (blank = default).",
+         "help": "Star catalog defining the support (blank = default).",
          "name": "star_support_csv",
          "type": "str"
         },
@@ -4390,7 +4390,7 @@
         },
         {
          "default": null,
-         "help": "Star catalogue defining the support (blank = default).",
+         "help": "Star catalog defining the support (blank = default).",
          "name": "star_support_csv",
          "type": "str"
         },

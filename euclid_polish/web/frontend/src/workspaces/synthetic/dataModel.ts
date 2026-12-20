@@ -1,5 +1,5 @@
 /* Synthetic workspace (Records, PSF, TNG templates) — pure logic
- * (dataModel.test.ts): the star catalogue decoding + filters, histograms,
+ * (dataModel.test.ts): the star catalog decoding + filters, histograms,
  * the records' source-map geometry and files badge, ids of the inspector
  * kinds, the gallery tiles and the TNG explorer's grouping. No React, no
  * fetch. */
@@ -28,7 +28,7 @@ export function atlasHref(opts: { ra?: number | null; dec?: number | null; fov?:
   return q.length ? `/sky/atlas?${q.join("&")}` : "/sky/atlas";
 }
 
-/* ── the star catalogue ────────────────────────────────────────────────── */
+/* ── the star catalog ────────────────────────────────────────────────── */
 
 export const BANDS = ["VIS", "Y_E", "J_E", "H_E"] as const;
 export const bandShort = (band: string) => band.replace(/_E$/, "");
