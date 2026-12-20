@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from euclid_polish.inference.spec import SPEC_FILENAME, ModelSpec, read_json_object
+from euclid_polish.io.npz import write_npz
 
 WEIGHTS_FILENAME = "weights.npz"
 #: TensorFlow's index of a checkpoint folder.
@@ -41,7 +42,7 @@ def write_portable(folder: str | Path, spec: ModelSpec, weights: Mapping[str, np
         raise FileExistsError(f"{folder} holds a training checkpoint; export to another folder")
     folder.mkdir(parents=True, exist_ok=True)
     buffer = io.BytesIO()
-    np.savez(buffer, allow_pickle=False, **weights)
+    write_npz(buffer, weights)
     data = buffer.getvalue()
     entry = {"file": WEIGHTS_FILENAME, "sha256": hashlib.sha256(data).hexdigest()}
     (folder / WEIGHTS_FILENAME).write_bytes(data)

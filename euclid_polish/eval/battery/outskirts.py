@@ -43,6 +43,7 @@ from euclid_polish.eval.jwst_tiles import nexus_entries
 from euclid_polish.eval.real_tiles import listing
 from euclid_polish.image.collection import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
+from euclid_polish.io.npz import write_npz
 from euclid_polish.training.brightness import BRIGHTNESS_KERNEL_PX, block_noise_factors, core_kernel
 from euclid_polish.training.forward_onthefly import member_psf_sets
 from euclid_polish.training.target_blur import blur_target_array
@@ -682,7 +683,7 @@ def regenerate_inputs(out_dir: str, log=print) -> dict[str, str]:
         syn.setdefault("star", []).append(star)
     out = {k: np.concatenate(v) for k, v in syn.items()}
     out["mag"] = zp - 2.5 * np.log10(np.clip(out["flux"], 1e-3, None))
-    np.savez(os.path.join(out_dir, "sources_syn.npz"), allow_pickle=True, **out)
+    write_npz(os.path.join(out_dir, "sources_syn.npz"), out)
     with open(os.path.join(out_dir, "outskirt_zp.json"), "w", encoding="utf-8") as fh:
         json.dump({"zp": zp}, fh)
     return {name: os.path.join(out_dir, name)

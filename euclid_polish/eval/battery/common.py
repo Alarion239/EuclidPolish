@@ -42,6 +42,7 @@ from euclid_polish.eval.stored_models import (
 )
 from euclid_polish.image import Image
 from euclid_polish.io import atomic, fasrc_cache
+from euclid_polish.io.npz import write_npz
 
 #: Bump when a measurement changes: stored results of another version are redone.
 VERSION = 1
@@ -298,7 +299,7 @@ class Store:
         if arrays:
             tmp = self.npz_path(info, stage) + ".tmp"
             with open(tmp, "wb") as fh:
-                np.savez(fh, allow_pickle=True, **arrays)
+                write_npz(fh, arrays)
             os.replace(tmp, self.npz_path(info, stage))
         out = {**payload, "_battery": self._stamp(info, stage), "_arrays": bool(arrays),
                "_written": time.strftime("%Y-%m-%dT%H:%M:%S")}

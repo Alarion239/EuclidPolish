@@ -23,6 +23,7 @@ from euclid_polish.eval import jwst_resolution as jr
 from euclid_polish.eval.real_tiles import listing, tile_entry
 from euclid_polish.eval.stored_models import locations, milestones, model_list
 from euclid_polish.io import atomic, fits_plane
+from euclid_polish.io.npz import write_npz
 from euclid_polish.training.inference import scaled_wcs_header
 
 _LOGGER = logging.getLogger(__name__)
@@ -120,7 +121,7 @@ def _sr_wcs(entry: tile_entry.TileEntry) -> WCS:
 def _save_tile(path: str, **arrays: np.ndarray) -> None:
     """Write one cache file atomically: a truncated one would be read by the next run."""
     with atomic.temporary_sibling(path, ".npz") as temporary:
-        np.savez(temporary, allow_pickle=True, **arrays)
+        write_npz(temporary, arrays)
         os.replace(temporary, path)
 
 
