@@ -330,19 +330,14 @@ def test_lens_component_coloring_is_class_conditioned(tmp_path):
     stamp = _rendered_fixture((10.0, 3.0, 5.0, 7.0))
     rng = np.random.default_rng(41)
 
-    quenched_stamp, quenched_draw = simulator._colored_lens_component(
-        stamp, "quenched", rng,
-    )
-    forming_stamp, forming_draw = simulator._colored_lens_component(
-        stamp, "star_forming", rng,
-    )
+    lenses, sampler = simulator._lenses, simulator.population_prior.color_sfr_sampler
+    quenched = lenses._colored(stamp, "quenched", sampler, rng)
+    forming = lenses._colored(stamp, "star_forming", sampler, rng)
 
-    assert quenched_draw.sfr_class == "quenched"
-    assert forming_draw.sfr_class == "star_forming"
-    for colored, draw in (
-        (quenched_stamp, quenched_draw),
-        (forming_stamp, forming_draw),
-    ):
+    assert quenched.colors.sfr_class == "quenched"
+    assert forming.colors.sfr_class == "star_forming"
+    for light in (quenched, forming):
+        colored, draw = light.stamp, light.colors
         assert colored.trace.color is not None
         np.testing.assert_array_equal(
             colored.plane("VIS"), stamp.plane("VIS"),

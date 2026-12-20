@@ -19,9 +19,11 @@ from euclid_polish.sky.generation.sky_simulator import (
     SkySimulator,
     SkySimulatorConfig,
 )
+from euclid_polish.sky.generation.tng_donors import TNGDonors
 from euclid_polish.tng import (
     TNGAtlas,
     TNGGalaxy,
+    TNGGalaxyProperties,
     TNGPropertyCatalog,
     TNGRadiusManifest,
 )
@@ -92,6 +94,7 @@ def _write_fake_tng_galaxy(tng_dir, gid, *, size=24):
 
 def _simulator(
     tmp_path,
+    prior=None,
     *,
     galaxy_density_arcmin2: float = 1.0,
     galaxy_off_field_padding_hr_pix: int = 68,
@@ -108,7 +111,7 @@ def _simulator(
         output_path=str(radius_manifest),
     )
     return SkySimulator(
-        StaticPrior(),
+        prior or StaticPrior(),
         SkySimulatorConfig(
             image_size=64,
             pixel_scale=Config.DEFAULT_PIXEL_SCALE,
@@ -147,7 +150,7 @@ def test_off_field_positions_tile_only_the_exterior_frame(tmp_path):
     padding = simulator.config.galaxy_off_field_padding_hr_pix
 
     positions = [
-        simulator._random_off_field_pix(np.random.default_rng(seed))
+        simulator._field.random_frame_position(np.random.default_rng(seed))
         for seed in range(200)
     ]
 
@@ -169,8 +172,8 @@ def test_off_field_reach_rejects_before_donor_selection(tmp_path, monkeypatch):
     canvas = np.zeros((64, 64, 4), dtype=np.float32)
 
     monkeypatch.setattr(
-        simulator,
-        "_pick_field_galaxy",
+        simulator._donors,
+        "pick_by_quantiles",
         lambda *_args, **_kwargs: pytest.fail("donor selection must not run"),
     )
     record = simulator._add_tng_galaxy(
@@ -347,9 +350,8 @@ def test_explicit_galaxies_open_atlas_when_configured_density_is_zero(tmp_path):
 
 
 def test_oversized_radius_draw_is_rejected_and_redrawn(tmp_path):
-    simulator = _simulator(tmp_path)
     prior = OneOversizedDrawPrior()
-    simulator.population_prior = prior
+    simulator = _simulator(tmp_path, prior)
 
     record = simulator._add_tng_galaxy(
         np.zeros((64, 64, 4), dtype=np.float32),
@@ -365,13 +367,15 @@ def test_oversized_radius_draw_is_rejected_and_redrawn(tmp_path):
 def test_random_morphology_selection_excludes_donors_that_need_enlargement(
     tmp_path,
 ):
-    simulator = _simulator(tmp_path)
     small = TNGGalaxy(Path(tmp_path, "small"), "1")
     large = TNGGalaxy(Path(tmp_path, "large"), "2")
-    simulator.tng_atlas = TNGAtlas(
+    atlas = TNGAtlas(
         root=tmp_path,
         galaxies=(small, large),
-        properties=TNGPropertyCatalog({}, (None, 0, 0)),
+        properties=TNGPropertyCatalog({
+            "1": TNGGalaxyProperties(1e9, 1.0, 1e11, 2.0),
+            "2": TNGGalaxyProperties(1e10, 1.0, 1e12, 2.0),
+        }, (None, 0, 0)),
         radii=TNGRadiusManifest(
             {
                 (galaxy.subhalo_id, orientation): radius
@@ -381,24 +385,13 @@ def test_random_morphology_selection_excludes_donors_that_need_enlargement(
             "r" * 64,
         ),
     )
-    simulator._atlas_logm = np.asarray([9.0, 10.0])
-    simulator._atlas_sfr = np.asarray([1.0, 1.0])
-    simulator._atlas_logssfr = np.asarray([-9.0, -10.0])
-    simulator._atlas_zero_sfr = np.asarray([False, False])
-    simulator._atlas_activity_class = np.asarray([
-        "star_forming", "star_forming",
-    ])
-    simulator._atlas_mass_quantile = np.asarray([0.0, 1.0])
-    simulator._atlas_ssfr_quantile = np.asarray([0.0, 1.0])
-    simulator._morphology_use_counts = np.zeros(2, dtype=np.int64)
+    donors = TNGDonors(atlas, Config.DEFAULT_PIXEL_SCALE)
 
-    galaxy, metadata = simulator._pick_random_field_galaxy(
-        np.random.default_rng(9), target_re_arcsec=0.5,
-    )
+    pick = donors.pick_any(np.random.default_rng(9), target_re_arcsec=0.5)
 
-    assert galaxy == large
-    assert metadata["selection_probability"] == pytest.approx(1.0)
-    assert metadata["effective_donors"] == pytest.approx(1.0)
+    assert pick.galaxy == large
+    assert pick.selection_probability == pytest.approx(1.0)
+    assert pick.effective_donors == pytest.approx(1.0)
 
 
 def test_explicit_zero_sources_is_empty(tmp_path):

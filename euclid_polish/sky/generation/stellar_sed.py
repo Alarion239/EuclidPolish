@@ -309,7 +309,10 @@ class StarColorModel:
         """True (VIS−Y, Y−J, J−H) of one star: a resampled, deconvolved Q1 row."""
         source = self.serving_bin(mag_vis)
         rows = self.bin_rows[source]
-        location, intrinsic = self.bin_moments[source]
+        moments = self.bin_moments[source]
+        if moments is None:
+            raise ValueError("stellar colour model points at an empty bin")
+        location, intrinsic = moments
         weights = self.weight[rows]
         row = int(rows[int(rng.choice(rows.size, p=weights / np.sum(weights)))])
         return deconvolved_draw(

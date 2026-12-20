@@ -23,6 +23,7 @@ from euclid_polish.sky.generation.sky_simulator import (
     SkySimulatorConfig,
 )
 from euclid_polish.sky.generation.source_catalog import SourceCatalogWriter
+from euclid_polish.sky.generation.tng_donors import TNGDonors
 from euclid_polish.tng import TNGAtlas
 from euclid_polish.tng.radius_manifest import build_manifest
 from tests.test_euclid_galaxy_prior import active_payload
@@ -165,7 +166,7 @@ def test_fields_are_bit_identical_to_the_linear_scan_eligibility(
     assert eligible_sizes and min(eligible_sizes) < len(_DONOR_HALF_WIDTHS)
 
     monkeypatch.setattr(
-        SkySimulator, "_eligible_morphology_indices",
+        TNGDonors, "eligible_indices",
         _old_eligible_morphology_indices,
     )
     monkeypatch.setattr(TNGAtlas, "_require_galaxy", _old_require_galaxy)
@@ -184,12 +185,12 @@ def test_reset_donor_balance_forgets_previous_fields(atlas_paths, tmp_path):
     fresh = make_simulator(atlas_paths)
     used = make_simulator(atlas_paths)
     _fields(used, 3, 3, tmp_path / "warmup.csv")
-    assert used._morphology_use_counts.sum() > 0
+    assert used._donors.use_counts.sum() > 0
 
     used.reset_donor_balance()
 
-    assert not used._morphology_use_counts.any()
-    assert used._morphology_use_counts.shape == (len(_DONOR_HALF_WIDTHS),)
+    assert not used._donors.use_counts.any()
+    assert used._donors.use_counts.shape == (len(_DONOR_HALF_WIDTHS),)
     expected = _fields(fresh, 11, 3, tmp_path / "fresh.csv")
     actual = _fields(used, 11, 3, tmp_path / "reset.csv")
     assert actual[0] == expected[0]
@@ -219,4 +220,4 @@ def test_reset_donor_balance_without_an_atlas_is_a_no_op():
         ),
     )
     simulator.reset_donor_balance()
-    assert simulator._morphology_use_counts.shape == (0,)
+    assert simulator.tng_atlas is None

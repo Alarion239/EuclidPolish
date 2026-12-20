@@ -33,10 +33,12 @@ from euclid_polish.population.magnitude_law import (
 from euclid_polish.sky.generation.cosmos_tng_prior import (
     JointGalaxyPopulationPrior,
 )
+from euclid_polish.sky.generation.field_geometry import FieldGeometry
 from euclid_polish.sky.generation.sky_simulator import (
     SkySimulator,
     SkySimulatorConfig,
 )
+from euclid_polish.sky.generation.tng_galaxies import TNGGalaxies
 from euclid_polish.tng import (
     TNGAtlas,
     TNGGalaxy,
@@ -429,21 +431,23 @@ def test_staged_generator_draws_colors_before_the_sfr_matched_donor():
         )
 
     prior.sample_colors_sfr = sample_colors_sfr
-    simulator = object.__new__(SkySimulator)
-    simulator.population_prior = prior
-    simulator.config = SimpleNamespace(pixel_scale=0.05)
-    simulator._tng_max_output_side = 65
     galaxy = TNGGalaxy(Path("atlas"), "42")
     view = object()
-    simulator.tng_atlas = SimpleNamespace(
-        eligible_views=lambda *_args, **_kwargs: (view,),
+
+    def pick_donor(_rng, *, sfr_rank, target_re_arcsec, commit):
+        assert 0.0 <= sfr_rank <= 1.0
+        assert target_re_arcsec > 0.0
+        assert commit
+        events.append("donor")
+        return SimpleNamespace(galaxy=galaxy)
+
+    donors = SimpleNamespace(
+        atlas=SimpleNamespace(eligible_views=lambda *_args, **_kwargs: (view,)),
+        pick_by_sfr_rank=pick_donor,
     )
 
-    def pick_donor(_rng, target_sfr_rank, target_re_arcsec):
-        assert 0.0 <= target_sfr_rank <= 1.0
-        assert target_re_arcsec > 0.0
-        events.append("donor")
-        return galaxy, {}
+    class StopAfterBrightness(Exception):
+        pass
 
     class Renderer:
         def render_observed_radius(self, *_args, **_kwargs):
@@ -456,27 +460,17 @@ def test_staged_generator_draws_colors_before_the_sfr_matched_donor():
         def apply_redshift_photometry(self, *_args, **_kwargs):
             raise AssertionError("staged fields must not drift bands")
 
-    class StopAfterBrightness(Exception):
-        pass
+        def normalize_vis_2fwhm(self, *_args, psf_fwhm_arcsec, **_kwargs):
+            assert 1.0 <= psf_fwhm_arcsec < 1.5
+            events.append("aperture")
+            raise StopAfterBrightness
 
-    def stop_at_psf(fwhm_arcsec):
-        assert 1.0 <= fwhm_arcsec < 1.5
-        events.append("psf")
-        raise StopAfterBrightness
-
-    simulator._pick_sfr_matched_field_galaxy = pick_donor
-    simulator._build_mer_aperture_psf = stop_at_psf
-    simulator.tng_renderer = Renderer()
-
+    galaxies = TNGGalaxies(prior, donors, Renderer(), FieldGeometry(side=8, pixel_scale=0.05, padding=0))
     with pytest.raises(StopAfterBrightness):
-        simulator._add_tng_galaxy(
-            np.zeros((8, 8, 4), dtype=np.float32),
-            np.random.default_rng(19),
-            color_rng=np.random.default_rng(23),
-        )
+        galaxies.generate(np.random.default_rng(19))
 
     assert events == [
-        "brightness", "colors", "donor", "render", "psf",
+        "brightness", "colors", "donor", "render", "aperture",
     ]
 
 

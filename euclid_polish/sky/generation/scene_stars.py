@@ -45,6 +45,28 @@ def _deposit_star(
         canvas_4ch[iy, ix, k] += np.float32(ab_mag_to_electrons(mag_k, band))
 
 
+def deposit_star_record(canvas: np.ndarray, star: dict) -> None:
+    """Add the star of one record to ``canvas``."""
+    _deposit_star(canvas, star["x_pix"], star["y_pix"], star["mag_vis"],
+                  band_magnitudes=star_band_magnitudes_from_record(star))
+
+
+def draw_star_record(rng: np.random.Generator, position: tuple[float, float],
+                     stellar_prior: EmpiricalStellarPrior, *, mag_vis: float | None = None) -> dict:
+    """The record of a star at ``position``. Its VIS magnitude is drawn too unless ``mag_vis`` gives it."""
+    if mag_vis is None:
+        mag_vis = stellar_prior.sample_magnitude(rng)
+    magnitudes = sample_stellar_sed(rng, mag_vis, stellar_prior).magnitudes
+    return {
+        "type": "star", "x_pix": float(position[0]), "y_pix": float(position[1]),
+        **{_STAR_MAG_KEYS[name]: value for name, value in magnitudes.items()},
+    }
+
+
+def _random_position(rng: np.random.Generator, side: int) -> tuple[float, float]:
+    return float(rng.uniform(0.0, side - 1)), float(rng.uniform(0.0, side - 1))
+
+
 def inject_random_stars(
     canvas_4ch: np.ndarray, rng: np.random.Generator, *,
     n_stars: int, stellar_prior: EmpiricalStellarPrior,
@@ -52,29 +74,19 @@ def inject_random_stars(
     """Draw ``n_stars`` random point sources and DEPOSIT them onto ``canvas_4ch``.
 
     The on-the-fly forward calls it to inject a FRESH star realization per
-    visit (generation instead records a field's fixed validate/test stars via
-    :meth:`SkySimulator._draw_star` and re-deposits them with
-    :func:`_deposit_star`) — stars are HR deltas added *before* the
+    visit (generation instead records a field's fixed validate/test stars, and
+    the observation adds them from the records) — stars are HR deltas added *before* the
     PSF/rebin, so the forward gives them realistic shape; the target keeps
     them in the default starfull regime and drops them in the starless one.
     Returns the per-star metadata (position + four-band magnitudes), so a
     caller can persist it to the source CSV.
     """
-    N = canvas_4ch.shape[0]
-    stars: list[dict] = []
+    side = canvas_4ch.shape[0]
+    stars = []
     for _ in range(int(n_stars)):
-        x_pix = float(rng.uniform(0.0, N - 1))
-        y_pix = float(rng.uniform(0.0, N - 1))
-        mag = stellar_prior.sample_magnitude(rng)
-        sed = sample_stellar_sed(rng, mag, stellar_prior)
-        band_mags = sed.magnitudes
-        _deposit_star(
-            canvas_4ch, x_pix, y_pix, mag, band_magnitudes=band_mags,
-        )
-        stars.append({
-            "type": "star", "x_pix": x_pix, "y_pix": y_pix,
-            **{_STAR_MAG_KEYS[name]: value for name, value in band_mags.items()},
-        })
+        star = draw_star_record(rng, _random_position(rng, side), stellar_prior)
+        deposit_star_record(canvas_4ch, star)
+        stars.append(star)
     return stars
 
 
@@ -88,16 +100,8 @@ def draw_bright_stars(
     area_deg2 = (n_side * pixel_scale_arcsec / 3600.0) ** 2
     mags = draw_infield_bright_magnitudes(
         rng, prior, float(mag_min), float(stellar_prior.magnitude_law.mag_bright), area_deg2)
-    stars = []
-    for mag in mags:
-        x_pix = float(rng.uniform(0.0, n_side - 1))
-        y_pix = float(rng.uniform(0.0, n_side - 1))
-        band_mags = sample_stellar_sed(rng, float(mag), stellar_prior).magnitudes
-        stars.append({
-            "type": "star", "x_pix": x_pix, "y_pix": y_pix,
-            **{_STAR_MAG_KEYS[name]: value for name, value in band_mags.items()},
-        })
-    return stars
+    return [draw_star_record(rng, _random_position(rng, n_side), stellar_prior, mag_vis=float(mag))
+            for mag in mags]
 
 
 def inject_bright_stars(
@@ -108,6 +112,5 @@ def inject_bright_stars(
     stars = draw_bright_stars(rng, canvas_4ch.shape[0], prior=prior, stellar_prior=stellar_prior,
                               mag_min=mag_min, pixel_scale_arcsec=pixel_scale_arcsec)
     for star in stars:
-        _deposit_star(canvas_4ch, star["x_pix"], star["y_pix"], star["mag_vis"],
-                      band_magnitudes=star_band_magnitudes_from_record(star))
+        deposit_star_record(canvas_4ch, star)
     return stars

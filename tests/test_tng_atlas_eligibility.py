@@ -9,13 +9,11 @@ linear-scan implementation exactly, which is copied verbatim below.
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from euclid_polish.sky.generation import sky_simulator as sky_simulator_module
-from euclid_polish.sky.generation.sky_simulator import SkySimulator
+from euclid_polish.sky.generation.tng_donors import NoRenderableTNGDonorError, TNGDonors
 from euclid_polish.tng import (
     TNGAtlas,
     TNGGalaxy,
@@ -69,10 +67,9 @@ def _old_eligible_morphology_indices(
     self,
     target_re_arcsec: float,
 ) -> np.ndarray:
-    atlas = self.tng_atlas
+    atlas = self.atlas
     if (
-        atlas is None
-        or not atlas
+        not atlas
         or not np.isfinite(target_re_arcsec)
         or target_re_arcsec <= 0.0
     ):
@@ -80,7 +77,7 @@ def _old_eligible_morphology_indices(
     eligible_galaxies = _old_eligible_galaxies(
         atlas,
         target_re_arcsec,
-        self.config.pixel_scale,
+        self._pixel_scale,
     )
     eligible_ids = {galaxy.subhalo_id for galaxy in eligible_galaxies}
     eligible = np.asarray(
@@ -94,9 +91,9 @@ def _old_eligible_morphology_indices(
     if not eligible.size:
         maximum_arcsec = float(
             max(_old_max_native_re_px(atlas, galaxy) for galaxy in atlas)
-            * self.config.pixel_scale
+            * self._pixel_scale
         )
-        raise sky_simulator_module._NoRenderableTNGDonorError(
+        raise NoRenderableTNGDonorError(
             f"no TNG donor can render R_e={target_re_arcsec:g} arcsec "
             f"without enlargement; atlas maximum is {maximum_arcsec:g} "
             "arcsec"
@@ -157,13 +154,6 @@ def _targets(atlas: TNGAtlas) -> list[float]:
     return targets
 
 
-def _simulator_with(atlas: TNGAtlas) -> SkySimulator:
-    simulator = object.__new__(SkySimulator)
-    simulator.tng_atlas = atlas
-    simulator.config = SimpleNamespace(pixel_scale=PIXEL_SCALE)
-    return simulator
-
-
 # ---------------------------------------------------------------------------
 # Bit-identity against the linear scan
 # ---------------------------------------------------------------------------
@@ -178,26 +168,26 @@ def test_eligible_indices_match_the_linear_scan_exactly(atlas):
         assert atlas.eligible_galaxies(target, PIXEL_SCALE) == expected
 
 
-def test_simulator_eligibility_matches_the_linear_scan_exactly(atlas):
-    simulator = _simulator_with(atlas)
+def test_donor_eligibility_matches_the_linear_scan_exactly(atlas):
+    donors = TNGDonors(atlas, PIXEL_SCALE)
     for target in _targets(atlas):
-        expected = _old_eligible_morphology_indices(simulator, target)
-        actual = simulator._eligible_morphology_indices(target)
+        expected = _old_eligible_morphology_indices(donors, target)
+        actual = donors.eligible_indices(target)
 
         assert actual.dtype == expected.dtype == np.int64
         np.testing.assert_array_equal(actual, expected)
 
 
 def test_no_donor_error_is_unchanged(atlas):
-    simulator = _simulator_with(atlas)
+    donors = TNGDonors(atlas, PIXEL_SCALE)
     with pytest.raises(
-        sky_simulator_module._NoRenderableTNGDonorError,
+        NoRenderableTNGDonorError,
     ) as old:
-        _old_eligible_morphology_indices(simulator, 5.0)
+        _old_eligible_morphology_indices(donors, 5.0)
     with pytest.raises(
-        sky_simulator_module._NoRenderableTNGDonorError,
+        NoRenderableTNGDonorError,
     ) as new:
-        simulator._eligible_morphology_indices(5.0)
+        donors.eligible_indices(5.0)
     assert str(new.value) == str(old.value)
 
 
@@ -206,7 +196,7 @@ def test_invalid_targets_are_still_rejected(atlas, target):
     with pytest.raises(ValueError):
         atlas.eligible_indices(target, PIXEL_SCALE)
     with pytest.raises(ValueError):
-        _simulator_with(atlas)._eligible_morphology_indices(target)
+        TNGDonors(atlas, PIXEL_SCALE).eligible_indices(target)
 
 
 # ---------------------------------------------------------------------------
@@ -230,7 +220,7 @@ def test_eligibility_does_no_per_galaxy_lookups(atlas, monkeypatch):
     monkeypatch.setattr(TNGGalaxy, "__eq__", counting_eq)
 
     atlas.eligible_indices(0.4, PIXEL_SCALE)
-    _simulator_with(atlas)._eligible_morphology_indices(0.4)
+    TNGDonors(atlas, PIXEL_SCALE).eligible_indices(0.4)
     assert calls == {"max_radius": 0, "eq": 0}
 
     # Membership is a hash lookup: an equal, non-identical copy of the LAST

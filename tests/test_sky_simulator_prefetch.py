@@ -72,10 +72,10 @@ def test_the_look_ahead_guesses_the_donor_the_draw_takes(atlas_paths, monkeypatc
 def test_a_peek_leaves_the_donor_balance_alone(atlas_paths):
     simulator = make_simulator(atlas_paths)
     simulator.simulate_field(np.random.default_rng(2))
-    counts = simulator._morphology_use_counts.copy()
-    view = simulator._peek_tng_view(np.random.default_rng(99), position=None, off_field=False)
+    counts = simulator._donors.use_counts.copy()
+    view = simulator._peek_tng_view(np.random.default_rng(99), off_field=False)
     assert view is not None
-    assert np.array_equal(simulator._morphology_use_counts, counts)
+    assert np.array_equal(simulator._donors.use_counts, counts)
 
 
 def test_a_failing_look_ahead_never_stops_the_field(atlas_paths, monkeypatch):

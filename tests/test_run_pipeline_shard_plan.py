@@ -207,7 +207,7 @@ def test_shard_is_identical_on_fresh_and_reused_workers(atlas_paths, tmp_path):
     rp._generate_convolve_range(
         reused, fwd, reused_dir, "validate", 0, 6, 4, seed=[11, 2, 4],
     )
-    assert reused._morphology_use_counts.sum() > 0
+    assert reused._donors.use_counts.sum() > 0
     rp._generate_convolve_range(
         reused, fwd, reused_dir, "validate", 40, 3, 5, seed=[11, 2, 5],
     )
