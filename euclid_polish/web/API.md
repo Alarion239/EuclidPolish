@@ -175,23 +175,22 @@ Job dict:
 - The registry keeps at most **200 finished jobs** (oldest evicted); running
   jobs are never evicted. Jobs do not survive a server restart.
 - Known kinds: `fasrc-env-update`, `fasrc-accounting` (reconcile / re-pull
-  sacct), `fasrc-mirror` (pull ensemble checkpoints), `tng-radii`, `real-tile` (cache a 25.6″
+  sacct), `fasrc-mirror` (pull the model checkpoints), `tng-radii`, `real-tile` (cache a 25.6″
   tile, optionally + models), `real-experiment`, `jwst-discover`, `jwst-pair`
   (contract C9), `system-disk-usage` (`routes/system.py`), `nexus-inference`
-  (`routes/jwst_euclid.py`), `figure-nexus-plates` (`routes/figures.py`), `ensemble-band-evals` (`routes/ensemble.py`), `sky-sync`,
+  (`routes/jwst_euclid.py`), `figure-nexus-plates` (`routes/figures.py`), `study-fetch` (`routes/studies.py`), `sky-sync`,
   `sky-generate-sr`, `psf-sync`, `tng-properties`, `tng-result` (the Synthetic and Models record routes),
   `storage-purge-stale` ("Storage: delete stale cubes", `helpers/stale_purge.py`),
-  `universal-score`, `universal-pull` (the universal models, `routes/ensemble.py`;
-  one at a time each).
-- **Stale-cube purge.** Archiving or pulling members, the FASRC ensemble mirror
-  and a records sync request a purge (`<vis>/ensemble/stale_purge_pending.json`);
+  `member-restore`, `universal-score`, `universal-pull` (`routes/ensemble.py`; the
+  last two one at a time each).
+- **Stale-cube purge.** Archiving or pulling a model, the FASRC mirror and a
+  records sync request a purge (`<vis>/ensemble/stale_purge_pending.json`);
   when no job runs, a registry finish hook starts one `storage-purge-stale` job.
-  It deletes the cached cubes each cache's next writer would discard (member
-  cubes of departed or continued members and the aggregates their stack made,
-  buckets made from other records, blackout fields outside their manifest,
-  stale real-field member cubes, member-SR cache entries of old checkpoints)
-  and returns `{buckets, real_fields, member_sr_cache, bytes_freed,
-  files_deleted}`. No HTTP route starts it.
+  It deletes the entries of the experiments' SR cache that their model can no
+  longer reuse (another checkpoint than its current one, or a model that is
+  gone; milestones are kept) and returns `{member_sr_cache{bytes_freed,
+  files_deleted, members[]}, bytes_freed, files_deleted}`. No HTTP route
+  starts it.
 
 ### Pages and redirects (contract C1)
 
@@ -281,14 +280,14 @@ schedule, `vis_pixels` …) are not task params.
 ### Viewer collections (contract C6)
 
 Collections (`helpers/viewer_data.py`): `sky`, `cutouts`, `evaluation`,
-`ensemble`, `archive-fields`, `real-field`, `jwst-euclid`, `nexus-field`,
+`archive-fields`, `real-field`, `jwst-euclid`, `nexus-field`,
 `psfs`, `real` (contract C9, see *Real tiles* below), `fits` (any
 inspectable FITS file, see *Files workspace* below), `study` (a model study's
 attached fields, see *Model studies* below).
 
 - **Study.** `?study=<id>`; objects = the study's uploaded fields (`id` = the
   field id, `kind`, `fetched`, `bytes`, `tiers`), tiers `lr`, `sr` (the
-  production gate), `mean`, `hr`, `bhr` (blurred on the fly with the field's
+  study's frozen `gate` product), `mean`, `hr`, `bhr` (blurred on the fly with the field's
   target FWHM), `mask` (blackout holes, `arb`) and `member<i>` (hidden; the
   study's member order, `meta.member_labels`). Served from the fetched-field
   cache only: an object is `fetched` once its core products are, and lists
@@ -300,15 +299,15 @@ attached fields, see *Model studies* below).
   first" (the viewer never fetches). Real-tile fields carry `X-Cube-WCS`
   (SR grid = LR ×2).
 
-- **Objects.** Every `meta.objects[i]` has a stable string `id` (`sky` /
-  `ensemble`: `"<subset>:<record index>"`; `cutouts`: star id; `evaluation`:
+- **Objects.** Every `meta.objects[i]` has a stable string `id` (`sky`:
+  `"<subset>:<record index>"`; `cutouts`: star id; `evaluation`:
   the object sub-directory; `archive-fields`: sample id; `real-field`:
   `"<field_id>/<tile:03d>"`; `nexus-field`: `"<field_id>/<tile:04d>"`;
   `jwst-euclid`: pair id; `psfs`: `"cluster-NNN"`) and `ra`/`dec` (deg) when
   the object is on the sky and its position is finite (every real
   collection; `cutouts` from the star's `stars.csv` row, plus its `mag` —
   the navigator reads the synchronised FASRC mirror only, no SSH). Synthetic
-  `sky` / `ensemble` records have none. The `sky` collection's tiers are
+  `sky` records have none. The `sky` collection's tiers are
   `dirty` (LR), `hr`, `bhr`, `clean` ("Clean (starless)", the starless scene
   — its own tier, never HR) and `sr` (listed only once the production SR was
   generated over the split, Models › Images); each carries a one-sentence
@@ -324,8 +323,8 @@ attached fields, see *Model studies* below).
   cube route without `id` → 400. Every cube also sends `X-Cube-Index` (the
   resolved position, exposed).
 - **Units.** Tiers may carry `unit` (`"e-"`, `"MJy/sr"`, `"ADU/s"`, `"arb"`)
-  in the meta; each cube repeats it as `X-Cube-Unit` (PSF kernels, PCA
-  eigen-images and JWST colour composites are `arb`; NEXUS/JWST native tiers
+  in the meta; each cube repeats it as `X-Cube-Unit` (PSF kernels
+  and JWST colour composites are `arb`; NEXUS/JWST native tiers
   are `MJy/sr`). The archive star cutouts (`cutouts`, ADU/s on disk) are
   served in electrons over each band's stack via their `MAGZERO` (label
   `… · e- via MAGZERO`), so the console's absolute e⁻ transfer shows them; a
@@ -339,8 +338,7 @@ attached fields, see *Model studies* below).
   white (3000 e⁻), K0 = that percentile ÷ 30, shared by every tier of the
   file (the poster galaxy's core, 1.0 × 10⁵ e⁻, keeps its structure).
 - **Labels.** Tier labels are plain words: the part before the first ` · `
-  (or ` (`) is the chip ("LR VIS · HDU 1", "Mean · 30 starfull members",
-  "JWST (native)"); regime names are lower case ("starfull").
+  (or ` (`) is the chip ("LR VIS · HDU 1", "JWST (native)"); regime names are lower case ("starfull").
 - **WCS.** `X-Cube-WCS` is compact JSON of the celestial WCS of *that tier's*
   pixel grid — `CTYPE1/2, CRVAL1/2, CRPIX1/2, CD1_1, CD1_2, CD2_1, CD2_2`
   (always the CD form), FITS 1-based convention, axis 1 = column (x), row 0
@@ -348,7 +346,7 @@ attached fields, see *Model studies* below).
   (`original_stack.fits`), `archive-fields` (VIS HDU), `real-field`
   (`original_stack.fits` shifted by the tile offset), `nexus-field` /
   `jwst-euclid` (the tile / product FITS), `cutouts` (VIS cutout). SR-grid
-  tiers (SR, std, PCs, members, combiners) are the LR WCS magnified ×2:
+  tiers (SR and the saved planes of earlier runs) are the LR WCS magnified ×2:
   `CD/2`, `CRPIX → 2·CRPIX − 0.5`. Synthetic tiers (records, HR, PSFs) have
   none. Both headers are listed in `Access-Control-Expose-Headers`. The WCS
   is per cube only: it differs per object *and* tier, and computing it for
@@ -359,25 +357,11 @@ attached fields, see *Model studies* below).
   channel-last, so cubes with more than four channels (multi-knee heads) are
   served as `(H, W, C)` with `C` channels (`X-Cube-Bands` = `ch0…` when the
   channels are not the four Euclid bands).
-- **Ensemble.** `mode` defaults to `starfull`. Tier `sr` is the production
-  combiner (`ACTIVE_COMBINER_KINDS[0]`, the spatial gate; label
-  `"SR · production gate"`), offered when it is baked or loads for the cached
-  membership; `mean` ("Mean of members") is the cached ensemble mean; the other
-  active combiners (RBF kinds) stay as extra tiers when loadable. With a
-  member subset (`?members=`), `sr` and `mean` both serve the subset mean.
-  `meta.morph_base_tier = "mean"` names the disagreement movie's centre (the
-  tier the `pcaN` components are about; a client animates
-  `morph_base_tier + Σ amp·pcaK`, falling back to `sr` when the key is
-  absent — the SPA viewer engine, `frontend/src/viewer/`, does exactly this);
-  `meta.production_combiner` and `meta.regime` are informative.
-- **Evaluation movie centre.** `eval/disagreement.py` persists the member
-  mean (`mean.fits`, the centre the `pca*.fits` components are about) beside
-  `SR.fits` (the production-gate output). The `evaluation` collection lists it
-  as tier `mean` ("Mean of members", on the objects that have it) and sets
-  `meta.morph_base_tier = "mean"` once any object has it; an object written
-  before `mean.fits` existed answers `tier=mean` with its `SR` (label
-  "SR (member mean not persisted)" — the old approximation). Tier order:
-  `LR, SR, mean, HR, BHR, std` (+ `morph`).
+- **Saved combinations.** Runs saved while several networks were combined
+  still open from disk. `evaluation`: tiers `LR, SR, mean, HR, BHR, std`, where
+  `mean` ("Mean of members") and `std` exist only on the objects whose folder
+  holds `mean.fits` / `std.fits` (404 on the others). `real-field`: the saved
+  `sr`, `comb_*` and `member<N>` planes of a field.
 - **Evaluation geometry.** `eval/catalog_runner.enforce_object_sizes` crops
   every object FITS to the canonical 53² LR / 106² SR-grid stamp keeping the
   sky under each pixel: each file's `CRPIX1/2` moves by its crop offset and a
@@ -387,7 +371,8 @@ attached fields, see *Model studies* below).
 
 ### Real tiles, model catalogue, experiments (contract C9)
 
-`routes/real.py` over `helpers/{real_tiles,model_catalog,experiments,real_metrics}.py`.
+`routes/real.py` over `eval/{real_tiles,stored_models}/`, `eval/tile_experiments.py`
+and `eval/real_metrics.py`.
 Everything is local (the tile download talks to the public Euclid archive from
 a local job): **nothing is FASRC-gated**.
 
@@ -417,52 +402,41 @@ a local job): **nothing is FASRC-gated**.
   `model_inference`) is one of the tile's model outputs (the `models`
   rows below); the entry keeps them internally (`extras.legacy_outputs`, not
   serialised).
-- **Model specs** (the catalogue, `model_catalog.list_specs`; every spec
-  below still resolves — experiments, `?models=` — but `GET /api/models`
-  lists only production and the universal models / milestones numbered
-  `model_catalog.PANEL_FIRST_MODEL` (257) or later, `model_catalog.panel_specs`):
-  `production` (the production spatial
-  gate `spatial_gate_combiner/`, available while every member it READS — its
-  `active_members`, all of them when unpruned — is an active STARFULL member
-  with a checkpoint; members registered after its fit only add a `note`
-  ("N member(s) joined after this fit; refit to consider them") and
-  `details.joined_after_fit`; unavailable otherwise, no silent fallback),
-  `mean` (all active STARFULL members), `member:member_<N>` (each active
-  member; aliases `member:170`, `member:170·psnr`; an active member whose
-  recipe is universal — 195/196 — keeps this spec and carries
-  `details.universal: true` with the universal details below), `gate:<variant>` (every
-  `spatial_gate_<variant>/` beside the production artifact, applied with
-  **its own** member labels via `eval.spatial_gate.load_spatial_gate`;
-  unavailable, with `reason`, unless every member it reads is an active
-  STARFULL member), `rbf` (the RBF combiner, own labels, all of them
-  needed), `universal:member_<N>` (kind `universal`: each REGISTERED
-  universal model — a single-image multi-knee model pulled as a standalone
-  model, never an ensemble member (registry key `universal`); aliases
-  `universal:211`, `universal:211·psnr`, `universal:member_211`; listed after
-  the gate variants; available while it has a checkpoint and an `origin.json`
-  with a STARFULL recipe (otherwise unavailable, with `reason`: not pulled
-  yet, knees unknown, or starless); it runs alone, as
-  an ensemble of one (`EnsembleModel(labels=[…], include_universal=True)`);
-  `details{universal: true, class: "universal"|"member", num_res_blocks,
-  steps, target_steps, batch_size, crops_per_field, knee: "learned"|"fixed",
-  output_knee, jit_compile, mixed_precision, train_hours}` from
-  `origin.json` and `training_log.csv` only). Members always run through `EnsembleModel` by label — exactly the
-  members a job needs (`EnsembleModel(labels=…)`), never a registry prefix. A
-  spec's `fingerprint` hashes the checkpoint fingerprints of the members it
-  READS (a pruned gate: archiving or retraining a member it ignores leaves
-  its outputs current) plus (for combiners) the artifact's
-  `combiner.json`+`combiner.npz`.
+- **Model specs** (`eval/stored_models/model_list.list_specs`; every spec
+  below resolves — experiments, `?models=` — but `GET /api/models` lists only
+  production and the universal models / milestones numbered
+  `model_specs.PANEL_FIRST_MODEL` (257) or later, `model_list.panel_specs`).
+  A spec is always one network:
+  - `production`: the universal model the registry's `production` entry names;
+    unavailable, with a `reason`, while none is chosen or its checkpoint
+    cannot run. It has the fingerprint of that model's own spec.
+  - `universal:member_<N>` (kind `universal`): each registered universal model,
+    a single-image multi-knee model (aliases `universal:279`,
+    `universal:279·psnr`); available while it has a checkpoint and an
+    `origin.json` with a STARFULL recipe, otherwise unavailable with `reason`.
+  - `milestone:member_<N>@<step>` (kind `milestone`): each pulled milestone of
+    a long run; `details{milestone, member, step, target_steps,
+    num_res_blocks}`.
+  - `member:member_<N>` (kind `member`): each active registry member that is
+    not universal (aliases `member:170`, `member:170·psnr`).
+
+  `details{universal, class: "universal"|"member", num_res_blocks, steps,
+  target_steps, batch_size, crops_per_field, knee: "learned"|"fixed",
+  output_knee, jit_compile, mixed_precision, train_hours}` come from
+  `origin.json` and `training_log.csv` only. A spec's `fingerprint` hashes the
+  checkpoint fingerprint of its network.
 - **Output store**: one SR per (tile, spec) at
   `data/euclid_inference/experiments/outputs/<source>/<id>/<slug>.fits`
   (`(4, 2H, 2W)` electrons, WCS = LR WCS ×2: `CD/2`, `CRPIX → 2·CRPIX − 0.5`)
   + `<slug>.json` `{spec, label, fingerprint, member_labels,
-  member_fingerprints, combiner_kind, combiner_fingerprint, lr_sha, shape,
-  created, experiment_id, metrics}`; `slug` = spec with `:` → `-`. An output
+  member_fingerprints, lr_sha, shape, created, experiment_id, metrics}`; `slug` = spec with `:` → `-`. An output
   is `current` while its fingerprint equals the spec's now, `stale` when not,
-  `unavailable` when the spec cannot run now. Member SRs are cached per tile
+  `unavailable` when the spec cannot run now. A saved output of a spec that no
+  longer exists (`mean`, `rbf`, `gate:<name>`) is listed as `unavailable` and
+  still opens as an image. The SRs of the networks are cached per tile
   under `experiments/cache/<source>/<id>/member_<N>.npy` keyed by checkpoint
   fingerprint + LR hash — **bounded**: ≤ 4 GiB over all tiles
-  (`experiments.MEMBER_CACHE_BUDGET_BYTES`), least-recently-used entries
+  (`sr_cache.BUDGET_BYTES`), least-recently-used entries
   evicted, and no cache write while the data disk keeps less than
   `MIN_FREE_BYTES` (5 GiB) + the budget free (the SR is then used from memory
   for that tile only).
@@ -474,16 +448,15 @@ a local job): **nothing is FASRC-gated**.
   combiner_fingerprint, member_fingerprints}|null, shape, file, path,
   created, origin: "nexus-field"|"pair", legacy: true,
   experiment_id: null, lr_sha: null}`. Its spec is the recorded `spec`
-  (records since C9) else the `combiner_kind` (`spatial_gate` → `production`,
-  `raw_incremental_minmeanmax_rbf` → `rbf`); its fingerprint is the recorded `spec_fingerprint`, else rebuilt
-  from the recorded identity with the catalogue formula
-  (`model_catalog.spec_fingerprint`), so its state is decided exactly like a
-  store output's. A legacy
+  (records since C9) else what the `combiner_kind` names (`spatial_gate` →
+  `production`, `raw_incremental_minmeanmax_rbf` → `rbf`); its fingerprint is
+  the recorded `spec_fingerprint`, else that of the one network it names (`null`
+  for several networks, so never current), and
+  its state is decided exactly like a store output's. A legacy
   SR is always served on the LR WCS ×2 (`CRPIX → 2·CRPIX − 0.5`), never its
   file's own header (older NEXUS SR files carry `2·CRPIX − 1`). The 445 cached
-  NEXUS SRs (RBF era) therefore appear as `m:rbf` (current while the RBF
-  artifact + members are unchanged) and the tiles' `production_state` is
-  `stale` until the production gate runs on them.
+  NEXUS SRs (RBF era) therefore appear as `m:rbf` (`unavailable`) and the
+  tiles' `production_state` is `stale` until the production model runs on them.
 - **Production state** of a tile (`production_state`): `current` (its
   `production` output — store or legacy — carries the production fingerprint
   now), `stale` (that output is older, or only a legacy SR of the production
@@ -499,9 +472,8 @@ a local job): **nothing is FASRC-gated**.
   F_SR/F_LR` (background-subtracted); `n_peaks, n_artifacts, n_edge,
   pct_R_lt_0p8, pct_R_lt_0p5, median_R, min_R`; `flux_ratio = ΣSR/ΣLR`,
   `lr_flux_e, sr_flux_e, background_e, sigma_e, n_bright_px`; undefined →
-  `null`. `peaks[band] = [[x, y, peak_e, cpf, R], …]` (LR px, ≤ 200). Gate
-  specs add `gate_core_weights[band] = [[member label, mean weight], …]` (top
-  3 over the brightest-1 % SR pixels). `summary` pools bands; experiment
+  `null`. `peaks[band] = [[x, y, peak_e, cpf, R], …]` (LR px, ≤ 200).
+  `summary` pools bands; experiment
   `summary[spec]` pools tiles (`real_metrics.aggregate`: holes weighted by
   bright pixels, R over the union of peaks).
 - **Experiment record** (`GET /api/experiments/<id>`, id
@@ -509,7 +481,7 @@ a local job): **nothing is FASRC-gated**.
   duration_s, status: running|done|failed|cancelled, job_id, tiles:["src/id"],
   models, skipped:{spec: reason}, fingerprints:{spec}, model_labels,
   definitions, results:{"src/id":{spec:{state: computed|reused, fingerprint,
-  file, metrics:{per_band, summary, gate_core_weights?}}}}, summary:{spec:
+  file, metrics:{per_band, summary}}}}, summary:{spec:
   aggregate}, errors:{"src/id|spec": msg}, counts:{members_computed,
   members_reused, members_not_cached, members_evicted, outputs_computed,
   outputs_reused}}` — written progressively. One experiment computes at a
@@ -517,14 +489,12 @@ a local job): **nothing is FASRC-gated**.
   model run: a store output with current metrics as is; a store output
   without metrics, or a current legacy SR, is scored (a legacy SR is then
   copied into the store with its metrics, `from_legacy` = its path). The
-  member runner restores only the members of the specs that will actually
-  run — a spec already current on every tile adds none —
-  (`model_catalog.EnsembleMemberRunner`, `EnsembleModel(labels=…)`; a request
-  for an active member outside that set rebuilds the ensemble once over the
-  union).
+  runner (`stored_models.prediction.CheckpointRunner`) restores only the
+  networks of the specs that will actually run; a spec already current on
+  every tile restores none.
 - **Viewer collection `real`**: `GET /viewer/meta/real?source=<source>&models=<spec,…>`
   (default models: production and the universal models / milestones the
-  panel lists — numbered `model_catalog.PANEL_FIRST_MODEL` (257) or later —
+  panel lists — numbered `model_specs.PANEL_FIRST_MODEL` (257) or later —
   with an output in that source; `?models=` still names any spec). Tiers `lr`
   (e⁻, LR WCS), `jwst` ("JWST (native)", MJy/sr, its own WCS; `?jwst_band=`
   picks a pair filter; for `source=nexus` ONE cube of every cached NIRCam
@@ -532,7 +502,7 @@ a local job): **nothing is FASRC-gated**.
   F200W — with colour-meta entries `{display_only, pivot_um, euclid_band}`,
   so the band switch shows the filter matched to the shown Euclid band) when
   any tile has JWST, and `m:<spec>` (e⁻, SR WCS;
-  the tier label names what is served: the catalogue's model, or — when
+  the tier label names what is served: the model, or — when
   every output of the spec in the source is a legacy SR that is not current
   — the kind, member count(s) and "legacy" (`RBF (10 or 20 members,
   legacy)`, `Mean (4 members, legacy)`), or the catalogue label with
@@ -547,7 +517,7 @@ a local job): **nothing is FASRC-gated**.
 
 | Methods | Path | Gate | Notes |
 |---|---|---|---|
-| GET, POST | `/api/experiments` |  | GET: `{experiments:[{id, label, created, finished, status, job_id, tiles, models, skipped, summary, errors, counts}]}` newest first. POST: start an experiment (local job `real-experiment`): `tiles` = comma list of `source/id`, `models` = comma list of specs, `label?`. `{ok, job_id, experiment_id, tiles, models (runnable), skipped:{spec: reason}}`. 400 bad/unknown spec (`unknown model spec 'gate:x'`) or no runnable model; 404 unknown tile; 409 tile without four-band LR; **507** `{ok:false, code:"insufficient_storage", needed_bytes, free_bytes}` when the new outputs (`(4, 2H, 2W)` float32 per (tile, spec) not yet in the store) would leave < 5 GiB free. Job result: `{experiment_id, status, tiles, models, errors, counts}`. |
+| GET, POST | `/api/experiments` |  | GET: `{experiments:[{id, label, created, finished, status, job_id, tiles, models, skipped, summary, errors, counts}]}` newest first. POST: start an experiment (local job `real-experiment`): `tiles` = comma list of `source/id`, `models` = comma list of specs, `label?`. `{ok, job_id, experiment_id, tiles, models (runnable), skipped:{spec: reason}}`. 400 bad/unknown spec (`unknown model spec 'x'`) or no runnable model; 404 unknown tile; 409 tile without four-band LR; **507** `{ok:false, code:"insufficient_storage", needed_bytes, free_bytes}` when the new outputs (`(4, 2H, 2W)` float32 per (tile, spec) not yet in the store) would leave < 5 GiB free. Job result: `{experiment_id, status, tiles, models, errors, counts}`. |
 | GET | `/api/experiments/<experiment_id>` |  | The experiment record (above); 404 unknown. |
 | GET, POST | `/api/knee-attribution` |  | Knee attribution (`routes/knee_attribution.py`, spec `docs/superpowers/specs/2026-10-15-knee-attribution-design.md`). GET: `{runs:[{id, created, finished, status, models, synthetic, tiles, per_class, sampling, per_band, seed, version}]}` newest first. POST (form): `models` (comma list of `universal:`/`member:` specs, multi-knee only), `synthetic` (test fields, 0–100, default 20), `tiles` (comma list of `source/id`), `per_class` (1–256, default 24), `sampling` (`class` default: `per_class` pixels of each class; `uniform`: `per_band` pixels per band; `mixed`: both pooled, weights halved), `per_band` (1–8192, default 512), `seed`, `ablation?` (default on) → local job `knee-attribution`, `{ok, job_id, run_id}`; 400 `{ok:false, error}` (no model, a single-knee or unavailable model, out-of-range numbers, unknown tile, no fields). Job result `{run_id, status, errors}`. |
 | GET | `/api/knee-attribution/models` |  | `{models:[{spec, label, kind, knees, depth, available, reason}]}`: the catalogue's universal and member specs; `available` only for multi-knee ones (`reason` otherwise). |
@@ -557,13 +527,13 @@ a local job): **nothing is FASRC-gated**.
 | GET | `/api/knee-attribution/pixel-types/file/<path:rel>` | `v` (ignored: a cache-buster) | `rel` = `<folder>/<name>`: one figure (`.png`) or `summary.json` of an analysis or comparison; 404 for anything outside the pixel-types folder. |
 | POST | `/api/knee-attribution/pixel-types/analyse` |  | Form `run_id` (a finished run), `models?` (comma list of the run's specs; default all) → local job `knee-pixel-types` (~2 min per model), `{ok, job_id, run_id}`; 400 `{ok:false, error}`. |
 | POST | `/api/knee-attribution/pixel-types/compare` |  | Form `a`, `b` (`<run_id>\|<model spec>`: two models, or one model in two runs; the runs must share a seed so they sampled the same pixels), `tag?` → local job `knee-pixel-types`, `{ok, job_id}`; 400 on a bad pair or different seeds. |
-| GET | `/api/models` |  | `{regime:"starfull", production_kind ("universal" when production is a universal model, else the gate's kind), production{kind: "universal"\|"gate", spec (the model production runs: "universal:member_238" \| "production"), name\|null, label, available, reason}, first_model (= `PANEL_FIRST_MODEL`, 257), models:[{spec, kind, label, slug, members, member_names, reads, n_members, n_fitted, available, reason, note (soft remark, e.g. members joined after the fit)|null, fingerprint, member_fingerprints, combiner_kind, combiner_fingerprint, details{mix_space, use_lr, width, active_members, fitted_at, artifact_dir, loss, loss_knees_e, steps, complete, used_threshold, …}}]}` — only the specs the panel lists (`model_catalog.panel_specs`): production, then the universal models (`universal:member_<N>`, kind `universal`; `details` as in the Model specs bullet) and milestones numbered `first_model` or later; no mean, RBF, members or gate variants (they still resolve as specs). The `members` key was removed. `members` = the members the spec was built for (its staleness key), `reads` = the members it actually runs; `n_members` = `len(reads)` (a pruned gate: 6 of the 20 it was fitted with), `n_fitted` = `len(members)`. |
+| GET | `/api/models` |  | `{regime:"starfull", production_kind ("universal", or null while no model is production), production{kind: "universal"\|null, spec (the model production runs: "universal:member_279", or "production" while none is chosen), name\|null, label, available, reason}, first_model (= `PANEL_FIRST_MODEL`, 257), models:[{spec, kind, label, slug, members, member_names, reads, n_members, available, reason, fingerprint, member_fingerprints, details (the Model specs bullet)}]}` — only the specs the panel lists (`model_list.panel_specs`): production, then the universal models (`universal:member_<N>`, kind `universal`; `details` as in the Model specs bullet) and milestones numbered `first_model` or later; no mean, RBF, members or gate variants (they still resolve as specs). The `members` key was removed. `members` = the members the spec was built for (its staleness key), `reads` = the members it actually runs; `n_members` = `len(reads)` (a pruned gate: 6 of the 20 it was fitted with), `n_fitted` = `len(members)`. |
 | GET | `/api/real/<source>` |  | `{source, label, description, count, tiles:[tile entry + models:{spec:{state, legacy, label, fingerprint, created, experiment_id, file, origin, summary, flux_ratio?{band: ΣSR/ΣLR}}} + production_state]}` (models = the tile's merged outputs; `flux_ratio` only on a scored output, so Sky › Targets plots and sorts the flux ratio without opening every card). 404 unknown source. |
-| GET | `/api/real/<source>/<identifier>` |  | Card: tile entry + `models:{spec:{state, legacy, label, kind, fingerprint, created, experiment_id, file, member_labels, combiner_kind, lr_sha, shape, origin, metrics{per_band, summary, gate_core_weights?}, image_url}}` (store + legacy outputs), `production_state`, `legacy` (= `extras.legacy_sr`: the pre-C9 production-pipeline SR record or `null`), `runnable_models`, `experiments:[ids]`, `disk{tile_bytes, output_bytes, cache_bytes (member-SR cache), legacy_bytes (NEXUS / pair legacy SR files), total_bytes}`, `q1_tile` (the containing Q1 tile), `image_urls{tier: url}` (one per `m:<spec>` with an output), `files{lr?, sr?, "m:<spec>"?: project-relative FITS path}` (what the card's "Open in Files" opens — `/files?fits=<path>`; only files inside the inspectable roots; `sr` is a catalogue object's own evaluation SR), `viewer{collection:"real", params{source}, id}`. |
+| GET | `/api/real/<source>/<identifier>` |  | Card: tile entry + `models:{spec:{state, legacy, label, kind, fingerprint, created, experiment_id, file, member_labels, combiner_kind, lr_sha, shape, origin, metrics{per_band, summary}, image_url}}` (store + legacy outputs), `production_state`, `legacy` (= `extras.legacy_sr`: the pre-C9 production-pipeline SR record or `null`), `runnable_models`, `experiments:[ids]`, `disk{tile_bytes, output_bytes, cache_bytes (member-SR cache), legacy_bytes (NEXUS / pair legacy SR files), total_bytes}`, `q1_tile` (the containing Q1 tile), `image_urls{tier: url}` (one per `m:<spec>` with an output), `files{lr?, sr?, "m:<spec>"?: project-relative FITS path}` (what the card's "Open in Files" opens — `/files?fits=<path>`; only files inside the inspectable roots; `sr` is a catalogue object's own evaluation SR), `viewer{collection:"real", params{source}, id}`. |
 | POST | `/api/real/<source>/<identifier>/delete-outputs` |  | Delete the tile's cached model outputs and member-SR cache (never the LR itself): `{ok, ref, removed:[paths], removed_count, cache_bytes_freed}`. |
 | GET | `/api/real/<source>/<identifier>/image.fits` |  | 2-D float32 FITS of one plane with its celestial WCS (CD form) for sky overlays: `tier` = `lr` (default) \| `jwst` \| `m:<spec>` (store output or legacy SR; SR WCS = LR WCS ×2), `band` = `VIS` (default) \| `Y_E` \| `J_E` \| `H_E` (JWST: its filter, or a Euclid band for the filter matched to it — VIS → F090W … H → F200W — default the first). Header `BUNIT` (`electron` / `MJy/sr`), `TIER`, `BAND`, `REALTILE` (+ `LEGACYSR` for a legacy SR). 400 bad tier/band; 404 missing tier. |
 | GET | `/api/real/sources` |  | `{sources:[{id, label, description, count, model_ready, has_jwst, ready, reason}]}` for `nexus, tile, field, archive, eval, poster, pair`. |
-| POST | `/api/real/tiles` |  | Cache a 25.6″ four-band tile at `ra`, `dec` (local job `real-tile`; Euclid archive, not FASRC): Q1 coverage is checked first against the committed MER polygons (400 `{ok:false, code:"outside_q1"}`; 400 `{ok:false, code:"unobserved_q1", tile}` when every containing tile is `rejected` — measured unobserved by the noise campaign — unless `force=1`); each band is cut from the Q1 tile whose polygon CONTAINS the point (observed tiles first, deepest inside), VIS cropped to the exact 256² grid, NISP registered onto its WCS, electrons via MAGZERO. Optional `run=production,mean` then runs an experiment on it. `{ok, job_id, id, ref:"tile/<id>", experiment_id|null}`; job result `{tile, ref, experiment?}`. One job per tile id: the same position again while it caches re-attaches (`already_running: true`, `experiment_id: null`); other positions cache concurrently. |
+| POST | `/api/real/tiles` |  | Cache a 25.6″ four-band tile at `ra`, `dec` (local job `real-tile`; Euclid archive, not FASRC): Q1 coverage is checked first against the committed MER polygons (400 `{ok:false, code:"outside_q1"}`; 400 `{ok:false, code:"unobserved_q1", tile}` when every containing tile is `rejected` — measured unobserved by the noise campaign — unless `force=1`); each band is cut from the Q1 tile whose polygon CONTAINS the point (observed tiles first, deepest inside), VIS cropped to the exact 256² grid, NISP registered onto its WCS, electrons via MAGZERO. Optional `run=production` then runs an experiment on it. `{ok, job_id, id, ref:"tile/<id>", experiment_id|null}`; job result `{tile, ref, experiment?}`. One job per tile id: the same position again while it caches re-attaches (`already_running: true`, `experiment_id: null`); other positions cache concurrently. |
 
 ### Sky atlas (contract C9, `routes/sky_atlas.py`)
 
@@ -908,7 +878,7 @@ changes). Local; JSON errors under `/api/provenance` (`errors.json_errors_for`).
 
 | Methods | Path | Gate | Notes |
 |---|---|---|---|
-| POST | `/api/sky/generate-sr` |  | Run the production SR over the local dirty records (local job `kind="sky-generate-sr"`, one at a time): the production gate, restoring and running only the STARFULL members it reads (a pruned gate: its `active_members`), valid while every one of them is active (members that joined after the fit are logged as a note); the plain mean of every active STARFULL member, logged as a warning, when no current gate loads. `subsets` (comma list; default every split with dirty records; 400 unknown / no records), `overwrite=1` (deletes the split's cubes first; without it a split that has SR is skipped). Writes `<vis>/sky_sr/sr_<split>_NNNN.npy` + `sr_<split>.json` (model identity `{member_labels (the gate's full fitted list), combiner_kind, combiner_fingerprint, run_labels (the members that ran)}`, `model_label`, the input records' size/mtime, `count`, `generated_at`). `{ok, job_id, subsets, overwrite}`; result `{generated{split: n}, skipped, model, identity}`. 400 without records or active members. |
+| POST | `/api/sky/generate-sr` |  | Run the production model over the local dirty records (local job `kind="sky-generate-sr"`, one at a time). `subsets` (comma list; default every split with dirty records; 400 unknown / no records), `overwrite=1` (deletes the split's cubes first; without it a split that has SR is skipped). Writes `<vis>/sky_sr/sr_<split>_NNNN.npy` + `sr_<split>.json` (model identity, `model_label`, the input records' size/mtime, `count`, `generated_at`). `{ok, job_id, subsets, overwrite}`, or `already_running` with the running job's id; result `{generated{split: n}, skipped, model, identity}`. 400 without records or a production model. |
 | GET | `/api/sky/records/source` |  | Every column of one truth source (`subset`, `index` = record position, `row` = its position among the record's sources): `{subset, field_index, row, source (the compact row), values{column: number\|string\|null; JSON trace columns decoded}}`; 404 `{ok:false, error}` when absent, 400 bad arguments. |
 | GET | `/api/sky/records/sources` |  | Truth sources from the generator's `sources_<subset>.csv` (local). With `index` (record position = the CSV's `field_index`): `{subset, field_index, present, sources:[{row, type: galaxy\|star\|lens\|other, render, x_pix, y_pix (HR pixels, 0-based, pixel centres at integers), off_field, flux_vis_e, flux_y_e, flux_j_e, flux_h_e, mag_vis (a star's sampled magnitude, a galaxy's achieved 2FWHM magnitude, else its target), mag_y_e, mag_j_e, mag_h_e, target_vis_mag, z, re_arcsec, theta_E_arcsec, orientation, temperature_k, subhalo_id, source_subhalo_id, sfr_class}], counts{galaxy, star, lens, other, off_field}, geometry}`; without it the split census `{subset, present, fields:[{field_index, galaxy, star, lens, other, off_field, n, brightest_star_mag, brightest_galaxy_mag, total_vis_e}], geometry}`. `geometry{hr{height, width, pixscale}\|null, lr{…}\|null}` from the first hr (else clean) / dirty record. 400 bad subset/index. |
 | GET | `/api/sky/sr-status` |  | Synthetic › Records state (local, headers only): `{records, checkpoint, can_generate, subsets (splits with dirty records), sr{split: n cubes}, records_dir, splits{split: {files{dirty\|hr\|clean: {name, size_bytes, mtime, count (null = truncated/corrupt)}\|null, sources: {name, size_bytes, mtime}\|null}, count, present, sr{state: current\|stale\|partial\|missing\|unknown, reasons[], count, records_count, manifest\|null}}}, model (the identity an SR run would load now)\|null, sync_job, generate_job}`. `unknown` = SR cubes without a manifest (made before model tracking). The records half of `stale` compares a content fingerprint (SHA-1 over every frame header + payload CRC, recorded in the manifest's `records.fingerprint`), never the mtime: a re-sync of unchanged records keeps the SR `current`; a legacy manifest without a fingerprint compares the size only. |
@@ -968,70 +938,41 @@ changes). Local; JSON errors under `/api/provenance` (`errors.json_errors_for`).
 | GET | `/api/archive-fields` |  | Archive-field collection availability (local). `fields` / `comparison_fields` count samples by the **position-derived** Q1 field (`q1_field_for`; the stored EDF-F/EDF-S labels were swapped); `stored_fields` keeps the manifest labels. |
 | POST | `/api/archive-fields/sync` |  | Sync the archive-field collection from FASRC in a local job that self-connects and reports failure (never gated); 409 while one runs. |
 
-### Ensemble (`routes/ensemble.py`)
+### Models (`routes/ensemble.py`)
 
-The Models workspace (`/models/<tab>`, starfull only since 064fa13; was `/models/:mode/<tab>`, before that `/ensemble/:mode/<tab>`; its data endpoints keep the `/ensemble/` prefix). Every route
-takes `mode` = `starfull` (default) | `starless` (query or form). Errors under
-`/ensemble/` are JSON `{error}` (`errors.json_errors_for`); the new endpoints
-answer `{ok:false, error}` with 400 on a bad knob. Everything is local except
-`/ensemble/universal/pull` (FASRC). Local jobs return `{job_id}` (C2); kinds
-`member-restore`, `universal-score`, `universal-pull`. The evaluation,
-combiner (gate fit / compare / promote / archive / restore), knee-PSNR,
-member-PSNR, diagnostics, pixel-trace and ensemble-pull endpoints were
-removed with the panel clean-up; their helpers
-(`helpers/ensemble_viz.py`) remain for the scripts.
+The Models workspace (`/models/<tab>`; its data endpoints keep the `/ensemble/`
+prefix). Every route takes `mode` = `starfull` (default) | `starless` (query or
+form). Errors under `/ensemble/` are JSON `{error}`
+(`errors.json_errors_for`), or `{ok:false, error}` with 400 on a bad value.
+Everything is local except `/ensemble/universal/pull` (FASRC). Local jobs
+return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
+`universal-pull`.
 
-- **Eval summary** (`<vis>/ensemble/<regime>/eval_summary.json`, both the
-  full evaluation and the rebuild from cached cubes): every headline number is
-  the **VIS asinh PSNR** (knee `psnr_knee_e` = `Config.STRETCH_SCALE_E`,
-  `psnr_metric: "vis_asinh"`) over `n_scored` test fields: `ensemble_psnr`
-  (plain mean of the members), `mean_member_psnr`, `best_member_psnr` +
-  `best_member_label`, `per_member_vis_psnr`, `ensemble_vs_mean_member_db`,
-  `ensemble_vs_best_member_db`, **`ensemble_gain_db` = the gain over the MEAN
-  member** (one meaning everywhere; `EnsembleModel.evaluate` defines it the
-  same way and adds `ensemble_vs_best_member_db`). Per combiner kind:
-  `<kind>_combiner_psnr`, `…_vs_mean_db` (over the ensemble mean),
-  `…_vs_best_member_db`, `…_vs_mean_member_db`. The production combiner is the
-  spatial gate (`spatial_gate_*` keys); the bare `combiner_psnr` /
-  `combiner_vs_mean_db` keys are the RBF's (kept for older readers). A full
-  evaluation keeps `EnsembleModel`'s raw-electron numbers under `*_raw_e`.
-- **Member row** (`members.json`, `member/<name>.json` `row`): `{name, label
-  ("NN·psnr"), starless, regime, origin (origin.json), op, forked_from, loss,
-  blocks, asinh_knee, asinh_knees, output_knee, knee_loss, noise_aug,
-  bootstrap, icnr, seed, commit, created_at, noise_model, step, target_steps,
-  (origin.json also records the training step's `jit_compile` and
-  `mixed_precision` — the `ensemble_train` task params `xla` and `bf16`),
-  fraction, status: complete|timeout|running|unknown, timeout (below target
-  after its job ended), job{jobid, state, submitted_at, ended_at,
-  elapsed_seconds, req_time_limit, gpu_util_mean, mode}|null (the newest
-  ensemble_train submission that created/continued it, from the local job
-  log), psnr (cached test PSNR), psnr_rank, knee_integrated{VIS,Y_E,J_E,H_E,
-  mean}|null + knee_rank (from the knee payload), gate_usage{band} /
-  gate_usage_source{band} (production gate, all / source pixels) |null,
-  gate_usage_peak{value, band, bin (brightness bin, "sources", or null =
-  all pixels)}|null (the member's largest share of the production gate's
-  weight over bands, all/source pixels and every brightness bin — the
-  "used by the gate" rule's peak), used_by_gate (the production gate reads
-  it, so production SR runs it)|null (no gate payload),
-  coherence{overall, sr}|null, has_loss_best, size_mb}`.
+- **Member row** (`eval/stored_models/model_table.py`; `members.json`,
+  `member/<name>.json` `row`): `{name, label ("NN·psnr"), starless, regime,
+  origin (origin.json, with the training step's `jit_compile` and
+  `mixed_precision` — the `ensemble_train` task params `xla` and `bf16`), op,
+  forked_from, loss, blocks, asinh_knee, asinh_knees, output_knee,
+  learned_output_knee, knee_loss, noise_aug, bootstrap, icnr, seed, commit,
+  created_at, noise_model, step, target_steps, fraction, status:
+  complete|timeout|running|unknown, timeout (below target after its job
+  ended), job{jobid, state, submitted_at, ended_at, elapsed_seconds,
+  req_time_limit, gpu_util_mean, mode}|null (the newest ensemble_train
+  submission that created/continued it, from the local job log),
+  has_loss_best, size_mb}`.
 - **Universal models** (`helpers/universal_models.py`; Models › Universal). A
   universal model is a single-image multi-knee model (`origin.json`:
   non-empty `asinh_knees` and a fixed `output_knee` or a `learned_output_knee`;
   `ensemble_registry.is_universal_origin`) registered under the registry's
-  `universal` key (class `universal`; pulled by `/ensemble/universal/pull`,
-  never an ensemble member). The panel lists only those numbered
-  `model_catalog.PANEL_FIRST_MODEL` (257) or later (`model_catalog.in_panel`;
-  `universal_models.universal_targets`): the payload's `models` and `fasrc`
+  `universal` key (class `universal`; pulled by `/ensemble/universal/pull`).
+  The panel lists only those numbered `model_specs.PANEL_FIRST_MODEL` (257) or
+  later (`model_specs.in_panel`; `scoring.universal_targets`): the payload's `models` and `fasrc`
   rows and the score job's default set; older models still resolve as specs.
   The job log's recipe of a member is its add/fork job's run-wide params
   overridden by its `member_spec` entry; a FORK inherits its source's
   `asinh_knees`, output knee and depth (from the source's local
   `origin.json`, else the source's own ledger recipe, through chains of
-  forks), so a fork of a universal model is universal. A name read by a
-  local gate (`<regime>/spatial_gate_*/combiner.json` `member_labels`,
-  backups included) or held by a cube manifest (`<regime>/cubes*/viz_index.json`)
-  was an ensemble member and is never treated as a FASRC-only universal
-  model (not in `fasrc`, refused by the universal pull).
+  forks), so a fork of a universal model is universal.
   **Training time** of a model = Σ
   `duration_s` over every non-baseline row of its `training_log.csv`
   (rolled-back windows included, never deduplicated), in hours; an archived
@@ -1074,8 +1015,8 @@ removed with the panel clean-up; their helpers
   so it can be placed where it was made; `learned_knees` only while the
   score is for the current checkpoint). FasrcRow (universal models the
   panel lists that the job log's add/fork jobs created and that are not
-  here: neither active, archived, read by a local gate / cube manifest, nor
-  a registered universal model WITH a local checkpoint) = `{name, jobids[]
+  here: neither active, archived, nor a registered universal model WITH a
+  local checkpoint) = `{name, jobids[]
   (newest first), state, num_res_blocks, steps (the add budget, raised to a
   continue job's absolute target), knee, submitted_at, ended_at, partition,
   finished (the newest job reached a final state), pullable (the newest job
@@ -1114,20 +1055,20 @@ removed with the panel clean-up; their helpers
 
 | Methods | Path | Gate | Notes |
 |---|---|---|---|
-| POST | `/ensemble/archive-member` |  | Retire one member (`member`: any member spelling): zip → tracking campaign, registry tombstone, member dir deleted, cube cache purged. A registered universal model archives the same way (zip `universal-member-NNN.zip`, tombstone `class: "universal"`, so a restore brings it back as a universal model; no evaluation goes stale). The name is validated and must be ACTIVE or a registered universal model before the job starts (400 `{ok:false, error}`); `{ok, job_id}`; job result `{zip, member, class: "member"\|"universal", remote, stale_regime (null for a universal model)}`. |
-| POST | `/ensemble/production` |  | Make a registered universal model production (`model`: `universal:member_NNN` / `member_NNN` / `NNN`; universal models only — `model=gate` is refused like any other name that is not a registered universal model). Instant, no job: writes the registry's `production` pointer (`{name, set_at}`, `ensemble_registry.set_production`). `{ok, production: name\|null, spec}`; 400 for a missing model, one that is not a registered universal model, or one without a checkpoint. While a universal model is production, `production` (the catalogue spec every page defaults to) runs it as an ensemble of one, the evaluators load it (`ensemble_infer.load_eval_ensemble`; identity `combiner_kind: "universal"`, fingerprint = its checkpoint identity), and it cannot be archived. |
-| GET | `/ensemble/member/<name>.json` |  | One member (`member_196`, `196`, `196·psnr`): `{name, label, active, archived (tombstone row, with its `class`)\|null, class ("member" \| "universal": a registered universal model, or an archived one — its tombstone's class), universal (true for a registered universal model only), comparable (a registered universal model: its score is on the knee payload's fields, records and target; null otherwise), regime, row (member row)\|null, curves{psnr, band_psnr, loss_series, train_loss, gnorm, gnorm_max, step_time}\|null, knee{knees, bands, stale, models:[this member, the mean, the combiners]}\|null, gate{stale, bands, brightness_names, usage, usage_source, by_brightness, uniform}\|null}`. A registered universal model: `row` = the member row with `class: "universal"`, no gate fields (null), `psnr_rank`/`knee_rank` null, `knee_integrated` from the universal scores store + `score_stale` (true when its checkpoint or the score identity changed since); `knee` = its store curve (`kind: "member"`, the inspector's own-curve rule), beside the knee payload's mean and production gate only when `comparable`; `gate` null; `row` null while it is registered but not on disk. 400 bad name, 404 unknown. |
-| GET | `/ensemble/members.json` |  | Members tab: `{regime, members:[member row] (active, this regime), other_regime_members, universal:[registered universal model names] (standalone, no row here), archived:[{name, archived_at, zip, commit, class ("member" \| "universal": the class it left; absent on tombstones written before 2026-10-13 = member), zip_found, zip_path, campaign, size_bytes}] newest first, knee{available, stale, n_fields}, gate{available, stale, n_members}, psnr_fields, vis_psnr{metric, knee_e, n_scored}\|null, eval_subset}`. Two per-member test PSNRs, never mixed: row `psnr` (+`psnr_rank`) = the member-PSNR cache, joint 4-band asinh `psnr_stretched` over `psnr_fields` test fields; row `vis_psnr` = the last evaluation's headline metric (VIS asinh, `eval_summary.per_member_vis_psnr`, or `per_member_psnr_stretched` of a cube-recomputed summary), the Overview "Best member" number. |
+| POST | `/ensemble/archive-member` |  | Retire one model (`member`: any member spelling): zip → tracking campaign, registry tombstone, folder deleted. A registered universal model's zip is `universal-member-NNN.zip` and its tombstone has `class: "universal"`, so a restore brings it back as a universal model. The name is validated and must be active or a registered universal model, and not production, before the job starts (400 `{ok:false, error}`); `{ok, job_id}`; job result `{zip, member, class: "member"\|"universal", remote}`. |
+| POST | `/ensemble/production` |  | Make a registered universal model production (`model`: `universal:member_NNN` / `member_NNN` / `NNN`). Instant, no job: writes the registry's `production` pointer (`{name, set_at}`, `ensemble_registry.set_production`). `{ok, production: name, spec}`; 400 for a missing model, one that is not a registered universal model, or one without a checkpoint. `production`, the spec every page defaults to, runs it, and it cannot be archived while it is production. |
+| GET | `/ensemble/member/<name>.json` |  | One model (`member_279`, `279`, `279·psnr`): `{name, label, active, archived (tombstone row, with its `class`)\|null, class ("member" \| "universal": a registered universal model, or an archived one — its tombstone's class), universal (true for a registered universal model only), regime, row (member row)\|null, curves{psnr, band_psnr, loss_series, train_loss, gnorm, gnorm_max, step_time}\|null, knee{knees, bands, stale, models:[{id: "universal", kind: "member", label, psnr[knee][band], integrated[4]}]}\|null}`. A registered universal model's `row` has also `class: "universal"`, `knee_integrated{VIS,Y_E,J_E,H_E, mean}\|null` and `score_stale\|null` (true when its checkpoint or the score identity changed since the score); `knee` is its stored score curve, null for any other model or without a score. `row` is null without a local checkpoint. 400 bad name, 404 unknown. |
+| GET | `/ensemble/members.json` |  | `{regime, members:[member row] (active, this regime), other_regime_members, universal:[registered universal model names] (their rows are in `/ensemble/universal.json`), archived:[{name, archived_at, zip, commit, class ("member" \| "universal": the class it left; absent on tombstones written before 2026-10-13 = member), zip_found, zip_path, campaign, size_bytes}] newest first}`. |
 | POST | `/ensemble/restore-member` |  | Restore an archived member (`member`) from its tracking zip (searched in the active and every archived campaign; zip-slip refused): unzip into the ensemble dir, tombstone → the class it left (`active`, or `universal` for a tombstone of class `universal`). Job result `{member, zip, regime}`. |
 | POST | `/ensemble/train/preview` |  | What an `ensemble_train` submit with this form would run, without FASRC: `{ok, mode, member_names (allocated from the local registry, tombstones never reused), count, array{tasks, max_parallel}\|null, command[argv], command_text, base_seed (null = drawn at submit), star_prior, params}`; 400 `{ok:false, error}` for a form the submit would refuse. The Train tab never sends `starless` (Models is starfull only; cloning a legacy starless job trains starfull); a posted run-wide `starless=1` still reaches the command as `--starless 1` (a fork keeps its source's regime, continue each member's recorded one). |
-| GET | `/ensemble/training-curves.json` |  | `{members:[{name, label, starless, psnr, band_psnr{VIS,Y_E,J_E,H_E}, loss_series, loss (= loss_series, deprecated), train_loss, gnorm, gnorm_max, step_time (s / 1000 steps), loss_norm, blocks, asinh_knee, asinh_knees, output_knee, learned_output_knee, knee_loss, target_steps, test_psnr}]}` — `[[step, value]…]` series (rollback-deduped): the registry-active members, then the members of `ensemble_train` jobs from the last 3 days that are not local (active members and registered universal models count as local) nor archived, read live from their jobs' Reporter `metric` events on FASRC (extra keys `remote: true, jobid, last_step, finished, universal` — `universal: true` when the job log created it as a universal model, forks included; cached 20 s; left out offline). |
+| GET | `/ensemble/training-curves.json` |  | `{members:[{name, label, starless, psnr, band_psnr{VIS,Y_E,J_E,H_E}, loss_series, loss (= loss_series, deprecated), train_loss, gnorm, gnorm_max, step_time (s / 1000 steps), loss_norm, blocks, asinh_knee, asinh_knees, output_knee, learned_output_knee, knee_loss, target_steps}]}` — `[[step, value]…]` series (rollback-deduped): the registry-active members, then the members of `ensemble_train` jobs from the last 3 days that are not local (active members and registered universal models count as local) nor archived, read live from their jobs' Reporter `metric` events on FASRC (extra keys `remote: true, jobid, last_step, finished, universal` — `universal: true` when the job log created it as a universal model, forks included; cached 20 s; left out offline). |
 | GET | `/ensemble/training-jobs.json` |  | `{jobs:[{jobid, state, submitted_at, started_at, ended_at, elapsed_seconds, req_time_limit, req_memory, req_cpus, req_gpus, partition, gpu_util_mean, mode, member_names, steps, continue_basis, target_steps, extra_steps, params}]}` — every ensemble_train submission in the local job log, newest first (the Train tab's presets / clone). |
-| GET | `/ensemble/universal.json` |  | Models › Universal: the universal models payload (see **Universal models** above) — `{available, knees, bands, integration, identity, production, production_model, production_comparable, models, fasrc, notes}`; only the models numbered `PANEL_FIRST_MODEL` (257) or later. Local files only (registry, `origin.json`, training logs, the job log, the scores store): no SSH, no TensorFlow, no file of its own written (the shared registry reader behaves as on every Models GET); answers on an empty ensemble. `?mode=starless` answers an empty payload (universal models are STARFULL only). |
+| GET | `/ensemble/universal.json` |  | Models › Universal: the universal models payload (see **Universal models** above) — `{available, knees, bands, integration, identity, production, production_model, production_comparable, models, fasrc, notes}`; only the models numbered `PANEL_FIRST_MODEL` (257) or later. Local files only (registry, `origin.json`, training logs, the job log, the scores store): no SSH, no TensorFlow, no file of its own written (the shared registry reader behaves as on every Models GET); answers without any model. `?mode=starless` answers an empty payload (universal models are STARFULL only). |
 | GET | `/ensemble/universal/milestones.json` |  | Models › Universal › Milestones (`helpers/milestones.py`): `{members:[{member, steps:[{step, spec, mean, integrated, hours, learned_knees, scored_at}], resolution:{band:{jwst_filter, noise_sb, models:{spec:[{multiple, sb, arcsec}]}}}}]}` — each long run's scored milestones and, per band, the JWST ½-coherence resolution knee scans of its milestones beside the reference models of the same reports (`data/jwst_euclid_overlap/milestones/resolution_<band>.json`). Local files only. |
-| POST | `/ensemble/universal/pull` | fasrc | Pull universal models from FASRC as standalone models (local job `universal-pull`, one at a time): `members` (comma list, required). 400 for a malformed, active or archived name, or one a local gate or cube manifest reads (an ensemble member whose dir vanished), before spawning. Per name the job refuses the same names, then in ONE ssh call checks that the remote dir holds a checkpoint (`checkpoint` or `*.index`) and reads its `origin.json`: no checkpoint → refused "no checkpoint on FASRC" and nothing registered; no `origin.json`, or a recipe that is not universal → refused. It registers the name (`ensemble_registry.add_universal_entry`) BEFORE the rsync of `<remote ensemble>/<name>/` → `ckpt/ensemble/<name>/`, so the registry never makes it an ensemble member; an rsync that raises or leaves no loadable checkpoint (manifest + the index it names) deletes the partial dir this call created, then removes the registration this call added (`ensemble_registry.remove_universal_entry`; a registration that predates the call stays, so the model is still offered as a FasrcRow with `registered: true`); one name's failure never stops the others. Prunes orphaned checkpoint files; requests a stale-cube purge. `{ok, job_id, already_running}`; job result `{pulled:[names], refused:{name: reason}}`. |
-| GET | `/ensemble/universal/spectra.json` |  | Models › Spectra (see **Spectra** above): `{schema: 1, records_local, bands, period_bands [[2,3],[3,6],[6,12],[12,21],[21,42]], angle_deg[36], period_px[63], pixel_scale_arcsec (0.05), radial{window_px, stretch_knee_e}, direction{window_px, long_window_px, stretch_knee_e}, truth_power[4][63]\|null (from a current record, else any), models[{name, label, number, status (current\|stale\|missing), computed_at, n_fields, mean_psnr (the score's ∫PSNR)\|null, steps (the step the spectra describe, else the training log's), served_step, depth, knees, isotropy_penalty, radial{power_sr, coherence, transfer}\|null, axis_diag\|null, angular\|null, reason\|null}] (every local universal model, by number; no maps), missing[names], notes[]}`. Local files only; answers on an empty ensemble. |
+| POST | `/ensemble/universal/pull` | fasrc | Pull universal models from FASRC as standalone models (local job `universal-pull`, one at a time): `members` (comma list, required). 400 for a malformed, active or archived name, before spawning. Per name the job refuses the same names, then in ONE ssh call checks that the remote dir holds a checkpoint (`checkpoint` or `*.index`) and reads its `origin.json`: no checkpoint → refused "no checkpoint on FASRC" and nothing registered; no `origin.json`, or a recipe that is not universal → refused. It registers the name (`ensemble_registry.add_universal_entry`) BEFORE the rsync of `<remote ensemble>/<name>/` → `ckpt/ensemble/<name>/`, so the registry never takes it for another kind of member; an rsync that raises or leaves no loadable checkpoint (manifest + the index it names) deletes the partial dir this call created, then removes the registration this call added (`ensemble_registry.remove_universal_entry`; a registration that predates the call stays, so the model is still offered as a FasrcRow with `registered: true`); one name's failure never stops the others. Prunes orphaned checkpoint files; requests a stale-cube purge. `{ok, job_id, already_running}`; job result `{pulled:[names], refused:{name: reason}}`. |
+| GET | `/ensemble/universal/spectra.json` |  | Models › Spectra (see **Spectra** above): `{schema: 1, records_local, bands, period_bands [[2,3],[3,6],[6,12],[12,21],[21,42]], angle_deg[36], period_px[63], pixel_scale_arcsec (0.05), radial{window_px, stretch_knee_e}, direction{window_px, long_window_px, stretch_knee_e}, truth_power[4][63]\|null (from a current record, else any), models[{name, label, number, status (current\|stale\|missing), computed_at, n_fields, mean_psnr (the score's ∫PSNR)\|null, steps (the step the spectra describe, else the training log's), served_step, depth, knees, isotropy_penalty, radial{power_sr, coherence, transfer}\|null, axis_diag\|null, angular\|null, reason\|null}] (every local universal model, by number; no maps), missing[names], notes[]}`. Local files only; answers without any model. |
 | GET | `/ensemble/universal/spectra/<name>.json` |  | One model's 2-D error-direction map: its spectra row plus `bands` and `map{k, period_lines_px, n_windows, values[4][64][64]}`. 404 `{ok:false, error}` for a malformed name, a name that is not a local universal model, or one without an available record. |
-| POST | `/ensemble/universal/score` |  | Score universal models on the test fields (local job `universal-score`, TensorFlow, one at a time): `members` (comma list; default every local universal model the panel lists — registered universal models with a checkpoint, numbered `PANEL_FIRST_MODEL` (257) or later), `force=1` rescores current entries, `spectra=1` also re-runs the models whose spectra record is missing or stale (every model scored gets its spectra record either way). Each model loads alone (`EnsembleModel(labels=[label], include_universal=True, starless=False)`); an entry whose checkpoint fingerprint and identity are unchanged is reused; scores made under another identity (fields, records, target) are dropped. Without local test records the job succeeds when every score is current (scores left as they are) and fails when a model needs a score. Each score records `scored_hours`/`scored_steps`. 400 for a name that is not a local universal model with a checkpoint. `{ok, job_id, already_running}`; job result `{scored, reused, failed{name: error}, identity, spectra[names whose spectra record was written]}` (no gate weights are measured). |
+| POST | `/ensemble/universal/score` |  | Score universal models on the test fields (local job `universal-score`, TensorFlow, one at a time): `members` (comma list; default every local universal model the panel lists — registered universal models with a checkpoint, numbered `PANEL_FIRST_MODEL` (257) or later), `force=1` rescores current entries, `spectra=1` also re-runs the models whose spectra record is missing or stale (every model scored gets its spectra record either way). Each model loads alone; an entry whose checkpoint fingerprint and identity are unchanged is reused; scores made under another identity (fields, records, target) are dropped. Without local test records the job succeeds when every score is current (scores left as they are) and fails when a model needs a score. Each score records `scored_hours`/`scored_steps`. 400 for a name that is not a local universal model with a checkpoint. `{ok, job_id, already_running}`; job result `{scored, reused, failed{name: error}, identity, spectra[names whose spectra record was written]}`. |
 
 ### Evaluation (`routes/evaluation.py`)
 
@@ -1139,8 +1080,8 @@ removed with the panel clean-up; their helpers
 | GET | `/api/evaluation/objects/<object_id>` |  | One object's provenance card (`object_id` = `out_subdir`; `?run=` as for runs): the enriched manifest row (below) + `row` (raw), `members` (its `members.json`: `member_labels`, `combiner_kind`, `combiner_fingerprint`), `current` (the model an evaluation would load now), `disagreement` (`disagreement.json`), `files[{name, bytes, mtime}]`, `provenance` (the SR's `*.srcutoutartifact.json` sidecars, newest first: `id, created_at, produced_by, git, dirty, descriptors, file`), `sr_header` (provenance/geometry cards of `SR.fits`), `downloads{tier: /eval-files/…}`, `viewer{collection:"evaluation", id}`. 400 bad id, 404 unknown object. |
 | POST | `/api/evaluation/query-galaxies` |  | Query + cache the real-galaxy eval catalog as its own LOCAL step. |
 | POST | `/api/evaluation/rerender` |  | Drop a run's cached eye/solar PNGs so they re-render from the FITS. |
-| POST | `/api/evaluation/run-grouped` |  | Prepare the unified grouped dataset LOCALLY (A/B/C + synthetic) with the STARFULL members through the production combiner (member mean when no current combiner loads). Objects are reused only while their `members.json` records the same STARFULL members AND production combiner (kind + artifact fingerprint); synthetic stamps reuse the ensemble page's cached STARFULL member stacks through the production combiner. |
-| GET | `/api/evaluation/runs` |  | Summary of one evaluation run (`?run=` a sub-directory; default the shared store): `{name, run, n, n_ok, mtime, columns (the manifest columns), rows, current{n_members, member_labels, combiner_kind, combiner_fingerprint}, counts{current, stale, unknown} (ok rows), groups{grade: n} (ok rows)}`. Each row is the manifest row + `kind` (`lens`\|`galaxy`\|`synthetic`), `field` (position-derived Q1 field or `null`), `viewer_id` (the `evaluation` collection object id = the row's `out_subdir`, which the manifest `id` may be sanitised into), `realtile` (`eval/<out_subdir>` for a real object, else `null`), `tiers` (object FITS present: `LR, SR, mean, HR, BHR, std`), and the SR's model `state` against `current` — `current` (same STARFULL members + production combiner), `stale` (`state_reason`: membership or combiner changed, or no combiner recorded), `unknown` (no `members.json`), `null` for a failed row — with the recorded `n_members`, `combiner_kind`. 400 bad run name, 404 missing run (JSON). |
+| POST | `/api/evaluation/run-grouped` |  | Prepare the unified grouped dataset LOCALLY (A/B/C + synthetic) with the production model: `n` (objects per grade, default 5), `synthetic=0` leaves the synthetic stamps out. Objects are reused only while their `members.json` records the model that is production now. |
+| GET | `/api/evaluation/runs` |  | Summary of one evaluation run (`?run=` a sub-directory; default the shared store): `{name, run, n, n_ok, mtime, columns (the manifest columns), rows, current{n_members, member_labels, combiner_kind, combiner_fingerprint}, counts{current, stale, unknown} (ok rows), groups{grade: n} (ok rows)}`. Each row is the manifest row + `kind` (`lens`\|`galaxy`\|`synthetic`), `field` (position-derived Q1 field or `null`), `viewer_id` (the `evaluation` collection object id = the row's `out_subdir`, which the manifest `id` may be sanitised into), `realtile` (`eval/<out_subdir>` for a real object, else `null`), `tiers` (object FITS present: `LR, SR, mean, HR, BHR, std`), and the SR's model `state` against `current` — `current` (made by the model that is production now), `stale` (`state_reason`), `unknown` (no `members.json`), `null` for a failed row — with the recorded `n_members`, `combiner_kind`. 400 bad run name, 404 missing run (JSON). |
 | POST | `/api/evaluation/sync` | fasrc | Pull `<data_dir>/eval_results` from FASRC (`rsync --delete-after`, which also deletes local results the cluster lacks): requires `confirm=1`, else **400** `confirm_required`. |
 | GET, POST | `/api/evaluation/transformation` |  | The run-level SR-transformation summary PNG: served from `<run>/transformation_summary.png`, rendered when missing. `POST` re-renders → `{ok, rendered}`; `GET ?fresh=1` re-renders only for a same-origin request (a cross-site GET never renders: cache or 404). 404 `{ok:false, error}` without synthetic objects. |
 | GET | `/eval-files/<path:relpath>` |  | Download one per-object `.fits` under `eval_results/` (attachment, `application/fits`). Jailed: 403 `{ok:false,error}` outside the tree; 404 for anything that is not an existing FITS (the classic PNG renderer is gone). |
@@ -1157,7 +1098,7 @@ removed with the panel clean-up; their helpers
 | POST | `/api/jwst-euclid/nexus/download-field` |  | Cache a NEXUS mosaic + four-band Euclid coverage (local job). Every band is cut from the Q1 MER tile whose polygon contains the tile centre (committed `q1_mer_tiles.json`; never the nearest tile centre); the manifest records each tile's `polygon` (VIS grid corners), `euclid_tile_index` and the mosaic grid `footprint`. Single-run (kind `nexus-mosaic`, key = filter): `{ok, job_id}`, `already_running` for the same filter, 409 `code:"busy"` while another NEXUS mosaic job runs. The tile scan reads one full-width row strip at a time (never the whole plane). |
 | GET | `/api/jwst-euclid/nexus/fields` |  | Cached NEXUS fields (`matched_band_counts`: tiles holding each NIRCam filter matched to VIS / Y / J). |
 | POST | `/api/jwst-euclid/nexus/matched-bands` |  | Cache the NIRCam filters matched to VIS, Y and J (F090W, F115W, F150W; H's F200W is the field's own tile: `Config.JWST_PARTNER_FILTER`) on every tile of a saved NEXUS field (`field_id`): each cached early-release mosaic (`nexus_mosaics/edr_wide_ep1_01/wide_ep1_01_<filter>_i2d_data.fits.gz`, never downloaded) streamed once in row order and resampled bilinearly onto the tile's F200W grid as `tiles/jwst_<filter>_NNNN.fits`; recorded per tile as `jwst_band_files`, uncovered tiles in the manifest's `jwst_band_uncovered`; existing files are reused. Single-run (kind `nexus-mosaic`, key `matched:<field>`): `{ok, job_id, field_id}`, `already_running`, 409 `code:"busy"` while another NEXUS mosaic job runs; 404 unknown field; a missing mosaic fails the job naming its path. |
-| POST | `/api/jwst-euclid/nexus/infer` |  | Run ONE model spec on a saved NEXUS field (local job, `kind="nexus-inference"`): `field_id`, optional `tiles` (comma list of real-tile ids `f200w-NNNN` or source indices; blank = every tile) and `spec` (a C9 spec, default `production`: the spatial gate fitted for the current STARFULL members; no RBF fallback). `production` replaces the stale per-tile SRs in `tiles/` (served by C9 as legacy outputs — `m:production` on `/api/real/nexus/*` and the `real` viewer); any other spec writes the C9 output store. SR WCS = LR WCS ×2 (`CRPIX → 2·CRPIX − 0.5`). `{ok, job_id, field_id, tiles (list or null), spec}`; **400** `{ok:false,error}` for an unknown tile, a malformed / unknown spec, more than one spec, or a spec that cannot run now (its `reason`); 404 unknown field. |
+| POST | `/api/jwst-euclid/nexus/infer` |  | Run ONE model spec on a saved NEXUS field (local job, `kind="nexus-inference"`): `field_id`, optional `tiles` (comma list of real-tile ids `f200w-NNNN` or source indices; blank = every tile) and `spec` (a C9 spec, default `production`). `production` replaces the stale per-tile SRs in `tiles/` (served by C9 as legacy outputs — `m:production` on `/api/real/nexus/*` and the `real` viewer); any other spec writes the C9 output store. SR WCS = LR WCS ×2 (`CRPIX → 2·CRPIX − 0.5`). `{ok, job_id, field_id, tiles (list or null), spec}`; **400** `{ok:false,error}` for an unknown tile, a malformed / unknown spec, more than one spec, or a spec that cannot run now (its `reason`); 404 unknown field. |
 
 ### Viewer (`routes/viewer.py`)
 
@@ -1248,9 +1189,8 @@ carries `kind` and `models` (and `members` = the model count), its study answer
 `image/png`, the report as `text/markdown`). A smoke run, a run without figures or with missing
 files is refused and leaves nothing.
 
-An ensemble study freezes the **whole** ensemble of one regime (every active member, the production gate,
-the combiner comparison) into an immutable record that outlives the members: archiving,
-retraining or deleting a member never touches it. Local store
+A study without `kind` froze a whole set of networks with their mean and combination. No
+route or script makes one any more; every saved one opens, read-only. Local store
 `<Config.TRACKING_DIR>/studies/<id>/` (outside every tracking campaign): `study.json` (the
 manifest: `id` = `YYYYMMDD-HHMMSS-<slug>`, `name`, `note`, `created`, `commit`, `regime`, the
 ensemble snapshot `ensemble.members[{label, name, origin (origin.json), fingerprint, step,
@@ -1276,10 +1216,8 @@ tracking mirror pushes (plain `rsync -az`, never `--delete`), so a push can neve
 one `<product>.npz` (key `data`, float32 lossless; `mask` uint8) per product: `member_<N>`,
 `mean`, `gate`, `lr`, `hr` (synthetic), `mask` (blackout holes), plus `truth.json` and
 `field.json` (identity, labels, pixel scales, WCS, target blur, product sha256s). Field ids:
-`test-NNNNN`, `blackout-NNNNN` (record index), `real-<source>-<tile id>`. A freeze packs one
-product at a time, uploads it, checks the remote `sha256sum` and deletes the temp file; the
-numbers directory is mirrored to `<remote tracking dir>/studies/<id>/` after completion
-(best-effort). Every local write of a freeze or a fetch reserves its bytes first, and each disk-margin check subtracts the other study jobs' reservations, so a freeze and a fetch cannot jointly leave < 5 GiB free. Fetching is per product: "Fetch field" brings the core products (`field.json`,
+`test-NNNNN`, `blackout-NNNNN` (record index), `real-<source>-<tile id>`. Their numbers
+directory is mirrored at `<remote tracking dir>/studies/<id>/`. Fetching is per product: "Fetch field" brings the core products (`field.json`,
 `truth.json`, `lr`, `hr`, `mean`, `gate`, `mask` — those the field has); member SRs are fetched
 explicitly, one by one or "every member that fits". Fetched products are cached in
 `<Config.VIS_DIR>/study_fields/<id>/<fid>/` (≤ 2 GiB over every study, accounted and evicted
@@ -1292,14 +1230,11 @@ never starts a job or fetches a field.
 
 | Methods | Path | Gate | Notes |
 |---|---|---|---|
-| GET, POST | `/api/studies` |  | GET: `{ok, studies:[{id, name, created, completed, regime, members, gate, fields, field_ids, note, commit, state: complete\|incomplete, reason, numbers_bytes, fields_bytes}], root, max_fields: 10, freezing:{job_id, study_id}\|null}` newest first. POST (form or JSON): `name` (required), `note`, `mode` (`starfull` default \| `starless`), `fields` (comma list or JSON list of field ids, ≤ 10, each `available` in the candidates) → validates (400 no name / > 10 / unknown field; 409 stale test cubes, unavailable field or another freeze running `code:"busy"`; 503 `fasrc_offline` with fields while disconnected; 507 disk margin), creates the incomplete study and starts local job `study-freeze` → `{ok, job_id, study_id, fields, upload_bytes (upper bound)}`; a freeze that loses the race to another answers 409 `busy` with `study_id: null` and leaves no study. Job: numbers → fields (progress per product) → `complete` → mirror; result `{study_id, complete, fields, fields_bytes, numbers_bytes, mirror{ok, remote_dir, error?}}`. A failure (sha mismatch, cancel, …) leaves the study incomplete with `error`. |
-| GET | `/api/studies/candidates` |  | Read-only freeze-dialog contents for `?mode=`: `{ok, regime, ensemble{members, n_members, gate{available, state, name, reads, mix_space, fitted_at}, evaluated_at, blocks[{id: members\|test_cubes\|gate\|gate_diagnostic\|compare\|training_curves\|real, title, state: current\|stale\|missing, detail}], stale[ids], numbers_bytes (≈)}, fields[{fid, kind: test\|blackout\|real, ref, label, available, reason, bytes, core_bytes, largest_product_bytes, bytes_upper_bound: true, thumb_url}], max_fields, can_freeze, blocking (why not), fasrc_connected, fields_note}`. Sizes are uncompressed upper bounds (the study manifest then records the compressed bytes). The test cubes are `current` only when they hold exactly the active membership, on the current records, with the checkpoints and the production gate the evaluation recorded (`eval_summary.json` `eval_identity.member_fps` / `combiner_fps.spatial_gate`; else `stale`, e.g. "member 203's checkpoint changed since the evaluation", "the production gate changed since the evaluation"). A field is available only with SR for every active member (current test cubes; blackout cubes made by the members' current checkpoints, judged by the bucket's recorded `member_fps` (a legacy positional bucket falls back to its index's `max(mtime, ctime)`) — else "… run a combiner comparison to refresh them"; real tiles, STARFULL only, with a current cached member SR — checkpoint fingerprint + LR hash — for every member) and when its core products and its largest product fit the 2 GiB fetch cache. 400 bad mode. |
-| GET | `/api/studies/candidates/thumb/<fid>.jpg` |  | Colour JPEG of a candidate field (test: baked gate else mean; blackout: stamped LR; real: stored production SR else LR), `?size=` 32–480 (default 160), `?mode=`. 400 bad id, 404 no cube. |
+| GET | `/api/studies` |  | `{ok, studies:[{id, name, created, completed, regime, members, gate, fields, field_ids, note, commit, state: complete\|incomplete, reason, numbers_bytes, fields_bytes}], root}` newest first. |
 | GET | `/api/studies/<study_id>` |  | `{ok, study (summary), manifest, manifest_sha256, note, selections, fields[{fid, kind, ref, label, state, bytes (compressed, all products), estimated_bytes (upper bound at freeze), core_bytes, member_bytes{member_<N>: bytes}, gate, fetched (core products cached), cached_products, members_fetched, products, thumb_url, viewer{collection:"study", params{study}, id}}], charts, group_fields, citation, numbers{knee_psnr, training_curves, gate, real}}` (`numbers` only for a complete study; `?numbers=0` omits it). 404 unknown. |
-| POST | `/api/studies/<study_id>/resume` |  | Continue an incomplete study (same `study-freeze` job; the numbers are kept, pending fields uploaded) → `{ok, job_id, study_id, fields, upload_bytes}`. 409 already complete or the ensemble changed since it started (members, checkpoints, records or gate; delete and freeze again); 503 `fasrc_offline` with pending fields while disconnected. |
 | POST | `/api/studies/<study_id>/note` |  | `note` (≤ 4000 chars) → `{ok, id, note}` (the `note.json` sidecar; the manifest keeps the frozen note). |
 | POST | `/api/studies/<study_id>/selections` |  | JSON `{selections:[{name, members?:[label], group?:<recipe field>, note?}]}` (or form `selections` = that JSON list; names unique, ≤ 100) replaces the named selections → `{ok, id, selections}`. 400 malformed, a member that is not in the study, or an unknown group field. |
-| POST | `/api/studies/<study_id>/delete` |  | `confirm=1` required (400 `confirm_required`). Deletes the local study, its fetched-field cache and (guarded `rm -rf`: absolute, depth ≥ 4, `/study_fields/` or `/studies/` in the path, the study id last) its holylabs field store and numbers mirror → `{ok, id, remote:[status lines]}`. 409 while its freeze or a fetch of one of its fields runs, or offline for a study with fields unless `local_only=1`. With `local_only=1` only the local study (and its fetch cache) is deleted and the holylabs copies are always kept (connected or not), reported as `NOT deleted — kept on FASRC (local_only)`. |
+| POST | `/api/studies/<study_id>/delete` |  | `confirm=1` required (400 `confirm_required`). Deletes the local study, its fetched-field cache and (guarded `rm -rf`: absolute, depth ≥ 4, `/study_fields/` or `/studies/` in the path, the study id last) its holylabs field store and numbers mirror → `{ok, id, remote:[status lines]}`. 409 while a fetch of one of its fields runs, or offline for a study with fields unless `local_only=1`. With `local_only=1` only the local study (and its fetch cache) is deleted and the holylabs copies are always kept (connected or not), reported as `NOT deleted — kept on FASRC (local_only)`. |
 | POST | `/api/studies/<study_id>/fields/<fid>/fetch` | fasrc | Fetch products of one uploaded field from holylabs into the local cache (local job `study-fetch`; ONE fetch at a time: the same request re-attaches `already_running`, another answers 409 `busy`). `products` = `core` (default: the core products) \| `members` (every member SR that still fits, in member order; the rest are `skipped`) \| a comma list of product names (`member_170,…`) → `{ok, job_id, study_id, fid, products, bytes}`; job result `{study_id, fid, fetched, skipped, cached, bytes}`. Cached products are not transferred again. The job fails when a product would exceed the 2 GiB cache (with this field's products kept) or leave < 5 GiB free, or a sha256 does not match. 400 unknown product, 404 unknown field. |
 | GET | `/api/studies/<study_id>/figure/<name>` |  | `<name>` = a chart (`knee`, `integrated`, `paired`, `gate`, `training`, `real`) → the figure in the plate style, `?format=` png (default) \| pdf \| svg, `?dpi=` 120–600 (default 300); `<chart>.csv` (or `?format=csv`) → exactly the plotted numbers. Selection: `?members=` (comma labels), `?group=` (recipe field: loss, training_knee, asinh_knee, output_knee, knee_loss, blocks, bootstrap, noise_aug, icnr, status, op), `?selection=<saved name>`; `paired`: `?reference=` mean (default) \| gate \| best \| `<label>` \| `group:<name>`, `?seed=`, `?resamples=` (default 2000; 95 % paired bootstrap over fields; 409 when a band has fewer than 2 fields with both values); `gate`: `?source=` all \| sources \| a brightness bin; `training`: `?metric=` psnr \| VIS \| Y_E \| J_E \| H_E \| loss; `real`: `?experiment=`. `?download=1` attachment `study-<id>-<chart>[-<dpi>dpi].<ext>`. 404 unknown chart / missing data (the error names what the study lacks), 409 incomplete study, 400 bad format / selection. |
 | GET | `/api/studies/<study_id>/numbers/<path:name>` |  | One frozen numbers file (`members.csv`, `knee_psnr.json`, …, `thumbs/<fid>.jpg`); `?download=1` attachment. 404 unknown. |

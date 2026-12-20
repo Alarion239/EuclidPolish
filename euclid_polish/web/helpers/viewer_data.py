@@ -1382,7 +1382,7 @@ def _jwst_euclid_meta(params: dict[str, str]) -> dict[str, Any]:
     )
     tiers = [
         {"key": "lr", "label": "LR · Euclid VIS"},
-        {"key": "sr", "label": "SR · starfull combiner", "unit": "e-"},
+        {"key": "sr", "label": "SR", "unit": "e-"},
         {"key": "jwst", "label": "JWST"},
         {"key": "jwst_blur", "label": "JWST · Gaussian blur · FWHM 1 SR px"},
     ]
@@ -1448,7 +1448,7 @@ def _jwst_euclid_cube(index: int, tier: str, params: dict[str, str]):
         cube = _pair_cube(_pair_file(directory, source))
         bands = list(BAND_NAMES[:cube.shape[-1]])
         return cube, {
-            "label": _plain_label(str(inference.get("combiner_label") or "SR · starfull combiner")),
+            "label": _plain_label(str(inference.get("combiner_label") or "SR")),
             "asinh": float(Config.STRETCH_SCALE_E),
             "pixscale": float(inference.get("pixel_scale_arcsec") or Config.DEFAULT_PIXEL_SCALE),
             "bands": bands,
@@ -1548,7 +1548,7 @@ def _nexus_field_meta(params: dict[str, str]) -> dict[str, Any]:
         "count": len(tiles),
         "tiers": [
             {"key": "lr", "label": "LR · Euclid · 255 px", "unit": "e-"},
-            {"key": "sr", "label": "SR · starfull combiner", "unit": "e-"},
+            {"key": "sr", "label": "SR", "unit": "e-"},
             {"key": "jwst", "label": f"NEXUS {manifest.get('filter') or 'JWST'} (native)",
              "unit": jwst_unit},
             {"key": "jwst_blur", "label": "JWST · Gaussian blur · FWHM 1 SR px",
@@ -1606,7 +1606,7 @@ def _nexus_field_cube(index: int, tier: str, params: dict[str, str]):
             raise ViewerError(404, "The starfull inference is not available for this NEXUS tile")
         cube = _pair_cube(_pair_file(directory, source))
         return cube, {
-            "label": _plain_label(str(inference.get("combiner_label") or "SR · starfull combiner")),
+            "label": _plain_label(str(inference.get("combiner_label") or "SR")),
             "asinh": float(Config.STRETCH_SCALE_E),
             "pixscale": float(inference.get("pixel_scale_arcsec") or Config.DEFAULT_PIXEL_SCALE),
             "bands": list(BAND_NAMES[:cube.shape[-1]]),
