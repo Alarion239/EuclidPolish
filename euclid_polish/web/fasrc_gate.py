@@ -24,6 +24,7 @@ from typing import Any
 
 from flask import Flask, jsonify, request
 
+from euclid_polish.io.tolerant import truthy
 from euclid_polish.web.errors import Refused
 from euclid_polish.web.remote import STATE, SSHSession
 
@@ -58,7 +59,7 @@ def connected_session() -> SSHSession:
 
 def confirmed(answer: str | None) -> bool:
     """Whether a form carries the answer of its confirmation dialog, which an accidental request does not."""
-    return str(answer or "").strip().lower() in ("1", "true", "yes")
+    return truthy(answer)
 
 
 def register_fasrc_gate(app: Flask) -> None:
