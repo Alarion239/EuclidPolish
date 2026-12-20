@@ -63,7 +63,15 @@ from scipy.ndimage import gaussian_filter
 from werkzeug.exceptions import HTTPException
 
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import archive_fields, cached_fields, listing, tile_entry, tile_results
+from euclid_polish.eval.real_tiles import (
+    archive_fields,
+    cached_fields,
+    listing,
+    nexus,
+    pairs,
+    tile_entry,
+    tile_results,
+)
 from euclid_polish.eval.stored_models import model_list, model_specs, output_store
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.image.wcs_keywords import (
@@ -979,16 +987,16 @@ def _jwst_euclid_pair(params: dict[str, str]) -> tuple[dict[str, Any], str]:
     identifier = (params.get("field") or "").strip()
     if not _PAIR_ID.fullmatch(identifier):
         raise ViewerError(404, "paired field not found")
-    directory = jwst_euclid.pair_root() / identifier
+    directory = pairs.pair_root() / identifier
     try:
         with (directory / "manifest.json").open(encoding="utf-8") as handle:
             manifest = json.load(handle)
     except (OSError, ValueError):
         raise ViewerError(404, "paired field not found") from None
     if (not isinstance(manifest, dict)
-            or not jwst_euclid._cached_pair_is_usable(directory, manifest)):
+            or not pairs.pair_is_usable(directory, manifest)):
         raise ViewerError(404, "paired field is incomplete")
-    return jwst_euclid.enrich_manifest_metadata(directory, manifest), str(directory)
+    return pairs.enrich_manifest_metadata(directory, manifest), str(directory)
 
 
 def _pair_file(directory: str, relative: object) -> str:
@@ -1165,11 +1173,11 @@ def _jwst_band_name(manifest: dict[str, Any]) -> str:
 def _saved_jwst_euclid_pairs() -> list[tuple[dict[str, Any], str]]:
     """Return saved paired fields in the stable location-carousel order."""
     pairs: list[tuple[dict[str, Any], str]] = []
-    for manifest in jwst_euclid.saved_pairs():
+    for manifest in pairs.saved_pairs():
         identifier = str(manifest.get("field_id") or "")
         if not _PAIR_ID.fullmatch(identifier):
             continue
-        directory = jwst_euclid.pair_root() / identifier
+        directory = pairs.pair_root() / identifier
         pairs.append((manifest, str(directory)))
     if not pairs:
         raise ViewerError(404, "no saved JWST × Euclid fields")
@@ -1503,10 +1511,10 @@ def _nexus_field(params: dict[str, str]) -> tuple[dict[str, Any], str]:
     identifier = (params.get("field") or "").strip()
     if not _PAIR_ID.fullmatch(identifier):
         raise ViewerError(404, "NEXUS tiled field not found")
-    manifest = jwst_euclid._read_nexus_field_manifest(identifier)
+    manifest = nexus.read_field_manifest(identifier)
     if manifest is None:
         raise ViewerError(404, "NEXUS tiled field not found")
-    return manifest, str(jwst_euclid.nexus_field_root() / identifier)
+    return manifest, str(nexus.nexus_field_root() / identifier)
 
 
 def _nexus_jwst_unit(tiles: list[Any]) -> str:

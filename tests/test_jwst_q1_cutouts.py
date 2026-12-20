@@ -16,7 +16,7 @@ from astropy.wcs import WCS
 from astroquery.esa import jwst as esa_jwst
 
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import listing
+from euclid_polish.eval.real_tiles import listing, nexus, pairs
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.web.helpers import jwst_euclid
 from tests import _real_fixtures as fx
@@ -115,12 +115,12 @@ def test_nexus_download_records_polygons_tile_ids_and_footprint(tmp_path, monkey
     assert len(tile["polygon"]) == 4
     assert q1_mer_tiles.point_in_polygon(tile["ra_deg"], tile["dec_deg"], tile["polygon"])
     assert len(manifest["footprint"]) == 4
-    polygons = jwst_euclid.nexus_tile_polygons(manifest["field_id"])
+    polygons = nexus.nexus_tile_polygons(manifest["field_id"])
     assert polygons[0] == tile["polygon"]
 
 
 def _saved_pair(root: Path, identifier: str = "pair-1") -> str:
-    directory = jwst_euclid.pair_root() / identifier
+    directory = pairs.pair_root() / identifier
     directory.mkdir(parents=True)
     header = fx.wcs_header(fx.NEXUS_RA, fx.NEXUS_DEC, 0.1, (300, 300), bunit="ADU/s")
     header["MAGZERO"] = 24.6
@@ -162,7 +162,7 @@ def test_pair_lr_input_and_inference_through_a_spec(tmp_path, monkeypatch):
     result = jwst_euclid.run_starfull_pair_inference(identifier, runner=fx.StubRunner())
     record = result["inference"]
     assert record["spec"] == "production" and record["combiner_label"] == "Production · Universal 50"
-    sr_path = jwst_euclid.pair_root() / identifier / record["files"]["starfull"]
+    sr_path = pairs.pair_root() / identifier / record["files"]["starfull"]
     sr_header = fits.getheader(sr_path)
     lr_wcs = WCS(header).celestial
     expected = lr_wcs.pixel_to_world_values(-0.25, -0.25)
@@ -281,7 +281,7 @@ def test_pair_vis_comes_from_the_containing_q1_tile_with_full_coverage(tmp_path,
     assert manifest["euclid_vis_tile_index"] == "1002"
     assert manifest["euclid_selection"]["method"] == "q1_polygon"
     assert manifest["euclid_selection"]["coverage"] == pytest.approx(1.0)
-    vis = fits.getdata(jwst_euclid.pair_root() / manifest["field_id"] / "euclid_vis.fits")
+    vis = fits.getdata(pairs.pair_root() / manifest["field_id"] / "euclid_vis.fits")
     assert vis.shape == (300, 300) and np.all(vis != 0)
 
 
@@ -291,7 +291,7 @@ def test_pair_download_refuses_a_partial_euclid_box(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="fully cover"):
         jwst_euclid.download_and_align_pair(row, size_arcsec=30.0)
     assert fetched == ["1001", "1002"]
-    assert not any(jwst_euclid.pair_root().glob("mast-*"))       # nothing published
+    assert not any(pairs.pair_root().glob("mast-*"))       # nothing published
 
 
 def test_nexus_pair_vis_also_needs_a_fully_covering_q1_tile(tmp_path, monkeypatch):

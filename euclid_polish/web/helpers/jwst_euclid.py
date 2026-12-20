@@ -37,7 +37,6 @@ from astropy.nddata import Cutout2D
 from astropy.nddata.utils import NoOverlapError, PartialOverlapError
 from astropy.utils.exceptions import AstropyUserWarning
 from astropy.wcs import WCS
-from astropy.wcs.utils import proj_plane_pixel_scales
 from astroquery.esa.euclid import Euclid
 from astroquery.esa.jwst import Jwst
 from astroquery.mast import Observations
@@ -49,16 +48,24 @@ from euclid_polish.catalog.downloader import DownloadConfig, query_mosaic_tiles
 from euclid_polish.catalog.jwst_overlap import mast_rows_for_scope as _mast_rows_for_scope
 from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.config import Config
+from euclid_polish.eval.real_tiles import fits_images, headers, nexus, pairs
 from euclid_polish.eval.stored_models import checkpoints, model_list, model_specs, output_store, prediction
 from euclid_polish.image.wcs import angular_separation_arcsec
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io import fits_plane
+from euclid_polish.io.archive_values import (
+    jsonable,
+    number_of,
+    row_value,
+    safe_name,
+    table_rows,
+    text_of,
+    write_json,
+)
 from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import angular_separation_deg
 
-_SAFE = re.compile(r"[^A-Za-z0-9._-]+")
-_IMAGE_SUFFIXES = (".fits", ".fits.gz", ".fit", ".fit.gz")
 _JWST_FILTER = re.compile(r"(?:^|[-_])((?:f|F)\d{3,4}[a-zA-Z0-9]*)")
 _OVERLAP_FILENAMES = (
     "esa.csv",
@@ -85,7 +92,6 @@ _NEXUS_PRODUCTS = {
         "download_size": "252 MB",
     },
 }
-_NEXUS_EUCLID_TILE_SIDE = 255
 #: Job kind of every web job that reads a NEXUS mosaic (pair crops, the field
 #: cache). They stream a multi-GB plane, so the routes run them one at a
 #: time (``jobs.start_exclusive``: 409 ``busy`` while another runs).
@@ -93,28 +99,19 @@ NEXUS_MOSAIC_JOB_KIND = "nexus-mosaic"
 NEXUS_MOSAIC_BUSY = "a NEXUS mosaic job is running"
 
 
-def pair_root() -> Path:
-    return overlap_root() / "paired_fields"
-
-
 def nexus_mosaic_root() -> Path:
     """Local cache for the large, public NEXUS QDR mosaics."""
     return overlap_root() / "nexus_mosaics"
 
 
-def nexus_field_root() -> Path:
-    """Persistent tiled NEXUS/Euclid field comparisons."""
-    return overlap_root() / "nexus_fields"
-
-
 def nexus_field_id(filter_name: str) -> str:
     """One field cache per released NEXUS epoch/filter mosaic."""
-    return f"nexus-qdr-ep05-{_safe(filter_name).lower()}-euclid255"
+    return f"nexus-qdr-ep05-{safe_name(filter_name).lower()}-euclid255"
 
 
 def nexus_pair_id(ra: float, dec: float, filter_name: str, size_arcsec: float) -> str:
     """Stable id for one NEXUS QDR / Euclid cutout pair."""
-    filter_token = _safe(filter_name).upper()
+    filter_token = safe_name(filter_name).upper()
     return f"nexus-qdr-ep05-{filter_token}-{location_id(ra, dec, size_arcsec)}"
 
 
@@ -130,43 +127,14 @@ def coverage_scan_path() -> Path:
     return overlap_root() / "euclid_coverage_scan.json"
 
 
-def _text(value: Any) -> str:
-    if value is None:
-        return ""
-    try:
-        if np.ma.is_masked(value):
-            return ""
-        value = value.item() if hasattr(value, "item") else value
-    except (TypeError, ValueError):
-        pass
-    text = str(value).strip()
-    return "" if text in {"", "--", "nan", "None", "null"} else text
-
-
-def _number(value: Any) -> float | None:
-    text = _text(value)
-    if not text:
-        return None
-    try:
-        number = float(text)
-    except ValueError:
-        return None
-    return number if math.isfinite(number) else None
-
-
-def _safe(value: str, fallback: str = "unknown") -> str:
-    cleaned = _SAFE.sub("-", _text(value)).strip("-._")
-    return cleaned or fallback
-
-
 def field_id(archive: str, tile_index: str, observation_id: str, size_arcsec: float) -> str:
     """Build a stable path-safe id for one archive pair and cutout size."""
     size_token = f"{size_arcsec:.1f}".rstrip("0").rstrip(".").replace(".", "p")
-    base = f"{_safe(archive)}-{_safe(tile_index)}-{_safe(observation_id)}-s{size_token}"
+    base = f"{safe_name(archive)}-{safe_name(tile_index)}-{safe_name(observation_id)}-s{size_token}"
     if len(base) <= 180:
         return base
     digest = hashlib.sha256(base.encode("utf-8")).hexdigest()[:12]
-    return f"{_safe(archive)}-{_safe(tile_index)}-{digest}-s{size_token}"
+    return f"{safe_name(archive)}-{safe_name(tile_index)}-{digest}-s{size_token}"
 
 
 def location_id(ra: float, dec: float, size_arcsec: float) -> str:
@@ -178,7 +146,7 @@ def location_id(ra: float, dec: float, size_arcsec: float) -> str:
 def jwst_filter_name(row: Mapping[str, Any]) -> str:
     """Extract a human band name from discovery metadata or the product id."""
     for value in (row.get("jwst_filters"), row.get("jwst_observation_id")):
-        text = _text(value)
+        text = text_of(value)
         match = _JWST_FILTER.search(text)
         if match:
             return match.group(1).upper()
@@ -188,47 +156,17 @@ def jwst_filter_name(row: Mapping[str, Any]) -> str:
 def jwst_header_filter(header: Mapping[str, Any], fallback: str = "JWST") -> str:
     """Prefer the actual archive filter/pupil once a JWST FITS is downloaded."""
     for value in (header.get("FILTER"), header.get("PUPIL")):
-        match = _JWST_FILTER.search(_text(value))
+        match = _JWST_FILTER.search(text_of(value))
         if match:
             return match.group(1).upper()
     return fallback
 
 
-def _jsonable(value: Any) -> Any:
-    if isinstance(value, Mapping):
-        return {str(k): _jsonable(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_jsonable(v) for v in value]
-    if isinstance(value, np.ndarray):
-        return value.tolist()
-    try:
-        if np.ma.is_masked(value):
-            return None
-        if hasattr(value, "item"):
-            return _jsonable(value.item())
-    except (TypeError, ValueError):
-        pass
-    if isinstance(value, (str, int, float, bool)) or value is None:
-        return value
-    return _text(value)
-
-
-def _write_json(path: Path, payload: Mapping[str, Any]) -> None:
-    atomic_files.write_json(path, _jsonable(payload), indent=2, sort_keys=True)
-
-
-def _row_value(row: Mapping[str, Any], *names: str) -> Any:
-    for name in names:
-        if name in row:
-            return row[name]
-    return None
-
-
 def _normalise_row(row: Mapping[str, Any], archive: str | None = None) -> dict[str, Any]:
-    result = {str(key): _jsonable(value) for key, value in row.items()}
-    result["jwst_archive"] = _text(result.get("jwst_archive") or archive or "esa").lower()
-    result["euclid_tile_index"] = _text(result.get("euclid_tile_index"))
-    result["jwst_observation_id"] = _text(
+    result = {str(key): jsonable(value) for key, value in row.items()}
+    result["jwst_archive"] = text_of(result.get("jwst_archive") or archive or "esa").lower()
+    result["euclid_tile_index"] = text_of(result.get("euclid_tile_index"))
+    result["jwst_observation_id"] = text_of(
         result.get("jwst_observation_id") or result.get("jwst_obsid")
     )
     return result
@@ -289,7 +227,7 @@ def _coverage_scan_summary(
         "checked_count": counts["covered_count"] + counts["not_covered_count"] + counts["error_count"],
         "unique_count": unique_count,
         **counts,
-        "updated_utc": _text(scan.get("updated_utc")),
+        "updated_utc": text_of(scan.get("updated_utc")),
     }
 
 
@@ -349,10 +287,10 @@ def overlap_rows() -> tuple[list[dict[str, Any]], dict[str, Any]]:
         row = dict(row)
         row["field_id"] = identifier
         coverage = _coverage_for_row(row, coverage_scan)
-        row["euclid_coverage_status"] = _text(coverage.get("status")) if coverage else "unchecked"
+        row["euclid_coverage_status"] = text_of(coverage.get("status")) if coverage else "unchecked"
         row["euclid_coverage_tile_count"] = int(coverage.get("tile_count", 0)) if coverage else 0
-        row["euclid_coverage_error"] = _text(coverage.get("error")) if coverage else ""
-        manifest_path = pair_root() / identifier / "manifest.json"
+        row["euclid_coverage_error"] = text_of(coverage.get("error")) if coverage else ""
+        manifest_path = pairs.pair_root() / identifier / "manifest.json"
         row["available"] = False
         if manifest_path.exists():
             try:
@@ -361,7 +299,7 @@ def overlap_rows() -> tuple[list[dict[str, Any]], dict[str, Any]]:
                 cached_manifest = None
             row["available"] = (
                 isinstance(cached_manifest, dict)
-                and _cached_pair_is_usable(manifest_path.parent, cached_manifest)
+                and pairs.pair_is_usable(manifest_path.parent, cached_manifest)
             )
         output.append(row)
     output.sort(key=lambda row: (
@@ -388,7 +326,7 @@ def overlap_rows() -> tuple[list[dict[str, Any]], dict[str, Any]]:
 
 
 def find_overlap_row(archive: str, tile_index: str, observation_id: str) -> dict[str, Any] | None:
-    key = (archive.lower(), _text(tile_index), _text(observation_id))
+    key = (archive.lower(), text_of(tile_index), text_of(observation_id))
     rows, _ = overlap_rows()
     return next(
         (row for row in rows if (
@@ -438,7 +376,7 @@ def _location_products(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]
         band = jwst_filter_name(row)
         if not band:
             continue  # detector-only archive rows duplicate a named filter product
-        instrument = _text(row.get("jwst_instrument") or "JWST imaging")
+        instrument = text_of(row.get("jwst_instrument") or "JWST imaging")
         candidates.setdefault((instrument, band), []).append(row)
 
     # Some archive rows name a detector but omit the filter entirely.  Keep a
@@ -446,23 +384,23 @@ def _location_products(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]
     # FITS header then supplies the real filter name in the saved manifest.
     if not candidates and raw_rows:
         fallback = raw_rows[0]
-        instrument = _text(fallback.get("jwst_instrument") or "JWST imaging")
+        instrument = text_of(fallback.get("jwst_instrument") or "JWST imaging")
         candidates[(instrument, "JWST")] = raw_rows
 
     def rank(row: Mapping[str, Any]) -> tuple[int, int, str]:
-        observation = _text(row.get("jwst_observation_id")).lower()
+        observation = text_of(row.get("jwst_observation_id")).lower()
         # ESA ``oNNN`` products are field mosaics; detector readouts are a
         # fallback only when a mosaic is not in the discovery table.
         return (
             0 if re.search(r"(?:^|[-_])o\d+", observation) else 1,
-            -int(_number(row.get("jwst_exposure_time_s")) or 0),
+            -int(number_of(row.get("jwst_exposure_time_s")) or 0),
             observation,
         )
 
     selected = [min(options, key=rank) for options in candidates.values()]
     return sorted(selected, key=lambda row: (
-        _text(row.get("jwst_instrument")), jwst_filter_name(row),
-        _text(row.get("jwst_observation_id")),
+        text_of(row.get("jwst_instrument")), jwst_filter_name(row),
+        text_of(row.get("jwst_observation_id")),
     ))
 
 
@@ -480,14 +418,14 @@ def location_groups() -> tuple[list[dict[str, Any]], dict[str, Any]]:
         if ra is None or dec is None:
             continue
         identifier = location_id(ra, dec, 30.0)
-        manifest_path = pair_root() / identifier / "manifest.json"
+        manifest_path = pairs.pair_root() / identifier / "manifest.json"
         available = False
         if manifest_path.exists():
             try:
                 cached_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 cached_manifest = None
-            available = isinstance(cached_manifest, dict) and _cached_pair_is_usable(
+            available = isinstance(cached_manifest, dict) and pairs.pair_is_usable(
                 manifest_path.parent, cached_manifest,
             )
         group = dict(representative)
@@ -515,11 +453,6 @@ def find_location_group(identifier: str) -> dict[str, Any] | None:
     return next((group for group in groups if group.get("field_id") == identifier), None)
 
 
-def _table_rows(table: Iterable[Any]) -> list[dict[str, Any]]:
-    names = list(getattr(table, "colnames", []))
-    return [{name: _jsonable(row[name]) for name in names} for row in table]
-
-
 def euclid_tile(
     tile_index: str, row: Mapping[str, Any], *, refresh: bool = False,
 ) -> dict[str, Any]:
@@ -529,8 +462,8 @@ def euclid_tile(
         try:
             payload = json.loads(cached_path.read_text(encoding="utf-8"))
             for candidate in payload.get("rows", []):
-                if _text(candidate.get("tile_index")) == tile_index and candidate.get("file_path"):
-                    return _jsonable(candidate)
+                if text_of(candidate.get("tile_index")) == tile_index and candidate.get("file_path"):
+                    return jsonable(candidate)
         except (OSError, json.JSONDecodeError):
             pass
 
@@ -547,7 +480,7 @@ def euclid_tile(
     results = job.get_results()
     if results is None:
         raise RuntimeError(f"Euclid archive returned no results for tile {tile_index}")
-    rows = _table_rows(cast(Iterable[Any], results))
+    rows = table_rows(cast(Iterable[Any], results))
     if not rows:
         raise RuntimeError(f"Euclid archive has no VIS mosaic product for tile {tile_index}")
     return rows[0]
@@ -555,8 +488,8 @@ def euclid_tile(
 
 def euclid_product_path(tile: Mapping[str, Any]) -> str:
     """Join the archive directory and filename into the cutout product path."""
-    path = _text(tile.get("file_path"))
-    filename = _text(tile.get("file_name"))
+    path = text_of(tile.get("file_path"))
+    filename = text_of(tile.get("file_name"))
     if path and filename and not path.rstrip("/").endswith(f"/{filename}"):
         return f"{path.rstrip('/')}/{filename}"
     return path
@@ -564,8 +497,8 @@ def euclid_product_path(tile: Mapping[str, Any]) -> str:
 
 def field_coordinates(row: Mapping[str, Any]) -> tuple[float | None, float | None]:
     """Use the JWST footprint center, falling back to the Euclid tile center."""
-    ra = _number(row.get("jwst_ra_deg")) or _number(row.get("euclid_ra_deg"))
-    dec = _number(row.get("jwst_dec_deg")) or _number(row.get("euclid_dec_deg"))
+    ra = number_of(row.get("jwst_ra_deg")) or number_of(row.get("euclid_ra_deg"))
+    dec = number_of(row.get("jwst_dec_deg")) or number_of(row.get("euclid_dec_deg"))
     return ra, dec
 
 
@@ -587,49 +520,7 @@ def euclid_tiles_covering(ra: float, dec: float, *, strict: bool = False) -> lis
         if strict:
             raise RuntimeError("Euclid coverage query returned no TAP results")
         return []
-    return _table_rows(cast(Iterable[Any], results))
-
-
-def _find_image(path: Path) -> tuple[np.ndarray, Any, Any, str]:
-    """Read the first 2-D image HDU and its celestial WCS."""
-    with fits.open(path, memmap=False) as hdul:
-        primary_hdu = cast(fits.PrimaryHDU, hdul[0])
-        primary_header = primary_hdu.header.copy()
-        for raw_hdu in hdul:
-            if not isinstance(raw_hdu, (fits.PrimaryHDU, fits.ImageHDU, fits.CompImageHDU)):
-                continue
-            hdu = raw_hdu
-            data = hdu.data
-            if data is None or np.ndim(data) != 2:
-                continue
-            image = np.asarray(data, dtype=np.float32)
-            headers = [hdu.header, primary_header] if hdu is not primary_hdu else [hdu.header]
-            for header in headers:
-                try:
-                    wcs = WCS(header).celestial
-                    if wcs.has_celestial:
-                        return image, header.copy(), wcs, hdu.name or "PRIMARY"
-                except Exception:  # noqa: BLE001 - archive headers vary by instrument
-                    continue
-    raise ValueError(f"no 2-D image with celestial WCS found in {path.name}")
-
-
-def _pixel_metadata(data: np.ndarray, wcs: Any, header: Any) -> dict[str, Any]:
-    """Return compact product and pixel metadata for the viewer manifest."""
-    try:
-        scales = [float(abs(value) * 3600.0) for value in proj_plane_pixel_scales(wcs)[:2]]
-    except Exception:  # noqa: BLE001 - some archive WCS headers omit a scale
-        scales = []
-    return {
-        "shape": [int(value) for value in data.shape],
-        "pixel_scale_arcsec": scales,
-        "units": _text(header.get("BUNIT")),
-        "instrument": _text(header.get("INSTRUME") or header.get("INSTRUMENT")),
-        "detector": _text(header.get("DETECTOR")),
-        "filter": _text(header.get("FILTER")),
-        "pupil": _text(header.get("PUPIL")),
-        "exposure_s": _number(header.get("EXPTIME") or header.get("EFFEXPTM")),
-    }
+    return table_rows(cast(Iterable[Any], results))
 
 
 def _native_sky_cutout(
@@ -647,28 +538,6 @@ def _native_sky_cutout(
     return np.asarray(cutout.data, np.float32), cutout.wcs
 
 
-def _primary_image_header(source_header: Any, wcs: Any, product_name: str, history: str) -> Any:
-    """Copy archive metadata into a WCS-correct primary image header.
-
-    The source's linear-transform cards (CD / PC / CDELT / CROTA) are dropped
-    before the new WCS is merged: ``wcs.to_header()`` writes PC + CDELT, and a
-    stale CD matrix left beside it would take precedence and disagree."""
-    header = source_header.copy()
-    for key in ("XTENSION", "EXTNAME", "EXTVER", "PCOUNT", "GCOUNT", "THEAP"):
-        header.pop(key, None)
-    for key in [key for key in header if re.fullmatch(r"(CD|PC)\d_\d|CDELT\d|CROTA\d", key)]:
-        del header[key]
-    header.update(wcs.to_header(relax=True))
-    header["SRCFILE"] = product_name[:68]
-    header.add_history(history)
-    return header
-
-
-def _has_signal(data: np.ndarray) -> bool:
-    finite = data[np.isfinite(data)]
-    return finite.size > 0 and bool(np.any(finite != 0))
-
-
 #: A pair's Euclid VIS box counts as covered when this fraction of its pixels
 #: is observed (finite and non-zero: MER mosaics zero-fill unobserved sky).
 FULL_COVERAGE_FRACTION = 0.995
@@ -680,57 +549,6 @@ def coverage_fraction(data: np.ndarray) -> float:
     if array.size == 0:
         return 0.0
     return float(np.mean(np.isfinite(array) & (array != 0)))
-
-
-def _cached_pair_is_usable(directory: Path, manifest: Mapping[str, Any]) -> bool:
-    """Reject old/partial caches, including successful-but-blank cutouts."""
-    files = manifest.get("files", {})
-    required = [
-        directory / str(files.get("euclid", "euclid_vis.fits")),
-        directory / str(files.get("jwst_native", "jwst_native.fits")),
-        directory / str(files.get("euclid_png", "euclid_vis.png")),
-        directory / str(files.get("jwst_png", "jwst_aligned.png")),
-    ]
-    if any(not path.is_file() or path.stat().st_size == 0 for path in required):
-        return False
-    try:
-        euclid_data, _, _, _ = _find_image(required[0])
-        jwst_data, _, _, _ = _find_image(required[1])
-    except (OSError, ValueError):
-        return False
-    return _has_signal(euclid_data) and _has_signal(jwst_data)
-
-
-def enrich_manifest_metadata(directory: Path, manifest: Mapping[str, Any]) -> dict[str, Any]:
-    """Add pixel metadata to older cached manifests when their FITS files exist."""
-    result = dict(manifest)
-    files = manifest.get("files", {})
-    try:
-        euclid_data, euclid_header, euclid_wcs, _ = _find_image(
-            directory / str(files.get("euclid", "euclid_vis.fits")),
-        )
-        jwst_data, jwst_header, jwst_wcs, _ = _find_image(
-            directory / str(files.get("jwst_native", "jwst_native.fits")),
-        )
-    except (OSError, ValueError):
-        return result
-    result.setdefault("euclid_product", result.get("euclid_file_name", ""))
-    result["euclid_metadata"] = result.get(
-        "euclid_metadata", _pixel_metadata(euclid_data, euclid_wcs, euclid_header),
-    )
-    result["jwst_metadata"] = result.get(
-        "jwst_metadata", _pixel_metadata(jwst_data, jwst_wcs, jwst_header),
-    )
-    aligned_path = directory / str(files.get("jwst_aligned", "jwst_aligned_to_euclid.fits"))
-    if aligned_path.is_file():
-        try:
-            aligned_data, aligned_header, aligned_wcs, _ = _find_image(aligned_path)
-            result["aligned_metadata"] = result.get(
-                "aligned_metadata", _pixel_metadata(aligned_data, aligned_wcs, aligned_header),
-            )
-        except (OSError, ValueError):
-            pass
-    return result
 
 
 def align_to_target(data: np.ndarray, source_wcs: Any, target_wcs: Any, shape: tuple[int, int]) -> np.ndarray:
@@ -813,17 +631,17 @@ def _mosaic_product(
     rows, error = query_mosaic_tiles(query)
     if rows is None:
         return None, f"mosaic lookup failed: {error}"
-    usable = [row for row in _table_rows(cast(Iterable[Any], rows))
-              if _text(row.get("file_path")) and _text(row.get("file_name"))]
+    usable = [row for row in table_rows(cast(Iterable[Any], rows))
+              if text_of(row.get("file_path")) and text_of(row.get("file_name"))]
     if not usable:
         return None, f"no {filter_name or instrument} mosaic product for Q1 tile {tile_id}"
 
     def rank(row: Mapping[str, Any]) -> tuple[bool, bool, bool, str]:
         return (
-            _text(row.get("product_type")) not in ("", _PREFERRED_PRODUCT_TYPE),
-            _text(row.get("technique")).upper() not in ("", "IMAGE"),
-            _text(row.get("release_name")) not in ("", _PREFERRED_RELEASE),
-            _text(row.get("file_name")),
+            text_of(row.get("product_type")) not in ("", _PREFERRED_PRODUCT_TYPE),
+            text_of(row.get("technique")).upper() not in ("", "IMAGE"),
+            text_of(row.get("release_name")) not in ("", _PREFERRED_RELEASE),
+            text_of(row.get("file_name")),
         )
 
     best = dict(min(usable, key=rank))
@@ -1007,75 +825,6 @@ def _irsa_q1_cutout(tile_id: str, band_name: str, ra: float, dec: float,
     return True, None
 
 
-def grid_footprint(wcs: Any, shape: Sequence[int]) -> list[list[float]]:
-    """The four sky corners ``[[ra, dec], …]`` of a pixel grid's outer edges."""
-    height, width = int(shape[0]), int(shape[1])
-    xs = np.asarray([-0.5, width - 0.5, width - 0.5, -0.5])
-    ys = np.asarray([-0.5, -0.5, height - 0.5, height - 0.5])
-    ra, dec = wcs.celestial.pixel_to_world_values(xs, ys)
-    return [[round(float(r) % 360.0, 8), round(float(d), 8)] for r, d in zip(ra, dec, strict=True)]
-
-
-def header_footprint(header: Any, shape: Sequence[int] | None = None) -> list[list[float]] | None:
-    """:func:`grid_footprint` of a FITS header (``NAXIS1/2`` when no shape)."""
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            wcs = WCS(header).celestial
-        if not wcs.has_celestial:
-            return None
-        if shape is None:
-            shape = (int(header["NAXIS2"]), int(header["NAXIS1"]))
-        return grid_footprint(wcs, shape)
-    except Exception:  # noqa: BLE001 - archive headers vary
-        return None
-
-
-def nexus_tile_id(manifest: Mapping[str, Any], tile: Mapping[str, Any], position: int = 0) -> str:
-    """Real-tile id of one NEXUS tile: ``<filter>-<source index:04d>``."""
-    index = int(tile.get("source_index", tile.get("index", position)))
-    return f"{_safe(str(manifest.get('filter') or 'jwst')).lower()}-{index:04d}"
-
-
-_NEXUS_POLYGONS: dict[tuple[str, int], dict[int, list[list[float]]]] = {}
-
-
-def nexus_tile_polygons(identifier: str) -> dict[int, list[list[float]]]:
-    """``{list position: polygon}`` of a NEXUS field's tiles: the manifest's
-    ``polygon`` when recorded, else the LR/VIS FITS header's grid corners
-    (read-only; memoised per manifest mtime)."""
-    path = nexus_field_root() / identifier / "manifest.json"
-    try:
-        stamp = path.stat().st_mtime_ns
-    except OSError:
-        return {}
-    key = (identifier, stamp)
-    if key in _NEXUS_POLYGONS:
-        return _NEXUS_POLYGONS[key]
-    manifest = _read_nexus_field_manifest(identifier) or {}
-    directory = path.parent
-    out: dict[int, list[list[float]]] = {}
-    for position, tile in enumerate(manifest.get("tiles") or []):
-        if not isinstance(tile, Mapping):
-            continue
-        polygon = tile.get("polygon")
-        if not (isinstance(polygon, list) and len(polygon) >= 3):
-            polygon = None
-            for relative in (tile.get("lr_file"), _nexus_euclid_files(tile).get("VIS")):
-                if not isinstance(relative, str) or not relative:
-                    continue
-                with contextlib.suppress(OSError, KeyError, IndexError, ValueError):
-                    header = fits.getheader(directory / relative, 0)
-                    polygon = header_footprint(header)
-                if polygon:
-                    break
-        if polygon:
-            out[position] = [[float(p[0]), float(p[1])] for p in polygon]
-    _NEXUS_POLYGONS.clear()
-    _NEXUS_POLYGONS[key] = out
-    return out
-
-
 def _download_nexus_mosaic(
     filter_name: str, *, progress: Any | None = None,
 ) -> Path:
@@ -1138,9 +887,9 @@ def _write_nexus_cutout(
     with fits_plane.open_plane(mosaic_path) as plane:
         header = plane.header
         cutout, cutout_wcs = _native_sky_cutout(plane, plane.wcs, coordinate, size_arcsec)
-    if not _has_signal(cutout):
+    if not fits_images.has_signal(cutout):
         raise RuntimeError("selected NEXUS position has no usable mosaic pixels")
-    cutout_header = _primary_image_header(
+    cutout_header = fits_images.primary_image_header(
         header, cutout_wcs, mosaic_path.name, "Native NEXUS QDR cutout",
     )
     fits.PrimaryHDU(cutout, header=cutout_header).writeto(
@@ -1159,8 +908,8 @@ def _exact_nexus_vis_tile(
     VIS pixels and rewrite the file as the 255×255 grid centred on the tile;
     ``None`` when the cutout cannot contain that grid.
     """
-    data, header, wcs, _ = _find_image(path)
-    side = _NEXUS_EUCLID_TILE_SIDE
+    data, header, wcs, _ = fits_images.find_image(path)
+    side = nexus.NEXUS_TILE_SIDE
     if data.shape == (side, side):
         return data, header, wcs
     try:
@@ -1177,7 +926,7 @@ def _exact_nexus_vis_tile(
     for key in [key for key in source_header
                 if re.fullmatch(r"(CD|PC)\d_\d|CDELT\d", key)]:
         del source_header[key]
-    tile_header = _primary_image_header(
+    tile_header = fits_images.primary_image_header(
         source_header, cutout.wcs, path.name,
         "Euclid VIS archive cutout cropped to the exact NEXUS tile grid",
     )
@@ -1199,7 +948,7 @@ def _nexus_source_tiles(
     at a time, so the whole plane is never in memory."""
     product = _NEXUS_PRODUCTS[filter_name]
     jwst_side = int(round(
-        _NEXUS_EUCLID_TILE_SIDE * Config.VIS_PIXEL_SCALE_ARCSEC
+        nexus.NEXUS_TILE_SIDE * Config.VIS_PIXEL_SCALE_ARCSEC
         / (float(product["pixel_scale_mas"]) / 1000.0)
     ))
     if jwst_side < 1:
@@ -1212,7 +961,7 @@ def _nexus_source_tiles(
                 tile = plane[y0:y0 + jwst_side, x0:x0 + jwst_side]
                 # Keep the source mosaic's natural footprint and omit empty
                 # padded regions before issuing any Euclid archive requests.
-                if _has_signal(tile):
+                if fits_images.has_signal(tile):
                     tiles.append((x0, y0, x0 + jwst_side, y0 + jwst_side))
         if not tiles:
             raise RuntimeError("NEXUS mosaic has no non-empty 255-pixel Euclid tiles")
@@ -1232,21 +981,11 @@ def _write_nexus_source_tile(
     tile = np.ascontiguousarray(data[y0:y1, x0:x1], dtype=np.float32)
     tile_wcs = wcs.slice((slice(y0, y1), slice(x0, x1)))
     centre = tile_wcs.pixel_to_world((tile.shape[1] - 1) / 2, (tile.shape[0] - 1) / 2)
-    tile_header = _primary_image_header(header, tile_wcs, product_name, "NEXUS native mosaic tile")
+    tile_header = fits_images.primary_image_header(header, tile_wcs, product_name, "NEXUS native mosaic tile")
     fits.PrimaryHDU(tile, header=tile_header).writeto(
         destination, overwrite=True, output_verify="silentfix",
     )
     return tile, tile_header, tile_wcs, float(centre.ra.deg), float(centre.dec.deg)
-
-
-def _read_nexus_field_manifest(identifier: str) -> dict[str, Any] | None:
-    if not re.fullmatch(r"[A-Za-z0-9._-]{1,220}", identifier):
-        return None
-    try:
-        payload = json.loads((nexus_field_root() / identifier / "manifest.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return payload if isinstance(payload, dict) else None
 
 
 def _nexus_tile_key(ra: float, dec: float) -> str:
@@ -1254,21 +993,8 @@ def _nexus_tile_key(ra: float, dec: float) -> str:
     return f"{ra:.7f}:{dec:.7f}"
 
 
-def _nexus_euclid_files(tile: Mapping[str, Any]) -> dict[str, str]:
-    """Return the archived Euclid files, accepting the initial VIS-only cache."""
-    files = {
-        str(band).upper(): str(path)
-        for band, path in (tile.get("euclid_files", {}) or {}).items()
-        if isinstance(path, str) and path
-    }
-    legacy_vis = tile.get("euclid_file")
-    if isinstance(legacy_vis, str) and legacy_vis:
-        files.setdefault("VIS", legacy_vis)
-    return files
-
-
 def _nexus_tile_has_bands(directory: Path, tile: Mapping[str, Any], bands: Iterable[str]) -> bool:
-    files = _nexus_euclid_files(tile)
+    files = nexus.euclid_files(tile)
     return all(_is_readable_fits(directory / files.get(band, "")) for band in bands)
 
 
@@ -1327,13 +1053,13 @@ def _nexus_tile_centre(wcs: Any, bounds: tuple[int, int, int, int]) -> tuple[flo
 
 def nexus_fields() -> list[dict[str, Any]]:
     """Return completed NEXUS field caches in stable display order."""
-    root = nexus_field_root()
+    root = nexus.nexus_field_root()
     if not root.is_dir():
         return []
     identity = _production_identity()
     fields = []
     for directory in sorted(root.iterdir(), key=lambda path: path.name):
-        manifest = _read_nexus_field_manifest(directory.name) if directory.is_dir() else None
+        manifest = nexus.read_field_manifest(directory.name) if directory.is_dir() else None
         if not manifest:
             continue
         tiles = manifest.get("tiles")
@@ -1393,8 +1119,8 @@ def download_nexus_field(
     if filter_name not in _NEXUS_PRODUCTS:
         raise ValueError("NEXUS filter must be F200W or F444W")
     identifier = nexus_field_id(filter_name)
-    final_dir = nexus_field_root() / identifier
-    existing = _read_nexus_field_manifest(identifier)
+    final_dir = nexus.nexus_field_root() / identifier
+    existing = nexus.read_field_manifest(identifier)
 
     mosaic_path = _download_nexus_mosaic(filter_name, progress=progress)
     source_data, source_header, source_wcs, source_tiles = _nexus_source_tiles(
@@ -1422,11 +1148,11 @@ def _fill_nexus_field(
     previous_by_centre = {
         _nexus_tile_key(float(tile["ra_deg"]), float(tile["dec_deg"])): dict(tile)
         for tile in previous_tiles if isinstance(tile, Mapping)
-        and _number(tile.get("ra_deg")) is not None and _number(tile.get("dec_deg")) is not None
+        and number_of(tile.get("ra_deg")) is not None and number_of(tile.get("dec_deg")) is not None
     }
     total = len(source_tiles)
     product = _NEXUS_PRODUCTS[filter_name]
-    nexus_field_root().mkdir(parents=True, exist_ok=True)
+    nexus.nexus_field_root().mkdir(parents=True, exist_ok=True)
     final_dir.mkdir(parents=True, exist_ok=True)
     (final_dir / "tiles").mkdir(exist_ok=True)
 
@@ -1441,10 +1167,10 @@ def _fill_nexus_field(
     manifest = {
         "field_id": identifier, "source": "NEXUS QDR", "filter": filter_name,
         "target_name": f"NEXUS Deep Epoch 05 · {filter_name}",
-        "tile_size_euclid_pixels": _NEXUS_EUCLID_TILE_SIDE,
-        "tile_size_arcsec": _NEXUS_EUCLID_TILE_SIDE * Config.VIS_PIXEL_SCALE_ARCSEC,
+        "tile_size_euclid_pixels": nexus.NEXUS_TILE_SIDE,
+        "tile_size_arcsec": nexus.NEXUS_TILE_SIDE * Config.VIS_PIXEL_SCALE_ARCSEC,
         "tile_size_jwst_pixels": int(round(
-            _NEXUS_EUCLID_TILE_SIDE * Config.VIS_PIXEL_SCALE_ARCSEC
+            nexus.NEXUS_TILE_SIDE * Config.VIS_PIXEL_SCALE_ARCSEC
             / (float(product["pixel_scale_mas"]) / 1000.0)
         )),
         "mosaic_file": mosaic_path.name,
@@ -1454,7 +1180,7 @@ def _fill_nexus_field(
         "source_tile_count": total,
         # Outline of the whole JWST mosaic grid (its data covers ~30 % of it;
         # the per-tile ``polygon`` rows draw the real footprint).
-        "footprint": grid_footprint(source_wcs, source_data.shape),
+        "footprint": headers.grid_footprint(source_wcs, source_data.shape),
         "tiles": manifest_tiles,
     }
     for source_index, bounds in enumerate(source_tiles):
@@ -1464,16 +1190,16 @@ def _fill_nexus_field(
         jwst_relative = str(tile.get("jwst_file") or f"tiles/jwst_{source_index:04d}.fits")
         jwst_path = final_dir / jwst_relative
         if _is_readable_fits(jwst_path):
-            jwst_data, jwst_header, jwst_wcs, _ = _find_image(jwst_path)
+            jwst_data, jwst_header, jwst_wcs, _ = fits_images.find_image(jwst_path)
         else:
             jwst_data, jwst_header, jwst_wcs, _ra, _dec = _write_nexus_source_tile(
                 source_data, source_header, source_wcs, bounds, jwst_path,
                 product_name=mosaic_path.name,
             )
         tile["jwst_file"] = jwst_relative
-        tile["jwst_metadata"] = _pixel_metadata(jwst_data, jwst_wcs, jwst_header)
+        tile["jwst_metadata"] = fits_images.pixel_metadata(jwst_data, jwst_wcs, jwst_header)
 
-        euclid_files = _nexus_euclid_files(tile)
+        euclid_files = nexus.euclid_files(tile)
         euclid_files.setdefault("VIS", f"tiles/euclid_vis_{source_index:04d}.fits")
         vis_path = final_dir / euclid_files["VIS"]
         vis_tile = (
@@ -1487,7 +1213,7 @@ def _fill_nexus_field(
             # cutout always contains the exact centred 255-pixel grid.
             _ok, _error = fetch_q1_cutout(
                 ra=ra, dec=dec, band_name="VIS", output_file=str(vis_path),
-                cutout_size_vis_pixels=_NEXUS_EUCLID_TILE_SIDE + source_padding,
+                cutout_size_vis_pixels=nexus.NEXUS_TILE_SIDE + source_padding,
             )
             if _is_readable_fits(vis_path):
                 vis_tile = _exact_nexus_vis_tile(vis_path, ra=ra, dec=dec)
@@ -1497,12 +1223,12 @@ def _fill_nexus_field(
             # a new archive product.
             continue
         vis_data, vis_header, vis_wcs = vis_tile
-        if not _has_signal(vis_data):
+        if not fits_images.has_signal(vis_data):
             continue
         tile["euclid_file"] = euclid_files["VIS"]  # compatibility with the VIS-only cache
-        tile["euclid_metadata"] = _pixel_metadata(vis_data, vis_wcs, vis_header)
-        tile["polygon"] = grid_footprint(vis_wcs, vis_data.shape)
-        q1_tile = choose_q1_tile(ra, dec, _NEXUS_EUCLID_TILE_SIDE * Config.VIS_PIXEL_SCALE_ARCSEC)
+        tile["euclid_metadata"] = fits_images.pixel_metadata(vis_data, vis_wcs, vis_header)
+        tile["polygon"] = headers.grid_footprint(vis_wcs, vis_data.shape)
+        q1_tile = choose_q1_tile(ra, dec, nexus.NEXUS_TILE_SIDE * Config.VIS_PIXEL_SCALE_ARCSEC)
         tile["euclid_tile_index"] = q1_tile.tile if q1_tile is not None else None
         for band_offset, band_name in enumerate(Config.LR_INPUT_BAND_NAMES[1:], start=2):
             euclid_files.setdefault(
@@ -1516,7 +1242,7 @@ def _fill_nexus_field(
                          f"Euclid {band_name} tile {source_index + 1}/{total}")
             fetch_q1_cutout(
                 ra=ra, dec=dec, band_name=band_name, output_file=str(raw_path),
-                cutout_size_vis_pixels=_NEXUS_EUCLID_TILE_SIDE + source_padding,
+                cutout_size_vis_pixels=nexus.NEXUS_TILE_SIDE + source_padding,
             )
         tile["euclid_files"] = euclid_files
         tile["index"] = source_index
@@ -1533,7 +1259,7 @@ def _fill_nexus_field(
         manifest["count"] = len(manifest_tiles)
         # Persist after every completed VIS tile: subsequent invocations use
         # these files rather than fetching them again.
-        _write_json(final_dir / "manifest.json", manifest)
+        write_json(final_dir / "manifest.json", manifest)
     if not manifest_tiles:
         raise RuntimeError("no NEXUS mosaic tiles have usable Euclid VIS coverage")
     # A completed scan has a deterministic source-mosaic order.  (The
@@ -1545,7 +1271,7 @@ def _fill_nexus_field(
     ]
     manifest["tiles"] = manifest_tiles
     manifest["count"] = len(manifest_tiles)
-    _write_json(final_dir / "manifest.json", manifest)
+    write_json(final_dir / "manifest.json", manifest)
     if progress:
         progress(total * 4, total * 4, "NEXUS Euclid coverage cached")
     return manifest
@@ -1645,7 +1371,7 @@ def _record_matched_bands(directory: Path, filter_name: str, mosaic: Path,
             tile.pop("jwst_band_files", None)
     manifest.setdefault("jwst_band_sources", {})[filter_name] = mosaic.name
     manifest.setdefault("jwst_band_uncovered", {})[filter_name] = sorted(set(uncovered))
-    _write_json(path, manifest)
+    write_json(path, manifest)
 
 
 def cache_nexus_matched_bands(field_id: str, *, progress: Any | None = None) -> dict[str, Any]:
@@ -1660,10 +1386,10 @@ def cache_nexus_matched_bands(field_id: str, *, progress: Any | None = None) -> 
     ``jwst_band_uncovered``; the files are recorded per tile as
     ``jwst_band_files``. Readable files are reused, so a rerun only fills
     what is missing. Returns ``{filter: {written, existing, uncovered}}``."""
-    manifest = _read_nexus_field_manifest(field_id)
+    manifest = nexus.read_field_manifest(field_id)
     if manifest is None:
         raise ValueError(f"no saved NEXUS field {field_id!r}")
-    directory = nexus_field_root() / field_id
+    directory = nexus.nexus_field_root() / field_id
     tiles = [tile for tile in manifest.get("tiles") or []
              if isinstance(tile, Mapping) and isinstance(tile.get("jwst_file"), str)
              and _is_readable_fits(directory / str(tile["jwst_file"]))]
@@ -1721,11 +1447,11 @@ def cache_nexus_matched_bands(field_id: str, *, progress: Any | None = None) -> 
                         mx, my = plane.wcs.world_to_pixel_values(
                             *tile_wcs.pixel_to_world_values(xx, yy))
                         data = _resample_bilinear(rows.get(y0, y1, x0, x1), my - y0, mx - x0)
-                    if data is None or not _has_signal(data):
+                    if data is None or not fits_images.has_signal(data):
                         uncovered.add(index)
                         continue
                     relative = _matched_band_file(tile, filter_name)
-                    header = _primary_image_header(
+                    header = fits_images.primary_image_header(
                         plane.header, tile_wcs, mosaic.name,
                         f"NEXUS early-release {filter_name} resampled (bilinear) onto the F200W tile grid")
                     header["BUNIT"] = str(plane.header.get("BUNIT") or "MJy/sr")
@@ -1758,17 +1484,17 @@ def _cache_nexus_tile_lr(directory: Path, tile: dict[str, Any]) -> tuple[np.ndar
         if data.ndim == 3 and data.shape[0] == len(Config.LR_INPUT_BAND_NAMES):
             tile["lr_file"] = lr_relative
             return np.moveaxis(data, 0, -1), header
-    files = _nexus_euclid_files(tile)
+    files = nexus.euclid_files(tile)
     if not _nexus_tile_has_bands(directory, tile, Config.LR_INPUT_BAND_NAMES):
         raise RuntimeError("all four Euclid bands have not been cached for this tile")
-    vis_data, vis_header, vis_wcs, _ = _find_image(directory / files["VIS"])
+    vis_data, vis_header, vis_wcs, _ = fits_images.find_image(directory / files["VIS"])
     bands: list[np.ndarray] = []
     for band_name in Config.LR_INPUT_BAND_NAMES:
-        data, header, wcs, _ = _find_image(directory / files[band_name])
+        data, header, wcs, _ = fits_images.find_image(directory / files[band_name])
         registered = data if band_name == "VIS" else align_to_target(
             data, wcs, vis_wcs, vis_data.shape,
         )
-        if registered.shape != vis_data.shape or not _has_signal(registered):
+        if registered.shape != vis_data.shape or not fits_images.has_signal(registered):
             raise RuntimeError(f"{band_name} cannot be registered onto the VIS tile")
         if not np.all(np.isfinite(registered)):
             raise RuntimeError(f"{band_name} does not fully cover the VIS tile")
@@ -1777,7 +1503,7 @@ def _cache_nexus_tile_lr(directory: Path, tile: dict[str, Any]) -> tuple[np.ndar
             header_magzero(header, source=f"{band_name} tile"), band,
         ))
     cube = np.stack(bands, axis=-1).astype(np.float32)
-    header = _primary_image_header(vis_header, vis_wcs, Path(files["VIS"]).name,
+    header = fits_images.primary_image_header(vis_header, vis_wcs, Path(files["VIS"]).name,
                                    "NEXUS Euclid VIS+Y+J+H registered input tile")
     header["BANDS"] = (",".join(Config.LR_INPUT_BAND_NAMES), "input channel order")
     header["REGWCS"] = ("VIS", "all Euclid input bands registered to VIS WCS")
@@ -1785,7 +1511,7 @@ def _cache_nexus_tile_lr(directory: Path, tile: dict[str, Any]) -> tuple[np.ndar
         lr_path, overwrite=True, output_verify="silentfix",
     )
     tile["lr_file"] = lr_relative
-    tile["lr_metadata"] = _pixel_metadata(cube[..., 0], vis_wcs, header)
+    tile["lr_metadata"] = fits_images.pixel_metadata(cube[..., 0], vis_wcs, header)
     return cube, header
 
 
@@ -1832,7 +1558,7 @@ def _selected_positions(manifest: Mapping[str, Any],
     if tiles is None:
         return None
     rows = manifest.get("tiles") or []
-    by_id = {nexus_tile_id(manifest, tile, i): i for i, tile in enumerate(rows)
+    by_id = {nexus.nexus_tile_id(manifest, tile, i): i for i, tile in enumerate(rows)
              if isinstance(tile, Mapping)}
     by_source = {int(tile.get("source_index", tile.get("index", i))): i
                  for i, tile in enumerate(rows) if isinstance(tile, Mapping)}
@@ -1872,10 +1598,10 @@ def run_starfull_nexus_field_inference(
     * any other spec writes the model output store (source ``nexus``), reused
       while its fingerprint matches.
     """
-    identifier = _safe(identifier)
-    directory = nexus_field_root() / identifier
+    identifier = safe_name(identifier)
+    directory = nexus.nexus_field_root() / identifier
     manifest_path = directory / "manifest.json"
-    manifest = _read_nexus_field_manifest(identifier)
+    manifest = nexus.read_field_manifest(identifier)
     if manifest is None:
         raise RuntimeError("saved NEXUS tiled field not found")
     rows = manifest.get("tiles", [])
@@ -1903,15 +1629,14 @@ def run_starfull_nexus_field_inference(
             if _nexus_tile_sr_is_current(directory, item, identity):
                 continue
         else:
-            cached = output_store.list_outputs("nexus", nexus_tile_id(manifest, item, index))
+            cached = output_store.list_outputs("nexus", nexus.nexus_tile_id(manifest, item, index))
             if (cached.get(model.spec) or {}).get("fingerprint") == model.fingerprint:
                 continue
         remaining.append((index, item))
     if not remaining:
         return manifest
 
-    runner = runner if runner is not None else prediction.CheckpointRunner(
-        labels=model.reads)
+    runner = runner if runner is not None else prediction.CheckpointRunner()
     completed = 0
     failed: list[dict[str, Any]] = []
     for order, (index, tile) in enumerate(remaining, start=1):
@@ -1937,7 +1662,7 @@ def run_starfull_nexus_field_inference(
                 }
             else:
                 output_store.save_output(
-                    "nexus", nexus_tile_id(manifest, tile, index), model, sr,
+                    "nexus", nexus.nexus_tile_id(manifest, tile, index), model, sr,
                     lr_header=lr_header, lr_sha=checkpoints.array_sha(lr_cube),
                     extra={"field_id": identifier, "source_file": str(tile.get("lr_file", ""))})
             completed += 1
@@ -1951,7 +1676,7 @@ def run_starfull_nexus_field_inference(
                 "requested_tile_count": len(remaining), "completed_now": completed,
                 "failed": failed,
             }
-            _write_json(manifest_path, manifest)
+            write_json(manifest_path, manifest)
         if progress:
             progress(order, len(remaining), f"{model.spec} · NEXUS tile {order}/{len(remaining)}")
     if not completed and failed:
@@ -1982,18 +1707,18 @@ def download_nexus_pair(
     if not 1.0 <= float(size_arcsec) <= 120.0:
         raise ValueError("NEXUS cutout size must be between 1 and 120 arcsec")
     identifier = nexus_pair_id(ra, dec, filter_name, size_arcsec)
-    final_dir = pair_root() / identifier
+    final_dir = pairs.pair_root() / identifier
     manifest_file = final_dir / "manifest.json"
     if manifest_file.exists():
         try:
             existing = json.loads(manifest_file.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             existing = None
-        if isinstance(existing, dict) and _cached_pair_is_usable(final_dir, existing):
+        if isinstance(existing, dict) and pairs.pair_is_usable(final_dir, existing):
             return existing
 
-    pair_root().mkdir(parents=True, exist_ok=True)
-    temporary_dir = Path(tempfile.mkdtemp(prefix=f".{identifier}.", dir=pair_root()))
+    pairs.pair_root().mkdir(parents=True, exist_ok=True)
+    temporary_dir = Path(tempfile.mkdtemp(prefix=f".{identifier}.", dir=pairs.pair_root()))
     try:
         mosaic = _download_nexus_mosaic(filter_name, progress=progress)
         if progress:
@@ -2047,12 +1772,12 @@ def download_nexus_pair(
                 "euclid": "euclid_vis.fits", "euclid_png": "euclid_vis.png",
                 "jwst_native": jwst_relative, "jwst_png": "jwst_native.png",
             },
-            "euclid_metadata": _pixel_metadata(euclid_data, euclid_wcs, euclid_header),
-            "jwst_metadata": _pixel_metadata(jwst_data, jwst_wcs, jwst_header),
+            "euclid_metadata": fits_images.pixel_metadata(euclid_data, euclid_wcs, euclid_header),
+            "jwst_metadata": fits_images.pixel_metadata(jwst_data, jwst_wcs, jwst_header),
             "jwst_bands": [{
                 "key": filter_name.lower(), "filter": filter_name, "file": jwst_relative,
                 "product": str(product["filename"]), "native_is_field_cutout": True,
-                "metadata": _pixel_metadata(jwst_data, jwst_wcs, jwst_header),
+                "metadata": fits_images.pixel_metadata(jwst_data, jwst_wcs, jwst_header),
             }],
             "provenance": {
                 "nexus_qdr_url": f"{_NEXUS_QDR_BASE}/{product['filename']}",
@@ -2060,7 +1785,7 @@ def download_nexus_pair(
                 "release": "NEXUS Deep Epoch 05 quick data release",
             },
         }
-        _write_json(temporary_dir / "manifest.json", manifest)
+        write_json(temporary_dir / "manifest.json", manifest)
         if final_dir.exists():
             shutil.rmtree(final_dir)
         os.replace(temporary_dir, final_dir)
@@ -2198,8 +1923,8 @@ def _choose_jwst_product(rows: Iterable[Mapping[str, Any]]) -> str:
     """Prefer a calibrated/resampled 2-D image over ramps and metadata."""
     names = []
     for row in rows:
-        name = _text(_row_value(row, "filename", "file_name", "productFilename", "product_filename"))
-        if name.lower().endswith(_IMAGE_SUFFIXES):
+        name = text_of(row_value(row, "filename", "file_name", "productFilename", "product_filename"))
+        if name.lower().endswith(fits_images.IMAGE_SUFFIXES):
             names.append(name)
     if not names:
         raise RuntimeError("JWST archive returned no FITS science image product")
@@ -2229,7 +1954,7 @@ def _download_jwst_esa(observation_id: str, destination: Path) -> str:
     if products is None:
         raise RuntimeError("ESA returned no JWST product table")
     product_name = _choose_jwst_product(
-        _table_rows(cast(Iterable[Any], products)),
+        table_rows(cast(Iterable[Any], products)),
     )
     # astroquery's ESA JWST client writes the requested filename in the
     # process working directory; copy it immediately into our transaction.
@@ -2244,11 +1969,11 @@ def _download_jwst_mast(observation_id: str, destination: Path) -> str:
     products = cast(Any, Observations).get_product_list(observation_id)
     if products is None:
         raise RuntimeError("MAST returned no JWST product table")
-    rows = _table_rows(cast(Iterable[Any], products))
+    rows = table_rows(cast(Iterable[Any], products))
     product_name = _choose_jwst_product(rows)
     selected = [
         row for row in products
-        if _text(_row_value(row, "productFilename", "product_filename")) == product_name
+        if text_of(row_value(row, "productFilename", "product_filename")) == product_name
     ]
     downloaded = Observations.download_products(
         selected or products[:1], download_dir=str(destination.parent), mrp_only=False,
@@ -2289,12 +2014,12 @@ def _pair_vis_from_q1(
         if not ok or not _is_readable_fits(destination):
             tried.append(f"Q1 tile {q1_tile.tile}: {error or 'unreadable cutout'}")
             continue
-        data, header, wcs, hdu = _find_image(destination)
+        data, header, wcs, hdu = fits_images.find_image(destination)
         fraction = coverage_fraction(data)
         if fraction >= FULL_COVERAGE_FRACTION:
             product = _cached_mosaic_product(q1_tile.tile, "VIS") or {}
-            tile_row = {"tile_index": q1_tile.tile, "file_name": _text(product.get("file_name")),
-                        "file_path": _text(product.get("file_path"))}
+            tile_row = {"tile_index": q1_tile.tile, "file_name": text_of(product.get("file_name")),
+                        "file_path": text_of(product.get("file_path"))}
             return ((tile_row, euclid_product_path(tile_row), data, header, wcs, hdu),
                     {"method": "q1_polygon", "tile": q1_tile.tile,
                      "coverage": round(fraction, 4), "tried": tried})
@@ -2326,14 +2051,14 @@ def _pair_vis_from_archive(
         if not path or path in seen:
             continue
         seen.add(path)
-        candidate_index = _text(candidate.get("tile_index")) or tile_index
+        candidate_index = text_of(candidate.get("tile_index")) or tile_index
         if progress:
             progress(2, steps, f"downloading Euclid VIS product {number}/{len(candidates)}")
         try:
             _download_euclid_cutout(Euclid, file_path=path, tile_index=candidate_index,
                                     coordinate=coordinate, radius=radius,
                                     destination=destination)
-            data, header, wcs, hdu = _find_image(destination)
+            data, header, wcs, hdu = fits_images.find_image(destination)
         except (OSError, RuntimeError, ValueError) as exc:
             tried.append(f"tile {candidate_index}: {exc}")
             continue
@@ -2359,33 +2084,33 @@ def download_and_align_pair(
     if not product_rows:
         product_rows = [dict(row)]
     primary_row = product_rows[0]
-    archive = _text(primary_row.get("jwst_archive") or "esa").lower()
-    tile_index = _text(row.get("euclid_tile_index"))
-    observation_id = _text(primary_row.get("jwst_observation_id") or primary_row.get("jwst_obsid"))
+    archive = text_of(primary_row.get("jwst_archive") or "esa").lower()
+    tile_index = text_of(row.get("euclid_tile_index"))
+    observation_id = text_of(primary_row.get("jwst_observation_id") or primary_row.get("jwst_obsid"))
     ra, dec = field_coordinates(row)
     if not tile_index or not observation_id or ra is None or dec is None:
         raise ValueError("pair row needs Euclid tile, JWST observation id, and Euclid coordinates")
     if not 1.0 <= float(size_arcsec) <= 120.0:
         raise ValueError("size_arcsec must be between 1 and 120 arcsec")
 
-    identifier = _text(row.get("field_id")) or field_id(
+    identifier = text_of(row.get("field_id")) or field_id(
         archive, tile_index, observation_id, float(size_arcsec),
     )
-    final_dir = pair_root() / identifier
+    final_dir = pairs.pair_root() / identifier
     manifest_path = final_dir / "manifest.json"
     if manifest_path.exists():
         try:
             cached_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             cached_manifest = None
-        if isinstance(cached_manifest, dict) and _cached_pair_is_usable(final_dir, cached_manifest):
+        if isinstance(cached_manifest, dict) and pairs.pair_is_usable(final_dir, cached_manifest):
             return cached_manifest
         # A previous archive response can be formally valid FITS but contain
         # only zeros when the requested center missed the tile footprint.
         shutil.rmtree(final_dir, ignore_errors=True)
 
-    pair_root().mkdir(parents=True, exist_ok=True)
-    temporary_dir = Path(tempfile.mkdtemp(prefix=f".{identifier}.", dir=pair_root()))
+    pairs.pair_root().mkdir(parents=True, exist_ok=True)
+    temporary_dir = Path(tempfile.mkdtemp(prefix=f".{identifier}.", dir=pairs.pair_root()))
     try:
         temporary_dir.mkdir(parents=True, exist_ok=True)
         if progress:
@@ -2414,12 +2139,12 @@ def download_and_align_pair(
         primary_data = primary_header = primary_wcs = primary_product = None
         primary_hdu = "PRIMARY"
         for product_index, product_row in enumerate(product_rows, start=1):
-            product_archive = _text(product_row.get("jwst_archive") or "esa").lower()
-            product_observation = _text(
+            product_archive = text_of(product_row.get("jwst_archive") or "esa").lower()
+            product_observation = text_of(
                 product_row.get("jwst_observation_id") or product_row.get("jwst_obsid"),
             )
             band = jwst_filter_name(product_row) or f"JWST{product_index}"
-            band_key = _safe(band.lower())
+            band_key = safe_name(band.lower())
             if progress:
                 progress(
                     product_index + 2, len(product_rows) + 3,
@@ -2428,15 +2153,15 @@ def download_and_align_pair(
             try:
                 download_path = temporary_dir / f"jwst_download_{band_key}.fits"
                 product_name = _download_jwst(product_archive, product_observation, download_path)
-                jwst_data, jwst_header, jwst_wcs, jwst_hdu = _find_image(download_path)
+                jwst_data, jwst_header, jwst_wcs, jwst_hdu = fits_images.find_image(download_path)
                 band = jwst_header_filter(jwst_header, band)
-                band_key = _safe(band.lower())
+                band_key = safe_name(band.lower())
                 jwst_native, jwst_native_wcs = _native_sky_cutout(
                     jwst_data, jwst_wcs, coordinate, float(size_arcsec),
                 )
-                if not _has_signal(jwst_native):
+                if not fits_images.has_signal(jwst_native):
                     raise RuntimeError("native-grid cutout has no non-zero pixels at this location")
-                jwst_native_header = _primary_image_header(
+                jwst_native_header = fits_images.primary_image_header(
                     jwst_header, jwst_native_wcs, product_name,
                     "JWST native-grid cutout; no resampling onto the Euclid grid",
                 )
@@ -2446,14 +2171,14 @@ def download_and_align_pair(
                 fits.PrimaryHDU(data=jwst_native, header=jwst_native_header).writeto(
                     output_path, overwrite=True, output_verify="silentfix",
                 )
-                metadata = _pixel_metadata(jwst_native, jwst_native_wcs, jwst_native_header)
+                metadata = fits_images.pixel_metadata(jwst_native, jwst_native_wcs, jwst_native_header)
                 jwst_bands.append({
                     "key": f"jwst{len(jwst_bands)}",
                     "filter": band,
                     "archive": product_archive,
                     "observation_id": product_observation,
                     "product": product_name,
-                    "instrument": _text(product_row.get("jwst_instrument")) or "JWST imaging",
+                    "instrument": text_of(product_row.get("jwst_instrument")) or "JWST imaging",
                     "file": relative_path,
                     "metadata": metadata,
                     "native_is_field_cutout": True,
@@ -2479,19 +2204,19 @@ def download_and_align_pair(
         manifest = {
             "version": 3,
             "field_id": identifier,
-            "euclid_vis_tile_index": _text(tile.get("tile_index")) or tile_index,
+            "euclid_vis_tile_index": text_of(tile.get("tile_index")) or tile_index,
             "euclid_selection": selection,
             "jwst_archive": archive,
             "jwst_observation_id": observation_id,
             "jwst_product": primary_product,
-            "jwst_instrument": _text(primary_row.get("jwst_instrument")) or "JWST imaging",
+            "jwst_instrument": text_of(primary_row.get("jwst_instrument")) or "JWST imaging",
             "jwst_filters": ", ".join(entry["filter"] for entry in jwst_bands),
             "jwst_bands": jwst_bands,
             "jwst_download_errors": jwst_errors,
             "euclid_tile_index": tile_index,
-            "euclid_file_name": _text(tile.get("file_name") or row.get("euclid_file_name")),
-            "euclid_product": _text(tile.get("file_name") or row.get("euclid_file_name")),
-            "target_name": _text(row.get("jwst_target_name")),
+            "euclid_file_name": text_of(tile.get("file_name") or row.get("euclid_file_name")),
+            "euclid_product": text_of(tile.get("file_name") or row.get("euclid_file_name")),
+            "target_name": text_of(row.get("jwst_target_name")),
             "ra_deg": ra,
             "dec_deg": dec,
             "size_arcsec": float(size_arcsec),
@@ -2499,13 +2224,13 @@ def download_and_align_pair(
             "jwst_native_is_field_cutout": True,
             "euclid_hdu": euclid_hdu,
             "jwst_hdu": primary_hdu,
-            "euclid_metadata": _pixel_metadata(euclid_data, euclid_wcs, euclid_header),
-            "jwst_metadata": _pixel_metadata(primary_data, primary_wcs, primary_header),
+            "euclid_metadata": fits_images.pixel_metadata(euclid_data, euclid_wcs, euclid_header),
+            "jwst_metadata": fits_images.pixel_metadata(primary_data, primary_wcs, primary_header),
             "alignment": {
                 "method": "native WCS cutout",
                 "target_grid": "each instrument native pixel grid",
-                "source_units": _text(primary_header.get("BUNIT")) or "archive header not specified",
-                "target_units": _text(euclid_header.get("BUNIT")) or "archive header not specified",
+                "source_units": text_of(primary_header.get("BUNIT")) or "archive header not specified",
+                "target_units": text_of(euclid_header.get("BUNIT")) or "archive header not specified",
             },
             "display": {"euclid": euclid_display, "jwst": jwst_display},
             "files": {
@@ -2514,10 +2239,10 @@ def download_and_align_pair(
                 "euclid_png": "euclid_vis.png",
                 "jwst_png": "jwst_native.png",
             },
-            "source_row": _jsonable(dict(primary_row)),
-            "source_products": _jsonable(product_rows),
+            "source_row": jsonable(dict(primary_row)),
+            "source_products": jsonable(product_rows),
         }
-        _write_json(temporary_dir / "manifest.json", manifest)
+        write_json(temporary_dir / "manifest.json", manifest)
         final_dir.parent.mkdir(parents=True, exist_ok=True)
         os.replace(temporary_dir, final_dir)
         return manifest
@@ -2559,8 +2284,8 @@ def download_remaining_locations(
         progress(0, total, "preparing remaining sky locations")
 
     for number, row in enumerate(candidates, start=1):
-        identifier = _text(row.get("field_id"))
-        target = _text(row.get("jwst_target_name")) or identifier
+        identifier = text_of(row.get("field_id"))
+        target = text_of(row.get("jwst_target_name")) or identifier
         if progress:
             progress(number - 1, total, f"location {number}/{total}: {target}")
         print(f"Downloading location {number}/{total}: {target}")
@@ -2587,12 +2312,12 @@ def download_remaining_locations(
 
 
 def _saved_pair_manifest(identifier: str) -> tuple[Path, dict[str, Any]]:
-    pair_dir = pair_root() / _safe(identifier)
+    pair_dir = pairs.pair_root() / safe_name(identifier)
     try:
         manifest = json.loads((pair_dir / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise RuntimeError("saved JWST × Euclid field not found") from exc
-    if not isinstance(manifest, dict) or not _cached_pair_is_usable(pair_dir, manifest):
+    if not isinstance(manifest, dict) or not pairs.pair_is_usable(pair_dir, manifest):
         raise RuntimeError("saved JWST × Euclid field is incomplete or invalid")
     return pair_dir, manifest
 
@@ -2612,9 +2337,9 @@ def pair_lr_input(
     """
     pair_dir, manifest = _saved_pair_manifest(identifier)
     manifest_file = pair_dir / "manifest.json"
-    ra = _number(manifest.get("ra_deg"))
-    dec = _number(manifest.get("dec_deg"))
-    size_arcsec = _number(manifest.get("size_arcsec"))
+    ra = number_of(manifest.get("ra_deg"))
+    dec = number_of(manifest.get("dec_deg"))
+    size_arcsec = number_of(manifest.get("size_arcsec"))
     if ra is None or dec is None or size_arcsec is None:
         raise RuntimeError("saved field has no usable sky coordinate or angular size")
     inference_dir = pair_dir / "starfull_inference"
@@ -2653,7 +2378,7 @@ def pair_lr_input(
                 raise RuntimeError(f"{band_name} input unavailable: {error}")
         elif progress:
             progress(index + 1, 5, f"reusing Euclid {band_name} input")
-        data, header, wcs, _ = _find_image(raw_path)
+        data, header, wcs, _ = fits_images.find_image(raw_path)
         if band_name == "VIS":
             registered, registered_wcs = _native_sky_cutout(
                 data, wcs, coordinate, size_arcsec,
@@ -2673,7 +2398,7 @@ def pair_lr_input(
             raise RuntimeError(
                 f"{band_name} registered input has shape {registered.shape}; expected {(side, side)}"
             )
-        if not _has_signal(registered):
+        if not fits_images.has_signal(registered):
             raise RuntimeError(f"{band_name} input has no usable pixels at the selected field")
         if not np.all(np.isfinite(registered)):
             raise RuntimeError(
@@ -2685,7 +2410,7 @@ def pair_lr_input(
             header_magzero(header, source=f"{band_name} tile"), band,
         ))
         if band_name == "VIS":
-            vis_header = _primary_image_header(
+            vis_header = fits_images.primary_image_header(
                 header, registered_wcs, raw_path.name, "Euclid STARFULL VIS reference input cutout",
             )
     if vis_header is None:
@@ -2709,7 +2434,7 @@ def pair_lr_input(
         "euclid_tile_index": q1_tile.tile if q1_tile is not None else None,
         "shape": [int(value) for value in lr_cube.shape],
     }
-    _write_json(manifest_file, manifest)
+    write_json(manifest_file, manifest)
     return lr_cube, vis_header, manifest
 
 
@@ -2728,11 +2453,10 @@ def run_starfull_pair_inference(
     if not model.available:
         raise RuntimeError(f"model {model.spec} is unavailable: {model.reason}")
     lr_cube, vis_header, manifest = pair_lr_input(identifier, progress=progress)
-    pair_dir = pair_root() / _safe(identifier)
+    pair_dir = pairs.pair_root() / safe_name(identifier)
     if progress:
         progress(5, 8, f"running {model.label}")
-    runner = runner if runner is not None else prediction.CheckpointRunner(
-        labels=model.reads)
+    runner = runner if runner is not None else prediction.CheckpointRunner()
     starfull = prediction.predict(model, TileMembers(runner, lr_cube))
     lr_relative = str(manifest["lr_input"]["file"]) if "lr_input" in manifest else (
         "starfull_inference/euclid_lr_vis_y_j_h.fits")
@@ -2761,31 +2485,10 @@ def run_starfull_pair_inference(
         manifest["inference"] = record
     else:
         manifest.setdefault("model_inference", {})[model.spec] = record
-    _write_json(pair_dir / "manifest.json", manifest)
+    write_json(pair_dir / "manifest.json", manifest)
     if progress:
         progress(8, 8, "STARFULL inference complete")
     return manifest
-
-
-def saved_pairs(*, source: str | None = None) -> list[dict[str, Any]]:
-    """List verified paired fields, including imports outside the discovery CSV."""
-    results: list[dict[str, Any]] = []
-    root = pair_root()
-    if not root.is_dir():
-        return results
-    for directory in sorted(root.iterdir(), key=lambda path: path.name):
-        if not directory.is_dir():
-            continue
-        try:
-            manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        if not isinstance(manifest, dict) or not _cached_pair_is_usable(directory, manifest):
-            continue
-        if source is not None and _text(manifest.get("source")) != source:
-            continue
-        results.append(enrich_manifest_metadata(directory, manifest))
-    return results
 
 
 # ---------------------------------------------------------------------------
@@ -2809,7 +2512,7 @@ def parse_s_region(value: Any) -> list[list[list[float]]]:
     possibly several ``POLYGON`` clauses / ``UNION``); ``[]`` when none."""
     clauses: list[list[float]] = []
     current: list[float] | None = None
-    for token in _S_REGION_TOKEN.findall(_text(value)):
+    for token in _S_REGION_TOKEN.findall(text_of(value)):
         if token.isalpha():
             if token.upper() == "POLYGON":
                 if current is not None:
@@ -2866,8 +2569,8 @@ def _read_overlap_csv(path: Path) -> dict[tuple[str, str, str], dict[str, Any]]:
         return rows
     with contextlib.suppress(OSError, csv.Error), path.open(newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
-            key = (_text(row.get("jwst_archive")), _text(row.get("euclid_tile_index")),
-                   _text(row.get("jwst_observation_id")))
+            key = (text_of(row.get("jwst_archive")), text_of(row.get("euclid_tile_index")),
+                   text_of(row.get("jwst_observation_id")))
             if all(key):
                 rows[key] = dict(row)
     return rows
@@ -2918,8 +2621,8 @@ def discover_jwst_overlap(
                     public_only and not jwst_overlap.is_public(jwst)):
                 continue
             candidates += 1
-            obs_id = _text(_row_value(jwst, "obs_id", "observationid", "observation_id"))
-            polygons = parse_s_region(_row_value(jwst, "s_region", "stc_s"))
+            obs_id = text_of(row_value(jwst, "obs_id", "observationid", "observation_id"))
+            polygons = parse_s_region(row_value(jwst, "s_region", "stc_s"))
             if polygons:
                 matches = [tile for tile in group_tiles
                            if any(q1_mer_tiles.polygons_intersect(poly, tile.polygon)
@@ -2943,13 +2646,13 @@ def discover_jwst_overlap(
             if obs_id:
                 known[obs_id] = {
                     "obs_id": obs_id,
-                    "instrument": _text(_row_value(jwst, "instrument_name", "instrument")),
-                    "filters": _text(_row_value(jwst, "filters", "filter")),
-                    "target": _text(_row_value(jwst, "target_name", "targetname")),
-                    "proposal_id": _text(_row_value(jwst, "proposal_id")),
-                    "exptime_s": _number(_row_value(jwst, "t_exptime", "exposure_time")),
-                    "ra": _number(_row_value(jwst, "s_ra", "ra")),
-                    "dec": _number(_row_value(jwst, "s_dec", "dec")),
+                    "instrument": text_of(row_value(jwst, "instrument_name", "instrument")),
+                    "filters": text_of(row_value(jwst, "filters", "filter")),
+                    "target": text_of(row_value(jwst, "target_name", "targetname")),
+                    "proposal_id": text_of(row_value(jwst, "proposal_id")),
+                    "exptime_s": number_of(row_value(jwst, "t_exptime", "exposure_time")),
+                    "ra": number_of(row_value(jwst, "s_ra", "ra")),
+                    "dec": number_of(row_value(jwst, "s_dec", "dec")),
                     "polygons": polygons,
                     "status": status,
                     "euclid_tiles": sorted({tile.tile for tile in matches}),
@@ -2960,8 +2663,8 @@ def discover_jwst_overlap(
     merged = _read_overlap_csv(cache_dir / "overlap.csv")
     merged.update(found)
     rows = sorted(merged.values(), key=lambda row: (
-        _text(row.get("jwst_archive")), _text(row.get("euclid_tile_index")),
-        _text(row.get("jwst_observation_id"))))
+        text_of(row.get("jwst_archive")), text_of(row.get("euclid_tile_index")),
+        text_of(row.get("jwst_observation_id"))))
     jwst_overlap.write_csv(cache_dir / "overlap.csv", rows)
     now = datetime.now(UTC).isoformat()
     scope_names = sorted({str(tile.region) for tile in tiles if tile.region})
@@ -2977,12 +2680,12 @@ def discover_jwst_overlap(
         "euclid_footprints": "euclid_polish/sky/observation/q1_mer_tiles.json",
         "exact_intersections_require_mast_s_region": True,
     }
-    _write_json(cache_dir / "overlap.json", {"manifest": manifest, "rows": rows})
+    write_json(cache_dir / "overlap.json", {"manifest": manifest, "rows": rows})
     footprints["updated_utc"] = now
     footprints["fields"] = sorted(set(footprints.get("fields") or []) | set(scope_names))
     if region is not None:
         footprints.setdefault("regions", []).append(list(region))
-    _write_json(footprints_path(), footprints)
+    write_json(footprints_path(), footprints)
     return {**manifest, "footprint_count": len(known)}
 
 
@@ -3024,11 +2727,7 @@ __all__ = [
     "fetch_q1_cutout",
     "footprints_in_cone",
     "footprints_path",
-    "grid_footprint",
-    "header_footprint",
     "load_footprints",
-    "nexus_tile_id",
-    "nexus_tile_polygons",
     "pair_lr_input",
     "parse_s_region",
     "write_sr_fits",
@@ -3043,17 +2742,14 @@ __all__ = [
     "location_id",
     "overlap_rows",
     "overlap_root",
-    "pair_root",
     "run_starfull_pair_inference",
     "run_starfull_nexus_field_inference",
     "download_nexus_pair",
     "download_nexus_field",
     "nexus_field_id",
     "nexus_edr_mosaic_path",
-    "nexus_field_root",
     "nexus_fields",
     "nexus_matched_filters",
     "nexus_pair_id",
     "nexus_product_options",
-    "saved_pairs",
 ]

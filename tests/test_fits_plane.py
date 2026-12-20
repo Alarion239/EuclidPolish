@@ -91,7 +91,7 @@ def test_slices_equal_the_whole_array_in_any_order(tmp_path, gz):
 def test_cutout2d_on_the_plane_is_identical_to_the_in_memory_cutout(tmp_path, gz, pixel):
     data = _plane()
     path = _write(tmp_path, data, gz=gz)
-    # The whole-array path (``jwst_euclid._find_image``) took its WCS from the
+    # The whole-array path (``fits_images.find_image``) took its WCS from the
     # written header, whose CDELT is rounded to the header's precision.
     wcs = WCS(fits.getheader(path, 0)).celestial
     position = wcs.pixel_to_world(*pixel)

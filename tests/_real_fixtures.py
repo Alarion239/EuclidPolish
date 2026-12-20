@@ -14,7 +14,7 @@ from astropy.wcs import WCS
 
 from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import listing, poster
+from euclid_polish.eval.real_tiles import listing, nexus, pairs, poster
 from euclid_polish.eval.stored_models import checkpoints, locations, model_specs
 from euclid_polish.io import disk
 from euclid_polish.web.helpers import jwst_euclid, sky_atlas
@@ -59,7 +59,7 @@ def make_nexus_field(n_tiles: int = 2, side: int = 40, *,
     """A NEXUS field manifest with ``n_tiles`` four-band LR tiles + JWST, laid
     along RA (or at ``offsets`` in tile widths)."""
     identifier = jwst_euclid.nexus_field_id("F200W")
-    root = jwst_euclid.nexus_field_root() / identifier
+    root = nexus.nexus_field_root() / identifier
     (root / "tiles").mkdir(parents=True, exist_ok=True)
     tiles = []
     offsets = offsets or [(index, 0) for index in range(n_tiles)]
@@ -95,7 +95,7 @@ def make_pair(side: int = 30, *, identifier: str = "mast-102158584-jw01-30as") -
     """A saved JWST × Euclid pair with its four-band LR input already built
     (``starfull_inference/euclid_lr_vis_y_j_h.fits``), so inference never
     downloads."""
-    root = jwst_euclid.pair_root() / identifier
+    root = pairs.pair_root() / identifier
     (root / "starfull_inference").mkdir(parents=True, exist_ok=True)
     ra, dec = NEXUS_RA + 0.01, NEXUS_DEC
     header = wcs_header(ra, dec, 0.1, (side, side), bunit="electron")
@@ -197,7 +197,7 @@ def point_store(tmp_path: Path, monkeypatch) -> dict:
     monkeypatch.setattr(disk, "free_bytes", lambda _path: 10 ** 15)
     listing.invalidate()
     sky_atlas.invalidate()
-    jwst_euclid._NEXUS_POLYGONS.clear()
+    nexus.TILE_POLYGONS.clear()
     return {"data": data, "poster": tmp_path / "poster"}
 
 
@@ -241,7 +241,7 @@ def stub_models(tmp_path: Path, monkeypatch, *, universal: tuple[str, ...] = ())
     ensemble_registry.set_production(str(ensemble), PRODUCTION.split("·")[0])
     monkeypatch.setattr(locations, "ensemble_dir", lambda: str(ensemble))
     monkeypatch.setattr(checkpoints, "active_member_labels", lambda: list(LABELS))
-    monkeypatch.setattr(checkpoints, "universal_labels", lambda: list(registered))
+    monkeypatch.setattr(checkpoints, "registered_universal_labels", lambda: list(registered))
     monkeypatch.setattr(checkpoints, "member_fingerprints",
                         lambda labels: {label: fingerprints.get(label) for label in labels})
     return {"fingerprints": fingerprints, "ensemble": ensemble, "universal": registered}

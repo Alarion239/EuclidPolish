@@ -14,7 +14,8 @@ from astropy.io import fits
 
 from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import fits_images, headers, legacy_outputs, tile_entry
+from euclid_polish.eval.real_tiles import headers, legacy_outputs, tile_entry
+from euclid_polish.io.archive_values import number_of, safe_name
 from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
 
 NEXUS_TILE_SIDE = 255
@@ -28,7 +29,7 @@ def nexus_field_root() -> Path:
 def nexus_tile_id(manifest: Mapping[str, Any], tile: Mapping[str, Any], position: int = 0) -> str:
     """Real-tile id of one NEXUS tile: ``<filter>-<source index:04d>``."""
     index = int(tile.get("source_index", tile.get("index", position)))
-    return f"{fits_images.safe_name(str(manifest.get('filter') or 'jwst')).lower()}-{index:04d}"
+    return f"{safe_name(str(manifest.get('filter') or 'jwst')).lower()}-{index:04d}"
 
 
 TILE_POLYGONS: dict[tuple[str, int], dict[int, list[list[float]]]] = {}
@@ -141,8 +142,8 @@ def entries() -> list[tile_entry.TileEntry]:
             entries.append(tile_entry.TileEntry(
                 source="nexus", id=identifier,
                 label=f"NEXUS {manifest.get('filter') or ''} tile {index:04d}".strip(),
-                ra=fits_images.number(tile.get("ra_deg")),
-                dec=fits_images.number(tile.get("dec_deg")),
+                ra=number_of(tile.get("ra_deg")),
+                dec=number_of(tile.get("dec_deg")),
                 shape=(NEXUS_TILE_SIDE, NEXUS_TILE_SIDE),
                 bands=tile_entry.BAND_NAMES if has_lr else ("VIS",),
                 has_jwst=has_jwst, polygon=polygons.get(position),

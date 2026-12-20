@@ -14,6 +14,7 @@ from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import fits_images, headers, legacy_outputs, tile_entry
 from euclid_polish.io import fits_values
+from euclid_polish.io.archive_values import number_of, text_of
 from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
 
 
@@ -87,7 +88,7 @@ def saved_pairs(*, source: str | None = None) -> list[dict[str, Any]]:
             continue
         if not isinstance(manifest, dict) or not pair_is_usable(directory, manifest):
             continue
-        if source is not None and fits_images.header_text(manifest.get("source")) != source:
+        if source is not None and text_of(manifest.get("source")) != source:
             continue
         results.append(enrich_manifest_metadata(directory, manifest))
     return results
@@ -114,8 +115,8 @@ def entries() -> list[tile_entry.TileEntry]:
         entries.append(tile_entry.TileEntry(
             source="pair", id=identifier,
             label=str(manifest.get("target_name") or identifier),
-            ra=fits_images.number(manifest.get("ra_deg")),
-            dec=fits_images.number(manifest.get("dec_deg")),
+            ra=number_of(manifest.get("ra_deg")),
+            dec=number_of(manifest.get("dec_deg")),
             shape=shape, bands=tile_entry.BAND_NAMES if has_lr else ("VIS",), has_jwst=True,
             polygon=headers.footprint(header, shape),
             extras={"lr_file": lr_input if has_lr else None, "vis_file": vis,

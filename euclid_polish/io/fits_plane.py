@@ -83,7 +83,7 @@ class FitsPlane(Section):
 
     ``shape`` is ``(ny, nx)``, ``header`` the image HDU's header (or the
     primary header when that one carries the WCS, like
-    ``jwst_euclid._find_image``), ``wcs`` its celestial WCS and ``hdu_name``
+    ``fits_images.find_image``), ``wcs`` its celestial WCS and ``hdu_name``
     the HDU's name. Use it as a context manager (or :meth:`close` it).
     """
 

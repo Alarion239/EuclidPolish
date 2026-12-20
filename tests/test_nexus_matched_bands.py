@@ -14,7 +14,7 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import listing
+from euclid_polish.eval.real_tiles import listing, nexus
 from euclid_polish.web.helpers import fits_plane, jwst_euclid, nexus_plates, viewer_data
 from tests import _real_fixtures as fx
 
@@ -49,7 +49,7 @@ def _write_mosaics(filters=MATCHED) -> WCS:
 def field(store):
     # tile 0 north of tile 1 (rows out of manifest order); tile 2 far outside the mosaics
     identifier = fx.make_nexus_field(offsets=[(0, 1), (0, 0), (0, 8)])
-    return identifier, jwst_euclid.nexus_field_root() / identifier
+    return identifier, nexus.nexus_field_root() / identifier
 
 
 def _manifest(directory):

@@ -8,23 +8,20 @@ from pathlib import Path
 
 from flask import jsonify, request, send_file
 
+from euclid_polish.eval.real_tiles import nexus, pairs
 from euclid_polish.eval.stored_models import model_list, model_specs
 from euclid_polish.web.helpers import (
     jwst_euclid,
 )
 from euclid_polish.web.helpers.jwst_euclid import (
-    _cached_pair_is_usable,
-    _read_nexus_field_manifest,
     _selected_positions,
     download_and_align_pair,
     download_remaining_locations,
-    enrich_manifest_metadata,
     find_location_group,
     location_groups,
     nexus_fields,
     nexus_pair_id,
     nexus_product_options,
-    pair_root,
     run_starfull_nexus_field_inference,
     run_starfull_pair_inference,
 )
@@ -36,22 +33,22 @@ _SAFE_ID = re.compile(r"^[A-Za-z0-9._-]{1,220}$")
 def _manifest(identifier: str) -> dict | None:
     if not _SAFE_ID.fullmatch(identifier):
         return None
-    path = pair_root() / identifier / "manifest.json"
+    path = pairs.pair_root() / identifier / "manifest.json"
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
     if not isinstance(payload, dict):
         return None
-    directory = pair_root() / identifier
-    if not _cached_pair_is_usable(directory, payload):
+    directory = pairs.pair_root() / identifier
+    if not pairs.pair_is_usable(directory, payload):
         return None
-    return enrich_manifest_metadata(directory, payload)
+    return pairs.enrich_manifest_metadata(directory, payload)
 
 
 def _asset_path(identifier: str, filename: str) -> Path | None:
     """Resolve a cached asset below exactly one paired-field directory."""
-    root = pair_root().resolve()
+    root = pairs.pair_root().resolve()
     field_dir = (root / identifier).resolve()
     path = (field_dir / filename).resolve()
     if field_dir.parent != root:
@@ -73,7 +70,7 @@ def _nexus_inference_request(identifier: str, form) -> tuple[list[str] | None, s
     raw_tiles = [item.strip() for item in (form.get("tiles") or "").split(",") if item.strip()]
     tiles = raw_tiles or None
     if tiles is not None:
-        _selected_positions(_read_nexus_field_manifest(identifier) or {}, tiles)
+        _selected_positions(nexus.read_field_manifest(identifier) or {}, tiles)
     specs = model_specs.parse_specs(form.get("spec") or model_specs.SPEC_PRODUCTION)
     if len(specs) != 1:
         raise ValueError("pass exactly one model spec (spec=production, member:<N>, "

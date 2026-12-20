@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 import re
 from pathlib import Path
 from typing import Any
@@ -13,38 +12,9 @@ from astropy.wcs import WCS
 from astropy.wcs.utils import proj_plane_pixel_scales
 
 from euclid_polish.io import fits_values
+from euclid_polish.io.archive_values import number_of, text_of
 
-_SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 IMAGE_SUFFIXES = (".fits", ".fits.gz", ".fit", ".fit.gz")
-
-
-def header_text(value: Any) -> str:
-    if value is None:
-        return ""
-    try:
-        if np.ma.is_masked(value):
-            return ""
-        value = value.item() if hasattr(value, "item") else value
-    except (TypeError, ValueError):
-        pass
-    text = str(value).strip()
-    return "" if text in {"", "--", "nan", "None", "null"} else text
-
-
-def number(value: Any) -> float | None:
-    text = header_text(value)
-    if not text:
-        return None
-    try:
-        number = float(text)
-    except ValueError:
-        return None
-    return number if math.isfinite(number) else None
-
-
-def safe_name(value: str, fallback: str = "unknown") -> str:
-    cleaned = _SAFE.sub("-", header_text(value)).strip("-._")
-    return cleaned or fallback
 
 
 def find_image(path: Path) -> tuple[np.ndarray, Any, Any, str]:
@@ -80,12 +50,12 @@ def pixel_metadata(data: np.ndarray, wcs: Any, header: Any) -> dict[str, Any]:
     return {
         "shape": [int(value) for value in data.shape],
         "pixel_scale_arcsec": scales,
-        "units": header_text(header.get("BUNIT")),
-        "instrument": header_text(header.get("INSTRUME") or header.get("INSTRUMENT")),
-        "detector": header_text(header.get("DETECTOR")),
-        "filter": header_text(header.get("FILTER")),
-        "pupil": header_text(header.get("PUPIL")),
-        "exposure_s": number(header.get("EXPTIME") or header.get("EFFEXPTM")),
+        "units": text_of(header.get("BUNIT")),
+        "instrument": text_of(header.get("INSTRUME") or header.get("INSTRUMENT")),
+        "detector": text_of(header.get("DETECTOR")),
+        "filter": text_of(header.get("FILTER")),
+        "pupil": text_of(header.get("PUPIL")),
+        "exposure_s": number_of(header.get("EXPTIME") or header.get("EFFEXPTM")),
     }
 
 

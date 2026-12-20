@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import cached_tiles, listing, tile_entry
+from euclid_polish.eval.real_tiles import cached_tiles, listing, nexus, tile_entry
 from euclid_polish.eval.stored_models import locations, model_list, output_store
 from euclid_polish.web.helpers import jwst_euclid, sky_atlas
 from tests import _real_fixtures as fx
@@ -58,7 +58,7 @@ def test_an_unchanged_listing_is_never_re_read(world, monkeypatch):
 def test_a_rewritten_manifest_is_seen_without_invalidate(world, monkeypatch):
     calls = _counting(monkeypatch, "nexus")
     assert len(listing.list_entries("nexus")) == 2
-    path = jwst_euclid.nexus_field_root() / world["nexus_field"] / "manifest.json"
+    path = nexus.nexus_field_root() / world["nexus_field"] / "manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
     manifest["tiles"] = manifest["tiles"][:1]
     path.write_text(json.dumps(manifest), encoding="utf-8")
@@ -111,7 +111,7 @@ def test_warm_layers_and_point_lookups_do_not_re_list(world, monkeypatch):
 def test_source_stamp_changes_with_nested_files(world):
     before = listing.source_stamp("nexus")
     assert listing.source_stamp("nexus") == before
-    tiles = jwst_euclid.nexus_field_root() / world["nexus_field"] / "tiles"
+    tiles = nexus.nexus_field_root() / world["nexus_field"] / "tiles"
     (tiles / "starfull_combiner_0000.fits").write_bytes(b"x")
     assert listing.source_stamp("nexus") != before
 

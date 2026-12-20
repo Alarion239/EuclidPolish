@@ -16,7 +16,7 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import cached_tiles, listing
+from euclid_polish.eval.real_tiles import cached_tiles, listing, nexus
 from euclid_polish.eval.stored_models import model_list, model_specs, prediction
 from euclid_polish.io import disk
 from euclid_polish.web import app as web_app
@@ -324,7 +324,7 @@ def test_legacy_sr_wcs_comes_from_the_lr_grid_not_the_old_file(client, world):
     """Pre-fix NEXUS SR files carry CRPIX = 2c − 1; the served WCS is always
     the LR WCS ×2 (CRPIX = 2c − 0.5)."""
     field = jwst_euclid.nexus_field_id("F200W")
-    directory = jwst_euclid.nexus_field_root() / field
+    directory = nexus.nexus_field_root() / field
     manifest = json.loads((directory / "manifest.json").read_text())
     tile = manifest["tiles"][1]
     lr_header = fits.getheader(directory / tile["lr_file"])

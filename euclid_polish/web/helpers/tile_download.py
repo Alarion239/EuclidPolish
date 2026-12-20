@@ -19,6 +19,7 @@ from astropy.wcs import WCS
 
 from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import cached_tiles, fits_images, headers, listing, tile_entry
+from euclid_polish.io import archive_values
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
 from euclid_polish.sky.observation.q1_fields import q1_field_for
@@ -128,7 +129,7 @@ def cache_tile(ra: float, dec: float, *,
         manifest["label"] = str(label)
     if group:
         manifest["group"] = str(group)
-    jwst_euclid._write_json(directory / "manifest.json", manifest)
+    archive_values.write_json(directory / "manifest.json", manifest)
     listing.invalidate("tile")
     tick(total, total, f"cached real tile {identifier}")
     return manifest
