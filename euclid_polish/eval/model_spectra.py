@@ -33,6 +33,8 @@ from functools import lru_cache
 
 import numpy as np
 
+from euclid_polish.image.taper import round_hann
+
 SCHEMA = 1
 BORDER = 32
 RADIAL_WINDOW = 128
@@ -48,12 +50,6 @@ LONG_PERIOD_BANDS = ((21, 42),)
 ANGLE_BINS = 36
 #: Periods (px) the direction map marks: the penalty's 3-21 px annulus.
 MAP_PERIOD_LINES_PX = (21, 3)
-
-
-def _round_hann(window: int) -> np.ndarray:
-    yy, xx = np.mgrid[0:window, 0:window]
-    rr = np.hypot(yy - (window - 1) / 2.0, xx - (window - 1) / 2.0)
-    return np.where(rr < window / 2.0, 0.5 * (1.0 + np.cos(np.pi * rr / (window / 2.0))), 0.0)
 
 
 @lru_cache(maxsize=4)
@@ -76,7 +72,7 @@ def _geometry(window: int) -> dict:
     interp = np.zeros((window * window, rings.size))
     interp[np.arange(window * window), j] = 1.0 - t
     interp[np.arange(window * window), j + 1] = t
-    taper = _round_hann(window)
+    taper = round_hann(window)
     return {"kx": kx.ravel(), "ky": ky.ravel(), "radius": radius, "ring": ring, "rings": rings,
             "bins": bins, "member": member, "interp": interp, "valid": valid, "taper": taper,
             "taper_sum": float(taper.sum()), "taper_sq_sum": float((taper ** 2).sum())}

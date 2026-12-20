@@ -5,22 +5,15 @@ from __future__ import annotations
 import numpy as np
 
 from euclid_polish.config import Config
-from euclid_polish.photometry import ab_mag_to_electrons
+from euclid_polish.photometry import MAGNITUDE_COLUMNS, ab_mag_to_electrons
 from euclid_polish.sky.generation.stellar_sed import EmpiricalStellarPrior, sample_stellar_sed
 from euclid_polish.sky.observation.off_field_stars import OffFieldPrior, draw_infield_bright_magnitudes
-
-_STAR_MAG_KEYS = {
-    "VIS": "mag_vis",
-    "Y_E": "mag_y_e",
-    "J_E": "mag_j_e",
-    "H_E": "mag_h_e",
-}
 
 
 def star_band_magnitudes_from_record(star: dict) -> dict[str, float]:
     """Read the current persisted four-band stellar magnitudes."""
     return {
-        band_name: float(star[_STAR_MAG_KEYS[band_name]])
+        band_name: float(star[MAGNITUDE_COLUMNS[band_name]])
         for band_name in Config.LR_INPUT_BAND_NAMES
     }
 
@@ -59,7 +52,7 @@ def draw_star_record(rng: np.random.Generator, position: tuple[float, float],
     magnitudes = sample_stellar_sed(rng, mag_vis, stellar_prior).magnitudes
     return {
         "type": "star", "x_pix": float(position[0]), "y_pix": float(position[1]),
-        **{_STAR_MAG_KEYS[name]: value for name, value in magnitudes.items()},
+        **{MAGNITUDE_COLUMNS[name]: value for name, value in magnitudes.items()},
     }
 
 

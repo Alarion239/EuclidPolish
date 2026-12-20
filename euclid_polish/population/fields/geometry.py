@@ -5,8 +5,9 @@ from __future__ import annotations
 import numpy as np
 
 from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 
-BANDS = ("VIS", "Y_E", "J_E", "H_E")
+BANDS = EUCLID.band_names
 TILE_SIZE = 256
 #: The analysis uses an odd number of pixels, so that the frequency grid of the transform is symmetric.
 ANALYSIS_SIZE = 255

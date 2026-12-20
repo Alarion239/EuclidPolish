@@ -18,6 +18,7 @@ import os
 from typing import Any
 
 from euclid_polish.io.tolerant import finite, truthy
+from euclid_polish.photometry import MAGNITUDE_COLUMNS
 
 SOURCE_COLS = ["field_index", "type", "render", "x_pix", "y_pix",
                "off_field",
@@ -128,7 +129,7 @@ _LENS_TEXTS = (
     "source_subhalo_id", "lens_color_policy", "lens_sfr_class", "source_sfr_class",
     "lens_color_pooling", "source_color_pooling",
 )
-_STAR_NUMBERS = ("mag_vis", "mag_y_e", "mag_j_e", "mag_h_e")
+_STAR_NUMBERS = tuple(MAGNITUDE_COLUMNS.values())
 _RECORDS = ("tng_render_trace", "lens_tng_trace", "source_tng_trace")
 
 

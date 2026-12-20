@@ -53,6 +53,9 @@ import numpy as np
 
 from euclid_polish.config import BandConfig, Config
 
+#: The column that holds the AB magnitude of each band in the star tables.
+MAGNITUDE_COLUMNS = {"VIS": "mag_vis", "Y_E": "mag_y_e", "J_E": "mag_j_e", "H_E": "mag_h_e"}
+
 # --------------------------------------------------------------------------- #
 # AB magnitude ↔ µJy (pure AB-system definition, band-independent)
 # --------------------------------------------------------------------------- #

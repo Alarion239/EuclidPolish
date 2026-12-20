@@ -8,7 +8,7 @@ grid, ring by ring in spatial frequency over 128-px round-Hann windows:
 
 * **coherence** ``r(k) = Re<S J*> / sqrt(<|S|²> <|J|²>)`` — 1 where the
   model's structure at that period is JWST's (up to a positive transfer: a
-  common blur, or two well-centred PSFs of different widths, leave it at 1;
+  common blur, or two well-centered PSFs of different widths, leave it at 1;
   a sub-pixel misregistration or invented structure lowers it);
 * **gain** ``g(k) = Re<S J*> / <|J|²>`` — how much of JWST's structure at
   that period the model reproduces (1 = all of it, < 1 smoothed away).
@@ -46,6 +46,7 @@ from scipy.ndimage import shift as nd_shift
 from skimage.registration import phase_cross_correlation
 
 from euclid_polish.config import Config
+from euclid_polish.image.taper import round_hann
 
 WINDOW = 128
 BORDER = 32
@@ -82,13 +83,7 @@ STAR_CUT_E = 3.0e4
 _FWHM_TO_SIGMA = 1.0 / (2.0 * np.sqrt(2.0 * np.log(2.0)))
 
 
-def _round_hann(window: int) -> np.ndarray:
-    yy, xx = np.mgrid[0:window, 0:window]
-    rr = np.hypot(yy - (window - 1) / 2.0, xx - (window - 1) / 2.0)
-    return np.where(rr < window / 2.0, 0.5 * (1.0 + np.cos(np.pi * rr / (window / 2.0))), 0.0)
-
-
-_TAPER = _round_hann(WINDOW)
+_TAPER = round_hann(WINDOW)
 _F = np.fft.fftfreq(WINDOW) * WINDOW
 _RING = np.rint(np.hypot(*np.meshgrid(_F, _F, indexing="ij"))).astype(int).ravel()
 _RINGS = np.arange(1, WINDOW // 2)

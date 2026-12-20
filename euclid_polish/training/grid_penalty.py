@@ -29,6 +29,7 @@ from __future__ import annotations
 import numpy as np
 import tensorflow as tf
 
+from euclid_polish.image.taper import round_hann
 from euclid_polish.training.augmentation import channel_count
 
 
@@ -83,10 +84,7 @@ class AxisExcess:
         self._off = off_r
         self._on_n = on_r.sum(axis=(1, 2))                              # (R,)
         self._ring_ratio = self._on_n / off_r.sum(axis=(1, 2))
-        yy, xx = np.mgrid[0:w, 0:w]
-        rr = np.hypot(yy - (w - 1) / 2.0, xx - (w - 1) / 2.0)
-        hann = 0.5 * (1.0 + np.cos(np.pi * rr / (w / 2.0)))
-        self._taper = np.where(rr < w / 2.0, hann, 0.0).astype(np.float32)
+        self._taper = round_hann(w).astype(np.float32)
         self._norm = float(w * w * (self._taper.astype(np.float64) ** 2).sum())
         self._fluctuation = _white_noise_fluctuation(on_r, off_r, self._taper)
 

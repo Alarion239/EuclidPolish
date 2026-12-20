@@ -7,6 +7,7 @@ from collections.abc import Iterable
 import numpy as np
 
 from euclid_polish.io.tolerant import finite
+from euclid_polish.photometry import MAGNITUDE_COLUMNS
 from euclid_polish.population.calibration.star_sample import (
     AB_ZEROPOINT_UJY_MAG,
     POINT_LIKE_MIN,
@@ -17,8 +18,6 @@ from euclid_polish.population.calibration.star_sample import (
 #: Magnitudes of some stars per band, one array element per star.
 Magnitudes = dict[str, np.ndarray]
 
-#: Band name and its magnitude column in the catalogs.
-MAGNITUDE_COLUMNS = {"VIS": "mag_vis", "Y_E": "mag_y_e", "J_E": "mag_j_e", "H_E": "mag_h_e"}
 #: Fewer donors than this leave the model colors intrinsic.
 MIN_NOISE_DONORS = 5
 #: The color panels compare over this VIS quantile range of the donors.

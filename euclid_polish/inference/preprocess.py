@@ -5,10 +5,11 @@ from __future__ import annotations
 import numpy as np
 
 from euclid_polish.inference.spec import ModelSpec
+from euclid_polish.instrument import EUCLID
 from euclid_polish.sky.observation import nisp_artefacts
 
 #: The channels :func:`~euclid_polish.sky.observation.nisp_artefacts.mask_field` works on.
-MASK_BANDS = ("VIS", "Y_E", "J_E", "H_E")
+MASK_BANDS = EUCLID.band_names
 
 
 def check_artifact_mask(spec: ModelSpec) -> None:

@@ -11,10 +11,10 @@ from typing import Any
 import numpy as np
 
 from euclid_polish.io.tolerant import finite
+from euclid_polish.photometry import MAGNITUDE_COLUMNS
 from euclid_polish.population.calibration.star_counts_fit import GaiaCounts, fixed_width_edges
 from euclid_polish.population.calibration.star_noise import (
     COLOR_WINDOW_QUANTILES,
-    MAGNITUDE_COLUMNS,
     MIN_NOISE_DONORS,
     Magnitudes,
     is_point_star,

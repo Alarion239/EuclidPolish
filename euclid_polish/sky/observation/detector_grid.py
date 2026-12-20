@@ -8,8 +8,10 @@ from functools import lru_cache
 import numpy as np
 from numba import njit
 
+from euclid_polish.instrument import EUCLID
+
 #: Bands of a mask of invalid pixels. Bit ``k`` of such a mask is band ``k``.
-BAND_NAMES = ("VIS", "Y_E", "J_E", "H_E")
+BAND_NAMES = EUCLID.band_names
 #: Bands taken on the 0.30 arcsec detector grid.
 NISP_BAND_NAMES = ("Y_E", "J_E", "H_E")
 #: Bit of every band in a mask of invalid pixels.

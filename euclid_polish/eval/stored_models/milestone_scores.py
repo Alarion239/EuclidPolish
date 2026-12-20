@@ -7,6 +7,7 @@ from typing import Any
 
 from euclid_polish.config import Config
 from euclid_polish.eval.stored_models import model_specs, score_store, scoring
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io import fasrc_cache
 from euclid_polish.io.tolerant import read_json
@@ -47,7 +48,7 @@ def score_milestone(cap: scoring.ProgressBar, member: str, step: int) -> dict[st
 
 
 #: The bands of the JWST resolution reports, short → long wavelength.
-RESOLUTION_BANDS = ("VIS", "Y_E", "J_E", "H_E")
+RESOLUTION_BANDS = EUCLID.band_names
 
 
 def resolution_dir() -> Path:
