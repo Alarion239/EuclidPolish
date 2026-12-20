@@ -24,7 +24,9 @@ import numpy as np
 from euclid_polish.config import Config
 from euclid_polish.photometry import ab_mag_to_electrons, uJy_to_ab_mag
 from euclid_polish.sky.generation.cosmos_tng_prior import (
+    RANDOM_DONORS,
     CosmosTngDraw,
+    GalaxyPrior,
     JointGalaxyPopulationPrior,
 )
 
@@ -293,7 +295,7 @@ def build_phz_galaxy_population_payload(
         "generation": {
             "surface_density_arcmin2": float(np.sum(grid.density, dtype=np.float64)),
             "position_process": "homogeneous_poisson",
-            "morphology_assignment": "balanced_random_tng_atlas",
+            "morphology_assignment": RANDOM_DONORS,
         },
         "grid": {
             "shape": list(grid.density.shape),
@@ -308,10 +310,10 @@ def build_phz_galaxy_population_payload(
     }
 
 
-class PhzGalaxyPopulationPrior:
+class PhzGalaxyPopulationPrior(GalaxyPrior):
     """Sample the compact empirical PHZ/Kron/size grid."""
 
-    morphology_mode = "balanced_random_tng_atlas"
+    morphology_mode = RANDOM_DONORS
     population_label = "phz_empirical_kron_v1"
 
     def __init__(self, payload: dict[str, Any]):

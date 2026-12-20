@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -459,7 +460,55 @@ def load_brightness_transfer(path: str | Path) -> F814WToVisTransfer:
         raise ValueError(f"invalid fitted F814W→VIS transfer: {path}") from exc
 
 
-class CosmosTngPrior:
+#: :attr:`GalaxyPrior.morphology_mode` of a population whose galaxies may take any TNG donor of their size.
+RANDOM_DONORS = "balanced_random_tng_atlas"
+
+
+class GalaxyPrior(ABC):
+    """A population that a scene draws its galaxies from.
+
+    What a subclass does not set is not known for its population.
+
+    Attributes
+    ----------
+    population_label : str
+        Name in the records.
+    fingerprint : str
+        Identity of the fit, for the records.
+    morphology_mode : str
+        :data:`RANDOM_DONORS`, or empty if the mass and the star-formation rate of a draw pick its donor.
+    surface_density_arcmin2 : float or None
+        Galaxies per arcmin2 in the whole population.
+    maximum_aperture_fwhm_arcsec : float or None
+        Largest FWHM of the aperture that the population draws for its galaxies.
+    """
+
+    population_label: str = "cosmos2025_joint"
+    fingerprint: str = ""
+    morphology_mode: str = ""
+    surface_density_arcmin2: float | None = None
+    maximum_aperture_fwhm_arcsec: float | None = None
+
+    @property
+    def magnitude_law(self) -> ContinuousBrightBridgeFaintCappedMagnitudeLaw | None:
+        """Counts over VIS magnitude."""
+        return None
+
+    @property
+    def color_sfr_sampler(self) -> ConditionalColorSFRSampler | None:
+        """Draws colors. Without it, the galaxies keep those of their TNG donors."""
+        return None
+
+    @abstractmethod
+    def sample(self, rng: np.random.Generator) -> CosmosTngDraw:
+        """Draw one galaxy."""
+
+    def proxy_logmass(self, quantile: float, activity_class: str) -> float:
+        """Mass at a rank within an activity class on the scale of the population, NaN without masses."""
+        return float("nan")
+
+
+class CosmosTngPrior(GalaxyPrior):
     """Memory-resident COSMOS physical/brightness sampler."""
 
     def __init__(
@@ -583,7 +632,7 @@ class CosmosTngPrior:
         return float(np.quantile(values.astype(np.float64), float(quantile)))
 
 
-class JointGalaxyPopulationPrior:
+class JointGalaxyPopulationPrior(GalaxyPrior):
     """Euclid prior: radius, conditioned brightness, then empirical colours.
 
     Redshift is not drawn: the redshift dependence of galaxy colours enters
@@ -591,7 +640,7 @@ class JointGalaxyPopulationPrior:
     (the conditional colour+SFR forest resamples real Q1 rows).
     """
 
-    morphology_mode = "balanced_random_tng_atlas"
+    morphology_mode = RANDOM_DONORS
 
     def __init__(self, payload: dict):
         version = int(payload.get("version") or 0)
@@ -613,7 +662,7 @@ class JointGalaxyPopulationPrior:
             self.fitted_magnitude_law = StraightMagnitudeLaw.from_payload(
                 payload["fitted_magnitude_law"]
             )
-            self.magnitude_law = (
+            self._magnitude_law = (
                 ContinuousBrightBridgeFaintCappedMagnitudeLaw.from_payload(
                     payload["magnitude_law"]
                 )
@@ -626,7 +675,8 @@ class JointGalaxyPopulationPrior:
                     payload["aperture_fwhm_distribution"]
                 )
             )
-            self.color_sfr_sampler = ConditionalColorSFRSampler(
+            self.maximum_aperture_fwhm_arcsec = self.aperture_fwhm_distribution.maximum_arcsec
+            self._color_sfr_sampler = ConditionalColorSFRSampler(
                 payload["color_sfr_model"]
             )
             expected = float(
@@ -685,8 +735,13 @@ class JointGalaxyPopulationPrior:
             self.magnitude_law.integrated_density()
         )
 
-    def proxy_logmass(self, quantile: float, activity_class: str) -> float:
-        return float("nan")
+    @property
+    def magnitude_law(self) -> ContinuousBrightBridgeFaintCappedMagnitudeLaw:
+        return self._magnitude_law
+
+    @property
+    def color_sfr_sampler(self) -> ConditionalColorSFRSampler:
+        return self._color_sfr_sampler
 
     def __len__(self) -> int:
         return int(self._density.size)

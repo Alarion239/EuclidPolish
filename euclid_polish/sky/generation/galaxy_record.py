@@ -6,37 +6,25 @@ import math
 from typing import Any
 
 from euclid_polish.config import Config
-from euclid_polish.sky.generation.cosmos_tng_prior import (
-    CosmosTngDraw,
-    CosmosTngPrior,
-    JointGalaxyPopulationPrior,
-)
-from euclid_polish.sky.generation.phz_galaxy_prior import PhzGalaxyPopulationPrior
+from euclid_polish.sky.generation.cosmos_tng_prior import CosmosTngDraw, GalaxyPrior
 from euclid_polish.sky.generation.tng_donors import DonorPick
 from euclid_polish.tng.types import RenderedTNG
 
 _NAN = float("nan")
 
-#: The populations that a scene can draw its galaxies from.
-GalaxyPrior = CosmosTngPrior | JointGalaxyPopulationPrior | PhzGalaxyPopulationPrior
-
 
 def population_fields(prior: GalaxyPrior | None, galaxy_density_arcmin2: float) -> dict[str, float]:
     """Density and magnitude law of the galaxies. Fields that the prior does not have are NaN."""
-    law = getattr(prior, "magnitude_law", None)
+    density = None if prior is None else prior.surface_density_arcmin2
+    law = None if prior is None else prior.magnitude_law
     return {
         "galaxy_density_arcmin2": float(galaxy_density_arcmin2),
-        "galaxy_prior_density_arcmin2": float(
-            getattr(prior, "surface_density_arcmin2", galaxy_density_arcmin2)),
-        "galaxy_vis_magnitude_max": float(getattr(law, "mag_faint", _NAN)),
-        "galaxy_magnitude_break": float(getattr(law, "break_magnitude", _NAN)),
-        "galaxy_faint_density_cap_arcmin2_mag": float(getattr(law, "density_cap_arcmin2_mag", _NAN)),
+        "galaxy_prior_density_arcmin2": float(galaxy_density_arcmin2 if density is None else density),
+        "galaxy_vis_magnitude_max": _NAN if law is None else float(law.mag_faint),
+        "galaxy_magnitude_break": _NAN if law is None else float(law.break_magnitude),
+        "galaxy_faint_density_cap_arcmin2_mag": (
+            _NAN if law is None else float(law.density_cap_arcmin2_mag)),
     }
-
-
-def population_label(prior: GalaxyPrior) -> str:
-    """Name of the population in the records."""
-    return getattr(prior, "population_label", "cosmos2025_joint")
 
 
 def galaxy_record(draw: CosmosTngDraw, pick: DonorPick, rendered: RenderedTNG, *,
@@ -61,10 +49,10 @@ def galaxy_record(draw: CosmosTngDraw, pick: DonorPick, rendered: RenderedTNG, *
         **_morphology_fields(draw, pick),
         **_color_fields(draw, trace),
         **population_fields(prior, galaxy_density_arcmin2),
-        "population_prior": population_label(prior),
+        "population_prior": prior.population_label,
         "mag_hst_f814w": draw.mag_hst_f814w,
         "target_vis_mag": draw.target_vis_mag,
-        "magnitude_fit_fingerprint": str(getattr(prior, "fingerprint", "")),
+        "magnitude_fit_fingerprint": prior.fingerprint,
         **_floats(trace, "target_vis_2fwhm_mag", "target_vis_2fwhm_flux_e", "achieved_vis_2fwhm_mag",
                   "achieved_vis_2fwhm_flux_e", "mer_photometric_fwhm_arcsec", "aperture_radius_arcsec",
                   "aperture_diameter_arcsec", "aperture_psf_fwhm_arcsec"),

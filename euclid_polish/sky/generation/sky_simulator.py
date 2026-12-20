@@ -34,13 +34,9 @@ from euclid_polish.provenance.records import Stamp
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.sky.generation.compositing import composite_stamp
+from euclid_polish.sky.generation.cosmos_tng_prior import GalaxyPrior
 from euclid_polish.sky.generation.field_geometry import FieldGeometry
-from euclid_polish.sky.generation.galaxy_record import (
-    GalaxyPrior,
-    galaxy_record,
-    population_fields,
-    population_label,
-)
+from euclid_polish.sky.generation.galaxy_record import galaxy_record, population_fields
 from euclid_polish.sky.generation.mer_aperture import maximum_aperture_reach_pixels
 
 # Live training and analysis scripts import the inject functions and _deposit_star from this module.
@@ -175,8 +171,8 @@ class SkySimulator:
             if population_prior is not None:
                 self._galaxies = TNGGalaxies(population_prior, self._donors, self.tng_renderer, self._field)
             if self.tng_atlas:
-                self._lenses = TNGLenses(self.tng_atlas, self.tng_renderer, self.config,
-                                         getattr(population_prior, "color_sfr_sampler", None))
+                colors = None if population_prior is None else population_prior.color_sfr_sampler
+                self._lenses = TNGLenses(self.tng_atlas, self.tng_renderer, self.config, colors)
 
     def warm_up(self) -> None:
         """Compile the renderer's numba kernels; a generation parent calls
@@ -348,7 +344,7 @@ class SkySimulator:
     def _prefetch_next_donor(self, jobs: Sequence[_GalaxyJob], after: int) -> None:
         """Start to read the donor of the first galaxy after ``jobs[after]`` that will render one.
 
-        This is only a look-ahead: no draw depends on it, and no error of it may stop the field.
+        This is only a look-ahead: no draw depends on it. No error of it may stop the field.
         """
         try:
             for job in jobs[after + 1:]:
@@ -393,7 +389,7 @@ class SkySimulator:
             "field_area_arcmin2": float(self._field.area_arcmin2),
             **population_fields(prior, config.galaxy_density_arcmin2),
             "galaxy_thinning_max_density_arcmin2": None if master_density is None else float(master_density),
-            "population_prior": "none" if prior is None else population_label(prior),
+            "population_prior": "none" if prior is None else prior.population_label,
             "star_density_arcmin2": float(config.star_density_arcmin2),
             "star_population_fingerprint": (
                 str(config.star_prior_payload.get("fingerprint", ""))
@@ -414,7 +410,7 @@ class SkySimulator:
 
 def _require_density_within_population(prior: GalaxyPrior | None, config: SkySimulatorConfig) -> None:
     """Raise if the scene wants more galaxies than the magnitude law of the population has."""
-    limit = getattr(prior, "surface_density_arcmin2", None)
+    limit = None if prior is None else prior.surface_density_arcmin2
     if limit is None:
         return
     wanted = max(config.galaxy_density_arcmin2, config.galaxy_thinning_max_density_arcmin2 or 0.0)

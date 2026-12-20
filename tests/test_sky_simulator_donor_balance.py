@@ -16,6 +16,7 @@ from astropy.io import fits
 from euclid_polish.config import Config
 from euclid_polish.sky.generation.cosmos_tng_prior import (
     CosmosTngDraw,
+    GalaxyPrior,
     JointGalaxyPopulationPrior,
 )
 from euclid_polish.sky.generation.sky_simulator import (
@@ -76,7 +77,7 @@ def write_fake_atlas(root: Path) -> dict[str, str]:
     }
 
 
-class LegacyPrior:
+class LegacyPrior(GalaxyPrior):
     """A CosmosTngDraw prior driving the mass-sSFR transport donor pick."""
 
     def sample(self, rng):
@@ -111,7 +112,7 @@ def make_simulator(
 ) -> SkySimulator:
     """A simulator over the fake atlas; the joint (production) prior by default."""
     prior = joint_prior() if prior is None else prior
-    density = float(getattr(prior, "surface_density_arcmin2", 300.0))
+    density = prior.surface_density_arcmin2 or 300.0
     return SkySimulator(
         prior,
         SkySimulatorConfig(

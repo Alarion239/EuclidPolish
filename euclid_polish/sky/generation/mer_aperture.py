@@ -11,8 +11,7 @@ from euclid_polish.config import Config
 from euclid_polish.psf import PSF
 from euclid_polish.psf.psf_library import make_gaussian_psf
 from euclid_polish.psf.psf_set import PSFSet
-from euclid_polish.sky.generation.cosmos_tng_prior import JointGalaxyPopulationPrior
-from euclid_polish.sky.generation.galaxy_record import GalaxyPrior
+from euclid_polish.sky.generation.cosmos_tng_prior import GalaxyPrior
 
 _GAUSSIAN_SIGMA_SUPPORT = 5.0
 
@@ -41,11 +40,11 @@ def maximum_aperture_reach_pixels(
 ) -> int:
     """Pixels around a galaxy that its aperture and the PSF in it can need, at most.
 
-    The joint prior draws the FWHM, so its largest one counts. Other priors use the VIS kernels, or a
-    Gaussian of the nominal VIS width without them.
+    A population that draws the FWHM gives its largest one. Without it the VIS kernels count, or a Gaussian
+    of the nominal VIS width.
     """
-    if isinstance(prior, JointGalaxyPopulationPrior):
-        fwhm = prior.aperture_fwhm_distribution.maximum_arcsec
+    fwhm = None if prior is None else prior.maximum_aperture_fwhm_arcsec
+    if fwhm is not None:
         return int(math.ceil(fwhm / pixel_scale)) + _gaussian_half_support(fwhm, pixel_scale)
     psfs = ([make_gaussian_psf(Config.get_band("VIS").psf_fwhm_arcsec, pixel_scale)]
             if vis_psf_set is None else vis_psf_set.psfs)

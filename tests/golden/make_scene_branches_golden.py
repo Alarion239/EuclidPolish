@@ -21,8 +21,14 @@ import numpy as np
 from euclid_polish.config import Config
 from euclid_polish.psf.psf_library import make_gaussian_psf
 from euclid_polish.psf.psf_set import PSFSet
-from euclid_polish.sky.generation.cosmos_tng_prior import CosmosTngDraw, JointGalaxyPopulationPrior
+from euclid_polish.sky.generation.cosmos_tng_prior import (
+    RANDOM_DONORS,
+    CosmosTngDraw,
+    GalaxyPrior,
+    JointGalaxyPopulationPrior,
+)
 from euclid_polish.sky.generation.sky_simulator import SkySimulator, SkySimulatorConfig
+from euclid_polish.sky.generation.tng_donors import UnusableStampError
 from euclid_polish.sky.observation.bright_stars import load_off_field_prior
 from euclid_polish.tng import TNGAtlas, TNGPropertyCatalog
 from tests.golden.make_forward_golden import star_prior
@@ -33,7 +39,7 @@ from tests.test_euclid_galaxy_prior import active_payload
 SUITE = "scene_branches"
 
 
-class CatalogPrior:
+class CatalogPrior(GalaxyPrior):
     """Galaxies with the mass, star-formation rank and redshift of a catalog.
 
     Parameters
@@ -67,10 +73,9 @@ class CatalogPrior:
 class RandomDonorPrior(CatalogPrior):
     """The same draws, with donors picked whatever their mass."""
 
-    morphology_mode = "balanced_random_tng_atlas"
+    morphology_mode = RANDOM_DONORS
     surface_density_arcmin2 = 400.0
     population_label = "fixture_random_donors"
-    proxy_logmass = None  # type: ignore[assignment]  # this population has no mass scale
 
 
 @contextmanager
@@ -147,7 +152,7 @@ def rejected_stamps(seed: int, step: str, rejections: int, **counts: int) -> Gol
 
     def failing(*args: Any, **kwargs: Any) -> Any:
         if next(calls) < rejections:
-            raise ValueError("the stamp has no light")
+            raise UnusableStampError("the stamp has no light")
         return working(*args, **kwargs)
 
     with mock.patch.object(simulator.tng_renderer, step, failing):

@@ -30,6 +30,10 @@ class NoRenderableTNGDonorError(ValueError):
     """No donor is large enough for a drawn galaxy."""
 
 
+class UnusableStampError(ValueError):
+    """The light of a rendered donor cannot be scaled to the drawn flux or colors."""
+
+
 @dataclass(frozen=True)
 class DonorProperties:
     """Mass and star formation of every galaxy of an atlas, and its ranks among the others.

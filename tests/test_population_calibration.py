@@ -44,6 +44,7 @@ from euclid_polish.web.helpers.star_population import (
     fit_star_population,
 )
 from tests._star_fixtures import fixture_star_color_model
+from tests.test_sky_simulator import StaticPrior
 
 
 def _straight_law_payload(
@@ -214,7 +215,7 @@ def test_nested_thinning_keeps_nuisance_population_identical(monkeypatch):
     )
 
     def build(density: float) -> dict:
-        simulator = SkySimulator(object(), SkySimulatorConfig(
+        simulator = SkySimulator(StaticPrior(), SkySimulatorConfig(
             image_size=10, pixel_scale=6.0,
             galaxy_density_arcmin2=density,
             galaxy_thinning_max_density_arcmin2=8.0,

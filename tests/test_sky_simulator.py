@@ -14,7 +14,7 @@ from euclid_polish.config import Config
 from euclid_polish.image import Image
 from euclid_polish.provenance import ConfigSnapshot
 from euclid_polish.sky.generation.compositing import composite_stamp
-from euclid_polish.sky.generation.cosmos_tng_prior import CosmosTngDraw
+from euclid_polish.sky.generation.cosmos_tng_prior import CosmosTngDraw, GalaxyPrior
 from euclid_polish.sky.generation.sky_simulator import (
     SkySimulator,
     SkySimulatorConfig,
@@ -34,7 +34,7 @@ from euclid_polish.tng.renderer import (
 )
 
 
-class StaticPrior:
+class StaticPrior(GalaxyPrior):
     def sample(self, _rng):
         return CosmosTngDraw(
             catalog_id="cosmos-1",
