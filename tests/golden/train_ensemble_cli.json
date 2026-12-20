@@ -1,5 +1,4 @@
 {
- "description": "Train ensemble members: add new ones, continue existing, or fork.\n\nMembers live in ``<base-dir>/member_NN/`` and train on the same train/validate\nTFRecords, each with a distinct seed (recorded in its provenance).  A WebUI\nsubmission uses a SLURM array and this process trains exactly one selected\nmember; direct CLI use without ``--array-task`` may still train sequentially.\n\nModes:\n  --mode add       (default) create --count NEW members and train only them.\n  --mode continue  train --members m,… either for --extra-steps MORE steps\n                   each, or up to the absolute --target-steps checkpoint\n                   (warm cosine restart: the schedule recomputes over the\n                   new absolute total; warmup is already past).\n  --mode fork      create --count new members initialized from\n                   --fork-from's weights (--fork-track psnr|loss), step 0,\n                   fresh optimizer + LR schedule.\n\nNew-member names normally arrive via --member-names (allocated from the\nLOCAL registry at WebUI submit time so archived indices are never reused);\nwithout it the script takes the next free on-disk indices.\n\n    python -u scripts/train_ensemble.py --mode add --count 3 --steps 200000\n    python -u scripts/train_ensemble.py --mode continue --members member_03 --extra-steps 50000\n    python -u scripts/train_ensemble.py --mode continue --members member_03 --target-steps 200000\n    python -u scripts/train_ensemble.py --mode fork --fork-from member_02 --count 2\n",
  "flags": [
   {
    "flags": [
@@ -165,44 +164,6 @@
   },
   {
    "flags": [
-    "--loss"
-   ],
-   "name": "loss",
-   "action": "_StoreAction",
-   "type": null,
-   "default": "l1",
-   "choices": [
-    "l1",
-    "l2",
-    "l3",
-    "mse"
-   ],
-   "help": "Reconstruction loss on the asinh residuals: l1=MAE, l2=RMSE, l3=root mean cube, mse=mean squared error. Only MSE omits the outer p-th root. (berhu was tried and deprecated.)"
-  },
-  {
-   "flags": [
-    "--noise-aug"
-   ],
-   "name": "noise_aug",
-   "action": "_StoreAction",
-   "type": "float",
-   "default": 0.0,
-   "choices": null,
-   "help": "Extra Gaussian LR noise in READ-NOISE units (VIS 3.6 e⁻, NISP 6.1 e⁻ per unit), drawn fresh per crop on top of the baked-in realization. 0 = off. Decorrelates members; ~0.5–1.0 is a sane range."
-  },
-  {
-   "flags": [
-    "--bootstrap"
-   ],
-   "name": "bootstrap",
-   "action": "_StoreAction",
-   "type": "float",
-   "default": 0.0,
-   "choices": null,
-   "help": "Train each member on this fraction (0<f<1) of the training fields — a deterministic pseudo-random subset keyed by the member's seed, stable across epochs/resumes. 0/1 = off (all fields)."
-  },
-  {
-   "flags": [
     "--forward-onthefly"
    ],
    "name": "forward_onthefly",
@@ -291,17 +252,6 @@
   },
   {
    "flags": [
-    "--starless"
-   ],
-   "name": "starless",
-   "action": "_StoreAction",
-   "type": "int",
-   "default": 0,
-   "choices": null,
-   "help": "1/0 — DEFAULT 0 (starfull): the forward injects a fresh star realization each visit and keeps it in the target, so the model RECONSTRUCTS stars (scored on lr↔hr). 1 = starless: same injected stars in the LR but the target is the starless scene, so the model learns to ERASE them (scored on lr↔clean). Recorded in origin.json; drives the /ensemble eval mode. Forks always inherit their source member's regime."
-  },
-  {
-   "flags": [
     "--star-prior-json"
    ],
    "name": "star_prior_json",
@@ -332,94 +282,6 @@
    "default": null,
    "choices": null,
    "help": "Per-member asinh stretch knee in ELECTRONS — the linear/log crossover of asinh(x/knee) the network sees on both input and target. Default (unset) = the per-band config 100 e⁻ (what every existing member trained under). A different knee reweights the loss across brightness (a lower knee compresses bright cores harder, a higher one keeps them more linear) → a genuinely different estimator → ensemble diversity, with no TFRecord regen (it's an on-the-fly normalization). ADD members only; continue/fork inherit the existing/source member's knee."
-  },
-  {
-   "flags": [
-    "--asinh-knees"
-   ],
-   "name": "asinh_knees",
-   "action": "_StoreAction",
-   "type": null,
-   "default": "",
-   "choices": null,
-   "help": "Comma-separated asinh knees in ELECTRONS for a MULTI-KNEE member (e.g. 0.001,0.01,0.1,1,10,100,1000,10000): the LR input and the HR target are stretched at every knee and stacked on the channel axis (4 bands x K knees in and out), so the network sees and predicts every brightness scale. Excludes --asinh-knee. ADD members only; continue/fork read it from origin.json."
-  },
-  {
-   "flags": [
-    "--output-knee"
-   ],
-   "name": "output_knee",
-   "action": "_StoreAction",
-   "type": "float",
-   "default": null,
-   "choices": null,
-   "help": "With --asinh-knees: output ONE image, stretched at this knee (e⁻), scored at every knee against the multi-knee target, instead of one image per knee."
-  },
-  {
-   "flags": [
-    "--learn-output-knee"
-   ],
-   "name": "learn_output_knee",
-   "action": "_StoreTrueAction",
-   "type": null,
-   "default": false,
-   "choices": null,
-   "help": "With --asinh-knees: learn the output knee during training, one value per band, bounded to 0.01–10⁴ e⁻ and starting at --output-knee (default 0.1 e⁻); the member then outputs electrons. ADD members only; continue/fork read it from the checkpoint. Member-spec key: learn_output_knee (true/false)."
-  },
-  {
-   "flags": [
-    "--loss-floor"
-   ],
-   "name": "loss_floor",
-   "action": "_StoreAction",
-   "type": "float",
-   "default": null,
-   "choices": null,
-   "help": "Learned-knee member: floor inside the loss stretch, asinh((x + f)/k) on prediction and target, as a fraction of each band's per-pixel sky scatter (1 = the noise). Unbiased, unlike noise on the targets; below f the loss stops rewarding sub-noise detail. Member-spec key: loss_floor."
-  },
-  {
-   "flags": [
-    "--knee-tilt"
-   ],
-   "name": "knee_tilt",
-   "action": "_StoreAction",
-   "type": "float",
-   "default": 0.0,
-   "choices": null,
-   "help": "Balanced multi-knee member: tilt the loss across its scored knees, knee k weighing (k / k_ref)^tilt with k_ref their geometric mean (< 0: more weight on the small knees, faint light; > 0: on the large ones, bright cores). 0 = equal. Member-spec key: knee_tilt."
-  },
-  {
-   "flags": [
-    "--loss-knee-weights"
-   ],
-   "name": "loss_knee_weights",
-   "action": "_StoreAction",
-   "type": null,
-   "default": null,
-   "choices": null,
-   "help": "Balanced multi-knee member: comma-separated loss weight per scored knee, normalised to a mean of 1 (times the tilt's when both are set). E.g. 3,1,1,1,1,1 on knees 0.1…1e4 under a loss floor keeps the weight the three identical sub-noise knees 1e-3/1e-2/0.1 had. Member-spec key: loss_knee_weights (list)."
-  },
-  {
-   "flags": [
-    "--lupton-loss"
-   ],
-   "name": "lupton_loss",
-   "action": "_StoreTrueAction",
-   "type": null,
-   "default": false,
-   "choices": null,
-   "help": "Learned-knee member: train on one Lupton asinh magnitude per band, softened at its per-pixel sky scatter, instead of the knee grid (no loss_knees, loss_floor or knee_tilt with it). Member-spec key: lupton_loss."
-  },
-  {
-   "flags": [
-    "--brightness-consistency"
-   ],
-   "name": "brightness_consistency",
-   "action": "_StoreTrueAction",
-   "type": null,
-   "default": false,
-   "choices": null,
-   "help": "Learned-knee live member: the sky re-observed as Euclid would (PSF + 2x sum-rebin) must match the truth within Euclid's noise at blocks of 1/2/4/8 archive pixels; the excess beyond 1 sigma multiplies the stop-gradient loss (euclid_polish.training.brightness). Member-spec key: brightness_consistency."
   },
   {
    "flags": [
@@ -521,17 +383,6 @@
   },
   {
    "flags": [
-    "--isotropy-penalty"
-   ],
-   "name": "isotropy_penalty",
-   "action": "_StoreAction",
-   "type": "float",
-   "default": 0.0,
-   "choices": null,
-   "help": "Learned-knee live member: weight λ of the residual-isotropy penalty (euclid_polish.training.isotropy). On average over recent batches the error must not prefer a direction, which a pixel-axis grid does. 0 = off. Member-spec key: isotropy_penalty."
-  },
-  {
-   "flags": [
     "--isotropy-knee"
    ],
    "name": "isotropy_knee",
@@ -554,17 +405,6 @@
   },
   {
    "flags": [
-    "--isotropy-per-batch"
-   ],
-   "name": "isotropy_per_batch",
-   "action": "_StoreTrueAction",
-   "type": null,
-   "default": false,
-   "choices": null,
-   "help": "Judge each batch's error directions by that batch alone, not by the moving average over recent batches. Member-spec key: isotropy_per_batch."
-  },
-  {
-   "flags": [
     "--isotropy-tolerance"
    ],
    "name": "isotropy_tolerance",
@@ -573,17 +413,6 @@
    "default": null,
    "choices": null,
    "help": "How far above its ring's mean a direction's error power may sit before the isotropy penalty charges it (default 0.05). Member-spec key: isotropy_tolerance."
-  },
-  {
-   "flags": [
-    "--real-equivariance"
-   ],
-   "name": "real_equivariance",
-   "action": "_StoreAction",
-   "type": "float",
-   "default": 0.0,
-   "choices": null,
-   "help": "Learned-knee live member: weight λ of the real-sky dihedral equivariance penalty (euclid_polish.training.equivariance): the SR of a flipped/rotated real crop must be the flipped/rotated SR, in units of the member's loss. 0 = off. Member-spec key: real_equivariance."
   },
   {
    "flags": [
@@ -631,31 +460,6 @@
   },
   {
    "flags": [
-    "--loss-knees"
-   ],
-   "name": "loss_knees",
-   "action": "_StoreAction",
-   "type": null,
-   "default": null,
-   "choices": null,
-   "help": "Comma-separated knees (e⁻) a single-image multi-knee member is SCORED at — a subset of the knees it reads (default: all of them). E.g. 0.1,1,10,100,1000,10000 keeps the 1e-3/1e-2 inputs but drops them from the loss. Recorded in origin.json; continue keeps it. Member-spec key: loss_knees (list)."
-  },
-  {
-   "flags": [
-    "--knee-loss"
-   ],
-   "name": "knee_loss",
-   "action": "_StoreAction",
-   "type": null,
-   "default": "plain",
-   "choices": [
-    "plain",
-    "balanced"
-   ],
-   "help": "How a multi-knee member combines its channels' errors: 'plain' = the --loss over all channels at once (dominated by the lowest knees and VIS); 'balanced' = every channel (band x knee) weighted equally (geometric mean of the per-channel losses, i.e. the mean PSNR over bands and knees)."
-  },
-  {
-   "flags": [
     "--target-psf-fwhm-arcsec"
    ],
    "name": "target_psf_fwhm_arcsec",
@@ -697,17 +501,6 @@
    "default": false,
    "choices": null,
    "help": "Run the residual blocks' convolutions in bfloat16 while training (weights, residual stream, skip and output stay float32; inference stays float32). Member-spec key: bf16 (true/false)."
-  },
-  {
-   "flags": [
-    "--member-spec"
-   ],
-   "name": "member_spec",
-   "action": "_StoreAction",
-   "type": null,
-   "default": "",
-   "choices": null,
-   "help": "Per-member override JSON, applied positionally: '[{\"loss\":\"l2\",\"noise_aug\":1.0,\"bootstrap\":0.7,\"num_res_blocks\":16}, {}, …]'. Members beyond the list length use the run-wide flags. Keys: loss, noise_aug, bootstrap, num_res_blocks (add mode), seed, forward_onthefly, psf_subset, crops_per_field, psf_warp_prob, psf_warp_alpha_max, psf_warp_sigma, saturation_mask_prob, icnr."
   },
   {
    "flags": [
@@ -785,17 +578,6 @@
    "default": 2000,
    "choices": null,
    "help": null
-  },
-  {
-   "flags": [
-    "--plateau-lr-enabled"
-   ],
-   "name": "plateau_lr_enabled",
-   "action": "_StoreAction",
-   "type": "int",
-   "default": 0,
-   "choices": null,
-   "help": "1/0 — reduce LR (+ rollback) when the val metric stalls. Applies to L1 members ONLY (its job is escaping L1's degenerate skip-only basin); forced off for L2/L3/BerHu, which have no such basin."
   },
   {
    "flags": [
@@ -1296,7 +1078,7 @@
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1
   },
-  "--forward-onthefly 1 --psf-subset 64 --crops-per-field 8 --hr-crop-size 256 --psf-warp-prob 0.5 --psf-warp-alpha-max 5 --psf-warp-sigma 2.5 --saturation-mask-prob 0.5 --starless 1 --star-prior-json {}": {
+  "--forward-onthefly 1 --psf-subset 64 --crops-per-field 8 --hr-crop-size 256 --psf-warp-prob 0.5 --psf-warp-alpha-max 5 --psf-warp-sigma 2.5 --saturation-mask-prob 0.5 --star-prior-json {}": {
    "base_dir": null,
    "mode": "add",
    "count": null,
@@ -1320,7 +1102,7 @@
    "psf_warp_alpha_max": 5.0,
    "psf_warp_sigma": 2.5,
    "saturation_mask_prob": 0.5,
-   "starless": 1,
+   "starless": 0,
    "star_prior_json": "{}",
    "star_prior_file": "",
    "asinh_knee": null,
@@ -1375,7 +1157,7 @@
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1
   },
-  "--asinh-knees 0.1,10 --learn-output-knee --output-knee 10 --knee-loss balanced --loss-knees 0.1 --loss-floor 1 --knee-tilt -0.25 --loss-knee-weights 3,1 --lupton-loss --brightness-consistency": {
+  "--loss l2 --asinh-knees 0.1,10 --learn-output-knee --output-knee 10 --knee-loss balanced --loss-floor 1": {
    "base_dir": null,
    "mode": "add",
    "count": null,
@@ -1388,7 +1170,7 @@
    "fork_track": "psnr",
    "base_seed": -1,
    "steps": 100000,
-   "loss": "l1",
+   "loss": "l2",
    "noise_aug": 0.0,
    "bootstrap": 0.0,
    "forward_onthefly": 0,
@@ -1407,10 +1189,10 @@
    "output_knee": 10.0,
    "learn_output_knee": true,
    "loss_floor": 1.0,
-   "knee_tilt": -0.25,
-   "loss_knee_weights": "3,1",
-   "lupton_loss": true,
-   "brightness_consistency": true,
+   "knee_tilt": 0.0,
+   "loss_knee_weights": null,
+   "lupton_loss": false,
+   "brightness_consistency": false,
    "noise_texture_jitter": false,
    "galaxy_blur_prob": 0.0,
    "galaxy_flux_scale_prob": 0.0,
@@ -1429,7 +1211,7 @@
    "real_equivariance_batch": null,
    "real_equivariance_ramp": null,
    "real_equivariance_mask": null,
-   "loss_knees": "0.1",
+   "loss_knees": null,
    "knee_loss": "balanced",
    "target_psf_fwhm_arcsec": 0.066,
    "icnr": false,
@@ -1454,7 +1236,7 @@
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1
   },
-  "--isotropy-penalty 0.5 --isotropy-knee 0.01 --isotropy-scales 64:3:21:1 --isotropy-per-batch --isotropy-tolerance 0 --real-equivariance 1 --real-equivariance-tiles t.npy --real-equivariance-batch 2 --real-equivariance-ramp 0.2,0.4 --real-equivariance-mask 4,4": {
+  "--isotropy-penalty 0.5 --isotropy-knee 0.01 --isotropy-scales 64:3:21:1 --isotropy-tolerance 0 --real-equivariance 1 --real-equivariance-tiles t.npy --real-equivariance-batch 2 --real-equivariance-ramp 0.2,0.4 --real-equivariance-mask 4,4": {
    "base_dir": null,
    "mode": "add",
    "count": null,
@@ -1501,7 +1283,7 @@
    "isotropy_penalty": 0.5,
    "isotropy_knee": 0.01,
    "isotropy_scales": "64:3:21:1",
-   "isotropy_per_batch": true,
+   "isotropy_per_batch": false,
    "isotropy_tolerance": 0.0,
    "real_equivariance": 1.0,
    "real_equivariance_tiles": "t.npy",
@@ -1612,7 +1394,7 @@
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1
   },
-  "--loss l3 --noise-aug 1 --bootstrap 0.8 --asinh-knee 10 --target-psf-fwhm-arcsec 0.1 --icnr --xla --bf16 --batch-size 2 --evaluate-every 10 --milestones 10,20 --num-res-blocks 8 --lr-peak 1e-3 --lr-final 1e-6 --lr-warmup-steps 5 --plateau-lr-enabled 1 --plateau-lr-factor 0.25 --plateau-lr-patience 7 --plateau-lr-min-delta 0.1 --plateau-lr-min-delta-rel 0.2 --plateau-lr-cooldown 3 --plateau-lr-min-lr 1e-7 --plateau-lr-metric psnr_stretched --plateau-rollback-min-gap 0.3 --plateau-lr-recovery 0": {
+  "--loss l2 --noise-aug 0 --bootstrap 0 --starless 0 --asinh-knee 10 --target-psf-fwhm-arcsec 0.1 --icnr --xla --bf16 --batch-size 2 --evaluate-every 10 --milestones 10,20 --num-res-blocks 8 --lr-peak 1e-3 --lr-final 1e-6 --lr-warmup-steps 5 --plateau-lr-enabled 1 --plateau-lr-factor 0.25 --plateau-lr-patience 7 --plateau-lr-min-delta 0.1 --plateau-lr-min-delta-rel 0.2 --plateau-lr-cooldown 3 --plateau-lr-min-lr 1e-7 --plateau-lr-metric psnr_stretched --plateau-rollback-min-gap 0.3 --plateau-lr-recovery 0": {
    "base_dir": null,
    "mode": "add",
    "count": null,
@@ -1625,9 +1407,9 @@
    "fork_track": "psnr",
    "base_seed": -1,
    "steps": 100000,
-   "loss": "l3",
-   "noise_aug": 1.0,
-   "bootstrap": 0.8,
+   "loss": "l2",
+   "noise_aug": 0.0,
+   "bootstrap": 0.0,
    "forward_onthefly": 0,
    "psf_subset": 0,
    "crops_per_field": 8,
@@ -1769,9 +1551,6 @@
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1
-  },
-  "--loss l4": {
-   "error": "train_ensemble.py: error: argument --loss: invalid choice: 'l4' (choose from l1, l2, l3, mse)"
   },
   "--blank-pixels dr2": {
    "error": "train_ensemble.py: error: argument --blank-pixels: invalid choice: 'dr2' (choose from dr1, q1, dr1_light, dr1_light2, off)"

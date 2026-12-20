@@ -10,14 +10,14 @@ import pytest
 
 from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec
+from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.sky.observation.noise import background_sigma_e
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, validate_smooth_light
 from euclid_polish.training.members import _continue_identity
 from euclid_polish.training.smooth_light import field_colour, smooth_light
 from scripts.train_ensemble import build_specs, parse_args
-from tests.test_galaxy_blur import KW, _field, _Recorder
+from tests.test_galaxy_blur import KW, UntrainedModel, _field
 
 
 def test_validate_and_off_by_default_keeps_the_field_and_rng():
@@ -92,12 +92,11 @@ def test_spec_cli_continue_and_origin(tmp_path, monkeypatch):
     (d / "origin.json").write_text(json.dumps({"smooth_light_prob": 0.2}))
     assert _continue_identity("member_350", str(d), {}, {})["smooth_light_prob"] == 0.2
 
-    monkeypatch.setattr(ens_mod, "Model", _Recorder)
+    monkeypatch.setattr(ens_mod, "Model", UntrainedModel)
     base = tmp_path / "ensemble"
-    ens = EnsembleModel(str(base), _models=[])
-    ens.train_members("lr", "hr", [MemberTrainSpec(name="member_351", seed=1, target_steps=10, run_steps=10,
+    models = train_members(str(base), "lr", "hr", [MemberTrainSpec(name="member_351", seed=1, target_steps=10, run_steps=10,
                                                    forward_onthefly=True, smooth_light_prob=0.2)])
     origin = json.loads((base / "member_351" / "origin.json").read_text())
     assert origin["smooth_light_prob"] == 0.2
     assert origin["smooth_light_re_arcsec"] == list(Config.TRAIN_SMOOTH_LIGHT_RE_ARCSEC)
-    assert ens._models[0].trained["smooth_light_prob"] == 0.2
+    assert models[0].trained["smooth_light_prob"] == 0.2

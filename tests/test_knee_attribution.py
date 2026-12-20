@@ -22,7 +22,7 @@ def _net(depth=1, seed=3):
     tf.keras.utils.set_random_seed(seed)
     model = wdsr(scale=2, num_res_blocks=depth, nchan_in=4 * len(KNEES), nchan_out=4,
                  input_knees=len(KNEES), learned_output_knee=10.0, eager_weight_norm_init=True)
-    return ka.KneeNet(model=model, knees=KNEES, depth=depth, output="electrons")
+    return ka.KneeNet(model=model, knees=KNEES, depth=depth)
 
 
 def _field(n, seed=0):
@@ -448,18 +448,12 @@ def test_from_member_refuses_a_single_knee_model(tmp_path):
         ka.KneeNet.from_member(member)
 
 
-@pytest.mark.parametrize("kind", ["electrons", "stretched", "heads"])
-def test_from_member_serves_the_members_own_image(tmp_path, kind):
-    extra = {"electrons": {"output_knee": 10.0, "learn_output_knee": True},
-             "stretched": {"output_knee": 10.0}, "heads": {}}[kind]
-    member = Model(str(tmp_path / "m"), scale=2, num_res_blocks=1, asinh_knees=KNEES, seed=5, **extra)
+def test_from_member_serves_the_members_own_image(tmp_path):
+    member = Model(str(tmp_path / "m"), scale=2, num_res_blocks=1, asinh_knees=KNEES, seed=5,
+                   output_knee=10.0, learn_output_knee=True)
     net = ka.KneeNet.from_member(member)
-    assert net.output == kind and net.knees == KNEES
+    assert net.knees == KNEES
     assert (net.depth, net.scale, net.n_bands) == (1, 2, 4)
-    if kind == "stretched":
-        assert net.output_knee == 10.0
-    if kind == "heads":
-        assert net.head_index == KNEES.index(100.0)     # the served (default) head
     lr = _field(12, seed=6)
     want = member.upsample_array(lr)
     got = net.predict_electrons(tf.constant(ka.stretch(lr[None], KNEES))).numpy()[0]
@@ -469,11 +463,3 @@ def test_from_member_serves_the_members_own_image(tmp_path, kind):
     np.testing.assert_allclose(shares["knee_share"].sum(axis=1), 1.0, rtol=1e-5)
 
 
-def test_knee_net_validates_its_output_kind():
-    model = _net().model
-    with pytest.raises(ValueError, match="output"):
-        ka.KneeNet(model=model, knees=KNEES, depth=1, output="pixels")
-    with pytest.raises(ValueError, match="output_knee"):
-        ka.KneeNet(model=model, knees=KNEES, depth=1, output="stretched")
-    with pytest.raises(ValueError, match="head_index"):
-        ka.KneeNet(model=model, knees=KNEES, depth=1, output="heads")

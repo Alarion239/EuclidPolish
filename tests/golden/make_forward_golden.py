@@ -252,7 +252,6 @@ CASES: dict[str, Callable[[], Golden]] = {
         live_crops, 25, galaxy_blur_prob=1.0, galaxy_flux_scale_prob=1.0, smooth_light_prob=1.0,
         noise_texture_jitter=True, inject_stars=True, **PLAIN),
     "live_stars": partial(live_crops, 26, inject_stars=True, **PLAIN),
-    "live_stars_starless_target": partial(live_crops, 26, inject_stars=True, starless=True, **PLAIN),
     "live_bright_stars_on": partial(
         live_crops, 35, inject_stars=True, **bright_star_kwargs("on"), **PLAIN),
     "live_artefacts_mask": partial(live_crops, 52, side=FIELD_SIDE, crop=252, nisp_artefacts_mode="mask"),

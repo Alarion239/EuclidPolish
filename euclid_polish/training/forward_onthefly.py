@@ -183,8 +183,6 @@ class OnTheFlyForward:
         HR pixels per LR pixel. It is fixed by the grids of the simulator, 2 for Euclid.
     add_noise, add_artifacts, add_saturation : bool, optional
         Stages of the observation.
-    starless : bool, optional
-        Leave the injected stars out of the target. The observation has them either way.
     inject_stars : bool, optional
         Add stars at all.
     star_density_arcmin2 : float, optional
@@ -242,7 +240,6 @@ class OnTheFlyForward:
         add_noise: bool = True,
         add_artifacts: bool = True,
         add_saturation: bool = True,
-        starless: bool = False,
         inject_stars: bool = True,
         star_density_arcmin2: float | None = None,
         star_prior_payload: dict | None = None,
@@ -329,8 +326,7 @@ class OnTheFlyForward:
         self._artefact_library = (nisp_artefacts.load_library()
                                   if self.nisp_artefacts == "real" else None)
 
-        # Stars. ``starless`` only picks the target.
-        self.starless = bool(starless)
+        # Stars.
         self.infield_bright_stars = bool(infield_bright_stars)
         self.infield_bright_mag_min = float(infield_bright_mag_min)
         self._bright_prior = load_off_field_prior() if self.infield_bright_stars else None
@@ -446,8 +442,8 @@ class OnTheFlyForward:
         field = self._scale_galaxies(field, rng)
         field = self._add_smooth_light(field, rng)
 
-        # The stars stay on their own plane: the target may leave them out,
-        # and saturation treats them differently from galaxy light.
+        # The stars stay on their own plane, because saturation treats them
+        # differently from galaxy light.
         stars = np.zeros_like(field)
         self._inject_stars(stars, rng)
         scene = Image(data=field, pixel_scale_arcsec=self.pixel_scale_arcsec,
@@ -455,7 +451,7 @@ class OnTheFlyForward:
         observed, truth = self._sim.process(scene, rng, star_hr_4ch=stars)
         lr = self._nisp_artefacts(np.asarray(observed.data, np.float32), rng)
         height, width = truth.spatial_shape
-        target = field[:height, :width, :] if self.starless else np.asarray(truth.data, np.float32)
+        target = np.asarray(truth.data, np.float32)
         # Blurring before the crops are cut keeps their borders free of edge effects.
         hr = blur_target_array(
             target, self.target_fwhm_arcsec,

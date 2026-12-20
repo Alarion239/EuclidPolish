@@ -13,6 +13,7 @@ import math
 import os as _os
 import warnings
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import Any, Self
 
 import numpy as np
@@ -29,7 +30,6 @@ from euclid_polish.provenance.records import Stamp
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.training import run_setup
 from euclid_polish.training.augmentation import stretch_pair
-from euclid_polish.training.brightness import BrightnessConsistency
 from euclid_polish.training.data import TrainingData
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, member_psf_sets
 from euclid_polish.training.inference import (
@@ -38,13 +38,14 @@ from euclid_polish.training.inference import (
     infer_checkpoint_asinh_knees,
     infer_checkpoint_learned_output_knee,
     infer_checkpoint_num_res_blocks,
-    infer_checkpoint_output_knee,
+    infer_checkpoint_output_knee_start,
     load_model_from_checkpoint,
     member_search_dirs,
     reconstruct,
-    reconstruct_heads,
+    refuse_starless,
 )
-from euclid_polish.training.losses import LossFunction, reconstruction_loss
+from euclid_polish.training.kinds import POLISH, loss_for
+from euclid_polish.training.losses import reconstruction_loss
 from euclid_polish.training.models.output_knee import learned_knee_bounds, middle_knee
 from euclid_polish.training.models.wdsr import initialize_weight_norms
 from euclid_polish.training.models.wdsr import wdsr as _wdsr_build
@@ -75,14 +76,13 @@ def member_record_paths(
     lr_path: str,
     hr_path: str,
     *,
-    starless: bool,
     forward_onthefly: bool,
 ) -> tuple[str, str, str]:
     """Return the TFRecord paths ``(train_hr, valid_lr, valid_hr)`` of one network.
 
     Generation writes ``clean_<split>``, the scene without stars, and ``hr_<split>``, the same scene with
-    them. A network that removes stars has the first as its target, any other network the second. Live
-    training always reads ``clean_train``, because the forward model adds the stars and makes the target.
+    them, which is the target. Live training reads ``clean_train``, because the forward model adds the stars
+    and makes the target.
 
     Raises
     ------
@@ -96,19 +96,19 @@ def member_record_paths(
             f"(got {lr_path!r})"
         )
 
-    def regime_target(path: str) -> str:
+    def with_stars(path: str) -> str:
         head, name = _os.path.split(path)
-        if starless or not name.startswith("clean_"):
+        if not name.startswith("clean_"):
             return path
         return _os.path.join(head, "hr_" + name[len("clean_"):])
 
-    train_hr_path = hr_path if forward_onthefly else regime_target(hr_path)
-    valid_hr_path = regime_target(hr_path.replace("_train.", "_validate."))
+    train_hr_path = hr_path if forward_onthefly else with_stars(hr_path)
+    valid_hr_path = with_stars(hr_path.replace("_train.", "_validate."))
     return train_hr_path, valid_lr_path, valid_hr_path
 
 
 class Model:
-    """A WDSR network that lives in a checkpoint folder.
+    """A WDSR network that lives in a checkpoint folder: a POLISH or a EuclidPOLISH network.
 
     If the folder holds a checkpoint, the network is loaded from it, with the depth, the bands and the knees
     it was trained with; the arguments that describe the network are then ignored. Otherwise a new network
@@ -133,16 +133,14 @@ class Model:
     icnr : bool
         Start the upsampling layers as a nearest-neighbor resize, which has no checkerboard.
     asinh_knee : float, optional
-        Electrons. The one knee of the input and the target. ``None``: the stretch scale of the bands, 100 e-
-        for Euclid.
+        Electrons. The one knee of POLISH. ``None``: the stretch scale of the bands, 100 e- for Euclid.
     asinh_knees : sequence of float, optional
-        Electrons. Several knees: the input is stretched at each of them, and the copies are stacked as
-        channels. The network then returns one stretched image per knee, unless one of the next two is set.
+        Electrons. The input knees of EuclidPOLISH: the input is stretched at each of them, and the copies are
+        stacked as channels. Needs ``learn_output_knee``.
     output_knee : float, optional
-        Electrons. Return one image, stretched at this knee.
+        Electrons. Where the learned output knee starts. ``None``: 0.1.
     learn_output_knee : bool
-        Make the output knee trainable, one per band, starting at ``output_knee``. The network then returns
-        electrons.
+        True for EuclidPOLISH, which learns one output knee per band and returns electrons.
     instrument : Instrument, optional
         Bands and pixel grids of a new network. Default: Euclid.
 
@@ -157,10 +155,7 @@ class Model:
     _band_names: tuple[str, ...] = EUCLID.band_names
     _pixel_scale_arcsec: float = EUCLID.lr_scale_arcsec
     _scale: int = EUCLID.rebin
-    _asinh_knee: float | None = None
-    _asinh_knees: tuple[float, ...] | None = None
-    _output_knee: float | None = None
-    _learn_output_knee: bool = False
+    _network: NetworkSettings = NetworkSettings()
     _random_weights: bool = False
 
     def __init__(
@@ -182,20 +177,12 @@ class Model:
         _reconstruct_fn: Callable | None = None,
     ) -> None:
         self._checkpoint_dir = _os.fspath(checkpoint_dir)
-        self._num_res_blocks = num_res_blocks
+        self._network = NetworkSettings(
+            num_res_blocks=num_res_blocks, asinh_knee=asinh_knee,
+            asinh_knees=None if asinh_knees is None else tuple(asinh_knees),
+            output_knee=output_knee, learn_output_knee=learn_output_knee, icnr=icnr)
         self._seed = seed
         self._deterministic = bool(deterministic)
-        self._icnr = bool(icnr)
-        if asinh_knee is not None and asinh_knees:
-            raise ValueError("pass asinh_knee (one knee) or asinh_knees, not both")
-        if output_knee is not None and not asinh_knees:
-            raise ValueError("output_knee needs asinh_knees (a multi-knee member)")
-        self._asinh_knee = asinh_knee
-        self._asinh_knees = tuple(float(q) for q in asinh_knees) if asinh_knees else None
-        self._output_knee = float(output_knee) if output_knee is not None else None
-        self._learn_output_knee = bool(learn_output_knee)
-        #: Where a learned output knee started; None if that is not known here.
-        self._learned_knee_start: float | None = None
         self._forked_from = None if init_weights_from is None else _os.fspath(init_weights_from)
         # The initial weights draw from the global generators. train() seeds them again for the data.
         if seed is not None:
@@ -239,6 +226,11 @@ class Model:
         latest_checkpoint(folder)
         return cls(folder, scale=read_model_spec(folder).scale)
 
+    @property
+    def network_settings(self) -> NetworkSettings:
+        """NetworkSettings : What the network is, whether it was built here or read from a folder."""
+        return self._network
+
     # -- construction --
 
     def _set_grid(self, source: str | None, instrument: Instrument | None, scale: int | None) -> None:
@@ -265,10 +257,8 @@ class Model:
     def _load_checkpoint(self) -> None:
         """Load the network of this folder with the stretch it was trained with."""
         folder = self._checkpoint_dir
-        self._tf_model = self._load_fn(folder, self._scale, self._num_res_blocks)
-        self._num_res_blocks = infer_checkpoint_num_res_blocks(folder) or self._num_res_blocks
-        self._asinh_knee = infer_checkpoint_asinh_knee(folder)
-        self._read_output_contract(folder)
+        self._tf_model = self._load_fn(folder, self._scale, self._network.num_res_blocks)
+        self._network = self._network_in(folder)
         self.id = model_id_of_checkpoint(folder)
         spec = run_setup.recorded_spec(folder)
         if (infer_checkpoint_artifact_mask(folder) if spec is None else spec.artifact_mask) is not None:
@@ -277,60 +267,52 @@ class Model:
 
     def _copy_network(self, source: str) -> None:
         """Start from the network in ``source``, whatever its depth, bands and knees."""
-        requested_blocks, requested_knees = self._num_res_blocks, self._asinh_knees
-        self._tf_model = self._load_fn(source, self._scale, requested_blocks)
-        blocks = infer_checkpoint_num_res_blocks(source)
-        if blocks is not None:
-            if blocks != requested_blocks:
-                print(f"  note: fork source has num_res_blocks={blocks} (requested {requested_blocks}); "
-                      "the source's architecture is preserved.")
-            self._num_res_blocks = blocks
+        asked = self._network
+        self._tf_model = self._load_fn(source, self._scale, asked.num_res_blocks)
+        found = self._network_in(source)
+        if found.num_res_blocks != asked.num_res_blocks:
+            print(f"  note: fork source has num_res_blocks={found.num_res_blocks} (requested "
+                  f"{asked.num_res_blocks}); the source's architecture is preserved.")
+        if asked.asinh_knees is not None and asked.asinh_knees != found.asinh_knees:
+            raise ValueError(f"fork source trained on knees {found.asinh_knees}; "
+                             f"cannot fork it as {asked.asinh_knees}")
         # The weights expect inputs stretched as in the source. A knee that the caller names still wins,
         # because it does not change the shape of the network.
-        if self._asinh_knee is None:
-            self._asinh_knee = infer_checkpoint_asinh_knee(source)
-        self._read_output_contract(source)
-        if requested_knees is not None and requested_knees != self._asinh_knees:
-            raise ValueError(f"fork source trained on knees {self._asinh_knees}; "
-                             f"cannot fork it as {requested_knees}")
+        self._network = found if asked.asinh_knee is None else replace(found, asinh_knee=asked.asinh_knee)
         print(f"  ✓ fork: architecture + weights from {source}")
 
-    def _read_output_contract(self, folder: str) -> None:
-        """Read the knees from ``origin.json``, or from ``polish.json`` if there is no ``origin.json``."""
+    def _network_in(self, folder: str) -> NetworkSettings:
+        """Describe the network in ``folder``: its depth and its output by the weights, its knees by
+        ``origin.json``, or by ``polish.json`` if there is no ``origin.json``."""
+        refuse_starless(folder)
+        blocks = infer_checkpoint_num_res_blocks(folder) or self._network.num_res_blocks
+        learned = infer_checkpoint_learned_output_knee(folder) is not None
         has_origin = any(_os.path.isfile(_os.path.join(directory, ORIGIN_FILENAME))
                          for directory in member_search_dirs(folder))
         spec = None if has_origin else run_setup.recorded_spec(folder)
-        if spec is not None:
-            many = len(spec.knees_e) > 1
-            self._asinh_knees = spec.knees_e if many else None
-            self._learn_output_knee = spec.output == "electrons"
-            self._output_knee = spec.output_knee_e if many and spec.output == "stretched" else None
-            # The default stays None, which selects the stretch table of the Euclid bands.
-            if not many and self._asinh_knee is None and spec.knees_e[0] != Config.STRETCH_SCALE_E:
-                self._asinh_knee = spec.knees_e[0]
-            return
-        self._asinh_knees = infer_checkpoint_asinh_knees(folder)
-        self._learn_output_knee = infer_checkpoint_learned_output_knee(folder) is not None
-        self._output_knee = None if self._learn_output_knee else infer_checkpoint_output_knee(folder)
+        if spec is None:
+            knee, knees = infer_checkpoint_asinh_knee(folder), infer_checkpoint_asinh_knees(folder)
+        else:
+            learned = spec.output == "electrons"
+            first, *more = spec.knees_e
+            knee, knees = (None, spec.knees_e) if more else (first, None)
+            if knee == Config.STRETCH_SCALE_E:
+                knee = None                     # selects the stretch table of the Euclid bands
+        return NetworkSettings(
+            num_res_blocks=blocks, asinh_knee=None if knees else knee, asinh_knees=knees,
+            output_knee=infer_checkpoint_output_knee_start(folder) if learned else None,
+            learn_output_knee=learned, icnr=self._network.icnr)
 
     def _build_network(self) -> None:
         """Build a new network with random weights."""
-        if self._learn_output_knee and (not self._asinh_knees or self._output_knee is None):
-            raise ValueError("learn_output_knee needs asinh_knees and "
-                             "output_knee (its starting value)")
-        if not self._asinh_knees and self._asinh_knee is None:
-            self._asinh_knee = _common_knee(self._instrument)
-        n_bands, n_knees = len(self._band_names), len(self._asinh_knees or (None,))
-        single = self._output_knee is not None
+        if self._network.kind == POLISH and self._network.asinh_knee is None:
+            self._network = replace(self._network, asinh_knee=_common_knee(self._instrument))
+        network = self._network
+        n_bands, n_knees = len(self._band_names), len(network.asinh_knees or (None,))
         self._tf_model = _wdsr_build(
-            scale=self._scale, num_res_blocks=self._num_res_blocks,
-            nchan_in=n_bands * n_knees,
-            nchan_out=n_bands * (1 if single else n_knees),
-            input_knees=n_knees if single else 1,
-            icnr=self._icnr,
-            learned_output_knee=self._output_knee if self._learn_output_knee else None)
-        if self._learn_output_knee:
-            self._learned_knee_start, self._output_knee = self._output_knee, None
+            scale=self._scale, num_res_blocks=network.num_res_blocks,
+            nchan_in=n_bands * n_knees, nchan_out=n_bands, input_knees=n_knees, icnr=network.icnr,
+            learned_output_knee=network.output_knee)
         self._random_weights = True
 
     # -- training interface --
@@ -399,14 +381,13 @@ class Model:
             if value is not None:
                 keywords[name] = value
         settings, loop_keywords = run_setup.resolve_settings(
-            recipe, keywords, data=None if data is None else data.describe(), seed=self._seed,
-            deterministic=self._deterministic)
+            recipe, keywords, kind=self._network.kind, data=None if data is None else data.describe(),
+            seed=self._seed, deterministic=self._deterministic)
         if recipe is not None:
             self._check_recipe(recipe)
-        run_setup.check_settings(settings, electrons_out=self._learn_output_knee,
+        run_setup.check_settings(settings, kind=self._network.kind,
                                  electrons_in=settings.forward_onthefly or data is not None)
 
-        brightness = None
         if data is not None:
             train, valid, hr_crop = self._open_data(data, settings)
             run_setup.check_crop(settings, hr_crop, self._scale)
@@ -414,7 +395,7 @@ class Model:
             run_setup.check_crop(settings, int(settings.hr_crop_size), self._scale)
             hr_crop = int(settings.hr_crop_size)
             assert lr_path is not None and hr_path is not None      # checked above
-            train, valid, brightness = self._open_records(lr_path, hr_path, settings)
+            train, valid = self._open_records(lr_path, hr_path, settings)
         train, real_sky = run_setup.with_real_sky(
             train, settings, lr_crop=hr_crop // self._scale, stretch=self.batch_stretch(), seed=self._seed)
         # Built last: the datasets take their seeds from the global generator in the order they are made.
@@ -423,12 +404,13 @@ class Model:
         schedule = run_setup.build_schedule(settings)
         settings = run_setup.gate_plateau_guard(settings)
         isotropy, isotropy_record = run_setup.build_isotropy(settings, len(self._band_names))
-        loss = self._member_loss(settings.loss, settings.knee_loss, settings.loss_knees,
-                                 settings.loss_floor, settings.knee_tilt, lupton=bool(settings.lupton_loss),
-                                 loss_knee_weights=settings.loss_knee_weights)
-        record = real_sky.record | isotropy_record | run_setup.print_loss(
-            settings, knees=self._asinh_knees, bands=self._instrument.bands, scale=self._scale,
-            brightness=brightness)
+        bands = self._instrument.bands
+        loss = reconstruction_loss(
+            loss_for(self._network.kind, settings.loss), n_bands=len(bands), knees=self._network.asinh_knees,
+            floor_e=(loss_floor_e(float(settings.loss_floor), self._scale, bands) if settings.loss_floor
+                     else None))
+        record = real_sky.record | isotropy_record
+        run_setup.print_loss(settings, bands=bands, scale=self._scale)
         network = (self._training_network(mixed_precision=bool(settings.bf16))
                    if settings.xla or settings.bf16 else self._tf_model)
         run_setup.print_step(settings)
@@ -440,14 +422,12 @@ class Model:
         trainer = Trainer(
             network, loss=loss, learning_rate=schedule, checkpoint_dir=self._checkpoint_dir,
             seed=self._seed, deterministic=self._deterministic,
-            knees=self._asinh_knees, output_knee=self._output_knee, output_electrons=self._learn_output_knee,
-            asinh_knee=self._asinh_knee, band_names=self._band_names,
+            knees=self._network.asinh_knees, asinh_knee=self._network.asinh_knee, band_names=self._band_names,
             **run_setup.trainer_keywords(settings),
             provenance_fields=run_setup.provenance_fields(settings, record, data),
             # Record batches arrive stretched. All others are in electrons, and the device stretches them.
             batch_stretch=self.batch_stretch() if settings.forward_onthefly or data is not None else None,
-            isotropy=isotropy, brightness=brightness,
-            equivariance=real_sky.penalty, equivariance_ramp=real_sky.ramp,
+            isotropy=isotropy, equivariance=real_sky.penalty, equivariance_ramp=real_sky.ramp,
             **record_keywords)
         stopped_at = trainer.train(train, valid_dataset, steps=settings.steps, **loop_keywords)
         self._reload()
@@ -455,10 +435,8 @@ class Model:
 
     def _check_recipe(self, recipe: TrainingRecipe) -> None:
         """Raise ValueError if the recipe describes another network than this one."""
-        own = {"num_res_blocks": self._num_res_blocks, "seed": self._seed, "asinh_knee": self._asinh_knee,
-               "asinh_knees": self._asinh_knees, "learn_output_knee": self._learn_output_knee}
-        if not self._learn_output_knee:
-            own["output_knee"] = self._output_knee
+        own = {"seed": self._seed, **{name: getattr(self._network, name) for name in
+                                      ("num_res_blocks", "asinh_knee", "asinh_knees", "learn_output_knee")}}
         wrong = [f"{name}={value!r} (the model has {own[name]!r})"
                  for name, value in recipe.model_kwargs().items()
                  if name in own and value is not None and value != own[name]]
@@ -468,31 +446,24 @@ class Model:
 
     def _open_records(
         self, lr_path: str, hr_path: str, settings: TrainSettings,
-    ) -> tuple[tf.data.Dataset, Callable[[], tf.data.Dataset], BrightnessConsistency | None]:
-        """Return the training batches, a function that opens the validation batches, and the brightness
-        penalty, which needs the PSFs of the live forward model."""
+    ) -> tuple[tf.data.Dataset, Callable[[], tf.data.Dataset]]:
+        """Return the training batches and a function that opens the validation batches."""
         train_hr_path, valid_lr_path, valid_hr_path = member_record_paths(
-            lr_path, hr_path, starless=bool(settings.starless),
-            forward_onthefly=bool(settings.forward_onthefly))
-        selection = {"noise_aug_rn": float(settings.noise_aug), "bootstrap_keep": settings.bootstrap,
-                     "bootstrap_seed": self._seed or 0}
+            lr_path, hr_path, forward_onthefly=bool(settings.forward_onthefly))
         target_fwhm = float(settings.target_psf_fwhm_arcsec)
-        brightness = None
         if settings.forward_onthefly:
             psf_sets, note = member_psf_sets(seed=self._seed, psf_subset=settings.psf_subset)
-            if settings.brightness_consistency:
-                brightness = run_setup.build_brightness(psf_sets, self._scale)
             forward = run_setup.live_forward(settings, psf_sets, note, seed=self._seed, scale=self._scale)
-            train = self._build_onthefly_pipeline(train_hr_path, settings.batch_size, forward, **selection)
+            train = self._build_onthefly_pipeline(train_hr_path, settings.batch_size, forward)
         else:
             train = self._build_training_pipeline(lr_path, train_hr_path, settings.batch_size,
-                                                  target_fwhm_arcsec=target_fwhm, **selection)
+                                                  target_fwhm_arcsec=target_fwhm)
 
         def valid() -> tf.data.Dataset:
             return self._build_training_pipeline(valid_lr_path, valid_hr_path, settings.batch_size,
                                                  augment=False, target_fwhm_arcsec=target_fwhm)
 
-        return train, valid, brightness
+        return train, valid
 
     def _open_data(
         self, data: TrainingData, settings: TrainSettings,
@@ -529,15 +500,10 @@ class Model:
     def _write_run_files(self, settings: TrainSettings, record: dict[str, Any], data: TrainingData | None,
                          loop_keywords: dict[str, Any]) -> None:
         run_setup.write_run_files(
-            self._checkpoint_dir, settings,
-            NetworkSettings(
-                num_res_blocks=self._num_res_blocks,
-                asinh_knee=self._asinh_knee, asinh_knees=self._asinh_knees,
-                output_knee=self._learned_knee_start if self._learn_output_knee else self._output_knee,
-                learn_output_knee=self._learn_output_knee, icnr=self._icnr),
-            self._instrument, seed=self._seed, forked_from=self._forked_from, record=record,
+            self._checkpoint_dir, settings, self._network, self._instrument, seed=self._seed,
+            forked_from=self._forked_from, record=record,
             new=not _checkpoint_exists(self._checkpoint_dir),
-            learned_knee_bounds=learned_knee_bounds(self._tf_model) if self._learn_output_knee else None,
+            learned_knee_bounds=learned_knee_bounds(self._tf_model),
             data=None if data is None else data.describe(),
             loop={"deterministic": self._deterministic, **loop_keywords})
 
@@ -545,7 +511,7 @@ class Model:
         """Take over the weights that training left in the folder."""
         self._random_weights = False
         if _checkpoint_exists(self._checkpoint_dir):
-            self._tf_model = self._load_fn(self._checkpoint_dir, self._scale, self._num_res_blocks)
+            self._tf_model = self._load_fn(self._checkpoint_dir, self._scale, self._network.num_res_blocks)
             self.id = model_id_of_checkpoint(self._checkpoint_dir)
 
     def _build_training_pipeline(self, dirty_path: str, clean_path: str, batch_size: int,
@@ -554,34 +520,22 @@ class Model:
         return record_pipeline(dirty_path, clean_path, batch_size, stretch=self.batch_stretch(),
                                scale=self._scale, **options)
 
-    def _build_onthefly_pipeline(self, clean_path: str, batch_size: int, fwd: OnTheFlyForward,
-                                 **options: Any) -> tf.data.Dataset:
+    def _build_onthefly_pipeline(self, clean_path: str, batch_size: int,
+                                 fwd: OnTheFlyForward) -> tf.data.Dataset:
         """The pipeline of clean fields that ``fwd`` observes anew on every visit, in electrons."""
-        return live_pipeline(clean_path, batch_size, fwd, **options)
+        return live_pipeline(clean_path, batch_size, fwd)
 
     def batch_stretch(self) -> PairStretch:
         """Return the stretch of this model: ``(lr, hr) -> (lr, hr)``, electrons to asinh values.
 
         With several knees, the stretched copies are stacked along the channels, one knee after the other.
         """
-        knee, knees = self._asinh_knee, self._asinh_knees
+        knee, knees = self._network.asinh_knee, self._network.asinh_knees
 
         def stretch(lr: tf.Tensor, hr: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
             return stretch_pair(lr, hr, knee=knee, knees=knees)
 
         return stretch
-
-    def _member_loss(self, loss_norm: str, knee_loss: str, loss_knees: Sequence[float] | None = None,
-                     loss_floor: float | None = None, knee_tilt: float = 0.0, *, lupton: bool = False,
-                     loss_knee_weights: Sequence[float] | None = None) -> LossFunction:
-        """The reconstruction loss for the knees and the output of this model."""
-        bands = self._instrument.bands
-        return reconstruction_loss(
-            loss_norm, n_bands=len(bands), knees=self._asinh_knees, output_knee=self._output_knee,
-            electrons_out=self._learn_output_knee, knee_loss=knee_loss, loss_knees=loss_knees,
-            loss_knee_weights=loss_knee_weights, knee_tilt=knee_tilt,
-            floor_e=loss_floor_e(float(loss_floor), self._scale, bands) if loss_floor else None,
-            softening_e=loss_floor_e(1.0, self._scale, bands) if lupton else None)
 
     def _training_network(self, *, mixed_precision: bool) -> tf.keras.Model:
         """Return this network rebuilt for faster training steps, with the same weights.
@@ -593,54 +547,25 @@ class Model:
         source = self._tf_model
         initialize_weight_norms(source)
         nchan_in, nchan_out = int(source.input_shape[-1]), int(source.output_shape[-1])
-        # A network with one output image reads K copies of its bands, as in load_model_from_checkpoint.
-        input_knees = (nchan_in // nchan_out
-                       if 1 < nchan_out < nchan_in and nchan_in % nchan_out == 0 else 1)
         bounds = learned_knee_bounds(source)
-        # set_weights copies the learned knees, so any starting value inside the bounds will do.
+        # set_weights copies the learned knees, so any start inside the bounds will do.
         head = ({} if bounds is None else
                 {"learned_output_knee": middle_knee(*bounds), "learned_knee_bounds": bounds})
         network = _wdsr_build(
-            scale=self._scale, num_res_blocks=self._num_res_blocks,
-            nchan_in=nchan_in, nchan_out=nchan_out, input_knees=input_knees, **head,
+            scale=self._scale, num_res_blocks=self._network.num_res_blocks,
+            nchan_in=nchan_in, nchan_out=nchan_out, **head,
+            input_knees=len(self._network.asinh_knees or (None,)),
             mixed_precision=mixed_precision, eager_weight_norm_init=True)
         network.set_weights(source.get_weights())
         return network
 
     # -- inference interface --
 
-    def _knee_kw(self) -> dict[str, Any]:
-        """Return the keywords of :func:`~euclid_polish.training.inference.reconstruct` for this model."""
-        if self._asinh_knees and self._learn_output_knee:
-            return {"knees": self._asinh_knees, "output_electrons": True}
-        if self._asinh_knees and self._output_knee is not None:
-            return {"knees": self._asinh_knees, "output_knee": self._output_knee}
-        if self._asinh_knees:
-            return {"knees": self._asinh_knees}
-        return {} if self._asinh_knee is None else {"knee": self._asinh_knee}
-
     def _warn_if_untrained(self) -> None:
         if self._random_weights:
             warnings.warn(f"{self._checkpoint_dir} holds no checkpoint, so this model has random weights and "
                           "its output means nothing. Model.load(folder) raises instead.", stacklevel=3)
             self._random_weights = False        # once is enough
-
-    def upsample_heads(self, arr: np.ndarray) -> np.ndarray:
-        """Return the image of every knee, for a network that returns one per knee.
-
-        Parameters
-        ----------
-        arr : ndarray, shape (H, W, C), electrons
-
-        Returns
-        -------
-        ndarray, shape (K, scale * H, scale * W, C), electrons
-            In the order of the knees. :meth:`upsample_array` returns one of them.
-        """
-        if not self._asinh_knees or self._output_knee is not None or self._learn_output_knee:
-            raise ValueError("upsample_heads needs a multi-knee member with one image per knee")
-        self._warn_if_untrained()
-        return reconstruct_heads(self._tf_model, arr, knees=self._asinh_knees)
 
     def upsample_array(self, arr: np.ndarray) -> np.ndarray:
         """Super-resolve an array.
@@ -661,7 +586,9 @@ class Model:
             Without a band axis for a network with one output band and one knee.
         """
         self._warn_if_untrained()
-        _lr_display, sr_data = self._reconstruct_fn(self._tf_model, arr, **self._knee_kw())
+        network = self._network
+        _lr_display, sr_data = self._reconstruct_fn(
+            self._tf_model, arr, knee=network.asinh_knee, knees=network.asinh_knees)
         return np.asarray(sr_data, dtype=np.float32)
 
     def upsample(self, lr: Image, *, store: Any = None) -> Image:
@@ -700,7 +627,7 @@ class Model:
         bands = self._band_names
         channels = getattr(self._tf_model, "input_shape", (None,))[-1]
         if channels is not None:                # older networks read VIS alone
-            bands = bands[:channels // len(self._asinh_knees or (None,))]
+            bands = bands[:channels // len(self._network.asinh_knees or (None,))]
         missing = [band for band in bands if band not in lr.band_names]
         if missing:
             raise ValueError(f"the model reads the bands {bands}; the image has {lr.band_names}, without "

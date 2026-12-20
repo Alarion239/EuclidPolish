@@ -169,67 +169,21 @@ def test_explicit_star_density_overrides_the_prior(gaussian_sets):
     assert fwd.star_density_arcmin2 == pytest.approx(500.0)
 
 
-def test_crops_target_is_starless_even_with_injection(gaussian_sets):
-    """Stars-as-artifacts: with injection on, every HR crop is still an exact
-    block-aligned sub-tile of the ORIGINAL starless field — the injected stars
-    reach the LR but never the target, so the model is supervised to erase
-    them."""
-    field = _field()
-    fwd = OnTheFlyForward(gaussian_sets, seed=5, crops_per_field=4,
-                          hr_crop_size=CROP, starless=True,
-                          add_noise=False, add_artifacts=False,
-                          add_saturation=False, inject_stars=True,
-                          star_density_arcmin2=500.0,
-                          star_prior_payload=_stellar_prior_payload(),
-                          target_fwhm_arcsec=0.0)
-    _lr, hr_crops = fwd.crops(field)
-    for k in range(hr_crops.shape[0]):
-        found = any(
-            np.array_equal(hr_crops[k], field[x: x + CROP, y: y + CROP, :])
-            for x in range(0, FIELD - CROP + 1, 2)
-            for y in range(0, FIELD - CROP + 1, 2))
-        assert found, f"HR crop {k} is not a starless sub-tile of the field"
-
-
-def test_default_regime_is_starfull(gaussian_sets):
-    """Unasked, the live forward supervises STARFULL: the target keeps the
-    injected stars, so an HR crop is NOT a sub-tile of the starless field."""
+def test_the_target_holds_the_injected_stars(gaussian_sets):
+    """Without stars, every HR crop is a block-aligned cutout of the field; with them, it has more light."""
     field = _field()
     kw = {"seed": 5, "crops_per_field": 4, "hr_crop_size": CROP,
           "add_noise": False, "add_artifacts": False, "add_saturation": False,
           "inject_stars": True, "star_density_arcmin2": 500.0,
           "star_prior_payload": _stellar_prior_payload(),
           "target_fwhm_arcsec": 0.0}
-    default = OnTheFlyForward(gaussian_sets, **kw)
-    assert default.starless is False
-    _lr, hr_default = default.crops(field)
-    _lr2, hr_starfull = OnTheFlyForward(
-        gaussian_sets, starless=False, **kw).crops(field)
-    assert np.array_equal(hr_default, hr_starfull)
-
-
-def test_both_regimes_inject_stars_only_target_differs(gaussian_sets):
-    """Both starless and starfull inject the SAME fresh stars (identical LR);
-    the target is what differs — starless erases them, starfull keeps them."""
-    field = _field()
-    kw = {"seed": 5, "crops_per_field": 4, "hr_crop_size": CROP,
-          "add_noise": False,
-          "add_artifacts": False, "add_saturation": False, "inject_stars": True,
-          "star_density_arcmin2": 500.0,
-          "star_prior_payload": _stellar_prior_payload(),
-          "target_fwhm_arcsec": 0.0}
-    lr_less, hr_less = OnTheFlyForward(gaussian_sets, starless=True, **kw).crops(field)
-    lr_full, hr_full = OnTheFlyForward(gaussian_sets, starless=False, **kw).crops(field)
-    # Same seed → same injected stars → IDENTICAL LR in both regimes.
-    np.testing.assert_array_equal(lr_less, lr_full)
-    # The starfull target keeps the stars (more flux); starless erases them.
-    assert hr_full.sum() > hr_less.sum()
-    # ...and each starless HR crop is a pure sub-tile of the ORIGINAL field.
-    for k in range(hr_less.shape[0]):
-        assert any(
-            np.array_equal(hr_less[k], field[x: x + CROP, y: y + CROP, :])
-            for x in range(0, FIELD - CROP + 1, 2)
-            for y in range(0, FIELD - CROP + 1, 2))
+    _lr, with_stars = OnTheFlyForward(gaussian_sets, **kw).crops(field)
+    _lr, without = OnTheFlyForward(gaussian_sets, **{**kw, "inject_stars": False}).crops(field)
+    assert with_stars.sum() > without.sum()
+    for crop in without:
+        assert any(np.array_equal(crop, field[x: x + CROP, y: y + CROP, :])
+                   for x in range(0, FIELD - CROP + 1, 2)
+                   for y in range(0, FIELD - CROP + 1, 2))
 
 
 def test_inject_stars_off_reproduces_plain_forward(gaussian_sets):
@@ -364,7 +318,7 @@ def test_onthefly_pipeline_stretches_every_knee(gaussian_sets, tmp_path):
                   index=i) for i in range(3)]
     write_images(imgs, "clean_train", records_dir=str(tmp_path))
     m = Model(str(tmp_path / "ckpt"), scale=2, num_res_blocks=1,
-              asinh_knees=(1.0, 100.0))
+              asinh_knees=(1.0, 100.0), learn_output_knee=True)
     fwd = OnTheFlyForward(
         gaussian_sets, seed=4, crops_per_field=4, hr_crop_size=CROP,
         inject_stars=False,

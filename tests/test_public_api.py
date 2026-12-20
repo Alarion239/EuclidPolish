@@ -104,7 +104,7 @@ def test_import_is_light():
 
 def test_light_training_modules_do_not_load_tensorflow():
     heavy = ("tensorflow", "tf_keras", "matplotlib", "cv2")
-    assert _loaded_after("import euclid_polish.training.loss_names", *heavy) == []
+    assert _loaded_after("import euclid_polish.training.kinds", *heavy) == []
 
 
 def test_training_exports_can_be_monkeypatched(monkeypatch):

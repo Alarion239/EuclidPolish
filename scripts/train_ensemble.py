@@ -1,5 +1,8 @@
 #!/usr/bin/env python
-"""Train ensemble members: add new ones, continue existing, or fork.
+"""Train networks of the lab: add new ones, continue existing, or fork.
+
+The flags describe one of two networks: POLISH with one knee (``--asinh-knee``), or EuclidPOLISH with several
+(``--asinh-knees``, ``--learn-output-knee`` and ``--loss l2``).
 
 Members live in ``<base-dir>/member_NN/`` and train on the same train/validate
 TFRecords, each with a distinct seed (recorded in its provenance).  A WebUI
@@ -29,6 +32,8 @@ without it the script takes the next free on-disk indices.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import json
 import os
 import shutil
 import sys
@@ -40,9 +45,17 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from euclid_polish.config import Config  # noqa: E402
-from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec, TrainingDiverged  # noqa: E402
+from euclid_polish.ensemble import MemberTrainSpec, TrainingDiverged, train_members  # noqa: E402
 from euclid_polish.image.tfio import tfrecord_path  # noqa: E402
 from euclid_polish.observability import Reporter, ResourceSampler  # noqa: E402
+from euclid_polish.training.kinds import (  # noqa: E402
+    LOSSES,
+    POLISH,
+    RETIRED,
+    RetiredError,
+    check_retired,
+    loss_for,
+)
 from euclid_polish.training.members import (  # noqa: E402
     _load_json_object_arg,
     _milestones,
@@ -51,11 +64,11 @@ from euclid_polish.training.members import (  # noqa: E402
     build_specs,
     required_record_names,
 )
-from euclid_polish.training.models.output_knee import DEFAULT_INIT_KNEE_E  # noqa: E402
 from euclid_polish.training.settings import (  # noqa: E402
     DEFAULT_ISOTROPY_KNEE_E,
     DEFAULT_ISOTROPY_SCALES,
     DEFAULT_ISOTROPY_TOLERANCE,
+    DEFAULT_OUTPUT_KNEE_E,
     GROUP_OF,
     setting_choices,
     setting_default,
@@ -93,6 +106,33 @@ def _one_or_zero(parser: argparse.ArgumentParser, flag: str, *, help: str) -> No
     """Add the flag of a setting that is true or false, written as 1 or 0."""
     default = setting_default(flag.removeprefix("--").replace("-", "_"))
     parser.add_argument(flag, type=int, default=int(default), help=help)
+
+
+def _loss(name: str) -> str:
+    """Read ``--loss``."""
+    try:
+        return loss_for(POLISH, name)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
+class _Retired(argparse.Action):
+    """A flag of a setting that is gone: it may only repeat the value that is left."""
+
+    def __call__(self, parser, namespace, values, option_string=None) -> None:
+        with contextlib.suppress(ValueError):       # raised by a word
+            values = json.loads(str(values))
+        try:
+            check_retired(str(self.metavar), values)
+        except RetiredError as error:
+            parser.error(f"argument {option_string}: {error}")
+
+
+def _add_retired_flags(p: argparse.ArgumentParser) -> None:
+    """The flags of older command lines, which the help does not show."""
+    for name in RETIRED:
+        p.add_argument("--" + name.replace("_", "-"), action=_Retired, metavar=name, nargs="?", const=True,
+                       dest=argparse.SUPPRESS, default=argparse.SUPPRESS, help=argparse.SUPPRESS)
 
 
 # The flags stand in the order of the help text.
@@ -144,21 +184,11 @@ def _add_job_flags(p: argparse.ArgumentParser) -> None:
 
 def _add_data_flags(p: argparse.ArgumentParser) -> None:
     """The loss, and what the member sees: its share of the scenes and their live observation."""
-    _setting(p, "--loss",
+    _setting(p, "--loss", default="l1", type=_loss, choices=LOSSES[POLISH],
              help="Reconstruction loss on the asinh residuals: l1=MAE, "
-                  "l2=RMSE, l3=root mean cube, mse=mean squared error. "
-                  "Only MSE omits the outer p-th root. "
-                  "(berhu was tried and deprecated.)")
-    _setting(p, "--noise-aug",
-             help="Extra Gaussian LR noise in READ-NOISE units (VIS "
-                  "3.6 e⁻, NISP 6.1 e⁻ per unit), drawn fresh per crop "
-                  "on top of the baked-in realization. 0 = off. "
-                  "Decorrelates members; ~0.5–1.0 is a sane range.")
-    _setting(p, "--bootstrap", default=0.0,
-             help="Train each member on this fraction (0<f<1) of the "
-                  "training fields — a deterministic pseudo-random "
-                  "subset keyed by the member's seed, stable across "
-                  "epochs/resumes. 0/1 = off (all fields).")
+                  "l2=RMSE. Default l1. A network with --asinh-knees needs "
+                  "l2, which it takes for every band at every knee and "
+                  "combines with equal weight.")
     _one_or_zero(p, "--forward-onthefly",
                  help="1/0 — train on the LIVE forward model instead of "
                       "the baked dirty records: each visit of a clean "
@@ -201,15 +231,6 @@ def _add_data_flags(p: argparse.ArgumentParser) -> None:
                   "source receives a dark rectangular core. Default "
                   "0.2; maximum 0.5 so intact bright stars remain "
                   "common.")
-    _one_or_zero(p, "--starless",
-                 help="1/0 — DEFAULT 0 (starfull): the forward injects a "
-                      "fresh star realization each visit and keeps it in the "
-                      "target, so the model RECONSTRUCTS stars (scored on "
-                      "lr↔hr). 1 = starless: same injected stars in the LR "
-                      "but the target is the starless scene, so the model "
-                      "learns to ERASE them (scored on lr↔clean). Recorded "
-                      "in origin.json; drives the /ensemble eval mode. "
-                      "Forks always inherit their source member's regime.")
     p.add_argument("--star-prior-json", default="",
                    help="JSON-encoded activated point-source prior for live "
                         "on-the-fly star magnitudes and colours.")
@@ -218,7 +239,7 @@ def _add_data_flags(p: argparse.ArgumentParser) -> None:
 
 
 def _add_knee_flags(p: argparse.ArgumentParser) -> None:
-    """The knees of the stretch, and the losses that use them."""
+    """The knees of the stretch, and the floor of the loss over several knees."""
     _setting(p, "--asinh-knee",
              help="Per-member asinh stretch knee in ELECTRONS — the "
                   "linear/log crossover of asinh(x/knee) the network "
@@ -233,57 +254,28 @@ def _add_knee_flags(p: argparse.ArgumentParser) -> None:
                   "inherit the existing/source member's knee.")
     _setting(p, "--asinh-knees", default="",
              help="Comma-separated asinh knees in ELECTRONS for a "
-                  "MULTI-KNEE member (e.g. 0.001,0.01,0.1,1,10,100,1000,10000): the "
-                  "LR input and the HR target are stretched at every "
-                  "knee and stacked on the channel axis (4 bands x K "
-                  "knees in and out), so the network sees and predicts "
-                  "every brightness scale. Excludes --asinh-knee. ADD "
-                  "members only; continue/fork read it from origin.json.")
+                  "EuclidPOLISH member (e.g. 0.001,0.01,0.1,1,10,100,1000,10000): "
+                  "the LR input is stretched at every knee and stacked on "
+                  "the channel axis (4 bands x K knees), so the network "
+                  "sees every brightness scale. Needs --learn-output-knee "
+                  "and excludes --asinh-knee. ADD members only; "
+                  "continue/fork read it from origin.json.")
     _setting(p, "--output-knee",
-             help="With --asinh-knees: output ONE image, stretched at "
-                  "this knee (e⁻), scored at every knee against the "
-                  "multi-knee target, instead of one image per knee.")
+             help="With --learn-output-knee: where the output knee of "
+                  f"every band starts (e⁻, default {DEFAULT_OUTPUT_KNEE_E:g}).")
     _setting(p, "--learn-output-knee",
              help="With --asinh-knees: learn the output knee during "
-                  "training, one value per band, bounded to 0.01–10⁴ e⁻ "
-                  "and starting at --output-knee (default "
-                  f"{DEFAULT_INIT_KNEE_E:g} e⁻); the member then outputs "
-                  "electrons. ADD members only; "
+                  "training, one value per band, bounded to 0.01–10⁴ e⁻; "
+                  "the member then outputs electrons. ADD members only; "
                   "continue/fork read it from the checkpoint. Member-"
                   "spec key: learn_output_knee (true/false).")
     _setting(p, "--loss-floor",
-             help="Learned-knee member: floor inside the loss stretch, "
+             help="EuclidPOLISH member: floor inside the loss stretch, "
                   "asinh((x + f)/k) on prediction and target, as a "
                   "fraction of each band's per-pixel sky scatter (1 = "
                   "the noise). Unbiased, unlike noise on the targets; "
                   "below f the loss stops rewarding sub-noise detail. "
                   "Member-spec key: loss_floor.")
-    _setting(p, "--knee-tilt",
-             help="Balanced multi-knee member: tilt the loss across its "
-                  "scored knees, knee k weighing (k / k_ref)^tilt with "
-                  "k_ref their geometric mean (< 0: more weight on the "
-                  "small knees, faint light; > 0: on the large ones, "
-                  "bright cores). 0 = equal. Member-spec key: knee_tilt.")
-    _setting(p, "--loss-knee-weights",
-             help="Balanced multi-knee member: comma-separated loss weight "
-                  "per scored knee, normalised to a mean of 1 (times the "
-                  "tilt's when both are set). E.g. 3,1,1,1,1,1 on knees "
-                  "0.1…1e4 under a loss floor keeps the weight the three "
-                  "identical sub-noise knees 1e-3/1e-2/0.1 had. Member-"
-                  "spec key: loss_knee_weights (list).")
-    _setting(p, "--lupton-loss",
-             help="Learned-knee member: train on one Lupton asinh "
-                  "magnitude per band, softened at its per-pixel sky "
-                  "scatter, instead of the knee grid (no loss_knees, "
-                  "loss_floor or knee_tilt with it). Member-spec key: "
-                  "lupton_loss.")
-    _setting(p, "--brightness-consistency",
-             help="Learned-knee live member: the sky re-observed as "
-                  "Euclid would (PSF + 2x sum-rebin) must match the truth "
-                  "within Euclid's noise at blocks of 1/2/4/8 archive "
-                  "pixels; the excess beyond 1 sigma multiplies the "
-                  "stop-gradient loss (euclid_polish.training.brightness). "
-                  "Member-spec key: brightness_consistency.")
 
 
 def _add_scene_flags(p: argparse.ArgumentParser) -> None:
@@ -348,7 +340,7 @@ def _add_scene_flags(p: argparse.ArgumentParser) -> None:
 def _add_penalty_flags(p: argparse.ArgumentParser) -> None:
     """The penalties on directions of the error and on flipped real sky."""
     _setting(p, "--isotropy-penalty",
-             help="Learned-knee live member: weight λ of the residual-"
+             help="EuclidPOLISH live member: weight λ of the residual-"
                   "isotropy penalty (euclid_polish.training.isotropy). "
                   "On average over recent batches the error must not "
                   "prefer a direction, which a pixel-axis grid does. 0 "
@@ -365,17 +357,13 @@ def _add_penalty_flags(p: argparse.ArgumentParser) -> None:
                   + ",".join(f"{w:g}:{a:g}:{b:g}:{c:g}" for w, a, b, c in DEFAULT_ISOTROPY_SCALES)
                   + "). Member-spec key: isotropy_scales, a list of "
                   "[window, shortest, longest(, weight)].")
-    _setting(p, "--isotropy-per-batch",
-             help="Judge each batch's error directions by that batch "
-                  "alone, not by the moving average over recent "
-                  "batches. Member-spec key: isotropy_per_batch.")
     _setting(p, "--isotropy-tolerance",
              help="How far above its ring's mean a direction's error "
                   "power may sit before the isotropy penalty charges it "
                   f"(default {DEFAULT_ISOTROPY_TOLERANCE:g}). Member-spec "
                   "key: isotropy_tolerance.")
     _setting(p, "--real-equivariance",
-             help="Learned-knee live member: weight λ of the real-sky "
+             help="EuclidPOLISH live member: weight λ of the real-sky "
                   "dihedral equivariance penalty (euclid_polish.training."
                   "equivariance): the SR of a flipped/rotated real crop "
                   "must be the flipped/rotated SR, in units of the "
@@ -399,21 +387,7 @@ def _add_penalty_flags(p: argparse.ArgumentParser) -> None:
 
 
 def _add_output_flags(p: argparse.ArgumentParser) -> None:
-    """What the output is judged by, and the start of its upsampling layer."""
-    _setting(p, "--loss-knees",
-             help="Comma-separated knees (e⁻) a single-image multi-knee "
-                  "member is SCORED at — a subset of the knees it reads "
-                  "(default: all of them). E.g. 0.1,1,10,100,1000,10000 "
-                  "keeps the 1e-3/1e-2 inputs but drops them from the "
-                  "loss. Recorded in origin.json; continue keeps it. "
-                  "Member-spec key: loss_knees (list).")
-    _setting(p, "--knee-loss",
-             help="How a multi-knee member combines its channels' "
-                  "errors: 'plain' = the --loss over all channels at "
-                  "once (dominated by the lowest knees and VIS); "
-                  "'balanced' = every channel (band x knee) weighted "
-                  "equally (geometric mean of the per-channel losses, "
-                  "i.e. the mean PSNR over bands and knees).")
+    """The resolution of the target, and the start of the upsampling layer."""
     _setting(p, "--target-psf-fwhm-arcsec",
              help="Desired Gaussian PSF FWHM of PSF-free clean/HR "
                   "training and evaluation targets in arcseconds. "
@@ -442,10 +416,9 @@ def _add_step_flags(p: argparse.ArgumentParser) -> None:
                   "Member-spec key: bf16 (true/false).")
     p.add_argument("--member-spec", default="",
                    help='Per-member override JSON, applied positionally: '
-                        '\'[{"loss":"l2","noise_aug":1.0,"bootstrap":0.7,'
-                        '"num_res_blocks":16}, {}, …]\'. Members beyond the '
+                        '\'[{"loss":"l2","num_res_blocks":16}, {}, …]\'. Members beyond the '
                         "list length use the run-wide flags. Keys: loss, "
-                        "noise_aug, bootstrap, num_res_blocks (add mode), "
+                        "num_res_blocks (add mode), "
                         "seed, forward_onthefly, psf_subset, "
                         "crops_per_field, psf_warp_prob, "
                         "psf_warp_alpha_max, psf_warp_sigma, "
@@ -474,7 +447,7 @@ def _add_schedule_flags(p: argparse.ArgumentParser) -> None:
                  help="1/0 — reduce LR (+ rollback) when the val metric "
                       "stalls. Applies to L1 members ONLY (its job is "
                       "escaping L1's degenerate skip-only basin); forced off "
-                      "for L2/L3/BerHu, which have no such basin.")
+                      "for L2, which has no such basin.")
     _setting(p, "--plateau-lr-factor")
     _setting(p, "--plateau-lr-patience")
     _setting(p, "--plateau-lr-min-delta")
@@ -507,6 +480,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     _add_output_flags(p)
     _add_step_flags(p)
     _add_schedule_flags(p)
+    _add_retired_flags(p)
     return p.parse_args(argv)
 
 
@@ -643,15 +617,12 @@ def main() -> int:
 
     # Records on the node's own disk do not wait for the shared file system.
     records_dir = stage_records(args.records_dir, required_record_names(specs), on_log=log_staging)
-    # ``_models=[]``: training needs none of the members that are already there, so none is loaded.
-    ensemble = EnsembleModel(base, scale=Config.DEFAULT_REBIN_FACTOR, num_res_blocks=args.num_res_blocks,
-                             _models=[])
     try:
-        ensemble.train_members(
-            tfrecord_path(records_dir, "dirty_train"), tfrecord_path(records_dir, "clean_train"), specs,
-            batch_size=args.batch_size, on_member=progress.on_member, on_diverged=progress.on_diverged,
-            step_callback=progress.on_step, eval_callback=progress.on_eval, warn_callback=progress.on_warning,
-            star_prior_payload=star_prior, **schedule)
+        train_members(
+            base, tfrecord_path(records_dir, "dirty_train"), tfrecord_path(records_dir, "clean_train"), specs,
+            num_res_blocks=args.num_res_blocks, batch_size=args.batch_size, on_member=progress.on_member,
+            on_diverged=progress.on_diverged, step_callback=progress.on_step, eval_callback=progress.on_eval,
+            warn_callback=progress.on_warning, star_prior_payload=star_prior, **schedule)
     except TrainingDiverged as exc:
         print(f"\n✗ {len(exc.stopped)} of {len(specs)} member(s) did not finish — {exc}. "
               "The checkpoints they had saved are kept.")

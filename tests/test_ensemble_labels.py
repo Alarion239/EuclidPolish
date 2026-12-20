@@ -3,7 +3,6 @@
 ``Model`` is stubbed so nothing loads TensorFlow checkpoints."""
 from __future__ import annotations
 
-import json
 import os
 
 import numpy as np
@@ -22,13 +21,11 @@ class _FakeModel:
         return np.asarray(arr, np.float32)
 
 
-def _mk(base, i, *, starless=False):
+def _mk(base, i):
     d = os.path.join(base, f"member_{i:02d}")
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, "checkpoint"), "w") as f:
         f.write("x")
-    with open(os.path.join(d, "origin.json"), "w") as f:
-        json.dump({"starless": starless}, f)
 
 
 @pytest.fixture
@@ -37,7 +34,6 @@ def base(tmp_path, monkeypatch):
     b = str(tmp_path / "ensemble")
     for i in (1, 2, 3):
         _mk(b, i)
-    _mk(b, 7, starless=True)
     return b
 
 
@@ -48,19 +44,15 @@ def test_labels_select_exactly_those_members_in_the_given_order(base):
         "member_03", "member_01", "member_02"]
 
 
-def test_labels_refuse_inactive_duplicate_or_other_regime_members(base):
+def test_labels_refuse_inactive_and_duplicate_members(base):
     with pytest.raises(ValueError, match="member_09"):
         EnsembleModel(base, labels=["09·psnr"])
     with pytest.raises(ValueError, match="twice"):
         EnsembleModel(base, labels=["01·psnr", "member_01"])
-    with pytest.raises(ValueError, match="starless"):
-        EnsembleModel(base, labels=["07·psnr"], starless=False)
-    # without a regime filter a starless member is a valid explicit pick
-    assert EnsembleModel(base, labels=["07·psnr"]).member_labels == ["07·psnr"]
 
 
-def test_no_labels_keeps_the_registry_order_and_regime_filter(base):
-    assert EnsembleModel(base, starless=False).member_labels == [
+def test_no_labels_keeps_the_registry_order(base):
+    assert EnsembleModel(base).member_labels == [
         "01·psnr", "02·psnr", "03·psnr"]
 
 
@@ -72,13 +64,14 @@ class _Constant:
         return np.full((2, 2, 1), self.value, np.float32)
 
 
-def test_member_arrays_runs_the_asked_networks_in_order():
-    networks = EnsembleModel("x", _models=[_Constant(v) for v in (1.0, 2.0, 3.0)])
+def test_member_arrays_runs_the_asked_networks_in_order(base, monkeypatch):
+    monkeypatch.setattr(ens, "Model", lambda folder, **_kwargs: _Constant(float(folder[-1])))
+    networks = EnsembleModel(base)
     lr = np.zeros((1, 1, 1))
     assert networks.member_arrays(lr)[:, 0, 0, 0].tolist() == [1.0, 2.0, 3.0]
     assert networks.member_arrays(lr, indices=[2, 0])[:, 0, 0, 0].tolist() == [3.0, 1.0]
 
 
-def test_member_arrays_needs_a_network():
-    with pytest.raises(RuntimeError, match="no model is loaded from 'x'"):
-        EnsembleModel("x", _models=[]).member_arrays(np.zeros((1, 1, 1)))
+def test_member_arrays_needs_a_network(tmp_path):
+    with pytest.raises(RuntimeError, match="no model is loaded from "):
+        EnsembleModel(str(tmp_path)).member_arrays(np.zeros((1, 1, 1)))

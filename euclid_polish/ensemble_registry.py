@@ -19,8 +19,8 @@ from FASRC after a local archive) is NOT re-activated.
 
 ``universal`` lists the single-image multi-knee models
 (:func:`is_universal_origin`). They live in the same ``member_NNN`` dirs and
-namespace as the active members, but :func:`active_member_dirs`,
-:func:`active_labels` and :func:`regime_labels` leave them out. A pull registers the name BEFORE its
+namespace as the active members, but :func:`active_member_dirs` and
+:func:`regime_labels` leave them out. A pull registers the name BEFORE its
 rsync, so the bootstrap never activates the arriving dir, and an entry is
 never dropped for a missing dir (mid-pull, or deleted by the mirror); a pull
 whose rsync fails removes the registration it added
@@ -282,23 +282,9 @@ def active_member_dirs(base_dir: str) -> list[str]:
             for n in load_registry(base_dir)["active"]]
 
 
-def active_labels(base_dir: str) -> list[str]:
-    """Model labels of every registry-active member (both star regimes),
-    aligned with member order: one ``NN·psnr`` per active member. Caches
-    validate against the per-regime :func:`regime_labels`, not this list.
-    Evaluation uses only each member's
-    PSNR-best checkpoint — the ``loss_best/`` sub-track is still saved during
-    training (and can seed forks) but is never run."""
-    return [os.path.basename(d).removeprefix("member_") + "·psnr"
-            for d in active_member_dirs(base_dir)]
-
-
 def regime_labels(base_dir: str, starless: bool) -> list[str]:
-    """Active-member labels of ONE star regime, matching exactly what
-    :class:`~euclid_polish.ensemble.EnsembleModel` loads for that regime:
-    registry-active ∩ has-checkpoint ∩ matching star regime, in member order.
-
-    :func:`active_labels` spans both regimes."""
+    """Labels (``NN·psnr``) of the active members with a checkpoint whose target leaves the stars out
+    (``starless``) or keeps them, in the order of the registry. Only the latter can be loaded."""
     out = []
     for d in active_member_dirs(base_dir):
         if (os.path.isdir(d) and _checkpoint_exists(d)

@@ -17,7 +17,7 @@ from typing import Any, get_args, get_origin, get_type_hints
 from euclid_polish.config import Config
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
 from euclid_polish.sky.observation.nisp_artefacts import MODES
-from euclid_polish.training.loss_names import KNEE_LOSS_MODES, LOSS_NAMES
+from euclid_polish.training.kinds import LOSSES, POLISH, loss_for, network_kind
 from euclid_polish.training.setting_checks import (
     NON_NEGATIVE,
     POSITIVE,
@@ -37,7 +37,6 @@ from euclid_polish.training.setting_checks import (
     optional,
     period_scales,
     pixel_pair,
-    positive_list,
     step_list,
     whole,
 )
@@ -62,6 +61,9 @@ DEFAULT_EQUIVARIANCE_MASK = (4, 4)
 EQUIVARIANCE_FORM = "pre_head_mse"
 #: Electrons. Bounds of a new learned output knee.
 LEARNED_KNEE_BOUNDS_E = (0.01, 1.0e4)
+#: Electrons. Where a new learned output knee starts. Training moves it down from larger values and has not
+#: converged at the end of any run, so a start far above costs steps.
+DEFAULT_OUTPUT_KNEE_E = 0.1
 
 #: The scales of members whose ``origin.json`` has an isotropy penalty but no scales.
 LEGACY_ISOTROPY_SCALES: Scales = ((64.0, 3.0, 21.0, 1.0),)
@@ -95,25 +97,31 @@ class Settings:
 class NetworkSettings(Settings):
     """The network and the stretch of its input and output.
 
-    Electrons are stretched as ``asinh(x / knee)``.
+    Electrons are stretched as ``asinh(x / knee)``. There are two kinds of network:
+
+    * POLISH has one knee, ``asinh_knee``. Its input and its output are in that stretch.
+    * EuclidPOLISH has several, ``asinh_knees``, and ``learn_output_knee``. It reads the image stretched at
+      each of them, and learns one output knee per band, between 0.01 and 10000 e-. It returns electrons.
 
     Parameters
     ----------
     num_res_blocks : int
         Residual blocks in the trunk.
     asinh_knee : float or None
-        Electrons. The one knee of the input and the target. ``None``: 100 e- in every band.
+        Electrons. The knee of POLISH. ``None``: 100 e- in every band.
     asinh_knees : tuple of float or None
-        Electrons. Stretch the input at each of these knees and stack the copies as channels. Excludes
-        ``asinh_knee``.
+        Electrons. The input knees of EuclidPOLISH.
     output_knee : float or None
-        Electrons; needs ``asinh_knees``. Return one image stretched at this knee, instead of one per knee.
-        With ``learn_output_knee`` it is the starting value (``None``: 0.1).
+        Electrons. Where the learned output knee starts. ``None``: 0.1.
     learn_output_knee : bool
-        Make the output knee trainable, one value per band between 0.01 and 10000 e-. The network then returns
-        electrons. Needs ``asinh_knees``.
+        True for EuclidPOLISH.
     icnr : bool
         Start the upsampling layer as a nearest-neighbor resize, which has no checkerboard.
+
+    Raises
+    ------
+    ValueError
+        If the settings describe neither kind.
     """
 
     num_res_blocks: int = _setting(Config.DEFAULT_NUM_RES_BLOCKS, whole(1))
@@ -127,71 +135,55 @@ class NetworkSettings(Settings):
         need(not (self.asinh_knee and self.asinh_knees),
               f"set asinh_knee (one knee) or asinh_knees (several), not both; got {self.asinh_knee!r} "
               f"and {self.asinh_knees!r}")
-        for name in ("output_knee", "learn_output_knee"):
-            need(self.asinh_knees or not getattr(self, name),
-                  f"{name}={getattr(self, name)!r} needs asinh_knees (a multi-knee member)")
+        if self.kind == POLISH:
+            need(self.output_knee is None,
+                  f"output_knee={self.output_knee!r} needs asinh_knees and learn_output_knee")
+            return
+        if self.output_knee is None:
+            object.__setattr__(self, "output_knee", DEFAULT_OUTPUT_KNEE_E)
         low, high = LEARNED_KNEE_BOUNDS_E
-        need(not self.learn_output_knee or self.output_knee is None or low < self.output_knee < high,
+        need(self.output_knee is not None and low < self.output_knee < high,
               f"a learned output knee must start inside ({low:g}, {high:g}) e-, "
               f"got output_knee={self.output_knee!r}")
 
     @property
-    def single_image(self) -> bool:
-        """bool : Whether a network that reads several knees returns one image."""
-        return self.learn_output_knee or self.output_knee is not None
+    def kind(self) -> str:
+        """str : ``"POLISH"`` or ``"EuclidPOLISH"``."""
+        return network_kind(len(self.asinh_knees or (self.asinh_knee,)),
+                            learned_output_knee=self.learn_output_knee)
+
+
+def _loss_name(_name: str, value: Any) -> str | None:
+    """A loss that POLISH or EuclidPOLISH has."""
+    return None if value is None else loss_for(POLISH, value)
 
 
 @dataclass(frozen=True)
 class LossSettings(Settings):
     """The reconstruction loss, on stretched images.
 
-    Every setting but ``loss`` applies to a network with ``asinh_knees``.
-
     Parameters
     ----------
-    loss : {"l1", "l2", "l3", "mse"}
-        Mean absolute error, root mean square error, cubic root of the mean cube, or mean square error.
-    knee_loss : {"plain", "balanced"}
-        ``"plain"``: one loss over all channels. ``"balanced"``: the geometric mean of one loss per band and
-        knee.
-    loss_knees : tuple of float or None
-        Electrons. The knees the output is scored at, among ``asinh_knees``. ``None``: all of them.
+    loss : {"l1", "l2"} or None
+        Mean absolute error, or root mean square error. EuclidPOLISH always trains with ``"l2"``, taken for
+        every band at every knee and combined with equal weight. ``None``: ``"l1"`` for POLISH, ``"l2"`` for
+        EuclidPOLISH.
     loss_floor : float or None
         Floor inside the stretch of the loss, as a fraction of each band's noise per pixel. Detail below it
-        earns nothing. ``None`` or 0: no floor. Needs a learned output knee.
-    knee_tilt : float
-        Knee ``k`` weighs ``k**knee_tilt`` in a balanced loss, so a negative tilt favors faint light. In
-        [-2, 2]; 0: equal weights.
-    loss_knee_weights : tuple of float or None
-        One weight per scored knee of a balanced loss. ``None``: equal weights.
-    lupton_loss : bool
-        Score one Lupton asinh magnitude per band, softened at the band's noise, instead of the knees. Needs a
-        learned output knee.
+        earns nothing. ``None`` or 0: no floor. For EuclidPOLISH only.
     """
 
-    loss: str = _choice("l1", LOSS_NAMES)
-    knee_loss: str = _choice("plain", KNEE_LOSS_MODES)
-    loss_knees: tuple[float, ...] | None = _setting(None, optional(distinct_knees))
+    loss: str | None = field(default=None, metadata={"check": _loss_name, "choices": LOSSES[POLISH]})
     loss_floor: float | None = _setting(None, optional(NON_NEGATIVE))
-    knee_tilt: float = _setting(0.0, between(-2, 2))
-    loss_knee_weights: tuple[float, ...] | None = _setting(None, optional(positive_list))
-    lupton_loss: bool = _setting(False, flag)
 
     def _check_together(self) -> None:
         if self.loss_floor == 0:
             object.__setattr__(self, "loss_floor", None)
-        for name in ("knee_tilt", "loss_knee_weights"):
-            need(self.knee_loss == "balanced" or not getattr(self, name),
-                  f"{name}={getattr(self, name)!r} needs knee_loss='balanced', got {self.knee_loss!r}")
-        replaced = [name for name in ("loss_knees", "loss_floor", "knee_tilt", "loss_knee_weights")
-                    if getattr(self, name)]
-        need(not (self.lupton_loss and replaced),
-              f"lupton_loss replaces the knee grid: it excludes {', '.join(replaced)}")
 
 
 @dataclass(frozen=True)
 class PenaltySettings(Settings):
-    """Terms added to the loss. Each needs a learned output knee and images in electrons.
+    """Terms added to the loss of EuclidPOLISH. Each needs training images in electrons.
 
     The live forward model and any :class:`~euclid_polish.training.data.TrainingData` give electrons, stored
     records do not.
@@ -206,8 +198,6 @@ class PenaltySettings(Settings):
     isotropy_scales : tuple of (window, shortest, longest, weight) or None
         Window size and range of periods to judge, high-resolution pixels, and the weight of that range.
         ``None``: ``DEFAULT_ISOTROPY_SCALES``.
-    isotropy_per_batch : bool
-        Judge each batch alone instead of a moving average over recent batches.
     isotropy_tolerance : float or None
         Relative excess of error power in one direction that costs nothing. ``None``: 0.05.
     real_equivariance : float
@@ -221,31 +211,24 @@ class PenaltySettings(Settings):
         Fractions of the run at which the weight leaves 0 and reaches its full value. ``None``: (0.2, 0.4).
     real_equivariance_mask : (int, int) or None
         Low-resolution pixels left out at the edge of a crop and around blank input pixels. ``None``: (4, 4).
-    brightness_consistency : bool
-        The result, observed again as Euclid would, must match the truth within the noise at several block
-        sizes. Needs the live forward model, whose PSFs and noise it uses.
     """
 
     isotropy_penalty: float = _setting(0.0, NON_NEGATIVE)
     isotropy_knee: float | None = _setting(None, optional(POSITIVE))
     isotropy_scales: Scales | None = _setting(None, optional(period_scales))
-    isotropy_per_batch: bool = _setting(False, flag)
     isotropy_tolerance: float | None = _setting(None, optional(NON_NEGATIVE))
     real_equivariance: float = _setting(0.0, NON_NEGATIVE)
     real_equivariance_tiles: str | None = _setting(None, optional(lambda name, value: str(value)))
     real_equivariance_batch: int | None = _setting(None, optional(whole(1)))
     real_equivariance_ramp: tuple[float, float] | None = _setting(None, optional(fraction_pair))
     real_equivariance_mask: tuple[int, int] | None = _setting(None, optional(pixel_pair))
-    brightness_consistency: bool = _setting(False, flag)
 
     def _check_together(self) -> None:
         for weight in ("isotropy_penalty", "real_equivariance"):
             prefix = weight.removesuffix("_penalty") + "_"
             for item in fields(self):
                 value = getattr(self, item.name)
-                # A tolerance of 0 is a choice, so 0 does not count as "not set" here.
-                unset = value is None or value is False
-                if item.name != weight and item.name.startswith(prefix) and not unset:
+                if item.name != weight and item.name.startswith(prefix) and value is not None:
                     need(getattr(self, weight), f"{item.name}={value!r} needs a positive {weight}")
         need(not self.real_equivariance or self.real_equivariance_tiles,
               f"real_equivariance={self.real_equivariance:g} needs real_equivariance_tiles "
@@ -256,7 +239,7 @@ class PenaltySettings(Settings):
 class ObservationSettings(Settings):
     """The simulated observation of a scene.
 
-    Every setting but ``noise_aug`` applies to the live forward model.
+    The settings apply to the live forward model.
 
     Parameters
     ----------
@@ -274,8 +257,6 @@ class ObservationSettings(Settings):
         Share of sources above full well that get a blank rectangular core. At most 0.5.
     noise_texture_jitter : bool
         Draw the number of dithered exposures per scene and band, so that no single noise texture is learned.
-    noise_aug : float
-        Extra Gaussian noise on the input, in units of the read noise. 0: off.
     nisp_artefacts : {"off", "real", "mask"}
         ``"real"``: paste artifacts cut from real NISP images and mask them as at inference. ``"mask"``: the
         mask alone.
@@ -295,7 +276,6 @@ class ObservationSettings(Settings):
     saturation_mask_prob: float = _setting(Config.TRAIN_SATURATION_MASK_PROB,
                                            between(0, Config.TRAIN_SATURATION_MASK_PROB_MAX))
     noise_texture_jitter: bool = _setting(False, flag)
-    noise_aug: float = _setting(0.0, NON_NEGATIVE)
     nisp_artefacts: str = _choice(Config.TRAIN_NISP_ARTEFACTS, MODES, artefact_mode)
     blank_pixels: str = _choice(Config.TRAIN_BLANK_PIXELS, (*blank_pixel_releases(), "off"),
                                 blank_pixel_release)
@@ -320,10 +300,6 @@ class SceneSettings(Settings):
         Crops cut from one observed scene (live forward model).
     hr_crop_size : int
         Side of a crop, high-resolution pixels (live forward model).
-    bootstrap : float or None
-        Share of the scenes this run trains on, chosen by its seed. In (0, 1). ``None``: all.
-    starless : bool
-        ``True``: the target has no stars, so the network removes them. ``False``: the target keeps them.
     target_psf_fwhm_arcsec : float
         Arcseconds. FWHM of the Gaussian the target is smoothed with. 0: none.
     galaxy_blur_prob : float
@@ -339,8 +315,6 @@ class SceneSettings(Settings):
 
     crops_per_field: int = _setting(8, whole(1))
     hr_crop_size: int = _setting(256, whole(1))
-    bootstrap: float | None = _setting(None, optional(PROBABILITY))
-    starless: bool = _setting(False, flag)
     target_psf_fwhm_arcsec: float = _setting(Config.TARGET_PSF_FWHM_ARCSEC,
                                              between(0, Config.TARGET_PSF_FWHM_MAX_ARCSEC, unit=" arcsec"))
     galaxy_blur_prob: float = _setting(Config.TRAIN_GALAXY_BLUR_PROB, PROBABILITY)
@@ -349,10 +323,6 @@ class SceneSettings(Settings):
         between(0, Config.TARGET_PSF_FWHM_MAX_ARCSEC, above=True, unit=" arcsec"))
     galaxy_flux_scale_prob: float = _setting(Config.TRAIN_GALAXY_FLUX_SCALE_PROB, PROBABILITY)
     smooth_light_prob: float = _setting(Config.TRAIN_SMOOTH_LIGHT_PROB, PROBABILITY)
-
-    def _check_together(self) -> None:
-        if self.bootstrap in (0.0, 1.0):
-            object.__setattr__(self, "bootstrap", None)
 
 
 @dataclass(frozen=True)

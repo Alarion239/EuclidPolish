@@ -5,20 +5,19 @@ observes them anew on every visit. Other sources of examples are a
 :class:`~euclid_polish.training.data.TrainingData`.
 
 The parallel maps draw from stateful TensorFlow generators in the order the threads arrive, so the seed fixes
-the shuffle and the kept fields, but not which random crop goes with which field.
+the shuffle, but not which random crop goes with which field.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any, cast
 
 import numpy as np
 import tensorflow as tf
 
 from euclid_polish.config import Config
 from euclid_polish.image.tfio import parse_example
-from euclid_polish.training.augmentation import add_lr_noise, random_crop, random_dihedral
+from euclid_polish.training.augmentation import random_crop, random_dihedral
 from euclid_polish.training.data import read_record_pairs
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from euclid_polish.training.python_calls import PYTHON_CALLS
@@ -39,9 +38,6 @@ def record_pipeline(
     stretch: PairStretch,
     scale: int = 2,
     augment: bool = True,
-    noise_aug_rn: float = 0.0,
-    bootstrap_keep: float | None = None,
-    bootstrap_seed: int = 0,
     target_fwhm_arcsec: float = Config.TARGET_PSF_FWHM_ARCSEC,
 ) -> tf.data.Dataset:
     """Stretched batches from a file of LR fields and a file of HR fields.
@@ -60,13 +56,6 @@ def record_pipeline(
     augment : bool
         True for training: an endless, shuffled stream of randomly flipped and rotated crops of
         ``Config.DEFAULT_HR_CROP_SIZE`` HR pixels. False for validation: the whole fields, once.
-    noise_aug_rn : float
-        Extra Gaussian noise on the LR crops, in units of the read noise of each band.
-    bootstrap_keep : float, optional
-        Train on this fraction of the fields. The choice depends on ``bootstrap_seed`` and the position of
-        a field in the file only, so it is the same in every epoch and after a resume.
-    bootstrap_seed : int
-        Seed of that choice.
     target_fwhm_arcsec : float, arcsec
         FWHM of the Gaussian that smooths the HR fields.
 
@@ -80,10 +69,9 @@ def record_pipeline(
     def training_crop(lr: tf.Tensor, hr: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
         lr, hr = random_crop(lr, hr, Config.DEFAULT_HR_CROP_SIZE, scale)
         lr, hr = random_dihedral(lr, hr)
-        return stretch(add_lr_noise(lr, float(noise_aug_rn)), hr)
+        return stretch(lr, hr)
 
     if augment:
-        pairs = _keep_fields(pairs, bootstrap_keep, bootstrap_seed)
         pairs = (pairs.shuffle(_PAIR_SHUFFLE)
                  .map(training_crop, num_parallel_calls=tf.data.AUTOTUNE)
                  .repeat())
@@ -96,10 +84,6 @@ def live_pipeline(
     clean_path: str,
     batch_size: int,
     forward: OnTheFlyForward,
-    *,
-    noise_aug_rn: float = 0.0,
-    bootstrap_keep: float | None = None,
-    bootstrap_seed: int = 0,
 ) -> tf.data.Dataset:
     """Endless batches, in electrons, of clean fields observed by ``forward``.
 
@@ -116,8 +100,6 @@ def live_pipeline(
         Crops per batch.
     forward : OnTheFlyForward
         Makes the crops of a field.
-    noise_aug_rn, bootstrap_keep, bootstrap_seed
-        As for :func:`record_pipeline`.
 
     Returns
     -------
@@ -137,36 +119,15 @@ def live_pipeline(
         hr.set_shape((crops, side, side, Config.NUM_HR_CHANNELS))
         return lr, hr
 
-    def augment(lr: tf.Tensor, hr: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
-        lr, hr = random_dihedral(lr, hr)
-        return add_lr_noise(lr, float(noise_aug_rn)), hr
-
     fields = tf.data.TFRecordDataset(clean_path).map(
         lambda raw: parse_example(raw, Config.NUM_HR_CHANNELS), num_parallel_calls=tf.data.AUTOTUNE)
     # The second shuffle holds the crops of at least 16 fields, so that a batch mixes exposures.
-    return (_keep_fields(fields, bootstrap_keep, bootstrap_seed)
+    return (fields
             .shuffle(_FIELD_SHUFFLE)
             .map(observe, num_parallel_calls=tf.data.AUTOTUNE)
             .unbatch()
             .shuffle(max(256, 4 * batch_size, 16 * crops))
-            .map(augment, num_parallel_calls=tf.data.AUTOTUNE)
+            .map(random_dihedral, num_parallel_calls=tf.data.AUTOTUNE)
             .repeat()
             .batch(batch_size)
             .prefetch(Config.TRAIN_PREFETCH_BATCHES))
-
-
-def _keep_fields(fields: tf.data.Dataset, keep: float | None, seed: int) -> tf.data.Dataset:
-    """Keep the fraction ``keep`` of the fields, chosen by ``seed`` and the number of the field."""
-    if keep is None or not 0.0 < float(keep) < 1.0:
-        return fields
-    fraction = float(keep)
-    key = int(seed) & 0x7FFFFFFF            # a stateless seed is a 32-bit integer
-
-    def kept(number: tf.Tensor, _field: Any) -> tf.Tensor:
-        draw = tf.random.stateless_uniform(
-            [], seed=tf.stack([tf.constant(key, tf.int32), tf.cast(number, tf.int32)]))
-        return draw < fraction
-
-    return (fields.enumerate()
-            .filter(cast(Callable[..., tf.Tensor], kept))
-            .map(lambda _number, field: field))

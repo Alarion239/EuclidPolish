@@ -36,7 +36,7 @@ score = score_milestone
 
 def load(member: str, step: int) -> EnsembleModel:
     """One milestone with the ``member_arrays`` that the analysis scripts call."""
-    return EnsembleModel(materialize(member, step), labels=[member], include_universal=True, starless=False)
+    return EnsembleModel(materialize(member, step), labels=[member], include_universal=True)
 
 
 def pull(member: str) -> list[int]:

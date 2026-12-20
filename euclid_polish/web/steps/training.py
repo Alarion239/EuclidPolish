@@ -11,7 +11,7 @@ from typing import Any
 
 from euclid_polish.config import Config
 from euclid_polish.ensemble_registry import default_ensemble_dir, next_member_names
-from euclid_polish.training.loss_names import KNEE_LOSS_MODES, LOSS_NAMES
+from euclid_polish.training.kinds import LOSSES, POLISH
 from euclid_polish.web import fasrc_jobs
 from euclid_polish.web.helpers import population_calibration
 from euclid_polish.web.steps.base import FASRCPipelineStep
@@ -22,6 +22,8 @@ from euclid_polish.web.steps.resources import (
 from euclid_polish.web.steps.task_params import TaskParam
 
 _MEMBER_NAME = re.compile(r"member_(\d+)")
+#: What the form offers for the loss over several knees; the second is the one that networks have.
+_KNEE_LOSSES = ("plain", "balanced")
 
 
 def submitted_member_names() -> set[str]:
@@ -105,7 +107,7 @@ class EnsembleTrainStep(FASRCPipelineStep):
         TaskParam("milestones", "str", None,
                   "Comma-separated steps whose state each member keeps for good "
                   "(milestones/step_N/), each a multiple of evaluate_every."),
-        TaskParam("loss", "choice", "l1", "Run-wide loss.", choices=LOSS_NAMES),
+        TaskParam("loss", "choice", "l1", "Run-wide loss.", choices=LOSSES[POLISH]),
         TaskParam("noise_aug", "float", 0.0,
                   "Extra read-noise augmentation (RN units).", min=0),
         TaskParam("bootstrap", "float", 0.0,
@@ -119,7 +121,7 @@ class EnsembleTrainStep(FASRCPipelineStep):
                   "Multi-knee: output one image stretched at this knee (e⁻).",
                   min=0),
         TaskParam("knee_loss", "choice", "plain",
-                  "Multi-knee channel weighting.", choices=KNEE_LOSS_MODES),
+                  "Multi-knee channel weighting.", choices=_KNEE_LOSSES),
         TaskParam("target_psf_fwhm_arcsec", "float", None,
                   "Target Gaussian PSF FWHM (blank = config default).",
                   min=0, max=float(Config.TARGET_PSF_FWHM_MAX_ARCSEC)),
@@ -340,7 +342,7 @@ class EnsembleTrainStep(FASRCPipelineStep):
         # the per-member JSON override list (validated here so a typo 400s at
         # submit instead of burning a queued GPU job on an argparse exit).
         loss = str(params.get("loss", "")).strip()
-        if loss in LOSS_NAMES:
+        if loss in LOSSES[POLISH]:
             cmd += ["--loss", loss]
         for flag, key in (("--noise-aug", "noise_aug"),
                           ("--bootstrap", "bootstrap")):
@@ -371,8 +373,8 @@ class EnsembleTrainStep(FASRCPipelineStep):
                 cmd += ["--output-knee", f"{float(output_knee):g}"]
             knee_loss = str(params.get("knee_loss", "") or "").strip()
             if knee_loss and knee_loss != "plain":
-                if knee_loss not in KNEE_LOSS_MODES:
-                    raise ValueError(f"knee_loss must be one of {KNEE_LOSS_MODES}")
+                if knee_loss not in _KNEE_LOSSES:
+                    raise ValueError(f"knee_loss must be one of {_KNEE_LOSSES}")
                 cmd += ["--knee-loss", knee_loss]
         evaluate_every = str(params.get("evaluate_every", "") or "").strip()
         if evaluate_every:

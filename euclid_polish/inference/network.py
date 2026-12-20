@@ -33,7 +33,6 @@ def build_network(spec: ModelSpec) -> Model:
 
     It maps the stretched input ``(1, H, W, knees * C_in)`` to ``(1, scale * H, scale * W, C)``.
     """
-    heads = spec.output == "heads"
     knees = len(spec.knees_e)
     learned = {}
     if spec.learned_knee_bounds_e is not None:
@@ -45,8 +44,8 @@ def build_network(spec: ModelSpec) -> Model:
         num_res_blocks=spec.num_res_blocks,
         res_block_expansion=spec.expansion,
         nchan_in=len(spec.bands_in) * knees,
-        nchan_out=len(spec.bands_out) * (knees if heads else 1),
-        input_knees=1 if heads else knees,
+        nchan_out=len(spec.bands_out),
+        input_knees=knees,
         # The gains come from the stored weights, so the check for uninitialized ones is not needed.
         eager_weight_norm_init=True,
         **learned,

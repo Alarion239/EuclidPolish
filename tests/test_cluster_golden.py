@@ -8,12 +8,21 @@ from typing import Any
 
 import pytest
 
+from euclid_polish.training.kinds import RETIRED_LOSSES
 from tests.golden.make_cluster_golden import REFERENCE, describe
+
+
+def _without_retired_losses(recorded: dict[str, Any]) -> dict[str, Any]:
+    """An object of the reference; the choices of the loss setting lose those that are gone."""
+    if recorded.get("name") == "loss" and recorded.get("choices"):
+        return recorded | {"choices": [loss for loss in recorded["choices"] if loss not in RETIRED_LOSSES]}
+    return recorded
 
 
 @pytest.fixture
 def both(tmp_path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict[str, Any], dict[str, Any]]:
-    return describe(tmp_path.resolve(), monkeypatch), json.loads(REFERENCE.read_text(encoding="utf-8"))
+    reference = json.loads(REFERENCE.read_text(encoding="utf-8"), object_hook=_without_retired_losses)
+    return describe(tmp_path.resolve(), monkeypatch), reference
 
 
 def _differences(now: Any, reference: Any, where: str) -> Iterator[str]:

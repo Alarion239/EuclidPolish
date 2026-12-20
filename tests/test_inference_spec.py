@@ -38,7 +38,7 @@ def test_margin_and_output_scale():
     ({"knees_e": (0.0, 1.0)}, "knees_e"),
     ({"output": "counts"}, "counts"),
     ({"output_knee_e": 10.0}, "output_knee_e"),
-    ({"output": "heads", "learned_knee_bounds_e": None, "output_knee_e": 7.0}, "7.0"),
+    ({"output": "heads"}, "heads"),
     ({"zeropoints_ab": (34.3,)}, "zeropoints_ab"),
     ({"pixel_scale_arcsec": -0.1}, "pixel_scale_arcsec"),
     ({"schema_version": 2}, "schema_version 2"),
@@ -64,10 +64,8 @@ def test_reading_a_spec_does_not_import_tensorflow():
 @pytest.mark.parametrize(("contract", "expected"), [
     ("default knee", {"knees_e": (100.0,), "output": "stretched", "output_knee_e": 100.0}),
     ("custom knee", {"knees_e": (30.0,), "output": "stretched", "output_knee_e": 30.0}),
-    ("fixed output knee", {"knees_e": KNEES, "output": "stretched", "output_knee_e": 10.0}),
     ("learned output knee", {"knees_e": KNEES, "output": "electrons", "output_knee_e": None,
                              "learned_knee_bounds_e": (0.01, 1.0e4)}),
-    ("heads", {"knees_e": KNEES, "output": "heads", "output_knee_e": 100.0}),
     ("one band", {"bands_in": ("VIS",), "bands_out": ("VIS",), "knees_e": (100.0,)}),
     ("four bands to VIS", {"bands_in": EUCLID_BANDS, "bands_out": ("VIS",)}),
 ])
@@ -102,7 +100,7 @@ def test_checkpoints_below_a_member_find_its_origin(tmp_path, below):
     member = save_member(tmp_path / "m", "learned output knee")
     save_checkpoint(member / below, seed=2, **CONTRACTS["learned output knee"][0])
     assert read_model_spec(member / below).knees_e == KNEES
-    assert Model(str(member / below))._asinh_knees == KNEES
+    assert Model(str(member / below)).network_settings.asinh_knees == KNEES
 
 
 def test_the_search_does_not_climb_past_the_member(tmp_path):
@@ -116,20 +114,6 @@ def test_several_knees_without_a_record_name_origin_json(tmp_path):
     folder = save_member(tmp_path / "m", "learned output knee")
     (folder / "origin.json").unlink()
     with pytest.raises(ValueError, match=r"origin\.json.*asinh_knees"):
-        read_model_spec(folder)
-
-
-def test_heads_without_a_record_name_origin_json(tmp_path):
-    folder = save_member(tmp_path / "m", "heads")
-    (folder / "origin.json").unlink()
-    with pytest.raises(ValueError, match=r"origin\.json"):
-        read_model_spec(folder)
-
-
-def test_fixed_output_knee_without_a_record(tmp_path):
-    folder = save_member(tmp_path / "m", "fixed output knee")
-    (folder / "origin.json").write_text(json.dumps({"asinh_knees": KNEES}))
-    with pytest.raises(ValueError, match="output_knee"):
         read_model_spec(folder)
 
 

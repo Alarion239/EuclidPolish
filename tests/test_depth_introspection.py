@@ -68,7 +68,7 @@ def test_fork_inherits_source_depth(tmp_path):
     # depth (weights are copied verbatim) and say so via _num_res_blocks.
     dst = Model(str(tmp_path / "dst"), num_res_blocks=1, seed=2,
                 init_weights_from=src_dir)
-    assert dst._num_res_blocks == 2
+    assert dst.network_settings.num_res_blocks == 2
     for a, b in zip(src._tf_model.get_weights(),
                     dst._tf_model.get_weights(), strict=True):
         assert np.array_equal(a, b)
@@ -79,7 +79,7 @@ def test_model_reports_actual_depth_on_load(tmp_path):
     m2 = Model(d, num_res_blocks=2, seed=1)
     _save_model_ckpt(m2._tf_model, d)
     reloaded = Model(d, num_res_blocks=32)      # stale global default
-    assert reloaded._num_res_blocks == 2
+    assert reloaded.network_settings.num_res_blocks == 2
 
 
 def test_prune_orphaned_checkpoints(tmp_path):
@@ -120,8 +120,8 @@ def test_networks_of_different_depths_load_together(tmp_path):
         _save_model_ckpt(m._tf_model, d)
 
     ens = EnsembleModel(base, num_res_blocks=32)   # stale global default
-    assert ens.n_members == 2
-    assert sorted(m._num_res_blocks for m in ens.members) == [1, 2]
+    assert len(ens.members) == 2
+    assert sorted(m.network_settings.num_res_blocks for m in ens.members) == [1, 2]
     lr = np.random.default_rng(0).normal(0, 1, (8, 8, 4)).astype(np.float32)
     first, second = ens.member_arrays(lr)
     assert first.shape == second.shape == (16, 16, 4)

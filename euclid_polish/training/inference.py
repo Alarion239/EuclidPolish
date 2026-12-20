@@ -7,7 +7,6 @@ images and visualizing the results.
 
 
 import json
-import math
 import os
 import re
 from collections.abc import Sequence
@@ -21,8 +20,8 @@ from euclid_polish.training.augmentation import (
     asinh_stretch_lr,
     asinh_stretch_multi_knee,
     inverse_asinh_stretch_hr,
-    inverse_asinh_stretch_multi_knee,
 )
+from euclid_polish.training.kinds import check_retired, network_kind
 from euclid_polish.training.models.common import resolve_single
 from euclid_polish.training.models.output_knee import (
     KNEE_BOUNDS_NAME,
@@ -213,7 +212,7 @@ def _origin_value(checkpoint_dir: str, key: str, convert):
 
 
 def infer_checkpoint_asinh_knee(checkpoint_dir: str) -> float | None:
-    """The per-member asinh stretch knee (electrons) a checkpoint trained under,
+    """The asinh knee (electrons) a POLISH checkpoint trained under,
     read from its ``origin.json`` (see :func:`member_search_dirs`). Unlike
     depth, the knee can't be introspected from weights — it's a normalization
     of the *inputs*, recorded only in the sidecar. ``None`` when there is no
@@ -224,17 +223,24 @@ def infer_checkpoint_asinh_knee(checkpoint_dir: str) -> float | None:
 
 
 def infer_checkpoint_asinh_knees(checkpoint_dir: str) -> tuple[float, ...] | None:
-    """The knees a multi-knee member trained under (``asinh_knees`` in its
-    ``origin.json``, found as for the single knee); ``None`` for a
-    single-knee member."""
+    """The input knees a EuclidPOLISH checkpoint trained under (``asinh_knees``
+    in its ``origin.json``, found as for the single knee); ``None`` for
+    POLISH."""
     return _origin_value(checkpoint_dir, "asinh_knees",
                          lambda knees: tuple(float(q) for q in knees)) or None
 
 
-def infer_checkpoint_output_knee(checkpoint_dir: str) -> float | None:
-    """The knee a single-image multi-knee member's one output is stretched at
-    (``output_knee`` in its ``origin.json``); ``None`` otherwise."""
-    return _origin_value(checkpoint_dir, "output_knee", float)
+def infer_checkpoint_output_knee_start(checkpoint_dir: str) -> float | None:
+    """Where the learned output knees of EuclidPOLISH started, electrons
+    (``learned_output_knee`` in its ``origin.json``); ``None`` if it is not
+    recorded."""
+    return _origin_value(checkpoint_dir, "learned_output_knee", lambda head: head.get("init_e"))
+
+
+def refuse_starless(checkpoint_dir: str) -> None:
+    """Raise a :class:`~euclid_polish.training.kinds.RetiredError` for a network that was trained to remove
+    the stars, which only its ``origin.json`` says."""
+    check_retired("starless", _origin_value(checkpoint_dir, "starless", bool))
 
 
 def infer_checkpoint_artifact_mask(checkpoint_dir: str) -> str | None:
@@ -242,12 +248,6 @@ def infer_checkpoint_artifact_mask(checkpoint_dir: str) -> str | None:
     went through (``nisp_artefacts_input_version`` in its ``origin.json``);
     ``None`` without one."""
     return _origin_value(checkpoint_dir, "nisp_artefacts_input_version", str)
-
-
-def default_head_knee(knees: Sequence[float]) -> float:
-    """The image a multi-knee member returns by default: the knee nearest
-    (in log) the per-band default stretch."""
-    return min(knees, key=lambda q: abs(math.log(float(q) / float(Config.STRETCH_SCALE_E))))
 
 
 def checkpoint_step(checkpoint_dir: str) -> int | None:
@@ -366,14 +366,14 @@ def load_model_from_checkpoint(
                   f"(requested {num_res_blocks}); using the checkpoint's.")
         num_res_blocks = ckpt_blocks
 
-    # A single-image multi-knee member reads K knee blocks of its bands
-    # (nchan_in = K · nchan_out); rebuild its per-band skip over all K.
-    input_knees = (nchan_in // nchan_out
-                   if 1 < nchan_out < nchan_in and nchan_in % nchan_out == 0 else 1)
-    # A learned output head is part of the layer graph: build it when the
-    # checkpoint carries one (the restore below sets its learned knees).
-    # Its bounds come from the checkpoint too (older heads: a 0.1 e⁻ floor).
+    # EuclidPOLISH has a learned output knee and reads every band at K knees
+    # (nchan_in = K · nchan_out). A POLISH with one output band may read more
+    # bands than it returns; with several, it returns those that it reads.
+    # The bounds of the learned knees come from the checkpoint too (older
+    # layers: a 0.1 e⁻ floor); the restore below sets the knees.
     learned = infer_checkpoint_learned_output_knee(checkpoint_dir)
+    input_knees = 1 if learned is None and nchan_out == 1 else nchan_in // nchan_out
+    network_kind(input_knees, learned_output_knee=learned is not None)
     bounds = infer_checkpoint_learned_knee_bounds(checkpoint_dir)
     model = wdsr(
         scale=scale, num_res_blocks=num_res_blocks,
@@ -443,130 +443,51 @@ def _model_input(model, lr_input, n_knees: int = 1) -> tuple[np.ndarray, np.ndar
     return lr_data, lr_for_model
 
 
-def reconstruct_heads(model, lr_input, *, knees: Sequence[float]) -> np.ndarray:
-    """Every knee's SR image of a multi-knee member: ``(K, H', W', C)``
-    electrons, in ``knees`` order (the model predicts ``asinh(x / q)`` for
-    each knee ``q``; each block is un-stretched with its own knee)."""
-    _lr_data, lr_for_model = _model_input(model, lr_input, len(knees))
-    return _heads_from_bands(model, lr_for_model, knees)
-
-
-def _heads_from_bands(model, lr_for_model: np.ndarray, knees: Sequence[float]) -> np.ndarray:
-    stretched = asinh_stretch_multi_knee(tf.constant(lr_for_model), knees)
-    sr = resolve_single(model, stretched).numpy().astype(np.float32)
-    # Same ±20 guard as the single-knee path (see ``reconstruct``).
-    sr = np.clip(sr, -20.0, 20.0)
-    return inverse_asinh_stretch_multi_knee(
-        tf.constant(sr), knees).numpy().astype(np.float32)
-
-
 def reconstruct(
     model,
     lr_input,
     *,
     knee: float | None = None,
     knees: Sequence[float] | None = None,
-    head_knee: float | None = None,
-    output_knee: float | None = None,
-    output_electrons: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Apply super-resolution to a single LR image.
+    """Super-resolve one LR image.
 
-    Inputs and outputs are raw float32 electrons (over the stacked Euclid VIS
-    integration). Internally this function
-
-      1. asinh-stretches the input by the model's training knee,
-      2. runs the model (which operates entirely in stretched space),
-      3. clips the stretched output for safety, and
-      4. applies sinh × scale to recover electrons.
+    The input is stretched as the network was trained. The output of POLISH is clipped and stretched back;
+    that of EuclidPOLISH is in electrons already.
 
     Parameters
     ----------
     model : tf.keras.Model
-        Trained WDSR model.
-    lr_input : str or np.ndarray
-        Either a ``.npy`` file path or a numpy array in raw electron units.
+        Trained WDSR network.
+    lr_input : str or ndarray, electrons
+        An array, or the path of a ``.npy`` file.
     knee : float, optional
-        The asinh stretch knee (electrons) this model was TRAINED under —
-        the input stretch and output un-stretch must match it, or the model
-        sees a different normalization than it learned. ``None`` → the
-        per-band config default (100 e⁻), correct for every pre-knob model.
-        A member with a non-default knee passes its own here so its electron
-        output is exact and stays comparable with the rest of the ensemble.
-
+        Electrons. The knee of POLISH. ``None``: the default of the bands, 100 e⁻.
     knees : sequence of float, optional
-        A multi-knee member's knees: the input is stretched at every knee and
-        one of the predicted images is returned — ``head_knee``'s, by default
-        :func:`default_head_knee` (see :func:`reconstruct_heads` for all).
-    output_knee : float, optional
-        A single-image multi-knee member: the input is stretched at every
-        knee and its one output is un-stretched at this knee.
-    output_electrons : bool, optional
-        A multi-knee member with a learned output knee: the input is
-        stretched at every knee and the model's output, already electrons,
-        is returned unchanged.
+        Electrons. The input knees of EuclidPOLISH.
 
     Returns
     -------
-    lr_data : ndarray, shape (H, W)
-        The input LR image (2-D VIS plane, raw electrons).
-    sr_data : ndarray, shape (H', W') or (H', W', C)
-        The super-resolved output in raw electrons. 2-D for a
-        single-output (VIS-only / legacy) model; a (H', W', 4) cube for
-        the 4-band VIS+NISP model — channel 0 is VIS, so legacy callers
-        can take ``sr[..., 0]`` (or pass the cube on for color panels).
+    lr_data : ndarray, shape (H, W), electrons
+        The first band of the input, VIS.
+    sr_data : ndarray, shape (H', W', C) or (H', W'), electrons
+        Without a band axis for a POLISH network with one output band.
     """
-    if knees and output_electrons:
-        lr_data, lr_for_model = _model_input(model, lr_input, len(knees))
-        stretched = asinh_stretch_multi_knee(tf.constant(lr_for_model), knees)
-        # The model's last layer (the learned output knee) returns electrons.
-        sr_data = resolve_single(model, stretched).numpy().astype(np.float32)
-        lr_display = lr_data[..., 0] if lr_data.ndim == 3 else lr_data
-        return lr_display, sr_data
-    if knees and output_knee is not None:
-        lr_data, lr_for_model = _model_input(model, lr_input, len(knees))
-        stretched = asinh_stretch_multi_knee(tf.constant(lr_for_model), knees)
-        sr = np.clip(resolve_single(model, stretched).numpy().astype(np.float32), -20.0, 20.0)
-        sr_data = (np.sinh(sr) * np.float32(output_knee)).astype(np.float32)
-        lr_display = lr_data[..., 0] if lr_data.ndim == 3 else lr_data
-        return lr_display, sr_data
+    lr_data, lr_for_model = _model_input(model, lr_input, len(knees) if knees else 1)
+    lr_display = lr_data[..., 0] if lr_data.ndim == 3 else lr_data
     if knees:
-        lr_data, lr_for_model = _model_input(model, lr_input, len(knees))
-        head = default_head_knee(knees) if head_knee is None else float(head_knee)
-        if head not in [float(q) for q in knees]:
-            raise ValueError(f"head_knee {head_knee} is not one of the member's knees {knees}")
-        heads = _heads_from_bands(model, lr_for_model, knees)
-        sr_data = heads[[float(q) for q in knees].index(head)]
-        lr_display = lr_data[..., 0] if lr_data.ndim == 3 else lr_data
-        return lr_display, sr_data
+        stretched = asinh_stretch_multi_knee(tf.constant(lr_for_model), knees)
+        # The last layer, the learned output knee, returns electrons.
+        return lr_display, resolve_single(model, stretched).numpy().astype(np.float32)
 
-    lr_data, lr_for_model = _model_input(model, lr_input)
-
-    # Stretch → model → unstretch. ``clip(±20)`` is a defensive guard against
-    # an untrained / pathological model output: ``sinh(20) ≈ 2.4×10⁸``, well
-    # above any realistic source, but finite in float32 (sinh overflows at ~89).
-    # Per-band asinh stretch mirrors the training pipeline (different scale per
-    # band) rather than a single scalar Config.STRETCH_SCALE_E.
     lr_stretched = asinh_stretch_lr(
         tf.constant(lr_for_model), knee=knee).numpy().astype(np.float32)
     sr_stretched = resolve_single(model, tf.constant(lr_stretched)).numpy().astype(np.float32)
+    # A guard against an untrained network: sinh(20) is about 2.4e8, above any real source, and finite.
     sr_stretched = np.clip(sr_stretched, -20.0, 20.0)
     sr_data = inverse_asinh_stretch_hr(
         tf.constant(sr_stretched), knee=knee
     ).numpy().astype(np.float32)
-    # Single-output models: squeeze the channel axis for the 2-D
-    # visualizers downstream. The 4-band model keeps its (H, W, 4) cube —
-    # callers slice channel 0 for VIS or feed the cube to color panels.
     if sr_data.ndim == 3 and sr_data.shape[-1] == 1:
         sr_data = sr_data[..., 0]
-    # LR returned for display: if the caller passed a multi-channel cube,
-    # show only the VIS channel (band 0).
-    if lr_data.ndim == 3 and lr_data.shape[-1] > 1 or lr_data.ndim == 3 and lr_data.shape[-1] == 1:
-        lr_display = lr_data[..., 0]
-    else:
-        lr_display = lr_data
-
     return lr_display, sr_data
-
-

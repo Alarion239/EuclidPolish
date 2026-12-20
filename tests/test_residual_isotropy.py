@@ -13,7 +13,7 @@ import pytest
 import tensorflow as tf
 
 from euclid_polish import ensemble as ens_mod
-from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec
+from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.model import Model
 from euclid_polish.training.isotropy import (
     DEFAULT_KNEE_E,
@@ -27,6 +27,7 @@ from euclid_polish.training.members import _continue_identity
 from euclid_polish.training.models.wdsr import wdsr
 from euclid_polish.training.trainer import Trainer
 from scripts.train_ensemble import build_specs, parse_args
+from tests._stand_ins import UntrainedModel
 
 KNEES = (0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0)
 #: The penalty needs images in electrons, which only the live forward model gives.
@@ -138,7 +139,7 @@ def _identity(lr, hr):
 
 def _trainer(path, *, isotropy=None, weight=0.0, model=None):
     return Trainer(model or _electron_model(), loss=lambda sr, hr: tf.reduce_mean(tf.square(sr - hr)),
-                   checkpoint_dir=str(path), learning_rate=1e-3, output_electrons=True,
+                   checkpoint_dir=str(path), learning_rate=1e-3, knees=(1.0,),
                    batch_stretch=_identity, isotropy=isotropy, isotropy_weight=weight)
 
 
@@ -164,7 +165,7 @@ def test_the_trainer_adds_the_penalty_to_the_gradient_not_to_the_logged_loss(tmp
 
 def test_the_penalty_needs_electrons_in_and_out(tmp_path):
     with pytest.raises(ValueError, match="electrons"):
-        Trainer(_electron_model(), checkpoint_dir=str(tmp_path / "a"), output_electrons=True,
+        Trainer(_electron_model(), checkpoint_dir=str(tmp_path / "a"), knees=(1.0,),
                 isotropy=ResidualIsotropy(), isotropy_weight=1.0)
     with pytest.raises(ValueError, match="electrons"):
         Trainer(_electron_model(), checkpoint_dir=str(tmp_path / "b"), batch_stretch=_identity,
@@ -201,18 +202,18 @@ def test_model_train_checks_the_knob_before_building_anything(tmp_path):
         learned.train("missing_lr", "missing_hr", steps=1, isotropy_penalty=0.1)
     with pytest.raises(ValueError, match="non-negative"):
         learned.train("missing_lr", "missing_hr", steps=1, isotropy_penalty=-1.0)
-    fixed = Model(str(tmp_path / "f"), scale=2, num_res_blocks=1, asinh_knees=KNEES, output_knee=10.0)
-    with pytest.raises(ValueError, match="learned-output-knee"):
-        fixed.train("missing_lr", "missing_hr", steps=1, isotropy_penalty=0.1, forward_onthefly=True)
+    polish = Model(str(tmp_path / "f"), scale=2, num_res_blocks=1)
+    with pytest.raises(ValueError, match="learned output knee"):
+        polish.train("missing_lr", "missing_hr", steps=1, isotropy_penalty=0.1, forward_onthefly=True)
 
 
 def test_member_spec_cli_and_continue_carry_the_knob(tmp_path):
-    member = {"asinh_knees": list(KNEES), "learn_output_knee": True, "isotropy_penalty": 0.5}
+    member = {"asinh_knees": list(KNEES), "loss": "l2", "learn_output_knee": True, "isotropy_penalty": 0.5}
     spec = build_specs(parse_args([*LIVE_RUN, "--member-spec", json.dumps([member])]),
                        str(tmp_path / "e1"))[0]
     assert spec.isotropy_penalty == 0.5 and spec.isotropy_knee is None
     cli = build_specs(parse_args([*LIVE_RUN, "--asinh-knees", ",".join(map(str, KNEES)),
-                                  "--learn-output-knee", "--isotropy-penalty", "0.2",
+                                  "--learn-output-knee", "--loss", "l2", "--isotropy-penalty", "0.2",
                                   "--isotropy-knee", "0.05"]), str(tmp_path / "e2"))[0]
     assert cli.isotropy_penalty == 0.2 and cli.isotropy_knee == 0.05
     plain = build_specs(parse_args(["--count", "1", "--steps", "10"]), str(tmp_path / "e3"))[0]
@@ -224,7 +225,8 @@ def test_member_spec_cli_and_continue_carry_the_knob(tmp_path):
                         str(tmp_path / "e4"))
     d = tmp_path / "member_312"
     d.mkdir()
-    (d / "origin.json").write_text(json.dumps({"asinh_knees": list(KNEES), "isotropy_penalty": 0.5,
+    (d / "origin.json").write_text(json.dumps({"asinh_knees": list(KNEES), "knee_loss": "balanced", "learned_output_knee": {"init_e": 0.1},
+                                               "isotropy_penalty": 0.5,
                                                "isotropy_knee": 0.01}))
     identity = _continue_identity("member_312", str(d), {}, {})
     assert identity["isotropy_penalty"] == 0.5 and identity["isotropy_knee"] == 0.01
@@ -234,40 +236,26 @@ def test_member_spec_cli_and_continue_carry_the_knob(tmp_path):
     reweighted = _continue_identity("member_312", str(d), {}, {"isotropy_penalty": 0.25})
     assert "isotropy_penalty" not in reweighted                  # the spec's weight wins …
     assert reweighted["isotropy_knee"] == 0.01 and reweighted["isotropy_scales"] == LEGACY_SCALES  # … not its knee/scales
-    (d / "origin.json").write_text(json.dumps({"asinh_knees": list(KNEES), "isotropy_penalty": 0.5,
+    (d / "origin.json").write_text(json.dumps({"asinh_knees": list(KNEES), "knee_loss": "balanced", "learned_output_knee": {"init_e": 0.1},
+                                               "isotropy_penalty": 0.5,
                                                "isotropy_knee": 0.01, "isotropy_scales": [[64, 2, 21]]}))
     assert _continue_identity("member_312", str(d), {}, {})["isotropy_scales"] == ((64.0, 2.0, 21.0, 1.0),)
 
 
-class _Recorder:
-    def __init__(self, checkpoint_dir, *, scale=2, num_res_blocks=32, seed=None, init_weights_from=None,
-                 icnr=False, asinh_knee=None, asinh_knees=None, output_knee=None, learn_output_knee=False):
-        self._num_res_blocks = num_res_blocks
-        self._asinh_knee = asinh_knee
-        self._asinh_knees = tuple(asinh_knees) if asinh_knees else None
-        self._learn_output_knee = bool(learn_output_knee)
-        self._output_knee = None if learn_output_knee else output_knee
-        self.trained: dict = {}
-
-    def train(self, lr, hr, **kwargs):
-        self.trained = kwargs
-
-
 def test_train_members_records_and_passes_the_knob(tmp_path, monkeypatch):
-    monkeypatch.setattr(ens_mod, "Model", _Recorder)
+    monkeypatch.setattr(ens_mod, "Model", UntrainedModel)
     base = tmp_path / "ensemble"
     on = MemberTrainSpec(name="member_313", seed=1, target_steps=10, run_steps=10, loss="l2",
-                         asinh_knees=KNEES, knee_loss="balanced", output_knee=10.0, learn_output_knee=True,
+                         asinh_knees=KNEES, output_knee=10.0, learn_output_knee=True,
                          isotropy_penalty=0.5, forward_onthefly=True)
     off = MemberTrainSpec(name="member_314", seed=2, target_steps=10, run_steps=10, loss="l2",
-                          asinh_knees=KNEES, knee_loss="balanced", output_knee=10.0, learn_output_knee=True)
-    ens = EnsembleModel(str(base), _models=[])
-    ens.train_members("lr", "hr", [on, off])
+                          asinh_knees=KNEES, output_knee=10.0, learn_output_knee=True)
+    models = train_members(str(base), "lr", "hr", [on, off])
     origin = json.loads((base / "member_313" / "origin.json").read_text())
     assert origin["isotropy_penalty"] == 0.5 and origin["isotropy_knee"] == DEFAULT_KNEE_E
     assert origin["isotropy_scales"] == [list(scale) for scale in DEFAULT_SCALES]
     assert "isotropy_penalty" not in json.loads((base / "member_314" / "origin.json").read_text())
-    kw_on, kw_off = (m.trained for m in ens._models)
+    kw_on, kw_off = (m.trained for m in models)
     assert kw_on["isotropy_penalty"] == 0.5 and kw_on["isotropy_knee"] is None
     assert kw_on["isotropy_scales"] is None
     assert "isotropy_penalty" not in kw_off
@@ -323,13 +311,13 @@ def test_scales_average_and_each_keeps_its_moving_average(tmp_path):
 
 
 def test_the_scales_knob_from_cli_and_member_spec(tmp_path):
-    member = {"asinh_knees": list(KNEES), "learn_output_knee": True, "isotropy_penalty": 0.2,
+    member = {"asinh_knees": list(KNEES), "loss": "l2", "learn_output_knee": True, "isotropy_penalty": 0.2,
               "isotropy_scales": [[64, 2, 21], [128, 21, 42]]}
     spec = build_specs(parse_args([*LIVE_RUN, "--member-spec", json.dumps([member])]),
                        str(tmp_path / "s1"))[0]
     assert spec.isotropy_scales == ((64.0, 2.0, 21.0, 1.0), (128.0, 21.0, 42.0, 1.0))
     cli = build_specs(parse_args([*LIVE_RUN, "--asinh-knees", ",".join(map(str, KNEES)),
-                                  "--learn-output-knee", "--isotropy-penalty", "0.2",
+                                  "--learn-output-knee", "--loss", "l2", "--isotropy-penalty", "0.2",
                                   "--isotropy-scales", "64:3:21,64:2:3:0.01"]), str(tmp_path / "s2"))[0]
     assert cli.isotropy_scales == ((64.0, 3.0, 21.0, 1.0), (64.0, 2.0, 3.0, 0.01))
     for bad in ({**member, "isotropy_scales": [[64, 1, 21]]}, {**member, "isotropy_scales": [[64, 21, 42]]},
@@ -346,45 +334,6 @@ def test_model_train_needs_crops_that_hold_the_largest_window(tmp_path):
     with pytest.raises(ValueError, match="fit"):
         learned.train("missing_lr", "missing_hr", steps=1, isotropy_penalty=0.1, forward_onthefly=True,
                       hr_crop_size=96)
-
-
-
-# -- per batch: no moving average -------------------------------------------------
-
-def test_per_batch_judges_each_batch_by_itself():
-    iso = MultiScaleIsotropy(((64.0, 3.0, 21.0, 1.0),), n_bands=1, decay=0.0)
-    field = _isotropic_field(-1.0, 8, seed=3)
-    yy, xx = np.mgrid[0:256, 0:256]
-    gridded = field + 0.5 * np.sin(2 * np.pi * xx / 8.0)[None, ..., None].astype(np.float32)
-    sr = lambda r: tf.constant(iso.knee_e * np.sinh(r))  # noqa: E731
-    first = float(iso.penalty(sr(gridded), tf.zeros((8, 256, 256, 1))))
-    # The grid is gone from the next batch, and so is its cost: nothing remembers it.
-    after = float(iso.penalty(sr(field), tf.zeros((8, 256, 256, 1))))
-    fresh = MultiScaleIsotropy(((64.0, 3.0, 21.0, 1.0),), n_bands=1, decay=0.0)
-    assert first > 10 * after
-    assert after == pytest.approx(float(fresh.penalty(sr(field), tf.zeros((8, 256, 256, 1)))), rel=1e-5)
-
-
-def test_the_per_batch_knob_from_member_spec_origin_and_continue(tmp_path, monkeypatch):
-    member = {"asinh_knees": list(KNEES), "learn_output_knee": True, "isotropy_penalty": 0.5,
-              "isotropy_per_batch": True}
-    spec = build_specs(parse_args([*LIVE_RUN, "--member-spec", json.dumps([member])]),
-                       str(tmp_path / "b1"))[0]
-    assert spec.isotropy_per_batch is True
-    for bad in ({**member, "isotropy_per_batch": 1}, {"asinh_knees": list(KNEES), "isotropy_per_batch": True}):
-        with pytest.raises(SystemExit):
-            build_specs(parse_args([*LIVE_RUN, "--member-spec", json.dumps([bad])]),
-                        str(tmp_path / "b2"))
-    monkeypatch.setattr(ens_mod, "Model", _Recorder)
-    base = tmp_path / "ensemble"
-    ens = EnsembleModel(str(base), _models=[])
-    ens.train_members("lr", "hr", [MemberTrainSpec(
-        name="member_315", seed=1, target_steps=10, run_steps=10, loss="l2", asinh_knees=KNEES,
-        knee_loss="balanced", output_knee=10.0, learn_output_knee=True, isotropy_penalty=0.5,
-        isotropy_per_batch=True, forward_onthefly=True)])
-    assert json.loads((base / "member_315" / "origin.json").read_text())["isotropy_per_batch"] is True
-    assert ens._models[0].trained["isotropy_per_batch"] is True
-    assert _continue_identity("member_315", str(base / "member_315"), {}, {})["isotropy_per_batch"] is True
 
 
 # -- tolerance: the excess's dead zone --------------------------------------------
@@ -404,7 +353,7 @@ def test_tolerance_zero_charges_any_excess_and_the_default_ignores_small_ones():
 
 
 def test_the_tolerance_knob_from_member_spec_origin_and_continue(tmp_path, monkeypatch):
-    member = {"asinh_knees": list(KNEES), "learn_output_knee": True, "isotropy_penalty": 0.5,
+    member = {"asinh_knees": list(KNEES), "loss": "l2", "learn_output_knee": True, "isotropy_penalty": 0.5,
               "isotropy_tolerance": 0}
     spec = build_specs(parse_args([*LIVE_RUN, "--member-spec", json.dumps([member])]),
                        str(tmp_path / "b1"))[0]
@@ -417,18 +366,17 @@ def test_the_tolerance_knob_from_member_spec_origin_and_continue(tmp_path, monke
         with pytest.raises(SystemExit):
             build_specs(parse_args([*LIVE_RUN, "--member-spec", json.dumps([bad])]),
                         str(tmp_path / "b2"))
-    monkeypatch.setattr(ens_mod, "Model", _Recorder)
+    monkeypatch.setattr(ens_mod, "Model", UntrainedModel)
     base = tmp_path / "ensemble"
-    ens = EnsembleModel(str(base), _models=[])
     common = {"seed": 1, "target_steps": 10, "run_steps": 10, "loss": "l2", "asinh_knees": KNEES,
-              "knee_loss": "balanced", "output_knee": 10.0, "learn_output_knee": True, "isotropy_penalty": 0.5,
+              "output_knee": 10.0, "learn_output_knee": True, "isotropy_penalty": 0.5,
               "forward_onthefly": True}
-    ens.train_members("lr", "hr", [MemberTrainSpec(name="member_316", isotropy_tolerance=0.0, **common),
+    models = train_members(str(base), "lr", "hr", [MemberTrainSpec(name="member_316", isotropy_tolerance=0.0, **common),
                                    MemberTrainSpec(name="member_317", **common)])
     zero = json.loads((base / "member_316" / "origin.json").read_text())
     default = json.loads((base / "member_317" / "origin.json").read_text())
     assert zero["isotropy_tolerance"] == 0.0 and default["isotropy_tolerance"] == DEFAULT_TOLERANCE
-    assert ens._models[0].trained["isotropy_tolerance"] == 0.0
-    assert ens._models[1].trained.get("isotropy_tolerance") is None
+    assert models[0].trained["isotropy_tolerance"] == 0.0
+    assert models[1].trained.get("isotropy_tolerance") is None
     assert _continue_identity("member_316", str(base / "member_316"), {}, {})["isotropy_tolerance"] == 0.0
 

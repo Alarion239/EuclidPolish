@@ -60,7 +60,7 @@ def test_active_member_dirs_and_labels(tmp_path):
     assert [os.path.basename(d) for d in dirs] == ["member_00", "member_02"]
     # PSNR-best only: loss_best/ stays on disk (fork source) but is not an
     # ensemble model, so it never appears in the fingerprint.
-    assert er.active_labels(base) == ["00·psnr", "02·psnr"]
+    assert er.regime_labels(base, False) == ["00·psnr", "02·psnr"]
 
 
 def test_archive_unknown_member_raises(tmp_path):
@@ -166,7 +166,7 @@ def test_universal_dir_is_never_bootstrapped_active(tmp_path):
     assert [os.path.basename(d) for d in er.universal_member_dirs(base)] == ["member_211"]
     assert er.universal_labels(base) == ["211·psnr"]
     # the ensemble views never see it
-    assert er.active_labels(base) == ["00·psnr"]
+    assert er.regime_labels(base, False) == ["00·psnr"]
     assert er.regime_labels(base, False) == ["00·psnr"]
     assert [os.path.basename(d) for d in er.active_member_dirs(base)] == ["member_00"]
 

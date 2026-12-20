@@ -98,7 +98,7 @@ def test_export_does_not_mix_with_a_training_folder(tmp_path):
 
 
 def test_script(tmp_path, capsys):
-    member = save_member(tmp_path / "m", "heads")
+    member = save_member(tmp_path / "m", "learned output knee")
     assert main([str(member), str(tmp_path / "out")]) == 0
     assert "wrote" in capsys.readouterr().out
     cube = field(8, 8)

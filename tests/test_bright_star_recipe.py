@@ -8,7 +8,7 @@ import pytest
 
 from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec
+from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.sky.observation.bright_stars import (
     canonical_bright_star_recipe,
     parse_bright_star_recipe,
@@ -18,6 +18,7 @@ from euclid_polish.training.members import _continue_identity
 from scripts.run_pipeline import _infield_kwargs, _observation_config_from_args
 from scripts.run_pipeline import parse_args as parse_run_args
 from scripts.train_ensemble import build_specs, parse_args
+from tests._stand_ins import UntrainedModel
 from tests.test_bright_stars import _sets
 
 
@@ -76,32 +77,18 @@ def test_member_spec_cli_and_continue_carry_bright_stars(tmp_path):
     assert _continue_identity("member_331", str(old), {}, {})["bright_stars"] == "off"
 
 
-class _Recorder:
-    def __init__(self, checkpoint_dir, *, scale=2, num_res_blocks=32, seed=None, init_weights_from=None,
-                 icnr=False, asinh_knee=None, asinh_knees=None, output_knee=None, learn_output_knee=False):
-        self._num_res_blocks = num_res_blocks
-        self._asinh_knee = asinh_knee
-        self._asinh_knees = tuple(asinh_knees) if asinh_knees else None
-        self._learn_output_knee = bool(learn_output_knee)
-        self._output_knee = None if learn_output_knee else output_knee
-        self.trained: dict = {}
-
-    def train(self, lr, hr, **kwargs):
-        self.trained = kwargs
-
 
 def test_train_members_records_and_passes_bright_stars(tmp_path, monkeypatch):
-    monkeypatch.setattr(ens_mod, "Model", _Recorder)
+    monkeypatch.setattr(ens_mod, "Model", UntrainedModel)
     base = tmp_path / "ensemble"
-    ens = EnsembleModel(str(base), _models=[])
     live = {"target_steps": 10, "run_steps": 10, "loss": "l2", "forward_onthefly": True}
-    ens.train_members("lr", "hr", [
+    models = train_members(str(base), "lr", "hr", [
         MemberTrainSpec(name="member_332", seed=1, bright_stars="far,off_field", **live),
         MemberTrainSpec(name="member_333", seed=2, **live),
     ])
     for k, (name, value) in enumerate((("member_332", "far,off_field"), ("member_333", "off"))):
         assert json.loads((base / name / "origin.json").read_text())["bright_stars"] == value
-        assert ens._models[k].trained["bright_stars"] == value
+        assert models[k].trained["bright_stars"] == value
 
 
 def test_generation_takes_the_recipe():

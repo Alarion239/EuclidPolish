@@ -193,7 +193,7 @@
    }
   ]
  },
- "live_everything": {
+ "live_euclid_polish": {
   "network": {
    "input": 16,
    "output": 4,
@@ -219,10 +219,7 @@
    "  noise texture: randomised (2-6 dithered exposures, white share up to 0)",
    "  on-the-fly stars: 5.091 per arcmin²",
    "  real-sky equivariance: λ=0.3, 1 × 32² LR crops/step from 2 tiles (<folder>/tiles.npy), ramped in over 20–40% of the run (steps 20→40), masked: 4 LR px border, 4 LR px around blank input pixels",
-   "  loss knee weights: 1 e⁻ 2, 10 e⁻ 1, 100 e⁻ 1",
-   "  brightness consistency: 41-px PSF core, 2× sum-rebin, ±1σ at blocks of 1/2/4/8 archive px, linear beyond 2σ",
    "  loss floor (e⁻/HR px): VIS 1.27, Y_E 0.134, J_E 0.141, H_E 0.138",
-   "  loss knees (e⁻): 1,10,100 of the input knees 0.1,1,10,100",
    "  training step: XLA + bf16 blocks"
   ],
   "train_batch": [
@@ -234,10 +231,10 @@
      2067.0
     ],
     "first": [
-     41.686,
-     13.987,
-     10.8,
-     21.147
+     44.335,
+     15.867,
+     11.93,
+     18.566
     ],
     "shape": [
      2,
@@ -295,6 +292,13 @@
    "steps": 100
   },
   "trainer": {
+   "asinh_knee": null,
+   "band_names": [
+    "VIS",
+    "Y_E",
+    "J_E",
+    "H_E"
+   ],
    "batch_stretch": [
     {
      "abs_mean": [
@@ -385,12 +389,7 @@
      ]
     }
    ],
-   "brightness": {
-    "class": "BrightnessConsistency",
-    "describe": "41-px PSF core, 2× sum-rebin, ±1σ at blocks of 1/2/4/8 archive px, linear beyond 2σ",
-    "rebin": 2,
-    "tolerance": 1.0
-   },
+   "brightness": null,
    "checkpoint_dir": "<folder>/ckpt",
    "deterministic": false,
    "device_prefetch": true,
@@ -427,7 +426,7 @@
     4.875e-05
    ],
    "loss": [
-    1.8005
+    1.6615
    ],
    "output_electrons": true,
    "output_knee": null,
@@ -442,7 +441,6 @@
    "plateau_lr_recovery": true,
    "plateau_rollback_min_gap": 0.2,
    "provenance_fields": {
-    "brightness_consistency": true,
     "forward_onthefly": true,
     "isotropy_knee": 0.01,
     "isotropy_penalty": 0.1,
@@ -461,11 +459,6 @@
      ]
     ],
     "isotropy_tolerance": 0.05,
-    "loss_knee_weights": [
-     2.0,
-     1.0,
-     1.0
-    ],
     "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
     "real_equivariance": 0.3,
     "real_equivariance_batch": 1,
@@ -576,7 +569,7 @@
    }
   ]
  },
- "live_lupton": {
+ "live_euclid_polish_without_floor": {
   "network": {
    "input": 16,
    "output": 4,
@@ -596,7 +589,6 @@
    "  NISP artefacts: mask (the viewer's single-band mask; sky/observation/nisp_artefacts.py)",
    "  on-the-fly stars: 5.091 per arcmin²",
    "  real-sky equivariance: λ=1, 2 × 32² LR crops/step from 2 tiles (<folder>/tiles.npy), ramped in over 0–50% of the run (steps 0→50), unmasked",
-   "  Lupton loss: asinh(x / s) per band, s (e⁻/HR px) = VIS 5.08, Y_E 0.537, J_E 0.565, H_E 0.553",
    "  training step: XLA"
   ],
   "train_batch": [
@@ -665,6 +657,13 @@
    "steps": 100
   },
   "trainer": {
+   "asinh_knee": null,
+   "band_names": [
+    "VIS",
+    "Y_E",
+    "J_E",
+    "H_E"
+   ],
    "batch_stretch": [
     {
      "abs_mean": [
@@ -771,7 +770,7 @@
    "equivariance_weight": 1.0,
    "isotropy": {
     "class": "MultiScaleIsotropy",
-    "decay": 0.0,
+    "decay": 0.99,
     "describe": "64-px windows, periods 3-21 px x1",
     "knee_e": 0.5,
     "tolerance": 0.0
@@ -792,7 +791,7 @@
     4.875e-05
    ],
    "loss": [
-    0.94786
+    1.8785
    ],
    "output_electrons": true,
    "output_knee": null,
@@ -810,7 +809,6 @@
     "forward_onthefly": true,
     "isotropy_knee": 0.5,
     "isotropy_penalty": 0.2,
-    "isotropy_per_batch": true,
     "isotropy_scales": [
      [
       64.0,
@@ -820,7 +818,6 @@
      ]
     ],
     "isotropy_tolerance": 0.0,
-    "lupton_loss": true,
     "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
     "real_equivariance": 1.0,
     "real_equivariance_batch": 2,
@@ -887,40 +884,40 @@
    },
    {
     "abs_mean": [
-     3.757,
-     2.2209,
-     2.4394,
-     2.4832,
-     1.9341,
-     0.89822,
-     1.0351,
-     1.0637,
-     0.72621,
-     0.22683,
-     0.28286,
-     0.29518,
-     0.16311,
-     0.031192,
-     0.04218,
-     0.0448
+     3.7658,
+     2.228,
+     2.4468,
+     2.4907,
+     1.9408,
+     0.9025,
+     1.0398,
+     1.0684,
+     0.72996,
+     0.22849,
+     0.28481,
+     0.29719,
+     0.1644,
+     0.031493,
+     0.042577,
+     0.04522
     ],
     "first": [
-     0.34723,
-     0.070771,
-     0.098999,
-     0.10604,
-     0.035417,
-     0.007083,
-     0.0099159,
-     0.010624,
-     0.0035425,
-     0.00070831,
-     0.00099161,
-     0.0010624,
-     0.00035425,
-     7.0831e-05,
-     9.9161e-05,
-     0.00010624
+     0.35057,
+     0.071478,
+     0.099986,
+     0.1071,
+     0.035772,
+     0.0071538,
+     0.010015,
+     0.01073,
+     0.0035779,
+     0.00071539,
+     0.0010015,
+     0.0010731,
+     0.00035779,
+     7.1539e-05,
+     0.00010015,
+     0.00010731
     ],
     "shape": [
      2,
@@ -1079,7 +1076,266 @@
    }
   ]
  },
- "records_custom_knee": {
+ "records_euclid_polish": {
+  "network": {
+   "input": 16,
+   "output": 4,
+   "policies": [
+    "float32"
+   ],
+   "weights": [
+    12344.0
+   ]
+  },
+  "next_draw": [
+   0.019053
+  ],
+  "printed": [
+   "  plateau LR guard OFF for loss=l2 (no degenerate basin off L1 — guard is L1-only)",
+   "  loss floor (e⁻/HR px): VIS 5.08, Y_E 0.537, J_E 0.565, H_E 0.553"
+  ],
+  "train_batch": [
+   {
+    "abs_mean": [
+     6.823,
+     5.2902,
+     5.5136,
+     5.5475,
+     4.5425,
+     3.047,
+     3.2666,
+     3.2995,
+     2.4256,
+     1.1812,
+     1.3508,
+     1.3798,
+     0.87415,
+     0.25471,
+     0.32111,
+     0.33441
+    ],
+    "first": [
+     3.4883,
+     -4.3754,
+     4.5716,
+     0.8305,
+     1.2674,
+     -2.0881,
+     2.2795,
+     0.092799,
+     0.16278,
+     -0.38753,
+     0.46636,
+     0.0092931,
+     0.016349,
+     -0.03972,
+     0.048326,
+     0.00092932
+    ],
+    "shape": [
+     2,
+     48,
+     48,
+     16
+    ]
+   },
+   {
+    "abs_mean": [
+     5.3534,
+     3.5341,
+     3.8079,
+     3.8622,
+     3.1782,
+     1.6663,
+     1.881,
+     1.9247,
+     1.3921,
+     0.48152,
+     0.58998,
+     0.61347,
+     0.35571,
+     0.073469,
+     0.098308,
+     0.10416
+    ],
+    "first": [
+     0.8964,
+     0.1942,
+     0.26872,
+     0.28696,
+     0.10196,
+     0.019541,
+     0.027193,
+     0.029087,
+     0.010213,
+     0.0019542,
+     0.0027196,
+     0.0029091,
+     0.0010214,
+     0.00019542,
+     0.00027196,
+     0.00029091
+    ],
+    "shape": [
+     2,
+     96,
+     96,
+     16
+    ]
+   }
+  ],
+  "train_call": {
+   "steps": 100
+  },
+  "trainer": {
+   "asinh_knee": null,
+   "band_names": [
+    "VIS",
+    "Y_E",
+    "J_E",
+    "H_E"
+   ],
+   "batch_stretch": null,
+   "brightness": null,
+   "checkpoint_dir": "<folder>/ckpt",
+   "deterministic": false,
+   "device_prefetch": true,
+   "equivariance": null,
+   "equivariance_ramp": [
+    0,
+    0
+   ],
+   "equivariance_weight": 0.0,
+   "isotropy": null,
+   "isotropy_weight": 0.0,
+   "jit_compile": false,
+   "knees": [
+    0.1,
+    1.0,
+    10.0,
+    100.0
+   ],
+   "learning_rate": [
+    2.5e-05,
+    7.25e-05,
+    0.0005,
+    0.00030168,
+    2e-05
+   ],
+   "loss": [
+    1.4082
+   ],
+   "output_electrons": true,
+   "output_knee": null,
+   "plateau_lr_cooldown": 2000,
+   "plateau_lr_enabled": false,
+   "plateau_lr_factor": 0.5,
+   "plateau_lr_metric": "combined_loss",
+   "plateau_lr_min_delta": 0.0,
+   "plateau_lr_min_delta_rel": 0.01,
+   "plateau_lr_min_lr": 1e-06,
+   "plateau_lr_patience": 5000,
+   "plateau_lr_recovery": true,
+   "plateau_rollback_min_gap": 0.2,
+   "provenance_fields": {
+    "forward_onthefly": false
+   },
+   "resume_track": "latest",
+   "seed": 7,
+   "steps_per_call": 25
+  },
+  "valid": [
+   {
+    "abs_mean": [
+     5.5942,
+     4.6278,
+     4.7618,
+     4.7835,
+     3.3532,
+     2.4275,
+     2.5479,
+     2.5697,
+     1.4784,
+     0.75981,
+     0.84561,
+     0.86429,
+     0.44478,
+     0.13289,
+     0.16356,
+     0.17065
+    ],
+    "first": [
+     -3.1987,
+     4.889,
+     4.3367,
+     -1.4098,
+     -1.0306,
+     2.592,
+     2.0506,
+     -0.19137,
+     -0.122,
+     0.62301,
+     0.37345,
+     -0.019253,
+     -0.01223,
+     0.066361,
+     0.03821,
+     -0.0019254
+    ],
+    "shape": [
+     2,
+     65,
+     65,
+     16
+    ]
+   },
+   {
+    "abs_mean": [
+     3.7658,
+     2.228,
+     2.4468,
+     2.4907,
+     1.9408,
+     0.9025,
+     1.0398,
+     1.0684,
+     0.72996,
+     0.22849,
+     0.28481,
+     0.29719,
+     0.1644,
+     0.031493,
+     0.042577,
+     0.04522
+    ],
+    "first": [
+     0.35057,
+     0.071478,
+     0.099986,
+     0.1071,
+     0.035772,
+     0.0071538,
+     0.010015,
+     0.01073,
+     0.0035779,
+     0.00071539,
+     0.0010015,
+     0.0010731,
+     0.00035779,
+     7.1539e-05,
+     0.00010015,
+     0.00010731
+    ],
+    "shape": [
+     2,
+     130,
+     130,
+     16
+    ]
+   }
+  ]
+ },
+ "records_l2_one_knee": {
   "network": {
    "input": 4,
    "output": 4,
@@ -1101,16 +1357,16 @@
   "train_batch": [
    {
     "abs_mean": [
-     2.669,
-     1.3907,
-     1.5449,
-     1.5939
+     2.4256,
+     1.1812,
+     1.3508,
+     1.3798
     ],
     "first": [
-     0.22372,
-     -0.89102,
-     -1.3254,
-     -0.55955
+     0.16278,
+     -0.38753,
+     0.46636,
+     0.0092931
     ],
     "shape": [
      2,
@@ -1121,16 +1377,16 @@
    },
    {
     "abs_mean": [
-     1.5707,
-     0.56835,
-     0.69005,
-     0.71611
+     1.3905,
+     0.48091,
+     0.58922,
+     0.61267
     ],
     "first": [
-     0.0067265,
-     0.0012871,
-     0.0017913,
-     0.0019161
+     0.010191,
+     0.00195,
+     0.0027138,
+     0.002903
     ],
     "shape": [
      2,
@@ -1145,6 +1401,13 @@
    "steps": 100
   },
   "trainer": {
+   "asinh_knee": 10.0,
+   "band_names": [
+    "VIS",
+    "Y_E",
+    "J_E",
+    "H_E"
+   ],
    "batch_stretch": null,
    "brightness": null,
    "checkpoint_dir": "<folder>/ckpt",
@@ -1212,532 +1475,22 @@
    },
    {
     "abs_mean": [
-     0.72526,
-     0.22653,
-     0.28247,
-     0.29477
+     0.72901,
+     0.22818,
+     0.28441,
+     0.29678
     ],
     "first": [
-     0.0033815,
-     0.00067612,
-     0.00094655,
-     0.0010142
+     0.0034153,
+     0.00068288,
+     0.00095602,
+     0.0010243
     ],
     "shape": [
      2,
      130,
      130,
      4
-    ]
-   }
-  ]
- },
- "records_fixed_output_knee": {
-  "network": {
-   "input": 16,
-   "output": 4,
-   "policies": [
-    "float32"
-   ],
-   "weights": [
-    2279.8
-   ]
-  },
-  "next_draw": [
-   0.019053
-  ],
-  "printed": [
-   "  loss knees (e⁻): 1,10 of the input knees 0.1,1,10,100"
-  ],
-  "train_batch": [
-   {
-    "abs_mean": [
-     6.823,
-     5.2902,
-     5.5136,
-     5.5475,
-     4.5425,
-     3.047,
-     3.2666,
-     3.2995,
-     2.4256,
-     1.1812,
-     1.3508,
-     1.3798,
-     0.87415,
-     0.25471,
-     0.32111,
-     0.33441
-    ],
-    "first": [
-     3.4883,
-     -4.3754,
-     4.5716,
-     0.8305,
-     1.2674,
-     -2.0881,
-     2.2795,
-     0.092799,
-     0.16278,
-     -0.38753,
-     0.46636,
-     0.0092931,
-     0.016349,
-     -0.03972,
-     0.048326,
-     0.00092932
-    ],
-    "shape": [
-     2,
-     48,
-     48,
-     16
-    ]
-   },
-   {
-    "abs_mean": [
-     5.3534,
-     3.5341,
-     3.8079,
-     3.8622,
-     3.1782,
-     1.6663,
-     1.881,
-     1.9247,
-     1.3921,
-     0.48152,
-     0.58998,
-     0.61347,
-     0.35571,
-     0.073469,
-     0.098308,
-     0.10416
-    ],
-    "first": [
-     0.8964,
-     0.1942,
-     0.26872,
-     0.28696,
-     0.10196,
-     0.019541,
-     0.027193,
-     0.029087,
-     0.010213,
-     0.0019542,
-     0.0027196,
-     0.0029091,
-     0.0010214,
-     0.00019542,
-     0.00027196,
-     0.00029091
-    ],
-    "shape": [
-     2,
-     96,
-     96,
-     16
-    ]
-   }
-  ],
-  "train_call": {
-   "steps": 100
-  },
-  "trainer": {
-   "batch_stretch": null,
-   "brightness": null,
-   "checkpoint_dir": "<folder>/ckpt",
-   "deterministic": false,
-   "device_prefetch": true,
-   "equivariance": null,
-   "equivariance_ramp": [
-    0,
-    0
-   ],
-   "equivariance_weight": 0.0,
-   "isotropy": null,
-   "isotropy_weight": 0.0,
-   "jit_compile": false,
-   "knees": [
-    0.1,
-    1.0,
-    10.0,
-    100.0
-   ],
-   "learning_rate": [
-    2.5e-05,
-    2.5238e-05,
-    2.7375e-05,
-    3.6875e-05,
-    4.875e-05
-   ],
-   "loss": [
-    2.3823
-   ],
-   "output_electrons": false,
-   "output_knee": 10.0,
-   "plateau_lr_cooldown": 2000,
-   "plateau_lr_enabled": false,
-   "plateau_lr_factor": 0.5,
-   "plateau_lr_metric": "combined_loss",
-   "plateau_lr_min_delta": 0.0,
-   "plateau_lr_min_delta_rel": 0.01,
-   "plateau_lr_min_lr": 1e-06,
-   "plateau_lr_patience": 5000,
-   "plateau_lr_recovery": true,
-   "plateau_rollback_min_gap": 0.2,
-   "provenance_fields": {
-    "forward_onthefly": false
-   },
-   "resume_track": "latest",
-   "seed": 7,
-   "steps_per_call": 25
-  },
-  "valid": [
-   {
-    "abs_mean": [
-     5.5942,
-     4.6278,
-     4.7618,
-     4.7835,
-     3.3532,
-     2.4275,
-     2.5479,
-     2.5697,
-     1.4784,
-     0.75981,
-     0.84561,
-     0.86429,
-     0.44478,
-     0.13289,
-     0.16356,
-     0.17065
-    ],
-    "first": [
-     -3.1987,
-     4.889,
-     4.3367,
-     -1.4098,
-     -1.0306,
-     2.592,
-     2.0506,
-     -0.19137,
-     -0.122,
-     0.62301,
-     0.37345,
-     -0.019253,
-     -0.01223,
-     0.066361,
-     0.03821,
-     -0.0019254
-    ],
-    "shape": [
-     2,
-     65,
-     65,
-     16
-    ]
-   },
-   {
-    "abs_mean": [
-     3.7658,
-     2.228,
-     2.4468,
-     2.4907,
-     1.9408,
-     0.9025,
-     1.0398,
-     1.0684,
-     0.72996,
-     0.22849,
-     0.28481,
-     0.29719,
-     0.1644,
-     0.031493,
-     0.042577,
-     0.04522
-    ],
-    "first": [
-     0.35057,
-     0.071478,
-     0.099986,
-     0.1071,
-     0.035772,
-     0.0071538,
-     0.010015,
-     0.01073,
-     0.0035779,
-     0.00071539,
-     0.0010015,
-     0.0010731,
-     0.00035779,
-     7.1539e-05,
-     0.00010015,
-     0.00010731
-    ],
-    "shape": [
-     2,
-     130,
-     130,
-     16
-    ]
-   }
-  ]
- },
- "records_knee_heads": {
-  "network": {
-   "input": 16,
-   "output": 16,
-   "policies": [
-    "float32"
-   ],
-   "weights": [
-    2916.2
-   ]
-  },
-  "next_draw": [
-   0.019053
-  ],
-  "printed": [
-   "  loss knee weights: 0.1 e⁻ 3, 1 e⁻ 1, 10 e⁻ 1, 100 e⁻ 1",
-   "  knee tilt -0.25: weights 0.1 e⁻ 1.95, 1 e⁻ 1.09, 10 e⁻ 0.62, 100 e⁻ 0.35"
-  ],
-  "train_batch": [
-   {
-    "abs_mean": [
-     6.823,
-     5.2902,
-     5.5136,
-     5.5475,
-     4.5425,
-     3.047,
-     3.2666,
-     3.2995,
-     2.4256,
-     1.1812,
-     1.3508,
-     1.3798,
-     0.87415,
-     0.25471,
-     0.32111,
-     0.33441
-    ],
-    "first": [
-     3.4883,
-     -4.3754,
-     4.5716,
-     0.8305,
-     1.2674,
-     -2.0881,
-     2.2795,
-     0.092799,
-     0.16278,
-     -0.38753,
-     0.46636,
-     0.0092931,
-     0.016349,
-     -0.03972,
-     0.048326,
-     0.00092932
-    ],
-    "shape": [
-     2,
-     48,
-     48,
-     16
-    ]
-   },
-   {
-    "abs_mean": [
-     5.3534,
-     3.5341,
-     3.8079,
-     3.8622,
-     3.1782,
-     1.6663,
-     1.881,
-     1.9247,
-     1.3921,
-     0.48152,
-     0.58998,
-     0.61347,
-     0.35571,
-     0.073469,
-     0.098308,
-     0.10416
-    ],
-    "first": [
-     0.8964,
-     0.1942,
-     0.26872,
-     0.28696,
-     0.10196,
-     0.019541,
-     0.027193,
-     0.029087,
-     0.010213,
-     0.0019542,
-     0.0027196,
-     0.0029091,
-     0.0010214,
-     0.00019542,
-     0.00027196,
-     0.00029091
-    ],
-    "shape": [
-     2,
-     96,
-     96,
-     16
-    ]
-   }
-  ],
-  "train_call": {
-   "steps": 100
-  },
-  "trainer": {
-   "batch_stretch": null,
-   "brightness": null,
-   "checkpoint_dir": "<folder>/ckpt",
-   "deterministic": false,
-   "device_prefetch": true,
-   "equivariance": null,
-   "equivariance_ramp": [
-    0,
-    0
-   ],
-   "equivariance_weight": 0.0,
-   "isotropy": null,
-   "isotropy_weight": 0.0,
-   "jit_compile": false,
-   "knees": [
-    0.1,
-    1.0,
-    10.0,
-    100.0
-   ],
-   "learning_rate": [
-    2.5e-05,
-    7.25e-05,
-    0.0005,
-    0.00030168,
-    2e-05
-   ],
-   "loss": [
-    0.081141
-   ],
-   "output_electrons": false,
-   "output_knee": null,
-   "plateau_lr_cooldown": 2000,
-   "plateau_lr_enabled": true,
-   "plateau_lr_factor": 0.5,
-   "plateau_lr_metric": "combined_loss",
-   "plateau_lr_min_delta": 0.0,
-   "plateau_lr_min_delta_rel": 0.01,
-   "plateau_lr_min_lr": 1e-06,
-   "plateau_lr_patience": 5000,
-   "plateau_lr_recovery": true,
-   "plateau_rollback_min_gap": 0.2,
-   "provenance_fields": {
-    "forward_onthefly": false,
-    "knee_tilt": -0.25,
-    "loss_knee_weights": [
-     3.0,
-     1.0,
-     1.0,
-     1.0
-    ]
-   },
-   "resume_track": "latest",
-   "seed": 7,
-   "steps_per_call": 25
-  },
-  "valid": [
-   {
-    "abs_mean": [
-     5.5942,
-     4.6278,
-     4.7618,
-     4.7835,
-     3.3532,
-     2.4275,
-     2.5479,
-     2.5697,
-     1.4784,
-     0.75981,
-     0.84561,
-     0.86429,
-     0.44478,
-     0.13289,
-     0.16356,
-     0.17065
-    ],
-    "first": [
-     -3.1987,
-     4.889,
-     4.3367,
-     -1.4098,
-     -1.0306,
-     2.592,
-     2.0506,
-     -0.19137,
-     -0.122,
-     0.62301,
-     0.37345,
-     -0.019253,
-     -0.01223,
-     0.066361,
-     0.03821,
-     -0.0019254
-    ],
-    "shape": [
-     2,
-     65,
-     65,
-     16
-    ]
-   },
-   {
-    "abs_mean": [
-     3.7658,
-     2.228,
-     2.4468,
-     2.4907,
-     1.9408,
-     0.9025,
-     1.0398,
-     1.0684,
-     0.72996,
-     0.22849,
-     0.28481,
-     0.29719,
-     0.1644,
-     0.031493,
-     0.042577,
-     0.04522
-    ],
-    "first": [
-     0.35057,
-     0.071478,
-     0.099986,
-     0.1071,
-     0.035772,
-     0.0071538,
-     0.010015,
-     0.01073,
-     0.0035779,
-     0.00071539,
-     0.0010015,
-     0.0010731,
-     0.00035779,
-     7.1539e-05,
-     0.00010015,
-     0.00010731
-    ],
-    "shape": [
-     2,
-     130,
-     130,
-     16
     ]
    }
   ]

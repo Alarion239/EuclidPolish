@@ -223,8 +223,10 @@ def _forward(args: argparse.Namespace, **settings: Any) -> Any:
 
 def _training_recipe(source: str, steps: int | None, changes: Mapping[str, Any]) -> Any:
     """The recipe named ``source`` or stored in that file, with other settings."""
-    if source == "small":
-        recipe = ep.TrainingRecipe.small() if steps is None else ep.TrainingRecipe.small(steps)
+    scaled = {"small": ep.TrainingRecipe.small, "polish": ep.TrainingRecipe.polish,
+              "euclid-polish": ep.TrainingRecipe.euclid_polish}     # their schedule follows the steps
+    if source in scaled:
+        recipe = scaled[source]() if steps is None else scaled[source](steps)
         return recipe.replace(**changes)
     if source == "production":
         recipe = ep.TrainingRecipe.production()
@@ -235,7 +237,7 @@ def _training_recipe(source: str, steps: int | None, changes: Mapping[str, Any])
             raise ValueError(f"{source} is not a recipe as TrainingRecipe.to_dict() gives it: "
                              f"{error}") from error
     else:
-        raise ValueError(f"--recipe must be small, production or a JSON file, got {source!r}")
+        raise ValueError(f"--recipe must be {', '.join(scaled)}, production or a JSON file, got {source!r}")
     return recipe.replace(**{**({} if steps is None else {"steps": steps}), **changes})
 
 
@@ -275,13 +277,10 @@ def _describe_model(name: str) -> str:
     folder = inference.find_model(name)
     model = ep.load_model(folder)
     spec = model.spec
-    output = {"electrons": "electrons", "stretched": "one image, stretched",
-              "heads": "one stretched image per knee"}[spec.output]
-    if spec.output_knee_e is not None:
-        output += f", the one at {spec.output_knee_e:g} e- is used" if spec.output == "heads" else (
-            f" at {spec.output_knee_e:g} e-")
+    output = "electrons" if spec.output == "electrons" else f"stretched at {spec.output_knee_e:g} e-"
     rows = {
         "folder": str(folder),
+        "network": spec.kind,
         "bands in": " ".join(spec.bands_in),
         "bands out": " ".join(spec.bands_out),
         "pixel scale": f"{spec.pixel_scale_arcsec:g} -> {spec.output_scale_arcsec:g} arcsec (x{spec.scale})",
@@ -420,11 +419,13 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("--out", required=True, metavar="DIR", help="folder of the run, empty or new")
     train.add_argument("--resume", action="store_true", help="continue the run in --out up to --steps")
     train.add_argument("--recipe", default="small",
-                       help="small (default), production, or a JSON file from TrainingRecipe.to_dict()")
+                       help="small (default): a small POLISH for a laptop; polish; euclid-polish: for a GPU; "
+                            "production: with the data options of the lab; or a JSON file from "
+                            "TrainingRecipe.to_dict()")
     train.add_argument("--steps", type=int, metavar="N", help="optimizer steps from the start of the network")
     train.add_argument("--set", type=_setting, action="append", default=[], metavar="NAME=VALUE",
                        help="change one setting of the recipe, for example num_res_blocks=8, "
-                            "hr_crop_size=64, loss=l1 or asinh_knees=[1,10,100]; repeatable")
+                            "hr_crop_size=64, loss=l1 or asinh_knee=10; repeatable")
     train.add_argument("--scenes", metavar="FILE.npy",
                        help="clean scenes, shape (N, H, W, 4), at 0.05 arcsec per pixel")
     train.add_argument("--lr", metavar="FILE.npy", help="observed fields, shape (N, h, w, 4)")

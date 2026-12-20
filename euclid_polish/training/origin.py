@@ -9,7 +9,6 @@ This module imports without TensorFlow.
 from __future__ import annotations
 
 import json
-import math
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from os import PathLike
@@ -22,6 +21,7 @@ from euclid_polish.inference.spec import ModelSpec, read_json_object
 from euclid_polish.instrument import EUCLID, Instrument
 from euclid_polish.provenance.gitinfo import capture_git
 from euclid_polish.sky.observation import nisp_artefacts
+from euclid_polish.training.kinds import EUCLID_POLISH
 from euclid_polish.training.recipe import LEARNED_KNEE_BOUNDS_E, TrainingRecipe
 
 ORIGIN_FILENAME = "origin.json"
@@ -98,15 +98,9 @@ def write_model_spec(folder: str | PathLike[str], recipe: TrainingRecipe, *, ins
     """
     network = recipe.network
     knees = network.asinh_knees or (network.asinh_knee or Config.STRETCH_SCALE_E,)
-    output: dict[str, Any]
-    if network.learn_output_knee:
+    output: dict[str, Any] = {"output": "stretched", "output_knee_e": knees[0]}
+    if network.kind == EUCLID_POLISH:
         output = {"output": "electrons", "output_knee_e": None, "learned_knee_bounds_e": learned_knee_bounds}
-    elif network.output_knee is not None or len(knees) == 1:
-        output = {"output": "stretched", "output_knee_e": network.output_knee or knees[0]}
-    else:
-        # Of the images the network returns, one per knee, use the one nearest to the default stretch.
-        nearest = min(knees, key=lambda knee: abs(math.log(knee / Config.STRETCH_SCALE_E)))
-        output = {"output": "heads", "output_knee_e": nearest}
     masked = recipe.observation.nisp_artefacts != "off"
     return ModelSpec(
         bands_in=instrument.band_names,

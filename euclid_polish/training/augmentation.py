@@ -52,11 +52,8 @@ def _hr_scale_for(x: tf.Tensor, num_channels: int | None) -> np.ndarray:
 def asinh_stretch_lr(x: tf.Tensor, knee: float | None = None) -> tf.Tensor:
     """asinh(x / k) per LR channel; ``x`` has shape ``(..., C)`` where C ≤ 4.
 
-    ``knee`` (electrons) is a per-MEMBER diversity knob: when set, it replaces
-    the per-band config scale with a single scalar uniformly across all bands
-    (all bands share 100 e⁻ today, so a scalar override is exact). ``None`` →
-    the per-band config default — the behavior every pre-knob member trained
-    under, so those stay bit-identical.
+    ``knee`` (electrons) replaces the scales of the bands by one value for all. ``None`` keeps those of the
+    configuration, 100 e⁻ in every Euclid band.
     """
     if knee is not None:
         return tf.asinh(x / tf.cast(knee, x.dtype))
@@ -69,8 +66,7 @@ def asinh_stretch_hr(x: tf.Tensor, num_channels: int | None = None,
                      knee: float | None = None) -> tf.Tensor:
     """asinh(x / k) per HR band; ``x`` has shape ``(..., C)``, C ≤ 4.
 
-    ``knee`` (electrons): scalar per-member override — see
-    :func:`asinh_stretch_lr`. ``None`` → per-band config default.
+    ``knee`` is that of :func:`asinh_stretch_lr`.
     """
     if knee is not None:
         return tf.asinh(x / tf.cast(knee, x.dtype))
@@ -134,11 +130,8 @@ def asinh_stretch_multi_knee(x: tf.Tensor, knees: Sequence[float]) -> tf.Tensor:
     channel axis: ``(..., C)`` → ``(..., len(knees)·C)``, channel ``k·C + c``
     being band ``c`` at knee ``k``.
 
-    The input and target of a multi-knee member: it sees faint structure at
-    the low knees and bright cores nearly linear at the high ones, and
-    predicts every knee's image. Knee-major blocks keep output channel ``i``
-    paired with input channel ``i``, so the WDSR per-channel skip maps each
-    band-knee to itself.
+    The input and the target of EuclidPOLISH: the low knees show faint structure, and at the high ones bright
+    cores are nearly linear.
     """
     return tf.concat([tf.asinh(x / tf.cast(q, x.dtype)) for q in knees], axis=-1)
 
@@ -157,31 +150,10 @@ def channel_count(image: tf.Tensor) -> int:
     return int(channels)
 
 
-def inverse_asinh_stretch_multi_knee(y: tf.Tensor, knees: Sequence[float]) -> tf.Tensor:
-    """Inverse of :func:`asinh_stretch_multi_knee`: ``(..., K·C)`` stretched →
-    ``(K, ..., C)`` electrons, one image per knee."""
-    n = len(knees)
-    c = channel_count(y) // n
-    blocks = [y[..., i * c:(i + 1) * c]  # pyright: ignore[reportArgumentType]  # the stub knows no "..."
-              for i in range(n)]
-    return tf.stack([tf.sinh(block) * tf.cast(q, y.dtype)
-                     for block, q in zip(blocks, knees, strict=True)], axis=0)
-
-
-def expand_to_knees(y: tf.Tensor, output_knee: float, knees: Sequence[float]) -> tf.Tensor:
-    """A single image stretched at ``output_knee`` → the same image stretched
-    at every knee, knee-major ``(..., K·C)``: the layout of a multi-knee
-    target, so a single-image member is scored channel for channel. Clipped
-    at ±20 before ``sinh``, as at inference."""
-    x = tf.sinh(tf.clip_by_value(y, -20.0, 20.0)) * tf.cast(output_knee, y.dtype)
-    return asinh_stretch_multi_knee(x, knees)
-
-
 def stretch_pair(lr: tf.Tensor, hr: tf.Tensor, *, knee: float | None = None,
                  knees: Sequence[float] | None = None) -> tuple[tf.Tensor, tf.Tensor]:
-    """Stretch an (LR, HR) pair the way a member trains: at every knee of a
-    multi-knee member (``knees``), else at its single ``knee`` (``None`` →
-    the per-band default)."""
+    """Stretch an (LR, HR) pair at all ``knees``, as EuclidPOLISH trains, or at the one ``knee`` of POLISH
+    (``None``: the default of the bands)."""
     if knees:
         return asinh_stretch_multi_knee(lr, knees), asinh_stretch_multi_knee(hr, knees)
     return asinh_stretch_lr(lr, knee=knee), asinh_stretch_hr(hr, knee=knee)
@@ -190,15 +162,6 @@ def stretch_pair(lr: tf.Tensor, hr: tf.Tensor, *, knee: float | None = None,
 # ---------------------------------------------------------------------------
 # Random crop augmentation
 # ---------------------------------------------------------------------------
-
-#: Per-LR-band read noise (e⁻) — the natural unit for the noise-augmentation
-#: knob (one dimensionless multiplier covers all four bands sensibly).
-_LR_READ_NOISE_NP = np.array(
-    [Config.get_band(name).read_noise_e
-     for name in Config.LR_INPUT_BAND_NAMES],
-    dtype=np.float32,
-)
-
 
 def random_dihedral(lr: tf.Tensor, hr: tf.Tensor, *, seed: tf.Tensor | None = None,
                     ) -> tuple[tf.Tensor, tf.Tensor]:
@@ -235,25 +198,6 @@ def random_dihedral(lr: tf.Tensor, hr: tf.Tensor, *, seed: tf.Tensor | None = No
     lr = tf.cond(flip > 0, lambda: tf.image.flip_left_right(lr), lambda: lr)
     hr = tf.cond(flip > 0, lambda: tf.image.flip_left_right(hr), lambda: hr)
     return lr, hr
-
-
-def add_lr_noise(lr: tf.Tensor, noise_aug_rn: float) -> tf.Tensor:
-    """Add extra Gaussian noise to an LR patch, in ELECTRONS (pre-stretch).
-
-    ``noise_aug_rn`` is per-band: σ_band = noise_aug_rn · read_noise_band
-    (VIS 3.6 e⁻, NISP 6.1 e⁻). This is noise-LEVEL augmentation on top of the
-    realization already in the LR (baked into the dirty records, or drawn per
-    visit by the on-the-fly forward) — it decorrelates
-    ensemble members (each sees different draws, and different levels when
-    the knob differs per member) at the cost of training at slightly higher
-    noise than test. True noise re-realization is the on-the-fly forward's
-    job (:mod:`euclid_polish.training.forward_onthefly`). 0 disables (identity).
-    """
-    if noise_aug_rn <= 0:
-        return lr
-    c = lr.shape[-1]
-    k = _LR_READ_NOISE_NP[:int(c)] if c is not None else _LR_READ_NOISE_NP
-    return lr + tf.random.normal(tf.shape(lr)) * (float(noise_aug_rn) * k)
 
 
 def random_crop(

@@ -6,7 +6,6 @@ from dataclasses import dataclass
 
 import tensorflow as tf
 
-from euclid_polish.training.brightness import BrightnessConsistency
 from euclid_polish.training.equivariance import RealEquivariance, ramp_weight
 from euclid_polish.training.isotropy import MultiScaleIsotropy, ResidualIsotropy
 from euclid_polish.training.window import Window
@@ -23,7 +22,6 @@ class Penalties:
         Weight of ``mean(relu(-SR))``.
     isotropy : ResidualIsotropy or MultiScaleIsotropy, optional
     isotropy_weight : float
-    brightness : BrightnessConsistency, optional
     equivariance : RealEquivariance, optional
     equivariance_weight : float
     equivariance_ramp : (int, int)
@@ -38,7 +36,6 @@ class Penalties:
     nonneg_weight: float = 0.0
     isotropy: ResidualIsotropy | MultiScaleIsotropy | None = None
     isotropy_weight: float = 0.0
-    brightness: BrightnessConsistency | None = None
     equivariance: RealEquivariance | None = None
     equivariance_weight: float = 0.0
     equivariance_ramp: tuple[int, int] = (0, 0)
@@ -60,10 +57,9 @@ class Penalties:
         output_electrons : bool
             The network outputs electrons.
         """
-        for name, penalty in (("isotropy", self.isotropy), ("brightness", self.brightness)):
-            if penalty is not None and not (raw_batches and output_electrons):
-                raise ValueError(f"the {name} penalty compares electrons: it needs raw batches "
-                                 "(batch_stretch) and a model that outputs electrons")
+        if self.isotropy is not None and not (raw_batches and output_electrons):
+            raise ValueError("the isotropy penalty compares electrons: it needs raw batches "
+                             "(batch_stretch) and a model that outputs electrons")
         if self.equivariance is not None and not output_electrons:
             raise ValueError("the equivariance penalty compares electron outputs: it needs "
                              "a model that outputs electrons")
@@ -85,8 +81,6 @@ class Penalties:
             iso = self.isotropy
             lines.append(f"  residual isotropy penalty: λ={self.isotropy_weight:g}, knee {iso.knee_e:g} e⁻, "
                          f"{iso.describe()}, moving average {iso.decay:g}, tolerance {iso.tolerance:g}")
-        if self.brightness is not None:
-            lines.append("  brightness consistency: × stop_gradient(loss), " + self.brightness.describe())
         if self.equivariance is not None:
             start, full = self.equivariance_ramp
             lines.append(f"  real-sky equivariance: λ={self.equivariance_weight:g} "
@@ -101,8 +95,6 @@ class Penalties:
                                 zip(band_names, self.isotropy.excess(), strict=False))
             scales = f"; {self.isotropy.summary()}" if isinstance(self.isotropy, MultiScaleIsotropy) else ""
             text += f", isotropy penalty {window.isotropy:.4f} (moving average {averages}{scales})"
-        if self.brightness is not None:
-            text += f", brightness penalty {window.brightness:.4g}"
         if self.equivariance is not None:
             weight = float(self.equivariance_weight_at(step))
             text += f", equivariance penalty {window.equivariance:.4g} (λ {weight:.3g})"

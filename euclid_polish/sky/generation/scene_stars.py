@@ -77,7 +77,7 @@ def inject_random_stars(
     visit (generation instead records a field's fixed validate/test stars, and
     the observation adds them from the records) — stars are HR deltas added *before* the
     PSF/rebin, so the forward gives them realistic shape; the target keeps
-    them in the default starfull regime and drops them in the starless one.
+    them.
     Returns the per-star metadata (position + four-band magnitudes), so a
     caller can persist it to the source CSV.
     """

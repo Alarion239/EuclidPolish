@@ -27,6 +27,7 @@ from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.training import members
 from euclid_polish.training.members import CHANGED_PREFIX, MemberTrainSpec
 from euclid_polish.training.recipe import train_keyword
+from euclid_polish.training.settings import NetworkSettings
 from scripts import train_ensemble
 
 REFERENCE = Path(__file__).with_name("member_training.json")
@@ -35,6 +36,8 @@ STEP = 2000
 _EIGHT = "0.001,0.01,0.1,1,10,100,1000,10000"
 _UNIVERSAL = ["--asinh-knees", _EIGHT, "--learn-output-knee", "--knee-loss", "balanced"]
 _LIVE = ["--forward-onthefly", "1"]
+#: The balanced l2 loss at every knee.
+_EUCLID = [*_UNIVERSAL, "--loss", "l2"]
 _ADD = ["--mode", "add", "--count", "1", "--steps", "10000", "--base-seed", "7"]
 
 #: A member like the production model, and older ones that record less.
@@ -53,18 +56,14 @@ ORIGINS: dict[str, dict[str, Any]] = {
         "isotropy_tolerance": 0.05, "real_equivariance": 0.3, "real_equivariance_tiles": "tiles.npy",
         "real_equivariance_batch": 2, "real_equivariance_ramp": [0.2, 0.4], "real_equivariance_mask": [4, 4]},
     "member_31": {
-        "num_res_blocks": 16, "loss_norm": "l2", "target_psf_fwhm_arcsec": 0.0, "starless": False,
-        "forward_onthefly": True, "asinh_knees": [0.1, 1.0, 10.0], "knee_loss": "balanced", "output_knee": 10.0,
-        "loss_knees": [0.1, 1.0], "knee_tilt": -0.5, "loss_knee_weights": [3.0, 1.0],
+        "num_res_blocks": 16, "loss_norm": "l2", "target_psf_fwhm_arcsec": 0.0, "forward_onthefly": True,
+        "asinh_knees": [0.1, 1.0, 10.0], "knee_loss": "balanced", "learned_output_knee": {"init_e": 0.1},
         "noise_texture_jitter": True, "galaxy_blur_prob": 0.5, "galaxy_blur_fwhm_max": 0.3,
         "galaxy_flux_scale_prob": 0.05, "smooth_light_prob": 0.2, "nisp_artefacts": "mask",
-        "bright_stars": "far,nisp_taper"},
-    "member_32": {
-        "num_res_blocks": 16, "loss_norm": "l1", "asinh_knees": [0.1, 1.0], "knee_loss": "balanced",
-        "lupton_loss": True, "learned_output_knee": {"init_e": 0.1}, "brightness_consistency": True,
-        "isotropy_penalty": 0.5, "isotropy_per_batch": True, "real_equivariance": 0.1,
+        "bright_stars": "far,nisp_taper", "isotropy_penalty": 0.5, "real_equivariance": 0.1,
         "real_equivariance_tiles": "tiles.npy"},
-    "member_33": {"num_res_blocks": 32, "loss_norm": "l3", "asinh_knee": 30.0, "starless": True},
+    "member_32": {"num_res_blocks": 32, "loss_norm": "l2", "asinh_knee": 30.0, "starless": False},
+    "member_33": {"num_res_blocks": 16, "loss_norm": "l1", "noise_aug": 0.0, "bootstrap": None},
 }
 
 CASES: dict[str, list[str]] = {
@@ -81,37 +80,28 @@ CASES: dict[str, list[str]] = {
              "knee_loss": "balanced", "isotropy_penalty": 0.5}, {"asinh_knee": 30}])],
     "readme_continue": ["--mode", "continue", "--members", "member_30", "--target-steps", "100000", *_LIVE,
                         "--base-seed", "7"],
-    "readme_fork": ["--mode", "fork", "--fork-from", "member_31", "--fork-track", "psnr", "--count", "1",
-                    "--steps", "70000", "--base-seed", "7", "--loss", "l2", "--knee-loss", "balanced",
-                    "--bootstrap", "0.7", *_LIVE],
-    "single_knee": [*_ADD, "--member-names", "member_40", "--loss", "l3", "--asinh-knee", "30", "--icnr",
-                    "--starless", "1", "--target-psf-fwhm-arcsec", "0", "--num-res-blocks", "8"],
-    "one_image_per_knee": [*_ADD, "--asinh-knees", "0.1,1,10", "--knee-loss", "balanced", "--knee-tilt", "-0.5"],
-    "loss_grid": [*_ADD, *_UNIVERSAL, "--loss", "mse", "--output-knee", "10", "--loss-floor", "1",
-                  "--loss-knees", "0.1,1,10", "--knee-tilt", "0.5", "--loss-knee-weights", "3,1,1", *_LIVE],
-    "lupton_and_brightness": [*_ADD, *_UNIVERSAL, *_LIVE, "--lupton-loss", "--brightness-consistency"],
-    "observation_and_scene": [
-        *_ADD, *_LIVE, "--noise-aug", "0.5", "--bootstrap", "0.7", "--psf-subset", "16", "--crops-per-field", "4",
+    "one_knee": [*_ADD, "--member-names", "member_40", "--loss", "l2", "--asinh-knee", "30", "--icnr",
+                 "--starless", "0", "--target-psf-fwhm-arcsec", "0", "--num-res-blocks", "8"],
+    "observation_and_scene_options": [
+        *_ADD, *_LIVE, "--noise-aug", "0", "--bootstrap", "0", "--psf-subset", "16", "--crops-per-field", "4",
         "--hr-crop-size", "128", "--psf-warp-prob", "0.5", "--psf-warp-alpha-max", "5", "--psf-warp-sigma", "2",
         "--saturation-mask-prob", "0.5", "--noise-texture-jitter", "--galaxy-blur-prob", "0.5",
         "--galaxy-blur-fwhm-max", "0.3", "--galaxy-flux-scale-prob", "0.05", "--smooth-light-prob", "0.2",
         "--nisp-artefacts", "real", "--blank-pixels", "dr1", "--bright-stars", "on"],
-    "penalties": [
-        *_ADD, *_UNIVERSAL, *_LIVE, "--isotropy-penalty", "0.5", "--isotropy-knee", "0.1",
-        "--isotropy-scales", "128:2:3,64:3:21:0.5", "--isotropy-per-batch", "--isotropy-tolerance", "0",
+    "penalties_of_euclid_polish": [
+        *_ADD, *_EUCLID, *_LIVE, "--isotropy-penalty", "0.5", "--isotropy-knee", "0.1",
+        "--isotropy-scales", "128:2:3,64:3:21:0.5", "--isotropy-tolerance", "0",
         "--real-equivariance", "0.3", "--real-equivariance-tiles", "tiles.npy", "--real-equivariance-batch", "2",
         "--real-equivariance-ramp", "0.1,0.2", "--real-equivariance-mask", "2,3"],
-    "member_spec_every_key": [*_ADD, "--count", "2", "--member-spec", json.dumps([
+    "member_spec_all_keys": [*_ADD, "--count", "2", "--member-spec", json.dumps([
         {"seed": 99, "num_res_blocks": 4, "loss": "l2", "asinh_knees": [0.1, 1, 10], "output_knee": 1,
-         "learn_output_knee": True, "icnr": True, "knee_loss": "balanced", "loss_knees": [0.1, 1],
-         "loss_floor": 0.5, "knee_tilt": 0.25, "loss_knee_weights": [2, 1], "lupton_loss": False,
+         "learn_output_knee": True, "icnr": True, "knee_loss": "balanced", "loss_floor": 0.5,
          "forward_onthefly": True, "psf_subset": 8, "psf_warp_prob": 0.25, "psf_warp_alpha_max": 4,
-         "psf_warp_sigma": 1.5, "saturation_mask_prob": 0.1, "noise_texture_jitter": True, "noise_aug": 1,
+         "psf_warp_sigma": 1.5, "saturation_mask_prob": 0.1, "noise_texture_jitter": True, "noise_aug": 0,
          "nisp_artefacts": "mask", "blank_pixels": "q1", "bright_stars": "far,infield", "crops_per_field": 2,
-         "hr_crop_size": 64, "bootstrap": 0.9, "starless": True, "galaxy_blur_prob": 0.1,
+         "hr_crop_size": 64, "bootstrap": 0, "starless": False, "galaxy_blur_prob": 0.1,
          "galaxy_blur_fwhm_max": 0.2, "galaxy_flux_scale_prob": 0.1, "smooth_light_prob": 0.1,
-         "brightness_consistency": True, "isotropy_penalty": 0.25, "isotropy_knee": 1,
-         "isotropy_scales": [[64, 3, 21], [32, 2, 4, 0.5]], "isotropy_per_batch": False,
+         "isotropy_penalty": 0.25, "isotropy_knee": 1, "isotropy_scales": [[64, 3, 21], [32, 2, 4, 0.5]],
          "isotropy_tolerance": 0.1, "real_equivariance": 0.1, "real_equivariance_tiles": "tiles.npy",
          "real_equivariance_batch": None, "real_equivariance_ramp": [0, 1], "real_equivariance_mask": [0, 0],
          "xla": True, "bf16": False},
@@ -122,11 +112,12 @@ CASES: dict[str, list[str]] = {
         "0.25", "--plateau-lr-patience", "3000", "--plateau-lr-min-delta", "0.1", "--plateau-lr-min-delta-rel",
         "0.02", "--plateau-lr-cooldown", "1000", "--plateau-lr-min-lr", "1e-7", "--plateau-lr-metric",
         "psnr_stretched", "--plateau-rollback-min-gap", "0.5", "--plateau-lr-recovery", "0"],
-    "continue_older_members": ["--mode", "continue", "--members", "member_31,member_32,member_33",
-                               "--extra-steps", "500", *_LIVE, "--base-seed", "7"],
-    "continue_with_overrides": [
+    "continue_members_that_record_less": [
+        "--mode", "continue", "--members", "member_31,member_32,member_33", "--extra-steps", "500", *_LIVE,
+        "--base-seed", "7"],
+    "continue_with_changes": [
         "--mode", "continue", "--members", "member_30", "--extra-steps", "500", *_LIVE, "--base-seed", "7",
-        "--member-spec", json.dumps([{"loss": "l1", "isotropy_penalty": 0.1, "xla": False, "loss_floor": 0.5,
+        "--member-spec", json.dumps([{"loss": "l2", "isotropy_penalty": 0.1, "xla": False, "loss_floor": 0.5,
                                       "blank_pixels": "q1", "seed": 3}])],
     "continue_to_a_reached_target": ["--mode", "continue", "--members", "member_30", "--target-steps", "1000"],
     "fork_with_penalties": [
@@ -146,13 +137,12 @@ class RecordingModel:
         self.calls.append(self.call)
         source = Path(kwargs.get("init_weights_from") or checkpoint_dir) / "origin.json"
         recorded = json.loads(source.read_text()) if source.exists() else {}
-        knees = recorded.get("asinh_knees") or kwargs.get("asinh_knees")
-        learned = bool(recorded.get("learned_output_knee") or kwargs.get("learn_output_knee"))
-        self._num_res_blocks = recorded.get("num_res_blocks") or kwargs["num_res_blocks"]
-        self._asinh_knee = recorded.get("asinh_knee") or kwargs.get("asinh_knee")
-        self._asinh_knees = tuple(float(knee) for knee in knees) if knees else None
-        self._learn_output_knee = learned
-        self._output_knee = None if learned else recorded.get("output_knee") or kwargs.get("output_knee")
+        known = {name: recorded.get(name) or kwargs.get(name)
+                 for name in ("num_res_blocks", "asinh_knee", "asinh_knees")}
+        learned = recorded.get("learned_output_knee") or {}
+        self.network_settings = NetworkSettings(
+            **known, learn_output_knee=bool(known["asinh_knees"]), icnr=kwargs.get("icnr", False),
+            output_knee=learned.get("init_e") or kwargs.get("output_knee"))
 
     def train(self, lr_path: str, hr_path: str, **kwargs: Any) -> None:
         self.call["train"] = {"lr_path": lr_path, "hr_path": hr_path, **kwargs}
@@ -221,26 +211,6 @@ def run_case(argv: list[str]) -> dict[str, Any]:
                        "stdout": lines}, tmp)
 
 
-def flags() -> dict[str, Any]:
-    """Every flag of the script with its type, default, choices and help text."""
-    captured: list[argparse.ArgumentParser] = []
-    parse = argparse.ArgumentParser.parse_args
-
-    def capture(parser: argparse.ArgumentParser, *args: Any) -> Any:
-        captured.append(parser)
-        return parse(parser, *args)
-
-    with mock.patch.object(argparse.ArgumentParser, "parse_args", capture):
-        train_ensemble.parse_args([])
-    (parser,) = captured
-    table = {"description": parser.description}
-    for action in parser._actions[1:]:
-        table[action.option_strings[0]] = [
-            action.dest, getattr(action.type, "__name__", None), action.default, action.nargs,
-            list(action.choices) if action.choices else None, action.help]
-    return _plain(table, "\0")
-
-
 def _dump(reference: dict[str, Any]) -> str:
     """JSON with one line per spec field group, short enough to read in a diff."""
     parts = []
@@ -253,7 +223,7 @@ def _dump(reference: dict[str, Any]) -> str:
 
 def main() -> None:
     """Write the reference file."""
-    reference = {"flags": flags(), "cases": {name: run_case(argv) for name, argv in CASES.items()}}
+    reference = {"cases": {name: run_case(argv) for name, argv in CASES.items()}}
     REFERENCE.write_text(_dump(reference), encoding="utf-8")
 
 

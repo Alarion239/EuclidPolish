@@ -2,7 +2,7 @@
 
     PYTHONPATH=. python scripts/export_onnx.py CHECKPOINT_DIR services/cutout/static/NAME.onnx
 
-The network must read several knees and have a learned output knee. The script needs ``tf2onnx``, ``onnx``
+The network must be EuclidPOLISH. The script needs ``tf2onnx``, ``onnx``
 and ``onnxruntime``, which the project does not install: ``pip install --target DIR tf2onnx onnx
 onnxruntime``, then put ``DIR`` in front of ``PYTHONPATH``.
 
@@ -44,10 +44,10 @@ def plain_graph_model(checkpoint_dir: str) -> tuple[tf.keras.Model, int]:
     """Load a network with no initialization left in its graph; return it and its input channels."""
     original = load_model_from_checkpoint(checkpoint_dir, scale=2)
     initialize_weight_norms(original)
-    heads = [layer for layer in original.layers if isinstance(layer, LearnedOutputKnee)]
-    if len(heads) != 1:
-        raise SystemExit("export_onnx: only members with a learned output knee are supported")
-    head = heads[0]
+    knee_layers = [layer for layer in original.layers if isinstance(layer, LearnedOutputKnee)]
+    if len(knee_layers) != 1:
+        raise SystemExit("export_onnx: only EuclidPOLISH networks are supported")
+    head = knee_layers[0]
     n_in = int(original.input_shape[-1])
     n_out = int(original.output_shape[-1])
     blocks = infer_checkpoint_num_res_blocks(checkpoint_dir)

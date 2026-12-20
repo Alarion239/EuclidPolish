@@ -1,23 +1,15 @@
-"""Per-member record scores use the member's own star-regime target."""
+"""The scores of a network on records use the target with stars."""
 
 from __future__ import annotations
 
-import json
 import os
-
-import pytest
 
 import euclid_polish.ensemble as ensemble_module
 
 
-@pytest.mark.parametrize(("starless", "target"), [(True, "clean_test"),
-                                                 (False, "hr_test")])
-def test_member_record_evaluation_reads_regime_target(
-    tmp_path, monkeypatch, starless, target,
-):
+def test_member_record_evaluation_reads_the_target_with_stars(tmp_path, monkeypatch):
     member = tmp_path / "member_00"
     member.mkdir()
-    (member / "origin.json").write_text(json.dumps({"starless": starless}))
     read_paths: list[str] = []
 
     def fake_read(path, num_images=None):
@@ -33,4 +25,4 @@ def test_member_record_evaluation_reads_regime_target(
     )
 
     assert out["n_scored"] == 0
-    assert [p.split(".")[0] for p in read_paths] == ["dirty_test", target]
+    assert [p.split(".")[0] for p in read_paths] == ["dirty_test", "hr_test"]

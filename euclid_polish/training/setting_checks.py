@@ -83,18 +83,10 @@ def sequence(name: str, value: Any) -> tuple:
     return tuple(value)
 
 
-def positive_list(name: str, value: Any) -> tuple[float, ...]:
-    """At least one number, all above 0."""
-    numbers_ = tuple(finite(name, item) for item in sequence(name, value))
-    if not numbers_ or min(numbers_) <= 0:
-        raise ValueError(f"{name} must be positive numbers, got {value!r}")
-    return numbers_
-
-
 def distinct_knees(name: str, value: Any) -> tuple[float, ...]:
     """At least two knees, all above 0 and different."""
-    knees = positive_list(name, value)
-    if len(knees) < 2 or len(set(knees)) != len(knees):
+    knees = tuple(finite(name, item) for item in sequence(name, value))
+    if len(knees) < 2 or min(knees) <= 0 or len(set(knees)) != len(knees):
         raise ValueError(f"{name} needs at least two distinct positive knees, got {value!r}")
     return knees
 

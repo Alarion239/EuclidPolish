@@ -20,7 +20,6 @@ from tqdm import tqdm
 
 from euclid_polish.config import Config
 from euclid_polish.provenance.store import ProvStore
-from euclid_polish.training.brightness import BrightnessConsistency
 
 # The console imports ``prune_orphaned_checkpoints`` and the name of the log from here.
 from euclid_polish.training.checkpoints import RunCheckpoints
@@ -119,13 +118,10 @@ class Trainer:
     provenance_store : ProvStore, optional
         Where that record goes. None: the store of the lab's checkout, ``data/_prov``.
     knees : sequence of float, optional
-        Electrons. Knees of a network that reads several. Validation scores every knee by itself and averages.
-    output_knee : float, optional
-        Electrons. Fixed knee of the output of a network with several input knees.
-    output_electrons : bool
-        The network outputs electrons, as one with a learned output knee does.
+        Electrons. Input knees of EuclidPOLISH, which outputs electrons. Validation scores every knee by
+        itself and averages. None for POLISH.
     asinh_knee : float, optional
-        Electrons. Knee of a network with one knee, to compute the PSNR in electrons. None: the one recorded
+        Electrons. Knee of POLISH, to compute the PSNR in electrons. None: the one recorded
         in ``checkpoint_dir``, else the default of the bands.
     band_names : sequence of str
         Names of the output bands, for the log.
@@ -143,15 +139,11 @@ class Trainer:
         Copy batches to the GPU ahead of time. No effect without a GPU.
     isotropy : ResidualIsotropy or MultiScaleIsotropy, optional
         Penalty on errors that prefer a direction (:mod:`euclid_polish.training.isotropy`). It is saved with
-        the checkpoints. It needs ``batch_stretch`` and ``output_electrons``, because it compares electrons.
+        the checkpoints. It needs ``batch_stretch`` and ``knees``, because it compares electrons.
     isotropy_weight : float
-    brightness : BrightnessConsistency, optional
-        Penalty on light that Euclid would see to be wrong (:mod:`euclid_polish.training.brightness`), with
-        the same needs. It enters the objective as ``stop_gradient(loss) * penalty``, a relative increase of
-        the loss, and so has no weight.
     equivariance : RealEquivariance, optional
         Penalty on real sky (:mod:`euclid_polish.training.equivariance`). Training batches then have the real
-        crops as a third element. It needs ``output_electrons``.
+        crops as a third element. It needs ``knees``.
     equivariance_weight : float
     equivariance_ramp : (int, int)
         Steps at which the weight leaves 0 and at which it is full. ``(0, 0)``: full from the start.
@@ -192,8 +184,6 @@ class Trainer:
         provenance_fields: dict[str, object] | None = None,
         provenance_store: ProvStore | None = None,
         knees: Sequence[float] | None = None,
-        output_knee: float | None = None,
-        output_electrons: bool = False,
         asinh_knee: float | None = None,
         band_names: Sequence[str] = Config.HR_TARGET_BAND_NAMES,
         jit_compile: bool = False,
@@ -202,7 +192,6 @@ class Trainer:
         device_prefetch: bool = False,
         isotropy: ResidualIsotropy | MultiScaleIsotropy | None = None,
         isotropy_weight: float = 0.0,
-        brightness: BrightnessConsistency | None = None,
         equivariance: RealEquivariance | None = None,
         equivariance_weight: float = 0.0,
         equivariance_ramp: tuple[int, int] = (0, 0),
@@ -217,9 +206,9 @@ class Trainer:
 
         penalties = Penalties(
             nonneg_weight=float(nonneg_sr_weight), isotropy=isotropy, isotropy_weight=float(isotropy_weight),
-            brightness=brightness, equivariance=equivariance, equivariance_weight=float(equivariance_weight),
+            equivariance=equivariance, equivariance_weight=float(equivariance_weight),
             equivariance_ramp=equivariance_ramp)
-        penalties.check_inputs(raw_batches=batch_stretch is not None, output_electrons=output_electrons)
+        penalties.check_inputs(raw_batches=batch_stretch is not None, output_electrons=bool(knees))
         rate = LearningRate(learning_rate, plateau_lr_min_lr)
         self._checkpoints = RunCheckpoints(checkpoint_dir, model, rate.optimizer, isotropy)
         window = WindowStatistics(SPIKE_LIMITS.warmup_steps)
@@ -244,8 +233,6 @@ class Trainer:
             band_names=tuple(band_names))
 
         self._knees = tuple(float(q) for q in knees) if knees else None
-        self._output_knee = float(output_knee) if output_knee is not None else None
-        self._output_electrons = bool(output_electrons)
         if asinh_knee is None:
             asinh_knee = infer_checkpoint_asinh_knee(checkpoint_dir)
         self._asinh_knee = float(asinh_knee) if asinh_knee is not None else None
@@ -415,10 +402,7 @@ class Trainer:
             ``psnr_stretched``, ``psnr_raw``, ``mae_stretched`` and ``psnr_band_stretched``, and
             ``psnr_knee`` for a network with several knees.
         """
-        if self._knees:
-            return evaluate(self.model, dataset, knees=self._knees, output_knee=self._output_knee,
-                            output_electrons=self._output_electrons)
-        return evaluate(self.model, dataset, knee=self._asinh_knee)
+        return evaluate(self.model, dataset, knees=self._knees, knee=self._asinh_knee)
 
     def _validate(self, valid_dataset: tf.data.Dataset, validate_images: int) -> Scores:
         """Score the network on the validation set.

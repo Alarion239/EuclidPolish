@@ -21,13 +21,6 @@ from euclid_polish.inference.spec import SPEC_FILENAME, ModelSpec, read_json_obj
 from euclid_polish.instrument import EUCLID, Band, Instrument
 from euclid_polish.psf import PSFSet
 from euclid_polish.sky.observation.noise import pixel_scatter_factor
-from euclid_polish.training.brightness import (
-    BRIGHTNESS_KERNEL_PX,
-    BRIGHTNESS_SCALES,
-    BrightnessConsistency,
-    block_noise_factors,
-    core_kernel,
-)
 from euclid_polish.training.data import TrainingData
 from euclid_polish.training.equivariance import RealEquivariance, load_real_tiles, real_crop_dataset
 from euclid_polish.training.forward_onthefly import (
@@ -35,9 +28,8 @@ from euclid_polish.training.forward_onthefly import (
     bright_star_kwargs,
 )
 from euclid_polish.training.inference import member_search_dirs
-from euclid_polish.training.isotropy import DEFAULT_DECAY, MultiScaleIsotropy, canonical_scales
-from euclid_polish.training.loss_names import LOSS_NAMES, plateau_guard_applies
-from euclid_polish.training.losses import knee_tilt_weights
+from euclid_polish.training.isotropy import MultiScaleIsotropy, canonical_scales
+from euclid_polish.training.kinds import EUCLID_POLISH, loss_for, without_retired
 from euclid_polish.training.lr_schedule import WarmupCosineDecay
 from euclid_polish.training.origin import ORIGIN_FILENAME, write_model_spec, write_origin
 from euclid_polish.training.recipe import UNRECORDED, TrainingRecipe, train_keyword
@@ -97,8 +89,7 @@ class TrainSettings(LossSettings, PenaltySettings, ObservationSettings, SceneSet
     star_prior_payload: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
-        """Take every value as it is: ``Model.train`` also takes values that no new recipe may have, such as a
-        deprecated loss, and :func:`check_settings` judges them."""
+        """Take every value as it is: :func:`check_settings` judges them."""
 
 
 #: Settings of one run that no recipe holds.
@@ -118,7 +109,7 @@ _DATA_NAMES = {"hr_crop_size": "hr_crop", "crops_per_field": "crops_per_scene"}
 
 
 def resolve_settings(
-    recipe: TrainingRecipe | None, keywords: Mapping[str, Any], *, data: Mapping[str, Any] | None,
+    recipe: TrainingRecipe | None, keywords: Mapping[str, Any], *, kind: str, data: Mapping[str, Any] | None,
     seed: int | None = None, deterministic: bool = False,
 ) -> tuple[TrainSettings, dict[str, Any]]:
     """Combine a recipe, or the keywords of ``Model.train``, with the defaults.
@@ -129,6 +120,8 @@ def resolve_settings(
         Supplies the settings. The keywords may then hold only what a recipe does not, such as callbacks.
     keywords : mapping
         What the caller of ``Model.train`` passed.
+    kind : str
+        The kind of the network, which decides the default loss.
     data : mapping or None
         ``TrainingData.describe()`` of the examples; None for Euclid records and the live forward model.
     seed, deterministic
@@ -143,9 +136,10 @@ def resolve_settings(
     Raises
     ------
     ValueError
-        If a keyword competes with the recipe or with the data object.
+        If a keyword competes with the recipe or with the data object, or asks for a loss or a setting that
+        is gone.
     """
-    given = dict(keywords)
+    given = without_retired(keywords)
     if recipe is not None:
         from_recipe = recipe.train_kwargs()
         clash = sorted(keyword for keyword in given
@@ -167,6 +161,7 @@ def resolve_settings(
                   + ", ".join(changed))
     chosen = {name: given.pop(keyword) for keyword, name in _KEYWORDS.items() if keyword in given}
     chosen |= {name: given[name] for name in ("evaluate_every", "milestones") if name in given}
+    chosen["loss"] = loss_for(kind, chosen.get("loss"))
     settings = TrainSettings(seed=seed, deterministic=deterministic, **chosen)
     validate_target_fwhm_arcsec(settings.target_psf_fwhm_arcsec)
     return settings, given
@@ -176,14 +171,14 @@ def resolve_settings(
 # Checks
 # ---------------------------------------------------------------------------
 
-def check_settings(settings: TrainSettings, *, electrons_out: bool, electrons_in: bool) -> None:
+def check_settings(settings: TrainSettings, *, kind: str, electrons_in: bool) -> None:
     """Raise ValueError for settings that do not fit the network, the examples or each other.
 
     Parameters
     ----------
     settings : TrainSettings
-    electrons_out : bool
-        True if the network outputs electrons, through a learned output knee.
+    kind : str
+        The kind of the network.
     electrons_in : bool
         True if the batches reach the trainer in electrons: from the live forward model or a ``TrainingData``.
     """
@@ -192,14 +187,13 @@ def check_settings(settings: TrainSettings, *, electrons_out: bool, electrons_in
         raise ValueError(f"isotropy_penalty must be non-negative, got {settings.isotropy_penalty!r}")
     if not float(settings.real_equivariance) >= 0.0:
         raise ValueError(f"real_equivariance must be non-negative, got {settings.real_equivariance!r}")
-    for name in ("isotropy_penalty", "brightness_consistency", "real_equivariance"):
-        if getattr(settings, name) and not (electrons_out and electrons_in):
-            raise ValueError(f"{name} needs a learned-output-knee member (electrons out) trained on the live "
-                             "(on-the-fly) forward model or a TrainingData (electrons in)")
-    if settings.brightness_consistency and not live:
-        raise ValueError("brightness_consistency compares with the PSF and the noise of Euclid, which only "
-                         "the live forward model (forward_onthefly=True) knows; it cannot be used with a "
-                         "data object")
+    if settings.loss_floor and kind != EUCLID_POLISH:
+        raise ValueError(f"loss_floor={settings.loss_floor!r} needs a learned output knee "
+                         "(learn_output_knee)")
+    for name in ("isotropy_penalty", "real_equivariance"):
+        if getattr(settings, name) and not (kind == EUCLID_POLISH and electrons_in):
+            raise ValueError(f"{name} needs a network with a learned output knee (electrons out) trained on "
+                             "the live (on-the-fly) forward model or a TrainingData (electrons in)")
     if settings.real_equivariance and not settings.real_equivariance_tiles:
         raise ValueError("real_equivariance needs real_equivariance_tiles (a .npy of real LR tiles)")
     equivariance_ramp_fractions(settings)
@@ -278,7 +272,6 @@ def live_forward(settings: TrainSettings, psf_sets: dict[str, PSFSet], psf_note:
         crops_per_field=int(settings.crops_per_field),
         hr_crop_size=int(settings.hr_crop_size),
         scale=scale,
-        starless=bool(settings.starless),
         psf_warp_prob=float(settings.psf_warp_prob),
         psf_warp_alpha_max=float(settings.psf_warp_alpha_max),
         psf_warp_sigma=float(settings.psf_warp_sigma),
@@ -437,24 +430,13 @@ def build_isotropy(settings: TrainSettings, n_bands: int) -> tuple[MultiScaleIso
     tolerance = (DEFAULT_ISOTROPY_TOLERANCE if settings.isotropy_tolerance is None
                  else float(settings.isotropy_tolerance))
     scales = isotropy_scales(settings)
-    penalty = MultiScaleIsotropy(scales, knee_e=knee, n_bands=n_bands, tolerance=tolerance,
-                                 decay=0.0 if settings.isotropy_per_batch else DEFAULT_DECAY)
+    penalty = MultiScaleIsotropy(scales, knee_e=knee, n_bands=n_bands, tolerance=tolerance)
     return penalty, {
         "isotropy_penalty": float(settings.isotropy_penalty),
         "isotropy_knee": knee,
         "isotropy_scales": [list(scale) for scale in scales],
         "isotropy_tolerance": tolerance,
-        **({"isotropy_per_batch": True} if settings.isotropy_per_batch else {}),
     }
-
-
-def build_brightness(psf_sets: Mapping[str, PSFSet], scale: int) -> BrightnessConsistency:
-    """Build the brightness penalty from the mean PSF and the noise of every Euclid band."""
-    return BrightnessConsistency(
-        [core_kernel(psf_sets[band.name].mean().data, BRIGHTNESS_KERNEL_PX) for band in EUCLID.bands],
-        [band.mer_rms_e for band in EUCLID.bands],
-        [block_noise_factors(band, BRIGHTNESS_SCALES) for band in EUCLID.bands],
-        scales=BRIGHTNESS_SCALES, rebin=scale)
 
 
 # ---------------------------------------------------------------------------
@@ -468,8 +450,12 @@ def build_schedule(settings: TrainSettings) -> WarmupCosineDecay:
 
 
 def gate_plateau_guard(settings: TrainSettings) -> TrainSettings:
-    """Switch the plateau guard off for a loss without the local optimum that the guard escapes from."""
-    if not settings.plateau_lr_enabled or plateau_guard_applies(settings.loss):
+    """Switch the plateau guard off for a loss without the local optimum that the guard escapes from.
+
+    The optimum is a network that passes the interpolated input through and leaves out every faint source.
+    Rare point sources hardly move a mean absolute error, but they dominate a squared one.
+    """
+    if not settings.plateau_lr_enabled or settings.loss == "l1":
         return settings
     print(f"  plateau LR guard OFF for loss={settings.loss} "
           f"(no degenerate basin off L1 — guard is L1-only)")
@@ -496,42 +482,17 @@ def loss_floor_e(fraction: float, scale: int = 2, bands: Sequence[Band] = EUCLID
         raise ValueError(f"loss_floor must be non-negative, got {fraction!r}")
     silent = [band.name for band in bands if not band.mer_rms_e > 0.0]
     if silent:
-        raise ValueError(f"loss_floor and the Lupton loss need the sky noise mer_rms_e of every band; "
+        raise ValueError(f"loss_floor needs the sky noise mer_rms_e of every band; "
                          f"{', '.join(silent)} has none")
     return tuple(float(fraction) * band.mer_rms_e * pixel_scatter_factor(band) / scale ** 2 for band in bands)
 
 
-def print_loss(settings: TrainSettings, *, knees: Sequence[float] | None, bands: Sequence[Band], scale: int,
-               brightness: BrightnessConsistency | None) -> dict[str, Any]:
-    """Print the settings of the loss that differ from the plain one, and return them for the record."""
-    record: dict[str, Any] = {}
-    scored = tuple(settings.loss_knees) if settings.loss_knees else tuple(knees or ())
-
-    def per_band(fraction: float) -> str:
-        floor = loss_floor_e(fraction, scale, bands)
-        return ", ".join(f"{band.name} {f:.3g}" for band, f in zip(bands, floor, strict=True))
-
-    if settings.loss_knee_weights:
-        record["loss_knee_weights"] = [float(w) for w in settings.loss_knee_weights]
-        print("  loss knee weights: " + ", ".join(
-            f"{q:g} e⁻ {float(w):g}" for q, w in zip(scored, settings.loss_knee_weights, strict=True)))
-    if settings.lupton_loss:
-        record["lupton_loss"] = True
-        print("  Lupton loss: asinh(x / s) per band, s (e⁻/HR px) = " + per_band(1.0))
-    if brightness is not None:
-        record["brightness_consistency"] = True
-        print(f"  brightness consistency: {brightness.describe()}")
-    if settings.knee_tilt:
-        tilt = float(settings.knee_tilt)
-        record["knee_tilt"] = tilt
-        print(f"  knee tilt {tilt:+g}: weights " + ", ".join(
-            f"{q:g} e⁻ {w:.2f}" for q, w in zip(scored, knee_tilt_weights(scored, tilt, 1), strict=True)))
+def print_loss(settings: TrainSettings, *, bands: Sequence[Band], scale: int) -> None:
+    """Print the floor of the loss, if there is one."""
     if settings.loss_floor:
-        print("  loss floor (e⁻/HR px): " + per_band(float(settings.loss_floor)))
-    if settings.loss_knees:
-        print("  loss knees (e⁻): " + ",".join(f"{q:g}" for q in settings.loss_knees)
-              + " of the input knees " + ",".join(f"{q:g}" for q in knees or ()))
-    return record
+        floor = loss_floor_e(float(settings.loss_floor), scale, bands)
+        print("  loss floor (e⁻/HR px): "
+              + ", ".join(f"{band.name} {f:.3g}" for band, f in zip(bands, floor, strict=True)))
 
 
 def print_step(settings: TrainSettings) -> None:
@@ -590,7 +551,7 @@ def write_run_files(
     forked_from : str or None
         Folder of the network that the weights come from.
     record : mapping
-        What the steps above recorded about the loss and the penalties.
+        What the steps above recorded about the penalties.
     new : bool
         True if the network has not been trained in this folder before.
     learned_knee_bounds : (float, float) or None
@@ -608,7 +569,7 @@ def write_run_files(
         recipe = _recorded_recipe(settings, network, seed, has_data=data is not None)
         origin = recipe.to_origin(op="fork" if forked_from else "add", forked_from=forked_from,
                                   learned_knee_bounds=bounds)
-        origin |= {"loss_norm": settings.loss, **record}
+        origin |= record
         if data is not None:
             for name in EXAMPLE_SETTINGS:
                 if name != "target_psf_fwhm_arcsec":
@@ -669,6 +630,4 @@ def _recorded_recipe(settings: TrainSettings, network: NetworkSettings, seed: in
             continue
         value, default = getattr(settings, name), setting_default(name)
         changes[name] = type(default)(value) if type(default) in (bool, int) else value
-    if settings.loss not in LOSS_NAMES:        # a deprecated loss, which build_loss still knows
-        del changes["loss"]
     return TrainingRecipe(network=network, execution=ExecutionSettings(seed=seed)).replace(**changes)

@@ -22,12 +22,12 @@ from euclid_polish.inference.network import named_layers, weight_paths
 from euclid_polish.inference.spec import SPEC_FILENAME, ModelSpec, read_json_object
 from euclid_polish.instrument import EUCLID
 from euclid_polish.training.inference import (
-    default_head_knee,
     infer_checkpoint_learned_knee_bounds,
     infer_checkpoint_nchan_in,
     infer_checkpoint_nchan_out,
     infer_checkpoint_num_res_blocks,
     member_search_dirs,
+    refuse_starless,
 )
 
 ORIGIN_FILENAME = "origin.json"
@@ -72,10 +72,13 @@ def read_model_spec(folder: str | Path) -> ModelSpec:
     ------
     FileNotFoundError
         If ``folder`` holds no model.
+    RetiredError
+        If the model is neither POLISH nor EuclidPOLISH.
     ValueError
         If the checkpoint cannot be described, for example because its ``origin.json`` is missing.
     """
     _require_folder(folder)
+    refuse_starless(str(folder))
     path = _find(folder, SPEC_FILENAME)
     if path is None:
         return _recover_spec(folder)
@@ -187,19 +190,18 @@ def _recover_spec(folder: str | Path) -> ModelSpec:
     origin = training_record(folder)
     bounds = infer_checkpoint_learned_knee_bounds(directory)
     knees = _input_knees(folder, origin, nchan_in, nchan_out, learned=bounds is not None)
-    output, output_knee = _output(folder, origin, knees, nchan_in, nchan_out, learned=bounds is not None)
     bands = _band_names(folder, nchan_in // len(knees))
     fwhm = origin.get("target_psf_fwhm_arcsec")
     return ModelSpec(
         bands_in=bands,
-        bands_out=bands[:nchan_out // len(knees) if output == "heads" else nchan_out],
+        bands_out=bands[:nchan_out],
         num_res_blocks=num_res_blocks,
         scale=scale,
         num_filters=int(entry[3]),
         expansion=int(widened[3]) // int(entry[3]),
         knees_e=knees,
-        output=output,
-        output_knee_e=output_knee,
+        output="stretched" if bounds is None else "electrons",
+        output_knee_e=knees[0] if bounds is None else None,
         learned_knee_bounds_e=bounds,
         pixel_scale_arcsec=EUCLID.lr_scale_arcsec,
         zeropoints_ab=tuple(EUCLID[band].sim_zeropoint_e for band in bands),
@@ -233,21 +235,6 @@ def _input_knees(folder: str | Path, origin: Mapping[str, Any], nchan_in: int, n
             f"{', '.join(member_search_dirs(str(folder)))}. Copy it from the training folder")
     knee = origin.get("asinh_knee")
     return (float(Config.STRETCH_SCALE_E if knee is None else knee),)
-
-
-def _output(folder: str | Path, origin: Mapping[str, Any], knees: tuple[float, ...], nchan_in: int,
-            nchan_out: int, *, learned: bool) -> tuple[str, float | None]:
-    """Return ``ModelSpec.output`` and ``ModelSpec.output_knee_e``."""
-    if learned:
-        return "electrons", None
-    if origin.get("output_knee") is not None:
-        return "stretched", float(origin["output_knee"])
-    if len(knees) == 1:
-        return "stretched", knees[0]
-    if nchan_out == nchan_in:
-        return "heads", default_head_knee(knees)
-    raise ValueError(f"{folder}: the network returns one image at a fixed knee, but {ORIGIN_FILENAME} "
-                     "has no 'output_knee'")
 
 
 def _band_names(folder: str | Path, count: int) -> tuple[str, ...]:

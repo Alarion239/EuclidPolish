@@ -1,7 +1,7 @@
 """Random access to the synthetic record files: one record, its truth, its identity.
 
 A record split is a set of TFRecords (``dirty`` = the model input, ``hr`` = the
-target, ``clean`` = the starless scene) with a ``sources_<split>.csv`` beside them.
+target, ``clean`` = the scene without its stars) with a ``sources_<split>.csv`` beside them.
 
 * **Random access.** A TFRecord file is a sequence of ``uint64 length |
   uint32 masked-crc32c(length) | data | uint32 masked-crc32c(data)`` frames.
@@ -37,8 +37,8 @@ from euclid_polish.io.tolerant import finite, truthy
 #: Record splits, the held-out one first (evaluations prefer it).
 SUBSETS = ("test", "validate", "train")
 
-#: Record kinds of a split: the model input (dirty = LR), the starfull target
-#: (hr) and the starless clean scene.
+#: Record kinds of a split: the model input (dirty = LR), the target (hr) and
+#: the scene without its stars (clean).
 RECORD_KINDS = ("dirty", "hr", "clean")
 
 

@@ -1,16 +1,14 @@
-"""The learned output knee of a single-image multi-knee member.
+"""The learned output knee of EuclidPOLISH.
 
-A single-image multi-knee member predicts one 4-band image ``y`` in asinh
-space; its electrons are ``x = k · sinh(y)``. With a fixed ``k`` (the
-``output_knee``, 10 e⁻ for members 195/196) the knee is a hand-picked number.
-:class:`LearnedOutputKnee` makes ``k`` one trainable value per band, so the
-member learns where its output turns from linear to logarithmic. The layer is
-the model's last, so the model outputs electrons.
+The trunk predicts one image ``y`` in asinh space; its electrons are
+``x = k · sinh(y)``. :class:`LearnedOutputKnee` makes ``k`` one trainable value
+per band, so the network learns where its output turns from linear to
+logarithmic. The layer is the last one, so the network outputs electrons.
 
 The knee is bounded through a sigmoid (no dead gradient at a hard clip), and
 its logit is scaled by ``KNEE_LOGIT_SCALE`` so it moves slower than the
 network's weights. The head stores its bounds as a non-trainable weight, so a
-checkpoint says how to decode its own knees: heads saved before the bounds
+checkpoint says how to decode its own knees: layers saved before the bounds
 were stored used ``LEGACY_KNEE_MIN_E``…``KNEE_MAX_E``. A loader builds the
 head with the checkpoint's bounds. Checkpoint introspection finds the head by
 its weight's attribute name, :data:`KNEE_WEIGHT_NAME`.
@@ -25,7 +23,7 @@ import tensorflow as tf
 from tf_keras.initializers import Constant
 from tf_keras.layers import Layer
 
-from euclid_polish.training.settings import LEARNED_KNEE_BOUNDS_E
+from euclid_polish.training.settings import DEFAULT_OUTPUT_KNEE_E, LEARNED_KNEE_BOUNDS_E
 
 #: Attribute name of the trainable weight: the checkpoint key
 #: (``model/layer_with_weights-N/output_knee_logit/…``) introspection looks for.
@@ -38,10 +36,6 @@ LAYER_NAME = "learned_output_knee"
 KNEE_MIN_E, KNEE_MAX_E = LEARNED_KNEE_BOUNDS_E
 #: The floor of every head built before the bounds were stored in it.
 LEGACY_KNEE_MIN_E = 0.1
-#: Starting knee of a new learned head (e⁻) when a member spec names none.
-#: 10 e⁻ until 2026-10-17: every member then spent its run dragging the knee
-#: down (about 2.5 e⁻ after 200k steps, member_227 0.2 e⁻ at 6.5M).
-DEFAULT_INIT_KNEE_E = 0.1
 #: The logit is multiplied by this before the sigmoid, so under Adam the knee
 #: moves about ten times slower than an unscaled logit would.
 KNEE_LOGIT_SCALE = 0.1
@@ -88,7 +82,7 @@ class LearnedOutputKnee(Layer):
     """``x_b = k_b · sinh(clip(y_b, ±SINH_CLIP))`` with one trainable knee
     ``k_b`` per band, bounded to ``(min_e, max_e)`` electrons."""
 
-    def __init__(self, init_knee_e: float = DEFAULT_INIT_KNEE_E,
+    def __init__(self, init_knee_e: float = DEFAULT_OUTPUT_KNEE_E,
                  min_e: float = KNEE_MIN_E, max_e: float = KNEE_MAX_E, **kwargs):
         kwargs.setdefault("name", LAYER_NAME)
         super().__init__(**kwargs)

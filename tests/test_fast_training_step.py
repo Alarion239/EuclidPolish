@@ -10,7 +10,7 @@ import tensorflow as tf
 
 from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec
+from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.model import Model
@@ -19,6 +19,7 @@ from euclid_polish.training.losses import channel_balanced_loss, knee_stretched_
 from euclid_polish.training.models.wdsr import PrecisionWeightNorm, wdsr
 from euclid_polish.training.trainer import Trainer, seed_everything
 from scripts.train_ensemble import build_specs, parse_args
+from tests._stand_ins import UntrainedModel
 
 KNEES = (0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0)
 
@@ -37,13 +38,13 @@ def _batch(seed=3):
 
 def test_the_xla_step_takes_the_same_step_as_the_graph_step(tmp_path):
     lr, hr = _batch()
-    loss = knee_stretched_loss(channel_balanced_loss("l2"), KNEES)
+    loss = knee_stretched_loss(channel_balanced_loss, KNEES)
     results = []
     for jit in (False, True):
         seed_everything(5)
         net = _learned_net()
         trainer = Trainer(net, loss=loss, learning_rate=1e-3, checkpoint_dir=str(tmp_path / str(jit)),
-                          knees=KNEES, output_electrons=True, jit_compile=jit)
+                          knees=KNEES, jit_compile=jit)
         value, gnorm = trainer.train_step(lr, hr)
         results.append((float(value), float(gnorm), [w.copy() for w in net.get_weights()],
                         int(trainer.checkpoint.step.numpy())))
@@ -79,7 +80,7 @@ def test_a_member_trains_with_xla_and_bf16_and_infers_in_float32(tmp_path, capsy
     m = Model(str(tmp_path / "member"), scale=2, num_res_blocks=1, asinh_knees=KNEES,
               output_knee=10.0, learn_output_knee=True, seed=11)
     before = [w.copy() for w in m._tf_model.get_weights()]
-    m.train(lr, hr, steps=2, batch_size=1, loss_norm="l2", knee_loss="balanced",
+    m.train(lr, hr, steps=2, batch_size=1, loss_norm="l2",
             evaluate_every=1, jit_compile=True, mixed_precision=True)
     assert "training step: XLA + bf16 blocks" in capsys.readouterr().out
     # Inference reloads the checkpoint into the standard float32 build.
@@ -100,27 +101,15 @@ def test_the_training_copy_holds_the_models_weights_and_initial_weight_norms(tmp
     assert all(isinstance(layer, PrecisionWeightNorm) for layer in twin.layers if hasattr(layer, "v"))
 
 
-class _RecordingModel:
-    """Model stand-in for train_members that records what train() received."""
-
-    def __init__(self, checkpoint_dir, **kwargs):
-        self._num_res_blocks = kwargs.get("num_res_blocks", 32)
-        self._asinh_knee = self._asinh_knees = self._output_knee = None
-        self._learn_output_knee = False
-        self.trained: dict = {}
-
-    def train(self, lr, hr, **kwargs):
-        self.trained = kwargs
-
 
 def test_train_members_passes_the_step_speedups_and_records_them(tmp_path, monkeypatch):
-    monkeypatch.setattr(ens_mod, "Model", _RecordingModel)
+    monkeypatch.setattr(ens_mod, "Model", UntrainedModel)
     base = tmp_path / "ensemble"
     spec = MemberTrainSpec(name="member_901", seed=1, target_steps=10, run_steps=10,
                            xla=True, bf16=True)
-    ens = EnsembleModel(str(base), _models=[]).train_members("lr", "hr", [spec])
-    assert ens._models[0].trained["jit_compile"] is True
-    assert ens._models[0].trained["mixed_precision"] is True
+    models = train_members(str(base), "lr", "hr", [spec])
+    assert models[0].trained["jit_compile"] is True
+    assert models[0].trained["mixed_precision"] is True
     origin = json.loads((base / "member_901" / "origin.json").read_text())
     assert origin["jit_compile"] is True and origin["mixed_precision"] is True
 
@@ -166,14 +155,14 @@ def test_a_device_stretch_takes_the_same_step_as_a_stretched_batch(tmp_path, jit
     hr_e = tf.constant(rng.uniform(0, 200, (2, 16, 16, 4)).astype(np.float32))
     stretch = Model(str(tmp_path / "m"), scale=2, num_res_blocks=1, asinh_knees=KNEES,
                     output_knee=10.0, learn_output_knee=True).batch_stretch()
-    loss = knee_stretched_loss(channel_balanced_loss("l2"), KNEES)
+    loss = knee_stretched_loss(channel_balanced_loss, KNEES)
     results = []
     for on_device in (False, True):
         seed_everything(5)
         net = _learned_net()
         trainer = Trainer(net, loss=loss, learning_rate=1e-3,
                           checkpoint_dir=str(tmp_path / f"{jit}{on_device}"),
-                          knees=KNEES, output_electrons=True, jit_compile=jit,
+                          knees=KNEES, jit_compile=jit,
                           batch_stretch=stretch if on_device else None)
         batch = (lr_e, hr_e) if on_device else stretch_pair(lr_e, hr_e, knees=KNEES)
         value, gnorm = trainer.train_step(*batch)
@@ -189,7 +178,8 @@ def test_batch_stretch_is_the_members_stretch(tmp_path):
     rng = np.random.default_rng(1)
     lr_e = tf.constant(rng.uniform(0, 500, (1, 4, 4, 4)).astype(np.float32))
     hr_e = tf.constant(rng.uniform(0, 500, (1, 8, 8, 4)).astype(np.float32))
-    multi = Model(str(tmp_path / "a"), scale=2, num_res_blocks=1, asinh_knees=(1.0, 100.0))
+    multi = Model(str(tmp_path / "a"), scale=2, num_res_blocks=1, asinh_knees=(1.0, 100.0),
+                  learn_output_knee=True)
     for got, want in zip(multi.batch_stretch()(lr_e, hr_e),
                          stretch_pair(lr_e, hr_e, knees=(1.0, 100.0)), strict=True):
         np.testing.assert_array_equal(got.numpy(), want.numpy())

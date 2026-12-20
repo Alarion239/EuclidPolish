@@ -5,7 +5,7 @@ import tensorflow as tf
 from tf_keras.initializers import GlorotUniform, Initializer
 
 from euclid_polish.config import Config
-from euclid_polish.training.augmentation import asinh_stretch_multi_knee, expand_to_knees
+from euclid_polish.training.augmentation import asinh_stretch_multi_knee
 
 # PSNR peak references — derived from a mag-17 star's expected electron
 # count over the stacked integration (a "very bright" but plausible source).
@@ -36,19 +36,13 @@ def _to_electrons(stretched: tf.Tensor, knee: float | None = None) -> tf.Tensor:
 
 
 def evaluate(model, dataset, knees: Sequence[float] | None = None,
-             output_knee: float | None = None, knee: float | None = None,
-             output_electrons: bool = False):
+             knee: float | None = None):
     """Validation metrics — PSNR in both stretched and raw space.
 
-    ``knees`` marks a multi-knee member (channels = knee-major blocks of
-    bands, see ``asinh_stretch_multi_knee``); its metrics come from
-    :func:`_evaluate_multi_knee`. ``output_knee`` marks one that outputs a
-    single image at that knee, scored at every knee; ``output_electrons``
-    marks one whose output is already electrons (a learned output knee),
-    stretched at every knee first. ``knee`` is a
-    single-knee member's asinh knee (e⁻) — the scale its data were stretched
-    with — which ``psnr_raw`` un-stretches with (``None`` → the config
-    default, 100 e⁻).
+    ``knees`` are the input knees of EuclidPOLISH, which outputs electrons;
+    its metrics come from :func:`_evaluate_multi_knee`. ``knee`` is the asinh
+    knee (e⁻) of POLISH — the scale its data were stretched with — which
+    ``psnr_raw`` un-stretches with (``None`` → the config default, 100 e⁻).
 
     Peaks come from ``Config.PSNR_PEAK_*`` (mag-17 star electron count and
     its asinh-mapped value under STRETCH_SCALE_E). Set-mean of per-image
@@ -77,8 +71,7 @@ def evaluate(model, dataset, knees: Sequence[float] | None = None,
                            of the NISP-dominated joint number.
     """
     if knees:
-        return _evaluate_multi_knee(model, dataset, knees, output_knee,
-                                    output_electrons=output_electrons)
+        return _evaluate_multi_knee(model, dataset, knees)
     psnr_str_list  = []
     psnr_raw_list  = []
     mae_str_list   = []
@@ -116,40 +109,30 @@ def evaluate(model, dataset, knees: Sequence[float] | None = None,
     }
 
 
-def _evaluate_multi_knee(model, dataset, knees: Sequence[float],
-                         output_knee: float | None = None,
-                         output_electrons: bool = False) -> dict:
-    """Validation metrics for a multi-knee member.
+def _evaluate_multi_knee(model, dataset, knees: Sequence[float]) -> dict:
+    """Validation metrics of EuclidPOLISH.
 
-    Every channel (band x knee) is scored on its own, against its knee's
-    stretched peak ``asinh(PSNR_PEAK_E / knee)`` — one shared peak or a pooled
-    MSE would let the low knees and VIS, whose stretched errors are largest,
-    decide every comparison. The save-best metric ``psnr_stretched`` is the
-    mean PSNR over all channels: with log-spaced knees, the band-averaged
-    knee-grid analogue of the knee-integrated PSNR, and the quantity the
-    ``balanced`` loss maximises. ``psnr_knee`` ``(K,)`` (logged) and
-    ``psnr_band_stretched`` ``(C,)`` average it over bands and over knees;
-    ``psnr_raw`` scores, in electrons, the head whose knee is nearest the
-    per-band default; ``mae_stretched`` is the plain mean absolute error over
-    every channel (the loss track's metric). A single-image member
-    (``output_knee``) has its one image re-stretched at every knee first; a
-    member whose output is electrons (``output_electrons``) is stretched at
-    every knee first.
+    The output, in electrons, is stretched at every knee, and every channel (band x knee) is scored on its
+    own, against the stretched peak of its knee, ``asinh(PSNR_PEAK_E / knee)``. One shared peak or a pooled
+    MSE would let the low knees and VIS, whose stretched errors are largest, decide every comparison.
+
+    * ``psnr_stretched``, which picks the best checkpoint, is the mean PSNR over all channels. The loss
+      maximizes it. With log-spaced knees it is close to the knee-integrated PSNR.
+    * ``psnr_knee`` ``(K,)`` and ``psnr_band_stretched`` ``(C,)`` average over the bands and over the knees.
+    * ``psnr_raw`` is in electrons, which the target has at the knee nearest 100 e-.
+    * ``mae_stretched``, which picks the checkpoint of the loss track, is the mean absolute error over all
+      channels.
     """
     n_k = len(knees)
     peaks = tf.constant([math.asinh(float(Config.PSNR_PEAK_E) / float(q)) for q in knees],
                         dtype=tf.float32)                                  # (K,)
-    head = min(range(n_k), key=lambda i: abs(math.log(float(knees[i])
+    nearest = min(range(n_k), key=lambda i: abs(math.log(float(knees[i])
                                                       / float(Config.STRETCH_SCALE_E))))
-    head_knee = tf.constant(float(knees[head]), dtype=tf.float32)
+    raw_knee = tf.constant(float(knees[nearest]), dtype=tf.float32)
     ln10 = tf.constant(2.302585092994046, dtype=tf.float32)
     channel_list, mae_list, raw_list = [], [], []
     for lr, hr in dataset:
-        sr = model(lr)
-        if output_electrons:
-            sr = asinh_stretch_multi_knee(sr, knees)
-        elif output_knee is not None:
-            sr = expand_to_knees(sr, output_knee, knees)
+        sr = asinh_stretch_multi_knee(model(lr), knees)
         c = int(hr.shape[-1]) // n_k
         shape = tf.shape(hr)
         err2 = tf.reshape(tf.square(hr - sr), [shape[0], shape[1], shape[2], n_k, c])
@@ -157,11 +140,11 @@ def _evaluate_multi_knee(model, dataset, knees: Sequence[float],
         channel_list.append(10.0 * tf.math.log(
             (peaks ** 2)[None, :, None] / tf.maximum(mse_kc, 1e-30)) / ln10)
         mae_list.append(tf.reduce_mean(tf.abs(hr - sr)))
-        block = slice(head * c, (head + 1) * c)
+        block = slice(nearest * c, (nearest + 1) * c)
         hr_block = hr[..., block]
         sr_block = sr[..., block]  # pyright: ignore[reportArgumentType]  # the stub knows no "..."
-        hr_e = tf.sinh(tf.clip_by_value(hr_block, -_SINH_CLIP, _SINH_CLIP)) * head_knee
-        sr_e = tf.sinh(tf.clip_by_value(sr_block, -_SINH_CLIP, _SINH_CLIP)) * head_knee
+        hr_e = tf.sinh(tf.clip_by_value(hr_block, -_SINH_CLIP, _SINH_CLIP)) * raw_knee
+        sr_e = tf.sinh(tf.clip_by_value(sr_block, -_SINH_CLIP, _SINH_CLIP)) * raw_knee
         raw_list.append(tf.image.psnr(hr_e, sr_e, max_val=_PSNR_MAX_VAL_RAW))
     psnr_kc = tf.reduce_mean(tf.concat(channel_list, axis=0), axis=0)     # (K, C)
     return {

@@ -68,10 +68,6 @@ class GradientStep:
             if penalties.isotropy is not None:
                 isotropy = penalties.isotropy.penalty(sr, hr_electrons)
                 objective = objective + penalties.isotropy_weight * isotropy
-            brightness = tf.constant(0.0)
-            if penalties.brightness is not None:
-                brightness = penalties.brightness.penalty(sr, hr_electrons)
-                objective = objective + tf.stop_gradient(loss_value) * brightness
             equivariance = tf.constant(0.0)
             if penalties.equivariance is not None and real is not None:
                 equivariance = penalties.equivariance.penalty(self._stretched_net, real, code)
@@ -80,7 +76,7 @@ class GradientStep:
         gradients = tape.gradient(objective, self._model.trainable_variables)
         gradients, gnorm = tf.clip_by_global_norm(gradients, clip_norm=GRAD_CLIP_NORM)
         self._optimizer.apply_gradients(zip(gradients, self._model.trainable_variables, strict=False))
-        return StepResult(loss_value, gnorm, isotropy, brightness, equivariance)
+        return StepResult(loss_value, gnorm, isotropy, equivariance)
 
 
 def call_length(step: int, *, start_step: int, steps: int, per_call: int, evaluate_every: int,

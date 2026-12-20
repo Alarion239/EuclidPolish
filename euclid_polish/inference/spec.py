@@ -1,7 +1,7 @@
 """What a trained model expects and what it returns.
 
 :class:`ModelSpec` is stored next to the weights as ``polish.json``. This
-module needs only the standard library; recovering a spec from a TensorFlow
+module imports without TensorFlow; recovering a spec from a TensorFlow
 checkpoint that has no ``polish.json`` is the job of
 :mod:`euclid_polish.inference.checkpoint`.
 """
@@ -15,10 +15,12 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, Self
 
+from euclid_polish.training.kinds import EUCLID_POLISH, RetiredError, network_kind
+
 #: The file a model folder keeps its spec in.
 SPEC_FILENAME = "polish.json"
 SCHEMA_VERSION = 1
-OUTPUTS = ("electrons", "stretched", "heads")
+OUTPUTS = ("electrons", "stretched")
 #: Keys ``polish.json`` may hold besides the spec: the weights file of an
 #: exported folder and its checksum (:mod:`euclid_polish.inference.export`).
 FOLDER_KEYS = ("weights",)
@@ -47,13 +49,14 @@ class ModelSpec:
     knees_e : tuple of float
         Electrons. The input is stretched as ``asinh(x / q)`` at every knee
         ``q``, and the stretched copies are stacked on the channel axis.
-    output : {"electrons", "stretched", "heads"}
-        What the network itself returns. ``"electrons"``: its last layer is a
-        learned knee, so nothing is left to undo. ``"stretched"``: one image in
-        asinh space at ``output_knee_e``. ``"heads"``: one stretched image per
-        knee, of which the one at ``output_knee_e`` is used.
+        POLISH has one knee, EuclidPOLISH several.
+    output : {"electrons", "stretched"}
+        What the network itself returns. ``"electrons"``, for EuclidPOLISH: its
+        last layer is a learned knee, so nothing is left to undo.
+        ``"stretched"``, for POLISH: an image in the stretch of the input.
     output_knee_e : float or None
-        Electrons. ``None`` only for ``output="electrons"``.
+        Electrons. The input knee for ``"stretched"``, ``None`` for
+        ``"electrons"``.
     learned_knee_bounds_e : (float, float) or None
         Electrons. Range of the learned knee; set only for
         ``output="electrons"``.
@@ -132,16 +135,24 @@ class ModelSpec:
     def _check_stretch(self) -> None:
         if not self.knees_e or any(not (math.isfinite(q) and q > 0) for q in self.knees_e):
             raise ValueError(f"knees_e must be positive electron counts, got {self.knees_e!r}")
+        if self.output == "heads":
+            raise RetiredError("output='heads', one image per knee,")
         if self.output not in OUTPUTS:
             raise ValueError(f"output must be one of {OUTPUTS}, got {self.output!r}")
-        learned = self.output == "electrons"
+        learned = self.kind == EUCLID_POLISH
         if learned != (self.learned_knee_bounds_e is not None) or learned != (self.output_knee_e is None):
             raise ValueError("output='electrons' needs learned_knee_bounds_e and no output_knee_e, the "
                              f"other outputs the reverse; got output={self.output!r}, "
                              f"output_knee_e={self.output_knee_e!r}, "
                              f"learned_knee_bounds_e={self.learned_knee_bounds_e!r}")
-        if self.output == "heads" and self.output_knee_e not in self.knees_e:
-            raise ValueError(f"output_knee_e {self.output_knee_e!r} is not one of knees_e {self.knees_e}")
+        if not learned and self.output_knee_e != self.knees_e[0]:
+            raise ValueError(f"output_knee_e must be the input knee {self.knees_e[0]!r}, "
+                             f"got {self.output_knee_e!r}")
+
+    @property
+    def kind(self) -> str:
+        """str : ``"POLISH"`` or ``"EuclidPOLISH"``."""
+        return network_kind(len(self.knees_e), learned_output_knee=self.output == "electrons")
 
     @property
     def margin(self) -> int:

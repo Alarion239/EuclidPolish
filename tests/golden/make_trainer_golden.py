@@ -121,7 +121,7 @@ CASES: dict[str, list[dict[str, Any]]] = {
     "seed_and_provenance": [{"norms": [1.0], "scores": [(30, 0.5)],
                              "init": {"seed": 3, "provenance_fields": {"noise_model": "test"}},
                              "train": {"steps": 5, "evaluate_every": 5}}],
-    "penalties": [{"norms": [1.0], "scores": [(30, 0.5), (31, 0.4)], "penalties": True,
+    "isotropy_and_equivariance": [{"norms": [1.0], "scores": [(30, 0.5), (31, 0.4)], "penalties": True,
                    "init": {"band_names": ("VIS",)}, "train": {"steps": 10, "evaluate_every": 5}}],
     "bands_and_knees": [{"norms": [1.0], "scores": [(30, 0.5)], "bands": (31.0, 29.0), "knee_scores": (28.0, 32.0),
                          "init": {"band_names": ("g", "r"), "knees": (0.1, 10.0)},
@@ -159,16 +159,6 @@ class _Isotropy(tf.Module):
         return "stand-in isotropy"
 
 
-class _Brightness:
-    """Stands in for the brightness penalty."""
-
-    def penalty(self, sr: tf.Tensor, hr: tf.Tensor) -> tf.Tensor:
-        return 2.0 * tf.reduce_mean(sr * hr)
-
-    def describe(self) -> str:
-        return "stand-in brightness"
-
-
 class _Equivariance:
     """Stands in for the real-sky penalty."""
 
@@ -185,9 +175,9 @@ def _loss(sr: tf.Tensor, hr: tf.Tensor) -> tf.Tensor:
 
 
 def _penalties() -> dict[str, Any]:
-    return {"isotropy": _Isotropy(), "isotropy_weight": 0.5, "brightness": _Brightness(),
+    return {"isotropy": _Isotropy(), "isotropy_weight": 0.5,
             "equivariance": _Equivariance(), "equivariance_weight": 0.25, "equivariance_ramp": (3, 8),
-            "batch_stretch": lambda lr, hr: (lr, hr), "output_electrons": True}
+            "batch_stretch": lambda lr, hr: (lr, hr), "knees": (0.1, 10.0)}
 
 
 def _schedule(step: tf.Tensor) -> tf.Tensor:

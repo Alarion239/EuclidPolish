@@ -10,12 +10,13 @@ import pytest
 
 from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec
+from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.training import forward_onthefly as fwd_mod
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, validate_galaxy_blur
 from euclid_polish.training.members import _continue_identity
 from scripts.train_ensemble import build_specs, parse_args
+from tests._stand_ins import UntrainedModel
 
 KW = {"seed": 1, "crops_per_field": 1, "hr_crop_size": 64, "add_noise": False,
       "add_artifacts": False, "add_saturation": False, "inject_stars": False,
@@ -94,27 +95,14 @@ def test_member_spec_cli_and_continue_carry_the_blur(tmp_path):
     assert identity["galaxy_blur_prob"] == 0.5 and identity["galaxy_blur_fwhm_max"] == 0.3
 
 
-class _Recorder:
-    def __init__(self, checkpoint_dir, **kwargs):
-        self._num_res_blocks = kwargs.get("num_res_blocks", 32)
-        self._asinh_knee = None
-        self._asinh_knees = None
-        self._output_knee = None
-        self._learn_output_knee = False
-        self.trained: dict = {}
-
-    def train(self, lr, hr, **kwargs):
-        self.trained = kwargs
-
 
 def test_train_members_records_and_passes_the_blur(tmp_path, monkeypatch):
-    monkeypatch.setattr(ens_mod, "Model", _Recorder)
+    monkeypatch.setattr(ens_mod, "Model", UntrainedModel)
     base = tmp_path / "ensemble"
     spec = MemberTrainSpec(name="member_321", seed=1, target_steps=10, run_steps=10,
                            forward_onthefly=True, galaxy_blur_prob=0.5, galaxy_blur_fwhm_max=0.3)
-    ens = EnsembleModel(str(base), _models=[])
-    ens.train_members("lr", "hr", [spec])
+    models = train_members(str(base), "lr", "hr", [spec])
     origin = json.loads((base / "member_321" / "origin.json").read_text())
     assert origin["galaxy_blur_prob"] == 0.5 and origin["galaxy_blur_fwhm_max"] == 0.3
-    kw = ens._models[0].trained
+    kw = models[0].trained
     assert kw["galaxy_blur_prob"] == 0.5 and kw["galaxy_blur_fwhm_max"] == 0.3

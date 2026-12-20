@@ -65,7 +65,8 @@ def test_a_loaded_network_gives_the_output_of_the_old_loader(base):
 
     folder = os.path.join(base, "member_279")
     tf.keras.utils.set_random_seed(4)
-    network = wdsr(scale=2, num_res_blocks=2, nchan_in=4 * len(KNEES), nchan_out=4 * len(KNEES))
+    network = wdsr(scale=2, num_res_blocks=2, nchan_in=4 * len(KNEES), nchan_out=4, input_knees=len(KNEES),
+                   learned_output_knee=0.1)
     checkpoint = tf.train.Checkpoint(step=tf.Variable(5), psnr=tf.Variable(1.0), model=network)
     tf.train.CheckpointManager(checkpoint, directory=folder, max_to_keep=1).save(checkpoint_number=7)
     with open(os.path.join(folder, "origin.json"), "w") as handle:
@@ -75,7 +76,7 @@ def test_a_loaded_network_gives_the_output_of_the_old_loader(base):
     out = loaded.super_resolve(lr)
     assert out.dtype == np.float32 and out.shape == (24, 20, 4)
     assert loaded.fingerprint == ensemble_registry.member_fingerprint(folder)
-    old = EnsembleModel(base, labels=["279"], include_universal=True, starless=False)
+    old = EnsembleModel(base, labels=["279"], include_universal=True)
     np.testing.assert_array_equal(out, old.member_arrays(lr.astype(np.float32))[0])
 
 

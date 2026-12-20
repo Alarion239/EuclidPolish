@@ -1,4 +1,4 @@
-"""EnsembleModel.train_members: spec-driven sequential training."""
+"""train_members: spec-driven sequential training."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,8 @@ import pytest
 
 from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec, TrainingDiverged
+from euclid_polish.ensemble import MemberTrainSpec, TrainingDiverged, train_members
+from euclid_polish.training.settings import NetworkSettings
 from scripts import train_ensemble
 
 
@@ -19,9 +20,7 @@ class _FakeModel:
     def __init__(self, checkpoint_dir, *, scale=2, num_res_blocks=32,
                  seed=None, init_weights_from=None, icnr=False):
         self.checkpoint_dir = checkpoint_dir
-        self._num_res_blocks = num_res_blocks
-        self._asinh_knee = self._asinh_knees = self._output_knee = None
-        self._learn_output_knee = False
+        self.network_settings = NetworkSettings(num_res_blocks=num_res_blocks, icnr=icnr)
         self.kwargs = {"seed": seed, "init_weights_from": init_weights_from,
                        "icnr": icnr}
 
@@ -50,8 +49,7 @@ def test_train_members_runs_specs_in_order(tmp_path):
                         init_from=os.path.join(base, "member_03"),
                         forked_from="member_03·psnr"),
     ]
-    ens = EnsembleModel(base, _models=[])
-    ens.train_members("lr.tfrecord", "hr.tfrecord", specs)
+    train_members(base, "lr.tfrecord", "hr.tfrecord", specs)
     assert [os.path.basename(c["dir"]) for c in _FakeModel.calls] == \
         ["member_09", "member_03", "member_10"]
     assert _FakeModel.calls[0] == {
@@ -85,8 +83,7 @@ def test_train_members_spec_depth_overrides_run_default(tmp_path):
             MemberTrainSpec(name="member_12", seed=2, target_steps=10,
                             op="add", run_steps=10),           # run default
         ]
-        EnsembleModel(base, num_res_blocks=32,
-                      _models=[]).train_members("lr", "hr", specs)
+        train_members(base, "lr", "hr", specs, num_res_blocks=32)
     finally:
         mp.undo()
     assert calls == [64, 32]
@@ -99,8 +96,8 @@ def test_train_members_writes_origin_for_created_members(tmp_path):
                              forked_from="member_03·loss",
                              crops_per_field=1, hr_crop_size=510,
                              forward_onthefly=True)]
-    EnsembleModel(base, _models=[]).train_members(
-        "lr", "hr", specs, batch_size=2)
+    train_members(
+        base, "lr", "hr", specs, batch_size=2)
     with open(os.path.join(base, "member_09", "origin.json")) as f:
         o = json.load(f)
     assert o["op"] == "fork" and o["forked_from"] == "member_03·loss"
@@ -113,7 +110,7 @@ def test_train_members_writes_origin_for_created_members(tmp_path):
     # continue never writes/overwrites origin
     specs2 = [MemberTrainSpec(name="member_09", seed=7, target_steps=200,
                               op="continue", run_steps=100)]
-    EnsembleModel(base, _models=[]).train_members("lr", "hr", specs2)
+    train_members(base, "lr", "hr", specs2)
     with open(os.path.join(base, "member_09", "origin.json")) as f:
         assert json.load(f)["op"] == "fork"        # untouched
 
@@ -131,7 +128,7 @@ def test_noise_model_provenance_is_scoped_to_onthefly_members(tmp_path):
         ),
     ]
 
-    EnsembleModel(base, _models=[]).train_members("lr", "hr", specs)
+    train_members(base, "lr", "hr", specs)
 
     with open(os.path.join(base, "member_09", "origin.json")) as handle:
         record_origin = json.load(handle)
@@ -142,8 +139,7 @@ def test_noise_model_provenance_is_scoped_to_onthefly_members(tmp_path):
 
 def test_train_members_empty_specs_raises(tmp_path):
     with pytest.raises(ValueError, match="no member specs"):
-        EnsembleModel(str(tmp_path / "e"), _models=[]).train_members(
-            "lr", "hr", [])
+        train_members(str(tmp_path / "e"), "lr", "hr", [])
 
 
 # -- members that diverge -- #
@@ -167,15 +163,13 @@ def test_the_other_members_train_when_one_diverges(tmp_path, monkeypatch):
     monkeypatch.setattr(_DivergingModel, "bad", ("member_02",))
     specs = [MemberTrainSpec(name=f"member_0{i}", seed=i, target_steps=100) for i in (1, 2, 3)]
     finished, gave_up = [], []
-    ens = EnsembleModel(str(tmp_path), _models=[])
     with pytest.raises(TrainingDiverged, match="member_02 stopped at step 40 of 100") as error:
-        ens.train_members("lr", "hr", specs, on_member=lambda i, n, m: finished.append((i, n)),
+        train_members(str(tmp_path), "lr", "hr", specs, on_member=lambda i, n, m: finished.append((i, n)),
                           on_diverged=lambda i, n, step: gave_up.append((i, n, step)))
     assert error.value.stopped == {"member_02": (40, 100)}
     assert [call["steps"] for call in _FakeModel.calls] == [100, 100, 100]
     assert finished == [(1, 3), (3, 3)]
     assert gave_up == [(2, 3, 40)]
-    assert len(ens.members) == 2
 
 
 def test_a_member_without_a_best_checkpoint_did_not_finish(tmp_path, monkeypatch):
@@ -183,8 +177,8 @@ def test_a_member_without_a_best_checkpoint_did_not_finish(tmp_path, monkeypatch
     monkeypatch.setattr(ens_mod, "Model", _DivergingModel)
     monkeypatch.setattr(_DivergingModel, "empty", ("member_01",))
     with pytest.raises(TrainingDiverged, match="member_01 stopped at step 100 of 100"):
-        EnsembleModel(str(tmp_path), _models=[]).train_members(
-            "lr", "hr", [MemberTrainSpec(name="member_01", seed=1, target_steps=100)])
+        train_members(
+            str(tmp_path), "lr", "hr", [MemberTrainSpec(name="member_01", seed=1, target_steps=100)])
 
 
 def test_the_script_does_not_claim_success_for_a_diverged_member(tmp_path, monkeypatch, capsys):

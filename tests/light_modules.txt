@@ -27,7 +27,7 @@ euclid_polish.inference.preprocess
 euclid_polish.inference.tiling
 euclid_polish.inference.export
 euclid_polish.training
-euclid_polish.training.loss_names
+euclid_polish.training.kinds
 euclid_polish.training.lr_schedule
 euclid_polish.training.origin
 euclid_polish.training.plateau

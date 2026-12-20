@@ -17,14 +17,11 @@ from scripts.train_ensemble import (
 )
 
 
-def _mk_member(base, i, *, starless=None):
+def _mk_member(base, i):
     d = os.path.join(base, f"member_{i:02d}")
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, "checkpoint"), "w") as f:
         f.write("x")
-    if starless is not None:
-        with open(os.path.join(d, "origin.json"), "w") as f:
-            json.dump({"starless": starless}, f)
     return d
 
 
@@ -172,40 +169,21 @@ def _write_origin(member_dir, **fields):
         json.dump(fields, f)
 
 
-def test_continue_keeps_member_loss_regime_and_target(tmp_path, monkeypatch):
+def test_continue_keeps_member_loss_and_target(tmp_path, monkeypatch):
     """Run-wide form defaults must not silently retrain a member as another task."""
     base = str(tmp_path / "ens")
     d = _mk_member(base, 3)
-    _write_origin(d, loss_norm="l2", starless=False, target_psf_fwhm_arcsec=0.0)
+    _write_origin(d, loss_norm="l2", target_psf_fwhm_arcsec=0.0)
     monkeypatch.setattr("euclid_polish.training.members.checkpoint_step",
                         lambda d: 2000)
     args = parse_args(["--mode", "continue", "--members", "member_03",
                        "--extra-steps", "500"])
     (s,) = build_specs(args, base)
     assert s.loss == "l2"
-    assert s.starless is False
     assert s.target_psf_fwhm_arcsec == 0.0
 
 
-def test_continue_member_spec_may_change_loss_but_not_regime(
-    tmp_path, monkeypatch,
-):
-    base = str(tmp_path / "ens")
-    d = _mk_member(base, 3)
-    _write_origin(d, loss_norm="l2", starless=True)
-    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step",
-                        lambda d: 2000)
-    args = parse_args([
-        "--mode", "continue", "--members", "member_03",
-        "--extra-steps", "500", "--starless", "0",
-        "--member-spec", json.dumps([{"loss": "l1", "starless": False}]),
-    ])
-    (s,) = build_specs(args, base)
-    assert s.loss == "l1"
-    assert s.starless is True
-
-
-def test_continue_legacy_member_without_origin_is_starfull(
+def test_continue_member_without_origin_takes_the_flags(
     tmp_path, monkeypatch,
 ):
     base = str(tmp_path / "ens")
@@ -215,7 +193,6 @@ def test_continue_legacy_member_without_origin_is_starfull(
     args = parse_args(["--mode", "continue", "--members", "member_03",
                        "--extra-steps", "500"])
     (s,) = build_specs(args, base)
-    assert s.starless is False
     assert s.loss == "l1"
 
 
@@ -308,34 +285,6 @@ def test_fork_mode_builds_init_from(tmp_path):
     assert all(s.op == "fork" for s in specs)
 
 
-@pytest.mark.parametrize("source_starless", [False, True])
-def test_fork_inherits_source_regime(tmp_path, source_starless):
-    base = str(tmp_path / "ens")
-    _mk_member(base, 2, starless=source_starless)
-    args = parse_args([
-        "--mode", "fork", "--fork-from", "member_02", "--count", "1",
-        "--steps", "1000", "--member-names", "member_09",
-        # Deliberately request the opposite regime: fork inheritance is
-        # authoritative over run-wide and per-member form defaults.
-        "--starless", str(int(not source_starless)),
-        "--member-spec",
-        json.dumps([{"starless": not source_starless}]),
-    ])
-    (spec,) = build_specs(args, base)
-    assert spec.starless is source_starless
-
-
-def test_fork_legacy_source_without_regime_is_starfull(tmp_path):
-    base = str(tmp_path / "ens")
-    _mk_member(base, 2)
-    args = parse_args([
-        "--mode", "fork", "--fork-from", "member_02", "--count", "1",
-        "--steps", "1000", "--member-names", "member_09",
-    ])
-    (spec,) = build_specs(args, base)
-    assert spec.starless is False
-
-
 def test_fork_requires_source_checkpoint(tmp_path):
     args = parse_args(["--mode", "fork", "--fork-from", "member_02",
                        "--steps", "10"])
@@ -361,17 +310,17 @@ def test_required_record_names_drops_dirty_when_all_onthefly(tmp_path):
     assert "dirty_train" in required_record_names(specs)
 
 
-def test_required_record_names_add_starfull_targets(tmp_path):
+def test_required_record_names_have_the_targets_with_stars(tmp_path):
     from scripts.train_ensemble import required_record_names
 
     args = parse_args(["--count", "1", "--steps", "10",
-                       "--forward-onthefly", "1", "--starless", "0"])
+                       "--forward-onthefly", "1"])
     names = required_record_names(build_specs(args, str(tmp_path / "a")))
     assert "hr_validate" in names
     assert "hr_train" not in names
 
     args = parse_args(["--count", "1", "--steps", "10",
-                       "--forward-onthefly", "0", "--starless", "0"])
+                       "--forward-onthefly", "0"])
     names = required_record_names(build_specs(args, str(tmp_path / "b")))
     assert {"hr_validate", "hr_train"} <= set(names)
 
@@ -406,7 +355,7 @@ def continued(tmp_path, monkeypatch):
 @pytest.mark.parametrize("override", [
     {"isotropy_knee": 0.1}, {"isotropy_tolerance": 0.0}, {"isotropy_scales": [[64, 3, 21]]},
     {"real_equivariance": 0.1}, {"real_equivariance_ramp": [0.1, 0.2]}, {"real_equivariance_batch": 2},
-    {"loss_floor": 0.5}, {"brightness_consistency": True}], ids=lambda override: next(iter(override)))
+    {"loss_floor": 0.5}], ids=lambda override: next(iter(override)))
 def test_a_partial_override_is_judged_with_the_recorded_settings(continued, override):
     """Alone, each of these needs another setting, which the member has."""
     spec = continued(PENALIZED, override)
@@ -422,25 +371,21 @@ def test_a_partial_override_is_judged_with_the_recorded_settings(continued, over
 
 def test_an_override_that_does_not_fit_the_recorded_settings_fails(continued, capsys):
     with pytest.raises(SystemExit) as stop:
-        continued(PENALIZED, {"loss_knees": [0.5, 1.0]})
+        continued(PENALIZED, {"isotropy_scales": [[512, 3, 21]]})
     assert stop.value.code == 2
-    assert "loss_knees (0.5, 1.0) must be among the member's knees (0.01, 0.1, 1.0, 10.0)" in capsys.readouterr().out
+    assert "isotropy_scales windows [512] must fit hr_crop_size=256" in capsys.readouterr().out
 
 
 def test_turning_a_recorded_setting_off_drops_what_belongs_to_it(continued):
     spec = continued(PENALIZED, {"isotropy_penalty": 0, "real_equivariance": 0.0})
     assert (spec.isotropy_penalty, spec.isotropy_knee, spec.isotropy_scales) == (0.0, None, None)
     assert (spec.real_equivariance, spec.real_equivariance_tiles) == (0.0, None)
-    spec = continued(PENALIZED, {"lupton_loss": True})
-    assert spec.lupton_loss
-    assert spec.loss_floor is None
 
 
-def test_a_null_network_setting_does_not_change_the_loss_of_a_continued_member(continued, capsys):
+def test_a_null_network_setting_does_not_change_the_loss_of_a_continued_member(continued):
     """The member keeps its network with all its knees, whatever the entry says about them."""
     spec = continued(PENALIZED, {"asinh_knees": None})
-    assert (spec.knee_loss, spec.loss_floor) == ("balanced", 1.0)
-    assert "changing recorded knee_loss" not in capsys.readouterr().out
+    assert (spec.loss, spec.loss_floor) == ("l2", 1.0)
 
 
 def test_a_member_of_a_run_on_data_can_be_continued(continued, capsys):
@@ -456,24 +401,28 @@ def test_a_recorded_live_setting_needs_the_live_forward_model(continued, capsys)
     assert "smooth_light_prob=0.2 needs the live" in capsys.readouterr().out
 
 
-def test_an_unsupported_recorded_loss_can_be_replaced(continued, capsys):
+@pytest.mark.parametrize("override", [{}, {"loss": "l2"}])
+def test_a_member_trained_with_a_retired_loss_is_not_continued(continued, capsys, override):
     with pytest.raises(SystemExit):
-        continued({"loss_norm": "berhu"}, {})
-    assert "recorded loss 'berhu' is no longer supported" in capsys.readouterr().out
-    assert continued({"loss_norm": "berhu"}, {"loss": "l2"}).loss == "l2"
+        continued({"loss_norm": "berhu"}, override)
+    assert "recorded loss='berhu' is no longer supported" in capsys.readouterr().out
 
 
 def test_continue_lists_the_recorded_values_it_changes(continued, capsys):
-    continued(PENALIZED, {"loss": "l1"}, "--base-seed", "7", "--psf-warp-alpha-max", "20",
+    continued(PENALIZED, {}, "--base-seed", "7", "--psf-warp-alpha-max", "20",
               "--saturation-mask-prob", "0.2", "--batch-size", "16")
     out = capsys.readouterr().out
     changes = [line for line in out.splitlines() if line.startswith(CHANGED_PREFIX)]
     assert sorted(changes) == [f"  ↻ member_03: changing recorded {text}" for text in (
         "batch_size=4 to 16",
-        "loss_norm='l2' to 'l1'",
         "psf_warp_alpha_max=5.0 to 20.0",
         "saturation_mask_prob=0.5 to 0.2",
         "seed=11 to 7")]
+
+
+def test_continue_may_change_the_loss_of_polish(continued, capsys):
+    assert continued({"asinh_knee": 30.0, "loss_norm": "l2"}, {"loss": "l1"}).loss == "l1"
+    assert "member_03: changing recorded loss_norm='l2' to 'l1'" in capsys.readouterr().out
 
 
 def test_a_bad_setting_claims_no_member_folder(tmp_path):
@@ -487,7 +436,8 @@ def test_a_fork_is_judged_by_the_network_of_its_source(tmp_path, capsys):
     base = str(tmp_path / "ens")
     _write_origin(_mk_member(base, 3), **PENALIZED)
     _write_origin(_mk_member(base, 4), asinh_knee=30.0)
-    fork = ["--mode", "fork", "--steps", "10", "--forward-onthefly", "1", "--isotropy-penalty", "0.5"]
+    fork = ["--mode", "fork", "--steps", "10", "--forward-onthefly", "1", "--loss", "l2",
+            "--isotropy-penalty", "0.5"]
     (spec,) = build_specs(parse_args([*fork, "--fork-from", "member_03"]), base)
     assert (spec.isotropy_penalty, spec.learn_output_knee) == (0.5, False)
     with pytest.raises(SystemExit):

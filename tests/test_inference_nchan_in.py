@@ -27,26 +27,19 @@ def _save(model, tmp_path) -> str:
 
 
 @pytest.mark.parametrize("knees", [7, 8])
-def test_single_image_member_with_many_knees(tmp_path, knees):
-    """Option-2 member: 4·K knee-major channels in, 4 bands out."""
+def test_a_network_with_many_knees(tmp_path, knees):
+    """4·K knee-major channels in, 4 bands out."""
     nchan_in = 4 * knees
     model = wdsr(scale=2, num_res_blocks=1, nchan_in=nchan_in, nchan_out=4,
-                 input_knees=knees)
+                 input_knees=knees, learned_output_knee=0.1)
     d = _save(model, tmp_path)
     assert infer_checkpoint_nchan_in(d) == nchan_in
     assert infer_checkpoint_nchan_out(d, scale=2, nchan_in=nchan_in) == 4
 
 
-def test_multi_image_member_with_seven_knees(tmp_path):
-    """Option-1 member: 4·K channels in, one image per knee out (4·K)."""
-    model = wdsr(scale=2, num_res_blocks=1, nchan_in=28, nchan_out=28)
-    d = _save(model, tmp_path)
-    assert infer_checkpoint_nchan_in(d) == 28
-    assert infer_checkpoint_nchan_out(d, scale=2, nchan_in=28) == 28
-
-
 def test_seven_knee_checkpoint_restores_exactly(tmp_path):
-    model = wdsr(scale=2, num_res_blocks=1, nchan_in=28, nchan_out=4, input_knees=7)
+    model = wdsr(scale=2, num_res_blocks=1, nchan_in=28, nchan_out=4, input_knees=7,
+                 learned_output_knee=0.1)
     d = _save(model, tmp_path)
     loaded = load_model_from_checkpoint(d, scale=2, num_res_blocks=1)
     assert int(loaded.inputs[0].shape[-1]) == 28

@@ -404,7 +404,7 @@ class Config:
 
     # Plateau guard: cut the learning rate when a validation metric stops improving. It exists to leave
     # the skip-only solution of the L1 loss, so model.train() applies it to L1 members only
-    # (loss_names.plateau_guard_applies). Off: with PSNR above ~60 dB it fires on validation noise.
+    # (training.run_setup.gate_plateau_guard). Off: with PSNR above ~60 dB it fires on validation noise.
     PLATEAU_LR_ENABLED           = False
     PLATEAU_LR_FACTOR            = 0.5      # the cut multiplies the learning rate by this
     PLATEAU_LR_PATIENCE          = 5000     # steps without progress before a cut

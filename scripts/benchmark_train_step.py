@@ -69,6 +69,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Sequence
 
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
@@ -86,6 +87,7 @@ from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.model import Model
 from euclid_polish.training.augmentation import asinh_stretch_multi_knee, stretch_pair
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, member_psf_sets
+from euclid_polish.training.losses import LossFunction, reconstruction_loss
 from euclid_polish.training.lr_schedule import WarmupCosineDecay
 from euclid_polish.training.models.wdsr import wdsr
 from euclid_polish.training.spike_guard import SPIKE_LIMITS
@@ -127,6 +129,11 @@ def parse_variant(name: str) -> frozenset[str]:
         raise ValueError(f"unknown step variant {name!r}: use control or a '+'-joined "
                          f"subset of {', '.join(VARIANT_FLAGS)}")
     return flags
+
+
+def _loss(knees: Sequence[float]) -> LossFunction:
+    """The loss of EuclidPOLISH, without a floor."""
+    return reconstruction_loss("l2", n_bands=Config.NUM_HR_CHANNELS, knees=knees)
 
 
 def _twin(depth: int, *, bf16: bool, eagerwn: bool, n_knees: int = len(KNEES)):
@@ -233,7 +240,7 @@ def _speed(args: argparse.Namespace, meta: dict) -> int:
     psf_sets, note = member_psf_sets(seed=args.seed, psf_subset=64)
     print(f"PSF: {note} ({time.perf_counter() - t0:.0f} s); peak RSS {_peak_rss_gb():.1f} GB", flush=True)
     forwards = {k: OnTheFlyForward(psf_sets, seed=args.seed, crops_per_field=k,
-                                   hr_crop_size=args.hr_crop_size, scale=2, starless=False,
+                                   hr_crop_size=args.hr_crop_size, scale=2,
                                    psf_warp_prob=1.0, psf_warp_alpha_max=5.0, psf_warp_sigma=3.0,
                                    saturation_mask_prob=0.5,
                                    target_fwhm_arcsec=Config.TARGET_PSF_FWHM_ARCSEC,
@@ -270,7 +277,7 @@ def _speed(args: argparse.Namespace, meta: dict) -> int:
                            else _twin(depth, bf16="bf16" in flags, eagerwn="eagerwn" in flags))
                     # The live pipeline yields raw electrons; the step
                     # stretches them on the device, as the trainer does.
-                    step = _make_step(net, model._member_loss("l2", "balanced"),
+                    step = _make_step(net, _loss(KNEES),
                                       args.learning_rate, jit="xla" in flags,
                                       stretch=model.batch_stretch())
                     datasets = {k: model._build_onthefly_pipeline(clean, batch, forwards[k])
@@ -379,15 +386,15 @@ def _precision(args: argparse.Namespace, meta: dict) -> int:
     with open(args.fields_json) as fh:
         identity = json.load(fh)
     member = Model(args.member)
-    knees = member._asinh_knees
-    if not (knees and member._learn_output_knee):
-        raise SystemExit("--member must be a learned-knee multi-knee member")
+    knees = member.network_settings.asinh_knees
+    if not knees:
+        raise SystemExit("--member must be a EuclidPOLISH network")
     net = member._tf_model
     if args.arith == "bf16":
-        twin = _twin(member._num_res_blocks, bf16=True, eagerwn=False, n_knees=len(knees))
+        twin = _twin(member.network_settings.num_res_blocks, bf16=True, eagerwn=False, n_knees=len(knees))
         twin.set_weights(net.get_weights())
         net = twin
-    loss_fn = member._member_loss(args.loss, args.knee_loss)
+    loss_fn = _loss(knees)
     fields = _scoring_fields(args.records_dir, identity["indices"], identity["target_psf_fwhm_arcsec"])
     print(f"{len(fields)} scoring fields; arithmetic {args.arith}; TF32 "
           f"{'on' if tf.config.experimental.tensor_float_32_execution_enabled() else 'off'}", flush=True)
@@ -498,7 +505,7 @@ def _forwards(args, ks):
     psf_sets, note = member_psf_sets(seed=args.seed, psf_subset=64)
     print(f"PSF: {note} ({time.perf_counter() - t0:.0f} s); peak RSS {_peak_rss_gb():.1f} GB", flush=True)
     forwards = {k: OnTheFlyForward(psf_sets, seed=args.seed, crops_per_field=k,
-                                   hr_crop_size=args.hr_crop_size, scale=2, starless=False,
+                                   hr_crop_size=args.hr_crop_size, scale=2,
                                    psf_warp_prob=1.0, psf_warp_alpha_max=5.0, psf_warp_sigma=3.0,
                                    saturation_mask_prob=0.5,
                                    target_fwhm_arcsec=Config.TARGET_PSF_FWHM_ARCSEC,
@@ -594,8 +601,7 @@ def _trainer_mode(args: argparse.Namespace, meta: dict) -> int:
                                                                   final_lr=args.learning_rate * 0.01,
                                                                   warmup_steps=1000, total_steps=steps),
                                   checkpoint_dir=os.path.join(tmp, f"ckpt_k{k}_{feed}"),
-                                  loss=model._member_loss("l2", "balanced"), knees=knees,
-                                  output_electrons=True, jit_compile=True,
+                                  loss=_loss(knees), knees=knees, jit_compile=True,
                                   batch_stretch=model.batch_stretch(),
                                   steps_per_call=per_call, device_prefetch=prefetch)
                 ds = model._build_onthefly_pipeline(clean, batch, forwards[k])
@@ -632,7 +638,7 @@ def _trainer_mode(args: argparse.Namespace, meta: dict) -> int:
                         # The reference: the benchmark's own step, everything in one
                         # XLA function (int64 counter on the GPU), same network build.
                         ref_net = _twin(depth, bf16=True, eagerwn=True, n_knees=len(knees))
-                        ref = _make_step(ref_net, model._member_loss("l2", "balanced"),
+                        ref = _make_step(ref_net, _loss(knees),
                                          args.learning_rate, jit=True, stretch=model.batch_stretch())
                         row["ref_xla_gpu_ms"] = round(_floor_ms(
                             lambda ref=ref, lr=lr, hr=hr: ref(lr, hr), args.gpu_steps,
@@ -749,8 +755,6 @@ def _parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--member", default=None, help="precision mode: a trained member's checkpoint dir")
     p.add_argument("--fields-json", default=None,
                    help="precision mode: {'indices': [...], 'target_psf_fwhm_arcsec': x}")
-    p.add_argument("--loss", default="l2", help="precision mode: the member's loss norm")
-    p.add_argument("--knee-loss", default="balanced", help="precision mode: the member's knee loss")
     p.add_argument("--grad-batches", type=int, default=16)
     p.add_argument("--grad-batch-size", type=int, default=4)
     p.add_argument("--sr-dir", default=None, help="precision mode: where the SR outputs go")

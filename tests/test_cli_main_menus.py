@@ -465,13 +465,13 @@ def test_train_adds_a_model_via_train_ensemble(
     assert scored == [(os.path.join(ens, "member_07"), str(records))]
     assert "41.250 dB" in capsys.readouterr().out
 
-    # The argv is a valid train_ensemble.py add run: one STARFULL record-mode
-    # member under that name and depth.
+    # The argv is a valid train_ensemble.py add run: one member on recorded pairs
+    # under that name and depth.
     train_ensemble = importlib.import_module("scripts.train_ensemble")
     (spec,) = train_ensemble.build_specs(train_ensemble.parse_args(cmd[3:]), ens)
     assert (spec.name, spec.op, spec.target_steps, spec.num_res_blocks) == (
         "member_07", "add", 1000, 16)
-    assert not spec.starless and not spec.forward_onthefly
+    assert not spec.forward_onthefly
 
 
 def test_train_reports_a_failed_member_run(records, monkeypatch, capsys,

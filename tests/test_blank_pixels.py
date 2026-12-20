@@ -23,6 +23,7 @@ from euclid_polish.sky.observation.detector_grid import (
 )
 from euclid_polish.sky.observation.persistence_light import _exposure_pixel_std, median_combined_light
 from scripts import run_pipeline as rp
+from tests._stand_ins import UntrainedModel
 from tests.test_run_pipeline_parallel import run_parallel_generation
 
 SHAPE = (384, 384)
@@ -371,30 +372,16 @@ def test_member_spec_cli_and_continue_carry_blank_pixels(tmp_path):
     assert _continue_identity("member_320", str(d), {}, {})["blank_pixels"] == "dr1"
 
 
-class _Recorder:
-    def __init__(self, checkpoint_dir, *, scale=2, num_res_blocks=32, seed=None, init_weights_from=None,
-                 icnr=False, asinh_knee=None, asinh_knees=None, output_knee=None, learn_output_knee=False):
-        self._num_res_blocks = num_res_blocks
-        self._asinh_knee = asinh_knee
-        self._asinh_knees = tuple(asinh_knees) if asinh_knees else None
-        self._learn_output_knee = bool(learn_output_knee)
-        self._output_knee = None if learn_output_knee else output_knee
-        self.trained: dict = {}
-
-    def train(self, lr, hr, **kwargs):
-        self.trained = kwargs
-
 
 def test_train_members_records_and_passes_blank_pixels(tmp_path, monkeypatch):
     import json
 
     from euclid_polish import ensemble as ens_mod
-    from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec
-    monkeypatch.setattr(ens_mod, "Model", _Recorder)
+    from euclid_polish.ensemble import MemberTrainSpec, train_members
+    monkeypatch.setattr(ens_mod, "Model", UntrainedModel)
     base = tmp_path / "ensemble"
-    ens = EnsembleModel(str(base), _models=[])
     live = {"target_steps": 10, "run_steps": 10, "loss": "l2", "forward_onthefly": True}
-    ens.train_members("lr", "hr", [
+    models = train_members(str(base), "lr", "hr", [
         MemberTrainSpec(name="member_321", seed=1, blank_pixels="q1", **live),
         MemberTrainSpec(name="member_322", seed=2, blank_pixels="off", **live),
         # Records are fixed: a member trained on them has no blank-pixel setting.
@@ -402,9 +389,9 @@ def test_train_members_records_and_passes_blank_pixels(tmp_path, monkeypatch):
     ])
     for k, (name, value) in enumerate((("member_321", "q1"), ("member_322", "off"))):
         assert json.loads((base / name / "origin.json").read_text())["blank_pixels"] == value
-        assert ens._models[k].trained["blank_pixels"] == value
+        assert models[k].trained["blank_pixels"] == value
     assert "blank_pixels" not in json.loads((base / "member_323" / "origin.json").read_text())
-    assert "blank_pixels" not in ens._models[2].trained
+    assert "blank_pixels" not in models[2].trained
 
 
 def test_simulator_gives_shallow_scenes_fewer_exposures(monkeypatch):

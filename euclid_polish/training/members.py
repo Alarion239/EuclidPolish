@@ -1,8 +1,8 @@
-"""Training runs of ensemble members: from command-line settings to one job per member.
+"""Training runs of the lab: from command-line settings to one job per network.
 
 ``scripts/train_ensemble.py`` trains networks that live in ``<base>/member_NN/``. A run adds members,
 continues them or forks them. :func:`build_specs` turns its arguments into one :class:`MemberTrainSpec` per
-member, and :class:`~euclid_polish.ensemble.EnsembleModel` trains that list.
+member, and :func:`~euclid_polish.ensemble.train_members` trains that list.
 """
 
 from __future__ import annotations
@@ -21,8 +21,7 @@ from euclid_polish.image.collection import ImageSet
 from euclid_polish.provenance.defaults import default_store
 from euclid_polish.training.forward_onthefly import DEFAULT_PSF_SUBSET
 from euclid_polish.training.inference import checkpoint_step
-from euclid_polish.training.loss_names import LOSS_NAMES
-from euclid_polish.training.models.output_knee import DEFAULT_INIT_KNEE_E
+from euclid_polish.training.kinds import POLISH, RETIRED, loss_for, without_retired
 from euclid_polish.training.origin import read_origin
 from euclid_polish.training.recipe import (
     MEMBER_SPEC_KEYS,
@@ -47,10 +46,6 @@ from euclid_polish.training.settings import (
 )
 
 NETWORK_SETTINGS = tuple(item.name for item in fields(NetworkSettings))
-# Settings of the loss over several knees. A run may set them for all its members: one without several knees
-# ignores them.
-_KNEE_LOSS_SETTINGS = ("loss_knees", "loss_floor", "knee_tilt", "loss_knee_weights")
-
 
 @dataclass(frozen=True, kw_only=True)
 class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, ObservationSettings, SceneSettings):
@@ -121,8 +116,8 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
         network = network or self.network()
         values = {name: getattr(self, name) for name in (*MEMBER_SPEC_KEYS, "target_psf_fwhm_arcsec")
                   if name not in NETWORK_SETTINGS}
-        if not network.asinh_knees:
-            values.update({name: getattr(LossSettings, name) for name in _KNEE_LOSS_SETTINGS})
+        if network.kind == POLISH:
+            values["loss_floor"] = None     # a run may set it for all its members, for those that have knees
         recipe = TrainingRecipe(network=network).replace(**values, steps=int(self.target_steps), **run)
         for name in ("isotropy_penalty", "real_equivariance"):
             if getattr(self, name) and not self.forward_onthefly:
@@ -144,25 +139,12 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
         if not self.asinh_knees:
             return
         yield f"asinh_knees={_joined(self.asinh_knees)}e"
-        yield f"knee_loss={self.knee_loss}"
-        if self.loss_knees:
-            yield f"loss_knees={_joined(self.loss_knees)}e"
+        yield f"knee_loss={RETIRED['knee_loss']}"
         if self.loss_floor:
             yield f"loss_floor={self.loss_floor:g}σ"
-        if self.knee_tilt:
-            yield f"knee_tilt={self.knee_tilt:+g}"
-        if self.loss_knee_weights:
-            yield f"loss_knee_weights={_joined(self.loss_knee_weights)}"
-        if self.lupton_loss:
-            yield "lupton_loss"
-        if self.brightness_consistency:
-            yield "brightness_consistency"
-        if self.output_knee is not None:
-            yield f"output_knee={self.output_knee:g}e" + (" (learned)" if self.learn_output_knee else "")
+        yield f"output_knee={self.output_knee:g}e (learned)"
 
     def _data_words(self) -> Iterable[str]:
-        if self.noise_aug:
-            yield f"noise_aug={self.noise_aug:g}"
         if self.noise_texture_jitter:
             yield "noise_texture=jittered"
         if self.galaxy_blur_prob:
@@ -183,8 +165,6 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
             yield f"isotropy={self.isotropy_penalty:g}@{self.isotropy_knee or DEFAULT_ISOTROPY_KNEE_E:g}e"
             yield "scales=" + ",".join(":".join(f"{part:g}" for part in scale)
                                        for scale in self.isotropy_scales or DEFAULT_ISOTROPY_SCALES)
-            if self.isotropy_per_batch:
-                yield "per-batch"
             if self.isotropy_tolerance is not None:
                 yield f"tolerance={self.isotropy_tolerance:g}"
         if self.real_equivariance:
@@ -198,8 +178,6 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
             yield f"real_equivariance={self.real_equivariance:g}({', '.join(parts)})"
 
     def _run_words(self) -> Iterable[str]:
-        if self.bootstrap:
-            yield f"bootstrap={self.bootstrap:g}"
         if self.forward_onthefly:
             yield (f"forward=onthefly(psf_subset={self.psf_subset or 'dflt'}, "
                    f"{self.crops_per_field} crops/field, "
@@ -228,9 +206,9 @@ def _fail(message: object, cause: BaseException | None = None) -> NoReturn:
 # -- settings from flags and --member-spec -- #
 
 # Flags that take 1 or 0.
-_ONE_OR_ZERO = ("forward_onthefly", "starless", "icnr")
+_ONE_OR_ZERO = ("forward_onthefly", "icnr")
 _WHOLE_NUMBER_LISTS = ("real_equivariance_mask",)
-_ZERO_IS_UNSET = ("asinh_knee", "bootstrap", "psf_subset", "crops_per_field", "real_equivariance_batch")
+_ZERO_IS_UNSET = ("asinh_knee", "psf_subset", "crops_per_field", "real_equivariance_batch")
 # The value of a setting that is empty on the command line or null in the JSON: its default, but no blank
 # pixels.
 _UNSET = {**TrainingRecipe().settings(), "blank_pixels": "off"}
@@ -283,13 +261,15 @@ def _typed(name: str, value: Any) -> Any:
 def _run_settings(args: argparse.Namespace, override: Mapping[str, Any]) -> dict[str, Any]:
     """The settings of one member by name: the flags of the run under its own ``--member-spec`` entry.
 
-    The seed and the depth are not among them; they depend on the mode.
+    The seed and the depth are not among them; they depend on the mode. The flags must describe a possible
+    network even for a member that keeps its own.
     """
     names = [name for name in MEMBER_SPEC_KEYS if name not in {"seed", "num_res_blocks"}]
     settings = {name: _typed(name, override.get(name, getattr(args, name))) for name in names}
     settings["target_psf_fwhm_arcsec"] = _typed("target_psf_fwhm_arcsec", args.target_psf_fwhm_arcsec)
-    if settings["learn_output_knee"] and settings["output_knee"] is None:
-        settings["output_knee"] = DEFAULT_INIT_KNEE_E
+    network = NetworkSettings(**{name: settings[name] for name in NETWORK_SETTINGS if name in settings})
+    settings["output_knee"] = network.output_knee
+    settings["loss"] = settings["loss"] or loss_for(network.kind, None)
     return settings
 
 
@@ -303,12 +283,13 @@ def _member_overrides(args: argparse.Namespace, k: int) -> list[dict[str, Any]]:
         _fail(f"--member-spec is not valid JSON: {exc}", exc)
     if not isinstance(spec, list) or not all(isinstance(entry, dict) for entry in spec):
         _fail("--member-spec must be a JSON LIST of objects (one per member)")
-    for i, entry in enumerate(spec):
+    entries = [without_retired(entry) for entry in spec]
+    for i, entry in enumerate(entries):
         # A misspelled key would train the member with the defaults, for days.
         bad = set(entry) - set(MEMBER_SPEC_KEYS)
         if bad:
             _fail(f"--member-spec[{i}]: unknown key(s) {sorted(bad)} (allowed: {sorted(MEMBER_SPEC_KEYS)})")
-    return [dict(spec[i]) if i < len(spec) else {} for i in range(k)]
+    return [entries[i] if i < len(entries) else {} for i in range(k)]
 
 
 def _milestones(value: str | None, evaluate_every: int) -> tuple[int, ...]:
@@ -402,27 +383,21 @@ def _read_origin(member_dir: str | PathLike[str]) -> dict[str, Any]:
 
 # The settings that define what a member learns, in the order they are reported. The flags of the run do not
 # change them, because the form that continues a member sends only the steps.
-_KEPT = ("starless", "loss", "target_psf_fwhm_arcsec", "knee_loss", *_KNEE_LOSS_SETTINGS, "lupton_loss",
-         "brightness_consistency", "noise_texture_jitter", "galaxy_blur_prob", "galaxy_blur_fwhm_max",
-         "galaxy_flux_scale_prob", "smooth_light_prob", "nisp_artefacts", "blank_pixels", "bright_stars",
-         "isotropy_penalty", "isotropy_knee", "isotropy_scales", "isotropy_per_batch", "isotropy_tolerance",
-         "real_equivariance", "real_equivariance_tiles", "real_equivariance_batch", "real_equivariance_ramp",
-         "real_equivariance_mask", "xla", "bf16")
-# Not even a --member-spec entry changes these.
-_FIXED = ("starless", "target_psf_fwhm_arcsec")
+_KEPT = ("loss", "target_psf_fwhm_arcsec", "loss_floor", "noise_texture_jitter", "galaxy_blur_prob",
+         "galaxy_blur_fwhm_max", "galaxy_flux_scale_prob", "smooth_light_prob", "nisp_artefacts",
+         "blank_pixels", "bright_stars", "isotropy_penalty", "isotropy_knee", "isotropy_scales",
+         "isotropy_tolerance", "real_equivariance", "real_equivariance_tiles", "real_equivariance_batch",
+         "real_equivariance_ramp", "real_equivariance_mask", "xla", "bf16")
+# Not even a --member-spec entry changes this.
+_FIXED = ("target_psf_fwhm_arcsec",)
 # Kept when off, too: a member that was trained without them goes on without them.
-_KEPT_WHEN_OFF = ("starless", "nisp_artefacts", "blank_pixels", "bright_stars")
+_KEPT_WHEN_OFF = ("nisp_artefacts", "blank_pixels", "bright_stars")
 
 
-def _recorded(name: str, origin: Mapping[str, Any], override: Mapping[str, Any]) -> dict[str, Any]:
+def _recorded(name: str, origin: Mapping[str, Any]) -> dict[str, Any]:
     """The settings that a member's ``origin.json`` records."""
-    if origin.get("loss_norm") not in (None, *LOSS_NAMES):
-        if "loss" not in override:
-            raise ValueError(f"{name}: recorded loss {origin['loss_norm']!r} is no longer supported; "
-                             "choose one with --member-spec '[{\"loss\": ...}]'")
-        origin = {key: value for key, value in origin.items() if key != "loss_norm"}
     try:
-        return {"starless": False, "knee_loss": "plain", **recorded_settings(origin)}
+        return recorded_settings(origin)
     except ValueError as exc:
         raise ValueError(f"{name}: recorded {exc}") from exc
 
@@ -434,8 +409,6 @@ def _is_kept(setting: str, recorded: Mapping[str, Any], override: Mapping[str, A
         return True
     if recorded[setting] is False:
         return False
-    if setting in _KNEE_LOSS_SETTINGS and override.get("lupton_loss") is True:
-        return False                                    # the Lupton loss replaces them
     switch = SWITCHES.get(setting)
     if switch is None:
         return True
@@ -449,9 +422,9 @@ def _continue_identity(name: str, member_dir: str | PathLike[str], run: Mapping[
     """The settings of a continued member that come from its ``origin.json``, and not from the flags.
 
     ``run`` holds the settings as the run has them; each one that gives way is reported. ``override`` is the
-    member's ``--member-spec`` entry: what it names changes on purpose, except the star regime and the target.
+    member's ``--member-spec`` entry: what it names changes on purpose, except the target.
     """
-    recorded = _recorded(name, _read_origin(member_dir), override)
+    recorded = _recorded(name, _read_origin(member_dir))
     kept = {setting: recorded[setting] for setting in _KEPT if _is_kept(setting, recorded, override)}
     for setting, value in kept.items():
         if run.get(setting) != value:
@@ -511,10 +484,8 @@ def _continue_specs(args: argparse.Namespace, base: str, base_seed: int) -> list
             target_steps=target if target is not None else step + extra,
             run_steps=target - step if target is not None else extra, **settings)
         origin = _read_origin(folder)
-        recorded = _recorded(name, origin, override)
-        # The flags must describe a possible network even though the member keeps its own.
-        network = spec.network()
-        spec.recipe(_recorded_network(recorded) if origin else network, batch_size=args.batch_size)
+        recorded = _recorded(name, origin)
+        spec.recipe(_recorded_network(recorded) if origin else None, batch_size=args.batch_size)
         _report_changes(spec, recorded, args.batch_size)
         specs.append(spec)
     return specs
@@ -533,12 +504,9 @@ def _new_specs(args: argparse.Namespace, base: str, base_seed: int) -> list[Memb
         if not _has_ckpt(weights):
             _fail(f"fork source has no checkpoint: {weights}")
         origin = _read_origin(member)
-        # The star regime is the task the source has learned, like its network: a fork may change its loss or
-        # its data, but a form's default must not turn it into a network that erases stars.
-        source = {"init_from": weights, "forked_from": f"{args.fork_from}·{args.fork_track}",
-                  "starless": bool(origin.get("starless", False))}
+        source = {"init_from": weights, "forked_from": f"{args.fork_from}·{args.fork_track}"}
         if origin:
-            source_network = _recorded_network(_recorded(args.fork_from, origin, {"loss": None}))
+            source_network = _recorded_network(_recorded(args.fork_from, origin))
     wanted = _wanted_names(args)
     if index is not None and (len(wanted) != k or len(set(wanted)) != k):
         _fail("array add/fork requires one unique --member-name per task")
@@ -553,8 +521,7 @@ def _new_specs(args: argparse.Namespace, base: str, base_seed: int) -> list[Memb
         spec = MemberTrainSpec(
             name="", seed=_typed("seed", override.get("seed", base_seed + i)), op=args.mode,
             target_steps=int(args.steps), run_steps=int(args.steps), **{**settings, **source})
-        network = spec.network()
-        spec.recipe(source_network or network, batch_size=args.batch_size)
+        spec.recipe(source_network, batch_size=args.batch_size)
         specs.append(spec)
     # Folders are claimed last, so that a bad setting leaves none behind.
     names = (_fresh_names(args, base, k) if index is None
@@ -593,18 +560,12 @@ def build_specs(args: argparse.Namespace, base: str | PathLike[str]) -> list[Mem
 def required_record_names(specs: Collection[MemberTrainSpec]) -> list[str]:
     """Return the names of the record files that these jobs read.
 
-    Every job reads the clean scenes and the validation pair. Only a member that does not observe its scenes
-    live needs ``dirty_train``, which a generation for live training does not write. A member that keeps the
-    stars is judged against ``hr_validate``, and trains against ``hr_train`` if it is not live.
+    Every job reads the clean scenes and the validation pair, whose target is ``hr_validate``. Only a member
+    that does not observe its scenes live needs ``dirty_train`` and ``hr_train``, which a generation for live
+    training does not write.
     """
-    names = ["clean_train", "dirty_validate", "clean_validate"]
-    if any(not spec.forward_onthefly for spec in specs):
-        names.insert(0, "dirty_train")
-    if any(not spec.starless for spec in specs):
-        names.append("hr_validate")
-        if any(not spec.starless and not spec.forward_onthefly for spec in specs):
-            names.append("hr_train")
-    return names
+    names = ["clean_train", "dirty_validate", "clean_validate", "hr_validate"]
+    return names if all(spec.forward_onthefly for spec in specs) else ["dirty_train", *names, "hr_train"]
 
 
 def _load_json_object_arg(inline_json: str, file_path: str, *, label: str) -> dict[str, Any] | None:

@@ -13,7 +13,7 @@ import tensorflow as tf
 
 from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec
+from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.model import Model, loss_floor_e
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.sky.observation import observation_simulator as obs_mod
@@ -26,9 +26,10 @@ from euclid_polish.sky.observation.noise import (
 )
 from euclid_polish.training.augmentation import asinh_stretch_multi_knee
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
-from euclid_polish.training.losses import build_loss, knee_floored_loss, knee_stretched_loss
+from euclid_polish.training.losses import knee_floored_loss, knee_stretched_loss, l2_loss
 from euclid_polish.training.members import _continue_identity
 from scripts.train_ensemble import build_specs, parse_args
+from tests._stand_ins import UntrainedModel
 
 KNEES = (0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0)
 NISP = Config.get_band("H_E")
@@ -130,20 +131,20 @@ def test_the_floored_loss_is_unbiased_zero_floor_is_the_plain_loss():
     rng = np.random.default_rng(5)
     hr = tf.constant(rng.uniform(0.0, 50.0, (1, 6, 6, 4)).astype(np.float32))
     target = asinh_stretch_multi_knee(hr, KNEES)
-    floored = knee_floored_loss(build_loss("l2"), KNEES, (0.5, 0.1, 0.1, 0.1), 4)
+    floored = knee_floored_loss(l2_loss, KNEES, (0.5, 0.1, 0.1, 0.1), 4)
     assert float(floored(hr, target)) == pytest.approx(0.0, abs=1e-6)      # perfect = 0
     sr = hr * 1.1
-    np.testing.assert_allclose(float(knee_floored_loss(build_loss("l2"), KNEES, (0, 0, 0, 0), 4)(sr, target)),
-                               float(knee_stretched_loss(build_loss("l2"), KNEES)(sr, target)), rtol=1e-5)
+    np.testing.assert_allclose(float(knee_floored_loss(l2_loss, KNEES, (0, 0, 0, 0), 4)(sr, target)),
+                               float(knee_stretched_loss(l2_loss, KNEES)(sr, target)), rtol=1e-5)
     with pytest.raises(ValueError):
-        knee_floored_loss(build_loss("l2"), KNEES, (0.1, 0.1), 4)
+        knee_floored_loss(l2_loss, KNEES, (0.1, 0.1), 4)
 
 
 def test_the_floor_stops_rewarding_sub_noise_detail_but_not_real_light():
     def loss_of(sr_val, hr_val, floor):
         hr = tf.fill((1, 4, 4, 4), hr_val)
         sr = tf.fill((1, 4, 4, 4), sr_val)
-        return float(knee_floored_loss(build_loss("l2"), KNEES, (floor,) * 4, 4)(
+        return float(knee_floored_loss(l2_loss, KNEES, (floor,) * 4, 4)(
             sr, asinh_stretch_multi_knee(hr, KNEES)))
     # 0 vs 0.01 e-: a big penalty without a floor, ~40x smaller with a 0.2 e- floor.
     assert loss_of(0.0, 0.01, 0.2) < 0.05 * loss_of(0.0, 0.01, 0.0)
@@ -156,31 +157,15 @@ def _member(tmp_path):
                  output_knee=0.1, learn_output_knee=True)
 
 
-def test_member_loss_with_a_floor_and_loss_knees(tmp_path):
-    m = _member(tmp_path)
-    rng = np.random.default_rng(6)
-    hr = tf.constant(rng.uniform(0.0, 30.0, (1, 8, 8, 4)).astype(np.float32))
-    target = asinh_stretch_multi_knee(hr, KNEES)
-    sr = hr * 0.9
-    floor = loss_floor_e(0.25)
-    six = KNEES[2:]
-    got = m._member_loss("l2", "plain", six, 0.25)(sr, target)
-    expected = knee_floored_loss(build_loss("l2"), six, floor, 4)(sr, asinh_stretch_multi_knee(hr, six))
-    np.testing.assert_allclose(float(got), float(expected), rtol=1e-5)
-    fixed = Model(str(tmp_path / "f"), scale=2, num_res_blocks=1, asinh_knees=KNEES, output_knee=10.0)
-    with pytest.raises(ValueError):
-        fixed._member_loss("l2", "plain", None, 0.25)
-
-
 def test_member_spec_cli_and_continue_carry_both_knobs(tmp_path):
-    member = {"asinh_knees": list(KNEES), "learn_output_knee": True, "loss_floor": 0.25,
+    member = {"asinh_knees": list(KNEES), "loss": "l2", "learn_output_knee": True, "loss_floor": 0.25,
               "noise_texture_jitter": True}
     live = ["--count", "1", "--steps", "10", "--forward-onthefly", "1"]
     spec = build_specs(parse_args([*live, "--member-spec", json.dumps([member])]),
                        str(tmp_path / "e1"))[0]
     assert spec.loss_floor == 0.25 and spec.noise_texture_jitter
     cli = build_specs(parse_args([*live, "--asinh-knees", ",".join(map(str, KNEES)),
-                                  "--learn-output-knee", "--loss-floor", "0.5", "--noise-texture-jitter"]),
+                                  "--learn-output-knee", "--loss", "l2", "--loss-floor", "0.5", "--noise-texture-jitter"]),
                       str(tmp_path / "e2"))[0]
     assert cli.loss_floor == 0.5 and cli.noise_texture_jitter
     plain = build_specs(parse_args(live), str(tmp_path / "e3"))[0]
@@ -191,36 +176,22 @@ def test_member_spec_cli_and_continue_carry_both_knobs(tmp_path):
                         str(tmp_path / "e4"))
     d = tmp_path / "member_310"
     d.mkdir()
-    (d / "origin.json").write_text(json.dumps({"asinh_knees": list(KNEES), "loss_floor": 0.25,
+    (d / "origin.json").write_text(json.dumps({"asinh_knees": list(KNEES), "knee_loss": "balanced", "learned_output_knee": {"init_e": 0.1},
+                                               "loss_floor": 0.25,
                                                "noise_texture_jitter": True}))
     identity = _continue_identity("member_310", str(d), {}, {})
     assert identity["loss_floor"] == 0.25 and identity["noise_texture_jitter"] is True
 
 
-class _Recorder:
-    def __init__(self, checkpoint_dir, *, scale=2, num_res_blocks=32, seed=None, init_weights_from=None,
-                 icnr=False, asinh_knee=None, asinh_knees=None, output_knee=None, learn_output_knee=False):
-        self._num_res_blocks = num_res_blocks
-        self._asinh_knee = asinh_knee
-        self._asinh_knees = tuple(asinh_knees) if asinh_knees else None
-        self._learn_output_knee = bool(learn_output_knee)
-        self._output_knee = None if learn_output_knee else output_knee
-        self.trained: dict = {}
-
-    def train(self, lr, hr, **kwargs):
-        self.trained = kwargs
-
-
 def test_train_members_records_and_passes_both_knobs(tmp_path, monkeypatch):
-    monkeypatch.setattr(ens_mod, "Model", _Recorder)
+    monkeypatch.setattr(ens_mod, "Model", UntrainedModel)
     base = tmp_path / "ensemble"
     spec = MemberTrainSpec(name="member_311", seed=1, target_steps=10, run_steps=10, loss="l2",
-                           asinh_knees=KNEES, knee_loss="balanced", output_knee=0.1, learn_output_knee=True,
+                           asinh_knees=KNEES, output_knee=0.1, learn_output_knee=True,
                            loss_floor=0.25, noise_texture_jitter=True, forward_onthefly=True)
-    ens = EnsembleModel(str(base), _models=[])
-    ens.train_members("lr", "hr", [spec])
+    models = train_members(str(base), "lr", "hr", [spec])
     origin = json.loads((base / "member_311" / "origin.json").read_text())
     assert origin["loss_floor"] == 0.25 and origin["noise_texture_jitter"] is True
     assert "learned_output_knee" in origin
-    kw = ens._models[0].trained
+    kw = models[0].trained
     assert kw["loss_floor"] == 0.25 and kw["noise_texture_jitter"] is True

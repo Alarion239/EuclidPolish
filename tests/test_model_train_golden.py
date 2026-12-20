@@ -12,7 +12,7 @@ from tests.golden.make_model_train_golden import CASES, REFERENCE, run
 
 #: Trainer arguments that the reference does not have. They state what the trainer would assume without them.
 BAND_NAMES = ["VIS", "Y_E", "J_E", "H_E"]
-KNEES = {"records_custom_knee": 10.0}
+KNEES = {"records_l2_one_knee": 10.0}
 
 
 def _differences(seen: Any, expected: Any, path: str = "") -> list[str]:
@@ -31,5 +31,9 @@ def _differences(seen: Any, expected: Any, path: str = "") -> list[str]:
 @pytest.mark.parametrize("case", CASES)
 def test_the_hand_over_to_the_trainer_is_unchanged(case, tmp_path):
     expected = json.loads(REFERENCE.read_text())[case]
-    expected["trainer"] |= {"asinh_knee": KNEES.get(case), "band_names": BAND_NAMES}
+    trainer = expected["trainer"]
+    trainer |= {"asinh_knee": KNEES.get(case), "band_names": BAND_NAMES}
+    # What the trainer does not take any more followed from the knees, or was off.
+    assert trainer.pop("output_electrons") == bool(trainer["knees"])
+    assert (trainer.pop("output_knee"), trainer.pop("brightness")) == (None, None)
     assert _differences(run(case, tmp_path), expected) == []

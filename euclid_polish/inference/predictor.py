@@ -253,16 +253,8 @@ class SuperResolver:
     def _forward(self, cube: np.ndarray) -> np.ndarray:
         """Electrons in, electrons out, in one pass of the network."""
         spec = self.spec
-        options: dict[str, Any]
-        if spec.output == "electrons":
-            options = {"knees": spec.knees_e, "output_electrons": True}
-        elif spec.output == "heads":
-            options = {"knees": spec.knees_e, "head_knee": spec.output_knee_e}
-        elif spec.knees_e == (spec.output_knee_e,):
-            options = {"knee": spec.output_knee_e}
-        else:
-            options = {"knees": spec.knees_e, "output_knee": spec.output_knee_e}
-        _, result = reconstruct(self._network, cube, **options)
+        one, several = (spec.output_knee_e, None) if spec.output == "stretched" else (None, spec.knees_e)
+        _, result = reconstruct(self._network, cube, knee=one, knees=several)
         height, width = cube.shape[:2]
         return result.reshape(height * spec.scale, width * spec.scale, len(spec.bands_out))
 

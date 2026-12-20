@@ -220,7 +220,7 @@ def test_the_help_names_the_recipes():
 def test_train_then_describe_export_and_use_the_model(pairs, lr_file, tmp_path, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
     settings = ["--set", "num_res_blocks=1", "--set", "evaluate_every=2", "--set", "hr_crop_size=16",
-                "--set", "seed=3", "--set", "asinh_knees=[1,100]", "--set", "output_knee=100"]
+                "--set", "seed=3", "--set", "asinh_knees=[1,100]", "--set", "learn_output_knee=true"]
     before = set(tmp_path.iterdir())
     assert run("train", *pairs, "--steps", 2, *settings, "--out", "run") == 0
     assert set(tmp_path.iterdir()) - before == {tmp_path / "run"}       # nothing outside --out
@@ -233,7 +233,7 @@ def test_train_then_describe_export_and_use_the_model(pairs, lr_file, tmp_path, 
     text = " ".join(capsys.readouterr().out.split())
     model = ep.load_model("run")
     for expected in ("bands in VIS Y_E J_E H_E", "0.1 -> 0.05 arcsec (x2)", "input knees 1 100 e-",
-                     "output one image, stretched at 100 e-", "blocks 1 of 32 filters",
+                     "network EuclidPOLISH", "output electrons", "blocks 1 of 32 filters",
                      f"parameters {model.num_parameters:,}", "num_res_blocks 1", 'loss "l2"', "steps 2",
                      'source "ArrayPairs"', "hr_crop 16"):
         assert expected in text
@@ -287,7 +287,11 @@ def test_recipes_by_name_and_from_a_file(training, pairs, tmp_path):
     assert run("train", *pairs, *crop, "--recipe", "production", "--steps", 10_000, "--set", "steps=5000",
                "--set", "isotropy_scales=[[32,2,3]]", "--out", "run") == 0
     assert training.recipe.schedule.steps == 5000       # --set has the last word
-    mine = TrainingRecipe.small(30).replace(num_res_blocks=2, loss="l3", hr_crop_size=32)
+    for name, named in (("polish", TrainingRecipe.polish(500)), ("euclid-polish", TrainingRecipe.euclid_polish(500))):
+        assert run("train", *pairs, *crop, "--recipe", name, "--steps", 500, "--out", "run",
+                   *(["--set", "isotropy_scales=[[32,2,3]]"] if name == "euclid-polish" else [])) == 0
+        assert (training.recipe.network, training.recipe.loss) == (named.network, named.loss)
+    mine = TrainingRecipe.small(30).replace(num_res_blocks=2, hr_crop_size=32)
     (tmp_path / "mine.json").write_text(json.dumps(mine.to_dict()))
     assert run("train", *pairs, "--recipe", tmp_path / "mine.json", "--set", "loss=l1", "--out", "run") == 0
     assert training.recipe.settings() == mine.replace(loss="l1", hr_crop_size=256).settings()

@@ -17,7 +17,6 @@ class StepResult(NamedTuple):
     loss: tf.Tensor
     gnorm: tf.Tensor
     isotropy: tf.Tensor
-    brightness: tf.Tensor
     equivariance: tf.Tensor
 
 
@@ -35,7 +34,6 @@ class Window(NamedTuple):
     spike_norm: float
     warmup_peak: float
     isotropy: float
-    brightness: float
     equivariance: float
 
 
@@ -83,11 +81,11 @@ class WindowStatistics:
     def read(self) -> Window:
         """Fetch the statistics and start a new window."""
         n = max(float(self.steps.numpy()), 1.0)
-        loss, gnorm, isotropy, brightness, equivariance = (float(total.numpy()) / n for total in self._sums)
+        loss, gnorm, isotropy, equivariance = (float(total.numpy()) / n for total in self._sums)
         window = Window(
             loss=loss, gnorm_avg=gnorm, gnorm_max=float(self._gnorm_max.numpy()),
             spike_norm=float(self._spike_norm.numpy()), warmup_peak=float(self._warmup_peak.numpy()),
-            isotropy=isotropy, brightness=brightness, equivariance=equivariance)
+            isotropy=isotropy, equivariance=equivariance)
         self.reset()
         return window
 

@@ -18,6 +18,7 @@ from typing import Any, ClassVar, Self
 
 from euclid_polish.config import Config
 from euclid_polish.sky.observation import nisp_artefacts
+from euclid_polish.training.kinds import EUCLID_POLISH, RETIRED, loss_for, network_kind, without_retired
 from euclid_polish.training.setting_checks import close_names, need, whole
 from euclid_polish.training.settings import (
     DEFAULT_EQUIVARIANCE_MASK,
@@ -51,7 +52,6 @@ MEMBER_SPEC_KEYS = tuple(
 _OTHER_NAMES = {
     "steps": ("steps", "target_steps"),
     "loss": ("loss_norm", "loss_norm"),
-    "lupton_loss": ("lupton", "lupton_loss"),
     "target_psf_fwhm_arcsec": ("target_fwhm_arcsec", "target_psf_fwhm_arcsec"),
     "xla": ("jit_compile", "jit_compile"),
     "bf16": ("mixed_precision", "mixed_precision"),
@@ -70,13 +70,11 @@ def _origin_key(name: str) -> str:
 #: Setting -> the setting that switches it on. While that one is off, the setting does nothing and is neither
 #: passed to ``Model.train`` nor recorded.
 SWITCHES = {
-    "knee_loss": "asinh_knees", "loss_knees": "loss_knees", "loss_floor": "loss_floor",
-    "knee_tilt": "knee_tilt", "loss_knee_weights": "loss_knee_weights", "lupton_loss": "lupton_loss",
-    "noise_texture_jitter": "noise_texture_jitter", "nisp_artefacts": "nisp_artefacts",
-    "blank_pixels": "forward_onthefly", "bright_stars": "forward_onthefly",
+    "loss_floor": "loss_floor", "noise_texture_jitter": "noise_texture_jitter",
+    "nisp_artefacts": "nisp_artefacts", "blank_pixels": "forward_onthefly",
+    "bright_stars": "forward_onthefly",
     "galaxy_blur_prob": "galaxy_blur_prob", "galaxy_blur_fwhm_max": "galaxy_blur_prob",
     "galaxy_flux_scale_prob": "galaxy_flux_scale_prob", "smooth_light_prob": "smooth_light_prob",
-    "brightness_consistency": "brightness_consistency",
     **{item.name: switch for switch, prefix in (("isotropy_penalty", "isotropy_"),
                                                 ("real_equivariance", "real_equivariance"))
        for item in fields(PenaltySettings) if item.name.startswith(prefix)},
@@ -90,18 +88,18 @@ _STANDS_FOR = {
     "real_equivariance_mask": DEFAULT_EQUIVARIANCE_MASK,
 }
 
-# ``origin.json``, in its order: what every member records, and what only a member that uses it records.
+# ``origin.json``, in its order: what every member records, and what only a member that uses it records. The
+# settings of ``RETIRED`` stay in the file for the console and for older commits, which read them.
 _ORIGIN_ALWAYS = (
     "seed", "steps", "num_res_blocks", "asinh_knee", "target_psf_fwhm_arcsec", "loss", "noise_aug",
     "bootstrap", "forward_onthefly", "batch_size", "psf_subset", "crops_per_field", "hr_crop_size",
     "psf_warp_prob", "psf_warp_alpha_max", "psf_warp_sigma", "saturation_mask_prob", "icnr", "starless",
     "xla", "bf16")
-_ORIGIN_KNEES = ("asinh_knees", "knee_loss", "loss_knees", "loss_floor", "knee_tilt", "loss_knee_weights",
-                 "lupton_loss")
+_ORIGIN_EUCLID_POLISH = ("asinh_knees", "knee_loss", "loss_floor")
 _ORIGIN_IF_USED = (
     "noise_texture_jitter", "galaxy_blur_prob", "galaxy_blur_fwhm_max", "galaxy_flux_scale_prob",
-    "smooth_light_prob", "nisp_artefacts", "blank_pixels", "bright_stars", "brightness_consistency",
-    "isotropy_penalty", "isotropy_knee", "isotropy_scales", "isotropy_per_batch", "isotropy_tolerance",
+    "smooth_light_prob", "nisp_artefacts", "blank_pixels", "bright_stars",
+    "isotropy_penalty", "isotropy_knee", "isotropy_scales", "isotropy_tolerance",
     "real_equivariance", "real_equivariance_tiles", "real_equivariance_batch", "real_equivariance_ramp",
     "real_equivariance_mask")
 # Constants of the code that belong to a setting's record.
@@ -139,16 +137,20 @@ def recorded_settings(origin: Mapping[str, Any]) -> dict[str, Any]:
 
     Raises
     ------
+    RetiredError
+        If the member was trained with a network, a loss or a setting that is gone.
     ValueError
         If a recorded value is not valid.
     """
-    found = {name: origin[key] for name in (*_ORIGIN_ALWAYS, *_ORIGIN_KNEES, *_ORIGIN_IF_USED, *UNRECORDED)
-             if origin.get(key := _origin_key(name)) is not None}
+    if origin.get("asinh_knees"):
+        # A network with several knees that does not say how it combined them took a plain mean.
+        origin = {"knee_loss": "plain", **origin}
+    origin = without_retired(origin)
+    names = (*_ORIGIN_ALWAYS, *_ORIGIN_EUCLID_POLISH, *_ORIGIN_IF_USED, *UNRECORDED)
+    found = {name: origin[key] for name in names if origin.get(key := _origin_key(name)) is not None}
     learned = origin.get("learned_output_knee")
     if learned:
         found.update(learn_output_knee=True, output_knee=learned.get("init_e"))
-    elif origin.get("output_knee") is not None:
-        found["output_knee"] = origin["output_knee"]
     if "data" not in origin:
         for name in ("blank_pixels", "bright_stars", "nisp_artefacts"):
             found.setdefault(name, "off")
@@ -156,6 +158,7 @@ def recorded_settings(origin: Mapping[str, Any]) -> dict[str, Any]:
         found.setdefault("isotropy_scales", LEGACY_ISOTROPY_SCALES)
     if found.get("real_equivariance"):
         found.setdefault("real_equivariance_mask", (0, 0))
+    network_kind(len(found.get("asinh_knees", ())) or 1, learned_output_knee=bool(learned))
     return {name: check_setting(name, value) for name, value in found.items()}
 
 
@@ -163,8 +166,9 @@ def recorded_settings(origin: Mapping[str, Any]) -> dict[str, Any]:
 class TrainingRecipe:
     """All settings of one training run.
 
-    The defaults are those of ``scripts/train_ensemble.py``, a plain starting point. Use :meth:`small` for a
-    first run on a laptop and :meth:`production` for the settings behind the lab's model.
+    There are two models: :meth:`polish` gives the settings of POLISH and :meth:`euclid_polish` those of
+    EuclidPOLISH. Use :meth:`small` for a first run on a laptop, and :meth:`production` for the exact settings
+    behind the lab's model. The defaults are those of ``scripts/train_ensemble.py``, a short run of POLISH.
 
     Parameters
     ----------
@@ -209,38 +213,20 @@ class TrainingRecipe:
         for name, cls in GROUPS.items():
             need(isinstance(getattr(self, name), cls),
                   f"{name} must be {cls.__name__}, got {type(getattr(self, name)).__name__}")
-        self._check_loss()
+        self._check_kind()
         self._check_live()
         self._check_crops()
 
     # -- rules between groups -- #
 
-    def _check_loss(self) -> None:
-        knees, loss = self.network.asinh_knees or (), self.loss
-        for name in ("loss_knees", "loss_floor", "knee_tilt", "loss_knee_weights", "lupton_loss"):
-            need(knees or not getattr(loss, name),
-                  f"{name}={getattr(loss, name)!r} needs asinh_knees (a multi-knee member)")
-        for name in ("loss_floor", "lupton_loss"):
-            need(self.network.learn_output_knee or not getattr(loss, name),
-                  f"{name}={getattr(loss, name)!r} needs a learned output knee (learn_output_knee)")
-        if loss.loss_knees and loss.loss_knees != knees:
-            need(set(loss.loss_knees) <= set(knees),
-                  f"loss_knees {loss.loss_knees} must be among the member's knees {knees}")
-            need(self.network.single_image,
-                  f"loss_knees {loss.loss_knees} need a network with one output image: set output_knee or "
-                  "learn_output_knee")
-        if loss.loss_knee_weights:
-            scored = loss.loss_knees or knees
-            need(len(loss.loss_knee_weights) == len(scored),
-                  f"loss_knee_weights needs one weight per scored knee ({len(scored)}), "
-                  f"got {len(loss.loss_knee_weights)}")
+    def _check_kind(self) -> None:
+        kind = self.network.kind
+        loss_for(kind, self.loss.loss)
+        for name in ("loss_floor", "isotropy_penalty", "real_equivariance"):
+            need(kind == EUCLID_POLISH or not self._value(name),
+                  f"{name}={self._value(name)!r} needs a learned output knee (learn_output_knee)")
 
     def _check_live(self) -> None:
-        for name in ("isotropy_penalty", "real_equivariance", "brightness_consistency"):
-            need(self.network.learn_output_knee or not getattr(self.penalties, name),
-                  f"{name}={getattr(self.penalties, name)!r} needs a learned output knee (learn_output_knee)")
-        need(self.observation.forward_onthefly or not self.penalties.brightness_consistency,
-              "brightness_consistency needs the live (on-the-fly) forward model: forward_onthefly")
         for name in ("galaxy_blur_prob", "galaxy_flux_scale_prob", "smooth_light_prob"):
             value = getattr(self.scene, name)
             need(self.observation.forward_onthefly or not value,
@@ -283,6 +269,7 @@ class TrainingRecipe:
         >>> TrainingRecipe().replace(steps=5000, lr_warmup_steps=500).schedule.steps
         5000
         """
+        changes = without_retired(changes)
         groups: dict[str, Any] = {name: changes.pop(name) for name in GROUPS
                                   if isinstance(changes.get(name), Settings)}
         per_group: dict[str, dict[str, Any]] = {}
@@ -298,6 +285,11 @@ class TrainingRecipe:
 
     def _value(self, name: str) -> Any:
         return getattr(getattr(self, GROUP_OF[name]), name)
+
+    @property
+    def loss_name(self) -> str:
+        """str : The loss the network trains with, ``loss`` or the default of its kind."""
+        return loss_for(self.network.kind, self.loss.loss)
 
     def _used(self, name: str) -> bool:
         """Whether the setting does anything, given the others."""
@@ -325,7 +317,7 @@ class TrainingRecipe:
         for name, group in GROUP_OF.items():
             if group == "network" or name in {"seed", "deterministic"} or not self._used(name):
                 continue
-            kwargs[train_keyword(name)] = self._value(name)
+            kwargs[train_keyword(name)] = self._value(name) if name != "loss" else self.loss_name
         if self.penalties.real_equivariance and self.penalties.real_equivariance_mask is None:
             kwargs["real_equivariance_mask"] = DEFAULT_EQUIVARIANCE_MASK
         return kwargs
@@ -350,6 +342,7 @@ class TrainingRecipe:
         for group, values in data.items():
             if group not in GROUPS:
                 raise ValueError(f"{group!r} is not a group of settings{close_names(group, GROUPS)}")
+            values = without_retired(values)
             known = [item.name for item in fields(GROUPS[group])]
             for name in values:
                 if name not in known:
@@ -378,32 +371,32 @@ class TrainingRecipe:
         """
         origin: dict[str, Any] = {"op": op, "forked_from": forked_from}
         for name in _ORIGIN_ALWAYS:
-            origin[_origin_key(name)] = _plain(self._value(name))
+            origin[_origin_key(name)] = self._recorded_value(name)
         origin.update(created_at=None, commit=None)
         if self.observation.forward_onthefly:
             origin["noise_model"] = Config.NOISE_MODEL
-        if self.network.asinh_knees:
-            for name in _ORIGIN_KNEES:
+        if self.network.kind == EUCLID_POLISH:
+            for name in _ORIGIN_EUCLID_POLISH:
                 self._record(origin, name)
-            if self.network.learn_output_knee:
-                # Not under ``output_knee``: a reader that does not know the learned knee would take its
-                # electrons for a stretched image. Without that key it fails instead.
-                low, high = learned_knee_bounds
-                origin["learned_output_knee"] = {"init_e": self.network.output_knee,
-                                                 "min_e": low, "max_e": high}
-            elif self.network.output_knee is not None:
-                origin["output_knee"] = self.network.output_knee
+            # Not under ``output_knee``: a reader that does not know the learned knee would take its
+            # electrons for a stretched image. Without that key it fails instead.
+            low, high = learned_knee_bounds
+            origin["learned_output_knee"] = {"init_e": self.network.output_knee, "min_e": low, "max_e": high}
         for name in _ORIGIN_IF_USED:
             self._record(origin, name)
         return origin
 
+    def _recorded_value(self, name: str) -> Any:
+        if name in RETIRED:
+            return RETIRED[name]
+        value = self.loss_name if name == "loss" else self._value(name)
+        return _plain(_STANDS_FOR.get(name) if value is None else value)
+
     def _record(self, origin: dict[str, Any], name: str) -> None:
-        value = self._value(name)
-        if value is None:
-            value = _STANDS_FOR.get(name)
+        value = self._recorded_value(name)
         if not self._used(name) or value is None or value is False:
             return
-        origin[name] = _plain(value)
+        origin[name] = value
         for key, fact in _ORIGIN_FACTS.get(name, {}).items():
             origin[key] = _plain(fact)
 
@@ -455,11 +448,54 @@ class TrainingRecipe:
     # -- named recipes -- #
 
     @classmethod
+    def polish(cls, steps: int = 100_000) -> Self:
+        """Return the settings of POLISH, the network of Connor et al. (2022) in the bands of the data.
+
+        It has one knee, 32 residual blocks and the mean absolute error as its loss.
+
+        Parameters
+        ----------
+        steps : int
+            Optimizer steps.
+        """
+        return cls().replace(num_res_blocks=32, loss="l1", **_pace(steps))
+
+    @classmethod
+    def euclid_polish(cls, steps: int = 900_000, *, real_equivariance_tiles: str | None = None) -> Self:
+        """Return the settings of EuclidPOLISH: the network, the loss and the penalties of the lab's model.
+
+        It has eight knees from 0.001 to 10000 e-, a learned output knee per band, 16 residual blocks, the
+        balanced loss with the noise floor and the isotropy penalty. The data options are the defaults.
+        :meth:`production` has those of the lab's model too. Training takes a GPU for hours, and crops of at
+        least 128 high-resolution pixels.
+
+        Parameters
+        ----------
+        steps : int
+            Optimizer steps.
+        real_equivariance_tiles : str, optional
+            Path of a ``.npy`` file with real Euclid crops, ``(N, S, S, 4)`` float32 electrons, for the
+            real-sky equivariance penalty. Without it the penalty is off.
+        """
+        recipe = cls().replace(
+            num_res_blocks=16, asinh_knees=(1e-3, 1e-2, 0.1, 1.0, 10.0, 100.0, 1e3, 1e4),
+            learn_output_knee=True, loss="l2", loss_floor=1.0,
+            isotropy_penalty=0.5, isotropy_knee=0.01, isotropy_tolerance=0.05,
+            isotropy_scales=tuple((128.0, shortest, longest, 1.0) for shortest, longest in
+                                  ((2, 3), (3, 6), (6, 12), (12, 24), (24, 48), (48, 64))),
+            xla=True, bf16=True, **_pace(steps))
+        if real_equivariance_tiles is None:
+            return recipe
+        return recipe.replace(real_equivariance=0.3, real_equivariance_tiles=real_equivariance_tiles,
+                              real_equivariance_batch=2, real_equivariance_ramp=(0.223333, 0.446667),
+                              real_equivariance_mask=(4, 4))
+
+    @classmethod
     def small(cls, steps: int = 2_000) -> Self:
         """Return settings that train on a laptop CPU in minutes.
 
         Meant for a first run on :class:`~euclid_polish.sky.generation.sersic_scenes.SersicScenes`: a shallow
-        network with one knee and an L2 loss. It needs no data files.
+        POLISH network with an L2 loss. It needs no data files.
 
         Parameters
         ----------
@@ -472,7 +508,7 @@ class TrainingRecipe:
 
     @classmethod
     def production(cls, real_equivariance_tiles: str | None = None) -> Self:
-        """Return the settings of the lab's production model.
+        """Return the settings of the lab's production model: :meth:`euclid_polish` with its data options.
 
         Running them takes a GPU for hours, the generated scene records (``clean_train`` and the validation
         records), the rotated PSF pools and the calibrated star prior. The model itself did not start from
@@ -485,19 +521,14 @@ class TrainingRecipe:
             Path of a ``.npy`` file with real Euclid crops, ``(N, S, S, 4)`` float32 electrons, for the
             real-sky equivariance penalty. The file is not distributed; without it the penalty is off.
         """
-        recipe = cls().replace(
-            num_res_blocks=16, asinh_knees=(1e-3, 1e-2, 0.1, 1.0, 10.0, 100.0, 1e3, 1e4),
-            learn_output_knee=True, output_knee=10.0,
-            loss="l2", knee_loss="balanced", loss_floor=1.0,
-            isotropy_penalty=0.5, isotropy_knee=0.01, isotropy_tolerance=0.05,
-            isotropy_scales=tuple((128.0, shortest, longest, 1.0) for shortest, longest in
-                                  ((2, 3), (3, 6), (6, 12), (12, 24), (24, 48), (48, 64))),
-            forward_onthefly=True, psf_subset=64,
+        return cls.euclid_polish(real_equivariance_tiles=real_equivariance_tiles).replace(
+            output_knee=10.0, forward_onthefly=True, psf_subset=64,
             psf_warp_prob=1.0, psf_warp_alpha_max=5.0, psf_warp_sigma=3.0,
-            saturation_mask_prob=0.5, blank_pixels="dr1",
-            steps=900_000, batch_size=4, evaluate_every=5_000, xla=True, bf16=True)
-        if real_equivariance_tiles is None:
-            return recipe
-        return recipe.replace(real_equivariance=0.3, real_equivariance_tiles=real_equivariance_tiles,
-                              real_equivariance_batch=2, real_equivariance_ramp=(0.223333, 0.446667),
-                              real_equivariance_mask=(4, 4))
+            saturation_mask_prob=0.5, blank_pixels="dr1", batch_size=4)
+
+
+def _pace(steps: int) -> dict[str, int]:
+    """The steps of a run, its validations and its warmup, shorter for a short run."""
+    steps = whole(1)("steps", steps)
+    return {"steps": steps, "evaluate_every": max(1, min(5_000, steps // 10)),
+            "lr_warmup_steps": min(Config.LR_WARMUP_STEPS, steps // 10)}

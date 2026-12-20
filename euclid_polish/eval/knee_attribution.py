@@ -43,8 +43,7 @@ import tensorflow as tf
 
 from euclid_polish.config import Config
 from euclid_polish.training.augmentation import asinh_stretch_multi_knee
-from euclid_polish.training.inference import default_head_knee
-from euclid_polish.training.models.output_knee import SINH_CLIP
+from euclid_polish.training.kinds import EUCLID_POLISH
 
 #: Brightness classes of a predicted image, split at BRIGHTNESS_EDGES_E.
 PRED_CLASSES: tuple[str, ...] = ("sky", "faint", "mid", "bright", "core")
@@ -60,9 +59,6 @@ BRIGHTNESS_EDGES_E: tuple[float, ...] = tuple(
 FAINT_FLOOR_E = 0.01
 #: Brightness-curve bins: half-decade edges from 1e-3 to 1e7 e⁻ (21 edges).
 LOG_EDGES_E: np.ndarray = np.logspace(-3.0, 7.0, 21)
-#: What the network's output is: electrons (a learned output knee), one image
-#: stretched at a fixed output knee, or one block per knee (multi-head).
-OUTPUTS: tuple[str, ...] = ("electrons", "stretched", "heads")
 #: Smallest LR window side (the ablation's context).
 MIN_WINDOW_SIDE = 64
 #: The local shares' reach in LR pixels around the sample's LR pixel (1: 3×3).
@@ -84,20 +80,12 @@ _ROUNDING = 8.0 * float(np.finfo(np.float32).eps)
 
 @dataclass(frozen=True)
 class KneeNet:
-    """A multi-knee network and how to read the image its member serves.
-
-    ``model`` maps stretched ``(N, h, w, K·C)`` to ``(N, h·scale, w·scale,
-    Cout)``: electrons (``output="electrons"``, a learned output knee), one
-    image stretched at ``output_knee`` (``"stretched"``) or ``K`` stretched
-    blocks of which the member serves ``head_index`` (``"heads"``).
-    """
+    """A EuclidPOLISH network: ``model`` maps stretched ``(N, h, w, K·C)`` to
+    electrons ``(N, h·scale, w·scale, Cout)``."""
 
     model: Any
     knees: tuple[float, ...]
     depth: int
-    output: str
-    output_knee: float | None = None
-    head_index: int | None = None
     scale: int = 2
     n_bands: int = 4
     # Compiled attribution passes, built on first use.
@@ -107,52 +95,26 @@ class KneeNet:
         object.__setattr__(self, "knees", tuple(float(q) for q in self.knees))
         if not self.knees:
             raise ValueError("a KneeNet needs at least one knee")
-        if self.output not in OUTPUTS:
-            raise ValueError(f"output must be one of {OUTPUTS}, got {self.output!r}")
-        if self.output == "stretched" and self.output_knee is None:
-            raise ValueError("a 'stretched' output needs its output_knee")
-        if self.output == "heads" and (self.head_index is None
-                                       or not 0 <= int(self.head_index) < len(self.knees)):
-            raise ValueError(f"a 'heads' output needs a head_index in [0, {len(self.knees)}), "
-                             f"got {self.head_index!r}")
 
     @classmethod
     def from_member(cls, member) -> KneeNet:
-        """The network of a multi-knee :class:`~euclid_polish.model.Model`,
-        read the way ``member.upsample_array`` serves it. A member reading a
-        single knee has nothing to attribute: ``ValueError``."""
-        knees = getattr(member, "_asinh_knees", None)
-        if not knees or len(knees) < 2:
-            knee = getattr(member, "_asinh_knee", None)
+        """The network of a EuclidPOLISH :class:`~euclid_polish.model.Model`. A
+        POLISH network reads a single knee, so it has nothing to attribute:
+        ``ValueError``."""
+        network = member.network_settings
+        if network.kind != EUCLID_POLISH:
+            knee = network.asinh_knee
             which = "the default per-band knee" if knee is None else f"one knee, {float(knee):g} e⁻"
             raise ValueError(f"not a multi-knee model: it reads {which}, so there are no knees "
                              "to attribute")
-        knees = tuple(float(q) for q in knees)
         model = member._tf_model
-        common = {"model": model, "knees": knees, "depth": int(member._num_res_blocks),
-                  "scale": int(member._scale),
-                  "n_bands": int(model.inputs[0].shape[-1]) // len(knees)}
-        if getattr(member, "_learn_output_knee", False):
-            return cls(output="electrons", **common)
-        output_knee = getattr(member, "_output_knee", None)
-        if output_knee is not None:
-            return cls(output="stretched", output_knee=float(output_knee), **common)
-        head = knees.index(float(default_head_knee(knees)))
-        return cls(output="heads", output_knee=knees[head], head_index=head, **common)
+        return cls(model=model, knees=network.asinh_knees, depth=network.num_res_blocks,
+                   scale=int(member._scale),
+                   n_bands=int(model.inputs[0].shape[-1]) // len(network.asinh_knees))
 
     def predict_electrons(self, stretched: tf.Tensor) -> tf.Tensor:
-        """Stretched ``(N, h, w, K·C)`` → the served image ``(N, H, W, C)``
-        in electrons, as :func:`~euclid_polish.training.inference.reconstruct`
-        computes it (stretched outputs clipped at ±20 before ``sinh``)."""
-        out = self.model(stretched, training=False)
-        if self.output == "electrons":
-            return out
-        head = int(self.head_index or 0)
-        if self.output == "heads":
-            c = int(self.n_bands)
-            out = out[..., head * c:(head + 1) * c]
-        knee = float(self.output_knee if self.output_knee is not None else self.knees[head])
-        return tf.sinh(tf.clip_by_value(out, -SINH_CLIP, SINH_CLIP)) * knee
+        """Stretched ``(N, h, w, K·C)`` → the image ``(N, H, W, C)`` in electrons."""
+        return self.model(stretched, training=False)
 
 
 def window_side(depth: int) -> int:

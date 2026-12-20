@@ -11,7 +11,7 @@ import tf_keras
 
 from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec
+from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.model import Model
@@ -29,7 +29,7 @@ from euclid_polish.training.equivariance import (
     real_crop_dataset,
     step_code,
 )
-from euclid_polish.training.losses import channel_balanced_loss, lp_loss
+from euclid_polish.training.losses import channel_balanced_loss, l2_loss
 from euclid_polish.training.members import _continue_identity
 from euclid_polish.training.models.output_knee import LearnedOutputKnee
 from euclid_polish.training.models.wdsr import wdsr
@@ -42,6 +42,7 @@ from scripts.build_real_equivariance_tiles import (
 )
 from scripts.build_real_equivariance_tiles import main as build_tiles_main
 from scripts.train_ensemble import build_specs, parse_args
+from tests._stand_ins import UntrainedModel
 from tests.test_forward_onthefly import _stellar_prior_payload
 
 KNEES = (0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0)
@@ -297,7 +298,7 @@ def _batches(seed=0):
 def _trainer(path, *, weight=None, steps_per_call=1, ramp=(0, 0)):
     eq = None if weight is None else RealEquivariance(lambda v: v)
     return Trainer(_electron_model(), loss=_mse, checkpoint_dir=str(path), learning_rate=1e-3,
-                   output_electrons=True, batch_stretch=lambda lr, hr: (lr, hr),
+                   knees=(1.0,), batch_stretch=lambda lr, hr: (lr, hr),
                    equivariance=eq, equivariance_weight=weight or 0.0,
                    equivariance_ramp=ramp, steps_per_call=steps_per_call)
 
@@ -341,7 +342,7 @@ def test_the_compiled_step_reads_no_host_memory_variable(tmp_path):
     lr, hr, real = _batches(2)
     eq = RealEquivariance(lambda v: v)
     trainer = Trainer(_electron_model(), loss=_mse, checkpoint_dir=str(tmp_path / "x"),
-                      learning_rate=1e-3, output_electrons=True,
+                      learning_rate=1e-3, knees=(1.0,),
                       batch_stretch=lambda lr, hr: (lr, hr), equivariance=eq,
                       equivariance_weight=1.0, jit_compile=True)
     trainer.train_step(lr, hr, real)
@@ -368,7 +369,7 @@ def test_the_trainer_validates_the_penalty(tmp_path):
         Trainer(_electron_model(), checkpoint_dir=str(tmp_path / "a"), equivariance=eq,
                 equivariance_weight=1.0)
     with pytest.raises(ValueError, match="non-negative"):
-        Trainer(_electron_model(), checkpoint_dir=str(tmp_path / "b"), output_electrons=True,
+        Trainer(_electron_model(), checkpoint_dir=str(tmp_path / "b"), knees=(1.0,),
                 equivariance=eq, equivariance_weight=-1.0)
 
 
@@ -398,24 +399,11 @@ def test_model_train_validates_the_knob(tmp_path):
         learned.train("missing_lr", "missing_hr", steps=1, real_equivariance=1.0,
                       real_equivariance_tiles="t.npy", forward_onthefly=True, hr_crop_size=64,
                       real_equivariance_mask=(16, 0))
-    fixed = Model(str(tmp_path / "f"), scale=2, num_res_blocks=1, asinh_knees=KNEES, output_knee=10.0)
-    with pytest.raises(ValueError, match="learned-output-knee"):
-        fixed.train("missing_lr", "missing_hr", steps=1, real_equivariance=1.0,
-                    real_equivariance_tiles="t.npy", forward_onthefly=True)
+    polish = Model(str(tmp_path / "f"), scale=2, num_res_blocks=1)
+    with pytest.raises(ValueError, match="learned output knee"):
+        polish.train("missing_lr", "missing_hr", steps=1, real_equivariance=1.0,
+                     real_equivariance_tiles="t.npy", forward_onthefly=True)
 
-
-class _Recorder:
-    def __init__(self, checkpoint_dir, *, scale=2, num_res_blocks=32, seed=None, init_weights_from=None,
-                 icnr=False, asinh_knee=None, asinh_knees=None, output_knee=None, learn_output_knee=False):
-        self._num_res_blocks = num_res_blocks
-        self._asinh_knee = asinh_knee
-        self._asinh_knees = tuple(asinh_knees) if asinh_knees else None
-        self._learn_output_knee = bool(learn_output_knee)
-        self._output_knee = None if learn_output_knee else output_knee
-        self.trained: dict = {}
-
-    def train(self, lr, hr, **kwargs):
-        self.trained = kwargs
 
 
 def _specs(tmp_path, member, name="b"):
@@ -424,7 +412,7 @@ def _specs(tmp_path, member, name="b"):
 
 
 def test_the_knob_from_member_spec_origin_and_continue(tmp_path, monkeypatch):
-    member = {"asinh_knees": list(KNEES), "learn_output_knee": True, "forward_onthefly": True,
+    member = {"asinh_knees": list(KNEES), "loss": "l2", "learn_output_knee": True, "forward_onthefly": True,
               "real_equivariance": 1.0, "real_equivariance_tiles": "real/edf_fs.npy",
               "real_equivariance_batch": 2, "real_equivariance_ramp": [0.8, 0.9],
               "real_equivariance_mask": [3, 2]}
@@ -438,7 +426,7 @@ def test_the_knob_from_member_spec_origin_and_continue(tmp_path, monkeypatch):
     assert spec.real_equivariance_ramp == (0.8, 0.9)
     plain_ramp = {k: v for k, v in member.items() if k != "real_equivariance_ramp"}
     assert _specs(tmp_path, plain_ramp, "dr")[0].real_equivariance_ramp is None
-    off = _specs(tmp_path, {"asinh_knees": list(KNEES), "learn_output_knee": True}, "b0")[0]
+    off = _specs(tmp_path, {"asinh_knees": list(KNEES), "loss": "l2", "learn_output_knee": True}, "b0")[0]
     assert (off.real_equivariance, off.real_equivariance_tiles, off.real_equivariance_batch) == (
         0.0, None, None)
     for bad in ({**member, "real_equivariance": -1.0},
@@ -452,21 +440,20 @@ def test_the_knob_from_member_spec_origin_and_continue(tmp_path, monkeypatch):
                 {**member, "real_equivariance_mask": [1.5, 2]},
                 {**member, "real_equivariance_mask": [4]},
                 {**member, "real_equivariance_mask": True},
-                {"asinh_knees": list(KNEES), "learn_output_knee": True, "forward_onthefly": True,
+                {"asinh_knees": list(KNEES), "loss": "l2", "learn_output_knee": True, "forward_onthefly": True,
                  "real_equivariance_mask": [4, 4]},
                 {**member, "forward_onthefly": False},
                 {**member, "learn_output_knee": False},
-                {"asinh_knees": list(KNEES), "learn_output_knee": True, "forward_onthefly": True,
+                {"asinh_knees": list(KNEES), "loss": "l2", "learn_output_knee": True, "forward_onthefly": True,
                  "real_equivariance_tiles": "real/edf_fs.npy"}):
         with pytest.raises(SystemExit):
             _specs(tmp_path, bad, "bad")
-    monkeypatch.setattr(ens_mod, "Model", _Recorder)
+    monkeypatch.setattr(ens_mod, "Model", UntrainedModel)
     base = tmp_path / "ensemble"
-    ens = EnsembleModel(str(base), _models=[])
     common = {"seed": 1, "target_steps": 10, "run_steps": 10, "loss": "l2", "asinh_knees": KNEES,
-              "knee_loss": "balanced", "output_knee": 10.0, "learn_output_knee": True,
+              "output_knee": 10.0, "learn_output_knee": True,
               "forward_onthefly": True}
-    ens.train_members("lr", "hr", [
+    models = train_members(str(base), "lr", "hr", [
         MemberTrainSpec(name="member_401", real_equivariance=1.0,
                         real_equivariance_tiles="real/edf_fs.npy", real_equivariance_batch=2,
                         real_equivariance_ramp=(0.8, 0.9), real_equivariance_mask=(3, 2), **common),
@@ -481,13 +468,13 @@ def test_the_knob_from_member_spec_origin_and_continue(tmp_path, monkeypatch):
     assert origin["real_equivariance_mask"] == [3, 2]
     assert json.loads((base / "member_403" / "origin.json").read_text())["real_equivariance_mask"] == [4, 4]
     assert "real_equivariance" not in json.loads((base / "member_402" / "origin.json").read_text())
-    assert ens._models[0].trained["real_equivariance"] == 1.0
-    assert ens._models[0].trained["real_equivariance_tiles"] == "real/edf_fs.npy"
-    assert ens._models[0].trained["real_equivariance_batch"] == 2
-    assert ens._models[0].trained["real_equivariance_ramp"] == (0.8, 0.9)
-    assert ens._models[0].trained["real_equivariance_mask"] == (3, 2)
-    assert ens._models[2].trained["real_equivariance_mask"] == (4, 4)
-    assert "real_equivariance" not in ens._models[1].trained
+    assert models[0].trained["real_equivariance"] == 1.0
+    assert models[0].trained["real_equivariance_tiles"] == "real/edf_fs.npy"
+    assert models[0].trained["real_equivariance_batch"] == 2
+    assert models[0].trained["real_equivariance_ramp"] == (0.8, 0.9)
+    assert models[0].trained["real_equivariance_mask"] == (3, 2)
+    assert models[2].trained["real_equivariance_mask"] == (4, 4)
+    assert "real_equivariance" not in models[1].trained
     kept = _continue_identity("member_401", str(base / "member_401"), {}, {})
     assert (kept["real_equivariance"], kept["real_equivariance_tiles"],
             kept["real_equivariance_batch"]) == (1.0, "real/edf_fs.npy", 2)
@@ -558,36 +545,30 @@ def test_a_live_member_trains_with_the_penalty_end_to_end(tmp_path, capsys, fast
     assert "equivariance penalty" in out
 
 
-# -- the p-norm root at an exact match -------------------------------------------
+# -- the root of l2 at an exact match ---------------------------------------------
 
-@pytest.mark.parametrize("norm", ["l2", "l3"])
-def test_the_lp_root_has_a_finite_gradient_at_an_exact_match(norm):
-    """The penalty compares two outputs of the same network, which can agree
-    exactly (any D4-symmetric crop, e.g. a blank one). ``(mean|d|^p)^(1/p)``
-    then has an infinite slope at 0, and the balanced loss's clamp turned it
-    into 0·inf = NaN (11-20: every window of the λ1/λ10 runs spiked to
-    |g|=inf). An exact match must give a zero gradient instead."""
+@pytest.mark.parametrize("loss", [l2_loss, channel_balanced_loss])
+def test_the_root_has_a_finite_gradient_at_an_exact_match(loss):
+    """The penalty compares two outputs of one network, which can agree exactly, for example on a blank crop.
+    The root then has an infinite slope, which would make the gradient NaN. It must be zero instead."""
     a = tf.Variable(tf.ones((1, 4, 4, 2)))
     b = tf.ones((1, 4, 4, 2))
-    for loss in (lp_loss(norm), channel_balanced_loss(norm)):
-        with tf.GradientTape() as tape:
-            value = loss(a, b)
-        grad = tape.gradient(value, a).numpy()
-        assert np.all(np.isfinite(grad)), grad
-        assert np.all(grad == 0.0)
+    with tf.GradientTape() as tape:
+        value = loss(a, b)
+    grad = tape.gradient(value, a).numpy()
+    assert np.all(np.isfinite(grad)), grad
+    assert np.all(grad == 0.0)
 
 
-@pytest.mark.parametrize("norm", ["l2", "l3"])
-def test_the_lp_root_is_unchanged_away_from_zero(norm):
-    p = {"l2": 2, "l3": 3}[norm]
+def test_the_root_is_unchanged_away_from_zero():
     rng = np.random.default_rng(4)
     a = tf.Variable(rng.normal(size=(2, 8, 8, 3)).astype(np.float32))
     b = tf.constant(rng.normal(size=(2, 8, 8, 3)).astype(np.float32))
     with tf.GradientTape() as tape:
-        value = lp_loss(norm)(a, b)
+        value = l2_loss(a, b)
     grad = tape.gradient(value, a)
     with tf.GradientTape() as tape:
-        reference = tf.reduce_mean(tf.abs(a - b) ** p) ** (1.0 / p)
+        reference = tf.reduce_mean(tf.abs(a - b) ** 2) ** (1.0 / 2)
     expected = tape.gradient(reference, a)
     assert float(value) == float(reference)
     assert np.array_equal(grad.numpy(), expected.numpy())

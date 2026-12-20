@@ -18,11 +18,9 @@ LEARNED = {"learned_output_knee": 10.0, "learned_knee_bounds": (0.01, 1.0e4)}
 CONTRACTS: dict[str, tuple[dict, dict | None]] = {
     "default knee": ({"nchan_in": 4, "nchan_out": 4}, {"asinh_knee": None}),
     "custom knee": ({"nchan_in": 4, "nchan_out": 4}, {"asinh_knee": 30.0}),
-    "fixed output knee": ({"nchan_in": 12, "nchan_out": 4, "input_knees": 3},
-                          {"asinh_knees": KNEES, "output_knee": 10.0}),
     "learned output knee": ({"nchan_in": 12, "nchan_out": 4, "input_knees": 3, **LEARNED},
-                            {"asinh_knees": KNEES, "learned_output_knee": {"init_e": 10.0}}),
-    "heads": ({"nchan_in": 12, "nchan_out": 12}, {"asinh_knees": KNEES}),
+                            {"asinh_knees": KNEES, "knee_loss": "balanced",
+                             "learned_output_knee": {"init_e": 10.0}}),
     "one band": ({"nchan_in": 1, "nchan_out": 1}, None),
     "four bands to VIS": ({"nchan_in": 4, "nchan_out": 1}, None),
 }

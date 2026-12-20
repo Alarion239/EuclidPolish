@@ -23,14 +23,14 @@ class _FakeModel:
         return np.asarray(arr, np.float32)
 
 
-def _mk(base, i, *, starless=False, checkpoint=True):
+def _mk(base, i, *, checkpoint=True):
     d = os.path.join(base, f"member_{i:02d}")
     os.makedirs(d, exist_ok=True)
     if checkpoint:
         with open(os.path.join(d, "checkpoint"), "w") as f:
             f.write("x")
     with open(os.path.join(d, "origin.json"), "w") as f:
-        json.dump({"starless": starless, "asinh_knees": [0.1, 1, 10], "output_knee": 10.0}, f)
+        json.dump({"asinh_knees": [0.1, 1, 10], "learned_output_knee": {"init_e": 10.0}}, f)
     return d
 
 
@@ -61,7 +61,7 @@ def test_a_universal_model_loads_by_explicit_label(base):
 
 def test_universal_and_active_labels_mix_in_the_given_order(base):
     e = EnsembleModel(base, labels=["212", "member_01", "211·psnr"],
-                      include_universal=True, starless=False)
+                      include_universal=True)
     assert e.member_labels == ["212·psnr", "01·psnr", "211·psnr"]
     assert _names(e) == ["member_212", "member_01", "member_211"]
 
@@ -69,13 +69,10 @@ def test_universal_and_active_labels_mix_in_the_given_order(base):
 def test_include_universal_needs_explicit_labels(base):
     with pytest.raises(ValueError, match="include_universal needs explicit labels"):
         EnsembleModel(base, include_universal=True)
-    with pytest.raises(ValueError, match="include_universal needs explicit labels"):
-        EnsembleModel(base, include_universal=True, starless=False)
 
 
 def test_no_labels_never_loads_universal_models(base):
     assert EnsembleModel(base).member_labels == ["01·psnr", "02·psnr"]
-    assert EnsembleModel(base, starless=False).member_labels == ["01·psnr", "02·psnr"]
     assert er.regime_labels(base, False) == ["01·psnr", "02·psnr"]
     with pytest.raises(ValueError, match="is not an active model with a checkpoint"):
         EnsembleModel(base, labels=["211·psnr"])
@@ -89,14 +86,6 @@ def test_unknown_or_unloadable_labels_name_both_classes(base):
         EnsembleModel(base, labels=["213"], include_universal=True)
     with pytest.raises(ValueError, match="twice"):
         EnsembleModel(base, labels=["211", "member_211"], include_universal=True)
-
-
-def test_regime_filter_applies_to_universal_models(base):
-    er.add_universal_entry(base, "member_214")
-    _mk(base, 214, starless=True)
-    with pytest.raises(ValueError, match="member_214 is a starless model"):
-        EnsembleModel(base, labels=["214"], include_universal=True, starless=False)
-    assert EnsembleModel(base, labels=["214"], include_universal=True).member_labels == ["214·psnr"]
 
 
 def test_an_archived_universal_model_no_longer_loads(base):

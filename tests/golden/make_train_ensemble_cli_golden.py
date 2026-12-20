@@ -1,6 +1,6 @@
 """Golden record of the command line of ``scripts/train_ensemble.py``.
 
-Every flag with its type, default, choices and help, and what some command lines parse to. The console, the job
+The flags with their types, defaults, choices and help, and what some command lines parse to. The console, the job
 files on the cluster and their replays write these flags.
 
 Rewrite the reference with ``python -m tests.golden.make_train_ensemble_cli_golden``, and only when a change is
@@ -32,21 +32,19 @@ COMMAND_LINES = (
     "--mode continue --members member_03,member_04 --target-steps 200000 --array-task",
     "--mode fork --fork-from member_02 --fork-track loss --count 2 --base-seed 7",
     "--forward-onthefly 1 --psf-subset 64 --crops-per-field 8 --hr-crop-size 256 --psf-warp-prob 0.5 "
-    "--psf-warp-alpha-max 5 --psf-warp-sigma 2.5 --saturation-mask-prob 0.5 --starless 1 --star-prior-json {}",
-    "--asinh-knees 0.1,10 --learn-output-knee --output-knee 10 --knee-loss balanced --loss-knees 0.1 "
-    "--loss-floor 1 --knee-tilt -0.25 --loss-knee-weights 3,1 --lupton-loss --brightness-consistency",
-    "--isotropy-penalty 0.5 --isotropy-knee 0.01 --isotropy-scales 64:3:21:1 --isotropy-per-batch "
+    "--psf-warp-alpha-max 5 --psf-warp-sigma 2.5 --saturation-mask-prob 0.5 --star-prior-json {}",
+    "--loss l2 --asinh-knees 0.1,10 --learn-output-knee --output-knee 10 --knee-loss balanced --loss-floor 1",
+    "--isotropy-penalty 0.5 --isotropy-knee 0.01 --isotropy-scales 64:3:21:1 "
     "--isotropy-tolerance 0 --real-equivariance 1 --real-equivariance-tiles t.npy --real-equivariance-batch 2 "
     "--real-equivariance-ramp 0.2,0.4 --real-equivariance-mask 4,4",
     "--noise-texture-jitter --galaxy-blur-prob 0.5 --galaxy-blur-fwhm-max 0.4 --galaxy-flux-scale-prob 0.05 "
     "--smooth-light-prob 0.2 --nisp-artefacts mask --blank-pixels q1 --bright-stars far,off_field",
-    "--loss l3 --noise-aug 1 --bootstrap 0.8 --asinh-knee 10 --target-psf-fwhm-arcsec 0.1 --icnr --xla --bf16 "
-    "--batch-size 2 --evaluate-every 10 --milestones 10,20 --num-res-blocks 8 --lr-peak 1e-3 --lr-final 1e-6 "
+    "--loss l2 --noise-aug 0 --bootstrap 0 --starless 0 --asinh-knee 10 --target-psf-fwhm-arcsec 0.1 "
+    "--icnr --xla --bf16 --batch-size 2 --evaluate-every 10 --milestones 10,20 --num-res-blocks 8 --lr-peak 1e-3 --lr-final 1e-6 "
     "--lr-warmup-steps 5 --plateau-lr-enabled 1 --plateau-lr-factor 0.25 --plateau-lr-patience 7 "
     "--plateau-lr-min-delta 0.1 --plateau-lr-min-delta-rel 0.2 --plateau-lr-cooldown 3 --plateau-lr-min-lr 1e-7 "
     "--plateau-lr-metric psnr_stretched --plateau-rollback-min-gap 0.3 --plateau-lr-recovery 0",
     "--member-spec [{\"loss\":\"l2\"},{}] --base-dir ens --records-dir records --member-names member_01,member_02",
-    "--loss l4",
     "--blank-pixels dr2",
     "--steps many",
     "--extra-steps 5 --target-steps 6",
@@ -76,7 +74,7 @@ def _flag(action: argparse.Action) -> dict[str, Any]:
 
 
 def describe() -> dict[str, Any]:
-    """Return the flags in their order, the description, and what every command line parses to."""
+    """Return the flags that the help shows, in their order, and what every command line parses to."""
     parsers: list[argparse.ArgumentParser] = []
     parse = argparse.ArgumentParser.parse_args
 
@@ -87,7 +85,7 @@ def describe() -> dict[str, Any]:
     with mock.patch.object(argparse.ArgumentParser, "parse_args", spy):
         _parse("")
     parser, = parsers
-    seen = {"description": parser.description, "flags": [_flag(action) for action in parser._actions],
+    seen = {"flags": [_flag(action) for action in parser._actions if action.help != argparse.SUPPRESS],
             "parsed": {line: _parsed(line) for line in COMMAND_LINES}}
     return json.loads(json.dumps(seen))
 

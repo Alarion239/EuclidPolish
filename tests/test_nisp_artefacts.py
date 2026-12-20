@@ -10,13 +10,13 @@ import numpy as np
 import pytest
 
 from euclid_polish import ensemble as ens_mod
-from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec
+from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.sky.observation import nisp_artefacts as na
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from euclid_polish.training.members import _continue_identity
 from scripts.train_ensemble import build_specs, parse_args
-from tests.test_galaxy_blur import KW, _Recorder
+from tests.test_galaxy_blur import KW, UntrainedModel
 
 
 def _sky(n=256, seed=0):
@@ -87,12 +87,11 @@ def test_spec_cli_continue_and_origin(tmp_path, monkeypatch):
     (d / "origin.json").write_text(json.dumps({}))
     assert _continue_identity("member_350", str(d), {}, {})["nisp_artefacts"] == "off"
 
-    monkeypatch.setattr(ens_mod, "Model", _Recorder)
+    monkeypatch.setattr(ens_mod, "Model", UntrainedModel)
     base = tmp_path / "ensemble"
-    ens = EnsembleModel(str(base), _models=[])
-    ens.train_members("lr", "hr", [MemberTrainSpec(name="member_351", seed=1, target_steps=10, run_steps=10,
+    models = train_members(str(base), "lr", "hr", [MemberTrainSpec(name="member_351", seed=1, target_steps=10, run_steps=10,
                                                    forward_onthefly=True, nisp_artefacts="real")])
     origin = json.loads((base / "member_351" / "origin.json").read_text())
     assert origin["nisp_artefacts"] == "real"
     assert origin["nisp_artefacts_input_version"] == na.INPUT_VERSION
-    assert ens._models[0].trained["nisp_artefacts"] == "real"
+    assert models[0].trained["nisp_artefacts"] == "real"

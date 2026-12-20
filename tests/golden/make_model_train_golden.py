@@ -149,33 +149,28 @@ def record(folder: Path, model: dict[str, Any], train: dict[str, Any]) -> dict[s
 
 CASES: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
     "records": ({}, {}),
-    "records_custom_knee": (
+    "records_l2_one_knee": (
         {"asinh_knee": 10.0, "icnr": True},
-        {"loss_norm": "l2", "plateau_lr_enabled": True, "noise_aug": 1.0, "bootstrap": 0.7, "starless": True,
-         "mixed_precision": True, "target_fwhm_arcsec": 0.0, "evaluate_every": 50, "resume_track": "psnr",
-         "steps_per_call": 1, "device_prefetch": False}),
-    "records_knee_heads": (
-        {"asinh_knees": KNEES},
-        {"knee_loss": "balanced", "knee_tilt": -0.25, "loss_knee_weights": (3.0, 1.0, 1.0, 1.0),
-         "plateau_lr_enabled": True, "lr_peak": 5e-4, "lr_warmup_steps": 10}),
-    "records_fixed_output_knee": (
-        {"asinh_knees": KNEES, "output_knee": 10.0}, {"loss_knees": (1.0, 10.0), "loss_norm": "mse"}),
+        {"loss_norm": "l2", "plateau_lr_enabled": True, "mixed_precision": True, "target_fwhm_arcsec": 0.0,
+         "evaluate_every": 50, "resume_track": "psnr", "steps_per_call": 1, "device_prefetch": False}),
+    "records_euclid_polish": (
+        LEARNED, {"knee_loss": "balanced", "loss_norm": "l2", "loss_floor": 1.0, "plateau_lr_enabled": True,
+                  "lr_peak": 5e-4, "lr_warmup_steps": 10}),
     "live": ({}, {**LIVE, "psf_subset": 2, "nisp_artefacts": "off"}),
-    "live_everything": (
+    "live_euclid_polish": (
         LEARNED,
-        {**LIVE, "knee_loss": "balanced", "loss_norm": "l2", "loss_floor": 0.25, "loss_knees": (1.0, 10.0, 100.0),
-         "loss_knee_weights": (2.0, 1.0, 1.0), "brightness_consistency": True, "noise_texture_jitter": True,
+        {**LIVE, "knee_loss": "balanced", "loss_norm": "l2", "loss_floor": 0.25, "noise_texture_jitter": True,
          "galaxy_blur_prob": 0.5, "galaxy_blur_fwhm_max": 0.3, "galaxy_flux_scale_prob": 0.3,
-         "smooth_light_prob": 0.2, "nisp_artefacts": "real", "bright_stars": "on", "noise_aug": 0.5,
-         "bootstrap": 0.9, "isotropy_penalty": 0.1, "isotropy_scales": ((32, 3, 12), (64, 2, 3, 0.003)),
-         "real_equivariance": 0.3, "real_equivariance_batch": 1, "mixed_precision": True,
-         "jit_compile": True, "milestones": (50,), "evaluate_every": 25}),
-    "live_lupton": (
+         "smooth_light_prob": 0.2, "nisp_artefacts": "real", "bright_stars": "on", "isotropy_penalty": 0.1,
+         "isotropy_scales": ((32, 3, 12), (64, 2, 3, 0.003)), "real_equivariance": 0.3,
+         "real_equivariance_batch": 1, "mixed_precision": True, "jit_compile": True, "milestones": (50,),
+         "evaluate_every": 25}),
+    "live_euclid_polish_without_floor": (
         LEARNED,
-        {**LIVE, "lupton": True, "isotropy_penalty": 0.2, "isotropy_knee": 0.5, "isotropy_per_batch": True,
+        {**LIVE, "knee_loss": "balanced", "loss_norm": "l2", "isotropy_penalty": 0.2, "isotropy_knee": 0.5,
          "isotropy_tolerance": 0.0, "isotropy_scales": ((64, 3, 21),), "nisp_artefacts": "mask",
          "blank_pixels": None, "real_equivariance": 1.0, "real_equivariance_ramp": (0.0, 0.5),
-         "real_equivariance_mask": (0, 0), "jit_compile": True, "starless": True}),
+         "real_equivariance_mask": (0, 0), "jit_compile": True}),
 }
 
 

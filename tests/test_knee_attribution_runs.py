@@ -47,7 +47,7 @@ def tiny(monkeypatch, tmp_path):
     tf.keras.utils.set_random_seed(3)
     model = wdsr(scale=2, num_res_blocks=1, nchan_in=4 * len(KNEES), nchan_out=4,
                  input_knees=len(KNEES), learned_output_knee=10.0, eager_weight_norm_init=True)
-    net = ka.KneeNet(model=model, knees=KNEES, depth=1, output="electrons")
+    net = ka.KneeNet(model=model, knees=KNEES, depth=1)
     monkeypatch.setattr(runs, "root", lambda: tmp_path / "knee_attribution")
     monkeypatch.setattr(runs, "_load", lambda spec: (net, _Member(net)))
     return net

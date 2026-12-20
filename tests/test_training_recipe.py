@@ -14,7 +14,7 @@ from euclid_polish.inference.checkpoint import read_model_spec
 from euclid_polish.instrument import EUCLID
 from euclid_polish.model import Model
 from euclid_polish.sky.observation import nisp_artefacts
-from euclid_polish.training import isotropy, recipe
+from euclid_polish.training import isotropy, kinds, recipe
 from euclid_polish.training.members import _KEPT, NETWORK_SETTINGS, MemberTrainSpec
 from euclid_polish.training.models import output_knee
 from euclid_polish.training.origin import read_origin, write_model_spec, write_origin
@@ -23,7 +23,7 @@ from euclid_polish.training.run_setup import SETTING_NAMES, TrainSettings
 from euclid_polish.training.trainer import Trainer
 
 KNEES = (0.1, 1.0, 10.0)
-LEARNED = {"asinh_knees": KNEES, "learn_output_knee": True, "knee_loss": "balanced", "forward_onthefly": True}
+LEARNED = {"asinh_knees": KNEES, "learn_output_knee": True, "loss": "l2", "forward_onthefly": True}
 
 #: Settings of ``Model.train`` and their defaults.
 TRAIN_DEFAULTS = {recipe.train_keyword(name): getattr(TrainSettings, name) for name in SETTING_NAMES}
@@ -31,19 +31,15 @@ TRAIN_DEFAULTS = {recipe.train_keyword(name): getattr(TrainSettings, name) for n
 #: Recipes that together use every setting that a run can record.
 RECIPES = {
     "defaults": {},
-    "one knee": {"asinh_knee": 30.0, "icnr": True, "starless": True, "loss": "l3", "bootstrap": 0.5,
-                 "target_psf_fwhm_arcsec": 0.0, "noise_aug": 0.5, "seed": 3},
-    "one image per knee": {"asinh_knees": KNEES, "knee_loss": "balanced", "knee_tilt": -0.5},
-    "fixed output knee": {"asinh_knees": KNEES, "output_knee": 1.0, "knee_loss": "balanced",
-                          "loss_knees": (1.0, 10.0), "loss_knee_weights": (2.0, 1.0)},
-    "lupton": {**LEARNED, "lupton_loss": True, "brightness_consistency": True},
+    "one knee": {"asinh_knee": 30.0, "icnr": True, "loss": "l2", "target_psf_fwhm_arcsec": 0.0, "seed": 3},
+    "learned output knee": LEARNED,
     "live": {"forward_onthefly": True, "psf_subset": 8, "noise_texture_jitter": True, "galaxy_blur_prob": 0.5,
              "galaxy_blur_fwhm_max": 0.3, "galaxy_flux_scale_prob": 0.1, "smooth_light_prob": 0.2,
              "nisp_artefacts": "real", "blank_pixels": "q1", "bright_stars": "far,trails", "crops_per_field": 2,
              "hr_crop_size": 64, "psf_warp_prob": 0.5, "saturation_mask_prob": 0.1},
     "penalties": {**LEARNED, "output_knee": 1.0, "loss_floor": 1.0, "isotropy_penalty": 0.5, "isotropy_knee": 0.1,
-                  "isotropy_scales": ((64.0, 3.0, 21.0, 1.0),), "isotropy_per_batch": True,
-                  "isotropy_tolerance": 0.0, "real_equivariance": 0.3, "real_equivariance_tiles": "tiles.npy",
+                  "isotropy_scales": ((64.0, 3.0, 21.0, 1.0),), "isotropy_tolerance": 0.0,
+                  "real_equivariance": 0.3, "real_equivariance_tiles": "tiles.npy",
                   "real_equivariance_batch": 2, "real_equivariance_ramp": (0.1, 0.2),
                   "real_equivariance_mask": (0, 0), "xla": True, "bf16": True},
 }
@@ -84,7 +80,7 @@ def test_conversions_lose_nothing(changes):
     assert TrainingRecipe.from_dict(json.loads(json.dumps(chosen.to_dict()))) == chosen
 
     entry = json.loads(json.dumps(chosen.to_member_spec()))
-    assert TrainingRecipe.from_member_spec(entry, base=chosen.replace(loss="mse", bootstrap=None)) == chosen
+    assert TrainingRecipe.from_member_spec(entry, base=chosen.replace(loss="l2", smooth_light_prob=0.0)) == chosen
 
     origin = json.loads(json.dumps(chosen.to_origin()))
     read = TrainingRecipe.from_origin(origin)
@@ -92,18 +88,18 @@ def test_conversions_lose_nothing(changes):
     unused = {name for name in chosen.settings() if not chosen._used(name)}
     for name, value in chosen.settings().items():
         if name not in recipe.UNRECORDED and name not in unused:
-            assert read.settings()[name] == value, name
+            assert read.settings()[name] == (chosen.loss_name if name == "loss" else value), name
 
 
 def test_every_setting_is_recorded_or_listed_as_unrecorded():
-    lists = [*recipe._ORIGIN_ALWAYS, *recipe._ORIGIN_KNEES, *recipe._ORIGIN_IF_USED,
+    lists = [*recipe._ORIGIN_ALWAYS, *recipe._ORIGIN_EUCLID_POLISH, *recipe._ORIGIN_IF_USED,
              "output_knee", "learn_output_knee", *recipe.UNRECORDED]
-    assert sorted(lists) == sorted(TrainingRecipe.SETTINGS)
+    assert sorted(set(lists) - set(kinds.RETIRED)) == sorted(TrainingRecipe.SETTINGS)
 
 
 def test_a_continued_member_keeps_every_recorded_setting_but_these():
     """A new recorded setting has to be added to ``members._KEPT``, or here if a run may change it."""
-    the_run_decides = {"seed", "steps", "noise_aug", "bootstrap", "forward_onthefly", "batch_size", "psf_subset",
+    the_run_decides = {"seed", "steps", "forward_onthefly", "batch_size", "psf_subset",
                        "crops_per_field", "hr_crop_size", "psf_warp_prob", "psf_warp_alpha_max", "psf_warp_sigma",
                        "saturation_mask_prob"}
     recorded = set(TrainingRecipe.SETTINGS) - set(recipe.UNRECORDED)
@@ -121,7 +117,7 @@ def test_the_keywords_of_model_train_have_two_defaults_of_their_own():
 
 def test_the_crop_of_a_recipe_matters_only_for_the_live_forward_model():
     """Otherwise the data decides the crop, and ``run_setup.check_crop`` checks the penalties against it."""
-    changes = {"asinh_knees": KNEES, "learn_output_knee": True, "output_knee": 10.0, "isotropy_penalty": 0.5,
+    changes = {"asinh_knees": KNEES, "learn_output_knee": True, "loss": "l2", "isotropy_penalty": 0.5,
                "real_equivariance": 0.3, "real_equivariance_tiles": "tiles.npy", "real_equivariance_mask": (64, 0)}
     chosen = TrainingRecipe.small(2).replace(**changes)
     assert chosen.scene.hr_crop_size == 96
@@ -139,7 +135,8 @@ def test_origin_names_what_only_the_mode_knows():
 
 
 def test_an_old_origin_says_by_silence_what_was_off():
-    old = {"op": "add", "commit": "abc", "seed": 1, "asinh_knees": list(KNEES), "forward_onthefly": True,
+    old = {"op": "add", "commit": "abc", "seed": 1, "asinh_knees": list(KNEES), "knee_loss": "balanced",
+           "forward_onthefly": True,
            "learned_output_knee": {"init_e": 10.0, "min_e": 0.1, "max_e": 1e4}, "isotropy_penalty": 0.5,
            "real_equivariance": 0.1, "real_equivariance_tiles": "tiles.npy"}
     read = TrainingRecipe.from_origin(old)
@@ -150,12 +147,12 @@ def test_an_old_origin_says_by_silence_what_was_off():
 
 
 @pytest.mark.parametrize(("changes", "words"), [
-    ({"loss": "berhu"}, ("loss", "berhu", "l1")),
+    ({"loss": "l9"}, ("loss", "l9", "l1", "l2")),
     ({"steps": 0}, ("steps", "0", "1")),
     ({"steps": 10.5}, ("steps", "10.5")),
     ({"lr_peak": "fast"}, ("lr_peak", "fast", "number")),
     ({"lr_peak": float("nan")}, ("lr_peak", "nan")),
-    ({"noise_aug": True}, ("noise_aug", "True")),
+    ({"lr_peak": True}, ("lr_peak", "True")),
     ({"xla": 1}, ("xla", "true or false", "1")),
     ({"psf_warp_prob": 1.5}, ("psf_warp_prob", "1.5", "[0, 1]")),
     ({"saturation_mask_prob": 0.7}, ("saturation_mask_prob", "0.7", "0.5")),
@@ -164,19 +161,14 @@ def test_an_old_origin_says_by_silence_what_was_off():
     ({"blank_pixels": "dr9"}, ("blank_pixels", "dr9", "off")),
     ({"hr_crop_size": 65}, ("hr_crop_size", "65", "2")),
     ({"milestones": (150,), "evaluate_every": 100}, ("milestones", "150", "evaluate_every=100")),
-    ({"asinh_knee": 1.0, "asinh_knees": KNEES}, ("asinh_knee", "asinh_knees", "not both")),
+    ({**LEARNED, "asinh_knee": 1.0}, ("asinh_knee", "asinh_knees", "not both")),
     ({"output_knee": 1.0}, ("output_knee", "asinh_knees")),
+    ({"learn_output_knee": True}, ("learn_output_knee", "asinh_knees")),
     ({**LEARNED, "output_knee": 1e6}, ("learned output knee", "0.01", "1000000.0")),
-    ({"asinh_knees": KNEES, "knee_tilt": 1.0}, ("knee_tilt", "balanced")),
-    ({"asinh_knees": KNEES, "loss_floor": 1.0}, ("loss_floor", "learn_output_knee")),
-    ({**LEARNED, "loss_knees": (2.0, 3.0)}, ("loss_knees", "2.0", "10.0")),
-    ({**LEARNED, "loss_knee_weights": (1.0,)}, ("loss_knee_weights", "(3)", "got 1")),
-    ({**LEARNED, "lupton_loss": True, "loss_floor": 1.0}, ("lupton_loss", "excludes loss_floor")),
+    ({"loss_floor": 1.0}, ("loss_floor=1.0", "learn_output_knee")),
     ({"isotropy_knee": 0.1}, ("isotropy_knee=0.1", "positive isotropy_penalty")),
     ({"isotropy_tolerance": 0.0}, ("isotropy_tolerance=0.0", "positive isotropy_penalty")),
     ({"isotropy_penalty": 0.5}, ("isotropy_penalty=0.5", "learn_output_knee")),
-    ({**LEARNED, "forward_onthefly": False, "brightness_consistency": True},
-     ("brightness_consistency", "forward_onthefly")),
     ({**LEARNED, "isotropy_penalty": 0.5, "hr_crop_size": 64}, ("isotropy_scales", "128", "hr_crop_size=64")),
     ({**LEARNED, "isotropy_penalty": 0.5, "isotropy_scales": [[64, 1, 21]]}, ("isotropy_scales", "[64, 1, 21]")),
     ({**LEARNED, "real_equivariance": 0.5}, ("real_equivariance", "real_equivariance_tiles")),
@@ -232,7 +224,7 @@ def test_a_member_spec_holds_every_setting_of_the_recipe():
 
 def test_production_is_learned_live_and_complete():
     chosen = TrainingRecipe.production()
-    assert chosen.network.learn_output_knee
+    assert chosen.network.kind == kinds.EUCLID_POLISH
     assert chosen.observation.forward_onthefly
     assert chosen.penalties.real_equivariance == 0
     with_tiles = TrainingRecipe.production("tiles.npy")
@@ -248,6 +240,19 @@ def test_small_follows_the_number_of_steps():
         assert chosen.schedule.lr_warmup_steps < steps
     with pytest.raises(ValueError, match="steps"):
         TrainingRecipe.small(0)
+
+
+def test_each_model_has_a_recipe():
+    polish, euclid_polish = TrainingRecipe.polish(), TrainingRecipe.euclid_polish()
+    assert (polish.network.kind, polish.loss_name) == (kinds.POLISH, "l1")
+    assert (euclid_polish.network.kind, euclid_polish.loss_name) == (kinds.EUCLID_POLISH, "l2")
+    lab = TrainingRecipe.production()
+    same = ("loss", "penalties", "execution")
+    assert [getattr(euclid_polish, group) for group in same] == [getattr(lab, group) for group in same]
+    assert euclid_polish.network.asinh_knees == lab.network.asinh_knees
+    for steps in (1, 30, 5000):
+        for chosen in (TrainingRecipe.polish(steps), TrainingRecipe.euclid_polish(steps)):
+            assert chosen.schedule.evaluate_every <= chosen.schedule.steps == steps
 
 
 # -- origin.json and polish.json -- #
@@ -280,9 +285,7 @@ def test_a_value_json_cannot_hold_leaves_the_old_origin(tmp_path):
 @pytest.mark.parametrize(("changes", "output", "knee"), [
     ({}, "stretched", 100.0),
     ({"asinh_knee": 30.0}, "stretched", 30.0),
-    ({"asinh_knees": KNEES}, "heads", 10.0),
-    ({"asinh_knees": KNEES, "output_knee": 1.0}, "stretched", 1.0),
-    ({"asinh_knees": KNEES, "learn_output_knee": True}, "electrons", None),
+    ({"asinh_knees": KNEES, "learn_output_knee": True, "loss": "l2"}, "electrons", None),
 ])
 def test_the_model_spec_follows_the_network(tmp_path, changes, output, knee):
     write_model_spec(tmp_path, TrainingRecipe().replace(num_res_blocks=3, **changes))

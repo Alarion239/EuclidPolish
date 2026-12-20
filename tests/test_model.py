@@ -39,7 +39,7 @@ def _fake_load(ckpt_dir, scale, num_res_blocks, **kwargs):
     return object()
 
 
-def _fake_reconstruct(model, data):
+def _fake_reconstruct(model, data, **_knees):
     arr = np.asarray(data, dtype=np.float32)
     h, w = arr.shape[:2]
     vis = arr[..., 0] if arr.ndim == 3 else arr
@@ -85,7 +85,7 @@ def test_upsample_array_returns_ndarray():
 def test_upsample_array_2d_output():
     m = _bare_model()
 
-    def _rec_2d(model, data):
+    def _rec_2d(model, data, **_knees):
         arr = np.asarray(data, dtype=np.float32)
         h, w = arr.shape[:2]
         return arr[..., 0], np.zeros((h * 2, w * 2), dtype=np.float32)
