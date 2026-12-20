@@ -41,8 +41,6 @@ CONFIG_SETTINGS = frozenset(FASRC_STEP_PARAMS["ensemble_train"])
 LIVE_SETTINGS = frozenset(name for name in FLAG_SETTINGS
                           if GROUP_OF[name] in ("observation", "scene") and name != "forward_onthefly"
                           and FACTS[name].recorded is Recorded.ALWAYS and not FACTS[name].kept)
-#: Settings that are true or false and whose flag takes 1 or 0. The flag of the others takes no value.
-ONE_OR_ZERO = frozenset({"forward_onthefly", "plateau_lr_enabled", "plateau_lr_recovery"})
 
 _FORM_TYPES: dict[type, TaskParamType] = {bool: "bool", int: "int", float: "float"}
 
@@ -149,7 +147,7 @@ def setting_flags(params: Mapping[str, Any], names: Iterable[str]) -> list[str]:
         argv.append("--" + name.replace("_", "-"))
         if GROUP_OF[name] == "schedule" and setting_type(name) is float:
             argv.append(str(params[name]).strip())      # a rate stays as System > Config shows it
-        elif not is_switch or name in ONE_OR_ZERO:
+        elif not is_switch or FACTS[name].flag_takes_number:
             argv.append(write_setting(value))
     return argv
 

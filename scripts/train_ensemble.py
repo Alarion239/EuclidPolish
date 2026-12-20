@@ -44,6 +44,7 @@ if _PROJECT_ROOT not in sys.path:
 
 from euclid_polish.config import Config  # noqa: E402
 from euclid_polish.ensemble import MemberTrainSpec, TrainingDiverged, train_members  # noqa: E402
+from euclid_polish.ensemble_registry import default_ensemble_dir  # noqa: E402
 from euclid_polish.image.tfio import tfrecord_path  # noqa: E402
 from euclid_polish.observability import Reporter, ResourceSampler  # noqa: E402
 from euclid_polish.training.kinds import (  # noqa: E402
@@ -61,11 +62,8 @@ from euclid_polish.training.members import (  # noqa: E402
     build_specs,
     required_record_names,
 )
-from euclid_polish.training.setting_text import check_retired_text  # noqa: E402
+from euclid_polish.training.setting_text import check_retired_text, write_setting  # noqa: E402
 from euclid_polish.training.settings import (  # noqa: E402
-    DEFAULT_ISOTROPY_KNEE_E,
-    DEFAULT_ISOTROPY_SCALES,
-    DEFAULT_ISOTROPY_TOLERANCE,
     DEFAULT_OUTPUT_KNEE_E,
     FACTS,
     GROUP_OF,
@@ -76,21 +74,18 @@ from euclid_polish.training.settings import (  # noqa: E402
 from euclid_polish.training.staging import stage_records  # noqa: E402
 
 
-def _default_base_dir() -> str:
-    parent = os.path.dirname(Config.DEFAULT_CHECKPOINT_DIR.rstrip("/")) or "."
-    return os.path.join(parent, "ensemble")
-
-
 def _setting(parser: argparse.ArgumentParser, flag: str, **spelling: Any) -> None:
     """Add the flag of one training setting, with the type, the default and the choices of the recipe.
 
-    A setting that is true or false becomes a flag without a value, and a list stays text. ``spelling`` holds
-    the help text, and a default that the command line writes in another way.
+    A setting that is true or false becomes a flag without a value, or one that takes 1 or 0, and a list stays
+    text. ``spelling`` holds the help text, and a default that the command line writes in another way.
     """
     name = flag.removeprefix("--").replace("-", "_")
     kind = setting_type(name)
     options: dict[str, Any] = {"default": setting_default(name)}
-    if kind is bool:
+    if FACTS[name].flag_takes_number:
+        options = {"type": int, "default": int(setting_default(name))}
+    elif kind is bool:
         options = {"action": "store_true"}
     elif kind is tuple:
         options = {"default": None}
@@ -101,10 +96,10 @@ def _setting(parser: argparse.ArgumentParser, flag: str, **spelling: Any) -> Non
     parser.add_argument(flag, **{**options, **spelling})
 
 
-def _one_or_zero(parser: argparse.ArgumentParser, flag: str, *, help: str) -> None:
-    """Add the flag of a setting that is true or false, written as 1 or 0."""
-    default = setting_default(flag.removeprefix("--").replace("-", "_"))
-    parser.add_argument(flag, type=int, default=int(default), help=help)
+def _default(name: str) -> str:
+    """The default of a setting, or what its ``None`` stands for, as the text of its flag."""
+    default = setting_default(name)
+    return write_setting(FACTS[name].stands_for if default is None else default)
 
 
 def _loss(name: str) -> str:
@@ -181,52 +176,54 @@ def _add_job_flags(p: argparse.ArgumentParser) -> None:
 
 def _add_data_flags(p: argparse.ArgumentParser) -> None:
     """The loss, and what the member sees: its share of the scenes and their live observation."""
-    _setting(p, "--loss", default="l1", type=_loss, choices=LOSSES[POLISH],
+    _setting(p, "--loss", default=loss_for(POLISH, None), type=_loss, choices=LOSSES[POLISH],
              help="Reconstruction loss on the asinh residuals: l1=MAE, "
-                  "l2=RMSE. Default l1. A network with --asinh-knees needs "
+                  f"l2=RMSE. Default {loss_for(POLISH, None)}. A network with --asinh-knees needs "
                   "l2, which it takes for every band at every knee and "
                   "combines with equal weight.")
-    _one_or_zero(p, "--forward-onthefly",
-                 help="1/0 — train on the LIVE forward model instead of "
-                      "the baked dirty records: each visit of a clean "
-                      "field re-draws PSF (from the member's bagged "
-                      "pre-rotated pool) + noise + artifacts on the FULL "
-                      "field (out-of-crop stars contaminate crops exactly "
-                      "as in a real exposure), then cuts crops-per-field "
-                      "training crops. Needs clean_train records; dirty "
-                      "records are ignored for training (validation "
-                      "still uses them).")
+    _setting(p, "--forward-onthefly",
+             help="1/0 — train on the LIVE forward model instead of "
+                  "the baked dirty records: each visit of a clean "
+                  "field re-draws PSF (from the member's bagged "
+                  "pre-rotated pool) + noise + artifacts on the FULL "
+                  "field (out-of-crop stars contaminate crops exactly "
+                  "as in a real exposure), then cuts crops-per-field "
+                  "training crops. Needs clean_train records; dirty "
+                  "records are ignored for training (validation "
+                  "still uses them).")
     _setting(p, "--psf-subset", default=0,
              help="PSF bagging: each member draws its kernels from "
                   "this many source clusters of the pre-rotated pool "
                   "(subset keyed by the member's seed; different "
                   "members → different instrument-response bags). "
-                  "0 = default (64). Only with --forward-onthefly.")
+                  f"0 = default ({_default('psf_subset')}). Only with --forward-onthefly.")
     _setting(p, "--crops-per-field",
              help="On-the-fly mode: random crops cut per forward-"
                   "modelled field before the crop-level shuffle. "
-                  "Default: 8.")
+                  f"Default: {_default('crops_per_field')}.")
     _setting(p, "--hr-crop-size",
              help="On-the-fly mode: HR side of each aligned training "
-                  "example. Default: 256 (128 LR), the nearest "
+                  f"example. Default: {_default('hr_crop_size')} (128 LR), the nearest "
                   "scale-aligned half-side crop of a 510² field. Must "
                   "be divisible by the 2x scale.")
     _setting(p, "--psf-warp-prob",
              help="On-the-fly mode: probability that the shared "
-                  "observation PSF receives an elastic warp. Default 1; "
+                  "observation PSF receives an elastic warp. "
+                  f"Default {_default('psf_warp_prob')}; "
                   "0 disables.")
     _setting(p, "--psf-warp-alpha-max",
              help="On-the-fly mode: upper bound for observation-PSF "
                   "elastic-warp alpha, sampled uniformly from [0,max] "
-                  "per exposure. Default 20, matching polish-pub.")
+                  f"per exposure. Default {_default('psf_warp_alpha_max')}, matching polish-pub.")
     _setting(p, "--psf-warp-sigma",
              help="On-the-fly mode: Gaussian smoothing scale of the "
-                  "warp displacement field in HR pixels. Default 3, "
+                  "warp displacement field in HR pixels. "
+                  f"Default {_default('psf_warp_sigma')}, "
                   "matching polish-pub.")
     _setting(p, "--saturation-mask-prob",
              help="On-the-fly mode: probability that an above-well "
                   "source receives a dark rectangular core. Default "
-                  "0.2; maximum 0.5 so intact bright stars remain "
+                  f"{_default('saturation_mask_prob')}; maximum 0.5 so intact bright stars remain "
                   "common.")
     p.add_argument("--star-prior-json", default="",
                    help="JSON-encoded activated point-source prior for live "
@@ -311,7 +308,7 @@ def _add_scene_flags(p: argparse.ArgumentParser) -> None:
                   "exposure of the stack measured — persistence masks, "
                   "cosmic rays, bad pixels, bright star cores — at this "
                   "release's rates (euclid_polish.sky.observation."
-                  f"blank_pixels; default {Config.TRAIN_BLANK_PIXELS}; "
+                  f"blank_pixels; default {_default('blank_pixels')}; "
                   "dr1_light adds unmasked persistence light and the "
                   "J/H/Y detector shift to dr1; dr1_light2 refits that "
                   "light to DR1). "
@@ -330,7 +327,7 @@ def _add_scene_flags(p: argparse.ArgumentParser) -> None:
                   "Member-spec key: bright_stars.")
     _setting(p, "--galaxy-blur-fwhm-max",
              help="Largest galaxy pre-blur FWHM in arcsec (default "
-                  f"{Config.TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC:g}). Member-spec "
+                  f"{_default('galaxy_blur_fwhm_max')}). Member-spec "
                   "key: galaxy_blur_fwhm_max.")
 
 
@@ -345,19 +342,18 @@ def _add_penalty_flags(p: argparse.ArgumentParser) -> None:
     _setting(p, "--isotropy-knee",
              help="The asinh knee (e⁻) the isotropy penalty stretches "
                   "the error at (default "
-                  f"{DEFAULT_ISOTROPY_KNEE_E:g}: nearly logarithmic, faint "
+                  f"{_default('isotropy_knee')}: nearly logarithmic, faint "
                   "light counts as much as bright). Member-spec key: "
                   "isotropy_knee.")
     _setting(p, "--isotropy-scales",
              help="The isotropy penalty's scales, window:shortest:longest "
                   "period in px[:weight], comma-separated (default "
-                  + ",".join(f"{w:g}:{a:g}:{b:g}:{c:g}" for w, a, b, c in DEFAULT_ISOTROPY_SCALES)
-                  + "). Member-spec key: isotropy_scales, a list of "
+                  f"{_default('isotropy_scales')}). Member-spec key: isotropy_scales, a list of "
                   "[window, shortest, longest(, weight)].")
     _setting(p, "--isotropy-tolerance",
              help="How far above its ring's mean a direction's error "
                   "power may sit before the isotropy penalty charges it "
-                  f"(default {DEFAULT_ISOTROPY_TOLERANCE:g}). Member-spec "
+                  f"(default {_default('isotropy_tolerance')}). Member-spec "
                   "key: isotropy_tolerance.")
     _setting(p, "--real-equivariance",
              help="EuclidPOLISH live member: weight λ of the real-sky "
@@ -374,13 +370,13 @@ def _add_penalty_flags(p: argparse.ArgumentParser) -> None:
                   "Member-spec key: real_equivariance_batch.")
     _setting(p, "--real-equivariance-ramp",
              help="'start,full': fractions of the run over which the "
-                  "equivariance λ ramps in from 0 (default 0.2,0.4). "
+                  f"equivariance λ ramps in from 0 (default {_default('real_equivariance_ramp')}). "
                   "Member-spec key: real_equivariance_ramp ([start, full]).")
     _setting(p, "--real-equivariance-mask",
              help="'border,blank': LR px of the real crop's edge and around "
                   "exactly-zero input pixels that the equivariance penalty "
-                  "does not charge (default 4,4; 0,0 = unmasked). Member-spec "
-                  "key: real_equivariance_mask ([border, blank]).")
+                  f"does not charge (default {_default('real_equivariance_mask')}; 0,0 = unmasked). "
+                  "Member-spec key: real_equivariance_mask ([border, blank]).")
 
 
 def _add_output_flags(p: argparse.ArgumentParser) -> None:
@@ -388,7 +384,7 @@ def _add_output_flags(p: argparse.ArgumentParser) -> None:
     _setting(p, "--target-psf-fwhm-arcsec",
              help="Desired Gaussian PSF FWHM of PSF-free clean/HR "
                   "training and evaluation targets in arcseconds. "
-                  "Default 0.066; 0 disables target smoothing. This "
+                  f"Default {_default('target_psf_fwhm_arcsec')}; 0 disables target smoothing. This "
                   "does not change the dirty-image PSF.")
     _setting(p, "--icnr",
              help="ICNR-initialise the sub-pixel (pixel-shuffle) convs "
@@ -421,9 +417,9 @@ def _add_step_flags(p: argparse.ArgumentParser) -> None:
                         "psf_warp_alpha_max, psf_warp_sigma, "
                         "saturation_mask_prob, icnr.")
     _setting(p, "--batch-size",
-             help="Training examples per optimizer update. Default 4 "
-                  "for 256² HR crops (about the pixels of one 510² "
-                  "field while mixing parent exposures).")
+             help="Training examples per optimizer update. "
+                  f"Default {_default('batch_size')} for {_default('hr_crop_size')}² HR crops "
+                  "(about the pixels of one 510² field while mixing parent exposures).")
     _setting(p, "--evaluate-every")
     _setting(p, "--milestones",
              help="Comma-separated steps whose state each member keeps for good "
@@ -440,11 +436,11 @@ def _add_schedule_flags(p: argparse.ArgumentParser) -> None:
     _setting(p, "--lr-peak")
     _setting(p, "--lr-final")
     _setting(p, "--lr-warmup-steps")
-    _one_or_zero(p, "--plateau-lr-enabled",
-                 help="1/0 — reduce LR (+ rollback) when the val metric "
-                      "stalls. Applies to L1 members ONLY (its job is "
-                      "escaping L1's degenerate skip-only basin); forced off "
-                      "for L2, which has no such basin.")
+    _setting(p, "--plateau-lr-enabled",
+             help="1/0 — reduce LR (+ rollback) when the val metric "
+                  "stalls. Applies to L1 members ONLY (its job is "
+                  "escaping L1's degenerate skip-only basin); forced off "
+                  "for L2, which has no such basin.")
     _setting(p, "--plateau-lr-factor")
     _setting(p, "--plateau-lr-patience")
     _setting(p, "--plateau-lr-min-delta")
@@ -459,10 +455,10 @@ def _add_schedule_flags(p: argparse.ArgumentParser) -> None:
                   "restores the best-PSNR checkpoint before cooling "
                   "(degenerate-basin escape) instead of reducing the "
                   "LR in place.")
-    _one_or_zero(p, "--plateau-lr-recovery",
-                 help="1/0 — undo one plateau LR cut per NEW best PSNR "
-                      "(cuts are provisional; the LR climbs back toward "
-                      "the schedule value once training moves again).")
+    _setting(p, "--plateau-lr-recovery",
+             help="1/0 — undo one plateau LR cut per NEW best PSNR "
+                  "(cuts are provisional; the LR climbs back toward "
+                  "the schedule value once training moves again).")
 
 
 def _add_other_flags(p: argparse.ArgumentParser) -> None:
@@ -593,7 +589,7 @@ def main() -> int:
     usable, and nothing was trained.
     """
     args = parse_args()
-    base = args.base_dir or _default_base_dir()
+    base = args.base_dir or default_ensemble_dir()
     schedule = _schedule(args)
     specs = build_specs(args, base)
     if not specs:

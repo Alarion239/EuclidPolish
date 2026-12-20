@@ -18,8 +18,8 @@ from euclid_polish.training.kinds import check_retired, loss_for, without_retire
 from euclid_polish.training.recipe import MEMBER_SPEC_KEYS, TrainingRecipe
 from euclid_polish.training.settings import FACTS, NetworkSettings, check_setting, setting_type
 
-# Flags that take 1 or 0.
-_ONE_OR_ZERO = ("forward_onthefly", "icnr")
+# Settings that are true or false, but that a --member-spec entry may write as 1 or 0.
+_BOOLS_THAT_MAY_BE_NUMBERS = ("forward_onthefly", "icnr")
 _WHOLE_NUMBER_LISTS = ("real_equivariance_mask", "milestones")
 _ZERO_IS_UNSET = ("asinh_knee", "psf_subset", "crops_per_field", "real_equivariance_batch")
 # The value of a setting that is empty on the command line or null in the JSON: its default, but no blank
@@ -71,7 +71,7 @@ def read_setting(name: str, value: Any) -> Any:
     elif kind is str:
         value = value.strip() if isinstance(value, str) else value
     elif kind is bool:
-        value = bool(value) if name in _ONE_OR_ZERO and value in (0, 1) else value
+        value = bool(value) if name in _BOOLS_THAT_MAY_BE_NUMBERS and value in (0, 1) else value
     else:
         value = _number(name, value)
         if not isinstance(value, bool) and value == 0 and name in _ZERO_IS_UNSET:

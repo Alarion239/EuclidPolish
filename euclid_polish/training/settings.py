@@ -126,6 +126,8 @@ class Facts:
         decides. The network settings always come from the checkpoint.
     per_member : bool
         A ``--member-spec`` entry can set it. False: it holds for a whole run of the script.
+    flag_takes_number : bool
+        The flag of a setting that is true or false takes 1 or 0. False: it takes no value.
     """
 
     check: Check
@@ -139,6 +141,7 @@ class Facts:
     absent: Any = None
     kept: bool = True
     per_member: bool = True
+    flag_takes_number: bool = False
 
 
 def _setting(default: Any, check: Check, **facts: Any) -> Any:
@@ -384,7 +387,7 @@ class ObservationSettings(Settings):
         :func:`~euclid_polish.sky.observation.bright_star_recipe.parse_bright_star_recipe`.
     """
 
-    forward_onthefly: bool = _setting(False, flag, **_OF_THE_RUN)
+    forward_onthefly: bool = _setting(False, flag, flag_takes_number=True, **_OF_THE_RUN)
     psf_subset: int | None = _setting(None, Optional(Whole(1)), stands_for=DEFAULT_PSF_SUBSET, **_OF_THE_RUN)
     psf_warp_prob: float = _setting(Config.TRAIN_PSF_WARP_PROB, PROBABILITY, **_OF_THE_RUN)
     psf_warp_alpha_max: float = _setting(Config.TRAIN_PSF_WARP_ALPHA_MAX, NON_NEGATIVE, **_OF_THE_RUN)
@@ -498,7 +501,7 @@ class ScheduleSettings(Settings):
     lr_peak: float = _setting(Config.LR_PEAK, POSITIVE, **_RUN_WIDE)
     lr_final: float = _setting(Config.LR_FINAL, NON_NEGATIVE, **_RUN_WIDE)
     lr_warmup_steps: int = _setting(Config.LR_WARMUP_STEPS, Whole(0), **_RUN_WIDE)
-    plateau_lr_enabled: bool = _setting(Config.PLATEAU_LR_ENABLED, flag, **_RUN_WIDE)
+    plateau_lr_enabled: bool = _setting(Config.PLATEAU_LR_ENABLED, flag, flag_takes_number=True, **_RUN_WIDE)
     plateau_lr_factor: float = _setting(Config.PLATEAU_LR_FACTOR, Between(0, 1, above=True), **_RUN_WIDE)
     plateau_lr_patience: int = _setting(Config.PLATEAU_LR_PATIENCE, Whole(0), **_RUN_WIDE)
     plateau_lr_min_delta: float = _setting(Config.PLATEAU_LR_MIN_DELTA, NON_NEGATIVE, **_RUN_WIDE)
@@ -508,7 +511,8 @@ class ScheduleSettings(Settings):
     plateau_lr_metric: str = _choice(Config.PLATEAU_LR_METRIC, ("combined_loss", "psnr_stretched"),
                                      **_RUN_WIDE)
     plateau_rollback_min_gap: float = _setting(Config.PLATEAU_ROLLBACK_MIN_GAP, NON_NEGATIVE, **_RUN_WIDE)
-    plateau_lr_recovery: bool = _setting(Config.PLATEAU_LR_RECOVERY, flag, **_RUN_WIDE)
+    plateau_lr_recovery: bool = _setting(Config.PLATEAU_LR_RECOVERY, flag, flag_takes_number=True,
+                                         **_RUN_WIDE)
 
     def _check_together(self) -> None:
         bad = [step for step in self.milestones if step % self.evaluate_every]

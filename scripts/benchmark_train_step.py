@@ -92,6 +92,9 @@ from euclid_polish.training.forward_onthefly import OnTheFlyForward, member_psf_
 from euclid_polish.training.losses import LossFunction, reconstruction_loss
 from euclid_polish.training.lr_schedule import WarmupCosineDecay
 from euclid_polish.training.models.wdsr import wdsr
+from euclid_polish.training.recipe import TrainingRecipe
+from euclid_polish.training.setting_text import write_setting
+from euclid_polish.training.settings import SceneSettings
 from euclid_polish.training.spike_guard import SPIKE_LIMITS
 from euclid_polish.training.staging import stage_records
 from euclid_polish.training.steps import GRAD_CLIP_NORM
@@ -727,10 +730,10 @@ def _parse_args(argv=None) -> argparse.Namespace:
                    help=f"comma list of step variants: control or '+'-joined {', '.join(VARIANT_FLAGS)}")
     p.add_argument("--crops-per-field", default="8,16",
                    help="comma list; the first feeds the gpu row, every value an input and a live row")
-    p.add_argument("--hr-crop-size", type=int, default=256)
+    p.add_argument("--hr-crop-size", type=int, default=SceneSettings.hr_crop_size)
     p.add_argument("--feeds", default="spc1,spc25+prefetch,spc25+prefetch+fixed",
                    help="trainer mode: comma list of spcN[+prefetch][+fixed] feed variants")
-    p.add_argument("--knees", default="0.001,0.01,0.1,1,10,100,1000,10000",
+    p.add_argument("--knees", default=write_setting(TrainingRecipe.euclid_polish().network.asinh_knees),
                    help="trainer mode: the member's asinh knees")
     p.add_argument("--trainer-steps", type=int, default=3000, help="trainer mode: steps per run")
     p.add_argument("--isolate", type=int, default=0,
