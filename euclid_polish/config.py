@@ -461,8 +461,8 @@ class Config:
     # =====================================================================
 
     DEFAULT_PSF_SIZE = 255              # pixels
-    DEFAULT_PSF_FWHM = 3.0
-    DEFAULT_PSF_THRESHOLD = 50.0
+    DEFAULT_PSF_FWHM = 3.0              # without effect on the PSF
+    DEFAULT_PSF_THRESHOLD = 50.0        # without effect on the PSF
     DEFAULT_PSF_MAX_ITERS = 10
     DEFAULT_PSF_ACCURACY = 0.001
     DEFAULT_PSF_FITS_FILENAME = "euclid_psf.fits"

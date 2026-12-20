@@ -73,6 +73,8 @@ class PSFExtractionConfig:
                       output PSF is ``output_size × output_size``, with an
                       even value bumped down to the nearest odd
                       (``1024 → 1023``; see :func:`odd_output_size`).
+    ``fwhm``, ``threshold``  have no effect on the PSF: the stars come from the
+                      catalog, and nothing is detected here.
     """
     psf_size: int = Config.DEFAULT_PSF_SIZE
     fwhm: float = Config.DEFAULT_PSF_FWHM
