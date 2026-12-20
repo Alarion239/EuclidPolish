@@ -30,7 +30,6 @@ Still in the repository, but not used for production:
 - Training of a single network in `./ckpt/wdsr`: the training step of `scripts/run_pipeline.py`,
   `scripts/fasrc_train.sh` and `scripts/fasrc_train_only.sh`. Use `scripts/train_ensemble.py` or
   `euclid_polish.train`.
-- `training/forward_op.py` (`EuclidVISForwardOp`), used only by tests.
 - `apply_band_noise`, the old detector noise, and the COSMOS flags of `run_pipeline.py`.
 - The plateau guard and the non-negativity penalty (`Config.NONNEG_SR_WEIGHT = 0`), both off.
 
