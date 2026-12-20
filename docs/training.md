@@ -59,7 +59,8 @@ calibrated scenes.
 
 ## Recipes
 
-A `TrainingRecipe` holds every setting, checked and frozen.
+A `TrainingRecipe` holds every setting, checked and frozen. The keywords of `Model.train`, the flags of
+`scripts/train_ensemble.py` and its `--member-spec` entries pass the same checks.
 
 ```python
 recipe = ep.TrainingRecipe.small(steps=2000)           # learns something in minutes on a laptop

@@ -300,16 +300,16 @@ def test_bench_asinh_stretch_lr_cached():
     """Per-band asinh stretch on a 64² 4-channel batch — should be cache-fast."""
     import tensorflow as tf
 
-    from euclid_polish.training.augmentation import asinh_stretch_lr
+    from euclid_polish.training.augmentation import asinh_stretch
 
     rng = np.random.default_rng(0)
     x = tf.constant(rng.normal(size=(4, 64, 64, 4), scale=500.0).astype(np.float32))
 
     def call():
-        _ = asinh_stretch_lr(x)
+        _ = asinh_stretch(x)
 
-    best, _ = _bench("asinh_stretch_lr 4×64²×4ch", call, n_repeats=20)
-    # Baseline ~0.2 ms thanks to the lru_cached stretch-scale tensors.
+    best, _ = _bench("asinh_stretch 4×64²×4ch", call, n_repeats=20)
+    # Baseline ~0.2 ms.
     assert best < 10.0, f"asinh stretch too slow: {best:.1f} ms"
 
 

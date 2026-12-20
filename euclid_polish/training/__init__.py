@@ -2,7 +2,7 @@
 
 :func:`train` fits a network to a :class:`TrainingData` with the settings of a :class:`TrainingRecipe`.
 
-The names resolve lazily: the light modules here (loss names, recipes, staging) import without TensorFlow.
+The names resolve lazily: the light modules here (settings, recipes, staging) import without TensorFlow.
 """
 
 from __future__ import annotations

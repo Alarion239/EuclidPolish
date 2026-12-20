@@ -22,9 +22,8 @@ from astropy.io import fits
 
 import euclid_polish as ep
 from euclid_polish.cli import app
-from euclid_polish.training import members
-from euclid_polish.training import recipe as recipe_module
 from euclid_polish.training.recipe import TrainingRecipe
+from euclid_polish.training.settings import Facts
 from scripts import train_ensemble
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -169,11 +168,12 @@ def test_settings_table_matches_the_recipe() -> None:
     assert documented == actual
 
 
-def test_contributing_names_the_lists_of_a_training_setting() -> None:
+def test_contributing_names_the_facts_of_a_training_setting() -> None:
     (row,) = re.findall(r"^\| a training setting \|.*$", page("CONTRIBUTING.md"), re.M)
-    for module, name in ((recipe_module, "_ORIGIN_IF_USED"), (recipe_module, "UNRECORDED"),
-                         (recipe_module, "SWITCHES"), (members, "_KEPT")):
-        assert hasattr(module, name) and f"`{name}`" in row, name
+    assert "`Facts`" in row
+    for name in ("absent", "recorded", "kept", "per_member"):
+        assert name in Facts.__dataclass_fields__ and f"`{name}`" in row, name
+
 
 
 DOCUMENTED = [(path.name, words) for path in PAGES for words in commands(path.read_text(encoding="utf-8"))]

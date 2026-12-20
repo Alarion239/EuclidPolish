@@ -8,10 +8,8 @@ import tensorflow as tf
 
 from euclid_polish.config import Config
 from euclid_polish.training.augmentation import (
-    asinh_stretch_hr,
-    asinh_stretch_lr,
-    inverse_asinh_stretch_hr,
-    inverse_asinh_stretch_lr,
+    asinh_stretch,
+    inverse_asinh_stretch,
 )
 from euclid_polish.training.models.wdsr import wdsr
 
@@ -19,26 +17,16 @@ from euclid_polish.training.models.wdsr import wdsr
 # Per-band asinh stretch
 # ---------------------------------------------------------------------------
 
-def test_asinh_stretch_lr_inverse():
-    rng = np.random.default_rng(0)
-    raw = tf.constant(rng.normal(size=(2, 4, 4, 4), scale=500.0), dtype=tf.float32)
-    stretched = asinh_stretch_lr(raw)
-    recovered = inverse_asinh_stretch_lr(stretched)
-    np.testing.assert_allclose(recovered.numpy(), raw.numpy(), rtol=1e-4, atol=1e-2)
-
-
-def test_asinh_stretch_hr_inverse():
-    rng = np.random.default_rng(1)
-    raw = tf.constant(rng.normal(size=(2, 4, 4, 1), scale=500.0), dtype=tf.float32)
-    stretched = asinh_stretch_hr(raw)
-    recovered = inverse_asinh_stretch_hr(stretched)
-    np.testing.assert_allclose(recovered.numpy(), raw.numpy(), rtol=1e-4, atol=1e-2)
+@pytest.mark.parametrize("bands", [4, 1])
+def test_the_stretch_can_be_undone(bands):
+    raw = np.random.default_rng(0).normal(size=(2, 4, 4, bands), scale=500.0).astype(np.float32)
+    np.testing.assert_allclose(inverse_asinh_stretch(asinh_stretch(tf.constant(raw))), raw, rtol=1e-4, atol=1e-2)
 
 
 def test_per_band_stretch_uses_correct_scales():
     """Each LR channel should be divided by its band's specific scale."""
     x = tf.ones((1, 1, 1, 4), dtype=tf.float32)
-    y = asinh_stretch_lr(x)
+    y = asinh_stretch(x)
     expected = np.arcsinh(
         1.0 / np.array([Config.get_band(b).asinh_stretch_scale_e
                         for b in Config.LR_INPUT_BAND_NAMES], dtype=np.float32)

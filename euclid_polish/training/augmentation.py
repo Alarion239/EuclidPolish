@@ -22,55 +22,28 @@ from euclid_polish.training.target_blur import (
 # Per-band asinh stretch
 # ---------------------------------------------------------------------------
 
-_LR_STRETCH_SCALE_NP = np.array(
-    [Config.get_band(name).asinh_stretch_scale_e
-     for name in Config.LR_INPUT_BAND_NAMES],
-    dtype=np.float32,
-)
-
-_HR_STRETCH_SCALE_NP = np.array(
-    [Config.get_band(name).asinh_stretch_scale_e
-     for name in Config.HR_TARGET_BAND_NAMES],
-    dtype=np.float32,
-)
+# Electrons per band, in channel order.
+_BAND_KNEES_E = np.array([band.asinh_stretch_scale_e for band in Config.BANDS], dtype=np.float32)
 
 
-def _lr_stretch_scale() -> np.ndarray:
-    return _LR_STRETCH_SCALE_NP
-
-
-def _hr_stretch_scale() -> np.ndarray:
-    return _HR_STRETCH_SCALE_NP
-
-
-def _hr_scale_for(x: tf.Tensor, num_channels: int | None) -> np.ndarray:
-    n = num_channels if num_channels is not None else x.shape[-1]
-    k = _hr_stretch_scale()
-    return k[:int(n)] if n is not None else k
-
-
-def asinh_stretch_lr(x: tf.Tensor, knee: float | None = None) -> tf.Tensor:
-    """asinh(x / k) per LR channel; ``x`` has shape ``(..., C)`` where C ≤ 4.
-
-    ``knee`` (electrons) replaces the scales of the bands by one value for all. ``None`` keeps those of the
-    configuration, 100 e⁻ in every Euclid band.
-    """
+def _knee_of(x: tf.Tensor, knee: float | None) -> tf.Tensor:
+    """``knee``, or the knee of every band of ``x``, its last axis."""
     if knee is not None:
-        return tf.asinh(x / tf.cast(knee, x.dtype))
-    c = x.shape[-1]
-    k = _lr_stretch_scale()[:int(c)] if c is not None else _lr_stretch_scale()
-    return tf.asinh(x / k)
+        return tf.cast(knee, x.dtype)
+    return tf.constant(_BAND_KNEES_E[:channel_count(x)])
 
 
-def asinh_stretch_hr(x: tf.Tensor, num_channels: int | None = None,
-                     knee: float | None = None) -> tf.Tensor:
-    """asinh(x / k) per HR band; ``x`` has shape ``(..., C)``, C ≤ 4.
+def asinh_stretch(x: tf.Tensor, knee: float | None = None) -> tf.Tensor:
+    """Return ``asinh(x / knee)`` of electrons, shape ``(..., C)``.
 
-    ``knee`` is that of :func:`asinh_stretch_lr`.
+    Without ``knee``, every band has that of the configuration, 100 e- for Euclid.
     """
-    if knee is not None:
-        return tf.asinh(x / tf.cast(knee, x.dtype))
-    return tf.asinh(x / _hr_scale_for(x, num_channels))
+    return tf.asinh(x / _knee_of(x, knee))
+
+
+def inverse_asinh_stretch(y: tf.Tensor, knee: float | None = None) -> tf.Tensor:
+    """Undo :func:`asinh_stretch`."""
+    return tf.sinh(y) * _knee_of(y, knee)
 
 
 def blur_target_tf(
@@ -110,21 +83,6 @@ def blur_target_tf(
     return tf.ensure_shape(blurred[0], x.shape)
 
 
-def inverse_asinh_stretch_lr(y: tf.Tensor, knee: float | None = None) -> tf.Tensor:
-    """Inverse of :func:`asinh_stretch_lr` (``knee`` scalar override, else per-band)."""
-    if knee is not None:
-        return tf.sinh(y) * tf.cast(knee, y.dtype)
-    return tf.sinh(y) * _lr_stretch_scale()
-
-
-def inverse_asinh_stretch_hr(y: tf.Tensor, num_channels: int | None = None,
-                             knee: float | None = None) -> tf.Tensor:
-    """Inverse of :func:`asinh_stretch_hr` (``knee`` scalar override, else per-band)."""
-    if knee is not None:
-        return tf.sinh(y) * tf.cast(knee, y.dtype)
-    return tf.sinh(y) * _hr_scale_for(y, num_channels)
-
-
 def asinh_stretch_multi_knee(x: tf.Tensor, knees: Sequence[float]) -> tf.Tensor:
     """``asinh(x / q)`` at every knee ``q``, concatenated knee-major on the
     channel axis: ``(..., C)`` → ``(..., len(knees)·C)``, channel ``k·C + c``
@@ -156,7 +114,7 @@ def stretch_pair(lr: tf.Tensor, hr: tf.Tensor, *, knee: float | None = None,
     (``None``: the default of the bands)."""
     if knees:
         return asinh_stretch_multi_knee(lr, knees), asinh_stretch_multi_knee(hr, knees)
-    return asinh_stretch_lr(lr, knee=knee), asinh_stretch_hr(hr, knee=knee)
+    return asinh_stretch(lr, knee), asinh_stretch(hr, knee)
 
 
 # ---------------------------------------------------------------------------

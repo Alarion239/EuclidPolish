@@ -40,7 +40,7 @@ def read_training_log(log_path: str) -> list[dict]:
 
     Auto-detects:
       * the current CSV format (header row + N rows of numeric values), and
-      * the legacy ``training_log.jsonl`` format (one JSON object per line)
+      * the ``training_log.jsonl`` of old runs (one JSON object per line)
         so logs from runs prior to the CSV switch still plot.
     """
     if not os.path.exists(log_path):

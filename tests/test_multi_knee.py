@@ -14,8 +14,7 @@ from euclid_polish.config import Config
 from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.model import Model
 from euclid_polish.training.augmentation import (
-    asinh_stretch_hr,
-    asinh_stretch_lr,
+    asinh_stretch,
     asinh_stretch_multi_knee,
     stretch_pair,
 )
@@ -48,8 +47,8 @@ def test_stretch_pair_keeps_the_single_knee_path():
     lr = tf.constant(rng.uniform(0, 500, (3, 3, 4)).astype(np.float32))
     hr = tf.constant(rng.uniform(0, 500, (6, 6, 4)).astype(np.float32))
     a, b = stretch_pair(lr, hr, knee=10.0)
-    np.testing.assert_array_equal(a, asinh_stretch_lr(lr, knee=10.0))
-    np.testing.assert_array_equal(b, asinh_stretch_hr(hr, knee=10.0))
+    np.testing.assert_array_equal(a, asinh_stretch(lr, knee=10.0))
+    np.testing.assert_array_equal(b, asinh_stretch(hr, knee=10.0))
     a, b = stretch_pair(lr, hr, knees=(1.0, 100.0))
     assert a.shape[-1] == 8 and b.shape[-1] == 8
 

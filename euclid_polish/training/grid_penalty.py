@@ -1,7 +1,7 @@
 """A differentiable detector of pixel-grid-aligned artifacts (the "grid").
 
-Long-trained members put faint lines along the pixel rows and columns into
-low-signal light of real Euclid images (2026-10-18). The sky has no reason
+Networks put faint lines along the pixel rows and columns into low-signal
+light of real Euclid images. The sky has no reason
 to prefer the detector's axes, so the signature is power concentrated on the
 frequency axes. Per square window of the high-passed image (image minus its
 Gaussian blur, mirror-padded so tile edges add nothing), tapered by a
@@ -40,7 +40,7 @@ def _gaussian_kernel(sigma: float, truncate: float = 4.0) -> np.ndarray:
 def _white_noise_fluctuation(on: np.ndarray, off: np.ndarray, taper: np.ndarray) -> float:
     """``Var(excess) / sum_r pred_r**2 / n_on_r`` for white Gaussian noise.
 
-    The tapered window correlates neighbouring FFT bins: for unit white noise
+    The tapered window correlates neighboring FFT bins: for unit white noise
     ``Cov(|F_k|², |F_k'|²) = G(k - k') + G(k + k')`` with ``G = |FFT(taper²)|²``.
     The excess is ``sum_k a_k |F_k|²`` (a = +1 on the axes, minus the ring's
     on/off bin ratio off them), and ``a`` is symmetric under ``k -> -k``.
@@ -178,8 +178,7 @@ class AxisExcess:
 
 
 def default_detector() -> AxisExcess:
-    """The detector used in the 2026-10-18 measurements (64-px windows,
-    periods 3-24 px, 3-px high-pass)."""
+    """Return the detector of the model battery: 64 px windows, periods of 3 to 24 px, 3 px high-pass."""
     return AxisExcess(window=64, period_min=3.0, period_max=24.0, highpass_sigma=3.0)
 
 

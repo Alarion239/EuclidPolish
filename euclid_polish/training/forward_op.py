@@ -14,10 +14,6 @@ respect to its input. This module provides that as a Keras layer:
   * **No noise.** Noise is a non-differentiable sampling step; the operator is
     defined on the deterministic image formation only.
 
-:class:`EuclidVISForwardOp` served the ``/inference`` "forward(SR)" diagnostic
-panel, which was removed with the legacy console (0ad56d9); it currently has no
-caller outside ``tests/test_forward_op.py``.
-
 The numerical contract with the numpy path is tested in
 ``tests/test_forward_op.py``: applying this layer to a known HR input must match
 :meth:`ObservationSimulator._observe_optics` for VIS to within float32 round-off
@@ -61,7 +57,7 @@ def _next_pow2(n: tf.Tensor) -> tf.Tensor:
 def _load_vis_psf_kernel(
     psf_fits_path: str | None = None, *, crop_half_side: int | None = None,
 ) -> np.ndarray:
-    """Load + unit-normalise the VIS PSF as a 2-D float32 kernel.
+    """Load + unit-normalize the VIS PSF as a 2-D float32 kernel.
 
     ``crop_half_side`` optionally restricts the kernel to a
     ``(2 * crop_half_side + 1)``-side central crop. The convolution is
@@ -88,7 +84,7 @@ def _load_vis_psf_kernel(
     s = float(psf.sum())
     if s <= 0:
         raise ValueError(
-            f"VIS PSF at {psf_fits_path} sums to {s}; cannot normalise"
+            f"VIS PSF at {psf_fits_path} sums to {s}; cannot normalize"
         )
     return (psf / s).astype(np.float32)
 

@@ -1,16 +1,11 @@
 """Stage TFRecord files onto node-local scratch for fast, contention-free reads.
 
-FASRC's shared ``/n/netscratch`` is fast in aggregate but contended: under load
-the training input pipeline stalls on shared-filesystem reads, leaving the CPUs
-idle and the GPU starved (we measured GPU utilisation tracking step speed, not
-the allocated GPU). FASRC's own guidance is to use **node-local** ``/scratch``
-for I/O-intensive jobs, with the documented per-job pattern
-``TMPDIR=/scratch mktemp -d``. Copying the handful of training records there once
-at job start removes the per-epoch shared-FS reads entirely.
+The shared ``/n/netscratch`` of FASRC is fast in total but contended. Under load the training pipeline waits
+for its reads, and the GPU waits for the pipeline. FASRC recommends the node-local ``/scratch`` for such jobs.
+Copying the few training records there at the start of a job avoids the shared reads of every epoch.
 
-The copy is best-effort: if local scratch is missing or too small (records don't
-fit), :func:`stage_records` logs and returns the original directory so training
-still runs — just from netscratch.
+Without enough local space, :func:`stage_records` says so and returns the original folder, so training runs
+from the shared file system.
 """
 from __future__ import annotations
 

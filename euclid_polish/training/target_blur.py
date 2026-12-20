@@ -16,7 +16,7 @@ TARGET_GAUSSIAN_RADIUS_SIGMA = 7.0
 
 
 def validate_target_fwhm_arcsec(value: float) -> float:
-    """Validate and normalise a target Gaussian FWHM in arcseconds."""
+    """Return a checked target Gaussian FWHM in arcseconds."""
     fwhm = float(value)
     if (
         not math.isfinite(fwhm) or fwhm < 0.0

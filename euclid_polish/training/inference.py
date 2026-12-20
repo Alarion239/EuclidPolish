@@ -19,9 +19,9 @@ from tf_keras.models import Model
 from euclid_polish.config import Config
 from euclid_polish.image.wcs import scaled_wcs_header  # noqa: F401  # scripts of the user import it from here
 from euclid_polish.training.augmentation import (
-    asinh_stretch_lr,
+    asinh_stretch,
     asinh_stretch_multi_knee,
-    inverse_asinh_stretch_hr,
+    inverse_asinh_stretch,
 )
 from euclid_polish.training.kinds import check_retired, network_kind
 from euclid_polish.training.models.output_knee import (
@@ -357,8 +357,8 @@ def reconstruct(
         # The last layer, the learned output knee, returns electrons.
         return lr[..., 0], _run(model, asinh_stretch_multi_knee(tf.constant(lr), knees))
 
-    stretched = _run(model, asinh_stretch_lr(tf.constant(lr), knee=knee))
+    stretched = _run(model, asinh_stretch(tf.constant(lr), knee))
     # A guard against an untrained network: sinh(20) is about 2.4e8, above any real source, and finite.
     stretched = np.clip(stretched, -20.0, 20.0)
-    sr = inverse_asinh_stretch_hr(tf.constant(stretched), knee=knee).numpy().astype(np.float32)
+    sr = inverse_asinh_stretch(tf.constant(stretched), knee).numpy().astype(np.float32)
     return lr[..., 0], sr[..., 0] if sr.shape[-1] == 1 else sr

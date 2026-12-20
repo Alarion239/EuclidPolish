@@ -1,14 +1,11 @@
 """Smooth extended light for live training (``smooth_light_prob``).
 
-Generated scenes hold no smooth light on scales beyond a few arcsec, so a
-network trained on them learns that such light is not real and removes it:
-285 deletes ~35% of a uniform 3 sigma pedestal on real sky (~97% on white
-noise) and 62% of an exponential disk with r_e 8" at 3 sigma, which is what
-cuts dark holes into the disks of big galaxies on real sky (2026-12-07,
-``output/smooth_light``). This module draws a piece of a large, smooth
-Sersic galaxy for the clean field; the live forward model observes it like
-the rest of the scene and it stays in the truth.
+Generated scenes hold no smooth light on scales beyond a few arcsec. A network trained on them learns that
+such light is not real and removes it, which cuts dark holes into the disks of large galaxies on real sky.
+This module draws a piece of a large, smooth Sersic galaxy for the clean field. The live forward model
+observes it like the rest of the scene, and it stays in the target.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -16,14 +13,14 @@ import numpy as np
 from euclid_polish.config import Config
 from euclid_polish.sky.observation.noise import background_sigma_e
 
-#: The field centre lies within this many r_e (elliptical radius) of the
-#: galaxy centre, so the level drawn there is a plausible isophote.
+#: The field center lies within this many r_e (elliptical radius) of the
+#: galaxy center, so the level drawn there is a plausible isophote.
 MAX_CENTRE_RE = 2.5
 MAX_CENTRE_TRIES = 50
 
 
 def _radius(y, x, cy, cx, theta, q):
-    """Elliptical radius (HR px), softened by 1 px at the centre."""
+    """Elliptical radius (HR px), softened by 1 px at the center."""
     dy, dx = y - cy, x - cx
     u = dx * np.cos(theta) + dy * np.sin(theta)
     v = (-dx * np.sin(theta) + dy * np.cos(theta)) / q
@@ -37,7 +34,7 @@ def sersic_b(n: float) -> float:
 
 def field_colour(field: np.ndarray) -> np.ndarray | None:
     """e- ratios of each band to VIS over the scene's own light, or ``None``
-    when the scene has too little VIS light for a usable colour."""
+    when the scene has too little VIS light for a usable color."""
     tot = np.asarray(field, np.float64).sum(axis=(0, 1))
     if not np.all(np.isfinite(tot)) or tot[0] <= 0.0:
         return None
@@ -54,10 +51,10 @@ def smooth_light(shape: tuple[int, int], rng: np.random.Generator, *,
     """A ``(h, w, 4)`` e- map (HR grid) of one smooth Sersic galaxy.
 
     The draw: r_e ~ LogU(``TRAIN_SMOOTH_LIGHT_RE_ARCSEC``), n ~ U(``..._SERSIC_N``),
-    axis ratio ~ U(``..._AXIS_RATIO``), random position angle, the centre
+    axis ratio ~ U(``..._AXIS_RATIO``), random position angle, the center
     uniform within one r_e of the field on each axis (redrawn until the field
-    centre lies within ``MAX_CENTRE_RE`` r_e of it), and the VIS level at
-    the field centre ~ LogU(``..._LEVEL_SIGMA``) times the VIS LR pixel noise.
+    center lies within ``MAX_CENTRE_RE`` r_e of it), and the VIS level at
+    the field center ~ LogU(``..._LEVEL_SIGMA``) times the VIS LR pixel noise.
     The other bands take ``colour`` (e- ratios to VIS; default
     ``TRAIN_SMOOTH_LIGHT_COLOUR``) times 10^(-0.4 dm), dm ~ N(0, jitter) in
     common plus N(0, jitter / 2) per band.
@@ -69,7 +66,7 @@ def smooth_light(shape: tuple[int, int], rng: np.random.Generator, *,
     q = float(rng.uniform(*Config.TRAIN_SMOOTH_LIGHT_AXIS_RATIO))
     theta = float(rng.uniform(0.0, np.pi))
     cy = cx = 0.0
-    for _ in range(MAX_CENTRE_TRIES):   # the field centre within MAX_CENTRE_RE r_e
+    for _ in range(MAX_CENTRE_TRIES):   # the field center within MAX_CENTRE_RE r_e
         cy = (h - 1) / 2.0 + float(rng.uniform(-1.0, 1.0)) * (h / 2.0 + re)
         cx = (w - 1) / 2.0 + float(rng.uniform(-1.0, 1.0)) * (w / 2.0 + re)
         if _radius((h - 1) / 2.0, (w - 1) / 2.0, cy, cx, theta, q) <= MAX_CENTRE_RE * re:
@@ -86,8 +83,8 @@ def smooth_light(shape: tuple[int, int], rng: np.random.Generator, *,
 
     b = sersic_b(n)
     y, x = np.mgrid[:h, :w].astype(np.float64)
-    # Relative to the field centre; with that centre within MAX_CENTRE_RE r_e
-    # the core is at most ~1.6e4 times the field-centre level (n = 4).
+    # Relative to the field center; with that center within MAX_CENTRE_RE r_e
+    # the core is at most ~1.6e4 times the field-center level (n = 4).
     expo = -b * ((_radius(y, x, cy, cx, theta, q) / re) ** (1.0 / n)
                  - (_radius((h - 1) / 2.0, (w - 1) / 2.0, cy, cx, theta, q) / re) ** (1.0 / n))
     prof = np.exp(np.minimum(expo, 30.0))

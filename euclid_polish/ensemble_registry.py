@@ -1,46 +1,36 @@
-"""Source of truth for which trained networks are registered and which one is production.
+"""Which trained networks are registered, and which one is production.
 
-The registry file lives at ``<ensemble parent>/ensemble_registry.json`` — one
-level ABOVE the ensemble dir on purpose: the FASRC checkpoint mirror
-(:mod:`euclid_polish.web.fasrc_mirror`, manual) rsyncs the ensemble dir with
-``--delete-after``, which would delete any local-only file inside it.
-
-It holds three keys (an older file without ``universal`` reads it as ``[]``)
-and an optional production pointer::
+The registry file is ``<parent of the ensemble folder>/ensemble_registry.json``. It is not inside the ensemble
+folder, because the mirror of the checkpoints (:mod:`euclid_polish.web.fasrc_mirror`) runs rsync with
+``--delete-after`` there, which would delete it. It holds three lists and a pointer::
 
     {"active": [...], "archived": [tombstone, ...], "universal": [...],
      "production": {"name": "member_238", "set_at": "..."}}
 
-Bootstrap rule: any ``member_*`` directory with a checkpoint that the registry
-has never seen (not active, archived or universal) is auto-added to ``active``
-— so members trained on FASRC and pulled/mirrored down just work. Archived
-tombstones are permanent: a member dir reappearing on disk (e.g. mirrored back
-from FASRC after a local archive) is NOT re-activated.
+``active``
+    Any ``member_*`` folder with a checkpoint that the registry has never seen is added here, so networks that
+    were copied from the cluster need no registration.
+``archived``
+    Where a network went, and the class it left::
 
-``universal`` lists the single-image multi-knee models
-(:func:`is_universal_origin`). They live in the same ``member_NNN`` dirs and
-namespace as the active members, but :func:`active_member_dirs` and
-:func:`regime_labels` leave them out. A pull registers the name BEFORE its
-rsync, so the bootstrap never activates the arriving dir, and an entry is
-never dropped for a missing dir (mid-pull, or deleted by the mirror); a pull
-whose rsync fails removes the registration it added
-(:func:`remove_universal_entry`).
+        {"name": "member_02", "archived_at": "...", "zip": "models/…zip", "commit": "abc1234",
+         "class": "member"}
 
-A tombstone records where the member went and which class it left::
+    Its name is never used again: a folder that reappears, for example through the mirror, stays archived.
+    Entries without ``class`` are members.
+``universal``
+    The EuclidPOLISH networks (:func:`is_universal_origin`). They share folders and names with the active
+    ones, but :func:`active_member_dirs` and :func:`regime_labels` leave them out. A pull registers the name
+    before it copies, so the arriving folder is never taken for an active network, and removes it again if the
+    copy fails (:func:`remove_universal_entry`). An entry stays when its folder is missing.
+``production``
+    The universal model that the console and the evaluations call ``production``. Without it there is none.
+    It can be neither archived nor unregistered.
 
-    {"name": "member_02", "archived_at": "...", "zip": "models/…zip",
-     "commit": "abc1234", "class": "member"}
+One lock guards every change of the file, because the jobs of the console are threads. Reading can change it
+too, when it finds a new folder.
 
-(``"class": "universal"`` for a universal model; tombstones written before the
-key existed are members.) Every read-modify-write of the file holds one
-module-level lock: jobs are threads in the console process, and page reads
-bootstrap-write too.
-
-``production`` names the registered universal model that IS the production
-model — the ``production`` spec of the model list and the evaluators' model
-(:func:`production_name`, :func:`set_production`). Absent, no model is
-production. The production model cannot be archived or unregistered while it is
-production.
+This module imports without TensorFlow.
 """
 
 from __future__ import annotations
@@ -69,18 +59,18 @@ UNIVERSAL_CLASS = "universal"
 #: The registry key of the production pointer (see the module docstring).
 PRODUCTION_KEY = "production"
 
-#: Guards every read-modify-write of the registry file (see the module doc).
+#: Guards every change of the registry file.
 _LOCK = threading.Lock()
 
 
 def member_name(label: str) -> str:
-    """``"196·psnr"`` / ``"196"`` / ``"member_196"`` → ``"member_196"``.
+    """Return the folder name of a network: ``"member_196"`` for ``"196"``, ``"196·psnr"`` or itself.
 
-    The one normaliser for every spelling the UI, the registry, the cube
-    manifests (``NN·psnr``) and the model catalogue use; anything else (a
-    ``·loss`` track, a path) raises :class:`ValueError`. The number is
-    zero-padded to two digits like every member directory (``"2"`` →
-    ``"member_02"``)."""
+    Raises
+    ------
+    ValueError
+        For anything else.
+    """
     m = _MEMBER_SPELLING.fullmatch(str(label).strip())
     if m is None:
         raise ValueError(f"not a member name or label: {label!r}")
@@ -88,16 +78,12 @@ def member_name(label: str) -> str:
 
 
 def member_label(name: str) -> str:
-    """Any member spelling → its ensemble label ``"NN·psnr"``."""
+    """Return the label of a network, ``"196·psnr"``, from any spelling of :func:`member_name`."""
     return member_name(name).removeprefix("member_") + "·psnr"
 
 
 def member_is_starless(member_dir: str) -> bool:
-    """Whether a member trained in the STARLESS regime (erase stars), read from
-    its ``origin.json``. Members predating the star knob have no field → they
-    are STARFULL (the original reconstruct-stars behavior). Lives here (no
-    TensorFlow) so :func:`regime_labels` needs no import of
-    :mod:`euclid_polish.ensemble`, which re-exports it."""
+    """Return whether the ``origin.json`` of a network says that its target leaves the stars out."""
     try:
         with open(os.path.join(member_dir, "origin.json")) as f:
             return bool(json.load(f).get("starless", False))
@@ -106,16 +92,14 @@ def member_is_starless(member_dir: str) -> bool:
 
 
 def is_universal_origin(origin: Mapping[str, Any] | None) -> bool:
-    """Whether a member's recipe makes it a UNIVERSAL model: a multi-knee
-    member (non-empty ``asinh_knees``) that outputs ONE image — at a fixed
-    ``output_knee`` (members 195/196) or at a learned one
-    (``learned_output_knee``, a dict and no ``output_knee`` key; 206+).
-    Six-head multi-knee members (197/198: one image per knee) and single-knee
-    members are not.
+    """Return whether a record describes a universal model: several input knees and one output image.
 
-    Takes an ``origin.json`` dict; also accepts a FASRC job-ledger
-    ``member_spec`` entry, whose learned-knee spelling is
-    ``learn_output_knee: true`` (and an ``output_knee`` init value)."""
+    Parameters
+    ----------
+    origin : mapping or None
+        An ``origin.json``, or a ``member_spec`` entry of the job records, where ``learn_output_knee`` is the
+        learned output knee.
+    """
     if not isinstance(origin, Mapping):
         return False
     knees = origin.get("asinh_knees")
@@ -127,10 +111,7 @@ def is_universal_origin(origin: Mapping[str, Any] | None) -> bool:
 
 
 def default_ensemble_dir() -> str:
-    """THE model location: ``<ckpt parent>/ensemble`` (members in
-    ``member_NN/``). Lives here (not in :mod:`euclid_polish.ensemble`) so
-    cheap status paths can resolve it without importing TensorFlow;
-    ``euclid_polish.ensemble`` re-exports it."""
+    """Return the folder of the networks, ``<ckpt parent>/ensemble``."""
     return os.path.join(
         os.path.dirname(Config.DEFAULT_CHECKPOINT_DIR.rstrip("/")) or ".",
         "ensemble")
@@ -153,14 +134,10 @@ def checkpoint_name(folder: str) -> str | None:
 
 
 def member_fingerprint(mdir: str) -> str | None:
-    """Cheap identity of a member's PSNR-best checkpoint (no TF, no loading).
+    """Return a text that changes exactly when the weights of a network change, None without a checkpoint.
 
-    ``<ckpt-name>:<bytes>:<index-mtime>`` of the manifest's current checkpoint.
-    Any further training saves a new ``ckpt-N`` (new name); a re-pull of
-    identical files keeps name/size/mtime (rsync preserves times), so the
-    fingerprint changes iff the served weights change. ``None`` when the member
-    has no checkpoint yet. Used to cache per-member eval results — a member is
-    only re-scored when this changes.
+    ``<checkpoint>:<bytes>:<time of the index file>``. Further training saves a checkpoint with a new name,
+    and copying with rsync keeps the times. Results of a network are cached under it.
     """
     name = checkpoint_name(mdir)
     if name is None:
@@ -314,7 +291,7 @@ def universal_labels(base_dir: str) -> list[str]:
 
 def add_universal_entry(base_dir: str, name: str) -> str:
     """Register ``name`` (any :func:`member_name` spelling) as a universal
-    model and return its normalised name. Idempotent (no write when already
+    model and return its normalized name. Idempotent (no write when already
     registered). Call it BEFORE the pull's rsync so the arriving dir is never
     adopted into the active list. Raises :class:`ValueError` for a
     malformed name, an active member or a tombstoned name (archived
@@ -334,7 +311,7 @@ def add_universal_entry(base_dir: str, name: str) -> str:
 
 def remove_universal_entry(base_dir: str, name: str) -> str:
     """Unregister a universal model (any :func:`member_name` spelling) and
-    return its normalised name — the rollback of a pull whose rsync failed
+    return its normalized name — the rollback of a pull whose rsync failed
     after :func:`add_universal_entry`. Raises :class:`ValueError` for a
     malformed name or one that is not a registered universal model (an
     active member, a tombstone or an unknown name is never touched). The
