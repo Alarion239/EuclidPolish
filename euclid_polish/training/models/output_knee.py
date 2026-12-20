@@ -25,7 +25,7 @@ import tensorflow as tf
 from tf_keras.initializers import Constant
 from tf_keras.layers import Layer
 
-from euclid_polish.training.recipe import LEARNED_KNEE_BOUNDS_E
+from euclid_polish.training.settings import LEARNED_KNEE_BOUNDS_E
 
 #: Attribute name of the trainable weight: the checkpoint key
 #: (``model/layer_with_weights-N/output_knee_logit/…``) introspection looks for.

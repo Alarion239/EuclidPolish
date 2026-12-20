@@ -41,10 +41,10 @@ from collections.abc import Sequence
 import numpy as np
 import tensorflow as tf
 
-from euclid_polish.training.recipe import DEFAULT_ISOTROPY_KNEE_E as DEFAULT_KNEE_E
-from euclid_polish.training.recipe import DEFAULT_ISOTROPY_SCALES as DEFAULT_SCALES
-from euclid_polish.training.recipe import DEFAULT_ISOTROPY_TOLERANCE as DEFAULT_TOLERANCE
-from euclid_polish.training.recipe import LEGACY_ISOTROPY_SCALES as LEGACY_SCALES
+from euclid_polish.training.settings import DEFAULT_ISOTROPY_KNEE_E as DEFAULT_KNEE_E
+from euclid_polish.training.settings import DEFAULT_ISOTROPY_SCALES as DEFAULT_SCALES
+from euclid_polish.training.settings import DEFAULT_ISOTROPY_TOLERANCE as DEFAULT_TOLERANCE
+from euclid_polish.training.settings import LEGACY_ISOTROPY_SCALES as LEGACY_SCALES
 
 
 def canonical_scales(scales: Sequence[Sequence[float]]) -> tuple[tuple[float, float, float, float], ...]:
