@@ -6,6 +6,8 @@ import math
 import re
 from typing import Any
 
+from euclid_polish.io.tolerant import finite
+
 #: Memory is rounded up to a multiple of this (and never below it), GB.
 MEMORY_STEP_GB = 4
 #: Time is rounded up to a multiple of this (and never below it), seconds.
@@ -14,18 +16,9 @@ TIME_STEP_S = 15 * 60
 TIME_CAP_S = 3 * 86400
 
 
-_TRUE_WORDS = frozenset({"1", "true", "yes", "on"})
-
-
 def parse_float(value: Any) -> float | None:
-    """A finite float from a CSV cell / JSON value, else ``None``."""
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        out = float(str(value).strip())
-    except (TypeError, ValueError):
-        return None
-    return out if math.isfinite(out) else None
+    """A finite float from a CSV cell / JSON value, else ``None``. A flag is not a number."""
+    return None if isinstance(value, bool) else finite(value)
 
 
 def parse_int(value: Any) -> int | None:
@@ -34,12 +27,6 @@ def parse_int(value: Any) -> int | None:
     if out is None or out != int(out):
         return None
     return int(out)
-
-
-def is_true(value: Any) -> bool:
-    if isinstance(value, bool):
-        return value
-    return str(value if value is not None else "").strip().lower() in _TRUE_WORDS
 
 
 _MEMORY_RE = re.compile(r"^(\d+(?:\.\d+)?)\s*([KMGT]?)(?:I?B)?$", re.IGNORECASE)

@@ -316,14 +316,14 @@ def test_registry_writes_are_serialised_across_threads(tmp_path, monkeypatch):
     base = str(tmp_path / "ensemble")
     _mk_member(base, 0)
     er.load_registry(base)
-    real_read = er._read_json
+    real_read = er.read_json
 
     def slow_read(path):                      # widen the read → write window
         out = real_read(path)
         time.sleep(0.005)
         return out
 
-    monkeypatch.setattr(er, "_read_json", slow_read)
+    monkeypatch.setattr(er, "read_json", slow_read)
     names = [f"member_{300 + i}" for i in range(16)]
     errors = []
 

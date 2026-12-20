@@ -23,6 +23,7 @@ from typing import Any, cast
 import numpy as np
 
 from euclid_polish.config import Config
+from euclid_polish.io.checksums import file_sha256
 from euclid_polish.tng._image import (
     _load_tng_plane,
     _measure_halflight_radius_px,
@@ -231,14 +232,6 @@ def _manifest_fingerprint(payload: Mapping[str, Any]) -> str:
         return _fingerprint(covered)
     except (KeyError, TypeError, ValueError):
         return ""
-
-
-def _file_sha256(path: str | Path) -> str:
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _regular_file_identity(path: Path) -> dict[str, int | str] | None:
@@ -539,8 +532,8 @@ def write_parameter_summary(
         "atlas_inventory_fingerprint": manifest.get(
             "atlas_inventory_fingerprint"
         ),
-        "properties_sha256": _file_sha256(properties_path),
-        "csv_sha256": _file_sha256(target),
+        "properties_sha256": file_sha256(properties_path),
+        "csv_sha256": file_sha256(target),
         "row_count": len(rows),
         "galaxy_count": len(galaxy_ids),
         "orientations_per_galaxy": N_ORIENTATIONS,
@@ -576,7 +569,7 @@ def load_parameter_summary(path: str | Path) -> dict[str, Any]:
     if meta.get("summary_fingerprint") != _fingerprint(summary_identity):
         raise ValueError("atlas parameter summary metadata fingerprint changed")
     try:
-        csv_sha256 = _file_sha256(target)
+        csv_sha256 = file_sha256(target)
     except OSError as exc:
         raise ValueError(f"missing atlas parameter summary: {target}") from exc
     if meta.get("csv_sha256") != csv_sha256:

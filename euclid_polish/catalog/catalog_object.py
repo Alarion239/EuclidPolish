@@ -33,6 +33,7 @@ import pandas as pd
 
 from euclid_polish.catalog.validator import angular_separation_arcsec
 from euclid_polish.config import Config
+from euclid_polish.io.tolerant import finite
 from euclid_polish.provenance.defaults import default_store
 from euclid_polish.provenance.ids import ProvId
 from euclid_polish.provenance.records import Stamp
@@ -48,14 +49,8 @@ _write_lock = threading.Lock()
 
 
 def _finite_float(value) -> float | None:
-    """``float(value)`` if finite, else ``None`` (handles masked / NaN / missing)."""
-    if value is None or (hasattr(value, "mask") and bool(value.mask)):
-        return None
-    try:
-        f = float(value)
-    except (TypeError, ValueError):
-        return None
-    return f if np.isfinite(f) else None
+    """A cell of a catalog table as a float, None when it is masked or not a finite number."""
+    return None if np.ma.is_masked(value) else finite(value)
 
 
 @dataclass

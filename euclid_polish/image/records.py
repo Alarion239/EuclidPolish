@@ -23,7 +23,6 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
-import math
 import os
 import struct
 import threading
@@ -33,6 +32,7 @@ from typing import Any
 
 from euclid_polish.image.core import Image
 from euclid_polish.image.tfio import deserialize_image, tfrecord_path
+from euclid_polish.io.tolerant import finite, truthy
 
 #: Record splits, the held-out one first (evaluations prefer it).
 SUBSETS = ("test", "validate", "train")
@@ -289,33 +289,19 @@ _JSON_COLUMNS = ("tng_render_trace", "lens_tng_trace", "source_tng_trace")
 _TYPES = ("galaxy", "star", "lens")
 
 
-def _number(value: Any) -> float | None:
-    if value in (None, ""):
-        return None
-    try:
-        f = float(value)
-    except (TypeError, ValueError):
-        return None
-    return f if math.isfinite(f) else None
-
-
-def _truthy(value: Any) -> bool:
-    return str(value or "").strip().lower() in {"1", "1.0", "true", "yes", "on"}
-
-
 def _compact(row: Mapping[str, str], position: int) -> dict[str, Any]:
     kind = (row.get("type") or "").strip() or "other"
     out: dict[str, Any] = {"row": position, "type": kind}
     for key in _SOURCE_NUMBERS:
-        out[key] = _number(row.get(key))
+        out[key] = finite(row.get(key))
     for key in _SOURCE_TEXT:
         out[key] = (row.get(key) or "").strip() or None
-    out["off_field"] = _truthy(row.get("off_field"))
+    out["off_field"] = truthy(row.get("off_field"))
     # One VIS magnitude per source: a star's sampled magnitude, a galaxy's
     # achieved 2FWHM aperture magnitude (else its target), none for a lens.
-    out["mag_vis"] = (_number(row.get("mag_vis")) if kind == "star"
-                      else _number(row.get("achieved_vis_2fwhm_mag"))
-                      or _number(row.get("target_vis_mag")))
+    out["mag_vis"] = (finite(row.get("mag_vis")) if kind == "star"
+                      else finite(row.get("achieved_vis_2fwhm_mag"))
+                      or finite(row.get("target_vis_mag")))
     return out
 
 
@@ -398,7 +384,7 @@ def record_source_detail(records_dir: str, subset: str, field_index: int,
                     elif value in ("", None):
                         values[key] = None
                     else:
-                        number = _number(value)
+                        number = finite(value)
                         values[key] = number if number is not None else value
                 return {"subset": subset, "field_index": int(field_index), "row": int(row),
                         "source": _compact(raw, int(row)), "values": values}

@@ -13,11 +13,13 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from euclid_polish.config import Config
+from euclid_polish.io.checksums import file_sha256
+from euclid_polish.io.fits_values import image_hdu
 from euclid_polish.photometry import adu_per_s_to_electrons_factor
 
 from . import BANDS, SCHEMA_VERSION
-from .archive import Archive, RemoteFits, assert_aligned, digest, read_json, save_json
-from .fits_access import header_text, image_hdu, sky_to_pixel
+from .archive import Archive, RemoteFits, assert_aligned, read_json, save_json
+from .fits_access import header_text, sky_to_pixel
 
 VIS_DEFINITION = "https://euclid.esac.esa.int/dr/q1/dpdd/visdpd/dpcards/vis_calibratedquadframe.html"
 NIR_DEFINITION = "https://euclid.esac.esa.int/dr/q1/dpdd/nirdpd/dpcards/nir_calibratedframe.html"
@@ -216,7 +218,7 @@ def acquire_one_exposure(archive, patch, band, row, background, psf_row, size=12
         "archive_metadata": row,
         "input_exposure_ids": [row["access_url"]],
         "arrays": str(path.relative_to(archive.root)),
-        "arrays_sha256": digest(path),
+        "arrays_sha256": file_sha256(path),
         "conversion": conversion,
         "primary_header": primary.tostring(sep="\n"),
         "science_header": header.tostring(sep="\n"),
@@ -274,7 +276,7 @@ def acquire_exposures(root, pilot=False):
                 key = row["obs_publisher_did"]
                 if band_records.get(key, {}).get("status") == "acquired":
                     existing = band_records[key]
-                    if digest(root / existing["arrays"]) != existing["arrays_sha256"]:
+                    if file_sha256(root / existing["arrays"]) != existing["arrays_sha256"]:
                         raise ValueError("Native exposure cache checksum mismatch")
                     continue
                 background = [

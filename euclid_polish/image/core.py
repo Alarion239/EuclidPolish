@@ -30,6 +30,7 @@ from astropy.nddata import CCDData
 from astropy.wcs import WCS
 
 from euclid_polish.config import Config
+from euclid_polish.image.metrics import psnr
 from euclid_polish.image.units import electron_array, electron_factor
 from euclid_polish.image.wcs import FitsWCS, corner_offset_px
 from euclid_polish.provenance.fits import read_stamp_cards, write_stamp_cards
@@ -585,13 +586,8 @@ class Image(StampCarrier):
         Identical arrays give ``inf``. ``data_range`` defaults to the dynamic
         range of ``self`` (``max - min``, or 1.0 if flat).
         """
-        a = np.asarray(self.data, dtype=np.float64)
-        b = np.asarray(other.data, dtype=np.float64)
-        if a.shape != b.shape:
-            raise ValueError(f"shape mismatch: {a.shape} vs {b.shape}")
-        mse = float(np.mean((a - b) ** 2))
-        if mse == 0.0:
-            return float("inf")
+        if self.data.shape != other.data.shape:
+            raise ValueError(f"shape mismatch: {self.data.shape} vs {other.data.shape}")
         if data_range is None:
-            data_range = float(a.max() - a.min()) or 1.0
-        return float(20.0 * np.log10(data_range / np.sqrt(mse)))
+            data_range = float(np.float64(self.data.max()) - np.float64(self.data.min())) or 1.0
+        return psnr(self.data, other.data, data_range)

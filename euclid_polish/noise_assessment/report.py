@@ -6,8 +6,10 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from euclid_polish.io.checksums import file_sha256
+
 from . import sections
-from .archive import digest, read_json, save_json, utc_now
+from .archive import read_json, save_json, utc_now
 from .conclusions import LIMITATIONS, recommendations
 from .diagnostics import (
     exposure_summary,
@@ -36,8 +38,8 @@ def _complete_summary(root: Path, manifest: dict[str, Any]) -> dict[str, Any]:
         "recorded; scientific agreement not required"
     )
     summary["report_generated_at"] = utc_now()
-    summary["report_manifest_sha256"] = digest(root / "manifest.json")
-    summary["implementation_sha256"] = {p.name: digest(p) for p in Path(__file__).parent.glob("*.py")}
+    summary["report_manifest_sha256"] = file_sha256(root / "manifest.json")
+    summary["implementation_sha256"] = {p.name: file_sha256(p) for p in Path(__file__).parent.glob("*.py")}
     summary["limitations"] = list(LIMITATIONS)
     summary["recommendations"] = recommendations(mer)
     return summary
@@ -89,9 +91,9 @@ def build_report(root: str | Path) -> Path:
         {
             "schema_version": 1,
             "generated_at": utc_now(),
-            "report_sha256": digest(path),
-            "summary_sha256": digest(root / "summary.json"),
-            "figures": {p.name: digest(p) for p in (root / "figures").glob("*.png")},
+            "report_sha256": file_sha256(path),
+            "summary_sha256": file_sha256(root / "summary.json"),
+            "figures": {p.name: file_sha256(p) for p in (root / "figures").glob("*.png")},
             "measurement_status_counts": dict(
                 Counter(r["status"] for r in summary.get("exposure_measurements", []))
             ),

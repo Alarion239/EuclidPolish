@@ -5,11 +5,11 @@ import numpy as np
 import pytest
 from astropy.io import fits
 
+from euclid_polish.io.checksums import file_sha256
 from euclid_polish.noise_assessment import BANDS
 from euclid_polish.noise_assessment.archive import (
     Archive,
     acquire_mer,
-    digest,
     freeze_example_references,
     read_json,
     save_json,
@@ -41,7 +41,7 @@ def test_cache_reuses_bytes_and_detects_corruption(tmp_path, monkeypatch):
 
     monkeypatch.setattr(archive, "get", get)
     path, record = archive.cached("https://irsa.ipac.caltech.edu/test")
-    assert record["sha256"] == digest(path)
+    assert record["sha256"] == file_sha256(path)
     assert "unavailable" in record["upstream_checksum"]
     assert archive.cached("https://irsa.ipac.caltech.edu/test")[0] == path
     assert len(requests) == 1
@@ -79,7 +79,7 @@ def test_frozen_examples_survive_removal_of_original_workspace_paths(tmp_path):
                 "example_array": str(old_array),
                 "legacy_example": {
                     "source_file": str(original),
-                    "source_sha256": digest(original),
+                    "source_sha256": file_sha256(original),
                     "patch_grid_column_zero_based": 0,
                     "patch_grid_row_zero_based": 0,
                 },
@@ -90,7 +90,7 @@ def test_frozen_examples_survive_removal_of_original_workspace_paths(tmp_path):
     patch = manifest["patches"][0]
     original.unlink()
     old_array.unlink()
-    assert digest(root / patch["example_array"]) == patch["example_array_sha256"]
+    assert file_sha256(root / patch["example_array"]) == patch["example_array_sha256"]
     cropped, _ = crop_to_patch(patch, [pixels], hdu.header)
     np.testing.assert_array_equal(cropped[0], pixels)
 

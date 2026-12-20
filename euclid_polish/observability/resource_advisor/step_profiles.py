@@ -8,7 +8,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from euclid_polish.observability.resource_advisor.slurm_text import is_true, parse_float, parse_int
+from euclid_polish.io.tolerant import truthy
+from euclid_polish.observability.resource_advisor.slurm_text import parse_float, parse_int
 
 Key = tuple[Any, ...]
 
@@ -77,7 +78,7 @@ def _synthetic_plan(params: Mapping[str, Any]) -> tuple[str, list[str]]:
     submission may carry them only in ``extra_flags`` (``--force``,
     ``--regenerate-splits[=]a,b``), which ``run_pipeline.py`` honours too.
     """
-    force = is_true(params.get("force"))
+    force = truthy(params.get("force"))
     splits = _split_list(params.get("regenerate_splits"))
     if not force and not splits:
         try:
@@ -114,7 +115,7 @@ def _synthetic_key(params: Mapping[str, Any]) -> tuple[Key, str]:
     mode, splits = _synthetic_plan(params)
     what = mode if mode != "splits" else ",".join(sorted(splits))
     image_size = parse_int(params.get("image_size"))
-    onthefly = is_true(params.get("onthefly_train"))
+    onthefly = truthy(params.get("onthefly_train"))
     label = {"all": "all splits", "resume": "cache-first resume"}.get(mode, "+".join(splits))
     parts = [label]
     if image_size is not None:

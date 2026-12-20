@@ -17,6 +17,8 @@ import math
 import os
 from typing import Any
 
+from euclid_polish.io.tolerant import finite
+
 SOURCE_COLS = ["field_index", "type", "render", "x_pix", "y_pix",
                "off_field",
                "flux_vis_e", "flux_y_e", "flux_j_e", "flux_h_e",
@@ -105,13 +107,8 @@ def _flux_band(src: dict[str, Any], index: int):
 
 def _num(v: Any):
     """A finite float for the CSV, or '' for None/NaN/unparseable."""
-    if v is None:
-        return ""
-    try:
-        f = float(v)
-    except (TypeError, ValueError):
-        return ""
-    return "" if not math.isfinite(f) else f
+    number = finite(v)
+    return "" if number is None else number
 
 
 def _json_record(value: Any) -> str:

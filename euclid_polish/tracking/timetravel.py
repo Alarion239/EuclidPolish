@@ -42,8 +42,9 @@ import time
 from typing import Any
 
 from euclid_polish.config import Config
+from euclid_polish.io.tolerant import read_json
 
-from ._utils import _now_iso, _read_json, _write_json
+from ._utils import _now_iso, _write_json
 
 _PROJECT_ROOT = os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -110,7 +111,7 @@ def sandbox_dir(short: str) -> str:
 
 
 def read_sandbox(short: str) -> dict[str, Any] | None:
-    return _read_json(os.path.join(sandbox_dir(short), "sandbox.json"))
+    return read_json(os.path.join(sandbox_dir(short), "sandbox.json"))
 
 
 def _pid_alive(pid: int | None) -> bool:
@@ -205,7 +206,7 @@ def prepare_local_sandbox(
     short = resolve_short(commit, repo_root)
     root = sandbox_dir(short)
     meta_path = os.path.join(root, "sandbox.json")
-    existing = _read_json(meta_path)
+    existing = read_json(meta_path)
     if existing and os.path.isdir(os.path.join(root, "worktree")):
         existing["reused"] = True
         return existing
@@ -305,7 +306,7 @@ def list_sandboxes() -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     if os.path.isdir(root):
         for name in os.listdir(root):
-            meta = _read_json(os.path.join(root, name, "sandbox.json"))
+            meta = read_json(os.path.join(root, name, "sandbox.json"))
             if meta:
                 meta["running"] = _pid_alive(meta.get("pid"))
                 meta["source"], meta["source_label"] = _source_payload(meta.get("source"))

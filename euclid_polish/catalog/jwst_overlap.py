@@ -28,6 +28,7 @@ from astroquery.mast import Observations
 
 from euclid_polish.config import Config
 from euclid_polish.io import atomic
+from euclid_polish.io.tolerant import finite
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,14 +79,7 @@ def _text(value: Any) -> str:
 
 
 def _float(value: Any) -> float | None:
-    text = _text(value)
-    if not text:
-        return None
-    try:
-        number = float(text)
-    except ValueError:
-        return None
-    return number if math.isfinite(number) else None
+    return finite(_text(value))
 
 
 def _row_value(row: Mapping[str, Any], *names: str) -> Any:

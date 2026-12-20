@@ -13,14 +13,6 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 
-def image_hdu(hdus: fits.HDUList, name: str) -> fits.PrimaryHDU | fits.ImageHDU | fits.CompImageHDU:
-    """The image extension ``name``."""
-    hdu: Any = hdus[name]
-    if not isinstance(hdu, (fits.PrimaryHDU, fits.ImageHDU, fits.CompImageHDU)):
-        raise ValueError(f"FITS extension {name} is not an image")
-    return hdu
-
-
 def first_plane(hdus: fits.HDUList) -> Any:
     """The first HDU with a two-dimensional image, or ``None``."""
     images: list[Any] = list(hdus)

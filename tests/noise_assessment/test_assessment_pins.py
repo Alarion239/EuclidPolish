@@ -20,8 +20,9 @@ import pytest
 from astropy.io import fits
 from astropy.wcs import WCS
 
+from euclid_polish.io.checksums import file_sha256
 from euclid_polish.noise_assessment import BANDS
-from euclid_polish.noise_assessment.archive import digest, read_json, save_json
+from euclid_polish.noise_assessment.archive import read_json, save_json
 from euclid_polish.noise_assessment.differences import measure_exposures, pair_fingerprints
 from euclid_polish.noise_assessment.measurement import measure_mer, mer_conversion
 from euclid_polish.noise_assessment.report import build_report
@@ -73,7 +74,7 @@ def write_mer_products(root: Path, patch_id: str, seed: int) -> dict[str, Any]:
             path.parent.mkdir(exist_ok=True)
             stored = values if role == "flags" else values.astype(np.float32)
             fits.PrimaryHDU(stored, header).writeto(path)
-            products[band][role] = {"local_path": str(path.relative_to(root)), "sha256": digest(path)}
+            products[band][role] = {"local_path": str(path.relative_to(root)), "sha256": file_sha256(path)}
     return products
 
 
@@ -98,7 +99,7 @@ def write_exposure(root: Path, name: str, band: str, seed: int) -> dict[str, Any
     )
     return {
         "status": "acquired", "input_exposure_ids": [name], "arrays": str(path.relative_to(root)),
-        "arrays_sha256": digest(path), "psf": {"oversampling": 1.0, "spatial_model_limit": "synthetic"},
+        "arrays_sha256": file_sha256(path), "psf": {"oversampling": 1.0, "spatial_model_limit": "synthetic"},
         "conversion": {"exptime_s": 100.0 + seed, "science_factor": 1.0 + 0.1 * seed},
     }
 
@@ -139,7 +140,7 @@ def write_saved_example(root: Path, patch: dict[str, Any]) -> None:
     np.savez_compressed(path, original_e=electrons[3:67, 3:67])
     patch.update({
         "reference_wcs_header": reference.tostring(sep="\n"), "example_array": str(path.relative_to(root)),
-        "example_array_sha256": digest(path), "legacy_example": {"saved_sigma_e_per_pixel": 2.5},
+        "example_array_sha256": file_sha256(path), "legacy_example": {"saved_sigma_e_per_pixel": 2.5},
     })
 
 

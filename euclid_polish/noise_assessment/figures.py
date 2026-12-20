@@ -10,21 +10,23 @@ import matplotlib
 import numpy as np
 from matplotlib.figure import Figure
 
+from euclid_polish.io.checksums import file_sha256
+
 from . import BANDS
-from .archive import digest, read_json, save_json
+from .archive import read_json, save_json
 from .text import number
 
 
 def cached_figure(root, stem, records, render):
     """Resume report rendering only when input arrays and renderer are unchanged."""
     for row in records:
-        if "arrays" in row and digest(root / row["arrays"]) != row["arrays_sha256"]:
+        if "arrays" in row and file_sha256(root / row["arrays"]) != row["arrays_sha256"]:
             raise ValueError("Measurement arrays changed since measurement")
     fingerprint = hashlib.sha256(
         json.dumps(
             {
                 "records": records,
-                "renderer_sha256": digest(Path(__file__)),
+                "renderer_sha256": file_sha256(Path(__file__)),
                 "matplotlib": matplotlib.__version__,
                 "numpy": np.__version__,
             },
@@ -35,10 +37,10 @@ def cached_figure(root, stem, records, render):
     record_path = path.with_suffix(".json")
     if path.exists() and record_path.exists():
         record = read_json(record_path)
-        if record["fingerprint"] == fingerprint and record["png_sha256"] == digest(path):
+        if record["fingerprint"] == fingerprint and record["png_sha256"] == file_sha256(path):
             return path
     path = render()
-    save_json(record_path, {"fingerprint": fingerprint, "png_sha256": digest(path)})
+    save_json(record_path, {"fingerprint": fingerprint, "png_sha256": file_sha256(path)})
     return path
 
 
@@ -79,7 +81,7 @@ def mer_figure(root, patch_id, rows):
             axes[index, 0].text(0.1, 0.5, f"{band}: unavailable", transform=axes[index, 0].transAxes)
             continue
         path = root / row["arrays"]
-        if digest(path) != row["arrays_sha256"]:
+        if file_sha256(path) != row["arrays_sha256"]:
             raise ValueError("MER measurement arrays changed since measurement")
         with np.load(path) as a:
             panel(axes[index, 0], a["science"], f"{band}: science")
@@ -115,7 +117,7 @@ def difference_figure(root, row):
     figure = Figure(figsize=(12, 7), layout="constrained")
     axes = figure.subplots(2, 3)
     path = root / row["arrays"]
-    if digest(path) != row["arrays_sha256"]:
+    if file_sha256(path) != row["arrays_sha256"]:
         raise ValueError("Difference arrays changed since measurement")
     with np.load(path) as a:
         panel(axes[0, 0], a["matched_a"], "Background-subtracted, matched A")

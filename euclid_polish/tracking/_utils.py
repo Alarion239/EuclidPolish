@@ -1,9 +1,4 @@
-"""Shared low-level helpers for the tracking package.
-
-Extracted here so :mod:`~euclid_polish.tracking.store` and
-:mod:`~euclid_polish.tracking.timetravel` can import them without
-duplicating definitions.
-"""
+"""Time stamps and JSON files of the tracking package."""
 
 from __future__ import annotations
 
@@ -27,11 +22,3 @@ def _write_json(path: str, obj: Any) -> None:
         json.dump(obj, fp, indent=2, sort_keys=True)
         fp.write("\n")
     os.replace(tmp, path)
-
-
-def _read_json(path: str) -> dict[str, Any] | None:
-    try:
-        with open(path) as fp:
-            return json.load(fp)
-    except (OSError, json.JSONDecodeError):
-        return None

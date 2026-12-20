@@ -12,11 +12,13 @@ from astropy.wcs import WCS
 from scipy.ndimage import binary_dilation, gaussian_filter
 
 from euclid_polish.config import Config
+from euclid_polish.io.checksums import file_sha256
+from euclid_polish.io.fits_values import image_hdu
 from euclid_polish.photometry import adu_per_s_to_electrons_factor
 
 from . import BANDS, SCHEMA_VERSION
-from .archive import DPDD, assert_aligned, digest, image_product, read_json, save_json, utc_now
-from .fits_access import image_hdu, sky_to_pixel
+from .archive import DPDD, assert_aligned, image_product, read_json, save_json, utc_now
+from .fits_access import sky_to_pixel
 from .numerics import clustered_interval
 
 
@@ -82,7 +84,7 @@ def _shared_origin(reference, pixel, header):
     return round(x), round(y)
 
 
-def robust_sigma(values: np.ndarray) -> float:
+def robust_sigma_or_std(values: np.ndarray) -> float:
     """1.4826 × MAD of the finite values, falling back to their std."""
     finite = np.asarray(values, dtype=np.float64)
     finite = finite[np.isfinite(finite)]
@@ -115,7 +117,7 @@ def source_masked_residual(image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     smooth_sigma = max(3.0, min(12.0, min(data.shape) / 24.0))
     detection_background = gaussian_filter(work, smooth_sigma, mode="reflect")
     detection_residual = work - detection_background
-    first_sigma = robust_sigma(detection_residual[finite])
+    first_sigma = robust_sigma_or_std(detection_residual[finite])
     if not np.isfinite(first_sigma) or first_sigma <= 0.0:
         raise ValueError("patch has degenerate background variance")
     # A lower positive threshold catches source wings; the symmetric high
@@ -146,7 +148,7 @@ def source_masked_residual(image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         )
         fit_residual = values - design @ coefficients
         centre = float(np.median(fit_residual[fit_usable]))
-        sigma = robust_sigma(fit_residual[fit_usable])
+        sigma = robust_sigma_or_std(fit_residual[fit_usable])
         if not np.isfinite(sigma) or sigma <= 0.0:
             break
         clipped = usable[finite] & (np.abs(fit_residual - centre) <= 5.0 * sigma)
@@ -166,7 +168,7 @@ def source_masked_residual(image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 def legacy_measurement(science):
     """Source-masked robust background RMS, the method of the retired VIS calibration."""
     residual, mask = source_masked_residual(science)
-    return float(robust_sigma(residual[~mask])), residual, mask
+    return float(robust_sigma_or_std(residual[~mask])), residual, mask
 
 
 @dataclass(frozen=True)
@@ -245,7 +247,7 @@ def _check_saved_example(
     """Compare the pixels and the scatter with the example that the repository saved earlier."""
     saved = patch["legacy_example"]["saved_sigma_e_per_pixel"]
     path = root / patch["example_array"]
-    if patch.get("example_array_sha256") and digest(path) != patch["example_array_sha256"]:
+    if patch.get("example_array_sha256") and file_sha256(path) != patch["example_array_sha256"]:
         raise ValueError("Saved example reference checksum mismatch")
     with np.load(path) as old:
         identical = np.allclose(science_e, old["original_e"], rtol=1e-8, atol=1e-8, equal_nan=True)
@@ -303,7 +305,7 @@ def _measure_patch(root: Path, patch: dict[str, Any], band: str) -> dict[str, An
             wcs_header=np.array(pixels.header.tostring(sep="\n")),
         )
         result["arrays"] = str(path.relative_to(root))
-        result["arrays_sha256"] = digest(path)
+        result["arrays_sha256"] = file_sha256(path)
     except (ValueError, KeyError, OSError) as exc:
         result["status"] = "unavailable: " + str(exc)
     return result
@@ -344,8 +346,8 @@ def measure_mer(root: str | Path) -> dict[str, Any]:
     payload = {
         "schema_version": SCHEMA_VERSION,
         "measured_at": utc_now(),
-        "manifest_sha256": digest(root / "manifest.json"),
-        "code_sha256": digest(__file__),
+        "manifest_sha256": file_sha256(root / "manifest.json"),
+        "code_sha256": file_sha256(__file__),
         "diagnostic_amplitude_target": 0.05,
         "mer_measurements": results,
         "four_band_summary": _four_band_summary(results),

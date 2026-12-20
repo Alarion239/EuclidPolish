@@ -20,6 +20,7 @@ import sklearn
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.neighbors import KNeighborsRegressor
 
+from euclid_polish.io.checksums import file_sha256
 from euclid_polish.population._codec import array_sha256, encode_array
 from euclid_polish.population.color_sfr_rows import (
     COLOR_SFR_SELECTION,
@@ -47,14 +48,6 @@ from euclid_polish.population.conditional_color_sfr import (
     weighted_mid_quantiles,
 )
 from euclid_polish.population.euclid_galaxy_prior import ConditionalRadiusLaw
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def color_sfr_split_problem(
@@ -389,7 +382,7 @@ def fit_conditional_color_sfr_payload(
         "fit_seed": int(fit_seed),
         "sklearn_version": str(sklearn.__version__),
         "catalog_version": catalog_version,
-        "catalog_sha256": _sha256_file(catalog_path),
+        "catalog_sha256": file_sha256(catalog_path),
         "tree_sha256": exported.sha256,
         "calibration_fingerprint": "",
         "re_imputation": {

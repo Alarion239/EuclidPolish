@@ -55,7 +55,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from euclid_polish.config import Config
-from euclid_polish.tracking._utils import _read_json, _write_json
+from euclid_polish.io.tolerant import read_json
+from euclid_polish.tracking._utils import _write_json
 
 _MEMBER_GLOB = "member_*"
 REGISTRY_FILENAME = "ensemble_registry.json"
@@ -140,6 +141,22 @@ def _checkpoint_exists(d: str) -> bool:
             or bool(glob.glob(os.path.join(d, "*.index"))))
 
 
+def checkpoint_name(folder: str) -> str | None:
+    """The checkpoint that the ``checkpoint`` manifest of ``folder`` names, such as ``ckpt-21``; None
+    without a manifest or without the index file of that checkpoint. Reads no checkpoint and needs no
+    TensorFlow."""
+    manifest = os.path.join(folder, "checkpoint")
+    if not os.path.isfile(manifest):
+        return None
+    with open(manifest) as f:
+        for line in f:
+            m = re.match(r'model_checkpoint_path:\s*"(.+)"', line.strip())
+            if m:
+                name = os.path.basename(m.group(1))
+                return name if os.path.isfile(os.path.join(folder, f"{name}.index")) else None
+    return None
+
+
 def member_fingerprint(mdir: str) -> str | None:
     """Cheap identity of a member's PSNR-best checkpoint (no TF, no loading).
 
@@ -150,21 +167,10 @@ def member_fingerprint(mdir: str) -> str | None:
     has no checkpoint yet. Used to cache per-member eval results — a member is
     only re-scored when this changes.
     """
-    manifest = os.path.join(mdir, "checkpoint")
-    if not os.path.isfile(manifest):
-        return None
-    name = None
-    with open(manifest) as f:
-        for line in f:
-            m = re.match(r'model_checkpoint_path:\s*"(.+)"', line.strip())
-            if m:
-                name = os.path.basename(m.group(1))
-                break
-    if not name:
+    name = checkpoint_name(mdir)
+    if name is None:
         return None
     index = os.path.join(mdir, f"{name}.index")
-    if not os.path.isfile(index):
-        return None
     total = 0
     for fn in os.listdir(mdir):
         if fn == f"{name}.index" or re.fullmatch(
@@ -205,7 +211,7 @@ def _production_entry(raw: Any) -> dict[str, Any] | None:
 
 def _load_locked(base_dir: str) -> dict[str, Any]:
     """:func:`load_registry` for a caller already holding :data:`_LOCK`."""
-    reg = _read_json(registry_path(base_dir)) or {}
+    reg = read_json(registry_path(base_dir)) or {}
     active = [str(n) for n in reg.get("active", [])]
     archived = list(reg.get("archived", []))
     tombstoned = {str(t.get("name")) for t in archived}

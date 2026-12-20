@@ -19,16 +19,14 @@ from astropy.io import fits
 from astropy.table import Table
 from astropy.wcs import WCS
 
+from euclid_polish.io.checksums import file_sha256
+from euclid_polish.io.fits_values import image_hdu
+
 from . import BANDS, SCHEMA_VERSION
-from .fits_access import first_plane, header_int, image_hdu, sky_to_pixel
+from .fits_access import first_plane, header_int, sky_to_pixel
 
 IRSA = "https://irsa.ipac.caltech.edu"
 DPDD = "https://euclid.esac.esa.int/dr/q1/dpdd/merdpd/dpcards/mer_bksmosaic.html"
-
-
-def digest(path):
-    with Path(path).open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def utc_now():
@@ -90,7 +88,7 @@ class Archive:
         provenance = path.with_suffix(path.suffix + ".json")
         if path.exists() and provenance.exists():
             record = read_json(provenance)
-            if digest(path) != record["sha256"]:
+            if file_sha256(path) != record["sha256"]:
                 raise ValueError(f"Cached product checksum mismatch: {path}")
             return path, record
         content, response_headers, status = self.get(url, params=params, headers=headers, max_bytes=max_bytes)
@@ -102,7 +100,7 @@ class Archive:
             "retrieved_at": utc_now(),
             "http_status": status,
             "bytes": len(content),
-            "sha256": digest(path),
+            "sha256": file_sha256(path),
             "local_path": str(path.relative_to(self.root)),
             "etag": response_headers.get("ETag"),
             "last_modified": response_headers.get("Last-Modified"),
@@ -185,7 +183,7 @@ class Archive:
 
 def image_product(root, product):
     path = Path(root) / product["local_path"]
-    if digest(path) != product["sha256"]:
+    if file_sha256(path) != product["sha256"]:
         raise ValueError(f"Product checksum mismatch: {path}")
     with fits.open(path, memmap=False) as hdus:
         hdu = first_plane(hdus)
@@ -239,7 +237,7 @@ def initialize(root, source_manifest, parents_manifest, example_provenance, size
     for example in examples["examples"]:
         sid = example["sample_id"]
         local = Path(source_manifest).parent / "cutouts" / Path(example["source_file"]).name
-        if digest(local) != example["source_sha256"]:
+        if file_sha256(local) != example["source_sha256"]:
             raise ValueError("Saved example source checksum changed")
         with fits.open(local, memmap=True) as hdus:
             hdu = image_hdu(hdus, "VIS")
@@ -266,9 +264,9 @@ def initialize(root, source_manifest, parents_manifest, example_provenance, size
         "release": "Q1_R1",
         "diagnostic_amplitude_target": 0.05,
         "source_manifest": str(Path(source_manifest).resolve()),
-        "source_manifest_sha256": digest(source_manifest),
-        "parents_manifest_sha256": digest(parents_manifest),
-        "examples_provenance_sha256": digest(example_provenance),
+        "source_manifest_sha256": file_sha256(source_manifest),
+        "parents_manifest_sha256": file_sha256(parents_manifest),
+        "examples_provenance_sha256": file_sha256(example_provenance),
         "patches": patches,
         "pilot_verified": False,
         "sampling": {
@@ -300,7 +298,7 @@ def freeze_example_references(root, manifest):
         source = Path(example["source_file"])
         if not source.exists():
             source = Path(manifest["source_manifest"]).parent / "cutouts" / source.name
-        if digest(source) != example["source_sha256"]:
+        if file_sha256(source) != example["source_sha256"]:
             raise ValueError("Example source checksum does not match saved provenance")
         with fits.open(source, memmap=True) as hdus:
             hdu = image_hdu(hdus, "VIS")
@@ -317,7 +315,7 @@ def freeze_example_references(root, manifest):
         original = Path(patch["example_array"])
         shutil.copyfile(original, target)
         patch["example_array"] = str(target.relative_to(root))
-        patch["example_array_sha256"] = digest(target)
+        patch["example_array_sha256"] = file_sha256(target)
     save_json(root / "manifest.json", manifest)
 
 
@@ -368,7 +366,7 @@ def acquire_mer(root, pilot=False):
                     }
                     continue
                 if record.get(role, {}).get("status") == "available":
-                    if digest(root / record[role]["local_path"]) != record[role]["sha256"]:
+                    if file_sha256(root / record[role]["local_path"]) != record[role]["sha256"]:
                         raise ValueError("Existing product checksum mismatch")
                     continue
                 try:

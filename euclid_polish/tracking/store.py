@@ -38,10 +38,11 @@ import zipfile
 from typing import Any
 
 from euclid_polish.config import Config
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.observability.training_log import TrainingLog
 from euclid_polish.provenance.gitinfo import capture_git as git_commit_info
 
-from ._utils import _now_iso, _read_json, _write_json
+from ._utils import _now_iso, _write_json
 
 # Project root = three levels up from this file (…/euclid_polish/tracking/).
 # Used as the cwd for the git-commit stamp so it works regardless of where
@@ -137,7 +138,7 @@ class TrackingStore:
 
     def current(self) -> dict[str, Any] | None:
         """Active campaign metadata, or ``None`` if none is active."""
-        return _read_json(os.path.join(self.current_dir, "metadata.json"))
+        return read_json(os.path.join(self.current_dir, "metadata.json"))
 
     def _require_current(self) -> str:
         if not self.has_current():
@@ -214,7 +215,7 @@ class TrackingStore:
         archived: list[dict[str, Any]] = []
         if os.path.isdir(self.archive_dir):
             for name in os.listdir(self.archive_dir):
-                meta = _read_json(
+                meta = read_json(
                     os.path.join(self.archive_dir, name, "metadata.json"),
                 )
                 if meta:
@@ -392,9 +393,9 @@ class TrackingStore:
         if os.path.isdir(models_dir):
             for name in sorted(os.listdir(models_dir)):
                 if name.endswith(".zip.meta.json"):
-                    meta = _read_json(os.path.join(models_dir, name))
+                    meta = read_json(os.path.join(models_dir, name))
                 else:
-                    meta = _read_json(
+                    meta = read_json(
                         os.path.join(models_dir, name, "meta.json"))
                 if meta:
                     out["models"].append(meta)
@@ -405,7 +406,7 @@ class TrackingStore:
                 continue
             for fn in sorted(os.listdir(d)):
                 if fn.endswith(".meta.json"):
-                    meta = _read_json(os.path.join(d, fn))
+                    meta = read_json(os.path.join(d, fn))
                     if meta:
                         out[sub].append(meta)
         for k in out:
@@ -429,7 +430,7 @@ class TrackingStore:
         return d
 
     def campaign_meta(self, name: str | None) -> dict[str, Any] | None:
-        return _read_json(os.path.join(self.campaign_dir(name), "metadata.json"))
+        return read_json(os.path.join(self.campaign_dir(name), "metadata.json"))
 
     def backups_in(self, name: str | None) -> dict[str, list[dict[str, Any]]]:
         return self._backups_in(self.campaign_dir(name))
@@ -451,8 +452,8 @@ class TrackingStore:
             path = os.path.join(self.campaign_dir(name), "models", model + ".meta.json")
             if not os.path.isfile(path):
                 raise TrackingError(f"no model backup {model!r} in {name!r}")
-            return _read_json(path)
-        return _read_json(os.path.join(self.model_backup_dir(name, model),
+            return read_json(path)
+        return read_json(os.path.join(self.model_backup_dir(name, model),
                                        "meta.json"))
 
     # --------------------------- FASRC jobs -------------------------------

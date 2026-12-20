@@ -14,8 +14,10 @@ from astropy.wcs import WCS
 from scipy import sparse
 from scipy.ndimage import map_coordinates
 
+from euclid_polish.io.checksums import file_sha256
+
 from . import BANDS
-from .archive import digest, read_json, save_json, utc_now
+from .archive import read_json, save_json, utc_now
 from .fits_access import sky_to_pixel
 from .numerics import (
     PropagatedNoise,
@@ -116,7 +118,7 @@ def load_transformed(
 ) -> TransformedExposure:
     """Map a saved native exposure to the output grid, with the covariance that the mapping induces."""
     path = root / exposure["arrays"]
-    if digest(path) != exposure["arrays_sha256"]:
+    if file_sha256(path) != exposure["arrays_sha256"]:
         raise ValueError("Exposure array checksum mismatch")
     with np.load(path) as arrays:
         science, rms, flags, bg = (arrays[k] for k in ("science", "rms", "flags", "background"))
@@ -178,7 +180,7 @@ def pair_fingerprints(first: dict[str, Any], second: dict[str, Any], size: int) 
 
 def _files_unchanged(root: Path, record: dict[str, Any]) -> bool:
     files = [(record["arrays"], record["arrays_sha256"]), *record.get("operators", {}).items()]
-    return all((root / path).exists() and digest(root / path) == checksum for path, checksum in files)
+    return all((root / path).exists() and file_sha256(root / path) == checksum for path, checksum in files)
 
 
 def _measure_pair(
@@ -222,8 +224,8 @@ def _measure_pair(
         "status": "measured" if enough else "unavailable",
         "statistics": statistics,
         "arrays": str(path.relative_to(root)),
-        "arrays_sha256": digest(path),
-        "operators": {str(p.relative_to(root)): digest(p) for p in operators},
+        "arrays_sha256": file_sha256(path),
+        "operators": {str(p.relative_to(root)): file_sha256(p) for p in operators},
         "transformations": [first.description, second.description],
         "psf_limits": [exposure["psf"]["spatial_model_limit"] for exposure in pair],
         "source_masking": "none; only documented invalid pixels and transformation borders excluded",
@@ -334,7 +336,7 @@ class _ExposureMeasurement:
             **metadata,
             "status": "conditional prediction",
             "arrays": str(path.relative_to(self.root)),
-            "arrays_sha256": digest(path),
+            "arrays_sha256": file_sha256(path),
             "input_exposure_ids": [e["input_exposure_ids"][0] for e in exposures],
             "exptime_s": [e["conversion"]["exptime_s"] for e in exposures],
             "limit": "Exact MER contributing layers/rejection metadata unavailable; "
