@@ -5,6 +5,7 @@ import io
 
 from flask import abort, jsonify, request, send_file
 
+from euclid_polish.population.calibration.star_fit import fit_star_population
 from euclid_polish.population.survey.star_colors import (
     q1_stellar_color_query_count,
     q1_stellar_color_sample_state,
@@ -23,10 +24,7 @@ from euclid_polish.web.helpers.population_comparison import availability
 from euclid_polish.web.helpers.publication_figures import (
     render_star_population_calibration,
 )
-from euclid_polish.web.helpers.star_population import (
-    fit_star_population,
-    star_distribution_payload,
-)
+from euclid_polish.web.helpers.star_population import star_distribution_payload
 from euclid_polish.web.jobs import REGISTRY
 
 

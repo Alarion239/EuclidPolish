@@ -40,7 +40,8 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from euclid_polish.population.calibration.galaxy_fit import fit_euclid_joint_galaxy_candidate
+from euclid_polish.population.calibration.galaxy_fit import fit_euclid_joint_galaxy_candidate  # noqa: E402
+from euclid_polish.population.calibration.star_fit import fit_star_population  # noqa: E402
 from euclid_polish.population.census.collect import query_euclid_population_multi  # noqa: E402
 from euclid_polish.population.survey.galaxy_counts import (  # noqa: E402
     fit_q1_galaxy_aperture_counts,
@@ -132,7 +133,7 @@ def star_colors() -> dict:
 
 
 def star_fit() -> dict:
-    fit = star_population.fit_star_population()
+    fit = fit_star_population()
     for include_training in (False, True):
         try:
             star_population.star_distribution_payload(

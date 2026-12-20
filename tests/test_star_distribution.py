@@ -9,6 +9,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from euclid_polish.population.calibration import star_density
+from euclid_polish.population.calibration.star_density import stellar_density_comparison
+from euclid_polish.population.calibration.star_noise import noisy_magnitudes, star_noise_donors
+from euclid_polish.population.calibration.star_sample import require_current_color_fields
 from euclid_polish.population.survey.star_colors import (
     GAIA_TAP_PROVIDER,
     Q1_STELLAR_COLOR_FIELD_RADIUS_DEG,
@@ -17,10 +21,7 @@ from euclid_polish.population.survey.star_colors import (
 )
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import star_population
-from euclid_polish.web.helpers.star_population import (
-    _require_current_gaia_field_sampling,
-    _star_distribution_from_rows,
-)
+from euclid_polish.web.helpers.star_population import _star_distribution_from_rows
 from euclid_polish.web.routes import star_distribution as routes
 from tests._star_fixtures import fixture_star_color_model
 
@@ -109,7 +110,7 @@ def _no_q1_cache(monkeypatch):
         raise ValueError("not cached")
 
     monkeypatch.setattr(
-        star_population,
+        star_density,
         "read_q1_phz_star_counts",
         no_q1_cache,
     )
@@ -208,7 +209,7 @@ def test_stellar_density_comparison_uses_area_density_and_all_six_colours(
     ]
     stellar_model = _stellar_model()
 
-    result = star_population._stellar_density_comparison(
+    result = stellar_density_comparison(
         euclid_rows,
         [
             {"g_mag": "17.9", "central_selected_star": "0"},
@@ -267,10 +268,10 @@ def test_stellar_colour_cache_rejects_legacy_random_fields():
             for ra, dec, name in Q1_STELLAR_COLOR_FIELDS
         ],
     }
-    _require_current_gaia_field_sampling(meta, [])
+    require_current_color_fields(meta, [])
     meta["random_centres"] = True
     with pytest.raises(ValueError, match="cache is stale"):
-        _require_current_gaia_field_sampling(meta, [])
+        require_current_color_fields(meta, [])
 
 
 def test_star_distribution_page_and_status_route(monkeypatch):
@@ -476,7 +477,7 @@ def test_noise_donors_carry_total_flux_errors_sorted_by_vis():
     rows.append({**rows[0], "fluxerr_y_aper_uJy": ""})      # no Y error: not a donor
     rows.append({**rows[0], "point_like_prob": "0.5"})      # not in the colour sample
 
-    vis, sigma = star_population._star_noise_donors(rows)
+    vis, sigma = star_noise_donors(rows)
 
     assert vis.tolist() == pytest.approx([20.0, 20.5, 21.0, 21.5, 22.0])
     assert sigma.shape == (5, 4)
@@ -484,12 +485,12 @@ def test_noise_donors_carry_total_flux_errors_sorted_by_vis():
 
 
 def test_forward_noise_widens_model_colours_by_the_donor_errors():
-    vis, sigma = star_population._star_noise_donors(_noise_donor_rows(40, error=0.25))
+    vis, sigma = star_noise_donors(_noise_donor_rows(40, error=0.25))
     rng = np.random.default_rng(3)
     count = 20_000
     magnitudes = {band: np.full(count, 21.0) for band in ("VIS", "Y_E", "J_E", "H_E")}
 
-    noised = star_population._forward_noise_magnitudes(magnitudes, vis, sigma, rng)
+    noised = noisy_magnitudes(magnitudes, vis, sigma, rng)
 
     flux = 10 ** (-0.4 * (21.0 - 23.9))
     expected = 2.5 / math.log(10) * math.sqrt(2.0) * 0.5 / flux  # two bands, σ_F = 0.5 µJy
@@ -501,10 +502,10 @@ def test_forward_noise_widens_model_colours_by_the_donor_errors():
 
 
 def test_forward_noise_keeps_absolute_errors_beyond_the_faintest_donor():
-    vis, sigma = star_population._star_noise_donors(_noise_donor_rows(20, error=1.0))
+    vis, sigma = star_noise_donors(_noise_donor_rows(20, error=1.0))
     magnitudes = {band: np.full(4000, 28.0) for band in ("VIS", "Y_E", "J_E", "H_E")}
 
-    noised = star_population._forward_noise_magnitudes(
+    noised = noisy_magnitudes(
         magnitudes, vis, sigma, np.random.default_rng(0),
     )
 
@@ -519,7 +520,7 @@ def test_density_comparison_forward_noises_the_model_colours(monkeypatch):
     rows = _noise_donor_rows(40, error=5.0)
 
     def comparison(noise_rows):
-        return star_population._stellar_density_comparison(
+        return stellar_density_comparison(
             noise_rows, [{"g_mag": "17.9", "central_selected_star": "0"}],
             _stellar_model(), euclid_area_arcmin2=10.0, gaia_area_arcmin2=20.0,
             sample_count=2000,
@@ -560,7 +561,7 @@ def test_generated_star_colours_are_windowed_and_noised_like_q1(monkeypatch):
         for vis in np.linspace(15.0, 25.0, 400)
     ]
 
-    result = star_population._stellar_density_comparison(
+    result = stellar_density_comparison(
         _noise_donor_rows(40, error=0.5), [{"g_mag": "17.9", "central_selected_star": "0"}],
         _stellar_model(), euclid_area_arcmin2=10.0, gaia_area_arcmin2=20.0,
         synthetic_rows=synthetic, synthetic_area_arcmin2=4.0, sample_count=500,

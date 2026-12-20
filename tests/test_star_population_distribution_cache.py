@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
+from euclid_polish.population.calibration import star_fit
 from euclid_polish.population.survey.star_colors import Q1_STELLAR_COLOR_SAMPLE_VERSION
 from euclid_polish.population.survey.star_counts import (
     Q1_DEEP_FIELD_AREA_ARCMIN2,
@@ -114,7 +115,7 @@ def fitted_inputs(tmp_path, monkeypatch):
         lambda include_training=False: [sources],
     )
     monkeypatch.setattr(
-        star_population, "_require_current_gaia_field_sampling",
+        star_fit, "require_current_color_fields",
         lambda _meta, _rows: None,
     )
     star_population._DISTRIBUTION_MEMO.clear()
@@ -126,7 +127,7 @@ def test_fit_job_persists_the_default_view_with_the_generated_stars(fitted_input
     """The fit job runs the fit, then persists the default plot view; that
     view (in memory and on disk) carries the generated-star overlay and the
     split keys, not a fit-time payload without synthetic rows."""
-    star_population.fit_star_population()
+    star_fit.fit_star_population()
     served = star_population.star_distribution_payload(
         include_training=False, persist=True,
     )
@@ -152,7 +153,7 @@ def test_fit_alone_leaves_no_plot_cache_without_the_generated_stars(fitted_input
     """The fit writes the candidate only; a GET right after it computes the
     full default view (generated stars included) rather than reading a
     fit-time cache stamped current without them."""
-    fit = star_population.fit_star_population()
+    fit = star_fit.fit_star_population()
     target = star_population.star_distribution_path()
     if target.exists():
         cached = json.loads(target.read_text())

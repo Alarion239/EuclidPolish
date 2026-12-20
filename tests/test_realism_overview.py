@@ -289,8 +289,8 @@ def test_star_distribution_get_computes_in_memory_and_fit_persists(monkeypatch, 
     gaia = tmp_path / "gaia.csv"
     euclid.write_text("x\n")
     gaia.write_text("x\n")
-    monkeypatch.setattr(star_population, "euclid_catalog_path", lambda: euclid)
-    monkeypatch.setattr(star_population, "gaia_catalog_path", lambda: gaia)
+    monkeypatch.setattr(star_population, "q1_stellar_color_catalog_path", lambda: euclid)
+    monkeypatch.setattr(star_population, "q1_gaia_color_catalog_path", lambda: gaia)
     calls = []
 
     def fake_rows(*_a, **_kw):

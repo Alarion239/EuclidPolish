@@ -25,14 +25,10 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 from matplotlib.ticker import NullLocator
 
+from euclid_polish.population.calibration.star_sample import read_rows, renoised_colors, star_color_rows
 from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
+from euclid_polish.population.survey.star_colors import q1_stellar_color_catalog_path
 from euclid_polish.sky.generation.stellar_sed import StarColorModel
-from euclid_polish.web.helpers.star_population import (
-    _read_rows,
-    _renoised_colors,
-    _star_color_rows,
-    euclid_catalog_path,
-)
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "paper_figures" / "overleaf_model_stars" / "images"
@@ -78,7 +74,7 @@ def main() -> None:
     model = StarColorModel.from_payload(prior["color_model"])
     density = prior["diagnostics"]["stellar_density_by_magnitude"]
 
-    sel = _star_color_rows(_read_rows(euclid_catalog_path()))
+    sel = star_color_rows(read_rows(q1_stellar_color_catalog_path()))
     mag, col, w, flux = sel["magnitude"], sel["color"], sel["weight"], sel["fluxes"]
 
     # Model draws at each Q1 star's magnitude, measured with that star's errors.
@@ -88,7 +84,7 @@ def main() -> None:
         for _ in range(k_draws):
             obs = None
             while obs is None:
-                obs = _renoised_colors(model.sample_colors(rng, mag[i]), flux[i], rng)
+                obs = renoised_colors(model.sample_colors(rng, mag[i]), flux[i], rng)
             mm.append(mag[i])
             mc.append(obs)
             mw.append(w[i] / k_draws)
