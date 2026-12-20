@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 
@@ -16,7 +17,7 @@ from euclid_polish.training.setting_text import (
     read_setting,
     write_setting,
 )
-from euclid_polish.training.settings import setting_default, setting_type
+from euclid_polish.training.settings import check_setting, setting_default, setting_limits, setting_type
 
 
 @pytest.mark.parametrize("recipe", [TrainingRecipe(), TrainingRecipe.polish(),
@@ -77,3 +78,31 @@ def test_the_last_value_of_a_setting_that_is_gone_is_accepted():
 def test_the_module_imports_without_tensorflow():
     code = "import sys, euclid_polish.training.setting_text; sys.exit('tensorflow' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
+
+
+def _accepts(name: str, value: object) -> bool:
+    try:
+        check_setting(name, value)
+    except ValueError:
+        return False
+    return True
+
+
+def test_the_limits_for_a_form_are_those_of_the_checks():
+    limits = json.loads(json.dumps(setting_limits()))
+    assert list(limits) == list(TrainingRecipe.SETTINGS)
+    for name, limit in limits.items():
+        assert _accepts(name, None) >= limit["optional"], name
+        step = 1 if limit["type"] == "int" else 1e-6
+        if limit["min"] is not None:
+            assert _accepts(name, limit["min"]) is not limit["above_min"], name
+            assert _accepts(name, limit["min"] + step) and not _accepts(name, limit["min"] - step), name
+        if limit["max"] is not None:
+            assert _accepts(name, limit["max"]) and not _accepts(name, limit["max"] + step), name
+        for word in limit["choices"] or ():
+            assert _accepts(name, word), (name, word)
+    assert limits["plateau_lr_factor"] == {"type": "float", "optional": False, "min": 0, "above_min": True, "max": 1,
+                                           "choices": None}
+    assert limits["plateau_lr_patience"]["min"] == 0 and limits["psf_warp_sigma"]["min"] == 0
+    assert limits["loss"]["optional"] and limits["loss"]["choices"] == ["l1", "l2"]
+    assert all(limit["min"] is not None for limit in limits.values() if limit["type"] in ("int", "float"))

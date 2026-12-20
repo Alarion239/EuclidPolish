@@ -10,6 +10,7 @@ import difflib
 import math
 import numbers
 from collections.abc import Callable, Collection, Iterable
+from dataclasses import dataclass
 from typing import Any
 
 from euclid_polish.config import Config
@@ -28,29 +29,37 @@ def finite(name: str, value: Any) -> float:
     return float(value)
 
 
-def between(low: float, high: float = math.inf, *, above: bool = False, unit: str = "") -> Check:
+@dataclass(frozen=True)
+class Between:
     """A number in ``[low, high]``, or ``(low, high]`` with ``above``."""
-    if math.isinf(high):
-        allowed = f"greater than {low:g}{unit}" if above else f"at least {low:g}{unit}"
-    else:
-        allowed = f"in {'(' if above else '['}{low:g}, {high:g}]{unit}"
 
-    def check(name: str, value: Any) -> float:
+    low: float
+    high: float = math.inf
+    above: bool = False
+    unit: str = ""
+
+    def __call__(self, name: str, value: Any) -> float:
         number = finite(name, value)
-        if not low <= number <= high or (above and number == low):
-            raise ValueError(f"{name} must be {allowed}, got {value!r}")
+        if not self.low <= number <= self.high or (self.above and number == self.low):
+            raise ValueError(f"{name} must be {self._allowed()}, got {value!r}")
         return number
-    return check
+
+    def _allowed(self) -> str:
+        if math.isinf(self.high):
+            return f"{'greater than' if self.above else 'at least'} {self.low:g}{self.unit}"
+        return f"in {'(' if self.above else '['}{self.low:g}, {self.high:g}]{self.unit}"
 
 
-def whole(low: int) -> Check:
+@dataclass(frozen=True)
+class Whole:
     """A whole number of at least ``low``."""
 
-    def check(name: str, value: Any) -> int:
-        if isinstance(value, bool) or not isinstance(value, numbers.Integral) or value < low:
-            raise ValueError(f"{name} must be a whole number of at least {low}, got {value!r}")
+    low: int
+
+    def __call__(self, name: str, value: Any) -> int:
+        if isinstance(value, bool) or not isinstance(value, numbers.Integral) or value < self.low:
+            raise ValueError(f"{name} must be a whole number of at least {self.low}, got {value!r}")
         return int(value)
-    return check
 
 
 def flag(name: str, value: Any) -> bool:
@@ -71,9 +80,14 @@ def one_of(options: Iterable[str]) -> Check:
     return check
 
 
-def optional(check: Check) -> Check:
+@dataclass(frozen=True)
+class Optional:
     """``None``, or a value that passes ``check``."""
-    return lambda name, value: None if value is None else check(name, value)
+
+    check: Check
+
+    def __call__(self, name: str, value: Any) -> Any:
+        return None if value is None else self.check(name, value)
 
 
 def sequence(name: str, value: Any) -> tuple:
@@ -93,7 +107,7 @@ def distinct_knees(name: str, value: Any) -> tuple[float, ...]:
 
 def step_list(name: str, value: Any) -> tuple[int, ...]:
     """Steps of a run, returned in order and once each."""
-    return tuple(sorted({whole(1)(name, step) for step in sequence(name, value)}))
+    return tuple(sorted({Whole(1)(name, step) for step in sequence(name, value)}))
 
 
 def period_scales(name: str, value: Any) -> Scales:
@@ -127,7 +141,7 @@ def pixel_pair(name: str, value: Any) -> tuple[int, int]:
     parts = sequence(name, value)
     if len(parts) != 2:
         raise ValueError(f"{name} must be two whole numbers (border, blank margin), got {value!r}")
-    border, margin = (whole(0)(name, part) for part in parts)
+    border, margin = (Whole(0)(name, part) for part in parts)
     return border, margin
 
 
@@ -146,9 +160,9 @@ def bright_star_recipe(_name: str, value: Any) -> str:
     return canonical_bright_star_recipe(value, default_cap=Config.TRAIN_INFIELD_BRIGHT_MAG_MIN)
 
 
-PROBABILITY = between(0, 1)
-POSITIVE = between(0, above=True)
-NON_NEGATIVE = between(0)
+PROBABILITY = Between(0, 1)
+POSITIVE = Between(0, above=True)
+NON_NEGATIVE = Between(0)
 
 
 def close_names(name: str, known: Collection[str]) -> str:

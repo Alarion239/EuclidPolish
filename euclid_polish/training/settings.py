@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import enum
 import inspect
+import math
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, fields, replace
@@ -30,10 +31,12 @@ from euclid_polish.training.setting_checks import (
     NON_NEGATIVE,
     POSITIVE,
     PROBABILITY,
+    Between,
     Check,
+    Optional,
     Scales,
+    Whole,
     artefact_mode,
-    between,
     blank_pixel_release,
     bright_star_recipe,
     close_names,
@@ -42,11 +45,9 @@ from euclid_polish.training.setting_checks import (
     fraction_pair,
     need,
     one_of,
-    optional,
     period_scales,
     pixel_pair,
     step_list,
-    whole,
 )
 
 # What ``None`` stands for. The modules that use these values take them from here: they import TensorFlow,
@@ -227,10 +228,10 @@ class NetworkSettings(Settings):
         If the settings describe neither kind.
     """
 
-    num_res_blocks: int = _setting(Config.DEFAULT_NUM_RES_BLOCKS, whole(1), recorded=Recorded.ALWAYS)
-    asinh_knee: float | None = _setting(None, optional(POSITIVE), recorded=Recorded.ALWAYS)
-    asinh_knees: tuple[float, ...] | None = _setting(None, optional(distinct_knees))
-    output_knee: float | None = _setting(None, optional(POSITIVE), recorded=Recorded.IN_OUTPUT_KNEE)
+    num_res_blocks: int = _setting(Config.DEFAULT_NUM_RES_BLOCKS, Whole(1), recorded=Recorded.ALWAYS)
+    asinh_knee: float | None = _setting(None, Optional(POSITIVE), recorded=Recorded.ALWAYS)
+    asinh_knees: tuple[float, ...] | None = _setting(None, Optional(distinct_knees))
+    output_knee: float | None = _setting(None, Optional(POSITIVE), recorded=Recorded.IN_OUTPUT_KNEE)
     learn_output_knee: bool = _setting(False, flag, recorded=Recorded.IN_OUTPUT_KNEE)
     icnr: bool = _setting(False, flag, recorded=Recorded.ALWAYS)
 
@@ -278,7 +279,7 @@ class LossSettings(Settings):
 
     loss: str | None = _setting(None, _loss_name, choices=LOSSES[POLISH], keyword="loss_norm",
                                 origin_key="loss_norm", recorded=Recorded.ALWAYS)
-    loss_floor: float | None = _setting(None, optional(NON_NEGATIVE))
+    loss_floor: float | None = _setting(None, Optional(NON_NEGATIVE))
 
     def _check_together(self) -> None:
         if self.loss_floor == 0:
@@ -287,7 +288,7 @@ class LossSettings(Settings):
 
 def _of_penalty(weight: str, check: Check, **facts: Any) -> Any:
     """The field of an optional setting of the penalty with this weight."""
-    return _setting(None, optional(check), switch=weight, **facts)
+    return _setting(None, Optional(check), switch=weight, **facts)
 
 
 _of_isotropy = partial(_of_penalty, "isotropy_penalty")
@@ -334,7 +335,7 @@ class PenaltySettings(Settings):
     real_equivariance: float = _setting(0.0, NON_NEGATIVE,
                                         recorded_with={"real_equivariance_form": EQUIVARIANCE_FORM})
     real_equivariance_tiles: str | None = _of_equivariance(lambda name, value: str(value))
-    real_equivariance_batch: int | None = _of_equivariance(whole(1))
+    real_equivariance_batch: int | None = _of_equivariance(Whole(1))
     real_equivariance_ramp: tuple[float, float] | None = _of_equivariance(
         fraction_pair, stands_for=DEFAULT_EQUIVARIANCE_RAMP)
     real_equivariance_mask: tuple[int, int] | None = _of_equivariance(
@@ -384,12 +385,12 @@ class ObservationSettings(Settings):
     """
 
     forward_onthefly: bool = _setting(False, flag, **_OF_THE_RUN)
-    psf_subset: int | None = _setting(None, optional(whole(1)), stands_for=DEFAULT_PSF_SUBSET, **_OF_THE_RUN)
+    psf_subset: int | None = _setting(None, Optional(Whole(1)), stands_for=DEFAULT_PSF_SUBSET, **_OF_THE_RUN)
     psf_warp_prob: float = _setting(Config.TRAIN_PSF_WARP_PROB, PROBABILITY, **_OF_THE_RUN)
     psf_warp_alpha_max: float = _setting(Config.TRAIN_PSF_WARP_ALPHA_MAX, NON_NEGATIVE, **_OF_THE_RUN)
     psf_warp_sigma: float = _setting(Config.TRAIN_PSF_WARP_SIGMA, NON_NEGATIVE, **_OF_THE_RUN)
     saturation_mask_prob: float = _setting(Config.TRAIN_SATURATION_MASK_PROB,
-                                           between(0, Config.TRAIN_SATURATION_MASK_PROB_MAX), **_OF_THE_RUN)
+                                           Between(0, Config.TRAIN_SATURATION_MASK_PROB_MAX), **_OF_THE_RUN)
     noise_texture_jitter: bool = _setting(False, flag)
     nisp_artefacts: str = _choice(
         Config.TRAIN_NISP_ARTEFACTS, nisp_artefacts.MODES, artefact_mode, absent="off",
@@ -430,16 +431,16 @@ class SceneSettings(Settings):
         Share of visits that get a piece of a large smooth galaxy, in target and input. 0: off.
     """
 
-    crops_per_field: int = _setting(8, whole(1), **_OF_THE_RUN)
+    crops_per_field: int = _setting(8, Whole(1), **_OF_THE_RUN)
     # About half a field of 510 pixels, and a whole number of LR pixels.
-    hr_crop_size: int = _setting(256, whole(1), **_OF_THE_RUN)
+    hr_crop_size: int = _setting(256, Whole(1), **_OF_THE_RUN)
     target_psf_fwhm_arcsec: float = _setting(
-        Config.TARGET_PSF_FWHM_ARCSEC, between(0, Config.TARGET_PSF_FWHM_MAX_ARCSEC, unit=" arcsec"),
+        Config.TARGET_PSF_FWHM_ARCSEC, Between(0, Config.TARGET_PSF_FWHM_MAX_ARCSEC, unit=" arcsec"),
         keyword="target_fwhm_arcsec", recorded=Recorded.ALWAYS, per_member=False)
     galaxy_blur_prob: float = _setting(Config.TRAIN_GALAXY_BLUR_PROB, PROBABILITY)
     galaxy_blur_fwhm_max: float = _setting(
         Config.TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC,
-        between(0, Config.TARGET_PSF_FWHM_MAX_ARCSEC, above=True, unit=" arcsec"), switch="galaxy_blur_prob")
+        Between(0, Config.TARGET_PSF_FWHM_MAX_ARCSEC, above=True, unit=" arcsec"), switch="galaxy_blur_prob")
     galaxy_flux_scale_prob: float = _setting(
         Config.TRAIN_GALAXY_FLUX_SCALE_PROB, PROBABILITY,
         recorded_with={"galaxy_flux_scale_range": Config.TRAIN_GALAXY_FLUX_SCALE_RANGE})
@@ -489,20 +490,20 @@ class ScheduleSettings(Settings):
         Undo one cut at each new best PSNR.
     """
 
-    steps: int = _setting(Config.DEFAULT_TRAIN_STEPS, whole(1), origin_key="target_steps", per_member=False,
+    steps: int = _setting(Config.DEFAULT_TRAIN_STEPS, Whole(1), origin_key="target_steps", per_member=False,
                            **_OF_THE_RUN)
-    batch_size: int = _setting(4, whole(1), per_member=False, **_OF_THE_RUN)
-    evaluate_every: int = _setting(Config.DEFAULT_EVALUATE_EVERY, whole(1), **_RUN_WIDE)
+    batch_size: int = _setting(4, Whole(1), per_member=False, **_OF_THE_RUN)
+    evaluate_every: int = _setting(Config.DEFAULT_EVALUATE_EVERY, Whole(1), **_RUN_WIDE)
     milestones: tuple[int, ...] = _setting((), step_list, **_RUN_WIDE)
     lr_peak: float = _setting(Config.LR_PEAK, POSITIVE, **_RUN_WIDE)
     lr_final: float = _setting(Config.LR_FINAL, NON_NEGATIVE, **_RUN_WIDE)
-    lr_warmup_steps: int = _setting(Config.LR_WARMUP_STEPS, whole(0), **_RUN_WIDE)
+    lr_warmup_steps: int = _setting(Config.LR_WARMUP_STEPS, Whole(0), **_RUN_WIDE)
     plateau_lr_enabled: bool = _setting(Config.PLATEAU_LR_ENABLED, flag, **_RUN_WIDE)
-    plateau_lr_factor: float = _setting(Config.PLATEAU_LR_FACTOR, between(0, 1, above=True), **_RUN_WIDE)
-    plateau_lr_patience: int = _setting(Config.PLATEAU_LR_PATIENCE, whole(0), **_RUN_WIDE)
+    plateau_lr_factor: float = _setting(Config.PLATEAU_LR_FACTOR, Between(0, 1, above=True), **_RUN_WIDE)
+    plateau_lr_patience: int = _setting(Config.PLATEAU_LR_PATIENCE, Whole(0), **_RUN_WIDE)
     plateau_lr_min_delta: float = _setting(Config.PLATEAU_LR_MIN_DELTA, NON_NEGATIVE, **_RUN_WIDE)
     plateau_lr_min_delta_rel: float = _setting(Config.PLATEAU_LR_MIN_DELTA_REL, NON_NEGATIVE, **_RUN_WIDE)
-    plateau_lr_cooldown: int = _setting(Config.PLATEAU_LR_COOLDOWN, whole(0), **_RUN_WIDE)
+    plateau_lr_cooldown: int = _setting(Config.PLATEAU_LR_COOLDOWN, Whole(0), **_RUN_WIDE)
     plateau_lr_min_lr: float = _setting(Config.PLATEAU_LR_MIN_LR, NON_NEGATIVE, **_RUN_WIDE)
     plateau_lr_metric: str = _choice(Config.PLATEAU_LR_METRIC, ("combined_loss", "psnr_stretched"),
                                      **_RUN_WIDE)
@@ -534,13 +535,13 @@ class ExecutionSettings(Settings):
         Copy the next batch to the GPU ahead of time.
     """
 
-    seed: int | None = _setting(None, optional(whole(0)), **_OF_THE_RUN)
+    seed: int | None = _setting(None, Optional(Whole(0)), **_OF_THE_RUN)
     deterministic: bool = _setting(False, flag, **_RUN_WIDE)
     xla: bool = _setting(False, flag, keyword="jit_compile", origin_key="jit_compile",
                          recorded=Recorded.ALWAYS)
     bf16: bool = _setting(False, flag, keyword="mixed_precision", origin_key="mixed_precision",
                           recorded=Recorded.ALWAYS)
-    steps_per_call: int = _setting(Config.TRAIN_STEPS_PER_CALL, whole(1), **_RUN_WIDE)
+    steps_per_call: int = _setting(Config.TRAIN_STEPS_PER_CALL, Whole(1), **_RUN_WIDE)
     device_prefetch: bool = _setting(Config.TRAIN_DEVICE_PREFETCH, flag, **_RUN_WIDE)
 
 
@@ -601,3 +602,40 @@ def check_setting(name: str, value: Any) -> Any:
     if name not in FACTS:
         raise ValueError(f"{name!r} is not a training setting{close_names(name, FACTS)}")
     return FACTS[name].check(name, value)
+
+
+_JSON_TYPES = {bool: "bool", int: "int", float: "float", str: "str", tuple: "list"}
+
+
+def setting_limits() -> dict[str, dict[str, Any]]:
+    """Return the range and the choices of every setting, ready for JSON.
+
+    A form can check its fields with these. What a list or a path may hold, and which settings fit together,
+    is not among them; the recipe checks that.
+
+    Returns
+    -------
+    dict
+        Setting name to a dict with ``type`` (``"bool"``, ``"int"``, ``"float"``, ``"str"`` or ``"list"``),
+        ``optional`` (whether the setting may be unset), ``min`` and ``max`` (a number, None without a limit),
+        ``above_min`` (whether the value must be larger than ``min``, and not equal) and ``choices`` (the
+        list of words, None if any is possible or the setting is no word).
+
+    Examples
+    --------
+    >>> setting_limits()["plateau_lr_factor"]
+    {'type': 'float', 'optional': False, 'min': 0, 'above_min': True, 'max': 1, 'choices': None}
+    """
+    return {name: _limits(name, facts) for name, facts in FACTS.items()}
+
+
+def _limits(name: str, facts: Facts) -> dict[str, Any]:
+    """What :func:`setting_limits` says about one setting."""
+    check = facts.check
+    if isinstance(check, Optional):
+        check = check.check
+    low = check.low if isinstance(check, (Between, Whole)) else None
+    high = check.high if isinstance(check, Between) and math.isfinite(check.high) else None
+    return {"type": _JSON_TYPES[setting_type(name)], "optional": setting_default(name) is None, "min": low,
+            "above_min": isinstance(check, Between) and check.above, "max": high,
+            "choices": None if facts.choices is None else list(facts.choices)}

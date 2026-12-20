@@ -18,7 +18,7 @@ from typing import Any, ClassVar, Self
 
 from euclid_polish.config import Config
 from euclid_polish.training.kinds import EUCLID_POLISH, RETIRED, loss_for, network_kind, without_retired
-from euclid_polish.training.setting_checks import close_names, need, whole
+from euclid_polish.training.setting_checks import Whole, close_names, need
 from euclid_polish.training.settings import (
     FACTS,
     GROUP_OF,
@@ -429,7 +429,7 @@ class TrainingRecipe:
         steps : int
             Optimizer steps.
         """
-        steps = whole(1)("steps", steps)
+        steps = Whole(1)("steps", steps)
         return cls().replace(num_res_blocks=4, loss="l2", hr_crop_size=96, steps=steps,
                              evaluate_every=max(1, steps // 10), lr_peak=1e-3, lr_warmup_steps=steps // 20)
 
@@ -471,6 +471,6 @@ def check_crop(penalties: PenaltySettings, hr_crop: int, scale: int) -> None:
 
 def _pace(steps: int) -> dict[str, int]:
     """The steps of a run, its validations and its warmup, shorter for a short run."""
-    steps = whole(1)("steps", steps)
+    steps = Whole(1)("steps", steps)
     return {"steps": steps, "evaluate_every": max(1, min(5_000, steps // 10)),
             "lr_warmup_steps": min(Config.LR_WARMUP_STEPS, steps // 10)}
