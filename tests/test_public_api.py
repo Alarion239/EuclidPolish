@@ -51,11 +51,6 @@ LAZY_PACKAGES = sorted(
 )
 
 
-def _module_file(name: str) -> Path | None:
-    base = REPO.joinpath(*name.split("."))
-    return next((p for p in (base.with_suffix(".py"), base / "__init__.py") if p.is_file()), None)
-
-
 def _loaded_after(code: str, *names: str) -> list[str]:
     """Which of ``names`` are in ``sys.modules`` after ``code`` ran in a fresh interpreter."""
     script = f"import json, sys\n{code}\nprint(json.dumps([n for n in {names!r} if n in sys.modules]))"
@@ -72,11 +67,7 @@ def test_top_level_names_are_exactly_the_documented_ones():
 @pytest.mark.parametrize("name", PUBLIC)
 def test_top_level_name_resolves(name):
     module = PUBLIC[name]
-    if _module_file(module) is None:
-        pytest.skip(f"{module} does not exist yet")
     if name in ("noise", "artifacts"):
-        if _module_file(f"{module}.{name}") is None:
-            pytest.skip(f"{module}.{name} does not exist yet")
         assert getattr(ep, name) is importlib.import_module(f"{module}.{name}")
         return
     assert getattr(ep, name) is getattr(importlib.import_module(module), name)

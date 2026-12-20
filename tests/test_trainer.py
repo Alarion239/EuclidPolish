@@ -406,6 +406,7 @@ class TestNonNegPenalty:
     def test_penalty_drives_sr_less_negative(self, tmp_path):
         """A few steps with a strong penalty and a ≥0 target reduce the
         negative part of SR — the model learns to output non-negative."""
+        tf.keras.utils.set_random_seed(0)
         model = _tiny_wdsr()
         t = Trainer(model, checkpoint_dir=str(tmp_path / "nn_drive"),
                     penalties=Penalties(nonneg_weight=10.0))
@@ -414,11 +415,10 @@ class TestNonNegPenalty:
         hr = tf.constant(np.abs(rng.normal(size=(4, 16, 16, 1))).astype(np.float32))
 
         neg_before = float(tf.reduce_mean(tf.nn.relu(-model(lr))).numpy())
+        assert neg_before > 1e-4
         for _ in range(40):
             t.train_step(lr, hr)
         neg_after = float(tf.reduce_mean(tf.nn.relu(-model(lr))).numpy())
-        if neg_before < 1e-4:
-            pytest.skip("SR already non-negative at init — nothing to drive")
         assert neg_after < neg_before, (
             f"penalty did not reduce negativity: {neg_before:.4f} -> {neg_after:.4f}"
         )
