@@ -28,6 +28,12 @@ jobs:
       - name: Lint
         run: ruff check .
 
+      # A fixed version: a new release of the checker must not fail a commit that did not change the code.
+      - name: Check types
+        run: |
+          python -m pip install pyright==1.1.411
+          pyright --pythonpath "$(which python)"
+
       - name: Run full test suite
         env:
           EUCLID_POLISH_DISABLE_AUTO_SSH: "1"

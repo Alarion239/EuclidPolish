@@ -26,10 +26,10 @@ import sys
 from collections.abc import Sequence
 
 import numpy as np
-import onnx
-import onnxruntime as ort
+import onnx  # pyright: ignore[reportMissingImports]  (optional, see the docstring)
+import onnxruntime as ort  # pyright: ignore[reportMissingImports]  (optional, see the docstring)
 import tensorflow as tf
-import tf2onnx
+import tf2onnx  # pyright: ignore[reportMissingImports]  (optional, see the docstring)
 
 from euclid_polish.training.inference import (
     infer_checkpoint_asinh_knees,
@@ -51,6 +51,8 @@ def plain_graph_model(checkpoint_dir: str) -> tuple[tf.keras.Model, int]:
     n_in = int(original.input_shape[-1])
     n_out = int(original.output_shape[-1])
     blocks = infer_checkpoint_num_res_blocks(checkpoint_dir)
+    if blocks is None:
+        raise SystemExit(f"export_onnx: no readable network in {checkpoint_dir}")
     model = wdsr(scale=2, num_res_blocks=blocks, nchan_in=n_in, nchan_out=n_out,
                  input_knees=n_in // n_out, learned_output_knee=head.init_knee_e,
                  learned_knee_bounds=(head.min_e, head.max_e), eager_weight_norm_init=True)
@@ -74,7 +76,7 @@ def synthetic_input(knees: Sequence[float], size: int = 128) -> np.ndarray:
 
 def main() -> int:
     """Export, compare with TensorFlow, and return 0 if they agree."""
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("checkpoint_dir")
     parser.add_argument("output")
     args = parser.parse_args()

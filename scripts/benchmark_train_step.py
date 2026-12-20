@@ -70,6 +70,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Sequence
+from itertools import repeat
 
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
@@ -83,6 +84,7 @@ from tf_keras.optimizers import Adam
 from euclid_polish.config import Config
 from euclid_polish.eval.knee_psnr import KNEE_GRID_E, integrated_psnr, knee_psnr, stretched_truth
 from euclid_polish.image.collection import ImageSet
+from euclid_polish.image.core import Image
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.model import Model
 from euclid_polish.training.augmentation import asinh_stretch_multi_knee, stretch_pair
@@ -152,7 +154,7 @@ def _make_step(net, loss_fn, learning_rate: float, *, jit: bool = False, stretch
     # int64, unlike the trainer's int32 counter: TensorFlow keeps an int32
     # variable in host memory, out of reach of a step XLA compiles for the GPU.
     counter = tf.Variable(tf.constant(0, tf.int64))
-    window = {k: tf.Variable(0.0) for k in ("loss", "gnorm_sum", "gnorm_max", "steps", "spike")}
+    window = {k: tf.Variable(tf.constant(0.0)) for k in ("loss", "gnorm_sum", "gnorm_max", "steps", "spike")}
 
     def step(lr, hr):
         if stretch is not None:
@@ -183,28 +185,21 @@ def _first_call_s(step, lr, hr) -> float:
     return time.perf_counter() - t0
 
 
-def _time_gpu(step, lr, hr, warmup: int, steps: int) -> float:
-    """ms per step on one fixed batch (one sync at the end, like training)."""
-    for _ in range(warmup):
-        loss, _g = step(lr, hr)
+def _run_steps(step, batches, count: int) -> None:
+    """Run ``count`` steps and wait for the last loss (one sync at the end, like training)."""
+    loss = None
+    for _ in range(count):
+        loss, _g = step(*next(batches))
+    if loss is None:
+        raise ValueError(f"a timing needs at least one step, not {count}")
     float(loss)
-    t0 = time.perf_counter()
-    for _ in range(steps):
-        loss, _g = step(lr, hr)
-    float(loss)
-    return (time.perf_counter() - t0) / steps * 1000.0
 
 
-def _time_live(step, dataset, warmup: int, steps: int) -> float:
-    """ms per step fed by the live pipeline."""
-    it = iter(dataset)
-    for _ in range(warmup):
-        loss, _g = step(*next(it))
-    float(loss)
+def _time_steps(step, batches, warmup: int, steps: int) -> float:
+    """ms per step over an iterator of ``(lr, hr)`` batches, after ``warmup`` untimed steps."""
+    _run_steps(step, batches, warmup)
     t0 = time.perf_counter()
-    for _ in range(steps):
-        loss, _g = step(*next(it))
-    float(loss)
+    _run_steps(step, batches, steps)
     return (time.perf_counter() - t0) / steps * 1000.0
 
 
@@ -294,8 +289,8 @@ def _speed(args: argparse.Namespace, meta: dict) -> int:
                         del model, net, step, datasets
                         tf_keras.backend.clear_session()
                         continue
-                    gpu_ms = _time_gpu(step, lr, hr, warmup=20, steps=args.gpu_steps)
-                    live_ms = {k: _time_live(step, datasets[k], warmup=40, steps=args.live_steps)
+                    gpu_ms = _time_steps(step, repeat((lr, hr)), warmup=20, steps=args.gpu_steps)
+                    live_ms = {k: _time_steps(step, iter(datasets[k]), warmup=40, steps=args.live_steps)
                                for k in ks}
                     row = {"kind": "step", "depth": depth, "batch": batch, "variant": variant,
                            "compile_s": round(compile_s, 1), "gpu_ms": round(gpu_ms, 2),
@@ -338,23 +333,24 @@ def _speed(args: argparse.Namespace, meta: dict) -> int:
     return 0
 
 
+def _records_by_index(records_dir: str, subset: str, wanted: set[int]) -> dict[int, Image]:
+    """The records of ``subset`` whose field index is in ``wanted``."""
+    images = ImageSet.read(tfrecord_path(records_dir, subset), num_images=max(wanted) + 1)
+    return {image.index: image for image in images if image.index is not None and image.index in wanted}
+
+
 def _scoring_fields(records_dir: str, indices, fwhm_arcsec: float):
     """``(index, LR electrons, blurred HR target electrons)`` of the scoring
     fields, read the way the Leaderboard's knee-PSNR scoring reads them."""
     wanted = sorted(int(i) for i in indices)
     fwhm = validate_target_fwhm_arcsec(fwhm_arcsec)
-    last = max(wanted) + 1
-    targets = iter(ImageSet.read(tfrecord_path(records_dir, "hr_test"), num_images=last))
-    lrs = iter(ImageSet.read(tfrecord_path(records_dir, "dirty_test"), num_images=last))
-    target_rec, lr_rec = next(targets, None), next(lrs, None)
+    targets = _records_by_index(records_dir, "hr_test", set(wanted))
+    lrs = _records_by_index(records_dir, "dirty_test", set(wanted))
     fields = []
     for index in wanted:
-        while target_rec is not None and target_rec.index < index:
-            target_rec = next(targets, None)
-        while lr_rec is not None and lr_rec.index < index:
-            lr_rec = next(lrs, None)
-        if target_rec is None or lr_rec is None or target_rec.index != index or lr_rec.index != index:
+        if index not in targets or index not in lrs:
             continue
+        target_rec, lr_rec = targets[index], lrs[index]
         target = np.asarray(blur_target_array(np.asarray(target_rec.data, np.float32), fwhm,
                                               pixel_scale_arcsec=target_rec.pixel_scale_arcsec),
                             np.float32)
@@ -412,7 +408,7 @@ def _precision(args: argparse.Namespace, meta: dict) -> int:
             with tf.GradientTape() as tape:
                 loss = loss_fn(net(lr, training=True), hr)
             g = tape.gradient(loss, net.trainable_variables)
-            return loss, tf.concat([tf.reshape(v, [-1]) for v in g], axis=0)
+            return loss, tf.concat([tf.reshape(tf.convert_to_tensor(v), [-1]) for v in g], axis=0)
 
         gradient = tf.function(gradient, jit_compile=xla)
         path = os.path.join(args.sr_dir, f"sr_{args.arith}_{'xla' if xla else 'graph'}.npy")

@@ -203,7 +203,7 @@ ignore = [
 # ---------------------------------------------------------------------------
 
 [tool.pyright]
-include = ["euclid_polish"]
+include = ["euclid_polish", "scripts"]
 exclude = ["**/__pycache__", "**/node_modules"]
 typeCheckingMode = "standard"
 pythonVersion = "3.12"

@@ -51,7 +51,8 @@ or keep a local, git-ignored `pyrightconfig.json`:
 {"extends": "./pyproject.toml", "venvPath": "/path/to/conda/envs", "venv": "EuclidPolishEnv"}
 ```
 
-The tree is not clean yet. Only new errors in the files you changed matter.
+`euclid_polish/` and `scripts/` have no errors, and CI keeps it so. Silence one only for a wrong or missing stub
+of a dependency, with the rule and the reason on the line: `# pyright: ignore[reportMissingImports]  (optional)`.
 
 ## Layers
 
