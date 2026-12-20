@@ -29,7 +29,7 @@ SPECULATIVE_TERMINAL = frozenset({"DONE", "UNKNOWN"})
 _UNRESOLVED_LEDGER_STATES = frozenset({""}) | SPECULATIVE_TERMINAL
 
 #: DB states that mean the job may still be running — never re-accounted.
-_LIVE_DB_STATES = frozenset({"PENDING", "RUNNING", "REQUEUED", "RESIZING",
+LIVE_STATES = frozenset({"PENDING", "RUNNING", "REQUEUED", "RESIZING",
                              "SUSPENDED", "COMPLETING", "CONFIGURING"})
 
 
@@ -45,7 +45,7 @@ def ledger_is_final(ledger: Any) -> bool:
     speculative (``DONE``/``UNKNOWN``) nor a live snapshot (``RUNNING`` …
     recorded while the job still ran)."""
     s = normalize_state(ledger)
-    return s not in _UNRESOLVED_LEDGER_STATES and s not in _LIVE_DB_STATES
+    return s not in _UNRESOLVED_LEDGER_STATES and s not in LIVE_STATES
 
 
 def is_unresolved(ledger: Any, db_state: Any) -> bool:
@@ -56,11 +56,11 @@ def is_unresolved(ledger: Any, db_state: Any) -> bool:
       job ran) that the DB has since finalised.
     """
     lg, db = normalize_state(ledger), normalize_state(db_state)
-    if db in _LIVE_DB_STATES:
+    if db in LIVE_STATES:
         return False
     if lg in _UNRESOLVED_LEDGER_STATES:
         return True
-    return lg in _LIVE_DB_STATES and db != ""
+    return lg in LIVE_STATES and db != ""
 
 
 def display_state(ledger: Any, db_state: Any) -> str:
@@ -71,7 +71,7 @@ def display_state(ledger: Any, db_state: Any) -> str:
     lg, db = normalize_state(ledger), normalize_state(db_state)
     if ledger_is_final(lg):
         return lg
-    if db and (db in _LIVE_DB_STATES or db not in SPECULATIVE_TERMINAL
-               or lg in _LIVE_DB_STATES):
+    if db and (db in LIVE_STATES or db not in SPECULATIVE_TERMINAL
+               or lg in LIVE_STATES):
         return db
     return lg or db or "PENDING"

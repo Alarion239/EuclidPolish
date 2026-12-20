@@ -31,7 +31,9 @@ from __future__ import annotations
 
 import re
 import shlex
-from typing import Any, Protocol
+from typing import Any
+
+from euclid_polish.web.remote import SSHRunner
 
 #: Fields fetched from ``sacct``. Order is enforced via ``-o`` so we
 #: can index reliably. Pipe-separated (``-P``) so values containing
@@ -59,11 +61,6 @@ _SACCT_FIELDS: tuple[str, ...] = (
 )
 
 
-class _SSHRunner(Protocol):
-    def run(self, cmd: str, *, timeout: float = ...) -> tuple[int, str, str]: ...
-    def is_connected(self) -> bool: ...
-
-
 def build_sacct_command(jobid: str) -> str:
     """Return the exact shell command we run for one job's accounting."""
     fields = ",".join(_SACCT_FIELDS)
@@ -73,7 +70,7 @@ def build_sacct_command(jobid: str) -> str:
     return f"sacct -j {shlex.quote(str(jobid))} -P --noheader -o {fields}"
 
 
-def fetch_sacct_stats(ssh: _SSHRunner, jobid: str) -> dict[str, Any] | None:
+def fetch_sacct_stats(ssh: SSHRunner, jobid: str) -> dict[str, Any] | None:
     """Run ``sacct`` for ``jobid`` and return the folded post-mortem dict.
 
     Returns ``None`` when SSH is unavailable, when ``sacct`` errors, or

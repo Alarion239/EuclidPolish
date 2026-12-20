@@ -28,9 +28,10 @@ import json
 import shlex
 import time
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any
 
 from euclid_polish.config import Config
+from euclid_polish.web.remote import SSHRunner
 
 # ---------------------------------------------------------------------------
 # Public dataclasses
@@ -467,19 +468,6 @@ def fold_events(text: str) -> JobStatus:
 # SSH-backed fetcher
 # ---------------------------------------------------------------------------
 
-class _SSHRunner(Protocol):
-    """Minimal SSH interface :class:`JobStatusFetcher` needs.
-
-    Matches the shape of the SSH connection wrapper used elsewhere in
-    :mod:`euclid_polish.web` — declared as a Protocol so tests can pass
-    a stub.
-    """
-
-    def run(self, cmd: str, *, timeout: float = ...) -> tuple[int, str, str]: ...
-
-    def is_connected(self) -> bool: ...
-
-
 class JobStatusFetcher:
     """Read a remote ``.events`` file and fold it into :class:`JobStatus`.
 
@@ -491,7 +479,7 @@ class JobStatusFetcher:
     anything.
     """
 
-    def __init__(self, ssh: _SSHRunner | None) -> None:
+    def __init__(self, ssh: SSHRunner | None) -> None:
         self.ssh = ssh
 
     def fetch(self, events_path: str | None) -> JobStatus:

@@ -53,7 +53,7 @@ def test_reconcile_reads_the_ledger_once_for_many_terminal_jobs(db, job_log, mon
                       state=("DONE", "UNKNOWN", "CANCELLED")[i % 3])
     calls = _count_reads(monkeypatch, job_log)
 
-    changes = reconcile.reconcile_with_squeue([], db=db, job_log=job_log, ssh=None)
+    changes = reconcile.reconcile_with_squeue([], db=db, job_log=job_log, ssh=_SacctSSH())
 
     assert changes == {}
     assert sum(calls.values()) == 1, calls

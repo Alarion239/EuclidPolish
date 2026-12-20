@@ -17,12 +17,9 @@ import json
 import re
 import shlex
 from datetime import UTC, datetime
-from typing import Any, Protocol
+from typing import Any
 
-
-class _SSHRunner(Protocol):
-    def run(self, cmd: str, *, timeout: float = ...) -> tuple[int, str, str]: ...
-    def is_connected(self) -> bool: ...
+from euclid_polish.web.remote import SSHRunner
 
 
 def build_jobstats_command(jobid: str, *, cluster: str | None = None) -> str:
@@ -34,11 +31,11 @@ def build_jobstats_command(jobid: str, *, cluster: str | None = None) -> str:
 
 
 def fetch_jobstats_stats(
-    ssh: _SSHRunner,
+    ssh: SSHRunner,
     jobid: str,
     *,
     cluster: str | None = None,
-    timeout: float = 30,
+    timeout: int = 30,
 ) -> dict[str, Any] | None:
     """Fetch and parse a Jobstats report, or return ``None`` on failure."""
     if ssh is None or not ssh.is_connected():

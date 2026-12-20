@@ -32,11 +32,27 @@ import shlex
 import subprocess
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from euclid_polish.web import fasrc_config
+
+
+class SSHRunner(Protocol):
+    """What a function needs of a session to run commands on the cluster."""
+
+    def run(self, cmd: str, timeout: int = ...) -> tuple[int, str, str]: ...
+
+    def is_connected(self) -> bool: ...
+
+
+class SSHWriter(SSHRunner, Protocol):
+    """A session that can also write files there."""
+
+    def write_text(self, remote_path: str, content: str, *, executable: bool = ...,
+                   timeout: int = ...) -> tuple[int, str, str]: ...
+
 
 # ---------------------------------------------------------------------------
 # SSH ControlMaster session
@@ -242,15 +258,15 @@ class SSHSession:
         return (r.returncode, stdout,
                 r.stderr.decode("utf-8", errors="replace"))
 
-    def stream(self, cmd: str) -> Iterator[str]:
+    def stream(self, cmd: str) -> Generator[str, None, None]:
         """Yield stdout lines from ``cmd`` as they arrive (for ``tail -f``).
 
         The caller is responsible for terminating the generator. Closing it
         SIGTERMs the *local* ``ssh`` client, which closes the channel; there
         is no pty, so the remote process gets no SIGHUP and only stops at
         its next write (SIGPIPE). A remote command that can stay silent for
-        long must watch the channel itself (see the env-update heartbeat in
-        ``routes/fasrc.py``).
+        long must watch the channel itself (see the heartbeat of
+        :mod:`euclid_polish.web.cluster.env_update`).
 
         Deliberately does **not** acquire the concurrency semaphore: a
         log stream is long-lived (often open for the whole job) and would
@@ -405,6 +421,14 @@ class RemoteState:
             "socket":         self.ssh.cfg.socket if self.ssh else None,
             "last_error":     self.last_error,
         }
+
+    def disconnect(self) -> None:
+        """Close the session and forget why an earlier one failed."""
+        if self.ssh is not None:
+            self.ssh.disconnect()
+        self.ssh = None
+        self.connected_at = None
+        self.last_error = None
 
 
 STATE = RemoteState()

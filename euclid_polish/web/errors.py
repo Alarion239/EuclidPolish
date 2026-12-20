@@ -12,6 +12,8 @@ included, and an unhandled exception's 500 — is
 shape the route helpers return); every other path keeps Flask's default
 response. ``create_app`` registers the whole ``/api/`` prefix.
 
+:class:`Refused` is how the code under a route refuses a request.
+
 :func:`int_arg` is the one integer query-argument parser of the routes: a
 malformed value is a 400 (never a silent fallback to the default).
 """
@@ -23,6 +25,14 @@ from werkzeug.exceptions import HTTPException
 
 #: ``app.extensions`` key holding the registered JSON-error path prefixes.
 EXTENSION_KEY = "euclid_polish.json_error_prefixes"
+
+
+class Refused(HTTPException):
+    """The request cannot be answered: the reason the page shows, and the HTTP status."""
+
+    def __init__(self, reason: str, status: int = 400) -> None:
+        super().__init__(reason)
+        self.code = status
 
 
 def json_errors_for(app: Flask, *prefixes: str) -> None:

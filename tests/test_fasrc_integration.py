@@ -35,7 +35,7 @@ import pytest
 from euclid_polish.config import Config
 from euclid_polish.web import app as app_module
 from euclid_polish.web import fasrc_config, fasrc_jobs, fasrc_queue, job_config
-from euclid_polish.web.cluster import submission
+from euclid_polish.web.cluster import env_update, submission
 from euclid_polish.web.fasrc_gate import FASRC_OFFLINE_PAYLOAD
 from euclid_polish.web.helpers import purge_requests
 from euclid_polish.web.remote import STATE
@@ -660,7 +660,7 @@ def test_env_update_cancel_is_honoured_while_mamba_is_silent(
     """A mamba solve can print nothing for minutes; the remote heartbeat
     keeps the job ticking so a cancel lands within one heartbeat, not at
     mamba's next output line."""
-    monkeypatch.setattr(fasrc_routes, "_ENV_UPDATE_HEARTBEAT_S", 0.2)
+    monkeypatch.setattr(env_update, "HEARTBEAT_S", 0.2)
     _silent_mamba(fake_remote, tmp_path / "mamba.pid")
 
     job_id = client.post("/api/fasrc/env-update").get_json()["job_id"]
@@ -680,7 +680,7 @@ def test_env_update_remote_side_dies_when_the_channel_closes(
     """Cancel closes the stream; with no pty the remote processes get no
     signal, so the remote heartbeat watchdog notices its write failing and
     kills the remote process group (mamba included)."""
-    monkeypatch.setattr(fasrc_routes, "_ENV_UPDATE_HEARTBEAT_S", 0.2)
+    monkeypatch.setattr(env_update, "HEARTBEAT_S", 0.2)
     pid_file = tmp_path / "mamba.pid"
     _silent_mamba(fake_remote, pid_file)
     session = _ChannelDropSession(cwd=STATE.ssh.cwd, env=STATE.ssh.env)
@@ -709,7 +709,7 @@ def test_env_update_remote_side_dies_when_the_channel_closes(
 def test_env_update_heartbeat_never_reaches_the_log(fake_remote, client, monkeypatch):
     """Heartbeat lines are filtered, even one glued to a partial output line
     (mamba's prompt has no newline)."""
-    monkeypatch.setattr(fasrc_routes, "_ENV_UPDATE_HEARTBEAT_S", 0.1)
+    monkeypatch.setattr(env_update, "HEARTBEAT_S", 0.1)
     _env_update_shims(fake_remote)
     _write_mamba(fake_remote, """\
         printf 'Proceed ([y]/n)? '
@@ -731,7 +731,7 @@ def test_env_update_heartbeat_does_not_hold_the_stream_open(
         fake_remote, client, monkeypatch):
     """A quick update ends as soon as mamba does: the heartbeat (and its
     ``sleep``) must not keep the channel open for a full period."""
-    monkeypatch.setattr(fasrc_routes, "_ENV_UPDATE_HEARTBEAT_S", 30)
+    monkeypatch.setattr(env_update, "HEARTBEAT_S", 30)
     _env_update_shims(fake_remote)
 
     started = time.monotonic()

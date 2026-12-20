@@ -1094,6 +1094,9 @@ class TestFixedCpusEnforcement:
                 if "sbatch" in cmd:
                     return (0, "Submitted batch job 99999\n", "")
                 return (0, "", "")
+            def write_text(self, remote_path, content, *, executable=False, timeout=60):
+                _StubSSH.calls.append(content)
+                return (0, "", "")
         stub = _StubSSH()
         monkeypatch.setattr(remote.STATE, "ssh", stub)
         return stub

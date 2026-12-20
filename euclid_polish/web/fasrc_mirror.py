@@ -1,20 +1,10 @@
-"""One-shot rsync of the ENSEMBLE checkpoints from FASRC to this laptop.
+"""Copying the models from the cluster to this computer, when asked.
 
-Manual only (decided in W-Ops, 2026-09-26): the periodic poller used to be
-started by the training-status poll, which was deleted with the classic
-console, and an automatic ``rsync --delete-after`` that silently removes
-local-only files is not something to run unasked. ``POST
-/api/fasrc/mirror/trigger`` (with ``confirm=1``) runs :meth:`Mirror.trigger`
-as a local job; ``GET /api/fasrc/mirror/status`` reports the last run.
+Nothing starts it by itself: ``rsync --delete-after`` removes local files the cluster does not have.
 
-The mirror syncs the remote *ensemble* dir (sibling of ``cfg.ckpt_dir``) into
-the local ensemble dir. The member registry lives OUTSIDE the ensemble dir
-precisely so this mirror's ``--delete-after`` can't wipe it, and its archived
-tombstones keep a mirrored-back member from re-activating. Universal models
-the job log created on FASRC that are not registered (as active members or
-universal models) are excluded (``--exclude``), so the registry bootstrap
-never makes them ensemble members; pull them on Models › Universal. A
-registered universal model refreshes in place and stays standalone.
+The registry of the models lives outside the copied directory, so the copy cannot remove it. A model that
+was trained on the cluster but is not registered here is left out, or it would be registered as a side
+effect; Models > Universal pulls it. A registered one is refreshed in place.
 """
 
 from __future__ import annotations
@@ -22,12 +12,18 @@ from __future__ import annotations
 import os
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from typing import Any
 
 from euclid_polish.ensemble_registry import default_ensemble_dir
 from euclid_polish.web import fasrc_config
+from euclid_polish.web.helpers.purge_requests import request_stale_purge
 from euclid_polish.web.helpers.training_jobs import unregistered_universal_names
+from euclid_polish.web.jobs import REGISTRY as JOB_REGISTRY
+from euclid_polish.web.jobs import Job
 from euclid_polish.web.remote import STATE
+
+_JOB_KIND = "fasrc-mirror"
 
 
 def remote_ensemble_dir(cfg) -> str:
@@ -92,3 +88,24 @@ class Mirror:
 
 
 MIRROR = Mirror()
+
+
+def status() -> dict[str, Any]:
+    """The last copy, and the id of the job of one that runs now."""
+    running = JOB_REGISTRY.running(_JOB_KIND)
+    return {**asdict(MIRROR.status), "job_id": running.job_id if running else None}
+
+
+def start_pull() -> tuple[Job, bool]:
+    """Copy in a local job: ``(job, whether it is new)``. A copy that already runs is returned instead."""
+    def run(cap: Any) -> dict[str, Any]:
+        cap.write("$ rsync --delete-after <FASRC ensemble>/ <local mirror>\n")
+        last = MIRROR.trigger()
+        cap.write((last.last_stdout or "") + "\n")
+        if last.last_rc != 0:
+            raise RuntimeError(last.last_error or f"rsync exit {last.last_rc}")
+        request_stale_purge("mirrored the FASRC ensemble")
+        return {"last_rc": last.last_rc, "remote_dir": last.remote_dir,
+                "local_dir": last.local_dir, "last_run_at": last.last_run_at}
+
+    return JOB_REGISTRY.spawn_exclusive("FASRC: pull ensemble checkpoints", run, kind=_JOB_KIND)

@@ -24,7 +24,8 @@ from typing import Any
 
 from flask import Flask, jsonify, request
 
-from euclid_polish.web.remote import STATE
+from euclid_polish.web.errors import Refused
+from euclid_polish.web.remote import STATE, SSHSession
 
 FASRC_OFFLINE_PAYLOAD: dict[str, Any] = {
     "ok": False,
@@ -47,6 +48,19 @@ def fasrc_connected() -> bool:
     return session is not None and bool(session.is_connected())
 
 
+def connected_session() -> SSHSession:
+    """The shared session, for a view marked with :func:`requires_fasrc`: it can still drop after the gate."""
+    session = STATE.ssh
+    if session is None or not session.is_connected():
+        raise Refused("not connected")
+    return session
+
+
+def confirmed(answer: str | None) -> bool:
+    """Whether a form carries the answer of its confirmation dialog, which an accidental request does not."""
+    return str(answer or "").strip().lower() in ("1", "true", "yes")
+
+
 def register_fasrc_gate(app: Flask) -> None:
     """Refuse marked views with the C4 503 while FASRC is disconnected."""
 
@@ -64,6 +78,8 @@ def register_fasrc_gate(app: Flask) -> None:
 
 __all__ = [
     "FASRC_OFFLINE_PAYLOAD",
+    "confirmed",
+    "connected_session",
     "fasrc_connected",
     "register_fasrc_gate",
     "requires_fasrc",

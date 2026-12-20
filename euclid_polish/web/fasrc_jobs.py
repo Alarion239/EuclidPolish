@@ -216,6 +216,19 @@ def compact_params(params: dict[str, Any]) -> tuple[dict[str, Any], dict[str, in
     return kept, omitted
 
 
+#: Fields of a submitted form that say how the job runs or was sent, not what it computes.
+_NOT_TASK_PARAMS = frozenset({
+    "partition", "n_cpus", "n_gpus", "memory", "time_limit", "confirm", "label", "preset"})
+
+
+def task_params_json(params: dict[str, Any]) -> str:
+    """The task parameters of a submission as the log stores them.
+
+    Earlier runs are found by comparing this text, so the keys are sorted."""
+    return json.dumps({key: value for key, value in params.items() if key not in _NOT_TASK_PARAMS},
+                      ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+
+
 def compact_row(row: dict[str, Any]) -> dict[str, Any]:
     """A job-log / DB row with ``params`` (parsed, compacted) and
     ``params_omitted`` (``{key: size}``) in place of the raw ``params_json``.

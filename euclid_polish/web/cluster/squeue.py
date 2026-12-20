@@ -1,38 +1,42 @@
-"""Reading the output of ``squeue``."""
+"""Asking ``squeue`` for the user's jobs and reading what it prints."""
 
 from __future__ import annotations
 
 from typing import Any
 
+from euclid_polish.web.remote import SSHRunner
+
 SQUEUE_FMT = "%i|%j|%T|%M|%l|%D|%R|%S"
+#: The names of the columns of :data:`SQUEUE_FMT`.
+_COLUMNS = ("jobid", "name", "state", "time", "time_limit", "nodes", "reason", "start_time")
+
+
+class SqueueError(RuntimeError):
+    """``squeue`` failed; the message is what it printed."""
+
+
+def queued_jobs(ssh: SSHRunner) -> list[dict[str, str]]:
+    """The user's waiting and running jobs, one row per task of an array."""
+    rc, out, err = ssh.run(f"squeue -r -h -u $USER --format='{SQUEUE_FMT}'", timeout=15)
+    if rc != 0:
+        raise SqueueError(err.strip())
+    return parse_squeue(out)
 
 
 def parse_squeue(text: str) -> list[dict[str, str]]:
-    """Parse our fixed-format ``squeue`` output.
+    """The rows ``squeue`` prints with :data:`SQUEUE_FMT`.
 
-    We invoke squeue with ``--format`` and a pipe separator. The literal
-    ``\\t`` in modern SLURM's format string is NOT expanded — it shows up
-    as the two characters ``\t`` in the output, which silently broke the
-    earlier tab-based split. Pipes are passed through literally.
+    SLURM does not expand ``\\t`` in a format, so the columns are divided by a pipe. Text divided by tabs or
+    spaces is read too.
     """
     rows: list[dict[str, str]] = []
-    keys = ["jobid", "name", "state", "time", "time_limit",
-            "nodes", "reason", "start_time"]
-    for line in text.splitlines():
-        line = line.strip()
+    for line in map(str.strip, text.splitlines()):
         if not line or line.startswith("JOBID"):
             continue
-        # Tolerate both pipe and tab separation so old runs of the helper
-        # (or anyone pasting squeue output directly) still parse.
-        if "|" in line:
-            parts = line.split("|")
-        elif "\t" in line:
-            parts = line.split("\t")
-        else:
-            parts = line.split()
-        if len(parts) < len(keys):
-            parts += [""] * (len(keys) - len(parts))
-        rows.append(dict(zip(keys, parts[: len(keys)], strict=False)))
+        separator = next((mark for mark in "|\t" if mark in line), None)
+        values = line.split(separator)
+        values += [""] * (len(_COLUMNS) - len(values))
+        rows.append(dict(zip(_COLUMNS, values, strict=False)))
     return rows
 
 

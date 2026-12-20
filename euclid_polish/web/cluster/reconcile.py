@@ -1,211 +1,144 @@
-"""Bringing the recorded jobs in line with what ``squeue`` lists."""
+"""Bringing the recorded jobs in line with the cluster: what ``squeue`` lists, and a cancelled job."""
 
 from __future__ import annotations
 
 import contextlib
+import re
+import subprocess
 import time
 from typing import Any
 
 from euclid_polish.observability import JobLog
 from euclid_polish.web import fasrc_jobs
-from euclid_polish.web.cluster.accounting import fetch_accounting_stats, fetch_resource_summary
+from euclid_polish.web.cluster.accounting import collect
 from euclid_polish.web.cluster.squeue import (
-    SQUEUE_FMT,
+    SqueueError,
     aggregate_squeue_state,
     array_squeue_rows,
     parse_slurm_time,
-    parse_squeue,
+    queued_jobs,
 )
 from euclid_polish.web.cluster.states import SPECULATIVE_TERMINAL, TERMINAL_STATES
+from euclid_polish.web.errors import Refused
 from euclid_polish.web.fasrc_jobs import JobDB
+from euclid_polish.web.remote import SSHError, SSHRunner
 
-#: Grace period (seconds) before a submitted-but-never-seen-in-squeue job is
-#: flagged UNKNOWN. ``sbatch`` returns before the controller reliably lists the
-#: job, so a fresh job briefly absent from squeue is normal, not lost.
+#: ``sbatch`` answers before ``squeue`` lists the job, so a job missing this soon after it was sent is not
+#: lost.
 SUBMIT_GRACE_S = 120.0
+#: ASCII digits only: the id goes into a shell command as it is.
+_JOBID = re.compile(r"[0-9]+(?:_[0-9]+)?")
+
+
+def refresh_from_squeue(ssh: SSHRunner) -> list[dict[str, str]]:
+    """Ask ``squeue`` for the user's jobs, bring the recorded ones in line with it, and return its rows."""
+    rows = queued_jobs(ssh)
+    reconcile_with_squeue(rows, ssh=ssh)
+    return rows
 
 
 def sync_pending_on_connect(
-    ssh: Any,
+    ssh: SSHRunner | None,
     *,
     db: JobDB | None = None,
     job_log: JobLog | None = None,
     recent_limit: int = 50,
 ) -> dict[str, str]:
-    """Re-sync every non-terminal DB row against SLURM, fill missing post-mortems.
+    """Settle the jobs that ended while the console was off or disconnected.
 
-    Called whenever the SSH session becomes available — at server
-    startup (auto-connect succeeded) and at the manual
-    ``/api/fasrc/connect`` POST handler. Catches the case where a job
-    ran to completion while the server was offline: ``squeue`` no
-    longer lists it, so :func:`reconcile_with_squeue` marks it
-    ``DONE`` and (because ``ssh`` is passed) fetches its ``sacct``
-    accounting row into the CSV log.
-
-    Returns the same change dict as :func:`reconcile_with_squeue`.
-    Silently returns ``{}`` if SSH is missing, disconnected, or the
-    squeue call fails — startup sync must never break the connect
-    handshake.
+    Called whenever a session opens. Returns the changed states like :func:`reconcile_with_squeue`, and
+    ``{}`` without a session or an answer from ``squeue``: connecting must not fail because of it.
     """
-    if ssh is None:
+    if ssh is None or not ssh.is_connected():
         return {}
     try:
-        if not ssh.is_connected():
-            return {}
-        rc, out, _err = ssh.run(
-            f"squeue -r -h -u $USER --format='{SQUEUE_FMT}'", timeout=15,
-        )
-    except Exception:
+        rows = queued_jobs(ssh)
+    except (SqueueError, SSHError, subprocess.TimeoutExpired):
         return {}
-    if rc != 0:
-        return {}
-    squeue_rows = parse_squeue(out)
-    return reconcile_with_squeue(
-        squeue_rows, db=db, job_log=job_log,
-        recent_limit=recent_limit, ssh=ssh,
-    )
+    return reconcile_with_squeue(rows, db=db, job_log=job_log, recent_limit=recent_limit, ssh=ssh)
 
 
 def reconcile_with_squeue(squeue_rows: list[dict[str, Any]],
                           *, db: JobDB | None = None,
                           recent_limit: int = 50,
-                          ssh: Any | None = None,
+                          ssh: SSHRunner | None = None,
                           job_log: JobLog | None = None) -> dict[str, str]:
-    """Cross-check the JobDB against a live ``squeue`` snapshot.
+    """Set the state of the ``recent_limit`` newest recorded jobs from a list of ``squeue``.
 
-    For every non-terminal row among the ``recent_limit`` newest DB rows:
+    A listed job takes the state shown there. A job that is gone is ``DONE`` if it was seen running, else
+    ``UNKNOWN``. Both are assumptions: a job so marked that is listed again goes back to its live state.
 
-      * if its jobid IS in ``squeue_rows`` → set the DB state to whatever
-        squeue says it is (RUNNING / PENDING / FAILED / …);
-      * if its jobid is NOT in ``squeue_rows`` and the row has a
-        ``started_at`` → the job ran and has since finished, mark
-        ``DONE`` with ``ended_at = now``;
-      * if its jobid is NOT in ``squeue_rows`` and ``started_at`` is
-        missing → we never saw it start *and* it isn't queued anywhere
-        we can ask about, so mark ``UNKNOWN`` (only once it is more than
-        :data:`SUBMIT_GRACE_S` past submission).
-
-    A speculatively finalised row (``DONE``/``UNKNOWN``,
-    :data:`SPECULATIVE_TERMINAL`) that is alive in squeue again is re-synced
-    the same way, with its ``ended_at`` cleared.
-
-    Side effect: when a job transitions to a terminal state *and* an
-    SSH handle is provided, Jobstats plus ``sacct`` are queried for that
-    job and its post-mortem stats are folded into :data:`JOBLOG`. The CSV row was
-    already created at submit time; this fills in the actuals columns
-    (elapsed time, max RSS, exit code, …). Accounting failures are silent —
-    we never want to break the reconcile pass over a missing accounting
-    row.
-
-    Returns a dict ``{jobid: new_state}`` for every row whose state we
-    changed, which the caller can use to log/debug.
-
-    ``db`` defaults to the module-level :data:`DB` singleton;
-    ``job_log`` defaults to :data:`JOBLOG`. Tests pass isolated ones.
+    With ``ssh``, the jobs that ended are also looked up in the accounting (:func:`_account`).
+    Returns ``{jobid: new state}`` of the jobs that changed. ``db`` and ``job_log`` default to the
+    console's own.
     """
-    target_db  = db if db is not None else fasrc_jobs.DB
-    target_log = job_log if job_log is not None else fasrc_jobs.JOBLOG
+    jobs = db if db is not None else fasrc_jobs.DB
+    log = job_log if job_log is not None else fasrc_jobs.JOBLOG
+    recorded = jobs.list_recent(recent_limit)
     changes: dict[str, str] = {}
-    just_finalised: list[str] = []
-
-    db_rows = list(target_db.list_recent(recent_limit))
-    db_state_before = {s["jobid"]: (s.get("state") or "") for s in db_rows}
-    for stored in db_rows:
-        jobid = stored["jobid"]
-        cur   = stored.get("state") or ""
-        matching_rows = array_squeue_rows(jobid, squeue_rows)
-        live = aggregate_squeue_state(matching_rows)
-        alive = live in ("RUNNING", "PENDING")
-
-        if cur in TERMINAL_STATES:
-            # A speculatively-finalised job (DONE/UNKNOWN, assigned from a
-            # prior "absent from squeue" pass) that is alive again in squeue
-            # was finalised in error — squeue is the live truth, so fall
-            # through and re-sync it. Authoritative terminal states stay put.
-            if not (cur in SPECULATIVE_TERMINAL and alive):
-                continue
-            resurrecting = True
-        else:
-            resurrecting = False
-
-        if matching_rows:
-            assert live is not None
-            if live == "RUNNING":
-                target_db.update_state(
-                    jobid, state="RUNNING",
-                    started_at=time.time() - parse_slurm_time(
-                        max((r.get("time", "") for r in matching_rows),
-                            key=parse_slurm_time, default="")
-                    ),
-                    clear_ended=resurrecting,
-                )
-            else:
-                target_db.update_state(jobid, state=live,
-                                       clear_ended=resurrecting)
-            if live != cur:
-                changes[jobid] = live
-                if live in TERMINAL_STATES:
-                    just_finalised.append(jobid)
-            continue
-
-        # jobid is not in live squeue → finalise it.
-        if stored.get("started_at"):
-            target_db.update_state(jobid, state="DONE",
-                                   ended_at=time.time())
-            changes[jobid] = "DONE"
-            just_finalised.append(jobid)
-        else:
-            # A job we never saw start may simply not be in squeue *yet*
-            # (sbatch returns before the controller reliably lists it). Only
-            # flag UNKNOWN once it's been missing well past submission, so a
-            # fresh submission isn't killed in the UI the instant it lands.
-            submitted = stored.get("submitted_at") or 0.0
-            if (time.time() - submitted) < SUBMIT_GRACE_S:
-                continue
-            target_db.update_state(jobid, state="UNKNOWN",
-                                   ended_at=time.time())
-            changes[jobid] = "UNKNOWN"
-            just_finalised.append(jobid)
-
-    # Post-mortem accounting. We fetch sacct for jobs that JUST finalised
-    # this pass AND (re)try any recent job that is terminal in the DB but
-    # whose CSV log row still has no recorded state. sacct accounting lags
-    # the job's actual end by minutes — especially for CANCELLED / TIMEOUT
-    # — so a single fetch at finalisation often returns nothing and would
-    # leave the per-step history panel stuck on "pending" forever. Since
-    # reconcile runs on every dashboard poll, retrying here fills the row
-    # in as soon as sacct catches up.
-    needs_pm: list[str] = list(just_finalised)
-    retry = [jid for jid, stt in db_state_before.items()
-             if stt in TERMINAL_STATES and jid not in needs_pm]
-    # One ledger read for all of them, not one per job.
-    ledger_rows = target_log.get_many(retry) if retry else {}
-    for jid in retry:
-        row = ledger_rows.get(jid)
-        if row is not None and not (row.get("state") or "").strip():
-            needs_pm.append(jid)
-
-    if ssh is not None and needs_pm:
-        for jobid in needs_pm:
-            try:
-                if not target_log.accounting_attempt_due(jobid):
-                    continue
-                target_log.mark_accounting_attempt(jobid)
-                stats = fetch_accounting_stats(ssh, jobid)
-            except Exception:
-                stats = None
-            if not stats:
-                continue
-            # Merge the events stream's resource summary (GPU/CPU util)
-            # into the sacct actuals before recording.
-            pm_row = target_log.get(jobid)
-            stats.update(fetch_resource_summary(
-                ssh, pm_row.get("events_path") if pm_row else None))
-            # record_post_mortem fills the CSV row's actuals AND its real
-            # terminal ``state`` (e.g. CANCELLED / TIMEOUT) from sacct —
-            # squeue can't report those, so without this the per-step
-            # history panel would show the job stuck on "pending".
-            with contextlib.suppress(Exception):
-                target_log.record_post_mortem(jobid, stats)
-
+    for job in recorded:
+        state = _settle(jobs, job, squeue_rows)
+        if state is not None and state != job.get("state"):
+            changes[job["jobid"]] = state
+    if ssh is not None:
+        just_ended = [jobid for jobid, state in changes.items() if state in TERMINAL_STATES]
+        ended_before = [job["jobid"] for job in recorded
+                        if job.get("state") in TERMINAL_STATES and job["jobid"] not in just_ended]
+        _account(ssh, log, just_ended, ended_before)
     return changes
+
+
+def cancel_job(ssh: SSHRunner, jobid: str) -> None:
+    """Cancel a job, or one task of an array (``123_4``). The record of an array stays as it is after a task
+    was cancelled: its other tasks run on."""
+    if not _JOBID.fullmatch(jobid):
+        raise Refused("bad job id")
+    rc, _out, err = ssh.run(f"scancel {jobid}", timeout=10)
+    if rc != 0:
+        raise Refused(err.strip(), 500)
+    if "_" not in jobid:
+        fasrc_jobs.DB.update_state(jobid, state="CANCELLED", ended_at=time.time())
+
+
+def _settle(jobs: JobDB, job: dict[str, Any], squeue_rows: list[dict[str, Any]]) -> str | None:
+    """Store the state ``squeue`` gives one recorded job, and return it; ``None`` when the record stays."""
+    jobid, recorded = job["jobid"], job.get("state")
+    listed = array_squeue_rows(jobid, squeue_rows)
+    live = aggregate_squeue_state(listed)
+    revived = recorded in SPECULATIVE_TERMINAL and live in ("RUNNING", "PENDING")
+    if recorded in TERMINAL_STATES and not revived:
+        return None
+    now = time.time()
+    if live is not None:
+        started = (now - max(parse_slurm_time(row.get("time")) for row in listed)
+                   if live == "RUNNING" else None)
+        jobs.update_state(jobid, state=live, started_at=started, clear_ended=revived)
+        return live
+    if job.get("started_at"):
+        state = "DONE"
+    elif now - (job.get("submitted_at") or 0.0) < SUBMIT_GRACE_S:
+        return None
+    else:
+        state = "UNKNOWN"
+    jobs.update_state(jobid, state=state, ended_at=now)
+    return state
+
+
+def _account(ssh: SSHRunner, log: JobLog, just_ended: list[str], ended_before: list[str]) -> None:
+    """Record what ended jobs used, and the state ``squeue`` cannot tell (``CANCELLED``, ``TIMEOUT``).
+
+    The accounting can lag the end of a job by minutes, so the jobs that ended earlier are asked about
+    again as long as the log has no state for them.
+    """
+    logged = log.get_many(ended_before) if ended_before else {}
+    without_answer = [jobid for jobid in ended_before
+                      if jobid in logged and not (logged[jobid].get("state") or "").strip()]
+    for jobid in (*just_ended, *without_answer):
+        # A job without an answer is asked about again on a later pass; a page that polls must not fail on it.
+        with contextlib.suppress(Exception):
+            if not log.accounting_attempt_due(jobid):
+                continue
+            row = log.get(jobid)
+            stats = collect(ssh, log, jobid, row.get("events_path") if row else None)
+            if stats:
+                log.record_post_mortem(jobid, stats)
