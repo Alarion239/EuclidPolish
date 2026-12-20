@@ -30,7 +30,7 @@ def score_milestone(cap: scoring.ProgressBar, member: str, step: int) -> dict[st
     identity = score_store.score_identity()
     if identity["records_fp"] is None:
         raise RuntimeError("the test records (dirty_test + hr_test) are not local")
-    entry, curves, fields, record = scoring.score_model(
+    score = scoring.score_model(
         cap, model_specs.milestone_label(member, step), identity, fasrc_cache.records_local_dir(),
         done=0, total=len(identity["indices"]))
     store = scores_dir()
@@ -38,11 +38,11 @@ def score_milestone(cap: scoring.ProgressBar, member: str, step: int) -> dict[st
     index = read_scores(member)
     if index.get("identity") != identity:
         index = {"identity": identity, "steps": {}}
-    entry = {**entry, "step": int(step)}
+    entry = {**score.entry, "step": int(step)}
     index["steps"][str(int(step))] = entry
-    scoring.save_curves(store, f"{member}@{int(step)}", fields, curves)
+    scoring.save_curves(store, f"{member}@{int(step)}", score.fields, score.curves)
     atomic_files.write_json(store / f"{member}.json", index, indent=1)
-    atomic_files.write_json(store / f"{member}@{int(step)}.spectra.json", record, default=float)
+    atomic_files.write_json(store / f"{member}@{int(step)}.spectra.json", score.spectra, default=float)
     return entry
 
 

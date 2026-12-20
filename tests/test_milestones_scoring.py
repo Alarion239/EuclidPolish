@@ -107,8 +107,8 @@ def test_a_score_goes_to_the_milestone_store_not_the_universal_one(root, monkeyp
 
     def fake_score(cap, label, ident, records_dir, *, done, total):
         seen.update(label=label)
-        return ({"mean": 60.1, "integrated": [55.0, 64.0, 61.0, 60.4]}, np.zeros((2, 21, 4)), [1, 2],
-                {"available": True})
+        return scoring.ModelScore({"mean": 60.1, "integrated": [55.0, 64.0, 61.0, 60.4]},
+                                  np.zeros((2, 21, 4)), [1, 2], {"available": True})
 
     monkeypatch.setattr(scoring, "score_model", fake_score)
     entry = milestone_scores.score_milestone(None, member, 200000)

@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Protocol
+from typing import Any, NamedTuple, Protocol
 
 import numpy as np
 
@@ -126,11 +126,19 @@ class FieldMeasurements:
         return np.stack(self._curves)
 
 
+class ModelScore(NamedTuple):
+    """What scoring one network gives: its ``entry`` in the index, the ``curves`` ``(F, K, C)`` of the scored
+    ``fields``, and the ``spectra`` record, measured on the same outputs and truths."""
+
+    entry: dict[str, Any]
+    curves: np.ndarray
+    fields: list[int]
+    spectra: dict[str, Any]
+
+
 def score_model(cap: ProgressBar, label: str, identity: dict, records_dir: str, *,
-                done: int, total: int) -> tuple[dict, np.ndarray, list[int], dict]:
-    """Score the network of a checkpoint label (a milestone's too) on the
-    identity's test fields: ``(index entry, curves (F, K, C), fields, spectra
-    record)`` — the spectra come from the same outputs and truths."""
+                done: int, total: int) -> ModelScore:
+    """Score the network of a checkpoint label (a milestone's too) on the test fields of ``identity``."""
     started = time.monotonic()
     folder = networks.network_folder(label)
     name = os.path.basename(folder)
@@ -160,7 +168,7 @@ def score_model(cap: ProgressBar, label: str, identity: dict, records_dir: str, 
     record = {**measured.spectra.result(list(BAND_NAMES)), "name": name, "fingerprint": network.fingerprint,
               "identity": identity, "served_step": entry["served_step"],
               "computed_at": entry["scored_at"]}
-    return entry, stack, measured.fields, record
+    return ModelScore(entry, stack, measured.fields, record)
 
 
 def save_curves(store: str | os.PathLike[str], name: str, fields: Sequence[int],
@@ -276,13 +284,14 @@ def score_universal_models(cap: ProgressBar, *, members: Iterable[str] | None = 
     for k, name in enumerate(todo):
         log(f"  • scoring {name} on {per_model} test fields")
         try:
-            entry, curves, fields, record = score_model(cap, model_specs.member_label(name), identity,
-                                                        records_dir, done=k * per_model, total=total)
+            score = score_model(cap, model_specs.member_label(name), identity, records_dir,
+                                done=k * per_model, total=total)
         except Exception as exc:  # noqa: BLE001 — one model never voids the others
             failed[name] = f"{type(exc).__name__}: {exc}"
             log(f"  ! {name} not scored: {failed[name]}")
             continue
-        save_curves(store, name, fields, curves)
+        entry, record = score.entry, score.spectra
+        save_curves(store, name, score.fields, score.curves)
         index["models"][name] = entry
         _write_json(os.path.join(store, score_store.INDEX_NAME), index)
         _write_json(score_store.spectra_path(name), record)
