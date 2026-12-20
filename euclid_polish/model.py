@@ -29,7 +29,7 @@ from euclid_polish.provenance.records import Stamp
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.training import run_setup
 from euclid_polish.training.augmentation import stretch_pair
-from euclid_polish.training.data import TrainingData
+from euclid_polish.training.data import TrainingData, validation_path
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, member_psf_sets
 from euclid_polish.training.inference import (
     infer_checkpoint_output_knee_start,
@@ -72,15 +72,8 @@ def member_record_paths(
     Raises
     ------
     ValueError
-        If ``lr_path`` has no ``_train.`` in its name, so that no validation path can be derived.
+        If the name of a file has no ``_train.`` in it, so that its validation file is not known.
     """
-    valid_lr_path = lr_path.replace("_train.", "_validate.")
-    if valid_lr_path == lr_path:
-        raise ValueError(
-            "Cannot derive validation path: expected _train. in filename "
-            f"(got {lr_path!r})"
-        )
-
     def with_stars(path: str) -> str:
         head, name = os.path.split(path)
         if not name.startswith("clean_"):
@@ -88,8 +81,7 @@ def member_record_paths(
         return os.path.join(head, "hr_" + name[len("clean_"):])
 
     train_hr_path = hr_path if forward_onthefly else with_stars(hr_path)
-    valid_hr_path = with_stars(hr_path.replace("_train.", "_validate."))
-    return train_hr_path, valid_lr_path, valid_hr_path
+    return train_hr_path, validation_path(lr_path), with_stars(validation_path(hr_path))
 
 
 class Model:

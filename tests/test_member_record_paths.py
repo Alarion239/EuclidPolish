@@ -29,9 +29,18 @@ def test_live_training_reads_the_scene_without_stars_but_validates_on_hr():
     )
 
 
-def test_validation_path_requires_train_split_name():
-    with pytest.raises(ValueError, match="_train"):
-        member_record_paths(
-            "/r/dirty.tfrecord", "/r/clean.tfrecord",
-            forward_onthefly=False,
-        )
+@pytest.mark.parametrize(("lr", "hr", "wrong"), [
+    ("dirty.tfrecord", "clean_train.tfrecord", "dirty"), ("dirty_train.tfrecord", "my_truth.tfrecord", "my_truth")])
+def test_both_names_have_to_say_train(lr, hr, wrong):
+    """Validation would otherwise read the training targets."""
+    with pytest.raises(ValueError, match=f"validation file of '{wrong}.*_train"):
+        member_record_paths(f"/r/{lr}", f"/r/{hr}", forward_onthefly=False)
+
+
+def test_the_split_stands_in_the_name_of_the_file_not_of_its_folder():
+    assert member_record_paths("/run_train.1/dirty_train.tfrecord", "/run_train.1/clean_train.tfrecord",
+                               forward_onthefly=True) == (
+        "/run_train.1/clean_train.tfrecord",
+        "/run_train.1/dirty_validate.tfrecord",
+        "/run_train.1/hr_validate.tfrecord",
+    )

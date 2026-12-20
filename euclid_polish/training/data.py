@@ -35,6 +35,7 @@ from euclid_polish.image.units import electron_array
 from euclid_polish.instrument import EUCLID, Instrument
 from euclid_polish.training.augmentation import blur_target_tf, cut_random_pair, random_crop, random_dihedral
 from euclid_polish.training.python_calls import PYTHON_CALLS
+from euclid_polish.training.settings import SceneSettings
 from euclid_polish.training.target_blur import blur_target_array, validate_target_fwhm_arcsec
 
 __all__ = ["ArrayPairs", "RecordPairs", "SimulatedPairs", "TrainingData", "read_record_pairs"]
@@ -176,7 +177,7 @@ class ArrayPairs(TrainingData):
         hr: np.ndarray | Sequence[np.ndarray | Image],
         *,
         validation: float | int | tuple[Any, Any] = 0.1,
-        hr_crop: int = 256,
+        hr_crop: int = SceneSettings.hr_crop_size,
         crops_per_field: int | None = None,
         augment: bool = True,
         instrument: Instrument = EUCLID,
@@ -309,8 +310,8 @@ class SimulatedPairs(TrainingData):
         forward: ObservationModel,
         *,
         validation: int = 8,
-        crops_per_scene: int = 8,
-        hr_crop: int = 256,
+        crops_per_scene: int = SceneSettings.crops_per_field,
+        hr_crop: int = SceneSettings.hr_crop_size,
         augment: bool = True,
         target_fwhm_arcsec: float = Config.TARGET_PSF_FWHM_ARCSEC,
         workers: int | None = None,
@@ -489,7 +490,7 @@ class RecordPairs(TrainingData):
         self._train_paths = os.fspath(lr_path), os.fspath(hr_path)
         self._validation_paths = (
             (os.fspath(validation[0]), os.fspath(validation[1])) if validation is not None
-            else (_validation_path(self._train_paths[0]), _validation_path(self._train_paths[1])))
+            else (validation_path(self._train_paths[0]), validation_path(self._train_paths[1])))
         _check_crop_fits(_first_record_pair(*self._train_paths, instrument)[1], self._hr_crop)
         _first_record_pair(*self._validation_paths, instrument)
 
@@ -806,12 +807,18 @@ def _draw_by_keyword(draw: Callable[..., Any], rng: np.random.Generator) -> Any:
     return draw(rng=rng)
 
 
-def _validation_path(train_path: str) -> str:
-    """``.../dirty_train.tfrecord`` → ``.../dirty_validate.tfrecord``."""
+def validation_path(train_path: str) -> str:
+    """Return the validation file of a training file: ``d/dirty_train.x`` gives ``d/dirty_validate.x``.
+
+    Raises
+    ------
+    ValueError
+        If the name of the file has no ``_train.`` in it.
+    """
     folder, name = os.path.split(train_path)
     if "_train." not in name:
         raise ValueError(f"cannot derive the validation file of {name!r}, which has no '_train.' in its "
-                         f"name; pass validation=(lr_path, hr_path)")
+                         f"name; rename it, or use RecordPairs with validation=(lr_path, hr_path)")
     return os.path.join(folder, name.replace("_train.", "_validate."))
 
 
