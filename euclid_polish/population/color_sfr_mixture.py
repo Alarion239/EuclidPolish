@@ -143,9 +143,6 @@ class MixtureBin:
     alpha: np.ndarray       # (K,)
     mean: np.ndarray        # (K, d)
     cov: np.ndarray         # (K, d, d)
-    rows: int
-    sfr_rows: int
-    loglike: float
 
 
 def mixture_rows(rows, flux_vis_snr: np.ndarray, log_mass: np.ndarray,
@@ -221,8 +218,7 @@ def fit_mixture_model(values, noise, observed, weight, magnitude, sfr_valid, *,
         last = b == edges[-1]
         s = (magnitude >= a) & ((magnitude <= b) if last else (magnitude < b))
         fit = xd_fit(values[s], noise[s], observed[s], weight[s], n_components, rng=rng)
-        bins.append(MixtureBin(float(a), float(b), fit["alpha"], fit["mean"], fit["cov"],
-                               int(s.sum()), int((s & sfr_valid).sum()), fit["loglike"]))
+        bins.append(MixtureBin(float(a), float(b), fit["alpha"], fit["mean"], fit["cov"]))
     return bins
 
 

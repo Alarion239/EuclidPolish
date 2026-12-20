@@ -8,21 +8,18 @@ sample the field's PSF variation. :class:`PSFSet` holds those K
 and exposes:
 
   * :meth:`mean`   — the field-averaged PSF (a single :class:`PSF`).
-  * :meth:`sample_for_generation` — draw one PSF for a synthetic scene:
-    pick a cluster weighted by its star count (few-star, noisier PSFs
-    appear rarely), then with a configurable probability rotate it by a
-    random roll angle (modelling the per-pointing telescope roll). We do
-    NOT blend two cluster PSFs — blending rolls would superimpose
-    diffraction spikes into an unphysical multi-spike PSF.
+  * :meth:`draw_sample` — draw what one synthetic scene sees: a cluster,
+    weighted by its star count (few-star, noisier PSFs appear rarely), and
+    with a configurable probability a roll of the telescope. Two clusters
+    are never blended, because blended rolls have more diffraction spikes
+    than a real PSF.
+  * :meth:`apply_sample` — the kernel of this band for such a draw. One draw
+    serves all bands, so that they share the place and the roll.
   * grid ops (:meth:`resampled_to`, :meth:`centre_cropped_to`,
     :meth:`recentred`) that map over the members and return a new set.
-  * FITS I/O — a multi-extension file whose **PrimaryHDU is the mean
-    PSF** (so every existing single-PSF consumer that reads HDU[0]
-    keeps working unchanged) and whose ImageHDUs 1..K are the cluster
+  * FITS I/O — a multi-extension file whose PrimaryHDU is the mean PSF, for
+    programs that read one PSF, and whose ImageHDUs 1..K are the cluster
     kernels.
-
-``PSF`` stays a clean single-kernel value object; ``PSFSet`` only
-*composes* it, so no ``PSF`` operation has to learn about stacks.
 """
 
 from __future__ import annotations
@@ -258,11 +255,14 @@ class PSFSet(StampCarrier):
         rotation_order: int = 3,
         warp_displacement: tuple[np.ndarray, np.ndarray] | None = None,
     ) -> PSF:
-        """Realise a :class:`PSFSample` against THIS band's set: take cluster
-        ``sample.index`` (clamped if this set has fewer members — e.g. a
-        Gaussian-fallback band), rotate by the shared roll, and optionally
-        apply the shared elastic warp. No blending, no cropping — one real
-        single-roll kernel."""
+        """The kernel of this band for a draw: cluster ``sample.index``, rotated
+        by the shared roll and optionally deformed by the shared elastic warp.
+
+        A set with fewer members than ``sample.index`` gives its last one. With
+        one member, it is the PSF of the whole field. With more, the band then
+        shows another place of the focal plane than the bands that have them
+        all; :class:`~euclid_polish.psf.model.EnsemblePSF` warns about such sets.
+        """
         psf = self.psfs[min(int(sample.index), self.n - 1)]
         if sample.angle is not None:
             psf = psf.rotated(float(sample.angle), order=int(rotation_order))
@@ -273,29 +273,6 @@ class PSFSet(StampCarrier):
                 displacement=warp_displacement,
             )
         return psf
-
-    def sample_for_generation(
-        self,
-        rng: np.random.Generator,
-        *,
-        use_unrotated_prob: float = 0.3,
-        angle_min: int = 1,
-        angle_max: int = 359,
-        rotation_order: int = 3,
-        warp_prob: float = 0.0,
-        warp_alpha_max: float = 0.0,
-        warp_sigma: float = 3.0,
-    ) -> PSF:
-        """Single-set convenience: ``apply_sample(draw_sample(rng))``. The
-        multi-band generator instead draws one :class:`PSFSample` and applies
-        it across all bands so the roll + field position are shared."""
-        spec = self.draw_sample(
-            rng, use_unrotated_prob=use_unrotated_prob,
-            angle_min=angle_min, angle_max=angle_max,
-            warp_prob=warp_prob, warp_alpha_max=warp_alpha_max,
-            warp_sigma=warp_sigma,
-        )
-        return self.apply_sample(spec, rotation_order=rotation_order)
 
     # ------------------------------------------------------------------
     # Grid operations — map over members, return a new PSFSet

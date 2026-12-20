@@ -205,11 +205,3 @@ def mjy_per_sr_to_electrons_factor(band: BandConfig,
     ujy_per_mjy_sr = 1.0e12 * omega          # µJy per (MJy/sr) at this pixel
     return float(ujy_per_mjy_sr * 10.0 ** (
         0.4 * (band.sim_zeropoint_e - Config.AB_ZP_UJY)))
-
-
-def mjy_per_sr_to_electrons(arr: np.ndarray, band: BandConfig,
-                            pixel_scale_arcsec: float) -> np.ndarray:
-    """Convert a surface-brightness image (MJy/sr) to electrons over
-    ``band``'s stack at the given angular pixel scale."""
-    factor = np.float32(mjy_per_sr_to_electrons_factor(band, pixel_scale_arcsec))
-    return (np.asarray(arr, dtype=np.float32) * factor).astype(np.float32)

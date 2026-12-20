@@ -26,6 +26,11 @@ def _gauss(side: int, fwhm: float, scale: float = 0.05) -> PSF:
     return PSF(data=g / g.sum(), pixel_scale=scale)
 
 
+def _drawn(pset: PSFSet, rng: np.random.Generator, **options) -> PSF:
+    """The kernel of one draw, as the forward model takes it."""
+    return pset.apply_sample(pset.draw_sample(rng, **options))
+
+
 def test_from_psfs_normalises_and_keeps_metadata():
     pset = PSFSet.from_psfs([_delta(11, -1, 0), _delta(11, 1, 0)],
                             centroids=[(10.0, 2.0), (10.2, 2.0)])
@@ -52,10 +57,10 @@ def test_mean_is_unit_sum_average():
     assert m.data[7, 5] == pytest.approx(0.5)
 
 
-def test_sample_for_generation_unit_sum_and_reproducible():
+def test_a_drawn_kernel_has_unit_sum_and_repeats_with_the_seed():
     pset = PSFSet.from_psfs([_gauss(31, 2.0), _gauss(31, 5.0)])
-    a = pset.sample_for_generation(np.random.default_rng(42))
-    b = pset.sample_for_generation(np.random.default_rng(42))
+    a = _drawn(pset, np.random.default_rng(42))
+    b = _drawn(pset, np.random.default_rng(42))
     assert a.total_flux == pytest.approx(1.0, abs=1e-5)
     np.testing.assert_allclose(a.data, b.data)          # seed-reproducible
 
@@ -99,7 +104,7 @@ def test_sample_weights_by_star_count():
                             n_stars=[1, 999])
     rng = np.random.default_rng(0)
     # Force no rotation so each draw is exactly one of the two members.
-    picks = [pset.sample_for_generation(rng, use_unrotated_prob=1.0)
+    picks = [_drawn(pset, rng, use_unrotated_prob=1.0)
              for _ in range(400)]
     n_first = sum(np.allclose(p.data, pset.psfs[0].data) for p in picks)
     assert n_first < 20            # the 1-star PSF almost never appears
@@ -115,7 +120,7 @@ def test_sample_unrotated_vs_rotated_probability():
     rotated (differ from every member)."""
     pset = PSFSet.from_psfs([_gauss(31, 2.0)])      # single member, K=1
     rng = np.random.default_rng(1)
-    draws = [pset.sample_for_generation(rng, use_unrotated_prob=0.3)
+    draws = [_drawn(pset, rng, use_unrotated_prob=0.3)
              for _ in range(600)]
     unrot = sum(np.allclose(d.data, pset.psfs[0].data) for d in draws)
     assert 0.2 < unrot / len(draws) < 0.4           # ~30%
@@ -128,7 +133,7 @@ def test_sample_rotation_angle_is_in_1_359():
     pset = PSFSet.from_psfs([_gauss(31, 2.0)])
     rng = np.random.default_rng(2)
     for _ in range(50):
-        d = pset.sample_for_generation(rng, use_unrotated_prob=0.0)
+        d = _drawn(pset, rng, use_unrotated_prob=0.0)
         # A rotated Gaussian-with-no-asymmetry is ≈ itself, but flux is kept.
         assert d.total_flux == pytest.approx(1.0, abs=1e-5)
 
