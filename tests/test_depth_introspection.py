@@ -109,9 +109,8 @@ def test_prune_orphaned_checkpoints(tmp_path):
     assert prune_orphaned_checkpoints(str(tmp_path / "empty")) == 0
 
 
-def test_mixed_depth_ensemble_loads_and_predicts(tmp_path, monkeypatch):
-    """A 1-block and a 2-block member coexist: each loads at ITS depth and the
-    ensemble mean/std work — the whole point of per-checkpoint introspection."""
+def test_networks_of_different_depths_load_together(tmp_path):
+    """Each network loads at the depth of its checkpoint."""
     from euclid_polish.ensemble import EnsembleModel
 
     base = str(tmp_path / "ensemble")
@@ -124,6 +123,6 @@ def test_mixed_depth_ensemble_loads_and_predicts(tmp_path, monkeypatch):
     assert ens.n_members == 2
     assert sorted(m._num_res_blocks for m in ens.members) == [1, 2]
     lr = np.random.default_rng(0).normal(0, 1, (8, 8, 4)).astype(np.float32)
-    mean, std = ens.predict(lr)
-    assert mean.shape == (16, 16, 4) and std.shape == (16, 16, 4)
-    assert float(std.mean()) > 0                    # genuinely different nets
+    first, second = ens.member_arrays(lr)
+    assert first.shape == second.shape == (16, 16, 4)
+    assert not np.array_equal(first, second)

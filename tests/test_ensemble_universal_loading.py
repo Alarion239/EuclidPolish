@@ -1,6 +1,4 @@
-"""EnsembleModel(include_universal=True): a registered universal (standalone)
-model loads as an ensemble of one, but only by explicit label — the default
-ensemble (mean, Evaluate, gate fits, production) never sees it.
+"""EnsembleModel(include_universal=True): a universal model of the registry loads only by its label.
 
 ``Model`` is stubbed so nothing loads TensorFlow checkpoints."""
 from __future__ import annotations
@@ -42,7 +40,7 @@ def base(tmp_path, monkeypatch):
     b = str(tmp_path / "ensemble")
     _mk(b, 1)
     _mk(b, 2)
-    er.load_registry(b)                       # 01, 02 bootstrap as ensemble members
+    er.load_registry(b)                       # 01, 02 bootstrap as active
     for i in (211, 212):                      # registered BEFORE their dirs land
         er.add_universal_entry(b, f"member_{i}")
         _mk(b, i)
@@ -75,16 +73,16 @@ def test_include_universal_needs_explicit_labels(base):
         EnsembleModel(base, include_universal=True, starless=False)
 
 
-def test_the_default_ensemble_never_sees_universal_models(base):
+def test_no_labels_never_loads_universal_models(base):
     assert EnsembleModel(base).member_labels == ["01·psnr", "02·psnr"]
     assert EnsembleModel(base, starless=False).member_labels == ["01·psnr", "02·psnr"]
     assert er.regime_labels(base, False) == ["01·psnr", "02·psnr"]
-    with pytest.raises(ValueError, match="is not an active ensemble member with a checkpoint"):
+    with pytest.raises(ValueError, match="is not an active model with a checkpoint"):
         EnsembleModel(base, labels=["211·psnr"])
 
 
 def test_unknown_or_unloadable_labels_name_both_classes(base):
-    msg = "is not an active ensemble member or a universal model with a checkpoint"
+    msg = "is not an active or a universal model with a checkpoint"
     with pytest.raises(ValueError, match=f"member_09 {msg}"):
         EnsembleModel(base, labels=["09"], include_universal=True)
     with pytest.raises(ValueError, match=f"member_213 {msg}"):  # no checkpoint yet
@@ -96,7 +94,7 @@ def test_unknown_or_unloadable_labels_name_both_classes(base):
 def test_regime_filter_applies_to_universal_models(base):
     er.add_universal_entry(base, "member_214")
     _mk(base, 214, starless=True)
-    with pytest.raises(ValueError, match="member_214 is a starless member"):
+    with pytest.raises(ValueError, match="member_214 is a starless model"):
         EnsembleModel(base, labels=["214"], include_universal=True, starless=False)
     assert EnsembleModel(base, labels=["214"], include_universal=True).member_labels == ["214·psnr"]
 
@@ -105,12 +103,3 @@ def test_an_archived_universal_model_no_longer_loads(base):
     er.archive_member_entry(base, "member_212", zip_path="models/u.zip", commit=None)
     with pytest.raises(ValueError, match="member_212"):
         EnsembleModel(base, labels=["212"], include_universal=True)
-
-
-def test_ensemble_available_ignores_universal_models(tmp_path, monkeypatch):
-    monkeypatch.setattr(ens, "Model", _FakeModel)
-    b = str(tmp_path / "ensemble")
-    er.add_universal_entry(b, "member_211")
-    _mk(b, 211)
-    assert ens.ensemble_available(b) is False
-    assert EnsembleModel(b, labels=["211"], include_universal=True).n_members == 1

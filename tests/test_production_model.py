@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from euclid_polish import ensemble_registry
-from euclid_polish.eval import production_model
+from euclid_polish.eval import ensemble_infer, production_model
 from euclid_polish.eval.model_identity import current_eval_identity
 from euclid_polish.eval.production_model import load_production_model
 from euclid_polish.image import Image, Role
@@ -92,3 +92,12 @@ def test_a_production_model_that_does_not_load_is_an_error(base, monkeypatch):
     monkeypatch.setattr(production_model, "EnsembleModel", failing)
     with pytest.raises(RuntimeError, match="member_238 does not load: no checkpoint"):
         load_production_model(base)
+
+
+def test_the_names_of_the_scripts_outside_the_library_still_work(base):
+    model = ensemble_infer.load_eval_ensemble(base, log=None)
+    lr = np.ones((4, 4, 4), np.float32)
+    vis, sr, rest = ensemble_infer.sr_from_model(model, lr)
+    np.testing.assert_array_equal(vis, lr[..., 0])
+    np.testing.assert_array_equal(sr, model.super_resolve(lr))
+    assert rest is None

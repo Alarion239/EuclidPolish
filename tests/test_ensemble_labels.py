@@ -1,4 +1,4 @@
-"""EnsembleModel: the explicit member-label subset and the gain definitions.
+"""EnsembleModel: which networks it loads and which of them it runs.
 
 ``Model`` is stubbed so nothing loads TensorFlow checkpoints."""
 from __future__ import annotations
@@ -11,7 +11,6 @@ import pytest
 
 from euclid_polish import ensemble as ens
 from euclid_polish.ensemble import EnsembleModel
-from euclid_polish.image import Image
 
 
 class _FakeModel:
@@ -63,33 +62,23 @@ def test_labels_refuse_inactive_duplicate_or_other_regime_members(base):
 def test_no_labels_keeps_the_registry_order_and_regime_filter(base):
     assert EnsembleModel(base, starless=False).member_labels == [
         "01·psnr", "02·psnr", "03·psnr"]
-    assert EnsembleModel(base, starless=False, n_members=2).member_labels == [
-        "01·psnr", "02·psnr"]
 
 
-class _Stub:
-    def __init__(self, fn):
-        self._fn = fn
-        self.id = None
+class _Constant:
+    def __init__(self, value):
+        self.value = value
 
-    def upsample_array(self, arr):
-        return np.asarray(self._fn(arr), np.float32)
+    def upsample_array(self, lr):
+        return np.full((2, 2, 1), self.value, np.float32)
 
 
-def test_gain_keys_have_one_meaning_each():
-    rng = np.random.default_rng(1)
-    hr = (rng.random((8, 8, 1)) * 100.0).astype(np.float32)
-    noise = [rng.normal(0, s, hr.shape).astype(np.float32) for s in (1.0, 2.0, 4.0)]
-    e = EnsembleModel("x", _models=[_Stub(lambda a, p=p: hr + p) for p in noise])
-    img = Image(data=hr, pixel_scale_arcsec=0.05, band_names=("VIS",), is_clean=False, index=0)
-    out = e.evaluate([img], [img])
-    per = out["per_member_psnr"]
-    assert out["best_member_psnr"] == pytest.approx(max(per))
-    assert out["best_member_label"] == out["per_member_labels"][int(np.argmax(per))]
-    assert out["ensemble_vs_mean_member_db"] == pytest.approx(
-        out["ensemble_psnr"] - np.mean(per))
-    assert out["ensemble_vs_best_member_db"] == pytest.approx(
-        out["ensemble_psnr"] - max(per))
-    # ensemble_gain_db is the "vs mean member" number everywhere (the eval
-    # summary rebuilt from cached cubes uses the same definition)
-    assert out["ensemble_gain_db"] == pytest.approx(out["ensemble_vs_mean_member_db"])
+def test_member_arrays_runs_the_asked_networks_in_order():
+    networks = EnsembleModel("x", _models=[_Constant(v) for v in (1.0, 2.0, 3.0)])
+    lr = np.zeros((1, 1, 1))
+    assert networks.member_arrays(lr)[:, 0, 0, 0].tolist() == [1.0, 2.0, 3.0]
+    assert networks.member_arrays(lr, indices=[2, 0])[:, 0, 0, 0].tolist() == [3.0, 1.0]
+
+
+def test_member_arrays_needs_a_network():
+    with pytest.raises(RuntimeError, match="no model is loaded from 'x'"):
+        EnsembleModel("x", _models=[]).member_arrays(np.zeros((1, 1, 1)))

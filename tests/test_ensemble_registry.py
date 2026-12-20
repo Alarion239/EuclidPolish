@@ -92,15 +92,6 @@ def test_next_member_names_empty_ensemble(tmp_path):
     assert er.next_member_names(base, 2) == ["member_00", "member_01"]
 
 
-def test_ensemble_available_respects_registry(tmp_path):
-    base = str(tmp_path / "ensemble")
-    _mk_member(base, 0)
-    assert ens.ensemble_available(base) is True
-    er.load_registry(base)
-    er.archive_member_entry(base, "member_00", zip_path="z", commit=None)
-    assert ens.ensemble_available(base) is False   # dir on disk, but archived
-
-
 def test_default_ensemble_dir_is_ckpt_sibling(monkeypatch, tmp_path):
     monkeypatch.setattr(Config, "DEFAULT_CHECKPOINT_DIR",
                         str(tmp_path / "ckpt/wdsr"))
