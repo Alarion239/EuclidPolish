@@ -18,7 +18,6 @@ import tensorflow as tf
 import euclid_polish.catalog.catalog_object as catalog_mod
 import euclid_polish.provenance.defaults as defaults_mod
 import euclid_polish.provenance.ids as ids_mod
-import euclid_polish.training.trainer as trainer_mod
 from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.config import Config
 from euclid_polish.provenance.checkpoint import (
@@ -28,6 +27,7 @@ from euclid_polish.provenance.checkpoint import (
 from euclid_polish.provenance.ids import ProvId
 from euclid_polish.provenance.records import Process, Stamp
 from euclid_polish.provenance.store import ProvStore
+from euclid_polish.training import run_record
 from euclid_polish.training.trainer import Trainer
 
 _TAKEN = "aaaaaaaa"
@@ -55,10 +55,10 @@ def _tiny_model():
 
 def test_trainer_checkpoint_id_avoids_existing_sidecar(tmp_path, monkeypatch, scripted_draws):
     store = _store_with_taken_sidecar(tmp_path)
-    monkeypatch.setattr(trainer_mod, "default_store", lambda: store)
+    monkeypatch.setattr(run_record, "default_store", lambda: store)
     ckpt = str(tmp_path / "ckpt")
     tr = Trainer(_tiny_model(), checkpoint_dir=ckpt)
-    tr._emit_checkpoint_provenance()
+    tr.parts.record.stamp_checkpoints()
     assert str(read_checkpoint_provenance(ckpt).id) == _FREE
 
 
@@ -66,12 +66,12 @@ def test_trainer_writes_no_stamp_when_the_store_fails(tmp_path, monkeypatch):
     def _broken():
         raise OSError("store unavailable")
 
-    monkeypatch.setattr(trainer_mod, "default_store", _broken)
+    monkeypatch.setattr(run_record, "default_store", _broken)
     ckpt = str(tmp_path / "ckpt")
     tr = Trainer(_tiny_model(), checkpoint_dir=ckpt)
-    tr._emit_checkpoint_provenance()           # best-effort: must not raise
+    tr.parts.record.stamp_checkpoints()           # best-effort: must not raise
     assert read_checkpoint_provenance(ckpt) is None
-    assert tr._model_prov_id is None           # the next save retries
+    assert tr.parts.record.model_id is None           # the next save retries
 
 
 def test_catalog_id_avoids_existing_sidecar(tmp_path, monkeypatch, scripted_draws):

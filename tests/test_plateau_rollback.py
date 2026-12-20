@@ -3,38 +3,24 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.training.trainer import (
-    Trainer,
-    _plateau_recovery_step,
-    _plateau_wants_rollback,
-)
+from euclid_polish.training.plateau import is_far_below, recovery_step
+from euclid_polish.training.trainer import Trainer
 
 # ── pure regime decision ────────────────────────────────────────────────────
 
 def test_rollback_when_score_sits_below_best():
     # member_09 case: best 43.972, stuck at 43.53 → gap 0.44 ≥ 0.2 → rollback
-    assert _plateau_wants_rollback(43.53, 43.972, min_gap=0.2,
-                                   has_best_ckpt=True, save_best_only=True)
+    assert is_far_below(43.53, 43.972, min_gap=0.2)
 
 
 def test_no_rollback_on_converged_plateau():
     # score ≈ best → this is convergence; reduce LR in place
-    assert not _plateau_wants_rollback(43.95, 43.972, min_gap=0.2,
-                                       has_best_ckpt=True, save_best_only=True)
-
-
-def test_no_rollback_without_checkpoint_or_save_best():
-    assert not _plateau_wants_rollback(43.0, 44.0, min_gap=0.2,
-                                       has_best_ckpt=False, save_best_only=True)
-    assert not _plateau_wants_rollback(43.0, 44.0, min_gap=0.2,
-                                       has_best_ckpt=True, save_best_only=False)
+    assert not is_far_below(43.95, 43.972, min_gap=0.2)
 
 
 def test_no_rollback_on_nonfinite_scores():
-    assert not _plateau_wants_rollback(float("nan"), 44.0, min_gap=0.2,
-                                       has_best_ckpt=True, save_best_only=True)
-    assert not _plateau_wants_rollback(43.0, float("-inf"), min_gap=0.2,
-                                       has_best_ckpt=True, save_best_only=True)
+    assert not is_far_below(float("nan"), 44.0, min_gap=0.2)
+    assert not is_far_below(43.0, float("-inf"), min_gap=0.2)
 
 
 # ── LR recovery: plateau cuts are provisional ───────────────────────────────
@@ -42,20 +28,20 @@ def test_no_rollback_on_nonfinite_scores():
 def test_recovery_undoes_one_cut_per_new_best():
     # two cuts (0.5² = 0.25), then two new bests → back to 1.0
     scale, cuts = 0.25, 2
-    scale, cuts = _plateau_recovery_step(scale, 0.5, cuts)
+    scale, cuts = recovery_step(scale, 0.5, cuts)
     assert (scale, cuts) == (0.5, 1)
-    scale, cuts = _plateau_recovery_step(scale, 0.5, cuts)
+    scale, cuts = recovery_step(scale, 0.5, cuts)
     assert (scale, cuts) == (1.0, 0)
 
 
 def test_recovery_never_exceeds_schedule_value():
     # a spike halving (not counted) keeps the cap meaningful
-    scale, cuts = _plateau_recovery_step(0.9, 0.5, 1)
+    scale, cuts = recovery_step(0.9, 0.5, 1)
     assert scale == 1.0 and cuts == 0
 
 
 def test_recovery_noop_without_cuts():
-    assert _plateau_recovery_step(0.5, 0.5, 0) == (0.5, 0)
+    assert recovery_step(0.5, 0.5, 0) == (0.5, 0)
 
 
 # ── Trainer.restore resume_track ────────────────────────────────────────────

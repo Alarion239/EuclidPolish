@@ -8,6 +8,7 @@ import tensorflow as tf
 
 from euclid_polish.training import trainer as trainer_module
 from euclid_polish.training.models.wdsr import wdsr
+from euclid_polish.training.spike_guard import SpikeGuard, SpikeLimits
 from euclid_polish.training.trainer import Trainer
 
 
@@ -33,8 +34,7 @@ def _train(trainer: Trainer, steps: int, warnings: list[str] | None = None, *, e
 def spikes(monkeypatch) -> set[int]:
     """Steps whose window counts as a spike; empty means that every window does."""
     chosen: set[int] = set()
-    monkeypatch.setattr(trainer_module, "_is_grad_spike",
-                        lambda _norm, step, _threshold: not chosen or step in chosen)
+    monkeypatch.setattr(SpikeGuard, "sees_spike", lambda _guard, _window, step: not chosen or step in chosen)
     return chosen
 
 
@@ -43,8 +43,7 @@ def test_a_finished_run_returns_none(trainer):
 
 
 def test_a_run_that_keeps_diverging_returns_the_step_at_which_it_gave_up(trainer, spikes, monkeypatch):
-    monkeypatch.setattr(trainer_module, "GRAD_SPIKE_MAX_ROLLBACKS", 1)
-    monkeypatch.setattr(trainer_module, "GRAD_SPIKE_MAX_LR_HALVINGS", 1)
+    monkeypatch.setattr(trainer_module, "SPIKE_LIMITS", SpikeLimits(max_rollbacks=1, max_lr_halvings=1))
     spikes.add(4)
     warnings: list[str] = []
     assert _train(trainer, 10, warnings) == 2       # back at the checkpoint of step 2

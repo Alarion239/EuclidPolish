@@ -156,10 +156,10 @@ def test_the_trainer_adds_the_penalty_to_the_gradient_not_to_the_logged_loss(tmp
     assert losses["one"][0] == losses["plain"][0]       # same weights at the first step
     assert any(not np.array_equal(a, b) for a, b in
                zip(plain.model.get_weights(), weighted.model.get_weights(), strict=True))
-    window = weighted._read_window()
-    assert window["isotropy"] > 0.0
-    assert plain._read_window()["isotropy"] == 0.0
-    assert not np.array_equal(weighted._isotropy.mean.numpy(), 1.0)
+    window = weighted.parts.window.read()
+    assert window.isotropy > 0.0
+    assert plain.parts.window.read().isotropy == 0.0
+    assert not np.array_equal(weighted.checkpoint.isotropy.mean.numpy(), 1.0)
 
 
 def test_the_penalty_needs_electrons_in_and_out(tmp_path):
@@ -177,9 +177,9 @@ def test_the_moving_average_travels_with_the_checkpoint(tmp_path):
     for _ in range(2):
         first.train_step(lr, hr)
     first.checkpoint_manager.save()
-    saved = first._isotropy.mean.numpy()
+    saved = first.checkpoint.isotropy.mean.numpy()
     resumed = _trainer(tmp_path / "m", isotropy=ResidualIsotropy(), weight=1.0)
-    np.testing.assert_array_equal(resumed._isotropy.mean.numpy(), saved)
+    np.testing.assert_array_equal(resumed.checkpoint.isotropy.mean.numpy(), saved)
     # A checkpoint without the penalty resumes with it (an isotropic start),
     # and one with it loads into a trainer without it.
     plain = _trainer(tmp_path / "p")
@@ -187,7 +187,7 @@ def test_the_moving_average_travels_with_the_checkpoint(tmp_path):
     plain.checkpoint_manager.save()
     added = _trainer(tmp_path / "p", isotropy=ResidualIsotropy(), weight=1.0)
     assert int(added.checkpoint.step.numpy()) == 1
-    np.testing.assert_array_equal(added._isotropy.mean.numpy(), 1.0)
+    np.testing.assert_array_equal(added.checkpoint.isotropy.mean.numpy(), 1.0)
     dropped = _trainer(tmp_path / "m")
     assert int(dropped.checkpoint.step.numpy()) == 2
 

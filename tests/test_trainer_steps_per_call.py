@@ -14,6 +14,7 @@ import tensorflow as tf
 
 from euclid_polish.training.lr_schedule import WarmupCosineDecay
 from euclid_polish.training.models.wdsr import wdsr
+from euclid_polish.training.steps import call_length, feed_batches
 from euclid_polish.training.trainer import Trainer
 
 
@@ -71,7 +72,7 @@ def test_each_step_in_a_call_takes_its_own_learning_rate(tmp_path):
     ref = Trainer(_model(), checkpoint_dir=str(tmp_path / "ref"), learning_rate=schedule)
     it = iter(_pairs())
     for step in range(1, 9):
-        ref._apply_lr(step)
+        ref.parts.learning_rate.apply(step)
         ref.train_step(*next(it))
     many = Trainer(_model(), checkpoint_dir=str(tmp_path / "many"), learning_rate=schedule,
                    steps_per_call=4)
@@ -97,25 +98,24 @@ def test_a_finite_dataset_ends_the_run_cleanly(tmp_path):
     (20, 3),       # never past the run's 23 steps
 ])
 def test_call_length_respects_windows_cadence_and_the_end(step, expected):
-    n = Trainer._call_length(step, start_step=0, steps=23 if step == 20 else 100, per_call=5,
+    n = call_length(step, start_step=0, steps=23 if step == 20 else 100, per_call=5,
                              evaluate_every=20, callback_every=5)
     assert n == expected
 
 
 def test_call_length_without_a_callback_and_on_resume():
-    assert Trainer._call_length(1000, start_step=1000, steps=5000, per_call=50,
+    assert call_length(1000, start_step=1000, steps=5000, per_call=50,
                                 evaluate_every=1000, callback_every=0) == 1
-    assert Trainer._call_length(1001, start_step=1000, steps=5000, per_call=50,
+    assert call_length(1001, start_step=1000, steps=5000, per_call=50,
                                 evaluate_every=1000, callback_every=0) == 50
-    assert Trainer._call_length(1990, start_step=1000, steps=5000, per_call=50,
+    assert call_length(1990, start_step=1000, steps=5000, per_call=50,
                                 evaluate_every=1000, callback_every=0) == 10
 
 
-def test_device_prefetch_without_a_gpu_is_the_plain_feed(tmp_path):
-    trainer = Trainer(_model(), checkpoint_dir=str(tmp_path / "feed"), device_prefetch=True)
+def test_device_prefetch_without_a_gpu_is_the_plain_feed():
     if tf.config.list_logical_devices("GPU"):
         pytest.skip("a GPU is present: the feed copies to it")
-    first = next(trainer._feed(_pairs()))
+    first = next(feed_batches(_pairs(), device_prefetch=True))
     np.testing.assert_array_equal(first[0].numpy(), next(iter(_pairs()))[0].numpy())
 
 

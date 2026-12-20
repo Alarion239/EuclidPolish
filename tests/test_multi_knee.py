@@ -159,7 +159,7 @@ def test_trainer_steps_and_validates_a_multi_knee_member(tmp_path, capsys):
     loss, gnorm = trainer.train_step(lr, hr)
     assert np.isfinite(float(loss)) and np.isfinite(float(gnorm))
     result = trainer._validate(tf.data.Dataset.from_tensors((lr, hr)), 1)
-    assert np.isfinite(result["psnr_str"])
+    assert np.isfinite(result.psnr_stretched)
     assert "per-knee PSNR" in capsys.readouterr().out
 
 
@@ -296,7 +296,7 @@ def test_trainer_steps_a_single_image_member(tmp_path):
                       knees=KNEES, output_knee=10.0)
     value, gnorm = trainer.train_step(lr, hr)
     assert np.isfinite(float(value)) and np.isfinite(float(gnorm))
-    assert np.isfinite(trainer._validate(tf.data.Dataset.from_tensors((lr, hr)), 1)["psnr_str"])
+    assert np.isfinite(trainer._validate(tf.data.Dataset.from_tensors((lr, hr)), 1).psnr_stretched)
 
 
 def test_member_spec_makes_a_single_image_member(tmp_path):

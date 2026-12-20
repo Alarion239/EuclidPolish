@@ -1,23 +1,18 @@
-"""Reduce-LR-on-plateau guard for WDSR SR training.
+"""The guard against a stalled validation: cut the learning rate, or go back from a collapse.
 
-The gradient-spike guard (see :mod:`~euclid_polish.training.trainer`) halves the
-LR when the *pre-clip gradient norm* explodes. This is the symmetric other half:
-halve the LR when the validation metric **stalls** — no progress for
-``patience`` steps. Together they mean the LR drops on either failure mode
-(divergence OR stagnation) instead of only on a fixed schedule milestone.
-
-It is the standard ``ReduceLROnPlateau`` policy (Keras/PyTorch), phrased in
-*steps* rather than epochs because this trainer is step-based and evaluates
-every ``evaluate_every`` steps. Pure Python (no TF) so the decision logic is
-unit-testable; the trainer owns the actual LR-scale bookkeeping and the absolute
-``min_lr`` floor.
+It is the other half of the spike guard (:mod:`~euclid_polish.training.spike_guard`), which answers gradients
+that explode. This module needs no TensorFlow.
 """
 
 from __future__ import annotations
 
+import math
+
 
 class PlateauLRReducer:
     """Decide when a stalled validation metric warrants an LR cut.
+
+    This is the usual ``ReduceLROnPlateau`` policy, counted in steps instead of epochs.
 
     Parameters
     ----------
@@ -107,3 +102,111 @@ class PlateauLRReducer:
         self._best = None
         self._best_step = int(step)
         self._last_reduce_step = None
+
+
+def recovery_step(lr_scale: float, factor: float, cuts: int) -> tuple[float, int]:
+    """Take back one plateau cut of the learning rate: return the new scale and the cuts that are left.
+
+    Halvings by the spike guard are not counted in ``cuts`` and stay, because there the rate was too high.
+    """
+    if cuts <= 0:
+        return lr_scale, 0
+    return min(lr_scale / float(factor), 1.0), cuts - 1
+
+
+def is_far_below(score: float, best: float, min_gap: float) -> bool:
+    """Say whether ``score`` is at least ``min_gap`` below ``best``. Never if one of them is not finite."""
+    return math.isfinite(score) and math.isfinite(best) and best - score >= min_gap
+
+
+class PlateauGuard:
+    """Cut the learning rate when validation stalls, and tell a stall from a collapse.
+
+    Near the best score, a smaller learning rate is enough. Far below it the network has collapsed, for
+    example onto its bilinear skip, and a smaller rate alone would only settle it there: the best checkpoint
+    has to be restored as well.
+
+    Parameters
+    ----------
+    reducer : PlateauLRReducer
+        Decides when the metric has stalled.
+    metric : {"combined_loss", "psnr_stretched"}
+        What the reducer watches.
+    factor : float
+        Factor of one cut.
+    rollback_min_gap : float
+        Decibels below the best PSNR at which a stall counts as a collapse.
+    rollback_min_evals : int
+        Validations in a row that must be so far below, because one can be low by chance.
+    recovery : bool
+        Take back one cut at every new best PSNR.
+
+    Attributes
+    ----------
+    cuts : int
+        Cuts that can be taken back.
+    """
+
+    def __init__(self, reducer: PlateauLRReducer, *, metric: str, factor: float, rollback_min_gap: float,
+                 rollback_min_evals: int, recovery: bool) -> None:
+        self.metric = metric
+        self.patience = reducer.patience
+        self.cuts = 0
+        self._reducer = reducer
+        self._factor = factor
+        self._min_gap = rollback_min_gap
+        self._min_evals = rollback_min_evals
+        self._recovery = recovery
+        self._best_step = 0
+        self._evals_far_below = 0
+
+    def start(self, step: int) -> None:
+        """Count the steps without a new best PSNR from ``step``.
+
+        Counted from 0, a resumed run would look stalled at once.
+        """
+        self._best_step = step
+        self._evals_far_below = 0
+
+    def new_best(self, step: int) -> None:
+        """Note a new best PSNR at ``step``."""
+        self.start(step)
+
+    def rolled_back(self, step: int) -> None:
+        """Forget the stall after a gradient spike took the run back to ``step``."""
+        self._reducer.reset(step)
+        self.start(min(self._best_step, step))
+
+    def has_collapsed(self, psnr: float, best: float, step: int) -> bool:
+        """Judge one validation: say whether the PSNR has been flat, and far below ``best``, for long enough.
+
+        The loss may still creep down in a collapse, so this does not look at it.
+        """
+        self._evals_far_below = self._evals_far_below + 1 if is_far_below(psnr, best, self._min_gap) else 0
+        return step - self._best_step >= self.patience and self._evals_far_below >= self._min_evals
+
+    def restored(self, step: int) -> None:
+        """Start again from the best checkpoint, at ``step``."""
+        self._reducer.reset(step)
+        self.start(step)
+
+    def has_stalled(self, step: int, metric: float) -> bool:
+        """Judge one validation: say whether the metric calls for a cut now."""
+        return self._reducer.should_reduce(step, metric)
+
+    def cut(self, scale: float) -> float:
+        """Count a cut and return the new factor on the learning rate."""
+        self.cuts += 1
+        return scale * self._factor
+
+    def recover(self, scale: float, step: int) -> float | None:
+        """Take back one cut after a new best PSNR and return the new factor, or None without a cut.
+
+        The stall is forgotten too. Otherwise the guard, which may watch the loss, could cut the rate again in
+        the same validation.
+        """
+        if not self._recovery or self.cuts <= 0:
+            return None
+        scale, self.cuts = recovery_step(scale, self._factor, self.cuts)
+        self._reducer.reset(step)
+        return scale

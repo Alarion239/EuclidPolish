@@ -88,9 +88,11 @@ from euclid_polish.training.augmentation import asinh_stretch_multi_knee, stretc
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, member_psf_sets
 from euclid_polish.training.lr_schedule import WarmupCosineDecay
 from euclid_polish.training.models.wdsr import wdsr
+from euclid_polish.training.spike_guard import SPIKE_LIMITS
 from euclid_polish.training.staging import stage_records
+from euclid_polish.training.steps import GRAD_CLIP_NORM
 from euclid_polish.training.target_blur import blur_target_array, validate_target_fwhm_arcsec
-from euclid_polish.training.trainer import GRAD_CLIP_NORM, GRAD_SPIKE_SKIP_WARMUP_STEPS, Trainer
+from euclid_polish.training.trainer import Trainer
 
 #: The member-206 recipe's knees and starting output knee.
 KNEES = (0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0)
@@ -159,7 +161,7 @@ def _make_step(net, loss_fn, learning_rate: float, *, jit: bool = False, stretch
         window["gnorm_max"].assign(tf.maximum(window["gnorm_max"], gnorm))
         window["steps"].assign_add(1.0)
         watched = tf.where(tf.math.is_finite(gnorm), gnorm, float("inf"))
-        watched = tf.where(n > GRAD_SPIKE_SKIP_WARMUP_STEPS, watched, 0.0)
+        watched = tf.where(n > SPIKE_LIMITS.warmup_steps, watched, 0.0)
         window["spike"].assign(tf.maximum(window["spike"], watched))
         return loss, gnorm
 
@@ -624,8 +626,8 @@ def _trainer_mode(args: argparse.Namespace, meta: dict) -> int:
 
                     def one(lr=lr, hr=hr, t=trainer):
                         t.train_step(lr, hr)
-                    row["gpu_ms"] = round(_floor_ms(one, args.gpu_steps,
-                                                    lambda t=trainer: float(t._win_steps.numpy())), 2)
+                    row["gpu_ms"] = round(_floor_ms(
+                        one, args.gpu_steps, lambda t=trainer: float(t.parts.window.steps.numpy())), 2)
                     if feed == feeds[0]:
                         # The reference: the benchmark's own step, everything in one
                         # XLA function (int64 counter on the GPU), same network build.

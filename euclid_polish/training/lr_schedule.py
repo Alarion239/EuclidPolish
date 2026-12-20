@@ -1,19 +1,10 @@
-"""Warmup + cosine learning-rate schedule for WDSR SR training.
+"""The learning rate schedule of member training: a linear warmup, then a cosine decay.
 
-Replaces the old ``PiecewiseConstantDecay`` (5e-4 flat → 1e-4 @ 50% → 2e-5 @
-80%). The flat 5e-4 head was the cause of the long ``~43.5 dB`` "skip-only"
-plateau: too hot to settle into the sharp deconvolution minimum, so members sat
-on the degenerate floor until the fixed 50%-of-steps step-down — and members
-that never gradient-spiked (so never got an early guard halving) waited the
-whole way. A schedule that decays smoothly *from the start* removes the hot flat
-region entirely, so every member leaves the floor early and uniformly, without
-depending on a fixed milestone or on random spikes.
+The rate falls from the end of the warmup on. With a long stretch at the peak rate, networks stay on the
+plateau where they only copy their upsampled input, until the rate comes down.
 
-The value is pure Python (no TF) so it is unit-testable and can be sampled by
-:class:`~euclid_polish.training.trainer.Trainer` each step via its manual
-``_apply_lr`` path — the same path the gradient-spike guard uses to re-assert a
-(halved) LR. ``WarmupCosineDecay`` is a thin callable wrapper so it drops into
-the ``learning_rate=`` slot that previously took a Keras schedule.
+It is plain Python without TensorFlow; :class:`~euclid_polish.training.learning_rate.LearningRate` samples it
+at every step.
 """
 
 from __future__ import annotations
@@ -51,11 +42,15 @@ def warmup_cosine_lr(
 
 
 class WarmupCosineDecay:
-    """Callable warmup→cosine LR schedule (see :func:`warmup_cosine_lr`).
+    """The schedule of :func:`warmup_cosine_lr`, as ``Trainer(learning_rate=...)`` takes it.
 
-    Accepts either a Python ``int`` step or an eager TF scalar (``int(step)``
-    coerces both), so it slots into ``Trainer``'s manual per-step LR sampling
-    exactly where a ``tf.keras`` ``LearningRateSchedule`` used to.
+    Parameters
+    ----------
+    peak_lr, final_lr : float
+        Rates at the end of the warmup and at ``total_steps``.
+    warmup_steps, total_steps : int
+    start_lr : float, optional
+        Rate of the first step. None: 5 % of the peak, because a rate of 0 would waste the step.
     """
 
     def __init__(
@@ -71,8 +66,6 @@ class WarmupCosineDecay:
         self.final_lr = float(final_lr)
         self.warmup_steps = int(warmup_steps)
         self.total_steps = int(total_steps)
-        # Warmup starts from a small fraction of the peak rather than exactly 0,
-        # so the very first steps still move (a 0 start wastes them).
         self.start_lr = (float(start_lr) if start_lr is not None
                          else 0.05 * self.peak_lr)
 

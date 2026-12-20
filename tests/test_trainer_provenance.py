@@ -8,9 +8,9 @@ from __future__ import annotations
 import pytest
 import tensorflow as tf
 
-import euclid_polish.training.trainer as trainer_mod
 from euclid_polish.provenance.checkpoint import read_checkpoint_provenance
 from euclid_polish.provenance.store import ProvStore
+from euclid_polish.training import run_record
 from euclid_polish.training.trainer import Trainer
 
 
@@ -18,7 +18,7 @@ from euclid_polish.training.trainer import Trainer
 def _tmp_store(tmp_path, monkeypatch):
     """Mint checkpoint ids through a store under tmp, not the live data dir."""
     store = ProvStore(str(tmp_path / "prov"))
-    monkeypatch.setattr(trainer_mod, "default_store", lambda: store)
+    monkeypatch.setattr(run_record, "default_store", lambda: store)
     return store
 
 
@@ -31,7 +31,7 @@ def _tiny_model():
 def test_trainer_emits_checkpoint_id(tmp_path):
     ckpt = str(tmp_path / "ckpt")
     tr = Trainer(_tiny_model(), checkpoint_dir=ckpt)
-    tr._emit_checkpoint_provenance()
+    tr.parts.record.stamp_checkpoints()
     stamp = read_checkpoint_provenance(ckpt)
     assert stamp is not None
     assert not stamp.id.is_sentinel
@@ -40,12 +40,12 @@ def test_trainer_emits_checkpoint_id(tmp_path):
 def test_resumed_trainer_keeps_the_same_id(tmp_path):
     ckpt = str(tmp_path / "ckpt")
     tr = Trainer(_tiny_model(), checkpoint_dir=ckpt)
-    tr._emit_checkpoint_provenance()
+    tr.parts.record.stamp_checkpoints()
     first = read_checkpoint_provenance(ckpt).id
 
     # A fresh Trainer over the same dir simulates resuming a run.
     tr2 = Trainer(_tiny_model(), checkpoint_dir=ckpt)
-    tr2._emit_checkpoint_provenance()
+    tr2.parts.record.stamp_checkpoints()
     assert read_checkpoint_provenance(ckpt).id == first
 
 
@@ -54,6 +54,6 @@ def test_emit_is_best_effort_and_never_raises(tmp_path, monkeypatch):
     tr = Trainer(_tiny_model(), checkpoint_dir=ckpt)
 
     # Force the write to fail; the trainer must swallow it, not crash training.
-    monkeypatch.setattr(trainer_mod, "write_checkpoint_provenance",
+    monkeypatch.setattr(run_record, "write_checkpoint_provenance",
                         lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
-    tr._emit_checkpoint_provenance()   # must not raise
+    tr.parts.record.stamp_checkpoints()   # must not raise

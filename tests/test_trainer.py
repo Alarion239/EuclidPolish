@@ -8,69 +8,75 @@ baseline, the non-negativity penalty and the training-log schema.
 
 from __future__ import annotations
 
+import dataclasses
 import os
 
 import numpy as np
 import pytest
 import tensorflow as tf
 
+from euclid_polish.training import run_record
 from euclid_polish.training import trainer as trainer_module
 from euclid_polish.training.models.wdsr import wdsr
-from euclid_polish.training.trainer import (
-    GRAD_SPIKE_SKIP_NORM,
-    GRAD_SPIKE_SKIP_WARMUP_STEPS,
-    TRAINING_LOG_COLUMNS,
-    Trainer,
-    _is_grad_spike,
-    spike_threshold,
-)
+from euclid_polish.training.spike_guard import SPIKE_LIMITS, SpikeGuard, is_grad_spike, spike_threshold
+from euclid_polish.training.trainer import Trainer
+from euclid_polish.training.training_run import RunPlan
+from euclid_polish.training.validation import PER_BAND_PSNR_COLUMNS, TRAINING_LOG_COLUMNS
+
+#: What a run records about itself.
+_PLAN = RunPlan(steps=10, evaluate_every=5, save_best_only=True, milestones=())
+
+
+def _set_limits(monkeypatch, **limits) -> None:
+    """Give the trainers made from now on other limits of the spike guard."""
+    monkeypatch.setattr(trainer_module, "SPIKE_LIMITS", dataclasses.replace(SPIKE_LIMITS, **limits))
 
 
 def test_is_grad_spike_detects_post_warmup_spike_and_nan():
     """After warmup, a non-finite or over-threshold pre-clip norm is a spike
     (→ the loop rolls back); an ordinary norm is not."""
-    assert GRAD_SPIKE_SKIP_NORM > 0
-    post = GRAD_SPIKE_SKIP_WARMUP_STEPS + 1
+    assert SPIKE_LIMITS.skip_norm > 0
+    post = SPIKE_LIMITS.warmup_steps + 1
 
-    assert not _is_grad_spike(0.5, post)                       # ordinary
-    assert _is_grad_spike(GRAD_SPIKE_SKIP_NORM * 100.0, post)  # huge spike
-    assert _is_grad_spike(float("inf"), post)                  # non-finite
-    assert _is_grad_spike(float("nan"), post)                  # non-finite
+    assert not is_grad_spike(0.5, post, SPIKE_LIMITS.skip_norm)                       # ordinary
+    assert is_grad_spike(SPIKE_LIMITS.skip_norm * 100.0, post, SPIKE_LIMITS.skip_norm)  # huge spike
+    assert is_grad_spike(float("inf"), post, SPIKE_LIMITS.skip_norm)                  # non-finite
+    assert is_grad_spike(float("nan"), post, SPIKE_LIMITS.skip_norm)                  # non-finite
 
 
 def test_is_grad_spike_inert_during_warmup():
     """During warmup the guard is inert — even a huge early gradient is not a
     spike, so the model learns through the warmup instead of rolling back."""
-    spike = GRAD_SPIKE_SKIP_NORM * 100.0
-    assert not _is_grad_spike(spike, max(0, GRAD_SPIKE_SKIP_WARMUP_STEPS - 1))
-    assert not _is_grad_spike(spike, 1)
+    spike = SPIKE_LIMITS.skip_norm * 100.0
+    assert not is_grad_spike(spike, max(0, SPIKE_LIMITS.warmup_steps - 1), SPIKE_LIMITS.skip_norm)
+    assert not is_grad_spike(spike, 1, SPIKE_LIMITS.skip_norm)
 
 
 def test_spike_threshold_scales_with_the_members_own_recent_peaks():
-    """The threshold is GRAD_SPIKE_RELATIVE x the median of the recent
-    post-warmup window peaks, never below GRAD_SPIKE_SKIP_NORM: a knee-10
+    """The threshold is ``relative`` times the median of the recent
+    post-warmup window peaks, never below ``skip_norm``: a knee-10
     member (peaks ~5) keeps the absolute 50, a knee-0.1/0.3 member whose
     ordinary peaks are ~15-40 is not rolled back for them (members 200-202
     aborted on |g| 50-190 while their loss kept falling)."""
-    assert spike_threshold([]) == GRAD_SPIKE_SKIP_NORM
-    assert spike_threshold([0.5, 4.8, 5.2, 3.9, 5.0]) == GRAD_SPIKE_SKIP_NORM
+    assert spike_threshold([]) == SPIKE_LIMITS.skip_norm
+    assert spike_threshold([0.5, 4.8, 5.2, 3.9, 5.0]) == SPIKE_LIMITS.skip_norm
     assert spike_threshold([19.3, 16.6, 15.4, 32.7, 18.4]) == pytest.approx(10.0 * 18.4)
     # A non-finite peak never becomes the baseline.
     assert spike_threshold([float("inf"), 20.0, float("nan")]) == pytest.approx(200.0)
 
 
 def test_relative_threshold_ignores_ordinary_low_knee_peaks_but_catches_blowups():
-    post = GRAD_SPIKE_SKIP_WARMUP_STEPS + 1
+    post = SPIKE_LIMITS.warmup_steps + 1
     threshold = spike_threshold([19.3, 16.6, 15.4, 32.7, 18.4])
-    assert not _is_grad_spike(88.0, post, threshold)       # low-knee batch peak
-    assert not _is_grad_spike(155.0, post, threshold)
-    assert _is_grad_spike(4.0e4, post, threshold)          # the pathological blow-up
-    assert _is_grad_spike(float("nan"), post, threshold)
-    assert not _is_grad_spike(4.0e4, 1, threshold)         # still inert in warmup
+    assert not is_grad_spike(88.0, post, threshold)       # low-knee batch peak
+    assert not is_grad_spike(155.0, post, threshold)
+    assert is_grad_spike(4.0e4, post, threshold)          # the pathological blow-up
+    assert is_grad_spike(float("nan"), post, threshold)
+    assert not is_grad_spike(4.0e4, 1, threshold)         # still inert in warmup
 
 
 def test_apply_lr_follows_schedule_and_halves(tmp_path):
-    """The optimiser is built with a settable constant LR; ``_apply_lr``
+    """The optimiser is built with a settable constant LR; its rate
     follows a passed schedule (× the guard's halving scale)."""
     from tf_keras.optimizers.schedules import PiecewiseConstantDecay
 
@@ -80,12 +86,12 @@ def test_apply_lr_follows_schedule_and_halves(tmp_path):
     sch = PiecewiseConstantDecay(boundaries=[100], values=[1e-3, 5e-4])
     tr = Trainer(model=m, learning_rate=sch, checkpoint_dir=str(tmp_path))
 
-    assert tr._lr_schedule is not None
-    assert abs(tr._apply_lr(10) - 1e-3) < 1e-9       # pre-boundary
-    assert abs(tr._apply_lr(150) - 5e-4) < 1e-9      # post-boundary (follows schedule)
+    assert tr.parts.learning_rate.changes
+    assert abs(tr.parts.learning_rate.apply(10) - 1e-3) < 1e-9       # pre-boundary
+    assert abs(tr.parts.learning_rate.apply(150) - 5e-4) < 1e-9      # post-boundary (follows schedule)
 
-    tr._lr_scale *= 0.5                              # guard halves
-    assert abs(tr._apply_lr(10) - 5e-4) < 1e-9       # 1e-3 × 0.5
+    tr.parts.learning_rate.scale *= 0.5             # guard halves
+    assert abs(tr.parts.learning_rate.apply(10) - 5e-4) < 1e-9       # 1e-3 × 0.5
     # the optimiser actually picked up the halved value
     assert abs(float(tr.checkpoint.optimizer.learning_rate) - 5e-4) < 1e-9
 
@@ -122,12 +128,11 @@ def test_trainer_records_seed_and_links_checkpoint(tiny_model, tmp_path,
                                                    monkeypatch):
     """A seeded Trainer records a Process.training carrying the seed, and the
     checkpoint identity stamp's produced_by points back to that run."""
-    import euclid_polish.training.trainer as trainer_mod
     from euclid_polish.provenance.checkpoint import read_checkpoint_provenance
     from euclid_polish.provenance.store import ProvStore
 
     store = ProvStore(str(tmp_path / "prov"))
-    monkeypatch.setattr(trainer_mod, "default_store", lambda: store)
+    monkeypatch.setattr(run_record, "default_store", lambda: store)
 
     ckpt = str(tmp_path / "ckpt")
     tr = Trainer(
@@ -136,23 +141,23 @@ def test_trainer_records_seed_and_links_checkpoint(tiny_model, tmp_path,
         seed=12345,
         provenance_fields={"noise_model": "test-noise-model"},
     )
-    tr._begin_reproducible_run(steps=10, evaluate_every=5)
+    tr._seed_and_record(_PLAN)
 
-    assert tr._training_run_id is not None
-    run = store.get(tr._training_run_id)
+    assert tr.parts.record.run_id is not None
+    run = store.get(tr.parts.record.run_id)
     assert run.kind == "trainingrun" and run.seed == 12345
     assert run.config.fields["noise_model"] == "test-noise-model"
 
-    tr._emit_checkpoint_provenance()
+    tr.parts.record.stamp_checkpoints()
     stamp = read_checkpoint_provenance(ckpt)
-    assert stamp is not None and stamp.produced_by == tr._training_run_id
+    assert stamp is not None and stamp.produced_by == tr.parts.record.run_id
 
 
 def test_unseeded_trainer_records_no_run(tiny_model, tmp_path):
     """Default (no seed) keeps prior behaviour: no Process.training recorded."""
     tr = Trainer(tiny_model, checkpoint_dir=str(tmp_path / "ckpt"))
-    tr._begin_reproducible_run(steps=10, evaluate_every=5)
-    assert tr._training_run_id is None
+    tr._seed_and_record(_PLAN)
+    assert tr.parts.record.run_id is None
 
 
 def _rand_batch(batch_size: int = 2, lr_side: int = 8, hr_side: int = 16,
@@ -381,7 +386,7 @@ class TestNonNegPenalty:
                     nonneg_sr_weight=2.0)
         sr   = tf.constant([[-1.0, 0.0, 3.0, -2.0]], dtype=tf.float32)
         base = tf.constant(0.5, dtype=tf.float32)
-        out  = float(t._add_nonneg_penalty(base, sr).numpy())
+        out  = float(t.parts.penalties.add_nonneg(base, sr).numpy())
         # mean(relu(-sr)) = mean([1, 0, 0, 2]) = 0.75 → 0.5 + 2·0.75 = 2.0
         assert out == pytest.approx(2.0, abs=1e-6)
 
@@ -390,12 +395,12 @@ class TestNonNegPenalty:
                     nonneg_sr_weight=0.0)
         sr   = tf.constant([[-5.0, -5.0]], dtype=tf.float32)
         base = tf.constant(1.0, dtype=tf.float32)
-        assert float(t._add_nonneg_penalty(base, sr).numpy()) == pytest.approx(1.0)
+        assert float(t.parts.penalties.add_nonneg(base, sr).numpy()) == pytest.approx(1.0)
 
     def test_default_weight_from_config(self, tiny_model, tmp_path):
         from euclid_polish.config import Config as _Cfg
         t = Trainer(tiny_model, checkpoint_dir=str(tmp_path / "nnd"))
-        assert t.nonneg_sr_weight == pytest.approx(float(_Cfg.NONNEG_SR_WEIGHT))
+        assert t.parts.penalties.nonneg_weight == pytest.approx(float(_Cfg.NONNEG_SR_WEIGHT))
 
     def test_penalty_drives_sr_less_negative(self, tmp_path):
         """A few steps with a strong penalty and a ≥0 target reduce the
@@ -439,7 +444,6 @@ class TestPerBandPSNRLogging:
     def test_4band_run_logs_one_psnr_per_band(self, tmp_path):
         """A 4-band model fills every psnr_<band> column with a finite dB
         value; the joint psnr_stretched still drives save-best."""
-        from euclid_polish.training.trainer import PER_BAND_PSNR_COLUMNS
         ckpt_dir = str(tmp_path / "ckpt_band")
         model = wdsr(scale=2, nchan_in=4, nchan_out=4,
                      num_res_blocks=1, num_filters=4)
@@ -459,7 +463,6 @@ class TestPerBandPSNRLogging:
     def test_vis_only_run_leaves_nisp_columns_blank(self, tmp_path):
         """A 1-channel (VIS-only) model logs psnr_vis and leaves the NISP
         band columns blank — not 0, not NaN."""
-        from euclid_polish.training.trainer import PER_BAND_PSNR_COLUMNS
         ckpt_dir = str(tmp_path / "ckpt_vis")
         t = Trainer(_tiny_wdsr(), checkpoint_dir=ckpt_dir)
         t.train(_train_pairs_dataset(), _valid_pairs_dataset(seed=10),
@@ -487,30 +490,31 @@ class TestWindowedSpikeGuard:
             losses.append(float(loss))
             norms.append(float(gnorm))
         assert int(tiny_trainer.checkpoint.step.numpy()) == 3
-        window = tiny_trainer._read_window()
-        assert window["loss"] == pytest.approx(np.mean(losses), rel=1e-5)
-        assert window["gnorm_avg"] == pytest.approx(np.mean(norms), rel=1e-5)
-        assert window["gnorm_max"] == pytest.approx(max(norms), rel=1e-5)
-        assert window["spike_norm"] == 0.0            # all steps inside warmup
-        assert tiny_trainer._read_window()["loss"] == 0.0   # read resets
+        window = tiny_trainer.parts.window.read()
+        assert window.loss == pytest.approx(np.mean(losses), rel=1e-5)
+        assert window.gnorm_avg == pytest.approx(np.mean(norms), rel=1e-5)
+        assert window.gnorm_max == pytest.approx(max(norms), rel=1e-5)
+        assert window.spike_norm == 0.0            # all steps inside warmup
+        assert tiny_trainer.parts.window.read().loss == 0.0   # read resets
 
     def test_nonfinite_gradient_counts_as_infinite_spike(
             self, tiny_model, tmp_path, monkeypatch):
-        monkeypatch.setattr(trainer_module, "GRAD_SPIKE_SKIP_WARMUP_STEPS", 0)
+        _set_limits(monkeypatch, warmup_steps=0)
         trainer = Trainer(tiny_model, checkpoint_dir=str(tmp_path / "ckpt"))
         lr, hr = _rand_batch()
         trainer.train_step(lr * float("nan"), hr)
-        assert trainer._read_window()["spike_norm"] == float("inf")
+        assert trainer.parts.window.read().spike_norm == float("inf")
 
     def test_spike_guard_runs_once_per_validation_window(
             self, tiny_model, tmp_path, monkeypatch):
         calls = []
 
-        def counting(gnorm, step, threshold=GRAD_SPIKE_SKIP_NORM):
-            calls.append(int(step))
-            return _is_grad_spike(gnorm, step, threshold)
+        def counting(guard, window, step):
+            calls.append(step)
+            return judge(guard, window, step)
 
-        monkeypatch.setattr(trainer_module, "_is_grad_spike", counting)
+        judge = SpikeGuard.sees_spike
+        monkeypatch.setattr(SpikeGuard, "sees_spike", counting)
         trainer = Trainer(tiny_model, checkpoint_dir=str(tmp_path / "ckpt"))
         trainer.train(_train_pairs_dataset(), _valid_pairs_dataset(seed=10),
                       steps=6, evaluate_every=3, save_best_only=False,
@@ -525,15 +529,14 @@ class TestWindowedSpikeGuard:
         so ordinary gradients at the member's warmup scale pass (member_242,
         knee tilt -0.25, aborted on its ordinary |g| 70-130 right after
         warmup when nothing seeded it)."""
-        monkeypatch.setattr(trainer_module, "GRAD_SPIKE_SKIP_WARMUP_STEPS", 3)
-        monkeypatch.setattr(trainer_module, "GRAD_SPIKE_SKIP_NORM", 1e-12)
+        _set_limits(monkeypatch, warmup_steps=3, skip_norm=1e-12)
         trainer = Trainer(tiny_model, checkpoint_dir=str(tmp_path / "ckpt"))
         warnings = []
         trainer.train(_train_pairs_dataset(), _valid_pairs_dataset(seed=10),
                       steps=6, evaluate_every=3, save_best_only=False,
                       validate_images=2, warn_callback=warnings.append)
         assert not [w for w in warnings if "gradient spike" in w]
-        assert trainer._lr_scale == 1.0
+        assert trainer.parts.learning_rate.scale == 1.0
 
     def test_a_window_straddling_warmup_is_judged_against_its_warmup_peak(
             self, tiny_model, tmp_path, monkeypatch):
@@ -544,24 +547,23 @@ class TestWindowedSpikeGuard:
         seeds anything, so the run went back to step 0 until the LR was
         halved away (members 263-267, 11-19). The window's own warmup peak is
         the baseline until there is one."""
-        monkeypatch.setattr(trainer_module, "GRAD_SPIKE_SKIP_WARMUP_STEPS", 2)
-        monkeypatch.setattr(trainer_module, "GRAD_SPIKE_SKIP_NORM", 1e-12)
+        _set_limits(monkeypatch, warmup_steps=2, skip_norm=1e-12)
         trainer = Trainer(tiny_model, checkpoint_dir=str(tmp_path / "ckpt"))
         warnings = []
         trainer.train(_train_pairs_dataset(), _valid_pairs_dataset(seed=10),
                       steps=8, evaluate_every=4, save_best_only=False,
                       validate_images=2, warn_callback=warnings.append)
         assert not [w for w in warnings if "gradient spike" in w]
-        assert trainer._lr_scale == 1.0
+        assert trainer.parts.learning_rate.scale == 1.0
 
     def test_the_window_records_its_warmup_peak(self, tiny_model, tmp_path, monkeypatch):
-        monkeypatch.setattr(trainer_module, "GRAD_SPIKE_SKIP_WARMUP_STEPS", 2)
+        _set_limits(monkeypatch, warmup_steps=2)
         trainer = Trainer(tiny_model, checkpoint_dir=str(tmp_path / "ckpt"))
         lr, hr = _rand_batch()
         norms = [float(trainer.train_step(lr, hr)[1]) for _ in range(4)]
-        window = trainer._read_window()
-        assert window["warmup_peak"] == pytest.approx(max(norms[:2]), rel=1e-5)
-        assert window["spike_norm"] == pytest.approx(max(norms[2:]), rel=1e-5)
+        window = trainer.parts.window.read()
+        assert window.warmup_peak == pytest.approx(max(norms[:2]), rel=1e-5)
+        assert window.spike_norm == pytest.approx(max(norms[2:]), rel=1e-5)
 
     def test_spiked_window_rolls_back_before_validation_and_saving(
             self, tiny_model, tmp_path, monkeypatch):
@@ -569,8 +571,7 @@ class TestWindowedSpikeGuard:
         validation point, before it can be validated or checkpointed, and two
         rollbacks halve the LR. (With no checkpoint saved yet there is nothing
         to restore, so the run continues into the next window.)"""
-        monkeypatch.setattr(trainer_module, "GRAD_SPIKE_SKIP_WARMUP_STEPS", 0)
-        monkeypatch.setattr(trainer_module, "GRAD_SPIKE_SKIP_NORM", 1e-12)
+        _set_limits(monkeypatch, warmup_steps=0, skip_norm=1e-12)
         ckpt_dir = str(tmp_path / "ckpt")
         trainer = Trainer(tiny_model, checkpoint_dir=ckpt_dir)
         warnings = []
@@ -580,7 +581,7 @@ class TestWindowedSpikeGuard:
         spikes = [w for w in warnings if "gradient spike" in w]
         assert "in steps 1–3" in spikes[0] and "in steps 4–6" in spikes[1]
         assert any("halved learning rate" in w for w in warnings)
-        assert trainer._lr_scale == 0.5
+        assert trainer.parts.learning_rate.scale == 0.5
         assert trainer.checkpoint_manager.latest_checkpoint is None
         log_path = os.path.join(ckpt_dir, "training_log.csv")
         rows = open(log_path).read().strip().splitlines() if os.path.exists(log_path) else []

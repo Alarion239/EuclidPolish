@@ -77,7 +77,7 @@ def step_code(step: tf.Tensor) -> tf.Tensor:
     return tf.cast(1 + tf.math.floormod(tf.cast(step, tf.int64), D4_ORDER - 1), tf.int32)
 
 
-def ramp_weight(step: tf.Tensor, weight: float, start: int, full: int) -> tf.Tensor:
+def ramp_weight(step: tf.Tensor | int, weight: float, start: int, full: int) -> tf.Tensor:
     """Return the weight of the penalty at ``step``.
 
     It is 0 up to ``start``, grows linearly to ``weight`` at ``full``, and stays there. With ``full <=
@@ -119,7 +119,8 @@ def penalty_mask(real_e: tf.Tensor, *, border: int, blank_margin: int) -> tf.Ten
     tf.Tensor of float32, shape (N, S, S, 1)
     """
     x = tf.convert_to_tensor(real_e)
-    keep = tf.ones_like(x[..., :1], tf.float32)
+    one_band = x[..., :1]  # pyright: ignore[reportArgumentType]  # the stub knows no "..."
+    keep = tf.ones_like(one_band, tf.float32)
     if blank_margin > 0:
         blank = tf.cast(tf.reduce_any(tf.equal(x, 0.0), axis=-1, keepdims=True), tf.float32)
         size = 2 * int(blank_margin) + 1

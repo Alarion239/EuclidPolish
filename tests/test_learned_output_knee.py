@@ -266,7 +266,7 @@ def test_trainer_steps_a_learned_knee_member_and_logs_its_knees(tmp_path, capsys
     value, gnorm = trainer.train_step(lr, hr)
     assert np.isfinite(float(value)) and np.isfinite(float(gnorm))
     assert not np.allclose(learned_output_knees(model), before)     # the knee trains
-    assert np.isfinite(trainer._validate(tf.data.Dataset.from_tensors((lr, hr)), 1)["psnr_str"])
+    assert np.isfinite(trainer._validate(tf.data.Dataset.from_tensors((lr, hr)), 1).psnr_stretched)
     assert "learned output knee" in capsys.readouterr().out
 
 

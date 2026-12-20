@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import tensorflow as tf
 
-from euclid_polish.training.trainer import restore_keeping_loss_bar
+from euclid_polish.training.checkpoints import restore_keeping_loss_bar
 
 
 def test_rollback_restore_keeps_lower_loss_bar(tmp_path):

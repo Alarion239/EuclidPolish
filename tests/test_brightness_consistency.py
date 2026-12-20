@@ -156,8 +156,8 @@ def test_the_trainer_adds_the_penalty_to_the_gradient_not_to_the_logged_loss(tmp
     assert held_losses[0] == plain_losses[0]            # same weights at the first step
     assert any(not np.array_equal(a, b) for a, b in
                zip(plain.model.get_weights(), held.model.get_weights(), strict=True))
-    assert held._read_window()["brightness"] > 0.0
-    assert plain._read_window()["brightness"] == 0.0
+    assert held.parts.window.read().brightness > 0.0
+    assert plain.parts.window.read().brightness == 0.0
 
 
 def test_the_trainer_needs_electrons_in_and_out(tmp_path):

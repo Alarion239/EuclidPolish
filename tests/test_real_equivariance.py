@@ -310,10 +310,10 @@ def test_before_the_ramp_the_penalty_is_neither_applied_nor_logged(tmp_path):
         late.train_step(lr, hr, real)
     for a, b in zip(plain.model.get_weights(), late.model.get_weights(), strict=True):
         np.testing.assert_array_equal(a, b)
-    assert late._read_window()["equivariance"] == 0.0
+    assert late.parts.window.read().equivariance == 0.0
     for _ in range(4):
         late.train_step(lr, hr, real)
-    assert late._read_window()["equivariance"] > 0.0
+    assert late.parts.window.read().equivariance > 0.0
 
 
 def test_the_trainer_adds_the_penalty_to_the_gradient_not_to_the_logged_loss(tmp_path):
@@ -329,8 +329,8 @@ def test_the_trainer_adds_the_penalty_to_the_gradient_not_to_the_logged_loss(tmp
     assert losses["o"][0] == losses["p"][0]
     assert any(not np.array_equal(a, b) for a, b in
                zip(plain.model.get_weights(), one.model.get_weights(), strict=True))
-    assert one._read_window()["equivariance"] > 0.0
-    assert plain._read_window()["equivariance"] == 0.0
+    assert one.parts.window.read().equivariance > 0.0
+    assert plain.parts.window.read().equivariance == 0.0
 
 
 def test_the_compiled_step_reads_no_host_memory_variable(tmp_path):
@@ -345,7 +345,7 @@ def test_the_compiled_step_reads_no_host_memory_variable(tmp_path):
                       batch_stretch=lambda lr, hr: (lr, hr), equivariance=eq,
                       equivariance_weight=1.0, jit_compile=True)
     trainer.train_step(lr, hr, real)
-    traced = trainer._gradient_step.get_concrete_function(lr, hr, real, tf.constant(1),
+    traced = trainer._gradient_step.run.get_concrete_function(lr, hr, real, tf.constant(1),
                                                           tf.constant(1.0))
     captured = [t for t in traced.captured_inputs if t.dtype == tf.resource]
     int32 = [v.name for v in trainer.checkpoint.model.variables + [trainer.checkpoint.step]
@@ -359,7 +359,7 @@ def test_multi_step_calls_take_three_element_batches(tmp_path):
     ds = tf.data.Dataset.from_tensors((lr, hr, real)).repeat()
     trainer.train_steps(iter(ds), tf.constant([1e-3, 1e-3], tf.float32))
     assert int(trainer.checkpoint.step.numpy()) == 2
-    assert trainer._read_window()["equivariance"] > 0.0
+    assert trainer.parts.window.read().equivariance > 0.0
 
 
 def test_the_trainer_validates_the_penalty(tmp_path):

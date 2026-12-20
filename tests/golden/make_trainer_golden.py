@@ -26,6 +26,7 @@ import tf_keras
 
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.training import trainer as trainer_module
+from euclid_polish.training.spike_guard import SpikeLimits
 from euclid_polish.training.trainer import Trainer
 
 REFERENCE = Path(__file__).with_name("trainer.json")
@@ -39,8 +40,7 @@ _VOLATILE = ((re.compile(r"\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\]"), "[<time>]"), (r
 _CLOCK_COLUMNS = ("wall_time", "duration_s")
 
 #: The guard in these small runs: 5 steps of warmup, spikes from |g| = 20 or 10 times the recent ones.
-LIMITS = {"GRAD_SPIKE_SKIP_NORM": 20.0, "GRAD_SPIKE_SKIP_WARMUP_STEPS": 5, "GRAD_SPIKE_MAX_ROLLBACKS": 2,
-          "GRAD_SPIKE_MAX_LR_HALVINGS": 2, "GRAD_SPIKE_RELATIVE": 10.0}
+LIMITS = SpikeLimits(skip_norm=20.0, warmup_steps=5, max_rollbacks=2, max_lr_halvings=2, relative=10.0)
 PLATEAU = {"plateau_lr_enabled": True, "plateau_lr_factor": 0.5, "plateau_lr_patience": 10,
            "plateau_lr_min_delta": 0.0, "plateau_lr_min_delta_rel": 0.01, "plateau_lr_cooldown": 5,
            "plateau_lr_min_lr": 2e-4, "plateau_rollback_min_gap": 0.5}
@@ -275,7 +275,7 @@ def _run(folder: Path, root: Path, *, norms: list[float], scores: list[tuple[flo
     network = tf_keras.Sequential([tf_keras.Input((1, 1, 1)), _Weight()])
     calls: list[Any] = []
     printed = io.StringIO()
-    with mock.patch.multiple(trainer_module, **LIMITS), contextlib.redirect_stdout(printed):
+    with mock.patch.object(trainer_module, "SPIKE_LIMITS", LIMITS), contextlib.redirect_stdout(printed):
         trainer = Trainer(network, loss=_loss, learning_rate=rate,
                           checkpoint_dir=str(folder), nonneg_sr_weight=0.0,
                           provenance_store=ProvStore(str(root / "store")), **(_penalties() if penalties else {}),
