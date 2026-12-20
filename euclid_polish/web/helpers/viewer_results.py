@@ -51,7 +51,9 @@ from matplotlib.textpath import TextToPath
 from PIL import Image as PILImage
 
 from euclid_polish.config import Config
+from euclid_polish.image import wcs_keywords
 from euclid_polish.web.helpers import paths, viewer_data
+from euclid_polish.web.viewer import display
 
 SCHEMA_VERSION = 1
 
@@ -300,7 +302,7 @@ def _safe_params(collection: str, raw: Any) -> dict[str, str]:
             raise ViewerResultError(400, f"viewer parameter {key} is invalid")
         if key == viewer_data.BHR_FWHM_PARAM:
             fwhm = _finite_number(value, f"viewer parameter {key}")
-            if not 0.0 <= fwhm <= viewer_data.BHR_FWHM_MAX_ARCSEC:
+            if not 0.0 <= fwhm <= display.BHR_FWHM_MAX_ARCSEC:
                 raise ViewerResultError(400, f"viewer parameter {key} is outside its range")
         elif key == "psf_warp":
             if value not in {"0", "1"}:
@@ -826,7 +828,7 @@ def save_result(raw_payload: Mapping[str, Any]) -> dict[str, Any]:
             )
             filename = f"{logical}.fits"
             path = staging / filename
-            crop_wcs = (viewer_data.shifted_wcs_keywords(item["wcs"], dx=b["x0"], dy=b["y0"])
+            crop_wcs = (wcs_keywords.shifted_wcs_keywords(item["wcs"], dx=b["x0"], dy=b["y0"])
                         if item.get("wcs") else None)
             _write_fits(
                 path,

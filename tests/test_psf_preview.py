@@ -6,6 +6,7 @@ from astropy.io import fits
 
 from euclid_polish.config import Config
 from euclid_polish.web.helpers import fits_render, viewer_data
+from euclid_polish.web.viewer import psf_clusters
 
 
 def _write_psf(path, *, side=8):
@@ -25,16 +26,14 @@ def test_psf_viewer_warp_is_replayable_and_flux_preserving(tmp_path, monkeypatch
     data /= data.sum()
     path = tmp_path / "vis_psf.fits"
     fits.PrimaryHDU(data.astype(np.float32)).writeto(path)
-    monkeypatch.setattr(viewer_data, "_psf_paths", lambda: {"VIS": str(path)})
-    monkeypatch.setattr(
-        viewer_data, "_psf_preview_warp_settings", lambda: (20.0, 3.0),
-    )
+    monkeypatch.setattr(psf_clusters, "_band_files", lambda: {"VIS": str(path)})
+    monkeypatch.setattr(psf_clusters, "_preview_warp_settings", lambda: (20.0, 3.0))
 
-    nominal, _ = viewer_data._psf_cube(0, "VIS", {})
-    warped_a, info_a = viewer_data._psf_cube(
+    nominal, _ = psf_clusters._cube(0, "VIS", {})
+    warped_a, info_a = psf_clusters._cube(
         0, "VIS", {"psf_warp": "1", "psf_warp_seed": "17"},
     )
-    warped_b, _ = viewer_data._psf_cube(
+    warped_b, _ = psf_clusters._cube(
         0, "VIS", {"psf_warp": "1", "psf_warp_seed": "17"},
     )
 

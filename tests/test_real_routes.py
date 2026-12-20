@@ -26,6 +26,7 @@ from euclid_polish.web import remote
 from euclid_polish.web.helpers import jwst_euclid, panel, tile_download
 from euclid_polish.web.helpers import viewer_data as vd
 from euclid_polish.web.jobs import REGISTRY
+from euclid_polish.web.viewer import real_tiles
 from tests import _real_fixtures as fx
 
 TOL_DEG = 1e-9
@@ -404,21 +405,21 @@ def test_real_tier_label_for_legacy_outputs():
     legacy = {"legacy": True, "member_count": 10}
     current = {"legacy": False}
     catalogue = "Mean of 30 STARFULL members"
-    assert vd._real_tier_label("mean", catalogue, []) == "Mean · 30 starfull members"
-    assert vd._real_tier_label("mean", catalogue, [(current, "current")]) == "Mean · 30 starfull members"
+    assert real_tiles.model_tier_label("mean", catalogue, []) == "Mean · 30 starfull members"
+    assert real_tiles.model_tier_label("mean", catalogue, [(current, "current")]) == "Mean · 30 starfull members"
     # a legacy output that is still current is the catalogue's model
-    assert vd._real_tier_label("rbf", "RBF · x", [(legacy, "current")]) == "RBF · x"
-    assert vd._real_tier_label("mean", catalogue, [({"legacy": True, "member_count": 4}, "stale")]) \
+    assert real_tiles.model_tier_label("rbf", "RBF · x", [(legacy, "current")]) == "RBF · x"
+    assert real_tiles.model_tier_label("mean", catalogue, [({"legacy": True, "member_count": 4}, "stale")]) \
         == "Mean (4 members, legacy)"
-    assert vd._real_tier_label("rbf", "RBF · x", [(legacy, "stale"), ({"legacy": True, "member_count": 20}, "stale")]) \
+    assert real_tiles.model_tier_label("rbf", "RBF · x", [(legacy, "stale"), ({"legacy": True, "member_count": 20}, "stale")]) \
         == "RBF (10 or 20 members, legacy)"
-    assert vd._real_tier_label("rbf", "RBF · x", [(legacy, "stale"), ({"legacy": True}, "stale"),
+    assert real_tiles.model_tier_label("rbf", "RBF · x", [(legacy, "stale"), ({"legacy": True}, "stale"),
                                                   ({"legacy": True, "member_count": 30}, "stale"),
                                                   ({"legacy": True, "member_count": 20}, "stale")]) \
         == "RBF (10–30 members, legacy)"
-    assert vd._real_tier_label("production", "Production · gate", [({"legacy": True}, "stale")]) \
+    assert real_tiles.model_tier_label("production", "Production · gate", [({"legacy": True}, "stale")]) \
         == "Production (legacy)"
-    assert vd._real_tier_label("rbf", "RBF · x", [(legacy, "stale"), (current, "current")]) \
+    assert real_tiles.model_tier_label("rbf", "RBF · x", [(legacy, "stale"), (current, "current")]) \
         == "RBF · x (a legacy SR on 1 of 2 tiles)"
 
 
@@ -559,19 +560,19 @@ def test_real_default_tier_order(monkeypatch):
                 "mean": {}, "milestone:member_257@1000000": {}, "universal:member_211": {}},
                {"production": {}, "member:member_1": {}, "rbf": {}, "universal:member_257": {},
                 "milestone:member_257@200000": {}, "milestone:member_227@15000000": {}}]
-    assert vd._real_default_specs(outputs) == [
+    assert real_tiles._default_specs(outputs) == [
         "production", "universal:member_257", "universal:member_258",
         "milestone:member_257@200000", "milestone:member_257@1000000"]
     monkeypatch.setattr(panel, "PANEL_FIRST_MODEL", 0)
-    assert vd._real_default_specs(outputs) == [
+    assert real_tiles._default_specs(outputs) == [
         "production", "universal:member_211", "universal:member_257", "universal:member_258",
         "milestone:member_227@15000000", "milestone:member_257@200000",
         "milestone:member_257@1000000"]
 
 
 def test_real_tier_label_names_members_and_universal_models_without_the_catalogue():
-    assert vd._real_tier_label("universal:member_211", None, []) == "Universal 211"
-    assert vd._real_tier_label("member:member_9", None, []) == "Member 9·psnr"
-    assert vd._real_tier_label("universal:member_211", "Universal 211",
+    assert real_tiles.model_tier_label("universal:member_211", None, []) == "Universal 211"
+    assert real_tiles.model_tier_label("member:member_9", None, []) == "Member 9·psnr"
+    assert real_tiles.model_tier_label("universal:member_211", "Universal 211",
                                [({"legacy": True, "member_count": 1}, "stale")]) \
         == "Universal 211 (1 member, legacy)"

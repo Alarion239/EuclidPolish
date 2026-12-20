@@ -31,6 +31,7 @@ from euclid_polish.web.routes import galaxy_distributions as galaxy_routes
 from euclid_polish.web.routes import star_distribution as star_routes
 from euclid_polish.web.routes import tng
 from euclid_polish.web.routes import tng as tng_routes
+from euclid_polish.web.viewer import display, synthetic_records
 
 
 @pytest.fixture
@@ -271,9 +272,9 @@ def test_viewer_meta_sky_uses_starfull_hr_record(tmp_path, monkeypatch):
 
     for kind in ("dirty", "clean", "hr"):
         (tmp_path / f"{kind}_validate.tfrecord").touch()
-    monkeypatch.setattr(vd, "_sky_records_local_dir", lambda: str(tmp_path))
-    monkeypatch.setattr(vd, "_record_count", lambda *_args: 1)
-    monkeypatch.setattr(vd.sky_records, "sr_count", lambda _subset: 0)
+    monkeypatch.setattr(synthetic_records, "_sky_records_local_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(synthetic_records, "_record_count", lambda *_args: 1)
+    monkeypatch.setattr(sky_records, "sr_count", lambda _subset: 0)
 
     m = vd.get_meta("sky", {"subset": "validate"})
     keys = [t["key"] for t in m["tiers"]]
@@ -284,7 +285,7 @@ def test_viewer_meta_sky_uses_starfull_hr_record(tmp_path, monkeypatch):
     assert next(t for t in m["tiers"] if t["key"] == "clean")["label"] == "Clean (starless)"
     # No SR generated yet: no SR tier (Models › Images generates it).
     assert "sr" not in keys
-    monkeypatch.setattr(vd.sky_records, "sr_count", lambda _subset: 2)
+    monkeypatch.setattr(sky_records, "sr_count", lambda _subset: 2)
     sr = next(t for t in vd.get_meta("sky", {"subset": "validate"})["tiers"] if t["key"] == "sr")
     assert not sr.get("disabled") and sr["hint"]
     assert m["bhr_fwhm_control"] == {
@@ -307,12 +308,12 @@ def test_viewer_sky_hr_and_bhr_cubes_read_starfull_record(tmp_path, monkeypatch)
         data[4, 4, 0] = 1.0
         return types.SimpleNamespace(data=data, index=index, pixel_scale_arcsec=0.025)
 
-    monkeypatch.setattr(vd, "_sky_records_local_dir", lambda: str(tmp_path))
-    monkeypatch.setattr(vd.sky_records, "read_record", fake_read_record)
+    monkeypatch.setattr(synthetic_records, "_sky_records_local_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(sky_records, "read_record", fake_read_record)
 
-    hr, hr_info = vd._sky_cube(0, "hr", {"subset": "validate"})
-    bhr, bhr_info = vd._sky_cube(0, "bhr", {"subset": "validate"})
-    zero_blur, _ = vd._sky_cube(
+    hr, hr_info = synthetic_records._cube(0, "hr", {"subset": "validate"})
+    bhr, bhr_info = synthetic_records._cube(0, "bhr", {"subset": "validate"})
+    zero_blur, _ = synthetic_records._cube(
         0, "bhr", {"subset": "validate", "bhr_fwhm_arcsec": "0"},
     )
 
@@ -328,12 +329,12 @@ def test_viewer_sky_hr_and_bhr_cubes_read_starfull_record(tmp_path, monkeypatch)
 
 
 def test_bhr_fwhm_uses_full_target_selection_range():
-    assert vd._bhr_fwhm_arcsec({
+    assert display.bhr_fwhm_arcsec({
         "bhr_fwhm_arcsec": str(Config.BAND_VIS.psf_fwhm_arcsec),
     }) == Config.BAND_VIS.psf_fwhm_arcsec
-    assert vd._bhr_fwhm_arcsec({"bhr_fwhm_arcsec": "0.66"}) == 0.66
+    assert display.bhr_fwhm_arcsec({"bhr_fwhm_arcsec": "0.66"}) == 0.66
     with pytest.raises(vd.ViewerError) as error:
-        vd._bhr_fwhm_arcsec({"bhr_fwhm_arcsec": "2.001"})
+        display.bhr_fwhm_arcsec({"bhr_fwhm_arcsec": "2.001"})
     assert error.value.code == 400
 
 

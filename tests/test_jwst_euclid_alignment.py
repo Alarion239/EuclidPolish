@@ -28,6 +28,8 @@ from euclid_polish.eval.real_tiles import fits_images, nexus, pairs
 from euclid_polish.eval.stored_models import model_list, output_store, prediction
 from euclid_polish.io import fits_plane
 from euclid_polish.web.helpers import viewer_data
+from euclid_polish.web.viewer import jwst_pairs, saved_images
+from euclid_polish.web.viewer import nexus_tiles as nexus_collection
 from tests import _real_fixtures as fx
 
 
@@ -142,9 +144,9 @@ def test_nexus_field_viewer_reads_saved_255_pixel_tiles(tmp_path, monkeypatch):
     }
     (root.parent / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
-    meta = viewer_data._nexus_field_meta({"field": identifier})
-    euclid, _euclid_meta = viewer_data._nexus_field_cube(0, "lr", {"field": identifier})
-    jwst, jwst_meta = viewer_data._nexus_field_cube(0, "jwst", {"field": identifier})
+    meta = nexus_collection._meta({"field": identifier})
+    euclid, _euclid_meta = nexus_collection._cube(0, "lr", {"field": identifier})
+    jwst, jwst_meta = nexus_collection._cube(0, "jwst", {"field": identifier})
 
     assert meta["count"] == 1
     assert meta["tiers"][0]["label"] == "LR · Euclid · 255 px"
@@ -268,9 +270,9 @@ def test_nexus_field_viewer_exposes_registered_lr_and_sr(tmp_path, monkeypatch):
     }
     (root.parent / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
-    meta = viewer_data._nexus_field_meta({"field": identifier})
-    lr, lr_meta = viewer_data._nexus_field_cube(0, "lr", {"field": identifier})
-    sr, sr_meta = viewer_data._nexus_field_cube(0, "sr", {"field": identifier})
+    meta = nexus_collection._meta({"field": identifier})
+    lr, lr_meta = nexus_collection._cube(0, "lr", {"field": identifier})
+    sr, sr_meta = nexus_collection._cube(0, "sr", {"field": identifier})
 
     assert [tier["key"] for tier in meta["tiers"]] == [
         "lr", "sr", "jwst", "jwst_blur",
@@ -297,20 +299,14 @@ def test_saved_pair_viewer_exposes_sr_pixel_blurred_jwst(monkeypatch):
         "jwst_bands": [{"filter": "F200W"}],
         "inference": {"pixel_scale_arcsec": 0.05},
     }
-    monkeypatch.setattr(
-        viewer_data, "_saved_jwst_euclid_pairs", lambda: [(manifest, "/unused")],
-    )
-    monkeypatch.setattr(
-        viewer_data,
-        "_jwst_colour_cube",
-        lambda *_args: (impulse, {
-            "label": "JWST colour", "pixscale": 0.03, "display_scale": 3000.0,
-            "bands": ["JWST"], "transfer_group": "jwst",
-        }),
-    )
+    monkeypatch.setattr(jwst_pairs, "_saved_pairs", lambda: [(manifest, "/unused")])
+    monkeypatch.setattr(jwst_pairs, "_color_cube", lambda *_args: (impulse, {
+        "label": "JWST colour", "pixscale": 0.03, "display_scale": 3000.0,
+        "bands": ["JWST"], "transfer_group": "jwst",
+    }))
 
-    meta = viewer_data._jwst_euclid_meta({})
-    blurred, info = viewer_data._jwst_euclid_cube(0, "jwst_blur", {})
+    meta = jwst_pairs._meta({})
+    blurred, info = jwst_pairs._cube(0, "jwst_blur", {})
 
     assert [tier["key"] for tier in meta["tiers"]] == [
         "lr", "sr", "jwst", "jwst_blur",
@@ -341,8 +337,8 @@ def test_nexus_jwst_blur_uses_one_sr_pixel_fwhm(tmp_path, monkeypatch):
     }
     (root.parent / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
-    native, native_meta = viewer_data._nexus_field_cube(0, "jwst", {"field": identifier})
-    blurred, blurred_meta = viewer_data._nexus_field_cube(
+    native, native_meta = nexus_collection._cube(0, "jwst", {"field": identifier})
+    blurred, blurred_meta = nexus_collection._cube(
         0, "jwst_blur", {"field": identifier},
     )
 
@@ -589,7 +585,7 @@ def test_jwst_colour_groups_use_every_filter_in_wavelength_order():
         {"filter": "F444W"},
         {"filter": "F150W"},
     ]
-    blue, green, red = viewer_data._jwst_colour_channel_groups(entries)
+    blue, green, red = jwst_pairs._color_channel_groups(entries)
     assert blue == [1, 4]
     assert green == [2, 0]
     assert red == [3]
@@ -597,11 +593,11 @@ def test_jwst_colour_groups_use_every_filter_in_wavelength_order():
 
 
 def test_jwst_temperature_uses_filter_name_as_display_only_pivot():
-    name, band = viewer_data._jwst_approx_color_band({"filter": "F150W2"}) or (None, None)
+    name, band = saved_images.approximate_color_band({"filter": "F150W2"}) or (None, None)
     assert name == "F150W2"
     assert band["pivot_um"] == 1.5
     assert band["display_only"] is True
-    assert viewer_data._jwst_approx_color_band({"filter": "CLEAR"}) is None
+    assert saved_images.approximate_color_band({"filter": "CLEAR"}) is None
 
 
 def test_jwst_colour_and_temperature_preserve_native_band_brightness(monkeypatch):
@@ -611,14 +607,11 @@ def test_jwst_colour_and_temperature_preserve_native_band_brightness(monkeypatch
         np.full((2, 2), 10.0, dtype=np.float32),
         np.full((2, 2), 50.0, dtype=np.float32),
     ]
-    monkeypatch.setattr(
-        viewer_data,
-        "_jwst_aligned_planes",
-        lambda _manifest, _directory: (entries, planes, "F100W", 0.03, None),
-    )
+    monkeypatch.setattr(jwst_pairs, "_aligned_planes",
+                        lambda _manifest, _directory: (entries, planes, "F100W", 0.03, None))
 
-    colour, colour_meta = viewer_data._jwst_colour_cube({}, "")
-    temperature, temperature_meta = viewer_data._jwst_temperature_cube({}, "")
+    colour, colour_meta = jwst_pairs._color_cube({}, "")
+    temperature, temperature_meta = jwst_pairs._temperature_cube({}, "")
 
     np.testing.assert_array_equal(colour[0, 0], [50.0, 10.0, 2.0])
     np.testing.assert_array_equal(temperature[0, 0], [2.0, 10.0, 50.0])

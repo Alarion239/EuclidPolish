@@ -34,6 +34,7 @@ from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import psfs as psfs_routes
 from euclid_polish.web.routes import tng as tng_routes
 from euclid_polish.web.routes import views as views_routes
+from euclid_polish.web.viewer import synthetic_records
 from tests._production_fixtures import FakeProductionModel
 
 OFFLINE = {"ok": False, "error": "FASRC not connected", "code": "fasrc_offline"}
@@ -87,7 +88,7 @@ def records(tmp_path, monkeypatch):
                          "flux_vis_e": 1e5, "mag_vis": 18.5, "off_field": 0})
         writer.writerow({"field_index": 1, "type": "galaxy", "x_pix": 6, "y_pix": 1,
                          "flux_vis_e": 900, "off_field": 1})
-    for module in (record_jobs, views_routes, vd):
+    for module in (record_jobs, views_routes, synthetic_records):
         monkeypatch.setattr(module, "_sky_records_local_dir", lambda: str(rdir))
     monkeypatch.setattr(Config, "VIS_DIR", str(tmp_path))
     monkeypatch.setattr(record_jobs, "current_eval_identity", lambda: FakeProductionModel().identity)

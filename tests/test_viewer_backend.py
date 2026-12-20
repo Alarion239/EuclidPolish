@@ -20,12 +20,26 @@ import pytest
 from astropy.io import fits
 from astropy.wcs import WCS
 
+from euclid_polish import photometry
 from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import archive_manifest
+from euclid_polish.eval.real_tiles import archive_fields, archive_manifest, cached_fields
+from euclid_polish.image import wcs_keywords
 from euclid_polish.web import app as web_app
+from euclid_polish.web.helpers import sky_records
 from euclid_polish.web.helpers import status as web_status
 from euclid_polish.web.helpers import viewer_data as vd
+from euclid_polish.web.viewer import (
+    display,
+    evaluation,
+    field_tiles,
+    headers,
+    jwst_pairs,
+    nexus_tiles,
+    psf_clusters,
+    star_cutouts,
+    synthetic_records,
+)
 
 TOL_DEG = 1e-9
 
@@ -80,7 +94,7 @@ def client():
 @pytest.mark.parametrize("pc", [False, True])
 def test_wcs_keywords_round_trip_cd_and_pc(pc):
     header = _header(pc=pc)
-    keywords = vd.celestial_wcs_keywords(header)
+    keywords = wcs_keywords.celestial_wcs_keywords(header)
     assert set(keywords) == {"CTYPE1", "CTYPE2", "CRVAL1", "CRVAL2", "CRPIX1",
                              "CRPIX2", "CD1_1", "CD1_2", "CD2_1", "CD2_2"}
     for x, y in ((0, 0), (7, 3)):
@@ -91,29 +105,29 @@ def test_wcs_keywords_round_trip_cd_and_pc(pc):
 def test_wcs_keywords_of_a_cube_header_and_missing_wcs():
     header = _header()
     header["NAXIS"], header["NAXIS1"], header["NAXIS2"], header["NAXIS3"] = 3, 8, 8, 4
-    assert vd.celestial_wcs_keywords(header)["CTYPE1"] == "RA---TAN"
-    assert vd.celestial_wcs_keywords(fits.Header()) is None
-    assert vd.celestial_wcs_keywords(None) is None
+    assert wcs_keywords.celestial_wcs_keywords(header)["CTYPE1"] == "RA---TAN"
+    assert wcs_keywords.celestial_wcs_keywords(fits.Header()) is None
+    assert wcs_keywords.celestial_wcs_keywords(None) is None
 
 
 def test_shifted_and_scaled_wcs_keywords():
     source = WCS(_header())
-    keywords = vd.celestial_wcs_keywords(_header())
-    shifted = WCS(fits.Header(vd.shifted_wcs_keywords(keywords, dx=3, dy=5)))
+    keywords = wcs_keywords.celestial_wcs_keywords(_header())
+    shifted = WCS(fits.Header(wcs_keywords.shifted_wcs_keywords(keywords, dx=3, dy=5)))
     _assert_same_sky(_world(shifted, 0, 0), _world(source, 3, 5))
-    scaled = WCS(fits.Header(vd.scaled_wcs_keywords(keywords, 2)))
+    scaled = WCS(fits.Header(wcs_keywords.scaled_wcs_keywords(keywords, 2)))
     # SR pixels (0,0),(1,0),(0,1),(1,1) subdivide LR pixel (0,0).
     corners = [_world(scaled, x, y) for x, y in ((0, 0), (1, 0), (0, 1), (1, 1))]
     mean = (float(np.mean([c[0] for c in corners])), float(np.mean([c[1] for c in corners])))
     _assert_same_sky(mean, _world(source, 0, 0))
-    assert vd.scaled_wcs_keywords(None, 2) is None
+    assert wcs_keywords.scaled_wcs_keywords(None, 2) is None
 
 
 def test_unit_from_bunit():
-    assert vd.unit_from_header(fits.Header({"BUNIT": "electron"})) == "e-"
-    assert vd.unit_from_header(fits.Header({"BUNIT": "MJy/sr"})) == "MJy/sr"
-    assert vd.unit_from_header(fits.Header({"BUNIT": "ADU/s"})) == "ADU/s"
-    assert vd.unit_from_header(fits.Header(), default="e-") == "e-"
+    assert headers.unit_from_header(fits.Header({"BUNIT": "electron"})) == "e-"
+    assert headers.unit_from_header(fits.Header({"BUNIT": "MJy/sr"})) == "MJy/sr"
+    assert headers.unit_from_header(fits.Header({"BUNIT": "ADU/s"})) == "ADU/s"
+    assert headers.unit_from_header(fits.Header(), default="e-") == "e-"
 
 
 # ---------------------------------------------------------------------------
@@ -225,8 +239,8 @@ def test_archive_field_cube_serves_the_vis_hdu_wcs(client, tmp_path, monkeypatch
         sample_id=7, source_sample_id=1, parent_id="p1", field="EDF-F",
         ra=61.2, dec=-48.4, source_release="Q1_R1", source_plan_fingerprint="x",
         position_index=0, position_name="north", path=path, bundle_sha256="")
-    monkeypatch.setattr(vd.archive_fields, "availability", lambda: {"ready": True})
-    monkeypatch.setattr(vd.archive_fields, "load_collection", lambda: SimpleNamespace(
+    monkeypatch.setattr(archive_fields, "availability", lambda: {"ready": True})
+    monkeypatch.setattr(archive_fields, "load_collection", lambda: SimpleNamespace(
         comparison_fields=(field,), load=lambda _field: np.zeros((256, 256, 4), np.float32)))
 
     meta = client.get("/viewer/meta/archive-fields").get_json()
@@ -245,8 +259,8 @@ def test_archive_field_labels_come_from_the_position(client, tmp_path, monkeypat
         ra=52.93, dec=-28.09, source_release="Q1_R1", source_plan_fingerprint="x",
         position_index=0, position_name="c", path=tmp_path / "x.fits",
         bundle_sha256="")
-    monkeypatch.setattr(vd.archive_fields, "availability", lambda: {"ready": True})
-    monkeypatch.setattr(vd.archive_fields, "load_collection",
+    monkeypatch.setattr(archive_fields, "availability", lambda: {"ready": True})
+    monkeypatch.setattr(archive_fields, "load_collection",
                         lambda: SimpleNamespace(comparison_fields=(field,)))
     obj = client.get("/viewer/meta/archive-fields").get_json()["objects"][0]
     assert obj["field"] == "EDF-F"
@@ -267,8 +281,8 @@ def test_real_field_tiles_carry_offset_wcs_and_positions(client, tmp_path, monke
         np.save(cubes / f"sr_{tile:03d}.npy", np.zeros((20, 20, 4), np.float32))
     manifest = {"field_id": "f1", "count": 4, "grid_side": 2, "tile_size": 10,
                 "member_labels": [], "combiner_kinds": [], "pca_n": 0}
-    monkeypatch.setattr(vd, "_real_field_manifest", lambda _params: manifest)
-    monkeypatch.setattr(vd.cached_fields, "field_dir", lambda _identifier: tmp_path)
+    monkeypatch.setattr(field_tiles, "_manifest", lambda _params: manifest)
+    monkeypatch.setattr(cached_fields, "field_dir", lambda _identifier: tmp_path)
 
     meta = client.get("/viewer/meta/real-field").get_json()
     tile3 = meta["objects"][3]
@@ -296,16 +310,16 @@ def test_the_saved_planes_of_a_real_field_still_open(tmp_path, monkeypatch):
         np.save(cubes / f"{tier}_000.npy", np.full((20, 20, 4), value, np.float32))
     manifest = {"field_id": "f1", "count": 1, "grid_side": 1, "tile_size": 10,
                 "member_labels": ["170·psnr", "171·psnr", "172·psnr"]}
-    monkeypatch.setattr(vd, "_real_field_manifest", lambda _params: manifest)
-    monkeypatch.setattr(vd.cached_fields, "field_dir", lambda _identifier: tmp_path)
+    monkeypatch.setattr(field_tiles, "_manifest", lambda _params: manifest)
+    monkeypatch.setattr(cached_fields, "field_dir", lambda _identifier: tmp_path)
 
-    meta = vd._real_field_meta({})
+    meta = field_tiles._meta({})
     assert meta["default_tier"] == "sr" and meta["member_labels"] == manifest["member_labels"]
     assert {tier["key"] for tier in meta["tiers"]} == {"sr", "comb_spatial_gate", "member0", "member2"}
     for value, tier in enumerate(("sr", "comb_spatial_gate", "member0", "member2")):
-        cube, info = vd._real_field_cube(0, tier, {})
+        cube, info = field_tiles._cube(0, tier, {})
         assert np.all(cube == value) and info["label"]
-    assert vd._real_field_cube(0, "member2", {})[1]["label"].startswith("SR 172·psnr")
+    assert field_tiles._cube(0, "member2", {})[1]["label"].startswith("SR 172·psnr")
 
 
 # ---------------------------------------------------------------------------
@@ -327,7 +341,7 @@ def test_nexus_tiles_serve_lr_sr_and_jwst_wcs(client, tmp_path, monkeypatch):
                       "pixel_scale_arcsec": 0.05},
         "jwst_metadata": {"pixel_scale_arcsec": [0.03, 0.03]},
     }]}
-    monkeypatch.setattr(vd, "_nexus_field", lambda _params: (manifest, str(tmp_path)))
+    monkeypatch.setattr(nexus_tiles, "_field_manifest", lambda _params: (manifest, str(tmp_path)))
 
     meta = client.get("/viewer/meta/nexus-field?field=nx").get_json()
     obj = meta["objects"][0]
@@ -364,7 +378,7 @@ def test_jwst_euclid_pair_serves_lr_and_native_jwst_wcs(client, tmp_path, monkey
                         "native_is_field_cutout": True,
                         "metadata": {"pixel_scale_arcsec": [0.03, 0.03]}}],
     }
-    monkeypatch.setattr(vd, "_saved_jwst_euclid_pairs",
+    monkeypatch.setattr(jwst_pairs, "_saved_pairs",
                         lambda: [(manifest, str(tmp_path))])
 
     meta = client.get("/viewer/meta/jwst-euclid").get_json()
@@ -382,13 +396,13 @@ def test_jwst_euclid_pair_serves_lr_and_native_jwst_wcs(client, tmp_path, monkey
 # ---------------------------------------------------------------------------
 
 def test_channel_first_cubes_with_many_channels_are_not_misread():
-    assert vd._as_hwc(np.zeros((24, 64, 64))).shape == (64, 64, 24)
-    assert vd._as_hwc(np.zeros((4, 53, 53))).shape == (53, 53, 4)
-    assert vd._as_hwc(np.zeros((64, 64, 24))).shape == (64, 64, 24)
-    assert vd._as_hwc(np.zeros((53, 53, 4))).shape == (53, 53, 4)
+    assert display.as_hwc(np.zeros((24, 64, 64))).shape == (64, 64, 24)
+    assert display.as_hwc(np.zeros((4, 53, 53))).shape == (53, 53, 4)
+    assert display.as_hwc(np.zeros((64, 64, 24))).shape == (64, 64, 24)
+    assert display.as_hwc(np.zeros((53, 53, 4))).shape == (53, 53, 4)
     # FITS cubes are channel-first by convention, even when tiny.
-    assert vd._as_hwc(np.zeros((24, 16, 16)), layout="chw").shape == (16, 16, 24)
-    assert vd._as_hwc(np.zeros((16, 16, 24)), layout="hwc").shape == (16, 16, 24)
+    assert display.as_hwc(np.zeros((24, 16, 16)), layout="chw").shape == (16, 16, 24)
+    assert display.as_hwc(np.zeros((16, 16, 24)), layout="hwc").shape == (16, 16, 24)
 
 
 def test_a_24_channel_fits_cube_is_served_channel_last(tmp_path, monkeypatch):
@@ -397,7 +411,7 @@ def test_a_24_channel_fits_cube_is_served_channel_last(tmp_path, monkeypatch):
     _write(root / "o" / "original_stack.fits", np.zeros((4, 8, 8)))
     _write(root / "o" / "SR.fits", np.zeros((24, 16, 16)))
     (root / "manifest.csv").write_text("id,ok,out_subdir\no,True,o\n")
-    cube, _info = vd._eval_cube(0, "SR", {})
+    cube, _info = evaluation._cube(0, "SR", {})
     assert cube.shape == (16, 16, 24)
 
 
@@ -452,8 +466,8 @@ def _cutout_files(tmp_path, monkeypatch, magzero):
         path = tmp_path / band / "star_0003_8.fits"
         _write(path, np.ones((8, 8)), header)
         paths[band] = str(path)
-    monkeypatch.setattr(vd, "_cached_valid_4band_stars", lambda: (8, [3]))
-    monkeypatch.setattr(vd, "_ensure_local_star_cutout", lambda band, _sid, _size: paths[band])
+    monkeypatch.setattr(star_cutouts, "_cached_valid_4band_stars", lambda: (8, [3]))
+    monkeypatch.setattr(star_cutouts, "_ensure_local_star_cutout", lambda band, _sid, _size: paths[band])
 
 
 def test_cutouts_are_served_in_electrons_via_magzero(tmp_path, monkeypatch):
@@ -465,10 +479,10 @@ def test_cutouts_are_served_in_electrons_via_magzero(tmp_path, monkeypatch):
     cube, info = vd.get_cube("cutouts", 0, "real", {})
     assert info["unit"] == "e-" and "display_scale" not in info
     for k, band in enumerate(vd.BAND_NAMES):
-        factor = vd.adu_per_s_to_electrons_factor(zeropoints[band], Config.get_band(band))
+        factor = photometry.adu_per_s_to_electrons_factor(zeropoints[band], Config.get_band(band))
         assert float(cube[0, 0, k]) == pytest.approx(factor, rel=1e-5)
     assert "e- via MAGZERO" in info["label"]
-    monkeypatch.setattr(vd, "_cached_valid_4band_star_objects", lambda: (8, []))
+    monkeypatch.setattr(star_cutouts, "_cached_valid_4band_star_objects", lambda: (8, []))
     assert vd.get_meta("cutouts", {})["tiers"] == [{"key": "real", "label": "Euclid", "unit": "e-"}]
 
 
@@ -484,7 +498,7 @@ def test_cutouts_cube_unit_is_the_authority_over_the_meta_tier_unit(tmp_path, mo
     cutout; a cutout without MAGZERO says ADU/s in its own X-Cube-Unit, which
     the viewer reads first (controller: X-Cube-Unit, else the tier's unit)."""
     _cutout_files(tmp_path, monkeypatch, {"VIS": 24.6, "Y_E": None, "J_E": 30.0, "H_E": 29.9})
-    monkeypatch.setattr(vd, "_cached_valid_4band_star_objects", lambda: (8, []))
+    monkeypatch.setattr(star_cutouts, "_cached_valid_4band_star_objects", lambda: (8, []))
     meta = client.get("/viewer/meta/cutouts").get_json()
     assert meta["tiers"][0]["unit"] == "e-"
     cube = client.get("/viewer/cube/cutouts/0?tier=real")
@@ -496,9 +510,9 @@ def test_cutouts_cube_unit_is_the_authority_over_the_meta_tier_unit(tmp_path, mo
 def test_sky_and_psf_objects_have_stable_ids(tmp_path, monkeypatch):
     for kind in ("dirty", "hr"):
         (tmp_path / f"{kind}_test.tfrecord").touch()
-    monkeypatch.setattr(vd, "_sky_records_local_dir", lambda: str(tmp_path))
-    monkeypatch.setattr(vd, "_record_count", lambda *_args: 2)
-    monkeypatch.setattr(vd.sky_records, "sr_count", lambda _subset: 0)
+    monkeypatch.setattr(synthetic_records, "_sky_records_local_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(synthetic_records, "_record_count", lambda *_args: 2)
+    monkeypatch.setattr(sky_records, "sr_count", lambda _subset: 0)
     sky = vd.get_meta("sky", {})
     assert [obj["id"] for obj in sky["objects"]] == ["test:0", "test:1"]
     assert all(tier.get("unit") == "e-" for tier in sky["tiers"])
@@ -510,8 +524,8 @@ def test_sky_and_psf_objects_have_stable_ids(tmp_path, monkeypatch):
     clusters = tmp_path / "clusters.json"
     clusters.write_text(json.dumps({"clusters": [
         {"ra": 1.0, "dec": 2.0, "n_stars": 5}, {"ra": 3.0, "dec": 4.0, "n_stars": 6}]}))
-    monkeypatch.setattr(vd, "_psf_paths", lambda: {"VIS": str(path)})
-    monkeypatch.setattr(vd, "_cached_psf_clusters_json", lambda: str(clusters))
+    monkeypatch.setattr(psf_clusters, "_band_files", lambda: {"VIS": str(path)})
+    monkeypatch.setattr(psf_clusters, "_cached_psf_clusters_json", lambda: str(clusters))
     psfs = vd.get_meta("psfs", {})
     assert [obj["id"] for obj in psfs["objects"]] == ["cluster-001", "cluster-002"]
     assert (psfs["objects"][1]["ra"], psfs["objects"][1]["dec"]) == (3.0, 4.0)

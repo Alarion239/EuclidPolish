@@ -53,7 +53,6 @@ def test_a_moved_module_is_the_same_module_under_its_old_name():
     (population_calibration, "active_star", active_calibration, "active_star"),
     (sky_records, "records_fingerprint", records, "records_fingerprint"),
     (sky_records, "sr_path", record_sr, "sr_path"),
-    (viewer_data, "celestial_wcs_keywords", wcs_keywords, "celestial_wcs_keywords"),
     (publication_figures, "INK", presentation_style, "INK"),
     (jwst_euclid, "overlap_root", jwst_overlap, "overlap_root"),
     (overlap_script, "discover", jwst_overlap, "discover"),

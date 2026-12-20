@@ -22,6 +22,7 @@ from euclid_polish.config import Config
 from euclid_polish.photometry import adu_per_s_to_electrons_factor
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import fits_inspect, paths, viewer_data
+from euclid_polish.web.viewer import fits_file
 
 # ---------------------------------------------------------------------------
 # fixtures
@@ -650,11 +651,11 @@ class TestViewerCollection:
         assert r.headers["X-Cube-Label"] == "SR colour · VIS Y J H"
 
     def test_hdu_label_words(self):
-        assert viewer_data._fits_hdu_label("LR_VIS", 1) == "LR VIS · HDU 1"
-        assert viewer_data._fits_hdu_label("SR_H_E", 8) == "SR H · HDU 8"
-        assert viewer_data._fits_hdu_label("Y_E", 2) == "Y · HDU 2"
-        assert viewer_data._fits_hdu_label("PRIMARY", 0) == "PRIMARY · HDU 0"
-        assert viewer_data._fits_hdu_label("", 3) == "HDU 3"
+        assert fits_file._hdu_label("LR_VIS", 1) == "LR VIS · HDU 1"
+        assert fits_file._hdu_label("SR_H_E", 8) == "SR H · HDU 8"
+        assert fits_file._hdu_label("Y_E", 2) == "Y · HDU 2"
+        assert fits_file._hdu_label("PRIMARY", 0) == "PRIMARY · HDU 0"
+        assert fits_file._hdu_label("", 3) == "HDU 3"
 
     def test_a_bright_file_sets_its_white_point(self, client, roots):
         """A bright target (the poster galaxy's core) would be blown out at the
