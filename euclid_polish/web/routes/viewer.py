@@ -2,7 +2,7 @@
 
 Cube/meta endpoints are backed by ``helpers.viewer_data`` (the collection
 registry), while durable crop and figure endpoints use
-``helpers.viewer_results``:
+:mod:`~euclid_polish.web.saved_results`:
 
 * ``GET /viewer/meta/<collection>``       — JSON meta + colour constants
   (``?id=`` adds the ``index`` of that object).
@@ -36,8 +36,18 @@ from flask import Response, jsonify, request, send_file
 
 from euclid_polish.image import Image
 from euclid_polish.web import errors
-from euclid_polish.web.helpers import viewer_data, viewer_results
+from euclid_polish.web.helpers import viewer_data
 from euclid_polish.web.helpers.viewer_data import ViewerError
+from euclid_polish.web.saved_results import (
+    bundles,
+    grid,
+    grid_geometry,
+    layouts,
+    manage,
+    panels,
+    save,
+    summary,
+)
 
 
 def _error(code: int, message: str):
@@ -95,7 +105,7 @@ def register(app):
 
     @app.get("/viewer/results")
     def viewer_result_list():
-        return jsonify(viewer_results.list_results())
+        return jsonify(summary.list_results())
 
     @app.post("/viewer/results")
     def viewer_result_save():
@@ -106,8 +116,8 @@ def register(app):
         else:
             payload = request.form.to_dict(flat=True)
         try:
-            result = viewer_results.save_result(payload)
-        except viewer_results.ViewerResultError as exc:
+            result = save.save_result(payload)
+        except bundles.ViewerResultError as exc:
             return jsonify({"error": str(exc)}), exc.code
         response = jsonify({"id": result["id"], "result_id": result["id"], "result": result})
         response.status_code = 201
@@ -118,8 +128,8 @@ def register(app):
     @app.get("/viewer/results/<result_id>")
     def viewer_result_get(result_id: str):
         try:
-            result = viewer_results.get_result_summary(result_id)
-        except viewer_results.ViewerResultError as exc:
+            result = summary.get_result_summary(result_id)
+        except bundles.ViewerResultError as exc:
             return jsonify({"error": str(exc)}), exc.code
         response = jsonify({"result": result})
         response.headers["Cache-Control"] = "no-cache"
@@ -128,7 +138,7 @@ def register(app):
     @app.get("/viewer/results/<result_id>/panel.png")
     def viewer_result_panel(result_id: str):
         try:
-            panel = viewer_results.panel_request(
+            panel = panels.panel_request(
                 result_id,
                 request.args.get("tier", ""),
                 request.args.get("mode", ""),
@@ -140,8 +150,8 @@ def register(app):
                 response.set_etag(panel.etag)
                 response.headers["Cache-Control"] = "no-cache"
                 return response
-            body = viewer_results.render_panel_png(panel)
-        except viewer_results.ViewerResultError as exc:
+            body = panels.render_panel_png(panel)
+        except bundles.ViewerResultError as exc:
             return jsonify({"error": str(exc)}), exc.code
         response = Response(body, mimetype="image/png")
         response.headers["Content-Disposition"] = (
@@ -154,8 +164,8 @@ def register(app):
     @app.get("/viewer/results/<result_id>/<logical>.fits")
     def viewer_result_fits(result_id: str, logical: str):
         try:
-            path, name = viewer_results.result_fits(result_id, logical)
-        except viewer_results.ViewerResultError as exc:
+            path, name = panels.result_fits(result_id, logical)
+        except bundles.ViewerResultError as exc:
             return jsonify({"error": str(exc)}), exc.code
         return send_file(path, mimetype="application/fits", as_attachment=True,
                          download_name=name, max_age=0)
@@ -166,24 +176,24 @@ def register(app):
         if payload is None:
             return jsonify({"ok": False, "error": "request body must be a JSON object"}), 400
         try:
-            result = viewer_results.rename_result(result_id, payload.get("label"))
-        except viewer_results.ViewerResultError as exc:
+            result = manage.rename_result(result_id, payload.get("label"))
+        except bundles.ViewerResultError as exc:
             return jsonify({"ok": False, "error": str(exc)}), exc.code
         return jsonify({"ok": True, "result": result})
 
     @app.post("/viewer/results/<result_id>/delete")
     def viewer_result_delete(result_id: str):
         try:
-            removed = viewer_results.delete_result(result_id)
-        except viewer_results.ViewerResultError as exc:
+            removed = manage.delete_result(result_id)
+        except bundles.ViewerResultError as exc:
             return jsonify({"ok": False, "error": str(exc)}), exc.code
         return jsonify({"ok": True, "id": removed})
 
     @app.get("/viewer/grid-layouts")
     def viewer_grid_layouts():
         try:
-            response = jsonify(viewer_results.list_layouts())
-        except viewer_results.ViewerResultError as exc:
+            response = jsonify(layouts.list_layouts())
+        except bundles.ViewerResultError as exc:
             return jsonify({"ok": False, "error": str(exc)}), exc.code
         response.headers["Cache-Control"] = "no-cache"
         return response
@@ -194,30 +204,30 @@ def register(app):
         if payload is None:
             return jsonify({"ok": False, "error": "request body must be a JSON object"}), 400
         try:
-            layout, created = viewer_results.save_layout(payload)
-        except viewer_results.ViewerResultError as exc:
+            layout, created = layouts.save_layout(payload)
+        except bundles.ViewerResultError as exc:
             return jsonify({"ok": False, "error": str(exc)}), exc.code
         return jsonify({"ok": True, "layout": layout, "created": created}), (201 if created else 200)
 
     @app.post("/viewer/grid-layouts/<layout_id>/delete")
     def viewer_grid_layout_delete(layout_id: str):
         try:
-            removed = viewer_results.delete_layout(layout_id)
-        except viewer_results.ViewerResultError as exc:
+            removed = layouts.delete_layout(layout_id)
+        except bundles.ViewerResultError as exc:
             return jsonify({"ok": False, "error": str(exc)}), exc.code
         return jsonify({"ok": True, "id": removed})
 
     @app.get("/viewer/results/grid.<output_format>")
     def viewer_result_grid(output_format: str):
         try:
-            body = viewer_results.render_grid(
+            body = grid.render_grid(
                 request.args.getlist("result"),
                 request.args.getlist("row"),
                 output_format,
-                request.args.get("dpi", str(viewer_results.DEFAULT_GRID_DPI)),
+                request.args.get("dpi", str(grid_geometry.DEFAULT_GRID_DPI)),
                 missing=request.args.get("missing", "refuse"),
             )
-        except viewer_results.ViewerResultError as exc:
+        except bundles.ViewerResultError as exc:
             return jsonify({"error": str(exc)}), exc.code
         mimetype = "image/png" if output_format == "png" else "application/pdf"
         response = Response(body, mimetype=mimetype)

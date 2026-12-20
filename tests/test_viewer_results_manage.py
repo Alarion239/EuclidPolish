@@ -14,8 +14,9 @@ from astropy.wcs import WCS
 from flask import Flask
 from PIL import Image
 
-from euclid_polish.web.helpers import viewer_data, viewer_results
+from euclid_polish.web.helpers import viewer_data
 from euclid_polish.web.routes import viewer
+from euclid_polish.web.saved_results import bundles
 
 LR_SIDE = 40
 LR_SCALE = 0.1          # arcsec / px
@@ -108,8 +109,8 @@ def client(tmp_path, monkeypatch):
             info["transfer_group"] = "jwst"
         return cube.copy(), info
 
-    monkeypatch.setattr(viewer_results.viewer_data, "get_meta", fake_meta)
-    monkeypatch.setattr(viewer_results.viewer_data, "get_cube", fake_cube)
+    monkeypatch.setattr(viewer_data, "get_meta", fake_meta)
+    monkeypatch.setattr(viewer_data, "get_cube", fake_cube)
     app = Flask(__name__)
     app.config.update(TESTING=True)
     viewer.register(app)
@@ -184,7 +185,7 @@ def test_crops_are_matched_through_each_tiers_wcs_and_keep_it(client):
     result = _save(http, _real_payload(u=0.4, v=0.6, side=1.2))
     assert result["wcs_preserved"] is True
     assert result["wcs_tiers"] == ["dirty", "sr", "jwst"]
-    manifest = viewer_results.get_result(result["id"])
+    manifest = bundles.get_result(result["id"])
     centres = {}
     for logical, source in (("dirty", "lr"), ("sr", "m:production"), ("jwst", "jwst")):
         bounds = manifest["bounds"][logical]
@@ -228,7 +229,7 @@ def test_selection_source_tier_anchors_the_centre(client):
     that frame's point; the LR crop follows it through the WCS."""
     http, _root, cubes = client
     result = _save(http, _real_payload(tiers=("lr", "jwst"), u=0.5, v=0.5, side=1.2, source_tier="jwst"))
-    manifest = viewer_results.get_result(result["id"])
+    manifest = bundles.get_result(result["id"])
     jb = manifest["bounds"]["jwst"]
     assert (jb["x0"], jb["y0"]) == (40, 40)                   # 0.5·120 − 20, the frame's own centre
     lb = manifest["bounds"]["dirty"]

@@ -15,8 +15,9 @@ from flask import Flask
 from PIL import Image
 from pypdf import PdfReader
 
-from euclid_polish.web.helpers import viewer_data, viewer_results
+from euclid_polish.web.helpers import viewer_data
 from euclid_polish.web.routes import viewer
+from euclid_polish.web.saved_results import bundles, grid, grid_geometry, panels, recipes, save
 
 
 def _cube(side: int, channel_values: tuple[float, ...]) -> np.ndarray:
@@ -132,8 +133,8 @@ def saved_result_client(tmp_path, monkeypatch):
             info["display_scale"] = 2.0 if tier == "lr" else 4.0
         return cube.copy(), info
 
-    monkeypatch.setattr(viewer_results.viewer_data, "get_meta", fake_meta)
-    monkeypatch.setattr(viewer_results.viewer_data, "get_cube", fake_cube)
+    monkeypatch.setattr(viewer_data, "get_meta", fake_meta)
+    monkeypatch.setattr(viewer_data, "get_cube", fake_cube)
 
     app = Flask(__name__)
     app.config.update(TESTING=True)
@@ -291,17 +292,17 @@ def test_submission_validation_and_path_safety(saved_result_client, monkeypatch)
 
     nonfinite = _synthetic_payload()
     nonfinite["selection"] = {"u": float("nan"), "v": 0.5, "angularSide": 1.0}
-    with pytest.raises(viewer_results.ViewerResultError, match="finite") as error:
-        viewer_results.save_result(nonfinite)
+    with pytest.raises(bundles.ViewerResultError, match="finite") as error:
+        save.save_result(nonfinite)
     assert error.value.code == 400
 
-    original_get_cube = viewer_results.viewer_data.get_cube
+    original_get_cube = viewer_data.get_cube
 
     def zero_pixscale(*args, **kwargs):
         cube, info = original_get_cube(*args, **kwargs)
         return cube, {**info, "pixscale": 0.0}
 
-    monkeypatch.setattr(viewer_results.viewer_data, "get_cube", zero_pixscale)
+    monkeypatch.setattr(viewer_data, "get_cube", zero_pixscale)
     response = client.post("/viewer/results", json=_synthetic_payload())
     assert response.status_code == 415
     assert "pixel scale" in response.get_json()["error"]
@@ -313,7 +314,7 @@ def test_submission_validation_and_path_safety(saved_result_client, monkeypatch)
 
 def test_partial_write_never_publishes_bundle(saved_result_client, monkeypatch):
     client, root, _cubes = saved_result_client
-    original = viewer_results._write_fits
+    original = save._write_fits
     writes = 0
 
     def fail_second(*args, **kwargs):
@@ -323,7 +324,7 @@ def test_partial_write_never_publishes_bundle(saved_result_client, monkeypatch):
             raise OSError("simulated disk failure")
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(viewer_results, "_write_fits", fail_second)
+    monkeypatch.setattr(save, "_write_fits", fail_second)
     response = client.post("/viewer/results", json=_synthetic_payload())
     assert response.status_code == 500
     assert response.get_json() == {"error": "could not save the viewer result"}
@@ -433,7 +434,7 @@ def test_list_panel_and_a4_five_by_three_grid(saved_result_client, tmp_path):
 def test_grid_geometry_budget_downsampling_and_cache(saved_result_client, monkeypatch):
     client, _root, _cubes = saved_result_client
     result_id = _post_result(client)["id"]
-    manifest = viewer_results.get_result(result_id)
+    manifest = bundles.get_result(result_id)
     recipes = [
         ("dirty", "VIS"),
         ("dirty", "H_E"),
@@ -441,7 +442,7 @@ def test_grid_geometry_budget_downsampling_and_cache(saved_result_client, monkey
         ("sr", "VIS"),
         ("sr", "VIS_H"),
     ]
-    geometry = viewer_results._grid_geometry(5, 3, 120)
+    geometry = grid_geometry.grid_geometry(5, 3, 120)
 
     assert geometry.gap_mm == geometry.outer_padding_mm == 4.0
     assert geometry.cell_side_pixels == round(geometry.cell_side_mm / 25.4 * 120)
@@ -454,22 +455,22 @@ def test_grid_geometry_budget_downsampling_and_cache(saved_result_client, monkey
     # The table (row titles + cells) is centred across the page, at least
     # one gap from each edge, and hangs from the top padding.
     table_left = geometry.grid_left_mm - geometry.row_title_track_mm
-    right_margin = viewer_results.A4_WIDTH_MM - (last[0] + last[2])
+    right_margin = grid_geometry.A4_WIDTH_MM - (last[0] + last[2])
     assert table_left == pytest.approx(right_margin)
     assert table_left >= geometry.outer_padding_mm - 1e-9
     grid_top = first[1] + first[3]
     assert (
-        viewer_results.A4_HEIGHT_MM - grid_top - geometry.column_title_track_mm
+        grid_geometry.A4_HEIGHT_MM - grid_top - geometry.column_title_track_mm
     ) == pytest.approx(geometry.outer_padding_mm)
     assert last[1] >= geometry.outer_padding_mm - 1e-9
 
-    budget = viewer_results._grid_request_budget(
+    budget = grid._grid_request_budget(
         [manifest, manifest, manifest], recipes, geometry,
     )
     assert budget["page_pixels"] == geometry.page_width_pixels * geometry.page_height_pixels
-    assert budget["estimated_peak_bytes"] <= viewer_results.MAX_GRID_RENDER_BYTES
+    assert budget["estimated_peak_bytes"] <= grid.MAX_GRID_RENDER_BYTES
 
-    original_render = viewer_results._render_panel_modes
+    original_render = panels.render_modes
     calls: list[tuple[str, tuple[str, ...], int | None]] = []
 
     def recording_render(manifest_arg, logical, modes, *, target_side_pixels=None):
@@ -487,8 +488,8 @@ def test_grid_geometry_budget_downsampling_and_cache(saved_result_client, monkey
         )
         return rendered
 
-    monkeypatch.setattr(viewer_results, "_render_panel_modes", recording_render)
-    body = viewer_results.render_grid(
+    monkeypatch.setattr(grid, "render_modes", recording_render)
+    body = grid.render_grid(
         [result_id, result_id, result_id],
         [f"{tier}:{mode}" for tier, mode in recipes],
         "png",
@@ -500,24 +501,24 @@ def test_grid_geometry_budget_downsampling_and_cache(saved_result_client, monkey
         ("sr", ("VIS", "VIS_H"), geometry.cell_side_pixels),
     ]
 
-    original_output_budget = viewer_results.MAX_GRID_OUTPUT_PIXELS
-    original_source_budget = viewer_results.MAX_GRID_SOURCE_BYTES
-    original_memory_budget = viewer_results.MAX_GRID_RENDER_BYTES
-    monkeypatch.setattr(viewer_results, "MAX_GRID_OUTPUT_PIXELS", 1)
-    with pytest.raises(viewer_results.ViewerResultError, match="output-pixel budget") as error:
-        viewer_results.render_grid([result_id], ["dirty:VIS"], "png", 120)
+    original_output_budget = grid.MAX_GRID_OUTPUT_PIXELS
+    original_source_budget = grid.MAX_GRID_SOURCE_BYTES
+    original_memory_budget = grid.MAX_GRID_RENDER_BYTES
+    monkeypatch.setattr(grid, "MAX_GRID_OUTPUT_PIXELS", 1)
+    with pytest.raises(bundles.ViewerResultError, match="output-pixel budget") as error:
+        grid.render_grid([result_id], ["dirty:VIS"], "png", 120)
     assert error.value.code == 413
-    monkeypatch.setattr(viewer_results, "MAX_GRID_OUTPUT_PIXELS", original_output_budget)
-    monkeypatch.setattr(viewer_results, "MAX_GRID_SOURCE_BYTES", 1)
-    with pytest.raises(viewer_results.ViewerResultError, match="request I/O budget") as error:
-        viewer_results.render_grid([result_id], ["dirty:VIS"], "png", 120)
+    monkeypatch.setattr(grid, "MAX_GRID_OUTPUT_PIXELS", original_output_budget)
+    monkeypatch.setattr(grid, "MAX_GRID_SOURCE_BYTES", 1)
+    with pytest.raises(bundles.ViewerResultError, match="request I/O budget") as error:
+        grid.render_grid([result_id], ["dirty:VIS"], "png", 120)
     assert error.value.code == 413
-    monkeypatch.setattr(viewer_results, "MAX_GRID_SOURCE_BYTES", original_source_budget)
-    monkeypatch.setattr(viewer_results, "MAX_GRID_RENDER_BYTES", 1)
-    with pytest.raises(viewer_results.ViewerResultError, match="render-memory budget") as error:
-        viewer_results.render_grid([result_id], ["dirty:VIS"], "png", 120)
+    monkeypatch.setattr(grid, "MAX_GRID_SOURCE_BYTES", original_source_budget)
+    monkeypatch.setattr(grid, "MAX_GRID_RENDER_BYTES", 1)
+    with pytest.raises(bundles.ViewerResultError, match="render-memory budget") as error:
+        grid.render_grid([result_id], ["dirty:VIS"], "png", 120)
     assert error.value.code == 413
-    monkeypatch.setattr(viewer_results, "MAX_GRID_RENDER_BYTES", original_memory_budget)
+    monkeypatch.setattr(grid, "MAX_GRID_RENDER_BYTES", original_memory_budget)
 
 
 def test_euclid_display_scale_applies_to_lr_sr_and_composite(saved_result_client):
@@ -530,24 +531,24 @@ def test_euclid_display_scale_applies_to_lr_sr_and_composite(saved_result_client
         "selection": {"u": 0.5, "v": 0.5, "angular_side_arcsec": 0.4},
         "display": {"color": "VIS_H", "knee": 100.0, "gain": 1.0},
     }
-    manifest = viewer_results.get_result(_post_result(client, payload)["id"])
+    manifest = bundles.get_result(_post_result(client, payload)["id"])
     assert manifest["files"]["dirty"]["display_scale"] == 2.0
     assert manifest["files"]["sr"]["display_scale"] == 4.0
 
-    dirty = viewer_results._render_panel_modes(
+    dirty = panels.render_modes(
         manifest, "dirty", ["VIS", "VIS_H"],
     )
-    sr = viewer_results._render_panel_modes(manifest, "sr", ["H_E"])
+    sr = panels.render_modes(manifest, "sr", ["H_E"])
 
     dirty_bounds = manifest["bounds"]["dirty"]
     dy, dx = dirty_bounds["y0"], dirty_bounds["x0"]
     dirty_vis_raw = cubes["lr"][0][dy, dx, 0]
     dirty_h_raw = cubes["lr"][0][dy, dx, 3]
-    vis = viewer_results._absolute_asinh(np.asarray(dirty_vis_raw), display_scale=2.0)
-    h_band = viewer_results._absolute_asinh(np.asarray(dirty_h_raw), display_scale=2.0)
-    expected_vis = viewer_results._rgb_uint8(np.repeat(vis[..., None], 3, axis=-1))
-    expected_composite = viewer_results._rgb_uint8(
-        viewer_results._vis_h_false_colour(vis, h_band)
+    vis = panels._absolute_asinh(np.asarray(dirty_vis_raw), display_scale=2.0)
+    h_band = panels._absolute_asinh(np.asarray(dirty_h_raw), display_scale=2.0)
+    expected_vis = panels._rgb_uint8(np.repeat(vis[..., None], 3, axis=-1))
+    expected_composite = panels._rgb_uint8(
+        panels._vis_h_false_colour(vis, h_band)
     )
     np.testing.assert_array_equal(dirty["VIS"][0, 0], expected_vis)
     np.testing.assert_array_equal(dirty["VIS_H"][0, 0], expected_composite)
@@ -555,8 +556,8 @@ def test_euclid_display_scale_applies_to_lr_sr_and_composite(saved_result_client
     sr_bounds = manifest["bounds"]["sr"]
     sy, sx = sr_bounds["y0"], sr_bounds["x0"]
     sr_h_raw = cubes["sr"][0][sy, sx, 3]
-    sr_h = viewer_results._absolute_asinh(np.asarray(sr_h_raw), display_scale=4.0)
-    expected_sr_h = viewer_results._rgb_uint8(np.repeat(sr_h[..., None], 3, axis=-1))
+    sr_h = panels._absolute_asinh(np.asarray(sr_h_raw), display_scale=4.0)
+    expected_sr_h = panels._rgb_uint8(np.repeat(sr_h[..., None], 3, axis=-1))
     np.testing.assert_array_equal(sr["H_E"][0, 0], expected_sr_h)
 
 
@@ -599,10 +600,10 @@ def test_saved_fits_checksum_is_cached_and_tampering_is_rejected(
 ):
     client, root, _cubes = saved_result_client
     result_id = _post_result(client)["id"]
-    manifest = viewer_results.get_result(result_id)
+    manifest = bundles.get_result(result_id)
     path = root / result_id / manifest["files"]["dirty"]["filename"]
-    viewer_results._SHA_CACHE.clear()
-    original_sha = viewer_results._sha256
+    bundles._SHA_CACHE.clear()
+    original_sha = bundles.sha256
     calls = 0
 
     def counting_sha(path_arg):
@@ -610,7 +611,7 @@ def test_saved_fits_checksum_is_cached_and_tampering_is_rejected(
         calls += 1
         return original_sha(path_arg)
 
-    monkeypatch.setattr(viewer_results, "_sha256", counting_sha)
+    monkeypatch.setattr(bundles, "sha256", counting_sha)
     url = f"/viewer/results/{result_id}/panel.png?tier=dirty&mode=VIS"
     assert client.get(url).status_code == 200
     assert client.get(url).status_code == 200
@@ -630,27 +631,27 @@ def test_grid_row_titles_are_sized_to_their_text(saved_result_client):
     track, horizontal), not centred in the whole spare page width, and never
     below the minimum title size."""
     labels = ["VIS Dirty", "H_E Dirty", "VIS + H_E Dirty", "VIS SR", "H_E SR", "VIS + H_E SR"]
-    geometry = viewer_results._grid_geometry(6, 1, 120, row_labels=labels, column_labels=["sky 0"])
-    widest = max(viewer_results._text_size_mm(label, geometry.title_font_pt)[0] for label in labels)
+    geometry = grid_geometry.grid_geometry(6, 1, 120, row_labels=labels, column_labels=["sky 0"])
+    widest = max(grid_geometry.text_size_mm(label, geometry.title_font_pt)[0] for label in labels)
     assert geometry.row_labels_horizontal
-    assert geometry.title_font_pt >= viewer_results.MIN_GRID_TITLE_PT
+    assert geometry.title_font_pt >= grid_geometry.MIN_GRID_TITLE_PT
     # the track is the text plus one gap on each side, no wider
     assert geometry.row_title_track_mm == pytest.approx(widest + 2 * geometry.gap_mm)
     cell = geometry.panel_bounds_mm(0, 0)
     assert cell[0] - geometry.row_title_right_mm == pytest.approx(geometry.gap_mm)
     # the table is centred: equal margins left and right
     table_left = geometry.grid_left_mm - geometry.row_title_track_mm
-    assert table_left == pytest.approx(viewer_results.A4_WIDTH_MM - (cell[0] + cell[2]))
+    assert table_left == pytest.approx(grid_geometry.A4_WIDTH_MM - (cell[0] + cell[2]))
     # the column title is one line above the cells, not half a page away
-    assert geometry.column_title_track_mm <= viewer_results.MIN_COLUMN_TITLE_TRACK_MM + 1e-9
+    assert geometry.column_title_track_mm <= grid_geometry.MIN_COLUMN_TITLE_TRACK_MM + 1e-9
 
-    wide = viewer_results._grid_geometry(3, 5, 120, row_labels=labels[:3], column_labels=["a"] * 5)
+    wide = grid_geometry.grid_geometry(3, 5, 120, row_labels=labels[:3], column_labels=["a"] * 5)
     assert not wide.row_labels_horizontal            # width-bound: rotated in the narrow track
-    assert wide.row_title_track_mm == pytest.approx(viewer_results.MIN_ROW_TITLE_TRACK_MM)
-    assert wide.title_font_pt >= viewer_results.MIN_GRID_TITLE_PT
+    assert wide.row_title_track_mm == pytest.approx(grid_geometry.MIN_ROW_TITLE_TRACK_MM)
+    assert wide.title_font_pt >= grid_geometry.MIN_GRID_TITLE_PT
     # a long column title is shortened to its cell
-    fitted = viewer_results._fit_label("cached tile ra0273.07050_decp066.36241", wide.title_font_pt, wide.cell_side_mm)
-    assert viewer_results._text_size_mm(fitted, wide.title_font_pt)[0] <= wide.cell_side_mm
+    fitted = grid_geometry.fit_label("cached tile ra0273.07050_decp066.36241", wide.title_font_pt, wide.cell_side_mm)
+    assert grid_geometry.text_size_mm(fitted, wide.title_font_pt)[0] <= wide.cell_side_mm
     assert fitted.endswith("…")
 
 
@@ -673,18 +674,18 @@ def test_grid_marks_missing_cells_in_place(saved_result_client, tmp_path):
     assert png.status_code == 200
     out = tmp_path / "partial.png"
     out.write_bytes(png.data)
-    manifests = [viewer_results.get_result(synthetic_id), viewer_results.get_result(real_id)]
-    geometry = viewer_results._grid_geometry_for(manifests, [("dirty", "VIS"), ("hr", "VIS")], 120)
+    manifests = [bundles.get_result(synthetic_id), bundles.get_result(real_id)]
+    geometry = grid._grid_geometry_for(manifests, [("dirty", "VIS"), ("hr", "VIS")], 120)
     with Image.open(out) as image:
         rgb = np.asarray(image.convert("RGB"))
 
     def centre(row, col):
         left, bottom, width, height = geometry.panel_bounds_mm(row, col)
-        x = (left + width / 2) / viewer_results.A4_WIDTH_MM * rgb.shape[1]
-        y = (1 - (bottom + height * 0.2) / viewer_results.A4_HEIGHT_MM) * rgb.shape[0]
+        x = (left + width / 2) / grid_geometry.A4_WIDTH_MM * rgb.shape[1]
+        y = (1 - (bottom + height * 0.2) / grid_geometry.A4_HEIGHT_MM) * rgb.shape[0]
         return rgb[int(y), int(x)].astype(int)
 
-    grey = np.array(viewer_results.GRID_MISSING_RGB)
+    grey = np.array(grid.GRID_MISSING_RGB)
     assert np.abs(centre(1, 1) - grey).max() <= 2          # the real result has no HR: grey
     assert np.abs(centre(1, 0) - grey).max() > 2           # the synthetic HR cell is drawn
     assert np.abs(centre(0, 1) - grey).max() > 2
@@ -756,22 +757,22 @@ def test_only_exact_f200w_is_advertised_as_nexus_native():
             },
         },
     }
-    assert [item["key"] for item in viewer_results._supported_recipes(base)] == [
+    assert [item["key"] for item in recipes.supported_recipes(base)] == [
         "jwst:native"
     ]
     base["files"]["jwst"]["bands"] = ["F444W"]
-    assert viewer_results._supported_recipes(base) == []
+    assert recipes.supported_recipes(base) == []
     base["files"]["jwst"]["bands"] = ["F200W", "F444W"]
-    assert viewer_results._supported_recipes(base) == []
+    assert recipes.supported_recipes(base) == []
 
 
 def test_every_euclid_band_is_a_sheet_row_in_band_order():
     """Figures › Sheet rows: VIS, Y, J and H each as one grey band, then VIS + H."""
     base = {"files": {"sr": {"bands": ["VIS", "Y_E", "J_E", "H_E"]},
                       "dirty": {"bands": ["VIS", "J_E"]}}}
-    keys = [item["key"] for item in viewer_results._supported_recipes(base)]
+    keys = [item["key"] for item in recipes.supported_recipes(base)]
     assert keys == ["dirty:VIS", "dirty:J_E", "sr:VIS", "sr:Y_E", "sr:J_E", "sr:H_E", "sr:VIS_H"]
-    labels = {item["key"]: item["label"] for item in viewer_results._supported_recipes(base)}
+    labels = {item["key"]: item["label"] for item in recipes.supported_recipes(base)}
     assert labels["sr:Y_E"] == "Y_E SR" and labels["dirty:J_E"] == "J_E Dirty"
 
 
@@ -807,6 +808,6 @@ def test_jwst_native_honors_saved_display_scale(saved_result_client, tmp_path):
         pixel = np.asarray(image)[0, 0, 0]
     raw_first_crop_pixel = float(cubes["jwst"][0][10, 10, 0])
     expected = np.arcsinh(
-        raw_first_crop_pixel * 10.0 / viewer_results.ASINH_KNEE_E
+        raw_first_crop_pixel * 10.0 / panels.ASINH_KNEE_E
     ) / np.arcsinh(30.0)
     assert int(pixel) == pytest.approx(round(255.0 * expected), abs=1)
