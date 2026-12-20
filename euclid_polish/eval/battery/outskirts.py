@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+from functools import cache
 
 import numpy as np
 import tensorflow as tf
@@ -38,7 +39,8 @@ from scipy import ndimage
 
 from euclid_polish.config import Config
 from euclid_polish.eval import knee_attribution as ka
-from euclid_polish.eval.battery.common import MER_CATALOGUE, Battery, ModelInfo, catalogue_column, records_dir
+from euclid_polish.eval.battery.common import MER_CATALOGUE, Battery, ModelInfo, catalogue_column
+from euclid_polish.eval.battery.records import SyntheticRecords
 from euclid_polish.eval.battery.reobservation import block_noise_factors, core_kernel
 from euclid_polish.eval.jwst_tiles import nexus_entries
 from euclid_polish.eval.real_tiles import listing
@@ -80,6 +82,7 @@ def ring_names() -> list[str]:
 # the network and the re-observation
 # --------------------------------------------------------------------------- #
 
+@cache
 def kernels() -> tf.Tensor:
     """The mean-ePSF 41 × 41 HR re-observation kernel per band ``(41, 41, 4, 1)``."""
     sets, _note = member_psf_sets(seed=0)
@@ -129,20 +132,10 @@ def _inner(v: np.ndarray) -> np.ndarray:
     return v.reshape(235, 235)[sl].ravel()
 
 
-_KERNEL: dict = {}
-
-
-def shared_kernel() -> tf.Tensor:
-    """:func:`kernels`, built once per process."""
-    if "k" not in _KERNEL:
-        _KERNEL["k"] = kernels()
-    return _KERNEL["k"]
-
-
 def network(bt: Battery, info: ModelInfo):
     """``(forward, gain)`` of the model's served member."""
     net = ka.KneeNet.from_member(bt.runner.network(info).model)
-    return make_fns(net, shared_kernel())
+    return make_fns(net, kernels())
 
 
 # --------------------------------------------------------------------------- #
@@ -163,7 +156,8 @@ def rc_rows(bt: Battery, n: int) -> np.ndarray:
     def compute():
         fwhm = float(Config.TARGET_PSF_FWHM_ARCSEC)
         rows = []
-        for i, clean in enumerate(ImageSet.read(tfrecord_path(records_dir(), "clean_test"), num_images=n)):
+        path = tfrecord_path(bt.records.folder, "clean_test")
+        for i, clean in enumerate(ImageSet.read(path, num_images=n)):
             assert clean.index == i, (clean.index, i)
             t = blur_target_array(np.asarray(clean.data, np.float32), fwhm,
                                   pixel_scale_arcsec=clean.pixel_scale_arcsec)
@@ -174,11 +168,11 @@ def rc_rows(bt: Battery, n: int) -> np.ndarray:
     return bt.store.arrays(None, f"outskirt_rc_{n}")["rc"]
 
 
-def synthetic_hosts(n: int) -> np.ndarray:
+def synthetic_hosts(records_dir: str, n: int) -> np.ndarray:
     """The LR inputs of test fields 50 … 50 + n − 1 ``(n, 255, 255, 4)`` float32."""
     want = SYN_HOST_OFFSET + n
     out = []
-    for i, lr in enumerate(ImageSet.read(tfrecord_path(records_dir(), "dirty_test"), num_images=want)):
+    for i, lr in enumerate(ImageSet.read(tfrecord_path(records_dir, "dirty_test"), num_images=want)):
         assert lr.index == i, (lr.index, i)
         if i >= SYN_HOST_OFFSET:
             out.append(np.asarray(lr.data, np.float32))
@@ -287,7 +281,7 @@ def run_hosts(bt: Battery, info: ModelInfo) -> dict:
         n = bt.limits.hosts or N_HOSTS
         K, src = load_inputs()
         RC = rc_rows(bt, n)
-        syn_hosts = synthetic_hosts(n)
+        syn_hosts = synthetic_hosts(bt.records.folder, n)
         real_ids = real_host_ids(n)
         fwd, _ = network(bt, info)
 
@@ -465,7 +459,7 @@ def gain_profile(G: np.ndarray, R: np.ndarray, lrs: list[np.ndarray], headers: l
     """Blob gain medians and A_fit / LR per (band, host magnitude bin, ring)."""
     cat = catalogue()
     factors = block_factors()
-    k = np.pad(shared_kernel().numpy()[..., 0], ((0, 1), (0, 1), (0, 0)))
+    k = np.pad(kernels().numpy()[..., 0], ((0, 1), (0, 1), (0, 0)))
     psf_lr = k.reshape(21, 2, 21, 2, 4).sum((1, 3))
     psf_lr /= psf_lr.sum((0, 1))
     blob = np.stack([ndimage.gaussian_filter(np.pad(psf_lr[..., c], 12), 3.0) for c in range(4)], -1)
@@ -619,12 +613,12 @@ def _rows(cat) -> dict[str, np.ndarray]:
             "flux": flux, "label": np.asarray(cat.labels)}
 
 
-def regenerate_inputs(out_dir: str, log=print) -> dict[str, str]:
+def regenerate_inputs(out_dir: str, records_dir: str | None = None, log=print) -> dict[str, str]:
     """Rebuild ``K_syn.npy``, ``sources_syn.npz`` and ``outskirt_zp.json`` into
     ``out_dir`` from the test records, the NEXUS tiles and the MER catalogue
     (2026-10-28 ``synth_run.py fields`` + ``detect.py``; no model)."""
     os.makedirs(out_dir, exist_ok=True)
-    rdir = records_dir()
+    rdir = SyntheticRecords.at(records_dir).folder
     fwhm = float(Config.TARGET_PSF_FWHM_ARCSEC)
     factors = block_factors()
     streams = [ImageSet.read(tfrecord_path(rdir, k)) for k in ("dirty_test", "hr_test", "clean_test")]

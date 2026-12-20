@@ -28,6 +28,7 @@ from astropy.table import Table
 
 from euclid_polish.config import Config
 from euclid_polish.ensemble_registry import member_fingerprint, member_name
+from euclid_polish.eval.battery.records import SyntheticRecords
 from euclid_polish.eval.json_values import json_values
 from euclid_polish.eval.jwst_tiles import euclid_input
 from euclid_polish.eval.real_tiles import listing
@@ -36,12 +37,11 @@ from euclid_polish.eval.stored_models import (
     milestones,
     model_list,
     model_specs,
-    score_store,
     scoring,
 )
 from euclid_polish.eval.stored_models.networks import StoredNetwork, load_network
 from euclid_polish.image import Image
-from euclid_polish.io import atomic, fasrc_cache
+from euclid_polish.io import atomic
 from euclid_polish.io.npz import write_npz
 from euclid_polish.io.tolerant import read_json
 
@@ -309,42 +309,35 @@ def nexus_lr(entry) -> np.ndarray:
     return euclid_input(RESOLUTION_CACHE, entry)
 
 
-#: Test records read instead of the console's mirror (``use_records_dir``).
-_records_override: str | None = None
+#: The records of a script, from :func:`use_records_dir`. A battery run has its own in ``Battery.records``.
+_script_records: SyntheticRecords | None = None
 
 
 def use_records_dir(path: str | None) -> None:
-    """Read the synthetic test records from ``path`` (a directory holding
-    ``dirty_test`` / ``hr_test`` / ``clean_test`` and ``sources_test.csv``)
-    instead of the console's mirror; ``None`` goes back to the mirror. The
-    records fingerprint follows, so results stored against other records are
-    never read."""
-    global _records_override
-    if path is not None and not os.path.isdir(path):
-        raise ValueError(f"no test records directory {path!r}")
-    _records_override = None if path is None else os.path.abspath(path)
+    """Let :func:`test_fields`, :func:`target_fwhm` and :func:`records_dir` read the records in ``path``.
+
+    The three serve the analysis scripts outside the library, which have no :class:`Battery`. ``None`` goes
+    back to the console's records.
+    """
+    global _script_records
+    _script_records = None if path is None else SyntheticRecords.at(path)
 
 
-def score_identity() -> dict:
-    """The Leaderboard's test fields, records and target (the console score's)."""
-    identity = score_store.score_identity()
-    if _records_override is not None:
-        identity = {**identity, "records_fp": score_store.test_records_fingerprint(_records_override)}
-    return identity
+def _records() -> SyntheticRecords:
+    return _script_records or SyntheticRecords.at()
 
 
 def records_dir() -> str:
-    return _records_override or fasrc_cache.records_local_dir()
+    return _records().folder
 
 
 def test_fields(limit: int | None = None) -> Iterator[tuple[int, np.ndarray, Image]]:
     """``(index, LR (255, 255, 4), HR record)`` of the score's test fields."""
-    indices = list(score_identity()["indices"])[:limit]
-    yield from scoring.field_pairs(records_dir(), indices)
+    return _records().fields(limit)
 
 
 def target_fwhm() -> float:
-    return float(score_identity()["target_psf_fwhm_arcsec"])
+    return _records().target_fwhm
 
 
 def field_truth(target: Image, fwhm: float) -> np.ndarray:
@@ -379,13 +372,14 @@ def real_tile_input(ref: str) -> tuple[np.ndarray, np.ndarray]:
 @dataclass
 class Battery:
     """What every test reads: the result store, the SR cache, the model runner,
-    the limits, a logger, and the run's options."""
+    the limits, a logger, the synthetic records, and the run's options."""
 
     store: Store
     cache: SRCache
     runner: ModelRunner
     limits: Limits
     log: Callable[[str], None]
+    records: SyntheticRecords       # the test fields of every synthetic stage
     rescore: bool = False           # measure the synthetic score even when the console's is current
     force: bool = False             # redo stored stages (each once per run)
     fresh: set = field(default_factory=set)

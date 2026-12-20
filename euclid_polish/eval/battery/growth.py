@@ -59,8 +59,6 @@ from euclid_polish.eval.battery.common import (
     field_truth,
     nexus_key,
     nexus_lr,
-    target_fwhm,
-    test_fields,
 )
 from euclid_polish.eval.battery.flux import boot_median, paired_median, segment, synthetic_sources, truth_mag
 from euclid_polish.eval.jwst_tiles import nexus_entries
@@ -359,10 +357,10 @@ def syn_geometry(bt: Battery) -> dict[str, np.ndarray] | None:
     def compute():
         src = synthetic_sources(bt)
         kernels = syn_kernels(paths)
-        fwhm = target_fwhm()
+        fwhm = bt.records.target_fwhm
         mags = truth_mag(src["truth_big"])
         out = {k: [] for k in ("field", "x", "y", "mag", "rings", "area", "lr", "truth", "truth_epsf")}
-        for index, lr, target in test_fields(bt.limits.fields):
+        for index, lr, target in bt.records.fields(bt.limits.fields):
             sel = np.flatnonzero(src["field"] == index)
             if not sel.size:
                 continue
@@ -402,11 +400,11 @@ def run_syn(bt: Battery, info: ModelInfo) -> dict:
 
     def compute():
         kernels = syn_kernels(paths)
-        fwhm = target_fwhm()
+        fwhm = bt.records.target_fwhm
         cog = np.full(geo["lr"].shape, np.nan)
         seen_cog = np.full(geo["lr"].shape, np.nan)
         sky = np.full((len(geo["field"]), *cog.shape[-1:]), np.nan)
-        for index, lr, target in test_fields(bt.limits.fields):
+        for index, lr, target in bt.records.fields(bt.limits.fields):
             sel = np.flatnonzero(geo["field"] == index)
             if not sel.size:
                 continue

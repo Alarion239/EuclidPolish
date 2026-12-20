@@ -21,9 +21,6 @@ from euclid_polish.eval.battery.common import (
     Battery,
     ModelInfo,
     field_key,
-    score_identity,
-    target_fwhm,
-    test_fields,
 )
 from euclid_polish.eval.knee_psnr import KNEE_GRID_E, integrated_psnr
 from euclid_polish.eval.stored_models import milestone_scores, score_store, scoring
@@ -49,13 +46,13 @@ def _store_paths(info: ModelInfo) -> tuple[dict, dict | None, str, str]:
     return index, entry, os.path.join(base, f"{stem}.npz"), os.path.join(base, f"{stem}.spectra.json")
 
 
-def stored_score(info: ModelInfo) -> tuple[dict, np.ndarray, np.ndarray, dict] | None:
+def stored_score(bt: Battery, info: ModelInfo) -> tuple[dict, np.ndarray, np.ndarray, dict] | None:
     """``(entry, fields, curves (F, K, C), spectra record)`` of a current
     console score of this checkpoint, else ``None``."""
     index, entry, curves_path, spectra_path = _store_paths(info)
     if not entry or entry.get("fingerprint") != info.fingerprint:
         return None
-    if not score_store.identity_matches(index.get("identity"), score_identity()):
+    if not score_store.identity_matches(index.get("identity"), bt.records.identity):
         return None
     if not (os.path.isfile(curves_path) and os.path.isfile(spectra_path)):
         return None
@@ -71,8 +68,8 @@ def measure_score(bt: Battery, info: ModelInfo) -> tuple[np.ndarray, np.ndarray,
     """``(fields, curves (F, K, C), spectra record)`` measured on the SR cache
     exactly as the score job measures them."""
     with ThreadPoolExecutor(max_workers=scoring.WORKERS) as pool:
-        measured = scoring.FieldMeasurements(pool, target_fwhm())
-        for index, lr, target in test_fields(bt.limits.fields):
+        measured = scoring.FieldMeasurements(pool, bt.records.target_fwhm)
+        for index, lr, target in bt.records.fields(bt.limits.fields):
             measured.add(index, bt.cache.get(info, field_key(index), lr), target)
         curves = measured.curves()
     return (np.asarray(measured.fields, np.int64), curves,
@@ -93,7 +90,7 @@ def per_field_integrated(curves: np.ndarray) -> np.ndarray:
 
 def run(bt: Battery, info: ModelInfo) -> dict:
     def compute():
-        stored = stored_score(info)
+        stored = stored_score(bt, info)
         check = None
         if stored is not None and not bt.rescore and bt.limits.fields is None:
             entry, fields, curves, record = stored

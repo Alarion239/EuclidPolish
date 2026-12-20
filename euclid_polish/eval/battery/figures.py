@@ -48,9 +48,6 @@ from euclid_polish.eval.battery.common import (
     nexus_key,
     nexus_lr,
     real_tile_input,
-    records_dir,
-    target_fwhm,
-    test_fields,
     tile_key,
 )
 from euclid_polish.eval.battery.flux import catalogue_columns, geometry
@@ -156,9 +153,9 @@ def grid_figure(bt: Battery, infos: list[ModelInfo], dom: str, band: str, path: 
             srs = {i.spec: bt.cache.get(i, nexus_key(tid), lr)[..., b] for i in infos if i.spec in stats}
             rows.append((tid, meta["tiles"].index(tid), y0, x0, None, grid.lr_up(lr)[..., b], srs))
     else:
-        fwhm = target_fwhm()
+        fwhm = bt.records.target_fwhm
         want = set(meta["cand_syn"])
-        for idx, lr, rec in test_fields(bt.limits.fields):
+        for idx, lr, rec in bt.records.fields(bt.limits.fields):
             if idx not in want:
                 continue
             truth = field_truth(rec, fwhm)
@@ -458,9 +455,9 @@ def resolution_figure(bt: Battery, infos: list[ModelInfo], path: str) -> str | N
 # synthetic fields
 # --------------------------------------------------------------------------- #
 
-def _brightest_galaxy(index: int, shape) -> tuple[int, int]:
+def _brightest_galaxy(records_dir: str, index: int, shape) -> tuple[int, int]:
     rows = []
-    with open(os.path.join(records_dir(), "sources_test.csv"), newline="") as fh:
+    with open(os.path.join(records_dir, "sources_test.csv"), newline="") as fh:
         for r in csv.DictReader(fh):
             if int(r["field_index"]) == index and r["type"] == "galaxy" and r["off_field"] == "0":
                 rows.append((float(r["flux_vis_e"]), float(r["x_pix"]), float(r["y_pix"])))
@@ -499,10 +496,10 @@ def field_figures(bt: Battery, infos: list[ModelInfo], prefix: str) -> list[str]
     if not picks:
         return []
     named = [i for i in infos if i.spec in per]
-    fwhm = target_fwhm()
+    fwhm = bt.records.target_fwhm
     cols = ["Euclid input", *[i.name for i in named], "truth"]
     rows = []
-    pairs = {i: (lr, t) for i, lr, t in test_fields(bt.limits.fields) if i in picks}
+    pairs = {i: (lr, t) for i, lr, t in bt.records.fields(bt.limits.fields) if i in picks}
     for index in picks:
         lr, target = pairs[index]
         truth = field_truth(target, fwhm)
@@ -514,7 +511,7 @@ def field_figures(bt: Battery, infos: list[ModelInfo], prefix: str) -> list[str]
     fig = _figure(2.7 * len(cols), 2.7 * len(rows) + 0.5)
     axes = fig.subplots(len(rows), len(cols), squeeze=False)
     for r, ((index, imgs, sigs), tag) in enumerate(zip(rows, tags, strict=True)):
-        y0, x0 = _brightest_galaxy(index, imgs[-1].shape[:2])
+        y0, x0 = _brightest_galaxy(bt.records.folder, index, imgs[-1].shape[:2])
         cut = (slice(y0, y0 + FIELD_CROP), slice(x0, x0 + FIELD_CROP))
         tops = [np.percentile(np.arcsinh(imgs[-1][cut][..., b] / s), 99.7)
                 for b, s in zip(RGB, sigs, strict=True)]

@@ -39,7 +39,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from euclid_polish.eval.battery import outskirts  # noqa: E402
-from euclid_polish.eval.battery.common import Limits, use_records_dir  # noqa: E402
+from euclid_polish.eval.battery.common import Limits  # noqa: E402
 from euclid_polish.eval.battery.run import TESTS, run  # noqa: E402
 from euclid_polish.studies import battery as battery_study  # noqa: E402
 
@@ -66,7 +66,8 @@ def main() -> int:
                    help="rebuild the outskirt test's committed inputs into DIR, then exit")
     args = p.parse_args()
     if args.regenerate_outskirt_inputs:
-        for name, path in outskirts.regenerate_inputs(args.regenerate_outskirt_inputs).items():
+        inputs = outskirts.regenerate_inputs(args.regenerate_outskirt_inputs, args.records_dir)
+        for name, path in inputs.items():
             print(f"wrote {name}: {path}")
         return 0
     if not args.specs or not args.out:
@@ -74,11 +75,9 @@ def main() -> int:
     tests = [t.strip() for t in args.tests.split(",") if t.strip()]
     if args.study and "figures" not in tests:
         p.error("a study needs the figures (keep 'figures' in --tests)")
-    if args.records_dir:
-        use_records_dir(args.records_dir)
     run(args.specs, args.out, tests=tests, cache_dir=args.cache_dir, keep_sr=args.keep_sr,
         limits=Limits.smoke() if args.smoke else Limits(), rescore=args.rescore, force=args.force,
-        log=lambda msg: print(msg, flush=True))
+        records_dir=args.records_dir, log=lambda msg: print(msg, flush=True))
     if args.study:
         study_id = battery_study.freeze(args.out, name=args.study, note=args.study_note)
         print(f"froze battery study {study_id} (Figures › Studies)")

@@ -19,6 +19,7 @@ from euclid_polish.eval.battery import (
     growth,
     holes,
     outskirts,
+    records,
     report,
     resolution,
     synthetic,
@@ -32,6 +33,7 @@ from euclid_polish.eval.battery.common import (
     input_digest,
     resolve,
 )
+from euclid_polish.eval.battery.records import SyntheticRecords
 from euclid_polish.eval.stored_models import model_specs
 
 
@@ -48,7 +50,8 @@ def _battery(tmp_path, limits=Limits()) -> Battery:
         return np.full((2 * lr.shape[0], 2 * lr.shape[1], 4), float(lr.sum()), np.float32)
 
     bt = Battery(store=Store(str(tmp_path / "out"), limits.tag), cache=SRCache(str(tmp_path / "cache"), runner),
-                 runner=None, limits=limits, log=lambda msg: None)
+                 runner=None, limits=limits, log=lambda msg: None,
+                 records=SyntheticRecords(str(tmp_path), {"records_fp": ""}))
     bt.calls = calls
     return bt
 
@@ -600,17 +603,22 @@ def test_figure_jobs_are_only_those_of_the_tests_that_ran(tmp_path):
 
 
 def test_another_records_dir_moves_the_records_and_their_fingerprint(tmp_path, monkeypatch):
-    bc = common
-    monkeypatch.setattr(common.score_store, "score_identity", lambda: {"records_fp": "mirror", "indices": [0]})
-    monkeypatch.setattr(common.fasrc_cache, "records_local_dir", lambda: "/mirror")
-    monkeypatch.setattr(common.score_store, "test_records_fingerprint", lambda d: f"test:{d}")
-    assert bc.records_dir() == "/mirror" and bc.score_identity()["records_fp"] == "mirror"
-    with pytest.raises(ValueError):
-        bc.use_records_dir(str(tmp_path / "missing"))
-    try:
-        bc.use_records_dir(str(tmp_path))
-        assert bc.records_dir() == str(tmp_path)
-        assert bc.score_identity() == {"records_fp": f"test:{tmp_path}", "indices": [0]}
-    finally:
-        bc.use_records_dir(None)
-    assert bc.records_dir() == "/mirror"
+    identity = {"records_fp": "mirror", "indices": [0], "target_psf_fwhm_arcsec": 0.066}
+    monkeypatch.setattr(records.score_store, "score_identity", lambda: identity)
+    monkeypatch.setattr(records.fasrc_cache, "records_local_dir", lambda: "/mirror")
+    monkeypatch.setattr(records.score_store, "test_records_fingerprint", lambda d: f"test:{d}")
+    mirror, other = SyntheticRecords.at(), SyntheticRecords.at(str(tmp_path))
+    assert (mirror.folder, mirror.fingerprint, mirror.target_fwhm) == ("/mirror", "mirror", 0.066)
+    assert other == SyntheticRecords(str(tmp_path), {**identity, "records_fp": f"test:{tmp_path}"})
+    with pytest.raises(ValueError, match="no test records directory"):
+        SyntheticRecords.at(str(tmp_path / "missing"))
+
+
+def test_the_records_of_a_script_are_not_those_of_a_battery_run(tmp_path, monkeypatch):
+    """A script chooses its records for the whole process; a run reads the ones that it was given."""
+    monkeypatch.setattr(common, "_script_records", None)
+    common.use_records_dir(str(tmp_path))
+    assert common.records_dir() == str(tmp_path)
+    assert SyntheticRecords.at().folder != str(tmp_path)
+    common.use_records_dir(None)
+    assert common.records_dir() == SyntheticRecords.at().folder

@@ -38,8 +38,6 @@ from euclid_polish.eval.battery.common import (
     field_key,
     field_truth,
     nexus_key,
-    target_fwhm,
-    test_fields,
 )
 from euclid_polish.eval.real_tiles import listing
 from euclid_polish.training.grid_penalty import AxisExcess, default_detector
@@ -186,7 +184,7 @@ def prep(bt: Battery) -> tuple[dict, dict]:
         origins = stride_origins(510, 510, lo=0)
         cls_r = np.stack([window_classes(lrs[t][..., 0], sigs_r, origins) for t in tiles])
         syn_lr, fields = [], []
-        for idx, lr, _rec in test_fields(bt.limits.fields):
+        for idx, lr, _rec in bt.records.fields(bt.limits.fields):
             syn_lr.append(lr)
             fields.append(int(idx))
         sig_s = np.array([noise_sigma(np.concatenate([x[..., b].ravel()[::7] for x in syn_lr]))
@@ -203,7 +201,7 @@ def prep(bt: Battery) -> tuple[dict, dict]:
         cand_syn = [fields[i] for i in np.argsort(-out_s.sum(1), kind="stable")[:4]]
         payload = {"tiles": tiles, "fields": fields, "sigma_lr_real": sig_r, "sigma_lr_syn": sig_s,
                    "sigma_smooth_vis_real": sigs_r, "sigma_smooth_vis_syn": sigs_s, "smooth_lr_px": SMOOTH,
-                   "fwhm": target_fwhm(), "cand_real": cand, "cand_syn": cand_syn,
+                   "fwhm": bt.records.target_fwhm, "cand_real": cand, "cand_syn": cand_syn,
                    "n_outskirt_real": int(out_r.sum()), "n_outskirt_syn": int(out_s.sum())}
         arrays = {"origins": np.array(origins), "cls_real": cls_r, "cls_syn": cls_s, "out_real": out_r,
                   "out_syn": out_s, "inner": inner}
@@ -267,7 +265,7 @@ def _real_stats(meta: dict, origins, image_of) -> dict[str, np.ndarray]:
 def _syn_stats(bt: Battery, meta: dict, origins, image_of) -> dict[str, np.ndarray]:
     knees = KNEE_FRAC * np.asarray(meta["sigma_lr_syn"]) / 4.0
     rows = []
-    for idx, lr, rec in test_fields(bt.limits.fields):
+    for idx, lr, rec in bt.records.fields(bt.limits.fields):
         img, k = image_of(idx, lr, rec, knees)
         rows.append(image_stats(img, k, origins))
     return stack_rows(rows)

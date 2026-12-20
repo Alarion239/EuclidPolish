@@ -25,11 +25,10 @@ from euclid_polish.eval.battery.common import (
     ModelRunner,
     SRCache,
     Store,
-    records_dir,
     resolve,
-    score_identity,
     write_json,
 )
+from euclid_polish.eval.battery.records import SyntheticRecords
 
 #: The tests in run order (``--tests`` picks a subset; figures need the others' results).
 TESTS = ("synthetic", "grid", "resolution", "holes", "flux", "synflux", "outskirts", "growth", "figures")
@@ -63,10 +62,12 @@ def summaries(bt: Battery, infos: list[ModelInfo], tests: Sequence[str]) -> dict
 
 def run(specs: Sequence[str], out_dir: str, *, tests: Sequence[str] = TESTS, cache_dir: str | None = None,
         keep_sr: bool = False, limits: Limits | None = None, rescore: bool = False, force: bool = False,
-        log: Callable[[str], None] = print) -> dict:
+        records_dir: str | None = None, log: Callable[[str], None] = print) -> dict:
     """Run the battery; writes ``<out>/battery.md``, ``battery.json`` and
-    ``figures/``; returns the JSON payload."""
+    ``figures/``; returns the JSON payload. ``records_dir`` holds the synthetic
+    test records (default: the console's)."""
     limits = limits or Limits()
+    records = SyntheticRecords.at(records_dir)
     unknown = [t for t in tests if t not in TESTS]
     if unknown:
         raise ValueError(f"unknown test(s) {unknown}; choose from {', '.join(TESTS)}")
@@ -75,9 +76,8 @@ def run(specs: Sequence[str], out_dir: str, *, tests: Sequence[str] = TESTS, cac
         raise ValueError("a model is listed twice")
     runner = ModelRunner()
     cache = SRCache(cache_dir or os.path.join(out_dir, "sr_cache"), runner.sr)
-    records_fp = score_identity()["records_fp"]
-    bt = Battery(store=Store(out_dir, limits.tag, records_fp), cache=cache,
-                 runner=runner, limits=limits, log=log, rescore=rescore, force=force)
+    bt = Battery(store=Store(out_dir, limits.tag, records.fingerprint), cache=cache,
+                 runner=runner, limits=limits, log=log, records=records, rescore=rescore, force=force)
     started = time.monotonic()
     log(f"battery: {len(infos)} model(s) → {out_dir}" + (f" [limits {limits.tag}]" if limits.tag else ""))
     for info in infos:
@@ -93,8 +93,8 @@ def run(specs: Sequence[str], out_dir: str, *, tests: Sequence[str] = TESTS, cac
                 log(f"  pruned {freed / 1e9:.2f} GB of NEXUS SR outputs (kept the figures' tiles)")
     summary = summaries(bt, infos, tests)
     meta = {"created": time.strftime("%Y-%m-%d %H:%M"), "models": [i.__dict__ for i in infos],
-            "tests": list(tests), "limits": limits.tag, "records_fp": records_fp,
-            "records_dir": records_dir(), "sr_cache": bt.cache.root,
+            "tests": list(tests), "limits": limits.tag, "records_fp": records.fingerprint,
+            "records_dir": records.folder, "sr_cache": bt.cache.root,
             "sr_computed": bt.cache.computed, "sr_read": bt.cache.read}
     paths = {"markdown": os.path.join(out_dir, "battery.md"), "json": os.path.join(out_dir, "battery.json")}
 

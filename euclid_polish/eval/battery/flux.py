@@ -33,8 +33,6 @@ from euclid_polish.eval.battery.common import (
     field_truth,
     nexus_key,
     nexus_lr,
-    target_fwhm,
-    test_fields,
 )
 from euclid_polish.eval.grids import lr_on_sr_grid
 from euclid_polish.eval.jwst_tiles import nexus_entries
@@ -291,11 +289,11 @@ def sr_fluxes(img: np.ndarray, sources: list[dict]) -> tuple[list[float], list[f
 
 def synthetic_sources(bt: Battery) -> dict[str, np.ndarray]:
     def compute():
-        fwhm = target_fwhm()
+        fwhm = bt.records.target_fwhm
         cols: dict[str, list] = {k: [] for k in ("field", "x", "y", "a", "b", "th", "A", "B", "peak_lr",
                                                   "err",
                                                   "lr", "lr_big", "truth", "truth_big")}
-        for index, lr, target in test_fields(bt.limits.fields):
+        for index, lr, target in bt.records.fields(bt.limits.fields):
             sources, sig = field_sources(lr)
             if not sources:
                 continue
@@ -323,7 +321,7 @@ def run_synthetic(bt: Battery, info: ModelInfo) -> dict:
 
     def compute():
         small, big = [], []
-        for index, lr, _target in test_fields(bt.limits.fields):
+        for index, lr, _target in bt.records.fields(bt.limits.fields):
             sel = np.flatnonzero(src["field"] == index)
             if not sel.size:
                 continue
