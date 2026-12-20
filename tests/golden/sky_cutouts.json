@@ -1,0 +1,5768 @@
+{
+ "single_disk": [
+  {
+   "argv": [
+    "--n-positions",
+    "6",
+    "--radius-deg",
+    "0.6",
+    "--vis-pixels",
+    "32",
+    "--workers",
+    "2",
+    "--dry-run"
+   ],
+   "exit": 0,
+   "printed": [
+    "================================================================",
+    "  Euclid sky cutout download (single-disk mode)",
+    "================================================================",
+    "  output dir       = <data>/euclid_sky",
+    "  sky disk         = (RA=270.000°, Dec=66.000°, r=0.60°)",
+    "  n_positions      = 6",
+    "  cutout size      = 32 VIS px (= 3.2\")",
+    "  bands (bundled)  = ['VIS', 'Y_E', 'J_E', 'H_E']",
+    "  workers          = 2",
+    "",
+    "[1/2] DRY RUN — would generate 6 positions and write to <data>/euclid_sky/sky_positions.csv",
+    "",
+    "  DRY RUN — would fetch 4 bands × 6 positions at 32 VIS px each, bundling per position.",
+    "",
+    "RUNTIME_SECONDS=#"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {}
+  },
+  {
+   "argv": [
+    "--n-positions",
+    "6",
+    "--radius-deg",
+    "0.6",
+    "--vis-pixels",
+    "32",
+    "--workers",
+    "2"
+   ],
+   "exit": 0,
+   "printed": [
+    "================================================================",
+    "  Euclid sky cutout download (single-disk mode)",
+    "================================================================",
+    "  output dir       = <data>/euclid_sky",
+    "  sky disk         = (RA=270.000°, Dec=66.000°, r=0.60°)",
+    "  n_positions      = 6",
+    "  cutout size      = 32 VIS px (= 3.2\")",
+    "  bands (bundled)  = ['VIS', 'Y_E', 'J_E', 'H_E']",
+    "  workers          = 2",
+    "",
+    "[1/2] generated sky catalogue: 6 positions → <data>/euclid_sky/sky_positions.csv",
+    "        id=000  RA=270.80826°  Dec=+65.55374°",
+    "        id=001  RA=269.81967°  Dec=+65.94046°",
+    "        id=002  RA=271.05798°  Dec=+65.84496°",
+    "",
+    "================================================================",
+    "Summary  (# min total):",
+    "  positions written  = 4",
+    "  positions cached   = 0  (already on disk; skipped)",
+    "  positions failed   = 2  (couldn't get all 4 bands)",
+    "  bundle dir size    = 0.00 GB  (<data>/euclid_sky/cutouts)",
+    "",
+    "RUNTIME_SECONDS=#"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "generating sky catalog",
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "downloading bundles",
+     "steps": [
+      [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6
+      ],
+      [
+       6
+      ],
+      [
+       "sky_0000",
+       "sky_0001",
+       "sky_0002",
+       "sky_0003",
+       "sky_0004",
+       "sky_0005"
+      ]
+     ],
+     "messages": [
+      "warn: position 3 failed: J_E: get_cutout failed: OSError: the archive is busy",
+      "warn: position 4 failed: J_E: get_cutout failed: OSError: the archive is busy"
+     ]
+    }
+   ],
+   "requests": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "queries": [
+    "SELECT file_path, file_name, tile_index, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND filter_name = 'NIR_H'",
+    "SELECT file_path, file_name, tile_index, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND filter_name = 'NIR_J'",
+    "SELECT file_path, file_name, tile_index, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND filter_name = 'NIR_Y'",
+    "SELECT file_path, file_name, tile_index, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'VIS'"
+   ],
+   "files": {
+    "euclid_sky/cutouts/sky_0000.fits": [
+     [
+      "d41d8cd98f00",
+      "ddade46d64d1"
+     ],
+     [
+      "2634284e5472",
+      "840a9d20a732"
+     ],
+     [
+      "77bbe4b4d99b",
+      "55a47fbf9107"
+     ],
+     [
+      "407ad9d9950f",
+      "64cc41591489"
+     ],
+     [
+      "21b8cf95658a",
+      "5130591c361b"
+     ]
+    ],
+    "euclid_sky/cutouts/sky_0001.fits": [
+     [
+      "d41d8cd98f00",
+      "2c81673f8462"
+     ],
+     [
+      "b58c3f8debca",
+      "37bf6038af6a"
+     ],
+     [
+      "de7ebd6fa3da",
+      "7d5e7985dc11"
+     ],
+     [
+      "57cfbb18152c",
+      "46da51ae1df0"
+     ],
+     [
+      "a98ecf12bbb4",
+      "97e585802dcf"
+     ]
+    ],
+    "euclid_sky/cutouts/sky_0002.fits": [
+     [
+      "d41d8cd98f00",
+      "8f2183c4ff20"
+     ],
+     [
+      "998171a3325d",
+      "873e43ae215d"
+     ],
+     [
+      "28b5d421a230",
+      "148a09b39d5a"
+     ],
+     [
+      "28a0af4f0d35",
+      "606b6af9430b"
+     ],
+     [
+      "4d72cb5f23e0",
+      "51d15c470779"
+     ]
+    ],
+    "euclid_sky/cutouts/sky_0005.fits": [
+     [
+      "d41d8cd98f00",
+      "374117fea7f2"
+     ],
+     [
+      "eeafa54c5448",
+      "c56fa7d51446"
+     ],
+     [
+      "bafde2212931",
+      "610ce396df61"
+     ],
+     [
+      "04ea266b6fe0",
+      "80d522b46de7"
+     ],
+     [
+      "3db8a6b73b4c",
+      "09b0b8e696f6"
+     ]
+    ],
+    "euclid_sky/sky_positions.csv": [
+     "id,ra,dec,magnitude",
+     "0,270.80826,65.553736,",
+     "1,269.81967,65.940463,",
+     "2,271.05798,65.844958,",
+     "3,270.5823,66.512118,",
+     "4,268.8027,66.172638,",
+     "5,270.77044,65.932097,"
+    ]
+   }
+  },
+  {
+   "argv": [
+    "--n-positions",
+    "6",
+    "--radius-deg",
+    "0.6",
+    "--vis-pixels",
+    "32",
+    "--workers",
+    "2",
+    "--seed",
+    "7"
+   ],
+   "exit": 0,
+   "printed": [
+    "================================================================",
+    "  Euclid sky cutout download (single-disk mode)",
+    "================================================================",
+    "  output dir       = <data>/euclid_sky",
+    "  sky disk         = (RA=270.000°, Dec=66.000°, r=0.60°)",
+    "  n_positions      = 6",
+    "  cutout size      = 32 VIS px (= 3.2\")",
+    "  bands (bundled)  = ['VIS', 'Y_E', 'J_E', 'H_E']",
+    "  workers          = 2",
+    "",
+    "[1/2] reusing sky catalogue: 6 positions in <data>/euclid_sky/sky_positions.csv",
+    "",
+    "================================================================",
+    "Summary  (# min total):",
+    "  positions written  = 2",
+    "  positions cached   = 4  (already on disk; skipped)",
+    "  positions failed   = 0  (couldn't get all 4 bands)",
+    "  bundle dir size    = 0.00 GB  (<data>/euclid_sky/cutouts)",
+    "",
+    "RUNTIME_SECONDS=#"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "reusing sky catalog",
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "downloading bundles",
+     "steps": [
+      [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6
+      ],
+      [
+       6
+      ],
+      [
+       "sky_0000",
+       "sky_0001",
+       "sky_0002",
+       "sky_0003",
+       "sky_0004",
+       "sky_0005"
+      ]
+     ],
+     "messages": []
+    }
+   ],
+   "requests": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "queries": [
+    "SELECT file_path, file_name, tile_index, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND filter_name = 'NIR_H'",
+    "SELECT file_path, file_name, tile_index, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND filter_name = 'NIR_J'",
+    "SELECT file_path, file_name, tile_index, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND filter_name = 'NIR_Y'",
+    "SELECT file_path, file_name, tile_index, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'VIS'"
+   ],
+   "files": {
+    "euclid_sky/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/cutouts/sky_0003.fits": [
+     [
+      "d41d8cd98f00",
+      "6bdffe0a20eb"
+     ],
+     [
+      "f939c4b72bf0",
+      "e29daa176540"
+     ],
+     [
+      "ae5008bd94ab",
+      "cfce6b0d14c3"
+     ],
+     [
+      "d42e3ad933e3",
+      "858f815e20e6"
+     ],
+     [
+      "53ad83599fd5",
+      "0ec24a673526"
+     ]
+    ],
+    "euclid_sky/cutouts/sky_0004.fits": [
+     [
+      "d41d8cd98f00",
+      "393a06a303a2"
+     ],
+     [
+      "a77954c2e701",
+      "677c042d1fe3"
+     ],
+     [
+      "0bae4a198597",
+      "83850e1ad730"
+     ],
+     [
+      "cd65c4b96d65",
+      "62f4d6cf573d"
+     ],
+     [
+      "3bd7d8da4735",
+      "2af37978f2fc"
+     ]
+    ],
+    "euclid_sky/cutouts/sky_0005.fits": "unchanged",
+    "euclid_sky/sky_positions.csv": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--n-positions",
+    "6",
+    "--radius-deg",
+    "0.6",
+    "--vis-pixels",
+    "32",
+    "--workers",
+    "2",
+    "--regenerate-catalog",
+    "--seed",
+    "7",
+    "--output-dir",
+    "<data>/other"
+   ],
+   "exit": 0,
+   "printed": [
+    "================================================================",
+    "  Euclid sky cutout download (single-disk mode)",
+    "================================================================",
+    "  output dir       = <data>/other",
+    "  sky disk         = (RA=270.000°, Dec=66.000°, r=0.60°)",
+    "  n_positions      = 6",
+    "  cutout size      = 32 VIS px (= 3.2\")",
+    "  bands (bundled)  = ['VIS', 'Y_E', 'J_E', 'H_E']",
+    "  workers          = 2",
+    "",
+    "[1/2] generated sky catalogue: 6 positions → <data>/other/sky_positions.csv",
+    "        id=000  RA=270.36907°  Dec=+66.35648°",
+    "        id=001  RA=271.17190°  Dec=+65.96152°",
+    "        id=002  RA=270.81336°  Dec=+65.76364°",
+    "",
+    "================================================================",
+    "Summary  (# min total):",
+    "  positions written  = 6",
+    "  positions cached   = 0  (already on disk; skipped)",
+    "  positions failed   = 0  (couldn't get all 4 bands)",
+    "  bundle dir size    = 0.00 GB  (<data>/other/cutouts)",
+    "",
+    "RUNTIME_SECONDS=#"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "generating sky catalog",
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "downloading bundles",
+     "steps": [
+      [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6
+      ],
+      [
+       6
+      ],
+      [
+       "sky_0000",
+       "sky_0001",
+       "sky_0002",
+       "sky_0003",
+       "sky_0004",
+       "sky_0005"
+      ]
+     ],
+     "messages": []
+    }
+   ],
+   "requests": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "queries": [
+    "SELECT file_path, file_name, tile_index, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND filter_name = 'NIR_H'",
+    "SELECT file_path, file_name, tile_index, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND filter_name = 'NIR_J'",
+    "SELECT file_path, file_name, tile_index, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND filter_name = 'NIR_Y'",
+    "SELECT file_path, file_name, tile_index, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'VIS'"
+   ],
+   "files": {
+    "euclid_sky/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/cutouts/sky_0004.fits": "unchanged",
+    "euclid_sky/cutouts/sky_0005.fits": "unchanged",
+    "euclid_sky/sky_positions.csv": "unchanged",
+    "other/cutouts/sky_0000.fits": [
+     [
+      "d41d8cd98f00",
+      "ae8c60568ee4"
+     ],
+     [
+      "fc1d185ca6f4",
+      "a40984228de7"
+     ],
+     [
+      "3f9e2efd13fc",
+      "4104a1fd8c58"
+     ],
+     [
+      "e7c5ae7bc822",
+      "16a7037401f8"
+     ],
+     [
+      "43eeebf47681",
+      "97f399d2e46f"
+     ]
+    ],
+    "other/cutouts/sky_0001.fits": [
+     [
+      "d41d8cd98f00",
+      "46de6dca6812"
+     ],
+     [
+      "b7e87a067ec1",
+      "5a80e5c6f807"
+     ],
+     [
+      "3044faad2529",
+      "20dff4dfa080"
+     ],
+     [
+      "139b7dffdf62",
+      "f5a362485f74"
+     ],
+     [
+      "b7521a7eabf4",
+      "97e957b634ca"
+     ]
+    ],
+    "other/cutouts/sky_0002.fits": [
+     [
+      "d41d8cd98f00",
+      "71146cb4d82e"
+     ],
+     [
+      "aff1b5969334",
+      "22df0da94420"
+     ],
+     [
+      "0a53a9b5f0c5",
+      "7fbbd7fe576e"
+     ],
+     [
+      "c9b3acb90802",
+      "19b81457e9d9"
+     ],
+     [
+      "0d8ab1c7a886",
+      "b8b7ceca7b24"
+     ]
+    ],
+    "other/cutouts/sky_0003.fits": [
+     [
+      "d41d8cd98f00",
+      "3f6e8f8c2f34"
+     ],
+     [
+      "822d7ac0db93",
+      "47b9d3cbb59a"
+     ],
+     [
+      "d6bb3b377a06",
+      "7f85b15144e3"
+     ],
+     [
+      "9025b593d984",
+      "b6e1afea02f3"
+     ],
+     [
+      "b986819b7fe8",
+      "15df550d0f5a"
+     ]
+    ],
+    "other/cutouts/sky_0004.fits": [
+     [
+      "d41d8cd98f00",
+      "6b7bf2ba86d9"
+     ],
+     [
+      "314692eb96da",
+      "ed52e53e5153"
+     ],
+     [
+      "98e4e800d16f",
+      "80ab81ce4de6"
+     ],
+     [
+      "c37795e1ace1",
+      "bfae39602d7e"
+     ],
+     [
+      "12708f541e24",
+      "4d11181013d2"
+     ]
+    ],
+    "other/cutouts/sky_0005.fits": [
+     [
+      "d41d8cd98f00",
+      "ed4c13d3712d"
+     ],
+     [
+      "63e6f69af420",
+      "5edb9e2a1bd9"
+     ],
+     [
+      "36cedfd6e78d",
+      "e89f03f2cd0a"
+     ],
+     [
+      "34ddc77c1562",
+      "07dae1b36682"
+     ],
+     [
+      "824575ee1c67",
+      "d09475d4a223"
+     ]
+    ],
+    "other/sky_positions.csv": [
+     "id,ra,dec,magnitude",
+     "0,270.36907,66.356483,",
+     "1,271.1719,65.961522,",
+     "2,270.81336,65.763639,",
+     "3,269.18928,65.734111,",
+     "4,269.41043,65.705844,",
+     "5,271.1021,65.934092,"
+    ]
+   }
+  },
+  {
+   "argv": [
+    "--n-positions",
+    "2",
+    "--dec-centre",
+    "-30",
+    "--vis-pixels",
+    "32",
+    "--output-dir",
+    "<data>/outside"
+   ],
+   "exit": 0,
+   "printed": [
+    "================================================================",
+    "  Euclid sky cutout download (single-disk mode)",
+    "================================================================",
+    "  output dir       = <data>/outside",
+    "  sky disk         = (RA=270.000°, Dec=-30.000°, r=2.00°)",
+    "  n_positions      = 2",
+    "  cutout size      = 32 VIS px (= 3.2\")",
+    "  bands (bundled)  = ['VIS', 'Y_E', 'J_E', 'H_E']",
+    "  workers          = 8",
+    "",
+    "[1/2] generated sky catalogue: 2 positions → <data>/outside/sky_positions.csv",
+    "        id=000  RA=271.26535°  Dec=-31.48755°",
+    "        id=001  RA=269.71769°  Dec=-30.19846°",
+    "",
+    "================================================================",
+    "Summary  (# min total):",
+    "  positions written  = 0",
+    "  positions cached   = 0  (already on disk; skipped)",
+    "  positions failed   = 2  (couldn't get all 4 bands)",
+    "  bundle dir size    = 0.00 GB  (<data>/outside/cutouts)",
+    "",
+    "RUNTIME_SECONDS=#"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "generating sky catalog",
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "downloading bundles",
+     "steps": [
+      [
+       1,
+       2
+      ],
+      [
+       2
+      ],
+      [
+       "sky_0000",
+       "sky_0001"
+      ]
+     ],
+     "messages": [
+      "warn: position 0 failed: VIS: closest VIS tile is 95.74° away — position likely outside Euclid Q1 coverage",
+      "warn: position 1 failed: VIS: closest VIS tile is 94.45° away — position likely outside Euclid Q1 coverage"
+     ]
+    }
+   ],
+   "requests": [],
+   "queries": [
+    "SELECT file_path, file_name, tile_index, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'VIS'"
+   ],
+   "files": {
+    "euclid_sky/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/cutouts/sky_0004.fits": "unchanged",
+    "euclid_sky/cutouts/sky_0005.fits": "unchanged",
+    "euclid_sky/sky_positions.csv": "unchanged",
+    "other/cutouts/sky_0000.fits": "unchanged",
+    "other/cutouts/sky_0001.fits": "unchanged",
+    "other/cutouts/sky_0002.fits": "unchanged",
+    "other/cutouts/sky_0003.fits": "unchanged",
+    "other/cutouts/sky_0004.fits": "unchanged",
+    "other/cutouts/sky_0005.fits": "unchanged",
+    "other/sky_positions.csv": "unchanged",
+    "outside/sky_positions.csv": [
+     "id,ra,dec,magnitude",
+     "0,271.26535,-31.487545,",
+     "1,269.71769,-30.198456,"
+    ]
+   }
+  }
+ ],
+ "star_support": [
+  {
+   "argv": [
+    "--sampling-mode",
+    "star-support",
+    "--n-clusters",
+    "7",
+    "--vis-pixels",
+    "64",
+    "--star-support-csv",
+    "<data>/euclid_stars/stars.csv",
+    "--candidates-per-sample",
+    "6",
+    "--dry-run"
+   ],
+   "exit": 0,
+   "printed": [
+    "DRY RUN — 135 Q1 support stars collapse to 7 equal-area spherical anchors; no archive query run"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {
+    "euclid_stars/stars.csv": [
+     "id,ra,dec,magnitude",
+     "900,10.0,10.0,18",
+     "901,nan,1.0,18",
+     "902,bad,1.0,18",
+     "0,269.74103,67.087798,18",
+     "1,271.16967,65.591754,18",
+     "2,269.34244,65.578093,18",
+     "3,270.38367,65.955148,18",
+     "4,270.59626,64.52214,18",
+     "5,271.57986,65.922854,18",
+     "6,270.51645,65.890747,18",
+     "7,269.24508,66.370488,18",
+     "8,270.68942,65.837976,18",
+     "9,269.51666,66.548559,18",
+     "10,268.65559,64.788493,18",
+     "11,270.17398,65.463547,18",
+     "12,267.39559,65.348757,18",
+     "13,269.13888,65.045438,18",
+     "14,267.90904,66.02931,18",
+     "15,270.7767,65.813494,18",
+     "16,268.80768,66.307995,18",
+     "17,270.56068,65.759992,18",
+     "18,270.3536,66.8343,18",
+     "19,269.45165,65.349188,18",
+     "20,270.11718,66.198037,18",
+     "21,271.01857,64.972335,18",
+     "22,268.90606,65.329466,18",
+     "23,267.61918,66.101148,18",
+     "24,270.33337,65.408968,18",
+     "25,271.36278,66.657539,18",
+     "26,270.45285,66.321366,18",
+     "27,270.8468,64.934416,18",
+     "28,270.43672,66.482221,18",
+     "29,267.57874,66.277624,18",
+     "30,269.39949,66.625218,18",
+     "31,269.17313,65.985407,18",
+     "32,270.11142,65.298991,18",
+     "33,270.41832,65.916029,18",
+     "34,270.29098,65.58253,18",
+     "35,271.00344,66.484162,18",
+     "36,269.48637,66.505566,18",
+     "37,271.21171,67.43294,18",
+     "38,267.81171,66.706505,18",
+     "39,270.25808,65.924911,18",
+     "40,268.492,67.005751,18",
+     "41,268.18591,66.453556,18",
+     "42,271.26224,64.720265,18",
+     "43,269.33698,64.952627,18",
+     "44,269.99286,67.2115,18",
+     "45,272.12827,64.577508,18",
+     "46,269.01006,66.562836,18",
+     "47,271.59525,66.336969,18",
+     "48,268.80462,66.237705,18",
+     "49,269.68006,65.837007,18",
+     "50,268.81863,66.309808,18",
+     "51,270.06946,65.925613,18",
+     "52,269.43397,64.972067,18",
+     "53,269.11659,66.96516,18",
+     "54,269.47133,64.848242,18",
+     "55,271.30133,66.424212,18",
+     "56,272.2297,66.05001,18",
+     "57,269.14634,64.841884,18",
+     "58,271.28861,68.055609,18",
+     "59,268.71488,65.48233,18",
+     "100,61.915427,-49.064276,18",
+     "101,60.87533,-48.67987,18",
+     "102,61.430351,-47.524145,18",
+     "103,61.226481,-47.664872,18",
+     "104,60.696133,-48.137761,18",
+     "105,58.634129,-49.559958,18",
+     "106,62.155096,-48.87212,18",
+     "107,61.895898,-47.966125,18",
+     "108,62.786735,-47.750513,18",
+     "109,62.42039,-48.489337,18",
+     "110,60.362058,-48.985247,18",
+     "111,60.614347,-49.303863,18",
+     "112,60.543068,-48.474055,18",
+     "113,61.501934,-48.671113,18",
+     "114,58.891581,-48.457826,18",
+     "115,61.470415,-47.53242,18",
+     "116,61.893437,-48.914849,18",
+     "117,60.331468,-46.791522,18",
+     "118,62.107966,-46.934848,18",
+     "119,63.755333,-49.054467,18",
+     "120,61.662323,-48.033466,18",
+     "121,61.871535,-47.966478,18",
+     "122,61.442466,-48.260697,18",
+     "123,59.397,-48.532321,18",
+     "124,60.302856,-48.29913,18",
+     "125,60.638944,-47.905183,18",
+     "126,62.182891,-48.153046,18",
+     "127,61.579402,-48.325643,18",
+     "128,60.662643,-48.531601,18",
+     "129,60.605225,-48.08961,18",
+     "130,61.216936,-47.934967,18",
+     "131,59.605622,-47.689777,18",
+     "132,60.284765,-48.987426,18",
+     "133,60.963068,-48.850708,18",
+     "134,61.54935,-48.859332,18",
+     "135,59.916627,-49.076642,18",
+     "136,62.77438,-48.364593,18",
+     "137,59.798964,-48.393298,18",
+     "138,59.332864,-46.968347,18",
+     "139,59.370626,-48.016998,18",
+     "140,61.852351,-49.560006,18",
+     "141,61.560332,-47.602262,18",
+     "142,61.76109,-48.191187,18",
+     "143,62.338916,-48.271276,18",
+     "144,61.60371,-48.501369,18",
+     "200,53.658167,-28.853107,18",
+     "201,53.850116,-28.504241,18",
+     "202,51.591216,-27.807801,18",
+     "203,54.931547,-27.330657,18",
+     "204,52.28122,-27.541552,18",
+     "205,52.354949,-28.199216,18",
+     "206,53.007434,-29.953775,18",
+     "207,53.129938,-28.923687,18",
+     "208,52.063122,-29.279512,18",
+     "209,51.08013,-28.854612,18",
+     "210,53.890717,-26.767167,18",
+     "211,52.869754,-27.226567,18",
+     "212,52.583223,-29.629578,18",
+     "213,53.0799,-27.743481,18",
+     "214,52.38566,-27.858221,18",
+     "215,53.587067,-28.790726,18",
+     "216,51.127799,-28.277003,18",
+     "217,52.646727,-28.382131,18",
+     "218,54.084696,-26.719529,18",
+     "219,52.400024,-27.540891,18",
+     "220,54.029117,-27.529475,18",
+     "221,54.156984,-28.411395,18",
+     "222,53.787768,-26.480414,18",
+     "223,53.864399,-28.595915,18",
+     "224,53.629255,-27.090096,18",
+     "225,53.342784,-28.550721,18",
+     "226,54.751697,-29.099814,18",
+     "227,53.50411,-28.11294,18",
+     "228,51.467601,-27.12444,18",
+     "229,53.317465,-29.033439,18",
+     "0,269.74103,67.087798,18"
+    ]
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "star-support",
+    "--n-clusters",
+    "7",
+    "--vis-pixels",
+    "64",
+    "--star-support-csv",
+    "<data>/euclid_stars/stars.csv",
+    "--candidates-per-sample",
+    "6"
+   ],
+   "exit": 0,
+   "printed": [
+    "  get_cutout failed for (269.5018, 64.8400): OSError: the archive is busy",
+    "  get_cutout failed for (269.5018, 64.8400): OSError: the archive is busy",
+    "  get_cutout failed for (268.7379, 66.6157): OSError: the archive is busy",
+    "  get_cutout failed for (268.7379, 66.6157): OSError: the archive is busy",
+    "  get_cutout failed for (271.3158, 66.5290): OSError: the archive is busy",
+    "  get_cutout failed for (271.3158, 66.5290): OSError: the archive is busy",
+    "  get_cutout failed for (61.9039, -48.1120): OSError: the archive is busy",
+    "  get_cutout failed for (61.9039, -48.1120): OSError: the archive is busy",
+    "{",
+    "  \"completed_samples\": 3,",
+    "  \"failed_samples\": 2,",
+    "  \"independent_parent_count\": 3,",
+    "  \"planned_samples\": 5",
+    "}",
+    "manifest = <data>/euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "resolving exact VIS mosaic parents",
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "downloading independent VIS parent samples",
+     "steps": [
+      [
+       1,
+       2,
+       3,
+       3,
+       3
+      ],
+      [
+       5
+      ],
+      [
+       "VIS sample 0",
+       "VIS sample 1",
+       "VIS sample 2",
+       "VIS sample 3",
+       "VIS sample 4"
+      ]
+     ],
+     "messages": []
+    }
+   ],
+   "requests": [
+    1,
+    3,
+    3,
+    3,
+    3
+   ],
+   "queries": [
+    "SELECT mosaic_product_oid, release_name, product_type, fov, file_path, file_name, tile_index, instrument_name, filter_name, technique, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'VIS' AND technique = 'IMAGE' AND product_type = 'DpdMerBksMosaic' AND release_name = 'Q1_R1' AND INTERSECTS(mosaic_product.fov, CIRCLE('ICRS', #, #, #)) = 1"
+   ],
+   "files": {
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": [
+     [
+      "d41d8cd98f00",
+      "3cd408f4795b"
+     ],
+     [
+      "38e8c496a7a2",
+      "b9d309e85a80"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": [
+     [
+      "d41d8cd98f00",
+      "28778617d5a1"
+     ],
+     [
+      "538832b1d53f",
+      "abf90f7d532b"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": [
+     [
+      "d41d8cd98f00",
+      "5aab0317955f"
+     ],
+     [
+      "f77b1181e9f4",
+      "b37d4a89ce32"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/sky_positions.csv": [
+     "id,ra,dec,magnitude,field,anchor_id,parent_id,tile_index",
+     "0,269.50175,64.839959,,EDF-N,EDF-N-000,1e2d33372d500eae702d,3090229",
+     "1,268.73795,66.61573,,EDF-N,EDF-N-001,420ce9fd5eeda5aa42a2,3130212",
+     "2,271.31582,66.528962,,EDF-N,EDF-N-002,875f485aa72d04acadd3,3130214",
+     "3,61.903912,-48.111961,,EDF-S,EDF-S-001,3ab6287c7ea00f344cf9,830082",
+     "4,52.671931,-28.502746,,EDF-F,EDF-F-000,80e39811788f2f34968b,1220092"
+    ],
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": {
+     "anchors": [
+      {
+       "anchor_id": "EDF-N-000",
+       "dec": 64.962355,
+       "field": "EDF-N",
+       "ra": 269.38546,
+       "support_cell_count": 17,
+       "support_star_count": 21
+      },
+      {
+       "anchor_id": "EDF-N-001",
+       "dec": 66.562836,
+       "field": "EDF-N",
+       "ra": 269.01006,
+       "support_cell_count": 14,
+       "support_star_count": 18
+      },
+      {
+       "anchor_id": "EDF-N-002",
+       "dec": 66.484162,
+       "field": "EDF-N",
+       "ra": 271.00344,
+       "support_cell_count": 16,
+       "support_star_count": 21
+      },
+      {
+       "anchor_id": "EDF-S-000",
+       "dec": -48.29913,
+       "field": "EDF-S",
+       "ra": 60.302856,
+       "support_cell_count": 19,
+       "support_star_count": 20
+      },
+      {
+       "anchor_id": "EDF-S-001",
+       "dec": -48.191187,
+       "field": "EDF-S",
+       "ra": 61.76109,
+       "support_cell_count": 21,
+       "support_star_count": 25
+      },
+      {
+       "anchor_id": "EDF-F-000",
+       "dec": -28.382131,
+       "field": "EDF-F",
+       "ra": 52.646727,
+       "support_cell_count": 22,
+       "support_star_count": 23
+      },
+      {
+       "anchor_id": "EDF-F-001",
+       "dec": -27.090096,
+       "field": "EDF-F",
+       "ra": 53.629255,
+       "support_cell_count": 7,
+       "support_star_count": 7
+      }
+     ],
+     "archive": {
+      "auxiliary_caveat": "Science-image-only MVP; source masks and robust statistics are data-derived, not official RMS/flag/weight products",
+      "auxiliary_products": {
+       "flag_map": false,
+       "rms_map": false,
+       "science_image": true,
+       "weight_map": false
+      },
+      "coverage_predicate": "INTERSECTS(mosaic_product.fov, request_circle) TAP prefilter; client-side convex spherical half-space clearance proves the circumscribed cutout circle is contained",
+      "instrument_name": "VIS",
+      "one_primary_sample_per_parent": true,
+      "product_type": "DpdMerBksMosaic",
+      "requested_release_name": "Q1_R1",
+      "table": "sedm.mosaic_product",
+      "technique": "IMAGE"
+     },
+     "kind": "euclid_vis_noise_sampling",
+     "plan": {
+      "avoid_star_arcsec": 30.0,
+      "candidates_per_sample": 6,
+      "cutout_size_vis_pixels": 64,
+      "jitter_radius_deg": 0.15,
+      "minimum_sample_separation_arcmin": 6.5,
+      "n_clusters": 7,
+      "samples_per_cluster": 1,
+      "seed": 42,
+      "source_release": "Q1_R1",
+      "star_support_csv": "<data>/euclid_stars/stars.csv",
+      "support_cell_area_deg2": 0.04
+     },
+     "seed": 42,
+     "selection": {
+      "archive_request_half_side_deg": 0.00088888889,
+      "avoid_star_arcsec": 30.0,
+      "cutout_size_vis_pixels": 64,
+      "jitter_radius_deg": 0.15,
+      "method": "field-stratified equal-area spherical k-means medoids plus spherical jitter",
+      "minimum_sample_separation_arcmin": 6.5,
+      "n_clusters": 7,
+      "rejections": {
+       "intersecting parents did not fully contain the requested cutout": 12,
+       "no usable candidate for EDF-F-001/0": 1,
+       "no usable candidate for EDF-S-000/0": 1,
+       "unfilled sample slots": 2
+      },
+      "required_coverage_radius_deg": 0.0012570787,
+      "samples_per_cluster": 1
+     },
+     "source_release": "Q1_R1",
+     "support": {
+      "cell_area_deg2": 0.04,
+      "finite_q1_star_positions": 135,
+      "q1_fields": [
+       "EDF-N",
+       "EDF-S",
+       "EDF-F"
+      ],
+      "role": "binary occupied-sky support; never a density weight",
+      "stars_csv": "<data>/euclid_stars/stars.csv"
+     },
+     "version": 1,
+     "samples": [
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-N-000",
+       "candidate_rank": 0,
+       "dec": 64.839959,
+       "error": null,
+       "field": "EDF-N",
+       "nearest_support_star_arcsec": 55.285027,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0000.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.058780676,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "3090229.fits",
+        "file_path": "/archive/VIS/3090229.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": 64.75,
+        "mosaic_product_oid": "VIS-3090229",
+        "mosaic_ra": 269.00705,
+        "parent_id": "1e2d33372d500eae702d",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "3090229"
+       },
+       "parent_id": "1e2d33372d500eae702d",
+       "ra": 269.50175,
+       "sample_id": 0,
+       "slot": 0,
+       "status": "written"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-N-001",
+       "candidate_rank": 0,
+       "dec": 66.61573,
+       "error": null,
+       "field": "EDF-N",
+       "nearest_support_star_arcsec": 433.30247,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0001.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.10321248,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "3130212.fits",
+        "file_path": "/archive/VIS/3130212.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": 66.75,
+        "mosaic_product_oid": "VIS-3130212",
+        "mosaic_ra": 269.16188,
+        "parent_id": "420ce9fd5eeda5aa42a2",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "3130212"
+       },
+       "parent_id": "420ce9fd5eeda5aa42a2",
+       "ra": 268.73795,
+       "sample_id": 1,
+       "slot": 0,
+       "status": "written"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-N-002",
+       "candidate_rank": 0,
+       "dec": 66.528962,
+       "error": null,
+       "field": "EDF-N",
+       "nearest_support_star_arcsec": 377.67306,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0002.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.047926516,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "3130214.fits",
+        "file_path": "/archive/VIS/3130214.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": 66.75,
+        "mosaic_product_oid": "VIS-3130214",
+        "mosaic_ra": 271.69517,
+        "parent_id": "875f485aa72d04acadd3",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "3130214"
+       },
+       "parent_id": "875f485aa72d04acadd3",
+       "ra": 271.31582,
+       "sample_id": 2,
+       "slot": 0,
+       "status": "written"
+      },
+      {
+       "anchor_id": "EDF-S-001",
+       "candidate_rank": 0,
+       "dec": -48.111961,
+       "error": "VIS parent cutout is unreadable: OSError: No SIMPLE card found, this file does not appear to be a valid FITS file. If this is really a FITS file, try with ignore_missing_simple=True after 3 attempts",
+       "field": "EDF-S",
+       "nearest_support_star_arcsec": 446.1117,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0003.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.1312554,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "830082.fits",
+        "file_path": "/archive/VIS/830082.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": -48.25,
+        "mosaic_product_oid": "VIS-830082",
+        "mosaic_ra": 61.947944,
+        "parent_id": "3ab6287c7ea00f344cf9",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "830082"
+       },
+       "parent_id": "3ab6287c7ea00f344cf9",
+       "ra": 61.903912,
+       "sample_id": 3,
+       "slot": 0,
+       "status": "failed"
+      },
+      {
+       "anchor_id": "EDF-F-000",
+       "candidate_rank": 0,
+       "dec": -28.502746,
+       "error": "VIS cutout shape (104, 104) differs from 64; allowed undersize is 10px and oversize is 10px",
+       "field": "EDF-F",
+       "nearest_support_star_arcsec": 441.4819,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0004.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.022422923,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "1220092.fits",
+        "file_path": "/archive/VIS/1220092.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": -28.75,
+        "mosaic_product_oid": "VIS-1220092",
+        "mosaic_ra": 52.753038,
+        "parent_id": "80e39811788f2f34968b",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "1220092"
+       },
+       "parent_id": "80e39811788f2f34968b",
+       "ra": 52.671931,
+       "sample_id": 4,
+       "slot": 0,
+       "status": "failed"
+      }
+     ]
+    },
+    "euclid_stars/stars.csv": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "star-support",
+    "--n-clusters",
+    "7",
+    "--vis-pixels",
+    "64",
+    "--star-support-csv",
+    "<data>/euclid_stars/stars.csv",
+    "--candidates-per-sample",
+    "6",
+    "--dry-run"
+   ],
+   "exit": 0,
+   "printed": [
+    "{",
+    "  \"planned_samples\": 5,",
+    "  \"completed_samples\": 3,",
+    "  \"failed_samples\": 2,",
+    "  \"independent_parent_count\": 3",
+    "}"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "reusing VIS-noise sampling manifest",
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/sky_positions.csv": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": "unchanged",
+    "euclid_stars/stars.csv": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "star-support",
+    "--n-clusters",
+    "7",
+    "--vis-pixels",
+    "64",
+    "--star-support-csv",
+    "<data>/euclid_stars/stars.csv",
+    "--candidates-per-sample",
+    "6",
+    "--workers",
+    "3"
+   ],
+   "exit": 0,
+   "printed": [
+    "{",
+    "  \"completed_samples\": 5,",
+    "  \"failed_samples\": 0,",
+    "  \"independent_parent_count\": 5,",
+    "  \"planned_samples\": 5",
+    "}",
+    "manifest = <data>/euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "reusing VIS-noise sampling manifest",
+     "steps": [],
+     "messages": [
+      "warn: revalidating and re-downloading 1 stale VIS samples"
+     ]
+    },
+    {
+     "stage": "downloading independent VIS parent samples",
+     "steps": [
+      [
+       3,
+       4,
+       5
+      ],
+      [
+       5
+      ],
+      [
+       "VIS sample 1",
+       "VIS sample 3",
+       "VIS sample 4"
+      ]
+     ],
+     "messages": []
+    }
+   ],
+   "requests": [
+    1,
+    1,
+    1
+   ],
+   "queries": [],
+   "files": {
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": [
+     [
+      "d41d8cd98f00",
+      "607763a20ca4"
+     ],
+     [
+      "394757b06949",
+      "294d4a03ad37"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0004.fits": [
+     [
+      "d41d8cd98f00",
+      "6dec95506c24"
+     ],
+     [
+      "a0820afbfe4d",
+      "ab76c4b666bf"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/sky_positions.csv": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": {
+     "anchors": [
+      {
+       "anchor_id": "EDF-N-000",
+       "dec": 64.962355,
+       "field": "EDF-N",
+       "ra": 269.38546,
+       "support_cell_count": 17,
+       "support_star_count": 21
+      },
+      {
+       "anchor_id": "EDF-N-001",
+       "dec": 66.562836,
+       "field": "EDF-N",
+       "ra": 269.01006,
+       "support_cell_count": 14,
+       "support_star_count": 18
+      },
+      {
+       "anchor_id": "EDF-N-002",
+       "dec": 66.484162,
+       "field": "EDF-N",
+       "ra": 271.00344,
+       "support_cell_count": 16,
+       "support_star_count": 21
+      },
+      {
+       "anchor_id": "EDF-S-000",
+       "dec": -48.29913,
+       "field": "EDF-S",
+       "ra": 60.302856,
+       "support_cell_count": 19,
+       "support_star_count": 20
+      },
+      {
+       "anchor_id": "EDF-S-001",
+       "dec": -48.191187,
+       "field": "EDF-S",
+       "ra": 61.76109,
+       "support_cell_count": 21,
+       "support_star_count": 25
+      },
+      {
+       "anchor_id": "EDF-F-000",
+       "dec": -28.382131,
+       "field": "EDF-F",
+       "ra": 52.646727,
+       "support_cell_count": 22,
+       "support_star_count": 23
+      },
+      {
+       "anchor_id": "EDF-F-001",
+       "dec": -27.090096,
+       "field": "EDF-F",
+       "ra": 53.629255,
+       "support_cell_count": 7,
+       "support_star_count": 7
+      }
+     ],
+     "archive": {
+      "auxiliary_caveat": "Science-image-only MVP; source masks and robust statistics are data-derived, not official RMS/flag/weight products",
+      "auxiliary_products": {
+       "flag_map": false,
+       "rms_map": false,
+       "science_image": true,
+       "weight_map": false
+      },
+      "coverage_predicate": "INTERSECTS(mosaic_product.fov, request_circle) TAP prefilter; client-side convex spherical half-space clearance proves the circumscribed cutout circle is contained",
+      "instrument_name": "VIS",
+      "one_primary_sample_per_parent": true,
+      "product_type": "DpdMerBksMosaic",
+      "requested_release_name": "Q1_R1",
+      "table": "sedm.mosaic_product",
+      "technique": "IMAGE"
+     },
+     "kind": "euclid_vis_noise_sampling",
+     "plan": {
+      "avoid_star_arcsec": 30.0,
+      "candidates_per_sample": 6,
+      "cutout_size_vis_pixels": 64,
+      "jitter_radius_deg": 0.15,
+      "minimum_sample_separation_arcmin": 6.5,
+      "n_clusters": 7,
+      "samples_per_cluster": 1,
+      "seed": 42,
+      "source_release": "Q1_R1",
+      "star_support_csv": "<data>/euclid_stars/stars.csv",
+      "support_cell_area_deg2": 0.04
+     },
+     "seed": 42,
+     "selection": {
+      "archive_request_half_side_deg": 0.00088888889,
+      "avoid_star_arcsec": 30.0,
+      "cutout_size_vis_pixels": 64,
+      "jitter_radius_deg": 0.15,
+      "method": "field-stratified equal-area spherical k-means medoids plus spherical jitter",
+      "minimum_sample_separation_arcmin": 6.5,
+      "n_clusters": 7,
+      "rejections": {
+       "intersecting parents did not fully contain the requested cutout": 12,
+       "no usable candidate for EDF-F-001/0": 1,
+       "no usable candidate for EDF-S-000/0": 1,
+       "unfilled sample slots": 2
+      },
+      "required_coverage_radius_deg": 0.0012570787,
+      "samples_per_cluster": 1
+     },
+     "source_release": "Q1_R1",
+     "support": {
+      "cell_area_deg2": 0.04,
+      "finite_q1_star_positions": 135,
+      "q1_fields": [
+       "EDF-N",
+       "EDF-S",
+       "EDF-F"
+      ],
+      "role": "binary occupied-sky support; never a density weight",
+      "stars_csv": "<data>/euclid_stars/stars.csv"
+     },
+     "version": 1,
+     "samples": [
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-N-000",
+       "candidate_rank": 0,
+       "dec": 64.839959,
+       "error": null,
+       "field": "EDF-N",
+       "nearest_support_star_arcsec": 55.285027,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0000.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.058780676,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "3090229.fits",
+        "file_path": "/archive/VIS/3090229.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": 64.75,
+        "mosaic_product_oid": "VIS-3090229",
+        "mosaic_ra": 269.00705,
+        "parent_id": "1e2d33372d500eae702d",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "3090229"
+       },
+       "parent_id": "1e2d33372d500eae702d",
+       "ra": 269.50175,
+       "sample_id": 0,
+       "slot": 0,
+       "status": "cached"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-N-001",
+       "candidate_rank": 0,
+       "dec": 66.61573,
+       "error": null,
+       "field": "EDF-N",
+       "nearest_support_star_arcsec": 433.30247,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0001.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.10321248,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "3130212.fits",
+        "file_path": "/archive/VIS/3130212.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": 66.75,
+        "mosaic_product_oid": "VIS-3130212",
+        "mosaic_ra": 269.16188,
+        "parent_id": "420ce9fd5eeda5aa42a2",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "3130212"
+       },
+       "parent_id": "420ce9fd5eeda5aa42a2",
+       "ra": 268.73795,
+       "sample_id": 1,
+       "slot": 0,
+       "status": "written"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-N-002",
+       "candidate_rank": 0,
+       "dec": 66.528962,
+       "error": null,
+       "field": "EDF-N",
+       "nearest_support_star_arcsec": 377.67306,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0002.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.047926516,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "3130214.fits",
+        "file_path": "/archive/VIS/3130214.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": 66.75,
+        "mosaic_product_oid": "VIS-3130214",
+        "mosaic_ra": 271.69517,
+        "parent_id": "875f485aa72d04acadd3",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "3130214"
+       },
+       "parent_id": "875f485aa72d04acadd3",
+       "ra": 271.31582,
+       "sample_id": 2,
+       "slot": 0,
+       "status": "cached"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-S-001",
+       "candidate_rank": 0,
+       "dec": -48.111961,
+       "error": null,
+       "field": "EDF-S",
+       "nearest_support_star_arcsec": 446.1117,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0003.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.1312554,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "830082.fits",
+        "file_path": "/archive/VIS/830082.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": -48.25,
+        "mosaic_product_oid": "VIS-830082",
+        "mosaic_ra": 61.947944,
+        "parent_id": "3ab6287c7ea00f344cf9",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "830082"
+       },
+       "parent_id": "3ab6287c7ea00f344cf9",
+       "ra": 61.903912,
+       "sample_id": 3,
+       "slot": 0,
+       "status": "written"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-F-000",
+       "candidate_rank": 0,
+       "dec": -28.502746,
+       "error": null,
+       "field": "EDF-F",
+       "nearest_support_star_arcsec": 441.4819,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0004.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.022422923,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "1220092.fits",
+        "file_path": "/archive/VIS/1220092.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": -28.75,
+        "mosaic_product_oid": "VIS-1220092",
+        "mosaic_ra": 52.753038,
+        "parent_id": "80e39811788f2f34968b",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "1220092"
+       },
+       "parent_id": "80e39811788f2f34968b",
+       "ra": 52.671931,
+       "sample_id": 4,
+       "slot": 0,
+       "status": "written"
+      }
+     ]
+    },
+    "euclid_stars/stars.csv": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "star-support",
+    "--n-clusters",
+    "7",
+    "--vis-pixels",
+    "64",
+    "--star-support-csv",
+    "<data>/euclid_stars/stars.csv",
+    "--candidates-per-sample",
+    "6"
+   ],
+   "exit": 0,
+   "printed": [
+    "{",
+    "  \"completed_samples\": 5,",
+    "  \"failed_samples\": 0,",
+    "  \"independent_parent_count\": 5,",
+    "  \"planned_samples\": 5",
+    "}",
+    "manifest = <data>/euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "reusing VIS-noise sampling manifest",
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "downloading independent VIS parent samples",
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0004.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/sky_positions.csv": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": "unchanged",
+    "euclid_stars/stars.csv": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "star-support",
+    "--n-clusters",
+    "7",
+    "--vis-pixels",
+    "64",
+    "--star-support-csv",
+    "<data>/euclid_stars/stars.csv",
+    "--candidates-per-sample",
+    "6",
+    "--seed",
+    "3"
+   ],
+   "error": "ValueError: Existing VIS-noise manifest does not match the current stars.csv or frozen sampling inputs; pass --regenerate-catalog to build a new sampling plan",
+   "printed": [],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0004.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/sky_positions.csv": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": "unchanged",
+    "euclid_stars/stars.csv": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "star-support",
+    "--n-clusters",
+    "7",
+    "--vis-pixels",
+    "64",
+    "--star-support-csv",
+    "<data>/euclid_stars/stars.csv",
+    "--candidates-per-sample",
+    "6",
+    "--source-release",
+    " "
+   ],
+   "error": "ValueError: --source-release must be non-empty",
+   "printed": [],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0004.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/sky_positions.csv": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": "unchanged",
+    "euclid_stars/stars.csv": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "star-support",
+    "--n-clusters",
+    "7",
+    "--vis-pixels",
+    "64",
+    "--star-support-csv",
+    "<data>/euclid_stars/stars.csv",
+    "--candidates-per-sample",
+    "6"
+   ],
+   "error": "ValueError: Unsupported sampling manifest version 2",
+   "printed": [],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0004.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/sky_positions.csv": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": {
+     "anchors": [
+      {
+       "anchor_id": "EDF-N-000",
+       "dec": 64.962355,
+       "field": "EDF-N",
+       "ra": 269.38546,
+       "support_cell_count": 17,
+       "support_star_count": 21
+      },
+      {
+       "anchor_id": "EDF-N-001",
+       "dec": 66.562836,
+       "field": "EDF-N",
+       "ra": 269.01006,
+       "support_cell_count": 14,
+       "support_star_count": 18
+      },
+      {
+       "anchor_id": "EDF-N-002",
+       "dec": 66.484162,
+       "field": "EDF-N",
+       "ra": 271.00344,
+       "support_cell_count": 16,
+       "support_star_count": 21
+      },
+      {
+       "anchor_id": "EDF-S-000",
+       "dec": -48.29913,
+       "field": "EDF-S",
+       "ra": 60.302856,
+       "support_cell_count": 19,
+       "support_star_count": 20
+      },
+      {
+       "anchor_id": "EDF-S-001",
+       "dec": -48.191187,
+       "field": "EDF-S",
+       "ra": 61.76109,
+       "support_cell_count": 21,
+       "support_star_count": 25
+      },
+      {
+       "anchor_id": "EDF-F-000",
+       "dec": -28.382131,
+       "field": "EDF-F",
+       "ra": 52.646727,
+       "support_cell_count": 22,
+       "support_star_count": 23
+      },
+      {
+       "anchor_id": "EDF-F-001",
+       "dec": -27.090096,
+       "field": "EDF-F",
+       "ra": 53.629255,
+       "support_cell_count": 7,
+       "support_star_count": 7
+      }
+     ],
+     "archive": {
+      "auxiliary_caveat": "Science-image-only MVP; source masks and robust statistics are data-derived, not official RMS/flag/weight products",
+      "auxiliary_products": {
+       "flag_map": false,
+       "rms_map": false,
+       "science_image": true,
+       "weight_map": false
+      },
+      "coverage_predicate": "INTERSECTS(mosaic_product.fov, request_circle) TAP prefilter; client-side convex spherical half-space clearance proves the circumscribed cutout circle is contained",
+      "instrument_name": "VIS",
+      "one_primary_sample_per_parent": true,
+      "product_type": "DpdMerBksMosaic",
+      "requested_release_name": "Q1_R1",
+      "table": "sedm.mosaic_product",
+      "technique": "IMAGE"
+     },
+     "kind": "euclid_vis_noise_sampling",
+     "plan": {
+      "avoid_star_arcsec": 30.0,
+      "candidates_per_sample": 6,
+      "cutout_size_vis_pixels": 64,
+      "jitter_radius_deg": 0.15,
+      "minimum_sample_separation_arcmin": 6.5,
+      "n_clusters": 7,
+      "samples_per_cluster": 1,
+      "seed": 42,
+      "source_release": "Q1_R1",
+      "star_support_csv": "<data>/euclid_stars/stars.csv",
+      "support_cell_area_deg2": 0.04
+     },
+     "seed": 42,
+     "selection": {
+      "archive_request_half_side_deg": 0.00088888889,
+      "avoid_star_arcsec": 30.0,
+      "cutout_size_vis_pixels": 64,
+      "jitter_radius_deg": 0.15,
+      "method": "field-stratified equal-area spherical k-means medoids plus spherical jitter",
+      "minimum_sample_separation_arcmin": 6.5,
+      "n_clusters": 7,
+      "rejections": {
+       "intersecting parents did not fully contain the requested cutout": 12,
+       "no usable candidate for EDF-F-001/0": 1,
+       "no usable candidate for EDF-S-000/0": 1,
+       "unfilled sample slots": 2
+      },
+      "required_coverage_radius_deg": 0.0012570787,
+      "samples_per_cluster": 1
+     },
+     "source_release": "Q1_R1",
+     "support": {
+      "cell_area_deg2": 0.04,
+      "finite_q1_star_positions": 135,
+      "q1_fields": [
+       "EDF-N",
+       "EDF-S",
+       "EDF-F"
+      ],
+      "role": "binary occupied-sky support; never a density weight",
+      "stars_csv": "<data>/euclid_stars/stars.csv"
+     },
+     "version": 2,
+     "samples": [
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-N-000",
+       "candidate_rank": 0,
+       "dec": 64.839959,
+       "error": null,
+       "field": "EDF-N",
+       "nearest_support_star_arcsec": 55.285027,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0000.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.058780676,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "3090229.fits",
+        "file_path": "/archive/VIS/3090229.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": 64.75,
+        "mosaic_product_oid": "VIS-3090229",
+        "mosaic_ra": 269.00705,
+        "parent_id": "1e2d33372d500eae702d",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "3090229"
+       },
+       "parent_id": "1e2d33372d500eae702d",
+       "ra": 269.50175,
+       "sample_id": 0,
+       "slot": 0,
+       "status": "cached"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-N-001",
+       "candidate_rank": 0,
+       "dec": 66.61573,
+       "error": null,
+       "field": "EDF-N",
+       "nearest_support_star_arcsec": 433.30247,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0001.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.10321248,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "3130212.fits",
+        "file_path": "/archive/VIS/3130212.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": 66.75,
+        "mosaic_product_oid": "VIS-3130212",
+        "mosaic_ra": 269.16188,
+        "parent_id": "420ce9fd5eeda5aa42a2",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "3130212"
+       },
+       "parent_id": "420ce9fd5eeda5aa42a2",
+       "ra": 268.73795,
+       "sample_id": 1,
+       "slot": 0,
+       "status": "written"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-N-002",
+       "candidate_rank": 0,
+       "dec": 66.528962,
+       "error": null,
+       "field": "EDF-N",
+       "nearest_support_star_arcsec": 377.67306,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0002.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.047926516,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "3130214.fits",
+        "file_path": "/archive/VIS/3130214.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": 66.75,
+        "mosaic_product_oid": "VIS-3130214",
+        "mosaic_ra": 271.69517,
+        "parent_id": "875f485aa72d04acadd3",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "3130214"
+       },
+       "parent_id": "875f485aa72d04acadd3",
+       "ra": 271.31582,
+       "sample_id": 2,
+       "slot": 0,
+       "status": "cached"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-S-001",
+       "candidate_rank": 0,
+       "dec": -48.111961,
+       "error": null,
+       "field": "EDF-S",
+       "nearest_support_star_arcsec": 446.1117,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0003.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.1312554,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "830082.fits",
+        "file_path": "/archive/VIS/830082.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": -48.25,
+        "mosaic_product_oid": "VIS-830082",
+        "mosaic_ra": 61.947944,
+        "parent_id": "3ab6287c7ea00f344cf9",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "830082"
+       },
+       "parent_id": "3ab6287c7ea00f344cf9",
+       "ra": 61.903912,
+       "sample_id": 3,
+       "slot": 0,
+       "status": "written"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-F-000",
+       "candidate_rank": 0,
+       "dec": -28.502746,
+       "error": null,
+       "field": "EDF-F",
+       "nearest_support_star_arcsec": 441.4819,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0004.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.022422923,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "1220092.fits",
+        "file_path": "/archive/VIS/1220092.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": -28.75,
+        "mosaic_product_oid": "VIS-1220092",
+        "mosaic_ra": 52.753038,
+        "parent_id": "80e39811788f2f34968b",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "1220092"
+       },
+       "parent_id": "80e39811788f2f34968b",
+       "ra": 52.671931,
+       "sample_id": 4,
+       "slot": 0,
+       "status": "written"
+      }
+     ]
+    },
+    "euclid_stars/stars.csv": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "star-support",
+    "--n-clusters",
+    "7",
+    "--vis-pixels",
+    "64",
+    "--star-support-csv",
+    "<data>/euclid_stars/stars.csv",
+    "--candidates-per-sample",
+    "6",
+    "--regenerate-catalog",
+    "--samples-per-cluster",
+    "2",
+    "--seed",
+    "3"
+   ],
+   "exit": 0,
+   "printed": [
+    "{",
+    "  \"completed_samples\": 8,",
+    "  \"failed_samples\": 0,",
+    "  \"independent_parent_count\": 8,",
+    "  \"planned_samples\": 8",
+    "}",
+    "manifest = <data>/euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "resolving exact VIS mosaic parents",
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "downloading independent VIS parent samples",
+     "steps": [
+      [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      [
+       8
+      ],
+      [
+       "VIS sample 0",
+       "VIS sample 1",
+       "VIS sample 2",
+       "VIS sample 3",
+       "VIS sample 4",
+       "VIS sample 5",
+       "VIS sample 6",
+       "VIS sample 7"
+      ]
+     ],
+     "messages": []
+    }
+   ],
+   "requests": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "queries": [
+    "SELECT mosaic_product_oid, release_name, product_type, fov, file_path, file_name, tile_index, instrument_name, filter_name, technique, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'VIS' AND technique = 'IMAGE' AND product_type = 'DpdMerBksMosaic' AND release_name = 'Q1_R1' AND INTERSECTS(mosaic_product.fov, CIRCLE('ICRS', #, #, #)) = 1"
+   ],
+   "files": {
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": [
+     [
+      "d41d8cd98f00",
+      "c765a2b692c0"
+     ],
+     [
+      "9cb97e66f4cc",
+      "bb3544510c43"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": [
+     [
+      "d41d8cd98f00",
+      "edbd16d555e7"
+     ],
+     [
+      "1f3efc1cb8ee",
+      "f270daa29970"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": [
+     [
+      "d41d8cd98f00",
+      "cbc446069e32"
+     ],
+     [
+      "773324b931f2",
+      "6a1cf9b87d70"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": [
+     [
+      "d41d8cd98f00",
+      "455476251f0e"
+     ],
+     [
+      "ff41a08ee3aa",
+      "a9bbabcbb7dd"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0004.fits": [
+     [
+      "d41d8cd98f00",
+      "f41b25ad40b2"
+     ],
+     [
+      "fb5ae48dfa0f",
+      "088fdfae0397"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0005.fits": [
+     [
+      "d41d8cd98f00",
+      "81e138a80a6c"
+     ],
+     [
+      "e21c7c379888",
+      "ebdb5869464d"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0006.fits": [
+     [
+      "d41d8cd98f00",
+      "ebb7e2cfd136"
+     ],
+     [
+      "6cc9b1d37df7",
+      "4c8a683f4f27"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0007.fits": [
+     [
+      "d41d8cd98f00",
+      "8762e0383d03"
+     ],
+     [
+      "64e577d86d96",
+      "050b15ec3601"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/sky_positions.csv": [
+     "id,ra,dec,magnitude,field,anchor_id,parent_id,tile_index",
+     "0,271.32572,67.436534,,EDF-N,EDF-N-000,f7f4ef938422654e7bd0,3140209",
+     "1,270.02327,65.334514,,EDF-N,EDF-N-001,ebad2136b0e0cc343299,3100226",
+     "2,269.79574,66.58695,,EDF-N,EDF-N-002,80c4acb27f02efb620f6,3130213",
+     "3,269.4624,66.66341,,EDF-N,EDF-N-002,420ce9fd5eeda5aa42a2,3130212",
+     "4,61.821493,-48.071777,,EDF-S,EDF-S-000,3ab6287c7ea00f344cf9,830082",
+     "5,54.161756,-27.436473,,EDF-F,EDF-F-000,d414bc5bd5d83f0c91e1,1250096",
+     "6,52.618657,-28.27213,,EDF-F,EDF-F-001,e61ec3fbb7ed9d9efc8a,1230092",
+     "7,52.665482,-28.514082,,EDF-F,EDF-F-001,80e39811788f2f34968b,1220092"
+    ],
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": {
+     "anchors": [
+      {
+       "anchor_id": "EDF-N-000",
+       "dec": 67.43294,
+       "field": "EDF-N",
+       "ra": 271.21171,
+       "support_cell_count": 2,
+       "support_star_count": 2
+      },
+      {
+       "anchor_id": "EDF-N-001",
+       "dec": 65.381272,
+       "field": "EDF-N",
+       "ra": 270.1426,
+       "support_cell_count": 24,
+       "support_star_count": 32
+      },
+      {
+       "anchor_id": "EDF-N-002",
+       "dec": 66.548559,
+       "field": "EDF-N",
+       "ra": 269.51666,
+       "support_cell_count": 21,
+       "support_star_count": 26
+      },
+      {
+       "anchor_id": "EDF-S-000",
+       "dec": -48.191187,
+       "field": "EDF-S",
+       "ra": 61.76109,
+       "support_cell_count": 21,
+       "support_star_count": 25
+      },
+      {
+       "anchor_id": "EDF-S-001",
+       "dec": -48.29913,
+       "field": "EDF-S",
+       "ra": 60.302856,
+       "support_cell_count": 19,
+       "support_star_count": 20
+      },
+      {
+       "anchor_id": "EDF-F-000",
+       "dec": -27.529475,
+       "field": "EDF-F",
+       "ra": 54.029117,
+       "support_cell_count": 12,
+       "support_star_count": 13
+      },
+      {
+       "anchor_id": "EDF-F-001",
+       "dec": -28.382131,
+       "field": "EDF-F",
+       "ra": 52.646727,
+       "support_cell_count": 17,
+       "support_star_count": 17
+      }
+     ],
+     "archive": {
+      "auxiliary_caveat": "Science-image-only MVP; source masks and robust statistics are data-derived, not official RMS/flag/weight products",
+      "auxiliary_products": {
+       "flag_map": false,
+       "rms_map": false,
+       "science_image": true,
+       "weight_map": false
+      },
+      "coverage_predicate": "INTERSECTS(mosaic_product.fov, request_circle) TAP prefilter; client-side convex spherical half-space clearance proves the circumscribed cutout circle is contained",
+      "instrument_name": "VIS",
+      "one_primary_sample_per_parent": true,
+      "product_type": "DpdMerBksMosaic",
+      "requested_release_name": "Q1_R1",
+      "table": "sedm.mosaic_product",
+      "technique": "IMAGE"
+     },
+     "kind": "euclid_vis_noise_sampling",
+     "plan": {
+      "avoid_star_arcsec": 30.0,
+      "candidates_per_sample": 6,
+      "cutout_size_vis_pixels": 64,
+      "jitter_radius_deg": 0.15,
+      "minimum_sample_separation_arcmin": 6.5,
+      "n_clusters": 7,
+      "samples_per_cluster": 2,
+      "seed": 3,
+      "source_release": "Q1_R1",
+      "star_support_csv": "<data>/euclid_stars/stars.csv",
+      "support_cell_area_deg2": 0.04
+     },
+     "seed": 3,
+     "selection": {
+      "archive_request_half_side_deg": 0.00088888889,
+      "avoid_star_arcsec": 30.0,
+      "cutout_size_vis_pixels": 64,
+      "jitter_radius_deg": 0.15,
+      "method": "field-stratified equal-area spherical k-means medoids plus spherical jitter",
+      "minimum_sample_separation_arcmin": 6.5,
+      "n_clusters": 7,
+      "rejections": {
+       "intersecting parents did not fully contain the requested cutout": 20,
+       "no usable candidate for EDF-F-000/1": 1,
+       "no usable candidate for EDF-N-000/1": 1,
+       "no usable candidate for EDF-N-001/1": 1,
+       "no usable candidate for EDF-S-000/1": 1,
+       "no usable candidate for EDF-S-001/0": 1,
+       "no usable candidate for EDF-S-001/1": 1,
+       "parent mosaic already selected": 17,
+       "unfilled sample slots": 6
+      },
+      "required_coverage_radius_deg": 0.0012570787,
+      "samples_per_cluster": 2
+     },
+     "source_release": "Q1_R1",
+     "support": {
+      "cell_area_deg2": 0.04,
+      "finite_q1_star_positions": 135,
+      "q1_fields": [
+       "EDF-N",
+       "EDF-S",
+       "EDF-F"
+      ],
+      "role": "binary occupied-sky support; never a density weight",
+      "stars_csv": "<data>/euclid_stars/stars.csv"
+     },
+     "version": 1,
+     "samples": [
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-N-000",
+       "candidate_rank": 0,
+       "dec": 67.436534,
+       "error": null,
+       "field": "EDF-N",
+       "nearest_support_star_arcsec": 158.03571,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0000.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.084338405,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "3140209.fits",
+        "file_path": "/archive/VIS/3140209.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": 67.25,
+        "mosaic_product_oid": "VIS-3140209",
+        "mosaic_ra": 270.87414,
+        "parent_id": "f7f4ef938422654e7bd0",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "3140209"
+       },
+       "parent_id": "f7f4ef938422654e7bd0",
+       "ra": 271.32572,
+       "sample_id": 0,
+       "slot": 0,
+       "status": "written"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-N-001",
+       "candidate_rank": 0,
+       "dec": 65.334514,
+       "error": null,
+       "field": "EDF-N",
+       "nearest_support_star_arcsec": 184.16302,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0001.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.067655059,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "3100226.fits",
+        "file_path": "/archive/VIS/3100226.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": 65.25,
+        "mosaic_product_oid": "VIS-3100226",
+        "mosaic_ra": 270.50607,
+        "parent_id": "ebad2136b0e0cc343299",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "3100226"
+       },
+       "parent_id": "ebad2136b0e0cc343299",
+       "ra": 270.02327,
+       "sample_id": 1,
+       "slot": 0,
+       "status": "written"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-N-002",
+       "candidate_rank": 0,
+       "dec": 66.58695,
+       "error": null,
+       "field": "EDF-N",
+       "nearest_support_star_arcsec": 422.75805,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0002.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.020343528,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "3130213.fits",
+        "file_path": "/archive/VIS/3130213.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": 66.75,
+        "mosaic_product_oid": "VIS-3130213",
+        "mosaic_ra": 270.42853,
+        "parent_id": "80c4acb27f02efb620f6",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "3130213"
+       },
+       "parent_id": "80c4acb27f02efb620f6",
+       "ra": 269.79574,
+       "sample_id": 2,
+       "slot": 0,
+       "status": "written"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-N-002",
+       "candidate_rank": 0,
+       "dec": 66.66341,
+       "error": null,
+       "field": "EDF-N",
+       "nearest_support_star_arcsec": 164.20687,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0003.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.15190463,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "3130212.fits",
+        "file_path": "/archive/VIS/3130212.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": 66.75,
+        "mosaic_product_oid": "VIS-3130212",
+        "mosaic_ra": 269.16188,
+        "parent_id": "420ce9fd5eeda5aa42a2",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "3130212"
+       },
+       "parent_id": "420ce9fd5eeda5aa42a2",
+       "ra": 269.4624,
+       "sample_id": 3,
+       "slot": 1,
+       "status": "written"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-S-000",
+       "candidate_rank": 0,
+       "dec": -48.071777,
+       "error": null,
+       "field": "EDF-S",
+       "nearest_support_star_arcsec": 397.76652,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0004.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.091132354,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "830082.fits",
+        "file_path": "/archive/VIS/830082.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": -48.25,
+        "mosaic_product_oid": "VIS-830082",
+        "mosaic_ra": 61.947944,
+        "parent_id": "3ab6287c7ea00f344cf9",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "830082"
+       },
+       "parent_id": "3ab6287c7ea00f344cf9",
+       "ra": 61.821493,
+       "sample_id": 4,
+       "slot": 0,
+       "status": "written"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-F-000",
+       "candidate_rank": 0,
+       "dec": -27.436473,
+       "error": null,
+       "field": "EDF-F",
+       "nearest_support_star_arcsec": 539.94681,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0005.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.083811724,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "1250096.fits",
+        "file_path": "/archive/VIS/1250096.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": -27.25,
+        "mosaic_product_oid": "VIS-1250096",
+        "mosaic_ra": 54.273419,
+        "parent_id": "d414bc5bd5d83f0c91e1",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "1250096"
+       },
+       "parent_id": "d414bc5bd5d83f0c91e1",
+       "ra": 54.161756,
+       "sample_id": 5,
+       "slot": 0,
+       "status": "written"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-F-001",
+       "candidate_rank": 0,
+       "dec": -28.27213,
+       "error": null,
+       "field": "EDF-F",
+       "nearest_support_star_arcsec": 405.86944,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0006.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.16867711,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "1230092.fits",
+        "file_path": "/archive/VIS/1230092.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": -28.25,
+        "mosaic_product_oid": "VIS-1230092",
+        "mosaic_ra": 52.503674,
+        "parent_id": "e61ec3fbb7ed9d9efc8a",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "1230092"
+       },
+       "parent_id": "e61ec3fbb7ed9d9efc8a",
+       "ra": 52.618657,
+       "sample_id": 6,
+       "slot": 0,
+       "status": "written"
+      },
+      {
+       "actual_shape": [
+        64,
+        64
+       ],
+       "anchor_id": "EDF-F-001",
+       "candidate_rank": 1,
+       "dec": -28.514082,
+       "error": null,
+       "field": "EDF-F",
+       "nearest_support_star_arcsec": 478.71866,
+       "output_path": "<data>/euclid_sky/vis_noise_samples/cutouts/sky_0007.fits",
+       "parent": {
+        "coverage_clearance_deg": 0.033763124,
+        "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+        "file_name": "1220092.fits",
+        "file_path": "/archive/VIS/1220092.fits",
+        "filter_name": "VIS",
+        "instrument_name": "VIS",
+        "mosaic_dec": -28.75,
+        "mosaic_product_oid": "VIS-1220092",
+        "mosaic_ra": 52.753038,
+        "parent_id": "80e39811788f2f34968b",
+        "product_type": "DpdMerBksMosaic",
+        "release_name": "Q1_R1",
+        "technique": "IMAGE",
+        "tile_index": "1220092"
+       },
+       "parent_id": "80e39811788f2f34968b",
+       "ra": 52.665482,
+       "sample_id": 7,
+       "slot": 1,
+       "status": "written"
+      }
+     ]
+    },
+    "euclid_stars/stars.csv": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "star-support",
+    "--n-clusters",
+    "7",
+    "--vis-pixels",
+    "64",
+    "--star-support-csv",
+    "<data>/euclid_stars/stars.csv",
+    "--candidates-per-sample",
+    "6",
+    "--n-clusters",
+    "2",
+    "--regenerate-catalog"
+   ],
+   "error": "ValueError: n_clusters must cover every non-empty Q1 field",
+   "printed": [],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "resolving exact VIS mosaic parents",
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0004.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0005.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0006.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0007.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/sky_positions.csv": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": "unchanged",
+    "euclid_stars/stars.csv": "unchanged"
+   }
+  }
+ ],
+ "archive_fields": [
+  {
+   "argv": [
+    "--sampling-mode",
+    "archive-fields",
+    "--vis-pixels",
+    "256",
+    "--dry-run"
+   ],
+   "error": "ValueError: Cannot read source VIS sampling manifest <data>/euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json: [Errno 2] No such file or directory: '<data>/euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json'",
+   "printed": [],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {}
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "archive-fields",
+    "--vis-pixels",
+    "256",
+    "--dry-run"
+   ],
+   "exit": 0,
+   "printed": [
+    "{",
+    "  \"collection_fingerprint\": \"<sha256>\",",
+    "  \"completed_samples\": 0,",
+    "  \"failed_samples\": 0,",
+    "  \"independent_parent_count\": 0,",
+    "  \"planned_samples\": 220",
+    "}",
+    "source manifest = <data>/euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json",
+    "output manifest = <data>/euclid_sky/archive_fields/archive_fields_manifest.json"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": [
+     [
+      "d41d8cd98f00",
+      "d725bf3a55fb"
+     ],
+     [
+      "559e47a9b8c2",
+      "2fcc09c3882a"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": [
+     [
+      "d41d8cd98f00",
+      "3f8e51e3bcc9"
+     ],
+     [
+      "559e47a9b8c2",
+      "2affc7b982b8"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": [
+     [
+      "d41d8cd98f00",
+      "f77a06809bcb"
+     ],
+     [
+      "559e47a9b8c2",
+      "8a8a1dba1a5d"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": [
+     [
+      "d41d8cd98f00",
+      "c5b194d44c65"
+     ],
+     [
+      "559e47a9b8c2",
+      "2544ecef00f6"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": {
+     "version": 1,
+     "kind": "euclid_vis_noise_sampling",
+     "source_release": "Q1_R1",
+     "plan": {
+      "source_release": "Q1_R1",
+      "cutout_size_vis_pixels": 1900,
+      "seed": 42
+     },
+     "samples digest": "50c4fe6a4ca2",
+     "samples": [
+      {
+       "sample_id": 0,
+       "anchor_id": "EDF-N-000",
+       "slot": 0,
+       "field": "EDF-N",
+       "parent_id": "vis-00",
+       "parent": {
+        "mosaic_product_oid": "VIS-3120201",
+        "release_name": "Q1_R1",
+        "product_type": "DpdMerBksMosaic",
+        "file_path": "/archive/VIS",
+        "file_name": "3120201.fits",
+        "tile_index": 3120201,
+        "instrument_name": "VIS",
+        "filter_name": "VIS",
+        "technique": "IMAGE",
+        "ra": 250.15724,
+        "dec": 66.25,
+        "parent_id": "vis-00"
+       },
+       "ra": 250.15724,
+       "dec": 66.25,
+       "status": "written",
+       "output_path": "/remote/cutouts/sky_0000.fits"
+      },
+      {
+       "sample_id": 43,
+       "anchor_id": "EDF-N-043",
+       "slot": 0,
+       "field": "EDF-N",
+       "parent_id": "vis-43",
+       "parent": {
+        "mosaic_product_oid": "VIS-3120287",
+        "release_name": "Q1_R1",
+        "product_type": "DpdMerBksMosaic",
+        "file_path": "/archive/VIS",
+        "file_name": "3120287.fits",
+        "tile_index": 3120287,
+        "instrument_name": "VIS",
+        "filter_name": "VIS",
+        "technique": "IMAGE",
+        "ra": 356.9241,
+        "dec": 66.25,
+        "parent_id": "vis-43"
+       },
+       "ra": 356.9241,
+       "dec": 66.25,
+       "status": "written",
+       "output_path": "/remote/cutouts/sky_0043.fits"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "archive-fields",
+    "--vis-pixels",
+    "256"
+   ],
+   "exit": 1,
+   "printed": [
+    "{",
+    "  \"collection_fingerprint\": \"<sha256>\",",
+    "  \"completed_samples\": 5,",
+    "  \"failed_samples\": 215,",
+    "  \"independent_parent_count\": 1,",
+    "  \"planned_samples\": 220",
+    "}",
+    "manifest = <data>/euclid_sky/archive_fields/archive_fields_manifest.json"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [
+      [
+       0
+      ],
+      [
+       220
+      ],
+      [
+       "validated cached archive fields"
+      ]
+     ],
+     "messages": []
+    },
+    {
+     "stage": "downloading parent-batched matched archive fields",
+     "steps": [
+      [
+       1,
+       2,
+       3,
+       4,
+       5
+      ],
+      [
+       220
+      ],
+      [
+       "archive field 0000",
+       "archive field 0001",
+       "archive field 0002",
+       "archive field 0003",
+       "archive field 0004"
+      ]
+     ],
+     "messages": [
+      "warn: source VIS sample 10: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0010.fits",
+      "warn: source VIS sample 11: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0011.fits",
+      "warn: source VIS sample 12: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 13: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0013.fits",
+      "warn: source VIS sample 14: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0014.fits",
+      "warn: source VIS sample 15: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0015.fits",
+      "warn: source VIS sample 16: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0016.fits",
+      "warn: source VIS sample 17: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 18: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0018.fits",
+      "warn: source VIS sample 19: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0019.fits",
+      "warn: source VIS sample 1: RuntimeError: Cannot read H_E archive cutout <temporary 0001>/H_E.fits: No SIMPLE card found, this file does not appear to be a valid FITS file. If this is really a FITS file, try with ignore_missing_simple=True after 3 attempts",
+      "warn: source VIS sample 20: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0020.fits",
+      "warn: source VIS sample 21: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0021.fits",
+      "warn: source VIS sample 22: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 23: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0023.fits",
+      "warn: source VIS sample 24: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0024.fits",
+      "warn: source VIS sample 25: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0025.fits",
+      "warn: source VIS sample 26: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0026.fits",
+      "warn: source VIS sample 27: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 28: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0028.fits",
+      "warn: source VIS sample 29: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0029.fits",
+      "warn: source VIS sample 2: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 30: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0030.fits",
+      "warn: source VIS sample 31: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0031.fits",
+      "warn: source VIS sample 32: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 33: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0033.fits",
+      "warn: source VIS sample 34: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0034.fits",
+      "warn: source VIS sample 35: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0035.fits",
+      "warn: source VIS sample 36: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0036.fits",
+      "warn: source VIS sample 37: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 38: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0038.fits",
+      "warn: source VIS sample 39: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0039.fits",
+      "warn: source VIS sample 3: ValueError: Invalid source VIS bundle <data>/euclid_sky/vis_noise_samples/cutouts/sky_0003.fits: PARENT disagrees with source manifest",
+      "warn: source VIS sample 40: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0040.fits",
+      "warn: source VIS sample 41: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0041.fits",
+      "warn: source VIS sample 42: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 43: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0043.fits",
+      "warn: source VIS sample 4: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0004.fits",
+      "warn: source VIS sample 5: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0005.fits",
+      "warn: source VIS sample 6: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0006.fits",
+      "warn: source VIS sample 7: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 8: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0008.fits",
+      "warn: source VIS sample 9: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0009.fits"
+     ]
+    }
+   ],
+   "requests": [
+    1,
+    1,
+    1,
+    1,
+    2,
+    3
+   ],
+   "queries": [
+    "SELECT mosaic_product_oid, release_name, product_type, fov, file_path, file_name, tile_index, instrument_name, filter_name, technique, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND technique = 'IMAGE' AND product_type = 'DpdMerBksMosaic' AND release_name = 'Q1_R1' AND filter_name = 'NIR_H' AND INTERSECTS(mosaic_product.fov, CIRCLE('ICRS', #, #, #)) = 1",
+    "SELECT mosaic_product_oid, release_name, product_type, fov, file_path, file_name, tile_index, instrument_name, filter_name, technique, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND technique = 'IMAGE' AND product_type = 'DpdMerBksMosaic' AND release_name = 'Q1_R1' AND filter_name = 'NIR_J' AND INTERSECTS(mosaic_product.fov, CIRCLE('ICRS', #, #, #)) = 1",
+    "SELECT mosaic_product_oid, release_name, product_type, fov, file_path, file_name, tile_index, instrument_name, filter_name, technique, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND technique = 'IMAGE' AND product_type = 'DpdMerBksMosaic' AND release_name = 'Q1_R1' AND filter_name = 'NIR_Y' AND INTERSECTS(mosaic_product.fov, CIRCLE('ICRS', #, #, #)) = 1"
+   ],
+   "files": {
+    "euclid_sky/archive_fields/archive_fields_manifest.json": {
+     "kind": "euclid_archive_fields",
+     "plan": {
+      "bands": [
+       "VIS",
+       "Y_E",
+       "J_E",
+       "H_E"
+      ],
+      "cutout_size_vis_pixels": 256,
+      "minimum_parent_download_size_vis_pixels": 1856,
+      "offset_pattern_arcsec": [
+       {
+        "east": 0.0,
+        "name": "center",
+        "north": 0.0,
+        "position_index": 0
+       },
+       {
+        "east": -80.0,
+        "name": "southwest",
+        "north": -80.0,
+        "position_index": 1
+       },
+       {
+        "east": 80.0,
+        "name": "southeast",
+        "north": -80.0,
+        "position_index": 2
+       },
+       {
+        "east": -80.0,
+        "name": "northwest",
+        "north": 80.0,
+        "position_index": 3
+       },
+       {
+        "east": 80.0,
+        "name": "northeast",
+        "north": 80.0,
+        "position_index": 4
+       }
+      ],
+      "parent_download_safety_margin_arcsec_per_edge": 3.2,
+      "parent_download_size_vis_pixels": 1920,
+      "positions_per_parent": 5,
+      "registration_method": "exact celestial-WCS integer translation and common crop; no interpolation",
+      "source_release": "Q1_R1",
+      "source_sample_count": 44,
+      "source_vis_size_vis_pixels": 1900,
+      "wcs_tolerance_pixels": 0.001
+     },
+     "source": {
+      "manifest_kind": "euclid_vis_noise_sampling",
+      "manifest_version": 1
+     },
+     "source_release": "Q1_R1",
+     "version": 1,
+     "samples digest": "d9e561fb4ea2",
+     "samples": [
+      {
+       "anchor_id": "EDF-N-000",
+       "archive_parents": {
+        "H_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_H/3120201.fits",
+         "filter_name": "NIR_H",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_H-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "4b9bcc9503cd26610659",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        },
+        "J_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_J/3120201.fits",
+         "filter_name": "NIR_J",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_J-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "6f12221f1532a1362c1a",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        },
+        "VIS": {
+         "dec": 66.25,
+         "file_name": "3120201.fits",
+         "file_path": "/archive/VIS",
+         "filter_name": "VIS",
+         "instrument_name": "VIS",
+         "mosaic_product_oid": "VIS-3120201",
+         "parent_id": "vis-00",
+         "product_type": "DpdMerBksMosaic",
+         "ra": 250.15724,
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": 3120201
+        },
+        "Y_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_Y/3120201.fits",
+         "filter_name": "NIR_Y",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_Y-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "76cf5ab03d38827107e3",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        }
+       },
+       "bands": {
+        "H_E": {
+         "archive_parent_id": "4b9bcc9503cd26610659",
+         "archive_parent_oid": "NIR_H-3120201",
+         "crop_origin_xy": [
+          832,
+          832
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 832,
+          "CROPY0": 832,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "NIR_H",
+          "MAGZERO": 24.5,
+          "SRCNX": 1920,
+          "SRCNY": 1920
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1920,
+          1920
+         ]
+        },
+        "J_E": {
+         "archive_parent_id": "6f12221f1532a1362c1a",
+         "archive_parent_oid": "NIR_J-3120201",
+         "crop_origin_xy": [
+          832,
+          832
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 832,
+          "CROPY0": 832,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "NIR_J",
+          "MAGZERO": 24.5,
+          "SRCNX": 1920,
+          "SRCNY": 1920
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1920,
+          1920
+         ]
+        },
+        "VIS": {
+         "archive_parent_id": "vis-00",
+         "archive_parent_oid": "VIS-3120201",
+         "crop_origin_xy": [
+          822,
+          822
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 822,
+          "CROPY0": 822,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "VIS",
+          "MAGZERO": 24.5,
+          "SRCNX": 1900,
+          "SRCNY": 1900
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1900,
+          1900
+         ]
+        },
+        "Y_E": {
+         "archive_parent_id": "76cf5ab03d38827107e3",
+         "archive_parent_oid": "NIR_Y-3120201",
+         "crop_origin_xy": [
+          832,
+          832
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 832,
+          "CROPY0": 832,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "NIR_Y",
+          "MAGZERO": 24.5,
+          "SRCNX": 1920,
+          "SRCNY": 1920
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1920,
+          1920
+         ]
+        }
+       },
+       "dec": 66.25,
+       "error": null,
+       "field": "EDF-N",
+       "field_id": 0,
+       "offset_east_arcsec": 0.0,
+       "offset_north_arcsec": 0.0,
+       "output_path": "<data>/euclid_sky/archive_fields/cutouts/field_0000.fits",
+       "parent_id": "vis-00",
+       "position_index": 0,
+       "position_name": "center",
+       "ra": 250.15724,
+       "sample_id": 0,
+       "source_dec": 66.25,
+       "source_ra": 250.15724,
+       "source_release": "Q1_R1",
+       "source_sample_id": 0,
+       "source_slot": 0,
+       "status": "written"
+      },
+      {
+       "anchor_id": "EDF-N-043",
+       "archive_parents": {
+        "H_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_H/3120287.fits",
+         "filter_name": "NIR_H",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_H-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "fb1ece245f4c3f519da0",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        },
+        "J_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_J/3120287.fits",
+         "filter_name": "NIR_J",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_J-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "8c25355cc9dd86f19eeb",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        },
+        "VIS": {
+         "dec": 66.25,
+         "file_name": "3120287.fits",
+         "file_path": "/archive/VIS",
+         "filter_name": "VIS",
+         "instrument_name": "VIS",
+         "mosaic_product_oid": "VIS-3120287",
+         "parent_id": "vis-43",
+         "product_type": "DpdMerBksMosaic",
+         "ra": 356.9241,
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": 3120287
+        },
+        "Y_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_Y/3120287.fits",
+         "filter_name": "NIR_Y",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_Y-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "ea7fff949098f781a858",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        }
+       },
+       "bands": {},
+       "dec": 66.272212,
+       "error": "ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0043.fits",
+       "field": "EDF-N",
+       "field_id": 219,
+       "offset_east_arcsec": 80.0,
+       "offset_north_arcsec": 80.0,
+       "output_path": null,
+       "parent_id": "vis-43",
+       "position_index": 4,
+       "position_name": "northeast",
+       "ra": 356.97933,
+       "sample_id": 219,
+       "source_dec": 66.25,
+       "source_ra": 356.9241,
+       "source_release": "Q1_R1",
+       "source_sample_id": 43,
+       "source_slot": 0,
+       "status": "failed"
+      }
+     ]
+    },
+    "euclid_sky/archive_fields/cutouts/field_0000.fits": [
+     [
+      "d41d8cd98f00",
+      "2e0eee5dd578"
+     ],
+     [
+      "ca7754ede53a",
+      "86aaf89cd2ee"
+     ],
+     [
+      "cd413cc9f6cd",
+      "55f14547c61e"
+     ],
+     [
+      "a8f76e0eff94",
+      "248763a6776d"
+     ],
+     [
+      "2ad56792aaef",
+      "239e94c1dee1"
+     ]
+    ],
+    "euclid_sky/archive_fields/cutouts/field_0001.fits": [
+     [
+      "d41d8cd98f00",
+      "db51371f4857"
+     ],
+     [
+      "57e2099b3478",
+      "a8f16d98a644"
+     ],
+     [
+      "608e6b339ed8",
+      "8269566bb79f"
+     ],
+     [
+      "ad1858d30a35",
+      "c1582088731b"
+     ],
+     [
+      "bfac3b4c829f",
+      "640d03c9835f"
+     ]
+    ],
+    "euclid_sky/archive_fields/cutouts/field_0002.fits": [
+     [
+      "d41d8cd98f00",
+      "d989cc780e4b"
+     ],
+     [
+      "07bf1e592c88",
+      "45737048a1b1"
+     ],
+     [
+      "0a45bc0aee37",
+      "4c4763daf4c2"
+     ],
+     [
+      "64cbdfbea561",
+      "c8d22aa33d32"
+     ],
+     [
+      "7d75e9bacff8",
+      "6bb7d1d5c10d"
+     ]
+    ],
+    "euclid_sky/archive_fields/cutouts/field_0003.fits": [
+     [
+      "d41d8cd98f00",
+      "826501e094dc"
+     ],
+     [
+      "2bfbce5837a8",
+      "99366694e29a"
+     ],
+     [
+      "c0eee9c135ee",
+      "09381b9ee6d9"
+     ],
+     [
+      "2ec9eea6d574",
+      "c11f43ebc505"
+     ],
+     [
+      "f78ce3200f4b",
+      "ec1209d9fd84"
+     ]
+    ],
+    "euclid_sky/archive_fields/cutouts/field_0004.fits": [
+     [
+      "d41d8cd98f00",
+      "a0477e006d8b"
+     ],
+     [
+      "637b725ccbb1",
+      "d6c530e12dc7"
+     ],
+     [
+      "79f71b80ec67",
+      "1b9f0b0c8984"
+     ],
+     [
+      "476d7ee3e68c",
+      "7eba72ba49ef"
+     ],
+     [
+      "e179beb3b668",
+      "65f7d1753095"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "archive-fields",
+    "--vis-pixels",
+    "256",
+    "--workers",
+    "3"
+   ],
+   "exit": 1,
+   "printed": [
+    "{",
+    "  \"collection_fingerprint\": \"<sha256>\",",
+    "  \"completed_samples\": 10,",
+    "  \"failed_samples\": 210,",
+    "  \"independent_parent_count\": 2,",
+    "  \"planned_samples\": 220",
+    "}",
+    "manifest = <data>/euclid_sky/archive_fields/archive_fields_manifest.json"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "reusing matched archive-field manifest",
+     "steps": [
+      [
+       4
+      ],
+      [
+       220
+      ],
+      [
+       "validated cached archive fields"
+      ]
+     ],
+     "messages": []
+    },
+    {
+     "stage": "downloading parent-batched matched archive fields",
+     "steps": [
+      [
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      [
+       220
+      ],
+      [
+       "archive field 0003",
+       "archive field 0005",
+       "archive field 0006",
+       "archive field 0007",
+       "archive field 0008",
+       "archive field 0009"
+      ]
+     ],
+     "messages": [
+      "warn: source VIS sample 10: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0010.fits",
+      "warn: source VIS sample 11: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0011.fits",
+      "warn: source VIS sample 12: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 13: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0013.fits",
+      "warn: source VIS sample 14: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0014.fits",
+      "warn: source VIS sample 15: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0015.fits",
+      "warn: source VIS sample 16: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0016.fits",
+      "warn: source VIS sample 17: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 18: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0018.fits",
+      "warn: source VIS sample 19: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0019.fits",
+      "warn: source VIS sample 20: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0020.fits",
+      "warn: source VIS sample 21: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0021.fits",
+      "warn: source VIS sample 22: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 23: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0023.fits",
+      "warn: source VIS sample 24: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0024.fits",
+      "warn: source VIS sample 25: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0025.fits",
+      "warn: source VIS sample 26: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0026.fits",
+      "warn: source VIS sample 27: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 28: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0028.fits",
+      "warn: source VIS sample 29: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0029.fits",
+      "warn: source VIS sample 2: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 30: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0030.fits",
+      "warn: source VIS sample 31: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0031.fits",
+      "warn: source VIS sample 32: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 33: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0033.fits",
+      "warn: source VIS sample 34: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0034.fits",
+      "warn: source VIS sample 35: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0035.fits",
+      "warn: source VIS sample 36: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0036.fits",
+      "warn: source VIS sample 37: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 38: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0038.fits",
+      "warn: source VIS sample 39: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0039.fits",
+      "warn: source VIS sample 3: ValueError: Invalid source VIS bundle <data>/euclid_sky/vis_noise_samples/cutouts/sky_0003.fits: PARENT disagrees with source manifest",
+      "warn: source VIS sample 40: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0040.fits",
+      "warn: source VIS sample 41: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0041.fits",
+      "warn: source VIS sample 42: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 43: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0043.fits",
+      "warn: source VIS sample 4: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0004.fits",
+      "warn: source VIS sample 5: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0005.fits",
+      "warn: source VIS sample 6: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0006.fits",
+      "warn: source VIS sample 7: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 8: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0008.fits",
+      "warn: source VIS sample 9: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0009.fits"
+     ]
+    }
+   ],
+   "requests": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "queries": [
+    "SELECT mosaic_product_oid, release_name, product_type, fov, file_path, file_name, tile_index, instrument_name, filter_name, technique, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND technique = 'IMAGE' AND product_type = 'DpdMerBksMosaic' AND release_name = 'Q1_R1' AND filter_name = 'NIR_Y' AND INTERSECTS(mosaic_product.fov, CIRCLE('ICRS', #, #, #)) = 1"
+   ],
+   "files": {
+    "euclid_sky/archive_fields/archive_fields_manifest.json": {
+     "kind": "euclid_archive_fields",
+     "plan": {
+      "bands": [
+       "VIS",
+       "Y_E",
+       "J_E",
+       "H_E"
+      ],
+      "cutout_size_vis_pixels": 256,
+      "minimum_parent_download_size_vis_pixels": 1856,
+      "offset_pattern_arcsec": [
+       {
+        "east": 0.0,
+        "name": "center",
+        "north": 0.0,
+        "position_index": 0
+       },
+       {
+        "east": -80.0,
+        "name": "southwest",
+        "north": -80.0,
+        "position_index": 1
+       },
+       {
+        "east": 80.0,
+        "name": "southeast",
+        "north": -80.0,
+        "position_index": 2
+       },
+       {
+        "east": -80.0,
+        "name": "northwest",
+        "north": 80.0,
+        "position_index": 3
+       },
+       {
+        "east": 80.0,
+        "name": "northeast",
+        "north": 80.0,
+        "position_index": 4
+       }
+      ],
+      "parent_download_safety_margin_arcsec_per_edge": 3.2,
+      "parent_download_size_vis_pixels": 1920,
+      "positions_per_parent": 5,
+      "registration_method": "exact celestial-WCS integer translation and common crop; no interpolation",
+      "source_release": "Q1_R1",
+      "source_sample_count": 44,
+      "source_vis_size_vis_pixels": 1900,
+      "wcs_tolerance_pixels": 0.001
+     },
+     "source": {
+      "manifest_kind": "euclid_vis_noise_sampling",
+      "manifest_version": 1
+     },
+     "source_release": "Q1_R1",
+     "version": 1,
+     "samples digest": "9a65fdf02878",
+     "samples": [
+      {
+       "anchor_id": "EDF-N-000",
+       "archive_parents": {
+        "H_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_H/3120201.fits",
+         "filter_name": "NIR_H",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_H-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "4b9bcc9503cd26610659",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        },
+        "J_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_J/3120201.fits",
+         "filter_name": "NIR_J",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_J-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "6f12221f1532a1362c1a",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        },
+        "VIS": {
+         "dec": 66.25,
+         "file_name": "3120201.fits",
+         "file_path": "/archive/VIS",
+         "filter_name": "VIS",
+         "instrument_name": "VIS",
+         "mosaic_product_oid": "VIS-3120201",
+         "parent_id": "vis-00",
+         "product_type": "DpdMerBksMosaic",
+         "ra": 250.15724,
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": 3120201
+        },
+        "Y_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_Y/3120201.fits",
+         "filter_name": "NIR_Y",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_Y-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "76cf5ab03d38827107e3",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        }
+       },
+       "bands": {
+        "H_E": {
+         "archive_parent_id": "4b9bcc9503cd26610659",
+         "archive_parent_oid": "NIR_H-3120201",
+         "crop_origin_xy": [
+          832,
+          832
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 832,
+          "CROPY0": 832,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "NIR_H",
+          "MAGZERO": 24.5,
+          "SRCNX": 1920,
+          "SRCNY": 1920
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1920,
+          1920
+         ]
+        },
+        "J_E": {
+         "archive_parent_id": "6f12221f1532a1362c1a",
+         "archive_parent_oid": "NIR_J-3120201",
+         "crop_origin_xy": [
+          832,
+          832
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 832,
+          "CROPY0": 832,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "NIR_J",
+          "MAGZERO": 24.5,
+          "SRCNX": 1920,
+          "SRCNY": 1920
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1920,
+          1920
+         ]
+        },
+        "VIS": {
+         "archive_parent_id": "vis-00",
+         "archive_parent_oid": "VIS-3120201",
+         "crop_origin_xy": [
+          822,
+          822
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 822,
+          "CROPY0": 822,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "VIS",
+          "MAGZERO": 24.5,
+          "SRCNX": 1900,
+          "SRCNY": 1900
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1900,
+          1900
+         ]
+        },
+        "Y_E": {
+         "archive_parent_id": "76cf5ab03d38827107e3",
+         "archive_parent_oid": "NIR_Y-3120201",
+         "crop_origin_xy": [
+          832,
+          832
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 832,
+          "CROPY0": 832,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "NIR_Y",
+          "MAGZERO": 24.5,
+          "SRCNX": 1920,
+          "SRCNY": 1920
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1920,
+          1920
+         ]
+        }
+       },
+       "dec": 66.25,
+       "error": null,
+       "field": "EDF-N",
+       "field_id": 0,
+       "offset_east_arcsec": 0.0,
+       "offset_north_arcsec": 0.0,
+       "output_path": "<data>/euclid_sky/archive_fields/cutouts/field_0000.fits",
+       "parent_id": "vis-00",
+       "position_index": 0,
+       "position_name": "center",
+       "ra": 250.15724,
+       "sample_id": 0,
+       "source_dec": 66.25,
+       "source_ra": 250.15724,
+       "source_release": "Q1_R1",
+       "source_sample_id": 0,
+       "source_slot": 0,
+       "status": "cached"
+      },
+      {
+       "anchor_id": "EDF-N-043",
+       "archive_parents": {
+        "H_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_H/3120287.fits",
+         "filter_name": "NIR_H",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_H-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "fb1ece245f4c3f519da0",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        },
+        "J_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_J/3120287.fits",
+         "filter_name": "NIR_J",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_J-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "8c25355cc9dd86f19eeb",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        },
+        "VIS": {
+         "dec": 66.25,
+         "file_name": "3120287.fits",
+         "file_path": "/archive/VIS",
+         "filter_name": "VIS",
+         "instrument_name": "VIS",
+         "mosaic_product_oid": "VIS-3120287",
+         "parent_id": "vis-43",
+         "product_type": "DpdMerBksMosaic",
+         "ra": 356.9241,
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": 3120287
+        },
+        "Y_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_Y/3120287.fits",
+         "filter_name": "NIR_Y",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_Y-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "ea7fff949098f781a858",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        }
+       },
+       "bands": {},
+       "dec": 66.272212,
+       "error": "ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0043.fits",
+       "field": "EDF-N",
+       "field_id": 219,
+       "offset_east_arcsec": 80.0,
+       "offset_north_arcsec": 80.0,
+       "output_path": null,
+       "parent_id": "vis-43",
+       "position_index": 4,
+       "position_name": "northeast",
+       "ra": 356.97933,
+       "sample_id": 219,
+       "source_dec": 66.25,
+       "source_ra": 356.9241,
+       "source_release": "Q1_R1",
+       "source_sample_id": 43,
+       "source_slot": 0,
+       "status": "failed"
+      }
+     ]
+    },
+    "euclid_sky/archive_fields/cutouts/field_0000.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0001.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0002.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0003.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0004.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0005.fits": [
+     [
+      "d41d8cd98f00",
+      "78cc466484bc"
+     ],
+     [
+      "ca7754ede53a",
+      "0240161093e7"
+     ],
+     [
+      "cd413cc9f6cd",
+      "b332ef311f19"
+     ],
+     [
+      "a8f76e0eff94",
+      "447417c61aae"
+     ],
+     [
+      "2ad56792aaef",
+      "a7227c30f59e"
+     ]
+    ],
+    "euclid_sky/archive_fields/cutouts/field_0006.fits": [
+     [
+      "d41d8cd98f00",
+      "d5162bea0ef7"
+     ],
+     [
+      "57e2099b3478",
+      "817573aba7ca"
+     ],
+     [
+      "608e6b339ed8",
+      "2765fc1320f9"
+     ],
+     [
+      "ad1858d30a35",
+      "6af2f67e6a72"
+     ],
+     [
+      "bfac3b4c829f",
+      "92c2ac37472e"
+     ]
+    ],
+    "euclid_sky/archive_fields/cutouts/field_0007.fits": [
+     [
+      "d41d8cd98f00",
+      "0d9685833159"
+     ],
+     [
+      "07bf1e592c88",
+      "6899fcbc6bbe"
+     ],
+     [
+      "0a45bc0aee37",
+      "1e660bb1ae03"
+     ],
+     [
+      "64cbdfbea561",
+      "0172df415691"
+     ],
+     [
+      "7d75e9bacff8",
+      "f6005dec8804"
+     ]
+    ],
+    "euclid_sky/archive_fields/cutouts/field_0008.fits": [
+     [
+      "d41d8cd98f00",
+      "2d5205d0aa7e"
+     ],
+     [
+      "2bfbce5837a8",
+      "db616a67d7c8"
+     ],
+     [
+      "c0eee9c135ee",
+      "68dc4855b867"
+     ],
+     [
+      "2ec9eea6d574",
+      "2115e211462d"
+     ],
+     [
+      "f78ce3200f4b",
+      "0bd346c87faa"
+     ]
+    ],
+    "euclid_sky/archive_fields/cutouts/field_0009.fits": [
+     [
+      "d41d8cd98f00",
+      "c8494ad58e29"
+     ],
+     [
+      "637b725ccbb1",
+      "c6078d207fcf"
+     ],
+     [
+      "79f71b80ec67",
+      "454c9f980fa5"
+     ],
+     [
+      "476d7ee3e68c",
+      "6527529efd25"
+     ],
+     [
+      "e179beb3b668",
+      "16c9aefab4e3"
+     ]
+    ],
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "archive-fields",
+    "--vis-pixels",
+    "256",
+    "--force-redownload"
+   ],
+   "exit": 1,
+   "printed": [
+    "  get_cutout failed for (250.1572, 66.2500): OSError: the archive is busy",
+    "  get_cutout failed for (250.1572, 66.2500): OSError: the archive is busy",
+    "  get_cutout failed for (250.1572, 66.2500): OSError: the archive is busy",
+    "  get_cutout failed for (252.6402, 66.2500): OSError: the archive is busy",
+    "  get_cutout failed for (252.6402, 66.2500): OSError: the archive is busy",
+    "  get_cutout failed for (252.6402, 66.2500): OSError: the archive is busy",
+    "{",
+    "  \"collection_fingerprint\": \"<sha256>\",",
+    "  \"completed_samples\": 0,",
+    "  \"failed_samples\": 220,",
+    "  \"independent_parent_count\": 0,",
+    "  \"planned_samples\": 220",
+    "}",
+    "manifest = <data>/euclid_sky/archive_fields/archive_fields_manifest.json"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "reusing matched archive-field manifest",
+     "steps": [
+      [
+       0
+      ],
+      [
+       220
+      ],
+      [
+       "validated cached archive fields"
+      ]
+     ],
+     "messages": []
+    },
+    {
+     "stage": "downloading parent-batched matched archive fields",
+     "steps": [],
+     "messages": [
+      "warn: source VIS sample 0: RuntimeError: Y_E parent cutout download failed after 3 attempts",
+      "warn: source VIS sample 10: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0010.fits",
+      "warn: source VIS sample 11: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0011.fits",
+      "warn: source VIS sample 12: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 13: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0013.fits",
+      "warn: source VIS sample 14: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0014.fits",
+      "warn: source VIS sample 15: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0015.fits",
+      "warn: source VIS sample 16: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0016.fits",
+      "warn: source VIS sample 17: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 18: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0018.fits",
+      "warn: source VIS sample 19: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0019.fits",
+      "warn: source VIS sample 1: RuntimeError: Y_E parent cutout download failed after 3 attempts",
+      "warn: source VIS sample 20: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0020.fits",
+      "warn: source VIS sample 21: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0021.fits",
+      "warn: source VIS sample 22: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 23: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0023.fits",
+      "warn: source VIS sample 24: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0024.fits",
+      "warn: source VIS sample 25: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0025.fits",
+      "warn: source VIS sample 26: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0026.fits",
+      "warn: source VIS sample 27: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 28: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0028.fits",
+      "warn: source VIS sample 29: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0029.fits",
+      "warn: source VIS sample 2: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 30: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0030.fits",
+      "warn: source VIS sample 31: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0031.fits",
+      "warn: source VIS sample 32: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 33: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0033.fits",
+      "warn: source VIS sample 34: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0034.fits",
+      "warn: source VIS sample 35: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0035.fits",
+      "warn: source VIS sample 36: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0036.fits",
+      "warn: source VIS sample 37: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 38: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0038.fits",
+      "warn: source VIS sample 39: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0039.fits",
+      "warn: source VIS sample 3: ValueError: Invalid source VIS bundle <data>/euclid_sky/vis_noise_samples/cutouts/sky_0003.fits: PARENT disagrees with source manifest",
+      "warn: source VIS sample 40: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0040.fits",
+      "warn: source VIS sample 41: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0041.fits",
+      "warn: source VIS sample 42: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 43: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0043.fits",
+      "warn: source VIS sample 4: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0004.fits",
+      "warn: source VIS sample 5: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0005.fits",
+      "warn: source VIS sample 6: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0006.fits",
+      "warn: source VIS sample 7: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 8: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0008.fits",
+      "warn: source VIS sample 9: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0009.fits"
+     ]
+    }
+   ],
+   "requests": [
+    3,
+    3
+   ],
+   "queries": [
+    "SELECT mosaic_product_oid, release_name, product_type, fov, file_path, file_name, tile_index, instrument_name, filter_name, technique, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND technique = 'IMAGE' AND product_type = 'DpdMerBksMosaic' AND release_name = 'Q1_R1' AND filter_name = 'NIR_Y' AND INTERSECTS(mosaic_product.fov, CIRCLE('ICRS', #, #, #)) = 1"
+   ],
+   "files": {
+    "euclid_sky/archive_fields/archive_fields_manifest.json": {
+     "kind": "euclid_archive_fields",
+     "plan": {
+      "bands": [
+       "VIS",
+       "Y_E",
+       "J_E",
+       "H_E"
+      ],
+      "cutout_size_vis_pixels": 256,
+      "minimum_parent_download_size_vis_pixels": 1856,
+      "offset_pattern_arcsec": [
+       {
+        "east": 0.0,
+        "name": "center",
+        "north": 0.0,
+        "position_index": 0
+       },
+       {
+        "east": -80.0,
+        "name": "southwest",
+        "north": -80.0,
+        "position_index": 1
+       },
+       {
+        "east": 80.0,
+        "name": "southeast",
+        "north": -80.0,
+        "position_index": 2
+       },
+       {
+        "east": -80.0,
+        "name": "northwest",
+        "north": 80.0,
+        "position_index": 3
+       },
+       {
+        "east": 80.0,
+        "name": "northeast",
+        "north": 80.0,
+        "position_index": 4
+       }
+      ],
+      "parent_download_safety_margin_arcsec_per_edge": 3.2,
+      "parent_download_size_vis_pixels": 1920,
+      "positions_per_parent": 5,
+      "registration_method": "exact celestial-WCS integer translation and common crop; no interpolation",
+      "source_release": "Q1_R1",
+      "source_sample_count": 44,
+      "source_vis_size_vis_pixels": 1900,
+      "wcs_tolerance_pixels": 0.001
+     },
+     "source": {
+      "manifest_kind": "euclid_vis_noise_sampling",
+      "manifest_version": 1
+     },
+     "source_release": "Q1_R1",
+     "version": 1,
+     "samples digest": "6af2cbfedb00",
+     "samples": [
+      {
+       "anchor_id": "EDF-N-000",
+       "archive_parents": {
+        "H_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_H/3120201.fits",
+         "filter_name": "NIR_H",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_H-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "4b9bcc9503cd26610659",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        },
+        "J_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_J/3120201.fits",
+         "filter_name": "NIR_J",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_J-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "6f12221f1532a1362c1a",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        },
+        "VIS": {
+         "dec": 66.25,
+         "file_name": "3120201.fits",
+         "file_path": "/archive/VIS",
+         "filter_name": "VIS",
+         "instrument_name": "VIS",
+         "mosaic_product_oid": "VIS-3120201",
+         "parent_id": "vis-00",
+         "product_type": "DpdMerBksMosaic",
+         "ra": 250.15724,
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": 3120201
+        },
+        "Y_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_Y/3120201.fits",
+         "filter_name": "NIR_Y",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_Y-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "76cf5ab03d38827107e3",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        }
+       },
+       "bands": {},
+       "dec": 66.25,
+       "error": "RuntimeError: Y_E parent cutout download failed after 3 attempts",
+       "field": "EDF-N",
+       "field_id": 0,
+       "offset_east_arcsec": 0.0,
+       "offset_north_arcsec": 0.0,
+       "output_path": null,
+       "parent_id": "vis-00",
+       "position_index": 0,
+       "position_name": "center",
+       "ra": 250.15724,
+       "redownload_required": true,
+       "sample_id": 0,
+       "source_dec": 66.25,
+       "source_ra": 250.15724,
+       "source_release": "Q1_R1",
+       "source_sample_id": 0,
+       "source_slot": 0,
+       "status": "failed"
+      },
+      {
+       "anchor_id": "EDF-N-043",
+       "archive_parents": {
+        "H_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_H/3120287.fits",
+         "filter_name": "NIR_H",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_H-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "fb1ece245f4c3f519da0",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        },
+        "J_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_J/3120287.fits",
+         "filter_name": "NIR_J",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_J-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "8c25355cc9dd86f19eeb",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        },
+        "VIS": {
+         "dec": 66.25,
+         "file_name": "3120287.fits",
+         "file_path": "/archive/VIS",
+         "filter_name": "VIS",
+         "instrument_name": "VIS",
+         "mosaic_product_oid": "VIS-3120287",
+         "parent_id": "vis-43",
+         "product_type": "DpdMerBksMosaic",
+         "ra": 356.9241,
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": 3120287
+        },
+        "Y_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_Y/3120287.fits",
+         "filter_name": "NIR_Y",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_Y-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "ea7fff949098f781a858",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        }
+       },
+       "bands": {},
+       "dec": 66.272212,
+       "error": "ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0043.fits",
+       "field": "EDF-N",
+       "field_id": 219,
+       "offset_east_arcsec": 80.0,
+       "offset_north_arcsec": 80.0,
+       "output_path": null,
+       "parent_id": "vis-43",
+       "position_index": 4,
+       "position_name": "northeast",
+       "ra": 356.97933,
+       "redownload_required": true,
+       "sample_id": 219,
+       "source_dec": 66.25,
+       "source_ra": 356.9241,
+       "source_release": "Q1_R1",
+       "source_sample_id": 43,
+       "source_slot": 0,
+       "status": "failed"
+      }
+     ]
+    },
+    "euclid_sky/archive_fields/cutouts/field_0000.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0001.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0002.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0003.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0004.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0005.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0006.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0007.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0008.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0009.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "archive-fields",
+    "--vis-pixels",
+    "256"
+   ],
+   "exit": 1,
+   "printed": [
+    "{",
+    "  \"collection_fingerprint\": \"<sha256>\",",
+    "  \"completed_samples\": 10,",
+    "  \"failed_samples\": 210,",
+    "  \"independent_parent_count\": 2,",
+    "  \"planned_samples\": 220",
+    "}",
+    "manifest = <data>/euclid_sky/archive_fields/archive_fields_manifest.json"
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    },
+    {
+     "stage": "reusing matched archive-field manifest",
+     "steps": [
+      [
+       0
+      ],
+      [
+       220
+      ],
+      [
+       "validated cached archive fields"
+      ]
+     ],
+     "messages": []
+    },
+    {
+     "stage": "downloading parent-batched matched archive fields",
+     "steps": [
+      [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      [
+       220
+      ],
+      [
+       "archive field 0000",
+       "archive field 0001",
+       "archive field 0002",
+       "archive field 0003",
+       "archive field 0004",
+       "archive field 0005",
+       "archive field 0006",
+       "archive field 0007",
+       "archive field 0008",
+       "archive field 0009"
+      ]
+     ],
+     "messages": [
+      "warn: source VIS sample 10: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0010.fits",
+      "warn: source VIS sample 11: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0011.fits",
+      "warn: source VIS sample 12: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 13: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0013.fits",
+      "warn: source VIS sample 14: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0014.fits",
+      "warn: source VIS sample 15: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0015.fits",
+      "warn: source VIS sample 16: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0016.fits",
+      "warn: source VIS sample 17: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 18: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0018.fits",
+      "warn: source VIS sample 19: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0019.fits",
+      "warn: source VIS sample 20: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0020.fits",
+      "warn: source VIS sample 21: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0021.fits",
+      "warn: source VIS sample 22: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 23: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0023.fits",
+      "warn: source VIS sample 24: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0024.fits",
+      "warn: source VIS sample 25: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0025.fits",
+      "warn: source VIS sample 26: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0026.fits",
+      "warn: source VIS sample 27: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 28: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0028.fits",
+      "warn: source VIS sample 29: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0029.fits",
+      "warn: source VIS sample 2: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 30: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0030.fits",
+      "warn: source VIS sample 31: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0031.fits",
+      "warn: source VIS sample 32: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 33: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0033.fits",
+      "warn: source VIS sample 34: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0034.fits",
+      "warn: source VIS sample 35: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0035.fits",
+      "warn: source VIS sample 36: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0036.fits",
+      "warn: source VIS sample 37: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 38: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0038.fits",
+      "warn: source VIS sample 39: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0039.fits",
+      "warn: source VIS sample 3: ValueError: Invalid source VIS bundle <data>/euclid_sky/vis_noise_samples/cutouts/sky_0003.fits: PARENT disagrees with source manifest",
+      "warn: source VIS sample 40: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0040.fits",
+      "warn: source VIS sample 41: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0041.fits",
+      "warn: source VIS sample 42: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 43: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0043.fits",
+      "warn: source VIS sample 4: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0004.fits",
+      "warn: source VIS sample 5: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0005.fits",
+      "warn: source VIS sample 6: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0006.fits",
+      "warn: source VIS sample 7: RuntimeError: Y_E exact parent: intersecting parents did not fully contain the requested cutout",
+      "warn: source VIS sample 8: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0008.fits",
+      "warn: source VIS sample 9: ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0009.fits"
+     ]
+    }
+   ],
+   "requests": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   "queries": [
+    "SELECT mosaic_product_oid, release_name, product_type, fov, file_path, file_name, tile_index, instrument_name, filter_name, technique, ra, dec FROM sedm.mosaic_product WHERE instrument_name = 'NISP' AND technique = 'IMAGE' AND product_type = 'DpdMerBksMosaic' AND release_name = 'Q1_R1' AND filter_name = 'NIR_Y' AND INTERSECTS(mosaic_product.fov, CIRCLE('ICRS', #, #, #)) = 1"
+   ],
+   "files": {
+    "euclid_sky/archive_fields/archive_fields_manifest.json": {
+     "kind": "euclid_archive_fields",
+     "plan": {
+      "bands": [
+       "VIS",
+       "Y_E",
+       "J_E",
+       "H_E"
+      ],
+      "cutout_size_vis_pixels": 256,
+      "minimum_parent_download_size_vis_pixels": 1856,
+      "offset_pattern_arcsec": [
+       {
+        "east": 0.0,
+        "name": "center",
+        "north": 0.0,
+        "position_index": 0
+       },
+       {
+        "east": -80.0,
+        "name": "southwest",
+        "north": -80.0,
+        "position_index": 1
+       },
+       {
+        "east": 80.0,
+        "name": "southeast",
+        "north": -80.0,
+        "position_index": 2
+       },
+       {
+        "east": -80.0,
+        "name": "northwest",
+        "north": 80.0,
+        "position_index": 3
+       },
+       {
+        "east": 80.0,
+        "name": "northeast",
+        "north": 80.0,
+        "position_index": 4
+       }
+      ],
+      "parent_download_safety_margin_arcsec_per_edge": 3.2,
+      "parent_download_size_vis_pixels": 1920,
+      "positions_per_parent": 5,
+      "registration_method": "exact celestial-WCS integer translation and common crop; no interpolation",
+      "source_release": "Q1_R1",
+      "source_sample_count": 44,
+      "source_vis_size_vis_pixels": 1900,
+      "wcs_tolerance_pixels": 0.001
+     },
+     "source": {
+      "manifest_kind": "euclid_vis_noise_sampling",
+      "manifest_version": 1
+     },
+     "source_release": "Q1_R1",
+     "version": 1,
+     "samples digest": "fc9f19d31a57",
+     "samples": [
+      {
+       "anchor_id": "EDF-N-000",
+       "archive_parents": {
+        "H_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_H/3120201.fits",
+         "filter_name": "NIR_H",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_H-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "4b9bcc9503cd26610659",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        },
+        "J_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_J/3120201.fits",
+         "filter_name": "NIR_J",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_J-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "6f12221f1532a1362c1a",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        },
+        "VIS": {
+         "dec": 66.25,
+         "file_name": "3120201.fits",
+         "file_path": "/archive/VIS",
+         "filter_name": "VIS",
+         "instrument_name": "VIS",
+         "mosaic_product_oid": "VIS-3120201",
+         "parent_id": "vis-00",
+         "product_type": "DpdMerBksMosaic",
+         "ra": 250.15724,
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": 3120201
+        },
+        "Y_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_Y/3120201.fits",
+         "filter_name": "NIR_Y",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_Y-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "76cf5ab03d38827107e3",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        }
+       },
+       "bands": {
+        "H_E": {
+         "archive_parent_id": "4b9bcc9503cd26610659",
+         "archive_parent_oid": "NIR_H-3120201",
+         "crop_origin_xy": [
+          832,
+          832
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 832,
+          "CROPY0": 832,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "NIR_H",
+          "MAGZERO": 24.5,
+          "SRCNX": 1920,
+          "SRCNY": 1920
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1920,
+          1920
+         ]
+        },
+        "J_E": {
+         "archive_parent_id": "6f12221f1532a1362c1a",
+         "archive_parent_oid": "NIR_J-3120201",
+         "crop_origin_xy": [
+          832,
+          832
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 832,
+          "CROPY0": 832,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "NIR_J",
+          "MAGZERO": 24.5,
+          "SRCNX": 1920,
+          "SRCNY": 1920
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1920,
+          1920
+         ]
+        },
+        "VIS": {
+         "archive_parent_id": "vis-00",
+         "archive_parent_oid": "VIS-3120201",
+         "crop_origin_xy": [
+          822,
+          822
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 822,
+          "CROPY0": 822,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "VIS",
+          "MAGZERO": 24.5,
+          "SRCNX": 1900,
+          "SRCNY": 1900
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1900,
+          1900
+         ]
+        },
+        "Y_E": {
+         "archive_parent_id": "76cf5ab03d38827107e3",
+         "archive_parent_oid": "NIR_Y-3120201",
+         "crop_origin_xy": [
+          832,
+          832
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 832,
+          "CROPY0": 832,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "NIR_Y",
+          "MAGZERO": 24.5,
+          "SRCNX": 1920,
+          "SRCNY": 1920
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1920,
+          1920
+         ]
+        }
+       },
+       "dec": 66.25,
+       "error": null,
+       "field": "EDF-N",
+       "field_id": 0,
+       "offset_east_arcsec": 0.0,
+       "offset_north_arcsec": 0.0,
+       "output_path": "<data>/euclid_sky/archive_fields/cutouts/field_0000.fits",
+       "parent_id": "vis-00",
+       "position_index": 0,
+       "position_name": "center",
+       "ra": 250.15724,
+       "sample_id": 0,
+       "source_dec": 66.25,
+       "source_ra": 250.15724,
+       "source_release": "Q1_R1",
+       "source_sample_id": 0,
+       "source_slot": 0,
+       "status": "written"
+      },
+      {
+       "anchor_id": "EDF-N-043",
+       "archive_parents": {
+        "H_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_H/3120287.fits",
+         "filter_name": "NIR_H",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_H-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "fb1ece245f4c3f519da0",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        },
+        "J_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_J/3120287.fits",
+         "filter_name": "NIR_J",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_J-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "8c25355cc9dd86f19eeb",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        },
+        "VIS": {
+         "dec": 66.25,
+         "file_name": "3120287.fits",
+         "file_path": "/archive/VIS",
+         "filter_name": "VIS",
+         "instrument_name": "VIS",
+         "mosaic_product_oid": "VIS-3120287",
+         "parent_id": "vis-43",
+         "product_type": "DpdMerBksMosaic",
+         "ra": 356.9241,
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": 3120287
+        },
+        "Y_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_Y/3120287.fits",
+         "filter_name": "NIR_Y",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_Y-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "ea7fff949098f781a858",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        }
+       },
+       "bands": {},
+       "dec": 66.272212,
+       "error": "ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0043.fits",
+       "field": "EDF-N",
+       "field_id": 219,
+       "offset_east_arcsec": 80.0,
+       "offset_north_arcsec": 80.0,
+       "output_path": null,
+       "parent_id": "vis-43",
+       "position_index": 4,
+       "position_name": "northeast",
+       "ra": 356.97933,
+       "redownload_required": true,
+       "sample_id": 219,
+       "source_dec": 66.25,
+       "source_ra": 356.9241,
+       "source_release": "Q1_R1",
+       "source_sample_id": 43,
+       "source_slot": 0,
+       "status": "failed"
+      }
+     ]
+    },
+    "euclid_sky/archive_fields/cutouts/field_0000.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0001.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0002.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0003.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0004.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0005.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0006.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0007.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0008.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0009.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "archive-fields",
+    "--vis-pixels",
+    "256",
+    "--source-release",
+    "DR1"
+   ],
+   "error": "ValueError: Source manifest is frozen to 'Q1_R1', not 'DR1'",
+   "printed": [],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {
+    "euclid_sky/archive_fields/archive_fields_manifest.json": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0000.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0001.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0002.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0003.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0004.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0005.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0006.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0007.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0008.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0009.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "archive-fields",
+    "--vis-pixels",
+    "256"
+   ],
+   "error": "ValueError: Existing archive-field manifest does not match the immutable source and 44-by-5 acquisition plan; pass --regenerate-catalog",
+   "printed": [],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {
+    "euclid_sky/archive_fields/archive_fields_manifest.json": {
+     "kind": "other",
+     "plan": {
+      "bands": [
+       "VIS",
+       "Y_E",
+       "J_E",
+       "H_E"
+      ],
+      "cutout_size_vis_pixels": 256,
+      "minimum_parent_download_size_vis_pixels": 1856,
+      "offset_pattern_arcsec": [
+       {
+        "east": 0.0,
+        "name": "center",
+        "north": 0.0,
+        "position_index": 0
+       },
+       {
+        "east": -80.0,
+        "name": "southwest",
+        "north": -80.0,
+        "position_index": 1
+       },
+       {
+        "east": 80.0,
+        "name": "southeast",
+        "north": -80.0,
+        "position_index": 2
+       },
+       {
+        "east": -80.0,
+        "name": "northwest",
+        "north": 80.0,
+        "position_index": 3
+       },
+       {
+        "east": 80.0,
+        "name": "northeast",
+        "north": 80.0,
+        "position_index": 4
+       }
+      ],
+      "parent_download_safety_margin_arcsec_per_edge": 3.2,
+      "parent_download_size_vis_pixels": 1920,
+      "positions_per_parent": 5,
+      "registration_method": "exact celestial-WCS integer translation and common crop; no interpolation",
+      "source_release": "Q1_R1",
+      "source_sample_count": 44,
+      "source_vis_size_vis_pixels": 1900,
+      "wcs_tolerance_pixels": 0.001
+     },
+     "source": {
+      "manifest_kind": "euclid_vis_noise_sampling",
+      "manifest_version": 1
+     },
+     "source_release": "Q1_R1",
+     "version": 1,
+     "samples digest": "fc9f19d31a57",
+     "samples": [
+      {
+       "anchor_id": "EDF-N-000",
+       "archive_parents": {
+        "H_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_H/3120201.fits",
+         "filter_name": "NIR_H",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_H-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "4b9bcc9503cd26610659",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        },
+        "J_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_J/3120201.fits",
+         "filter_name": "NIR_J",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_J-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "6f12221f1532a1362c1a",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        },
+        "VIS": {
+         "dec": 66.25,
+         "file_name": "3120201.fits",
+         "file_path": "/archive/VIS",
+         "filter_name": "VIS",
+         "instrument_name": "VIS",
+         "mosaic_product_oid": "VIS-3120201",
+         "parent_id": "vis-00",
+         "product_type": "DpdMerBksMosaic",
+         "ra": 250.15724,
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": 3120201
+        },
+        "Y_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120201.fits",
+         "file_path": "/archive/NIR_Y/3120201.fits",
+         "filter_name": "NIR_Y",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_Y-3120201",
+         "mosaic_ra": 250.15724,
+         "parent_id": "76cf5ab03d38827107e3",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120201"
+        }
+       },
+       "bands": {
+        "H_E": {
+         "archive_parent_id": "4b9bcc9503cd26610659",
+         "archive_parent_oid": "NIR_H-3120201",
+         "crop_origin_xy": [
+          832,
+          832
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 832,
+          "CROPY0": 832,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "NIR_H",
+          "MAGZERO": 24.5,
+          "SRCNX": 1920,
+          "SRCNY": 1920
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1920,
+          1920
+         ]
+        },
+        "J_E": {
+         "archive_parent_id": "6f12221f1532a1362c1a",
+         "archive_parent_oid": "NIR_J-3120201",
+         "crop_origin_xy": [
+          832,
+          832
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 832,
+          "CROPY0": 832,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "NIR_J",
+          "MAGZERO": 24.5,
+          "SRCNX": 1920,
+          "SRCNY": 1920
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1920,
+          1920
+         ]
+        },
+        "VIS": {
+         "archive_parent_id": "vis-00",
+         "archive_parent_oid": "VIS-3120201",
+         "crop_origin_xy": [
+          822,
+          822
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 822,
+          "CROPY0": 822,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "VIS",
+          "MAGZERO": 24.5,
+          "SRCNX": 1900,
+          "SRCNY": 1900
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1900,
+          1900
+         ]
+        },
+        "Y_E": {
+         "archive_parent_id": "76cf5ab03d38827107e3",
+         "archive_parent_oid": "NIR_Y-3120201",
+         "crop_origin_xy": [
+          832,
+          832
+         ],
+         "header": {
+          "BUNIT": "adu/s",
+          "CD1_1": -2.7777778e-05,
+          "CD1_2": 0.0,
+          "CD2_1": 0.0,
+          "CD2_2": 2.7777778e-05,
+          "CROPX0": 832,
+          "CROPY0": 832,
+          "CRPIX1": 129.0,
+          "CRPIX2": 129.0,
+          "CRVAL1": 250.15724,
+          "CRVAL2": 66.25,
+          "CTYPE1": "RA---TAN",
+          "CTYPE2": "DEC--TAN",
+          "CUNIT1": "deg",
+          "CUNIT2": "deg",
+          "FILTER": "NIR_Y",
+          "MAGZERO": 24.5,
+          "SRCNX": 1920,
+          "SRCNY": 1920
+         },
+         "shape": [
+          256,
+          256
+         ],
+         "source_shape": [
+          1920,
+          1920
+         ]
+        }
+       },
+       "dec": 66.25,
+       "error": null,
+       "field": "EDF-N",
+       "field_id": 0,
+       "offset_east_arcsec": 0.0,
+       "offset_north_arcsec": 0.0,
+       "output_path": "<data>/euclid_sky/archive_fields/cutouts/field_0000.fits",
+       "parent_id": "vis-00",
+       "position_index": 0,
+       "position_name": "center",
+       "ra": 250.15724,
+       "sample_id": 0,
+       "source_dec": 66.25,
+       "source_ra": 250.15724,
+       "source_release": "Q1_R1",
+       "source_sample_id": 0,
+       "source_slot": 0,
+       "status": "written"
+      },
+      {
+       "anchor_id": "EDF-N-043",
+       "archive_parents": {
+        "H_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_H/3120287.fits",
+         "filter_name": "NIR_H",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_H-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "fb1ece245f4c3f519da0",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        },
+        "J_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_J/3120287.fits",
+         "filter_name": "NIR_J",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_J-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "8c25355cc9dd86f19eeb",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        },
+        "VIS": {
+         "dec": 66.25,
+         "file_name": "3120287.fits",
+         "file_path": "/archive/VIS",
+         "filter_name": "VIS",
+         "instrument_name": "VIS",
+         "mosaic_product_oid": "VIS-3120287",
+         "parent_id": "vis-43",
+         "product_type": "DpdMerBksMosaic",
+         "ra": 356.9241,
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": 3120287
+        },
+        "Y_E": {
+         "coverage_clearance_deg": 0.26854177,
+         "coverage_method": "INTERSECTS TAP prefilter plus convex spherical FOV half-space containment",
+         "file_name": "3120287.fits",
+         "file_path": "/archive/NIR_Y/3120287.fits",
+         "filter_name": "NIR_Y",
+         "instrument_name": "NISP",
+         "mosaic_dec": 66.25,
+         "mosaic_product_oid": "NIR_Y-3120287",
+         "mosaic_ra": 356.9241,
+         "parent_id": "ea7fff949098f781a858",
+         "product_type": "DpdMerBksMosaic",
+         "release_name": "Q1_R1",
+         "technique": "IMAGE",
+         "tile_index": "3120287"
+        }
+       },
+       "bands": {},
+       "dec": 66.272212,
+       "error": "ValueError: Source VIS bundle is unavailable: <data>/euclid_sky/vis_noise_samples/cutouts/sky_0043.fits",
+       "field": "EDF-N",
+       "field_id": 219,
+       "offset_east_arcsec": 80.0,
+       "offset_north_arcsec": 80.0,
+       "output_path": null,
+       "parent_id": "vis-43",
+       "position_index": 4,
+       "position_name": "northeast",
+       "ra": 356.97933,
+       "redownload_required": true,
+       "sample_id": 219,
+       "source_dec": 66.25,
+       "source_ra": 356.9241,
+       "source_release": "Q1_R1",
+       "source_sample_id": 43,
+       "source_slot": 0,
+       "status": "failed"
+      }
+     ]
+    },
+    "euclid_sky/archive_fields/cutouts/field_0000.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0001.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0002.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0003.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0004.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0005.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0006.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0007.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0008.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0009.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "archive-fields",
+    "--vis-pixels",
+    "256"
+   ],
+   "error": "ValueError: Cannot reuse archive-field manifest: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+   "printed": [],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {
+    "euclid_sky/archive_fields/archive_fields_manifest.json": 1,
+    "euclid_sky/archive_fields/cutouts/field_0000.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0001.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0002.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0003.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0004.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0005.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0006.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0007.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0008.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0009.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": "unchanged"
+   }
+  },
+  {
+   "argv": [
+    "--sampling-mode",
+    "archive-fields",
+    "--vis-pixels",
+    "256"
+   ],
+   "error": "ValueError: Source VIS sample 0 is not complete",
+   "printed": [],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {
+    "euclid_sky/archive_fields/archive_fields_manifest.json": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0000.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0001.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0002.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0003.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0004.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0005.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0006.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0007.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0008.fits": "unchanged",
+    "euclid_sky/archive_fields/cutouts/field_0009.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0000.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0001.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0002.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/cutouts/sky_0003.fits": "unchanged",
+    "euclid_sky/vis_noise_samples/vis_noise_sampling_manifest.json": {
+     "version": 1,
+     "kind": "euclid_vis_noise_sampling",
+     "source_release": "Q1_R1",
+     "plan": {
+      "source_release": "Q1_R1",
+      "cutout_size_vis_pixels": 1900,
+      "seed": 42
+     },
+     "samples digest": "7a8b68a955ae",
+     "samples": [
+      {
+       "sample_id": 0,
+       "anchor_id": "EDF-N-000",
+       "slot": 0,
+       "field": "EDF-N",
+       "parent_id": "vis-00",
+       "parent": {
+        "mosaic_product_oid": "VIS-3120201",
+        "release_name": "Q1_R1",
+        "product_type": "DpdMerBksMosaic",
+        "file_path": "/archive/VIS",
+        "file_name": "3120201.fits",
+        "tile_index": 3120201,
+        "instrument_name": "VIS",
+        "filter_name": "VIS",
+        "technique": "IMAGE",
+        "ra": 250.15724,
+        "dec": 66.25,
+        "parent_id": "vis-00"
+       },
+       "ra": 250.15724,
+       "dec": 66.25,
+       "status": "failed",
+       "output_path": "/remote/cutouts/sky_0000.fits"
+      },
+      {
+       "sample_id": 43,
+       "anchor_id": "EDF-N-043",
+       "slot": 0,
+       "field": "EDF-N",
+       "parent_id": "vis-43",
+       "parent": {
+        "mosaic_product_oid": "VIS-3120287",
+        "release_name": "Q1_R1",
+        "product_type": "DpdMerBksMosaic",
+        "file_path": "/archive/VIS",
+        "file_name": "3120287.fits",
+        "tile_index": 3120287,
+        "instrument_name": "VIS",
+        "filter_name": "VIS",
+        "technique": "IMAGE",
+        "ra": 356.9241,
+        "dec": 66.25,
+        "parent_id": "vis-43"
+       },
+       "ra": 356.9241,
+       "dec": 66.25,
+       "status": "written",
+       "output_path": "/remote/cutouts/sky_0043.fits"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "refusals": [
+  {
+   "argv": [
+    "--force-redownload"
+   ],
+   "error": "ValueError: --force-redownload requires --sampling-mode archive-fields",
+   "printed": [],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {}
+  },
+  {
+   "argv": [
+    "--n-positions",
+    "2",
+    "--dec-centre",
+    "90",
+    "--dry-run"
+   ],
+   "error": "ValueError: dec_centre_deg=90.0 too close to a pole for the flat-sky approximation",
+   "printed": [
+    "================================================================",
+    "  Euclid sky cutout download (single-disk mode)",
+    "================================================================",
+    "  output dir       = <data>/euclid_sky",
+    "  sky disk         = (RA=270.000°, Dec=90.000°, r=2.00°)",
+    "  n_positions      = 2",
+    "  cutout size      = 512 VIS px (= 51.2\")",
+    "  bands (bundled)  = ['VIS', 'Y_E', 'J_E', 'H_E']",
+    "  workers          = 8",
+    ""
+   ],
+   "events": [
+    {
+     "stage": null,
+     "steps": [],
+     "messages": []
+    }
+   ],
+   "requests": [],
+   "queries": [],
+   "files": {}
+  }
+ ]
+}
