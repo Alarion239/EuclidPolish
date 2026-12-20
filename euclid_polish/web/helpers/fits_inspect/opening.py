@@ -8,6 +8,8 @@ from typing import Any
 
 from astropy.io import fits
 
+from euclid_polish.io.fits_values import number
+
 #: A ``.gz`` file larger than this lists only its primary HDU (finding the
 #: next header means decompressing everything before it).
 GZIP_SCAN_BYTES = 256 * 2**20
@@ -88,8 +90,8 @@ class PrimaryHeader:
 
     @property
     def shape(self) -> tuple[int, ...]:
-        n = int(self.header.get("NAXIS", 0) or 0)
-        return tuple(int(self.header.get(f"NAXIS{k}", 0) or 0) for k in range(n, 0, -1))
+        axes = int(number(self.header, "NAXIS", 0))
+        return tuple(int(number(self.header, f"NAXIS{axis}", 0)) for axis in range(axes, 0, -1))
 
 
 def is_image(hdu: Any) -> bool:

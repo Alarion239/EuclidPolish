@@ -10,6 +10,8 @@ from typing import Any
 import numpy as np
 from astropy.io import fits
 
+from euclid_polish.io import fits_values
+from euclid_polish.io.fits_values import number
 from euclid_polish.web.helpers.fits_inspect.opening import (
     InspectError,
     gzip_primary_header,
@@ -36,6 +38,7 @@ _BITPIX_DTYPE = {8: "uint8", 16: ">i2", 32: ">i4", 64: ">i8", -32: ">f4", -64: "
 
 
 def image_shape(hdu: Any) -> tuple[int, ...]:
+    """The numpy shape of an image HDU, empty when its header gives none."""
     try:
         return tuple(int(n) for n in (hdu.shape or ()))
     except (TypeError, ValueError, KeyError):
@@ -43,10 +46,12 @@ def image_shape(hdu: Any) -> tuple[int, ...]:
 
 
 def image_dtype(header: fits.Header) -> str | None:
-    return _BITPIX_DTYPE.get(int(header.get("BITPIX", 0) or 0))
+    """The numpy type of the stored pixels, ``None`` without ``BITPIX``."""
+    return _BITPIX_DTYPE.get(int(number(header, "BITPIX", 0)))
 
 
 def plane_axes(shape: tuple[int, ...]) -> tuple[int, ...]:
+    """The leading axes, which count the planes."""
     return shape[:-2] if len(shape) >= 2 else ()
 
 
@@ -95,15 +100,14 @@ class Plane:
 
 def physical(raw: np.ndarray, header: fits.Header) -> np.ndarray:
     """``raw · BSCALE + BZERO`` as float32 with ``BLANK`` → NaN."""
-    arr = np.asarray(raw)
-    out = arr.astype(np.float32)
-    bscale = float(header.get("BSCALE", 1.0) or 1.0)
-    bzero = float(header.get("BZERO", 0.0) or 0.0)
-    if bscale != 1.0 or bzero != 0.0:
-        out = (arr.astype(np.float64) * bscale + bzero).astype(np.float32)
-    blank = header.get("BLANK")
-    if blank is not None and arr.dtype.kind in "iu":
-        out[arr == blank] = np.nan
+    scale = number(header, "BSCALE", 1.0) or 1.0
+    zero = number(header, "BZERO", 0.0)
+    if scale == 1.0 and zero == 0.0:
+        out = raw.astype(np.float32)
+    else:
+        out = (raw.astype(np.float64) * scale + zero).astype(np.float32)
+    if "BLANK" in header and raw.dtype.kind in "iu":
+        out[raw == header["BLANK"]] = np.nan
     return out
 
 
@@ -120,65 +124,90 @@ def read_plane(path: str, hdu_index: int, plane: int = 0, *, bin: int | None = N
                max_side: int | None = None, sample: bool = False) -> Plane:
     """Plane ``plane`` of image HDU ``hdu_index``, binned for display.
 
-    ``max_side`` (default :data:`MAX_VIEW_SIDE`) sets the auto bin;
-    ``sample=True`` always uses a strided sample when binning (unbiased pixel
-    statistics). 404 no such HDU/plane, 413 compressed plane too large, 415
-    not an image (or 1-D).
+    Served pixel ``j`` (0-based) is centered on source pixel ``bin·j + offset``.
+
+    Parameters
+    ----------
+    path : str
+    hdu_index, plane : int
+    bin : int, optional
+        Source pixels along one side of a served pixel; by default the smallest that fits ``max_side``.
+    max_side : int, optional
+        Longest side of the served plane, :data:`MAX_VIEW_SIDE` by default.
+    sample : bool
+        Take every ``bin``-th pixel, never a mean: the statistics of the pixels then stay unbiased.
+
+    Raises
+    ------
+    InspectError
+        404 without such an HDU or plane, 413 for a compressed plane that is too large, 415 for an HDU
+        that is not an image or has one dimension, 422 for unreadable data.
     """
-    max_side = MAX_VIEW_SIDE if max_side is None else max_side
     if large_gzip(path):
         _check_large_gzip_plane(path, hdu_index)
     with open_fits(path) as hdul:
-        primary = hdul[0].header if hdu_index else None
+        primary = hdu_at(hdul, 0).header if hdu_index else None
         hdu = hdu_at(hdul, hdu_index)
-        if not is_image(hdu):
-            raise InspectError(415, f"HDU {hdu_index} is not an image")
-        shape = image_shape(hdu)
-        if len(shape) < 2:
-            raise InspectError(415, f"HDU {hdu_index} has no 2-D image data (shape {list(shape)})")
-        n_planes = plane_count(shape)
-        if plane < 0 or plane >= n_planes:
-            raise InspectError(404, f"plane {plane} is outside 0…{n_planes - 1}")
-        ny, nx = shape[-2], shape[-1]
-        header = hdu.header
-        dtype = image_dtype(header) or ">f4"
-        plane_bytes = ny * nx * np.dtype(dtype).itemsize
-        tile_compressed = isinstance(hdu, fits.CompImageHDU)
-        if (tile_compressed or is_gzip(path)) and plane_bytes > MAX_DECOMPRESS_BYTES:
-            raise InspectError(413, (
-                f"this plane is {plane_bytes / 2**20:.0f} MB compressed data — too large to "
-                "decompress for display; download the file instead"))
+        shape = _shape_with_planes(hdu, hdu_index)
+        if not 0 <= plane < plane_count(shape):
+            raise InspectError(404, f"plane {plane} is outside 0…{plane_count(shape) - 1}")
+        rows, columns = shape[-2:]
+        tiled = isinstance(hdu, fits.CompImageHDU)
+        if tiled or is_gzip(path):
+            _check_decompressed_size(hdu.header, rows, columns)
         index = plane_index(shape, plane)
-        factor = choose_bin(ny, nx, bin, max_side)
+        factor = choose_bin(rows, columns, bin, MAX_VIEW_SIDE if max_side is None else max_side)
         try:
-            source = hdu.section if tile_compressed else hdu.data
+            source = hdu.section if tiled else hdu.data
             if source is None:
                 raise InspectError(404, f"HDU {hdu_index} has no data")
-            if factor == 1:
-                raw = np.asarray(source[index + (slice(None), slice(None))])
-                data, offset, method = physical(raw, header), 0.0, "none"
-            elif ny * nx <= BLOCK_MEAN_MAX_PIXELS and not sample:
-                hc, wc = (ny // factor) * factor, (nx // factor) * factor
-                raw = np.asarray(source[index + (slice(0, hc), slice(0, wc))])
-                phys = physical(raw, header).reshape(hc // factor, factor, wc // factor, factor)
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore", category=RuntimeWarning)
-                    data = np.nanmean(phys, axis=(1, 3)).astype(np.float32)
-                offset, method = (factor - 1) / 2.0, "mean"
-            else:
-                start = factor // 2
-                raw = np.asarray(source[index + (slice(start, None, factor), slice(start, None, factor))])
-                data, offset, method = physical(raw, header), float(start), "stride"
-        except InspectError:
-            raise
+            data, offset, method = _binned(source, index, (rows, columns), hdu.header, factor, sample=sample)
         except (OSError, ValueError, TypeError, MemoryError) as exc:
             raise InspectError(422, f"cannot read HDU {hdu_index}: {exc}") from exc
         return Plane(
             data=np.ascontiguousarray(data, dtype=np.float32), bin=factor, offset=offset,
-            method=method, full_shape=(ny, nx), shape=shape, index=index,
-            header=header.copy(), primary=primary.copy() if primary is not None else None,
+            method=method, full_shape=(rows, columns), shape=shape, index=index,
+            header=hdu.header.copy(), primary=primary.copy() if primary is not None else None,
             name=str(hdu.name or f"HDU{hdu_index}"),
         )
+
+
+def _shape_with_planes(hdu: Any, hdu_index: int) -> tuple[int, ...]:
+    if not is_image(hdu):
+        raise InspectError(415, f"HDU {hdu_index} is not an image")
+    shape = image_shape(hdu)
+    if len(shape) < 2:
+        raise InspectError(415, f"HDU {hdu_index} has no 2-D image data (shape {list(shape)})")
+    return shape
+
+
+def _binned(
+    source: Any, index: tuple[int, ...], shape: tuple[int, int], header: fits.Header, factor: int,
+    *, sample: bool,
+) -> tuple[np.ndarray, float, str]:
+    """The plane at ``index``, the source pixel of its first pixel, and how it was binned."""
+    rows, columns = shape
+    if factor == 1:
+        return physical(np.asarray(source[index + (slice(None), slice(None))]), header), 0.0, "none"
+    if sample or rows * columns > BLOCK_MEAN_MAX_PIXELS:
+        start = factor // 2
+        step = slice(start, None, factor)
+        return physical(np.asarray(source[index + (step, step)]), header), float(start), "stride"
+    high, wide = rows // factor, columns // factor
+    raw = np.asarray(source[index + (slice(0, high * factor), slice(0, wide * factor))])
+    blocks = physical(raw, header).reshape(high, factor, wide, factor)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        mean = np.nanmean(blocks, axis=(1, 3)).astype(np.float32)
+    return mean, (factor - 1) / 2.0, "mean"
+
+
+def _check_decompressed_size(header: fits.Header, rows: int, columns: int) -> None:
+    plane_bytes = rows * columns * np.dtype(image_dtype(header) or ">f4").itemsize
+    if plane_bytes > MAX_DECOMPRESS_BYTES:
+        raise InspectError(413, (
+            f"this plane is {plane_bytes / 2**20:.0f} MB compressed data — too large to "
+            "decompress for display; download the file instead"))
 
 
 def _check_large_gzip_plane(path: str, hdu_index: int) -> None:
@@ -188,11 +217,6 @@ def _check_large_gzip_plane(path: str, hdu_index: int) -> None:
         raise InspectError(413, "extensions of a gzip file this large are not scanned; "
                                 "download the file instead")
     header = gzip_primary_header(path)
-    naxis = int(header.get("NAXIS", 0) or 0)
-    if naxis >= 2:
-        item = np.dtype(image_dtype(header) or ">f4").itemsize
-        plane_bytes = int(header.get("NAXIS1", 0)) * int(header.get("NAXIS2", 0)) * item
-        if plane_bytes > MAX_DECOMPRESS_BYTES:
-            raise InspectError(413, (
-                f"this plane is {plane_bytes / 2**20:.0f} MB compressed data — too large to "
-                "decompress for display; download the file instead"))
+    size = fits_values.image_shape(header)
+    if size is not None:
+        _check_decompressed_size(header, *size)

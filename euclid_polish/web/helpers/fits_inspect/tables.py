@@ -8,9 +8,10 @@ from typing import Any
 import numpy as np
 from astropy.io import fits
 
+from euclid_polish.io.tolerant import finite
 from euclid_polish.web.helpers.fits_inspect.headers import table_columns
 from euclid_polish.web.helpers.fits_inspect.opening import InspectError, hdu_at, is_table, open_fits
-from euclid_polish.web.helpers.fits_inspect.statistics import array_stats, finite_or_none
+from euclid_polish.web.helpers.fits_inspect.statistics import array_stats
 
 TABLE_PAGE_MAX = 2000
 TABLE_STATS_MAX_ROWS = 2_000_000
@@ -19,9 +20,7 @@ TABLE_UNIQUE_MAX_ROWS = 200_000
 
 def _column_kind(column: np.ndarray) -> str:
     arr = np.asarray(column)
-    if arr.dtype.kind == "O":
-        return "array"
-    if arr.ndim > 1:
+    if arr.dtype.kind == "O" or arr.ndim > 1:
         return "array"
     if arr.dtype.kind == "b":
         return "bool"
@@ -52,7 +51,7 @@ def _cells(column: np.ndarray, kind: str) -> list[Any]:
     for value in column:
         arr = np.asarray(value)
         if arr.dtype.kind in "iufb" and arr.size <= 16:
-            out.append([finite_or_none(v) if arr.dtype.kind == "f" else v for v in arr.ravel().tolist()])
+            out.append([finite(v) if arr.dtype.kind == "f" else v for v in arr.ravel().tolist()])
         elif arr.dtype.kind in "iuf" and arr.size:
             head = ", ".join(f"{float(v):.4g}" for v in arr.ravel()[:3])
             out.append(f"[{head}, … ×{arr.size}]")
@@ -68,16 +67,24 @@ def _table_hdu(hdul: fits.HDUList, hdu_index: int) -> Any:
     return hdu
 
 
+def _rows_of(hdu: Any, hdu_index: int) -> Any:
+    """The records of a table, ``None`` when it has none."""
+    try:
+        return hdu.data
+    except (OSError, ValueError, TypeError) as exc:
+        raise InspectError(422, f"cannot read table HDU {hdu_index}: {exc}") from exc
+
+
 def _sort_order(column: np.ndarray, desc: bool) -> np.ndarray:
     """Stable order; NaN / empty always last (either direction)."""
     arr = np.asarray(column)
     if arr.dtype.kind == "f":
-        nan = ~np.isfinite(arr)
-        idx = np.flatnonzero(~nan)
-        order = idx[np.argsort(arr[idx], kind="stable")]
+        known = np.isfinite(arr)
+        rows = np.flatnonzero(known)
+        order = rows[np.argsort(arr[rows], kind="stable")]
         if desc:
             order = order[::-1]
-        return np.concatenate([order, np.flatnonzero(nan)])
+        return np.concatenate([order, np.flatnonzero(~known)])
     if arr.dtype.kind in "SU":
         arr = np.char.lower(np.char.strip(arr.astype("U")))
     order = np.argsort(arr, kind="stable")
@@ -92,36 +99,33 @@ def table_page(path: str, hdu_index: int, *, offset: int = 0, limit: int = 200,
     with open_fits(path) as hdul:
         hdu = _table_hdu(hdul, hdu_index)
         columns = table_columns(hdu)
-        try:
-            data = hdu.data
-        except (OSError, ValueError, TypeError) as exc:
-            raise InspectError(422, f"cannot read table HDU {hdu_index}: {exc}") from exc
+        data = _rows_of(hdu, hdu_index)
         total = 0 if data is None else len(data)
-        names = [c["name"] for c in columns]
-        kinds: dict[str, str] = {}
-        if data is not None:
-            for name in names:
-                kinds[name] = _column_kind(data[name])
         for column in columns:
-            column["kind"] = kinds.get(column["name"], "text")
+            column["kind"] = "text" if data is None else _column_kind(data[column["name"]])
         if sort:
-            if sort not in names:
-                raise InspectError(400, f"unknown column {sort!r}")
-            if kinds.get(sort) == "array":
-                raise InspectError(400, f"cannot sort by the array column {sort!r}")
+            _check_sortable(sort, columns)
         if data is None or offset >= total:
-            rows_index = np.zeros(0, dtype=np.int64)
+            chosen = np.zeros(0, dtype=np.int64)
         elif sort:
-            rows_index = _sort_order(data[sort], desc)[offset:offset + limit]
+            chosen = _sort_order(data[sort], desc)[offset:offset + limit]
         else:
-            rows_index = np.arange(offset, min(offset + limit, total), dtype=np.int64)
-        by_column = [_cells(data[name][rows_index], kinds[name]) for name in names] if len(rows_index) else []
-    rows = [list(r) for r in zip(*by_column, strict=True)] if by_column else []
+            chosen = np.arange(offset, min(offset + limit, total), dtype=np.int64)
+        cells = [] if data is None or not chosen.size else [
+            _cells(data[column["name"]][chosen], column["kind"]) for column in columns]
     return {
         "hdu": hdu_index, "total": total, "offset": offset, "limit": limit,
         "sort": sort or None, "desc": bool(desc), "columns": columns,
-        "rows": rows, "row_index": [int(i) for i in rows_index],
+        "rows": [list(row) for row in zip(*cells, strict=True)], "row_index": [int(i) for i in chosen],
     }
+
+
+def _check_sortable(name: str, columns: list[dict[str, Any]]) -> None:
+    kinds = {column["name"]: column["kind"] for column in columns}
+    if name not in kinds:
+        raise InspectError(400, f"unknown column {name!r}")
+    if kinds[name] == "array":
+        raise InspectError(400, f"cannot sort by the array column {name!r}")
 
 
 def _column_stats(column: np.ndarray, kind: str, total: int) -> dict[str, Any]:
@@ -155,12 +159,9 @@ def table_stats(path: str, hdu_index: int) -> dict[str, Any]:
     with open_fits(path) as hdul:
         hdu = _table_hdu(hdul, hdu_index)
         columns = table_columns(hdu)
-        try:
-            data = hdu.data
-        except (OSError, ValueError, TypeError) as exc:
-            raise InspectError(422, f"cannot read table HDU {hdu_index}: {exc}") from exc
+        data = _rows_of(hdu, hdu_index)
         total = 0 if data is None else len(data)
-        step = max(1, math.ceil(total / TABLE_STATS_MAX_ROWS)) if total else 1
+        step = max(1, math.ceil(total / TABLE_STATS_MAX_ROWS))
         out = []
         for column in columns:
             name = column["name"]
