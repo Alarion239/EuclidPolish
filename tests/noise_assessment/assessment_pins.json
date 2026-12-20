@@ -1,0 +1,2932 @@
+{
+ "associations": {
+  "meaning": "Associations with MAD/total-RMS ratio across central pointings; no independence/significance claim",
+  "spearman_rho": {
+   "H": {
+    "flagged_fraction": null,
+    "legacy_mask_fraction": -1.0,
+    "official_rms_median": 0.5,
+    "science_p99_native": 0.5
+   },
+   "J": {
+    "flagged_fraction": null,
+    "legacy_mask_fraction": 0.5,
+    "official_rms_median": 1.0,
+    "science_p99_native": 1.0
+   },
+   "VIS": {
+    "flagged_fraction": null,
+    "legacy_mask_fraction": -0.5,
+    "official_rms_median": 0.5,
+    "science_p99_native": 0.5
+   },
+   "Y": {
+    "flagged_fraction": null,
+    "legacy_mask_fraction": 0.5,
+    "official_rms_median": -1.0,
+    "science_p99_native": -1.0
+   }
+  }
+ },
+ "complete": false,
+ "figures": [
+  "pointing_0000_H_pair0.json",
+  "pointing_0000_H_pair0.png",
+  "pointing_0000_H_pair1.json",
+  "pointing_0000_H_pair1.png",
+  "pointing_0000_J_pair0.json",
+  "pointing_0000_J_pair0.png",
+  "pointing_0000_J_pair1.json",
+  "pointing_0000_J_pair1.png",
+  "pointing_0000_VIS_pair0.json",
+  "pointing_0000_VIS_pair0.png",
+  "pointing_0000_VIS_pair1.json",
+  "pointing_0000_VIS_pair1.png",
+  "pointing_0000_Y_pair0.json",
+  "pointing_0000_Y_pair0.png",
+  "pointing_0000_Y_pair1.json",
+  "pointing_0000_Y_pair1.png",
+  "pointing_0000_mer.json",
+  "pointing_0000_mer.png",
+  "pointing_0001_mer.json",
+  "pointing_0001_mer.png",
+  "pointing_0002_mer.json",
+  "pointing_0002_mer.png",
+  "pointing_0003_mer.json",
+  "pointing_0003_mer.png"
+ ],
+ "four_band_summary": {
+  "H": {
+   "EDF-F": {
+    "legacy_mad": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 13.535685778484172,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 1.0057223347281181,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "official_rms_median": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 13.45867075940333,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    }
+   },
+   "EDF-N": {
+    "legacy_mad": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 12.432268254792652,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 0.9992980119905217,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "official_rms_median": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 12.441001688804091,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    }
+   },
+   "EDF-S": {
+    "legacy_mad": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 12.847000025192424,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 0.992058926818019,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "official_rms_median": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 12.949835617525821,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    }
+   },
+   "all": {
+    "legacy_mad": {
+     "ci95": [
+      12.432268254792652,
+      13.535685778484172
+     ],
+     "independent_components": 3,
+     "mean": 12.93831801948975,
+     "pointings": 3,
+     "precision_status": "cluster bootstrap; small component counts limit precision"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": [
+      0.992058926818019,
+      1.0057223347281181
+     ],
+     "independent_components": 3,
+     "mean": 0.9990264245122197,
+     "pointings": 3,
+     "precision_status": "cluster bootstrap; small component counts limit precision"
+    },
+    "official_rms_median": {
+     "ci95": [
+      12.441001688804091,
+      13.458670759403327
+     ],
+     "independent_components": 3,
+     "mean": 12.949836021911082,
+     "pointings": 3,
+     "precision_status": "cluster bootstrap; small component counts limit precision"
+    }
+   },
+   "measured_pointings": 3
+  },
+  "J": {
+   "EDF-F": {
+    "legacy_mad": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 14.818992247972025,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 1.0515174924859978,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "official_rms_median": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 14.092958370989114,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    }
+   },
+   "EDF-N": {
+    "legacy_mad": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 13.290332022907368,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 1.0201886363428228,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "official_rms_median": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 13.027328034696225,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    }
+   },
+   "EDF-S": {
+    "legacy_mad": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 13.92059495539461,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 1.026581755016068,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "official_rms_median": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 13.560142567677644,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    }
+   },
+   "all": {
+    "legacy_mad": {
+     "ci95": [
+      13.29033202290737,
+      14.818992247972025
+     ],
+     "independent_components": 3,
+     "mean": 14.009973075424668,
+     "pointings": 3,
+     "precision_status": "cluster bootstrap; small component counts limit precision"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": [
+      1.0201886363428228,
+      1.0515174924859978
+     ],
+     "independent_components": 3,
+     "mean": 1.0327626279482962,
+     "pointings": 3,
+     "precision_status": "cluster bootstrap; small component counts limit precision"
+    },
+    "official_rms_median": {
+     "ci95": [
+      13.027328034696225,
+      14.092958370989114
+     ],
+     "independent_components": 3,
+     "mean": 13.560142991120996,
+     "pointings": 3,
+     "precision_status": "cluster bootstrap; small component counts limit precision"
+    }
+   },
+   "measured_pointings": 3
+  },
+  "VIS": {
+   "EDF-F": {
+    "legacy_mad": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 21007.64667003525,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 1.0502691449853347,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "official_rms_median": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 20002.155419245973,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    }
+   },
+   "EDF-N": {
+    "legacy_mad": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 18870.946087729786,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 1.0206191116183922,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "official_rms_median": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 18489.704800653977,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    }
+   },
+   "EDF-S": {
+    "legacy_mad": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 19347.48483699327,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 1.0052767329357766,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "official_rms_median": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 19245.92920845937,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    }
+   },
+   "all": {
+    "legacy_mad": {
+     "ci95": [
+      18870.946087729786,
+      21007.64667003525
+     ],
+     "independent_components": 3,
+     "mean": 19742.025864919433,
+     "pointings": 3,
+     "precision_status": "cluster bootstrap; small component counts limit precision"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": [
+      1.0052767329357766,
+      1.0502691449853347
+     ],
+     "independent_components": 3,
+     "mean": 1.0253883298465014,
+     "pointings": 3,
+     "precision_status": "cluster bootstrap; small component counts limit precision"
+    },
+    "official_rms_median": {
+     "ci95": [
+      18489.704800653977,
+      20002.155419245973
+     ],
+     "independent_components": 3,
+     "mean": 19245.929809453108,
+     "pointings": 3,
+     "precision_status": "cluster bootstrap; small component counts limit precision"
+    }
+   },
+   "measured_pointings": 3
+  },
+  "Y": {
+   "EDF-F": {
+    "legacy_mad": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 11.617932418494664,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 1.0095473120067553,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "official_rms_median": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 11.508061366040192,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    }
+   },
+   "EDF-N": {
+    "legacy_mad": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 10.973318273391927,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 1.031531813852902,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "official_rms_median": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 10.637886419038491,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    }
+   },
+   "EDF-S": {
+    "legacy_mad": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 11.311101012759677,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 1.0215053022205156,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    },
+    "official_rms_median": {
+     "ci95": null,
+     "independent_components": 1,
+     "mean": 11.072973373874778,
+     "pointings": 1,
+     "precision_status": "insufficient independent exposure ancestry or components"
+    }
+   },
+   "all": {
+    "legacy_mad": {
+     "ci95": [
+      10.973318273391927,
+      11.617932418494666
+     ],
+     "independent_components": 3,
+     "mean": 11.300783901548755,
+     "pointings": 3,
+     "precision_status": "cluster bootstrap; small component counts limit precision"
+    },
+    "mad_to_total_rms_ratio": {
+     "ci95": [
+      1.0095473120067553,
+      1.031531813852902
+     ],
+     "independent_components": 3,
+     "mean": 1.020861476026724,
+     "pointings": 3,
+     "precision_status": "cluster bootstrap; small component counts limit precision"
+    },
+    "official_rms_median": {
+     "ci95": [
+      10.637886419038491,
+      11.50806136604019
+     ],
+     "independent_components": 3,
+     "mean": 11.072973719651154,
+     "pointings": 3,
+     "precision_status": "cluster bootstrap; small component counts limit precision"
+    }
+   },
+   "measured_pointings": 3
+  }
+ },
+ "mer": [
+  {
+   "band": "VIS",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 18870.946087729786,
+   "legacy_mask_fraction": 0.154296875,
+   "mad_to_total_rms_ratio": 1.0206191116183922,
+   "official_rms_median": 18489.704800653977,
+   "official_rms_rms": 18542.402766985328,
+   "patch_id": "pointing_0000",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "Y",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 10.973318273391927,
+   "legacy_mask_fraction": 0.158447265625,
+   "mad_to_total_rms_ratio": 1.031531813852902,
+   "official_rms_median": 10.637886419038491,
+   "official_rms_rms": 10.668205723018259,
+   "patch_id": "pointing_0000",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "J",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 13.290332022907368,
+   "legacy_mask_fraction": 0.15771484375,
+   "mad_to_total_rms_ratio": 1.0201886363428228,
+   "official_rms_median": 13.027328034696225,
+   "official_rms_rms": 13.064457545500293,
+   "patch_id": "pointing_0000",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "H",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 12.432268254792652,
+   "legacy_mask_fraction": 0.16015625,
+   "mad_to_total_rms_ratio": 0.9992980119905217,
+   "official_rms_median": 12.441001688804091,
+   "official_rms_rms": 12.476460096344578,
+   "patch_id": "pointing_0000",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "VIS",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 19347.48483699327,
+   "legacy_mask_fraction": 0.177490234375,
+   "mad_to_total_rms_ratio": 1.0052767329357766,
+   "official_rms_median": 19245.92920845937,
+   "official_rms_rms": 19296.562624370632,
+   "patch_id": "pointing_0001",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "Y",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 11.311101012759677,
+   "legacy_mask_fraction": 0.17333984375,
+   "mad_to_total_rms_ratio": 1.0215053022205156,
+   "official_rms_median": 11.072973373874778,
+   "official_rms_rms": 11.102104857220738,
+   "patch_id": "pointing_0001",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "J",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 13.92059495539461,
+   "legacy_mask_fraction": 0.171142578125,
+   "mad_to_total_rms_ratio": 1.026581755016068,
+   "official_rms_median": 13.560142567677644,
+   "official_rms_rms": 13.595817454091726,
+   "patch_id": "pointing_0001",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "H",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 12.847000025192424,
+   "legacy_mask_fraction": 0.17529296875,
+   "mad_to_total_rms_ratio": 0.992058926818019,
+   "official_rms_median": 12.949835617525821,
+   "official_rms_rms": 12.983904869558424,
+   "patch_id": "pointing_0001",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "VIS",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 21007.64667003525,
+   "legacy_mask_fraction": 0.158447265625,
+   "mad_to_total_rms_ratio": 1.0502691449853347,
+   "official_rms_median": 20002.155419245973,
+   "official_rms_rms": 20050.878300436256,
+   "patch_id": "pointing_0002",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "Y",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 11.617932418494664,
+   "legacy_mask_fraction": 0.15283203125,
+   "mad_to_total_rms_ratio": 1.0095473120067553,
+   "official_rms_median": 11.508061366040192,
+   "official_rms_rms": 11.53609364030842,
+   "patch_id": "pointing_0002",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "J",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 14.818992247972025,
+   "legacy_mask_fraction": 0.158935546875,
+   "mad_to_total_rms_ratio": 1.0515174924859978,
+   "official_rms_median": 14.092958370989114,
+   "official_rms_rms": 14.12728714816023,
+   "patch_id": "pointing_0002",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "H",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 13.535685778484172,
+   "legacy_mask_fraction": 0.154296875,
+   "mad_to_total_rms_ratio": 1.0057223347281181,
+   "official_rms_median": 13.45867075940333,
+   "official_rms_rms": 13.491454487088927,
+   "patch_id": "pointing_0002",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "VIS",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 21649.7986539154,
+   "legacy_mask_fraction": 0.165771484375,
+   "mad_to_total_rms_ratio": 1.0429426012189247,
+   "official_rms_median": 20758.379827051365,
+   "official_rms_rms": 20805.332494809976,
+   "patch_id": "pointing_0003",
+   "saved_example": {
+    "passed": false,
+    "pixels_match_saved": true,
+    "recomputed_mad": 21649.7986539154,
+    "relative_error": 8658.91946156616,
+    "saved_mad": 2.5
+   },
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "Y",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 12.056070731508592,
+   "legacy_mask_fraction": 0.164306640625,
+   "mad_to_total_rms_ratio": 1.0094549952490104,
+   "official_rms_median": 11.943148320876478,
+   "official_rms_rms": 11.970162118666765,
+   "patch_id": "pointing_0003",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "J",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 14.750153197554853,
+   "legacy_mask_fraction": 0.164794921875,
+   "mad_to_total_rms_ratio": 1.0085041860283877,
+   "official_rms_median": 14.625772903970535,
+   "official_rms_rms": 14.65885443834819,
+   "patch_id": "pointing_0003",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  },
+  {
+   "band": "H",
+   "flag_value_counts": {
+    "0": 4086,
+    "4": 10
+   },
+   "legacy_mad": 13.52974184687711,
+   "legacy_mask_fraction": 0.1669921875,
+   "mad_to_total_rms_ratio": 0.9686584790180792,
+   "official_rms_median": 13.967504688125059,
+   "official_rms_rms": 13.999097308189933,
+   "patch_id": "pointing_0003",
+   "saved_example": null,
+   "status": "measured",
+   "valid_fraction": 1.0
+  }
+ ],
+ "pairs": [
+  {
+   "band": "VIS",
+   "pair_index": 0,
+   "patch_id": "pointing_0000",
+   "reason": null,
+   "statistics": {
+    "amplitude_target": "insufficient precision",
+    "apertures": [
+     {
+      "count": 79,
+      "mean_predicted_sum_variance": 1.9432928063204555,
+      "measured_sum_variance": 3.0106821591498125,
+      "square_side_pixels": 1
+     },
+     {
+      "count": 77,
+      "mean_predicted_sum_variance": 102.4512861970097,
+      "measured_sum_variance": 152.89960885139556,
+      "square_side_pixels": 3
+     },
+     {
+      "count": 60,
+      "mean_predicted_sum_variance": 456.2002707606008,
+      "measured_sum_variance": 675.087515937715,
+      "square_side_pixels": 5
+     },
+     {
+      "count": 45,
+      "mean_predicted_sum_variance": 1960.2390739633977,
+      "measured_sum_variance": 3826.5996106814405,
+      "square_side_pixels": 9
+     },
+     {
+      "count": 7,
+      "mean_predicted_sum_variance": 8111.393420521175,
+      "measured_sum_variance": 7431.841528446558,
+      "square_side_pixels": 17
+     }
+    ],
+    "block_count": 8,
+    "block_size_pixels": 16,
+    "brightness_strata": [
+     {
+      "brightness_range": [
+       -2.4620170974566826,
+       0.2546664963046865
+      ],
+      "count": 2459,
+      "mean_z": 0.001371190775608166,
+      "std_z": 1.0263199324226335
+     },
+     {
+      "brightness_range": [
+       0.2546664963046865,
+       4.18022168026487
+      ],
+      "count": 1967,
+      "mean_z": 0.26242242190746584,
+      "std_z": 0.9668362132908749
+     },
+     {
+      "brightness_range": [
+       4.18022168026487,
+       56.733237890886556
+      ],
+      "count": 442,
+      "mean_z": 1.078615310268377,
+      "std_z": 2.1509683343475343
+     },
+     {
+      "brightness_range": [
+       56.733237890886556,
+       103.915797957176
+      ],
+      "count": 50,
+      "mean_z": 3.9424688248476394,
+      "std_z": 2.7366488646122233
+     }
+    ],
+    "ci_caveat": "Spatial block bootstrap; conditional on blocks exceeding measured correlation length",
+    "difference_std": 1.775019366837215,
+    "mad_z": 1.0592856002730375,
+    "mean_z": 0.24266532541484556,
+    "n_valid": 4918,
+    "predicted_difference_rms": 1.3931870434182094,
+    "quantiles_z": [
+     -3.5815501566652674,
+     -2.614348881912753,
+     -0.8350205639927154,
+     0.21291950664612042,
+     1.2594969691993754,
+     4.616379385843096,
+     6.911133911308663
+    ],
+    "residual_structure": {
+     "brightness_correlation_with_z": 0.40510932321285753,
+     "gradient_x_correlation_with_z": 0.1089518057497061,
+     "gradient_y_correlation_with_z": -0.10226516768104538,
+     "interpretation": "Diagnostic associations only; gradients/brightness are noisy. No fit is subtracted and no source or registration residual is absorbed into the variance prediction."
+    },
+    "rms_z": 1.2960532162007619,
+    "source_structure_caveat": "Brightness strata use noisy pair mean; matching residuals are retained",
+    "spatial_covariance": [
+     {
+      "covariance_z": 1.368596164594351,
+      "lag_yx": [
+       0,
+       1
+      ],
+      "pairs": 4836
+     },
+     {
+      "covariance_z": 1.4124298313140855,
+      "lag_yx": [
+       1,
+       0
+      ],
+      "pairs": 4834
+     },
+     {
+      "covariance_z": 1.1904547934504683,
+      "lag_yx": [
+       1,
+       1
+      ],
+      "pairs": 4756
+     },
+     {
+      "covariance_z": 0.8796653334162099,
+      "lag_yx": [
+       0,
+       2
+      ],
+      "pairs": 4754
+     },
+     {
+      "covariance_z": 0.14727288361223675,
+      "lag_yx": [
+       0,
+       4
+      ],
+      "pairs": 4590
+     },
+     {
+      "covariance_z": -0.17777649338115167,
+      "lag_yx": [
+       0,
+       8
+      ],
+      "pairs": 4264
+     },
+     {
+      "covariance_z": 0.06050612965434413,
+      "lag_yx": [
+       0,
+       16
+      ],
+      "pairs": 3659
+     }
+    ],
+    "std_z": 1.2732623942764643,
+    "std_z_ci95": [
+     0.9567838582932264,
+     1.216595195056622
+    ],
+    "tail_abs_z_gt_3": 0.029076860512403414,
+    "tail_abs_z_gt_5": 0.0073200488003253355,
+    "valid_fraction": 0.7684375
+   },
+   "status": "measured",
+   "transformations": [
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.9999999986199991,
+      1.0000000013835968
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    },
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.9999999986199987,
+      1.0000000013836035
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    }
+   ]
+  },
+  {
+   "band": "VIS",
+   "pair_index": 1,
+   "patch_id": "pointing_0000",
+   "reason": null,
+   "statistics": {
+    "amplitude_target": "insufficient precision",
+    "apertures": [
+     {
+      "count": 79,
+      "mean_predicted_sum_variance": 1.7009607970780178,
+      "measured_sum_variance": 2.376309461111546,
+      "square_side_pixels": 1
+     },
+     {
+      "count": 77,
+      "mean_predicted_sum_variance": 83.37620952269685,
+      "measured_sum_variance": 136.54926598640262,
+      "square_side_pixels": 3
+     },
+     {
+      "count": 60,
+      "mean_predicted_sum_variance": 354.2985220282713,
+      "measured_sum_variance": 462.39380148677634,
+      "square_side_pixels": 5
+     },
+     {
+      "count": 45,
+      "mean_predicted_sum_variance": 1471.2028325152432,
+      "measured_sum_variance": 2371.764045121264,
+      "square_side_pixels": 9
+     },
+     {
+      "count": 7,
+      "mean_predicted_sum_variance": 5999.0391452501435,
+      "measured_sum_variance": 4348.1714640366545,
+      "square_side_pixels": 17
+     }
+    ],
+    "block_count": 8,
+    "block_size_pixels": 16,
+    "brightness_strata": [
+     {
+      "brightness_range": [
+       -2.146169759367632,
+       0.1307243451615646
+      ],
+      "count": 2459,
+      "mean_z": -0.049792696045605246,
+      "std_z": 1.017518079303227
+     },
+     {
+      "brightness_range": [
+       0.1307243451615646,
+       3.4735789360537157
+      ],
+      "count": 1967,
+      "mean_z": 0.22412953254721246,
+      "std_z": 1.0148345892627644
+     },
+     {
+      "brightness_range": [
+       3.4735789360537157,
+       48.52590865791641
+      ],
+      "count": 442,
+      "mean_z": 1.009068997512551,
+      "std_z": 1.7474327635413622
+     },
+     {
+      "brightness_range": [
+       48.52590865791641,
+       90.07337981647714
+      ],
+      "count": 50,
+      "mean_z": 4.04550459199967,
+      "std_z": 2.2827529262967277
+     }
+    ],
+    "ci_caveat": "Spatial block bootstrap; conditional on blocks exceeding measured correlation length",
+    "difference_std": 1.5898944101127566,
+    "mad_z": 1.1018578694965466,
+    "mean_z": 0.19656492017990138,
+    "n_valid": 4918,
+    "predicted_difference_rms": 1.3038506679031234,
+    "quantiles_z": [
+     -2.9229344850757495,
+     -2.2311087706721047,
+     -0.909446404004405,
+     0.10367152163593103,
+     1.2789323816168836,
+     4.178435612594934,
+     7.253241394262274
+    ],
+    "residual_structure": {
+     "brightness_correlation_with_z": 0.45218681428820934,
+     "gradient_x_correlation_with_z": 0.02793953570316326,
+     "gradient_y_correlation_with_z": -0.12349923447694387,
+     "interpretation": "Diagnostic associations only; gradients/brightness are noisy. No fit is subtracted and no source or registration residual is absorbed into the variance prediction."
+    },
+    "rms_z": 1.2385991780382768,
+    "source_structure_caveat": "Brightness strata use noisy pair mean; matching residuals are retained",
+    "spatial_covariance": [
+     {
+      "covariance_z": 1.2267005004260785,
+      "lag_yx": [
+       0,
+       1
+      ],
+      "pairs": 4836
+     },
+     {
+      "covariance_z": 1.271115714526974,
+      "lag_yx": [
+       1,
+       0
+      ],
+      "pairs": 4834
+     },
+     {
+      "covariance_z": 1.030021238407637,
+      "lag_yx": [
+       1,
+       1
+      ],
+      "pairs": 4756
+     },
+     {
+      "covariance_z": 0.7415441316665166,
+      "lag_yx": [
+       0,
+       2
+      ],
+      "pairs": 4754
+     },
+     {
+      "covariance_z": 0.20621763234159549,
+      "lag_yx": [
+       0,
+       4
+      ],
+      "pairs": 4590
+     },
+     {
+      "covariance_z": 0.05625954319145018,
+      "lag_yx": [
+       0,
+       8
+      ],
+      "pairs": 4264
+     },
+     {
+      "covariance_z": -0.12919996839077355,
+      "lag_yx": [
+       0,
+       16
+      ],
+      "pairs": 3659
+     }
+    ],
+    "std_z": 1.223026697525852,
+    "std_z_ci95": [
+     0.942986621203372,
+     1.0250233481176654
+    ],
+    "tail_abs_z_gt_3": 0.01931679544530297,
+    "tail_abs_z_gt_5": 0.004880032533550223,
+    "valid_fraction": 0.7684375
+   },
+   "status": "measured",
+   "transformations": [
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.9999999986199913,
+      1.0000000013836134
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    },
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.9999999986200029,
+      1.0000000013836117
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    }
+   ]
+  },
+  {
+   "band": "Y",
+   "pair_index": 0,
+   "patch_id": "pointing_0000",
+   "reason": null,
+   "statistics": {
+    "amplitude_target": "insufficient precision",
+    "apertures": [
+     {
+      "count": 80,
+      "mean_predicted_sum_variance": 2.530738816266158,
+      "measured_sum_variance": 2.656629268426449,
+      "square_side_pixels": 1
+     },
+     {
+      "count": 80,
+      "mean_predicted_sum_variance": 121.78738118394708,
+      "measured_sum_variance": 101.82871324088728,
+      "square_side_pixels": 3
+     },
+     {
+      "count": 77,
+      "mean_predicted_sum_variance": 503.88834047540666,
+      "measured_sum_variance": 499.8134626405656,
+      "square_side_pixels": 5
+     },
+     {
+      "count": 45,
+      "mean_predicted_sum_variance": 2056.543757128683,
+      "measured_sum_variance": 1694.9230899350223,
+      "square_side_pixels": 9
+     },
+     {
+      "count": 8,
+      "mean_predicted_sum_variance": 8306.633828822065,
+      "measured_sum_variance": 7593.189623558959,
+      "square_side_pixels": 17
+     }
+    ],
+    "block_count": 21,
+    "block_size_pixels": 16,
+    "brightness_strata": [
+     {
+      "brightness_range": [
+       -2.8954384636335853,
+       0.05923301660648332
+      ],
+      "count": 2787,
+      "mean_z": -0.05647047559971008,
+      "std_z": 1.0004540086724547
+     },
+     {
+      "brightness_range": [
+       0.05923301660648332,
+       1.192263732819483
+      ],
+      "count": 2229,
+      "mean_z": 0.015721488667963086,
+      "std_z": 1.0157574666048619
+     },
+     {
+      "brightness_range": [
+       1.192263732819483,
+       13.648141825545878
+      ],
+      "count": 502,
+      "mean_z": 0.07148716275924752,
+      "std_z": 1.0758071917151801
+     },
+     {
+      "brightness_range": [
+       13.648141825545878,
+       52.626941300293744
+      ],
+      "count": 56,
+      "mean_z": 1.1257605294179576,
+      "std_z": 2.9237046745495623
+     }
+    ],
+    "ci_caveat": "Spatial block bootstrap; conditional on blocks exceeding measured correlation length",
+    "difference_std": 1.6834739419210316,
+    "mad_z": 1.0371059143742531,
+    "mean_z": -0.00420001289970477,
+    "n_valid": 5574,
+    "predicted_difference_rms": 1.5919584939276963,
+    "quantiles_z": [
+     -3.2282067269873784,
+     -2.371655593624596,
+     -1.0192274116545132,
+     -0.026396089181180818,
+     1.0336605009430775,
+     2.4861423814211383,
+     4.769263664839662
+    ],
+    "residual_structure": {
+     "brightness_correlation_with_z": 0.12961064077512433,
+     "gradient_x_correlation_with_z": -0.008267692012313201,
+     "gradient_y_correlation_with_z": 0.09612145220818684,
+     "interpretation": "Diagnostic associations only; gradients/brightness are noisy. No fit is subtracted and no source or registration residual is absorbed into the variance prediction."
+    },
+    "rms_z": 1.0563810010225119,
+    "source_structure_caveat": "Brightness strata use noisy pair mean; matching residuals are retained",
+    "spatial_covariance": [
+     {
+      "covariance_z": 0.8628698646902181,
+      "lag_yx": [
+       0,
+       1
+      ],
+      "pairs": 5492
+     },
+     {
+      "covariance_z": 0.882508660669988,
+      "lag_yx": [
+       1,
+       0
+      ],
+      "pairs": 5490
+     },
+     {
+      "covariance_z": 0.6671824964736061,
+      "lag_yx": [
+       1,
+       1
+      ],
+      "pairs": 5412
+     },
+     {
+      "covariance_z": 0.3827671446253634,
+      "lag_yx": [
+       0,
+       2
+      ],
+      "pairs": 5410
+     },
+     {
+      "covariance_z": -0.06367230357882399,
+      "lag_yx": [
+       0,
+       4
+      ],
+      "pairs": 5246
+     },
+     {
+      "covariance_z": -0.04965958508148695,
+      "lag_yx": [
+       0,
+       8
+      ],
+      "pairs": 4924
+     },
+     {
+      "covariance_z": 0.032076335133421466,
+      "lag_yx": [
+       0,
+       16
+      ],
+      "pairs": 4323
+     }
+    ],
+    "std_z": 1.0564674233688918,
+    "std_z_ci95": [
+     0.9922983255931829,
+     1.0599391567414966
+    ],
+    "tail_abs_z_gt_3": 0.0062791532113383565,
+    "tail_abs_z_gt_5": 0.000897021887334051,
+    "valid_fraction": 0.8709375
+   },
+   "status": "measured",
+   "transformations": [
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.9999999995905087,
+      1.000000000356306
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    },
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.99999999959051,
+      1.000000000356312
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    }
+   ]
+  },
+  {
+   "band": "Y",
+   "pair_index": 1,
+   "patch_id": "pointing_0000",
+   "reason": null,
+   "statistics": {
+    "amplitude_target": "insufficient precision",
+    "apertures": [
+     {
+      "count": 80,
+      "mean_predicted_sum_variance": 2.061751971884785,
+      "measured_sum_variance": 2.6037493031357974,
+      "square_side_pixels": 1
+     },
+     {
+      "count": 80,
+      "mean_predicted_sum_variance": 94.17729667729263,
+      "measured_sum_variance": 123.82937568987772,
+      "square_side_pixels": 3
+     },
+     {
+      "count": 77,
+      "mean_predicted_sum_variance": 377.7158390132907,
+      "measured_sum_variance": 407.2530490291236,
+      "square_side_pixels": 5
+     },
+     {
+      "count": 45,
+      "mean_predicted_sum_variance": 1520.5649921112351,
+      "measured_sum_variance": 1590.1690991612047,
+      "square_side_pixels": 9
+     },
+     {
+      "count": 8,
+      "mean_predicted_sum_variance": 6101.348183562355,
+      "measured_sum_variance": 3932.4950144205736,
+      "square_side_pixels": 17
+     }
+    ],
+    "block_count": 21,
+    "block_size_pixels": 16,
+    "brightness_strata": [
+     {
+      "brightness_range": [
+       -2.2106436415340482,
+       0.08830649124961626
+      ],
+      "count": 2787,
+      "mean_z": -0.036724207966019995,
+      "std_z": 1.0228734101915644
+     },
+     {
+      "brightness_range": [
+       0.08830649124961626,
+       1.1210415565806364
+      ],
+      "count": 2229,
+      "mean_z": 0.13550569253036898,
+      "std_z": 1.0136465797819665
+     },
+     {
+      "brightness_range": [
+       1.1210415565806364,
+       12.285817685446062
+      ],
+      "count": 502,
+      "mean_z": 0.18020257471728146,
+      "std_z": 1.214184300476624
+     },
+     {
+      "brightness_range": [
+       12.285817685446062,
+       45.34336058973702
+      ],
+      "count": 56,
+      "mean_z": 1.1792436343139303,
+      "std_z": 3.370342924409341
+     }
+    ],
+    "ci_caveat": "Spatial block bootstrap; conditional on blocks exceeding measured correlation length",
+    "difference_std": 1.5622694298656608,
+    "mad_z": 1.0612569010112196,
+    "mean_z": 0.0639022527948601,
+    "n_valid": 5574,
+    "predicted_difference_rms": 1.433020291676425,
+    "quantiles_z": [
+     -3.8618243720436745,
+     -2.3620030300903867,
+     -0.9940542365736627,
+     0.07047733544984688,
+     1.0838090880139652,
+     2.6167713498657283,
+     5.293574005231354
+    ],
+    "residual_structure": {
+     "brightness_correlation_with_z": 0.1288045911670287,
+     "gradient_x_correlation_with_z": -0.06807938729721136,
+     "gradient_y_correlation_with_z": 0.06155717528052859,
+     "interpretation": "Diagnostic associations only; gradients/brightness are noisy. No fit is subtracted and no source or registration residual is absorbed into the variance prediction."
+    },
+    "rms_z": 1.0968811215288572,
+    "source_structure_caveat": "Brightness strata use noisy pair mean; matching residuals are retained",
+    "spatial_covariance": [
+     {
+      "covariance_z": 0.9046830094906313,
+      "lag_yx": [
+       0,
+       1
+      ],
+      "pairs": 5492
+     },
+     {
+      "covariance_z": 0.9140091108893835,
+      "lag_yx": [
+       1,
+       0
+      ],
+      "pairs": 5490
+     },
+     {
+      "covariance_z": 0.6944013142286855,
+      "lag_yx": [
+       1,
+       1
+      ],
+      "pairs": 5412
+     },
+     {
+      "covariance_z": 0.3815082325948661,
+      "lag_yx": [
+       0,
+       2
+      ],
+      "pairs": 5410
+     },
+     {
+      "covariance_z": -0.033556183834533404,
+      "lag_yx": [
+       0,
+       4
+      ],
+      "pairs": 5246
+     },
+     {
+      "covariance_z": -0.007686448050670976,
+      "lag_yx": [
+       0,
+       8
+      ],
+      "pairs": 4924
+     },
+     {
+      "covariance_z": -0.008689767073146252,
+      "lag_yx": [
+       0,
+       16
+      ],
+      "pairs": 4323
+     }
+    ],
+    "std_z": 1.0951163650085616,
+    "std_z_ci95": [
+     0.9966374768375363,
+     1.0880394897484977
+    ],
+    "tail_abs_z_gt_3": 0.008252601363473269,
+    "tail_abs_z_gt_5": 0.001973448152134912,
+    "valid_fraction": 0.8709375
+   },
+   "status": "measured",
+   "transformations": [
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.9999999995905057,
+      1.0000000003563174
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    },
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.9999999995905238,
+      1.00000000035631
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    }
+   ]
+  },
+  {
+   "band": "J",
+   "pair_index": 0,
+   "patch_id": "pointing_0000",
+   "reason": null,
+   "statistics": {
+    "amplitude_target": "insufficient precision",
+    "apertures": [
+     {
+      "count": 80,
+      "mean_predicted_sum_variance": 2.530738816266158,
+      "measured_sum_variance": 2.8338479173564783,
+      "square_side_pixels": 1
+     },
+     {
+      "count": 80,
+      "mean_predicted_sum_variance": 121.78738118394708,
+      "measured_sum_variance": 173.6655041537545,
+      "square_side_pixels": 3
+     },
+     {
+      "count": 77,
+      "mean_predicted_sum_variance": 503.88834047540666,
+      "measured_sum_variance": 638.9816443026082,
+      "square_side_pixels": 5
+     },
+     {
+      "count": 45,
+      "mean_predicted_sum_variance": 2056.543757128683,
+      "measured_sum_variance": 1439.9796692897974,
+      "square_side_pixels": 9
+     },
+     {
+      "count": 8,
+      "mean_predicted_sum_variance": 8306.633828822065,
+      "measured_sum_variance": 5044.704799318644,
+      "square_side_pixels": 17
+     }
+    ],
+    "block_count": 21,
+    "block_size_pixels": 16,
+    "brightness_strata": [
+     {
+      "brightness_range": [
+       -3.252587977417348,
+       -0.01765427262952926
+      ],
+      "count": 2787,
+      "mean_z": -0.04360041527246486,
+      "std_z": 1.0010649185633755
+     },
+     {
+      "brightness_range": [
+       -0.01765427262952926,
+       1.1239898081042556
+      ],
+      "count": 2229,
+      "mean_z": 0.10934590113320955,
+      "std_z": 1.013991644842045
+     },
+     {
+      "brightness_range": [
+       1.1239898081042556,
+       16.807584951091243
+      ],
+      "count": 502,
+      "mean_z": 0.3704104060076198,
+      "std_z": 1.2335452975210992
+     },
+     {
+      "brightness_range": [
+       16.807584951091243,
+       51.602820428868895
+      ],
+      "count": 56,
+      "mean_z": 1.6042985543193051,
+      "std_z": 2.896152656299793
+     }
+    ],
+    "ci_caveat": "Spatial block bootstrap; conditional on blocks exceeding measured correlation length",
+    "difference_std": 1.7242454736381763,
+    "mad_z": 1.0010398373461942,
+    "mean_z": 0.07140373145304463,
+    "n_valid": 5574,
+    "predicted_difference_rms": 1.5919584939276963,
+    "quantiles_z": [
+     -3.907320490973623,
+     -2.384921765409131,
+     -0.9274714722198685,
+     0.05505733181826908,
+     1.068632338617378,
+     2.83273816195822,
+     5.880542444205378
+    ],
+    "residual_structure": {
+     "brightness_correlation_with_z": 0.20549305553611796,
+     "gradient_x_correlation_with_z": -0.1374636186550688,
+     "gradient_y_correlation_with_z": -0.05929701688322698,
+     "interpretation": "Diagnostic associations only; gradients/brightness are noisy. No fit is subtracted and no source or registration residual is absorbed into the variance prediction."
+    },
+    "rms_z": 1.0841304637343998,
+    "source_structure_caveat": "Brightness strata use noisy pair mean; matching residuals are retained",
+    "spatial_covariance": [
+     {
+      "covariance_z": 0.9045231698570584,
+      "lag_yx": [
+       0,
+       1
+      ],
+      "pairs": 5492
+     },
+     {
+      "covariance_z": 0.9333471105582992,
+      "lag_yx": [
+       1,
+       0
+      ],
+      "pairs": 5490
+     },
+     {
+      "covariance_z": 0.7274085007011084,
+      "lag_yx": [
+       1,
+       1
+      ],
+      "pairs": 5412
+     },
+     {
+      "covariance_z": 0.408651377810194,
+      "lag_yx": [
+       0,
+       2
+      ],
+      "pairs": 5410
+     },
+     {
+      "covariance_z": -0.06845568350793478,
+      "lag_yx": [
+       0,
+       4
+      ],
+      "pairs": 5246
+     },
+     {
+      "covariance_z": -0.050645703139153994,
+      "lag_yx": [
+       0,
+       8
+      ],
+      "pairs": 4924
+     },
+     {
+      "covariance_z": -0.02300802176565417,
+      "lag_yx": [
+       0,
+       16
+      ],
+      "pairs": 4323
+     }
+    ],
+    "std_z": 1.0818735385656508,
+    "std_z_ci95": [
+     0.9733623121297353,
+     1.1154038211430675
+    ],
+    "tail_abs_z_gt_3": 0.012020093290276283,
+    "tail_abs_z_gt_5": 0.001794043774668102,
+    "valid_fraction": 0.8709375
+   },
+   "status": "measured",
+   "transformations": [
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.9999999995905087,
+      1.000000000356306
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    },
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.99999999959051,
+      1.000000000356312
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    }
+   ]
+  },
+  {
+   "band": "J",
+   "pair_index": 1,
+   "patch_id": "pointing_0000",
+   "reason": null,
+   "statistics": {
+    "amplitude_target": "insufficient precision",
+    "apertures": [
+     {
+      "count": 80,
+      "mean_predicted_sum_variance": 2.061751971884785,
+      "measured_sum_variance": 2.4848334747191174,
+      "square_side_pixels": 1
+     },
+     {
+      "count": 80,
+      "mean_predicted_sum_variance": 94.17729667729263,
+      "measured_sum_variance": 100.58814859380767,
+      "square_side_pixels": 3
+     },
+     {
+      "count": 77,
+      "mean_predicted_sum_variance": 377.7158390132907,
+      "measured_sum_variance": 373.43773252438655,
+      "square_side_pixels": 5
+     },
+     {
+      "count": 45,
+      "mean_predicted_sum_variance": 1520.5649921112351,
+      "measured_sum_variance": 1516.5279312533874,
+      "square_side_pixels": 9
+     },
+     {
+      "count": 8,
+      "mean_predicted_sum_variance": 6101.348183562355,
+      "measured_sum_variance": 1349.4735840620258,
+      "square_side_pixels": 17
+     }
+    ],
+    "block_count": 21,
+    "block_size_pixels": 16,
+    "brightness_strata": [
+     {
+      "brightness_range": [
+       -2.48660222349623,
+       0.01294795353454789
+      ],
+      "count": 2787,
+      "mean_z": -0.030382496562003296,
+      "std_z": 1.0362642433119231
+     },
+     {
+      "brightness_range": [
+       0.01294795353454789,
+       1.0404844015096497
+      ],
+      "count": 2229,
+      "mean_z": 0.16884215743107978,
+      "std_z": 1.0369719591266189
+     },
+     {
+      "brightness_range": [
+       1.0404844015096497,
+       14.56618792542175
+      ],
+      "count": 502,
+      "mean_z": 0.3881964695849436,
+      "std_z": 1.0482802590572082
+     },
+     {
+      "brightness_range": [
+       14.56618792542175,
+       51.07977053201105
+      ],
+      "count": 56,
+      "mean_z": 1.6675037676357738,
+      "std_z": 2.559394382116993
+     }
+    ],
+    "ci_caveat": "Spatial block bootstrap; conditional on blocks exceeding measured correlation length",
+    "difference_std": 1.5492706277334896,
+    "mad_z": 1.074243666486007,
+    "mean_z": 0.10404161997036576,
+    "n_valid": 5574,
+    "predicted_difference_rms": 1.433020291676425,
+    "quantiles_z": [
+     -3.0764695124381634,
+     -2.2760151590912305,
+     -0.9750081490775807,
+     0.08225961094226683,
+     1.1608174716449742,
+     2.703159919904012,
+     4.659662342032796
+    ],
+    "residual_structure": {
+     "brightness_correlation_with_z": 0.17223137722875353,
+     "gradient_x_correlation_with_z": -0.12449250110172966,
+     "gradient_y_correlation_with_z": -0.060722525242618536,
+     "interpretation": "Diagnostic associations only; gradients/brightness are noisy. No fit is subtracted and no source or registration residual is absorbed into the variance prediction."
+    },
+    "rms_z": 1.0878047165453024,
+    "source_structure_caveat": "Brightness strata use noisy pair mean; matching residuals are retained",
+    "spatial_covariance": [
+     {
+      "covariance_z": 0.8923000347792552,
+      "lag_yx": [
+       0,
+       1
+      ],
+      "pairs": 5492
+     },
+     {
+      "covariance_z": 0.9041317852597739,
+      "lag_yx": [
+       1,
+       0
+      ],
+      "pairs": 5490
+     },
+     {
+      "covariance_z": 0.6806810994912831,
+      "lag_yx": [
+       1,
+       1
+      ],
+      "pairs": 5412
+     },
+     {
+      "covariance_z": 0.3828518492225777,
+      "lag_yx": [
+       0,
+       2
+      ],
+      "pairs": 5410
+     },
+     {
+      "covariance_z": -0.032212779622966016,
+      "lag_yx": [
+       0,
+       4
+      ],
+      "pairs": 5246
+     },
+     {
+      "covariance_z": 0.008234359955049654,
+      "lag_yx": [
+       0,
+       8
+      ],
+      "pairs": 4924
+     },
+     {
+      "covariance_z": -0.1316765135434179,
+      "lag_yx": [
+       0,
+       16
+      ],
+      "pairs": 4323
+     }
+    ],
+    "std_z": 1.0829149694377262,
+    "std_z_ci95": [
+     1.0239355239601515,
+     1.116068165610424
+    ],
+    "tail_abs_z_gt_3": 0.008252601363473269,
+    "tail_abs_z_gt_5": 0.000897021887334051,
+    "valid_fraction": 0.8709375
+   },
+   "status": "measured",
+   "transformations": [
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.9999999995905057,
+      1.0000000003563174
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    },
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.9999999995905238,
+      1.00000000035631
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    }
+   ]
+  },
+  {
+   "band": "H",
+   "pair_index": 0,
+   "patch_id": "pointing_0000",
+   "reason": null,
+   "statistics": {
+    "amplitude_target": "insufficient precision",
+    "apertures": [
+     {
+      "count": 80,
+      "mean_predicted_sum_variance": 2.530738816266158,
+      "measured_sum_variance": 3.4411524629958077,
+      "square_side_pixels": 1
+     },
+     {
+      "count": 80,
+      "mean_predicted_sum_variance": 121.78738118394708,
+      "measured_sum_variance": 137.13208183328192,
+      "square_side_pixels": 3
+     },
+     {
+      "count": 77,
+      "mean_predicted_sum_variance": 503.88834047540666,
+      "measured_sum_variance": 535.3415656730216,
+      "square_side_pixels": 5
+     },
+     {
+      "count": 45,
+      "mean_predicted_sum_variance": 2056.543757128683,
+      "measured_sum_variance": 3167.107518782365,
+      "square_side_pixels": 9
+     },
+     {
+      "count": 8,
+      "mean_predicted_sum_variance": 8306.633828822065,
+      "measured_sum_variance": 17588.86608927008,
+      "square_side_pixels": 17
+     }
+    ],
+    "block_count": 21,
+    "block_size_pixels": 16,
+    "brightness_strata": [
+     {
+      "brightness_range": [
+       -3.0005203668276117,
+       0.062053547107017513
+      ],
+      "count": 2787,
+      "mean_z": -0.013294108157769283,
+      "std_z": 1.0402654899580863
+     },
+     {
+      "brightness_range": [
+       0.062053547107017513,
+       1.2693626156458289
+      ],
+      "count": 2229,
+      "mean_z": 0.06822678224037307,
+      "std_z": 1.02100083207402
+     },
+     {
+      "brightness_range": [
+       1.2693626156458289,
+       12.885477001912008
+      ],
+      "count": 502,
+      "mean_z": 0.15956675032927792,
+      "std_z": 1.1508338052782396
+     },
+     {
+      "brightness_range": [
+       12.885477001912008,
+       52.916739073015236
+      ],
+      "count": 56,
+      "mean_z": 1.4437155046623953,
+      "std_z": 2.330100904610451
+     }
+    ],
+    "ci_caveat": "Spatial block bootstrap; conditional on blocks exceeding measured correlation length",
+    "difference_std": 1.7117467363913497,
+    "mad_z": 1.0259195556584348,
+    "mean_z": 0.04951155276363117,
+    "n_valid": 5574,
+    "predicted_difference_rms": 1.5919584939276963,
+    "quantiles_z": [
+     -3.13306376785395,
+     -2.455970464468562,
+     -0.9711438916861819,
+     0.0214343622655789,
+     1.0708082413132594,
+     2.5787229477319613,
+     4.07115289114869
+    ],
+    "residual_structure": {
+     "brightness_correlation_with_z": 0.14794566707223653,
+     "gradient_x_correlation_with_z": -0.017843169104475278,
+     "gradient_y_correlation_with_z": 0.09131830288009063,
+     "interpretation": "Diagnostic associations only; gradients/brightness are noisy. No fit is subtracted and no source or registration residual is absorbed into the variance prediction."
+    },
+    "rms_z": 1.0748752848338006,
+    "source_structure_caveat": "Brightness strata use noisy pair mean; matching residuals are retained",
+    "spatial_covariance": [
+     {
+      "covariance_z": 0.9097394926497873,
+      "lag_yx": [
+       0,
+       1
+      ],
+      "pairs": 5492
+     },
+     {
+      "covariance_z": 0.9224535406716236,
+      "lag_yx": [
+       1,
+       0
+      ],
+      "pairs": 5490
+     },
+     {
+      "covariance_z": 0.725459349580643,
+      "lag_yx": [
+       1,
+       1
+      ],
+      "pairs": 5412
+     },
+     {
+      "covariance_z": 0.4477813119370166,
+      "lag_yx": [
+       0,
+       2
+      ],
+      "pairs": 5410
+     },
+     {
+      "covariance_z": 0.06700226431721713,
+      "lag_yx": [
+       0,
+       4
+      ],
+      "pairs": 5246
+     },
+     {
+      "covariance_z": 0.06358684403039941,
+      "lag_yx": [
+       0,
+       8
+      ],
+      "pairs": 4924
+     },
+     {
+      "covariance_z": 0.036677372906690105,
+      "lag_yx": [
+       0,
+       16
+      ],
+      "pairs": 4323
+     }
+    ],
+    "std_z": 1.0738306931235126,
+    "std_z_ci95": [
+     0.9965939679124376,
+     1.1662589670134045
+    ],
+    "tail_abs_z_gt_3": 0.005920344456404736,
+    "tail_abs_z_gt_5": 0.000897021887334051,
+    "valid_fraction": 0.8709375
+   },
+   "status": "measured",
+   "transformations": [
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.9999999995905087,
+      1.000000000356306
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    },
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.99999999959051,
+      1.000000000356312
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    }
+   ]
+  },
+  {
+   "band": "H",
+   "pair_index": 1,
+   "patch_id": "pointing_0000",
+   "reason": null,
+   "statistics": {
+    "amplitude_target": "insufficient precision",
+    "apertures": [
+     {
+      "count": 80,
+      "mean_predicted_sum_variance": 2.061751971884785,
+      "measured_sum_variance": 2.5738489140624385,
+      "square_side_pixels": 1
+     },
+     {
+      "count": 80,
+      "mean_predicted_sum_variance": 94.17729667729263,
+      "measured_sum_variance": 122.07361557282869,
+      "square_side_pixels": 3
+     },
+     {
+      "count": 77,
+      "mean_predicted_sum_variance": 377.7158390132907,
+      "measured_sum_variance": 456.69344606123667,
+      "square_side_pixels": 5
+     },
+     {
+      "count": 45,
+      "mean_predicted_sum_variance": 1520.5649921112351,
+      "measured_sum_variance": 1669.5171113841386,
+      "square_side_pixels": 9
+     },
+     {
+      "count": 8,
+      "mean_predicted_sum_variance": 6101.348183562355,
+      "measured_sum_variance": 7417.833405811778,
+      "square_side_pixels": 17
+     }
+    ],
+    "block_count": 21,
+    "block_size_pixels": 16,
+    "brightness_strata": [
+     {
+      "brightness_range": [
+       -2.8862228230903737,
+       0.020259864728823504
+      ],
+      "count": 2787,
+      "mean_z": -0.06794028492779026,
+      "std_z": 0.9445435696894403
+     },
+     {
+      "brightness_range": [
+       0.020259864728823504,
+       1.1219719471470608
+      ],
+      "count": 2229,
+      "mean_z": 0.010516996133175107,
+      "std_z": 0.994359500761063
+     },
+     {
+      "brightness_range": [
+       1.1219719471470608,
+       11.967541569342243
+      ],
+      "count": 502,
+      "mean_z": -0.01591865358251391,
+      "std_z": 1.0600558001099283
+     },
+     {
+      "brightness_range": [
+       11.967541569342243,
+       43.27627915681572
+      ],
+      "count": 56,
+      "mean_z": 1.3416915671197156,
+      "std_z": 2.252188765580858
+     }
+    ],
+    "ci_caveat": "Spatial block bootstrap; conditional on blocks exceeding measured correlation length",
+    "difference_std": 1.4392802442833177,
+    "mad_z": 0.9648387764889929,
+    "mean_z": -0.0177186268483355,
+    "n_valid": 5574,
+    "predicted_difference_rms": 1.433020291676425,
+    "quantiles_z": [
+     -3.1419512032986203,
+     -2.392365411437525,
+     -0.9867220053032711,
+     -0.01694707294514214,
+     0.9659638222572046,
+     2.383927408640226,
+     3.8057864914951978
+    ],
+    "residual_structure": {
+     "brightness_correlation_with_z": 0.1532042607044251,
+     "gradient_x_correlation_with_z": -0.06210902819340122,
+     "gradient_y_correlation_with_z": 0.023045609645119956,
+     "interpretation": "Diagnostic associations only; gradients/brightness are noisy. No fit is subtracted and no source or registration residual is absorbed into the variance prediction."
+    },
+    "rms_z": 1.0063050153623994,
+    "source_structure_caveat": "Brightness strata use noisy pair mean; matching residuals are retained",
+    "spatial_covariance": [
+     {
+      "covariance_z": 0.7725905579065457,
+      "lag_yx": [
+       0,
+       1
+      ],
+      "pairs": 5492
+     },
+     {
+      "covariance_z": 0.7816362080783047,
+      "lag_yx": [
+       1,
+       0
+      ],
+      "pairs": 5490
+     },
+     {
+      "covariance_z": 0.6111545976872771,
+      "lag_yx": [
+       1,
+       1
+      ],
+      "pairs": 5412
+     },
+     {
+      "covariance_z": 0.33758170518623154,
+      "lag_yx": [
+       0,
+       2
+      ],
+      "pairs": 5410
+     },
+     {
+      "covariance_z": 0.029258254933085332,
+      "lag_yx": [
+       0,
+       4
+      ],
+      "pairs": 5246
+     },
+     {
+      "covariance_z": -0.017963380475201934,
+      "lag_yx": [
+       0,
+       8
+      ],
+      "pairs": 4924
+     },
+     {
+      "covariance_z": -0.08108195282661153,
+      "lag_yx": [
+       0,
+       16
+      ],
+      "pairs": 4323
+     }
+    ],
+    "std_z": 1.00623927784353,
+    "std_z_ci95": [
+     0.949699586925424,
+     1.0678322166432053
+    ],
+    "tail_abs_z_gt_3": 0.0057409400789379264,
+    "tail_abs_z_gt_5": 0.0001794043774668102,
+    "valid_fraction": 0.8709375
+   },
+   "status": "measured",
+   "transformations": [
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.9999999995905057,
+      1.0000000003563174
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    },
+    {
+     "native_covariance": "Not supplied; diagonal native RMS model. Induced covariance retained exactly.",
+     "pixel_area_factor_range": [
+      0.9999999995905238,
+      1.00000000035631
+     ],
+     "psf_resampling": "Supplied effective PSF sampled on native pixels, then propagated with actual bilinear weights and interpolation phase at patch center"
+    }
+   ]
+  },
+  {
+   "band": "VIS",
+   "pair_index": null,
+   "patch_id": "pointing_0001",
+   "reason": "Fewer than two fully acquired independent exposures",
+   "statistics": null,
+   "status": "unavailable",
+   "transformations": null
+  },
+  {
+   "band": "Y",
+   "pair_index": null,
+   "patch_id": "pointing_0001",
+   "reason": "Fewer than two fully acquired independent exposures",
+   "statistics": null,
+   "status": "unavailable",
+   "transformations": null
+  },
+  {
+   "band": "J",
+   "pair_index": null,
+   "patch_id": "pointing_0001",
+   "reason": "Fewer than two fully acquired independent exposures",
+   "statistics": null,
+   "status": "unavailable",
+   "transformations": null
+  },
+  {
+   "band": "H",
+   "pair_index": null,
+   "patch_id": "pointing_0001",
+   "reason": "Fewer than two fully acquired independent exposures",
+   "statistics": null,
+   "status": "unavailable",
+   "transformations": null
+  }
+ ],
+ "pointing_diagnostics": {
+  "associations_with_std_z": {
+   "H": {
+    "bright_to_faint_scatter": {
+     "pointings": 1,
+     "spearman_rho": null
+    },
+    "lag_one_correlation": {
+     "pointings": 1,
+     "spearman_rho": null
+    },
+    "native_exposure_count": {
+     "pointings": 1,
+     "spearman_rho": null
+    },
+    "valid_fraction": {
+     "pointings": 1,
+     "spearman_rho": null
+    }
+   },
+   "J": {
+    "bright_to_faint_scatter": {
+     "pointings": 1,
+     "spearman_rho": null
+    },
+    "lag_one_correlation": {
+     "pointings": 1,
+     "spearman_rho": null
+    },
+    "native_exposure_count": {
+     "pointings": 1,
+     "spearman_rho": null
+    },
+    "valid_fraction": {
+     "pointings": 1,
+     "spearman_rho": null
+    }
+   },
+   "VIS": {
+    "bright_to_faint_scatter": {
+     "pointings": 1,
+     "spearman_rho": null
+    },
+    "lag_one_correlation": {
+     "pointings": 1,
+     "spearman_rho": null
+    },
+    "native_exposure_count": {
+     "pointings": 1,
+     "spearman_rho": null
+    },
+    "valid_fraction": {
+     "pointings": 1,
+     "spearman_rho": null
+    }
+   },
+   "Y": {
+    "bright_to_faint_scatter": {
+     "pointings": 1,
+     "spearman_rho": null
+    },
+    "lag_one_correlation": {
+     "pointings": 1,
+     "spearman_rho": null
+    },
+    "native_exposure_count": {
+     "pointings": 1,
+     "spearman_rho": null
+    },
+    "valid_fraction": {
+     "pointings": 1,
+     "spearman_rho": null
+    }
+   }
+  },
+  "interpretation": "Descriptive associations only, no causal attribution or significance claim; pair statistics averaged within each pointing.",
+  "pointings": [
+   {
+    "aperture_variance_ratio_3px": 1.565080663434752,
+    "band": "VIS",
+    "bright_to_faint_scatter": 1.90657748144088,
+    "lag_one_correlation": 0.84632698318054,
+    "native_exposure_count": 4,
+    "patch_id": "pointing_0000",
+    "std_z": 1.248144545901158,
+    "valid_fraction": 0.7684375
+   },
+   {
+    "aperture_variance_ratio_3px": 1.0754862724895768,
+    "band": "Y",
+    "bright_to_faint_scatter": 1.1311758998123989,
+    "lag_one_correlation": 0.770068290120788,
+    "native_exposure_count": 4,
+    "patch_id": "pointing_0000",
+    "std_z": 1.0757918941887268,
+    "valid_fraction": 0.8709375
+   },
+   {
+    "aperture_variance_ratio_3px": 1.2470225255063059,
+    "band": "J",
+    "bright_to_faint_scatter": 1.121914291441466,
+    "lag_one_correlation": 0.7755238234316886,
+    "native_exposure_count": 4,
+    "patch_id": "pointing_0000",
+    "std_z": 1.0823942540016884,
+    "valid_fraction": 0.8709375
+   },
+   {
+    "aperture_variance_ratio_3px": 1.211103237085867,
+    "band": "H",
+    "bright_to_faint_scatter": 1.1142913932829233,
+    "lag_one_correlation": 0.7809808454366043,
+    "native_exposure_count": 4,
+    "patch_id": "pointing_0000",
+    "std_z": 1.0400349854835214,
+    "valid_fraction": 0.8709375
+   }
+  ]
+ },
+ "pointing_summary": {
+  "H": {
+   "amplitude_target": "insufficient precision",
+   "ci95": null,
+   "independent_components": 1,
+   "mean": 1.0400349854835214,
+   "pair_count": 2,
+   "pointings": 1,
+   "precision_status": "insufficient independent exposure ancestry or components",
+   "weighting": "Average disjoint pairs within each pointing, then equal weight per pointing; cluster bootstrap by shared native exposure"
+  },
+  "J": {
+   "amplitude_target": "insufficient precision",
+   "ci95": null,
+   "independent_components": 1,
+   "mean": 1.0823942540016884,
+   "pair_count": 2,
+   "pointings": 1,
+   "precision_status": "insufficient independent exposure ancestry or components",
+   "weighting": "Average disjoint pairs within each pointing, then equal weight per pointing; cluster bootstrap by shared native exposure"
+  },
+  "VIS": {
+   "amplitude_target": "provisional: PSF grid coordinates unverified",
+   "ci95": null,
+   "independent_components": 1,
+   "mean": 1.248144545901158,
+   "pair_count": 2,
+   "pointings": 1,
+   "precision_status": "insufficient independent exposure ancestry or components",
+   "weighting": "Average disjoint pairs within each pointing, then equal weight per pointing; cluster bootstrap by shared native exposure"
+  },
+  "Y": {
+   "amplitude_target": "insufficient precision",
+   "ci95": null,
+   "independent_components": 1,
+   "mean": 1.0757918941887268,
+   "pair_count": 2,
+   "pointings": 1,
+   "precision_status": "insufficient independent exposure ancestry or components",
+   "weighting": "Average disjoint pairs within each pointing, then equal weight per pointing; cluster bootstrap by shared native exposure"
+  }
+ },
+ "predictions": [
+  {
+   "aperture_sum_variance": [
+    {
+     "apertures": 64,
+     "mean_variance": 2.2910082596086427,
+     "square_side_pixels": 1
+    },
+    {
+     "apertures": 64,
+     "mean_variance": 31.41572136636897,
+     "square_side_pixels": 3
+    },
+    {
+     "apertures": 64,
+     "mean_variance": 92.89564462201338,
+     "square_side_pixels": 5
+    },
+    {
+     "apertures": 63,
+     "mean_variance": 308.30635176708535,
+     "square_side_pixels": 9
+    },
+    {
+     "apertures": 15,
+     "mean_variance": 1186.4225902612336,
+     "square_side_pixels": 17
+    }
+   ],
+   "approx_mc_amplitude_relative_se": 0.1270001270001905,
+   "arrays": "arrays/pointing_0000_VIS_median_prediction.npz",
+   "band": "VIS",
+   "combination": "MEDIAN",
+   "coverage_policy": "common coverage of supplied contributing exposures",
+   "draw_distribution": "Independent Gaussian native pixels conditional on supplied total RMS",
+   "draws": 32,
+   "exptime_s": [
+    104.0,
+    103.0,
+    102.0,
+    101.0
+   ],
+   "field": "EDF-N",
+   "input_exposure_ids": [
+    "pointing_0000_VIS_3",
+    "pointing_0000_VIS_2",
+    "pointing_0000_VIS_1",
+    "pointing_0000_VIS_0"
+   ],
+   "kind": "propagated prediction, not an exposure-difference measurement",
+   "limit": "Exact MER contributing layers/rejection metadata unavailable; median of retrieved candidates, not a verified MER reproduction",
+   "native_covariance": "diagonal model",
+   "native_exposure_count": 4,
+   "patch_id": "pointing_0000",
+   "sample_id": 0,
+   "seed": 31071,
+   "signal_model": "Observed background-subtracted exposures held fixed in Monte Carlo; noisy signal template limitation",
+   "spatial_covariance": [
+    {
+     "lag_yx": [
+      0,
+      1
+     ],
+     "mean_covariance": 0.4106971287293429,
+     "valid_pairs": 6310
+    },
+    {
+     "lag_yx": [
+      1,
+      0
+     ],
+     "mean_covariance": 0.4057181708162259,
+     "valid_pairs": 6308
+    },
+    {
+     "lag_yx": [
+      0,
+      2
+     ],
+     "mean_covariance": -0.0005957542513490971,
+     "valid_pairs": 6228
+    },
+    {
+     "lag_yx": [
+      0,
+      4
+     ],
+     "mean_covariance": 0.00753693949583619,
+     "valid_pairs": 6064
+    },
+    {
+     "lag_yx": [
+      0,
+      8
+     ],
+     "mean_covariance": -0.005825126870709322,
+     "valid_pairs": 5744
+    }
+   ],
+   "status": "conditional prediction",
+   "stratum": "low"
+  },
+  {
+   "aperture_sum_variance": [
+    {
+     "apertures": 64,
+     "mean_variance": 0.025446855786038558,
+     "square_side_pixels": 1
+    },
+    {
+     "apertures": 64,
+     "mean_variance": 1.3301121765336625,
+     "square_side_pixels": 3
+    },
+    {
+     "apertures": 64,
+     "mean_variance": 5.775609576015814,
+     "square_side_pixels": 5
+    },
+    {
+     "apertures": 62,
+     "mean_variance": 25.129174954171024,
+     "square_side_pixels": 9
+    },
+    {
+     "apertures": 14,
+     "mean_variance": 112.26646749612736,
+     "square_side_pixels": 17
+    }
+   ],
+   "approx_mc_amplitude_relative_se": 0.1270001270001905,
+   "arrays": "arrays/pointing_0000_Y_median_prediction.npz",
+   "band": "Y",
+   "combination": "MEDIAN",
+   "coverage_policy": "common coverage of supplied contributing exposures",
+   "draw_distribution": "Independent Gaussian native pixels conditional on supplied total RMS",
+   "draws": 32,
+   "exptime_s": [
+    104.0,
+    103.0,
+    102.0,
+    101.0
+   ],
+   "field": "EDF-N",
+   "input_exposure_ids": [
+    "pointing_0000_Y_3",
+    "pointing_0000_Y_2",
+    "pointing_0000_Y_1",
+    "pointing_0000_Y_0"
+   ],
+   "kind": "propagated prediction, not an exposure-difference measurement",
+   "limit": "Exact MER contributing layers/rejection metadata unavailable; median of retrieved candidates, not a verified MER reproduction",
+   "native_covariance": "diagonal model",
+   "native_exposure_count": 4,
+   "patch_id": "pointing_0000",
+   "sample_id": 0,
+   "seed": 31071,
+   "signal_model": "Observed background-subtracted exposures held fixed in Monte Carlo; noisy signal template limitation",
+   "spatial_covariance": [
+    {
+     "lag_yx": [
+      0,
+      1
+     ],
+     "mean_covariance": 0.02011642630932243,
+     "valid_pairs": 6241
+    },
+    {
+     "lag_yx": [
+      1,
+      0
+     ],
+     "mean_covariance": 0.02016525369303866,
+     "valid_pairs": 6236
+    },
+    {
+     "lag_yx": [
+      0,
+      2
+     ],
+     "mean_covariance": 0.01152449282789814,
+     "valid_pairs": 6155
+    },
+    {
+     "lag_yx": [
+      0,
+      4
+     ],
+     "mean_covariance": 0.0013162054294121443,
+     "valid_pairs": 5983
+    },
+    {
+     "lag_yx": [
+      0,
+      8
+     ],
+     "mean_covariance": -0.00012557247776464155,
+     "valid_pairs": 5639
+    }
+   ],
+   "status": "conditional prediction",
+   "stratum": "low"
+  },
+  {
+   "aperture_sum_variance": [
+    {
+     "apertures": 64,
+     "mean_variance": 0.02544628369112495,
+     "square_side_pixels": 1
+    },
+    {
+     "apertures": 64,
+     "mean_variance": 1.258394469231925,
+     "square_side_pixels": 3
+    },
+    {
+     "apertures": 64,
+     "mean_variance": 5.622949246992697,
+     "square_side_pixels": 5
+    },
+    {
+     "apertures": 62,
+     "mean_variance": 24.799003844987155,
+     "square_side_pixels": 9
+    },
+    {
+     "apertures": 14,
+     "mean_variance": 114.1087036969766,
+     "square_side_pixels": 17
+    }
+   ],
+   "approx_mc_amplitude_relative_se": 0.1270001270001905,
+   "arrays": "arrays/pointing_0000_J_median_prediction.npz",
+   "band": "J",
+   "combination": "MEDIAN",
+   "coverage_policy": "common coverage of supplied contributing exposures",
+   "draw_distribution": "Independent Gaussian native pixels conditional on supplied total RMS",
+   "draws": 32,
+   "exptime_s": [
+    104.0,
+    103.0,
+    102.0,
+    101.0
+   ],
+   "field": "EDF-N",
+   "input_exposure_ids": [
+    "pointing_0000_J_3",
+    "pointing_0000_J_2",
+    "pointing_0000_J_1",
+    "pointing_0000_J_0"
+   ],
+   "kind": "propagated prediction, not an exposure-difference measurement",
+   "limit": "Exact MER contributing layers/rejection metadata unavailable; median of retrieved candidates, not a verified MER reproduction",
+   "native_covariance": "diagonal model",
+   "native_exposure_count": 4,
+   "patch_id": "pointing_0000",
+   "sample_id": 0,
+   "seed": 31071,
+   "signal_model": "Observed background-subtracted exposures held fixed in Monte Carlo; noisy signal template limitation",
+   "spatial_covariance": [
+    {
+     "lag_yx": [
+      0,
+      1
+     ],
+     "mean_covariance": 0.020014356215780123,
+     "valid_pairs": 6241
+    },
+    {
+     "lag_yx": [
+      1,
+      0
+     ],
+     "mean_covariance": 0.020091373827771777,
+     "valid_pairs": 6236
+    },
+    {
+     "lag_yx": [
+      0,
+      2
+     ],
+     "mean_covariance": 0.01149397912722769,
+     "valid_pairs": 6155
+    },
+    {
+     "lag_yx": [
+      0,
+      4
+     ],
+     "mean_covariance": 0.001322139572844342,
+     "valid_pairs": 5983
+    },
+    {
+     "lag_yx": [
+      0,
+      8
+     ],
+     "mean_covariance": -0.0001894813228923747,
+     "valid_pairs": 5639
+    }
+   ],
+   "status": "conditional prediction",
+   "stratum": "low"
+  },
+  {
+   "aperture_sum_variance": [
+    {
+     "apertures": 64,
+     "mean_variance": 0.02543024251878153,
+     "square_side_pixels": 1
+    },
+    {
+     "apertures": 64,
+     "mean_variance": 1.3208422025515056,
+     "square_side_pixels": 3
+    },
+    {
+     "apertures": 64,
+     "mean_variance": 5.821241785555406,
+     "square_side_pixels": 5
+    },
+    {
+     "apertures": 62,
+     "mean_variance": 25.146592405428855,
+     "square_side_pixels": 9
+    },
+    {
+     "apertures": 14,
+     "mean_variance": 106.91105244844792,
+     "square_side_pixels": 17
+    }
+   ],
+   "approx_mc_amplitude_relative_se": 0.1270001270001905,
+   "arrays": "arrays/pointing_0000_H_median_prediction.npz",
+   "band": "H",
+   "combination": "MEDIAN",
+   "coverage_policy": "common coverage of supplied contributing exposures",
+   "draw_distribution": "Independent Gaussian native pixels conditional on supplied total RMS",
+   "draws": 32,
+   "exptime_s": [
+    104.0,
+    103.0,
+    102.0,
+    101.0
+   ],
+   "field": "EDF-N",
+   "input_exposure_ids": [
+    "pointing_0000_H_3",
+    "pointing_0000_H_2",
+    "pointing_0000_H_1",
+    "pointing_0000_H_0"
+   ],
+   "kind": "propagated prediction, not an exposure-difference measurement",
+   "limit": "Exact MER contributing layers/rejection metadata unavailable; median of retrieved candidates, not a verified MER reproduction",
+   "native_covariance": "diagonal model",
+   "native_exposure_count": 4,
+   "patch_id": "pointing_0000",
+   "sample_id": 0,
+   "seed": 31071,
+   "signal_model": "Observed background-subtracted exposures held fixed in Monte Carlo; noisy signal template limitation",
+   "spatial_covariance": [
+    {
+     "lag_yx": [
+      0,
+      1
+     ],
+     "mean_covariance": 0.02004755747463762,
+     "valid_pairs": 6241
+    },
+    {
+     "lag_yx": [
+      1,
+      0
+     ],
+     "mean_covariance": 0.020057525768373694,
+     "valid_pairs": 6236
+    },
+    {
+     "lag_yx": [
+      0,
+      2
+     ],
+     "mean_covariance": 0.011536206617742314,
+     "valid_pairs": 6155
+    },
+    {
+     "lag_yx": [
+      0,
+      4
+     ],
+     "mean_covariance": 0.001293056936808054,
+     "valid_pairs": 5983
+    },
+    {
+     "lag_yx": [
+      0,
+      8
+     ],
+     "mean_covariance": -1.591280367312644e-05,
+     "valid_pairs": 5639
+    }
+   ],
+   "status": "conditional prediction",
+   "stratum": "low"
+  }
+ ],
+ "report": [
+  "Four-band noise assessment",
+  "Definitions and four-band comparison",
+  "||Band||Pointings||Mean legacy MAD||Mean median total RMS||Mean MAD / total RMS||Ancestry groups||Ratio 95% interval||",
+  "Field summaries and descriptive associations",
+  "Independent exposure differences",
+  "||Band||Pointings||Pairs||Independent groups||Mean std(Z)||95% interval||5% diagnostic||",
+  "Coverage, source brightness and spatial correlation",
+  "Inspect the 36 pointing-band diagnostic summaries",
+  "||Band / pointing||std(Z)||Valid area||Native exposures||Bright/faint scatter||Lag-one correlation||3-pixel aperture variance ratio||",
+  "||Band||Valid area||Exposure count||Bright/faint scatter||Lag-one correlation||",
+  "Exposure validation sampling",
+  "||Field||Pointing||Stratum||Selection VIS total RMS||",
+  "Saved example reproduction",
+  "||Example||Saved MAD||Recomputed MAD||Same pixels||Reproduced||",
+  "||Stress-case band||Median total RMS||Maximum RMS||Area at maximum||Maximum pixels with INVALID clear||",
+  "Inspectable four-band MER panels",
+  "EDF-F \u00b7 pointing_0003 \u00b7 extreme",
+  "EDF-N \u00b7 pointing_0000 \u00b7 central",
+  "EDF-S \u00b7 pointing_0001 \u00b7 central",
+  "EDF-F \u00b7 pointing_0002 \u00b7 central",
+  "Differences, residual tails, and aperture variance",
+  "pointing_0000 \u00b7 VIS \u00b7 0 \u00b7 measured",
+  "pointing_0000 \u00b7 VIS \u00b7 1 \u00b7 measured",
+  "pointing_0000 \u00b7 Y \u00b7 0 \u00b7 measured",
+  "pointing_0000 \u00b7 Y \u00b7 1 \u00b7 measured",
+  "pointing_0000 \u00b7 J \u00b7 0 \u00b7 measured",
+  "pointing_0000 \u00b7 J \u00b7 1 \u00b7 measured",
+  "pointing_0000 \u00b7 H \u00b7 0 \u00b7 measured",
+  "pointing_0000 \u00b7 H \u00b7 1 \u00b7 measured",
+  "pointing_0001 \u00b7 VIS \u00b7  \u00b7 unavailable",
+  "pointing_0001 \u00b7 Y \u00b7  \u00b7 unavailable",
+  "pointing_0001 \u00b7 J \u00b7  \u00b7 unavailable",
+  "pointing_0001 \u00b7 H \u00b7  \u00b7 unavailable",
+  "Propagated median predictions",
+  "||Patch||Band||Status||Exposures||Draws||Limit||",
+  "Missing data and limits",
+  "Native exposure, background and PSF provenance",
+  "||Patch||Band||Exposure||Acquisition exclusion / unavailable reason||",
+  "Provenance and reproducibility",
+  "Controlled validation checks",
+  "Measurement JSON",
+  "Acquisition manifest and archive provenance",
+  "Recommendations for a later generation-model change"
+ ],
+ "stress": [
+  {
+   "band": "VIS",
+   "fraction_at_maximum": 0.015625,
+   "fraction_at_maximum_with_invalid_bit_clear": 1.0,
+   "maximum": 23140.488514619567,
+   "median": 20758.379827051365
+  },
+  {
+   "band": "Y",
+   "fraction_at_maximum": 0.015625,
+   "fraction_at_maximum_with_invalid_bit_clear": 1.0,
+   "maximum": 13.31367326593991,
+   "median": 11.943148320876478
+  },
+  {
+   "band": "J",
+   "fraction_at_maximum": 0.015625,
+   "fraction_at_maximum_with_invalid_bit_clear": 1.0,
+   "maximum": 16.30413995319206,
+   "median": 14.625772903970535
+  },
+  {
+   "band": "H",
+   "fraction_at_maximum": 0.015625,
+   "fraction_at_maximum_with_invalid_bit_clear": 1.0,
+   "maximum": 15.570332776754288,
+   "median": 13.967504688125059
+  }
+ ]
+}
