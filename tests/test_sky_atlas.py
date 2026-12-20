@@ -13,6 +13,7 @@ import pytest
 
 from euclid_polish.catalog import jwst_discovery, jwst_overlap
 from euclid_polish.eval.jwst_fields import locations, nexus_field, nexus_pair, pair_download, pair_input
+from euclid_polish.population.census import files
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.web import app as web_app
 from euclid_polish.web.helpers import jwst_euclid, sky_atlas
@@ -174,12 +175,30 @@ def test_catalogue_layers_from_local_files(world, tmp_path, monkeypatch):
     lenses.write_text("id,ra,dec,grade,subset\nL1,53.1,-27.7,A,discovery_engine\n")
     rows = sky_atlas.layer_features("lens-candidates")["rows"]
     assert rows == [[53.1, -27.7, "A", "discovery_engine", "L1", "EDF-F"]]
-    meta = sky_atlas.population_meta_path()
+    meta = files.euclid_catalog_meta_path()
     meta.parent.mkdir(parents=True)
     meta.write_text(json.dumps({"radius_arcmin": 5.0,
                                 "cones": [{"ra": 61.0, "dec": -48.0, "rows": 10}]}))
     cone = sky_atlas.layer_features("population-cones")["features"][0]
     assert cone["radius_deg"] == pytest.approx(5.0 / 60.0) and cone["props"]["field"] == "EDF-S"
+
+
+def test_the_cones_layer_shows_the_census_of_the_active_release(world, monkeypatch):
+    monkeypatch.setenv("EUCLID_POLISH_CALIBRATION_RELEASE", "dr1")
+    meta = files.euclid_catalog_meta_path()
+    assert meta.parent.name == "dr1"
+    meta.parent.mkdir(parents=True)
+    meta.write_text(json.dumps({"radius_arcmin": 5.0, "cones": [{"ra": 61.0, "dec": -48.0, "rows": 10}]}))
+    assert sky_atlas.layer_features("population-cones")["count"] == 1
+
+
+def test_a_damaged_census_file_is_the_reason_of_its_layer(world):
+    meta = files.euclid_catalog_meta_path()
+    meta.parent.mkdir(parents=True)
+    meta.write_text('{"cones": [')
+    layers = {layer["id"]: layer for layer in sky_atlas.layers_payload()["layers"]}
+    assert "JSONDecodeError" in layers["population-cones"]["reason"]
+    assert layers["noise-positions"]["count"] == 294
 
 
 def test_at_reports_q1_tile_real_tiles_and_jwst(world, mast):

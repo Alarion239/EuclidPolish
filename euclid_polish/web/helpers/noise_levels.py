@@ -289,17 +289,18 @@ def noise_levels_payload() -> dict[str, Any]:
 
 
 @lru_cache(maxsize=1)
-def _rows_by_tile() -> dict[str, dict[str, Any]]:
+def rows_by_tile() -> dict[str, dict[str, Any]]:
+    """The measured positions as the table file holds them, by their tile."""
     with TABLE_PATH.open(encoding="utf-8") as handle:
         table = json.load(handle)
-    return {str(row["tile"]): row for row in table.get("rows") or []}
+    return {str(row["tile"]): row for row in table["rows"]}
 
 
 def noise_position(tile: str) -> dict[str, Any] | None:
     """One measured position (the Synthetic ``noisepos`` inspector): its four
     band levels, the 4×4 sub-tile grid of each band and that grid's largest
     straight-line depth step. ``None`` for an unknown tile."""
-    row = _rows_by_tile().get(str(tile))
+    row = rows_by_tile().get(str(tile))
     if row is None:
         return None
     bands = list(load_mer_noise_levels().bands)

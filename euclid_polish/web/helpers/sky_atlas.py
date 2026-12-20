@@ -46,8 +46,10 @@ from euclid_polish.eval.real_tiles import listing, nexus, tile_entry, tile_resul
 from euclid_polish.eval.stored_models import locations, model_list, model_specs
 from euclid_polish.io import fs_stamp
 from euclid_polish.io.tolerant import finite, read_json
+from euclid_polish.population.census.files import euclid_catalog_meta_path
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import Q1_FIELDS, q1_field_for
+from euclid_polish.web.helpers.noise_levels import rows_by_tile
 from euclid_polish.web.helpers.status import _cached_fasrc_catalog_dir, _cached_psf_clusters_json
 
 BAND_NAMES = tuple(Config.LR_INPUT_BAND_NAMES)
@@ -371,36 +373,26 @@ def _psf_stamp() -> tuple:
 
 
 def _noise_positions() -> dict[str, Any]:
-    path = Path(__file__).resolve().parents[2] / "sky" / "observation" / "mer_noise_levels.json"
-    rows = []
-    with contextlib.suppress(OSError, ValueError):
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        for row in payload.get("rows", []):
-            levels = list(row.get("levels_e") or [None] * 4)
-            rows.append([_round(row.get("ra")), _round(row.get("dec")), *levels[:4],
-                         str(row.get("tile")), q1_field_for(float(row["ra"]), float(row["dec"]))])
+    rows = [[_round(row["ra"]), _round(row["dec"]), *row["levels_e"], tile,
+             q1_field_for(float(row["ra"]), float(row["dec"]))]
+            for tile, row in rows_by_tile().items()]
     return _points(["ra", "dec", "VIS", "Y_E", "J_E", "H_E", "tile", "field"], rows,
                    prefix="noise-positions/", id_column="tile")
 
 
-def population_meta_path() -> Path:
-    return Path(Config.DATA_DIR) / "population_comparison" / "euclid_population_meta.json"
-
-
 def _population_cones() -> dict[str, Any]:
-    features = []
-    with contextlib.suppress(OSError, ValueError):
-        meta = json.loads(population_meta_path().read_text(encoding="utf-8"))
-        radius = float(meta.get("radius_arcmin") or 5.0) / 60.0
-        for index, cone in enumerate(meta.get("cones") or []):
-            features.append({
-                "id": f"cone-{index:02d}", "ra": _round(cone.get("ra")),
-                "dec": _round(cone.get("dec")), "radius_deg": radius,
-                "props": {"rows": cone.get("rows"), "star_id": cone.get("star_id"),
-                          "field": q1_field_for(float(cone["ra"]), float(cone["dec"]))},
-                "inspect": {"kind": "source", "id": f"population-cones/cone-{index:02d}"},
-            })
-    return _circles(features)
+    path = euclid_catalog_meta_path()
+    if not path.is_file():
+        return _circles([])
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    radius = float(meta["radius_arcmin"]) / 60.0
+    return _circles([{
+        "id": f"cone-{index:02d}", "ra": _round(cone["ra"]),
+        "dec": _round(cone["dec"]), "radius_deg": radius,
+        "props": {"rows": cone.get("rows"), "star_id": cone.get("star_id"),
+                  "field": q1_field_for(float(cone["ra"]), float(cone["dec"]))},
+        "inspect": {"kind": "source", "id": f"population-cones/cone-{index:02d}"},
+    } for index, cone in enumerate(meta["cones"])])
 
 
 def _jwst_mast() -> dict[str, Any]:
@@ -523,7 +515,7 @@ LAYERS: tuple[LayerSpec, ...] = (
               description="The Q1 positions the scene noise levels are drawn from.",
               home=_home("/synthetic/noise", "Synthetic › Noise")),
     LayerSpec("population-cones", "Population cones", "inputs", "circles",
-              _population_cones, lambda: (_mtime(population_meta_path()),),
+              _population_cones, lambda: (_mtime(euclid_catalog_meta_path()),),
               style={"color": "#0984e3", "opacity": 0.25},
               description="The Q1 MER + PHZ cones the galaxy prior is fitted on.",
               home=_home("/synthetic/galaxies?how=1", "Synthetic › Galaxies")),
