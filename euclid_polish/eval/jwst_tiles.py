@@ -20,10 +20,10 @@ from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.config import Config
 from euclid_polish.ensemble import EnsembleModel
 from euclid_polish.eval import jwst_resolution as jr
+from euclid_polish.eval.real_tiles import listing, tile_entry
+from euclid_polish.eval.stored_models import locations, milestones, model_list
 from euclid_polish.io import atomic, fits_plane
 from euclid_polish.training.inference import scaled_wcs_header
-from euclid_polish.web.helpers import milestones, model_catalog
-from euclid_polish.web.helpers import real_tiles as rt
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,7 +38,7 @@ EDR_MOSAIC = "nexus_mosaics/edr_wide_ep1_01/wide_ep1_01_{filter}_i2d_data.fits.g
 TileJWST = tuple[np.ndarray, np.ndarray, tuple[float, ...] | None]
 
 
-def nexus_entries(limit: int | None = None, ids: Collection[str] | None = None) -> list[rt.TileEntry]:
+def nexus_entries(limit: int | None = None, ids: Collection[str] | None = None) -> list[tile_entry.TileEntry]:
     """The NEXUS tiles that have a JWST image, at most ``limit`` of them.
 
     Parameters
@@ -48,11 +48,11 @@ def nexus_entries(limit: int | None = None, ids: Collection[str] | None = None) 
     ids : collection of str, optional
         Keep only the tiles with these identifiers.
     """
-    return [e for e in rt.list_entries("nexus")
+    return [e for e in listing.list_entries("nexus")
             if e.extras.get("jwst_file") and (ids is None or e.id in ids)][:limit]
 
 
-def euclid_input(cache: str, entry: rt.TileEntry) -> np.ndarray:
+def euclid_input(cache: str, entry: tile_entry.TileEntry) -> np.ndarray:
     """A tile's Euclid input, read from the resampling cache when it is there.
 
     Returns
@@ -64,7 +64,7 @@ def euclid_input(cache: str, entry: rt.TileEntry) -> np.ndarray:
     if os.path.isfile(path):
         with np.load(path) as data:
             return np.asarray(data["lr"], np.float32)
-    return np.asarray(rt.get_tile("nexus", entry.id, entry=entry).lr_e, np.float32)
+    return np.asarray(listing.get_tile("nexus", entry.id, entry=entry).lr_e, np.float32)
 
 
 def mosaic_path(band: str) -> str | None:
@@ -81,7 +81,7 @@ def mosaic_cache_dir(cache: str, band: str, mosaic: str | None) -> str:
     return os.path.join(cache, f"{band}-{os.path.basename(mosaic).split('_i2d')[0]}")
 
 
-def jwst_on_sr_grid(cache: str, entries: Sequence[rt.TileEntry], band: str, mosaic: str | None,
+def jwst_on_sr_grid(cache: str, entries: Sequence[tile_entry.TileEntry], band: str, mosaic: str | None,
                     log: Callable[[str], None] = _LOGGER.info) -> dict[str, TileJWST]:
     """Each tile's Euclid input and its JWST image on the super-resolved grid.
 
@@ -113,14 +113,14 @@ def jwst_on_sr_grid(cache: str, entries: Sequence[rt.TileEntry], band: str, mosa
     return _from_field_tiles(cache, entries, band)
 
 
-def _sr_wcs(entry: rt.TileEntry) -> WCS:
-    return WCS(scaled_wcs_header(rt.lr_header(entry), 2)).celestial
+def _sr_wcs(entry: tile_entry.TileEntry) -> WCS:
+    return WCS(scaled_wcs_header(listing.required_lr_header(entry), 2)).celestial
 
 
 def _save_tile(path: str, **arrays: np.ndarray) -> None:
     """Write one cache file atomically: a truncated one would be read by the next run."""
     with atomic.temporary_sibling(path, ".npz") as temporary:
-        np.savez(temporary, **arrays)
+        np.savez(temporary, allow_pickle=True, **arrays)
         os.replace(temporary, path)
 
 
@@ -132,13 +132,13 @@ def _shift_tuple(stored: np.ndarray) -> tuple[float, ...] | None:
     return tuple(stored) if stored.size else None
 
 
-def _from_field_tiles(cache: str, entries: Iterable[rt.TileEntry], band: str) -> dict[str, TileJWST]:
+def _from_field_tiles(cache: str, entries: Iterable[tile_entry.TileEntry], band: str) -> dict[str, TileJWST]:
     out: dict[str, TileJWST] = {}
     for entry in entries:
         path = os.path.join(cache, f"{entry.id}.npz")
         if not os.path.isfile(path):
             lr = euclid_input(cache, entry)
-            plane = rt.jwst_planes(entry)[0]
+            plane = listing.jwst_planes(entry)[0]
             jwst = jr.jwst_on_grid(np.asarray(plane["data"], np.float64), WCS(plane["header"]).celestial,
                                    _sr_wcs(entry), (2 * lr.shape[0], 2 * lr.shape[1]), JWST_PIXEL_ARCSEC,
                                    to_e=jr.mjysr_to_e(band))
@@ -149,7 +149,7 @@ def _from_field_tiles(cache: str, entries: Iterable[rt.TileEntry], band: str) ->
     return out
 
 
-def _from_mosaic(cache: str, entries: Sequence[rt.TileEntry], band: str, mosaic: str,
+def _from_mosaic(cache: str, entries: Sequence[tile_entry.TileEntry], band: str, mosaic: str,
                  log: Callable[[str], None]) -> dict[str, TileJWST]:
     folder = mosaic_cache_dir(cache, band, mosaic)
     os.makedirs(folder, exist_ok=True)
@@ -209,7 +209,7 @@ def band_runner(spec: str, band: str) -> Callable[[np.ndarray], np.ndarray]:
     Raises
     ------
     ValueError
-        If ``spec`` is unavailable or combines several models.
+        If ``spec`` is unavailable.
     """
     b = BANDS.index(band)
     if spec == "lr":
@@ -219,10 +219,10 @@ def band_runner(spec: str, band: str) -> Callable[[np.ndarray], np.ndarray]:
     if spec.startswith("milestone:"):
         model = milestones.load(*milestones.parse_spec(spec))
     else:
-        item = model_catalog.resolve_spec(spec)
-        if not item.available or len(item.reads) != 1:
-            raise ValueError(f"{spec}: not a runnable single model ({item.reason or 'a combiner'})")
-        model = EnsembleModel(model_catalog.ensemble_dir(), labels=[item.reads[0]],
+        item = model_list.resolve_spec(spec)
+        if not item.available:
+            raise ValueError(f"{spec}: not a runnable model ({item.reason})")
+        model = EnsembleModel(locations.ensemble_dir(), labels=[item.reads[0]],
                               include_universal=True, starless=False)
     return lambda lr: np.asarray(model.member_arrays(np.ascontiguousarray(lr, np.float32))[0],
                                  np.float32)[..., b]

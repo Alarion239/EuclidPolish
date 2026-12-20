@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import numpy as np
 from astropy.wcs import WCS
-from photutils.aperture import EllipticalAperture, aperture_photometry
+from photutils.aperture import ApertureMask, EllipticalAperture, aperture_photometry
 from photutils.segmentation import SegmentationImage, SourceCatalog, detect_sources
 
 from euclid_polish.config import Config
@@ -28,6 +28,7 @@ from euclid_polish.eval.battery.common import (
     MER_CATALOGUE,
     Battery,
     ModelInfo,
+    catalogue_column,
     field_key,
     field_truth,
     nexus_key,
@@ -37,9 +38,9 @@ from euclid_polish.eval.battery.common import (
 )
 from euclid_polish.eval.grids import lr_on_sr_grid
 from euclid_polish.eval.jwst_tiles import nexus_entries
+from euclid_polish.eval.real_tiles import listing
 from euclid_polish.photometry import electrons_to_ab_mag, uJy_to_ab_mag, uJy_to_electrons
 from euclid_polish.training.inference import scaled_wcs_header
-from euclid_polish.web.helpers import real_tiles as rt
 
 KRON_RANGES = ((21.0, 23.0), (23.0, 24.0), (24.0, 24.5), (24.5, 25.0), (21.0, 25.01))
 SYN_RANGES = ((19.0, 23.0), (23.0, 24.0), (24.0, 25.0), (25.0, 26.0))
@@ -66,10 +67,11 @@ def geometry(bt: Battery) -> dict[str, np.ndarray]:
     def compute():
         cat = mer.galaxies(mer.fetch_catalogue(MER_CATALOGUE))
         ra, dec = np.asarray(cat["right_ascension"], float), np.asarray(cat["declination"], float)
+        shapes = {k: catalogue_column(cat, k) for k in GEOMETRY_KEYS}
         tiles, rows_out, xs, ys, targets, measured = [], [], [], [], [], []
         for entry in nexus_entries(bt.limits.tiles):
-            lr = np.asarray(rt.get_tile("nexus", entry.id, entry=entry).lr_e, np.float32)
-            header = rt.lr_header(entry)
+            lr = np.asarray(listing.get_tile("nexus", entry.id, entry=entry).lr_e, np.float32)
+            header = listing.required_lr_header(entry)
             x, y = WCS(header).celestial.world_to_pixel_values(ra, dec)
             h, w = lr.shape[:2]
             reach = np.maximum(np.asarray(cat["kron_radius"], float),
@@ -78,7 +80,7 @@ def geometry(bt: Battery) -> dict[str, np.ndarray]:
                                     & (y - reach > 0) & (y + reach < h - 1))
             if not inside.size:
                 continue
-            rows = [{k: float(cat[k][i]) for k in GEOMETRY_KEYS} for i in inside]
+            rows = [{k: float(shapes[k][i]) for k in GEOMETRY_KEYS} for i in inside]
             target = float(np.median([r["fwhm"] for r in rows]))
             sr_wcs = WCS(scaled_wcs_header(header, 2)).celestial
             sx, sy = sr_wcs.world_to_pixel_values(ra[inside], dec[inside])
@@ -91,7 +93,7 @@ def geometry(bt: Battery) -> dict[str, np.ndarray]:
             targets += [target] * inside.size
         arrays = {"tile": np.array(tiles), "row": np.array(rows_out, np.int64), "x": np.array(xs, np.float64),
                   "y": np.array(ys, np.float64), "target": np.array(targets, np.float64),
-                  **{f"geo_{k}": np.array([float(cat[k][i]) for i in rows_out], np.float64)
+                  **{f"geo_{k}": shapes[k][np.array(rows_out, np.int64)]
                      for k in GEOMETRY_KEYS},
                   **{f"lr_{k}": v for k, v in _columns(measured).items()}}
         return {"n_galaxies": len(rows_out), "n_tiles": len(set(tiles))}, arrays
@@ -122,16 +124,15 @@ def run_kron(bt: Battery, info: ModelInfo) -> dict:
 def catalogue_columns(bt: Battery, geo: dict) -> dict[str, np.ndarray]:
     """``object_id``, VIS magnitude and the MER fluxes / errors (electrons) of the galaxies."""
     cat = mer.galaxies(mer.fetch_catalogue(MER_CATALOGUE))
-    sub = cat[geo["row"].tolist()]
+    rows = geo["row"]
     conv = {band: uJy_to_electrons(1.0, Config.get_band(name))
             for band, name in zip(fc.BANDS, Config.LR_INPUT_BAND_NAMES, strict=True)}
 
     def values(name, band):
-        col = sub[name]
-        return np.asarray(col.filled(np.nan) if hasattr(col, "filled") else col, np.float64) * conv[band]
+        return catalogue_column(cat, name)[rows] * conv[band]
 
-    out = {"object_id": np.asarray(sub["object_id"]),
-           "vis_mag": uJy_to_ab_mag(np.asarray(sub["flux_detection_total"], float)),
+    out = {"object_id": np.asarray(cat["object_id"])[rows],
+           "vis_mag": uJy_to_ab_mag(np.asarray(cat["flux_detection_total"], float)[rows]),
            "cat:kron_vis": values("flux_detection_total", "vis"),
            "err:kron_vis": values("fluxerr_detection_total", "vis")}
     for b in fc.BANDS:
@@ -246,7 +247,15 @@ def segment(v: np.ndarray) -> tuple[SegmentationImage | None, float, float]:
     """``(segmentation, median, σ)`` of a LR VIS plane: 3σ, 8 px."""
     med = float(np.median(v))
     sig = float(1.4826 * np.median(np.abs(v - med)))
-    return detect_sources(v - med, 3 * sig, npixels=8), med, sig
+    found = detect_sources(v - med, 3 * sig, npixels=8)
+    return found if isinstance(found, SegmentationImage) else None, med, sig
+
+
+def _ellipse_shape(ellipse) -> tuple[float, float, float]:
+    """Semi-axes (pixels) and position angle (radians) of an elliptical aperture."""
+    theta = ellipse.theta
+    return (float(ellipse.a), float(ellipse.b),
+            float(theta.to_value("rad")) if hasattr(theta, "to_value") else float(theta))
 
 
 def field_sources(lr: np.ndarray) -> tuple[list[dict], float]:
@@ -258,17 +267,21 @@ def field_sources(lr: np.ndarray) -> tuple[list[dict], float]:
     out = []
     H, W = v.shape
     for s in SourceCatalog(v - med, seg):
-        a_k = float(s.kron_aperture.a) if s.kron_aperture is not None else np.nan
+        ellipse = s.kron_aperture
+        if not isinstance(ellipse, EllipticalAperture):
+            continue
+        a_k, b_k, th = _ellipse_shape(ellipse)
         if not np.isfinite(a_k) or a_k <= 0:
             continue
-        b_k = float(s.kron_aperture.b)
-        theta = s.kron_aperture.theta
-        th = float(theta.to_value("rad")) if hasattr(theta, "to_value") else float(theta)
         x, y = float(s.xcentroid), float(s.ycentroid)
         if x - a_k < 2 or y - a_k < 2 or x + a_k > W - 3 or y + a_k > H - 3:
             continue
-        ap = EllipticalAperture((x, y), a_k, b_k, th).to_mask(method="center")
-        labs = np.unique(ap.multiply(seg.data))
+        mask = EllipticalAperture((x, y), a_k, b_k, th).to_mask(method="center")
+        assert isinstance(mask, ApertureMask)   # one position gives one mask
+        inside = mask.multiply(seg.data)
+        if inside is None:
+            continue
+        labs = np.unique(inside)
         labs = labs[(labs > 0) & (labs != s.label)]
         if labs.size:
             continue

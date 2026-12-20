@@ -54,6 +54,7 @@ from euclid_polish.eval.battery.common import (
     SHORT,
     Battery,
     ModelInfo,
+    catalogue_column,
     field_key,
     field_truth,
     nexus_key,
@@ -63,11 +64,11 @@ from euclid_polish.eval.battery.common import (
 )
 from euclid_polish.eval.battery.flux import boot_median, paired_median, segment, synthetic_sources, truth_mag
 from euclid_polish.eval.jwst_tiles import nexus_entries
+from euclid_polish.eval.real_tiles import listing
 from euclid_polish.photometry import uJy_to_ab_mag
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulator
 from euclid_polish.training.inference import scaled_wcs_header
-from euclid_polish.web.helpers import real_tiles as rt
 
 SR_PIXEL_ARCSEC = 0.05
 R_MAX = 60                                              # SR px: apertures out to 3″
@@ -198,11 +199,6 @@ def forward(sr: np.ndarray, kernels: list[np.ndarray]) -> np.ndarray:
                      for b, k in enumerate(kernels)], -1)
 
 
-def _float(table, name) -> np.ndarray:
-    col = table[name]
-    return np.asarray(col.filled(np.nan) if hasattr(col, "filled") else col, np.float64)
-
-
 def geometry(bt: Battery) -> dict[str, np.ndarray]:
     """Per galaxy: tile, object id, SR-grid centre, VIS magnitude, r_Kron (″),
     masked share, ring map, unmasked area and the input's curves; per tile its
@@ -211,11 +207,11 @@ def geometry(bt: Battery) -> dict[str, np.ndarray]:
         cat = mer.fetch_catalogue(MER_CATALOGUE)
         object_id = np.asarray(cat["object_id"])
         is_galaxy = np.isin(object_id, np.asarray(mer.galaxies(cat)["object_id"]))
-        ra, dec = _float(cat, "right_ascension"), _float(cat, "declination")
-        kron_lr = _float(cat, "kron_radius")
+        ra, dec = catalogue_column(cat, "right_ascension"), catalogue_column(cat, "declination")
+        kron_lr = catalogue_column(cat, "kron_radius")
         kron = np.clip(np.where(kron_lr > 0, kron_lr, 3.75) / 2.5, 1.0, 25.0) * 2.0   # SR px
-        ell, pa = _float(cat, "ellipticity"), _float(cat, "position_angle")
-        mag = uJy_to_ab_mag(_float(cat, "flux_detection_total"))
+        ell, pa = catalogue_column(cat, "ellipticity"), catalogue_column(cat, "position_angle")
+        mag = np.asarray(uJy_to_ab_mag(catalogue_column(cat, "flux_detection_total")))
         out = {k: [] for k in ("tile", "object_id", "x", "y", "mag", "kron_arcsec", "masked", "rings",
                                "area", "lr")}
         blank_tiles, blank = [], []
@@ -224,7 +220,8 @@ def geometry(bt: Battery) -> dict[str, np.ndarray]:
             lr = nexus_lr(entry)
             lr = spread(np.where(np.isfinite(lr), lr, 0.0).astype(np.float64))
             hole = (lr == 0).any(-1)
-            x, y = WCS(scaled_wcs_header(rt.lr_header(entry), 2)).celestial.world_to_pixel_values(ra, dec)
+            sr_wcs = WCS(scaled_wcs_header(listing.required_lr_header(entry), 2)).celestial
+            x, y = sr_wcs.world_to_pixel_values(ra, dec)
             owner, best = ownership(x, y, kron, ell, pa, hole.shape)
             free = (best > BLANK) & ~hole
             blank_tiles.append(entry.id)
@@ -234,7 +231,7 @@ def geometry(bt: Battery) -> dict[str, np.ndarray]:
             for i in np.flatnonzero(inside):
                 if object_id[i] in seen:
                     continue
-                ring, masked = rings(owner, best, hole, i, x[i], y[i])
+                ring, masked = rings(owner, best, hole, int(i), x[i], y[i])
                 if masked > MAX_MASKED:
                     continue
                 seen.add(object_id[i])
@@ -295,7 +292,7 @@ def tile_clusters(bt: Battery, centroids: np.ndarray) -> tuple[dict[str, int], d
     for entry in nexus_entries(bt.limits.tiles):
         lr = nexus_lr(entry)
         h, w = lr.shape[:2]
-        ra, dec = WCS(rt.lr_header(entry)).celestial.pixel_to_world_values((w - 1) / 2, (h - 1) / 2)
+        ra, dec = WCS(listing.lr_header(entry)).celestial.pixel_to_world_values((w - 1) / 2, (h - 1) / 2)
         clusters[entry.id] = nearest_cluster(centroids, float(ra), float(dec))
         holes[entry.id] = spread(np.where(np.isfinite(lr), lr, 0.0)) == 0
     return clusters, holes
@@ -398,18 +395,17 @@ def run_syn(bt: Battery, info: ModelInfo) -> dict:
     """The model's SR curves of every source of :func:`syn_geometry`, raw and
     through the field-averaged ePSF, and each field's blank-sky SR − truth;
     skipped without :data:`EPSF_DIR`."""
-    paths = epsf_paths()
-    if paths is None:
+    paths, geo = epsf_paths(), syn_geometry(bt)
+    if paths is None or geo is None:
         bt.log(f"  growth_syn · {info.name}: skipped, no training ePSFs in {EPSF_DIR}")
         return {}
-    geo = syn_geometry(bt)
 
     def compute():
         kernels = syn_kernels(paths)
         fwhm = target_fwhm()
         cog = np.full(geo["lr"].shape, np.nan)
         seen_cog = np.full(geo["lr"].shape, np.nan)
-        sky = np.full((len(geo["field"]), cog.shape[-1]), np.nan)
+        sky = np.full((len(geo["field"]), *cog.shape[-1:]), np.nan)
         for index, lr, target in test_fields(bt.limits.fields):
             sel = np.flatnonzero(geo["field"] == index)
             if not sel.size:

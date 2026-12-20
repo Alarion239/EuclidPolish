@@ -8,6 +8,7 @@ reference check (each number within its last quoted digit).
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 
@@ -44,7 +45,7 @@ def reference_id(info: ModelInfo) -> str:
     return info.member if info.step is None else f"{info.member}@{info.step}"
 
 
-def _get(d, *keys, default=None):
+def _get(d, *keys, default=None) -> Any:
     for k in keys:
         if not isinstance(d, dict) or k not in d:
             return default

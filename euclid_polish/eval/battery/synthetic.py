@@ -5,7 +5,7 @@ the score's test fields.
 Read from the console's universal-score store (``Models › Universal`` and its
 ``milestones/``) when it holds an entry of the same checkpoint and identity;
 otherwise — or with ``rescore`` — measured here from the SR cache with the
-score job's own per-field function (:func:`universal_models._field_measures`),
+score job's own per-field measures (:class:`.scoring.FieldMeasurements`),
 fields in the same order, so a measured score equals a stored one bit for bit.
 Nothing is written to the console's store.
 """
@@ -25,13 +25,9 @@ from euclid_polish.eval.battery.common import (
     target_fwhm,
     test_fields,
 )
-from euclid_polish.eval.combiner import BAND_NAMES
 from euclid_polish.eval.knee_psnr import KNEE_GRID_E, integrated_psnr
-from euclid_polish.eval.model_spectra import SpectraAccumulator
+from euclid_polish.eval.stored_models import milestone_scores, score_store, scoring
 from euclid_polish.training.inference import infer_checkpoint_learned_output_knee
-from euclid_polish.web.helpers import ensemble_viz as ev
-from euclid_polish.web.helpers import milestones
-from euclid_polish.web.helpers import universal_models as um
 
 STAGE = "synthetic"
 #: Period bands of the error-direction axis / diagonal ratio in the report.
@@ -43,13 +39,13 @@ def _store_paths(info: ModelInfo) -> tuple[dict, dict | None, str, str]:
     """``(index, its entry for this model, curves path, spectra path)`` in the
     console's score store."""
     if info.kind == "milestone":
-        index = milestones.read_scores(info.member)
+        index = milestone_scores.read_scores(info.member)
         entry = (index.get("steps") or {}).get(str(info.step))
-        base, stem = str(milestones.scores_dir()), f"{info.member}@{info.step}"
+        base, stem = str(milestone_scores.scores_dir()), f"{info.member}@{info.step}"
     else:
-        index = ev.read_universal_scores()
+        index = score_store.read_scores()
         entry = (index.get("models") or {}).get(info.member)
-        base, stem = ev.universal_scores_dir(), info.member
+        base, stem = score_store.scores_dir(), info.member
     return index, entry, os.path.join(base, f"{stem}.npz"), os.path.join(base, f"{stem}.spectra.json")
 
 
@@ -59,7 +55,7 @@ def stored_score(info: ModelInfo) -> tuple[dict, np.ndarray, np.ndarray, dict] |
     index, entry, curves_path, spectra_path = _store_paths(info)
     if not entry or entry.get("fingerprint") != info.fingerprint:
         return None
-    if not ev.universal_identity_matches(index.get("identity"), score_identity()):
+    if not score_store.identity_matches(index.get("identity"), score_identity()):
         return None
     if not (os.path.isfile(curves_path) and os.path.isfile(spectra_path)):
         return None
@@ -74,30 +70,16 @@ def stored_score(info: ModelInfo) -> tuple[dict, np.ndarray, np.ndarray, dict] |
 def measure_score(bt: Battery, info: ModelInfo) -> tuple[np.ndarray, np.ndarray, dict]:
     """``(fields, curves (F, K, C), spectra record)`` measured on the SR cache
     exactly as the score job measures them."""
-    fwhm = target_fwhm()
-    fields: list[int] = []
-    curves: list[np.ndarray] = []
-    spectra = SpectraAccumulator()
-    pending = []
-
-    def drain(limit: int) -> None:
-        while len(pending) > limit:
-            index, future = pending.pop(0)
-            curve, sums = future.result()
-            curves.append(curve)
-            spectra.merge(sums)
-            fields.append(index)
-
-    with ThreadPoolExecutor(max_workers=ev._KNEE_PSNR_WORKERS) as pool:
+    with ThreadPoolExecutor(max_workers=scoring.WORKERS) as pool:
+        measured = scoring.FieldMeasurements(pool, target_fwhm())
         for index, lr, target in test_fields(bt.limits.fields):
-            sr = bt.cache.get(info, field_key(index), lr)
-            pending.append((index, pool.submit(um._field_measures, sr, target, fwhm)))
-            drain(2 * ev._KNEE_PSNR_WORKERS)
-        drain(0)
-    return np.asarray(fields, np.int64), np.stack(curves), spectra.result(list(BAND_NAMES))
+            measured.add(index, bt.cache.get(info, field_key(index), lr), target)
+        curves = measured.curves()
+    return (np.asarray(measured.fields, np.int64), curves,
+            measured.spectra.result(list(scoring.BAND_NAMES)))
 
 
-def axis_diag_ratios(record: dict) -> dict[str, list[float]]:
+def axis_diag_ratios(record: dict) -> dict[str, list[float | None]]:
     """``{period band: [axis / diagonal per band]}`` of a spectra record's
     error direction (1 = no preferred direction; > 1 = a pixel-axis grid)."""
     pairs = ((record.get("direction") or {}).get("axis_diag")) or {}

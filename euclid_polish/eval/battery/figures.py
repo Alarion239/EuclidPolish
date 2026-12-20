@@ -25,6 +25,7 @@ from __future__ import annotations
 import csv
 import functools
 import os
+from collections.abc import Callable
 
 import numpy as np
 from astropy.table import Table
@@ -62,7 +63,7 @@ from euclid_polish.eval.jwst_tiles import (
     nexus_entries,
     noise_sigma,
 )
-from euclid_polish.web.helpers import real_tiles as rt
+from euclid_polish.eval.real_tiles import listing
 
 RGB = (3, 2, 0)                                  # H, J, VIS channels of a 4-band cube
 RGB_BANDS = ("H_E", "J_E", "VIS")
@@ -107,18 +108,18 @@ def _faint_crop(lr_vis: np.ndarray, sig_s: float) -> tuple[int, int]:
     """Crop origin holding the most LR VIS light at 1–30 σ_s (32-px grid, inside the border)."""
     S = ndimage.gaussian_filter(lr_vis.astype(np.float64), 2.0) / sig_s
     faint = ((S >= 1) & (S <= 30)).astype(float)
-    best = None
-    for y in range(32, 510 - 32 - GRID_CROP + 1, 32):
-        for x in range(32, 510 - 32 - GRID_CROP + 1, 32):
-            sc = faint[y // 2:(y + GRID_CROP) // 2, x // 2:(x + GRID_CROP) // 2].sum()
-            if best is None or sc > best[0]:
-                best = (sc, y, x)
-    return best[1], best[2]
+    origins = range(32, 510 - 32 - GRID_CROP + 1, 32)
+
+    def light(origin: tuple[int, int]) -> float:
+        y, x = origin
+        return faint[y // 2:(y + GRID_CROP) // 2, x // 2:(x + GRID_CROP) // 2].sum()
+
+    return max(((y, x) for y in origins for x in origins), key=light)
 
 
 def _galaxy_crop(tid: str, cat: Table, entries: dict) -> tuple[int, int]:
     """Crop origin centred on the tile's brightest MER galaxy ≥ 48 SR px inside."""
-    w = WCS(rt.lr_header(entries[tid])).celestial
+    w = WCS(listing.required_lr_header(entries[tid])).celestial
     x, y = w.world_to_pixel_values(np.asarray(cat["right_ascension"], float),
                                    np.asarray(cat["declination"], float))
     flux = np.asarray(cat["flux_detection_total"], float)
@@ -148,7 +149,7 @@ def grid_figure(bt: Battery, infos: list[ModelInfo], dom: str, band: str, path: 
     rows = []
     if dom == "real":
         cat = Table.read(MER_CATALOGUE)
-        entries = {e.id: e for e in rt.list_entries("nexus")}
+        entries = {e.id: e for e in listing.list_entries("nexus")}
         for tid in [t for t in grid.FIGURE_TILES if t in meta["tiles"]]:
             lr = grid.cache_tile(tid)[0]
             y0, x0 = _galaxy_crop(tid, cat, entries)
@@ -176,7 +177,8 @@ def grid_figure(bt: Battery, infos: list[ModelInfo], dom: str, band: str, path: 
         cut = (slice(y0, y0 + GRID_CROP), slice(x0, x0 + GRID_CROP))
         sel = [i for i, (y, x) in enumerate(origins)
                if y0 <= y <= y0 + GRID_CROP - 64 and x0 <= x <= x0 + GRID_CROP - 64]
-        panels = ([("truth (target PSF)", truth[cut], None)] if truth is not None else [])
+        panels: list[tuple[str, np.ndarray, np.ndarray | None]] = (
+            [("truth (target PSF)", truth[cut], None)] if truth is not None else [])
         panels.append(("Euclid input (cubic ×2)", inp[cut], None))
         for info in infos:
             if info.spec in srs:
@@ -604,12 +606,9 @@ def real_sky_picks(bt: Battery) -> dict:
             if not good.any():
                 continue
             score = np.where(good, ok["H_E"][tid + ":score"], -1)
-            best = None
-            for iy in range(score.shape[0]):
-                for ix in range(score.shape[1]):
-                    if good[iy, ix] and (best is None or score[iy, ix] > best[0]):
-                        best = (int(score[iy, ix]), 32 * iy + REAL_CROP // 2, 32 * ix + REAL_CROP // 2)
-            picks.append((best[0], tid, best[1], best[2]))
+            iy, ix = np.unravel_index(np.argmax(score), score.shape)
+            picks.append((int(score[iy, ix]), tid, 32 * int(iy) + REAL_CROP // 2,
+                          32 * int(ix) + REAL_CROP // 2))
         picks = sorted(picks, reverse=True)[:N_REAL]
         return {"picks": [list(p) for p in picks], "shift": shift, "sigma": sigma}, None
 
@@ -676,7 +675,7 @@ def keep_keys(bt: Battery, tests) -> set[str]:
 
 
 def jobs(bt: Battery, infos: list[ModelInfo], summaries: dict, out_dir: str,
-         tests) -> list[tuple[str, object]]:
+         tests) -> list[tuple[str, Callable[[], list[str | None]]]]:
     """``(name, job)`` per figure of the tests that ran; a job returns the
     paths it wrote (``None`` entries for a figure with nothing to draw)."""
     fig_dir = os.path.join(out_dir, "figures")

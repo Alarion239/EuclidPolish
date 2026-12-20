@@ -38,14 +38,14 @@ from scipy import ndimage
 
 from euclid_polish.config import Config
 from euclid_polish.eval import knee_attribution as ka
-from euclid_polish.eval.battery.common import MER_CATALOGUE, Battery, ModelInfo, records_dir
+from euclid_polish.eval.battery.common import MER_CATALOGUE, Battery, ModelInfo, catalogue_column, records_dir
 from euclid_polish.eval.jwst_tiles import nexus_entries
+from euclid_polish.eval.real_tiles import listing
 from euclid_polish.image.collection import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.training.brightness import BRIGHTNESS_KERNEL_PX, block_noise_factors, core_kernel
 from euclid_polish.training.forward_onthefly import member_psf_sets
 from euclid_polish.training.target_blur import blur_target_array
-from euclid_polish.web.helpers import real_tiles as rt
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 BANDS = [Config.get_band(n) for n in Config.HR_TARGET_BAND_NAMES]
@@ -192,7 +192,7 @@ def real_host_ids(n: int) -> list[str]:
 
 
 def real_lr(tile_id: str) -> np.ndarray:
-    return np.asarray(rt.get_tile("nexus", tile_id).lr_e, np.float32)
+    return np.asarray(listing.get_tile("nexus", tile_id).lr_e, np.float32)
 
 
 def maps(s: dict, i: int, shape=(235, 235)):
@@ -327,16 +327,11 @@ def run_hosts(bt: Battery, info: ModelInfo) -> dict:
 # the real-sky gain profile
 # --------------------------------------------------------------------------- #
 
-def _col(t: Table, name: str) -> np.ndarray:
-    c = t[name]
-    return np.asarray(c.filled(np.nan) if hasattr(c, "filled") else c, np.float64)
-
-
 def catalogue() -> dict[str, np.ndarray]:
     t = Table.read(MER_CATALOGUE)
-    out = {k: _col(t, k) for k in ("right_ascension", "declination", "point_like_prob", "kron_radius",
-                                   "ellipticity", "position_angle", "fwhm", "flux_detection_total",
-                                   "vis_det")}
+    out = {k: catalogue_column(t, k) for k in (
+        "right_ascension", "declination", "point_like_prob", "kron_radius", "ellipticity",
+        "position_angle", "fwhm", "flux_detection_total", "vis_det")}
     with np.errstate(divide="ignore", invalid="ignore"):
         out["mag"] = np.where(out["flux_detection_total"] > 0,
                               -2.5 * np.log10(out["flux_detection_total"]) + 23.9, np.nan)
@@ -446,7 +441,7 @@ def run_gain(bt: Battery, info: ModelInfo) -> dict:
         g_path = os.path.join(folder, "gain_G.tmp.npy")
         G = np.lib.format.open_memmap(g_path, "w+", np.float32, (len(tiles), 4, 255, 255, 4))
         R = np.zeros((len(tiles), 255, 255, 4), np.float32)
-        lrs = [np.asarray(rt.get_tile("nexus", e.id, entry=e).lr_e, np.float32) for e in tiles]
+        lrs = [np.asarray(listing.get_tile("nexus", e.id, entry=e).lr_e, np.float32) for e in tiles]
         for j, lr in enumerate(lrs):
             x = tf.constant(lr[None])
             sr, _a = fwd(x)
@@ -455,7 +450,7 @@ def run_gain(bt: Battery, info: ModelInfo) -> dict:
                 G[j, b] = gain(x, tf.constant(b)).numpy()[0]
         G.flush()
         try:
-            headers = [WCS(rt.lr_header(e)).celestial.to_header_string() for e in tiles]
+            headers = [WCS(listing.required_lr_header(e)).celestial.to_header_string() for e in tiles]
             payload = gain_profile(G, R, lrs, headers)
         finally:
             del G
@@ -640,24 +635,24 @@ def regenerate_inputs(out_dir: str, log=print) -> dict[str, str]:
             t = blur_target_array(np.asarray(im.data, np.float32), fwhm,
                                   pixel_scale_arcsec=im.pixel_scale_arcsec)
             dst.append(rebin(np.asarray(t, np.float32)))
-    K = fit_kernel(RT, lr_syn, factors)
+    K = fit_kernel(np.asarray(RT), lr_syn, factors)
     np.save(os.path.join(out_dir, "K_syn.npy"), K)
     log(f"K_syn centre {K[:, KERNEL_HALF, KERNEL_HALF].round(3)}")
     # the VIS e⁻ → AB zero point from the real MER cross-match
     t = Table.read(MER_CATALOGUE)
-    mer = {k: _col(t, k) for k in ("right_ascension", "declination", "point_like_prob",
+    mer = {k: catalogue_column(t, k) for k in ("right_ascension", "declination", "point_like_prob",
                                    "flux_detection_total")}
     with np.errstate(divide="ignore", invalid="ignore"):
         mer["mag"] = np.where(mer["flux_detection_total"] > 0,
                               -2.5 * np.log10(mer["flux_detection_total"]) + 23.9, np.nan)
     zp_terms = []
     for n, entry in enumerate(nexus_entries()):
-        lr = np.asarray(rt.get_tile("nexus", entry.id, entry=entry).lr_e, np.float32)
+        lr = np.asarray(listing.get_tile("nexus", entry.id, entry=entry).lr_e, np.float32)
         cat, _seg = _detect(np.asarray(lr[..., 0], np.float64))
         if cat is None:
             continue
         r = _rows(cat)
-        header = WCS(rt.lr_header(entry)).celestial.to_header_string()
+        header = WCS(listing.required_lr_header(entry)).celestial.to_header_string()
         mx, my = WCS(fits.Header.fromstring(header)).world_to_pixel_values(mer["right_ascension"],
                                                                             mer["declination"])
         inside = np.flatnonzero((mx > -3) & (mx < 258) & (my > -3) & (my < 258))
@@ -673,7 +668,7 @@ def regenerate_inputs(out_dir: str, log=print) -> dict[str, str]:
     syn: dict[str, list] = {}
     for i, lr in enumerate(lr_syn):
         cat, seg = _detect(np.asarray(lr[..., 0], np.float64))
-        if cat is None:
+        if cat is None or seg is None:
             continue
         r = _rows(cat)
         tr, c = np.asarray(RT[i][..., 0], np.float64), np.asarray(RC[i][..., 0], np.float64)
@@ -687,7 +682,7 @@ def regenerate_inputs(out_dir: str, log=print) -> dict[str, str]:
         syn.setdefault("star", []).append(star)
     out = {k: np.concatenate(v) for k, v in syn.items()}
     out["mag"] = zp - 2.5 * np.log10(np.clip(out["flux"], 1e-3, None))
-    np.savez(os.path.join(out_dir, "sources_syn.npz"), **out)
+    np.savez(os.path.join(out_dir, "sources_syn.npz"), allow_pickle=True, **out)
     with open(os.path.join(out_dir, "outskirt_zp.json"), "w", encoding="utf-8") as fh:
         json.dump({"zp": zp}, fh)
     return {name: os.path.join(out_dir, name)

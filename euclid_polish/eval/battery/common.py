@@ -6,7 +6,7 @@ The SR cache keeps one ``.npy`` per (model checkpoint, input): the file name
 carries a digest of the input array, so two tests that feed a model the same
 tile share one inference, and a tile fed differently (another input) never
 reads a stale output. Models are keyed by checkpoint (member, milestone step and
-:func:`~euclid_polish.ensemble.member_fingerprint`), not by spec string:
+:func:`~euclid_polish.ensemble_registry.member_fingerprint`), not by spec string:
 ``production`` and ``universal:member_NNN`` share outputs when they name the
 same checkpoint, and a re-pointed ``production`` never reads the old one's.
 """
@@ -25,15 +25,23 @@ from typing import Any
 
 import numpy as np
 import tensorflow as tf
+from astropy.table import Table
 
 from euclid_polish.config import Config
-from euclid_polish.ensemble import EnsembleModel, member_fingerprint
+from euclid_polish.ensemble import EnsembleModel
+from euclid_polish.ensemble_registry import member_fingerprint
 from euclid_polish.eval.jwst_tiles import euclid_input
-from euclid_polish.io import atomic
-from euclid_polish.web.helpers import ensemble_viz as ev
-from euclid_polish.web.helpers import milestones, model_catalog
-from euclid_polish.web.helpers import real_tiles as rt
-from euclid_polish.web.helpers import universal_models as um
+from euclid_polish.eval.real_tiles import listing
+from euclid_polish.eval.stored_models import (
+    locations,
+    milestones,
+    model_list,
+    model_specs,
+    score_store,
+    scoring,
+)
+from euclid_polish.image import Image
+from euclid_polish.io import atomic, fasrc_cache
 
 #: Bump when a measurement changes: stored results of another version are redone.
 VERSION = 1
@@ -58,7 +66,7 @@ class ModelInfo:
     slug: str           # path-safe spec
     name: str           # short display name ("238", "257@15M", "production (257)")
     kind: str           # production | universal | member | milestone
-    label: str          # the ensemble label it loads under
+    label: str          # the label it loads under
     member: str         # member_NNN
     step: int | None    # milestone step
     member_dir: str     # checkpoint dir
@@ -76,30 +84,35 @@ def step_text(step: int) -> str:
     return f"{step / 1e6:g}M" if step >= 1_000_000 else f"{step / 1e3:g}k"
 
 
+def _fingerprint(spec: str, member_dir: str) -> str:
+    """The fingerprint of the checkpoint of ``spec``; :class:`ValueError` without one."""
+    fingerprint = member_fingerprint(member_dir)
+    if fingerprint is None:
+        raise ValueError(f"{spec}: no checkpoint in {member_dir}")
+    return fingerprint
+
+
 def resolve(spec: str) -> ModelInfo:
     """A runnable single model (production, ``universal:``, ``member:`` or
-    ``milestone:``); :class:`ValueError` for a combiner or an unavailable one."""
-    canonical = model_catalog.canonical_spec(spec)
-    slug = model_catalog.spec_slug(canonical)
+    ``milestone:``); :class:`ValueError` for an unavailable one."""
+    canonical = model_specs.canonical_spec(spec)
+    slug = model_specs.spec_slug(canonical)
     if canonical.startswith("milestone:"):
         member, step = milestones.parse_spec(canonical)
         member_dir = os.path.join(milestones.materialize(member, step), member)
         return ModelInfo(canonical, slug, f"{member.removeprefix('member_')}@{step_text(step)}",
-                         "milestone", member, member, step, member_dir, member_fingerprint(member_dir))
-    item = model_catalog.resolve_spec(canonical)
+                         "milestone", member, member, step, member_dir, _fingerprint(canonical, member_dir))
+    item = model_list.resolve_spec(canonical)
     if not item.available:
         raise ValueError(f"{canonical}: not available ({item.reason})")
-    if len(item.reads) != 1:
-        raise ValueError(f"{canonical}: a combiner of {len(item.reads)} models; "
-                         "the battery runs single models")
     label = item.reads[0]
-    member = model_catalog.member_name(label)
-    member_dir = os.path.join(model_catalog.ensemble_dir(), member)
+    member = model_specs.member_name(label)
+    member_dir = os.path.join(locations.ensemble_dir(), member)
     number = member.removeprefix("member_")
-    kind = model_catalog.spec_kind(canonical)
+    kind = model_specs.spec_kind(canonical)
     name = f"production ({number})" if canonical == "production" else number
     return ModelInfo(canonical, slug, name, kind, label, member, None, member_dir,
-                     member_fingerprint(member_dir))
+                     _fingerprint(canonical, member_dir))
 
 
 class ModelRunner:
@@ -111,15 +124,16 @@ class ModelRunner:
         self._model: EnsembleModel | None = None
 
     def model(self, info: ModelInfo) -> EnsembleModel:
-        if self._info != info:
-            self.release()
-            if info.kind == "milestone":
-                self._model = milestones.load(info.member, info.step)
-            else:
-                self._model = EnsembleModel(model_catalog.ensemble_dir(), labels=[info.label],
-                                            include_universal=True, starless=False)
-            self._info = info
-        return self._model
+        if self._model is not None and self._info == info:
+            return self._model
+        self.release()
+        if info.step is not None:
+            model = milestones.load(info.member, info.step)
+        else:
+            model = EnsembleModel(locations.ensemble_dir(), labels=[info.label],
+                                  include_universal=True, starless=False)
+        self._model, self._info = model, info
+        return model
 
     def release(self) -> None:
         if self._model is not None:
@@ -129,7 +143,7 @@ class ModelRunner:
 
     def sr(self, info: ModelInfo, lr: np.ndarray) -> np.ndarray:
         """The model's SR of ``lr`` (electrons, ``(2h, 2w, 4)``), as every
-        console path computes it (``member_arrays`` of an ensemble of one)."""
+        console path computes it."""
         stack = self.model(info).member_arrays(np.ascontiguousarray(lr, np.float32))
         return np.asarray(stack[0], np.float32)
 
@@ -284,7 +298,7 @@ class Store:
         if arrays:
             tmp = self.npz_path(info, stage) + ".tmp"
             with open(tmp, "wb") as fh:
-                np.savez(fh, **arrays)
+                np.savez(fh, allow_pickle=True, **arrays)
             os.replace(tmp, self.npz_path(info, stage))
         out = {**payload, "_battery": self._stamp(info, stage), "_arrays": bool(arrays),
                "_written": time.strftime("%Y-%m-%dT%H:%M:%S")}
@@ -344,29 +358,34 @@ def use_records_dir(path: str | None) -> None:
 
 def score_identity() -> dict:
     """The Leaderboard's test fields, records and target (the console score's)."""
-    identity = ev.universal_score_identity()
+    identity = score_store.score_identity()
     if _records_override is not None:
-        identity = {**identity, "records_fp": ev._eval_records_fingerprint(_records_override, "test")}
+        identity = {**identity, "records_fp": score_store.test_records_fingerprint(_records_override)}
     return identity
 
 
 def records_dir() -> str:
-    return _records_override or ev._sky_records_local_dir()
+    return _records_override or fasrc_cache.records_local_dir()
 
 
-def test_fields(limit: int | None = None) -> Iterator[tuple[int, np.ndarray, object]]:
+def test_fields(limit: int | None = None) -> Iterator[tuple[int, np.ndarray, Image]]:
     """``(index, LR (255, 255, 4), HR record)`` of the score's test fields."""
     indices = list(score_identity()["indices"])[:limit]
-    yield from um._test_pairs(records_dir(), indices)
+    yield from scoring.field_pairs(records_dir(), indices)
 
 
 def target_fwhm() -> float:
     return float(score_identity()["target_psf_fwhm_arcsec"])
 
 
-def field_truth(target, fwhm: float) -> np.ndarray:
+def field_truth(target: Image, fwhm: float) -> np.ndarray:
     """The score's truth: the HR record blurred to the target PSF."""
-    return um._field_truth(target, fwhm)
+    return scoring.field_truth(target, fwhm)
+
+
+def catalogue_column(table: Table, name: str) -> np.ndarray:
+    """A column as float64, NaN where it is masked."""
+    return np.asarray(np.ma.filled(np.ma.asanyarray(table[name]), np.nan), np.float64)
 
 
 def experiment_tiles(record: str) -> list[str]:
@@ -379,8 +398,8 @@ def real_tile_input(ref: str) -> tuple[np.ndarray, np.ndarray]:
     """``(lr, model input)`` of a real tile ref: the input zeroes non-finite
     pixels (Sky › Compare's experiment code)."""
     source, ident = ref.split("/", 1)
-    entry = rt.get_entry(source, ident)
-    lr = rt.get_tile(source, ident, entry=entry).lr_e
+    entry = listing.get_entry(source, ident)
+    lr = listing.get_tile(source, ident, entry=entry).lr_e
     return lr, np.where(np.isfinite(lr), lr, 0.0).astype(np.float32)
 
 

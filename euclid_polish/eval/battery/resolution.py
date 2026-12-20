@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import functools
 import os
+from typing import Any
 
 import numpy as np
 
@@ -64,7 +65,8 @@ def band_tiles(band: str, limit: int | None = None):
     shifts = np.array([s for _l, _j, s in raw.values() if s is not None])
     if not len(shifts):
         shifts = cached_shifts(band)
-    field_shift = tuple(float(v) for v in np.median(shifts, axis=0))
+    dy, dx = np.median(shifts, axis=0)
+    field_shift = (float(dy), float(dx))
     tiles = [(tid, lr, jr.register(jwst, field_shift)) for tid, (lr, jwst, _s) in raw.items()]
     del raw
     b = BANDS.index(band)
@@ -92,7 +94,7 @@ def measure_band(bt: Battery, info: ModelInfo, band: str) -> tuple[dict, dict]:
         sr = bt.cache.get(info, nexus_key(tid), lr)[..., b]
         for acc in (*accs.values(), *scan.values()):
             acc.add(sr, jwst)
-    report = {name: jr.summary(acc) for name, acc in accs.items()}
+    report: dict[str, Any] = {name: jr.summary(acc) for name, acc in accs.items()}
     report["knee_scan"] = [
         {"multiple": m, "knee_e": round(m * sigma_e, 5), "sb": round(jr.sb_of_knee(band, m * sigma_e), 3),
          **{key: jr.summary(acc)[key] for key in ("resolution_coherence", "resolution_gain")}}

@@ -33,14 +33,15 @@ from euclid_polish.eval.battery.common import (
     RESOLUTION_CACHE,
     Battery,
     ModelInfo,
+    catalogue_column,
     field_key,
     field_truth,
     nexus_key,
     target_fwhm,
     test_fields,
 )
+from euclid_polish.eval.real_tiles import listing
 from euclid_polish.training.grid_penalty import default_detector
-from euclid_polish.web.helpers import real_tiles as rt
 
 W = 64
 BORDER = 32
@@ -82,7 +83,7 @@ def stride_origins(h: int, w: int, lo: int = 0, step: int = 32) -> list[tuple[in
 
 
 def highpass(img: np.ndarray) -> np.ndarray:
-    return detector().highpass(img[None].astype(np.float32)).numpy()[0]
+    return detector().highpass(tf.constant(img[None].astype(np.float32))).numpy()[0]
 
 
 def window_stats(img: np.ndarray, origins) -> dict[str, np.ndarray]:
@@ -91,7 +92,7 @@ def window_stats(img: np.ndarray, origins) -> dict[str, np.ndarray]:
     hp = highpass(img)
     wins = np.stack([hp[y:y + W, x:x + W, :] for y, x in origins])
     wins = np.transpose(wins, (0, 3, 1, 2))
-    on, pred = det.ring_power(wins)
+    on, pred = det.ring_power(tf.constant(wins))
     excess, spread = det._excess_and_spread(on, pred)
     excess, spread = excess.numpy(), spread.numpy()
     on_s = tf.reduce_sum(on, -1).numpy()
@@ -104,7 +105,7 @@ def protocol_z(img: np.ndarray, border: int) -> np.ndarray:
     """``border`` px dropped, then the detector's own non-overlapping windows."""
     h, w = img.shape[:2]
     crop = img[border:h - border, border:w - border] if border else img
-    return detector().zscore(crop[None].astype(np.float32)).numpy()[0]
+    return detector().zscore(tf.constant(crop[None].astype(np.float32))).numpy()[0]
 
 
 def lr_up(lr: np.ndarray) -> np.ndarray:
@@ -223,11 +224,6 @@ def prep(bt: Battery) -> tuple[dict, dict]:
     return meta, bt.store.arrays(None, "grid_prep")
 
 
-def _col(t: Table, name: str) -> np.ndarray:
-    x = t[name]
-    return np.asarray(x.filled(np.nan) if hasattr(x, "filled") else x, np.float64)
-
-
 def catalogue_masks(bt: Battery, meta: dict, arrays: dict) -> dict[str, np.ndarray]:
     """Per real window: ``star_near`` (a MER point source close enough to light
     it) and ``gal_in`` (its centre inside a galaxy's Kron ellipse)."""
@@ -235,20 +231,19 @@ def catalogue_masks(bt: Battery, meta: dict, arrays: dict) -> dict[str, np.ndarr
         origins = arrays["origins"]
         half_diag = 32 / np.sqrt(2.0) * np.sqrt(2.0)
         cat = Table.read(MER_CATALOGUE)
-        ra, dec = _col(cat, "right_ascension"), _col(cat, "declination")
-        plp = _col(cat, "point_like_prob")
-        mag = 23.9 - 2.5 * np.log10(np.clip(_col(cat, "flux_detection_total"), 1e-6, None))
+        ra, dec, plp, flux, vis_det, kr, ell, pa = (catalogue_column(cat, name) for name in (
+            "right_ascension", "declination", "point_like_prob", "flux_detection_total", "vis_det",
+            "kron_radius", "ellipticity", "position_angle"))
+        mag = 23.9 - 2.5 * np.log10(np.clip(flux, 1e-6, None))
         star = np.isfinite(plp) & (plp > 0.5) & np.isfinite(mag)
-        gal = ((_col(cat, "vis_det") == 1) & (plp < 0.1) & (_col(cat, "kron_radius") > 0)
-               & np.isfinite(_col(cat, "ellipticity")))
+        gal = (vis_det == 1) & (plp < 0.1) & (kr > 0) & np.isfinite(ell)
         r_star = 10.0 * 10 ** (0.25 * (21.0 - mag))
-        kr, ell, pa = _col(cat, "kron_radius"), _col(cat, "ellipticity"), _col(cat, "position_angle")
-        entries = {e.id: e for e in rt.list_entries("nexus")}
+        entries = {e.id: e for e in listing.list_entries("nexus")}
         cy = (origins[:, 0] + 32) / 2.0 - 0.5
         cx = (origins[:, 1] + 32) / 2.0 - 0.5
         star_near, gal_in, gal_big = [], [], []
         for tid in meta["tiles"]:
-            w = WCS(rt.lr_header(entries[tid])).celestial
+            w = WCS(listing.required_lr_header(entries[tid])).celestial
             x, y = w.world_to_pixel_values(ra, dec)
             near = (x > -400) & (x < 655) & (y > -400) & (y < 655)
             s = np.flatnonzero(near & star)
