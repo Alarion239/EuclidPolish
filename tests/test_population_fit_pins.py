@@ -1,8 +1,9 @@
 """The population fits return the recorded values on small synthetic samples.
 
 ``population_fit_pins.json`` holds the fitted numbers. They compare up to 0.3%: an optimizer stops somewhere
-near the minimum, and a change in the last digit of the inputs already moves some values by 0.06%. Record the
-file again only for an intended change of a fit::
+near the minimum, and a change in the last digit of the inputs already moves some values by 0.06%. Standard
+errors compare up to 3%: they come from numerical derivatives at that point and differ by 0.5% between CPUs.
+Record the file again only for an intended change of a fit::
 
     python -m tests.test_population_fit_pins
 """
@@ -28,6 +29,8 @@ from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from tests.test_conditional_color_sfr import fixture_radius_law, synthetic_rows, write_fixture_catalog
 
 PINS = Path(__file__).with_name("population_fit_pins.json")
+VALUE_TOLERANCE = 3e-3
+ERROR_TOLERANCE = 3e-2
 
 
 def cosmos_sample() -> dict[str, np.ndarray]:
@@ -169,7 +172,8 @@ def assert_same(found: Any, pinned: Any, where: str) -> None:
         for index, value in enumerate(pinned):
             assert_same(found[index], value, f"{where}[{index}]")
     elif isinstance(pinned, float):
-        assert found == pytest.approx(pinned, rel=3e-3, abs=1e-6), where
+        tolerance = ERROR_TOLERANCE if ".standard_errors[" in where else VALUE_TOLERANCE
+        assert found == pytest.approx(pinned, rel=tolerance, abs=1e-6), where
     else:
         assert found == pinned, where
 
