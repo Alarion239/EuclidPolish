@@ -41,14 +41,12 @@ from euclid_polish.sky.generation.stellar_sed import (
     stellar_prior_density_arcmin2,
 )
 from euclid_polish.sky.observation import nisp_artefacts
-from euclid_polish.sky.observation.bright_stars import (
-    load_off_field_prior,
-    parse_bright_star_recipe,
-)
+from euclid_polish.sky.observation.bright_star_recipe import parse_bright_star_recipe
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
 )
+from euclid_polish.sky.observation.off_field_stars import load_off_field_prior
 from euclid_polish.training.settings import SceneSettings
 from euclid_polish.training.smooth_light import field_colour, smooth_light
 from euclid_polish.training.target_blur import (
@@ -96,7 +94,7 @@ def validate_smooth_light(prob: float) -> float:
 
 def bright_star_kwargs(recipe: str | None) -> dict:
     """:class:`OnTheFlyForward` keyword arguments of a ``bright_stars``
-    recipe (``sky.observation.bright_stars.parse_bright_star_recipe``), the
+    recipe (``sky.observation.bright_star_recipe.parse_bright_star_recipe``), the
     in-field cap defaulting to ``Config.TRAIN_INFIELD_BRIGHT_MAG_MIN``."""
     kw = parse_bright_star_recipe(recipe)
     if kw["infield_bright_mag_min"] is None:

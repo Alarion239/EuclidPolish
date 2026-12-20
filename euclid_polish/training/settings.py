@@ -284,7 +284,7 @@ class ObservationSettings(Settings):
         ``"q1"``, ...). ``"off"``: none.
     bright_stars : str
         Bright-star effects: ``"off"``, ``"on"`` or a comma list, see
-        :func:`~euclid_polish.sky.observation.bright_stars.parse_bright_star_recipe`.
+        :func:`~euclid_polish.sky.observation.bright_star_recipe.parse_bright_star_recipe`.
     """
 
     forward_onthefly: bool = _setting(False, flag)

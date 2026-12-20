@@ -92,7 +92,7 @@ from euclid_polish.sky.generation.source_catalog import (
     read_sources,
 )
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
-from euclid_polish.sky.observation.bright_stars import parse_bright_star_recipe
+from euclid_polish.sky.observation.bright_star_recipe import parse_bright_star_recipe
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,

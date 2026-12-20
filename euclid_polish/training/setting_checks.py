@@ -15,7 +15,7 @@ from typing import Any
 from euclid_polish.config import Config
 from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
-from euclid_polish.sky.observation.bright_stars import canonical_bright_star_recipe
+from euclid_polish.sky.observation.bright_star_recipe import canonical_bright_star_recipe
 
 Scales = tuple[tuple[float, float, float, float], ...]
 Check = Callable[[str, Any], Any]
