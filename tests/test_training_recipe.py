@@ -86,9 +86,6 @@ def test_conversions_lose_nothing(changes):
     chosen = TrainingRecipe().replace(steps=100, lr_peak=1e-3, batch_size=2, **changes)
     assert TrainingRecipe.from_dict(json.loads(json.dumps(chosen.to_dict()))) == chosen
 
-    entry = json.loads(json.dumps(chosen.to_member_spec()))
-    assert TrainingRecipe.from_member_spec(entry, base=chosen.replace(loss="l2", smooth_light_prob=0.0)) == chosen
-
     origin = json.loads(json.dumps(chosen.to_origin()))
     read = TrainingRecipe.from_origin(origin)
     assert read.to_origin() == chosen.to_origin()
@@ -193,8 +190,6 @@ def test_unknown_names_suggest_the_near_ones():
         TrainingRecipe.from_dict({"network": {"asin_knees": None}})
     with pytest.raises(ValueError, match="'network'"):
         TrainingRecipe.from_dict({"networks": {}})
-    with pytest.raises(ValueError, match="'steps' is not a member-spec key"):
-        TrainingRecipe.from_member_spec({"steps": 5})
 
 
 def test_replace_takes_groups_and_leaves_the_original_alone():

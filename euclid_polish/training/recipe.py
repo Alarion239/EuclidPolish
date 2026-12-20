@@ -342,37 +342,6 @@ class TrainingRecipe:
         """
         return cls().replace(**recorded_settings(origin))
 
-    # -- --member-spec -- #
-
-    def to_member_spec(self) -> dict[str, Any]:
-        """Return the settings of :data:`MEMBER_SPEC_KEYS` as one ``--member-spec`` entry.
-
-        The other settings hold for a whole run of the script, which takes them as flags. The script reads
-        its JSON in :mod:`euclid_polish.training.members`, which also accepts the text forms of its flags.
-        This method and :meth:`from_member_spec` are for callers that hold a recipe.
-        """
-        spec = {name: _plain(self._value(name)) for name in MEMBER_SPEC_KEYS}
-        if spec["seed"] is None:
-            del spec["seed"]
-        return spec
-
-    @classmethod
-    def from_member_spec(cls, spec: Mapping[str, Any], *, base: TrainingRecipe | None = None) -> Self:
-        """Apply one ``--member-spec`` entry to ``base``, the settings of the run (default: the defaults).
-
-        ``scripts/train_ensemble.py`` does not use this, see :meth:`to_member_spec`.
-
-        Raises
-        ------
-        ValueError
-            For a key that a member spec may not hold, or an invalid value.
-        """
-        for name in spec:
-            if name not in MEMBER_SPEC_KEYS:
-                raise ValueError(f"{name!r} is not a member-spec key{close_names(name, MEMBER_SPEC_KEYS)}")
-        start = cls() if base is None else cls(**{group: getattr(base, group) for group in GROUPS})
-        return start.replace(**spec)
-
     # -- named recipes -- #
 
     @classmethod
