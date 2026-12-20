@@ -14,7 +14,7 @@ from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.sky.observation.noise import background_sigma_e
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
-from euclid_polish.training.members import _continue_identity
+from euclid_polish.training.members import continue_identity
 from euclid_polish.training.settings import check_setting
 from euclid_polish.training.smooth_light import field_colour, smooth_light
 from scripts.train_ensemble import build_specs, parse_args
@@ -90,7 +90,7 @@ def test_spec_cli_continue_and_origin(tmp_path, monkeypatch):
     d = tmp_path / "member_350"
     d.mkdir()
     (d / "origin.json").write_text(json.dumps({"smooth_light_prob": 0.2}))
-    assert _continue_identity("member_350", str(d), {}, {})["smooth_light_prob"] == 0.2
+    assert continue_identity("member_350", str(d), {}, {})["smooth_light_prob"] == 0.2
 
     monkeypatch.setattr(ens_mod, "Model", UntrainedModel)
     base = tmp_path / "ensemble"

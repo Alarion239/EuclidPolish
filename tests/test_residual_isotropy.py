@@ -24,7 +24,7 @@ from euclid_polish.training.isotropy import (
     MultiScaleIsotropy,
     ResidualIsotropy,
 )
-from euclid_polish.training.members import _continue_identity
+from euclid_polish.training.members import continue_identity
 from euclid_polish.training.models.wdsr import wdsr
 from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.trainer import Trainer
@@ -236,18 +236,18 @@ def test_member_spec_cli_and_continue_carry_the_knob(tmp_path):
     (d / "origin.json").write_text(json.dumps({"asinh_knees": list(KNEES), "knee_loss": "balanced", "learned_output_knee": {"init_e": 0.1},
                                                "isotropy_penalty": 0.5,
                                                "isotropy_knee": 0.01}))
-    identity = _continue_identity("member_312", str(d), {}, {})
+    identity = continue_identity("member_312", str(d), {}, {})
     assert identity["isotropy_penalty"] == 0.5 and identity["isotropy_knee"] == 0.01
     assert identity["isotropy_scales"] == LEGACY_SCALES          # recorded before the scales were
-    kept = _continue_identity("member_312", str(d), {}, {"isotropy_penalty": 0.0})
+    kept = continue_identity("member_312", str(d), {}, {"isotropy_penalty": 0.0})
     assert "isotropy_penalty" not in kept
-    reweighted = _continue_identity("member_312", str(d), {}, {"isotropy_penalty": 0.25})
+    reweighted = continue_identity("member_312", str(d), {}, {"isotropy_penalty": 0.25})
     assert "isotropy_penalty" not in reweighted                  # the spec's weight wins …
     assert reweighted["isotropy_knee"] == 0.01 and reweighted["isotropy_scales"] == LEGACY_SCALES  # … not its knee/scales
     (d / "origin.json").write_text(json.dumps({"asinh_knees": list(KNEES), "knee_loss": "balanced", "learned_output_knee": {"init_e": 0.1},
                                                "isotropy_penalty": 0.5,
                                                "isotropy_knee": 0.01, "isotropy_scales": [[64, 2, 21]]}))
-    assert _continue_identity("member_312", str(d), {}, {})["isotropy_scales"] == ((64.0, 2.0, 21.0, 1.0),)
+    assert continue_identity("member_312", str(d), {}, {})["isotropy_scales"] == ((64.0, 2.0, 21.0, 1.0),)
 
 
 def test_train_members_records_and_passes_the_knob(tmp_path, monkeypatch):
@@ -386,5 +386,5 @@ def test_the_tolerance_knob_from_member_spec_origin_and_continue(tmp_path, monke
     assert zero["isotropy_tolerance"] == 0.0 and default["isotropy_tolerance"] == DEFAULT_TOLERANCE
     assert models[0].trained["isotropy_tolerance"] == 0.0
     assert models[1].trained.get("isotropy_tolerance") is None
-    assert _continue_identity("member_316", str(base / "member_316"), {}, {})["isotropy_tolerance"] == 0.0
+    assert continue_identity("member_316", str(base / "member_316"), {}, {})["isotropy_tolerance"] == 0.0
 

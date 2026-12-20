@@ -10,14 +10,12 @@ import pytest
 from euclid_polish.config import Config
 from euclid_polish.forward.record_sets import provenance
 from euclid_polish.forward.record_sets.provenance import find_noise_model
-from euclid_polish.training.members import CHANGED_PREFIX
-from scripts.train_ensemble import (
-    _load_json_object_arg,
-    _require_current_validation_noise_model,
-    _require_matching_record_noise_models,
-    build_specs,
-    parse_args,
+from euclid_polish.training.members import (
+    CHANGED_PREFIX,
+    require_current_validation_noise_model,
+    require_matching_record_noise_models,
 )
+from scripts.train_ensemble import _load_json_object_arg, build_specs, parse_args
 
 
 def _mk_member(base, i):
@@ -63,7 +61,7 @@ def test_onthefly_requires_validation_with_the_current_noise_model(monkeypatch):
         "euclid_polish.training.members._record_noise_model",
         lambda _path: Config.NOISE_MODEL,
     )
-    _require_current_validation_noise_model(specs, "dirty_validate")
+    require_current_validation_noise_model(specs, "dirty_validate")
 
     for recorded in ("an-older-model", None):
         monkeypatch.setattr(
@@ -71,7 +69,7 @@ def test_onthefly_requires_validation_with_the_current_noise_model(monkeypatch):
             lambda _path, value=recorded: value,
         )
         with pytest.raises(ValueError, match="regenerate the validation split"):
-            _require_current_validation_noise_model(specs, "dirty_validate")
+            require_current_validation_noise_model(specs, "dirty_validate")
 
 
 def test_record_only_training_skips_the_validation_noise_check(monkeypatch):
@@ -81,7 +79,7 @@ def test_record_only_training_skips_the_validation_noise_check(monkeypatch):
         raise AssertionError("record-only runs must not read validation provenance")
 
     monkeypatch.setattr("euclid_polish.training.members._record_noise_model", unreadable)
-    _require_current_validation_noise_model(specs, "legacy_validate")
+    require_current_validation_noise_model(specs, "legacy_validate")
 
 
 def test_record_training_requires_one_noise_model(monkeypatch):
@@ -92,12 +90,12 @@ def test_record_training_requires_one_noise_model(monkeypatch):
         lambda path: models[path],
     )
     with pytest.raises(ValueError, match="use different noise models"):
-        _require_matching_record_noise_models(
+        require_matching_record_noise_models(
             specs, "dirty_train", "dirty_validate",
         )
 
     models["dirty_validate"] = "model-a"
-    _require_matching_record_noise_models(specs, "dirty_train", "dirty_validate")
+    require_matching_record_noise_models(specs, "dirty_train", "dirty_validate")
 
 def test_add_mode_uses_passed_names_and_seeds(tmp_path):
     base = str(tmp_path / "ens")

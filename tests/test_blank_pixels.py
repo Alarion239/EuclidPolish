@@ -355,7 +355,7 @@ def test_live_forward_crops_carry_blank_nisp_pixels():
 def test_member_spec_cli_and_continue_carry_blank_pixels(tmp_path):
     import json
 
-    from euclid_polish.training.members import _continue_identity
+    from euclid_polish.training.members import continue_identity
     from scripts.train_ensemble import build_specs, parse_args
     base = ["--count", "1", "--steps", "10"]
     spec = build_specs(parse_args(base + ["--member-spec", json.dumps([{"blank_pixels": "dr1"}])]),
@@ -369,7 +369,7 @@ def test_member_spec_cli_and_continue_carry_blank_pixels(tmp_path):
     d = tmp_path / "member_320"
     d.mkdir()
     (d / "origin.json").write_text(json.dumps({"blank_pixels": "dr1"}))
-    assert _continue_identity("member_320", str(d), {}, {})["blank_pixels"] == "dr1"
+    assert continue_identity("member_320", str(d), {}, {})["blank_pixels"] == "dr1"
 
 
 
@@ -458,7 +458,7 @@ def test_new_live_training_blanks_pixels_by_default(tmp_path):
     import json
 
     from euclid_polish.ensemble import MemberTrainSpec
-    from euclid_polish.training.members import _continue_identity
+    from euclid_polish.training.members import continue_identity
     from scripts.train_ensemble import build_specs, parse_args
     assert Config.TRAIN_BLANK_PIXELS == "dr1_light2"
     assert _live_forward().blank_pixels == "dr1_light2"
@@ -475,11 +475,11 @@ def test_new_live_training_blanks_pixels_by_default(tmp_path):
 def test_members_trained_before_blank_pixels_continue_without_them(tmp_path):
     import json
 
-    from euclid_polish.training.members import _continue_identity
+    from euclid_polish.training.members import continue_identity
     d = tmp_path / "member_257"
     d.mkdir()
     (d / "origin.json").write_text(json.dumps({"loss_floor": 0.25}))
-    assert _continue_identity("member_257", str(d), {}, {})["blank_pixels"] == "off"
+    assert continue_identity("member_257", str(d), {}, {})["blank_pixels"] == "off"
 
 
 # --------------------------------------------------------------------------- #

@@ -14,7 +14,7 @@ from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.sky.observation import nisp_artefacts as na
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
-from euclid_polish.training.members import _continue_identity
+from euclid_polish.training.members import continue_identity
 from scripts.train_ensemble import build_specs, parse_args
 from tests.test_galaxy_blur import KW, UntrainedModel
 
@@ -83,9 +83,9 @@ def test_spec_cli_continue_and_origin(tmp_path, monkeypatch):
     d = tmp_path / "member_350"
     d.mkdir()
     (d / "origin.json").write_text(json.dumps({"nisp_artefacts": "mask"}))
-    assert _continue_identity("member_350", str(d), {}, {})["nisp_artefacts"] == "mask"
+    assert continue_identity("member_350", str(d), {}, {})["nisp_artefacts"] == "mask"
     (d / "origin.json").write_text(json.dumps({}))
-    assert _continue_identity("member_350", str(d), {}, {})["nisp_artefacts"] == "off"
+    assert continue_identity("member_350", str(d), {}, {})["nisp_artefacts"] == "off"
 
     monkeypatch.setattr(ens_mod, "Model", UntrainedModel)
     base = tmp_path / "ensemble"

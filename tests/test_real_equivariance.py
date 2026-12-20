@@ -30,7 +30,7 @@ from euclid_polish.training.equivariance import (
     step_code,
 )
 from euclid_polish.training.losses import channel_balanced_loss, l2_loss
-from euclid_polish.training.members import _continue_identity
+from euclid_polish.training.members import continue_identity
 from euclid_polish.training.models.output_knee import LearnedOutputKnee
 from euclid_polish.training.models.wdsr import wdsr
 from euclid_polish.training.penalties import Penalties
@@ -476,7 +476,7 @@ def test_the_knob_from_member_spec_origin_and_continue(tmp_path, monkeypatch):
     assert models[0].trained["real_equivariance_mask"] == (3, 2)
     assert models[2].trained["real_equivariance_mask"] is None      # the default, which is (4, 4)
     assert "real_equivariance" not in models[1].trained
-    kept = _continue_identity("member_401", str(base / "member_401"), {}, {})
+    kept = continue_identity("member_401", str(base / "member_401"), {}, {})
     assert (kept["real_equivariance"], kept["real_equivariance_tiles"],
             kept["real_equivariance_batch"]) == (1.0, "real/edf_fs.npy", 2)
     assert kept["real_equivariance_ramp"] == (0.8, 0.9)
@@ -485,8 +485,8 @@ def test_the_knob_from_member_spec_origin_and_continue(tmp_path, monkeypatch):
     old = json.loads((base / "member_401" / "origin.json").read_text())
     del old["real_equivariance_mask"]
     (base / "member_401" / "origin.json").write_text(json.dumps(old))
-    assert _continue_identity("member_401", str(base / "member_401"), {}, {})["real_equivariance_mask"] == (0, 0)
-    assert "real_equivariance" not in _continue_identity("member_402", str(base / "member_402"), {}, {})
+    assert continue_identity("member_401", str(base / "member_401"), {}, {})["real_equivariance_mask"] == (0, 0)
+    assert "real_equivariance" not in continue_identity("member_402", str(base / "member_402"), {}, {})
 
 
 # -- the real tile set builder --------------------------------------------------

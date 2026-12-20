@@ -27,7 +27,7 @@ from euclid_polish.sky.observation.noise import (
 from euclid_polish.training.augmentation import asinh_stretch_multi_knee
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from euclid_polish.training.losses import knee_floored_loss, knee_stretched_loss, l2_loss
-from euclid_polish.training.members import _continue_identity
+from euclid_polish.training.members import continue_identity
 from scripts.train_ensemble import build_specs, parse_args
 from tests._stand_ins import UntrainedModel
 
@@ -179,7 +179,7 @@ def test_member_spec_cli_and_continue_carry_both_knobs(tmp_path):
     (d / "origin.json").write_text(json.dumps({"asinh_knees": list(KNEES), "knee_loss": "balanced", "learned_output_knee": {"init_e": 0.1},
                                                "loss_floor": 0.25,
                                                "noise_texture_jitter": True}))
-    identity = _continue_identity("member_310", str(d), {}, {})
+    identity = continue_identity("member_310", str(d), {}, {})
     assert identity["loss_floor"] == 0.25 and identity["noise_texture_jitter"] is True
 
 

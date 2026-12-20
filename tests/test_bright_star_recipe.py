@@ -15,7 +15,7 @@ from euclid_polish.sky.observation.bright_stars import (
     parse_bright_star_recipe,
 )
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
-from euclid_polish.training.members import _continue_identity
+from euclid_polish.training.members import continue_identity
 from scripts.run_pipeline import _infield_kwargs, _observation_config_from_args
 from scripts.run_pipeline import parse_args as parse_run_args
 from scripts.train_ensemble import build_specs, parse_args
@@ -71,11 +71,11 @@ def test_member_spec_cli_and_continue_carry_bright_stars(tmp_path):
     d = tmp_path / "member_330"
     d.mkdir()
     (d / "origin.json").write_text(json.dumps({"bright_stars": "far,nisp_taper"}))
-    assert _continue_identity("member_330", str(d), {}, {})["bright_stars"] == "far,nisp_taper"
+    assert continue_identity("member_330", str(d), {}, {})["bright_stars"] == "far,nisp_taper"
     old = tmp_path / "member_331"
     old.mkdir()
     (old / "origin.json").write_text(json.dumps({}))
-    assert _continue_identity("member_331", str(old), {}, {})["bright_stars"] == "off"
+    assert continue_identity("member_331", str(old), {}, {})["bright_stars"] == "off"
 
 
 

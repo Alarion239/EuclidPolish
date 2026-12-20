@@ -32,11 +32,13 @@ without it the script takes the next free on-disk indices.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
 import sys
 from collections.abc import Sequence
-from typing import Any
+from os import PathLike
+from typing import Any, NoReturn
 
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
@@ -56,14 +58,17 @@ from euclid_polish.training.kinds import (  # noqa: E402
     loss_for,
 )
 from euclid_polish.training.members import (  # noqa: E402
-    _load_json_object_arg,
-    _milestones,
-    _require_current_validation_noise_model,
-    _require_matching_record_noise_models,
-    build_specs,
+    RunOptions,
+    plan_members,
+    require_current_validation_noise_model,
+    require_matching_record_noise_models,
     required_record_names,
 )
-from euclid_polish.training.setting_text import check_retired_text, write_setting  # noqa: E402
+from euclid_polish.training.setting_text import (  # noqa: E402
+    check_retired_text,
+    member_entries,
+    write_setting,
+)
 from euclid_polish.training.settings import (  # noqa: E402
     DEFAULT_OUTPUT_KNEE_E,
     FACTS,
@@ -494,6 +499,75 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
+def _fail(message: object, cause: BaseException | None = None) -> NoReturn:
+    """End the script as ``argparse`` does for a bad argument: one line and status 2."""
+    print(f"✗ {message}")
+    raise SystemExit(2) from cause
+
+
+def _names(text: str) -> tuple[str, ...]:
+    return tuple(name.strip() for name in text.split(",") if name.strip())
+
+
+def _array_task(args: argparse.Namespace) -> int | None:
+    """The position of the member that this job of a SLURM array trains; ``None``: all members."""
+    if not args.array_task:
+        return None
+    try:
+        return int(os.environ.get("SLURM_ARRAY_TASK_ID", ""))
+    except ValueError as exc:
+        raise ValueError("--array-task requires integer SLURM_ARRAY_TASK_ID") from exc
+
+
+def build_specs(args: argparse.Namespace, base: str | PathLike[str]) -> list[MemberTrainSpec]:
+    """Return the jobs that the arguments ask for; end the script with status 2 if they are not valid."""
+    try:
+        return plan_members(RunOptions(
+            mode=args.mode, flags=vars(args), entries=member_entries(args.member_spec),
+            base_seed=args.base_seed, count=args.count, new_names=_names(args.member_names), members=_names(args.members),
+            extra_steps=args.extra_steps, target_steps=args.target_steps, fork_from=args.fork_from,
+            fork_track=args.fork_track, task=_array_task(args)), base)
+    except (OSError, ValueError) as exc:
+        _fail(exc, exc)
+
+
+def _milestones(value: str | None, evaluate_every: int) -> tuple[int, ...]:
+    """``--milestones`` as sorted steps; a step that no validation reaches is an error."""
+    if not value:
+        return ()
+    try:
+        steps = sorted({int(float(step)) for step in str(value).split(",") if step.strip()})
+    except ValueError as exc:
+        _fail(f"--milestones must be comma-separated steps, got {value!r}", exc)
+    bad = [step for step in steps if step <= 0 or step % int(evaluate_every)]
+    if bad:
+        _fail(f"--milestones {bad} are not positive multiples of --evaluate-every {evaluate_every}")
+    return tuple(steps)
+
+
+def _load_json_object_arg(inline_json: str, file_path: str, *, label: str) -> dict[str, Any] | None:
+    """A JSON object given as text or as a file, but not both; ``None`` if neither."""
+    inline = str(inline_json or "").strip()
+    path = str(file_path or "").strip()
+    if inline and path:
+        raise ValueError(f"{label} JSON and file are mutually exclusive")
+    if path:
+        try:
+            with open(path, encoding="utf-8") as handle:
+                inline = handle.read().strip()
+        except OSError as exc:
+            raise ValueError(f"could not read {label} file {path!r}") from exc
+    if not inline:
+        return None
+    try:
+        payload = json.loads(inline)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{label} is not valid JSON: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError(f"{label} must contain a JSON object")
+    return payload
+
+
 class _Progress:
     """Reports the run as one bar over the steps of all its jobs, and one validation curve.
 
@@ -569,8 +643,8 @@ def _check_records(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> No
 def _check_noise_models(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> None:
     """Raise ``ValueError`` if training and validation would see different noise."""
     validation = tfrecord_path(args.records_dir, "dirty_validate")
-    _require_current_validation_noise_model(specs, validation)
-    _require_matching_record_noise_models(specs, tfrecord_path(args.records_dir, "dirty_train"), validation)
+    require_current_validation_noise_model(specs, validation)
+    require_matching_record_noise_models(specs, tfrecord_path(args.records_dir, "dirty_train"), validation)
 
 
 def _star_prior(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> dict | None:

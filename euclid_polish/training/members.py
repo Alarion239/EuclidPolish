@@ -1,30 +1,27 @@
-"""Training runs of the lab: from command-line settings to one job per network.
+"""Training runs of the lab: from the options of a run to one job per network.
 
 ``scripts/train_ensemble.py`` trains networks that live in ``<base>/member_NN/``. A run adds members,
-continues them or forks them. :func:`build_specs` turns its arguments into one :class:`MemberTrainSpec` per
+continues them or forks them. :func:`plan_members` turns its options into one :class:`MemberTrainSpec` per
 member, and :func:`~euclid_polish.ensemble.train_members` trains that list.
 """
 
 from __future__ import annotations
 
-import argparse
 import glob
-import json
 import os
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, replace
 from os import PathLike
-from typing import Any, NoReturn
+from typing import Any
 
 from euclid_polish.config import Config
 from euclid_polish.forward.record_sets.provenance import record_noise_model
 from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import POLISH, RETIRED
-from euclid_polish.training.origin import ORIGIN_FILENAME, checkpoint_exists, read_origin
+from euclid_polish.training.origin import checkpoint_exists, read_origin
 from euclid_polish.training.recipe import TrainingRecipe, recorded_settings
 from euclid_polish.training.setting_text import (
     check_knee_loss,
-    member_entries,
     member_settings,
     read_setting,
 )
@@ -190,32 +187,62 @@ def _joined(values: Iterable[float]) -> str:
     return ",".join(f"{value:g}" for value in values)
 
 
-def _fail(message: object, cause: BaseException | None = None) -> NoReturn:
-    """End the script as ``argparse`` does for a bad argument: one line and status 2."""
-    print(f"✗ {message}")
-    raise SystemExit(2) from cause
+@dataclass(frozen=True, kw_only=True)
+class RunOptions:
+    """What a run shall train, as the arguments of ``scripts/train_ensemble.py`` say it.
 
+    Parameters
+    ----------
+    mode : {"add", "continue", "fork"}
+        Train new members, continue existing ones, or start new ones from the weights of another.
+    flags : mapping
+        Name of a training setting -> its value for the whole run, as text or in its type.
+    entries : sequence of dict
+        What each member changes of it, by position, as
+        :func:`~euclid_polish.training.setting_text.member_entries` gives it. Members past its end change
+        nothing.
+    base_seed : int
+        Seed of the first member; the others follow. Negative: a random one.
+    count : int or None
+        Number of new members. Default: 5, or 1 for a fork.
+    new_names : sequence of str
+        Names for the new members. Those without one, or whose name is taken, get the next free one.
+    members : sequence of str
+        The members to continue.
+    extra_steps, target_steps : int or None
+        Continue by so many steps, or up to this one. Default: 50,000 more.
+    fork_from : str
+        The source of a fork.
+    fork_track : {"psnr", "loss"}
+        Which of the best checkpoints of the source to take.
+    task : int or None
+        Train only the member at this position. Several jobs of one array share the rest of the options.
+    """
 
-# -- settings of the run -- #
+    mode: str
+    flags: Mapping[str, Any]
+    entries: Sequence[dict[str, Any]] = ()
+    base_seed: int = -1
+    count: int | None = None
+    new_names: Sequence[str] = ()
+    members: Sequence[str] = ()
+    extra_steps: int | None = None
+    target_steps: int | None = None
+    fork_from: str = ""
+    fork_track: str = "psnr"
+    task: int | None = None
 
-def _member_overrides(args: argparse.Namespace, k: int) -> list[dict[str, Any]]:
-    """One ``--member-spec`` entry per member, by position; ``{}`` for the members a short list leaves out."""
-    entries = member_entries(args.member_spec)
-    return [entries[i] if i < len(entries) else {} for i in range(k)]
+    def entry(self, i: int) -> dict[str, Any]:
+        """Return what member ``i`` changes."""
+        return self.entries[i] if i < len(self.entries) else {}
 
-
-def _milestones(value: str | None, evaluate_every: int) -> tuple[int, ...]:
-    """``--milestones`` as sorted steps; a step that no validation reaches is an error."""
-    if not value:
-        return ()
-    try:
-        steps = sorted({int(float(step)) for step in str(value).split(",") if step.strip()})
-    except ValueError as exc:
-        _fail(f"--milestones must be comma-separated steps, got {value!r}", exc)
-    bad = [step for step in steps if step <= 0 or step % int(evaluate_every)]
-    if bad:
-        _fail(f"--milestones {bad} are not positive multiples of --evaluate-every {evaluate_every}")
-    return tuple(steps)
+    def positions(self, count: int) -> Sequence[int]:
+        """Return the positions of the members to train, out of ``count``."""
+        if self.task is None:
+            return range(count)
+        if not 0 <= self.task < count:
+            raise ValueError(f"SLURM_ARRAY_TASK_ID={self.task} is outside 0..{count - 1}")
+        return (self.task,)
 
 
 # -- member folders -- #
@@ -230,60 +257,36 @@ def _next_free_name(base: str, *, start_past: int = -1) -> str:
     return f"member_{max([start_past, *(i for i in used if i is not None)]) + 1:02d}"
 
 
+def _claim(base: str, name: str) -> bool:
+    """Create the folder of a new member. False if it exists: another job was faster."""
+    try:
+        os.makedirs(os.path.join(base, name), exist_ok=False)
+    except FileExistsError:
+        return False
+    return True
+
+
 def _claim_fresh_name(base: str, wanted: str | None, *, reserved: Sequence[str]) -> str:
     """Create the folder of a new member and return its name.
 
     Queued jobs may have been given the same name. Creating the folder is the claim: the job that fails moves
     on, past every name in ``reserved``, until it creates one.
     """
-    if wanted:
-        try:
-            os.makedirs(os.path.join(base, wanted), exist_ok=False)
-            return wanted
-        except FileExistsError:
-            pass
+    if wanted and _claim(base, wanted):
+        return wanted
     start_past = max([i for i in map(_member_index, reserved) if i is not None], default=-1)
-    while True:
-        shifted = _next_free_name(base, start_past=start_past)
-        try:
-            os.makedirs(os.path.join(base, shifted), exist_ok=False)
-        except FileExistsError:
-            continue
-        if wanted:
-            print(f"  ⚠ {wanted} already exists on disk — shifted to {shifted}")
-        return shifted
+    while not _claim(base, shifted := _next_free_name(base, start_past=start_past)):
+        pass
+    if wanted:
+        print(f"  ⚠ {wanted} already exists on disk — shifted to {shifted}")
+    return shifted
 
 
-def _wanted_names(args: argparse.Namespace) -> list[str]:
-    return [name.strip() for name in args.member_names.split(",") if name.strip()]
-
-
-def _fresh_names(args: argparse.Namespace, base: str, k: int) -> list[str]:
-    """Claim ``k`` new members: those of ``--member-names`` first, then free ones."""
-    reserved = _wanted_names(args)[:k]
+def _fresh_names(base: str, new_names: Sequence[str], k: int) -> list[str]:
+    """Claim ``k`` new members: those of ``new_names`` first, then free ones."""
+    reserved = new_names[:k]
     wanted = [*reserved, *([None] * (k - len(reserved)))]
     return [_claim_fresh_name(base, name, reserved=reserved) for name in wanted]
-
-
-def _array_index(args: argparse.Namespace, count: int) -> int | None:
-    """The member this process trains in ``--array-task`` mode, else ``None``."""
-    if not args.array_task:
-        return None
-    try:
-        index = int(os.environ.get("SLURM_ARRAY_TASK_ID", ""))
-    except ValueError as exc:
-        _fail("--array-task requires integer SLURM_ARRAY_TASK_ID", exc)
-    if not 0 <= index < count:
-        _fail(f"SLURM_ARRAY_TASK_ID={index} is outside 0..{count - 1}")
-    return index
-
-
-def _read_origin(member_dir: str | PathLike[str]) -> dict[str, Any]:
-    """The member's ``origin.json``, ``{}`` if it has none."""
-    try:
-        return read_origin(member_dir)
-    except (OSError, ValueError) as exc:
-        _fail(f"cannot read {os.path.join(member_dir, ORIGIN_FILENAME)}: {exc}", exc)
 
 
 # -- what a continued member keeps -- #
@@ -317,14 +320,14 @@ def _is_kept(setting: str, recorded: Mapping[str, Any], override: Mapping[str, A
                                                 or read_setting(switch, override[switch]) not in OFF)
 
 
-def _continue_identity(name: str, member_dir: str | PathLike[str], run: Mapping[str, Any],
-                       override: Mapping[str, Any]) -> dict[str, Any]:
-    """The settings of a continued member that come from its ``origin.json``, and not from the flags.
+def continue_identity(name: str, member_dir: str | PathLike[str], run: Mapping[str, Any],
+                      override: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the settings of a continued member that come from its ``origin.json``, and not from the flags.
 
     ``run`` holds the settings as the run has them; each one that gives way is reported. ``override`` is the
     member's ``--member-spec`` entry: what it names changes on purpose, except the target.
     """
-    recorded = _recorded(name, _read_origin(member_dir))
+    recorded = _recorded(name, read_origin(member_dir))
     kept = {setting: recorded[setting] for setting in _KEPT if _is_kept(setting, recorded, override)}
     for setting, value in kept.items():
         if run.get(setting) != value:
@@ -354,108 +357,102 @@ def _recorded_network(recorded: Mapping[str, Any]) -> NetworkSettings:
     return NetworkSettings(**{name: recorded[name] for name in NETWORK_SETTINGS if name in recorded})
 
 
-def _continue_specs(args: argparse.Namespace, base: str, base_seed: int) -> list[MemberTrainSpec]:
-    names = [name.strip() for name in args.members.split(",") if name.strip()]
-    if not names:
-        _fail("--mode continue needs --members")
-    target = None if args.target_steps is None else int(args.target_steps)
-    extra = 50_000 if args.extra_steps is None else int(args.extra_steps)
+def _continue_specs(options: RunOptions, base: str, base_seed: int) -> list[MemberTrainSpec]:
+    if not options.members:
+        raise ValueError("--mode continue needs --members")
+    target = options.target_steps
+    extra = 50_000 if options.extra_steps is None else options.extra_steps
     if target is not None and target <= 0:
-        _fail("--target-steps must be positive")
+        raise ValueError("--target-steps must be positive")
     if target is None and extra <= 0:
-        _fail("--extra-steps must be positive")
-    index = _array_index(args, len(names))
-    overrides = _member_overrides(args, len(names))
+        raise ValueError("--extra-steps must be positive")
+    batch_size = options.flags["batch_size"]
     specs = []
-    for i in range(len(names)) if index is None else [index]:
-        name, override = names[i], overrides[i]
+    for i in options.positions(len(options.members)):
+        name, override = options.members[i], options.entry(i)
         folder = os.path.join(base, name)
         step = checkpoint_step(folder) if checkpoint_exists(folder) else None
         if step is None:
-            _fail(f"{name}: no checkpoint to continue from in {folder}")
+            raise ValueError(f"{name}: no checkpoint to continue from in {folder}")
         if target is not None and step >= target:
             print(f"  ✓ {name}: already at step {step:,} (target {target:,}); nothing to train")
             continue
-        settings = member_settings(vars(args), override)
-        settings.update(_continue_identity(name, folder, settings, override))
+        settings = member_settings(options.flags, override)
+        settings.update(continue_identity(name, folder, settings, override))
         spec = MemberTrainSpec(
             name=name, seed=read_setting("seed", override.get("seed", base_seed + i)), op="continue",
             target_steps=target if target is not None else step + extra,
             run_steps=target - step if target is not None else extra, **settings)
-        origin = _read_origin(folder)
+        origin = read_origin(folder)
         recorded = _recorded(name, origin)
         network = _recorded_network(recorded) if origin else spec.network()
-        check_knee_loss(vars(args), override, network.asinh_knees)
-        spec.recipe(network, batch_size=args.batch_size)
-        _report_changes(spec, recorded, args.batch_size)
+        check_knee_loss(options.flags, override, network.asinh_knees)
+        spec.recipe(network, batch_size=batch_size)
+        _report_changes(spec, recorded, batch_size)
         specs.append(spec)
     return specs
 
 
-def _new_specs(args: argparse.Namespace, base: str, base_seed: int) -> list[MemberTrainSpec]:
-    k = int(args.count or (1 if args.mode == "fork" else 5))
-    index = _array_index(args, k)
-    source: dict[str, Any] = {}
-    source_network: NetworkSettings | None = None
-    if args.mode == "fork":
-        if not args.fork_from:
-            _fail("--mode fork needs --fork-from")
-        member = os.path.join(base, args.fork_from)
-        weights = os.path.join(member, "loss_best") if args.fork_track == "loss" else member
-        if not checkpoint_exists(weights):
-            _fail(f"fork source has no checkpoint: {weights}")
-        origin = _read_origin(member)
-        source = {"init_from": weights, "forked_from": f"{args.fork_from}·{args.fork_track}"}
-        if origin:
-            source_network = _recorded_network(_recorded(args.fork_from, origin))
-    wanted = _wanted_names(args)
-    if index is not None and (len(wanted) != k or len(set(wanted)) != k):
-        _fail("array add/fork requires one unique --member-name per task")
-    overrides = _member_overrides(args, k)
+def _fork_source(options: RunOptions, base: str) -> tuple[dict[str, Any], NetworkSettings | None]:
+    """Where a fork takes its weights from, and the network there if its ``origin.json`` tells it."""
+    if not options.fork_from:
+        raise ValueError("--mode fork needs --fork-from")
+    member = os.path.join(base, options.fork_from)
+    weights = os.path.join(member, "loss_best") if options.fork_track == "loss" else member
+    if not checkpoint_exists(weights):
+        raise ValueError(f"fork source has no checkpoint: {weights}")
+    origin = read_origin(member)
+    return ({"init_from": weights, "forked_from": f"{options.fork_from}·{options.fork_track}"},
+            _recorded_network(_recorded(options.fork_from, origin)) if origin else None)
+
+
+def _new_specs(options: RunOptions, base: str, base_seed: int) -> list[MemberTrainSpec]:
+    flags, wanted = options.flags, options.new_names
+    k = int(options.count or (1 if options.mode == "fork" else 5))
+    positions = options.positions(k)
+    source, source_network = _fork_source(options, base) if options.mode == "fork" else ({}, None)
+    if options.task is not None and (len(wanted) != k or len(set(wanted)) != k):
+        raise ValueError("array add/fork requires one unique --member-name per task")
     specs = []
-    for i in range(k) if index is None else [index]:
-        override = overrides[i]
-        settings = member_settings(vars(args), override)
-        if args.mode == "add":
+    for i in positions:
+        override = options.entry(i)
+        settings = member_settings(flags, override)
+        if options.mode == "add":
             settings["num_res_blocks"] = read_setting("num_res_blocks",
-                                                override.get("num_res_blocks", args.num_res_blocks))
+                                                override.get("num_res_blocks", flags["num_res_blocks"]))
         spec = MemberTrainSpec(
-            name="", seed=read_setting("seed", override.get("seed", base_seed + i)), op=args.mode,
-            target_steps=int(args.steps), run_steps=int(args.steps), **{**settings, **source})
+            name="", seed=read_setting("seed", override.get("seed", base_seed + i)), op=options.mode,
+            target_steps=int(flags["steps"]), run_steps=int(flags["steps"]), **{**settings, **source})
         network = source_network or spec.network()
-        check_knee_loss(vars(args), override, network.asinh_knees)
-        spec.recipe(network, batch_size=args.batch_size)
+        check_knee_loss(flags, override, network.asinh_knees)
+        spec.recipe(network, batch_size=flags["batch_size"])
         specs.append(spec)
     # Folders are claimed last, so that a bad setting leaves none behind.
-    names = (_fresh_names(args, base, k) if index is None
-             else [_claim_fresh_name(base, wanted[index], reserved=wanted)])
+    names = (_fresh_names(base, wanted, k) if options.task is None
+             else [_claim_fresh_name(base, wanted[options.task], reserved=wanted)])
     return [replace(spec, name=name) for spec, name in zip(specs, names, strict=True)]
 
 
-def build_specs(args: argparse.Namespace, base: str | PathLike[str]) -> list[MemberTrainSpec]:
+def plan_members(options: RunOptions, base: str | PathLike[str]) -> list[MemberTrainSpec]:
     """Return the jobs of a run, one per member.
 
     In ``add`` and ``fork`` mode this creates the folders of the new members.
 
     Parameters
     ----------
-    args : argparse.Namespace
-        The parsed arguments of ``scripts/train_ensemble.py``.
+    options : RunOptions
     base : path
         The folder that holds ``member_NN/``.
 
     Raises
     ------
-    SystemExit
-        With status 2, after one printed line, if the arguments are not valid. A continued member is judged
-        by its recorded settings with the changes of this run on top.
+    ValueError
+        If the options are not valid, or if a file that describes a member is damaged. A continued member is
+        judged by its recorded settings with the changes of this run on top.
     """
-    base_seed = int.from_bytes(os.urandom(4), "little") if args.base_seed < 0 else int(args.base_seed)
-    build = _continue_specs if args.mode == "continue" else _new_specs
-    try:
-        return build(args, os.fspath(base), base_seed)
-    except ValueError as exc:
-        _fail(exc, exc)
+    base_seed = int.from_bytes(os.urandom(4), "little") if options.base_seed < 0 else options.base_seed
+    plan = _continue_specs if options.mode == "continue" else _new_specs
+    return plan(options, os.fspath(base), base_seed)
 
 
 # -- records a run reads -- #
@@ -471,29 +468,6 @@ def required_record_names(specs: Collection[MemberTrainSpec]) -> list[str]:
     return names if all(spec.forward_onthefly for spec in specs) else ["dirty_train", *names, "hr_train"]
 
 
-def _load_json_object_arg(inline_json: str, file_path: str, *, label: str) -> dict[str, Any] | None:
-    """A JSON object given as text or as a file, but not both; ``None`` if neither."""
-    inline = str(inline_json or "").strip()
-    path = str(file_path or "").strip()
-    if inline and path:
-        raise ValueError(f"{label} JSON and file are mutually exclusive")
-    if path:
-        try:
-            with open(path, encoding="utf-8") as handle:
-                inline = handle.read().strip()
-        except OSError as exc:
-            raise ValueError(f"could not read {label} file {path!r}") from exc
-    if not inline:
-        return None
-    try:
-        payload = json.loads(inline)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"{label} is not valid JSON: {exc}") from exc
-    if not isinstance(payload, dict):
-        raise ValueError(f"{label} must contain a JSON object")
-    return payload
-
-
 def _record_noise_model(path: str) -> str | None:
     """The noise model that a record file was generated with, from its provenance."""
     try:
@@ -503,7 +477,7 @@ def _record_noise_model(path: str) -> str | None:
         return None
 
 
-def _require_current_validation_noise_model(specs: Iterable[MemberTrainSpec], validation_path: str) -> None:
+def require_current_validation_noise_model(specs: Iterable[MemberTrainSpec], validation_path: str) -> None:
     """Live training has to validate on records with the noise it trains with."""
     if not any(spec.forward_onthefly for spec in specs):
         return
@@ -515,8 +489,8 @@ def _require_current_validation_noise_model(specs: Iterable[MemberTrainSpec], va
             f"{Config.NOISE_MODEL}; regenerate the validation split")
 
 
-def _require_matching_record_noise_models(specs: Iterable[MemberTrainSpec], training_path: str,
-                                          validation_path: str) -> None:
+def require_matching_record_noise_models(specs: Iterable[MemberTrainSpec], training_path: str,
+                                         validation_path: str) -> None:
     """Training and validation records have to share a noise model."""
     if not any(not spec.forward_onthefly for spec in specs):
         return

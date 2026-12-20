@@ -13,7 +13,7 @@ from euclid_polish.config import Config
 from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
-from euclid_polish.training.members import _continue_identity
+from euclid_polish.training.members import continue_identity
 from euclid_polish.training.settings import check_setting
 from scripts.train_ensemble import build_specs, parse_args
 from tests.test_galaxy_blur import KW, UntrainedModel, _field
@@ -64,7 +64,7 @@ def test_spec_cli_continue_and_origin(tmp_path, monkeypatch):
     d = tmp_path / "member_340"
     d.mkdir()
     (d / "origin.json").write_text(json.dumps({"galaxy_flux_scale_prob": 0.05}))
-    assert _continue_identity("member_340", str(d), {}, {})["galaxy_flux_scale_prob"] == 0.05
+    assert continue_identity("member_340", str(d), {}, {})["galaxy_flux_scale_prob"] == 0.05
 
     monkeypatch.setattr(ens_mod, "Model", UntrainedModel)
     base = tmp_path / "ensemble"
