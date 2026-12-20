@@ -161,6 +161,6 @@ def test_generation_restores_from_the_store_first(monkeypatch, tmp_path):
     monkeypatch.setattr(Config, "TNG_SKIRT_STORE_DIR", str(tmp_path / "not-yet"))   # store not made yet
     run_pipeline._sync_tng_atlas_from_store(args, workers=1)
     monkeypatch.setattr(Config, "TNG_SKIRT_STORE_DIR", "")             # no store: nothing to do
-    run_pipeline._sync_tng_atlas_from_store(argparse.Namespace(tng_dir=str(tmp_path / "w2"),
-                                                               galaxy_density_arcmin2=150.0), workers=1)
+    args.tng_dir = str(tmp_path / "w2")
+    run_pipeline._sync_tng_atlas_from_store(args, workers=1)
     assert not (tmp_path / "w2").exists()

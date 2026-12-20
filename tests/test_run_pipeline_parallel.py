@@ -1,18 +1,14 @@
-"""Parallel synthetic-generation shard logic in scripts/run_pipeline.py.
+"""Record sets made by parallel workers: the shards, their merge, and ``scripts/run_pipeline.py`` over them.
 
-The ProcessPoolExecutor + per-worker catalog load is thin glue over two
-testable pieces: the per-shard worker core (``_generate_convolve_range``)
-and the byte-concat merge (``_concat_tfrecords``). Pairing is by position
-(``tf.data.Dataset.zip``), so concatenating shards in id order must keep
-clean/hr/dirty aligned and readable by the dataset loader.
+Records pair by position, so the merge of the shards in the order of their numbers must keep the scenes,
+targets and inputs aligned and readable by the loader of the training data.
 """
 
 from __future__ import annotations
 
-import argparse
-import importlib.util
 import json
 import os
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -20,11 +16,27 @@ import pytest
 import tensorflow as tf
 
 from euclid_polish.config import Config
+from euclid_polish.forward.record_sets import parallel
+from euclid_polish.forward.record_sets.files import (
+    SPLITS,
+    concatenate,
+    is_complete,
+    remove_files,
+)
+from euclid_polish.forward.record_sets.request import (
+    OBSERVATION_STREAM,
+    SCENE_STREAM,
+    resolve_seed,
+    split_rng,
+)
+from euclid_polish.forward.record_sets.shards import KeptFields, keep_split, merge_shards, shard_bounds
+from euclid_polish.forward.record_sets.starfull import observe_with_stars
 from euclid_polish.image import Image, ImageSet
 from euclid_polish.image.tfio import read_images, tfrecord_path
 from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.provenance.records import ConfigSnapshot
 from euclid_polish.psf.psf_library import load_all_band_psfs
+from euclid_polish.sky.generation.gen_provenance import GenerateAndConvolveProvenanceConfig
 from euclid_polish.sky.generation.sky_simulator import (
     SkySimulator,
     SkySimulatorConfig,
@@ -35,60 +47,28 @@ from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulatorConfig,
 )
 from euclid_polish.tng import TNGAtlas, TNGPropertyCatalog, TNGRadiusManifest
+from scripts import run_pipeline as rp
+from tests._record_sets import STAMPS, InlinePool, make_shard, small_models
 from tests._star_fixtures import fixture_star_color_model
-
-
-def _load_run_pipeline():
-    path = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        "scripts", "run_pipeline.py",
-    )
-    spec = importlib.util.spec_from_file_location("run_pipeline_mod", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-rp = _load_run_pipeline()
-
-
-def _sim_fwd():
-    sim = SkySimulator(
-        None, SkySimulatorConfig(
-            image_size=96,
-            pixel_scale=Config.DEFAULT_PIXEL_SCALE,
-            galaxy_density_arcmin2=0.0,
-            lens_density_arcmin2=0.0,
-        ),
-    )
-    psfs = load_all_band_psfs(psf_dir="/nonexistent_dir_for_test")  # Gaussian
-    fwd = ObservationSimulator(psfs_by_band=psfs,
-                           config=ObservationSimulatorConfig(add_noise=True))
-    return sim, fwd
+from tests.test_sky_simulator import StaticPrior
 
 
 def _count(path: str) -> int:
     return sum(1 for _ in tf.data.TFRecordDataset(path))
 
 
-def test_subset_rng_deterministic_from_run_seed():
-    """The whole run is reproducible from one run_seed: same seed -> identical
-    draws; different subset or run_seed -> different draws."""
-    a = rp._subset_rng(42, "train", rp._STREAM_GEN).random(5)
-    b = rp._subset_rng(42, "train", rp._STREAM_GEN).random(5)
-    assert (a == b).all()                                 # same seed -> identical
-    assert not (a == rp._subset_rng(42, "validate", rp._STREAM_GEN).random(5)).all()
-    assert not (a == rp._subset_rng(43, "train", rp._STREAM_GEN).random(5)).all()
-    # Distinct streams (gen vs forward) don't share a sequence for one seed.
-    assert not (a == rp._subset_rng(42, "train", rp._STREAM_FWD).random(5)).all()
+def test_a_split_replays_from_the_seed_of_the_run():
+    """Same seed, same draws; another split, seed or stream draws something else."""
+    draws = split_rng(42, "train", SCENE_STREAM).random(5)
+    assert (draws == split_rng(42, "train", SCENE_STREAM).random(5)).all()
+    assert not (draws == split_rng(42, "validate", SCENE_STREAM).random(5)).all()
+    assert not (draws == split_rng(43, "train", SCENE_STREAM).random(5)).all()
+    assert not (draws == split_rng(42, "train", OBSERVATION_STREAM).random(5)).all()
 
 
-def test_resolve_run_seed_honours_arg_else_entropy():
-    import argparse
-    assert rp._resolve_run_seed(argparse.Namespace(seed=123)) == 123
-    s1 = rp._resolve_run_seed(argparse.Namespace(seed=-1))
-    s2 = rp._resolve_run_seed(argparse.Namespace(seed=-1))
-    assert s1 != s2                                       # -1 -> fresh entropy
+def test_a_run_takes_the_given_seed_or_a_fresh_one():
+    assert resolve_seed(123) == 123
+    assert resolve_seed(-1) != resolve_seed(-1)
 
 
 def test_generation_repairs_radius_manifest_once_in_parent(monkeypatch):
@@ -127,22 +107,21 @@ def test_generation_manifest_preflight_precedes_force_cleanup(
     tmp_path, monkeypatch,
 ):
     args = rp.parse_args([
-        "--records-dir", str(tmp_path), "--force",
+        "--records-dir", str(tmp_path), "--force", "--galaxy-density-arcmin2", "0",
         "--ntrain", "1", "--nvalid", "0", "--ntest", "0",
     ])
-    cleaned = []
+    old = [tmp_path / "clean_train.tfrecord", tmp_path / "clean_train.part0000.tfrecord"]
+    for path in old:
+        path.write_bytes(b"old")
 
     def fail_preflight(*args, **kwargs):
         raise ValueError("manifest repair failed")
 
     monkeypatch.setattr(rp, "_ensure_generation_radius_manifest", fail_preflight)
-    monkeypatch.setattr(
-        rp, "_cleanup_parts", lambda *args, **kwargs: cleaned.append(args),
-    )
 
     with pytest.raises(ValueError, match="manifest repair failed"):
         rp.step_generate_and_convolve_parallel(args)
-    assert cleaned == []
+    assert [path.read_bytes() for path in old] == [b"old"] * 2
 
 
 def test_generation_warp_cli_configures_shared_forward_for_all_splits():
@@ -191,29 +170,22 @@ def test_observation_config_is_the_training_recipe_with_the_flags(flags, setting
         "blank_pixels": Config.TRAIN_BLANK_PIXELS,
         **settings})
     assert rp._observation_config_from_args(rp.parse_args(flags)) == expected
-    if not flags:
-        assert rp._observation_config_from_args(argparse.Namespace()) == expected
 
 
 def test_generation_provenance_records_the_noise_model():
-    args = rp.parse_args([])
-    rp._resolve_population_payload_files(args)
-    configured = rp._observation_config_from_args(args)
-    provenance = rp._generate_and_convolve_provenance_config(args, configured)
-    snapshot = ConfigSnapshot.from_dataclass(provenance)
+    models = rp._record_run(rp.parse_args(["--galaxy-density-arcmin2", "0"])).models
+    snapshot = ConfigSnapshot.from_dataclass(
+        GenerateAndConvolveProvenanceConfig(generation=models.scenes, observation=models.observation))
     assert snapshot.config_type == "GenerateAndConvolveProvenanceConfig"
     assert snapshot.fields["observation"]["noise_model"] == Config.NOISE_MODEL
 
+
 def test_targeted_regeneration_cli_selects_and_forces_only_named_splits():
-    args = rp.parse_args([
-        "--regenerate-splits", "validate,test,validate",
-    ])
+    args = rp.parse_args(["--regenerate-splits", "validate,test,validate", "--galaxy-density-arcmin2", "0"])
     assert args.regenerate_splits == ("validate", "test")
-    assert rp._split_selected(args, "validate")
-    assert rp._split_selected(args, "test")
-    assert not rp._split_selected(args, "train")
-    assert rp._split_forced(args, "validate")
-    assert not rp._split_forced(args, "train")
+    splits = rp._record_run(args).splits
+    assert [split for split in SPLITS if splits.selected(split)] == ["validate", "test"]
+    assert [split for split in SPLITS if splits.is_anew(split)] == ["validate", "test"]
 
 
 def test_targeted_regeneration_cli_rejects_invalid_or_global_force_mix():
@@ -226,7 +198,7 @@ def test_targeted_regeneration_cli_rejects_invalid_or_global_force_mix():
 
 
 def test_shard_bounds_partition_is_contiguous():
-    b = rp._shard_bounds(10, 3)
+    b = shard_bounds(10, 3)
     assert b[0][0] == 0 and b[-1][1] == 10
     for (_s0, e0), (s1, _e1) in zip(b, b[1:], strict=False):
         assert e0 == s1                     # no gaps / overlaps
@@ -235,7 +207,7 @@ def test_shard_bounds_partition_is_contiguous():
 
 def test_concat_tfrecords_skips_missing(tmp_path):
     out = str(tmp_path / "out.tfrecord")
-    rp._concat_tfrecords([str(tmp_path / "nope.tfrecord")], out)
+    concatenate([str(tmp_path / "nope.tfrecord")], out)
     assert os.path.exists(out) and os.path.getsize(out) == 0
 
 
@@ -243,11 +215,11 @@ def test_worker_emits_progress_events(tmp_path, monkeypatch):
     """Each worker reports its shard progress to the shared events file, so
     the job-status consumer can fold a cumulative count + active workers."""
     from euclid_polish.web.job_status import fold_events
-    sim, fwd = _sim_fwd()
+    sim, fwd = small_models()
     events = tmp_path / "ev.jsonl"
     monkeypatch.setenv("EUCLID_POLISH_EVENTS_PATH", str(events))
-    rp._generate_convolve_range(sim, fwd, str(tmp_path), "train", 0, 2, 3,
-                                seed=[1, 1, 3])
+    make_shard(sim, fwd, str(tmp_path), "train", 0, 2, 3,
+                                seed=(1, 1, 3))
     text = events.read_text()
     assert '"kind":"worker"' in text
     # Prepend the parent's parallel announcement and fold: the shard wrote 2.
@@ -259,18 +231,18 @@ def test_worker_emits_progress_events(tmp_path, monkeypatch):
 
 
 def test_parallel_shards_merge_into_paired_records(tmp_path):
-    sim, fwd = _sim_fwd()
+    sim, fwd = small_models()
     rdir = str(tmp_path)
     # Two shards covering [0,2) and [2,4) of the train subset — exactly what
     # two pool workers would produce.
-    rp._generate_convolve_range(sim, fwd, rdir, "train", 0, 2, 0, seed=[1, 1, 0])
-    rp._generate_convolve_range(sim, fwd, rdir, "train", 2, 2, 1, seed=[1, 1, 1])
+    make_shard(sim, fwd, rdir, "train", 0, 2, 0, seed=(1, 1, 0))
+    make_shard(sim, fwd, rdir, "train", 2, 2, 1, seed=(1, 1, 1))
 
     for kind in ("clean", "hr", "dirty"):
         parts = [tfrecord_path(rdir, f"{kind}_train.part{sid:04d}") for sid in (0, 1)]
         # Each shard wrote its 2 records.
         assert all(_count(p) == 2 for p in parts)
-        rp._concat_tfrecords(parts, tfrecord_path(rdir, f"{kind}_train"))
+        concatenate(parts, tfrecord_path(rdir, f"{kind}_train"))
         # Merged file has all 4, in shard order.
         assert _count(tfrecord_path(rdir, f"{kind}_train")) == 4
 
@@ -285,15 +257,10 @@ def test_parallel_shards_merge_into_paired_records(tmp_path):
 def test_worker_stamps_records_when_plan_given(tmp_path):
     """A pre-minted ShardStampPlan stamps clean/hr/dirty in the worker; hr+dirty
     parent on the clean file id."""
-    from euclid_polish.image.tfio import read_images
     from euclid_polish.provenance.ids import ProvId
-    from euclid_polish.sky.generation.gen_provenance import ShardStampPlan
-    sim, fwd = _sim_fwd()
+    sim, fwd = small_models()
     rdir = str(tmp_path)
-    plan = ShardStampPlan(run_id=ProvId("7f3a9c21"), clean_id=ProvId("4b1e7a90"),
-                          hr_id=ProvId("2b8e44d1"), dirty_id=ProvId("9c1f0a7d"))
-    rp._generate_convolve_range(sim, fwd, rdir, "train", 0, 2, 0,
-                                seed=[1, 1, 0], plan=plan)
+    make_shard(sim, fwd, rdir, "train", 0, 2, 0, seed=(1, 1, 0), stamps=STAMPS)
 
     def _one(kind):
         return read_images(
@@ -313,20 +280,19 @@ def test_worker_stamps_records_when_plan_given(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_onthefly_shard_writes_clean_only(tmp_path):
-    """write_forward=False: only the clean part is written — no hr, no dirty,
+    """clean_only=True: only the clean part is written — no hr, no dirty,
     and the forward model never runs. On-the-fly training reads clean_train
     and builds the LR + target live, so hr/dirty would be dead weight."""
-    from euclid_polish.image.tfio import read_images
 
-    sim, _fwd = _sim_fwd()
+    sim, _fwd = small_models()
 
     class _Boom:                              # forward must NEVER run
         def process(self, *a, **k):
-            raise AssertionError("forward model ran despite write_forward=False")
+            raise AssertionError("forward model ran despite clean_only=True")
 
     rdir = str(tmp_path)
-    rp._generate_convolve_range(sim, _Boom(), rdir, "train", 0, 2, 0,
-                                seed=[1, 1, 0], write_forward=False)
+    make_shard(sim, _Boom(), rdir, "train", 0, 2, 0,
+                                seed=(1, 1, 0), clean_only=True)
     assert not os.path.exists(tfrecord_path(rdir, "dirty_train.part0000"))
     assert not os.path.exists(tfrecord_path(rdir, "hr_train.part0000"))
     clean = read_images(tfrecord_path(rdir, "clean_train.part0000"), 2)
@@ -386,8 +352,8 @@ def test_forward_with_stars_puts_stars_in_lr_and_hr():
         "mag_j_e": 17.3,
         "mag_h_e": 17.4,
     }]
-    lr_s, hr_s = rp._forward_with_stars(fwd, sky, star, np.random.default_rng(1))
-    lr_0, hr_0 = rp._forward_with_stars(fwd, sky, None, np.random.default_rng(1))
+    lr_s, hr_s = observe_with_stars(fwd, sky, star, np.random.default_rng(1))
+    lr_0, hr_0 = observe_with_stars(fwd, sky, None, np.random.default_rng(1))
     # the star lifts BOTH the LR and the (starfull) HR target vs the star-free
     # forward of the same scene.
     assert lr_s.data.sum() > lr_0.data.sum()
@@ -400,8 +366,8 @@ def test_validate_shard_clean_is_starless_hr_is_starfull(tmp_path):
     is the starless target; ``hr`` (generated second, with lr) is starfull."""
     sim, fwd = _sim_fwd_dense_stars()
     rdir = str(tmp_path)
-    rp._generate_convolve_range(sim, fwd, rdir, "validate", 0, 2, 0,
-                                seed=[1, 1, 0], write_forward=True)
+    make_shard(sim, fwd, rdir, "validate", 0, 2, 0,
+                                seed=(1, 1, 0))
     src = tfrecord_path(rdir, "sources_validate.part0000").replace(
         ".tfrecord", ".csv")
     stars = [r for rows in read_sources(src).values()
@@ -419,8 +385,8 @@ def test_train_shard_draws_no_fixed_stars(tmp_path):
     fresh realization per visit, so none are baked into the records/CSV."""
     sim, fwd = _sim_fwd_dense_stars()
     rdir = str(tmp_path)
-    rp._generate_convolve_range(sim, fwd, rdir, "train", 0, 2, 0,
-                                seed=[1, 1, 0], write_forward=False)
+    make_shard(sim, fwd, rdir, "train", 0, 2, 0,
+                                seed=(1, 1, 0), clean_only=True)
     src = tfrecord_path(rdir, "sources_train.part0000").replace(
         ".tfrecord", ".csv")
     stars = [r for rows in read_sources(src).values()
@@ -429,11 +395,11 @@ def test_train_shard_draws_no_fixed_stars(tmp_path):
 
 
 def test_merge_subset_kinds_clean_only(tmp_path):
-    sim, fwd = _sim_fwd()
+    sim, fwd = small_models()
     rdir = str(tmp_path)
-    rp._generate_convolve_range(sim, fwd, rdir, "train", 0, 2, 0,
-                                seed=[1, 1, 0], write_forward=False)
-    rp._merge_subset(rdir, "train", kinds=("clean",))
+    make_shard(sim, fwd, rdir, "train", 0, 2, 0,
+                                seed=(1, 1, 0), clean_only=True)
+    merge_shards(rdir, "train", kinds=("clean",))
     assert _count(tfrecord_path(rdir, "clean_train")) == 2
     # no hr, no dirty output — not even empty files
     assert not os.path.exists(tfrecord_path(rdir, "hr_train"))
@@ -441,13 +407,12 @@ def test_merge_subset_kinds_clean_only(tmp_path):
 
 
 def test_salvage_with_kinds_clean_only(tmp_path):
-    sim, fwd = _sim_fwd()
+    sim, fwd = small_models()
     rdir = str(tmp_path)
-    rp._generate_convolve_range(sim, fwd, rdir, "train", 0, 2, 0,
-                                seed=[1, 1, 0], write_forward=False)
-    done, used, next_sid = rp._salvage_subset(rdir, "train", 4,
-                                              kinds=("clean",))
-    assert done == 2 and sorted(used) == [0, 1] and next_sid == 1
+    make_shard(sim, fwd, rdir, "train", 0, 2, 0,
+                                seed=(1, 1, 0), clean_only=True)
+    kept = keep_split(rdir, "train", 4, kinds=("clean",))
+    assert kept == KeptFields((0, 1), next_shard=1)
 
 
 def test_remove_subset_finals_dirty_only(tmp_path):
@@ -462,7 +427,7 @@ def test_remove_subset_finals_dirty_only(tmp_path):
                                ("cc33.skytfrecordartifact.json", "dirty", "validate")):
         with open(os.path.join(rdir, name), "w") as f:
             _json.dump({"descriptors": {"kind": kind, "subset": subset}}, f)
-    rp._remove_subset_finals(rdir, "train", kinds=("dirty",))
+    remove_files(rdir, "train", ("dirty",), log=print)
     assert not os.path.exists(dirty)
     assert os.path.exists(keep)                       # other subsets untouched
     assert not os.path.exists(os.path.join(rdir, "aa11.skytfrecordartifact.json"))
@@ -479,7 +444,7 @@ def test_remove_subset_finals_all_kinds_scoped_to_subset(tmp_path):
     src_va = tfrecord_path(rdir, "sources_validate").replace(".tfrecord", ".csv")
     open(src_tr, "w").write("stale")
     open(src_va, "w").write("keep")
-    rp._remove_subset_finals(rdir, "train")
+    remove_files(rdir, "train", log=print)
     for kind in ("clean", "hr", "dirty"):
         assert not os.path.exists(tfrecord_path(rdir, f"{kind}_train"))
         assert os.path.exists(tfrecord_path(rdir, f"{kind}_validate"))
@@ -492,17 +457,17 @@ def test_subset_incomplete_while_parts_remain(tmp_path):
     incomplete even when every FINAL file's record count matches — otherwise
     a run killed mid-merge (new clean merged, stale hr not) resumes as
     'already complete' with mixed-calibration finals."""
-    sim, fwd = _sim_fwd()
+    sim, fwd = small_models()
     rdir = str(tmp_path)
-    rp._generate_convolve_range(sim, fwd, rdir, "train", 0, 2, 0, seed=[1, 1, 0])
-    rp._merge_subset(rdir, "train")                   # parts deleted → complete
-    assert rp._subset_complete(rdir, "train", ("clean", "hr", "dirty"), 2)
+    make_shard(sim, fwd, rdir, "train", 0, 2, 0, seed=(1, 1, 0))
+    merge_shards(rdir, "train")                   # parts deleted → complete
+    assert is_complete(rdir, "train", ("clean", "hr", "dirty"), 2)
     # a lingering part from an interrupted follow-up run flips it back
     part = tfrecord_path(rdir, "hr_train.part0007")
     open(part, "w").write("x")
-    assert not rp._subset_complete(rdir, "train", ("clean", "hr", "dirty"), 2)
+    assert not is_complete(rdir, "train", ("clean", "hr", "dirty"), 2)
     os.remove(part)
-    assert rp._subset_complete(rdir, "train", ("clean", "hr", "dirty"), 2)
+    assert is_complete(rdir, "train", ("clean", "hr", "dirty"), 2)
 
 
 def test_synthetic_step_forwards_onthefly_flag():
@@ -596,58 +561,32 @@ def test_tng_density_with_empty_atlas_is_fatal(tmp_path, monkeypatch):
     )
 
     with pytest.raises(RuntimeError, match="ZERO usable TNG galaxies"):
-        SkySimulator(object(), SkySimulatorConfig(
+        SkySimulator(StaticPrior(), SkySimulatorConfig(
             image_size=96, pixel_scale=Config.DEFAULT_PIXEL_SCALE,
             galaxy_density_arcmin2=60.0,
             tng_galaxy_dir=str(tmp_path / "empty_atlas")))
 
 
-class _InlinePool:
-    """ProcessPoolExecutor stand-in that runs tasks in this process and
-    records how it was configured (its initializer runs once, like one
-    worker)."""
-
-    instances: list[dict] = []
-
-    def __init__(self, max_workers=None, **options):
-        type(self).instances.append(options)
-        if options.get("initializer") is not None:
-            options["initializer"](*options.get("initargs", ()))
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def submit(self, fn, *args):
-        from concurrent.futures import Future
-        future = Future()
-        future.set_result(fn(*args))
-        return future
-
-
-def _run_parallel_generation(tmp_path, monkeypatch, fork_context):
-    sim, fwd = _sim_fwd()
+def run_parallel_generation(records_dir, monkeypatch, fork, *flags):
+    """Run the parallel step here with small models; return what each worker was built from."""
+    maker = parallel.ShardMaker(*small_models(), str(records_dir))
     builds = []
 
-    def build(*initargs):
-        builds.append(initargs)
-        rp._W_SIM, rp._W_FWD, rp._W_RECORDS_DIR = sim, fwd, str(tmp_path)
+    def start_worker(models, records_dir):
+        builds.append((models, records_dir))
+        parallel._maker = maker
 
-    _InlinePool.instances = []
-    for name in ("_W_SIM", "_W_FWD", "_W_RECORDS_DIR"):      # restored afterwards
-        monkeypatch.setattr(rp, name, getattr(rp, name))
-    monkeypatch.setattr(rp, "_gen_init_worker", build)
-    monkeypatch.setattr(rp, "_fork_context", lambda: fork_context)
-    monkeypatch.setattr(rp, "ProcessPoolExecutor", _InlinePool)
-    args = rp.parse_args([
-        "--records-dir", str(tmp_path), "--force", "--seed", "7",
+    InlinePool.instances = []
+    monkeypatch.setattr(parallel, "_maker", None)                   # restored afterwards
+    monkeypatch.setattr(parallel, "_start_worker", start_worker)
+    monkeypatch.setattr(parallel, "fork_context", lambda: fork)
+    monkeypatch.setattr(parallel, "ProcessPoolExecutor", InlinePool)
+    rp.step_generate_and_convolve_parallel(rp.parse_args([
+        "--records-dir", str(records_dir), "--force", "--seed", "7",
         "--ntrain", "2", "--nvalid", "2", "--ntest", "2", "--gen-workers", "2",
         "--image-size", "96", "--galaxy-density-arcmin2", "0",
-        "--lens-density-arcmin2", "0", "--star-density-arcmin2", "0",
-    ])
-    rp.step_generate_and_convolve_parallel(args)
+        "--lens-density-arcmin2", "0", "--star-density-arcmin2", "0", *flags,
+    ]))
     return builds
 
 
@@ -657,10 +596,10 @@ def test_forked_generation_builds_the_worker_state_once_in_the_parent(
     """With fork, the simulator is built ONCE for all three splits in the
     parent and the pools carry no initializer: workers inherit it."""
     fork = object()
-    builds = _run_parallel_generation(tmp_path, monkeypatch, fork)
+    builds = run_parallel_generation(tmp_path, monkeypatch, fork)
     assert len(builds) == 1
-    assert [pool.get("mp_context") for pool in _InlinePool.instances] == [fork] * 3
-    assert all("initializer" not in pool for pool in _InlinePool.instances)
+    assert [pool.get("mp_context") for pool in InlinePool.instances] == [fork] * 3
+    assert all("initializer" not in pool for pool in InlinePool.instances)
     for subset in ("train", "validate", "test"):
         assert _count(tfrecord_path(str(tmp_path), f"dirty_{subset}")) == 2
 
@@ -670,14 +609,14 @@ def test_spawned_generation_builds_the_worker_state_in_each_worker(
 ):
     """Without fork (macOS), each pool's workers build their own state from
     the same arguments; the parent builds nothing."""
-    builds = _run_parallel_generation(tmp_path, monkeypatch, None)
+    builds = run_parallel_generation(tmp_path, monkeypatch, None)
     assert len(builds) == 3                    # one per pool (one inline worker)
     assert len({tuple(map(id, b)) for b in builds}) == 1
-    assert all(pool["initializer"] is not None for pool in _InlinePool.instances)
+    assert all(pool["initializer"] is not None for pool in InlinePool.instances)
 
 
 def test_fork_context_only_on_linux(monkeypatch):
-    monkeypatch.setattr(rp.sys, "platform", "darwin")
-    assert rp._fork_context() is None
-    monkeypatch.setattr(rp.sys, "platform", "linux")
-    assert rp._fork_context().get_start_method() == "fork"
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert parallel.fork_context() is None
+    monkeypatch.setattr(sys, "platform", "linux")
+    assert parallel.fork_context().get_start_method() == "fork"

@@ -1,0 +1,179 @@
+"""What a run that makes a record set is asked for: its splits, its seed and its two models."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+
+from euclid_polish.config import Config
+from euclid_polish.forward.record_sets.files import KINDS, RECORD_KINDS, SPLITS, remove_files, remove_parts
+from euclid_polish.psf.psf_library import load_all_band_psf_sets, psf_kinds
+from euclid_polish.psf.psf_set import PSFSet
+from euclid_polish.sky.generation.gen_provenance import GenerationContext, make_generation_context
+from euclid_polish.sky.generation.phz_galaxy_prior import population_prior_from_payload
+from euclid_polish.sky.generation.sky_simulator import SkySimulator, SkySimulatorConfig
+from euclid_polish.sky.observation.observation_simulator import (
+    ObservationSimulator,
+    ObservationSimulatorConfig,
+)
+
+#: Every split draws from its own streams of the run's seed. The tags of the streams are far above the
+#: shard numbers, which take the same place in the seed of a parallel run.
+_SPLIT_TAGS = {"train": 1, "validate": 2, "test": 3}
+SCENE_STREAM = 10_000
+OBSERVATION_STREAM = 10_001
+
+
+def resolve_seed(seed: int | None) -> int:
+    """``seed``, or a fresh random one when it is ``None`` or negative."""
+    if seed is not None and int(seed) >= 0:
+        return int(seed)
+    return int.from_bytes(os.urandom(8), "little")
+
+
+def split_rng(run_seed: int, split: str, stream: int) -> np.random.Generator:
+    """The generator of one split and stream of a run that makes the fields in one process."""
+    return np.random.default_rng([run_seed, _SPLIT_TAGS[split], stream])
+
+
+def shard_seed(run_seed: int, split: str, shard: int) -> tuple[int, int, int]:
+    """The seed of one shard of a parallel run."""
+    return run_seed, _SPLIT_TAGS[split], shard
+
+
+@dataclass(frozen=True)
+class SplitRequest:
+    """The splits of a run and what happens to the files it finds.
+
+    Attributes
+    ----------
+    sizes : mapping of str to int
+        Number of fields by split; a split of 0 fields is left out.
+    anew : tuple of str
+        Splits to delete and make again; the other splits stay as they are. Empty selects all splits.
+    force : bool
+        Delete and make again all splits.
+    clean_train_only : bool
+        Make only the scenes of ``train``, without stars: live training draws the stars and observes
+        the scenes at every visit.
+    """
+
+    sizes: Mapping[str, int]
+    anew: tuple[str, ...] = ()
+    force: bool = False
+    clean_train_only: bool = False
+
+    def selected(self, split: str) -> bool:
+        return not self.anew or split in self.anew
+
+    def is_anew(self, split: str) -> bool:
+        return self.force or split in self.anew
+
+    def clean_only(self, split: str) -> bool:
+        return self.clean_train_only and split == "train"
+
+    def record_kinds(self, split: str) -> tuple[str, ...]:
+        return ("clean",) if self.clean_only(split) else RECORD_KINDS
+
+    def size(self, split: str) -> int:
+        return int(self.sizes.get(split, 0))
+
+    @property
+    def total(self) -> int:
+        return sum(self.size(split) for split in SPLITS if self.selected(split))
+
+
+@dataclass(frozen=True)
+class ModelSetup:
+    """What the scene simulator and the observation are built from; a worker process gets it and builds both.
+
+    Attributes
+    ----------
+    scenes : SkySimulatorConfig
+    observation : ObservationSimulatorConfig
+    population : dict or None
+        The galaxy population; ``None`` for scenes without galaxies.
+    psf_dir : str
+    require_empirical_psf : bool or None
+        See :func:`~euclid_polish.psf.psf_library.load_all_band_psf_sets`.
+    """
+
+    scenes: SkySimulatorConfig
+    observation: ObservationSimulatorConfig
+    population: dict[str, Any] | None = field(repr=False)
+    psf_dir: str
+    require_empirical_psf: bool | None = None
+
+    def psf_sets(self) -> dict[str, PSFSet]:
+        return load_all_band_psf_sets(psf_dir=self.psf_dir, require_empirical=self.require_empirical_psf,
+                                      target_pixel_scale=Config.DEFAULT_PIXEL_SCALE)
+
+    def galaxy_prior(self) -> Any:
+        return None if self.population is None else population_prior_from_payload(self.population)
+
+    def scene_simulator(self, psf_sets: Mapping[str, PSFSet], prior: Any) -> SkySimulator:
+        return SkySimulator(prior, self.scenes, vis_psf_set=psf_sets["VIS"])
+
+    def observation_simulator(self, psf_sets: dict[str, PSFSet]) -> ObservationSimulator:
+        return ObservationSimulator(psf_sets_by_band=psf_sets, config=self.observation)
+
+
+@dataclass(frozen=True)
+class RecordRun:
+    """One run: where it writes, what it makes, from what, and how it reports.
+
+    ``seed`` and the sizes of the splits replay a run; a parallel run also needs the number of workers.
+    """
+
+    records_dir: str
+    splits: SplitRequest
+    models: ModelSetup
+    seed: int
+    log: Callable[[str], None]
+
+    def provenance(self, config: Any) -> GenerationContext | None:
+        """The identity of the run that made its records with ``config``; ``None`` when the store fails."""
+        context = make_generation_context(config, seed=self.seed)
+        if context is not None:
+            context.descriptors["psf_kinds"] = psf_kinds(self.models.psf_dir)
+        return context
+
+    def log_targets(self) -> None:
+        if self.splits.anew:
+            self.log("  targeted regeneration: " + ", ".join(self.splits.anew)
+                     + " (all other splits remain untouched)")
+
+    def remove_old_files(self) -> None:
+        """Delete everything of the splits that are made anew."""
+        for split in SPLITS:
+            if self.splits.size(split) > 0 and self.splits.is_anew(split):
+                remove_parts(self.records_dir, split)
+                remove_files(self.records_dir, split, KINDS, log=self.log)
+
+    def log_observation(self) -> None:
+        """Say how the dirty images of the run are made."""
+        config = self.models.observation
+        self.log(f"  PSF warp: p={config.psf_warp_prob:g}, alpha_max={config.psf_warp_alpha_max:g} HR px, "
+                 f"sigma={config.psf_warp_sigma:g} HR px")
+        bright_stars = [name for name, on in (
+            ("far field", config.bright_star_far_field), ("NISP taper", config.nisp_psf_taper),
+            ("off-field stars", config.off_field_stars), ("trails", config.bright_star_trails)) if on]
+        if bright_stars:
+            self.log("  bright stars: " + ", ".join(bright_stars))
+        if config.blank_pixels:
+            self.log(f"  blank pixels: {config.blank_pixels.upper()} rates (pixels no exposure measured, "
+                     "bright star cores)")
+        else:
+            self.log("  blank pixels: off; rectangular saturation blackout, "
+                     f"probability {config.saturation_mask_prob:g}")
+        self.log(f"  noise model: {config.noise_model}")
+
+
+__all__ = [
+    "OBSERVATION_STREAM", "SCENE_STREAM", "ModelSetup", "RecordRun", "SplitRequest", "resolve_seed",
+    "shard_seed", "split_rng",
+]

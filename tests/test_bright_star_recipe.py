@@ -16,6 +16,7 @@ from euclid_polish.sky.observation.bright_stars import (
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, bright_star_kwargs
 from euclid_polish.training.members import _continue_identity
 from scripts.run_pipeline import _infield_kwargs, _observation_config_from_args
+from scripts.run_pipeline import parse_args as parse_run_args
 from scripts.train_ensemble import build_specs, parse_args
 from tests.test_bright_stars import _sets
 
@@ -104,13 +105,15 @@ def test_train_members_records_and_passes_bright_stars(tmp_path, monkeypatch):
 
 
 def test_generation_takes_the_recipe():
-    cfg = _observation_config_from_args(argparse.Namespace(bright_stars="far,off_field,trails",
-                                                           blank_pixels="dr1"))
+    def config(*flags):
+        return _observation_config_from_args(parse_run_args(["--blank-pixels", "dr1", *flags]))
+
+    cfg = config("--bright-stars", "far,off_field,trails")
     assert cfg.bright_star_far_field and cfg.off_field_stars and cfg.bright_star_trails
     assert not cfg.nisp_psf_taper
-    plain = _observation_config_from_args(argparse.Namespace(blank_pixels="dr1"))
+    plain = config()
     assert not (plain.bright_star_far_field or plain.off_field_stars or plain.bright_star_trails)
     with pytest.raises(ValueError):
-        _observation_config_from_args(argparse.Namespace(bright_stars="trails", blank_pixels="off"))
+        config("--bright-stars", "trails", "--blank-pixels", "off")
     assert _infield_kwargs("infield=8") == {"infield_bright_stars": True, "infield_bright_mag_min": 8.0}
     assert _infield_kwargs("off")["infield_bright_stars"] is False
