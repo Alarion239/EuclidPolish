@@ -235,7 +235,7 @@ def test_redirect_cases(case):
 def test_redirect_cases_are_unique_and_cover_every_rule_and_exact_entry():
     sources = [case["from"] for case in CASES]
     assert len(sources) == len(set(sources))
-    paths = {spa_routes._normalise(s.partition("?")[0]) for s in sources}
+    paths = {spa_routes._normalize(s.partition("?")[0]) for s in sources}
     for source in MANIFEST["redirects"]:
         assert source in paths, f"no case for the exact redirect {source}"
     for rule in RULES:
