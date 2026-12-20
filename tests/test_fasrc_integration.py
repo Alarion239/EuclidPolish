@@ -27,7 +27,9 @@ import signal
 import stat
 import subprocess
 import textwrap
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -84,6 +86,7 @@ def fake_remote(tmp_path, monkeypatch):
     (repo / "scripts").mkdir(parents=True)
     # Stub run_pipeline.py — the script body will reference it but never run it.
     (repo / "scripts" / "run_pipeline.py").write_text("print('ok')\n")
+    (repo / "scripts" / "train_ensemble.py").write_text("print('ok')\n")
     data_dir = remote_root / "data"
     ckpt_dir = remote_root / "ckpt"
     data_dir.mkdir(); ckpt_dir.mkdir()
@@ -254,6 +257,25 @@ def test_second_submit_is_queued_while_first_runs(
     # Only one sbatch invocation happened (the queued one wasn't submitted).
     argv = fake_remote["sbatch_log"].read_text().strip()
     assert argv.count(".sh") <= 1
+
+
+def test_one_of_simultaneous_submits_runs_and_the_others_wait(fake_remote, client, job_config_file):
+    """The job that goes out claims the lane, and its new models, before the next submit looks."""
+    together = threading.Barrier(4)
+
+    def submit(_index):
+        with client.application.test_client() as tab:
+            together.wait(5)
+            return tab.post("/api/fasrc/steps/ensemble_train/submit", data={
+                "confirm": "yes", "count": "2", "n_cpus": "8", "n_gpus": "1", "memory": "32G",
+                "time_limit": "12:00:00"}).get_json()
+
+    with ThreadPoolExecutor(4) as pool:
+        answers = list(pool.map(submit, range(4)))
+    assert all(answer["ok"] for answer in answers), answers
+    assert [bool(answer.get("queued")) for answer in answers].count(False) == 1
+    assert fasrc_queue.QUEUE.public()["count"] == 3
+    assert len(list((fake_remote["repo"] / "logs" / "pipeline").glob("*.sh"))) == 1
 
 
 def test_submit_records_job_in_sqlite(fake_remote, client, job_config_file):

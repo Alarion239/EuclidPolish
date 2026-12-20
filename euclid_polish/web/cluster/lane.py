@@ -7,6 +7,7 @@ When the running job succeeds the next one is sent; when it fails the queue stop
 from __future__ import annotations
 
 import subprocess
+import threading
 import traceback
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -25,6 +26,10 @@ from euclid_polish.web.remote import STATE, SSHError, SSHWriter
 from euclid_polish.web.steps.base import FASRCPipelineStep
 from euclid_polish.web.steps.registry import REGISTRY as STEPS
 from euclid_polish.web.steps.resources import StepResources
+
+#: Held from the look at the running jobs until the next one is recorded. Two submissions at the same time would
+#: otherwise both find the lane free and give their new models the same names.
+_SENDING = threading.Lock()
 
 
 def complete_form(step: FASRCPipelineStep, form: Mapping[str, str]) -> dict[str, Any]:
@@ -74,10 +79,17 @@ def submit_or_queue(ssh: SSHWriter, step: FASRCPipelineStep, form: dict[str, Any
         label = _render(spec).label
     except ValueError as exc:
         raise Refused(str(exc)) from exc
-    if queue.active_is_running(fasrc_jobs.DB):
+    with _SENDING:
+        if not queue.active_is_running(fasrc_jobs.DB):
+            return _send_now(ssh, spec)
         queue.enqueue(spec, label)
-        wake(start_ticker=start_ticker)
-        return {"ok": True, "queued": True, "label": label, "queue": queue.public()}
+    wake(start_ticker=start_ticker)
+    return {"ok": True, "queued": True, "label": label, "queue": queue.public()}
+
+
+def _send_now(ssh: SSHWriter, spec: dict[str, Any]) -> dict[str, Any]:
+    """Send a job into the free lane. A submission after a failure also lets the queue go on."""
+    queue = fasrc_queue.QUEUE
     if queue.halted:
         queue.resume()
     try:
@@ -113,7 +125,8 @@ def queue_step() -> None:
     except (SqueueError, subprocess.TimeoutExpired, SSHError):
         return
     try:
-        queue.tick(fasrc_jobs.DB, fasrc_jobs.JOBLOG, ssh, partial(_submit, ssh))
+        with _SENDING:
+            queue.tick(fasrc_jobs.DB, fasrc_jobs.JOBLOG, ssh, partial(_submit, ssh))
     except Exception:  # noqa: BLE001 - the thread of the queue goes on
         traceback.print_exc()
 
