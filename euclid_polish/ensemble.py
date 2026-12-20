@@ -57,7 +57,10 @@ class TrainingDiverged(RuntimeError):
 
 
 def _psnr(a: np.ndarray, b: np.ndarray, peak: float) -> float:
-    """PSNR (dB) over the overlapping region; raw electrons, peak ``peak``."""
+    """PSNR in dB over the common region, computed in float32 as the training metric is.
+
+    :func:`euclid_polish.image.metrics.psnr` computes in float64 and differs in the last digits.
+    """
     h = min(a.shape[0], b.shape[0])
     w = min(a.shape[1], b.shape[1])
     a, b = np.asarray(a)[:h, :w], np.asarray(b)[:h, :w]

@@ -13,6 +13,7 @@ from astropy.wcs.utils import proj_plane_pixel_scales
 
 from euclid_polish.io import fits_values
 from euclid_polish.io.archive_values import number_of, text_of
+from euclid_polish.io.fits_values import ImageHdu
 
 
 def find_image(path: Path) -> tuple[np.ndarray, Any, Any, str]:
@@ -21,7 +22,7 @@ def find_image(path: Path) -> tuple[np.ndarray, Any, Any, str]:
         primary_hdu = fits_values.image_hdu(hdul)
         primary_header = primary_hdu.header.copy()
         for raw_hdu in hdul:
-            if not isinstance(raw_hdu, (fits.PrimaryHDU, fits.ImageHDU, fits.CompImageHDU)):
+            if not isinstance(raw_hdu, ImageHdu):
                 continue
             hdu = raw_hdu
             data = hdu.data

@@ -11,7 +11,7 @@ ImageHdu = fits.PrimaryHDU | fits.ImageHDU | fits.CompImageHDU
 def image_hdu(hdul: fits.HDUList, hdu: int | str = 0) -> ImageHdu:
     """One extension of an open file; :class:`ValueError` when it is not an image."""
     found = hdul[hdu]
-    if not isinstance(found, (fits.PrimaryHDU, fits.ImageHDU, fits.CompImageHDU)):
+    if not isinstance(found, ImageHdu):
         raise ValueError(f"extension {hdu!r} is not an image")
     return found
 
@@ -19,7 +19,7 @@ def image_hdu(hdul: fits.HDUList, hdu: int | str = 0) -> ImageHdu:
 def images(hdul: fits.HDUList) -> list[tuple[np.ndarray, fits.Header]]:
     """``(pixels in the file's own type, header)`` of every image extension that has pixels, in file order."""
     return [(np.asarray(hdu.data), hdu.header) for hdu in hdul
-            if isinstance(hdu, (fits.PrimaryHDU, fits.ImageHDU, fits.CompImageHDU)) and hdu.data is not None]
+            if isinstance(hdu, ImageHdu) and hdu.data is not None]
 
 
 def pixels(hdul: fits.HDUList, hdu: int | str = 0) -> np.ndarray:

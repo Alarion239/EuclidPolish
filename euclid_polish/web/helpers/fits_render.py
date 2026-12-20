@@ -12,18 +12,16 @@ from flask import abort
 from PIL import Image
 
 from euclid_polish.config import BandConfig, Config
+from euclid_polish.io.fits_values import ImageHdu
 from euclid_polish.web.helpers import fits_inspect
 from euclid_polish.web.helpers._const import _CUTOUT_FNAME_RE
 
 
 def _two_dimensional_image_data(hdu: object) -> np.ndarray | None:
     """Return data from a concrete image HDU when it is two-dimensional."""
-    if not isinstance(hdu, (fits.PrimaryHDU, fits.ImageHDU, fits.CompImageHDU)):
+    if not isinstance(hdu, ImageHdu) or hdu.data is None or hdu.data.ndim != 2:
         return None
-    data = hdu.data
-    if data is None or data.ndim != 2:
-        return None
-    return np.asarray(data)
+    return np.asarray(hdu.data)
 
 
 def _resolve_cutout_path(band_name: str, filename: str,

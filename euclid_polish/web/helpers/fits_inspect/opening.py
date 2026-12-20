@@ -8,7 +8,7 @@ from typing import Any
 
 from astropy.io import fits
 
-from euclid_polish.io.fits_values import number
+from euclid_polish.io.fits_values import ImageHdu, number
 
 #: A ``.gz`` file larger than this lists only its primary HDU (finding the
 #: next header means decompressing everything before it).
@@ -95,7 +95,7 @@ class PrimaryHeader:
 
 
 def is_image(hdu: Any) -> bool:
-    return isinstance(hdu, (fits.PrimaryHDU, fits.ImageHDU, fits.CompImageHDU, PrimaryHeader))
+    return isinstance(hdu, ImageHdu | PrimaryHeader)
 
 
 def is_table(hdu: Any) -> bool:

@@ -55,7 +55,11 @@ def default_records_dir() -> str | None:
 
 
 def _psnr(a: np.ndarray, b: np.ndarray) -> float | None:
-    """PSNR in dB over the common region, with the peak of the configuration."""
+    """PSNR in dB over the common region, with the peak of the configuration; None without one.
+
+    The manifests of all evaluations hold this PSNR, with its 1e-9 in the RMSE that keeps equal images finite.
+    :func:`euclid_polish.image.metrics.psnr` gives ``inf`` for them.
+    """
     a, b = np.asarray(a, np.float64), np.asarray(b, np.float64)
     h, w = min(a.shape[0], b.shape[0]), min(a.shape[1], b.shape[1])
     if h == 0 or w == 0:

@@ -14,6 +14,7 @@ from euclid_polish.catalog import EuclidCatalog
 from euclid_polish.config import Config
 from euclid_polish.eval.production_model import ProductionModel
 from euclid_polish.image import Image, ImageSet, Role
+from euclid_polish.image.metrics import psnr
 from euclid_polish.provenance.defaults import mint_id
 from euclid_polish.provenance.records import Stamp
 from euclid_polish.visualization.reconstruction import plot_imageset
@@ -47,14 +48,6 @@ def production_sr(model: ProductionModel, lr: Image, *, store=None) -> Image:
                              schema_version=3, subset=lr.subset))
 
 
-def _psnr_db(a: np.ndarray, b: np.ndarray, peak: float) -> float:
-    """PSNR (dB) over the overlapping region; ``inf`` for an exact match."""
-    h, w = min(a.shape[0], b.shape[0]), min(a.shape[1], b.shape[1])
-    mse = float(np.mean((np.asarray(a, np.float64)[:h, :w]
-                         - np.asarray(b, np.float64)[:h, :w]) ** 2))
-    return float("inf") if mse <= 0.0 else float(10.0 * np.log10(peak * peak / mse))
-
-
 def evaluate_production_sr(
     model: ProductionModel,
     lr_images: Sequence[Image],
@@ -79,9 +72,9 @@ def evaluate_production_sr(
         if hr is not None:
             sr = model.super_resolve(lr.data)
             truth = np.asarray(hr.data, np.float32)
-            raw.append(_psnr_db(sr, truth, float(Config.PSNR_PEAK_E)))
-            stretched.append(_psnr_db(np.arcsinh(sr / knee), np.arcsinh(truth / knee),
-                                      float(Config.PSNR_PEAK_STRETCHED)))
+            raw.append(psnr(sr, truth, float(Config.PSNR_PEAK_E)))
+            stretched.append(psnr(np.arcsinh(sr / knee), np.arcsinh(truth / knee),
+                                  float(Config.PSNR_PEAK_STRETCHED)))
         if on_progress is not None:
             on_progress(i + 1, len(lr_images))
     return {"n_scored": len(raw),

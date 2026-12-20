@@ -16,6 +16,7 @@ from astropy.io import fits
 from euclid_polish.config import Config
 from euclid_polish.image.core import Image, Role
 from euclid_polish.image.wcs import FitsWCS
+from euclid_polish.io.fits_values import ImageHdu
 from euclid_polish.photometry import adu_per_s_to_electrons, header_magzero
 
 __all__ = ["read_euclid_cutouts"]
@@ -95,8 +96,7 @@ def _first_image(source_file: str | os.PathLike | fits.HDUList, *,
         with hdul:
             return _first_image(hdul, source=source)
     for hdu in source_file:
-        if (isinstance(hdu, (fits.PrimaryHDU, fits.ImageHDU, fits.CompImageHDU))
-                and hdu.data is not None and hdu.data.ndim == 2):
+        if isinstance(hdu, ImageHdu) and hdu.data is not None and hdu.data.ndim == 2:
             break
     else:
         raise ValueError(f"{source} has no 2-D image")
