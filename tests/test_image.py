@@ -25,8 +25,18 @@ def test_role_defaults_to_unknown():
     assert im.role is Role.UNKNOWN
 
 
-def test_unknown_role_value_falls_back():
-    assert Role("not-a-real-role") is Role.UNKNOWN
+def test_a_mistyped_role_is_refused():
+    with pytest.raises(ValueError, match="role must be one of clean, hr, lr, sr, real, unknown; got 'low-res'"):
+        Image(np.zeros((4, 4, 1), np.float32), 0.1, ("VIS",), False, role="low-res")  # type: ignore[arg-type]
+    assert Image(np.zeros((4, 4, 1), np.float32), 0.1, ("VIS",), False,
+                 role="lr").role is Role.LR  # type: ignore[arg-type]
+
+
+def test_a_role_that_only_a_newer_file_knows_reads_as_unknown(tmp_path):
+    path = str(tmp_path / "image.fits")
+    _img().save_fits(path)
+    fits.setval(path, "IMGROLE", value="stacked")
+    assert Image.from_fits(path).role is Role.UNKNOWN
 
 
 def test_dropped_physics_methods_are_gone():

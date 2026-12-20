@@ -108,7 +108,7 @@ def deserialize_image(raw_record: bytes | tf.Tensor) -> Image:
         tf.io.decode_raw(example["image"], tf.float32),
         [height, width, channels],
     ).numpy()
-    role = Role(example["role"].numpy().decode("utf-8"))
+    role = Role.of_file(example["role"].numpy().decode("utf-8"))
     stamp = None
     subset = None
     provenance_stamp = example["prov_stamp"].numpy()

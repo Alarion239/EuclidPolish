@@ -58,7 +58,6 @@ class Role(str, Enum):
     """What kind of image this is; decides which operator applies.
 
     The ``str`` base stores the value as plain text in TFRecord and FITS.
-    Unknown values fall back to ``UNKNOWN``.
     """
 
     CLEAN = "clean"     # clean high-res scene straight from the simulator
@@ -69,8 +68,9 @@ class Role(str, Enum):
     UNKNOWN = "unknown"
 
     @classmethod
-    def _missing_(cls, value):  # noqa: D401 — Enum hook
-        return cls.UNKNOWN
+    def of_file(cls, text: str) -> Role:
+        """The role that a file states; ``UNKNOWN`` when this version has no such role."""
+        return cls(text) if text in {role.value for role in cls} else cls.UNKNOWN
 
 
 @dataclass(eq=False, repr=False)
@@ -146,7 +146,10 @@ class Image(StampCarrier):
             raise ValueError(f"band_names must be unique, got {bands!r}")
         self.band_names = bands
         if not isinstance(self.role, Role):
-            self.role = Role(str(self.role))
+            known = [role.value for role in Role]
+            if self.role not in known:
+                raise ValueError(f"role must be one of {', '.join(known)}; got {self.role!r}")
+            self.role = Role(self.role)
 
     # StampCarrier compares stamps alone, so without these two methods two
     # different images without a stamp would be equal.
@@ -439,7 +442,7 @@ class Image(StampCarrier):
         return cls(data=arr, pixel_scale_arcsec=pixel_scale_arcsec, band_names=bands,
                    # A file that does not say it is clean is an observation.
                    is_clean=bool(hdr.get("ISCLEAN", own)),
-                   role=Role(str(hdr.get("IMGROLE", "unknown")).strip()),
+                   role=Role.of_file(str(hdr.get("IMGROLE", "unknown")).strip()),
                    stamp=read_stamp_cards(hdr), fits_wcs=fits_wcs)
 
     # ------------------------------------------------------------------
