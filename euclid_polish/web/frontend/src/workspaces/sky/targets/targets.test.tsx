@@ -86,7 +86,7 @@ describe("Sky › Targets", () => {
     show(<Targets />, "/sky/targets?set=lenses");
     await waitFor(() => expect(targetIds()).toEqual(["lensA", "lensB"]));
     expect(within(grid()).queryByRole("columnheader", { name: /Holes/ })).toBeNull();
-    expect(within(grid()).getAllByText("22-member ensemble (combiner not recorded)")).toHaveLength(2);
+    expect(within(grid()).getAllByText("mean of 22 networks")).toHaveLength(2);
     // the failed cutout: a caption, shown on request as "missing" with its error
     expect(screen.getByText(/1 catalogue cutout failed to download/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show them" }));
@@ -112,7 +112,7 @@ describe("Sky › Targets", () => {
   it("reads an old link's store ids (?src=) and a lens grade (?g=)", async () => {
     routes["GET /api/real/tile"] = () => ({ body: { source: "tile", label: "Cached", count: 1, tiles: [
       { source: "tile", id: "t1", ref: "tile/t1", label: "Tile t1", ra: 1, dec: 2, production_state: "current",
-        models: { production: { state: "current", label: "Production · spatial gate" } } },
+        models: { production: { state: "current", label: "Production · Universal 279" } } },
     ] } });
     const { unmount } = show(<Targets />, "/sky/targets?src=tile");
     await waitFor(() => expect(targetIds()).toEqual(["t1"]));
@@ -128,7 +128,7 @@ describe("Sky › Targets", () => {
   it("keeps an old link's comma-list filters: store ids in ?set=, the old group list ?g=, the old ?st=", async () => {
     routes["GET /api/real/tile"] = () => ({ body: { source: "tile", label: "Cached", count: 1, tiles: [
       { source: "tile", id: "t1", ref: "tile/t1", label: "Tile t1", ra: 1, dec: 2, production_state: "current",
-        models: { production: { state: "current", label: "Production · spatial gate" } } },
+        models: { production: { state: "current", label: "Production · Universal 279" } } },
     ] } });
     // /sky/results?src=nexus,tile → ?set=nexus,tile (the redirect maps whole values only)
     let view = show(<Targets />, "/sky/targets?set=nexus,tile");

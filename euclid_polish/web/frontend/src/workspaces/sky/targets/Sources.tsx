@@ -104,7 +104,7 @@ function CacheTileDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
           error={bad ? "Not a sky position (RA 0–360°, Dec ±90°)" : undefined}>
           <Input value={text} onChange={setText} onEnter={() => { void submit(); }} placeholder="273.2309 68.3637" autoFocus />
         </Field>
-        <Checkbox checked={run} onChange={setRun}>Then run production and the mean</Checkbox>
+        <Checkbox checked={run} onChange={setRun}>Then run production</Checkbox>
       </div>
     </Dialog>
   );

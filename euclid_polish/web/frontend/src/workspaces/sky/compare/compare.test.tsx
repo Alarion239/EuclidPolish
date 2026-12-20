@@ -55,22 +55,22 @@ describe("Sky › Compare", () => {
     routes["GET /api/experiments"] = () => ({ body: { experiments: [older, RECORD] } });
     const { container } = show(<Compare />, "/sky/compare");
     await waitFor(() => expect(sentence()).toBe(
-      "On 2 tiles, production leaves holes in 8.3 % of the bright pixels of its worst band (J), against 30.5 % for the member mean (VIS)."));
+      "On 2 tiles, production leaves holes in 8.3 % of the bright pixels of its worst band (J), against 2.5 % for universal 211 (VIS), the best of 2 other models."));
     expect(screen.getByText("Models on real tiles, no truth.")).toBeTruthy();
     const viewer = screen.getByTestId("viewer");
-    expect(viewer.textContent).toBe("real|f200w-0001|lr,m:production,m:mean,m:member:member_1,jwst|production,mean,member:member_1");
+    expect(viewer.textContent).toBe("real|f200w-0001|lr,m:production,m:universal:member_211,m:universal:member_257,jwst|production,universal:member_211,universal:member_257");
     expect(viewer.dataset.nav).toBe("false");
     // Δm per model against the LR on the shown tile, warned beyond 0.1 mag
     const delta = container.querySelector(".cmp-delta") as HTMLElement;
-    expect(delta.textContent).toBe("VIS, Δm vs LR on nexus/f200w-0001: production +0.04 · member mean +1.31");
-    expect(delta.querySelector("[data-warn]")?.textContent).toContain("member mean");
+    expect(delta.textContent).toBe("VIS, Δm vs LR on nexus/f200w-0001: production +0.04 · universal 257 +1.31");
+    expect(delta.querySelector("[data-warn]")?.textContent).toContain("universal 257");
     // models × bands for one metric, the best per band bold
     const pivot = screen.getByRole("grid", { name: "Hole % per model and band" });
     expect(within(pivot).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Model", "VIS (%)", "Y (%)", "J (%)", "H (%)"]);
-    expect(within(pivot).getByText("2.5").tagName).toBe("STRONG");            // member 1 has the fewest VIS holes
+    expect(within(pivot).getByText("2.5").tagName).toBe("STRONG");            // universal 211 has the fewest VIS holes
     // the history with its headline result, below the comparison
     const history = screen.getByRole("grid", { name: "Comparisons" });
-    expect(within(history).getAllByText("production 8.3 % (J) · member mean 30.5 % (VIS)")).toHaveLength(2);
+    expect(within(history).getAllByText("production 8.3 % (J) · universal 211 2.5 % (VIS), best of 2 others")).toHaveLength(2);
     expect(viewer.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // the URL is untouched, the drawer folded, nothing posted
     expect(screen.getByTestId("loc").textContent).toBe("/sky/compare");
@@ -86,7 +86,6 @@ describe("Sky › Compare", () => {
     await waitFor(() => expect(screen.getByTestId("viewer").textContent).toMatch(/^real\|p1\|lr,m:production/));
     expect(screen.getByTestId("loc").textContent).toContain("scope=poster%2Fp1");
     expect(sentence()).toBe("On poster/p1, production leaves holes in 7.0 % of the bright pixels of its worst band (VIS).");
-    expect(screen.getByLabelText("Gate core weights")).toBeTruthy();
   });
 
   it("moves the viewer between tiles of one source without remounting it", async () => {
@@ -116,13 +115,13 @@ describe("Sky › Compare", () => {
     expect(screen.getByText(/Median enclosed-flux ratio over the peaks/)).toBeTruthy();
   });
 
-  it("reads well for production against many universal models: they reach the viewer, own colours, a best-universal headline", async () => {
+  it("reads well for production against many universal models: they reach the viewer, own colours, a best-other headline", async () => {
     const uni = Array.from({ length: 9 }, (_, i) => `universal:member_${206 + i}`);
     const holes = (v: number) => ({ per_band: { VIS: { hole_pct: v, flux_ratio: 1 } } });
     const rec = {
-      ...RECORD, id: "u1", label: "universal sweep", models: ["production", "mean", ...uni],
+      ...RECORD, id: "u1", label: "universal sweep", models: ["production", ...uni],
       model_labels: Object.fromEntries(uni.map((s) => [s, `Universal ${s.slice(-3)}`])),
-      summary: { production: holes(8), mean: holes(30), ...Object.fromEntries(uni.map((s, i) => [s, holes(10 - i)])) },
+      summary: { production: holes(8), ...Object.fromEntries(uni.map((s, i) => [s, holes(10 - i)])) },
       results: { "nexus/f200w-0001": { production: { state: "computed", metrics: holes(8) } } },
     };
     routes["GET /api/experiments"] = () => ({ body: { experiments: [rec] } });
@@ -131,16 +130,16 @@ describe("Sky › Compare", () => {
     const viewer = await screen.findByTestId("viewer");
     // production first, then the universal models (the viewer opens on the first four model tiers)
     expect(viewer.textContent).toBe(
-      `real|f200w-0001|lr,m:production,m:${uni[0]},m:${uni[1]},m:${uni[2]},jwst|production,${uni.join(",")},mean`);
+      `real|f200w-0001|lr,m:production,m:${uni[0]},m:${uni[1]},m:${uni[2]},jwst|production,${uni.join(",")}`);
     const pivot = screen.getByRole("grid", { name: "Hole % per model and band" });
     expect([...pivot.querySelectorAll(".cmp-model")].slice(0, 3).map((m) => m.textContent)).toEqual(
       ["production", "universal 206", "universal 207"]);
-    // eleven models, eleven different swatches (the categorical cycle repeats after 8)
+    // ten models, ten different swatches (the categorical cycle repeats after 8)
     const swatches = [...pivot.querySelectorAll<HTMLElement>(".cmp-swatch")].map((s) => s.style.background);
-    expect(swatches).toHaveLength(11);
-    expect(new Set(swatches).size).toBe(11);
+    expect(swatches).toHaveLength(10);
+    expect(new Set(swatches).size).toBe(10);
     const history = screen.getByRole("grid", { name: "Comparisons" });
-    expect(within(history).getByText("production 8.0 % (VIS) · member mean 30.0 % (VIS) · universal 214 2.0 % (VIS), best of 9 universal")).toBeTruthy();
+    expect(within(history).getByText("production 8.0 % (VIS) · universal 214 2.0 % (VIS), best of 9 others")).toBeTruthy();
   });
 
   it("logs the comparison on Notebook › Log, appending nothing itself", async () => {
@@ -164,7 +163,7 @@ describe("Sky › Compare › New comparison", () => {
     expect(within(list).getByText("nexus/f200w-0001")).toBeTruthy();
     expect(within(list).getByText("poster/p1")).toBeTruthy();
     await screen.findByRole("checkbox", { name: /production/ });
-    expect(screen.getByText(/2 outputs \(1 model on 2 tiles\)\. Needs 2 member SRs per tile: at most 4 member inferences/)).toBeTruthy();
+    expect(screen.getByText(/2 outputs \(1 model on 2 tiles\)\. At most 2 inferences on this machine/)).toBeTruthy();
     // tiles handed over: the form is the point, no comparison opens by itself
     expect(screen.queryByTestId("viewer")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Run 1 model on 2 tiles…" }));
@@ -196,7 +195,7 @@ describe("Sky › Compare › New comparison", () => {
     const picked = await screen.findByRole("checkbox", { name: /universal:member_211/ });
     expect((picked as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole("checkbox", { name: /^production/ }) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByRole("checkbox", { name: /^mean/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole("checkbox", { name: /^universal:member_279/ }) as HTMLInputElement).checked).toBe(false);
     expect(screen.getByRole("group", { name: /Universal models/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Poster galaxy 1" }));
     fireEvent.click(await screen.findByRole("button", { name: "Run 2 models on 1 tile…" }));

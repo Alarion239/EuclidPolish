@@ -87,7 +87,7 @@ export function runMessage(refs: readonly string[], specs: readonly string[], ca
   const cost = catalogue ? experimentCostText(experimentCost(specs, catalogue, refs.length)) : "";
   return [
     what,
-    cost || "Runs the networks the models need (ensemble members, universal models) on this machine; cached SRs are reused.",
+    cost || "Runs the models on this machine; cached SRs are reused.",
     "A local TensorFlow job; every SR is scored with the real-data metrics.",
   ].join(" ");
 }
@@ -150,13 +150,13 @@ export async function computeMetrics(plan: readonly { specs: string[]; refs: str
 
 /* ── delete outputs ────────────────────────────────────────────────────── */
 
-/** Delete the cached model outputs + member-SR cache of tiles (never the
+/** Delete the cached model outputs and SR cache of tiles (never the
  *  LR). Irreversible, so the confirm asks for the word "delete" typed. */
 export async function deleteOutputs(refs: readonly string[]): Promise<number> {
   if (!refs.length) return 0;
   const ok = await confirm({
     title: `Delete the model outputs of ${plural(refs.length, "tile")}?`,
-    message: `Removes every cached SR, its metrics and the member-SR cache of ${refs.length <= 3 ? refs.join(", ") : `${refs.slice(0, 3).join(", ")} …`}. The LR tiles and legacy SR files stay. This cannot be undone.`,
+    message: `Removes every cached SR and its metrics of ${refs.length <= 3 ? refs.join(", ") : `${refs.slice(0, 3).join(", ")} …`}. The LR tiles and legacy SR files stay. This cannot be undone.`,
     tone: "danger", confirmLabel: "Delete outputs", requireText: "delete",
   });
   if (!ok) return 0;
@@ -174,7 +174,7 @@ export async function deleteOutputs(refs: readonly string[]): Promise<number> {
   }
   refreshResults();
   if (failures.length) toast.error(`Could not delete ${plural(failures.length, "tile")}' outputs`, { description: failures.slice(0, 3).join(" · ") });
-  if (refs.length > failures.length) toast.success(`Deleted ${plural(removed, "file")}`, { description: freed ? `${formatBytes(freed)} of member cache freed` : undefined });
+  if (refs.length > failures.length) toast.success(`Deleted ${plural(removed, "file")}`, { description: freed ? `${formatBytes(freed)} freed` : undefined });
   return removed;
 }
 
@@ -183,7 +183,7 @@ export async function deleteOutputs(refs: readonly string[]): Promise<number> {
 type AtResponse = { q1_verdict?: "observed" | "unobserved" | "outside"; best_tile?: string | null };
 const where = (ra: number, dec: number) => `${formatRA(ra)} ${formatDec(dec)}`;
 
-/** Cache a four-band 25.6″ tile at (ra, dec), optionally + production & mean. */
+/** Cache a four-band 25.6″ tile at (ra, dec), optionally + production. */
 export async function cacheTile(ra: number, dec: number, opts: { run?: boolean } = {}): Promise<Started | null> {
   let at: AtResponse;
   try {
@@ -201,13 +201,13 @@ export async function cacheTile(ra: number, dec: number, opts: { run?: boolean }
     title: force ? "Cache a tile on an unobserved Q1 tile?" : "Cache a 25.6″ tile?",
     message: force
       ? `Every Q1 tile containing ${where(ra, dec)} was measured unobserved; the cutout is probably blank.`
-      : `Downloads VIS + NISP Y/J/H at ${where(ra, dec)} from the public Euclid archive${at.best_tile ? ` (Q1 tile ${at.best_tile})` : ""}${opts.run ? ", then runs production and the mean" : ""}.`,
+      : `Downloads VIS + NISP Y/J/H at ${where(ra, dec)} from the public Euclid archive${at.best_tile ? ` (Q1 tile ${at.best_tile})` : ""}${opts.run ? ", then runs production" : ""}.`,
     confirmLabel: force ? "Cache anyway" : "Cache tile",
     tone: force ? "danger" : undefined,
   });
   if (!ok) return null;
   const r = await startJob(URLS.cacheTile, {
-    ra: ra.toFixed(6), dec: dec.toFixed(6), run: opts.run ? "production,mean" : undefined, force: force ? 1 : undefined,
+    ra: ra.toFixed(6), dec: dec.toFixed(6), run: opts.run ? "production" : undefined, force: force ? 1 : undefined,
   }, { key: "sky:cache-tile", onDone: refreshResults });
   announce(r, "Tile cache");
   return r;

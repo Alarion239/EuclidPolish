@@ -20,16 +20,6 @@ import MemberInspector from "./MemberInspector";
 import Train from "./tabs/Train";
 import Universal from "./tabs/Universal";
 
-const viewerProps: Record<string, unknown>[] = [];
-vi.mock("../../viewer", () => ({
-  ImageViewer: (props: { onReady?: (api: unknown) => void; collection: string }) => {
-    viewerProps.push(props);
-    props.onReady?.({ getState: () => ({ tiers: ["lr", "sr"] }), setTiers: vi.fn(), setMorphMembers: vi.fn(), reload: vi.fn(), goToId: vi.fn() });
-    return <div data-testid="viewer" data-collection={props.collection} />;
-  },
-  renderCubeImageData: vi.fn(),
-}));
-
 type Reply = { status?: number; body: unknown };
 let routes: Record<string, (form: Record<string, string>) => Reply>;
 let calls: { url: string; method: string; form: Record<string, string>; json?: unknown }[];
@@ -48,14 +38,11 @@ const member = (n: number, patch: Partial<MemberRow> = {}): MemberRow => ({
   name: `member_${n}`, label: `${n}·psnr`, origin: { seed: n },
   loss: "l2", blocks: 32, asinh_knee: 10, step: 70000, target_steps: 70000, fraction: 1,
   status: "complete", timeout: false, job: { jobid: "48107719", state: "COMPLETED" },
-  psnr: 61.8, psnr_rank: 1, knee_integrated: { VIS: 53.5, Y_E: 62.4, J_E: 59.7, H_E: 58.8, mean: 58.6 }, knee_rank: 1,
-  gate_usage: { VIS: 0.05, Y_E: 0.05, J_E: 0.05, H_E: 0.05 }, gate_usage_source: null, coherence: { overall: 0.92, sr: 0.58 },
+  knee_integrated: { VIS: 53.5, Y_E: 62.4, J_E: 59.7, H_E: 58.8, mean: 58.6 },
   ...patch,
 });
 
 const MEMBERS = {
-  psnr_fields: 100, eval_subset: "test",
-  knee: { available: true, stale: false, n_fields: 100 }, gate: { available: true, stale: false, n_members: 30 },
   members: [
     member(196, { asinh_knee: null, asinh_knees: [0.1, 1, 10, 100, 1000, 10000], output_knee: 10, knee_loss: "balanced",
       knee_integrated: { VIS: 54.7, Y_E: 64.1, J_E: 60.7, H_E: 60.3, mean: 59.96 } }),
@@ -83,7 +70,6 @@ const TRAIN_JOB = {
 
 beforeEach(() => {
   calls = [];
-  viewerProps.length = 0;
   routes = {
     "GET /ensemble/members.json?mode=starfull": () => ({ body: MEMBERS }),
     "GET /api/experiments": () => ({ body: { experiments: [] } }),
@@ -153,9 +139,6 @@ describe("universal", () => {
     });
     expect(line.textContent?.replace(/\u00a0/g, " ")).toBe(
       "5 universal models; the best, #211, scores 61.60 dB integrated PSNR after 12.7 h of training, +1.10 dB over production, Universal 257 (60.50 dB)");
-    // no combiners: no gate rows, no weighting switch
-    expect(screen.queryByRole("grid", { name: "Combiners by training time" })).toBeNull();
-    expect(screen.queryByRole("radiogroup", { name: "Combiner weighting" })).toBeNull();
     await grid("Universal models");
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
     expect(document.querySelector(".ui-kpi")).toBeNull();
@@ -343,7 +326,7 @@ describe("train", () => {
       expect(spec[0]).toMatchObject({ asinh_knees: [0.1, 1, 10, 100, 1000, 10000], output_knee: 10, knee_loss: "balanced" });
       expect(spec[1]).toMatchObject({ asinh_knee: 3000 });
     });
-    const submit = await screen.findByRole("button", { name: "Submit 2 members to SLURM" });
+    const submit = await screen.findByRole("button", { name: "Submit 2 models to SLURM" });
     expect((submit as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/FASRC offline/)).toBeTruthy();
   });
@@ -370,7 +353,7 @@ describe("train", () => {
     expect(screen.queryByRole("link", { name: "Edit in System › Config" })).toBeNull();
   });
 
-  it("re-reads the members when an in-app link opens Train for other members", async () => {
+  it("re-reads the models when an in-app link opens Train for other models", async () => {
     show(<><Train /><Link to="/models/train?mode=continue&members=member_179">next</Link></>,
       "/models/train?mode=continue&members=member_178");
     await waitFor(() => expect(posts("/ensemble/train/preview").at(-1)?.form.members).toBe("member_178"));
@@ -386,15 +369,15 @@ describe("train", () => {
     show(<Train />, "/models/train");
     fireEvent.click(await screen.findByRole("switch", { name: /Test run on gpu_test/ }));
     expect(await screen.findByText(/gpu_test partition/)).toBeTruthy();
-    const submit = await screen.findByRole("button", { name: /^Submit 1 member/ });
+    const submit = await screen.findByRole("button", { name: /^Submit 1 model/ });
     await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(submit);
-    await answer(/^Submit 1 member/, "Submit");
+    await answer(/^Submit 1 model/, "Submit");
     await waitFor(() => expect(posts("/api/fasrc/steps/ensemble_train/submit").at(-1)?.form)
       .toMatchObject({ partition: "gpu_test", n_gpus: "1", xla: "0", bf16: "0" }));
   });
 
-  it("starts from the last finished batch's resources and continues TIMEOUT members up to their target", async () => {
+  it("starts from the last finished batch's resources and continues TIMEOUT models up to their target", async () => {
     const view = show(<Train />, "/models/train");
     const cpus = await screen.findByRole("spinbutton", { name: "CPUs / model" });
     await waitFor(() => expect((cpus as HTMLInputElement).value).toBe("4"));
@@ -441,25 +424,24 @@ describe("train", () => {
     expect(posts("/ensemble/train/preview").every((c) => !("starless" in c.form))).toBe(true);
     expect(screen.queryByRole("radiogroup", { name: "Regime" })).toBeNull();
     expect(screen.queryByText(/starless|starfull|regime/i)).toBeNull();
-    expect(await screen.findByRole("button", { name: "Submit 2 members to SLURM" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Submit 2 models to SLURM" })).toBeTruthy();
   });
 });
 
-/* ── inspector and back-trace ──────────────────────────────────────────── */
-describe("member inspector", () => {
+/* ── inspector ─────────────────────────────────────────────────────────── */
+describe("model inspector", () => {
 
   it("opens a registered universal model as one (not archived): Universal, Sky › Compare, Archive after confirm", async () => {
     routes["GET /ensemble/member/member_211.json"] = () => ({ body: {
-      ...DETAIL, name: "member_211", label: "211·psnr", active: false, archived: null, knee: null, gate: null,
+      ...DETAIL, name: "member_211", label: "211·psnr", active: false, archived: null, knee: null,
       row: member(211, { class: "universal", asinh_knee: null, asinh_knees: [0.1, 1, 10, 100, 1000, 10000], output_knee: null,
-        learned_output_knee: true, blocks: 16, knee_integrated: null, gate_usage: null }),
+        learned_output_knee: true, blocks: 16, knee_integrated: null }),
     } });
     show(<MemberInspector id="member_211" />);
     await screen.findByText("Training curves");
     expect(screen.getByText("universal")).toBeTruthy();
     expect(screen.queryByText("archived")).toBeNull();
     expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
-    expect(screen.queryByText("Production-gate usage")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     await answer("Archive member_211?", "Archive");
     await waitFor(() => expect(posts("/ensemble/archive-member")[0]?.form).toEqual({ member: "member_211" }));

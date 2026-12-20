@@ -12,9 +12,8 @@ import {
 
 export type PivotRow = { spec: string; label: string } & Record<(typeof BANDS)[number], number | null>;
 
-/** One metric as models × bands (models in catalogue order: production — the
- *  reference — first, then the universal models, the mean, gate variants,
- *  members). */
+/** One metric as models × bands (models in the order of sortSpecs: production —
+ *  the reference — first, then the universal models). */
 export function pivotRows(record: ExperimentRecord, scope: string, metric: MetricKey): PivotRow[] {
   const out: PivotRow[] = [];
   for (const spec of recordSpecs(record)) {
@@ -64,7 +63,7 @@ export function deltaMags(record: ExperimentRecord, scope: string, band: string)
 /* ── one colour per model ──────────────────────────────────────────────── */
 
 /** Each spec's colour, in the record's model order (sortSpecs): the
- *  categorical cycle for production, the mean, gates and members (counted
+ *  categorical cycle for production, milestones and older products (counted
  *  among themselves, so adding universal models changes none of theirs), and
  *  ONE viridis ramp over the universal models — a dozen of them against
  *  production stay apart, where the 8-colour cycle would repeat. */
@@ -83,8 +82,7 @@ export function specColors(specs: readonly string[]): Record<string, string> {
 /* ── the history's headline ────────────────────────────────────────────── */
 
 /** A model's worst-band holes; `best` = the fewest of every model that ran
- *  (neither production nor the mean did), `of` = the best of that many
- *  universal models. */
+ *  (production did not), `of` = the best of that many other models. */
 export type Headline = { spec: string; label: string; holes: number; band: string; best?: boolean; of?: number };
 
 const worstOf = (spec: string, m: Metrics | null | undefined): Headline | null => {
@@ -95,37 +93,33 @@ const worstOf = (spec: string, m: Metrics | null | undefined): Headline | null =
 const fewest = (hs: readonly Headline[]): Headline | null =>
   hs.reduce<Headline | null>((a, b) => (!a || b.holes < a.holes ? b : a), null);
 
-/** The history's headline result: the worst-band hole % of production and
- *  of the plain mean (those that ran), then the universal model with the
- *  fewest holes (`of` = out of how many, when several ran); when neither
- *  production nor the mean ran, the model with the fewest holes (`best`). */
+/** The history's headline result: the worst-band hole % of production, then
+ *  the other model with the fewest holes (`of` = out of how many, when several
+ *  ran); when production did not run, the model with the fewest
+ *  holes (`best`). */
 export function headline(record: Pick<ExperimentSummary, "summary">): Headline[] {
   const summary = record.summary ?? {};
-  const out = ["production", "mean"].map((spec) => worstOf(spec, summary[spec])).filter((h): h is Headline => !!h);
-  if (out.length) {
-    const universal = sortSpecs(Object.keys(summary).filter(isUniversalSpec))
-      .map((spec) => worstOf(spec, summary[spec])).filter((h): h is Headline => !!h);
-    const top = fewest(universal);
-    if (top) out.push(universal.length > 1 ? { ...top, of: universal.length } : top);
-    return out;
-  }
-  const best = fewest(sortSpecs(Object.keys(summary)).map((spec) => worstOf(spec, summary[spec])).filter((h): h is Headline => !!h));
-  return best ? [{ ...best, best: true }] : [];
+  const scored = sortSpecs(Object.keys(summary)).map((spec) => worstOf(spec, summary[spec])).filter((h): h is Headline => !!h);
+  const production = scored.find((h) => h.spec === "production");
+  const others = scored.filter((h) => h !== production);
+  const top = fewest(others);
+  if (!production) return top ? [{ ...top, best: true }] : [];
+  if (!top) return [production];
+  return [production, others.length > 1 ? { ...top, of: others.length } : top];
 }
 
-/** The headline as one cell: "production 20.2 % (J) · member mean 32.6 % (VIS)
- *  · universal 211 6.3 % (Y), best of 3 universal". */
+/** The headline as one cell: "production 20.2 % (J) · universal 211 6.3 % (Y),
+ *  best of 3 others". */
 export function headlineText(record: Pick<ExperimentSummary, "summary">): string {
-  const suffix = (h: Headline) => (h.best ? ", the fewest" : h.of ? `, best of ${h.of} universal` : "");
+  const suffix = (h: Headline) => (h.best ? ", the fewest" : h.of ? `, best of ${h.of} others` : "");
   return headline(record).map((h) => `${h.label} ${formatMetric("hole_pct", h.holes)} % (${h.band})${suffix(h)}`).join(" · ");
 }
 
 export type SentencePiece = { text: string; num?: boolean; warn?: boolean };
 
 /** The page's one sentence for the scope (pooled over the tiles, or one
- *  tile): production's worst-band holes against the plain mean's, else
- *  against the best other model; without production, the model with the
- *  fewest holes. Null when nothing is scored in the scope. */
+ *  tile): production's worst-band holes against the best other model's;
+ *  without production, the model with the fewest holes. Null when nothing is scored in the scope. */
 export function compareSentence(record: ExperimentRecord, scope: string): SentencePiece[] | null {
   const scored = recordSpecs(record)
     .map((spec) => worstOf(spec, metricsFor(record, scope, spec)))
@@ -134,8 +128,7 @@ export function compareSentence(record: ExperimentRecord, scope: string): Senten
   const prod = scored.find((h) => h.spec === "production");
   const subject = prod ?? scored.reduce((a, b) => (b.holes < a.holes ? b : a));
   const others = scored.filter((h) => h.spec !== subject.spec);
-  const mean = prod ? others.find((h) => h.spec === "mean") : undefined;
-  const against = prod ? (mean ?? (others.length ? others.reduce((a, b) => (b.holes < a.holes ? b : a)) : undefined)) : undefined;
+  const against = prod ? fewest(others) : null;
   const pct = (v: number) => `${formatMetric("hole_pct", v)} %`;
   const t = (text: string): SentencePiece => ({ text });
   const out: SentencePiece[] = [];
@@ -145,8 +138,8 @@ export function compareSentence(record: ExperimentRecord, scope: string): Senten
   out.push(t(`${subject.label} leaves holes in `), { text: pct(subject.holes), num: true, warn: !!against && subject.holes > against.holes });
   out.push(t(` of the bright pixels of its worst band (${subject.band})`));
   if (against) {
-    out.push(t(", against "), { text: pct(against.holes), num: true }, t(` for ${against.spec === "mean" ? "the " : ""}${against.label} (${against.band})`));
-    if (!mean) out.push(t(`, the best of ${others.length} other model${others.length === 1 ? "" : "s"}`));
+    out.push(t(", against "), { text: pct(against.holes), num: true }, t(` for ${against.label} (${against.band})`));
+    out.push(t(`, the best of ${others.length} other model${others.length === 1 ? "" : "s"}`));
   }
   out.push(t("."));
   return out;

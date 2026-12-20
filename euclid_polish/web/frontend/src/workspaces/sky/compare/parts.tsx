@@ -24,7 +24,7 @@ export function useSpecColors(record: ExperimentRecord): Record<string, string> 
   return useMemo(() => specColors(recordSpecs(record)), [record]);
 }
 
-/** The page's one sentence (production's worst-band holes against the mean). */
+/** The page's one sentence (production's worst-band holes against the best other model). */
 export function CompareSentence({ record, scope }: { record: ExperimentRecord; scope: string }) {
   const pieces = compareSentence(record, scope);
   if (!pieces) return null;
@@ -122,7 +122,7 @@ export function historyColumns(): DataColumn<ExperimentSummary>[] {
       cell: (e) => (e.created ? <span title={e.created}>{formatRelative(e.created)}</span> : "—") },
     { id: "label", header: "Label", accessor: (e) => e.label || e.id, width: 200,
       cell: (e) => <span className="res-ellipsis" title={e.id}>{e.label || <code className="mono">{e.id}</code>}</span> },
-    { id: "headline", header: "Worst-band holes", headerText: "Worst-band holes (production · mean · best universal)", width: 240,
+    { id: "headline", header: "Worst-band holes", headerText: "Worst-band holes (production · best other model)", width: 240,
       accessor: (e) => headlineText(e), cell: (e) => headlineText(e) || <span className="muted">not scored</span>, priority: 1 },
     { id: "tiles", header: "Tiles", numeric: true, accessor: (e) => e.tiles?.length ?? 0, width: 56,
       filterText: (e) => (e.tiles ?? []).join(" "), cell: (e) => formatCount(e.tiles?.length ?? 0) },

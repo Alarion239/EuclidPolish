@@ -46,7 +46,7 @@ export function scoreUniversal(names: readonly string[], nFields: number, force 
     data: { mode: REGIME, ...(names.length ? { members: names.join(",") } : {}), force: force ? "1" : "0" },
     question: {
       title: `${verb} ${what} on the ${nFields} test fields?`,
-      message: `Loads ${names.length ? numbers(names) : "each model"} (TensorFlow) and scores its PSNR at every knee against the blurred HR truth: the Leaderboard's metric. It writes only the universal scores, never the ensemble's cubes. Minutes per model.`,
+      message: `Loads ${names.length ? numbers(names) : "each model"} (TensorFlow) and scores its PSNR at every knee against the blurred HR truth: the Leaderboard's metric. It writes only the universal scores. Minutes per model.`,
       confirmLabel: verb,
     },
   });
@@ -68,7 +68,7 @@ export function computeSpectra(missing: readonly string[], nFields: number, esti
   });
 }
 
-/** Pull universal models from FASRC as standalone models (confirmed).
+/** Pull universal models from FASRC (confirmed).
  *  `again`: registered ones whose last pull left no checkpoint here;
  *  `state`: a job that ended without COMPLETED / TIMEOUT (a try: FASRC may
  *  hold no checkpoint, and then nothing is registered). */
@@ -76,7 +76,7 @@ export function pullUniversal(names: readonly string[], opts: { again?: boolean;
   const what = plural(names.length, "universal model");
   const message = opts.again
     ? `Copies ${numbers(names)} from FASRC again: ${names.length === 1 ? "it is" : "they are"} registered as universal ${names.length === 1 ? "model" : "models"}, but the last pull left no checkpoint here.`
-    : `Registers ${numbers(names)} as universal models and copies ${names.length === 1 ? "its checkpoint" : "their checkpoints"} here. They stay out of the ensemble: the gates, the plain mean and Evaluate never read them.`;
+    : `Registers ${numbers(names)} as universal models and copies ${names.length === 1 ? "its checkpoint" : "their checkpoints"} here.`;
   const tried = opts.state ? ` ${names.length === 1 ? "Its job" : "Their jobs"} ended ${opts.state}: when FASRC holds no checkpoint the pull refuses and registers nothing.` : "";
   return startJob({
     key: JOB.universalPull, url: url.universalPull(),

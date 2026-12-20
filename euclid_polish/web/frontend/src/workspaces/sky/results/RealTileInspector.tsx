@@ -32,10 +32,10 @@ import { useCompareModels, useFlyTo } from "../atlas/engineHooks";
 import { rememberTile } from "../atlas/home";
 import { MoreMenu, positionMenuItems } from "../atlas/inspectors/common";
 import { OverlayControl, tileFovDeg } from "../atlas/inspectors/overlay";
-import { cardStatus } from "../targets/model";
+import { cardStatus, evalModelText } from "../targets/model";
 import { deleteOutputs } from "./actions";
 import { BANDS, splitRef, URLS, type CardModel, type EvalObjectCard, type TileCard } from "./api";
-import { BandMetricsTable, CoreWeights, Position, StateBadge, downloadUrl } from "./common";
+import { BandMetricsTable, Position, StateBadge, downloadUrl } from "./common";
 import { useFollowViewer } from "./follow";
 import { useSnugStage } from "./snugStage";
 import {
@@ -69,9 +69,8 @@ function EvalProvenance({ card }: { card: EvalObjectCard }) {
   return (
     <>
       <DefList dense items={[
-        ["now", card.current ? `${card.current.n_members} starfull members · ${card.current.combiner_kind ? card.current.combiner_kind.replace(/_/g, " ") : "member mean"}` : "—"],
+        ["production now", evalModelText(card.current) ?? "—"],
         prov ? ["provenance", <span className="mono">{prov.id} · {prov.git ?? "?"}{prov.dirty ? " (dirty)" : ""} · {prov.created_at ? formatDateTime(prov.created_at) : ""}</span>] : null,
-        card.disagreement?.pca_n ? ["disagreement", `${card.disagreement.pca_n} principal components`] : null,
       ]} />
       {!!Object.keys(card.downloads ?? {}).length && (
         <div className="res-chips">
@@ -255,7 +254,6 @@ export default function RealTileInspector({ id }: { id: string }) {
         <Section title={`Every metric of ${specWords(focus)}`} sub={focusModel.legacy ? "legacy SR" : undefined}
           collapsible defaultOpen={false}>
           <BandMetricsTable perBand={focusModel.metrics.per_band} caption={`Per-band metrics of ${focus}`} />
-          <CoreWeights weights={focusModel.metrics.gate_core_weights} />
         </Section>
       )}
       {hasPos && (
@@ -290,13 +288,13 @@ export default function RealTileInspector({ id }: { id: string }) {
           q1Noise ? ["Q1 sky noise", q1Noise] : null,
           typeof extras.grade === "string" && extras.grade ? ["grade", extras.grade] : null,
           typeof extras.position_name === "string" ? ["pointing", extras.position_name] : null,
-          disk.total_bytes ? ["disk", <span className="mono">{formatBytes(disk.total_bytes)}{disk.output_bytes ? `, outputs ${formatBytes(disk.output_bytes)}` : ""}{disk.cache_bytes ? `, member cache ${formatBytes(disk.cache_bytes)}` : ""}</span>] : null,
+          disk.total_bytes ? ["disk", <span className="mono">{formatBytes(disk.total_bytes)}{disk.output_bytes ? `, outputs ${formatBytes(disk.output_bytes)}` : ""}{disk.cache_bytes ? `, SR cache ${formatBytes(disk.cache_bytes)}` : ""}</span>] : null,
           focusModel?.experiment_id ? [`${specShort(focus ?? "")} from`, <code className="mono">{focusModel.experiment_id}</code>] : null,
         ]} />
       </Details>
       {(specs.some((s) => !c.models?.[s]?.legacy) || !!disk.cache_bytes) && (
         <section className="res-danger" aria-label="Danger zone">
-          <p className="res-note">Deletes every cached SR of this tile, its metrics and the member-SR cache; the LR and legacy SR files stay.</p>
+          <p className="res-note">Deletes every cached SR of this tile and its metrics; the LR and legacy SR files stay.</p>
           <Button size="sm" variant="danger" onClick={() => { void deleteOutputs([c.ref]).then(() => card.reload()); }}>
             Delete model outputs…
           </Button>

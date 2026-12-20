@@ -18,26 +18,21 @@ export type Routes = Record<string, (form: Record<string, string>) => Reply>;
 export type Post = { url: string; form: Record<string, string> };
 
 export const MODELS = {
-  regime: "starfull", production_kind: "spatial_gate", members: ["1·psnr", "2·psnr"],
+  regime: "starfull", production_kind: "universal",
   models: [
-    { spec: "production", kind: "production", label: "Production · spatial gate", available: true, n_members: 2, reads: ["1·psnr", "2·psnr"] },
-    { spec: "mean", kind: "mean", label: "Mean of 2", available: true, n_members: 2, members: ["1·psnr", "2·psnr"] },
-    { spec: "gate:pruned", kind: "gate", label: "Pruned gate", available: true, n_members: 20, reads: ["2·psnr", "7·psnr", "8·psnr", "9·psnr", "10·psnr", "11·psnr"] },
-    { spec: "gate:old", kind: "gate", label: "Old gate", available: false, reason: "fitted for 20 archived members" },
-    { spec: "rbf", kind: "rbf", label: "RBF", available: false, reason: "fitted for 20 archived members" },
-    { spec: "member:member_1", kind: "member", label: "Member 1·psnr", available: true, n_members: 1 },
-    // an active member that is also a universal (single-image multi-knee) model: listed in both groups
-    { spec: "member:member_2", kind: "member", label: "Member 2·psnr", available: true, n_members: 1,
-      details: { universal: true, class: "member", num_res_blocks: 8, steps: 300_000, target_steps: 300_000,
-        knee: "fixed", output_knee: 10, train_hours: 3.14 } },
-    // standalone universal models (registered, not ensemble members), after the gate variants
-    { spec: "universal:member_211", kind: "universal", label: "Universal 211", available: true, n_members: 1,
-      reads: ["211·psnr"], members: ["211·psnr"],
-      details: { universal: true, class: "universal", num_res_blocks: 16, steps: 1_000_000, target_steps: 1_000_000,
+    { spec: "production", kind: "production", label: "Production · Universal 279", available: true, reads: ["279·psnr"],
+      details: { universal: true, model_spec: "universal:member_279", num_res_blocks: 16, steps: 900_000, target_steps: 900_000,
+        knee: "learned", output_knee: null, train_hours: 11.2 } },
+    { spec: "universal:member_279", kind: "universal", label: "Universal 279", available: true, reads: ["279·psnr"],
+      details: { universal: true, num_res_blocks: 16, steps: 900_000, target_steps: 900_000, knee: "learned", train_hours: 11.2 } },
+    { spec: "universal:member_211", kind: "universal", label: "Universal 211", available: true, reads: ["211·psnr"],
+      details: { universal: true, num_res_blocks: 16, steps: 1_000_000, target_steps: 1_000_000,
         knee: "learned", output_knee: null, jit_compile: true, mixed_precision: true, train_hours: 12.7 } },
     { spec: "universal:member_209", kind: "universal", label: "Universal 209", available: false,
-      reason: "no checkpoint: pull it from FASRC", n_members: 1, reads: ["209·psnr"],
-      details: { universal: true, class: "universal", num_res_blocks: 32, steps: 500_000, knee: "learned" } },
+      reason: "no checkpoint: pull it from FASRC", reads: ["209·psnr"],
+      details: { universal: true, num_res_blocks: 32, steps: 500_000, knee: "learned" } },
+    { spec: "milestone:member_279@200000", kind: "milestone", label: "Milestone 279 @ 0.2M", available: true, reads: ["279·psnr"],
+      details: { milestone: true, member: "member_279", step: 200_000, num_res_blocks: 16 } },
   ],
 };
 
@@ -48,7 +43,7 @@ export const NEXUS = {
       models: { rbf: { state: "current", legacy: true, label: "minibatched convex all-asinh RBF", summary: { hole_pct_max: 4.25, median_R: 0.97 }, flux_ratio: { VIS: 0.5 } } } },
     { source: "nexus", id: "f200w-0002", ref: "nexus/f200w-0002", label: "NEXUS tile 2", ra: 268.5, dec: 65.2, field: "EDF-N",
       shape: [255, 255], has_jwst: true, production_state: "current", extras: { field_id: "nf" },
-      models: { production: { state: "current", label: "Production · spatial gate", summary: { hole_pct_max: 1.5, median_R: 1.01 }, flux_ratio: { VIS: 0.98 } } } },
+      models: { production: { state: "current", label: "Production · Universal 279", summary: { hole_pct_max: 1.5, median_R: 1.01 }, flux_ratio: { VIS: 0.98 } } } },
   ],
 };
 export const POSTER = {
@@ -67,12 +62,12 @@ export const EMPTY = (source: string) => ({ source, label: source, count: 0, til
 const evalRow = (id: string, grade: string, over: Record<string, unknown> = {}) => ({
   id, grade, ok: "True", out_subdir: id, viewer_id: id, ra: "57.1", dec: "-49.5", field: "EDF-S",
   kind: grade === "gal" ? "galaxy" : grade.startsWith("syn") ? "synthetic" : "lens", realtile: `eval/${id}`,
-  state: "stale", state_reason: "membership changed: made by 22 member(s), the production gate is fitted for 30 now",
+  state: "stale", state_reason: "production changed (the mean of 22 networks → universal model 279)",
   n_members: 22, combiner_kind: null, flux_ratio_sr_over_lr: "0.67", ...over,
 });
 export const EVAL_RUNS = {
   name: "eval_results", run: "eval_results", n: 6, n_ok: 5,
-  current: { n_members: 30, combiner_kind: "spatial_gate" },
+  current: { n_members: 1, member_labels: ["279·psnr"], combiner_kind: "universal" },
   counts: { current: 0, stale: 5, unknown: 0 },
   groups: { A: 1, B: 1, gal: 1, "syn-gal": 1 },
   rows: [
@@ -90,7 +85,7 @@ export const EVAL_TILES = {
 };
 
 export const CARD = {
-  ...NEXUS.tiles[0], model_ready: true, runnable_models: ["production", "mean"],
+  ...NEXUS.tiles[0], model_ready: true, runnable_models: ["production", "universal:member_279"],
   models: {
     rbf: { state: "current", legacy: true, origin: "nexus-field", label: "RBF",
       metrics: { per_band: { VIS: { hole_pct: 4.25, median_R: 0.97, flux_ratio: 0.31, n_peaks: 3 }, J_E: { hole_pct: 2 } }, summary: { hole_pct_max: 4.25, median_R: 0.97 } } },
@@ -105,21 +100,20 @@ export const CARD = {
 
 export const RECORD = {
   id: "20260926-101010-abcdef", label: "core check", status: "done", created: "2026-09-26T10:10:10Z",
-  duration_s: 42, tiles: ["nexus/f200w-0001", "poster/p1"], models: ["production", "mean", "member:member_1"], skipped: {},
-  model_labels: { production: "Production", mean: "Mean of 2", "member:member_1": "Member 1" },
+  duration_s: 42, tiles: ["nexus/f200w-0001", "poster/p1"], models: ["production", "universal:member_257", "universal:member_211"], skipped: {},
+  model_labels: { production: "Production", "universal:member_257": "Universal 257", "universal:member_211": "Universal 211" },
   summary: {
     production: { bands: ["VIS", "J_E"], per_band: { VIS: { hole_pct: 5.5, pct_R_lt_0p8: 10, median_R: 0.9, flux_ratio: 0.99 }, J_E: { hole_pct: 8.25, flux_ratio: 1.3 } },
       summary: { hole_pct_max: 8.25, pct_R_lt_0p8: 10, median_R: 0.9 } },
-    mean: { bands: ["VIS"], per_band: { VIS: { hole_pct: 30.5, flux_ratio: 0.31 } }, summary: { hole_pct_max: 30.5 } },
-    "member:member_1": { bands: ["VIS"], per_band: { VIS: { hole_pct: 2.5 } }, summary: {} },
+    "universal:member_257": { bands: ["VIS"], per_band: { VIS: { hole_pct: 30.5, flux_ratio: 0.31 } }, summary: { hole_pct_max: 30.5 } },
+    "universal:member_211": { bands: ["VIS"], per_band: { VIS: { hole_pct: 2.5 } }, summary: {} },
   },
   results: {
     "nexus/f200w-0001": {
       production: { state: "computed", metrics: { per_band: { VIS: { hole_pct: 4, flux_ratio: 0.96 } } } },
-      mean: { state: "computed", metrics: { per_band: { VIS: { hole_pct: 31, flux_ratio: 0.3 } } } },
+      "universal:member_257": { state: "computed", metrics: { per_band: { VIS: { hole_pct: 31, flux_ratio: 0.3 } } } },
     },
-    "poster/p1": { production: { state: "computed", metrics: { bands: ["VIS"], per_band: { VIS: { hole_pct: 7 } },
-      gate_core_weights: { VIS: [["2·psnr", 0.6], ["1·psnr", 0.4]] } } } },
+    "poster/p1": { production: { state: "computed", metrics: { bands: ["VIS"], per_band: { VIS: { hole_pct: 7 } } } } },
   },
   errors: {}, counts: { members_computed: 2, members_reused: 0, outputs_computed: 4, outputs_reused: 0 },
 };

@@ -153,15 +153,15 @@ describe("tile card", () => {
     routes["POST /api/experiments"] = () => ({ body: { ok: true, job_id: "abc12345", experiment_id: "e1" } });
     routes["GET /api/jobs"] = () => ({ body: [] });
     routes["GET /api/models"] = () => ({ body: { regime: "starfull", models: [
-      { spec: "production", kind: "production", label: "P", available: true, n_members: 2, reads: ["1·psnr", "2·psnr"] },
-      { spec: "mean", kind: "mean", label: "M", available: true, n_members: 2, members: ["1·psnr", "2·psnr"] },
+      { spec: "production", kind: "production", label: "P", available: true, reads: ["279·psnr"] },
+      { spec: "universal:member_257", kind: "universal", label: "Universal 257", available: true, reads: ["257·psnr"] },
     ] } });
     show(<TileInspector id="nexus/f200w-0012" />);
     fireEvent.click(await screen.findByRole("button", { name: "Run models…" }));
     fireEvent.click(await screen.findByRole("button", { name: "Run 1" }));
     const dlg = await screen.findByRole("alertdialog", { name: /Run 1 model on 1 tile/ });
     // the confirm states the cost
-    expect(dlg.textContent).toContain("1 output (1 model on 1 tile). Needs 2 member SRs per tile: at most 2 member inferences");
+    expect(dlg.textContent).toContain("1 output (1 model on 1 tile). At most 1 inference on this machine");
     fireEvent.click(within(dlg).getByRole("button", { name: "Run" }));
     await waitFor(() => expect(posts.map((p) => p.url)).toContain("/api/experiments"));
     expect(posts[0].form).toEqual({ tiles: "nexus/f200w-0012", models: "production" });
@@ -288,7 +288,7 @@ describe("cache a tile here", () => {
     act(() => { p = cacheTileAt(268.78, 65.4, { run: true }); });
     await answer(/unobserved Q1 tile/, "Cache anyway");
     await act(async () => { await p; });
-    expect(posts[0].form).toEqual({ ra: "268.78", dec: "65.4", run: "production,mean", force: "1" });
+    expect(posts[0].form).toEqual({ ra: "268.78", dec: "65.4", run: "production", force: "1" });
   });
 
   it("cancel posts nothing", async () => {

@@ -77,7 +77,7 @@ export default function MemberInspector({ id }: InspectorProps) {
   useOnJobEnd(archive.job, () => void res.reload());
   if (res.loading) return <Skeleton lines={6} />;
   if (res.error || !res.data) {
-    return <EmptyState icon="warn" title={res.error?.status === 404 ? `No member ${name}` : "Could not load the member"}>
+    return <EmptyState icon="warn" title={res.error?.status === 404 ? `No model ${name}` : "Could not load the model"}>
       <span className="mdl-mono">{res.error?.message}</span></EmptyState>;
   }
   const d = res.data;

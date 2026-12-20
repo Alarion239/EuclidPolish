@@ -345,7 +345,7 @@ function SkyContextMenu({ at, onClose, onCentre }: { at: ContextEvent; onClose: 
     { label: "Centre here", onSelect: () => onCentre(ra, dec) },
     { type: "separator" },
     { label: "Cache a 25.6″ tile here…", onSelect: () => { void cacheTileAt(ra, dec); } },
-    { label: "Cache a tile + run production & mean…", onSelect: () => { void cacheTileAt(ra, dec, { run: true }); } },
+    { label: "Cache a tile + run production…", onSelect: () => { void cacheTileAt(ra, dec, { run: true }); } },
     { label: "Download JWST × Euclid pair here…", onSelect: () => { void downloadPair({ ra, dec }); } },
     { type: "separator" },
     {

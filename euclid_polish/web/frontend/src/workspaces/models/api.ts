@@ -31,48 +31,33 @@ export type MemberJob = {
 export type MemberStatus = "complete" | "timeout" | "running" | "unknown";
 export type MemberRow = KneeInfo & {
   name: string; label: string;
-  /** `universal`: a registered universal model's row (member/<name>.json),
-   *  not an ensemble member; `member`: an active member that is universal. */
-  class?: "universal" | "member" | null;
+  /** `universal` on a registered universal model's row (member/<name>.json). */
+  class?: "universal" | null;
   origin: Record<string, unknown> | null; op?: string | null; forked_from?: string | null;
   loss: string; blocks?: number | null;
   noise_aug?: number | null; bootstrap?: number | null; icnr?: boolean | null; seed?: number | null;
   commit?: string | null; created_at?: string | null; noise_model?: string | null;
   step?: number | null; target_steps?: number | null; fraction?: number | null;
   status: MemberStatus; timeout: boolean; job: MemberJob | null;
-  /** member-PSNR cache: joint 4-band asinh psnr_stretched over `psnr_fields` test fields */
-  psnr?: number | null; psnr_rank?: number | null;
-  /** eval_summary headline metric (VIS asinh, the "Test VIS" column) */
-  vis_psnr?: number | null;
-  knee_integrated?: Record<string, number | null> | null; knee_rank?: number | null;
-  /** A universal model's row: its ∫PSNR (`knee_integrated`) is from an earlier
-   *  checkpoint or other test fields (null: not scored). */
+  /** A universal model's ∫PSNR per band and its `mean` (null: not scored). */
+  knee_integrated?: Record<string, number | null> | null;
+  /** Whether `knee_integrated` is from an earlier checkpoint or other test
+   *  fields (null: not scored). */
   score_stale?: boolean | null;
-  gate_usage?: Record<string, number | null> | null; gate_usage_source?: Record<string, number | null> | null;
-  /** The member's largest share of the production gate's weight over the
-   *  bands and brightness bins (a bare share, or where it is). */
-  gate_usage_peak?: number | { value?: number | null; band?: string | null; bin?: string | null } | null;
-  /** Whether production SR runs this member (the gate reads it). */
-  used_by_gate?: boolean | null;
-  coherence?: { overall?: number | null; sr?: number | null } | null;
   has_loss_best?: boolean; size_mb?: number;
 };
 export type Tombstone = {
   name: string; archived_at?: string; zip?: string; commit?: string | null;
   zip_found: boolean; zip_path?: string | null; campaign?: string | null; size_bytes?: number | null;
-  /** What a restore brings it back as: an ensemble member (absent on old
-   *  tombstones) or a standalone universal model. */
+  /** What a restore registers it as again: an active network (absent on old
+   *  tombstones) or a universal model. */
   class?: "member" | "universal" | null;
 };
 export type MembersPayload = {
+  /** The registry's active networks that are not universal models. */
   members: MemberRow[]; archived: Tombstone[];
-  /** The registered universal models (standalone, not ensemble members): local
-   *  for the Pull banner, listed in the Universal tab. */
+  /** The names of the registered universal models (rows: universal.json). */
   universal?: string[] | null;
-  knee: { available: boolean; stale: boolean; n_fields?: number | null };
-  gate: { available: boolean; stale: boolean; n_members: number };
-  psnr_fields: number; eval_subset: string;
-  vis_psnr?: { metric: string; knee_e?: number | null; n_scored?: number | null } | null;
 };
 export type MemberCurves = {
   psnr: Series2; band_psnr: Record<string, Series2>; loss_series: Series2; train_loss: Series2;
@@ -80,7 +65,7 @@ export type MemberCurves = {
 };
 export type MemberDetail = {
   name: string; label: string; active: boolean; archived: Tombstone | null;
-  /** A registered universal model (standalone; Models › Universal). */
+  /** A registered universal model (Models › Universal). */
   universal?: boolean | null;
   /** `universal` for a registered universal model and for an archived one
    *  (from its tombstone); `member` otherwise. */
@@ -96,11 +81,10 @@ export type UniversalScore = {
 /** Where a model trained: the partition and a hardware label ("A100",
  *  "A100 MIG slice", "mixed"), with the jobs that trained it. */
 export type UniversalHardware = { partition: string | null; label: string | null; jobs: string[] };
-/** One universal model (a single-image multi-knee member): a standalone
- *  universal model (`class` universal, spec `universal:member_NNN`) or an
- *  active ensemble member that happens to be one (`class` member). */
+/** One universal model: a network trained at several knees with one output
+ *  image (spec `universal:member_NNN`). */
 export type UniversalRow = {
-  name: string; label: string; spec: string; class: "universal" | "member";
+  name: string; label: string; spec: string; class: "universal";
   num_res_blocks?: number | null; steps?: number | null; served_step?: number | null; target_steps?: number | null;
   batch_size?: number | null; crops_per_field?: number | null;
   knee: "learned" | "fixed"; output_knee?: number | null;
@@ -169,12 +153,12 @@ export type TrainingJob = {
 /* ── shared reads (other workspaces' endpoints, the fields used here) ──── */
 
 /** What production is (GET /api/models `production`): one registered
- *  universal model. */
+ *  universal model (`kind` and `name` null while none is set). */
 export type CatalogProduction = {
-  kind: "universal" | "gate"; spec: string; name: string | null; label: string; available?: boolean; reason?: string | null;
+  kind: "universal" | null; spec: string; name: string | null; label: string; available?: boolean; reason?: string | null;
 };
 /** The model catalogue (GET /api/models): each spec's fingerprint, and what
- *  production is (absent on older servers: the gate). */
+ *  production is. */
 export type ModelCatalog = {
   models: { spec: string; label?: string; fingerprint?: string | null; available?: boolean }[];
   production?: CatalogProduction | null; production_kind?: string | null;

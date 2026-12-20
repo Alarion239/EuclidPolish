@@ -1,7 +1,7 @@
 /* Sky › Compare (console regrouping): which model is safest on real bright
  * objects? Models on real tiles, no truth: holes, enclosed flux and total
  * flux against the LR, with JWST where a tile has it. The only producer of
- * the real-holes numbers the Leaderboard, the Combiner and Home read.
+ * the real-holes numbers that Models › Universal and Home read.
  *
  * It opens on the newest comparison (`?exp=` picks another): the head
  * (comparison picker, scope pooled / one tile, the ONE metric-definitions
@@ -9,7 +9,7 @@
  * comparison, more), the page's one sentence, the viewer (LR, the models,
  * JWST) with a Δm-per-model footer, the metric select with the band strip
  * (a dot per model per band) and the pivot table (models × VIS / Y / J / H,
- * the long form as CSV), the gate core weights of one tile, the run details
+ * the long form as CSV), the run details
  * (collapsed), the history (with its headline result) and the New
  * comparison drawer (`?new=1`). Opening the page runs nothing. */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -31,11 +31,11 @@ import { comparisonLabel, longCsv } from "../compare/model";
 import { NewComparison } from "../compare/NewComparison";
 import { refreshResults, runModels } from "../results/actions";
 import { splitRef, URLS, type ExperimentRecord, type ExperimentsPayload } from "../results/api";
-import { CoreWeights, MetricDefinitions } from "../results/common";
+import { MetricDefinitions } from "../results/common";
 import { useFollowViewer } from "../results/follow";
 import { LogToNotebookButton } from "../../shared/LogToNotebook";
 import {
-  CHART_METRICS, defaultExperimentId, experimentMarkdown, METRIC_BY_KEY, recordSpecs, specShort, specWords, type MetricKey,
+  CHART_METRICS, defaultExperimentId, experimentMarkdown, METRIC_BY_KEY, recordSpecs, specShort, type MetricKey,
 } from "../results/model";
 import "../compare/compare.css";
 import "../results/register";
@@ -76,8 +76,6 @@ function Comparison({ record, scope, setScope, metric, setMetric, onDefs }: {
   const colors = useSpecColors(record);
   const errors = Object.entries(record.errors ?? {});
   const skipped = Object.entries(record.skipped ?? {});
-  const gateSpecs = specs.filter((s) => s === "production" || s.startsWith("gate:"));
-  const tileResults = scope !== "pooled" ? record.results?.[scope] ?? {} : {};
   const counts = record.counts ?? {};
   const def = METRIC_BY_KEY[metric];
   const exportCsv = () => downloadText(`comparison-${record.id}-${scope.replace("/", "_")}.csv`, longCsv(record, scope), "text/csv;charset=utf-8");
@@ -126,16 +124,6 @@ function Comparison({ record, scope, setScope, metric, setMetric, onDefs }: {
           {scope === "pooled" && tiles.length > 1 ? " Pick one tile in the scope to see it alone." : ""}
         </Caption>
       </section>
-      {scope !== "pooled" && gateSpecs.some((s) => tileResults[s]?.metrics?.gate_core_weights) && (
-        <Section title="Gate core weights" sub="top members over the brightest 1 % of pixels" collapsible defaultOpen>
-          {gateSpecs.map((s) => tileResults[s]?.metrics?.gate_core_weights ? (
-            <div key={s} className="res-weights__block">
-              <span>{specWords(s)}</span>
-              <CoreWeights weights={tileResults[s]?.metrics?.gate_core_weights} />
-            </div>
-          ) : null)}
-        </Section>
-      )}
       <Details summary="Run details">
         <DefList dense items={[
           ["id", <code className="mono">{record.id}</code>],
@@ -145,7 +133,7 @@ function Comparison({ record, scope, setScope, metric, setMetric, onDefs }: {
             <Button key={t} size="sm" variant="ghost" onClick={() => setScope(t)}><span className="mono">{t}</span></Button>
           ))}</span>],
           ["models", <span className="res-chips">{specs.map((s) => <Badge key={s} size="sm" title={record.model_labels?.[s]}>{specShort(s)}</Badge>)}</span>],
-          ["member SRs", `${counts.members_computed ?? 0} computed, ${counts.members_reused ?? 0} reused${counts.members_not_cached ? `, ${counts.members_not_cached} not cached` : ""}`],
+          ["network SRs", `${counts.members_computed ?? 0} computed, ${counts.members_reused ?? 0} reused${counts.members_not_cached ? `, ${counts.members_not_cached} not cached` : ""}`],
           ["outputs", `${counts.outputs_computed ?? 0} computed, ${counts.outputs_reused ?? 0} reused`],
         ]} />
       </Details>

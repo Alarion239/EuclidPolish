@@ -220,12 +220,11 @@ export function electronText(v: number | null | undefined): string {
   return `${formatNumber(v, { sig: 2 })} e⁻`;
 }
 
-/** `universal:member_222` → "#222", `member:member_196` → "#196 (member)". */
+/** `universal:member_222` and `member:member_222` → "#222"; a spec that
+ *  names no model folder stays as it is. */
 export function modelShort(spec: string): string {
-  const [kind, name = ""] = spec.includes(":") ? [spec.slice(0, spec.indexOf(":")), spec.slice(spec.indexOf(":") + 1)] : ["", spec];
-  const n = memberNumber(name);
-  if (!n) return spec;
-  return kind === "member" ? `#${n} (member)` : `#${n}`;
+  const n = memberNumber(spec.slice(spec.indexOf(":") + 1));
+  return n ? `#${n}` : spec;
 }
 
 export const sharePct = (v: number | null | undefined, digits = 0) =>
@@ -524,7 +523,7 @@ export function fieldImageUrl(runId: string, spec: string, field: KneeField, ban
 
 /* ── the run form ──────────────────────────────────────────────────────── */
 
-/** The models preselected: the `n` newest (highest member number) available
+/** The models preselected: the `n` newest (highest number) available
  *  universal models, else the newest available models of any kind. */
 export function defaultModelPick(models: readonly KneeModelChoice[], n = 3): string[] {
   const num = (m: KneeModelChoice) => Number(memberNumber(m.spec.slice(m.spec.indexOf(":") + 1)) ?? -1);

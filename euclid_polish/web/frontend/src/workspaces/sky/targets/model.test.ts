@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EvalRow, TileRow } from "../results/api";
 import {
-  TARGET_SETS, cardStatus, evalTargets, failedCutouts, fluxStrip, legacyTargetsPatch, lensGrades, madeByEval, madeByTile, parseSets, productionPlan,
+  TARGET_SETS, cardStatus, evalModelText, evalTargets, failedCutouts, fluxStrip, legacyTargetsPatch, lensGrades, madeByTile, parseSets, productionPlan,
   sentenceText, setCounts, setSentence, stateCounts, stripCoverage, tileTargets, withState, type TargetRow,
 } from "./model";
 
@@ -13,7 +13,7 @@ const tile = (ref: string, state: string | undefined, models: TileRow["models"] 
 const evalRow = (id: string, grade: string, p: Partial<EvalRow> = {}): EvalRow => ({
   id, grade, ok: "True", out_subdir: id, ra: "57.1", dec: "-49.5", field: "EDF-S", kind: grade === "gal" ? "galaxy" : "lens",
   realtile: `eval/${id}`, state: "stale", n_members: 22, combiner_kind: null, flux_ratio_sr_over_lr: "0.67",
-  state_reason: "membership changed: made by 22 member(s), the production gate is fitted for 30 now", ...p,
+  state_reason: "production changed (the mean of 22 networks → universal model 279)", ...p,
 });
 
 describe("target sets", () => {
@@ -108,7 +108,7 @@ describe("the eval-store adapter: one current / stale / missing vocabulary", () 
   it("maps eval objects: stale / unknown → stale, failed → missing with its error, synthetic stamps left out", () => {
     const rows = evalTargets([
       evalRow("lensA", "A"),
-      evalRow("lensB", "B", { state: "current", combiner_kind: "spatial_gate", n_members: 30, state_reason: null }),
+      evalRow("lensB", "B", { state: "current", combiner_kind: "universal", n_members: 1, state_reason: null }),
       evalRow("lensC", "C", { state: "unknown", n_members: null, state_reason: "no model recorded (members.json missing)" }),
       evalRow("bad", "A", { ok: "False", state: null, error: "RuntimeError: VIS: downloaded file is empty", realtile: null, flux_ratio_sr_over_lr: "" }),
       evalRow("gal1", "gal", { flux_ratio_sr_over_lr: "0.82" }),
@@ -121,8 +121,8 @@ describe("the eval-store adapter: one current / stale / missing vocabulary", () 
       ["eval/bad", "lenses", "missing", null, null],
       ["eval/gal1", "galaxies", "stale", 0.82, "eval/gal1"],
     ]);
-    expect(rows[0].madeBy).toBe("22-member ensemble (combiner not recorded)");
-    expect(rows[1].madeBy).toBe("spatial gate over 30 members");
+    expect(rows[0].madeBy).toBe("mean of 22 networks");
+    expect(rows[1].madeBy).toBe("a universal model");
     expect(rows[2].madeBy).toBeNull();
     expect(rows[3].reason).toBe("the cutout failed: RuntimeError: VIS: downloaded file is empty");
     expect(rows[0].grade).toBe("A");
@@ -138,11 +138,14 @@ describe("the eval-store adapter: one current / stale / missing vocabulary", () 
     expect(madeByTile({ rbf: { legacy: true, label: "Poster SR · raw_incremental_minmeanmax_rbf (10 members)" } }))
       .toBe("legacy RBF combiner (10 members)");
     expect(madeByTile({})).toBeNull();
-    // no combiner kind: a current SR is the member mean; a stale one may predate the record
-    expect(madeByEval({ n_members: 1, combiner_kind: null, state: "current" })).toBe("a single member");
-    expect(madeByEval({ n_members: 22, combiner_kind: null, state: "current" })).toBe("mean of 22 members");
-    expect(madeByEval({ n_members: 22, combiner_kind: null, state: "stale" })).toBe("22-member ensemble (combiner not recorded)");
-    expect(madeByEval({ n_members: 30, combiner_kind: "raw_incremental_minmeanmax_rbf" })).toBe("RBF combiner over 30 members");
+    expect(madeByTile({ production: { label: "Production · Universal 279" } })).toBe("Universal 279");
+    // a catalogue SR: the network it records, or how an older one combined several
+    expect(evalModelText({ member_labels: ["279·psnr"], combiner_kind: "universal" })).toBe("Universal 279");
+    expect(evalModelText({ n_members: 1, combiner_kind: "universal" })).toBe("a universal model");   // a table row carries no label
+    expect(evalModelText({ n_members: 22, combiner_kind: null })).toBe("mean of 22 networks");
+    expect(evalModelText({ n_members: 30, combiner_kind: "raw_incremental_minmeanmax_rbf" })).toBe("RBF combiner over 30 networks");
+    expect(evalModelText({ n_members: null })).toBeNull();
+    expect(evalModelText(null)).toBeNull();
   });
 });
 
@@ -167,24 +170,24 @@ describe("per-set sentence and counts", () => {
       set: "lenses", label: "Lens candidates", noun: "reconstructions", total: 293,
       current: 0, stale: 293, missing: 0, medianFlux: 0.67, fluxN: 293, fluxWarn: true, medianHoles: null, scoredN: 0,
     });
-    expect(sentenceText(s, "gate")).toBe("Lens candidates: all 293 reconstructions predate the current gate · median flux SR/LR 0.67");
+    expect(sentenceText(s)).toBe("Lens candidates: all 293 reconstructions predate the current production model · median flux SR/LR 0.67");
     const nexus = [
       ...Array.from({ length: 437 }, (_, i) => T({ key: `a${i}` })),
       ...Array.from({ length: 8 }, (_, i) => T({ key: `b${i}`, flux: 0.97, scored: true, holes: 10 + i * 0.1 })),
     ];
     // the holes the table shows only for an all-scored view ride in the sentence
-    expect(sentenceText(setSentence("nexus", nexus), "gate"))
-      .toBe("NEXUS × JWST: all 445 tiles predate the current gate · median flux SR/LR 0.97, median worst-band holes 10.4 % over 8 scored tiles");
-    expect(sentenceText(setSentence("cached", [T({ set: "cached", state: "current", scored: true, holes: 3 }), T({ set: "cached", state: "current" })]), "gate"))
+    expect(sentenceText(setSentence("nexus", nexus)))
+      .toBe("NEXUS × JWST: all 445 tiles predate the current production model · median flux SR/LR 0.97, median worst-band holes 10.4 % over 8 scored tiles");
+    expect(sentenceText(setSentence("cached", [T({ set: "cached", state: "current", scored: true, holes: 3 }), T({ set: "cached", state: "current" })])))
       .toBe("Cached tiles: all 2 tiles are current · worst-band holes 3.0 % over 1 scored tile");
     const cached = [T({ set: "cached", state: "missing" }), T({ set: "cached", state: "stale" }), T({ set: "cached", state: "current" })];
-    expect(sentenceText(setSentence("cached", cached), "production model"))
+    expect(sentenceText(setSentence("cached", cached)))
       .toBe("Cached tiles: 1 current, 1 stale, 1 without a production SR");
-    expect(sentenceText(setSentence("legacy", [T({ state: "missing" }), T({ state: "missing" })]), "gate"))
+    expect(sentenceText(setSentence("legacy", [T({ state: "missing" }), T({ state: "missing" })])))
       .toBe("Legacy field: none of the 2 tiles has a production SR yet");
-    expect(sentenceText(setSentence("poster", [T({ state: "current", flux: 1.02 })]), "gate"))
+    expect(sentenceText(setSentence("poster", [T({ state: "current", flux: 1.02 })])))
       .toBe("Poster galaxy: the tile is current · flux SR/LR 1.02");
-    expect(sentenceText(setSentence("pairs", []), "gate")).toBe("JWST pairs: none yet");
+    expect(sentenceText(setSentence("pairs", []))).toBe("JWST pairs: none yet");
     expect(setSentence("poster", [T({ state: "current", flux: 1.02 })]).fluxWarn).toBe(false);
   });
 });
@@ -235,24 +238,24 @@ describe("the tile card's status sentence", () => {
       .toBe("Production SR is stale, made by spatial gate (convolutional, convex): made before the current production model.");
     expect(cardStatus({ source: "nexus", production_state: "stale", models: { rbf: { legacy: true, label: "minibatched convex all-asinh RBF" } } })?.text)
       .toBe("Production SR is stale, made by legacy minibatched convex all-asinh RBF: only a legacy SR exists.");
-    expect(cardStatus({ source: "tile", production_state: "current", models: { production: { label: "Production · spatial gate" } } })?.text)
-      .toBe("Production SR is current, made by spatial gate.");
+    expect(cardStatus({ source: "tile", production_state: "current", models: { production: { label: "Production · Universal 279" } } })?.text)
+      .toBe("Production SR is current, made by Universal 279.");
     expect(cardStatus({ source: "tile", production_state: "missing", models: {} })?.text).toBe("No production SR yet.");
     expect(cardStatus({ source: "tile", models: {} })?.state).toBe("missing");
   });
 
   it("reads a catalogue object's state from its evaluation record", () => {
     const s = cardStatus({ source: "eval", production_state: "stale", models: {} }, {
-      ok: "True", state: "stale", state_reason: "membership changed: made by 22 member(s), the production gate is fitted for 30 now",
+      ok: "True", state: "stale", state_reason: "production changed (the mean of 22 networks → universal model 279)",
       members: { member_labels: Array(22).fill("m"), combiner_kind: null },
     });
-    expect(s).toMatchObject({ state: "stale", madeBy: "22-member ensemble (combiner not recorded)" });
+    expect(s).toMatchObject({ state: "stale", madeBy: "mean of 22 networks" });
     // the evaluation's reason already names the model: said once
-    expect(s?.text).toBe("Production SR is stale: membership changed: made by 22 members, the production gate is fitted for 30 now.");
-    expect(cardStatus({ source: "eval", models: {} }, { ok: "True", state: "stale", state_reason: "gate refitted", members: { member_labels: Array(22).fill("m") } })?.text)
-      .toBe("Production SR is stale, made by 22-member ensemble (combiner not recorded): gate refitted.");
+    expect(s?.text).toBe("Production SR is stale: production changed (the mean of 22 networks → universal model 279).");
+    expect(cardStatus({ source: "eval", models: {} }, { ok: "True", state: "stale", state_reason: "the production model was retrained", members: { member_labels: ["279·psnr"], combiner_kind: "universal" } })?.text)
+      .toBe("Production SR is stale, made by Universal 279: the production model was retrained.");
     expect(cardStatus({ source: "eval", models: {} }, { ok: "True", state: "current", members: { member_labels: Array(30).fill("m"), combiner_kind: "spatial_gate" } })?.text)
-      .toBe("Production SR is current, made by spatial gate over 30 members.");
+      .toBe("Production SR is current, made by spatial gate over 30 networks.");
     expect(cardStatus({ source: "eval", models: {} }, { ok: "True", state: "unknown", state_reason: "no model recorded", members: null })?.state).toBe("stale");
     expect(cardStatus({ source: "eval", models: {} }, { ok: "False", error: "VIS: downloaded file is empty" })?.text)
       .toBe("No production SR yet: the cutout failed: VIS: downloaded file is empty.");

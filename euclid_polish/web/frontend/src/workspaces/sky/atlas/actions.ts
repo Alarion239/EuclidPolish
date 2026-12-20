@@ -113,17 +113,17 @@ export async function cacheTileAt(ra: number, dec: number, opts: { run?: boolean
     title: force ? "Cache a tile on an unobserved Q1 tile?" : "Cache a 25.6″ tile here?",
     message: force
       ? `Every Q1 tile containing ${where(ra, dec)} was measured unobserved by the noise campaign; the cutout is probably blank.`
-      : `Downloads VIS + NISP Y/J/H at ${where(ra, dec)} from the Euclid archive${tile ? ` (Q1 tile ${tile})` : ""}${opts.run ? ", then runs the production model and the mean" : ""}.`,
+      : `Downloads VIS + NISP Y/J/H at ${where(ra, dec)} from the Euclid archive${tile ? ` (Q1 tile ${tile})` : ""}${opts.run ? ", then runs the production model" : ""}.`,
     confirmLabel: force ? "Cache anyway" : "Cache tile",
     tone: force ? "danger" : undefined,
   });
   if (!ok) return null;
   const r = await startJob("/api/real/tiles", {
-    ra: fmtCoord(ra), dec: fmtCoord(dec), run: opts.run ? "production,mean" : undefined, force: force ? 1 : undefined,
+    ra: fmtCoord(ra), dec: fmtCoord(dec), run: opts.run ? "production" : undefined, force: force ? 1 : undefined,
   });
   if (reportStart(r, "Tile cache") && r.ok && r.jobId) {
-    // When it lands, open the new tile's card: its LR beside the SR of the
-    // models it ran (production + mean with "run"), ready to compare or overlay.
+    // When it lands, open the new tile's card: its LR beside production's
+    // SR (with "run"), ready to compare or overlay.
     const ref = typeof r.body?.ref === "string" ? r.body.ref : null;
     watchJob(r.jobId, (j) => {
       refreshSky();
@@ -131,7 +131,7 @@ export async function cacheTileAt(ra: number, dec: number, opts: { run?: boolean
       const target = ref ?? (typeof id === "string" ? `tile/${id}` : null);
       if (j.status !== "done" || !target) return;
       openInspector({ kind: "tile", id: target });
-      toast.success("Tile cached", { description: opts.run ? "LR, production and mean are open in the inspector." : "Its LR is open in the inspector." });
+      toast.success("Tile cached", { description: opts.run ? "LR and production are open in the inspector." : "Its LR is open in the inspector." });
     });
   }
   return r;
@@ -174,7 +174,7 @@ export async function runModels(refs: readonly string[], specs: readonly string[
   if (!refs.length || !specs.length) return null;
   const ok = await confirm({
     title: `Run ${specs.join(", ")} on ${refs.length} tile${refs.length === 1 ? "" : "s"}?`,
-    message: "Runs the ensemble locally (TensorFlow) and caches every SR with its real-data metrics.",
+    message: "Runs the models locally (TensorFlow) and caches every SR with its real-data metrics.",
     confirmLabel: "Run",
   });
   if (!ok) return null;

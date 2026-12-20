@@ -3,7 +3,7 @@ import type { ExperimentRecord, ModelSpecRow, TileRow } from "./api";
 import { atlasHref, experimentsHref, splitRef, URLS } from "./api";
 import {
   bandSeries, cardDelta, cardFiles, evalHeadline, cardHeadline, cardViewerTiers, defaultExperimentId, defaultRunSpecs, experimentCost, experimentCostText,
-  experimentMarkdown, formatMetric, groupModels, headlineSpec, isUniversalSpec, membersText, metricRows, outputOrigin, productionMembersText,
+  experimentMarkdown, formatMetric, groupModels, headlineSpec, isUniversalSpec, metricRows, outputOrigin,
   metricsPlan, num, parseRefs, productionModelLabel, productionUniversalSpec, realTileViewerParams, recordSpecs, seriesDomain, sortSpecs, specRank,
   specShort, specWords, universalDetails, universalDetailText,
 } from "./model";
@@ -75,7 +75,7 @@ describe("refs and URLs", () => {
 });
 
 describe("model specs", () => {
-  it("orders production, universal models, mean, rbf, gates, members (natural)", () => {
+  it("orders production, universal models, then the specs only saved results name (natural)", () => {
     expect(sortSpecs(["member:member_10", "gate:b", "rbf", "member:member_2", "production", "mean", "gate:a"]))
       .toEqual(["production", "mean", "rbf", "gate:a", "gate:b", "member:member_2", "member:member_10"]);
     // universal models right after production, so Compare's first viewer tiers reach them
@@ -115,119 +115,76 @@ describe("model specs", () => {
     expect(specWords("gate:p20")).toBe("gate p20");
     expect(specWords("mean")).toBe("member mean");
   });
-  it("groups the catalogue and drops unavailable selections", () => {
+  it("groups the catalogue: production, then the universal models, unavailable ones too", () => {
     const models: ModelSpecRow[] = [
       { spec: "production", kind: "production", label: "P", available: true },
-      { spec: "mean", kind: "mean", label: "M", available: true },
-      { spec: "rbf", kind: "rbf", label: "R", available: false, reason: "stale" },
-      { spec: "member:member_1", kind: "member", label: "m1", available: true },
-      { spec: "gate:x", kind: "gate", label: "gx", available: false, reason: "member gone" },
-    ];
-    expect(groupModels(models).map((g) => [g.id, g.items.map((i) => i.spec)])).toEqual([
-      ["production", ["production"]], ["mean", ["mean"]], ["rbf", ["rbf"]],
-      ["gate", ["gate:x"]], ["member", ["member:member_1"]],
-    ]);
-  });
-  it("groups universal models right after production; a universal member stays in Members too", () => {
-    const models: ModelSpecRow[] = [
-      { spec: "production", kind: "production", label: "P", available: true },
-      { spec: "mean", kind: "mean", label: "M", available: true },
-      { spec: "member:member_1", kind: "member", label: "m1", available: true },
-      { spec: "member:member_196", kind: "member", label: "m196", available: true, details: { universal: true, class: "member" } },
-      { spec: "gate:x", kind: "gate", label: "gx", available: true },
-      { spec: "universal:member_211", kind: "universal", label: "Universal 211", available: true, details: { universal: true, class: "universal" } },
+      { spec: "universal:member_211", kind: "universal", label: "Universal 211", available: true },
       { spec: "universal:member_209", kind: "universal", label: "Universal 209", available: false, reason: "no checkpoint" },
     ];
     const groups = groupModels(models);
-    expect(groups.map((g) => [g.id, g.items.map((i) => i.spec)])).toEqual([
-      ["production", ["production"]],
-      ["universal", ["member:member_196", "universal:member_211", "universal:member_209"]],
-      ["mean", ["mean"]], ["gate", ["gate:x"]], ["member", ["member:member_1", "member:member_196"]],
+    expect(groups.map((g) => [g.id, g.label, g.items.map((i) => i.spec)])).toEqual([
+      ["production", "Production", ["production"]],
+      ["universal", "Universal models", ["universal:member_211", "universal:member_209"]],
     ]);
-    expect(groups.find((g) => g.id === "universal")?.label).toBe("Universal models");
-    // a member without universal details is not a universal model
-    expect(groupModels([{ spec: "member:member_197", kind: "member", label: "m197", available: true, details: { universal: false } }])
-      .map((g) => g.id)).toEqual(["member"]);
   });
   it("describes a universal model in one line: depth, steps, knee, training time", () => {
-    const d = { universal: true, class: "universal", num_res_blocks: 16, steps: 1_000_000, target_steps: 1_000_000, knee: "learned", train_hours: 12.7 };
+    const d = { universal: true, num_res_blocks: 16, steps: 1_000_000, target_steps: 1_000_000, knee: "learned", train_hours: 12.7 };
     expect(universalDetailText({ details: d })).toBe("depth 16 · 1.0M steps · learned knee · 12.7 h");
     // unfinished: the step it stopped at against its target; a fixed knee says its value
     expect(universalDetailText({ details: { ...d, steps: 620_000, knee: "fixed", output_knee: 10, train_hours: 0.04 } }))
       .toBe("depth 16 · 620k of 1.0M steps · fixed knee 10 e⁻ · 0.04 h");
-    // an active ensemble member that is universal says so
-    expect(universalDetailText({ details: { ...d, class: "member", steps: 300_000, target_steps: null, train_hours: null } }))
-      .toBe("depth 16 · 300k steps · learned knee · ensemble member");
+    expect(universalDetailText({ details: { ...d, steps: 300_000, target_steps: null, train_hours: null } }))
+      .toBe("depth 16 · 300k steps · learned knee");
     expect(universalDetailText({ kind: "universal", details: { universal: true } })).toBe("");
-    expect(universalDetailText({ kind: "gate", details: { mix_space: "linear" } })).toBe("");
+    expect(universalDetailText({ kind: "milestone", details: { num_res_blocks: 16 } })).toBe("");
     expect(universalDetailText({})).toBe("");
   });
   it("names the model production runs, and the universal spec it already covers", () => {
     expect(productionModelLabel({ label: "Production · Universal 238" })).toBe("Universal 238");
-    expect(productionModelLabel({ label: "Production · spatial gate (convolutional, convex)" })).toBe("spatial gate (convolutional, convex)");
-    expect(productionUniversalSpec([{ kind: "mean", details: {} }, { kind: "production", details: { universal: true, model_spec: "universal:member_238" } }]))
+    expect(productionUniversalSpec([{ kind: "universal", details: {} }, { kind: "production", details: { universal: true, model_spec: "universal:member_238" } }]))
       .toBe("universal:member_238");
-    expect(productionUniversalSpec([{ kind: "production", details: { mix_space: "linear" } }])).toBeNull();
-    expect(productionUniversalSpec([{ kind: "production", details: { model_spec: "gate:p20" } }])).toBeNull();
+    expect(productionUniversalSpec([{ kind: "production", details: {} }])).toBeNull();
     expect(productionUniversalSpec([])).toBeNull();
   });
   it("reads typed universal details only from a universal row", () => {
-    expect(universalDetails({ kind: "universal", details: { universal: true, class: "universal", num_res_blocks: 16, knee: "learned" } }))
-      .toEqual({ universal: true, class: "universal", num_res_blocks: 16, knee: "learned" });
+    expect(universalDetails({ kind: "universal", details: { universal: true, num_res_blocks: 16, knee: "learned" } }))
+      .toEqual({ universal: true, num_res_blocks: 16, knee: "learned" });
     // an unknown knee word is dropped, not passed on
-    expect(universalDetails({ kind: "universal", details: { knee: "sideways", steps: 5 } })).toEqual({ universal: true, class: "universal", steps: 5 });
+    expect(universalDetails({ kind: "universal", details: { knee: "sideways", steps: 5 } })).toEqual({ universal: true, steps: 5 });
     // kind universal without details is still universal (an older or partial row)
-    expect(universalDetails({ kind: "universal" })).toMatchObject({ universal: true, class: "universal" });
-    expect(universalDetails({ kind: "member", details: { universal: true, class: "member" } })?.class).toBe("member");
-    expect(universalDetails({ kind: "member", details: {} })).toBeNull();
-    expect(universalDetails({ kind: "gate" })).toBeNull();
+    expect(universalDetails({ kind: "universal" })).toEqual({ universal: true });
+    expect(universalDetails({ kind: "production", details: { universal: true, steps: 5 } })).toEqual({ universal: true, steps: 5 });
+    expect(universalDetails({ kind: "production", details: {} })).toBeNull();
+    expect(universalDetails({ kind: "milestone" })).toBeNull();
     expect(isUniversalSpec("universal:member_211")).toBe(true);
     expect(isUniversalSpec("member:member_196")).toBe(false);
-  });
-  it("counts the members a model reads (a pruned gate reads fewer than it was fitted on)", () => {
-    const six = ["170·psnr", "171·psnr", "180·psnr", "181·psnr", "184·psnr", "187·psnr"];
-    expect(membersText({ n_members: 6, n_fitted: 20, reads: six })).toBe("6 of 20 members");
-    expect(membersText({ n_members: 20, reads: six })).toBe("6 of 20 members"); // older servers
-    expect(membersText({ n_members: 30, reads: Array(30).fill("x") })).toBe("30 members");
-    expect(membersText({ n_members: 1 })).toBe("1 member");
-    expect(membersText({ members: ["a", "b"] })).toBe("2 members");
-    expect(membersText({})).toBe("");
-  });
-  it("says how many members production runs, with the pruning rule when recorded", () => {
-    const twenty = Array.from({ length: 20 }, (_, i) => `${170 + i}·psnr`);
-    expect(productionMembersText({ n_fitted: 30, reads: twenty, details: { prune_threshold: 0.005 } }))
-      .toBe("Runs 20 of 30 members: those with ≥ 0.5% of the gate's weight somewhere");
-    expect(productionMembersText({ n_fitted: 30, reads: twenty })).toBe("Runs 20 of 30 members: the ones the gate reads");
-    expect(productionMembersText({ n_members: 30, reads: Array(30).fill("x") })).toBe("Runs all 30 members");
-    expect(productionMembersText({})).toBe("");
   });
 });
 
 describe("experiment cost", () => {
   const CAT: ModelSpecRow[] = [
-    { spec: "production", kind: "production", label: "P", available: true, n_members: 3, reads: ["1·psnr", "2·psnr", "3·psnr"] },
-    { spec: "mean", kind: "mean", label: "M", available: true, n_members: 3, members: ["1·psnr", "2·psnr", "3·psnr"] },
-    { spec: "gate:pruned", kind: "gate", label: "G", available: true, n_members: 3, reads: ["2·psnr", "4·psnr"] },
-    { spec: "member:member_5", kind: "member", label: "m5", available: true, n_members: 1, reads: ["5·psnr"] },
-    { spec: "rbf", kind: "rbf", label: "R", available: false, reason: "stale", n_members: 2, reads: ["8·psnr", "9·psnr"] },
+    { spec: "production", kind: "production", label: "P", available: true, reads: ["279·psnr"] },
+    { spec: "universal:member_279", kind: "universal", label: "Universal 279", available: true, reads: ["279·psnr"] },
+    { spec: "universal:member_257", kind: "universal", label: "Universal 257", available: true, reads: ["257·psnr"] },
+    { spec: "universal:member_209", kind: "universal", label: "Universal 209", available: false, reason: "no checkpoint", reads: ["209·psnr"] },
   ];
-  it("counts every member SR the models need once per tile (union), and the outputs", () => {
-    expect(experimentCost(["production", "gate:pruned"], CAT, 2)).toEqual({
-      tiles: 2, models: 2, members: 4, inferences: 8, outputs: 4, skipped: [], unknown: [],
+  it("counts a network once per tile whatever the number of specs that run it, and the outputs", () => {
+    expect(experimentCost(["production", "universal:member_257"], CAT, 2)).toEqual({
+      tiles: 2, models: 2, networks: 2, inferences: 4, outputs: 4, skipped: [], unknown: [],
     });
-    expect(experimentCost(["mean", "member:member_5"], CAT, 1)).toMatchObject({ members: 4, inferences: 4, outputs: 2 });
+    expect(experimentCost(["production", "universal:member_279"], CAT, 1)).toMatchObject({ networks: 1, inferences: 1, outputs: 2 });
   });
   it("leaves out unavailable specs (the server skips them) and names unknown ones", () => {
-    expect(experimentCost(["rbf", "production", "gate:new"], CAT, 1)).toMatchObject({
-      models: 1, members: 3, outputs: 1, skipped: ["rbf"], unknown: ["gate:new"],
+    expect(experimentCost(["universal:member_209", "production", "universal:member_300"], CAT, 1)).toMatchObject({
+      models: 1, networks: 1, outputs: 1, skipped: ["universal:member_209"], unknown: ["universal:member_300"],
     });
   });
   it("says the cost in words", () => {
-    expect(experimentCostText(experimentCost(["production", "gate:pruned"], CAT, 2)))
-      .toBe("4 outputs (2 models on 2 tiles). Needs 4 member SRs per tile: at most 8 member inferences on this machine; cached ones are reused.");
-    expect(experimentCostText(experimentCost(["member:member_5"], CAT, 1)))
-      .toBe("1 output (1 model on 1 tile). Needs 1 member SR per tile: at most 1 member inference on this machine; cached ones are reused.");
-    expect(experimentCostText({ ...experimentCost(["production"], CAT, 2), members: 0, inferences: 0 }))
+    expect(experimentCostText(experimentCost(["production", "universal:member_257"], CAT, 2)))
+      .toBe("4 outputs (2 models on 2 tiles). At most 4 inferences on this machine; cached SRs are reused.");
+    expect(experimentCostText(experimentCost(["universal:member_257"], CAT, 1)))
+      .toBe("1 output (1 model on 1 tile). At most 1 inference on this machine; cached SRs are reused.");
+    expect(experimentCostText({ ...experimentCost(["production"], CAT, 2), networks: 0, inferences: 0 }))
       .toBe("2 outputs (1 model on 2 tiles).");
     expect(experimentCostText(null)).toBe("");
     // a sentence, not an "A · B" label string
@@ -250,14 +207,15 @@ describe("the real-tile card", () => {
     // a universal model ranks right after production
     expect(cardViewerTiers(["mean", "universal:member_211"], false)).toEqual(["lr", "m:universal:member_211"]);
   });
-  it("says where an output came from: a universal model is one standalone network, not \"1 member\"", () => {
+  it("says where an output came from: a universal model, or how many networks an older output combined", () => {
     expect(outputOrigin({ member_labels: ["211·psnr"], kind: "universal" })).toBe("universal model");
     // the spec prefix stands in when the server sends no kind
     expect(outputOrigin({ spec: "universal:member_211", member_labels: ["211·psnr"] })).toBe("universal model");
-    expect(outputOrigin({ spec: "member:member_196", kind: "member", member_labels: ["196·psnr"] })).toBe("1 member");
+    expect(outputOrigin({ kind: "production", member_labels: ["257·psnr"], combiner_kind: "universal" })).toBe("universal model");
+    expect(outputOrigin({ kind: "production", member_labels: ["279·psnr"] })).toBe("");   // its label names the model
     expect(outputOrigin({ member_labels: ["a", "b"], combiner_kind: "spatial_gate" })).toBe("2 members · spatial gate");
   });
-  it("proposes the production / mean outputs a tile is missing", () => {
+  it("proposes production, whatever the tile already has", () => {
     expect(defaultRunSpecs({})).toEqual(["production"]);
     expect(defaultRunSpecs({ production: { state: "current" } })).toEqual(["production"]);
     expect(defaultRunSpecs({ production: { state: "stale" }, mean: { state: "current" } })).toEqual(["production"]);
@@ -405,10 +363,9 @@ describe("the tile card's headline, Δm footer and files", () => {
     expect(cardDelta(CARD, "gate:p20")).toBeNull();
     // a catalogue object carries its SR's flux ratio itself, named by what made it
     const evalCard = { source: "eval", models: {}, extras: { flux_ratio_sr_over_lr: 0.97 } };
-    expect(cardDelta(evalCard, null, "22 members"))
-      .toEqual({ label: "SR (22 members)", text: "Δm +0.03 (flux ×0.97)", warn: false });
+    expect(cardDelta(evalCard, null, "Universal 279"))
+      .toEqual({ label: "SR (Universal 279)", text: "Δm +0.03 (flux ×0.97)", warn: false });
     expect(cardDelta(evalCard, null)?.label).toBe("catalogue SR");
-    expect(cardDelta(evalCard, null, "22-member ensemble (combiner not recorded)")?.label).toBe("SR (22-member ensemble)");
   });
 
   it("gives a catalogue object its LR and SR fluxes as the headline numbers", () => {

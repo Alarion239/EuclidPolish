@@ -1,8 +1,8 @@
 /* Small shared pieces of the Sky results tabs: state badge, position with
- * copy, the per-band metrics table, gate core weights, file download. */
+ * copy, the per-band metrics table, file download. */
 import { formatDec, formatDeg, formatRA } from "../../../format";
 import { Badge, CopyButton, Tooltip } from "../../../ui";
-import { BANDS, type BandMetrics, type GateCoreWeights } from "./api";
+import { BANDS, type BandMetrics } from "./api";
 import { bandLabel, formatMetric, METRICS, STATE_TONE, type MetricKey } from "./model";
 
 export function StateBadge({ state, prefix, title }: { state?: string | null; prefix?: string; title?: string | null }) {
@@ -83,27 +83,6 @@ export function BandMetricsTable({ perBand, caption }: { perBand: Record<string,
           })}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-/** The gate's top members over the brightest 1 % of pixels, per band. */
-export function CoreWeights({ weights }: { weights: GateCoreWeights | null | undefined }) {
-  const bands = BANDS.filter((b) => weights?.[b]?.length);
-  if (!weights || !bands.length) return null;
-  return (
-    <div className="res-weights" aria-label="Gate core weights">
-      {bands.map((b) => (
-        <div key={b} className="res-weights__band">
-          <span className="res-weights__name">{bandLabel(b)}</span>
-          {weights[b].map(([label, w]) => (
-            <span key={label} className="res-weights__item mono" title={`${label}: mean weight ${w}`}>
-              <span className="res-weights__bar" style={{ inlineSize: `${Math.max(4, Math.min(100, w * 100))}%` }} />
-              <span className="res-weights__text">{label.replace("·psnr", "")} {(w * 100).toFixed(0)}%</span>
-            </span>
-          ))}
-        </div>
-      ))}
     </div>
   );
 }

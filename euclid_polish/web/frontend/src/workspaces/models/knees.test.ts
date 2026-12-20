@@ -126,7 +126,7 @@ describe("labels and colours", () => {
     expect(electronText(0.003)).toBe("0.003 e⁻");
     expect(electronText(null)).toBe("—");
     expect(modelShort("universal:member_222")).toBe("#222");
-    expect(modelShort("member:member_196")).toBe("#196 (member)");
+    expect(modelShort("member:member_196")).toBe("#196");
     expect(modelShort("production")).toBe("production");
   });
 

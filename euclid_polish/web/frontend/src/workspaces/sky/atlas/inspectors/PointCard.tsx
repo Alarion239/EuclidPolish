@@ -56,7 +56,7 @@ export function PointCard({ ra, dec }: { ra: number; dec: number }) {
     );
   }
   const more: MenuItem[] = [
-    { label: "Cache a tile + run production & mean…", disabled: d.q1_verdict === "outside", onSelect: () => { void cacheTileAt(ra, dec, { run: true }); } },
+    { label: "Cache a tile + run production…", disabled: d.q1_verdict === "outside", onSelect: () => { void cacheTileAt(ra, dec, { run: true }); } },
     { label: "Discover JWST around here…", onSelect: () => { void discoverJwst({ region: `${fmtCoord(ra)},${fmtCoord(dec)},0.2`, label: "a 0.2° cone here" }); } },
     { type: "separator" },
     ...positionMenuItems(ra, dec),

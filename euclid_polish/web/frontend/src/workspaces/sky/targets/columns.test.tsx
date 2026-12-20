@@ -14,7 +14,7 @@ const SELECT_COL_PX = 36;
 
 const ROW: TargetRow = {
   key: "eval/102018666_NEG579859279508531437", set: "lenses", id: "102018666_NEG579859279508531437", label: "102018666_NEG579859279508531437 · A",
-  ra: 57.985928, dec: -50.853144, field: "EDF-S", state: "stale", reason: "membership changed", madeBy: "22 members",
+  ra: 57.985928, dec: -50.853144, field: "EDF-S", state: "stale", reason: "the production model was retrained", madeBy: "Universal 279",
   flux: 0.67, holes: null, medR: null, scored: false, grade: "A", hasJwst: false, ref: "eval/102018666_NEG579859279508531437", nexusField: null,
 };
 const KEY = ["id", "state", "flux"];

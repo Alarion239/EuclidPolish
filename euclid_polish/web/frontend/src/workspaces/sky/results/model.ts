@@ -5,7 +5,6 @@
 import { formatApprox, formatNumber } from "../../../format";
 import { extent } from "../../../ticks";
 import type { Tone } from "../../../ui";
-import { productionRunsText, shareThreshold } from "../../models/model";
 import {
   BANDS, SOURCES, type BandMetrics, type ExperimentRecord, type Metrics, type ModelDetails, type ModelSpecRow, type TileRow,
   type UniversalDetails,
@@ -59,8 +58,7 @@ export function deltaMagText(ratio: unknown): string {
 const UNIVERSAL_PREFIX = "universal:";
 const MILESTONE_PREFIX = "milestone:";
 
-/** A standalone universal model's spec (`universal:member_211`). An active
- *  member that is universal too keeps its `member:` spec. */
+/** A universal model's spec (`universal:member_211`). */
 export const isUniversalSpec = (spec: string): boolean => spec.startsWith(UNIVERSAL_PREFIX);
 
 /** A long run's milestone checkpoint (`milestone:member_257@2000000`). */
@@ -79,8 +77,9 @@ export function milestoneStepText(step: number): string {
 }
 
 /** Sort key: production, universal models (right after production, so
- *  Compare's first viewer tiers reach them), milestones, mean, rbf, gate
- *  variants, members (then natural). */
+ *  Compare's first viewer tiers reach them), milestones, then the specs that
+ *  only saved results name: `mean`, `rbf`, `gate:…` and `member:…` (then
+ *  natural). */
 export function specRank(spec: string): number {
   if (spec === "production") return 0;
   if (isUniversalSpec(spec)) return 1;
@@ -98,6 +97,7 @@ export function sortSpecs(specs: Iterable<string>): string[] {
   return [...specs].sort((a, b) => specRank(a) - specRank(b) || COLLATOR.compare(a, b));
 }
 
+/** Names of specs without a prefix; saved results still hold the last two. */
 const SPEC_WORDS: Record<string, string> = { production: "production", mean: "member mean", rbf: "RBF combiner" };
 
 /** `member:member_196` / `universal:member_211` / `universal:211` → "196" / "211". */
@@ -127,11 +127,11 @@ export function specShort(spec: string): string {
 }
 
 /** The model a `production` row runs, in words, without the "Production ·"
- *  prefix: "spatial gate (convolutional, convex)", "Universal 238". */
+ *  prefix: "Universal 279". */
 export const productionModelLabel = (m: Pick<ModelSpecRow, "label">): string => String(m.label ?? "").replace(/^Production\s*·\s*/i, "").trim();
 
 /** The universal spec production runs when a universal model is production
- *  (its `details.model_spec`, universal:member_238), else null. */
+ *  (its `details.model_spec`, universal:member_279), else null. */
 export function productionUniversalSpec(models: readonly Pick<ModelSpecRow, "kind" | "details">[]): string | null {
   const spec = models.find((m) => m.kind === "production")?.details?.model_spec;
   return typeof spec === "string" && isUniversalSpec(spec) ? spec : null;
@@ -139,26 +139,16 @@ export function productionUniversalSpec(models: readonly Pick<ModelSpecRow, "kin
 
 export type ModelGroup = { id: string; label: string; items: ModelSpecRow[] };
 
-/** The model catalogue grouped for pickers (spec §7.3): production, universal
- *  models, milestones, mean, rbf, gate variants, members — each group in
- *  catalogue order.
- *  The universal group holds the kind `universal` rows AND the active members
- *  whose details say they are universal (those stay in Members too). */
+/** The model catalogue grouped for pickers: production, universal models,
+ *  milestones — each group in catalogue order. */
 export function groupModels(models: readonly ModelSpecRow[]): ModelGroup[] {
   const groups: ModelGroup[] = [
     { id: "production", label: "Production", items: [] },
     { id: "universal", label: "Universal models", items: [] },
     { id: "milestone", label: "Milestones", items: [] },
-    { id: "mean", label: "Mean", items: [] },
-    { id: "rbf", label: "RBF", items: [] },
-    { id: "gate", label: "Gate variants", items: [] },
-    { id: "member", label: "Members", items: [] },
   ];
   const byId = new Map(groups.map((g) => [g.id, g]));
-  for (const m of models) {
-    (byId.get(String(m.kind)) ?? byId.get("member"))!.items.push(m);
-    if (m.kind === "member" && m.details?.universal === true) byId.get("universal")!.items.push(m);
-  }
+  for (const m of models) byId.get(String(m.kind))?.items.push(m);
   return groups.filter((g) => g.items.length);
 }
 
@@ -167,15 +157,12 @@ const UNIVERSAL_NUMBERS = [
 ] as const;
 
 /** A catalogue row's universal details, typed (null when it is not a
- *  universal model): kind `universal`, or a member whose details say
+ *  universal model): kind `universal`, or production when its details say
  *  `universal: true`. Missing or malformed fields are left out. */
 export function universalDetails(m: Partial<Pick<ModelSpecRow, "kind" | "details">>): UniversalDetails | null {
   const d: ModelDetails = m.details ?? {};
   if (m.kind !== "universal" && d.universal !== true) return null;
-  const out: UniversalDetails = {
-    universal: true,
-    class: d.class === "universal" || d.class === "member" ? d.class : m.kind === "universal" ? "universal" : "member",
-  };
+  const out: UniversalDetails = { universal: true };
   for (const key of UNIVERSAL_NUMBERS) {
     const v = num(d[key]);
     if (v != null) out[key] = v;
@@ -198,8 +185,8 @@ function hoursText(h: number): string {
 }
 
 /** A universal model in one line: "depth 16 · 1.0M steps · learned knee ·
- *  12.7 h" ("620k of 1.0M steps" when it stopped short; "fixed knee 10 e⁻";
- *  "ensemble member" for an active member). "" when it is not universal. */
+ *  12.7 h" ("620k of 1.0M steps" when it stopped short; "fixed knee 10 e⁻").
+ *  "" when it is not universal. */
 export function universalDetailText(m: Partial<Pick<ModelSpecRow, "kind" | "details">>): string {
   const u = universalDetails(m);
   if (!u) return "";
@@ -212,29 +199,7 @@ export function universalDetailText(m: Partial<Pick<ModelSpecRow, "kind" | "deta
   if (u.knee === "learned") bits.push("learned knee");
   else if (u.knee === "fixed") bits.push(u.output_knee != null ? `fixed knee ${formatNumber(u.output_knee)} e⁻` : "fixed knee");
   if (u.train_hours != null) bits.push(`${hoursText(u.train_hours)} h`);
-  if (bits.length && u.class === "member") bits.push("ensemble member");
   return bits.join(" · ");
-}
-
-/** How many members a model reads: "6 of 20 members" when a pruned gate
- *  reads fewer members than it was fitted on (`reads` vs `n_fitted`; older
- *  servers sent the fitted total as `n_members`). */
-export function membersText(m: Pick<ModelSpecRow, "n_members" | "n_fitted" | "reads" | "members">): string {
-  const total = m.n_fitted ?? m.members?.length ?? m.n_members ?? 0;
-  const reads = m.reads?.length ?? total;
-  if (!total && !reads) return "";
-  const noun = (n: number) => `member${n === 1 ? "" : "s"}`;
-  return reads < total ? `${reads} of ${total} ${noun(total)}` : `${reads || total} ${noun(reads || total)}`;
-}
-
-/** How many members production SR runs ("Runs 20 of 30 members: those with
- *  ≥ 0.5% of the gate's weight somewhere"), the pruning rule from the spec's
- *  `details.prune_threshold` / `used_threshold` when the server records it. */
-export function productionMembersText(m: Pick<ModelSpecRow, "n_members" | "n_fitted" | "reads" | "members" | "details">): string {
-  const total = m.n_fitted ?? m.members?.length ?? m.n_members ?? 0;
-  const reads = m.reads?.length ?? total;
-  if (!total) return "";
-  return productionRunsText(reads, total, shareThreshold(m.details));
 }
 
 /* ── real tiles ────────────────────────────────────────────────────────── */
@@ -394,9 +359,9 @@ export type ExperimentCost = {
   tiles: number;
   /** Runnable models (the server skips unavailable ones). */
   models: number;
-  /** Distinct member SRs the models need per tile (the union of what they read). */
-  members: number;
-  /** members × tiles: the member inferences at most (cached member SRs are reused). */
+  /** Distinct networks the models run (production and its own universal spec are one). */
+  networks: number;
+  /** networks × tiles: the inferences at most (cached SRs are reused). */
   inferences: number;
   /** models × tiles: the (tile, model) outputs written or re-scored. */
   outputs: number;
@@ -405,11 +370,11 @@ export type ExperimentCost = {
 };
 
 /** The upper bound of an experiment's work from the model catalogue
- *  (`GET /api/models`: each spec's `reads`, else its `members`). The member
+ *  (`GET /api/models`: each spec's `reads`, the checkpoint it runs). The SR
  *  cache is not visible to the client, so this is "at most". */
 export function experimentCost(specs: readonly string[], catalogue: readonly ModelSpecRow[], nTiles: number): ExperimentCost {
   const bySpec = new Map(catalogue.map((m) => [m.spec, m]));
-  const members = new Set<string>();
+  const networks = new Set<string>();
   const skipped: string[] = [], unknown: string[] = [];
   let models = 0;
   for (const spec of specs) {
@@ -417,22 +382,22 @@ export function experimentCost(specs: readonly string[], catalogue: readonly Mod
     if (!m) { unknown.push(spec); continue; }
     if (!m.available) { skipped.push(spec); continue; }
     models += 1;
-    for (const label of m.reads ?? m.members ?? []) members.add(label);
+    for (const label of m.reads ?? []) networks.add(label);
   }
   const tiles = Math.max(0, nTiles);
-  return { tiles, models, members: members.size, inferences: members.size * tiles, outputs: models * tiles, skipped, unknown };
+  return { tiles, models, networks: networks.size, inferences: networks.size * tiles, outputs: models * tiles, skipped, unknown };
 }
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** The cost as a sentence: "4 outputs (2 models on 2 tiles). Needs 4 member
- *  SRs per tile: at most 8 member inferences on this machine; cached ones are
- *  reused." (plain words, no "A · B" label string). */
+/** The cost as a sentence: "4 outputs (2 models on 2 tiles). At most 4
+ *  inferences on this machine; cached SRs are reused." (plain words, no
+ *  "A · B" label string). */
 export function experimentCostText(c: ExperimentCost | null): string {
   if (!c) return "";
   const work = `${count(c.outputs, "output")} (${count(c.models, "model")} on ${count(c.tiles, "tile")}).`;
-  if (!c.members) return work;
-  return `${work} Needs ${count(c.members, "member SR")} per tile: at most ${count(c.inferences, "member inference")} on this machine; cached ones are reused.`;
+  if (!c.inferences) return work;
+  return `${work} At most ${count(c.inferences, "inference")} on this machine; cached SRs are reused.`;
 }
 
 /** The comparison a visit to Sky › Compare opens: the `?exp=` one, else
@@ -470,18 +435,21 @@ export function cardViewerTiers(specs: readonly string[], hasJwst: boolean): str
   return ["lr", ...(hasJwst ? ["jwst"] : [])];
 }
 
-/** Where an output came from, in words ("legacy nexus-field · 2 members ·
- *  spatial gate"); a universal model's output (kind `universal`, else its
- *  `universal:` spec) is one standalone network: "universal model". */
+/** Where an output came from, in words: "universal model", or for a saved
+ *  output of several networks their number and how they were combined
+ *  ("legacy nexus-field · 2 members · spatial gate"). */
 export function outputOrigin(m: {
   legacy?: boolean; origin?: string | null; member_labels?: readonly string[] | null; combiner_kind?: string | null;
   kind?: string | null; spec?: string;
 }): string {
   const parts: string[] = [];
   if (m.legacy) parts.push(`legacy ${m.origin ?? "record"}`);
-  if (m.kind === "universal" || (m.spec != null && isUniversalSpec(m.spec))) parts.push("universal model");
-  else if (m.member_labels?.length) parts.push(`${m.member_labels.length} member${m.member_labels.length === 1 ? "" : "s"}`);
-  if (m.combiner_kind) parts.push(m.combiner_kind.replace(/_/g, " "));
+  const n = m.member_labels?.length ?? 0;
+  if (m.kind === "universal" || m.combiner_kind === "universal" || (m.spec != null && isUniversalSpec(m.spec))) parts.push("universal model");
+  else {
+    if (n > 1) parts.push(`${n} members`);
+    if (m.combiner_kind) parts.push(m.combiner_kind.replace(/_/g, " "));
+  }
   return parts.join(" · ");
 }
 
@@ -557,9 +525,7 @@ export function cardDelta(
   let label = focus ? specWords(focus) : "";
   if (ratio == null && card.source === "eval") {
     ratio = num(card.extras?.flux_ratio_sr_over_lr);
-    // its own parenthesis ("(combiner not recorded)") stays in the status sentence
-    const by = madeBy?.replace(/\s*\([^)]*\)$/, "").trim();
-    label = by ? `SR (${by})` : "catalogue SR";
+    label = madeBy ? `SR (${madeBy})` : "catalogue SR";
   }
   const text = deltaMagText(ratio);
   return text ? { label, text, warn: deltaMagWarn(fluxDeltaMag(ratio)) } : null;

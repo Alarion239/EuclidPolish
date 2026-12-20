@@ -10,7 +10,7 @@ import { registerInspector, useInspectorRegistry } from "../../../app/inspector"
 import { useInspector } from "../../../state/inspector";
 import { useSelection } from "../../../state/selection";
 import { LAST_TILE_KEY } from "../atlas/home";
-import { CARD, MODELS, POSTER, answer, installBackend, show, teardownBackend, type Post, type Routes } from "../testing/backend";
+import { CARD, POSTER, answer, installBackend, show, teardownBackend, type Post, type Routes } from "../testing/backend";
 import ExperimentInspector from "./ExperimentInspector";
 import { ModelPicker } from "./ModelPicker";
 import RealTileInspector from "./RealTileInspector";
@@ -84,79 +84,51 @@ describe("model picker", () => {
   it("disables unavailable specs with the reason and offers quick picks", async () => {
     const seen: string[][] = [];
     show(<ModelPicker value={[]} onChange={(v) => seen.push(v)} />);
-    const old = await screen.findByRole("checkbox", { name: /gate:old/ });
-    expect((old as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText("fitted for 20 archived members")).toBeTruthy();
+    const missing = await screen.findByRole("checkbox", { name: /universal:member_209/ });
+    expect((missing as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText("no checkpoint: pull it from FASRC")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Production" }));
     expect(seen.at(-1)).toEqual(["production"]);
-    fireEvent.click(screen.getByRole("button", { name: "+ all members" }));
-    expect(seen.at(-1)).toEqual(["member:member_1", "member:member_2"]);
-    // a pruned gate says how many members it reads, not how many it was fitted on
-    expect(screen.getByText(/6 of 20 members/)).toBeTruthy();
-    expect(screen.getByText(/^Runs all 2 members/)).toBeTruthy();
-  });
-
-  it("keeps the legacy RBF combiner behind a toggle", async () => {
-    show(<ModelPicker value={[]} onChange={() => undefined} />);
-    await screen.findByRole("checkbox", { name: /gate:old/ });
-    expect(screen.queryByRole("checkbox", { name: /rbf/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Legacy RBF" }));
-    expect(screen.getByRole("group", { name: "Legacy RBF combiner" })).toBeTruthy();
-    expect(screen.getByRole("checkbox", { name: /rbf/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Hide legacy RBF" }));
-    expect(screen.queryByRole("checkbox", { name: /rbf/ })).toBeNull();
-  });
-
-  it("shows the legacy RBF while it is picked", async () => {
-    show(<ModelPicker value={["rbf"]} onChange={() => undefined} />);
-    expect(await screen.findByRole("checkbox", { name: /rbf/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "+ all universal" }));
+    expect(seen.at(-1)).toEqual(["universal:member_279", "universal:member_211"]);
   });
 
   it("lists universal models right after production, with their depth, steps, knee and training time", async () => {
     const seen: string[][] = [];
-    show(<ModelPicker value={["mean"]} onChange={(v) => seen.push(v)} />);
+    show(<ModelPicker value={["milestone:member_279@200000"]} onChange={(v) => seen.push(v)} />);
     const group = await screen.findByRole("group", { name: /^Universal models/ });
     // production, then the universal models: the group order on the page
     const legends = [...document.querySelectorAll("fieldset legend")].map((l) => l.textContent);
-    expect(legends.slice(0, 2)).toEqual(["Production", "Universal models (3)"]);
-    // the list layout with a detail line (members are a grid of names): the active universal member too
+    expect(legends).toEqual(["Production", "Universal models (3)", "Milestones"]);
     expect(within(group).getAllByRole("checkbox").map((c) => c.closest("label")?.querySelector(".res-models__name")?.textContent))
-      .toEqual(["member:member_2", "universal:member_211", "universal:member_209"]);
+      .toEqual(["universal:member_279", "universal:member_211", "universal:member_209"]);
     expect(within(group).getByText("depth 16 · 1.0M steps · learned knee · 12.7 h")).toBeTruthy();
-    expect(within(group).getByText("depth 8 · 300k steps · fixed knee 10 e⁻ · 3.1 h · ensemble member")).toBeTruthy();
     // not pulled yet: disabled, with the reason
     expect((within(group).getByRole("checkbox", { name: /universal:member_209/ }) as HTMLInputElement).disabled).toBe(true);
     expect(within(group).getByText("no checkpoint: pull it from FASRC")).toBeTruthy();
-    // the universal member stays in Members as well
-    expect(within(screen.getByRole("group", { name: /^Members/ })).getByRole("checkbox", { name: /m2/ })).toBeTruthy();
-    // quick picks: production + every available universal model (catalogue order), then + all universal on top of a pick
+    // quick picks: production + every other available universal model (catalogue order), then + all universal on top of a pick
     fireEvent.click(screen.getByRole("button", { name: "Production + universal" }));
-    expect(seen.at(-1)).toEqual(["production", "member:member_2", "universal:member_211"]);
+    expect(seen.at(-1)).toEqual(["production", "universal:member_211"]);
     fireEvent.click(screen.getByRole("button", { name: "+ all universal" }));
-    expect(seen.at(-1)).toEqual(["mean", "member:member_2", "universal:member_211"]);
+    expect(seen.at(-1)).toEqual(["universal:member_279", "universal:member_211", "milestone:member_279@200000"]);
   });
 
   it("names the universal model production runs, and leaves its own spec out of Production + universal", async () => {
-    routes["GET /api/models"] = () => ({ body: { ...MODELS, production_kind: "universal",
-      models: MODELS.models.map((m) => (m.spec !== "production" ? m : {
-        spec: "production", kind: "production", label: "Production · Universal 211", available: true, n_members: 1, reads: ["211·psnr"],
-        details: { universal: true, class: "universal", model_spec: "universal:member_211", member: "member_211", num_res_blocks: 16,
-          steps: 1_000_000, target_steps: 1_000_000, knee: "learned", train_hours: 12.7 } })) } });
     const seen: string[][] = [];
     show(<ModelPicker value={[]} onChange={(v) => seen.push(v)} />);
     const group = await screen.findByRole("group", { name: "Production" });
-    expect(within(group).getByText("Universal 211 · depth 16 · 1.0M steps · learned knee · 12.7 h")).toBeTruthy();
-    // production runs universal:member_211 already
+    expect(within(group).getByText("Universal 279 · depth 16 · 900k steps · learned knee · 11.2 h")).toBeTruthy();
+    // production runs universal:member_279 already
     fireEvent.click(screen.getByRole("button", { name: "Production + universal" }));
-    expect(seen.at(-1)).toEqual(["production", "member:member_2"]);
+    expect(seen.at(-1)).toEqual(["production", "universal:member_211"]);
     fireEvent.click(screen.getByRole("button", { name: "+ all universal" }));
-    expect(seen.at(-1)).toEqual(["member:member_2", "universal:member_211"]);
+    expect(seen.at(-1)).toEqual(["universal:member_279", "universal:member_211"]);
   });
 
   it("offers no universal quick picks without universal models", async () => {
     routes["GET /api/models"] = () => ({ body: { regime: "starfull", models: [
-      { spec: "production", kind: "production", label: "Production", available: true, n_members: 2 },
-      { spec: "member:member_1", kind: "member", label: "Member 1", available: true, n_members: 1 },
+      { spec: "production", kind: "production", label: "Production", available: true },
+      { spec: "milestone:member_279@200000", kind: "milestone", label: "Milestone 279 @ 0.2M", available: true },
     ] } });
     show(<ModelPicker value={[]} onChange={() => undefined} />);
     await screen.findByRole("checkbox", { name: /production/ });
@@ -168,10 +140,10 @@ describe("model picker", () => {
   it("filters a long universal list by its detail line too", async () => {
     const uni = Array.from({ length: 10 }, (_, i) => ({
       spec: `universal:member_${206 + i}`, kind: "universal", label: `Universal ${206 + i}`, available: true,
-      details: { universal: true, class: "universal", num_res_blocks: i < 3 ? 32 : 16, steps: 500_000, knee: "learned" },
+      details: { universal: true, num_res_blocks: i < 3 ? 32 : 16, steps: 500_000, knee: "learned" },
     }));
     routes["GET /api/models"] = () => ({ body: { regime: "starfull", models: [
-      { spec: "production", kind: "production", label: "Production", available: true, n_members: 2 }, ...uni,
+      { spec: "production", kind: "production", label: "Production", available: true }, ...uni,
     ] } });
     show(<ModelPicker value={[]} onChange={() => undefined} />);
     const group = await screen.findByRole("group", { name: /^Universal models/ });
@@ -181,15 +153,6 @@ describe("model picker", () => {
     expect(await within(group).findByText("No universal model matches.")).toBeTruthy();
   });
 
-  it("says how many members a pruned production runs", async () => {
-    const reads = Array.from({ length: 20 }, (_, i) => `${170 + i}·psnr`);
-    routes["GET /api/models"] = () => ({ body: { regime: "starfull", models: [
-      { spec: "production", kind: "production", label: "Production · spatial gate", available: true,
-        n_members: 20, n_fitted: 30, reads, details: { prune_threshold: 0.005, mix_space: "linear" } },
-    ] } });
-    show(<ModelPicker value={[]} onChange={() => undefined} />);
-    expect(await screen.findByText("Runs 20 of 30 members: those with ≥ 0.5% of the gate's weight somewhere, linear mix")).toBeTruthy();
-  });
 });
 
 describe("the real-tile card", () => {
@@ -249,7 +212,7 @@ describe("the real-tile card", () => {
     expect(screen.getByRole("heading", { name: "Measured on member 1" })).toBeTruthy();
   });
 
-  it("shows a universal model's output first after production, in words, as one standalone model", async () => {
+  it("shows a universal model's output first after production, in words, as one network", async () => {
     routes["GET /api/real/nexus/f200w-0001"] = () => ({ body: { ...CARD,
       models: { ...CARD.models, "universal:member_211": { state: "current", kind: "universal", label: "Universal 211",
         member_labels: ["211·psnr"], metrics: { per_band: { VIS: { hole_pct: 0.5, flux_ratio: 0.5 } }, summary: { hole_pct_max: 0.5 } } } },
@@ -308,8 +271,8 @@ describe("the real-tile card", () => {
       extras: { grade: "A", kind: "lens", flux_ratio_sr_over_lr: 0.67 },
     } });
     routes["GET /api/evaluation/objects/lensA"] = () => ({ body: {
-      id: "lensA", ok: "True", lr_total_e: "123456", sr_total_e: "82716", state: "stale", state_reason: "membership changed: made by 22 member(s), the production gate is fitted for 30 now",
-      members: { member_labels: Array(22).fill("x"), combiner_kind: null }, current: { n_members: 30, combiner_kind: "spatial_gate" },
+      id: "lensA", ok: "True", lr_total_e: "123456", sr_total_e: "82716", state: "stale", state_reason: "production changed (the mean of 22 networks → universal model 279)",
+      members: { member_labels: Array(22).fill("x"), combiner_kind: null }, current: { n_members: 1, member_labels: ["279·psnr"], combiner_kind: "universal" },
       provenance: [{ id: "2941ea92", git: "e969277", dirty: true, created_at: "2026-07-26T16:04:34Z" }],
       downloads: { LR: "/eval-files/lensA/original_stack.fits", SR: "/eval-files/lensA/SR.fits" },
       viewer: { collection: "evaluation", id: "lensA" },
@@ -319,14 +282,14 @@ describe("the real-tile card", () => {
     expect((await screen.findByTestId("viewer")).textContent).toBe("evaluation|lensA|LR,SR|");
     // the reason already names the model: said once
     expect(await screen.findByText(
-      "Production SR is stale: membership changed: made by 22 members, the production gate is fitted for 30 now.")).toBeTruthy();
-    // the footer names the SR by what made it, not "production" (it predates the gate)
-    expect(container.querySelector(".res-card__delta")?.textContent).toBe("VIS, LR vs SR (22-member ensemble): Δm +0.43 (flux ×0.67)");
+      "Production SR is stale: production changed (the mean of 22 networks → universal model 279).")).toBeTruthy();
+    // the footer names the SR by what made it, not "production" (an older product made it)
+    expect(container.querySelector(".res-card__delta")?.textContent).toBe("VIS, LR vs SR (mean of 22 networks): Δm +0.43 (flux ×0.67)");
     // its two numbers: the LR and SR total VIS flux (it has no holes or R)
     expect(screen.getByText("Total VIS flux")).toBeTruthy();
     expect(screen.getByText("123k")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Catalogue evaluation" }));
-    expect(await screen.findByText("30 starfull members · spatial gate")).toBeTruthy();
+    expect(await screen.findByText("Universal 279")).toBeTruthy();
     expect(screen.getByRole("link", { name: "SR" }).getAttribute("href")).toBe("/eval-files/lensA/SR.fits");
   });
 
@@ -345,7 +308,7 @@ describe("the real-tile card", () => {
   });
 
   it("runs models on the tile as an experiment after a confirm", async () => {
-    routes["POST /api/experiments"] = () => ({ body: { ok: true, job_id: "j9", experiment_id: "20260926-111111-000000", tiles: ["nexus/f200w-0001"], models: ["production", "mean"], skipped: {} } });
+    routes["POST /api/experiments"] = () => ({ body: { ok: true, job_id: "j9", experiment_id: "20260926-111111-000000", tiles: ["nexus/f200w-0001"], models: ["production"], skipped: {} } });
     show(<RealTileInspector id="nexus/f200w-0001" />);
     fireEvent.click(await screen.findByRole("button", { name: "Run models…" }));
     fireEvent.click(await screen.findByRole("button", { name: "Run 1" }));
@@ -361,7 +324,7 @@ describe("the comparison card", () => {
     expect(await screen.findByText(/core check/)).toBeTruthy();
     expect(screen.queryByTestId("viewer")).toBeNull();
     expect(screen.getByText(/against/).closest("p")?.textContent).toBe(
-      "On 2 tiles, production leaves holes in 8.3 % of the bright pixels of its worst band (J), against 30.5 % for the member mean (VIS).");
+      "On 2 tiles, production leaves holes in 8.3 % of the bright pixels of its worst band (J), against 2.5 % for universal 211 (VIS), the best of 2 other models.");
     const grid = screen.getByRole("grid", { name: "Hole % per model and band" });
     expect(within(grid).getByText("30.5")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open in Compare" }));

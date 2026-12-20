@@ -1,7 +1,7 @@
-/* The Train tab's form model (pure; tested in model.test.ts): per-member rows →
+/* The Train tab's form model (pure; tested in model.test.ts): per-model rows →
    the positional `member_spec` JSON the ensemble_train step consumes, the
    run's scheduling and trainer forward-model knobs, the FASRC form body,
-   presets and "clone a past job". New members always train starfull (the
+   presets and "clone a past job". New models always train starfull (the
    trainer's default), so no star-regime flag is ever sent. The forward-model
    values System › Config owns (PSF warp, saturation mask; job_config
    FASRC_STEP_PARAMS) are never sent: the step fills them from Config, so
@@ -11,19 +11,19 @@ import type { TrainingJob } from "./api";
 export type TrainMode = "add" | "continue" | "fork";
 export const LOSSES = ["l1", "l2", "l3", "mse"] as const;
 export const KNEE_LOSSES = ["plain", "balanced"] as const;
-/** A new multi-knee member's knees [e⁻]. 10⁻³ and 10⁻² joined the six decades
- *  on 2026-10-14: a member with them scored +0.15 dB on the 0.1–10⁴ metric and
+/** A new multi-knee model's knees [e⁻]. 10⁻³ and 10⁻² joined the six decades
+ *  on 2026-10-14: a model with them scored +0.15 dB on the 0.1–10⁴ metric and
  *  +2 dB at the faint end (members 222 vs 214/219/220); adding 10⁶ and 10⁷
  *  instead cost 1.7 dB everywhere (221). */
 export const DEFAULT_MULTI_KNEES = "0.001,0.01,0.1,1,10,100,1000,10000";
 /** A learned output knee's bounds [e⁻] (output_knee.py KNEE_MIN_E/MAX_E; the
- *  floor was 0.1 until 2026-10-17) and a new member's starting knee: the knee
+ *  floor was 0.1 until 2026-10-17) and a new model's starting knee: the knee
  *  only ever fell (member_227: 0.2 e⁻ after 6.5M steps from a 10 e⁻ start). */
 export const LEARNED_KNEE_MIN = 0.01;
 export const LEARNED_KNEE_MAX = 1e4;
 export const DEFAULT_LEARNED_KNEE = "0.1";
 
-/** One NEW member's knobs. Blank fields fall back to the run-wide defaults. */
+/** One NEW model's knobs. Blank fields fall back to the run-wide defaults. */
 export type SpecRow = {
   loss: string;
   blocks: string;
@@ -71,7 +71,7 @@ export const newRow = (from?: Partial<SpecRow>): SpecRow => ({
   // TTA8 gain and a 0.12–0.21 dB lower single-pass ∫PSNR (output/tta_equivariance).
   outputKnee: DEFAULT_LEARNED_KNEE, learnKnee: true, kneeLoss: "balanced", noise: "0", boot: "0.7", icnr: true,
   ...from,
-  seed: "",               // never cloned — two members with one seed are one model
+  seed: "",               // never cloned — two runs with one seed are one model
 });
 
 /** The recipe of every batch since 2026-09-20 (memory: L2, bootstrap 0.7,
@@ -92,14 +92,14 @@ export const defaultForm = (): TrainForm => ({
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s));
 
 /** SLURM resources per model of the recipe (the 2026-09-24 batch 48107719:
- *  a 70k-step member takes 2.5–3 h). 16 CPUs: after the 2026-10-14 forward-
+ *  a 70k-step run takes 2.5–3 h). 16 CPUs: after the 2026-10-14 forward-
  *  model speed-up and the on-device stretch they feed an A100 step with 1.8×
  *  headroom at 16 crops per field. */
 export type Resources = { n_cpus: string; memory: string; time_limit: string };
 export const RECIPE_RESOURCES: Resources = { n_cpus: "16", memory: "32G", time_limit: "3:00:00" };
 
-/** Jobs of the same kind as a form mode: a continue job runs members a few
- *  thousand steps further; add and fork train whole new members. */
+/** Jobs of the same kind as a form mode: a continue job runs models a few
+ *  thousand steps further; add and fork train whole new models. */
 const sameKind = (jobMode: string | undefined, mode: TrainMode) =>
   mode === "continue" ? jobMode === "continue" : jobMode !== "continue";
 
@@ -118,7 +118,7 @@ export function defaultResources(jobs: readonly TrainingJob[], mode: TrainMode =
   };
 }
 
-/** "Continue them…" (TIMEOUT members): run the picked members up to their
+/** Continue TIMEOUT models: run the picked ones up to their
  *  recorded target (the largest among them), not a fixed +N steps that
  *  leaves one short and runs another past it. Null when none has a target. */
 export function continueTarget(rows: readonly { name: string; target_steps?: number | null }[], picked: readonly string[]): number | null {
@@ -132,7 +132,7 @@ export function parseKnees(text: string): number[] | null {
   return vs.length && vs.every((v) => Number.isFinite(v) && v > 0) ? vs : null;
 }
 
-/** Rows → the positional per-member override list (only the keys that
+/** Rows → the positional per-model override list (only the keys that
  *  differ from the step defaults; `add` also sets depth + ICNR, fork inherits
  *  both from its source). */
 export function buildSpec(rows: readonly SpecRow[], mode: TrainMode): Record<string, unknown>[] {
@@ -231,24 +231,24 @@ export function validate(f: TrainForm): string[] {
   if (f.baseSeed.trim() && !Number.isInteger(num(f.baseSeed))) errs.push("base seed must be a whole number");
   if (f.evaluateEvery.trim() && !posInt(f.evaluateEvery)) errs.push("evaluate every must be a positive whole number");
   if (f.mode === "continue") {
-    if (!f.members.length) errs.push("pick at least one member to continue");
+    if (!f.members.length) errs.push("pick at least one model to continue");
     if (!posInt(f.continueBasis === "target" ? f.targetSteps : f.extraSteps)) errs.push("steps must be a positive whole number");
     return errs;
   }
   if (!posInt(f.steps)) errs.push("steps must be a positive whole number");
-  if (f.mode === "fork" && !f.forkFrom.trim()) errs.push("pick the member to fork from");
-  if (!f.rows.length) errs.push("add at least one member");
+  if (f.mode === "fork" && !f.forkFrom.trim()) errs.push("pick the model to fork from");
+  if (!f.rows.length) errs.push("add at least one model");
   f.rows.forEach((r, i) => {
     if (r.kneeMode === "multi") {
-      if (!parseKnees(r.knees)) errs.push(`member ${i + 1}: knees must be positive e⁻, e.g. ${DEFAULT_MULTI_KNEES}`);
+      if (!parseKnees(r.knees)) errs.push(`model ${i + 1}: knees must be positive e⁻, e.g. ${DEFAULT_MULTI_KNEES}`);
       const out = num(r.outputKnee);
-      if (r.outputKnee.trim() && !(out > 0)) errs.push(`member ${i + 1}: output knee must be positive`);
+      if (r.outputKnee.trim() && !(out > 0)) errs.push(`model ${i + 1}: output knee must be positive`);
       else if (r.outputKnee.trim() && r.learnKnee && !(out > LEARNED_KNEE_MIN && out < LEARNED_KNEE_MAX)) {
-        errs.push(`member ${i + 1}: a learned output knee must start inside (${LEARNED_KNEE_MIN}, ${LEARNED_KNEE_MAX}) e⁻`);
+        errs.push(`model ${i + 1}: a learned output knee must start inside (${LEARNED_KNEE_MIN}, ${LEARNED_KNEE_MAX}) e⁻`);
       }
-    } else if (r.knee.trim() && !(num(r.knee) > 0)) errs.push(`member ${i + 1}: knee must be positive`);
-    const b = num(r.boot); if (r.boot.trim() && !(b >= 0 && b < 1)) errs.push(`member ${i + 1}: bootstrap must be in [0, 1)`);
-    if (f.mode === "add" && !posInt(r.blocks)) errs.push(`member ${i + 1}: depth must be a positive whole number`);
+    } else if (r.knee.trim() && !(num(r.knee) > 0)) errs.push(`model ${i + 1}: knee must be positive`);
+    const b = num(r.boot); if (r.boot.trim() && !(b >= 0 && b < 1)) errs.push(`model ${i + 1}: bootstrap must be in [0, 1)`);
+    if (f.mode === "add" && !posInt(r.blocks)) errs.push(`model ${i + 1}: depth must be a positive whole number`);
   });
   return errs;
 }
@@ -256,7 +256,7 @@ export function validate(f: TrainForm): string[] {
 const str = (v: unknown, fallback = "") => (v == null || v === "" ? fallback : String(v));
 
 /** A past ensemble_train job → a form (clone / "repeat last batch"). Seeds
- *  and member names are never cloned (they are allocated at submit), nor a
+ *  and model names are never cloned (they are allocated at submit), nor a
  *  legacy batch's starless flag: the clone trains starfull. */
 export function formFromJob(job: TrainingJob): TrainForm {
   const p = job.params ?? {};
@@ -287,7 +287,7 @@ export function formFromJob(job: TrainingJob): TrainForm {
   };
 }
 
-/** The newest ensemble_train job that ADDED members (the "last batch"). */
+/** The newest ensemble_train job that ADDED models (the "last batch"). */
 export function lastBatch(jobs: readonly TrainingJob[]): TrainingJob | null {
   return jobs.find((j) => j.mode === "add" && j.member_names.length > 0) ?? null;
 }

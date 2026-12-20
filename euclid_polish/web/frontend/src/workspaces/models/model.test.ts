@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TrainingJob } from "./api";
-import { benchmarkExperiment, productionRunsText } from "./model";
+import { benchmarkExperiment, changedConfigKnobs, forwardModelFacts, lrScheduleText, restoreText, runningBatches, submitLabel } from "./model";
 import {
   DEFAULT_MULTI_KNEES, RECIPE_RESOURCES, buildParams, buildSpec, continueTarget, defaultForm, defaultResources, formFromJob, lastBatch,
   newRow, recipeSummary, rowsFromSpec, validate,
@@ -19,7 +19,7 @@ const JOB: TrainingJob = {
 };
 
 describe("train form", () => {
-  it("builds the multi-knee member spec the step consumes", () => {
+  it("builds the multi-knee model spec the step consumes", () => {
     const spec = buildSpec([newRow({ kneeMode: "multi", outputKnee: "10", learnKnee: false }), newRow({ knee: "100", boot: "" })], "add");
     expect(spec[0]).toEqual({ loss: "l2", bootstrap: 0.7, asinh_knees: [0.001, 0.01, 0.1, 1, 10, 100, 1000, 10000],
       output_knee: 10, knee_loss: "balanced", num_res_blocks: 32, icnr: true });  // ICNR on by default
@@ -28,7 +28,7 @@ describe("train form", () => {
     expect(buildSpec([newRow()], "fork")[0]).not.toHaveProperty("num_res_blocks");
   });
 
-  it("makes a new multi-knee member learn its output knee from 0.1 e⁻", () => {
+  it("makes a new multi-knee model learn its output knee from 0.1 e⁻", () => {
     const [learned] = buildSpec([newRow({ kneeMode: "multi" })], "add");
     expect(learned).toMatchObject({ output_knee: 0.1, learn_output_knee: true });
     const [heads] = buildSpec([newRow({ kneeMode: "multi", outputKnee: "" })], "add");
@@ -84,7 +84,7 @@ describe("train form", () => {
     expect(validate(defaultForm())).toEqual([]);
     const bad = { ...defaultForm(), rows: [newRow({ kneeMode: "multi", knees: "0,1" })] };
     expect(validate(bad)[0]).toMatch(/knees must be positive/);
-    expect(validate({ ...defaultForm(), mode: "continue" })).toContain("pick at least one member to continue");
+    expect(validate({ ...defaultForm(), mode: "continue" })).toContain("pick at least one model to continue");
     const geo = { ...defaultForm(), geometry: { ...defaultForm().geometry, hr_crop_size: "255" } };
     expect(validate(geo)).toContain("HR example side must be a positive even number");
     expect(validate({ ...defaultForm(), geometry: { ...defaultForm().geometry, batch_size: "0" } })).toContain("batch size must be a positive whole number");
@@ -95,25 +95,25 @@ describe("real-data benchmark", () => {
   const exp = (id: string, created: string, specs: string[], n = 4) => ({
     id, created, summary: Object.fromEntries(specs.map((s, i) => [s, { n_tiles: n, summary: { hole_pct_mean: 10 + i, hole_pct_max: 20 + i, median_R: 0.9, pct_R_lt_0p8: 5 } }])),
   });
-  it("scores every variant from ONE experiment: the newest that ran production", () => {
+  it("scores every model from ONE experiment: the newest that ran production", () => {
     const b = benchmarkExperiment([
-      exp("e-new", "2026-09-26", ["gate:26m"], 1),
-      exp("e-prod", "2026-09-25", ["production", "gate:linear"], 9),
-      exp("e-old", "2026-09-20", ["production", "gate:26m"]),
+      exp("e-new", "2026-09-26", ["universal:member_257"], 1),
+      exp("e-prod", "2026-09-25", ["production", "universal:member_291"], 9),
+      exp("e-old", "2026-09-20", ["production", "universal:member_257"]),
     ]);
     expect(b?.expId).toBe("e-prod");
     expect(b?.nTiles).toBe(9);
-    expect([...(b?.bySpec.keys() ?? [])]).toEqual(["production", "gate:linear"]);
-    expect(b?.bySpec.get("gate:26m")).toBeUndefined();
-    expect(b?.bySpec.get("gate:linear")).toMatchObject({ holeMean: 11, holeMax: 21 });
+    expect([...(b?.bySpec.keys() ?? [])]).toEqual(["production", "universal:member_291"]);
+    expect(b?.bySpec.get("universal:member_257")).toBeUndefined();
+    expect(b?.bySpec.get("universal:member_291")).toMatchObject({ holeMean: 11, holeMax: 21 });
   });
   it("falls back to the newest experiment, and to nothing", () => {
-    expect(benchmarkExperiment([exp("a", "2026-09-01", ["gate:x"]), exp("b", "2026-09-02", ["gate:y"])])?.expId).toBe("b");
+    expect(benchmarkExperiment([exp("a", "2026-09-01", ["universal:member_257"]), exp("b", "2026-09-02", ["universal:member_258"])])?.expId).toBe("b");
     expect(benchmarkExperiment([])).toBeNull();
     expect(benchmarkExperiment(undefined)).toBeNull();
   });
   it("scores the experiment the user picked; an unknown pick falls back to the default", () => {
-    const exps = [exp("e-new", "2026-09-26", ["gate:26m"], 1), exp("e-prod", "2026-09-25", ["production", "gate:linear"], 9)];
+    const exps = [exp("e-new", "2026-09-26", ["universal:member_257"], 1), exp("e-prod", "2026-09-25", ["production", "universal:member_291"], 9)];
     expect(benchmarkExperiment(exps, "e-new")?.expId).toBe("e-new");
     expect(benchmarkExperiment(exps, "e-new")?.bySpec.get("production")).toBeUndefined();
     expect(benchmarkExperiment(exps, "gone")?.expId).toBe("e-prod");
@@ -133,7 +133,7 @@ describe("train resources and continue targets", () => {
       .toEqual({ ...RECIPE_RESOURCES, from: null });
     expect(defaultResources([])).toEqual({ ...RECIPE_RESOURCES, from: null });
     expect(RECIPE_RESOURCES).toEqual({ n_cpus: "16", memory: "32G", time_limit: "3:00:00" });
-    // the faint knees 10⁻³ and 10⁻² are part of every new multi-knee member
+    // the faint knees 10⁻³ and 10⁻² are part of every new multi-knee model
     expect(DEFAULT_MULTI_KNEES).toBe("0.001,0.01,0.1,1,10,100,1000,10000");
   });
   it("seeds a new batch from the last finished NEW batch, never a newer short continue job", () => {
@@ -148,7 +148,7 @@ describe("train resources and continue targets", () => {
     expect(defaultResources([cont], "add")).toEqual({ ...RECIPE_RESOURCES, from: null });
     expect(defaultResources([add], "continue")).toEqual({ ...RECIPE_RESOURCES, from: null });
   });
-  it("continues members up to their recorded target", () => {
+  it("continues models up to their recorded target", () => {
     const rows = [{ name: "member_178", target_steps: 70000 }, { name: "member_179", target_steps: 80000 }, { name: "member_7", target_steps: null }];
     expect(continueTarget(rows, ["member_178", "member_179"])).toBe(80000);
     expect(continueTarget(rows, ["member_7"])).toBeNull();
@@ -156,11 +156,52 @@ describe("train resources and continue targets", () => {
   });
 });
 
-describe("production member count", () => {
-  it("says how many members production runs and why", () => {
-    expect(productionRunsText(20, 30, 0.005)).toBe("Runs 20 of 30 members: those with ≥ 0.5% of the gate's weight somewhere");
-    expect(productionRunsText(20, 30)).toBe("Runs 20 of 30 members: the ones the gate reads");
-    expect(productionRunsText(30, 30)).toBe("Runs all 30 members");
-    expect(productionRunsText(1, 1)).toBe("Runs its 1 member");
+describe("the Train tab's helpers", () => {
+  it("names the count in the submit button", () => {
+    expect(submitLabel("add", 4)).toBe("Submit 4 models to SLURM");
+    expect(submitLabel("add", 1)).toBe("Submit 1 model to SLURM");
+    expect(submitLabel("fork", 2)).toBe("Submit 2 forks to SLURM");
+    expect(submitLabel("continue", 3)).toBe("Continue 3 models on SLURM");
+    expect(submitLabel("continue", 0)).toBe("Continue models on SLURM");
+  });
+
+  it("reads the running training batches from the live SLURM rows, with their models", () => {
+    const b = runningBatches(
+      [{ jobid: "48107719", state: "RUNNING", step_id: "ensemble_train", progress_step: 10650, progress_total: 70000, time: "1:02:00", time_limit: "3:00:00" },
+        { jobid: "5", state: "RUNNING", step_id: "synthetic_generate" }],
+      [{ jobid: "48107719", mode: "add", member_names: ["member_199", "member_200", "member_201", "member_202"] }],
+    );
+    expect(b).toEqual([{ jobid: "48107719", state: "RUNNING", members: ["member_199", "member_200", "member_201", "member_202"],
+      text: "Job 48107719 · models 199–202 · running · step 10,650 / 70,000 (15%) · 1:02:00 of 3:00:00" }]);
+    expect(runningBatches([{ jobid: "7", state: "PENDING", step_id: "ensemble_train", reason: "Priority" }], [])[0].text)
+      .toBe("Job 7 · pending (Priority)");
+  });
+
+  it("lists the forward-model values the batch takes from System › Config", () => {
+    const facts = forwardModelFacts({ psf_warp_prob: 1, psf_warp_alpha_max: 5, psf_warp_sigma: 3, saturation_mask_prob: 0.5, lr_peak: 2e-4 });
+    expect(facts.map((f) => [f.label, f.value, f.unit ?? null])).toEqual([
+      ["PSF warp probability", "1", null], ["PSF warp α max", "5", null], ["PSF warp σ", "3", "HR px"], ["Saturation mask probability", "0.5", null],
+    ]);
+    expect(lrScheduleText({ lr_peak: 0.0002, lr_final: 1e-6, lr_warmup_steps: 2000, plateau_lr_enabled: false }))
+      .toBe("LR warmup 2,000 steps to 2e-4, then cosine to 1e-6; plateau guard off");
+    expect(lrScheduleText({})).toBeNull();
+  });
+
+  it("counts the Config knobs a step reads that differ from their defaults", () => {
+    const payload = {
+      config: { a: 1, b: "x", c: 0.30000000000000004, d: 5 }, defaults: { a: 2, b: "x", c: 0.3, d: 5 },
+      used_by: { a: ["ensemble_train"], b: ["ensemble_train"], c: ["ensemble_train"], d: ["generate"] },
+    };
+    expect(changedConfigKnobs(payload, "ensemble_train")).toEqual(["a"]);
+    expect(changedConfigKnobs({ ...payload, config: { ...payload.config, d: 6 } }, "ensemble_train")).toEqual(["a"]);
+    expect(changedConfigKnobs(payload, "ensemble_train", { except: ["a"] })).toEqual([]);
+    expect(changedConfigKnobs(null, "ensemble_train")).toEqual([]);
+  });
+});
+
+describe("restoring an archived model", () => {
+  it("says what the registry lists it as again", () => {
+    expect(restoreText({ class: "universal" })).toBe("Unzips the archive and registers it as a universal model again.");
+    expect(restoreText({})).toBe("Unzips the archive and registers the model as active again.");
   });
 });

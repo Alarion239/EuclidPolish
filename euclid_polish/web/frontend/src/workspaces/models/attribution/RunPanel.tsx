@@ -100,7 +100,7 @@ function RunBody({ draft, setDraft, busy, onStarted }: {
           <div className="kn-pick" role="group" aria-label="Models to run">
             {models.map((m) => <ModelRow key={m.spec} m={m} on={picked.includes(m.spec)} onChange={(on) => toggleModel(m.spec, on)} />)}
           </div>
-        ) : <p className="mdl-note">No multi-knee model in the catalogue (a universal model or a member trained at several knees).</p>}
+        ) : <p className="mdl-note">No multi-knee model in the catalogue (a network trained at several knees).</p>}
         {check.errors.models && models.length > 0 && <p className="mdl-note mdl-warn" role="alert">{check.errors.models}</p>}
       </fieldset>
       <div className="kn-run__sampling">
@@ -146,7 +146,7 @@ function RunBody({ draft, setDraft, busy, onStarted }: {
 
 function ModelRow({ m, on, onChange }: { m: KneeModelChoice; on: boolean; onChange: (on: boolean) => void }) {
   const knees = m.knees.length ? `${m.knees.length} knees, ${kneeLabel(Math.min(...m.knees))}–${kneeLabel(Math.max(...m.knees))}` : "";
-  const facts = [m.kind === "universal" ? "universal" : "member", m.depth != null ? `depth ${m.depth}` : null, knees].filter(Boolean).join(" · ");
+  const facts = [m.kind === "universal" ? "universal" : null, m.depth != null ? `depth ${m.depth}` : null, knees].filter(Boolean).join(" · ");
   return (
     <div className="kn-pick__row" data-off={!m.available || undefined}>
       <Checkbox checked={on && m.available} disabled={!m.available} onChange={onChange}

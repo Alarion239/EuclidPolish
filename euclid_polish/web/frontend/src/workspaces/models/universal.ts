@@ -249,7 +249,7 @@ export function toScore(rows: readonly Pick<UniversalRow, "name" | "fingerprint"
   return rows.filter((r) => { const s = universalStatus(r); return s === "unscored" || s === "stale"; }).map((r) => r.name);
 }
 
-/** The SLURM states that leave a checkpoint (as Members › Pull counts them). */
+/** The SLURM states that leave a checkpoint to pull. */
 const PULLABLE_STATES = new Set(["COMPLETED", "TIMEOUT"]);
 
 /** What a FASRC row offers: "pull" (finished with a checkpoint), "again" (a

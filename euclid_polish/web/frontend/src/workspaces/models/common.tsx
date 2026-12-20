@@ -1,6 +1,6 @@
-/* Small shared pieces of the Models tabs: the error / empty states that show
-   the server's own message, facet colours, the colour-by control and the
-   gate-share bar. Tab control bars are the kit's Toolbar. */
+/* Small shared pieces of the Models tabs: the loading / error / empty states
+   that show the server's own message, and the link to a model's inspector.
+   Tab control bars are the kit's Toolbar. */
 import { type ReactNode } from "react";
 import type { ApiError } from "../../api/client";
 import { openInspector } from "../../app/inspector";

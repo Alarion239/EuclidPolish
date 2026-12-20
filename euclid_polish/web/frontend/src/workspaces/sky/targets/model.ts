@@ -192,7 +192,7 @@ export type TargetRow = {
   state: TargetState;
   /** Why stale or missing, in words. */
   reason: string | null;
-  /** The model that made the production SR, in words ("spatial gate over 30 members"). */
+  /** The model that made the production SR, in words ("Universal 279"). */
   madeBy: string | null;
   /** Total SR/LR flux in VIS of the headline output (the catalogue objects' own flux column). */
   flux: number | null;
@@ -210,7 +210,7 @@ export type TargetRow = {
 
 export { specWords };
 
-/** A recorded combiner kind in words (`spatial_gate` → "spatial gate", any RBF → "RBF combiner"). */
+/** How an older SR combined its networks, in words (`spatial_gate` → "spatial gate", any RBF → "RBF combiner"). */
 function combinerWords(kind: string): string {
   return /rbf/i.test(kind) ? "RBF combiner" : kind.replace(/_/g, " ");
 }
@@ -238,17 +238,18 @@ export function madeByTile(models: Record<string, Pick<TileModelRow, "label" | "
   return legacy ? `legacy ${legacyWords(legacy, ms[legacy]?.label)}` : null;
 }
 
-/** "Made by" of a catalogue object from its recorded model. With no
- *  combiner kind, a current SR is the member mean (the production model is
- *  the mean then); a stale one may predate the combiner record, so the words
- *  say the combiner is not recorded instead of guessing. */
-export function madeByEval(r: Pick<EvalRow, "n_members" | "combiner_kind"> & { state?: string | null }): string | null {
-  const n = typeof r.n_members === "number" ? r.n_members : null;
-  if (n == null) return null;
-  const members = `${n} member${n === 1 ? "" : "s"}`;
-  if (r.combiner_kind) return `${combinerWords(String(r.combiner_kind))} over ${members}`;
-  if (r.state === "current") return n === 1 ? "a single member" : `mean of ${members}`;
-  return `${n}-member ensemble (combiner not recorded)`;
+/** The `combiner_kind` a SR of one network records (eval/model_identity.py). */
+const ONE_NETWORK = "universal";
+
+/** The model a catalogue evaluation recorded, in words: "Universal 279" ("a
+ *  universal model" when its label is not at hand); an older SR names how it
+ *  combined how many networks. Null without a record. */
+export function evalModelText(m: { n_members?: number | null; member_labels?: readonly string[] | null; combiner_kind?: string | null } | null | undefined): string | null {
+  const n = m?.member_labels?.length ?? m?.n_members;
+  if (!m || n == null) return null;
+  if (m.combiner_kind === ONE_NETWORK) return m.member_labels?.[0] ? `Universal ${m.member_labels[0].replace(/·psnr$/, "")}` : "a universal model";
+  const networks = `${n} network${n === 1 ? "" : "s"}`;
+  return m.combiner_kind ? `${combinerWords(m.combiner_kind)} over ${networks}` : `mean of ${networks}`;
 }
 
 const TILE_STATE: Record<string, TargetState> = { current: "current", stale: "stale" };
@@ -268,19 +269,10 @@ export function tileState(t: Pick<TileRow, "production_state" | "models">): Stat
 
 /** A catalogue object's production SR in the one vocabulary (its evaluation
  *  record: current / stale / unknown → stale; a failed cutout → missing). */
-export function evalState(r: Pick<EvalRow, "ok" | "state" | "state_reason" | "error" | "n_members" | "combiner_kind">): StateWords {
+export function evalState(r: Pick<EvalRow, "ok" | "state" | "state_reason" | "error" | "combiner_kind" | "n_members"> & { member_labels?: string[] | null }): StateWords {
   if (!evalOk(r)) return { state: "missing", reason: `the cutout failed${r.error ? `: ${r.error}` : ""}`, madeBy: null };
   const state: TargetState = r.state === "current" ? "current" : "stale";
-  return { state, reason: state === "current" ? null : plainReason(r.state_reason), madeBy: madeByEval(r) };
-}
-
-/** The evaluation's stale reason in plain words: "22 member(s)" → "22
- *  members", "STARFULL" → "starfull". */
-export function plainReason(reason: string | null | undefined): string | null {
-  if (!reason) return null;
-  return reason
-    .replace(/\b(\d+) member\(s\)/g, (_, n: string) => `${n} member${n === "1" ? "" : "s"}`)
-    .replace(/\bSTAR(FULL|LESS)\b/g, (m) => m.toLowerCase());
+  return { state, reason: state === "current" ? null : r.state_reason || null, madeBy: evalModelText(r) };
 }
 
 /** Real tiles of one set as target rows. */
@@ -342,14 +334,14 @@ export function cardStatus(
     const members = evalCard.members;
     words = evalState({
       ok: evalCard.ok, state: evalCard.state, state_reason: evalCard.state_reason, error: evalCard.error,
-      n_members: members?.member_labels ? members.member_labels.length : null, combiner_kind: members?.combiner_kind ?? null,
+      member_labels: members?.member_labels, combiner_kind: members?.combiner_kind ?? null,
     });
   } else {
     words = tileState({ production_state: card.production_state, models: card.models });
   }
-  // The evaluation's own reason may already name the model ("membership
-  // changed: made by 22 member(s), …"): then it is not said twice.
-  const by = words.madeBy && !/\bmade by\b/i.test(words.reason ?? "") ? `, made by ${words.madeBy}` : "";
+  // The evaluation's own reason may already name the model ("production
+  // changed (universal model 257 → …)"): then it is not said twice.
+  const by = words.madeBy && !/^production changed\b/.test(words.reason ?? "") ? `, made by ${words.madeBy}` : "";
   const text = words.state === "missing"
     ? `No production SR yet${words.reason && words.reason !== "no production SR yet" ? `: ${words.reason}` : ""}.`
     : `Production SR is ${words.state}${by}${words.reason ? `: ${words.reason}` : ""}.`;
@@ -406,7 +398,7 @@ export type SentencePiece = { text: string; num?: boolean; warn?: boolean };
 
 /** The set's sentence as pieces (numbers marked, the out-of-tolerance ones
  *  warned), so the page can bold the numbers and tests read the text. */
-export function sentencePieces(s: SetSentence, gate = "production model"): SentencePiece[] {
+export function sentencePieces(s: SetSentence): SentencePiece[] {
   const def = SET_BY_ID[s.set];
   const [one, many] = def.noun;
   const n = (v: number, warn = false): SentencePiece => ({ text: String(v), num: true, warn });
@@ -415,8 +407,8 @@ export function sentencePieces(s: SetSentence, gate = "production model"): Sente
   if (!s.total) return [...out, t("none yet")];
   const only = s.current === s.total ? "current" : s.stale === s.total ? "stale" : s.missing === s.total ? "missing" : null;
   if (only === "stale") {
-    out.push(...(s.total === 1 ? [t(`the ${one} predates the current ${gate}`)]
-      : [t("all "), n(s.total, true), t(` ${many} predate the current ${gate}`)]));
+    out.push(...(s.total === 1 ? [t(`the ${one} predates the current production model`)]
+      : [t("all "), n(s.total, true), t(` ${many} predate the current production model`)]));
   } else if (only === "current") {
     out.push(...(s.total === 1 ? [t(`the ${one} is current`)] : [t("all "), n(s.total), t(` ${many} are current`)]));
   } else if (only === "missing") {
@@ -453,8 +445,8 @@ export function sentencePieces(s: SetSentence, gate = "production model"): Sente
   return out;
 }
 
-export function sentenceText(s: SetSentence, gate: string): string {
-  return sentencePieces(s, gate).map((p) => p.text).join("");
+export function sentenceText(s: SetSentence): string {
+  return sentencePieces(s).map((p) => p.text).join("");
 }
 
 /* ── the flux SR/LR strip ──────────────────────────────────────────────── */

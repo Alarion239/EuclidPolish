@@ -2,8 +2,8 @@
    From the top: the "Running batch" strip (the live SLURM ensemble_train
    jobs, the feed Runs › Live reads; nothing when none runs); the bar — Add /
    Continue / Fork, Repeat last batch, Clone a past job, Recipe reset; the
-   member rows (loss, depth, single or MULTI-knee, noise aug, bootstrap, ICNR,
-   seed), or the Continue picker (TIMEOUT members one click away), or the Fork
+   model rows (loss, depth, single or MULTI-knee, noise aug, bootstrap, ICNR,
+   seed), or the Continue picker (TIMEOUT models one click away), or the Fork
    source; Scheduling (models at once, base seed, evaluate every, batch, and
    the LR schedule System › Config sets); Forward model (the PSF-warp and
    saturation values System › Config owns, read-only with an edit link — the
@@ -12,9 +12,9 @@
    Resources (CPUs, memory, time; under them the resource advisor's
    "Recommended from N past runs" for the built params, applied only by its
    Apply, per model = per array task); the live command preview (POST
-   /ensemble/train/preview: the member names the submit allocates, the exact
+   /ensemble/train/preview: the model names the submit allocates, the exact
    argv; a read-only exemption, nothing reaches FASRC); and the confirmed
-   submit, whose label repeats the count ("Submit 4 members to SLURM").
+   submit, whose label repeats the count ("Submit 4 models to SLURM").
    URL: ?mode=, ?members= (continue), ?member= (fork), ?from=<jobid>
    (clone). */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -81,8 +81,8 @@ function SpecRowEditor({ row, i, mode, onChange, onRemove, onDuplicate, canRemov
       <NumberField label="Seed" value={row.seed} onChange={(v) => onChange({ seed: v })} placeholder="auto" />
       <div className="mdl-row mdl-spec__tools">
         {mode === "add" && <Checkbox checked={row.icnr} onChange={(v) => onChange({ icnr: v })}>ICNR</Checkbox>}
-        <IconButton icon="copy" size="sm" label={`Duplicate member ${i + 1}`} onClick={onDuplicate} />
-        <IconButton icon="close" size="sm" label={`Remove member ${i + 1}`} onClick={onRemove} disabled={!canRemove} />
+        <IconButton icon="copy" size="sm" label={`Duplicate model ${i + 1}`} onClick={onDuplicate} />
+        <IconButton icon="close" size="sm" label={`Remove model ${i + 1}`} onClick={onRemove} disabled={!canRemove} />
       </div>
     </div>
   );
@@ -95,11 +95,11 @@ function ContinuePicker({ rows, picked, onChange }: { rows: MemberRow[]; picked:
     <div className="mdl-stack mdl-stack--tight">
       <div className="mdl-row">
         <span className="mdl-muted">{picked.length} selected</span>
-        <Button size="sm" variant="ghost" disabled={!timeouts.length} onClick={() => onChange(timeouts)}>TIMEOUT members ({timeouts.length})</Button>
+        <Button size="sm" variant="ghost" disabled={!timeouts.length} onClick={() => onChange(timeouts)}>TIMEOUT models ({timeouts.length})</Button>
         <Button size="sm" variant="ghost" onClick={() => onChange(rows.map((m) => m.name))}>all</Button>
         <Button size="sm" variant="ghost" disabled={!picked.length} onClick={() => onChange([])}>none</Button>
       </div>
-      <div className="mdl-picker" role="group" aria-label="Members to continue">
+      <div className="mdl-picker" role="group" aria-label="Models to continue">
         {rows.map((m) => (
           <label key={m.name} className="mdl-pick" data-on={set.has(m.name)} style={{ ["--sw" as string]: LOSS_COLOR[m.loss] }}>
             <span className="mdl-pick__top">
@@ -139,7 +139,7 @@ function RunningBatch() {
 /** Which jobs seed the resources: continue jobs, or new batches (add, fork). */
 const resKind = (m: TrainMode): "new" | "continue" => (m === "continue" ? "continue" : "new");
 
-/** The Train tab. Other pages hand members over in the URL (?members= to
+/** The Train tab. Other pages hand models over in the URL (?members= to
  *  continue, ?member= to fork); the form reads them when it mounts, so a new
  *  handover remounts it. A mode switch made inside the form keeps its edits. */
 export default function Train() {
@@ -191,9 +191,9 @@ function TrainPage() {
     setResSeed(resKind(form.mode));
   }, [jobs.data, jobs.error, res, resSeed, form.mode]);
   const ownRes = (r: Resources) => { setRes(r); setResSeed(null); };
-  // "Continue" from Members or the Leaderboard (?members=): up to the
-  // members' recorded target (the largest among them), not a fixed +20k
-  // (once, when the rows arrive).
+  // Models handed over to continue (?members=) run up to their recorded
+  // target (the largest among them), not a fixed +20k (once, when the rows
+  // arrive).
   const targetSet = useRef(false);
   useEffect(() => {
     if (targetSet.current || form.mode !== "continue" || !urlMembers || !members.data) return;
@@ -251,8 +251,8 @@ function TrainPage() {
   async function submit() {
     if (errors.length || !res) return;
     const what = form.mode === "continue"
-      ? `Continue ${form.members.length} member(s)`
-      : `${form.rows.length} ${form.mode === "fork" ? "fork" : "new"} member(s): ${preview?.member_names.join(", ") ?? "…"}`;
+      ? `Continue ${form.members.length} model(s)`
+      : `${form.rows.length} ${form.mode === "fork" ? "fork" : "new"} model(s): ${preview?.member_names.join(", ") ?? "…"}`;
     const ok = await confirm({ title: `${label}?`, message: `${what} · per model ${res.n_cpus} CPUs, ${res.memory}, ${res.time_limit} on ${partition}. It queues locally when another job is active.`, confirmLabel: "Submit" });
     if (!ok) return;
     setSubmitting(true);
@@ -276,7 +276,7 @@ function TrainPage() {
   usePageActions([
     { id: "train-last", label: "Train: repeat the last batch recipe", group: "Train", disabled: !last, run: () => last && clone(last) },
     { id: "train-recipe", label: "Train: reset to the standard recipe", group: "Train", run: reset },
-    { id: "train-add-multi", label: "Train: add a multi-knee member row", group: "Train", run: () => patch({ rows: [...form.rows, newRow({ kneeMode: "multi" })] }) },
+    { id: "train-add-multi", label: "Train: add a multi-knee model row", group: "Train", run: () => patch({ rows: [...form.rows, newRow({ kneeMode: "multi" })] }) },
     { id: "train-submit", label: `Train: ${label}`, group: "Train", disabled: offline || !!errors.length, run: () => void submit() },
   ]);
 
@@ -300,7 +300,7 @@ function TrainPage() {
     { label: "Live forward model", value: g.forward_onthefly ? "on" : "off" },
     { label: "HR example side", value: g.hr_crop_size, unit: "px" },
     { label: "Examples per field", value: g.crops_per_field },
-    { label: "PSF clusters per member", value: g.psf_subset },
+    { label: "PSF clusters per model", value: g.psf_subset },
     { label: "Target PSF FWHM", value: g.target_psf_fwhm_arcsec, unit: "″" },
     { label: "Training step", value: [g.xla && "XLA", g.bf16 && "bf16 blocks"].filter(Boolean).join(" + ") || "float32" },
   ];
@@ -323,14 +323,14 @@ function TrainPage() {
       </Toolbar>
       {form.mode === "continue" ? (
         <Card>
-          <CardHead title="Continue members" sub="each member becomes one task of a capped job array" />
+          <CardHead title="Continue models" sub="each model becomes one task of a capped job array" />
           <CardBody>
             <div className="mdl-form mdl-form--gap">
               <Field label="Continue by"><Select value={form.continueBasis} onChange={(v) => patch({ continueBasis: v as TrainForm["continueBasis"] })}
                 options={[{ value: "extra", label: "extra steps" }, { value: "target", label: "up to step N" }]} /></Field>
               {form.continueBasis === "target"
                 ? <NumberField label="Up to step" value={form.targetSteps} onChange={(v) => patch({ targetSteps: v })} min={1000} step={1000}
-                    hint="members already at N are skipped" />
+                    hint="models already at N are skipped" />
                 : <NumberField label="Extra steps" value={form.extraSteps} onChange={(v) => patch({ extraSteps: v })} min={1000} step={1000} />}
             </div>
             <ContinuePicker rows={activeRows} picked={form.members} onChange={(v) => patch({ members: v })} />
@@ -338,10 +338,10 @@ function TrainPage() {
         </Card>
       ) : (
         <Card>
-          <CardHead title={form.mode === "fork" ? "Fork into new members" : "New members"}
-            sub={form.mode === "fork" ? "weights from an existing member; depth and init inherited" : "one row per model"}
+          <CardHead title={form.mode === "fork" ? "Fork into new models" : "New models"}
+            sub={form.mode === "fork" ? "weights from an existing model; depth and init inherited" : "one row per model"}
             right={<div className="mdl-row">
-              <Button size="sm" icon="plus" onClick={() => patch({ rows: [...form.rows, newRow(form.rows[form.rows.length - 1])] })}>member</Button>
+              <Button size="sm" icon="plus" onClick={() => patch({ rows: [...form.rows, newRow(form.rows[form.rows.length - 1])] })}>model</Button>
               <Button size="sm" icon="plus" onClick={() => patch({ rows: [...form.rows, newRow({ kneeMode: "multi" })] })}>multi-knee</Button>
             </div>} />
           <CardBody>
@@ -349,7 +349,7 @@ function TrainPage() {
               <NumberField label="Steps" value={form.steps} onChange={(v) => patch({ steps: v })} min={1000} step={1000} />
               {form.mode === "fork" && <>
                 <Field label="Fork from">
-                  <Select searchable value={form.forkFrom} onChange={(v) => patch({ forkFrom: v })} placeholder="pick a member"
+                  <Select searchable value={form.forkFrom} onChange={(v) => patch({ forkFrom: v })} placeholder="pick a model"
                     options={activeRows.map((m) => ({ value: m.name, label: `#${memberNumber(m.name)}`, hint: `${m.loss} · ${kneeText(m).text}` }))} />
                 </Field>
                 <Field label="Track"><Select value={form.forkTrack} onChange={(v) => patch({ forkTrack: v as TrainForm["forkTrack"] })}
@@ -393,7 +393,7 @@ function TrainPage() {
                   <Switch checked={g.bf16} onChange={(v) => setGeometry({ bf16: v })}>bf16 residual blocks</Switch>
                   <NumberField label="HR example side" value={g.hr_crop_size} onChange={(v) => setGeometry({ hr_crop_size: v })} min={2} max={508} step={2} unit="px" />
                   <NumberField label="Examples per field" value={g.crops_per_field} onChange={(v) => setGeometry({ crops_per_field: v })} min={1} max={25} />
-                  <NumberField label="PSF clusters per member" value={g.psf_subset} onChange={(v) => setGeometry({ psf_subset: v })} min={1} />
+                  <NumberField label="PSF clusters per model" value={g.psf_subset} onChange={(v) => setGeometry({ psf_subset: v })} min={1} />
                   <NumberField label="Target PSF FWHM" value={g.target_psf_fwhm_arcsec} onChange={(v) => setGeometry({ target_psf_fwhm_arcsec: v })} min={0} max={2} step={0.001} unit="″" />
                 </div>
               ) : <FactsList title="Trainer recipe" facts={recipeFacts} />}
@@ -433,7 +433,7 @@ function TrainPage() {
             {previewError && <Callout tone="bad" title="The submit would be refused"><span className="mdl-mono">{previewError}</span></Callout>}
             {preview && <>
               <div className="mdl-row">
-                <span className="mdl-muted">{preview.mode === "continue" ? "Continues" : "New members"}</span>
+                <span className="mdl-muted">{preview.mode === "continue" ? "Continues" : "New models"}</span>
                 <div className="mdl-names">{preview.member_names.map((n) => <Badge key={n} tone={preview.mode === "continue" ? undefined : "accent"}>{n}</Badge>)}</div>
                 {preview.array && <span className="mdl-faint">array of {preview.array.tasks}, {preview.array.max_parallel} at once</span>}
                 <span className="mdl-faint">seed {preview.base_seed ?? "drawn at submit"}</span>

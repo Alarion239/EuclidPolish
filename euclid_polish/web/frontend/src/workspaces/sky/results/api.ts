@@ -32,12 +32,9 @@ export type MetricsSummary = {
   n_peaks?: number | null; hole_pct_max?: number | null; hole_pct_mean?: number | null;
   pct_R_lt_0p8?: number | null; pct_R_lt_0p5?: number | null; median_R?: number | null;
 };
-/** `{band: [[member label, mean weight], …]}` (top 3 over the brightest 1 %). */
-export type GateCoreWeights = Record<string, [string, number][]>;
 export type Metrics = {
   version?: number; n_tiles?: number; bands?: string[];
   per_band?: Record<string, BandMetrics>; summary?: MetricsSummary;
-  gate_core_weights?: GateCoreWeights;
 };
 
 /* ── GET /api/real/<source> (rows) and /api/real/<source>/<id> (card) ─── */
@@ -80,10 +77,9 @@ export type TileCard = Omit<TileRow, "models"> & {
 
 /* ── GET /api/models ───────────────────────────────────────────────────── */
 
-/** `universal` = a standalone single-image multi-knee model (spec
- *  `universal:member_NNN`), registered locally but not an ensemble member;
+/** `universal` = a registered multi-knee network (spec `universal:member_NNN`);
  *  `milestone` = a long run's milestone checkpoint (`milestone:member_NNN@STEP`). */
-export type ModelKind = "production" | "mean" | "rbf" | "member" | "gate" | "universal" | "milestone";
+export type ModelKind = "production" | "universal" | "milestone";
 
 /** What the server reads about a universal model (cheap reads of its
  *  origin.json and training_log.csv); any field may be missing. */
@@ -101,33 +97,27 @@ type UniversalFacts = {
   train_hours?: number | null;
 };
 
-/** The `details` of a universal model, as `universalDetails()` reads them:
- *  every kind `universal` row (`class: "universal"`), and the `member` rows of
- *  active members that are universal too (`class: "member"`; they stay
- *  ensemble members). */
+/** The `details` of a universal model, as `universalDetails()` reads them. */
 export type UniversalDetails = UniversalFacts & {
   universal: true;
-  class: "universal" | "member";
   /** The output knee: learned per band, or fixed at `output_knee`. */
   knee?: "learned" | "fixed" | null;
 };
 
-/** A catalogue row's `details` on the wire: free-form (a combiner's mix
- *  space, fit time, …), with the universal fields named. */
+/** A catalogue row's `details` on the wire: free-form, with the universal
+ *  fields named. */
 export type ModelDetails = Record<string, unknown> & UniversalFacts & {
-  universal?: boolean; class?: string; knee?: string | null;
+  universal?: boolean; knee?: string | null;
 };
 
 export type ModelSpecRow = {
   spec: string; kind: ModelKind | string; label: string; slug?: string;
-  members?: string[]; member_names?: string[]; reads?: string[]; n_members?: number;
-  /** Members the combiner was fitted on (a pruned gate reads fewer). */
-  n_fitted?: number;
+  /** The checkpoint the spec runs (a list of one). */
+  reads?: string[];
   available: boolean; reason?: string | null; fingerprint?: string | null;
-  combiner_kind?: string | null; combiner_fingerprint?: string | null;
   details?: ModelDetails;
 };
-export type ModelsPayload = { regime: string; production_kind?: string; members?: string[]; models: ModelSpecRow[] };
+export type ModelsPayload = { regime: string; production_kind?: string | null; models: ModelSpecRow[] };
 
 /* ── /api/experiments ──────────────────────────────────────────────────── */
 
@@ -159,6 +149,8 @@ export type ExperimentStart = {
 
 /* ── /api/evaluation ───────────────────────────────────────────────────── */
 
+/** The model of an evaluation: one network (`combiner_kind` "universal",
+ *  one label), or what an older SR recorded. */
 export type EvalIdentity = {
   n_members: number; member_labels?: string[]; combiner_kind?: string | null; combiner_fingerprint?: string | null;
 };
@@ -179,7 +171,6 @@ export type EvalObjectCard = EvalRow & {
   row?: Record<string, string> | null;
   members?: { member_labels?: string[]; combiner_kind?: string | null; combiner_fingerprint?: string | null } | null;
   current?: EvalIdentity;
-  disagreement?: { pca_n?: number; pca_amps?: number[]; pca_var?: number[] } | null;
   files?: { name: string; bytes: number; mtime: number }[];
   provenance?: { id?: string; created_at?: string; produced_by?: string; git?: string; dirty?: boolean; file?: string }[];
   sr_header?: Record<string, string | number | boolean>;

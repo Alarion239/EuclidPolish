@@ -22,7 +22,7 @@ const RECORD: ExperimentRecord = {
 };
 
 describe("pivot: models × bands for one metric", () => {
-  it("puts the reference (production) first, then the mean, then variants; one column per band", () => {
+  it("puts the reference (production) first, then the older products; one column per band", () => {
     const rows = pivotRows(RECORD, "pooled", "hole_pct");
     expect(rows.map((r) => [r.spec, r.VIS, r.Y_E, r.J_E, r.H_E])).toEqual([
       ["production", 15.23, 18.68, 20.19, 17.5],
@@ -70,14 +70,13 @@ describe("production against universal models", () => {
     expect(uni).not.toContain(colors.production);
   });
 
-  it("adds the best universal model to the history headline", () => {
+  it("adds the best other model to the history headline", () => {
     expect(headline(UNI)).toEqual([
       { spec: "production", label: "production", holes: 20, band: "J" },
-      { spec: "mean", label: "member mean", holes: 32, band: "VIS" },
-      { spec: "universal:member_211", label: "universal 211", holes: 6.25, band: "Y", of: 3 },
+      { spec: "universal:member_211", label: "universal 211", holes: 6.25, band: "Y", of: 4 },
     ]);
-    expect(headlineText(UNI)).toBe("production 20.0 % (J) · member mean 32.0 % (VIS) · universal 211 6.3 % (Y), best of 3 universal");
-    // one universal model: no "best of"
+    expect(headlineText(UNI)).toBe("production 20.0 % (J) · universal 211 6.3 % (Y), best of 4 others");
+    // one other model: no "best of"
     const one = { summary: { production: UNI.summary!.production, "universal:member_206": UNI.summary!["universal:member_206"] } };
     expect(headlineText(one)).toBe("production 20.0 % (J) · universal 206 13.0 % (H)");
     // only universal models ran: the fewest holes, as before
@@ -85,11 +84,9 @@ describe("production against universal models", () => {
       .toEqual([{ spec: "universal:member_209", label: "universal 209", holes: 9.5, band: "VIS", best: true }]);
   });
 
-  it("compares production with the best universal model when the mean did not run", () => {
-    const noMean: ExperimentRecord = { ...UNI, summary: { ...UNI.summary }, models: UNI.models!.filter((m) => m !== "mean") };
-    delete noMean.summary!.mean;
-    expect(compareSentence(noMean, "pooled")?.map((p) => p.text).join("")).toBe(
-      "On 1 tile, production leaves holes in 20.0 % of the bright pixels of its worst band (J), against 6.3 % for universal 211 (Y), the best of 3 other models.");
+  it("compares production with the best other model in one sentence", () => {
+    expect(compareSentence(UNI, "pooled")?.map((p) => p.text).join("")).toBe(
+      "On 1 tile, production leaves holes in 20.0 % of the bright pixels of its worst band (J), against 6.3 % for universal 211 (Y), the best of 4 other models.");
   });
 });
 
@@ -105,17 +102,17 @@ describe("Δm per model vs LR", () => {
 });
 
 describe("history headline", () => {
-  it("names the worst-band holes of production and of the mean", () => {
+  it("names the worst-band holes of production and of the best other model, an older product too", () => {
     expect(headline(RECORD)).toEqual([
       { spec: "production", label: "production", holes: 20.19, band: "J" },
-      { spec: "mean", label: "member mean", holes: 32.55, band: "VIS" },
+      { spec: "gate:p20", label: "gate p20", holes: 14, band: "VIS", of: 2 },
     ]);
   });
 
-  it("falls back to the model with the fewest holes when neither production nor the mean ran", () => {
+  it("falls back to the model with the fewest holes when production did not run", () => {
     expect(headline({ summary: { "gate:p20": RECORD.summary!["gate:p20"], "gate:x": { per_band: { VIS: { hole_pct: 30 } } } } }))
       .toEqual([{ spec: "gate:p20", label: "gate p20", holes: 14, band: "VIS", best: true }]);
-    expect(headlineText(RECORD)).toBe("production 20.2 % (J) · member mean 32.6 % (VIS)");
+    expect(headlineText(RECORD)).toBe("production 20.2 % (J) · gate p20 14.0 % (VIS), best of 2 others");
     expect(headlineText({ summary: {} })).toBe("");
   });
 
@@ -126,19 +123,14 @@ describe("history headline", () => {
 });
 
 describe("the page's one sentence", () => {
-  it("compares production's worst-band holes with the plain mean's", () => {
+  it("compares production's worst-band holes with the best other model's", () => {
     expect(compareSentence(RECORD, "pooled")?.map((p) => p.text).join("")).toBe(
-      "On 2 tiles, production leaves holes in 20.2 % of the bright pixels of its worst band (J), against 32.6 % for the member mean (VIS).");
+      "On 2 tiles, production leaves holes in 20.2 % of the bright pixels of its worst band (J), against 14.0 % for gate p20 (VIS), the best of 2 other models.");
     const pieces = compareSentence(RECORD, "pooled")!;
-    expect(pieces.filter((p) => p.num).map((p) => [p.text, !!p.warn])).toEqual([["2", false], ["20.2 %", false], ["32.6 %", false]]);
+    expect(pieces.filter((p) => p.num).map((p) => [p.text, !!p.warn])).toEqual([["2", false], ["20.2 %", true], ["14.0 %", false]]);
   });
 
-  it("without the mean, compares production with the best other model; per tile, names the tile", () => {
-    const noMean: ExperimentRecord = { ...RECORD, summary: { production: RECORD.summary!.production, "gate:p20": RECORD.summary!["gate:p20"] } };
-    const pieces = compareSentence(noMean, "pooled")!;
-    expect(pieces.map((p) => p.text).join("")).toBe(
-      "On 2 tiles, production leaves holes in 20.2 % of the bright pixels of its worst band (J), against 14.0 % for gate p20 (VIS), the best of 1 other model.");
-    expect(pieces.find((p) => p.text === "20.2 %")?.warn).toBe(true);        // production is worse than the alternative
+  it("per tile, names the tile; without production, the model with the fewest holes", () => {
     expect(compareSentence(RECORD, "poster/new4")?.map((p) => p.text).join("")).toBe(
       "On poster/new4, production leaves holes in 9.0 % of the bright pixels of its worst band (VIS).");
     const onlyGate: ExperimentRecord = { ...RECORD, summary: { "gate:p20": RECORD.summary!["gate:p20"] }, models: ["gate:p20"] };
