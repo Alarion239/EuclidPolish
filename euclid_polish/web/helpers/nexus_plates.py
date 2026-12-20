@@ -48,6 +48,7 @@ from PIL import Image as PILImage
 from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import listing, tile_entry
 from euclid_polish.eval.stored_models import model_list, model_specs
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.io.tolerant import finite, read_json
 from euclid_polish.visualization.color import eye_rgb
 from euclid_polish.web.helpers import (
@@ -382,6 +383,7 @@ def render_plates(tiles: str | Sequence[Any], *, band: str = DEFAULT_BAND, model
     tag = check_tag(tag) if tag else default_tag(spec)
     out_dir = (out_root or plates_root()) / tag
     out_dir.mkdir(parents=True, exist_ok=True)
+    _recorded_renders(out_dir)      # a damaged record stops the run before it renders
     catalog = {item.spec: item for item in model_list.list_specs()}
     spec_info = catalog.get(spec)
     short = model_short(spec)
@@ -513,11 +515,22 @@ def export_render(tag: str, band: str, model: str, *, fmt: str = "png", dpi: int
     return buffer.getvalue(), f"{stem}_{effective}dpi.{fmt}", effective
 
 
+def _recorded_renders(out_dir: Path) -> list[Mapping[str, Any]]:
+    """The renders that a run has recorded; :class:`DamagedFileError` when its record cannot be read."""
+    path = out_dir / MANIFEST
+    if not path.exists():
+        return []
+    manifest = read_json(path)
+    if manifest is None:
+        raise DamagedFileError(f"{path}, the record of the renders of this run, cannot be read. Give the new "
+                               "render another tag, or move the file away.")
+    return [item for item in manifest.get("renders") or [] if isinstance(item, Mapping)]
+
+
 def _merge_manifest(out_dir: Path, record: Mapping[str, Any]) -> None:
     path = out_dir / MANIFEST
-    current = read_json(path) or {}
-    renders = [item for item in (current.get("renders") or []) if isinstance(item, Mapping)
-               and not (item.get("band") == record["band"] and item.get("model") == record["model"])]
+    renders = [item for item in _recorded_renders(out_dir)
+               if not (item.get("band") == record["band"] and item.get("model") == record["model"])]
     renders.append(dict(record))
     tmp = path.with_name(f".{MANIFEST}.tmp")
     tmp.write_text(json.dumps({"version": 1, "renders": renders}, indent=2), encoding="utf-8")

@@ -98,6 +98,17 @@ def test_render_writes_tile_plates_a_sheet_and_provenance(plates):
         assert image.mode in ("RGB", "RGBA")
 
 
+def test_a_damaged_record_of_a_run_stops_the_render_and_is_kept(plates):
+    root, loads = plates
+    nexus_plates.render_plates([40], band="VIS", model="rbf", tag="run")
+    record = root / "run" / "plates.json"
+    record.write_bytes(record.read_bytes()[:40])
+    loads.clear()
+    with pytest.raises(ValueError, match=r"plates\.json.*cannot be read\. Give the new render another tag"):
+        nexus_plates.render_plates([42], band="VIS", model="rbf", tag="run")
+    assert record.stat().st_size == 40 and not loads
+
+
 def test_request_validation(plates):
     with pytest.raises(nexus_plates.PlateError, match="has not been run on f200w-0042") as error:
         nexus_plates.resolve_request("40,42", "production")
