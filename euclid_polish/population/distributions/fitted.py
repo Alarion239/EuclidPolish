@@ -3,99 +3,81 @@
 from __future__ import annotations
 
 import copy
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
 from euclid_polish.population.calibration.galaxy_candidate import joint_galaxy_candidate, joint_galaxy_state
-from euclid_polish.population.distributions.curves import normalized_density
+from euclid_polish.population.distributions.curves import SourceCurves, normalized_density
+
+_LAW_KIND = "continuous_three_slope_bright_bridge_main_flat_faint_counts"
+#: What :func:`~euclid_polish.population.distributions.survey.observed_support` can say about the counts.
+_SUPPORT_KEYS = (
+    "trust_boundary",
+    "observed_density_cap_arcmin2_mag",
+    "observed_density_cap_magnitude",
+    "observed_cumulative_density_to_boundary_arcmin2",
+    "observed_cumulative_density_all_queried_bins_arcmin2",
+)
 
 
-def read_fitted(parameters: dict[str, Any]) -> dict[str, Any]:
-    photometry_series = parameters["magnitude"]["photometry_series"]
-    photometry_series.pop("generator_vis_f2", None)
-    radius_series = parameters["radius"]["radius_series"]
-    for key in [
-        item for item, curve in radius_series.items()
-        if item.startswith("fit_re") or curve.get("source") == "fit"
-    ]:
-        del radius_series[key]
-    source = joint_galaxy_candidate()
-    if not source:
-        return {
-            "available": False,
-            "detail": "Fit the Euclid VIS 2FWHM × Sérsic Rₑ model first.",
-        }
+def read_fitted(survey_counts: dict[str, Any]) -> SourceCurves:
+    """Curves of the fitted population, or why they cannot be drawn.
+
+    Parameters
+    ----------
+    survey_counts : dict
+        The curve of the 2 FWHM counts of the survey; what it says about their depth is repeated on the
+        curve of the fit. Empty when there are no counts.
+    """
+    candidate = joint_galaxy_candidate()
+    if not candidate:
+        return SourceCurves.unavailable("Fit the Euclid VIS 2FWHM × Sérsic Rₑ model first.")
     try:
-        radius_plot = source["plots"]["radius"]
-        radius_x = np.asarray(radius_plot["x"], dtype=np.float64)
-        radius_density = np.asarray(radius_plot["density"], dtype=np.float64)
-        q1_weighted_radius_density = np.asarray(
-            radius_plot["q1_weighted_density"], dtype=np.float64,
-        )
-        radius_law = source["radius_law"]
-        radius_min = float(radius_law["log_radius_min"])
-        radius_max = float(radius_law["log_radius_max"])
-        generation_plot = source["magnitude_plot"]["generation_law"]
-        generation_x = np.asarray(generation_plot["x"], dtype=np.float64)
-        generation_density = np.asarray(
-            generation_plot["density"], dtype=np.float64,
-        )
-        generation = source["generation"]
-        generation_interval = [
-            float(generation["vis_magnitude_min"]),
-            float(generation["vis_magnitude_max"]),
-        ]
-        density_cap = float(
-            generation["differential_density_cap_arcmin2_mag"]
-        )
-        break_magnitude = float(generation["break_magnitude"])
-        magnitude_law = source["magnitude_law"]
-        if magnitude_law.get("kind") != (
-            "continuous_three_slope_bright_bridge_main_flat_faint_counts"
-        ):
-            raise ValueError("candidate does not use the v11 magnitude law")
-        bright_join_magnitudes = [
-            float(value) for value in magnitude_law["bright_join_magnitudes"]
-        ]
-        bright_slopes = [
-            float(value) for value in magnitude_law["bright_slopes"]
-        ]
-        if len(bright_join_magnitudes) != 3 or len(bright_slopes) != 3:
-            raise ValueError("candidate bright bridge must have three segments")
-        main_slope = float(magnitude_law["straight_law"]["slope"])
+        counts = _count_law_curve(candidate)
+        radii = _RadiusDensities.from_candidate(candidate)
+        surface_density = float(candidate["generation"]["surface_density_arcmin2"])
+        radius_curves = radii.curves(surface_density)
     except (KeyError, TypeError, ValueError) as exc:
-        return {"available": False, "detail": f"Fit artifact cannot be reconstructed: {exc}"}
-    if (
-        radius_x.ndim != 1
-        or radius_x.size < 2
-        or radius_density.shape != radius_x.shape
-        or q1_weighted_radius_density.shape != radius_x.shape
-        or not np.all(np.diff(radius_x) > 0.0)
-        or not radius_min < radius_x[0] < radius_x[-1] < radius_max
-    ):
-        return {
-            "available": False,
-            "detail": "Fit artifact cannot be reconstructed: radius grid is malformed",
-        }
-    radius_edges = np.empty(radius_x.size + 1, dtype=np.float64)
-    radius_edges[0] = radius_min
-    radius_edges[-1] = radius_max
-    radius_edges[1:-1] = 0.5 * (radius_x[:-1] + radius_x[1:])
-    radius_width = np.diff(radius_edges)
-    try:
-        full_radius_shape = normalized_density(radius_density, radius_width)
-        q1_weighted_radius_shape = normalized_density(
-            q1_weighted_radius_density, radius_width,
-        )
-    except ValueError as exc:
-        return {
-            "available": False,
-            "detail": f"Fit artifact cannot be reconstructed: {exc}",
-        }
-    photometry_series["generator_vis_f2"] = {
-        "x": generation_x.tolist(),
-        "density": generation_density.tolist(),
+        return SourceCurves.unavailable(f"Fit artifact cannot be reconstructed: {exc}")
+    counts.update(copy.deepcopy({key: survey_counts[key] for key in _SUPPORT_KEYS if key in survey_counts}))
+    state = joint_galaxy_state()
+    return SourceCurves(
+        summary={
+            "available": True,
+            "version": candidate.get("version"),
+            "fingerprint": candidate.get("fingerprint"),
+            "validated": bool(candidate.get("validated")),
+            "is_active": bool(state.get("is_active")),
+            "active_fingerprint": (state.get("active") or {}).get("fingerprint"),
+            "detail": (
+                "Euclid continuous three-segment bright bridge/main/flat "
+                "brightness × one straight truncated-Gaussian "
+                "circularized-Sérsic-radius fit with no radius tail or break; "
+                f"counts flatten at VIS {counts['generation_break_magnitude']:.2f}"
+            ),
+        },
+        brightness={"generator_vis_f2": counts},
+        radii=radius_curves,
+    )
+
+
+def _count_law_curve(candidate: dict[str, Any]) -> dict[str, Any]:
+    """The counts that the generator draws from."""
+    law, generation = candidate["magnitude_law"], candidate["generation"]
+    if law.get("kind") != _LAW_KIND:
+        raise ValueError("candidate does not use the v11 magnitude law")
+    bright_joins = [float(value) for value in law["bright_join_magnitudes"]]
+    bright_slopes = [float(value) for value in law["bright_slopes"]]
+    if len(bright_joins) != 3 or len(bright_slopes) != 3:
+        raise ValueError("candidate bright bridge must have three segments")
+    plot = candidate["magnitude_plot"]["generation_law"]
+    density_cap = float(generation["differential_density_cap_arcmin2_mag"])
+    fitted = candidate["fitted_magnitude_law"]
+    return {
+        "x": np.asarray(plot["x"], dtype=np.float64).tolist(),
+        "density": np.asarray(plot["density"], dtype=np.float64).tolist(),
         "weighted_count": float(generation["surface_density_arcmin2"]),
         "definition": (
             "generation law: three fitted continuous bright-bridge segments "
@@ -109,101 +91,90 @@ def read_fitted(parameters: dict[str, Any]) -> dict[str, Any]:
         "estimator": "2FWHM aperture magnitude; generated count law",
         "selection": (
             "Q1 MER + PHZ galaxy fit; faint differential density held at "
-            "the observed Q1 maximum of "
-            f"{density_cap:g} objects / arcmin2 / mag"
+            f"the observed Q1 maximum of {density_cap:g} objects / arcmin2 / mag"
         ),
         "default_on": True,
-        "fit_interval": [
-            float(source["fitted_magnitude_law"]["fit_bright"]),
-            float(source["fitted_magnitude_law"]["fit_faint"]),
-        ],
-        "generation_interval": generation_interval,
-        "generation_bright_join_magnitudes": bright_join_magnitudes,
+        "fit_interval": [float(fitted["fit_bright"]), float(fitted["fit_faint"])],
+        "generation_interval": [
+            float(generation["vis_magnitude_min"]), float(generation["vis_magnitude_max"])],
+        "generation_bright_join_magnitudes": bright_joins,
         "generation_bright_slopes": bright_slopes,
-        "generation_main_slope": main_slope,
-        "generation_break_magnitude": break_magnitude,
+        "generation_main_slope": float(law["straight_law"]["slope"]),
+        "generation_break_magnitude": float(generation["break_magnitude"]),
         "generation_density_cap_arcmin2_mag": density_cap,
     }
-    q1_support = photometry_series.get("q1_vis_f2", {})
-    for key in (
-        "trust_boundary",
-        "observed_density_cap_arcmin2_mag",
-        "observed_density_cap_magnitude",
-        "observed_cumulative_density_to_boundary_arcmin2",
-        "observed_cumulative_density_all_queried_bins_arcmin2",
-    ):
-        if key in q1_support:
-            photometry_series["generator_vis_f2"][key] = copy.deepcopy(
-                q1_support[key]
-            )
-    radius_series["fit_re"] = {
-        "x": radius_x.tolist(),
-        "density": radius_density.tolist(),
-        "weighted_count": float(source["generation"]["surface_density_arcmin2"]),
-        "definition": (
-            "nominal continuous-space circularized Euclid Sérsic Rₑ generated "
-            "by the joint fit marginalized over VIS 2FWHM brightness; not "
-            "remeasured after TNG pixel rendering"
-        ),
-        "label": "Generator · circularized Euclid Sérsic Rₑ",
-        "source": "fit",
-        "radius_type": "half_light",
-        "units": "arcsec",
-        "normalization": "surface_density",
-        "default_on": False,
-    }
-    radius_series["fit_re_q1_weighted_shape"] = {
-        "x": radius_x.tolist(),
-        "density": q1_weighted_radius_shape.tolist(),
-        "weighted_count": float(np.sum(
-            q1_weighted_radius_density * radius_width
-        )),
-        "definition": (
-            "candidate straight truncated-Gaussian circularized Sérsic Rₑ "
-            "law weighted by the clean Q1 VIS 2FWHM magnitude brackets, "
-            "then normalized to unit probability"
-        ),
-        "label": (
-            "Candidate · Q1-magnitude-weighted circularized Sérsic Rₑ"
-        ),
-        "source": "fit",
-        "radius_type": "half_light_shape",
-        "units": "arcsec",
-        "normalization": "probability_density",
-        "default_on": True,
-    }
-    radius_series["fit_re_full_generation_shape"] = {
-        "x": radius_x.tolist(),
-        "density": full_radius_shape.tolist(),
-        "weighted_count": float(source["generation"]["surface_density_arcmin2"]),
-        "definition": (
-            "candidate straight truncated-Gaussian circularized Sérsic Rₑ "
-            "law marginalized over the complete VIS 14-29 generation law, "
-            "including the flat faint extension, then normalized to unit "
-            "probability"
-        ),
-        "label": (
-            "Candidate · full-generation circularized Sérsic Rₑ "
-            "(faint extension)"
-        ),
-        "source": "fit",
-        "radius_type": "half_light_shape",
-        "units": "arcsec",
-        "normalization": "probability_density",
-        "default_on": True,
-    }
-    state = joint_galaxy_state()
-    return {
-        "available": True,
-        "version": source.get("version"),
-        "fingerprint": source.get("fingerprint"),
-        "validated": bool(source.get("validated")),
-        "is_active": bool(state.get("is_active")),
-        "active_fingerprint": ((state.get("active") or {}).get("fingerprint")),
-        "detail": (
-            "Euclid continuous three-segment bright bridge/main/flat "
-            "brightness × one straight truncated-Gaussian "
-            "circularized-Sérsic-radius fit with no radius tail or break; "
-            f"counts flatten at VIS {break_magnitude:.2f}"
-        ),
-    }
+
+
+@dataclass(frozen=True)
+class _RadiusDensities:
+    """The fitted distribution of the radii, over all generated galaxies and over those of the survey."""
+
+    log_radius: np.ndarray
+    generated: np.ndarray
+    survey_weighted: np.ndarray
+    width: np.ndarray
+
+    @classmethod
+    def from_candidate(cls, candidate: dict[str, Any]) -> _RadiusDensities:
+        plot, law = candidate["plots"]["radius"], candidate["radius_law"]
+        x, generated, survey_weighted = (
+            np.asarray(plot[key], dtype=np.float64) for key in ("x", "density", "q1_weighted_density"))
+        low, high = float(law["log_radius_min"]), float(law["log_radius_max"])
+        if (
+            x.ndim != 1
+            or x.size < 2
+            or generated.shape != x.shape
+            or survey_weighted.shape != x.shape
+            or not np.all(np.diff(x) > 0.0)
+            or not low < x[0] < x[-1] < high
+        ):
+            raise ValueError("radius grid is malformed")
+        edges = np.concatenate(([low], 0.5 * (x[:-1] + x[1:]), [high]))
+        return cls(x, generated, survey_weighted, np.diff(edges))
+
+    def curves(self, surface_density: float) -> dict[str, dict[str, Any]]:
+        shared = {"x": self.log_radius.tolist(), "source": "fit", "units": "arcsec"}
+        shape = {**shared, "radius_type": "half_light_shape",
+                 "normalization": "probability_density", "default_on": True}
+        return {
+            "fit_re": {
+                **shared,
+                "density": self.generated.tolist(),
+                "weighted_count": surface_density,
+                "definition": (
+                    "nominal continuous-space circularized Euclid Sérsic Rₑ generated "
+                    "by the joint fit marginalized over VIS 2FWHM brightness; not "
+                    "remeasured after TNG pixel rendering"
+                ),
+                "label": "Generator · circularized Euclid Sérsic Rₑ",
+                "radius_type": "half_light",
+                "normalization": "surface_density",
+                "default_on": False,
+            },
+            "fit_re_q1_weighted_shape": {
+                **shape,
+                "density": normalized_density(self.survey_weighted, self.width).tolist(),
+                "weighted_count": float(np.sum(self.survey_weighted * self.width)),
+                "definition": (
+                    "candidate straight truncated-Gaussian circularized Sérsic Rₑ "
+                    "law weighted by the clean Q1 VIS 2FWHM magnitude brackets, "
+                    "then normalized to unit probability"
+                ),
+                "label": "Candidate · Q1-magnitude-weighted circularized Sérsic Rₑ",
+            },
+            "fit_re_full_generation_shape": {
+                **shape,
+                "density": normalized_density(self.generated, self.width).tolist(),
+                "weighted_count": surface_density,
+                "definition": (
+                    "candidate straight truncated-Gaussian circularized Sérsic Rₑ "
+                    "law marginalized over the complete VIS 14-29 generation law, "
+                    "including the flat faint extension, then normalized to unit "
+                    "probability"
+                ),
+                "label": (
+                    "Candidate · full-generation circularized Sérsic Rₑ "
+                    "(faint extension)"
+                ),
+            },
+        }
