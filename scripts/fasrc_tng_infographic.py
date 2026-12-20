@@ -169,7 +169,7 @@ def render_cell(gdir: str, gid: str, orient: int, band: str,
             g,
             b,
             Q=8,
-            stretch=max(ref, 1e-12),  # pyright: ignore[reportArgumentType]
+            stretch=max(ref, 1e-12),  # pyright: ignore[reportArgumentType] - a float; astropy has no annotations
         )
     image = _load_cell_band(gdir, gid, orient, band, downsample)
     return None if image is None else _grayscale_norm(image.plane(band))
