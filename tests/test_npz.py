@@ -6,18 +6,21 @@ import re
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 import euclid_polish
 from euclid_polish.io.npz import write_npz
 
 
-def test_only_the_given_arrays_are_written(monkeypatch):
+@pytest.mark.parametrize("compressed", [False, True])
+def test_only_the_given_arrays_are_written(monkeypatch, compressed):
     """Before numpy 2.2 ``np.savez`` stores ``allow_pickle=...`` as one more array."""
     passed = {}
-    real = np.savez
-    monkeypatch.setattr(np, "savez", lambda file, **names: (passed.update(names), real(file, **names)))
+    writer = "savez_compressed" if compressed else "savez"
+    real = getattr(np, writer)
+    monkeypatch.setattr(np, writer, lambda file, **names: (passed.update(names), real(file, **names)))
     buffer = io.BytesIO()
-    write_npz(buffer, {"weights": np.arange(3.0)})
+    write_npz(buffer, {"weights": np.arange(3.0)}, compressed=compressed)
     assert set(passed) == {"weights"}
     buffer.seek(0)
     with np.load(buffer) as data:

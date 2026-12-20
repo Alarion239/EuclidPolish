@@ -59,6 +59,7 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.io.atomic import temporary_sibling, write_json, write_text
+from euclid_polish.io.npz import write_npz
 from euclid_polish.population.cosmos2025.columns import read_cosmos_columns
 from euclid_polish.population.cosmos2025.population import (
     CosmosPopulation,
@@ -168,7 +169,7 @@ def _write_rows(path: Path, rows: list[dict[str, float | int]]) -> None:
 def _write_arrays(path: Path, arrays: dict[str, np.ndarray]) -> None:
     with temporary_sibling(path) as temporary:
         with temporary.open("wb") as handle:
-            np.savez_compressed(handle, **arrays)  # pyright: ignore[reportArgumentType]  # no array is named allow_pickle
+            write_npz(handle, arrays, compressed=True)
         os.replace(temporary, path)
 
 

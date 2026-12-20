@@ -40,6 +40,7 @@ from euclid_polish.image.core import Image as ImageRecord
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io.fasrc_cache import records_local_dir
+from euclid_polish.io.npz import write_npz
 from euclid_polish.io.tolerant import read_json
 from euclid_polish.model import Model
 from euclid_polish.observability.cancel import JobCancelled
@@ -377,8 +378,8 @@ def _save_field(run_id: str, spec: str, ref: str, sr_e: np.ndarray, lr_e: np.nda
     limit = float(np.finfo(np.float16).max)                 # display copies: clip, never inf
     planes = {"sr": sr_e, "lr": lr_e} | ({} if truth_e is None else {"truth": truth_e})
     with atomic_files.temporary_sibling(path, suffix=".tmp.npz") as tmp:
-        np.savez_compressed(tmp, allow_pickle=False,
-                            **{k: np.clip(v, -limit, limit).astype(np.float16) for k, v in planes.items()})
+        write_npz(tmp, {k: np.clip(v, -limit, limit).astype(np.float16) for k, v in planes.items()},
+                  compressed=True)
         os.replace(tmp, path)
     return (f"/api/knee-attribution/{run_id}/field/{slug(spec)}/{slug(ref)}.png")
 

@@ -29,6 +29,7 @@ from pathlib import Path
 
 import numpy as np
 
+from euclid_polish.io.npz import write_npz
 from euclid_polish.population.color_sfr_comparison import (
     FOREST,
     HeldOutComparison,
@@ -61,7 +62,7 @@ def main() -> None:
     if not args.summarise_only:
         records = HeldOutComparison(galaxies, components).run(
             folds=args.folds, test_per_fold=args.test_per_fold, report=partial(print, flush=True))
-        np.savez_compressed(records_path, **records)  # pyright: ignore[reportArgumentType]  # no column is named allow_pickle
+        write_npz(records_path, records, compressed=True)
     with np.load(records_path) as saved:
         summary = summarize_comparison(
             dict(saved), galaxies.rows, [FOREST, *map(mixture_name, components)], args.folds)
