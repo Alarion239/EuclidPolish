@@ -15,10 +15,12 @@ import time
 import pytest
 
 from euclid_polish.observability import JobLog, JobRecord
-from euclid_polish.web import fasrc_jobs, fasrc_pipeline, fasrc_queue, job_config
+from euclid_polish.web import fasrc_jobs, fasrc_queue, job_config
 from euclid_polish.web import remote as web_remote
 from euclid_polish.web.app import create_app
 from euclid_polish.web.fasrc_pipeline import REGISTRY, TaskParam, TaskParamError
+from euclid_polish.web.helpers import population_calibration
+from euclid_polish.web.steps import tng, training
 
 RESOURCES = {"n_cpus": "1", "n_gpus": "0", "memory": "4G", "time_limit": "0:30:00"}
 
@@ -86,9 +88,9 @@ def test_task_param_form_value_round_trips():
 @pytest.fixture
 def hermetic_build(monkeypatch):
     """``build_command`` without local caches (TNG picks, member registry)."""
-    monkeypatch.setattr(fasrc_pipeline, "_tng_select",
+    monkeypatch.setattr(tng, "_tng_select",
                         lambda mode, n, temperature: [str(i) for i in range(n)])
-    monkeypatch.setattr(fasrc_pipeline, "next_member_names",
+    monkeypatch.setattr(training, "next_member_names",
                         lambda _base, count: [f"member_{900 + i}" for i in range(count)])
 
 
@@ -261,7 +263,7 @@ def test_last_task_params_keeps_a_deterministic_sampling_seed():
 
 def test_blank_seed_ensemble_run_yields_a_blank_seed_prefill(
         client, captured, hermetic_build, monkeypatch):
-    monkeypatch.setattr(fasrc_pipeline.population_calibration, "active_star",
+    monkeypatch.setattr(population_calibration, "active_star",
                         lambda: None)
     response = client.post("/api/fasrc/steps/ensemble_train/submit", data={
         "confirm": "yes", **RESOURCES, "partition": "gpu", "n_gpus": "1",
@@ -398,7 +400,7 @@ def test_an_unbuildable_submit_is_refused_even_when_it_would_queue(
         client, captured, busy_lane, hermetic_build, monkeypatch, form, error):
     """Queued specs are built only at promotion, where a failure halts the
     whole queue — so the submit dry-runs the build first and 400s."""
-    monkeypatch.setattr(fasrc_pipeline.population_calibration, "active_star",
+    monkeypatch.setattr(population_calibration, "active_star",
                         lambda: None)
     response = client.post("/api/fasrc/steps/ensemble_train/submit", data={
         "confirm": "yes", **RESOURCES, "partition": "gpu", "n_gpus": "1", **form})
@@ -409,7 +411,7 @@ def test_an_unbuildable_submit_is_refused_even_when_it_would_queue(
 
 def test_an_unbuildable_submit_is_refused_on_a_free_lane_too(
         client, captured, hermetic_build, monkeypatch):
-    monkeypatch.setattr(fasrc_pipeline.population_calibration, "active_star",
+    monkeypatch.setattr(population_calibration, "active_star",
                         lambda: None)
     response = client.post("/api/fasrc/steps/ensemble_train/submit", data={
         "confirm": "yes", **RESOURCES, "partition": "gpu", "n_gpus": "1",
@@ -426,7 +428,7 @@ def test_a_training_test_run_books_gpu_test_slices_for_its_cpus(
         client, captured, hermetic_build, monkeypatch):
     """gpu_test allows fewer than 8 CPUs per GPU: 24 CPUs take 4 MIG slices,
     and the job keeps only the first visible (the trainer uses one GPU)."""
-    monkeypatch.setattr(fasrc_pipeline.population_calibration, "active_star",
+    monkeypatch.setattr(population_calibration, "active_star",
                         lambda: None)
     response = client.post("/api/fasrc/steps/ensemble_train/submit", data={
         "confirm": "yes", **TRAIN_RESOURCES, "partition": "gpu_test",
@@ -443,7 +445,7 @@ def test_a_training_test_run_books_gpu_test_slices_for_its_cpus(
 
 def test_a_gpu_test_run_over_twelve_hours_is_refused(
         client, captured, hermetic_build, monkeypatch):
-    monkeypatch.setattr(fasrc_pipeline.population_calibration, "active_star",
+    monkeypatch.setattr(population_calibration, "active_star",
                         lambda: None)
     response = client.post("/api/fasrc/steps/ensemble_train/submit", data={
         "confirm": "yes", **TRAIN_RESOURCES, "time_limit": "13:00:00",
@@ -455,7 +457,7 @@ def test_a_gpu_test_run_over_twelve_hours_is_refused(
 
 def test_training_takes_no_partition_but_its_own_or_its_test_one(
         client, captured, hermetic_build, monkeypatch):
-    monkeypatch.setattr(fasrc_pipeline.population_calibration, "active_star",
+    monkeypatch.setattr(population_calibration, "active_star",
                         lambda: None)
     response = client.post("/api/fasrc/steps/ensemble_train/submit", data={
         "confirm": "yes", **TRAIN_RESOURCES, "partition": "bigmem",

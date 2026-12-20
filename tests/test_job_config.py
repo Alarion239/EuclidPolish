@@ -183,7 +183,7 @@ def test_config_page_renders_lr_plateau_section(client, cfg_path):
 
 def test_ensemble_train_build_command_injects_lr_plateau_flags(monkeypatch):
     monkeypatch.setattr(
-        "euclid_polish.web.fasrc_pipeline.next_member_names",
+        "euclid_polish.web.steps.training.next_member_names",
         lambda base, k: [f"member_{i:02d}" for i in range(k)])
     params = {
         "n_members": "5", "steps": "100000",

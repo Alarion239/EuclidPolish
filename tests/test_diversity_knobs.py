@@ -493,7 +493,7 @@ def test_build_loss_still_dispatches_deprecated_berhu():
 def test_ensemble_train_step_forwards_diversity_flags(monkeypatch):
     from euclid_polish.web.fasrc_pipeline import EnsembleTrainStep
     monkeypatch.setattr(
-        "euclid_polish.web.fasrc_pipeline.next_member_names",
+        "euclid_polish.web.steps.training.next_member_names",
         lambda base, k: [f"member_{i:02d}" for i in range(k)])
     cmd = EnsembleTrainStep().build_command({
         "mode": "add", "count": "2", "steps": "1000",
@@ -510,7 +510,7 @@ def test_ensemble_train_step_forwards_diversity_flags(monkeypatch):
 def test_ensemble_train_step_forwards_icnr(monkeypatch):
     from euclid_polish.web.fasrc_pipeline import EnsembleTrainStep
     monkeypatch.setattr(
-        "euclid_polish.web.fasrc_pipeline.next_member_names",
+        "euclid_polish.web.steps.training.next_member_names",
         lambda base, k: [f"member_{i:02d}" for i in range(k)])
     cmd = EnsembleTrainStep().build_command({
         "mode": "add", "count": "1", "steps": "1000", "icnr": "1"})
@@ -523,7 +523,7 @@ def test_ensemble_train_step_forwards_icnr(monkeypatch):
 def test_ensemble_train_step_rejects_bad_member_spec(monkeypatch):
     from euclid_polish.web.fasrc_pipeline import EnsembleTrainStep
     monkeypatch.setattr(
-        "euclid_polish.web.fasrc_pipeline.next_member_names",
+        "euclid_polish.web.steps.training.next_member_names",
         lambda base, k: ["member_00"])
     with pytest.raises(ValueError, match="not valid JSON"):
         EnsembleTrainStep().build_command({

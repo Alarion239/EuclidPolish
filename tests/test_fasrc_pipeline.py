@@ -23,6 +23,7 @@ from euclid_polish.web.fasrc_pipeline import (
     StepRegistry,
     StepResources,
 )
+from euclid_polish.web.steps import training
 from scripts.fasrc_poster_cutout import _counts_for_mode, _record_ok
 
 
@@ -148,7 +149,7 @@ class TestRegistry:
 
     def test_ensemble_train_step_build_command(self, monkeypatch):
         monkeypatch.setattr(
-            "euclid_polish.web.fasrc_pipeline.next_member_names",
+            "euclid_polish.web.steps.training.next_member_names",
             lambda base, k: [f"member_{9 + i:02d}" for i in range(k)])
         step = REGISTRY.get("ensemble_train")
         assert step.needs_gpu and step.defaults.n_gpus == 1
@@ -167,7 +168,7 @@ class TestRegistry:
         """No star-regime param → STARFULL: no --starless flag is emitted, so
         the trainer's own starfull default applies."""
         monkeypatch.setattr(
-            "euclid_polish.web.fasrc_pipeline.next_member_names",
+            "euclid_polish.web.steps.training.next_member_names",
             lambda base, k: ["member_09"])
         argv = REGISTRY.get("ensemble_train").build_command({
             "mode": "add", "count": 1, "steps": 1000,
@@ -177,7 +178,7 @@ class TestRegistry:
     def test_ensemble_train_opts_into_starless(self, monkeypatch):
         """starless=1 is the opt-in and must be passed through explicitly."""
         monkeypatch.setattr(
-            "euclid_polish.web.fasrc_pipeline.next_member_names",
+            "euclid_polish.web.steps.training.next_member_names",
             lambda base, k: ["member_09"])
         argv = REGISTRY.get("ensemble_train").build_command({
             "mode": "add", "count": 1, "steps": 1000, "starless": "1",
@@ -186,7 +187,7 @@ class TestRegistry:
 
     def test_ensemble_train_passes_training_geometry(self, monkeypatch):
         monkeypatch.setattr(
-            "euclid_polish.web.fasrc_pipeline.next_member_names",
+            "euclid_polish.web.steps.training.next_member_names",
             lambda base, k: ["member_09"])
         argv = REGISTRY.get("ensemble_train").build_command({
             "mode": "add", "count": 1, "steps": 60000,
@@ -201,7 +202,7 @@ class TestRegistry:
         """A fork fine-tune restarts the schedule; a form lr_peak (the
         /config pass-through) lowers its peak, once."""
         monkeypatch.setattr(
-            "euclid_polish.web.fasrc_pipeline.next_member_names",
+            "euclid_polish.web.steps.training.next_member_names",
             lambda base, k: ["member_09"])
         step = REGISTRY.get("ensemble_train")
         argv = step.build_command({"mode": "add", "count": 1, "steps": 1000, "lr_peak": "1e-4"})
@@ -243,7 +244,7 @@ class TestRegistry:
 
     def test_ensemble_train_step_entropy_seed_omits_flag(self, monkeypatch):
         monkeypatch.setattr(
-            "euclid_polish.web.fasrc_pipeline.next_member_names",
+            "euclid_polish.web.steps.training.next_member_names",
             lambda base, k: [f"member_{i:02d}" for i in range(k)])
         # Blank / -1 base seed → no --base-seed (entropy on the cluster).
         step = REGISTRY.get("ensemble_train")
@@ -254,7 +255,7 @@ class TestRegistry:
 
     def test_ensemble_train_add_mode_passes_depth(self, monkeypatch):
         monkeypatch.setattr(
-            "euclid_polish.web.fasrc_pipeline.next_member_names",
+            "euclid_polish.web.steps.training.next_member_names",
             lambda base, k: ["member_11"])
         argv = REGISTRY.get("ensemble_train").build_command(
             {"mode": "add", "count": 1, "steps": 1000, "num_res_blocks": 64})
@@ -307,7 +308,7 @@ class TestRegistry:
 
     def test_ensemble_train_fork_mode(self, monkeypatch):
         monkeypatch.setattr(
-            "euclid_polish.web.fasrc_pipeline.next_member_names",
+            "euclid_polish.web.steps.training.next_member_names",
             lambda base, k: ["member_11"])
         argv = REGISTRY.get("ensemble_train").build_command(
             {"mode": "fork", "fork_from": "member_02", "fork_track": "loss",
@@ -1384,7 +1385,7 @@ def test_new_members_skip_names_an_unpulled_submission_already_claimed(monkeypat
     second 'add' before the pull must not reuse them (SLURM 48927816 claimed
     member_199-202 while the registry still ended at 198)."""
     from euclid_polish.web import fasrc_jobs
-    monkeypatch.setattr(fasrc_pipeline, "next_member_names",
+    monkeypatch.setattr(training, "next_member_names",
                         lambda base, k: [f"member_{199 + i}" for i in range(k)])
     fasrc_jobs.DB.insert("48927816", label="Train ensemble", params={
         "mode": "add", "member_names": "member_199,member_200,member_201,member_202",
@@ -1395,8 +1396,8 @@ def test_new_members_skip_names_an_unpulled_submission_already_claimed(monkeypat
 
 
 def test_claimed_names_never_move_a_block_backwards():
-    assert fasrc_pipeline.after_claimed(["member_199", "member_200"], {"member_150"}) == \
+    assert training.after_claimed(["member_199", "member_200"], {"member_150"}) == \
         ["member_199", "member_200"]
-    assert fasrc_pipeline.after_claimed(["member_199"], {"member_199", "junk", "member_202"}) == \
+    assert training.after_claimed(["member_199"], {"member_199", "junk", "member_202"}) == \
         ["member_203"]
-    assert fasrc_pipeline.after_claimed(["member_07", "member_08"], set()) == ["member_07", "member_08"]
+    assert training.after_claimed(["member_07", "member_08"], set()) == ["member_07", "member_08"]
