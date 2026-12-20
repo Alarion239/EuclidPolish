@@ -87,6 +87,51 @@ SOURCE_COLS = ["field_index", "type", "render", "x_pix", "y_pix",
                "mag_vis", "mag_y_e", "mag_j_e", "mag_h_e"]
 
 
+# The columns by what they hold. A row of a galaxy, a lens or a star fills those of its kind; the others
+# stay empty.
+_PLACE_AND_LIGHT = ("x_pix", "y_pix", "flux_vis_e", "flux_y_e", "flux_j_e", "flux_h_e", "z", "theta_E_arcsec")
+_GALAXY_NUMBERS = (
+    "orientation", "re_arcsec", "logmass", "mass_scale",
+    "native_tng_logmass", "native_tng_sfr", "native_tng_logssfr", "native_tng_zero_sfr",
+    "morphology_proxy_logmass", "target_logmass", "target_logssfr",
+    "target_mass_quantile", "target_ssfr_quantile", "tng_mass_quantile", "tng_ssfr_quantile",
+    "morphology_mass_quantile_delta", "morphology_ssfr_quantile_delta",
+    "morphology_selection_probability", "morphology_effective_donors",
+    "morphology_kernel_bandwidth_quantile", "morphology_mass_kernel_bandwidth_quantile",
+    "morphology_ssfr_kernel_bandwidth_quantile", "morphology_worker_use_count",
+    "morphology_target_sfr_rank", "morphology_tng_sfr_rank", "morphology_sfr_rank_delta",
+    "morphology_sfr_kernel_bandwidth_quantile",
+    "target_ratio_y", "target_ratio_j", "target_ratio_h",
+    "vis_minus_y_mag", "y_j_color_mag", "j_h_color_mag", "sfr_log10", "sfr_rank",
+    "color_neighborhood_rows",
+    "tng_density_arcmin2", "tng_mf_alpha", "galaxy_density_arcmin2", "galaxy_prior_density_arcmin2",
+    "galaxy_vis_magnitude_max", "galaxy_magnitude_break", "galaxy_faint_density_cap_arcmin2_mag",
+    "mag_hst_f814w", "target_vis_mag", "target_re_arcsec", "achieved_re_arcsec", "native_halflight_px",
+    "rot_angle", "radius_scale_factor",
+    "target_vis_2fwhm_mag", "target_vis_2fwhm_flux_e", "achieved_vis_2fwhm_mag",
+    "achieved_vis_2fwhm_flux_e", "mer_photometric_fwhm_arcsec",
+    "aperture_radius_arcsec", "aperture_diameter_arcsec", "aperture_psf_fwhm_arcsec", "brightness_scale",
+)
+_GALAXY_FLAGS = ("off_field", "sfr_borrowed", "arbitrary_rotation", "render_support_clipped")
+_GALAXY_TEXTS = (
+    "morphology_activity_class", "sfr_class", "color_pooling", "color_calibration_fingerprint",
+    "physical_model_fingerprint", "population_prior", "radius_rendering", "radius_renderer_fingerprint",
+    "radius_manifest_fingerprint", "magnitude_fit_fingerprint", "aperture_psf_source",
+    "brightness_transfer",
+)
+_LENS_NUMBERS = (
+    "lens_orientation", "source_orientation",
+    "lens_vis_minus_y_mag", "lens_y_j_color_mag", "lens_j_h_color_mag",
+    "source_vis_minus_y_mag", "source_y_j_color_mag", "source_j_h_color_mag",
+)
+_LENS_TEXTS = (
+    "source_subhalo_id", "lens_color_policy", "lens_sfr_class", "source_sfr_class",
+    "lens_color_pooling", "source_color_pooling",
+)
+_STAR_NUMBERS = ("mag_vis", "mag_y_e", "mag_j_e", "mag_h_e")
+_RECORDS = ("tng_render_trace", "lens_tng_trace", "source_tng_trace")
+
+
 def source_is_off_field(source: dict[str, Any]) -> bool:
     """Read the backward-compatible off-field marker from parsed or CSV rows."""
     value = source.get("off_field", False)
@@ -143,227 +188,53 @@ def _z(src: dict[str, Any]):
     return "" if math.isnan(z) else z
 
 
+def _numbers(source: dict[str, Any], columns: tuple[str, ...]) -> dict[str, Any]:
+    return {column: _num(source.get(column)) for column in columns}
+
+
+def _texts(source: dict[str, Any], columns: tuple[str, ...]) -> dict[str, Any]:
+    return {column: source.get(column, "") for column in columns}
+
+
 def _galaxy_row(field_index: int, g: dict[str, Any]) -> dict[str, Any]:
     return {
         "field_index": field_index, "type": "galaxy",
         "render": g.get("render", ""),
         "x_pix": float(g["x_pix"]), "y_pix": float(g["y_pix"]),
-        "off_field": int(bool(g.get("off_field", False))),
         "flux_vis_e": _flux_vis(g),
         "flux_y_e": _flux_band(g, 1),
         "flux_j_e": _flux_band(g, 2),
         "flux_h_e": _flux_band(g, 3),
         "z": _z(g),
         "subhalo_id": g.get("subhalo_id", ""),
-        "orientation": _num(g.get("orientation")),
-        "theta_E_arcsec": "",
-        # Sampled Euclid Sersic R_e (arcsec) and log10 stellar mass where known.
-        "re_arcsec":  _num(g.get("re_arcsec")),
-        "logmass":    _num(g.get("logmass")),
-        "mass_scale": _num(g.get("mass_scale")),
-        "native_tng_logmass": _num(g.get("native_tng_logmass")),
-        "native_tng_sfr": _num(g.get("native_tng_sfr")),
-        "native_tng_logssfr": _num(g.get("native_tng_logssfr")),
-        "native_tng_zero_sfr": _num(g.get("native_tng_zero_sfr")),
-        "morphology_proxy_logmass": _num(
-            g.get("morphology_proxy_logmass")
-        ),
-        "target_logmass": _num(g.get("target_logmass")),
-        "target_logssfr": _num(g.get("target_logssfr")),
-        "target_mass_quantile": _num(g.get("target_mass_quantile")),
-        "target_ssfr_quantile": _num(g.get("target_ssfr_quantile")),
-        "tng_mass_quantile": _num(g.get("tng_mass_quantile")),
-        "tng_ssfr_quantile": _num(g.get("tng_ssfr_quantile")),
-        "morphology_mass_quantile_delta": _num(
-            g.get("morphology_mass_quantile_delta")
-        ),
-        "morphology_ssfr_quantile_delta": _num(
-            g.get("morphology_ssfr_quantile_delta")
-        ),
-        "morphology_selection_probability": _num(
-            g.get("morphology_selection_probability")
-        ),
-        "morphology_effective_donors": _num(
-            g.get("morphology_effective_donors")
-        ),
-        "morphology_kernel_bandwidth_quantile": _num(
-            g.get("morphology_kernel_bandwidth_quantile")
-        ),
-        "morphology_mass_kernel_bandwidth_quantile": _num(
-            g.get("morphology_mass_kernel_bandwidth_quantile")
-        ),
-        "morphology_ssfr_kernel_bandwidth_quantile": _num(
-            g.get("morphology_ssfr_kernel_bandwidth_quantile")
-        ),
-        "morphology_worker_use_count": _num(
-            g.get("morphology_worker_use_count")
-        ),
-        "morphology_activity_class": g.get(
-            "morphology_activity_class", ""
-        ),
-        "morphology_target_sfr_rank": _num(
-            g.get("morphology_target_sfr_rank")
-        ),
-        "morphology_tng_sfr_rank": _num(g.get("morphology_tng_sfr_rank")),
-        "morphology_sfr_rank_delta": _num(
-            g.get("morphology_sfr_rank_delta")
-        ),
-        "morphology_sfr_kernel_bandwidth_quantile": _num(
-            g.get("morphology_sfr_kernel_bandwidth_quantile")
-        ),
-        "target_ratio_y": _num(g.get("target_ratio_y")),
-        "target_ratio_j": _num(g.get("target_ratio_j")),
-        "target_ratio_h": _num(g.get("target_ratio_h")),
-        "vis_minus_y_mag": _num(g.get("vis_minus_y_mag")),
-        "y_j_color_mag": _num(g.get("y_j_color_mag")),
-        "j_h_color_mag": _num(g.get("j_h_color_mag")),
-        "sfr_log10": _num(g.get("sfr_log10")),
-        "sfr_rank": _num(g.get("sfr_rank")),
-        "sfr_class": g.get("sfr_class", ""),
-        "sfr_borrowed": int(bool(g.get("sfr_borrowed", False))),
-        "color_pooling": g.get("color_pooling", ""),
-        "color_neighborhood_rows": _num(g.get("color_neighborhood_rows")),
-        "color_calibration_fingerprint": g.get(
-            "color_calibration_fingerprint", ""
-        ),
-        "physical_model_fingerprint": g.get(
-            "physical_model_fingerprint", ""
-        ),
-        "tng_density_arcmin2": _num(g.get("tng_density_arcmin2")),
-        "tng_mf_alpha": _num(g.get("tng_mf_alpha")),
-        "galaxy_density_arcmin2": _num(g.get("galaxy_density_arcmin2")),
-        "galaxy_prior_density_arcmin2": _num(
-            g.get("galaxy_prior_density_arcmin2")
-        ),
-        "galaxy_vis_magnitude_max": _num(
-            g.get("galaxy_vis_magnitude_max")
-        ),
-        "galaxy_magnitude_break": _num(g.get("galaxy_magnitude_break")),
-        "galaxy_faint_density_cap_arcmin2_mag": _num(
-            g.get("galaxy_faint_density_cap_arcmin2_mag")
-        ),
-        "population_prior": g.get("population_prior", ""),
-        "mag_hst_f814w": _num(g.get("mag_hst_f814w")),
-        "target_vis_mag": _num(g.get("target_vis_mag")),
-        "target_re_arcsec": _num(g.get("target_re_arcsec")),
-        "achieved_re_arcsec": _num(g.get("achieved_re_arcsec")),
-        "native_halflight_px": _num(g.get("native_halflight_px")),
-        "rot_angle": _num(g.get("rot_angle")),
-        "arbitrary_rotation": int(bool(g.get("arbitrary_rotation", False))),
-        "radius_scale_factor": _num(g.get("radius_scale_factor")),
-        "radius_rendering": g.get("radius_rendering", ""),
-        "radius_renderer_fingerprint": g.get(
-            "radius_renderer_fingerprint", ""
-        ),
-        "radius_manifest_fingerprint": g.get(
-            "radius_manifest_fingerprint", ""
-        ),
-        "render_support_clipped": int(bool(
-            g.get("render_support_clipped", False)
-        )),
         "tng_render_trace": _json_record(g.get("tng_render_trace")),
-        "magnitude_fit_fingerprint": g.get(
-            "magnitude_fit_fingerprint", ""
-        ),
-        "target_vis_2fwhm_mag": _num(g.get("target_vis_2fwhm_mag")),
-        "target_vis_2fwhm_flux_e": _num(g.get("target_vis_2fwhm_flux_e")),
-        "achieved_vis_2fwhm_mag": _num(g.get("achieved_vis_2fwhm_mag")),
-        "achieved_vis_2fwhm_flux_e": _num(g.get("achieved_vis_2fwhm_flux_e")),
-        "mer_photometric_fwhm_arcsec": _num(
-            g.get("mer_photometric_fwhm_arcsec")
-        ),
-        "aperture_radius_arcsec": _num(g.get("aperture_radius_arcsec")),
-        "aperture_diameter_arcsec": _num(g.get("aperture_diameter_arcsec")),
-        "aperture_psf_fwhm_arcsec": _num(g.get("aperture_psf_fwhm_arcsec")),
-        "aperture_psf_source": g.get("aperture_psf_source", ""),
-        "brightness_scale": _num(g.get("brightness_scale")),
-        "brightness_transfer": g.get("brightness_transfer", ""),
+        **_numbers(g, _GALAXY_NUMBERS),
+        **{column: int(bool(g.get(column, False))) for column in _GALAXY_FLAGS},
+        **_texts(g, _GALAXY_TEXTS),
     }
 
 
 def _lens_row(field_index: int, lens: dict[str, Any]) -> dict[str, Any]:
     theta = lens.get("theta_E_arcsec")
     return {
-        "field_index": field_index, "type": "lens", "render": "",
+        "field_index": field_index, "type": "lens",
         "x_pix": float(lens["x_pix"]), "y_pix": float(lens["y_pix"]),
         "flux_vis_e": _flux_vis(lens), "z": _z(lens),
         "subhalo_id": lens.get("lens_subhalo_id", ""),
-        "orientation": "",
         "theta_E_arcsec": float(theta) if theta is not None else "",
-        "lens_orientation": _num(lens.get("lens_orientation")),
-        "source_subhalo_id": lens.get("source_subhalo_id", ""),
-        "source_orientation": _num(lens.get("source_orientation")),
-        "radius_manifest_fingerprint": lens.get(
-            "radius_manifest_fingerprint", ""
-        ),
+        "radius_manifest_fingerprint": lens.get("radius_manifest_fingerprint", ""),
         "lens_tng_trace": _json_record(lens.get("lens_tng_trace")),
         "source_tng_trace": _json_record(lens.get("source_tng_trace")),
-        "lens_color_policy": lens.get("lens_color_policy", ""),
-        "lens_sfr_class": lens.get("lens_sfr_class", ""),
-        "source_sfr_class": lens.get("source_sfr_class", ""),
-        "lens_vis_minus_y_mag": _num(lens.get("lens_vis_minus_y_mag")),
-        "lens_y_j_color_mag": _num(lens.get("lens_y_j_color_mag")),
-        "lens_j_h_color_mag": _num(lens.get("lens_j_h_color_mag")),
-        "lens_color_pooling": lens.get("lens_color_pooling", ""),
-        "source_vis_minus_y_mag": _num(lens.get("source_vis_minus_y_mag")),
-        "source_y_j_color_mag": _num(lens.get("source_y_j_color_mag")),
-        "source_j_h_color_mag": _num(lens.get("source_j_h_color_mag")),
-        "source_color_pooling": lens.get("source_color_pooling", ""),
-        # Galaxy-truth columns are not meaningful for the lens row.
-        "re_arcsec": "", "logmass": "", "mass_scale": "",
-        "native_tng_logmass": "", "native_tng_sfr": "",
-        "native_tng_logssfr": "", "native_tng_zero_sfr": "",
-        "morphology_proxy_logmass": "",
-        "target_logmass": "", "target_logssfr": "",
-        "target_mass_quantile": "", "target_ssfr_quantile": "",
-        "tng_mass_quantile": "", "tng_ssfr_quantile": "",
-        "morphology_mass_quantile_delta": "",
-        "morphology_ssfr_quantile_delta": "",
-        "morphology_selection_probability": "",
-        "morphology_effective_donors": "",
-        "morphology_kernel_bandwidth_quantile": "",
-        "morphology_mass_kernel_bandwidth_quantile": "",
-        "morphology_ssfr_kernel_bandwidth_quantile": "",
-        "morphology_worker_use_count": "",
-        "morphology_activity_class": "",
-        "physical_model_fingerprint": "",
-        "tng_density_arcmin2": "", "tng_mf_alpha": "",
-        "galaxy_density_arcmin2": "", "population_prior": "",
-        "mag_hst_f814w": "", "target_vis_mag": "", "brightness_scale": "",
-        "brightness_transfer": "",
+        **_numbers(lens, _LENS_NUMBERS),
+        **_texts(lens, _LENS_TEXTS),
     }
 
 
 def _star_row(field_index: int, star: dict[str, Any]) -> dict[str, Any]:
     return {
-        "field_index": field_index, "type": "star", "render": "",
+        "field_index": field_index, "type": "star",
         "x_pix": float(star["x_pix"]), "y_pix": float(star["y_pix"]),
-        "flux_vis_e": "", "z": "", "subhalo_id": "", "theta_E_arcsec": "",
-        "re_arcsec": "", "logmass": "", "mass_scale": "",
-        "native_tng_logmass": "", "native_tng_sfr": "",
-        "native_tng_logssfr": "", "native_tng_zero_sfr": "",
-        "morphology_proxy_logmass": "",
-        "target_logmass": "", "target_logssfr": "",
-        "target_mass_quantile": "", "target_ssfr_quantile": "",
-        "tng_mass_quantile": "", "tng_ssfr_quantile": "",
-        "morphology_mass_quantile_delta": "",
-        "morphology_ssfr_quantile_delta": "",
-        "morphology_selection_probability": "",
-        "morphology_effective_donors": "",
-        "morphology_kernel_bandwidth_quantile": "",
-        "morphology_mass_kernel_bandwidth_quantile": "",
-        "morphology_ssfr_kernel_bandwidth_quantile": "",
-        "morphology_worker_use_count": "",
-        "morphology_activity_class": "",
-        "physical_model_fingerprint": "",
-        "tng_density_arcmin2": "", "tng_mf_alpha": "",
-        "galaxy_density_arcmin2": "", "population_prior": "",
-        "mag_hst_f814w": "", "target_vis_mag": "", "brightness_scale": "",
-        "brightness_transfer": "",
-        "mag_vis": _num(star.get("mag_vis")),
-        "mag_y_e": _num(star.get("mag_y_e")),
-        "mag_j_e": _num(star.get("mag_j_e")),
-        "mag_h_e": _num(star.get("mag_h_e")),
+        **_numbers(star, _STAR_NUMBERS),
     }
 
 
@@ -399,93 +270,20 @@ class SourceCatalogWriter:
 
 
 def _parse(row: dict[str, str]) -> dict[str, Any]:
+    """The source of one CSV row. An empty or missing column is None."""
     out: dict[str, Any] = {"type": row["type"], "render": row["render"],
-                           "subhalo_id": row["subhalo_id"] or None}
-    out["field_index"] = int(row["field_index"])
-    for k in ("x_pix", "y_pix", "flux_vis_e", "flux_y_e", "flux_j_e",
-              "flux_h_e", "z", "theta_E_arcsec",
-              "orientation", "lens_orientation", "source_orientation",
-              "off_field",
-              "re_arcsec", "logmass", "mass_scale", "mag_vis",
-              "native_tng_logmass", "native_tng_sfr",
-              "native_tng_logssfr", "native_tng_zero_sfr",
-              "morphology_proxy_logmass",
-              "target_logmass", "target_logssfr",
-              "target_mass_quantile", "target_ssfr_quantile",
-              "tng_mass_quantile", "tng_ssfr_quantile",
-              "morphology_mass_quantile_delta",
-              "morphology_ssfr_quantile_delta",
-              "morphology_selection_probability",
-              "morphology_effective_donors",
-              "morphology_kernel_bandwidth_quantile",
-              "morphology_mass_kernel_bandwidth_quantile",
-              "morphology_ssfr_kernel_bandwidth_quantile",
-              "morphology_worker_use_count",
-              "morphology_target_sfr_rank", "morphology_tng_sfr_rank",
-              "morphology_sfr_rank_delta",
-              "morphology_sfr_kernel_bandwidth_quantile",
-              "target_ratio_y", "target_ratio_j", "target_ratio_h",
-              "vis_minus_y_mag", "y_j_color_mag", "j_h_color_mag",
-              "sfr_log10", "sfr_rank", "sfr_borrowed",
-              "color_neighborhood_rows",
-              "lens_vis_minus_y_mag", "lens_y_j_color_mag",
-              "lens_j_h_color_mag",
-              "source_vis_minus_y_mag", "source_y_j_color_mag",
-              "source_j_h_color_mag",
-              "tng_density_arcmin2", "tng_mf_alpha",
-              "galaxy_density_arcmin2", "galaxy_prior_density_arcmin2",
-              "galaxy_vis_magnitude_max", "galaxy_magnitude_break",
-              "galaxy_faint_density_cap_arcmin2_mag",
-              "mag_hst_f814w", "target_vis_mag",
-              "target_re_arcsec", "achieved_re_arcsec",
-              "native_halflight_px",
-              "rot_angle", "arbitrary_rotation",
-              "radius_scale_factor",
-              "render_support_clipped",
-              "target_vis_2fwhm_mag", "target_vis_2fwhm_flux_e",
-              "achieved_vis_2fwhm_mag", "achieved_vis_2fwhm_flux_e",
-              "mer_photometric_fwhm_arcsec",
-              "aperture_radius_arcsec", "aperture_diameter_arcsec",
-              "aperture_psf_fwhm_arcsec",
-              "brightness_scale",
-              "mag_y_e", "mag_j_e", "mag_h_e"):
-        v = row.get(k, "")
-        out[k] = float(v) if v not in ("", None) else None
-    out["population_prior"] = row.get("population_prior") or None
-    out["brightness_transfer"] = row.get("brightness_transfer") or None
-    out["magnitude_fit_fingerprint"] = (
-        row.get("magnitude_fit_fingerprint") or None
-    )
-    out["radius_rendering"] = row.get("radius_rendering") or None
-    out["radius_renderer_fingerprint"] = (
-        row.get("radius_renderer_fingerprint") or None
-    )
-    out["radius_manifest_fingerprint"] = (
-        row.get("radius_manifest_fingerprint") or None
-    )
-    out["source_subhalo_id"] = row.get("source_subhalo_id") or None
-    for key in ("tng_render_trace", "lens_tng_trace", "source_tng_trace"):
-        out[key] = _parse_json_record(row.get(key))
-    for key in (
-        "arbitrary_rotation", "render_support_clipped", "off_field",
-    ):
-        if out[key] is not None:
-            out[key] = bool(out[key])
-    out["aperture_psf_source"] = row.get("aperture_psf_source") or None
-    out["morphology_activity_class"] = (
-        row.get("morphology_activity_class") or None
-    )
-    out["physical_model_fingerprint"] = (
-        row.get("physical_model_fingerprint") or None
-    )
-    for key in (
-        "sfr_class", "color_pooling", "color_calibration_fingerprint",
-        "lens_color_policy", "lens_sfr_class", "source_sfr_class",
-        "lens_color_pooling", "source_color_pooling",
-    ):
-        out[key] = row.get(key) or None
-    if out.get("sfr_borrowed") is not None:
-        out["sfr_borrowed"] = bool(out["sfr_borrowed"])
+                           "subhalo_id": row["subhalo_id"] or None,
+                           "field_index": int(row["field_index"])}
+    for column in _PLACE_AND_LIGHT + _GALAXY_NUMBERS + _GALAXY_FLAGS + _LENS_NUMBERS + _STAR_NUMBERS:
+        value = row.get(column, "")
+        out[column] = float(value) if value not in ("", None) else None
+    for column in _GALAXY_FLAGS:
+        if out[column] is not None:
+            out[column] = bool(out[column])
+    for column in _GALAXY_TEXTS + _LENS_TEXTS:
+        out[column] = row.get(column) or None
+    for column in _RECORDS:
+        out[column] = _parse_json_record(row.get(column))
     return out
 
 
