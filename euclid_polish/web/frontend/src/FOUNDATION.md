@@ -134,11 +134,11 @@ dependencies.
 ```ts
 import { MANIFEST, matchPage, isPagePath, redirectTarget, workspace, workspacePaths, pagePaths } from "./app/manifest";
 matchPage("/models/train")          // {workspace:"models", params:{}, tab:"train", base:"/models"}
-isPagePath("/ensemble/status.json")  // false (data URL sharing an old page prefix)
+isPagePath("/ensemble/members.json")  // false (data URL sharing an old page prefix)
 redirectTarget("/config", "?x=1")     // "/system/config?x=1"
 redirectTarget("/ensemble/starless/curves", "?layout=time")   // "/runs/history?step=ensemble_train"
-redirectTarget("/app/ensemble")      // "/models/leaderboard" (the /app prefix and the old path, one hop)
-redirectTarget("/models/starfull/combiner", "?inspect=x")  // "/models/combiner?inspect=x" (the regime left the URL)
+redirectTarget("/app/ensemble")      // "/models/universal" (the /app prefix and the old path, one hop)
+redirectTarget("/models/starfull/train", "?mode=fork")  // "/models/train?mode=fork" (the regime left the URL)
 redirectTarget("/app//evil.example")  // "/evil.example" (never protocol-relative)
 ```
 
@@ -171,7 +171,7 @@ the client-side `<Navigate replace>`, and do not rebuild the target by hand.
 ### 4.1 `api/client.ts`
 
 ```ts
-const data = await apiGet<Status>("/ensemble/status.json", { signal });
+const data = await apiGet<MembersPayload>("/ensemble/members.json", { signal });
 await apiPost("/api/config/save", { knee: 100, skip: null });            // form-encoded; null/undefined dropped
 await apiPost("/api/experiments", { tiles, models }, { json: true });   // JSON body
 try { … } catch (e) {
@@ -240,15 +240,15 @@ const { data, loading, error, reload, fetching, staleError, updatedAt } =
 ### 4.3 `api/jobs.ts`: local and SLURM jobs (C2)
 
 ```ts
-const ev = useJob("ensemble:evaluate");           // key optional: re-attach after navigation
-ev.run("/api/ensemble/evaluate", { force: 1 }, { onDone: (j) => j.status === "done" && invalidate("/ensemble/") });
+const score = useJob("universal:score");          // key optional: re-attach after navigation
+score.run("/ensemble/universal/score", { force: 1 }, { onDone: (j) => j.status === "done" && invalidate("/ensemble/") });
 <JobProgress job={ev.job} error={ev.error} />       // from "../ui" (Cancel button for cancellable jobs)
 ev.busy; ev.reset(); await ev.cancel();
 
 const feed = useJobsFeed();   // {jobs, running, slurm, slurmQueue, fasrcOffline, runningCount, started, refresh}
 await cancelJob(id);          // {ok} | {ok:false, error}; the job becomes "cancelled" at its next tick
 await cancelSlurmJob(jobid);  // POST /api/fasrc/cancel; {ok} | {ok:false, error} (a body refusal or the C4 503)
-const fit = useTrackedJob("combiner: fit starfull");   // attach by label (feed-based, no idle poller)
+const score = useTrackedJob("universal: score");   // attach by label (feed-based, no idle poller)
 ```
 
 - `run` POSTs a form. A `{job_id}` reply is polled at `/api/jobs/<id>` with a 0.5 → 2 s backoff
@@ -619,11 +619,11 @@ content.
 ```tsx
 <Tooltip content="Knee-integrated PSNR"><span tabIndex={0}>ΣPSNR</span></Tooltip>
 <Popover trigger={<Button size="sm">Filters</Button>} label="Filters">…</Popover>
-<Dialog open={open} onOpenChange={setOpen} title="Fit combiner" description="…" size="lg"
+<Dialog open={open} onOpenChange={setOpen} title="Compare models" description="…" size="lg"
   footer={<><Button variant="ghost" onClick={close}>Cancel</Button><Button variant="primary">Fit</Button></>}>
   …body…
 </Dialog>
-<Menu label="Member actions" trigger={<IconButton icon="more" label="Actions" />} items={[
+<Menu label="Model actions" trigger={<IconButton icon="more" label="Actions" />} items={[
   { label: "Continue", shortcut: "C", onSelect: cont },
   { type: "checkbox", label: "Show archived", checked, onCheckedChange: setChecked },
   { type: "separator" },
@@ -639,7 +639,7 @@ elements do. `Dialog` takes `trigger` for uncontrolled use.
 **`confirm()` replaces `window.confirm`**
 
 ```ts
-if (!(await confirm({ title: "Archive 3 members?", message: "They move to tracking.",
+if (!(await confirm({ title: "Archive 3 models?", message: "They move to tracking.",
                       tone: "danger", confirmLabel: "Archive" }))) return;
 await confirm("Push to origin?");                                      // string shorthand
 await confirm({ title: "Sync with --delete-after?", requireText: "sync" }); // type-to-confirm
@@ -670,11 +670,11 @@ toast.warning("Stale"); toast.info("FYI"); toast.promise(p, { loading: "…", su
 </Field>
 <NumberField label="Stars" value={n} onChange={setN} min={1} unit="rows" hint="per tile" />  // onChange gets the raw string
 <Select value={loss} onChange={setLoss} options={[{ value: "l1", label: "L1" }]} />  // native <select>
-<Select searchable value={member} onChange={setMember} options={members} />       // filterable list
+<Select searchable value={model} onChange={setModel} options={models} />        // filterable list
 <MultiSelect value={bands} onChange={setBands} options={BANDS} />                  // searchable checklist
 <Checkbox checked={on} onChange={setOn} indeterminate={some}>Include training</Checkbox>
 <Switch checked={linked} onChange={setLinked}>Link viewers</Switch>
-<Segmented value={mode} onChange={setMode} aria-label="Regime" options={[{ value: "starfull", label: "starfull" }, …]} />
+<Segmented value={axis} onChange={setAxis} aria-label="X axis" options={[{ value: "steps", label: "Steps" }, …]} />
 <Slider value={knee} onChange={setKnee} onCommit={save} min={0.1} max={1e4} scale="log" showValue />
 <RangeSlider value={[lo, hi]} onChange={setRange} min={14} max={26} step={0.1} />
 ```
@@ -697,7 +697,7 @@ toast.warning("Stale"); toast.info("FYI"); toast.promise(p, { loading: "…", su
 - `Select` shows an unknown current value as a disabled option (`placeholder` or the value),
   rather than silently showing the first option.
 - A searchable `Select` or a `MultiSelect` is a button named "label + current value"
-  (`aria-labelledby` over the label and the value text, e.g. "Member member_196"), so the
+  (`aria-labelledby` over the label and the value text, e.g. "Model Universal 279"), so the
   value is announced. The label is its `aria-label`, or the surrounding `Field`'s label. A
   plain `aria-label` or `<label>` alone would replace the button's text.
 - On a log `Slider`, `min` and `max` must be > 0 and differ. The track has 1000 steps, and
@@ -715,13 +715,13 @@ toast.warning("Stale"); toast.info("FYI"); toast.promise(p, { loading: "…", su
 **Display**
 
 ```tsx
-<Card><CardHead eyebrow="Ensemble" title="Members" sub="26 active" right={<Button>…</Button>} /><CardBody>…</CardBody></Card>   // title: h2
+<Card><CardHead eyebrow="Models" title="Universal" sub="3 models" right={<Button>…</Button>} /><CardBody>…</CardBody></Card>   // title: h2
 <Section title="Calibration" sub="z-pdf" collapsible defaultOpen={false}>…</Section>
 <Badge tone="good" dot>current</Badge>   <Chip on={shown} dot={color} onClick={toggle}>mean</Chip>
 <DefList items={[["loss", "l1"], cond && ["knee", "100"]]} />            // falsy rows are skipped
 <Callout tone="warn" title="Stale" action={<Button size="sm">Refresh</Button>}>…</Callout>
 <EmptyState icon="table" title="No experiments yet" action={<Button>Run one</Button>}>Pick tiles…</EmptyState>
-<Skeleton lines={3} />  <Spinner label="Loading members" />  <ProgressBar value={3} max={10} label="3/10" />
+<Skeleton lines={3} />  <Spinner label="Loading models" />  <ProgressBar value={3} max={10} label="3/10" />
 <Kbd keys="mod+k" />  <CopyButton value={() => `${ra} ${dec}`} label="Copy coordinates" />
 <LogView text={job.log} title="evaluate" exportName="evaluate" />       // search, follow, wrap, copy, download
 <JsonTree data={origin} expandDepth={1} />                              // collapsible, paged, copy value/path
@@ -758,8 +758,8 @@ fails on any tile element or `ui-stat` / `ui-kpi` / `rl-stats` / `ens-kpis` / `o
 A page presents its numbers like this:
 
 1. **Summary line.** Where a page has an answer, one body-size `SummaryLine` above the primary
-   figure states it as a comparison with units and a reference (synthetic vs prior or Q1, gate vs
-   best member, SR vs LR). Key numbers are wrapped in `Num` (bold, tabular); the delta is
+   figure states it as a comparison with units and a reference (synthetic vs prior or Q1, one model vs
+   production, SR vs LR). Key numbers are wrapped in `Num` (bold, tabular); the delta is
    `tone="warn"` when outside tolerance. At most one per page.
 2. **Facts list.** The necessary supporting numbers stay VISIBLE in a `FactsList`: label left,
    value + unit right, one row each, grouped under a plain `title` ("Sample", "Fit",
@@ -819,7 +819,7 @@ wraps onto more lines when narrow; never sticky)
   <ToolbarSeparator />                                   // thin vertical rule
   <ToolbarGroup label="Smooth" hideLabel><Select … /></ToolbarGroup>  // label for screen readers only
   <ToolbarSpacer />                                      // pushes the rest right
-  <ToolbarText>26 members</ToolbarText>                  // dim free text
+  <ToolbarText>3 models</ToolbarText>                   // dim free text
 </Toolbar>
 <Toolbar label="Filters" plain>…</Toolbar>                 // no box (a bar inside a card)
 ```
@@ -829,17 +829,17 @@ Page teams adopt it in place of their own bar CSS; labels are sentence case as a
 ### 9.3 `DataTable`
 
 ```tsx
-const COLUMNS: DataColumn<Member>[] = [                     // define once (module scope or useMemo)
-  { id: "name", header: "Member" },
+const COLUMNS: DataColumn<Model>[] = [                      // define once (module scope or useMemo)
+  { id: "name", header: "Model" },
   { id: "psnr", header: "PSNR", numeric: true, cell: (r) => r.psnr?.toFixed(2) ?? "—" },
   { id: "loss", header: "Loss", accessor: (r) => r.origin.loss, cell: (r) => <Badge>{r.origin.loss}</Badge> },
   { id: "seed", header: "Seed", hidden: true },               // off by default, in the Columns menu
   { id: "actions", header: "", sortable: false, filterable: false, csv: false, hideable: false, cell: … },
 ];
-<DataTable rows={members} columns={COLUMNS} rowKey={(r) => r.name} aria-label="Members"
+<DataTable rows={models} columns={COLUMNS} rowKey={(r) => r.name} aria-label="Models"
   selectable selected={sel} onSelectedChange={(keys, rows) => setSel(keys)}
   inspect={(r) => ({ kind: "member", id: r.name })}          // row click / Enter → inspector
-  exportName="members" urlKey="m" height={520} toolbar={<Button size="sm">Fork</Button>} />
+  exportName="models" urlKey="m" height={520} toolbar={<Button size="sm">Fork</Button>} />
 ```
 
 **Columns.** A column is identified by `id`. `accessor` defaults to `row[id]` and supplies the
@@ -989,12 +989,12 @@ Series take two new optional fields:
 - `name`: the tooltip and auto-legend name (default: `label`). `label` is still the in-plot text
   drawn on the line.
 - `key`: the visibility group (default `name`, then `label`, then `#index`). Series sharing a
-  key toggle together, e.g. the 26 member lines under one "members" legend entry.
+  key toggle together, e.g. the lines of every model under one "models" legend entry.
 
 **Tooltip.** The header is the x value; the rows are the line/histogram series at that x, in
 series order, the hovered (nearest) one marked `data-nearest` and bold. With more than 8 visible
 lines the rows are the hovered series plus the lines whose value lies nearest the cursor, and a
-"+N more" line counts the rest (so hovering the ensemble mean over a cloud of 350 pair curves
+"+N more" line counts the rest (so hovering one highlighted curve over a cloud of 350 others
 still names the mean). A scatter hit shows that point; a heat plot shows the cell count.
 
 Mouse and keyboard controls. A plain wheel scrolls the page: a mouse click on the chart does not
@@ -1150,7 +1150,7 @@ The shell mounts, exactly once: `UiProvider` (§9.1), `useInspectorUrlSync`, `us
 `useSlurmToasts` (§10.6), the global shortcuts, `<RunActions/>` (the palette's "Run a job"
 group, §10.5), the command palette, the ? sheet, the Display panel, a skip link, and:
 
-- `document.title` = `pageTitle(pathname)`, e.g. "Members · Models · EuclidPolish";
+- `document.title` = `pageTitle(pathname)`, e.g. "Universal · Models · EuclidPolish";
 - stage scrolling (`useStageScroll`): a new pathname scrolls to the top, back/forward restores
   that history entry's position, and a query-only change (a `useUrlState` write, `?inspect=`)
   keeps the scroll. This replaces react-router's `<ScrollRestoration>`, which only drives the
@@ -1261,7 +1261,7 @@ these.
 
 ```tsx
 // a workspace module, at module scope (runs when the workspace loads):
-registerInspector("member", MemberInspector, { title: (id) => `Member ${id}` });   // returns unregister
+registerInspector("member", MemberInspector, { title: (id) => `Model ${id}` });   // returns unregister
 function MemberInspector({ id }: { id: string }) { … }   // lazy data via useResource
 
 openInspector({ kind: "member", id: "member_196" });    // from anywhere
@@ -1271,7 +1271,7 @@ const href = inspectHref({ kind: "tile", id: "nexus/12" }, location); // "/sky/a
 ```
 
 - The panel shows the registered component for `current.kind` (a later registration of a kind
-  wins until unregistered) under its kind in sentence case ("Member", `kindLabel`), with
+  wins until unregistered) under its kind in sentence case ("Star", `kindLabel`), with
   back/forward (the store's history), pin (pinned targets are chips at the top), copy link and
   close. Its content has its own error boundary and Suspense.
 - Focus: opening moves focus into the panel (the `<aside>`, `tabIndex=-1`), except away from a
@@ -1308,7 +1308,6 @@ const href = inspectHref({ kind: "tile", id: "nexus/12" }, location); // "/sky/a
   | `readiness`, `noisepos`, `archivefield` | Status row id · Q1 tile · archive field id | `workspaces/synthetic/register.ts` |
   | `star`, `truth`, `psf`, `tng` | catalogue row · `<split>/<index>/<row>` · cluster index · subhalo id | `workspaces/synthetic/register.ts` |
   | `member` | `member_<n>` | `workspaces/models/register.ts` |
-  | `combiner` | `<variant dir>` (a legacy `starfull/<variant dir>` still resolves) | `workspaces/models/register.ts` |
   | `tile`, `source` | `nexus/<n>` · `<layer>/<id>` | `workspaces/sky/atlas/inspectors/register.tsx` |
   | `realtile`, `experiment` | `<source>/<id>` · experiment id | `workspaces/sky/results/register.tsx` |
   | `figure` | saved result id | `workspaces/figures/register.tsx` |
@@ -1335,8 +1334,8 @@ const href = inspectHref({ kind: "tile", id: "nexus/12" }, location); // "/sky/a
 
 ```ts
 usePageActions([
-  { id: "evaluate", label: "Evaluate on test set", group: "Models", keywords: ["psnr"],
-    shortcut: "Shift+E", disabled: !ready, run: () => evalJob.run("/ensemble/evaluate", {…}) },
+  { id: "score", label: "Score on the test fields", group: "Models", keywords: ["psnr"],
+    shortcut: "Shift+E", disabled: !ready, run: () => score.run("/ensemble/universal/score", {…}) },
 ]);
 ```
 
@@ -1345,21 +1344,20 @@ usePageActions([
   changes only when an id, label, group, keyword, shortcut or `disabled` changes. A `shortcut` is
   bound for as long as the page is mounted (and listed in the ? sheet); a disabled action ignores
   it.
-- The palette also lists every page (`allPages()`: each workspace × tab × models regime) and
+- The palette also lists every page (`allPages()`: each workspace × tab) and
   the global commands (theme light/dark/system/toggle, Display panel, jobs, "Run a FASRC step…"
   (→ Runs › Steps), connections (→ System › Connections), open a file (→ Files), shortcuts, rail,
   close inspector, refresh all data, copy a link to this view). A tab's `keywords` in `nav.ts`
   keep the old names findable: "git" finds System › Code, "tracking" Notebook, "realism"
   Synthetic, "ensemble" Models.
 - **"Run a job"** (`app/RunActions.tsx`, mounted once by the shell): the local jobs started most
-  often, listed after the page's own groups — evaluate STARFULL, PSNR vs knee, member PSNR, disk
-  usage, re-run the health checks — plus links to the knob-heavy runs (fit a gate variant,
-  real-tile experiments, train members). TensorFlow-heavy runs `confirm()` first; a started job
-  is registered under its `run:*` key (tray, end toast, a second start while it runs is refused).
-  Pages reuse the same runners:
+  often, listed after the page's own groups — disk usage, re-run the health checks — plus links
+  to the knob-heavy runs (compare models on real tiles, train universal models). A heavy run
+  `confirm()`s first; a started job is registered under its `run:*` key (tray, end toast, a
+  second start while it runs is refused). Pages reuse the same runners:
 
   ```ts
-  const run = useRunJobs();                 // {evaluate, knee, memberPsnr, diskUsage, health}: {label, busy, run()}
+  const run = useRunJobs();                 // {diskUsage, health}: {label, busy, run()}
   await startJob({ key: "check:disk", label, url, data, question }, { quiet: true });  // → job id | null
   ```
 - **Ranking** (`app/paletteRank.ts`, cmdk's own filter is off): `rankPalette(query, groups)`
@@ -1369,14 +1367,14 @@ usePageActions([
   start (3+ letters) 10 — orders groups by their best item and items by score, and breaks ties
   toward pages (+2) and commands (+1) over the "Run a job" launchers (−1). So Enter does what
   was typed: "git" → System › Code, "noise" → Synthetic › Noise, "theme" → the theme commands.
-- Free text adds `paletteSuggestions(text, parseSkyCoord)`: coordinates, members, tiles and
+- Free text adds `paletteSuggestions(text, parseSkyCoord)`: coordinates, models, tiles and
   FITS paths first ("Go to"); the sky-name lookup (`fallback: true`) last, under "Search the
   sky", so it is the Enter target only when nothing else matches:
 
   | Typed | Offers |
   |---|---|
   | `269.27 66.1`, `17:57:04 +66:06:00` | `/sky/atlas?ra=<deg>&dec=<deg>` |
-  | `member 196`, `member_196`, `member196` (not "members") | inspector `member:member_196` |
+  | `model 279`, `member 279`, `member_279` (not "models") | inspector `member:member_279` |
   | `nexus 12`, `tile 12` | inspector `tile:nexus/12` |
   | `data/…/x.fits` | `/files?fits=<path>` |
   | any other text | `/sky/atlas?goto=<text>` (the atlas resolves names with Sesame) |
@@ -1474,15 +1472,14 @@ export default function SyntheticWorkspace() {
   the strip's `<nav>` landmark and its items are router links (middle-/⌘-click opens a new
   browser tab). `app/tabFit.ts` (`fitTabs`, unit-tested) does the maths;
   `WorkspaceTabs` measures the tabs before paint and re-fits on resize, density and font load.
-- Every page gets a visually hidden h1, `pageHeading(pathname)` ("Members, Models"),
+- Every page gets a visually hidden h1, `pageHeading(pathname)` ("Universal, Models"),
   for screen readers and the outline; CSS drops it when the page renders its own
   h1 (`.ws:has(.ws__body h1)`), so there is always exactly one.
 - A bare workspace path redirects to the manifest default tab, or to `redirectTab` when that is
   one of the workspace's tabs (the models workspace passes the last tab it showed, so the bare
   `/models` returns to it).
 - `aside` is the workspace's and holds only workspace-wide controls (the Synthetic
-  include-training toggle). Nothing a tab owns goes there, so the strip never reshapes (the Models › Images member
-  picker is a side panel of its page).
+  include-training toggle). Nothing a tab owns goes there, so the strip never reshapes.
 - A theme or accent flip re-renders the active tab (and `children`, which `<Workspace>` clones
   for that reason): the route elements above a workspace are static, and the legacy pages read
   colour tokens during render. `bindPrefsToDocument` has already updated `<html data-theme>`
@@ -1499,31 +1496,28 @@ export default function SyntheticWorkspace() {
 ### 11.2 How to build a tab (example)
 
 ```tsx
-// src/workspaces/models/tabs/Members.tsx
+// src/workspaces/models/tabs/Registered.tsx
 import { useState } from "react";
 import { useResource, invalidate } from "../../../api/query";
 import { useJob } from "../../../api/jobs";
-import { useLocation } from "react-router-dom";
-import { matchPage } from "../../../app/manifest";
 import { usePageActions } from "../../../app/palette";
 import { useUrlState } from "../../../hooks/useUrlState";
-import { Button, Card, CardBody, CardHead, DataTable, JobProgress, Page, PageHead, confirm, toast, type DataColumn } from "../../../ui";
+import { Button, Card, CardBody, CardHead, DataTable, JobProgress, Page, confirm, toast, type DataColumn } from "../../../ui";
 
-const COLUMNS: DataColumn<Member>[] = [
-  { id: "name", header: "Member" },
-  { id: "psnr", header: "PSNR", numeric: true, cell: (m) => m.psnr?.toFixed(2) ?? "—" },
+const COLUMNS: DataColumn<ModelRow>[] = [
+  { id: "name", header: "Model" },
+  { id: "depth", header: "Depth", numeric: true, cell: (m) => m.depth ?? "—" },
 ];
 
-export default function Members() {
-  const mode = matchPage(useLocation().pathname)?.params.mode ?? "starfull";   // the :mode path param
-  const [colorBy, setColorBy] = useUrlState("color", "loss");     // shareable view state (?color=)
-  const status = useResource<Status>(`/ensemble/status.json?mode=${mode}`, [mode], { ttl: 60_000 });
+export default function Registered() {
+  const [colorBy, setColorBy] = useUrlState("color", "depth");    // shareable view state (?color=)
+  const models = useResource<UniversalPayload>("/ensemble/universal.json", [], { ttl: 60_000 });
   const archive = useJob("ensemble:archive");                     // survives navigation (job tray)
   const [sel, setSel] = useState<string[]>([]);
-  usePageActions([{ id: "refresh", label: "Refresh members", group: "Ensemble", run: status.reload }]);
+  usePageActions([{ id: "refresh", label: "Refresh models", group: "Models", run: models.reload }]);
 
   async function archiveSelected() {
-    if (!(await confirm({ title: `Archive ${sel.length} members?`, tone: "danger", confirmLabel: "Archive" }))) return;
+    if (!(await confirm({ title: `Archive ${sel.length} models?`, tone: "danger", confirmLabel: "Archive" }))) return;
     await archive.run("/ensemble/archive-member", { member: sel.join(",") }, {
       onDone: (j) => { invalidate("/ensemble/"); if (j.status === "done") toast.success("Archived"); },
     });
@@ -1532,11 +1526,11 @@ export default function Members() {
   return (
     <Page>
       <Card>
-        <CardHead title="Members" right={<Button disabled={!sel.length} onClick={archiveSelected}>Archive</Button>} />
+        <CardHead title="Registered models" right={<Button disabled={!sel.length} onClick={archiveSelected}>Archive</Button>} />
         <CardBody>
-          <DataTable rows={status.data?.members ?? []} columns={COLUMNS} rowKey={(m) => m.name}
+          <DataTable rows={models.data?.models ?? []} columns={COLUMNS} rowKey={(m) => m.name}
             selectable selected={sel} onSelectedChange={setSel} urlKey="m"
-            inspect={(m) => ({ kind: "member", id: m.name })} exportName="members" loading={status.loading} />
+            inspect={(m) => ({ kind: "member", id: m.name })} exportName="models" loading={models.loading} />
           <JobProgress job={archive.job} error={archive.error} />
         </CardBody>
       </Card>
@@ -1558,14 +1552,14 @@ workspace has its own subsection below (§11.7–§11.15).
 |---|---|---|
 | `/` Home | `workspaces/home/Dashboard.tsx` (+ `homeModel.ts` headlines and the notebook catch-up entry, `loop.ts` Loop strip / Running now / thumbnails) | — |
 | `synthetic` | `tabs/{Status,Records,Galaxies,Stars,Noise,Psf,Fields}.tsx` (+ `galaxies/`, `stars/`, `psf/`, `fields/`, `statusModel.ts`, `recordsModel.ts`, `noiseModel.ts`, `generate.tsx`, `header.tsx`) | `readiness`, `noisepos`, `archivefield`, `star`, `truth`, `psf`, `tng` |
-| `models` | `tabs/{Leaderboard,Universal,Members,Train,Combiner,Diagnostics,Images}.tsx` (+ `members/`, `diagnostics/`, `images/`, `model.ts`, `universal.ts`, `trainModel.ts`, `notes.ts`, `common.tsx`, `PixelTrace.tsx`, `testing/` the Universal payload fixture) | `member`, `combiner` |
+| `models` | `tabs/{Universal,Knees,Spectra,Train}.tsx` (+ `attribution/`, `MilestonesSection.tsx`, `MemberInspector.tsx`, `model.ts`, `universal.ts`, `production.ts`, `knees.ts`, `spectra.ts`, `trainModel.ts`, `jobs.ts`, `notes.ts`, `common.tsx`, `testing/` the payload fixtures) | `member` |
 | `sky` | `tabs/{Atlas,Targets,Compare}.tsx` (+ `atlas/`, `targets/`, `compare/`, `results/` the tile card and model picker, `src/sky/` Aladin engine) | `tile`, `source`, `realtile`, `experiment` |
 | `figures` | `tabs/{Plates,Sheet,Studies}.tsx` (+ `plates/`, `sheet/`, `grid/`, `studies/`) | `figure` |
 | `files` | `FilesPage.tsx` (`?fits=`, `?path=`, `dir`, `q`, `hdu`, `slice`, `view`) | `fits` |
 | `runs` | `tabs/{Live,History,Resources,Steps}.tsx` (+ `steps/` the FASRC step card behind `src/fasrc.tsx`, `resourcesModel.ts`, `Connection.tsx`, `Queue.tsx`, `LogViewer.tsx`, `LocalJob.tsx`) | (`job`, built in) |
 | `notebook` | `tabs/{Log,Backups,Sandboxes}.tsx` (+ `NotebookView.tsx`, `CampaignBar.tsx`, `Backups.tsx`, `Archive.tsx`, `TimeTravel.tsx`, `TrackedJobs.tsx`) | `campaign` |
 | `system` | `tabs/{Connections,Config,Lineage,Code,Storage,Appearance}.tsx` (+ `configFields.ts`, `configModel.ts`, `git/`, `provenance/`) | `prov`, `commit`, `root` |
-| (shared) | `workspaces/shared/`: `LogToNotebook.tsx`, `ConfigKnobsLink.tsx`, `PageLead.tsx`, `FreezeStudyDialog.tsx` (+ `studyFreeze.ts`), `ResourceAdvice.tsx` (+ `resourceAdviceModel.ts`), `versionText.ts`, `noteText.ts` (§11.6) | — |
+| (shared) | `workspaces/shared/`: `LogToNotebook.tsx`, `ConfigKnobsLink.tsx`, `PageLead.tsx`, `ResourceAdvice.tsx` (+ `resourceAdviceModel.ts`), `versionText.ts`, `noteText.ts` (§11.6) | — |
 
 Old URLs: every page of the previous console (`/realism/*`, `/data/*`, `/ensemble/:mode/*`,
 `/inspect`, `/ops/*`, `/settings/*` and the pre-rework paths) redirects to its new home with its
@@ -1589,7 +1583,7 @@ import from it, not from the Runs folder:
 ```tsx
 import { StepById, SlurmMonitor, useStepsStatus } from "../../../fasrc";
 <StepById stepId="euclid_query" />                                // the whole card, looked up by id
-<StepById stepId="ensemble_train" extraParams={{ mode: "continue", members }} embedded />
+<StepById stepId="ensemble_train" extraParams={{ mode: "continue", members: names }} embedded />
 <StepById stepId="tng_grid" hideParams={["mode"]} onSubmitted={(r) => …} />
 <SlurmMonitor jobid="12345" compact />                              // live monitor (job:slurm/<id> uses the full one)
 ```
@@ -1622,7 +1616,7 @@ lives here (import it from the workspace; never from another workspace's folder)
 
 ```tsx
 import { LogToNotebookButton, useLogToNotebook } from "../../shared/LogToNotebook";
-<LogToNotebookButton note={() => markdown} from="Models › Leaderboard" />   // → Notebook › Log, prefilled
+<LogToNotebookButton note={() => markdown} from="Sky › Compare" />        // → Notebook › Log, prefilled
 const log = useLogToNotebook("Home"); … log(markdown)                        // a menu item, a palette action
 import { ConfigKnobsLink } from "../../shared/ConfigKnobsLink";
 <ConfigKnobsLink groups={["scenes", "lenses"]} />                            // "2 knobs changed · Edit"
@@ -1633,7 +1627,7 @@ import { ResourceAdvice } from "../../shared/ResourceAdvice";
   fields={["n_cpus", "memory", "time_limit"]} perTask="model" onApply={(r) => …} />
 ```
 
-- **LogToNotebook**: every "Log to notebook" (Models › Leaderboard and Combiner, Sky › Compare,
+- **LogToNotebook**: every "Log to notebook" (Models › Universal, Sky › Compare,
   Home's "no notebook entry since" alert and palette action) builds a markdown entry from the
   facts on the page and lands on Notebook › Log with it prefilled (`noteText.ts
   notebookEntryUrl`: `?entry=<markdown>&from=<page label>`). Nothing is appended from the page:
@@ -1678,13 +1672,12 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
 
 ### 11.7 Home: page notes
 
-- `Dashboard.tsx`, top to bottom: the production verdict sentence (∫PSNR against the best member
-  and the plain mean; the worst-band real holes of the newest Sky › Compare run of THIS
-  production fit, or "no real benchmark for this membership") and its caption; the Loop strip;
-  the problem-only warnings (disk, FASRC, unlogged results); "Running now" (local + SLURM, with
-  the TIMEOUT members and "Continue them"); up to six cached thumbnails. No KPI tiles and no job
+- `Dashboard.tsx`, top to bottom: the production verdict sentence (the production model's ∫PSNR; the
+  worst-band real holes of the newest Sky › Compare run of THIS model, or "no real benchmark
+  for" it) and its caption; the Loop strip;
+  the problem-only warnings (disk, FASRC, unlogged results); "Running now" (local + SLURM); up to six cached thumbnails. No KPI tiles and no job
   launchers: opening Home only reads.
-- **The Loop** (`loop.ts`, pure): Priors, Records, Members, Evaluation, Gate, Real SR, Figures,
+- **The Loop** (`loop.ts`, pure): Priors, Records, Models, Production, Real SR, Figures,
   each current / stale / blocked / unknown with ONE reason and the tab whose confirmed button
   fixes it. The verdicts come only from the backend staleness service `GET /api/system/loop`
   (`helpers/system_alerts.py`, shared with System › Lineage; its rules are pinned by
@@ -1741,99 +1734,35 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
 
 ### 11.9 Models: page notes
 
-- `/models/<tab>`: starfull only (stars are injected into starless scenes during training, but
-  no starless model is trained, so there is no regime switch); the old `/models/starfull|starless/<tab>`
-  URLs redirect, `?inspect=` kept. A bare `/models` returns to the last tab visited. The data
-  endpoints keep their `/ensemble/` prefix and `?mode=starfull` (API.md). `register.ts` registers `member` and `combiner`.
-- One knee colour everywhere (`common.tsx kneeColor` / `kneeOrderOf`) and one gate-share precision
-  rule (`model.ts share()`: a zero share reads "0%" with no band tag). One universal rule,
-  `model.ts isUniversal` (multi-knee with ONE output image: a fixed `output_knee` or a learned one;
-  `ensemble_registry.is_universal_origin` in Python): the knee colour, the Leaderboard's facet
-  ("multi-knee → 1 image", solid) and the Universal tab all use it.
-- **Leaderboard**: one status line ("All current", or each failing staleness check with its
-  confirmed fix), the verdict, the gate / plain mean / best member table with the real holes of
-  the newest Sky › Compare run of THIS production (`model.ts leaderboardBenchmark`) or "no real
-  benchmark for this membership", one TIMEOUT alert line ("5 members stopped short · Continue" →
-  Train with `?mode=continue&members=`), the knee curves and the full ranking (Test VIS @100 e⁻
-  and Test 4b hidden columns). The comparison table adds "Best universal model (#N)" (the best
-  CURRENT score of `/ensemble/universal.json`, `universal.ts bestUniversal`; real columns through its
-  spec) linking to Universal, or a caption line naming how many universal models have no score.
-- **Universal** (`/models/universal`, second in the strip): the universal models as first-class
-  models (registered standalone `universal:member_NNN` and the active members that are universal,
-  `member:member_NNN`), from `GET /ensemble/universal.json`; pure shaping in `universal.ts`. A
-  summary line (the best against the production gate and its weighted hours), callouts with
-  confirmed jobs (`jobs.ts scoreUniversal` "Score N models on the 100 test fields";
-  `measureGateWeights` "Measure gate weights" while the payload's `weights_pending` names gates
-  whose shares the validate cubes can measure — the score job with no models named, which measures
-  the gates first and then scores whatever has no current score, said in the confirm;
-  `pullUniversal` "Pull N models from FASRC" for the `pullable` rows only — COMPLETED / TIMEOUT —
-  and "Pull N again" for the `registered` ones whose pull left no checkpoint here, disabled
-  offline; a stale production score → the Leaderboard), the toolbar (`?x=time|steps`,
-  `?y=mean|VIS|Y_E|J_E|H_E`, `?w=max|mean|sum`: the combiner's training hours weighted by each
-  member's peak gate share, its mean share, or not), ONE plot: by training time (log hours, a dot
-  per model coloured by depth — `DEPTH_SLOTS` `[1,3,4,5,6,7]` skip the plain mean's blue and the
-  combiner's orange — a ring for a MIG slice, faded for a stale score, which sits at its
-  `scored_hours` / `scored_steps`; the gates as diamonds at their weighted hours, thin when
-  `missing_hours` makes them a lower bound) or by training length (log steps, a line per depth),
-  production and the plain mean as y guides, a click opens the nearest point (`nearestPoint`).
-  The models table (Δ vs production; Δ vs the time-matched combiner — the scored gate nearest in
-  log hours, named, never a partial one, and a Δ only when THAT gate's score is `comparable`
-  (`combinerComparable`: the server's flag, else knee-PSNR follows the payload and a compare report
-  never counts) and current, else "other fields" / "stale gate score"; a stale model's Δs marked
-  `*`; real holes / R̃ from the newest Sky › Compare run that scored THIS checkpoint, `realPicks`
-  over `useExperimentDetails`; row → member inspector; "Compare on real fields" →
-  `/sky/compare?new=1&models=production,<spec>`), "Compare all on real fields", the combiners table
-  (Σ, max- and mean-weighted hours, "≥" when partial; ∫PSNR `*` stale, `†` other fields) and the
-  models on FASRC (`fasrcKind`: Pull, Try pull for a job that ended FAILED / CANCELLED /
-  OUT_OF_MEMORY with its state in the confirm, Pull again, nothing while training). Opening it
-  reads caches only.
-- **Members**: a "Pull from FASRC…" banner only when finished members wait there (`model.ts
-  waitingOnFasrc`; new universal models — `knownUniversal`: members.json `universal`, the active
-  rows that `isUniversal`, and every job's `universalJobMembers(job, known)` repeated until no fork
-  adds one, since a fork inherits its source's knees — are not ensemble members, so a quiet line
-  sends them to Universal, and the registered ones count as local; the Pull dialog flags a typed
-  universal model and names the server's `universal_skipped`, never sending `allow_universal`), views roster · curves
-  (`?view=curves`; a remote universal model's curve is tagged `remoteCurveTag` "universal · live")
-  · archived (Restore worded by the tombstone's `class`, `restoreText`: a universal model comes
-  back standalone and nothing goes stale). The member inspector gives a universal model's "vs plain
-  mean" only when `comparable` and its score is current (`inspectorVsMean`), and marks a stale
-  ∫PSNR. "Gate use": the all-pixel
-  mean over the bands rounds a core specialist to 0.0%, so when the row has `gate_usage_peak`
-  the cell reads "0.0% mean · 48% peak (VIS cores)" (`model.ts gatePeak / gateUseText`).
+- `/models/<tab>`: universal, knees, spectra, train. One model is one network trained at several
+  knees at once with ONE output image. The stars are injected into starless scenes during
+  training, so there is no regime switch; the old `/models/starfull|starless/<tab>` URLs and the
+  removed tabs redirect, `?inspect=` kept. A bare `/models` returns to the last tab visited. The
+  data endpoints keep their `/ensemble/` prefix (API.md), and a model's checkpoint folder is
+  `ckpt/ensemble/member_NNN`. `register.ts` registers the inspector kind `member`.
+- **Universal** (`universal.ts`, pure): a summary line (the best model and its training time
+  against production), callouts with confirmed jobs (`jobs.ts scoreUniversal`, `pullUniversal`:
+  the models that finished on FASRC; the failed ones are pulled from their own row), ONE plot by
+  training time (log hours, a dot per model coloured by depth, a ring for a MIG slice, faded for
+  a stale score) or by training length, the long runs' milestones, the models table (Δ vs
+  production, a stale model's Δ marked `*`; real holes / R̃ from the newest Sky › Compare run that
+  scored THIS checkpoint) and the models on FASRC. "Make production…" (`jobs.ts setProduction`)
+  switches the production model after a confirm. Opening it reads caches only.
+- **Knees** (`?view=` the attribution | the pixel types): which input knees a model reads, for
+  which pixels. **Spectra** (`?s=` power | coherence with the truth | direction): the power
+  spectra of up to eight models on the synthetic test fields. Both start their one job after a
+  confirm.
+- The model inspector (`member:member_279`) badges the production model, which cannot be
+  archived; an archived model is restored from its zip.
 - **Train** seeds CPUs / memory / time from the newest COMPLETED job of the same kind
-  (`trainModel.ts defaultResources`, else the recipe 16 CPUs, 32G, 3:00:00); under them the
-  `ResourceAdvice` for the built params (`buildParams`), per model = per array task, whose Apply
-  owns the resources like an edit (the "As job X" hint stays); "Continue them…"
-  (`?mode=continue&members=`) continues up to the members' `target_steps`; the submit confirm
-  names CPUs, memory and time and its label repeats the count and the regime ("Submit 4
-  STARFULL members to SLURM"). The command preview is `POST /ensemble/train/preview` from a
-  debounced effect, also on open: a read-only exemption from "no effect POSTs" (it builds the
-  member names and the command locally; nothing reaches FASRC or starts a job).
-- **Combiner**: the real holes come from ONE Sky › Compare run (`?bench=`, default the newest that
-  ran production; `model.ts benchmarkExperiment / benchmarkChoices`), per band VIS · Y · J · H with
-  the worst band coloured (`holesText`); variants it did not run are blank. Variants fitted for the
-  current membership show by default (`model.ts variantScope`), the others behind the History
-  chip. Member counts read `readsText` ("6 of 20 members" for a pruned gate); `productionRunsText`
-  says how many members production SR runs. Held-out curves only for fits on production's loss
-  scale (`model.ts heldOutCurves`). The legacy RBF is never listed or offered.
-- **Diagnostics** sections (`?d=`): spectrum, transfer, coherence, spread (σ vs error, σ vs
-  brightness and calibration in one), real-field (`diagnostics/FieldSection.tsx`, the member
-  caption `diagnostics/realField.ts membersCaption`) and recovery. A band switch (`?band=`
-  VIS · Y · J · H) drives the evaluation sections, the pixel back-trace and Recovery's angular power
-  spectrum: VIS is `/ensemble/evals.json`, the NISP bands its `?band=` payloads, computed from the
-  cached cubes by Evaluate or by the confirmed "Compute Y, J and H…" job (`jobs.ts
-  computeBandEvals`; never on open); a payload made for an earlier evaluation says so, with
-  Recompute. Recovery draws the angular power spectrum from
-  `/api/evaluation/angular-power-spectrum.json` (T(k) and r(k), asinh / linear, the band's 16–84%
-  shading, an "all bands" overlay); "Measure…" (confirmed) renders it. Pixel back-trace (`PixelTrace.tsx`): rows of LR · target · SR · σ stamps with ONE asinh knee per row
-  (`model.ts stampKnee`) and whole-device-pixel backing stores (`model.ts stampBacking`).
-- **Images**: set test fields (default, `ensemble` collection) · source-centred stamps
-  (`?set=stamps&g=syn-lens|syn-gal`, `evaluation` collection) · the local records
-  (`?set=records&split=&id=`, `sky` collection) and "Generate SR over local records…"
-  (confirmed). The viewer opens on LR | SR | HR with ONE SR tier (production); the member picker is
-  a side panel (`?sel=`, the button names what the movie shows, `model.ts membersButtonText`).
-- **Notebook entries** (`notes.ts`, pure): `evaluationNote`, `kneeNote`, `variantNote`,
-  `compareNote`, `promoteNote`, `universalNote` — each lands on Notebook › Log (§11.6).
+  (`trainModel.ts defaultResources`, else the recipe); under them the `ResourceAdvice` for the
+  built params (`buildParams`), per model = per array task, whose Apply owns the resources like an
+  edit (the "As job X" hint stays); "Continue" (`?mode=continue&members=`) trains up to the
+  models' `target_steps`; the submit confirm names CPUs, memory and time and its label repeats
+  the count ("Submit 4 models to SLURM"). The command preview is `POST /ensemble/train/preview`
+  from a debounced effect, also on open: a read-only exemption from "no effect POSTs" (it builds
+  the model names and the command locally; nothing reaches FASRC or starts a job).
+- **Notebook entries** (`notes.ts`, pure): `universalNote` — it lands on Notebook › Log (§11.6).
 
 ### 11.10 Sky: page notes
 
@@ -1856,23 +1785,19 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   model outputs". `results/snugStage.ts` keeps the card's viewer snug to its images.
 - **Compare** (`compare/`): opens on the newest comparison (`?exp=`); the metric definitions live
   once in its info popover (`?defs=1`, Targets links there); the New comparison drawer (`?new=1`)
-  holds the target-set chips and the model picker (`results/ModelPicker.tsx`: production says how
-  many members it runs, `results/model.ts productionMembersText`; the legacy RBF sits behind a
-  "Legacy RBF" toggle, shown while one is picked; the Universal models group comes right after
-  production and lists every kind-`universal` spec plus every active member whose
-  `details.universal` is true — those stay in Members too — each with `results/model.ts
-  universalDetailText` (depth · steps · knee · training hours); quick picks "Production +
-  universal" and "+ all universal"). Universal specs rank right after production (`specRank` 1),
-  so the viewer opens on production plus the first three universal models; they share one viridis
-  ramp (`compare/model.ts specColors`) while the other models keep the categorical cycle; the
-  history headline adds the best universal model; `?new=1&models=a,b` preselects the drawer.
-  It is the only producer of the real-holes numbers Leaderboard, Combiner, Universal and Home read.
+  holds the target-set chips and the model picker (`results/ModelPicker.tsx`: production says
+  which model it runs, then the universal models and the milestones, each with
+  `results/model.ts universalDetailText` (depth · steps · knee · training hours); quick picks
+  "Production + universal" and "+ all universal"). Universal specs rank right after production
+  (`specRank` 1), so the viewer opens on production plus the first three universal models; they
+  share one viridis ramp (`compare/model.ts specColors`); the history headline adds the best of
+  the other models; `?new=1&models=a,b` preselects the drawer. Finished comparisons of models
+  that are no longer offered still open with the names they were saved with. It is the only
+  producer of the real-holes numbers Universal and Home read.
 - **Tier labels come from the backend in plain words** (API.md "Labels"): the chip is the part
-  before " · " — "LR VIS · HDU 1", "Mean · 30 starfull members", "Gate p20 · variant", "JWST
-  (native)"; a spec whose every output in the source is an older legacy SR is named for what is
-  served ("RBF (10 or 20 members, legacy)"). The pixel readout names each tier once
-  (`viewer/barModel.ts readoutTierNames`: two tiers that would both read "Gate" keep "Gate
-  full30s1" and "Gate full30s2").
+  before " · " — "LR VIS · HDU 1", "SR 279", "JWST (native)". The pixel readout names each tier
+  once (`viewer/barModel.ts readoutTierNames`: two tiers that would both read "Universal" keep
+  "Universal 257" and "Universal 279").
 
 ### 11.11 Figures: page notes
 
@@ -1891,9 +1816,9 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   sheet: the preview, the full-size view and the downloads ask for `missing=blank`
   (`api.ts gridUrl(…, missing)`) and the server draws a grey "Not available" cell in place;
   `gridStatus` refuses only when no cell is available. The limits are named only once reached.
-- **Studies** (`?study=<id>`; `studies/`): frozen whole-ensemble comparisons (API.md "Model studies"). The list
-  (resume an incomplete study, confirmed delete) and one study: what was frozen (summary line, facts, the
-  sidecar note, provenance in Details), the selection (members, group by, colour by, named selections
+- **Studies** (`?study=<id>`; `studies/`): saved comparisons of models (API.md "Model studies"). The list
+  (an incomplete study says so; confirmed delete) and one study: what was frozen (summary line, facts, the
+  sidecar note, provenance in Details), the selection (models, group by, colour by, named selections
   saved to the study's sidecar), the six charts (`?chart=` knee · integrated · paired · gate · training ·
   real) and the attached fields. Every chart draws the backend's chart table (`…/figure/<chart>.csv`,
   `api.ts useStudyCsv`), the rows its PDF / PNG / SVG export draws, so the page never recomputes a
@@ -1901,14 +1826,10 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   carry the selection, `model.ts figureUrl / csvUrl`) and "Log to notebook" citing the study id and the
   manifest sha256. Fields are fetched only by their buttons (one fetch at a time console-wide: the
   buttons wait while any `study-fetch` job runs); a fetched field opens in the `study` viewer, with
-  chips for the member SRs already fetched. The freeze itself is `shared/FreezeStudyDialog.tsx` (Models ›
-  Leaderboard's "Freeze study…", this tab and the palette): what will be frozen → the field gallery
-  (≤ 10, sizes as upper bounds, disabled fields with their reason) → name and Freeze; only GETs until
-  Freeze, and every refusal (400 / 409 stale or busy / 503 / 507) is worded (`studyFreeze.ts
-  refusalMessage`).
+  chips for the SRs already fetched.
 - `figures/model.ts viewerLink` sends a saved crop back to its source: a real tile to its Sky ›
-  Targets card, a synthetic stamp to Models › Images `?set=stamps`, a test field to Models ›
-  Images, a record to Synthetic › Records.
+  Targets card, a record to Synthetic › Records. A crop of a synthetic stamp or of a
+  viewer collection that no longer exists keeps its card and has no link.
 
 ### 11.12 Files: page notes
 
@@ -2028,7 +1949,7 @@ api.zoomBy(1.5); api.setTool("lens"); api.setFocus(true);   // one integer-pixel
   `meta.objects[j].tiers`.
 - **Wheel** follows `display.wheel` (default: zoom only when the viewer is focused or ⌘/Ctrl is held;
   a plain wheel scrolls the page).
-- **Other surfaces** that need the viewer's colour (e.g. stamps) use `renderCubeImageData` from
-  `viewer/color.ts`; pre-rework pages use `CutoutViewer` / `loadColorEngine` from `legacy.tsx`.
+- **Other surfaces** that need the viewer's colour use `prepareCore` + `transferCore` from
+  `viewer/color.ts`.
 - **Backend contract**: `/viewer/meta` + `/viewer/cube` with the `X-Cube-*` headers of C6
   (`euclid_polish/web/API.md`); errors are shown verbatim.

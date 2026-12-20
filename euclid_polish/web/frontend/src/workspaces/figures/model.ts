@@ -108,6 +108,7 @@ export function capText(n: number, max: number, noun: string): string | null {
 
 /* ─── the saved-results index ─────────────────────────────────────────────── */
 
+// (`ensemble`: crops saved from the test fields of earlier models)
 const SYNTHETIC_COLLECTIONS = new Set(["sky", "evaluation", "ensemble", "psfs"]);
 const REAL_COLLECTIONS = new Set(["archive-fields", "real-field", "jwst-euclid", "nexus-field", "real", "cutouts"]);
 
@@ -310,8 +311,6 @@ export function viewerLink(r: SavedResult): SourceLink | null {
       const set = /^[A-C]$/.test(grade) ? "lenses" : grade === "gal" ? "galaxies" : "lenses,galaxies";
       return { to: `/sky/targets${q({ set, ...(id ? { inspect: `tile:eval/${id}` } : pos("cev")) })}`, label: "Open in Sky › Targets" };
     }
-    case "ensemble":
-      return null;
     case "sky":
       return { to: `/synthetic/records${q({ ...pos("sky"), subset: params.subset })}`, label: "Open in Records" };
     case "cutouts":
