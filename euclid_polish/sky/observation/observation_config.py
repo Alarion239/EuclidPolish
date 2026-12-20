@@ -157,16 +157,16 @@ class ObservationSimulatorConfig:
                 f"implemented noise model and cannot be chosen (got "
                 f"{self.noise_model!r})"
             )
-        if not 0.0 <= float(self.psf_warp_prob) <= 1.0:
-            raise ValueError("psf_warp_prob must be in [0, 1]")
         if float(self.psf_warp_alpha_max) < 0.0:
             raise ValueError("psf_warp_alpha_max must be >= 0")
         if float(self.psf_warp_sigma) <= 0.0:
             raise ValueError("psf_warp_sigma must be > 0")
-        if not 0.0 <= float(self.saturation_mask_prob) <= 1.0:
-            raise ValueError("saturation_mask_prob must be in [0, 1]")
-        if not 0.0 <= float(self.saturation_mask_prob_bright) <= 1.0:
-            raise ValueError("saturation_mask_prob_bright must be in [0, 1]")
+        for name in ("psf_warp_prob", "saturation_mask_prob", "saturation_mask_prob_bright",
+                     "distant_star_wing_probability"):
+            if not 0.0 <= float(getattr(self, name)) <= 1.0:
+                raise ValueError(f"{name} must be in [0, 1]")
+        self._check_wings()
+        self._check_bright_stars()
         ratios = tuple(
             float(value) for value in self.saturation_mask_ramp_well_ratios
         )
@@ -176,29 +176,20 @@ class ObservationSimulatorConfig:
                 "with 0 < start < full"
             )
         self.saturation_mask_ramp_well_ratios = (ratios[0], ratios[1])
-        if not 0.0 <= float(self.distant_star_wing_probability) <= 1.0:
-            raise ValueError("distant_star_wing_probability must be in [0, 1]")
-        if not (
-            0.0 < float(self.distant_star_wing_amplitude_sigma_min)
-            <= float(self.distant_star_wing_amplitude_sigma_max)
+        depth_variation(self)                        # checks its own ranges
+
+    def _check_wings(self) -> None:
+        for what, low, high in (
+            ("amplitudes", self.distant_star_wing_amplitude_sigma_min,
+             self.distant_star_wing_amplitude_sigma_max),
+            ("widths", self.distant_star_wing_width_min_lr_pix, self.distant_star_wing_width_max_lr_pix),
+            ("fade lengths", self.distant_star_wing_fade_length_min_lr_pix,
+             self.distant_star_wing_fade_length_max_lr_pix),
         ):
-            raise ValueError(
-                "distant-star wing amplitudes must satisfy 0 < min <= max"
-            )
-        if not (
-            0.0 < float(self.distant_star_wing_width_min_lr_pix)
-            <= float(self.distant_star_wing_width_max_lr_pix)
-        ):
-            raise ValueError(
-                "distant-star wing widths must satisfy 0 < min <= max"
-            )
-        if not (
-            0.0 < float(self.distant_star_wing_fade_length_min_lr_pix)
-            <= float(self.distant_star_wing_fade_length_max_lr_pix)
-        ):
-            raise ValueError(
-                "distant-star wing fade lengths must satisfy 0 < min <= max"
-            )
+            if not 0.0 < float(low) <= float(high):
+                raise ValueError(f"distant-star wing {what} must satisfy 0 < min <= max")
+
+    def _check_bright_stars(self) -> None:
         join = tuple(float(value) for value in self.bright_star_join_arcsec)
         if len(join) != 2 or not 0.0 < join[0] < join[1]:
             raise ValueError(
@@ -213,7 +204,6 @@ class ObservationSimulatorConfig:
             raise ValueError("off_field_min_peak_sigma must be > 0")
         if self.bright_star_trails and not self.blank_pixels:
             raise ValueError("bright_star_trails needs blank_pixels (a release)")
-        depth_variation(self)                        # checks its own ranges
 
 
 def depth_variation(config: ObservationSimulatorConfig) -> DepthVariation:

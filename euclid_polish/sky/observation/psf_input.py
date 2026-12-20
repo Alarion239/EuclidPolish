@@ -5,11 +5,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from dataclasses import replace
+from typing import Any
 
 from euclid_polish.config import BandConfig
 from euclid_polish.instrument import Instrument
 from euclid_polish.psf import PSF
-from euclid_polish.psf.model import ElasticWarp, EnsemblePSF, PSFModel
+from euclid_polish.psf.model import ElasticWarp, EnsemblePSF, PSFModel, as_psf_model
 from euclid_polish.psf.psf_library import make_gaussian_psf, psf_side_pixels_for_band
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.sky.observation.observation_config import ObservationSimulatorConfig
@@ -67,3 +68,42 @@ def _config_of_model(
     warp = psf.warp or ElasticWarp(prob=0.0, alpha_max=0.0)
     return replace(config, psf_unrotated_prob=psf.unrotated_prob, psf_warp_prob=warp.prob,
                    psf_warp_alpha_max=warp.alpha_max, psf_warp_sigma=warp.sigma)
+
+
+def resolve_psf(
+    config: ObservationSimulatorConfig,
+    instrument: Instrument,
+    *,
+    psf: Any,
+    psfs_by_band: Mapping[str, PSF] | None,
+    psf_sets_by_band: Mapping[str, PSFSet] | None,
+    gaussian_fallback: bool,
+) -> tuple[PSFModel, ObservationSimulatorConfig]:
+    """The PSF model that a simulator uses, and its settings.
+
+    ``psf``, ``psfs_by_band``, ``psf_sets_by_band`` and ``gaussian_fallback`` are the arguments of
+    :class:`~euclid_polish.sky.observation.observation_simulator.ObservationSimulator`.
+
+    Returns
+    -------
+    PSFModel
+        A PSF model that the caller gives is used as it is. Kernels become an
+        :class:`~euclid_polish.psf.EnsemblePSF` with the roll and warp of ``config``.
+    ObservationSimulatorConfig
+        ``config``, or a copy whose ``psf_*`` fields say what the PSF model of the caller does.
+    """
+    if psf is None:
+        sets: Mapping[str, PSFSet] = _complete_sets(
+            psf_sets_by_band, psfs_by_band, instrument, gaussian_fallback)
+    elif psfs_by_band is not None or psf_sets_by_band is not None:
+        raise ValueError("give the PSF once: psf, or psfs_by_band and psf_sets_by_band")
+    else:
+        model = as_psf_model(psf, instrument)
+        if isinstance(psf, PSFModel) or not isinstance(model, EnsemblePSF):
+            return model, _config_of_model(config, model)
+        sets = model.sets
+    warp = ElasticWarp(float(config.psf_warp_prob), float(config.psf_warp_alpha_max),
+                       float(config.psf_warp_sigma))
+    ensemble = EnsemblePSF(
+        sets, instrument=instrument, unrotated_prob=float(config.psf_unrotated_prob), warp=warp)
+    return ensemble, config

@@ -265,7 +265,7 @@ def test_flags_off_leaves_kernels_and_output_untouched():
                                  config=ObservationSimulatorConfig(bright_star_join_arcsec=(1.0, 2.0)))
     for name in sets:
         assert base.psf.sets[name] is sets[name]
-    assert base._far_flux == {} and base._far_params is None
+    assert base._far_field is None
     a, _ = base.process(img, np.random.default_rng(3), star_hr_4ch=stars)
     b, _ = other.process(img, np.random.default_rng(3), star_hr_4ch=stars)
     np.testing.assert_array_equal(a.data, b.data)
@@ -275,7 +275,7 @@ def test_nisp_taper_alone_cuts_only_the_nisp_kernels():
     sets = _sets()
     sim = ObservationSimulator(psf_sets_by_band=sets, config=_quiet(nisp_psf_taper=True))
     assert sim.psf.sets["VIS"] is sets["VIS"]
-    assert sim._far_flux == {}
+    assert sim._far_field is None
     for name in ("Y_E", "J_E", "H_E"):
         k = sim.psf.sets[name].psfs[0].data
         assert k.shape[0] < 1023 and k.sum() == pytest.approx(1.0, abs=1e-6)
@@ -334,18 +334,19 @@ def test_off_field_crossing_rate_is_dr1_like():
     the first report's spike-only estimate was 9%."""
     sim = ObservationSimulator(psf_sets_by_band=_sets(), config=_quiet(
         bright_star_far_field=True, nisp_psf_taper=True, off_field_stars=True))
-    p, k = sim._far_params, Config.LR_INPUT_BAND_NAMES.index("VIS")
+    stars, p, k = sim._off_field, load_far_field_params(), Config.LR_INPUT_BAND_NAMES.index("VIS")
+    assert stars is not None
     angles, rel = spike_ridges(sim.psf.sets["VIS"].psfs[0].data, HR, 6)
     rng, hit = np.random.default_rng(1), []
     for _ in range(800):
-        d = sim._draw_off_field((510, 510), rng)
+        d = stars.draw((510, 510), rng)
         if d is None:
             hit.append(False)
             continue
         img = render_far_field((255, 255), (d.row + 0.5) / 2 - 0.5, (d.column + 0.5) / 2 - 0.5, d.flux_e[:, k],
                                p.bands["VIS"], p, pixel_scale_arcsec=0.1, angles=angles, rel=rel,
                                r_in=4.5, r_out=6.5, halo_jitter=d.halo_jitter, spike_jitter=d.spike_jitter,
-                               min_peak_e=sim._off_floor_e["VIS"])
+                               min_peak_e=stars.floor_e["VIS"])
         hit.append(img.max() >= 21.0)
     assert 0.085 < np.mean(hit) < 0.17
 

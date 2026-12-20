@@ -27,31 +27,25 @@ import numpy as np
 from euclid_polish.config import BandConfig, Config
 from euclid_polish.image import Image, Role
 from euclid_polish.instrument import EUCLID
-from euclid_polish.photometry import ab_mag_to_electrons, electrons_to_ab_mag
 from euclid_polish.provenance.defaults import mint_id
 from euclid_polish.provenance.records import Stamp
 from euclid_polish.psf import PSF
-from euclid_polish.psf.model import ElasticWarp, EnsemblePSF, PSFModel, as_psf_model, on_hr_grid
-from euclid_polish.psf.psf_set import PSFSample, PSFSet
+from euclid_polish.psf.model import PSFModel, on_hr_grid
+from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.sky.observation.blank_pixels import BAND_NAMES as BLANK_MASK_BAND_NAMES
 from euclid_polish.sky.observation.blank_pixels import BlankPixelModel
-from euclid_polish.sky.observation.bright_stars import (
-    FarFieldParams,
-    OffFieldPrior,
-    TrailParams,
-    draw_jitter,
-    draw_off_field_stars,
-    draw_trail_masks,
-    far_field_flux,
-    join_radii,
-    load_far_field_params,
-    load_off_field_prior,
-    load_trail_params,
-    render_far_field,
-    ridge_reach_arcsec,
-    spike_ridges,
-    trail_axis,
+from euclid_polish.sky.observation.bright_star_light import (
+    DEFAULT_SPIKES,
+    BrightStarTrails,
+    FarFieldLight,
+    KernelSpikes,
+    OffFieldStars,
+    SceneStars,
+    join_annuli,
+    measured_kernels,
+    tapered_at,
 )
+from euclid_polish.sky.observation.far_field import load_far_field_params
 from euclid_polish.sky.observation.field_variations import (
     DistantStarWing,
     add_distant_star_wings,
@@ -74,29 +68,11 @@ from euclid_polish.sky.observation.parts import (
     check_noise,
     pixel_scatter,
 )
-from euclid_polish.sky.observation.psf_input import _complete_sets, _config_of_model
+from euclid_polish.sky.observation.psf_input import resolve_psf
 from euclid_polish.sky.observation.saturation import (
     StarSaturationModel,
     apply_saturation_masking,
 )
-
-# ---------------------------------------------------------------------------
-# Forward model
-# ---------------------------------------------------------------------------
-
-@dataclass(frozen=True)
-class _BrightStars:
-    """Stars whose far field is drawn, one entry per star.
-
-    ``row`` and ``column`` are whole HR pixels and may lie outside the field. ``flux_e`` has shape
-    ``(N, C)``. The jitters are factors on the halo and on the spikes, shared by the bands.
-    """
-
-    row: np.ndarray
-    column: np.ndarray
-    flux_e: np.ndarray
-    halo_jitter: np.ndarray
-    spike_jitter: np.ndarray
 
 
 @dataclass(frozen=True)
@@ -106,8 +82,20 @@ class _SceneDraws:
     wings: tuple[DistantStarWing, ...]
     noise_state: Any                                 # MosaicNoiseState, or what a custom noise model drew
     psf_sample: Any                                  # None for the mean kernel of a set
-    field_stars: _BrightStars | None
-    off_field_stars: _BrightStars | None
+    field_stars: SceneStars | None
+    off_field_stars: SceneStars | None
+
+
+def _depth_quantile(level_e: float | None, rng: np.random.Generator) -> float:
+    """Place of a scene among the measured sky positions, from the shallowest (0) to the deepest (1).
+
+    ``level_e`` is its sky noise level in H_E. None draws the place at random.
+    """
+    if level_e is None:
+        return float(rng.random())
+    table = load_mer_noise_levels()
+    measured = table.levels_e[:, table.bands.index("H_E")]
+    return float((np.sum(measured > level_e) + rng.random()) / (len(measured) + 1))
 
 
 class ObservationSimulator:
@@ -162,30 +150,18 @@ class ObservationSimulator:
         noise_model: NoiseModel | None = None,
         extra_artifacts: Sequence[Artifact] = (),
     ) -> None:
-        self.config = config or ObservationSimulatorConfig()
-        self.instrument = EUCLID.replace(hr_scale_arcsec=self.config.hr_pixel_scale)
-        self._psf = self._resolve_psf(psfs_by_band, psf_sets_by_band, psf, gaussian_fallback)
+        settings = config or ObservationSimulatorConfig()
+        self.instrument = EUCLID.replace(hr_scale_arcsec=settings.hr_pixel_scale)
+        self._psf, self.config = resolve_psf(
+            settings, self.instrument, psf=psf, psfs_by_band=psfs_by_band, psf_sets_by_band=psf_sets_by_band,
+            gaussian_fallback=gaussian_fallback)
         self._noise_model = None if noise_model is None else check_noise(noise_model)
         self._mosaic = mosaic_noise(self.config)
         self._extra_artifacts = check_artifacts(extra_artifacts)
-        # Far field: per band the join annulus, the expected share of the flux
-        # beyond it, and the level below which it is not drawn.
-        self._far_params: FarFieldParams | None = None
-        self._far_join: dict[str, tuple[float, float]] = {}
-        self._far_flux: dict[str, float] = {}
-        self._far_floor_e: dict[str, float] = {}
-        self._far_ridges: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
-        self._off_prior: OffFieldPrior | None = None
-        self._off_reach = np.zeros(0)
-        self._off_floor_e: dict[str, float] = {}
-        self._trail_params: TrailParams | None = None
-        if self.config.bright_star_trails:
-            self._sets_of(self._psf)                 # the trails follow the spikes of the kernels
-            self._trail_params = load_trail_params()
-        if self.config.bright_star_far_field or self.config.nisp_psf_taper:
-            self._setup_far_field()
-        if self.config.off_field_stars:
-            self._setup_off_field()
+        self._far_field: FarFieldLight | None = None
+        self._off_field: OffFieldStars | None = None
+        self._trails: BrightStarTrails | None = None
+        self._set_up_bright_stars()
         self._sat_model = StarSaturationModel() if self.config.add_saturation else None
         self._blank_model = (BlankPixelModel(self.config.blank_pixels)
                              if self.config.blank_pixels else None)
@@ -202,225 +178,25 @@ class ObservationSimulator:
             return self._noise_model
         return self._mosaic if self.config.add_noise else None
 
-    def _resolve_psf(
-        self,
-        psfs_by_band: Mapping[str, PSF] | None,
-        psf_sets_by_band: Mapping[str, PSFSet] | None,
-        psf: Any,
-        gaussian_fallback: bool,
-    ) -> PSFModel:
-        if psf is None:
-            sets: Mapping[str, PSFSet] = _complete_sets(
-                psf_sets_by_band, psfs_by_band, self.instrument, gaussian_fallback)
-        elif psfs_by_band is not None or psf_sets_by_band is not None:
-            raise ValueError("give the PSF once: psf, or psfs_by_band and psf_sets_by_band")
-        else:
-            model = as_psf_model(psf, self.instrument)
-            if isinstance(psf, PSFModel) or not isinstance(model, EnsemblePSF):
-                self.config = _config_of_model(self.config, model)
-                return model
-            sets = model.sets
+    def _set_up_bright_stars(self) -> None:
+        """Taper the kernels and build the parts of the bright-star model that the configuration asks for."""
         cfg = self.config
-        return EnsemblePSF(
-            sets, instrument=self.instrument,
-            unrotated_prob=float(cfg.psf_unrotated_prob),
-            warp=ElasticWarp(float(cfg.psf_warp_prob), float(cfg.psf_warp_alpha_max),
-                             float(cfg.psf_warp_sigma)))
-
-    @staticmethod
-    def _sets_of(psf: PSFModel) -> Mapping[str, PSFSet]:
-        if not isinstance(psf, EnsemblePSF):
-            raise ValueError(
-                "bright_star_far_field, nisp_psf_taper, off_field_stars and bright_star_trails need "
-                f"measured kernels (EnsemblePSF), got {type(psf).__name__}")
-        return psf.sets
-
-    # ------------------------------------------------------------------ #
-    # Bright stars beyond the PSF stamp
-    # ------------------------------------------------------------------ #
-
-    def _setup_far_field(self) -> None:
-        """Taper the kernels at their join annulus and price the far field.
-
-        VIS, and NISP with ``nisp_psf_taper``, join at ``bright_star_join_arcsec``. NISP without it keeps
-        its stamp and joins just inside the stamp's own edge taper.
-        """
-        cfg = self.config
-        if cfg.bright_star_far_field:
-            self._far_params = load_far_field_params()
-            table = load_mer_noise_levels()
-            self._far_floor_e = {
-                b: float(cfg.bright_star_min_peak_sigma) * float(np.median(table.levels_e[:, i]))
-                for i, b in enumerate(table.bands)}
-        sets = dict(self._sets_of(self._psf))
-        for band in self.instrument.bands:
-            nisp = band.name != Config.BAND_VIS.name
-            taper_nisp = nisp and cfg.nisp_psf_taper
-            if not (cfg.bright_star_far_field or taper_nisp):
-                continue
-            pset = sets[band.name]
-            half = 0.5 * min(pset.shape) * pset.pixel_scale
-            requested = cfg.bright_star_join_arcsec
-            if nisp and not taper_nisp:
-                edge = Config.PSF_TAPER_INNER_FRAC * half
-                requested = (edge - (requested[1] - requested[0]), edge)
-            r_in, r_out = join_radii(half, requested, Config.PSF_TAPER_INNER_FRAC)
-            sets[band.name] = pset.radially_tapered(r_in, r_out)
-            self._far_join[band.name] = (r_in, r_out)
-            if self._far_params is not None:
-                self._far_flux[band.name] = far_field_flux(
-                    self._far_params.bands[band.name], self._far_params, r_in, r_out)
-        assert isinstance(self._psf, EnsemblePSF)
-        self._psf = EnsemblePSF(sets, instrument=self.instrument, warp=self._psf.warp,
-                                unrotated_prob=self._psf.unrotated_prob)
-
-    def _ridges_for(self, band: BandConfig, psf: PSF,
-                    psf_sample: PSFSample | None) -> tuple[np.ndarray, np.ndarray]:
-        """Angles and heights of the spikes of a scene kernel.
-
-        Cached per band, member and roll; the elastic warp barely moves them.
-        """
-        key = (band.name,
-               None if psf_sample is None else int(psf_sample.index),
-               None if psf_sample is None else psf_sample.angle)
-        hit = self._far_ridges.get(key)
-        if hit is None:
-            n_spikes = self._far_params.n_spikes if self._far_params is not None else 6
-            hit = spike_ridges(psf.data, psf.pixel_scale, n_spikes)
-            self._far_ridges[key] = hit
-        return hit
-
-    def _vis_ridges(self, psf_sample: PSFSample | None) -> tuple[np.ndarray, np.ndarray]:
-        """The spikes of the scene's VIS kernel before its warp."""
-        band = Config.BAND_VIS
-        pset = self._sets_of(self._psf)[band.name]
-        if psf_sample is None:
-            psf = pset.mean()
-        else:
-            psf = pset.psfs[min(int(psf_sample.index), pset.n - 1)]
-            if psf_sample.angle is not None:
-                psf = psf.rotated(float(psf_sample.angle), order=3)
-        return self._ridges_for(band, psf, psf_sample)
-
-    def _apply_trails(
-        self,
-        lr_stack: np.ndarray,
-        rng: np.random.Generator,
-        draws: _SceneDraws,
-        star_data: np.ndarray | None,
-    ) -> None:
-        """Zero the blank trails of the scene's bright stars in place."""
-        assert self._trail_params is not None
-        k_vis = self.instrument.index(Config.BAND_VIS.name)
-        ys, xs, flux = [], [], []
-        if star_data is not None:
-            rows, columns = np.nonzero(star_data[..., k_vis])
-            ys.append(rows)
-            xs.append(columns)
-            flux.append(star_data[rows, columns, k_vis])
-        if draws.off_field_stars is not None:
-            ys.append(draws.off_field_stars.row)
-            xs.append(draws.off_field_stars.column)
-            flux.append(draws.off_field_stars.flux_e[:, k_vis])
-        if not ys:
+        if not (cfg.bright_star_far_field or cfg.nisp_psf_taper or cfg.bright_star_trails):
             return
-        hy, hx = np.concatenate(ys), np.concatenate(xs)
-        f_vis = np.asarray(np.concatenate(flux), np.float64)
-        keep = f_vis > 0.0
-        mags = np.asarray(electrons_to_ab_mag(f_vis[keep], Config.BAND_VIS), np.float64).reshape(-1)
-        limit = max(self._trail_params.vis_mag_max, self._trail_params.nisp_mag_max)
-        if not np.any(mags < limit):
-            return
-        angles, rel = self._vis_ridges(draws.psf_sample)
-        axis = trail_axis(angles, rel, self._trail_params.axis_offset_deg)
-        mask = draw_trail_masks(
-            rng, self._trail_params, lr_stack.shape[:2],
-            self._on_lr_grid(hy[keep]), self._on_lr_grid(hx[keep]), mags, axis,
-            band_names=self.instrument.band_names,
-            pixel_scale_arcsec=self.instrument.lr_scale_arcsec,
-        )
-        lr_stack[mask] = 0.0
-
-    def _on_lr_grid(self, hr_position: np.ndarray) -> np.ndarray:
-        """LR pixel coordinate of an HR pixel coordinate; pixel centers are whole numbers on both."""
-        return (hr_position + 0.5) / float(self.instrument.rebin) - 0.5
-
-    def _setup_off_field(self) -> None:
-        """Load the counts and, per magnitude bin, how far beyond the field its brightest star reaches in."""
-        assert self._far_params is not None
-        prior = load_off_field_prior()
-        table = load_mer_noise_levels()
-        sigma = {b: float(np.median(table.levels_e[:, i])) for i, b in enumerate(table.bands)}
-        ratio = {b: float(np.percentile(prior.colour_ratios[:, j], 95))
-                 for j, b in enumerate(prior.colour_bands)}
-        ratio[Config.BAND_VIS.name] = 1.0
-        frac = float(self.config.off_field_min_peak_sigma)
-        reach = []
-        for mag in prior.mag_lo:
-            vis_e = float(ab_mag_to_electrons(float(mag), Config.BAND_VIS))
-            reach.append(max(
-                ridge_reach_arcsec(self._far_params.bands[b], self._far_params,
-                                   vis_e * ratio[b], frac * sigma[b])
-                for b in self.instrument.band_names))
-        self._off_prior = prior
-        self._off_reach = np.asarray(reach)
-        self._off_floor_e = {b: frac * sigma[b] for b in self.instrument.band_names}
-
-    def _draw_off_field(
-        self, field_shape: tuple[int, int], rng: np.random.Generator,
-    ) -> _BrightStars | None:
-        """One scene's stars outside the field, None without any."""
-        assert self._off_prior is not None and self._far_params is not None
-        prior = self._off_prior
-        ys, xs, mags, colour = draw_off_field_stars(
-            rng, prior, self._off_reach, field_shape, self.config.hr_pixel_scale)
-        if ys.size == 0:
-            return None
-        flux = np.empty((ys.size, len(self.instrument.bands)))
-        vis_e = np.asarray(ab_mag_to_electrons(mags, Config.BAND_VIS), np.float64)
-        flux[:, self.instrument.index(Config.BAND_VIS.name)] = vis_e
-        for j, name in enumerate(prior.colour_bands):
-            flux[:, self.instrument.index(name)] = vis_e * prior.colour_ratios[colour, j]
-        halo_jitter, spike_jitter = draw_jitter(int(ys.size), self._far_params, rng)
-        return _BrightStars(np.round(ys).astype(np.int64), np.round(xs).astype(np.int64), flux,
-                            halo_jitter, spike_jitter)
-
-    def _draw_field_stars(
-        self, star_data: np.ndarray, rng: np.random.Generator,
-    ) -> _BrightStars | None:
-        """The stars of the scene with one draw of their far-field amplitudes, None without any."""
-        assert self._far_params is not None
-        rows, columns = np.nonzero(np.any(star_data != 0.0, axis=-1))
-        if not rows.size:
-            return None
-        halo_jitter, spike_jitter = draw_jitter(int(rows.size), self._far_params, rng)
-        return _BrightStars(rows, columns, star_data[rows, columns], halo_jitter, spike_jitter)
-
-    def _far_field_lr(
-        self,
-        k: int,
-        groups: Sequence[tuple[_BrightStars, float]],
-        psf: PSF,
-        psf_sample: PSFSample | None,
-        lr_shape: tuple[int, int],
-    ) -> np.ndarray:
-        """Far-field light of band ``k`` on the LR grid, for groups of stars with their lowest level."""
-        assert self._far_params is not None
-        band = self.instrument.bands[k]
-        angles, rel = self._ridges_for(band, psf, psf_sample)
-        r_in, r_out = self._far_join[band.name]
-        return render_far_field(
-            lr_shape,
-            self._on_lr_grid(np.concatenate([stars.row for stars, _ in groups])),
-            self._on_lr_grid(np.concatenate([stars.column for stars, _ in groups])),
-            np.concatenate([np.asarray(stars.flux_e[:, k], np.float64) for stars, _ in groups]),
-            self._far_params.bands[band.name], self._far_params,
-            pixel_scale_arcsec=self.config.hr_pixel_scale * float(self.instrument.rebin),
-            angles=angles, rel=rel, r_in=r_in, r_out=r_out,
-            halo_jitter=np.concatenate([stars.halo_jitter for stars, _ in groups]),
-            spike_jitter=np.concatenate([stars.spike_jitter for stars, _ in groups]),
-            min_peak_e=np.concatenate([np.full(stars.row.size, floor) for stars, floor in groups]),
-        )
+        psf = measured_kernels(self._psf)
+        annuli = join_annuli(cfg, psf, self.instrument)
+        if annuli:
+            self._psf = psf = tapered_at(psf, annuli, self.instrument)
+        params = load_far_field_params() if cfg.bright_star_far_field else None
+        spikes = KernelSpikes(DEFAULT_SPIKES if params is None else params.n_spikes)
+        if params is not None:
+            self._far_field = FarFieldLight(
+                params, annuli, float(cfg.bright_star_min_peak_sigma), self.instrument, spikes)
+            if cfg.off_field_stars:
+                self._off_field = OffFieldStars(
+                    params, float(cfg.off_field_min_peak_sigma), self.instrument)
+        if cfg.bright_star_trails:
+            self._trails = BrightStarTrails(psf.sets[Config.BAND_VIS.name], self.instrument, spikes)
 
     def warm_up(self) -> None:
         """Compile the numba kernel of the elastic warp for the dtype of these PSFs.
@@ -474,10 +250,9 @@ class ObservationSimulator:
         elif cfg.add_noise:
             noise_state = self._mosaic.draw(lr_shape, self.instrument, rng)
         psf_sample = self._psf.sample(rng) if cfg.randomize_psf else None
-        field_stars = (self._draw_field_stars(star_data, rng)
-                       if self._far_params is not None and star_data is not None else None)
-        off_field_stars = (self._draw_off_field(hr_shape, rng)
-                           if self._off_prior is not None else None)
+        field_stars = (self._far_field.draw_stars(star_data, rng)
+                       if self._far_field is not None and star_data is not None else None)
+        off_field_stars = self._off_field.draw(hr_shape, rng) if self._off_field is not None else None
         return _SceneDraws(wings, noise_state, psf_sample, field_stars, off_field_stars)
 
     def _observe_optics(
@@ -489,7 +264,7 @@ class ObservationSimulator:
         """
         band = self.instrument.bands[k]
         psf = on_hr_grid(self._psf.kernel(band.name, draws.psf_sample), self.instrument, band.name)
-        far_share = self._far_flux.get(band.name, 0.0)
+        far_share = 0.0 if self._far_field is None else self._far_field.flux_share[band.name]
         hr_e = psf.convolved_with(scene)
         if far_share > 0.0:
             hr_e *= np.float32(1.0 - far_share)
@@ -510,15 +285,16 @@ class ObservationSimulator:
         if star_e is None:
             return signal_e, None
         star_signal_e = self.sum_rebin(star_e, self.instrument.rebin)
-        groups = []
-        if draws.field_stars is not None and in_field:
-            groups.append((draws.field_stars, self._far_floor_e[band.name]))
-        if off_field is not None:
-            groups.append((off_field, self._off_floor_e[band.name]))
-        if groups and band.name in self._far_flux:
-            far_e = self._far_field_lr(k, groups, psf, draws.psf_sample, signal_e.shape)
-            signal_e = signal_e + far_e
-            star_signal_e = star_signal_e + far_e
+        if self._far_field is not None:
+            groups = []
+            if draws.field_stars is not None and in_field:
+                groups.append((draws.field_stars, self._far_field.floor_e[band.name]))
+            if self._off_field is not None and off_field is not None:
+                groups.append((off_field, self._off_field.floor_e[band.name]))
+            if groups:
+                far_e = self._far_field.render(k, groups, psf, draws.psf_sample, signal_e.shape)
+                signal_e = signal_e + far_e
+                star_signal_e = star_signal_e + far_e
         return signal_e, star_signal_e
 
     def _add_band_noise(
@@ -609,13 +385,8 @@ class ObservationSimulator:
         """
         if self._blank_model is None:
             return
-        level = (sky_levels or {}).get("H_E")
-        if level is None:
-            depth = float(rng.random())
-        else:
-            table = load_mer_noise_levels()
-            measured = table.levels_e[:, table.bands.index("H_E")]
-            depth = float((np.sum(measured > level) + rng.random()) / (len(measured) + 1))
+        sky_levels = sky_levels or {}
+        depth = _depth_quantile(sky_levels.get("H_E"), rng)
         cores = self._sat_model is not None and trigger_stack is not None
         blank, light, _ = self._blank_model.draw_with_light(
             lr_stack.shape[:2], depth, rng,
@@ -626,7 +397,7 @@ class ObservationSimulator:
             plane = lr_stack[..., self.instrument.index(name)]
             if light is not None and light[..., k].any():
                 # Persistence light comes in units of the band's MER RMS level.
-                level = (sky_levels or {}).get(name)
+                level = sky_levels.get(name)
                 plane += light[..., k] * float(
                     self.instrument[name].mer_rms_e if level is None else level)
             plane[blank[..., k]] = 0.0
@@ -745,33 +516,40 @@ class ObservationSimulator:
         else:
             sky_levels = None if self._noise_model is not None else draws.noise_state.sky_rms_e
             self.apply_blank_pixels(lr_stack, rng, sky_levels, trigger_stack, star_trigger_stack)
-            if self._trail_params is not None:
-                self._apply_trails(lr_stack, rng, draws, star_data)
+            if self._trails is not None:
+                self._trails.blank(lr_stack, rng, star_plane=star_data, off_field=draws.off_field_stars,
+                                   psf_sample=draws.psf_sample)
         if artifact_rng is not None:
             lr_stack = apply_artifacts(
                 lr_stack, trigger_stack, self._extra_artifacts, self.instrument, artifact_rng)
 
-        target = scene.astype(np.float32, copy=True)
-        if star_data is not None:
-            target += star_data
+        return self._observation(hr_4ch, lr_stack), _clean_target(hr_4ch, scene, star_data)
+
+    def _observation(self, hr_4ch: Image, lr_stack: np.ndarray) -> Image:
         wcs = hr_4ch.fits_wcs
-        lr_img = Image(
+        return Image(
             data=lr_stack,
             pixel_scale_arcsec=self.instrument.lr_scale_arcsec,
             band_names=self.instrument.band_names,
             is_clean=False,
-            fits_wcs=None if wcs is None else wcs.scaled(1.0 / rebin),
+            fits_wcs=None if wcs is None else wcs.scaled(1.0 / self.instrument.rebin),
             index=hr_4ch.index,
             subset=hr_4ch.subset,
         )
-        hr_img = Image(
-            data=target,
-            pixel_scale_arcsec=hr_4ch.pixel_scale_arcsec,
-            band_names=self.instrument.band_names,
-            is_clean=True,
-            fits_wcs=wcs,
-            index=hr_4ch.index,
-            subset=hr_4ch.subset,
-            metadata=hr_4ch.metadata,
-        )
-        return lr_img, hr_img
+
+
+def _clean_target(hr_4ch: Image, scene: np.ndarray, star_data: np.ndarray | None) -> Image:
+    """The target of a scene trimmed to ``scene``: the scene plus its stars."""
+    target = scene.astype(np.float32, copy=True)
+    if star_data is not None:
+        target += star_data
+    return Image(
+        data=target,
+        pixel_scale_arcsec=hr_4ch.pixel_scale_arcsec,
+        band_names=hr_4ch.band_names,
+        is_clean=True,
+        fits_wcs=hr_4ch.fits_wcs,
+        index=hr_4ch.index,
+        subset=hr_4ch.subset,
+        metadata=hr_4ch.metadata,
+    )
