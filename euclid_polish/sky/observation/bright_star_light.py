@@ -116,7 +116,10 @@ def _on_lr_grid(hr_position: np.ndarray, instrument: Instrument) -> np.ndarray:
 class KernelSpikes:
     """Angles and heights of the diffraction spikes of scene kernels.
 
-    They are measured once per band, member of the set and roll: the elastic warp barely moves them.
+    The first kernel that comes for a band, a member of the set and a roll is measured, and its spikes serve
+    every later scene with the same three. The elastic warp is not part of this key, although it moves the
+    spikes. With a warp, the far field and the trails of a scene therefore depend on the scenes that the
+    same simulator rendered before.
     """
 
     def __init__(self, n_spikes: int = DEFAULT_SPIKES) -> None:
@@ -124,7 +127,10 @@ class KernelSpikes:
         self._measured: dict[tuple, tuple[np.ndarray, np.ndarray]] = {}
 
     def of(self, band_name: str, psf: PSF, sample: PSFSample | None) -> tuple[np.ndarray, np.ndarray]:
-        """Spikes of ``psf``, the kernel of a band for one ``sample`` (None: the mean of the set)."""
+        """Spikes of the kernel of a band for one ``sample`` (None: the mean of the set).
+
+        ``psf`` is measured only if it is the first one for this member and roll.
+        """
         key = (band_name,) + ((None, None) if sample is None else (int(sample.index), sample.angle))
         if key not in self._measured:
             self._measured[key] = spike_ridges(psf.data, psf.pixel_scale, self._n_spikes)
@@ -283,7 +289,11 @@ class BrightStarTrails:
         lr_stack[mask] = 0.0
 
     def _spikes_of_scene(self, sample: PSFSample | None) -> tuple[np.ndarray, np.ndarray]:
-        """The spikes of the scene's VIS kernel before its warp."""
+        """The spikes of the scene's VIS kernel.
+
+        They are those of the kernel before its warp only if no far field was drawn for this member and roll.
+        The far field runs first and gives :class:`KernelSpikes` the warped kernel.
+        """
         kernels = self._vis_kernels
         if sample is None:
             psf = kernels.mean()

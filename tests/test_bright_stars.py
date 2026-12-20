@@ -9,9 +9,10 @@ import pytest
 from euclid_polish.config import Config
 from euclid_polish.image import Image
 from euclid_polish.psf import PSF
-from euclid_polish.psf.psf_set import PSFSet
+from euclid_polish.psf.psf_set import PSFSample, PSFSet
 from euclid_polish.sky.generation.sky_simulator import _deposit_star, inject_bright_stars
 from euclid_polish.sky.generation.stellar_sed import EmpiricalStellarPrior
+from euclid_polish.sky.observation.bright_star_light import KernelSpikes
 from euclid_polish.sky.observation.bright_stars import (
     FarFieldBand,
     draw_infield_bright_magnitudes,
@@ -136,6 +137,18 @@ def test_spike_angles_follow_the_kernel_and_its_roll(roll):
     expect = (SPIKE_DEG - roll + 60.0 * np.arange(6)) % 360.0
     assert _angle_error(angles, expect) < 1.0
     assert rel.mean() == pytest.approx(1.0)
+
+
+def test_the_first_kernel_of_a_member_and_roll_gives_the_spikes_of_all_later_scenes():
+    """A warped kernel does not get spikes of its own, so a scene depends on those before it."""
+    first, warped = (PSF(data=_spiky_kernel(511, first_deg=deg), pixel_scale=HR)
+                     for deg in (SPIKE_DEG, SPIKE_DEG + 3.0))
+    sample = PSFSample(index=0, angle=None, warp_seed=None)
+    spikes = KernelSpikes()
+    kept = spikes.of("VIS", first, sample)
+    assert spikes.of("VIS", warped, sample) is kept
+    assert not np.allclose(KernelSpikes().of("VIS", warped, sample)[0], kept[0])
+    assert spikes.of("VIS", warped, replace(sample, angle=10.0)) is not kept
 
 
 def test_kernel_without_ridges_gets_even_equal_ones():
