@@ -48,6 +48,13 @@ class TestConstruction:
 
         assert reopened.get("large")["params_json"] == payload
 
+    def test_a_file_that_is_no_job_log_is_refused_and_kept(self, tmp_path):
+        p = tmp_path / "log.csv"
+        p.write_text("42,ensemble_train,RUNNING\n43,ensemble_train,RUNNING\n")
+        with pytest.raises(ValueError, match="log.csv cannot be read"):
+            JobLog(str(p))
+        assert p.read_text().startswith("42,")
+
 
 # ---------------------------------------------------------------------------
 # Submission append

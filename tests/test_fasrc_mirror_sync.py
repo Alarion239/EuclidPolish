@@ -6,10 +6,14 @@ from __future__ import annotations
 import json
 import os
 
+import pytest
+
 from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.observability import JobLog, JobRecord
 from euclid_polish.web import fasrc_config, fasrc_jobs, fasrc_mirror
+from euclid_polish.web.app import create_app
 
 
 class _RecordingSSH:
@@ -92,3 +96,20 @@ def test_trigger_excludes_universal_models_the_registry_does_not_know(tmp_path, 
 
     assert ssh.pulls == [("/n/scratch/ckpt/ensemble/", str(local),
                           ("--delete-after", "--exclude=/member_218/"))]
+
+
+def test_nothing_is_copied_while_the_job_log_cannot_be_read(tmp_path, monkeypatch):
+    """Without the log the copy would not know which models exist only on the cluster."""
+    log = JobLog(str(tmp_path / "joblog.csv"))
+    monkeypatch.setattr(fasrc_jobs, "JOBLOG", log)
+    (tmp_path / "joblog.csv").write_bytes(b"jobid,step_id\n1,ensemble_\xff\xfe\n")
+    monkeypatch.setattr(fasrc_config, "load", lambda: _config(str(tmp_path / "ensemble")))
+    ssh = _RecordingSSH()
+    monkeypatch.setattr(fasrc_mirror, "STATE", _State(ssh))
+
+    with pytest.raises(DamagedFileError, match="joblog.csv cannot be read"):
+        fasrc_mirror.Mirror().trigger()
+
+    assert ssh.pulls == []
+    answer = create_app().test_client().get("/ensemble/training-jobs.json")
+    assert answer.status_code == 500 and "joblog.csv cannot be read" in answer.get_json()["error"]

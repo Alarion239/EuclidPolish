@@ -287,15 +287,6 @@ def _member_key(name: Any) -> str:
         return str(name)
 
 
-def _ledger_universal(jobs: Sequence[Mapping[str, Any]]) -> set[str]:
-    """The job log's universal models (:func:`ledger_universal_names`);
-    a log it cannot classify reads as none (the stage still answers)."""
-    try:
-        return set(ledger_universal_names([dict(j) for j in jobs]))
-    except Exception:  # noqa: BLE001 - one broken source must not hide the stage
-        return set()
-
-
 def _split_waiting(
     jobs: Sequence[Mapping[str, Any]], members: Mapping[str, Any], now: float
 ) -> tuple[list[str], list[str]]:
@@ -304,7 +295,7 @@ def _split_waiting(
     local = {r.get("name"): r for r in members.get("members") or []}
     archived = {r.get("name") for r in members.get("archived") or []}
     registered = {_member_key(n) for n in members.get("universal") or []}
-    universal = _ledger_universal(jobs)
+    universal = ledger_universal_names([dict(job) for job in jobs])
     cutoff = now - WAITING_DAYS * 86400
     out: dict[str, None] = {}
     uni: dict[str, None] = {}
@@ -350,7 +341,9 @@ def models_stage(
     to = "/models/universal"
     if m is None:
         return _loading("models", to)
-    waiting = universal_on_fasrc(jobs, m, now) if jobs else []
+    if jobs is None:
+        return _stage("models", "unknown", "the job log cannot be read", to=to)
+    waiting = universal_on_fasrc(jobs, m, now)
     if waiting:
         who = member_range(waiting) or ", ".join(waiting)
         return _stage(
@@ -530,7 +523,7 @@ def loop_payload(
         lambda: overview_payload(check_records_noise=check_records_noise), {}, errors, "overview"
     )
     members = _safe(lambda: members_payload(False, training_jobs()), {}, errors, "members")
-    jobs = _safe(training_jobs, [], errors, "jobs")
+    jobs = _safe(training_jobs, None, errors, "jobs")
     plates = _safe(nexus_plates.list_runs, {"runs": []}, errors, "plates")
     catalog = _safe(panel.catalog_payload, {}, errors, "catalog")
     stages = loop_stages(

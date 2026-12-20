@@ -208,12 +208,6 @@ def test_the_models_stage_classifies_with_the_ledger_rule(monkeypatch):
     assert (m["state"], m["reason"]) == ("stale", "1 new on FASRC")       # 211: the stub says member
     assert m["detail"].startswith("member 300 finished on FASRC")
 
-    def broken(jobs):
-        raise OSError("origin.json unreadable")
-
-    monkeypatch.setattr(sa, "ledger_universal_names", broken)
-    assert stages(jobs=jobs)["models"]["state"] == "current"      # still a verdict, never a crash
-
 
 def test_production_and_real_sr_from_their_checks():
     s = stages(alerts=alerts(
@@ -302,3 +296,14 @@ def test_a_broken_source_is_named_and_never_reads_current(sources, monkeypatch):
     models = next(s for s in out["stages"] if s["id"] == "models")
     assert models["state"] == "unknown"
     assert out["errors"] == {"members": "OSError: members.json unreadable"}
+
+
+def test_a_damaged_job_log_is_named_and_the_models_do_not_read_current(sources, monkeypatch):
+    def damaged():
+        raise ValueError("the log of the cluster jobs cannot be read")
+
+    monkeypatch.setattr(sa, "training_jobs", damaged)
+    out = sa.loop_payload(alerts=alerts, check_records_noise=dict, fresh=True)
+    models = next(s for s in out["stages"] if s["id"] == "models")
+    assert models["state"] == "unknown"
+    assert out["errors"]["jobs"] == "ValueError: the log of the cluster jobs cannot be read"

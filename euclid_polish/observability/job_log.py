@@ -34,7 +34,9 @@ import time
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TextIO
+
+from euclid_polish.io.damaged import DamagedFileError
 
 # Embedded population calibrations can make ``params_json`` substantially
 # larger than Python's conservative 128 KiB CSV default.  Every JobLog read
@@ -337,9 +339,7 @@ class JobLog:
                 return
             with open(self.csv_path, newline="", encoding="utf-8") as f:
                 version = _file_version(os.fstat(f.fileno()))
-                reader = csv.DictReader(f)
-                rows = list(reader)
-                header = list(reader.fieldnames or [])
+                header, rows = self._parse(f)
             if header == self.COLUMNS:
                 # Already current: the rows just parsed seed the read cache.
                 self._cache_rows, self._cache_key = rows, version
@@ -360,12 +360,25 @@ class JobLog:
                 # parsing: a write landing mid-parse changes the file's
                 # version, so the next read parses again.
                 version = _file_version(os.fstat(f.fileno()))
-                rows = list(csv.DictReader(f))
+                _header, rows = self._parse(f)
         except FileNotFoundError:
             self._cache_rows, self._cache_key = [], None
             return []
         self._cache_rows, self._cache_key = rows, version
         return rows
+
+    def _parse(self, log: TextIO) -> tuple[list[str], list[dict[str, str]]]:
+        """The header and the rows. A file that is no job log is refused: a later write would replace it."""
+        try:
+            reader = csv.DictReader(log)
+            rows = list(reader)
+            header = list(reader.fieldnames or [])
+            if header and "jobid" not in header:
+                raise ValueError("its first line has no column jobid")
+        except (ValueError, csv.Error) as error:
+            raise DamagedFileError(f"the log of the cluster jobs {self.csv_path} cannot be read: {error}. "
+                                   "Correct it, or move it away to start a new one.") from error
+        return header, rows
 
     def _write_all_locked(self, rows: list[dict[str, Any]]) -> None:
         out = [{k: self._stringify_value(r.get(k, "")) for k in self.COLUMNS}

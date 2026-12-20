@@ -25,12 +25,8 @@ def _split_names(raw) -> list[str]:
 def training_jobs() -> list[dict]:
     """Every ``ensemble_train`` submission in the local job log (newest
     first), with the members it created or continued and its recipe."""
-    try:
-        rows = fasrc_jobs.JOBLOG.history_for_step("ensemble_train")
-    except Exception:  # noqa: BLE001 — a missing/corrupt log is "no jobs"
-        return []
     out = []
-    for r in rows:
+    for r in fasrc_jobs.JOBLOG.history_for_step("ensemble_train"):
         try:
             params = json.loads(r.get("params_json") or "{}")
         except (TypeError, ValueError):
