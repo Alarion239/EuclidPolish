@@ -24,9 +24,8 @@ from euclid_polish.eval.stored_models import (
 from euclid_polish.io import fasrc_cache
 from euclid_polish.tracking import default_store
 from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import model_archive, panel, system_alerts
+from euclid_polish.web.helpers import health, model_archive, panel, system_alerts
 from euclid_polish.web.helpers import universal_models as um
-from euclid_polish.web.routes import system
 
 UNIVERSAL = {"asinh_knees": [0.1, 1.0, 10.0], "knee_loss": "balanced",
              "learned_output_knee": {"init_e": 10.0, "min_e": 0.1, "max_e": 1e4},
@@ -121,7 +120,7 @@ def test_without_a_pointer_there_is_no_production(env):
     spec = model_list.resolve_spec("production")
     assert not spec.available and spec.reads == () and spec.fingerprint is None
     assert panel.catalog_payload()["production_kind"] is None
-    assert system.check_production()["title"] == "No universal model is production"
+    assert health.check_production()["title"] == "No universal model is production"
 
 
 # ---- the evaluators' model ------------------------------------------------------ #
@@ -143,7 +142,7 @@ def test_an_sr_made_by_the_gate_reads_production_changed(monkeypatch):
 
 def test_the_checks_name_the_universal_production(env):
     er.set_production(env, "238")
-    check = system.check_production()
+    check = health.check_production()
     assert check["state"] == "ok" and check["title"] == "Production is Universal 238"
     assert check["to"] == "/models/universal"
     assert check["facts"] == {"model": "universal:member_238", "label": "Universal 238"}

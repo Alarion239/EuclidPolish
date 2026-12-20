@@ -12,7 +12,7 @@ gate, then two groups of rows.
   the field statistics (whose input, the multipoint archive reference, is
   that row's problem when it is missing).
 
-Every item has the Home health-check shape (``routes/system.py``):
+Every item has the Home health-check shape (``helpers/health.py``):
 ``{id, label, state: ok|warn|bad|unknown, title, detail, to, action?, facts}``
 plus ``group`` and ``records`` — whether the local records were built with
 this ingredient (``current`` / ``predates`` / ``unknown``, from file times or
@@ -35,7 +35,7 @@ from euclid_polish.population.survey.galaxy_counts import read_q1_galaxy_apertur
 from euclid_polish.population.survey.galaxy_sizes import read_q1_galaxy_radius_statistics
 from euclid_polish.sky.observation.mer_noise_levels import TABLE_PATH
 from euclid_polish.web import euclid_session, job_config
-from euclid_polish.web.helpers import galaxy_distributions, population_comparison, tng_radii
+from euclid_polish.web.helpers import galaxy_distributions, health, population_comparison, tng_radii
 from euclid_polish.web.helpers.paths import _sky_records_local_dir
 from euclid_polish.web.helpers.population_calibration import active_star_path, joint_galaxy_state, star_state
 from euclid_polish.web.helpers.status import psf_inventory_payload
@@ -256,19 +256,16 @@ def tng_radii_item(now: float | None = None) -> dict[str, Any]:
                  detail=str(reason), to=to, action=refresh, facts=facts)
 
 
-def noise_model_item(check_records_noise: Callable[[], dict[str, Any]] | None = None) -> dict[str, Any]:
+def noise_model_item() -> dict[str, Any]:
     """The noise-level table the generator draws from; its ``records`` tick is
-    the Home ``records-noise`` check (``routes/system.py``, passed in by
-    ``routes/realism.py`` so this helper never imports a route module)."""
+    the Home ``records-noise`` check."""
     table = read_json(TABLE_PATH) or {}
     rows = table.get("rows") or []
-    records = None
-    if check_records_noise is not None:
-        try:
-            records = noise_records_tick(check_records_noise())
-        except Exception as exc:  # noqa: BLE001 — a failing probe reads "unknown", never a 500
-            records = {"state": "unknown", "detail": f"Could not read the local records: {exc}",
-                       "records_at": None, "prior_at": None}
+    try:
+        records = noise_records_tick(health.check_records_noise())
+    except Exception as exc:  # noqa: BLE001 — a failing probe reads "unknown", never a 500
+        records = {"state": "unknown", "detail": f"Could not read the local records: {exc}",
+                   "records_at": None, "prior_at": None}
     return _item(
         "noise-model", "Noise", "ok" if rows else "bad",
         f"Noise model {Config.NOISE_MODEL.rsplit('-', 1)[-1]}" if rows else "Noise-level table missing",
@@ -466,10 +463,7 @@ def generation_gate(galaxy: dict[str, Any], star: dict[str, Any]) -> dict[str, A
     }
 
 
-def overview_payload(
-    *, check_records_noise: Callable[[], dict[str, Any]], now: float | None = None,
-    records_dir: str | None = None,
-) -> dict[str, Any]:
+def overview_payload(*, now: float | None = None, records_dir: str | None = None) -> dict[str, Any]:
     galaxy = joint_galaxy_state()
     star = star_state()
     availability = population_comparison.availability()
@@ -477,7 +471,7 @@ def overview_payload(
     items = [
         galaxy_item(galaxy, records_at),
         star_item(star, records_at),
-        noise_model_item(check_records_noise),
+        noise_model_item(),
         psf_item(),
         tng_radii_item(now),
         saturation_item(),

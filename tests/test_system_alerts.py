@@ -262,11 +262,12 @@ def test_relative_and_member_range_match_the_console_formats():
 def sources(monkeypatch):
     calls = {"n": 0}
 
-    def overview_payload(*, check_records_noise):
+    def overview_payload():
         calls["n"] += 1
         return overview()
 
     monkeypatch.setattr(sa, "overview_payload", overview_payload)
+    monkeypatch.setattr(sa.health, "alerts_payload", lambda *, fresh: alerts())
     monkeypatch.setattr(sa, "members_payload", lambda jobs=(): MEMBERS)
     monkeypatch.setattr(sa, "training_jobs", lambda: [])
     monkeypatch.setattr(sa.nexus_plates, "list_runs", lambda: PLATES)
@@ -277,21 +278,21 @@ def sources(monkeypatch):
 
 
 def test_loop_payload_gathers_memoises_and_recomputes_when_fresh(sources):
-    out = sa.loop_payload(alerts=alerts, check_records_noise=dict)
+    out = sa.loop_payload()
     assert [s["id"] for s in out["stages"]] == list(sa.STAGE_LABELS)
     assert out["counts"]["current"] == 6 and out["errors"] == {}
-    sa.loop_payload(alerts=alerts, check_records_noise=dict)
+    sa.loop_payload()
     assert sources["n"] == 1
-    sa.loop_payload(alerts=alerts, check_records_noise=dict, fresh=True)
+    sa.loop_payload(fresh=True)
     assert sources["n"] == 2
 
 
 def test_a_broken_source_is_named_and_never_reads_current(sources, monkeypatch):
-    def boom(starless, jobs=()):
+    def boom(jobs=()):
         raise OSError("members.json unreadable")
 
     monkeypatch.setattr(sa, "members_payload", boom)
-    out = sa.loop_payload(alerts=alerts, check_records_noise=dict, fresh=True)
+    out = sa.loop_payload(fresh=True)
     models = next(s for s in out["stages"] if s["id"] == "models")
     assert models["state"] == "unknown"
     assert out["errors"] == {"members": "OSError: members.json unreadable"}
@@ -302,7 +303,7 @@ def test_a_damaged_job_log_is_named_and_the_models_do_not_read_current(sources, 
         raise ValueError("the log of the cluster jobs cannot be read")
 
     monkeypatch.setattr(sa, "training_jobs", damaged)
-    out = sa.loop_payload(alerts=alerts, check_records_noise=dict, fresh=True)
+    out = sa.loop_payload(fresh=True)
     models = next(s for s in out["stages"] if s["id"] == "models")
     assert models["state"] == "unknown"
     assert out["errors"]["jobs"] == "ValueError: the log of the cluster jobs cannot be read"

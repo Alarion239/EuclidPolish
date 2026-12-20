@@ -19,7 +19,6 @@ from euclid_polish.web.helpers import realism_overview as overview
 from euclid_polish.web.helpers.noise_levels import noise_position
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import population_comparison as pc_routes
-from euclid_polish.web.routes import realism as realism_routes
 from euclid_polish.web.steps.generation import SyntheticGenerateStep
 
 ACTIVE_GALAXY = {"fingerprint": "g" * 64, "valid": True, "version": 15,
@@ -51,7 +50,7 @@ def states(monkeypatch):
     monkeypatch.setattr(overview, "joint_galaxy_state", lambda: box["galaxy"])
     monkeypatch.setattr(overview, "star_state", lambda: box["star"])
     monkeypatch.setattr(overview.population_comparison, "availability", lambda: box["availability"])
-    monkeypatch.setattr(realism_routes, "check_records_noise", lambda: {
+    monkeypatch.setattr(overview.health, "check_records_noise", lambda: {
         "state": "unknown", "title": "Noise model of the local records unverified",
         "detail": "not in the local store", "to": "/data/records", "facts": {"local_only": True}})
     monkeypatch.setattr(overview.galaxy_distributions, "artifact_state", lambda: {
@@ -271,7 +270,7 @@ def test_realism_get_handlers_never_write_into_data(monkeypatch, tmp_path):
     data = tmp_path / "data"
     data.mkdir()
     monkeypatch.setattr(Config, "DATA_DIR", str(data))
-    monkeypatch.setattr(realism_routes, "check_records_noise", lambda: {"state": "unknown", "title": "x"})
+    monkeypatch.setattr(overview.health, "check_records_noise", lambda: {"state": "unknown", "title": "x"})
     client = create_app().test_client()
     for url in ("/api/realism/overview", "/api/noise", "/api/noise/positions/102021990",
                 "/api/galaxy-distributions", "/api/galaxy-distributions/joint-pair?x=vis&y=log_re",

@@ -1,5 +1,5 @@
-"""``routes/system.py``: the console's system facts (System › Code and Storage) and
-the Home health checks (``/api/system/alerts``).
+"""The console's system facts (System › Code and Storage, ``helpers/system_facts.py``) and
+the Home health checks (``helpers/health.py``), with their addresses.
 
 Everything here is local and must work offline; nothing touches FASRC.
 """
@@ -18,8 +18,8 @@ import pytest
 from euclid_polish.config import Config
 from euclid_polish.web import fasrc_config, fasrc_fetcher
 from euclid_polish.web.app import create_app
+from euclid_polish.web.helpers import health, system_alerts, system_facts
 from euclid_polish.web.jobs import REGISTRY
-from euclid_polish.web.routes import system
 
 GIB = 1024 ** 3
 Usage = namedtuple("Usage", "total used free")
@@ -36,10 +36,9 @@ def client():
 @pytest.fixture(autouse=True)
 def _fresh_state(tmp_path, monkeypatch):
     """A private disk-usage cache file and no memoised checks."""
-    monkeypatch.setattr(system, "DISK_USAGE_CACHE_PATH", str(tmp_path / "cache" / "disk.json"))
-    system.reset_caches()
-    yield
-    system.reset_caches()
+    monkeypatch.setattr(system_facts, "DISK_USAGE_CACHE_PATH", str(tmp_path / "cache" / "disk.json"))
+    monkeypatch.setattr(system_facts, "_DISK_CACHE", None)
+    monkeypatch.setattr(health, "_ALERTS", None)
 
 
 def _wait(job_id: str, timeout: float = 10.0) -> dict:
@@ -64,11 +63,11 @@ def _wait(job_id: str, timeout: float = 10.0) -> dict:
     (0, 0, "unknown"),
 ])
 def test_disk_level_thresholds(free, total, level):
-    assert system.disk_level(free, total) == level
+    assert system_facts.disk_level(free, total) == level
 
 
 def test_system_reports_runtime_and_free_space(client, monkeypatch):
-    monkeypatch.setattr(system.shutil, "disk_usage", lambda _p: Usage(460 * GIB, 441 * GIB, 19 * GIB))
+    monkeypatch.setattr(system_facts.shutil, "disk_usage", lambda _p: Usage(460 * GIB, 441 * GIB, 19 * GIB))
     body = client.get("/api/system").get_json()
     assert body["python"]["version"] == platform.python_version()
     assert body["platform"]["system"] == platform.system()
@@ -76,15 +75,15 @@ def test_system_reports_runtime_and_free_space(client, monkeypatch):
     disk = body["disk"]
     assert disk["free_bytes"] == 19 * GIB and disk["total_bytes"] == 460 * GIB
     assert disk["level"] == "warn"
-    assert disk["warn_below_bytes"] == system.DISK_WARN_FREE_BYTES
-    assert disk["bad_below_bytes"] == system.DISK_BAD_FREE_BYTES
+    assert disk["warn_below_bytes"] == system_facts.DISK_WARN_FREE_BYTES
+    assert disk["bad_below_bytes"] == system_facts.DISK_BAD_FREE_BYTES
     assert body["experiments"]["cache_budget_bytes"] > 0
     assert body["experiments"]["min_free_bytes"] > 0
 
 
 def test_system_get_never_starts_a_job(client, monkeypatch):
     spawned = []
-    monkeypatch.setattr(system, "spawn_disk_usage_refresh", lambda: spawned.append(1) or "x")
+    monkeypatch.setattr(system_facts, "spawn_disk_usage_refresh", lambda: spawned.append(1) or "x")
     roots = client.get("/api/system").get_json()["roots"]
     assert spawned == []
     assert roots["items"] == [] and roots["computed_at"] is None
@@ -122,9 +121,9 @@ def _tree(tmp_path):
 def test_measure_tree_counts_bytes_and_files_without_following_links(tmp_path):
     data = _tree(tmp_path)
     (data / "vis" / "link").symlink_to(data / "euclid_psf")
-    out = system.measure_tree(str(data / "vis"))
+    out = system_facts.measure_tree(str(data / "vis"))
     assert out["bytes"] == 1024 and out["files"] == 2
-    assert system.measure_tree(str(tmp_path / "missing")) == {"bytes": 0, "files": 0, "exists": False}
+    assert system_facts.measure_tree(str(tmp_path / "missing")) == {"bytes": 0, "files": 0, "exists": False}
 
 
 def test_refresh_job_measures_every_root_and_caches_it(client, tmp_path, monkeypatch):
@@ -133,12 +132,12 @@ def test_refresh_job_measures_every_root_and_caches_it(client, tmp_path, monkeyp
     monkeypatch.setattr(Config, "DEFAULT_CHECKPOINT_DIR", str(tmp_path / "ckpt" / "wdsr"))
     monkeypatch.setattr(Config, "TRACKING_DIR", str(tmp_path / "tracking"))
     monkeypatch.setattr(Config, "FASRC_CACHE_DIR", str(data / "_fasrc_cache"))
-    monkeypatch.setattr(system, "REPO_ROOT", str(tmp_path))
+    monkeypatch.setattr(system_facts, "REPO_ROOT", str(tmp_path))
     started = client.post("/api/system/disk-usage/refresh").get_json()
     assert started["ok"] is True
     job = _wait(started["job_id"])
     assert job["status"] == "done", job["error"]
-    assert job["kind"] == system.DISK_USAGE_JOB_KIND
+    assert job["kind"] == system_facts.DISK_USAGE_JOB_KIND
     roots = client.get("/api/system").get_json()["roots"]
     assert roots["stale"] is False and roots["computed_at"]
     by_id = {item["id"]: item for item in roots["items"]}
@@ -151,10 +150,10 @@ def test_refresh_job_measures_every_root_and_caches_it(client, tmp_path, monkeyp
     assert sizes == sorted(sizes, reverse=True)
     assert roots["total_bytes"] == sum(sizes)
     # persisted: a restart (cleared memory) still shows the last numbers
-    system.reset_caches()
+    monkeypatch.setattr(system_facts, "_DISK_CACHE", None)
     again = client.get("/api/system").get_json()["roots"]
     assert {i["id"] for i in again["items"]} == set(by_id)
-    assert json.loads(open(system.DISK_USAGE_CACHE_PATH).read())["items"]
+    assert json.loads(open(system_facts.DISK_USAGE_CACHE_PATH).read())["items"]
 
 
 def test_refresh_splits_the_fetch_cache_into_pinned_and_evictable_bytes(client, tmp_path, monkeypatch):
@@ -176,7 +175,7 @@ def test_refresh_splits_the_fetch_cache_into_pinned_and_evictable_bytes(client, 
     monkeypatch.setattr(Config, "TRACKING_DIR", str(tmp_path / "tracking"))
     monkeypatch.setattr(Config, "FASRC_CACHE_DIR", str(cache))
     monkeypatch.setattr(fasrc_config, "load", lambda: fasrc_config.FasrcConfig(data_dir="/n/data"))
-    monkeypatch.setattr(system, "REPO_ROOT", str(tmp_path))
+    monkeypatch.setattr(system_facts, "REPO_ROOT", str(tmp_path))
     fasrc_fetcher.reset_cache_index()
 
     job = _wait(client.post("/api/system/disk-usage/refresh").get_json()["job_id"])
@@ -197,7 +196,7 @@ def test_refresh_splits_the_fetch_cache_into_pinned_and_evictable_bytes(client, 
 
 def test_refresh_runs_one_job_at_a_time(client, monkeypatch):
     gate = []
-    monkeypatch.setattr(system, "compute_disk_usage",
+    monkeypatch.setattr(system_facts, "compute_disk_usage",
                         lambda progress=None: (gate.append(1), time.sleep(0.3),
                                                {"computed_at": "x", "items": []})[-1])
     first = client.post("/api/system/disk-usage/refresh").get_json()["job_id"]
@@ -208,8 +207,8 @@ def test_refresh_runs_one_job_at_a_time(client, monkeypatch):
 
 
 def test_old_cache_reads_stale(client, monkeypatch):
-    os.makedirs(os.path.dirname(system.DISK_USAGE_CACHE_PATH), exist_ok=True)
-    with open(system.DISK_USAGE_CACHE_PATH, "w") as fh:
+    os.makedirs(os.path.dirname(system_facts.DISK_USAGE_CACHE_PATH), exist_ok=True)
+    with open(system_facts.DISK_USAGE_CACHE_PATH, "w") as fh:
         json.dump({"computed_at": "2020-01-01T00:00:00+00:00", "computed_ts": 1.0,
                    "items": [{"id": "data/vis", "bytes": 5}]}, fh)
     roots = client.get("/api/system").get_json()["roots"]
@@ -222,7 +221,7 @@ def test_old_cache_reads_stale(client, monkeypatch):
 
 def _only(monkeypatch, **checks):
     """Replace the check list with the given callables (id → fn)."""
-    monkeypatch.setattr(system, "CHECKS", tuple(checks.items()))
+    monkeypatch.setattr(health, "CHECKS", tuple((key, key, check) for key, check in checks.items()))
 
 
 def _check(state, **extra):
@@ -260,36 +259,29 @@ def test_alerts_are_memoised_until_fresh(client, monkeypatch):
 
 def test_loop_route_serves_the_staleness_service_and_never_starts_a_job(client, monkeypatch):
     """GET /api/system/loop is the one staleness service Home's Loop and
-    System › Lineage read: it hands loop_payload the alerts and the
-    records-noise check, passes ?fresh=1 through, and starts nothing."""
-    seen = {}
+    System › Lineage read: it passes ?fresh=1 through and starts nothing."""
+    seen = []
 
-    def loop_payload(*, alerts, check_records_noise, fresh=False):
-        seen["alerts"] = alerts()
-        seen["noise"] = check_records_noise is system.check_records_noise
-        seen["fresh"] = fresh
-        return {"computed_at": "now", "ttl_s": 60.0, "stages": [{"id": "records", "state": "stale"}],
-                "counts": {"current": 0, "stale": 1, "blocked": 0, "unknown": 0}, "errors": {}}
+    def loop_payload(*, fresh=False):
+        seen.append(fresh)
+        return {"stages": [{"id": "records", "state": "stale"}]}
 
-    _only(monkeypatch, a=_check("ok"))
-    monkeypatch.setattr(system.system_alerts, "loop_payload", loop_payload)
+    monkeypatch.setattr(system_alerts, "loop_payload", loop_payload)
     before = len(REGISTRY.list())
     body = client.get("/api/system/loop").get_json()
     assert body["stages"] == [{"id": "records", "state": "stale"}]
-    assert [c["id"] for c in seen["alerts"]["checks"]] == ["a"]
-    assert seen["noise"] is True and seen["fresh"] is False
     client.get("/api/system/loop?fresh=1")
-    assert seen["fresh"] is True
+    assert seen == [False, True]
     assert len(REGISTRY.list()) == before
 
 
 def test_disk_check(monkeypatch):
-    monkeypatch.setattr(system.shutil, "disk_usage", lambda _p: Usage(460 * GIB, 441 * GIB, 19 * GIB))
-    check = system.check_disk()
+    monkeypatch.setattr(system_facts.shutil, "disk_usage", lambda _p: Usage(460 * GIB, 441 * GIB, 19 * GIB))
+    check = health.check_disk()
     assert check["state"] == "warn" and "19.0 GiB free" in check["title"]
     assert check["to"] == "/system/storage"
-    monkeypatch.setattr(system.shutil, "disk_usage", lambda _p: Usage(460 * GIB, 300 * GIB, 160 * GIB))
-    assert system.check_disk()["state"] == "ok"
+    monkeypatch.setattr(system_facts.shutil, "disk_usage", lambda _p: Usage(460 * GIB, 300 * GIB, 160 * GIB))
+    assert health.check_disk()["state"] == "ok"
 
 
 def _layer(states):
@@ -300,8 +292,8 @@ def test_real_sr_check_counts_production_states(monkeypatch):
     layers = {"nexus-tiles": _layer(["stale"] * 445), "real-fields": _layer(["missing"] * 100),
               "real-tiles": _layer(["current", "stale"]), "poster": _layer(["stale"] * 4),
               "pairs": _layer([])}
-    monkeypatch.setattr(system.sky_atlas, "layer_features", lambda lid: layers[lid])
-    check = system.check_real_sr()
+    monkeypatch.setattr(health.sky_atlas, "layer_features", lambda lid: layers[lid])
+    check = health.check_real_sr()
     assert check["state"] == "warn"
     assert check["facts"]["stale"] == 450 and check["facts"]["current"] == 1
     by = {s["source"]: s for s in check["facts"]["sources"]}
@@ -310,9 +302,9 @@ def test_real_sr_check_counts_production_states(monkeypatch):
 
 
 def test_real_sr_check_is_ok_when_everything_is_current(monkeypatch):
-    monkeypatch.setattr(system.sky_atlas, "layer_features",
+    monkeypatch.setattr(health.sky_atlas, "layer_features",
                         lambda lid: _layer(["current"] if lid == "nexus-tiles" else []))
-    assert system.check_real_sr()["state"] == "ok"
+    assert health.check_real_sr()["state"] == "ok"
 
 
 def _spec(spec, available, reason=None, members=()):
@@ -327,76 +319,70 @@ def _universal_summary(available, reason=None):
 
 
 def test_production_check_names_the_universal_production(monkeypatch):
-    monkeypatch.setattr(system.model_list, "list_specs",
+    monkeypatch.setattr(health.model_list, "list_specs",
                         lambda: [_spec("production", True)])
-    monkeypatch.setattr(system.model_list, "production_summary", _universal_summary(True))
-    ok = system.check_production()
+    monkeypatch.setattr(health.model_list, "production_summary", _universal_summary(True))
+    ok = health.check_production()
     assert ok["state"] == "ok" and ok["title"] == "Production is 257"
     assert ok["to"] == "/models/universal"
     assert ok["facts"] == {"model": "universal:member_257", "label": "257"}
 
 
 def test_production_check_warns_when_the_universal_production_cannot_run(monkeypatch):
-    monkeypatch.setattr(system.model_list, "list_specs",
+    monkeypatch.setattr(health.model_list, "list_specs",
                         lambda: [_spec("production", False, "member_257 has no checkpoint")])
-    monkeypatch.setattr(system.model_list, "production_summary",
+    monkeypatch.setattr(health.model_list, "production_summary",
                         _universal_summary(False, "member_257 has no checkpoint"))
-    check = system.check_production()
+    check = health.check_production()
     assert check["state"] == "warn" and "cannot run" in check["title"]
     assert check["detail"] == "member_257 has no checkpoint"
     assert check["to"] == "/models/universal" and check["facts"]["label"] == "257"
 
 
 def test_production_check_warns_without_a_universal_production(monkeypatch):
-    monkeypatch.setattr(system.model_list, "list_specs",
+    monkeypatch.setattr(health.model_list, "list_specs",
                         lambda: [_spec("production", False, "no model is production")])
-    monkeypatch.setattr(system.model_list, "production_summary", lambda specs=None: {
+    monkeypatch.setattr(health.model_list, "production_summary", lambda specs=None: {
         "kind": None, "spec": "production", "name": None, "label": "Production",
         "available": False, "reason": "no model is production"})
-    check = system.check_production()
+    check = health.check_production()
     assert check["state"] == "warn" and check["title"] == "No universal model is production"
     assert check["to"] == "/models/universal" and "facts" not in check
     # no production spec in the list at all
-    monkeypatch.setattr(system.model_list, "list_specs", lambda: [])
-    assert system.check_production()["state"] == "warn"
-
-
-def test_the_removed_checks_are_gone():
-    ids = [cid for cid, _fn in system.CHECKS]
-    assert ids == ["disk", "real-sr", "production", "records-noise", "tracking"]
-    assert set(system.CHECK_LABELS) == set(ids)
+    monkeypatch.setattr(health.model_list, "list_specs", lambda: [])
+    assert health.check_production()["state"] == "warn"
 
 
 @pytest.fixture
 def ensemble_dirs(tmp_path, monkeypatch):
     scores = tmp_path / "vis" / "ensemble" / "starfull" / "universal"
     scores.mkdir(parents=True)
-    monkeypatch.setattr(system, "scores_dir", lambda: str(scores))
-    monkeypatch.setattr(system, "experiment_records_root", lambda: tmp_path / "experiments")
+    monkeypatch.setattr(health, "scores_dir", lambda: str(scores))
+    monkeypatch.setattr(health.tile_experiments, "records_root", lambda: tmp_path / "experiments")
     return SimpleNamespace(scores=scores)
 
 
 def test_records_noise_check(tmp_path, monkeypatch):
     for name in ("dirty_validate", "dirty_test"):
         (tmp_path / f"{name}.tfrecord").write_bytes(b"x")
-    monkeypatch.setattr(system, "records_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(health, "records_local_dir", lambda: str(tmp_path))
     seen = {"dirty_validate": Config.NOISE_MODEL, "dirty_test": "noise-v3"}
-    monkeypatch.setattr(system, "record_noise_model",
+    monkeypatch.setattr(health, "record_noise_model",
                         lambda path: seen[os.path.basename(path).removesuffix(".tfrecord")])
-    check = system.check_records_noise()
+    check = health.check_records_noise()
     assert check["state"] == "bad" and "dirty_test" in check["detail"] and "noise-v3" in check["detail"]
     seen["dirty_test"] = Config.NOISE_MODEL
-    assert system.check_records_noise()["state"] == "ok"
+    assert health.check_records_noise()["state"] == "ok"
     seen.update(dirty_test=None, dirty_validate=None)
-    unknown = system.check_records_noise()
+    unknown = health.check_records_noise()
     assert unknown["state"] == "unknown" and "provenance" in unknown["detail"]
     # honest about its reach: FASRC-only splits are never examined
     assert "dirty_train" in unknown["detail"] and unknown["facts"]["local_only"] is True
 
 
 def test_records_noise_check_without_records(tmp_path, monkeypatch):
-    monkeypatch.setattr(system, "records_dir", lambda: str(tmp_path / "none"))
-    assert system.check_records_noise()["state"] == "unknown"
+    monkeypatch.setattr(health, "records_local_dir", lambda: str(tmp_path / "none"))
+    assert health.check_records_noise()["state"] == "unknown"
 
 
 def test_tracking_check_flags_results_newer_than_the_last_entry(tmp_path, monkeypatch, ensemble_dirs):
@@ -409,7 +395,7 @@ def test_tracking_check_flags_results_newer_than_the_last_entry(tmp_path, monkey
     index.write_text(json.dumps({"schema": 1, "models": {}}))
     stamp = time.mktime(time.strptime("2026-09-25 12:00", "%Y-%m-%d %H:%M"))
     os.utime(index, (stamp, stamp))
-    check = system.check_tracking()
+    check = health.check_tracking()
     assert check["state"] == "warn"
     assert check["facts"]["last_entry"].startswith("2026-09-21T14:42:29")
     assert "universal scores" in check["detail"]
@@ -417,24 +403,24 @@ def test_tracking_check_flags_results_newer_than_the_last_entry(tmp_path, monkey
     assert check["to"] == "/notebook/log"
     old = time.mktime(time.strptime("2026-09-19 12:00", "%Y-%m-%d %H:%M"))
     os.utime(index, (old, old))
-    assert system.check_tracking()["state"] == "ok"
+    assert health.check_tracking()["state"] == "ok"
 
 
 def test_tracking_check_without_a_log(tmp_path, monkeypatch, ensemble_dirs):
     monkeypatch.setattr(Config, "TRACKING_DIR", str(tmp_path / "nothing"))
-    assert system.check_tracking()["state"] == "unknown"
+    assert health.check_tracking()["state"] == "unknown"
 
 
 def test_last_log_entry_parses_iso_headings():
     text = "## 2026-09-21T01:36:56Z\n\nx\n## not a date\n## 2026-09-21T14:42:29Z\n"
-    assert system.last_log_entry(text).isoformat().startswith("2026-09-21T14:42:29")
-    assert system.last_log_entry("no headings") is None
+    assert health.last_log_entry(text).isoformat().startswith("2026-09-21T14:42:29")
+    assert health.last_log_entry("no headings") is None
 
 
 def test_every_default_check_answers_on_an_empty_checkout(client):
     body = client.get("/api/system/alerts").get_json()
     ids = [c["id"] for c in body["checks"]]
-    assert ids == [cid for cid, _fn in system.CHECKS]
+    assert ids == ["disk", "real-sr", "production", "records-noise", "tracking"]
     for check in body["checks"]:
         assert check["state"] in {"ok", "warn", "bad", "unknown"}
         assert check["title"]

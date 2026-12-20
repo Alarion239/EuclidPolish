@@ -2,13 +2,13 @@
 
 The Flask backend (`euclid_polish/web/`) serves the React console (SPA) and
 every endpoint it calls. This file is the reference for the frontend and for
-every backend work package: **document each endpoint you add, change or
+for changes of the server: **document each endpoint you add, change or
 delete here**. `tests/test_api_docs.py` fails when the endpoint tables below
 drift from `app.url_map` (a route missing or stale, different methods, or a
 different FASRC gate mark).
 
-Contracts C1–C9 referenced below are defined in
-`docs/superpowers/plans/2026-09-25-webui-rework.md` §1.
+`C1` … `C9` name the contracts between the server and the frontend;
+each is described where it is used.
 
 ## Conventions
 
@@ -30,7 +30,7 @@ Contracts C1–C9 referenced below are defined in
   or multipart) unless an endpoint says it accepts JSON.
 - **Work-doing GETs refuse cross-site requests.** A `<img src>` on a hostile
   page carries our `Host`, so the few GETs that still do work for the user —
-  `?fresh=1` re-renders and the FASRC file pulls behind links — honour it only
+  `?fresh=1` re-renders and the FASRC file pulls behind links — honor it only
   for a same-origin request (`security.is_same_origin_request`:
   `Sec-Fetch-Site` `same-origin`/`none` or absent, and a matching `Origin` when
   sent; `same-site` is another localhost port and is refused). Their POST
@@ -57,7 +57,7 @@ Contracts C1–C9 referenced below are defined in
 - Text assets (JS, CSS, JSON, SVG, WASM) ≥ 1 KB are gzip-compressed when the
   request accepts `gzip` (`Content-Encoding: gzip`, `Vary: Accept-Encoding`,
   ETag `"<etag>-gzip"`, a matching `If-None-Match` → 304); compressed bytes are
-  memoised per file (path, mtime, size). Range requests are sent uncompressed
+  memoized per file (path, mtime, size). Range requests are sent uncompressed
   (`static_assets.py`).
 
 ### Errors
@@ -134,10 +134,9 @@ never entered; the request gets **503**
   `POST /api/fasrc/connect`, `POST /api/fasrc/disconnect`,
   `POST /api/connection/retry` (which answers its own 502 error, never the
   gate's), the jobs and version endpoints, and every local-data endpoint.
-- Nothing redirects to a connection-error page any more: a GET of
-  `/connection-error` 308s to `/system/connections` (C1); the classic POST
-  form is gone — connect with `POST /api/fasrc/connect` or
-  `POST /api/connection/retry`.
+- Nothing redirects to a connection-error page: a GET of `/connection-error`
+  308s to `/system/connections` (C1). Connect with `POST /api/fasrc/connect`
+  or `POST /api/connection/retry`.
 
 ### Local background jobs (contract C2)
 
@@ -177,7 +176,7 @@ Job dict:
 - Known kinds: `fasrc-env-update`, `fasrc-accounting` (reconcile / re-pull
   sacct), `fasrc-mirror` (pull the model checkpoints), `tng-radii`, `real-tile` (cache a 25.6″
   tile, optionally + models), `real-experiment`, `jwst-discover`, `jwst-pair`
-  (contract C9), `system-disk-usage` (`routes/system.py`), `nexus-inference`
+  (contract C9), `system-disk-usage` (`helpers/system_facts.py`), `nexus-inference`
   (`routes/jwst_euclid.py`), `figure-nexus-plates` (`routes/figures.py`), `study-fetch` (`routes/studies.py`), `sky-sync`,
   `sky-generate-sr`, `psf-sync`, `tng-properties`, `tng-result` (the Synthetic and Models record routes),
   `storage-purge-stale` ("Storage: delete stale cubes", `helpers/stale_purge.py`),
@@ -276,7 +275,7 @@ refused in the words of the recipe.
   build failure at promotion would halt the whole queue). The job DB/history
   keep the posted form strings plus the values a step resolves at submit
   (member names, a drawn base seed, the array width, filled defaults …).
-  `euclid_query` defaults to the last real catalogue run:
+  `euclid_query` defaults to the last real catalog run:
   `num_stars=10000, magnitude_min=18, magnitude_limit=19, snr_min=50`.
 - `ensemble_train` also takes the multi-knee knobs `asinh_knees` (CSV of
   e⁻), `output_knee`, `knee_loss` (`plain|balanced`) and `evaluate_every`.
@@ -314,7 +313,7 @@ attached fields, see *Model studies* below).
   `jwst-euclid`: pair id; `psfs`: `"cluster-NNN"`) and `ra`/`dec` (deg) when
   the object is on the sky and its position is finite (every real
   collection; `cutouts` from the star's `stars.csv` row, plus its `mag` —
-  the navigator reads the synchronised FASRC mirror only, no SSH). Synthetic
+  the navigator reads the synchronized FASRC mirror only, no SSH). Synthetic
   `sky` records have none. The `sky` collection's tiers are
   `dirty` (LR), `hr`, `bhr`, `clean` ("Clean (starless)", the starless scene
   — its own tier, never HR) and `sr` (listed only once the production SR was
@@ -332,7 +331,7 @@ attached fields, see *Model studies* below).
   resolved position, exposed).
 - **Units.** Tiers may carry `unit` (`"e-"`, `"MJy/sr"`, `"ADU/s"`, `"arb"`)
   in the meta; each cube repeats it as `X-Cube-Unit` (PSF kernels
-  and JWST colour composites are `arb`; NEXUS/JWST native tiers
+  and JWST color composites are `arb`; NEXUS/JWST native tiers
   are `MJy/sr`). The archive star cutouts (`cutouts`, ADU/s on disk) are
   served in electrons over each band's stack via their `MAGZERO` (label
   `… · e- via MAGZERO`), so the console's absolute e⁻ transfer shows them; a
@@ -377,7 +376,7 @@ attached fields, see *Model studies* below).
   the SR tiers stay the LR WCS ×2. Objects cropped before this fix keep a WCS
   off by their crop offset (≤ 1 LR px) until regenerated.
 
-### Real tiles, model catalogue, experiments (contract C9)
+### Real tiles, model catalog, experiments (contract C9)
 
 `routes/real.py` over `eval/{real_tiles,stored_models}/`, `eval/tile_experiments.py`
 and `eval/real_metrics.py`.
@@ -409,7 +408,7 @@ a local job): **nothing is FASRC-gated**.
   Every legacy SR that names a C9 spec (NEXUS / pair `inference` + pair
   `model_inference`) is one of the tile's model outputs (the `models`
   rows below); the entry keeps them internally (`extras.legacy_outputs`, not
-  serialised).
+  serialized).
 - **Model specs** (`eval/stored_models/model_list.list_specs`; every spec
   below resolves — experiments, `?models=` — but `GET /api/models` lists only
   production and the universal models / milestones numbered
@@ -507,13 +506,13 @@ a local job): **nothing is FASRC-gated**.
   (e⁻, LR WCS), `jwst` ("JWST (native)", MJy/sr, its own WCS; `?jwst_band=`
   picks a pair filter; for `source=nexus` ONE cube of every cached NIRCam
   filter on the tile's F200W grid in Euclid band order — F090W, F115W, F150W,
-  F200W — with colour-meta entries `{display_only, pivot_um, euclid_band}`,
+  F200W — with color-meta entries `{display_only, pivot_um, euclid_band}`,
   so the band switch shows the filter matched to the shown Euclid band) when
   any tile has JWST, and `m:<spec>` (e⁻, SR WCS;
   the tier label names what is served: the model, or — when
   every output of the spec in the source is a legacy SR that is not current
   — the kind, member count(s) and "legacy" (`RBF (10 or 20 members,
-  legacy)`, `Mean (4 members, legacy)`), or the catalogue label with
+  legacy)`, `Mean (4 members, legacy)`), or the catalog label with
   `(a legacy SR on n of m tiles)` when only some are; the cube label gets
   ` · legacy` for a legacy SR and ` · stale` when not current; cube meta adds
   `model_state`, `legacy`; 404 "has not been run" when missing). Objects:
@@ -528,7 +527,7 @@ a local job): **nothing is FASRC-gated**.
 | GET, POST | `/api/experiments` |  | GET: `{experiments:[{id, label, created, finished, status, job_id, tiles, models, skipped, summary, errors, counts}]}` newest first. POST: start an experiment (local job `real-experiment`): `tiles` = comma list of `source/id`, `models` = comma list of specs, `label?`. `{ok, job_id, experiment_id, tiles, models (runnable), skipped:{spec: reason}}`. 400 bad/unknown spec (`unknown model spec 'x'`) or no runnable model; 404 unknown tile; 409 tile without four-band LR; **507** `{ok:false, code:"insufficient_storage", needed_bytes, free_bytes}` when the new outputs (`(4, 2H, 2W)` float32 per (tile, spec) not yet in the store) would leave < 5 GiB free. Job result: `{experiment_id, status, tiles, models, errors, counts}`. |
 | GET | `/api/experiments/<experiment_id>` |  | The experiment record (above); 404 unknown. |
 | GET, POST | `/api/knee-attribution` |  | Knee attribution (`routes/knee_attribution.py`, spec `docs/superpowers/specs/2026-10-15-knee-attribution-design.md`). GET: `{runs:[{id, created, finished, status, models, synthetic, tiles, per_class, sampling, per_band, seed, version}]}` newest first. POST (form): `models` (comma list of `universal:`/`member:` specs, multi-knee only), `synthetic` (test fields, 0–100, default 20), `tiles` (comma list of `source/id`), `per_class` (1–256, default 24), `sampling` (`class` default: `per_class` pixels of each class; `uniform`: `per_band` pixels per band; `mixed`: both pooled, weights halved), `per_band` (1–8192, default 512), `seed`, `ablation?` (default on) → local job `knee-attribution`, `{ok, job_id, run_id}`; 400 `{ok:false, error}` (no model, a single-knee or unavailable model, out-of-range numbers, unknown tile, no fields). Job result `{run_id, status, errors}`. |
-| GET | `/api/knee-attribution/models` |  | `{models:[{spec, label, kind, knees, depth, available, reason}]}`: the catalogue's universal and member specs; `available` only for multi-knee ones (`reason` otherwise). |
+| GET | `/api/knee-attribution/models` |  | `{models:[{spec, label, kind, knees, depth, available, reason}]}`: the catalog's universal and member specs; `available` only for multi-knee ones (`reason` otherwise). |
 | GET | `/api/knee-attribution/<run_id>` |  | The run record: `params`, `models:{spec:{knees, bands, depth, aggregate:{synthetic?, real?}, fields:[{ref, kind, shape, image, samples:{band, y, x, class, value_e, weight, knee_share, knee_share_own, knee_share_own_local, knee_share_local, ablation_share, band_share, sensitivity}}]}}` (record version 4: `weight` = field pixels a sample stands for, `knee_share_own*` = the split of the sample's own input band), `errors`; aggregates `{by_class:{band:{class:{knee_share, ablation_share, band_share, n}}}, by_brightness:{edges_e, bands:{band:{knee_share, n}}}, cross_band, n_samples}` (band keys `"0"`–`"3"`); 404 unknown. |
 | GET | `/api/knee-attribution/<run_id>/field/<model_slug>/<ref_slug>.png` | `band` (VIS/Y_E/J_E/H_E), `layer` (sr/lr) | One stored field as an asinh-scaled 8-bit PNG (rows as stored, so the samples' `y, x` index it); 404 unknown run/field, 400 bad band/layer. |
 | GET | `/api/knee-attribution/pixel-types` |  | Pixel types (`helpers/knee_pixel_types/`): `{analyses:[{folder, run_id, model, created, kinds, files, params}], comparisons:[{folder, models:{name: spec}, runs:{name: run_id}, created, kinds, files, tag}]}`, newest first; `folder` is `<run_id>/<model_slug>` or `compare_<A>_vs_<B>[_<tag>]`. |
@@ -537,7 +536,7 @@ a local job): **nothing is FASRC-gated**.
 | POST | `/api/knee-attribution/pixel-types/compare` |  | Form `a`, `b` (`<run_id>\|<model spec>`: two models, or one model in two runs; the runs must share a seed so they sampled the same pixels), `tag?` → local job `knee-pixel-types`, `{ok, job_id}`; 400 on a bad pair or different seeds. |
 | GET | `/api/models` |  | `{regime:"starfull", production_kind ("universal", or null while no model is production), production{kind: "universal"\|null, spec (the model production runs: "universal:member_279", or "production" while none is chosen), name\|null, label, available, reason}, first_model (= `PANEL_FIRST_MODEL`, 257), models:[{spec, kind, label, slug, members, member_names, reads, n_members, available, reason, fingerprint, member_fingerprints, details (the Model specs bullet)}]}` — only the specs the panel lists (`panel.panel_specs`): production, then the universal models (`universal:member_<N>`, kind `universal`; `details` as in the Model specs bullet) and milestones numbered `first_model` or later; active members are left out (they still resolve as specs). `mean`, `rbf` and `gate:<variant>` name saved results only: asking to run one is refused with that sentence. `reads` = the checkpoint the spec runs (empty while no model is production), `members` the same, `n_members` = `len(reads)`. |
 | GET | `/api/real/<source>` |  | `{source, label, description, count, tiles:[tile entry + models:{spec:{state, legacy, label, fingerprint, created, experiment_id, file, origin, summary, flux_ratio?{band: ΣSR/ΣLR}}} + production_state]}` (models = the tile's merged outputs; `flux_ratio` only on a scored output, so Sky › Targets plots and sorts the flux ratio without opening every card). 404 unknown source. |
-| GET | `/api/real/<source>/<identifier>` |  | Card: tile entry + `models:{spec:{state, legacy, label, kind, fingerprint, created, experiment_id, file, member_labels, combiner_kind, lr_sha, shape, origin, metrics{per_band, summary}, image_url}}` (store + legacy outputs), `production_state`, `legacy` (= `extras.legacy_sr`: the pre-C9 production-pipeline SR record or `null`), `runnable_models`, `experiments:[ids]`, `disk{tile_bytes, output_bytes, cache_bytes (member-SR cache), legacy_bytes (NEXUS / pair legacy SR files), total_bytes}`, `q1_tile` (the containing Q1 tile), `image_urls{tier: url}` (one per `m:<spec>` with an output), `files{lr?, sr?, "m:<spec>"?: project-relative FITS path}` (what the card's "Open in Files" opens — `/files?fits=<path>`; only files inside the inspectable roots; `sr` is a catalogue object's own evaluation SR), `viewer{collection:"real", params{source}, id}`. |
+| GET | `/api/real/<source>/<identifier>` |  | Card: tile entry + `models:{spec:{state, legacy, label, kind, fingerprint, created, experiment_id, file, member_labels, combiner_kind, lr_sha, shape, origin, metrics{per_band, summary}, image_url}}` (store + legacy outputs), `production_state`, `legacy` (= `extras.legacy_sr`: the pre-C9 production-pipeline SR record or `null`), `runnable_models`, `experiments:[ids]`, `disk{tile_bytes, output_bytes, cache_bytes (member-SR cache), legacy_bytes (NEXUS / pair legacy SR files), total_bytes}`, `q1_tile` (the containing Q1 tile), `image_urls{tier: url}` (one per `m:<spec>` with an output), `files{lr?, sr?, "m:<spec>"?: project-relative FITS path}` (what the card's "Open in Files" opens — `/files?fits=<path>`; only files inside the inspectable roots; `sr` is a catalog object's own evaluation SR), `viewer{collection:"real", params{source}, id}`. |
 | POST | `/api/real/<source>/<identifier>/delete-outputs` |  | Delete the tile's cached model outputs and member-SR cache (never the LR itself): `{ok, ref, removed:[paths], removed_count, cache_bytes_freed}`. |
 | GET | `/api/real/<source>/<identifier>/image.fits` |  | 2-D float32 FITS of one plane with its celestial WCS (CD form) for sky overlays: `tier` = `lr` (default) \| `jwst` \| `m:<spec>` (store output or legacy SR; SR WCS = LR WCS ×2), `band` = `VIS` (default) \| `Y_E` \| `J_E` \| `H_E` (JWST: its filter, or a Euclid band for the filter matched to it — VIS → F090W … H → F200W — default the first). Header `BUNIT` (`electron` / `MJy/sr`), `TIER`, `BAND`, `REALTILE` (+ `LEGACYSR` for a legacy SR). 400 bad tier/band; 404 missing tier. |
 | GET | `/api/real/sources` |  | `{sources:[{id, label, description, count, model_ready, has_jwst, ready, reason}]}` for `nexus, tile, field, archive, eval, poster, pair`. |
@@ -545,13 +544,13 @@ a local job): **nothing is FASRC-gated**.
 
 ### Sky atlas (contract C9, `routes/sky_atlas.py`)
 
-`helpers/sky_atlas.py`; every layer is built from local files (memoised on
+`helpers/sky_atlas.py`; every layer is built from local files (memoized on
 their mtimes, ≤ 30 s) and works offline. Layer groups, in the Layers panel's
 order (`GROUPS`): `real` — the real tiles SR runs on (`nexus-tiles`,
 `real-tiles`, `real-fields`, `poster`, `pairs` — polygons with `state` =
 production state; `experiments`, the comparison tiles — points), `targets` —
 the science targets (`eval-objects`, the reconstructed lens candidates and Q1
-galaxies, coloured by flux SR/LR; `lens-candidates`; `galaxies`), `inputs` — the
+galaxies, colored by flux SR/LR; `lens-candidates`; `galaxies`), `inputs` — the
 real data behind the synthetic scenes, each owned by a Synthetic tab (`stars`,
 the FASRC-mirror `stars.csv`, 43k rows `[ra, dec, mag, flags]`, `flags` bit
 `2^b` = valid cutout in band `b` ∈ VIS,Y_E,J_E,H_E; `psf-clusters`;
@@ -571,42 +570,12 @@ tiles inspect as `realtile:<source>/<id>`, others as `source:<layer>/<id>`.
 
 | Methods | Path | Gate | Notes |
 |---|---|---|---|
-| GET | `/api/sky/at` |  | (Memoised: the real-tile listings are cached on the on-disk stamp of what they read — manifests and tile directories (for evaluation objects: `manifest.csv` and each `<sub>/` directory) — never on a timer, so a warm click answers in ~10 ms however long the server idled; any change is seen on the next request.) What covers `ra`, `dec`: `{ra, dec, field, in_q1, q1_observed (a containing tile is not rejected), q1_verdict: "observed"\|"unobserved"\|"outside", q1_tiles:[tile (incl. rejected) + margin_arcsec] (observed tiles first, each deepest first), best_tile, real_tiles:[{source, id, ref, label, has_jwst, state, inspect}], unreadable_sources:{source: reason} (a source whose list failed), nexus, pairs, jwst:[discovered footprints containing the point], jwst_discovered}`. 400 bad/missing coordinates. |
+| GET | `/api/sky/at` |  | (Memoized: the real-tile listings are cached on the on-disk stamp of what they read — manifests and tile directories (for evaluation objects: `manifest.csv` and each `<sub>/` directory) — never on a timer, so a warm click answers in ~10 ms however long the server idled; any change is seen on the next request.) What covers `ra`, `dec`: `{ra, dec, field, in_q1, q1_observed (a containing tile is not rejected), q1_verdict: "observed"\|"unobserved"\|"outside", q1_tiles:[tile (incl. rejected) + margin_arcsec] (observed tiles first, each deepest first), best_tile, real_tiles:[{source, id, ref, label, has_jwst, state, inspect}], unreadable_sources:{source: reason} (a source whose list failed), nexus, pairs, jwst:[discovered footprints containing the point], jwst_discovered}`. 400 bad/missing coordinates. |
 | POST | `/api/sky/jwst/discover` |  | JWST × Euclid discovery (local job `jwst-discover`; MAST, not FASRC): works like `euclid_polish.catalog.jwst_overlap.discover`, which `scripts/find_jwst_euclid_overlap.py` runs (the same MAST cone query and cache in `data/jwst_euclid_overlap/mast/` — `jwst_overlap.mast_rows_for_scope` — plus its direct-imaging + public filters and CSV rows), with the exact test MAST `s_region` ∩ committed Q1 polygon done locally. Scope: `fields` (comma list: `EDF-N,EDF-S,EDF-F,LDN1641`) and/or `region=ra,dec,radius_deg` (≤ 10°); both empty = all Q1; `refresh=1` ignores the MAST cache. Results MERGE into `overlap.csv`/`overlap.json` (pairing input) and `jwst_footprints.json`. `{ok, job_id, tile_count, fields, region}`; job result = the discovery manifest + `footprint_count`. |
 | GET | `/api/sky/jwst/footprints` |  | Cached MAST footprints near `ra`, `dec` within `r` deg (default 0.5, ≤ 5): `{ra, dec, r, ready, updated_utc, fields, count, truncated, footprints:[{obs_id, instrument, filters, target, proposal_id, exptime_s, ra, dec, polygons:[[[ra,dec],…]], status, euclid_tiles, fields}]}` (nearest first, ≤ 2000). |
 | POST | `/api/sky/jwst/pair` |  | Download + align one JWST × Euclid pair, then build its four-band LR input (local job `jwst-pair`): `obs_id` (a discovered MAST observation → its location group) or `ra`, `dec` (inside one of the NEXUS × Euclid tile cells — their polygons, not the hull → a NEXUS cutout, `filter` F200W\|F444W; else the nearest discovered location within max(size/2, 15″)); `size_arcsec` (1–120, default 30); optional `run=<specs>`. 404 `code:"not_discovered"` when nothing covers it. `{ok, job_id, pair_id, ref:"pair/<id>", mode:"nexus"\|"archive"}`. NEXUS mode is a single-run job of kind `nexus-mosaic` (shared with `/api/jwst-euclid/nexus/download` and `/download-field`): the same pair again re-attaches (`already_running`), any other NEXUS mosaic job running → 409 `code:"busy"`. The crop streams only the mosaic rows it spans (`io/fits_plane.py`; tens of MB, never the 4.46 GB plane). The Euclid VIS box comes from the committed Q1 tiles containing the point (observed first, deepest inside first; the archive INTERSECTS search only outside every committed polygon) and must be ≥ 99.5 % observed, else the job fails (no partial pair is published); the pair manifest records `euclid_vis_tile_index` and `euclid_selection{method: q1_polygon\|archive_intersects, tile, coverage, tried}`. The pair becomes real source `pair`. |
 | GET | `/api/sky/layer/<layer_id>` |  | One layer's features (shapes above); 404 unknown layer. |
-| GET | `/api/sky/layers` |  | `{groups, layers:[{id, label, group, kind, count, bbox{ra_min, ra_max, dec_min, dec_max}\|null, style{color?, color_by?, colors?, shape?, size?, opacity?}, ready, reason, fill_action{method, url, label, requires_fasrc?, self_connects?, sync?}\|null, description, home{path, label}\|null, url}]}` (`groups` = the group ids in panel order). `requires_fasrc`: needs the console's FASRC connection; `self_connects`: the job opens its own FASRC connection (works from an offline console); `sync`: the POST answers the result directly (no `job_id`) — refresh right away. Layers are memoised on the stamp of their inputs (for results layers: the source listing, `outputs/<source>/<id>/` directories and the production fingerprint), never on a timer. |
-
-### Removed with the classic console (WP-B1b)
-
-The Jinja templates, classic static JS/CSS and these routes are gone (the SPA
-serves every page URL; see C1): page handlers `/`, `/catalog`, `/sky`,
-`/config`, `/cutouts`, `/cutouts/<band>`, `/ensemble`, `/fasrc`, `/git`,
-`/inference`, `/training`, `/psfs`, `/tng`, `/tracking`, `/visualization`,
-`/inspect`, `/evaluation`, `/connection-error` (form); unreferenced
-`/ensemble/render`, `/ensemble/eval-plot/<plot>.png`, `/view/star-cutout`,
-`/api/jwst-euclid/saved`, `/api/jwst-euclid/nexus/options`,
-`/api/jwst-euclid/field/<id>/<kind>`, `/api/fasrc/eta`, `/api/fasrc/jobs`,
-`/api/fasrc/mirror/start|stop`, `/api/fasrc/runs/ckpt-bundle.tar`;
-superseded `/ensemble/power-spectrum.png` (client-side from `evals.json`),
-`/api/euclid-psf/preview` (viewer `psfs`), `/api/sky/totals`,
-the PNG renderer of `/eval-files/<path>` (viewer `evaluation`; the route
-keeps only its FITS download),
-`/api/fasrc/runs/training-plot.png` (`training-curve.json`),
-`/api/fasrc/training-status`, `/api/fasrc/log/<jobid>` (`/api/fasrc/runs/log`),
-`/api/fasrc/stages/<jobid>`, `/api/fasrc/submit`
-(`/api/fasrc/steps/<id>/submit`; a spec it left in the local queue still
-promotes as `synthetic_generate`), `/star-cutout/inspect`, `/sky/inspect`,
-`/sky/fits`. `FasrcConfig` no longer carries science knobs (`n_train`,
-`n_valid`, `n_test`, `image_size`, `batch_size`, `steps`).
-
-Later, with no SPA (source or bundle) reference: the matplotlib PNGs
-`/view/catalog`, `/view/psfs`, `/view/psf-clusters`, `/view/training-log`
-(and their renderers, `helpers/sky_render.py`), `/inference/cache-real-field`
-(real tiles are cached by `POST /api/real/tiles`), `/api/jwst-euclid/fields`,
-`/api/jwst-euclid/field.json` and `/api/jwst-euclid/scan-coverage`
-(`tests/test_legacy_removed.py` pins them).
+| GET | `/api/sky/layers` |  | `{groups, layers:[{id, label, group, kind, count, bbox{ra_min, ra_max, dec_min, dec_max}\|null, style{color?, color_by?, colors?, shape?, size?, opacity?}, ready, reason, fill_action{method, url, label, requires_fasrc?, self_connects?, sync?}\|null, description, home{path, label}\|null, url}]}` (`groups` = the group ids in panel order). `requires_fasrc`: needs the console's FASRC connection; `self_connects`: the job opens its own FASRC connection (works from an offline console); `sync`: the POST answers the result directly (no `job_id`) — refresh right away. Layers are memoized on the stamp of their inputs (for results layers: the source listing, `outputs/<source>/<id>/` directories and the production fingerprint), never on a timer. |
 
 ### Files workspace (`routes/files.py`, `helpers/paths.py`, `helpers/fits_inspect/`, `helpers/fits_render.py`)
 
@@ -640,7 +609,7 @@ Later, with no SPA (source or bundle) reference: the matplotlib PNGs
   `{ok: false, error}` body even though `/api/tracking` is not a JSON-error prefix.
 - **Planes** are memory-mapped (never whole-file reads) and binned for display
   (auto: longer side ≤ 2048; never above 4096): a block mean up to 4096² source
-  pixels, a strided sample beyond. Served pixel `j` is centred on source pixel
+  pixels, a strided sample beyond. Served pixel `j` is centered on source pixel
   `bin·j + offset` and the served WCS is adjusted to match. `BSCALE`/`BZERO`
   are applied, `BLANK` → NaN. A gzip / tile-compressed plane over 512 MB is 413.
 - **Viewer collection `fits`**: params `path` (required), `hdu` (an image HDU
@@ -660,7 +629,7 @@ Later, with no SPA (source or bundle) reference: the matplotlib PNGs
   (robust bright end → white; values stay native). An archive-rate band
   (`BUNIT` ADU/s + `MAGZERO`) displays as its electrons instead (display
   scale = the MAGZERO factor, readout native); a band group of such HDUs is
-  served in electrons (`e-`, label `… · e- via MAGZERO`) so its colour
+  served in electrons (`e-`, label `… · e- via MAGZERO`) so its color
   composites are physical. Without any WCS or `PIXSCALE` the pixel scale is
   assumed to be the VIS 0.1″. A plane is picked with the viewer's object id
   (`initialId="p<k>"`, `?id=p<k>`); the Files page maps its one-shot
@@ -691,7 +660,7 @@ syntax. Flask's own `/static/<path:filename>` is omitted.
 | GET | `/api/jobs` |  | Local background jobs, newest first (C2). `?summary=1` → same with `log: null`. |
 | GET | `/api/jobs/<job_id>` |  | One job dict with the full log tail (C2); JSON 404 `{ok:false,error}` when unknown. |
 | POST | `/api/jobs/<job_id>/cancel` |  | Cooperative cancel (C2): `{ok:true}`; the job turns `cancelled` at its next `cap.tick`. 404 unknown, 409 already finished. |
-| GET | `/api/status` |  | Local status summary `{catalog, psfs, tfrecords, checkpoints}` — cache-only and cheap: no SSH, no rsync (`catalog.cached: true`, the last synchronised `stars.csv`). |
+| GET | `/api/status` |  | Local status summary `{catalog, psfs, tfrecords, checkpoints}` — cache-only and cheap: no SSH, no rsync (`catalog.cached: true`, the last synchronized `stars.csv`). |
 | POST | `/api/status/refresh-catalog` | fasrc | Explicitly re-pull the FASRC `stars.csv` (forced rsync): `{ok:true, catalog}`. |
 | GET | `/api/version` |  | Server version (C3): boot and HEAD commits (informational), `behind` = a backend `euclid_polish/**/*.py` module the server loaded changed on disk since it was loaded (stat, then content hash; `web/frontend` and `web/static` excluded; checked at most every 10 s), `changed_files` (newest first, the first 8, repo-relative), `changed_count` and `changed_digest` (short hash of the whole changed set, null when none — a stable dismissal key), `dirty`, `started_at`, `pid`, `dist{built_at,index_hash,entry}` (`entry` = the build's `<script type="module" src>`). A module first seen after boot is checked against its `.pyc` source stamp, so an edit between its lazy import and the first check is still reported. Committing the code the server already runs is not `behind`. Safe to poll: the git probes are read-only (`--no-optional-locks`), so they never take `.git/index.lock` from a concurrent commit. |
 | POST | `/api/fasrc/file/fetch` | fasrc | Pull one FASRC file (`remote_path`) into the local cache (the POST form of the two link GETs below): `{ok, path (project-relative), inspect_url:"/files?fits=…", download_url}`; 400 without `remote_path`; a failed fetch is JSON 502 `{ok:false,error}`. |
@@ -704,19 +673,16 @@ syntax. Flask's own `/static/<path:filename>` is omitted.
 
 ### FASRC connection and cluster (`routes/fasrc.py`)
 
-Decisions (W-Ops, 2026-09-26): the checkpoint mirror is **manual only** (a
-confirmed `rsync --delete-after` job; its periodic poller was started by the
-deleted training-status poll and is gone); `FasrcConfig` carries no sbatch
-defaults (each step owns its resources — the unused `partition/n_gpus/n_cpus/
-memory/time_limit` fields were removed; old keys in `fasrc.json` are
-ignored); the sqlite step-counter ETA helpers are removed (a SLURM job's
-progress comes from its `.events` stream, `/api/fasrc/jobs/<jobid>/status`).
+The checkpoint mirror is **manual only** (a confirmed `rsync --delete-after`
+job). Each step owns its resources: `FasrcConfig` has no sbatch defaults, and a
+key of `fasrc.json` that it does not know is ignored. The progress of a SLURM
+job comes from its `.events` stream, `/api/fasrc/jobs/<jobid>/status`.
 
 | Methods | Path | Gate | Notes |
 |---|---|---|---|
 | POST | `/api/fasrc/bootstrap-data` | fasrc | Re-create the netscratch → holylabs data symlinks on FASRC. |
 | GET | `/api/fasrc/files` | fasrc | Remote file browser. No `dir` → the allowed roots (data dir, checkpoint dir, `<repo>/logs`); `dir` → `{dir, crumbs[{name,path}], entries[{name, path, type: dir\|file\|link\|other, size\|null, mtime, inspectable}], truncated}` (dirs first, ≤ 2000 entries). A `dir` outside the roots (or with `..`) is **403**. Inspect/download a file with `/fasrc/file/inspect` / `/fasrc/file/download` (`?remote_path=`). |
-| GET | `/api/fasrc/history` |  | Run history across **every** step: the local job ledger (CSV) joined with the DB, newest first, each row compacted (`params` parsed, with `params_omitted` `{key: size}` for embedded payload blobs such as `_star_prior_json`; the raw `params_json` column is dropped so the params ship once), plus `db_state` and `state_display` (`fasrc_jobs.display_state`: sacct's final ledger verdict, else the DB state when live or finalised — a stale RUNNING/PENDING ledger snapshot never outranks a DB CANCELLED/DONE — else the speculative state). Filters `step` (comma list), `state` (comma list of display states, or `unresolved` = `fasrc_jobs.is_unresolved`: a blank/UNKNOWN/DONE ledger, or a stale live ledger state the DB has finalised, and not live in the DB), `q` (jobid/label/step); `offset`/`limit` (≤ 2000, default 500). `{total, offset, limit, rows, facets{steps, states}, unresolved}`. Local, works offline. |
+| GET | `/api/fasrc/history` |  | Run history across **every** step: the local job ledger (CSV) joined with the DB, newest first, each row compacted (`params` parsed, with `params_omitted` `{key: size}` for embedded payload blobs such as `_star_prior_json`; the raw `params_json` column is dropped so the params ship once), plus `db_state` and `state_display` (`fasrc_jobs.display_state`: sacct's final ledger verdict, else the DB state when live or finalized — a stale RUNNING/PENDING ledger snapshot never outranks a DB CANCELLED/DONE — else the speculative state). Filters `step` (comma list), `state` (comma list of display states, or `unresolved` = `fasrc_jobs.is_unresolved`: a blank/UNKNOWN/DONE ledger, or a stale live ledger state the DB has finalized, and not live in the DB), `q` (jobid/label/step); `offset`/`limit` (≤ 2000, default 500). `{total, offset, limit, rows, facets{steps, states}, unresolved}`. Local, works offline. |
 | POST | `/api/fasrc/cancel` | fasrc | `scancel` one SLURM job (`jobid`). |
 | GET, POST | `/api/fasrc/config` |  | GET the FASRC connection settings; POST (form) patches them. Works offline. |
 | POST | `/api/fasrc/connect` |  | Open the SSH ControlMaster from the saved settings. `{ok:true,status}` or 400 `{ok:false,error,status}`; failures are kept as `last_error`. Works offline. |
@@ -734,7 +700,7 @@ progress comes from its `.events` stream, `/api/fasrc/jobs/<jobid>/status`).
 | POST | `/api/fasrc/queue/remove` |  | Remove one queued submission (`id`): `{ok, queue}`. |
 | GET | `/api/fasrc/queue/state` |  | The local submission queue `{ok, queue{count, names, items[{id, label, step, queued_at, position}], active_jobid, halted, halted_reason}}` (the stored specs stay server-side). Local, works offline (`current-submission` carries the same block but needs SSH). |
 | POST | `/api/fasrc/queue/resume` |  | Clear a halt so the queue continues past the job that stopped it (a failed active job leaves the lane; a running one stays): `{ok, queue}`. The server-side queue ticker promotes the head item right after (it skips while FASRC is offline). Local. |
-| POST | `/api/fasrc/refresh-accounting` | fasrc | Re-pull Jobstats + sacct as a local job (`kind="fasrc-accounting"`, cancellable between jobs): `scope=unresolved` (default) reconciles the jobs whose outcome is unknown (ledger state blank/UNKNOWN/DONE or a stale RUNNING/PENDING snapshot the DB has finalised — the history's `unresolved`; live jobs skipped) and writes sacct's verdict into the ledger **and**, when final, over a speculative DB state (an authoritative DB state is never overwritten; a still-live sacct verdict resolves nothing); `scope=all` re-pulls every finished job (any recorded non-live ledger state plus the stale live ones; backfill). `{ok, job_id}` (a running one's id with `already_running`); result `{ok, updated, total, scope, resolved{jobid: state}}`. 400 on another scope. |
+| POST | `/api/fasrc/refresh-accounting` | fasrc | Re-pull Jobstats + sacct as a local job (`kind="fasrc-accounting"`, cancellable between jobs): `scope=unresolved` (default) reconciles the jobs whose outcome is unknown (ledger state blank/UNKNOWN/DONE or a stale RUNNING/PENDING snapshot the DB has finalized — the history's `unresolved`; live jobs skipped) and writes sacct's verdict into the ledger **and**, when final, over a speculative DB state (an authoritative DB state is never overwritten; a still-live sacct verdict resolves nothing); `scope=all` re-pulls every finished job (any recorded non-live ledger state plus the stale live ones; backfill). `{ok, job_id}` (a running one's id with `already_running`); result `{ok, updated, total, scope, resolved{jobid: state}}`. 400 on another scope. |
 | GET | `/api/fasrc/runs` | fasrc | Log files of recent runs on FASRC (reconciled against `squeue`). A console-submitted run's `state` follows the same rule as the history's `state_display` (its raw DB state is `db_state`), so a job reads the same in Logs and History. |
 | GET | `/api/fasrc/runs/log` | fasrc | One FASRC log file under `<repo>/<logs_subdir>/` ending `.out`/`.err` (`path`). `page`/`page_size` → a window counted from the end `{total_lines, start_line, end_line, has_older, has_newer, content}` (page 0 = newest; the SPA's follow mode re-polls it); `grep=<text>` → case-insensitive fixed-string search over the whole file `{matches[{line, text}] (≤ 500), truncated}` (400 when blank); neither → the legacy tail (`lines`). |
 | GET | `/api/fasrc/runs/training-curve.json` | fasrc | Per-step training records for one run's wall-time window (JSON, ≤ ~600 points). |
@@ -780,7 +746,7 @@ when none is: a smoke run's rate is mostly startup); on `synthetic_generate`
 | POST | `/euclid-auth/save` | fasrc | Write Euclid archive credentials to `~/.euclid_credentials` on FASRC. |
 | GET | `/euclid-auth/status` |  | Whether a credentials file exists on FASRC (username only); `connected:false` offline (never gated). |
 
-### System and Home health checks (`routes/system.py`)
+### System and Home health checks (`routes/system.py`, `helpers/system_facts.py`, `helpers/health.py`)
 
 All local (never gated); JSON errors under `/api/system` (`errors.json_errors_for`).
 
@@ -788,8 +754,8 @@ All local (never gated); JSON errors under `/api/system` (`errors.json_errors_fo
 |---|---|---|---|
 | GET | `/api/system` |  | System › Code and System › Storage facts, cheap (nothing is walked): `{python{version, implementation, executable}, platform{system, release, machine, platform}, packages{flask, werkzeug, numpy, scipy, astropy, tensorflow, photutils: version\|null}, node (node --version, when Node is on the server PATH)\|null, pid, cwd, data_dir, noise_model, disk{path, total_bytes, free_bytes, used_bytes, used_fraction, level: ok\|warn\|bad\|unknown, warn_below_bytes (25 GiB), bad_below_bytes (10 GiB), warn_used_fraction (0.95)}, roots{items:[{id ("data/<dir>", "ckpt", "tracking", "poster", "output"), label, path, group, bytes, files, exists}] (biggest first), computed_at\|null, total_bytes, stale (never measured or > 6 h old), ttl_s, refresh_job\|null, experiments{cache_bytes, outputs_bytes}} (the `data/_fasrc_cache` item also carries `pinned_bytes`, `evictable_bytes`), experiments{cache_budget_bytes, min_free_bytes, cache_bytes, outputs_bytes, measured_at}, fasrc_cache{path, budget_bytes, total_bytes, pinned_bytes, evictable_bytes, pinned:[{id, label, path, bytes, files}], measured_at}}` (the fetch cache's last measured split: pinned = the synced dataset mirrors, never evicted; only evictable bytes count against `budget_bytes`; null until a refresh has measured it). The disk usage is the last measurement (memory, else `~/.euclid_polish/system_disk_usage.json`); clients POST the refresh when `stale && !refresh_job`. |
 | POST | `/api/system/disk-usage/refresh` |  | Measure every data root (apparent size, symlinks not followed) + the experiments' member cache and outputs in a local job (`kind="system-disk-usage"`, one at a time — a running one's id is returned): `{ok, job_id}`; job result `{computed_at, roots, total_bytes, fasrc_cache}` (also measures the FASRC fetch cache's pinned / evictable split). |
-| GET | `/api/system/alerts` |  | The Home health checks, memoised 30 s (`?fresh=1` recomputes): `{computed_at, ttl_s, counts{bad, warn, ok, unknown}, checks:[{id, label, state: ok\|warn\|bad\|unknown, title, detail\|null, to (SPA path)\|null, action?{label, method, url, params, confirm}, facts?{…}}], alerts:[the warn/bad checks, bad first]}`. Checks: `disk` (free space, thresholds above), `real-sr` (production state of NEXUS / cached / legacy-field / poster / pair tiles from the sky layers: warn when any is `stale`; `facts{current, stale, missing, sources[]}`), `production` (`check_production`: `ok` "Production is <label>" when the registry's production is a universal model that can run; `warn` with the catalogue's `reason` when it cannot, and `warn` "No universal model is production" when production is not a universal model; `to` = `/models/universal`, `facts{model (its spec), label}`), `records-noise` (each local `dirty_*.tfrecord`'s generation run noise model, from its provenance stamp, vs `Config.NOISE_MODEL`: `bad` on a mismatch, `unknown` when the run is not in the local provenance store), `tracking` (the newest `## <ISO>` heading of `tracking/current/log.md` vs the universal scores (the scores store's `index.json`) and experiment records written after it). A check that raises reads `unknown` with its error. |
-| GET | `/api/system/loop` |  | The staleness service (`helpers/system_alerts.py`): one verdict per Loop stage, read by Home's Loop strip and System › Lineage, memoised 60 s (`?fresh=1` recomputes it and the alerts it reads): `{computed_at, ttl_s, stages:[{id: priors\|records\|models\|production\|real-sr\|figures, label, state: current\|stale\|blocked\|unknown\|loading, reason (one short line), detail\|null (the tooltip), to (the SPA tab whose confirmed button fixes it)}] (loop order), counts{current, stale, blocked, unknown}, errors{<source>: message}}`. Six stages. `models`: stale "N new on FASRC" when universal models the panel lists finished on FASRC (last 14 days) and are not pulled, else current "N universal model(s)" (the registered universal models the panel lists), `to` = `/models/universal`; `production`: the `production` check (current = its label, stale when it warns), `to` = `/models/universal`. It reads the existing read-only checks — the Synthetic › Status overview, the registry and the local `ensemble_train` log, the `production` / `real-sr` / `records-noise` alerts, the newest NEXUS plate render and the galaxy-plot cache; a source that raises is named in `errors` and its stage reads `unknown`. Read-only: never starts a job. |
+| GET | `/api/system/alerts` |  | The Home health checks, memoized 30 s (`?fresh=1` recomputes): `{computed_at, ttl_s, counts{bad, warn, ok, unknown}, checks:[{id, label, state: ok\|warn\|bad\|unknown, title, detail\|null, to (SPA path)\|null, action?{label, method, url, params, confirm}, facts?{…}}], alerts:[the warn/bad checks, bad first]}`. Checks: `disk` (free space, thresholds above), `real-sr` (production state of NEXUS / cached / legacy-field / poster / pair tiles from the sky layers: warn when any is `stale`; `facts{current, stale, missing, sources[]}`), `production` (`check_production`: `ok` "Production is <label>" when the registry's production is a universal model that can run; `warn` with the catalog's `reason` when it cannot, and `warn` "No universal model is production" when production is not a universal model; `to` = `/models/universal`, `facts{model (its spec), label}`), `records-noise` (each local `dirty_*.tfrecord`'s generation run noise model, from its provenance stamp, vs `Config.NOISE_MODEL`: `bad` on a mismatch, `unknown` when the run is not in the local provenance store), `tracking` (the newest `## <ISO>` heading of `tracking/current/log.md` vs the universal scores (the scores store's `index.json`) and experiment records written after it). A check that raises reads `unknown` with its error. |
+| GET | `/api/system/loop` |  | The staleness service (`helpers/system_alerts.py`): one verdict per Loop stage, read by Home's Loop strip and System › Lineage, memoized 60 s (`?fresh=1` recomputes it and the alerts it reads): `{computed_at, ttl_s, stages:[{id: priors\|records\|models\|production\|real-sr\|figures, label, state: current\|stale\|blocked\|unknown\|loading, reason (one short line), detail\|null (the tooltip), to (the SPA tab whose confirmed button fixes it)}] (loop order), counts{current, stale, blocked, unknown}, errors{<source>: message}}`. Six stages. `models`: stale "N new on FASRC" when universal models the panel lists finished on FASRC (last 14 days) and are not pulled, else current "N universal model(s)" (the registered universal models the panel lists), `to` = `/models/universal`; `production`: the `production` check (current = its label, stale when it warns), `to` = `/models/universal`. It reads the existing read-only checks — the Synthetic › Status overview, the registry and the local `ensemble_train` log, the `production` / `real-sr` / `records-noise` alerts, the newest NEXUS plate render and the galaxy-plot cache; a source that raises is named in `errors` and its stage reads `unknown`. Read-only: never starts a job. |
 
 ### TNG (`routes/tng.py`)
 
@@ -799,7 +765,7 @@ All local (never gated); JSON errors under `/api/system` (`errors.json_errors_fo
 | POST | `/api/tng/radii/refresh` | fasrc | Re-validate the remote manifest now (local job, `kind="tng-radii"`, at most one at a time — a running one's id is returned): `{ok, job_id}`; the result lands in the status cache (failures too, with `failed: true`). |
 | POST | `/tng-auth/save` | fasrc | Write the TNG API token to FASRC. |
 | GET | `/tng-auth/status` |  | Whether a TNG token file exists on FASRC (presence + length only); `connected:false` offline. |
-| GET | `/api/tng/properties` |  | Synthetic › Galaxies TNG-template explorer, local CSVs only (`helpers/tng_explorer.py`; no SSH, no TNG API, no writes; memoised per file state): `{present, files{properties, atlas: {present, name, rows, mtime, size_bytes}}, atlas_meta (the atlas CSV's `.meta.json`)\|null, columns: [id, sfr (M☉/yr), mass_stars (M☉), m_halo (total bound mass, M☉), reff (group-catalogue stellar half-mass radius, kpc), re_kpc (mean measured VIS R_e over the viewpoints), re_kpc_min, re_kpc_max, n_orient, local (SKIRT FITS frames of that galaxy under data/tng_skirt/<id>/)], rows, orientations{<id>: [[orientation, native_re_px, native_re_kpc], …]}, summary{n, n_quenched (SFR = 0), n_missing_sfr, n_in_atlas, n_local}}`. Galaxies measured in the atlas but missing from `tng_properties.csv` use the atlas copy of their properties. |
+| GET | `/api/tng/properties` |  | Synthetic › Galaxies TNG-template explorer, local CSVs only (`helpers/tng_explorer.py`; no SSH, no TNG API, no writes; memoized per file state): `{present, files{properties, atlas: {present, name, rows, mtime, size_bytes}}, atlas_meta (the atlas CSV's `.meta.json`)\|null, columns: [id, sfr (M☉/yr), mass_stars (M☉), m_halo (total bound mass, M☉), reff (group-catalogue stellar half-mass radius, kpc), re_kpc (mean measured VIS R_e over the viewpoints), re_kpc_min, re_kpc_max, n_orient, local (SKIRT FITS frames of that galaxy under data/tng_skirt/<id>/)], rows, orientations{<id>: [[orientation, native_re_px, native_re_kpc], …]}, summary{n, n_quenched (SFR = 0), n_missing_sfr, n_in_atlas, n_local}}`. Galaxies measured in the atlas but missing from `tng_properties.csv` use the atlas copy of their properties. |
 | POST | `/api/tng/properties/refresh` | fasrc | Re-query the TNG API for downloaded galaxies missing from `tng_properties.csv` (local job `kind="tng-properties"`, one at a time): ids from the FASRC `.done` markers, the token from `$TNG_API_KEY` or the FASRC token file (in memory only). `{ok, job_id}`; result `{n_ids, n_resolved}`. Replaces the removed `GET /tng/histograms.png` (which wrote the cache from a GET). |
 | GET | `/api/tng/results` |  | Which `tng_grid` / `tng_stack` results were pulled (local): `{grid: {present, pulled_at, size_bytes}, stack: {…}, pull_job}`. |
 | POST | `/api/tng/result/pull` | fasrc | Pull the latest job result(s) from FASRC (`kind=grid\|stack\|all`, default all; local job `kind="tng-result"`, force-fetched; the stack with the large ePSF cap). A new grid image is archived into `data/vis/tng/` (Figures gallery). `{ok, job_id}`; result `{grid?: {ok, size_bytes\|error}, stack?: …}` (the job fails when nothing was pulled). 400 bad kind. |
@@ -841,7 +807,7 @@ All local (never gated); JSON errors under `/api/system` (`errors.json_errors_fo
 | GET | `/api/tracking/state` |  | Tracking store state: `{active, archived (each with its model backups), backups, jobs_count, unassigned_count, log_md, remote_dir, tracking_dir, ssh_connected, sandboxes}`. The job records are paged by `/api/tracking/jobs` (they embed ~200 KB of calibration JSON each). |
 | POST | `/api/tracking/sync` | fasrc | Push the tracking store to holylabs (400 with the sync error). |
 | POST | `/api/tracking/timetravel/open` |  | Start a time-travel sandbox server for a backup (`short`: the sandbox id — a hex commit short hash of an existing sandbox, else 400 JSON, for open / stop / remove alike). |
-| POST | `/api/tracking/timetravel/remove` |  | Remove a time-travel sandbox (`short`; validated as for `open` — an empty or `.` id used to name the whole time-travel root). |
+| POST | `/api/tracking/timetravel/remove` |  | Remove a time-travel sandbox (`short`; validated as for `open`: an empty or `.` id would name the whole time-travel root). |
 | POST | `/api/tracking/timetravel/restore` |  | Create a sandbox worktree at a campaign's (`campaign` = `current` or an archived dir) or one model backup's (`model`; a retired `.zip` restores its commit without seeding a checkpoint) commit and start its second console; the remote half (`remote=1`: FASRC worktree + netscratch sandbox) is optional (never gated). `{ok, short, url, spawn, remote, commit, warning}`. |
 | POST | `/api/tracking/timetravel/stop` |  | Stop a time-travel server (`short`). |
 
@@ -869,16 +835,16 @@ changes). Local; JSON errors under `/api/provenance` (`errors.json_errors_for`).
 
 | Methods | Path | Gate | Notes |
 |---|---|---|---|
-| GET | `/api/catalog/stars` |  | Synthetic › PSF star-catalogue explorer over the **FASRC-mirror** `stars.csv` (the synchronised `data/_fasrc_cache/…/euclid_stars/stars.csv`, 43 k stars) — never the stale 200-row `data/euclid_stars` copy; cache-only (no SSH), memoised per file state; the explicit pull is `POST /api/status/refresh-catalog`. `{present, source: "fasrc-mirror", path (remote), local_path, size_bytes, mtime (= last pull), age_s, columns: [id, ra, dec, mag, flux_uJy, fluxerr_uJy, field (EDF-N\|EDF-S\|EDF-F from the position, "" outside), b_VIS, b_Y_E, b_J_E, b_H_E, nav], rows, bands, sizes (cutout sides seen, ascending), bits{valid: 1, corrupted: 2, failed: 4, size_shift: 3}, summary{total, valid, corrupted, failed, pending (a star's overall state = its best band; the four sum to total), valid_all4, navigator{size, count}, mag_min, mag_max}, band_stats:[{band, valid, corrupted, failed, pending (exclusive: valid > corrupted > failed > pending, each row sums to total), by_size{<size>: valid count}}]}`. Band code `b_*`: bit 0 = a cutout at some size passed validation, bit 1 = downloaded but rejected (NaN/Inf, all-zero or constant, unopenable), bit 2 = download failed (no mosaic tile / bad coordinates), bit `3+i` = valid at `sizes[i]`; no bit = pending. `nav` = in the cutouts navigator (valid in all four bands at the navigator size). `present:false` with empty rows when the mirror was never pulled. |
+| GET | `/api/catalog/stars` |  | Synthetic › PSF star-catalogue explorer over the **FASRC-mirror** `stars.csv` (the synchronized `data/_fasrc_cache/…/euclid_stars/stars.csv`, 43 k stars) — never the stale 200-row `data/euclid_stars` copy; cache-only (no SSH), memoized per file state; the explicit pull is `POST /api/status/refresh-catalog`. `{present, source: "fasrc-mirror", path (remote), local_path, size_bytes, mtime (= last pull), age_s, columns: [id, ra, dec, mag, flux_uJy, fluxerr_uJy, field (EDF-N\|EDF-S\|EDF-F from the position, "" outside), b_VIS, b_Y_E, b_J_E, b_H_E, nav], rows, bands, sizes (cutout sides seen, ascending), bits{valid: 1, corrupted: 2, failed: 4, size_shift: 3}, summary{total, valid, corrupted, failed, pending (a star's overall state = its best band; the four sum to total), valid_all4, navigator{size, count}, mag_min, mag_max}, band_stats:[{band, valid, corrupted, failed, pending (exclusive: valid > corrupted > failed > pending, each row sums to total), by_size{<size>: valid count}}]}`. Band code `b_*`: bit 0 = a cutout at some size passed validation, bit 1 = downloaded but rejected (NaN/Inf, all-zero or constant, unopenable), bit 2 = download failed (no mosaic tile / bad coordinates), bit `3+i` = valid at `sizes[i]`; no bit = pending. `nav` = in the cutouts navigator (valid in all four bands at the navigator size). `present:false` with empty rows when the mirror was never pulled. |
 | GET | `/api/cutouts/<band_name>/list.json` |  | Paginated per-band cutout files of the local cache (`page`, `per_page` 12–240, default 60): `{band, files, items:[{file, id, size, ra, dec, mag}] (star from the mirror; null when unknown), total, page, n_pages, per_page, output_dir}`. `output_dir` (default `Config.DEFAULT_OUTPUT_DIR`) must resolve inside the inspectable data roots (the Files jail), else 403 JSON. |
-| GET | `/api/star-cutouts/totals` |  | Count/size of the stars valid in all four bands (the cutouts navigator) from the synchronised mirror — cache-only, works offline: `{count, size, cached: true, catalog{present, path, mtime, age_s}}`. |
+| GET | `/api/star-cutouts/totals` |  | Count/size of the stars valid in all four bands (the cutouts navigator) from the synchronized mirror — cache-only, works offline: `{count, size, cached: true, catalog{present, path, mtime, age_s}}`. |
 | GET | `/cutout-image/<band_name>/<path:filename>` |  | One cutout FITS rendered as PNG (`size` 16–2048); `stretch=band` (default: the band's shared stretch) or `stretch=star` (the cutout's own min–max under a soft asinh: the Synthetic › PSF cutout gallery; any other value is 400); `output_dir` jailed like the listing (403 JSON outside the roots). |
 
 ### PSFs (`routes/psfs.py`)
 
 | Methods | Path | Gate | Notes |
 |---|---|---|---|
-| GET | `/api/euclid-psf/inventory` |  | Synthetic › PSF ePSF inventory, local cache only (headers read, memoised per file state): `{bands:[{name, fwhm (config Gaussian fallback, ″), oversampling, epsf_pixel_scale, state: "empirical"\|"no_empirical"\|"not_cached", empirical, path?, size_bytes?, synced_at?, n_psf?, shape?, pixel_scale?, measured_fwhm?, error?, last_sync{ok, error?, missing_remote?, checked_at}\|null}], clusters:[{index, id: "cluster-NNN", ra, dec, n_stars, fwhm_by_band{band: ″\|null}}], clusters_source: "metadata"\|"vis_headers"\|null, clusters_meta{present, synced_at}, last_sync, generation{subset, kind, run, created, psf_kinds{band: "empirical"\|"gaussian"}}\|null}`. `generation` is what the last generation run recorded in its records' provenance (the newest local split whose pulled `<id>.skytfrecordartifact.json` sidecar carries `psf_kinds`; `null` for records generated before the stamp or none synced). `no_empirical` = the last sync found no ePSF for that band on FASRC (generation uses the Gaussian fallback); `not_cached` = not synchronised yet or the last sync failed otherwise (`error`). The per-band outcomes live in `<FASRC_CACHE_DIR>/euclid_psf_sync.json`. |
+| GET | `/api/euclid-psf/inventory` |  | Synthetic › PSF ePSF inventory, local cache only (headers read, memoized per file state): `{bands:[{name, fwhm (config Gaussian fallback, ″), oversampling, epsf_pixel_scale, state: "empirical"\|"no_empirical"\|"not_cached", empirical, path?, size_bytes?, synced_at?, n_psf?, shape?, pixel_scale?, measured_fwhm?, error?, last_sync{ok, error?, missing_remote?, checked_at}\|null}], clusters:[{index, id: "cluster-NNN", ra, dec, n_stars, fwhm_by_band{band: ″\|null}}], clusters_source: "metadata"\|"vis_headers"\|null, clusters_meta{present, synced_at}, last_sync, generation{subset, kind, run, created, psf_kinds{band: "empirical"\|"gaussian"}}\|null}`. `generation` is what the last generation run recorded in its records' provenance (the newest local split whose pulled `<id>.skytfrecordartifact.json` sidecar carries `psf_kinds`; `null` for records generated before the stamp or none synced). `no_empirical` = the last sync found no ePSF for that band on FASRC (generation uses the Gaussian fallback); `not_cached` = not synchronized yet or the last sync failed otherwise (`error`). The per-band outcomes live in `<FASRC_CACHE_DIR>/euclid_psf_sync.json`. |
 | POST | `/api/euclid-psf/sync` | fasrc | Force a re-rsync of the four band ePSFs (large ePSF cap) + the cluster metadata from FASRC — a local job (`kind="psf-sync"`, one at a time; a running sync's id comes back with `already_running`): `{ok, job_id}`; result `{ok, files{band: {ok, remote_path, size_bytes, error?, missing_remote?}}, clusters_meta}`; each band's outcome is recorded for the inventory. |
 | POST | `/api/euclid-psf/sync-meta` | fasrc | Metadata-only sync (job, `kind="psf-sync"`): dump the per-cluster centroids, star counts and per-band FWHM (`fwhm_arcsec` = VIS, `fwhm_by_band`) from the ePSF headers on the login node, rsync the kilobyte JSON: `{ok, job_id}`; result `{ok, n_clusters, local_path}`. |
 
@@ -914,7 +880,7 @@ changes). Local; JSON errors under `/api/provenance` (`errors.json_errors_for`).
 | POST | `/api/galaxy-distributions/activate` |  | Activate the fitted joint galaxy candidate (local job). |
 | POST | `/api/galaxy-distributions/build` |  | Build the galaxy plot data (local job). |
 | POST | `/api/galaxy-distributions/fit-q1-counts` |  | Fit the cached Q1 aperture counts (local job; 400 until queried). |
-| POST | `/api/galaxy-distributions/fit` |  | Refit the galaxy prior from the cached Q1 brackets: the VIS 2FWHM line, the joint size + colour/SFR candidate, then the plots (local job; no archive query or login; 400 in words until every aperture checkpoint and Rₑ bracket is cached). |
+| POST | `/api/galaxy-distributions/fit` |  | Refit the galaxy prior from the cached Q1 brackets: the VIS 2FWHM line, the joint size + color/SFR candidate, then the plots (local job; no archive query or login; 400 in words until every aperture checkpoint and Rₑ bracket is cached). |
 | GET | `/api/galaxy-distributions/joint-pair` |  | One pair-explorer grid (`x`, `y`). |
 | POST | `/api/galaxy-distributions/query-q1-counts` |  | Query Q1 MER + PHZ counts (Euclid archive login required; local job). |
 | POST | `/api/galaxy-distributions/refresh-population-cones` |  | Re-query the saved 24-cone population footprint (local job). |
@@ -925,11 +891,11 @@ changes). Local; JSON errors under `/api/provenance` (`errors.json_errors_for`).
 
 | Methods | Path | Gate | Notes |
 |---|---|---|---|
-| GET | `/api/star-distribution` |  | Stellar population payload: colour sample, calibration, distribution, availability (`?include_training=`). `distribution` holds the Gaia–Euclid colour-sample counts (`matched_stars`, `high_quality_stars`, `pointlike_over_0_9`), `density_comparison` (the VIS panel with Q1 PHZ / point sources, the law and the generated stars, and six Euclid colour panels; no Gaia series anywhere: no `gaia`, `gaia_x`, `gaia_fit`, `fit_ranges.gaia` or `gaia_native_g_count` since 2026-09-28) and `gaia_sampling`; the Gaia colour, CMD and projection views are deleted (no `colors`, `gaia_cmd`, `euclid_projection`). Read-only: a missing or stale plot cache is computed in memory (memoised per calibration + source signature); only the fit job writes `star_distribution*.json`. |
+| GET | `/api/star-distribution` |  | Stellar population payload: color sample, calibration, distribution, availability (`?include_training=`). `distribution` holds the counts of the Q1 color sample (`color_sample_rows`, `color_rows_used`, `pointlike_over_0_9`), `density_comparison` (the VIS panel with the Q1 PHZ and point-source counts, the law, the generated stars and, for comparison, the native Gaia G counts `gaia_x`, `gaia`, `gaia_fit`; and six color panels without Gaia) and `gaia_sampling`. Read-only: a missing or stale plot cache is computed in memory (memoized per calibration + source signature); only the fit job writes `star_distribution*.json`. |
 | POST | `/api/star-distribution/activate` |  | Activate the fitted stellar candidate (local job). |
-| POST | `/api/star-distribution/fit` |  | Fit the stellar prior from the cached colour sample (local job); then persists both plot variants (with and without the training catalogue). |
+| POST | `/api/star-distribution/fit` |  | Fit the stellar prior from the cached color sample (local job); then persists both plot variants (with and without the training catalog). |
 | POST | `/api/star-distribution/query` |  | Query stars (MER + PHZ + Gaia; Euclid archive login required; local job). |
-| GET | `/view/star-population-calibration` |  | Stellar calibration plate (`?format=` png, pdf or svg; `?dpi=`; `?inline=`): the density panel (Q1 PHZ VIS counts and the Q1-normalised law; no Gaia series — only `paper_figures/build_figures.py` asks `render_star_population_calibration(include_gaia=True)` for the native Gaia G_AB counts) and the VIS − Y, Y − J, J − H colour PDFs. |
+| GET | `/view/star-population-calibration` |  | Stellar calibration plate (`?format=` png, pdf or svg; `?dpi=`; `?inline=`): the density panel (Q1 PHZ VIS counts and the Q1-normalised law; no Gaia series — only `paper_figures/build_figures.py` asks `render_star_population_calibration(include_gaia=True)` for the native Gaia G_AB counts) and the VIS − Y, Y − J, J − H color PDFs. |
 
 ### Population comparison (`routes/population_comparison.py`)
 
@@ -1093,7 +1059,7 @@ return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
 | GET | `/api/evaluation/runs` |  | Summary of one evaluation run (`?run=` a sub-directory; default the shared store): `{name, run, n, n_ok, mtime, columns (the manifest columns), rows, current{n_members, member_labels, combiner_kind, combiner_fingerprint}, counts{current, stale, unknown} (ok rows), groups{grade: n} (ok rows)}`. Each row is the manifest row + `kind` (`lens`\|`galaxy`\|`synthetic`), `field` (position-derived Q1 field or `null`), `viewer_id` (the `evaluation` collection object id = the row's `out_subdir`, which the manifest `id` may be sanitised into), `realtile` (`eval/<out_subdir>` for a real object, else `null`), `tiers` (object FITS present: `LR, SR, mean, HR, BHR, std`), and the SR's model `state` against `current` — `current` (made by the model that is production now), `stale` (`state_reason`), `unknown` (no `members.json`), `null` for a failed row — with the recorded `n_members`, `combiner_kind`. 400 bad run name, 404 missing run (JSON). |
 | POST | `/api/evaluation/sync` | fasrc | Pull `<data_dir>/eval_results` from FASRC (`rsync --delete-after`, which also deletes local results the cluster lacks): requires `confirm=1`, else **400** `confirm_required`. |
 | GET, POST | `/api/evaluation/transformation` |  | The run-level SR-transformation summary PNG: served from `<run>/transformation_summary.png`, rendered when missing. `POST` re-renders → `{ok, rendered}`; `GET ?fresh=1` re-renders only for a same-origin request (a cross-site GET never renders: cache or 404). 404 `{ok:false, error}` without synthetic objects. |
-| GET | `/eval-files/<path:relpath>` |  | Download one per-object `.fits` under `eval_results/` (attachment, `application/fits`). Jailed: 403 `{ok:false,error}` outside the tree; 404 for anything that is not an existing FITS (the classic PNG renderer is gone). |
+| GET | `/eval-files/<path:relpath>` |  | Download one per-object `.fits` under `eval_results/` (attachment, `application/fits`). Jailed: 403 `{ok:false,error}` outside the tree; 404 for anything that is not an existing FITS. |
 
 ### JWST × Euclid (`routes/jwst_euclid.py`)
 
@@ -1104,7 +1070,7 @@ return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
 | GET | `/api/jwst-euclid/field/<identifier>/download/<kind>` |  | Download one paired-field FITS asset. |
 | POST | `/api/jwst-euclid/infer` |  | Run the production model on a saved pair (local job): builds / reuses the pair's four-band LR input (`starfull_inference/euclid_lr_vis_y_j_h.fits`, bands cut from the containing Q1 tile), writes `starfull_inference/starfull_combiner.fits` (SR WCS = LR ×2). |
 | POST | `/api/jwst-euclid/nexus/download` |  | Download one NEXUS tile at (`ra`, `dec`) (local job, kind `nexus-mosaic`: one at a time — the same pair re-attaches with `already_running`, another NEXUS mosaic job running → 409 `code:"busy"`); Euclid VIS from the Q1 tile whose polygon contains the point. `{ok, job_id, field_id}`. The mosaic crop streams only its own rows. |
-| POST | `/api/jwst-euclid/nexus/download-field` |  | Cache a NEXUS mosaic + four-band Euclid coverage (local job). Every band is cut from the Q1 MER tile whose polygon contains the tile centre (committed `q1_mer_tiles.json`; never the nearest tile centre); the manifest records each tile's `polygon` (VIS grid corners), `euclid_tile_index` and the mosaic grid `footprint`. Single-run (kind `nexus-mosaic`, key = filter): `{ok, job_id}`, `already_running` for the same filter, 409 `code:"busy"` while another NEXUS mosaic job runs. The tile scan reads one full-width row strip at a time (never the whole plane). |
+| POST | `/api/jwst-euclid/nexus/download-field` |  | Cache a NEXUS mosaic + four-band Euclid coverage (local job). Every band is cut from the Q1 MER tile whose polygon contains the tile center (committed `q1_mer_tiles.json`; never the nearest tile center); the manifest records each tile's `polygon` (VIS grid corners), `euclid_tile_index` and the mosaic grid `footprint`. Single-run (kind `nexus-mosaic`, key = filter): `{ok, job_id}`, `already_running` for the same filter, 409 `code:"busy"` while another NEXUS mosaic job runs. The tile scan reads one full-width row strip at a time (never the whole plane). |
 | GET | `/api/jwst-euclid/nexus/fields` |  | Cached NEXUS fields (`matched_band_counts`: tiles holding each NIRCam filter matched to VIS / Y / J). |
 | POST | `/api/jwst-euclid/nexus/matched-bands` |  | Cache the NIRCam filters matched to VIS, Y and J (F090W, F115W, F150W; H's F200W is the field's own tile: `Config.JWST_PARTNER_FILTER`) on every tile of a saved NEXUS field (`field_id`): each cached early-release mosaic (`nexus_mosaics/edr_wide_ep1_01/wide_ep1_01_<filter>_i2d_data.fits.gz`, never downloaded) streamed once in row order and resampled bilinearly onto the tile's F200W grid as `tiles/jwst_<filter>_NNNN.fits`; recorded per tile as `jwst_band_files`, uncovered tiles in the manifest's `jwst_band_uncovered`; existing files are reused. Single-run (kind `nexus-mosaic`, key `matched:<field>`): `{ok, job_id, field_id}`, `already_running`, 409 `code:"busy"` while another NEXUS mosaic job runs; 404 unknown field; a missing mosaic fails the job naming its path. |
 | POST | `/api/jwst-euclid/nexus/infer` |  | Run ONE model spec on a saved NEXUS field (local job, `kind="nexus-inference"`): `field_id`, optional `tiles` (comma list of real-tile ids `f200w-NNNN` or source indices; blank = every tile) and `spec` (a C9 spec, default `production`). `production` replaces the stale per-tile SRs in `tiles/` (served by C9 as legacy outputs — `m:production` on `/api/real/nexus/*` and the `real` viewer); any other spec writes the C9 output store. SR WCS = LR WCS ×2 (`CRPIX → 2·CRPIX − 0.5`). `{ok, job_id, field_id, tiles (list or null), spec}`; **400** `{ok:false,error}` for an unknown tile, a malformed / unknown spec, more than one spec, or a spec that cannot run now (its `reason`); 404 unknown field. |
@@ -1115,14 +1081,14 @@ return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
 |---|---|---|---|
 | GET | `/viewer/cube/<collection>` |  | The same cube addressed by object id: `?id=<meta object id>&tier=…` (404 unknown id, 400 without `id`). |
 | GET | `/viewer/cube/<collection>/<int:index>` |  | Raw little-endian float32 `(H, W, C)` cube of one object/tier (`?tier=` + collection params) with `X-Cube-*` headers, incl. `X-Cube-WCS` / `X-Cube-Unit` / `X-Cube-Index` (C6, see *Viewer collections*). JSON `{error}` on failure. |
-| GET | `/viewer/meta/<collection>` |  | Collection metadata: `count, tiers[{key,label,unit?,hidden?,disabled?,hint?}], default_tier, band_names, objects[{id, label, ra?, dec?, tiers?…}]`, colour constants; `?id=` adds `index`; `no-cache`. JSON `{error}` on failure (C6). |
+| GET | `/viewer/meta/<collection>` |  | Collection metadata: `count, tiers[{key,label,unit?,hidden?,disabled?,hint?}], default_tier, band_names, objects[{id, label, ra?, dec?, tiers?…}]`, color constants; `?id=` adds `index`; `no-cache`. JSON `{error}` on failure (C6). |
 | GET, POST | `/viewer/results` |  | GET: `{schema_version, axis_defaults, limits{max_results, max_rows}, supported{logical_tiers, modes, transfer, dpi}, results:[summary]}` newest first. POST: save a crop/result (JSON or form; *Saved viewer results* below) → 201 `{id, result_id, result: summary}`. |
 | GET | `/viewer/results/<result_id>` |  | `{result: summary}`. |
 | GET | `/viewer/results/<result_id>/<logical>.fits` |  | Download one saved crop (`dirty`, `sr`, `hr`, `jwst`; checksum-verified; attachment). 400 bad tier, 404 absent, 409 checksum mismatch. |
 | POST | `/viewer/results/<result_id>/delete` |  | Delete one saved result (and drop it from every grid layout): `{ok, id}`; 404 unknown. |
-| GET | `/viewer/results/<result_id>/panel.png` |  | PNG panel of one saved result: `tier` + `mode` (`VIS` \| `Y_E` \| `J_E` \| `H_E` — one band in grey —, `VIS_H` — VIS azure + H_E amber — or `native`, a JWST tile's one band; 400 for any other mode; both empty = the result's `thumbnail` recipe), `size` (8–2048 px thumbnail side; downsampled, never upsampled). Content-addressed `ETag` (`If-None-Match` → 304 without a render). |
+| GET | `/viewer/results/<result_id>/panel.png` |  | PNG panel of one saved result: `tier` + `mode` (`VIS` \| `Y_E` \| `J_E` \| `H_E` — one band in gray —, `VIS_H` — VIS azure + H_E amber — or `native`, a JWST tile's one band; 400 for any other mode; both empty = the result's `thumbnail` recipe), `size` (8–2048 px thumbnail side; downsampled, never upsampled). Content-addressed `ETag` (`If-None-Match` → 304 without a render). |
 | POST | `/viewer/results/<result_id>/rename` |  | Set the user `label` (JSON or form; ≤ 120 chars, no control characters; empty = back to the default label): `{ok, result: summary}`. The id does not change. |
-| GET | `/viewer/results/grid.<output_format>` |  | Publication grid of saved results (`result`, `row`, `dpi`, `missing`): results are the columns, recipes the rows, square cells on A4 with the row titles sized to their text (horizontal beside the cells when the page has the width, else rotated), the table centred across the page and hung from the top, titles 7–10 pt. `missing=refuse` (default) answers 400 unless every result supports every row; `missing=blank` draws every available cell and a grey "Not available" cell in place of each missing one (400 when no cell is available). |
+| GET | `/viewer/results/grid.<output_format>` |  | Publication grid of saved results (`result`, `row`, `dpi`, `missing`): results are the columns, recipes the rows, square cells on A4 with the row titles sized to their text (horizontal beside the cells when the page has the width, else rotated), the table centered across the page and hung from the top, titles 7–10 pt. `missing=refuse` (default) answers 400 unless every result supports every row; `missing=blank` draws every available cell and a gray "Not available" cell in place of each missing one (400 when no cell is available). |
 | GET, POST | `/viewer/grid-layouts` |  | Named figure-grid layouts (`<results root>/grid_layouts.json`). GET: `{layouts:[{id "gl-<12 hex>", name, results:[ids], rows:["tier:mode"], regime, created_utc, updated_utc}]}` newest first. POST (JSON or form; `results`/`rows` lists or comma strings): `{name, results, rows, regime?, id?}` — updates `id`, else the layout with the same name (any case), else creates one (201): `{ok, layout, created}`. 400 unknown result / bad recipe / > 12 results / > 16 rows; 409 at 200 layouts. |
 | POST | `/viewer/grid-layouts/<layout_id>/delete` |  | Delete one layout: `{ok, id}`; 404 unknown. |
 
@@ -1136,10 +1102,10 @@ return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
   angular_side_arcsec | relative_side + relative_fallback_safe, source_tier?}, display}`. Tier
   aliases: `lr`/`real`/`original…` → `dirty`, `sr`, `hr`, `jwst`, and the `real` collection's
   `m:<spec>` → `sr` (one per result); `real` params `source`, `models` (comma list of specs),
-  `jwst_band`. **Sky-matched crops:** when tiers carry a C6 WCS the centre is the selection's
+  `jwst_band`. **Sky-matched crops:** when tiers carry a C6 WCS the center is the selection's
   `(u, v)` on `source_tier` (else the first tier with a WCS), mapped to every other tier through
-  both WCSs (continuous pixel x ↔ 0-based centre x − 0.5, as the viewer's lens); tiers without a
-  WCS use the normalised `(u, v)`. Each saved FITS keeps its crop's celestial WCS (`CRPIX` shifted
+  both WCSs (continuous pixel x ↔ 0-based center x − 0.5, as the viewer's lens); tiers without a
+  WCS use the normalized `(u, v)`. Each saved FITS keeps its crop's celestial WCS (`CRPIX` shifted
   by the crop offset, `WCSKEEP = T`).
 - **Summary** (list/get/save): `{id, created_utc, label (user label, else default_label),
   default_label, regime: real|synthetic, source{collection, regime, index, params, object{label,
@@ -1166,8 +1132,8 @@ return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
 NEXUS × Euclid comparison plates — Euclid LR | SR of one model spec | native NEXUS, one PNG
 per tile plus a contact sheet — rendered through the C9 `real` collection (`source=nexus`,
 tiers `lr`, `m:<spec>`, `jwst`), so a plate shows the viewer's arrays. `band` = `VIS` \| `Y_E`
-\| `J_E` \| `H_E` (per-panel asinh stretch) or `temp` (the viewer's Temp colour for LR/SR,
-NEXUS grey); the NEXUS panel shows the filter matched to the band (VIS–F090W … H–F200W; VIS's
+\| `J_E` \| `H_E` (per-panel asinh stretch) or `temp` (the viewer's Temp color for LR/SR,
+NEXUS gray); the NEXUS panel shows the filter matched to the band (VIS–F090W … H–F200W; VIS's
 for `temp`; F200W where the matched filter is not cached) and the render's `filter` records it. Runs live in `output/nexus_comparisons/<tag>/`
 (`EUCLID_POLISH_NEXUS_PLATES_DIR` overrides the root): `nexus_tile<NNN>_<band>__<model
 slug>.png`, `nexus_tiles_<band>__<model slug>.png` and `plates.json` (`{version, renders:[{band,
@@ -1180,11 +1146,11 @@ the same helper.
 | Methods | Path | Gate | Notes |
 |---|---|---|---|
 | GET, POST | `/api/figures/nexus-plates` |  | GET: `{root, runs:[{tag, updated, renders:[render record \| legacy {band, model:null, legacy:true, model_label, sheet, tiles…} (a legacy tile's `id`/`ref` are resolved from its NEXUS tile number, the run's field first; `null` when no cached tile has that number)], files:[{name, size, kind: tile\|sheet, band, tile_index, model_slug}]}], bands, defaults{tiles, band, max_tiles}}` newest first. POST (form or JSON): `tiles` (comma list of NEXUS tile numbers, `f200w-NNNN` ids or `nexus/…` refs; ≤ 24), `band` (default `VIS`), `model` (a C9 spec, default `production`), `tag` (default `<model slug>-<YYYYMMDD>`) → local job `figure-nexus-plates` `{ok, job_id, tag, band, model, tiles}`; validated before the job: 400 bad band / tag / spec, or `{ok:false, error, missing:[ids]}` when the spec has no output on some tiles (run it in Sky › Compare), 404 unknown tile. Job result `{tag, band, model, sheet, tiles}`. The contact sheet's dpi drops below 200 for long runs so its canvas stays ≤ 10 Mpx. |
-| GET | `/api/figures/nexus-plates/<tag>/<name>` |  | One plate PNG of a run (`?download=1` attachment; `?thumb=<px>` a JPEG preview, longest side 64–1600 px, memoised). 404 outside the run's plate files. |
+| GET | `/api/figures/nexus-plates/<tag>/<name>` |  | One plate PNG of a run (`?download=1` attachment; `?thumb=<px>` a JPEG preview, longest side 64–1600 px, memoized). 404 outside the run's plate files. |
 | GET | `/api/figures/nexus-plates/<tag>/export` |  | One rendered run re-drawn for download from the cached tile outputs (read-only): its contact sheet, or `?tile=<N>` that tile's plate, for the render `?band=` + `?model=`, at `?dpi=` 150, 300 or 600 as `?format=` png, pdf or svg. A long sheet's dpi drops to stay under 40 Mpx (`X-Plate-Dpi` and the file name carry the dpi used). 404 for an unknown run / render / tile or a legacy run without `plates.json`; 409 when the model's outputs changed since the render (render the run again); 400 for another format or dpi. |
 | POST | `/api/figures/nexus-plates/<tag>/delete` |  | Delete one run directory: `{ok, tag}`; 404 unknown. |
 | GET | `/api/figures/real-sr` |  | The newest cached production SRs of real tiles (the C9 output store only; Home's thumbnail strip): `{total, items:[{ref, source, id, source_label, label, created, state: current\|stale\|unavailable, thumb}]}` newest first; `?limit=` 0–24 (default 6; 400 when not an integer). Read-only: never runs a model. |
-| GET | `/api/figures/real-sr/<source>/<identifier>.jpg` |  | Colour JPEG preview (the viewer's Temp rendering) of one cached production SR, longest side `?size=` 64–640 (default 240), memoised per file state; 404 when the tile has no cached production SR, 400 for a bad id or size. |
+| GET | `/api/figures/real-sr/<source>/<identifier>.jpg` |  | Color JPEG preview (the viewer's Temp rendering) of one cached production SR, longest side `?size=` 64–640 (default 240), memoized per file state; 404 when the tile has no cached production SR, 400 for a bad id or size. |
 
 ### Model studies (`routes/studies.py`, `euclid_polish/studies/`)
 

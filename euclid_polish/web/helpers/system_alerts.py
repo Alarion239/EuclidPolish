@@ -26,9 +26,7 @@ read-only checks:
 
 :func:`loop_stages` is pure (``tests/test_system_alerts.py``);
 :func:`loop_payload` gathers the sources and memoises the answer for
-:data:`LOOP_TTL_S`. The alerts payload and the records-noise check are
-passed in by the route (``routes/system.py`` owns them), so this module
-never imports a route. Everything is read-only: nothing here starts a job.
+:data:`LOOP_TTL_S`. Everything is read-only: nothing here starts a job.
 """
 
 from __future__ import annotations
@@ -43,7 +41,7 @@ from urllib.parse import urlencode
 
 from euclid_polish import ensemble_registry
 from euclid_polish.io.tolerant import finite
-from euclid_polish.web.helpers import nexus_plates, panel
+from euclid_polish.web.helpers import health, nexus_plates, panel
 from euclid_polish.web.helpers.model_table import members_payload
 from euclid_polish.web.helpers.realism_overview import overview_payload
 from euclid_polish.web.helpers.training_jobs import ledger_universal_names, training_jobs
@@ -463,12 +461,7 @@ def _safe(fn: Callable[[], Any], fallback: Any, errors: dict[str, str], name: st
         return fallback
 
 
-def loop_payload(
-    *,
-    alerts: Callable[[], Mapping[str, Any]],
-    check_records_noise: Callable[[], dict[str, Any]],
-    fresh: bool = False,
-) -> dict[str, Any]:
+def loop_payload(*, fresh: bool = False) -> dict[str, Any]:
     """``{computed_at, ttl_s, stages:[…], counts, errors}``, memoised for
     :data:`LOOP_TTL_S`. A source that raises is read as empty (its stage
     reads ``unknown``) and named in ``errors``."""
@@ -478,10 +471,8 @@ def loop_payload(
     if not fresh and cached is not None and time.monotonic() - cached[0] < LOOP_TTL_S:
         return cached[1]
     errors: dict[str, str] = {}
-    alert_payload = _safe(alerts, {"checks": []}, errors, "alerts")
-    overview = _safe(
-        lambda: overview_payload(check_records_noise=check_records_noise), {}, errors, "overview"
-    )
+    alert_payload = _safe(lambda: health.alerts_payload(fresh=fresh), {"checks": []}, errors, "alerts")
+    overview = _safe(overview_payload, {}, errors, "overview")
     members = _safe(lambda: members_payload(training_jobs()), {}, errors, "members")
     jobs = _safe(training_jobs, None, errors, "jobs")
     plates = _safe(nexus_plates.list_runs, {"runs": []}, errors, "plates")
