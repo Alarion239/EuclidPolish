@@ -6,7 +6,7 @@
  *
  * The verdicts come from the staleness service Home's Loop reads (GET
  * /api/system/loop): each record takes the verdict of its Loop stage
- * (generation runs → Records, checkpoints → Members, real-sky SR runs and
+ * (generation runs → Records, checkpoints → Models, real-sky SR runs and
  * cutouts → Real SR; model.ts stageOfKind), so Home and Lineage never
  * disagree. The verdict control counts records per verdict, and filtering by
  * a verdict narrows the server's kind filter to that verdict's kinds. The

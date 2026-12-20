@@ -1,6 +1,6 @@
 /* A campaign's model / FITS / image backups (each with its comment, commit
  * stamp and ⏱ time travel), and the "Back up…" dialog (a model checkpoint
- * dir — e.g. an active ensemble member —, a FITS file or an image). */
+ * dir — e.g. a registered model —, a FITS file or an image). */
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { apiPost } from "../../api/client";
@@ -79,24 +79,24 @@ export function BackupTables(props: {
   );
 }
 
-type ModelsResp = { members?: string[] };
+type ModelsResp = { models?: { spec: string; kind: string; label: string }[] };
+const UNIVERSAL = "universal:";
 type BackupKind = "model" | "fits" | "image";
 
 /** "Back up…" into the active campaign (POST /api/tracking/backup). */
 export function BackupDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const models = useResource<ModelsResp>(open ? "/api/models" : null, [open], { ttl: 5 * 60_000 });
   const [kind, setKind] = useState<BackupKind>("model");
-  const [member, setMember] = useState("");
+  const [model, setModel] = useState("");
   const [path, setPath] = useState("");
   const [comment, setComment] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState<string | null>(null);
-  const members = (models.data?.members ?? []).map((label) => {
-    const n = label.replace(/·.*$/, "");
-    return `member_${n.padStart(2, "0")}`;
-  });
-  const ckpt = kind === "model" ? (member ? `ckpt/ensemble/${member}` : path) : "";
+  // A model's spec ends with the name of its checkpoint folder.
+  const options = (models.data?.models ?? []).filter((m) => m.kind === "universal")
+    .map((m) => ({ value: m.spec.slice(UNIVERSAL.length), label: m.label }));
+  const ckpt = kind === "model" ? (model ? `ckpt/ensemble/${model}` : path) : "";
 
   async function save() {
     setBusy(true); setWarning(null);
@@ -125,12 +125,12 @@ export function BackupDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           options={[{ value: "model", label: "Model" }, { value: "fits", label: "FITS" }, { value: "image", label: "Image" }]} />
         {kind === "model" ? (
           <>
-            <Field label="Ensemble member" hint="Its checkpoint dir (ckpt/ensemble/member_NN) is copied restorably.">
-              <Select searchable value={member} onChange={setMember} placeholder={models.loading ? "Loading…" : "Pick a member"}
-                options={[{ value: "", label: "Custom path…" }, ...members.map((m) => ({ value: m, label: m }))]} />
+            <Field label="Model" hint="Its checkpoint dir (ckpt/ensemble/member_NNN) is copied restorably.">
+              <Select searchable value={model} onChange={setModel} placeholder={models.loading ? "Loading…" : "Pick a model"}
+                options={[{ value: "", label: "Custom path…" }, ...options]} />
             </Field>
-            {!member && (
-              <Field label="Checkpoint dir" hint="Under the checkpoint root, e.g. ckpt/ensemble/member_196.">
+            {!model && (
+              <Field label="Checkpoint dir" hint="Under the checkpoint root, e.g. ckpt/ensemble/member_279.">
                 <Input value={path} onChange={setPath} spellCheck={false} placeholder="ckpt/ensemble/member_…" />
               </Field>
             )}

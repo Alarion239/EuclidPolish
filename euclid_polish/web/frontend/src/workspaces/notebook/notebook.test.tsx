@@ -9,6 +9,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../../api/query";
 import { resetConfirm } from "../../ui";
+import { BackupDialog } from "./Backups";
 import Backups from "./tabs/Backups";
 import Log from "./tabs/Log";
 import Sandboxes from "./tabs/Sandboxes";
@@ -159,6 +160,25 @@ describe("Notebook › Backups", () => {
     fireEvent.click(within(dlg).getByRole("button", { name: "Start sandbox" }));
     await waitFor(() => expect(posts("/api/tracking/timetravel/restore")[0]?.form)
       .toEqual({ campaign: "current", backup: "sr.fits", kind: "fits", remote: "0" }));
+  });
+
+  it("offers the registered models to back up, each by its checkpoint folder", async () => {
+    routes["GET /api/models"] = () => ({ body: { models: [
+      { spec: "production", kind: "production", label: "Production · Universal 279" },
+      { spec: "universal:member_279", kind: "universal", label: "Universal 279" },
+      { spec: "universal:member_257", kind: "universal", label: "Universal 257" },
+      { spec: "milestone:member_257@200000", kind: "milestone", label: "Milestone 257 @ 0.2M" },
+    ] } });
+    routes["POST /api/tracking/backup"] = () => ({ body: { ok: true, record: { name: "member_257" } } });
+    const onOpenChange = vi.fn();
+    show(<BackupDialog open onOpenChange={onOpenChange} />, "/notebook/backups");
+    const dlg = await screen.findByRole("dialog");
+    fireEvent.click(await within(dlg).findByRole("button", { name: /^Model / }));
+    expect(await screen.findByText("Universal 279")).toBeTruthy();
+    expect(screen.queryByText(/Milestone/)).toBeNull();
+    fireEvent.click(screen.getByText("Universal 257"));
+    fireEvent.click(within(dlg).getByRole("button", { name: "Back up" }));
+    await waitFor(() => expect(posts("/api/tracking/backup")[0]?.form).toMatchObject({ kind: "model", ckpt_dir: "ckpt/ensemble/member_257" }));
   });
 
   it("lists the archived campaigns under ?show=campaigns and time-travels one by its dir", async () => {

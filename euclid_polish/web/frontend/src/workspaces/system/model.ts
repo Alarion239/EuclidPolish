@@ -160,11 +160,11 @@ export type LineageVerdict = "current" | "stale" | "blocked" | "unknown";
 export const LINEAGE_VERDICTS: readonly LineageVerdict[] = ["current", "stale", "blocked", "unknown"];
 
 /** The Loop stage each record kind belongs to: a generation run makes
- *  records, a checkpoint is a member, and the SR runs and cutouts of real
+ *  records, a checkpoint is a model, and the SR runs and cutouts of real
  *  sky are Real SR. A kind not listed has no verdict. */
 const KIND_STAGE: Record<string, string> = {
   generationrun: "records",
-  checkpointartifact: "members",
+  checkpointartifact: "models",
   inferencerun: "real-sr",
   srcutoutartifact: "real-sr",
 };
