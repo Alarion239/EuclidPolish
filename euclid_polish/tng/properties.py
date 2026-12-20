@@ -32,14 +32,16 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 import os
-import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import numpy as np
 from matplotlib.figure import Figure
 
 from euclid_polish.config import Config
+
+_LOGGER = logging.getLogger(__name__)
 
 API_BASE = "https://www.tng-project.org/api/TNG50-1/snapshots/99"
 H_LITTLE = 0.6774                            # TNG (Planck15) dimensionless Hubble
@@ -121,13 +123,8 @@ def parse_subhalo(sub: dict) -> dict[str, float]:
 
 def fetch_properties(subhalo_id: str, key: str, *, timeout: int = 30
                      ) -> dict[str, float]:
-    """One TNG-API call for a galaxy's properties (NaN-filled on failure)."""
-    try:
-        sub = _get_json(f"{API_BASE}/subhalos/{subhalo_id}/?format=json",
-                        key, timeout=timeout)
-    except Exception:
-        return dict(_NAN_PROPS)
-    return parse_subhalo(sub)
+    """One TNG-API call for a galaxy's properties."""
+    return parse_subhalo(_get_json(f"{API_BASE}/subhalos/{subhalo_id}/?format=json", key, timeout=timeout))
 
 
 # ---------------------------------------------------------------------------
@@ -149,12 +146,9 @@ def _read_cache(path: str) -> dict[str, dict[str, float]]:
 
 
 def _is_failed_row(props: dict[str, float]) -> bool:
-    """True for a cache row left by a *fully-failed* fetch (every property NaN).
+    """True for a cache row without any property, which a failed request of an older version left.
 
-    A transient API timeout / rate-limit during the concurrent sweep caches an
-    all-NaN row; without re-querying it would stay NaN forever, since the cache
-    otherwise only fetches ids it has never seen. A *quenched* galaxy (SFR == 0
-    but masses/radius present) is NOT failed — it is real data and kept as-is.
+    A *quenched* galaxy (SFR == 0 but masses/radius present) is NOT failed — it is real data.
     """
     vals = [props.get(k, float("nan")) for k in _CSV_FIELDS if k != "id"]
     return not any(np.isfinite(v) for v in vals)
@@ -176,37 +170,51 @@ def _write_cache(path: str, rows: dict[str, dict[str, float]]) -> None:
 def gather_properties(work_dir: str, ids: list[str], key: str, *,
                       max_workers: int = DEFAULT_WORKERS, reporter=None
                       ) -> dict[str, dict[str, float]]:
-    """Return {id: props} for ``ids``, caching to ``work_dir/tng_properties.csv``.
+    """Return {id: props} of the ``ids`` with known properties, caching to ``work_dir/tng_properties.csv``.
 
     Only missing galaxies are fetched, and they're fetched **concurrently** (the
     TNG API is ~0.4 s/request, so ~30 s for the whole atlas; cached afterwards).
-    ``reporter`` (optional) drives a live progress bar.
+    A galaxy whose request fails is logged, left out of the result and the cache,
+    and asked for again at the next call. ``reporter`` (optional) drives a live
+    progress bar.
+
+    Raises
+    ------
+    RuntimeError
+        If every request fails, as with a wrong token.
     """
     cache_path = os.path.join(work_dir, PROPERTIES_CSV)
     cache = _read_cache(cache_path)
-    # Re-query ids never seen AND ids whose cached row is an all-NaN fetch
-    # failure (so a transient API error during the first sweep is retried,
-    # not frozen forever). Resolved rows — including quenched SFR==0 — are kept.
     missing = [g for g in ids if g not in cache or _is_failed_row(cache[g])]
     if key and missing:
         if reporter is not None:
             reporter.set_stage(f"querying TNG API ({len(missing)} galaxies)")
         done = 0
+        failures: list[str] = []
         with ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
             futs = {pool.submit(fetch_properties, g, key): g for g in missing}
             for fut in as_completed(futs):
                 gid = futs[fut]
                 try:
                     cache[gid] = fut.result()
-                except Exception:
-                    cache[gid] = dict(_NAN_PROPS)
+                except (OSError, ValueError) as exc:     # requests raises OSErrors; a bad answer is a ValueError
+                    failures.append(f"TNG{gid}: {type(exc).__name__}: {exc}")
                 done += 1
                 if reporter is not None:
                     reporter.set_step(done, len(missing), f"TNG{gid}")
+        if len(failures) == len(missing):
+            raise RuntimeError(f"the TNG API answered none of {len(missing)} requests; check the API token and "
+                               f"the network. First error: {failures[0]}")
         _write_cache(cache_path, cache)
-    n_have = sum(1 for g in ids if g in cache)
-    sys.stderr.write(f"properties: {len(ids)} galaxies, {n_have} resolved\n")
-    return {g: cache[g] for g in ids if g in cache}
+        if failures:
+            message = (f"{len(failures)} of {len(missing)} requests to the TNG API failed; run this again to "
+                       f"repeat them. First error: {failures[0]}")
+            _LOGGER.warning(message)
+            if reporter is not None:
+                reporter.set_stage(message)
+    known = {g: cache[g] for g in ids if g in cache and not _is_failed_row(cache[g])}
+    _LOGGER.info("properties: %d galaxies, %d resolved", len(ids), len(known))
+    return known
 
 
 # ---------------------------------------------------------------------------

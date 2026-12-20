@@ -84,9 +84,24 @@ def test_fetch_properties_single_fast_call(monkeypatch):
     assert p["m_halo"] == pytest.approx(10.0 ** 13.0)
 
 
-def test_fetch_properties_network_failure_is_nan(monkeypatch):
-    monkeypatch.setattr(P, "_get_json", _raise)
-    assert all(np.isnan(v) for v in P.fetch_properties("123", "key").values())
+def test_gather_reports_failed_requests_and_does_not_store_them(tmp_path, monkeypatch, caplog):
+    def fake_get(url, key, timeout=30):
+        if "/subhalos/2/" in url:
+            raise OSError("504 gateway timeout")
+        return {"sfr": 2.0, "mass_stars": 1.0, "halfmassrad_stars": 1.0, "mass": 3.0}
+    monkeypatch.setattr(P, "_get_json", fake_get)
+    assert set(P.gather_properties(str(tmp_path), ["1", "2"], "key")) == {"1"}
+    assert "1 of 2 requests" in caplog.text and "TNG2: OSError: 504 gateway timeout" in caplog.text
+    assert set(P._read_cache(str(tmp_path / P.PROPERTIES_CSV))) == {"1"}
+
+
+def test_gather_raises_when_every_request_fails(tmp_path, monkeypatch):
+    def refuse(url, key, timeout=30):
+        raise OSError("401 Unauthorized")
+    monkeypatch.setattr(P, "_get_json", refuse)
+    with pytest.raises(RuntimeError, match="none of 2 requests.*token.*401 Unauthorized"):
+        P.gather_properties(str(tmp_path), ["1", "2"], "badkey")
+    assert not (tmp_path / P.PROPERTIES_CSV).exists()
 
 
 # ---------------------------------------------------------------------------
