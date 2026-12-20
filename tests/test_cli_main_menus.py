@@ -332,7 +332,7 @@ def test_a_damaged_file_ends_an_action_with_its_reason_only(capsys):
             raise DamagedFileError("origin.json is not valid JSON. Restore a copy of it")
     run_action(load_a_model)
     printed = capsys.readouterr()
-    assert printed.out == "✗ origin.json is not valid JSON. Restore a copy of it\n"
+    assert printed.out == "\n✗ origin.json is not valid JSON. Restore a copy of it\n"
     assert "Traceback" not in printed.err
 
 

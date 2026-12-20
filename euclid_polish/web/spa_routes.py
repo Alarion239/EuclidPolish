@@ -5,8 +5,7 @@ console's page URLs: the frontend router imports it, and Flask uses this
 module to decide which requests get the SPA shell (``static/dist/index.html``)
 and which legacy URLs are permanently redirected.
 
-A **page path** is a workspace ``path`` (``:param`` segments substituted from
-their allowed values) optionally followed by ``/<tab>`` with ``tab`` in that
+A **page path** is a workspace ``path``, optionally followed by ``/<tab>`` with ``tab`` in that
 workspace's ``tabs``. Anything else — ``/ensemble/status.json``,
 ``/inspect/preview.png``, ``/api/...`` — is not a page and reaches its normal
 Flask handler.
@@ -72,27 +71,14 @@ def _normalize(path: str) -> str:
     return path.rstrip("/") or "/"
 
 
-def _workspace_paths(workspace: Mapping[str, Any]) -> list[str]:
-    """Concrete paths of one workspace (every allowed ``:param`` value)."""
-    paths = [str(workspace["path"])]
-    for name, values in (workspace.get("params") or {}).items():
-        paths = [
-            path.replace(f":{name}", str(value))
-            for path in paths
-            for value in values
-        ]
-    return paths
-
-
 def _page_paths(manifest: Manifest) -> frozenset[str]:
     pages: set[str] = set()
     for workspace in manifest["workspaces"]:
         tabs = [str(tab) for tab in workspace.get("tabs") or ()]
-        for path in _workspace_paths(workspace):
-            base = _normalize(path)
-            pages.add(base)
-            prefix = "" if base == "/" else base
-            pages.update(f"{prefix}/{tab}" for tab in tabs)
+        base = _normalize(str(workspace["path"]))
+        pages.add(base)
+        prefix = "" if base == "/" else base
+        pages.update(f"{prefix}/{tab}" for tab in tabs)
     return frozenset(pages)
 
 

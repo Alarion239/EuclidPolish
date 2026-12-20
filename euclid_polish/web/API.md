@@ -199,7 +199,7 @@ Job dict:
 source of truth for page URLs (`euclid_polish/web/spa_routes.py`:
 `load_manifest`, `is_page_path`, `redirect_target`; the SPA's
 `app/manifest.ts` mirrors it). A GET/HEAD of a **page path** — a workspace
-path with its `:params` substituted, optionally followed by one `/<tab>` from
+path, optionally followed by one `/<tab>` from
 its tabs — serves `static/dist/index.html` (503 plain-text build hint when the
 bundle is missing). A GET/HEAD of a **redirect source** answers **308** to its
 target. Redirects are tried in this order, first match wins:

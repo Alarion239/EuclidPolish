@@ -92,8 +92,8 @@ def discovery_tiles(*, fields: Iterable[str] | None = None,
 
 
 def _damaged(path: Path, reason: object) -> DamagedFileError:
-    return DamagedFileError(f"{path} is damaged ({reason}), and an update would lose what it holds. Restore it "
-                            "from a copy, or move it away to start a new one.")
+    return DamagedFileError(f"{path} is damaged ({reason}), and an update would lose what it holds. Restore "
+                            "it from a copy, or move it away to start a new one.")
 
 
 def _read_overlap_csv(path: Path) -> dict[tuple[str, str, str], dict[str, Any]]:

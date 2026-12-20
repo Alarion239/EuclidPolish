@@ -26,20 +26,6 @@ ROOT = Path(__file__).parents[1]
 MANIFEST = json.loads(MANIFEST_PATH.read_text())
 
 
-def _expanded_workspace_paths() -> list[tuple[str, list[str]]]:
-    """(concrete workspace path, tabs) for every workspace × param value."""
-    out = []
-    for workspace in MANIFEST["workspaces"]:
-        paths = [workspace["path"]]
-        for name, values in (workspace.get("params") or {}).items():
-            paths = [
-                path.replace(f":{name}", value)
-                for path in paths for value in values
-            ]
-        out.extend((path, workspace["tabs"]) for path in paths)
-    return out
-
-
 def test_manifest_path_is_the_committed_web_manifest():
     assert MANIFEST_PATH == ROOT / "euclid_polish" / "web" / "spa_routes.json"
     assert load_manifest() == MANIFEST
@@ -78,9 +64,10 @@ def test_workspace_and_tab_paths_are_pages(path):
 
 def test_every_workspace_and_tab_path_is_a_page():
     expected = set()
-    for path, tabs in _expanded_workspace_paths():
+    for workspace in MANIFEST["workspaces"]:
+        path = workspace["path"]
         expected.add(path)
-        expected.update(f"{path.rstrip('/')}/{tab}" for tab in tabs)
+        expected.update(f"{path.rstrip('/')}/{tab}" for tab in workspace["tabs"])
 
     assert page_paths() == frozenset(expected)
     for path in expected:
@@ -184,10 +171,8 @@ def test_redirect_targets_are_pages_and_sources_are_not():
         assert not is_page_path(source), f"redirect source {source} is a page"
 
 
-def test_workspace_params_default_to_an_allowed_value():
+def test_the_default_tab_of_a_workspace_is_one_of_its_tabs():
     for workspace in MANIFEST["workspaces"]:
-        for name, value in (workspace.get("defaultParams") or {}).items():
-            assert value in workspace["params"][name]
         if workspace.get("defaultTab"):
             assert workspace["defaultTab"] in workspace["tabs"]
 
