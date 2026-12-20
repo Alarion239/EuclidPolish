@@ -132,19 +132,17 @@ def sr_state(subset: str, current: Mapping[str, Any] | None,
 
 
 def checkpoint_present(checkpoint: str | None = None) -> bool:
-    """True when a usable model is on disk (cheap; no TensorFlow import).
+    """Whether a network is on disk, without loading TensorFlow.
 
-    With no argument this asks the ensemble registry — THE model is the
-    ensemble, so "a checkpoint exists" means "at least one active member".
-    An explicit ``checkpoint`` dir keeps the old single-dir probe (a TF
-    checkpoint dir carries a ``checkpoint`` pointer file plus per-step
-    ``*.index`` shards).
+    Parameters
+    ----------
+    checkpoint : str, optional
+        Folder of the network. Default: the production model of the registry.
     """
     if checkpoint is None:
         base = ensemble_registry.default_ensemble_dir()
-        return bool(ensemble_registry.load_registry(base)["active"])
-    if not os.path.isdir(checkpoint):
-        return False
+        name = ensemble_registry.production_name(base)
+        return name is not None and checkpoint_present(os.path.join(base, name))
     return (os.path.isfile(os.path.join(checkpoint, "checkpoint"))
             or bool(glob.glob(os.path.join(checkpoint, "*.index"))))
 

@@ -19,6 +19,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
 from euclid_polish.image import Image, Role
 from euclid_polish.image import records as image_records
@@ -328,3 +329,17 @@ def test_the_records_sync_pulls_each_record_files_provenance_sidecar(tmp_path, m
                                           "hr_test": "/n/remote/records/hr_test.tfrecord"}, results)
     assert fetched == [f"/n/remote/records/{stamp.id}.skytfrecordartifact.json"]
     assert results["dirty_test"]["provenance"] is True
+
+
+def test_the_production_model_is_the_network_an_sr_run_needs(tmp_path, monkeypatch):
+    base = tmp_path / "ensemble"
+    monkeypatch.setattr(ensemble_registry, "default_ensemble_dir", lambda: str(base))
+    ensemble_registry.add_universal_entry(str(base), "238")
+    assert sky_records.checkpoint_present() is False             # no production model is chosen
+
+    member = base / "member_238"
+    member.mkdir(parents=True)
+    (member / "checkpoint").write_text("x")
+    (member / "ckpt-5.index").write_text("x")
+    ensemble_registry.set_production(str(base), "238")
+    assert sky_records.checkpoint_present() is True
