@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from euclid_polish import ensemble_registry
 from euclid_polish.ensemble_registry import member_fingerprint
 from euclid_polish.eval.stored_models import locations, milestones, model_details, model_specs
+from euclid_polish.inference.spec import SPEC_FILENAME
 
 
 def active_member_labels() -> list[str]:
@@ -42,10 +43,10 @@ def unrunnable_reason(folder: str, fingerprint: str | None) -> str | None:
     if not fingerprint:
         return "universal model has no checkpoint (not pulled yet)"
     origin = model_details.read_origin(folder)
-    if origin is None:
-        # Without its recipe a multi-knee checkpoint would load single-knee.
+    if origin is None and not os.path.isfile(os.path.join(folder, SPEC_FILENAME)):
+        # The weights do not tell at which knees the network expects its input.
         return "universal model has no origin.json yet (its knees are unknown)"
-    if origin.get("starless"):
+    if (origin or {}).get("starless"):
         return "universal model is starless (real tiles run STARFULL models only)"
     return None
 

@@ -80,6 +80,16 @@ def test_a_loaded_network_gives_the_output_of_the_old_loader(base):
     np.testing.assert_array_equal(out, old.member_arrays(lr.astype(np.float32))[0])
 
 
+def test_a_network_described_by_polish_json_alone_loads_like_everywhere_else(base):
+    """The network classes read the knees from ``polish.json`` if there is no ``origin.json``."""
+    folder = os.path.join(base, "member_280")
+    with pytest.raises(ValueError, match="no origin.json"):
+        networks.network_folder("280")
+    with open(os.path.join(folder, "polish.json"), "w") as handle:
+        handle.write("{}")
+    assert networks.network_folder("280") == folder
+
+
 def test_the_runner_loads_a_network_once_when_it_is_first_asked_for():
     class Scaled:
         def __init__(self, label):
