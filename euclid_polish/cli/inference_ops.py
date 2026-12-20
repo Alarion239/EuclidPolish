@@ -25,16 +25,23 @@ def production_sr(model: ProductionModel, lr: Image, *, store=None) -> Image:
     The SR stamp's parent is ``lr``'s id when ``lr`` carries one; the new id is minted via ``store``
     (or the default store), degrading to an unstamped-but-correct artifact.
     The SR lies on the same sky as ``lr``: its WCS is magnified to the finer grid.
+
+    Raises
+    ------
+    ValueError
+        If the network returns another number of bands than ``lr`` has.
     """
     # Pixels without data enter the model as 0, as they do in training.
     cube = np.nan_to_num(lr.data, nan=0.0, posinf=0.0, neginf=0.0)
     sr = model.super_resolve(cube)
-    bands = (lr.band_names if sr.ndim == 3 and sr.shape[-1] == len(lr.band_names)
-             else ("VIS",))
+    n_bands = sr.shape[-1] if sr.ndim == 3 else 1
+    if n_bands != len(lr.band_names):
+        raise ValueError(f"{model.label} returned {n_bands} band(s) for an image of "
+                         f"{len(lr.band_names)} ({', '.join(lr.band_names)})")
     parents = (lr.stamp.id,) if lr.stamp is not None else ()
     wcs = None if lr.fits_wcs is None else lr.fits_wcs.scaled(sr.shape[0] / lr.shape[0])
     return Image(data=sr, pixel_scale_arcsec=Config.DEFAULT_PIXEL_SCALE,
-                 band_names=bands, is_clean=True, role=Role.SR,
+                 band_names=lr.band_names, is_clean=True, role=Role.SR,
                  index=lr.index, subset=lr.subset, fits_wcs=wcs,
                  stamp=Stamp(id=mint_id(store), parents=parents,
                              schema_version=3, subset=lr.subset))

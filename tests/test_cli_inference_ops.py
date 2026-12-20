@@ -60,6 +60,13 @@ def test_production_sr_keeps_the_sky_position_and_blanks_enter_as_zero(tmp_path)
                                lr.wcs.calc_footprint(center=False), atol=1e-9)
 
 
+def test_a_network_with_other_bands_than_the_image_is_refused(tmp_path):
+    vis = Image(data=np.zeros((4, 4, 1), np.float32), pixel_scale_arcsec=0.10,
+                band_names=("VIS",), is_clean=False)
+    with pytest.raises(ValueError, match=r"returned 4 band\(s\) for an image of 1 \(VIS\)"):
+        production_sr(FakeProductionModel(np.zeros((8, 8, 4), np.float32)), vis, store=ProvStore(str(tmp_path / "prov")))
+
+
 def test_reconstruct_and_render_writes_pngs(tmp_path):
     store = ProvStore(str(tmp_path / "prov"))
     lrs = [_lr_img(), _lr_img()]
