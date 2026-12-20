@@ -1,16 +1,7 @@
 # EuclidPolish SPA foundation
 
-This is the shared frontend API that every workspace builds on: contracts C1, C7 and C8 of
-`docs/superpowers/plans/2026-09-25-webui-rework.md`. The spec (behavior) is
-`docs/superpowers/specs/2026-09-25-webui-rework-design.md`.
-
-> **Status:** the foundation is complete. WP-F1 (tooling, tokens, data layer, stores,
-> `format.ts`, `ticks.ts`), WP-F2 (UI kit v2, DataTable, Plot v2: §9) and WP-F3 (data router,
-> shell, command palette, shortcuts, inspector registry, job tray, Display panel: §10) are in.
-> The console regrouping (spec `docs/superpowers/specs/2026-09-27-console-regrouping-design.md`,
-> the "Loop console") re-homed every page into nine rail entries — Home, Synthetic, Models, Sky,
-> Figures, Files, Runs, Notebook, System (§11) — with every old URL redirected (§3). No legacy
-> page, adapter or interim tab remains.
+This is the shared frontend API that every workspace builds on. `C1` … `C8` name the contracts between
+the server and the frontend and between its parts; each is described where it is used.
 
 Rules that apply everywhere:
 
@@ -20,7 +11,7 @@ Rules that apply everywhere:
   `fetch` from a page.
 - Put shareable view state in the URL (`useUrlState`). Use `localStorage` only through
   `state/storage.ts` (every access is wrapped in try/catch).
-- A shared primitive that is missing gets reported to the orchestrator. Don't fork a local copy.
+- A shared primitive that is missing is added to `ui/`, not copied into a page.
 
 ---
 
@@ -29,14 +20,14 @@ Rules that apply everywhere:
 | Path | What it holds |
 |---|---|
 | `api/client.ts` | `apiGet`, `apiGetText` (a CSV body; refusals still throw `ApiError`), `apiPost`, `ApiError`, `isFasrcOffline`, `toFormData` |
-| `api/query.ts` | `queryClient`, `useResource`, `invalidate`, `prefetchResource`, `get/setResourceData` |
+| `api/query.ts` | `queryClient`, `useResource`, `invalidate`, `get/setResourceData` |
 | `api/jobs.ts` | `useJob`, `useJobsFeed`, `useTrackedJob`, `cancelJob`, `cancelSlurmJob`, `useJobsStore` |
 | `app/manifest.ts` | Typed route manifest (C1) and page matcher (mirrors `spa_routes.py`) |
 | `app/devProxy.ts` | Decides which server answers a dev-server request (Vite / SPA / Flask) |
 | `app/routes.ts` | `buildRoutes()`: the data router's route table from the manifest; `workspaceComponents` (lazy workspace imports) |
 | `app/App.tsx` | `createBrowserRouter` + `<RouterProvider>` (main.tsx renders it inside `QueryClientProvider`) |
 | `app/nav.ts` | Workspace metadata (icon, description, go-key, tab labels) and path helpers: `pagePath`, `landingPath`, `describePath`, `pageTitle`, `pageHeading`, `allPages` |
-| `app/workspace.tsx` | The workspace contract: `defineTabs`, `<Workspace>`, `<WorkspaceTabs>`, `<PendingTab>`, `TabSkeleton` |
+| `app/workspace.tsx` | The workspace contract: `defineTabs`, `<Workspace>`, `<WorkspaceTabs>`, `TabSkeleton` |
 | `app/Shell.tsx` | Root layout: rail, top bar, stage, inspector, palette, ? sheet, Display panel, global shortcuts, `UiProvider` |
 | `app/Rail.tsx`, `TopBar.tsx`, `JobTray.tsx`, `InspectorPanel.tsx`, `CommandPalette.tsx`, `ShortcutSheet.tsx`, `DisplayPanel.tsx`, `GlobalShortcuts.tsx` | The shell's parts |
 | `app/inspector.ts` | Inspector registry (`registerInspector`, `openInspector`, `closeInspector`) and the `?inspect=` sync |
@@ -54,7 +45,7 @@ Rules that apply everywhere:
 | `state/inspector.ts` | Inspector target, history and pins |
 | `state/selection.ts` | Cross-view selection sets |
 | `state/storage.ts` | try/catch-guarded `localStorage` (`safeJSONStorage`, `readStorage`, `writeStorage`) |
-| `hooks/` | `useUrlState`, `useShortcut` / `bindShortcut`, `useMediaQuery`, `usePolling`, plus re-exports of `useResource` / `invalidate` |
+| `hooks/` | `useUrlState`, `useShortcut` / `bindShortcut`, `useMediaQuery`, `arrival.ts` |
 | `format.ts` | Number, SI, bytes, duration, magnitude, RA/Dec and date formatting; `parseSkyCoord` |
 | `ticks.ts` | Linear, log, decade and magnitude ticks; `extent`, `paddedDomain`, `unionDomain` |
 | `colors.ts` | Canvas color readers: `C.*`, `categorical`, `LOSS_COLOR`, `bandColor`, `statusColor`, `viridis` |
@@ -64,15 +55,6 @@ Rules that apply everywhere:
 | `viewer/` | Viewer engine v2 (§12): `<ImageViewer>`, `ViewerApi`, the color core, WCS, cube transport; `viewer/README.md` |
 | `workspaces/<id>/` | One folder per workspace: `index.tsx` + lazy `tabs/<Tab>.tsx` (§11); `workspaces/shared/` the pieces several use (§11.6) |
 | `fasrc.tsx` | The public facade of the FASRC step card and SLURM monitor (§11.5) |
-
-Compatibility names from before the rework (new code should not import them):
-
-| Old import | Now |
-|---|---|
-| `../api` (`getJSON`, `postForm`) | `api/client.ts`. `getJSON` still resolves `null` on any failure; `postForm` = `apiPost` |
-| `../hooks` (`useResource`, `usePolling`, `invalidateCache`) | `api/query.ts`, `hooks/index.ts` |
-| `../jobs` (`useJob`, `useTrackedJob`, `JobProgressView`) | `api/jobs.ts`. The panel is `JobProgress` in `ui/`; `JobProgressView` is its compat name |
-| `../theme` (`useThemeValue`, `readTheme`) | deleted (nothing imported it): use `state/prefs.ts` (`usePrefs`, `useResolvedTheme`) |
 
 ---
 
@@ -85,13 +67,13 @@ Run all of these from `euclid_polish/web/frontend`:
 | `npm run typecheck` | `tsc --noEmit` over `src` (`tsconfig.json`), `test/` + `vitest.config.ts` (`tsconfig.test.json`), and `vite.config.ts` (`tsconfig.node.json`) |
 | `npm run lint` | ESLint flat config (`eslint.config.js`): typescript-eslint + react-hooks. It must report 0 errors |
 | `npm test` | `vitest run` (happy-dom + Testing Library; setup in `test/setup.ts`) |
-| `npm run build` | `tsc --noEmit && vite build` into the **committed** `../static/dist`. **Only the orchestrator runs this.** To check a build without touching dist, run `npx vite build --outDir <tmp> --emptyOutDir` |
+| `npm run build` | `tsc --noEmit && vite build` into the **committed** `../static/dist`. CI fails when the committed build does not match the source. To check a build without touching dist, run `npx vite build --outDir <tmp> --emptyOutDir` |
 | `npm run dev` | Vite on :5173 |
 
 How the dev server works (`vite.config.ts`):
 
-- Vite serves page paths from the manifest, and legacy page URLs, as `index.html`. The SPA then
-  redirects legacy URLs client-side.
+- Vite serves page paths from the manifest, and old page URLs, as `index.html`. The SPA then
+  redirects the old ones client-side.
 - Everything else goes to `FLASK_ORIGIN || http://localhost:9777`. The Host header is kept
   (`changeOrigin: false`), so Flask's same-origin POST guard accepts dev mutations.
 - `base` is `/` in dev and `/static/dist/` in build.
@@ -105,7 +87,7 @@ Chunking:
 How to write tests:
 
 - Put a test next to the module it covers (`src/**/*.test.ts[x]`). `test/` holds the suites
-  ported from the old node:test runner.
+  about several modules.
 - Mock `fetch` with `vi.stubGlobal("fetch", …)`. Call `queryClient.clear()` between tests.
   `focusManager.setFocused(false)` simulates a hidden tab. To simulate the browser going
   offline, call `queryClient.mount()` (as `QueryClientProvider` does), dispatch a window
@@ -124,8 +106,7 @@ How to write tests:
   failed assertion.
 - pytest never reads `frontend/src`. The frontend's behavior is tested here.
 
-Dependencies are pinned to exact versions in `package.json`. Only WP-F and WP-V add
-dependencies.
+Dependencies are pinned to exact versions in `package.json`. `package-lock.json` is what CI installs.
 
 ---
 
@@ -138,16 +119,15 @@ isPagePath("/ensemble/members.json")  // false (data URL sharing an old page pre
 redirectTarget("/config", "?x=1")     // "/system/config?x=1"
 redirectTarget("/ensemble/starless/curves", "?layout=time")   // "/runs/history?step=ensemble_train"
 redirectTarget("/app/ensemble")      // "/models/universal" (the /app prefix and the old path, one hop)
-redirectTarget("/models/starfull/train", "?mode=fork")  // "/models/train?mode=fork" (the regime left the URL)
+redirectTarget("/models/starfull/train", "?mode=fork")  // "/models/train?mode=fork"
 redirectTarget("/app//evil.example")  // "/evil.example" (never protocol-relative)
 ```
 
-The manifest file is `euclid_polish/web/spa_routes.json`, and nobody edits it without the
-orchestrator. `manifest.test.ts` mirrors `tests/test_spa_routes.py`, so Flask and the SPA agree on
+The manifest file is `euclid_polish/web/spa_routes.json`. `manifest.test.ts` mirrors `tests/test_spa_routes.py`, so Flask and the SPA agree on
 what counts as a page. The router (`app/routes.ts`, §10.1), the rail, the breadcrumbs, the palette
 and `document.title` are all built from `MANIFEST` + `app/nav.ts`.
 
-Redirects are query-aware (manifest v2, console regrouping). `redirectRules` are tried first, in
+Redirects are query-aware. `redirectRules` are tried first, in
 order, first match wins: `from` is a path pattern (`:name` binds one segment, restricted by
 `params`), `query` requires keys (`"*"`, a value or a list of values), and the target query is the
 original pairs after `drop`, `rename`, `map`, `prefix` and `set`, form-encoded exactly like
@@ -220,8 +200,7 @@ const { data, loading, error, reload, fetching, staleError, updatedAt } =
   (the FASRC gate). Each of those is fetched exactly once (tested).
 - When the last subscriber of a URL unmounts, its in-flight request is aborted (the fetch
   `signal` fires). Another subscriber still mounted keeps it alive.
-- `error` is an `ApiError | null`, and it is set only when there is no data. The compat
-  truthiness still holds. A failed refresh while data is shown lands in `staleError` instead.
+- `error` is an `ApiError | null`, and it is set only when there is no data. A failed refresh while data is shown lands in `staleError` instead.
 - After a mutation, call `invalidate("/ensemble/")` to refetch every mounted resource under that
   URL prefix. `invalidate()` with no argument refetches everything.
 - **Server health** (`serverHealth`, `useServerHealth()` → `{down, lastOkAt, downSince,
@@ -264,7 +243,7 @@ const score = useTrackedJob("universal: score");   // attach by label (feed-base
   Both pause while the tab is hidden. The cadences are in `JOBS_FEED_TIMING`.
 - FASRC offline (C4) shows up as `fasrcOffline: true` with an empty `slurm` list. It is not an
   error.
-- SLURM rows come from `live` (C5, WP-B1b) when present, else from the single `current.job`.
+- SLURM rows come from `live` (C5) when present, else from the single `current.job`.
 - The store merges snapshots, with three guarantees: a summary never erases a known log, a late
   "running" snapshot never regresses a finished job, and it never withdraws a cancel request
   (the server's flag is one-way, so a snapshot without it was read before the cancel landed).
@@ -301,13 +280,13 @@ transferFor(effective, "jwst");                                    // {knee, gai
   - `colormap`: `gray`
   - `residualColormap`: `rdbu`
   - `invert`: `false`
-  - `nanColor`: `#404040` (neutral dark gray; persist v3 migrates the old untouched defaults
-    `#ff00ff` and `#5b6475`, never a color the user picked)
+  - `nanColor`: `#404040` (neutral dark gray; a saved state before v3 that holds the default of its version,
+    `#ff00ff` or `#5b6475`, gets it too)
   - `matchSurfaceBrightness`: `false` (opt-in: scale e⁻ tiers by (ref / pixscale)² before the stretch)
   - `linked`: `true`
   - `wheel`: `zoom-when-focused`
 - It persists to `"ep-display"`. The option lists are exported as `COLOR_MODES`, `STRETCHES`,
-  `COLORMAPS` and `WHEEL_MODES`, and the slider ranges as `KNEE_RANGE` and `GAIN_RANGE`.
+  `COLORMAPS` and `WHEEL_MODES`.
 - `DEFAULT_DISPLAY` is deeply frozen (the groups record, each group and the `rgb` tuple), so a
   stray write throws instead of changing every later `reset()`. `reset()` and
   `sanitizeDisplay()` return fresh, editable copies.
@@ -323,10 +302,10 @@ usePrefs.getState().set({ accent: "teal", density: "compact" });
 usePrefs.getState().toggleTheme(); usePrefs.getState().toggleRail();
 ```
 
-- It persists to `"ep-prefs"`. When nothing is saved yet, the store starts from the pre-rework
+- It persists to `"ep-prefs"`. When nothing is saved yet, the store starts from the earlier
   `"ep-theme"` key (`light` | `dark`), the same value the `index.html` pre-paint script applies,
   so there is no flash (tested at store level, through a fresh module load). Saved prefs win
-  over the legacy key.
+  over it.
 - `bindPrefsToDocument()` runs once in `main.tsx`. It writes these attributes to `<html>`:
   - `data-theme`: the resolved theme;
   - `data-theme-pref`;
@@ -336,7 +315,7 @@ usePrefs.getState().toggleTheme(); usePrefs.getState().toggleRail();
   `state/prePaint.test.ts` runs that script against seeded storage and a stubbed
   `prefers-color-scheme`, then checks it writes exactly what `bindPrefsToDocument()` writes
   after a fresh start from the same storage. The cases cover every theme, accent and density,
-  invalid and corrupt values, the legacy key and throwing storage or `matchMedia`. Adding a
+  invalid and corrupt values, the `"ep-theme"` key and throwing storage or `matchMedia`. Adding a
   preset to `ACCENTS` without updating the script's regex fails that test.
 - The fields are `inspectorWidth` (clamped to 260–1200 px, default 380) and `railCollapsed`.
 
@@ -543,10 +522,8 @@ ContextMenu, Tabs, Segmented, Switch, Checkbox, Slider, RangeSlider, NumberField
 Field, Card, CardHead, CardBody, Section, Badge, Chip, DefList, Callout, EmptyState,
 Skeleton, ProgressBar, LogView, JsonTree, CopyButton, Kbd, DataTable, toast`, plus the statistics
 components `SummaryLine` (+ `Num`), `FactsList` (+ type `Fact`), `Caption` and `Details` (§9.2
-*Statistics*). The `Stat`, `StatStrip` and `Kpi` tiles are gone. So are the v1
-names the old pages use: `Page, PageHead, Empty, Spinner, Table`/`Column`, `LogTail, Gallery,
-PngFigure, ConnBadge, Textarea` and `JobProgressView` (= `JobProgress`). The v1 `ToolbarLabel`
-and `ToolbarSep` are gone; the v2 `Toolbar` (+ `ToolbarGroup`, `ToolbarText`, `ToolbarSpacer`,
+*Statistics*). The small parts are `Page, Empty,
+Spinner, Table`/`Column`, `LogTail, Gallery, PngFigure, Textarea` and `JobProgress`. `Toolbar` (+ `ToolbarGroup`, `ToolbarText`, `ToolbarSpacer`,
 `ToolbarSeparator`) is below. Extras: `MultiSelect`, `Toaster`,
 `UiProvider`, `ConfirmHost`, `TooltipProvider`, `DialogClose`, `PopoverClose`, `Icon`,
 `copyText`, `downloadText`, `downloadBlob`, `safeFileName`, `cx`, `useFieldAria`.
@@ -566,7 +543,7 @@ Conventions for every component:
   numeric table cells, readouts and chart ticks stay tabular mono.
 - Headings: the page's one h1 is the workspace's visually hidden heading (`<Workspace>`, §11);
   a `CardHead` title is an h2, a `Section` title an h3 (a collapsible one wraps its toggle in the
-  h3), a `PageHead` title an h2. Each keeps its own look.
+  h3). Each keeps its own look.
 
 ### 9.1 Hosts: `UiProvider`
 
@@ -728,9 +705,6 @@ toast.warning("Stale"); toast.info("FYI"); toast.promise(p, { loading: "…", su
 <JobProgress job={ev.job} error={ev.error} />                           // + Cancel when job.cancellable
 ```
 
-- `PageHead` (compat) draws its `title` as an h2 plus `sub` and `right`; it no longer draws an
-  `eyebrow` (the prop is accepted and ignored): the breadcrumbs and the active tab already say
-  where you are.
 - `Segmented` shows each option's label as written (no lowercasing: an "HR" choice reads "HR").
 - `Callout` with tone `bad` or `warn` has `role="alert"`; the other tones are a polite status.
   `dense` makes it a compact one-line strip (~32 px with `size="sm"` buttons), the shell's
@@ -747,9 +721,9 @@ toast.warning("Stale"); toast.info("FYI"); toast.promise(p, { loading: "…", su
 
   Follow keeps the view at the end while you are at the end. Scrolling up pauses it, and "Jump
   to end" resumes it.
-- `LogTail` (compat) is the same follow logic with no toolbar.
+- `LogTail` is the same follow logic with no toolbar.
 
-**Statistics: readable, informative, nothing useless** (spec 2026-09-27, `ui/facts.tsx`)
+**Statistics: readable, informative, nothing useless** (`ui/facts.tsx`)
 
 The user's rule: *"Make it in a format that is readable and informative. Do not show useless
 numbers, but show all the necessary information in an accessible and nice way."* There are no
@@ -809,8 +783,7 @@ A page presents its numbers like this:
 - `Caption({children, className})` is one muted `<p>` at `--fs-xs`.
 - `Details({summary, children, className})` is a closed native `<details>`: provenance only.
 
-**Toolbar** (a tab's control bar: the one look of the old per-workspace `.ens-bar`, `.rl-bar`,
-`.ops-bar`, `.dt-bar`: a calm rounded strip at the top of the page that scrolls away with it and
+**Toolbar** (a tab's control bar: a calm rounded strip at the top of the page that scrolls away with it and
 wraps onto more lines when narrow; never sticky)
 
 ```tsx
@@ -961,17 +934,16 @@ change. Rows must be distinct objects, or unique primitives, with unique keys. T
 (`parseFilter`, `filterRows`, `sortRows`, `nextSort`, `toCSV`, `rangeKeys`, `estimateWidths`,
 `parseSort`/`serializeSort`) is in `ui/tableModel.ts` and unit-tested.
 
-The v1 `Table` (compat) stays for small static tables. Its clickable rows are now reachable by
+`Table` is for small static tables. Its clickable rows are reachable by
 keyboard: Tab, then Enter or Space.
 
-### 9.4 Charts: `Plot` v2, `Legend`, `useLegend`
+### 9.4 Charts: `Plot`, `Legend`, `useLegend`
 
-Every v1 prop is unchanged: `xDomain, yDomain, xScale, xTicks, yTicks, xLabel, yLabel, title,
-series, bands, guides, heat, onHeatClick, onPlotClick, highlight, height, aspect`. The v1 look
-is unchanged too. New props:
+What a plot draws comes from `xDomain, yDomain, xScale, xTicks, yTicks, xLabel, yLabel, title,
+series, bands, guides, heat, onHeatClick, onPlotClick, highlight, height, aspect`. The rest:
 
 ```tsx
-<Plot {...v1props}
+<Plot {...drawn}
   yScale="log"                       // log y (domain > 0; non-positive values are gaps)
   tooltip                            // default true: crosshair + nearest series + the lines at that x
   zoom zoomAxes="x"                  // default true / "xy"
@@ -1054,7 +1026,7 @@ The chart is a keyboard-focusable `role="figure"` named by `aria-label ?? title`
 visually hidden text summary (series count and axis ranges). The canvas is `aria-hidden`.
 
 **Legend.** A plot has a legend only when `legend` is given (`"auto"` builds it from the series
-that have a `name`); `legendToggle={false}` makes it static. `<Legend items>` alone is the v1
+that have a `name`); `legendToggle={false}` makes it static. `<Legend items>` alone is a
 static legend. To connect an external legend to one or more plots:
 
 ```tsx
@@ -1123,7 +1095,7 @@ manifest matcher (`<Workspace>`, §11), so `/sky/unknown`, `/models/foo` and
 (`/sky`, `/models`) redirects to its default tab (or the workspace's `redirectTab`)
 with query and hash kept.
 
-Adding a workspace = a manifest entry (orchestrator) + an `app/nav.ts` entry + one line in
+Adding a workspace = a manifest entry + an `app/nav.ts` entry + one line in
 `workspaceComponents` + the folder. `routes.test.tsx`, `nav.test.ts` and
 `workspaces/workspaces.test.ts` fail while one of them is missing.
 
@@ -1220,8 +1192,8 @@ alertBadge(a);                      // {count, tone: "warn"|"bad", label} | null
 
 Nothing pins to the top of the page: the tab strip, each tab's toolbar and the restart banner
 sit at the top of the scrolling stage and scroll away with it, so the stage height goes to the
-images (user request, 2026-09-27). Only table headers (inside their own scroll box) and side
-panels (with `top: var(--s2)`) stick. `--ws-bar-h` is kept at `0px` for old offsets.
+images. Only table headers (inside their own scroll box) and side
+panels (with `top: var(--s2)`) stick.
 
 ### 10.3 Keyboard shortcuts: `hooks/useShortcut.ts`
 
@@ -1239,7 +1211,7 @@ const off = bindShortcut("Shift+E", run, { description: "Evaluate" });   // impe
   with focus inside a modal dialog, unless `allowInInputs`. It also skips an event another handler
   already `preventDefault()`ed: the image viewer (§12) consumes its keys (q–y, arrows, space, S,
   + − 0, L, B, Esc) on `document` for the hovered/focused viewer, which runs before these window
-  listeners. Shift+letter acts as the letter there (old engine), except for the shell's
+  listeners. Shift+letter acts as the letter there, except for the shell's
   Shift+D/J/T and any combo registered here (the viewer checks `useShortcutRegistry`).
 - The handler is read from a ref (no rebinding on re-render). It `preventDefault()`s unless it
   returns `false` (return `false` when it did nothing, so the key keeps its default).
@@ -1286,8 +1258,8 @@ const href = inspectHref({ kind: "tile", id: "nexus/12" }, location); // "/sky/a
   remembered per browser (`prefs.inspectorWidth`, saved after a drag; the store's storage is
   try/catch-guarded). Until the user drags it, it opens at a width fitted to the window
   (`app/inspectorWidth.ts`): 512 px — a ~480 px viewer inside — when the window allows, narrower so
-  the main content keeps about 560 px, but never below 380 px (a ~348 px viewer, the old fixed
-  default) when the window cannot give both: the image wins, and the main content keeps only its
+  the main content keeps about 560 px, but never below 380 px (a ~348 px viewer)
+  when the window cannot give both: the image wins, and the main content keeps only its
   hard 320 px minimum. E.g. 1440 px wide (expanded rail) → 512, 1280 → 482 (viewer 450, main 560),
   1024 collapsed rail → 402, 1024 expanded rail → 380 (viewer 348, main 406), 900 expanded → 342
   (main 320); a saved width is trimmed only so the stage keeps its 320 px minimum. The default preference value (380) stands
@@ -1481,7 +1453,7 @@ export default function SyntheticWorkspace() {
 - `aside` is the workspace's and holds only workspace-wide controls (the Synthetic
   include-training toggle). Nothing a tab owns goes there, so the strip never reshapes.
 - A theme or accent flip re-renders the active tab (and `children`, which `<Workspace>` clones
-  for that reason): the route elements above a workspace are static, and the legacy pages read
+  for that reason): the route elements above a workspace are static, and some pages read
   color tokens during render. `bindPrefsToDocument` has already updated `<html data-theme>`
   when that render runs. `useTokenRerender()` (exported from `app/workspace.tsx`) gives the same
   behavior to other hosts; the inspector panel uses it.
@@ -1489,8 +1461,6 @@ export default function SyntheticWorkspace() {
   actions (`usePageActions`), inspector kinds (`registerInspector`), and its empty/loading/error
   states. Co-locate its CSS in the workspace folder, scoped by a workspace class (`.ws--<id>` is
   on the workspace root).
-- `<PendingTab workspace tab links?>`: an "arrives later" EmptyState with links to related pages
-  that exist; `<Workspace>` shows it for a manifest tab that has no module yet.
 - Tab labels, descriptions, icons and the go-key live in `app/nav.ts` (`WORKSPACE_META`).
 
 ### 11.2 How to build a tab (example)
@@ -1544,7 +1514,7 @@ Charts: `import Plot, { Legend, useLegend } from "../../../charts/Plot"` (§9.4)
 
 ### 11.3 Where every tab lives (the Loop console)
 
-The rail (spec `2026-09-27-console-regrouping-design.md`): Home · Synthetic · Models · Sky ·
+The rail: Home · Synthetic · Models · Sky ·
 Figures · Files · Runs · Notebook · System. Every tab name is unique across the rail. Each
 workspace has its own subsection below (§11.7–§11.15).
 
@@ -1559,21 +1529,21 @@ workspace has its own subsection below (§11.7–§11.15).
 | `runs` | `tabs/{Live,History,Resources,Steps}.tsx` (+ `steps/` the FASRC step card behind `src/fasrc.tsx`, `resourcesModel.ts`, `Connection.tsx`, `Queue.tsx`, `LogViewer.tsx`, `LocalJob.tsx`) | (`job`, built in) |
 | `notebook` | `tabs/{Log,Backups,Sandboxes}.tsx` (+ `NotebookView.tsx`, `CampaignBar.tsx`, `Backups.tsx`, `Archive.tsx`, `TimeTravel.tsx`, `TrackedJobs.tsx`) | `campaign` |
 | `system` | `tabs/{Connections,Config,Lineage,Code,Storage,Appearance}.tsx` (+ `configFields.ts`, `configModel.ts`, `git/`, `provenance/`) | `prov`, `commit`, `root` |
-| (shared) | `workspaces/shared/`: `LogToNotebook.tsx`, `ConfigKnobsLink.tsx`, `PageLead.tsx`, `ResourceAdvice.tsx` (+ `resourceAdviceModel.ts`), `versionText.ts`, `noteText.ts` (§11.6) | — |
+| (shared) | `workspaces/shared/`: `LogToNotebook.tsx`, `ConfigKnobsLink.tsx`, `PageLead.tsx`, `ResourceAdvice.tsx` (+ `resourceAdviceModel.ts`), `noteText.ts` (§11.6) | — |
 
 Old URLs: every page of the previous console (`/realism/*`, `/data/*`, `/ensemble/:mode/*`,
-`/inspect`, `/ops/*`, `/settings/*` and the pre-rework paths) redirects to its new home with its
+`/inspect`, `/ops/*`, `/settings/*`) redirects to its new home with its
 query translated (§3); `spa_redirect_cases.json` lists them all.
 
 ### 11.4 Adding or replacing a tab
 
-1. Add the tab to the manifest (orchestrator), its label to `app/nav.ts` (unique across the
+1. Add the tab to the manifest, its label to `app/nav.ts` (unique across the
    rail) and its module to the workspace's `defineTabs`.
 2. Write the tab in `src/workspaces/<id>/tabs/<Tab>.tsx` (your folder) on the foundation;
    `workspaces.test.ts` keeps the contract.
 3. When a tab moves or a page is retired, add a redirect (rule) for its old URL and a line in
    `spa_redirect_cases.json` (§3); `app/noOldPageLinks.test.ts` fails on a link to an old page.
-4. A missing shared primitive goes to the orchestrator; do not fork one.
+4. Add a missing shared primitive to `ui/`; do not copy one into the workspace.
 
 ### 11.5 The shared FASRC step card: `src/fasrc.tsx` (Runs)
 
@@ -1599,12 +1569,10 @@ import { StepById, SlurmMonitor, useStepsStatus } from "../../../fasrc";
   `applyAdvisedResources`: not a fixed CPU / GPU count, never the partition). A submit while another
   FASRC job runs is queued; the card says where. It re-attaches to the step's live job from the shared jobs feed after navigation and lists
   the step's known remote `outputs`.
-- Props (backward compatible): `stepId`/`step`, `extraParams` (host-controlled params: posted as
+- Props: `stepId`/`step`, `extraParams` (host-controlled params: posted as
   given and hidden from the form), `embedded`, `showHistory`, `submitDisabled`,
   `submitDisabledHint`, `hideParams`, `initial {params, resources?, jobid?}`, `onSubmitted`.
-- Also exported: `StepCard`, `StepHistory`, `JobStatusBody`, `TrainingCurve`, `jobStateTone`,
-  `ConnectionBar`, `CurrentSubmission` (the live SLURM jobs panel) and the `Step`/`StepsStatus`/
-  `TaskParam`/`SlurmStatus` types.
+- Also exported: `StepCard` (for a step already loaded) and `ConnectionBar`.
 - The ingredient tabs embed the steps that make their real reference data in their "How this is
   produced" drawers; Runs › Steps indexes every step by stage and links each to the tab that
   embeds it.
@@ -1643,7 +1611,7 @@ import { ResourceAdvice } from "../../shared/ResourceAdvice";
 - **PageLead**: the lead line of a Home / Runs / Notebook / System page with the page's own
   actions at its right. Those pages render no visible title or eyebrow: the breadcrumb and the
   active tab name the page, `<Workspace>` renders its visually hidden h1.
-- **ResourceAdvice** (spec `2026-09-30-resource-advisor-design.md`): the compact "Recommended from N
+- **ResourceAdvice**: the compact "Recommended from N
   past runs (level) · confidence" callout under a submission form's resources — the FASRC step card
   (§11.5) and Models › Train's Resources card. It POSTs `{params, resources}` as JSON to
   `/api/fasrc/resources/<step>/recommend` from a debounced effect (400 ms; a read-only exemption
@@ -1657,9 +1625,6 @@ import { ResourceAdvice } from "../../shared/ResourceAdvice";
   big error inside a form. The pure part (types, labels, `adviceRows`, `appliedResources`,
   `rateText`) is `resourceAdviceModel.ts`; Runs › Resources' recommendation card reuses its
   `AdviceChanges` / `AdviceNotes`.
-- **versionText** (`serverCodeText`): the version state in plain words — "Backend code changed —
-  restart the server to load it" (`/api/version` `behind`), "The console build changed — reload"
-  (`useConsoleUpdate`), else "current code". System › Code reads it; never "behind HEAD".
 - **noteText**: `utcText` ("2026-09-25 23:32 UTC" for notebook entries) and `notebookEntryUrl`.
 
 **Charts** (every workspace) pass no `xTicks`/`yTicks` unless they want specific ones: `Plot`
@@ -1736,8 +1701,8 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
 
 - `/models/<tab>`: universal, knees, spectra, train. One model is one network trained at several
   knees at once with ONE output image. The stars are injected into starless scenes during
-  training, so there is no regime switch; the old `/models/starfull|starless/<tab>` URLs and the
-  removed tabs redirect, `?inspect=` kept. A bare `/models` returns to the last tab visited. The
+  training, so there is no switch between targets with and without stars. The old `/models/starfull|starless/<tab>`
+  URLs redirect, `?inspect=` kept. A bare `/models` returns to the last tab visited. The
   data endpoints keep their `/ensemble/` prefix (API.md), and a model's checkpoint folder is
   `ckpt/ensemble/member_NNN`. `register.ts` registers the inspector kind `member`.
 - **Universal** (`universal.ts`, pure): a summary line (the best model and its training time
@@ -1760,7 +1725,10 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   `GET /ensemble/train/recipes.json`); `trainModel.ts` holds no setting, default or rule of its own,
   and a bad value comes back from the preview in the words of the recipe. Settings of the network,
   the loss and the penalties travel per model in `member_spec`, the others hold for the job. A clone
-  of a job that used a setting that is gone says so (`retired` of the job).
+  of a job that used a setting that is gone says so (`retired` of the job). A fork takes its network
+  from its source: as the models here tell it, else as the job that trained it recorded it
+  (`recordedKind`); without either the clone keeps every recorded setting and Submit waits for a
+  known source.
 - Its resources: CPUs / memory / time from the newest COMPLETED job of the same kind
   (`trainModel.ts defaultResources`, else the step's defaults); under them the `ResourceAdvice` for the
   built params (`buildParams`), per model = per array task, whose Apply owns the resources like an
@@ -1779,8 +1747,7 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   Synthetic › Galaxies `?how=1`), Coverage; fill actions live on their tabs, not in the layer
   popovers. Coverage layers (`atlas/specs.ts coverageFill`) are outlines below
   `MOC_FILL_MIN_FOV` (2°) unless the user set a fill. `?inspect=<target>` without `ra`/`dec`
-  frames the inspected feature (`urlState.ts featureView`). `?obs=1` opens the JWST observations
-  (was `/jwst-euclid`). Status-bar labels are sentence case; the values stay tabular mono.
+  frames the inspected feature (`urlState.ts featureView`). `?obs=1` opens the JWST observations. Status-bar labels are sentence case; the values stay tabular mono.
 - **Targets** (`targets/`): by science target, not by store — NEXUS × JWST, Poster galaxy, Lens
   candidates, Q1 galaxies, Cached tiles, and under "More" the legacy field and JWST pairs (`?set=`,
   comma list). ONE state vocabulary through `targets/model.ts` (current / stale / missing, plus
@@ -1817,7 +1784,7 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   counts (the paper's `build_figures.py` asks for them). The NEXUS model defaults to production;
   Render stays disabled, naming the tiles, while production has not run on some ("Run in Sky ›
   Compare").
-- **Sheet** (was Grid and Results): the saved-crop pool (table or gallery, `?pool=`), the rows —
+- **Sheet**: the saved-crop pool (table or gallery, `?pool=`), the rows —
   recipes product × band, VIS · Y_E · J_E · H_E (one band in gray), VIS + H_E (VIS azure, H_E amber)
   or native — and the live A4 preview with its legend. A cell a column lacks does not blank the
   sheet: the preview, the full-size view and the downloads ask for `missing=blank`
@@ -1840,7 +1807,7 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
 
 ### 11.12 Files: page notes
 
-- One page (was `/inspect`), also reachable from the top bar's "Open a file", ⌘K and every FITS
+- One page, also reachable from the top bar's "Open a file", ⌘K and every FITS
   action ("Open in Files"). A results FITS opens on LR color | SR color, drawn in color (a
   per-viewer Lupton override, `model.ts compareDisplay`; the Display panel stays VIS); a bright
   file's white point comes from the server and the page seeds the knee from its p99.9
@@ -1857,7 +1824,7 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   campaign (`?campaign=current` = the jobs the active campaign logged), with labeled Clone and
   Logs; the selected run's log opens beside the table (`?run=<jobid>|local:<id>&logs=1`); the
   Source chips carry the counts. `ensemble_train` rows show wall time per 1000 steps.
-- **Resources** (`?step=`, default `ensemble_train`; spec `2026-09-30-resource-advisor-design.md`):
+- **Resources** (`?step=`, default `ensemble_train`):
   what past runs asked for vs used, from the local job ledger's sacct + Jobstats accounting (`GET
   /api/fasrc/resources[/<step>]`, offline; opening only reads). The step list (runs, completed
   share, OOM / timeout badges, median CPU efficiency and GPU utilization) beside the picked step: one
@@ -1888,7 +1855,8 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
 
 - **Connections**: FASRC, the Euclid archive session (`used_by` names the tabs that need it),
   FASRC-side credentials, the TNG token; single-column cards.
-- **Config**: the one editor of `job_config.json` (409 conflict flow kept). Each group header links
+- **Config**: the one editor of `job_config.json` (with the 409 conflict flow). The
+  range and the choices of a training setting come from the server (`limits`). Each group header links
   the tab that judges it (`model.ts groupHome`), which links back with "N knobs changed · Edit"
   (§11.6); `?group=&changed=1` opens on one group's changed knobs. Star density is read-only (set by
   the active stellar prior).
@@ -1900,9 +1868,9 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   alert. **Appearance**: theme, accent, density, layout, and one line saying how images are shown
   (`model.ts imagesLine`) with "Open Display panel" — the panel is the one place they change.
 
-## 12. Viewer engine v2: `viewer/` (WP-V)
+## 12. Viewer engine: `viewer/`
 
-The one image viewer of the console (spec §6). Full reference: `src/viewer/README.md` (props, API,
+The one image viewer of the console. Full reference: `src/viewer/README.md` (props, API,
 URL keys, display binding, interactions, how each feature works, adding a collection tier).
 
 ```tsx
@@ -1916,8 +1884,7 @@ api.zoomBy(1.5); api.setTool("lens"); api.setFocus(true);   // one integer-pixel
 - **Fit.** The viewer fits its own frames under its own top: height = stage viewport − (viewer
   top − stage top + scroll) − its bar, Display row and readout − 8 px, clamped by 160 px
   (`fit.ts` `heightUnderTop`), refitting when anything above it changes height. Pages place the
-  viewer directly; there is no page-side fit wrapper (the Data `ViewerStage` and Sky `FitBox`
-  are gone). "Auto" picks the arrangement whose rows fit, each empty cell costing 6 %, one row
+  viewer directly; there is no page-side fit wrapper. "Auto" picks the arrangement whose rows fit, each empty cell costing 6 %, one row
   within 2 % of the best.
 - **Look.** One dark light table: a bar of at most two rows (a narrow viewer, 300–480 px,
   collapses the band / tier chips and moves export, layout, tools, compare and zoom into a More
@@ -1929,20 +1896,19 @@ api.zoomBy(1.5); api.setTool("lens"); api.setFocus(true);   // one integer-pixel
   corner of data) is painted with a quiet caption at its foot.
 - **Pixel-exact fit**: the whole image is snapped to an integer multiple of native pixels in
   device pixels when that keeps ≥ 80 % of the cell (always with the layout menu's "Pixel-exact
-  fit"; whether that becomes the default is the lead's call); the zoom steps land on integer
+  fit"); the zoom steps land on integer
   magnifications up to 64×, then go on continuously to the maximum (`draw.ts`).
 
 - **Display binding (C7).** Effective settings are `mergeDisplay(useDisplay, override)`. A linked
   viewer's toolbar, keyboard and histogram edits write the Display panel store; fields a viewer
   overrides (`setView`, the `display` prop, `?v.<k>.c`) stay per-viewer; the viewer's link toggle
   copies the current settings into its own override. The default is the locked absolute asinh
-  transfer, bit-identical to the pre-rework engine (golden-tested); stretches, colormaps, black
+  transfer, held to recorded outputs by golden tests; stretches, colormaps, black
   point, invert and `matchSurfaceBrightness` (each e⁻ tier × (ref / pixscale)² before the
   stretch, ref = the coarsest shown; off by default, off = bit-identical) are opt-in; NaN pixels
   take `nanColor` (a neutral dark gray by default). The per-viewer link switch reads "Use the
   page-wide display settings".
-- **Color keys and linking** (behavior change from the old engine, whose color was per
-  viewer): while linked, a viewer's Q–Y keys and color chips set the Display panel color, so
+- **Color keys and linking**: while linked, a viewer's Q–Y keys and color chips set the Display panel color, so
   every linked viewer follows; unlink for per-viewer color. The JWST "temperature" chip is a
   per-viewer override.
 - **Geometry**: pan/zoom, the lens and exported crops are matched across tiers through each

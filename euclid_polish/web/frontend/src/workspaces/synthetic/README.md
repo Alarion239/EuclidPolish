@@ -2,10 +2,7 @@
 
 What goes into a synthetic scene, whether each ingredient matches real Euclid
 Q1, whether the records are built from the current ingredients, and whether
-you can generate (console regrouping, `docs/superpowers/specs/2026-09-27-console-regrouping-design.md`).
-It absorbed the old Realism (`/realism/*`) and Data (`/data/*`) workspaces;
-`../realism/register.ts` and `../data/register.ts` are one-line re-exports of
-`./register.ts` while the shell still imports them.
+you can generate.
 
 Every ingredient tab has the same layout, top to bottom: the check against
 real data (at most ONE `SummaryLine` per page), then the prior (the `?prior=1`
@@ -38,8 +35,8 @@ only), `chartKit.ts`, `inspectors.tsx` / `dataInspectors.tsx` (+ `register.ts`:
 
 ## Old keys the tabs still accept
 
-The redirect rules (`spa_routes.json`) move every old URL to its v2 address.
-The tabs also read the absorbed pages' own values once: Galaxies
+The redirect rules (`spa_routes.json`) move every old URL to its present address.
+The tabs also read the values of those URLs once: Galaxies
 `?view=model` (opens the Prior drawer) and `?view=figure` (distributions);
 Stars `?view=prior|colours|gaia`; Records `?view=census`; PSF cutouts
 `?gband=` (the gallery band is `?band=`); Fields `?view=pixels|census|inputs`

@@ -250,9 +250,8 @@
 
 /* ── workspace tab strip ───────────────────────────────────────────────── */
 /* The tab strip and each tab's toolbar sit at the top of the page and scroll
-   away with it, so the whole stage height is left to the images. (--ws-bar-h
-   stays 0: side panels that stick only keep a small margin.) */
-.ws { min-height: 100%; --ws-bar-h: 0px; }
+   away with it, so the whole stage height is left to the images. */
+.ws { min-height: 100%; }
 /* One h1 per page: the shell's hidden one gives way to the page's own. */
 .ws:has(.ws__body h1) > .ws__h1 { display: none; }
 .ws__bar {

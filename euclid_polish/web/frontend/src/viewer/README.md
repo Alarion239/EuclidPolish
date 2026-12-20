@@ -1,13 +1,9 @@
-# Viewer engine v2 (`src/viewer/`)
+# Viewer engine (`src/viewer/`)
 
 The image viewer of the console: raw Float32 cubes from `/viewer/cube/*`
 rendered in the browser, with pan/zoom, a pixel readout with RA/Dec, residual
 tiers, blink and swipe, histograms, profiles, the magnifier lens
-and PNG / publication-figure / video export. It replaces
-the pre-rework `static/cutout_viewer.js` (deleted; last version at commit
-`0ad56d9`). Specs: `docs/superpowers/specs/2026-09-25-webui-rework-design.md` §6,
-and the image-first pass `docs/superpowers/specs/2026-09-27-image-first-viewer-design.md`
-(the look, the bar, fit sizing, focus mode).
+and PNG / publication-figure / video export.
 
 ```tsx
 import { ImageViewer, type ViewerApi } from "../../viewer";
@@ -29,7 +25,7 @@ import { ImageViewer, type ViewerApi } from "../../viewer";
 | `toolbar` | The control bar: `"full"` (default); `"compact"` (no tools or export menus, and a basic Display row with knee + brightness: tiers, bands, Display, compare, a lens toggle, zoom, navigation, layout, Open large); `"none"` (no bar, or with `nav` a bar of navigation, export and Open large only). |
 | `nav` | Navigation (◀ position / count ▶, run-through) in the bar (default `true`); only a navigating viewer prefetches its neighbors. The export menu is in every full bar, with or without `nav`. |
 | `display` | Per-viewer display override (wins over the Display panel). |
-| `onState(s)` | Every state change: the old `getState()` keys (`index, tier, tiers, color, layout, knee, gain, transfers, params, selection`) + `id, view, tool, compare`. |
+| `onState(s)` | Every state change: the `getState()` keys (`index, tier, tiers, color, layout, knee, gain, transfers, params, selection`) + `id, view, tool, compare`. |
 | `onReady(api)` | The `ViewerApi` once mounted, `null` on teardown. |
 
 ## `ViewerApi`
@@ -119,7 +115,7 @@ the Display row open are portalled and follow the app theme.
   beside the frames and never scrolls: the fit subtracts its height (one
   line when it fits, else it wraps onto a second: 69 px at 728 px), so
   width-limited frames keep their size (Records at 1024 × 768: 363 px with
-  the row open, was 227 px beside the old dock). "More display settings"
+  the row open). "More display settings"
   opens the rest in a popover that is wide and short so it covers as little
   of the frames as it can (up to 600 px wide, two columns once it has 540
   px; never scrolls): the black point and a reset per group, colormap,
@@ -162,8 +158,7 @@ the Display row open are portalled and follow the app theme.
   line is 22 px (18 px of text plus the 4 px between lines, carried by the
   line itself, so the empty break line costs nothing); the height is
   1 + 6 + N · 22 px (51, 73, 95), and the content always fits it (tile
-  inspector at 1024 × 768: 44 / 44 px with two lines, 66 / 66 with three;
-  was 39 / 44, clipping the last line). The full per-band values are in the
+  inspector at 1024 × 768: 44 / 44 px with two lines, 66 / 66 with three). The full per-band values are in the
   line's tooltip and in `getReadout()`.
 
 ### Fit sizing (`fit.ts`)
@@ -184,11 +179,10 @@ ResizeObserver on every element that precedes the viewer or an ancestor (up
 to the scroll box), and a childList MutationObserver on each ancestor — a
 banner dismissed or a toolbar that wraps refits it (three frames at 720 ×
 720: dismissing the banner moved the viewer up 52 px and the frames grew
-228 → 254 px, the readout still ending at 711 of 720). The page-side fit
-workarounds (Data `ViewerStage` / `viewerFit.ts`, Sky `FitBox` /
-`fitMath.ts`) are gone. The layout (the layout menu, persisted in
-`localStorage` `euclid-polish.viewer.layout`; the old `…cutout-viewer.layout`
-"two-rows" migrates to Grid):
+228 → 254 px, the readout still ending at 711 of 720). There is no page-side
+fit wrapper. The layout (the layout menu, persisted in
+`localStorage` `euclid-polish.viewer.layout`; an earlier `…cutout-viewer.layout`
+"two-rows" reads as Grid):
 
 | Layout | Columns |
 |---|---|
@@ -200,7 +194,7 @@ workarounds (Data `ViewerStage` / `viewerFit.ts`, Sky `FitBox` /
 The height may shrink a side to `MIN_FRAME_SIDE` (a very short window
 scrolls), the width never. Blink / swipe are one frame. The publication
 figure follows the on-screen rows (`figureLayout`), and a saved crop's
-`display.layout` keeps the old two values ("one-row" | "two-rows").
+`display.layout` has two values ("one-row" | "two-rows").
 
 Measured (1024 × 768 unless noted; frame top / side / readout bottom, the
 stage ends at 768): three frames 173 / 278 (2 + 1) / 759, 241 px in one row
@@ -291,8 +285,7 @@ switch is "Use the page-wide display settings" in More display settings):
 - **Overridden fields** (`setView`, the `display` prop, `v.<k>.c`) stay
   per-viewer; edits of those fields stay per-viewer.
 - **Unlinking** a viewer copies the current settings into its override.
-- **Behavior change from the old engine:** the old engine's color was per
-  viewer. Now, while a viewer is linked (the default), its Q–Y color keys and
+- **Color while linked:** while a viewer is linked (the default), its Q–Y color keys and
   color chips set the Display panel's color, so every linked viewer on the
   page (and on later pages) follows — the C7 "Link all viewers" semantics.
   Unlink the viewer (toolbar link toggle) or turn linking off in the Display
@@ -303,17 +296,16 @@ switch is "Use the page-wide display settings" in More display settings):
 Transfer groups: `meta.transfer_groups` ∩ {euclid, jwst} each get a knee /
 brightness pair; otherwise every cube uses `default`. The locked default is
 absolute asinh with knee = K0 = `meta.color.default_asinh` and white at 30·K0
-e⁻ (`color.ts`, bit-identical to the old engine). Opt-in paths live in
+e⁻ (`color.ts`, held to recorded outputs by `color.test.ts`). Opt-in paths live in
 `render.ts`: stretches `linear | sqrt | log` (same black/white anchors),
 `asinh-auto | zscale` (limits from the frame), black point, colormaps (gray,
 viridis, magma, inferno, cividis, RdBu), invert. NaN pixels always take the
-Display panel's NaN color (default a neutral dark gray `#404040`; persisted
-state v3 migrates an untouched old default, magenta `#ff00ff` or slate
-`#5b6475`).
+Display panel's NaN color (default a neutral dark gray `#404040`; a saved
+state before v3 that holds the default of its version, magenta `#ff00ff` or
+slate `#5b6475`, gets it too).
 
 **Match surface brightness across pixel scales** (`area.ts`;
-`DisplaySettings.matchSurfaceBrightness`, OFF by default — the user has not
-decided the default): under the shared e⁻/pixel stretch, HR and SR at 0.05″
+`DisplaySettings.matchSurfaceBrightness`, off by default): under the shared e⁻/pixel stretch, HR and SR at 0.05″
 look about 4× dimmer than LR at 0.1″ at the same surface brightness (Records
 record 0: galaxy center LR 1323 e⁻ vs HR 433.7 e⁻ at VIS 21.48 vs 21.51 AB).
 When on, each e⁻ tier's display values are scaled by (ref / pixscale)²
@@ -322,8 +314,7 @@ before the stretch, ref = the coarsest shown e⁻ tier (pixscale from
 that factor. The readout, magnitudes, histogram values and exports stay
 native e⁻ per pixel; the Display row names it ("Surface brightness
 matched") and the knee reads "e⁻ per 0.1″ px". Off, every factor is 1 and
-the color output is bit-identical to before (the golden parity tests are
-unchanged). MJy/sr tiers and single-scale collections are untouched.
+the color output does not depend on it. MJy/sr tiers and single-scale collections are untouched.
 
 ## Interaction
 
@@ -346,7 +337,7 @@ unchanged). MJy/sr tiers and single-scale collections are untouched.
 Keys answer only in the most recently hovered / focused viewer (several can
 be mounted); a viewer in focus mode keeps them. A key typed right after a
 plain `g` is left to the shell's `g <x>` navigation (`sequencePending`), and
-Space / Enter on a focused bar control press that control. As in the old engine, Shift+letter acts as the letter (Shift+E =
+Space / Enter on a focused bar control press that control. Shift+letter acts as the letter (Shift+E =
 J, Shift+S = save), except for a combo the shell owns (Shift+D/J/T) or a page
 has bound with `useShortcut` (the viewer's `document` listener runs first,
 so it checks the shortcut registry and leaves those alone). The keys are
@@ -441,14 +432,14 @@ listed in the ? sheet.
 
 ## Tests
 
-- `color.test.ts` holds `color.ts` to the old engine (golden fixture
+- `color.test.ts` holds `color.ts` to the recorded outputs of its first version (golden fixture
   `__fixtures__/color_golden.json`, 25 cases, bit-identical Float32 planes and
   RGBA bytes) and to `visualization/color.py`. Regenerate the fixture with
   `python scripts/_viewer_parity_ref.py --write-golden --engine <old js>`
   (`git show 0ad56d9:euclid_polish/web/static/cutout_viewer.js > /tmp/cv.js`).
 - `python scripts/_viewer_parity_ref.py | node scripts/check_viewer_parity.mjs`
   checks `color.ts` against `color.py` from Node: the unrounded float chain
-  at 1e-4 (as the pre-rework script did) and the rendered RGBA bytes.
+  at 1e-4 and the rendered RGBA bytes.
 - `wcs.test.ts` (astropy fixture), `selection`, `cube` (incl. the shared
   meta request and `noteMeta`), `render`, `stats`, `residual`,
   `readout` (incl. coverage and the reserved readout lines), `export` (incl.
