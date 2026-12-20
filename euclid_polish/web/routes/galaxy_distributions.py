@@ -4,6 +4,16 @@ import io
 
 from flask import abort, jsonify, request, send_file
 
+from euclid_polish.population.survey.galaxy_counts import (
+    fit_q1_galaxy_aperture_counts,
+    query_q1_galaxy_aperture_counts,
+    read_q1_galaxy_aperture_counts,
+)
+from euclid_polish.population.survey.galaxy_sizes import (
+    Q1_GALAXY_RADIUS_TOTAL_QUERIES,
+    query_q1_galaxy_radius_statistics,
+    read_q1_galaxy_radius_statistics,
+)
 from euclid_polish.web import errors, euclid_session
 from euclid_polish.web.helpers.galaxy_distributions import (
     build_galaxy_distributions,
@@ -23,16 +33,6 @@ from euclid_polish.web.helpers.population_comparison import (
 from euclid_polish.web.helpers.publication_figures import (
     render_galaxy_distribution_plate,
     render_population_atlas,
-)
-from euclid_polish.web.helpers.q1_galaxy_counts import (
-    fit_q1_galaxy_aperture_counts,
-    query_q1_galaxy_aperture_counts,
-    read_q1_galaxy_aperture_counts,
-)
-from euclid_polish.web.helpers.q1_galaxy_radius_statistics import (
-    Q1_GALAXY_RADIUS_TOTAL_QUERIES,
-    query_q1_galaxy_radius_statistics,
-    read_q1_galaxy_radius_statistics,
 )
 from euclid_polish.web.jobs import REGISTRY
 

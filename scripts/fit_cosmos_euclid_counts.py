@@ -62,7 +62,7 @@ from euclid_polish.population.joint_galaxy import (
     tng_draw_population_cube,
     validate_physical_conditionals,
 )
-from euclid_polish.web.helpers.q1_galaxy_counts import (
+from euclid_polish.population.survey.galaxy_counts import (
     read_q1_galaxy_aperture_counts,
     read_q1_galaxy_aperture_fit,
 )

@@ -10,18 +10,14 @@ import pytest
 from astropy.table import MaskedColumn, Table
 
 from euclid_polish.config import Config
+from euclid_polish.population.survey import galaxy_sizes, star_colors, star_counts
 from euclid_polish.sky.observation import calibration_release
 from euclid_polish.sky.observation.calibration_release import (
     RELEASE_ENV,
     active_release,
     population_dir,
 )
-from euclid_polish.web.helpers import (
-    population_calibration,
-    population_comparison,
-    q1_star_counts,
-    q1_stellar_colors,
-)
+from euclid_polish.web.helpers import population_calibration, population_comparison
 
 
 @pytest.fixture
@@ -59,10 +55,10 @@ def test_dr1_uses_the_frozen_wide_tile_sample(dr1, monkeypatch, tmp_path):
     assert all(tile["rows"] > 0 for tile in tiles)
     # Every output of a DR1 run lands beside, never on top of, the Q1 files.
     assert population_dir() == tmp_path / "population_comparison" / "dr1"
-    assert q1_star_counts.q1_star_counts_path().parent.name == "dr1"
+    assert star_counts.q1_star_counts_path().parent.name == "dr1"
     assert population_comparison.euclid_catalog_path().parent.name == "dr1"
     assert population_calibration.calibration_dir().parent.name == "dr1"
-    assert len(q1_stellar_colors.stellar_color_fields()) == (
+    assert len(star_colors.stellar_color_fields()) == (
         calibration_release.DR1_COLOR_FIELD_COUNT)
     assert dr1.irsa_tables["mer"] == "euclid_dr1_mer_catalogue_wide_survey"
     assert dr1.split_outer_joins
@@ -96,8 +92,8 @@ def test_dr1_star_counts_query_dr1_tables_and_normalise_by_its_area(
         queries.append(query)
         return _Job(next(rows))
 
-    monkeypatch.setattr(q1_star_counts.Euclid, "launch_job_async", launch)
-    result = q1_star_counts.query_q1_phz_star_counts(bright=20.0, faint=20.1, bin_width=0.1)
+    monkeypatch.setattr(star_counts.Euclid, "launch_job_async", launch)
+    result = star_counts.query_q1_phz_star_counts(bright=20.0, faint=20.1, bin_width=0.1)
     assert all("dr1.mer_catalogue_wide_survey" in q and "mer.tile_index IN (" in q
                for q in queries)
     assert "JOIN dr1.phz_classification_wide AS cls" in queries[1]
@@ -108,12 +104,12 @@ def test_dr1_star_counts_query_dr1_tables_and_normalise_by_its_area(
     assert (tmp_path / "population_comparison" / "dr1" / "q1_phz_star_counts.json").is_file()
     assert not (tmp_path / "population_comparison" / "q1_phz_star_counts.json").exists()
     # The DR1 artifact validates under DR1 and is refused as a Q1 one.
-    assert q1_star_counts.read_q1_phz_star_counts(bright=20.0, faint=20.1)
+    assert star_counts.read_q1_phz_star_counts(bright=20.0, faint=20.1)
     monkeypatch.delenv(RELEASE_ENV)
-    monkeypatch.setattr(q1_star_counts, "q1_star_counts_path", lambda: Path(
+    monkeypatch.setattr(star_counts, "q1_star_counts_path", lambda: Path(
         tmp_path / "population_comparison" / "dr1" / "q1_phz_star_counts.json"))
     with pytest.raises(ValueError, match="incompatible"):
-        q1_star_counts.read_q1_phz_star_counts(bright=20.0, faint=20.1)
+        star_counts.read_q1_phz_star_counts(bright=20.0, faint=20.1)
 
 
 def test_outer_join_in_parts_matches_a_left_outer_join(dr1, monkeypatch):
@@ -154,13 +150,11 @@ def test_outer_join_in_parts_matches_a_left_outer_join(dr1, monkeypatch):
 
 
 def test_sersic_flag_cut_keeps_q1_exact_and_accepts_dr1_converged_stops(monkeypatch):
-    from euclid_polish.web.helpers import q1_galaxy_radius_statistics as radius_stats
-
     monkeypatch.delenv(RELEASE_ENV, raising=False)
     q1 = active_release()
     assert q1.sersic_flags_predicate("morph.f") == "morph.f = 0"
     assert [q1.sersic_flags_ok(v) for v in (0, 128)] == [True, False]
-    assert "morph.sersic_visnir_flags = 0" in radius_stats._base_selection()
+    assert "morph.sersic_visnir_flags = 0" in galaxy_sizes._base_selection()
 
     monkeypatch.setenv(RELEASE_ENV, "dr1")
     dr1 = active_release()
@@ -171,6 +165,6 @@ def test_sersic_flag_cut_keeps_q1_exact_and_accepts_dr1_converged_stops(monkeypa
     for bad in (1, 2, 4, 8, 16, 32, 256, 512, 4096, 128 | 256, 128 | 2, None,
                 float("nan"), 128.5):
         assert not dr1.sersic_flags_ok(bad), bad
-    selection = radius_stats._base_selection()
+    selection = galaxy_sizes._base_selection()
     assert "morph.sersic_visnir_flags IN (0, 64, 128, 192," in selection
     assert "= 0\n" not in selection.split("sersic_visnir_flags")[1][:6]

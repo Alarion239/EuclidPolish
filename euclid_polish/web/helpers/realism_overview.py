@@ -31,6 +31,8 @@ from pathlib import Path
 from typing import Any
 
 from euclid_polish.config import Config
+from euclid_polish.population.survey.galaxy_counts import read_q1_galaxy_aperture_counts
+from euclid_polish.population.survey.galaxy_sizes import read_q1_galaxy_radius_statistics
 from euclid_polish.sky.observation.mer_noise_levels import TABLE_PATH
 from euclid_polish.web import euclid_session, job_config
 from euclid_polish.web.helpers import galaxy_distributions, population_comparison
@@ -41,8 +43,6 @@ from euclid_polish.web.helpers.population_calibration import (
     joint_galaxy_state,
     star_state,
 )
-from euclid_polish.web.helpers.q1_galaxy_counts import read_q1_galaxy_aperture_counts
-from euclid_polish.web.helpers.q1_galaxy_radius_statistics import read_q1_galaxy_radius_statistics
 from euclid_polish.web.helpers.status import psf_inventory_payload
 
 #: The ``synthetic_generate`` refusals, verbatim from

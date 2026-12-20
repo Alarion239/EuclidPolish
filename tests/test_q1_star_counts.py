@@ -7,7 +7,7 @@ import json
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.web.helpers import q1_star_counts
+from euclid_polish.population.survey import star_counts as q1_star_counts
 
 
 class _Job:

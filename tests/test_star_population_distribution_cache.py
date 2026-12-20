@@ -10,13 +10,13 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.web.helpers import star_population
-from euclid_polish.web.helpers.q1_star_counts import (
+from euclid_polish.population.survey.star_colors import Q1_STELLAR_COLOR_SAMPLE_VERSION
+from euclid_polish.population.survey.star_counts import (
     Q1_DEEP_FIELD_AREA_ARCMIN2,
     Q1_STAR_COUNT_VERSION,
     q1_star_counts_path,
 )
-from euclid_polish.web.helpers.q1_stellar_colors import Q1_STELLAR_COLOR_SAMPLE_VERSION
+from euclid_polish.web.helpers import star_population
 
 
 def _write_csv(path, rows):

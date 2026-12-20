@@ -17,6 +17,23 @@ from euclid_polish.population.magnitude_law import (
     StraightMagnitudeLaw,
     fit_straight_region,
 )
+from euclid_polish.population.survey.star_colors import (
+    Q1_STELLAR_COLOR_FIELD_RADIUS_DEG,
+    Q1_STELLAR_COLOR_SAMPLE_VERSION,
+    q1_gaia_color_catalog_path,
+    q1_gaia_color_meta_path,
+    stellar_color_fields,
+)
+from euclid_polish.population.survey.star_colors import (
+    q1_stellar_color_catalog_path as euclid_catalog_path,
+)
+from euclid_polish.population.survey.star_colors import (
+    q1_stellar_color_meta_path as euclid_catalog_meta_path,
+)
+from euclid_polish.population.survey.star_counts import (
+    q1_star_counts_path,
+    read_q1_phz_star_counts,
+)
 from euclid_polish.sky.generation.stellar_sed import (
     STAR_COLOR_MODEL_KIND,
     EmpiricalStellarPrior,
@@ -33,23 +50,6 @@ from euclid_polish.web.helpers.population_calibration import (
 from euclid_polish.web.helpers.population_comparison import (
     FIELD_AREA_ARCMIN2,
     _synthetic_paths,
-)
-from euclid_polish.web.helpers.q1_star_counts import (
-    q1_star_counts_path,
-    read_q1_phz_star_counts,
-)
-from euclid_polish.web.helpers.q1_stellar_colors import (
-    Q1_STELLAR_COLOR_FIELD_RADIUS_DEG,
-    Q1_STELLAR_COLOR_SAMPLE_VERSION,
-    q1_gaia_color_catalog_path,
-    q1_gaia_color_meta_path,
-    stellar_color_fields,
-)
-from euclid_polish.web.helpers.q1_stellar_colors import (
-    q1_stellar_color_catalog_path as euclid_catalog_path,
-)
-from euclid_polish.web.helpers.q1_stellar_colors import (
-    q1_stellar_color_meta_path as euclid_catalog_meta_path,
 )
 
 # Gaia (E)DR3 G-band AB and Vega zero points are 25.8010446445 and

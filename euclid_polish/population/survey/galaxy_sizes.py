@@ -19,15 +19,15 @@ from astroquery.esa.euclid import Euclid
 
 from euclid_polish.config import Config
 from euclid_polish.photometry import ab_mag_to_uJy
-from euclid_polish.sky.observation.calibration_release import (
-    active_release,
-    population_dir,
-)
-from euclid_polish.web.helpers.q1_galaxy_counts import (
+from euclid_polish.population.survey.galaxy_counts import (
     Q1_GALAXY_MAG_BIN_WIDTH,
     Q1_GALAXY_MAG_BRIGHT,
     Q1_GALAXY_MAG_FAINT,
     Q1_GALAXY_PROGRESSIVE_STRIDE,
+)
+from euclid_polish.sky.observation.calibration_release import (
+    active_release,
+    population_dir,
 )
 
 Q1_GALAXY_RADIUS_VERSION = 4

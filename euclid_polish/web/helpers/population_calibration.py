@@ -41,12 +41,9 @@ from euclid_polish.population.magnitude_law import (
     ContinuousBrightBridgeFaintCappedMagnitudeLaw,
     StraightMagnitudeLaw,
 )
+from euclid_polish.population.survey import galaxy_counts, galaxy_sizes
 from euclid_polish.web import job_config
-from euclid_polish.web.helpers import (
-    population_comparison,
-    q1_galaxy_counts,
-    q1_galaxy_radius_statistics,
-)
+from euclid_polish.web.helpers import population_comparison
 
 
 def star_candidate_path() -> Path:
@@ -230,14 +227,14 @@ def fit_euclid_joint_galaxy_candidate() -> dict[str, Any]:
     POPULATION_CATALOG_VERSION = population_comparison.CATALOG_VERSION  # noqa: N806
     euclid_catalog_meta_path = population_comparison.euclid_catalog_meta_path
     euclid_catalog_path = population_comparison.euclid_catalog_path
-    q1_galaxy_counts_path = q1_galaxy_counts.q1_galaxy_counts_path
-    q1_galaxy_fit_path = q1_galaxy_counts.q1_galaxy_fit_path
-    read_q1_galaxy_aperture_counts = q1_galaxy_counts.read_q1_galaxy_aperture_counts
-    read_q1_galaxy_aperture_fit = q1_galaxy_counts.read_q1_galaxy_aperture_fit
+    q1_galaxy_counts_path = galaxy_counts.q1_galaxy_counts_path
+    q1_galaxy_fit_path = galaxy_counts.q1_galaxy_fit_path
+    read_q1_galaxy_aperture_counts = galaxy_counts.read_q1_galaxy_aperture_counts
+    read_q1_galaxy_aperture_fit = galaxy_counts.read_q1_galaxy_aperture_fit
     q1_galaxy_radius_statistics_path = (
-        q1_galaxy_radius_statistics.q1_galaxy_radius_statistics_path)
+        galaxy_sizes.q1_galaxy_radius_statistics_path)
     read_q1_galaxy_radius_statistics = (
-        q1_galaxy_radius_statistics.read_q1_galaxy_radius_statistics)
+        galaxy_sizes.read_q1_galaxy_radius_statistics)
 
     fit_payload = read_q1_galaxy_aperture_fit()
     count_payload = read_q1_galaxy_aperture_counts()

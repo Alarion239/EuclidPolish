@@ -35,6 +35,16 @@ from euclid_polish.population.joint_galaxy import (
 from euclid_polish.population.magnitude_law import (
     ContinuousBrightBridgeFaintCappedMagnitudeLaw,
 )
+from euclid_polish.population.survey.galaxy_counts import (
+    q1_galaxy_counts_path,
+    q1_galaxy_fit_path,
+    read_q1_galaxy_aperture_counts,
+    read_q1_galaxy_aperture_fit,
+)
+from euclid_polish.population.survey.galaxy_sizes import (
+    q1_galaxy_radius_statistics_path,
+    read_q1_galaxy_radius_statistics,
+)
 from euclid_polish.sky.generation.source_catalog import source_is_off_field
 from euclid_polish.sky.observation.calibration_release import (
     active_release,
@@ -57,16 +67,6 @@ from euclid_polish.web.helpers.population_comparison import (
     euclid_catalog_meta_path,
     euclid_catalog_path,
     euclid_phz_pdf_path,
-)
-from euclid_polish.web.helpers.q1_galaxy_counts import (
-    q1_galaxy_counts_path,
-    q1_galaxy_fit_path,
-    read_q1_galaxy_aperture_counts,
-    read_q1_galaxy_aperture_fit,
-)
-from euclid_polish.web.helpers.q1_galaxy_radius_statistics import (
-    q1_galaxy_radius_statistics_path,
-    read_q1_galaxy_radius_statistics,
 )
 
 ARTIFACT_VERSION = 26

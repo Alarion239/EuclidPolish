@@ -7,7 +7,7 @@ import json
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.web.helpers import q1_stellar_colors as helper
+from euclid_polish.population.survey import star_colors as helper
 
 
 class _GaiaResult(list):

@@ -9,14 +9,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import star_population
-from euclid_polish.web.helpers.q1_stellar_colors import (
+from euclid_polish.population.survey.star_colors import (
     GAIA_TAP_PROVIDER,
     Q1_STELLAR_COLOR_FIELD_RADIUS_DEG,
     Q1_STELLAR_COLOR_FIELDS,
     Q1_STELLAR_COLOR_SAMPLE_VERSION,
 )
+from euclid_polish.web.app import create_app
+from euclid_polish.web.helpers import star_population
 from euclid_polish.web.helpers.star_population import (
     _require_current_gaia_field_sampling,
     _star_distribution_from_rows,

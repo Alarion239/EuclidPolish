@@ -534,15 +534,15 @@ def test_candidate_fit_adds_color_sfr_model_without_changing_vis_radius_model(
     tmp_path, monkeypatch,
 ):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path))
-    from euclid_polish.web.helpers.population_comparison import (
-        euclid_catalog_path,
-    )
-    from euclid_polish.web.helpers.q1_galaxy_counts import (
+    from euclid_polish.population.survey.galaxy_counts import (
         q1_galaxy_counts_path,
         q1_galaxy_fit_path,
     )
-    from euclid_polish.web.helpers.q1_galaxy_radius_statistics import (
+    from euclid_polish.population.survey.galaxy_sizes import (
         q1_galaxy_radius_statistics_path,
+    )
+    from euclid_polish.web.helpers.population_comparison import (
+        euclid_catalog_path,
     )
 
     for path in (
@@ -649,7 +649,7 @@ def test_candidate_fit_adds_color_sfr_model_without_changing_vis_radius_model(
             "expected_galaxies": float(100.0 * mass),
         })
     monkeypatch.setattr(
-        "euclid_polish.web.helpers.q1_galaxy_counts."
+        "euclid_polish.population.survey.galaxy_counts."
         "read_q1_galaxy_aperture_fit",
         lambda: {"apertures": {"f2": {
             "law": magnitude_law().to_payload(),
@@ -659,7 +659,7 @@ def test_candidate_fit_adds_color_sfr_model_without_changing_vis_radius_model(
         }}},
     )
     monkeypatch.setattr(
-        "euclid_polish.web.helpers.q1_galaxy_counts."
+        "euclid_polish.population.survey.galaxy_counts."
         "read_q1_galaxy_aperture_counts",
         lambda: {
             "complete": True,
@@ -669,7 +669,7 @@ def test_candidate_fit_adds_color_sfr_model_without_changing_vis_radius_model(
         },
     )
     monkeypatch.setattr(
-        "euclid_polish.web.helpers.q1_galaxy_radius_statistics."
+        "euclid_polish.population.survey.galaxy_sizes."
         "read_q1_galaxy_radius_statistics",
         lambda: {
             "complete": True,
