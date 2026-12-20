@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 
+from euclid_polish.training.settings import FACTS
 from euclid_polish.web import euclid_session, job_config
 from euclid_polish.web.app import create_app
 from euclid_polish.web.fasrc_pipeline import REGISTRY as STEPS
@@ -58,6 +59,17 @@ def test_get_config_carries_the_schema(client, cfg_path):
     for step_ids in body["used_by"].values():
         for step_id in step_ids:
             assert body["steps"][step_id] == STEPS.get(step_id).label
+
+
+def test_the_editor_gets_the_limits_that_the_recipe_checks(client, cfg_path):
+    limits = client.get("/api/config").get_json()["limits"]
+    assert set(limits) == set(job_config.defaults()) & set(FACTS)
+    factor, metric = limits["plateau_lr_factor"], limits["plateau_lr_metric"]
+    assert (factor["min"], factor["above_min"], factor["max"]) == (0, True, 1)
+    assert (limits["plateau_lr_patience"]["min"], limits["psf_warp_sigma"]["min"]) == (0, 0)
+    assert metric["choices"] == ["combined_loss", "psnr_stretched"]
+    edge = {"plateau_lr_factor": "1", "plateau_lr_patience": "0", "psf_warp_sigma": "0"}
+    assert client.post("/api/config/save", data=edge).status_code == 200
 
 
 def test_resetting_a_field_is_a_save_of_its_default(client, cfg_path):

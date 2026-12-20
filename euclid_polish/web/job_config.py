@@ -23,7 +23,7 @@ from typing import Any
 from euclid_polish.config import Config
 from euclid_polish.io.tolerant import as_flag
 from euclid_polish.training.setting_text import read_setting
-from euclid_polish.training.settings import FACTS, setting_default, setting_type
+from euclid_polish.training.settings import FACTS, setting_default, setting_limits, setting_type
 
 CONFIG_DIR = os.path.expanduser("~/.euclid_polish")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "job_config.json")
@@ -182,6 +182,11 @@ def defaults() -> dict[str, Any]:
 def field_types() -> dict[str, str]:
     """Every field's declared type name (``int`` / ``float`` / ``str``)."""
     return {f.name: type(f.default).__name__ for f in fields(JobConfig)}
+
+
+def limits() -> dict[str, dict[str, Any]]:
+    """The range and the choices of the fields that are training settings (:func:`setting_limits`)."""
+    return {name: limit for name, limit in setting_limits().items() if _field_type(name) is not None}
 
 
 def coerce_field(name: str, raw: Any) -> Any:

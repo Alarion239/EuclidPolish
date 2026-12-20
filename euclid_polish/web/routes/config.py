@@ -82,12 +82,14 @@ def register(app):
     def api_config_get():
         """The effective config, its ``version`` and the schema the editor
         renders: ``defaults`` (what a reset writes), ``types``, ``used_by``
-        (field → FASRC step ids it is injected into) and ``steps`` (labels)."""
+        (field → FASRC step ids it is injected into), ``steps`` (labels) and
+        ``limits`` (the range and the choices of the training settings)."""
         values = job_config.load().to_dict()
         used_by = job_config.used_by()
         return jsonify({"ok": True, "config": values, "version": _remember(values),
                         "defaults": job_config.defaults(), "types": job_config.field_types(),
-                        "used_by": used_by, "steps": _step_labels(used_by)})
+                        "used_by": used_by, "steps": _step_labels(used_by),
+                        "limits": job_config.limits()})
 
     @app.route("/api/config/save", methods=["POST"])
     def api_config_save():
