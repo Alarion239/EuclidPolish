@@ -46,9 +46,10 @@ instrument once, to the forward model or to `ArrayPairs`, and the network follow
 scale do not fit the instrument raise an error, and so do record files that state other ones. Pixels must be
 finite; set those without data to 0. [Concepts](concepts.md#images-and-units) says how units are handled.
 
-The network trains on square crops. `hr_crop` is their side in HR pixels, 256 by default; every field must be
-at least that large. `validation` is how many fields are held back to measure the PSNR. `SimulatedPairs` cuts
-`crops_per_scene` crops from each observation: more of them train faster on less varied examples.
+The network trains on square crops. `hr_crop` of `SimulatedPairs` and `ArrayPairs` is their side in HR pixels,
+256 by default; every field must be at least that large. `validation` is how many fields are held back to
+measure the PSNR. `SimulatedPairs` cuts `crops_per_scene` crops from each observation: more of them train
+faster on less varied examples.
 
 `SimulatedPairs` smooths the truth to `target_fwhm_arcsec`, 0.066 by default. That suits Euclid's 0.05 arcsec
 pixels. For another instrument use about 1.3 pixels of its high-resolution grid.
@@ -134,7 +135,7 @@ object decides these things, and says so when you change one.
 | `plateau_lr_min_delta` | schedule | `0.0` | Smallest absolute progress |
 | `plateau_lr_min_delta_rel` | schedule | `0.01` | Smallest relative progress |
 | `plateau_lr_cooldown` | schedule | `2000` | Steps after a cut before the next |
-| `plateau_lr_min_lr` | schedule | `1e-06` | Lowest learning rate of every step, with or without cuts |
+| `plateau_lr_min_lr` | schedule | `1e-06` | Lowest learning rate of every step, with or without cuts. A lower `lr_final` is not reached |
 | `plateau_lr_metric` | schedule | `"combined_loss"` | The metric that is watched; the other is `"psnr_stretched"` |
 | `plateau_rollback_min_gap` | schedule | `0.2` | dB below the best PSNR at which a stall restores the best network |
 | `plateau_lr_recovery` | schedule | `True` | Undo one cut at each new best PSNR |

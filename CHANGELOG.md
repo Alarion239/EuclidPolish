@@ -53,6 +53,9 @@ What behaves differently for code that already used the package:
   already on the target grid are used as they are.
 - `Model.upsample` matches bands by name and checks the pixel scale. Arguments of `Model.train` after `batch_size`
   are keyword-only. A `Model` without trained weights warns; `Model.load` raises.
+- **A mistyped `role` of an `Image` is an error.** It used to become `unknown`. Files keep opening.
+- **A PSF that cannot be normalized is an error.** `PSF.from_fits`, `PSFSet.from_fits`, `PSF.with_unit_sum` and
+  PSFs given to a forward model refuse pixels that are not finite and a sum that is not positive.
 - `Image`, `PSF` and `PSFSet` compare by identity.
 - `EuclidCatalog.fetch` raises `ArchiveError` when the archive fails, and `ValueError` when the bands do not
   share one grid.
@@ -63,6 +66,8 @@ What behaves differently for code that already used the package:
   old rows out and asks you to run the evaluation again.
 - Helpers for JWST and real-sky tests moved from `scripts/` and `web/` into `euclid_polish`
   (`catalog.jwst_overlap`, `eval`). The package no longer imports `scripts`.
+- `run_grouped_analysis` and `run_synthetic_eval` no longer take `num_res_blocks`, `asinh_scale`,
+  `stamp_m` (and `grades`).
 - `FitsValidator.get_header` is gone; use `get_center`.
 - `ObservationSimulator.target_lr_pixel_scale_arcsec` is gone; use `instrument.lr_scale_arcsec`.
 - `eval.power_spectrum` functions take the folder of the records, and `studies.candidates` whether the cluster
@@ -132,7 +137,7 @@ What behaves differently for code that already used the package:
 - `config.BandConfig` is now another name of `instrument.Band`.
 - `Image.save_fits` writes the sky coordinates of the image.
 - Continuing a network prints every recorded setting that the flags change, and checks an entry of
-  `--member-spec` together with the recorded settings. A `bootstrap` outside 0 to 1 is an error.
+  `--member-spec` together with the recorded settings.
 - `Model` warns when it loads a network trained on masked NISP artifacts: only `load_model` applies the mask.
 - A run of `Model.train` with fewer steps than `evaluate_every` says that it has no best checkpoint, only
   `final/`.
@@ -147,6 +152,11 @@ What behaves differently for code that already used the package:
 - Results and caches are written to a temporary file and renamed, so an interrupted run leaves no broken file.
 - Console: System › Config answers 400 with the reason for a bad training value. The time limit of a training job
   comes from a past job only if that one was at least as long.
+- Console: System › Config shows at once when a training setting is out of range. The ranges come from
+  `training.settings.setting_limits()`, and `GET /api/config` sends them as `limits`.
+- Console: a job that you clone as a fork takes its network from the job log when its source is not on this
+  machine. If neither knows it, Submit waits until you choose a source.
+- A score says how many of the test fields it used, and warns when some are missing.
 - Console: lineage, training curves and status list every registered network. A damaged manifest or source of real
   tiles is reported instead of looking empty.
 - Console: flags in an address accept `1`, `true`, `yes` and `on` everywhere.
@@ -157,7 +167,6 @@ What behaves differently for code that already used the package:
 ### Fixed
 
 - The PSNR of the low-resolution baseline was measured on an image four times too bright.
-- Maps of the disagreement between networks could stay beside a newer result.
 - A cutout already on disk was used again without checking its position and size.
 - Two positions on both sides of RA 0 counted as far apart.
 - A failed archive query marked every star as failed for good. The error is now shown, and the
@@ -185,6 +194,14 @@ What behaves differently for code that already used the package:
 - The console and the evaluations refused a EuclidPOLISH folder with `polish.json` but without `origin.json`, which
   `load_model` accepts.
 - The console dropped a training value that it could not read and started the job with the default.
+- The Train form drew a seed at random when the seed that you typed could not be read. It is now refused before
+  the job is submitted.
+- Two submissions at the same time could start two cluster jobs or give two networks one name.
+- A settings file, queue, job log or star catalog that could not be read was taken for an empty one, and the next
+  save replaced it. It is now reported and kept.
+- A galaxy query whose every request failed replaced the stored catalog by an empty one.
+- A failed download of TNG properties was stored as a finished galaxy. It is now repeated.
+- The extraction of PSFs counted some rejected stars under the wrong reason.
 - The training curve of a cluster job had no PSNR per band.
 - A cluster job whose argument contained a line break got a script that Slurm refuses.
 - The field comparison of the console could not be built again.
