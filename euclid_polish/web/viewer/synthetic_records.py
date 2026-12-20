@@ -39,7 +39,7 @@ _BHR_TIER = {
 }
 _SR_TIER = {
     "key": "sr", "label": "SR", "unit": "e-",
-    "hint": "the production model's SR of the record (generated in Models › Images)",
+    "hint": "the production model's SR of the record (generated in Synthetic › Records)",
 }
 _CUBE_LABELS = {"dirty": "LR", "hr": "HR", "bhr": "BHR (blurred HR)", "clean": "clean (starless)"}
 

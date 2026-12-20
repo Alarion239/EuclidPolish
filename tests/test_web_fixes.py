@@ -40,21 +40,10 @@ def _wait(job_id: str, timeout: float = 5.0) -> dict:
     raise AssertionError(f"job {job_id} never finished")
 
 
-# ---------------------------------------------------------------------------
-# STARFULL is the default regime of every model route
-# ---------------------------------------------------------------------------
-
-def test_ensemble_reads_default_to_starfull(client, monkeypatch):
-    regimes = []
-    monkeypatch.setattr(ensemble_routes.model_table, "members_payload",
-                        lambda starless, jobs: regimes.append(starless) or {})
-    monkeypatch.setattr(ensemble_routes, "universal_payload",
-                        lambda starless: regimes.append(starless) or {})
-    client.get("/ensemble/members.json")
-    client.get("/ensemble/universal.json")
-    assert regimes == [False, False]
-    assert client.get("/ensemble/members.json?mode=starless").status_code == 200
-    assert regimes[-1] is True
+@pytest.mark.parametrize("address", ["/ensemble/members.json", "/ensemble/universal.json"])
+def test_the_mode_of_an_old_link_is_ignored(client, address):
+    answer = client.get(f"{address}?mode=starless")
+    assert answer.status_code == 200 and answer.get_json() == client.get(address).get_json()
 
 
 # ---------------------------------------------------------------------------

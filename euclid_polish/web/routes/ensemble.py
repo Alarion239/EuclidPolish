@@ -33,13 +33,6 @@ from euclid_polish.web.steps.task_params import TaskParamError
 from euclid_polish.web.steps.training_settings import recipe_forms
 
 
-def _mode_starless(default: str = "starfull") -> bool:
-    """Star regime of a request (``?mode=`` / form ``mode=``): STARFULL unless
-    it asks for ``starless``."""
-    src = request.args if request.args.get("mode") is not None else request.form
-    return (src.get("mode", default) or default).lower() == "starless"
-
-
 def _bad(message: str, status: int = 400):
     return jsonify({"ok": False, "error": message}), status
 
@@ -63,8 +56,8 @@ def _form_list(name: str) -> list[str]:
 def _register_members(app):
     @app.route("/ensemble/members.json")
     def ensemble_members_json():
-        """One joined row per active member of the regime."""
-        return jsonify(model_table.members_payload(_mode_starless(), training_jobs()))
+        """One joined row per active member."""
+        return jsonify(model_table.members_payload(training_jobs()))
 
     @app.route("/ensemble/member/<name>.json")
     def ensemble_member_json(name: str):
@@ -158,7 +151,7 @@ def _register_universal(app):
         (single-image multi-knee) with its recipe, training time, hardware and
         test score, production's own score, and the universal models still
         only on FASRC (from the local job log). Local files only."""
-        return jsonify(universal_payload(_mode_starless()))
+        return jsonify(universal_payload())
 
     @app.route("/ensemble/universal/milestones.json")
     def ensemble_universal_milestones_json():

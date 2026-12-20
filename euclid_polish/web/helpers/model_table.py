@@ -95,27 +95,29 @@ def _regime(starless: bool) -> str:
     return "starless" if starless else "starfull"
 
 
-def members_payload(starless: bool, jobs: Sequence[dict] = ()) -> dict[str, Any]:
+def members_payload(jobs: Sequence[dict] = ()) -> dict[str, Any]:
     """``GET /ensemble/members.json``: one row per ACTIVE member of the
     registry (origin, training job, progress), the names of the registered
     universal models (Models › Universal has their rows) and the archived
-    tombstones with their zip location, for restore. ``jobs``: the training
-    jobs, newest first; a model without one shows what its files say."""
+    tombstones with their zip location, for restore. A member whose target
+    left the stars out cannot run: it is only counted, in
+    ``other_regime_members``. ``jobs``: the training jobs, newest first; a
+    model without one shows what its files say."""
     base = locations.ensemble_dir()
     registry = ensemble_registry.load_registry(base)
     newest = jobs_by_member(jobs)
     rows = []
-    other = 0
+    without_stars = 0
     for name in registry["active"]:
         folder = os.path.join(base, name)
-        if ensemble_registry.member_is_starless(folder) != bool(starless):
-            other += 1
+        if ensemble_registry.member_is_starless(folder):
+            without_stars += 1
         elif checkpoint_exists(folder):
             rows.append(_row(name, folder, newest.get(name)))
     return {
-        "regime": _regime(starless),
+        "regime": _regime(False),
         "members": rows,
-        "other_regime_members": other,
+        "other_regime_members": without_stars,
         "universal": list(registry["universal"]),
         "archived": ensemble_registry.archived_members(base, Config.TRACKING_DIR),
     }

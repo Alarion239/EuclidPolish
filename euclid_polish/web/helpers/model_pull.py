@@ -81,15 +81,15 @@ def _pull_one(ssh, base: str, remote: str, name: str) -> str | None:
     """Pull one universal model; ``None`` on success, else why it was not."""
     reg = ensemble_registry.load_registry(base)
     if name in reg["active"]:
-        return "an active member"
+        return "already a registered POLISH network"
     if name in {str(t.get("name")) for t in reg["archived"]}:
         return "archived (tombstoned) — restore it from its zip instead"
     origin, why = _remote_probe(ssh, remote, name)
     if origin is None:
         return why
     if not ensemble_registry.is_universal_origin(origin):
-        return ("not a universal model (its origin.json has no asinh_knees with a fixed or "
-                "learned output knee)")
+        return ("not a EuclidPOLISH network: its origin.json names no several input knees (asinh_knees) "
+                "with an output knee")
     was_registered = name in reg["universal"]
     local = os.path.join(base, name)
     created_dir = not os.path.exists(local)

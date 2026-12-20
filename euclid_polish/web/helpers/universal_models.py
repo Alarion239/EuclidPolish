@@ -235,15 +235,12 @@ def _empty_payload() -> dict:
             "production_comparable": False, "models": [], "fasrc": [], "notes": []}
 
 
-def universal_payload(starless: bool = False) -> dict:
+def universal_payload() -> dict:
     """Models › Universal (``GET /ensemble/universal.json``): every local
     universal model the panel lists with its recipe, training time, hardware
     and test score, the ones still only on FASRC, and production's own score.
     Reads cached files only (no SSH, no TensorFlow, nothing written)."""
     out = _empty_payload()
-    if starless:
-        out["notes"].append("universal models are STARFULL only")
-        return out
     base = locations.ensemble_dir()
     registry = ensemble_registry.load_registry(base)
     jobs = training_jobs.training_jobs()

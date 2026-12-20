@@ -2,11 +2,11 @@
 
 Drives the ``eval_catalog`` FASRC pipeline step (run the model over a catalog
 of real sky targets — the headline use is the Natalie Lines Euclid Q1
-strong-lens catalog) and surfaces the mirrored-back results as a gallery.
+strong-lens catalog) and serves the mirrored-back results.
 
 The grouped run, galaxy query and lens-catalogue fetch are local jobs; the
-results are browsed through the viewer collection ``evaluation`` (the page is
-Sky › Targets, Models › Images and Models › Diagnostics). This module adds:
+results are browsed in Sky › Targets through the viewer collection
+``evaluation``. This module adds:
 
   * ``/api/evaluation/runs``      — one run's manifest rows, each with the
     staleness of its SR against the model an evaluation would load now
@@ -312,7 +312,7 @@ def api_evaluation_angular_power_spectrum():
     Per-band T(k) and r(k) (linear + asinh) over the synthetic records
     synced in Synthetic › Records (the held-out test split, else
     validate): the starfull ``hr`` record vs the production SR cube
-    generated in Models › Images. 404 until the records are synced and SR
+    generated there. 404 until the records are synced and SR
     has been generated. Cached to ``<eval_results>/angular_power_spectrum.png``
     (+ its curves JSON); a same-origin GET re-renders a cache measured
     against another target record, or an older copy of it
@@ -334,8 +334,7 @@ def api_evaluation_angular_power_spectrum():
                 out_png, records_dir=_sky_records_local_dir(),
                 out_json=os.path.join(run_dir, evaluation_runs.POWER_SPECTRUM_JSON)) is None):
         abort(404, description="needs the synced synthetic records (Synthetic › Records) and "
-                               "their generated SR (Models › Images: Generate SR over "
-                               "local records…)")
+                               "their generated SR (generate it there too)")
     if request.method == "POST":
         return jsonify({"ok": True, "rendered": True})
     return send_file(out_png, mimetype="image/png", max_age=0)
@@ -343,8 +342,7 @@ def api_evaluation_angular_power_spectrum():
 
 @ROUTES.get("/api/evaluation/angular-power-spectrum.json")
 def api_evaluation_angular_power_spectrum_json():
-    """The per-band HR-vs-SR angular power spectrum as curves (Models ›
-    Diagnostics › Recovery draws them): per band and space (linear,
+    """The per-band HR-vs-SR angular power spectrum as curves: per band and space (linear,
     asinh) θ = 1/2k with the per-field median T(k) and r(k), their
     16–84% spread, the field count and the ``target`` record they were
     scored against. Cache only — written next to the PNG whenever it
@@ -368,9 +366,8 @@ def serve_eval_files(relpath: str):
     """Download one per-object FITS from ``Config.EVAL_RESULTS_DIR``.
 
     Jailed against traversal (403 outside the results tree). Only
-    ``.fits`` is served (as an attachment); the classic server-side PNG
-    renderer this route used to carry is gone — the SPA browses results
-    through the ``evaluation`` viewer collection.
+    ``.fits`` is served (as an attachment); the pages show results through
+    the ``evaluation`` viewer collection.
     """
     root = os.path.realpath(Config.EVAL_RESULTS_DIR)
     full = os.path.realpath(os.path.join(root, relpath))

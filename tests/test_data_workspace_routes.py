@@ -136,7 +136,7 @@ def test_record_sources_rejects_bad_arguments(client, records, query):
 def test_sky_viewer_offers_the_clean_tier_and_reads_by_position(records):
     meta = vd.get_meta("sky", {"subset": "test"})
     keys = [t["key"] for t in meta["tiers"]]
-    # No SR tier until one is generated (Models › Images owns Generate SR).
+    # No SR tier until one is generated (Synthetic › Records generates it).
     assert keys == ["dirty", "hr", "bhr", "clean"]
     assert next(t for t in meta["tiers"] if t["key"] == "clean")["label"].startswith("Clean")
     # Every record tier says what it is (the chip's tooltip).

@@ -32,8 +32,7 @@ os.environ.setdefault("EUCLID_POLISH_DISABLE_AUTO_SSH", "1")
 
 # A clean checkout (and Quality CI) has no data/euclid_psf, so most tests run
 # on the Gaussian PSF fallback. Production code refuses it unless this switch
-# is set (2026-11-19, after the scratch purge deleted the ePSFs); tests that
-# check the refusal delete it with monkeypatch.
+# is set; tests that check the refusal delete it with monkeypatch.
 os.environ.setdefault("EUCLID_POLISH_ALLOW_PSF_FALLBACK", "1")
 
 
@@ -345,9 +344,8 @@ def _no_leaked_timetravel_servers():
     """Stop, then fail, a test that leaves a time-travel WebUI running.
 
     ``timetravel.spawn_server`` starts the sandbox server in its own session,
-    so it outlives the test, the pytest run and Ctrl-C: one spawned by an
-    unstubbed restore-route test on 2026-09-27 served port 8766 from a deleted
-    pytest tmp dir for nine days. Tests stub ``spawn_server``; one that
+    so it outlives the test, the pytest run and Ctrl-C, and keeps its port.
+    Tests stub ``spawn_server``; one that
     reaches the real thing has its server's process group killed here.
     """
     yield

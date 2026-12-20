@@ -283,7 +283,7 @@ def test_viewer_meta_sky_uses_starfull_hr_record(tmp_path, monkeypatch):
     # The clean (starless) record is its own tier — never substituted for HR.
     assert keys.index("clean") > keys.index("bhr")
     assert next(t for t in m["tiers"] if t["key"] == "clean")["label"] == "Clean (starless)"
-    # No SR generated yet: no SR tier (Models › Images generates it).
+    # No SR generated yet: no SR tier (Synthetic › Records generates it).
     assert "sr" not in keys
     monkeypatch.setattr(sky_records, "sr_count", lambda _subset: 2)
     sr = next(t for t in vd.get_meta("sky", {"subset": "validate"})["tiers"] if t["key"] == "sr")

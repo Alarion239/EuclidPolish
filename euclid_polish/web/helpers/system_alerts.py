@@ -1,14 +1,14 @@
 """The Loop: one staleness verdict per stage of the loop run after every batch.
 
-Home's Loop strip and System › Lineage read the same verdicts from here
-(spec 2026-09-27, Home). Six stages, in loop order — Priors, Records,
+Home's Loop strip and System › Lineage read the same verdicts from here.
+Six stages, in loop order — Priors, Records,
 Models, Production, Real SR, Figures — each ``current | stale |
 blocked | unknown`` with ONE short reason (it fits a chip in two lines), a
 longer ``detail`` for the tooltip and ``to``, the tab whose confirmed button
 fixes it.
 
-There is no producer-stamped model identity on every product yet (spec,
-Risks), so each stage reads the existing read-only checks:
+Not every product names the model that made it, so each stage reads the
+read-only checks:
 
 * Priors, Records — :func:`realism_overview.overview_payload` (the Synthetic ›
   Status rows: the ``synthetic_generate`` gate, each ingredient's state and
@@ -33,7 +33,6 @@ never imports a route. Everything is read-only: nothing here starts a job.
 
 from __future__ import annotations
 
-import json
 import re
 import threading
 import time
@@ -43,7 +42,7 @@ from typing import Any, TypeGuard
 from urllib.parse import urlencode
 
 from euclid_polish import ensemble_registry
-from euclid_polish.io.tolerant import finite, truthy
+from euclid_polish.io.tolerant import finite
 from euclid_polish.web.helpers import nexus_plates, panel
 from euclid_polish.web.helpers.model_table import members_payload
 from euclid_polish.web.helpers.realism_overview import overview_payload
@@ -263,66 +262,12 @@ def records_stage(
     )
 
 
-def _job_regime(job: Mapping[str, Any]) -> str:
-    """The regime a past training job trained in (run-wide flag or a per-member one)."""
-    params = job.get("params") or {}
-    if truthy(params.get("starless")):
-        return "starless"
-    spec = params.get("member_spec")
-    if isinstance(spec, str):
-        try:
-            spec = json.loads(spec)
-        except ValueError:
-            spec = None
-    if isinstance(spec, list) and any(isinstance(o, dict) and o.get("starless") is True for o in spec):
-        return "starless"
-    return "starfull"
-
-
 def _member_key(name: Any) -> str:
     """One spelling of a member name (``217·psnr`` → ``member_217``); anything else as is."""
     try:
         return ensemble_registry.member_name(name)
     except ValueError:
         return str(name)
-
-
-def _split_waiting(
-    jobs: Sequence[Mapping[str, Any]], members: Mapping[str, Any], now: float
-) -> tuple[list[str], list[str]]:
-    """``(other members, universal models)`` that finished on FASRC and are
-    not here yet (the ``model.ts waitingOnFasrc`` rule)."""
-    local = {r.get("name"): r for r in members.get("members") or []}
-    archived = {r.get("name") for r in members.get("archived") or []}
-    registered = {_member_key(n) for n in members.get("universal") or []}
-    universal = ledger_universal_names([dict(job) for job in jobs])
-    cutoff = now - WAITING_DAYS * 86400
-    out: dict[str, None] = {}
-    uni: dict[str, None] = {}
-    for job in jobs:
-        if str(job.get("state") or "").upper() not in _TERMINAL_WITH_CHECKPOINT:
-            continue
-        ended = _parse_time(job.get("ended_at") or job.get("submitted_at"))
-        if ended is not None and ended < cutoff:
-            continue
-        names = list(job.get("member_names") or [])
-        if job.get("mode") == "continue":
-            target = job.get("target_steps")
-            for name in names:
-                row = local.get(name)
-                if row is not None and target is not None and (row.get("step") or 0) < target:
-                    out[name] = None
-            continue
-        if _job_regime(job) != "starfull":
-            continue
-        for name in names:
-            if name in local or name in archived:
-                continue
-            key = _member_key(name)
-            if key in registered:
-                continue
-            (uni if key in universal else out)[name] = None
-    return list(out), list(uni)
 
 
 def universal_on_fasrc(
@@ -332,7 +277,22 @@ def universal_on_fasrc(
     in the last :data:`WAITING_DAYS` and are neither registered, active nor
     archived: they are pulled on Models › Universal. Only models the panel
     lists (:func:`panel.in_panel`)."""
-    return [name for name in _split_waiting(jobs, members, now)[1] if panel.in_panel(name)]
+    here = {r.get("name") for key in ("members", "archived") for r in members.get(key) or []}
+    here |= {_member_key(name) for name in members.get("universal") or []}
+    universal = ledger_universal_names([dict(job) for job in jobs])
+    cutoff = now - WAITING_DAYS * 86400
+    out: dict[str, None] = {}
+    for job in jobs:
+        ended = _parse_time(job.get("ended_at") or job.get("submitted_at"))
+        if (job.get("mode") == "continue"
+                or str(job.get("state") or "").upper() not in _TERMINAL_WITH_CHECKPOINT
+                or (ended is not None and ended < cutoff)):
+            continue
+        for name in job.get("member_names") or []:
+            key = _member_key(name)
+            if not here & {name, key} and key in universal and panel.in_panel(name):
+                out[name] = None
+    return list(out)
 
 
 def models_stage(
@@ -522,7 +482,7 @@ def loop_payload(
     overview = _safe(
         lambda: overview_payload(check_records_noise=check_records_noise), {}, errors, "overview"
     )
-    members = _safe(lambda: members_payload(False, training_jobs()), {}, errors, "members")
+    members = _safe(lambda: members_payload(training_jobs()), {}, errors, "members")
     jobs = _safe(training_jobs, None, errors, "jobs")
     plates = _safe(nexus_plates.list_runs, {"runs": []}, errors, "plates")
     catalog = _safe(panel.catalog_payload, {}, errors, "catalog")

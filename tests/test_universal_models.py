@@ -286,7 +286,6 @@ def test_payload_answers_on_an_empty_ensemble(env):
     assert p["knees"] == list(KNEE_GRID_E) and p["bands"] == list(BANDS)
     assert p["integration"] == {"from_e": 0.1, "to_e": 10000.0}
     assert not os.path.exists(os.path.join(str(env), "vis", "ensemble", "starfull", "universal"))
-    assert um.universal_payload(starless=True)["notes"] == ["universal models are STARFULL only"]
 
 
 def _world(env):
@@ -435,7 +434,7 @@ def test_the_panel_lists_only_models_from_the_first_model_on(env, monkeypatch):
 
 def test_members_payload_and_member_detail_serve_registered_universal_models(env):
     base, _regime_dir, d211 = _world(env)
-    payload = model_table.members_payload(False)
+    payload = model_table.members_payload()
     assert payload["universal"] == ["member_211"]
     assert [r["name"] for r in payload["members"]] == ["member_170", "member_196"]
     d = model_table.member_detail("211")
@@ -743,9 +742,9 @@ def test_pull_registers_before_the_rsync_and_never_activates(env, monkeypatch):
     out = model_pull.job_universal_pull(_Cap(), members=["211", "196", "150", "bad!", "197", "212", "211"])
     assert out["pulled"] == ["member_211"]
     assert set(out["refused"]) == {"member_196", "member_150", "bad!", "member_197", "member_212"}
-    assert "active member" in out["refused"]["member_196"]
+    assert "registered POLISH network" in out["refused"]["member_196"]
     assert "tombstoned" in out["refused"]["member_150"]
-    assert "not a universal model" in out["refused"]["member_197"]
+    assert "not a EuclidPOLISH network" in out["refused"]["member_197"]
     assert "no checkpoint on FASRC" in out["refused"]["member_212"]    # no remote dir
     assert ssh.rsyncs == [("/remote/ensemble/member_211/", os.path.join(base, "member_211"))]
     # registered before its rsync, so the bootstrap never made it active

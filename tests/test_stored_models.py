@@ -81,7 +81,7 @@ def test_the_rows_join_the_files_with_the_newest_job(base):
     write_member(base, 3, origin={"starless": True})
     jobs = [_job("42", ["member_02"], state="RUNNING", mode="continue"),
             _job("41", ["member_01", "member_02"])]
-    payload = model_table.members_payload(False, jobs)
+    payload = model_table.members_payload(jobs)
     assert set(payload) == {"regime", "members", "other_regime_members", "universal", "archived"}
     assert [r["name"] for r in payload["members"]] == ["member_01", "member_02"]
     assert payload["other_regime_members"] == 1
@@ -89,7 +89,7 @@ def test_the_rows_join_the_files_with_the_newest_job(base):
     assert one["status"] == "complete" and one["job"]["jobid"] == "41"
     assert two["status"] == "running" and two["job"]["jobid"] == "42"
     assert one["seed"] == 1001 and one["loss"] == "l2" and one["step"] == 2000
-    short = model_table.members_payload(False)["members"][1]
+    short = model_table.members_payload()["members"][1]
     assert short["job"] is None and short["status"] == "timeout" and short["timeout"]
 
 
@@ -97,7 +97,7 @@ def test_a_member_without_a_log_or_an_origin_has_no_step(base):
     folder = write_member(base, 1)
     for name in ("training_log.csv", "origin.json"):
         os.remove(os.path.join(folder, name))
-    (row,) = model_table.members_payload(False)["members"]
+    (row,) = model_table.members_payload()["members"]
     assert row["step"] is None and row["origin"] is None and row["status"] == "unknown"
 
 

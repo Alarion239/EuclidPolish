@@ -20,8 +20,8 @@ A run is one output directory ``<root>/<tag>/`` holding per-tile PNGs
 ``nexus_tile<NNN>_<band>__<model slug>.png``, one contact sheet
 ``nexus_tiles_<band>__<model slug>.png`` per (band, model) and
 ``plates.json`` (every render's provenance: field, model identity and state,
-tile positions). Runs written by the pre-W-Figures script (names without the
-model slug, one ``provenance.json``) are listed too.
+tile positions). Older runs (names without the model slug, one
+``provenance.json``) are listed too.
 """
 from __future__ import annotations
 
@@ -554,7 +554,7 @@ def _real_tile_ids(field_id: Any) -> dict[int, str]:
 
 
 def _legacy_renders(directory: Path, pngs: list[str]) -> list[dict[str, Any]]:
-    """Renders of a pre-W-Figures run: grouped by band from the file names;
+    """Renders of a run without ``plates.json``: grouped by band from the file names;
     ``provenance.json`` (the last band it wrote) adds positions and identity."""
     provenance = read_json(directory / LEGACY_PROVENANCE) or {}
     positions = {item["index"]: item for item in provenance.get("tiles") or []

@@ -1,4 +1,4 @@
-"""Downloading a 25.6" tile anywhere in the Euclid Q1 footprint (Sky › Cache a tile)."""
+"""Downloading a 25.6" tile anywhere in the Euclid Q1 footprint (Sky › Targets and Sky › Atlas)."""
 
 from __future__ import annotations
 

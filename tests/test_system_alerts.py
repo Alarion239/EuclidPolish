@@ -143,7 +143,6 @@ def test_universal_models_finished_on_fasrc_and_not_pulled():
         {**_job("2", "member_261", member_spec=UNIVERSAL_SPEC), "state": "TIMEOUT"},
         {**_job("3", "member_262", member_spec=UNIVERSAL_SPEC), "state": "RUNNING", "ended_at": None},
         {**_job("4", "member_263", member_spec=UNIVERSAL_SPEC), "ended_at": iso(40)},  # too old
-        _job("5", "member_264", member_spec=UNIVERSAL_SPEC, starless="1"),          # starless
         _job("6", "member_257", member_spec=UNIVERSAL_SPEC),                       # registered
         _job("7", "member_265"),                                                   # not universal
         _job("8", "member_217", member_spec=UNIVERSAL_SPEC),                       # before the panel
@@ -268,7 +267,7 @@ def sources(monkeypatch):
         return overview()
 
     monkeypatch.setattr(sa, "overview_payload", overview_payload)
-    monkeypatch.setattr(sa, "members_payload", lambda starless, jobs=(): MEMBERS)
+    monkeypatch.setattr(sa, "members_payload", lambda jobs=(): MEMBERS)
     monkeypatch.setattr(sa, "training_jobs", lambda: [])
     monkeypatch.setattr(sa.nexus_plates, "list_runs", lambda: PLATES)
     monkeypatch.setattr(panel, "catalog_payload", lambda: CATALOG)
