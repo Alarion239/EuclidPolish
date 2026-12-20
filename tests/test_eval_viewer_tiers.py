@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 from astropy.io import fits
 
 import euclid_polish.web.helpers.viewer_data as vd
@@ -9,7 +10,7 @@ from euclid_polish.config import Config
 from euclid_polish.web.viewer import evaluation
 
 
-def test_saved_mean_and_spread_planes_still_open(tmp_path, monkeypatch):
+def test_a_saved_mean_still_opens_and_a_saved_spread_is_not_a_tier(tmp_path, monkeypatch):
     """An old evaluation may hold the average and the spread of several networks."""
     folder = tmp_path / "obj_a"
     folder.mkdir()
@@ -19,9 +20,11 @@ def test_saved_mean_and_spread_planes_still_open(tmp_path, monkeypatch):
     (tmp_path / "manifest.csv").write_text("id,ok,out_subdir\nobj_a,true,obj_a\n", encoding="utf-8")
     monkeypatch.setattr(Config, "EVAL_RESULTS_DIR", str(tmp_path))
 
-    assert [tier["key"] for tier in evaluation._meta({})["tiers"]] == ["LR", "SR", "mean", "std"]
-    for tier, value in (("SR", 1), ("sr", 1), ("mean", 2), ("std", 3)):
+    assert [tier["key"] for tier in evaluation._meta({})["tiers"]] == ["LR", "SR", "mean"]
+    for tier, value in (("SR", 1), ("sr", 1), ("mean", 2)):
         assert np.all(evaluation._cube(0, tier, {})[0] == value)
+    with pytest.raises(vd.ViewerError, match="std not available"):
+        evaluation._cube(0, "std", {})
 
 
 def test_eval_viewer_derives_bhr_from_hr(tmp_path, monkeypatch):

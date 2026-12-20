@@ -26,17 +26,16 @@ from euclid_polish.web.viewer.display import (
 )
 from euclid_polish.web.viewer.headers import file_wcs, unit_from_header
 
-#: The file of each tier. ``mean`` and ``std`` exist only for objects that several networks were run on.
+#: The file of each tier. ``mean`` exists only for objects whose SR was saved as the mean of several networks.
 _TIER_FILES = {
     "LR": "original_stack.fits",
     "SR": "SR.fits",
     "mean": "mean.fits",
     "HR": "HR.fits",
-    "std": "std.fits",
 }
 #: The tiers as the viewer lists them. ``BHR`` is made from ``HR``.
-_TIER_ORDER = ["LR", "SR", "mean", "HR", "BHR", "std"]
-_TIER_LABELS = {"std": "stdSR", "mean": "Mean of members"}
+_TIER_ORDER = ["LR", "SR", "mean", "HR", "BHR"]
+_TIER_LABELS = {"mean": "Mean of members"}
 
 
 def _store() -> str:

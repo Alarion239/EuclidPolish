@@ -4,7 +4,7 @@
 * catalogue-evaluation objects keep a correct WCS through the canonical crop
   (``enforce_object_sizes`` shifts ``CRPIX`` and nests the 2× grids);
 * an object is reused only if the production model made its SR;
-* the ``evaluation`` viewer collection centres the movie on ``mean.fits``;
+* the ``evaluation`` viewer collection opens a saved ``mean.fits``, but no saved spread of networks;
 * ``/api/evaluation/*`` reports per-object staleness and answers JSON errors.
 """
 
@@ -220,6 +220,7 @@ def _eval_store(root, *, with_mean: bool):
         (d / "disagreement.json").write_text(json.dumps({"pca_n": 1, "pca_amps": [1.0]}))
     if with_mean:
         _write(root / "o_mean" / "mean.fits", np.full((4, 16, 16), 3.0))
+        _write(root / "o_mean" / "std.fits", np.full((4, 16, 16), 0.5))
     with (root / "manifest.csv").open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=["id", "ra", "dec", "grade", "ok", "out_subdir"])
         writer.writeheader()
@@ -235,7 +236,7 @@ def test_evaluation_collection_still_opens_a_saved_mean(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "EVAL_RESULTS_DIR", str(root))
     _eval_store(root, with_mean=True)
     meta = viewer_data.get_meta("evaluation", {})
-    assert "mean" in [t["key"] for t in meta["tiers"]]
+    assert [t["key"] for t in meta["tiers"]] == ["LR", "SR", "mean"]  # pca0.fits and std.fits are not shown
     by_id = {o["id"]: o for o in meta["objects"]}
     assert "mean" in by_id["o_mean"]["tiers"] and "mean" not in by_id["o_old"]["tiers"]
     cube, info = viewer_data.get_cube("evaluation", 0, "mean", {})

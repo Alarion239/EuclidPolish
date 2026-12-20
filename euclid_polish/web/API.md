@@ -358,10 +358,10 @@ attached fields, see *Model studies* below).
   served as `(H, W, C)` with `C` channels (`X-Cube-Bands` = `ch0…` when the
   channels are not the four Euclid bands).
 - **Saved combinations.** Runs saved while several networks were combined
-  still open from disk. `evaluation`: tiers `LR, SR, mean, HR, BHR, std`, where
-  `mean` ("Mean of members") and `std` exist only on the objects whose folder
-  holds `mean.fits` / `std.fits` (404 on the others). `real-field`: the saved
-  `sr`, `comb_*` and `member<N>` planes of a field.
+  still open from disk. `evaluation`: tiers `LR, SR, mean, HR, BHR`, where
+  `mean` ("Mean of members") exists only on the objects whose folder holds
+  `mean.fits` (404 on the others). `real-field`: the saved `sr`, `comb_*` and
+  `member<N>` planes of a field.
 - **Evaluation geometry.** `eval/catalog_runner.enforce_object_sizes` crops
   every object FITS to the canonical 53² LR / 106² SR-grid stamp keeping the
   sky under each pixel: each file's `CRPIX1/2` moves by its crop offset and a
