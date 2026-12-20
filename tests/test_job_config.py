@@ -34,15 +34,21 @@ def test_defaults_and_odd_vis_pixels(cfg_path):
 
 
 def test_update_persists_and_forces_odd(cfg_path):
-    c = job_config.update({"vis_pixels": "512", "n_train": "1234",
-                           "asinh_scale": "250"})
+    c = job_config.update({"vis_pixels": "512", "n_train": "1234", "lens_density_arcmin2": "2.5"})
     assert c.vis_pixels == 513              # even → bumped to odd
     assert c.n_train == 1234
-    assert c.asinh_scale == 250.0
+    assert c.lens_density_arcmin2 == 2.5
     # survives a reload (persisted to disk)
     again = job_config.load()
     assert again.vis_pixels == 513
     assert again.n_train == 1234
+
+
+def test_a_setting_of_an_older_version_is_ignored(client, cfg_path):
+    cfg_path.write_text('{"asinh_scale": 250, "n_train": 1234}')
+    assert client.get("/api/config").get_json()["config"] == {**job_config.defaults(), "n_train": 1234}
+    assert client.post("/api/config/save", data={"asinh_scale": "5", "n_valid": "7"}).status_code == 200
+    assert job_config.load().n_valid == 7
 
 
 def test_blank_fields_are_ignored(cfg_path):
@@ -69,7 +75,7 @@ def test_save_endpoint_round_trips(client, cfg_path):
     r = client.post("/api/config/save", data={
         "vis_pixels": "300",               # even → coerced
         "n_train": "8000", "n_valid": "200",
-        "hr_image_size": "510", "asinh_scale": "500",
+        "hr_image_size": "510",
     })
     assert r.status_code == 200
     d = r.get_json()

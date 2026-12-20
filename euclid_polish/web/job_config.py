@@ -29,11 +29,66 @@ from euclid_polish.training.settings import FACTS, setting_default, setting_limi
 CONFIG_DIR = os.path.expanduser("~/.euclid_polish")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "job_config.json")
 
-# Which JobConfig attribute feeds which param of which FASRC step. The submit
-# route injects these into the form before handing off, so the step cards no
-# longer render the fields. Keyed by step_id → {param_name: jobconfig_attr}.
-# The entry of the training step, every training setting among the fields, is
-# added below JobConfig.
+
+def _ensure_odd(n: int) -> int:
+    """VIS cutout side must be odd (so the stamp has a true center pixel)."""
+    return n if n % 2 == 1 else n + 1
+
+
+@dataclass
+class JobConfig:
+    # VIS cutout side in 0.10″/pix pixels. Shared by the Euclid cutout
+    # download and the ePSF extraction (so they always match). Must be odd.
+    vis_pixels:    int = 511
+    # (stars_per_psf / min_stars_per_psf are PSF-extraction-specific and live
+    #  on the Synthetic › PSF extract step card, not here.)
+    # Synthetic scene counts for generation (Synthetic › Records).
+    n_train:       int = 6400
+    n_valid:       int = 100
+    # Held-out test scenes — the eval set (train/save-best never touch it).
+    n_test:        int = 100
+    # HR scene side in 0.05″/pix pixels — feeds synthetic generation.
+    # Kept a multiple of 6 (the NISP rebin factor).
+    hr_image_size: int = 510
+    # Generated TNG-galaxy density. The activated Q1 continuous
+    # bright/main/flat count law owns the exact value.
+    galaxy_density_arcmin2: float = Config.GALAXY_DENSITY_ARCMIN2
+    # The learning rate of a training: warmup, then cosine decay, and a guard
+    # that lowers it when the validation metric stalls. plateau_lr_enabled is
+    # 0 or 1, because the form sends a number.
+    lr_peak:              float = setting_default("lr_peak")
+    lr_final:             float = setting_default("lr_final")
+    lr_warmup_steps:      int   = setting_default("lr_warmup_steps")
+    # PSF-distribution augmentation shared by synthetic generation and live
+    # training. Generated train/validate/test dirty exposures receive seeded,
+    # reproducible draws; clean/HR targets are never deformed. In clean-only
+    # on-the-fly training, train instead draws a fresh warp on every visit.
+    psf_warp_prob:        float = setting_default("psf_warp_prob")
+    psf_warp_alpha_max:   float = setting_default("psf_warp_alpha_max")
+    psf_warp_sigma:       float = setting_default("psf_warp_sigma")
+    saturation_mask_prob: float = setting_default("saturation_mask_prob")
+    plateau_lr_enabled:   int   = int(setting_default("plateau_lr_enabled"))
+    plateau_lr_factor:    float = setting_default("plateau_lr_factor")
+    plateau_lr_patience:  int   = setting_default("plateau_lr_patience")
+    plateau_lr_min_delta: float = setting_default("plateau_lr_min_delta")
+    plateau_lr_cooldown:  int   = setting_default("plateau_lr_cooldown")
+    plateau_lr_min_lr:    float = setting_default("plateau_lr_min_lr")
+    plateau_lr_metric:    str   = setting_default("plateau_lr_metric")
+    # Star field surface density; the activated calibration owns magnitudes.
+    star_density_arcmin2: float = Config.DEFAULT_STAR_DENSITY_ARCMIN2
+    # Strong lenses: surface density + velocity-dispersion range (σ_v² sets the
+    # Einstein radius θ_E via the SIS law).
+    lens_density_arcmin2: float = Config.LENS_DENSITY_ARCMIN2
+    lens_sigma_v_min_kms: float = Config.LENS_SIGMA_V_MIN_KMS
+    lens_sigma_v_max_kms: float = Config.LENS_SIGMA_V_MAX_KMS
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+#: Which JobConfig field feeds which param of which FASRC step, as step id →
+#: {param name: field}. The submit route puts them into the form, so the step
+#: cards do not show them.
 FASRC_STEP_PARAMS: dict[str, dict[str, str]] = {
     "download_euclid_cutouts": {"vis_pixels": "vis_pixels"},
     "extract_euclid_psf":      {"vis_pixels": "vis_pixels"},
@@ -50,13 +105,15 @@ FASRC_STEP_PARAMS: dict[str, dict[str, str]] = {
                                 "psf_warp_alpha_max": "psf_warp_alpha_max",
                                 "psf_warp_sigma": "psf_warp_sigma",
                                 "saturation_mask_prob": "saturation_mask_prob"},
+    "ensemble_train":          {field.name: field.name for field in fields(JobConfig)
+                                if field.name in FACTS},
 }
 
 
 def used_by() -> dict[str, list[str]]:
     """JobConfig field → the FASRC step ids its value is injected into
-    (the inverse of :data:`FASRC_STEP_PARAMS`, in step order). Fields no step
-    reads (``asinh_scale``, a retired display knob) are absent."""
+    (the inverse of :data:`FASRC_STEP_PARAMS`, in step order). A field that
+    no step reads is absent."""
     out: dict[str, list[str]] = {}
     for step_id, mapping in FASRC_STEP_PARAMS.items():
         for attr in mapping.values():
@@ -102,69 +159,6 @@ def with_fasrc_params(step_id: str, form: Mapping[str, Any]) -> dict[str, Any]:
         else:
             out[param_name] = value
     return out
-
-
-def _ensure_odd(n: int) -> int:
-    """VIS cutout side must be odd (so the stamp has a true center pixel)."""
-    return n if n % 2 == 1 else n + 1
-
-
-@dataclass
-class JobConfig:
-    # VIS cutout side in 0.10″/pix pixels. Shared by the Euclid cutout
-    # download and the ePSF extraction (so they always match). Must be odd.
-    vis_pixels:    int = 511
-    # (stars_per_psf / min_stars_per_psf are PSF-extraction-specific and live
-    #  on the Synthetic › PSF extract step card, not here.)
-    # Synthetic scene counts for generation (Synthetic › Records).
-    n_train:       int = 6400
-    n_valid:       int = 100
-    # Held-out test scenes — the eval set (train/save-best never touch it).
-    n_test:        int = 100
-    # HR scene side in 0.05″/pix pixels — feeds synthetic generation.
-    # Kept a multiple of 6 (the NISP rebin factor).
-    hr_image_size: int = 510
-    # Generated TNG-galaxy density. The activated Q1 continuous
-    # bright/main/flat count law owns the exact value.
-    galaxy_density_arcmin2: float = Config.GALAXY_DENSITY_ARCMIN2
-    # Brightness knee (e⁻) of the retired Inference page's asinh panels; no
-    # job or page reads it any more (System › Config hides it).
-    asinh_scale:   float = 1000.0
-    # The learning rate of a training: warmup, then cosine decay, and a guard
-    # that lowers it when the validation metric stalls. plateau_lr_enabled is
-    # 0 or 1, because the form sends a number.
-    lr_peak:              float = setting_default("lr_peak")
-    lr_final:             float = setting_default("lr_final")
-    lr_warmup_steps:      int   = setting_default("lr_warmup_steps")
-    # PSF-distribution augmentation shared by synthetic generation and live
-    # training. Generated train/validate/test dirty exposures receive seeded,
-    # reproducible draws; clean/HR targets are never deformed. In clean-only
-    # on-the-fly training, train instead draws a fresh warp on every visit.
-    psf_warp_prob:        float = setting_default("psf_warp_prob")
-    psf_warp_alpha_max:   float = setting_default("psf_warp_alpha_max")
-    psf_warp_sigma:       float = setting_default("psf_warp_sigma")
-    saturation_mask_prob: float = setting_default("saturation_mask_prob")
-    plateau_lr_enabled:   int   = int(setting_default("plateau_lr_enabled"))
-    plateau_lr_factor:    float = setting_default("plateau_lr_factor")
-    plateau_lr_patience:  int   = setting_default("plateau_lr_patience")
-    plateau_lr_min_delta: float = setting_default("plateau_lr_min_delta")
-    plateau_lr_cooldown:  int   = setting_default("plateau_lr_cooldown")
-    plateau_lr_min_lr:    float = setting_default("plateau_lr_min_lr")
-    plateau_lr_metric:    str   = setting_default("plateau_lr_metric")
-    # Star field surface density; the activated calibration owns magnitudes.
-    star_density_arcmin2: float = Config.DEFAULT_STAR_DENSITY_ARCMIN2
-    # Strong lenses: surface density + velocity-dispersion range (σ_v² sets the
-    # Einstein radius θ_E via the SIS law).
-    lens_density_arcmin2: float = Config.LENS_DENSITY_ARCMIN2
-    lens_sigma_v_min_kms: float = Config.LENS_SIGMA_V_MIN_KMS
-    lens_sigma_v_max_kms: float = Config.LENS_SIGMA_V_MAX_KMS
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
-
-
-FASRC_STEP_PARAMS["ensemble_train"] = {field.name: field.name for field in fields(JobConfig)
-                                       if field.name in FACTS}
 
 
 def _field_type(name: str) -> type | None:

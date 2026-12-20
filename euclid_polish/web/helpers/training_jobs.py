@@ -249,9 +249,7 @@ def train_command_preview(form: dict) -> dict:
     ``train_ensemble.py`` argv. Raises :class:`ValueError` (a
     ``TaskParamError`` included) for a form the submit would refuse."""
     step = STEP_REGISTRY.get("ensemble_train")
-    params = step.fill_task_params(dict(form))
-    for key, value in job_config.fasrc_params_for("ensemble_train").items():
-        params.setdefault(key, value)
+    params = job_config.with_fasrc_params(step.step_id, step.fill_task_params(dict(form)))
     blank_seed = str(params.get("base_seed", "")).strip() in ("", "-1")
     prepared = step.prepare_params(params)
     star = bool(prepared.pop("_star_prior_json", None))

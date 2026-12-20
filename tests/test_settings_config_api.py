@@ -40,7 +40,6 @@ def test_used_by_inverts_the_step_mapping():
     assert "synthetic_generate" in used["psf_warp_prob"] and "ensemble_train" in used["psf_warp_prob"]
     assert used["hr_image_size"] == ["synthetic_generate"]           # injected as image_size
     assert used["lr_peak"] == ["ensemble_train"]
-    assert "asinh_scale" not in used                                 # a local display knob
 
 
 def test_field_types_follow_the_declared_defaults():
