@@ -213,11 +213,12 @@ class EnsemblePSF(PSFModel):
         displacement = None
         if (isinstance(sample, _EnsembleSample) and sample.warp_seed is not None
                 and sample.warp_alpha > 0.0):
-            displacement = sample.displacements.get(pset.shape)
+            height, width = pset.shape
+            displacement = sample.displacements.get((height, width))
             if displacement is None:
                 displacement = PSF.elastic_displacement(
-                    pset.shape, sample.warp_alpha, sample.warp_sigma, seed=sample.warp_seed)
-                sample.displacements[pset.shape] = displacement
+                    (height, width), sample.warp_alpha, sample.warp_sigma, seed=sample.warp_seed)
+                sample.displacements[height, width] = displacement
         return pset.apply_sample(sample, warp_displacement=displacement)
 
     def fingerprint(self) -> str:
