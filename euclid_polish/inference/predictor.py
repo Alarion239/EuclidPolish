@@ -177,8 +177,8 @@ class SuperResolver:
             plain array. Masked pixels count as missing.
         tile : {"auto"}, int or None
             Largest side, in input pixels, that runs in one piece. Tiles overlap by the reach of the
-            network, so on a CPU the result does not depend on this; it bounds the memory. ``"auto"`` cuts
-            images of more than 1024 pixels on a side into tiles of 512. ``None`` never cuts.
+            network, so the result does not depend on this, up to rounding; it bounds the memory. ``"auto"``
+            cuts images of more than 1024 pixels on a side into tiles of 512. ``None`` never cuts.
         tta : {None, "d4"}
             ``"d4"`` averages the results of the eight flips and quarter turns of the input, at eight times
             the cost.

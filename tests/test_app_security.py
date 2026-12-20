@@ -7,6 +7,7 @@ import pytest
 
 from euclid_polish.web.app import create_app
 from euclid_polish.web.security import TRUSTED_HOSTS
+from tests._web_hosts import IPV6_LOOPBACK
 
 
 @pytest.fixture
@@ -36,7 +37,7 @@ def test_rebinding_host_cannot_post(client):
     assert response.get_json()["code"] == "untrusted_host"
 
 
-@pytest.mark.parametrize("host", ["localhost:9777", "127.0.0.1:8765", "[::1]:9777"])
+@pytest.mark.parametrize("host", ["localhost:9777", "127.0.0.1:8765", IPV6_LOOPBACK])
 def test_loopback_hosts_get_the_shell(client, host):
     response = client.get("/sky/atlas", headers={"Host": host})
     assert response.status_code == 200

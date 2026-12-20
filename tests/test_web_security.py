@@ -9,6 +9,7 @@ from euclid_polish.web.security import (
     register_mutation_guard,
     validate_bind_host,
 )
+from tests._web_hosts import IPV6_LOOPBACK
 
 
 @pytest.fixture
@@ -117,7 +118,7 @@ def test_register_host_allowlist_sets_the_flask_config(host_guarded):
 # Browsers always send the host lower-cased (Werkzeug compares exactly).
 @pytest.mark.parametrize("host", [
     "localhost", "localhost:9777", "127.0.0.1", "127.0.0.1:8765",
-    "[::1]:9777",
+    IPV6_LOOPBACK,
 ])
 def test_loopback_host_headers_are_served(host_guarded, host):
     app, calls = host_guarded

@@ -67,8 +67,8 @@ What behaves differently for code that already used the package:
   `production()`. `Model.train` takes `recipe=` and `data=`. The data is checked against the instrument:
   bands, pixel scale and unit. The log has one PSNR column per band.
 - **Inference:** `load_model`, `SuperResolver` and `ModelSpec`: bands by name, checked pixel scale, sky
-  coordinates, exact tiling, averaging over orientations, missing pixels, pickling. `save_pretrained` and
-  `scripts/export_model.py` write a small folder without training state. `inference.find_model`,
+  coordinates, tiling without seams, averaging over orientations, missing pixels, pickling. `save_pretrained`
+  and `scripts/export_model.py` write a small folder without training state. `inference.find_model`,
   `read_model_spec` and `training_record` say where a model is, what it expects and how it was trained.
 - Every training run writes `polish.json`, and `origin.json` if the folder is new, so that it can be loaded
   without further settings. After `train`, `origin.json` also holds the schedule; runs of

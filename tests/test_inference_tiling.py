@@ -1,4 +1,4 @@
-"""Tiled inference equals the run on the whole image, and D4 averaging undoes its own turns."""
+"""Tiled inference equals the run on the whole image up to rounding, and D4 averaging undoes its own turns."""
 
 from __future__ import annotations
 
@@ -16,6 +16,14 @@ from euclid_polish.inference.tiling import (
 from tests._inference_fixtures import BLOCKS, field, save_member
 
 MARGIN = BLOCKS + 2
+#: The convolutions of some CPUs round differently for another image size. The network works on
+#: ``asinh(electrons / knee)``, where this is below 1e-4; a margin that is too small changes it by about 1.
+ROUNDING = 1e-3
+
+
+def assert_same(actual, expected):
+    """The same electrons up to the rounding of the network."""
+    np.testing.assert_allclose(np.arcsinh(actual), np.arcsinh(expected), rtol=0, atol=ROUNDING)
 
 
 @pytest.fixture(scope="module")
@@ -27,14 +35,11 @@ def model(tmp_path_factory) -> SuperResolver:
 @pytest.mark.parametrize("tile", [48, 70])
 def test_tiled_equals_whole(model, shape, tile):
     cube = field(*shape)
-    np.testing.assert_array_equal(model(cube, tile=tile), model(cube, tile=None))
+    assert_same(model(cube, tile=tile), model(cube, tile=None))
 
 
 def test_one_pixel_less_margin_is_not_enough(model):
-    """The reach is exactly ``num_res_blocks + 2``: a smaller margin must change the result.
-
-    Rows in multiples of 16 keep the rounding the same for any column, so only the margin can matter.
-    """
+    """The reach is exactly ``num_res_blocks + 2``: a smaller margin must change the result."""
     cube = field(16, 64)
     whole = model(cube, tile=None)
 
@@ -42,8 +47,8 @@ def test_one_pixel_less_margin_is_not_enough(model):
         return apply_tiled(model._forward, cube, scale=2, tile=24, margin=margin, align=1)
 
     assert model.spec.margin == MARGIN
-    np.testing.assert_array_equal(tiled(MARGIN), whole)
-    assert not np.array_equal(tiled(MARGIN - 1), whole)
+    assert_same(tiled(MARGIN), whole)
+    assert np.abs(np.arcsinh(tiled(MARGIN - 1)) - np.arcsinh(whole)).max() > 100 * ROUNDING
 
 
 def test_pieces_fit_the_tile_and_start_aligned():
@@ -96,4 +101,4 @@ def test_tta_averages_the_eight_turned_results(model):
 
 def test_tta_and_tiles_combine(model):
     cube = field(60, 30)
-    np.testing.assert_array_equal(model(cube, tta="d4", tile=48), model(cube, tta="d4", tile=None))
+    assert_same(model(cube, tta="d4", tile=48), model(cube, tta="d4", tile=None))

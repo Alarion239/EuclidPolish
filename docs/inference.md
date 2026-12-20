@@ -80,8 +80,8 @@ sr = model(image, tta="d4")        # mean over the 8 rotations and flips: 8 time
 ```
 
 By default images with a side above 1024 pixels are cut into tiles of 512. Tiles overlap by as much as the
-network can see (`model.spec.margin`), so the result is the same as without tiles. Use a smaller `tile` if
-memory runs out; `tile=None` turns tiling off.
+network can see (`model.spec.margin`), so the result is the same as without tiles, up to rounding. Use a
+smaller `tile` if memory runs out; `tile=None` turns tiling off.
 
 ## Share a model
 

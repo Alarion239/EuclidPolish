@@ -16,7 +16,8 @@ D4_ORDER = 8
 
 #: Tiles start at multiples of this many pixels. The vector units of a CPU work on 4 to 16 pixels at a time
 #: and round the few left over at the end of an image differently. With aligned tiles only the last tile has
-#: such a rest, and it is the same one as in the whole image.
+#: such a rest, and it is the same one as in the whole image. This makes tiled results bit-identical with the
+#: ARM build of TensorFlow; the x86 build also rounds by the size of the image.
 ALIGNMENT = 16
 
 
@@ -30,7 +31,8 @@ def apply_tiled(function: ImageFunction, image: np.ndarray, *, scale: int, tile:
     """Apply ``function`` tile by tile and join the centers of the results.
 
     Tiles are cut at the image border instead of being padded, so the border is treated as in a run on the
-    whole image. If ``margin`` is at least the reach of ``function``, the result is the same as that run.
+    whole image. If ``margin`` is at least the reach of ``function``, the result is the same as that run, up
+    to the rounding of ``function`` on images of another size.
 
     Parameters
     ----------
@@ -45,7 +47,8 @@ def apply_tiled(function: ImageFunction, image: np.ndarray, *, scale: int, tile:
     margin : int
         Input pixels around the kept center of every tile. Rounded up to a multiple of ``align``.
     align : int, optional
-        Tiles start at multiples of this many input pixels, so that the rounding errors agree too.
+        Tiles start at multiples of this many input pixels, so that the rounding errors agree where they
+        depend only on the position.
 
     Returns
     -------

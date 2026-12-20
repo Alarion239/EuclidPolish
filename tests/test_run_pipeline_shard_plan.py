@@ -229,7 +229,7 @@ def test_shard_is_identical_on_fresh_and_reused_workers(atlas_paths, tmp_path):
 class _InlinePool:
     """Runs each submitted shard immediately, in this process."""
 
-    def __init__(self, max_workers, initializer=None, initargs=()):
+    def __init__(self, max_workers, initializer=None, initargs=(), mp_context=None):
         self.max_workers = max_workers
 
     def __enter__(self):
