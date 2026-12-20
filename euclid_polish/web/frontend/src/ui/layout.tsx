@@ -1,10 +1,8 @@
-/* Layout primitives: Card (+CardHead/CardBody), Section, and the compat
-   Page/PageHead used by the pre-rework pages (workspace tabs use the shell's
-   header instead; WP-F3).
+/* Layout primitives: Page, Card (+CardHead/CardBody), Section.
 
    Headings: the page's one h1 is the workspace's visually hidden heading
-   (<Workspace>, "Records, Synthetic"); a CardHead title is an h2, a Section title
-   an h3, a PageHead title an h2 — each keeps its own look. */
+   (<Workspace>, "Records, Synthetic"); a CardHead title is an h2, a Section
+   title an h3. Each keeps its own look. */
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "./icons";
 import { cx } from "./slot";
@@ -74,26 +72,7 @@ export function Section(
   );
 }
 
-/* ─── compat page scaffold ────────────────────────────────────────────────── */
-
+/** The box of a tab. */
 export function Page({ children, className, style }: Box) {
   return <div className={cx("page", className)} style={style}>{children}</div>;
-}
-
-/** A page's visible title row. The title is an h2 (the page's h1 is the
- *  workspace's hidden heading). `eyebrow` is accepted for old callers and
- *  not drawn: the breadcrumbs and the active tab already say where you are. */
-export function PageHead(
-  { title, sub, right }:
-  { /** @deprecated ignored (not drawn). */ eyebrow?: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode },
-) {
-  return (
-    <header className="page__head">
-      <div>
-        <h2 className="page__title">{title}</h2>
-        {sub && <div className="page__sub">{sub}</div>}
-      </div>
-      {right && <><div className="page__spacer" />{right}</>}
-    </header>
-  );
 }

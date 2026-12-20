@@ -61,7 +61,6 @@
 /* ── running now ───────────────────────────────────────────────────────── */
 .home__running { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-base); color: var(--text-dim); }
 .home__running-lead { font-weight: var(--fw-semibold); color: var(--text); }
-.home__timeout { color: var(--text); }
 
 /* ── the latest cached thumbnails ──────────────────────────────────────── */
 .home-thumbs { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }

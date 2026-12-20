@@ -8,10 +8,6 @@ import { useMemo } from "react";
 import { apiGet } from "../../api/client";
 import { queryClient, resourceKey, useResource } from "../../api/query";
 
-/** The `?mode=` of every ensemble read and job. The models are starfull only
- *  (the training still injects stars into starless scenes); the endpoints
- *  default to it, but the URLs name it so they equal Home's and share its cache. */
-export const REGIME = "starfull";
 export const BANDS = ["VIS", "Y_E", "J_E", "H_E"] as const;
 export type Band = (typeof BANDS)[number];
 export const BAND_SHORT: Record<string, string> = { VIS: "VIS", Y_E: "Y", J_E: "J", H_E: "H" };
@@ -170,13 +166,13 @@ export type ExperimentDetail = { id: string; label?: string; created?: string; f
 
 /* ── URLs ──────────────────────────────────────────────────────────────── */
 export const url = {
-  members: () => `/ensemble/members.json?mode=${REGIME}`,
+  members: () => "/ensemble/members.json",
   member: (name: string) => `/ensemble/member/${encodeURIComponent(name)}.json`,
   /** POST `model` = universal:member_NNN (instant, no job). */
   production: () => "/ensemble/production",
   trainingJobs: () => "/ensemble/training-jobs.json",
   trainRecipes: () => "/ensemble/train/recipes.json",
-  universal: () => `/ensemble/universal.json?mode=${REGIME}`,
+  universal: () => "/ensemble/universal.json",
   universalScore: () => "/ensemble/universal/score",
   universalPull: () => "/ensemble/universal/pull",
   experiments: () => "/api/experiments",
@@ -189,8 +185,6 @@ const MIN = 60_000;
 export const useMembers = () => useResource<MembersPayload>(url.members(), [], { ttl: 30_000 });
 export const useTrainingJobs = () => useResource<{ jobs: TrainingJob[] }>(url.trainingJobs(), [], { ttl: MIN });
 export const useExperiments = () => useResource<{ experiments: ExperimentSummary[] }>(url.experiments(), [], { ttl: MIN });
-export const useExperiment = (id: string | null | undefined) =>
-  useResource<ExperimentDetail>(id ? url.experiment(id) : null, [id], { ttl: 5 * MIN });
 export const useModelCatalog = () => useResource<ModelCatalog>(url.models(), [], { ttl: MIN });
 export const useUniversal = () => useResource<UniversalPayload>(url.universal(), [], { ttl: 30_000 });
 
@@ -201,8 +195,7 @@ const combineDetails = (results: UseQueryResult<ExperimentDetail>[]): DetailSlim
   results.map((r) => ({ data: r.data, at: r.dataUpdatedAt, failed: r.isError && !r.data }));
 
 /** Several Sky › Compare run records at once (the Universal tab checks each
- *  model's newest run against the catalogue), keyed by id; the shared GET
- *  cache of `useExperiment`. `details`: the records in; `failed`: the ids that
+ *  model's newest run against the catalogue), keyed by id. `details`: the records in; `failed`: the ids that
  *  could not be read (the rest are still loading). */
 export function useExperimentDetails(ids: readonly string[]): { details: Map<string, ExperimentDetail>; failed: Set<string> } {
   const key = ids.join(",");

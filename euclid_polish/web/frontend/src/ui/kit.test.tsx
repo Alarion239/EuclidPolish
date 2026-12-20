@@ -4,7 +4,7 @@ import { MemoryRouter, Link, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { queryClient } from "../api/query";
 import {
-  Badge, Button, Callout, Card, CardHead, Checkbox, CopyButton, Dialog, FactsList, PageHead, Toolbar, ToolbarGroup,
+  Badge, Button, Callout, Card, CardHead, Checkbox, CopyButton, Dialog, FactsList, Toolbar, ToolbarGroup,
   ToolbarSeparator, ToolbarSpacer, ToolbarText, Field, IconButton, Input, JobProgress, JsonTree, Kbd, LogView, Menu,
   MultiSelect, NumberField, Popover, Section, Segmented, Select, Slider, Switch, Tabs, Toaster, UiProvider, comboKeys, findMatches,
   jsonPath, toast,
@@ -472,20 +472,17 @@ describe("toast / UiProvider", () => {
 });
 
 describe("Headings and label casing", () => {
-  it("renders a CardHead title as an h2, a Section title as an h3 (collapsible too), a PageHead title as an h2 without its eyebrow", () => {
+  it("renders a CardHead title as an h2, a Section title as an h3 (collapsible too)", () => {
     render(<>
       <Card><CardHead eyebrow="Models" title="Universal" sub="26 active" /></Card>
       <Section title="Calibration">body</Section>
       <Section title="Advanced" collapsible defaultOpen={false}>hidden</Section>
-      <PageHead eyebrow="ops · jobs" title="Local jobs" />
     </>);
     expect(screen.getByRole("heading", { level: 2, name: "Universal" })).toBeTruthy();
     expect(screen.getByText("Models").className).toBe("eyebrow");           // a CardHead eyebrow stays
     expect(screen.getByRole("heading", { level: 3, name: "Calibration" })).toBeTruthy();
     const adv = screen.getByRole("heading", { level: 3, name: "Advanced" });
     expect(within(adv).getByRole("button", { name: "Advanced" }).getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByRole("heading", { level: 2, name: "Local jobs" })).toBeTruthy();
-    expect(screen.queryByText("ops · jobs")).toBeNull();                       // PageHead draws no eyebrow
     expect(screen.queryAllByRole("heading", { level: 1 })).toHaveLength(0);    // the page's h1 is the workspace's
   });
 

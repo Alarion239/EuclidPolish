@@ -411,10 +411,6 @@ export function specsCoveringAll(tiles: readonly NexusTile[], specs: readonly st
   return specs.filter((s) => tiles.length > 0 && tiles.every((t) => !!t.models?.[s]));
 }
 
-export function tileNumberLabel(r: { index: number }): string {
-  return String(r.index).padStart(3, "0");
-}
-
 /** Human title of one render of a run. */
 export function renderTitle(r: PlateRender): string {
   const band = r.band === "temp" ? "temperature" : r.band;

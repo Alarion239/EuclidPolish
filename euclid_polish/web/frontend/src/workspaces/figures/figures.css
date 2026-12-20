@@ -13,11 +13,9 @@
   min-width: 0;
 }
 .fig-bar__spacer { flex: 1 1 0; min-width: 0; }
-.fig-bar__note { font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; }
 .fig-bar__field { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; }
 .fig-bar__field .ui-select { max-width: 240px; }
 .fig-bar__label { font-size: var(--fs-xs); color: var(--text-dim); }
-.fig-bar__find { flex: 0 1 220px; min-width: 120px; }
 .fig-badge-wrap { display: inline-flex; border-radius: var(--r-sm); }
 .fig-badge-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -26,7 +24,6 @@
 .fig-ellipsis { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fig-cell-stack { display: flex; flex-direction: column; min-width: 0; line-height: var(--lh-snug); }
 .fig-cell-stack > .muted { font-size: var(--fs-xs); }
-.fig-chips { display: inline-flex; flex-wrap: nowrap; gap: 2px; overflow: hidden; }
 
 /* thumbnails: crops are small, so never smooth them when scaled up */
 .fig-thumb {

@@ -99,7 +99,7 @@ beforeEach(() => {
       models: [{ spec: "production", kind: "production", available: true, reason: null, fingerprint: "u257",
         label: "Production · Universal 257", details: { universal: true, model_spec: "universal:member_257", member: "member_257" } }],
     } }),
-    "GET /ensemble/universal.json?mode=starfull": () => ({ body: UNIVERSAL }),
+    "GET /ensemble/universal.json": () => ({ body: UNIVERSAL }),
     "GET /api/system/alerts": () => ({ body: alertsOf(CHECKS) }),
     "GET /api/experiments": () => ({ body: EXPERIMENTS }),
     "GET /api/experiments/e-new": () => ({ body: { id: "e-new", fingerprints: { production: "u257" } } }),
@@ -179,7 +179,7 @@ describe("Home · the production verdict", () => {
       /^Production is Universal 257: 62\.82\u00a0dB integrated PSNR; no real benchmark for Universal 257 \(the last run, .+, scored an earlier one\)\.$/);
     view.unmount();
     queryClient.clear();
-    routes["GET /ensemble/universal.json?mode=starfull"] = () => ({ body: { ...UNIVERSAL, production: null } });
+    routes["GET /ensemble/universal.json"] = () => ({ body: { ...UNIVERSAL, production: null } });
     show(<Dashboard />);
     expect(await summaryText(/not scored.*benchmark/)).toMatch(/^Production is Universal 257, not scored on the test fields yet; no real benchmark for Universal 257/);
   });

@@ -78,11 +78,6 @@ function useCompactLevel(ref: RefObject<HTMLElement>, levels: number): number {
 
 export const Spacer = () => <span className="dt-bar__spacer" />;
 
-/** A labelled cluster inside the toolbar. */
-export function BarGroup({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="dt-bar__group" role="group" aria-label={label}>{children}</div>;
-}
-
 /** "synced 3 h ago" with the absolute time in a tooltip. */
 export function Freshness({ at, label = "synced", tone, stale = 7 * 24 * 3600 }: {
   at: number | null | undefined; label?: string; tone?: Tone; stale?: number;

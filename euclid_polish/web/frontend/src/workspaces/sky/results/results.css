@@ -77,7 +77,6 @@
   padding: 0; margin-bottom: var(--s1); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-dim);
 }
 .res-models__list { display: flex; flex-direction: column; gap: 2px; }
-.res-models__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 2px var(--s2); }
 .res-models__item { display: block; min-width: 0; border-radius: var(--r-sm); }
 .res-models__item:hover { background: var(--surface-2); }
 .res-models__item .ui-check { width: 100%; min-width: 0; }

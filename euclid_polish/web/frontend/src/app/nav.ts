@@ -119,12 +119,6 @@ export const WORKSPACE_META: Record<string, WorkspaceMeta> = {
 
 export const APP_NAME = "EuclidPolish";
 
-export function workspaceMeta(id: string): WorkspaceMeta {
-  const meta = WORKSPACE_META[id];
-  if (!meta) throw new Error(`no navigation metadata for workspace "${id}" (app/nav.ts)`);
-  return meta;
-}
-
 /** "catalog-eval" → "Catalog eval" (fallback for a tab without a label). */
 export function humanize(slug: string): string {
   const s = slug.replace(/[-_]+/g, " ").trim();

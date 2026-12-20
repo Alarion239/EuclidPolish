@@ -40,7 +40,6 @@ export const RESULT_MAX_TIERS = 4;
 export const RESULT_SAVEABLE_TIERS = new Set(["dirty", "lr", "real", "original", "original_stack", "sr", "hr", "jwst"]);
 export const NATIVE_F200W_SAVE_REASON = "Choose native F200W first.";
 export { COLOR_KEYS, COLOR_MODES_EXTRA };
-export const VIEW_LAYOUT_STORAGE_KEY = LAYOUT_STORAGE_KEY;
 /** Maximum view zoom (relative to the full frame). */
 export const VIEW_MAX_ZOOM = 64;
 /** A viewer narrower than this (css px: the inspector panel, the bottom

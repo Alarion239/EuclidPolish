@@ -22,7 +22,6 @@
   .runs-split:has(> .runs-split__side) { grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr); }
   .runs-split__side { position: sticky; top: var(--s2); max-height: calc(100vh - var(--topbar-h, 48px) - var(--s4)); overflow: auto; }
 }
-.runs-side__head { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .runs-side__title { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* the FASRC connection chip */
@@ -72,10 +71,8 @@
 
 /* small text helpers of the Runs pages */
 .runs-dim { color: var(--text-dim); }
-.runs-bad { color: var(--bad); }
 .runs-small { font-size: var(--fs-xs); }
 .runs-spacer { flex: 1 1 auto; }
-.runs-pre { white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: var(--fs-xs); }
 .runs-row-actions { display: inline-flex; align-items: center; gap: 2px; }
 
 /* Resources: the picked step's head, the facts side by side, the two per-run

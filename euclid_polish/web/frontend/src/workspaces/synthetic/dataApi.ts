@@ -6,7 +6,6 @@ import { useResource } from "../../api/query";
 
 export const SPLITS = ["test", "validate", "train"] as const;
 export type Split = (typeof SPLITS)[number];
-export const RECORD_KINDS = ["dirty", "hr", "clean"] as const;
 export const SYNC_KINDS = ["dirty", "hr", "clean", "sources"] as const;
 
 export type RecordFile = { name: string; size_bytes: number; mtime: number; count?: number | null };

@@ -212,19 +212,3 @@ export async function cacheTile(ra: number, dec: number, opts: { run?: boolean }
   announce(r, "Tile cache");
   return r;
 }
-
-/* ── NEXUS field inference (the legacy per-tile SR the NEXUS viewer shows) ─ */
-
-export async function runNexusField(fieldId: string, tiles: readonly string[], spec = "production"): Promise<Started | null> {
-  const ok = await confirm({
-    title: `Run ${specShort(spec)} on ${tiles.length ? plural(tiles.length, "NEXUS tile") : "every stale NEXUS tile"}?`,
-    message: `NEXUS field inference (TensorFlow, local job): ${spec === "production" ? "replaces the stale per-tile SRs the NEXUS viewer and plates use" : "writes the model output store"}.`,
-    confirmLabel: "Run",
-  });
-  if (!ok) return null;
-  const r = await startJob("/api/jwst-euclid/nexus/infer", {
-    field_id: fieldId, tiles: tiles.length ? tiles.join(",") : undefined, spec,
-  }, { key: "sky:nexus-inference", onDone: refreshResults });
-  announce(r, "NEXUS inference");
-  return r;
-}

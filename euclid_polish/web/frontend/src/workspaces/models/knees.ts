@@ -538,7 +538,6 @@ export type RunForm = {
   /** Absent: per class (the default), with the ablation check. */
   sampling?: KneeSampling; perBand?: string; ablation?: boolean;
 };
-export const DEFAULT_FORM: Omit<RunForm, "models" | "tiles"> = { synthetic: "20", perClass: String(DEFAULT_PER_CLASS), seed: "0" };
 
 const wholeIn = (raw: string, lo: number, hi: number): number | null => {
   const t = raw.trim();
@@ -651,4 +650,3 @@ export const parseSet = (v: string): FieldSet => (v === "real" ? "real" : "synth
 export const parseShare = (v: string): ShareKind => (SHARE_KINDS.includes(v as ShareKind) ? (v as ShareKind) : "gradient");
 export const parseLayer = (v: string): ImageLayer => (v === "lr" ? "lr" : "sr");
 export const parseInput = (v: string): KneeInput => ((KNEE_INPUTS as readonly string[]).includes(v) ? (v as KneeInput) : "all");
-export const parseSampling = (v: string): KneeSampling => ((SAMPLINGS as readonly string[]).includes(v) ? (v as KneeSampling) : "class");

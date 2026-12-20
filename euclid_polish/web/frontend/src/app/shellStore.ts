@@ -28,4 +28,3 @@ export const useShellUi = create<ShellUi>()((set, get) => ({
 export const openPalette = () => useShellUi.getState().openOnly("palette");
 export const openDisplayPanel = () => useShellUi.getState().openOnly("display");
 export const openShortcutSheet = () => useShellUi.getState().openOnly("shortcuts");
-export const openJobTray = () => useShellUi.getState().openOnly("tray");

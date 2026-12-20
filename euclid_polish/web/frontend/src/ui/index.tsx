@@ -9,12 +9,10 @@
    JsonTree, CopyButton, Kbd, DataTable, toast; plus Toolbar
    (+ ToolbarGroup / ToolbarText / ToolbarSpacer / ToolbarSeparator).
    Statistics: SummaryLine (+ Num), FactsList, Caption, Details (ui/facts);
-   the Stat / Kpi tiles are gone (spec 2026-09-27).
-   Compat names kept for the pre-rework pages: Page, PageHead, Empty, Spinner,
-   Table/Column, LogTail, Gallery, PngFigure, ConnBadge, Textarea,
-   JobProgressView. */
+   there are no statistics tiles.
+   Small parts: Page, Empty, Spinner, Table/Column, LogTail, Gallery,
+   PngFigure, Textarea. */
 import "./ui.css";
-import "./pages-compat.css";
 
 export { Button, IconButton, buttonClass } from "./Button";
 export type { ButtonProps, ButtonSize, ButtonVariant, IconButtonProps } from "./Button";
@@ -37,11 +35,11 @@ export {
 export type { InputProps, SegmentedOption, SelectOption, TabItem } from "./controls";
 export { useFieldAria } from "./fieldContext";
 
-export { Card, CardBody, CardHead, Page, PageHead, Section } from "./layout";
+export { Card, CardBody, CardHead, Page, Section } from "./layout";
 export { Toolbar, ToolbarGroup, ToolbarSeparator, ToolbarSpacer, ToolbarText } from "./toolbar";
 
 export {
-  Badge, Callout, Chip, ConnBadge, CopyButton, DefList, Empty, EmptyState, Kbd, ProgressBar,
+  Badge, Callout, Chip, CopyButton, DefList, Empty, EmptyState, Kbd, ProgressBar,
   Skeleton, Spinner, comboKeys,
 } from "./display";
 export type { Tone } from "./display";
@@ -60,7 +58,7 @@ export type { Column } from "./Table";
 export { Gallery, PngFigure } from "./figures";
 export type { GalleryItem } from "./figures";
 
-export { JobProgress, JobProgressView } from "./JobProgress";
+export { JobProgress } from "./JobProgress";
 
 export { Icon, ICON_NAMES } from "./icons";
 export type { IconName } from "./icons";

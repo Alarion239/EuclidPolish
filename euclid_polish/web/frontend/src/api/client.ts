@@ -104,8 +104,8 @@ export function toFormData(data: FormRecord | FormData): FormData {
 /**
  * POST form-encoded (default) or JSON (`{json: true}`) and return the parsed
  * body (`{}` when empty). Throws `ApiError` on HTTP/network errors. A 200
- * response carrying `{error}` is returned as-is (not thrown), like the old
- * `postForm` — callers such as `useJob` inspect it.
+ * response carrying `{error}` is returned as-is (not thrown): callers such as
+ * `useJob` inspect it.
  */
 export async function apiPost<T = unknown>(
   url: string,

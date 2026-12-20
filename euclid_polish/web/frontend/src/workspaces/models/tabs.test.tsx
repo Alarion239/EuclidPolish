@@ -72,12 +72,12 @@ const TRAIN_JOB = {
 beforeEach(() => {
   calls = [];
   routes = {
-    "GET /ensemble/members.json?mode=starfull": () => ({ body: MEMBERS }),
+    "GET /ensemble/members.json": () => ({ body: MEMBERS }),
     "GET /api/experiments": () => ({ body: { experiments: [] } }),
     "GET /api/models": () => ({ body: { models: [] } }),
     "GET /ensemble/training-jobs.json": () => ({ body: { jobs: [TRAIN_JOB] } }),
     "GET /ensemble/train/recipes.json": () => ({ body: { recipes: TRAIN_RECIPES } }),
-    "GET /ensemble/universal.json?mode=starfull": () => ({ body: universalPayload({ models: [] }) }),
+    "GET /ensemble/universal.json": () => ({ body: universalPayload({ models: [] }) }),
     "GET /api/fasrc/steps/status": () => ({ body: { ssh_connected: false, steps: [{ step_id: "ensemble_train",
       defaults: { partition: "gpu", n_cpus: 4, n_gpus: 1, memory: "32G", time_limit: "48:00:00" }, fixed_gpus: 1, task_params: TRAIN_FIELDS }] } }),
     "GET /api/fasrc/status": () => ({ body: { ssh_connected: false, last_error: "timed out" } }),
@@ -125,7 +125,7 @@ async function answer(title: RegExp | string, button: string) {
 
 /* ── Universal ─────────────────────────────────────────────────────────── */
 describe("universal", () => {
-  const URL_ = "GET /ensemble/universal.json?mode=starfull";
+  const URL_ = "GET /ensemble/universal.json";
   const grid = (name: string) => screen.findByRole("grid", { name });
   beforeEach(() => {
     routes[URL_] = () => ({ body: universalPayload() });
@@ -156,7 +156,7 @@ describe("universal", () => {
     expect(posts("/ensemble/universal/score")).toHaveLength(0);
     fireEvent.click(btn);
     await answer("Score 1 universal model on the 100 test fields?", "Score");
-    await waitFor(() => expect(posts("/ensemble/universal/score")[0]?.form).toEqual({ mode: "starfull", members: "member_215", force: "0" }));
+    await waitFor(() => expect(posts("/ensemble/universal/score")[0]?.form).toEqual({ members: "member_215", force: "0" }));
   });
 
   it("pulls what finished on FASRC only when connected, and only after the confirm", async () => {
@@ -286,12 +286,12 @@ describe("universal", () => {
     fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(posts("/ensemble/production")).toHaveLength(0);
-    const before = { universal: gets("/ensemble/universal.json?mode=starfull").length, models: gets("/api/models").length };
+    const before = { universal: gets("/ensemble/universal.json").length, models: gets("/api/models").length };
     await menuOf("211");
     fireEvent.click(screen.getByRole("menuitem", { name: "Make production…" }));
     await answer("Make Universal 211 production?", "Make production");
     await waitFor(() => expect(posts("/ensemble/production")[0]?.form).toEqual({ model: "universal:member_211" }));
-    await waitFor(() => expect(gets("/ensemble/universal.json?mode=starfull").length).toBeGreaterThan(before.universal));
+    await waitFor(() => expect(gets("/ensemble/universal.json").length).toBeGreaterThan(before.universal));
     await waitFor(() => expect(gets("/api/models").length).toBeGreaterThan(before.models));
     // production itself offers no switch; a model with no checkpoint cannot be production
     await menuOf("210");
@@ -392,8 +392,8 @@ describe("train", () => {
   });
 
   it("offers the universal models to continue and to fork, and continues one up to its own target", async () => {
-    routes["GET /ensemble/members.json?mode=starfull"] = () => ({ body: { members: [], archived: [], universal: ["member_211", "member_258"] } });
-    routes["GET /ensemble/universal.json?mode=starfull"] = () => ({ body: universalPayload({ models: [
+    routes["GET /ensemble/members.json"] = () => ({ body: { members: [], archived: [], universal: ["member_211", "member_258"] } });
+    routes["GET /ensemble/universal.json"] = () => ({ body: universalPayload({ models: [
       urow(211, { steps: 1_000_000, target_steps: 1_000_000 }), urow(258, { steps: 620_000, target_steps: 1_000_000 }),
     ] }) });
     show(<Train />, "/models/train?mode=continue&members=member_258");

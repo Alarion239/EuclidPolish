@@ -62,10 +62,6 @@ export const COLORMAPS: readonly Colormap[] = ["gray", "viridis", "magma", "infe
 export const WHEEL_MODES: readonly WheelMode[] = ["zoom-when-focused", "always-zoom", "scroll"];
 export const TRANSFER_GROUPS = ["default", "euclid", "jwst"] as const;
 
-/** Slider ranges of the old viewer (log sliders). */
-export const KNEE_RANGE: [number, number] = [5, 5000];
-export const GAIN_RANGE: [number, number] = [0.1, 10];
-
 export const DEFAULT_TRANSFER: Readonly<TransferGroup> = Object.freeze({ knee: 100, gain: 1, black: 0 });
 
 const DEFAULTS: DisplaySettings = {

@@ -186,22 +186,6 @@ export function invalidate(prefix = ""): Promise<void> {
   });
 }
 
-/** Like `invalidate` but matches a URL substring (the old hooks.ts API). */
-export function invalidateMatching(substr = ""): Promise<void> {
-  return queryClient.invalidateQueries({
-    predicate: (query) => isGet(query.queryKey) && (query.queryKey[1] as string).includes(substr),
-  });
-}
-
-/** Warm the cache for a URL (e.g. on hover) without subscribing. */
-export function prefetchResource(url: string, ttl = DEFAULT_TTL_MS): Promise<void> {
-  return queryClient.prefetchQuery({
-    queryKey: resourceKey(url),
-    queryFn: ({ signal }) => apiGet(url, { signal }),
-    staleTime: ttl,
-  });
-}
-
 /** Read / replace the cached body of a URL (optimistic updates). */
 export function getResourceData<T>(url: string): T | undefined {
   return queryClient.getQueryData<T>(resourceKey(url));

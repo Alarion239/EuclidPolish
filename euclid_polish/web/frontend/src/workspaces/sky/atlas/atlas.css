@@ -67,7 +67,7 @@
 .sky-row[data-on="true"] { background: var(--surface-2); }
 .sky-row__main { display: flex; align-items: center; gap: var(--s1); min-width: 0; }
 .sky-row__main > :first-child { flex: 1; min-width: 0; }
-.sky-row__main .ui-check__label, .sky-row__main label { min-width: 0; }
+.sky-row__main label { min-width: 0; }
 /* a long layer name ellipsizes before the count and the row's buttons */
 .sky-row__main .ui-check > span { display: flex; min-width: 0; overflow: hidden; }
 .sky-layer__label { max-width: 100%; }
@@ -161,15 +161,9 @@
 .sky-card__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .sky-card__viewer { min-width: 0; }
 .sky-card__note { margin: 0; font-size: var(--fs-sm); }
-.sky-card__overlay { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2); }
-.sky-card__overlay .ui-field { flex: 1 1 110px; min-width: 0; }
 .sky-card__pos { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .sky-card__models, .sky-card__hits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
 .sky-card__models li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-.sky-card__metric { font-size: var(--fs-xs); color: var(--text-dim); background: var(--surface-2); border-radius: var(--r-sm); padding: 0 5px; }
-.sky-card__link { border: 0; background: none; padding: 0; font-size: var(--fs-xs); color: var(--accent); cursor: pointer; }
-.sky-card__link:hover { text-decoration: underline; }
-.sky-card__link:focus-visible { box-shadow: var(--ring); outline: none; border-radius: var(--r-sm); }
 .sky-card__models .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .sky-card__hit {
   width: 100%; display: flex; align-items: center; gap: 6px; padding: 4px 6px; text-align: left;

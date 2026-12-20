@@ -1,6 +1,6 @@
 /* JobProgress: the live panel for one local job (status badge, stage,
    progress bar, telemetry, error, log). Running cancellable jobs get a Cancel
-   button (C2 cooperative cancel). `JobProgressView` is the compat name. */
+   button (C2 cooperative cancel). */
 import { useState } from "react";
 import { cancelJob, type Job } from "../api/jobs";
 import { formatCount, formatDuration } from "../format";
@@ -91,6 +91,3 @@ export function JobProgress(
     </div>
   );
 }
-
-/** Compat name used by the pre-rework pages. */
-export const JobProgressView = JobProgress;

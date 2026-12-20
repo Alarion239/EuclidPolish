@@ -43,7 +43,7 @@ const TTL = { ttl: 60_000 };
 /** The backend staleness service (helpers/system_alerts.py). */
 const LOOP_URL = "/api/system/loop";
 /** The production model's score (Models › Universal's URL, so they share its cache). */
-const UNIVERSAL_URL = "/ensemble/universal.json?mode=starfull";
+const UNIVERSAL_URL = "/ensemble/universal.json";
 const db = (v: number | null | undefined) => formatNumber(v, { digits: 2 });
 
 const UNIVERSAL_HINT = "Mean over VIS, Y, J, H of the model's PSNR integrated over log asinh knee 0.1–10⁴ e⁻ "

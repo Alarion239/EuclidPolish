@@ -11,8 +11,6 @@ const ProvInspector = lazy(() => load().then((m) => ({ default: m.ProvInspector 
 const CommitInspector = lazy(() => load().then((m) => ({ default: m.CommitInspector })));
 const RootInspector = lazy(() => load().then((m) => ({ default: m.RootInspector })));
 
-export const unregisterSystemInspectors = [
-  registerInspector("prov", ProvInspector, { title: (id) => `Provenance ${id}` }),
-  registerInspector("commit", CommitInspector, { title: (id) => `Commit ${id.slice(0, 10)}` }),
-  registerInspector("root", RootInspector, { title: (id) => `Data root · ${id}` }),
-];
+registerInspector("prov", ProvInspector, { title: (id) => `Provenance ${id}` });
+registerInspector("commit", CommitInspector, { title: (id) => `Commit ${id.slice(0, 10)}` });
+registerInspector("root", RootInspector, { title: (id) => `Data root · ${id}` });

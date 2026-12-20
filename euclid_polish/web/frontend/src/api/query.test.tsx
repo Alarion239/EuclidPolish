@@ -3,7 +3,6 @@ import { focusManager, onlineManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./client";
 import { invalidate, queryClient, useResource } from "./query";
-import { invalidateCache, useResource as compatUseResource } from "../hooks";
 
 type Reply = { status?: number; body: unknown; delay?: number };
 
@@ -44,7 +43,7 @@ describe("useResource", () => {
     expect(srv.calls).toEqual([]);
   });
 
-  it("treats an empty-string URL as idle, like null (compat with the old hook)", async () => {
+  it("treats an empty-string URL as idle, like null", async () => {
     const srv = mockServer({});
     const { result } = renderHook(() => useResource(""));
     expect(result.current).toMatchObject({ data: null, loading: false, fetching: false, error: null });
@@ -296,14 +295,5 @@ describe("invalidation", () => {
     await act(() => invalidate("/ensemble/"));
     await waitFor(() => expect(ens.result.current.data).toBe(2));
     expect(srv.count("/api/other")).toBe(1);
-  });
-
-  it("the hooks.ts compat exports keep working", async () => {
-    const srv = mockServer({ "/api/c?x=1": [{ body: 1 }, { body: 2 }] });
-    const { result } = renderHook(() => compatUseResource<number>("/api/c?x=1"));
-    await waitFor(() => expect(result.current.data).toBe(1));
-    await act(() => invalidateCache("c?x"));
-    await waitFor(() => expect(result.current.data).toBe(2));
-    expect(srv.count("/api/c?x=1")).toBe(2);
   });
 });

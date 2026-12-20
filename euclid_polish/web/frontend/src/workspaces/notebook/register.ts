@@ -8,6 +8,4 @@ import { registerInspector } from "../../app/inspector";
 
 const CampaignInspector = lazy(() => import("./inspectors"));
 
-export const unregisterNotebookInspectors = [
-  registerInspector("campaign", CampaignInspector, { title: (id) => `Campaign ${id}` }),
-];
+registerInspector("campaign", CampaignInspector, { title: (id) => `Campaign ${id}` });

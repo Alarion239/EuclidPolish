@@ -1,5 +1,5 @@
 /* Display primitives: Badge, Chip, DefList, Callout, EmptyState (+ compat
-   Empty), Skeleton, Spinner, ProgressBar, Kbd, ConnBadge, CopyButton.
+   Empty), Skeleton, Spinner, ProgressBar, Kbd, CopyButton.
    Statistics are stated with ui/facts.tsx (SummaryLine, FactsList, Caption,
    Details), never as tiles. */
 import {
@@ -179,7 +179,7 @@ export function ProgressBar(
   );
 }
 
-/* ─── Kbd / ConnBadge / CopyButton ────────────────────────────────────────── */
+/* ─── Kbd / CopyButton ────────────────────────────────────────────────────── */
 
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
 
@@ -211,11 +211,6 @@ export function Kbd({ children, keys }: { children?: ReactNode; keys?: string })
     );
   }
   return <kbd className="ui-kbd">{children}</kbd>;
-}
-
-export function ConnBadge({ ok, labels }: { ok: boolean; labels?: [string, string] }) {
-  const [on, off] = labels ?? ["Connected", "Offline"];
-  return <Badge tone={ok ? "good" : "bad"} dot>{ok ? on : off}</Badge>;
 }
 
 /** Copies `value` (or its thunk's result); flips to a check for 1.5 s. */

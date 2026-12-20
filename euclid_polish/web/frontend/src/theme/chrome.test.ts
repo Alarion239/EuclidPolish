@@ -28,7 +28,7 @@ function rule(css: string, selector: string): string {
 describe("kit chrome stylesheets", () => {
   it("are all found", () => {
     const names = Object.keys(sheets);
-    for (const f of ["../ui/ui.css", "../ui/pages-compat.css", "../charts/plot.css", "../app/shell.css", "./base.css"]) {
+    for (const f of ["../ui/ui.css", "../charts/plot.css", "../app/shell.css", "./base.css"]) {
       expect(names).toContain(f);
     }
   });

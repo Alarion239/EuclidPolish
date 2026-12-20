@@ -12,7 +12,7 @@ import { isTerminal, type Job } from "../../api/jobs";
 import { invalidate } from "../../api/query";
 import { startJob } from "../../app/RunActions";
 import { confirm, toast } from "../../ui";
-import { REGIME, url } from "./api";
+import { url } from "./api";
 import { kneeUrl } from "./kneesApi";
 import { numbersText } from "./universal";
 
@@ -43,7 +43,7 @@ export function scoreUniversal(names: readonly string[], nFields: number, force 
   return startJob({
     key: JOB.universalScore, url: url.universalScore(),
     label: `${verb} ${what}`,
-    data: { mode: REGIME, ...(names.length ? { members: names.join(",") } : {}), force: force ? "1" : "0" },
+    data: { ...(names.length ? { members: names.join(",") } : {}), force: force ? "1" : "0" },
     question: {
       title: `${verb} ${what} on the ${nFields} test fields?`,
       message: `Loads ${names.length ? numbers(names) : "each model"} (TensorFlow) and scores its PSNR at every knee against the blurred HR truth: the Leaderboard's metric. It writes only the universal scores. Minutes per model.`,

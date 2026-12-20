@@ -125,7 +125,6 @@ export type KneeRunRecord = {
 };
 
 /** POST /api/knee-attribution's reply. */
-export type KneeRunStart = { ok: boolean; job_id?: string; run_id?: string; error?: string };
 
 /** One finished pixel-types analysis (GET /api/knee-attribution/pixel-types):
  *  one model of one run; `files` its figures (`knee_map_synthetic.png`,

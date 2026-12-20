@@ -371,11 +371,9 @@
 .cv-menu__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .cv-menu__title { margin: 0; font-weight: var(--fw-semibold); font-size: var(--fs-md); color: var(--text); }
 .cv-menu__title + .cv-menu__title { margin-top: 4px; }
-.cv-menu__sep { height: 1px; background: var(--border); }
 /* the "More display settings" popover: a narrow column of controls */
 .cv-more-pop .cv-menu { gap: 12px; font-size: var(--fs-sm); }
 .cv-more-pop .cv-menu__row { grid-template-columns: 116px minmax(0, 1fr); }
-.cv-more-pop .cv-menu__group { gap: 8px; }
 /* one column, or (the wide shape, when it hides less of the frames) two
    columns once the popover has the room; the histogram is its own page */
 .ui-popover.cv-more-pop--wide { container: cv-more / inline-size; max-width: min(600px, calc(100vw - 16px)); }
@@ -401,9 +399,6 @@
 .cv-menu__tier > .cv-menu__hint { padding-left: 26px; }
 .cv-menu__extras { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 4px 26px; }
 .cv-menu > .cv-menu__extras { padding-left: 0; }
-.cv-menu__group { margin: 0; padding: 8px 0 0; border: 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.cv-menu__legend { padding: 0; font-weight: var(--fw-semibold); font-size: var(--fs-sm); color: var(--text-dim); float: left; width: 100%; }
-.cv-menu__legend + * { clear: both; }
 .cv-menu__actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .cv-menu__unit { min-width: 3.2em; color: var(--text-faint); font-size: var(--fs-sm); white-space: nowrap; }
 .cv-menu__hist .cv-panel { padding: var(--s2); background: var(--surface-2); }

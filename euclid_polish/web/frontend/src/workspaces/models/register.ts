@@ -8,6 +8,6 @@ import { memberNumber } from "./model";
 
 const MemberInspector = lazy(() => import("./MemberInspector"));
 
-export const unregisterMemberInspector = registerInspector("member", MemberInspector, {
+registerInspector("member", MemberInspector, {
   title: (id) => `Model #${memberNumber(id) ?? id}`,
 });

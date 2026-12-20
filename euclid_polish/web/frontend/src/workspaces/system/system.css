@@ -2,7 +2,7 @@
    root). Scoped by the sys-, cfg-, conn- and appearance- prefixes. Tokens
    only; layouts collapse by the page's own width (container queries). Only
    side panels stick, beside their table; nothing sticks over an image. */
-.sys-page, .sys-config, .sys-connections { container-type: inline-size; container-name: sys; min-width: 0; }
+.sys-page { container-type: inline-size; container-name: sys; min-width: 0; }
 .sys-page { display: flex; flex-direction: column; gap: var(--s4); }
 .sys-page > .ui-toolbar, .sys-page > .sys-stack > .ui-toolbar { margin-bottom: 0; }
 

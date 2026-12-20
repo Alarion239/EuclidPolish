@@ -110,10 +110,6 @@ export type Selected = { key: string; hdu: HduSummary | null; group: BandGroup |
 
 export const isGroupKey = (key: string) => key.startsWith("b:");
 
-export function hduKeyOf(h: HduSummary | BandGroup): string {
-  return "hdus" in h ? h.id : String(h.index);
-}
-
 export function hduByKey(s: InspectResponse, key: string): Selected | null {
   if (isGroupKey(key)) {
     const group = s.band_groups.find((g) => g.id === key);

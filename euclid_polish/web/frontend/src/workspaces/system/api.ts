@@ -40,11 +40,6 @@ export type RemoteGit = {
 };
 export type GitPullResp = { ok: boolean; stdout?: string; changed_files?: string[]; env_update_needed?: boolean; error?: string };
 
-export type MirrorStatus = {
-  last_run_at: number | null; last_rc: number | null; last_error: string; last_stdout: string;
-  remote_dir: string; local_dir: string; job_id: string | null;
-};
-
 /* ── local git ────────────────────────────────────────────────────────────── */
 
 export type GitFile = {

@@ -35,11 +35,7 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2);
   min-height: var(--ctl-h); min-width: 0;
 }
-.dt-bar__group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); min-width: 0; }
 .dt-bar__spacer { flex: 1 1 0; min-width: 0; }
-.dt-bar__label { font-size: var(--fs-xs); color: var(--text-dim); white-space: nowrap; }
-.dt-bar__text { font-size: var(--fs-sm); color: var(--text-dim); white-space: nowrap; }
-.dt-bar__text b { color: var(--text); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
 .dt-bar .ui-field { min-width: 0; }
 .dt-bar .ui-slider-wrap { min-width: 140px; flex: 0 1 220px; }
 .dt-fresh { display: inline-flex; }
@@ -49,7 +45,6 @@
 
 /* server text (tips, errors) with its line breaks: prose, so the UI face */
 .dt-pre { white-space: pre-wrap; word-break: break-word; font-size: var(--fs-xs); }
-.dt-note { margin: 0; font-size: var(--fs-xs); color: var(--text-dim); }
 .dt-chips { display: flex; flex-wrap: wrap; gap: var(--s1); min-width: 0; }
 .dt-help {
   display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px;
@@ -65,32 +60,6 @@
 .dt-pop__set > legend {
   padding: 0; margin-bottom: var(--s1); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-dim);
 }
-
-/* a summary line of headline counts (Catalog): words, values in tabular figures */
-.dt-summary {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s4); margin: 0;
-  font-size: var(--fs-md); color: var(--text-dim);
-}
-.dt-summary__item { white-space: nowrap; border-radius: var(--r-sm); }
-.dt-summary__item--hint { text-decoration: underline dotted var(--border-strong); text-underline-offset: 3px; cursor: help; }
-.dt-summary__item:focus-visible { outline: none; box-shadow: var(--ring); }
-.dt-summary__v { color: var(--text); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
-.dt-summary__v[data-tone="good"] { color: var(--good); }
-.dt-summary__v[data-tone="warn"] { color: var(--warn); }
-.dt-summary__v[data-tone="bad"] { color: var(--bad); }
-.dt-summary__link { color: var(--text-dim); text-decoration: none; }
-.dt-summary__link:hover { color: var(--accent); }
-.dt-summary__link:hover .dt-summary__v { color: var(--accent); }
-
-/* two-column layouts that collapse in narrow panes */
-.dt-two {
-  display: grid; gap: var(--s3); align-items: start;
-  grid-template-columns: minmax(0, 1fr);
-}
-@container dt-page (min-width: 900px) {
-  .dt-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-}
-.dt-two > * { min-width: 0; }
 
 /* ── the viewer with a side panel (Cutouts' gallery; .dt-vsplit): the viewer
    first — it fits its own frames under its top (viewer/fit.ts) — and the
@@ -139,25 +108,11 @@
 .dt-gen .ops-step-inline, .dt-gen .fasrc-step-inline { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 
 /* ── catalog ───────────────────────────────────────────────────────────── */
-.dt-bands { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); }
-.dt-bands th, .dt-bands td { padding: 4px var(--s2); border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
-.dt-bands th:first-child, .dt-bands td:first-child { text-align: left; }
-.dt-bands thead th { color: var(--text-dim); font-weight: var(--fw-semibold); }
-.dt-bands-wrap { overflow-x: auto; }
-.dt-meter { display: inline-flex; align-items: center; gap: var(--s1); min-width: 90px; justify-content: flex-end; }
-.dt-meter__bar { width: 48px; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
-.dt-meter__fill { height: 100%; background: var(--accent); }
-.dt-meter__fill[data-tone="good"] { background: var(--good); }
-.dt-meter__fill[data-tone="warn"] { background: var(--warn); }
-.dt-meter__fill[data-tone="bad"] { background: var(--bad); }
-
 .dt-dots { display: inline-flex; gap: 3px; align-items: center; }
 .dt-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--surface-3); border: 1px solid var(--border); }
 .dt-dot[data-state="valid"] { background: var(--good); border-color: var(--good); }
 .dt-dot[data-state="corrupted"] { background: var(--warn); border-color: var(--warn); }
 .dt-dot[data-state="failed"] { background: var(--bad); border-color: var(--bad); }
-
-.dt-explain { display: flex; flex-direction: column; gap: var(--s1); font-size: var(--fs-xs); max-width: 320px; }
 
 /* ── cutouts ───────────────────────────────────────────────────────────── */
 .dt-star { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); min-width: 0; font-size: var(--fs-md); }
@@ -196,9 +151,6 @@
 .dt-pager__pos { font-size: var(--fs-sm); color: var(--text-dim); font-variant-numeric: tabular-nums; }
 
 /* ── PSFs ──────────────────────────────────────────────────────────────── */
-.dt-clusters { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
-[data-fill] > .dt-clusters > .ui-dt { flex: 1 1 auto; min-height: 0; }
-[data-fill] > .dt-clusters .ui-dt__scroll { flex: 1 1 auto; min-height: 0; }
 .dt-warp { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
 .dt-warp .ui-slider-wrap { min-width: 110px; flex: 0 1 160px; }
 .dt-warp__status { font-size: var(--fs-xs); color: var(--text-dim); font-variant-numeric: tabular-nums; }
@@ -209,8 +161,6 @@
 .dt-grid-link { display: inline-block; max-width: min(100%, 720px); border-radius: var(--r-md); }
 .dt-grid-link:focus-visible { outline: none; box-shadow: var(--ring); }
 .dt-grid-img { display: block; max-width: 100%; height: auto; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--surface-2); }
-.dt-steps { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
-.dt-steps > * { min-width: 0; }
 
 /* ── inspector cards ───────────────────────────────────────────────────── */
 .dt-insp { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
@@ -235,7 +185,6 @@
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 :is(.dt-bar[data-compact="2"], .dt-bar[data-compact="3"]) .dt-tipbadge:not(.dt-tipbadge--keep) .ui-badge { gap: 0; }
-.dt-tipbadge__head { display: block; margin-bottom: 2px; }
 /* compact level 3 (Records): the truth-source overlay is one menu button */
 .dt-ov--menu { display: none; }
 .dt-bar[data-compact="3"] .dt-ov--wide { display: none; }

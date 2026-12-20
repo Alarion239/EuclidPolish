@@ -15,7 +15,6 @@ import {
   type Job,
 } from "./jobs";
 import { queryClient } from "./query";
-import { useJob as compatUseJob, useTrackedJob as compatUseTrackedJob } from "../jobs";
 
 /* ── fake Flask: a tiny local job registry behind a mocked fetch ─────────── */
 
@@ -154,11 +153,6 @@ describe("useJob", () => {
     expect(again.result.current.busy).toBe(false);
     act(() => again.result.current.reset());
     expect(again.result.current.job).toBeNull();
-  });
-
-  it("is re-exported by the old jobs.tsx module", () => {
-    expect(compatUseJob).toBe(useJob);
-    expect(compatUseTrackedJob).toBe(useTrackedJob);
   });
 });
 

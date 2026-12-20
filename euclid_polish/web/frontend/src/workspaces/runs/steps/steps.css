@@ -64,12 +64,6 @@
 
 .ops-step__history .ui-section__body { padding-top: var(--s2); }
 .ops-row-actions { display: inline-flex; align-items: center; gap: 2px; }
-.ops-iconlink {
-  display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: var(--r-sm);
-  color: var(--text-dim); text-decoration: none; font-weight: var(--fw-semibold);
-}
-.ops-iconlink:hover { background: var(--surface-3); color: var(--text); }
-.ops-iconlink:focus-visible { outline: none; box-shadow: var(--ring); }
 
 /* ── SLURM monitor ─────────────────────────────────────────────────────── */
 .ops-mon {

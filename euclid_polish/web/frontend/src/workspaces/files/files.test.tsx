@@ -11,7 +11,6 @@ import { resetConfirm } from "../../ui";
 import type { BrowseResponse, InspectResponse, TablePage } from "./api";
 import FitsInspector from "./FitsInspector";
 import FilesPage from "./FilesPage";
-import { unregisterFitsInspector } from "./register";
 
 type Reply = { status?: number; body: unknown };
 let routes: Record<string, (url: URL, init: RequestInit) => Reply>;
@@ -337,6 +336,5 @@ describe("the fits inspector kind", () => {
     const open = await screen.findByRole("link", { name: /Open in Files/ });
     expect(open.getAttribute("href")).toBe(`/files?fits=${encodeURIComponent(FILE)}&hdu=0`);
     expect(screen.getByText("PRIMARY", { exact: false })).toBeTruthy();
-    expect(typeof unregisterFitsInspector).toBe("function");
   });
 });

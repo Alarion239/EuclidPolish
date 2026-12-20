@@ -108,10 +108,6 @@ export function baseSurvey(id: string): BaseSurvey {
   return BASE_SURVEYS.find((b) => b.id === id) ?? BASE_SURVEYS[0];
 }
 
-export function overlaySurvey(id: string): OverlaySurvey | undefined {
-  return OVERLAY_SURVEYS.find((o) => o.id === id);
-}
-
 /** Aladin's colormaps (3.8) and stretches, for the Display panel's Sky section. */
 export const ALADIN_COLORMAPS = [
   "native", "grayscale", "viridis", "magma", "inferno", "plasma", "cividis", "cubehelix", "eosb",

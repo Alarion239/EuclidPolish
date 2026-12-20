@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiGet, apiGetText, apiPost, isFasrcOffline } from "./client";
-import { getJSON, postForm } from "../api";
 
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
 
@@ -124,25 +123,9 @@ describe("apiPost", () => {
     await expect(apiPost("/api/x")).resolves.toEqual({});
   });
 
-  it("returns a 200 {error} body as-is (compat with the old postForm)", async () => {
+  it("returns a 200 {error} body as-is", async () => {
     mockFetch(() => json({ error: "soft failure" }));
     await expect(apiPost("/api/x")).resolves.toEqual({ error: "soft failure" });
-  });
-});
-
-describe("compat wrappers (src/api.ts)", () => {
-  it("getJSON resolves null on any failure", async () => {
-    mockFetch(() => json({ error: "gone" }, 404));
-    await expect(getJSON("/api/x")).resolves.toBeNull();
-    mockFetch(() => json({ v: 1 }));
-    await expect(getJSON("/api/x")).resolves.toEqual({ v: 1 });
-  });
-
-  it("postForm throws an Error with the server message", async () => {
-    mockFetch(() => json({ error: "nope" }, 409));
-    const err = await caught(postForm("/api/x", { a: 1 }));
-    expect(err).toBeInstanceOf(Error);
-    expect(err.message).toBe("nope");
   });
 });
 
