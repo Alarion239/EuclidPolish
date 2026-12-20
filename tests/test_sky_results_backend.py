@@ -311,3 +311,5 @@ def test_evaluation_errors_are_json(evalapi):
     assert bad.status_code == 400 and bad.get_json()["error"]
     escape = evalapi["client"].get("/api/evaluation/objects/..%2F..%2Fetc")
     assert escape.status_code in (400, 404) and escape.get_json()["error"]
+    null = evalapi["client"].get("/api/evaluation/objects/%00")
+    assert null.status_code == 400 and "bad object id" in null.get_json()["error"]

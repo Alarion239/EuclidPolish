@@ -141,8 +141,8 @@ def _sr_header(obj_dir: str) -> dict[str, Any]:
 
 def object_card(run_dir: str, sub: str) -> dict[str, Any]:
     """Everything recorded about one object; :class:`.Refused` for a bad (400) or unknown (404) name."""
-    obj_dir = os.path.realpath(os.path.join(run_dir, sub))
-    if not _SAFE_OBJECT.fullmatch(sub) or os.path.dirname(obj_dir) != os.path.realpath(run_dir):
+    obj_dir = os.path.realpath(os.path.join(run_dir, sub)) if _SAFE_OBJECT.fullmatch(sub) else ""
+    if os.path.dirname(obj_dir) != os.path.realpath(run_dir):
         raise Refused(f"bad object id {sub!r}")
     rows = read_manifest(run_dir)
     row = next((r for r in rows if str(r.get("out_subdir") or r.get("id")) == sub), None)
