@@ -46,11 +46,11 @@ class PlateauLRReducer:
     def __init__(
         self,
         *,
-        mode: str = "min",
-        patience: int = 5000,
-        min_delta: float = 1e-4,
-        min_delta_rel: float = 0.0,
-        cooldown: int = 2000,
+        mode: str,
+        patience: int,
+        min_delta: float,
+        min_delta_rel: float,
+        cooldown: int,
     ) -> None:
         if mode not in ("min", "max"):
             raise ValueError(f"mode must be 'min' or 'max', got {mode!r}")

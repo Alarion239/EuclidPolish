@@ -41,6 +41,7 @@ from collections.abc import Sequence
 import numpy as np
 import tensorflow as tf
 
+from euclid_polish.image.taper import round_hann
 from euclid_polish.training.settings import DEFAULT_ISOTROPY_KNEE_E as DEFAULT_KNEE_E
 from euclid_polish.training.settings import DEFAULT_ISOTROPY_SCALES as DEFAULT_SCALES
 from euclid_polish.training.settings import DEFAULT_ISOTROPY_TOLERANCE as DEFAULT_TOLERANCE
@@ -61,26 +62,19 @@ def canonical_scales(scales: Sequence[Sequence[float]]) -> tuple[tuple[float, fl
     return tuple(out)
 
 
-def _round_hann(window: int) -> np.ndarray:
-    yy, xx = np.mgrid[0:window, 0:window]
-    rr = np.hypot(yy - (window - 1) / 2.0, xx - (window - 1) / 2.0)
-    hann = 0.5 * (1.0 + np.cos(np.pi * rr / (window / 2.0)))
-    return np.where(rr < window / 2.0, hann, 0.0)
-
-
 class ResidualIsotropy(tf.Module):
     """The penalty at one scale, with its moving average. See the module for the formula.
 
     Parameters
     ----------
-    knee_e : float
-        Electrons. Knee of the stretch that the error is measured in.
-    n_bands : int
-        Bands of the images.
     window : int
         Side of the square windows, HR pixels.
     period_min, period_max : float
         HR pixels. Range of periods that is judged, from 2 up.
+    knee_e : float
+        Electrons. Knee of the stretch that the error is measured in.
+    n_bands : int
+        Bands of the images.
     decay : float
         Decay of the moving average per step, in [0, 1). 0 judges every batch by itself.
     tolerance : float
@@ -90,10 +84,9 @@ class ResidualIsotropy(tf.Module):
         any error does not divide by 0.
     """
 
-    def __init__(self, knee_e: float = DEFAULT_KNEE_E, n_bands: int = 4, window: int = 64,
-                 period_min: float = 3.0, period_max: float = 21.0, decay: float = DEFAULT_DECAY,
-                 tolerance: float = DEFAULT_TOLERANCE, floor_e: float = 1e-4,
-                 name: str = "residual_isotropy"):
+    def __init__(self, *, window: int, period_min: float, period_max: float, knee_e: float = DEFAULT_KNEE_E,
+                 n_bands: int = 4, decay: float = DEFAULT_DECAY, tolerance: float = DEFAULT_TOLERANCE,
+                 floor_e: float = 1e-4, name: str = "residual_isotropy"):
         super().__init__(name=name)
         w = int(window)
         if not knee_e > 0:
@@ -129,7 +122,7 @@ class ResidualIsotropy(tf.Module):
         # The annulus bins grouped by ring: the reference of the moving average.
         ann_rings = rings[annulus]
         onehot = (ann_rings[None, :] == np.unique(ann_rings)[:, None]).astype(np.float64)
-        taper = _round_hann(w)
+        taper = round_hann(w)
 
         self.knee_e = float(knee_e)
         self.n_bands = int(n_bands)

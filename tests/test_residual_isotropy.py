@@ -7,6 +7,7 @@ CLI and member specs."""
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import numpy as np
 import pytest
@@ -35,6 +36,12 @@ KNEES = (0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0)
 LIVE_RUN = ("--count", "1", "--steps", "10", "--forward-onthefly", "1")
 
 
+def _one_scale(**given: Any) -> ResidualIsotropy:
+    """The penalty at the first of the default scales."""
+    window, period_min, period_max, _ = DEFAULT_SCALES[0]
+    return ResidualIsotropy(**{"window": int(window), "period_min": period_min, "period_max": period_max, **given})
+
+
 def _isotropic_field(alpha: float, n: int, size: int = 256, seed: int = 0) -> np.ndarray:
     """``n`` Gaussian random fields with power spectrum ``|k|**alpha``."""
     rng = np.random.default_rng(seed)
@@ -56,12 +63,12 @@ def _penalty_of(residual: np.ndarray, iso: ResidualIsotropy) -> float:
 def test_isotropic_errors_cost_nothing_whatever_their_spectrum(alpha):
     # A plain ring mean would see a steep isotropic spectrum as 4-fold
     # anisotropic by tens of percent; the interpolated reference does not.
-    iso = ResidualIsotropy(n_bands=1, decay=0.0)
+    iso = _one_scale(n_bands=1, decay=0.0)
     assert _penalty_of(_isotropic_field(alpha, 64), iso) < 2e-3
 
 
 def test_a_pixel_axis_grid_costs():
-    iso = ResidualIsotropy(n_bands=1, decay=0.0)
+    iso = _one_scale(n_bands=1, decay=0.0)
     field = _isotropic_field(-1.0, 64, seed=1)
     yy, xx = np.mgrid[0:256, 0:256]
     grid = (np.sin(2 * np.pi * xx / 6.0) + np.sin(2 * np.pi * yy / 9.0))[None, :, :, None]
@@ -70,7 +77,7 @@ def test_a_pixel_axis_grid_costs():
 
 
 def test_the_penalty_starts_isotropic_and_learns_on_average():
-    iso = ResidualIsotropy(n_bands=1, decay=0.9)
+    iso = _one_scale(n_bands=1, decay=0.9)
     np.testing.assert_array_equal(iso.mean.numpy(), 1.0)
     assert iso.excess()[0] == 0.0
     yy, xx = np.mgrid[0:128, 0:128]
@@ -87,7 +94,7 @@ def test_the_gradient_removes_the_grid_and_keeps_the_isotropic_error():
     yy, xx = np.mgrid[0:128, 0:128]
     grid = (np.sin(2 * np.pi * xx / 6.0) + np.sin(2 * np.pi * yy / 9.0)).astype(np.float32)
     noise = rng.standard_normal((8, 128, 128, 1)).astype(np.float32)
-    iso = ResidualIsotropy(n_bands=1, decay=0.9)
+    iso = _one_scale(n_bands=1, decay=0.9)
     residual = tf.Variable(noise + 0.4 * grid[None, :, :, None])
     opt = tf.keras.optimizers.Adam(0.02)
 
@@ -107,7 +114,7 @@ def test_the_gradient_removes_the_grid_and_keeps_the_isotropic_error():
 
 
 def test_bands_are_scored_separately_and_images_must_hold_a_window():
-    iso = ResidualIsotropy(n_bands=2, decay=0.0)
+    iso = _one_scale(n_bands=2, decay=0.0)
     field = _isotropic_field(0.0, 64, seed=4)
     yy, xx = np.mgrid[0:256, 0:256]
     striped = field + 0.5 * np.sin(2 * np.pi * xx / 5.0)[None, :, :, None].astype(np.float32)
@@ -117,7 +124,7 @@ def test_bands_are_scored_separately_and_images_must_hold_a_window():
     with pytest.raises(ValueError, match="window"):
         _penalty_of(np.zeros((1, 32, 32, 2), np.float32), iso)
     with pytest.raises(ValueError):
-        ResidualIsotropy(knee_e=0.0)
+        _one_scale(knee_e=0.0)
 
 
 # -- the trainer ---------------------------------------------------------------
@@ -147,8 +154,8 @@ def _trainer(path, *, isotropy=None, weight=0.0, model=None):
 def test_the_trainer_adds_the_penalty_to_the_gradient_not_to_the_logged_loss(tmp_path):
     lr, hr = _electron_batch()
     plain = _trainer(tmp_path / "plain")
-    weightless = _trainer(tmp_path / "zero", isotropy=ResidualIsotropy(), weight=0.0)
-    weighted = _trainer(tmp_path / "one", isotropy=ResidualIsotropy(), weight=1.0)
+    weightless = _trainer(tmp_path / "zero", isotropy=_one_scale(), weight=0.0)
+    weighted = _trainer(tmp_path / "one", isotropy=_one_scale(), weight=1.0)
     losses = {}
     for name, trainer in (("plain", plain), ("zero", weightless), ("one", weighted)):
         losses[name] = [float(trainer.train_step(lr, hr)[0]) for _ in range(3)]
@@ -165,7 +172,7 @@ def test_the_trainer_adds_the_penalty_to_the_gradient_not_to_the_logged_loss(tmp
 
 
 def test_the_penalty_needs_electrons_in_and_out(tmp_path):
-    penalties = Penalties(isotropy=ResidualIsotropy(), isotropy_weight=1.0)
+    penalties = Penalties(isotropy=_one_scale(), isotropy_weight=1.0)
     with pytest.raises(ValueError, match="electrons"):
         Trainer(_electron_model(), checkpoint_dir=str(tmp_path / "a"), knees=(1.0,), penalties=penalties)
     with pytest.raises(ValueError, match="electrons"):
@@ -175,19 +182,19 @@ def test_the_penalty_needs_electrons_in_and_out(tmp_path):
 
 def test_the_moving_average_travels_with_the_checkpoint(tmp_path):
     lr, hr = _electron_batch()
-    first = _trainer(tmp_path / "m", isotropy=ResidualIsotropy(), weight=1.0)
+    first = _trainer(tmp_path / "m", isotropy=_one_scale(), weight=1.0)
     for _ in range(2):
         first.train_step(lr, hr)
     first.checkpoints.best.save()
     saved = first.checkpoint.isotropy.mean.numpy()
-    resumed = _trainer(tmp_path / "m", isotropy=ResidualIsotropy(), weight=1.0)
+    resumed = _trainer(tmp_path / "m", isotropy=_one_scale(), weight=1.0)
     np.testing.assert_array_equal(resumed.checkpoint.isotropy.mean.numpy(), saved)
     # A checkpoint without the penalty resumes with it (an isotropic start),
     # and one with it loads into a trainer without it.
     plain = _trainer(tmp_path / "p")
     plain.train_step(lr, hr)
     plain.checkpoints.best.save()
-    added = _trainer(tmp_path / "p", isotropy=ResidualIsotropy(), weight=1.0)
+    added = _trainer(tmp_path / "p", isotropy=_one_scale(), weight=1.0)
     assert int(added.checkpoint.step.numpy()) == 1
     np.testing.assert_array_equal(added.checkpoint.isotropy.mean.numpy(), 1.0)
     dropped = _trainer(tmp_path / "m")
@@ -266,7 +273,7 @@ def test_train_members_records_and_passes_the_knob(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("alpha", [0.0, -3.0])
 def test_isotropic_errors_cost_nothing_down_to_the_nyquist_period(alpha):
-    iso = ResidualIsotropy(n_bands=1, decay=0.0, period_min=2.0)
+    iso = _one_scale(n_bands=1, decay=0.0, period_min=2.0)
     assert _penalty_of(_isotropic_field(alpha, 64), iso) < 2e-3
 
 
@@ -274,8 +281,8 @@ def test_alternating_columns_cost_once_the_range_reaches_two_pixels():
     field = _isotropic_field(0.0, 64, seed=5)
     columns = 0.3 * (-1.0) ** np.arange(256)[None, None, :, None]       # period 2 px along x
     striped = (field + columns).astype(np.float32)
-    assert _penalty_of(striped, ResidualIsotropy(n_bands=1, decay=0.0, period_min=3.0)) < 2e-3
-    assert _penalty_of(striped, ResidualIsotropy(n_bands=1, decay=0.0, period_min=2.0)) > 2e-3
+    assert _penalty_of(striped, _one_scale(n_bands=1, decay=0.0, period_min=3.0)) < 2e-3
+    assert _penalty_of(striped, _one_scale(n_bands=1, decay=0.0, period_min=2.0)) > 2e-3
 
 
 def test_long_periods_need_a_window_that_holds_them():
@@ -340,8 +347,8 @@ def test_model_train_needs_crops_that_hold_the_largest_window(tmp_path):
 # -- tolerance: the excess's dead zone --------------------------------------------
 
 def test_tolerance_zero_charges_any_excess_and_the_default_ignores_small_ones():
-    iso = ResidualIsotropy(n_bands=1, tolerance=0.0)
-    loose = ResidualIsotropy(n_bands=1)
+    iso = _one_scale(n_bands=1, tolerance=0.0)
+    loose = _one_scale(n_bands=1)
     assert loose.tolerance == DEFAULT_TOLERANCE == 0.05
     # a ring with one direction 4 % above the rest: 0 charges it, 0.05 does not
     bumped = np.ones((1, iso.n_bins), np.float32)
@@ -350,7 +357,7 @@ def test_tolerance_zero_charges_any_excess_and_the_default_ignores_small_ones():
     excess5 = loose._excess(tf.constant(bumped)).numpy()
     assert excess0[0, 0] > 0 and not excess5.any()
     with pytest.raises(ValueError, match="tolerance"):
-        ResidualIsotropy(n_bands=1, tolerance=-0.1)
+        _one_scale(n_bands=1, tolerance=-0.1)
 
 
 def test_the_tolerance_knob_from_member_spec_origin_and_continue(tmp_path, monkeypatch):

@@ -11,7 +11,7 @@ def _feed(reducer, series):
 
 
 def test_fires_after_patience_of_no_progress_min_mode():
-    r = PlateauLRReducer(mode="min", patience=5000, min_delta=1e-4, cooldown=2000)
+    r = PlateauLRReducer(mode="min", patience=5000, min_delta=1e-4, min_delta_rel=0.0, cooldown=2000)
     # Improve once, then sit flat. The cut fires patience steps after the last
     # improvement, not after the first flat eval.
     fires = _feed(r, [(1000, 0.010), (2000, 0.006)]        # improving
@@ -20,7 +20,7 @@ def test_fires_after_patience_of_no_progress_min_mode():
 
 
 def test_micro_creep_below_min_delta_does_not_reset_patience():
-    r = PlateauLRReducer(mode="min", patience=4000, min_delta=1e-4, cooldown=1000)
+    r = PlateauLRReducer(mode="min", patience=4000, min_delta=1e-4, min_delta_rel=0.0, cooldown=1000)
     # Loss drifts down by 1e-5 per eval — smaller than min_delta, so it counts
     # as no-progress and the guard still fires.
     series = [(1000, 0.00600)]
@@ -31,7 +31,7 @@ def test_micro_creep_below_min_delta_does_not_reset_patience():
 
 
 def test_real_improvement_resets_patience():
-    r = PlateauLRReducer(mode="min", patience=3000, min_delta=1e-4, cooldown=0)
+    r = PlateauLRReducer(mode="min", patience=3000, min_delta=1e-4, min_delta_rel=0.0, cooldown=0)
     # A genuine drop at step 3000 pushes the deadline out; no fire until 6000.
     series = [(1000, 0.010), (2000, 0.010), (3000, 0.005)]  # real improvement
     series += [(s, 0.005) for s in range(4000, 6001, 1000)]
@@ -39,7 +39,7 @@ def test_real_improvement_resets_patience():
 
 
 def test_cooldown_prevents_immediate_refire():
-    r = PlateauLRReducer(mode="min", patience=2000, min_delta=1e-4, cooldown=3000)
+    r = PlateauLRReducer(mode="min", patience=2000, min_delta=1e-4, min_delta_rel=0.0, cooldown=3000)
     # Flat forever. First fire at 3000 (1000+2000). Cooldown holds off until
     # 3000+3000, then patience again → next fire at 6000+2000? cooldown re-anchors
     # best_step, so the next fire is patience after the cooldown clears.
@@ -51,7 +51,7 @@ def test_cooldown_prevents_immediate_refire():
 
 
 def test_max_mode_watches_for_increase():
-    r = PlateauLRReducer(mode="max", patience=3000, min_delta=0.05, cooldown=0)
+    r = PlateauLRReducer(mode="max", patience=3000, min_delta=0.05, min_delta_rel=0.0, cooldown=0)
     # PSNR climbs then sits flat at 43.5 (sub-min_delta wobble) → fires.
     series = [(1000, 40.0), (2000, 43.5)]
     series += [(s, 43.5 + 0.01 * ((s // 1000) % 2)) for s in range(3000, 7001, 1000)]
@@ -60,7 +60,7 @@ def test_max_mode_watches_for_increase():
 
 
 def test_non_finite_metric_ignored():
-    r = PlateauLRReducer(mode="min", patience=2000, min_delta=1e-4, cooldown=0)
+    r = PlateauLRReducer(mode="min", patience=2000, min_delta=1e-4, min_delta_rel=0.0, cooldown=0)
     # Non-finite metrics (inf / NaN) neither reset nor trip the guard.
     assert not r.should_reduce(1000, float("inf"))
     assert not r.should_reduce(2000, float("nan"))
@@ -70,7 +70,7 @@ def test_non_finite_metric_ignored():
 
 
 def test_reset_clears_history():
-    r = PlateauLRReducer(mode="min", patience=2000, min_delta=1e-4, cooldown=0)
+    r = PlateauLRReducer(mode="min", patience=2000, min_delta=1e-4, min_delta_rel=0.0, cooldown=0)
     r.should_reduce(1000, 0.006)
     r.should_reduce(2000, 0.006)
     r.reset(step=500)                                      # e.g. after a rollback
