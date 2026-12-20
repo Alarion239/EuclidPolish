@@ -242,10 +242,6 @@ class BlankPixelModel:
         """Peak at which four exposures lose half of the star cores of ``band``, in electrons per LR pixel."""
         return float(self.params["star_core_level_e"][band])
 
-    def extended_level_e(self, band: str) -> float:
-        """Level above which smooth galaxy light of ``band`` is blank, in electrons per LR pixel."""
-        return float(self.params["extended_level_e"][band])
-
     def core_exposure_bits(
         self,
         trigger: np.ndarray,

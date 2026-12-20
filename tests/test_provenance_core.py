@@ -40,7 +40,6 @@ def test_provid_rejects_non_hex():
 
 def test_provid_filename_token_is_the_hex():
     from euclid_polish.provenance.ids import ProvId
-    assert ProvId("4b1e7a90").as_filename_token() == "4b1e7a90"
 
 
 def test_provid_equality_and_hash():

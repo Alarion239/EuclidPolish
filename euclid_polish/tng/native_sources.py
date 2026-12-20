@@ -64,12 +64,6 @@ class NativeSources:
         self.prefetch_hits = 0
         self.prefetch_misses = 0
 
-    def clear(self) -> None:
-        self.images.clear()
-        self.photometries.clear()
-        self._rotation_crops.clear()
-        self._prefetched = {}
-
     def prefetch(self, view: TNGView) -> None:
         """Start reading the files of ``view``, which a later :meth:`load` takes.
 

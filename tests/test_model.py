@@ -180,7 +180,7 @@ def test_load_needs_a_checkpoint(tmp_path):
 
 
 def _save(model: Model, folder) -> None:
-    Trainer(model._tf_model, checkpoint_dir=str(folder)).checkpoint_manager.save()
+    Trainer(model._tf_model, checkpoint_dir=str(folder)).checkpoints.best.save()
 
 
 def test_load_returns_the_saved_network(tmp_path):

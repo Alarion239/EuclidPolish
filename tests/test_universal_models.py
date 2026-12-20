@@ -225,9 +225,6 @@ def test_a_fork_inherits_its_sources_knees_so_a_fork_of_a_universal_model_is_one
     assert recipes["member_304"]["asinh_knees"] is None
     assert training_jobs.ledger_universal_names() == {"member_211", "member_300", "member_301",
                                            "member_302"}
-    # the per-job recipe resolves the same way
-    fork = next(j for j in training_jobs.training_jobs() if j["jobid"] == "91")
-    assert er.is_universal_origin(training_jobs.job_member_recipe(fork, 0))
     # and the pulls / mirror keep the forks out of the ensemble
     assert training_jobs.unregistered_universal_names(base) == ["member_211", "member_300",
                                                      "member_301", "member_302"]

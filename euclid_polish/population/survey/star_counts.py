@@ -19,15 +19,10 @@ from euclid_polish.population.archive import (
     write_artifact,
 )
 from euclid_polish.sky.observation.calibration_release import (
-    Q1_AREA_DEG2,
     active_release,
     population_dir,
 )
 
-#: The Q1 footprint. The active release (Q1 or DR1 Wide) supplies the area a count is normalized by, see
-#: ``calibration_release``.
-Q1_DEEP_FIELD_AREA_DEG2 = Q1_AREA_DEG2
-Q1_DEEP_FIELD_AREA_ARCMIN2 = Q1_DEEP_FIELD_AREA_DEG2 * 3600.0
 Q1_STAR_COUNT_VERSION = 3
 
 # Q1: three broad cones select the released deep fields (excluding the LDN 1641 commissioning field) and the

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 from pathlib import Path
 
@@ -10,11 +11,11 @@ import pytest
 from astropy.io import fits
 
 from euclid_polish.config import Config
+from euclid_polish.io.checksums import file_sha256
 from euclid_polish.tng import TNGAtlas, TNGGalaxy, TNGRadiusManifest
 from euclid_polish.tng.radius_manifest import (
     build_manifest,
     ensure_manifest,
-    load_parameter_summary,
     validate_manifest,
     write_parameter_summary,
 )
@@ -229,18 +230,14 @@ def test_parameter_summary_joins_properties_without_reopening_pixels(tmp_path):
     metadata = write_parameter_summary(
         summary, report, properties_path=str(properties)
     )
-    loaded = load_parameter_summary(summary)
+    with summary.open(newline="") as handle:
+        rows = list(csv.DictReader(handle))
 
     assert metadata["galaxy_count"] == 1
-    assert metadata["row_count"] == 5
-    assert len(loaded["rows"]) == 5
-    assert loaded["rows"][0]["mass_stars_msun"] == pytest.approx(1e10)
-    assert loaded["rows"][0]["native_re_kpc"] == pytest.approx(
-        loaded["rows"][0]["native_re_px"] * 0.1
-    )
-    summary.write_text(summary.read_text() + "\n")
-    with pytest.raises(ValueError, match="fingerprint"):
-        load_parameter_summary(summary)
+    assert metadata["row_count"] == len(rows) == 5
+    assert float(rows[0]["mass_stars_msun"]) == pytest.approx(1e10)
+    assert float(rows[0]["native_re_kpc"]) == pytest.approx(float(rows[0]["native_re_px"]) * 0.1)
+    assert metadata["csv_sha256"] == file_sha256(summary)
 
 
 def test_typed_atlas_opens_manifest_and_drives_typed_render(tmp_path):

@@ -87,15 +87,6 @@ def test_query_bright_stars_returns_objects(monkeypatch):
     assert objs[0].flux_psf_uJy == 500.0 and objs[0].magnitude is not None
 
 
-def test_query_galaxies_returns_objects(monkeypatch):
-    rows = [{"object_id": 7, "right_ascension": 10.0, "declination": -5.0,
-             "segmentation_area": 200.0, "flux_vis_psf": 5000.0}]
-    monkeypatch.setattr("euclid_polish.catalog.client.Euclid", _FakeEuclid(rows))
-    cat = EuclidCatalog.anonymous()
-    objs = cat.query_galaxies(10.0, -5.0, 0.05)
-    assert len(objs) == 1 and objs[0].kind == "galaxy"
-
-
 def test_anonymous_needs_no_credentials_and_never_logs_in(no_env, monkeypatch):
     def refuse(**_kwargs):
         raise AssertionError("anonymous() must not log in")

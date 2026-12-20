@@ -34,7 +34,6 @@ from euclid_polish.observability import cancel
 from euclid_polish.population import active_calibration
 from euclid_polish.visualization import population_plates
 from euclid_polish.web import jobs
-from euclid_polish.web.helpers import fs_stamp as old_fs_stamp
 from euclid_polish.web.helpers import (
     jwst_euclid,
     population_calibration,
@@ -42,10 +41,6 @@ from euclid_polish.web.helpers import (
     sky_records,
     viewer_data,
 )
-
-
-def test_a_moved_module_is_the_same_module_under_its_old_name():
-    assert old_fs_stamp is fs_stamp
 
 
 @pytest.mark.parametrize(("old", "old_name", "new", "new_name"), [

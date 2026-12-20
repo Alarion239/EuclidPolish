@@ -164,7 +164,6 @@ def test_universal_dir_is_never_bootstrapped_active(tmp_path):
     assert reg["universal"] == ["member_211"]
     assert er.universal_names(base) == ["member_211"]
     assert [os.path.basename(d) for d in er.universal_member_dirs(base)] == ["member_211"]
-    assert er.universal_labels(base) == ["211·psnr"]
     # the ensemble views never see it
     assert er.regime_labels(base, False) == ["00·psnr"]
     assert er.regime_labels(base, False) == ["00·psnr"]
@@ -179,12 +178,11 @@ def test_universal_entry_survives_a_missing_dir(tmp_path):
     assert er.load_registry(base)["universal"] == ["member_212"]
     assert er.universal_names(base) == ["member_212"]
     assert er.universal_member_dirs(base) == []
-    assert er.universal_labels(base) == []
     # a dir without a checkpoint is not loadable either
     os.makedirs(os.path.join(base, "member_212"))
     assert er.universal_member_dirs(base) == []
     _mk_member(base, 212)
-    assert er.universal_labels(base) == ["212·psnr"]
+    assert [os.path.basename(d) for d in er.universal_member_dirs(base)] == ["member_212"]
     # the mirror deleted it again → the entry persists
     shutil.rmtree(os.path.join(base, "member_212"))
     assert er.load_registry(base)["universal"] == ["member_212"]

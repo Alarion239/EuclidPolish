@@ -266,7 +266,7 @@ def test_galaxy_light_survives_where_a_star_core_would_be_blank():
     cores; it only loses pixels above the extended level."""
     assert _core_rate("dr1", "H_E", 1.6, 3, star=False) == 0.0
     model = BlankPixelModel("dr1")
-    level = model.extended_level_e("H_E")
+    level = model.params["extended_level_e"]["H_E"]
     assert level > 1.5 * model.star_core_level_e("H_E")
     trigger = _source(2.0 * level, "H_E", fwhm_px=24.0)
     blank = _core_blank(model, trigger, np.zeros_like(trigger), 3, 0)[..., BAND_NAMES.index("H_E")]

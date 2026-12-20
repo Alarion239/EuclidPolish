@@ -126,6 +126,8 @@ class Trainer:
     parts : RunParts
         The parts that a run drives: steps, checkpoints, learning rate, guards, penalties and records.
     checkpoint_dir : str
+    checkpoints : RunCheckpoints
+        The three kinds of checkpoints: ``best`` by PSNR, ``loss_best`` and ``final``.
 
     Notes
     -----
@@ -167,14 +169,14 @@ class Trainer:
 
         penalties.check_inputs(raw_batches=batch_stretch is not None, output_electrons=bool(knees))
         rate = LearningRate(learning_rate, min_learning_rate)
-        self._checkpoints = RunCheckpoints(checkpoint_dir, model, rate.optimizer, penalties.isotropy)
+        self.checkpoints = RunCheckpoints(checkpoint_dir, model, rate.optimizer, penalties.isotropy)
         window = WindowStatistics(SPIKE_LIMITS.warmup_steps)
         self._gradient_step = GradientStep(model, rate.optimizer, loss, penalties, batch_stretch,
                                            jit_compile=jit_compile)
         self.parts = RunParts(
             training=TrainingSteps(self.checkpoint.step, self._gradient_step, penalties, window, rate,
                                    per_call=steps_per_call),
-            window=window, learning_rate=rate, checkpoints=self._checkpoints, penalties=penalties,
+            window=window, learning_rate=rate, checkpoints=self.checkpoints, penalties=penalties,
             plateau=plateau, spike_limits=SPIKE_LIMITS,
             record=RunRecord(checkpoint_dir, provenance_store, dict(provenance_fields or {})),
             band_names=tuple(band_names))
@@ -195,22 +197,7 @@ class Trainer:
     @property
     def checkpoint(self) -> tf.train.Checkpoint:
         """The state that is saved; :class:`~euclid_polish.training.checkpoints.RunCheckpoints` lists it."""
-        return self._checkpoints.state
-
-    @property
-    def checkpoint_manager(self) -> tf.train.CheckpointManager:
-        """The checkpoints with the best PSNR."""
-        return self._checkpoints.best
-
-    @property
-    def loss_checkpoint_manager(self) -> tf.train.CheckpointManager:
-        """The checkpoints with the lowest validation loss."""
-        return self._checkpoints.loss_best
-
-    @property
-    def final_checkpoint_manager(self) -> tf.train.CheckpointManager:
-        """The checkpoint of the last state."""
-        return self._checkpoints.final
+        return self.checkpoints.state
 
     def restore(self, track: str = "latest") -> None:
         """Continue from a saved checkpoint, if there is one.
@@ -221,7 +208,7 @@ class Trainer:
             ``"latest"`` takes the newest checkpoint of both tracks. ``"psnr"`` takes the one with the best
             PSNR: after a collapse, the newest one by loss can hold the collapsed network.
         """
-        self._checkpoints.resume(track)
+        self.checkpoints.resume(track)
 
     def train(
         self,
@@ -287,7 +274,7 @@ class Trainer:
                        milestones=tuple(int(m) for m in milestones or ()))
         callbacks = RunCallbacks(step=step_callback, step_every=step_callback_every, validation=eval_callback,
                                  warn=warn_callback)
-        checkpoints = self._checkpoints
+        checkpoints = self.checkpoints
 
         def validate() -> Scores:
             return self._validate(valid_dataset, validate_images)

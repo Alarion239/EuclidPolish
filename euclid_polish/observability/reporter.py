@@ -88,29 +88,12 @@ class Reporter:
     # ------------------------------------------------------------------
 
     @classmethod
-    def silence_tqdm(cls) -> None:
-        """Suppress tqdm live bars in this process by setting ``TQDM_DISABLE=1``.
-
-        Uses ``setdefault`` so an explicit override already present in the
-        environment wins. ``tqdm.write`` status lines are unaffected — only
-        the live ASCII progress bar is suppressed. Call explicitly before
-        constructing a :class:`Reporter` when tqdm suppression is desired
-        (e.g. inside a SLURM script that uses a Reporter for WebUI progress).
-        """
-        os.environ.setdefault("TQDM_DISABLE", "1")
-
-    @classmethod
     def from_env(cls) -> Reporter:
         """Construct from ``EUCLID_POLISH_EVENTS_PATH``.
 
         Returns a no-op reporter when the env var is missing — so the
         same script works under SLURM (events file present) and during
         local development (no env var, no file, no errors).
-
-        Callers that want to suppress tqdm bars (e.g. because a Reporter
-        is driving the WebUI progress bar and a parallel tqdm bar would
-        just flood ``.err``) should call :meth:`silence_tqdm` explicitly
-        before this method.
         """
         events_path = os.environ.get(ENV_EVENTS_PATH)
         return cls(events_path=events_path)

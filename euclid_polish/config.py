@@ -48,9 +48,6 @@ class Config:
     EUCLID_PHZ_PDF_PATH = os.path.join(
         DATA_DIR, "population_comparison", "euclid_population_phz_pdf.npz",
     )
-    TNG_ATLAS_PARAMETERS_PATH = os.path.join(
-        DATA_DIR, "_tng_infographics", "tng_atlas_parameters.csv",
-    )
 
     COSMOS2025_CATALOG_PATH    = os.path.join(DATA_DIR, "COSMOS2025/cosmos2025.fits")
     COSMOS2025_HDU_PHOTOMETRY = 1       # PHOTOMETRY HOTCOLD AND SE++
@@ -254,8 +251,6 @@ class Config:
     HR_TARGET_BAND_NAMES = ("VIS", "Y_E", "J_E", "H_E")
     # Nearest JWST/NIRCam bandpass of each band: the resolution metric and the NEXUS panels use it.
     JWST_PARTNER_FILTER = {"VIS": "F090W", "Y_E": "F115W", "J_E": "F150W", "H_E": "F200W"}
-    # Channel 0, and the only band of a VIS-only model.
-    HR_TARGET_BAND_NAME = "VIS"
     NUM_LR_CHANNELS = 4
     NUM_HR_CHANNELS = 4
 
@@ -270,15 +265,6 @@ class Config:
     # Resampling of NISP onto the 0.10" grid. MER mosaics use SWarp's bilinear kernel.
     NISP_RESAMPLE_KERNEL    = "bilinear"        # one of {"bilinear", "cubic"}
 
-    # Star colors, m_band - m_VIS, for source catalogs that hold only mag_vis. New stars draw a
-    # temperature-driven SED (stellar_sed.py). Cool stars are brighter in NISP, hence the signs.
-    STAR_BAND_OFFSETS_MAG = {
-        "VIS": 0.00,
-        "Y_E": -0.85,
-        "J_E": -1.00,
-        "H_E": -1.10,
-    }
-
     # =====================================================================
     # Saturation: detector wells (sky/observation/saturation.py)
     # =====================================================================
@@ -288,8 +274,8 @@ class Config:
     #   VIS   bleeding starts at 40-61 kADU per readout, mean 51 kADU (McCracken+ 2025). Each exposure
     #         saturates on its own, so the well is n_exposures x 51 kADU x gain ≈ 710 ke⁻, which gives
     #         the known VIS saturation magnitude of about 17.8 AB.
-    #   NISP  clip levels of the 4 x 87.2 s stack from STAR_SATURATION_CALIB_MAG, measured by
-    #         scripts/measure_star_saturation.py. The physical H2RG well is larger.
+    #   NISP  clip levels of the 4 x 87.2 s stack, measured by scripts/measure_star_saturation.py
+    #         with stars of Y 17.0, J 17.5 and H 16.5 AB. The physical H2RG well is larger.
     VIS_SATURATION_GAIN_E_PER_ADU = 3.48          # e⁻/ADU
     VIS_SATURATION_BLOOMING_ADU   = 51_000.0      # ADU per readout
     STAR_SATURATION_WELL_E = {
@@ -297,10 +283,6 @@ class Config:
                 * VIS_SATURATION_GAIN_E_PER_ADU),
         "Y_E": 7798.0, "J_E": 4571.0, "H_E": 9550.0,
     }
-    # Inputs of that calibration script.
-    STAR_SATURATION_FWHM_ARCSEC  = 2.0
-    STAR_SATURATION_CALIB_MAG    = {"VIS": 14.0, "Y_E": 17.0,
-                                    "J_E": 17.5, "H_E": 16.5}
     # Side of a masked rectangle, LR pixels, and how many may overlap.
     STAR_SATURATION_RECT_MIN_PX  = 3
     STAR_SATURATION_RECT_MAX_PX  = 6
@@ -521,9 +503,6 @@ class Config:
 
     # The redshift assigned by the population sets angular size, Tolman dimming and spectral drift.
 
-    # Draw density of field records that do not state theirs. Population diagnostics need it to read
-    # those records; generation does not use it.
-    TNG_LEGACY_DATASET_DENSITY_ARCMIN2 = 60.0
     # Galaxies shrink by C(z) = C0·(1+z)^BETA on top of the geometry, keeping their flux.
     #   BETA: z = 0 morphologies follow the size evolution at fixed mass, R_e ∝ (1+z)^-0.75 for late
     #         types to (1+z)^-1.48 for early types (van der Wel+ 2014).
@@ -638,8 +617,8 @@ class Config:
 
     @dataclass(frozen=True)
     class GalaxySelection:
-        """Window of the real field galaxies for evaluation (``EuclidCatalog.query_galaxies`` and
-        ``eval.galaxy_catalog``): clean, resolved galaxies that are surely not lenses.
+        """Window of the real field galaxies for evaluation (``eval.galaxy_catalog``): clean, resolved
+        galaxies that are surely not lenses.
 
         The diameters on the sky become a ``segmentation_area`` range through the VIS pixel scale.
         """
@@ -743,13 +722,8 @@ class Config:
 
     # --- Full paths of the folders named in these groups ---
     EUCLID_SKY_DIR         = os.path.join(DATA_DIR, EuclidSky.SKY_SUBDIR)
-    EUCLID_SKY_CUTOUTS_DIR = os.path.join(EUCLID_SKY_DIR, EuclidSky.CUTOUTS_SUBDIR)
     EUCLID_ARCHIVE_FIELDS_DIR = os.path.join(
         EUCLID_SKY_DIR, EuclidSky.ARCHIVE_FIELDS_SUBDIR,
-    )
-    EUCLID_ARCHIVE_FIELDS_MANIFEST = os.path.join(
-        EUCLID_ARCHIVE_FIELDS_DIR,
-        EuclidSky.ARCHIVE_FIELDS_MANIFEST_FILENAME,
     )
     TNG_SKIRT_DIR          = os.path.join(DATA_DIR, Tng.SKIRT_SUBDIR)
     # Permanent gzip copy of the SKIRT atlas in lab storage, or "" when the atlas is only in

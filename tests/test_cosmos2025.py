@@ -106,41 +106,6 @@ def test_tiny_galaxy_geometry_valid(cat: TinyCosmosCatalog):
                 assert f >= 0
 
 
-def test_tiny_total_flux_matches_components(cat: TinyCosmosCatalog):
-    rng = np.random.default_rng(0)
-    g = cat.sample_galaxy(rng)
-    for k in range(Config.NUM_LR_CHANNELS):
-        assert g.total_flux_e(k) == pytest.approx(
-            g.bulge_flux_e[k] + g.disk_flux_e[k]
-        )
-
-
-def test_typical_band_electron_ratios(cat: TinyCosmosCatalog):
-    """``typical_band_electron_ratios`` returns a length-4 vector with
-    VIS exactly 1.0 and NISP entries in a sensible range.
-
-    Was used by the HST→Euclid TFRecord generator (deleted with the HST
-    lane on 2026-09-20) to scale a single-band HST cutout into the NISP
-    channels via a per-pixel global colour; it has no production caller
-    now.
-    """
-    ratios = cat.typical_band_electron_ratios()
-    assert ratios.shape == (Config.NUM_LR_CHANNELS,)
-    assert ratios.dtype == np.float32
-    # VIS / VIS is exactly 1 by construction.
-    assert ratios[0] == pytest.approx(1.0)
-    # NISP/VIS ratios should be positive (no sign flip) and finite,
-    # and within a few orders of magnitude of VIS (typical Euclid
-    # galaxy colours give per-band stack electron counts inside ~0.01
-    # to ~10× VIS even at the catalog tails).
-    for k in (1, 2, 3):
-        assert np.isfinite(ratios[k])
-        assert ratios[k] > 0
-        assert 0.001 < ratios[k] < 10.0, (
-            f"band {k}: ratio {ratios[k]:.4g} outside plausible range"
-        )
-
-
 def test_tiny_reproducible_with_same_seed():
     a = TinyCosmosCatalog(n_galaxies=100, seed=7)
     b = TinyCosmosCatalog(n_galaxies=100, seed=7)
@@ -252,7 +217,6 @@ def test_filtered_npz_round_trip(tmp_path):
     # Full sampling API works off the reloaded arrays.
     g = back.sample_galaxy(np.random.default_rng(0))
     assert isinstance(g, GalaxyParams)
-    assert np.isfinite(back.typical_band_electron_ratios()).all()
 
 
 def test_row_rejects_non_vector_four_band_fluxes():

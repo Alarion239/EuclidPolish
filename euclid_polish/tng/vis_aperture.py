@@ -80,10 +80,6 @@ class VISApertures:
         self.responses: LRUByteCache[np.ndarray] = LRUByteCache(response_cache_max_bytes)
         self.circular_psfs: LRUByteCache[np.ndarray] = LRUByteCache(psf_cache_max_bytes)
 
-    def clear(self) -> None:
-        self.responses.clear()
-        self.circular_psfs.clear()
-
     def circularized_psf(self, kernel: np.ndarray, *, psf_identity: str) -> tuple[np.ndarray, str]:
         """The circularized kernel and its fingerprint."""
         values = np.ascontiguousarray(kernel, dtype=np.float32)

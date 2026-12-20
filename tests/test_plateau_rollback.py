@@ -57,9 +57,9 @@ def _two_track_dir(model, d: str) -> None:
     the post-degenerate-run layout that used to hijack resume."""
     t = Trainer(model, checkpoint_dir=d)
     t.checkpoint.step.assign(5)
-    t.checkpoint_manager.save()                # psnr root @ step 5
+    t.checkpoints.best.save()                # psnr root @ step 5
     t.checkpoint.step.assign(9)
-    t.loss_checkpoint_manager.save()           # loss_best @ step 9
+    t.checkpoints.loss_best.save()           # loss_best @ step 9
 
 
 def test_restore_latest_picks_max_step_track(_tiny_model, tmp_path):

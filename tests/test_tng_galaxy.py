@@ -159,7 +159,7 @@ def test_atlas_filters_orientations_that_would_enlarge(tmp_path):
     )
 
     assert tuple(view.orientation for view in views) == (2, 3, 4, 5)
-    assert atlas.eligible_galaxies(0.5, 0.05) == (galaxy,)
+    assert [atlas.galaxies[i] for i in atlas.eligible_indices(0.5, 0.05)] == [galaxy]
     assert atlas.eligible_views(galaxy, 0.7, 0.05) == ()
 
 
@@ -242,8 +242,6 @@ def test_native_source_and_photometry_are_cached_by_renderer(tmp_path):
     assert info["source_entries"] == 1
     assert info["native_photometry_entries"] == 1
     assert info["source_bytes"] > 0
-    renderer.clear_caches()
-    assert renderer.cache_info()["source_entries"] == 0
 
 
 def test_physical_redshift_render_supports_typed_total_vis_normalization(tmp_path):

@@ -14,7 +14,6 @@ return cutout FITS / a multi-band :class:`~euclid_polish.image.Image`.
 
 from __future__ import annotations
 
-import math
 import os
 import tempfile
 import threading
@@ -194,54 +193,6 @@ class EuclidCatalog:
                 magnitude=float(uJy_to_ab_mag(flux)), flux_psf_uJy=flux,
                 fluxerr_psf_uJy=ferr if ferr is not None else float("nan"),
                 kind="star"))
-        return objs
-
-    def query_galaxies(self, ra: float, dec: float, radius_deg: float, *,
-                       limit: int = Config.GalaxySelection.MAX_RESULTS,
-                       diam_lo_arcsec: float = Config.GalaxySelection.DIAM_LO_ARCSEC,
-                       diam_hi_arcsec: float = Config.GalaxySelection.DIAM_HI_ARCSEC,
-                       mag_floor: float = Config.GalaxySelection.MAG_FLOOR,
-                       ) -> list[CatalogObject]:
-        """Clean, resolved, bigger-end galaxies in a cone (``kind='galaxy'``).
-
-        Server-side cuts: extended + non-spurious via NULL-safe flag tests
-        (``point_like_flag``/``spurious_flag`` ``IS NULL OR = 0`` — the MER flags
-        are NULL for ordinary sources and only set ``= 1`` for point-like /
-        spurious ones, so a bare ``= 0`` matched nothing), clean
-        (``det_quality_flag = 0``), segmentation area within the
-        ``diam_lo_arcsec``–``diam_hi_arcsec`` diameter window, capped at ``limit``
-        rows. Here we drop sources fainter than ``mag_floor``. All four default to
-        :class:`Config.GalaxySelection`.
-        """
-        if radius_deg <= 0:
-            raise ValueError(f"radius_deg must be positive, got {radius_deg}")
-        area_lo = math.pi * ((diam_lo_arcsec / 2.0) / Config.VIS_PIXEL_SCALE_ARCSEC) ** 2
-        area_hi = math.pi * ((diam_hi_arcsec / 2.0) / Config.VIS_PIXEL_SCALE_ARCSEC) ** 2
-        query = (
-            f"SELECT TOP {limit} object_id, right_ascension, declination, "
-            "segmentation_area, flux_vis_psf FROM catalogue.mer_catalogue "
-            f"WHERE CONTAINS(POINT('ICRS', right_ascension, declination), "
-            f"CIRCLE('ICRS', {ra}, {dec}, {radius_deg})) = 1 "
-            "AND (point_like_flag IS NULL OR point_like_flag = 0) "
-            "AND (spurious_flag IS NULL OR spurious_flag = 0) "
-            "AND det_quality_flag = 0 "
-            f"AND segmentation_area BETWEEN {area_lo:.1f} AND {area_hi:.1f} "
-            "AND flux_vis_psf IS NOT NULL AND flux_vis_psf > 0")
-        job = Euclid.launch_job(query)
-        results = job.get_results() if job is not None else None
-
-        objs: list[CatalogObject] = []
-        for row in results or []:
-            r = number_of(row["right_ascension"])
-            d = number_of(row["declination"])
-            flux = number_of(row["flux_vis_psf"])
-            if r is None or d is None or flux is None or flux <= 0:
-                continue
-            mag = float(uJy_to_ab_mag(flux))
-            if mag >= mag_floor:
-                continue
-            objs.append(CatalogObject(ra=r, dec=d, magnitude=mag,
-                                      flux_psf_uJy=flux, kind="galaxy"))
         return objs
 
     # ------------------------------------------------------------------

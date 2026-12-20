@@ -45,7 +45,3 @@ class LRUByteCache[Value]:
 
     def discard(self, key: tuple) -> None:
         self.nbytes -= self._entries.pop(key)[1]
-
-    def clear(self) -> None:
-        self._entries.clear()
-        self.nbytes = 0

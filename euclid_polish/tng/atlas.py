@@ -333,19 +333,6 @@ class TNGAtlas:
         minimum_native_re_px = target / pixel_scale
         return np.flatnonzero(self._max_native_re_px >= minimum_native_re_px)
 
-    def eligible_galaxies(
-        self,
-        target_re_arcsec: float,
-        pixel_scale_arcsec: float,
-    ) -> tuple[TNGGalaxy, ...]:
-        """Return galaxies having at least one shrink-only eligible view."""
-        return tuple(
-            self.galaxies[index]
-            for index in self.eligible_indices(
-                target_re_arcsec, pixel_scale_arcsec,
-            )
-        )
-
     def view(self, galaxy: TNGGalaxy, orientation: int) -> TNGView:
         """Materialize one typed view from validated atlas metadata."""
         selected = self._require_galaxy(galaxy)

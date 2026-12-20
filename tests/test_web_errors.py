@@ -34,7 +34,7 @@ def test_one_shared_http_exception_handler_for_the_whole_app(app):
     """Any module registering its own HTTPException handler would break the
     others' JSON errors — there must be exactly the shared one."""
     assert _http_exception_handlers(app) == [errors.json_http_error]
-    assert "/viewer/" in errors.json_prefixes(app)
+    assert "/viewer/" in app.extensions[errors.EXTENSION_KEY]
 
 
 def test_viewer_routing_errors_are_json(app):
@@ -69,7 +69,7 @@ def test_other_paths_keep_flask_default_errors(app):
 def test_the_whole_api_prefix_answers_json_errors(app):
     """Every ``/api/*`` error is ``{ok: false, error}`` with its status — the
     SPA's client shows the message instead of "HTTP 404 NOT FOUND"."""
-    assert "/api/" in errors.json_prefixes(app)
+    assert "/api/" in app.extensions[errors.EXTENSION_KEY]
     client = app.test_client()
     for method, path, status in [
         ("get", "/api/definitely-not-a-route", 404),
@@ -120,7 +120,7 @@ def test_a_second_prefix_joins_instead_of_replacing(app):
     errors.json_errors_for(app, "/api/example-json/")
     errors.json_errors_for(app, "/api/example-json/")          # idempotent
     assert _http_exception_handlers(app) == [errors.json_http_error]
-    assert errors.json_prefixes(app).count("/api/example-json/") == 1
+    assert app.extensions[errors.EXTENSION_KEY].count("/api/example-json/") == 1
     client = app.test_client()
     other = client.get("/api/example-json/missing")
     assert other.status_code == 404 and other.is_json

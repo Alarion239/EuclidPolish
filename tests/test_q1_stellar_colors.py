@@ -8,6 +8,9 @@ import pytest
 
 from euclid_polish.config import Config
 from euclid_polish.population.survey import star_colors as helper
+from euclid_polish.sky.observation.q1_fields import Q1_FIELDS
+
+FIELDS = tuple((field.ra, field.dec, field.name) for field in Q1_FIELDS)
 
 
 class _GaiaResult(list):
@@ -82,9 +85,9 @@ def test_stellar_colour_query_is_magnitude_stratified_and_fixed_field(
     assert all("mer.point_like_prob >= 0.9" in query for query in euclid_queries)
     assert all(
         str(field[0]) in euclid_queries[0]
-        for field in helper.Q1_STELLAR_COLOR_FIELDS
+        for field in FIELDS
     )
-    assert len(gaia_queries) == len(helper.Q1_STELLAR_COLOR_FIELDS)
+    assert len(gaia_queries) == len(FIELDS)
     assert result["euclid"]["random_centres"] is False
     assert result["gaia"]["random_centres"] is False
     assert "cone_count" not in result["gaia"]
@@ -111,10 +114,10 @@ def test_stellar_colour_state_rejects_legacy_random_metadata(
         "version": helper.Q1_STELLAR_COLOR_SAMPLE_VERSION,
         "sampling_kind": "fixed_q1_magnitude_stratified_color_fields",
         "random_centres": True,
-        "field_count": len(helper.Q1_STELLAR_COLOR_FIELDS),
+        "field_count": len(FIELDS),
         "fields": [
             {"ra": ra, "dec": dec, "name": name}
-            for ra, dec, name in helper.Q1_STELLAR_COLOR_FIELDS
+            for ra, dec, name in FIELDS
         ],
     }
     helper.q1_stellar_color_meta_path().write_text(json.dumps(payload))
@@ -177,9 +180,9 @@ def test_colour_query_falls_back_to_irsa_per_cone_when_esa_fails(
 
     result = helper.query_q1_stellar_color_sample()
 
-    assert len(irsa_queries) == len(helper.Q1_STELLAR_COLOR_FIELDS)
+    assert len(irsa_queries) == len(FIELDS)
     for query, (ra, dec, _name) in zip(
-        irsa_queries, helper.Q1_STELLAR_COLOR_FIELDS, strict=True,
+        irsa_queries, FIELDS, strict=True,
     ):
         assert "euclid_q1_mer_catalogue AS mer" in query
         assert "euclid_q1_phz_classification AS cls" in query

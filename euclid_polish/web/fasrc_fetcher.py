@@ -116,12 +116,6 @@ def _under(path: str, pin: str) -> bool:
     return path == pin or path.startswith(pin + os.sep)
 
 
-def is_pinned(local_path: str, pins: Iterable[str] | None = None) -> bool:
-    """True iff the cache path ``local_path`` is, or lies under, a pinned mirror."""
-    real = os.path.realpath(local_path)
-    return any(_under(real, pin) for pin in (_pinned_paths() if pins is None else pins))
-
-
 # ---------------------------------------------------------------------------
 # Single-flight locks per path
 # ---------------------------------------------------------------------------
@@ -245,18 +239,6 @@ def _split_bytes(index: dict[str, tuple[int, float]], pins: Iterable[str]) -> tu
         else:
             evictable += size
     return pinned, evictable
-
-
-def _indexed_usage() -> tuple[int, int]:
-    """``(pinned, evictable)`` bytes per the size index (walks only when cold)."""
-    pins = _pinned_paths()
-    with _INDEX_LOCK:
-        return _split_bytes(_index_locked(), pins)
-
-
-def cache_size_bytes() -> int:
-    """Total bytes in the cache, pinned mirrors included (a fresh walk)."""
-    return sum(s for _p, s, _t in _cache_files())
 
 
 def cache_usage() -> dict[str, Any]:

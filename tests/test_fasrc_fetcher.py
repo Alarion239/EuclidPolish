@@ -15,7 +15,6 @@ from euclid_polish.web.fasrc_fetcher import (
     FetchResult,
     _local_path_for,
     allowed_remote_roots,
-    cache_size_bytes,
     fetch_one_file,
     is_allowed_remote_path,
 )
@@ -148,11 +147,11 @@ class TestCacheEviction:
     def test_cache_size_reads_existing_files(self, tmp_path, monkeypatch):
         monkeypatch.setattr(Config, "FASRC_CACHE_DIR", str(tmp_path))
         # No files → 0
-        assert ff.cache_size_bytes() == 0
+        assert ff.cache_usage()["total_bytes"] == 0
         # Write a couple of files
         (tmp_path / "a").write_bytes(b"x" * 100)
         (tmp_path / "b").write_bytes(b"y" * 200)
-        assert ff.cache_size_bytes() == 300
+        assert ff.cache_usage()["total_bytes"] == 300
 
     def test_evict_lru_frees_oldest_first(self, tmp_path, monkeypatch):
         monkeypatch.setattr(Config, "FASRC_CACHE_DIR", str(tmp_path))

@@ -342,14 +342,6 @@ def _sample_index(y, x, band) -> np.ndarray:
     return np.stack([np.arange(y.size), y, x, band], axis=1).astype(np.int32)
 
 
-def _terms(net: KneeNet, windows_e, y, x, band) -> tuple[tf.Tensor, tf.Tensor]:
-    """The knee terms of one sample per window (eager): ``windows_e`` ``(B, h,
-    w, C)`` electrons, ``y, x`` the window-local HR pixel and ``band`` the
-    output band of each → ``(values (B,), t (B, h, w, K, C))``."""
-    return _values_and_terms(net, tf.convert_to_tensor(windows_e, tf.float32),
-                             tf.constant(_sample_index(y, x, band)))
-
-
 def _compiled(net: KneeNet) -> tuple[Any, Any]:
     """``net``'s compiled passes: the gradient pass ``(x_e, idx, centre) →
     (values, Σ_u |t| (B, K, C), the same Σ over the LR pixels within

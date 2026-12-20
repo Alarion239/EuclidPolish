@@ -21,7 +21,6 @@ from euclid_polish.population.survey.star_colors import (
     Q1_STELLAR_COLOR_SAMPLE_VERSION,
 )
 from euclid_polish.population.survey.star_counts import (
-    Q1_DEEP_FIELD_AREA_ARCMIN2,
     Q1_STAR_COUNT_VERSION,
     q1_star_counts_path,
 )
@@ -31,6 +30,7 @@ from euclid_polish.sky.generation.sky_simulator import (
     SkySimulatorConfig,
 )
 from euclid_polish.sky.generation.stellar_sed import EmpiricalStellarPrior
+from euclid_polish.sky.observation.calibration_release import Q1_AREA_DEG2
 from euclid_polish.tng import (
     TNGAtlas,
     TNGGalaxy,
@@ -43,6 +43,8 @@ from euclid_polish.tng.radius_manifest import (
 from euclid_polish.web.helpers.population_calibration import activate_star_candidate, star_state
 from tests._star_fixtures import fixture_star_color_model
 from tests.test_sky_simulator import StaticPrior
+
+Q1_DEEP_FIELD_AREA_ARCMIN2 = Q1_AREA_DEG2 * 3600.0
 
 
 def _straight_law_payload(

@@ -12,7 +12,6 @@ from euclid_polish.population.euclid_galaxy_prior import (
 from euclid_polish.population.magnitude_law import (
     ContinuousBrightBridgeFaintCappedMagnitudeLaw,
     StraightMagnitudeLaw,
-    fit_shared_slope,
     fit_straight_region,
 )
 
@@ -244,23 +243,6 @@ def test_straight_region_selects_widest_passing_consecutive_window():
     assert fit.start == 5
     assert fit.stop == magnitude.size - 5
     assert fit.slope == pytest.approx(0.35)
-
-
-def test_shared_slope_keeps_separate_survey_normalisations():
-    x_gaia = np.linspace(13.0, 20.0, 50)
-    x_q1 = np.linspace(18.0, 23.0, 40)
-    slope = 0.18
-    gaia = 10.0 ** (slope * x_gaia - 3.0)
-    q1 = 10.0 ** (slope * x_q1 - 3.7)
-    fitted_slope, intercepts, covariance, r_squared, rms = fit_shared_slope([
-        (x_gaia, gaia, 0.05 * gaia),
-        (x_q1, q1, 0.05 * q1),
-    ])
-    assert fitted_slope == pytest.approx(slope)
-    assert intercepts == pytest.approx([-3.0, -3.7])
-    assert covariance.shape == (3, 3)
-    assert r_squared == pytest.approx(1.0)
-    assert rms < 1.0e-10
 
 
 def test_old_empirical_or_inconsistent_payloads_fail_closed():

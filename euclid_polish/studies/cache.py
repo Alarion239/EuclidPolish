@@ -130,11 +130,6 @@ class FieldCache:
                     out.add(name)
         return out
 
-    def is_cached(self, study_id: str, fid: str, names: Iterable[str],
-                  products: Mapping[str, Mapping[str, Any]] | None = None) -> bool:
-        wanted = set(names)
-        return bool(wanted) and wanted <= self.cached_products(study_id, fid, products)
-
     def entries(self) -> list[tuple[int, Path, int]]:
         """``(last use ns, product file, bytes)`` of every cached product,
         least recently used first."""

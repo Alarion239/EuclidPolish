@@ -165,7 +165,6 @@ def test_eligible_indices_match_the_linear_scan_exactly(atlas):
 
         assert np.all(np.diff(indices) > 0)              # ascending, unique
         assert tuple(atlas.galaxies[i] for i in indices) == expected
-        assert atlas.eligible_galaxies(target, PIXEL_SCALE) == expected
 
 
 def test_donor_eligibility_matches_the_linear_scan_exactly(atlas):
@@ -272,4 +271,4 @@ def test_empty_atlas_has_no_eligible_donors(tmp_path):
         radii=TNGRadiusManifest({}, "e" * 64),
     )
     assert empty.eligible_indices(0.1, PIXEL_SCALE).size == 0
-    assert empty.eligible_galaxies(0.1, PIXEL_SCALE) == ()
+    assert empty.eligible_indices(0.1, PIXEL_SCALE).size == 0

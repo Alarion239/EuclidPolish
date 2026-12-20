@@ -67,11 +67,6 @@ def json_errors_for(app: Flask, *prefixes: str) -> None:
             registered.append(prefix)
 
 
-def json_prefixes(app: Flask) -> list[str]:
-    """The path prefixes whose errors are JSON (registration order)."""
-    return list(app.extensions.get(EXTENSION_KEY) or [])
-
-
 def json_http_error(error: HTTPException):
     """JSON ``{ok: false, error}`` under a registered prefix, else Flask's default."""
     prefixes = tuple(current_app.extensions.get(EXTENSION_KEY) or ())

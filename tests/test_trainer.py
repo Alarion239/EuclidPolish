@@ -583,7 +583,7 @@ class TestWindowedSpikeGuard:
         assert "in steps 1–3" in spikes[0] and "in steps 4–6" in spikes[1]
         assert any("halved learning rate" in w for w in warnings)
         assert trainer.parts.learning_rate.scale == 0.5
-        assert trainer.checkpoint_manager.latest_checkpoint is None
+        assert trainer.checkpoints.best.latest_checkpoint is None
         log_path = os.path.join(ckpt_dir, "training_log.csv")
         rows = open(log_path).read().strip().splitlines() if os.path.exists(log_path) else []
         assert len(rows) <= 1                         # header only, no validation row

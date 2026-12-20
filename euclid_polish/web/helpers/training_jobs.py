@@ -133,8 +133,9 @@ def _fork_source(job: dict) -> str | None:
 
 
 def _own_job_recipe(job: dict, index: int) -> dict:
-    """:func:`job_member_recipe` before a fork's source is resolved: the
-    job's run-wide params overridden by the member's ``member_spec`` entry."""
+    """What array task ``index`` of a job trains, before a fork's source is resolved: the
+    job's run-wide params overridden by the member's ``member_spec`` entry, the way
+    ``scripts/train_ensemble.py`` applies them."""
     params = job.get("params") or {}
     entries = _spec_entries(params)
     values = {**params, **(entries[index] if 0 <= index < len(entries) else {})}
@@ -201,33 +202,19 @@ def _resolve_fork(recipe: dict, own: dict[str, dict], base: str,
     return out
 
 
-def job_member_recipe(job: dict, index: int, *, jobs: list[dict] | None = None,
-                      base: str | None = None) -> dict:
-    """The recipe array task ``index`` of an ``ensemble_train`` job (a
-    :func:`training_jobs` row) trained: the run-wide task params overridden by
-    that member's ``member_spec`` entry, the way ``scripts/train_ensemble.py``
-    applies them. Ledger spellings: ``learn_output_knee`` (the learned head;
-    ``output_knee`` is then its starting value), ``xla``, ``bf16``. Keys:
-    ``asinh_knees, output_knee, learn_output_knee, num_res_blocks, steps,
-    batch_size, crops_per_field, xla, bf16, fork_from``.
-
-    A FORK inherits its source's knees and depth (:data:`_FORK_INHERITED`):
-    from the source's local ``origin.json`` (``base``, default the folder
-    of the models) when present, else from the source's ledger recipe (``jobs``,
-    default the local job log), followed through chains of forks."""
-    recipe = _own_job_recipe(job, index)
-    if not recipe["fork_from"]:
-        return recipe
-    own = _own_ledger_recipes(training_jobs() if jobs is None else jobs)
-    return _resolve_fork(recipe, own, locations.ensemble_dir() if base is None else base, frozenset())
-
-
 def ledger_member_recipes(jobs: list[dict] | None = None, *,
                           base: str | None = None) -> dict[str, dict]:
-    """member name → the recipe (:func:`job_member_recipe`, forks resolved
-    from their source) of the newest ``ensemble_train`` add/fork job that
+    """member name → the recipe of the newest ``ensemble_train`` add/fork job that
     created it, from the local job log (continue jobs only resume a member;
-    they never change its recipe)."""
+    they never change its recipe).
+
+    Ledger spellings: ``learn_output_knee`` (the learned head; ``output_knee`` is then its starting
+    value), ``xla``, ``bf16``. Keys: ``asinh_knees, output_knee, learn_output_knee, num_res_blocks, steps,
+    batch_size, crops_per_field, xla, bf16, fork_from``.
+
+    A FORK inherits its source's knees and depth (:data:`_FORK_INHERITED`): from the source's local
+    ``origin.json`` (``base``, default the folder of the models) when present, else from the source's
+    recipe in the job log, followed through chains of forks."""
     own = _own_ledger_recipes(training_jobs() if jobs is None else jobs)
     base = locations.ensemble_dir() if base is None else base
     return {name: _resolve_fork(recipe, own, base, frozenset({name}))

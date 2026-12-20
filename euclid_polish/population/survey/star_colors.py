@@ -36,13 +36,11 @@ from euclid_polish.sky.observation.calibration_release import (
     active_release,
     population_dir,
 )
-from euclid_polish.sky.observation.q1_fields import Q1_FIELDS
 
 Q1_STELLAR_COLOR_SAMPLE_VERSION = 2
 Q1_STELLAR_COLOR_MAG_BIN_WIDTH = 0.5
 Q1_STELLAR_COLOR_ROWS_PER_BIN = 500
 Q1_STELLAR_COLOR_FIELD_RADIUS_DEG = COLOR_FIELD_RADIUS_DEG
-Q1_STELLAR_COLOR_FIELDS = tuple((f.ra, f.dec, f.name) for f in Q1_FIELDS)
 GAIA_TAP_PROVIDER = "ARI Gaia TAP"
 GAIA_TAP_URL = "https://gaia.ari.uni-heidelberg.de/tap"
 GAIA_SYNC_MAXREC = 10_000

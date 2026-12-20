@@ -45,10 +45,6 @@ class ProvId:
     def __str__(self) -> str:
         return self.value
 
-    def as_filename_token(self) -> str:
-        """The token to embed in an artifact's filename."""
-        return self.value
-
     @property
     def is_sentinel(self) -> bool:
         """``True`` for the reserved "unknown provenance" id."""

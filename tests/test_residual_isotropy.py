@@ -178,7 +178,7 @@ def test_the_moving_average_travels_with_the_checkpoint(tmp_path):
     first = _trainer(tmp_path / "m", isotropy=ResidualIsotropy(), weight=1.0)
     for _ in range(2):
         first.train_step(lr, hr)
-    first.checkpoint_manager.save()
+    first.checkpoints.best.save()
     saved = first.checkpoint.isotropy.mean.numpy()
     resumed = _trainer(tmp_path / "m", isotropy=ResidualIsotropy(), weight=1.0)
     np.testing.assert_array_equal(resumed.checkpoint.isotropy.mean.numpy(), saved)
@@ -186,7 +186,7 @@ def test_the_moving_average_travels_with_the_checkpoint(tmp_path):
     # and one with it loads into a trainer without it.
     plain = _trainer(tmp_path / "p")
     plain.train_step(lr, hr)
-    plain.checkpoint_manager.save()
+    plain.checkpoints.best.save()
     added = _trainer(tmp_path / "p", isotropy=ResidualIsotropy(), weight=1.0)
     assert int(added.checkpoint.step.numpy()) == 1
     np.testing.assert_array_equal(added.checkpoint.isotropy.mean.numpy(), 1.0)

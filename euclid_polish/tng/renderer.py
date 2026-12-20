@@ -191,11 +191,6 @@ class TNGRenderer:
         """
         self.sources.prefetch(view)
 
-    def clear_caches(self) -> None:
-        """Release every donor and PSF cache owned by this renderer."""
-        self.sources.clear()
-        self.apertures.clear()
-
     def cache_info(self) -> dict[str, int]:
         """Return compact cache counts and resident-byte totals."""
         sources, apertures = self.sources, self.apertures

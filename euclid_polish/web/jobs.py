@@ -159,11 +159,6 @@ class Job:
         if self.cancel_requested:
             raise JobCancelled(self.job_id)
 
-    @property
-    def cancellable(self) -> bool:
-        with self._lock:
-            return self.status == "running" and not self.cancel_requested
-
     def complete(self, result: Any) -> None:
         with self._lock:
             self.result = result

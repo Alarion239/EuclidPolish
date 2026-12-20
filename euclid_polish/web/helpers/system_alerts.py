@@ -63,7 +63,6 @@ STAGE_LABELS = {
     "real-sr": "Real SR",
     "figures": "Figures",
 }
-STAGE_ORDER = tuple(STAGE_LABELS)
 
 #: What each blocker id of the synthetic_generate gate names.
 _BLOCKER_TEXT = {"galaxy-model": "the galaxy model", "star-prior": "the stellar prior"}

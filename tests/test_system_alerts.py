@@ -80,7 +80,7 @@ def test_six_stages_in_loop_order_each_with_one_short_reason():
     out = sa.loop_stages(alerts=alerts(), overview=overview(), members=MEMBERS, jobs=[], plates=PLATES,
                          catalog=CATALOG, now=NOW)
     assert [s["label"] for s in out] == ["Priors", "Records", "Models", "Production", "Real SR", "Figures"]
-    assert [s["id"] for s in out] == list(sa.STAGE_ORDER)
+    assert [s["id"] for s in out] == list(sa.STAGE_LABELS)
     assert {s["state"] for s in out} == {"current"}
     s = {x["id"]: x for x in out}
     assert s["priors"]["reason"] == "galaxies v15 · stars · noise v5"
@@ -285,7 +285,7 @@ def sources(monkeypatch):
 
 def test_loop_payload_gathers_memoises_and_recomputes_when_fresh(sources):
     out = sa.loop_payload(alerts=alerts, check_records_noise=dict)
-    assert [s["id"] for s in out["stages"]] == list(sa.STAGE_ORDER)
+    assert [s["id"] for s in out["stages"]] == list(sa.STAGE_LABELS)
     assert out["counts"]["current"] == 6 and out["errors"] == {}
     sa.loop_payload(alerts=alerts, check_records_noise=dict)
     assert sources["n"] == 1

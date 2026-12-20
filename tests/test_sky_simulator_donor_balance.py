@@ -171,7 +171,6 @@ def test_fields_are_bit_identical_to_the_linear_scan_eligibility(
         _old_eligible_morphology_indices,
     )
     monkeypatch.setattr(TNGAtlas, "_require_galaxy", _old_require_galaxy)
-    monkeypatch.setattr(TNGAtlas, "eligible_galaxies", _old_eligible_galaxies)
     old = _fields(
         make_simulator(atlas_paths, prior_factory()), 41, 4, tmp_path / "old.csv",
     )

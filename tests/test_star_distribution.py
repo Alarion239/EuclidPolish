@@ -16,9 +16,9 @@ from euclid_polish.population.calibration.star_sample import StarRows, require_c
 from euclid_polish.population.survey.star_colors import (
     GAIA_TAP_PROVIDER,
     Q1_STELLAR_COLOR_FIELD_RADIUS_DEG,
-    Q1_STELLAR_COLOR_FIELDS,
     Q1_STELLAR_COLOR_SAMPLE_VERSION,
 )
+from euclid_polish.sky.observation.q1_fields import Q1_FIELDS
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import star_population
 from euclid_polish.web.helpers.star_population import _star_distribution_from_rows
@@ -255,14 +255,14 @@ def test_stellar_colour_cache_rejects_legacy_random_fields():
     meta = {
         "version": Q1_STELLAR_COLOR_SAMPLE_VERSION,
         "sampling_kind": "fixed_q1_magnitude_stratified_color_fields",
-        "field_count": len(Q1_STELLAR_COLOR_FIELDS),
+        "field_count": len(Q1_FIELDS),
         "radius_deg": Q1_STELLAR_COLOR_FIELD_RADIUS_DEG,
         "tap_provider": GAIA_TAP_PROVIDER,
         "query_mode": "sync",
         "random_centres": False,
         "fields": [
             {"ra": ra, "dec": dec, "name": name}
-            for ra, dec, name in Q1_STELLAR_COLOR_FIELDS
+            for ra, dec, name in ((f.ra, f.dec, f.name) for f in Q1_FIELDS)
         ],
     }
     require_current_color_fields(meta)

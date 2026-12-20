@@ -13,9 +13,9 @@ from flask import Flask
 
 from euclid_polish.config import Config
 from euclid_polish.web.app import create_app
+from euclid_polish.web.helpers import fits_inspect
 from euclid_polish.web.helpers.fits_render import (
     _fits_file_info,
-    _read_fits_header_rows,
 )
 from euclid_polish.web.helpers.paths import (
     _inspectable_roots,
@@ -112,7 +112,7 @@ class TestPathResolution:
 class TestHeaderReader:
 
     def test_returns_one_row_per_hdu(self, cutout_fits):
-        rows = _read_fits_header_rows(cutout_fits)
+        rows = fits_inspect.file_summary(cutout_fits, cards=True)["hdus"]
         assert len(rows) >= 1
         primary = rows[0]
         assert primary["hdu_index"] == 0
@@ -122,7 +122,7 @@ class TestHeaderReader:
         assert np.dtype(primary["dtype"]).itemsize == 4
 
     def test_includes_custom_card(self, cutout_fits):
-        rows = _read_fits_header_rows(cutout_fits)
+        rows = fits_inspect.file_summary(cutout_fits, cards=True)["hdus"]
         keys = {c[0] for c in rows[0]["cards"]}
         assert "TESTKEY" in keys
         assert "OBJECT" in keys

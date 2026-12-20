@@ -278,13 +278,6 @@ def universal_member_dirs(base_dir: str) -> list[str]:
     return out
 
 
-def universal_labels(base_dir: str) -> list[str]:
-    """``NNN·psnr`` labels of :func:`universal_member_dirs` (PSNR-best
-    checkpoint, like the members)."""
-    return [os.path.basename(d).removeprefix("member_") + "·psnr"
-            for d in universal_member_dirs(base_dir)]
-
-
 def add_universal_entry(base_dir: str, name: str) -> str:
     """Register ``name`` (any :func:`member_name` spelling) as a universal
     model and return its normalized name. Idempotent (no write when already

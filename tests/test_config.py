@@ -57,7 +57,6 @@ def test_channel_counts():
     # in the same order as the LR input (band k -> band k).
     assert Config.NUM_HR_CHANNELS == 4
     assert Config.HR_TARGET_BAND_NAMES == Config.LR_INPUT_BAND_NAMES
-    assert Config.HR_TARGET_BAND_NAME == "VIS"
 
 
 # ---------------------------------------------------------------------------
@@ -171,16 +170,6 @@ def test_cosmos2025_band_to_column_map_covers_all_bands():
     for band in Config.LR_INPUT_BAND_NAMES:
         assert band in mapping
         assert mapping[band].startswith(("hst-", "uvista-"))
-
-
-def test_star_band_offsets_cover_all_bands():
-    offsets = Config.STAR_BAND_OFFSETS_MAG
-    assert offsets["VIS"] == 0.0
-    for band in Config.LR_INPUT_BAND_NAMES:
-        assert band in offsets
-        assert isinstance(offsets[band], float)
-    # m_band - m_VIS is negative for the NIR-brighter stellar locus.
-    assert all(offsets[band] < 0.0 for band in ("Y_E", "J_E", "H_E"))
 
 
 # ---------------------------------------------------------------------------

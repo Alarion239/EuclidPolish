@@ -94,7 +94,7 @@ def test_window_side_covers_the_receptive_field():
 def test_the_knee_terms_sum_to_the_direct_electron_gradient():
     net = _net()
     lr = _field(16)
-    values, terms = ka._terms(net, tf.constant(lr[None]), np.array([13]), np.array([17]), np.array([2]))
+    values, terms = ka._values_and_terms(net, tf.constant(lr[None]), tf.constant([[0, 13, 17, 2]]))
     t = terms.numpy()[0]                                # (h, w, K, C)
     assert t.shape == (16, 16, len(KNEES), 4)
     _, direct = _full_field(net, lr, 13, 17, 2)

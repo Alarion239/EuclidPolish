@@ -33,13 +33,17 @@ def _fetch(remote, record, cache, products=None):
                               products=products)
 
 
+def _is_cached(cache, study_id, fid, names, products):
+    return set(names) <= cache.cached_products(study_id, fid, products)
+
+
 def test_fetch_pulls_the_core_products_verified(remote, tmp_path):
     record = field_record("test-00001")
     cache = study_cache.FieldCache(tmp_path / "cache")
     out = _fetch(remote, record, cache)
     assert sorted(out["fetched"]) == sorted(CORE) and out["skipped"] == []
-    assert cache.is_cached(STUDY_ID, "test-00001", fields.core_products(record), record["products"])
-    assert not cache.is_cached(STUDY_ID, "test-00001", ["member_01"], record["products"])
+    assert _is_cached(cache, STUDY_ID, "test-00001", fields.core_products(record), record["products"])
+    assert not _is_cached(cache, STUDY_ID, "test-00001", ["member_01"], record["products"])
     np.testing.assert_array_equal(cache.load(STUDY_ID, "test-00001", "hr"), saved_product("test-00001", "hr"))
     # Every pull is one product file, never the whole field directory.
     assert all(p.rsplit("/", 1)[-1].endswith((".npz", ".json")) for p in remote.pulled)
@@ -69,7 +73,7 @@ def test_fetch_all_members_that_fit(remote, tmp_path):
     _fetch(remote, record, cache)
     out = _fetch(remote, record, cache, products="members")
     assert out["fetched"] == ["member_01", "member_02"] and out["skipped"] == ["member_03"]
-    assert cache.is_cached(STUDY_ID, "test-00001", fields.core_products(record), record["products"])
+    assert _is_cached(cache, STUDY_ID, "test-00001", fields.core_products(record), record["products"])
 
 
 def test_fetch_rejects_a_corrupted_remote_copy(remote, tmp_path):
@@ -79,7 +83,7 @@ def test_fetch_rejects_a_corrupted_remote_copy(remote, tmp_path):
     cache = study_cache.FieldCache(tmp_path / "cache")
     with pytest.raises(fields.FetchError, match="mean"):
         _fetch(remote, record, cache)
-    assert not cache.is_cached(STUDY_ID, "test-00001", ["mean"], record["products"])
+    assert not _is_cached(cache, STUDY_ID, "test-00001", ["mean"], record["products"])
     assert not (cache.field_dir(STUDY_ID, "test-00001") / "mean.npz").exists()
 
 
@@ -90,8 +94,8 @@ def test_the_budget_evicts_least_recently_used_products_of_other_fields(remote, 
     cache = study_cache.FieldCache(tmp_path / "cache", budget=int(core * 1.6))
     _fetch(remote, a, cache)
     _fetch(remote, b, cache)
-    assert cache.is_cached(STUDY_ID, "test-00001", fields.core_products(b), b["products"])
-    assert not cache.is_cached(STUDY_ID, "test-00000", fields.core_products(a), a["products"])
+    assert _is_cached(cache, STUDY_ID, "test-00001", fields.core_products(b), b["products"])
+    assert not _is_cached(cache, STUDY_ID, "test-00000", fields.core_products(a), a["products"])
     assert cache.total() <= cache.budget
 
 
@@ -124,9 +128,9 @@ def test_the_lru_follows_local_use_not_upload_time(remote, tmp_path):
     time.sleep(0.01)
     _fetch(remote, b, cache)
     _fetch(remote, c, cache)
-    assert fields.core_products(b) and cache.is_cached(STUDY_ID, "test-00001",
+    assert fields.core_products(b) and _is_cached(cache, STUDY_ID, "test-00001",
                                                         fields.core_products(b), b["products"])
-    assert not cache.is_cached(STUDY_ID, "test-00000", fields.core_products(a), a["products"])
+    assert not _is_cached(cache, STUDY_ID, "test-00000", fields.core_products(a), a["products"])
 
 
 def test_reservations_keep_two_jobs_inside_the_margin(remote, tmp_path, monkeypatch):

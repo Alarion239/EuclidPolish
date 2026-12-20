@@ -82,6 +82,17 @@ def _plant(remote: str, size: int, mtime: float) -> str:
     return local
 
 
+def _is_pinned(local_path: str) -> bool:
+    real = os.path.realpath(local_path)
+    return any(ff._under(real, pin["path"]) for pin in ff.pinned_mirrors())
+
+
+def _indexed_usage() -> tuple[int, int]:
+    """``(pinned, evictable)`` bytes of the size index, without a walk of a warm one."""
+    with ff._INDEX_LOCK:
+        return ff._split_bytes(ff._index_locked(), ff._pinned_paths())
+
+
 def _disk_bytes(root: str) -> tuple[int, int]:
     """``(pinned, evictable)`` bytes on disk under ``root`` (no ``os.walk``)."""
     pinned = evictable = 0
@@ -91,7 +102,7 @@ def _disk_bytes(root: str) -> tuple[int, int]:
             for entry in it:
                 if entry.is_dir(follow_symlinks=False):
                     stack.append(entry.path)
-                elif ff.is_pinned(entry.path):
+                elif _is_pinned(entry.path):
                     pinned += entry.stat().st_size
                 else:
                     evictable += entry.stat().st_size
@@ -116,13 +127,13 @@ def test_the_pins_follow_the_sync_helpers(ssh):
     assert records_dir == ff._local_path_for(RECORDS)
     targets = record_jobs.sync_targets(paths._sky_records_remote_dir(), list(sky_records.SUBSETS),
                                  list(record_jobs.SYNC_KINDS))
-    assert targets and all(ff.is_pinned(ff._local_path_for(r)) for r in targets.values())
+    assert targets and all(_is_pinned(ff._local_path_for(r)) for r in targets.values())
     sidecar = f"{paths._sky_records_remote_dir()}/{sky_records.artifact_sidecar_name('ab12cd34')}"
-    assert ff.is_pinned(ff._local_path_for(sidecar))
-    assert ff.is_pinned(ff._local_path_for(status._fasrc_catalog_remote_path()))
+    assert _is_pinned(ff._local_path_for(sidecar))
+    assert _is_pinned(ff._local_path_for(status._fasrc_catalog_remote_path()))
     for remote in (BACKUP + "/hr_test.tfrecord", CUTOUT, PSF, f"{DATA}/images/other.tfrecord",
                    f"{DATA}/euclid_stars/stars_old.csv"):
-        assert not ff.is_pinned(ff._local_path_for(remote)), remote
+        assert not _is_pinned(ff._local_path_for(remote)), remote
     assert {pin["id"] for pin in ff.pinned_mirrors()} == {"records", "stars-catalog"}
 
 
@@ -225,7 +236,7 @@ def test_the_size_index_stays_correct_across_pulls_and_evictions(ssh, monkeypatc
     ssh.sizes[PSF] = 200
     _pull(PSF)
     assert len(walks) == 1
-    assert ff._indexed_usage() == _disk_bytes(root) == (2000, 500)
+    assert _indexed_usage() == _disk_bytes(root) == (2000, 500)
 
     # … later misses under the cap walk nothing, and a re-pull of the same
     # file with a new size replaces its entry instead of adding to it.
@@ -234,7 +245,7 @@ def test_the_size_index_stays_correct_across_pulls_and_evictions(ssh, monkeypatc
     ssh.sizes[f"{RECORDS}/hr_validate.tfrecord"] = 900
     _pull(f"{RECORDS}/hr_validate.tfrecord")
     assert len(walks) == 1
-    assert ff._indexed_usage() == _disk_bytes(root) == (2900, 550)
+    assert _indexed_usage() == _disk_bytes(root) == (2900, 550)
 
     # A pull that crosses the cap walks once (to evict from what is really on
     # disk) and the index matches the disk after the eviction.
@@ -242,7 +253,7 @@ def test_the_size_index_stays_correct_across_pulls_and_evictions(ssh, monkeypatc
     ssh.sizes[other] = 600
     _pull(other)
     assert len(walks) == 2
-    assert ff._indexed_usage() == _disk_bytes(root)
+    assert _indexed_usage() == _disk_bytes(root)
     assert _disk_bytes(root)[1] <= CAP
     assert not os.path.exists(ff._local_path_for(CUTOUT))
 
@@ -266,7 +277,7 @@ def test_a_cold_pull_that_crosses_the_cap_walks_once(ssh, monkeypatch):
 
     assert len(walks) == 1
     assert not os.path.exists(old)
-    assert ff._indexed_usage() == _disk_bytes(root) == (0, 400)
+    assert _indexed_usage() == _disk_bytes(root) == (0, 400)
 
 
 def test_a_file_deleted_behind_the_index_does_not_break_the_next_pull(ssh):
@@ -279,7 +290,7 @@ def test_a_file_deleted_behind_the_index_does_not_break_the_next_pull(ssh):
     result = _pull(f"{DATA}/euclid_psf/euclid_psf_H.fits")
 
     assert result.size_bytes == 700
-    assert ff._indexed_usage() == _disk_bytes(os.path.realpath(Config.FASRC_CACHE_DIR))
+    assert _indexed_usage() == _disk_bytes(os.path.realpath(Config.FASRC_CACHE_DIR))
     assert _disk_bytes(os.path.realpath(Config.FASRC_CACHE_DIR))[1] <= CAP
     assert not os.path.exists(keep)            # the oldest file left on disk made room
 
@@ -292,7 +303,7 @@ def test_cache_usage_reports_pinned_and_evictable_bytes(ssh):
 
     usage = ff.cache_usage()
 
-    assert usage["total_bytes"] == 1040 == ff.cache_size_bytes()
+    assert usage["total_bytes"] == 1040
     assert usage["pinned_bytes"] == 750 and usage["evictable_bytes"] == 290
     assert usage["budget_bytes"] == CAP and usage["files"] == 4
     by_id = {pin["id"]: pin for pin in usage["pinned"]}

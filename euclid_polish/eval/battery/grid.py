@@ -50,7 +50,6 @@ KNEE_FRAC = 0.2                 # asinh knee of the "a" statistics, × the per-S
 NAMED = ("f200w-0141", "f200w-0038", "f200w-0106", "f200w-0362")
 #: The real tiles and synthetic fields of the figures.
 FIGURE_TILES = ("f200w-0141", "f200w-0038", "f200w-0106", "f200w-0362", "f200w-0205", "f200w-0415")
-REFERENCES = ("lr", "jwst", "truth", "white")
 _DET = None
 
 

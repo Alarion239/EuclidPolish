@@ -127,12 +127,6 @@ the model sees it. `real` trains on such artifacts, cut from 255 DR1 windows, wi
 - `AB_ZP_UJY`: the physical flux scale was checked against the electrons in cutouts with
   `scripts/verify_star_photometry.py`.
 
-## Star colors
-
-`STAR_BAND_OFFSETS_MAG`
-
-The offsets once had positive signs, which made synthetic Y, J and H fluxes 4-8 times too faint.
-
 ## Asinh stretch
 
 `STRETCH_SCALE_E`

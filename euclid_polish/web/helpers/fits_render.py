@@ -175,20 +175,6 @@ def _list_band_cutouts(band_name: str, output_dir: str) -> list[str]:
     )
 
 
-def _read_fits_header_rows(path: str) -> list[dict[str, Any]]:
-    """Return one row per HDU with its header laid out for the table view.
-
-    Each row: ``{hdu_index, name, kind, shape, dtype, cards: [(key, value,
-    comment), ...]}`` plus the header summary of
-    :func:`fits_inspect.hdu_summary` (type, planes, WCS, bands, columns …).
-    Headers only: pixels are never read (a 1 GB mosaic lists instantly).
-    """
-    try:
-        return fits_inspect.file_summary(path, cards=True)["hdus"]
-    except fits_inspect.InspectError as exc:
-        abort(exc.code, description=str(exc))
-
-
 def _fits_file_info(path: str) -> dict[str, Any]:
     """Lightweight ``ls``-style metadata for the inspector header card."""
     st = os.stat(path)

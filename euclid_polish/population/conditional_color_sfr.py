@@ -87,8 +87,6 @@ COLOR_SFR_ACTIVITY_THRESHOLD_LOGSSFR = -11.0
 COLOR_SFR_PATHOLOGICAL_LOGSSFR = -8.2
 
 COLOR_SFR_FEATURE_NAMES = ("vis_2fwhm_mag", "log10_re_arcsec", "re_resolved")
-#: NISP bands whose 2FWHM aperture flux ratio to VIS is modelled.
-COLOR_SFR_RATIO_BANDS = ("Y_E", "J_E", "H_E")
 SFR_CLASS_QUENCHED = 0
 SFR_CLASS_STAR_FORMING = 1
 SFR_CLASS_UNKNOWN = 255

@@ -63,15 +63,6 @@ class TestNoOp:
         assert r.events_path is None
         r.set_stage("x")  # should not raise
 
-    def test_from_env_with_events_silences_tqdm(self, monkeypatch, tmp_path):
-        """silence_tqdm() sets TQDM_DISABLE=1; scripts that drive the WebUI
-        progress bar via Reporter should call it explicitly before from_env().
-        (monkeypatch.delenv restores the prior state at teardown so the flag
-        never leaks into other tests.)"""
-        monkeypatch.delenv("TQDM_DISABLE", raising=False)
-        Reporter.silence_tqdm()
-        assert os.environ.get("TQDM_DISABLE") == "1"
-
     def test_from_env_no_events_leaves_tqdm_untouched(self, monkeypatch):
         monkeypatch.delenv(ENV_EVENTS_PATH, raising=False)
         monkeypatch.delenv("TQDM_DISABLE", raising=False)

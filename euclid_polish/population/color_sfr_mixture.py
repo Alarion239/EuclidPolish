@@ -33,7 +33,6 @@ from sklearn.cluster import KMeans
 
 #: Dimension order of the modelled vector.
 MIXTURE_DIMENSIONS = ("ratio_y", "ratio_j", "ratio_h", "log_sfr", "log_mass", "log_re", "vis_mag")
-RATIO_DIMS = (0, 1, 2)
 SFR_DIM, MASS_DIM, RE_DIM, MAG_DIM = 3, 4, 5, 6
 #: Log SFR is censored from below here before fitting (PHZ's unphysical tail).
 MIXTURE_SFR_CENSOR = -5.0
