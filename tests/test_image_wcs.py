@@ -10,7 +10,8 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from euclid_polish.catalog.catalog_object import CatalogObject, merge_new
-from euclid_polish.catalog.downloader import positions_match
+from euclid_polish.catalog.downloader import positions_match, scan_cutouts
+from euclid_polish.catalog.validator import FitsValidator
 from euclid_polish.catalog.validator import angular_separation_arcsec as validator_separation
 from euclid_polish.image import FitsWCS, Image, Role
 from euclid_polish.image.wcs import angular_separation_arcsec, angular_separation_deg, scaled_wcs_header
@@ -217,3 +218,27 @@ def test_scaling_a_whole_tpv_header_keeps_the_footprint(cards, by_astropy, zoom)
 def test_a_wcs_without_pv_cards_keeps_its_matrix():
     scaled = FitsWCS.from_header(_header(PC)).scaled(2)
     assert scaled.cdelt1 == SCALE_DEG / 2 and scaled.extra["PC1_1"] == -C30
+
+
+def _fits_with_a_damaged_card(path):
+    """A cutout whose header has one unreadable card that says nothing about the sky position."""
+    header = WCS(naxis=2).to_header()
+    header.update({"CTYPE1": "RA---TAN", "CTYPE2": "DEC--TAN", "CRVAL1": 10.0, "CRVAL2": 20.0,
+                   "CRPIX1": 4.5, "CRPIX2": 4.5, "CDELT1": -0.1 / 3600, "CDELT2": 0.1 / 3600,
+                   "FOO": "12abcdefgh"})
+    fits.PrimaryHDU(np.ones((8, 8), np.float32), header).writeto(path)
+    data = path.read_bytes()
+    assert data.count(b"FOO     = '12abcdefgh'") == 1
+    path.write_bytes(data.replace(b"FOO     = '12abcdefgh'", b"FOO     =  12abcdefgh'"))
+    with pytest.raises(fits.VerifyError):
+        fits.getheader(path)["FOO"]
+
+
+def test_a_damaged_card_outside_the_wcs_does_not_matter(tmp_path):
+    path = tmp_path / "star_0000_8.fits"
+    _fits_with_a_damaged_card(path)
+    wcs = FitsWCS.from_header(fits.getheader(path))
+    assert (wcs.crval1, wcs.crval2) == (10.0, 20.0)
+    assert FitsValidator().get_center(str(path)) == pytest.approx((10.0, 20.0))
+    positions, corrupted = scan_cutouts(str(tmp_path))
+    assert list(positions) == [0] and corrupted == []

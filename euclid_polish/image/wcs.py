@@ -90,13 +90,14 @@ class FitsWCS:
     @classmethod
     def from_header(cls, header: fits.Header | Mapping[str, Any]) -> FitsWCS:
         """Take the celestial WCS cards from a FITS header (missing ones stay ``None``)."""
-        cards: dict[str, Any] = {key: header[key] for key in header}
+        # Only the cards of the WCS are read: reading a damaged card raises, whatever it describes.
         extra = {
-            key: value for key, value in cards.items()
-            if _EXTRA_CARD.match(key) and not isinstance(value, fits.card.Undefined)
+            key: header[key] for key in header
+            if _EXTRA_CARD.match(key) and not isinstance(header[key], fits.card.Undefined)
         }
-        return cls(**{name: cards.get(card) for name, card in _SCALAR_CARDS.items()},
-                   extra=extra)
+        scalars: dict[str, Any] = {
+            name: header.get(card) for name, card in _SCALAR_CARDS.items()}
+        return cls(**scalars, extra=extra)
 
     @classmethod
     def from_wcs(cls, wcs: WCS) -> FitsWCS:
