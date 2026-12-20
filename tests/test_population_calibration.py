@@ -9,9 +9,13 @@ import pytest
 
 from euclid_polish.config import Config
 from euclid_polish.population.calibration.artifacts import star_candidate_path
-from euclid_polish.population.calibration.star_counts_fit import fit_star_magnitude_law
+from euclid_polish.population.calibration.star_counts_fit import (
+    GAIA_G_AB_MINUS_VEGA_MAG,
+    GaiaCounts,
+    fit_star_magnitude_law,
+)
 from euclid_polish.population.calibration.star_fit import fit_star_population, weighted_summary
-from euclid_polish.population.calibration.star_sample import GAIA_G_AB_MINUS_VEGA_MAG
+from euclid_polish.population.calibration.star_sample import StarRows
 from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.population.survey.star_colors import (
     Q1_STELLAR_COLOR_SAMPLE_VERSION,
@@ -172,8 +176,7 @@ def test_count_slope_is_q1_alone_and_gaia_is_a_rebinned_comparison():
             } for _ in range(int(count)))
 
     law, diagnostics = fit_star_magnitude_law(
-        gaia_rows,
-        {"area_arcmin2": 100.0},
+        GaiaCounts.of(StarRows(gaia_rows, 100.0), bright=12.0, faint=25.0),
         {
             "edges": edges.tolist(),
             "bins": q1_bins,
@@ -334,7 +337,7 @@ def test_star_fit_uses_q1_counts_and_euclid_colours_without_gaia(
     }))
     monkeypatch.setattr(
         "euclid_polish.population.calibration.star_fit.require_current_color_fields",
-        lambda _meta, _rows: None,
+        lambda _meta: None,
     )
 
     fit = fit_star_population()

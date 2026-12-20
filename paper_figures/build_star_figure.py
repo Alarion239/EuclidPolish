@@ -75,7 +75,7 @@ def main() -> None:
     density = prior["diagnostics"]["stellar_density_by_magnitude"]
 
     sel = star_color_rows(read_rows(q1_stellar_color_catalog_path()))
-    mag, col, w, flux = sel["magnitude"], sel["color"], sel["weight"], sel["fluxes"]
+    mag, col, w, flux = sel.magnitude, sel.color, sel.weight, sel.fluxes
 
     # Model draws at each Q1 star's magnitude, measured with that star's errors.
     k_draws = 20

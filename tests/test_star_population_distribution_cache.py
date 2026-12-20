@@ -116,7 +116,7 @@ def fitted_inputs(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(
         star_fit, "require_current_color_fields",
-        lambda _meta, _rows: None,
+        lambda _meta: None,
     )
     star_population._DISTRIBUTION_MEMO.clear()
     yield tmp_path

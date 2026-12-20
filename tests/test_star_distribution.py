@@ -12,7 +12,7 @@ import pytest
 from euclid_polish.population.calibration import star_density
 from euclid_polish.population.calibration.star_density import stellar_density_comparison
 from euclid_polish.population.calibration.star_noise import noisy_magnitudes, star_noise_donors
-from euclid_polish.population.calibration.star_sample import require_current_color_fields
+from euclid_polish.population.calibration.star_sample import StarRows, require_current_color_fields
 from euclid_polish.population.survey.star_colors import (
     GAIA_TAP_PROVIDER,
     Q1_STELLAR_COLOR_FIELD_RADIUS_DEG,
@@ -31,6 +31,9 @@ DELETED_VIEW_KEYS = (
     "colors", "gaia_cmd", "euclid_projection", "bp_rp", "x_domain",
     "axis_note", "fit_note",
 )
+
+NO_STARS = StarRows([], 0.0)
+ONE_GAIA_STAR = StarRows([{"g_mag": "17.9", "central_selected_star": "0"}], 20.0)
 
 
 def _gaia_rows() -> list[dict[str, str]]:
@@ -120,17 +123,16 @@ def test_star_distribution_counts_the_colour_sample_without_the_deleted_views():
     """The Euclid colour sample the prior fits colours on is counted, and the
     deleted Gaia colour / CMD / projection views are not built."""
     payload = _star_distribution_from_rows(
-        _euclid_rows(),
-        _gaia_rows(),
-        calibration_fingerprint="candidate-1",
-        color_model=fixture_star_color_model(),
-        gaia_sampling={"field_count": 3, "radius_arcmin": 21.0},
+        StarRows(_euclid_rows(), 0.0),
+        StarRows(_gaia_rows(), 0.0),
+        NO_STARS,
+        {"color_model": fixture_star_color_model()},
+        synthetic_scope="test + validation",
     )
 
     assert payload["color_sample_rows"] == 8
     assert payload["color_rows_used"] == 8
     assert payload["pointlike_over_0_9"] == 8
-    assert payload["gaia_sampling"] == {"field_count": 3, "radius_arcmin": 21.0}
     for key in DELETED_VIEW_KEYS:
         assert key not in payload, key
     assert payload["density_comparison"] is None     # no stellar model
@@ -144,14 +146,11 @@ def test_star_distribution_payload_keeps_the_density_and_colour_panels(
     _no_q1_cache(monkeypatch)
     model = _stellar_model()
     distribution = _star_distribution_from_rows(
-        _euclid_rows(),
-        _gaia_rows(),
-        calibration_fingerprint="density-test",
-        color_model=model["color_model"],
-        stellar_model=model,
-        area_arcmin2=10.0,
-        gaia_area_arcmin2=20.0,
-        gaia_sampling={"field_count": 3},
+        StarRows(_euclid_rows(), 10.0),
+        StarRows(_gaia_rows(), 20.0),
+        NO_STARS,
+        model,
+        synthetic_scope="test + validation",
     )
     monkeypatch.setattr(
         routes, "q1_stellar_color_sample_state",
@@ -172,7 +171,6 @@ def test_star_distribution_payload_keeps_the_density_and_colour_panels(
     for key in DELETED_VIEW_KEYS:
         assert key not in served, key
     assert served["color_rows_used"] == 8
-    assert served["gaia_sampling"] == {"field_count": 3}
     comparison = served["density_comparison"]
     assert set(comparison["parameters"]) == {
         "vis", "vis_y", "vis_j", "vis_h", "y_j", "y_h", "j_h",
@@ -210,15 +208,12 @@ def test_stellar_density_comparison_uses_area_density_and_all_six_colours(
     stellar_model = _stellar_model()
 
     result = stellar_density_comparison(
-        euclid_rows,
-        [
+        StarRows(euclid_rows, 10.0),
+        StarRows([
             {"g_mag": "17.9", "central_selected_star": "0"},
             {"g_mag": "18.9", "central_selected_star": "1"},
-        ],
-        stellar_model,
-        euclid_area_arcmin2=10.0,
-        gaia_area_arcmin2=20.0,
-        synthetic_rows=[
+        ], 20.0),
+        StarRows([
             {
                 "type": "star", "mag_vis": "20", "mag_y_e": "19.5",
                 "mag_j_e": "19.0", "mag_h_e": "18.5",
@@ -227,8 +222,9 @@ def test_stellar_density_comparison_uses_area_density_and_all_six_colours(
                 "type": "star", "mag_vis": "21", "mag_y_e": "20.4",
                 "mag_j_e": "19.8", "mag_h_e": "19.2",
             },
-        ],
-        synthetic_area_arcmin2=4.0,
+        ], 4.0),
+        stellar_model,
+        synthetic_scope="test + validation",
         sample_count=500,
     )
 
@@ -268,10 +264,10 @@ def test_stellar_colour_cache_rejects_legacy_random_fields():
             for ra, dec, name in Q1_STELLAR_COLOR_FIELDS
         ],
     }
-    require_current_color_fields(meta, [])
+    require_current_color_fields(meta)
     meta["random_centres"] = True
     with pytest.raises(ValueError, match="cache is stale"):
-        require_current_color_fields(meta, [])
+        require_current_color_fields(meta)
 
 
 def test_star_distribution_page_and_status_route(monkeypatch):
@@ -521,9 +517,8 @@ def test_density_comparison_forward_noises_the_model_colours(monkeypatch):
 
     def comparison(noise_rows):
         return stellar_density_comparison(
-            noise_rows, [{"g_mag": "17.9", "central_selected_star": "0"}],
-            _stellar_model(), euclid_area_arcmin2=10.0, gaia_area_arcmin2=20.0,
-            sample_count=2000,
+            StarRows(noise_rows, 10.0), ONE_GAIA_STAR, NO_STARS, _stellar_model(),
+            synthetic_scope="test + validation", sample_count=2000,
         )
 
     noised = comparison(rows)
@@ -562,9 +557,8 @@ def test_generated_star_colours_are_windowed_and_noised_like_q1(monkeypatch):
     ]
 
     result = stellar_density_comparison(
-        _noise_donor_rows(40, error=0.5), [{"g_mag": "17.9", "central_selected_star": "0"}],
-        _stellar_model(), euclid_area_arcmin2=10.0, gaia_area_arcmin2=20.0,
-        synthetic_rows=synthetic, synthetic_area_arcmin2=4.0, sample_count=500,
+        StarRows(_noise_donor_rows(40, error=0.5), 10.0), ONE_GAIA_STAR, StarRows(synthetic, 4.0),
+        _stellar_model(), synthetic_scope="test + validation", sample_count=500,
     )
 
     colour = result["parameters"]["y_j"]
