@@ -50,7 +50,6 @@ MANIFEST_COLS = (
     # metrics_version is blank for objects without a truth image.
     + ["psnr_lr_hr", "psnr_sr_hr", "metrics_version"]
 )
-_MANIFEST_COLS = MANIFEST_COLS
 _SAFE_ID = re.compile(r"[^A-Za-z0-9._-]+")
 
 #: Stamp sizes of the grouped evaluation (px). The LR cutout lives on the VIS grid;
@@ -438,7 +437,7 @@ def run_catalog_eval(
                 asinh_scale=asinh_scale, render=render, log=_emit)
         n_ok, n_skip = (n_ok + 1, n_skip) if rec["ok"] else (n_ok, n_skip + 1)
         out_rows.append(rec)
-        write_manifest_upsert(manifest_path, out_rows, _MANIFEST_COLS)
+        write_manifest_upsert(manifest_path, out_rows, MANIFEST_COLS)
 
     _tick(n, n, "done")
     _emit(f"\n✓ done: {n_ok} ok, {n_skip} skipped → {manifest_path}")

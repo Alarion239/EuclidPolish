@@ -80,7 +80,8 @@ def field_pairs(records_dir: str, wanted: Sequence[int]) -> Iterator[tuple[int, 
         named = ", ".join(map(str, missing[:10])) + (", …" if len(missing) > 10 else "")
         warnings.warn(f"{records_dir}: dirty_test and hr_test hold only {len(indices) - len(missing)} of the "
                       f"{len(indices)} test fields asked for (missing: {named}). The numbers are those "
-                      "of the fields that are there; sync the test records again for all of them.", stacklevel=2)
+                      "of the fields that are there; sync the test records again for all of them.",
+                      stacklevel=2)
 
 
 def field_truth(target_record: Image, fwhm: float) -> np.ndarray:
