@@ -20,6 +20,7 @@ from astropy.table import Table
 from astropy.wcs import WCS
 
 from . import BANDS, SCHEMA_VERSION
+from .fits_access import first_plane, header_int, image_hdu, sky_to_pixel
 
 IRSA = "https://irsa.ipac.caltech.edu"
 DPDD = "https://euclid.esac.esa.int/dr/q1/dpdd/merdpd/dpcards/mer_bksmosaic.html"
@@ -159,7 +160,7 @@ class Archive:
         )
         with fits.open(path, memmap=False) as hdus:
             hdus.verify("exception")
-            hdu = next((h for h in hdus if h.data is not None and h.data.ndim == 2), None)
+            hdu = first_plane(hdus)
             if hdu is None:
                 raise ValueError("No two-dimensional image in archive cutout")
             if "CHECKSUM" in hdu.header and hdu.verify_checksum() != 1:
@@ -187,7 +188,9 @@ def image_product(root, product):
     if digest(path) != product["sha256"]:
         raise ValueError(f"Product checksum mismatch: {path}")
     with fits.open(path, memmap=False) as hdus:
-        hdu = next(h for h in hdus if h.data is not None and h.data.ndim == 2)
+        hdu = first_plane(hdus)
+        if hdu is None:
+            raise ValueError(f"No two-dimensional image in {path}")
         return hdu.data.copy(), hdu.header.copy()
 
 
@@ -198,7 +201,7 @@ def assert_aligned(headers, shapes, tolerance=1e-3):
     x, y = np.array([0, w - 1, 0, w - 1, (w - 1) / 2]), np.array([0, 0, h - 1, h - 1, (h - 1) / 2])
     sky = WCS(headers[0]).celestial.pixel_to_world(x, y)
     for header in headers[1:]:
-        ax, ay = WCS(header).celestial.world_to_pixel(sky)
+        ax, ay = sky_to_pixel(WCS(header).celestial, sky)
         if not np.all(np.isfinite(ax + ay)) or np.max(np.hypot(ax - x, ay - y)) > tolerance:
             raise ValueError("Science and auxiliary WCS are not aligned")
 
@@ -239,7 +242,7 @@ def initialize(root, source_manifest, parents_manifest, example_provenance, size
         if digest(local) != example["source_sha256"]:
             raise ValueError("Saved example source checksum changed")
         with fits.open(local, memmap=True) as hdus:
-            hdu = hdus["VIS"]
+            hdu = image_hdu(hdus, "VIS")
             height, width = hdu.shape
             x = (width - width // 256 * 256) // 2 + 256 * example["patch_grid_column_zero_based"] + 127.5
             y = (height - height // 256 * 256) // 2 + 256 * example["patch_grid_row_zero_based"] + 127.5
@@ -300,7 +303,7 @@ def freeze_example_references(root, manifest):
         if digest(source) != example["source_sha256"]:
             raise ValueError("Example source checksum does not match saved provenance")
         with fits.open(source, memmap=True) as hdus:
-            hdu = hdus["VIS"]
+            hdu = image_hdu(hdus, "VIS")
             height, width = hdu.shape
             x0 = (width - width // 256 * 256) // 2 + 256 * example["patch_grid_column_zero_based"]
             y0 = (height - height // 256 * 256) // 2 + 256 * example["patch_grid_row_zero_based"]
@@ -399,6 +402,19 @@ def acquire_mer(root, pilot=False):
     return manifest
 
 
+def stored_bytes(header):
+    """Bytes of the data unit that ``header`` describes, padded to whole FITS blocks."""
+    dimensions = [header_int(header, f"NAXIS{i + 1}") for i in range(header_int(header, "NAXIS"))]
+    count = math.prod(dimensions) if dimensions else 0
+    nbytes = (
+        (count + header_int(header, "PCOUNT", 0))
+        * abs(header_int(header, "BITPIX"))
+        // 8
+        * header_int(header, "GCOUNT", 1)
+    )
+    return math.ceil(nbytes / 2880) * 2880
+
+
 class RemoteFits:
     """Read only FITS headers and rectangular strips, cache each byte range once.
 
@@ -421,16 +437,8 @@ class RemoteFits:
                 blocks.extend(block)
                 if any(block[i : i + 8] == b"END     " for i in range(0, 2880, 80)):
                     header = fits.Header.fromstring(bytes(blocks).decode("ascii"), sep="")
-                    dimensions = [header[f"NAXIS{i + 1}"] for i in range(header["NAXIS"])]
-                    count = math.prod(dimensions) if dimensions else 0
-                    nbytes = (
-                        (count + header.get("PCOUNT", 0))
-                        * abs(header["BITPIX"])
-                        // 8
-                        * header.get("GCOUNT", 1)
-                    )
                     data_start = offset + len(blocks)
-                    return header, data_start, data_start + math.ceil(nbytes / 2880) * 2880
+                    return header, data_start, data_start + stored_bytes(header)
 
     def detector(self, ra, dec, size, triplets=True):
         """Locate a detector using native WCS, verifying predicted HDU identities.
@@ -455,14 +463,16 @@ class RemoteFits:
         # hundred-plus preceding extensions through individual range requests.
         basis_indices = (1, 3, 4, 24) if count == 144 else (1, 4)
         base_wcs = WCS(header).celestial
-        base_center = np.array([header["NAXIS1"] / 2, header["NAXIS2"] / 2])
+        base_center = np.array([header_int(header, "NAXIS1") / 2, header_int(header, "NAXIS2") / 2])
         centers = {}
         for index in basis_indices:
             candidate, _, _ = self.header_at(first + index * stride)
             if not str(candidate.get("EXTNAME", "")).endswith(".SCI"):
                 break
-            sky = WCS(candidate).celestial.pixel_to_world(candidate["NAXIS1"] / 2, candidate["NAXIS2"] / 2)
-            centers[index] = np.array(base_wcs.world_to_pixel(sky)) - base_center
+            sky = WCS(candidate).celestial.pixel_to_world(
+                header_int(candidate, "NAXIS1") / 2, header_int(candidate, "NAXIS2") / 2
+            )
+            centers[index] = np.array(sky_to_pixel(base_wcs, sky)) - base_center
         if len(centers) == len(basis_indices):
             projected = np.array(base_wcs.world_to_pixel_values(ra, dec)) - base_center
 
@@ -527,12 +537,9 @@ class RemoteFits:
                 if any(block[i : i + 8] == b"END     " for i in range(0, 2880, 80)):
                     break
             header = fits.Header.fromstring(bytes(blocks).decode("ascii"), sep="")
-            dimensions = [header[f"NAXIS{i + 1}"] for i in range(header["NAXIS"])]
-            count = math.prod(dimensions) if dimensions else 0
-            nbytes = (count + header.get("PCOUNT", 0)) * abs(header["BITPIX"]) // 8 * header.get("GCOUNT", 1)
             data_start = offset + len(blocks)
             yield index, header, data_start
-            offset = data_start + math.ceil(nbytes / 2880) * 2880
+            offset = data_start + stored_bytes(header)
             total = int(self.records[-1]["content_range"].split("/")[-1])
             if offset >= total:
                 break

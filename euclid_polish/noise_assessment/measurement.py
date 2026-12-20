@@ -15,6 +15,7 @@ from euclid_polish.photometry import adu_per_s_to_electrons_factor
 
 from . import BANDS, SCHEMA_VERSION
 from .archive import DPDD, assert_aligned, digest, image_product, read_json, save_json, utc_now
+from .fits_access import image_hdu, sky_to_pixel
 from .numerics import clustered_interval
 
 
@@ -52,7 +53,7 @@ def crop_to_patch(patch, arrays, header):
     if patch.get("reference_wcs_header"):
         reference = fits.Header.fromstring(patch["reference_wcs_header"], sep="\n")
         sky = WCS(reference).celestial.pixel_to_world(0, 0)
-        xx, yy = WCS(header).celestial.world_to_pixel(sky)
+        xx, yy = sky_to_pixel(WCS(header).celestial, sky)
         if np.max(np.abs([xx - round(float(xx)), yy - round(float(yy))])) > 0.001:
             raise ValueError("Saved example and downloaded science do not share a pixel grid")
         x0, y0 = round(float(xx)), round(float(yy))
@@ -60,12 +61,12 @@ def crop_to_patch(patch, arrays, header):
         example = patch["legacy_example"]
         source = Path(example["source_file"])
         with fits.open(source, memmap=True) as hdus:
-            original = hdus["VIS"]
+            original = image_hdu(hdus, "VIS")
             oh, ow = original.shape
             ox = (ow - ow // 256 * 256) // 2 + 256 * example["patch_grid_column_zero_based"]
             oy = (oh - oh // 256 * 256) // 2 + 256 * example["patch_grid_row_zero_based"]
             sky = WCS(original.header).celestial.pixel_to_world(ox, oy)
-            xx, yy = WCS(header).celestial.world_to_pixel(sky)
+            xx, yy = sky_to_pixel(WCS(header).celestial, sky)
         if np.max(np.abs([xx - round(float(xx)), yy - round(float(yy))])) > 0.001:
             raise ValueError("Saved example and downloaded science do not share a pixel grid")
         x0, y0 = round(float(xx)), round(float(yy))

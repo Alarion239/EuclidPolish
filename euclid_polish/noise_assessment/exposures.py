@@ -17,6 +17,7 @@ from euclid_polish.photometry import adu_per_s_to_electrons_factor
 
 from . import BANDS, SCHEMA_VERSION
 from .archive import Archive, RemoteFits, assert_aligned, digest, read_json, save_json
+from .fits_access import header_text, image_hdu, sky_to_pixel
 
 VIS_DEFINITION = "https://euclid.esac.esa.int/dr/q1/dpdd/visdpd/dpcards/vis_calibratedquadframe.html"
 NIR_DEFINITION = "https://euclid.esac.esa.int/dr/q1/dpdd/nirdpd/dpcards/nir_calibratedframe.html"
@@ -95,9 +96,9 @@ def read_psf(archive, row, detector, native_header, primary, x0, y0, size, band)
     path, provenance = archive.cached(row["access_url"], suffix=".fits")
     with fits.open(path, memmap=False) as hdus:
         name = detector if band == "VIS" else detector + ".PSF"
-        hdu = hdus[name]
+        hdu = image_hdu(hdus, name)
         psf = np.asarray(hdu.data, float)
-        header = {**dict(hdus[0].header), **dict(hdu.header)}
+        header = {**fits.getheader(path, 0), **hdu.header}
         if band == "VIS":
             if psf.shape != (189, 189) or float(header.get("OVERSAMP", 0)) != 1:
                 raise ValueError("Unsupported VIS PSF grid layout")
@@ -157,7 +158,7 @@ def acquire_one_exposure(archive, patch, band, row, background, psf_row, size=12
     if band != "VIS" and primary.get("FILTER") != band:
         raise ValueError("Native exposure band identity mismatch")
     conversion = native_conversion(primary, header, band)
-    detector = header["EXTNAME"].removesuffix(".SCI")
+    detector = header_text(header, "EXTNAME").removesuffix(".SCI")
     science, shifted = remote.rectangle(header, offset, x0, y0, size)
     rms_header, rms_offset, _ = next_image_header(remote, header, offset)
     flag_header, flag_offset, _ = next_image_header(remote, rms_header, rms_offset)
@@ -183,7 +184,7 @@ def acquire_one_exposure(archive, patch, band, row, background, psf_row, size=12
         if (bg_header["NAXIS1"], bg_header["NAXIS2"]) != (header["NAXIS1"], header["NAXIS2"]):
             raise ValueError("Native NIR background detector dimensions differ") from None
         sky = WCS(header).celestial.pixel_to_world(x0 + size / 2, y0 + size / 2)
-        bx, by = WCS(bg_header).celestial.world_to_pixel(sky)
+        bx, by = sky_to_pixel(WCS(bg_header).celestial, sky)
         background_alignment.update(
             {
                 "wcs_agrees": False,
@@ -306,8 +307,9 @@ def acquire_exposures(root, pilot=False):
                 }
             save_json(path, records)
     if pilot:
+        bands = records["pointings"][selection[0]["patch_id"]]["bands"]
         records["pilot_verified"] = all(
-            any(e.get("status") == "acquired" for e in band.values()) for band in pointing["bands"].values()
+            any(e.get("status") == "acquired" for e in band.values()) for band in bands.values()
         )
     save_json(path, records)
     return records

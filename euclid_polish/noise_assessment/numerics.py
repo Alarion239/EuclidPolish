@@ -176,6 +176,120 @@ def clustered_interval(pointing_values, ancestry, draws=2000, seed=39017):
     return result
 
 
+def _amplitude_statistics(values, difference, variance):
+    """Moments, tails and quantiles of the normalized differences ``values``."""
+    return {
+        "mean_z": float(np.mean(values)),
+        "std_z": float(np.std(values, ddof=1)),
+        "rms_z": float(np.sqrt(np.mean(values**2))),
+        "mad_z": robust_sigma(values),
+        "tail_abs_z_gt_3": float(np.mean(np.abs(values) > 3)),
+        "tail_abs_z_gt_5": float(np.mean(np.abs(values) > 5)),
+        "difference_std": float(np.std(difference, ddof=1)),
+        "predicted_difference_rms": float(np.sqrt(np.mean(variance))),
+        "quantiles_z": np.quantile(values, [0.001, 0.01, 0.16, 0.5, 0.84, 0.99, 0.999]).tolist(),
+    }
+
+
+def _block_bootstrap(z, block):
+    """Interval of std(Z) from resampled spatial blocks.
+
+    A patch-level precision diagnostic, never the independent-pointing sample count. Blocks must exceed the
+    correlation scale.
+    """
+    height, width = z.shape
+    blocks = []
+    for y in range(0, height, block):
+        for x in range(0, width, block):
+            zz = z[y : y + block, x : x + block]
+            vv = zz[np.isfinite(zz)]
+            if vv.size >= block * block * 0.8:
+                blocks.append((float(np.sum(vv)), float(np.sum(vv**2)), vv.size))
+    interval = None
+    if len(blocks) >= 8:
+        rng = np.random.default_rng(90210)
+        bs = np.asarray(blocks)
+        draws = bs[rng.integers(0, len(bs), (1000, len(bs)))].sum(axis=1)
+        std = np.sqrt(np.maximum(0, (draws[:, 1] - draws[:, 0] ** 2 / draws[:, 2]) / (draws[:, 2] - 1)))
+        interval = np.quantile(std, [0.025, 0.975]).tolist()
+    return {"block_size_pixels": block, "block_count": len(blocks), "std_z_ci95": interval}
+
+
+def _lag_covariances(z, mean):
+    """Covariance of Z between pixels at a few separations."""
+    height, width = z.shape
+    covariances = []
+    for dy, dx in ((0, 1), (1, 0), (1, 1), (0, 2), (0, 4), (0, 8), (0, 16)):
+        z1, z2 = z[: height - dy or None, : width - dx or None], z[dy:, dx:]
+        keep = np.isfinite(z1) & np.isfinite(z2)
+        covariances.append(
+            {
+                "lag_yx": [dy, dx],
+                "pairs": int(keep.sum()),
+                "covariance_z": float(np.mean((z1[keep] - mean) * (z2[keep] - mean)))
+                if keep.any()
+                else None,
+            }
+        )
+    return covariances
+
+
+def _aperture_sums(difference, valid, noises, size):
+    """Measured and predicted variance of the sum in fully valid squares of ``size`` pixels."""
+    height, width = difference.shape
+    sums, predictions = [], []
+    aperture = np.zeros(difference.shape)
+    for y in range(0, height - size + 1, max(size, 8)):
+        for x in range(0, width - size + 1, max(size, 8)):
+            if np.all(valid[y : y + size, x : x + size]):
+                aperture[y : y + size, x : x + size] = 1
+                sums.append(float(np.sum(difference[y : y + size, x : x + size])))
+                predictions.append(sum(noise.aperture_variance(aperture) for noise in noises))
+                aperture[y : y + size, x : x + size] = 0
+    return {
+        "square_side_pixels": size,
+        "count": len(sums),
+        "measured_sum_variance": float(np.var(sums, ddof=1)) if len(sums) > 1 else None,
+        "mean_predicted_sum_variance": float(np.mean(predictions)) if predictions else None,
+    }
+
+
+def _brightness_strata(z, brightness, valid):
+    """Scatter of Z below the median, up to the 90th and 99th percentile, and above."""
+    edges = np.quantile(brightness[valid], [0, 0.5, 0.9, 0.99, 1])
+    strata = []
+    for lo, hi in zip(edges[:-1], edges[1:], strict=True):
+        v = z[valid & (brightness >= lo) & (brightness <= hi)]
+        strata.append(
+            {
+                "brightness_range": [float(lo), float(hi)],
+                "count": int(v.size),
+                "std_z": float(np.std(v, ddof=1)) if v.size > 1 else None,
+                "mean_z": float(v.mean()) if v.size else None,
+            }
+        )
+    return strata
+
+
+def _residual_structure(z, brightness, valid):
+    """Correlation of Z with the brightness and its gradients."""
+    gy, gx = np.gradient(brightness)
+    structure = {}
+    for name, template in (("brightness", brightness), ("gradient_x", gx), ("gradient_y", gy)):
+        keep = valid & np.isfinite(template)
+        if keep.sum() > 64 and np.std(template[keep]) > 0 and np.std(z[keep]) > 0:
+            correlation = float(np.asarray(np.corrcoef(template[keep], z[keep]))[0, 1])
+        else:
+            correlation = None
+        structure[name + "_correlation_with_z"] = correlation
+    structure["interpretation"] = (
+        "Diagnostic associations only; gradients/brightness are noisy. "
+        "No fit is subtracted and no source or registration residual is "
+        "absorbed into the variance prediction."
+    )
+    return structure
+
+
 def difference_measurement(a, b, noise_a, noise_b, valid, ancestry_a, ancestry_b, block=32):
     """Unclipped differences, including normal source pixels and their Poisson noise."""
     if not ancestry_a or not ancestry_b or set(ancestry_a) & set(ancestry_b):
@@ -185,120 +299,33 @@ def difference_measurement(a, b, noise_a, noise_b, valid, ancestry_a, ancestry_b
     valid = np.asarray(valid, bool) & np.isfinite(difference) & np.isfinite(variance) & (variance > 0)
     z = np.full(difference.shape, np.nan)
     z[valid] = difference[valid] / np.sqrt(variance[valid])
+    arrays = {"difference": difference, "predicted_variance": variance, "z": z, "valid": valid}
     values = z[valid]
+    coverage = {"n_valid": int(values.size), "valid_fraction": float(valid.mean())}
     if values.size < 64:
         return {
             "status": "insufficient coverage",
-            "n_valid": int(values.size),
-            "valid_fraction": float(valid.mean()),
+            **coverage,
             "std_z": None,
             "amplitude_target": "insufficient precision",
             "reason": "Fewer than 64 valid difference pixels",
-        }, {"difference": difference, "predicted_variance": variance, "z": z, "valid": valid}
-    stats = {
-        "n_valid": int(values.size),
-        "valid_fraction": float(valid.mean()),
-        "mean_z": float(np.mean(values)),
-        "std_z": float(np.std(values, ddof=1)),
-        "rms_z": float(np.sqrt(np.mean(values**2))),
-        "mad_z": robust_sigma(values),
-        "tail_abs_z_gt_3": float(np.mean(np.abs(values) > 3)),
-        "tail_abs_z_gt_5": float(np.mean(np.abs(values) > 5)),
-        "difference_std": float(np.std(difference[valid], ddof=1)),
-        "predicted_difference_rms": float(np.sqrt(np.mean(variance[valid]))),
-        "quantiles_z": np.quantile(values, [0.001, 0.01, 0.16, 0.5, 0.84, 0.99, 0.999]).tolist(),
-    }
-    # Spatial block bootstrap is a patch-level precision diagnostic, never the
-    # independent-pointing sample count. Blocks must exceed the correlation scale.
-    blocks = []
-    for y in range(0, z.shape[0], block):
-        for x in range(0, z.shape[1], block):
-            zz = z[y : y + block, x : x + block]
-            vv = zz[np.isfinite(zz)]
-            if vv.size >= block * block * 0.8:
-                blocks.append((float(np.sum(vv)), float(np.sum(vv**2)), vv.size))
-    stats["block_size_pixels"] = block
-    stats["block_count"] = len(blocks)
-    stats["std_z_ci95"] = None
-    if len(blocks) >= 8:
-        rng = np.random.default_rng(90210)
-        bs = np.asarray(blocks)
-        draws = bs[rng.integers(0, len(bs), (1000, len(bs)))].sum(axis=1)
-        std = np.sqrt(np.maximum(0, (draws[:, 1] - draws[:, 0] ** 2 / draws[:, 2]) / (draws[:, 2] - 1)))
-        stats["std_z_ci95"] = np.quantile(std, [0.025, 0.975]).tolist()
-    stats["amplitude_target"] = amplitude_decision(stats["std_z_ci95"])
-    stats["ci_caveat"] = (
-        "Spatial block bootstrap; conditional on blocks exceeding measured correlation length"
-    )
-    correlations = []
-    for dy, dx in ((0, 1), (1, 0), (1, 1), (0, 2), (0, 4), (0, 8), (0, 16)):
-        z1, z2 = z[: z.shape[0] - dy or None, : z.shape[1] - dx or None], z[dy:, dx:]
-        keep = np.isfinite(z1) & np.isfinite(z2)
-        correlations.append(
-            {
-                "lag_yx": [dy, dx],
-                "pairs": int(keep.sum()),
-                "covariance_z": float(np.mean((z1[keep] - values.mean()) * (z2[keep] - values.mean())))
-                if keep.any()
-                else None,
-            }
-        )
-    stats["spatial_covariance"] = correlations
-    apertures = []
-    for size in (1, 3, 5, 9, 17):
-        sums, predictions = [], []
-        aperture = np.zeros(z.shape)
-        for y in range(0, z.shape[0] - size + 1, max(size, 8)):
-            for x in range(0, z.shape[1] - size + 1, max(size, 8)):
-                if np.all(valid[y : y + size, x : x + size]):
-                    aperture[y : y + size, x : x + size] = 1
-                    sums.append(float(np.sum(difference[y : y + size, x : x + size])))
-                    predictions.append(
-                        noise_a.aperture_variance(aperture) + noise_b.aperture_variance(aperture)
-                    )
-                    aperture[y : y + size, x : x + size] = 0
-        apertures.append(
-            {
-                "square_side_pixels": size,
-                "count": len(sums),
-                "measured_sum_variance": float(np.var(sums, ddof=1)) if len(sums) > 1 else None,
-                "mean_predicted_sum_variance": float(np.mean(predictions)) if predictions else None,
-            }
-        )
-    stats["apertures"] = apertures
+        }, arrays
+    precision = _block_bootstrap(z, block)
     brightness = (np.asarray(a) + np.asarray(b)) / 2
-    edges = np.quantile(brightness[valid], [0, 0.5, 0.9, 0.99, 1])
-    strata = []
-    for lo, hi in zip(edges[:-1], edges[1:], strict=True):
-        keep = valid & (brightness >= lo) & (brightness <= hi)
-        v = z[keep]
-        strata.append(
-            {
-                "brightness_range": [float(lo), float(hi)],
-                "count": int(v.size),
-                "std_z": float(np.std(v, ddof=1)) if v.size > 1 else None,
-                "mean_z": float(v.mean()) if v.size else None,
-            }
-        )
-    stats["brightness_strata"] = strata
-    gy, gx = np.gradient(brightness)
-    structure = {}
-    for name, template in (("brightness", brightness), ("gradient_x", gx), ("gradient_y", gy)):
-        keep = valid & np.isfinite(template)
-        if keep.sum() > 64 and np.std(template[keep]) > 0 and np.std(z[keep]) > 0:
-            structure[name + "_correlation_with_z"] = float(np.corrcoef(template[keep], z[keep])[0, 1])
-        else:
-            structure[name + "_correlation_with_z"] = None
-    structure["interpretation"] = (
-        "Diagnostic associations only; gradients/brightness are noisy. "
-        "No fit is subtracted and no source or registration residual is "
-        "absorbed into the variance prediction."
-    )
-    stats["residual_structure"] = structure
-    stats["source_structure_caveat"] = (
-        "Brightness strata use noisy pair mean; matching residuals are retained"
-    )
-    return stats, {"difference": difference, "predicted_variance": variance, "z": z, "valid": valid}
+    return {
+        **coverage,
+        **_amplitude_statistics(values, difference[valid], variance[valid]),
+        **precision,
+        "amplitude_target": amplitude_decision(precision["std_z_ci95"]),
+        "ci_caveat": "Spatial block bootstrap; conditional on blocks exceeding measured correlation length",
+        "spatial_covariance": _lag_covariances(z, values.mean()),
+        "apertures": [
+            _aperture_sums(difference, valid, (noise_a, noise_b), size) for size in (1, 3, 5, 9, 17)
+        ],
+        "brightness_strata": _brightness_strata(z, brightness, valid),
+        "residual_structure": _residual_structure(z, brightness, valid),
+        "source_structure_caveat": "Brightness strata use noisy pair mean; matching residuals are retained",
+    }, arrays
 
 
 def median_prediction(noises, signals, validity, draws=512, seed=31071):
