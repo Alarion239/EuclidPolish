@@ -13,9 +13,9 @@ import json
 import os
 import re
 import threading
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -87,7 +87,7 @@ def _mosaic_product(
     rows, error = query_mosaic_tiles(query)
     if rows is None:
         return None, f"mosaic lookup failed: {error}"
-    usable = [row for row in table_rows(cast(Iterable[Any], rows))
+    usable = [row for row in table_rows(rows)
               if text_of(row.get("file_path")) and text_of(row.get("file_name"))]
     if not usable:
         return None, f"no {filter_name or instrument} mosaic product for Q1 tile {tile_id}"
@@ -284,7 +284,7 @@ def euclid_tile(
     results = job.get_results()
     if results is None:
         raise RuntimeError(f"Euclid archive returned no results for tile {tile_index}")
-    rows = table_rows(cast(Iterable[Any], results))
+    rows = table_rows(results)
     if not rows:
         raise RuntimeError(f"Euclid archive has no VIS mosaic product for tile {tile_index}")
     return rows[0]
@@ -317,7 +317,7 @@ def euclid_tiles_covering(ra: float, dec: float, *, strict: bool = False) -> lis
         if strict:
             raise RuntimeError("Euclid coverage query returned no TAP results")
         return []
-    return table_rows(cast(Iterable[Any], results))
+    return table_rows(results)
 
 
 def download_euclid_cutout(

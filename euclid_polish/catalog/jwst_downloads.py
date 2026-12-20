@@ -6,7 +6,7 @@ import contextlib
 import shutil
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from astroquery.esa.jwst import Jwst
 from astroquery.mast import Observations
@@ -52,7 +52,7 @@ def _download_jwst_esa(observation_id: str, destination: Path) -> str:
     if products is None:
         raise RuntimeError("ESA returned no JWST product table")
     product_name = _choose_jwst_product(
-        table_rows(cast(Iterable[Any], products)),
+        table_rows(products),
     )
     # astroquery's ESA JWST client writes the requested filename in the
     # process working directory; copy it immediately into our transaction.
@@ -64,10 +64,11 @@ def _download_jwst_esa(observation_id: str, destination: Path) -> str:
 
 
 def _download_jwst_mast(observation_id: str, destination: Path) -> str:
-    products = cast(Any, Observations).get_product_list(observation_id)
+    products = Observations.get_product_list(  # pyright: ignore[reportAttributeAccessIssue] - made at run time
+        observation_id)
     if products is None:
         raise RuntimeError("MAST returned no JWST product table")
-    rows = table_rows(cast(Iterable[Any], products))
+    rows = table_rows(products)
     product_name = _choose_jwst_product(rows)
     selected = [
         row for row in products
