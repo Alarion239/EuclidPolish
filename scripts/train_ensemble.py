@@ -524,9 +524,9 @@ def build_specs(args: argparse.Namespace, base: str | PathLike[str]) -> list[Mem
     try:
         return plan_members(RunOptions(
             mode=args.mode, flags=vars(args), entries=member_entries(args.member_spec),
-            base_seed=args.base_seed, count=args.count, new_names=_names(args.member_names), members=_names(args.members),
-            extra_steps=args.extra_steps, target_steps=args.target_steps, fork_from=args.fork_from,
-            fork_track=args.fork_track, task=_array_task(args)), base)
+            base_seed=args.base_seed, count=args.count, new_names=_names(args.member_names),
+            members=_names(args.members), extra_steps=args.extra_steps, target_steps=args.target_steps,
+            fork_from=args.fork_from, fork_track=args.fork_track, task=_array_task(args)), base)
     except (OSError, ValueError) as exc:
         _fail(exc, exc)
 

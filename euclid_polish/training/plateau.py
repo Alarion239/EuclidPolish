@@ -22,16 +22,12 @@ class PlateauLRReducer:
     patience : int
         Steps of no improvement before a cut fires.
     min_delta : float
-        Minimum change (absolute, in metric units) that counts as an
-        improvement. Micro-creep smaller than this does NOT reset patience — the
-        whole point, since the skip-only plateau's loss drifts down by ~1e-5 per
-        eval while genuinely flat.
+        Smallest change, in units of the metric, that counts as an improvement. A stalled loss still drifts
+        down by about 1e-5 per validation, which must not count.
     min_delta_rel : float
-        RELATIVE improvement threshold, as a fraction of ``|best|``; the
-        effective threshold is ``max(min_delta, |best| · min_delta_rel)``.
-        An absolute threshold calibrated for one loss scale (1e-4 at the
-        ~0.006 basin loss) becomes 10% of a converged ~0.001 loss and flags
-        genuine progress as a stall — a relative one tracks the scale.
+        The same as a fraction of ``|best|``; the larger of the two thresholds holds. A fixed threshold of
+        1e-4 suits a loss of 0.006, but is a tenth of a converged loss of 0.001, where it would take
+        progress for a stall.
     cooldown : int
         Steps to wait after a cut before the stall counter re-arms, so one
         stall doesn't fire repeatedly on the next few evals.

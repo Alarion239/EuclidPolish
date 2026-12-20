@@ -32,7 +32,7 @@ KNEE_WEIGHT_NAME = "output_knee_logit"
 KNEE_BOUNDS_NAME = "output_knee_bounds_e"
 #: Layer name, so a built model's head can be found.
 LAYER_NAME = "learned_output_knee"
-#: Bounds of a NEW learned knee (electrons).
+#: Bounds of a new learned knee (electrons).
 KNEE_MIN_E, KNEE_MAX_E = LEARNED_KNEE_BOUNDS_E
 #: The floor of every head built before the bounds were stored in it.
 LEGACY_KNEE_MIN_E = 0.1

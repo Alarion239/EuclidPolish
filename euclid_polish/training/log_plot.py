@@ -39,9 +39,8 @@ def read_training_log(log_path: str) -> list[dict]:
     """Read the trainer's validation-history log and return records as dicts.
 
     Auto-detects:
-      * the current CSV format (header row + N rows of numeric values), and
-      * the ``training_log.jsonl`` of old runs (one JSON object per line)
-        so logs from runs prior to the CSV switch still plot.
+      * CSV (header row + N rows of numeric values), which the trainer writes, and
+      * ``training_log.jsonl`` (one JSON object per line), which some stored runs have.
     """
     if not os.path.exists(log_path):
         raise FileNotFoundError(f"Training log not found: {log_path}")
@@ -71,7 +70,7 @@ def read_training_log(log_path: str) -> list[dict]:
                         rec[k] = v
                 records.append(rec)
         else:
-            # Legacy JSONL — one JSON object per line; skip malformed.
+            # JSONL. A line that is not complete is skipped.
             records = []
             for ln in fh:
                 ln = ln.strip()

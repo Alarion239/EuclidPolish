@@ -61,7 +61,7 @@ def knee_floored_loss(loss: LossFunction, knees: Sequence[float], floor_e: Seque
                       n_bands: int) -> LossFunction:
     """Return ``loss`` on ``asinh((x + floor) / knee)`` at every knee, for an output in electrons.
 
-    Well below the floor this stretch is linear, so small knees no longer reward structure below the noise.
+    Well below the floor this stretch is linear, so small knees do not reward structure below the noise.
     The floor is added to prediction and target alike, so a right prediction keeps a loss of 0.
 
     Parameters

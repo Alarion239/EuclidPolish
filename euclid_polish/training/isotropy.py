@@ -143,7 +143,7 @@ class ResidualIsotropy(tf.Module):
         self.mean = tf.Variable(tf.ones((self.n_bands, self.n_bins)), trainable=False,
                                 name="normalised_spectrum_mean")
 
-    def normalised_spectra(self, residual: tf.Tensor) -> tf.Tensor:
+    def normalized_spectra(self, residual: tf.Tensor) -> tf.Tensor:
         """Return the power of every window relative to its isotropic expectation.
 
         Parameters
@@ -194,7 +194,7 @@ class ResidualIsotropy(tf.Module):
 
     def penalty_of_residual(self, residual: tf.Tensor) -> tf.Tensor:
         """Return the :meth:`penalty` of a :meth:`residual`."""
-        batch = tf.reduce_mean(self.normalised_spectra(residual), axis=0)          # (C, n_bins)
+        batch = tf.reduce_mean(self.normalized_spectra(residual), axis=0)          # (C, n_bins)
         mean = self.decay * self.mean + (1.0 - self.decay) * tf.stop_gradient(batch)
         self.mean.assign(mean)
         excess = tf.stop_gradient(self._excess(mean))

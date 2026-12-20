@@ -343,14 +343,11 @@ def _member_index(name: str) -> int | None:
 
 
 def next_member_names(base_dir: str, k: int) -> list[str]:
-    """``k`` fresh consecutive member names that can never collide.
+    """Return ``k`` consecutive member names that no network has or had.
 
-    Starts at max(index over active ∪ archived tombstones ∪ universal ∪
-    ``member_*`` on disk) + 1 — tombstoned indices are skipped FOREVER (the
-    bootstrap ignores a reincarnated archived name, so reuse would create a
-    ghost member), and a registered universal model owns its index before
-    its dir is pulled. Called locally at FASRC submit time; the job receives
-    explicit names.
+    They follow the highest index of the registry and of the folders on disk. Archived names count, because
+    the registry ignores a folder that has one. Universal models count before their folder is pulled. The
+    console calls this when it submits a job, and gives the job the names.
     """
     reg = load_registry(base_dir)
     names = set(reg["active"]) | _tombstoned(reg) | set(reg["universal"])

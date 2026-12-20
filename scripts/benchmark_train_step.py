@@ -21,7 +21,7 @@ A variant is ``control`` (the step exactly as training runs it) or a
   * ``xla``     — the step compiled with XLA (``jit_compile=True``);
   * ``bf16``    — the residual blocks' convolutions in bfloat16
                   (``wdsr(mixed_precision=True)``);
-  * ``eagerwn`` — the weight norms initialised when built, without the
+  * ``eagerwn`` — the weight norms initialized when built, without the
                   per-call check (``wdsr(eager_weight_norm_init=True)``).
 
 The step mirrors :meth:`euclid_polish.training.trainer.Trainer.train_step`
@@ -515,7 +515,7 @@ def _forwards(args, ks):
 
 def isolated_order(feeds: list[str], repeats: int) -> list[str]:
     """Feed variants in A B B A … order: each repeat reverses the last, so
-    a drift over the job (a warming node, a busier neighbour) cancels in
+    a drift over the job (a warming node, a busier neighbor) cancels in
     the means."""
     order: list[str] = []
     for r in range(int(repeats)):
