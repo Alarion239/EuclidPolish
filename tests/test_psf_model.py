@@ -201,6 +201,17 @@ def test_callable_with_wrong_output_is_refused():
 # as_psf_model
 # ---------------------------------------------------------------------------
 
+def test_a_single_psf_is_scaled_to_unit_sum_once():
+    """A float32 kernel can miss a sum of 1 by one rounding step after the division. A second division would
+    change its last bits."""
+    for seed in range(60):
+        pixels = np.random.default_rng(seed).random((21, 21)).astype(np.float32)
+        psf = PSF(data=pixels, pixel_scale=0.1)
+        model = as_psf_model(psf, ONE_BAND)
+        kernel = model.kernel("g", model.sample(np.random.default_rng(0)))
+        assert kernel.data.tobytes() == (pixels / float(pixels.sum())).astype(np.float32).tobytes()
+
+
 def test_dict_may_mix_psfs_sets_and_paths(tmp_path):
     saved = PSFSet.from_psfs([_spiked(1), _spiked(2), _spiked(3)])
     path = saved.save(str(tmp_path), "nisp.fits")

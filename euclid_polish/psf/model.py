@@ -330,7 +330,8 @@ def _as_set(value: Any, what: str, *more: str) -> PSFSet:
     if isinstance(value, PSFSet):
         return value
     if isinstance(value, PSF):
-        return PSFSet.from_psfs([value.with_unit_sum(what)])
+        unit = value.with_unit_sum(what)
+        return PSFSet(psfs=[unit], pixel_scale=float(unit.pixel_scale), oversampling=unit.oversampling)
     if isinstance(value, (str, os.PathLike)):
         return PSFSet.from_fits(value)
     forms = ", ".join(("a PSF", "a PSFSet", "the path of a FITS file", *more))
