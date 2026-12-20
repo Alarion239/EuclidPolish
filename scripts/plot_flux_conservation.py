@@ -9,7 +9,7 @@ drawn from the per-galaxy fluxes :mod:`scripts.flux_conservation` saves
 
 Several reports are merged on ``object_id``; each re-measures the input, so
 the first one sets the isolated sample. Left: the median SR/input ratio per
-half-magnitude bin. Right: the pull against the MER catalogue, with the
+half-magnitude bin. Right: the pull against the MER catalog, with the
 input's own pull for reference.
 """
 from __future__ import annotations

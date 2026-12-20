@@ -1,4 +1,4 @@
-"""Flux conservation on the NEXUS tiles: the Euclid MER catalogue's own
+"""Flux conservation on the NEXUS tiles: the Euclid MER catalog's own
 photometry redone on each model's SR and compared with the reported flux and
 error (:mod:`euclid_polish.eval.flux_conservation`).
 
@@ -6,11 +6,11 @@ error (:mod:`euclid_polish.eval.flux_conservation`).
         --out data/jwst_euclid_overlap/flux_conservation/report.json
 
 Galaxies: MER sources detected in VIS, not spurious, ``POINT_LIKE_PROB`` <
-0.1, Kron S/N ≥ 10, isolated (the input gives back the catalogue's Kron flux
-within 0.5σ: MER masked no neighbour), with the Kron ellipse and the 4-FWHM matched aperture
+0.1, Kron S/N ≥ 10, isolated (the input gives back the catalog's Kron flux
+within 0.5σ: MER masked no neighbor), with the Kron ellipse and the 4-FWHM matched aperture
 inside the tile. ``lr`` (the input, each pixel split in four — exactly the
 input's photometry) is always measured: it is the baseline every pull is
-read against and sets the aperture corrections. The catalogue is fetched
+read against and sets the aperture corrections. The catalog is fetched
 once from the Euclid archive (public Q1) into ``--catalogue``.
 """
 from __future__ import annotations

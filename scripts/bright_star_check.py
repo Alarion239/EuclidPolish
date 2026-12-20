@@ -6,7 +6,7 @@ The target is the deconvolved sky, which has neither spikes nor a halo at
 these radii, so a model should keep as little of them as possible. Inputs
 (``--inputs``, built by output/bright_star_artifacts/scripts/bs_inputs.py
 from DR1 Wide cutouts): ``centred`` (N, 384, 384, 4) electrons on 0.1″
-pixels with the star at the centre, and ``offfield`` (M, 256, 256, 4) whose
+pixels with the star at the center, and ``offfield`` (M, 256, 256, 4) whose
 star lies 15-41″ away along one of its spikes, with JSON metadata (star
 position in crop pixels, spike angle).
 
