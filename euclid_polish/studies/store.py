@@ -103,14 +103,6 @@ def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def sha256_file(path: Path | str) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        while chunk := handle.read(4 * 1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 # ---------------------------------------------------------------------------
 # remote locations (holylabs)
 # ---------------------------------------------------------------------------
@@ -443,6 +435,5 @@ __all__ = [
     "remote_numbers_dir",
     "safe_remote_study_dir",
     "sha256_bytes",
-    "sha256_file",
     "slugify",
 ]

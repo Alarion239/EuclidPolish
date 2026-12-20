@@ -8,7 +8,6 @@ viewer calls them in the collection that a result comes from.
 
 from __future__ import annotations
 
-import hashlib
 import hmac
 import json
 import os
@@ -23,6 +22,7 @@ import numpy as np
 from astropy.io import fits
 
 from euclid_polish.config import Config
+from euclid_polish.io.checksums import file_sha256
 
 SCHEMA_VERSION = 1
 LOGICAL_TIER_ORDER = ("dirty", "sr", "hr", "jwst")
@@ -51,18 +51,10 @@ def results_root() -> Path:
 
 # ------------------------------------------------------------------ files and checksums
 
-def sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 @lru_cache(maxsize=64)
 def _sha256_of_state(path: Path, _state: tuple[int, ...]) -> str:
     """The checksum of one state of a file; ``_state`` only tells the states apart."""
-    return sha256(path)
+    return file_sha256(path)
 
 
 def _has_checksum(path: Path, expected: str) -> bool:

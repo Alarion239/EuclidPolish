@@ -25,8 +25,8 @@ from pathlib import Path
 from typing import Any
 
 from euclid_polish.io import disk
+from euclid_polish.io.checksums import file_sha256
 from euclid_polish.studies.cache import CORE_PRODUCTS, FieldCache, claim, product_file
-from euclid_polish.studies.store import sha256_file
 
 
 class FetchError(RuntimeError):
@@ -77,7 +77,7 @@ def _pull_verified(ssh: Any, fid: str, name: str, info: Mapping[str, Any], remot
     if rc != 0 or not pulled.is_file():
         raise FetchError(f"{fid}: fetching {name} failed "
                           f"(rsync exit {rc}: {str(err).strip()[:300]})")
-    if sha256_file(pulled) != info.get("sha256"):
+    if file_sha256(pulled) != info.get("sha256"):
         raise FetchError(f"{fid}: {name} does not match the study's sha256")
     os.replace(pulled, target)
     os.utime(target)

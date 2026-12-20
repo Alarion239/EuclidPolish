@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from euclid_polish.config import Config
+from euclid_polish.io import checksums
 
 MANIFEST_KIND = "euclid_archive_fields"
 MANIFEST_VERSION = 1
@@ -83,14 +84,10 @@ class Manifest:
 
 def file_sha256(path: Path) -> str:
     """SHA-256 of a file's bytes; :class:`ArchiveFieldError` when it cannot be read."""
-    digest = hashlib.sha256()
     try:
-        with path.open("rb") as handle:
-            for block in iter(lambda: handle.read(1024 * 1024), b""):
-                digest.update(block)
+        return checksums.file_sha256(path)
     except OSError as exc:
         raise ArchiveFieldError(f"cannot read {path}: {exc}") from exc
-    return digest.hexdigest()
 
 
 def is_sha256(text: str) -> bool:

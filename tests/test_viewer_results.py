@@ -594,7 +594,7 @@ def test_saved_fits_checksum_is_cached_and_tampering_is_rejected(
     manifest = bundles.get_result(result_id)
     path = root / result_id / manifest["files"]["dirty"]["filename"]
     bundles._sha256_of_state.cache_clear()
-    original_sha = bundles.sha256
+    original_sha = bundles.file_sha256
     calls = 0
 
     def counting_sha(path_arg):
@@ -602,7 +602,7 @@ def test_saved_fits_checksum_is_cached_and_tampering_is_rejected(
         calls += 1
         return original_sha(path_arg)
 
-    monkeypatch.setattr(bundles, "sha256", counting_sha)
+    monkeypatch.setattr(bundles, "file_sha256", counting_sha)
     url = f"/viewer/results/{result_id}/panel.png?tier=dirty&mode=VIS"
     assert client.get(url).status_code == 200
     assert client.get(url).status_code == 200

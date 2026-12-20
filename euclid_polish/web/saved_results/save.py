@@ -23,13 +23,13 @@ from typing import Any
 import numpy as np
 from astropy.io import fits
 
+from euclid_polish.io.checksums import file_sha256
 from euclid_polish.web.helpers import viewer_data
 from euclid_polish.web.saved_results.bundles import (
     SCHEMA_VERSION,
     ViewerResultError,
     load_manifest,
     results_root,
-    sha256,
     write_json,
 )
 from euclid_polish.web.saved_results.crops import WCS_KEYS, Bounds, SourceTier, clean_wcs, matched_bounds
@@ -209,7 +209,7 @@ def _save_tier(folder: Path, tier: SourceTier, bounds: Bounds) -> dict[str, Any]
     _write_fits(path, crop, tier, wcs)
     return {
         "filename": path.name,
-        "sha256": sha256(path),
+        "sha256": file_sha256(path),
         "shape_hwc": list(crop.shape),
         "dtype": "float32",
         "bands": tier.bands,
