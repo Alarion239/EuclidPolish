@@ -24,16 +24,6 @@ A position is only written to disk if **all four bands** succeed —
 half-bundled files would force the downstream TFRecord step to grep
 for coverage across four directories. Better to lose a position than
 to silently corrupt the 4-band invariant.
-
-Migration notes — the on-disk layout used to be
-``$output_dir/cutouts/<band>/star_NNNN_<size>.fits`` with a catalogue
-called ``stars.csv``. To re-download cleanly under the new layout,
-remove the old artefacts first::
-
-    rm -rf $DATA_DIR/euclid_sky/cutouts/{VIS,Y_E,J_E,H_E}
-    rm -f  $DATA_DIR/euclid_sky/stars.csv
-
-Then re-run this script.
 """
 
 from __future__ import annotations
@@ -80,7 +70,7 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     p.add_argument("--output-dir", default=None,
-                   help="Root for the sky catalogue CSV and bundled "
+                   help="Root for the sky catalog CSV and bundled "
                         "FITS cutouts. Default: data/euclid_sky for "
                         "single-disk mode, vis_noise_samples for star-support, "
                         "and archive_fields for archive-fields.")
@@ -91,9 +81,9 @@ def parse_args() -> argparse.Namespace:
                         "missing) — over-sample by ~2× the count of "
                         "fully-multi-band positions you need.")
     p.add_argument("--ra-centre", type=float, default=270.0,
-                   help="Disk centre RA (deg). Default 270.")
+                   help="Disk center RA (deg). Default 270.")
     p.add_argument("--dec-centre", type=float, default=66.0,
-                   help="Disk centre Dec (deg). Default 66 — a deep "
+                   help="Disk center Dec (deg). Default 66 — a deep "
                         "Euclid coverage region near the NEP.")
     p.add_argument("--radius-deg", type=float, default=2.0,
                    help="Disk radius (deg). Default 2.")
@@ -114,7 +104,7 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument("--regenerate-catalog", action="store_true",
                    help="Overwrite the existing sky-positions CSV. "
-                        "Without this flag, an existing catalogue is "
+                        "Without this flag, an existing catalog is "
                         "reused (positions stay fixed across runs so "
                         "the bundle ids line up).")
     p.add_argument("--seed", type=int, default=42,
@@ -147,7 +137,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--avoid-star-arcsec", type=float, default=30.0,
                    help="Minimum distance from every saved calibration star.")
     p.add_argument("--minimum-separation-arcmin", type=float, default=6.5,
-                   help="Minimum separation between selected field centres.")
+                   help="Minimum separation between selected field centers.")
     p.add_argument("--candidates-per-sample", type=int, default=24,
                    help="Coverage-resolver retries prepared per sample slot.")
     p.add_argument("--source-release", default="Q1_R1",

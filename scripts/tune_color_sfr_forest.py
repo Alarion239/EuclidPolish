@@ -1,21 +1,21 @@
-"""Cross-validated hyperparameter search for the colour+SFR forest.
+"""Cross-validated hyperparameter search for the color+SFR forest.
 
 The forest is a conditional-DISTRIBUTION model: a draw resamples real Q1 rows
-from the query's leaf neighbourhood. So a configuration is scored by how well
-that neighbourhood predicts a held-out galaxy's measured outputs, with the
+from the query's leaf neighborhood. So a configuration is scored by how well
+that neighborhood predicts a held-out galaxy's measured outputs, with the
 continuous ranked probability score (CRPS) of the weighted empirical
 distribution, a proper scoring rule. Lower is better.
 
 Protocol (K-fold, paired across configurations):
 - rows are split into K folds with a fixed seed; each configuration is grown
   on K−1 folds, and its leaves are populated with the TRAINING rows only (as
-  production populates them with every catalogue row), so a held-out row
+  production populates them with every catalog row), so a held-out row
   never predicts itself and never shaped a split;
 - for each held-out row the QRF weights over training rows are the average
   over trees of w_j / W_leaf (as ``ConditionalColorSFRSampler`` gathers them);
 - outputs scored: asinh(ratio/0.1) for Y, J, H (the split-target space) and
   log SFR censored at −5 (SFR-valid held-out rows only, predicted from the
-  neighbourhood's SFR-valid rows, as the sampler's borrow policy does);
+  neighborhood's SFR-valid rows, as the sampler's borrow policy does);
 - skill = 1 − CRPS / CRPS(unconditional training distribution), per output;
   the headline score is the mean skill over the four outputs, weighted by
   galaxy weight, with fold-paired differences for error bars.
@@ -86,7 +86,7 @@ def best_of_grid(scored: dict[str, Any]) -> ForestConfig:
 def configurations(args: argparse.Namespace, scored: dict[str, Any]) -> Iterator[ForestConfig]:
     """The configurations of the chosen stages; the second stage starts from the best of the first."""
     if args.stage in ("grid", "all"):
-        yield replace(BASE, censor=NO_CENSOR)          # the forest as fitted on 2026-09-13
+        yield replace(BASE, censor=NO_CENSOR)          # without the lower limit on the SFR
         yield from grid(args, censor=BASE.censor)
     if args.stage in ("trees", "all"):
         best = best_of_grid(scored)

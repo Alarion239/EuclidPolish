@@ -50,9 +50,9 @@ def _key(args) -> str:
     return k
 
 
-# The data servers answer 503 when overloaded and sometimes stop answering
-# altogether (2026-10-18: data-eu.tng-project.org hung for hours): wait
-# and retry — up to ~1.5 h per request — instead of failing the galaxy.
+# The data servers answer 503 when overloaded and sometimes do not answer
+# for hours: wait and retry, up to about 1.5 h per request, instead of
+# failing the galaxy.
 RETRY_STATUSES = (429, 500, 502, 503, 504)
 RETRY_DELAYS_S = (15.0, 30.0, 60.0, 120.0, 240.0, 480.0) + (600.0,) * 7
 
@@ -146,7 +146,7 @@ def _list_atlas(key: str):
                 return files
         except ValueError:
             pass
-    # 2) Scrape the browsable-API HTML for legacy .hdf5 listing links.
+    # 2) Scrape the browsable-API HTML for the .hdf5 links of the listing.
     html = _request(SKIRT_ATLAS, key).text
     seen, out = set(), []
     for href in re.findall(r'href=["\']([^"\']+\.hdf5)["\']', html):
@@ -161,10 +161,10 @@ def _list_atlas(key: str):
 _TAR_SUFFIXES = (".tar.gz", ".tgz", ".tar.bz2", ".tar.xz", ".tar")
 # Keep the Euclid-band renders, dusty and dust-free:
 # TNG<id>_O<orient>_Euclid_<band>.fits and TNG<id>_O<orient>_Euclid_<band>_nodust.fits
-# (band = VIS/Y/J/H). The dust-free twins let us tell dust-scattered light
-# from starlight (2026-10-19: flat boxes of faint light around massive
-# galaxies). Everything else in the atlas tarball — the 2MASS / SDSS /
-# GALEX / dustmass FITS — is dropped.
+# (band = VIS/Y/J/H). The dust-free twins tell starlight from light that dust
+# scatters, which fills flat boxes of faint light around massive galaxies.
+# Everything else in the atlas tarball (the 2MASS / SDSS / GALEX / dustmass
+# FITS) is dropped.
 _KEEP_RE = re.compile(r"(?:^|/)TNG\d+_O\d+_Euclid_[^/_]+(?:_nodust)?\.fits$", re.IGNORECASE)
 
 
