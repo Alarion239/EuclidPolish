@@ -560,6 +560,7 @@ def transcript(case: Case) -> list[str]:
         dialogue.finish()
         written = sorted(str(path) for path in Path("data").rglob("*") if path.is_file() and "_prov" not in path.parts)
     text = re.sub(re.escape(str(Path(cli_main.__file__).parents[2])), "<repository>", dialogue.said.getvalue())
+    text = text.replace(sys.executable, "<python>")
     return [*text.splitlines(), f"files: {written}"]
 
 
