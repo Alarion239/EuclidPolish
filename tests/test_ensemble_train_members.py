@@ -20,6 +20,8 @@ class _FakeModel:
                  seed=None, init_weights_from=None, icnr=False):
         self.checkpoint_dir = checkpoint_dir
         self._num_res_blocks = num_res_blocks
+        self._asinh_knee = self._asinh_knees = self._output_knee = None
+        self._learn_output_knee = False
         self.kwargs = {"seed": seed, "init_weights_from": init_weights_from,
                        "icnr": icnr}
 

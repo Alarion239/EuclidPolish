@@ -72,11 +72,12 @@ def seed_everything(seed: int, *, deterministic: bool = False) -> None:
 
 #: The CSV with one row per validation, written as the run goes, so that a killed job leaves its history.
 TRAINING_LOG_FILENAME = TrainingLog.FILENAME
-# PSNR of every band. The columns are filled in the order of the output bands and left empty beyond them.
-# They do not decide which checkpoint is kept.
+# PSNR of every Euclid band. They do not decide which checkpoint is kept.
 PER_BAND_PSNR_COLUMNS = tuple(
     f"psnr_{name.lower()}" for name in Config.HR_TARGET_BAND_NAMES
 )
+#: Prefix of these columns for an instrument with other bands.
+OTHER_BAND_PSNR_PREFIX = "psnr_band_"
 TRAINING_LOG_COLUMNS  = (
     "step", "wall_time",
     # The training loss, averaged since the last validation.
@@ -415,6 +416,15 @@ class Trainer:
             asinh_knee = infer_checkpoint_asinh_knee(checkpoint_dir)
         self._asinh_knee = float(asinh_knee) if asinh_knee is not None else None
         self._band_names = tuple(band_names)
+        # The console reads the four columns of Euclid, so they are there even if the network has fewer bands.
+        # Other bands have columns under their own names, with a prefix that keeps them apart from "psnr_raw".
+        euclid = set(self._band_names) <= set(Config.HR_TARGET_BAND_NAMES)
+        self._band_columns = {name: f"psnr_{name.lower()}" if euclid else OTHER_BAND_PSNR_PREFIX + name
+                              for name in self._band_names}
+        self._psnr_columns = PER_BAND_PSNR_COLUMNS if euclid else tuple(self._band_columns.values())
+        first = TRAINING_LOG_COLUMNS.index(PER_BAND_PSNR_COLUMNS[0])
+        self._log_columns = (*TRAINING_LOG_COLUMNS[:first], *self._psnr_columns,
+                             *TRAINING_LOG_COLUMNS[first + len(PER_BAND_PSNR_COLUMNS):])
         self.nonneg_sr_weight = float(nonneg_sr_weight)
         self._provenance_fields = dict(provenance_fields or {})
         self._provenance_store = provenance_store
@@ -647,10 +657,11 @@ class Trainer:
         psnr_str = float(metrics["psnr_stretched"].numpy())
         psnr_raw = float(metrics["psnr_raw"].numpy())
         band_vals = metrics.get("psnr_band_stretched")
-        psnr_bands: dict = dict.fromkeys(PER_BAND_PSNR_COLUMNS, "")
+        psnr_bands: dict = dict.fromkeys(self._psnr_columns, "")
         if band_vals is not None:
-            for col, v in zip(PER_BAND_PSNR_COLUMNS, band_vals.numpy(), strict=False):
-                psnr_bands[col] = float(v)
+            # Older networks return VIS alone, the first band.
+            for name, v in zip(self._band_names, band_vals.numpy(), strict=False):
+                psnr_bands[self._band_columns[name]] = float(v)
         knee_vals = metrics.get("psnr_knee")
         if knee_vals is not None and self._knees:
             tqdm.write("  per-knee PSNR (dB): " + " | ".join(
@@ -719,8 +730,9 @@ class Trainer:
         Returns
         -------
         int or None
-            None if the run finished: it reached the last step and has a best checkpoint. Otherwise the step
-            at which it ended, usually because it kept diverging after every cut of the learning rate.
+            None if the run finished: it reached the last step, and it has a best checkpoint unless it was too
+            short for a validation. Otherwise the step at which it ended, usually because it kept diverging
+            after every cut of the learning rate.
 
         Raises
         ------
@@ -750,7 +762,7 @@ class Trainer:
         os.makedirs(ckpt_mgr.directory, exist_ok=True)
         train_log = TrainingLog(
             os.path.join(ckpt_mgr.directory, TRAINING_LOG_FILENAME),
-            TRAINING_LOG_COLUMNS,
+            self._log_columns,
         )
         if train_log.rotated_backup:
             tqdm.write(
@@ -1098,7 +1110,14 @@ class Trainer:
         self.final_checkpoint_manager.save()
         last_step = int(ckpt.step.numpy())
         tqdm.write(f"  ✓ Checkpoint saved [final] → final/ (step {last_step})")
-        return last_step if last_step < steps or ckpt_mgr.latest_checkpoint is None else None
+        if last_step < steps:
+            return last_step
+        if ckpt_mgr.latest_checkpoint is None:
+            if steps >= evaluate_every:
+                return last_step
+            tqdm.write(f"  no validation ran (steps={steps} < evaluate_every={evaluate_every}), so there is "
+                       "no best checkpoint; only final/ was saved")
+        return None
 
     def _save_milestone(self, step: int) -> str:
         """Keep the state at ``step`` in a checkpoint folder of its own, and return its path."""

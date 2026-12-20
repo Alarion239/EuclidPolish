@@ -8,6 +8,7 @@ To train one on data of your own, prefer :func:`euclid_polish.training.api.train
 from __future__ import annotations
 
 import glob as _glob
+import logging
 import math
 import os as _os
 import warnings
@@ -32,12 +33,14 @@ from euclid_polish.training.brightness import BrightnessConsistency
 from euclid_polish.training.data import TrainingData
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, member_psf_sets
 from euclid_polish.training.inference import (
+    infer_checkpoint_artifact_mask,
     infer_checkpoint_asinh_knee,
     infer_checkpoint_asinh_knees,
     infer_checkpoint_learned_output_knee,
     infer_checkpoint_num_res_blocks,
     infer_checkpoint_output_knee,
     load_model_from_checkpoint,
+    member_search_dirs,
     reconstruct,
     reconstruct_heads,
 )
@@ -45,12 +48,15 @@ from euclid_polish.training.losses import LossFunction, reconstruction_loss
 from euclid_polish.training.models.output_knee import learned_knee_bounds, middle_knee
 from euclid_polish.training.models.wdsr import initialize_weight_norms
 from euclid_polish.training.models.wdsr import wdsr as _wdsr_build
+from euclid_polish.training.origin import ORIGIN_FILENAME
 from euclid_polish.training.pipelines import PairStretch, live_pipeline, record_pipeline
 from euclid_polish.training.recipe import NetworkSettings, TrainingRecipe
 from euclid_polish.training.run_setup import TrainSettings, loss_floor_e
 from euclid_polish.training.trainer import Trainer, seed_everything
 
 __all__ = ["Model", "loss_floor_e", "member_record_paths"]
+
+logger = logging.getLogger(__name__)
 
 #: Relative tolerance of the pixel scale that an Image states, which FITS headers round.
 _SCALE_TOLERANCE = 0.01
@@ -263,6 +269,10 @@ class Model:
         self._asinh_knee = infer_checkpoint_asinh_knee(folder)
         self._read_output_contract(folder)
         self.id = model_id_of_checkpoint(folder)
+        spec = run_setup.recorded_spec(folder)
+        if (infer_checkpoint_artifact_mask(folder) if spec is None else spec.artifact_mask) is not None:
+            logger.warning("%s was trained on input with masked NISP artifacts. Model does not mask its "
+                           "input; euclid_polish.load_model does", folder)
 
     def _copy_network(self, source: str) -> None:
         """Start from the network in ``source``, whatever its depth, bands and knees."""
@@ -285,6 +295,19 @@ class Model:
         print(f"  ✓ fork: architecture + weights from {source}")
 
     def _read_output_contract(self, folder: str) -> None:
+        """Read the knees from ``origin.json``, or from ``polish.json`` if there is no ``origin.json``."""
+        has_origin = any(_os.path.isfile(_os.path.join(directory, ORIGIN_FILENAME))
+                         for directory in member_search_dirs(folder))
+        spec = None if has_origin else run_setup.recorded_spec(folder)
+        if spec is not None:
+            many = len(spec.knees_e) > 1
+            self._asinh_knees = spec.knees_e if many else None
+            self._learn_output_knee = spec.output == "electrons"
+            self._output_knee = spec.output_knee_e if many and spec.output == "stretched" else None
+            # The default stays None, which selects the stretch table of the Euclid bands.
+            if not many and self._asinh_knee is None and spec.knees_e[0] != Config.STRETCH_SCALE_E:
+                self._asinh_knee = spec.knees_e[0]
+            return
         self._asinh_knees = infer_checkpoint_asinh_knees(folder)
         self._learn_output_knee = infer_checkpoint_learned_output_knee(folder) is not None
         self._output_knee = None if self._learn_output_knee else infer_checkpoint_output_knee(folder)
@@ -406,7 +429,7 @@ class Model:
         network = (self._training_network(mixed_precision=bool(settings.mixed_precision))
                    if settings.jit_compile or settings.mixed_precision else self._tf_model)
         run_setup.print_step(settings)
-        self._write_run_files(settings, record, data)
+        self._write_run_files(settings, record, data, loop_keywords)
 
         # A run on files keeps its record in the index of the checkout, the default of the trainer.
         record_keywords: dict[str, Any] = (
@@ -500,8 +523,8 @@ class Model:
 
         return train, valid, hr_crop
 
-    def _write_run_files(self, settings: TrainSettings, record: dict[str, Any],
-                         data: TrainingData | None) -> None:
+    def _write_run_files(self, settings: TrainSettings, record: dict[str, Any], data: TrainingData | None,
+                         loop_keywords: dict[str, Any]) -> None:
         run_setup.write_run_files(
             self._checkpoint_dir, settings,
             NetworkSettings(
@@ -512,7 +535,8 @@ class Model:
             self._instrument, seed=self._seed, forked_from=self._forked_from, record=record,
             new=not _checkpoint_exists(self._checkpoint_dir),
             learned_knee_bounds=learned_knee_bounds(self._tf_model) if self._learn_output_knee else None,
-            data=None if data is None else data.describe())
+            data=None if data is None else data.describe(),
+            loop={"deterministic": self._deterministic, **loop_keywords})
 
     def _reload(self) -> None:
         """Take over the weights that training left in the folder."""
@@ -617,6 +641,11 @@ class Model:
 
     def upsample_array(self, arr: np.ndarray) -> np.ndarray:
         """Super-resolve an array.
+
+        This is the bare network between its stretch and the inverse. Unlike
+        :class:`~euclid_polish.inference.SuperResolver`, which :func:`~euclid_polish.inference.load_model`
+        returns, it does not mask the NISP artifacts for a network that was trained with that mask, and a NaN
+        pixel spreads over the output around it instead of counting as missing data.
 
         Parameters
         ----------

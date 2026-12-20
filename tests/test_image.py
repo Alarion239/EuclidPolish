@@ -6,7 +6,7 @@ from astropy.io import fits
 from astropy.nddata import CCDData
 from astropy.wcs import WCS
 
-from euclid_polish.image import Image, Role
+from euclid_polish.image import FitsWCS, Image, Role
 from euclid_polish.image.tfio import deserialize_image, serialize_image
 from euclid_polish.provenance.ids import ProvId
 from euclid_polish.provenance.records import Stamp
@@ -236,3 +236,61 @@ def test_file_with_a_role_but_no_scale_card_reads_as_before(tmp_path):
     im = Image.from_fits(_foreign(tmp_path / "x.fits", IMGROLE="hr"))
     assert im.role is Role.HR and im.is_clean
     assert im.pixel_scale_arcsec == 0.05 and im.band_names == ("VIS",)
+
+
+@pytest.mark.parametrize("dtype, value", [(np.uint8, 200), (np.int16, 30000)])
+def test_integer_pixels_do_not_overflow_when_rebinned(dtype, value):
+    im = Image(np.full((4, 4), value, dtype), 0.1, ("VIS",), is_clean=False)
+    assert im.data.dtype == np.float32
+    assert (im.sum_rebinned(2).data == 4 * value).all()
+
+
+# --------------------------------------------------------------------------- #
+# Pixel scale against WCS, and band names
+# --------------------------------------------------------------------------- #
+
+def test_an_explicit_scale_must_agree_with_the_wcs(tmp_path):
+    path = _foreign(tmp_path / "x.fits", BUNIT="electron", **dict(_wcs(0.1).to_header()))
+    assert Image.from_fits(path, pixel_scale_arcsec=0.1005).pixel_scale_arcsec == 0.1005
+    with pytest.raises(ValueError, match="pixel_scale_arcsec=0.5 disagrees with the WCS, which gives 0.1"):
+        Image.from_fits(path, pixel_scale_arcsec=0.5)
+    with pytest.raises(ValueError, match="disagrees"):
+        Image.from_planes({"VIS": np.ones((4, 4))}, {"VIS": _wcs(0.1)}, pixel_scale_arcsec=0.5)
+    with pytest.raises(ValueError, match="pixel_scale_arcsec=0.1 disagrees with the WCS, which gives 0.3"):
+        _img().with_wcs(_wcs(0.3))
+
+
+def test_a_wcs_without_one_scale_does_not_stop_an_explicit_one(tmp_path):
+    cards = dict(_wcs(0.1).to_header())
+    cards["CDELT2"] *= 2
+    path = _foreign(tmp_path / "x.fits", BUNIT="electron", **cards)
+    with pytest.raises(ValueError, match="non-square"):
+        Image.from_fits(path)
+    assert Image.from_fits(path, pixel_scale_arcsec=0.14).pixel_scale_arcsec == 0.14
+
+
+def test_own_files_keep_an_explicit_scale(tmp_path):
+    path = str(tmp_path / "own.fits")
+    _img().with_wcs(_wcs(0.1)).save_fits(path)
+    assert Image.from_fits(path, pixel_scale_arcsec=0.2).pixel_scale_arcsec == 0.2
+
+
+def test_planes_take_an_astropy_wcs():
+    plane = np.ones((4, 4), np.float32)
+    im = Image.from_planes({"VIS": plane, "Y_E": plane}, {"VIS": _wcs(), "Y_E": FitsWCS.from_wcs(_wcs())})
+    assert im.pixel_scale_arcsec == pytest.approx(0.1)
+    np.testing.assert_allclose(im.wcs.pixel_to_world_values(0, 3), _wcs().pixel_to_world_values(0, 3))
+    assert im.with_wcs(im.fits_wcs).fits_wcs is im.fits_wcs
+    for place in (lambda wcs: Image.from_planes({"VIS": plane}, {"VIS": wcs}), im.with_wcs):
+        with pytest.raises(TypeError, match=r"astropy\.wcs\.WCS or a FitsWCS, got dict"):
+            place({"CRPIX1": 1.0})
+
+
+def test_band_names_survive_a_file(tmp_path):
+    plane = np.ones((4, 4), np.float32)
+    with pytest.raises(ValueError, match="must not contain a comma, got .'F115W,A'"):
+        Image(plane, 0.1, ("F115W,A",), is_clean=False)
+    greek = Image(plane, 0.1, ("H\u03b1",), is_clean=False)              # fine in memory
+    with pytest.raises(ValueError, match="printable ASCII only; rename band 'H\u03b1'"):
+        greek.save_fits(str(tmp_path / "x.fits"))
+    assert not list(tmp_path.iterdir())

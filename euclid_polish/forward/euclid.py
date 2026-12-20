@@ -175,7 +175,7 @@ class EuclidForwardModel(ObservationModel):
         return self.simulator.config
 
     def __repr__(self) -> str:
-        parts = [f"recipe={self.recipe!r}", f"psf={type(self.simulator.psf).__name__}"]
+        parts = [f"recipe={self.recipe!r}", f"psf={self.simulator.psf!r}"]
         if self._noise is not None:
             parts.append(f"noise={self._noise!r}")
         if self._extra_artifacts:

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from euclid_polish.image import Image
+from euclid_polish.image.units import electron_array
 from euclid_polish.instrument import Instrument
 
 
@@ -115,7 +116,7 @@ def check_scene(
     _check_finite("the scene", scene.data)
     if stars is None:
         return None
-    plane = np.asarray(stars, np.float32)
+    plane = np.asarray(electron_array(stars, what="stars"), np.float32)
     if plane.shape != scene.data.shape:
         raise ValueError(f"stars has shape {plane.shape}, but the scene has {scene.data.shape}")
     _check_finite("stars", plane)

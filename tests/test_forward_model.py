@@ -14,7 +14,7 @@ from euclid_polish.forward import ForwardModel, Observation, ObservationModel, a
 from euclid_polish.image import Image, Role
 from euclid_polish.image.wcs import FitsWCS
 from euclid_polish.instrument import EUCLID, Band, Instrument
-from euclid_polish.psf import PSF
+from euclid_polish.psf import PSF, PSFModel
 
 CAMERA = Instrument(
     name="Toy", lr_scale_arcsec=0.3, hr_scale_arcsec=0.1,
@@ -239,3 +239,98 @@ print(json.dumps([m.observe(scene, rng=1).lr.data.shape for m in (one, two)]))
                          cwd=Path(__file__).parents[1], check=False)
     assert out.returncode == 0, out.stderr
     assert json.loads(out.stdout) == [[32, 32, 4]] * 2
+
+
+# -- what a user's own PSF or noise model has to get right, and what it gets ---- #
+
+TWO = Instrument(
+    name="Two", lr_scale_arcsec=0.2, hr_scale_arcsec=0.1,
+    bands=tuple(Band.simple(name, 0.2, psf_fwhm_arcsec=0.5, zeropoint_ab=28.0, exposure_time_s=100.0)
+                for name in ("g", "r")))
+
+
+class _Kernel(PSFModel):
+    """Returns one kernel as it is, and records what it was asked for."""
+
+    instrument = TWO
+
+    def __init__(self, psf):
+        self.psf = psf
+        self.asked = []
+
+    def sample(self, rng):
+        return rng.random()
+
+    def kernel(self, band, sample):
+        self.asked.append((band, sample))
+        return self.psf
+
+
+def _even():
+    y, x = np.indices((20, 20)) - 9.5
+    return PSF.from_array(np.exp(-(x**2 + y**2) / 10.0), 0.1)
+
+
+@pytest.mark.parametrize("psf", [
+    PSF.gaussian(0.7), _even(), PSF(3.0 * PSF.gaussian(0.5, 0.1).data, 0.1)], ids=["scale", "even", "sum"])
+def test_kernels_of_a_psf_model_are_put_on_the_grid(psf):
+    """A dict of the same PSFs is corrected, so a model must be too."""
+    scene = _scene(64, TWO)
+    scene.data[20, 20] = 1e4
+    stars = np.zeros_like(scene.data)
+    stars[40, 40] = 1e5
+    ours = ForwardModel(_Kernel(psf), instrument=TWO).observe(scene, stars=stars, rng=1)
+    dict_form = ForwardModel({"g": psf, "r": psf}, instrument=TWO).observe(scene, stars=stars, rng=1)
+    np.testing.assert_array_equal(ours.lr.data, dict_form.lr.data)
+    assert ours.lr.data[..., 0].sum() == pytest.approx(1.1e5, rel=1e-2)
+
+
+@pytest.mark.parametrize("psf, error, message", [
+    (PSF(np.full((5, 5), np.nan), 0.1), ValueError, "band 'g' must have a finite, positive sum"),
+    (PSF(np.zeros((5, 5)), 0.1), ValueError, "band 'g' must have a finite, positive sum"),
+    (np.ones((5, 5)), TypeError, "band 'g' must be a PSF, got ndarray"),
+], ids=["nan", "zero", "array"])
+def test_unusable_kernels_of_a_psf_model_are_refused(psf, error, message):
+    with pytest.raises(error, match=message):
+        ForwardModel(_Kernel(psf), instrument=TWO).observe(_scene(instrument=TWO), rng=1)
+
+
+def test_all_bands_of_a_scene_share_one_psf_sample():
+    model = _Kernel(PSF.gaussian(0.5, 0.1))
+    forward = ForwardModel(model, instrument=TWO)
+    forward.observe(_scene(instrument=TWO), rng=1)
+    forward.observe(_scene(instrument=TWO), rng=2)
+    assert [band for band, _ in model.asked] == ["g", "r", "g", "r"]
+    first, second = {sample for _, sample in model.asked[:2]}, {sample for _, sample in model.asked[2:]}
+    assert len(first) == len(second) == 1 and first != second
+
+
+class _SharedLevel(noise.NoiseModel):
+    """Adds its state to every pixel, and counts the draws."""
+
+    draws = 0
+
+    def draw(self, shape, instrument, rng):
+        self.draws += 1
+        return 1.0 + rng.random()
+
+    def apply(self, signal_e, band, state, rng):
+        return signal_e + state
+
+
+def test_all_bands_of_a_scene_share_one_noise_state():
+    level = _SharedLevel()
+    lr = _model(level, instrument=TWO).observe(_scene(instrument=TWO), rng=1).lr.data
+    assert level.draws == 1
+    assert lr.min() == lr.max() > 1.0
+
+
+class _InPlace(noise.NoiseModel):
+    def apply(self, signal_e, band, state, rng):
+        signal_e += 1000.0
+        return signal_e
+
+
+def test_a_noise_model_cannot_change_the_signal():
+    with pytest.raises(ValueError, match="read-only"):
+        _model(_InPlace()).observe(_scene(), rng=1)

@@ -158,3 +158,62 @@ def test_a_missing_position_matches_nothing():
     assert np.isnan(angular_separation_deg(np.nan, 1.0, 10.0, 1.0))
     existing = [CatalogObject(ra=float("nan"), dec=float("nan"), id=0)]
     assert merge_new(existing, [CatalogObject(ra=10.0, dec=1.0)], tol_arcsec=0.5)["added"] == 1
+
+
+# --------------------------------------------------------------------------- #
+# TPV: polynomials that act between the PC matrix and CDELT
+# --------------------------------------------------------------------------- #
+
+_PV = {"PV1_0": 0.002, "PV1_1": 1.01, "PV1_2": 0.003, "PV1_4": 0.02, "PV1_7": -0.05,
+       "PV2_0": -0.001, "PV2_1": 0.99, "PV2_2": -0.002, "PV2_4": 0.01, "PV2_10": 0.04}
+_FAR = {"CRPIX1": -9000.0, "CRPIX2": 7000.0, **_PV}        # a detector far from the optical axis
+_TPV = {**_FAR, "CTYPE1": "RA---TPV", "CTYPE2": "DEC--TPV"}
+TPV = [
+    pytest.param({**CD, **_TPV}, id="cd"),
+    pytest.param({**PC, **_TPV}, id="pc"),
+    pytest.param({**BASE, **_TPV, "CDELT1": -SCALE_DEG, "CDELT2": SCALE_DEG}, id="cdelt"),
+    pytest.param({**BASE, **_TPV, "CDELT1": -SCALE_DEG, "CDELT2": SCALE_DEG, "CROTA2": 30.0}, id="crota"),
+    pytest.param({**PC, **_FAR}, id="tan with pv"),        # as SCAMP writes it; astropy reads it as TPV
+]
+
+
+def _file(path, header):
+    header = header.copy()
+    header["BUNIT"] = "electron"
+    fits.PrimaryHDU(np.zeros((12, 12), np.float32), header=header).writeto(path)
+    return Image.from_fits(str(path), pixel_scale_arcsec=FitsWCS.from_header(header).pixel_scale_arcsec())
+
+
+@pytest.mark.parametrize("zoom", [2, 3, 0.5])
+@pytest.mark.parametrize("source", ["file", "file by astropy", "astropy WCS"])
+@pytest.mark.parametrize("cards", TPV)
+def test_scaling_a_tpv_wcs_keeps_the_footprint(cards, source, zoom, tmp_path):
+    header = _header(cards)
+    wcs = WCS(header)
+    if source == "astropy WCS":
+        scale = FitsWCS.from_wcs(wcs).pixel_scale_arcsec()
+        image = Image(np.zeros((12, 12, 1), np.float32), scale, ("r",), is_clean=False).with_wcs(wcs)
+    else:
+        image = _file(tmp_path / "lr.fits", header if source == "file" else wcs.to_header())
+    side = round(12 * zoom)
+    expected = _outer_corners(wcs, (12, 12))
+    scaled = image.fits_wcs.scaled(zoom)
+    np.testing.assert_allclose(_outer_corners(scaled.to_wcs(), (side, side)), expected, rtol=0, atol=1e-9)
+    back = FitsWCS.from_header(scaled.to_header()).scaled(1 / zoom)
+    np.testing.assert_allclose(_outer_corners(back.to_wcs(), (12, 12)), expected, rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("zoom", [2, 3])
+@pytest.mark.parametrize("by_astropy", [False, True])
+@pytest.mark.parametrize("cards", TPV)
+def test_scaling_a_whole_tpv_header_keeps_the_footprint(cards, by_astropy, zoom):
+    header = _header(cards)
+    expected = _outer_corners(WCS(header), (12, 12))
+    scaled = scaled_wcs_header(WCS(header).to_header() if by_astropy else header, zoom)
+    assert "WCSNOTE" not in scaled and "CROTA2" not in scaled
+    np.testing.assert_allclose(_outer_corners(WCS(scaled), (12 * zoom, 12 * zoom)), expected, rtol=0, atol=1e-9)
+
+
+def test_a_wcs_without_pv_cards_keeps_its_matrix():
+    scaled = FitsWCS.from_header(_header(PC)).scaled(2)
+    assert scaled.cdelt1 == SCALE_DEG / 2 and scaled.extra["PC1_1"] == -C30

@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import json
 import os
+import pickle
 
 import numpy as np
 import pytest
 import tensorflow as tf
 from astropy import units
+from astropy.nddata import CCDData
 from astropy.wcs import WCS
 
 from euclid_polish import ensemble_registry
@@ -175,6 +178,34 @@ def test_quantity_is_converted_to_electrons(model):
     np.testing.assert_array_equal(model(cube * units.electron), model(cube))
     with pytest.raises(units.UnitConversionError):
         model(cube * units.adu)
+
+
+def test_ccddata_has_its_unit_and_mask_read(tmp_path):
+    one = SuperResolver.from_pretrained(save_member(tmp_path / "m", "one band"))
+    plane = field(8, 8, bands=1)[..., 0]
+    mask = np.zeros(plane.shape, bool)
+    mask[2, 3] = True
+    sr = one(CCDData(plane, unit="electron", mask=mask))
+    assert type(sr) is np.ndarray
+    np.testing.assert_array_equal(sr, one(np.where(mask, np.float32(0), plane)))
+    with pytest.raises(units.UnitConversionError, match="image: the pixel unit 'adu'"):
+        one(CCDData(plane, unit="adu"))
+
+
+def test_float64_input_gives_the_same_pixels(model):
+    cube = field(8, 8)
+    sr = model(cube.astype(np.float64))
+    assert sr.dtype == np.float32
+    np.testing.assert_array_equal(sr, model(cube))
+
+
+@pytest.mark.parametrize("copy_of", [lambda model: pickle.loads(pickle.dumps(model)), copy.deepcopy],
+                         ids=["pickle", "deepcopy"])
+def test_a_copy_gives_the_same_pixels(model, copy_of):
+    twin = copy_of(model)
+    assert type(twin) is SuperResolver and twin.spec == model.spec
+    cube = field(9, 12)
+    np.testing.assert_array_equal(twin(cube), model(cube))
 
 
 def test_artifact_mask_is_applied_when_the_model_was_trained_with_it(tmp_path):

@@ -23,9 +23,10 @@ from euclid_polish.training.isotropy import (
     MultiScaleIsotropy,
     ResidualIsotropy,
 )
+from euclid_polish.training.members import _continue_identity
 from euclid_polish.training.models.wdsr import wdsr
 from euclid_polish.training.trainer import Trainer
-from scripts.train_ensemble import _continue_identity, build_specs, parse_args
+from scripts.train_ensemble import build_specs, parse_args
 
 KNEES = (0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0)
 #: The penalty needs images in electrons, which only the live forward model gives.

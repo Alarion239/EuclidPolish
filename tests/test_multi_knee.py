@@ -199,6 +199,7 @@ class _KneeModel:
         self._asinh_knee = asinh_knee
         self._asinh_knees = tuple(asinh_knees) if asinh_knees else None
         self._output_knee = output_knee
+        self._learn_output_knee = False
         self.trained: dict = {}
 
     def train(self, lr, hr, **kwargs):

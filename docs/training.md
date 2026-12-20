@@ -9,8 +9,11 @@ model = ep.train(data, "runs/mine", recipe=ep.TrainingRecipe.small(steps=2000))
 ```
 
 `train` needs three things: data, a folder and a recipe. It returns the network with the best validation PSNR
-as a `SuperResolver` ([inference](inference.md)). `examples/train_small.py` is the same as a script, and
-`euclid-polish train --psf gaussian --steps 2000 --out runs/mine` does it from a shell.
+as a `SuperResolver` ([inference](inference.md)). `examples/train_small.py` is the same as a script.
+
+From a shell, `euclid-polish train --psf gaussian --steps 2000 --out runs/mine` trains on the same kind of
+scenes. They are observed with the full Euclid model (warped PSF, mosaic noise, blank pixels) and cut into
+crops of `hr_crop_size`, 96 pixels in the small recipe.
 
 ## Data
 
@@ -21,7 +24,9 @@ as a `SuperResolver` ([inference](inference.md)). `examples/train_small.py` is t
 | `RecordPairs(lr_path, hr_path)` | The TFRecord files that `scripts/run_pipeline.py` writes |
 
 The data decides the instrument, the bands, the scale and the crop size. With other bands or pixels, pass the
-instrument once, to the forward model or to `ArrayPairs`, and the network follows.
+instrument once, to the forward model or to `ArrayPairs`, and the network follows. Images whose bands or pixel
+scale do not fit the instrument raise an error, and so do record files that state other ones. Pixels must be
+finite; set those without data to 0. [Concepts](concepts.md#images-and-units) says how units are handled.
 
 The network trains on square crops. `hr_crop` is their side in HR pixels, 256 by default; every field must be
 at least that large. `validation` is how many fields are held back to measure the PSNR. `SimulatedPairs` cuts
@@ -130,7 +135,8 @@ object decides these things, and says so when you change one.
 | `device_prefetch` | execution | `True` | Copy the next batch to the GPU ahead of time |
 
 Some settings need others: the knee settings need `asinh_knees`, the penalties need `learn_output_knee`. A
-recipe that does not fit together raises an error that says what is missing.
+recipe that does not fit together raises an error that says what is missing. The windows of `isotropy_scales`,
+up to 128 pixels by default, must also fit the training crops.
 
 ## Resume
 
@@ -144,6 +150,10 @@ the network, and starts a new run if the folder has no checkpoint. To train long
 The learning rate is then that of the longer schedule at the current step, so it jumps up. The stream of
 examples starts again from its beginning.
 
+If the zeropoints or the target FWHM of the data changed, a warning gives the old and new values.
+`polish.json` has the new ones at once, although the weights stay the old ones until a better checkpoint is
+saved.
+
 Without `resume`, a folder that is not empty raises an error and stays as it is.
 
 ## What a run folder holds
@@ -154,11 +164,15 @@ Without `resume`, a folder that is not empty raises an error and stays as it is.
 | `loss_best/` | The weights with the lowest validation loss |
 | `final/` | The weights of the last step |
 | `milestones/step_<N>/` | The states of the steps in `milestones` |
-| `training_log.csv` | One row per validation: step, loss, PSNR, gradient norms, times |
+| `training_log.csv` | One row per validation: step, loss, PSNR in total and per band (`psnr_band_<name>` for bands that are not Euclid's), gradient norms, times |
 | `polish.json` | Bands, grids, knees and output of the network, for `load_model` |
-| `origin.json` | The recipe, the seed, the data, the commit |
+| `origin.json` | The recipe, the seed, the data and the commit at the start of the run; resuming does not change it |
 | `provenance.json` | Identifier of the model and of the run that made it |
 | `<id>.trainingrun.json` | Record of that run, written if the recipe has a `seed` |
+
+Runs of `scripts/train_ensemble.py` leave the schedule, such as the learning rate, and some execution settings
+out of `origin.json`. `TrainingRecipe.UNRECORDED` lists them, and `euclid-polish info runs/mine` names those
+that a run did not record.
 
 Every one of these folders can be given to `load_model`. A PSNR in the log is that of stretched images, so it
 cannot be compared between networks with different knees.

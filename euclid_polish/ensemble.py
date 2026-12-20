@@ -206,13 +206,13 @@ def _select_member_dirs(dirs: Sequence[str], labels: Sequence[str], *,
 def _network_of(model: Model, spec: MemberTrainSpec) -> NetworkSettings:
     """The network that ``model`` really has: a checkpoint or the source of a fork overrides the spec."""
     asked = spec.network()
-    learned = bool(getattr(model, "_learn_output_knee", False))
+    learned = model._learn_output_knee
     return NetworkSettings(
         num_res_blocks=int(model._num_res_blocks),
-        asinh_knee=getattr(model, "_asinh_knee", asked.asinh_knee),
-        asinh_knees=getattr(model, "_asinh_knees", asked.asinh_knees),
+        asinh_knee=model._asinh_knee,
+        asinh_knees=model._asinh_knees,
         # A learned knee only has a starting value, which the model does not keep.
-        output_knee=asked.output_knee if learned else getattr(model, "_output_knee", asked.output_knee),
+        output_knee=asked.output_knee if learned else model._output_knee,
         learn_output_knee=learned,
         icnr=asked.icnr)
 
@@ -432,7 +432,11 @@ class EnsembleModel:
                       indices: list[int] | None = None) -> np.ndarray:
         """``(M, H, W, C)`` stack of each member's SR array (raw electrons);
         ``indices`` runs only those members (e.g. the ones a pruned combiner
-        reads), in that order."""
+        reads), in that order.
+
+        Like :meth:`Model.upsample_array`, it applies neither the artifact
+        mask of a member nor the rule for NaN pixels, which
+        :class:`~euclid_polish.inference.SuperResolver` does."""
         self._require_members()
         models = (self._models if indices is None
                   else [self._models[int(i)] for i in indices])

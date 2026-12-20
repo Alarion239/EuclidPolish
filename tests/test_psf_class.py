@@ -598,3 +598,11 @@ def test_background_cleaned_disable_flags():
                                  taper_inner_frac=0.0,
                                  taper_outer_frac=0.0)
     np.testing.assert_allclose(out.data, psf.data, rtol=1e-12)
+
+
+@pytest.mark.parametrize("dtype", ["f4", "f8"])
+def test_elastic_warp_takes_big_endian_kernels(dtype):
+    native = PSF(_gauss(21, 2.0).astype(dtype), 0.05)
+    swapped = PSF(native.data.astype(f">{dtype}"), 0.05)
+    np.testing.assert_array_equal(swapped.elastic_warp(5.0, 3.0, seed=1).data,
+                                  native.elastic_warp(5.0, 3.0, seed=1).data)

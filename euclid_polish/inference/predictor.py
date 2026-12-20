@@ -10,11 +10,13 @@ from pathlib import Path
 from typing import Any, Self, overload
 
 import numpy as np
-from astropy import units
+from astropy.nddata import CCDData
+from astropy.units import Quantity
 from tf_keras.models import Model
 
 from euclid_polish.config import Config
 from euclid_polish.image import Image, Role
+from euclid_polish.image.units import electron_array
 from euclid_polish.inference.checkpoint import checkpoint_weights, read_model_spec
 from euclid_polish.inference.export import is_portable, read_portable, write_portable
 from euclid_polish.inference.network import assign_weights, build_network, named_variables
@@ -121,8 +123,14 @@ class SuperResolver:
         FileExistsError
             If ``path`` holds a training checkpoint.
         """
-        weights = {name: variable.numpy() for name, variable in named_variables(self._network).items()}
-        return write_portable(Path(path), self.spec, weights)
+        return write_portable(Path(path), self.spec, self._weights())
+
+    def _weights(self) -> dict[str, np.ndarray]:
+        return {name: variable.numpy() for name, variable in named_variables(self._network).items()}
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        # A Keras network does not survive pickle and deepcopy; its named weights do.
+        return _rebuild, (type(self), self.spec, self._weights())
 
     @property
     def bands(self) -> tuple[str, ...]:
@@ -149,10 +157,10 @@ class SuperResolver:
     @overload
     def __call__(self, image: Image, *, tile: int | str | None = ..., tta: str | None = ...) -> Image: ...
     @overload
-    def __call__(self, image: np.ndarray, *, tile: int | str | None = ...,
+    def __call__(self, image: np.ndarray | Quantity | CCDData, *, tile: int | str | None = ...,
                  tta: str | None = ...) -> np.ndarray: ...
 
-    def __call__(self, image: Image | np.ndarray, *, tile: int | str | None = "auto",
+    def __call__(self, image: Image | np.ndarray | Quantity | CCDData, *, tile: int | str | None = "auto",
                  tta: str | None = None) -> Image | np.ndarray:
         """Super-resolve one observation.
 
@@ -165,7 +173,8 @@ class SuperResolver:
             Electrons summed over the exposure stack. An :class:`~euclid_polish.image.Image` may hold its
             bands in any order, and may hold more than the model reads. An array must hold exactly the
             bands of :attr:`bands`, in that order; ``(H, W)`` is accepted for a model that reads one band.
-            An astropy ``Quantity`` must be convertible to electrons.
+            An astropy ``Quantity`` or ``CCDData`` must be convertible to electrons, and comes back as a
+            plain array. Masked pixels count as missing.
         tile : {"auto"}, int or None
             Largest side, in input pixels, that runs in one piece. Tiles overlap by the reach of the
             network, so on a CPU the result does not depend on this; it bounds the memory. ``"auto"`` cuts
@@ -184,15 +193,15 @@ class SuperResolver:
         Raises
         ------
         ValueError
-            If a band is missing, the pixel scale is not the one of the model, or an argument has an
-            unknown value.
+            If a band is missing, the pixel scale is not the one of the model, the unit is not electrons,
+            or an argument has an unknown value.
         """
         self._check_tile(tile)
         if tta not in (None, "d4"):
             raise ValueError(f"tta must be None or 'd4', got {tta!r}")
         if isinstance(image, Image):
             return self._sr_image(image, self._predict(self._image_cube(image), tile, tta))
-        cube = _electron_array(image)
+        cube = np.asarray(electron_array(image, what="image"), dtype=np.float32)
         flat = cube.ndim == 2
         result = self._predict(self._checked_cube(cube[..., np.newaxis] if flat else cube), tile, tta)
         return result[..., 0] if flat and result.shape[-1] == 1 else result
@@ -329,9 +338,8 @@ def _production_name(root: Path) -> str:
     return name
 
 
-def _electron_array(image: np.ndarray) -> np.ndarray:
-    """Convert to float32 electrons; masked pixels become NaN, which is missing data."""
-    values: Any = image.to_value(units.electron) if isinstance(image, units.Quantity) else image
-    if isinstance(values, np.ma.MaskedArray):
-        values = np.ma.filled(values.astype(np.float32), np.nan)
-    return np.asarray(values, dtype=np.float32)
+def _rebuild(cls: type[SuperResolver], spec: ModelSpec, weights: dict[str, np.ndarray]) -> SuperResolver:
+    """Undo :meth:`SuperResolver.__reduce__`."""
+    network = build_network(spec)
+    assign_weights(network, weights, "the pickled model")
+    return cls(spec, network)

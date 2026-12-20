@@ -9,6 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from euclid_polish.training.trainer import (
+    OTHER_BAND_PSNR_PREFIX,
     PER_BAND_PSNR_COLUMNS,
     TRAINING_LOG_FILENAME,
 )
@@ -59,7 +60,7 @@ def read_training_log(log_path: str) -> list[dict]:
                 for k, v in raw.items():
                     if v is None or v == "":
                         continue
-                    if k in _NUMERIC_LOG_COLS:
+                    if k in _NUMERIC_LOG_COLS or k.startswith("psnr_"):
                         try:
                             rec[k] = float(v)
                             if k == "step":
@@ -129,12 +130,19 @@ def plot_training_records(
 
     # Per-band PSNR series (4-band runs; VIS-only / older logs carry none
     # or just psnr_vis — the panel renders whatever is there).
+    # The log of another instrument has one column per band of its own.
+    logged = dict.fromkeys(key for r in records for key in r)
+    band_columns = [col for col in PER_BAND_PSNR_COLUMNS if col in logged] or [
+        key for key in logged if key.startswith(OTHER_BAND_PSNR_PREFIX)]
     band_data = []
-    for col in PER_BAND_PSNR_COLUMNS:
+    for i, col in enumerate(band_columns):
         bx, by = _opt_series(col)
         if bx.size:
-            label = col.replace("psnr_", "").upper()       # psnr_y_e → Y_E
-            band_data.append((bx, by, _BAND_PLOT_COLORS.get(col, "gray"),
+            if col in PER_BAND_PSNR_COLUMNS:
+                label = col.removeprefix("psnr_").upper()  # psnr_y_e → Y_E
+            else:
+                label = col.removeprefix(OTHER_BAND_PSNR_PREFIX)
+            band_data.append((bx, by, _BAND_PLOT_COLORS.get(col, f"C{i}"),
                               label, col))
     # One band == the joint metric (VIS-only model) — a separate panel
     # would just duplicate the PSNR line, so require ≥ 2.

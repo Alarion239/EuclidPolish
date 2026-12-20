@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import pickle
 import subprocess
 import sys
 from itertools import islice
@@ -11,6 +13,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 import tensorflow as tf
+from astropy import units as u
+from astropy.nddata import CCDData
 
 from euclid_polish.forward.base import Observation, ObservationModel
 from euclid_polish.image import Image
@@ -102,6 +106,23 @@ def test_a_separate_validation_set_leaves_all_fields_for_training():
     data = ArrayPairs(lr[:4], hr[:4], validation=(lr[4:], hr[4:]), hr_crop=24)
     assert fields_seen(batches(data.train_dataset(batch_size=4, seed=0), 1)) == {0, 1, 2, 3}
     assert fields_seen(batches(data.validation_dataset(batch_size=4))) == {4}
+
+
+def test_array_pairs_take_units_and_refuse_those_that_are_no_electrons():
+    lr, hr = numbered_fields(4)
+    plain = ArrayPairs(lr, hr, validation=1, hr_crop=8)
+    for lr_e, hr_e in ((lr / 1000 * u.Unit("1000 electron"), hr * u.electron),
+                       ([CCDData(field, unit="electron") for field in lr], hr)):
+        other = ArrayPairs(lr_e, hr_e, validation=1, hr_crop=8)
+        for (x, y), (a, b) in zip(batches(plain.validation_dataset(batch_size=1)),
+                                  batches(other.validation_dataset(batch_size=1)), strict=True):
+            np.testing.assert_allclose(a, x, rtol=1e-6)
+            np.testing.assert_array_equal(b, y)
+    for wrong in (lr * u.electron / u.s, [CCDData(field, unit="adu") for field in lr]):
+        with pytest.raises(ValueError, match="field 0: lr: .*not electrons"):
+            ArrayPairs(wrong, hr, validation=1, hr_crop=8)
+    with pytest.raises(ValueError, match="576 pixels that are NaN"):
+        ArrayPairs(np.ma.masked_array(lr, mask=True), hr, validation=1, hr_crop=8)
 
 
 def test_array_pairs_repeat_for_a_seed_and_differ_between_seeds():
@@ -257,6 +278,37 @@ def test_stars_reach_the_forward_model_on_their_own():
 
     hr = batches(simulated(forward=StarsOnly(sigma=0.0)).validation_dataset(batch_size=1))[0][1]
     assert np.count_nonzero(hr[..., 0]) in (1, 2)
+
+
+def test_stars_follow_the_bands_of_their_scene():
+    """The scenes have the bands of the instrument in another order."""
+    swapped = CAMERA.replace(bands=CAMERA.bands[::-1])
+    stars = np.zeros((24, 24, 2), np.float32)
+    stars[12, 12] = 100, 900        # r, g
+
+    def scene(_rng):
+        return Image(np.zeros((24, 24, 2), np.float32), 0.1, swapped.band_names, is_clean=True), stars
+
+    data = SimulatedPairs(scene, SumAndNoise(CAMERA, sigma=0.0), validation=1, hr_crop=12, target_fwhm_arcsec=0)
+    (lr, hr), = batches(data.validation_dataset(batch_size=1))
+    assert CAMERA.band_names == ("g", "r")
+    np.testing.assert_array_equal(hr.sum(axis=(0, 1, 2)), [900, 100])
+    np.testing.assert_array_equal(lr.sum(axis=(0, 1, 2)), [900, 100])
+
+    data = SimulatedPairs(lambda rng: (scene(rng)[0], stars[..., :1]), SumAndNoise(CAMERA), hr_crop=12)
+    with pytest.raises(ValueError, match=r"stars has shape \(24, 24, 1\), but the scene has the bands r, g"):
+        data.validation_dataset(batch_size=1)
+
+    data = SimulatedPairs(lambda rng: (scene(rng)[0], stars * u.adu), SumAndNoise(CAMERA), hr_crop=12)
+    with pytest.raises(u.UnitConversionError, match="stars"):
+        data.validation_dataset(batch_size=1)
+
+
+def test_simulated_pairs_can_be_pickled():
+    data = SimulatedPairs(SersicScenes(size=32), SumAndNoise(), validation=1, crops_per_scene=2, hr_crop=16)
+    copy = pickle.loads(pickle.dumps(data))
+    assert_same(batches(data.train_dataset(batch_size=2, seed=1), 2),
+                batches(copy.train_dataset(batch_size=2, seed=1), 2))
 
 
 def test_two_forward_models_see_the_same_scenes():
@@ -456,6 +508,28 @@ def test_record_pairs_check_the_files(records, tmp_path):
 
 
 # --- All sources ------------------------------------------------------------------------------------------
+
+
+def test_record_pairs_compare_the_grid_that_the_records_state(records, tmp_path):
+    paths, _, _ = records
+    files = paths["dirty_train"], paths["hr_train"]
+    wide = Instrument("Wide", tuple(Band.simple(name, 0.2, 0.2, 25.0, 100.0) for name in EUCLID.band_names),
+                      lr_scale_arcsec=0.2, hr_scale_arcsec=0.1)
+    with pytest.raises(ValueError, match="dirty_train.tfrecord has 0.1 arcsec per pixel, but Wide has 0.2"):
+        RecordPairs(*files, hr_crop=8, instrument=wide)
+    bands = tuple(Band.simple(f"b{i}", 0.1, 0.2, 25.0, 100.0) for i in range(4))
+    with pytest.raises(ValueError, match="dirty_train.tfrecord has the bands VIS,Y_E,J_E,H_E, but Cam has b0,b1"):
+        RecordPairs(*files, hr_crop=8, instrument=Instrument("Cam", bands, 0.1, 0.05))
+
+    old = tmp_path / "old"
+    old.mkdir()
+    for path in paths.values():        # files of the first versions hold the pixels and their shape alone
+        with tf.io.TFRecordWriter(str(old / os.path.basename(path))) as writer:
+            for raw in tf.data.TFRecordDataset(str(path)):
+                example = tf.train.Example.FromString(raw.numpy())
+                del example.features.feature["band_names"], example.features.feature["pixel_scale"]
+                writer.write(example.SerializeToString())
+    RecordPairs(*(old / os.path.basename(path) for path in files), hr_crop=8, instrument=wide)
 
 
 def test_every_source_describes_itself(records):

@@ -351,7 +351,8 @@ def test_live_forward_crops_carry_blank_nisp_pixels():
 def test_member_spec_cli_and_continue_carry_blank_pixels(tmp_path):
     import json
 
-    from scripts.train_ensemble import _continue_identity, build_specs, parse_args
+    from euclid_polish.training.members import _continue_identity
+    from scripts.train_ensemble import build_specs, parse_args
     base = ["--count", "1", "--steps", "10"]
     spec = build_specs(parse_args(base + ["--member-spec", json.dumps([{"blank_pixels": "dr1"}])]),
                        str(tmp_path / "e1"))[0]
@@ -467,7 +468,8 @@ def test_new_live_training_blanks_pixels_by_default(tmp_path):
     import json
 
     from euclid_polish.ensemble import MemberTrainSpec
-    from scripts.train_ensemble import _continue_identity, build_specs, parse_args
+    from euclid_polish.training.members import _continue_identity
+    from scripts.train_ensemble import build_specs, parse_args
     assert Config.TRAIN_BLANK_PIXELS == "dr1_light2"
     assert _live_forward().blank_pixels == "dr1_light2"
     assert (MemberTrainSpec(name="m", seed=1, target_steps=1, run_steps=1, loss_norm="l2").blank_pixels
@@ -483,7 +485,7 @@ def test_new_live_training_blanks_pixels_by_default(tmp_path):
 def test_members_trained_before_blank_pixels_continue_without_them(tmp_path):
     import json
 
-    from scripts.train_ensemble import _continue_identity
+    from euclid_polish.training.members import _continue_identity
     d = tmp_path / "member_257"
     d.mkdir()
     (d / "origin.json").write_text(json.dumps({"loss_floor": 0.25}))

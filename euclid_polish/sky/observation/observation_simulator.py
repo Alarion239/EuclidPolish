@@ -32,7 +32,7 @@ from euclid_polish.photometry import ab_mag_to_electrons, electrons_to_ab_mag
 from euclid_polish.provenance.defaults import mint_id
 from euclid_polish.provenance.records import Stamp
 from euclid_polish.psf import PSF
-from euclid_polish.psf.model import ElasticWarp, EnsemblePSF, PSFModel, as_psf_model
+from euclid_polish.psf.model import ElasticWarp, EnsemblePSF, PSFModel, as_psf_model, on_hr_grid
 from euclid_polish.psf.psf_library import (
     make_gaussian_psf,
     psf_side_pixels_for_band,
@@ -741,11 +741,6 @@ class ObservationSimulator:
     # Stages of one scene
     # ------------------------------------------------------------------ #
 
-    @property
-    def target_lr_pixel_scale_arcsec(self) -> float:
-        """Pixel scale of the observation in arcsec."""
-        return self.instrument.lr_scale_arcsec
-
     def _draw_scene(
         self,
         hr_shape: tuple[int, int],
@@ -790,7 +785,7 @@ class ObservationSimulator:
         Saturation looks at these planes, so a cosmic ray cannot black out a star-sized patch.
         """
         band = self.instrument.bands[k]
-        psf = self._psf.kernel(band.name, draws.psf_sample)
+        psf = on_hr_grid(self._psf.kernel(band.name, draws.psf_sample), self.instrument, band.name)
         far_share = self._far_flux.get(band.name, 0.0)
         hr_e = psf.convolved_with(scene)
         if far_share > 0.0:

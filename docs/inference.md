@@ -40,17 +40,21 @@ print(model.bands, model.scale, model.spec.knees_e, model.spec.target_fwhm_arcse
 | Euclid archive cutouts (ADU/s, with `MAGZERO`) | `read_euclid_cutouts({...})`, one file per band, same cutout |
 | A FITS file written by this package | `Image.from_fits(path)` |
 | Another FITS file in electrons, with one plane per band | `Image.from_fits(path, unit="electron", pixel_scale_arcsec=..., band_names=...)` |
-| Arrays per band | `Image.from_planes({"VIS": ..., ...}, pixel_scale_arcsec=0.1)` |
-| `astropy` images | `Image.from_ccddata({...})`, or an electron `Quantity` directly |
-| A plain array `(H, W, C)` in electrons | the array itself, bands in the order of `model.bands` |
+| Arrays per band | `Image.from_planes({"VIS": ..., ...}, pixel_scale_arcsec=0.1)`; a second dict may give an `astropy` WCS per band |
+| `astropy` images | `Image.from_ccddata({"VIS": ccd, ...})` |
+| An array `(H, W, C)` in electrons, also as a `Quantity` or `CCDData` | the array itself, bands in the order of `model.bands` |
 
 All bands of `model.bands` are needed. With an `Image` they are picked by name, the pixel scale must match
-within 1%, and the sky coordinates of the result are right. NaN, infinite and masked pixels count as "no data"
-and become 0. An array gives an array back.
+within 1%, and the result has the sky coordinates of its finer grid. Distortions written as SIP or TPV are
+kept, those of TNX and ZPX are not. A unit that is not convertible to electrons raises an error. NaN, infinite
+and masked pixels count as "no data" and become 0. An array gives an array back.
 
 Do not subtract a background or rescale the input: the network was trained on mosaics as delivered. Some
 networks also expect NISP artifacts that appear in one band only to be blanked. `polish.json` records that,
 and `model` does it.
+
+The older class `euclid_polish.model.Model` handles neither. It leaves the artifacts in, with a warning when
+it loads such a network, and a NaN spreads over the output around it.
 
 ## Output
 
@@ -87,7 +91,7 @@ model.save_pretrained("my_model")  # polish.json and weights.npz, nothing else
 
 `load_model("my_model")` gives the same network. `python scripts/export_model.py CHECKPOINT_DIR OUT_DIR` does
 the same from a checkout, and `scripts/export_onnx.py` writes the network for the browser viewer in
-`services/cutout/`.
+`services/cutout/`. Within Python, a model can also be pickled and deep-copied.
 
 ## What to expect, and what not
 

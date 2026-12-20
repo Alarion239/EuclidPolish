@@ -19,8 +19,6 @@ from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import q1_field_for
 from euclid_polish.training.equivariance import (
     D4_ORDER,
-    DEFAULT_MASK,
-    DEFAULT_RAMP,
     RealEquivariance,
     dihedral,
     dihedral_inverse,
@@ -32,8 +30,10 @@ from euclid_polish.training.equivariance import (
     step_code,
 )
 from euclid_polish.training.losses import channel_balanced_loss, lp_loss
+from euclid_polish.training.members import _continue_identity
 from euclid_polish.training.models.output_knee import LearnedOutputKnee
 from euclid_polish.training.models.wdsr import wdsr
+from euclid_polish.training.recipe import DEFAULT_EQUIVARIANCE_MASK, DEFAULT_EQUIVARIANCE_RAMP
 from euclid_polish.training.trainer import Trainer
 from scripts.build_real_equivariance_tiles import (
     EDGE_MARGIN_DEG,
@@ -41,7 +41,7 @@ from scripts.build_real_equivariance_tiles import (
     draw_positions,
 )
 from scripts.build_real_equivariance_tiles import main as build_tiles_main
-from scripts.train_ensemble import _continue_identity, build_specs, parse_args
+from scripts.train_ensemble import build_specs, parse_args
 from tests.test_forward_onthefly import _stellar_prior_payload
 
 KNEES = (0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0)
@@ -151,7 +151,7 @@ def test_the_weight_ramps_in_linearly():
     assert w == [0.0, 0.0, 1.0, 2.0, 2.0]
     assert [float(ramp_weight(tf.constant(s), 2.0, 10, 10)) for s in (9, 10)] == [0.0, 2.0]
     assert float(ramp_weight(tf.constant(0), 2.0, 0, 0)) == 2.0
-    assert DEFAULT_RAMP == (0.2, 0.4)
+    assert DEFAULT_EQUIVARIANCE_RAMP == (0.2, 0.4)
 
 
 def test_crops_are_seeded_even_aligned_and_from_the_tiles(tmp_path):
@@ -276,7 +276,7 @@ def test_the_mask_settings_are_validated_and_described():
     text = RealEquivariance(lambda v: v, border=4, blank_margin=3).describe()
     assert "4 LR px border" in text and "3 LR px around blank input pixels" in text
     assert "masked" not in RealEquivariance(lambda v: v).describe()
-    assert DEFAULT_MASK == (4, 4)
+    assert DEFAULT_EQUIVARIANCE_MASK == (4, 4)
 
 
 # -- the trainer ---------------------------------------------------------------

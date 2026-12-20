@@ -78,7 +78,10 @@ def test_config_and_repr():
     model = EuclidForwardModel(PSFModel.gaussian(), blank_pixels="q1")
     assert model.config.blank_pixels == "q1"
     assert model.config.psf_warp_prob == 0.0                      # the Gaussian model brings no warp
-    assert repr(model) == "EuclidForwardModel(recipe='training', psf=EnsemblePSF, blank_pixels='q1')"
+    assert repr(model) == (
+        "EuclidForwardModel(recipe='training', psf=EnsemblePSF(VIS: 1, Y_E: 1, J_E: 1, H_E: 1, "
+        "unrotated_prob=1, warp=None), blank_pixels='q1')")
+    assert "warp=ElasticWarp(prob=1.0" in repr(EuclidForwardModel(_sets()))
 
 
 def test_missing_psf_files_are_an_error_with_a_way_out(tmp_path, monkeypatch):
@@ -98,6 +101,27 @@ def test_same_pixels_as_the_simulator():
     simulator = ObservationSimulator(psf_sets_by_band=_sets(), config=observation_config("training"))
     expected, _ = simulator.process(_scene(), np.random.default_rng(5))
     np.testing.assert_array_equal(model.observe(_scene(), rng=5).lr.data, expected.data)
+
+
+class _NominalScale(PSFModel):
+    """Gaussians on a grid twice as fine as the one of the simulator."""
+
+    instrument = EUCLID
+
+    def sample(self, rng):
+        return None
+
+    def kernel(self, band, sample):
+        return PSF.gaussian(EUCLID[band].psf_fwhm_arcsec, 0.025)
+
+
+def test_kernels_of_a_psf_model_are_put_on_the_grid():
+    scene = _scene(level=0.0)
+    scene.data[31, 31] = 1e5
+    psfs = {name: _NominalScale().kernel(name, None) for name in NAMES}
+    np.testing.assert_array_equal(
+        EuclidForwardModel(_NominalScale(), recipe="clean").observe(scene, rng=1).lr.data,
+        EuclidForwardModel(psfs, recipe="clean", psf_unrotated_prob=1.0).observe(scene, rng=1).lr.data)
 
 
 # -- simulator: where the PSF comes from ------------------------------------ #

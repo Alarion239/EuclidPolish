@@ -182,3 +182,8 @@ def test_config_names_and_values_are_unchanged(monkeypatch):
     different = {k: (v, actual[k]) for k, v in expected.items()
                  if json.dumps(v, sort_keys=True) != json.dumps(actual[k], sort_keys=True)}
     assert different == {}
+
+
+def test_a_band_name_with_a_comma_is_refused():
+    with pytest.raises(ValueError, match="must not contain a comma, got 'F115W,A'"):
+        _band("F115W,A")

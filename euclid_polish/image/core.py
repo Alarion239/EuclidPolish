@@ -30,6 +30,7 @@ from astropy.nddata import CCDData
 from astropy.wcs import WCS
 
 from euclid_polish.config import Config
+from euclid_polish.image.units import electron_array, electron_factor
 from euclid_polish.image.wcs import FitsWCS, corner_offset_px
 from euclid_polish.provenance.fits import read_stamp_cards, write_stamp_cards
 from euclid_polish.provenance.persistable import StampCarrier
@@ -37,26 +38,19 @@ from euclid_polish.provenance.records import Format, Stamp
 
 __all__ = ["FitsWCS", "Image", "Role"]
 
-# Spellings of the electron that FITS files use and astropy does not parse.
-_ELECTRON_NAMES = ("electrons", "e-", "e")
-
-_USE_CUTOUT_READER = (
-    "for an archive cutout in ADU/s use euclid_polish.image.euclid.read_euclid_cutouts, "
-    "which converts with MAGZERO")
+# An explicit pixel scale may differ from the one of the WCS by this fraction.
+_SCALE_TOLERANCE = 0.01
 
 
-def _to_electron_factor(unit: object, *, source: str) -> float:
-    """Factor that turns pixels in ``unit`` into electrons, or a ``ValueError``."""
-    if unit is None:
-        raise ValueError(f"{source}: the pixel unit is unknown (no BUNIT); pass unit=, or "
-                         f"{_USE_CUTOUT_READER}")
-    if isinstance(unit, str) and unit.strip().lower() in _ELECTRON_NAMES:
-        return 1.0
+def _check_scale(pixel_scale_arcsec: float, wcs: FitsWCS | None) -> None:
+    """Raise ValueError if the WCS gives another pixel scale. One without a single scale is not compared."""
     try:
-        return float(u.Unit(unit).to(u.electron))
-    except (ValueError, TypeError) as exc:     # unparsable, or not convertible
-        raise ValueError(f"{source}: the pixel unit {str(unit)!r} is not electrons; "
-                         f"{_USE_CUTOUT_READER}") from exc
+        found = None if wcs is None else wcs.pixel_scale_arcsec()
+    except ValueError:
+        return
+    if found is not None and abs(found - pixel_scale_arcsec) > _SCALE_TOLERANCE * abs(pixel_scale_arcsec):
+        raise ValueError(f"pixel_scale_arcsec={pixel_scale_arcsec:g} disagrees with the WCS, "
+                         f"which gives {found:g} arcsec/pixel")
 
 
 class Role(str, Enum):
@@ -89,11 +83,15 @@ class Image(StampCarrier):
     ----------
     data : ndarray, shape (H, W, C), float32, electrons over the stack
         Pixels. A 2-D array is promoted to ``(H, W, 1)``. NaN marks a pixel
-        without data.
+        without data. A floating-point array is kept as it is, without a copy.
+        Other arrays, ``Quantity``, ``CCDData`` and masked arrays go through
+        :func:`~euclid_polish.image.units.electron_array`, which converts to
+        electrons or raises, and turns masked pixels into NaN.
     pixel_scale_arcsec : float
         Pixel side in arcsec, shared by all bands.
     band_names : tuple of str
-        Length ``C``; names each band in order.
+        Length ``C``; names each band in order. Files join the names with
+        commas, so a name must not contain one.
     is_clean : bool
         ``True`` for a noiseless image (a target or a model output), ``False``
         for an observed one.
@@ -126,6 +124,7 @@ class Image(StampCarrier):
     metadata: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        self.data = electron_array(self.data, what="Image.data")
         if self.data.ndim == 2:
             self.data = self.data[..., np.newaxis]
         if self.data.ndim != 3:
@@ -145,6 +144,8 @@ class Image(StampCarrier):
                 f"{self.data.shape[-1]} channels")
         if any(not name.strip() for name in bands):
             raise ValueError("band_names must contain non-empty strings")
+        if any("," in name for name in bands):
+            raise ValueError(f"a band name must not contain a comma, got {bands!r}")
         if len(set(bands)) != len(bands):
             raise ValueError(f"band_names must be unique, got {bands!r}")
         self.band_names = bands
@@ -183,10 +184,17 @@ class Image(StampCarrier):
             wcs.array_shape = self.spatial_shape
         return wcs
 
-    def with_wcs(self, wcs: WCS | None) -> Image:
-        """A copy placed on the sky by ``wcs`` (``None`` removes the WCS)."""
-        return dataclasses.replace(
-            self, fits_wcs=None if wcs is None else FitsWCS.from_wcs(wcs))
+    def with_wcs(self, wcs: WCS | FitsWCS | None) -> Image:
+        """A copy placed on the sky by ``wcs`` (``None`` removes the WCS).
+
+        Raises
+        ------
+        ValueError
+            If the pixel scale of ``wcs`` differs from that of the image by more than 1 %.
+        """
+        cards = None if wcs is None else FitsWCS.coerced(wcs)
+        _check_scale(self.pixel_scale_arcsec, cards)
+        return dataclasses.replace(self, fits_wcs=cards)
 
     def reordered(self, band_names: Sequence[str]) -> Image:
         """The bands named in ``band_names``, in that order.
@@ -236,13 +244,7 @@ class Image(StampCarrier):
         planes: dict[str, np.ndarray] = {}
         wcs_by_band: dict[str, FitsWCS] = {}
         for name, ccd in bands.items():
-            factor = _to_electron_factor(ccd.unit, source=f"band {name}")
-            plane = np.array(ccd.data, dtype=np.float32)
-            if factor != 1.0:
-                plane *= np.float32(factor)
-            if ccd.mask is not None:
-                plane[np.broadcast_to(ccd.mask, plane.shape)] = np.nan
-            planes[name] = plane
+            planes[name] = electron_array(ccd, what=f"band {name}")
             if ccd.wcs is not None and ccd.wcs.has_celestial:
                 wcs_by_band[name] = FitsWCS.from_wcs(ccd.wcs)
         return cls.from_planes(planes, wcs_by_band, pixel_scale_arcsec=pixel_scale_arcsec,
@@ -256,7 +258,7 @@ class Image(StampCarrier):
 
     @classmethod
     def from_planes(cls, planes: Mapping[str, np.ndarray],
-                    wcs_by_band: Mapping[str, FitsWCS] | None = None, *,
+                    wcs_by_band: Mapping[str, FitsWCS | WCS] | None = None, *,
                     pixel_scale_arcsec: float | None = None,
                     role: Role = Role.UNKNOWN, is_clean: bool = False,
                     metadata: dict | None = None) -> Image:
@@ -265,8 +267,10 @@ class Image(StampCarrier):
         Parameters
         ----------
         planes : mapping of str to ndarray, shape (H, W), electrons
-            Band name to plane; the mapping order is the band order.
-        wcs_by_band : mapping of str to FitsWCS, optional
+            Band name to plane; the mapping order is the band order. A
+            ``Quantity`` or ``CCDData`` is converted to electrons, and masked
+            pixels become NaN.
+        wcs_by_band : mapping of str to astropy.wcs.WCS or FitsWCS, optional
             WCS of the planes that have one. The first becomes the image's WCS, and the
             others must agree with it to half a pixel at the corners.
         pixel_scale_arcsec : float, optional
@@ -277,6 +281,7 @@ class Image(StampCarrier):
         """
         if not planes:
             raise ValueError("no bands given")
+        planes = {name: electron_array(plane, what=f"band {name}") for name, plane in planes.items()}
         shapes = {name: np.shape(plane) for name, plane in planes.items()}
         if any(len(shape) != 2 for shape in shapes.values()):
             raise ValueError(f"every band must be a 2-D plane; got shapes {shapes}")
@@ -286,7 +291,8 @@ class Image(StampCarrier):
         fits_wcs = None
         wcs_scale = None
         reference = None
-        for name, cards in (wcs_by_band or {}).items():
+        for name, given in (wcs_by_band or {}).items():
+            cards = FitsWCS.coerced(given)
             wcs = cards.to_wcs()
             if wcs is None:
                 continue
@@ -300,9 +306,8 @@ class Image(StampCarrier):
                                  f"{offset:.2f} pixels; the bands must share one pixel grid")
         if pixel_scale_arcsec is None:
             pixel_scale_arcsec = wcs_scale
-        elif wcs_scale is not None and abs(wcs_scale / pixel_scale_arcsec - 1.0) > 0.01:
-            raise ValueError(f"pixel_scale_arcsec={pixel_scale_arcsec:g} disagrees with the WCS, "
-                             f"which gives {wcs_scale:g} arcsec/pixel")
+        else:
+            _check_scale(pixel_scale_arcsec, fits_wcs)
         if pixel_scale_arcsec is None:
             raise ValueError("the pixel scale is unknown: no band has a WCS; "
                              "pass pixel_scale_arcsec=")
@@ -325,7 +330,16 @@ class Image(StampCarrier):
             a 3-D primary image (plane 0 = first band).
         wcs_header : astropy.io.fits.Header, optional
             Header to copy in full instead of writing the image's own WCS.
+
+        Raises
+        ------
+        ValueError
+            If a band name has characters that a FITS header cannot hold.
         """
+        unwritable = [name for name in self.band_names if not (name.isascii() and name.isprintable())]
+        if unwritable:
+            raise ValueError(f"FITS headers hold printable ASCII only; rename band "
+                             f"{', '.join(map(repr, unwritable))} before saving")
         arr = np.asarray(self.data, dtype=np.float32)
         if wcs_header is not None:
             hdr = wcs_header.copy()
@@ -368,6 +382,7 @@ class Image(StampCarrier):
             FITS file. A 3-D image is read as one plane per band.
         pixel_scale_arcsec : float, optional
             Pixel side in arcsec. Default: the WCS, then the ``PIXSCALE`` card.
+            Must agree with the WCS of a foreign file to 1 %.
         band_names : str or sequence of str, optional
             Band names in plane order. Default: the ``BANDS`` card, then
             ``b0, b1, ...``.
@@ -377,8 +392,8 @@ class Image(StampCarrier):
         Raises
         ------
         ValueError
-            If the unit is not electrons or the pixel scale is unknown. Archive
-            cutouts are in ADU/s: read them with
+            If the unit is not electrons, or the pixel scale is unknown or
+            contradicts the WCS. Archive cutouts are in ADU/s: read them with
             :func:`~euclid_polish.image.euclid.read_euclid_cutouts`.
         """
         with _fits.open(path) as hdul:
@@ -394,7 +409,7 @@ class Image(StampCarrier):
         own = "IMGROLE" in hdr
         fits_wcs = FitsWCS.from_header(hdr)
         if unit is not None or not own:
-            factor = _to_electron_factor(hdr.get("BUNIT") if unit is None else unit, source=str(path))
+            factor = electron_factor(hdr.get("BUNIT") if unit is None else unit, source=str(path))
             if factor != 1.0:
                 arr = arr * np.float32(factor)
         if pixel_scale_arcsec is None and own:
@@ -404,6 +419,8 @@ class Image(StampCarrier):
             if pixel_scale_arcsec is None:
                 raise ValueError(f"{path}: the pixel scale is unknown (no WCS, no PIXSCALE); "
                                  "pass pixel_scale_arcsec=")
+        elif not own:
+            _check_scale(pixel_scale_arcsec, fits_wcs)
         c = arr.shape[-1] if arr.ndim == 3 else 1
         if band_names is not None:
             bands = (band_names,) if isinstance(band_names, str) else tuple(band_names)

@@ -14,8 +14,9 @@ from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.sky.observation.noise import background_sigma_e
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, validate_smooth_light
+from euclid_polish.training.members import _continue_identity
 from euclid_polish.training.smooth_light import field_colour, smooth_light
-from scripts.train_ensemble import _continue_identity, build_specs, parse_args
+from scripts.train_ensemble import build_specs, parse_args
 from tests.test_galaxy_blur import KW, _field, _Recorder
 
 

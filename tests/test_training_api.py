@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 import tensorflow as tf
@@ -20,16 +21,21 @@ from euclid_polish.forward import ForwardModel, noise
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.inference import ModelSpec, SuperResolver, load_model
+from euclid_polish.inference.checkpoint import read_model_spec
 from euclid_polish.instrument import EUCLID, Band, Instrument
 from euclid_polish.model import Model
 from euclid_polish.psf import PSF
 from euclid_polish.sky.generation.sersic_scenes import SersicScenes
-from euclid_polish.training import run_setup
+from euclid_polish.training import log_plot, run_setup
 from euclid_polish.training.api import train
 from euclid_polish.training.data import ArrayPairs, SimulatedPairs, TrainingData
 from euclid_polish.training.origin import write_origin
-from euclid_polish.training.recipe import TrainingRecipe
+from euclid_polish.training.recipe import UNRECORDED, TrainingRecipe
 from euclid_polish.training.trainer import Trainer
+from euclid_polish.web.fasrc_log_parser import parse_training_log
+from euclid_polish.web.helpers.model_catalog import training_log_summary
+from euclid_polish.web.helpers.remote_curves import series_from_records
+from tests._inference_fixtures import save_member
 
 CAMERA = Instrument(
     "MyCam", (Band.simple("r", 0.2, psf_fwhm_arcsec=0.7, zeropoint_ab=28.1, exposure_time_s=300.0),),
@@ -154,6 +160,70 @@ def test_pairs_of_unknown_smoothing_record_no_target_fwhm(tmp_path):
     assert json.loads((tmp_path / "run" / "origin.json").read_text())["target_psf_fwhm_arcsec"] is None
 
 
+def test_the_folder_records_the_schedule(tmp_path):
+    chosen = recipe(2, lr_peak=2e-3, loss="l1", milestones=(2,))
+    train(pairs(CAMERA), tmp_path / "run", recipe=chosen)
+    origin = json.loads((tmp_path / "run" / "origin.json").read_text())
+    read = TrainingRecipe.from_origin(origin)
+    assert read.schedule == chosen.schedule and read.execution == chosen.execution
+
+
+def test_other_bands_have_their_own_columns_in_the_log(tmp_path):
+    names = ("raw", "vis", "b2", "b3", "b4")    # "psnr_raw" and "psnr_vis" are columns with another meaning
+    bands = tuple(Band.simple(name, 0.2, 0.5, 28.0, 100.0) for name in names)
+    camera, rows = Instrument("Cam", bands, lr_scale_arcsec=0.2, hr_scale_arcsec=0.1), []
+    chosen = recipe(2, evaluate_every=1)
+    train(pairs(camera), tmp_path / "run", recipe=chosen, eval_callback=rows.append)
+    log = tmp_path / "run" / "training_log.csv"
+    columns = [f"psnr_band_{name}" for name in names]
+    assert log.read_text().splitlines()[0] == (
+        "step,wall_time,loss,psnr_stretched,psnr_raw,"
+        "psnr_band_raw,psnr_band_vis,psnr_band_b2,psnr_band_b3,psnr_band_b4,"
+        "gnorm_avg,gnorm_max,clip_norm,duration_s,combined_loss,is_baseline")
+    assert all(np.isfinite(rows[-1][name]) for name in columns)
+
+    records = log_plot.read_training_log(str(log))      # every reader takes such a log
+    assert [records[-1][name] for name in columns] == [rows[-1][name] for name in columns]
+    log_plot.plot_training_log(str(log), str(tmp_path / "log.png"))
+    assert plot_labels(records, tmp_path) >= set(names)
+    assert [row["step"] for row in parse_training_log(log.read_text())] == [1, 2]
+    assert training_log_summary(str(tmp_path / "run"))["rows"] == 2
+    assert series_from_records(records)["psnr"]
+    train(pairs(camera), tmp_path / "run", recipe=chosen.replace(steps=3), resume=True)
+    assert not list((tmp_path / "run").glob("training_log.*.bak"))
+
+
+def plot_labels(records: list[dict], folder: Path) -> set[str]:
+    """The names of the curves in the plot of a training log."""
+    figures = []
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(plt, "close", figures.append)
+        log_plot.plot_training_records(records, str(folder / "labels.png"))
+        figure = plt.gcf()
+    labels = {line.get_label().split()[0] for axes in figure.axes for line in axes.get_lines()}
+    plt.close("all")
+    return labels
+
+
+def test_a_camera_with_equal_grids_can_be_trained(tmp_path):
+    camera = CAMERA.replace(hr_scale_arcsec=0.2)
+    model = train(pairs(camera), tmp_path / "run", recipe=recipe(2, icnr=True))
+    assert model.spec.scale == 1
+    lr = np.random.default_rng(1).normal(0, 50, (12, 10, 1)).astype(np.float32)
+    assert model(lr).shape == (12, 10, 1)
+    np.testing.assert_allclose(Model.load(tmp_path / "run").upsample_array(lr).reshape(12, 10, 1), model(lr),
+                               rtol=1e-5, atol=1e-3)
+
+
+def test_penalties_do_not_need_the_crop_of_the_recipe(tmp_path):
+    chosen = recipe(1, evaluate_every=1, loss="l2", isotropy_penalty=0.5,
+                    isotropy_scales=((128.0, 3.0, 21.0, 1.0),), **LEARNED)
+    assert chosen.scene.hr_crop_size == 96
+    train(pairs(side=256), tmp_path / "run", recipe=chosen)
+    with pytest.raises(ValueError, match="must fit the 64-px training crops"):
+        train(pairs(side=128), tmp_path / "other", recipe=chosen)
+
+
 def test_the_seed_fixes_the_weights(tmp_path):
     for name, seed in (("a", 3), ("b", 3), ("c", 4)):
         train(simulated(CAMERA), tmp_path / name, recipe=recipe(2, seed=seed))
@@ -181,6 +251,20 @@ def test_resume_continues_the_run_and_keeps_its_origin(tmp_path):
     assert (folder / "origin.json").read_text() == before
     with pytest.raises(ValueError, match="num_res_blocks=2.*the model has 1"):
         train(pairs(CAMERA), folder, recipe=recipe(num_res_blocks=2), resume=True)
+
+
+def test_resuming_on_other_data_says_what_it_relabels(tmp_path, caplog):
+    folder = tmp_path / "run"
+    train(pairs(CAMERA), folder, recipe=recipe(2))
+    train(pairs(CAMERA), folder, recipe=recipe(2), resume=True)
+    assert "the data of this run changes" not in caplog.text
+    longer = CAMERA.replace(bands=(Band.simple("r", 0.2, psf_fwhm_arcsec=0.7, zeropoint_ab=28.1,
+                                               exposure_time_s=3000.0),))
+    old, new = CAMERA["r"].sim_zeropoint_e, longer["r"].sim_zeropoint_e
+    train(simulated(longer), folder, recipe=recipe(2), resume=True)
+    assert f"changes zeropoints_ab in polish.json from ({old},) to ({new},)" in caplog.text
+    assert "changes target_fwhm_arcsec in polish.json from None to" in caplog.text
+    assert load_model(folder).spec.zeropoints_ab == (new,)
 
 
 def test_a_run_that_would_never_validate_is_refused(tmp_path):
@@ -211,6 +295,18 @@ def test_every_output_contract_can_be_loaded_and_agrees_with_the_model(instrumen
     np.testing.assert_array_equal(reloaded.data, own.data)
 
 
+@pytest.mark.parametrize("contract", CONTRACTS)
+def test_the_knees_are_read_from_polish_json_if_there_is_no_origin(contract, tmp_path):
+    settings = recipe(1, evaluate_every=1, **CONTRACTS[contract][0])
+    folder = tmp_path / "run"
+    train(pairs(), folder, recipe=settings)
+    lr = np.random.default_rng(1).normal(0, 50, (12, 10, 4)).astype(np.float32)
+    expected = Model.load(folder).upsample_array(lr)
+    (folder / "origin.json").unlink()
+    for path in (folder, folder / "final"):
+        np.testing.assert_array_equal(Model.load(path).upsample_array(lr), expected)
+
+
 def records(folder: Path) -> tuple[str, str]:
     """Two training and one validation field in the files of the generation step."""
     rng = np.random.default_rng(0)
@@ -233,6 +329,7 @@ def test_a_run_on_records_leaves_a_folder_that_describes_itself(tmp_path):
     origin = json.loads((folder / "origin.json").read_text())
     assert origin["op"] == "add" and origin["asinh_knee"] == 10.0 and origin["batch_size"] == 2
     assert origin["loss_norm"] == "berhu"           # a loss that a recipe no longer offers
+    assert not set(UNRECORDED) & origin.keys()      # the keys of runs on records are fixed
     fork = Model(str(tmp_path / "fork"), init_weights_from=str(folder))
     fork.train(*records(tmp_path), steps=1, batch_size=1, evaluate_every=1)
     origin = json.loads((tmp_path / "fork" / "origin.json").read_text())
@@ -255,6 +352,19 @@ def _write(folder: Path, **settings: Any) -> ModelSpec:
         str(folder), run_setup.TrainSettings(**settings), network, EUCLID, seed=None, forked_from=None, record={},
         new=True, learned_knee_bounds=None, data=None)
     return ModelSpec.from_json((folder / "polish.json").read_text())
+
+
+def test_a_network_trained_with_the_artifact_mask_warns_once_that_model_does_not_apply_it(tmp_path, caplog):
+    folder = save_member(tmp_path / "run", "default knee")
+    Model.load(folder)
+    assert "does not mask" not in caplog.text
+    (folder / "origin.json").write_text(json.dumps({"nisp_artefacts_input_version": "v2"}))
+    Model.load(folder)
+    assert caplog.text.count("does not mask its input") == 1
+    read_model_spec(folder).save(folder)        # a newer member has polish.json too
+    (folder / "origin.json").unlink()
+    Model.load(folder)
+    assert caplog.text.count("does not mask its input") == 2
 
 
 def test_the_artifact_mask_is_recorded_when_training_used_it(tmp_path):

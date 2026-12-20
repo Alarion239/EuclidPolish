@@ -27,7 +27,8 @@ from euclid_polish.sky.observation.noise import (
 from euclid_polish.training.augmentation import asinh_stretch_multi_knee
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from euclid_polish.training.losses import build_loss, knee_floored_loss, knee_stretched_loss
-from scripts.train_ensemble import _continue_identity, build_specs, parse_args
+from euclid_polish.training.members import _continue_identity
+from scripts.train_ensemble import build_specs, parse_args
 
 KNEES = (0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0)
 NISP = Config.get_band("H_E")

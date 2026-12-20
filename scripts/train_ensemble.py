@@ -48,9 +48,7 @@ from euclid_polish.training.forward_onthefly import (  # noqa: E402
     DEFAULT_ONTHEFLY_HR_CROP_SIZE,
 )
 from euclid_polish.training.loss_names import KNEE_LOSS_MODES, LOSS_NAMES  # noqa: E402
-from euclid_polish.training.members import (  # noqa: E402, F401  (tests import the names main() does not use)
-    _continue_identity,
-    _find_noise_model,
+from euclid_polish.training.members import (  # noqa: E402
     _load_json_object_arg,
     _milestones,
     _require_current_validation_noise_model,

@@ -654,7 +654,9 @@ class PSF(StampCarrier):
         if int(order) == 1:
             # The forward model's bilinear warp: map_coordinates(order=1,
             # mode="reflect") as a GIL-free kernel in the PSF's own dtype.
-            out = bilinear_warp_reflect(np.asarray(self.data), dy, dx)
+            # numba takes native byte order only; a native array passes through uncopied.
+            native = np.asarray(self.data, dtype=self.data.dtype.newbyteorder("="))
+            out = bilinear_warp_reflect(native, dy, dx)
             if clip_negative:
                 np.maximum(out, 0.0, out=out)
             total = float(out.sum(dtype=np.float64))

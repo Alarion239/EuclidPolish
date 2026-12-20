@@ -31,6 +31,7 @@ from euclid_polish.training.recipe import (
     OFF,
     SWITCHES,
     TRAIN_KEYWORDS,
+    UNRECORDED,
     ExecutionSettings,
     LossSettings,
     NetworkSettings,
@@ -490,7 +491,8 @@ def _is_kept(setting: str, recorded: Mapping[str, Any], override: Mapping[str, A
     switch = SWITCHES.get(setting)
     if switch is None:
         return True
-    return recorded.get(switch) not in OFF and (switch not in override
+    # A continued member keeps its network, so an entry for a network setting switches nothing.
+    return recorded.get(switch) not in OFF and (switch not in override or switch in NETWORK_SETTINGS
                                                 or _typed(switch, override[switch]) not in OFF)
 
 
@@ -517,7 +519,7 @@ def _report_changes(spec: MemberTrainSpec, recorded: Mapping[str, Any], batch_si
     """Print every recorded setting that this run trains with another value."""
     stands_for = {"psf_subset": DEFAULT_PSF_SUBSET}
     for setting, before in recorded.items():
-        if setting in NETWORK_SETTINGS or setting == "steps":
+        if setting in NETWORK_SETTINGS or setting in UNRECORDED or setting == "steps":
             continue
         key = _field(setting)
         after = batch_size if setting == "batch_size" else getattr(spec, key)

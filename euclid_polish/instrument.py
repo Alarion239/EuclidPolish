@@ -39,7 +39,8 @@ class Band:
     Parameters
     ----------
     name : str
-        Name of the band, unique within an instrument.
+        Name of the band, unique within an instrument. Files join the names with commas, so it must not
+        contain one.
     pixel_scale_lr_arcsec : float
         Pixel scale in arcsec of the delivered image, which is the network input. The Euclid MER
         pipeline delivers VIS and NISP alike at 0.10 arcsec.
@@ -104,6 +105,10 @@ class Band:
     detector_pixel_um: float = 12.0
     cr_rate_factor: float = 1.0
     mer_rms_e: float = 0.0
+
+    def __post_init__(self) -> None:
+        if "," in self.name:
+            raise ValueError(f"a band name must not contain a comma, got {self.name!r}")
 
     @classmethod
     def simple(

@@ -633,9 +633,14 @@ _ORIGIN_FACTS: dict[str, dict[str, Any]] = {
     "real_equivariance_ramp": {"real_equivariance_form": EQUIVARIANCE_FORM},
 }
 
-#: Settings that ``origin.json`` does not record.
-UNRECORDED = tuple(name for name in _GROUP_OF if name not in {
-    *_ORIGIN_ALWAYS, *_ORIGIN_KNEES, *_ORIGIN_IF_USED, "output_knee", "learn_output_knee"})
+#: Settings of the schedule and the execution that ``origin.json`` records only for a run on a
+#: :class:`~euclid_polish.training.data.TrainingData`. The file of a run of ``scripts/train_ensemble.py`` has
+#: a fixed set of keys and leaves them out. A new setting belongs here or in one of the lists above.
+UNRECORDED = (
+    "evaluate_every", "milestones", "lr_peak", "lr_final", "lr_warmup_steps", "plateau_lr_enabled",
+    "plateau_lr_factor", "plateau_lr_patience", "plateau_lr_min_delta", "plateau_lr_min_delta_rel",
+    "plateau_lr_cooldown", "plateau_lr_min_lr", "plateau_lr_metric", "plateau_rollback_min_gap",
+    "plateau_lr_recovery", "deterministic", "steps_per_call", "device_prefetch")
 
 
 def _plain(value: Any) -> Any:
@@ -671,7 +676,7 @@ def recorded_settings(origin: Mapping[str, Any]) -> dict[str, Any]:
     ValueError
         If a recorded value is not valid.
     """
-    found = {name: origin[key] for name in (*_ORIGIN_ALWAYS, *_ORIGIN_KNEES, *_ORIGIN_IF_USED)
+    found = {name: origin[key] for name in (*_ORIGIN_ALWAYS, *_ORIGIN_KNEES, *_ORIGIN_IF_USED, *UNRECORDED)
              if origin.get(key := _ORIGIN_KEYS.get(name, name)) is not None}
     learned = origin.get("learned_output_knee")
     if learned:
@@ -712,8 +717,7 @@ class TrainingRecipe:
 
     Notes
     -----
-    ``origin.json`` records only the settings that :data:`UNRECORDED` does not list; :meth:`to_dict` keeps
-    all.
+    :meth:`to_origin` leaves out the settings that :data:`UNRECORDED` lists; :meth:`to_dict` keeps all.
 
     Examples
     --------
@@ -733,6 +737,7 @@ class TrainingRecipe:
     execution: ExecutionSettings = ExecutionSettings()
 
     SETTINGS: ClassVar[tuple[str, ...]] = tuple(_GROUP_OF)
+    UNRECORDED: ClassVar[tuple[str, ...]] = UNRECORDED
 
     def __post_init__(self) -> None:
         for name, cls in _GROUPS.items():
@@ -778,6 +783,8 @@ class TrainingRecipe:
     def _check_crops(self) -> None:
         size, scale = self.scene.hr_crop_size, Config.DEFAULT_REBIN_FACTOR
         _need(size % scale == 0, f"hr_crop_size must be divisible by the scale {scale}, got {size}")
+        if not self.observation.forward_onthefly:
+            return      # the data decides the crop, and the run checks the penalties against that one
         if self.penalties.isotropy_penalty:
             windows = [int(item[0]) for item in self.penalties.isotropy_scales or DEFAULT_ISOTROPY_SCALES]
             _need(max(windows) <= size, f"isotropy_scales windows {windows} must fit hr_crop_size={size}")
@@ -953,7 +960,9 @@ class TrainingRecipe:
     def to_member_spec(self) -> dict[str, Any]:
         """Return the settings of :data:`MEMBER_SPEC_KEYS` as one ``--member-spec`` entry.
 
-        The other settings hold for a whole run of the script, which takes them as flags.
+        The other settings hold for a whole run of the script, which takes them as flags. The script reads
+        its JSON in :mod:`euclid_polish.training.members`, which also accepts the text forms of its flags.
+        This method and :meth:`from_member_spec` are for callers that hold a recipe.
         """
         spec = {name: _plain(self._value(name)) for name in MEMBER_SPEC_KEYS}
         if spec["seed"] is None:
@@ -963,6 +972,8 @@ class TrainingRecipe:
     @classmethod
     def from_member_spec(cls, spec: Mapping[str, Any], *, base: TrainingRecipe | None = None) -> Self:
         """Apply one ``--member-spec`` entry to ``base``, the settings of the run (default: the defaults).
+
+        ``scripts/train_ensemble.py`` does not use this, see :meth:`to_member_spec`.
 
         Raises
         ------

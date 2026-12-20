@@ -16,6 +16,9 @@ What behaves differently for code that already used the package:
 - **FITS files must say what they hold.** `Image.from_fits` raises for a file of other software without an
   electron unit or a pixel scale. Pass `unit=` and `pixel_scale_arcsec=`. Unnamed bands are `b0`, `b1`, ...,
   no longer `VIS`, and the image no longer counts as clean. Read archive cutouts with `read_euclid_cutouts`.
+- **`Image` converts its pixels.** A `Quantity` or `CCDData` is converted to electrons, and a unit such as ADU
+  raises; units used to be ignored. Masked pixels become NaN, integers become float32. A band name with a
+  comma raises.
 - **PSF files need a pixel scale.** `PSF.from_fits` and `PSFSet.from_fits` raise without one, instead of
   setting it to 0.
 - **A missing PSF is an error.** `ObservationSimulator` raises if a band has no PSF or a PSF names an unknown
@@ -36,6 +39,7 @@ What behaves differently for code that already used the package:
 - Helpers for JWST and real-sky tests moved from `scripts/` and `web/` into `euclid_polish`
   (`catalog.jwst_overlap`, `eval`). The package no longer imports `scripts`.
 - `FitsValidator.get_header` is gone; use `get_center`.
+- `ObservationSimulator.target_lr_pixel_scale_arcsec` is gone; use `instrument.lr_scale_arcsec`.
 - `eval.power_spectrum` functions take the folder of the records, and `studies.candidates` whether the cluster
   is connected, as arguments.
 
@@ -46,10 +50,11 @@ What behaves differently for code that already used the package:
   Matplotlib. A missing optional dependency names the extra to install. Type information is shipped
   (`py.typed`).
 - **Instruments:** `Band`, `Instrument` and `EUCLID`. `Band.simple` makes a band from its zeropoint, exposure
-  and sky brightness.
+  and sky brightness. The two pixel grids may be equal.
 - **PSFs:** `PSF.gaussian`, `PSF.from_array`, `PSF.from_function`, `PSF.odd_sided`. `PSFModel` draws the PSF
   of a scene, with `EnsemblePSF`, `CallablePSF` and `ElasticWarp`; `as_psf_model` accepts a PSF, a path, a
-  function or a dict of these.
+  function or a dict of these. The forward models bring every kernel to the high-resolution grid, with odd
+  sides and unit sum.
 - **Forward models:** `ForwardModel`, made of parts, for any instrument. `EuclidForwardModel`, the production
   simulator behind the same call, with the recipes `training`, `legacy` and `clean`. Noise parts `NoNoise`,
   `GaussianNoise`, `PoissonGaussianNoise`, `MosaicNoise`; artifacts `CosmicRays`, `HotPixels`, `BlankRegions`,
@@ -59,13 +64,15 @@ What behaves differently for code that already used the package:
 - **Scenes without data files:** `SersicScenes`.
 - **Training:** `train(data, folder, recipe=...)` with `SimulatedPairs`, `ArrayPairs`, `RecordPairs` or a
   `TrainingData` of your own. `TrainingRecipe` holds every setting and checks it, with `small()` and
-  `production()`. `Model.train` takes `recipe=` and `data=`.
+  `production()`. `Model.train` takes `recipe=` and `data=`. The data is checked against the instrument:
+  bands, pixel scale and unit. The log has one PSNR column per band.
 - **Inference:** `load_model`, `SuperResolver` and `ModelSpec`: bands by name, checked pixel scale, sky
-  coordinates, exact tiling, averaging over orientations, missing pixels. `save_pretrained` and
+  coordinates, exact tiling, averaging over orientations, missing pixels, pickling. `save_pretrained` and
   `scripts/export_model.py` write a small folder without training state. `inference.find_model`,
   `read_model_spec` and `training_record` say where a model is, what it expects and how it was trained.
 - Every training run writes `polish.json`, and `origin.json` if the folder is new, so that it can be loaded
-  without further settings.
+  without further settings. After `train`, `origin.json` also holds the schedule; runs of
+  `scripts/train_ensemble.py` leave it out, and `euclid-polish info` names what is not recorded.
 - **Images:** `read_euclid_cutouts`; sky coordinates that follow crops, rebinning and super-resolution;
   `Image.from_ccddata`, `to_ccddata`, `from_planes`, `reordered`.
 - **Command line:** `euclid-polish` with `upsample`, `simulate`, `train`, `info` and `export`.
@@ -84,6 +91,9 @@ What behaves differently for code that already used the package:
 - `Image.save_fits` writes the sky coordinates of the image.
 - Continuing a network prints every recorded setting that the flags change, and checks an entry of
   `--member-spec` together with the recorded settings. A `bootstrap` outside 0 to 1 is an error.
+- `Model` warns when it loads a network trained on masked NISP artifacts: only `load_model` applies the mask.
+- A run of `Model.train` with fewer steps than `evaluate_every` says that it has no best checkpoint, only
+  `final/`.
 - `Model.train` returns the step at which a run gave up, None if it finished. A run on `data=` keeps its
   provenance record in its own folder; runs on records still write to `data/_prov`.
 - `blank_pixels="off"` works in `ObservationSimulatorConfig` as in the training recipe; it is stored as None.
@@ -93,7 +103,7 @@ What behaves differently for code that already used the package:
 - `OnTheFlyForward` refuses a scale that does not match its pixel grids (2 for Euclid). It used to misalign.
 - Figures are drawn without changing the Matplotlib backend of the process.
 - Results and caches are written to a temporary file and renamed, so an interrupted run leaves no broken file.
-- Comments state present reasons; history moved to `docs/decisions/`.
+- Comments in the public modules state present reasons; their history moved to `docs/decisions/`.
 
 ### Fixed
 
@@ -106,6 +116,10 @@ What behaves differently for code that already used the package:
 - A FITS stamp with eight or more parents could not be read back.
 - `Image.from_fits` labeled any one-band file as clean VIS.
 - Sky coordinates with a rotation lost it, and crops kept the old ones.
+- The sky coordinates of a super-resolved image were off by arcseconds if the header had PV terms (TPV) and no
+  CD matrix.
+- Summing the pixels of an integer image overflowed.
+- A PSF in big-endian byte order, as FITS files hold it, crashed the warp.
 - `Model.upsample` ignored the order of the bands and the pixel scale.
 - Resampling a PSF shifted it by about half a pixel.
 - A missing PSF became a Gaussian without notice.

@@ -7,10 +7,9 @@ import os
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.training.members import CHANGED_PREFIX
+from euclid_polish.training.members import CHANGED_PREFIX, _find_noise_model
 from euclid_polish.web.fasrc_log_parser import parse_stderr_progress, parse_stdout
 from scripts.train_ensemble import (
-    _find_noise_model,
     _load_json_object_arg,
     _require_current_validation_noise_model,
     _require_matching_record_noise_models,
@@ -436,6 +435,20 @@ def test_turning_a_recorded_setting_off_drops_what_belongs_to_it(continued):
     spec = continued(PENALIZED, {"lupton_loss": True})
     assert spec.lupton
     assert spec.loss_floor is None
+
+
+def test_a_null_network_setting_does_not_change_the_loss_of_a_continued_member(continued, capsys):
+    """The member keeps its network with all its knees, whatever the entry says about them."""
+    spec = continued(PENALIZED, {"asinh_knees": None})
+    assert (spec.knee_loss, spec.loss_floor) == ("balanced", 1.0)
+    assert "changing recorded knee_loss" not in capsys.readouterr().out
+
+
+def test_a_member_of_a_run_on_data_can_be_continued(continued, capsys):
+    """Its record has the schedule too, which the flags of the run set."""
+    spec = continued({"loss_norm": "l2", "lr_peak": 1e-3, "evaluate_every": 2, "data": {}}, {})
+    assert spec.loss_norm == "l2"
+    assert "lr_peak" not in capsys.readouterr().out
 
 
 def test_a_recorded_live_setting_needs_the_live_forward_model(continued, capsys):

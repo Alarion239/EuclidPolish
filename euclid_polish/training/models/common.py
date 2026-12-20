@@ -176,6 +176,8 @@ def _evaluate_multi_knee(model, dataset, knees: Sequence[float],
 # ---------------------------------------------------------------------------
 
 def pixel_shuffle(scale):
+    if scale == 1:      # which depth_to_space refuses
+        return tf.identity
     return lambda x: tf.nn.depth_to_space(x, scale)
 
 

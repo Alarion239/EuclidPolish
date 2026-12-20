@@ -10,7 +10,7 @@ import numpy as np
 from euclid_polish.forward.base import Observation, ObservationModel, check_scene
 from euclid_polish.image import Image, Role
 from euclid_polish.instrument import EUCLID, Instrument
-from euclid_polish.psf.model import as_psf_model
+from euclid_polish.psf.model import as_psf_model, on_hr_grid
 from euclid_polish.sky.observation.optics import convolve_stars
 from euclid_polish.sky.observation.parts import (
     Artifact,
@@ -117,7 +117,7 @@ class ForwardModel(ObservationModel):
         """The noiseless observation, shape ``(h, w, C)`` in electrons per LR pixel."""
         planes = []
         for k, name in enumerate(self.instrument.band_names):
-            psf = self.psf.kernel(name, psf_sample)
+            psf = on_hr_grid(self.psf.kernel(name, psf_sample), self.instrument, name)
             light = psf.convolved_with(sky[..., k])
             if stars is not None:
                 light = light + convolve_stars(stars[..., k], psf)

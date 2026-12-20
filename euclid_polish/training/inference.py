@@ -237,6 +237,13 @@ def infer_checkpoint_output_knee(checkpoint_dir: str) -> float | None:
     return _origin_value(checkpoint_dir, "output_knee", float)
 
 
+def infer_checkpoint_artifact_mask(checkpoint_dir: str) -> str | None:
+    """Version of the NISP artifact mask that the training input of a member
+    went through (``nisp_artefacts_input_version`` in its ``origin.json``);
+    ``None`` without one."""
+    return _origin_value(checkpoint_dir, "nisp_artefacts_input_version", str)
+
+
 def default_head_knee(knees: Sequence[float]) -> float:
     """The image a multi-knee member returns by default: the knee nearest
     (in log) the per-band default stretch."""

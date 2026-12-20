@@ -238,6 +238,7 @@ def test_train_then_describe_export_and_use_the_model(pairs, lr_file, tmp_path, 
                      'source "ArrayPairs"', "hr_crop 16"):
         assert expected in text
     assert "blank_pixels" not in text       # says nothing about pairs made elsewhere
+    assert "lr_peak 0.001" in text and "evaluate_every" in text and "not recorded" not in text
 
     assert run("export", "--model", "run", "--out", "portable") == 0
     assert run("upsample", "--model", "portable", "--files", lr_file, "--out", "sr.fits") == 0
@@ -330,6 +331,7 @@ def test_info_of_a_member_and_of_one_with_a_bad_record(member, tmp_path, capsys)
     assert run("info", member) == 0
     text = " ".join(capsys.readouterr().out.split())
     assert "output electrons" in text and "learn_output_knee true" in text and "training data" not in text
+    assert "not recorded evaluate_every, milestones, lr_peak," in text      # no defaults are claimed for these
     bad = save_member(tmp_path / "bad", "default knee")
     (bad / "origin.json").write_text('{"loss_norm": "l9"}')
     assert run("info", bad) == 0

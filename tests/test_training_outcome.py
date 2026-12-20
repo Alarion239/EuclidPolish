@@ -55,6 +55,11 @@ def test_a_run_without_a_best_checkpoint_did_not_finish(trainer, spikes):
     assert _train(trainer, 2) == 2
 
 
+def test_a_run_too_short_for_a_validation_finished(trainer, capsys):
+    assert _train(trainer, 1) is None
+    assert "no validation ran (steps=1 < evaluate_every=2)" in capsys.readouterr().out
+
+
 def test_a_run_whose_data_ended_did_not_finish(trainer):
     assert _train(trainer, 4, endless=False) == 1
 

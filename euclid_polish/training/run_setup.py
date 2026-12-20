@@ -6,6 +6,7 @@ loss and the files of the run. The console reads the printed lines, so their wor
 
 from __future__ import annotations
 
+import logging
 import math
 import os
 from collections.abc import Callable, Mapping, Sequence
@@ -57,6 +58,8 @@ from euclid_polish.training.recipe import (
 )
 from euclid_polish.training.target_blur import validate_target_fwhm_arcsec
 
+logger = logging.getLogger(__name__)
+
 #: Offset between the seed of a run and the seed of its real-sky crops.
 _REAL_CROPS_SEED = 0x5EA1
 
@@ -71,6 +74,9 @@ class TrainSettings:
 
     The network and its knees are settings of ``Model``. Keywords of the training loop itself, such as
     ``evaluate_every`` and the callbacks, go to ``Trainer.train``.
+
+    The defaults are those of :class:`~euclid_polish.training.recipe.TrainingRecipe`, except ``steps`` and
+    ``batch_size``: ``Model.train`` keeps its older 300 000 and 16, where the recipe has 100 000 and 4.
 
     Parameters
     ----------
@@ -694,6 +700,7 @@ def write_run_files(
     folder: str, settings: TrainSettings, network: NetworkSettings, instrument: Instrument, *,
     seed: int | None, forked_from: str | None, record: Mapping[str, Any], new: bool,
     learned_knee_bounds: tuple[float, float] | None, data: Mapping[str, Any] | None,
+    loop: Mapping[str, Any] | None = None,
 ) -> None:
     """Make a checkpoint folder describe itself, before its first checkpoint.
 
@@ -720,6 +727,10 @@ def write_run_files(
         Electrons. None without a learned output knee.
     data : mapping or None
         ``TrainingData.describe()`` of the examples; None for Euclid records and the live forward model.
+    loop : mapping, optional
+        Settings of the training loop that ``settings`` does not hold, such as ``evaluate_every``. They are
+        recorded, with the rest of the schedule, for a run on ``data`` only; :data:`UNRECORDED
+        <euclid_polish.training.recipe.UNRECORDED>` says why.
     """
     os.makedirs(folder, exist_ok=True)
     bounds = learned_knee_bounds or LEARNED_KNEE_BOUNDS_E
@@ -731,9 +742,12 @@ def write_run_files(
         if data is not None:
             for name in EXAMPLE_SETTINGS:
                 origin.pop(name, None)
+            used = vars(settings) | dict(loop or {})
             origin |= {"forward_onthefly": False, "target_psf_fwhm_arcsec": data.get("target_fwhm_arcsec"),
-                       "data": dict(data)}
+                       **{name: used[name] for name in UNRECORDED if name in used}, "data": dict(data)}
         write_origin(folder, origin)
+    if data is not None and not new:
+        _warn_if_relabeled(folder, instrument, data.get("target_fwhm_arcsec"))
     masked = (settings.nisp_artefacts or "off") != "off"
     write_model_spec(
         folder,
@@ -742,6 +756,23 @@ def write_run_files(
         instrument=instrument, learned_knee_bounds=bounds,
         target_fwhm_arcsec=(float(settings.target_fwhm_arcsec) if data is None
                             else data.get("target_fwhm_arcsec")))
+
+
+def _warn_if_relabeled(folder: str, instrument: Instrument, target_fwhm_arcsec: float | None) -> None:
+    """Warn if ``polish.json`` gets other zeropoints or another target FWHM than the weights have.
+
+    Other data may be what the caller wants, but until a new best checkpoint is saved the new values describe
+    the old weights.
+    """
+    before = recorded_spec(folder)
+    if before is None:
+        return
+    zeropoints = tuple(band.sim_zeropoint_e for band in instrument.bands)
+    for name, old, now in (("zeropoints_ab", before.zeropoints_ab, zeropoints),
+                           ("target_fwhm_arcsec", before.target_fwhm_arcsec, target_fwhm_arcsec)):
+        if old != now:
+            logger.warning("%s: the data of this run changes %s in %s from %s to %s", folder, name,
+                           SPEC_FILENAME, old, now)
 
 
 def recorded_spec(folder: str) -> ModelSpec | None:
@@ -757,9 +788,8 @@ def _recorded_recipe(settings: TrainSettings, network: NetworkSettings, seed: in
                      has_data: bool) -> TrainingRecipe:
     """Return the recipe with every setting that ``origin.json`` keeps, except the penalties.
 
-    The steps that build the penalties record them. Only they know what stands behind a None, such as the
-    number of real crops, and they check the penalties against the crops of the data. A recipe would check
-    them against its own crop size, which a run on a ``TrainingData`` does not use.
+    The steps that build the penalties record them, because only they know what stands behind a None, such as
+    the number of real crops.
     """
     changes: dict[str, Any] = {}
     for item in fields(TrainSettings):

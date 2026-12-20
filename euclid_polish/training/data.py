@@ -21,7 +21,7 @@ import math
 import os
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
-from functools import cached_property, lru_cache
+from functools import cached_property, lru_cache, partial
 from typing import Any
 
 import numpy as np
@@ -31,6 +31,7 @@ from euclid_polish.config import Config
 from euclid_polish.forward.base import ObservationModel
 from euclid_polish.image import Image, Role
 from euclid_polish.image.tfio import parse_example
+from euclid_polish.image.units import electron_array
 from euclid_polish.instrument import EUCLID, Instrument
 from euclid_polish.training.augmentation import blur_target_tf, cut_random_pair, random_crop, random_dihedral
 from euclid_polish.training.python_calls import PYTHON_CALLS
@@ -130,7 +131,8 @@ class ArrayPairs(TrainingData):
     ----------
     lr : ndarray, shape (N, h, w, C), or sequence of ndarray or Image of shape (h, w, C), electrons
         Network inputs, bands in the order of ``instrument``. The fields of a sequence may differ in size. Set
-        pixels without data to 0.
+        pixels without data to 0. An astropy Quantity, or a sequence of CCDData, is converted to electrons, or
+        refused if its unit is not convertible, such as ADU or electrons per second.
     hr : ndarray, shape (N, scale * h, scale * w, C), or sequence, electrons
         Targets of the same sky: HR pixel ``(scale * i, scale * j)`` starts where LR pixel ``(i, j)`` starts.
     validation : float, int or (lr, hr)
@@ -386,7 +388,11 @@ class SimulatedPairs(TrainingData):
         scene_rng, observation_rng, crop_rng = rng.spawn(3)
         drawn = self._draw(scene_rng) if self._draw else self._scenes[index]
         scene, stars = drawn if isinstance(drawn, tuple) else (drawn, None)
-        observation = self._forward.observe(self._as_scene(scene), stars=stars, rng=observation_rng)
+        sky = self._as_scene(scene)
+        if stars is not None:
+            stars = _star_plane(stars, scene.band_names if isinstance(scene, Image) else sky.band_names,
+                                self.instrument)
+        observation = self._forward.observe(sky, stars=stars, rng=observation_rng)
         lr, truth = _checked_pair(observation.lr, observation.truth, self.instrument,
                                   f"{type(self._forward).__name__}.observe: ")
         if self._target_fwhm > 0.0:
@@ -730,7 +736,7 @@ def _checked_pixels(field: Any, instrument: Instrument, scale_arcsec: float, wha
             raise ValueError(f"{what} has {field.pixel_scale_arcsec:g} arcsec per pixel, but "
                              f"{instrument.name} has {scale_arcsec:g} on this grid")
         field = field.reordered(instrument.band_names).data
-    pixels = np.asarray(field, np.float32)
+    pixels = np.asarray(electron_array(field, what=what), np.float32)
     channels = len(instrument.bands)
     if pixels.ndim != 3 or pixels.shape[-1] != channels:
         raise ValueError(f"{what} has shape {pixels.shape}, expected (height, width, {channels}) with the "
@@ -739,6 +745,16 @@ def _checked_pixels(field: Any, instrument: Instrument, scale_arcsec: float, wha
     if bad:
         raise ValueError(f"{what} has {bad} pixels that are NaN or infinite; set pixels without data to 0")
     return pixels
+
+
+def _star_plane(stars: Any, bands: tuple[str, ...], instrument: Instrument) -> np.ndarray:
+    """The star plane of a scene with these ``bands``, in electrons and with the bands of the instrument."""
+    plane = electron_array(stars, what="stars")
+    if bands == instrument.band_names:
+        return plane
+    if plane.shape[-1:] != (len(bands),):
+        raise ValueError(f"stars has shape {plane.shape}, but the scene has the bands {', '.join(bands)}")
+    return plane[..., [bands.index(band) for band in instrument.band_names]]
 
 
 def _checked_pair(lr: Any, hr: Any, instrument: Instrument, what: str) -> Pair:
@@ -773,7 +789,7 @@ def _scene_drawer(scenes: Any) -> Callable[[np.random.Generator], Any] | None:
     for method in ("draw_with_stars", "draw"):
         draw = getattr(scenes, method, None)
         if draw is not None and not isinstance(scenes, type):
-            return lambda rng: draw(rng=rng)
+            return partial(_draw_by_keyword, draw)
     if callable(scenes) and not isinstance(scenes, type):
         return scenes
     if hasattr(scenes, "__getitem__") and hasattr(scenes, "__len__"):
@@ -785,6 +801,11 @@ def _scene_drawer(scenes: Any) -> Callable[[np.random.Generator], Any] | None:
                     f"sequence of scenes, got {scenes!r}")
 
 
+def _draw_by_keyword(draw: Callable[..., Any], rng: np.random.Generator) -> Any:
+    # Not a lambda, so that SimulatedPairs can be pickled.
+    return draw(rng=rng)
+
+
 def _validation_path(train_path: str) -> str:
     """``.../dirty_train.tfrecord`` → ``.../dirty_validate.tfrecord``."""
     folder, name = os.path.split(train_path)
@@ -792,6 +813,24 @@ def _validation_path(train_path: str) -> str:
         raise ValueError(f"cannot derive the validation file of {name!r}, which has no '_train.' in its "
                          f"name; pass validation=(lr_path, hr_path)")
     return os.path.join(folder, name.replace("_train.", "_validate."))
+
+
+def _check_stated_grid(path: str, instrument: Instrument, scale_arcsec: float) -> None:
+    """Compare the bands and the pixel scale that the first record of a file states with the instrument.
+
+    Records without these fields are accepted.
+    """
+    record = tf.io.parse_single_example(next(iter(tf.data.TFRecordDataset(path))), {
+        "band_names": tf.io.FixedLenFeature([], tf.string, ""),
+        "pixel_scale": tf.io.FixedLenFeature([], tf.float32, 0.0)})
+    bands, stated = record["band_names"].numpy().decode(), float(record["pixel_scale"].numpy())
+    name = os.path.basename(path)
+    if bands and tuple(bands.split(",")) != instrument.band_names:
+        raise ValueError(f"{name} has the bands {bands}, but {instrument.name} has "
+                         f"{','.join(instrument.band_names)}")
+    if stated and not math.isclose(stated, scale_arcsec, rel_tol=_SCALE_RTOL):
+        raise ValueError(f"{name} has {stated:g} arcsec per pixel, but {instrument.name} has "
+                         f"{scale_arcsec:g} on this grid")
 
 
 def _first_record_pair(lr_path: str, hr_path: str, instrument: Instrument) -> Pair:
@@ -808,4 +847,7 @@ def _first_record_pair(lr_path: str, hr_path: str, instrument: Instrument) -> Pa
                          f"{instrument.name}: {error.message}") from error
     if first is None:
         raise ValueError(f"{names} hold no common record")
-    return _checked_pair(*first, instrument, f"{names}: ")
+    pair = _checked_pair(*first, instrument, f"{names}: ")
+    for path, scale in ((lr_path, instrument.lr_scale_arcsec), (hr_path, instrument.hr_scale_arcsec)):
+        _check_stated_grid(path, instrument, scale)
+    return pair

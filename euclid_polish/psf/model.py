@@ -68,8 +68,10 @@ class ElasticWarp:
 class PSFModel(ABC):
     """The PSF of every band of an instrument, drawn once per scene.
 
-    A subclass sets :attr:`instrument` and implements :meth:`sample` and :meth:`kernel`. Kernels must be
-    on the HR grid of the instrument, have odd sides with the PSF in the middle, and sum to 1.
+    A subclass sets :attr:`instrument` and implements :meth:`sample` and :meth:`kernel`. Kernels should be
+    on the HR grid of the instrument, have odd sides with the PSF in the middle, and sum to 1. The forward
+    models pass every kernel through :func:`on_hr_grid`, which corrects one that is not, and leaves the
+    others as they are.
 
     Attributes
     ----------
@@ -260,7 +262,7 @@ class CallablePSF(PSFModel):
             raise TypeError(
                 f"a PSF function must return a dict of band name to PSF, got {type(kernels).__name__}")
         _check_bands(kernels, self.instrument)
-        return {name: _on_grid(kernels[name], self.instrument, name) for name in self.band_names}
+        return {name: on_hr_grid(kernels[name], self.instrument, name) for name in self.band_names}
 
     def kernel(self, band: str, sample: Mapping[str, PSF]) -> PSF:
         """The kernel of ``band`` for one draw."""
@@ -336,8 +338,18 @@ def _check_bands(names: Iterable[str], instrument: Instrument) -> None:
             "For a Gaussian, ask for one with PSF.gaussian(fwhm_arcsec)")
 
 
-def _on_grid(psf: PSF, instrument: Instrument, band: str) -> PSF:
-    """``psf`` on the HR grid with odd sides and unit sum; the same object when it already complies."""
+def on_hr_grid(psf: PSF, instrument: Instrument, band: str) -> PSF:
+    """``psf`` on the HR grid of ``instrument``, with odd sides and unit sum.
+
+    Returns the same object when it already complies.
+
+    Raises
+    ------
+    TypeError
+        If ``psf`` is not a PSF.
+    ValueError
+        If it is not 2-D, or its sum is not finite and positive.
+    """
     if not isinstance(psf, PSF):
         raise TypeError(f"the PSF of band {band!r} must be a PSF, got {type(psf).__name__}")
     if np.ndim(psf.data) != 2:
@@ -353,7 +365,7 @@ def _set_on_grid(pset: PSFSet, instrument: Instrument, band: str) -> PSFSet:
     if not isinstance(pset, PSFSet):
         raise TypeError(f"the PSFs of band {band!r} must be a PSFSet, got {type(pset).__name__}; "
                         "as_psf_model() also accepts single PSFs and files")
-    placed = [_on_grid(psf, instrument, band) for psf in pset.psfs]
+    placed = [on_hr_grid(psf, instrument, band) for psf in pset.psfs]
     if all(new is old for new, old in zip(placed, pset.psfs, strict=True)):
         return pset
     return replace(pset, psfs=placed, pixel_scale=placed[0].pixel_scale)

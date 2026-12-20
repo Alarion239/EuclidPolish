@@ -51,6 +51,8 @@ or keep a local, git-ignored `pyrightconfig.json`:
 {"extends": "./pyproject.toml", "venvPath": "/path/to/conda/envs", "venv": "EuclidPolishEnv"}
 ```
 
+The tree is not clean yet. Only new errors in the files you changed matter.
+
 ## Layers
 
 ```
@@ -63,7 +65,9 @@ eval, studies, ensemble
 cli, web, scripts
 ```
 
-A module imports only from its own layer or one above it in this list. The package never imports `scripts`.
+A module imports only from its own layer or one above it in this list. The full list is `LAYERS` in
+`tests/test_layering.py`. `eval` and `studies` still import some `web` helpers; the test names each of these
+imports, and that list may only shrink. The package never imports `scripts`.
 A package `__init__` exports names lazily through `euclid_polish._lazy.attach`; list a new name in its table
 and in the `TYPE_CHECKING` block.
 
@@ -79,7 +83,8 @@ and in the `TYPE_CHECKING` block.
 - Imports sit at the top of the file.
 - Small classes with one job, composition over inheritance, frozen dataclasses for settings.
 - An error names the bad value and the valid ones. Nothing falls back silently.
-- Library modules log; scripts print.
+- Library modules log; scripts print. Exception: the training code (`training/`, `model.py`) prints its
+  progress, because the console reads those lines.
 
 ## Extending
 
@@ -94,7 +99,7 @@ and from `rng.spawn(1)[0]`, which leaves the parent stream as it was.
 | a PSF | Often nothing: `as_psf_model` takes a `PSF`, a path, a function, or a dict of these per band. Otherwise subclass `PSFModel` (`psf/model.py`): `sample(rng)` draws what all bands share, `kernel(band, sample)` returns a unit-sum PSF on the high-resolution grid. |
 | a noise model | Subclass `NoiseModel` (`forward/noise.py`): `draw` makes the per-scene state, `apply` adds noise to one band, in electrons. |
 | an artifact | Subclass `Artifact` (`forward/artifacts.py`): `draw` picks positions and strengths, `apply` paints them on the low-resolution image. `apply` may change the image it gets and must return it; the arrays of `context` are read-only. |
-| a training setting | Add a field to `TrainingRecipe` (`training/recipe.py`) with a default that changes nothing, validate it there, and carry it through the member spec and `origin.json`, so that old checkpoints still load and new ones can be rebuilt. |
+| a training setting | In `training/recipe.py`, add a field with a check to its group, with a default that changes nothing. Put its name in `_ORIGIN_IF_USED`, so that `origin.json` records it and the network can be rebuilt, or in `UNRECORDED`; add it to `SWITCHES` with the setting that turns it on, which may be itself. Carry it through `TrainSettings` (`training/run_setup.py`) and `MemberTrainSpec` (`training/members.py`), and add it to `_KEPT` there if a continued network must keep it. Give it a flag in `scripts/train_ensemble.py` and a row in `docs/training.md`. `tests/test_training_recipe.py` and `tests/test_examples.py` notice a setting that is missing in the lists or the table. |
 
 Each of these needs a test that fails without it. For a random stage, also test that the same seed gives the
 same image, and that the golden tests still pass with the stage off.

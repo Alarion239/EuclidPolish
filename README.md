@@ -82,7 +82,7 @@ sr = model(observation.lr)
 `small` is a network for trying things out, which takes about ten minutes on a laptop. Its scenes are simple
 Sérsic galaxies and are not calibrated, so do not use it for science.
 
-The same from a shell, without writing code:
+From a shell, for Euclid:
 
 ```bash
 euclid-polish simulate --psf gaussian --seed 1 --out-dir demo

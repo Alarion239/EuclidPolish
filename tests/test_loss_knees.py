@@ -17,7 +17,8 @@ from euclid_polish.training.losses import (
     knee_channel_indices,
     knee_stretched_loss,
 )
-from scripts.train_ensemble import _continue_identity, build_specs, parse_args
+from euclid_polish.training.members import _continue_identity
+from scripts.train_ensemble import build_specs, parse_args
 
 KNEES = (0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0)
 SIX = (0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0)

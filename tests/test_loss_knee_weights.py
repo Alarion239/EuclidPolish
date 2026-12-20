@@ -15,7 +15,8 @@ import tensorflow as tf
 from euclid_polish.model import Model
 from euclid_polish.training.augmentation import asinh_stretch_multi_knee
 from euclid_polish.training.losses import channel_balanced_loss, knee_channel_weights, knee_floored_loss
-from scripts.train_ensemble import _continue_identity, build_specs, parse_args
+from euclid_polish.training.members import _continue_identity
+from scripts.train_ensemble import build_specs, parse_args
 
 KNEES = (0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0)
 SIX = KNEES[2:]

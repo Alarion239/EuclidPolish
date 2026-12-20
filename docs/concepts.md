@@ -15,7 +15,18 @@ sim_zeropoint_e = zeropoint_ab_e_per_s + 2.5 * log10(exposure_time_s * n_exposur
 
 Archive cutouts are in ADU/s. `read_euclid_cutouts` converts them with the `MAGZERO` of each header.
 
-A pixel without data is **0**. There is no separate mask. Noise makes pixels negative, which is normal.
+In the mosaics and in simulated observations, a pixel without data is **0**. Noise makes pixels negative,
+which is normal.
+
+What you give to an `Image`, a forward model, a training data class or a loaded network is converted there,
+once:
+
+| Pixels | What happens |
+|---|---|
+| Array or list | Taken as electrons. Integers become float32 |
+| `astropy` `Quantity` or `CCDData` | Converted to electrons. Any other unit, such as ADU or electrons per second, raises an error |
+| Masked pixels | Become NaN |
+| NaN or infinite | "No data" in the input of a loaded network, which sets them to 0. Scenes and training pairs must be finite: set such pixels to 0 yourself |
 
 ## Grids
 
@@ -24,8 +35,9 @@ A pixel without data is **0**. There is no separate mask. Noise makes pixels neg
 | Observed, low resolution (LR) | 0.10 arcsec per pixel | `lr_scale_arcsec` |
 | Restored, high resolution (HR) | 0.05 arcsec per pixel | `hr_scale_arcsec` |
 
-Their ratio is a whole number, `instrument.rebin`. HR pixel `(2i, 2j)` starts where LR pixel `(i, j)` starts.
-One LR pixel is the **sum** of the HR pixels it covers, so both images hold the same number of electrons.
+Their ratio is a whole number, `instrument.rebin`; 1 is allowed. For Euclid it is 2: HR pixel `(2i, 2j)`
+starts where LR pixel `(i, j)` starts. One LR pixel is the **sum** of the HR pixels it covers, so both images
+hold the same number of electrons.
 
 ## Bands and instruments
 
@@ -40,8 +52,14 @@ bands and the two grids. The order is the channel order of every array. `EUCLID`
 | `J_E` | 25.26 | 4 × 87.2 s | 6.1 e⁻ | 9.90 e⁻ | 0.45″ |
 | `H_E` | 25.21 | 4 × 87.2 s | 6.1 e⁻ | 9.69 e⁻ | 0.48″ |
 
-Functions that take an `Image` match bands by name and check the pixel scale. A plain array has neither, so
-its channels must already be in the order of the instrument or the model.
+An `Image` knows its bands and its pixel scale, so both are checked:
+
+- A loaded network picks its bands by name. `ArrayPairs` and `SimulatedPairs` put the bands, and the star
+  plane of a scene, in the order of the instrument.
+- `observe` refuses a scene whose bands are in another order. `image.reordered(names)` changes it.
+- A plain array has no names. Its channels must already be in the order of the instrument or the network.
+
+A band name must not contain a comma, because files join the names with commas.
 
 ## Scene, observation, truth, target
 

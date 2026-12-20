@@ -35,6 +35,9 @@ arrays is `ep.Image(pixels, 0.05, ep.EUCLID.band_names, is_clean=True)`.
 | `legacy` | The defaults of `ObservationSimulatorConfig`: no warp, rectangles over saturated sources |
 | `clean` | No noise, no artifacts, no saturation |
 
+A `PSFModel`, such as `PSFModel.gaussian()`, keeps its own warp, here none. Pass a dict of PSFs to get the
+warp of the recipe. The `repr` of the model shows which one it has.
+
 The values are in `euclid_polish.forward.RECIPES`; `observation_config(recipe, **changes)`
 of the same package gives the settings without a model.
 

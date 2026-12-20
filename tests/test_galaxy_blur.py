@@ -14,7 +14,8 @@ from euclid_polish.ensemble import EnsembleModel, MemberTrainSpec
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.training import forward_onthefly as fwd_mod
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, validate_galaxy_blur
-from scripts.train_ensemble import _continue_identity, build_specs, parse_args
+from euclid_polish.training.members import _continue_identity
+from scripts.train_ensemble import build_specs, parse_args
 
 KW = {"seed": 1, "crops_per_field": 1, "hr_crop_size": 64, "add_noise": False,
       "add_artifacts": False, "add_saturation": False, "inject_stars": False,
@@ -98,6 +99,8 @@ class _Recorder:
         self._num_res_blocks = kwargs.get("num_res_blocks", 32)
         self._asinh_knee = None
         self._asinh_knees = None
+        self._output_knee = None
+        self._learn_output_knee = False
         self.trained: dict = {}
 
     def train(self, lr, hr, **kwargs):

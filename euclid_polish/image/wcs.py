@@ -12,7 +12,7 @@ from __future__ import annotations
 import dataclasses
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -39,6 +39,8 @@ _EXTRA_CARD = re.compile(
     r"|LONPOLE|LATPOLE|RADESYS|RADECSYS|EQUINOX|WCSNAME)$")
 _SIP_TERM = re.compile(r"^(?:A|B|AP|BP)_(\d+)_(\d+)$")
 _SIP_CARD = re.compile(r"^(?:A|B|AP|BP)_(?:\d+_\d+|ORDER|DMAX)$")
+_PV_CARD = re.compile(r"^PV[12]_\d+$")
+_MATRIX_OR_ROTATION = re.compile(r"^(?:PC[12]_[12]|CROTA[12])$")
 
 # Pixels may differ from square by this fraction before one scale is refused.
 _SQUARE_TOLERANCE = 0.01
@@ -113,6 +115,15 @@ class FitsWCS:
         planar = wcs if wcs.naxis == 2 else wcs.celestial
         # relax=True is what makes astropy write the SIP terms.
         return cls.from_header(planar.to_header(relax=planar.sip is not None))
+
+    @classmethod
+    def coerced(cls, wcs: FitsWCS | WCS) -> FitsWCS:
+        """``wcs`` itself, or the cards of an astropy WCS as :meth:`from_wcs` gives them."""
+        if isinstance(wcs, cls):
+            return wcs
+        if isinstance(wcs, WCS):
+            return cls.from_wcs(wcs)
+        raise TypeError(f"a WCS must be an astropy.wcs.WCS or a FitsWCS, got {type(wcs).__name__}")
 
     def to_header(self) -> fits.Header:
         """A new FITS header holding the cards that are set."""
@@ -192,18 +203,21 @@ class FitsWCS:
         if not (self.ctype1 and self.ctype2):
             return dataclasses.replace(self, extra=dict(self.extra))
         offset = (scale - 1.0) / 2.0
+        extra = {card: _scaled_sip_value(card, value, scale) for card, value in self.extra.items()}
         changes: dict[str, Any] = {
             name: (getattr(self, name) or 0.0) * scale - offset for name in ("crpix1", "crpix2")}
         cd = {name: getattr(self, name) for name in ("cd1_1", "cd1_2", "cd2_1", "cd2_2")}
         if any(value is not None for value in cd.values()):
             changes.update({name: value / scale for name, value in cd.items() if value is not None})
+        elif _has_pv_cards(extra) and (wcs := self.to_wcs()) is not None:
+            extra = {card: value for card, value in extra.items() if not _MATRIX_OR_ROTATION.match(card)}
+            extra.update({f"PC{i + 1}_{j + 1}": float(value)
+                          for (i, j), value in np.ndenumerate(wcs.wcs.get_pc() / scale)})
         else:
             for name in ("cdelt1", "cdelt2"):
                 value = getattr(self, name)
                 changes[name] = (1.0 if value is None else value) / scale
-        changes["extra"] = {card: _scaled_sip_value(card, value, scale)
-                            for card, value in self.extra.items()}
-        return dataclasses.replace(self, **changes)
+        return dataclasses.replace(self, extra=extra, **changes)
 
     def shifted(self, x0: float, y0: float) -> FitsWCS:
         """The WCS of an image whose first pixel was pixel ``(x0, y0)`` (counted from 0)."""
@@ -212,6 +226,15 @@ class FitsWCS:
         return dataclasses.replace(
             self, crpix1=(self.crpix1 or 0.0) - x0, crpix2=(self.crpix2 or 0.0) - y0,
             extra=dict(self.extra))
+
+
+def _has_pv_cards(cards: Iterable[str]) -> bool:
+    """Whether ``cards`` may hold the polynomials of TPV, which act between the PC matrix and CDELT.
+
+    Only a scaled PC matrix leaves their input unchanged; a scaled CDELT would rescale the distortion.
+    The projection type does not tell: astropy also reads TAN with PV cards, as SCAMP writes it, as TPV.
+    """
+    return any(_PV_CARD.match(card) for card in cards)
 
 
 def _scaled_sip_value(card: str, value: Any, scale: float) -> Any:
@@ -244,7 +267,8 @@ def scaled_wcs_header(vis_header: fits.Header, scale: int) -> fits.Header:
 
     A super-resolved image has ``scale`` times more pixels per side, so the
     reference pixel becomes ``scale * CRPIX - (scale - 1) / 2`` and the pixel
-    scale (CD matrix or CDELT) is divided by ``scale``. All other cards are kept.
+    scale (CD matrix, CDELT, or PC matrix next to PV cards) is divided by
+    ``scale``. All other cards are kept.
 
     Parameters
     ----------
@@ -270,6 +294,8 @@ def scaled_wcs_header(vis_header: fits.Header, scale: int) -> fits.Header:
         w.wcs.crpix = [c * scale - off for c in w.wcs.crpix]
         if w.wcs.has_cd():
             w.wcs.cd = w.wcs.cd / scale
+        elif _has_pv_cards(vis_header):
+            w.wcs.pc = w.wcs.get_pc() / scale
         else:
             w.wcs.cdelt = [d / scale for d in w.wcs.cdelt]
         if w.sip is not None:

@@ -64,7 +64,7 @@ class NoiseModel(ABC):
         Parameters
         ----------
         signal_e : ndarray, shape (H, W), float32, electrons per LR pixel
-            The noiseless observation above the sky. Do not change it.
+            The noiseless observation above the sky. Read only.
         band : Band
             The band, with its exposure time and detector.
         state : object
@@ -195,7 +195,7 @@ def apply_noise(
     -------
     ndarray, shape (H, W), float32, electrons per LR pixel
     """
-    observed = np.asarray(noise.apply(signal_e, band, state, rng), np.float32)
+    observed = np.asarray(noise.apply(_read_only(signal_e), band, state, rng), np.float32)
     if observed.shape != signal_e.shape:
         raise ValueError(f"{type(noise).__name__}.apply returned shape {observed.shape} for band "
                          f"{band.name!r}, expected {signal_e.shape}")

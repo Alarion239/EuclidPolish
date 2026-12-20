@@ -14,8 +14,9 @@ from euclid_polish.sky.observation.bright_stars import (
     parse_bright_star_recipe,
 )
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, bright_star_kwargs
+from euclid_polish.training.members import _continue_identity
 from scripts.run_pipeline import _infield_kwargs, _observation_config_from_args
-from scripts.train_ensemble import _continue_identity, build_specs, parse_args
+from scripts.train_ensemble import build_specs, parse_args
 from tests.test_bright_stars import _sets
 
 

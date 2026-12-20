@@ -40,19 +40,9 @@ import numpy as np
 import tensorflow as tf
 
 from euclid_polish.training.python_calls import PYTHON_CALLS
-from euclid_polish.training.recipe import (
-    DEFAULT_EQUIVARIANCE_MASK,
-    DEFAULT_EQUIVARIANCE_RAMP,
-    EQUIVARIANCE_FORM,
-)
 
 #: Number of elements of D4. Code 0 is the identity.
 D4_ORDER = 8
-
-#: The defaults of the recipe, under the names of this module.
-DEFAULT_RAMP = DEFAULT_EQUIVARIANCE_RAMP
-DEFAULT_MASK = DEFAULT_EQUIVARIANCE_MASK
-FORM = EQUIVARIANCE_FORM
 
 
 def _bits(code: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor, tf.Tensor]:

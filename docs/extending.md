@@ -47,8 +47,9 @@ image = ep.ForwardModel(psf, instrument=camera).observe(scene).lr      # one PSF
 
 A PSF that changes from scene to scene is a function of a generator that returns a `PSF` per band, as in
 [`simulate_custom_instrument.py`](../examples/simulate_custom_instrument.py). Subclass `PSFModel` when the
-bands share a random draw and you want the two steps apart. Kernels are on the HR grid, have odd sides with
-the PSF in the middle, and sum to 1.
+bands share a random draw and you want the two steps apart. Kernels should be on the HR grid, have odd sides
+with the PSF in the middle, and sum to 1. The forward model corrects a `PSF` that is not, going by its
+`pixel_scale`, and raises an error for NaN, a zero sum or anything that is not a `PSF`.
 
 ```python
 class Seeing(ep.PSFModel):
@@ -70,7 +71,7 @@ seeing = Seeing(camera)
 ## Noise
 
 `draw` makes what belongs to the whole scene; `apply` adds the noise of one band and returns the sum.
-`signal_e` is the noiseless LR image of that band in electrons. Do not change it in place.
+`signal_e` is the noiseless LR image of that band in electrons. It is read-only.
 
 ```python
 class StripedNoise(ep.noise.NoiseModel):

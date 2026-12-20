@@ -105,7 +105,8 @@ class _RecordingModel:
 
     def __init__(self, checkpoint_dir, **kwargs):
         self._num_res_blocks = kwargs.get("num_res_blocks", 32)
-        self._asinh_knee = None
+        self._asinh_knee = self._asinh_knees = self._output_knee = None
+        self._learn_output_knee = False
         self.trained: dict = {}
 
     def train(self, lr, hr, **kwargs):

@@ -14,8 +14,8 @@ from euclid_polish.inference.checkpoint import read_model_spec
 from euclid_polish.instrument import EUCLID
 from euclid_polish.model import Model
 from euclid_polish.sky.observation import nisp_artefacts
-from euclid_polish.training import equivariance, isotropy, recipe
-from euclid_polish.training.members import MemberTrainSpec
+from euclid_polish.training import isotropy, recipe
+from euclid_polish.training.members import _KEPT, NETWORK_SETTINGS, MemberTrainSpec
 from euclid_polish.training.models import output_knee
 from euclid_polish.training.origin import read_origin, write_model_spec, write_origin
 from euclid_polish.training.recipe import TrainingRecipe
@@ -54,9 +54,6 @@ def test_the_defaults_behind_none_are_those_of_the_training_modules():
     assert isotropy.canonical_scales(isotropy.DEFAULT_SCALES) == recipe.DEFAULT_ISOTROPY_SCALES
     assert recipe.DEFAULT_ISOTROPY_TOLERANCE == isotropy.DEFAULT_TOLERANCE
     assert isotropy.canonical_scales(isotropy.LEGACY_SCALES) == recipe.LEGACY_ISOTROPY_SCALES
-    assert recipe.DEFAULT_EQUIVARIANCE_RAMP == equivariance.DEFAULT_RAMP
-    assert recipe.DEFAULT_EQUIVARIANCE_MASK == equivariance.DEFAULT_MASK
-    assert recipe.EQUIVARIANCE_FORM == equivariance.FORM
     assert recipe.LEARNED_KNEE_BOUNDS_E == (output_knee.KNEE_MIN_E, output_knee.KNEE_MAX_E)
 
 
@@ -96,6 +93,40 @@ def test_conversions_lose_nothing(changes):
     for name, value in chosen.settings().items():
         if name not in recipe.UNRECORDED and name not in unused:
             assert read.settings()[name] == value, name
+
+
+def test_every_setting_is_recorded_or_listed_as_unrecorded():
+    lists = [*recipe._ORIGIN_ALWAYS, *recipe._ORIGIN_KNEES, *recipe._ORIGIN_IF_USED,
+             "output_knee", "learn_output_knee", *recipe.UNRECORDED]
+    assert sorted(lists) == sorted(TrainingRecipe.SETTINGS)
+
+
+def test_a_continued_member_keeps_every_recorded_setting_but_these():
+    """A new recorded setting has to be added to ``members._KEPT``, or here if a run may change it."""
+    the_run_decides = {"seed", "steps", "noise_aug", "bootstrap", "forward_onthefly", "batch_size", "psf_subset",
+                       "crops_per_field", "hr_crop_size", "psf_warp_prob", "psf_warp_alpha_max", "psf_warp_sigma",
+                       "saturation_mask_prob"}
+    recorded = set(TrainingRecipe.SETTINGS) - set(recipe.UNRECORDED)
+    assert recorded == {*_KEPT, *NETWORK_SETTINGS, *the_run_decides}
+    assert not the_run_decides & set(_KEPT)
+
+
+def test_the_keywords_of_model_train_have_two_defaults_of_their_own():
+    settings = TrainingRecipe().settings()
+    names = {recipe.TRAIN_KEYWORDS.get(name, name): name for name in settings}
+    other = {name: value for name, value in TRAIN_DEFAULTS.items()
+             if name in names and value != settings[names[name]]}
+    assert other == {"steps": 300_000, "batch_size": 16}
+
+
+def test_the_crop_of_a_recipe_matters_only_for_the_live_forward_model():
+    """Otherwise the data decides the crop, and ``run_setup.check_crop`` checks the penalties against it."""
+    changes = {"asinh_knees": KNEES, "learn_output_knee": True, "output_knee": 10.0, "isotropy_penalty": 0.5,
+               "real_equivariance": 0.3, "real_equivariance_tiles": "tiles.npy", "real_equivariance_mask": (64, 0)}
+    chosen = TrainingRecipe.small(2).replace(**changes)
+    assert chosen.scene.hr_crop_size == 96
+    with pytest.raises(ValueError, match="must fit hr_crop_size=96"):
+        chosen.replace(forward_onthefly=True)
 
 
 def test_origin_names_what_only_the_mode_knows():
