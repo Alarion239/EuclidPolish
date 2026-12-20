@@ -110,8 +110,8 @@ def fitted_inputs(tmp_path, monkeypatch):
     sources = tmp_path / "records" / "sources_test.csv"
     _generated_star_catalogue(sources)
     monkeypatch.setattr(
-        star_population, "synthetic_paths",
-        lambda include_training=False: ([], [sources]),
+        star_population, "source_catalogs",
+        lambda include_training=False: [sources],
     )
     monkeypatch.setattr(
         star_population, "_require_current_gaia_field_sampling",

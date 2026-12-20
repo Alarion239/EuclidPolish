@@ -298,8 +298,8 @@ def test_star_distribution_get_computes_in_memory_and_fit_persists(monkeypatch, 
         return {"matched_stars": 3, "version": -1}
 
     monkeypatch.setattr(star_population, "_star_distribution_from_rows", fake_rows)
-    monkeypatch.setattr(star_population, "synthetic_paths",
-                        lambda include_training=False: ([], []))
+    monkeypatch.setattr(star_population, "source_catalogs",
+                        lambda include_training=False: [])
     star_population._DISTRIBUTION_MEMO.clear()
     target = star_population.star_distribution_path()
     first = star_population.star_distribution_payload()

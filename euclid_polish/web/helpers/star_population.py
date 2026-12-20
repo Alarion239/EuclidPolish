@@ -44,7 +44,7 @@ from euclid_polish.sky.generation.stellar_sed import (
     magnitude_errors,
 )
 from euclid_polish.sky.observation.calibration_release import population_dir
-from euclid_polish.web.helpers.comparison_inputs import synthetic_paths
+from euclid_polish.web.helpers.comparison_inputs import source_catalogs
 from euclid_polish.web.helpers.population_calibration import (
     star_candidate_path,
     write_star_candidate,
@@ -716,10 +716,7 @@ def _distribution_source_signature(
         "gaia_meta_mtime_ns": modified(gaia_catalog_meta_path()),
         "q1_phz_star_counts_mtime_ns": modified(q1_star_counts_path()),
     }
-    _records, synthetic_sources = (
-        synthetic_paths(include_training=True)
-        if include_training else synthetic_paths()
-    )
+    synthetic_sources = source_catalogs(include_training=include_training)
     signature.update({
         f"synthetic_{path.name}_mtime_ns": modified(path)
         for path in synthetic_sources
@@ -851,10 +848,7 @@ def star_distribution_payload(
     except (OSError, ValueError, TypeError, json.JSONDecodeError):
         gaia_meta = None
         gaia_area_arcmin2 = 0.0
-    _records, source_csvs = (
-        synthetic_paths(include_training=True)
-        if include_training else synthetic_paths()
-    )
+    source_csvs = source_catalogs(include_training=include_training)
     synthetic_rows: list[dict[str, str]] = []
     synthetic_fields = 0
     for path in source_csvs:

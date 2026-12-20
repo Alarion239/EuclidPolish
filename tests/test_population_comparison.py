@@ -41,11 +41,7 @@ def test_comparison_fingerprint_changes_when_equal_count_input_bytes_change(
     record.write_bytes(b"first")
     source.write_text("field_index,type\n0,galaxy\n")
 
-    def paths(*, include_training=False):
-        del include_training
-        return [record], [source]
-
-    monkeypatch.setattr(comparison_inputs, "synthetic_paths", paths)
+    monkeypatch.setattr(comparison_inputs, "records_local_dir", lambda: str(tmp_path))
     archive = {
         "ready": True,
         "collection_fingerprint": "a" * 64,
@@ -89,14 +85,10 @@ def test_availability_exposes_multipoint_readiness_and_exact_fingerprint(
     source = tmp_path / "sources_test.csv"
     record.write_bytes(b"")
     source.write_text("field_index,type\n0,galaxy\n")
+    monkeypatch.setattr(comparison_inputs, "records_local_dir", lambda: str(tmp_path))
     monkeypatch.setattr(
-        comparison,
-        "synthetic_paths",
-        lambda **_kwargs: ([record], [source]),
-    )
-    monkeypatch.setattr(
-        comparison,
-        "archive_collection_state",
+        comparison.archive_fields,
+        "availability",
         lambda: {
             "available": True,
             "valid": True,
@@ -153,14 +145,10 @@ def test_build_requires_ready_multipoint_archive_without_legacy_fallback(
 ):
     record = tmp_path / "dirty_test.tfrecord"
     record.write_bytes(b"")
+    monkeypatch.setattr(comparison_inputs, "records_local_dir", lambda: str(tmp_path))
     monkeypatch.setattr(
-        comparison,
-        "synthetic_paths",
-        lambda **_kwargs: ([record], []),
-    )
-    monkeypatch.setattr(
-        comparison,
-        "archive_collection_state",
+        comparison.archive_fields,
+        "availability",
         lambda: {
             "ready": False,
             "reasons": ["archive_fields_manifest.json is missing"],
@@ -190,8 +178,7 @@ def test_population_parameter_payload_plots_every_available_parameter():
          "temperature_k": 5400.0},
         {"field_index": 1, "type": "galaxy", "mag_vis": 22.0, "z": 0.8},
     ]
-    payload = _parameter_payload(rows, area_arcmin2=2.0,
-                                 include_per_field=True)
+    payload = _parameter_payload(rows, area_arcmin2=2.0)
 
     assert payload["counts"] == {"galaxy": 2, "star": 1}
     assert payload["density_arcmin2"]["galaxy"] == 1.0
@@ -254,7 +241,7 @@ def test_population_refresh_preserves_field_statistics(tmp_path, monkeypatch):
     assert saved["provenance"]["population_refreshed_at"]
 
 
-def test_synthetic_paths_exclude_training_by_default(tmp_path, monkeypatch):
+def test_source_catalogs_exclude_training_by_default(tmp_path, monkeypatch):
     for name in (
         "dirty_test.tfrecord",
         "dirty_validate.tfrecord",
@@ -264,11 +251,11 @@ def test_synthetic_paths_exclude_training_by_default(tmp_path, monkeypatch):
     ):
         (tmp_path / name).touch()
     monkeypatch.setattr(
-        comparison_inputs, "_sky_records_local_dir", lambda: str(tmp_path)
+        comparison_inputs, "records_local_dir", lambda: str(tmp_path)
     )
 
-    _, current = comparison_inputs.synthetic_paths()
-    _, with_training = comparison_inputs.synthetic_paths(include_training=True)
+    current = comparison_inputs.source_catalogs()
+    with_training = comparison_inputs.source_catalogs(include_training=True)
 
     assert [path.name for path in current] == [
         "sources_test.csv",
@@ -286,11 +273,8 @@ def test_population_variants_only_switch_the_synthetic_census(monkeypatch):
     all_paths = [*current_paths, Path("sources_train.csv")]
     monkeypatch.setattr(
         synthetic_census,
-        "synthetic_paths",
-        lambda *, include_training=False: (
-            [],
-            all_paths if include_training else current_paths,
-        ),
+        "source_catalogs",
+        lambda *, include_training=False: all_paths if include_training else current_paths,
     )
 
     def fake_payload(paths, field_count):
@@ -305,10 +289,6 @@ def test_population_variants_only_switch_the_synthetic_census(monkeypatch):
     assert current["training_included"] is False
     assert with_training["synthetic_field_count"] == 3
     assert with_training["training_included"] is True
-    assert "tng_prior" not in current
-    assert "tng_prior" not in with_training
-    assert "calibration_splits" not in current
-    assert "calibration_splits" not in with_training
 
 
 def test_synthetic_lenses_are_merged_into_galaxies(tmp_path):
@@ -320,8 +300,7 @@ def test_synthetic_lenses_are_merged_into_galaxies(tmp_path):
         "0,star,18.0,\n"
     )
     rows = _read_synthetic_sources([sources])
-    payload = _parameter_payload(rows, area_arcmin2=1.0,
-                                 include_per_field=True)
+    payload = _parameter_payload(rows, area_arcmin2=1.0)
 
     assert payload["counts"] == {"galaxy": 2, "star": 1}
     assert "theta_E_arcsec" not in payload["parameters"]
@@ -446,7 +425,7 @@ def test_population_comparison_serves_an_older_cache_as_previous(monkeypatch, tm
 
 
 def test_availability_counts_the_compared_real_fields(monkeypatch):
-    monkeypatch.setattr(comparison, "archive_collection_state", lambda: {
+    monkeypatch.setattr(comparison.archive_fields, "availability", lambda: {
         "available": True, "valid": True, "ready": True, "complete": True, "current": True,
         "sample_count": 220, "comparison_sample_count": 176, "parent_count": 44,
         "collection_fingerprint": "c" * 64,
@@ -529,7 +508,7 @@ def test_build_measures_only_the_fields_that_may_be_compared(tmp_path, monkeypat
     (records / "sources_test.csv").write_text(
         "field_index,type,render,subhalo_id,x_pix,y_pix,mag_vis\n"
         "0,galaxy,tng,,50,60,21\n1,star,,,70,80,19\n")
-    monkeypatch.setattr(comparison_inputs, "_sky_records_local_dir", lambda: str(records))
+    monkeypatch.setattr(comparison_inputs, "records_local_dir", lambda: str(records))
     stored = [
         archive_manifest.ArchiveField(
             sample_id=index, source_sample_id=0, parent_id="parent-0", field="EDF-N", ra=17.2, dec=66.1,

@@ -88,7 +88,7 @@ def test_actual_synthetic_catalogue_draws_are_added_to_every_parameter(
         "0,galaxy,tng,10,10,1000,900,800,700,0.2,24.0,0.9,0.3,0.2\n"
         "0,galaxy,tng,20,20,500,450,400,350,0.1,25.0,0.7,0.2,0.1\n"
     )
-    monkeypatch.setattr(helper, "synthetic_paths", lambda: ([], [source]))
+    monkeypatch.setattr(helper, "source_catalogs", lambda include_training=False: [source])
 
     parameters = helper._empty_parameters()
     result = helper._read_synthetic(parameters)
@@ -117,7 +117,7 @@ def test_off_field_galaxies_do_not_enter_distribution_counts(
         "0,galaxy,0,tng,10,10,1000,0.2,24.0,0.9,0.3,0.2\n"
         "0,galaxy,1,tng,-4,10,900,0.3,24.2,0.8,0.2,0.1\n"
     )
-    monkeypatch.setattr(helper, "synthetic_paths", lambda: ([], [source]))
+    monkeypatch.setattr(helper, "source_catalogs", lambda include_training=False: [source])
 
     parameters = helper._empty_parameters()
     result = helper._read_synthetic(parameters)
@@ -153,9 +153,9 @@ def test_training_catalog_is_optional_and_never_substitutes_total_vis_for_2fwhm(
         sources = [test_source]
         if include_training:
             sources.append(train_source)
-        return [], sources
+        return sources
 
-    monkeypatch.setattr(helper, "synthetic_paths", paths)
+    monkeypatch.setattr(helper, "source_catalogs", paths)
     parameters = helper._empty_parameters()
     result = helper._read_synthetic(
         parameters,

@@ -56,7 +56,7 @@ from euclid_polish.sky.observation.calibration_release import (
     active_release,
     population_dir,
 )
-from euclid_polish.web.helpers.comparison_inputs import synthetic_paths
+from euclid_polish.web.helpers.comparison_inputs import source_catalogs
 from euclid_polish.web.helpers.galaxy_corner import (
     build_galaxy_corner,
     mass_fraction_contours,
@@ -153,10 +153,8 @@ def _signature(path: Path) -> dict[str, int] | None:
 
 
 def _inputs() -> dict[str, Any]:
-    _records, synthetic_sources = synthetic_paths()
-    _, synthetic_sources_with_training = synthetic_paths(
-        include_training=True,
-    )
+    synthetic_sources = source_catalogs()
+    synthetic_sources_with_training = source_catalogs(include_training=True)
     training_sources = [
         path for path in synthetic_sources_with_training
         if path.stem == "sources_train"
@@ -712,10 +710,7 @@ def _read_synthetic(
     comes exclusively from ``sources_train.csv``; quantities missing from that
     legacy catalogue retain the area of the splits that actually provide them.
     """
-    _records, source_paths = (
-        synthetic_paths(include_training=True)
-        if include_training else synthetic_paths()
-    )
+    source_paths = source_catalogs(include_training=include_training)
     if not source_paths:
         return {
             "available": False,
@@ -2074,7 +2069,7 @@ def _training_variant(
     current_synthetic: dict[str, Any],
 ) -> dict[str, Any] | None:
     """Build the catalogue-only all-split overlay without training images."""
-    _, source_paths = synthetic_paths(include_training=True)
+    source_paths = source_catalogs(include_training=True)
     if not any(path.stem == "sources_train" for path in source_paths):
         return None
     training_parameters = copy.deepcopy(parameters)
