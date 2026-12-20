@@ -112,7 +112,7 @@ class JobRecord:
 
     # ---- Live resource-utilisation summary (from the events stream) ---
     # Folded from the job's ``resource`` samples by the post-mortem (see
-    # ``fasrc_jobs.fetch_resource_summary``). Percent. ``cpu_util_*`` are
+    # ``web/cluster/accounting.py``). Percent. ``cpu_util_*`` are
     # node-wide CPU% (distinct from ``cpu_efficiency``, which is sacct's
     # allocated-core efficiency); ``gpu_*`` come from nvidia-smi.
     gpu_util_mean:   str = ""

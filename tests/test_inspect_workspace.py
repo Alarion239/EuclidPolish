@@ -213,9 +213,7 @@ class TestRoots:
                     paths._resolve_trackable_file(raw)
                 assert err.value.code == code and text in (err.value.description or "")
 
-    def test_track_path_errors_are_json_on_any_route(self, roots, monkeypatch):
-        """/api/tracking is not a JSON-error prefix: the resolver's own
-        response still carries {ok:false, error} so the Track toast shows it."""
+    def test_the_track_button_shows_why_a_path_is_refused(self, roots, monkeypatch):
         def never(*_args):
             raise AssertionError("a refused path must not be backed up")
         store = type("Store", (), {"backup_fits": staticmethod(never)})()

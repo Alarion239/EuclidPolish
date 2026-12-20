@@ -12,16 +12,16 @@ import contextlib
 import os
 import time
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any
 
-from flask import abort, jsonify
-from werkzeug.exceptions import default_exceptions
+from flask import abort
 
 from euclid_polish.config import Config
 
 # The routes and helpers import both from here.
 from euclid_polish.io.fasrc_cache import records_local_dir as _sky_records_local_dir  # noqa: F401
 from euclid_polish.io.fasrc_cache import records_remote_dir as _sky_records_remote_dir  # noqa: F401
+from euclid_polish.web.errors import Refused
 from euclid_polish.web.saved_results import bundles
 
 #: The repository root (``poster/``, ``output/`` live here).
@@ -279,37 +279,22 @@ def browse_inspectable(raw_dir: str, query: str = "") -> dict[str, Any]:
     return {**payload, **list_inspect_dir(real)}
 
 
-def _abort_json(code: int, message: str) -> NoReturn:
-    """Abort with ``code`` and a JSON ``{ok: false, error}`` body on ANY path.
-
-    A route outside the JSON-error prefixes (``/api/tracking`` was one until
-    every ``/api/`` error became JSON) would otherwise answer with Flask's
-    HTML page, and the SPA's toast could only show the status line. The
-    exception keeps ``description`` too, so a JSON-prefix handler (and
-    callers) still read the message.
-    """
-    response = jsonify({"ok": False, "error": message})
-    response.status_code = code
-    raise default_exceptions[code](description=message, response=response)
-
-
 def _resolve_trackable_file(raw_path: str) -> str:
     """Validate a file the user wants to back up into the tracking store.
 
     Same allow-listing as :func:`_resolve_inspectable_fits` (so a crafted
     ``../../etc/passwd`` can't be copied out of the data tree) but without
     the FITS-extension constraint, since images (PNG) are trackable too.
-    Aborts 400 (empty), 403 (outside roots), or 404 (missing), each with a
-    JSON ``{ok: false, error}`` body (:func:`_abort_json`).
+    Aborts 400 (empty), 403 (outside roots), or 404 (missing).
     """
     if not raw_path:
-        _abort_json(400, "pass path=<project-relative file path>")
+        raise Refused("pass path=<project-relative file path>", 400)
     real = _real_from_raw(raw_path)
     if not os.path.isfile(real):
-        _abort_json(404, f"no such file: {raw_path}")
+        raise Refused(f"no such file: {raw_path}", 404)
     if root_of(real) is not None:
         return real
-    _abort_json(403, f"{raw_path} is outside the inspectable data roots")
+    raise Refused(f"{raw_path} is outside the inspectable data roots", 403)
 
 
 def _resolve_trackable_ckpt(raw_path: str) -> str:
@@ -317,18 +302,17 @@ def _resolve_trackable_ckpt(raw_path: str) -> str:
 
     Constrained to live under the checkpoint root (``./ckpt`` by default)
     so the model-backup endpoint can't be pointed at an arbitrary tree.
-    Aborts 403 (outside the ckpt root) or 404 (not a directory), each with a
-    JSON ``{ok: false, error}`` body (:func:`_abort_json`).
+    Aborts 403 (outside the ckpt root) or 404 (not a directory).
     """
     ckpt_root = os.path.realpath(
         os.path.dirname(os.path.realpath(Config.DEFAULT_CHECKPOINT_DIR))
     )
     real = os.path.realpath(raw_path)
     if not os.path.isdir(real):
-        _abort_json(404, f"no such checkpoint directory: {raw_path}")
+        raise Refused(f"no such checkpoint directory: {raw_path}", 404)
     if real == ckpt_root or real.startswith(ckpt_root + os.sep):
         return real
-    _abort_json(403, f"{raw_path} is outside the checkpoint root")
+    raise Refused(f"{raw_path} is outside the checkpoint root", 403)
 
 
 def _safe_relpath(real_abs: str) -> str:

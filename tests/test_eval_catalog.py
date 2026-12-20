@@ -184,8 +184,7 @@ class TestRunCatalogEval:
 class TestRetireStaleSynthetic:
     """A synthetic regen must retire the previous generation's rows + dirs —
     stamp ids encode the sampling plan, so a plan/naming change strands the
-    old ids in the id-keyed upsert forever (cube-less objects that can never
-    show the disagreement movie)."""
+    old ids in the id-keyed upsert forever, as objects without images."""
 
     def _seed_manifest(self, tmp_path):
         manifest = tmp_path / "manifest.csv"

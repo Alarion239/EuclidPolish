@@ -56,7 +56,7 @@ class FasrcConfig:
 
     # No sbatch defaults and no science knobs here: each FASRC step declares
     # its own resources (``StepResources`` defaults, partition fixed per step)
-    # and ``task_params`` (``fasrc_pipeline.TaskParam``), and /config holds the
+    # and ``task_params`` (``web/steps/task_params.py``), and /config holds the
     # shared job knobs. Unknown keys of a ``fasrc.json`` are ignored, because
     # files of older versions hold such defaults.
 

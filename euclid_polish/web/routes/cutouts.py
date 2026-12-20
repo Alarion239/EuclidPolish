@@ -14,6 +14,7 @@ import re
 from flask import abort, jsonify, request, send_file
 
 from euclid_polish.config import Config
+from euclid_polish.web.errors import Refused, json_errors_for
 from euclid_polish.web.helpers import star_catalog
 from euclid_polish.web.helpers.fits_render import (
     _list_band_cutouts,
@@ -21,7 +22,7 @@ from euclid_polish.web.helpers.fits_render import (
     _render_fits_to_png_adaptive,
     _resolve_cutout_path,
 )
-from euclid_polish.web.helpers.paths import _abort_json, root_of
+from euclid_polish.web.helpers.paths import root_of
 from euclid_polish.web.helpers.status import _cached_valid_4band_stars, catalog_cache_info
 
 _CUTOUT_NAME = re.compile(r"^star_(\d+)_(\d+)\.fits$", re.IGNORECASE)
@@ -34,7 +35,7 @@ def _output_dir() -> str:
     raw = (request.args.get("output_dir") or "").strip() or Config.DEFAULT_OUTPUT_DIR
     real = os.path.realpath(raw)
     if root_of(real) is None:
-        _abort_json(403, f"{raw} is outside the inspectable data roots")
+        raise Refused(f"{raw} is outside the inspectable data roots", 403)
     return raw
 
 
@@ -52,6 +53,7 @@ def gallery_items(files: list[str], stars: dict[int, dict]) -> list[dict]:
 
 
 def register(app):
+    json_errors_for(app, "/cutout-image/")
 
     @app.route("/api/catalog/stars")
     def api_catalog_stars():

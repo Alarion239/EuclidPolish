@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import secrets
@@ -14,6 +13,7 @@ from euclid_polish.training.kinds import RETIRED
 from euclid_polish.training.settings import GROUP_OF
 from euclid_polish.web import fasrc_jobs
 from euclid_polish.web.helpers import population_calibration
+from euclid_polish.web.steps import populations
 from euclid_polish.web.steps.base import FASRCPipelineStep
 from euclid_polish.web.steps.resources import (
     GPU_TEST_PARTITION,
@@ -185,31 +185,8 @@ class EnsembleTrainStep(FASRCPipelineStep):
         job_name: str,
         relative_log_dir: str,
     ) -> dict[str, str]:
-        """Stage immutable live-forward inputs outside the SLURM argv."""
-        payload_files: dict[str, str] = {}
-        for source_key, path_key, hash_key, fingerprint_key, suffix in (
-            (
-                "_star_prior_json",
-                "_star_prior_file",
-                "_star_prior_sha256",
-                "_star_prior_fingerprint",
-                "star-population",
-            ),
-        ):
-            content = str(params.pop(source_key, "") or "").strip()
-            if not content:
-                continue
-            digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
-            payload = json.loads(content)
-            relative_path = (
-                f"{relative_log_dir}/{job_name}.{suffix}.{digest[:12]}.json"
-            )
-            params[path_key] = relative_path
-            params[hash_key] = digest
-            if payload.get("fingerprint"):
-                params[fingerprint_key] = str(payload["fingerprint"])
-            payload_files[relative_path] = content + "\n"
-        return payload_files
+        """The stars of the live forward model go into a file beside the job script."""
+        return populations.stage(params, job_name=job_name, relative_log_dir=relative_log_dir)
 
     def array_shape(self, params: dict[str, Any]) -> tuple[int, int] | None:
         count = int(params.get("array_count", 1) or 1)
@@ -255,17 +232,8 @@ class EnsembleTrainStep(FASRCPipelineStep):
 
         return ["scripts/train_ensemble.py", "--mode", mode, *self._job_flags(params),
                 *flags("network", "loss", "penalties", "execution"),
-                *self._star_prior_flags(params), *flags("observation", "scene"),
+                *populations.options(params, "_star_prior", "--star-prior"), *flags("observation", "scene"),
                 *member_spec_flags(params), *self._task_flags(params), *flags("schedule")]
-
-    @staticmethod
-    def _star_prior_flags(params: Mapping[str, Any]) -> list[str]:
-        """The stars of the live forward model, as a file beside the job script or in the command itself."""
-        if params.get("_star_prior_file"):
-            return ["--star-prior-file", str(params["_star_prior_file"])]
-        if params.get("_star_prior_json"):
-            return ["--star-prior-json", str(params["_star_prior_json"])]
-        return []
 
     def _task_flags(self, params: Mapping[str, Any]) -> list[str]:
         """What the tasks of the job share: the seed, and that each trains one model."""
