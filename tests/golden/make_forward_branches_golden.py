@@ -17,12 +17,8 @@ from euclid_polish.forward.artifacts import CosmicRays, HotPixels
 from euclid_polish.forward.noise import PoissonGaussianNoise
 from euclid_polish.image import Image
 from euclid_polish.psf.model import ElasticWarp, EnsemblePSF, PSFModel
-from euclid_polish.sky.observation.blank_pixels import (
-    BlankPixelModel,
-    bilinear_to_mosaic,
-    draw_coverage_map,
-    stencil_to_mosaic,
-)
+from euclid_polish.sky.observation.blank_pixels import BlankPixelModel, draw_coverage_map
+from euclid_polish.sky.observation.detector_grid import bilinear_to_mosaic, stencil_to_mosaic
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,

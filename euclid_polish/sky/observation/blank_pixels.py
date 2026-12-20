@@ -40,23 +40,37 @@ in all three bands.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from numba import njit
 from scipy.ndimage import binary_dilation, label, maximum_filter
 
-from euclid_polish.sky.observation.noise import _median_stack_scale, _resampled_exposures
+from euclid_polish.sky.observation.detector_grid import (
+    DETECTOR_FACTOR,
+    _centred_grid,
+    _detector_coordinates,
+    _detector_side,
+    _resample_band,
+    _rotated_grid,
+    bilinear_to_mosaic,
+    stencil_to_mosaic,
+)
+from euclid_polish.sky.observation.invalid_clusters import (
+    _draw_clusters,
+    _stamp,
+    _stamp_light,
+    _stamp_one_neighbour,
+    _Stamps,
+)
+from euclid_polish.sky.observation.noise import _resampled_exposures
+from euclid_polish.sky.observation.persistence_light import _median_combined_light
 
 #: Bands of a blank mask, in the order of :meth:`BlankPixelModel.blank_mask`
 #: (bit ``k`` of the per-exposure invalid bits is band ``k``).
 BAND_NAMES = ("VIS", "Y_E", "J_E", "H_E")
 #: Bands that get persistence, cosmic-ray and bad-pixel blanks.
 BLANK_BAND_NAMES = ("Y_E", "J_E", "H_E")
-#: Detector pixel over mosaic pixel (0.30" / 0.10").
-DETECTOR_FACTOR = 3
 #: Detector edges crossing a field, per mosaic pixel of its diagonal. Of real
 #: DR1 fields, 54% of 25.5" crops and 19% of 64" windows hold a single
 #: exposure count: a Poisson count of mean 0.62 and 1.66 for diagonals of 360
@@ -73,9 +87,6 @@ _PLUS = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=bool)
 # Persistence masks resemble each other along J -> H -> Y.
 _CHAIN = ("J_E", "H_E", "Y_E")
 _PARAMS_PATH = Path(__file__).with_name("blank_pixel_params.json")
-_STAMPS_PER_MIX = 512
-_NEIGHBOURS_4 = ((0, 1), (1, 0), (0, -1), (-1, 0))
-_NEIGHBOURS_8 = tuple((a, b) for a in (-1, 0, 1) for b in (-1, 0, 1) if (a, b) != (0, 0))
 
 
 @lru_cache(maxsize=1)
@@ -93,335 +104,6 @@ def blank_pixel_releases() -> tuple[str, ...]:
         Values for :class:`BlankPixelModel` and for the setting ``blank_pixels``.
     """
     return tuple(key for key in _all_params() if not key.startswith("_"))
-
-
-class _Stamps:
-    """A fixed library of clusters of invalid pixels, drawn from a mixture of shapes.
-
-    A shape is a connected cluster of detector pixels, grown by its four or eight neighbors, as cosmic rays
-    are masked. A random entry of the library is a random draw from the mixture.
-    """
-
-    def __init__(self, shapes: list, seed: int) -> None:
-        rng = np.random.default_rng(seed)
-        weights = np.array([row[2] for row in shapes], dtype=np.float64)
-        picks = rng.choice(len(shapes), size=_STAMPS_PER_MIX, p=weights / weights.sum())
-        clusters = [self._cluster(int(shapes[i][0]), int(shapes[i][1]), rng) for i in picks]
-        self.counts = np.array([len(c) for c in clusters], dtype=np.int32)
-        self.offsets = np.zeros((_STAMPS_PER_MIX, int(self.counts.max()), 2), dtype=np.int32)
-        for k, cells in enumerate(clusters):
-            self.offsets[k, :len(cells)] = cells
-        # The eight-neighbor ring around each cluster (where its halo lies).
-        rings = [sorted({(y + a, x + b) for y, x in cells for a, b in _NEIGHBOURS_8} - set(cells))
-                 for cells in clusters]
-        self.ring_counts = np.array([len(r) for r in rings], dtype=np.int32)
-        self.ring_offsets = np.zeros((_STAMPS_PER_MIX, int(self.ring_counts.max()), 2), dtype=np.int32)
-        for k, cells in enumerate(rings):
-            self.ring_offsets[k, :len(cells)] = cells
-
-    @staticmethod
-    def _cluster(cells: int, growth: int, rng: np.random.Generator) -> list:
-        core = [(0, 0)]
-        while len(core) < cells:
-            y, x = core[int(rng.integers(len(core)))]
-            dy, dx = _NEIGHBOURS_4[int(rng.integers(4))]
-            if (y + dy, x + dx) not in core:
-                core.append((y + dy, x + dx))
-        grown = set(core)
-        if growth:
-            neighbours = _NEIGHBOURS_4 if growth == 1 else _NEIGHBOURS_8
-            grown |= {(y + a, x + b) for y, x in core for a, b in neighbours}
-        return sorted(grown)
-
-
-@dataclass(frozen=True)
-class _Clusters:
-    """Library indices and detector positions of drawn clusters."""
-
-    index: np.ndarray
-    y: np.ndarray
-    x: np.ndarray
-
-    def kept(self, keep: np.ndarray) -> _Clusters:
-        return _Clusters(self.index[keep], self.y[keep], self.x[keep])
-
-    def joined(self, other: _Clusters) -> _Clusters:
-        return _Clusters(np.concatenate([self.index, other.index]),
-                         np.concatenate([self.y, other.y]),
-                         np.concatenate([self.x, other.x]))
-
-
-def _draw_clusters(side: int, density: float, rng: np.random.Generator) -> _Clusters:
-    count = int(rng.poisson(density * side * side))
-    return _Clusters(rng.integers(_STAMPS_PER_MIX, size=count),
-                     rng.integers(side, size=count), rng.integers(side, size=count))
-
-
-def _stamp(det: np.ndarray, stamps: _Stamps, clusters: _Clusters, bits: np.uint8) -> None:
-    """Set ``bits`` in ``det`` on every pixel of ``clusters``."""
-    if clusters.index.size == 0:
-        return
-    side = det.shape[0]
-    offsets = stamps.offsets[clusters.index]
-    ys = clusters.y[:, None] + offsets[..., 0]
-    xs = clusters.x[:, None] + offsets[..., 1]
-    ok = ((np.arange(offsets.shape[1])[None, :] < stamps.counts[clusters.index][:, None])
-          & (ys >= 0) & (ys < side) & (xs >= 0) & (xs < side))
-    det[ys[ok], xs[ok]] |= bits
-
-
-def _stamp_light(light: np.ndarray, stamps: _Stamps, clusters: _Clusters,
-                 amplitude: np.ndarray, *, ring: bool) -> None:
-    """Add the amplitude of each cluster to its pixels, or with ``ring`` to the pixels around it."""
-    if clusters.index.size == 0:
-        return
-    side = light.shape[0]
-    table, counts = ((stamps.ring_offsets, stamps.ring_counts) if ring
-                     else (stamps.offsets, stamps.counts))
-    offsets = table[clusters.index]
-    ys = clusters.y[:, None] + offsets[..., 0]
-    xs = clusters.x[:, None] + offsets[..., 1]
-    ok = ((np.arange(offsets.shape[1])[None, :] < counts[clusters.index][:, None])
-          & (ys >= 0) & (ys < side) & (xs >= 0) & (xs < side))
-    values = np.broadcast_to(np.asarray(amplitude, dtype=np.float32)[:, None], ok.shape)
-    np.add.at(light, (ys[ok], xs[ok]), values[ok])
-
-
-def _stamp_one_neighbour(light: np.ndarray, stamps: _Stamps, clusters: _Clusters,
-                         amplitude: np.ndarray, rng: np.random.Generator) -> None:
-    """Add the amplitude of each cluster to one random pixel of the ring around it."""
-    if clusters.index.size == 0:
-        return
-    side = light.shape[0]
-    pick = (rng.random(clusters.index.size) * stamps.ring_counts[clusters.index]).astype(np.intp)
-    offsets = stamps.ring_offsets[clusters.index, pick]
-    ys = clusters.y + offsets[:, 0]
-    xs = clusters.x + offsets[:, 1]
-    ok = (ys >= 0) & (ys < side) & (xs >= 0) & (xs < side)
-    np.add.at(light, (ys[ok], xs[ok]), np.asarray(amplitude, dtype=np.float32)[ok])
-
-
-@lru_cache(maxsize=8)
-def _centred_grid(shape: tuple[int, int]) -> tuple[np.ndarray, np.ndarray]:
-    """Pixel coordinates relative to the center of ``shape`` (read-only arrays)."""
-    height, width = shape
-    y, x = np.mgrid[0:height, 0:width].astype(np.float32)
-    y -= (height - 1) / 2
-    x -= (width - 1) / 2
-    y.setflags(write=False)
-    x.setflags(write=False)
-    return y, x
-
-
-@lru_cache(maxsize=8)
-def _rotated_grid(shape: tuple[int, int], side: int, theta_deg: float) -> tuple[np.ndarray, np.ndarray]:
-    """:func:`_detector_coordinates` without offset (read-only arrays), shared by the exposures of a field."""
-    y, x = _centred_grid(shape)
-    cos, sin = np.cos(np.radians(theta_deg)), np.sin(np.radians(theta_deg))
-    u = (cos * x + sin * y) / DETECTOR_FACTOR + side / 2
-    v = (-sin * x + cos * y) / DETECTOR_FACTOR + side / 2
-    u.setflags(write=False)
-    v.setflags(write=False)
-    return u, v
-
-
-def _detector_coordinates(
-    shape: tuple[int, int], side: int, theta_deg: float, offset: tuple[float, float],
-) -> tuple[np.ndarray, np.ndarray]:
-    """Detector coordinates ``(u, v)`` of every mosaic pixel center.
-
-    The detector is turned by ``theta_deg`` about the center of the mosaic and shifted by ``offset`` detector
-    pixels, the sub-pixel phase of the dither. The centers of detector pixels are whole numbers.
-    """
-    u, v = _rotated_grid((int(shape[0]), int(shape[1])), int(side), float(theta_deg))
-    return u + np.float32(offset[0]), v + np.float32(offset[1])
-
-
-@dataclass(frozen=True)
-class _Stencil:
-    """The four detector pixels that each mosaic pixel is interpolated from.
-
-    ``base`` is the flat index of the lower-left one, ``fu`` and ``fv`` are the weights of the upper ones.
-    """
-
-    base: np.ndarray
-    side: int
-    fu: np.ndarray
-    fv: np.ndarray
-
-    @classmethod
-    def of(cls, shape: tuple[int, int], side: int, theta_deg: float,
-           offset: tuple[float, float]) -> _Stencil:
-        u, v = _detector_coordinates(shape, side, theta_deg, offset)
-        iu = np.clip(np.floor(u).astype(np.intp), 0, side - 2)
-        iv = np.clip(np.floor(v).astype(np.intp), 0, side - 2)
-        return cls(iv * side + iu, side,
-                   np.clip(u - iu, 0.0, 1.0).astype(np.float32),
-                   np.clip(v - iv, 0.0, 1.0).astype(np.float32))
-
-    def any_of(self, det: np.ndarray) -> np.ndarray:
-        """Bits that are set in any of the four pixels of ``det``, shape ``(side, side)``."""
-        flat, b, s = det.reshape(-1), self.base, self.side
-        return flat[b] | flat[b + 1] | flat[b + s] | flat[b + s + 1]
-
-    def interpolate(self, plane: np.ndarray) -> np.ndarray:
-        """Bilinear interpolation of ``plane``, shape ``(side, side)``."""
-        flat, b, s, fu, fv = plane.reshape(-1), self.base, self.side, self.fu, self.fv
-        return ((flat[b] * (1 - fu) + flat[b + 1] * fu) * (1 - fv)
-                + (flat[b + s] * (1 - fu) + flat[b + s + 1] * fu) * fv)
-
-
-@njit(nogil=True, cache=True)
-def _resample_band(det, bit, light, u0, v0, du, dv, out_bits, out_light):  # pragma: no cover - numba
-    """Put one band of one dither on the mosaic grid in a single pass.
-
-    Sets ``bit`` in ``out_bits`` where the stencil touches it in ``det``, and interpolates ``light`` into
-    ``out_light``. The grid is ``(u0 + du, v0 + dv)``, as in :class:`_Stencil`.
-    """
-    side = det.shape[0]
-    for y in range(u0.shape[0]):
-        for x in range(u0.shape[1]):
-            u = u0[y, x] + du
-            v = v0[y, x] + dv
-            iu = min(max(int(np.floor(u)), 0), side - 2)
-            iv = min(max(int(np.floor(v)), 0), side - 2)
-            fu = min(max(u - iu, np.float32(0.0)), np.float32(1.0))
-            fv = min(max(v - iv, np.float32(0.0)), np.float32(1.0))
-            if (det[iv, iu] | det[iv, iu + 1] | det[iv + 1, iu] | det[iv + 1, iu + 1]) & bit:
-                out_bits[y, x] |= bit
-            out_light[y, x] = ((light[iv, iu] * (1 - fu) + light[iv, iu + 1] * fu) * (1 - fv)
-                               + (light[iv + 1, iu] * (1 - fu) + light[iv + 1, iu + 1] * fu) * fv)
-
-
-@njit(nogil=True, cache=True)
-def _median_shift(noise, light, valid, gain, scale, out):  # pragma: no cover - numba
-    """How far light moves the median of the valid exposures, for every pixel that has light.
-
-    This is the median of ``noise + gain * light`` minus the median of ``noise``, times ``scale`` at the
-    number of valid exposures. Other pixels of ``out`` stay as they are.
-    """
-    n_exp = noise.shape[0]
-    with_light = np.empty(n_exp)
-    without = np.empty(n_exp)
-    for y in range(noise.shape[1]):
-        for x in range(noise.shape[2]):
-            n = 0
-            lit = False
-            for k in range(n_exp):
-                if valid[k, y, x]:
-                    with_light[n] = noise[k, y, x] + gain * light[k, y, x]
-                    without[n] = noise[k, y, x]
-                    if light[k, y, x] != 0.0:
-                        lit = True
-                    n += 1
-            if not lit:
-                continue
-            for i in range(1, n):          # insertion sort, in place
-                a, b = with_light[i], without[i]
-                j = i - 1
-                while j >= 0 and with_light[j] > a:
-                    with_light[j + 1] = with_light[j]
-                    j -= 1
-                with_light[j + 1] = a
-                j = i - 1
-                while j >= 0 and without[j] > b:
-                    without[j + 1] = without[j]
-                    j -= 1
-                without[j + 1] = b
-            lo, hi = (n - 1) // 2, n // 2
-            out[y, x] = (0.5 * (with_light[lo] + with_light[hi])
-                         - 0.5 * (without[lo] + without[hi])) * scale[n]
-
-
-def _detector_side(shape: tuple[int, int]) -> int:
-    return int(np.ceil(np.hypot(*shape) / DETECTOR_FACTOR)) + 6
-
-
-def stencil_to_mosaic(
-    det: np.ndarray,
-    shape: tuple[int, int],
-    *,
-    theta_deg: float,
-    offset: tuple[float, float],
-) -> np.ndarray:
-    """Put a detector mask on the mosaic grid, spread as bilinear resampling spreads it.
-
-    Parameters
-    ----------
-    det : ndarray of int or bool, shape (side, side)
-        Mask on the 0.30 arcsec detector grid, with one bit per band.
-    shape : tuple of int
-        ``(H, W)`` of the mosaic.
-    theta_deg : float
-        Rotation of the detector about the center of the mosaic, in degrees.
-    offset : tuple of float
-        Shift of the detector in detector pixels.
-
-    Returns
-    -------
-    ndarray, shape (H, W)
-        Every bit that is set in one of the four detector pixels of the interpolation. Same dtype as ``det``.
-    """
-    return _Stencil.of((int(shape[0]), int(shape[1])), det.shape[0], theta_deg, offset).any_of(det)
-
-
-def bilinear_to_mosaic(
-    light: np.ndarray,
-    shape: tuple[int, int],
-    *,
-    theta_deg: float,
-    offset: tuple[float, float],
-) -> np.ndarray:
-    """Put light on the detector grid onto the mosaic grid by bilinear interpolation.
-
-    Parameters
-    ----------
-    light : ndarray, shape (..., side, side)
-        Light on the 0.30 arcsec detector grid.
-    shape : tuple of int
-        ``(H, W)`` of the mosaic.
-    theta_deg, offset
-        Position of the detector, as in :func:`stencil_to_mosaic`.
-
-    Returns
-    -------
-    ndarray, shape (..., H, W)
-        Surface brightness is kept: one lit detector pixel becomes a rotated pyramid six mosaic pixels across,
-        with its value at the peak.
-    """
-    stencil = _Stencil.of((int(shape[0]), int(shape[1])), light.shape[-1], theta_deg, offset)
-    if light.ndim == 2:
-        return stencil.interpolate(light)
-    return np.stack([stencil.interpolate(plane) for plane in light.reshape(-1, *light.shape[-2:])]
-                    ).reshape(light.shape[:-2] + stencil.base.shape)
-
-
-@lru_cache(maxsize=1)
-def _exposure_pixel_std() -> float:
-    """Single-pixel scatter of the unit detector noise of one exposure on the mosaic grid.
-
-    Persistence light is drawn in this unit.
-    """
-    layers = _resampled_exposures((384, 384), DETECTOR_FACTOR, 16, np.random.default_rng(20261203))
-    return float(layers.std())
-
-
-def _median_combined_light(light: np.ndarray, valid: np.ndarray, noise: np.ndarray) -> np.ndarray:
-    """What the light of single exposures adds to the median stack.
-
-    ``light`` has shape ``(N, H, W)``, in units of the pixel noise of one exposure. The result is in units of
-    the noise level of the stack (its MER RMS map). It is the median of the exposure ``noise`` plus the light,
-    minus the median of the noise alone, scaled like
-    :func:`~euclid_polish.sky.observation.noise.dithered_unit_noise`. With one or two exposures the median is
-    the mean and this is exact. With more it depends on the drawn noise and has the right spread.
-    """
-    n = light.shape[0]
-    scale = np.zeros(n + 1)
-    for count in range(1, n + 1):
-        scale[count] = np.sqrt(count) / (DETECTOR_FACTOR * _median_stack_scale(DETECTOR_FACTOR, count))
-    out = np.zeros(light.shape[1:], np.float32)
-    _median_shift(noise, light, valid, _exposure_pixel_std(), scale, out)
-    return out
 
 
 def blank_where_all_invalid(exposures, coverage: np.ndarray) -> np.ndarray:

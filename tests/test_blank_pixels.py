@@ -10,17 +10,18 @@ from euclid_polish.sky.observation.blank_pixels import (
     BAND_NAMES,
     BLANK_BAND_NAMES,
     BlankPixelModel,
-    _exposure_pixel_std,
-    _median_combined_light,
+    blank_pixel_releases,
+    blank_where_all_invalid,
+    draw_coverage_map,
+)
+from euclid_polish.sky.observation.detector_grid import (
     _resample_band,
     _rotated_grid,
     _Stencil,
     bilinear_to_mosaic,
-    blank_pixel_releases,
-    blank_where_all_invalid,
-    draw_coverage_map,
     stencil_to_mosaic,
 )
+from euclid_polish.sky.observation.persistence_light import _exposure_pixel_std, _median_combined_light
 
 SHAPE = (384, 384)
 
@@ -395,7 +396,7 @@ def test_train_members_records_and_passes_blank_pixels(tmp_path, monkeypatch):
         MemberTrainSpec(name="member_321", seed=1, blank_pixels="q1", **live),
         MemberTrainSpec(name="member_322", seed=2, blank_pixels="off", **live),
         # Records are fixed: a member trained on them has no blank-pixel setting.
-        MemberTrainSpec(name="member_323", seed=3, target_steps=10, run_steps=10, loss_norm="l2"),
+        MemberTrainSpec(name="member_323", seed=3, target_steps=10, run_steps=10, loss="l2"),
     ])
     for k, (name, value) in enumerate((("member_321", "q1"), ("member_322", "off"))):
         assert json.loads((base / name / "origin.json").read_text())["blank_pixels"] == value
@@ -472,7 +473,7 @@ def test_new_live_training_blanks_pixels_by_default(tmp_path):
     from scripts.train_ensemble import build_specs, parse_args
     assert Config.TRAIN_BLANK_PIXELS == "dr1_light2"
     assert _live_forward().blank_pixels == "dr1_light2"
-    assert (MemberTrainSpec(name="m", seed=1, target_steps=1, run_steps=1, loss_norm="l2").blank_pixels
+    assert (MemberTrainSpec(name="m", seed=1, target_steps=1, run_steps=1, loss="l2").blank_pixels
             == "dr1_light2")
     base = ["--count", "1", "--steps", "10"]
     assert build_specs(parse_args(base), str(tmp_path / "e1"))[0].blank_pixels == "dr1_light2"
