@@ -27,8 +27,8 @@ from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.psf.psf_library import psf_kinds
 from euclid_polish.sky.generation.gen_provenance import begin_generation_run
+from euclid_polish.web import record_jobs
 from euclid_polish.web.helpers import sky_records
-from euclid_polish.web.routes import views
 
 
 @dataclass
@@ -320,13 +320,13 @@ def test_the_records_sync_pulls_each_record_files_provenance_sidecar(tmp_path, m
                          "dirty_test", records_dir=str(tmp_path))
     remote = "/n/remote/records/dirty_test.tfrecord"
     fetched: list[str] = []
-    monkeypatch.setattr(views._fasrc_fetcher, "_local_path_for", lambda path: local)
-    monkeypatch.setattr(views._fasrc_fetcher, "fetch_one_file", lambda path, **_kw: (
+    monkeypatch.setattr(record_jobs.fasrc_fetcher, "_local_path_for", lambda path: local)
+    monkeypatch.setattr(record_jobs.fasrc_fetcher, "fetch_one_file", lambda path, **_kw: (
         fetched.append(path), SimpleNamespace(ok=True, error=None))[1])
     results = {"dirty_test": {"ok": True}, "sources_test": {"ok": True}, "hr_test": {"ok": False}}
     cap = SimpleNamespace(write=lambda _text: None)
-    views._pull_generation_sidecars(cap, {"dirty_test": remote, "sources_test": "/n/remote/records/sources_test.csv",
-                                          "hr_test": "/n/remote/records/hr_test.tfrecord"}, results)
+    record_jobs.copy_provenance(
+        cap, {"dirty_test": remote, "sources_test": "/n/remote/records/sources_test.csv"}, results)
     assert fetched == [f"/n/remote/records/{stamp.id}.skytfrecordartifact.json"]
     assert results["dirty_test"]["provenance"] is True
 

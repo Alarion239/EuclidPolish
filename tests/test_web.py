@@ -31,7 +31,6 @@ from euclid_polish.web.routes import galaxy_distributions as galaxy_routes
 from euclid_polish.web.routes import star_distribution as star_routes
 from euclid_polish.web.routes import tng
 from euclid_polish.web.routes import tng as tng_routes
-from euclid_polish.web.routes import views as views_mod
 
 
 @pytest.fixture
@@ -865,7 +864,7 @@ def test_api_sky_sync_pulls_source_catalog_sidecars(client, monkeypatch):
         pulled.append(remote_path)
         return fasrc_fetcher.FetchResult(ok=True, size_bytes=12)
 
-    monkeypatch.setattr(views_mod._fasrc_fetcher, "fetch_one_file", fake_fetch)
+    monkeypatch.setattr(fasrc_fetcher, "fetch_one_file", fake_fetch)
 
     # Default: the held-out test split (the eval set) AND validate (the
     # combiner fits on validate) are pulled; the large train split is opt-in.

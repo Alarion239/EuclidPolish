@@ -26,7 +26,7 @@ from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.config import Config
 from euclid_polish.image import Image, Role
 from euclid_polish.image.tfio import write_images
-from euclid_polish.web import fasrc_fetcher, remote
+from euclid_polish.web import fasrc_fetcher, record_jobs, remote
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import sky_records, star_catalog, status, tng_explorer
 from euclid_polish.web.helpers import viewer_data as vd
@@ -87,10 +87,10 @@ def records(tmp_path, monkeypatch):
                          "flux_vis_e": 1e5, "mag_vis": 18.5, "off_field": 0})
         writer.writerow({"field_index": 1, "type": "galaxy", "x_pix": 6, "y_pix": 1,
                          "flux_vis_e": 900, "off_field": 1})
-    for module in (views_routes, vd):
+    for module in (record_jobs, views_routes, vd):
         monkeypatch.setattr(module, "_sky_records_local_dir", lambda: str(rdir))
     monkeypatch.setattr(Config, "VIS_DIR", str(tmp_path))
-    monkeypatch.setattr(views_routes, "current_eval_identity", lambda: FakeProductionModel().identity)
+    monkeypatch.setattr(record_jobs, "current_eval_identity", lambda: FakeProductionModel().identity)
     return rdir
 
 
@@ -156,7 +156,7 @@ def test_sky_sync_runs_as_a_job_and_pulls_the_selection(client, records, monkeyp
         return fasrc_fetcher.FetchResult(ok=not remote_path.endswith("clean_validate.tfrecord"),
                                          size_bytes=12, error="No such file")
 
-    monkeypatch.setattr(views_routes._fasrc_fetcher, "fetch_one_file", fake_fetch)
+    monkeypatch.setattr(record_jobs.fasrc_fetcher, "fetch_one_file", fake_fetch)
     r = client.post("/api/sky/sync")
     assert r.status_code == 200
     body = r.get_json()
@@ -210,8 +210,8 @@ class _FakeModel:
 
 def test_generate_sr_job_writes_cubes_and_the_model_identity(client, records, monkeypatch):
     calls = []
-    monkeypatch.setattr(views_routes, "load_production_model", lambda log=None: _FakeModel(calls))
-    monkeypatch.setattr(views_routes.sky_records, "checkpoint_present", lambda *_a: True)
+    monkeypatch.setattr(record_jobs, "load_production_model", lambda log=None: _FakeModel(calls))
+    monkeypatch.setattr(record_jobs.sky_records, "checkpoint_present", lambda *_a: True)
     body = client.post("/api/sky/generate-sr").get_json()
     assert body["subsets"] == ["test"] and body["overwrite"] is False
     job = _wait(body["job_id"])
@@ -234,7 +234,7 @@ def test_generate_sr_job_writes_cubes_and_the_model_identity(client, records, mo
 
 
 def test_generate_sr_rejects_unknown_or_absent_splits(client, records, monkeypatch):
-    monkeypatch.setattr(views_routes.sky_records, "checkpoint_present", lambda *_a: True)
+    monkeypatch.setattr(record_jobs.sky_records, "checkpoint_present", lambda *_a: True)
     r = client.post("/api/sky/generate-sr", data={"subsets": "test,nope"})
     assert r.status_code == 400 and "unknown" in r.get_json()["error"]
     r = client.post("/api/sky/generate-sr", data={"subsets": "validate"})

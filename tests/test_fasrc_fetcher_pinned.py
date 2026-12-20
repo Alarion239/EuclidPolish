@@ -18,11 +18,10 @@ import os
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.web import fasrc_config
+from euclid_polish.web import fasrc_config, record_jobs
 from euclid_polish.web import fasrc_fetcher as ff
 from euclid_polish.web import remote as remote_module
 from euclid_polish.web.helpers import paths, purge_requests, sky_records, status
-from euclid_polish.web.routes import views
 
 DATA = "/n/netscratch/lab/EuclidPolish/data"
 CFG = fasrc_config.FasrcConfig(
@@ -115,8 +114,8 @@ def test_the_pins_follow_the_sync_helpers(ssh):
     star-catalogue sync writes is pinned; other pulls are not."""
     records_dir = paths._sky_records_local_dir()
     assert records_dir == ff._local_path_for(RECORDS)
-    targets = views.sync_targets(paths._sky_records_remote_dir(), list(sky_records.SUBSETS),
-                                 list(views.SYNC_KINDS))
+    targets = record_jobs.sync_targets(paths._sky_records_remote_dir(), list(sky_records.SUBSETS),
+                                 list(record_jobs.SYNC_KINDS))
     assert targets and all(ff.is_pinned(ff._local_path_for(r)) for r in targets.values())
     sidecar = f"{paths._sky_records_remote_dir()}/{sky_records.artifact_sidecar_name('ab12cd34')}"
     assert ff.is_pinned(ff._local_path_for(sidecar))
@@ -175,7 +174,7 @@ def test_direct_eviction_never_touches_pinned_files(ssh):
 def test_a_records_sync_keeps_every_shard_and_later_pulls_cannot_evict_them(ssh, monkeypatch):
     """The sky sync scenario: the test + validate shards together exceed the
     cap, and a later ePSF pull crosses it again; no shard is ever evicted."""
-    monkeypatch.setattr(views.sky_records, "records_artifact_id", lambda _path: None)
+    monkeypatch.setattr(record_jobs.sky_records, "records_artifact_id", lambda _path: None)
 
     class _Cap:
         def tick(self, *_a):
@@ -184,13 +183,13 @@ def test_a_records_sync_keeps_every_shard_and_later_pulls_cannot_evict_them(ssh,
         def write(self, _text):
             pass
 
-    targets = views.sync_targets(paths._sky_records_remote_dir(), ["test", "validate"],
-                                 list(views.SYNC_KINDS))
+    targets = record_jobs.sync_targets(paths._sky_records_remote_dir(), ["test", "validate"],
+                                 list(record_jobs.SYNC_KINDS))
     for remote in targets.values():
         ssh.sizes[remote] = 400
     old_cutout = _plant(CUTOUT, 300, 1_000_000)
 
-    result = views._job_sky_sync(_Cap(), targets, ["test", "validate"])
+    result = record_jobs.copy_records(_Cap(), targets, ["test", "validate"])
 
     assert all(entry["ok"] for entry in result["files"].values())
     assert purge_requests.read_pending()["reasons"][0].startswith("synced records ")

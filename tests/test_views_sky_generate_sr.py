@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
+from euclid_polish.web import record_jobs
 from euclid_polish.web.app import create_app
-from euclid_polish.web.routes import views as views_routes
 
 
 @pytest.fixture
@@ -22,9 +22,9 @@ def client():
 
 def test_generate_sr_without_a_production_model_says_where_to_choose_one(
         client, monkeypatch, tmp_path):
-    monkeypatch.setattr(views_routes, "_sky_records_local_dir", lambda: str(tmp_path))
-    monkeypatch.setattr(views_routes.sky_records, "present_subsets", lambda _d: ["test"])
-    monkeypatch.setattr(views_routes.sky_records, "checkpoint_present", lambda *_a: False)
+    monkeypatch.setattr(record_jobs, "_sky_records_local_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(record_jobs.sky_records, "present_subsets", lambda _d: ["test"])
+    monkeypatch.setattr(record_jobs.sky_records, "checkpoint_present", lambda *_a: False)
 
     r = client.post("/api/sky/generate-sr")
 
