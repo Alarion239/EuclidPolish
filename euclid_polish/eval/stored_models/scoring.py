@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import os
 import time
+import warnings
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -56,22 +57,30 @@ def universal_folders(base: str | None = None) -> dict[str, str]:
 
 def field_pairs(records_dir: str, wanted: Sequence[int]) -> Iterator[tuple[int, np.ndarray, Image]]:
     """``(index, LR array, HR record)`` of every wanted test field present in
-    both ``dirty_test`` and ``hr_test`` (records are in index order)."""
-    if not wanted:
+    both ``dirty_test`` and ``hr_test`` (records are in index order), and a
+    warning at the end that names the fields without a pair."""
+    indices = sorted(set(wanted))
+    if not indices:
         return
-    last = max(wanted) + 1
+    last = indices[-1] + 1
     targets = iter(ImageSet.read(tfrecord_path(records_dir, "hr_test"), num_images=last))
     lrs = iter(ImageSet.read(tfrecord_path(records_dir, "dirty_test"), num_images=last))
     target, lr = next(targets, None), next(lrs, None)
-    for index in sorted(set(wanted)):
+    missing = []
+    for index in indices:
         while target is not None and (target.index or 0) < index:
             target = next(targets, None)
         while lr is not None and (lr.index or 0) < index:
             lr = next(lrs, None)
-        if target is None or lr is None:
-            return
-        if target.index == index and lr.index == index:
+        if target is not None and lr is not None and target.index == index and lr.index == index:
             yield index, np.asarray(lr.data, np.float32), target
+        else:
+            missing.append(index)
+    if missing:
+        named = ", ".join(map(str, missing[:10])) + (", …" if len(missing) > 10 else "")
+        warnings.warn(f"{records_dir}: dirty_test and hr_test hold only {len(indices) - len(missing)} of the "
+                      f"{len(indices)} test fields asked for (missing: {named}). The numbers are those "
+                      "of the fields that are there; sync the test records again for all of them.", stacklevel=2)
 
 
 def field_truth(target_record: Image, fwhm: float) -> np.ndarray:
@@ -298,7 +307,7 @@ def score_universal_models(cap: ProgressBar, *, members: Iterable[str] | None = 
         scored.append(name)
         log(f"  ✓ {name}: ∫PSNR {entry['mean']:.3f} dB "
             f"({' / '.join(f'{v:.2f}' for v in entry['integrated'])}) on "
-            f"{entry['n_fields']} fields, {entry['seconds']:.0f} s"
+            f"{entry['n_fields']} of {per_model} fields, {entry['seconds']:.0f} s"
             + ("" if record["available"] else f" (no spectra: {record['reason']})"))
     if failed and not scored and not reused:
         raise RuntimeError("no universal model could be scored: "
