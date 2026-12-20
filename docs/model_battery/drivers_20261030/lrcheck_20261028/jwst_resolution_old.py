@@ -47,7 +47,8 @@ from euclid_polish.config import Config
 from euclid_polish.ensemble import EnsembleModel
 from euclid_polish.eval import jwst_resolution as jr
 from euclid_polish.training.inference import scaled_wcs_header
-from euclid_polish.web.helpers import fits_plane, jwst_euclid, milestones, model_catalog
+from euclid_polish.io import fits_plane
+from euclid_polish.web.helpers import jwst_euclid, milestones, model_catalog
 from euclid_polish.web.helpers import real_tiles as rt
 
 JWST_PIXEL_ARCSEC = 0.03

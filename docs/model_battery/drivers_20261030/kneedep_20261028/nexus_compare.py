@@ -1,4 +1,4 @@
-from euclid_polish.web.helpers import experiments
+from euclid_polish.eval import tile_experiments as experiments
 ids = ["f200w-0070", "f200w-0040", "f200w-0420", "f200w-0141", "f200w-0325", "f200w-0106", "f200w-0080",
        "f200w-0320", "f200w-0271", "f200w-0260", "f200w-0238", "f200w-0102", "f200w-0210"]
 specs = ["universal:member_249", "universal:member_218", "universal:member_227", "production",
