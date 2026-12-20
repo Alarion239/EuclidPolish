@@ -21,6 +21,8 @@ from scipy.ndimage import gaussian_filter
 from euclid_polish.config import Config
 from euclid_polish.image.tfio import deserialize_image
 from euclid_polish.photometry import electrons_to_ab_mag, uJy_to_ab_mag
+from euclid_polish.population.calibration.artifacts import joint_galaxy_candidate_path
+from euclid_polish.population.calibration.galaxy_candidate import joint_galaxy_candidate
 from euclid_polish.population.census.files import (
     euclid_catalog_meta_path,
     euclid_catalog_path,
@@ -63,11 +65,7 @@ from euclid_polish.web.helpers.galaxy_corner import (
     orient_joint_pair,
     split_joint_pairs,
 )
-from euclid_polish.web.helpers.population_calibration import (
-    joint_galaxy_candidate,
-    joint_galaxy_candidate_path,
-    joint_galaxy_state,
-)
+from euclid_polish.web.helpers.population_calibration import joint_galaxy_state
 
 ARTIFACT_VERSION = 26
 MAG_EDGES = np.arange(14.0, 30.0001, 0.25)

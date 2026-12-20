@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
+from euclid_polish.population.calibration.artifacts import star_candidate_path
 from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.population.survey.star_colors import (
     Q1_STELLAR_COLOR_SAMPLE_VERSION,
@@ -32,11 +33,7 @@ from euclid_polish.tng import (
 from euclid_polish.tng.radius_manifest import (
     write_parameter_summary,
 )
-from euclid_polish.web.helpers.population_calibration import (
-    activate_star_candidate,
-    star_candidate_path,
-    star_state,
-)
+from euclid_polish.web.helpers.population_calibration import activate_star_candidate, star_state
 from euclid_polish.web.helpers.star_population import (
     _GAIA_G_AB_MINUS_VEGA_MAG,
     _fit_straight_star_magnitude_law,

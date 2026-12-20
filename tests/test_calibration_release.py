@@ -11,6 +11,7 @@ from astropy.table import MaskedColumn, Table
 
 from euclid_polish.config import Config
 from euclid_polish.population import archive
+from euclid_polish.population.active_calibration import calibration_dir
 from euclid_polish.population.census import query
 from euclid_polish.population.census.files import euclid_catalog_path
 from euclid_polish.population.survey import galaxy_sizes, star_colors, star_counts
@@ -20,7 +21,6 @@ from euclid_polish.sky.observation.calibration_release import (
     active_release,
     population_dir,
 )
-from euclid_polish.web.helpers import population_calibration
 
 
 @pytest.fixture
@@ -39,7 +39,7 @@ def test_q1_is_the_default(monkeypatch, tmp_path):
     predicate = release.footprint_predicate("mer")
     assert predicate.count("CONTAINS") == 3 and "61.241" in predicate
     assert population_dir() == tmp_path / "population_comparison"
-    assert population_calibration.calibration_dir() == (
+    assert calibration_dir() == (
         tmp_path / "population_comparison" / "calibrations")
     assert not release.split_outer_joins
 
@@ -60,7 +60,7 @@ def test_dr1_uses_the_frozen_wide_tile_sample(dr1, monkeypatch, tmp_path):
     assert population_dir() == tmp_path / "population_comparison" / "dr1"
     assert star_counts.q1_star_counts_path().parent.name == "dr1"
     assert euclid_catalog_path().parent.name == "dr1"
-    assert population_calibration.calibration_dir().parent.name == "dr1"
+    assert calibration_dir().parent.name == "dr1"
     assert len(star_colors.stellar_color_fields()) == (
         calibration_release.DR1_COLOR_FIELD_COUNT)
     assert dr1.irsa_tables["mer"] == "euclid_dr1_mer_catalogue_wide_survey"

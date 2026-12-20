@@ -40,6 +40,7 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from euclid_polish.population.calibration.galaxy_fit import fit_euclid_joint_galaxy_candidate
 from euclid_polish.population.census.collect import query_euclid_population_multi  # noqa: E402
 from euclid_polish.population.survey.galaxy_counts import (  # noqa: E402
     fit_q1_galaxy_aperture_counts,
@@ -58,7 +59,6 @@ from euclid_polish.sky.observation.calibration_release import (  # noqa: E402
     population_dir,
 )
 from euclid_polish.web.helpers import (  # noqa: E402
-    population_calibration,
     star_population,
 )
 from euclid_polish.web.helpers.galaxy_distributions import (  # noqa: E402
@@ -111,7 +111,7 @@ def catalogue() -> dict:
 
 def galaxy_fit() -> dict:
     law = fit_q1_galaxy_aperture_counts()
-    candidate = population_calibration.fit_euclid_joint_galaxy_candidate()
+    candidate = fit_euclid_joint_galaxy_candidate()
     try:
         build_galaxy_distributions()
     except Exception as exc:  # noqa: BLE001 - plots only; the candidate is written

@@ -11,6 +11,11 @@ from scipy.special import ndtr
 
 from euclid_polish.config import Config
 from euclid_polish.population._codec import array_sha256, encode_array
+from euclid_polish.population.calibration.artifacts import (
+    active_joint_galaxy_path,
+    joint_galaxy_candidate_path,
+)
+from euclid_polish.population.calibration.galaxy_fit import fit_euclid_joint_galaxy_candidate
 from euclid_polish.population.conditional_color_sfr import (
     COLOR_SFR_MODEL_KIND,
     COLOR_SFR_MODEL_VERSION,
@@ -45,12 +50,7 @@ from euclid_polish.tng import (
     TNGPropertyCatalog,
     TNGRadiusManifest,
 )
-from euclid_polish.web.helpers.population_calibration import (
-    activate_joint_galaxy_candidate,
-    active_joint_galaxy_path,
-    fit_euclid_joint_galaxy_candidate,
-    joint_galaxy_candidate_path,
-)
+from euclid_polish.web.helpers.population_calibration import activate_joint_galaxy_candidate
 from tests.test_conditional_color_sfr import (
     synthetic_rows as synthetic_color_rows,
 )

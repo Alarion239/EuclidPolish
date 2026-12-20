@@ -13,6 +13,7 @@ from typing import Any
 import numpy as np
 
 from euclid_polish.config import Config
+from euclid_polish.population.calibration.artifacts import star_candidate_path
 from euclid_polish.population.fields.geometry import FIELD_AREA_ARCMIN2
 from euclid_polish.population.magnitude_law import (
     StraightMagnitudeLaw,
@@ -45,10 +46,7 @@ from euclid_polish.sky.generation.stellar_sed import (
 )
 from euclid_polish.sky.observation.calibration_release import population_dir
 from euclid_polish.web.helpers.comparison_inputs import source_catalogs
-from euclid_polish.web.helpers.population_calibration import (
-    star_candidate_path,
-    write_star_candidate,
-)
+from euclid_polish.web.helpers.population_calibration import write_star_candidate
 
 # Gaia (E)DR3 G-band AB and Vega zero points are 25.8010446445 and
 # 25.6873668671 mag, respectively.  The archive's phot_g_mean_mag is Vega.
