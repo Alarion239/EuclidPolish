@@ -2,15 +2,19 @@ from __future__ import annotations
 
 import csv
 import json
+from collections.abc import Mapping
 
 import numpy as np
 import pytest
 from astropy.io import fits
+from numpy.typing import ArrayLike
 
+from euclid_polish.population.cosmos2025.columns import COSMOS_FILTER_COLUMNS
+from euclid_polish.population.cosmos2025.light_profiles import bulge_fraction, total_magnitude
 from scripts import fasrc_extract_cosmos_population as mod
 
 
-def _table(columns: dict[str, np.ndarray], name: str) -> fits.BinTableHDU:
+def _table(columns: Mapping[str, ArrayLike], name: str) -> fits.BinTableHDU:
     cols = []
     for key, values in columns.items():
         values = np.asarray(values)
@@ -88,7 +92,7 @@ def _tiny_catalog(path) -> None:
         "angle_bd": np.linspace(0.0, 90.0, n),
         "fmf_b+d_chi2": [1.0, 1.0, 1.0, 1.0, 20.0],
     }
-    for column in mod.COSMOS_FILTER_COLUMNS.values():
+    for column in COSMOS_FILTER_COLUMNS.values():
         bd_columns[f"mag_model_bd_total_{column}"] = np.linspace(22.0, 26.0, n)
         bd_columns[f"mag_model_bulge_{column}"] = np.linspace(23.0, 27.0, n)
         bd_columns[f"mag_model_disk_{column}"] = np.linspace(22.5, 26.5, n)
@@ -149,15 +153,29 @@ def test_extract_catalog_keeps_counts_separate_from_morphology(tmp_path):
         saved["selection_definitions"]["generator_ready"]
     )
     assert saved["normalization"]["completeness_correction"] == "none"
-    assert (output / "cosmos2025_schema.json").is_file()
+    assert saved["counts"]["object_type_raw"] == {"0": 4, "1": 1}
+    assert saved["percentiles"]["generator_re_arcsec"]["p50"] == pytest.approx(0.19237, abs=1e-4)
+    assert saved["percentiles"]["population_z_phot"]["p50"] == pytest.approx(1.25)
+    schema = json.loads((output / "cosmos2025_schema.json").read_text())
+    assert schema["consumed_columns"] == saved["consumed_columns"]
+    assert schema["consumed_columns"]["photometry"] == [
+        "id", "ra", "dec", "flag_star", "flag_blend", "warn_flag", "mag_auto_hst-f814w",
+        "mag_aper_hst-f814w", "mag_model_hst-f814w", "mag_model_uvista-y", "mag_model_uvista-j",
+        "mag_model_uvista-h",
+    ]
+    assert schema["consumed_columns"]["bulge_disk"][:7] == [
+        "disk_radius_deg", "bulge_radius_deg", "disk_axratio", "bulge_axratio", "angle_bd",
+        "fmf_b+d_chi2", "mag_model_bd_total_hst-f814w",
+    ]
+    assert [hdu["rows"] for hdu in schema["hdus"]] == [0] + [5] * 7
     assert (output / "cosmos2025_population_diagnostics.png").is_file()
 
 
 def test_component_magnitudes_and_bulge_fraction():
     bulge = np.array([23.0, 999.0])
     disk = np.array([22.0, 22.0])
-    total = mod._mag_from_components(bulge, disk)
-    bt = mod._bulge_fraction(bulge, disk)
+    total = total_magnitude(bulge, disk)
+    bt = bulge_fraction(bulge, disk)
     assert total[0] < 22.0
     assert 0.0 < bt[0] < 0.5
     assert np.isnan(total[1])
