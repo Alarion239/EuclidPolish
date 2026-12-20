@@ -68,9 +68,6 @@ class TrainSettings(LossSettings, PenaltySettings, ObservationSettings, SceneSet
     belongs to ``Model``. The groups in :mod:`~euclid_polish.training.settings` document them. ``Model.train``
     takes some under another keyword (``keyword`` of :class:`~euclid_polish.training.settings.Facts`).
 
-    ``steps`` and ``batch_size`` have defaults of their own. Callers of ``Model.train`` that name neither
-    expect these, while a recipe stands for the runs of the lab, which are shorter and use smaller batches.
-
     Parameters
     ----------
     resume_track : {"latest", "psnr"}
@@ -79,7 +76,7 @@ class TrainSettings(LossSettings, PenaltySettings, ObservationSettings, SceneSet
         Magnitudes and colors of the stars that the live forward model adds.
     """
 
-    steps: int = 300_000
+    steps: int = Config.DEFAULT_TRAIN_STEPS
     batch_size: int = Config.DEFAULT_BATCH_SIZE
     resume_track: str = "latest"
     star_prior_payload: dict[str, Any] | None = None

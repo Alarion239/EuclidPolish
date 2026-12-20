@@ -345,7 +345,7 @@ class TrainingRecipe:
     # -- named recipes -- #
 
     @classmethod
-    def polish(cls, steps: int = 100_000) -> Self:
+    def polish(cls, steps: int = Config.DEFAULT_TRAIN_STEPS) -> Self:
         """Return the settings of POLISH, the network of Connor et al. (2022) in the bands of the data.
 
         It has one knee, 32 residual blocks and the mean absolute error as its loss.
@@ -358,7 +358,8 @@ class TrainingRecipe:
         return cls().replace(num_res_blocks=32, loss="l1", **_pace(steps))
 
     @classmethod
-    def euclid_polish(cls, steps: int = 900_000, *, real_equivariance_tiles: str | None = None) -> Self:
+    def euclid_polish(cls, steps: int = Config.DEFAULT_TRAIN_STEPS, *,
+                      real_equivariance_tiles: str | None = None) -> Self:
         """Return the settings of EuclidPOLISH: the network, the loss and the penalties of the lab's model.
 
         It has eight knees from 0.001 to 10000 e-, a learned output knee per band, 16 residual blocks, the
@@ -405,7 +406,8 @@ class TrainingRecipe:
 
     @classmethod
     def production(cls, real_equivariance_tiles: str | None = None) -> Self:
-        """Return the settings of the lab's production model: :meth:`euclid_polish` with its data options.
+        """Return the settings of the lab's production model: :meth:`euclid_polish` with its data options and
+        the 900 000 steps of member_279.
 
         Running them takes a GPU for hours, the generated scene records (``clean_train`` and the validation
         records), the rotated PSF pools and the calibrated star prior. The model itself did not start from
@@ -418,7 +420,7 @@ class TrainingRecipe:
             Path of a ``.npy`` file with real Euclid crops, ``(N, S, S, 4)`` float32 electrons, for the
             real-sky equivariance penalty. The file is not distributed; without it the penalty is off.
         """
-        return cls.euclid_polish(real_equivariance_tiles=real_equivariance_tiles).replace(
+        return cls.euclid_polish(900_000, real_equivariance_tiles=real_equivariance_tiles).replace(
             output_knee=10.0, forward_onthefly=True, psf_subset=64,
             psf_warp_prob=1.0, psf_warp_alpha_max=5.0, psf_warp_sigma=3.0,
             saturation_mask_prob=0.5, blank_pixels="dr1", batch_size=4)

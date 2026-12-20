@@ -122,7 +122,7 @@ object decides these things, and says so when you change one.
 | `galaxy_blur_fwhm_max` | scene | `0.4` | Widest of these smoothings, arcsec |
 | `galaxy_flux_scale_prob` | scene | `0.0` | Share of visits with brightened galaxies |
 | `smooth_light_prob` | scene | `0.0` | Share of visits with a piece of a large smooth galaxy |
-| `steps` | schedule | `100000` | Optimizer steps from the start of the network |
+| `steps` | schedule | `1000000` | Optimizer steps from the start of the network |
 | `batch_size` | schedule | `4` | Crops per step |
 | `evaluate_every` | schedule | `1000` | Steps between validations; checkpoints are saved only there |
 | `milestones` | schedule | `()` | Steps whose state is kept for good |

@@ -495,7 +495,7 @@ class ScheduleSettings(Settings):
 
     steps: int = _setting(Config.DEFAULT_TRAIN_STEPS, Whole(1), origin_key="target_steps", per_member=False,
                            **_OF_THE_RUN)
-    batch_size: int = _setting(4, Whole(1), per_member=False, **_OF_THE_RUN)
+    batch_size: int = _setting(Config.DEFAULT_BATCH_SIZE, Whole(1), per_member=False, **_OF_THE_RUN)
     evaluate_every: int = _setting(Config.DEFAULT_EVALUATE_EVERY, Whole(1), **_RUN_WIDE)
     milestones: tuple[int, ...] = _setting((), step_list, **_RUN_WIDE)
     lr_peak: float = _setting(Config.LR_PEAK, POSITIVE, **_RUN_WIDE)

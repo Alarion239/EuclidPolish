@@ -410,8 +410,10 @@ class Config:
     # here or with Penalties(nonneg_weight=...).
     NONNEG_SR_WEIGHT             = 0.0
 
-    DEFAULT_TRAIN_STEPS          = 100_000
-    DEFAULT_BATCH_SIZE           = 16       # crops; the console and the CLI pass theirs explicitly
+    # Steps and crops per step of a training run that names neither: those of the lab's latest runs
+    # (members 290-293). Every way of starting a run takes them from here.
+    DEFAULT_TRAIN_STEPS          = 1_000_000
+    DEFAULT_BATCH_SIZE           = 4
     DEFAULT_EVALUATE_EVERY       = 1000     # steps
     DEFAULT_VALIDATE_IMAGES      = 100
     # Batches the input pipelines prefetch. Fixed, because prefetch(AUTOTUNE) doubles its buffer each

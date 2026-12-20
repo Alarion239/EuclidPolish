@@ -10,6 +10,7 @@ import sys
 
 import pytest
 
+from euclid_polish.config import Config
 from euclid_polish.inference.checkpoint import read_model_spec
 from euclid_polish.instrument import EUCLID
 from euclid_polish.model import Model
@@ -106,12 +107,17 @@ def test_a_continued_member_keeps_every_recorded_setting_but_these():
     assert not the_run_decides & kept
 
 
-def test_the_keywords_of_model_train_have_two_defaults_of_their_own():
+def test_the_keywords_of_model_train_have_the_defaults_of_a_recipe():
+    """``Model.train``, the recipes, the menu and the scripts share one default per setting."""
     settings = TrainingRecipe().settings()
     names = {_keyword(name): name for name in settings}
     other = {name: value for name, value in TRAIN_DEFAULTS.items()
              if name in names and value != settings[names[name]]}
-    assert other == {"steps": 300_000, "batch_size": 16}
+    assert other == {}
+    assert (settings["steps"], settings["batch_size"]) == (Config.DEFAULT_TRAIN_STEPS, Config.DEFAULT_BATCH_SIZE)
+    steps = [recipe.schedule.steps for recipe in (TrainingRecipe.polish(), TrainingRecipe.euclid_polish())]
+    assert steps == [Config.DEFAULT_TRAIN_STEPS] * 2
+    assert TrainingRecipe.production().schedule.steps == 900_000         # the steps of member_279
 
 
 def test_the_crop_of_a_recipe_matters_only_for_the_live_forward_model():

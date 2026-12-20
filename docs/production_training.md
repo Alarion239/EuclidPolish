@@ -82,7 +82,8 @@ python -u scripts/train_ensemble.py --mode add --count 1 --steps 900000 --evalua
   in bfloat16, both for training only. `scripts/benchmark_train_step.py` and
   `scripts/benchmark_forward_onthefly.py` time the network and the simulation.
 - **The defaults of the script are not this recipe.** They train POLISH (`l1`, depth 32, one knee) on stored
-  observations for 100,000 steps. EuclidPOLISH needs `--asinh-knees`, `--learn-output-knee` and `--loss l2`.
+  observations for 1,000,000 steps with batches of 4. EuclidPOLISH needs `--asinh-knees`,
+  `--learn-output-knee` and `--loss l2`.
 
 Other settings are in the [table of settings](training.md#all-settings); every setting is a flag or a key of
 `--member-spec`. `--member-spec` takes a JSON list with one object per network, for runs that compare settings:

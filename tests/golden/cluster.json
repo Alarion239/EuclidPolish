@@ -2057,7 +2057,7 @@
     "mode": "add",
     "continue_basis": "extra",
     "extra_steps": "50000",
-    "steps": "100000",
+    "steps": "1000000",
     "fork_track": "psnr",
     "loss": "l1",
     "noise_aug": "0",
@@ -2107,8 +2107,8 @@
     "#SBATCH --output=logs/pipeline/ensemble-train-20260921-141320-%A_%a.out",
     "#SBATCH --error=logs/pipeline/ensemble-train-20260921-141320-%A_%a.err"
    ],
-   "command": "scripts/train_ensemble.py --mode add --count 5 --member-names member_00,member_01,member_02,member_03,member_04 --steps 100000 --loss l1 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --base-seed 12377 --array-task --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
-   "sha256": "e8b2516c730ca15227a3f1e36bb0256ce439b6e06b8aa8b518b3d989a41507b9"
+   "command": "scripts/train_ensemble.py --mode add --count 5 --member-names member_00,member_01,member_02,member_03,member_04 --steps 1000000 --loss l1 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --base-seed 12377 --array-task --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
+   "sha256": "621d2632515c52a8979b13af08df723beb882d4bb6e26f63a0f84ed0cd0b37ae"
   },
   "ensemble_train {\"base_seed\": \"7\", \"count\": \"2\", \"steps\": \"200000\"}": {
    "script": "logs/pipeline/ensemble-train-20260921-141320.sh",
@@ -2261,7 +2261,7 @@
     "array_max_parallel": 2,
     "continue_basis": "extra",
     "extra_steps": "50000",
-    "steps": "100000",
+    "steps": "1000000",
     "fork_track": "psnr",
     "loss": "l1",
     "noise_aug": "0",
@@ -2327,7 +2327,7 @@
     "continue_basis": "target",
     "target_steps": "900000",
     "extra_steps": "50000",
-    "steps": "100000",
+    "steps": "1000000",
     "fork_track": "psnr",
     "loss": "l1",
     "noise_aug": "0",
@@ -2394,7 +2394,7 @@
     "fork_track": "loss",
     "continue_basis": "extra",
     "extra_steps": "50000",
-    "steps": "100000",
+    "steps": "1000000",
     "loss": "l1",
     "noise_aug": "0",
     "bootstrap": "0",
@@ -2442,8 +2442,8 @@
     "#SBATCH --output=logs/pipeline/ensemble-train-20260921-141320.out",
     "#SBATCH --error=logs/pipeline/ensemble-train-20260921-141320.err"
    ],
-   "command": "scripts/train_ensemble.py --mode fork --count 1 --member-names member_00 --steps 100000 --fork-from member_02 --fork-track loss --loss l1 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --base-seed 12377 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
-   "sha256": "31a44a14101e423366f86e584e21763d79553ed5f9043341e133682e60321264"
+   "command": "scripts/train_ensemble.py --mode fork --count 1 --member-names member_00 --steps 1000000 --fork-from member_02 --fork-track loss --loss l1 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --base-seed 12377 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
+   "sha256": "f3034ed619b7aca97aed14f23793df224eb94b883daa051cdb4e26e89ff90bde"
   },
   "ensemble_train {\"base_seed\": \"7\", \"count\": \"2\", \"member_spec\": \"[{\\\"loss\\\":\\\"l2\\\"},{\\\"forward_onthefly\\\":true}]\", \"psf_subset\": \"0\", \"steps\": \"200000\"}": {
    "script": "logs/pipeline/ensemble-train-20260921-141320.sh",
@@ -7435,7 +7435,7 @@
      "[15 s] stat /n/repo/scripts/train_ensemble.py >/dev/null 2>&1",
      "[20 s] mkdir -p /n/repo/logs/pipeline",
      "[60 s] write /n/repo/logs/pipeline/ensemble-train-<time>.star-population.1eeaa7910acf.json executable=False 204e43e9e4ded4e4428587197f2977d2816aa580f0b367dc7d074b202bf46ec5",
-     "[20 s] write /n/repo/logs/pipeline/ensemble-train-<time>.sh executable=True 37385d5f687076fc41347bb6a22931c703bfc2ca93d5e72316972e7d7cf669a7",
+     "[20 s] write /n/repo/logs/pipeline/ensemble-train-<time>.sh executable=True a261566f0dc0709018625baa9c12ebcc1183bfeefdfc5dc033b77321d9159eae",
      "[20 s] cd /n/repo && sbatch logs/pipeline/ensemble-train-<time>.sh"
     ]
    },
@@ -7550,7 +7550,7 @@
         "saturation_mask_prob": "0.2",
         "starless": "0",
         "step_id": "ensemble_train",
-        "steps": "100000",
+        "steps": "1000000",
         "xla": "0"
        },
        "params_omitted": {},
@@ -7746,7 +7746,7 @@
         "saturation_mask_prob": "0.2",
         "starless": "0",
         "step_id": "ensemble_train",
-        "steps": "100000",
+        "steps": "1000000",
         "time_limit": "1:00:00",
         "xla": "0"
        },
@@ -7883,7 +7883,7 @@
         "saturation_mask_prob": "0.2",
         "starless": "0",
         "step_id": "ensemble_train",
-        "steps": "100000",
+        "steps": "1000000",
         "time_limit": "1:00:00",
         "xla": "0"
        },

@@ -221,6 +221,11 @@ Names that are gone or have moved. Modules are named without `euclid_polish.`:
 
 ### Changed
 
+- One default for the steps and the batch size of a training run, those of the lab's latest runs
+  (members 290-293): 1,000,000 steps and 4 crops per step. `Model.train` used 300,000 and 16, the menu
+  and `run_pipeline.py` 100,000 and 16, the recipes 100,000 (POLISH) or 900,000 (EuclidPOLISH) and 4.
+  `TrainingRecipe.production()` keeps the 900,000 steps of member_279. Runs that name their steps and
+  batch size are unchanged.
 - `euclid_polish.training` and the other packages resolve their names on first use.
 - `config.BandConfig` is now another name of `instrument.Band`.
 - `Image.save_fits` writes the sky coordinates of the image.
@@ -260,6 +265,8 @@ Names that are gone or have moved. Modules are named without `euclid_polish.`:
 
 ### Fixed
 
+- The default provenance store kept the folders of its first use, so ids went to an old data folder after
+  the folders changed.
 - `run_pipeline.py --batch-size` was printed and recorded but not used: training always took 16 examples
   per step. The default is still 16.
 - The PSNR of the low-resolution baseline was measured on an image four times too bright.

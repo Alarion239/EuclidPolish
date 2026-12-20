@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from euclid_polish.config import Config
 from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish.training.setting_text import member_settings, read_setting, write_setting
 from euclid_polish.training.settings import FACTS, GROUP_OF, setting_help, setting_type
@@ -76,7 +77,7 @@ def test_a_field_says_what_the_run_uses_without_it():
     assert fields["galaxy_blur_prob"]["kept"] and fields["asinh_knees"]["list"]
     assert fields["blank_pixels"]["choices"][-1] == "off"
     assert fields["isotropy_scales"]["unset"] == "64:3:21:1,64:2:3:0.003,128:21:42:1"
-    assert fields["steps"]["default"] == 100_000
+    assert fields["steps"]["default"] == Config.DEFAULT_TRAIN_STEPS
     assert fields["icnr"]["default"] is False
 
 

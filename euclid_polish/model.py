@@ -295,8 +295,8 @@ class Model:
             validation files have ``_validate.`` there. With ``forward_onthefly`` the LR file is not read,
             and the clean scenes of ``hr_path`` are observed anew on every visit.
         steps, batch_size : int, optional
-            Steps the network shall have when the run ends (default 300 000), and examples per step
-            (default 16).
+            Steps the network shall have when the run ends, and examples per step. Default:
+            ``Config.DEFAULT_TRAIN_STEPS`` and ``Config.DEFAULT_BATCH_SIZE``.
         recipe : TrainingRecipe, optional
             All settings in one object, in place of keywords. Its network settings must be those of this
             model: build it with ``Model(folder, **recipe.model_kwargs())``.
