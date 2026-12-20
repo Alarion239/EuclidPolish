@@ -386,7 +386,7 @@ class ScheduleSettings(Settings):
     plateau_lr_min_delta, plateau_lr_min_delta_rel : float
         Progress is an improvement larger than both the absolute and the relative value.
     plateau_lr_min_lr : float
-        Lowest learning rate a cut may reach.
+        Lowest learning rate of every step, with or without cuts. An ``lr_final`` below it is not reached.
     plateau_lr_metric : {"combined_loss", "psnr_stretched"}
         The validation metric that is watched.
     plateau_rollback_min_gap : float
