@@ -32,7 +32,7 @@ describe("nav metadata ↔ route manifest", () => {
 });
 
 describe("paths", () => {
-  it("lands on the default tab with default params", () => {
+  it("lands on the default tab", () => {
     expect(landingPath("home")).toBe("/");
     expect(landingPath("synthetic")).toBe("/synthetic/status");
     expect(landingPath("models")).toBe("/models/universal");
@@ -46,8 +46,6 @@ describe("paths", () => {
 
   it("builds tab paths", () => {
     expect(pagePath("models", { tab: "spectra" })).toBe("/models/spectra");
-    // a workspace without path params ignores any (old links passed the regime)
-    expect(pagePath("models", { tab: "spectra", params: { mode: "starless" } })).toBe("/models/spectra");
     // a removed tab is no page: the base
     expect(pagePath("models", { tab: "combiner" })).toBe("/models");
     // an unknown tab falls back to the base
@@ -79,7 +77,6 @@ describe("labels", () => {
     const d = describePath("/models/spectra");
     expect(d?.workspaceLabel).toBe("Models");
     expect(d?.tabLabel).toBe("Spectra");
-    expect(d?.paramLabels).toEqual([]);
     expect(pageTitle("/models/spectra")).toBe("Spectra · Models · EuclidPolish");
     expect(pageTitle("/runs/history")).toBe("History · Runs · EuclidPolish");
     expect(pageTitle("/")).toBe("Home · EuclidPolish");

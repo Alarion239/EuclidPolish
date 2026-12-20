@@ -113,8 +113,8 @@ Dependencies are pinned to exact versions in `package.json`. `package-lock.json`
 ## 3. Route manifest (C1): `app/manifest.ts`
 
 ```ts
-import { MANIFEST, matchPage, isPagePath, redirectTarget, workspace, workspacePaths, pagePaths } from "./app/manifest";
-matchPage("/models/train")          // {workspace:"models", params:{}, tab:"train", base:"/models"}
+import { MANIFEST, matchPage, isPagePath, redirectTarget, workspace, pagePaths } from "./app/manifest";
+matchPage("/models/train")          // {workspace:"models", tab:"train", base:"/models"}
 isPagePath("/ensemble/members.json")  // false (data URL sharing an old page prefix)
 redirectTarget("/config", "?x=1")     // "/system/config?x=1"
 redirectTarget("/ensemble/starless/curves", "?layout=time")   // "/runs/history?step=ensemble_train"
@@ -1139,8 +1139,8 @@ Top bar, left to right (one line at every width: the breadcrumbs take the free s
 crumb ellipsizes — the inspected entity first, the tab last — with the full path as the nav's
 tooltip; below 1200 px the search button is an icon + ⌘K, below 900 px an icon and the entity
 crumb goes; the FASRC / server chips keep their words down to 600 px): menu (narrow
-only), breadcrumbs (workspace [(params)] › tab › the inspected entity's title, e.g. "Models
-(starfull) › Images"), the ⌘K search button, the FASRC badge (`/api/fasrc/status`; offline shows the real
+only), breadcrumbs (workspace › tab › the inspected entity's title, e.g. "Models ›
+Universal"), the ⌘K search button, the FASRC badge (`/api/fasrc/status`; offline shows the real
 `last_error` in its tooltip; links to System › Connections) — or, while the local server is
 not answering (`useServerHealth().down`, §4.2), the calm "Server not responding — retrying"
 chip in its place (a warn line under the bar marks everything below as possibly stale; it asks

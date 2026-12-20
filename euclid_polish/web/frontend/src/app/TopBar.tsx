@@ -36,9 +36,7 @@ export function Breadcrumbs() {
   useInspectorRegistry((s) => s.kinds);
   if (!info) return <nav className="crumbs" aria-label="Breadcrumbs"><span className="crumbs__here">Not found</span></nav>;
   const { match } = info;
-  // A workspace's path params (if any) are part of where you are.
-  const ws = info.paramLabels.length ? `${info.workspaceLabel} (${info.paramLabels.join(", ")})` : info.workspaceLabel;
-  const wsTo = match.tab ? pagePath(match.workspace, { params: match.params }) : landingPath(match.workspace);
+  const ws = info.workspaceLabel;
   const entity = current ? inspectorTitle(current) : null;
   // Every crumb truncates with an ellipsis (its full text is the tooltip),
   // so the top bar stays one line and never runs under its controls.
@@ -47,7 +45,7 @@ export function Breadcrumbs() {
       title={[ws, info.tabLabel, entity].filter(Boolean).join(" › ")}>
       <ol>
         <li className="crumbs__ws">{info.tabLabel
-          ? <Link to={wsTo} className="crumbs__text">{ws}</Link>
+          ? <Link to={landingPath(match.workspace)} className="crumbs__text">{ws}</Link>
           : <span className="crumbs__here crumbs__text" aria-current="page">{ws}</span>}</li>
         {info.tabLabel && (
           <li className="crumbs__tab"><span className="crumbs__here crumbs__text" aria-current="page">{info.tabLabel}</span></li>

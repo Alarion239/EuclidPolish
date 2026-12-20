@@ -12,7 +12,7 @@
  * tests share it.
  */
 import type { IconName } from "../ui/icons";
-import { MANIFEST, matchPage, workspace, workspacePaths, type PageMatch, type WorkspaceDef } from "./manifest";
+import { MANIFEST, matchPage, workspace, type PageMatch } from "./manifest";
 
 /** `keywords`: other words the palette finds the page by (e.g. the page's
  *  old name: "git" finds System › Code). */
@@ -26,8 +26,6 @@ export type WorkspaceMeta = {
   tabs: Record<string, TabMeta>;
   /** Palette words for every page of the workspace (e.g. its old name). */
   keywords?: string[];
-  /** Labels of the values of each `:param` of the workspace path. */
-  paramLabels?: Record<string, Record<string, string>>;
 };
 
 export const WORKSPACE_META: Record<string, WorkspaceMeta> = {
@@ -133,31 +131,15 @@ export function tabLabel(workspaceId: string, tab: string): string {
   return WORKSPACE_META[workspaceId]?.tabs[tab]?.label ?? humanize(tab);
 }
 
-export function paramLabel(workspaceId: string, name: string, value: string): string {
-  return WORKSPACE_META[workspaceId]?.paramLabels?.[name]?.[value] ?? value;
-}
-
-/** The concrete base path of a workspace for `params` (defaults filled in). */
-export function basePath(ws: WorkspaceDef, params: Record<string, string> = {}): string {
-  let path = ws.path;
-  for (const [name, values] of Object.entries(ws.params ?? {})) {
-    const wanted = params[name] ?? ws.defaultParams?.[name] ?? values[0];
-    const value = values.includes(wanted) ? wanted : (ws.defaultParams?.[name] ?? values[0]);
-    path = path.replace(`:${name}`, value);
-  }
-  return path;
-}
-
 /** The URL of one tab (or of the workspace itself when it has no tabs). */
-export function pagePath(workspaceId: string, opts: { tab?: string | null; params?: Record<string, string> } = {}): string {
+export function pagePath(workspaceId: string, opts: { tab?: string | null } = {}): string {
   const ws = workspace(workspaceId);
-  const base = basePath(ws, opts.params);
   const tab = opts.tab ?? ws.defaultTab ?? ws.tabs[0] ?? null;
-  if (!tab || !ws.tabs.includes(tab)) return base;
-  return base === "/" ? `/${tab}` : `${base}/${tab}`;
+  if (!tab || !ws.tabs.includes(tab)) return ws.path;
+  return ws.path === "/" ? `/${tab}` : `${ws.path}/${tab}`;
 }
 
-/** Where a rail entry / "g <key>" goes: the default tab with default params. */
+/** Where a rail entry / "g <key>" goes: the default tab. */
 export function landingPath(workspaceId: string): string {
   return pagePath(workspaceId);
 }
@@ -166,8 +148,6 @@ export type LocationInfo = {
   match: PageMatch;
   workspaceLabel: string;
   tabLabel: string | null;
-  /** Labels of the path params (empty for a workspace without params). */
-  paramLabels: string[];
 };
 
 /** Labels for the page a pathname addresses (null for non-pages). */
@@ -178,21 +158,14 @@ export function describePath(pathname: string): LocationInfo | null {
     match,
     workspaceLabel: workspaceLabel(match.workspace),
     tabLabel: match.tab ? tabLabel(match.workspace, match.tab) : null,
-    paramLabels: Object.entries(match.params).map(([k, v]) => paramLabel(match.workspace, k, v)),
   };
-}
-
-/** "Workspace (param)": the workspace with its path parameters, if any. */
-function workspaceWithParams(info: LocationInfo): string {
-  return info.paramLabels.length
-    ? `${info.workspaceLabel} (${info.paramLabels.join(", ")})` : info.workspaceLabel;
 }
 
 /** `document.title` for a page: "Universal · Models · EuclidPolish". */
 export function pageTitle(pathname: string): string {
   const info = describePath(pathname);
   if (!info) return `Not found · ${APP_NAME}`;
-  return [info.tabLabel, workspaceWithParams(info), APP_NAME].filter(Boolean).join(" · ");
+  return [info.tabLabel, info.workspaceLabel, APP_NAME].filter(Boolean).join(" · ");
 }
 
 /** The page's one h1 (visually hidden; screen readers and the outline), in
@@ -200,14 +173,12 @@ export function pageTitle(pathname: string): string {
 export function pageHeading(pathname: string): string {
   const info = describePath(pathname);
   if (!info) return "Not found";
-  const ws = workspaceWithParams(info);
-  return info.tabLabel ? `${info.tabLabel}, ${ws}` : ws;
+  return info.tabLabel ? `${info.tabLabel}, ${info.workspaceLabel}` : info.workspaceLabel;
 }
 
 export type NavTarget = {
   workspace: string;
   tab: string | null;
-  params: Record<string, string>;
   path: string;
   label: string;
   description?: string;
@@ -215,33 +186,26 @@ export type NavTarget = {
   keywords?: string[];
 };
 
-/** Every addressable page (each param value × tab), for the palette. */
+/** Every addressable page (each workspace and tab), for the palette. */
 export function allPages(): NavTarget[] {
   const out: NavTarget[] = [];
   for (const ws of MANIFEST.workspaces) {
     const meta = WORKSPACE_META[ws.id];
-    const names = Object.keys(ws.params ?? {});
-    for (const concrete of workspacePaths(ws)) {
-      const m = matchPage(concrete);
-      const params = m?.params ?? {};
-      const suffix = names.length
-        ? ` (${names.map((n) => paramLabel(ws.id, n, params[n])).join(", ")})` : "";
-      if (!ws.tabs.length) {
-        out.push({
-          workspace: ws.id, tab: null, params, path: concrete, label: `${ws.label}${suffix}`,
-          description: meta?.description, keywords: meta?.keywords,
-        });
-        continue;
-      }
-      for (const tab of ws.tabs) {
-        out.push({
-          workspace: ws.id, tab, params,
-          path: pagePath(ws.id, { tab, params }),
-          label: `${ws.label}${suffix} › ${tabLabel(ws.id, tab)}`,
-          description: meta?.tabs[tab]?.description,
-          keywords: [...(meta?.keywords ?? []), ...(meta?.tabs[tab]?.keywords ?? [])],
-        });
-      }
+    if (!ws.tabs.length) {
+      out.push({
+        workspace: ws.id, tab: null, path: ws.path, label: ws.label,
+        description: meta?.description, keywords: meta?.keywords,
+      });
+      continue;
+    }
+    for (const tab of ws.tabs) {
+      out.push({
+        workspace: ws.id, tab,
+        path: pagePath(ws.id, { tab }),
+        label: `${ws.label} › ${tabLabel(ws.id, tab)}`,
+        description: meta?.tabs[tab]?.description,
+        keywords: [...(meta?.keywords ?? []), ...(meta?.tabs[tab]?.keywords ?? [])],
+      });
     }
   }
   return out;

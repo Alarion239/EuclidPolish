@@ -231,7 +231,7 @@ export function Workspace(
   const ws = workspace(id);
   if (ws.tabs.length && !m.tab) {
     const tab = redirectTab && ws.tabs.includes(redirectTab) ? redirectTab : null;
-    const to = `${pagePath(id, { tab, params: m.params })}${location.search}${location.hash}`;
+    const to = `${pagePath(id, { tab })}${location.search}${location.hash}`;
     return <Navigate replace to={to} />;
   }
   const tab = m.tab ? tabs?.[m.tab] : null;

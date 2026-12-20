@@ -4,7 +4,7 @@
  * URLs. Flask reads it through `spa_routes.py`; the SPA router, the rail, the
  * command palette and the Vite dev proxy read it through this module. The
  * matcher below mirrors `spa_routes.py` exactly (trailing slash ignored,
- * params substituted from their allowed values, one optional tab segment;
+ * one optional tab segment;
  * redirects: the query-aware `redirectRules` first (first match wins), then
  * the exact-path `redirects` with the query preserved, then `/app/<rest>` →
  * `/<rest>` with every leading slash/backslash/control character collapsed so
@@ -20,11 +20,7 @@ import raw from "../../../spa_routes.json";
 export type WorkspaceDef = {
   id: string;
   label: string;
-  /** Path pattern, e.g. "/sky" or "/ensemble/:mode". */
   path: string;
-  /** Allowed values for each `:param` in `path`. */
-  params?: Record<string, string[]>;
-  defaultParams?: Record<string, string>;
   tabs: string[];
   defaultTab?: string;
 };
@@ -60,9 +56,8 @@ export type RouteManifest = {
 
 export type PageMatch = {
   workspace: string;
-  params: Record<string, string>;
   tab: string | null;
-  /** The concrete workspace path (params substituted, no tab). */
+  /** The path of the workspace (no tab). */
   base: string;
 };
 
@@ -75,23 +70,6 @@ export function normalisePath(path: string): string {
   return path.replace(/\/+$/, "") || "/";
 }
 
-/** Every concrete base path of one workspace (each allowed param value). */
-export function workspacePaths(ws: WorkspaceDef): string[] {
-  let paths = [ws.path];
-  for (const [name, values] of Object.entries(ws.params ?? {})) {
-    paths = paths.flatMap((p) => values.map((v) => p.replace(`:${name}`, String(v))));
-  }
-  return paths;
-}
-
-function paramsFor(ws: WorkspaceDef, concrete: string): Record<string, string> {
-  const pattern = ws.path.split("/");
-  const parts = concrete.split("/");
-  const out: Record<string, string> = {};
-  pattern.forEach((seg, i) => { if (seg.startsWith(":")) out[seg.slice(1)] = parts[i]; });
-  return out;
-}
-
 type Index = Map<string, PageMatch>;
 const INDEX_CACHE = new WeakMap<RouteManifest, Index>();
 
@@ -100,14 +78,11 @@ function index(manifest: RouteManifest): Index {
   if (hit) return hit;
   const map: Index = new Map();
   for (const ws of manifest.workspaces) {
-    for (const concrete of workspacePaths(ws)) {
-      const base = normalisePath(concrete);
-      const params = paramsFor(ws, base);
-      map.set(base, { workspace: ws.id, params, tab: null, base });
-      const prefix = base === "/" ? "" : base;
-      for (const tab of ws.tabs ?? []) {
-        map.set(`${prefix}/${tab}`, { workspace: ws.id, params, tab, base });
-      }
+    const base = normalisePath(ws.path);
+    map.set(base, { workspace: ws.id, tab: null, base });
+    const prefix = base === "/" ? "" : base;
+    for (const tab of ws.tabs ?? []) {
+      map.set(`${prefix}/${tab}`, { workspace: ws.id, tab, base });
     }
   }
   INDEX_CACHE.set(manifest, map);
@@ -119,11 +94,11 @@ export function pagePaths(manifest: RouteManifest = MANIFEST): string[] {
   return [...index(manifest).keys()];
 }
 
-/** The workspace/params/tab a page path addresses, or null for non-pages. */
+/** The workspace and tab a page path addresses, or null for non-pages. */
 export function matchPage(path: string, manifest: RouteManifest = MANIFEST): PageMatch | null {
   if (!path) return null;
   const hit = index(manifest).get(normalisePath(path));
-  return hit ? { ...hit, params: { ...hit.params } } : null;
+  return hit ? { ...hit } : null;
 }
 
 /** True when `path` is served by the SPA shell (same rule as Flask). */

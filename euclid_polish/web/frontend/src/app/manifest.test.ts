@@ -6,7 +6,6 @@ import {
   matchPage,
   pagePaths,
   redirectTarget,
-  workspacePaths,
   type RouteManifest,
 } from "./manifest";
 
@@ -37,17 +36,7 @@ describe("route manifest (C1)", () => {
     ]) expect(isPagePath(p), p).toBe(false);
   });
 
-  it("substitutes params from their allowed values only", () => {
-    const lab: RouteManifest = { version: 2, redirects: {}, workspaces: [
-      { id: "lab", label: "Lab", path: "/lab/:mode", params: { mode: ["wet", "dry"] }, tabs: ["bench"] },
-    ] };
-    expect(workspacePaths(lab.workspaces[0]).sort()).toEqual(["/lab/dry", "/lab/wet"]);
-    expect(isPagePath("/lab/wet/bench", lab)).toBe(true);
-    expect(matchPage("/lab/dry/bench", lab)?.params).toEqual({ mode: "dry" });
-    expect(isPagePath("/lab/damp", lab)).toBe(false);
-  });
-
-  it("lists every concrete page path once", () => {
+  it("lists every page path once", () => {
     const pages = pagePaths();
     expect(new Set(pages).size).toBe(pages.length);
     expect(pages).toContain("/");
@@ -56,14 +45,14 @@ describe("route manifest (C1)", () => {
     expect(pages).not.toContain("//atlas");
   });
 
-  it("matches a page to its workspace, params and tab", () => {
+  it("matches a page to its workspace and tab", () => {
     expect(matchPage("/models/spectra")).toEqual({
-      workspace: "models", params: {}, tab: "spectra",
+      workspace: "models", tab: "spectra",
       base: "/models",
     });
-    expect(matchPage("/sky")).toEqual({ workspace: "sky", params: {}, tab: null, base: "/sky" });
-    expect(matchPage("/")).toEqual({ workspace: "home", params: {}, tab: null, base: "/" });
-    expect(matchPage("/files")).toEqual({ workspace: "files", params: {}, tab: null, base: "/files" });
+    expect(matchPage("/sky")).toEqual({ workspace: "sky", tab: null, base: "/sky" });
+    expect(matchPage("/")).toEqual({ workspace: "home", tab: null, base: "/" });
+    expect(matchPage("/files")).toEqual({ workspace: "files", tab: null, base: "/files" });
     expect(matchPage("/ensemble/members.json")).toBeNull();
   });
 
