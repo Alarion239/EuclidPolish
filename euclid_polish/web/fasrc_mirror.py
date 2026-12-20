@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from euclid_polish.ensemble_registry import default_ensemble_dir
 from euclid_polish.web import fasrc_config
-from euclid_polish.web.helpers.ensemble_viz import unregistered_universal_names
+from euclid_polish.web.helpers.training_jobs import unregistered_universal_names
 from euclid_polish.web.remote import STATE
 
 

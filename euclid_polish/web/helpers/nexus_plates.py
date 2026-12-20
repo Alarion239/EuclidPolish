@@ -5,11 +5,10 @@ The renderer behind ``scripts/render_nexus_comparisons.py`` and the Figures
 through the C9 ``real`` viewer collection (``source=nexus``), so a plate
 shows exactly the arrays the viewer shows: the registered four-band Euclid
 LR (``lr``), the SR of the chosen model spec (``m:<spec>``: production,
-mean, rbf, member:…, gate:…; the RBF-era cached SRs are ``m:rbf``) and the
-native NEXUS image (``jwst``) in the NIRCam filter matched to the band
-(VIS–F090W, Y–F115W, J–F150W, H–F200W: ``Config.JWST_PARTNER_FILTER``; the
-field's F200W where a matched filter is not cached). All panels cover the
-same 25.5″ tile.
+universal:…, member:…, milestone:…, or any saved output) and the native
+NEXUS image (``jwst``) in the NIRCam filter matched to the band (VIS–F090W,
+Y–F115W, J–F150W, H–F200W: ``Config.JWST_PARTNER_FILTER``; the field's F200W
+where a matched filter is not cached). All panels cover the same 25.5″ tile.
 
 ``band`` = one Euclid band (every panel gets its own asinh display stretch)
 or ``temp`` (Euclid LR and SR in the viewer's "Temp" colour —
@@ -47,8 +46,12 @@ from matplotlib.figure import Figure
 from PIL import Image as PILImage
 
 from euclid_polish.config import Config
+from euclid_polish.eval.real_tiles import listing, tile_entry
+from euclid_polish.eval.stored_models import model_list, model_specs
 from euclid_polish.visualization.color import eye_rgb
-from euclid_polish.web.helpers import model_catalog, real_tiles, viewer_data
+from euclid_polish.web.helpers import (
+    viewer_data,
+)
 from euclid_polish.web.helpers.paths import REPO_ROOT
 
 SOURCE = "nexus"
@@ -133,16 +136,16 @@ def model_short(spec: str) -> str:
     """Compact plate title of a spec: ``member:member_196`` → ``member 196``,
     ``universal:member_211`` → ``universal 211``."""
     if spec == "production":
-        return "production gate"
+        return "production"
     if spec == "mean":
         return "member mean"
     if spec == "rbf":
         return "RBF"
-    if spec.startswith(model_catalog.MEMBER_PREFIX):
+    if spec.startswith(model_specs.MEMBER_PREFIX):
         return "member " + spec.split(":", 1)[1].removeprefix("member_")
-    if spec.startswith(model_catalog.UNIVERSAL_PREFIX):
+    if spec.startswith(model_specs.UNIVERSAL_PREFIX):
         return "universal " + spec.split(":", 1)[1].removeprefix("member_")
-    if spec.startswith(model_catalog.GATE_PREFIX):
+    if spec.startswith(model_specs.GATE_PREFIX):
         return "gate " + spec.split(":", 1)[1]
     return spec
 
@@ -159,7 +162,7 @@ def resolve_request(tiles: str | Sequence[Any], model: str) -> tuple[str, list[P
     must hold an output of the spec (never a silent partial plate): 400 with
     ``missing`` listing the tiles without one."""
     try:
-        spec = model_catalog.canonical_spec(model or "production")
+        spec = model_specs.canonical_spec(model or "production")
     except ValueError as exc:
         raise PlateError(400, str(exc)) from exc
     raw_items = tiles.split(",") if isinstance(tiles, str) else list(tiles)
@@ -219,8 +222,8 @@ def resolve_request(tiles: str | Sequence[Any], model: str) -> tuple[str, list[P
 def _field_id(identifier: str) -> str | None:
     """The cached NEXUS field (mosaic) a tile belongs to, for provenance."""
     try:
-        return str(real_tiles.get_entry(SOURCE, identifier).extras.get("field_id") or "") or None
-    except real_tiles.RealTileError:
+        return str(listing.get_entry(SOURCE, identifier).extras.get("field_id") or "") or None
+    except tile_entry.RealTileError:
         return None
 
 
@@ -336,16 +339,16 @@ def sheet_panel(image: np.ndarray, style: Mapping[str, Any],
 
 
 def tile_file(source_index: int, band: str, spec: str) -> str:
-    return f"nexus_tile{source_index:03d}_{band}__{model_catalog.spec_slug(spec)}.png"
+    return f"nexus_tile{source_index:03d}_{band}__{model_specs.spec_slug(spec)}.png"
 
 
 def sheet_file(band: str, spec: str) -> str:
-    return f"nexus_tiles_{band}__{model_catalog.spec_slug(spec)}.png"
+    return f"nexus_tiles_{band}__{model_specs.spec_slug(spec)}.png"
 
 
 def default_tag(spec: str, now: datetime | None = None) -> str:
     stamp = (now or datetime.now(UTC)).strftime("%Y%m%d")
-    return f"{model_catalog.spec_slug(spec)}-{stamp}"
+    return f"{model_specs.spec_slug(spec)}-{stamp}"
 
 
 def _tile_figure(images, tile: PlateTile, band: str, short: str, filter_name: str,
@@ -382,7 +385,7 @@ def render_plates(tiles: str | Sequence[Any], *, band: str = DEFAULT_BAND, model
     tag = check_tag(tag) if tag else default_tag(spec)
     out_dir = (out_root or plates_root()) / tag
     out_dir.mkdir(parents=True, exist_ok=True)
-    catalog = {item.spec: item for item in model_catalog.list_specs()}
+    catalog = {item.spec: item for item in model_list.list_specs()}
     spec_info = catalog.get(spec)
     short = model_short(spec)
     total = len(resolved) + 1
@@ -479,7 +482,7 @@ def export_render(tag: str, band: str, model: str, *, fmt: str = "png", dpi: int
     if not tiles:
         raise PlateError(404, "no such tile in this render")
     spec, resolved, _meta = resolve_request([str(item["id"]) for item in tiles], model)
-    catalog = {item.spec: item for item in model_catalog.list_specs()}
+    catalog = {item.spec: item for item in model_list.list_specs()}
     spec_info = catalog.get(spec)
     recorded = record.get("model_fingerprint")
     if recorded and spec_info and spec_info.fingerprint and spec_info.fingerprint != recorded:
@@ -547,8 +550,8 @@ def _real_tile_ids(field_id: Any) -> dict[int, str]:
     """NEXUS tile number → real-tile id, for legacy runs that recorded only
     the number. A tile of the run's own field wins over another field's."""
     try:
-        entries = real_tiles.list_entries(SOURCE)
-    except (real_tiles.RealTileError, OSError, ValueError):
+        entries = listing.list_entries(SOURCE)
+    except (tile_entry.RealTileError, OSError, ValueError):
         return {}
     out: dict[int, str] = {}
     exact: set[int] = set()

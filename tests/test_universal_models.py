@@ -1,12 +1,10 @@
-"""Universal models (helpers/universal_models.py + the ensemble_viz read side):
-training time from the training log (rollbacks counted, never deduped), the
-job ledger's recipes and hardware, the FASRC-only rows, the payload of
-``GET /ensemble/universal.json`` (scores, production's own score), the
-panel's model-number cutoff, the score job (Leaderboard metric, own store,
-reuse by fingerprint) and the pull job (registered BEFORE its rsync, never
-an ensemble member). Fakes only: no TensorFlow model, no SSH.
+"""Universal models (web/helpers/universal_models.py and eval/stored_models): training time from
+the training log (rollbacks counted, never deduped), the job ledger's recipes and hardware, the
+FASRC-only rows, the payload of ``GET /ensemble/universal.json`` (scores, production's own score),
+the panel's model-number cutoff, the score job (own store, reuse by fingerprint) and the pull job
+(registered BEFORE its rsync, never active). Fakes only: no TensorFlow model, no SSH.
 
-The fixtures number models below :data:`model_catalog.PANEL_FIRST_MODEL`
+The fixtures number models below :data:`model_specs.PANEL_FIRST_MODEL`
 (257); ``env`` lowers the cutoff to 0 so they are listed, and the cutoff
 tests raise it back."""
 from __future__ import annotations
@@ -24,17 +22,22 @@ import pytest
 
 from euclid_polish import ensemble_registry as er
 from euclid_polish.config import Config
-from euclid_polish.ensemble import member_fingerprint
-from euclid_polish.eval.combiner import combiner_artifact_fingerprint
+from euclid_polish.ensemble_registry import member_fingerprint
 from euclid_polish.eval.knee_psnr import KNEE_GRID_E, integrated_psnr, knee_psnr, stretched_truth
-from euclid_polish.eval.spatial_gate import MIX_LINEAR, SpatialGateCombiner, save_spatial_gate
-from euclid_polish.eval.spatial_gate_fit import init_params
+from euclid_polish.eval.stored_models import (
+    locations,
+    model_specs,
+    model_table,
+    score_store,
+    scoring,
+    training_time,
+)
+from euclid_polish.io import fasrc_cache
 from euclid_polish.observability import JobLog, JobRecord
 from euclid_polish.tracking import default_store
 from euclid_polish.training.target_blur import blur_target_array
 from euclid_polish.web import fasrc_jobs
-from euclid_polish.web.helpers import ensemble_viz as ev
-from euclid_polish.web.helpers import model_catalog, purge_requests
+from euclid_polish.web.helpers import model_archive, model_pull, purge_requests, training_jobs
 from euclid_polish.web.helpers import universal_models as um
 from euclid_polish.web.helpers import universal_spectra as us
 from euclid_polish.web.remote import STATE
@@ -93,10 +96,11 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "DEFAULT_CHECKPOINT_DIR", str(tmp_path / "ckpt/wdsr"))
     monkeypatch.setattr(Config, "VIS_DIR", str(tmp_path / "vis"))
     monkeypatch.setattr(Config, "TRACKING_DIR", str(tmp_path / "tracking"))
-    monkeypatch.setattr(ev, "_sky_records_local_dir", lambda: None)
-    monkeypatch.setattr(ev, "infer_checkpoint_num_res_blocks", lambda d: 32)
+    monkeypatch.setattr(fasrc_cache, "records_local_dir", lambda: str(tmp_path / "no-records"))
+    monkeypatch.setattr(score_store, "N_FIELDS", 2)
+    monkeypatch.setattr(model_table, "infer_checkpoint_num_res_blocks", lambda d: 32)
     monkeypatch.setattr(fasrc_jobs, "JOBLOG", JobLog(str(tmp_path / "joblog.csv")))
-    monkeypatch.setattr(model_catalog, "PANEL_FIRST_MODEL", 0)   # the fixtures' 170–230 are listed
+    monkeypatch.setattr(model_specs, "PANEL_FIRST_MODEL", 0)   # the fixtures' 170–230 are listed
     return tmp_path
 
 
@@ -133,7 +137,7 @@ def test_train_time_counts_every_window_including_rollbacks(env, tmp_path):
             (2000, T0 + 400, 130.0, False),               # rolled back → re-trained
             (3000, T0 + 530, 140.0, False), (4000, T0 + 670, 150.0, False)]
     d = _member(str(tmp_path / "m"), 5, rows=rows)
-    t = um.train_time(d)
+    t = training_time.train_time(d)
     assert t["hours"] == pytest.approx(round(750.0 / 3600, 4))
     assert t["rows"] == 6 and t["rollback_rows"] == 2 and t["steps"] == 4000
     assert t["first_wall"].startswith("2026-") and t["first_wall"] < t["last_wall"]
@@ -142,8 +146,8 @@ def test_train_time_counts_every_window_including_rollbacks(env, tmp_path):
     with zipfile.ZipFile(z, "w") as zf:
         zf.writestr("training_log.csv", _log_text(rows))
         zf.writestr("checkpoint", "x")
-    assert um.train_time(str(z)) == t
-    missing = um.train_time(str(tmp_path / "nowhere"))
+    assert training_time.train_time(str(z)) == t
+    missing = training_time.train_time(str(tmp_path / "nowhere"))
     assert missing["hours"] is None and missing["rows"] == 0
 
 
@@ -157,14 +161,14 @@ def test_ledger_recipes_merge_run_wide_params_with_the_member_spec(env):
     _job("55", ["member_214"], partition="gpu_test", spec=[SPEC_LEARNED], xla="1", bf16="1",
          batch_size="4", crops_per_field="8")
     _job("56", ["member_220"], asinh_knees="0.1,1,10", output_knee="10", steps="5000")
-    recipes = ev.ledger_member_recipes()
+    recipes = training_jobs.ledger_member_recipes()
     assert recipes["member_207"]["num_res_blocks"] == 64
     assert recipes["member_208"]["num_res_blocks"] == 32 and recipes["member_208"]["learn_output_knee"]
     assert recipes["member_214"]["xla"] and recipes["member_214"]["bf16"]
     assert recipes["member_214"]["crops_per_field"] == 8
     assert recipes["member_220"]["asinh_knees"] == [0.1, 1.0, 10.0]
     assert recipes["member_220"]["output_knee"] == 10.0 and recipes["member_220"]["steps"] == 5000
-    assert ev.ledger_universal_names() == {"member_206", "member_207", "member_208",
+    assert training_jobs.ledger_universal_names() == {"member_206", "member_207", "member_208",
                                            "member_214", "member_220"}
 
 
@@ -185,7 +189,7 @@ def test_a_fork_inherits_its_sources_knees_so_a_fork_of_a_universal_model_is_one
     """A fork takes its source's knees, output knee and depth (model.py's
     fork path), whatever its own params say: resolved from the source's
     local origin.json, else its ledger recipe (through chains of forks)."""
-    base = ev.ensemble_dir()
+    base = locations.ensemble_dir()
     _member(base, 196, origin=FIXED)                       # an active universal member
     _member(base, 170)                                     # single knee
     _job("90", ["member_211"], spec=[SPEC_LEARNED], submitted="2026-10-09T00:00:00Z")
@@ -202,7 +206,7 @@ def test_a_fork_inherits_its_sources_knees_so_a_fork_of_a_universal_model_is_one
          submitted="2026-10-10T05:00:00Z")
     _job("97", ["member_306"], mode="fork", fork_from="member_999",
          submitted="2026-10-10T06:00:00Z")                 # unknown source
-    recipes = ev.ledger_member_recipes()
+    recipes = training_jobs.ledger_member_recipes()
     r300 = recipes["member_300"]
     assert r300["asinh_knees"] == KNEES6 and r300["learn_output_knee"] is True
     assert r300["num_res_blocks"] == 16 and r300["fork_from"] == "member_211"
@@ -212,41 +216,20 @@ def test_a_fork_inherits_its_sources_knees_so_a_fork_of_a_universal_model_is_one
     assert recipes["member_302"]["learn_output_knee"] is True
     assert recipes["member_303"]["asinh_knees"] is None    # 170 is single-knee
     assert recipes["member_304"]["asinh_knees"] is None
-    assert ev.ledger_universal_names() == {"member_211", "member_300", "member_301",
+    assert training_jobs.ledger_universal_names() == {"member_211", "member_300", "member_301",
                                            "member_302"}
     # the per-job recipe resolves the same way
-    fork = next(j for j in ev.training_jobs() if j["jobid"] == "91")
-    assert er.is_universal_origin(ev.job_member_recipe(fork, 0))
+    fork = next(j for j in training_jobs.training_jobs() if j["jobid"] == "91")
+    assert er.is_universal_origin(training_jobs.job_member_recipe(fork, 0))
     # and the pulls / mirror keep the forks out of the ensemble
-    assert ev.unregistered_universal_names(base) == ["member_211", "member_300",
+    assert training_jobs.unregistered_universal_names(base) == ["member_211", "member_300",
                                                      "member_301", "member_302"]
     assert [r["name"] for r in um.fasrc_universal_rows()] == [
         "member_211", "member_300", "member_301", "member_302"]
 
 
-def test_names_a_gate_or_cube_manifest_reads_are_never_fasrc_only_universal(env):
-    """195/196 are universal by recipe but ensemble members: when their dirs
-    vanish (the registry drops them from active), a gate or cube manifest
-    that reads them keeps them out of the FASRC-only universal set, so the
-    ensemble pull restores them as members."""
-    base = ev.ensemble_dir()
-    _member(base, 170)
-    er.load_registry(base)
-    _job("70", ["member_195", "member_196"], spec=[SPEC_FIXED, SPEC_FIXED])
-    _job("71", ["member_211"], spec=[SPEC_LEARNED])
-    assert ev.unregistered_universal_names(base) == ["member_195", "member_196", "member_211"]
-    regime = _regime(env)
-    _gate(regime, "spatial_gate_backup_20260101-000000", ["170·psnr", "196·psnr"])
-    os.makedirs(os.path.join(regime, "cubes_validate"))
-    with open(os.path.join(regime, "cubes_validate", "viz_index.json"), "w") as f:
-        json.dump({"member_labels": ["170·psnr", "195·psnr"]}, f)
-    assert ev.gate_and_cube_member_names() == {"member_170", "member_195", "member_196"}
-    assert ev.unregistered_universal_names(base) == ["member_211"]
-    assert [r["name"] for r in um.fasrc_universal_rows()] == ["member_211"]
-
-
 def test_fasrc_rows_list_only_universal_models_that_live_only_on_fasrc(env):
-    base = ev.ensemble_dir()
+    base = locations.ensemble_dir()
     er.add_universal_entry(base, "211")
     _member(base, 196, origin=FIXED)
     _member(base, 150)
@@ -296,40 +279,17 @@ def test_payload_answers_on_an_empty_ensemble(env):
     assert p["available"] is False and p["models"] == [] and p["fasrc"] == []
     assert p["identity"] is None and p["production"] is None and p["production_model"] is None
     assert p["production_comparable"] is False
-    # the gate-era keys are gone
-    assert not {"combiners", "mean_model", "comparable", "weights_pending"} & set(p)
     assert p["knees"] == list(KNEE_GRID_E) and p["bands"] == list(BANDS)
     assert p["integration"] == {"from_e": 0.1, "to_e": 10000.0}
     assert not os.path.exists(os.path.join(str(env), "vis", "ensemble", "starfull", "universal"))
     assert um.universal_payload(starless=True)["notes"] == ["universal models are STARFULL only"]
 
 
-def _gate(regime, name, labels, *, active=None, fit_seconds=None):
-    params = init_params(len(labels), 4, 8, False, [0, 0, 0, 0], seed=1)
-    meta = {"loss": "test", "complete": True}
-    if fit_seconds is not None:
-        meta["fit_seconds"] = fit_seconds
-    comb = SpatialGateCombiner(list(labels), params, width=8, use_lr=False,
-                               mix_space=MIX_LINEAR, fit_meta=meta,
-                               active_members=None if active is None else tuple(active))
-    d = os.path.join(regime, name)
-    save_spatial_gate(comb, d)
-    return d
-
-
-def _diag(rows_usage, rows_source, rows_bins):
-    return {"available": True, "schema": 1, "brightness_names": ["sky", "core"],
-            "usage": dict.fromkeys(BANDS, rows_usage),
-            "usage_source": dict.fromkeys(BANDS, rows_source),
-            "usage_by_brightness": dict.fromkeys(BANDS, rows_bins)}
-
-
 def _world(env):
     """196 (active, fixed knee), 211 (registered universal, learned knee),
-    170 (active, single knee), 150 (archived: hours from its zip), a scored
-    store, the knee payload (its identity is the scores'), the legacy
-    production gate + payload (the member inspector still reads them)."""
-    base = ev.ensemble_dir()
+    170 (active, single knee), 150 (archived: hours from its zip) and a scored
+    store."""
+    base = locations.ensemble_dir()
     er.add_universal_entry(base, "211")                 # registered BEFORE its dir lands
     _member(base, 170, rows=[(1000, T0, 3600.0, False), (2000, T0 + 3600, 3600.0, False)])
     _member(base, 196, origin=FIXED, rows=[(1000, T0, 3600.0, False)])
@@ -358,16 +318,6 @@ def _world(env):
     regime = _regime(env)
     identity = {"records_fp": "fp", "subset": "test", "indices": [0, 1],
                 "target_psf_fwhm_arcsec": 0.066, "knees": list(KNEE_GRID_E)}
-    with open(os.path.join(regime, "ensemble_knee_psnr.json"), "w") as f:
-        json.dump({"available": True, "knees": list(KNEE_GRID_E), "bands": list(BANDS),
-                   "identity": {**identity, "member_labels": ["170·psnr", "196·psnr"]},
-                   "models": [
-                       {"id": "member_0", "kind": "member", "label": "170·psnr",
-                        "integrated": [58, 59, 60, 61], "psnr": [[50] * 4] * 21},
-                       {"id": "ensemble_mean", "kind": "mean", "label": "ensemble mean",
-                        "integrated": [59, 60, 61, 62], "psnr": [[51] * 4] * 21},
-                       {"id": "spatial_gate", "kind": "combiner", "label": "spatial gate",
-                        "integrated": [60, 61, 62, 63], "psnr": [[52] * 4] * 21}]}, f)
     store = os.path.join(regime, "universal")
     os.makedirs(store)
     with open(os.path.join(store, "index.json"), "w") as f:
@@ -382,18 +332,11 @@ def _world(env):
     curves = np.full((2, len(KNEE_GRID_E), 4), 62.0)
     np.savez(os.path.join(store, "member_211.npz"), fields=np.array([0, 1]),
              knees=np.array(KNEE_GRID_E), curves=curves)
-
-    prod = _gate(regime, "spatial_gate_combiner", ["170·psnr", "196·psnr"], fit_seconds=3600.0)
-    diag = _diag([0.75, 0.25], [0.5, 0.5], [[0.9, 0.1], [0.2, 0.8]])
-    diag["artifact_fp"] = combiner_artifact_fingerprint(regime, "spatial_gate_combiner")
-    with open(os.path.join(regime, "spatial_gate_combiner_evals.json"), "w") as f:
-        json.dump({"available": True, "member_labels": ["170·psnr", "196·psnr"],
-                   "band_names": list(BANDS), "gate_diagnostics": diag}, f)
-    return base, regime, d211, prod
+    return base, regime, d211
 
 
 def test_payload_joins_models_scores_and_hardware(env):
-    base, _regime, _d211, _prod = _world(env)
+    base, _regime, _d211 = _world(env)
     p = um.universal_payload()
     assert p["available"] is True
     assert p["identity"]["indices"] == [0, 1]
@@ -415,7 +358,6 @@ def test_payload_joins_models_scores_and_hardware(env):
     assert p["production"] is None and p["production_model"] is None
     assert p["production_comparable"] is False and m211["vs_production_db"] is None
     assert any("no universal model is production" in n for n in p["notes"])
-    assert not {"combiners", "mean_model", "comparable", "weights_pending"} & set(p)
 
     er.set_production(base, "211")
     p = um.universal_payload()
@@ -427,7 +369,7 @@ def test_payload_joins_models_scores_and_hardware(env):
 
 
 def test_vs_production_compares_with_the_production_models_own_score(env):
-    base, regime, _d211, _prod = _world(env)
+    base, regime, _d211 = _world(env)
     er.add_universal_entry(base, "212")                 # registered BEFORE its dir lands
     d212 = _member(base, 212, origin=FIXED, rows=[(1000, T0, 3600.0, False)])
     path = os.path.join(regime, "universal", "index.json")
@@ -451,13 +393,10 @@ def test_vs_production_compares_with_the_production_models_own_score(env):
     assert all(m["vs_production_db"] is None for m in p["models"])
 
 
-def test_payload_flags_stale_scores_when_the_test_fields_change(env):
-    base, regime, _d211, _prod = _world(env)
+def test_payload_flags_stale_scores_when_the_test_fields_change(env, monkeypatch):
+    base, regime, _d211 = _world(env)
     er.set_production(base, "211")
-    path = os.path.join(regime, "ensemble_knee_psnr.json")
-    knee = json.load(open(path))
-    knee["identity"]["indices"] = [0, 1, 2]
-    json.dump(knee, open(path, "w"))
+    monkeypatch.setattr(score_store, "N_FIELDS", 3)
     p = um.universal_payload()
     m211 = next(m for m in p["models"] if m["name"] == "member_211")
     assert m211["score"]["stale"] is True
@@ -468,7 +407,7 @@ def test_payload_flags_stale_scores_when_the_test_fields_change(env):
 def test_the_panel_lists_only_models_from_the_first_model_on(env, monkeypatch):
     """PANEL_FIRST_MODEL (257): older universal models stay registered and
     resolvable but leave the payload, the FASRC rows and the score job's set."""
-    base = ev.ensemble_dir()
+    base = locations.ensemble_dir()
     for n in (211, 257, 260):
         er.add_universal_entry(base, str(n))
         _member(base, n, origin=LEARNED)
@@ -477,7 +416,7 @@ def test_the_panel_lists_only_models_from_the_first_model_on(env, monkeypatch):
     _job("90", ["member_230"], spec=[SPEC_LEARNED])
     _job("91", ["member_261"], spec=[SPEC_LEARNED])
     assert list(um.universal_targets(base)) == ["member_211", "member_257", "member_260"]
-    monkeypatch.setattr(model_catalog, "PANEL_FIRST_MODEL", 257)
+    monkeypatch.setattr(model_specs, "PANEL_FIRST_MODEL", 257)
     assert list(um.universal_targets(base)) == ["member_257", "member_260"]
     assert all(cls == er.UNIVERSAL_CLASS for cls, _d in um.universal_targets(base).values())
     p = um.universal_payload()
@@ -491,44 +430,28 @@ def test_the_panel_lists_only_models_from_the_first_model_on(env, monkeypatch):
 
 
 def test_members_payload_and_member_detail_serve_registered_universal_models(env):
-    base, _regime_dir, _d211, _prod = _world(env)
-    payload = ev.members_payload(False)
+    base, _regime_dir, d211 = _world(env)
+    payload = model_table.members_payload(False)
     assert payload["universal"] == ["member_211"]
     assert [r["name"] for r in payload["members"]] == ["member_170", "member_196"]
-    d = ev.member_detail("211")
+    d = model_table.member_detail("211")
     assert d["class"] == "universal" and d["universal"] is True and d["active"] is False
     row = d["row"]
     assert row["class"] == "universal" and row["name"] == "member_211"
-    assert row["gate_usage"] is None and row["used_by_gate"] is None and row["gate_usage_peak"] is None
     assert row["knee_integrated"]["mean"] == pytest.approx(62.0) and row["score_stale"] is False
-    assert d["gate"] is None and d["curves"]["psnr"]
+    assert d["curves"]["psnr"]
     knee = d["knee"]
-    own = next(m for m in knee["models"] if m["kind"] == "member")
+    (own,) = knee["models"]
     assert own["label"] == "211·psnr" and own["integrated"] == [62.0] * 4
-    assert {m["kind"] for m in knee["models"]} == {"member", "mean", "combiner"}
-    assert d["comparable"] is True
-    assert ev.member_detail("196")["class"] == "member"
-    assert ev.member_detail("196")["comparable"] is None
-    assert ev.member_detail("196")["universal"] is False      # an ensemble member
+    assert model_table.member_detail("196")["class"] == "member"
+    assert model_table.member_detail("196")["universal"] is False      # an ensemble member
+    _member(base, 211, origin=LEARNED, ckpt="ckpt-9")
+    assert model_table.member_detail("211")["row"]["score_stale"] is True
     # registered but not pulled yet: the inspector opens, without a row
     er.add_universal_entry(base, "230")
-    pending = ev.member_detail("230")
+    pending = model_table.member_detail("230")
     assert pending["class"] == "universal" and pending["row"] is None
     assert any("member_230" in n for n in um.universal_payload()["notes"])
-
-
-def test_member_detail_leaves_the_reference_curves_out_when_not_comparable(env):
-    _base, regime, d211, _prod = _world(env)
-    path = os.path.join(regime, "ensemble_knee_psnr.json")
-    knee = json.load(open(path))
-    knee["identity"]["records_fp"] = "regenerated"
-    json.dump(knee, open(path, "w"))
-    d = ev.member_detail("211")
-    assert d["comparable"] is False
-    assert [m["kind"] for m in d["knee"]["models"]] == ["member"]
-    assert d["row"]["score_stale"] is False           # its own score is still current
-    _member(ev.ensemble_dir(), 211, origin=LEARNED, ckpt="ckpt-9")
-    assert ev.member_detail("211")["row"]["score_stale"] is True
 
 
 # ---- score job ---------------------------------------------------------------- #
@@ -562,15 +485,15 @@ def _records(env, monkeypatch, *, fp="fp", size=4):
         return [SimpleNamespace(index=i, data=source[i], pixel_scale_arcsec=0.1)
                 for i in sorted(source)][:num_images]
 
-    monkeypatch.setattr(ev, "_sky_records_local_dir", lambda: records)
-    monkeypatch.setattr(ev, "_eval_records_fingerprint", lambda *a, **k: fp)
-    monkeypatch.setattr(um, "ImageSet", SimpleNamespace(read=read))
-    monkeypatch.setattr(um, "tfrecord_path", lambda d, name: os.path.join(d, name))
+    monkeypatch.setattr(fasrc_cache, "records_local_dir", lambda: records)
+    monkeypatch.setattr(score_store, "test_records_fingerprint", lambda _dir: fp)
+    monkeypatch.setattr(scoring, "ImageSet", SimpleNamespace(read=read))
+    monkeypatch.setattr(scoring, "tfrecord_path", lambda d, name: os.path.join(d, name))
     _FakeEnsemble.made = []
-    monkeypatch.setattr(um, "EnsembleModel", _FakeEnsemble)
-    monkeypatch.setattr(um, "infer_checkpoint_learned_output_knee",
+    monkeypatch.setattr(scoring, "EnsembleModel", _FakeEnsemble)
+    monkeypatch.setattr(scoring, "infer_checkpoint_learned_output_knee",
                         lambda d: (5.0, 6.0, 7.0, 8.0) if d.endswith("211") else None)
-    monkeypatch.setattr(um, "checkpoint_step", lambda d: 3000)
+    monkeypatch.setattr(scoring, "checkpoint_step", lambda d: 3000)
     return lrs, hrs
 
 
@@ -585,17 +508,13 @@ def _expected(lrs, hrs, scale, fields=(0, 1)):
 
 def _score_world(env):
     """170 (active, single knee), 196 and 211 (registered universal models)."""
-    base = ev.ensemble_dir()
+    base = locations.ensemble_dir()
     er.add_universal_entry(base, "196")
     er.add_universal_entry(base, "211")
     _member(base, 170)
     _member(base, 196, origin=FIXED)
     _member(base, 211, origin=LEARNED)
-    regime = _regime(env)
-    with open(os.path.join(regime, "ensemble_knee_psnr.json"), "w") as f:
-        json.dump({"available": True, "identity": {"subset": "test", "indices": [0, 1],
-                                                   "target_psf_fwhm_arcsec": 0.066}}, f)
-    return base, regime
+    return base, _regime(env)
 
 
 def test_score_job_scores_with_the_leaderboard_metric_into_its_own_store(env, monkeypatch):
@@ -608,7 +527,7 @@ def test_score_job_scores_with_the_leaderboard_metric_into_its_own_store(env, mo
     assert _FakeEnsemble.made == [
         {"labels": ["196·psnr"], "include_universal": True, "starless": False},
         {"labels": ["211·psnr"], "include_universal": True, "starless": False}]
-    index = ev.read_universal_scores()
+    index = score_store.read_scores()
     assert index["identity"] == {"records_fp": "fp", "subset": "test", "indices": [0, 1],
                                  "target_psf_fwhm_arcsec": 0.066, "knees": list(KNEE_GRID_E)}
     e211 = index["models"]["member_211"]
@@ -640,11 +559,11 @@ def test_score_job_voids_scores_made_on_other_records(env, monkeypatch):
     _base, regime = _score_world(env)
     _records(env, monkeypatch)
     um.job_universal_score(_Cap(), members=["196"])
-    assert set(ev.read_universal_scores()["models"]) == {"member_196"}
+    assert set(score_store.read_scores()["models"]) == {"member_196"}
     _records(env, monkeypatch, fp="regenerated")
     out = um.job_universal_score(_Cap(), members=["211"])
     assert out["scored"] == ["member_211"]
-    index = ev.read_universal_scores()
+    index = score_store.read_scores()
     assert set(index["models"]) == {"member_211"} and index["identity"]["records_fp"] == "regenerated"
     assert not os.path.exists(os.path.join(regime, "universal", "member_196.npz"))
 
@@ -680,11 +599,11 @@ def test_the_score_job_writes_each_models_spectra_next_to_its_curves(env, monkey
     _records(env, monkeypatch, size=96)
     out = um.job_universal_score(_Cap())
     assert out["spectra"] == ["member_196", "member_211"]
-    record = ev.read_universal_spectra("member_211")
+    record = score_store.read_spectra("member_211")
     assert os.path.isfile(os.path.join(regime, "universal", "member_211.spectra.json"))
     assert record["available"] is True and record["n_fields"] == 2
     assert record["fingerprint"] == member_fingerprint(os.path.join(base, "member_211"))
-    assert record["identity"] == ev.read_universal_scores()["identity"]
+    assert record["identity"] == score_store.read_scores()["identity"]
     assert record["served_step"] == 3000 and record["bands"] == list(BANDS)
     coherence = np.array(record["radial"]["coherence"], float)
     assert coherence.shape == (4, 63) and np.all(coherence[:, :8] > 0.9)
@@ -700,7 +619,7 @@ def test_the_score_job_writes_each_models_spectra_next_to_its_curves(env, monkey
     row = rows["member_211"]
     assert row["status"] == "current" and row["number"] == 211 and row["depth"] == 16
     assert row["knees"] == KNEES6 and row["isotropy_penalty"] == 0.0 and row["steps"] == 3000
-    assert row["mean_psnr"] == ev.read_universal_scores()["models"]["member_211"]["mean"]
+    assert row["mean_psnr"] == score_store.read_scores()["models"]["member_211"]["mean"]
     assert set(row["radial"]) == {"power_sr", "coherence", "transfer"}
     assert "map" not in row and set(row["angular"]) == {"2-3", "3-6", "6-12", "12-21"}
 
@@ -729,7 +648,7 @@ def test_spectra_rerun_a_model_whose_score_is_current_only_when_asked(env, monke
     asked = um.job_universal_score(_Cap(), spectra=True)
     assert asked["scored"] == ["member_196"] and asked["spectra"] == ["member_196"]
     assert asked["reused"] == ["member_211"]
-    assert ev.read_universal_spectra("member_196")["available"] is True
+    assert score_store.read_spectra("member_196")["available"] is True
 
 
 def test_spectra_of_fields_smaller_than_the_windows_say_why(env, monkeypatch):
@@ -752,16 +671,15 @@ def test_the_spectra_payload_answers_on_an_empty_ensemble(env):
 def test_score_job_without_test_records_succeeds_when_every_score_is_current(env, monkeypatch):
     """Every model scored (records present then), the records gone since:
     nothing needs a score, so the job succeeds and leaves the scores as they
-    are; it never measures gate weights."""
+    are."""
     _base, regime = _score_world(env)
     _records(env, monkeypatch)
     um.job_universal_score(_Cap())
-    monkeypatch.setattr(ev, "_sky_records_local_dir", lambda: None)
+    monkeypatch.setattr(score_store, "test_records_fingerprint", lambda _dir: None)
     out = um.job_universal_score(_Cap())
     assert out["scored"] == [] and out["reused"] == ["member_196", "member_211"]
-    assert out["failed"] == {} and "gates" not in out
-    assert set(ev.read_universal_scores()["models"]) == {"member_196", "member_211"}
-    assert not any(name.endswith("_evals.json") for name in os.listdir(regime))
+    assert out["failed"] == {}
+    assert set(score_store.read_scores()["models"]) == {"member_196", "member_211"}
 
 
 def test_score_job_with_nothing_to_score(env):
@@ -791,9 +709,9 @@ class _PullSSH:
     def run(self, cmd, timeout=None):
         for name, origin in {**self.origins, **self.no_checkpoint}.items():
             if f"/{name}/checkpoint" in cmd and f"/{name}/origin.json" in cmd:
-                head = um._CKPT_YES if name in self.origins else um._CKPT_NO
+                head = model_pull._CKPT_YES if name in self.origins else model_pull._CKPT_NO
                 return 0, f"{head}\n{json.dumps(origin)}", ""
-        return 1, f"{um._CKPT_NO}\n", "cat: No such file or directory"
+        return 1, f"{model_pull._CKPT_NO}\n", "cat: No such file or directory"
 
     def rsync_pull(self, remote, local, extra_args=None, timeout=600):
         reg = er.load_registry(self.base)                 # what a page load would do
@@ -810,19 +728,19 @@ class _PullSSH:
 
 
 def _pull_env(env, monkeypatch, ssh):
-    monkeypatch.setattr(ev, "remote_ensemble_dir", lambda: "/remote/ensemble")
+    monkeypatch.setattr(model_pull, "remote_ensemble_dir", lambda *_a: "/remote/ensemble")
     monkeypatch.setattr(STATE, "ssh", ssh)
 
 
 def test_pull_registers_before_the_rsync_and_never_activates(env, monkeypatch):
-    base = ev.ensemble_dir()
+    base = locations.ensemble_dir()
     _member(base, 196, origin=FIXED)
     _member(base, 150)
     er.load_registry(base)
     er.archive_member_entry(base, "member_150", zip_path="models/z.zip", commit=None)
     ssh = _PullSSH(base, {"member_211": LEARNED, "member_197": {"asinh_knees": KNEES6}})
     _pull_env(env, monkeypatch, ssh)
-    out = um.job_universal_pull(_Cap(), members=["211", "196", "150", "bad!", "197", "212", "211"])
+    out = model_pull.job_universal_pull(_Cap(), members=["211", "196", "150", "bad!", "197", "212", "211"])
     assert out["pulled"] == ["member_211"]
     assert set(out["refused"]) == {"member_196", "member_150", "bad!", "member_197", "member_212"}
     assert "active ensemble member" in out["refused"]["member_196"]
@@ -842,10 +760,10 @@ def test_pull_registers_before_the_rsync_and_never_activates(env, monkeypatch):
 def test_pull_refuses_a_remote_dir_without_a_checkpoint_before_registering(env, monkeypatch):
     """A job that ended (OOM, cancelled) before its first save leaves an
     origin.json but no checkpoint: refused, nothing registered or rsynced."""
-    base = ev.ensemble_dir()
+    base = locations.ensemble_dir()
     ssh = _PullSSH(base, {}, no_checkpoint={"member_240": LEARNED})
     _pull_env(env, monkeypatch, ssh)
-    out = um.job_universal_pull(_Cap(), members=["240"])
+    out = model_pull.job_universal_pull(_Cap(), members=["240"])
     assert out == {"pulled": [], "refused": {"member_240": out["refused"]["member_240"]}}
     assert "no checkpoint on FASRC" in out["refused"]["member_240"]
     assert ssh.rsyncs == [] and er.load_registry(base)["universal"] == []
@@ -853,7 +771,7 @@ def test_pull_refuses_a_remote_dir_without_a_checkpoint_before_registering(env, 
 
 def test_a_failed_rsync_rolls_back_the_registration_and_the_next_name_still_pulls(
         env, monkeypatch):
-    base = ev.ensemble_dir()
+    base = locations.ensemble_dir()
 
     def partial(local):                     # the manifest landed, the weights did not
         os.makedirs(local, exist_ok=True)
@@ -870,7 +788,7 @@ def test_a_failed_rsync_rolls_back_the_registration_and_the_next_name_still_pull
     ssh = _PullSSH(base, {"member_211": LEARNED, "member_212": LEARNED, "member_213": LEARNED},
                    rsync={"member_211": partial, "member_212": dies})
     _pull_env(env, monkeypatch, ssh)
-    out = um.job_universal_pull(_Cap(), members=["211", "212", "213"])
+    out = model_pull.job_universal_pull(_Cap(), members=["211", "212", "213"])
     assert out["pulled"] == ["member_213"]
     assert "no loadable checkpoint" in out["refused"]["member_211"]
     assert "not registered" in out["refused"]["member_211"]
@@ -886,7 +804,7 @@ def test_a_failed_refresh_of_a_registered_model_keeps_its_registration(env, monk
     """A registered model whose dir is gone (a failed pull, the mirror) is
     pulled again from its FASRC row; when that fails too it stays
     registered, its partial dir is removed, and it is still offered."""
-    base = ev.ensemble_dir()
+    base = locations.ensemble_dir()
     er.add_universal_entry(base, "211")             # registered, its dir removed
     _job("81", ["member_211"], spec=[SPEC_LEARNED])
     assert [(r["name"], r["registered"]) for r in um.fasrc_universal_rows()] == [
@@ -900,31 +818,11 @@ def test_a_failed_refresh_of_a_registered_model_keeps_its_registration(env, monk
 
     ssh = _PullSSH(base, {"member_211": LEARNED}, rsync={"member_211": partial})
     _pull_env(env, monkeypatch, ssh)
-    out = um.job_universal_pull(_Cap(), members=["211"])
+    out = model_pull.job_universal_pull(_Cap(), members=["211"])
     assert "stays registered" in out["refused"]["member_211"]
     assert er.load_registry(base)["universal"] == ["member_211"]
     assert not os.path.exists(os.path.join(base, "member_211"))
     assert [r["name"] for r in um.fasrc_universal_rows()] == ["member_211"]
-
-
-def test_pull_refuses_a_name_a_local_gate_or_cube_manifest_reads(env, monkeypatch):
-    """195/196 are universal by recipe but ensemble members: if their dirs
-    vanish (dropped from active), the gate that reads them still names them,
-    so the universal pull must not turn them into standalone models."""
-    base = ev.ensemble_dir()
-    _member(base, 170)
-    er.load_registry(base)
-    regime = _regime(env)
-    _gate(regime, "spatial_gate_combiner", ["170·psnr", "196·psnr"])
-    os.makedirs(os.path.join(regime, "cubes"))
-    with open(os.path.join(regime, "cubes", "viz_index.json"), "w") as f:
-        json.dump({"member_labels": ["170·psnr", "195·psnr"]}, f)
-    ssh = _PullSSH(base, {"member_195": FIXED, "member_196": FIXED})
-    _pull_env(env, monkeypatch, ssh)
-    out = um.job_universal_pull(_Cap(), members=["195", "196"])
-    assert out["pulled"] == [] and set(out["refused"]) == {"member_195", "member_196"}
-    assert all("ensemble member" in r for r in out["refused"].values())
-    assert ssh.rsyncs == [] and er.load_registry(base)["universal"] == []
 
 
 def test_the_remote_probe_command_reads_the_checkpoint_and_origin_in_one_call(tmp_path):
@@ -944,20 +842,20 @@ def test_the_remote_probe_command_reads_the_checkpoint_and_origin_in_one_call(tm
         for fn, text in files.items():
             (root / name / fn).write_text(text)
     ssh = _LocalSSH()
-    assert um._remote_probe(ssh, str(root), "member_01") == (LEARNED, "")
-    assert um._remote_probe(ssh, str(root), "member_02") == (FIXED, "")
-    assert "no checkpoint on FASRC" in um._remote_probe(ssh, str(root), "member_03")[1]
-    assert "no origin.json" in um._remote_probe(ssh, str(root), "member_04")[1]
-    assert "unreadable" in um._remote_probe(ssh, str(root), "member_05")[1]
-    assert "no checkpoint on FASRC" in um._remote_probe(ssh, str(root), "member_06")[1]
+    assert model_pull._remote_probe(ssh, str(root), "member_01") == (LEARNED, "")
+    assert model_pull._remote_probe(ssh, str(root), "member_02") == (FIXED, "")
+    assert "no checkpoint on FASRC" in model_pull._remote_probe(ssh, str(root), "member_03")[1]
+    assert "no origin.json" in model_pull._remote_probe(ssh, str(root), "member_04")[1]
+    assert "unreadable" in model_pull._remote_probe(ssh, str(root), "member_05")[1]
+    assert "no checkpoint on FASRC" in model_pull._remote_probe(ssh, str(root), "member_06")[1]
 
 
 def test_pull_needs_fasrc_and_names(env, monkeypatch):
     monkeypatch.setattr(STATE, "ssh", None)
     with pytest.raises(RuntimeError, match="not connected"):
-        um.job_universal_pull(_Cap(), members=["211"])
+        model_pull.job_universal_pull(_Cap(), members=["211"])
     with pytest.raises(RuntimeError, match="name the universal models"):
-        um.job_universal_pull(_Cap(), members=[])
+        model_pull.job_universal_pull(_Cap(), members=[])
 
 
 # ---- archive / restore -------------------------------------------------------- #
@@ -965,23 +863,22 @@ def test_pull_needs_fasrc_and_names(env, monkeypatch):
 def test_a_universal_model_archives_and_restores_as_a_universal_model(env, monkeypatch):
     default_store().create_campaign("universal archive")
     monkeypatch.setattr(STATE, "ssh", None)             # the FASRC delete is only flagged
-    base = ev.ensemble_dir()
+    base = locations.ensemble_dir()
     er.add_universal_entry(base, "211")
     _member(base, 211, origin=LEARNED)
     _member(base, 170)
     er.load_registry(base)
-    out = ev.job_archive_member(_Cap(), name="member_211")
-    assert out["class"] == "universal" and out["stale_regime"] is None
+    out = model_archive.job_archive_member(_Cap(), name="member_211")
+    assert out["class"] == "universal"
     assert out["zip"] == "universal-member-211.zip"
-    assert ev._pending_archived_members(False) == []       # no evaluation goes stale
     reg = er.load_registry(base)
     assert reg["universal"] == [] and reg["active"] == ["member_170"]
     assert reg["archived"][0]["class"] == "universal"
     assert not os.path.isdir(os.path.join(base, "member_211"))
-    archived = ev.member_detail("211")                    # a tombstone now
+    archived = model_table.member_detail("211")                    # a tombstone now
     assert archived["class"] == "universal" and archived["universal"] is False
     assert archived["active"] is False and archived["archived"]["class"] == "universal"
-    restored = ev.job_restore_member(_Cap(), name="211")
+    restored = model_archive.job_restore_member(_Cap(), name="211")
     assert restored["member"] == "member_211"
     reg = er.load_registry(base)
     assert reg["universal"] == ["member_211"] and reg["active"] == ["member_170"]

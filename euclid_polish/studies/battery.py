@@ -1,9 +1,8 @@
 """Battery studies: a finished model-battery run (:mod:`euclid_polish.eval.battery`,
 ``scripts/model_battery.py --study``) frozen as a study of Figures › Studies.
 
-An ensemble study freezes the active membership and recomputes its numbers;
-a battery study freezes any chosen single models (``universal:``,
-``milestone:``, production) through what the battery already measured: the
+It compares any chosen models (``universal:``, ``milestone:``, production)
+through what the battery measured: the
 comparison table and the paired comparisons (``battery.json``), the report
 (``battery.md``) and every figure (``figure-<name>.png``). The files are
 copied as they are, hashed into the manifest and sealed read-only like any
@@ -19,7 +18,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from euclid_polish.provenance.gitinfo import capture_git
-from euclid_polish.studies.freeze import mirror_numbers
+from euclid_polish.studies import store as study_store
 from euclid_polish.studies.store import StudyError, StudyStore
 
 KIND = "battery"
@@ -42,6 +41,27 @@ def describe(meta: Mapping[str, Any], source: str) -> dict[str, Any]:
             "records_fp": meta.get("records_fp"), "records_dir": meta.get("records_dir"),
             "seconds": meta.get("seconds"), "source": os.path.abspath(source),
             "figures": [figure_number(p) for p in meta.get("figures") or []]}
+
+
+def _connected(ssh: Any) -> bool:
+    return ssh is not None and bool(getattr(ssh, "is_connected", lambda: False)())
+
+
+def mirror_numbers(store: StudyStore, study_id: str, ssh: Any,
+                   remote_tracking_dir: str) -> dict[str, Any]:
+    """Best-effort ``rsync`` of the study directory to holylabs (no delete)."""
+    target = study_store.remote_numbers_dir(remote_tracking_dir, study_id)
+    if not _connected(ssh):
+        return {"ok": False, "error": "not connected to FASRC (the next tracking sync "
+                                      "mirrors it)", "remote_dir": target}
+    try:
+        rc, _out, err = ssh.rsync_push(str(store.path(study_id)), target, timeout=900)
+    except Exception as exc:  # noqa: BLE001 — the mirror is best-effort
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}", "remote_dir": target}
+    if rc != 0:
+        return {"ok": False, "error": f"rsync exit {rc}: {str(err).strip()[:300]}",
+                "remote_dir": target}
+    return {"ok": True, "remote_dir": target}
 
 
 def freeze(battery_dir: str, *, name: str, note: str = "", store: StudyStore | None = None,

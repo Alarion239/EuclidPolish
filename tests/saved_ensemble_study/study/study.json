@@ -1,0 +1,839 @@
+{
+  "schema": 1,
+  "id": "20261220-055217-loss-study",
+  "name": "Loss study",
+  "note": "l1 vs l2",
+  "created": "2026-12-20T05:52:17+00:00",
+  "regime": "starfull",
+  "complete": true,
+  "numbers": {
+    "members.csv": {
+      "sha256": "46c1c8c1eeb69a50931537205e873c23ca49a887c4016a96c1e58808a8de606f",
+      "bytes": 1067
+    },
+    "knee_psnr.json": {
+      "sha256": "c781350916972f5b30c168b75252d38ace2c93e6128881216c3edb0522ffc35a",
+      "bytes": 11680
+    },
+    "integrated.csv": {
+      "sha256": "27a65bd56c42ea17e9c5f772176fb4c0c4413864b6c79026277e95f55c145d6d",
+      "bytes": 1686
+    },
+    "training_curves.json": {
+      "sha256": "5ba8665b09e04e1a03ac97aff4e825740f39e1c1b58c3b35b3ae3c141088793b",
+      "bytes": 1854
+    },
+    "gate.json": {
+      "sha256": "19063d246385c421e11f0fc88da3b53f33e55608e9243aed2fefa7ac96b556c3",
+      "bytes": 3335
+    },
+    "real.json": {
+      "sha256": "03c7abee616064cea33f7cb4cbea3837688ac24d5d3bda6c4ef7cef7dc08bca4",
+      "bytes": 107
+    },
+    "thumbs/test-00000.jpg": {
+      "sha256": "f1aaba56e34bc8b90c196fcf3766d32a1eaa20cbcf49ac1cba0d03969bd52b4c",
+      "bytes": 455
+    },
+    "thumbs/test-00001.jpg": {
+      "sha256": "8bd4cab569edc229e5c6c3ed386453cc5e3638610b7da68b9f7d0240e0b618d5",
+      "bytes": 439
+    },
+    "thumbs/test-00002.jpg": {
+      "sha256": "2d12c161b0bf4a4fc52ec47f5646c3aa3e0cb34cb4e3d0730b60b2688184450a",
+      "bytes": 440
+    },
+    "thumbs/blackout-00002.jpg": {
+      "sha256": "0fb5e7757f63b540571589176a1b3eef2c1176e6deae4a7d8897314e44584af1",
+      "bytes": 437
+    }
+  },
+  "fields": [
+    {
+      "fid": "test-00000",
+      "kind": "test",
+      "ref": "00000",
+      "label": "test \u00b7 test \u00b7 idx 0",
+      "state": "uploaded",
+      "estimated_bytes": 26496,
+      "remote_dir": "/n/holylabs/lab/me/EuclidPolish/study_fields/20261220-055217-loss-study/test-00000",
+      "products": {
+        "member_01": {
+          "sha256": "1aa16df0470d831e9761f6b4538a56592cbd26efbacb96f43397f95d01cfec99",
+          "bytes": 3969,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "member_02": {
+          "sha256": "4b2f7cce0c59e7131ab28e7ed9fc9fc195aedb47a938733a9e6369c16df7fd88",
+          "bytes": 3975,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "member_03": {
+          "sha256": "27a51e7bad8ec2436d03cc521f43e45b96a2e2372539f6c45adbe11d519e0a61",
+          "bytes": 3975,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "mean": {
+          "sha256": "35613c314412cac0bd9bf75146ed81375fdde6e04c1a6cc2edd59b46cea3a277",
+          "bytes": 3965,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "gate": {
+          "sha256": "1aa16df0470d831e9761f6b4538a56592cbd26efbacb96f43397f95d01cfec99",
+          "bytes": 3969,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "lr": {
+          "sha256": "3f5ab37e0e18c7b2599c12726aac00b13ca5f4a53e468cb3b9e9c9d557d3d9a6",
+          "bytes": 1161,
+          "shape": [
+            8,
+            8,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "hr": {
+          "sha256": "13fcfe3b2fc5a1f98b5f94ede07f997b9cf80150f9772580ea5fc11437566333",
+          "bytes": 3971,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "truth.json": {
+          "sha256": "96b1bebbde865e2db62df7918e80435650feb3d16ef58275705cf2ee2d7beb12",
+          "bytes": 726
+        },
+        "field.json": {
+          "sha256": "208b2756024c0f8f29d44af1c18b4965ed18b69290cb97301e3320d9a7b5e5ff",
+          "bytes": 2155
+        }
+      },
+      "bytes": 27866,
+      "gate": {
+        "available": true,
+        "baked": true
+      }
+    },
+    {
+      "fid": "test-00001",
+      "kind": "test",
+      "ref": "00001",
+      "label": "test \u00b7 test \u00b7 idx 1",
+      "state": "uploaded",
+      "estimated_bytes": 26496,
+      "remote_dir": "/n/holylabs/lab/me/EuclidPolish/study_fields/20261220-055217-loss-study/test-00001",
+      "products": {
+        "member_01": {
+          "sha256": "6a4a20c23558e8c4fb9dce69d4e5e05ca7d04c7e5426a44a7f5e991e9e98b162",
+          "bytes": 3965,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "member_02": {
+          "sha256": "b71bf49548b38b08d99fd9be06e99c24820c7a66de7c6a305b1c2cef61f0347d",
+          "bytes": 3976,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "member_03": {
+          "sha256": "358d54c86d46c47dd30a2a36255e1bd06228d07d85fcdae38fdcfe71f7d6d647",
+          "bytes": 3968,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "mean": {
+          "sha256": "e931c7d85de1e21422977d7dfaa7e097794aedbc04302fd8957ab779b2576cda",
+          "bytes": 3963,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "gate": {
+          "sha256": "6a4a20c23558e8c4fb9dce69d4e5e05ca7d04c7e5426a44a7f5e991e9e98b162",
+          "bytes": 3965,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "lr": {
+          "sha256": "4e31455c8c91b5351a9621817d64baf4bcf339573910ebc22524353014076032",
+          "bytes": 1171,
+          "shape": [
+            8,
+            8,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "hr": {
+          "sha256": "e01dbbcbd24027741cee4751331e0af3fc651d0130ed69f107771172cb9095db",
+          "bytes": 3972,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "truth.json": {
+          "sha256": "7f51e08241f92da94c96ec8c62c3ff09e83f574624f33ce91dfa98f2f3ff1103",
+          "bytes": 724
+        },
+        "field.json": {
+          "sha256": "6443cb0e8a66eee373ca11c22164308673bd9fd3ddbc4131fe18c6cff957401b",
+          "bytes": 2155
+        }
+      },
+      "bytes": 27859,
+      "gate": {
+        "available": true,
+        "baked": true
+      }
+    },
+    {
+      "fid": "test-00002",
+      "kind": "test",
+      "ref": "00002",
+      "label": "test \u00b7 test \u00b7 idx 2",
+      "state": "uploaded",
+      "estimated_bytes": 26496,
+      "remote_dir": "/n/holylabs/lab/me/EuclidPolish/study_fields/20261220-055217-loss-study/test-00002",
+      "products": {
+        "member_01": {
+          "sha256": "359996f391d34cf22447f2d3ca29ba72445579c7d4a70d4b47451dee2062c021",
+          "bytes": 3952,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "member_02": {
+          "sha256": "02cee9c98b4dfbdc76631a8aa23d86dc4bf2935f538c8941ef365b2a5c11c14c",
+          "bytes": 3981,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "member_03": {
+          "sha256": "7b33c2dbe9d47b4990c369d5e80d61452ca3eb9087b85c0d1424d9321c563aad",
+          "bytes": 3962,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "mean": {
+          "sha256": "2dfe5e3f6c48df801af88a255a789ca63646dbcc69bc7dd98f8630884d23f6bb",
+          "bytes": 3964,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "gate": {
+          "sha256": "359996f391d34cf22447f2d3ca29ba72445579c7d4a70d4b47451dee2062c021",
+          "bytes": 3952,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "lr": {
+          "sha256": "f29a6ac77fe94bf9fea6147eeb726295367c086c43374a7df35bff6a5268097e",
+          "bytes": 1163,
+          "shape": [
+            8,
+            8,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "hr": {
+          "sha256": "d8d134ba990350f96786db54535804d6e2a0bf928c2abd48b0a22a4a77ba2732",
+          "bytes": 3956,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "truth.json": {
+          "sha256": "76d1c483b4bfce83ae194aecbb4c384d32cd1803b6e726040bdca03dfb9cbf89",
+          "bytes": 180
+        },
+        "field.json": {
+          "sha256": "e95311885d4dd57f5f613e23177b0425f9be931a89e97b99efc9770c62da8ad7",
+          "bytes": 2155
+        }
+      },
+      "bytes": 27265,
+      "gate": {
+        "available": true,
+        "baked": true
+      }
+    },
+    {
+      "fid": "blackout-00002",
+      "kind": "blackout",
+      "ref": "00002",
+      "label": "blackout \u00b7 test \u00b7 idx 2",
+      "state": "uploaded",
+      "estimated_bytes": 27552,
+      "remote_dir": "/n/holylabs/lab/me/EuclidPolish/study_fields/20261220-055217-loss-study/blackout-00002",
+      "products": {
+        "member_01": {
+          "sha256": "8650bdde2b1569e19cce774d63aee9219761ad56dae6ec0bc272e99d0d966d35",
+          "bytes": 3965,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "member_02": {
+          "sha256": "60fb093f64f93810534c1a4026fb758c77e3927ee4bfe2e86c1fab771adf149f",
+          "bytes": 3976,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "member_03": {
+          "sha256": "29792467f82513406e43ca71973f583af469e143c7b641048595cdedd4dba687",
+          "bytes": 3970,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "mean": {
+          "sha256": "80641fd80a7a7b6a240ff2b8b074cbe58b9d8e94c6c4e1cbb349e621120a00c1",
+          "bytes": 3966,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "gate": {
+          "sha256": "6ca1a7808049b5a303157d11970d93c5687df758cbc3641a8cb58d10ca12b9f2",
+          "bytes": 3966,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "lr": {
+          "sha256": "01edee19aef03399d45b803f202424b83b06394d0156468bcdb899190dac34c6",
+          "bytes": 1120,
+          "shape": [
+            8,
+            8,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "hr": {
+          "sha256": "d8d134ba990350f96786db54535804d6e2a0bf928c2abd48b0a22a4a77ba2732",
+          "bytes": 3956,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "float32"
+        },
+        "mask": {
+          "sha256": "c3452e65aa87d10ee582772e800c25bfd38e437ba65d7fea1b367c6ec21b672a",
+          "bytes": 245,
+          "shape": [
+            16,
+            16,
+            4
+          ],
+          "dtype": "uint8"
+        },
+        "truth.json": {
+          "sha256": "76d1c483b4bfce83ae194aecbb4c384d32cd1803b6e726040bdca03dfb9cbf89",
+          "bytes": 180
+        },
+        "field.json": {
+          "sha256": "e83b8584a8f81fc0e54ac0a1dac3dfbf4e936cb966618dfcd471faed9da81fee",
+          "bytes": 2617
+        }
+      },
+      "bytes": 27961,
+      "gate": {
+        "available": true,
+        "baked": false,
+        "reads": 3
+      }
+    }
+  ],
+  "commit": null,
+  "identity": {
+    "labels": [
+      "01\u00b7psnr",
+      "02\u00b7psnr",
+      "03\u00b7psnr"
+    ],
+    "fingerprints": {
+      "01\u00b7psnr": "ckpt-5:3:1797745937",
+      "02\u00b7psnr": "ckpt-5:3:1797745937",
+      "03\u00b7psnr": "ckpt-5:3:1797745937"
+    },
+    "records_fp": "fp",
+    "gate_fingerprint": "15349ff1ab173a1ba3744035848771888cf4a1b9ac23180558ff2bf5c81027d0"
+  },
+  "numbers_complete": true,
+  "remote": {
+    "field_root": "/n/holylabs/lab/me/EuclidPolish/study_fields/20261220-055217-loss-study",
+    "numbers_dir": "/n/holylabs/lab/me/EuclidPolish/tracking/studies/20261220-055217-loss-study"
+  },
+  "ensemble": {
+    "members": [
+      {
+        "label": "01\u00b7psnr",
+        "name": "member_01",
+        "loss": "l1",
+        "asinh_knee": 10.0,
+        "asinh_knees": null,
+        "output_knee": null,
+        "knee_loss": null,
+        "blocks": 32,
+        "bootstrap": null,
+        "noise_aug": null,
+        "icnr": null,
+        "seed": 1001,
+        "step": 2000,
+        "target_steps": 2000,
+        "status": "complete",
+        "created_at": "2026-09-01T00:00:00Z",
+        "commit": "abc1234",
+        "forked_from": null,
+        "op": null,
+        "noise_model": 5,
+        "fingerprint": "ckpt-5:3:1797745937",
+        "psnr_joint": null,
+        "vis_psnr": null,
+        "used_by_gate": true,
+        "timeout": false,
+        "knee_int_VIS": 30.998601386185182,
+        "knee_int_Y_E": 31.321427979450622,
+        "knee_int_J_E": 31.111095414440683,
+        "knee_int_H_E": 31.541957928507532,
+        "knee_int_mean": 31.243270677146004,
+        "origin": {
+          "seed": 1001,
+          "target_steps": 2000,
+          "commit": "abc1234",
+          "created_at": "2026-09-01T00:00:00Z",
+          "noise_model": 5,
+          "loss_norm": "l1",
+          "asinh_knee": 10.0
+        },
+        "job": {
+          "jobid": "32072922",
+          "state": "CANCELLED",
+          "submitted_at": "2026-07-17T06:34:16Z",
+          "ended_at": "2026-07-17T10:57:00",
+          "elapsed_seconds": 30162.0,
+          "req_time_limit": "9:00:00",
+          "gpu_util_mean": 16.9,
+          "mode": "continue"
+        },
+        "size_mb": 0.0
+      },
+      {
+        "label": "02\u00b7psnr",
+        "name": "member_02",
+        "loss": "l2",
+        "asinh_knee": 10.0,
+        "asinh_knees": null,
+        "output_knee": null,
+        "knee_loss": null,
+        "blocks": 32,
+        "bootstrap": null,
+        "noise_aug": null,
+        "icnr": null,
+        "seed": 1002,
+        "step": 2000,
+        "target_steps": 2000,
+        "status": "complete",
+        "created_at": "2026-09-01T00:00:00Z",
+        "commit": "abc1234",
+        "forked_from": null,
+        "op": null,
+        "noise_model": 5,
+        "fingerprint": "ckpt-5:3:1797745937",
+        "psnr_joint": null,
+        "vis_psnr": null,
+        "used_by_gate": true,
+        "timeout": false,
+        "knee_int_VIS": 28.93879999968455,
+        "knee_int_Y_E": 29.236219158495743,
+        "knee_int_J_E": 28.830413617885267,
+        "knee_int_H_E": 29.199313078862264,
+        "knee_int_mean": 29.051186463731955,
+        "origin": {
+          "seed": 1002,
+          "target_steps": 2000,
+          "commit": "abc1234",
+          "created_at": "2026-09-01T00:00:00Z",
+          "noise_model": 5,
+          "loss_norm": "l2",
+          "asinh_knee": 10.0
+        },
+        "job": null,
+        "size_mb": 0.0
+      },
+      {
+        "label": "03\u00b7psnr",
+        "name": "member_03",
+        "loss": "l1",
+        "asinh_knee": 100.0,
+        "asinh_knees": null,
+        "output_knee": null,
+        "knee_loss": null,
+        "blocks": 32,
+        "bootstrap": null,
+        "noise_aug": null,
+        "icnr": null,
+        "seed": 1003,
+        "step": 2000,
+        "target_steps": 2000,
+        "status": "complete",
+        "created_at": "2026-09-01T00:00:00Z",
+        "commit": "abc1234",
+        "forked_from": null,
+        "op": null,
+        "noise_model": 5,
+        "fingerprint": "ckpt-5:3:1797745937",
+        "psnr_joint": null,
+        "vis_psnr": null,
+        "used_by_gate": true,
+        "timeout": false,
+        "knee_int_VIS": 30.10828353390379,
+        "knee_int_Y_E": 30.75845672959844,
+        "knee_int_J_E": 30.706917343238803,
+        "knee_int_H_E": 30.997901694129894,
+        "knee_int_mean": 30.642889825217733,
+        "origin": {
+          "seed": 1003,
+          "target_steps": 2000,
+          "commit": "abc1234",
+          "created_at": "2026-09-01T00:00:00Z",
+          "noise_model": 5,
+          "loss_norm": "l1",
+          "asinh_knee": 100.0
+        },
+        "job": null,
+        "size_mb": 0.0
+      }
+    ],
+    "labels": [
+      "01\u00b7psnr",
+      "02\u00b7psnr",
+      "03\u00b7psnr"
+    ],
+    "n_members": 3
+  },
+  "gate": {
+    "available": true,
+    "state": "current",
+    "detail": "Reads 3 of the 3 active members.",
+    "name": "spatial_gate_p2",
+    "dir": "spatial_gate_combiner",
+    "kind": "spatial_gate",
+    "member_labels": [
+      "01\u00b7psnr",
+      "02\u00b7psnr",
+      "03\u00b7psnr"
+    ],
+    "reads": [
+      "01\u00b7psnr",
+      "02\u00b7psnr",
+      "03\u00b7psnr"
+    ],
+    "mix_space": "linear",
+    "use_lr": false,
+    "fitted_at": "2026-12-20T05:52:17+00:00",
+    "width": 8,
+    "fingerprint": "15349ff1ab173a1ba3744035848771888cf4a1b9ac23180558ff2bf5c81027d0",
+    "fit": {
+      "loss": "test",
+      "promoted_from": "spatial_gate_p2",
+      "train_field_count": 0,
+      "holdout_field_count": 0
+    },
+    "promoted_from": "spatial_gate_p2"
+  },
+  "records": {
+    "records_fp": "fp",
+    "subset": "test",
+    "indices": [
+      0,
+      1,
+      2
+    ],
+    "target": "hr",
+    "target_psf_fwhm_arcsec": 0.066,
+    "records_dir": "/data/study/records",
+    "generation": null,
+    "noise_models": [
+      "5"
+    ],
+    "psnr_peak_e": 8291843.653217429
+  },
+  "evaluation": {
+    "evaluated_at": "2026-12-20T05:52:17+00:00",
+    "checks": [
+      {
+        "id": "eval-members",
+        "ok": true,
+        "tone": "good",
+        "title": "Evaluation vs members",
+        "detail": "The evaluation matches the active members.",
+        "action": "evaluate"
+      },
+      {
+        "id": "eval-records",
+        "ok": true,
+        "tone": "good",
+        "title": "Evaluation vs records",
+        "detail": "The test records are the ones evaluated.",
+        "action": "evaluate"
+      },
+      {
+        "id": "eval-gate",
+        "ok": true,
+        "tone": "good",
+        "title": "Evaluation vs production gate",
+        "detail": "The production gate is the one evaluated.",
+        "action": "evaluate"
+      },
+      {
+        "id": "gate-members",
+        "ok": true,
+        "tone": "good",
+        "title": "Production gate vs members",
+        "detail": "Fitted for the 3 active members.",
+        "action": "combiners"
+      },
+      {
+        "id": "knee",
+        "ok": false,
+        "tone": "warn",
+        "title": "No PSNR-vs-knee curves",
+        "detail": "Compute them from the cached test cubes.",
+        "action": "knee"
+      }
+    ],
+    "headline": {
+      "metric": null,
+      "knee_e": 100.0,
+      "n_scored": null,
+      "production": {
+        "psnr": null,
+        "vs_mean_db": null,
+        "vs_best_member_db": null
+      },
+      "mean": {
+        "psnr": null,
+        "vs_mean_member_db": null
+      },
+      "best_member": {
+        "psnr": null,
+        "label": null,
+        "mean_member_psnr": null
+      },
+      "knee": {
+        "available": false,
+        "stale": false,
+        "n_fields": null,
+        "integration": null,
+        "production": null,
+        "production_bands": null,
+        "mean": null,
+        "best_member": null,
+        "best_member_label": null
+      }
+    }
+  },
+  "blocks": [
+    {
+      "id": "members",
+      "title": "Members",
+      "state": "current",
+      "detail": "3 active starfull members, each with its recipe (origin.json), steps and checkpoint fingerprint."
+    },
+    {
+      "id": "test_cubes",
+      "title": "Test-set curves",
+      "state": "current",
+      "detail": "3 test fields \u00d7 3 members; per-field PSNR-vs-knee curves are computed from them at freeze."
+    },
+    {
+      "id": "gate",
+      "title": "Production gate",
+      "state": "current",
+      "detail": "Reads 3 of the 3 active members."
+    },
+    {
+      "id": "gate_diagnostic",
+      "title": "Gate weight diagnostic",
+      "state": "current",
+      "detail": "Held-out weight per member (all / sources / brightness)."
+    },
+    {
+      "id": "compare",
+      "title": "Combiner comparison",
+      "state": "current",
+      "detail": "Report 20260928-101010 of None."
+    },
+    {
+      "id": "training_curves",
+      "title": "Training curves",
+      "state": "current",
+      "detail": "3 of 3 members have a training log."
+    },
+    {
+      "id": "real",
+      "title": "Real-tile metrics",
+      "state": "missing",
+      "detail": "No Sky \u203a Compare run used this membership."
+    }
+  ],
+  "warnings": [
+    "Real-tile metrics: No Sky \u203a Compare run used this membership."
+  ],
+  "models": [
+    {
+      "id": "01\u00b7psnr",
+      "kind": "member",
+      "label": "01\u00b7psnr"
+    },
+    {
+      "id": "02\u00b7psnr",
+      "kind": "member",
+      "label": "02\u00b7psnr"
+    },
+    {
+      "id": "03\u00b7psnr",
+      "kind": "member",
+      "label": "03\u00b7psnr"
+    },
+    {
+      "id": "mean",
+      "kind": "mean",
+      "label": "mean of members"
+    },
+    {
+      "id": "gate",
+      "kind": "gate",
+      "label": "production gate"
+    }
+  ],
+  "knees": [
+    0.1,
+    0.2,
+    0.3,
+    0.5,
+    1.0,
+    2.0,
+    3.0,
+    5.0,
+    10.0,
+    20.0,
+    30.0,
+    50.0,
+    100.0,
+    200.0,
+    300.0,
+    500.0,
+    1000.0,
+    2000.0,
+    3000.0,
+    5000.0,
+    10000.0
+  ],
+  "bands": [
+    "VIS",
+    "Y_E",
+    "J_E",
+    "H_E"
+  ],
+  "knee_fields": [
+    0,
+    1,
+    2
+  ],
+  "completed": "2026-12-20T05:52:19+00:00"
+}

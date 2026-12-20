@@ -1,8 +1,8 @@
-"""Ensemble routes: the registry's members and one model's detail, the
-training jobs and curves, the production switch, archive / restore, the
+"""Routes of the Models workspace: the registered models and one model's detail,
+the training jobs and curves, the production switch, archive / restore, the
 universal models (payload, milestones, spectra, score, pull) and the
-train-command preview. Every ``/ensemble/*`` route defaults ``mode`` to
-STARFULL; errors under ``/ensemble/`` are JSON ``{error}``.
+train-command preview. ``mode`` defaults to STARFULL; errors under
+``/ensemble/`` are JSON ``{error}``.
 """
 
 from __future__ import annotations
@@ -11,38 +11,29 @@ from flask import jsonify, request
 
 from euclid_polish import ensemble_registry
 from euclid_polish.ensemble_registry import member_name
+from euclid_polish.eval.stored_models import model_table, training_curves
+from euclid_polish.eval.stored_models.locations import ensemble_dir
+from euclid_polish.eval.stored_models.scoring import universal_targets
 from euclid_polish.web import errors
 from euclid_polish.web.fasrc_gate import requires_fasrc
 from euclid_polish.web.fasrc_pipeline import TaskParamError
 from euclid_polish.web.helpers import milestones
-from euclid_polish.web.helpers.ensemble_viz import (
-    ensemble_dir,
-    gate_and_cube_member_names,
-    job_archive_member,
-    job_restore_member,
+from euclid_polish.web.helpers.model_archive import job_archive_member, job_restore_member
+from euclid_polish.web.helpers.model_pull import job_universal_pull
+from euclid_polish.web.helpers.remote_curves import remote_training_curves
+from euclid_polish.web.helpers.training_jobs import (
     ledger_universal_names,
-    member_detail,
-    members_payload,
     train_command_preview,
-    training_curves_payload,
     training_jobs,
 )
-from euclid_polish.web.helpers.remote_curves import remote_training_curves
-from euclid_polish.web.helpers.universal_models import (
-    job_universal_pull,
-    job_universal_score,
-    universal_payload,
-    universal_targets,
-)
+from euclid_polish.web.helpers.universal_models import job_universal_score, universal_payload
 from euclid_polish.web.helpers.universal_spectra import spectra_map_payload, spectra_payload
 from euclid_polish.web.jobs import REGISTRY
 
 
 def _mode_starless(default: str = "starfull") -> bool:
-    """Star regime for a request (``?mode=`` / form ``mode=``). starfull and
-    starless artifacts are fully detached; the console sends ``mode=starfull``
-    on every read (Models is starfull-only since 064fa13). STARFULL is the
-    default (the production regime since 3aa5c86); starless is opt-in."""
+    """Star regime of a request (``?mode=`` / form ``mode=``): STARFULL unless
+    it asks for ``starless``."""
     src = request.args if request.args.get("mode") is not None else request.form
     return (src.get("mode", default) or default).lower() == "starless"
 
@@ -52,7 +43,7 @@ def _bad(message: str, status: int = 400):
 
 
 def _active_member_names() -> set[str]:
-    """The active members of the ensemble registry (``member_NN``)."""
+    """The active models of the registry that are not universal (``member_NN``)."""
     return set(ensemble_registry.load_registry(ensemble_dir())["active"])
 
 
@@ -88,19 +79,17 @@ def _form_list(name: str) -> list[str]:
     return [token.strip() for token in str(raw).split(",") if token.strip()]
 
 
-def register(app):
-    errors.json_errors_for(app, "/ensemble/")
-
+def _register_members(app):
     @app.route("/ensemble/members.json")
     def ensemble_members_json():
-        """Members tab: one joined row per active member of the regime."""
-        return jsonify(members_payload(_mode_starless()))
+        """One joined row per active member of the regime."""
+        return jsonify(model_table.members_payload(_mode_starless(), training_jobs()))
 
     @app.route("/ensemble/member/<name>.json")
     def ensemble_member_json(name: str):
-        """One member's inspector payload (active or archived)."""
+        """One model's inspector payload (active, universal or archived)."""
         try:
-            detail = member_detail(name)
+            detail = model_table.member_detail(name, training_jobs())
         except ValueError as exc:
             return _bad(str(exc))
         if detail is None:
@@ -130,14 +119,12 @@ def register(app):
         return jsonify({"ok": True, "production": name,
                         "spec": f"universal:{name}" if name else "production"})
 
-    # ---- training curves -------------------------------------------------- #
-
     @app.route("/ensemble/training-curves.json")
     def ensemble_training_curves_json():
-        """Per-member training series (rollback-deduped) for the in-browser
-        charts — registry-active members: joint + per-band PSNR, the loss
+        """Training series (rollback-deduped) for the in-browser charts —
+        registry-active members: joint + per-band PSNR, the loss
         series, gradient norm and step time, with the facets the lines colour
-        by — then the members of recent training jobs that are not pulled yet
+        by — then the models of recent training jobs that are not pulled yet
         (``remote``: training or finished on FASRC), read live from their
         event streams. Registered universal models count as local (never
         fetched); a remote entry of a model the job log created as a
@@ -149,28 +136,25 @@ def register(app):
             [*registry["active"], *registry["universal"]],
             [str(t.get("name")) for t in registry["archived"]],
             universal_names=ledger_universal_names(base=base))
-        return jsonify({"members": training_curves_payload() + remote})
+        return jsonify({"members": training_curves.active_training_curves() + remote})
 
-    # ---- archive, restore, train preview ------------------------------------ #
 
+def _register_archive(app):
     @app.route("/ensemble/archive-member", methods=["POST"])
     def ensemble_archive_member():
-        """Retire one member: zip → tracking campaign, registry tombstone,
-        member dir deleted, regime marked stale (its cached cubes go in the
-        follow-up stale-cube purge). Reduces the ensemble. A registered
-        universal model archives the same way (no regime goes stale). The
-        name is validated (and must be active or a registered universal
-        model) before the job starts: 400 JSON."""
+        """Retire one model: zip → tracking campaign, registry tombstone, folder
+        deleted. The name is validated (and must be active or a registered
+        universal model) before the job starts: 400 JSON."""
         try:
             name = member_name(request.form.get("member") or "")
         except ValueError as exc:
             return _bad(str(exc))
         if name not in _active_member_names() and name not in _universal_member_names():
-            return _bad(f"{name} is not an active ensemble member or a universal model")
+            return _bad(f"{name} is not an active member or a universal model")
         if ensemble_registry.production_name(ensemble_dir()) == name:
             return _bad(f"{name} is the production model — make another model production first")
         job_id = REGISTRY.spawn(
-            f"ensemble: archive {name} → tracking",
+            f"model: archive {name} → tracking",
             target=lambda cap: job_archive_member(cap, name=name),
         )
         return jsonify({"ok": True, "job_id": job_id})
@@ -183,13 +167,13 @@ def register(app):
         except ValueError as exc:
             return _bad(str(exc))
         job_id = REGISTRY.spawn(
-            f"ensemble: restore {name} from its archive zip",
+            f"model: restore {name} from its archive zip",
             target=lambda cap: job_restore_member(cap, name=name),
             kind="member-restore")
         return jsonify({"ok": True, "job_id": job_id})
 
-    # ---- universal models ------------------------------------------------ #
 
+def _register_universal(app):
     @app.route("/ensemble/universal.json")
     def ensemble_universal_json():
         """Models › Universal: every universal model the panel lists
@@ -227,6 +211,8 @@ def register(app):
                                                   "model, or not computed yet"}), 404
         return jsonify(payload)
 
+
+def _register_universal_jobs(app):
     @app.route("/ensemble/universal/score", methods=["POST"])
     def ensemble_universal_score():
         """Score the universal models (``members``: comma list, default every
@@ -258,8 +244,7 @@ def register(app):
     def ensemble_universal_pull():
         """Pull universal models from FASRC as standalone models (``members``:
         comma list, required; registered before the rsync, never activated).
-        Active or archived names, and names a local gate or cube manifest
-        reads, are refused up front (local job)."""
+        Active or archived names are refused up front (local job)."""
         try:
             members = list(dict.fromkeys(member_name(token) for token in _form_list("members")))
         except ValueError as exc:
@@ -268,15 +253,11 @@ def register(app):
             return _bad("name the universal models to pull (members)")
         registry = ensemble_registry.load_registry(ensemble_dir())
         tombstoned = {str(t.get("name")) for t in registry["archived"]}
-        ensemble_names = gate_and_cube_member_names()
         for name in members:
             if name in registry["active"]:
-                return _bad(f"{name} is an active ensemble member")
+                return _bad(f"{name} is an active member")
             if name in tombstoned:
                 return _bad(f"{name} is archived (tombstoned)")
-            if name in ensemble_names and name not in registry["universal"]:
-                return _bad(f"{name} is an ensemble member (a local gate or cube manifest "
-                            "reads it) — the ensemble pull restores it")
         job, started = REGISTRY.spawn_exclusive(
             f"universal: pull {', '.join(members)} from FASRC",
             lambda cap: job_universal_pull(cap, members=members),
@@ -295,3 +276,11 @@ def register(app):
             return jsonify(train_command_preview(form))
         except (ValueError, TaskParamError) as exc:
             return _bad(str(exc))
+
+
+def register(app):
+    errors.json_errors_for(app, "/ensemble/")
+    _register_members(app)
+    _register_archive(app)
+    _register_universal(app)
+    _register_universal_jobs(app)

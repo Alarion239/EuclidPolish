@@ -8,7 +8,10 @@ from pathlib import Path
 
 from flask import jsonify, request, send_file
 
-from euclid_polish.web.helpers import jwst_euclid, model_catalog
+from euclid_polish.eval.stored_models import model_list, model_specs
+from euclid_polish.web.helpers import (
+    jwst_euclid,
+)
 from euclid_polish.web.helpers.jwst_euclid import (
     _cached_pair_is_usable,
     _read_nexus_field_manifest,
@@ -71,12 +74,12 @@ def _nexus_inference_request(identifier: str, form) -> tuple[list[str] | None, s
     tiles = raw_tiles or None
     if tiles is not None:
         _selected_positions(_read_nexus_field_manifest(identifier) or {}, tiles)
-    specs = model_catalog.parse_specs(form.get("spec") or model_catalog.SPEC_PRODUCTION)
+    specs = model_specs.parse_specs(form.get("spec") or model_specs.SPEC_PRODUCTION)
     if len(specs) != 1:
-        raise ValueError("pass exactly one model spec (spec=production, mean, member:<N>, "
-                         "gate:<variant>, universal:<N> or rbf)")
+        raise ValueError("pass exactly one model spec (spec=production, member:<N>, "
+                         "universal:<N> or milestone:<member>@<step>)")
     try:
-        item = model_catalog.resolve_spec(specs[0])
+        item = model_list.resolve_spec(specs[0])
     except KeyError as exc:
         raise ValueError(str(exc.args[0] if exc.args else exc)) from None
     if not item.available:
@@ -96,7 +99,6 @@ def register(app):
             "sr_count": field.get("sr_count", 0),
             "current_sr_count": field.get("current_sr_count", 0),
             "stale_sr_count": field.get("stale_sr_count", 0),
-            "active_combiner_kind": field.get("active_combiner_kind"),
             # tiles with each NIRCam filter matched to VIS / Y / J
             "matched_band_counts": field.get("matched_band_counts", {}),
         } for field in nexus_fields()]
@@ -243,7 +245,7 @@ def register(app):
         if _manifest(identifier) is None:
             return jsonify({"error": "save a valid JWST × Euclid field before inference"}), 404
         job_id = REGISTRY.spawn(
-            label=f"run STARFULL combiner ({identifier})",
+            label=f"run the production model ({identifier})",
             target=lambda cap: run_starfull_pair_inference(
                 identifier,
                 progress=lambda done, total, label: cap.tick(done, total, label),

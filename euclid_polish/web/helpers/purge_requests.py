@@ -1,11 +1,11 @@
 """Durable "a stale-cube purge is due" flag.
 
-Jobs that make cached cubes stale (archiving or pulling members, the FASRC
-ensemble mirror, a records sync) call :func:`request_stale_purge`; the job
+Jobs that replace or remove a checkpoint (archiving or pulling a model, the
+FASRC mirror) call :func:`request_stale_purge`; the job
 registry's finish hook (:mod:`euclid_polish.web.helpers.stale_purge`) starts
 the purge once no job runs. A file under ``<vis>/ensemble`` so a request
 survives a console restart. Config-only imports: the modules that request a
-purge must not import the purge itself (an import cycle via ensemble_viz)."""
+purge must not import the purge itself."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def read_pending() -> dict[str, Any] | None:
 
 
 def request_stale_purge(reason: str) -> None:
-    """Record that cached cubes may have gone stale (``reason``: what
+    """Record that cached outputs may have gone stale (``reason``: what
     happened). Each request gets a fresh ``requested_at`` token."""
     with _LOCK:
         reasons = [str(r) for r in (read_pending() or {}).get("reasons", [])]

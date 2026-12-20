@@ -1,23 +1,19 @@
-"""Model studies: frozen, whole-ensemble comparisons for the paper.
+"""Model studies: frozen comparisons of models for the paper.
 
-A study freezes everything needed to compare the ensemble's members — every
-active member's recipe and scores, the production gate, per-field
-PSNR-vs-knee curves, training curves, the gate diagnostic and the combiner
-comparison, the real-tile metrics — into an immutable record that outlives
-the members (archiving a member never touches a study), plus up to
-:data:`~euclid_polish.studies.store.MAX_FIELDS` fields stored on holylabs and
-fetched on demand.
+A study freezes what a comparison measured into an immutable record that
+outlives the models (archiving a model never touches a study). A battery
+study keeps the results, the report and the figures of one run of
+``scripts/model_battery.py``. Studies of an ensemble, whose numbers are
+per-field PSNR curves of every member, open the same way; their attached
+sky fields are stored on holylabs and fetched on demand.
 
 * :mod:`~euclid_polish.studies.store` — the study store (manifest, numbers,
   sidecars, guarded delete, remote locations);
-* :mod:`~euclid_polish.studies.candidates` — what a freeze would capture now
-  (read-only);
-* :mod:`~euclid_polish.studies.numbers` — the numbers files;
-* :mod:`~euclid_polish.studies.fields` — packing, verified upload and fetch
-  of attached fields;
+* :mod:`~euclid_polish.studies.battery` — freezing a battery run;
+* :mod:`~euclid_polish.studies.fields` — the verified fetch of attached
+  fields;
 * :mod:`~euclid_polish.studies.cache` — the local fetched-field cache (LRU,
   disk margin);
-* :mod:`~euclid_polish.studies.freeze` — the freeze / resume job;
 * :mod:`~euclid_polish.studies.stats` — paired bootstrap and group bands;
 * :mod:`~euclid_polish.studies.render` — publication figures + their CSVs.
 """

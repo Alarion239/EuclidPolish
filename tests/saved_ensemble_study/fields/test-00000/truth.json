@@ -1,0 +1,38 @@
+{
+  "subset": "test",
+  "field_index": 0,
+  "present": true,
+  "sources": [
+    {
+      "row": 0,
+      "type": "galaxy",
+      "x_pix": 4.0,
+      "y_pix": 5.0,
+      "flux_vis_e": 100.0,
+      "flux_y_e": null,
+      "flux_j_e": null,
+      "flux_h_e": null,
+      "z": null,
+      "re_arcsec": null,
+      "theta_E_arcsec": null,
+      "orientation": null,
+      "mag_y_e": null,
+      "mag_j_e": null,
+      "mag_h_e": null,
+      "target_vis_mag": null,
+      "render": null,
+      "subhalo_id": null,
+      "source_subhalo_id": null,
+      "sfr_class": null,
+      "off_field": false,
+      "mag_vis": null
+    }
+  ],
+  "counts": {
+    "galaxy": 1,
+    "star": 0,
+    "lens": 0,
+    "other": 0,
+    "off_field": 0
+  }
+}

@@ -1,11 +1,13 @@
-"""The study store: immutable, whole-ensemble model comparisons for the paper.
+"""The study store: immutable comparisons of models for the paper.
 
 A study is a directory ``<Config.TRACKING_DIR>/studies/<id>/``::
 
-    study.json        the manifest (ensemble snapshot, gate + records identity,
+    study.json        the manifest (compared models, records identity,
                       numbers and field hashes, ``complete``)
-    numbers/          members.csv, knee_psnr.json, integrated.csv,
-                      training_curves.json, gate.json, real.json, thumbs/
+    numbers/          the files of a battery study (battery.json, battery.md,
+                      figure-<name>.png), or of a study of an ensemble
+                      (members.csv, knee_psnr.json, integrated.csv,
+                      training_curves.json, gate.json, real.json, thumbs/)
     note.json         the note (mutable sidecar)
     selections.json   named member selections (mutable sidecar)
 
@@ -48,8 +50,6 @@ MANIFEST = "study.json"
 NUMBERS = "numbers"
 NOTE = "note.json"
 SELECTIONS = "selections.json"
-#: At most this many fields may be attached to one study.
-MAX_FIELDS = 10
 #: The remote directory (beside the mirrored tracking dir) holding the fields.
 FIELD_ROOT_NAME = "study_fields"
 _STUDY_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[a-z0-9][a-z0-9-]{0,39}$")
@@ -316,7 +316,7 @@ class StudyStore:
                 "numbers not written" if not manifest.get("numbers") else "not sealed")
         ensemble = manifest.get("ensemble") or {}
         gate = manifest.get("gate") or {}
-        # A battery study (studies.battery) compares chosen models, not the membership.
+        # A battery study (studies.battery) lists its models itself, the others by their members.
         models = [str(m.get("name")) for m in (manifest.get("battery") or {}).get("models") or []]
         return {
             "id": study_id, "name": manifest.get("name"), "created": manifest.get("created"),
@@ -438,7 +438,6 @@ class StudyStore:
 
 __all__ = [
     "FIELD_ROOT_NAME",
-    "MAX_FIELDS",
     "SCHEMA",
     "StudyError",
     "StudyStore",

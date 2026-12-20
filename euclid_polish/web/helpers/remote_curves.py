@@ -15,7 +15,6 @@ when the job log created it as a universal model; one SSH call reads the
 from __future__ import annotations
 
 import json
-import math
 import shlex
 import threading
 import time
@@ -23,7 +22,8 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 from euclid_polish.config import Config
-from euclid_polish.training import log_plot
+from euclid_polish.eval.stored_models.training_curves import series_from_records
+from euclid_polish.io.tolerant import as_int, finite
 from euclid_polish.web import fasrc_jobs
 from euclid_polish.web.remote import STATE
 
@@ -32,69 +32,10 @@ from euclid_polish.web.remote import STATE
 MAX_AGE_S = 3 * 24 * 3600.0
 #: Seconds one fetch of the remote curves is reused.
 TTL_S = 20.0
-#: Band → training-log column of its validation PSNR.
-BAND_LOG_COLUMNS = {"VIS": "psnr_vis", "Y_E": "psnr_y_e",
-                    "J_E": "psnr_j_e", "H_E": "psnr_h_e"}
 
 _RECORD_SEP = "\x1e"
 _cache: dict[str, Any] = {"at": 0.0, "key": None, "members": []}
 _lock = threading.Lock()
-
-
-def _finite(value: Any) -> float | None:
-    try:
-        v = float(value)
-    except (TypeError, ValueError):
-        return None
-    return v if math.isfinite(v) else None
-
-
-def series_from_records(records: Iterable[dict]) -> dict | None:
-    """One member's rollback-deduped validation history from training-log
-    rows (or ``metric`` events, which carry the same columns): joint and
-    per-band PSNR, the combined training loss, the raw loss, the gradient norm
-    (mean and max) and the wall time per 1000 steps, each ``[[step, value],
-    …]``. ``None`` when there is neither a PSNR nor a loss to draw."""
-    recs = [r for r in records if str(r.get("is_baseline", "")).strip()
-            not in ("1", "1.0", "true", "True")]
-    recs = log_plot.dedupe_latest_per_step(recs)
-
-    def col(key: str) -> list[list[float]]:
-        # 5 significant digits: plenty for a chart, ~40 % less JSON.
-        out = []
-        for r in recs:
-            v = _finite(r.get(key))
-            if v is not None and r.get("step") is not None:
-                out.append([int(r["step"]), float(f"{v:.5g}")])
-        return out
-
-    step_time = []
-    previous = None
-    for r in recs:
-        step, dur = r.get("step"), _finite(r.get("duration_s"))
-        if step is not None and dur is not None and dur > 0:
-            span = int(step) - (previous if previous is not None else 0)
-            if span > 0:
-                step_time.append([int(step), float(f"{dur * 1000.0 / span:.4g}")])
-        if step is not None:
-            previous = int(step)
-    series = {
-        "psnr": col("psnr_stretched"),
-        "band_psnr": {band: col(key) for band, key in BAND_LOG_COLUMNS.items()},
-        "loss_series": col("combined_loss"),
-        "train_loss": col("loss"),
-        "gnorm": col("gnorm_avg"),
-        "gnorm_max": col("gnorm_max"),
-        "step_time": step_time,
-    }
-    if not (series["psnr"] or series["loss_series"]):
-        return None
-    return series
-
-
-def _int(value: Any) -> int | None:
-    v = _finite(value)
-    return int(v) if v is not None else None
 
 
 def _member_specs(params: dict) -> list[dict]:
@@ -114,7 +55,7 @@ def remote_tasks(rows: Sequence[dict], skip: set[str], *,
     out: list[dict] = []
     seen = set(skip)
     for row in rows:
-        submitted = _finite(row.get("submitted_at"))
+        submitted = finite(row.get("submitted_at"))
         if submitted is None or now - submitted > max_age_s:
             continue
         try:
@@ -126,7 +67,7 @@ def remote_tasks(rows: Sequence[dict], skip: set[str], *,
         mode = str(params.get("mode") or "add")
         raw = params.get("members") if mode == "continue" else params.get("member_names")
         names = [n.strip() for n in str(raw or "").split(",") if n.strip()]
-        count = max(1, _int(params.get("array_count")) or 1)
+        count = max(1, as_int(params.get("array_count")) or 1)
         specs = _member_specs(params)
         jobid = str(row.get("jobid") or "")
         for i, name in enumerate(names):
@@ -144,15 +85,15 @@ def remote_tasks(rows: Sequence[dict], skip: set[str], *,
                 knees = [float(q) for q in knees.split(",") if q.strip()] or None
             out.append({"name": name, "jobid": jobid, "events_path": str(path), "facets": {
                 "loss_norm": str(spec.get("loss") or params.get("loss") or "l1"),
-                "blocks": _int(spec.get("num_res_blocks", params.get("num_res_blocks")))
+                "blocks": as_int(spec.get("num_res_blocks", params.get("num_res_blocks")))
                 or Config.DEFAULT_NUM_RES_BLOCKS,
-                "asinh_knee": _finite(spec.get("asinh_knee", params.get("asinh_knee"))),
+                "asinh_knee": finite(spec.get("asinh_knee", params.get("asinh_knee"))),
                 "asinh_knees": knees or None,
                 "output_knee": (None if learned
-                                else _finite(spec.get("output_knee", params.get("output_knee")))),
+                                else finite(spec.get("output_knee", params.get("output_knee")))),
                 "learned_output_knee": learned,
                 "knee_loss": spec.get("knee_loss", params.get("knee_loss")) if knees else None,
-                "target_steps": _int(params.get("steps")),
+                "target_steps": as_int(params.get("steps")),
                 "starless": str(spec.get("starless", params.get("starless", "0"))).strip()
                 in ("1", "true", "True"),
             }})
@@ -197,9 +138,9 @@ def remote_entries(tasks: Sequence[dict], streams: Sequence[list[dict]]) -> list
         if series is None:
             continue
         facets = task["facets"]
-        last = max((int(v["step"]) for v in values if _int(v.get("step")) is not None),
+        last = max((int(v["step"]) for v in values if as_int(v.get("step")) is not None),
                    default=None)
-        target = facets.get("target_steps") or _int(next(
+        target = facets.get("target_steps") or as_int(next(
             (v.get("total") for v in reversed(values) if v.get("total")), None))
         out.append({
             "name": task["name"],
@@ -208,7 +149,6 @@ def remote_entries(tasks: Sequence[dict], streams: Sequence[list[dict]]) -> list
             "loss": series["loss_series"],
             **facets,
             "target_steps": target,
-            "test_psnr": None,
             "remote": True,
             "jobid": task["jobid"],
             "last_step": last,
@@ -219,7 +159,7 @@ def remote_entries(tasks: Sequence[dict], streams: Sequence[list[dict]]) -> list
 
 def _tagged(members: Iterable[dict], universal: set[str]) -> list[dict]:
     """Copies of ``members`` with ``universal`` = the job log created that
-    member as a universal model (never an ensemble member in waiting)."""
+    member as a universal model."""
     return [{**m, "universal": m.get("name") in universal} for m in members]
 
 

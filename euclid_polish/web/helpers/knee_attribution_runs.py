@@ -33,14 +33,15 @@ from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
 from euclid_polish.ensemble import EnsembleModel
 from euclid_polish.eval import knee_attribution as ka
+from euclid_polish.eval.real_tiles import listing
+from euclid_polish.eval.stored_models import locations, milestones, model_list, model_specs, score_store
 from euclid_polish.image.collection import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.io import atomic as atomic_files
+from euclid_polish.io.fasrc_cache import records_local_dir
 from euclid_polish.observability.cancel import JobCancelled
 from euclid_polish.training.inference import infer_checkpoint_asinh_knees
 from euclid_polish.training.target_blur import blur_target_array
-from euclid_polish.web.helpers import ensemble_viz as ev
-from euclid_polish.web.helpers import milestones, model_catalog, real_tiles
 
 #: 5: noise σ from lag-4 differences (the per-pixel σ of resampled NISP,
 #: 2.6× the old lag-1 estimate); 4: uniform sampling, per-sample weights and
@@ -64,7 +65,7 @@ _KINDS = ("universal", "member", "milestone")
 
 def root() -> Path:
     """``<inference>/knee_attribution`` (next to the experiments)."""
-    return model_catalog.experiments_root().parent / "knee_attribution"
+    return locations.experiments_root().parent / "knee_attribution"
 
 
 def new_run_id() -> str:
@@ -143,16 +144,16 @@ def list_runs(limit: int = 200) -> list[dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 
 def candidate_models() -> list[dict[str, Any]]:
-    """The panel's universal and milestone specs (model_catalog.panel_specs)
+    """The panel's universal and milestone specs (model_list.panel_specs)
     with their knees: available when the catalogue runs them and they read
     several knees (a milestone reads its member's knees)."""
-    base = ev.ensemble_dir()
+    base = locations.ensemble_dir()
     out = []
-    for item in model_catalog.panel_specs():
+    for item in model_list.panel_specs():
         if item.kind not in _KINDS or len(item.reads) != 1:
             continue
         if item.kind == "milestone":
-            member, _ = model_catalog.milestone_of(item.reads[0])
+            member, _ = model_specs.milestone_of(item.reads[0])
             knees = infer_checkpoint_asinh_knees(str(milestones.local_root() / member))
         else:
             name = ensemble_registry.member_name(item.reads[0])
@@ -172,15 +173,15 @@ def candidate_models() -> list[dict[str, Any]]:
 def _load(spec: str):
     """``(KneeNet, member Model)`` of one spec (the ensemble-only rule: a
     member loads as an ensemble of one)."""
-    item = model_catalog.resolve_spec(spec)
+    item = model_list.resolve_spec(spec)
     if item.kind not in _KINDS or len(item.reads) != 1:
         raise ValueError(f"{spec}: not a single multi-knee model")
     if item.kind == "milestone":                            # its own ensemble dir of one
-        member_name, step = model_catalog.milestone_of(item.reads[0])
+        member_name, step = model_specs.milestone_of(item.reads[0])
         model = EnsembleModel(milestones.materialize(member_name, step), labels=[member_name],
                               include_universal=True, starless=False)
     else:
-        model = EnsembleModel(ev.ensemble_dir(), labels=[item.reads[0]],
+        model = EnsembleModel(locations.ensemble_dir(), labels=[item.reads[0]],
                               include_universal=True, starless=False)
     member = model.members[0]
     return ka.KneeNet.from_member(member), member
@@ -193,7 +194,7 @@ def _load(spec: str):
 def synthetic_indices(n: int) -> list[int]:
     """The first ``n`` of the universal scores' test fields (else 0…n−1)."""
     try:
-        identity = json.loads(Path(ev.universal_scores_dir(), "index.json")
+        identity = json.loads(Path(score_store.scores_dir(), "index.json")
                               .read_text(encoding="utf-8")).get("identity") or {}
     except (OSError, ValueError):
         identity = {}
@@ -208,7 +209,7 @@ def _synthetic_fields(indices: Sequence[int]
     star = the starfull HR target minus it (records in index order)."""
     if not indices:
         return
-    records_dir = ev._sky_records_local_dir()
+    records_dir = records_local_dir()
     last = max(indices) + 1
     streams = [iter(ImageSet.read(tfrecord_path(records_dir, kind), num_images=last))
                for kind in ("dirty_test", "hr_test", "clean_test")]
@@ -235,7 +236,7 @@ def _synthetic_fields(indices: Sequence[int]
 
 def _real_lr(ref: str) -> np.ndarray:
     source, _, identifier = ref.partition("/")
-    tile = real_tiles.get_tile(source, identifier)
+    tile = listing.get_tile(source, identifier)
     if not tile.entry.model_ready:
         raise ValueError(f"{ref}: not a 4-band tile")
     return np.asarray(tile.lr_e, np.float32)
@@ -247,7 +248,7 @@ def _real_lr(ref: str) -> np.ndarray:
 
 def parse_request(form: Mapping[str, Any]) -> dict[str, Any]:
     """Validated run parameters from the POST form (:class:`ValueError`)."""
-    specs = model_catalog.parse_specs(str(form.get("models", "") or ""))
+    specs = model_specs.parse_specs(str(form.get("models", "") or ""))
     if not specs:
         raise ValueError("name at least one multi-knee model (models)")
     usable = {m["spec"]: m for m in candidate_models()}
@@ -275,11 +276,11 @@ def parse_request(form: Mapping[str, Any]) -> dict[str, Any]:
     if sampling not in SAMPLINGS:
         raise ValueError(f"sampling must be one of {', '.join(SAMPLINGS)}")
     seed = number("seed", 0, 0, 2 ** 31 - 1)
-    tiles = [f"{s}/{i}" for s, i in real_tiles.parse_refs(str(form.get("tiles", "") or ""))]
+    tiles = [f"{s}/{i}" for s, i in listing.parse_refs(str(form.get("tiles", "") or ""))]
     for ref in tiles:
         source, _, identifier = ref.partition("/")
         try:
-            real_tiles.get_entry(source, identifier)
+            listing.get_entry(source, identifier)
         except Exception as exc:  # noqa: BLE001 — an unknown tile is a 400
             raise ValueError(f"{ref}: {exc}") from exc
     if synthetic == 0 and not tiles:

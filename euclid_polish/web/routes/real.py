@@ -19,14 +19,19 @@ from astropy.io import fits
 from flask import Response, jsonify, request
 
 from euclid_polish.config import Config
-from euclid_polish.web import errors
-from euclid_polish.web.helpers import (
-    experiments,
-    jwst_euclid,
-    model_catalog,
-    real_tiles,
-    sky_atlas,
+from euclid_polish.eval import tile_experiments
+from euclid_polish.eval.real_tiles import (
+    cached_tiles,
+    catalog_targets,
+    headers,
+    listing,
+    tile_entry,
+    tile_results,
 )
+from euclid_polish.eval.stored_models import model_list, model_specs, output_store
+from euclid_polish.io import disk
+from euclid_polish.web import errors
+from euclid_polish.web.helpers import jwst_euclid, sky_atlas, tile_download
 from euclid_polish.web.helpers.paths import _safe_relpath, root_of
 from euclid_polish.web.jobs import REGISTRY, start_exclusive
 
@@ -53,23 +58,23 @@ _OUTPUT_KEYS = ("label", "kind", "fingerprint", "created", "experiment_id", "fil
                 "member_labels", "combiner_kind", "lr_sha", "shape", "legacy", "origin")
 
 
-def _model_rows(entry: real_tiles.TileEntry, current: dict[str, str | None], *,
+def _model_rows(entry: tile_entry.TileEntry, current: dict[str, str | None], *,
                 full: bool) -> tuple[dict, dict]:
     """``(models, outputs)`` of a tile: one row per spec with an output (the
-    C9 store or a legacy SR read in place, :func:`real_tiles.tile_outputs`)
-    that the panel lists (:func:`model_catalog.is_panel_spec`; older outputs
+    C9 store or a legacy SR read in place, :func:`tile_results.tile_outputs`)
+    that the panel lists (:func:`model_specs.is_panel_spec`; older outputs
     stay on disk)."""
-    outputs = {spec: meta for spec, meta in real_tiles.tile_outputs(entry, current).items()
-               if model_catalog.is_panel_spec(spec)}
+    outputs = {spec: meta for spec, meta in tile_results.tile_outputs(entry, current).items()
+               if model_specs.is_panel_spec(spec)}
     rows = {}
     for spec, meta in outputs.items():
         metrics = meta.get("metrics") or {}
-        row = {"state": model_catalog.output_state(meta, current),
+        row = {"state": output_store.output_state(meta, current),
                "legacy": bool(meta.get("legacy"))}
         if full:
             row.update({key: meta.get(key) for key in _OUTPUT_KEYS if key != "legacy"})
             row["metrics"] = {key: metrics.get(key) for key in (
-                "per_band", "summary", "gate_core_weights") if key in metrics}
+                "per_band", "summary") if key in metrics}
             row["image_url"] = (f"/api/real/{entry.source}/{entry.id}/image.fits"
                                 f"?tier=m:{spec}&band=VIS")
         else:
@@ -96,27 +101,27 @@ def _inspectable(path) -> str | None:
     return _safe_relpath(real) if root_of(real) is not None else None
 
 
-def _files(entry: real_tiles.TileEntry, outputs: dict) -> dict[str, str]:
+def _files(entry: tile_entry.TileEntry, outputs: dict) -> dict[str, str]:
     """``{"lr": path, "sr": path, "m:<spec>": path}`` of the tile's FITS that
     Files can open (the card's "Open in Files"; ``sr`` is a catalogue
     object's own evaluation SR)."""
     out = {}
-    lr = _inspectable(real_tiles.lr_path(entry))
+    lr = _inspectable(listing.lr_path(entry))
     if lr:
         out["lr"] = lr
-    sr = _inspectable(real_tiles.catalogue_sr_path(entry))
+    sr = _inspectable(catalog_targets.catalogue_sr_path(entry))
     if sr:
         out["sr"] = sr
     for spec, meta in outputs.items():
-        path = _inspectable(real_tiles.output_path(entry, spec, meta))
+        path = _inspectable(tile_results.output_path(entry, spec, meta))
         if path:
             out[f"m:{spec}"] = path
     return out
 
 
-def _card(entry: real_tiles.TileEntry) -> dict:
-    specs = model_catalog.list_specs()
-    current = model_catalog.current_fingerprints(specs)
+def _card(entry: tile_entry.TileEntry) -> dict:
+    specs = model_list.list_specs()
+    current = model_list.current_fingerprints(specs)
     models, outputs = _model_rows(entry, current, full=True)
     q1_tile = (jwst_euclid.choose_q1_tile(entry.ra, entry.dec, 0.0)
                if entry.ra is not None and entry.dec is not None else None)
@@ -125,11 +130,11 @@ def _card(entry: real_tiles.TileEntry) -> dict:
         **entry.to_dict(),
         "models": models,
         "production_state": sky_atlas.production_state(
-            entry, current.get(model_catalog.SPEC_PRODUCTION), outputs),
+            entry, current.get(model_specs.SPEC_PRODUCTION), outputs),
         "legacy": entry.extras.get("legacy_sr"),
-        "runnable_models": [item.spec for item in model_catalog.panel_specs(specs) if item.available],
-        "experiments": experiments.experiments_for_tile(entry.source, entry.id),
-        "disk": real_tiles.disk_usage(entry),
+        "runnable_models": [item.spec for item in model_list.panel_specs(specs) if item.available],
+        "experiments": tile_experiments.experiments_for_tile(entry.source, entry.id),
+        "disk": tile_results.disk_usage(entry),
         "q1_tile": q1_tile.to_dict() if q1_tile is not None else None,
         "image_urls": {tier: (f"/api/real/{entry.source}/{entry.id}/image.fits"
                               f"?tier={tier}&band=VIS") for tier in tiers},
@@ -138,19 +143,19 @@ def _card(entry: real_tiles.TileEntry) -> dict:
     }
 
 
-def _image(entry: real_tiles.TileEntry, tier: str, band: str) -> tuple[np.ndarray, fits.Header, str]:
+def _image(entry: tile_entry.TileEntry, tier: str, band: str) -> tuple[np.ndarray, fits.Header, str]:
     """``(2-D plane, WCS header, unit)`` of one tier/band of a real tile."""
     if tier == "lr":
-        tile = real_tiles.get_tile(entry.source, entry.id, entry=entry)
+        tile = listing.get_tile(entry.source, entry.id, entry=entry)
         bands = [b.upper() for b in entry.bands]
         if band.upper() not in bands:
             raise ValueError(f"band must be one of {', '.join(entry.bands)}")
         header = tile.wcs_header or fits.Header()
         return tile.lr_e[..., bands.index(band.upper())], header, "electron"
     if tier == "jwst":
-        planes = real_tiles.jwst_planes(entry)
+        planes = listing.jwst_planes(entry)
         if not planes:
-            raise real_tiles.RealTileError(404, f"{entry.ref} has no JWST image")
+            raise tile_entry.RealTileError(404, f"{entry.ref} has no JWST image")
         # a Euclid band picks its matched NIRCam filter (VIS → F090W …)
         wanted = Config.JWST_PARTNER_FILTER.get(band, band).upper()
         plane = next((p for p in planes if p["band"].upper() == wanted), None)
@@ -158,20 +163,20 @@ def _image(entry: real_tiles.TileEntry, tier: str, band: str) -> tuple[np.ndarra
             plane = planes[0]
         if plane is None:
             raise ValueError(f"JWST band must be one of {', '.join(p['band'] for p in planes)}")
-        header = real_tiles.wcs_only_header(plane["header"]) or fits.Header()
+        header = headers.wcs_only_header(plane["header"]) or fits.Header()
         return np.asarray(plane["data"], np.float32), header, "MJy/sr"
     if tier.startswith("m:"):
-        spec = model_catalog.canonical_spec(tier[2:])
-        current = model_catalog.current_fingerprints().get(spec)
+        spec = model_specs.canonical_spec(tier[2:])
+        current = model_list.current_fingerprints().get(spec)
         try:
-            cube, header, _meta = real_tiles.load_output(entry, spec, current=current)
+            cube, header, _meta = tile_results.load_output(entry, spec, current=current)
         except FileNotFoundError:
-            raise real_tiles.RealTileError(
+            raise tile_entry.RealTileError(
                 404, f"{spec} has not been run on {entry.ref} yet") from None
-        bands = [b.upper() for b in real_tiles.BAND_NAMES]
+        bands = [b.upper() for b in tile_entry.BAND_NAMES]
         if band.upper() not in bands:
-            raise ValueError(f"band must be one of {', '.join(real_tiles.BAND_NAMES)}")
-        return cube[..., bands.index(band.upper())], real_tiles.wcs_only_header(header) \
+            raise ValueError(f"band must be one of {', '.join(tile_entry.BAND_NAMES)}")
+        return cube[..., bands.index(band.upper())], headers.wcs_only_header(header) \
             or fits.Header(), "electron"
     raise ValueError("tier must be lr, jwst or m:<spec>")
 
@@ -181,7 +186,7 @@ def _q1_refusal(ra: float, dec: float, force: bool):
     (``None`` when it can): outside every committed Q1 MER polygon, or —
     unless ``force`` — inside only tiles the noise campaign measured as
     unobserved (``rejected``)."""
-    tile = jwst_euclid.choose_q1_tile(ra, dec, real_tiles.TILE_SIZE_ARCSEC)
+    tile = jwst_euclid.choose_q1_tile(ra, dec, tile_download.TILE_SIZE_ARCSEC)
     if tile is None:
         return _fail(f"({ra:.5f}, {dec:+.5f}) is outside the Euclid Q1 MER footprints",
                      code="outside_q1")
@@ -192,38 +197,36 @@ def _q1_refusal(ra: float, dec: float, force: bool):
     return None
 
 
-def register(app):
-    errors.json_errors_for(app, "/api/real/", "/api/models", "/api/experiments")
-
-    @app.errorhandler(real_tiles.RealTileError)
-    def _real_tile_error(exc: real_tiles.RealTileError):
+def _register_tiles(app):
+    @app.errorhandler(tile_entry.RealTileError)
+    def _real_tile_error(exc: tile_entry.RealTileError):
         return jsonify({"ok": False, "error": str(exc)}), exc.code
 
     @app.get("/api/real/sources")
     def api_real_sources():
-        return jsonify(real_tiles.sources_payload())
+        return jsonify(listing.sources_payload())
 
     @app.get("/api/real/<source>")
     def api_real_list(source: str):
-        entries = real_tiles.list_entries(source)
-        current = model_catalog.current_fingerprints()
+        entries = listing.list_entries(source)
+        current = model_list.current_fingerprints()
         tiles = []
         for entry in entries:
             row = entry.to_dict()
             row["models"], outputs = _model_rows(entry, current, full=False)
             row["production_state"] = sky_atlas.production_state(
-                entry, current.get(model_catalog.SPEC_PRODUCTION), outputs)
+                entry, current.get(model_specs.SPEC_PRODUCTION), outputs)
             tiles.append(row)
-        return jsonify({"source": source, **real_tiles.SOURCE_INFO[source],
+        return jsonify({"source": source, **tile_entry.SOURCE_INFO[source],
                         "count": len(tiles), "tiles": tiles})
 
     @app.get("/api/real/<source>/<identifier>")
     def api_real_card(source: str, identifier: str):
-        return jsonify(_card(real_tiles.get_entry(source, identifier)))
+        return jsonify(_card(listing.get_entry(source, identifier)))
 
     @app.get("/api/real/<source>/<identifier>/image.fits")
     def api_real_image(source: str, identifier: str):
-        entry = real_tiles.get_entry(source, identifier)
+        entry = listing.get_entry(source, identifier)
         tier = (request.args.get("tier") or "lr").strip()
         band = (request.args.get("band") or "VIS").strip()
         try:
@@ -246,12 +249,14 @@ def register(app):
         response.headers["Cache-Control"] = "no-cache"
         return response
 
+
+def _register_tile_jobs(app):
     @app.post("/api/real/tiles")
     def api_real_cache_tile():
         try:
             ra = _float_arg(request.form, "ra")
             dec = _float_arg(request.form, "dec")
-            specs = model_catalog.parse_specs(request.form.get("run", ""))
+            specs = model_specs.parse_specs(request.form.get("run", ""))
         except ValueError as exc:
             return _fail(str(exc))
         if not (0.0 <= ra < 360.0 and -90.0 <= dec <= 90.0):
@@ -259,18 +264,18 @@ def register(app):
         refusal = _q1_refusal(ra, dec, _truthy(request.form.get("force")))
         if refusal is not None:
             return refusal
-        identifier = real_tiles.real_tile_id(ra, dec)
-        experiment_id = experiments.new_experiment_id() if specs else None
+        identifier = cached_tiles.real_tile_id(ra, dec)
+        experiment_id = tile_experiments.new_experiment_id() if specs else None
 
         def target(cap):
-            manifest = real_tiles.cache_tile(ra, dec, progress=cap.tick)
+            manifest = tile_download.cache_tile(ra, dec, progress=cap.tick)
             result = {"tile": manifest["id"], "ref": f"tile/{manifest['id']}"}
             if specs:
-                record = experiments.run_experiment(
+                record = tile_experiments.run_experiment(
                     [("tile", manifest["id"])], specs, experiment_id=experiment_id,
                     label=f"cached tile {manifest['id']}", job_id=cap.job.job_id,
                     progress=cap.tick, check_cancelled=cap.check_cancelled)
-                result["experiment"] = experiments.job_result(record)
+                result["experiment"] = tile_experiments.job_result(record)
             return result
 
         # One job per tile id: a second click on the same spot re-attaches
@@ -285,36 +290,38 @@ def register(app):
 
     @app.post("/api/real/<source>/<identifier>/delete-outputs")
     def api_real_delete_outputs(source: str, identifier: str):
-        entry = real_tiles.get_entry(source, identifier)
-        result = experiments.delete_tile_outputs(entry.source, entry.id)
+        entry = listing.get_entry(source, identifier)
+        result = tile_experiments.delete_tile_outputs(entry.source, entry.id)
         sky_atlas.invalidate()
         return jsonify({"ok": True, "ref": entry.ref, **result})
 
+
+def _register_models(app):
     @app.get("/api/models")
     def api_models():
-        return jsonify(model_catalog.catalog_payload())
+        return jsonify(model_list.catalog_payload())
 
     @app.post("/api/experiments")
     def api_experiments_start():
         try:
-            refs = real_tiles.parse_refs(request.form.get("tiles", ""))
-            specs = model_catalog.parse_specs(request.form.get("models", ""))
-            entries, runnable, skipped = experiments.plan(refs, specs)
-        except experiments.DiskSpaceError as exc:
+            refs = listing.parse_refs(request.form.get("tiles", ""))
+            specs = model_specs.parse_specs(request.form.get("models", ""))
+            entries, runnable, skipped = tile_experiments.plan(refs, specs)
+        except disk.DiskSpaceError as exc:
             return _fail(str(exc), 507, code="insufficient_storage",
                          needed_bytes=exc.needed, free_bytes=exc.free)
         except ValueError as exc:
             return _fail(str(exc))
         label = (request.form.get("label") or "").strip()[:200]
-        experiment_id = experiments.new_experiment_id()
+        experiment_id = tile_experiments.new_experiment_id()
 
         def target(cap):
-            record = experiments.run_experiment(
+            record = tile_experiments.run_experiment(
                 refs, specs, experiment_id=experiment_id, label=label,
                 job_id=cap.job.job_id, progress=cap.tick,
                 check_cancelled=cap.check_cancelled)
             sky_atlas.invalidate()
-            return experiments.job_result(record)
+            return tile_experiments.job_result(record)
 
         job_id = REGISTRY.spawn(
             f"experiment · {len(entries)} tile(s) × {len(runnable)} model(s)", target,
@@ -325,11 +332,18 @@ def register(app):
 
     @app.get("/api/experiments")
     def api_experiments_list():
-        return jsonify({"experiments": experiments.list_experiments()})
+        return jsonify({"experiments": tile_experiments.list_experiments()})
 
     @app.get("/api/experiments/<experiment_id>")
     def api_experiment_get(experiment_id: str):
         try:
-            return jsonify(experiments.get_experiment(experiment_id))
+            return jsonify(tile_experiments.get_experiment(experiment_id))
         except KeyError:
             return _fail(f"unknown experiment {experiment_id!r}", 404)
+
+
+def register(app):
+    errors.json_errors_for(app, "/api/real/", "/api/models", "/api/experiments")
+    _register_tiles(app)
+    _register_tile_jobs(app)
+    _register_models(app)

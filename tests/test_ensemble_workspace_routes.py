@@ -1,5 +1,5 @@
 """HTTP contract of the Models workspace routes (routes/ensemble.py): the
-new read endpoints, the job endpoints' validation and the knobs they hand
+read endpoints, the job endpoints' validation and the knobs they hand
 their jobs (spawn stubbed — nothing runs)."""
 from __future__ import annotations
 
@@ -11,10 +11,10 @@ import pytest
 
 from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
+from euclid_polish.eval.stored_models import model_specs
 from euclid_polish.observability import JobLog, JobRecord
 from euclid_polish.web import fasrc_jobs
 from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import model_catalog
 from euclid_polish.web.routes import ensemble as routes
 
 
@@ -57,7 +57,7 @@ def _capture(monkeypatch, name):
     return seen
 
 
-def test_read_endpoints_answer_on_an_empty_ensemble(client):
+def test_read_endpoints_answer_without_models(client):
     for url in ("/ensemble/members.json", "/ensemble/training-jobs.json",
                 "/ensemble/training-curves.json", "/ensemble/universal.json",
                 "/ensemble/universal/spectra.json", "/ensemble/universal/milestones.json"):
@@ -69,26 +69,7 @@ def test_read_endpoints_answer_on_an_empty_ensemble(client):
     assert universal["available"] is False and universal["models"] == []
     spectra = client.get("/ensemble/universal/spectra.json").get_json()
     assert spectra["models"] == [] and spectra["missing"] == []
-    assert universal["fasrc"] == [] and "combiners" not in universal
-
-
-@pytest.mark.parametrize(("method", "url"), [
-    ("GET", "/ensemble/status.json"), ("GET", "/ensemble/overview.json"),
-    ("POST", "/ensemble/evaluate"), ("GET", "/ensemble/combiners.json"),
-    ("POST", "/ensemble/combiners/compare"), ("GET", "/ensemble/combiners/compare.json"),
-    ("POST", "/ensemble/combiners/fit"), ("POST", "/ensemble/combiners/promote"),
-    ("POST", "/ensemble/combiners/archive"), ("POST", "/ensemble/combiners/restore"),
-    ("POST", "/ensemble/knee-psnr"), ("GET", "/ensemble/knee-psnr.json"),
-    ("POST", "/ensemble/member-psnr"), ("GET", "/ensemble/evals.json"),
-    ("POST", "/ensemble/evals/bands"), ("GET", "/ensemble/pixel-trace.json"),
-    ("POST", "/ensemble/pull"), ("GET", "/api/inference/field.json"),
-    ("GET", "/api/inference/diagnostics.json"), ("POST", "/inference/refresh-combiners"),
-    ("GET", "/api/system/production"),
-])
-def test_the_removed_endpoints_are_gone(client, spawned, method, url):
-    r = client.open(url, method=method, headers={"Sec-Fetch-Site": "same-origin"})
-    assert r.status_code in (404, 405), (method, url, r.status_code)
-    assert spawned == []
+    assert universal["fasrc"] == []
 
 
 def test_member_json_404_and_400_are_json(client):
@@ -201,7 +182,7 @@ _UNIVERSAL = {"asinh_knees": [0.1, 1.0, 10.0], "learned_output_knee": {"init_e":
 
 def test_universal_score_validates_the_models_and_passes_knobs(client, exclusive, monkeypatch,
                                                               tmp_path):
-    monkeypatch.setattr(model_catalog, "PANEL_FIRST_MODEL", 0)     # 211 predates the panel's 257
+    monkeypatch.setattr(model_specs, "PANEL_FIRST_MODEL", 0)     # 211 predates the panel's 257
     base = str(tmp_path / "ckpt" / "ensemble")
     ensemble_registry.add_universal_entry(base, "211")
     _universal_member(tmp_path, 211, _UNIVERSAL)
@@ -251,7 +232,7 @@ def test_universal_spectra_map_404s_are_json(client, tmp_path):
     assert "member_07" in client.get("/ensemble/universal/spectra/member_07.json").get_json()["error"]
 
 
-def test_universal_pull_needs_names_and_refuses_ensemble_members(client, exclusive, monkeypatch,
+def test_universal_pull_needs_names_and_refuses_active_and_archived_models(client, exclusive, monkeypatch,
                                                                  tmp_path):
     base = str(tmp_path / "ckpt" / "ensemble")
     _universal_member(tmp_path, 196, _UNIVERSAL)
@@ -260,12 +241,8 @@ def test_universal_pull_needs_names_and_refuses_ensemble_members(client, exclusi
     ensemble_registry.archive_member_entry(base, "member_150", zip_path="models/z.zip",
                                            commit=None)
     seen = _capture(monkeypatch, "job_universal_pull")
-    gate = tmp_path / "vis" / "ensemble" / "starfull" / "spatial_gate_combiner"
-    gate.mkdir(parents=True)
-    (gate / "combiner.json").write_text(json.dumps({"member_labels": ["195·psnr"]}))
     for data, needle in (({}, "members"), ({"members": "bad!"}, "bad!"),
-                         ({"members": "196"}, "active"), ({"members": "150"}, "archived"),
-                         ({"members": "195"}, "gate")):
+                         ({"members": "196"}, "active"), ({"members": "150"}, "archived")):
         r = client.post("/ensemble/universal/pull", data=data)
         assert r.status_code == 400 and needle in r.get_json()["error"], data
     assert exclusive == []

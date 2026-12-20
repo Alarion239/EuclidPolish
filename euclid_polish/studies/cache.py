@@ -7,7 +7,7 @@ tracking dir, which the holylabs mirror pushes). "Fetch field" brings the
 core products (:data:`CORE_PRODUCTS`); member SRs are fetched explicitly.
 
 The cache is bounded like the experiments' member-SR cache
-(:class:`experiments.MemberCacheBudget`), per product file: at most
+(:class:`~euclid_polish.eval.stored_models.sr_cache.CacheBudget`), per product file: at most
 :data:`FIELD_CACHE_BUDGET_BYTES` over every study, least recently used
 product files evicted first, and no fetch that would leave less than
 ``disk.MIN_FREE_BYTES`` (5 GiB) free. A product counts as cached only
@@ -33,9 +33,9 @@ from typing import Any
 import numpy as np
 
 from euclid_polish.config import Config
+from euclid_polish.eval.stored_models import model_specs
 from euclid_polish.io import atomic, disk
 from euclid_polish.studies.store import check_field_id, check_study_id
-from euclid_polish.web.helpers import model_catalog
 
 #: Upper bound of the fetched-product cache over every study.
 FIELD_CACHE_BUDGET_BYTES = 2 * 1024 ** 3
@@ -43,15 +43,10 @@ FIELD_CACHE_BUDGET_BYTES = 2 * 1024 ** 3
 CORE_PRODUCTS = ("field.json", "truth.json", "lr", "hr", "mean", "gate", "mask")
 MARKER = ".fetched.json"
 _LOCK = threading.RLock()
-#: Bytes the running freeze / fetch jobs are about to write locally: every
+#: Bytes the running fetches are about to write locally: every
 #: disk-margin check subtracts them, so two jobs cannot jointly break it.
 _RESERVED = 0
 _RESERVE_LOCK = threading.Lock()
-
-
-def reserved_bytes() -> int:
-    with _RESERVE_LOCK:
-        return _RESERVED
 
 
 @contextlib.contextmanager
@@ -79,16 +74,11 @@ def claim(path: Path | str, nbytes: int, *, min_free: int | None = None):
 
 def member_product(label: str) -> str:
     """A member's product name: ``"170·psnr"`` → ``member_170``."""
-    return model_catalog.member_name(label)
+    return model_specs.member_name(label)
 
 
 def cache_root() -> Path:
     return Path(Config.VIS_DIR) / "study_fields"
-
-
-def staging_root() -> Path:
-    """Where a freeze packs one product at a time (hidden, never cached)."""
-    return cache_root() / ".staging"
 
 
 def product_file(name: str) -> str:
@@ -232,4 +222,4 @@ class FieldCache:
 
 
 __all__ = ["CORE_PRODUCTS", "FIELD_CACHE_BUDGET_BYTES", "FieldCache", "cache_root", "claim",
-           "member_product", "product_file", "reserved_bytes", "staging_root"]
+           "member_product", "product_file"]

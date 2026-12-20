@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "fid": "test-00001",
+  "kind": "test",
+  "ref": "00001",
+  "regime": "starfull",
+  "labels": [
+    "01\u00b7psnr",
+    "02\u00b7psnr",
+    "03\u00b7psnr"
+  ],
+  "target": {
+    "kind": "hr",
+    "subset": "test",
+    "fwhm_arcsec": 0.066,
+    "records_fp": "fp",
+    "pixel_scale_arcsec": 0.05
+  },
+  "pixscale": {
+    "lr": 0.1,
+    "sr": 0.05
+  },
+  "wcs": {
+    "lr": null,
+    "sr": null
+  },
+  "label": "test \u00b7 test \u00b7 idx 1",
+  "gate": {
+    "available": true,
+    "baked": true
+  },
+  "products": {
+    "member_01": {
+      "sha256": "6a4a20c23558e8c4fb9dce69d4e5e05ca7d04c7e5426a44a7f5e991e9e98b162",
+      "bytes": 3965,
+      "shape": [
+        16,
+        16,
+        4
+      ],
+      "dtype": "float32"
+    },
+    "member_02": {
+      "sha256": "b71bf49548b38b08d99fd9be06e99c24820c7a66de7c6a305b1c2cef61f0347d",
+      "bytes": 3976,
+      "shape": [
+        16,
+        16,
+        4
+      ],
+      "dtype": "float32"
+    },
+    "member_03": {
+      "sha256": "358d54c86d46c47dd30a2a36255e1bd06228d07d85fcdae38fdcfe71f7d6d647",
+      "bytes": 3968,
+      "shape": [
+        16,
+        16,
+        4
+      ],
+      "dtype": "float32"
+    },
+    "mean": {
+      "sha256": "e931c7d85de1e21422977d7dfaa7e097794aedbc04302fd8957ab779b2576cda",
+      "bytes": 3963,
+      "shape": [
+        16,
+        16,
+        4
+      ],
+      "dtype": "float32"
+    },
+    "gate": {
+      "sha256": "6a4a20c23558e8c4fb9dce69d4e5e05ca7d04c7e5426a44a7f5e991e9e98b162",
+      "bytes": 3965,
+      "shape": [
+        16,
+        16,
+        4
+      ],
+      "dtype": "float32"
+    },
+    "lr": {
+      "sha256": "4e31455c8c91b5351a9621817d64baf4bcf339573910ebc22524353014076032",
+      "bytes": 1171,
+      "shape": [
+        8,
+        8,
+        4
+      ],
+      "dtype": "float32"
+    },
+    "hr": {
+      "sha256": "e01dbbcbd24027741cee4751331e0af3fc651d0130ed69f107771172cb9095db",
+      "bytes": 3972,
+      "shape": [
+        16,
+        16,
+        4
+      ],
+      "dtype": "float32"
+    },
+    "truth.json": {
+      "sha256": "7f51e08241f92da94c96ec8c62c3ff09e83f574624f33ce91dfa98f2f3ff1103",
+      "bytes": 724
+    }
+  }
+}

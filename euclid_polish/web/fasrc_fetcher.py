@@ -100,8 +100,8 @@ def stars_catalog_remote_path() -> str:
 
 
 #: The dataset mirrors a sync writes into the cache, ``(id, label, remote
-#: path)``. Ensemble evaluation, combiner fits and the console read them in
-#: place, so the LRU must never evict them. A directory pins its subtree only:
+#: path)``. The scores of the models and the console read them in place, so
+#: the LRU must never evict them. A directory pins its subtree only:
 #: a sibling such as ``records_v2_local_backup_*`` stays evictable.
 _PINNED_MIRRORS = (
     ("records", "Synthetic records", records_remote_dir),

@@ -40,14 +40,14 @@ from typing import Any
 from astropy.io import fits
 
 from euclid_polish.config import Config
+from euclid_polish.eval import tile_experiments
+from euclid_polish.eval.real_tiles import listing, nexus, tile_entry, tile_results
+from euclid_polish.eval.stored_models import locations, model_list, model_specs
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import Q1_FIELDS, q1_field_for
 from euclid_polish.web.helpers import (
-    experiments,
     fs_stamp,
     jwst_euclid,
-    model_catalog,
-    real_tiles,
 )
 from euclid_polish.web.helpers.status import _cached_fasrc_catalog_dir, _cached_psf_clusters_json
 
@@ -163,7 +163,7 @@ def convex_hull(points: Iterable[tuple[float, float]]) -> list[list[float]]:
 
 def _nexus_footprint() -> dict[str, Any]:
     features = []
-    for field_id, manifest in real_tiles._nexus_manifests():
+    for field_id, manifest in nexus.manifests():
         polygons = jwst_euclid.nexus_tile_polygons(field_id)
         hull = convex_hull(p for polygon in polygons.values() for p in polygon)
         props = {"field_id": field_id, "filter": manifest.get("filter"),
@@ -192,17 +192,17 @@ def _nexus_footprint() -> dict[str, Any]:
 def production_fingerprint() -> str | None:
     """The production spec's fingerprint now (``None`` when it cannot run)."""
     try:
-        spec = model_catalog.resolve_spec(model_catalog.SPEC_PRODUCTION)
+        spec = model_list.resolve_spec(model_specs.SPEC_PRODUCTION)
     except KeyError:
         return None
     return spec.fingerprint if spec.available else None
 
 
-def production_state(entry: real_tiles.TileEntry, fingerprint: str | None,
+def production_state(entry: tile_entry.TileEntry, fingerprint: str | None,
                      outputs: Mapping[str, Mapping[str, Any]] | None = None) -> str:
     """``current`` | ``stale`` | ``missing`` production SR of a real tile.
 
-    Decided on the tile's merged outputs (:func:`real_tiles.tile_outputs`:
+    Decided on the tile's merged outputs (:func:`tile_results.tile_outputs`:
     the C9 store and the legacy NEXUS / pair SRs alike): ``current`` when its
     ``production`` output carries the production fingerprint now; ``stale``
     when that output is older — or when only a legacy SR of the production
@@ -210,8 +210,8 @@ def production_state(entry: real_tiles.TileEntry, fingerprint: str | None,
     ``missing`` otherwise.
     """
     if outputs is None:
-        outputs = real_tiles.tile_outputs(entry, {model_catalog.SPEC_PRODUCTION: fingerprint})
-    stored = outputs.get(model_catalog.SPEC_PRODUCTION)
+        outputs = tile_results.tile_outputs(entry, {model_specs.SPEC_PRODUCTION: fingerprint})
+    stored = outputs.get(model_specs.SPEC_PRODUCTION)
     if stored is not None:
         return "current" if fingerprint and stored.get("fingerprint") == fingerprint else "stale"
     return "stale" if entry.extras.get("legacy_sr") else "missing"
@@ -219,12 +219,12 @@ def production_state(entry: real_tiles.TileEntry, fingerprint: str | None,
 
 def _entry_polygons(source: str) -> dict[str, Any]:
     fingerprint = production_fingerprint()
-    current = {model_catalog.SPEC_PRODUCTION: fingerprint}
+    current = {model_specs.SPEC_PRODUCTION: fingerprint}
     features = []
-    for entry in real_tiles.list_entries(source):
+    for entry in listing.list_entries(source):
         if not entry.polygon:
             continue
-        outputs = real_tiles.tile_outputs(entry, current)
+        outputs = tile_results.tile_outputs(entry, current)
         features.append({
             "id": entry.id, "polygon": entry.polygon,
             "props": {"label": entry.label, "ref": entry.ref, "field": entry.field,
@@ -242,7 +242,7 @@ def _entry_polygons(source: str) -> dict[str, Any]:
 
 def _eval_objects() -> dict[str, Any]:
     rows = []
-    for entry in real_tiles.list_entries("eval"):
+    for entry in listing.list_entries("eval"):
         rows.append([_round(entry.ra), _round(entry.dec), entry.extras.get("grade") or "",
                      entry.extras.get("kind"), _round(entry.extras.get("flux_ratio_sr_over_lr"), 4),
                      entry.id])
@@ -252,14 +252,14 @@ def _eval_objects() -> dict[str, Any]:
 
 def _experiment_points() -> dict[str, Any]:
     by_ref: dict[str, list[str]] = {}
-    for record in experiments.list_experiments():
+    for record in tile_experiments.list_experiments():
         for ref in record.get("tiles") or []:
             by_ref.setdefault(str(ref), []).append(str(record.get("id")))
     rows = []
     for ref, ids in sorted(by_ref.items()):
         source, _, identifier = ref.partition("/")
-        with contextlib.suppress(real_tiles.RealTileError, KeyError):
-            entry = real_tiles.get_entry(source, identifier)
+        with contextlib.suppress(tile_entry.RealTileError, KeyError):
+            entry = listing.get_entry(source, identifier)
             rows.append([_round(entry.ra), _round(entry.dec), ref, len(ids), ids[0]])
     return _points(["ra", "dec", "ref", "experiments", "latest"], rows,
                    inspect_kind="realtile", id_column="ref")
@@ -487,13 +487,13 @@ LAYERS: tuple[LayerSpec, ...] = (
               description="Downloaded JWST × Euclid pairs (JWST menu, or right-click the sky).",
               home=_home("/sky/targets?set=pairs", "Sky › Targets")),
     LayerSpec("experiments", "Comparison tiles", "real", "points", _experiment_points,
-              lambda: (_dir_stamp(experiments.records_root()), real_tiles.sources_stamp()),
+              lambda: (_dir_stamp(tile_experiments.records_root()), listing.sources_stamp()),
               style={"color": "#ff7a45", "shape": "diamond", "size": 8},
               description="Tiles a model comparison ran on.",
               home=_home("/sky/compare", "Sky › Compare")),
     # ── science targets ─────────────────────────────────────────────────
     LayerSpec("eval-objects", "Reconstructed targets", "targets", "points", _eval_objects,
-              lambda: real_tiles.source_stamp("eval"),
+              lambda: listing.source_stamp("eval"),
               style={"color_by": "flux_ratio_sr_over_lr", "shape": "circle", "size": 6},
               description="Lens candidates and Q1 galaxies with a production SR; colour = "
                           "flux SR/LR.",
@@ -559,7 +559,7 @@ LAYERS: tuple[LayerSpec, ...] = (
               lambda: (1,), style={"color": "#7b61ff", "opacity": 0.2},
               description="EDF-N / EDF-S / EDF-F query cones (6°)."),
     LayerSpec("nexus-footprint", "NEXUS F200W mosaic", "coverage", "polygons",
-              _nexus_footprint, lambda: real_tiles.source_stamp("nexus"),
+              _nexus_footprint, lambda: listing.source_stamp("nexus"),
               style={"color": "#f39c12", "opacity": 0.2},
               fill_action={"method": "POST", "url": "/api/jwst-euclid/nexus/download-field",
                            "label": "Cache the NEXUS mosaic + Euclid tiles"},
@@ -594,9 +594,9 @@ def _results_stamp(source: str) -> tuple:
     """A results layer's inputs: the source listing, its model outputs
     (``outputs/<source>/<id>/`` — the id directories' mtimes move with every
     new or rewritten output) and the production fingerprint the states are
-    judged against (members + combiner)."""
-    return (real_tiles.source_stamp(source),
-            fs_stamp.tree_stamp(model_catalog.outputs_root() / source, 1),
+    judged against."""
+    return (listing.source_stamp(source),
+            fs_stamp.tree_stamp(locations.outputs_root() / source, 1),
             _stamp_fingerprint())
 
 
@@ -680,7 +680,7 @@ def at(ra: float, dec: float) -> dict[str, Any]:
                        ra, dec, tile.polygon) * 3600.0, 2)})
     fingerprint = production_fingerprint()
     real = []
-    for entry in real_tiles.entries_containing(ra, dec):
+    for entry in listing.entries_containing(ra, dec):
         real.append({"source": entry.source, "id": entry.id, "ref": entry.ref,
                      "label": entry.label, "has_jwst": entry.has_jwst,
                      "state": production_state(entry, fingerprint),

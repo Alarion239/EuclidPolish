@@ -29,8 +29,12 @@ from flask import jsonify, request, send_file
 from PIL import Image as PILImage
 
 from euclid_polish.config import Config
+from euclid_polish.eval.real_tiles import tile_entry
+from euclid_polish.eval.stored_models import locations, model_list, model_specs, output_store
 from euclid_polish.web import errors
-from euclid_polish.web.helpers import model_catalog, nexus_plates, real_tiles
+from euclid_polish.web.helpers import (
+    nexus_plates,
+)
 from euclid_polish.web.jobs import REGISTRY
 
 #: One plate render at a time (runs may share a tag directory).
@@ -57,9 +61,9 @@ _REAL_THUMB_LOCK = threading.Lock()
 def _production_sidecars() -> list[tuple[Path, dict[str, Any]]]:
     """``(fits path, sidecar)`` of every cached production output whose FITS
     exists, newest first (one glob over the output store; no pixels read)."""
-    slug = model_catalog.spec_slug(model_catalog.SPEC_PRODUCTION)
+    slug = model_specs.spec_slug(model_specs.SPEC_PRODUCTION)
     rows: list[tuple[Path, dict[str, Any]]] = []
-    root = model_catalog.outputs_root()
+    root = locations.outputs_root()
     if not root.is_dir():
         return rows
     for meta_path in root.glob(f"*/*/{slug}.json"):
@@ -81,16 +85,16 @@ def _production_sidecars() -> list[tuple[Path, dict[str, Any]]]:
 def real_sr_items(limit: int = REAL_SR_LIMIT) -> dict[str, Any]:
     """The newest cached production SRs: ``{total, items:[{ref, source, id,
     source_label, label, created, state, thumb}]}``."""
-    current = model_catalog.current_fingerprints()
+    current = model_list.current_fingerprints()
     rows = _production_sidecars()
     items = []
     for _path, meta in rows[:max(0, limit)]:
         source, identifier = str(meta["source"]), str(meta["id"])
         items.append({
             "ref": f"{source}/{identifier}", "source": source, "id": identifier,
-            "source_label": real_tiles.SOURCE_INFO.get(source, {}).get("label", source),
+            "source_label": tile_entry.SOURCE_INFO.get(source, {}).get("label", source),
             "label": meta.get("label"), "created": meta.get("created"),
-            "state": model_catalog.output_state(meta, current),
+            "state": output_store.output_state(meta, current),
             "thumb": f"/api/figures/real-sr/{source}/{identifier}.jpg",
         })
     return {"total": len(rows), "items": items}
@@ -111,8 +115,8 @@ def real_sr_thumbnail(source: str, identifier: str, side: int = REAL_SR_THUMB) -
     of one cached production SR, memoised per file state.
     :class:`FileNotFoundError` when the tile has no cached production SR."""
     side = max(64, min(int(side), REAL_SR_MAX_THUMB))
-    directory = model_catalog.output_dir(source, identifier)
-    path = directory / f"{model_catalog.spec_slug(model_catalog.SPEC_PRODUCTION)}.fits"
+    directory = locations.output_dir(source, identifier)
+    path = directory / f"{model_specs.spec_slug(model_specs.SPEC_PRODUCTION)}.fits"
     if not path.is_file():
         raise FileNotFoundError(f"no cached production SR for {source}/{identifier}")
     stat = path.stat()
@@ -122,7 +126,7 @@ def real_sr_thumbnail(source: str, identifier: str, side: int = REAL_SR_THUMB) -
         if cached is not None:
             _REAL_THUMBS.move_to_end(key)
             return cached
-    cube, _header, _meta = model_catalog.load_output(source, identifier, model_catalog.SPEC_PRODUCTION)
+    cube, _header, _meta = output_store.load_output(source, identifier, model_specs.SPEC_PRODUCTION)
     bands = tuple(Config.LR_INPUT_BAND_NAMES[:cube.shape[-1]])
     image, _style = nexus_plates.panel_image(
         _block_mean(np.nan_to_num(cube), side), {"bands": bands, "asinh": Config.STRETCH_SCALE_E}, "temp")

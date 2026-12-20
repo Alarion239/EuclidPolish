@@ -49,14 +49,13 @@ from euclid_polish.catalog.downloader import DownloadConfig, query_mosaic_tiles
 from euclid_polish.catalog.jwst_overlap import mast_rows_for_scope as _mast_rows_for_scope
 from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.config import Config
-from euclid_polish.ensemble import member_fingerprint
+from euclid_polish.eval.stored_models import checkpoints, model_list, model_specs, output_store, prediction
 from euclid_polish.image.wcs import angular_separation_arcsec
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io import fits_plane
 from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import angular_separation_deg
-from euclid_polish.web.helpers import model_catalog
 
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 _IMAGE_SUFFIXES = (".fits", ".fits.gz", ".fit", ".fit.gz")
@@ -1278,46 +1277,21 @@ def _nexus_tile_has_registered_lr(directory: Path, tile: Mapping[str, Any]) -> b
     return isinstance(path, str) and _is_readable_fits(directory / path)
 
 
-def _starfull_member_fingerprints(
-    base_dir: str, labels: Iterable[str],
-) -> list[str] | None:
-    """Return checkpoint identities in the combiner's ordered member layout."""
-    fingerprints = [
-        member_fingerprint(
-            str(Path(base_dir) / f"member_{str(label).split('·')[0]}"),
-        )
-        for label in labels
-    ]
-    if any(fingerprint is None for fingerprint in fingerprints):
-        return None
-    return [str(fingerprint) for fingerprint in fingerprints]
-
-
-def _spec_identity(spec: model_catalog.ModelSpec) -> dict[str, Any]:
-    """The persistent identity a cached NEXUS SR records for ``spec``.
-
-    For combiner specs it hashes the fitted JSON and NPZ rather than using
-    mtimes: a copied/refitted artifact is current only when its actual
-    parameters match what produced a cached SR. The cheap checkpoint
-    fingerprints of the members the spec READS ensure that retraining one of
-    them under the same label also invalidates the SR; a member a pruned gate
-    does not read never touches it (for an unpruned gate this is every member).
-    """
-    reads = set(spec.reads)
-    pairs = zip(spec.member_labels, spec.member_fingerprints, strict=False)
+def _spec_identity(spec: model_list.ModelSpec) -> dict[str, Any]:
+    """The persistent identity a cached SR records for ``spec``: its kind, its
+    fingerprint and the fingerprints of the checkpoints it runs, under the
+    keys of the manifest format."""
     return {
-        "combiner_kind": spec.combiner_kind or spec.kind,
-        "combiner_fingerprint": spec.combiner_fingerprint or spec.fingerprint,
-        "member_fingerprints": [str(fp) for label, fp in pairs if label in reads],
+        "combiner_kind": spec.kind,
+        "combiner_fingerprint": spec.fingerprint,
+        "member_fingerprints": [str(fp) for fp in spec.member_fingerprints],
     }
 
 
-def _active_starfull_combiner_artifact() -> dict[str, Any] | None:
-    """The production model's persistent identity, or ``None`` when the
-    production spatial gate is not fitted for the active STARFULL members
-    (``model_catalog`` spec ``production``; no silent RBF fallback)."""
+def _production_identity() -> dict[str, Any] | None:
+    """The production model's persistent identity, or ``None`` when it cannot run."""
     try:
-        spec = model_catalog.resolve_spec(model_catalog.SPEC_PRODUCTION)
+        spec = model_list.resolve_spec(model_specs.SPEC_PRODUCTION)
     except KeyError:
         return None
     return _spec_identity(spec) if spec.available else None
@@ -1326,10 +1300,10 @@ def _active_starfull_combiner_artifact() -> dict[str, Any] | None:
 def _nexus_tile_sr_is_current(
     directory: Path,
     tile: Mapping[str, Any],
-    combiner_artifact: Mapping[str, Any] | None,
+    identity: Mapping[str, Any] | None,
 ) -> bool:
-    """Whether one readable SR was made by the currently active combiner."""
-    if combiner_artifact is None:
+    """Whether one readable SR was made by the model of ``identity``."""
+    if identity is None:
         return False
     inference = tile.get("inference")
     if not isinstance(inference, Mapping):
@@ -1340,7 +1314,7 @@ def _nexus_tile_sr_is_current(
         isinstance(source, str)
         and _is_readable_fits(directory / source)
         and all(inference.get(key) == value
-                for key, value in combiner_artifact.items())
+                for key, value in identity.items())
     )
 
 
@@ -1356,7 +1330,7 @@ def nexus_fields() -> list[dict[str, Any]]:
     root = nexus_field_root()
     if not root.is_dir():
         return []
-    combiner_artifact = _active_starfull_combiner_artifact()
+    identity = _production_identity()
     fields = []
     for directory in sorted(root.iterdir(), key=lambda path: path.name):
         manifest = _read_nexus_field_manifest(directory.name) if directory.is_dir() else None
@@ -1385,7 +1359,7 @@ def nexus_fields() -> list[dict[str, Any]]:
             for tile in tiles if isinstance(tile, Mapping)
         )
         current_sr_count = sum(
-            _nexus_tile_sr_is_current(directory, tile, combiner_artifact)
+            _nexus_tile_sr_is_current(directory, tile, identity)
             for tile in tiles if isinstance(tile, Mapping)
         )
         matched = {
@@ -1400,10 +1374,6 @@ def nexus_fields() -> list[dict[str, Any]]:
             "sr_count": sr_count,
             "current_sr_count": current_sr_count,
             "stale_sr_count": sr_count - current_sr_count,
-            "active_combiner_kind": (
-                combiner_artifact.get("combiner_kind")
-                if combiner_artifact is not None else None
-            ),
         })
     return fields
 
@@ -1820,7 +1790,7 @@ def _cache_nexus_tile_lr(directory: Path, tile: dict[str, Any]) -> tuple[np.ndar
 
 
 class TileMembers:
-    """:class:`model_catalog.MemberSource` over one LR tile: each member's SR
+    """:class:`prediction.MemberSource` over one LR tile: each member's SR
     is computed at most once (``runner.predict(lr, label)``)."""
 
     def __init__(self, runner: Any, lr_e: np.ndarray,
@@ -1843,7 +1813,7 @@ def write_sr_fits(path: Path, sr_hwc: np.ndarray, lr_header: Any, *,
     """Atomically write an SR cube ``(C, 2H, 2W)`` whose WCS is the LR WCS
     magnified ×2 (``CRPIX → 2·CRPIX − 0.5``, ``CD / 2``; the pixel-shuffle
     geometry of ``training.inference.scaled_wcs_header``)."""
-    header = model_catalog.sr_header(lr_header)
+    header = output_store.sr_header(lr_header)
     header["BUNIT"] = ("electron", "SR electrons per SR pixel")
     header["SRCFILE"] = str(source_name)[:68]
     header["SRMODE"] = "STARFULL"
@@ -1882,7 +1852,7 @@ def run_starfull_nexus_field_inference(
     identifier: str,
     *,
     tiles: Iterable[int | str] | None = None,
-    spec: str = model_catalog.SPEC_PRODUCTION,
+    spec: str = model_specs.SPEC_PRODUCTION,
     progress: Any | None = None,
     runner: Any | None = None,
 ) -> dict[str, Any]:
@@ -1890,15 +1860,15 @@ def run_starfull_nexus_field_inference(
 
     ``tiles`` restricts the run to a subset (source indices or real-tile ids
     ``<filter>-NNNN``); ``spec`` is any available
-    :mod:`~euclid_polish.web.helpers.model_catalog` spec. The four archive
+    :mod:`~euclid_polish.eval.stored_models.model_list` spec. The four archive
     inputs must already exist: inference never asks the archive for a
     duplicate cutout.
 
     * ``production`` writes the per-tile SR of the ``nexus-field`` viewer
       (``tiles/starfull_combiner_NNNN.fits`` + the tile's ``inference``
       record). A completed SR is reused only while its recorded identity —
-      production gate artifact hash + member checkpoint fingerprints —
-      matches the production spec now; stale SRs are atomically replaced.
+      model and checkpoint fingerprints — matches the production spec now;
+      stale SRs are atomically replaced.
     * any other spec writes the model output store (source ``nexus``), reused
       while its fingerprint matches.
     """
@@ -1912,12 +1882,12 @@ def run_starfull_nexus_field_inference(
     if not isinstance(rows, list) or not rows:
         raise RuntimeError("saved NEXUS tiled field has no Euclid VIS tiles")
     try:
-        model = model_catalog.resolve_spec(spec)
+        model = model_list.resolve_spec(spec)
     except KeyError as exc:
         raise RuntimeError(str(exc)) from exc
     if not model.available:
         raise RuntimeError(f"model {model.spec} is unavailable: {model.reason}")
-    production = model.spec == model_catalog.SPEC_PRODUCTION
+    production = model.spec == model_specs.SPEC_PRODUCTION
     identity = _spec_identity(model)
     wanted = _selected_positions(manifest, tiles)
 
@@ -1933,14 +1903,14 @@ def run_starfull_nexus_field_inference(
             if _nexus_tile_sr_is_current(directory, item, identity):
                 continue
         else:
-            cached = model_catalog.list_outputs("nexus", nexus_tile_id(manifest, item, index))
+            cached = output_store.list_outputs("nexus", nexus_tile_id(manifest, item, index))
             if (cached.get(model.spec) or {}).get("fingerprint") == model.fingerprint:
                 continue
         remaining.append((index, item))
     if not remaining:
         return manifest
 
-    runner = runner if runner is not None else model_catalog.EnsembleMemberRunner(
+    runner = runner if runner is not None else prediction.CheckpointRunner(
         labels=model.reads)
     completed = 0
     failed: list[dict[str, Any]] = []
@@ -1950,7 +1920,7 @@ def run_starfull_nexus_field_inference(
                 progress(order - 1, len(remaining),
                          f"{model.spec} · NEXUS tile {order}/{len(remaining)}")
             lr_cube, lr_header = _cache_nexus_tile_lr(directory, tile)
-            sr = model_catalog.predict(model, lr_cube, TileMembers(runner, lr_cube))
+            sr = prediction.predict(model, TileMembers(runner, lr_cube))
             source_index = int(tile.get("source_index", tile.get("index", index)))
             if production:
                 sr_relative = f"tiles/starfull_combiner_{source_index:04d}.fits"
@@ -1960,15 +1930,15 @@ def run_starfull_nexus_field_inference(
                     "mode": "starfull", **identity,
                     "spec": model.spec, "spec_fingerprint": model.fingerprint,
                     "combiner_label": model.label,
-                    "member_labels": list(model.member_labels),
+                    "member_labels": list(model.reads),
                     "pixel_scale_arcsec": float(Config.DEFAULT_PIXEL_SCALE),
                     "shape": [int(value) for value in sr.shape],
                     "files": {"lr": str(tile["lr_file"]), "starfull": sr_relative},
                 }
             else:
-                model_catalog.save_output(
+                output_store.save_output(
                     "nexus", nexus_tile_id(manifest, tile, index), model, sr,
-                    lr_header=lr_header, lr_sha=model_catalog.array_sha(lr_cube),
+                    lr_header=lr_header, lr_sha=checkpoints.array_sha(lr_cube),
                     extra={"field_id": identifier, "source_file": str(tile.get("lr_file", ""))})
             completed += 1
         except Exception as exc:  # noqa: BLE001 - retain successfully inferred neighbouring tiles
@@ -2744,15 +2714,15 @@ def pair_lr_input(
 
 
 def run_starfull_pair_inference(
-    identifier: str, *, spec: str = model_catalog.SPEC_PRODUCTION,
+    identifier: str, *, spec: str = model_specs.SPEC_PRODUCTION,
     progress: Any | None = None, runner: Any | None = None,
 ) -> dict[str, Any]:
-    """Run one model spec (default: the production gate) on a saved pair's
+    """Run one model spec (default: the production model) on a saved pair's
     four-band Euclid input (:func:`pair_lr_input`); writes
     ``starfull_inference/starfull_combiner.fits`` (production) with the SR
     WCS = LR WCS ×2, and records ``inference`` in the manifest."""
     try:
-        model = model_catalog.resolve_spec(spec)
+        model = model_list.resolve_spec(spec)
     except KeyError as exc:
         raise RuntimeError(str(exc)) from exc
     if not model.available:
@@ -2761,12 +2731,12 @@ def run_starfull_pair_inference(
     pair_dir = pair_root() / _safe(identifier)
     if progress:
         progress(5, 8, f"running {model.label}")
-    runner = runner if runner is not None else model_catalog.EnsembleMemberRunner(
+    runner = runner if runner is not None else prediction.CheckpointRunner(
         labels=model.reads)
-    starfull = model_catalog.predict(model, lr_cube, TileMembers(runner, lr_cube))
+    starfull = prediction.predict(model, TileMembers(runner, lr_cube))
     lr_relative = str(manifest["lr_input"]["file"]) if "lr_input" in manifest else (
         "starfull_inference/euclid_lr_vis_y_j_h.fits")
-    slug = "starfull_combiner" if model.spec == model_catalog.SPEC_PRODUCTION else model.slug
+    slug = "starfull_combiner" if model.spec == model_specs.SPEC_PRODUCTION else model.slug
     sr_path = pair_dir / "starfull_inference" / f"{slug}.fits"
     write_sr_fits(sr_path, starfull, vis_header, source_name=Path(lr_relative).name,
                   spec=model.spec)
@@ -2777,7 +2747,7 @@ def run_starfull_pair_inference(
         **_spec_identity(model),
         "spec": model.spec, "spec_fingerprint": model.fingerprint,
         "combiner_label": model.label,
-        "member_labels": list(model.member_labels),
+        "member_labels": list(model.reads),
         "pixel_scale_arcsec": float(Config.DEFAULT_PIXEL_SCALE),
         "input_registration": {
             "reference_band": "VIS",
@@ -2787,7 +2757,7 @@ def run_starfull_pair_inference(
         "shape": [int(value) for value in starfull.shape],
         "files": {"lr": lr_relative, "starfull": str(sr_path.relative_to(pair_dir))},
     }
-    if model.spec == model_catalog.SPEC_PRODUCTION:
+    if model.spec == model_specs.SPEC_PRODUCTION:
         manifest["inference"] = record
     else:
         manifest.setdefault("model_inference", {})[model.spec] = record

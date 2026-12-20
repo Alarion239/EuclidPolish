@@ -1506,8 +1506,8 @@ class EnsembleTrainStep(FASRCPipelineStep):
     * ``fork`` — create N new members initialized from an existing member's
       weights (psnr or loss track), step 0, fresh optimizer + LR schedule.
 
-    Held-out ensemble evaluation is intentionally local and is not part of
-    these cluster jobs. Periodic validation within each training run remains.
+    Scores on the held-out test fields are a local job and not part of these
+    cluster jobs. Periodic validation within each training run remains.
     """
 
     # LR schedule, plateau guard and PSF-warp knobs come from /config

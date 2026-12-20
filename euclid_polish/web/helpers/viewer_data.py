@@ -23,11 +23,9 @@ collection          tiers                             source
 ==================  ================================  ============================
 ``sky``             dirty (LR), hr, bhr, clean, sr    synthetic TFRecords
 ``cutouts``         real                              real star cutouts (FITS)
-``evaluation``      LR, SR, mean, HR, BHR, std, pcaN  eval-store object FITS
-``ensemble``        lr, sr (production gate), mean,   evaluation cube cache +
-                    std, hr, bhr, combiners, members  records
+``evaluation``      LR, SR, HR, BHR, mean, std        eval-store object FITS
 ``archive-fields``  lr                                multipoint archive FITS
-``real-field``      lr, sr (mean), combiners, …       cached 100-tile real field
+``real-field``      lr, sr, members, …                cached 100-tile real field
 ``jwst-euclid``     lr, sr, jwst, jwst_blur           saved JWST × Euclid pairs
 ``nexus-field``     lr, sr, jwst, jwst_blur           NEXUS tiled field
 ``psfs``            VIS / Y_E / J_E / H_E             cached FASRC ePSF clusters
@@ -54,6 +52,7 @@ import re
 import warnings
 from collections import OrderedDict
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
@@ -64,17 +63,9 @@ from scipy.ndimage import gaussian_filter
 from werkzeug.exceptions import HTTPException
 
 from euclid_polish.config import Config
-from euclid_polish.ensemble import pca_field
-from euclid_polish.eval.combiner import (
-    ACTIVE_COMBINER_KINDS,
-    COMBINER_MODELS,
-    RAW_INCREMENTAL_MINMEANMAX_RBF_KIND,
-    load_combiner,
-)
-from euclid_polish.eval.ensemble_cube_cache import bucket_member_path, load_cached_field_lr
-from euclid_polish.eval.ensemble_infer import combiner_read_labels
-from euclid_polish.eval.spatial_gate import SPATIAL_GATE_KIND
-from euclid_polish.image.tfio import read_images, tfrecord_path
+from euclid_polish.eval.real_tiles import archive_fields, cached_fields, listing, tile_entry, tile_results
+from euclid_polish.eval.stored_models import model_list, model_specs, output_store
+from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.image.wcs_keywords import (
     celestial_wcs_keywords,
     scaled_wcs_keywords,
@@ -90,12 +81,8 @@ from euclid_polish.training.target_blur import (
 )
 from euclid_polish.web import job_config
 from euclid_polish.web.helpers import (
-    archive_fields,
     fits_inspect,
     jwst_euclid,
-    model_catalog,
-    real_field,
-    real_tiles,
     sky_records,
 )
 from euclid_polish.web.helpers.paths import (
@@ -571,20 +558,6 @@ def _eval_objects() -> list[dict[str, Any]]:
         if not tiers:
             continue
         grade = (r.get("grade") or "").strip()
-        pca_n, pca_amps, pca_var = 0, [], []
-        dj = os.path.join(obj_dir, "disagreement.json")
-        if os.path.isfile(dj):
-            with contextlib.suppress(OSError, ValueError):
-                with open(dj) as f:
-                    _dmeta = json.load(f)
-                pca_n = int(_dmeta.get("pca_n", 0) or 0)
-                pca_amps = list(_dmeta.get("pca_amps", []) or [])
-                pca_var = list(_dmeta.get("pca_var", []) or [])
-        # The morph tier is client-animated (SR mean + pca cubes), so it has no
-        # file of its own — advertise it per object or the viewer's per-object
-        # availability gate keeps the movie chip disabled for every object.
-        if pca_n > 0 and "SR" in tiers:
-            tiers.append("morph")
         position = {}
         ra, dec = _finite_float(r.get("ra")), _finite_float(r.get("dec"))
         if ra is not None and dec is not None:
@@ -594,9 +567,6 @@ def _eval_objects() -> list[dict[str, Any]]:
             "label": (f"{r.get('id', sub)}" + (f" · {grade}" if grade else "")),
             "grade": grade,
             "tiers": tiers,
-            "pca_n": pca_n,
-            "pca_amps": pca_amps,
-            "pca_var": pca_var,
             **position,
         })
     return objs
@@ -608,26 +578,13 @@ def _eval_meta(params: dict[str, str]) -> dict[str, Any]:
     seen = {t for o in objs for t in o["tiers"]}
     tiers = [{"key": k, "label": _EVAL_TIER_LABELS.get(k, k), "unit": "e-"}
              for k in _EVAL_TIER_ORDER if k in seen]
-    pca_n = max((int(o.get("pca_n", 0) or 0) for o in objs), default=0)
-    pca_amps = [list(o.get("pca_amps", []) or []) for o in objs]
-    pca_var = [list(o.get("pca_var", []) or []) for o in objs]
-    if pca_n > 0:
-        tiers.append({"key": "morph", "label": "disagreement movie"})
     default = "SR" if any(t["key"] == "SR" for t in tiers) else (
         tiers[0]["key"] if tiers else "SR")
-    # The pcaN components are about the member MEAN (eval/disagreement.py):
-    # centre the movie there once any object persists it (objects written
-    # before mean.fits centre on their SR, see _eval_cube).
-    movie_base = {"morph_base_tier": "mean"} if "mean" in seen else {}
     return {
         "count": len(objs),
         "tiers": tiers,
         "default_tier": default,
         "band_names": list(BAND_NAMES),
-        "pca_n": pca_n,
-        "pca_amps": pca_amps,
-        "pca_var": pca_var,
-        **movie_base,
         # The object id is the output subdir — the manifest id may be
         # sanitised into it (catalog_runner._safe_id) — so it matches the
         # /api/evaluation rows' ``viewer_id`` and the ``eval/<subdir>`` refs.
@@ -645,31 +602,12 @@ def _eval_cube(index: int, tier: str, params: dict[str, str]):
     obj = objs[index]
     root = os.path.abspath(Config.EVAL_RESULTS_DIR)
     asinh = float(Config.STRETCH_SCALE_E)
-    key = None
-    fallback_label = None
-    if tier.startswith("pca") and tier[3:].isdigit():
-        path = os.path.join(root, obj["subdir"], f"{tier}.fits")
-        if not os.path.isfile(path):
-            raise ViewerError(404, f"{tier} not available for this object")
-    else:
-        # The shared morph animation fetches the ensemble mean as lower-case
-        # "sr", but eval tier keys are upper-case (LR/SR/HR); resolve case-
-        # insensitively so the disagreement movie works on the eval page too.
-        key = next((k for k in (*_EVAL_TIER_FILES, "BHR")
-                    if k.lower() == tier.lower()), None)
-        if key == "mean" and "mean" not in obj["tiers"] and "SR" in obj["tiers"]:
-            # The movie centre of an object written before mean.fits existed:
-            # its SR (a known approximation, labelled as such).
-            key, fallback_label = "SR", "SR (member mean not persisted)"
-        if key is None or key not in obj["tiers"]:
-            raise ViewerError(404, f"{tier} not available for this object")
-        if key == "BHR":
-            # Always derive the interactive BHR from raw HR. A persisted
-            # BHR.fits records the evaluation target, but cannot respond to the
-            # viewer slider.
-            path = os.path.join(root, obj["subdir"], _EVAL_TIER_FILES["HR"])
-        else:
-            path = os.path.join(root, obj["subdir"], _EVAL_TIER_FILES[key])
+    key = next((k for k in (*_EVAL_TIER_FILES, "BHR") if k.lower() == tier.lower()), None)
+    if key is None or key not in obj["tiers"]:
+        raise ViewerError(404, f"{tier} not available for this object")
+    # BHR comes from the raw HR: a persisted BHR.fits records the evaluation
+    # target, but cannot respond to the viewer slider.
+    path = os.path.join(root, obj["subdir"], _EVAL_TIER_FILES["HR" if key == "BHR" else key])
     with fits.open(path, memmap=False) as hdul:
         primary = cast(fits.PrimaryHDU, hdul[0])
         data = primary.data
@@ -690,426 +628,24 @@ def _eval_cube(index: int, tier: str, params: dict[str, str]):
     tier_scale = (Config.VIS_PIXEL_SCALE_ARCSEC if is_lr
                   else Config.DEFAULT_PIXEL_SCALE)
     display_tier = ("BHR (blurred HR)" if key == "BHR"
-                    else fallback_label or _EVAL_TIER_LABELS.get(str(key), tier))
-    info = {"label": f"{obj['label']} · {display_tier}", "asinh": asinh,
+                    else _EVAL_TIER_LABELS.get(key, tier))
+    return cube, {
+            "label": f"{obj['label']} · {display_tier}", "asinh": asinh,
             "pixscale": float(tier_scale),
             "unit": unit_from_header(header, default="e-"),
             **_eval_tier_wcs(os.path.join(root, obj["subdir"]), is_lr=is_lr,
                              synthetic="HR" in obj["tiers"])}
-    if tier.startswith("pca"):
-        info["unit"] = "arb"            # unit-norm eigen-images
-    return cube, info
 
 
 def _eval_tier_wcs(obj_dir: str, *, is_lr: bool, synthetic: bool) -> dict[str, Any]:
     """``{"wcs": …}`` for an eval tier: the LR cutout's WCS, or that WCS ×2
-    for every SR-grid tier (SR / std / pcaN share the SR grid). Synthetic
+    for every SR-grid tier (SR / mean / std share the SR grid). Synthetic
     objects (they carry an HR truth) have no sky position."""
     if synthetic:
         return {}
     lr = _file_wcs(os.path.join(obj_dir, _EVAL_TIER_FILES["LR"]))
     wcs = lr if is_lr else scaled_wcs_keywords(lr, 2)
     return {"wcs": wcs} if wcs else {}
-
-
-# ---------------------------------------------------------------------------
-# ensemble — LR / SR (production gate) / mean / stdSR / HR disagreement viewer
-# ---------------------------------------------------------------------------
-#
-# The /ensemble "Evaluate" job caches the ensemble-mean and per-pixel std
-# (stdSR) cubes under <vis>/ensemble/<regime>/cubes/{sr,std}_<recidx>.npy plus a
-# viz_index.json {subset, indices, member_labels}. LR/HR are read back from the
-# sky records by record index. Contract C6: the public ``sr`` tier is the
-# PRODUCTION combiner (``ACTIVE_COMBINER_KINDS[0]``, the spatial gate); the
-# cached mean is its own ``mean`` tier (also the centre of the disagreement
-# movie, ``morph_base_tier``); the other active combiners (RBF kinds) are no
-# longer advertised as tiers but still load by their cube prefix. The regime
-# defaults to STARFULL.
-
-#: The combiner behind the ``sr`` tier.
-PRODUCTION_COMBINER_KIND = ACTIVE_COMBINER_KINDS[0]
-PRODUCTION_SR_LABEL = "SR · production gate"
-MEAN_LABEL = "Mean of members"
-
-_ENSEMBLE_TIERS = [
-    {"key": "lr", "label": "LR", "unit": "e-"},
-    {"key": "sr", "label": PRODUCTION_SR_LABEL, "unit": "e-"},
-    {"key": "mean", "label": MEAN_LABEL, "unit": "e-"},
-    # stdSR stays available (it powers the ±σ magnitude on the mean frame) but
-    # is hidden from the chip row per the trimmed tier set.
-    {"key": "std", "label": "stdSR", "hidden": True, "unit": "e-"},
-    {"key": "hr", "label": "HR", "unit": "e-"},
-    {"key": "bhr", "label": "BHR (blurred HR)", "unit": "e-"},
-]
-
-#: How many PCA components the on-the-fly (member-subset) disagreement movie
-#: keeps — matches the baked ``ENSEMBLE_PCA_COMPONENTS``.
-_MORPH_PCA_COMPONENTS = 3
-
-
-def _ensemble_starless(params: dict[str, str]) -> bool:
-    """The star regime the viewer is showing (``?mode=starfull|starless``).
-    The two regimes' cubes are fully detached; STARFULL is the default (the
-    production regime since 3aa5c86)."""
-    return (params.get("mode", "starfull") or "starfull").lower() == "starless"
-
-
-def _ensemble_target(starless: bool) -> tuple[str, str]:
-    """Return the record kind and viewer label for one ensemble regime."""
-    return (("clean", "Clean (starless goal)")
-            if starless else ("hr", "HR"))
-
-
-def _blurred_target_label(target_label: str) -> str:
-    """Viewer label for the PSF-stabilised form of a raw target."""
-    source = "Clean" if target_label.startswith("Clean") else "HR"
-    return f"BHR (blurred {source})"
-
-
-def _ensemble_cubes_dir(starless: bool) -> str:
-    regime = "starless" if starless else "starfull"
-    return os.path.join(Config.VIS_DIR, "ensemble", regime, "cubes")
-
-
-def _ensemble_manifest(starless: bool) -> dict[str, Any]:
-    p = os.path.join(_ensemble_cubes_dir(starless), "viz_index.json")
-    if os.path.isfile(p):
-        with contextlib.suppress(OSError, ValueError), open(p) as f:
-            return json.load(f)
-    return {"subset": "", "indices": []}
-
-
-def _combiner_available(starless: bool, man: Mapping[str, Any], kind: str) -> bool:
-    """A combiner tier is offered when its cube is baked or it loads for the
-    cached membership (computed on the fly then)."""
-    labels = man.get("member_labels", []) or []
-    return bool(man.get(f"has_combiner_{kind}")
-                or (labels and _load_field_combiner(starless, labels, kind) is not None))
-
-
-def _ensemble_meta(params: dict[str, str]) -> dict[str, Any]:
-    starless = _ensemble_starless(params)
-    target_kind, target_label = _ensemble_target(starless)
-    man = _ensemble_manifest(starless)
-    idxs = man.get("indices", [])
-    sub = man.get("subset", "")
-    rdir = _sky_records_local_dir()
-    has_target = bool(sub) and bool(rdir) and os.path.exists(
-        tfrecord_path(rdir, f"{target_kind}_{sub}"))
-    target_labels = {
-        "hr": target_label,
-        "bhr": _blurred_target_label(target_label),
-    }
-    tiers = [({**t, "label": target_labels[t["key"]]}
-              if t["key"] in target_labels else dict(t))
-             for t in _ENSEMBLE_TIERS
-             if t["key"] not in target_labels or has_target]
-    production = _combiner_available(starless, man, PRODUCTION_COMBINER_KIND)
-    has_mean = bool(idxs) and os.path.isfile(os.path.join(
-        _ensemble_cubes_dir(starless), f"sr_{int(idxs[0]):05d}.npy"))
-    if not production:
-        tiers = [tier for tier in tiers if tier["key"] != "sr"]
-    if not has_mean:
-        tiers = [tier for tier in tiers if tier["key"] != "mean"]
-    # Individual member SR tiers, labelled from the eval. HIDDEN from the tier
-    # chip row (they'd swamp it at 22 members) but still loadable on demand:
-    # the React member panel searches/sorts them and toggles one in via the
-    # engine's setTiers, and their cubes feed the member-subset movie.
-    member_labels = man.get("member_labels", []) or []
-    tiers += [{"key": f"member{i}", "label": f"SR {lab}", "hidden": True,
-               "unit": "e-"}
-              for i, lab in enumerate(member_labels)]
-    # PCA disagreement basis for the morphing animation: per-field amplitudes
-    # (population std the members span along each component), aligned to the
-    # viewer index order. The pcaN cubes are fetched on demand (not listed as
-    # static tiers). JSON keys are strings.
-    pca_n = int(man.get("pca_n", 0) or 0)
-    amps_by = man.get("pca_amps", {}) or {}
-    pca_amps = [list(amps_by.get(str(int(i)), [])) for i in idxs]
-    # The morphing "disagreement movie" is a client-animated tier (mean + PCA
-    # components); the viewer special-cases it (no fetchable cube).
-    if pca_n > 0:
-        tiers.append({"key": "morph", "label": "disagreement movie"})
-    default = ("sr" if production else "mean" if has_mean else "lr")
-    return {
-        "count": len(idxs),
-        "tiers": tiers,
-        "default_tier": default,
-        "band_names": list(BAND_NAMES),
-        "subset": sub,
-        "regime": "starless" if starless else "starfull",
-        "pca_n": pca_n,
-        "pca_amps": pca_amps,
-        # The movie animates mean + Σ amp·PC: its centre is the mean tier.
-        "morph_base_tier": "mean",
-        "production_combiner": PRODUCTION_COMBINER_KIND,
-        # Member index → label, for the React panel to join psnr/loss/depth
-        # (from status.json) and drive the member-subset disagreement movie.
-        "member_labels": list(member_labels),
-        "pca_max": _MORPH_PCA_COMPONENTS,
-        # Synthetic test fields: ids are split:record-index, no sky position.
-        "objects": [{"id": f"{sub}:{int(i)}", "label": f"{sub} · idx {int(i)}"}
-                    for i in idxs],
-    }
-
-
-def _ensemble_record_cube(sub: str, n_read: int, kind: str, rec_index: int,
-                          *, blurred_fwhm_arcsec: float | None = None):
-    """LR/goal record matched by ``.index`` (dirty, clean, or hr)."""
-    rdir = _sky_records_local_dir()
-    path = tfrecord_path(rdir, f"{kind}_{sub}") if rdir else ""
-    if not rdir or not os.path.exists(path):
-        raise ViewerError(404, f"{kind} records not available")
-    recs = read_images(path, num_images=max(n_read, 1))
-    rec = {r.index: r for r in recs}.get(rec_index)
-    if rec is None:
-        raise ViewerError(404, f"record {rec_index} not found")
-    data = _as_hwc(rec.data, layout="hwc")
-    if blurred_fwhm_arcsec is not None:
-        data = blur_target_array(
-            data, blurred_fwhm_arcsec,
-            pixel_scale_arcsec=rec.pixel_scale_arcsec,
-        )
-    return (data,
-            float(getattr(rec, "pixel_scale_arcsec", 0.0) or 0.0))
-
-
-# On-the-fly member-subset PCA. The disagreement movie normally decomposes ALL
-# members' variation about the mean (baked pca0…N cubes). When the viewer asks
-# for a SUBSET (``?members=0,3,7``) we recompute PCA over just those members
-# from their cached member cubes — the SVD of a k-row residual matrix is
-# tens of ms, so this is fully interactive. A tiny LRU lets the sr + pca0…N
-# fetches for one frame share a single SVD.
-_SUBSET_PCA_CACHE: OrderedDict[tuple, tuple] = OrderedDict()
-_SUBSET_PCA_MAX = 8
-
-
-def _parse_member_subset(raw: str | None, n_members: int) -> list[int] | None:
-    """``"0,3,7"`` → sorted unique valid member indices, or ``None`` (all)."""
-    if not raw or not str(raw).strip():
-        return None
-    out: list[int] = []
-    for tok in str(raw).split(","):
-        tok = tok.strip()
-        if tok.isdigit():
-            i = int(tok)
-            if 0 <= i < n_members and i not in out:
-                out.append(i)
-    # A single member has no residual subspace — treat as "no subset".
-    return sorted(out) if len(out) >= 2 else None
-
-
-def _member_cube_file(man: Mapping[str, Any], cdir: str, i: int, rec_index: int) -> str:
-    """The cached cube of member ``i`` (its position in the manifest's
-    ``member_labels``, the viewer's ``member{i}`` key) for one field."""
-    labels = [str(v) for v in man.get("member_labels", []) or []]
-    path = (bucket_member_path(man, cdir, labels[i], rec_index)
-            if 0 <= i < len(labels) else None)
-    if path is None or not os.path.isfile(path):
-        raise ViewerError(404, f"member{i} cube missing")
-    return path
-
-
-def _subset_pca(starless: bool, rec_index: int, subset: list[int]):
-    """``(mean, components, amplitudes, var_explained)`` of the member-subset
-    residuals for one field, from the cached member cubes. LRU-cached."""
-    key = ("starless" if starless else "starfull", int(rec_index), tuple(subset))
-    hit = _SUBSET_PCA_CACHE.get(key)
-    if hit is not None:
-        _SUBSET_PCA_CACHE.move_to_end(key)
-        return hit
-    cdir = _ensemble_cubes_dir(starless)
-    man = _ensemble_manifest(starless)
-    stack = [np.load(_member_cube_file(man, cdir, i, rec_index)).astype(np.float32)
-             for i in subset]
-    res = pca_field(np.stack(stack, axis=0), n_components=_MORPH_PCA_COMPONENTS)
-    _SUBSET_PCA_CACHE[key] = res
-    if len(_SUBSET_PCA_CACHE) > _SUBSET_PCA_MAX:
-        _SUBSET_PCA_CACHE.popitem(last=False)
-    return res
-
-
-def _ensemble_regime_dir(starless: bool) -> str:
-    """Regime root (parent of ``cubes/``) — where ``combiner/`` lives."""
-    return os.path.dirname(_ensemble_cubes_dir(starless))
-
-
-def _load_field_combiner(starless: bool, member_labels: list[str],
-                         model_kind: str = PRODUCTION_COMBINER_KIND):
-    """The regime's fitted combiner if it exists AND every member it reads has
-    a cube in the stack (``member_labels``), else ``None``. Cheap (a small
-    artifact)."""
-    if not member_labels:
-        return None
-    try:
-        return load_combiner(_ensemble_regime_dir(starless),
-                             available_labels=list(member_labels),
-                             artifact_dir=COMBINER_MODELS[model_kind].artifact_dir)
-    except Exception:
-        return None
-
-
-# On-the-fly combiner reconstruction (per field), so the "combiner" tier shows
-# whenever a combiner is fitted — not only when the last eval baked comb_ cubes.
-_COMB_CUBE_CACHE: OrderedDict[tuple, np.ndarray] = OrderedDict()
-_COMB_CUBE_MAX = 8
-
-
-def _combiner_field_cube(starless: bool, rec_index: int,
-                         member_labels: list[str],
-                         model_kind: str = PRODUCTION_COMBINER_KIND) -> np.ndarray:
-    """The combiner reconstruction ``(H,W,C)`` for one field, applied to the
-    cached cubes of the members it reads (a pruned gate skips the rest, so a
-    bucket without a pruned member's cube still serves). LRU-cached; raises
-    404 if no combiner / cubes."""
-    key = ("starless" if starless else "starfull", int(rec_index),
-           tuple(member_labels), model_kind)
-    hit = _COMB_CUBE_CACHE.get(key)
-    if hit is not None:
-        _COMB_CUBE_CACHE.move_to_end(key)
-        return hit
-    comb = _load_field_combiner(starless, member_labels, model_kind)
-    if comb is None:
-        raise ViewerError(404, "no combiner for this regime")
-    cdir = _ensemble_cubes_dir(starless)
-    # The bucket's layout (label-keyed or positional) with the caller's stack.
-    man = {**_ensemble_manifest(starless), "member_labels": list(member_labels)}
-    position = {str(label): i for i, label in enumerate(member_labels)}
-    stack = [np.load(_member_cube_file(man, cdir, position[label], rec_index))
-             .astype(np.float32) for label in combiner_read_labels(comb)]
-    lr = None
-    if getattr(comb, "use_lr", False):
-        try:
-            with open(os.path.join(cdir, "viz_index.json")) as handle:
-                subset = str(json.load(handle).get("subset", "test"))
-        except (OSError, ValueError):
-            subset = "test"
-        lr = load_cached_field_lr(cdir, int(rec_index),
-                                  records_dir=_sky_records_local_dir(), subset=subset)
-        if lr is None:
-            raise ViewerError(404, "LR input for the spatial gate is missing")
-    out = np.asarray(comb.apply_field(np.stack(stack, axis=0), lr=lr), np.float32)
-    _COMB_CUBE_CACHE[key] = out
-    if len(_COMB_CUBE_CACHE) > _COMB_CUBE_MAX:
-        _COMB_CUBE_CACHE.popitem(last=False)
-    return out
-
-
-def _ensemble_cube(index: int, tier: str, params: dict[str, str]):
-    starless = _ensemble_starless(params)
-    target_kind, target_label = _ensemble_target(starless)
-    man = _ensemble_manifest(starless)
-    idxs = man.get("indices", [])
-    sub = man.get("subset", "")
-    if index < 0 or index >= len(idxs):
-        raise ViewerError(404, "index out of range")
-    rec_index = int(idxs[index])
-
-    # Member-subset disagreement movie: recompute the mean (``mean``, and
-    # ``sr`` for the movie engine that fetches ``sr`` as its centre) and the
-    # PCA eigen-images on the fly for the requested members. A combiner fitted
-    # for the full ordered membership cannot take fewer member channels, so
-    # a subset always means the subset mean. amp/var are subset-dependent →
-    # returned as headers so the animation reads the right spread.
-    is_pca = tier.startswith("pca") and tier[3:].isdigit()
-    subset = _parse_member_subset(
-        params.get("members"), len(man.get("member_labels", []) or []))
-    if subset is not None and (tier in ("sr", "mean") or is_pca):
-        mean, comps, amps, var = _subset_pca(starless, rec_index, subset)
-        tag = f"{len(subset)} of {len(man.get('member_labels', []) or [])} members"
-        if not is_pca:
-            return _as_hwc(mean, layout="hwc"), {
-                "label": f"SR (subset mean · {tag}) · {sub} · idx {rec_index}",
-                "asinh": float(Config.STRETCH_SCALE_E),
-                "pixscale": float(Config.DEFAULT_PIXEL_SCALE), "unit": "e-"}
-        k = int(tier[3:])
-        if k >= len(comps):
-            raise ViewerError(404, "pca component out of range")
-        return _as_hwc(comps[k], layout="hwc"), {
-            "label": f"PC{k} · {tag}", "asinh": float(Config.STRETCH_SCALE_E),
-            "pixscale": float(Config.DEFAULT_PIXEL_SCALE), "amp": float(amps[k]),
-            "var": float(var[k]) if k < len(var) else 0.0, "unit": "arb"}
-    # ``sr`` is the production combiner (C6); every combiner tier prefers a
-    # baked model-specific cube, else applies the fitted model to the cached
-    # member stack on the fly.
-    tier_kinds = {COMBINER_MODELS[kind].cube_prefix: kind
-                  for kind in ACTIVE_COMBINER_KINDS}
-    tier_kinds["sr"] = PRODUCTION_COMBINER_KIND
-    if tier in tier_kinds:
-        model_kind = tier_kinds[tier]
-        prefix = COMBINER_MODELS[model_kind].cube_prefix
-        baked = os.path.join(_ensemble_cubes_dir(starless),
-                             f"{prefix}_{rec_index:05d}.npy")
-        cube = (_as_hwc(np.load(baked), layout="hwc") if os.path.isfile(baked)
-                else _as_hwc(_combiner_field_cube(
-                    starless, rec_index, man.get("member_labels", []) or [], model_kind),
-                    layout="hwc"))
-        label = (PRODUCTION_SR_LABEL if tier == "sr"
-                 else f"SR · {COMBINER_MODELS[model_kind].label}")
-        return cube, {"label": f"{label} · {sub} · idx {rec_index}",
-                      "asinh": float(Config.STRETCH_SCALE_E),
-                      "pixscale": float(Config.DEFAULT_PIXEL_SCALE), "unit": "e-"}
-    # The cached ensemble mean is stored as ``sr_<rec>.npy`` by the evaluation.
-    if tier == "mean":
-        path = os.path.join(_ensemble_cubes_dir(starless), f"sr_{rec_index:05d}.npy")
-        if not os.path.isfile(path):
-            raise ViewerError(404, "mean cube missing")
-        return _as_hwc(np.load(path), layout="hwc"), {
-            "label": f"{MEAN_LABEL} · {sub} · idx {rec_index}",
-            "asinh": float(Config.STRETCH_SCALE_E),
-            "pixscale": float(Config.DEFAULT_PIXEL_SCALE), "unit": "e-"}
-    # Records are written index==position from 0, so reading up to the largest
-    # cached index covers every LR/goal field we need.
-    n_read = (max(int(i) for i in idxs) + 1) if idxs else 1
-    # std, the PCA eigen-images (pca0…) and individual member SRs
-    # (member0…) are cached .npy cubes; LR and the regime goal come from the
-    # records. pcaN are served on demand for the animation (not advertised as
-    # static tiers). The stable ``hr`` tier key means "goal" here: clean for
-    # starless and hr for starfull.
-    is_npy = (tier == "std"
-              or (tier.startswith("pca") and tier[3:].isdigit())
-              or (tier.startswith("member") and tier[6:].isdigit()))
-    if is_npy:
-        path = (_member_cube_file(man, _ensemble_cubes_dir(starless), int(tier[6:]), rec_index)
-                if tier.startswith("member") else
-                os.path.join(_ensemble_cubes_dir(starless), f"{tier}_{rec_index:05d}.npy"))
-        if not os.path.isfile(path):
-            raise ViewerError(404, f"{tier} cube missing")
-        cube, pix = _as_hwc(np.load(path), layout="hwc"), float(Config.DEFAULT_PIXEL_SCALE)
-    elif tier == "lr":
-        cube, pix = _ensemble_record_cube(sub, n_read, "dirty", rec_index)
-    elif tier in {"hr", "bhr"}:
-        cube, pix = _ensemble_record_cube(
-            sub, n_read, target_kind, rec_index,
-            blurred_fwhm_arcsec=(
-                _bhr_fwhm_arcsec(params) if tier == "bhr" else None
-            ),
-        )
-    else:
-        raise ViewerError(400, "bad tier")
-    labels = {"lr": "LR", "std": "stdSR (member std)", "hr": target_label,
-              "bhr": _blurred_target_label(target_label)}
-    if tier.startswith("member") and tier[6:].isdigit():
-        mlabels = man.get("member_labels", []) or []
-        mi = int(tier[6:])
-        label = f"SR {mlabels[mi]}" if mi < len(mlabels) else tier
-    else:
-        label = labels.get(tier, tier)
-    info = {"label": f"{label} · {sub} · idx {rec_index}",
-            "asinh": float(Config.STRETCH_SCALE_E), "pixscale": pix,
-            "unit": "arb" if is_pca else "e-"}
-    # Baked full-ensemble PCA: surface the per-field amplitude/variance from the
-    # manifest so the client reads amps from the cube header uniformly (subset
-    # and full paths alike), not a separate meta lookup.
-    if is_pca:
-        k = int(tier[3:])
-        amp = (man.get("pca_amps", {}) or {}).get(str(rec_index), [])
-        var = (man.get("pca_var", {}) or {}).get(str(rec_index), [])
-        if k < len(amp):
-            info["amp"] = float(amp[k])
-        if k < len(var):
-            info["var"] = float(var[k])
-    return cube, info
 
 
 # ---------------------------------------------------------------------------
@@ -1192,11 +728,11 @@ def _real_field_manifest(params: dict[str, str]) -> dict[str, Any]:
     identifier = (params.get("field") or "").strip()
     if identifier:
         try:
-            with real_field.manifest_path(identifier).open() as f:
+            with cached_fields.manifest_path(identifier).open() as f:
                 return json.load(f)
         except (OSError, ValueError):
             raise ViewerError(404, "real field not cached") from None
-    manifest = real_field.latest_field()
+    manifest = cached_fields.latest_field()
     if manifest is None:
         raise ViewerError(404, "no real Euclid field cached")
     return manifest
@@ -1204,55 +740,45 @@ def _real_field_manifest(params: dict[str, str]) -> dict[str, Any]:
 
 def _real_field_geometry(manifest: Mapping[str, Any]) -> tuple[int, int]:
     """``(tile_size, grid_side)`` of a cached field (LR pixels, tiles/side)."""
-    tile = int(manifest.get("tile_size", real_field.TILE_SIZE) or real_field.TILE_SIZE)
-    side = int(manifest.get("grid_side", real_field.GRID_SIDE) or real_field.GRID_SIDE)
+    tile = int(manifest.get("tile_size", cached_fields.TILE_SIZE) or cached_fields.TILE_SIZE)
+    side = int(manifest.get("grid_side", cached_fields.GRID_SIDE) or cached_fields.GRID_SIDE)
     return tile, side
 
 
 def _real_field_tile_wcs(manifest: Mapping[str, Any], index: int) -> dict[str, Any] | None:
     """LR WCS of one tile: the field's ``original_stack.fits`` WCS shifted by
     the tile's pixel offset (tiles are ``tile_size`` squares, row-major)."""
-    field = _file_wcs(real_field.field_dir(str(manifest["field_id"]))
+    field = _file_wcs(cached_fields.field_dir(str(manifest["field_id"]))
                       / "original_stack.fits")
     tile, side = _real_field_geometry(manifest)
     row, col = divmod(int(index), side)
     return shifted_wcs_keywords(field, dx=col * tile, dy=row * tile)
 
 
-def _real_field_run(manifest: Mapping[str, Any]) -> tuple[list[int], str | None]:
-    """``(positions, scope note)`` of the members a real-field cache ran. The
-    note names a subset (``"2 of 3 members: the production gate's"``); a
-    cache from before member scopes ran every member (note ``None``)."""
-    labels = list(manifest.get("member_labels", []) or [])
-    run = [int(i) for i in manifest.get("run_members", range(len(labels)))]
-    if len(run) == len(labels):
-        return run, None
-    whose = ("the production gate's"
-             if manifest.get("member_scope") == real_field.SCOPE_GATE else "a subset")
-    return run, f"{len(run)} of {len(labels)} members: {whose}"
+#: Labels of the SR cubes a field can hold beside its LR, by file prefix. ``sr``
+#: is the mean of the networks that ran; ``comb_*`` combined them.
+_REAL_FIELD_SR_LABELS = {
+    "sr": "SR (mean)",
+    "comb_spatial_gate": "spatial gate (convolutional, convex)",
+    "comb_raw_incremental_minmeanmax_rbf": "minibatched convex all-asinh RBF",
+    "comb_raw_incremental_frozen_minmeanmax_rbf": "frozen-block convex all-asinh RBF",
+}
+
+
+def _real_field_cube_path(manifest: Mapping[str, Any], tier: str, index: int) -> Path:
+    return (cached_fields.field_dir(str(manifest["field_id"])) / "cubes"
+            / f"{tier}_{index:03d}.npy")
 
 
 def _real_field_meta(params: dict[str, str]) -> dict[str, Any]:
     manifest = _real_field_manifest(params)
     labels = list(manifest.get("member_labels", []) or [])
-    run, note = _real_field_run(manifest)
-    tiers = [
-        {"key": "lr", "label": "LR", "unit": "e-"},
-        {"key": "sr", "label": f"SR (mean of {note})" if note else "SR (mean)",
-         "unit": "e-"},
-        {"key": "std", "label": f"stdSR ({note})" if note else "stdSR",
-         "hidden": True, "unit": "e-"},
-    ]
-    for kind, spec in COMBINER_MODELS.items():
-        if kind not in ACTIVE_COMBINER_KINDS:
-            continue
-        if kind in set(manifest.get("combiner_kinds", []) or []):
-            tiers.append({"key": spec.cube_prefix, "label": spec.label, "unit": "e-"})
-    tiers += [{"key": f"member{i}", "label": f"SR {labels[i]}", "hidden": True,
-               "unit": "e-"}
-              for i in run if i < len(labels)]
-    if int(manifest.get("pca_n", 0) or 0) > 0:
-        tiers.append({"key": "morph", "label": "disagreement movie"})
+    saved = {"lr": "LR", **_REAL_FIELD_SR_LABELS, **{f"member{i}": f"SR {lb}" for i, lb in enumerate(labels)}}
+    tiers = [{"key": key, "label": label, "unit": "e-",
+              **({"hidden": True} if key.startswith("member") else {})}
+             for key, label in saved.items()
+             if _real_field_cube_path(manifest, key, 0).is_file()]
+    keys = [t["key"] for t in tiers]
     count = int(manifest.get("count", 0) or 0)
     tile, side = _real_field_geometry(manifest)
     identifier = str(manifest.get("field_id", ""))
@@ -1262,20 +788,12 @@ def _real_field_meta(params: dict[str, str]) -> dict[str, Any]:
         objects.append({
             "id": f"{identifier}/{i:03d}",
             "label": f"tile {i + 1:03d} · row {i // side + 1}, col {i % side + 1}",
-            "tiers": [t["key"] for t in tiers],
+            "tiers": keys,
             **({"ra": centre[0], "dec": centre[1]} if centre else {}),
         })
     return {
-        "count": count, "tiers": tiers, "default_tier": "sr",
-        "band_names": list(BAND_NAMES), "member_labels": labels,
-        "run_member_labels": [labels[i] for i in run if i < len(labels)],
-        "member_scope": manifest.get("member_scope", real_field.SCOPE_ALL),
-        "pca_n": int(manifest.get("pca_n", 0) or 0),
-        "pca_amps": [list((manifest.get("pca_amps", {}) or {}).get(str(i), []))
-                     for i in range(count)],
-        "pca_var": [list((manifest.get("pca_var", {}) or {}).get(str(i), []))
-                    for i in range(count)],
-        "objects": objects,
+        "count": count, "tiers": tiers, "default_tier": "sr" if "sr" in keys else "lr",
+        "band_names": list(BAND_NAMES), "member_labels": labels, "objects": objects,
     }
 
 
@@ -1284,8 +802,7 @@ def _real_field_cube(index: int, tier: str, params: dict[str, str]):
     count = int(manifest.get("count", 0) or 0)
     if index < 0 or index >= count:
         raise ViewerError(404, "tile index out of range")
-    path = (real_field.field_dir(str(manifest["field_id"])) / "cubes"
-            / f"{tier}_{index:03d}.npy")
+    path = _real_field_cube_path(manifest, tier, index)
     if not path.is_file():
         raise ViewerError(404, f"{tier} cube is not cached")
     cube = _as_hwc(np.load(path), layout="hwc")
@@ -1293,17 +810,8 @@ def _real_field_cube(index: int, tier: str, params: dict[str, str]):
     if tier.startswith("member") and tier[6:].isdigit():
         mi = int(tier[6:])
         label = f"SR {labels[mi]}" if mi < len(labels) else tier
-    elif tier == "sr":
-        note = _real_field_run(manifest)[1]
-        label = f"SR (starfull mean of {note})" if note else "SR (starfull mean)"
-    elif tier == "std":
-        note = _real_field_run(manifest)[1]
-        label = f"stdSR (starfull, {note})" if note else "stdSR (starfull members)"
-    elif tier == "lr":
-        label = "LR"
     else:
-        label = next((COMBINER_MODELS[kind].label for kind in ACTIVE_COMBINER_KINDS
-                      if COMBINER_MODELS[kind].cube_prefix == tier), tier)
+        label = "LR" if tier == "lr" else _REAL_FIELD_SR_LABELS.get(tier, tier)
     is_lr = tier.lower() == "lr"
     tier_scale = (Config.VIS_PIXEL_SCALE_ARCSEC if is_lr
                   else Config.DEFAULT_PIXEL_SCALE)
@@ -1311,7 +819,7 @@ def _real_field_cube(index: int, tier: str, params: dict[str, str]):
     return cube, {"label": f"{label} · tile {index + 1:03d}",
                   "asinh": float(Config.STRETCH_SCALE_E),
                   "pixscale": float(tier_scale),
-                  "unit": "arb" if tier.startswith("pca") else "e-",
+                  "unit": "e-",
                   "wcs": lr_wcs if is_lr else scaled_wcs_keywords(lr_wcs, 2)}
 
 
@@ -2139,27 +1647,27 @@ def _nexus_field_cube(index: int, tier: str, params: dict[str, str]):
 # poster, pair); ``?models=`` (comma list of model specs) the ``m:<spec>``
 # tiers — default: every spec with at least one output in the source. A tile's
 # outputs are the C9 store merged with its legacy SRs (NEXUS whole-field /
-# pair inference, poster), see ``real_tiles.tile_outputs``. Object ids are the
+# pair inference, poster), see ``tile_results.tile_outputs``. Object ids are the
 # real-tile ids, so ``?id=`` works as for every collection.
 
 _SPEC_ORDER = ("production",)
 #: Default tier order after production: universal models, milestones.
-_SPEC_PREFIX_ORDER = (model_catalog.UNIVERSAL_PREFIX, model_catalog.MILESTONE_PREFIX)
+_SPEC_PREFIX_ORDER = (model_specs.UNIVERSAL_PREFIX, model_specs.MILESTONE_PREFIX)
 
 
 def _real_source(params: dict[str, str]) -> str:
     source = (params.get("source") or "").strip()
     try:
-        return real_tiles.check_source(source)
-    except real_tiles.RealTileError as exc:
+        return tile_entry.check_source(source)
+    except tile_entry.RealTileError as exc:
         raise ViewerError(404, str(exc)) from exc
 
 
 def _real_default_specs(outputs: list[dict[str, Any]]) -> list[str]:
     """The specs with an output on some tile that the panel lists: production
-    and the models from :data:`model_catalog.PANEL_FIRST_MODEL` on (older
+    and the models from :data:`model_specs.PANEL_FIRST_MODEL` on (older
     outputs stay on disk; ``?models=`` still names any spec)."""
-    seen = {spec for tile in outputs for spec in tile if model_catalog.is_panel_spec(spec)}
+    seen = {spec for tile in outputs for spec in tile if model_specs.is_panel_spec(spec)}
 
     def order(spec: str) -> tuple[int, list]:
         # natural order: milestone:member_257@200000 before …@1000000
@@ -2178,7 +1686,7 @@ def _real_specs(params: dict[str, str], outputs: list[dict[str, Any]]) -> list[s
     if not raw:
         return _real_default_specs(outputs)
     try:
-        return model_catalog.parse_specs(raw)
+        return model_specs.parse_specs(raw)
     except ValueError as exc:
         raise ViewerError(400, str(exc)) from exc
 
@@ -2190,15 +1698,15 @@ def _plain_label(label: str) -> str:
 
 
 #: The name of a core spec in a legacy tier's label ("RBF (10 members, legacy)").
-_SPEC_NAMES = {model_catalog.SPEC_PRODUCTION: "Production", model_catalog.SPEC_MEAN: "Mean",
-               model_catalog.SPEC_RBF: "RBF"}
+_SPEC_NAMES = {model_specs.SPEC_PRODUCTION: "Production", model_specs.SPEC_MEAN: "Mean",
+               model_specs.SPEC_RBF: "RBF"}
 
 
 def _spec_label(spec: str) -> str:
     """A spec's name without the catalogue: "Member 170·psnr", "Universal
     211" for a ``member:`` / ``universal:`` spec, else the spec itself."""
     try:
-        return model_catalog.spec_label(spec)
+        return model_specs.spec_label(spec)
     except ValueError:
         return spec
 
@@ -2244,10 +1752,10 @@ def _real_tier_label(spec: str, catalog_label: str | None,
 
 def _real_meta(params: dict[str, str]) -> dict[str, Any]:
     source = _real_source(params)
-    entries = real_tiles.list_entries(source)
-    catalog = {item.spec: item for item in model_catalog.list_specs()}
+    entries = listing.list_entries(source)
+    catalog = {item.spec: item for item in model_list.list_specs()}
     current = {spec: item.fingerprint for spec, item in catalog.items()}
-    tile_outputs = [real_tiles.tile_outputs(entry, current) for entry in entries]
+    tile_outputs = [tile_results.tile_outputs(entry, current) for entry in entries]
     specs = _real_specs(params, tile_outputs)
     has_jwst = any(entry.has_jwst for entry in entries)
     tiers: list[dict[str, Any]] = [{"key": "lr", "label": "LR · Euclid", "unit": "e-"}]
@@ -2257,7 +1765,7 @@ def _real_meta(params: dict[str, str]) -> dict[str, Any]:
         tiers.append({"key": "jwst", "label": label, "unit": "MJy/sr"})
     for spec in specs:
         item = catalog.get(spec)
-        records = [(outputs[spec], model_catalog.output_state(outputs[spec], current))
+        records = [(outputs[spec], output_store.output_state(outputs[spec], current))
                    for outputs in tile_outputs if spec in outputs]
         label = _real_tier_label(spec, item.label if item else None, records)
         tiers.append({"key": f"m:{spec}", "label": label,
@@ -2265,7 +1773,7 @@ def _real_meta(params: dict[str, str]) -> dict[str, Any]:
                       "available": bool(item and item.available)})
     objects = []
     for entry, outputs in zip(entries, tile_outputs, strict=True):
-        states = {spec: model_catalog.output_state(outputs[spec], current)
+        states = {spec: output_store.output_state(outputs[spec], current)
                   for spec in specs if spec in outputs}
         objects.append({
             "id": entry.id, "label": entry.label,
@@ -2289,8 +1797,8 @@ def _real_meta(params: dict[str, str]) -> dict[str, Any]:
     }
 
 
-def _real_entry(index: int, params: dict[str, str]) -> real_tiles.TileEntry:
-    entries = real_tiles.list_entries(_real_source(params))
+def _real_entry(index: int, params: dict[str, str]) -> tile_entry.TileEntry:
+    entries = listing.list_entries(_real_source(params))
     if not 0 <= index < len(entries):
         raise ViewerError(404, "real tile index out of range")
     return entries[index]
@@ -2340,8 +1848,8 @@ def _real_cube(index: int, tier: str, params: dict[str, str]):
     entry = _real_entry(index, params)
     if tier == "lr":
         try:
-            tile = real_tiles.get_tile(entry.source, entry.id, entry=entry)
-        except real_tiles.RealTileError as exc:
+            tile = listing.get_tile(entry.source, entry.id, entry=entry)
+        except tile_entry.RealTileError as exc:
             raise ViewerError(exc.code, str(exc)) from exc
         return tile.lr_e, {
             "label": f"LR · {entry.label}", "asinh": float(Config.STRETCH_SCALE_E),
@@ -2350,7 +1858,7 @@ def _real_cube(index: int, tier: str, params: dict[str, str]):
             "wcs": celestial_wcs_keywords(tile.wcs_header),
         }
     if tier == "jwst":
-        planes = real_tiles.jwst_planes(entry)
+        planes = listing.jwst_planes(entry)
         if not planes:
             raise ViewerError(404, f"{entry.ref} has no JWST image")
         if entry.source == "nexus":
@@ -2367,21 +1875,21 @@ def _real_cube(index: int, tier: str, params: dict[str, str]):
             "jwst_bands": [p["band"] for p in planes],
         }
     if tier.startswith("m:"):
-        current = model_catalog.current_fingerprints()
+        current = model_list.current_fingerprints()
         try:
-            spec = model_catalog.canonical_spec(tier[2:])
-            cube, header, meta = real_tiles.load_output(entry, spec, current=current.get(spec))
+            spec = model_specs.canonical_spec(tier[2:])
+            cube, header, meta = tile_results.load_output(entry, spec, current=current.get(spec))
         except ValueError as exc:
             raise ViewerError(400, str(exc)) from exc
         except FileNotFoundError as exc:
             raise ViewerError(404, f"{spec} has not been run on {entry.ref} yet") from exc
-        state = model_catalog.output_state(meta, current)
+        state = output_store.output_state(meta, current)
         return cube, {
             "label": (_plain_label(f"{meta.get('label') or spec}")
                       + (" · legacy" if meta.get("legacy") else "")
                       + ("" if state == "current" else f" · {state}")),
             "asinh": float(Config.STRETCH_SCALE_E),
-            "pixscale": float(entry.pixscale) / model_catalog.SR_FACTOR,
+            "pixscale": float(entry.pixscale) / output_store.SR_FACTOR,
             "bands": list(BAND_NAMES[:cube.shape[-1]]), "transfer_group": "euclid",
             "unit": "e-", "wcs": celestial_wcs_keywords(header),
             "model_state": state, "legacy": bool(meta.get("legacy")),
@@ -2741,14 +2249,13 @@ def _fits_cube(index: int, tier: str, params: dict[str, str]):
 # ``?study=<id>``. Objects are the study's attached fields (``id`` = the field
 # id); a field's cubes are served only once "Fetch field" copied it from
 # holylabs into the local cache — before that every cube is a 404 saying so
-# (the viewer never triggers a fetch). Tier keys follow the ``ensemble``
-# collection: ``sr`` is the production gate, ``member<i>`` the i-th member
-# (hidden) in the study's member order.
+# (the viewer never triggers a fetch). ``sr`` is the study's combined SR,
+# ``member<i>`` the SR of its i-th network (hidden).
 
 _STUDY_TIERS = [
     {"key": "lr", "label": "LR", "unit": "e-"},
-    {"key": "sr", "label": PRODUCTION_SR_LABEL, "unit": "e-"},
-    {"key": "mean", "label": MEAN_LABEL, "unit": "e-"},
+    {"key": "sr", "label": "SR · production gate", "unit": "e-"},
+    {"key": "mean", "label": "Mean of members", "unit": "e-"},
     {"key": "hr", "label": "HR", "unit": "e-"},
     {"key": "bhr", "label": "BHR (blurred HR)", "unit": "e-"},
     {"key": "mask", "label": "Blackout holes", "unit": "arb"},
@@ -2871,7 +2378,6 @@ _REGISTRY: dict[str, tuple[_Meta, _Cube]] = {
     "sky": (_sky_meta, _sky_cube),
     "cutouts": (_cutouts_meta, _cutouts_cube),
     "evaluation": (_eval_meta, _eval_cube),
-    "ensemble": (_ensemble_meta, _ensemble_cube),
     "archive-fields": (_archive_fields_meta, _archive_fields_cube),
     "real-field": (_real_field_meta, _real_field_cube),
     "jwst-euclid": (_jwst_euclid_meta, _jwst_euclid_cube),
@@ -2945,12 +2451,6 @@ def get_cube(collection: str, index: int, tier: str,
 __all__ = [
     "BAND_NAMES",
     "BHR_FWHM_PARAM",
-    "COMBINER_MODELS",
-    "MEAN_LABEL",
-    "PRODUCTION_COMBINER_KIND",
-    "PRODUCTION_SR_LABEL",
-    "RAW_INCREMENTAL_MINMEANMAX_RBF_KIND",
-    "SPATIAL_GATE_KIND",
     "ViewerError",
     "celestial_wcs_keywords",
     "color_constants",

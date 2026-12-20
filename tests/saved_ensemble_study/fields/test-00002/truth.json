@@ -1,0 +1,13 @@
+{
+  "subset": "test",
+  "field_index": 2,
+  "present": true,
+  "sources": [],
+  "counts": {
+    "galaxy": 0,
+    "star": 0,
+    "lens": 0,
+    "other": 0,
+    "off_field": 0
+  }
+}

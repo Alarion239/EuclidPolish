@@ -43,12 +43,18 @@ from typing import Any
 from flask import jsonify, request
 
 from euclid_polish.config import Config
+from euclid_polish.eval import tile_experiments
+from euclid_polish.eval.stored_models import locations, model_list, model_specs, sr_cache
+from euclid_polish.eval.stored_models.score_store import scores_dir
 from euclid_polish.image.collection import ImageSet
+from euclid_polish.io.disk import MIN_FREE_BYTES
 from euclid_polish.provenance.defaults import default_store as provenance_store
 from euclid_polish.tracking.store import TrackingStore
 from euclid_polish.web import errors, fasrc_fetcher
-from euclid_polish.web.helpers import experiments, model_catalog, sky_atlas, system_alerts
-from euclid_polish.web.helpers.ensemble_viz import universal_scores_dir
+from euclid_polish.web.helpers import (
+    sky_atlas,
+    system_alerts,
+)
 from euclid_polish.web.helpers.paths import _sky_records_local_dir
 from euclid_polish.web.jobs import REGISTRY
 
@@ -261,9 +267,9 @@ def compute_disk_usage(progress: Callable[[int, int, str], None] | None = None) 
     roots = data_roots()
     extra = [
         {"id": "experiments/cache", "label": "Experiments · member-SR cache",
-         "path": str(model_catalog.member_cache_root())},
+         "path": str(locations.member_cache_root())},
         {"id": "experiments/outputs", "label": "Experiments · model outputs",
-         "path": str(model_catalog.outputs_root())},
+         "path": str(locations.outputs_root())},
     ]
     items = []
     todo = [*roots, *extra]
@@ -383,8 +389,8 @@ def system_payload() -> dict[str, Any]:
         "disk": disk_payload(),
         "roots": roots,
         "experiments": {
-            "cache_budget_bytes": experiments.MEMBER_CACHE_BUDGET_BYTES,
-            "min_free_bytes": experiments.MIN_FREE_BYTES,
+            "cache_budget_bytes": sr_cache.BUDGET_BYTES,
+            "min_free_bytes": MIN_FREE_BYTES,
             "cache_bytes": measured.get("cache_bytes"),
             "outputs_bytes": measured.get("outputs_bytes"),
             "measured_at": roots.get("computed_at"),
@@ -403,7 +409,7 @@ def records_dir() -> str:
 
 
 def experiment_records_root() -> Path:
-    return experiments.records_root()
+    return tile_experiments.records_root()
 
 
 def check_disk() -> dict[str, Any]:
@@ -411,9 +417,9 @@ def check_disk() -> dict[str, Any]:
     used = disk["used_fraction"]
     pct = f" ({used * 100:.0f} % used)" if used is not None else ""
     title = f"{_gib(disk['free_bytes'])} free on the data disk{pct}"
-    detail = (f"Experiments refuse to start when fewer than {_gib(experiments.MIN_FREE_BYTES)} "
+    detail = (f"Experiments refuse to start when fewer than {_gib(MIN_FREE_BYTES)} "
               f"would stay free; the member-SR cache stops writing below "
-              f"{_gib(experiments.MIN_FREE_BYTES + experiments.MEMBER_CACHE_BUDGET_BYTES)}.")
+              f"{_gib(MIN_FREE_BYTES + sr_cache.BUDGET_BYTES)}.")
     return {"state": disk["level"], "title": title, "detail": detail, "to": "/system/storage",
             "facts": {"free_bytes": disk["free_bytes"], "total_bytes": disk["total_bytes"]}}
 
@@ -463,10 +469,10 @@ def check_real_sr() -> dict[str, Any]:
 def check_production() -> dict[str, Any]:
     """Can the production model — the universal model the registry names
     production — run?"""
-    specs = model_catalog.list_specs()
+    specs = model_list.list_specs()
     production = next((spec for spec in specs
-                       if spec.spec == model_catalog.SPEC_PRODUCTION), None)
-    summary = model_catalog.production_summary(specs) if production is not None else None
+                       if spec.spec == model_specs.SPEC_PRODUCTION), None)
+    summary = model_list.production_summary(specs) if production is not None else None
     if production is None or summary is None or summary["kind"] != "universal":
         return {"state": "warn", "title": "No universal model is production",
                 "detail": "Make one production on Models › Universal.", "to": "/models/universal"}
@@ -570,7 +576,7 @@ def _tracked_results() -> list[tuple[str, float]]:
     """(label, mtime) of the results the notebook should mention."""
     out = []
     with contextlib.suppress(OSError):
-        out.append(("universal scores", (Path(universal_scores_dir()) / "index.json").stat().st_mtime))
+        out.append(("universal scores", (Path(scores_dir()) / "index.json").stat().st_mtime))
     root = experiment_records_root()
     with contextlib.suppress(OSError):
         newest = max((p.stat().st_mtime for p in Path(root).glob("*.json")), default=None)

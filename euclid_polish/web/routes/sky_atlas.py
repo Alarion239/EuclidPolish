@@ -12,14 +12,14 @@ import math
 
 from flask import jsonify, request
 
+from euclid_polish.eval import tile_experiments
+from euclid_polish.eval.real_tiles import listing
+from euclid_polish.eval.stored_models import model_specs
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import angular_separation_deg
 from euclid_polish.web import errors
 from euclid_polish.web.helpers import (
-    experiments,
     jwst_euclid,
-    model_catalog,
-    real_tiles,
     sky_atlas,
 )
 from euclid_polish.web.jobs import REGISTRY, start_exclusive
@@ -78,7 +78,7 @@ def _in_nexus(ra: float, dec: float) -> bool:
     """Whether a point lies in one of the NEXUS × Euclid tile cells (the
     cells' own polygons — their convex hull is ~12 % larger than the real
     coverage and would send gap points to a blank NEXUS cutout)."""
-    return bool(real_tiles.entries_containing(ra, dec, sources=("nexus",)))
+    return bool(listing.entries_containing(ra, dec, sources=("nexus",)))
 
 
 def register(app):
@@ -165,7 +165,7 @@ def register(app):
             size = _coordinate(form, "size_arcsec", required=False, default=30.0)
             if not 1.0 <= size <= 120.0:
                 raise ValueError("size_arcsec must be between 1 and 120")
-            specs = model_catalog.parse_specs(form.get("run", ""))
+            specs = model_specs.parse_specs(form.get("run", ""))
             filter_name = (form.get("filter") or "F200W").strip().upper()
             if filter_name not in NEXUS_FILTERS:
                 raise ValueError(f"filter must be one of {', '.join(NEXUS_FILTERS)}")
@@ -208,15 +208,15 @@ def register(app):
                     group, size_arcsec=size, progress=cap.tick)
             identifier = str(manifest.get("field_id") or pair_id)
             jwst_euclid.pair_lr_input(identifier, progress=cap.tick)
-            real_tiles.invalidate("pair")
+            listing.invalidate("pair")
             sky_atlas.invalidate()
             result = {"pair_id": identifier, "ref": f"pair/{identifier}"}
             if specs:
-                record = experiments.run_experiment(
+                record = tile_experiments.run_experiment(
                     [("pair", identifier)], specs, label=f"pair {identifier}",
                     job_id=cap.job.job_id, progress=cap.tick,
                     check_cancelled=cap.check_cancelled)
-                result["experiment"] = experiments.job_result(record)
+                result["experiment"] = tile_experiments.job_result(record)
             return result
 
         extra = {"pair_id": pair_id, "ref": f"pair/{pair_id}", "mode": mode}

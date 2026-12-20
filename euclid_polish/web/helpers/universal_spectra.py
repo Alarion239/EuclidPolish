@@ -18,8 +18,7 @@ from __future__ import annotations
 
 from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
-from euclid_polish.ensemble import member_fingerprint
-from euclid_polish.eval.combiner import BAND_NAMES
+from euclid_polish.ensemble_registry import member_fingerprint
 from euclid_polish.eval.model_spectra import (
     DIRECTION_KNEE_E,
     DIRECTION_WINDOW,
@@ -32,8 +31,13 @@ from euclid_polish.eval.model_spectra import (
     angle_centres,
     period_px,
 )
-from euclid_polish.web.helpers import ensemble_viz as ev
-from euclid_polish.web.helpers.universal_models import _number, train_time, universal_targets
+from euclid_polish.eval.stored_models import (
+    model_details,
+    score_store,
+    scoring,
+    training_time,
+)
+from euclid_polish.io import tolerant
 
 
 def spectra_status(record: dict | None, d: str, identity: dict) -> str:
@@ -43,34 +47,36 @@ def spectra_status(record: dict | None, d: str, identity: dict) -> str:
     if not record:
         return "missing"
     if (record.get("fingerprint") != member_fingerprint(d)
-            or not ev.universal_identity_matches(record.get("identity"), identity)):
+            or not score_store.identity_matches(record.get("identity"), identity)):
         return "stale"
     return "current"
 
 
 def _model_entry(name: str, d: str, *, scores: dict, identity: dict) -> tuple[dict, dict | None]:
     """One model's summary row and its stored record."""
-    record = ev.read_universal_spectra(name)
+    record = score_store.read_spectra(name)
     status = spectra_status(record, d, identity)
-    origin = ev._member_origin(d) or {}
+    origin = model_details.read_origin(d) or {}
     score = scores["models"].get(name) or {}
-    available = bool(record and record.get("available"))
-    radial = record.get("radial") if available else None
-    direction = record.get("direction") if available else None
-    served = ev._as_int(record.get("served_step")) if record else None
+    shown = record if record and record.get("available") else {}
+    available = bool(shown)
+    radial = shown.get("radial")
+    direction = shown.get("direction")
+    served = tolerant.as_int(record.get("served_step")) if record else None
     knees = origin.get("asinh_knees")
     row = {
-        "name": name, "label": ensemble_registry.member_label(name), "number": _number(name),
+        "name": name, "label": ensemble_registry.member_label(name),
+        "number": scoring.model_number(name),
         "status": status,
         "computed_at": record.get("computed_at") if record else None,
-        "n_fields": ev._as_int(record.get("n_fields")) if record else None,
-        "mean_psnr": ev._finite(score.get("mean")),
+        "n_fields": tolerant.as_int(record.get("n_fields")) if record else None,
+        "mean_psnr": tolerant.finite(score.get("mean")),
         # the step of the checkpoint the spectra describe (else the log's)
-        "steps": served if served is not None else train_time(d)["steps"],
+        "steps": served if served is not None else training_time.train_time(d)["steps"],
         "served_step": served,
-        "depth": ev._as_int(origin.get("num_res_blocks")),
-        "knees": [ev._finite(k) for k in knees] if isinstance(knees, list) else None,
-        "isotropy_penalty": ev._finite(origin.get("isotropy_penalty")) or 0.0,
+        "depth": tolerant.as_int(origin.get("num_res_blocks")),
+        "knees": [tolerant.finite(k) for k in knees] if isinstance(knees, list) else None,
+        "isotropy_penalty": tolerant.finite(origin.get("isotropy_penalty")) or 0.0,
         "radial": ({key: radial.get(key) for key in ("power_sr", "coherence", "transfer")}
                    if isinstance(radial, dict) else None),
         "axis_diag": direction.get("axis_diag") if isinstance(direction, dict) else None,
@@ -92,10 +98,10 @@ def _truth_power(entries: list[tuple[dict, dict | None]]) -> list | None:
 
 
 def _entries() -> tuple[list[tuple[dict, dict | None]], dict]:
-    identity = ev.universal_score_identity()
-    scores = ev.read_universal_scores()
+    identity = score_store.score_identity()
+    scores = score_store.read_scores()
     entries = [_model_entry(name, d, scores=scores, identity=identity)
-               for name, (_cls, d) in universal_targets(ev.ensemble_dir()).items()]
+               for name, (_cls, d) in scoring.universal_targets().items()]
     return entries, identity
 
 
@@ -122,7 +128,7 @@ def spectra_payload() -> dict:
     return {
         "schema": SCHEMA,
         "records_local": identity.get("records_fp") is not None,
-        "bands": list(BAND_NAMES),
+        "bands": list(scoring.BAND_NAMES),
         "period_bands": [list(b) for b in (*PERIOD_BANDS, *LONG_PERIOD_BANDS)],
         "angle_deg": angle_centres(),
         "period_px": period_px(),
@@ -141,14 +147,14 @@ def spectra_map_payload(name: str) -> dict | None:
     """One model's 2-D error-direction map (``GET
     /ensemble/universal/spectra/<name>.json``) with its summary row;
     ``None`` when ``name`` is no local universal model or has no map."""
-    targets = universal_targets(ev.ensemble_dir())
+    targets = scoring.universal_targets()
     if name not in targets:
         return None
-    row, record = _model_entry(name, targets[name][1], scores=ev.read_universal_scores(),
-                               identity=ev.universal_score_identity())
+    row, record = _model_entry(name, targets[name][1], scores=score_store.read_scores(),
+                               identity=score_store.score_identity())
     if not record or not record.get("available") or not isinstance(record.get("map"), dict):
         return None
-    return {**row, "bands": record.get("bands") or list(BAND_NAMES), "map": record["map"]}
+    return {**row, "bands": record.get("bands") or list(scoring.BAND_NAMES), "map": record["map"]}
 
 
 __all__ = ["spectra_map_payload", "spectra_payload", "spectra_status"]

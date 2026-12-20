@@ -37,6 +37,7 @@ import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
+from euclid_polish.eval.stored_models import model_specs
 from euclid_polish.studies import stats
 from euclid_polish.studies.store import StudyError, StudyStore
 from euclid_polish.visualization.presentation_style import (
@@ -51,7 +52,6 @@ from euclid_polish.visualization.presentation_style import (
     apply_presentation_figure,
     presentation_rc,
 )
-from euclid_polish.web.helpers import model_catalog
 
 CHARTS = ("knee", "integrated", "paired", "gate", "training", "real")
 FORMATS = {"png": "image/png", "pdf": "application/pdf", "svg": "image/svg+xml"}
@@ -104,7 +104,7 @@ class StudyData:
         complete study never changes; only the selections sidecar is re-read."""
         manifest = store.manifest(study_id)
         if not manifest.get("complete"):
-            raise StudyError(409, f"study {study_id} is incomplete — resume or delete it")
+            raise StudyError(409, f"study {study_id} is incomplete — delete it")
         key = (store.root, study_id, store.manifest_sha256(study_id))
         with _LOADED_LOCK:
             cached = _LOADED.get(key)
@@ -364,7 +364,7 @@ def _training_table(data: StudyData, sel: Selection) -> tuple[list[str], list[di
 def _universal_name(spec: str) -> str:
     """``"Universal 211"`` for a ``universal:`` spec (a malformed one keeps its spec)."""
     try:
-        return model_catalog.spec_label(spec)
+        return model_specs.spec_label(spec)
     except ValueError:
         return spec
 
@@ -377,7 +377,7 @@ def _real_rows(experiment: Mapping[str, Any], labels: set[str]) -> list[dict]:
     out = []
     for spec, entry in (experiment.get("specs") or {}).items():
         member = entry.get("member_label")
-        universal = model_catalog.spec_kind(spec) == "universal"
+        universal = model_specs.spec_kind(spec) == "universal"
         if not universal and member is not None and member not in labels:
             continue
         model = _universal_name(spec) if universal else member or spec
@@ -406,7 +406,7 @@ def _real_table(data: StudyData, sel: Selection) -> tuple[list[str], list[dict]]
         # the newest with any rows (one that ran only universal models).
         tables = [rows for rows in (_real_rows(e, labels) for e in experiments) if rows]
         out = next((rows for rows in tables
-                    if any(model_catalog.spec_kind(r["spec"]) != "universal" for r in rows)),
+                    if any(model_specs.spec_kind(r["spec"]) != "universal" for r in rows)),
                    tables[0] if tables else [])
     if not out:
         raise StudyError(404, "the frozen experiment has no metrics for the selected models")

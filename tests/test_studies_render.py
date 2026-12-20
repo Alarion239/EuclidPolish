@@ -1,6 +1,6 @@
 """Publication figures of a study (``euclid_polish/studies/render.py``): each
-of the six charts renders PNG / PDF / SVG from a tiny frozen study, and its
-CSV is exactly the plotted numbers."""
+of the six charts renders PNG / PDF / SVG from a saved study of an ensemble, and
+its CSV is exactly the plotted numbers."""
 from __future__ import annotations
 
 import copy
@@ -11,31 +11,18 @@ import numpy as np
 import pytest
 
 from euclid_polish.eval.knee_psnr import integrated_psnr
-from euclid_polish.io import disk
-from euclid_polish.studies import freeze, numbers, render, stats
+from euclid_polish.studies import render, stats
 from euclid_polish.studies.store import StudyError, StudyStore
-from euclid_polish.web.helpers import experiments
-from tests._studies_fixtures import LABELS, FakeRemote, make_env
+from tests._studies_fixtures import LABELS, STUDY_ID, place_study
 
 MAGIC = {"png": b"\x89PNG", "pdf": b"%PDF", "svg": b"<?xml"}
 
 
 @pytest.fixture(scope="module")
 def study(tmp_path_factory):
-    mp = pytest.MonkeyPatch()
-    tmp_path = tmp_path_factory.mktemp("study")
-    try:
-        make_env(tmp_path, mp)
-        mp.setattr(disk, "free_bytes", lambda _path: 10 ** 15)
-        store = StudyStore(tmp_path / "studies")
-        sid = freeze.start(store, name="Render", note="", starless=False, fids=[],
-                           connected=False)
-        freeze.run(store, sid, ssh=FakeRemote(tmp_path / "remote", connected=False),
-                   remote_tracking_dir="/n/a/b/c/tracking")
-        data = render.StudyData.load(store, sid)
-    finally:
-        mp.undo()
-    return data
+    with pytest.MonkeyPatch.context() as patch:
+        place_study(tmp_path_factory.mktemp("study"), patch)
+        return render.StudyData.load(StudyStore(), STUDY_ID)
 
 
 def _rows(text: str) -> list[dict]:
@@ -207,14 +194,16 @@ def test_csv_text_roundtrips(study):
     assert _rows(text)[0].keys() == set(columns) or list(_rows(text)[0]) == columns
 
 
-def test_one_nan_aware_rule_across_charts_and_numbers(study):
+def test_one_nan_aware_rule_across_charts(study):
     knee = copy.deepcopy(study.knee)
     knee["psnr"][0][1][3][0] = None
     data = render.StudyData(manifest=study.manifest, knee=knee, curves=study.curves,
                             gate=study.gate, real=study.real, selections=[])
     row = next(r for r in render.table("integrated", data, render.Selection())[1]
                if r["series"] == LABELS[0] and r["band"] == "VIS")
-    assert row["integrated_psnr"] == pytest.approx(numbers.mean_integrated(knee)[LABELS[0]]["VIS"])
+    per_field = stats.field_integrated(knee["psnr"], knee["knees"])[0, :, 0]
+    assert np.isnan(per_field[1])
+    assert row["integrated_psnr"] == pytest.approx(np.mean(per_field[[0, 2]]))
     paired = render.table("paired", data, render.Selection(reference="mean"))[1]
     assert next(r for r in paired if r["target"] == LABELS[0] and r["band"] == "VIS")[
         "n_fields"] == 2
@@ -235,12 +224,8 @@ def test_paired_without_two_finite_fields_is_a_clear_409(study):
 
 
 def test_study_data_is_memoized_per_manifest(tmp_path, monkeypatch):
-    make_env(tmp_path, monkeypatch)
-    monkeypatch.setattr(disk, "free_bytes", lambda _path: 10 ** 15)
-    store = StudyStore(tmp_path / "studies")
-    sid = freeze.start(store, name="Memo", note="", starless=False, fids=[], connected=False)
-    freeze.run(store, sid, ssh=FakeRemote(tmp_path / "remote", connected=False),
-               remote_tracking_dir="/n/a/b/c/tracking")
+    place_study(tmp_path, monkeypatch)
+    store, sid = StudyStore(), STUDY_ID
     first = render.StudyData.load(store, sid)
     reads = []
     real_read = store.read_json

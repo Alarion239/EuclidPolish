@@ -102,10 +102,9 @@ _LAYOUT_ID = re.compile(r"^gl-[0-9a-f]{12}$")
 _COLLECTION = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 _SAFE_TOKEN = re.compile(r"^[A-Za-z0-9._+-]{1,220}$")
 _SAFE_SIMPLE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-_MEMBERS = re.compile(r"^[0-9]+(?:,[0-9]+)*$")
 _BAND_NAME = re.compile(r"^[A-Za-z0-9_+-]{1,40}$")
-# ``real`` collection model specs (C9): production, mean, rbf,
-# member:member_<N>, gate:<variant>, universal:member_<N>; a comma list of at most 64.
+# ``real`` collection model specs (C9): production, member:member_<N>,
+# universal:member_<N>, or the spec of any saved output; a comma list of at most 64.
 _MODEL_SPEC = re.compile(r"^[A-Za-z0-9._+-]{1,64}(?::[A-Za-z0-9._+-]{1,64})?$")
 _TIER_KEY = re.compile(r"^[A-Za-z0-9._+:-]{1,120}$")
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
@@ -136,7 +135,6 @@ _PARAMS_BY_COLLECTION: dict[str, frozenset[str]] = {
     "sky": frozenset({"subset", viewer_data.BHR_FWHM_PARAM}),
     "cutouts": frozenset(),
     "evaluation": frozenset({viewer_data.BHR_FWHM_PARAM}),
-    "ensemble": frozenset({"mode", "members", viewer_data.BHR_FWHM_PARAM}),
     "archive-fields": frozenset(),
     "real-field": frozenset({"field"}),
     "jwst-euclid": frozenset({"jwst_band"}),
@@ -300,13 +298,7 @@ def _safe_params(collection: str, raw: Any) -> dict[str, str]:
         value = str(raw_value).strip()
         if not value or "/" in value or "\\" in value or "\x00" in value or ".." in value:
             raise ViewerResultError(400, f"viewer parameter {key} is invalid")
-        if key == "members":
-            if not _MEMBERS.fullmatch(value):
-                raise ViewerResultError(400, "members must be a comma-separated index list")
-            members = [int(part) for part in value.split(",")]
-            if len(members) != len(set(members)):
-                raise ViewerResultError(400, "members contains duplicate indices")
-        elif key == viewer_data.BHR_FWHM_PARAM:
+        if key == viewer_data.BHR_FWHM_PARAM:
             fwhm = _finite_number(value, f"viewer parameter {key}")
             if not 0.0 <= fwhm <= viewer_data.BHR_FWHM_MAX_ARCSEC:
                 raise ViewerResultError(400, f"viewer parameter {key} is outside its range")
@@ -320,7 +312,7 @@ def _safe_params(collection: str, raw: Any) -> dict[str, str]:
                 raise ViewerResultError(400, "psf_warp_seed must be a uint32") from exc
             if not 0 <= seed <= 2**32 - 1:
                 raise ViewerResultError(400, "psf_warp_seed must be a uint32")
-        elif key in {"subset", "mode", "source"}:
+        elif key in {"subset", "source"}:
             if not _SAFE_SIMPLE.fullmatch(value):
                 raise ViewerResultError(400, f"viewer parameter {key} is invalid")
         elif key == "models":

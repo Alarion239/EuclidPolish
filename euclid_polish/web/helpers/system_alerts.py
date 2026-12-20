@@ -13,12 +13,12 @@ Risks), so each stage reads the existing read-only checks:
 * Priors, Records — :func:`realism_overview.overview_payload` (the Synthetic ›
   Status rows: the ``synthetic_generate`` gate, each ingredient's state and
   its "records built with this?" tick) and the ``records-noise`` alert;
-* Models — the registry (:func:`ensemble_viz.members_payload`) and the local
-  ``ensemble_train`` job log (:func:`ensemble_viz.training_jobs`): the
-  universal models (:func:`ensemble_viz.ledger_universal_names`, forks
+* Models — the registry (:func:`members_payload`) and the local
+  ``ensemble_train`` job log (:func:`training_jobs`): the
+  universal models (:func:`ledger_universal_names`, forks
   resolved through their source) that finished on FASRC and are not pulled
   yet; the panel lists models from
-  :data:`model_catalog.PANEL_FIRST_MODEL` on;
+  :data:`model_specs.PANEL_FIRST_MODEL` on;
 * Production, Real SR — the ``production`` and ``real-sr`` checks of
   ``GET /api/system/alerts``;
 * Figures — the newest NEXUS render (:func:`nexus_plates.list_runs`) against
@@ -43,13 +43,11 @@ from typing import Any
 from urllib.parse import urlencode
 
 from euclid_polish import ensemble_registry
-from euclid_polish.web.helpers import model_catalog, nexus_plates
-from euclid_polish.web.helpers.ensemble_viz import (
-    ledger_universal_names,
-    members_payload,
-    training_jobs,
-)
+from euclid_polish.eval.stored_models import model_list, model_specs
+from euclid_polish.eval.stored_models.model_table import members_payload
+from euclid_polish.web.helpers import nexus_plates
 from euclid_polish.web.helpers.realism_overview import overview_payload
+from euclid_polish.web.helpers.training_jobs import ledger_universal_names, training_jobs
 
 #: How long a computed Loop is served before it is recomputed (``?fresh=1`` skips it).
 LOOP_TTL_S = 60.0
@@ -298,7 +296,7 @@ def _member_key(name: Any) -> str:
 
 
 def _ledger_universal(jobs: Sequence[Mapping[str, Any]]) -> set[str]:
-    """The job log's universal models (:func:`ensemble_viz.ledger_universal_names`);
+    """The job log's universal models (:func:`ledger_universal_names`);
     a log it cannot classify reads as none (the stage still answers)."""
     try:
         return set(ledger_universal_names([dict(j) for j in jobs]))
@@ -309,7 +307,7 @@ def _ledger_universal(jobs: Sequence[Mapping[str, Any]]) -> set[str]:
 def _split_waiting(
     jobs: Sequence[Mapping[str, Any]], members: Mapping[str, Any], now: float
 ) -> tuple[list[str], list[str]]:
-    """``(ensemble members, universal models)`` that finished on FASRC and are
+    """``(other members, universal models)`` that finished on FASRC and are
     not here yet (the ``model.ts waitingOnFasrc`` rule)."""
     local = {r.get("name"): r for r in members.get("members") or []}
     archived = {r.get("name") for r in members.get("archived") or []}
@@ -350,8 +348,8 @@ def universal_on_fasrc(
     """Universal models (the job log's, forks included) that finished on FASRC
     in the last :data:`WAITING_DAYS` and are neither registered, active nor
     archived: they are pulled on Models › Universal. Only models the panel
-    lists (:func:`model_catalog.in_panel`)."""
-    return [name for name in _split_waiting(jobs, members, now)[1] if model_catalog.in_panel(name)]
+    lists (:func:`model_specs.in_panel`)."""
+    return [name for name in _split_waiting(jobs, members, now)[1] if model_specs.in_panel(name)]
 
 
 def models_stage(
@@ -370,7 +368,7 @@ def models_stage(
             to=to,
             detail=f"{who} finished on FASRC and are not pulled: Pull on Models › Universal.",
         )
-    n = len([name for name in m.get("universal") or [] if model_catalog.in_panel(name)])
+    n = len([name for name in m.get("universal") or [] if model_specs.in_panel(name)])
     return _stage(
         "models",
         "current" if n else "unknown",
@@ -539,10 +537,10 @@ def loop_payload(
     overview = _safe(
         lambda: overview_payload(check_records_noise=check_records_noise), {}, errors, "overview"
     )
-    members = _safe(lambda: members_payload(False), {}, errors, "members")
+    members = _safe(lambda: members_payload(False, training_jobs()), {}, errors, "members")
     jobs = _safe(training_jobs, [], errors, "jobs")
     plates = _safe(nexus_plates.list_runs, {"runs": []}, errors, "plates")
-    catalog = _safe(model_catalog.catalog_payload, {}, errors, "catalog")
+    catalog = _safe(model_list.catalog_payload, {}, errors, "catalog")
     stages = loop_stages(
         alerts=alert_payload, overview=overview, members=members, jobs=jobs, plates=plates, catalog=catalog
     )

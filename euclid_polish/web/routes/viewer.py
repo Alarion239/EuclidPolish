@@ -64,12 +64,10 @@ def _payload() -> dict | None:
 
 
 def _params() -> dict:
-    """Whitelisted collection params from the query string. ``members`` is the
-    ensemble disagreement movie's member subset (CSV of indices) — the sr/pcaN
-    cubes are then recomputed on the fly over just those members."""
+    """Whitelisted collection params from the query string."""
     out = {}
     for key in (
-        "subset", "mode", "members", "field", "jwst_band",
+        "subset", "field", "jwst_band",
         # ``real`` collection (C9): real-tile source + model-spec tiers.
         "source", "models",
         # ``fits`` collection (Files workspace): file, HDU, plane stacking,
@@ -240,10 +238,8 @@ def register(app):
             resp = jsonify(meta)
         except ViewerError as e:
             return _error(e.code, str(e))
-        # Never let a stale meta stick: the ensemble cube cache is wiped +
-        # rebuilt during an evaluation, so a meta fetched mid-run is briefly
-        # empty — caching that would leave the viewer showing "no members"
-        # long after the eval finished.
+        # An evaluation replaces its objects while it runs: a cached meta
+        # would hide them after it finished.
         resp.headers["Cache-Control"] = "no-cache"
         return resp
 
