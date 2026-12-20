@@ -27,6 +27,8 @@ from euclid_polish.image import Image
 from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.model import Model
 from euclid_polish.training import forward_onthefly
+from euclid_polish.training.penalties import Penalties
+from euclid_polish.training.plateau import PlateauGuard
 from tests.golden.make_forward_golden import psf_sets, scene, star_prior
 
 REFERENCE = Path(__file__).with_name("model_train.json")
@@ -45,10 +47,18 @@ class RecordingTrainer:
     last: dict[str, Any] = {}
 
     def __init__(self, model: Any, **kwargs: Any) -> None:
-        RecordingTrainer.last = {"model": model, "init": kwargs}
+        RecordingTrainer.last = {"model": model, "init": _one_by_one(**kwargs)}
 
     def train(self, train_dataset: Any, valid_dataset: Any, **kwargs: Any) -> None:
         self.last.update(train_dataset=train_dataset, valid_dataset=valid_dataset, train=kwargs)
+
+
+def _one_by_one(*, penalties: Penalties, plateau: PlateauGuard | None, min_learning_rate: float,
+                **kwargs: Any) -> dict[str, Any]:
+    """The arguments of the trainer as the reference has them: every part of the penalties by itself."""
+    parts = {name: getattr(penalties, name) for name in
+             ("isotropy", "isotropy_weight", "equivariance", "equivariance_weight", "equivariance_ramp")}
+    return {**kwargs, **parts, "plateau_lr_enabled": plateau is not None, "plateau_lr_min_lr": min_learning_rate}
 
 
 def write_fields(folder: Path) -> tuple[str, str, str]:

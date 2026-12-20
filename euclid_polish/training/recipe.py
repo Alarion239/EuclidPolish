@@ -17,25 +17,20 @@ from dataclasses import dataclass, fields
 from typing import Any, ClassVar, Self
 
 from euclid_polish.config import Config
-from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.training.kinds import EUCLID_POLISH, RETIRED, loss_for, network_kind, without_retired
 from euclid_polish.training.setting_checks import close_names, need, whole
 from euclid_polish.training.settings import (
-    DEFAULT_EQUIVARIANCE_MASK,
-    DEFAULT_EQUIVARIANCE_RAMP,
-    DEFAULT_ISOTROPY_KNEE_E,
-    DEFAULT_ISOTROPY_SCALES,
-    DEFAULT_ISOTROPY_TOLERANCE,
-    EQUIVARIANCE_FORM,
+    FACTS,
     GROUP_OF,
     GROUPS,
     LEARNED_KNEE_BOUNDS_E,
-    LEGACY_ISOTROPY_SCALES,
+    OFF,
     ExecutionSettings,
     LossSettings,
     NetworkSettings,
     ObservationSettings,
     PenaltySettings,
+    Recorded,
     SceneSettings,
     ScheduleSettings,
     Settings,
@@ -43,86 +38,35 @@ from euclid_polish.training.settings import (
 )
 
 #: The settings that a ``--member-spec`` entry may hold; the others are set for the whole run.
-MEMBER_SPEC_KEYS = tuple(
-    name for name, group in GROUP_OF.items()
-    if group != "schedule" and name not in {"target_psf_fwhm_arcsec", "deterministic", "steps_per_call",
-                                            "device_prefetch"})
+MEMBER_SPEC_KEYS = tuple(name for name, facts in FACTS.items() if facts.per_member)
 
-# The settings with a second name: the keyword of ``Model.train``, and the key in ``origin.json``.
-_OTHER_NAMES = {
-    "steps": ("steps", "target_steps"),
-    "loss": ("loss_norm", "loss_norm"),
-    "target_psf_fwhm_arcsec": ("target_fwhm_arcsec", "target_psf_fwhm_arcsec"),
-    "xla": ("jit_compile", "jit_compile"),
-    "bf16": ("mixed_precision", "mixed_precision"),
-}
-
-
-def train_keyword(name: str) -> str:
-    """Return the keyword of :meth:`Model.train <euclid_polish.model.Model.train>` for a setting."""
-    return _OTHER_NAMES[name][0] if name in _OTHER_NAMES else name
-
-
-def _origin_key(name: str) -> str:
-    return _OTHER_NAMES[name][1] if name in _OTHER_NAMES else name
-
-
-#: Setting -> the setting that switches it on. While that one is off, the setting does nothing and is neither
-#: passed to ``Model.train`` nor recorded.
-SWITCHES = {
-    "loss_floor": "loss_floor", "noise_texture_jitter": "noise_texture_jitter",
-    "nisp_artefacts": "nisp_artefacts", "blank_pixels": "forward_onthefly",
-    "bright_stars": "forward_onthefly",
-    "galaxy_blur_prob": "galaxy_blur_prob", "galaxy_blur_fwhm_max": "galaxy_blur_prob",
-    "galaxy_flux_scale_prob": "galaxy_flux_scale_prob", "smooth_light_prob": "smooth_light_prob",
-    **{item.name: switch for switch, prefix in (("isotropy_penalty", "isotropy_"),
-                                                ("real_equivariance", "real_equivariance"))
-       for item in fields(PenaltySettings) if item.name.startswith(prefix)},
-}
-#: Values of a switch that is off.
-OFF = (None, False, 0, "off")
-
-_STANDS_FOR = {
-    "isotropy_knee": DEFAULT_ISOTROPY_KNEE_E, "isotropy_scales": DEFAULT_ISOTROPY_SCALES,
-    "isotropy_tolerance": DEFAULT_ISOTROPY_TOLERANCE, "real_equivariance_ramp": DEFAULT_EQUIVARIANCE_RAMP,
-    "real_equivariance_mask": DEFAULT_EQUIVARIANCE_MASK,
-}
-
-# ``origin.json``, in its order: what every member records, and what only a member that uses it records. The
-# settings of ``RETIRED`` stay in the file for the console and for older commits, which read them.
-_ORIGIN_ALWAYS = (
-    "seed", "steps", "num_res_blocks", "asinh_knee", "target_psf_fwhm_arcsec", "loss", "noise_aug",
-    "bootstrap", "forward_onthefly", "batch_size", "psf_subset", "crops_per_field", "hr_crop_size",
-    "psf_warp_prob", "psf_warp_alpha_max", "psf_warp_sigma", "saturation_mask_prob", "icnr", "starless",
-    "xla", "bf16")
-_ORIGIN_EUCLID_POLISH = ("asinh_knees", "knee_loss", "loss_floor")
-_ORIGIN_IF_USED = (
-    "noise_texture_jitter", "galaxy_blur_prob", "galaxy_blur_fwhm_max", "galaxy_flux_scale_prob",
-    "smooth_light_prob", "nisp_artefacts", "blank_pixels", "bright_stars",
-    "isotropy_penalty", "isotropy_knee", "isotropy_scales", "isotropy_tolerance",
-    "real_equivariance", "real_equivariance_tiles", "real_equivariance_batch", "real_equivariance_ramp",
-    "real_equivariance_mask")
-# Constants of the code that belong to a setting's record.
-_ORIGIN_FACTS: dict[str, dict[str, Any]] = {
-    "galaxy_flux_scale_prob": {"galaxy_flux_scale_range": Config.TRAIN_GALAXY_FLUX_SCALE_RANGE},
-    "smooth_light_prob": {"smooth_light_re_arcsec": Config.TRAIN_SMOOTH_LIGHT_RE_ARCSEC,
-                          "smooth_light_level_sigma": Config.TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA},
-    "nisp_artefacts": {"nisp_artefacts_input_version": nisp_artefacts.INPUT_VERSION},
-    "real_equivariance_ramp": {"real_equivariance_form": EQUIVARIANCE_FORM},
-}
+#: The settings that :class:`~euclid_polish.model.Model` takes; ``Model.train`` takes all others.
+MODEL_SETTINGS = (*(name for name, group in GROUP_OF.items() if group == "network"), "seed", "deterministic")
 
 #: Settings of the schedule and the execution that ``origin.json`` records only for a run on a
-#: :class:`~euclid_polish.training.data.TrainingData`. The file of a run of ``scripts/train_ensemble.py`` has
-#: a fixed set of keys and leaves them out. A new setting belongs here or in one of the lists above.
-UNRECORDED = (
-    "evaluate_every", "milestones", "lr_peak", "lr_final", "lr_warmup_steps", "plateau_lr_enabled",
-    "plateau_lr_factor", "plateau_lr_patience", "plateau_lr_min_delta", "plateau_lr_min_delta_rel",
-    "plateau_lr_cooldown", "plateau_lr_min_lr", "plateau_lr_metric", "plateau_rollback_min_gap",
-    "plateau_lr_recovery", "deterministic", "steps_per_call", "device_prefetch")
+#: :class:`~euclid_polish.training.data.TrainingData`. The file of a run of ``scripts/train_ensemble.py``
+#: leaves them out.
+UNRECORDED = tuple(name for name, facts in FACTS.items() if facts.recorded is Recorded.WITH_DATA)
+
+#: The order of the keys in ``origin.json``. A key that is not listed, such as that of a new setting, comes
+#: after them.
+_ORIGIN_ORDER = (
+    "op", "forked_from", "seed", "target_steps", "num_res_blocks", "asinh_knee", "target_psf_fwhm_arcsec",
+    "loss_norm", "noise_aug", "bootstrap", "forward_onthefly", "batch_size", "psf_subset", "crops_per_field",
+    "hr_crop_size", "psf_warp_prob", "psf_warp_alpha_max", "psf_warp_sigma", "saturation_mask_prob", "icnr",
+    "starless", "jit_compile", "mixed_precision", "created_at", "commit", "noise_model", "asinh_knees",
+    "knee_loss", "loss_floor", "learned_output_knee", "noise_texture_jitter", "galaxy_blur_prob",
+    "galaxy_blur_fwhm_max", "galaxy_flux_scale_prob", "galaxy_flux_scale_range", "smooth_light_prob",
+    "smooth_light_re_arcsec", "smooth_light_level_sigma", "nisp_artefacts", "nisp_artefacts_input_version",
+    "blank_pixels", "bright_stars", "isotropy_penalty", "isotropy_knee", "isotropy_scales",
+    "isotropy_tolerance", "real_equivariance", "real_equivariance_tiles", "real_equivariance_batch",
+    "real_equivariance_ramp", "real_equivariance_form", "real_equivariance_mask")
 
 
 def _plain(value: Any) -> Any:
     """``value`` with every tuple turned into a list, as JSON has it."""
+    if isinstance(value, Mapping):
+        return {key: _plain(item) for key, item in value.items()}
     return [_plain(item) for item in value] if isinstance(value, (tuple, list)) else value
 
 
@@ -130,10 +74,10 @@ def recorded_settings(origin: Mapping[str, Any]) -> dict[str, Any]:
     """Return the settings that an ``origin.json`` records, name to value.
 
     Keys that are not settings, such as ``commit``, are ignored. A missing key mostly says nothing, but for
-    these it says what the member was trained with: blank pixels, bright stars and NISP artifacts were off,
-    the equivariance penalty was unmasked, and the isotropy penalty used :data:`LEGACY_ISOTROPY_SCALES`. A run
-    on a :class:`~euclid_polish.training.data.TrainingData` records its observations under ``data``, not as
-    settings, so there the first three say nothing either.
+    some settings it says what the member was trained with (``absent`` of :class:`Facts
+    <euclid_polish.training.settings.Facts>`): it had no blank pixels, for example. A run on a
+    :class:`~euclid_polish.training.data.TrainingData` records its observations under ``data``, not as
+    settings, so there a missing key always says nothing.
 
     Raises
     ------
@@ -146,18 +90,15 @@ def recorded_settings(origin: Mapping[str, Any]) -> dict[str, Any]:
         # A network with several knees that does not say how it combined them took a plain mean.
         origin = {"knee_loss": "plain", **origin}
     origin = without_retired(origin)
-    names = (*_ORIGIN_ALWAYS, *_ORIGIN_EUCLID_POLISH, *_ORIGIN_IF_USED, *UNRECORDED)
-    found = {name: origin[key] for name in names if origin.get(key := _origin_key(name)) is not None}
+    found = {name: origin[facts.origin_key] for name, facts in FACTS.items()
+             if facts.recorded is not Recorded.IN_OUTPUT_KNEE and origin.get(facts.origin_key) is not None}
     learned = origin.get("learned_output_knee")
     if learned:
         found.update(learn_output_knee=True, output_knee=learned.get("init_e"))
     if "data" not in origin:
-        for name in ("blank_pixels", "bright_stars", "nisp_artefacts"):
-            found.setdefault(name, "off")
-    if found.get("isotropy_penalty"):
-        found.setdefault("isotropy_scales", LEGACY_ISOTROPY_SCALES)
-    if found.get("real_equivariance"):
-        found.setdefault("real_equivariance_mask", (0, 0))
+        for name, facts in FACTS.items():
+            if facts.absent is not None and (facts.absent in OFF or found.get(facts.switch)):
+                found.setdefault(name, facts.absent)
     network_kind(len(found.get("asinh_knees", ())) or 1, learned_output_knee=bool(learned))
     return {name: check_setting(name, value) for name, value in found.items()}
 
@@ -235,15 +176,9 @@ class TrainingRecipe:
     def _check_crops(self) -> None:
         size, scale = self.scene.hr_crop_size, Config.DEFAULT_REBIN_FACTOR
         need(size % scale == 0, f"hr_crop_size must be divisible by the scale {scale}, got {size}")
-        if not self.observation.forward_onthefly:
-            return      # the data decides the crop, and the run checks the penalties against that one
-        if self.penalties.isotropy_penalty:
-            windows = [int(item[0]) for item in self.penalties.isotropy_scales or DEFAULT_ISOTROPY_SCALES]
-            need(max(windows) <= size, f"isotropy_scales windows {windows} must fit hr_crop_size={size}")
-        if self.penalties.real_equivariance:
-            border = (self.penalties.real_equivariance_mask or DEFAULT_EQUIVARIANCE_MASK)[0]
-            need(2 * border < size // scale,
-                  f"real_equivariance_mask border {border} leaves nothing of a {size // scale}-px crop")
+        # Otherwise the data decides the crop, and the run checks the penalties against that one.
+        if self.observation.forward_onthefly:
+            check_crop(self.penalties, size, scale)
 
     # -- flat access -- #
 
@@ -292,8 +227,20 @@ class TrainingRecipe:
         return loss_for(self.network.kind, self.loss.loss)
 
     def _used(self, name: str) -> bool:
-        """Whether the setting does anything, given the others."""
-        return name not in SWITCHES or self._value(SWITCHES[name]) not in OFF
+        return getattr(self, GROUP_OF[name]).uses(name)
+
+    def check_electrons_in(self, electrons_in: bool) -> None:
+        """Raise a ValueError if a penalty needs training images in electrons that the run does not have.
+
+        Parameters
+        ----------
+        electrons_in : bool
+            True for the live forward model and for a :class:`~euclid_polish.training.data.TrainingData`.
+        """
+        for name in ("isotropy_penalty", "real_equivariance"):
+            need(electrons_in or not self._value(name),
+                  f"{name}={self._value(name):g} needs training images in electrons, which records are not: "
+                  "use the live (on-the-fly) forward model (forward_onthefly) or a TrainingData")
 
     def model_kwargs(self) -> dict[str, Any]:
         """Return the keyword arguments of :class:`~euclid_polish.model.Model`.
@@ -313,14 +260,8 @@ class TrainingRecipe:
         The paths of the data are not settings and have to be added. A setting that does nothing, such as
         the knee of a penalty that is off, is left out.
         """
-        kwargs = {}
-        for name, group in GROUP_OF.items():
-            if group == "network" or name in {"seed", "deterministic"} or not self._used(name):
-                continue
-            kwargs[train_keyword(name)] = self._value(name) if name != "loss" else self.loss_name
-        if self.penalties.real_equivariance and self.penalties.real_equivariance_mask is None:
-            kwargs["real_equivariance_mask"] = DEFAULT_EQUIVARIANCE_MASK
-        return kwargs
+        return {facts.keyword: self._value(name) if name != "loss" else self.loss_name
+                for name, facts in FACTS.items() if name not in MODEL_SETTINGS and self._used(name)}
 
     # -- plain dicts -- #
 
@@ -369,36 +310,22 @@ class TrainingRecipe:
         learned_knee_bounds : (float, float)
             Electrons. Bounds of the learned output knee; a fork keeps those of its source.
         """
-        origin: dict[str, Any] = {"op": op, "forked_from": forked_from}
-        for name in _ORIGIN_ALWAYS:
-            origin[_origin_key(name)] = self._recorded_value(name)
-        origin.update(created_at=None, commit=None)
+        origin: dict[str, Any] = {"op": op, "forked_from": forked_from, "created_at": None, "commit": None}
+        for group in GROUPS:
+            origin |= getattr(self, group).record()
+        origin[FACTS["loss"].origin_key] = self.loss_name
+        # The console and older commits read these settings of older versions.
+        origin |= {name: RETIRED[name] for name in ("noise_aug", "bootstrap", "starless")}
         if self.observation.forward_onthefly:
             origin["noise_model"] = Config.NOISE_MODEL
         if self.network.kind == EUCLID_POLISH:
-            for name in _ORIGIN_EUCLID_POLISH:
-                self._record(origin, name)
+            origin["knee_loss"] = RETIRED["knee_loss"]
             # Not under ``output_knee``: a reader that does not know the learned knee would take its
             # electrons for a stretched image. Without that key it fails instead.
             low, high = learned_knee_bounds
             origin["learned_output_knee"] = {"init_e": self.network.output_knee, "min_e": low, "max_e": high}
-        for name in _ORIGIN_IF_USED:
-            self._record(origin, name)
-        return origin
-
-    def _recorded_value(self, name: str) -> Any:
-        if name in RETIRED:
-            return RETIRED[name]
-        value = self.loss_name if name == "loss" else self._value(name)
-        return _plain(_STANDS_FOR.get(name) if value is None else value)
-
-    def _record(self, origin: dict[str, Any], name: str) -> None:
-        value = self._recorded_value(name)
-        if not self._used(name) or value is None or value is False:
-            return
-        origin[name] = value
-        for key, fact in _ORIGIN_FACTS.get(name, {}).items():
-            origin[key] = _plain(fact)
+        ordered = {key: origin.pop(key) for key in _ORIGIN_ORDER if key in origin}
+        return _plain(ordered | origin)
 
     @classmethod
     def from_origin(cls, origin: Mapping[str, Any]) -> Self:
@@ -525,6 +452,21 @@ class TrainingRecipe:
             output_knee=10.0, forward_onthefly=True, psf_subset=64,
             psf_warp_prob=1.0, psf_warp_alpha_max=5.0, psf_warp_sigma=3.0,
             saturation_mask_prob=0.5, blank_pixels="dr1", batch_size=4)
+
+
+def check_crop(penalties: PenaltySettings, hr_crop: int, scale: int) -> None:
+    """Raise a ValueError if a penalty does not fit training crops of ``hr_crop`` high-resolution pixels.
+
+    ``scale`` is the number of these pixels along the side of a low-resolution one.
+    """
+    if penalties.isotropy_penalty:
+        windows = [int(window) for window, *_ in penalties.effective("isotropy_scales")]
+        need(max(windows) <= hr_crop, f"isotropy_scales windows {windows} must fit the {hr_crop}-px training "
+                                      "crops (hr_crop_size, or hr_crop of the data)")
+    if penalties.real_equivariance:
+        border, lr_crop = penalties.effective("real_equivariance_mask")[0], hr_crop // scale
+        need(2 * border < lr_crop,
+              f"real_equivariance_mask border {border} leaves nothing of a {lr_crop}-px crop")
 
 
 def _pace(steps: int) -> dict[str, int]:

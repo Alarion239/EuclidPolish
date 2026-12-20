@@ -1,22 +1,30 @@
-"""The training settings: one name, type, default and check for each.
+"""The training settings: one field for each, with its name, type, default and facts.
 
 The settings stand in groups by what they change: the network, the loss, the penalties next to it, the
 simulated observation, the scenes, the schedule and the execution. ``TrainingRecipe`` of
 :mod:`euclid_polish.training.recipe` puts the groups together and checks them against each other.
+
+The facts of a setting (:class:`Facts`) say what is a valid value, what turns the setting on, what ``None``
+stands for and how ``origin.json`` records it. The recipe, ``Model.train``, the ``--member-spec`` entries, the
+flags of ``scripts/train_ensemble.py`` and the rules for a continued member all follow from them.
 
 This module imports without TensorFlow.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from dataclasses import Field, dataclass, field, fields
-from types import NoneType, UnionType
+import enum
+import inspect
+import re
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field, fields, replace
+from functools import partial
+from types import MappingProxyType, NoneType, UnionType
 from typing import Any, get_args, get_origin, get_type_hints
 
 from euclid_polish.config import Config
+from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
-from euclid_polish.sky.observation.nisp_artefacts import MODES
 from euclid_polish.training.kinds import LOSSES, POLISH, loss_for, network_kind
 from euclid_polish.training.setting_checks import (
     NON_NEGATIVE,
@@ -41,9 +49,11 @@ from euclid_polish.training.setting_checks import (
     whole,
 )
 
-# What ``None`` stands for. The modules that use these values (training.isotropy, training.equivariance and
-# training.models.output_knee) take them from here: they import TensorFlow, which this module must not.
+# What ``None`` stands for. The modules that use these values take them from here: they import TensorFlow,
+# which this module must not.
 
+#: PSF clusters a run draws from. The bound keeps it from loading the whole pool of several GB.
+DEFAULT_PSF_SUBSET = 64
 #: Electrons per HR pixel. Knee of the stretch in which the isotropy penalty measures the error.
 DEFAULT_ISOTROPY_KNEE_E = 0.01
 #: ``(window, shortest period, longest period, weight)`` of every scale, in HR pixels. The weight of the 2 to
@@ -69,15 +79,82 @@ DEFAULT_OUTPUT_KNEE_E = 0.1
 LEGACY_ISOTROPY_SCALES: Scales = ((64.0, 3.0, 21.0, 1.0),)
 
 
-def _setting(default: Any, check: Check) -> Any:
-    """A dataclass field with a default and its check."""
-    return field(default=default, metadata={"check": check})
+#: Values of a setting that is off.
+OFF = (None, False, 0, "off")
 
 
-def _choice(default: str, choices: Iterable[str], check: Check | None = None) -> Any:
+class Recorded(enum.Enum):
+    """When ``origin.json`` holds a setting."""
+
+    ALWAYS = enum.auto()
+    #: While the setting is on (:meth:`Settings.uses`).
+    IF_USED = enum.auto()
+    #: Under ``learned_output_knee``, as a part of the network.
+    IN_OUTPUT_KNEE = enum.auto()
+    #: For a run on a :class:`~euclid_polish.training.data.TrainingData`. The file of a run of
+    #: ``scripts/train_ensemble.py`` leaves it out.
+    WITH_DATA = enum.auto()
+
+
+@dataclass(frozen=True, kw_only=True)
+class Facts:
+    """What the code knows about a setting, besides its name, type and default.
+
+    Parameters
+    ----------
+    check : callable
+        ``check(name, value)`` returns the value in the type of the setting, or raises a ValueError.
+    choices : tuple of str or None
+        The words that the setting can be.
+    keyword : str
+        Its keyword of ``Model.train``, if that is not its name.
+    origin_key : str
+        Its key in ``origin.json``, if that is not its name.
+    recorded : Recorded
+    recorded_with : mapping
+        Constants of the code that stand in ``origin.json`` next to the setting.
+    switch : str
+        The setting that turns this one on. Empty: the setting turns itself on. While the switch is off, the
+        setting does nothing, and is neither handed on nor recorded.
+    stands_for : object
+        What ``None`` means, if it means the same in every run.
+    absent : object
+        What a network was trained with whose ``origin.json`` does not have the setting. ``None``: unknown.
+    kept : bool
+        A continued member keeps the recorded value, whatever the flags of the run say. False: the run
+        decides. The network settings always come from the checkpoint.
+    per_member : bool
+        A ``--member-spec`` entry can set it. False: it holds for a whole run of the script.
+    """
+
+    check: Check
+    choices: tuple[str, ...] | None = None
+    keyword: str = ""
+    origin_key: str = ""
+    recorded: Recorded = Recorded.IF_USED
+    recorded_with: Mapping[str, Any] = MappingProxyType({})
+    switch: str = ""
+    stands_for: Any = None
+    absent: Any = None
+    kept: bool = True
+    per_member: bool = True
+
+
+def _setting(default: Any, check: Check, **facts: Any) -> Any:
+    """The field of a setting with its default and its :class:`Facts`."""
+    return field(default=default, metadata={"facts": Facts(check=check, **facts)})
+
+
+def _choice(default: str, choices: Iterable[str], check: Check | None = None, **facts: Any) -> Any:
     """The field of a setting that is one of a few words; ``check`` is for one that takes other spellings."""
     choices = tuple(choices)
-    return field(default=default, metadata={"check": check or one_of(choices), "choices": choices})
+    return _setting(default, check or one_of(choices), choices=choices, **facts)
+
+
+#: Facts of a setting that every file has and that each run decides anew.
+_OF_THE_RUN: dict[str, Any] = {"recorded": Recorded.ALWAYS, "kept": False}
+#: Facts of a setting that holds for all members of a run of the script.
+_RUN_WIDE: dict[str, Any] = {"recorded": Recorded.WITH_DATA, "kept": False, "per_member": False}
 
 
 @dataclass(frozen=True)
@@ -86,8 +163,34 @@ class Settings:
 
     def __post_init__(self) -> None:
         for item in fields(self):
-            object.__setattr__(self, item.name, item.metadata["check"](item.name, getattr(self, item.name)))
+            object.__setattr__(self, item.name, check_setting(item.name, getattr(self, item.name)))
         self._check_together()
+
+    def uses(self, name: str) -> bool:
+        """Say whether the setting ``name`` does anything, given the one that turns it on."""
+        facts = FACTS[name]
+        return facts.recorded is not Recorded.IF_USED or getattr(self, facts.switch) not in OFF
+
+    def effective(self, name: str) -> Any:
+        """Return the value of the setting ``name``, or what its ``None`` stands for."""
+        value = getattr(self, name)
+        return FACTS[name].stands_for if value is None else value
+
+    def record(self) -> dict[str, Any]:
+        """Return what ``origin.json`` holds of this group, key to value.
+
+        A setting that does nothing is left out, and a ``None`` that stands for a value is written as that.
+        """
+        record: dict[str, Any] = {}
+        for item in fields(self):
+            facts = FACTS[item.name]
+            if facts.recorded is Recorded.ALWAYS:
+                record[facts.origin_key] = getattr(self, item.name)
+            elif facts.recorded is Recorded.IF_USED and self.uses(item.name):
+                value = self.effective(item.name)
+                if value is not None:
+                    record |= {facts.origin_key: value, **facts.recorded_with}
+        return record
 
     def _check_together(self) -> None:
         """Rules between settings of this group."""
@@ -124,12 +227,12 @@ class NetworkSettings(Settings):
         If the settings describe neither kind.
     """
 
-    num_res_blocks: int = _setting(Config.DEFAULT_NUM_RES_BLOCKS, whole(1))
-    asinh_knee: float | None = _setting(None, optional(POSITIVE))
+    num_res_blocks: int = _setting(Config.DEFAULT_NUM_RES_BLOCKS, whole(1), recorded=Recorded.ALWAYS)
+    asinh_knee: float | None = _setting(None, optional(POSITIVE), recorded=Recorded.ALWAYS)
     asinh_knees: tuple[float, ...] | None = _setting(None, optional(distinct_knees))
-    output_knee: float | None = _setting(None, optional(POSITIVE))
-    learn_output_knee: bool = _setting(False, flag)
-    icnr: bool = _setting(False, flag)
+    output_knee: float | None = _setting(None, optional(POSITIVE), recorded=Recorded.IN_OUTPUT_KNEE)
+    learn_output_knee: bool = _setting(False, flag, recorded=Recorded.IN_OUTPUT_KNEE)
+    icnr: bool = _setting(False, flag, recorded=Recorded.ALWAYS)
 
     def _check_together(self) -> None:
         need(not (self.asinh_knee and self.asinh_knees),
@@ -173,12 +276,22 @@ class LossSettings(Settings):
         earns nothing. ``None`` or 0: no floor. For EuclidPOLISH only.
     """
 
-    loss: str | None = field(default=None, metadata={"check": _loss_name, "choices": LOSSES[POLISH]})
+    loss: str | None = _setting(None, _loss_name, choices=LOSSES[POLISH], keyword="loss_norm",
+                                origin_key="loss_norm", recorded=Recorded.ALWAYS)
     loss_floor: float | None = _setting(None, optional(NON_NEGATIVE))
 
     def _check_together(self) -> None:
         if self.loss_floor == 0:
             object.__setattr__(self, "loss_floor", None)
+
+
+def _of_penalty(weight: str, check: Check, **facts: Any) -> Any:
+    """The field of an optional setting of the penalty with this weight."""
+    return _setting(None, optional(check), switch=weight, **facts)
+
+
+_of_isotropy = partial(_of_penalty, "isotropy_penalty")
+_of_equivariance = partial(_of_penalty, "real_equivariance")
 
 
 @dataclass(frozen=True)
@@ -214,22 +327,24 @@ class PenaltySettings(Settings):
     """
 
     isotropy_penalty: float = _setting(0.0, NON_NEGATIVE)
-    isotropy_knee: float | None = _setting(None, optional(POSITIVE))
-    isotropy_scales: Scales | None = _setting(None, optional(period_scales))
-    isotropy_tolerance: float | None = _setting(None, optional(NON_NEGATIVE))
-    real_equivariance: float = _setting(0.0, NON_NEGATIVE)
-    real_equivariance_tiles: str | None = _setting(None, optional(lambda name, value: str(value)))
-    real_equivariance_batch: int | None = _setting(None, optional(whole(1)))
-    real_equivariance_ramp: tuple[float, float] | None = _setting(None, optional(fraction_pair))
-    real_equivariance_mask: tuple[int, int] | None = _setting(None, optional(pixel_pair))
+    isotropy_knee: float | None = _of_isotropy(POSITIVE, stands_for=DEFAULT_ISOTROPY_KNEE_E)
+    isotropy_scales: Scales | None = _of_isotropy(period_scales, stands_for=DEFAULT_ISOTROPY_SCALES,
+                                                  absent=LEGACY_ISOTROPY_SCALES)
+    isotropy_tolerance: float | None = _of_isotropy(NON_NEGATIVE, stands_for=DEFAULT_ISOTROPY_TOLERANCE)
+    real_equivariance: float = _setting(0.0, NON_NEGATIVE,
+                                        recorded_with={"real_equivariance_form": EQUIVARIANCE_FORM})
+    real_equivariance_tiles: str | None = _of_equivariance(lambda name, value: str(value))
+    real_equivariance_batch: int | None = _of_equivariance(whole(1))
+    real_equivariance_ramp: tuple[float, float] | None = _of_equivariance(
+        fraction_pair, stands_for=DEFAULT_EQUIVARIANCE_RAMP)
+    real_equivariance_mask: tuple[int, int] | None = _of_equivariance(
+        pixel_pair, stands_for=DEFAULT_EQUIVARIANCE_MASK, absent=(0, 0))
 
     def _check_together(self) -> None:
-        for weight in ("isotropy_penalty", "real_equivariance"):
-            prefix = weight.removesuffix("_penalty") + "_"
-            for item in fields(self):
-                value = getattr(self, item.name)
-                if item.name != weight and item.name.startswith(prefix) and value is not None:
-                    need(getattr(self, weight), f"{item.name}={value!r} needs a positive {weight}")
+        for item in fields(PenaltySettings):
+            value, weight = getattr(self, item.name), FACTS[item.name].switch
+            need(value is None or item.name == weight or getattr(self, weight),
+                 f"{item.name}={value!r} needs a positive {weight}")
         need(not self.real_equivariance or self.real_equivariance_tiles,
               f"real_equivariance={self.real_equivariance:g} needs real_equivariance_tiles "
               "(a .npy of real LR tiles)")
@@ -268,18 +383,20 @@ class ObservationSettings(Settings):
         :func:`~euclid_polish.sky.observation.bright_star_recipe.parse_bright_star_recipe`.
     """
 
-    forward_onthefly: bool = _setting(False, flag)
-    psf_subset: int | None = _setting(None, optional(whole(1)))
-    psf_warp_prob: float = _setting(Config.TRAIN_PSF_WARP_PROB, PROBABILITY)
-    psf_warp_alpha_max: float = _setting(Config.TRAIN_PSF_WARP_ALPHA_MAX, NON_NEGATIVE)
-    psf_warp_sigma: float = _setting(Config.TRAIN_PSF_WARP_SIGMA, NON_NEGATIVE)
+    forward_onthefly: bool = _setting(False, flag, **_OF_THE_RUN)
+    psf_subset: int | None = _setting(None, optional(whole(1)), stands_for=DEFAULT_PSF_SUBSET, **_OF_THE_RUN)
+    psf_warp_prob: float = _setting(Config.TRAIN_PSF_WARP_PROB, PROBABILITY, **_OF_THE_RUN)
+    psf_warp_alpha_max: float = _setting(Config.TRAIN_PSF_WARP_ALPHA_MAX, NON_NEGATIVE, **_OF_THE_RUN)
+    psf_warp_sigma: float = _setting(Config.TRAIN_PSF_WARP_SIGMA, NON_NEGATIVE, **_OF_THE_RUN)
     saturation_mask_prob: float = _setting(Config.TRAIN_SATURATION_MASK_PROB,
-                                           between(0, Config.TRAIN_SATURATION_MASK_PROB_MAX))
+                                           between(0, Config.TRAIN_SATURATION_MASK_PROB_MAX), **_OF_THE_RUN)
     noise_texture_jitter: bool = _setting(False, flag)
-    nisp_artefacts: str = _choice(Config.TRAIN_NISP_ARTEFACTS, MODES, artefact_mode)
+    nisp_artefacts: str = _choice(
+        Config.TRAIN_NISP_ARTEFACTS, nisp_artefacts.MODES, artefact_mode, absent="off",
+        recorded_with={"nisp_artefacts_input_version": nisp_artefacts.INPUT_VERSION})
     blank_pixels: str = _choice(Config.TRAIN_BLANK_PIXELS, (*blank_pixel_releases(), "off"),
-                                blank_pixel_release)
-    bright_stars: str = _setting("off", bright_star_recipe)
+                                blank_pixel_release, switch="forward_onthefly", absent="off")
+    bright_stars: str = _setting("off", bright_star_recipe, switch="forward_onthefly", absent="off")
 
     def _check_together(self) -> None:
         for name in ("noise_texture_jitter", "nisp_artefacts", "bright_stars"):
@@ -313,16 +430,22 @@ class SceneSettings(Settings):
         Share of visits that get a piece of a large smooth galaxy, in target and input. 0: off.
     """
 
-    crops_per_field: int = _setting(8, whole(1))
-    hr_crop_size: int = _setting(256, whole(1))
-    target_psf_fwhm_arcsec: float = _setting(Config.TARGET_PSF_FWHM_ARCSEC,
-                                             between(0, Config.TARGET_PSF_FWHM_MAX_ARCSEC, unit=" arcsec"))
+    crops_per_field: int = _setting(8, whole(1), **_OF_THE_RUN)
+    hr_crop_size: int = _setting(256, whole(1), **_OF_THE_RUN)
+    target_psf_fwhm_arcsec: float = _setting(
+        Config.TARGET_PSF_FWHM_ARCSEC, between(0, Config.TARGET_PSF_FWHM_MAX_ARCSEC, unit=" arcsec"),
+        keyword="target_fwhm_arcsec", recorded=Recorded.ALWAYS, per_member=False)
     galaxy_blur_prob: float = _setting(Config.TRAIN_GALAXY_BLUR_PROB, PROBABILITY)
     galaxy_blur_fwhm_max: float = _setting(
         Config.TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC,
-        between(0, Config.TARGET_PSF_FWHM_MAX_ARCSEC, above=True, unit=" arcsec"))
-    galaxy_flux_scale_prob: float = _setting(Config.TRAIN_GALAXY_FLUX_SCALE_PROB, PROBABILITY)
-    smooth_light_prob: float = _setting(Config.TRAIN_SMOOTH_LIGHT_PROB, PROBABILITY)
+        between(0, Config.TARGET_PSF_FWHM_MAX_ARCSEC, above=True, unit=" arcsec"), switch="galaxy_blur_prob")
+    galaxy_flux_scale_prob: float = _setting(
+        Config.TRAIN_GALAXY_FLUX_SCALE_PROB, PROBABILITY,
+        recorded_with={"galaxy_flux_scale_range": Config.TRAIN_GALAXY_FLUX_SCALE_RANGE})
+    smooth_light_prob: float = _setting(
+        Config.TRAIN_SMOOTH_LIGHT_PROB, PROBABILITY,
+        recorded_with={"smooth_light_re_arcsec": Config.TRAIN_SMOOTH_LIGHT_RE_ARCSEC,
+                       "smooth_light_level_sigma": Config.TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA})
 
 
 @dataclass(frozen=True)
@@ -365,23 +488,25 @@ class ScheduleSettings(Settings):
         Undo one cut at each new best PSNR.
     """
 
-    steps: int = _setting(Config.DEFAULT_TRAIN_STEPS, whole(1))
-    batch_size: int = _setting(4, whole(1))
-    evaluate_every: int = _setting(Config.DEFAULT_EVALUATE_EVERY, whole(1))
-    milestones: tuple[int, ...] = _setting((), step_list)
-    lr_peak: float = _setting(Config.LR_PEAK, POSITIVE)
-    lr_final: float = _setting(Config.LR_FINAL, NON_NEGATIVE)
-    lr_warmup_steps: int = _setting(Config.LR_WARMUP_STEPS, whole(0))
-    plateau_lr_enabled: bool = _setting(Config.PLATEAU_LR_ENABLED, flag)
-    plateau_lr_factor: float = _setting(Config.PLATEAU_LR_FACTOR, between(0, 1, above=True))
-    plateau_lr_patience: int = _setting(Config.PLATEAU_LR_PATIENCE, whole(0))
-    plateau_lr_min_delta: float = _setting(Config.PLATEAU_LR_MIN_DELTA, NON_NEGATIVE)
-    plateau_lr_min_delta_rel: float = _setting(Config.PLATEAU_LR_MIN_DELTA_REL, NON_NEGATIVE)
-    plateau_lr_cooldown: int = _setting(Config.PLATEAU_LR_COOLDOWN, whole(0))
-    plateau_lr_min_lr: float = _setting(Config.PLATEAU_LR_MIN_LR, NON_NEGATIVE)
-    plateau_lr_metric: str = _choice(Config.PLATEAU_LR_METRIC, ("combined_loss", "psnr_stretched"))
-    plateau_rollback_min_gap: float = _setting(Config.PLATEAU_ROLLBACK_MIN_GAP, NON_NEGATIVE)
-    plateau_lr_recovery: bool = _setting(Config.PLATEAU_LR_RECOVERY, flag)
+    steps: int = _setting(Config.DEFAULT_TRAIN_STEPS, whole(1), origin_key="target_steps", per_member=False,
+                           **_OF_THE_RUN)
+    batch_size: int = _setting(4, whole(1), per_member=False, **_OF_THE_RUN)
+    evaluate_every: int = _setting(Config.DEFAULT_EVALUATE_EVERY, whole(1), **_RUN_WIDE)
+    milestones: tuple[int, ...] = _setting((), step_list, **_RUN_WIDE)
+    lr_peak: float = _setting(Config.LR_PEAK, POSITIVE, **_RUN_WIDE)
+    lr_final: float = _setting(Config.LR_FINAL, NON_NEGATIVE, **_RUN_WIDE)
+    lr_warmup_steps: int = _setting(Config.LR_WARMUP_STEPS, whole(0), **_RUN_WIDE)
+    plateau_lr_enabled: bool = _setting(Config.PLATEAU_LR_ENABLED, flag, **_RUN_WIDE)
+    plateau_lr_factor: float = _setting(Config.PLATEAU_LR_FACTOR, between(0, 1, above=True), **_RUN_WIDE)
+    plateau_lr_patience: int = _setting(Config.PLATEAU_LR_PATIENCE, whole(0), **_RUN_WIDE)
+    plateau_lr_min_delta: float = _setting(Config.PLATEAU_LR_MIN_DELTA, NON_NEGATIVE, **_RUN_WIDE)
+    plateau_lr_min_delta_rel: float = _setting(Config.PLATEAU_LR_MIN_DELTA_REL, NON_NEGATIVE, **_RUN_WIDE)
+    plateau_lr_cooldown: int = _setting(Config.PLATEAU_LR_COOLDOWN, whole(0), **_RUN_WIDE)
+    plateau_lr_min_lr: float = _setting(Config.PLATEAU_LR_MIN_LR, NON_NEGATIVE, **_RUN_WIDE)
+    plateau_lr_metric: str = _choice(Config.PLATEAU_LR_METRIC, ("combined_loss", "psnr_stretched"),
+                                     **_RUN_WIDE)
+    plateau_rollback_min_gap: float = _setting(Config.PLATEAU_ROLLBACK_MIN_GAP, NON_NEGATIVE, **_RUN_WIDE)
+    plateau_lr_recovery: bool = _setting(Config.PLATEAU_LR_RECOVERY, flag, **_RUN_WIDE)
 
     def _check_together(self) -> None:
         bad = [step for step in self.milestones if step % self.evaluate_every]
@@ -408,12 +533,14 @@ class ExecutionSettings(Settings):
         Copy the next batch to the GPU ahead of time.
     """
 
-    seed: int | None = _setting(None, optional(whole(0)))
-    deterministic: bool = _setting(False, flag)
-    xla: bool = _setting(False, flag)
-    bf16: bool = _setting(False, flag)
-    steps_per_call: int = _setting(Config.TRAIN_STEPS_PER_CALL, whole(1))
-    device_prefetch: bool = _setting(Config.TRAIN_DEVICE_PREFETCH, flag)
+    seed: int | None = _setting(None, optional(whole(0)), **_OF_THE_RUN)
+    deterministic: bool = _setting(False, flag, **_RUN_WIDE)
+    xla: bool = _setting(False, flag, keyword="jit_compile", origin_key="jit_compile",
+                         recorded=Recorded.ALWAYS)
+    bf16: bool = _setting(False, flag, keyword="mixed_precision", origin_key="mixed_precision",
+                          recorded=Recorded.ALWAYS)
+    steps_per_call: int = _setting(Config.TRAIN_STEPS_PER_CALL, whole(1), **_RUN_WIDE)
+    device_prefetch: bool = _setting(Config.TRAIN_DEVICE_PREFETCH, flag, **_RUN_WIDE)
 
 
 GROUPS: dict[str, type[Settings]] = {
@@ -429,29 +556,37 @@ GROUPS: dict[str, type[Settings]] = {
 GROUP_OF = {item.name: group for group, cls in GROUPS.items() for item in fields(cls)}
 
 
-def _field_of(name: str) -> Field[Any]:
-    """The dataclass field of a setting; a ``ValueError`` if there is no such setting."""
-    if name not in GROUP_OF:
-        raise ValueError(f"{name!r} is not a training setting{close_names(name, GROUP_OF)}")
-    return next(item for item in fields(GROUPS[GROUP_OF[name]]) if item.name == name)
+def _with_names(name: str, facts: Facts) -> Facts:
+    """The facts with the names that a field leaves out, because they are its own."""
+    return replace(facts, keyword=facts.keyword or name, origin_key=facts.origin_key or name,
+                   switch=facts.switch or name)
+
+
+#: Setting name -> its facts, with every name filled in.
+FACTS = {item.name: _with_names(item.name, item.metadata["facts"])
+         for cls in GROUPS.values() for item in fields(cls)}
 
 
 def setting_default(name: str) -> Any:
     """Return the default of the setting ``name``."""
-    return _field_of(name).default
-
-
-def setting_choices(name: str) -> tuple[str, ...] | None:
-    """Return the words that the setting ``name`` can be, ``None`` if it is not a choice of words."""
-    return _field_of(name).metadata.get("choices")
+    return getattr(GROUPS[GROUP_OF[name]], name)
 
 
 def setting_type(name: str) -> type:
     """Return the type of the setting ``name`` when it is set: bool, int, float, str or tuple."""
-    hint = get_type_hints(GROUPS[GROUP_OF[_field_of(name).name]])[name]
+    hint = get_type_hints(GROUPS[GROUP_OF[name]])[name]
     if isinstance(hint, UnionType):
         hint = next(part for part in get_args(hint) if part is not NoneType)
     return get_origin(hint) or hint
+
+
+def setting_help(name: str) -> str:
+    """Return what the documentation of its group says about the setting ``name``, as one line."""
+    text = inspect.getdoc(GROUPS[GROUP_OF[name]]) or ""
+    found = re.search(rf"^(?:\w+, )*{name}\b.* : .*\n((?:    .*\n?)+)", text, re.MULTILINE)
+    if found is None:
+        raise ValueError(f"{GROUPS[GROUP_OF[name]].__name__} does not document {name}")
+    return " ".join(found[1].split()).replace("``", "")
 
 
 def check_setting(name: str, value: Any) -> Any:
@@ -462,4 +597,6 @@ def check_setting(name: str, value: Any) -> Any:
     ValueError
         If there is no such setting, or if the value is not valid for it.
     """
-    return _field_of(name).metadata["check"](name, value)
+    if name not in FACTS:
+        raise ValueError(f"{name!r} is not a training setting{close_names(name, FACTS)}")
+    return FACTS[name].check(name, value)

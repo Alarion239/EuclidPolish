@@ -168,7 +168,7 @@ def train_members(
     *,
     scale: int = Config.DEFAULT_REBIN_FACTOR,
     num_res_blocks: int = Config.DEFAULT_NUM_RES_BLOCKS,
-    batch_size: int = 16,
+    batch_size: int = Config.DEFAULT_BATCH_SIZE,
     on_member: Callable[[int, int, Model], None] | None = None,
     on_diverged: Callable[[int, int, int], None] | None = None,
     **train_kwargs: Any,

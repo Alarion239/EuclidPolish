@@ -7,10 +7,9 @@ loss and the files of the run. The console reads the printed lines, so their wor
 from __future__ import annotations
 
 import logging
-import math
 import os
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -28,18 +27,15 @@ from euclid_polish.training.forward_onthefly import (
     bright_star_kwargs,
 )
 from euclid_polish.training.inference import member_search_dirs
-from euclid_polish.training.isotropy import MultiScaleIsotropy, canonical_scales
-from euclid_polish.training.kinds import EUCLID_POLISH, loss_for, without_retired
+from euclid_polish.training.isotropy import MultiScaleIsotropy
+from euclid_polish.training.kinds import without_retired
 from euclid_polish.training.lr_schedule import WarmupCosineDecay
 from euclid_polish.training.origin import ORIGIN_FILENAME, write_model_spec, write_origin
-from euclid_polish.training.recipe import UNRECORDED, TrainingRecipe, train_keyword
+from euclid_polish.training.penalties import Penalties
+from euclid_polish.training.plateau import PlateauGuard, PlateauLRReducer
+from euclid_polish.training.recipe import MODEL_SETTINGS, UNRECORDED, TrainingRecipe
 from euclid_polish.training.settings import (
-    DEFAULT_EQUIVARIANCE_MASK,
-    DEFAULT_EQUIVARIANCE_RAMP,
-    DEFAULT_ISOTROPY_KNEE_E,
-    DEFAULT_ISOTROPY_SCALES,
-    DEFAULT_ISOTROPY_TOLERANCE,
-    EQUIVARIANCE_FORM,
+    FACTS,
     GROUP_OF,
     LEARNED_KNEE_BOUNDS_E,
     ExecutionSettings,
@@ -49,9 +45,8 @@ from euclid_polish.training.settings import (
     PenaltySettings,
     SceneSettings,
     ScheduleSettings,
-    setting_default,
+    check_setting,
 )
-from euclid_polish.training.target_blur import validate_target_fwhm_arcsec
 
 logger = logging.getLogger(__name__)
 
@@ -70,10 +65,10 @@ class TrainSettings(LossSettings, PenaltySettings, ObservationSettings, SceneSet
 
     They are those of a :class:`~euclid_polish.training.recipe.TrainingRecipe` without its network, which
     belongs to ``Model``. The groups in :mod:`~euclid_polish.training.settings` document them. ``Model.train``
-    takes some under another keyword, see :func:`~euclid_polish.training.recipe.train_keyword`.
+    takes some under another keyword (``keyword`` of :class:`~euclid_polish.training.settings.Facts`).
 
-    ``Model.train`` has two defaults of its own, 300 000 steps and 16 examples per step, where the recipe has
-    100 000 and 4.
+    ``steps`` and ``batch_size`` have defaults of their own. Callers of ``Model.train`` that name neither
+    expect these, while a recipe stands for the runs of the lab, which are shorter and use smaller batches.
 
     Parameters
     ----------
@@ -84,35 +79,35 @@ class TrainSettings(LossSettings, PenaltySettings, ObservationSettings, SceneSet
     """
 
     steps: int = 300_000
-    batch_size: int = 16
+    batch_size: int = Config.DEFAULT_BATCH_SIZE
     resume_track: str = "latest"
     star_prior_payload: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
-        """Take every value as it is: :func:`check_settings` judges them."""
+        """Check nothing: :func:`resolve_settings` fills this from a checked recipe."""
+
+    def recipe(self, network: NetworkSettings) -> TrainingRecipe:
+        """Return the settings as a checked recipe for this network."""
+        names = [name for name, group in GROUP_OF.items() if group != "network"]
+        return TrainingRecipe(network=network).replace(**{name: getattr(self, name) for name in names})
 
 
 #: Settings of one run that no recipe holds.
 _RUN_SETTINGS = ("resume_track", "star_prior_payload")
-#: Settings that ``Model`` and ``Trainer.train`` take, and not ``Model.train`` itself.
-_SET_ELSEWHERE = {"seed", "deterministic", "evaluate_every", "milestones"}
-#: Every setting that is a keyword of ``Model.train``.
-SETTING_NAMES = (*(name for name, group in GROUP_OF.items()
-                   if group != "network" and name not in _SET_ELSEWHERE), *_RUN_SETTINGS)
+#: Keyword of ``Model.train`` -> setting, for those of a recipe.
+_KEYWORDS = {facts.keyword: name for name, facts in FACTS.items() if name not in MODEL_SETTINGS}
 #: Settings that say how the Euclid examples are made; without effect when a TrainingData makes them.
 EXAMPLE_SETTINGS = (*(name for name, group in GROUP_OF.items() if group in ("observation", "scene")),
                     "star_prior_payload")
-#: Keyword of ``Model.train`` -> setting.
-_KEYWORDS = {train_keyword(name): name for name in SETTING_NAMES}
 #: Keywords that ``TrainingData.describe()`` has under another name.
 _DATA_NAMES = {"hr_crop_size": "hr_crop", "crops_per_field": "crops_per_scene"}
 
 
 def resolve_settings(
-    recipe: TrainingRecipe | None, keywords: Mapping[str, Any], *, kind: str, data: Mapping[str, Any] | None,
-    seed: int | None = None, deterministic: bool = False,
+    recipe: TrainingRecipe | None, keywords: Mapping[str, Any], *, network: NetworkSettings,
+    data: Mapping[str, Any] | None, seed: int | None = None, deterministic: bool = False,
 ) -> tuple[TrainSettings, dict[str, Any]]:
-    """Combine a recipe, or the keywords of ``Model.train``, with the defaults.
+    """Combine a recipe, or the keywords of ``Model.train``, with the defaults, and check the result.
 
     Parameters
     ----------
@@ -120,8 +115,8 @@ def resolve_settings(
         Supplies the settings. The keywords may then hold only what a recipe does not, such as callbacks.
     keywords : mapping
         What the caller of ``Model.train`` passed.
-    kind : str
-        The kind of the network, which decides the default loss.
+    network : NetworkSettings
+        The network that will train.
     data : mapping or None
         ``TrainingData.describe()`` of the examples; None for Euclid records and the live forward model.
     seed, deterministic
@@ -136,108 +131,51 @@ def resolve_settings(
     Raises
     ------
     ValueError
-        If a keyword competes with the recipe or with the data object, or asks for a loss or a setting that
-        is gone.
+        If a setting is out of range, if settings do not fit the network or each other, if a keyword competes
+        with the recipe or with the data object, or if it asks for a loss or a setting that is gone.
     """
     given = without_retired(keywords)
     if recipe is not None:
-        from_recipe = recipe.train_kwargs()
-        clash = sorted(keyword for keyword in given
-                       if keyword in from_recipe or _KEYWORDS.get(keyword, "") in GROUP_OF)
+        clash = sorted(given.keys() & _KEYWORDS.keys())
         if clash:
             raise ValueError(f"the recipe holds the training settings, but {clash} were also given as "
                              "keywords; use recipe.replace(...) to change them")
-        given = {**from_recipe, **given}
+        given = {**recipe.train_kwargs(), **given}
     if data is not None:
-        unused = [keyword for keyword, name in _KEYWORDS.items()
-                  if name in EXAMPLE_SETTINGS and keyword in given]
-        if unused and recipe is None:
-            raise ValueError(f"{unused} describe the Euclid examples, but the data object makes the examples")
-        # A setting that the data object has too is not worth a note.
-        changed = [keyword for keyword in unused if given.pop(keyword) not in
-                   (getattr(TrainSettings, _KEYWORDS[keyword]), data.get(_DATA_NAMES.get(keyword, keyword)))]
-        if changed:
-            print("  note: the data object makes the examples; unused settings of the recipe: "
-                  + ", ".join(changed))
+        _drop_example_settings(given, data, by_caller=recipe is None)
     chosen = {name: given.pop(keyword) for keyword, name in _KEYWORDS.items() if keyword in given}
-    chosen |= {name: given[name] for name in ("evaluate_every", "milestones") if name in given}
-    chosen["loss"] = loss_for(kind, chosen.get("loss"))
-    settings = TrainSettings(seed=seed, deterministic=deterministic, **chosen)
-    validate_target_fwhm_arcsec(settings.target_psf_fwhm_arcsec)
-    return settings, given
+    run = {name: given.pop(name) for name in _RUN_SETTINGS if name in given}
+    checked = TrainingRecipe(network=network).replace(**{
+        "steps": TrainSettings.steps, "batch_size": TrainSettings.batch_size, "seed": seed,
+        "deterministic": deterministic, **chosen})
+    checked.check_electrons_in(checked.observation.forward_onthefly or data is not None)
+    values = {name: value for name, value in checked.settings().items() if GROUP_OF[name] != "network"}
+    return TrainSettings(**{**values, "loss": checked.loss_name, **run}), given
 
 
-# ---------------------------------------------------------------------------
-# Checks
-# ---------------------------------------------------------------------------
+def _drop_example_settings(given: dict[str, Any], data: Mapping[str, Any], *, by_caller: bool) -> None:
+    """Take the settings of the Euclid examples out of ``given``, because the data object makes the examples.
 
-def check_settings(settings: TrainSettings, *, kind: str, electrons_in: bool) -> None:
-    """Raise ValueError for settings that do not fit the network, the examples or each other.
-
-    Parameters
-    ----------
-    settings : TrainSettings
-    kind : str
-        The kind of the network.
-    electrons_in : bool
-        True if the batches reach the trainer in electrons: from the live forward model or a ``TrainingData``.
+    They are an error if the caller named them (``by_caller``). A recipe always has them, so there the ones
+    that were changed get a note, unless the data object has the same value.
     """
-    live = settings.forward_onthefly
-    if not float(settings.isotropy_penalty) >= 0.0:
-        raise ValueError(f"isotropy_penalty must be non-negative, got {settings.isotropy_penalty!r}")
-    if not float(settings.real_equivariance) >= 0.0:
-        raise ValueError(f"real_equivariance must be non-negative, got {settings.real_equivariance!r}")
-    if settings.loss_floor and kind != EUCLID_POLISH:
-        raise ValueError(f"loss_floor={settings.loss_floor!r} needs a learned output knee "
-                         "(learn_output_knee)")
-    for name in ("isotropy_penalty", "real_equivariance"):
-        if getattr(settings, name) and not (kind == EUCLID_POLISH and electrons_in):
-            raise ValueError(f"{name} needs a network with a learned output knee (electrons out) trained on "
-                             "the live (on-the-fly) forward model or a TrainingData (electrons in)")
-    if settings.real_equivariance and not settings.real_equivariance_tiles:
-        raise ValueError("real_equivariance needs real_equivariance_tiles (a .npy of real LR tiles)")
-    equivariance_ramp_fractions(settings)
-    if live:
-        return
-    for name in ("galaxy_flux_scale_prob", "smooth_light_prob", "galaxy_blur_prob", "noise_texture_jitter"):
-        if getattr(settings, name):
-            raise ValueError(f"{name} needs the live (on-the-fly) forward model; the scenes and the noise of "
-                             "records are fixed")
-    if (settings.nisp_artefacts or "off") != "off":
-        raise ValueError("nisp_artefacts needs the live (on-the-fly) forward model")
+    unused = [name for name in EXAMPLE_SETTINGS if _keyword(name) in given]
+    if unused and by_caller:
+        raise ValueError(f"{[_keyword(name) for name in unused]} describe the Euclid examples, but the data "
+                         "object makes the examples")
+    changed = []
+    for name in unused:
+        keyword = _keyword(name)
+        value_of_data = data.get(_DATA_NAMES.get(keyword, keyword))
+        if given.pop(keyword) not in (getattr(TrainSettings, name), value_of_data):
+            changed.append(keyword)
+    if changed:
+        print("  note: the data object makes the examples; unused settings of the recipe: "
+              + ", ".join(changed))
 
 
-def check_crop(settings: TrainSettings, hr_crop: int, scale: int) -> None:
-    """Raise ValueError if a penalty does not fit training crops of ``hr_crop`` HR pixels."""
-    windows = [int(window) for window, *_ in isotropy_scales(settings)]
-    if settings.isotropy_penalty and max(windows) > hr_crop:
-        raise ValueError(f"isotropy windows {windows} must fit the {hr_crop}-px training crops")
-    mask = equivariance_mask(settings)
-    lr_crop = hr_crop // scale
-    if settings.real_equivariance and (len(mask) != 2 or min(mask) < 0 or 2 * mask[0] >= lr_crop):
-        raise ValueError("real_equivariance_mask must be (border, blank margin) LR px, both >= 0, the border "
-                         f"leaving part of the {lr_crop}-px real crop, "
-                         f"got {settings.real_equivariance_mask!r}")
-
-
-def equivariance_ramp_fractions(settings: TrainSettings) -> tuple[float, float]:
-    """Return the fractions of the run between which the equivariance penalty ramps in."""
-    ramp = tuple(float(v) for v in (settings.real_equivariance_ramp or DEFAULT_EQUIVARIANCE_RAMP))
-    if len(ramp) != 2 or not 0.0 <= ramp[0] <= ramp[1] <= 1.0:
-        raise ValueError(f"real_equivariance_ramp must be two fractions 0 <= start <= full "
-                         f"<= 1, got {settings.real_equivariance_ramp!r}")
-    return ramp
-
-
-def equivariance_mask(settings: TrainSettings) -> tuple[int, ...]:
-    """Return ``(border, blank margin)`` of the equivariance penalty, LR pixels."""
-    given = settings.real_equivariance_mask
-    return tuple(int(v) for v in (DEFAULT_EQUIVARIANCE_MASK if given is None else given))
-
-
-def isotropy_scales(settings: TrainSettings) -> tuple[tuple[float, float, float, float], ...]:
-    """Return the scales of the isotropy penalty with their weights."""
-    return canonical_scales(settings.isotropy_scales or DEFAULT_ISOTROPY_SCALES)
+def _keyword(name: str) -> str:
+    return FACTS[name].keyword if name in FACTS else name
 
 
 # ---------------------------------------------------------------------------
@@ -261,32 +199,32 @@ def live_forward(settings: TrainSettings, psf_sets: dict[str, PSFSet], psf_note:
         HR pixels along the side of an LR pixel.
     """
     print(f"  on-the-fly forward: {psf_note} · "
-          f"{int(settings.crops_per_field)} × {int(settings.hr_crop_size)}px HR crops/field · "
-          f"PSF warp p={float(settings.psf_warp_prob):g}, "
-          f"alpha<= {float(settings.psf_warp_alpha_max):g}, "
-          f"sigma={float(settings.psf_warp_sigma):g}px · "
-          f"dark-core p={float(settings.saturation_mask_prob):g}")
+          f"{settings.crops_per_field} × {settings.hr_crop_size}px HR crops/field · "
+          f"PSF warp p={settings.psf_warp_prob:g}, "
+          f"alpha<= {settings.psf_warp_alpha_max:g}, "
+          f"sigma={settings.psf_warp_sigma:g}px · "
+          f"dark-core p={settings.saturation_mask_prob:g}")
     forward = OnTheFlyForward(
         psf_sets,
         seed=seed,
-        crops_per_field=int(settings.crops_per_field),
-        hr_crop_size=int(settings.hr_crop_size),
+        crops_per_field=settings.crops_per_field,
+        hr_crop_size=settings.hr_crop_size,
         scale=scale,
-        psf_warp_prob=float(settings.psf_warp_prob),
-        psf_warp_alpha_max=float(settings.psf_warp_alpha_max),
-        psf_warp_sigma=float(settings.psf_warp_sigma),
-        saturation_mask_prob=float(settings.saturation_mask_prob),
-        target_fwhm_arcsec=float(settings.target_psf_fwhm_arcsec),
+        psf_warp_prob=settings.psf_warp_prob,
+        psf_warp_alpha_max=settings.psf_warp_alpha_max,
+        psf_warp_sigma=settings.psf_warp_sigma,
+        saturation_mask_prob=settings.saturation_mask_prob,
+        target_fwhm_arcsec=settings.target_psf_fwhm_arcsec,
         star_prior_payload=settings.star_prior_payload,
-        noise_texture_jitter=bool(settings.noise_texture_jitter),
-        galaxy_blur_prob=float(settings.galaxy_blur_prob),
-        galaxy_blur_fwhm_max_arcsec=float(settings.galaxy_blur_fwhm_max),
-        galaxy_flux_scale_prob=float(settings.galaxy_flux_scale_prob),
-        smooth_light_prob=float(settings.smooth_light_prob),
-        nisp_artefacts_mode=str(settings.nisp_artefacts or "off"),
-        blank_pixels=settings.blank_pixels or None,
+        noise_texture_jitter=settings.noise_texture_jitter,
+        galaxy_blur_prob=settings.galaxy_blur_prob,
+        galaxy_blur_fwhm_max_arcsec=settings.galaxy_blur_fwhm_max,
+        galaxy_flux_scale_prob=settings.galaxy_flux_scale_prob,
+        smooth_light_prob=settings.smooth_light_prob,
+        nisp_artefacts_mode=settings.nisp_artefacts,
+        blank_pixels=settings.blank_pixels,
         **bright_star_kwargs(settings.bright_stars))
-    _print_live_forward(forward, settings.bright_stars or "off")
+    _print_live_forward(forward, settings.bright_stars)
     return forward
 
 
@@ -351,28 +289,10 @@ def check_batches(dataset: tf.data.Dataset, instrument: Instrument, what: str) -
 # Penalties
 # ---------------------------------------------------------------------------
 
-@dataclass(frozen=True)
-class RealSkyPenalty:
-    """The equivariance penalty and what the trainer needs with it.
-
-    Parameters
-    ----------
-    penalty : RealEquivariance or None
-        None: no penalty.
-    ramp : (int, int)
-        Steps between which the weight grows from 0.
-    record : dict
-        What the provenance record keeps.
-    """
-
-    penalty: RealEquivariance | None = None
-    ramp: tuple[int, int] = (0, 0)
-    record: dict[str, Any] = field(default_factory=dict)
-
-
-def with_real_sky(train: tf.data.Dataset, settings: TrainSettings, *, lr_crop: int,
-                  stretch: Callable[[tf.Tensor, tf.Tensor], tuple[tf.Tensor, tf.Tensor]],
-                  seed: int | None) -> tuple[tf.data.Dataset, RealSkyPenalty]:
+def with_real_sky(
+    train: tf.data.Dataset, settings: TrainSettings, *, lr_crop: int,
+    stretch: Callable[[tf.Tensor, tf.Tensor], tuple[tf.Tensor, tf.Tensor]], seed: int | None,
+) -> tuple[tf.data.Dataset, RealEquivariance | None, dict[str, Any]]:
     """Add random crops of real sky to every batch, and build the penalty that reads them.
 
     Parameters
@@ -390,53 +310,53 @@ def with_real_sky(train: tf.data.Dataset, settings: TrainSettings, *, lr_crop: i
     -------
     train : tf.data.Dataset of (lr, hr, real)
         Unchanged without the penalty.
-    real_sky : RealSkyPenalty
+    penalty : RealEquivariance or None
+    record : dict
+        What only this step knows of the real crops, for the records of the run.
     """
     if not settings.real_equivariance:
-        return train, RealSkyPenalty()
+        return train, None, {}
     path = str(settings.real_equivariance_tiles)
-    weight = float(settings.real_equivariance)
-    fractions, mask = equivariance_ramp_fractions(settings), equivariance_mask(settings)
-    ramp = (round(fractions[0] * int(settings.steps)), round(fractions[1] * int(settings.steps)))
+    start, full = settings.effective("real_equivariance_ramp")
+    mask = settings.effective("real_equivariance_mask")
+    first, last = _ramp_steps(settings)
     tiles = load_real_tiles(path)
-    batch = int(settings.real_equivariance_batch or settings.batch_size)
+    batch = settings.real_equivariance_batch or settings.batch_size
     real = real_crop_dataset(tiles, crop=lr_crop, batch_size=batch, seed=(seed or 0) + _REAL_CROPS_SEED)
     train = tf.data.Dataset.zip((train, real)).map(
         lambda pair, crops: (pair[0], pair[1], crops)).prefetch(2)
     penalty = RealEquivariance(lambda lr: stretch(lr, lr)[0], source=os.path.basename(path),
                                border=mask[0], blank_margin=mask[1])
-    print(f"  real-sky equivariance: λ={weight:g}, {batch} × "
-          f"{lr_crop}² LR crops/step from {int(tiles.shape[0])} tiles "
-          f"({settings.real_equivariance_tiles}), ramped in over "
-          f"{fractions[0] * 100:g}–{fractions[1] * 100:g}% of the run (steps {ramp[0]}→{ramp[1]})"
+    print(f"  real-sky equivariance: λ={settings.real_equivariance:g}, {batch} × "
+          f"{lr_crop}² LR crops/step from {tiles.shape[0]} tiles "
+          f"({path}), ramped in over "
+          f"{start * 100:g}–{full * 100:g}% of the run (steps {first}→{last})"
           + (f", masked: {mask[0]} LR px border, {mask[1]} LR px around blank input pixels"
              if any(mask) else ", unmasked"))
-    return train, RealSkyPenalty(penalty, ramp, {
-        "real_equivariance": weight,
-        "real_equivariance_tiles": path,
-        "real_equivariance_n_tiles": int(tiles.shape[0]),
-        "real_equivariance_batch": batch,
-        "real_equivariance_ramp": list(fractions),
-        "real_equivariance_form": EQUIVARIANCE_FORM,
-        "real_equivariance_mask": list(mask),
-    })
+    return train, penalty, {"real_equivariance_n_tiles": int(tiles.shape[0]),
+                            "real_equivariance_batch": batch}
 
 
-def build_isotropy(settings: TrainSettings, n_bands: int) -> tuple[MultiScaleIsotropy | None, dict[str, Any]]:
-    """Build the isotropy penalty and what the provenance record keeps of it."""
-    if not settings.isotropy_penalty:
-        return None, {}
-    knee = float(settings.isotropy_knee) if settings.isotropy_knee else DEFAULT_ISOTROPY_KNEE_E
-    tolerance = (DEFAULT_ISOTROPY_TOLERANCE if settings.isotropy_tolerance is None
-                 else float(settings.isotropy_tolerance))
-    scales = isotropy_scales(settings)
-    penalty = MultiScaleIsotropy(scales, knee_e=knee, n_bands=n_bands, tolerance=tolerance)
-    return penalty, {
-        "isotropy_penalty": float(settings.isotropy_penalty),
-        "isotropy_knee": knee,
-        "isotropy_scales": [list(scale) for scale in scales],
-        "isotropy_tolerance": tolerance,
-    }
+def _ramp_steps(settings: TrainSettings) -> tuple[int, int]:
+    """The steps between which the weight of the equivariance penalty grows from 0."""
+    start, full = settings.effective("real_equivariance_ramp")
+    return round(start * settings.steps), round(full * settings.steps)
+
+
+def build_penalties(settings: TrainSettings, equivariance: RealEquivariance | None,
+                    n_bands: int) -> Penalties:
+    """Put the penalties of the run together with their weights.
+
+    ``equivariance`` is the penalty that :func:`with_real_sky` built for the crops in the batches.
+    """
+    isotropy = None
+    if settings.isotropy_penalty:
+        isotropy = MultiScaleIsotropy(
+            settings.effective("isotropy_scales"), knee_e=settings.effective("isotropy_knee"),
+            n_bands=n_bands, tolerance=settings.effective("isotropy_tolerance"))
+    return Penalties(isotropy=isotropy, isotropy_weight=settings.isotropy_penalty,
+                     equivariance=equivariance, equivariance_weight=settings.real_equivariance,
+                     equivariance_ramp=(0, 0) if equivariance is None else _ramp_steps(settings))
 
 
 # ---------------------------------------------------------------------------
@@ -462,6 +382,21 @@ def gate_plateau_guard(settings: TrainSettings) -> TrainSettings:
     return replace(settings, plateau_lr_enabled=False)
 
 
+def build_plateau_guard(settings: TrainSettings) -> PlateauGuard | None:
+    """Build the guard against a stalled validation, None if it is off."""
+    if not settings.plateau_lr_enabled:
+        return None
+    reducer = PlateauLRReducer(
+        mode="max" if settings.plateau_lr_metric == "psnr_stretched" else "min",
+        patience=settings.plateau_lr_patience, min_delta=settings.plateau_lr_min_delta,
+        min_delta_rel=settings.plateau_lr_min_delta_rel, cooldown=settings.plateau_lr_cooldown)
+    return PlateauGuard(
+        reducer, metric=settings.plateau_lr_metric, factor=settings.plateau_lr_factor,
+        rollback_min_gap=settings.plateau_rollback_min_gap,
+        rollback_min_evals=Config.PLATEAU_ROLLBACK_MIN_EVALS,
+        recovery=settings.plateau_lr_recovery)
+
+
 def loss_floor_e(fraction: float, scale: int = 2, bands: Sequence[Band] = EUCLID.bands) -> tuple[float, ...]:
     """Return a fraction of the sky scatter of every band, referred to one HR pixel.
 
@@ -478,8 +413,7 @@ def loss_floor_e(fraction: float, scale: int = 2, bands: Sequence[Band] = EUCLID
     -------
     tuple of float, electrons per HR pixel
     """
-    if not (math.isfinite(fraction) and fraction >= 0.0):
-        raise ValueError(f"loss_floor must be non-negative, got {fraction!r}")
+    check_setting("loss_floor", fraction)
     silent = [band.name for band in bands if not band.mer_rms_e > 0.0]
     if silent:
         raise ValueError(f"loss_floor needs the sky noise mer_rms_e of every band; "
@@ -490,7 +424,7 @@ def loss_floor_e(fraction: float, scale: int = 2, bands: Sequence[Band] = EUCLID
 def print_loss(settings: TrainSettings, *, bands: Sequence[Band], scale: int) -> None:
     """Print the floor of the loss, if there is one."""
     if settings.loss_floor:
-        floor = loss_floor_e(float(settings.loss_floor), scale, bands)
+        floor = loss_floor_e(settings.loss_floor, scale, bands)
         print("  loss floor (e⁻/HR px): "
               + ", ".join(f"{band.name} {f:.3g}" for band, f in zip(bands, floor, strict=True)))
 
@@ -503,24 +437,19 @@ def print_step(settings: TrainSettings) -> None:
         print("  training step: " + " + ".join(parts))
 
 
-def trainer_keywords(settings: TrainSettings) -> dict[str, Any]:
-    """Return the settings that :class:`~euclid_polish.training.trainer.Trainer` takes as they are."""
-    same = {keyword: getattr(settings, name) for keyword, name in _KEYWORDS.items()
-            if name.startswith("plateau_") or name in ("resume_track", "xla", "steps_per_call",
-                                                       "device_prefetch")}
-    return same | {"isotropy_weight": float(settings.isotropy_penalty),
-                   "equivariance_weight": float(settings.real_equivariance)}
-
-
-def provenance_fields(settings: TrainSettings, record: Mapping[str, Any],
+def provenance_fields(recipe: TrainingRecipe, record: dict[str, Any],
                       data: TrainingData | None) -> dict[str, Any]:
-    """Return what the provenance record of the run keeps besides its seed and its length."""
-    made_by: dict[str, Any] = {"forward_onthefly": bool(settings.forward_onthefly)}
-    if settings.forward_onthefly:
+    """Return what the provenance record of the run keeps besides its seed and its length.
+
+    ``record`` is that of :func:`with_real_sky`.
+    """
+    live = recipe.observation.forward_onthefly
+    made_by: dict[str, Any] = {"forward_onthefly": live}
+    if live:
         made_by["noise_model"] = Config.NOISE_MODEL
     if data is not None:
         made_by["data"] = data.describe()
-    return made_by | dict(record)
+    return made_by | recipe.penalties.record() | record
 
 
 # ---------------------------------------------------------------------------
@@ -528,10 +457,9 @@ def provenance_fields(settings: TrainSettings, record: Mapping[str, Any],
 # ---------------------------------------------------------------------------
 
 def write_run_files(
-    folder: str, settings: TrainSettings, network: NetworkSettings, instrument: Instrument, *,
-    seed: int | None, forked_from: str | None, record: Mapping[str, Any], new: bool,
-    learned_knee_bounds: tuple[float, float] | None, data: Mapping[str, Any] | None,
-    loop: Mapping[str, Any] | None = None,
+    folder: str, recipe: TrainingRecipe, instrument: Instrument, *, forked_from: str | None,
+    record: dict[str, Any], new: bool, learned_knee_bounds: tuple[float, float] | None,
+    data: Mapping[str, Any] | None,
 ) -> None:
     """Make a checkpoint folder describe itself, before its first checkpoint.
 
@@ -542,51 +470,39 @@ def write_run_files(
     ----------
     folder : str
         Made if it does not exist.
-    settings : TrainSettings
-    network : NetworkSettings
-        What the network is, which for a fork is what its source is.
+    recipe : TrainingRecipe
+        The settings of the run, with the network that trains, which for a fork is that of its source.
     instrument : Instrument
         Bands and pixel grids of the examples.
-    seed : int or None
     forked_from : str or None
         Folder of the network that the weights come from.
-    record : mapping
-        What the steps above recorded about the penalties.
+    record : dict
+        What :func:`with_real_sky` recorded about the real crops.
     new : bool
         True if the network has not been trained in this folder before.
     learned_knee_bounds : (float, float) or None
         Electrons. None without a learned output knee.
     data : mapping or None
         ``TrainingData.describe()`` of the examples; None for Euclid records and the live forward model.
-    loop : mapping, optional
-        Settings of the training loop that ``settings`` does not hold, such as ``evaluate_every``. They are
-        recorded, with the rest of the schedule, for a run on ``data`` only; :data:`UNRECORDED
-        <euclid_polish.training.recipe.UNRECORDED>` says why.
     """
     os.makedirs(folder, exist_ok=True)
     bounds = learned_knee_bounds or LEARNED_KNEE_BOUNDS_E
     if new and not os.path.exists(os.path.join(folder, ORIGIN_FILENAME)):
-        recipe = _recorded_recipe(settings, network, seed, has_data=data is not None)
         origin = recipe.to_origin(op="fork" if forked_from else "add", forked_from=forked_from,
-                                  learned_knee_bounds=bounds)
-        origin |= record
+                                  learned_knee_bounds=bounds) | record
         if data is not None:
             for name in EXAMPLE_SETTINGS:
-                if name != "target_psf_fwhm_arcsec":
+                if name not in ("forward_onthefly", "target_psf_fwhm_arcsec"):
                     origin.pop(name, None)
-            used = {name: getattr(settings, name) for name in SETTING_NAMES} | dict(loop or {})
-            origin |= {"forward_onthefly": False, "target_psf_fwhm_arcsec": data.get("target_fwhm_arcsec"),
-                       **{name: used[name] for name in UNRECORDED if name in used}, "data": dict(data)}
+            settings = recipe.settings()
+            origin |= {"target_psf_fwhm_arcsec": data.get("target_fwhm_arcsec"),
+                       **{name: settings[name] for name in UNRECORDED}, "data": dict(data)}
         write_origin(folder, origin)
     if data is not None and not new:
         _warn_if_relabeled(folder, instrument, data.get("target_fwhm_arcsec"))
-    masked = (settings.nisp_artefacts or "off") != "off"
     write_model_spec(
-        folder,
-        TrainingRecipe(network=network).replace(
-            forward_onthefly=masked, nisp_artefacts=settings.nisp_artefacts if masked else "off"),
-        instrument=instrument, learned_knee_bounds=bounds,
-        target_fwhm_arcsec=(float(settings.target_psf_fwhm_arcsec) if data is None
+        folder, recipe, instrument=instrument, learned_knee_bounds=bounds,
+        target_fwhm_arcsec=(recipe.scene.target_psf_fwhm_arcsec if data is None
                             else data.get("target_fwhm_arcsec")))
 
 
@@ -614,20 +530,3 @@ def recorded_spec(folder: str) -> ModelSpec | None:
         if path.is_file():
             return ModelSpec.from_dict(read_json_object(path))
     return None
-
-
-def _recorded_recipe(settings: TrainSettings, network: NetworkSettings, seed: int | None, *,
-                     has_data: bool) -> TrainingRecipe:
-    """Return the recipe with every setting that ``origin.json`` keeps, except the penalties.
-
-    The steps that build the penalties record them, because only they know what stands behind a None, such as
-    the number of real crops.
-    """
-    changes: dict[str, Any] = {}
-    for name in SETTING_NAMES:
-        if (name in _RUN_SETTINGS or name in UNRECORDED or GROUP_OF[name] == "penalties"
-                or (has_data and name in EXAMPLE_SETTINGS)):
-            continue
-        value, default = getattr(settings, name), setting_default(name)
-        changes[name] = type(default)(value) if type(default) in (bool, int) else value
-    return TrainingRecipe(network=network, execution=ExecutionSettings(seed=seed)).replace(**changes)

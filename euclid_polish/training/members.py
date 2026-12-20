@@ -19,33 +19,30 @@ from typing import Any, NoReturn
 from euclid_polish.config import Config
 from euclid_polish.image.collection import ImageSet
 from euclid_polish.provenance.defaults import default_store
-from euclid_polish.training.forward_onthefly import DEFAULT_PSF_SUBSET
 from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import POLISH, RETIRED, loss_for, without_retired
 from euclid_polish.training.origin import read_origin
 from euclid_polish.training.recipe import (
     MEMBER_SPEC_KEYS,
-    OFF,
-    SWITCHES,
-    UNRECORDED,
     TrainingRecipe,
     recorded_settings,
-    train_keyword,
 )
 from euclid_polish.training.settings import (
-    DEFAULT_ISOTROPY_KNEE_E,
-    DEFAULT_ISOTROPY_SCALES,
+    FACTS,
+    OFF,
     ExecutionSettings,
     LossSettings,
     NetworkSettings,
     ObservationSettings,
     PenaltySettings,
+    Recorded,
     SceneSettings,
     check_setting,
     setting_type,
 )
 
 NETWORK_SETTINGS = tuple(item.name for item in fields(NetworkSettings))
+
 
 @dataclass(frozen=True, kw_only=True)
 class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, ObservationSettings, SceneSettings):
@@ -114,15 +111,12 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
             If a setting is out of range, or if two settings do not fit together.
         """
         network = network or self.network()
-        values = {name: getattr(self, name) for name in (*MEMBER_SPEC_KEYS, "target_psf_fwhm_arcsec")
-                  if name not in NETWORK_SETTINGS}
+        values = {item.name: getattr(self, item.name) for item in fields(self)
+                  if item.name in FACTS and item.name not in NETWORK_SETTINGS}
         if network.kind == POLISH:
             values["loss_floor"] = None     # a run may set it for all its members, for those that have knees
         recipe = TrainingRecipe(network=network).replace(**values, steps=int(self.target_steps), **run)
-        for name in ("isotropy_penalty", "real_equivariance"):
-            if getattr(self, name) and not self.forward_onthefly:
-                raise ValueError(f"{name}={getattr(self, name):g} needs images in electrons, which records "
-                                 "are not: use the live (on-the-fly) forward model (forward_onthefly)")
+        recipe.check_electrons_in(self.forward_onthefly)
         return recipe
 
     def describe(self) -> str:
@@ -162,9 +156,9 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
 
     def _penalty_words(self) -> Iterable[str]:
         if self.isotropy_penalty:
-            yield f"isotropy={self.isotropy_penalty:g}@{self.isotropy_knee or DEFAULT_ISOTROPY_KNEE_E:g}e"
+            yield f"isotropy={self.isotropy_penalty:g}@{self.effective('isotropy_knee'):g}e"
             yield "scales=" + ",".join(":".join(f"{part:g}" for part in scale)
-                                       for scale in self.isotropy_scales or DEFAULT_ISOTROPY_SCALES)
+                                       for scale in self.effective("isotropy_scales"))
             if self.isotropy_tolerance is not None:
                 yield f"tolerance={self.isotropy_tolerance:g}"
         if self.real_equivariance:
@@ -381,17 +375,9 @@ def _read_origin(member_dir: str | PathLike[str]) -> dict[str, Any]:
 
 # -- what a continued member keeps -- #
 
-# The settings that define what a member learns, in the order they are reported. The flags of the run do not
-# change them, because the form that continues a member sends only the steps.
-_KEPT = ("loss", "target_psf_fwhm_arcsec", "loss_floor", "noise_texture_jitter", "galaxy_blur_prob",
-         "galaxy_blur_fwhm_max", "galaxy_flux_scale_prob", "smooth_light_prob", "nisp_artefacts",
-         "blank_pixels", "bright_stars", "isotropy_penalty", "isotropy_knee", "isotropy_scales",
-         "isotropy_tolerance", "real_equivariance", "real_equivariance_tiles", "real_equivariance_batch",
-         "real_equivariance_ramp", "real_equivariance_mask", "xla", "bf16")
-# Not even a --member-spec entry changes this.
-_FIXED = ("target_psf_fwhm_arcsec",)
-# Kept when off, too: a member that was trained without them goes on without them.
-_KEPT_WHEN_OFF = ("nisp_artefacts", "blank_pixels", "bright_stars")
+# The network of a continued member comes from its checkpoint. The flags of the run do not change the others,
+# because the form that continues a member sends only the steps.
+_KEPT = tuple(name for name, facts in FACTS.items() if facts.kept and name not in NETWORK_SETTINGS)
 
 
 def _recorded(name: str, origin: Mapping[str, Any]) -> dict[str, Any]:
@@ -403,15 +389,16 @@ def _recorded(name: str, origin: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _is_kept(setting: str, recorded: Mapping[str, Any], override: Mapping[str, Any]) -> bool:
-    if setting not in recorded or (setting in override and setting not in _FIXED):
+    """Whether a continued member keeps a setting. One that was off gives way to the flags of the run, unless
+    its absence from ``origin.json`` already says that it was off."""
+    if setting not in recorded or setting in override:
         return False
-    if setting in _KEPT_WHEN_OFF:
+    facts = FACTS[setting]
+    if facts.absent is not None and facts.absent in OFF:
         return True
-    if recorded[setting] is False:
-        return False
-    switch = SWITCHES.get(setting)
-    if switch is None:
-        return True
+    if facts.recorded is Recorded.ALWAYS:
+        return recorded[setting] is not False
+    switch = facts.switch
     # A continued member keeps its network, so an entry for a network setting switches nothing.
     return recorded.get(switch) not in OFF and (switch not in override or switch in NETWORK_SETTINGS
                                                 or _typed(switch, override[switch]) not in OFF)
@@ -428,7 +415,7 @@ def _continue_identity(name: str, member_dir: str | PathLike[str], run: Mapping[
     kept = {setting: recorded[setting] for setting in _KEPT if _is_kept(setting, recorded, override)}
     for setting, value in kept.items():
         if run.get(setting) != value:
-            print(f"  ↺ {name}: keeping recorded {train_keyword(setting)}={value!r} "
+            print(f"  ↺ {name}: keeping recorded {FACTS[setting].keyword}={value!r} "
                   f"(run-wide value was {run.get(setting)!r})")
     return kept
 
@@ -439,14 +426,13 @@ CHANGED_PREFIX = "  ↻ "
 
 def _report_changes(spec: MemberTrainSpec, recorded: Mapping[str, Any], batch_size: int) -> None:
     """Print every recorded setting that this run trains with another value."""
-    stands_for = {"psf_subset": DEFAULT_PSF_SUBSET}
     for setting, before in recorded.items():
-        if setting in NETWORK_SETTINGS or setting in UNRECORDED or setting == "steps":
+        facts = FACTS[setting]
+        if setting in NETWORK_SETTINGS or facts.recorded is Recorded.WITH_DATA or setting == "steps":
             continue
-        after = batch_size if setting == "batch_size" else getattr(spec, setting)
-        if (before or stands_for.get(setting, before)) != (after or stands_for.get(setting, after)):
-            print(f"{CHANGED_PREFIX}{spec.name}: changing recorded {train_keyword(setting)}={before!r} "
-                  f"to {after!r}")
+        after = batch_size if setting == "batch_size" else spec.effective(setting)
+        if before != after:
+            print(f"{CHANGED_PREFIX}{spec.name}: changing recorded {facts.keyword}={before!r} to {after!r}")
 
 
 # -- specs -- #

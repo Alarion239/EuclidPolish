@@ -21,13 +21,11 @@ from tqdm import tqdm
 from euclid_polish.config import Config
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.training.checkpoints import RunCheckpoints
-from euclid_polish.training.equivariance import RealEquivariance
 from euclid_polish.training.inference import infer_checkpoint_asinh_knee
-from euclid_polish.training.isotropy import MultiScaleIsotropy, ResidualIsotropy
 from euclid_polish.training.learning_rate import LearningRate
 from euclid_polish.training.models.common import evaluate
 from euclid_polish.training.penalties import Penalties
-from euclid_polish.training.plateau import PlateauGuard, PlateauLRReducer
+from euclid_polish.training.plateau import PlateauGuard
 from euclid_polish.training.progress import RunCallbacks
 from euclid_polish.training.run_record import RunRecord
 from euclid_polish.training.spike_guard import SPIKE_LIMITS
@@ -82,31 +80,20 @@ class Trainer:
     learning_rate : float or callable
         A number, or a schedule that maps the step to the learning rate.
     checkpoint_dir : str
-    nonneg_sr_weight : float
-        Weight of ``mean(relu(-SR))``, added to the loss against negative flux. 0 turns it off. Negative
-        values become rare, not impossible.
+    min_learning_rate : float
+        No step takes a smaller learning rate, whatever the schedule and the guards say.
     seed : int, optional
         Seeds all generators at the start of :meth:`train`, and is recorded. The initial weights are
         reproducible only if the generators are seeded before the network is built, as
         :class:`~euclid_polish.model.Model` does.
     deterministic : bool
         See :func:`seed_everything`.
-    plateau_lr_enabled : bool
-        Cut the learning rate when validation stalls.
-    plateau_lr_factor : float
-        Factor of one cut.
-    plateau_lr_patience, plateau_lr_cooldown : int
-        Steps without progress before a cut, and steps to wait after it.
-    plateau_lr_min_delta, plateau_lr_min_delta_rel : float
-        Smallest change that counts as progress, absolute and relative.
-    plateau_lr_min_lr : float
-        The learning rate never goes below it.
-    plateau_lr_metric : {"combined_loss", "psnr_stretched"}
-        What has to make progress.
-    plateau_rollback_min_gap : float
-        Decibels. A stall this far below the best PSNR restores the best checkpoint.
-    plateau_lr_recovery : bool
-        Take back one cut at every new best PSNR.
+    penalties : Penalties
+        What is added to the loss. The isotropy penalty needs ``batch_stretch`` and ``knees``, because it
+        compares electrons, and is saved with the checkpoints. The equivariance penalty needs ``knees``, and
+        training batches that have real crops as a third element.
+    plateau : PlateauGuard, optional
+        Cuts the learning rate when validation stalls.
     resume_track : {"latest", "psnr"}
         Which checkpoint to continue from, see :meth:`restore`.
     provenance_fields : dict, optional
@@ -133,16 +120,6 @@ class Trainer:
         training is the same step for step.
     device_prefetch : bool
         Copy batches to the GPU ahead of time. No effect without a GPU.
-    isotropy : ResidualIsotropy or MultiScaleIsotropy, optional
-        Penalty on errors that prefer a direction (:mod:`euclid_polish.training.isotropy`). It is saved with
-        the checkpoints. It needs ``batch_stretch`` and ``knees``, because it compares electrons.
-    isotropy_weight : float
-    equivariance : RealEquivariance, optional
-        Penalty on real sky (:mod:`euclid_polish.training.equivariance`). Training batches then have the real
-        crops as a third element. It needs ``knees``.
-    equivariance_weight : float
-    equivariance_ramp : (int, int)
-        Steps at which the weight leaves 0 and at which it is full. ``(0, 0)``: full from the start.
 
     Attributes
     ----------
@@ -163,19 +140,12 @@ class Trainer:
             PiecewiseConstantDecay(boundaries=[200000], values=[1e-3, 5e-4])
         ),
         checkpoint_dir: str = './ckpt/wdsr',
-        nonneg_sr_weight: float = Config.NONNEG_SR_WEIGHT,
+        *,
+        min_learning_rate: float = Config.PLATEAU_LR_MIN_LR,
         seed: int | None = None,
         deterministic: bool = False,
-        plateau_lr_enabled: bool = Config.PLATEAU_LR_ENABLED,
-        plateau_lr_factor: float = Config.PLATEAU_LR_FACTOR,
-        plateau_lr_patience: int = Config.PLATEAU_LR_PATIENCE,
-        plateau_lr_min_delta: float = Config.PLATEAU_LR_MIN_DELTA,
-        plateau_lr_min_delta_rel: float = Config.PLATEAU_LR_MIN_DELTA_REL,
-        plateau_lr_cooldown: int = Config.PLATEAU_LR_COOLDOWN,
-        plateau_lr_min_lr: float = Config.PLATEAU_LR_MIN_LR,
-        plateau_lr_metric: str = Config.PLATEAU_LR_METRIC,
-        plateau_rollback_min_gap: float = Config.PLATEAU_ROLLBACK_MIN_GAP,
-        plateau_lr_recovery: bool = Config.PLATEAU_LR_RECOVERY,
+        penalties: Penalties = Penalties(),
+        plateau: PlateauGuard | None = None,
         resume_track: str = "latest",
         provenance_fields: dict[str, object] | None = None,
         provenance_store: ProvStore | None = None,
@@ -186,40 +156,21 @@ class Trainer:
         batch_stretch: Callable[[tf.Tensor, tf.Tensor], tuple[tf.Tensor, tf.Tensor]] | None = None,
         steps_per_call: int = 1,
         device_prefetch: bool = False,
-        isotropy: ResidualIsotropy | MultiScaleIsotropy | None = None,
-        isotropy_weight: float = 0.0,
-        equivariance: RealEquivariance | None = None,
-        equivariance_weight: float = 0.0,
-        equivariance_ramp: tuple[int, int] = (0, 0),
     ) -> None:
         if resume_track not in ("latest", "psnr"):
             raise ValueError(f"resume_track must be 'latest' or 'psnr', "
                              f"got {resume_track!r}")
         self.checkpoint_dir = checkpoint_dir
         self._seed = seed
-        self._deterministic = bool(deterministic)
-        self._device_prefetch = bool(device_prefetch)
+        self._deterministic = deterministic
+        self._device_prefetch = device_prefetch
 
-        penalties = Penalties(
-            nonneg_weight=float(nonneg_sr_weight), isotropy=isotropy, isotropy_weight=float(isotropy_weight),
-            equivariance=equivariance, equivariance_weight=float(equivariance_weight),
-            equivariance_ramp=equivariance_ramp)
         penalties.check_inputs(raw_batches=batch_stretch is not None, output_electrons=bool(knees))
-        rate = LearningRate(learning_rate, plateau_lr_min_lr)
-        self._checkpoints = RunCheckpoints(checkpoint_dir, model, rate.optimizer, isotropy)
+        rate = LearningRate(learning_rate, min_learning_rate)
+        self._checkpoints = RunCheckpoints(checkpoint_dir, model, rate.optimizer, penalties.isotropy)
         window = WindowStatistics(SPIKE_LIMITS.warmup_steps)
         self._gradient_step = GradientStep(model, rate.optimizer, loss, penalties, batch_stretch,
                                            jit_compile=jit_compile)
-        plateau = None
-        if plateau_lr_enabled:
-            reducer = PlateauLRReducer(
-                mode="max" if plateau_lr_metric == "psnr_stretched" else "min", patience=plateau_lr_patience,
-                min_delta=plateau_lr_min_delta, min_delta_rel=plateau_lr_min_delta_rel,
-                cooldown=plateau_lr_cooldown)
-            plateau = PlateauGuard(
-                reducer, metric=plateau_lr_metric, factor=float(plateau_lr_factor),
-                rollback_min_gap=float(plateau_rollback_min_gap),
-                rollback_min_evals=int(Config.PLATEAU_ROLLBACK_MIN_EVALS), recovery=plateau_lr_recovery)
         self.parts = RunParts(
             training=TrainingSteps(self.checkpoint.step, self._gradient_step, penalties, window, rate,
                                    per_call=steps_per_call),
@@ -276,8 +227,9 @@ class Trainer:
         self,
         train_dataset: tf.data.Dataset,
         valid_dataset: tf.data.Dataset,
-        steps: int = 300000,
-        evaluate_every: int = 1000,
+        *,
+        steps: int,
+        evaluate_every: int,
         save_best_only: bool = True,
         validate_images: int = Config.DEFAULT_VALIDATE_IMAGES,
         step_callback: Callable[[int, int], object] | None = None,

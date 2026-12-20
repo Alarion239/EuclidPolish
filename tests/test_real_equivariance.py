@@ -33,7 +33,8 @@ from euclid_polish.training.losses import channel_balanced_loss, l2_loss
 from euclid_polish.training.members import _continue_identity
 from euclid_polish.training.models.output_knee import LearnedOutputKnee
 from euclid_polish.training.models.wdsr import wdsr
-from euclid_polish.training.recipe import DEFAULT_EQUIVARIANCE_MASK, DEFAULT_EQUIVARIANCE_RAMP
+from euclid_polish.training.penalties import Penalties
+from euclid_polish.training.settings import DEFAULT_EQUIVARIANCE_MASK, DEFAULT_EQUIVARIANCE_RAMP
 from euclid_polish.training.trainer import Trainer
 from scripts.build_real_equivariance_tiles import (
     EDGE_MARGIN_DEG,
@@ -299,8 +300,8 @@ def _trainer(path, *, weight=None, steps_per_call=1, ramp=(0, 0)):
     eq = None if weight is None else RealEquivariance(lambda v: v)
     return Trainer(_electron_model(), loss=_mse, checkpoint_dir=str(path), learning_rate=1e-3,
                    knees=(1.0,), batch_stretch=lambda lr, hr: (lr, hr),
-                   equivariance=eq, equivariance_weight=weight or 0.0,
-                   equivariance_ramp=ramp, steps_per_call=steps_per_call)
+                   penalties=Penalties(equivariance=eq, equivariance_weight=weight or 0.0,
+                                       equivariance_ramp=ramp), steps_per_call=steps_per_call)
 
 
 def test_before_the_ramp_the_penalty_is_neither_applied_nor_logged(tmp_path):
@@ -343,8 +344,8 @@ def test_the_compiled_step_reads_no_host_memory_variable(tmp_path):
     eq = RealEquivariance(lambda v: v)
     trainer = Trainer(_electron_model(), loss=_mse, checkpoint_dir=str(tmp_path / "x"),
                       learning_rate=1e-3, knees=(1.0,),
-                      batch_stretch=lambda lr, hr: (lr, hr), equivariance=eq,
-                      equivariance_weight=1.0, jit_compile=True)
+                      batch_stretch=lambda lr, hr: (lr, hr), jit_compile=True,
+                      penalties=Penalties(equivariance=eq, equivariance_weight=1.0))
     trainer.train_step(lr, hr, real)
     traced = trainer._gradient_step.run.get_concrete_function(lr, hr, real, tf.constant(1),
                                                           tf.constant(1.0))
@@ -366,11 +367,11 @@ def test_multi_step_calls_take_three_element_batches(tmp_path):
 def test_the_trainer_validates_the_penalty(tmp_path):
     eq = RealEquivariance(lambda v: v)
     with pytest.raises(ValueError, match="electrons"):
-        Trainer(_electron_model(), checkpoint_dir=str(tmp_path / "a"), equivariance=eq,
-                equivariance_weight=1.0)
+        Trainer(_electron_model(), checkpoint_dir=str(tmp_path / "a"),
+                penalties=Penalties(equivariance=eq, equivariance_weight=1.0))
     with pytest.raises(ValueError, match="non-negative"):
         Trainer(_electron_model(), checkpoint_dir=str(tmp_path / "b"), knees=(1.0,),
-                equivariance=eq, equivariance_weight=-1.0)
+                penalties=Penalties(equivariance=eq, equivariance_weight=-1.0))
 
 
 
@@ -385,7 +386,7 @@ def test_model_train_validates_the_knob(tmp_path):
     with pytest.raises(ValueError, match="tiles"):
         learned.train("missing_lr", "missing_hr", steps=1, real_equivariance=1.0,
                       forward_onthefly=True)
-    with pytest.raises(ValueError, match="non-negative"):
+    with pytest.raises(ValueError, match="at least 0"):
         learned.train("missing_lr", "missing_hr", steps=1, real_equivariance=-1.0)
     with pytest.raises(ValueError, match="ramp"):
         learned.train("missing_lr", "missing_hr", steps=1, real_equivariance=1.0,
@@ -473,7 +474,7 @@ def test_the_knob_from_member_spec_origin_and_continue(tmp_path, monkeypatch):
     assert models[0].trained["real_equivariance_batch"] == 2
     assert models[0].trained["real_equivariance_ramp"] == (0.8, 0.9)
     assert models[0].trained["real_equivariance_mask"] == (3, 2)
-    assert models[2].trained["real_equivariance_mask"] == (4, 4)
+    assert models[2].trained["real_equivariance_mask"] is None      # the default, which is (4, 4)
     assert "real_equivariance" not in models[1].trained
     kept = _continue_identity("member_401", str(base / "member_401"), {}, {})
     assert (kept["real_equivariance"], kept["real_equivariance_tiles"],

@@ -430,7 +430,7 @@ class Config:
 
     # Weight of mean(relu(-SR)) in the stretched loss. 0: a penalty also forbids the small negative
     # ringing of a sharp deconvolution, which steers the network to a blurrier solution. It is set
-    # here or with Trainer(nonneg_sr_weight=...).
+    # here or with Penalties(nonneg_weight=...).
     NONNEG_SR_WEIGHT             = 0.0
 
     DEFAULT_TRAIN_STEPS          = 100_000

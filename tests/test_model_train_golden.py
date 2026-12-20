@@ -32,8 +32,17 @@ def _differences(seen: Any, expected: Any, path: str = "") -> list[str]:
 def test_the_hand_over_to_the_trainer_is_unchanged(case, tmp_path):
     expected = json.loads(REFERENCE.read_text())[case]
     trainer = expected["trainer"]
-    trainer |= {"asinh_knee": KNEES.get(case), "band_names": BAND_NAMES}
+    trainer |= {"asinh_knee": KNEES.get(case), "band_names": BAND_NAMES, "provenance_store": None}
     # What the trainer does not take any more followed from the knees, or was off.
     assert trainer.pop("output_electrons") == bool(trainer["knees"])
     assert (trainer.pop("output_knee"), trainer.pop("brightness")) == (None, None)
+    # The guard is off in every case, and its settings are not handed over then.
+    for name in [name for name in trainer if name.startswith("plateau_")]:
+        if name not in ("plateau_lr_enabled", "plateau_lr_min_lr"):
+            trainer.pop(name)
+    # A setting with several spellings is read into one of them first; the stars themselves are the same.
+    expected["printed"] = [line.replace("bright stars: on ", "bright stars: far,nisp_taper,off_field,trails,infield=9 ")
+                           for line in expected["printed"]]
+    # The reference has these only where the case names them; else they have these defaults.
+    expected["train_call"] = {"evaluate_every": 1000, "milestones": [], **expected["train_call"]}
     assert _differences(run(case, tmp_path), expected) == []

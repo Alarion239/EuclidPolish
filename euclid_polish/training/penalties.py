@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import tensorflow as tf
 
+from euclid_polish.config import Config
 from euclid_polish.training.equivariance import RealEquivariance, ramp_weight
 from euclid_polish.training.isotropy import MultiScaleIsotropy, ResidualIsotropy
 from euclid_polish.training.window import Window
@@ -13,19 +14,20 @@ from euclid_polish.training.window import Window
 
 @dataclass(frozen=True, kw_only=True, eq=False)
 class Penalties:
-    """The penalties of a run and their weights. The parameters are those of
-    :class:`~euclid_polish.training.trainer.Trainer`.
+    """The penalties of a run and their weights.
 
     Parameters
     ----------
     nonneg_weight : float
-        Weight of ``mean(relu(-SR))``.
+        Weight of ``mean(relu(-SR))``, against negative flux. Negative values become rare, not impossible.
     isotropy : ResidualIsotropy or MultiScaleIsotropy, optional
+        Penalty on errors that prefer a direction (:mod:`euclid_polish.training.isotropy`).
     isotropy_weight : float
     equivariance : RealEquivariance, optional
+        Penalty on real sky (:mod:`euclid_polish.training.equivariance`).
     equivariance_weight : float
     equivariance_ramp : (int, int)
-        Steps at which the weight leaves 0 and at which it is full.
+        Steps at which the weight leaves 0 and at which it is full. ``(0, 0)``: full from the start.
 
     Raises
     ------
@@ -33,7 +35,7 @@ class Penalties:
         If the equivariance weight is negative or its ramp goes backwards.
     """
 
-    nonneg_weight: float = 0.0
+    nonneg_weight: float = Config.NONNEG_SR_WEIGHT
     isotropy: ResidualIsotropy | MultiScaleIsotropy | None = None
     isotropy_weight: float = 0.0
     equivariance: RealEquivariance | None = None

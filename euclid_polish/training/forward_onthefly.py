@@ -47,16 +47,12 @@ from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulatorConfig,
 )
 from euclid_polish.sky.observation.off_field_stars import load_off_field_prior
-from euclid_polish.training.settings import SceneSettings
+from euclid_polish.training.settings import DEFAULT_PSF_SUBSET, SceneSettings
 from euclid_polish.training.smooth_light import field_colour, smooth_light
 from euclid_polish.training.target_blur import (
     blur_target_array,
     validate_target_fwhm_arcsec,
 )
-
-#: Source clusters per member when a rotation pool is available. The bound
-#: keeps a member from loading the whole pool of several GB.
-DEFAULT_PSF_SUBSET = 64
 
 #: Crops per visit, and their HR side. 256 is about half a field of 510 pixels
 #: and a whole number of LR pixels; 255 is not.

@@ -160,7 +160,7 @@ def test_train_gates_plateau_guard_by_loss(tmp_path, monkeypatch, loss, guard_on
     m = Model(str(tmp_path / "ckpt"), scale=2, num_res_blocks=1)
     m.train(lr, hr, steps=1, batch_size=1, loss_norm=loss,
             plateau_lr_enabled=True)
-    assert _CaptureTrainer.last["plateau_lr_enabled"] is guard_on
+    assert (_CaptureTrainer.last["plateau"] is not None) is guard_on
 
 
 def test_train_respects_explicit_plateau_off_for_l1(tmp_path, monkeypatch):
@@ -171,7 +171,7 @@ def test_train_respects_explicit_plateau_off_for_l1(tmp_path, monkeypatch):
     m = Model(str(tmp_path / "ckpt"), scale=2, num_res_blocks=1)
     m.train(lr, hr, steps=1, batch_size=1, loss_norm="l1",
             plateau_lr_enabled=False)
-    assert _CaptureTrainer.last["plateau_lr_enabled"] is False
+    assert _CaptureTrainer.last["plateau"] is None
 
 
 # --------------------------------------------------------------------------- #

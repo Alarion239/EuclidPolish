@@ -26,8 +26,7 @@ from euclid_polish.config import Config
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.training import members
 from euclid_polish.training.members import CHANGED_PREFIX, MemberTrainSpec
-from euclid_polish.training.recipe import train_keyword
-from euclid_polish.training.settings import NetworkSettings
+from euclid_polish.training.settings import FACTS, NetworkSettings
 from scripts import train_ensemble
 
 REFERENCE = Path(__file__).with_name("member_training.json")
@@ -157,7 +156,7 @@ def _plain(value: Any, folder: str) -> Any:
 
 def _spec(spec: MemberTrainSpec) -> dict[str, Any]:
     """A job as the reference has it: settings under their keyword of ``Model.train``, no depth as null."""
-    return {train_keyword(name): value for name, value in dataclasses.asdict(spec).items()} | {
+    return {FACTS[name].keyword if name in FACTS else name: value for name, value in dataclasses.asdict(spec).items()} | {
         "num_res_blocks": spec.num_res_blocks or None}
 
 

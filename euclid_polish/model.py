@@ -44,14 +44,15 @@ from euclid_polish.training.inference import (
     reconstruct,
     refuse_starless,
 )
-from euclid_polish.training.kinds import POLISH, loss_for
+from euclid_polish.training.kinds import POLISH
 from euclid_polish.training.losses import reconstruction_loss
 from euclid_polish.training.models.output_knee import learned_knee_bounds, middle_knee
 from euclid_polish.training.models.wdsr import initialize_weight_norms
 from euclid_polish.training.models.wdsr import wdsr as _wdsr_build
 from euclid_polish.training.origin import ORIGIN_FILENAME
+from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.pipelines import PairStretch, live_pipeline, record_pipeline
-from euclid_polish.training.recipe import TrainingRecipe
+from euclid_polish.training.recipe import TrainingRecipe, check_crop
 from euclid_polish.training.run_setup import TrainSettings, loss_floor_e
 from euclid_polish.training.settings import NetworkSettings
 from euclid_polish.training.trainer import Trainer, seed_everything
@@ -381,57 +382,61 @@ class Model:
             if value is not None:
                 keywords[name] = value
         settings, loop_keywords = run_setup.resolve_settings(
-            recipe, keywords, kind=self._network.kind, data=None if data is None else data.describe(),
+            recipe, keywords, network=self._network, data=None if data is None else data.describe(),
             seed=self._seed, deterministic=self._deterministic)
         if recipe is not None:
             self._check_recipe(recipe)
-        run_setup.check_settings(settings, kind=self._network.kind,
-                                 electrons_in=settings.forward_onthefly or data is not None)
 
         if data is not None:
             train, valid, hr_crop = self._open_data(data, settings)
-            run_setup.check_crop(settings, hr_crop, self._scale)
+            check_crop(settings, hr_crop, self._scale)
         else:
-            run_setup.check_crop(settings, int(settings.hr_crop_size), self._scale)
-            hr_crop = int(settings.hr_crop_size)
             assert lr_path is not None and hr_path is not None      # checked above
             train, valid = self._open_records(lr_path, hr_path, settings)
-        train, real_sky = run_setup.with_real_sky(
+            hr_crop = settings.hr_crop_size
+        train, equivariance, crops_record = run_setup.with_real_sky(
             train, settings, lr_crop=hr_crop // self._scale, stretch=self.batch_stretch(), seed=self._seed)
         # Built last: the datasets take their seeds from the global generator in the order they are made.
         valid_dataset = valid()
 
-        schedule = run_setup.build_schedule(settings)
         settings = run_setup.gate_plateau_guard(settings)
-        isotropy, isotropy_record = run_setup.build_isotropy(settings, len(self._band_names))
-        bands = self._instrument.bands
-        loss = reconstruction_loss(
-            loss_for(self._network.kind, settings.loss), n_bands=len(bands), knees=self._network.asinh_knees,
-            floor_e=(loss_floor_e(float(settings.loss_floor), self._scale, bands) if settings.loss_floor
-                     else None))
-        record = real_sky.record | isotropy_record
-        run_setup.print_loss(settings, bands=bands, scale=self._scale)
-        network = (self._training_network(mixed_precision=bool(settings.bf16))
-                   if settings.xla or settings.bf16 else self._tf_model)
-        run_setup.print_step(settings)
-        self._write_run_files(settings, record, data, loop_keywords)
-
-        # A run on files keeps its record in the index of the checkout, the default of the trainer.
-        record_keywords: dict[str, Any] = (
-            {} if data is None else {"provenance_store": ProvStore(self._checkpoint_dir)})
-        trainer = Trainer(
-            network, loss=loss, learning_rate=schedule, checkpoint_dir=self._checkpoint_dir,
-            seed=self._seed, deterministic=self._deterministic,
-            knees=self._network.asinh_knees, asinh_knee=self._network.asinh_knee, band_names=self._band_names,
-            **run_setup.trainer_keywords(settings),
-            provenance_fields=run_setup.provenance_fields(settings, record, data),
-            # Record batches arrive stretched. All others are in electrons, and the device stretches them.
-            batch_stretch=self.batch_stretch() if settings.forward_onthefly or data is not None else None,
-            isotropy=isotropy, equivariance=real_sky.penalty, equivariance_ramp=real_sky.ramp,
-            **record_keywords)
-        stopped_at = trainer.train(train, valid_dataset, steps=settings.steps, **loop_keywords)
+        penalties = run_setup.build_penalties(settings, equivariance, len(self._band_names))
+        trainer = self._build_trainer(settings, penalties, data, crops_record)
+        stopped_at = trainer.train(train, valid_dataset, steps=settings.steps,
+                                   evaluate_every=settings.evaluate_every, milestones=settings.milestones,
+                                   **loop_keywords)
         self._reload()
         return stopped_at
+
+    def _build_trainer(self, settings: TrainSettings, penalties: Penalties, data: TrainingData | None,
+                       crops_record: dict[str, Any]) -> Trainer:
+        """Write the files that describe the run, and return the trainer with everything it needs."""
+        recipe, bands = settings.recipe(self._network), self._instrument.bands
+        loss = reconstruction_loss(
+            recipe.loss_name, n_bands=len(bands), knees=self._network.asinh_knees,
+            floor_e=loss_floor_e(settings.loss_floor, self._scale, bands) if settings.loss_floor else None)
+        run_setup.print_loss(settings, bands=bands, scale=self._scale)
+        network = (self._training_network(mixed_precision=settings.bf16)
+                   if settings.xla or settings.bf16 else self._tf_model)
+        run_setup.print_step(settings)
+        run_setup.write_run_files(
+            self._checkpoint_dir, recipe, self._instrument, forked_from=self._forked_from,
+            record=crops_record, new=not _checkpoint_exists(self._checkpoint_dir),
+            learned_knee_bounds=learned_knee_bounds(self._tf_model),
+            data=None if data is None else data.describe())
+        return Trainer(
+            network, loss=loss, learning_rate=run_setup.build_schedule(settings),
+            checkpoint_dir=self._checkpoint_dir, min_learning_rate=settings.plateau_lr_min_lr,
+            seed=self._seed, deterministic=self._deterministic, penalties=penalties,
+            plateau=run_setup.build_plateau_guard(settings), resume_track=settings.resume_track,
+            knees=self._network.asinh_knees, asinh_knee=self._network.asinh_knee, band_names=self._band_names,
+            provenance_fields=run_setup.provenance_fields(recipe, crops_record, data),
+            # A run on files keeps its record in the index of the checkout, the default of the trainer.
+            provenance_store=None if data is None else ProvStore(self._checkpoint_dir),
+            # Record batches arrive stretched. All others are in electrons, and the device stretches them.
+            batch_stretch=self.batch_stretch() if settings.forward_onthefly or data is not None else None,
+            jit_compile=settings.xla, steps_per_call=settings.steps_per_call,
+            device_prefetch=settings.device_prefetch)
 
     def _check_recipe(self, recipe: TrainingRecipe) -> None:
         """Raise ValueError if the recipe describes another network than this one."""
@@ -449,8 +454,8 @@ class Model:
     ) -> tuple[tf.data.Dataset, Callable[[], tf.data.Dataset]]:
         """Return the training batches and a function that opens the validation batches."""
         train_hr_path, valid_lr_path, valid_hr_path = member_record_paths(
-            lr_path, hr_path, forward_onthefly=bool(settings.forward_onthefly))
-        target_fwhm = float(settings.target_psf_fwhm_arcsec)
+            lr_path, hr_path, forward_onthefly=settings.forward_onthefly)
+        target_fwhm = settings.target_psf_fwhm_arcsec
         if settings.forward_onthefly:
             psf_sets, note = member_psf_sets(seed=self._seed, psf_subset=settings.psf_subset)
             forward = run_setup.live_forward(settings, psf_sets, note, seed=self._seed, scale=self._scale)
@@ -496,16 +501,6 @@ class Model:
                 Config.TRAIN_PREFETCH_BATCHES)
 
         return train, valid, hr_crop
-
-    def _write_run_files(self, settings: TrainSettings, record: dict[str, Any], data: TrainingData | None,
-                         loop_keywords: dict[str, Any]) -> None:
-        run_setup.write_run_files(
-            self._checkpoint_dir, settings, self._network, self._instrument, seed=self._seed,
-            forked_from=self._forked_from, record=record,
-            new=not _checkpoint_exists(self._checkpoint_dir),
-            learned_knee_bounds=learned_knee_bounds(self._tf_model),
-            data=None if data is None else data.describe(),
-            loop={"deterministic": self._deterministic, **loop_keywords})
 
     def _reload(self) -> None:
         """Take over the weights that training left in the folder."""

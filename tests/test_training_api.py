@@ -30,9 +30,8 @@ from euclid_polish.sky.generation.sersic_scenes import SersicScenes
 from euclid_polish.training import log_plot, run_setup
 from euclid_polish.training.api import train
 from euclid_polish.training.data import ArrayPairs, SimulatedPairs, TrainingData
-from euclid_polish.training.kinds import POLISH
 from euclid_polish.training.origin import write_origin
-from euclid_polish.training.recipe import UNRECORDED, TrainingRecipe
+from euclid_polish.training.recipe import UNRECORDED, TrainingRecipe, check_crop
 from euclid_polish.training.trainer import Trainer
 from euclid_polish.web.cluster.training_curve import read_log
 from euclid_polish.web.helpers.remote_curves import series_from_records
@@ -345,10 +344,9 @@ def test_the_origin_of_the_caller_is_kept(tmp_path):
 
 
 def _write(folder: Path, **settings: Any) -> ModelSpec:
-    network = TrainingRecipe().network
     run_setup.write_run_files(
-        str(folder), run_setup.TrainSettings(**settings), network, EUCLID, seed=None, forked_from=None, record={},
-        new=True, learned_knee_bounds=None, data=None)
+        str(folder), TrainingRecipe().replace(**settings), EUCLID, forked_from=None, record={}, new=True,
+        learned_knee_bounds=None, data=None)
     return ModelSpec.from_json((folder / "polish.json").read_text())
 
 
@@ -403,7 +401,7 @@ def test_data_excludes_files_and_settings_of_the_euclid_examples(tmp_path):
 
 
 def test_settings_of_the_recipe_that_data_decides_are_named(tmp_path, capsys):
-    settings, _ = run_setup.resolve_settings(recipe(hr_crop_size=64), {}, kind=POLISH, data={})
+    settings, _ = run_setup.resolve_settings(recipe(hr_crop_size=64), {}, network=TrainingRecipe().network, data={})
     assert settings.hr_crop_size == run_setup.TrainSettings.hr_crop_size
     assert "unused settings of the recipe: hr_crop_size" in capsys.readouterr().out
 
@@ -413,21 +411,20 @@ def test_settings_that_the_data_shares_with_the_recipe_are_not_named(capsys):
                     forward_onthefly=True)
     plain = chosen.replace(smooth_light_prob=0.0, forward_onthefly=False)
     data = {"hr_crop": 32, "crops_per_scene": 4, "target_fwhm_arcsec": 0.1}
-    run_setup.resolve_settings(chosen, {}, kind=POLISH, data=data)
+    run_setup.resolve_settings(chosen, {}, network=TrainingRecipe().network, data=data)
     assert "unused settings of the recipe: forward_onthefly, smooth_light_prob\n" in capsys.readouterr().out
-    run_setup.resolve_settings(plain, {}, kind=POLISH, data=data)
+    run_setup.resolve_settings(plain, {}, network=TrainingRecipe().network, data=data)
     assert capsys.readouterr().out == ""
-    run_setup.resolve_settings(plain, {}, kind=POLISH, data={**data, "hr_crop": 64})
+    run_setup.resolve_settings(plain, {}, network=TrainingRecipe().network, data={**data, "hr_crop": 64})
     assert "unused settings of the recipe: hr_crop_size\n" in capsys.readouterr().out
 
 
 def test_penalties_are_recorded_for_crops_that_are_larger_than_those_of_a_recipe(tmp_path):
     scales = ((512.0, 3.0, 21.0, 1.0),)
-    settings = run_setup.TrainSettings(isotropy_penalty=0.1, isotropy_scales=scales)
-    run_setup.check_crop(settings, 512, 2)
+    chosen = TrainingRecipe().replace(isotropy_penalty=0.1, isotropy_scales=scales, **LEARNED)
+    check_crop(chosen.penalties, 512, 2)
     run_setup.write_run_files(
-        str(tmp_path), settings, TrainingRecipe().replace(**LEARNED).network, EUCLID, seed=None, forked_from=None,
-        record=run_setup.build_isotropy(settings, 4)[1], new=True, learned_knee_bounds=(0.01, 1e4),
+        str(tmp_path), chosen, EUCLID, forked_from=None, record={}, new=True, learned_knee_bounds=(0.01, 1e4),
         data={"hr_crop": 512})
     assert json.loads((tmp_path / "origin.json").read_text())["isotropy_scales"] == [list(scales[0])]
 
@@ -449,7 +446,7 @@ def test_settings_that_do_not_fit_the_data_are_refused(tmp_path):
     learned = Model(str(tmp_path / "a"), num_res_blocks=1, **LEARNED)
     with pytest.raises(ValueError, match=r"windows \[64\] must fit the 16-px"):
         learned.train(data=pairs(), isotropy_penalty=0.1, isotropy_scales=((64, 3, 21),))
-    with pytest.raises(ValueError, match="isotropy_penalty needs a network with a learned output knee"):
+    with pytest.raises(ValueError, match="isotropy_penalty=0.1 needs a learned output knee"):
         Model(str(tmp_path / "b"), num_res_blocks=1).train(data=pairs(), isotropy_penalty=0.1)
     with pytest.raises(ValueError, match=r"bands \('r',\).*instrument=data.instrument"):
         Model(str(tmp_path / "b"), num_res_blocks=1).train(data=pairs(CAMERA))

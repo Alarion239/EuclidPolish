@@ -18,6 +18,7 @@ import tensorflow as tf
 from euclid_polish.training import run_record
 from euclid_polish.training import trainer as trainer_module
 from euclid_polish.training.models.wdsr import wdsr
+from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.spike_guard import SPIKE_LIMITS, SpikeGuard, is_grad_spike, spike_threshold
 from euclid_polish.training.trainer import Trainer
 from euclid_polish.training.training_run import RunPlan
@@ -383,7 +384,7 @@ class TestNonNegPenalty:
 
     def test_penalty_math(self, tiny_model, tmp_path):
         t = Trainer(tiny_model, checkpoint_dir=str(tmp_path / "nn"),
-                    nonneg_sr_weight=2.0)
+                    penalties=Penalties(nonneg_weight=2.0))
         sr   = tf.constant([[-1.0, 0.0, 3.0, -2.0]], dtype=tf.float32)
         base = tf.constant(0.5, dtype=tf.float32)
         out  = float(t.parts.penalties.add_nonneg(base, sr).numpy())
@@ -392,7 +393,7 @@ class TestNonNegPenalty:
 
     def test_zero_weight_is_noop(self, tiny_model, tmp_path):
         t = Trainer(tiny_model, checkpoint_dir=str(tmp_path / "nn0"),
-                    nonneg_sr_weight=0.0)
+                    penalties=Penalties(nonneg_weight=0.0))
         sr   = tf.constant([[-5.0, -5.0]], dtype=tf.float32)
         base = tf.constant(1.0, dtype=tf.float32)
         assert float(t.parts.penalties.add_nonneg(base, sr).numpy()) == pytest.approx(1.0)
@@ -407,7 +408,7 @@ class TestNonNegPenalty:
         negative part of SR — the model learns to output non-negative."""
         model = _tiny_wdsr()
         t = Trainer(model, checkpoint_dir=str(tmp_path / "nn_drive"),
-                    nonneg_sr_weight=10.0)
+                    penalties=Penalties(nonneg_weight=10.0))
         rng = np.random.default_rng(0)
         lr = tf.constant(rng.normal(size=(4, 8, 8, 4)).astype(np.float32))
         hr = tf.constant(np.abs(rng.normal(size=(4, 16, 16, 1))).astype(np.float32))

@@ -69,9 +69,10 @@ from euclid_polish.training.settings import (  # noqa: E402
     DEFAULT_ISOTROPY_SCALES,
     DEFAULT_ISOTROPY_TOLERANCE,
     DEFAULT_OUTPUT_KNEE_E,
+    FACTS,
     GROUP_OF,
-    setting_choices,
     setting_default,
+    setting_help,
     setting_type,
 )
 from euclid_polish.training.staging import stage_records  # noqa: E402
@@ -97,8 +98,8 @@ def _setting(parser: argparse.ArgumentParser, flag: str, **spelling: Any) -> Non
         options = {"default": None}
     elif kind is not str:
         options["type"] = kind
-    elif setting_choices(name):
-        options["choices"] = setting_choices(name)
+    elif FACTS[name].choices:
+        options["choices"] = FACTS[name].choices
     parser.add_argument(flag, **{**options, **spelling})
 
 
@@ -135,7 +136,7 @@ def _add_retired_flags(p: argparse.ArgumentParser) -> None:
                        dest=argparse.SUPPRESS, default=argparse.SUPPRESS, help=argparse.SUPPRESS)
 
 
-# The flags stand in the order of the help text.
+# The flags stand in the order of the help text. A new setting needs none of these lines: _add_other_flags.
 
 def _add_job_flags(p: argparse.ArgumentParser) -> None:
     """Which members to train, and for how long."""
@@ -468,6 +469,15 @@ def _add_schedule_flags(p: argparse.ArgumentParser) -> None:
                       "the schedule value once training moves again).")
 
 
+def _add_other_flags(p: argparse.ArgumentParser) -> None:
+    """A flag for every setting that the functions above do not spell out; its documentation is the help."""
+    spelled_out = vars(p.parse_known_args([])[0])
+    for name, facts in FACTS.items():
+        of_this_script = facts.per_member or GROUP_OF[name] == "schedule"
+        if of_this_script and name != "seed" and name not in spelled_out:
+            _setting(p, "--" + name.replace("_", "-"), help=setting_help(name).replace("%", "%%"))
+
+
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Parse the command line; the settings have the names and the defaults of the recipe."""
     p = argparse.ArgumentParser(description=__doc__,
@@ -480,6 +490,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     _add_output_flags(p)
     _add_step_flags(p)
     _add_schedule_flags(p)
+    _add_other_flags(p)
     _add_retired_flags(p)
     return p.parse_args(argv)
 

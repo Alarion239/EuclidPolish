@@ -17,7 +17,7 @@ import re
 import tempfile
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from unittest import mock
 
 import numpy as np
@@ -26,6 +26,8 @@ import tf_keras
 
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.training import trainer as trainer_module
+from euclid_polish.training.penalties import Penalties
+from euclid_polish.training.run_setup import TrainSettings, build_plateau_guard
 from euclid_polish.training.spike_guard import SpikeLimits
 from euclid_polish.training.trainer import Trainer
 
@@ -175,8 +177,9 @@ def _loss(sr: tf.Tensor, hr: tf.Tensor) -> tf.Tensor:
 
 
 def _penalties() -> dict[str, Any]:
-    return {"isotropy": _Isotropy(), "isotropy_weight": 0.5,
-            "equivariance": _Equivariance(), "equivariance_weight": 0.25, "equivariance_ramp": (3, 8),
+    return {"penalties": Penalties(isotropy=cast(Any, _Isotropy()), isotropy_weight=0.5,
+                                   equivariance=cast(Any, _Equivariance()), equivariance_weight=0.25,
+                                   equivariance_ramp=(3, 8)),
             "batch_stretch": lambda lr, hr: (lr, hr), "knees": (0.1, 10.0)}
 
 
@@ -251,6 +254,7 @@ def _run(folder: Path, root: Path, *, norms: list[float], scores: list[tuple[flo
     _spoil(folder, spoil)
     init = dict(init)
     rate = _schedule if init.pop("schedule", False) else 1e-3
+    settings = TrainSettings(**{name: init.pop(name) for name in list(init) if name.startswith("plateau_")})
     remaining = [tuple(map(float, score)) for score in scores]
 
     def scripted(_dataset: tf.data.Dataset) -> dict[str, tf.Tensor]:
@@ -267,7 +271,8 @@ def _run(folder: Path, root: Path, *, norms: list[float], scores: list[tuple[flo
     printed = io.StringIO()
     with mock.patch.object(trainer_module, "SPIKE_LIMITS", LIMITS), contextlib.redirect_stdout(printed):
         trainer = Trainer(network, loss=_loss, learning_rate=rate,
-                          checkpoint_dir=str(folder), nonneg_sr_weight=0.0,
+                          checkpoint_dir=str(folder), min_learning_rate=settings.plateau_lr_min_lr,
+                          plateau=build_plateau_guard(settings),
                           provenance_store=ProvStore(str(root / "store")), **(_penalties() if penalties else {}),
                           **init)
         with mock.patch.object(trainer, "evaluate", scripted):

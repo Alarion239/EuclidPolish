@@ -55,7 +55,7 @@ def _tiny_model():
 def _two_track_dir(model, d: str) -> None:
     """A member dir where loss_best/ has a HIGHER step than the psnr root —
     the post-degenerate-run layout that used to hijack resume."""
-    t = Trainer(model, checkpoint_dir=d, plateau_lr_enabled=False)
+    t = Trainer(model, checkpoint_dir=d)
     t.checkpoint.step.assign(5)
     t.checkpoint_manager.save()                # psnr root @ step 5
     t.checkpoint.step.assign(9)
@@ -65,13 +65,13 @@ def _two_track_dir(model, d: str) -> None:
 def test_restore_latest_picks_max_step_track(_tiny_model, tmp_path):
     d = str(tmp_path / "m")
     _two_track_dir(_tiny_model, d)
-    t = Trainer(_tiny_model, checkpoint_dir=d, plateau_lr_enabled=False)
+    t = Trainer(_tiny_model, checkpoint_dir=d)
     assert int(t.checkpoint.step.numpy()) == 9      # historical behavior
 
 
 def test_restore_psnr_track_ignores_higher_step_loss_track(_tiny_model, tmp_path):
     d = str(tmp_path / "m")
     _two_track_dir(_tiny_model, d)
-    t = Trainer(_tiny_model, checkpoint_dir=d, plateau_lr_enabled=False,
+    t = Trainer(_tiny_model, checkpoint_dir=d,
                 resume_track="psnr")
     assert int(t.checkpoint.step.numpy()) == 5      # the track eval trusts

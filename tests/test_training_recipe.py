@@ -14,19 +14,26 @@ from euclid_polish.inference.checkpoint import read_model_spec
 from euclid_polish.instrument import EUCLID
 from euclid_polish.model import Model
 from euclid_polish.sky.observation import nisp_artefacts
-from euclid_polish.training import isotropy, kinds, recipe
-from euclid_polish.training.members import _KEPT, NETWORK_SETTINGS, MemberTrainSpec
+from euclid_polish.training import isotropy, kinds, recipe, settings
+from euclid_polish.training.members import NETWORK_SETTINGS, MemberTrainSpec
 from euclid_polish.training.models import output_knee
 from euclid_polish.training.origin import read_origin, write_model_spec, write_origin
-from euclid_polish.training.recipe import TrainingRecipe
-from euclid_polish.training.run_setup import SETTING_NAMES, TrainSettings
+from euclid_polish.training.recipe import MODEL_SETTINGS, TrainingRecipe
+from euclid_polish.training.run_setup import TrainSettings
+from euclid_polish.training.settings import FACTS
 from euclid_polish.training.trainer import Trainer
 
 KNEES = (0.1, 1.0, 10.0)
 LEARNED = {"asinh_knees": KNEES, "learn_output_knee": True, "loss": "l2", "forward_onthefly": True}
 
+
+def _keyword(name):
+    return FACTS[name].keyword if name in FACTS else name
+
+
 #: Settings of ``Model.train`` and their defaults.
-TRAIN_DEFAULTS = {recipe.train_keyword(name): getattr(TrainSettings, name) for name in SETTING_NAMES}
+TRAIN_DEFAULTS = {_keyword(item.name): item.default for item in dataclasses.fields(TrainSettings)
+                  if item.name not in MODEL_SETTINGS}
 
 #: Recipes that together use every setting that a run can record.
 RECIPES = {
@@ -46,10 +53,10 @@ RECIPES = {
 
 
 def test_the_defaults_behind_none_are_those_of_the_training_modules():
-    assert recipe.DEFAULT_ISOTROPY_KNEE_E == isotropy.DEFAULT_KNEE_E
-    assert isotropy.canonical_scales(isotropy.DEFAULT_SCALES) == recipe.DEFAULT_ISOTROPY_SCALES
-    assert recipe.DEFAULT_ISOTROPY_TOLERANCE == isotropy.DEFAULT_TOLERANCE
-    assert isotropy.canonical_scales(isotropy.LEGACY_SCALES) == recipe.LEGACY_ISOTROPY_SCALES
+    assert settings.DEFAULT_ISOTROPY_KNEE_E == isotropy.DEFAULT_KNEE_E
+    assert isotropy.canonical_scales(isotropy.DEFAULT_SCALES) == settings.DEFAULT_ISOTROPY_SCALES
+    assert settings.DEFAULT_ISOTROPY_TOLERANCE == isotropy.DEFAULT_TOLERANCE
+    assert isotropy.canonical_scales(isotropy.LEGACY_SCALES) == settings.LEGACY_ISOTROPY_SCALES
     assert recipe.LEARNED_KNEE_BOUNDS_E == (output_knee.KNEE_MIN_E, output_knee.KNEE_MAX_E)
 
 
@@ -62,16 +69,16 @@ def test_the_keywords_exist_and_hold_every_setting(changes):
     assert set(chosen.train_kwargs()) <= trains
     given = {**chosen.model_kwargs(), **chosen.train_kwargs()}
     for name, value in changes.items():
-        assert given[recipe.train_keyword(name)] == value, name
+        assert given[_keyword(name)] == value, name
 
 
 def test_a_setting_that_is_left_out_has_the_default_of_model_train():
     given, settings = TrainingRecipe().train_kwargs(), TrainingRecipe().settings()
-    left_out = {name for name in settings if recipe.train_keyword(name) in TRAIN_DEFAULTS
-                and recipe.train_keyword(name) not in given}
+    left_out = {name for name in settings if _keyword(name) in TRAIN_DEFAULTS
+                and _keyword(name) not in given}
     assert "isotropy_penalty" in left_out
     for name in left_out:
-        assert TRAIN_DEFAULTS[recipe.train_keyword(name)] == settings[name], name
+        assert TRAIN_DEFAULTS[_keyword(name)] == settings[name], name
 
 
 @pytest.mark.parametrize("changes", RECIPES.values(), ids=RECIPES)
@@ -91,37 +98,32 @@ def test_conversions_lose_nothing(changes):
             assert read.settings()[name] == (chosen.loss_name if name == "loss" else value), name
 
 
-def test_every_setting_is_recorded_or_listed_as_unrecorded():
-    lists = [*recipe._ORIGIN_ALWAYS, *recipe._ORIGIN_EUCLID_POLISH, *recipe._ORIGIN_IF_USED,
-             "output_knee", "learn_output_knee", *recipe.UNRECORDED]
-    assert sorted(set(lists) - set(kinds.RETIRED)) == sorted(TrainingRecipe.SETTINGS)
-
-
 def test_a_continued_member_keeps_every_recorded_setting_but_these():
-    """A new recorded setting has to be added to ``members._KEPT``, or here if a run may change it."""
+    """A recorded setting without the fact ``kept`` goes here, and only if a continued run may change it."""
     the_run_decides = {"seed", "steps", "forward_onthefly", "batch_size", "psf_subset",
                        "crops_per_field", "hr_crop_size", "psf_warp_prob", "psf_warp_alpha_max", "psf_warp_sigma",
                        "saturation_mask_prob"}
     recorded = set(TrainingRecipe.SETTINGS) - set(recipe.UNRECORDED)
-    assert recorded == {*_KEPT, *NETWORK_SETTINGS, *the_run_decides}
-    assert not the_run_decides & set(_KEPT)
+    kept = {name for name in FACTS if FACTS[name].kept}
+    assert recorded == {*kept, *NETWORK_SETTINGS, *the_run_decides}
+    assert not the_run_decides & kept
 
 
 def test_the_keywords_of_model_train_have_two_defaults_of_their_own():
     settings = TrainingRecipe().settings()
-    names = {recipe.train_keyword(name): name for name in settings}
+    names = {_keyword(name): name for name in settings}
     other = {name: value for name, value in TRAIN_DEFAULTS.items()
              if name in names and value != settings[names[name]]}
     assert other == {"steps": 300_000, "batch_size": 16}
 
 
 def test_the_crop_of_a_recipe_matters_only_for_the_live_forward_model():
-    """Otherwise the data decides the crop, and ``run_setup.check_crop`` checks the penalties against it."""
+    """Otherwise the data decides the crop, and ``Model.train`` checks the penalties against it."""
     changes = {"asinh_knees": KNEES, "learn_output_knee": True, "loss": "l2", "isotropy_penalty": 0.5,
                "real_equivariance": 0.3, "real_equivariance_tiles": "tiles.npy", "real_equivariance_mask": (64, 0)}
     chosen = TrainingRecipe.small(2).replace(**changes)
     assert chosen.scene.hr_crop_size == 96
-    with pytest.raises(ValueError, match="must fit hr_crop_size=96"):
+    with pytest.raises(ValueError, match="must fit the 96-px training crops"):
         chosen.replace(forward_onthefly=True)
 
 
@@ -141,7 +143,7 @@ def test_an_old_origin_says_by_silence_what_was_off():
            "real_equivariance": 0.1, "real_equivariance_tiles": "tiles.npy"}
     read = TrainingRecipe.from_origin(old)
     assert (read.observation.blank_pixels, read.observation.bright_stars) == ("off", "off")
-    assert read.penalties.isotropy_scales == recipe.LEGACY_ISOTROPY_SCALES
+    assert read.penalties.isotropy_scales == settings.LEGACY_ISOTROPY_SCALES
     assert read.penalties.real_equivariance_mask == (0, 0)
     assert TrainingRecipe().observation.blank_pixels != "off"
 
@@ -169,7 +171,7 @@ def test_an_old_origin_says_by_silence_what_was_off():
     ({"isotropy_knee": 0.1}, ("isotropy_knee=0.1", "positive isotropy_penalty")),
     ({"isotropy_tolerance": 0.0}, ("isotropy_tolerance=0.0", "positive isotropy_penalty")),
     ({"isotropy_penalty": 0.5}, ("isotropy_penalty=0.5", "learn_output_knee")),
-    ({**LEARNED, "isotropy_penalty": 0.5, "hr_crop_size": 64}, ("isotropy_scales", "128", "hr_crop_size=64")),
+    ({**LEARNED, "isotropy_penalty": 0.5, "hr_crop_size": 64}, ("isotropy_scales", "128", "64-px", "hr_crop_size")),
     ({**LEARNED, "isotropy_penalty": 0.5, "isotropy_scales": [[64, 1, 21]]}, ("isotropy_scales", "[64, 1, 21]")),
     ({**LEARNED, "real_equivariance": 0.5}, ("real_equivariance", "real_equivariance_tiles")),
     ({**LEARNED, "real_equivariance": 0.5, "real_equivariance_tiles": "t", "real_equivariance_mask": (64, 0)},

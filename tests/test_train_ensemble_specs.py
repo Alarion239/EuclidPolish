@@ -373,7 +373,7 @@ def test_an_override_that_does_not_fit_the_recorded_settings_fails(continued, ca
     with pytest.raises(SystemExit) as stop:
         continued(PENALIZED, {"isotropy_scales": [[512, 3, 21]]})
     assert stop.value.code == 2
-    assert "isotropy_scales windows [512] must fit hr_crop_size=256" in capsys.readouterr().out
+    assert "isotropy_scales windows [512] must fit the 256-px training crops" in capsys.readouterr().out
 
 
 def test_turning_a_recorded_setting_off_drops_what_belongs_to_it(continued):
@@ -423,6 +423,22 @@ def test_continue_lists_the_recorded_values_it_changes(continued, capsys):
 def test_continue_may_change_the_loss_of_polish(continued, capsys):
     assert continued({"asinh_knee": 30.0, "loss_norm": "l2"}, {"loss": "l1"}).loss == "l1"
     assert "member_03: changing recorded loss_norm='l2' to 'l1'" in capsys.readouterr().out
+
+
+def test_a_setting_without_a_written_flag_gets_one_from_its_field(tmp_path, monkeypatch, capsys):
+    """A new setting is such a setting."""
+    monkeypatch.setattr("scripts.train_ensemble._add_penalty_flags", lambda _parser: None)
+    live = ["--count", "1", "--steps", "10", "--forward-onthefly", "1"]
+    (plain,) = build_specs(parse_args(live), str(tmp_path / "a"))
+    assert (plain.isotropy_penalty, plain.isotropy_scales) == (0.0, None)
+    with pytest.raises(SystemExit):
+        parse_args(["--help"])
+    assert "on average the error must not prefer a direction" in " ".join(capsys.readouterr().out.split())
+    learned = ["--asinh-knees", "1,10", "--learn-output-knee", "--loss", "l2"]
+    (changed,) = build_specs(parse_args([*live, *learned, "--isotropy-penalty", "0.5",
+                                         "--isotropy-scales", "64:3:21"]), str(tmp_path / "b"))
+    assert changed.isotropy_penalty == 0.5
+    assert changed.isotropy_scales == ((64.0, 3.0, 21.0, 1.0),)
 
 
 def test_a_bad_setting_claims_no_member_folder(tmp_path):

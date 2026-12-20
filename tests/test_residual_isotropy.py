@@ -25,6 +25,7 @@ from euclid_polish.training.isotropy import (
 )
 from euclid_polish.training.members import _continue_identity
 from euclid_polish.training.models.wdsr import wdsr
+from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.trainer import Trainer
 from scripts.train_ensemble import build_specs, parse_args
 from tests._stand_ins import UntrainedModel
@@ -140,7 +141,7 @@ def _identity(lr, hr):
 def _trainer(path, *, isotropy=None, weight=0.0, model=None):
     return Trainer(model or _electron_model(), loss=lambda sr, hr: tf.reduce_mean(tf.square(sr - hr)),
                    checkpoint_dir=str(path), learning_rate=1e-3, knees=(1.0,),
-                   batch_stretch=_identity, isotropy=isotropy, isotropy_weight=weight)
+                   batch_stretch=_identity, penalties=Penalties(isotropy=isotropy, isotropy_weight=weight))
 
 
 def test_the_trainer_adds_the_penalty_to_the_gradient_not_to_the_logged_loss(tmp_path):
@@ -164,12 +165,12 @@ def test_the_trainer_adds_the_penalty_to_the_gradient_not_to_the_logged_loss(tmp
 
 
 def test_the_penalty_needs_electrons_in_and_out(tmp_path):
+    penalties = Penalties(isotropy=ResidualIsotropy(), isotropy_weight=1.0)
     with pytest.raises(ValueError, match="electrons"):
-        Trainer(_electron_model(), checkpoint_dir=str(tmp_path / "a"), knees=(1.0,),
-                isotropy=ResidualIsotropy(), isotropy_weight=1.0)
+        Trainer(_electron_model(), checkpoint_dir=str(tmp_path / "a"), knees=(1.0,), penalties=penalties)
     with pytest.raises(ValueError, match="electrons"):
         Trainer(_electron_model(), checkpoint_dir=str(tmp_path / "b"), batch_stretch=_identity,
-                isotropy=ResidualIsotropy(), isotropy_weight=1.0)
+                penalties=penalties)
 
 
 def test_the_moving_average_travels_with_the_checkpoint(tmp_path):
@@ -200,7 +201,7 @@ def test_model_train_checks_the_knob_before_building_anything(tmp_path):
                     output_knee=10.0, learn_output_knee=True)
     with pytest.raises(ValueError, match="live"):
         learned.train("missing_lr", "missing_hr", steps=1, isotropy_penalty=0.1)
-    with pytest.raises(ValueError, match="non-negative"):
+    with pytest.raises(ValueError, match="at least 0"):
         learned.train("missing_lr", "missing_hr", steps=1, isotropy_penalty=-1.0)
     polish = Model(str(tmp_path / "f"), scale=2, num_res_blocks=1)
     with pytest.raises(ValueError, match="learned output knee"):
