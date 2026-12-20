@@ -54,12 +54,13 @@ Usage
 from __future__ import annotations
 
 import argparse
+import contextlib
 import io
 import json
 import os
 import sys
+from typing import TypedDict
 
-# All imports at module scope (never function-scoped) — see project convention.
 import matplotlib
 import numpy as np
 from astropy.io import fits
@@ -74,21 +75,19 @@ _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-import contextlib
-
 from euclid_polish.config import Config
 from euclid_polish.eval.production_model import ProductionModel, load_production_model
 from euclid_polish.forward import observation_config
 from euclid_polish.image import Image
+from euclid_polish.io.fits_values import image_hdu
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.sky.generation.phz_galaxy_prior import (
     population_prior_from_payload,
 )
+from euclid_polish.sky.generation.scene_stars import deposit_star_record
 from euclid_polish.sky.generation.sky_simulator import (
     SkySimulator,
     SkySimulatorConfig,
-    _deposit_star,
-    star_band_magnitudes_from_record,
 )
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulator
 from euclid_polish.tng.properties import _fig_to_png
@@ -141,7 +140,7 @@ def output_dir() -> str:
 def galaxy_density_arcmin2(payload: dict) -> float:
     """The galaxy-population artifact's generation surface density — the
     density synthetic generation renders (``SyntheticGenerateStep`` and
-    ``run_pipeline._freeze_generation_population`` read the same key)."""
+    ``scripts/run_pipeline.py`` read the same key)."""
     try:
         density = float(payload["generation"]["surface_density_arcmin2"])
     except (KeyError, TypeError, ValueError) as exc:
@@ -166,26 +165,30 @@ def star_plane(shape: tuple[int, ...], stars: list[dict]) -> np.ndarray | None:
     """The scene's drawn stars as a sparse HR plane, or ``None`` without stars.
 
     The generator renders a STARLESS scene and only records its stars; this
-    deposits them the way ``run_pipeline._forward_with_stars`` does for the
-    validate/test fields (nearest HR pixel, four-band magnitudes)."""
+    deposits them as the observation of the validate/test fields does (nearest HR
+    pixel, four-band magnitudes)."""
     if not stars:
         return None
     plane = np.zeros(shape, dtype=np.float32)
-    for s in stars:
-        _deposit_star(plane, float(s["x_pix"]), float(s["y_pix"]),
-                      float(s["mag_vis"]),
-                      band_magnitudes=star_band_magnitudes_from_record(s))
+    for star in stars:
+        deposit_star_record(plane, star)
     return plane
 
 
-def _counts_for_mode(mode: str) -> dict[str, int]:
+class _Counts(TypedDict, total=False):
+    n_galaxies: int
+    n_stars: int
+    n_lenses: int
+
+
+def _counts_for_mode(mode: str) -> _Counts:
     """Explicit per-type source counts: exactly one object, nothing else.
 
     ``field`` overrides nothing — the simulator draws its Poisson counts at
     the configured densities, as synthetic generation does."""
     if mode == "field":
         return {}
-    base = {"n_galaxies": 0, "n_stars": 0, "n_lenses": 0}
+    base: _Counts = {"n_galaxies": 0, "n_stars": 0, "n_lenses": 0}
     if mode == "tng":
         base["n_galaxies"] = 1
     elif mode == "star":
@@ -234,6 +237,61 @@ def _record_ok(mode: str, meta: dict) -> bool:
     return False
 
 
+def _required(payload: dict | None, mode: str, artifact: str) -> dict:
+    if payload is None:
+        raise ValueError(f"'{mode}' mode requires the activated {artifact}")
+    return payload
+
+
+def _simulator(
+    mode: str, image_size: int, star_prior_payload: dict | None, galaxy_population_payload: dict | None,
+) -> SkySimulator:
+    """The simulator of ``mode``, with the populations that it draws from.
+
+    A field draws Poisson counts at the densities of the artifacts, as synthetic generation does. The modes
+    of one object pass counts instead and keep zero densities, so the star mode never needs the TNG atlas.
+    """
+    if mode not in MODES:
+        raise ValueError(f"unknown mode {mode!r}; choose from {MODES}")
+    galaxy_density = star_density = lens_density = 0.0
+    prior = None
+    if mode in STAR_MODES:
+        stars = _required(star_prior_payload, mode, "empirical stellar prior")
+        if mode == "field":
+            star_density = star_density_arcmin2(stars)
+    if mode in GALAXY_MODES:
+        galaxies = _required(galaxy_population_payload, mode, "galaxy-population artifact")
+        if mode == "field":
+            galaxy_density, lens_density = galaxy_density_arcmin2(galaxies), Config.LENS_DENSITY_ARCMIN2
+        prior = population_prior_from_payload(galaxies)
+    cfg = SkySimulatorConfig(
+        image_size=image_size,
+        pixel_scale=Config.DEFAULT_PIXEL_SCALE,
+        galaxy_density_arcmin2=galaxy_density,
+        star_density_arcmin2=star_density,
+        lens_density_arcmin2=lens_density,
+        # Poster lenses must be eye-visible: rejected analytically inside
+        # TNGLenses before any stamp is rendered.
+        lens_require_showable=(mode == "lens"),
+        star_prior_payload=star_prior_payload,
+    )
+    sim = SkySimulator(prior, cfg)
+    if mode in GALAXY_MODES and not sim.tng_atlas:
+        raise RuntimeError(
+            f"no downloaded TNG galaxies under {cfg.tng_galaxy_dir} — run the "
+            f"TNG atlas download first ('{mode}' uses TNG stamps to match "
+            "the training pipeline), or pick another mode.")
+    return sim
+
+
+def _source_meta(mode: str, meta: dict) -> dict:
+    """The record of the one object, or a summary of the whole field."""
+    if mode == "field":
+        return {k: meta[k] for k in ("field_area_arcmin2", "galaxy_density_arcmin2", "star_density_arcmin2",
+                                     "n_galaxies", "n_stars", "n_lenses")}
+    return meta[{"tng": "galaxies", "star": "stars", "lens": "lenses"}[mode]][0]
+
+
 def generate_cutout(
     mode: str,
     *,
@@ -252,59 +310,11 @@ def generate_cutout(
     — and ``source_meta`` the single object's parameter record from the
     generator metadata (a whole-field summary in field mode).
     """
-    if mode not in MODES:
-        raise ValueError(f"unknown mode {mode!r}; choose from {MODES}")
-    if mode in STAR_MODES and star_prior_payload is None:
-        raise ValueError(
-            f"'{mode}' mode requires the activated empirical stellar prior"
-        )
-    if mode in GALAXY_MODES and galaxy_population_payload is None:
-        raise ValueError(
-            f"'{mode}' mode requires the activated galaxy-population artifact"
-        )
-
-    field = mode == "field"
-    cfg = SkySimulatorConfig(
-        image_size=image_size,
-        pixel_scale=Config.DEFAULT_PIXEL_SCALE,
-        # A field draws Poisson counts at the artifacts' densities, as
-        # synthetic generation does; the single-object modes pass explicit
-        # counts instead, so their densities stay zero (and the star mode
-        # never needs the TNG atlas).
-        galaxy_density_arcmin2=(
-            galaxy_density_arcmin2(galaxy_population_payload) if field else 0.0
-        ),
-        star_density_arcmin2=(
-            star_density_arcmin2(star_prior_payload) if field else 0.0
-        ),
-        lens_density_arcmin2=Config.LENS_DENSITY_ARCMIN2 if field else 0.0,
-        # Poster lenses must be eye-visible: rejected analytically inside
-        # TNGLenses before any stamp is rendered.
-        lens_require_showable=(mode == "lens"),
-        star_prior_payload=star_prior_payload,
-    )
-    # TNG-stamp modes (tng, lens, field) use real TNG50 stamps with the
-    # artifact's photometry and colours, matching the training pipeline.
-    prior = (
-        population_prior_from_payload(galaxy_population_payload)
-        if mode in GALAXY_MODES else None
-    )
-    sim = SkySimulator(prior, cfg)
-    if mode in GALAXY_MODES and not sim.tng_atlas:
-        raise RuntimeError(
-            f"no downloaded TNG galaxies under {cfg.tng_galaxy_dir} — run the "
-            f"TNG atlas download first ('{mode}' uses TNG stamps to match "
-            "the training pipeline), or pick another mode.")
-
-    # Centre the single object: _random_pix is the sole source of source
-    # positions, so overriding it places every object at the field centre.
-    # A full field keeps the simulator's own random placement.
-    if mode != "field":
-        centre = ((image_size - 1) / 2.0, (image_size - 1) / 2.0)
-        sim._random_pix = lambda rng: centre  # type: ignore[method-assign]
-
+    sim = _simulator(mode, image_size, star_prior_payload, galaxy_population_payload)
+    # One object sits at the center; a field keeps the simulator's random positions.
+    position = None if mode == "field" else ((image_size - 1) / 2.0, (image_size - 1) / 2.0)
     counts = _counts_for_mode(mode)
-    seq = seed if seed >= 0 else int(np.random.SeedSequence().entropy % (2**32))
+    seq = seed if seed >= 0 else int(np.random.default_rng().integers(2**32))
     if mode == "lens":
         # The analytic pre-rejection handles most of the selection inside
         # TNGLenses; whole-field retries remain only for the rare
@@ -312,23 +322,10 @@ def generate_cutout(
         max_tries *= 3
     for attempt in range(max_tries):
         used = (seq + attempt) % (2**32)
-        rng = np.random.default_rng(used)
-        img, meta = sim.simulate_field(rng, **counts)
+        img, meta = sim.simulate_field(np.random.default_rng(used), position=position, **counts)
         if _record_ok(mode, meta):
-            if mode == "field":
-                # Whole-field summary instead of a single object's record.
-                rec = {k: meta[k] for k in
-                       ("field_area_arcmin2", "galaxy_density_arcmin2",
-                        "star_density_arcmin2", "n_galaxies",
-                        "n_stars", "n_lenses")}
-            else:
-                rec = {
-                    "tng": meta["galaxies"],
-                    "star": meta["stars"],
-                    "lens": meta["lenses"],
-                }[mode][0]
             scene = np.asarray(img.data, dtype=np.float32)
-            return scene, star_plane(scene.shape, meta["stars"]), rec, used
+            return scene, star_plane(scene.shape, meta["stars"]), _source_meta(mode, meta), used
     raise RuntimeError(
         f"could not generate a '{mode}' object in {max_tries} tries "
         f"(seed base {seq}). Lens/TNG draws can fail; try a different seed.")
@@ -448,7 +445,7 @@ def append_field_companions(
     if sr.ndim != 3 or sr.shape[-1] != len(BAND_NAMES):
         raise ValueError(f"SR must be a {len(BAND_NAMES)}-band cube, got {sr.shape}")
     for name in BAND_NAMES:                       # VIS → CLEAN_VIS, …
-        hdul[name].name = f"CLEAN_{name}"
+        image_hdu(hdul, name).name = f"CLEAN_{name}"
     for k, name in enumerate(BAND_NAMES):
         hdu = fits.ImageHDU(data=np.asarray(dirty[..., k], dtype=np.float32),
                             name=f"DIRTY_{name}")
@@ -646,7 +643,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Field mode: forward-model + reconstruct, so the result is the full
     # clean / dirty / SR triplet the pipeline trains on.
-    dirty = sr = None
+    reconstruction: tuple[np.ndarray, np.ndarray] | None = None
     if args.mode == "field":
         print("[poster] forward-modelling + reconstructing with the "
               "production model …")
@@ -656,6 +653,7 @@ def main(argv: list[str] | None = None) -> int:
             num_res_blocks=args.num_res_blocks)
         print(f"[poster] reconstruction: {model.label}")
         append_field_companions(hdul, dirty, sr, model=model)
+        reconstruction = dirty, sr
 
     if not args.save:
         buf = io.BytesIO()
@@ -670,9 +668,9 @@ def main(argv: list[str] | None = None) -> int:
     hdul.writeto(fits_path, overwrite=True)
     print(f"[poster] wrote {fits_path}"
           + (" (CLEAN_*/DIRTY_*/SR_* extensions)" if args.mode == "field" else ""))
-    if args.mode == "field":
+    if reconstruction is not None:
         png = render_field_preview_png(
-            data, dirty, sr, seed=used_seed, source_meta=source_meta)
+            data, *reconstruction, seed=used_seed, source_meta=source_meta)
     else:
         png = render_preview_png(
             data, mode=args.mode, seed=used_seed, source_meta=source_meta)
