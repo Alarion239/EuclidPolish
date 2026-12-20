@@ -17,6 +17,7 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 
@@ -293,7 +294,11 @@ def _euclid_exact_matches(
     cache_dir: Path,
     refresh: bool,
 ) -> list[dict[str, Any]] | None:
-    """Ask Euclid whether its VIS ``fov`` intersects a JWST ``s_region``."""
+    """The VIS tiles whose ``fov`` intersects the ``s_region`` of a JWST observation, as Euclid's archive says.
+
+    ``None`` when the observation has no polygon or the archive gives no answer. Only an answer is cached, so
+    that a timeout or an expired session does not decide about the observation for good.
+    """
     polygon = polygon_from_s_region(row_value(jwst, "s_region", "stc_s", "position_bounds_spoly"))
     if polygon is None:
         return None
@@ -302,9 +307,7 @@ def _euclid_exact_matches(
     key = observation_id or repr(polygon)
     cache_path = cache_dir / "exact" / f"{cache_key(key)}.json"
     cached = read_cache(cache_path, refresh=refresh)
-    if cached is not None:
-        if cached.get("error"):
-            return None
+    if cached is not None and not cached.get("error"):      # earlier versions stored failures as well
         return list(cached["rows"])
 
     values = ", ".join(f"{ra:.10f}, {dec:.10f}" for ra, dec in polygon)
@@ -318,10 +321,11 @@ def _euclid_exact_matches(
         archives.euclid().ROW_LIMIT = -1
         job = archives.euclid().launch_job_async(query)
         if job is None:
-            return None
+            raise ValueError("the archive made no job")
         rows = table_rows(job.get_results())
-    except Exception as exc:  # noqa: BLE001 — preserve candidate fallback on archive geometry errors
-        write_json(cache_path, {"query": query, "error": f"{type(exc).__name__}: {exc}", "rows": []})
+    except (OSError, HTTPException, ValueError) as exc:     # a refused polygon or no connection
+        _LOGGER.warning("No exact overlap of JWST observation %s with Euclid (%s: %s); the tiles near its "
+                        "pointing are taken", key, type(exc).__name__, exc)
         return None
     write_json(cache_path, {"query": query, "rows": rows})
     return rows
