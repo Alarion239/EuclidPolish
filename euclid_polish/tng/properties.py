@@ -197,14 +197,14 @@ def gather_properties(work_dir: str, ids: list[str], key: str, *,
                 gid = futs[fut]
                 try:
                     cache[gid] = fut.result()
-                except (OSError, ValueError) as exc:     # requests raises OSErrors; a bad answer is a ValueError
+                except (OSError, ValueError) as exc:   # an error of requests is an OSError
                     failures.append(f"TNG{gid}: {type(exc).__name__}: {exc}")
                 done += 1
                 if reporter is not None:
                     reporter.set_step(done, len(missing), f"TNG{gid}")
         if len(failures) == len(missing):
-            raise RuntimeError(f"the TNG API answered none of {len(missing)} requests; check the API token and "
-                               f"the network. First error: {failures[0]}")
+            raise RuntimeError(f"the TNG API answered none of {len(missing)} requests; check the API token "
+                               f"and the network. First error: {failures[0]}")
         _write_cache(cache_path, cache)
         if failures:
             message = (f"{len(failures)} of {len(missing)} requests to the TNG API failed; run this again to "
