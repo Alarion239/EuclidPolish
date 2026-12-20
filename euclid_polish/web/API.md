@@ -279,7 +279,7 @@ schedule, `vis_pixels` …) are not task params.
 
 ### Viewer collections (contract C6)
 
-Collections (`helpers/viewer_data.py`): `sky`, `cutouts`, `evaluation`,
+Collections (`helpers/viewer_data.py`; one module each in `viewer/`): `sky`, `cutouts`, `evaluation`,
 `archive-fields`, `real-field`, `jwst-euclid`, `nexus-field`,
 `psfs`, `real` (contract C9, see *Real tiles* below), `fits` (any
 inspectable FITS file, see *Files workspace* below), `study` (a model study's
@@ -1117,7 +1117,7 @@ return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
 | GET, POST | `/viewer/grid-layouts` |  | Named figure-grid layouts (`<results root>/grid_layouts.json`). GET: `{layouts:[{id "gl-<12 hex>", name, results:[ids], rows:["tier:mode"], regime, created_utc, updated_utc}]}` newest first. POST (JSON or form; `results`/`rows` lists or comma strings): `{name, results, rows, regime?, id?}` — updates `id`, else the layout with the same name (any case), else creates one (201): `{ok, layout, created}`. 400 unknown result / bad recipe / > 12 results / > 16 rows; 409 at 200 layouts. |
 | POST | `/viewer/grid-layouts/<layout_id>/delete` |  | Delete one layout: `{ok, id}`; 404 unknown. |
 
-#### Saved viewer results (`helpers/viewer_results.py`)
+#### Saved viewer results (`saved_results/`)
 
 - **Bundle** `<data>/viewer_results/<id>/` (`EUCLID_POLISH_RESULTS_DIR` overrides the root):
   `manifest.json` + one float32 FITS per logical tier (`dirty.fits`, `sr.fits`, `hr.fits`,
