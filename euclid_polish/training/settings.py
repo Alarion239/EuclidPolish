@@ -57,8 +57,8 @@ from euclid_polish.training.setting_checks import (
 DEFAULT_PSF_SUBSET = 64
 #: Electrons per HR pixel. Knee of the stretch in which the isotropy penalty measures the error.
 DEFAULT_ISOTROPY_KNEE_E = 0.01
-#: ``(window, shortest period, longest period, weight)`` in HR pixels, of the members whose ``origin.json`` has
-#: an isotropy penalty but no scales.
+#: ``(window, shortest period, longest period, weight)`` in HR pixels, of the members whose ``origin.json``
+#: has an isotropy penalty but no scales.
 LEGACY_ISOTROPY_SCALES: Scales = ((64.0, 3.0, 21.0, 1.0),)
 #: The scales of a new network. The weight of the 2 to 3 px band gives it the same gradient per unit of
 #: anisotropy as the others.
