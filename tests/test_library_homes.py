@@ -55,8 +55,6 @@ def test_a_moved_module_is_the_same_module_under_its_old_name():
 
 @pytest.mark.parametrize(("old", "old_name", "new", "new_name"), [
     (jobs, "JobCancelled", cancel, "JobCancelled"),
-    (experiments, "free_bytes", disk, "free_bytes"),
-    (experiments, "DiskSpaceError", disk, "DiskSpaceError"),
     (experiments, "_compact", real_metrics, "compact_metrics"),
     (population_calibration, "active_star", active_calibration, "active_star"),
     (sky_records, "records_fingerprint", records, "records_fingerprint"),
@@ -138,7 +136,7 @@ def test_drawing_a_figure_does_not_choose_the_backend_of_the_process(tmp_path):
 
 
 def test_the_band_runner_names_a_spec_it_cannot_run(monkeypatch):
-    monkeypatch.setattr(jwst_tiles.model_catalog, "resolve_spec",
+    monkeypatch.setattr(jwst_tiles.model_list, "resolve_spec",
                         lambda spec: SimpleNamespace(available=False, reads=[], reason="no checkpoint"))
     with pytest.raises(ValueError, match="universal:member_001.*no checkpoint"):
         jwst_tiles.band_runner("universal:member_001", "VIS")
