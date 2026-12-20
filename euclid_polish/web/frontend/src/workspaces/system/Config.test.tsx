@@ -29,6 +29,11 @@ const SCHEMA = {
     psf_warp_prob: ["synthetic_generate", "ensemble_train"] },
   steps: { download_euclid_cutouts: "Euclid cutouts", extract_euclid_psf: "Extract ePSF",
     synthetic_generate: "Synthetic generate", ensemble_train: "Ensemble train" },
+  limits: {
+    psf_warp_prob: { type: "float", optional: false, min: 0, above_min: false, max: 1, choices: null },
+    plateau_lr_enabled: { type: "bool", optional: false, min: null, above_min: false, max: null, choices: null },
+    plateau_lr_metric: { type: "str", optional: false, min: null, above_min: false, max: null, choices: ["combined_loss", "psnr_stretched"] },
+  },
 };
 
 const formOf = (body: BodyInit | null | undefined): Record<string, string> => {

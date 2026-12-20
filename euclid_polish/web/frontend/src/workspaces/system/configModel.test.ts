@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { FIELDS } from "./configFields";
+import { FIELDS, fieldMeta, type Limit } from "./configFields";
 import {
   changedKnobs, displayValue, commonSteps, dirtyFields, fieldError, filterFields, isDefault, orderedFields, rebase, saveBody, toForm, type Conflict,
 } from "./configModel";
 
 const CONFIG = { vis_pixels: 511, n_train: 6400, n_valid: 100, psf_warp_prob: 0.2, plateau_lr_enabled: 0, plateau_lr_metric: "combined_loss" };
+const LIMITS: Record<string, Limit> = {
+  psf_warp_prob: { type: "float", optional: false, min: 0, above_min: false, max: 1, choices: null },
+  psf_warp_sigma: { type: "float", optional: false, min: 0, above_min: true, max: null, choices: null },
+  plateau_lr_enabled: { type: "bool", optional: false, min: null, above_min: false, max: null, choices: null },
+  plateau_lr_metric: { type: "str", optional: false, min: null, above_min: false, max: null, choices: ["combined_loss", "psnr_stretched"] },
+  plateau_lr_factor: { type: "float", optional: false, min: 0, above_min: true, max: 1, choices: null },
+  plateau_lr_patience: { type: "int", optional: false, min: 0, above_min: true, max: null, choices: null },
+};
 const DEFAULTS = { ...CONFIG, psf_warp_prob: 0.5 };
 
 describe("form state", () => {
@@ -46,13 +54,36 @@ describe("defaults and validation", () => {
   });
 
   it("flags non-numbers, out-of-range values and fractions in int fields", () => {
-    expect(fieldError("n_train", "abc")).toMatch(/number/);
-    expect(fieldError("n_train", "0")).toMatch(/≥ 1/);
-    expect(fieldError("psf_warp_prob", "1.5")).toMatch(/≤ 1/);
-    expect(fieldError("n_train", "10.5")).toMatch(/whole/);
-    expect(fieldError("n_train", "")).toMatch(/required/);
-    expect(fieldError("n_train", "2000")).toBeNull();
-    expect(fieldError("plateau_lr_metric", "combined_loss")).toBeNull();
+    const error = (name: string, raw: string) => fieldError(fieldMeta(name, undefined, LIMITS[name]), raw);
+    expect(error("n_train", "abc")).toMatch(/number/);
+    expect(error("n_train", "0")).toMatch(/≥ 1/);
+    expect(error("psf_warp_prob", "1.5")).toMatch(/≤ 1/);
+    expect(error("n_train", "10.5")).toMatch(/whole/);
+    expect(error("n_train", "")).toMatch(/required/);
+    expect(error("n_train", "2000")).toBeNull();
+    expect(error("plateau_lr_metric", "combined_loss")).toBeNull();
+  });
+
+  it("takes the range of a training setting from the server's limits", () => {
+    const error = (name: string, raw: string, limit: Limit) => fieldError(fieldMeta(name, undefined, limit), raw);
+    expect(error("plateau_lr_patience", "0", LIMITS.plateau_lr_patience)).toBe("must be > 0");
+    expect(error("plateau_lr_patience", "1", LIMITS.plateau_lr_patience)).toBeNull();
+    expect(error("psf_warp_sigma", "0", LIMITS.psf_warp_sigma)).toBe("must be > 0");
+    expect(error("psf_warp_sigma", "0.05", LIMITS.psf_warp_sigma)).toBeNull();
+    expect(error("plateau_lr_factor", "1", LIMITS.plateau_lr_factor)).toBeNull();
+    expect(error("plateau_lr_factor", "0.4", { ...LIMITS.plateau_lr_factor, max: 0.3 })).toBe("must be ≤ 0.3");
+  });
+
+  it("offers the server's choices of a training setting, and off / on for a flag", () => {
+    const values = (name: string, limit: Limit) => fieldMeta(name, undefined, limit).choices?.map((c) => c.value);
+    expect(values("plateau_lr_metric", LIMITS.plateau_lr_metric)).toEqual(["combined_loss", "psnr_stretched"]);
+    expect(values("plateau_lr_enabled", LIMITS.plateau_lr_enabled)).toEqual(["0", "1"]);
+  });
+
+  it("states no range and no choices of a training setting itself", () => {
+    const training = FIELDS.filter((f) => ["psf", "lr", "plateau"].includes(f.group));
+    expect(training.length).toBeGreaterThan(10);
+    expect(training.filter((f) => f.min != null || f.max != null || f.choices)).toEqual([]);
   });
 });
 

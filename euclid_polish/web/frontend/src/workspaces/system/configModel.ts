@@ -2,7 +2,7 @@
  * strings, dirty-only saves with `base_version` (the lost-update guard of
  * POST /api/config/save), rebasing on a 409, defaults, validation from the
  * field metadata, and the toolbar filters. */
-import { FIELDS, FIELD_BY_NAME, HIDDEN_FIELDS, fieldMeta, type FieldMeta, type GroupId } from "./configFields";
+import { FIELDS, FIELD_BY_NAME, HIDDEN_FIELDS, fieldMeta, type FieldMeta, type GroupId, type Limit } from "./configFields";
 
 export type ConfigValues = Record<string, number | string | null | undefined>;
 export type FormState = Record<string, string>;
@@ -71,13 +71,13 @@ export function isDefault(name: string, raw: string, defaults: ConfigValues): bo
 }
 
 /** A validation message for the form value, or null when it can be saved. */
-export function fieldError(name: string, raw: string, type?: string): string | null {
-  const meta = fieldMeta(name, type);
+export function fieldError(meta: FieldMeta, raw: string): string | null {
   if (meta.kind === "choice" || meta.kind === "text") return null;
   if (raw.trim() === "") return "required";
   const n = num(raw);
   if (n == null) return "must be a number";
   if (meta.kind === "int" && !Number.isInteger(n)) return "must be a whole number";
+  if (meta.min != null && meta.aboveMin && n <= meta.min) return `must be > ${meta.min}`;
   if (meta.min != null && n < meta.min) return `must be ≥ ${meta.min}`;
   if (meta.max != null && n > meta.max) return `must be ≤ ${meta.max}`;
   return null;
@@ -86,10 +86,10 @@ export function fieldError(name: string, raw: string, type?: string): string | n
 const ORDER = new Map(FIELDS.map((f, i) => [f.name, i]));
 
 /** The server's fields with their metadata, in the editor's order. */
-export function orderedFields(names: string[], types: Record<string, string> = {}): FieldMeta[] {
+export function orderedFields(names: string[], types: Record<string, string> = {}, limits: Record<string, Limit> = {}): FieldMeta[] {
   return names
     .filter((n) => !HIDDEN_FIELDS.has(n))
-    .map((n) => fieldMeta(n, types[n]))
+    .map((n) => fieldMeta(n, types[n], limits[n]))
     .sort((a, b) => (ORDER.get(a.name) ?? 1e6) - (ORDER.get(b.name) ?? 1e6) || a.name.localeCompare(b.name));
 }
 

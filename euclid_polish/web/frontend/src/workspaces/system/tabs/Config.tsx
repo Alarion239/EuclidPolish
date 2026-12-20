@@ -1,8 +1,8 @@
 /* System › Config (`/system/config`): the one JobConfig editor.
  *
  * GET /api/config gives the values, their `version`, the `defaults`, the
- * `types`, and which FASRC steps each field is injected into (`used_by`,
- * `steps`). Save posts ONLY the edited fields with the loaded `version` as
+ * `types`, the `limits` of the training settings, and which FASRC steps each
+ * field is injected into (`used_by`, `steps`). Save posts ONLY the edited fields with the loaded `version` as
  * `base_version`; a field changed server-side since then (another tab, a
  * galaxy-calibration activation) is refused with 409 `config_conflict` and
  * shown, and "Take server values" rebases (the server's value for those
@@ -23,7 +23,7 @@ import {
   Badge, Button, Callout, Card, CardBody, CardHead, Chip, EmptyState, Field, Icon, IconButton, Input, NumberField,
   Page, Select, Skeleton, Toolbar, ToolbarSpacer, Tooltip, confirm, toast,
 } from "../../../ui";
-import { GROUPS, type FieldMeta, type GroupId } from "../configFields";
+import { GROUPS, type FieldMeta, type GroupId, type Limit } from "../configFields";
 import { groupHome } from "../model";
 import {
   commonSteps, dirtyFields, displayValue, fieldError, filterFields, isDefault, orderedFields, rebase, saveBody, toForm,
@@ -36,6 +36,7 @@ type ConfigResp = {
   ok: boolean; config: ConfigValues; version?: string;
   defaults?: ConfigValues; types?: Record<string, string>;
   used_by?: Record<string, string[]>; steps?: Record<string, string>;
+  limits?: Record<string, Limit>;
 };
 type SaveResp = { ok: boolean; config: ConfigValues; version?: string; note?: string | null; error?: string };
 type ConflictBody = { conflicts?: Conflict["fields"]; config?: ConfigValues; version?: string };
@@ -151,14 +152,13 @@ export default function Config() {
 
   const data = cfg.data;
   const defaults = useMemo(() => data?.defaults ?? {}, [data]);
-  const types = useMemo(() => data?.types ?? {}, [data]);
-  const fields = useMemo(() => orderedFields(Object.keys(data?.config ?? {}), data?.types ?? {}), [data]);
+  const fields = useMemo(() => orderedFields(Object.keys(data?.config ?? {}), data?.types, data?.limits), [data]);
   const dirty = form && loaded ? dirtyFields(form, loaded) : [];
   const errors = useMemo(() => {
     const out: Record<string, string | null> = {};
-    if (form) for (const f of fields) out[f.name] = fieldError(f.name, form[f.name] ?? "", types[f.name]);
+    if (form) for (const f of fields) out[f.name] = fieldError(f, form[f.name] ?? "");
     return out;
-  }, [form, fields, types]);
+  }, [form, fields]);
   const invalid = dirty.filter((k) => errors[k]);
   const changedCount = form ? fields.filter((f) => !isDefault(f.name, form[f.name] ?? "", defaults)).length : 0;
 
