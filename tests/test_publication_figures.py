@@ -281,3 +281,13 @@ def test_star_population_calibration_is_the_density_and_colour_pdf_panels(tmp_pa
     for deleted in ("BP", "colour–magnitude", "projected", "projection"):
         assert deleted not in text, deleted
     assert "Gaia" not in text                  # no Gaia series, window or title
+
+
+def test_star_plate_without_a_gaia_line():
+    """A fit without enough Gaia stars for a line stores ``None`` in place of the curve."""
+    calibration = _star_calibration()
+    calibration["diagnostics"]["stellar_density_by_magnitude"]["gaia_fitted"] = None
+    for include_gaia in (False, True):
+        svg = render_star_population_calibration(
+            calibration, output_format="svg", dpi=120, include_gaia=include_gaia)
+        assert b"straight-region fit" not in svg

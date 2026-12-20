@@ -22,7 +22,7 @@ def xy(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return finite x/y pairs without turning unavailable bins into zero."""
     x = np.asarray(payload.get(x_field, payload.get("x", [])), dtype=float)
-    raw = payload.get(field, [])
+    raw = payload.get(field) or []
     y = np.asarray([np.nan if value is None else value for value in raw], dtype=float)
     count = min(len(x), len(y))
     x, y = x[:count], y[:count]
