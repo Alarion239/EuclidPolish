@@ -48,6 +48,10 @@ _OPT_FLOAT_COLS = ("flux_psf_uJy", "fluxerr_psf_uJy")
 _write_lock = threading.Lock()
 
 
+class DamagedCatalogError(ValueError):
+    """A ``stars.csv`` that exists but cannot be read."""
+
+
 @dataclass
 class CatalogObject:
     """A Euclid catalogue object: position, PSF photometry, download status."""
@@ -195,20 +199,23 @@ class CatalogObject:
     def read(cls, path: str) -> list[CatalogObject]:
         """Read every object from a ``stars.csv`` catalog (empty list if absent).
 
-        A truncated / half-written file is copied to ``.corrupt`` and treated as
-        empty rather than raising.
+        Raises
+        ------
+        DamagedCatalogError
+            If the file is not a table with positions. It is not taken as empty, because the next write
+            would then replace the catalog.
         """
         if not os.path.exists(path):
             return []
         try:
             df = pd.read_csv(path)
-        except (pd.errors.EmptyDataError, pd.errors.ParserError):
-            try:
-                if os.path.getsize(path) > 0:
-                    shutil.copy2(path, path + ".corrupt")
-            except OSError:
-                pass
-            return []
+            absent = [name for name in ("ra", "dec") if name not in df.columns]
+            if absent:
+                raise ValueError(f"no column {' and '.join(absent)}")
+        except ValueError as exc:
+            raise DamagedCatalogError(
+                f"{path} is damaged: {exc}. Put {path}.bak, the version before the last write, in its place, "
+                "or rebuild the catalog from the cutouts with scripts/rebuild_stars_catalog.py") from exc
         return [
             cls.from_row({str(column): value for column, value in row.items()})
             for _, row in df.iterrows()

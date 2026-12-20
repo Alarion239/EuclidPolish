@@ -361,6 +361,14 @@ def test_non_forced_catalog_read_falls_back_to_the_stale_mirror(mirror, monkeypa
     assert status._fasrc_catalog_dir(force=True) is None
 
 
+def test_a_damaged_catalog_is_named_as_the_reason(client, mirror):
+    path = mirror([_star(1, 269.7, 66.0, 17.5, valid=ALL4)])
+    path.write_text("id,ra,dec\n1,10,20\n2,11,21,9,9\n")
+    answer = client.get("/api/catalog/stars")
+    assert answer.status_code == 500
+    assert "stars.csv is damaged" in answer.get_json()["error"]
+
+
 def test_catalog_reads_are_memoised_per_file_state(mirror, monkeypatch):
     path = mirror([_star(1, 269.7, 66.0, 17.5, valid=ALL4)])
     calls = []

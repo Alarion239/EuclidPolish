@@ -22,7 +22,7 @@ from typing import Any, cast
 import numpy as np
 from astropy.io import fits
 
-from euclid_polish.catalog.catalog_object import CatalogObject
+from euclid_polish.catalog.catalog_object import CatalogObject, DamagedCatalogError
 from euclid_polish.catalog.downloader import _FNAME_RE
 from euclid_polish.catalog.validator import FitsValidator
 from euclid_polish.config import Config
@@ -64,11 +64,19 @@ def rebuild_catalog_from_cutouts(
     keep their metadata. It then re-derives every per-``(band,size)`` validity
     flag via :func:`validate_all_cutouts` and persists (atomically).
 
-    Use after an OOM-killed download truncated the catalog: the cutout FITS are
-    the durable record, this rebuilds the index over them. Returns a summary."""
+    A catalog that cannot be read counts as having no rows and is kept as
+    ``stars.csv.corrupt``: the cutout FITS are the durable record, this rebuilds
+    the index over them. Returns a summary."""
     if band_names is None:
         band_names = [b.name for b in Config.BANDS]
-    objects = CatalogObject.read(_catalog_path(output_dir))
+    catalog = _catalog_path(output_dir)
+    try:
+        objects = CatalogObject.read(catalog)
+    except DamagedCatalogError:
+        objects = []
+        if not dry_run:
+            # Out of the way of the write below, whose .bak copy would replace the last good version.
+            os.replace(catalog, catalog + ".corrupt")
     by_id = {int(o.id): o for o in objects if o.id is not None}
     cutouts_root = os.path.join(output_dir, Config.CUTOUTS_SUBDIR)
 

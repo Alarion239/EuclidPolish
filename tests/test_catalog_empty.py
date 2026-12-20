@@ -1,39 +1,31 @@
-"""CatalogObject.read tolerates an empty / headerless stars.csv.
-
-A truncated or half-written catalog used to crash pd.read_csv with
-EmptyDataError, 500-ing every page that reads the catalog summary
-(/catalog, etc.). read() now degrades to an empty list.
-"""
+"""An empty star catalog reads as no stars; a damaged one is an error and is never overwritten."""
 
 from __future__ import annotations
 
-import os
+import pytest
 
-from euclid_polish.catalog.catalog_object import CatalogObject, summarize
+from euclid_polish.catalog.catalog_object import CatalogObject, DamagedCatalogError, merge_new
 from euclid_polish.config import Config
 
 
-def _path(tmp_path):
-    return os.path.join(str(tmp_path), Config.CATALOG_FILE)
-
-
-def test_read_empty_file_returns_empty_list(tmp_path):
-    path = _path(tmp_path)
-    open(path, "w").close()                       # 0-byte file
-    assert os.path.exists(path) is True
-    assert CatalogObject.read(path) == []
-
-
-def test_summarize_on_empty_file(tmp_path):
-    path = _path(tmp_path)
-    open(path, "w").close()
-    summary = summarize(CatalogObject.read(path))
-    assert summary["total"] == 0
-    assert summary["valid"] == 0
-
-
 def test_header_only_file_is_empty(tmp_path):
-    path = _path(tmp_path)
-    with open(path, "w") as f:
-        f.write("id,ra,dec,magnitude\n")          # header, no rows
-    assert CatalogObject.read(path) == []
+    path = tmp_path / Config.CATALOG_FILE
+    path.write_text("id,ra,dec,magnitude\n")
+    assert CatalogObject.read(str(path)) == []
+
+
+@pytest.mark.parametrize("content", [
+    pytest.param(b"", id="no bytes"),
+    pytest.param(b"id,ra,dec\n1,10,20\n2,11,21,9,9\n3,12,22\n", id="row with too many fields"),
+    pytest.param(b"\xff\xfe\x00\x81", id="binary"),
+    pytest.param(b"id,r\n", id="cut header"),
+])
+def test_a_damaged_catalog_is_refused_and_kept(tmp_path, content):
+    path = tmp_path / Config.CATALOG_FILE
+    path.write_bytes(content)
+    with pytest.raises(DamagedCatalogError, match=r"stars\.csv.*rebuild_stars_catalog"):
+        stars = CatalogObject.read(str(path))
+        merge_new(stars, [CatalogObject(ra=1.0, dec=2.0)])
+        CatalogObject.write(stars, str(path))
+    assert path.read_bytes() == content
+    assert [file.name for file in tmp_path.iterdir()] == [Config.CATALOG_FILE]

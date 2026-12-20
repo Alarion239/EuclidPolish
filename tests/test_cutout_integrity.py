@@ -236,6 +236,23 @@ def test_rebuild_recovers_missing_stars(tmp_path):
     assert by_id[0].magnitude == pytest.approx(18.5)
 
 
+def test_rebuild_keeps_a_damaged_catalog_and_the_last_good_version(tmp_path):
+    root = tmp_path / "euclid_stars"
+    _seed_cutouts(str(root / "cutouts"), n=2)
+    catalog = root / Config.CATALOG_FILE
+    catalog.write_text("id,ra,dec\n1,10,20\n2,11,21,9,9\n")
+    backup = root / f"{Config.CATALOG_FILE}.bak"
+    backup.write_text("id,ra,dec\n1,10,20\n")
+
+    assert rebuild_catalog_from_cutouts(str(root), dry_run=True)["recovered"] == 2
+    assert "9,9" in catalog.read_text()                    # a dry run leaves it
+
+    assert rebuild_catalog_from_cutouts(str(root))["recovered"] == 2
+    assert set(_load_by_id(str(root))) == {0, 1}
+    assert "9,9" in (root / f"{Config.CATALOG_FILE}.corrupt").read_text()
+    assert backup.read_text() == "id,ra,dec\n1,10,20\n"
+
+
 def test_rebuild_dry_run_writes_nothing(tmp_path):
     root = str(tmp_path / "euclid_stars")
     _seed_cutouts(os.path.join(root, "cutouts"), n=3)

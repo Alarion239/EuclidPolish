@@ -10,6 +10,7 @@ from typing import Literal
 
 from questionary import select
 
+from euclid_polish.catalog.catalog_object import DamagedCatalogError
 from euclid_polish.cli.utils import print_cancelled, print_error
 from euclid_polish.config import Config
 
@@ -48,7 +49,7 @@ def run_action(action: Callable[[], None]) -> None:
     """Run one action and say why it stopped, if it did."""
     try:
         action()
-    except StopAction as stop:
+    except (StopAction, DamagedCatalogError) as stop:
         print_error(str(stop))
 
 

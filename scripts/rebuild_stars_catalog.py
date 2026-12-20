@@ -1,12 +1,9 @@
 #!/usr/bin/env python
 """Rebuild ``stars.csv`` from the cutouts already on disk (recovery tool).
 
-When a download job is OOM-killed (or otherwise crashes) mid-write it can leave
-``stars.csv`` truncated. ``CatalogObject.read`` then reads the corrupt file as an
-*empty* catalog, and the next download starts from scratch and overwrites it
-with a small fresh batch — **orphaning** the cutout FITS already on disk (the
-files survive, the *index* doesn't). That's the "12k downloaded but stars.csv
-only shows 5k" symptom.
+Use it when ``stars.csv`` is damaged, which every program that reads it refuses,
+or when it lists fewer stars than there are cutout FITS on disk. A damaged file
+is kept as ``stars.csv.corrupt``.
 
 This re-indexes every ``star_<id>_<size>.fits`` under
 ``<output-dir>/cutouts/<band>/``, recovering each star's id (filename) + sky
