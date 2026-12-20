@@ -207,8 +207,10 @@ def test_tng_arbitrary_rotation_and_half_light_measurement_keep_native_type():
     assert np.isfinite(_measure_halflight_radius_px(source))
 
 
-def test_importing_the_image_code_leaves_the_threads_of_opencv_alone():
-    code = ("import cv2; before = cv2.getNumThreads()\n"
+@pytest.mark.parametrize("setting", ["", "cv2.setNumThreads(0)"])       # macOS reports no other change
+def test_importing_the_image_code_leaves_the_threads_of_opencv_alone(setting):
+    code = (f"import cv2; {setting}\n"
+            "before = cv2.getNumThreads()\n"
             "import euclid_polish.tng._image\n"
             "print(before, cv2.getNumThreads())")
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
