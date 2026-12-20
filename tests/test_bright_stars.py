@@ -14,7 +14,6 @@ from euclid_polish.sky.generation.sky_simulator import _deposit_star, inject_bri
 from euclid_polish.sky.generation.stellar_sed import EmpiricalStellarPrior
 from euclid_polish.sky.observation.bright_stars import (
     FarFieldBand,
-    _ray_entry,
     draw_infield_bright_magnitudes,
     draw_jitter,
     draw_off_field_stars,
@@ -30,6 +29,7 @@ from euclid_polish.sky.observation.bright_stars import (
     strip_mask,
     trail_axis,
 )
+from euclid_polish.sky.observation.far_field import _ray_entry
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,

@@ -12,7 +12,7 @@ from tests.golden import make_forward_branches_golden, make_scene_branches_golde
 from tests.golden.store import Reference
 
 SUITES = (make_scene_branches_golden, make_forward_branches_golden)
-CASES = [(module.SUITE, case) for module in SUITES for case in module.CASES]
+CASES = {(module.SUITE, case): run for module in SUITES for case, run in module.CASES.items()}
 
 
 @pytest.fixture(scope="module")
@@ -22,8 +22,7 @@ def references() -> dict[str, Reference]:
 
 @pytest.mark.parametrize(("suite", "case"), CASES)
 def test_case_matches_reference(references, suite, case):
-    run = next(module.CASES[case] for module in SUITES if module.SUITE == suite)
-    differences = references[suite].differences(case, run())
+    differences = references[suite].differences(case, CASES[suite, case]())
     assert not differences, "\n".join([f"{case} changed:", *differences])
 
 
