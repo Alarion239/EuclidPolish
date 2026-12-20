@@ -33,22 +33,22 @@ _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
+from euclid_polish.io.fits_values import images, number
 from euclid_polish.psf import PSF, PSFSet
 
 
 def _load_psf(path: str, hdu: int) -> PSF:
     with fits.open(path) as hdul:
-        image_hdus = [h for h in hdul if getattr(h, "data", None) is not None]
-        if not image_hdus:
+        planes = images(hdul)
+        if not planes:
             raise SystemExit(f"no image data in {path}")
-        if hdu < 0 or hdu >= len(image_hdus):
+        if hdu < 0 or hdu >= len(planes):
             raise SystemExit(
-                f"--hdu {hdu} out of range (file has {len(image_hdus)} "
+                f"--hdu {hdu} out of range (file has {len(planes)} "
                 f"image HDU(s); 0 = primary/mean)")
-        h = image_hdus[hdu]
-        data = np.asarray(h.data, dtype=np.float32)
-        pix = h.header.get("PXSCALE", h.header.get("PIXSCALE", 0.0))
-    return PSF(data=data, pixel_scale=float(pix)).with_unit_sum()
+        data, header = planes[hdu]
+        pixel_scale = number(header, "PXSCALE", number(header, "PIXSCALE", 0.0))
+    return PSF(data=np.asarray(data, np.float32), pixel_scale=pixel_scale).with_unit_sum()
 
 
 def _maybe_crop(psf: PSF, crop: int) -> PSF:
@@ -64,10 +64,9 @@ def _write_rotation_stack(out: str, rotated, angles) -> None:
     pset = PSFSet.from_psfs(rotated)
     pset.save(os.path.dirname(out) or ".", os.path.basename(out))
     with fits.open(out, mode="update") as hdul:
-        image_hdus = [h for h in hdul if getattr(h, "data", None) is not None]
-        for ang, h in zip(angles, image_hdus[1:], strict=False):     # skip HDU0 (the mean)
-            h.header["ROTANGLE"] = (float(ang), "Rotation applied (deg)")
-            h.header["EXTNAME"] = f"ROT_{ang:g}"
+        for ang, (_, header) in zip(angles, images(hdul)[1:], strict=False):     # skip HDU0 (the mean)
+            header["ROTANGLE"] = (float(ang), "Rotation applied (deg)")
+            header["EXTNAME"] = f"ROT_{ang:g}"
         hdul.flush()
 
 
@@ -81,7 +80,7 @@ def _write_diff_stack(out: str, ref: PSF, angles, diffs) -> None:
     primary.header["ROUNDTRP"] = (True, "Round-trip (+n then -n) difference stack")
     primary.header["COMMENT"] = (
         "HDU0=original; HDU1..N = rotate(+n).rotate(-n) - original.")
-    hdus = [primary]
+    hdus: list[fits.PrimaryHDU | fits.ImageHDU] = [primary]
     for ang, diff in zip(angles, diffs, strict=False):
         h = fits.ImageHDU(data=diff.astype(np.float32), name=f"DIFF_{ang:g}")
         h.header["PXSCALE"]  = (float(ref.pixel_scale), "Pixel scale (arcsec/pixel)")

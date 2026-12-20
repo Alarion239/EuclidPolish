@@ -24,6 +24,7 @@ import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import matplotlib
 import numpy as np
@@ -35,6 +36,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from euclid_polish.config import Config  # noqa: E402
+from euclid_polish.io.fits_values import pixels  # noqa: E402
 
 KEEP_FRACTION = 0.999          # the renderer's crop: _centered_rotation_crop_slices(enclosed_fraction=0.999)
 FAINT_FRACTION = 1e-7          # of the frame's flux per pixel (3-px smoothing)
@@ -78,11 +80,17 @@ def flat_area(image: np.ndarray) -> dict[str, float]:
             "keep_radius_px": keep_radius}
 
 
-def _scan_one(path: str) -> dict[str, object]:
+def _frame(path: str) -> np.ndarray:
+    """The pixels of one SKIRT frame, in the file's own type."""
+    with fits.open(path) as hdul:
+        return pixels(hdul)
+
+
+def _scan_one(path: str) -> dict[str, Any]:
     name = Path(path).name                                   # TNG<id>_O<k>_Euclid_VIS.fits
     subhalo, orientation = name.split("_")[0][3:], int(name.split("_")[1][1:])
     try:
-        row = flat_area(fits.getdata(path))
+        row = flat_area(_frame(path))
     except Exception as exc:                                  # noqa: BLE001 — one broken frame must not stop the scan
         return {"subhalo_id": subhalo, "orientation": orientation, "path": path, "error": repr(exc)}
     return {"subhalo_id": subhalo, "orientation": orientation, "path": path, **row, "error": ""}
@@ -98,7 +106,7 @@ def contact_sheet(rows: list[dict], out_path: str, n: int) -> None:
     for ax in axes.flat:
         ax.axis("off")
     for ax, row in zip(axes.flat, rows, strict=False):
-        image = np.nan_to_num(fits.getdata(row["path"]).astype(np.float64))
+        image = np.nan_to_num(_frame(row["path"]).astype(np.float64))
         cy, cx, keep_radius, _ = keep_geometry(image)
         half = int(keep_radius * 1.1)
         y0, x0 = max(cy - half, 0), max(cx - half, 0)
@@ -112,7 +120,7 @@ def contact_sheet(rows: list[dict], out_path: str, n: int) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--data-dir", default=Config.TNG_SKIRT_DIR)
     parser.add_argument("--out-dir", required=True)
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)

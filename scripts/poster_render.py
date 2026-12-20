@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 
 import matplotlib
 import numpy as np
@@ -31,6 +32,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from astropy.io import fits
 from astropy.visualization import make_lupton_rgb
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from euclid_polish.io.fits_values import images, pixels  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -69,16 +73,19 @@ def grayscale_norm(
 
 # ---------------------------------------------------------------------------
 def load_fits(path: str, hdu: int | None) -> np.ndarray:
+    """The first plane of extension ``hdu``, by default of the first image with two axes or more."""
     with fits.open(path) as hl:
         if hdu is not None:
-            data = hl[hdu].data
-        else:  # first HDU that actually has 2-D image data
-            data = next((h.data for h in hl if getattr(h, "data", None) is not None
-                         and np.ndim(h.data) >= 2), None)
+            return _first_plane(pixels(hl, hdu))
+        data = next((data for data, _ in images(hl) if data.ndim >= 2), None)
         if data is None:
             raise ValueError(f"no 2-D image data in {path}")
+        return _first_plane(data)
+
+
+def _first_plane(data: np.ndarray) -> np.ndarray:
     data = np.asarray(data, dtype=np.float32)
-    while data.ndim > 2:  # collapse leading singleton axes (e.g. (1,H,W))
+    while data.ndim > 2:  # leading axes of length one, such as (1, H, W)
         data = data[0]
     return data
 
@@ -86,16 +93,7 @@ def load_fits(path: str, hdu: int | None) -> np.ndarray:
 def load_band(path: str, ident: str) -> np.ndarray:
     """Load one 2-D band by EXTNAME (e.g. ``H``) or integer HDU index."""
     with fits.open(path) as hl:
-        try:
-            data = hl[int(ident)].data          # numeric → HDU index
-        except (ValueError, TypeError):
-            data = hl[ident].data               # string → EXTNAME
-    if data is None:
-        raise ValueError(f"band '{ident}' has no data in {path}")
-    data = np.asarray(data, dtype=np.float32)
-    while data.ndim > 2:
-        data = data[0]
-    return data
+        return _first_plane(pixels(hl, int(ident) if ident.lstrip("-").isdigit() else ident))
 
 
 def lupton_rgb(r: np.ndarray, g: np.ndarray, b: np.ndarray, *,
@@ -105,7 +103,8 @@ def lupton_rgb(r: np.ndarray, g: np.ndarray, b: np.ndarray, *,
     r, g, b = (np.clip(c, 0.0, None) for c in (r, g, b))
     ref = float(np.percentile(np.concatenate([r.ravel(), g.ravel(), b.ravel()]),
                               stretch_pct))
-    return make_lupton_rgb(r, g, b, Q=q, stretch=max(ref, 1e-12))
+    return make_lupton_rgb(
+        r, g, b, Q=q, stretch=max(ref, 1e-12))  # pyright: ignore[reportArgumentType] - floats; astropy has no annotations
 
 
 def center_crop(arr: np.ndarray, size: int) -> np.ndarray:
@@ -128,7 +127,7 @@ def save_panel(normed: np.ndarray, out_path: str, *, px: int, cmap: str,
         normed = 1.0 - normed
     dpi = 100
     fig = plt.figure(figsize=(px / dpi, px / dpi), dpi=dpi)
-    ax = fig.add_axes([0, 0, 1, 1])  # fills the whole canvas, no margins
+    ax = fig.add_axes((0, 0, 1, 1))  # fills the whole canvas, no margins
     ax.imshow(normed, origin="lower", cmap=cmap, vmin=0.0, vmax=1.0,
               interpolation="nearest")
     ax.set_axis_off()
@@ -187,7 +186,7 @@ def main() -> None:
         out_path = os.path.join(args.out, stem + ".png")
         dpi = 100
         fig = plt.figure(figsize=(args.px / dpi, args.px / dpi), dpi=dpi)
-        ax = fig.add_axes([0, 0, 1, 1])
+        ax = fig.add_axes((0, 0, 1, 1))
         ax.imshow(rgb, origin="lower", interpolation="nearest")
         ax.set_axis_off()
         fig.savefig(out_path, dpi=dpi, pad_inches=0)

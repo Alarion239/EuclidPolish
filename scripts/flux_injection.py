@@ -46,6 +46,7 @@ import sys
 import time
 from multiprocessing import Pool
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from photutils.segmentation import detect_sources
@@ -132,7 +133,7 @@ def scene(L: np.ndarray):
     occ = np.zeros(blank.shape, bool)
     for s in (seg_v, seg_n):
         if s is not None:
-            occ |= s.data > 0
+            occ |= np.asarray(s.data) > 0
     return {"blank": blank, "bad": bad, "sig": sig, "dist": dist, "bright": bright,
             "seg_v": seg_v, "seg_n": seg_n, "occ": occ, "occ2": ndi.binary_dilation(occ, iterations=2)}
 
@@ -298,7 +299,7 @@ def run_window(job):
 
 
 def save(out: str, rows: list, keep: list, donors: dict, names: list) -> None:
-    cols = {k: np.array([r[k] for r in rows]) for k in rows[0]} if rows else {}
+    cols: dict[str, Any] = {k: np.array([r[k] for r in rows]) for k in rows[0]} if rows else {}
     np.savez(out, **cols, radii=RADII, mags=MAGS, models=np.array(names), bands=np.array(ht.BANDS),
              window_ids=np.array([wid_of(f) for f in keep]),
              donor_mag=donors["mag"], donor_r50=donors["r50"], donor_src=donors["src"])

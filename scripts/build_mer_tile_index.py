@@ -37,7 +37,7 @@ import aiohttp
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "services" / "cutout"))
-import cutout_server as cs  # noqa: E402
+import cutout_server as cs  # noqa: E402  # pyright: ignore[reportMissingImports] - from services/cutout
 
 
 async def tile_ids(bucket: cs.Bucket) -> list[str]:
@@ -105,7 +105,7 @@ async def build(release: str, concurrency: int) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
     parser.add_argument("release", choices=sorted(cs.RELEASES))
     parser.add_argument("--concurrency", type=int, default=64)
     args = parser.parse_args()

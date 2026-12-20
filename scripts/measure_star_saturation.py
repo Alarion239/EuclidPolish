@@ -39,6 +39,7 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from euclid_polish.config import Config  # config-only: no astroquery
+from euclid_polish.io.fits_values import image_hdu, pixels
 from euclid_polish.photometry import (  # config+numpy only: no astroquery
     adu_per_s_to_electrons_factor,
     header_magzero,
@@ -57,8 +58,8 @@ def _log(msg: str) -> None:
 def load_cutout_electrons(path: str, band) -> tuple[np.ndarray, float]:
     """Read a star cutout → electrons-over-stack (via the header MAGZERO)."""
     with fits.open(path, memmap=False) as hdul:
-        arr = np.asarray(hdul[0].data, dtype=np.float64)
-        magzero = header_magzero(hdul[0].header, source=path)
+        arr = np.asarray(pixels(hdul), dtype=np.float64)
+        magzero = header_magzero(image_hdu(hdul).header, source=path)
     return arr * adu_per_s_to_electrons_factor(magzero, band), magzero
 
 
@@ -82,11 +83,15 @@ def measure_core_saturation(img_e: np.ndarray, *, window_px: int = 51,
 
 def _index_dir(band_dir: str, size: int) -> dict[int, str]:
     """One ``os.listdir`` → ``{star_id: path}`` (exact ``size``, else largest)."""
-    out: dict[int, tuple[int, str]] = {}
     try:
-        names = os.listdir(band_dir)
+        return _cutout_per_star(band_dir, os.listdir(band_dir), size)
     except OSError:
         return {}
+
+
+def _cutout_per_star(folder: str, names: list[str], size: int) -> dict[int, str]:
+    """``{star_id: path}`` of the cutouts among ``names`` (exact ``size``, else largest)."""
+    out: dict[int, tuple[int, str]] = {}
     for name in names:
         m = _FNAME_RE.search(name)
         if not m:
@@ -95,7 +100,7 @@ def _index_dir(band_dir: str, size: int) -> dict[int, str]:
         rank = (1 << 30) if sz == size else sz      # exact size always wins
         prev = out.get(sid)
         if prev is None or rank > prev[0]:
-            out[sid] = (rank, os.path.join(band_dir, name))
+            out[sid] = (rank, os.path.join(folder, name))
     return {sid: p for sid, (_, p) in out.items()}
 
 
@@ -124,19 +129,9 @@ def _discover_band_dirs(output_dir: str, bands, size: int
         if root.count(os.sep) - base_depth > 4:
             dirs[:] = []
             continue
-        idx: dict[int, tuple[int, str]] = {}
-        for name in files:
-            m = _FNAME_RE.search(name)
-            if not m:
-                continue
-            sid, sz = int(m.group(1)), int(m.group(2))
-            rank = (1 << 30) if sz == size else sz
-            prev = idx.get(sid)
-            if prev is None or rank > prev[0]:
-                idx[sid] = (rank, os.path.join(root, name))
+        idx = _cutout_per_star(root, files, size)
         if idx:
-            discovered[os.path.basename(root)] = (
-                root, {s: p for s, (_, p) in idx.items()})
+            discovered[os.path.basename(root)] = (root, idx)
     if discovered:
         print("Discovered star-cutout directories (name: count):", flush=True)
         for name, (d, idx) in sorted(discovered.items()):

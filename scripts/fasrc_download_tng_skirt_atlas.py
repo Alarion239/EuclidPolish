@@ -343,6 +343,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
+def _worker_pool(kind: str, workers: int) -> concurrent.futures.Executor:
+    """The pool that downloads the galaxies.
+
+    Processes run on several cores, which threads do not under the GIL. Forked ones inherit the imported
+    modules; where fork is missing (not on Linux) the platform's own start method is used.
+    """
+    if kind != "process":
+        return concurrent.futures.ThreadPoolExecutor(max_workers=max(1, workers))
+    fork = "fork" if "fork" in multiprocessing.get_all_start_methods() else None
+    return concurrent.futures.ProcessPoolExecutor(max_workers=max(1, workers),
+                                                  mp_context=multiprocessing.get_context(fork))
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     key = _load_key(args)
@@ -386,23 +399,11 @@ def main(argv: list[str] | None = None) -> int:
     t0 = time.perf_counter()
     reporter.set_stage(f"downloading ({args.executor}, {args.workers} workers)")
 
-    # Process pool = true multi-core (no GIL); fork (Linux default) lets each
-    # worker inherit the already-imported modules for free. Fall back to the
-    # platform default start method if fork is unavailable (non-Linux).
-    if args.executor == "process":
-        Executor = concurrent.futures.ProcessPoolExecutor
-        pool_kwargs = {"max_workers": max(1, args.workers)}
-        with contextlib.suppress(ValueError):
-            pool_kwargs["mp_context"] = multiprocessing.get_context("fork")
-    else:
-        Executor = concurrent.futures.ThreadPoolExecutor
-        pool_kwargs = {"max_workers": max(1, args.workers)}
-
     n_written = n_cached = n_failed = n_fits_total = 0
     bytes_total = 0
     dl_secs_total = ex_secs_total = 0.0
     completed = 0
-    with Executor(**pool_kwargs) as pool:
+    with _worker_pool(args.executor, args.workers) as pool:
         fut_to_id = {
             pool.submit(
                 _download_one,

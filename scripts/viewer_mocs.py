@@ -15,14 +15,14 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-from mocpy import MOC
+from mocpy import MOC  # pyright: ignore[reportMissingImports] - installed by hand for this script
 
 IRSA = "https://nasa-irsa-euclid-dr1.s3.us-east-1.amazonaws.com/dr1/MOC/euclid_dr1_{}.moc.moc.fits"
 OUT = Path(__file__).resolve().parents[1] / "services" / "cutout" / "static" / "moc"
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("--order", type=int, default=10)
     args = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)

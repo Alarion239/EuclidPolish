@@ -247,7 +247,7 @@ def write_golden(engine: Path, node: str, path: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--write-golden", nargs="?", const=str(GOLDEN), default=None,
                         metavar="PATH", help="write the golden fixture (default: the SPA fixture path)")
     parser.add_argument("--engine", default=None,

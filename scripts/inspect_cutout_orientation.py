@@ -33,6 +33,7 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from euclid_polish.config import Config
+from euclid_polish.io.fits_values import image_hdu
 
 # Keywords that (in various missions' conventions) carry orientation / roll.
 ORIENT_KEYS = [
@@ -91,7 +92,7 @@ def main() -> int:
     for i, path in enumerate(files):
         try:
             with fits.open(path) as hdul:
-                header = hdul[0].header.copy()
+                header = image_hdu(hdul).header.copy()
         except Exception as e:
             print(f"  {os.path.basename(path)}: unreadable ({type(e).__name__})")
             continue

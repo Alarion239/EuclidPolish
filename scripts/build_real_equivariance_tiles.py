@@ -151,7 +151,7 @@ def main(argv=None) -> int:
                 print(f"  {done}/{len(positions)} tried, {ok} tiles", flush=True)
 
     kept = [(i, r[0]) for i, r in enumerate(results) if r[0]][: args.n]
-    failures = Counter(r[1].split(":")[0] for r in results if not r[0])
+    failures = Counter((reason or "").split(":")[0] for tile, reason in results if not tile)
     if len(kept) < args.n:
         print(f"✗ only {len(kept)} of {args.n} tiles ({dict(failures)}); raise --oversample")
         return 3

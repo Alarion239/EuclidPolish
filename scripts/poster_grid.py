@@ -41,8 +41,11 @@ import matplotlib.pyplot as plt
 from astropy.io import fits
 
 # Reuse the house stretch / FITS helpers (poster_render.py sits next to this).
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from poster_render import block_mean, center_crop, grayscale_norm  # noqa: E402
+_SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [_SCRIPTS, os.path.dirname(_SCRIPTS)]
+from poster_render import block_mean, center_crop, grayscale_norm, load_fits  # noqa: E402
+
+from euclid_polish.io.fits_values import image_hdu, images  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -54,21 +57,6 @@ def _square(arr: np.ndarray) -> np.ndarray:
     return arr[y0:y0 + s, x0:x0 + s]
 
 
-def _load_fits_2d(path: str, hdu: int | None) -> np.ndarray:
-    with fits.open(path) as hl:
-        if hdu is not None:
-            data = hl[hdu].data
-        else:
-            data = next((h.data for h in hl if getattr(h, "data", None) is not None
-                         and np.ndim(h.data) >= 2), None)
-    if data is None:
-        raise ValueError(f"no 2-D image data in {path}")
-    data = np.asarray(data, dtype=np.float32)
-    while data.ndim > 2:
-        data = data[0]
-    return data
-
-
 def _split_stack(path: str, hdu: int | None) -> tuple[list[np.ndarray], list[str]]:
     """Split a multi-band FITS into a list of 2-D band arrays + band names.
 
@@ -76,9 +64,9 @@ def _split_stack(path: str, hdu: int | None) -> tuple[list[np.ndarray], list[str
     with fits.open(path) as hl:
         names: list[str] = []
         # 3-D cube in one HDU
-        idx = hdu if hdu is not None else 0
-        data = hl[idx].data
-        hdr = hl[idx].header
+        image = image_hdu(hl, hdu if hdu is not None else 0)
+        data = image.data
+        hdr = image.header
         if data is not None and np.ndim(data) == 3:
             cube = np.asarray(data, dtype=np.float32)
             # band axis = the short one (e.g. 4)
@@ -89,9 +77,7 @@ def _split_stack(path: str, hdu: int | None) -> tuple[list[np.ndarray], list[str
             names = [t.strip().replace("_E", "") for t in str(raw).split(",") if t.strip()]
             return bands, names
         # else: collect 2-D image HDUs
-        bands = [np.asarray(h.data, dtype=np.float32)
-                 for h in hl if getattr(h, "data", None) is not None
-                 and np.ndim(h.data) == 2]
+        bands = [np.asarray(band, dtype=np.float32) for band, _ in images(hl) if band.ndim == 2]
     return bands, names
 
 
@@ -163,7 +149,7 @@ def main() -> None:
             farrs = []
             for f in args.inputs:
                 if f.lower().endswith((".fits", ".fit")):
-                    a = _load_fits_2d(f, args.hdu)
+                    a = load_fits(f, args.hdu)
                     if args.crop:
                         a = center_crop(a, args.crop)
                     farrs.append(block_mean(a, args.downsample).ravel())
@@ -175,7 +161,7 @@ def main() -> None:
             if f.lower() in ("blank", "-", "none"):  # empty placeholder cell
                 cells.append((np.zeros((8, 8), dtype=np.float32), "lower", False))
             elif f.lower().endswith((".fits", ".fit")):
-                arr = _prep_fits_cell(_load_fits_2d(f, args.hdu), args, scale, lohi)
+                arr = _prep_fits_cell(load_fits(f, args.hdu), args, scale, lohi)
                 cells.append((arr, "lower", False))
             else:                                   # already-rendered image
                 img = mpimg.imread(f)

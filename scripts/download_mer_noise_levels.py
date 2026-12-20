@@ -46,6 +46,7 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from euclid_polish.config import Config  # noqa: E402
+from euclid_polish.io.fits_values import images  # noqa: E402
 from euclid_polish.photometry import (  # noqa: E402
     adu_per_s_to_electrons_factor,
     header_magzero,
@@ -246,13 +247,14 @@ def sub_tile_levels(data: np.ndarray, sky: np.ndarray, factor: float) -> list:
 def level_from_cutout(content: bytes, band_name: str, url: str) -> dict:
     """Sky noise level of one noise-map cutout, in stack electrons per pixel."""
     with fits.open(io.BytesIO(content), memmap=False) as hdus:
-        hdu = next((h for h in hdus if h.data is not None and h.data.ndim == 2), None)
-        if hdu is None:
+        plane = next(((data, header) for data, header in images(hdus) if data.ndim == 2), None)
+        if plane is None:
             raise ValueError("no 2-D image in cutout")
-        if hdu.header.get("DATASETR") != "Q1_R1":
-            raise ValueError(f"unexpected release {hdu.header.get('DATASETR')!r}")
-        data = np.asarray(hdu.data, dtype=np.float64)
-        magzero = header_magzero(hdu.header, source=f"{band_name} noise map {url}")
+        data, header = plane
+        if header.get("DATASETR") != "Q1_R1":
+            raise ValueError(f"unexpected release {header.get('DATASETR')!r}")
+        data = np.asarray(data, dtype=np.float64)
+        magzero = header_magzero(header, source=f"{band_name} noise map {url}")
     return level_from_noise_map(data, band_name, magzero)
 
 

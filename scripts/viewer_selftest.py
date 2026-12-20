@@ -15,7 +15,7 @@ import os
 import sys
 
 import numpy as np
-import onnxruntime as ort
+import onnxruntime as ort  # pyright: ignore[reportMissingImports] - installed by hand for this script
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from euclid_polish.eval.battery.common import real_tile_input  # noqa: E402

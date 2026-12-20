@@ -290,12 +290,11 @@ def main() -> int:
         return 0
 
     # --- resolve the chosen entry → download ---
-    chosen = None
     if args.name:
         chosen = next((t for t in files if t[0] == args.name), None)
         if chosen is None:
             sys.exit(f"'{args.name}' not in the listing. Run --list to see names.")
-    elif args.index is not None:
+    else:
         if not (0 <= args.index < len(files)):
             sys.exit(f"--index {args.index} out of range (0..{len(files)-1}).")
         chosen = files[args.index]

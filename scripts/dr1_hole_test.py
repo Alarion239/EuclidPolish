@@ -51,8 +51,8 @@ from scipy import ndimage as ndi
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "services/cutout"))
-import cutout_server as cs  # noqa: E402
-import sr_cache  # noqa: E402
+import cutout_server as cs  # noqa: E402  # pyright: ignore[reportMissingImports] - from services/cutout
+import sr_cache  # noqa: E402  # pyright: ignore[reportMissingImports] - from services/cutout
 
 BANDS = ("VIS", "Y", "J", "H")
 ZP_KEY = {"VIS": "VIS", "Y": "Y_E", "J": "J_E", "H": "H_E"}
@@ -161,7 +161,7 @@ def _pooled(rs: list) -> tuple[float, float]:
     site = sum(r["site"][2] for r in rs) / sum(r["site"][3] for r in rs)
     ctrl = (sum(np.mean([c[2] for c in r["controls"]]) for r in rs)
             / sum(np.mean([c[3] for c in r["controls"]]) for r in rs))
-    return site, ctrl
+    return site, float(ctrl)
 
 
 def summarise(name: str, rows: list) -> str:

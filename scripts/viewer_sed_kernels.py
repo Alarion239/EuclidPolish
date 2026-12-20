@@ -31,11 +31,15 @@ from __future__ import annotations
 
 import base64
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 from astropy.io import fits
 from scipy.ndimage import fourier_shift
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from euclid_polish.io.fits_values import image_hdu, number, pixels  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PSF_DIR = ROOT / "data" / "euclid_psf"
@@ -124,13 +128,14 @@ def convolve(img: np.ndarray, k: np.ndarray) -> np.ndarray:
 
 def load(band: str, hdu: int) -> np.ndarray:
     with fits.open(PSF_DIR / f"euclid_psf_{BANDS[band]}.fits") as h:
-        return to_lr(cleaned(h[hdu].data))
+        return to_lr(cleaned(pixels(h, hdu)))
 
 
 def cluster_coords(band: str) -> dict[tuple[float, float], int]:
     with fits.open(PSF_DIR / f"euclid_psf_{BANDS[band]}.fits") as h:
-        return {(round(x.header["RA"], 6), round(x.header["DEC"], 6)): i
-                for i, x in enumerate(h) if i > 0}
+        headers = [image_hdu(h, i).header for i in range(1, len(h))]
+    return {(round(number(x, "RA"), 6), round(number(x, "DEC"), 6)): i
+            for i, x in enumerate(headers, start=1)}
 
 
 def main() -> None:
@@ -196,7 +201,7 @@ def main() -> None:
     # H's PSF at 0.05″ (cleaned, not re-normalised after the crop): the viewer blurs
     # POLISH's 0.05″ output with it, so POLISH is measured at H's resolution like Euclid.
     with fits.open(PSF_DIR / "euclid_psf_H.fits") as h:
-        hr = cleaned(h[0].data)
+        hr = cleaned(pixels(h))
     c, k = (hr.shape[0] - 1) // 2, HR_SIDE // 2
     psf_h_hr = hr[c - k:c + k + 1, c - k:c + k + 1]
     print(f"H PSF at 0.05″, {HR_SIDE}² crop: sum {psf_h_hr.sum():.4f}")

@@ -36,8 +36,10 @@ import os
 import re
 import sys
 
-import numpy as np
 from astropy.io import fits
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from euclid_polish.io.fits_values import image_hdu, images, number  # noqa: E402
 
 # Canonical Euclid band order for the output extensions (mirrors
 # fasrc_tng_infographic.SINGLE_BANDS = TNG_FITS_BANDS).
@@ -50,7 +52,7 @@ def _band_of(path: str) -> str:
     falling back to the filename (e.g. ``Gal_VIS.fits`` -> ``VIS``)."""
     try:
         with fits.open(path, memmap=False) as hdul:
-            band = str(hdul[0].header.get("BAND", "")).strip().upper()
+            band = str(image_hdu(hdul).header.get("BAND", "")).strip().upper()
         if band in BANDS:
             return band
     except Exception:
@@ -69,15 +71,12 @@ def _frame_hdu(path: str, orient: int) -> fits.ImageHDU:
     """Return the ``O{orient}`` ImageHDU from a per-band stack, data+header
     preserved. Matches by EXTNAME, falling back to the ORIENT keyword."""
     with fits.open(path, memmap=False) as hdul:
-        name = f"O{orient}"
-        for hdu in hdul[1:]:
-            if str(hdu.header.get("EXTNAME", "")).upper() == name:
-                return fits.ImageHDU(data=np.asarray(hdu.data),
-                                     header=hdu.header.copy())
-        for hdu in hdul[1:]:
-            if int(hdu.header.get("ORIENT", -1)) == orient:
-                return fits.ImageHDU(data=np.asarray(hdu.data),
-                                     header=hdu.header.copy())
+        primary = image_hdu(hdul).header
+        frames = [(data, header) for data, header in images(hdul) if header is not primary]
+        named = [frame for frame in frames if str(frame[1].get("EXTNAME", "")).upper() == f"O{orient}"]
+        numbered = [frame for frame in frames if number(frame[1], "ORIENT", -1) == orient]
+        for data, header in (*named, *numbered):
+            return fits.ImageHDU(data=data, header=header.copy())
     raise FileNotFoundError(
         f"no viewpoint O{orient} extension in {path!r}")
 
@@ -106,7 +105,7 @@ def build_band_stack(paths: list[str], orient: int) -> fits.HDUList:
         hdu.header["EXTNAME"] = band
         hdu.header["BAND"] = (band, "Euclid band of this frame")
         hdu.header["ORIENT"] = (orient, "SKIRT viewpoint index")
-        hdu.name = band
+        hdu.name = band  # pyright: ignore[reportAttributeAccessIssue] - astropy defines the setter at run time
         if tngid is None:
             tngid = hdu.header.get("TNGID")
         hdul.append(hdu)
@@ -155,11 +154,11 @@ def main(argv: list[str] | None = None) -> int:
 
     out = ns.out
     if out is None:
-        tngid = hdul[0].header.get("TNGID", "TNG")
+        tngid = image_hdu(hdul).header.get("TNGID", "TNG")
         out = os.path.join(os.path.dirname(os.path.abspath(paths[0])),
                            f"{tngid}_O{orient}_bands.fits")
     hdul.writeto(out, overwrite=True)
-    bands = ", ".join(h.name for h in hdul[1:])
+    bands = ", ".join(BANDS)
     print(f"wrote {out}  (O{orient}: {bands})")
     return 0
 

@@ -35,6 +35,7 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from euclid_polish.config import Config
+from euclid_polish.io.fits_values import image_hdu, pixels
 from euclid_polish.photometry import (
     ab_mag_to_electrons,
     adu_per_s_to_electrons,
@@ -46,14 +47,13 @@ from euclid_polish.photometry import (
 def _catalog_electrons(row: dict, band) -> float:
     """Catalog-implied electrons: prefer the raw PSF flux (flux_psf_uJy,
     physical µJy→e⁻), fall back to the magnitude for older catalogs."""
-    flux = row.get("flux_psf_uJy")
     try:
-        f = float(flux)
-        if f > 0:
-            return uJy_to_electrons(f, band)
-    except (TypeError, ValueError):
-        pass
-    return ab_mag_to_electrons(float(row["magnitude"]), band)
+        flux = float(row.get("flux_psf_uJy") or 0.0)
+    except ValueError:
+        flux = 0.0
+    if flux > 0:
+        return float(uJy_to_electrons(flux, band))
+    return float(ab_mag_to_electrons(float(row["magnitude"]), band))
 
 
 def _aperture_sum(img_e: np.ndarray, r: float) -> float:
@@ -100,8 +100,8 @@ def main() -> int:
         if not os.path.isfile(path):
             continue
         with fits.open(path) as hdul:
-            arr = np.asarray(hdul[0].data, dtype=np.float32)
-            magzero = header_magzero(hdul[0].header, source=path)
+            arr = np.asarray(pixels(hdul), dtype=np.float32)
+            magzero = header_magzero(image_hdu(hdul).header, source=path)
         img_e = adu_per_s_to_electrons(arr, magzero, band)
         cat_e = _catalog_electrons(row, band)
         sums = [_aperture_sum(img_e, r) for r in args.radii]

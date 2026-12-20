@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import numpy as np  # noqa: E402
 
+from euclid_polish.eval import real_metrics  # noqa: E402
 from euclid_polish.eval.battery import holes  # noqa: E402
 from euclid_polish.eval.battery.common import (  # noqa: E402
     ModelRunner,
@@ -29,8 +30,6 @@ from euclid_polish.eval.battery.common import (  # noqa: E402
     write_json,
 )
 from euclid_polish.eval.scale_blend import scale_blend  # noqa: E402
-from euclid_polish.web.helpers import real_metrics  # noqa: E402
-from euclid_polish.web.helpers.experiments import _compact  # noqa: E402
 
 
 def main() -> None:
@@ -64,7 +63,7 @@ def main() -> None:
                 for key, sr in runs.items():
                     m = real_metrics.tile_metrics(lr, sr)
                     items[key].append(m)
-                    per_tile[ref][key] = _compact(m)
+                    per_tile[ref][key] = real_metrics.compact_metrics(m)
                 print(f"  {ref}: " + " ".join(
                     f"{k} {per_tile[ref][k]['summary'].get('hole_pct_mean', float('nan')):.2f}%"
                     for k in runs), flush=True)
