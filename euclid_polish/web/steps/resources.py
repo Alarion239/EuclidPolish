@@ -7,15 +7,9 @@ from typing import Any
 
 
 def _normalize_memory(mem: str) -> str:
-    """Give a bare-number SLURM memory string a gigabyte unit.
+    """A memory with its unit: ``16`` becomes ``16G``; ``64G``, ``512M`` and an empty text stay as they are.
 
-    SLURM reads a unitless ``--mem`` as MEGABYTES, so a memory field set to
-    ``"16"`` silently becomes 16 MB — far too little for Python+TensorFlow to
-    even import, and the job is OOM-killed before it prints a single line
-    (a real, baffling footgun: the wrapper banner appears, then nothing).
-    On these nodes a bare number always means gigabytes, so append ``G`` when
-    no letter unit is present. Values that already carry a unit (``64G``,
-    ``64GB``, ``512M``) pass through unchanged; blank stays blank.
+    SLURM reads a bare number as megabytes, and a job with 16 MB is killed before it prints a line.
     """
     s = str(mem).strip()
     if not s or s[-1].isalpha():        # already has a K/M/G/T(B) unit letter
@@ -79,18 +73,10 @@ class StepResources:
 
     @classmethod
     def from_form_strict(cls, form: dict[str, Any]) -> StepResources:
-        """Build from a Flask form, *rejecting* blank resource fields.
+        """Build from a form in which every field must be filled in.
 
-        Used by the pipeline-step submit endpoint after the
-        history-driven-defaults UI change: there is no implicit
-        fallback to a step's defaults anymore. If the form has no
-        precedent in the CSV log and the user typed nothing, the
-        submit must error out rather than silently allocate something
-        the user didn't consent to.
-
-        ``partition``, ``memory``, ``time_limit`` are required strings;
-        ``n_cpus`` and ``n_gpus`` are required integers (``n_gpus=0``
-        is fine, but blank is not).
+        A job costs fairshare, so nothing is allocated that the user did not see in the form. No GPUs is
+        ``0``, not a blank.
         """
         missing: list[str] = []
         def _required(k: str) -> str:

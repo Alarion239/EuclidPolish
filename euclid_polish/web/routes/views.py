@@ -61,7 +61,7 @@ def api_sky_record_sources():
     ``?subset=&index=`` gives one record: ``{subset, field_index, present, sources: [{row, type, render,
     x_pix, y_pix, off_field, flux_*_e, mag_vis, z, re_arcsec, theta_E_arcsec, …}], counts, geometry}``;
     without ``index`` the counts of every record of the split: ``{present, fields: [...], geometry}``.
-    Positions are HR pixels (0-based, pixel centres at integers); ``geometry`` gives the HR and LR grids.
+    Positions are HR pixels (0-based, pixel centers at integers); ``geometry`` gives the HR and LR grids.
     """
     records_dir, subset = _sky_records_local_dir(), _subset()
     found = (sky_records.record_sources(records_dir, subset, _position("index"))

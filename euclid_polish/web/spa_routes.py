@@ -1,4 +1,4 @@
-"""SPA page matcher driven by the committed route manifest (contract C1).
+"""SPA page matcher driven by the committed route manifest.
 
 ``euclid_polish/web/spa_routes.json`` is the single source of truth for the
 console's page URLs: the frontend router imports it, and Flask uses this
@@ -67,7 +67,7 @@ def _default_manifest() -> dict[str, Any]:
     return _read(MANIFEST_PATH)
 
 
-def _normalise(path: str) -> str:
+def _normalize(path: str) -> str:
     """``/sky/`` → ``/sky``; the root stays ``/``."""
     return path.rstrip("/") or "/"
 
@@ -89,7 +89,7 @@ def _page_paths(manifest: Manifest) -> frozenset[str]:
     for workspace in manifest["workspaces"]:
         tabs = [str(tab) for tab in workspace.get("tabs") or ()]
         for path in _workspace_paths(workspace):
-            base = _normalise(path)
+            base = _normalize(path)
             pages.add(base)
             prefix = "" if base == "/" else base
             pages.update(f"{prefix}/{tab}" for tab in tabs)
@@ -102,7 +102,7 @@ def _default_page_paths() -> frozenset[str]:
 
 
 def page_paths(manifest: Manifest | None = None) -> frozenset[str]:
-    """Every exact page path (normalised, no trailing slash) of a manifest."""
+    """Every exact page path (normalized, no trailing slash) of a manifest."""
     if manifest is None:
         return _default_page_paths()
     return _page_paths(manifest)
@@ -112,7 +112,7 @@ def is_page_path(path: str, manifest: Manifest | None = None) -> bool:
     """True when ``path`` is served by the SPA shell."""
     if not path:
         return False
-    return _normalise(path) in page_paths(manifest)
+    return _normalize(path) in page_paths(manifest)
 
 
 def _query_suffix(query: str | bytes | None) -> str:
@@ -159,8 +159,8 @@ def _form_encode(text: str) -> str:
 
 def _match_path(rule: Mapping[str, Any], path: str) -> dict[str, str] | None:
     """The ``:name`` bindings of ``path`` against the rule's ``from``, or None."""
-    want = _normalise(str(rule["from"])).split("/")
-    got = _normalise(path).split("/")
+    want = _normalize(str(rule["from"])).split("/")
+    got = _normalize(path).split("/")
     if len(want) != len(got):
         return None
     allowed = rule.get("params") or {}
@@ -241,8 +241,8 @@ def redirect_target(
             bound = _match_path(rule, path)
             if bound is not None and _query_matches(rule.get("query"), pairs):
                 return _apply_rule(rule, bound, pairs)
-    normalised = _normalise(path)
-    target = (manifest.get("redirects") or {}).get(normalised)
+    normalized = _normalize(path)
+    target = (manifest.get("redirects") or {}).get(normalized)
     if target is None and path.startswith(_APP_PREFIX + "/"):
         rest = _same_host_path(path[len(_APP_PREFIX):])
         # Resolve the old path in one hop: /app/ensemble → /models/…, not /ensemble.

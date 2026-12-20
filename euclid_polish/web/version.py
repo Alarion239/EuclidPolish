@@ -1,4 +1,4 @@
-"""What code is this server running? (contract C3, ``GET /api/version``).
+"""What code is this server running? (``GET /api/version``).
 
 The server has no auto-reloader, so after an edit, ``git pull`` or checkout
 it keeps running the backend code it loaded at boot. ``behind`` answers the
@@ -25,7 +25,7 @@ dismissal until the set itself changes (re-saving an already-changed file
 reorders the capped ``changed_files`` list but is not a new change).
 
 Commit ids are informational only: committing the code the server already
-runs moves ``HEAD`` but is not "older code" (the old false positive). The
+runs moves ``HEAD`` but is not "older code". The
 payload still reports the boot commit and the live ``HEAD``, uncommitted edits
 to tracked files (``dirty``) and which SPA build is served
 (``static/dist/index.html`` mtime + content hash, and its entry script, which

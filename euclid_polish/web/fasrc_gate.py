@@ -1,4 +1,4 @@
-"""Per-route FASRC gate (contract C4).
+"""Per-route FASRC gate.
 
 The console is offline-first: every endpoint works without the FASRC SSH
 session except the handlers explicitly marked with :func:`requires_fasrc`.

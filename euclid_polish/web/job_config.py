@@ -1,11 +1,9 @@
 """Universal job configuration shared across the web UI.
 
-A small set of knobs that several pages used to each carry their own copy
-of (VIS cutout size, scene counts, HR image size, asinh scale). They now
-live here, are edited once in System › Config
-(``/system/config``), persist to ``~/.euclid_polish/job_config.json``
-(survives reloads/relaunches), and are injected into the relevant job
-submissions server-side.
+The settings that several steps share (VIS cutout size, scene counts, HR
+image size, learning rate). They are edited in System › Config
+(``/system/config``), stored in ``~/.euclid_polish/job_config.json`` and
+added to the form of a step when it is submitted.
 
 Kept separate from :mod:`euclid_polish.web.fasrc_config` (SSH + sbatch +
 remote paths) — this file is purely the *scientific* per-job parameters a
@@ -91,7 +89,7 @@ def fasrc_params_for(step_id: str) -> dict[str, str]:
         # Output ePSF side (oversampled px) is locked to 2·(VIS cutout) + 1 —
         # the photutils convention ``cutout_size × oversampling + 1`` (with
         # oversampling = 2). The ``+1`` keeps it odd so the kernel has a true
-        # centre sample. The field is removed from the form.
+        # center sample.
         out["output_size"] = str(2 * int(cfg.vis_pixels) + 1)
     return out
 
@@ -117,7 +115,7 @@ def with_fasrc_params(step_id: str, form: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _ensure_odd(n: int) -> int:
-    """VIS cutout side must be odd (so the stamp has a true centre pixel)."""
+    """VIS cutout side must be odd (so the stamp has a true center pixel)."""
     return n if n % 2 == 1 else n + 1
 
 
@@ -142,10 +140,9 @@ class JobConfig:
     # Brightness knee (e⁻) of the retired Inference page's asinh panels; no
     # job or page reads it any more (System › Config hides it).
     asinh_scale:   float = 1000.0
-    # WDSR SR training — LR schedule (warmup → cosine) that decays smoothly from
-    # the start (kills the old flat-5e-4 "skip-only" plateau) + reduce-LR-on-
-    # plateau guard (cut the LR when the val metric stalls). Feed the
-    # ensemble_train FASRC step. plateau_lr_enabled is 0/1 (form-coerced int).
+    # The learning rate of a training: warmup, then cosine decay, and a guard
+    # that lowers it when the validation metric stalls. plateau_lr_enabled is
+    # 0 or 1, because the form sends a number.
     lr_peak:              float = Config.LR_PEAK
     lr_final:             float = Config.LR_FINAL
     lr_warmup_steps:      int   = Config.LR_WARMUP_STEPS
@@ -171,6 +168,7 @@ class JobConfig:
     lens_density_arcmin2: float = Config.LENS_DENSITY_ARCMIN2
     lens_sigma_v_min_kms: float = Config.LENS_SIGMA_V_MIN_KMS
     lens_sigma_v_max_kms: float = Config.LENS_SIGMA_V_MAX_KMS
+
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 

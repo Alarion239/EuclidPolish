@@ -185,7 +185,7 @@ class Job:
             self.status = "cancelled"
 
     def to_dict(self, *, summary: bool = False) -> dict[str, Any]:
-        """JSON view (contract C2). ``summary=True`` drops the log text."""
+        """JSON view. ``summary=True`` drops the log text."""
         with self._lock:
             now = time.time()
             # Keep the log payload small — the UI only renders the last ~4 KB.
@@ -444,7 +444,7 @@ class _LogCapture:
       * :meth:`tqdm_hook()` context — replaces ``tqdm.tqdm`` for the
         duration of a block so any code using ``tqdm`` (the downloader,
         trainer, EPSFBuilder progress bar) drives the job's progress
-        bar automatically (and honours cancel on every update).
+        bar automatically (and honors cancel on every update).
     """
 
     def __init__(self, job: Job) -> None:

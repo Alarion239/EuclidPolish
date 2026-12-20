@@ -17,7 +17,7 @@ from euclid_polish.web.steps.task_params import TaskParam
 class PosterCutoutStep(FASRCPipelineStep):
     """Generate one random star, lens, TNG galaxy, or full field as
     a clean 4-band HR FITS → ``_poster/poster_cutout.fits`` (+ a preview PNG).
-    For the poster — the idealised, PSF-free, noise-free ground-truth object;
+    For the poster — the idealized, PSF-free, noise-free ground-truth object;
     field mode adds its mock-Euclid stack and the production model's SR.
     Galaxies (lens/tng/field) and stars (star/field) come from the active
     populations, as for synthetic generation. TNG-backed modes need the

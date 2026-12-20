@@ -8,7 +8,7 @@ SPA hook for page paths) and unhashed files keep Flask's ``no-cache``.
 
 Text assets (JS, CSS, JSON, SVG, WASM, …) larger than :data:`MIN_GZIP_BYTES`
 are gzip-compressed when the client accepts it — the Aladin chunk shrinks
-from ~2.4 MB to ~0.8 MB. The compressed bytes are memoised per
+from ~2.4 MB to ~0.8 MB. The compressed bytes are memoized per
 ``(path, mtime, size)`` (bounded by :data:`GZIP_CACHE_BYTES`), so each file
 is compressed once per build. The gzip variant carries its own ETag
 (``"<etag>-gzip"``) and a matching ``If-None-Match`` is answered 304. Range
@@ -32,7 +32,7 @@ ASSETS_PREFIX = "/static/dist/assets/"
 IMMUTABLE = "public, max-age=31536000, immutable"
 #: Files smaller than this are not worth a gzip frame.
 MIN_GZIP_BYTES = 1024
-#: Upper bound of the memoised compressed bytes (LRU by insertion/use).
+#: Upper bound of the memoized compressed bytes (LRU by insertion/use).
 GZIP_CACHE_BYTES = 64 * 1024 * 1024
 GZIP_LEVEL = 6
 
@@ -49,7 +49,7 @@ _CACHE_BYTES = [0]
 
 
 def clear_cache() -> None:
-    """Forget every memoised compressed file (tests)."""
+    """Forget every memoized compressed file (tests)."""
     with _LOCK:
         _CACHE.clear()
         _CACHE_BYTES[0] = 0
@@ -66,7 +66,7 @@ def _compressible(mimetype: str | None) -> bool:
 
 
 def _gzipped(path: str) -> bytes | None:
-    """The gzip bytes of one file (memoised on its mtime and size)."""
+    """The gzip bytes of one file (memoized on its mtime and size)."""
     try:
         stat = os.stat(path)
     except OSError:

@@ -4,9 +4,8 @@ Single responsibility: open an SSH ControlMaster socket to the FASRC
 login node using public-key authentication, then reuse the multiplexed
 socket for every subsequent command (``run`` / ``stream`` / ``rsync``).
 ControlMaster carries many channels over the one socket concurrently, so
-commands run in parallel (bounded by ``SSHConfig.max_concurrency``) — a
-long transfer or a periodic job-status poll no longer blocks small
-interactive tasks. No second connection is needed for parallelism.
+commands run in parallel (bounded by ``SSHConfig.max_concurrency``), and a
+long transfer or a periodic job-status poll does not block small tasks.
 
 There is no interactive auth, no password, no OTP, no Bitwarden. If
 your key isn't installed on FASRC the connect will fail with whatever
@@ -64,14 +63,9 @@ class SSHConfig:
     host:            str
     socket:          str = "/tmp/euclid-polish-fasrc.sock"
     control_persist: str = "8h"
-    # Max number of commands allowed to run *concurrently* over the one
-    # ControlMaster socket. ControlMaster multiplexes many channels at
-    # once, so we don't need a second connection to run small tasks while
-    # a job is being monitored/transferred — we just stop serialising
-    # everything behind one lock. Capped below sshd's default
-    # ``MaxSessions`` (10), leaving headroom for a couple of long-lived
-    # log streams (which don't consume a permit) and keeping us a good
-    # citizen on the shared FASRC login node.
+    # How many commands may run at once over the socket. Below sshd's
+    # default ``MaxSessions`` (10), which leaves room for a couple of
+    # long-lived log streams (they are not counted here).
     max_concurrency: int = 6
 
     @property
@@ -106,15 +100,8 @@ class SSHSession:
 
     def __init__(self, cfg: SSHConfig) -> None:
         self.cfg = cfg
-        # Bounded-concurrency gate. This used to be a single
-        # ``threading.Lock`` that serialised *every* run/rsync, so a long
-        # transfer or the periodic training-status poll blocked all other
-        # commands — making small interactive tasks feel frozen while a
-        # job was being monitored. ControlMaster multiplexes many channels
-        # over the one socket, so instead we allow up to
-        # ``cfg.max_concurrency`` commands to run at once. BoundedSemaphore
-        # (not plain Semaphore) raises on an over-release, surfacing any
-        # acquire/release bug instead of silently inflating the limit.
+        # A BoundedSemaphore raises on an extra release; a plain one would
+        # silently allow more commands at once.
         self._sem = threading.BoundedSemaphore(cfg.max_concurrency)
         # Per-instance is_connected() cache so each SSHSession has its
         # own (test isolation; otherwise a class-level tuple leaks).
@@ -173,9 +160,7 @@ class SSHSession:
         *after* authentication completes, and ``-N`` says "no remote
         command, I just want the master open". The combination means
         the foreground ssh exits 0 exactly when the socket is ready —
-        no race with ControlPersist trying to fork after a quick
-        remote command, which is why ``ssh -M ... target true`` used
-        to return "success" before the socket existed.
+        ``ssh -M ... target true`` can return before the socket exists.
 
         ``BatchMode=yes`` makes ssh fail fast (no prompts) instead of
         hanging if the key isn't installed — the caller gets a clean
@@ -405,7 +390,7 @@ class RemoteState:
     ``last_error`` explains the current disconnected state: the startup
     auto-connect error or the last failed connect (``None`` after a
     successful connect or a manual disconnect). It is reported by
-    ``GET /api/fasrc/status`` (contract C4).
+    ``GET /api/fasrc/status``.
     """
 
     def __init__(self) -> None:
@@ -444,7 +429,7 @@ def connect_from_config() -> SSHSession:
     On success the session is installed on :data:`STATE` (``connected_at``
     set, ``last_error`` cleared). On failure ``STATE.ssh`` is cleared,
     ``STATE.last_error`` records the message and :class:`SSHError` is raised
-    with it. Callers that must honour the test kill switch
+    with it. Callers that must honor the test kill switch
     (``EUCLID_POLISH_DISABLE_AUTO_SSH``) check it before calling.
     """
     cfg = fasrc_config.load()

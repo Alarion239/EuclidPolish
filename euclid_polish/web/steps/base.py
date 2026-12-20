@@ -34,7 +34,7 @@ class FASRCPipelineStep(ABC):
     :meth:`build_sbatch_body`.
     """
 
-    #: The step-specific knobs :meth:`build_command` reads (contract C5).
+    #: The step-specific knobs :meth:`build_command` reads.
     task_params: ClassVar[tuple[TaskParam, ...]] = ()
 
     #: Stable id used in URLs (``/api/fasrc/steps/<step_id>/submit``).

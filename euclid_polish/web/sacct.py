@@ -24,7 +24,7 @@ Memory formatting
 -----------------
 SLURM reports memory with suffixes (``K`` / ``M`` / ``G`` / ``T``) and
 sometimes per-core (``Mc``) or per-node (``Mn``). :func:`_parse_mem_mb`
-normalises everything to megabytes for storage.
+normalizes everything to megabytes for storage.
 """
 
 from __future__ import annotations
@@ -118,8 +118,8 @@ def parse_sacct_output(text: str) -> dict[str, Any]:
     out: dict[str, Any] = {
         "state":           _clean_state(job.get("State")),
         "exit_code":       (job.get("ExitCode") or "").strip(),
-        "started_at":      _normalise_sacct_time(job.get("Start")),
-        "ended_at":        _normalise_sacct_time(job.get("End")),
+        "started_at":      _normalize_sacct_time(job.get("Start")),
+        "ended_at":        _normalize_sacct_time(job.get("End")),
         "elapsed_seconds": float(_parse_int(job.get("ElapsedRaw")) or 0),
         "cpu_seconds":     cpu_seconds,
         "cpu_efficiency":  _cpu_efficiency(cpu_seconds, job, tasks if len(tasks) > 1 else [job]),
@@ -236,7 +236,7 @@ def _parse_mem_mb(s: Any) -> float | None:
     return val * _MEM_UNIT_MB.get(unit, 1.0)
 
 
-def _normalise_sacct_time(s: Any) -> str:
+def _normalize_sacct_time(s: Any) -> str:
     """``sacct`` emits ``"2026-05-26T14:33:21"`` (local time) or
     ``"Unknown"``. Pass through the ISO-looking ones, drop the rest."""
     if not s:

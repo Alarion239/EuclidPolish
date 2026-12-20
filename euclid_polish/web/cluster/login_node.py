@@ -10,13 +10,8 @@ from euclid_polish.web import fasrc_config
 def conda_activate_snippet(env_path: str, load_cuda: bool = False) -> str:
     """Return a zero-indented bash block that loads modules and activates a conda env.
 
-    Generates ``module load python`` (plus ``module load cuda`` when
-    ``load_cuda=True``) followed by a ``CONDA_SHLVL``-gated conda/mamba
-    initialization and ``mamba activate``. Used by the sbatch scripts
-    (:func:`fasrc_pipeline.render_sbatch_body`) and the login-node PSF
-    cluster-metadata dump (``routes/psfs.py``) to eliminate duplicate
-    inline shell snippets (``run_remote_python`` keeps its own,
-    unconditional activation — see :func:`build_remote_python_command`).
+    For scripts whose shell does not start with conda active. A login shell needs the unconditional
+    activation of :func:`build_remote_python_command`.
     """
     env = shlex.quote(env_path)
     cuda_line = "\nmodule load cuda" if load_cuda else ""
@@ -68,11 +63,9 @@ def build_remote_python_command(
         f"export PYTHONPATH={shlex.quote(cfg.repo_path)}:${{PYTHONPATH:-}}; "
         f"export EUCLID_POLISH_DATA_DIR={shlex.quote(cfg.data_dir)}; "
         f"export EUCLID_POLISH_CKPT_DIR={shlex.quote(cfg.ckpt_dir)}; "
-        # Match the sbatch template: load python, then source conda+mamba
-        # *unconditionally* (NOT gated on CONDA_SHLVL). A login shell often
-        # has conda's base already active — which defines ``conda`` but not
-        # ``mamba`` — so gating on CONDA_SHLVL left ``mamba`` undefined and
-        # ``mamba activate`` exited 127. Sourcing every time fixes that.
+        # conda.sh and mamba.sh are sourced whatever CONDA_SHLVL says: a login
+        # shell often has the base of conda active, which defines ``conda``
+        # but not ``mamba``.
         "module load python >/dev/null 2>&1 || true; "
         'CB="$(conda info --base 2>/dev/null || true)"; '
         'if [ -n "$CB" ] && [ -f "$CB/etc/profile.d/conda.sh" ]; then . "$CB/etc/profile.d/conda.sh"; fi; '
@@ -92,7 +85,7 @@ def run_remote_python(
 
     Synchronous (blocks up to ``timeout`` s) — meant for quick work like a
     catalog archive query, not heavy compute (that goes through
-    :func:`submit_sbatch_script`). Returns ``(rc, stdout, stderr)``.
+    :func:`euclid_polish.web.cluster.submission`). Returns ``(rc, stdout, stderr)``.
     """
     cmd = build_remote_python_command(cfg, argv)
     return ssh.run(cmd, timeout=timeout)

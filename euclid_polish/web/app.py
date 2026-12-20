@@ -53,16 +53,10 @@ def _try_startup_ssh_connect() -> str | None:
     short error string and kept on ``STATE.last_error`` so
     ``GET /api/fasrc/status`` can show why FASRC is disconnected.
 
-    Honours the ``EUCLID_POLISH_DISABLE_AUTO_SSH=1`` env var as a hard
-    kill-switch — when set, this function is a no-op (returns a
-    diagnostic string but never opens a socket or touches ``STATE.ssh``).
-    This is **load-bearing for tests**: pytest imports ``create_app``
-    which used to silently dial out to the user's real FASRC via their
-    ControlMaster socket, blowing past any ``STATE.ssh = stub``
-    monkeypatch the test had installed and submitting real SLURM jobs
-    through every test that posted to a submit endpoint. The env var
-    lets the test harness disable the auto-connect entirely so the
-    stub stays in effect.
+    With ``EUCLID_POLISH_DISABLE_AUTO_SSH=1`` this does nothing and returns
+    the reason. The tests depend on it: otherwise ``create_app`` would
+    connect to the real cluster in place of the stub a test installs, and a
+    test that posts to a submit address would start a real job.
     """
     if os.environ.get("EUCLID_POLISH_DISABLE_AUTO_SSH", "").strip() in (
         "1", "true", "yes", "on",
@@ -90,9 +84,9 @@ _SPA_NOT_BUILT = (
 
 
 def _register_spa_shell(app: Flask, index_path: str) -> None:
-    """Serve the SPA shell for manifest page paths; 308 legacy page URLs.
+    """Serve the console at the paths of its pages; redirect (308) their other addresses.
 
-    Page paths and redirects come from ``spa_routes.json`` (contract C1).
+    Page paths and redirects come from ``spa_routes.json``.
     Only GET/HEAD navigations are affected: data endpoints that share a
     prefix with a page (``/ensemble/status.json``) never match, and other
     methods always reach their handlers. ``SPA_INDEX_PATH`` is read per

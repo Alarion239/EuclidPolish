@@ -124,7 +124,7 @@ def is_same_origin_request() -> bool:
 
 
 def fresh_requested() -> bool:
-    """``?fresh=1`` — honoured only for a same-origin request (the SPA's own
+    """``?fresh=1`` — honored only for a same-origin request (the SPA's own
     re-render button); a cross-site ``<img src=…?fresh=1>`` gets the cached
     render. The state-changing way to re-render is the route's POST."""
     fresh = request.args.get("fresh", "").strip().lower() in ("1", "true", "yes")

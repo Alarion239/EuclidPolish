@@ -16,7 +16,7 @@ TERMINAL_STATES = frozenset({
 #: Terminal states reconcile assigns *speculatively* from "absent from squeue"
 #: (as opposed to the authoritative FAILED/CANCELLED/TIMEOUT/COMPLETED reported
 #: by squeue/sacct). These are revocable: if such a job reappears in squeue
-#: alive, squeue is the live source of truth and we un-finalise it. Without
+#: alive, squeue is the live source of truth and we un-finalize it. Without
 #: this, a job that briefly vanished from one squeue snapshot (a controller
 #: hiccup, a slow/empty squeue) stays terminal forever — the DB-driven
 #: "current submission" view drops it while the squeue-driven sidebar still
@@ -53,7 +53,7 @@ def is_unresolved(ledger: Any, db_state: Any) -> bool:
 
     * a blank / speculative ledger state (no sacct verdict yet), or
     * a stale live ledger state (``RUNNING``/``PENDING`` recorded while the
-      job ran) that the DB has since finalised.
+      job ran) that the DB has since finalized.
     """
     lg, db = normalize_state(ledger), normalize_state(db_state)
     if db in LIVE_STATES:
@@ -65,7 +65,7 @@ def is_unresolved(ledger: Any, db_state: Any) -> bool:
 
 def display_state(ledger: Any, db_state: Any) -> str:
     """The one state a history / logs row shows: sacct's final verdict when
-    the ledger has one; else the DB state when it is live or finalised (a
+    the ledger has one; else the DB state when it is live or finalized (a
     stale ``RUNNING`` ledger never outranks a DB ``CANCELLED``); else the
     speculative ledger / DB state; ``PENDING`` when nothing is known."""
     lg, db = normalize_state(ledger), normalize_state(db_state)

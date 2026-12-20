@@ -431,39 +431,24 @@ def commit(message: str, paths: list[str] | None = None, *,
 
 
 def push() -> dict[str, Any]:
-    root = repo_root()
-    if not root:
-        return {"ok": False, "error": "not in a git repo"}
-    r = _run(["git", "push"], cwd=root, timeout=120)
-    if r.returncode != 0:
-        return {"ok": False,
-                "error": (r.stderr.strip() or r.stdout.strip()
-                          or "git push failed")}
-    return {"ok": True,
-            "stdout": (r.stdout + r.stderr).strip()}
+    return _with_remote("push")
 
 
 def pull() -> dict[str, Any]:
-    root = repo_root()
-    if not root:
-        return {"ok": False, "error": "not in a git repo"}
-    r = _run(["git", "pull", "--ff-only"], cwd=root, timeout=120)
-    if r.returncode != 0:
-        return {"ok": False,
-                "error": (r.stderr.strip() or r.stdout.strip()
-                          or "git pull failed")}
-    return {"ok": True,
-            "stdout": (r.stdout + r.stderr).strip()}
+    return _with_remote("pull", "--ff-only")
 
 
 def fetch() -> dict[str, Any]:
     """Update remote-tracking branches without merging."""
+    answer = _with_remote("fetch", timeout=60)
+    return {**answer, "stdout": answer["stdout"] or "(up to date)"} if answer["ok"] else answer
+
+
+def _with_remote(command: str, *options: str, timeout: int = 120) -> dict[str, Any]:
     root = repo_root()
     if not root:
         return {"ok": False, "error": "not in a git repo"}
-    r = _run(["git", "fetch"], cwd=root, timeout=60)
+    r = _run(["git", command, *options], cwd=root, timeout=timeout)
     if r.returncode != 0:
-        return {"ok": False,
-                "error": (r.stderr.strip() or "git fetch failed")}
-    return {"ok": True,
-            "stdout": (r.stdout + r.stderr).strip() or "(up to date)"}
+        return {"ok": False, "error": r.stderr.strip() or r.stdout.strip() or f"git {command} failed"}
+    return {"ok": True, "stdout": (r.stdout + r.stderr).strip()}

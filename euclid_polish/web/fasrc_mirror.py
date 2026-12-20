@@ -51,7 +51,7 @@ class Mirror:
         self.status = MirrorStatus()
 
     def trigger(self) -> MirrorStatus:
-        """One synchronous sync (serialised: a second caller waits)."""
+        """One synchronous sync (serialized: a second caller waits)."""
         with self._lock:
             self._sync_once()
         return self.status

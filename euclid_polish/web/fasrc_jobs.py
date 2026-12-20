@@ -116,7 +116,7 @@ class JobDB:
             sets.append("started_at = COALESCE(started_at, ?)")
             args.append(started_at)
         if clear_ended:
-            # Resurrecting a wrongly-finalised job back to a live state — drop
+            # Resurrecting a wrongly-finalized job back to a live state — drop
             # the stale ended_at so the row reads as genuinely in-flight.
             sets.append("ended_at = NULL")
         elif ended_at is not None:
@@ -177,7 +177,7 @@ JOBLOG = JobLog(JOB_LOG_PATH)
 # Compact params: history / tracking rows without the embedded payload blobs
 # ---------------------------------------------------------------------------
 
-#: A private (``_``-prefixed) param above this many serialised characters is
+#: A private (``_``-prefixed) param above this many serialized characters is
 #: an embedded payload (population calibration, star prior, …) that the
 #: server re-resolves at submit — never shown, never cloned back.
 _PRIVATE_BLOB_CHARS = 1024
@@ -185,7 +185,7 @@ _PRIVATE_BLOB_CHARS = 1024
 _PUBLIC_VALUE_CHARS = 8192
 
 
-def _serialised_len(value: Any) -> int:
+def _serialized_len(value: Any) -> int:
     if isinstance(value, str):
         return len(value)
     try:
@@ -206,7 +206,7 @@ def compact_params(params: dict[str, Any]) -> tuple[dict[str, Any], dict[str, in
     kept: dict[str, Any] = {}
     omitted: dict[str, int] = {}
     for key, value in params.items():
-        size = _serialised_len(value)
+        size = _serialized_len(value)
         private_blob = str(key).startswith("_") and (
             isinstance(value, dict | list) or size > _PRIVATE_BLOB_CHARS)
         if private_blob or size > _PUBLIC_VALUE_CHARS:
