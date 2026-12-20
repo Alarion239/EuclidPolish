@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from euclid_polish.eval.real_tiles import listing, tile_entry
+from euclid_polish.eval.real_tiles import listing
 from euclid_polish.eval.stored_models import model_list, model_specs, scoring
 
 #: The first network that the console lists. Earlier ones still resolve as specs.
@@ -51,14 +51,14 @@ def catalog_payload() -> dict[str, Any]:
 def sources_payload() -> dict[str, Any]:
     """``GET /api/real/sources``: how many tiles each source has, or why it cannot be read."""
     out = []
-    for source in tile_entry.SOURCES:
+    for source, tiles in listing.TILE_SOURCES.items():
         try:
             entries = listing.list_entries(source)
             reason = None
         except Exception as exc:  # noqa: BLE001 - one broken source must not hide the others
             entries, reason = [], f"{type(exc).__name__}: {exc}"
         out.append({
-            "id": source, **tile_entry.SOURCE_INFO[source], "count": len(entries),
+            "id": source, **tiles.to_dict(), "count": len(entries),
             "model_ready": sum(entry.model_ready for entry in entries),
             "has_jwst": any(entry.has_jwst for entry in entries),
             "ready": bool(entries), "reason": reason,

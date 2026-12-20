@@ -32,6 +32,8 @@ MODELS = ("member:member_1", "universal:member_238")
 LISTED = ("member:member_1", "member:member_2", "member:member_3", "universal:member_238")
 #: Keys of the reference that described a combination of networks.
 COMBINATION_KEYS = {"n_fitted", "note", "combiner_kind", "combiner_fingerprint"}
+#: Keys of the tiles of a cached field that counted the networks of its old results.
+FIELD_KEYS = {"legacy_members", "legacy_combiners"}
 #: Keys that depend on how many models an experiment ran.
 NUMBER_KEYS = {"counts"}
 #: Values that name the moment or the machine of a run.
@@ -51,7 +53,7 @@ def tile_payloads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[t
     real.make_poster(store["poster"])
     real.make_real_field()
     yield "sources", panel.sources_payload()
-    entries = [entry for source in tile_entry.SOURCES for entry in listing.list_entries(source)]
+    entries = [entry for source in listing.TILE_SOURCES for entry in listing.list_entries(source)]
     yield "entries", [entry.to_dict() for entry in entries]
     yield "headers", {entry.ref: dict(listing.required_lr_header(entry)) for entry in entries}
     yield "tiles", {
@@ -94,6 +96,9 @@ def _one_network(name: str, payload: Any) -> Any:
     if name == "specs":
         return [{key: v for key, v in row.items() if key not in COMBINATION_KEYS}
                 for row in payload if row["spec"] in LISTED]
+    if name == "entries":
+        return [entry | {"extras": {key: v for key, v in entry["extras"].items() if key not in FIELD_KEYS}}
+                for entry in payload]
     if name in ("experiment", "experiments", "outputs"):
         return _of_models(payload)
     return payload

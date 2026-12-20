@@ -12,9 +12,10 @@ import pytest
 from astropy.io import fits
 
 from euclid_polish.config import Config
+from euclid_polish.eval.real_tiles import archive_fields, archive_manifest, listing, tile_entry
 from euclid_polish.photometry import adu_per_s_to_electrons_factor
 from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import archive_fields, viewer_data
+from euclid_polish.web.helpers import sky_atlas, viewer_data
 
 
 def _json_bytes(payload: object) -> bytes:
@@ -57,9 +58,9 @@ def _write_collection(
 ) -> tuple[Path, Path]:
     # Keep the fixture tiny while exercising the same strict cardinality rule
     # as the production 44 x 5 collection.
-    monkeypatch.setattr(archive_fields, "SOURCE_SAMPLE_COUNT", 1)
-    monkeypatch.setattr(archive_fields, "POSITIONS_PER_PARENT", 1)
-    monkeypatch.setattr(archive_fields, "SAMPLE_COUNT", 1)
+    monkeypatch.setattr(archive_manifest, "SOURCE_SAMPLE_COUNT", 1)
+    monkeypatch.setattr(archive_manifest, "POSITIONS_PER_PARENT", 1)
+    monkeypatch.setattr(archive_manifest, "SAMPLE_COUNT", 1)
     sky = tmp_path / "euclid_sky"
     source_path = sky / "vis_noise_samples" / "vis_noise_sampling_manifest.json"
     source_path.parent.mkdir(parents=True)
@@ -99,7 +100,7 @@ def _write_collection(
         ],
         "registration_method": "celestial WCS common-grid crop",
     }
-    plan_fingerprint = archive_fields.compute_plan_fingerprint(plan)
+    plan_fingerprint = archive_manifest.compute_plan_fingerprint(plan)
     with fits.open(bundle_path, mode="update", memmap=False) as hdul:
         hdul[0].header["PLANHASH"] = plan_fingerprint
         hdul.flush()
@@ -145,7 +146,7 @@ def _write_collection(
         "plan_fingerprint": plan_fingerprint,
         "samples": [sample],
     }
-    manifest["collection_fingerprint"] = archive_fields.compute_collection_fingerprint(
+    manifest["collection_fingerprint"] = archive_manifest.compute_collection_fingerprint(
         manifest,
     )
     manifest_path = root / "archive_fields_manifest.json"
@@ -172,16 +173,17 @@ def test_archive_provider_accepts_synced_source_and_converts_four_bands(
     assert status["comparison_sample_count"] == 0
     assert status["comparison_fields"] == {}
     assert status["comparison_excluded_positions"] == ["center"]
-    assert list(archive_fields.iter_comparison_fields()) == []
+    collection = archive_fields.load_collection()
+    assert collection.comparison_fields == ()
     assert status["manifest_fingerprint"] == _sha256(manifest_path)
     assert status["source_manifest_sha256"] != _sha256(source_path)
 
-    field = next(archive_fields.iter_fields())
+    (field,) = collection.fields
     assert field.sample_id == 0
     assert field.source_sample_id == 0
     assert field.parent_id == "parent-000"
     assert field.path == manifest_path.parent / "cutouts" / "field_0000.fits"
-    cube = archive_fields.load_field(field)
+    cube = collection.load(field)
     assert cube.shape == (256, 256, 4)
     assert cube.dtype == np.float32
     for index, band_name in enumerate(Config.LR_INPUT_BAND_NAMES):
@@ -198,8 +200,9 @@ def test_archive_provider_rejects_stale_source_and_bad_bundle_shape(
     _, source_path = _write_collection(
         tmp_path, monkeypatch, bad_band_shape=True,
     )
-    with pytest.raises(archive_fields.ArchiveFieldError, match="H_E shape"):
-        archive_fields.load_field(0)
+    collection = archive_fields.load_collection()
+    with pytest.raises(archive_manifest.ArchiveFieldError, match="H_E shape"):
+        collection.load(collection.field(0))
 
     source = json.loads(source_path.read_text())
     source["plan_fingerprint"] = "b" * 64
@@ -220,8 +223,8 @@ def test_archive_manifest_fingerprint_detects_metadata_edit(
     manifest = json.loads(path.read_text())
     manifest["samples"][0]["ra"] = 17.6
     path.write_bytes(_json_bytes(manifest))
-    with pytest.raises(archive_fields.ArchiveFieldError, match="collection_fingerprint"):
-        archive_fields.load_manifest()
+    with pytest.raises(archive_manifest.ArchiveFieldError, match="collection_fingerprint"):
+        archive_fields.load_collection()
 
 
 def test_archive_field_labels_are_derived_from_the_position(
@@ -232,7 +235,7 @@ def test_archive_field_labels_are_derived_from_the_position(
     counts use the Q1 field containing each sample (``stored_fields`` keeps
     the manifest strings)."""
     _write_collection(tmp_path, monkeypatch, position_name="northeast")
-    field = next(archive_fields.iter_fields())
+    (field,) = archive_fields.load_collection().fields
     assert archive_fields.position_field(field) == "EDF-N"      # outside Q1 cones
     swapped = dataclasses.replace(field, field="EDF-S", ra=52.93, dec=-28.09)
     assert archive_fields.position_field(swapped) == "EDF-F"
@@ -318,13 +321,13 @@ def test_availability_is_memoised_on_the_collection_stamp(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Every realism request asks for the archive availability (three
-    manifest validations, ~0.13 s): unchanged files answer from the memo,
+    """Every realism request asks for the archive availability, which reads
+    the whole manifest: unchanged files answer from the memo,
     a rewritten source manifest or a deleted bundle is seen at once."""
     _, source_path = _write_collection(tmp_path, monkeypatch)
     loads: list[object] = []
-    real_load = archive_fields.load_manifest
-    monkeypatch.setattr(archive_fields, "load_manifest",
+    real_load = archive_fields.load_collection
+    monkeypatch.setattr(archive_fields, "load_collection",
                         lambda *a, **k: loads.append(a) or real_load(*a, **k))
     first = archive_fields.availability()
     first["fields"]["mutated"] = 99                  # callers get their own copy
@@ -336,5 +339,43 @@ def test_availability_is_memoised_on_the_collection_stamp(
     source_path.write_bytes(_json_bytes(source))
     assert archive_fields.availability()["current"] is False
     assert len(loads) == 2
-    next(archive_fields.iter_fields()).path.unlink()
+    real_load().fields[0].path.unlink()
     assert archive_fields.availability()["complete"] is False
+
+
+def test_a_damaged_manifest_is_an_error_and_not_an_empty_source(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path, _ = _write_collection(tmp_path, monkeypatch)
+    assert [entry.id for entry in listing.list_entries("archive")] == ["000"]
+    manifest = json.loads(path.read_text())
+    manifest["samples"][0]["ra"] = 17.6
+    path.write_bytes(_json_bytes(manifest))
+    listing.invalidate()
+    reason = "collection_fingerprint does not match the manifest"
+    with pytest.raises(tile_entry.RealTileError, match=reason):
+        listing.list_entries("archive")
+
+    assert sky_atlas.at(17.5, 66.25)["unreadable_sources"] == {"archive": f"RealTileError: {reason}"}
+    with create_app().test_client() as client:
+        answer = client.get("/api/real/archive")
+        assert answer.status_code == 500
+        assert answer.get_json()["error"] == reason
+        (row,) = [item for item in client.get("/api/real/sources").get_json()["sources"]
+                  if item["id"] == "archive"]
+        assert row["count"] == 0 and row["reason"] == f"RealTileError: {reason}"
+
+
+def test_one_answer_reads_the_manifest_once(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _write_collection(tmp_path, monkeypatch)
+    (entry,) = listing.list_entries("archive")
+    reads: list[Path] = []
+    real_read = archive_manifest.read_manifest
+    monkeypatch.setattr(archive_manifest, "read_manifest",
+                        lambda path: reads.append(path) or real_read(path))
+    assert listing.get_tile("archive", "000", entry=entry).lr_e.shape == (256, 256, 4)
+    assert len(reads) == 1

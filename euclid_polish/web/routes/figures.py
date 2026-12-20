@@ -29,7 +29,7 @@ from flask import jsonify, request, send_file
 from PIL import Image as PILImage
 
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import tile_entry
+from euclid_polish.eval.real_tiles import listing
 from euclid_polish.eval.stored_models import locations, model_list, model_specs, output_store
 from euclid_polish.web import errors
 from euclid_polish.web.helpers import (
@@ -92,7 +92,8 @@ def real_sr_items(limit: int = REAL_SR_LIMIT) -> dict[str, Any]:
         source, identifier = str(meta["source"]), str(meta["id"])
         items.append({
             "ref": f"{source}/{identifier}", "source": source, "id": identifier,
-            "source_label": tile_entry.SOURCE_INFO.get(source, {}).get("label", source),
+            "source_label": (listing.TILE_SOURCES[source].label if source in listing.TILE_SOURCES
+                             else source),
             "label": meta.get("label"), "created": meta.get("created"),
             "state": output_store.output_state(meta, current),
             "thumb": f"/api/figures/real-sr/{source}/{identifier}.jpg",

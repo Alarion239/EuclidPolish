@@ -12,9 +12,9 @@ from typing import Any
 import pytest
 from flask import Flask
 
+from euclid_polish.eval.real_tiles import archive_manifest as manifest_rules
 from euclid_polish.web import remote
 from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import archive_fields as archive_provider
 from euclid_polish.web.routes import archive_fields as routes
 
 
@@ -80,7 +80,7 @@ def _remote_fixture(tmp_path: Path, *, bundle_sha: str | None = None) -> dict[st
         "samples": [sample],
     }
     archive_manifest["collection_fingerprint"] = (
-        archive_provider.compute_collection_fingerprint(archive_manifest)
+        manifest_rules.compute_collection_fingerprint(archive_manifest)
     )
     remote_archive = tmp_path / "remote-archive.json"
     remote_archive.write_bytes(_json_bytes(archive_manifest))
@@ -127,19 +127,21 @@ def _install_sync_fakes(
             size_bytes=local.stat().st_size,
         )
 
-    def load_manifest(path: Path | str) -> dict[str, Any]:
+    def read_manifest(path: Path) -> manifest_rules.Manifest:
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
         assert payload["collection_fingerprint"] == (
-            archive_provider.compute_collection_fingerprint(payload)
+            manifest_rules.compute_collection_fingerprint(payload)
         )
-        return payload
+        plan = manifest_rules.Plan(payload["source_release"], payload["source"]["manifest_sha256"],
+                                   payload["source"]["plan_fingerprint"], payload["plan_fingerprint"])
+        return manifest_rules.Manifest(payload, plan, payload["collection_fingerprint"], 1, ())
 
     monkeypatch.setattr(routes.fasrc_config, "load", lambda: SimpleNamespace(
         data_dir="/remote/data",
     ))
     monkeypatch.setattr(routes, "ensure_ssh_connected", lambda: None)
     monkeypatch.setattr(routes.fasrc_fetcher, "fetch_one_file", fetch)
-    monkeypatch.setattr(routes.archive_fields, "SAMPLE_COUNT", 1)
+    monkeypatch.setattr(manifest_rules, "SAMPLE_COUNT", 1)
     monkeypatch.setattr(routes.archive_fields, "collection_root", lambda: local_root)
     monkeypatch.setattr(
         routes.archive_fields,
@@ -149,7 +151,7 @@ def _install_sync_fakes(
     monkeypatch.setattr(
         routes.archive_fields, "source_manifest_path", lambda: local_source,
     )
-    monkeypatch.setattr(routes.archive_fields, "load_manifest", load_manifest)
+    monkeypatch.setattr(manifest_rules, "read_manifest", read_manifest)
     monkeypatch.setattr(routes.archive_fields, "availability", lambda: {
         "ready": True,
         "sample_count": 1,
@@ -257,7 +259,7 @@ def test_archive_sync_relocates_complete_snapshot_and_source_provenance(
     assert installed["collection_fingerprint"] == (
         remote_files["payload"]["collection_fingerprint"]
     )
-    assert archive_provider.compute_collection_fingerprint(installed) == (
+    assert manifest_rules.compute_collection_fingerprint(installed) == (
         remote_files["payload"]["collection_fingerprint"]
     )
     synced_source = json.loads(local_source.read_text(encoding="utf-8"))

@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -21,8 +22,8 @@ from astropy.wcs import WCS
 
 from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.config import Config
+from euclid_polish.eval.real_tiles import archive_manifest
 from euclid_polish.web import app as web_app
-from euclid_polish.web.helpers import archive_fields
 from euclid_polish.web.helpers import status as web_status
 from euclid_polish.web.helpers import viewer_data as vd
 
@@ -220,15 +221,13 @@ def test_archive_field_cube_serves_the_vis_hdu_wcs(client, tmp_path, monkeypatch
     for band in vd.BAND_NAMES:
         hdus.append(fits.ImageHDU(np.zeros((4, 4), np.float32), header=vis_header, name=band))
     fits.HDUList(hdus).writeto(path)
-    field = archive_fields.ArchiveField(
+    field = archive_manifest.ArchiveField(
         sample_id=7, source_sample_id=1, parent_id="p1", field="EDF-F",
         ra=61.2, dec=-48.4, source_release="Q1_R1", source_plan_fingerprint="x",
-        position_index=0, position_name="north", path=path, bundle_sha256="",
-        bands={}, record={})
+        position_index=0, position_name="north", path=path, bundle_sha256="")
     monkeypatch.setattr(vd.archive_fields, "availability", lambda: {"ready": True})
-    monkeypatch.setattr(vd.archive_fields, "iter_comparison_fields", lambda: iter([field]))
-    monkeypatch.setattr(vd.archive_fields, "load_field",
-                        lambda _field: np.zeros((256, 256, 4), np.float32))
+    monkeypatch.setattr(vd.archive_fields, "load_collection", lambda: SimpleNamespace(
+        comparison_fields=(field,), load=lambda _field: np.zeros((256, 256, 4), np.float32)))
 
     meta = client.get("/viewer/meta/archive-fields").get_json()
     assert meta["objects"][0]["id"] == "7"
@@ -241,13 +240,14 @@ def test_archive_field_cube_serves_the_vis_hdu_wcs(client, tmp_path, monkeypatch
 def test_archive_field_labels_come_from_the_position(client, tmp_path, monkeypatch):
     """EDF-F/EDF-S were swapped in the stored label; the payload exposes the
     position-derived ``field`` and keeps ``stored_field``."""
-    field = archive_fields.ArchiveField(
+    field = archive_manifest.ArchiveField(
         sample_id=3, source_sample_id=0, parent_id="p", field="EDF-S",
         ra=52.93, dec=-28.09, source_release="Q1_R1", source_plan_fingerprint="x",
         position_index=0, position_name="c", path=tmp_path / "x.fits",
-        bundle_sha256="", bands={}, record={})
+        bundle_sha256="")
     monkeypatch.setattr(vd.archive_fields, "availability", lambda: {"ready": True})
-    monkeypatch.setattr(vd.archive_fields, "iter_comparison_fields", lambda: iter([field]))
+    monkeypatch.setattr(vd.archive_fields, "load_collection",
+                        lambda: SimpleNamespace(comparison_fields=(field,)))
     obj = client.get("/viewer/meta/archive-fields").get_json()["objects"][0]
     assert obj["field"] == "EDF-F"
     assert obj["stored_field"] == "EDF-S"

@@ -13,8 +13,10 @@ from astropy.io import fits
 from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import fits_images, headers, legacy_outputs, tile_entry
+from euclid_polish.eval.real_tiles.tile_source import TileSource, jwst_plane
 from euclid_polish.io import fits_values
 from euclid_polish.io.archive_values import number_of, text_of
+from euclid_polish.io.fs_stamp import tree_stamp
 from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
 
 
@@ -94,47 +96,69 @@ def saved_pairs(*, source: str | None = None) -> list[dict[str, Any]]:
     return results
 
 
-def entries() -> list[tile_entry.TileEntry]:
-    entries = []
-    for manifest in saved_pairs():
-        identifier = str(manifest.get("field_id") or "")
-        if not tile_entry.TILE_ID.fullmatch(identifier):
-            continue
-        directory = pair_root() / identifier
-        lr_input = (manifest.get("lr_input") or {}).get("file") or \
-            "starfull_inference/euclid_lr_vis_y_j_h.fits"
-        has_lr = (directory / lr_input).is_file()
-        vis = str((manifest.get("files") or {}).get("euclid") or "euclid_vis.fits")
-        header = headers.read_header(directory / (lr_input if has_lr else vis))
-        shape = fits_values.image_shape(header)
-        production = legacy_outputs.legacy_record(manifest.get("inference"), directory=directory,
-                                                  origin="pair")
-        extra_runs = manifest.get("model_inference")
-        others = [legacy_outputs.legacy_record(record, directory=directory, origin="pair")
-                  for record in (extra_runs.values() if isinstance(extra_runs, Mapping) else [])]
-        entries.append(tile_entry.TileEntry(
-            source="pair", id=identifier,
-            label=str(manifest.get("target_name") or identifier),
-            ra=number_of(manifest.get("ra_deg")),
-            dec=number_of(manifest.get("dec_deg")),
-            shape=shape, bands=tile_entry.BAND_NAMES if has_lr else ("VIS",), has_jwst=True,
-            polygon=headers.footprint(header, shape),
-            extras={"lr_file": lr_input if has_lr else None, "vis_file": vis,
-                    "jwst_bands": [dict(band) for band in manifest.get("jwst_bands") or []]
-                    or [{"filter": manifest.get("jwst_filters") or "JWST",
-                         "file": (manifest.get("files") or {}).get("jwst_native")}],
-                    "size_arcsec": manifest.get("size_arcsec"),
-                    "legacy_sr": production,
-                    "legacy_outputs": legacy_outputs.legacy_outputs(production, *others)},
-        ))
-    return entries
+class PairTiles(TileSource):
+    """The saved pairs."""
 
+    id = "pair"
+    label = "JWST × Euclid pairs"
+    description = "Downloaded JWST × Euclid comparison pairs."
 
-def load(entry: tile_entry.TileEntry) -> tuple[np.ndarray, fits.Header | None]:
-    directory = pair_root() / entry.id
-    source = entry.extras.get("lr_file") or entry.extras.get("vis_file")
-    cube, header = headers.fits_cube(directory / str(source))
-    if cube.shape[-1] == 1:
-        cube = cube * adu_per_s_to_electrons_factor(
-            header_magzero(header, source="pair VIS"), Config.get_band("VIS"))
-    return cube, headers.wcs_only_header(header)
+    def stamp(self) -> tuple:
+        return tree_stamp(pair_root(), 2)
+
+    def entries(self) -> list[tile_entry.TileEntry]:
+        entries = []
+        for manifest in saved_pairs():
+            identifier = str(manifest.get("field_id") or "")
+            if not tile_entry.TILE_ID.fullmatch(identifier):
+                continue
+            directory = pair_root() / identifier
+            lr_input = (manifest.get("lr_input") or {}).get("file") or \
+                "starfull_inference/euclid_lr_vis_y_j_h.fits"
+            has_lr = (directory / lr_input).is_file()
+            vis = str((manifest.get("files") or {}).get("euclid") or "euclid_vis.fits")
+            header = headers.read_header(directory / (lr_input if has_lr else vis))
+            shape = fits_values.image_shape(header)
+            production = legacy_outputs.legacy_record(manifest.get("inference"), directory=directory,
+                                                      origin="pair")
+            extra_runs = manifest.get("model_inference")
+            others = [legacy_outputs.legacy_record(record, directory=directory, origin="pair")
+                      for record in (extra_runs.values() if isinstance(extra_runs, Mapping) else [])]
+            entries.append(tile_entry.TileEntry(
+                source=self.id, id=identifier,
+                label=str(manifest.get("target_name") or identifier),
+                ra=number_of(manifest.get("ra_deg")),
+                dec=number_of(manifest.get("dec_deg")),
+                shape=shape, bands=tile_entry.BAND_NAMES if has_lr else ("VIS",), has_jwst=True,
+                polygon=headers.footprint(header, shape),
+                extras={"lr_file": lr_input if has_lr else None, "vis_file": vis,
+                        "jwst_bands": [dict(band) for band in manifest.get("jwst_bands") or []]
+                        or [{"filter": manifest.get("jwst_filters") or "JWST",
+                             "file": (manifest.get("files") or {}).get("jwst_native")}],
+                        "size_arcsec": manifest.get("size_arcsec"),
+                        "legacy_sr": production,
+                        "legacy_outputs": legacy_outputs.legacy_outputs(production, *others)},
+            ))
+        return entries
+
+    def load(self, entry: tile_entry.TileEntry) -> tuple[np.ndarray, fits.Header | None]:
+        cube, header = headers.fits_cube(self._euclid_file(entry))
+        if cube.shape[-1] == 1:
+            cube = cube * adu_per_s_to_electrons_factor(
+                header_magzero(header, source="pair VIS"), Config.get_band("VIS"))
+        return cube, headers.wcs_only_header(header)
+
+    def lr_path(self, entry: tile_entry.TileEntry) -> Path | None:
+        return self._euclid_file(entry)
+
+    def _euclid_file(self, entry: tile_entry.TileEntry) -> Path:
+        return pair_root() / entry.id / str(entry.extras.get("lr_file") or entry.extras["vis_file"])
+
+    def lr_header(self, entry: tile_entry.TileEntry) -> fits.Header | None:
+        return headers.wcs_only_header(headers.read_header(self._euclid_file(entry)))
+
+    def jwst_planes(self, entry: tile_entry.TileEntry) -> list[dict[str, Any]]:
+        directory = pair_root() / entry.id
+        return [jwst_plane(directory / str(band["file"]), str(band.get("filter") or "JWST"))
+                for band in entry.extras.get("jwst_bands") or []
+                if band.get("file") and (directory / str(band["file"])).is_file()]

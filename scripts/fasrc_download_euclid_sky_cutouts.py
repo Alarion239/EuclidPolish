@@ -75,11 +75,11 @@ from euclid_polish.catalog.downloader import (
     query_mosaic_tiles,
 )
 from euclid_polish.config import Config
-from euclid_polish.observability.reporter import Reporter
-from euclid_polish.web.helpers.archive_fields import (
+from euclid_polish.eval.real_tiles.archive_manifest import (
     compute_collection_fingerprint,
     compute_plan_fingerprint,
 )
+from euclid_polish.observability.reporter import Reporter
 
 # Sky-catalog location, catalogue filename, and cutouts subdir now live in
 # Config — see Config.EUCLID_SKY_DIR, Config.EuclidSky.SKY_CATALOG_FILENAME,

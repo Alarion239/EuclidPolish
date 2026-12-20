@@ -14,23 +14,6 @@ from astropy.io import fits
 from euclid_polish.config import Config
 from euclid_polish.sky.observation.q1_fields import q1_field_for
 
-SOURCES = ("nexus", "tile", "field", "archive", "eval", "poster", "pair")
-SOURCE_INFO: dict[str, dict[str, str]] = {
-    "nexus": {"label": "NEXUS × Euclid tiles",
-              "description": "255² Euclid tiles covering the NEXUS F200W mosaic, with JWST."},
-    "tile": {"label": "Cached 25.6″ tiles",
-             "description": "Four-band Euclid tiles cached anywhere in Q1 from the atlas."},
-    "field": {"label": "Legacy real fields",
-              "description": "256″ real fields cut into 100 tiles (legacy inference)."},
-    "archive": {"label": "Archive fields",
-                "description": "220 multipoint 25.6″ archive samples (Synthetic–Real)."},
-    "eval": {"label": "Evaluation objects",
-             "description": "Real lens candidates and galaxies of the catalogue evaluation."},
-    "poster": {"label": "Poster target",
-               "description": "The 102.4″ poster galaxy LR."},
-    "pair": {"label": "JWST × Euclid pairs",
-             "description": "Downloaded JWST × Euclid comparison pairs."},
-}
 BAND_NAMES = tuple(Config.LR_INPUT_BAND_NAMES)
 
 TILE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$")
@@ -131,12 +114,6 @@ def _jsonable(value: Any) -> Any:
     if isinstance(value, float) and not np.isfinite(value):
         return None
     return value
-
-
-def check_source(source: str) -> str:
-    if source not in SOURCES:
-        raise RealTileError(404, f"unknown real-tile source {source!r}")
-    return source
 
 
 def check_id(identifier: str) -> str:

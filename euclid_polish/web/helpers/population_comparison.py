@@ -7,6 +7,7 @@ result is a small JSON artifact consumed by the React comparison page.
 from __future__ import annotations
 
 import csv
+import dataclasses
 import hashlib
 import json
 import math
@@ -622,18 +623,9 @@ def _synthetic_paths(
     return records, sources
 
 
-def _archive_provider() -> Any:
-    """Return the shared, manifest-backed archive-field provider.
-
-    The provider module is imported at the top of this file; this
-    indirection is the seam tests patch to substitute a fake provider.
-    """
-    return archive_fields
-
-
 def _archive_collection_state() -> dict[str, Any]:
     try:
-        raw = _archive_provider().availability()
+        raw = archive_fields.availability()
     except (ImportError, ModuleNotFoundError) as exc:
         return {
             "available": False,
@@ -936,36 +928,12 @@ def _center_crop(array: np.ndarray, size: int) -> np.ndarray:
     return array[y0:y0 + size, x0:x0 + size]
 
 
-def _archive_fields(manifest: dict[str, Any]) -> Iterator[
-    tuple[np.ndarray, dict[str, Any]]
-]:
-    provider = _archive_provider()
-    for sample in provider.iter_comparison_fields(manifest):
-        metadata = {
-            key: getattr(sample, key, None)
-            for key in (
-                "sample_id",
-                "source_sample_id",
-                "parent_id",
-                "field",
-                "ra",
-                "dec",
-                "source_release",
-                "source_plan_fingerprint",
-                "position_index",
-                "position_name",
-                "bundle_sha256",
-            )
-        }
-        if isinstance(sample, dict):
-            metadata.update({key: sample.get(key) for key in metadata})
-        if metadata["sample_id"] is None or not metadata["parent_id"]:
-            raise ValueError(
-                "archive field metadata must include sample_id and parent_id"
-            )
-        yield np.asarray(
-            provider.load_field(sample, manifest), dtype=np.float32,
-        ), metadata
+def _archive_fields(collection: archive_fields.Collection) -> Iterator[tuple[np.ndarray, dict[str, Any]]]:
+    """The pixels and the provenance of every field that may be compared."""
+    for field in collection.comparison_fields:
+        metadata = dataclasses.asdict(field)
+        del metadata["path"]
+        yield collection.load(field), metadata
 
 
 def _normalise_field(field: np.ndarray) -> np.ndarray:
@@ -2047,8 +2015,7 @@ def build_comparison(
         raise FileNotFoundError(
             "multipoint Euclid archive collection has no completed samples"
         )
-    provider = _archive_provider()
-    manifest = provider.load_manifest()
+    collection = archive_fields.load_collection()
     inputs_before = _comparison_input_state(archive_state)
 
     total = synthetic_count + real_count
@@ -2081,7 +2048,7 @@ def build_comparison(
     real_acc = _FieldAccumulator()
     real_detection = DetectionAccumulator()
     real_sample_metadata: list[dict[str, Any]] = []
-    for field, metadata in _archive_fields(manifest):
+    for field, metadata in _archive_fields(collection):
         normalized = _normalise_field(field)
         real_acc.add(
             normalized,

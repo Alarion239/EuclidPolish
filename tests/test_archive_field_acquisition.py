@@ -10,7 +10,7 @@ import pytest
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from euclid_polish.web.helpers import archive_fields
+from euclid_polish.eval.real_tiles import archive_fields, archive_manifest
 from scripts import fasrc_download_euclid_sky_cutouts as sampling
 
 
@@ -121,8 +121,9 @@ def test_plan_is_44_by_5_deterministic_and_does_not_change_source(tmp_path):
     assert first["plan"]["parent_download_size_vis_pixels"] == 1920
     manifest_path = tmp_path / "archive_fields_manifest.json"
     manifest_path.write_text(json.dumps(first), encoding="utf-8")
-    loaded = archive_fields.load_manifest(manifest_path)
-    assert loaded["collection_fingerprint"] == first["collection_fingerprint"]
+    loaded = archive_manifest.read_manifest(manifest_path)
+    assert loaded.fields == ()                                  # planned, nothing downloaded
+    assert loaded.collection_fingerprint == first["collection_fingerprint"]
 
 
 def test_forced_redownload_is_persisted_and_ordinary_resume_does_not_reuse(
@@ -221,7 +222,7 @@ def test_1920_parent_cutout_covers_all_five_offset_tiles():
         ),
     )
     raw = {
-        band: (pixels, header.copy()) for band in archive_fields.BAND_NAMES
+        band: (pixels, header.copy()) for band in archive_manifest.BAND_NAMES
     }
     for _name, east, north in sampling.ARCHIVE_FIELDS_PATTERN:
         ra, dec = sampling._offset_coordinate(10.0, 20.0, east, north)
@@ -239,7 +240,7 @@ def test_atomic_bundle_round_trips_through_shared_provider(tmp_path):
     manifest = sampling._new_archive_fields_manifest(source, source_sha)
     sample = manifest["samples"][0]
     sample["archive_parents"] = {
-        band: _parent(band, 0) for band in archive_fields.BAND_NAMES
+        band: _parent(band, 0) for band in archive_manifest.BAND_NAMES
     }
     centre = WCS(_raw_bands()["VIS"][1]).celestial.pixel_to_world(300.0, 300.0)
     sample["ra"] = float(centre.ra.deg)
@@ -257,12 +258,13 @@ def test_atomic_bundle_round_trips_through_shared_provider(tmp_path):
     sample.update(metadata)
     sample["status"] = "written"
     sample["output_path"] = str(target)
-    manifest["collection_fingerprint"] = archive_fields.compute_collection_fingerprint(
+    manifest["collection_fingerprint"] = archive_manifest.compute_collection_fingerprint(
         manifest
     )
     manifest_path = root / "archive_fields_manifest.json"
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    cube = archive_fields.load_field(0, manifest_file=manifest_path)
+    collection = archive_fields.load_collection(manifest_path)
+    cube = collection.load(collection.field(0))
     assert cube.shape == (256, 256, 4)
     assert np.all(np.isfinite(cube))
     assert metadata["bundle_sha256"] == sampling._sha256_file(target)

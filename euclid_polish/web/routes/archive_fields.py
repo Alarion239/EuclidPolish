@@ -13,7 +13,7 @@ from typing import Any
 
 from flask import jsonify
 
-from euclid_polish.eval.real_tiles import archive_fields
+from euclid_polish.eval.real_tiles import archive_fields, archive_manifest
 from euclid_polish.web import fasrc_config, fasrc_fetcher
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.remote import ensure_ssh_connected
@@ -102,7 +102,7 @@ def _sync_archive_fields(cap) -> dict[str, Any]:
         f"{remote_sky_root}/vis_noise_samples/vis_noise_sampling_manifest.json"
     )
 
-    cap.tick(0, archive_fields.SAMPLE_COUNT + 2, "connecting to FASRC")
+    cap.tick(0, archive_manifest.SAMPLE_COUNT + 2, "connecting to FASRC")
     ensure_ssh_connected()
     protected: set[str] = set()
     archive_cache = _fetch_required(
@@ -115,10 +115,10 @@ def _sync_archive_fields(cap) -> dict[str, Any]:
         max_bytes=32 * 1024 * 1024,
         protected=protected,
     )
-    remote_archive = archive_fields.load_manifest(archive_cache)
+    remote_archive = archive_manifest.read_manifest(archive_cache)
     remote_source = _read_json(source_cache, "remote VIS source manifest")
     source_sha = _sha256(source_cache)
-    if source_sha != str(remote_archive["source"]["manifest_sha256"]):
+    if source_sha != remote_archive.plan.source_manifest_sha256:
         raise RuntimeError(
             "archive collection was built from a different VIS-pointing manifest"
         )
@@ -128,11 +128,11 @@ def _sync_archive_fields(cap) -> dict[str, Any]:
         remote_sha256=source_sha,
     )
 
-    samples = list(remote_archive.get("samples") or [])
-    if len(samples) != archive_fields.SAMPLE_COUNT:
+    samples = list(remote_archive.payload["samples"])
+    if len(samples) != archive_manifest.SAMPLE_COUNT:
         raise RuntimeError(
             f"archive collection has {len(samples)} samples; "
-            f"expected {archive_fields.SAMPLE_COUNT}"
+            f"expected {archive_manifest.SAMPLE_COUNT}"
         )
 
     local_root = archive_fields.collection_root()
@@ -171,9 +171,9 @@ def _sync_archive_fields(cap) -> dict[str, Any]:
             )
             sample["error"] = None
             local_samples.append(sample)
-            cap.tick(index, archive_fields.SAMPLE_COUNT + 2, f"archive field {index}/220")
+            cap.tick(index, archive_manifest.SAMPLE_COUNT + 2, f"archive field {index}/220")
 
-        local_payload = dict(remote_archive)
+        local_payload = dict(remote_archive.payload)
         local_payload["samples"] = local_samples
         local_payload["sync"] = {
             "remote_manifest": remote_manifest,
@@ -182,13 +182,12 @@ def _sync_archive_fields(cap) -> dict[str, Any]:
             "source_manifest_sha256": source_sha,
             "completed_samples": len(local_samples),
         }
-        if archive_fields.compute_collection_fingerprint(local_payload) != str(
-            remote_archive["collection_fingerprint"]
-        ):
+        if (archive_manifest.compute_collection_fingerprint(local_payload)
+                != remote_archive.collection_fingerprint):
             raise RuntimeError("local archive relocation changed collection identity")
         staged_manifest = staging_root / archive_fields.ARCHIVE_FIELDS_MANIFEST
         _write_json(staged_manifest, local_payload)
-        archive_fields.load_manifest(staged_manifest)
+        archive_manifest.read_manifest(staged_manifest)
         staged_source = staging_root / "vis_noise_sampling_manifest.json"
         _write_json(staged_source, synced_source)
 
@@ -206,8 +205,8 @@ def _sync_archive_fields(cap) -> dict[str, Any]:
         reasons = "; ".join(str(item) for item in state.get("reasons") or [])
         raise RuntimeError(f"synchronized archive collection is not ready: {reasons}")
     cap.tick(
-        archive_fields.SAMPLE_COUNT + 2,
-        archive_fields.SAMPLE_COUNT + 2,
+        archive_manifest.SAMPLE_COUNT + 2,
+        archive_manifest.SAMPLE_COUNT + 2,
         "multipoint archive collection ready",
     )
     cap.write(

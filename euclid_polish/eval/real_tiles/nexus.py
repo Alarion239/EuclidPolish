@@ -15,7 +15,9 @@ from astropy.io import fits
 from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import headers, legacy_outputs, tile_entry
+from euclid_polish.eval.real_tiles.tile_source import TileSource, jwst_plane
 from euclid_polish.io.archive_values import number_of, safe_name
+from euclid_polish.io.fs_stamp import tree_stamp
 from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
 
 NEXUS_TILE_SIDE = 255
@@ -122,53 +124,80 @@ def _nexus_jwst_bands(directory: Path, manifest: Mapping[str, Any],
             if name in files and (directory / files[name]).is_file()]
 
 
-def entries() -> list[tile_entry.TileEntry]:
-    entries = []
-    for field_id, manifest in manifests():
-        directory = nexus_field_root() / field_id
-        polygons = nexus_tile_polygons(field_id)
-        for position, tile in enumerate(manifest["tiles"]):
-            if not isinstance(tile, Mapping):
-                continue
-            lr_file = tile.get("lr_file")
-            has_lr = isinstance(lr_file, str) and (directory / lr_file).is_file()
-            jwst_file = tile.get("jwst_file")
-            has_jwst = isinstance(jwst_file, str) and (directory / jwst_file).is_file()
-            legacy = legacy_outputs.legacy_record(tile.get("inference"), directory=directory,
-                                                  origin="nexus-field")
-            identifier = nexus_tile_id(manifest, tile, position)
-            index = int(tile.get("source_index", tile.get("index", position)))
-            jwst_bands = _nexus_jwst_bands(directory, manifest, tile) if has_jwst else []
-            entries.append(tile_entry.TileEntry(
-                source="nexus", id=identifier,
-                label=f"NEXUS {manifest.get('filter') or ''} tile {index:04d}".strip(),
-                ra=number_of(tile.get("ra_deg")),
-                dec=number_of(tile.get("dec_deg")),
-                shape=(NEXUS_TILE_SIDE, NEXUS_TILE_SIDE),
-                bands=tile_entry.BAND_NAMES if has_lr else ("VIS",),
-                has_jwst=has_jwst, polygon=polygons.get(position),
-                extras={
-                    "field_id": field_id, "position": position, "source_index": index,
-                    "filter": manifest.get("filter"),
-                    "lr_file": lr_file if has_lr else None,
-                    "vis_file": euclid_files(tile).get("VIS"),
-                    "jwst_file": jwst_file if has_jwst else None,
-                    "jwst_bands": jwst_bands,
-                    "euclid_tile_index": tile.get("euclid_tile_index"),
-                    "legacy_sr": legacy,
-                    "legacy_outputs": legacy_outputs.legacy_outputs(legacy),
-                },
-            ))
-    return entries
+def _directory(entry: tile_entry.TileEntry) -> Path:
+    return nexus_field_root() / str(entry.extras["field_id"])
 
 
-def load(entry: tile_entry.TileEntry) -> tuple[np.ndarray, fits.Header | None]:
-    directory = nexus_field_root() / str(entry.extras["field_id"])
-    source = entry.extras.get("lr_file") or entry.extras.get("vis_file")
-    if not source:
-        raise tile_entry.RealTileError(404, f"{entry.ref} has no cached Euclid LR")
-    cube, header = headers.fits_cube(directory / str(source))
-    if cube.shape[-1] == 1:                      # VIS-only (ADU/s) cache
-        cube = cube * adu_per_s_to_electrons_factor(
-            header_magzero(header, source="NEXUS VIS"), Config.get_band("VIS"))
-    return cube, header
+class NexusTiles(TileSource):
+    """The tiles of the NEXUS fields."""
+
+    id = "nexus"
+    label = "NEXUS × Euclid tiles"
+    description = "255² Euclid tiles covering the NEXUS F200W mosaic, with JWST."
+
+    def stamp(self) -> tuple:
+        return tree_stamp(nexus_field_root(), 2)
+
+    def entries(self) -> list[tile_entry.TileEntry]:
+        entries = []
+        for field_id, manifest in manifests():
+            directory = nexus_field_root() / field_id
+            polygons = nexus_tile_polygons(field_id)
+            for position, tile in enumerate(manifest["tiles"]):
+                if not isinstance(tile, Mapping):
+                    continue
+                lr_file = tile.get("lr_file")
+                has_lr = isinstance(lr_file, str) and (directory / lr_file).is_file()
+                jwst_file = tile.get("jwst_file")
+                has_jwst = isinstance(jwst_file, str) and (directory / jwst_file).is_file()
+                legacy = legacy_outputs.legacy_record(tile.get("inference"), directory=directory,
+                                                      origin="nexus-field")
+                identifier = nexus_tile_id(manifest, tile, position)
+                index = int(tile.get("source_index", tile.get("index", position)))
+                jwst_bands = _nexus_jwst_bands(directory, manifest, tile) if has_jwst else []
+                entries.append(tile_entry.TileEntry(
+                    source=self.id, id=identifier,
+                    label=f"NEXUS {manifest.get('filter') or ''} tile {index:04d}".strip(),
+                    ra=number_of(tile.get("ra_deg")),
+                    dec=number_of(tile.get("dec_deg")),
+                    shape=(NEXUS_TILE_SIDE, NEXUS_TILE_SIDE),
+                    bands=tile_entry.BAND_NAMES if has_lr else ("VIS",),
+                    has_jwst=has_jwst, polygon=polygons.get(position),
+                    extras={
+                        "field_id": field_id, "position": position, "source_index": index,
+                        "filter": manifest.get("filter"),
+                        "lr_file": lr_file if has_lr else None,
+                        "vis_file": euclid_files(tile).get("VIS"),
+                        "jwst_file": jwst_file if has_jwst else None,
+                        "jwst_bands": jwst_bands,
+                        "euclid_tile_index": tile.get("euclid_tile_index"),
+                        "legacy_sr": legacy,
+                        "legacy_outputs": legacy_outputs.legacy_outputs(legacy),
+                    },
+                ))
+        return entries
+
+    def load(self, entry: tile_entry.TileEntry) -> tuple[np.ndarray, fits.Header | None]:
+        path = self.lr_path(entry)
+        if path is None:
+            raise tile_entry.RealTileError(404, f"{entry.ref} has no cached Euclid LR")
+        cube, header = headers.fits_cube(path)
+        if cube.shape[-1] == 1:                      # VIS-only (ADU/s) cache
+            cube = cube * adu_per_s_to_electrons_factor(
+                header_magzero(header, source="NEXUS VIS"), Config.get_band("VIS"))
+        return cube, header
+
+    def lr_path(self, entry: tile_entry.TileEntry) -> Path | None:
+        relative = entry.extras.get("lr_file") or entry.extras.get("vis_file")
+        return _directory(entry) / str(relative) if relative else None
+
+    def lr_header(self, entry: tile_entry.TileEntry) -> fits.Header | None:
+        path = self.lr_path(entry)
+        return headers.wcs_only_header(headers.read_header(path)) if path else None
+
+    def jwst_planes(self, entry: tile_entry.TileEntry) -> list[dict[str, Any]]:
+        if not entry.extras.get("jwst_file"):
+            return []
+        bands = entry.extras.get("jwst_bands") or [
+            {"filter": entry.extras.get("filter") or "JWST", "file": entry.extras["jwst_file"]}]
+        return [jwst_plane(_directory(entry) / str(band["file"]), str(band["filter"])) for band in bands]

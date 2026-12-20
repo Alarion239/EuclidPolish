@@ -11,6 +11,7 @@ from astropy.io import fits
 
 from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import headers, tile_entry
+from euclid_polish.eval.real_tiles.tile_source import TileSource
 from euclid_polish.io import fits_values, tolerant
 from euclid_polish.io.fs_stamp import tree_stamp
 
@@ -23,48 +24,55 @@ def _eval_rows() -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-def entries() -> list[tile_entry.TileEntry]:
-    root = Path(Config.EVAL_RESULTS_DIR)
-    entries = []
-    for row in _eval_rows():
-        if str(row.get("ok", "")).lower() != "true":
-            continue
-        sub = str(row.get("out_subdir") or row.get("id") or "")
-        ra, dec = tolerant.finite(row.get("ra")), tolerant.finite(row.get("dec"))
-        if not tile_entry.TILE_ID.fullmatch(sub) or ra is None or dec is None:
-            continue                          # synthetic objects have no sky position
-        path = root / sub / "original_stack.fits"
-        if not path.is_file():
-            continue
-        header = headers.read_header(path)
-        shape = fits_values.image_shape(header)
-        grade = str(row.get("grade") or "").strip()
-        entries.append(tile_entry.TileEntry(
-            source="eval", id=sub,
-            label=f"{row.get('id') or sub}" + (f" · {grade}" if grade else ""),
-            ra=ra, dec=dec, shape=shape, polygon=headers.footprint(header, shape),
-            extras={"grade": grade,
-                    "kind": "lens" if grade in {"A", "B", "C"} else "galaxy",
-                    "flux_ratio_sr_over_lr": tolerant.finite(row.get("flux_ratio_sr_over_lr")),
-                    # The evaluation SR records no model identity: listed, not a tier.
-                    "legacy_sr": ({"file": "SR.fits", "origin": "evaluation", "spec": None,
-                                   "identity": None, "fingerprint": None, "legacy": True}
-                                  if (root / sub / "SR.fits").is_file() else None)},
-        ))
-    return entries
+class CatalogTargets(TileSource):
+    """The objects of the last catalog evaluation."""
 
+    id = "eval"
+    label = "Evaluation objects"
+    description = "Real lens candidates and galaxies of the catalogue evaluation."
 
-def load(entry: tile_entry.TileEntry) -> tuple[np.ndarray, fits.Header | None]:
-    path = Path(Config.EVAL_RESULTS_DIR) / entry.id / "original_stack.fits"
-    cube, header = headers.fits_cube(path)
-    return cube, headers.wcs_only_header(header)
+    def stamp(self) -> tuple:
+        # Depth 1 reaches manifest.csv and every per-object ``<sub>/`` directory,
+        # whose mtime moves when its original_stack.fits / SR.fits is added or
+        # atomically replaced (the lister reads both, not just the manifest).
+        return tree_stamp(Config.EVAL_RESULTS_DIR, 1)
 
+    def entries(self) -> list[tile_entry.TileEntry]:
+        root = Path(Config.EVAL_RESULTS_DIR)
+        entries = []
+        for row in _eval_rows():
+            if str(row.get("ok", "")).lower() != "true":
+                continue
+            sub = str(row.get("out_subdir") or row.get("id") or "")
+            ra, dec = tolerant.finite(row.get("ra")), tolerant.finite(row.get("dec"))
+            if not tile_entry.TILE_ID.fullmatch(sub) or ra is None or dec is None:
+                continue                          # synthetic objects have no sky position
+            path = root / sub / "original_stack.fits"
+            if not path.is_file():
+                continue
+            header = headers.read_header(path)
+            shape = fits_values.image_shape(header)
+            grade = str(row.get("grade") or "").strip()
+            entries.append(tile_entry.TileEntry(
+                source=self.id, id=sub,
+                label=f"{row.get('id') or sub}" + (f" · {grade}" if grade else ""),
+                ra=ra, dec=dec, shape=shape, polygon=headers.footprint(header, shape),
+                extras={"grade": grade,
+                        "kind": "lens" if grade in {"A", "B", "C"} else "galaxy",
+                        "flux_ratio_sr_over_lr": tolerant.finite(row.get("flux_ratio_sr_over_lr")),
+                        # The evaluation SR records no model identity: listed, not a tier.
+                        "legacy_sr": ({"file": "SR.fits", "origin": "evaluation", "spec": None,
+                                       "identity": None, "fingerprint": None, "legacy": True}
+                                      if (root / sub / "SR.fits").is_file() else None)},
+            ))
+        return entries
 
-def stamp() -> tuple:
-    # Depth 1 reaches manifest.csv and every per-object ``<sub>/`` directory,
-    # whose mtime moves when its original_stack.fits / SR.fits is added or
-    # atomically replaced (the lister reads both, not just the manifest).
-    return tree_stamp(Config.EVAL_RESULTS_DIR, 1)
+    def load(self, entry: tile_entry.TileEntry) -> tuple[np.ndarray, fits.Header | None]:
+        cube, header = headers.fits_cube(self.lr_path(entry))
+        return cube, headers.wcs_only_header(header)
+
+    def lr_path(self, entry: tile_entry.TileEntry) -> Path:
+        return Path(Config.EVAL_RESULTS_DIR) / entry.id / "original_stack.fits"
 
 
 def catalogue_sr_path(entry: tile_entry.TileEntry) -> Path | None:

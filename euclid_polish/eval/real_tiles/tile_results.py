@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 from astropy.io import fits
 
-from euclid_polish.eval.real_tiles import cached_tiles, headers, listing, tile_entry
+from euclid_polish.eval.real_tiles import headers, listing, tile_entry
 from euclid_polish.eval.stored_models import locations, model_specs, output_store
 
 
@@ -64,7 +64,7 @@ def load_output(entry: tile_entry.TileEntry, spec: str, *, current: str | None =
 
 
 def disk_usage(entry: tile_entry.TileEntry) -> dict[str, int]:
-    """Bytes a tile occupies: its own cache (``tile`` source), its model
+    """Bytes a tile occupies: the directory of its own, its model
     outputs, its member-SR cache and its legacy SR files (NEXUS / pair
     inference); ``total_bytes`` sums them."""
     def size(path: Path) -> int:
@@ -74,7 +74,8 @@ def disk_usage(entry: tile_entry.TileEntry) -> dict[str, int]:
             return path.stat().st_size
         return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
 
-    own = size(cached_tiles.tiles_root() / entry.id) if entry.source == "tile" else 0
+    directory = listing.tile_source(entry.source).own_directory(entry)
+    own = size(directory) if directory is not None else 0
     outputs = size(locations.output_dir(entry.source, entry.id))
     cache = size(locations.member_cache_dir(entry.source, entry.id))
     legacy = sum(size(Path(str(record["path"])))

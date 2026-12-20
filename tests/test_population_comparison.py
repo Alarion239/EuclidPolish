@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
+from euclid_polish.eval.real_tiles import archive_manifest
 from euclid_polish.web import remote
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import population_comparison as comparison
@@ -289,31 +290,14 @@ def test_population_field_normalisation_accepts_fits_plane_order():
     np.testing.assert_array_equal(normalized[..., 2], cube[2, :255, :255])
 
 
-def test_archive_field_provider_preserves_parent_and_sample_metadata(monkeypatch):
-    class Sample:
-        sample_id = 12
-        source_sample_id = 3
-        parent_id = "archive-parent-3"
-        field = "EDF-N"
-        ra = 17.2
-        dec = 66.1
-        source_release = "Q1"
-        source_plan_fingerprint = "p" * 64
-
-    class Provider:
-        @staticmethod
-        def iter_comparison_fields(manifest):
-            assert manifest == {"kind": "euclid_archive_fields"}
-            yield Sample()
-
-        @staticmethod
-        def load_field(sample, manifest):
-            assert isinstance(sample, Sample)
-            assert manifest == {"kind": "euclid_archive_fields"}
-            return np.ones((256, 256, 4), dtype=np.float32)
-
-    monkeypatch.setattr(comparison, "_archive_provider", lambda: Provider)
-    fields = list(_archive_fields({"kind": "euclid_archive_fields"}))
+def test_archive_fields_keep_their_parent_and_sample():
+    sample = archive_manifest.ArchiveField(
+        sample_id=12, source_sample_id=3, parent_id="archive-parent-3", field="EDF-N", ra=17.2, dec=66.1,
+        source_release="Q1", source_plan_fingerprint="p" * 64, position_index=2,
+        position_name="southeast", path=Path("field_0012.fits"), bundle_sha256="b" * 64)
+    collection = SimpleNamespace(comparison_fields=(sample,),
+                                 load=lambda _field: np.ones((256, 256, 4), dtype=np.float32))
+    fields = list(_archive_fields(collection))
 
     assert len(fields) == 1
     field, metadata = fields[0]
@@ -321,6 +305,7 @@ def test_archive_field_provider_preserves_parent_and_sample_metadata(monkeypatch
     assert metadata["sample_id"] == 12
     assert metadata["parent_id"] == "archive-parent-3"
     assert metadata["field"] == "EDF-N"
+    assert "path" not in metadata
 
 
 def test_build_requires_ready_multipoint_archive_without_legacy_fallback(
