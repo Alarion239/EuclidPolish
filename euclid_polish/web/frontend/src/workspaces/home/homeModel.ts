@@ -35,8 +35,7 @@ export type ModelSpecRow = {
   fingerprint?: string | null;
   reason?: string | null;
   label?: string;
-  combiner_kind?: string | null;
-  details?: { mix_space?: string | null; fitted_at?: string | null; [key: string]: unknown } | null;
+  details?: Record<string, unknown> | null;
   [key: string]: unknown;
 };
 
@@ -88,11 +87,11 @@ export function universalScore(u: UniversalSlice | null | undefined): UniversalS
   return { mean, bands, stale: !!p.stale, scoredAt: row?.score?.scored_at ?? null };
 }
 
-/* ── members ────────────────────────────────────────────────────────────── */
+/* ── models ─────────────────────────────────────────────────────────────── */
 
-/** ["member_199", …, "member_202"] → "members 199–202" (runs of consecutive
+/** ["member_199", …, "member_202"] → "models 199–202" (runs of consecutive
  *  numbers become ranges); null for an empty list. */
-export function memberRange(names: readonly string[]): string | null {
+export function modelRange(names: readonly string[]): string | null {
   const nums = names.map((n) => String(n).trim().replace(/^member_/, "")).filter((n) => /^\d+$/.test(n));
   if (!nums.length) return null;
   const sorted = [...new Set(nums)].sort((a, b) => Number(a) - Number(b));
@@ -105,7 +104,7 @@ export function memberRange(names: readonly string[]): string | null {
     else for (let k = i; k <= j; k += 1) parts.push(sorted[k]);
     i = j + 1;
   }
-  return `${sorted.length === 1 ? "member" : "members"} ${parts.join(", ")}`;
+  return `${sorted.length === 1 ? "model" : "models"} ${parts.join(", ")}`;
 }
 
 /* ── tracking catch-up note ────────────────────────────────────────────── */

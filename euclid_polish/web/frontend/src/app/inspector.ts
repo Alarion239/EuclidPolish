@@ -1,7 +1,7 @@
 /* Inspector registry + URL sync (contract C8).
  *
- *   registerInspector("member", MemberInspector, { title: (id) => `Member ${id}` });
- *   openInspector({ kind: "member", id: "member_196" });   // opens the right-hand panel
+ *   registerInspector("member", MemberInspector, { title: (id) => `Model ${id}` });
+ *   openInspector({ kind: "member", id: "member_279" });   // opens the right-hand panel
  *   closeInspector();
  *
  * The state (current target, back/forward history, pins) lives in

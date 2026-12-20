@@ -158,7 +158,7 @@ function KneePlots({ rows, p }: { rows: CsvRow[]; p: ChartProps }) {
     const series: Series[] = list.map((c) => {
       const y = minus(c.y, ref);
       if (c.kind === "mean" || c.kind === "gate") {
-        return { x: c.x, y, color: c.kind === "mean" ? C.mean : C.comb, width: 2.6, dots: true, dash: c.kind === "mean" ? [6, 3] : undefined,
+        return { x: c.x, y, color: c.kind === "mean" ? C.main : C.second, width: 2.6, dots: true, dash: c.kind === "mean" ? [6, 3] : undefined,
           name: c.kind === "mean" ? "plain mean" : "production gate", key: c.kind };
       }
       if (c.kind === "group") {
@@ -177,8 +177,8 @@ function KneePlots({ rows, p }: { rows: CsvRow[]; p: ChartProps }) {
 
   const legend = useMemo<LegendItem[]>(() => {
     const items: LegendItem[] = [
-      { label: "production gate", key: "gate", color: C.comb, line: true },
-      { label: "plain mean", key: "mean", color: C.mean, line: true, dash: true },
+      { label: "production gate", key: "gate", color: C.second, line: true },
+      { label: "plain mean", key: "mean", color: C.main, line: true, dash: true },
     ];
     if (groupOrder.length) {
       for (const g of groupOrder) items.push({ label: g, key: `group:${g}`, color: groupColours.of(g).color });
@@ -253,7 +253,7 @@ function IntegratedPlots({ rows, p }: { rows: CsvRow[]; p: ChartProps }) {
       });
     }
     const refs = rows.filter((r) => r.band === band && (r.kind === "mean" || r.kind === "gate"));
-    const guides: Guide[] = refs.map((r) => ({ axis: "y", v: num(r.integrated_psnr) ?? NaN, color: r.kind === "mean" ? C.mean : C.comb,
+    const guides: Guide[] = refs.map((r) => ({ axis: "y", v: num(r.integrated_psnr) ?? NaN, color: r.kind === "mean" ? C.main : C.second,
       dash: r.kind === "mean" ? [6, 3] : undefined, width: 1.6, label: r.kind === "mean" ? "plain mean" : "gate" }));
     const yDomain = paddedDomain([...at.map((r) => num(r.integrated_psnr)), ...guides.map((g) => g.v)], { pad: 0.08, minSpan: 0.2 });
     return { band, series, guides, yDomain };

@@ -184,7 +184,7 @@ describe("System › Storage", () => {
     expect(screen.getByText("low")).toBeTruthy();
     expect(screen.getByText(/171 GiB of 441 GiB used is ours/)).toBeTruthy();
     expect(screen.getByText(/Warns below 25 GiB free or at 95% used \(here and on Home\)/)).toBeTruthy();
-    expect(screen.getByText("Experiments: member-SR cache 1 GiB of its 4 GiB budget, outputs 2 GiB; 5 GiB kept free.")).toBeTruthy();
+    expect(screen.getByText("Experiments: SR cache 1 GiB of its 4 GiB budget, outputs 2 GiB; 5 GiB kept free.")).toBeTruthy();
   });
 
   it("shows no badge when the disk is fine", async () => {
@@ -396,8 +396,8 @@ describe("System › Lineage", () => {
     show(<Lineage />);
     const note = await screen.findByText(/carry no model id/);
     expect(note.closest(".ui-callout")?.textContent).toBe("98% of records carry no model id, so each record takes its Loop stage's verdict.");
-    // The bottom "no active member carries a provenance id" note would repeat it.
-    expect(screen.queryByText(/No active member carries a provenance id/)).toBeNull();
+    // The bottom "no model carries a provenance id" note would repeat it.
+    expect(screen.queryByText(/No model carries a provenance id/)).toBeNull();
     await waitFor(() => expect(screen.getAllByRole("radio").map((x) => x.textContent)).toEqual(["All", "Current · 42", "Stale · 11,303"]));
     // One count: the rows that loaded out of the server's total (no second "N rows").
     expect(await screen.findByText("showing 3 of 11,345")).toBeTruthy();

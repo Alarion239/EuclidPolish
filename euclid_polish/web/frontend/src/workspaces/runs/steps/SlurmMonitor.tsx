@@ -192,7 +192,7 @@ const BANDS: [keyof CurveRec, string][] = [["psnr_vis", "VIS"], ["psnr_y_e", "Y_
 
 /** Per-step validation PSNR / loss of a run: the Reporter metric events when
  *  present (live), else the run's wall-time window of the training log.
- *  `title` names it (an array task's curve names its member). */
+ *  `title` names it (an array task's curve names its model). */
 export function TrainingCurve(
   { startedAt, endedAt, stepId, eventRecords, title = "Training curves" }:
   { startedAt?: number; endedAt?: number; stepId?: string | null; eventRecords?: CurveRec[]; title?: string },
@@ -218,7 +218,7 @@ export function TrainingCurve(
     };
     if (metric === "psnr") {
       for (const [k, band] of BANDS) push(k, bandColor(band), band);
-      push("psnr_stretched", C.mean, "joint", 2.4);
+      push("psnr_stretched", C.main, "joint", 2.4);
     } else push("loss", C.baseline, "loss", 2.2);
     if (!series.length) return null;
     const xDomain: [number, number] = [Math.min(...xs), Math.max(Math.max(...xs), Math.min(...xs) + 1)];

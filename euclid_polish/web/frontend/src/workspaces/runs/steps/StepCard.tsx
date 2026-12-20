@@ -335,7 +335,7 @@ export function StepCard({
           .filter((k) => k !== "n_gpus" || step.needs_gpu)
           .map((k) => {
             const locked = (k === "n_cpus" && step.fixed_cpus != null) || (k === "n_gpus" && step.fixed_gpus != null);
-            const perModel = step.step_id === "ensemble_train" ? " / member" : "";
+            const perModel = step.step_id === "ensemble_train" ? " / model" : "";
             return (
               <Field key={k} label={`${RESOURCE_LABEL[k]}${perModel}`} error={resErrors[k]}
                 hint={locked ? "Fixed for this step." : k === "time_limit" ? "SLURM time limit, e.g. 2:00:00 or 1-00:00:00." : undefined}>
@@ -349,7 +349,7 @@ export function StepCard({
         </Tooltip>
       </div>
       <ResourceAdvice stepId={step.step_id} params={advisedParams} resources={resources} fields={advisedFields}
-        perTask={step.step_id === "ensemble_train" ? "member" : undefined}
+        perTask={step.step_id === "ensemble_train" ? "model" : undefined}
         onApply={(advised) => setResources((cur) => applyAdvisedResources(step, cur, advised))} />
       <div className="ops-step__submit">
         <Button variant="primary" icon="server" loading={busy} onClick={submit}

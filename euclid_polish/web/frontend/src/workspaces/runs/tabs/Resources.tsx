@@ -40,8 +40,8 @@ import {
 import "../runs.css";
 
 const DEFAULT_STEP = "ensemble_train";
-/** ensemble_train is an array job: one member per task. */
-const perTaskWord = (stepId: string) => (stepId === "ensemble_train" ? "member" : undefined);
+/** ensemble_train is an array job: one model per task. */
+const perTaskWord = (stepId: string) => (stepId === "ensemble_train" ? "model" : undefined);
 
 /* ── the step list ────────────────────────────────────────────────────────── */
 
@@ -182,7 +182,7 @@ function RunChart({ runs, s, title, unit, requestedName, usedName, markedName, m
   const y = useMemo(() => yAxis(s), [s]);
   const series = [
     { x: s.x, y: s.requested, color: C.cross, dash: [5, 4], width: 1.5, name: requestedName },
-    { x: s.x, y: s.used, color: C.mean, width: 2, dots: true, name: usedName },
+    { x: s.x, y: s.used, color: C.main, width: 2, dots: true, name: usedName },
     ...(s.marked.x.length ? [{ x: s.marked.x, y: s.marked.y, color: markedColor, mode: "scatter" as const,
       marker: "diamond" as const, width: 3, name: `${markedName} (${s.marked.x.length})` }] : []),
   ];

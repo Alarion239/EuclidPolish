@@ -20,7 +20,7 @@ const REC: Recommendation = {
 describe("words", () => {
   it("labels fields, per array task when asked", () => {
     expect(fieldLabel("memory")).toBe("Memory");
-    expect(fieldLabel("n_cpus", "member")).toBe("CPUs / member");
+    expect(fieldLabel("n_cpus", "model")).toBe("CPUs / model");
     expect(fieldLabel("odd_knob")).toBe("odd knob");
   });
   it("names the level from the backend, else from the level id", () => {

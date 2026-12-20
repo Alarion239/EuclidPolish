@@ -92,7 +92,7 @@ describe("the old-page-link matcher", () => {
 
   it("lets backend URLs and v2 pages through", () => {
     for (const ok of [
-      "/ensemble/status.json", "/ensemble/members.json?mode=${mode}", "/ensemble/combiners/compare",
+      "/ensemble/universal.json", "/ensemble/members.json?mode=${mode}", "/ensemble/universal/score",
       "/ensemble/train/preview", "/ensemble/${name}.json", "/inspect/preview.png?path=${p}", "/inspect/download",
       "/api/realism/overview", "/tng/result/grid.png", "/git/commit", "/fasrc/file/inspect${qs(x)}",
       "/viewer/meta/sky", "/models/spectra", "/synthetic/psf?view=cutouts",

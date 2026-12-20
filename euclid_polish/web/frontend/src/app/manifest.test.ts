@@ -31,7 +31,7 @@ describe("route manifest (C1)", () => {
 
   it("rejects data URLs that share a page prefix, and the old pages", () => {
     for (const p of [
-      "/ensemble/status.json", "/ensemble/foo", "/ensemble", "/sky/unknown", "/models/foo",
+      "/ensemble/members.json", "/ensemble/foo", "/ensemble", "/sky/unknown", "/models/foo",
       "/models/starfull", "/models/starless/train", "/models/leaderboard", "/models/combiner", "/inspect/preview.png", "/api/jobs", "/static/x.js",
       "/ensemble/starfull/overview", "/sky/results", "/inspect", "/settings/about", "/overview", "",
     ]) expect(isPagePath(p), p).toBe(false);
@@ -64,7 +64,7 @@ describe("route manifest (C1)", () => {
     expect(matchPage("/sky")).toEqual({ workspace: "sky", params: {}, tab: null, base: "/sky" });
     expect(matchPage("/")).toEqual({ workspace: "home", params: {}, tab: null, base: "/" });
     expect(matchPage("/files")).toEqual({ workspace: "files", params: {}, tab: null, base: "/files" });
-    expect(matchPage("/ensemble/status.json")).toBeNull();
+    expect(matchPage("/ensemble/members.json")).toBeNull();
   });
 
   it("orders the rail as approved", () => {
@@ -82,7 +82,7 @@ describe("route manifest (C1)", () => {
     }
     expect(redirectTarget("/config")).toBe("/system/config");
     expect(redirectTarget("/sky")).toBeNull();
-    expect(redirectTarget("/ensemble/status.json")).toBeNull();
+    expect(redirectTarget("/ensemble/members.json")).toBeNull();
   });
 
   it("maps the old /app prefix onto the bare path", () => {
@@ -117,7 +117,7 @@ describe("route manifest (C1)", () => {
     expect(location!.startsWith("/\\")).toBe(false);
   });
 
-  it.each(["/sky", "/sky/atlas", "/api/jobs", "/ensemble/status.json", "/apple", "/application/x", "/", "/configure"])(
+  it.each(["/sky", "/sky/atlas", "/api/jobs", "/ensemble/members.json", "/apple", "/application/x", "/", "/configure"])(
     "%s has no redirect target", (path) => {
       expect(redirectTarget(path, "q=1")).toBeNull();
     },

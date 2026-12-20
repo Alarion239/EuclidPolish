@@ -241,13 +241,13 @@ export const paramText = (v: unknown): string =>
   blank(v) ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v);
 
 /** Submission bookkeeping, not task params worth a summary: SLURM
- *  resources, the array layout, seeds, and the member list (the run's label
- *  already names the members). */
+ *  resources, the array layout, seeds, and the list of models (the run's label
+ *  already names them). */
 const SUMMARY_SKIP = new Set(["confirm", "partition", "n_cpus", "n_gpus", "memory", "time_limit", "step_id", "label",
   "preset", "array_count", "array_max_parallel", "base_seed", "count", "member_names", "members", "n_members",
   "member_spec", "fork_track", "executor", "workers"]);
 /** The knobs that define what a run made, shown first (the rest follow in
- *  schema order): a member's loss, knee and regime before its batch size. */
+ *  schema order): a model's loss, knee and regime before its batch size. */
 const SUMMARY_FIRST = ["loss", "knee_loss", "mode", "starless", "steps", "target_steps", "extra_steps", "fork_from",
   "icnr", "noise_aug", "bootstrap", "lr_peak", "n_train", "n_valid", "n_test"];
 
@@ -272,7 +272,7 @@ export function pageForLine(line: number, total: number, pageSize: number): numb
 }
 
 
-/* ── the members a job trains ─────────────────────────────────────────────── */
+/* ── the models a job trains ─────────────────────────────────────────────── */
 
 type ParamsCarrier = { params?: Record<string, unknown> | null; params_json?: string | null; [key: string]: unknown };
 
@@ -284,41 +284,41 @@ function paramsOf(row: ParamsCarrier): Record<string, unknown> {
   } catch { return {}; }
 }
 
-/** The member names of an ensemble_train submission: `members` of a
+/** The models of an ensemble_train submission: `members` of a
  *  continue, else `member_names` of a new batch. */
-export function memberNames(params: Record<string, unknown> | null | undefined): string[] {
+export function modelNames(params: Record<string, unknown> | null | undefined): string[] {
   const p = params ?? {};
   const raw = p.mode === "continue" ? p.members : p.member_names;
   return String(raw ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 }
 
-/** "members 199–202" for a contiguous run of numbers, "members 190, 196"
- *  otherwise, "member 7" for one; names that are not member_<n> as written. */
-export function membersText(names: readonly string[]): string {
+/** "models 199–202" for a contiguous run of numbers, "models 190, 196"
+ *  otherwise, "model 7" for one; names that are not member_<n> as written. */
+export function modelsText(names: readonly string[]): string {
   if (!names.length) return "";
   const nums = names.map((n) => /^member_0*(\d+)$/.exec(n)?.[1]).map((d) => (d == null ? null : Number(d)));
   if (nums.some((n) => n == null)) return names.join(", ");
   const sorted = [...new Set(nums as number[])].sort((a, b) => a - b);
-  if (sorted.length === 1) return `member ${sorted[0]}`;
+  if (sorted.length === 1) return `model ${sorted[0]}`;
   const contiguous = sorted.every((n, i) => i === 0 || n === sorted[i - 1] + 1);
-  return contiguous ? `members ${sorted[0]}–${sorted[sorted.length - 1]}` : `members ${sorted.join(", ")}`;
+  return contiguous ? `models ${sorted[0]}–${sorted[sorted.length - 1]}` : `models ${sorted.join(", ")}`;
 }
 
-/** A SLURM job's label with the members it trains ("Train ensemble ·
- *  members 199–202"; the step's generic "(N members, distinct seeds)" gives
+/** A SLURM job's label with the models it trains ("Train ensemble ·
+ *  models 199–202"; the step's generic "(N members, distinct seeds)" gives
  *  way to the names), unless the label already names them. */
 export function jobLabel(row: ParamsCarrier & { label?: string | null; step_id?: string | null }): string {
   const raw = String(row.label || row.step_id || "");
-  const members = membersText(memberNames(paramsOf(row)));
-  if (!members || raw.includes(members)) return raw;
+  const models = modelsText(modelNames(paramsOf(row)));
+  if (!models || raw.includes(models)) return raw;
   const base = raw.replace(/\s*\([^)]*\)\s*$/, "");
-  return base ? `${base} · ${members}` : members;
+  return base ? `${base} · ${models}` : models;
 }
 
 /* ── progress ─────────────────────────────────────────────────────────────── */
 
 /** "step 10,650 / 70,000 (15%)": the unit word once (a Reporter label like
- *  "step 10650" keeps only its word; a training member's "member_207 (1/1) ·
+ *  "step 10650" keeps only its word; a training job's "member_207 (1/1) ·
  *  step 22650" keeps its name), the counts grouped, the share rounded. */
 export function progressText(step: { current: number; total: number; label?: string | null } | null | undefined): string {
   if (!step || !(step.total > 0)) return "";
@@ -417,16 +417,16 @@ export function historyItems(ledger: readonly HistoryRow[], local: readonly Job[
 
 export type StepTimeCurve = { name: string; step_time?: [number, number][] | null };
 
-/** The run's members' seconds per 1000 steps (from training-curves.json) and
+/** The seconds per 1000 steps (from training-curves.json) and
  *  the median over all their samples. */
-export function wallPer1k(curves: readonly StepTimeCurve[], members: readonly string[]):
-  { members: { name: string; points: [number, number][] }[]; median: number | null } {
-  const want = new Set(members);
+export function wallPer1k(curves: readonly StepTimeCurve[], models: readonly string[]):
+  { models: { name: string; points: [number, number][] }[]; median: number | null } {
+  const want = new Set(models);
   const picked = curves.filter((c) => want.has(c.name)).map((c) => ({ name: c.name, points: c.step_time ?? [] }));
   const values = picked.flatMap((m) => m.points.map((p) => p[1])).filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
   const median = values.length ? (values.length % 2 ? values[(values.length - 1) / 2]
     : (values[values.length / 2 - 1] + values[values.length / 2]) / 2) : null;
-  return { members: picked, median };
+  return { models: picked, median };
 }
 
 /* ── FASRC steps by pipeline stage ────────────────────────────────────────── */

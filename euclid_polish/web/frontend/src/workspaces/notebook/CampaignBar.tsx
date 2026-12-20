@@ -60,7 +60,7 @@ function NewCampaignDialog({ open, onOpenChange, active }: {
           {active ? `Save “${active}” and start` : "Create"}
         </Button></>}>
       <div className="nb-stack">
-        <Field label="Title"><Input value={title} onChange={setTitle} placeholder="e.g. multi-knee members" onEnter={() => title.trim() && void create()} /></Field>
+        <Field label="Title"><Input value={title} onChange={setTitle} placeholder="e.g. multi-knee models" onEnter={() => title.trim() && void create()} /></Field>
         <Field label="Description"><Textarea value={desc} onChange={setDesc} rows={3} placeholder="What are we testing?" /></Field>
       </div>
     </Dialog>

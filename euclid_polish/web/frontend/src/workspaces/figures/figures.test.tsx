@@ -92,7 +92,7 @@ const PLATES = {
   }],
 };
 const MODELS = { models: [
-  { spec: "production", label: "Production · gate", available: true },
+  { spec: "production", label: "Production · Universal 279", available: true },
   { spec: "rbf", label: "RBF", available: true },
 ] };
 const NEXUS = { tiles: [
@@ -472,7 +472,7 @@ describe("Plates tab", () => {
     await waitFor(() => expect(loc()).toContain("plate=stars"));
   });
 
-  it("defaults the NEXUS model to the production gate and waits for the tile list before calling a tile unknown", async () => {
+  it("defaults the NEXUS model to production and waits for the tile list before calling a tile unknown", async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => { release = r; });
     const reply = routes["GET /api/real/nexus"];
@@ -513,7 +513,7 @@ describe("Plates tab", () => {
   it("offers a rendered run at 150 / 300 / 600 dpi as PNG, PDF or SVG (a legacy run keeps its PNG)", async () => {
     routes["GET /api/figures/nexus-plates"] = () => ({ body: { ...PLATES, runs: [{
       tag: "prod-run", updated: "2026-09-27T10:00:00+00:00", files: [],
-      renders: [{ band: "VIS", model: "production", model_label: "Production · gate", model_fingerprint: "f1", created: "2026-09-27T10:00:00+00:00",
+      renders: [{ band: "VIS", model: "production", model_label: "Production · Universal 279", model_fingerprint: "f1", created: "2026-09-27T10:00:00+00:00",
         sheet: "nexus_tiles_VIS__production.png",
         tiles: [{ index: 42, id: "f200w-0042", ref: "nexus/f200w-0042", file: "nexus_tile042_VIS__production.png" }] }],
     }, ...PLATES.runs] } });

@@ -11,7 +11,7 @@
  * a form.
  *
  *   <ResourceAdvice stepId="ensemble_train" params={params} resources={res}
- *     fields={["n_cpus", "memory", "time_limit"]} perTask="member" onApply={(r) => …} />
+ *     fields={["n_cpus", "memory", "time_limit"]} perTask="model" onApply={(r) => …} />
  */
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -34,7 +34,7 @@ export type ResourceAdviceProps = {
   /** The resource fields the host edits (default all four); a change to
    *  another one (a fixed CPU or GPU count) is not offered. */
   fields?: readonly AdviceField[];
-  /** One array task's word ("member"): the labels read "Memory / member". */
+  /** One array task's word ("model"): the labels read "Memory / model". */
   perTask?: string;
   /** Debounce before asking, ms. */
   delay?: number;

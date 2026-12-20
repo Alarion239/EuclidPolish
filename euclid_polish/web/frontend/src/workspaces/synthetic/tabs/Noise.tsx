@@ -88,7 +88,7 @@ function LevelHistogram({ band, payload, fields, hidden, jitter }: {
   }));
   const showJitter = jitter && !hidden.includes(JITTER_KEY);
   if (showJitter) {
-    series.push({ x: centers, y: histogram.jittered_counts, color: C.comb, width: 2.2, dash: [7, 4], name: "after scene scale", key: JITTER_KEY });
+    series.push({ x: centers, y: histogram.jittered_counts, color: C.second, width: 2.2, dash: [7, 4], name: "after scene scale", key: JITTER_KEY });
   }
   const yMax = 1.12 * Math.max(1, ...(tops[0] ?? []), ...(showJitter ? histogram.jittered_counts : []));
   const xDomain: [number, number] = [edges[0], edges[edges.length - 1]];
@@ -117,7 +117,7 @@ function Histograms({ payload, fields, jitter }: { payload: NoisePayload; fields
   const counts = new Map(payload.fields.map((f) => [f.name, f.positions]));
   const items: LegendItem[] = [
     ...fields.map((f, i) => ({ label: `${f} · ${formatCount(counts.get(f) ?? 0)}`, key: f, color: fieldColor(i), histogram: true, filled: true })),
-    ...(jitter ? [{ label: "after scene scale", key: JITTER_KEY, color: C.comb, dash: true }] : []),
+    ...(jitter ? [{ label: "after scene scale", key: JITTER_KEY, color: C.second, dash: true }] : []),
   ];
   const scale = payload.generator.scene_scale;
   const { source } = payload;
@@ -302,7 +302,7 @@ function WithinField({ payload }: { payload: NoisePayload }) {
             xTicks={linearTicks(xDomain, { count: 7, format: (v) => `×${v.toFixed(1)}` })}
             yTicks={[0, 25, 50, 75, 100].map((v) => ({ v, label: `${v}%` }))}
             xLabel="largest straight-line depth step" yLabel="fields stepping ≥ x" series={series}
-            bands={region ? [{ axis: "x", from: region.step[0], to: region.step[1], color: C.comb, alpha: 0.14 }] : []}
+            bands={region ? [{ axis: "x", from: region.step[0], to: region.step[1], color: C.second, alpha: 0.14 }] : []}
             guides={[{ axis: "x", v: within.step_threshold, width: 1.6, dash: [4, 4], label: "seam threshold" }]}
             legend="auto" xFormat={(v) => `×${v.toFixed(3)}`} yFormat={(v) => `${v.toFixed(1)}%`}
             aspect={0.5} exportName="noise-depth-steps" aria-label="Within-field depth step exceedance per band" />

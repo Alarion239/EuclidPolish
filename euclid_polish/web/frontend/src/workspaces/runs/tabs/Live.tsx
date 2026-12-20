@@ -1,7 +1,7 @@
 /* Runs › Live (`/runs/live`): everything running or queued, locally and on
  * FASRC, in ONE list — the running local jobs of this server and the live
  * SLURM jobs of $USER (the console's submissions, whose labels name the
- * members they train, plus the squeue jobs submitted from a shell, marked
+ * models they train, plus the squeue jobs submitted from a shell, marked
  * CLI) — with the selected job beside it: a SLURM job's live monitor (one
  * card per array task: "step 10,650 / 70,000 (15%)", GPU / CPU %, cancel),
  * a local job's progress and log. Then the fail-stop submission queue.

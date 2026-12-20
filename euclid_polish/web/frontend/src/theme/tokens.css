@@ -77,9 +77,9 @@
 
   /* — data-series palette (charts) — */
   --series-baseline: #e11d48;   /* LR / floor-to-beat */
-  --series-mean: #2563eb;       /* ensemble mean */
-  --series-comb: #c2680a;       /* combiner */
-  --series-muted: #9aa6b6;      /* faint member / model–model pairs */
+  --series-main: #2563eb;       /* the main series of a chart */
+  --series-second: #c2680a;     /* the series it is compared with */
+  --series-muted: #9aa6b6;      /* background series */
   --series-cross: #5b6879;      /* model–model r̃(k) */
   --series-guide: #c2ccd9;      /* grid guide */
   --series-visfwhm: #2563eb;    /* VIS PSF marker */
@@ -88,9 +88,9 @@
   --cat-0: #2563eb; --cat-1: #0f9d58; --cat-2: #d97706; --cat-3: #7c3aed;
   --cat-4: #db2777; --cat-5: #0e8f96; --cat-6: #dc2626; --cat-7: #927608;
 
-  /* — reconstruction-loss colours (member facets) — */
+  /* — reconstruction-loss colours (model facets) — */
   --loss-l1: #2563eb; --loss-l2: #0f9d58; --loss-l3: #d97706; --loss-mse: #0e8f96;
-  --loss-berhu: #7c3aed;        /* deprecated loss; kept only for old members */
+  --loss-berhu: #7c3aed;        /* deprecated loss; kept only for old models */
 
   /* — Euclid bands, short → long wavelength (blue → red) — */
   --band-vis: #2563eb;
@@ -222,8 +222,8 @@
   --info-soft: #6fb2ff1c;
 
   --series-baseline: #ff5c6c;
-  --series-mean: #4c9ffe;
-  --series-comb: #ffb454;
+  --series-main: #4c9ffe;
+  --series-second: #ffb454;
   --series-muted: #55627a;
   --series-cross: #8794a8;
   --series-guide: #3a475c;

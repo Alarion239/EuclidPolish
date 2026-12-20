@@ -127,5 +127,5 @@ export type CampaignChoices = {
   jobs_count: number; unassigned_count: number;
 };
 
-/** Per-member training series (the wall time per 1000 steps of a run). */
+/** Training series per model (the wall time per 1000 steps of a run). */
 export const TRAINING_CURVES_URL = "/ensemble/training-curves.json";

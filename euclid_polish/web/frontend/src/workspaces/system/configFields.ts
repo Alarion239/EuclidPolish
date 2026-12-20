@@ -36,7 +36,7 @@ export const GROUPS: { id: GroupId; title: string; sub: string }[] = [
   { id: "lenses", title: "Strong lenses", sub: "θ_E from the SIS law, σ_v uniform in [min, max]" },
   { id: "psf", title: "PSF distribution & saturation", sub: "shared by generation and on-the-fly training" },
   { id: "lr", title: "Training · LR schedule", sub: "warmup → cosine, scaled to each run's steps" },
-  { id: "plateau", title: "Training · plateau guard", sub: "reduce-LR-on-plateau, L1 members only (off by default)" },
+  { id: "plateau", title: "Training · plateau guard", sub: "reduce-LR-on-plateau, L1 models only (off by default)" },
   { id: "other", title: "Other", sub: "fields this console does not describe yet" },
 ];
 
@@ -82,8 +82,8 @@ export const FIELDS: FieldMeta[] = [
     hint: "Linear warmup length before the cosine decay." },
 
   { name: "plateau_lr_enabled", label: "Plateau guard", group: "plateau", kind: "choice",
-    choices: [{ value: "0", label: "off" }, { value: "1", label: "on (L1 members)" }],
-    hint: "Cut the LR (and roll back to the best checkpoint) when the validation metric stalls. Applies to L1 members only: L2/L3 have no skip-only basin and it misfires on their slow climbs." },
+    choices: [{ value: "0", label: "off" }, { value: "1", label: "on (L1 models)" }],
+    hint: "Cut the LR (and roll back to the best checkpoint) when the validation metric stalls. Applies to L1 models only: L2/L3 have no skip-only basin and it misfires on their slow climbs." },
   { name: "plateau_lr_metric", label: "Monitor", group: "plateau", kind: "choice",
     choices: [{ value: "combined_loss", label: "combined_loss (min)" }, { value: "psnr_stretched", label: "psnr_stretched (max)" }],
     hint: "combined_loss (lower is better) is the checkpoint metric and least noisy; psnr_stretched is the dB curve." },

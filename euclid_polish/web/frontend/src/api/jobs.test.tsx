@@ -79,7 +79,7 @@ describe("useJob", () => {
   it("POSTs the form, polls the job until it ends and calls onDone once", async () => {
     const srv = server();
     let polls = 0;
-    srv.on("POST", "/api/ensemble/evaluate", () => ({ body: { job_id: "j1" } }));
+    srv.on("POST", "/ensemble/universal/score", () => ({ body: { job_id: "j1" } }));
     srv.on("GET", "/api/jobs/j1", () => {
       polls += 1;
       return { body: polls < 3 ? job("j1") : job("j1", { status: "done", log: "final log", result: { n: 3 } }) };
@@ -88,7 +88,7 @@ describe("useJob", () => {
     const onDone = vi.fn();
     const { result } = renderHook(() => useJob());
     expect(result.current).toMatchObject({ job: null, error: null, busy: false });
-    await act(() => result.current.run("/api/ensemble/evaluate", { force: 1, skip: null }, { onDone }));
+    await act(() => result.current.run("/ensemble/universal/score", { force: 1, skip: null }, { onDone }));
     expect(result.current.busy).toBe(true);
     await waitFor(() => expect(result.current.job?.status).toBe("done"));
     expect(result.current.busy).toBe(false);
@@ -104,11 +104,11 @@ describe("useJob", () => {
 
   it("reports a {error} body and HTTP errors without polling", async () => {
     const srv = server();
-    srv.on("POST", "/api/soft", () => ({ body: { error: "no members selected" } }));
+    srv.on("POST", "/api/soft", () => ({ body: { error: "no models selected" } }));
     srv.on("POST", "/api/hard", () => ({ status: 409, body: { error: "a fit is already running" } }));
     const { result } = renderHook(() => useJob());
     await act(() => result.current.run("/api/soft"));
-    expect(result.current).toMatchObject({ error: "no members selected", busy: false, job: null });
+    expect(result.current).toMatchObject({ error: "no models selected", busy: false, job: null });
     await act(() => result.current.run("/api/hard"));
     expect(result.current).toMatchObject({ error: "a fit is already running", busy: false });
     expect(srv.calls.filter((c) => c.method === "GET")).toEqual([]);
@@ -141,13 +141,13 @@ describe("useJob", () => {
     srv.on("POST", "/api/fit", () => ({ body: { job_id: "fit1" } }));
     srv.on("GET", "/api/jobs/fit1", () => ({ body: done ? job("fit1", { status: "done" }) : job("fit1") }));
     srv.on("GET", LOCAL_FEED_URL, () => ({ body: [] }));
-    const first = renderHook(() => useJob("ensemble:fit"));
+    const first = renderHook(() => useJob("models:score"));
     await act(() => first.result.current.run("/api/fit"));
     await waitFor(() => expect(first.result.current.job?.status).toBe("running"));
     first.unmount();                                           // navigate away
     expect(useJobsStore.getState().started).toContain("fit1");
     done = true;
-    const again = renderHook(() => useJob("ensemble:fit"));  // navigate back
+    const again = renderHook(() => useJob("models:score"));  // navigate back
     expect(again.result.current.job?.job_id).toBe("fit1");
     expect(again.result.current.busy).toBe(true);
     await waitFor(() => expect(again.result.current.job?.status).toBe("done"));
@@ -424,10 +424,10 @@ describe("useTrackedJob", () => {
     const srv = server();
     let status: Job["status"] = "running";
     srv.on("GET", LOCAL_FEED_URL, () => ({
-      body: [job("x", { label: "other", log: null }), job("fit", { label: "combiner: fit starfull on validate", log: null, status })],
+      body: [job("x", { label: "other", log: null }), job("fit", { label: "universal: score on test", log: null, status })],
     }));
-    srv.on("GET", "/api/jobs/fit", () => ({ body: job("fit", { label: "combiner: fit starfull on validate", status }) }));
-    const { result, unmount } = renderHook(() => useTrackedJob("combiner: fit starfull"));
+    srv.on("GET", "/api/jobs/fit", () => ({ body: job("fit", { label: "universal: score on test", status }) }));
+    const { result, unmount } = renderHook(() => useTrackedJob("universal: score"));
     await waitFor(() => expect(result.current?.job_id).toBe("fit"));
     expect(result.current?.log).toBe("log of fit");
     status = "done";
@@ -438,8 +438,8 @@ describe("useTrackedJob", () => {
   it("stays null (without its own poller) while nothing matches", async () => {
     const srv = server();
     srv.on("GET", LOCAL_FEED_URL, () => ({ body: [job("x", { label: "other", log: null, status: "done" })] }));
-    const a = renderHook(() => useTrackedJob("combiner: fit"));
-    const b = renderHook(() => useTrackedJob("combiner: fit starless"));
+    const a = renderHook(() => useTrackedJob("universal: score"));
+    const b = renderHook(() => useTrackedJob("universal: pull"));
     await waitFor(() => expect(srv.count(LOCAL_FEED_URL)).toBe(1));
     await new Promise((r) => setTimeout(r, 50));
     expect(a.result.current).toBeNull();

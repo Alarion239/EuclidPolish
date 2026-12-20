@@ -89,8 +89,8 @@ export default function Provenance() {
   // The stages the indexed kinds belong to, in Loop order, for the caption.
   const indexedStages = useMemo(() => (stages ?? []).filter((st) =>
     Object.keys(s?.counts.kinds ?? {}).some((k) => stageOfKind(k, stages)?.id === st.id)), [s, stages]);
-  // The index's own model check compares a product's model id with the active
-  // members; while most records carry none, each takes its stage's verdict.
+  // The index's own model check compares a product's model id with the registered
+  // models; while most records carry none, each takes its stage's verdict.
   const callout = lineageCallout(s);
   const kindOptions = useMemo(() => [{ value: "", label: "All kinds" },
     ...Object.entries(s?.counts.kinds ?? {}).map(([k, n]) => ({ value: k, label: `${k} (${formatCount(n)})` }))], [s]);
@@ -100,7 +100,7 @@ export default function Provenance() {
     { id: "label", header: "Label", cell: (r) => <span className="sys-ellipsis" title={r.path ?? r.label}>{r.label}</span> },
     { id: "verdict", header: "Stage verdict", width: 150, accessor: (r) => stageOfKind(r.kind, stages)?.state ?? "",
       cell: (r) => <StageBadge stage={stageOfKind(r.kind, stages)} /> },
-    { id: "models", header: "Member", width: 110, priority: 1, accessor: (r) => r.models.map((m) => m.member ?? m.id).join(" ") || r.member || "",
+    { id: "models", header: "Model", width: 110, priority: 1, accessor: (r) => r.models.map((m) => m.member ?? m.id).join(" ") || r.member || "",
       cell: (r) => <span className="mono sys-small">{r.models.map((m) => m.member ?? m.id).join(", ") || r.member || "—"}</span> },
     { id: "created_at", header: "Created", width: 104, accessor: (r) => r.created_at ?? "",
       cell: (r) => <span className="sys-dim sys-small" title={formatDateTime(r.created_at)}>{formatRelative(r.created_at)}</span> },
@@ -121,7 +121,7 @@ export default function Provenance() {
         </Callout>
       )}
       <Toolbar label="Search lineage">
-        <Input size="sm" value={draft} onChange={setDraft} icon="search" clearable placeholder="id, kind, path, member, commit…"
+        <Input size="sm" value={draft} onChange={setDraft} icon="search" clearable placeholder="id, kind, path, model, commit…"
           aria-label="Search records" style={{ flex: "1 1 220px", maxWidth: 360 }} />
         <Select size="sm" value={kind} onChange={setKind} options={kindOptions} aria-label="Kind" />
         <Segmented<VerdictFilter> size="sm" value={verdict} onChange={setVerdict} aria-label="Verdict" options={verdictOptions} />
@@ -166,7 +166,7 @@ export default function Provenance() {
       </div>
       {!s && summary.loading && <Skeleton lines={2} />}
       {s && !s.current_models.length && !callout && (
-        <p className="sys-note">No active member carries a provenance id, so every product reads “no model”.</p>
+        <p className="sys-note">No model carries a provenance id, so every product reads “no model”.</p>
       )}
     </Page>
   );

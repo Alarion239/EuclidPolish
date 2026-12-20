@@ -63,7 +63,7 @@ describe("zoom and pan", () => {
 describe("hit testing", () => {
   const lines: Series[] = [
     { x: [0, 5, 10], y: [10, 50, 90], color: "red", name: "mean" },
-    { x: [0, 5, 10], y: [20, 30, null], color: "blue", name: "gate" },
+    { x: [0, 5, 10], y: [20, 30, null], color: "blue", name: "sr" },
     { x: [2, 8], y: [80, 20], color: "green", mode: "scatter", name: "pts" },
   ];
 

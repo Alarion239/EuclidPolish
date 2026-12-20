@@ -41,7 +41,7 @@ export function HistogramPlot({ hist, label, unit, exportName, markers, height =
         xTicks={xTicks}
         yTicks={scale === "log" ? logTicks(yDomain, { maxTicks: 5 }) : linearTicks(yDomain, { count: 4 })}
         xLabel={xLabel} yLabel="count" height={height}
-        series={[{ x, y, color: C.mean, mode: "histogram", name: "count" }]}
+        series={[{ x, y, color: C.main, mode: "histogram", name: "count" }]}
         guides={guides} exportName={exportName} aria-label={`Histogram of ${label}`}
         xFormat={axisLabel} />
     </div>
@@ -57,7 +57,7 @@ export function SeriesPlot({ x, y, label, unit, exportName }: {
     <Plot xDomain={xDomain} yDomain={yDomain}
       xTicks={linearTicks(xDomain, { count: 6 })} yTicks={linearTicks(yDomain, { count: 5 })}
       xLabel="pixel" yLabel={unit ? `${label} [${unit}]` : label} height={300}
-      series={[{ x, y, color: C.mean, name: label, width: 1.5 }]}
+      series={[{ x, y, color: C.main, name: label, width: 1.5 }]}
       exportName={exportName} aria-label={`${label} values`} />
   );
 }

@@ -133,7 +133,7 @@ export function nexusCaption(render: PlateRender, run: PlateRun | undefined, cat
   const earlier = !!render.model_fingerprint && !!current && render.model_fingerprint !== current;
   if (earlier || staleTiles) {
     return { madeWith: label, state: "stale", verb: "rendered", at, tone: "warn",
-      // production is a role (the gate, or one universal model): its earlier model may be another one
+      // production is a role: its earlier model may be another network
       reason: earlier ? (render.model === "production" ? "Rendered with an earlier production model; render again with the current one."
         : `Rendered with an earlier fit of ${render.model}; render again for the current one.`)
         : `${staleTiles} tile output${staleTiles === 1 ? "" : "s"} predate${staleTiles === 1 ? "s" : ""} the current ${render.model}.` };

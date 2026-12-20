@@ -69,7 +69,7 @@ export function marginalGuides(stats: Stats, unit: string): Guide[] {
   const v = (value: number) => `${sig2(value)} ${unit}`;
   return [
     { axis: "x", v: stats.p16, color: C.muted, dash: [3, 4], width: 1, label: `p16 ${v(stats.p16)}` },
-    { axis: "x", v: stats.median, color: C.mean, width: 1.6, label: `median ${v(stats.median)}` },
+    { axis: "x", v: stats.median, color: C.main, width: 1.6, label: `median ${v(stats.median)}` },
     { axis: "x", v: stats.p84, color: C.muted, dash: [3, 4], width: 1, label: `p84 ${v(stats.p84)}` },
   ];
 }

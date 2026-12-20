@@ -15,16 +15,14 @@ const ALERTS = (patch: Record<string, Partial<Check>> = {}): SystemAlerts => {
   const checks = [
     check("disk", "ok", "400 GiB free on the data disk", { to: "/system/storage" }),
     check("real-sr", "ok", "All 12 real production SRs are current", { facts: { current: 12, stale: 0, missing: 3 } }),
-    check("combiner", "ok", "Production gate fitted for the current 30 members", { facts: { members: 30 } }),
-    check("evaluation", "ok", "Evaluation current (30 members, test records)", { facts: { evaluated_at: iso(0.1), n_scored: 100 } }),
-    check("knee", "ok", "PSNR-vs-knee curves current"),
+    check("evaluation", "ok", "Evaluation current", { facts: { evaluated_at: iso(0.1), n_scored: 100 } }),
     check("records-noise", "unknown", "Noise model of the local records unverified"),
     check("tracking", "ok", "Tracking log up to date (last entry 2026-09-27)", { facts: { last_entry: iso(0.2), unlogged: [] } }),
   ].map((c) => ({ ...c, ...(patch[c.id] ?? {}) }));
   return { computed_at: iso(0), ttl_s: 30, counts: { bad: 0, warn: 0, ok: 0, unknown: 0 }, checks, alerts: checks.filter((c) => c.state === "warn" || c.state === "bad") } as SystemAlerts;
 };
 const PLATES: PlatesSlice = { runs: [{ tag: "prod-0926", updated: iso(1), renders: [
-  { band: "VIS", model: "production", model_label: "Production · spatial gate", model_fingerprint: "p1", created: iso(1), sheet: "s.png", tiles: [] },
+  { band: "VIS", model: "production", model_label: "Production · Universal 279", model_fingerprint: "p1", created: iso(1), sheet: "s.png", tiles: [] },
 ] }] };
 
 describe("the Loop strip", () => {

@@ -69,9 +69,9 @@ describe("ResourceAdvice", () => {
 
   it("offers only the fields the host edits, labelled per array task", async () => {
     const onApply = vi.fn();
-    show(<ResourceAdvice stepId="ensemble_train" params={{}} resources={RES} fields={["n_cpus", "memory"]} perTask="member"
+    show(<ResourceAdvice stepId="ensemble_train" params={{}} resources={RES} fields={["n_cpus", "memory"]} perTask="model"
       onApply={onApply} delay={0} />);
-    expect(await screen.findByText("Memory / member")).toBeTruthy();
+    expect(await screen.findByText("Memory / model")).toBeTruthy();
     expect(screen.queryByText("3:15:00")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(onApply).toHaveBeenCalledWith({ ...RES, memory: "36G" });

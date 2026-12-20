@@ -59,7 +59,7 @@ const FIELD_LABEL: Record<AdviceField, string> = {
 
 export const isAdviceField = (f: string): f is AdviceField => (ADVICE_FIELDS as readonly string[]).includes(f);
 
-/** "Memory", or "Memory / member" for a per-array-task form. */
+/** "Memory", or "Memory / model" for a per-array-task form. */
 export function fieldLabel(field: string, perTask?: string): string {
   const base = isAdviceField(field) ? FIELD_LABEL[field] : field.replace(/_/g, " ");
   return perTask ? `${base} / ${perTask}` : base;

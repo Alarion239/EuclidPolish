@@ -19,7 +19,7 @@ const py = (y: number, [a, b]: [number, number]) => T + (1 - (y - a) / (b - a)) 
 const X: [number, number] = [0, 10], Y: [number, number] = [0, 100];
 const SERIES: Series[] = [
   { x: [0, 5, 10], y: [10, 50, 90], color: "red", name: "mean" },
-  { x: [0, 5, 10], y: [20, 30, 40], color: "blue", name: "gate" },
+  { x: [0, 5, 10], y: [20, 30, 40], color: "blue", name: "sr" },
 ];
 
 const surface = () => document.querySelector("canvas") as HTMLCanvasElement;
@@ -55,15 +55,15 @@ describe("Plot v2 hover", () => {
     const tip = tooltip()!;
     expect(tip).toBeTruthy();
     const rows = within(tip).getAllByRole("listitem", { hidden: true }).map((li) => li.textContent);
-    expect(rows).toEqual(["mean50", "gate30"]);
-    expect(tip.querySelector("[data-nearest='true']")!.textContent).toBe("gate30");
+    expect(rows).toEqual(["mean50", "sr30"]);
+    expect(tip.querySelector("[data-nearest='true']")!.textContent).toBe("sr30");
     expect(document.querySelector(".plot__cross-x")).toBeTruthy();
     fireEvent.pointerLeave(surface());
     expect(tooltip()).toBeNull();
   });
 
   it("always lists and marks the nearest series when there are more lines than rows", () => {
-    // 26 flat lines y = 4i (m0 … m25); m20 sits at y = 80, the ensemble-mean case.
+    // 26 flat lines y = 4i (m0 … m25); m20 sits at y = 80, a line in the middle.
     const many: Series[] = Array.from({ length: 26 }, (_, i) => ({
       x: [0, 5, 10], y: [4 * i, 4 * i, 4 * i], color: `hsl(${i * 13} 60% 45%)`, name: `m${i}`,
     }));
@@ -125,19 +125,19 @@ describe("Plot v2 legend", () => {
   it("builds an auto legend whose entries toggle series", () => {
     const onHiddenChange = vi.fn();
     render(<Plot xDomain={X} yDomain={Y} series={SERIES} legend="auto" onHiddenChange={onHiddenChange} />);
-    const gate = screen.getByRole("button", { name: "gate" });
-    expect(gate.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(gate);
-    expect(gate.getAttribute("aria-pressed")).toBe("false");
-    expect(onHiddenChange).toHaveBeenLastCalledWith(["gate"]);
+    const sr = screen.getByRole("button", { name: "sr" });
+    expect(sr.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(sr);
+    expect(sr.getAttribute("aria-pressed")).toBe("false");
+    expect(onHiddenChange).toHaveBeenLastCalledWith(["sr"]);
     hover(px(5, X), py(31, Y));
     expect(within(tooltip()!).getAllByRole("listitem", { hidden: true }).map((li) => li.textContent)).toEqual(["mean50"]);
   });
 
   it("keeps a static legend when legendToggle is false", () => {
     render(<Plot xDomain={X} yDomain={Y} series={SERIES} legend="auto" legendToggle={false} />);
-    expect(screen.queryByRole("button", { name: "gate" })).toBeNull();
-    expect(screen.getByText("gate")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "sr" })).toBeNull();
+    expect(screen.getByText("sr")).toBeTruthy();
   });
 
   it("connects an external Legend through useLegend", () => {
@@ -145,13 +145,13 @@ describe("Plot v2 legend", () => {
       const lg = useLegend();
       return <>
         <Plot xDomain={X} yDomain={Y} series={SERIES} {...lg.plotProps} />
-        <Legend items={[{ label: "mean", color: "red" }, { label: "gate", color: "blue" }]} {...lg.legendProps} />
+        <Legend items={[{ label: "mean", color: "red" }, { label: "sr", color: "blue" }]} {...lg.legendProps} />
       </>;
     }
     render(<Demo />);
     fireEvent.click(screen.getByRole("button", { name: "mean" }));
     hover(px(5, X), py(50, Y));
-    expect(within(tooltip()!).getAllByRole("listitem", { hidden: true }).map((li) => li.textContent)).toEqual(["gate30"]);
+    expect(within(tooltip()!).getAllByRole("listitem", { hidden: true }).map((li) => li.textContent)).toEqual(["sr30"]);
   });
 
   it("renders the compat static Legend unchanged", () => {
@@ -375,7 +375,7 @@ describe("Plot v2 export and redraw", () => {
     fireEvent.click(screen.getByRole("button", { name: "mean" }));        // hide mean
     fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
     expect(downloads.text[0].name).toBe("knee-psnr.csv");
-    expect(downloads.text[0].text).toBe("series,x,y\r\ngate,0,20\r\ngate,5,30\r\ngate,10,40\r\n");
+    expect(downloads.text[0].text).toBe("series,x,y\r\nsr,0,20\r\nsr,5,30\r\nsr,10,40\r\n");
     expect(screen.getByRole("button", { name: "Download PNG" })).toBeTruthy();
   });
 

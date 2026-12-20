@@ -274,7 +274,7 @@ describe("Home · the staleness service", () => {
   const LOOP = { computed_at: new Date().toISOString(), ttl_s: 60, counts: {}, errors: {}, stages: [
     stage("priors", "Priors", "current", "galaxies v15 · stars · noise v5", "/synthetic/status"),
     stage("records", "Records", "current", "built 2 d ago, after the priors", "/synthetic/records"),
-    stage("models", "Models", "stale", "7 new on FASRC", "/models/universal", "members 259–265 finished on FASRC and are not pulled"),
+    stage("models", "Models", "stale", "7 new on FASRC", "/models/universal", "models 259–265 finished on FASRC and are not pulled"),
     stage("production", "Production", "current", "Universal 257", "/models/universal"),
     stage("real-sr", "Real SR", "stale", "450 stale", "/sky/targets?state=stale"),
     stage("figures", "Figures", "stale", "NEXUS plates use a legacy SR", "/figures/plates?plate=nexus", "Made with minibatched convex all-asinh RBF."),
@@ -305,7 +305,7 @@ describe("Home · the staleness service", () => {
 describe("Home · running now", () => {
   it("says what runs, on FASRC and locally, and links to Runs › Live", async () => {
     routes["GET /api/fasrc/current-submission"] = () => ({ body: { ok: true, live: [
-      { jobid: "4242", state: "RUNNING", label: "Train ensemble members", step_id: "ensemble_train", progress_step: 10500, progress_total: 70000,
+      { jobid: "4242", state: "RUNNING", label: "Train models", step_id: "ensemble_train", progress_step: 10500, progress_total: 70000,
         gpu_util_mean: 78, params_json: JSON.stringify({ member_names: "member_199,member_200,member_201,member_202" }) },
     ] } });
     show(<Dashboard />);
@@ -314,7 +314,7 @@ describe("Home · running now", () => {
       if (!el || !/FASRC/.test(el.textContent ?? "")) throw new Error("not yet");
       return el;
     });
-    expect(line.textContent).toBe("Running now: members 199–202 on FASRC · 15% · GPU 78%; job a on this laptop. Runs › Live");
+    expect(line.textContent).toBe("Running now: models 199–202 on FASRC · 15% · GPU 78%; job a on this laptop. Runs › Live");
     expect(within(line).getByRole("link", { name: "Runs › Live" }).getAttribute("href")).toBe("/runs/live");
   });
 

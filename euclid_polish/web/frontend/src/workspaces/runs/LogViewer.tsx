@@ -1,6 +1,6 @@
 /* One run's .out / .err on FASRC: paged from the end, a live "follow"
  * tail, and a server-side search over the whole file; one select per array
- * task (named by member). The log side panel of Runs › History.
+ * task (named by model). The log side panel of Runs › History.
  * URL: `task`, `lkind` (out|err), `lpage`, `follow`, `lq` (search). */
 import { useState } from "react";
 import { useResource } from "../../api/query";

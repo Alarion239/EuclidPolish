@@ -3,7 +3,7 @@ import { matchPage } from "../../app/manifest";
 import type { Job } from "../../api/jobs";
 import {
   STEP_STAGES, accountingNotes, cpuUsage, exitCodeText, finiteNumber, formatMemory, gpuUsage, hasGpu, historyItems, isLiveState,
-  jobLabel, jobStateTone, liveItems, memberNames, membersText, memoryMegabytes, memoryUsage, mergeCliJobs,
+  jobLabel, jobStateTone, liveItems, modelNames, modelsText, memoryMegabytes, memoryUsage, mergeCliJobs,
   pageForLine, paramsSummary, progressText, rowParams, rowState, scopeCounts, stageOfStep, stepHome, stepsByStage,
   varyingParams, wallPer1k, type HistoryRow,
 } from "./model";
@@ -116,7 +116,7 @@ describe("paramsSummary", () => {
     expect(paramsSummary({ a: 1, b: 2, c: 3 }, 2)).toBe("a=1 · b=2");
     expect(paramsSummary(null)).toBe("");
   });
-  it("leaves out array and seed bookkeeping and puts the member-defining knobs first", () => {
+  it("leaves out array and seed bookkeeping and puts the model-defining knobs first", () => {
     expect(paramsSummary({
       array_count: 4, array_max_parallel: 4, base_seed: 4039766209, batch_size: 4, count: 4, member_names: ["member_199"],
       member_spec: "[{}]", crops_per_field: 2, loss: "l1", knee_loss: "multi", mode: "starfull", steps: 70000, icnr: 1,
@@ -140,30 +140,30 @@ describe("mergeCliJobs", () => {
   });
 });
 
-describe("job labels name the members", () => {
-  it("reads the member names of a new batch or a continue, and says them as a range", () => {
-    expect(memberNames({ member_names: "member_199,member_200, member_201,member_202" }))
+describe("job labels name the models", () => {
+  it("reads the model names of a new batch or a continue, and says them as a range", () => {
+    expect(modelNames({ member_names: "member_199,member_200, member_201,member_202" }))
       .toEqual(["member_199", "member_200", "member_201", "member_202"]);
-    expect(memberNames({ mode: "continue", members: "member_196,member_195", member_names: "x" }))
+    expect(modelNames({ mode: "continue", members: "member_196,member_195", member_names: "x" }))
       .toEqual(["member_196", "member_195"]);
-    expect(memberNames({ members: "member_1" })).toEqual([]);             // not a continue: not its members
-    expect(membersText(["member_199", "member_200", "member_201", "member_202"])).toBe("members 199–202");
-    expect(membersText(["member_196", "member_195"])).toBe("members 195–196");
-    expect(membersText(["member_190", "member_196"])).toBe("members 190, 196");
-    expect(membersText(["member_07"])).toBe("member 7");
-    expect(membersText(["oddname"])).toBe("oddname");
-    expect(membersText([])).toBe("");
+    expect(modelNames({ members: "member_1" })).toEqual([]);             // not a continue: not its models
+    expect(modelsText(["member_199", "member_200", "member_201", "member_202"])).toBe("models 199–202");
+    expect(modelsText(["member_196", "member_195"])).toBe("models 195–196");
+    expect(modelsText(["member_190", "member_196"])).toBe("models 190, 196");
+    expect(modelsText(["member_07"])).toBe("model 7");
+    expect(modelsText(["oddname"])).toBe("oddname");
+    expect(modelsText([])).toBe("");
   });
-  it("adds the members to a SLURM job's label once", () => {
+  it("adds the models to a SLURM job's label once", () => {
     expect(jobLabel({ label: "Train ensemble", step_id: "ensemble_train",
-      params_json: JSON.stringify({ member_names: "member_199,member_200" }) })).toBe("Train ensemble · members 199–200");
+      params_json: JSON.stringify({ member_names: "member_199,member_200" }) })).toBe("Train ensemble · models 199–200");
     expect(jobLabel({ label: null, step_id: "ensemble_train", params: { member_names: "member_7" } }))
-      .toBe("ensemble_train · member 7");
+      .toBe("ensemble_train · model 7");
     expect(jobLabel({ label: "euclid_query", step_id: "euclid_query" })).toBe("euclid_query");
     expect(jobLabel({ label: "Train ensemble (N members, distinct seeds)",
-      params: { member_names: "member_199,member_200,member_201,member_202" } })).toBe("Train ensemble · members 199–202");
-    expect(jobLabel({ label: "members 199–200 continue", params: { mode: "continue", members: "member_199,member_200" } }))
-      .toBe("members 199–200 continue");
+      params: { member_names: "member_199,member_200,member_201,member_202" } })).toBe("Train ensemble · models 199–202");
+    expect(jobLabel({ label: "models 199–200 continue", params: { mode: "continue", members: "member_199,member_200" } }))
+      .toBe("models 199–200 continue");
   });
 });
 
@@ -198,7 +198,7 @@ describe("Runs › Live: one list of local and SLURM jobs", () => {
     // running first (newest first among them), then the pending job
     expect(items.map((i) => i.key)).toEqual(["slurm:200", "local:a", "slurm:300"]);
     expect(items[1]).toMatchObject({ source: "local", state: "RUNNING", label: "job a", progress: "tile 2 / 4 (50%)" });
-    expect(items[0]).toMatchObject({ source: "slurm", label: "Train · members 199–200", where: "holygpu1", elapsed: "1:00 / 3:00:00" });
+    expect(items[0]).toMatchObject({ source: "slurm", label: "Train · models 199–200", where: "holygpu1", elapsed: "1:00 / 3:00:00" });
     expect(items[2]).toMatchObject({ state: "PENDING", where: "(Priority)" });
     expect(scopeCounts(items)).toEqual({ all: 3, local: 1, slurm: 2 });
   });
@@ -223,21 +223,21 @@ describe("Runs › History: one ledger of local and SLURM runs", () => {
     const local = [job("r", { status: "running" }), job("d", { started: Date.parse("2026-09-21T10:00:00Z") / 1000, duration: 30, status: "failed" })];
     const items = historyItems(ledger, local);
     expect(items.map((i) => i.key)).toEqual(["12", "local:d", "11"]);
-    expect(items[0]).toMatchObject({ source: "slurm", state: "TIMEOUT", step: "ensemble_train", label: "ensemble_train · members 7–8" });
+    expect(items[0]).toMatchObject({ source: "slurm", state: "TIMEOUT", step: "ensemble_train", label: "ensemble_train · models 7–8" });
     expect(items[1]).toMatchObject({ source: "local", state: "FAILED", step: "k", elapsed: 30, label: "job d" });
     expect(items[2].elapsed).toBe(120);
   });
 });
 
 describe("wall time per 1000 steps", () => {
-  it("keeps the run's members and their median", () => {
+  it("keeps the run's models and their median", () => {
     const curves = [
       { name: "member_7", step_time: [[1000, 40], [2000, 44]] as [number, number][] },
       { name: "member_8", step_time: [[1000, 50]] as [number, number][] },
       { name: "member_9", step_time: [[1000, 99]] as [number, number][] },
     ];
     const w = wallPer1k(curves, ["member_7", "member_8"]);
-    expect(w.members.map((m) => m.name)).toEqual(["member_7", "member_8"]);
+    expect(w.models.map((m) => m.name)).toEqual(["member_7", "member_8"]);
     expect(w.median).toBe(44);
     expect(wallPer1k(curves, []).median).toBeNull();
   });

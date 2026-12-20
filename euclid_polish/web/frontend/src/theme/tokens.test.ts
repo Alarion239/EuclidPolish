@@ -57,7 +57,7 @@ const REQUIRED = [
   "--magenta", "--good", "--warn", "--bad", "--info", "--good-soft", "--warn-soft", "--bad-soft",
   "--info-soft",
   // series, categorical, loss, bands
-  "--series-baseline", "--series-mean", "--series-comb", "--series-muted", "--series-cross",
+  "--series-baseline", "--series-main", "--series-second", "--series-muted", "--series-cross",
   "--series-guide", "--series-visfwhm", ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `--cat-${i}`),
   "--loss-l1", "--loss-l2", "--loss-l3", "--loss-mse", "--band-vis", "--band-y", "--band-j", "--band-h",
   // type, space, radius, elevation, z, motion, layout
@@ -76,7 +76,7 @@ const REQUIRED = [
 const THEMED = [
   "--bg-0", "--bg-1", "--surface-1", "--surface-2", "--surface-3", "--border", "--text",
   "--text-dim", "--text-faint", "--accent", "--on-accent", "--good", "--warn", "--bad",
-  "--series-mean", "--cat-0", "--loss-l1", "--band-vis", "--band-h", "--tooltip-bg", "--scroll-shade",
+  "--series-main", "--cat-0", "--loss-l1", "--band-vis", "--band-h", "--tooltip-bg", "--scroll-shade",
 ];
 
 describe("theme tokens", () => {

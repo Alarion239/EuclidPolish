@@ -56,7 +56,7 @@ export type LogTarget = RunLogFiles & {
 };
 
 /** The log files of a job-ledger row (history): one `.out`/`.err` pair, or
- *  one per array task (`%A_%a` expanded, named by member). */
+ *  one per array task (`%A_%a` expanded, named by model). */
 export function logTargetFromRow(row: LedgerLogRow): LogTarget {
   let params: Record<string, unknown> = row.params ?? {};
   if (!row.params && row.params_json) {

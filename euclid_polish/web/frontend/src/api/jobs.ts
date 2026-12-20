@@ -384,7 +384,7 @@ export type UseJob = {
 
 /**
  * Spawn a local job by POSTing a form and follow it. `key` (optional) names
- * the job slot, e.g. "ensemble:evaluate": a component remounted with the
+ * the job slot, e.g. "sky:experiment": a component remounted with the
  * same key shows the same job again (running or finished).
  */
 export function useJob(key?: string): UseJob {

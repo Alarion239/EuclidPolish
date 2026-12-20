@@ -348,7 +348,7 @@ function CensusHistogram({ fields, which, onGo }: {
       <Plot xDomain={h.domain} yDomain={[0, top * 1.1]} yTicks={linearTicks([0, top * 1.1], { count: 4 })}
         xScale={which === "total" ? "log" : "linear"}
         xLabel={which === "total" ? "Σ VIS (e⁻, log)" : "brightest star VIS (AB mag)"} yLabel="records"
-        series={[{ x: h.centers, y: h.counts, mode: "histogram", color: which === "total" ? C.mean : C.comb, fillAlpha: 0.3, name: title }]}
+        series={[{ x: h.centers, y: h.counts, mode: "histogram", color: which === "total" ? C.main : C.second, fillAlpha: 0.3, name: title }]}
         aspect={0.5} exportName={`records-${which}`} aria-label={`${title} histogram`}
         xFormat={which === "total" ? (v) => formatCompact(v) : (v) => v.toFixed(1)}
         onPlotClick={(p) => { const i = nearestRecord(fields, which, p.x); if (i != null) onGo(i); }} />

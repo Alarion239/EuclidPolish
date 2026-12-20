@@ -51,8 +51,8 @@ describe("backups filter", () => {
 
 describe("notebookEntryUrl (every 'Log to notebook' button)", () => {
   it("lands on Notebook › Log with the entry and its page", () => {
-    expect(notebookEntryUrl("## Gate fit\n- +0.14 dB", "Models › Combiner"))
-      .toBe("/notebook/log?entry=%23%23+Gate+fit%0A-+%2B0.14+dB&from=Models+%E2%80%BA+Combiner");
+    expect(notebookEntryUrl("## Model score\n- +0.14 dB", "Models › Universal"))
+      .toBe("/notebook/log?entry=%23%23+Model+score%0A-+%2B0.14+dB&from=Models+%E2%80%BA+Universal");
     expect(notebookEntryUrl("x")).toBe("/notebook/log?entry=x");
   });
 });

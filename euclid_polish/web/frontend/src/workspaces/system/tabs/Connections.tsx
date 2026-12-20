@@ -53,7 +53,7 @@ const FASRC_FIELDS: FasrcField[] = [
   { name: "repo_path", label: "Repo checkout", group: "paths", hint: "EuclidPolish checkout on holylabs that jobs run from." },
   { name: "conda_env_path", label: "Conda env", group: "paths", hint: "Prefix of the conda environment jobs activate." },
   { name: "data_dir", label: "Data dir", group: "paths", hint: "Remote data root (netscratch); jobs read and write under it." },
-  { name: "ckpt_dir", label: "Checkpoint dir", group: "paths", hint: "Remote checkpoint root (the ensemble lives next to it)." },
+  { name: "ckpt_dir", label: "Checkpoint dir", group: "paths", hint: "Remote checkpoint root (the trained models live next to it)." },
   { name: "logs_subdir", label: "Logs subdir", group: "paths", hint: "Job logs, relative to the repo checkout." },
   { name: "tracking_remote_dir", label: "Tracking mirror", group: "paths", hint: "Persistent holylabs mirror of ./tracking. Blank = <repo>/tracking (never netscratch: it is purged)." },
   { name: "local_ckpt_mirror", label: "Local checkpoint mirror", group: "local", hint: "Where pulled checkpoints land on this laptop. Blank = the default checkpoint dir." },

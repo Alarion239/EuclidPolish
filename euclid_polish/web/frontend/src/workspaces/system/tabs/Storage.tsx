@@ -2,7 +2,7 @@
  * budget, here and on FASRC? This laptop's data disk — one bar whose tone
  * follows the ONE rule that also raises the Home alert (routes/system.py
  * `disk_level`), and how much of the used space is ours — the experiments'
- * member-SR cache, the disk usage per data root (measured by a job, only on
+ * SR cache, the disk usage per data root (measured by a job, only on
  * "Measure now"), then FASRC: the remote sizes as a sortable table, the
  * remote file browser and Re-link data; and the maintenance actions (sync the
  * catalogue-evaluation results from FASRC, drop their cached PNGs), each

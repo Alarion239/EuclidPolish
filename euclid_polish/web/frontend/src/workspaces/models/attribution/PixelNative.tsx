@@ -132,9 +132,9 @@ export function KneeMap({ view }: { view: AnalysisView }) {
         const q = b.curve.map((c) => (c ? [c.q20, c.median, c.q80] : null));
         const s = quantSeries(q);
         const series: Series[] = [
-          { x: view.centres_log, ...s, color: C.comb, width: 2, dots: true, name: "median knee (20–80 %)" },
+          { x: view.centres_log, ...s, color: C.second, width: 2, dots: true, name: "median knee (20–80 %)" },
           { x: view.centres_log, y: b.curve.map((c) => c?.mech ?? null), color: categorical(3), width: 1.4, dash: [5, 3], name: "chain-rule baseline" },
-          { x: [-3, 5], y: [-3, 5], color: C.mean, width: 1, dash: [3, 3], name: "knee = brightness" },
+          { x: [-3, 5], y: [-3, 5], color: C.main, width: 1, dash: [3, 3], name: "knee = brightness" },
         ];
         return (
           <figure key={band} className="kn-pt__panel">
@@ -164,7 +164,7 @@ export function Mechanics({ b, view, band }: { b: AnalysisBandView; view: Analys
         {BAND_LABEL[band]}: network − chain rule = {(med ?? 0) >= 0 ? "+" : ""}{med?.toFixed(2)} dex (20–80 %: {lo?.toFixed(2)} … {hi?.toFixed(2)})
       </figcaption>
       <Plot xDomain={dom} yDomain={dom} xTicks={ticks} yTicks={ticks} heat={heatOf(b.mech.z, e, e)}
-        series={[{ x: dom, y: dom, color: C.mean, dash: [4, 3], width: 1.2, name: "network = chain rule" }]}
+        series={[{ x: dom, y: dom, color: C.main, dash: [4, 3], width: 1.2, name: "network = chain rule" }]}
         legend="auto" xLabel="baseline knee / σ (same gradient on every knee)" yLabel="effective knee / σ" aspect={0.85}
         exportName={`chain-rule-${view.kind}-${band}`} aria-label={`Effective knee vs the chain-rule baseline, ${BAND_LABEL[band]}`} />
     </figure>

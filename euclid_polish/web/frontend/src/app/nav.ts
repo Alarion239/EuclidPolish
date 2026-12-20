@@ -76,7 +76,7 @@ export const WORKSPACE_META: Record<string, WorkspaceMeta> = {
     tabs: {
       plates: { label: "Plates", description: "Presentation and publication plates", keywords: ["publication", "poster"] },
       sheet: { label: "Sheet", description: "Contact sheets of saved crops", keywords: ["grid", "results", "crops"] },
-      studies: { label: "Studies", description: "Frozen whole-ensemble comparisons for the paper: charts, exports and attached fields", keywords: ["study", "freeze", "paired", "bootstrap", "loss choice"] },
+      studies: { label: "Studies", description: "Saved comparisons of earlier trainings for the paper: charts, exports and attached fields", keywords: ["study", "paired", "bootstrap", "loss choice"] },
     },
   },
   files: {
@@ -194,7 +194,7 @@ function workspaceWithParams(info: LocationInfo): string {
     ? `${info.workspaceLabel} (${info.paramLabels.join(", ")})` : info.workspaceLabel;
 }
 
-/** `document.title` for a page: "Members · Models · EuclidPolish". */
+/** `document.title` for a page: "Universal · Models · EuclidPolish". */
 export function pageTitle(pathname: string): string {
   const info = describePath(pathname);
   if (!info) return `Not found · ${APP_NAME}`;
@@ -202,7 +202,7 @@ export function pageTitle(pathname: string): string {
 }
 
 /** The page's one h1 (visually hidden; screen readers and the outline), in
- *  plain words: "Members, Models", "Records, Synthetic", "Home". */
+ *  plain words: "Universal, Models", "Records, Synthetic", "Home". */
 export function pageHeading(pathname: string): string {
   const info = describePath(pathname);
   if (!info) return "Not found";

@@ -106,13 +106,13 @@ const SR_STATUS = {
   splits: {
     test: { files: { dirty: file("dirty_test.tfrecord", 3), hr: file("hr_test.tfrecord", 3), clean: file("clean_test.tfrecord", null),
       sources: file("sources_test.csv") }, count: 3, present: true,
-      sr: { state: "stale", reasons: ["members changed (29 → 30 STARFULL members)"], count: 3, records_count: 3, manifest: null } },
+      sr: { state: "stale", reasons: ["production changed (universal model 257 → universal model 279)"], count: 3, records_count: 3, manifest: null } },
     validate: { files: { dirty: null, hr: null, clean: null, sources: null }, count: 0, present: false,
       sr: { state: "missing", reasons: [], count: 0, records_count: null, manifest: null } },
     train: { files: { dirty: null, hr: null, clean: null, sources: null }, count: 0, present: false,
       sr: { state: "missing", reasons: [], count: 0, records_count: null, manifest: null } },
   },
-  model: { member_labels: ["1·psnr"], combiner_kind: "spatial_gate", combiner_fingerprint: "x" },
+  model: { member_labels: ["279·psnr"], combiner_kind: "universal", combiner_fingerprint: "x" },
   sync_job: null, generate_job: null,
 };
 const GEOMETRY = { hr: { height: 510, width: 510, pixscale: 0.05 }, lr: { height: 255, width: 255, pixscale: 0.1 } };

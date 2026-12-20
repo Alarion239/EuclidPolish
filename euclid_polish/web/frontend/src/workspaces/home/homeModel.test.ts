@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bandMean, compareRunPath, homeCaption, memberRange, productionModel, productionRealHoles, trackingCatchUpNote, universalScore, unloggedItems,
+  bandMean, compareRunPath, homeCaption, modelRange, productionModel, productionRealHoles, trackingCatchUpNote, universalScore, unloggedItems,
   type ExperimentSummary,
 } from "./homeModel";
 
@@ -77,12 +77,12 @@ describe("tracking catch-up note (the Home notebook alert › Log)", () => {
   });
 });
 
-describe("member ranges (the running line)", () => {
-  it("names a training array by its members, compressed to ranges", () => {
-    expect(memberRange(["member_199", "member_200", "member_201", "member_202"])).toBe("members 199–202");
-    expect(memberRange(["member_195", "member_196", "member_199", "member_200", "member_201"])).toBe("members 195, 196, 199–201");
-    expect(memberRange(["member_07"])).toBe("member 07");
-    expect(memberRange([])).toBeNull();
+describe("model ranges (the running line)", () => {
+  it("names a training array by its models, compressed to ranges", () => {
+    expect(modelRange(["member_199", "member_200", "member_201", "member_202"])).toBe("models 199–202");
+    expect(modelRange(["member_195", "member_196", "member_199", "member_200", "member_201"])).toBe("models 195, 196, 199–201");
+    expect(modelRange(["member_07"])).toBe("model 07");
+    expect(modelRange([])).toBeNull();
   });
 });
 

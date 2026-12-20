@@ -1,5 +1,5 @@
 /* ⌘K command palette (spec §4, cmdk): search over
- *   - suggestions from the typed text (RA/Dec, member N, NEXUS tile N, FITS
+ *   - suggestions from the typed text (RA/Dec, model N, NEXUS tile N, FITS
  *     path — `paletteSuggestions`), first;
  *   - the current page's actions (`usePageActions`);
  *   - every page: each workspace × tab;
@@ -157,7 +157,7 @@ export function CommandPalette() {
             <div className="cmdk__search">
               <Icon name="search" size={16} />
               <Command.Input value={query} onValueChange={setQuery} className="cmdk__input"
-                placeholder="Search pages and actions, or type RA Dec, member 196, nexus 12, a .fits path…" />
+                placeholder="Search pages and actions, or type RA Dec, model 279, nexus 12, a .fits path…" />
               <Kbd keys="escape" />
             </div>
             <Command.List className="cmdk__list" label="Results">

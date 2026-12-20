@@ -4,7 +4,7 @@
  * (the jobs a tracking campaign logged). Each row has labelled Clone and Logs
  * buttons; the selected run opens beside the table: its resource use, its
  * .out / .err log (paged, follow, search the whole file on FASRC) and, for
- * ensemble_train, the wall time per 1000 steps of the members it trained.
+ * ensemble_train, the wall time per 1000 steps of the models it trained.
  * The "Log files" source lists the run logs on FASRC, CLI submissions too.
  * URL: `src` (all | slurm | local | files), `step`, `state`, `campaign`
  * (+ `logged=1`: the jobs that campaign logged, with their commit),
@@ -38,7 +38,7 @@ import { hasRunLogs, logTargetFromRow } from "../fasrcLogs";
 import { LocalJobCard } from "../LocalJob";
 import { LogViewer, runTarget } from "../LogViewer";
 import {
-  accountingNotes, cpuUsage, exitCodeText, formatMemory, gpuUsage, hasGpu, historyItems, jobLabel, jobStateTone, memberNames, membersText,
+  accountingNotes, cpuUsage, exitCodeText, formatMemory, gpuUsage, hasGpu, historyItems, jobLabel, jobStateTone, modelNames, modelsText,
   memoryUsage, paramsSummary, revealBelowFold, rowParams, wallPer1k, type HistoryItem, type HistoryRow, type StepTimeCurve,
 } from "../model";
 import { useStepsStatus } from "../steps/StepCard";
@@ -52,13 +52,13 @@ const parseSource = (raw: string): Source | undefined => ((SOURCES as string[]).
 const pct = (v: number | null | undefined) => (v == null ? "—" : `${v.toFixed(0)}%`);
 const LOCAL_DONE: Record<string, string> = { DONE: "COMPLETED" };
 
-/** The seconds per 1000 steps of the members an ensemble_train run trained. */
+/** The seconds per 1000 steps of the models an ensemble_train run trained. */
 function WallTime({ row }: { row: HistoryRow }) {
-  const members = useMemo(() => memberNames(rowParams(row)), [row]);
-  const curves = useResource<{ members: StepTimeCurve[] }>(members.length ? TRAINING_CURVES_URL : null, [], { ttl: 120_000 });
-  const w = useMemo(() => wallPer1k(curves.data?.members ?? [], members), [curves.data, members]);
-  if (!members.length) return null;
-  const series = w.members.map((m, i) => ({
+  const models = useMemo(() => modelNames(rowParams(row)), [row]);
+  const curves = useResource<{ members: StepTimeCurve[] }>(models.length ? TRAINING_CURVES_URL : null, [], { ttl: 120_000 });
+  const w = useMemo(() => wallPer1k(curves.data?.members ?? [], models), [curves.data, models]);
+  if (!models.length) return null;
+  const series = w.models.map((m, i) => ({
     x: m.points.map((p) => p[0]), y: m.points.map((p) => p[1]), color: categorical(i), name: m.name.replace("member_", "#"),
   }));
   return (
@@ -66,15 +66,15 @@ function WallTime({ row }: { row: HistoryRow }) {
       <h3 className="runs-section-title">Wall time per 1000 steps</h3>
       {curves.loading && !curves.data ? <Skeleton height={160} />
         : curves.error && !curves.data ? <Callout tone="bad">{curves.error.message}</Callout>
-        : !series.some((s) => s.x.length) ? <p className="runs-note">No training log of {membersText(members)} on this laptop yet (pull the members first).</p>
+        : !series.some((s) => s.x.length) ? <p className="runs-note">No training log of {modelsText(models)} on this laptop yet (pull the models first).</p>
         : (
           <>
             <Plot xDomain={[0, Math.max(1, ...series.flatMap((s) => s.x))]} yDomain={[0, Math.max(1, ...series.flatMap((s) => s.y)) * 1.1]}
               xLabel="step" yLabel="s / 1k steps" series={series} height={180} legend="auto" exportName={`wall-time-${row.jobid}`}
-              aria-label={`Wall time per 1000 steps, ${membersText(members)}`} />
+              aria-label={`Wall time per 1000 steps, ${modelsText(models)}`} />
             <Caption>
-              Median {formatNumber(w.median, { sig: 3 })} s per 1000 steps over {membersText(w.members.map((m) => m.name))};
-              each member's whole training log on this laptop.
+              Median {formatNumber(w.median, { sig: 3 })} s per 1000 steps over {modelsText(w.models.map((m) => m.name))};
+              each model's whole training log on this laptop.
             </Caption>
           </>
         )}

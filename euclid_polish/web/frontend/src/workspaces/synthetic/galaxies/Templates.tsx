@@ -117,7 +117,7 @@ function Explorer({ rows }: { rows: TngRow[] }) {
       {hist.counts.length ? (
         <Plot xDomain={hist.edges.length ? [hist.edges[0], hist.edges[hist.edges.length - 1]] : [0, 1]} yDomain={[0, top * 1.12]}
           xScale={xlog ? "log" : "linear"} yTicks={linearTicks([0, top])} xLabel={axisLabel(x)} yLabel="galaxies" aspect={0.22}
-          series={[{ x: hist.centers, y: hist.counts, mode: "histogram", color: C.mean, name: meta.label, fillAlpha: 0.35 }]}
+          series={[{ x: hist.centers, y: hist.counts, mode: "histogram", color: C.main, name: meta.label, fillAlpha: 0.35 }]}
           guides={marginalGuides(stats, meta.unit)} exportName={`tng_${x}_hist`} xFormat={sig2}
           aria-label={`Distribution of ${meta.label}`} />
       ) : null}

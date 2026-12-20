@@ -1,6 +1,6 @@
 /* Chart series colors. The canvas can't consume CSS variables directly, so we
    read them off :root at access time — that makes every figure theme-reactive:
-   flip the light/dark toggle and the same `C.mean` returns the themed value on
+   flip the light/dark toggle and the same `C.main` returns the themed value on
    the next redraw. Fallbacks are the LIGHT (default) palette, used only
    before the stylesheet applies (tokens: src/theme/tokens.css). */
 
@@ -12,15 +12,15 @@ function cvar(name: string, fallback: string): string {
 
 const SERIES: Record<string, [string, string]> = {
   baseline: ["--series-baseline", "#e11d48"], // LR / floor-to-beat
-  mean: ["--series-mean", "#2563eb"],         // ensemble mean
-  comb: ["--series-comb", "#c2680a"],         // combiner
-  muted: ["--series-muted", "#9aa6b6"],       // faint members
+  main: ["--series-main", "#2563eb"],         // the main series of a chart
+  second: ["--series-second", "#c2680a"],     // the series it is compared with
+  muted: ["--series-muted", "#9aa6b6"],       // background series
   cross: ["--series-cross", "#5b6879"],       // model–model r̃(k)
   guide: ["--series-guide", "#c2ccd9"],       // grid guide
   visfwhm: ["--series-visfwhm", "#2563eb"],   // VIS PSF marker
 };
 
-/* `C.mean` etc. — resolved live from the current theme's tokens. */
+/* `C.main` etc. — resolved live from the current theme's tokens. */
 export const C = new Proxy({} as Record<keyof typeof SERIES, string>, {
   get: (_t, k: string) => (SERIES[k] ? cvar(SERIES[k][0], SERIES[k][1]) : ""),
 });
@@ -30,7 +30,7 @@ const CAT_FALLBACK = [
   "#db2777", "#0e8f96", "#dc2626", "#927608",
 ];
 
-/* Categorical palette for coloring member lines by a facet (loss / depth). */
+/* Categorical palette for coloring the lines of several models by a facet (loss, depth). */
 export function categorical(i: number): string {
   const j = ((i % 8) + 8) % 8;
   return cvar(`--cat-${j}`, CAT_FALLBACK[j]);

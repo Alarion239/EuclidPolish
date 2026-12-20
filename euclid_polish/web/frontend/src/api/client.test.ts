@@ -39,14 +39,14 @@ describe("apiGet", () => {
   });
 
   it("throws ApiError carrying the server's error text, code and body", async () => {
-    mockFetch(() => json({ ok: false, error: "no such member", code: "missing" }, 404));
+    mockFetch(() => json({ ok: false, error: "no such model", code: "missing" }, 404));
     const err = await caught(apiGet("/api/x"));
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toBeInstanceOf(Error);
     expect(err.status).toBe(404);
-    expect(err.message).toBe("no such member");
+    expect(err.message).toBe("no such model");
     expect(err.code).toBe("missing");
-    expect(err.body).toEqual({ ok: false, error: "no such member", code: "missing" });
+    expect(err.body).toEqual({ ok: false, error: "no such model", code: "missing" });
     expect(err.url).toBe("/api/x");
   });
 
@@ -153,10 +153,10 @@ describe("apiGetText", () => {
   });
 
   it("throws the server's JSON refusal as an ApiError", async () => {
-    mockFetch(() => json({ ok: false, error: "this study has no gate weight diagnostic" }, 404));
+    mockFetch(() => json({ ok: false, error: "this study has no weight diagnostic" }, 404));
     const err = await caught(apiGetText("/api/x.csv"));
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(404);
-    expect(err.message).toBe("this study has no gate weight diagnostic");
+    expect(err.message).toBe("this study has no weight diagnostic");
   });
 });

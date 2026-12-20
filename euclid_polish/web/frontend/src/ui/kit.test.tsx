@@ -431,7 +431,7 @@ describe("CopyButton / Kbd", () => {
 
 describe("JobProgress", () => {
   const job = (extra: Partial<Job> = {}): Job => ({
-    job_id: "j9", label: "fit gate", status: "running", duration: 12, error: null, log: null,
+    job_id: "j9", label: "score", status: "running", duration: 12, error: null, log: null,
     log_truncated: false, cancellable: true,
     progress: { current: 3, total: 10, pct: 30, label: "fitting" }, ...extra,
   });
@@ -474,13 +474,13 @@ describe("toast / UiProvider", () => {
 describe("Headings and label casing", () => {
   it("renders a CardHead title as an h2, a Section title as an h3 (collapsible too), a PageHead title as an h2 without its eyebrow", () => {
     render(<>
-      <Card><CardHead eyebrow="Ensemble" title="Members" sub="26 active" /></Card>
+      <Card><CardHead eyebrow="Models" title="Universal" sub="26 active" /></Card>
       <Section title="Calibration">body</Section>
       <Section title="Advanced" collapsible defaultOpen={false}>hidden</Section>
       <PageHead eyebrow="ops · jobs" title="Local jobs" />
     </>);
-    expect(screen.getByRole("heading", { level: 2, name: "Members" })).toBeTruthy();
-    expect(screen.getByText("Ensemble").className).toBe("eyebrow");           // a CardHead eyebrow stays
+    expect(screen.getByRole("heading", { level: 2, name: "Universal" })).toBeTruthy();
+    expect(screen.getByText("Models").className).toBe("eyebrow");           // a CardHead eyebrow stays
     expect(screen.getByRole("heading", { level: 3, name: "Calibration" })).toBeTruthy();
     const adv = screen.getByRole("heading", { level: 3, name: "Advanced" });
     expect(within(adv).getByRole("button", { name: "Advanced" }).getAttribute("aria-expanded")).toBe("false");
@@ -509,7 +509,7 @@ describe("Toolbar", () => {
         <ToolbarSeparator />
         <ToolbarGroup label="Smooth" hideLabel><button type="button">rsm</button></ToolbarGroup>
         <ToolbarSpacer />
-        <ToolbarText>26 members</ToolbarText>
+        <ToolbarText>26 models</ToolbarText>
       </Toolbar>,
     );
     const bar = screen.getByRole("toolbar", { name: "Curves controls" });
@@ -519,7 +519,7 @@ describe("Toolbar", () => {
     expect(within(bar).getByText("Smooth").className).toBe("sr-only");
     expect(within(bar).getByRole("group", { name: "Smooth" })).toBeTruthy();
     expect(within(bar).getByRole("separator").getAttribute("aria-orientation")).toBe("vertical");
-    expect(within(bar).getByText("26 members").className).toBe("ui-toolbar__text");
+    expect(within(bar).getByText("26 models").className).toBe("ui-toolbar__text");
   });
 
   it("drops its box when plain (a bar inside a card)", () => {

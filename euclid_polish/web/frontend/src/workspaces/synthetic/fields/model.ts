@@ -190,7 +190,7 @@ export function correlationSeries(fields: FieldComparison, v: Visible): Series[]
   const c = fields.band_correlation;
   const xs = c.pairs.map((_, i) => i);
   return v.samples.map((s): Series => ({
-    x: xs, y: c[s].median, low: c[s].p16, high: c[s].p84, color: s === "synthetic" ? C.comb : C.mean,
+    x: xs, y: c[s].median, low: c[s].p16, high: c[s].p84, color: s === "synthetic" ? C.second : C.main,
     width: style[s].width, dash: style[s].dash, dots: true, marker: style[s].marker,
     fillAlpha: s === "synthetic" ? 0.11 : 0.055, name: SAMPLE_LABEL[s], key: s,
   }));
@@ -267,7 +267,7 @@ export function detectionHistogram(detection: SourceDetection, which: "positive"
     for (const value of values) counts[Math.min(centers.length - 1, Math.floor(value / width))] += 1;
     return {
       x: centers, y: counts.map((c) => (values.length ? c / values.length : 0)), mode: "histogram",
-      color: s === "synthetic" ? C.comb : C.mean,
+      color: s === "synthetic" ? C.second : C.main,
       ...(s === "synthetic" ? { width: 1.5, fillAlpha: 0.24 } : { width: 1.9, dash: [8, 4], hatch: true, fillAlpha: 0.03 }),
       name: SAMPLE_LABEL[s], key: s,
     };

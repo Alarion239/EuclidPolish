@@ -13,14 +13,14 @@ afterEach(() => {
   useInspectorRegistry.getState().reset();
 });
 
-function Member({ id }: { id: string }) { return <span>member {id}</span>; }
+function Card({ id }: { id: string }) { return <span>model {id}</span>; }
 
 describe("registry", () => {
   it("registers a kind with its title and unregisters", () => {
-    const off = registerInspector("member", Member, { title: (id) => `Member ${id}` });
+    const off = registerInspector("member", Card, { title: (id) => `Model ${id}` });
     const { result } = renderHook(() => useInspectorKind("member"));
-    expect(result.current?.Component).toBe(Member);
-    expect(inspectorTitle({ kind: "member", id: "m_1" })).toBe("Member m_1");
+    expect(result.current?.Component).toBe(Card);
+    expect(inspectorTitle({ kind: "member", id: "m_1" })).toBe("Model m_1");
     off();
     expect(useInspectorRegistry.getState().kinds.member).toBeUndefined();
     // unknown kinds get a generic title
@@ -29,11 +29,11 @@ describe("registry", () => {
 
   it("a later registration of the same kind wins; unregistering it restores the earlier one", () => {
     function Other() { return null; }
-    const offA = registerInspector("tile", Member);
+    const offA = registerInspector("tile", Card);
     const offB = registerInspector("tile", Other, { title: "Tile" });
     expect(useInspectorRegistry.getState().kinds.tile.Component).toBe(Other);
     offB();
-    expect(useInspectorRegistry.getState().kinds.tile.Component).toBe(Member);
+    expect(useInspectorRegistry.getState().kinds.tile.Component).toBe(Card);
     offA();
     expect(useInspectorRegistry.getState().kinds.tile).toBeUndefined();
   });

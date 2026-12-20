@@ -21,7 +21,7 @@ let calls: Call[];
 let location = "";
 
 const STATE = {
-  active: { title: "gate-sweep", slug: "gate-sweep", created_at: "2026-09-01T00:00:00Z", created_commit: { short: "fff0000" } },
+  active: { title: "knee-sweep", slug: "knee-sweep", created_at: "2026-09-01T00:00:00Z", created_commit: { short: "fff0000" } },
   archived: [{ title: "old run", slug: "old-run", _dir: "old-run-2", saved_commit: { short: "abc1234", hash: "abc1234ffff" }, models: [] }],
   backups: {
     models: [{ name: "member_196", kind: "model", size_bytes: 1024, commit: { short: "aaa1111", hash: "aaa1111" } }],
@@ -29,7 +29,7 @@ const STATE = {
       { name: "lr.fits", kind: "fits", size_bytes: 2048, commit: { short: "bbb2222", hash: "bbb2222" } }],
     images: [],
   },
-  jobs_count: 0, unassigned_count: 0, log_md: "# gate-sweep\n\n## 2026-09-01T00:00:00Z\n\nA **result**.",
+  jobs_count: 0, unassigned_count: 0, log_md: "# knee-sweep\n\n## 2026-09-01T00:00:00Z\n\nA **result**.",
   ssh_connected: false, tracking_dir: "/Users/x/EuclidPolish/tracking",
   sandboxes: [{ short: "tt01", source: { kind: "campaign", slug: "old-run" }, source_label: "campaign old-run", running: true }],
 };
@@ -85,7 +85,7 @@ describe("Notebook › Log", () => {
     show(<Log />);
     expect((await screen.findByText("result")).tagName).toBe("STRONG");
     const bar = screen.getByRole("toolbar", { name: "Campaign" });
-    expect(within(bar).getByText("gate-sweep")).toBeTruthy();
+    expect(within(bar).getByText("knee-sweep")).toBeTruthy();
     expect(within(bar).getByText("fff0000")).toBeTruthy();
     for (const name of ["Back up…", "Push", "New campaign…"]) expect(within(bar).getByRole("button", { name })).toBeTruthy();
     expect(within(bar).queryByRole("button", { name: "Save snapshot" })).toBeNull();     // secondary: in the menu
@@ -93,7 +93,7 @@ describe("Notebook › Log", () => {
 
   it("opens the notebook newest first, with a jump-to-day menu", async () => {
     routes["GET /api/tracking/state"] = () => ({ body: { ...STATE,
-      log_md: "# gate-sweep\n\n## 2026-07-02T02:37:41Z\n\nold one\n\n## 2026-09-21T01:36:49Z\n\nmiddle\n\n## 2026-09-21T14:42:29Z\n\nnewest",
+      log_md: "# knee-sweep\n\n## 2026-07-02T02:37:41Z\n\nold one\n\n## 2026-09-21T01:36:49Z\n\nmiddle\n\n## 2026-09-21T14:42:29Z\n\nnewest",
     } });
     show(<Log />);
     await screen.findByText("newest");
@@ -109,13 +109,13 @@ describe("Notebook › Log", () => {
   });
 
   it("lands with a prefilled entry from a page's Log to notebook, adds it, then drops it from the URL", async () => {
-    show(<Log />, `/notebook/log?${new URLSearchParams({ entry: "Gate v7: ∫PSNR 61.02 dB", from: "Models › Combiner" })}`);
+    show(<Log />, `/notebook/log?${new URLSearchParams({ entry: "Model 279: ∫PSNR 61.02 dB", from: "Models › Universal" })}`);
     const box = await screen.findByRole("textbox", { name: "New notebook entry" }) as HTMLTextAreaElement;
-    expect(box.value).toBe("Gate v7: ∫PSNR 61.02 dB");
-    expect(screen.getByText("Prefilled from Models › Combiner: edit it, then add it")).toBeTruthy();
-    fireEvent.change(box, { target: { value: "Gate v7: ∫PSNR 61.02 dB, promoted" } });
+    expect(box.value).toBe("Model 279: ∫PSNR 61.02 dB");
+    expect(screen.getByText("Prefilled from Models › Universal: edit it, then add it")).toBeTruthy();
+    fireEvent.change(box, { target: { value: "Model 279: ∫PSNR 61.02 dB, production" } });
     fireEvent.click(screen.getByRole("button", { name: "Add entry" }));
-    await waitFor(() => expect(posts("/api/tracking/log")[0]?.form).toEqual({ text: "Gate v7: ∫PSNR 61.02 dB, promoted", mode: "append" }));
+    await waitFor(() => expect(posts("/api/tracking/log")[0]?.form).toEqual({ text: "Model 279: ∫PSNR 61.02 dB, production", mode: "append" }));
     await waitFor(() => expect(params().get("entry")).toBeNull());
     expect(params().get("from")).toBeNull();
   });
@@ -123,10 +123,10 @@ describe("Notebook › Log", () => {
   it("saves a snapshot from the bar's menu, after confirming", async () => {
     show(<Log />);
     const bar = await screen.findByRole("toolbar", { name: "Campaign" });
-    await within(bar).findByText("gate-sweep");
+    await within(bar).findByText("knee-sweep");
     fireEvent.pointerDown(within(bar).getByRole("button", { name: "More campaign actions" }), { button: 0 });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Save snapshot" }));
-    await answer("Save “gate-sweep”?", "Save snapshot");
+    await answer("Save “knee-sweep”?", "Save snapshot");
     await waitFor(() => expect(posts("/api/tracking/save")).toHaveLength(1));
   });
 
@@ -134,9 +134,9 @@ describe("Notebook › Log", () => {
     show(<Log />);
     fireEvent.click(await screen.findByRole("button", { name: "New campaign…" }));
     const dlg = await screen.findByRole("dialog", { name: "New campaign" });
-    expect(dlg.textContent).toContain("Saves “gate-sweep” first");
+    expect(dlg.textContent).toContain("Saves “knee-sweep” first");
     fireEvent.change(within(dlg).getByRole("textbox", { name: "Title" }), { target: { value: "next" } });
-    fireEvent.click(within(dlg).getByRole("button", { name: "Save “gate-sweep” and start" }));
+    fireEvent.click(within(dlg).getByRole("button", { name: "Save “knee-sweep” and start" }));
     await waitFor(() => expect(posts("/api/tracking/new")).toHaveLength(1));
     expect(calls.findIndex((c) => c.url === "/api/tracking/save")).toBeLessThan(calls.findIndex((c) => c.url === "/api/tracking/new"));
     expect(posts("/api/tracking/new")[0].form).toEqual({ title: "next", description: "" });

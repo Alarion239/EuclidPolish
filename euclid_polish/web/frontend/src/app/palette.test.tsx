@@ -14,7 +14,7 @@ describe("usePageActions", () => {
   it("registers the page's actions while mounted", () => {
     const run = vi.fn();
     const { unmount } = renderHook(() => usePageActions([
-      { id: "evaluate", label: "Evaluate on test set", group: "Ensemble", run },
+      { id: "evaluate", label: "Evaluate on test set", group: "Models", run },
     ]));
     const listed = renderHook(() => usePaletteActions());
     expect(listed.result.current.map((a) => a.label)).toEqual(["Evaluate on test set"]);
@@ -57,10 +57,10 @@ describe("usePageActions", () => {
   it("binds an action's shortcut and lists it in the ? sheet", () => {
     const run = vi.fn();
     const { unmount } = renderHook(() => usePageActions([
-      { id: "e", label: "Evaluate", group: "Ensemble", shortcut: "Shift+E", run },
+      { id: "e", label: "Evaluate", group: "Models", shortcut: "Shift+E", run },
     ]));
     expect(useShortcutRegistry.getState().entries.map((e) => [e.combo, e.description, e.scope]))
-      .toEqual([["Shift+E", "Evaluate", "Ensemble"]]);
+      .toEqual([["Shift+E", "Evaluate", "Models"]]);
     act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "E", code: "KeyE", shiftKey: true, bubbles: true })); });
     expect(run).toHaveBeenCalledTimes(1);
     unmount();
@@ -88,7 +88,8 @@ describe("paletteSuggestions", () => {
     expect(s).toMatchObject({ kind: "navigate", to: "/sky/atlas?ra=269.2&dec=66.1" });
   });
 
-  it("opens members, NEXUS tiles and FITS files", () => {
+  it("opens models, NEXUS tiles and FITS files", () => {
+    expect(paletteSuggestions("model 279", parse)[0]).toMatchObject({ kind: "inspect", target: { kind: "member", id: "member_279" } });
     expect(paletteSuggestions("member 196", parse)[0]).toMatchObject({ kind: "inspect", target: { kind: "member", id: "member_196" } });
     expect(paletteSuggestions("member_171", parse)[0]).toMatchObject({ target: { id: "member_171" } });
     expect(paletteSuggestions("nexus 12", parse)[0]).toMatchObject({ target: { kind: "tile", id: "nexus/12" } });
@@ -103,11 +104,13 @@ describe("paletteSuggestions", () => {
     expect(paletteSuggestions("member 196", parse)[0].fallback).toBeFalsy();
   });
 
-  it("reads 'member' + a separator or digits as a member, never a plural word", () => {
+  it("reads 'model' or 'member' and a number as a model, never a word", () => {
     expect(paletteSuggestions("members", parse).map((s) => s.id)).toEqual(["sky-name"]);
+    expect(paletteSuggestions("models", parse).map((s) => s.id)).toEqual(["sky-name"]);
+    expect(paletteSuggestions("model catalogue", parse).map((s) => s.id)).toEqual(["sky-name"]);
     expect(paletteSuggestions("membership", parse).map((s) => s.id)).toEqual(["sky-name"]);
     expect(paletteSuggestions("member196", parse)[0]).toMatchObject({ target: { id: "member_196" } });
-    expect(paletteSuggestions("member #12", parse)[0]).toMatchObject({ target: { id: "member_12" } });
+    expect(paletteSuggestions("model #12", parse)[0]).toMatchObject({ target: { id: "member_12" } });
     expect(paletteSuggestions("member: m3", parse)[0]).toMatchObject({ target: { id: "member_m3" } });
   });
 });

@@ -11,7 +11,7 @@
  * answers, each chip reads "checking"; if it fails, "not checked" — never
  * "current". */
 import type { HealthCheck, SystemAlerts } from "../../app/status";
-import { memberRange } from "./homeModel";
+import { modelRange } from "./homeModel";
 
 export type StageId = "priors" | "records" | "models" | "production" | "real-sr" | "figures";
 export type StageState = "current" | "stale" | "blocked" | "unknown" | "loading";
@@ -106,12 +106,12 @@ type SlurmJobSlice = {
 
 const pct = (current: number, total: number) => (total > 0 ? ` · ${Math.round((100 * current) / total)}%` : "");
 
-function slurmMembers(job: SlurmJobSlice): string | null {
+function slurmModels(job: SlurmJobSlice): string | null {
   let params: Record<string, unknown>;
   try { params = JSON.parse(String(job.params_json ?? "{}")) as Record<string, unknown>; } catch { return null; }
   if (!params || typeof params !== "object") return null;
   const raw = params.mode === "continue" ? params.members : params.member_names ?? params.members;
-  return typeof raw === "string" ? memberRange(raw.split(",")) : null;
+  return typeof raw === "string" ? modelRange(raw.split(",")) : null;
 }
 
 export type RunningLine = {
@@ -124,7 +124,7 @@ export function runningLine({ local, slurm }: {
   local: readonly LocalJobSlice[]; slurm: readonly SlurmJobSlice[];
 }): RunningLine | null {
   const remote = slurm.filter((j) => j.state === "RUNNING" || j.state === "PENDING").map((j) => {
-    const what = slurmMembers(j) ?? j.label ?? j.step_id ?? `job ${j.jobid}`;
+    const what = slurmModels(j) ?? j.label ?? j.step_id ?? `job ${j.jobid}`;
     if (j.state === "PENDING") return `${what} on FASRC · queued`;
     const gpu = num(j.gpu_util_mean);
     return `${what} on FASRC${pct(Number(j.progress_step ?? 0), Number(j.progress_total ?? 0))}${gpu != null ? ` · GPU ${Math.round(gpu)}%` : ""}`;

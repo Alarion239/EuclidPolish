@@ -14,8 +14,8 @@ async function openConfirm(...args: Parameters<typeof confirm>): Promise<{ answe
 
 describe("confirm()", () => {
   it("auto-mounts a host and resolves true on Confirm", async () => {
-    const { answer: p } = await openConfirm({ title: "Archive 3 members?", message: "They move to tracking.", confirmLabel: "Archive" });
-    const dialog = await screen.findByRole("alertdialog", { name: "Archive 3 members?" });
+    const { answer: p } = await openConfirm({ title: "Archive 3 models?", message: "They move to tracking.", confirmLabel: "Archive" });
+    const dialog = await screen.findByRole("alertdialog", { name: "Archive 3 models?" });
     expect(dialog.textContent).toContain("They move to tracking.");
     // the message is the dialog's accessible description (announced with the title)
     const described = dialog.getAttribute("aria-describedby");

@@ -62,19 +62,19 @@ describe("static plate captions", () => {
 
 describe("NEXUS and poster captions", () => {
   const render = (patch: Partial<PlateRender> = {}): PlateRender =>
-    ({ band: "VIS", model: "production", model_label: "Production · spatial gate", model_fingerprint: "p1", sheet: null, tiles: [], created: iso(3), ...patch });
+    ({ band: "VIS", model: "production", model_label: "Production · Universal 279", model_fingerprint: "p1", sheet: null, tiles: [], created: iso(3), ...patch });
   const run = (r: PlateRender): PlateRun => ({ tag: "t", updated: iso(1), renders: [r], files: [] });
   const catalog = { models: [{ spec: "production", fingerprint: "p1" }, { spec: "rbf", fingerprint: "r1" }] };
 
   it("is current when the render's model fingerprint is today's", () => {
     const r = render();
-    expect(captionParts(nexusCaption(r, run(r), catalog), NOW)).toEqual(["made with Production · spatial gate", "current", "rendered 3 d ago"]);
+    expect(captionParts(nexusCaption(r, run(r), catalog), NOW)).toEqual(["made with Production · Universal 279", "current", "rendered 3 d ago"]);
   });
 
   it("is stale for an earlier fit, for a stale tile output and for a legacy SR", () => {
     const earlier = render({ model_fingerprint: "p0" });
     expect(captionParts(nexusCaption(earlier, run(earlier), catalog), NOW)[1]).toBe("stale");
-    // production is a role: its earlier model may be another one (the gate before a universal model)
+    // production is a role: its earlier model may be another network
     expect(nexusCaption(earlier, run(earlier), catalog).reason).toBe("Rendered with an earlier production model; render again with the current one.");
     const rbf = render({ model: "rbf", model_fingerprint: "r0" });
     expect(nexusCaption(rbf, run(rbf), catalog).reason).toBe("Rendered with an earlier fit of rbf; render again for the current one.");

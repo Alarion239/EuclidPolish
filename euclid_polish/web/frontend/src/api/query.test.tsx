@@ -286,10 +286,10 @@ describe("offline-first (the browser reports offline; Flask on localhost still a
 describe("invalidation", () => {
   it("invalidate(prefix) refetches only matching resources", async () => {
     const srv = mockServer({
-      "/ensemble/status.json": [{ body: 1 }, { body: 2 }],
+      "/ensemble/members.json": [{ body: 1 }, { body: 2 }],
       "/api/other": [{ body: "x" }],
     });
-    const ens = renderHook(() => useResource("/ensemble/status.json"));
+    const ens = renderHook(() => useResource("/ensemble/members.json"));
     const other = renderHook(() => useResource("/api/other"));
     await waitFor(() => expect(ens.result.current.data).toBe(1));
     await waitFor(() => expect(other.result.current.data).toBe("x"));

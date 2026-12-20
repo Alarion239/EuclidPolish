@@ -16,7 +16,7 @@
  * redirects a bare workspace path to its default tab (or `redirectTab`;
  * query and hash kept), renders the router-linked tab
  * strip (<WorkspaceTabs>) and the active tab inside a per-tab error boundary
- * and a Suspense skeleton, under a visually hidden h1 ("Members, Models";
+ * and a Suspense skeleton, under a visually hidden h1 ("Universal, Models";
  * dropped by CSS when the page has its own h1, e.g. a PageHead).
  * The strip stays one line and never cuts a label: a fixed run of leading
  * tabs is shown whole, the active tab is always visible (in one reserved

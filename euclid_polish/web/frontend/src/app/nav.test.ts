@@ -85,7 +85,7 @@ describe("labels", () => {
     expect(pageTitle("/")).toBe("Home · EuclidPolish");
     expect(pageTitle("/sky")).toBe("Sky · EuclidPolish");
     expect(pageTitle("/nope")).toBe("Not found · EuclidPolish");
-    expect(describePath("/ensemble/status.json")).toBeNull();
+    expect(describePath("/ensemble/members.json")).toBeNull();
   });
 
   it("gives every page a heading: the tab, then where it lives", () => {

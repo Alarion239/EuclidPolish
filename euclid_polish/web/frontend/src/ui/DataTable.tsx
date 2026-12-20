@@ -1,4 +1,4 @@
-/* DataTable: the console's table for anything list-shaped (members, tiles,
+/* DataTable: the console's table for anything list-shaped (models, tiles,
    runs, stars, jobs). Virtualised (TanStack Virtual) so thousands of rows
    stay fast; multi-key sort, a filter mini-language, column visibility,
    checkbox selection with shift-ranges, keyboard row navigation, row →

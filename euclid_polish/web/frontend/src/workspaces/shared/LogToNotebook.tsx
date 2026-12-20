@@ -1,11 +1,10 @@
-/* "Log to notebook", shared by every workspace (Models › Leaderboard and
- * Combiner, Sky › Compare, Home's "no entry since" alert): the page builds a
+/* "Log to notebook", shared by every workspace (Sky › Compare, Home's "no entry since" alert): the page builds a
  * markdown entry from its facts and the button lands on Notebook › Log with
  * that entry prefilled (`?entry=&from=`, `noteText.ts notebookEntryUrl`).
  * Nothing is appended from the page: the notebook's own Append does it,
  * after the entry was read and edited there.
  *
- *   <LogToNotebookButton note={() => markdown} from="Models › Leaderboard" />
+ *   <LogToNotebookButton note={() => markdown} from="Sky › Compare" />
  *   const log = useLogToNotebook("Home"); … log(markdown)   // a menu item, a palette action
  */
 import { useCallback } from "react";

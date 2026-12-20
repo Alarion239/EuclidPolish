@@ -21,8 +21,8 @@ const show = (el: JSX.Element) => render(
 
 describe("notebookEntryUrl", () => {
   it("lands on Notebook › Log with the entry and its page", () => {
-    expect(notebookEntryUrl("## Gate fit\n- +0.14 dB", "Models › Combiner"))
-      .toBe("/notebook/log?entry=%23%23+Gate+fit%0A-+%2B0.14+dB&from=Models+%E2%80%BA+Combiner");
+    expect(notebookEntryUrl("## Model score\n- +0.14 dB", "Models › Universal"))
+      .toBe("/notebook/log?entry=%23%23+Model+score%0A-+%2B0.14+dB&from=Models+%E2%80%BA+Universal");
     expect(notebookEntryUrl("x")).toBe("/notebook/log?entry=x");
   });
 });
@@ -30,12 +30,12 @@ describe("notebookEntryUrl", () => {
 describe("LogToNotebookButton", () => {
   it("builds the note on click and opens Notebook › Log prefilled", () => {
     const note = vi.fn(() => "## Knee leaderboard\n- production 44.1 dB");
-    show(<LogToNotebookButton note={note} from="Models › Leaderboard" />);
+    show(<LogToNotebookButton note={note} from="Models › Universal" />);
     expect(note).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Log to notebook" }));
     expect(note).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("loc").textContent)
-      .toBe(notebookEntryUrl("## Knee leaderboard\n- production 44.1 dB", "Models › Leaderboard"));
+      .toBe(notebookEntryUrl("## Knee leaderboard\n- production 44.1 dB", "Models › Universal"));
   });
 
   it("does nothing while disabled or for an empty note", () => {

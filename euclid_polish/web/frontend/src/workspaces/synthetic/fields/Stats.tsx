@@ -274,7 +274,7 @@ export function Detection({ detection, t }: { detection?: SourceDetection; t: To
           <Plot xDomain={xDomain} yDomain={yDomain} xTicks={linearTicks(xDomain, { count: 6 })} yTicks={linearTicks(yDomain, { count: 5 })}
             xLabel={`${which === "positive" ? "detections" : "negative islands"} per field`} yLabel="fraction of fields"
             series={series} aspect={0.6} exportName={`detection-${which}`} aria-label={title} />
-          <Legend items={sampleLegend("histogram").map((i) => ({ ...i, color: i.key === "synthetic" ? C.comb : C.mean }))}
+          <Legend items={sampleLegend("histogram").map((i) => ({ ...i, color: i.key === "synthetic" ? C.second : C.main }))}
             hidden={t.hidden} onToggle={t.toggle} />
         </CardBody>
       </Card>

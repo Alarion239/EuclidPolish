@@ -3,7 +3,7 @@
  * charts/Plot once drew numbers (and the matching grid lines) only for the
  * ticks it was given — generated ticks appeared only once the view was
  * zoomed — so a chart whose caller passed no `xTicks` / `yTicks` had bare
- * axes (Ensemble › Curves, Combiners, the r(k) / T(k) y axis). Plot now
+ * axes (the r(k) / T(k) y axis). Plot now
  * generates ticks itself for an axis whose ticks are undefined (and thins
  * them to the plot's size); `autoTicks(domain, scale, format)` is the
  * generator underneath (charts/plotModel `viewTicks`, unthinned) for a

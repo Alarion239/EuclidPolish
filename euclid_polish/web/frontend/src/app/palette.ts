@@ -1,7 +1,7 @@
 /* Page actions for the command palette (contract C8).
  *
  *   usePageActions([
- *     { id: "evaluate", label: "Evaluate on test set", group: "Ensemble",
+ *     { id: "score", label: "Score on the test fields", group: "Models",
  *       keywords: ["psnr"], shortcut: "Shift+E", run: () => evalJob.run(...) },
  *   ]);
  *
@@ -112,8 +112,8 @@ const fmt = (v: number) => String(Number(v.toFixed(5)));
 /** What the palette offers for free text, in order:
  *  - "RA Dec" (degrees or sexagesimal) → the Sky atlas centred there
  *    (`/sky/atlas?ra=&dec=`);
- *  - "member 196" / "member_196" / "member196" → the member inspector
- *    (`member:member_196`; "members" is a word, not member "s");
+ *  - "model 279" / "member_279" / "member279" → the model inspector
+ *    (`member:member_279`; "models" is a word, not model "s");
  *  - "nexus 12" / "tile 12" → the NEXUS tile inspector (`tile:nexus/12`);
  *  - a path containing ".fits" → Files (`/files?fits=`);
  *  - any other text with a letter → "find on the sky" through the atlas's
@@ -132,11 +132,11 @@ export function paletteSuggestions(query: string, parseCoord: (text: string) => 
     }];
   }
   const out: Suggestion[] = [];
-  const member = /^member(?:[\s_:#-]+([\w.-]+)|(\d+))$/i.exec(text);
-  if (member) {
-    const id = member[1] ?? member[2];
+  const model = /^(?:member[\s_:#-]+([\w.-]+)|(?:member|model)[\s_:#-]*(\d+))$/i.exec(text);
+  if (model) {
+    const id = model[1] ?? model[2];
     const name = id.startsWith("member_") ? id : `member_${id}`;
-    out.push({ id: "member", kind: "inspect", label: `Open ${name}`, hint: "inspector", target: { kind: "member", id: name } });
+    out.push({ id: "model", kind: "inspect", label: `Open ${name}`, hint: "inspector", target: { kind: "member", id: name } });
   }
   const tile = /^(?:nexus|tile)[\s_:#/-]*(\d+)$/i.exec(text);
   if (tile) {

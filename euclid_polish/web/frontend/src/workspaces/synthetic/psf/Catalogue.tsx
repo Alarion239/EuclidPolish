@@ -91,8 +91,8 @@ function MagHistogram({ all, shown, usable, filtered, caption }: {
   const gap = (c: number) => (logY && c === 0 ? null : c);
   const series = [
     { x: hAll.centers, y: hAll.counts.map(gap), color: C.muted, mode: "histogram" as const, name: `all stars · ${formatCount(all.length)}`, fillAlpha: 0.25 },
-    { x: hUsable.centers, y: hUsable.counts.map(gap), color: C.comb, mode: "histogram" as const, name: `usable · ${formatCount(usable.length)}`, fillAlpha: 0.3 },
-    ...(filtered ? [{ x: hShown.centers, y: hShown.counts.map(gap), color: C.mean, mode: "histogram" as const, name: `filtered · ${formatCount(shown.length)}`, fillAlpha: 0.35 }] : []),
+    { x: hUsable.centers, y: hUsable.counts.map(gap), color: C.second, mode: "histogram" as const, name: `usable · ${formatCount(usable.length)}`, fillAlpha: 0.3 },
+    ...(filtered ? [{ x: hShown.centers, y: hShown.counts.map(gap), color: C.main, mode: "histogram" as const, name: `filtered · ${formatCount(shown.length)}`, fillAlpha: 0.35 }] : []),
   ];
   return (
     <figure className="rl-fig">

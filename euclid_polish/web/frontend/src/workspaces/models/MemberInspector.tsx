@@ -35,11 +35,11 @@ function CurvesPlot({ d }: { d: MemberDetail }) {
   let log = false;
   if (metric === "bands") {
     series = [
-      { ...xy(c.psnr), color: C.mean, width: 2.2, name: "joint (asinh)" },
+      { ...xy(c.psnr), color: C.main, width: 2.2, name: "joint (asinh)" },
       ...BANDS.map((b) => ({ ...xy(c.band_psnr?.[b]), color: bandColor(b), width: 1.3, name: BAND_SHORT[b] })),
     ];
   } else if (metric === "loss") {
-    series = [{ ...xy(c.loss_series), color: C.comb, width: 1.8, name: "combined loss" },
+    series = [{ ...xy(c.loss_series), color: C.second, width: 1.8, name: "combined loss" },
       { ...xy(c.train_loss), color: C.muted, width: 1.2, name: "loss column" }];
     yLabel = "loss"; log = true;
   } else if (metric === "gnorm") {

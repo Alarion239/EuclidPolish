@@ -1,6 +1,6 @@
 /* confirm(): a promise-based confirmation dialog replacing window.confirm.
 
-     if (!(await confirm({ title: "Archive 3 members?", tone: "danger",
+     if (!(await confirm({ title: "Archive 3 models?", tone: "danger",
                            confirmLabel: "Archive" }))) return;
 
    Requests queue in a tiny store and are shown one at a time by

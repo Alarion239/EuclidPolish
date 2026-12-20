@@ -6,9 +6,9 @@ type E = { key: string; label: string; hint?: string; keywords?: string[] };
 const PAGES: E[] = [
   { key: "page:/ops/git", label: "Ops › Git", keywords: ["ops", "git", "/ops/git"] },
   { key: "page:/realism/noise", label: "Realism › Noise", hint: "Sky-noise levels", keywords: ["realism", "noise"] },
-  { key: "page:/ensemble/starfull/members", label: "Ensemble (starfull) › Members", keywords: ["ensemble", "members"] },
-  { key: "page:/ensemble/starfull/knee", label: "Ensemble (starfull) › Knee PSNR", keywords: ["ensemble", "knee"] },
-  { key: "page:/ensemble/starfull/overview", label: "Ensemble (starfull) › Overview", keywords: ["ensemble", "overview"] },
+  { key: "page:/models/universal", label: "Models › Universal", keywords: ["models", "universal"] },
+  { key: "page:/models/knees", label: "Models › Knees", keywords: ["models", "knee"] },
+  { key: "page:/sky/atlas", label: "Sky › Overview", keywords: ["sky", "overview"] },
 ];
 const COMMANDS: E[] = [
   { key: "cmd:theme", label: "Toggle light / dark theme" },
@@ -16,19 +16,19 @@ const COMMANDS: E[] = [
   { key: "cmd:display", label: "Open the Display panel", keywords: ["colour", "stretch", "knee"] },
 ];
 const PAGE_ACTIONS: E[] = [
-  { key: "action:continue", label: "Continue the selected members" },
-  { key: "action:archive", label: "Archive the selected members…" },
+  { key: "action:continue", label: "Continue the selected models" },
+  { key: "action:archive", label: "Archive the selected models…" },
 ];
 const RUN: E[] = [
-  { key: "run:fit-gate", label: "Fit a spatial-gate variant…", keywords: ["run", "job", "combiner", "gate", "fit"] },
+  { key: "run:fit-forest", label: "Fit a spectral template…", keywords: ["run", "job", "colour", "forest", "fit"] },
   { key: "run:disk", label: "Measure disk usage per data root", keywords: ["run", "job", "disk", "storage"] },
-  { key: "run:train", label: "Train or continue members on FASRC…", keywords: ["run", "job", "train", "members", "slurm"] },
+  { key: "run:train", label: "Train or continue models on FASRC…", keywords: ["run", "job", "train", "models", "slurm"] },
 ];
 
 // As the palette passes them: the page's own actions, then pages and
 // commands (favoured on a tie), then the global "Run a job" group.
 const groups = (): RankGroup<E>[] => [
-  { heading: "Members", items: PAGE_ACTIONS },
+  { heading: "Models", items: PAGE_ACTIONS },
   { heading: "Pages", items: PAGES, bias: 2 },
   { heading: "Commands", items: COMMANDS, bias: 1 },
   { heading: "Run a job", items: RUN, bias: -1 },
@@ -45,7 +45,7 @@ describe("scoreEntry", () => {
     const sub = s("git", { label: "Legitimate" });
     const kw = s("git", { label: "Version control", keywords: ["git"] });
     const hint = s("git", { label: "Version control", hint: "uses git" });
-    const fuzzy = s("git", { label: "Fit a spatial-gate variant" });
+    const fuzzy = s("git", { label: "Generate in stages" });
     expect(exact).toBeGreaterThan(prefix);
     expect(prefix).toBeGreaterThan(word);
     expect(word).toBeGreaterThan(sub);
@@ -57,20 +57,20 @@ describe("scoreEntry", () => {
   });
 
   it("is case- and space-insensitive and matches every word of a multi-word query", () => {
-    expect(scoreEntry("  KNEE   psnr ", { label: "Ensemble › Knee PSNR" })).toBeGreaterThan(0);
-    expect(scoreEntry("psnr knee", { label: "Ensemble › Knee PSNR" })).toBeGreaterThan(0);
-    expect(scoreEntry("psnr zebra", { label: "Ensemble › Knee PSNR" })).toBe(0);
+    expect(scoreEntry("  KNEE   psnr ", { label: "Models › Knee PSNR" })).toBeGreaterThan(0);
+    expect(scoreEntry("psnr knee", { label: "Models › Knee PSNR" })).toBeGreaterThan(0);
+    expect(scoreEntry("psnr zebra", { label: "Models › Knee PSNR" })).toBe(0);
   });
 
   it("does not fuzzy-match short queries or scattered letters", () => {
-    expect(scoreEntry("gt", { label: "Fit a spatial-gate variant" })).toBe(0);
+    expect(scoreEntry("gt", { label: "Generate in stages" })).toBe(0);
     expect(scoreEntry("noise", { label: "Measure disk usage per data root" })).toBe(0);
   });
 });
 
 describe("rankPalette", () => {
   it("keeps the given groups and order when nothing is typed", () => {
-    expect(rankPalette("", groups()).map((g) => g.heading)).toEqual(["Members", "Pages", "Commands", "Run a job"]);
+    expect(rankPalette("", groups()).map((g) => g.heading)).toEqual(["Models", "Pages", "Commands", "Run a job"]);
     expect(rankPalette("  ", groups())[1].items).toEqual(PAGES);
   });
 
@@ -87,16 +87,16 @@ describe("rankPalette", () => {
   });
 
   it("orders groups by their best match and items by score within a group", () => {
-    const r = rankPalette("members", groups());
+    const r = rankPalette("models", groups());
     expect(r[0].heading).toBe("Pages");
-    expect(r[0].items[0].key).toBe("page:/ensemble/starfull/members");
-    expect(r.map((g) => g.heading)).toContain("Members");
+    expect(r[0].items[0].key).toBe("page:/models/universal");
+    expect(r.map((g) => g.heading)).toContain("Models");
   });
 
   it("drops groups with no match", () => {
     const r = rankPalette("overview", groups());
     expect(r.map((g) => g.heading)).toEqual(["Pages"]);
-    expect(r[0].items.map((i) => i.key)).toEqual(["page:/ensemble/starfull/overview"]);
+    expect(r[0].items.map((i) => i.key)).toEqual(["page:/sky/atlas"]);
   });
 
   it("returns nothing when nothing matches", () => {

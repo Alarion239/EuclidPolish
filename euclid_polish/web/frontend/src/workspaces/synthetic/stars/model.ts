@@ -25,7 +25,7 @@ export const DENSITY_KEYS = {
 
 export const densityColor = {
   pointSources: () => categorical(1),
-  q1: () => C.mean,
+  q1: () => C.main,
   // Its own hue: the colour panels' four-band curve is a separate legend toggle from the VIS Q1 PHZ curve.
   fourBand: () => categorical(7),
   model: () => categorical(3),
@@ -171,5 +171,5 @@ export function pdfDomain(series: readonly Series[]): [number, number] {
 /** The trusted VIS fit window as a shaded band on the VIS panel. */
 export function trustedBand(parameter: StarDensityParameter): PlotBand[] {
   const w = trustedWindow(parameter);
-  return w ? [{ axis: "x", from: w[0], to: w[1], color: C.mean, alpha: 0.08, label: "trusted window" }] : [];
+  return w ? [{ axis: "x", from: w[0], to: w[1], color: C.main, alpha: 0.08, label: "trusted window" }] : [];
 }

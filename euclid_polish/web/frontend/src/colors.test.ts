@@ -8,10 +8,10 @@ afterEach(() => { root().removeAttribute("style"); });
 describe("chart colours", () => {
   it("read the live token values", () => {
     root().style.setProperty("--band-vis", "#123456");
-    root().style.setProperty("--series-mean", "#abcdef");
+    root().style.setProperty("--series-main", "#abcdef");
     root().style.setProperty("--cat-3", "#010203");
     expect(bandColor("VIS")).toBe("#123456");
-    expect(C.mean).toBe("#abcdef");
+    expect(C.main).toBe("#abcdef");
     expect(categorical(11)).toBe("#010203");          // wraps modulo 8
     root().style.setProperty("--bad", "#fedcba");
     expect(statusColor("bad")).toBe("#fedcba");

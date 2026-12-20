@@ -227,7 +227,7 @@ type SelectBase<T extends string> = {
 };
 
 /** Single choice. Native <select> by default; `searchable` opens a filterable
- *  list (for long option lists such as members or tiles). */
+ *  list (for long option lists such as models or tiles). */
 export function Select<T extends string>(
   { value, onChange, options, searchable = false, disabled, placeholder, size = "md", className, style,
     id, "aria-label": ariaLabel }: SelectBase<T> & {

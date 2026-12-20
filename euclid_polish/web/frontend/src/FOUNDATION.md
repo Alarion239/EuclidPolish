@@ -524,7 +524,7 @@ sets at runtime, `--radix-*`, are exempt).
 used without defining (`--line`, `--muted`, `--mono`, `--panel`, `--bg`, `--surface`, …) are
 aliases now. The `.muted` class is defined in `base.css`.
 
-To read a token in canvas code, use the `colors.ts` readers (`C.mean`, `categorical(i)`,
+To read a token in canvas code, use the `colors.ts` readers (`C.main`, `categorical(i)`,
 `LOSS_COLOR.l1`, `bandColor("VIS")`, `statusColor("bad")` — the last only for a mark that means
 the state, e.g. an out-of-memory run, with a marker shape and a legend label beside it). To redraw on a theme flip, add `useResolvedTheme()` to the
 figure's dependencies. A theme or accent flip also re-renders the active workspace tab and the
@@ -1036,7 +1036,7 @@ title, axis labels, in-plot band / guide / series labels and the colour-bar labe
 UI face).
 
 The plot redraws only when the drawn inputs change. The inputs are compared structurally, and
-handlers are ignored, so `series={[{ x: data.x, y: data.y, color: C.mean }]}` rebuilt on every
+handlers are ignored, so `series={[{ x: data.x, y: data.y, color: C.main }]}` rebuilt on every
 render costs nothing. Two function-valued inputs are drawn:
 
 - `heat.color` is compared by identity: a new closure redraws (a tint change shows at once), so
@@ -1060,7 +1060,7 @@ static legend. To connect an external legend to one or more plots:
 ```tsx
 const lg = useLegend();
 <Plot {...props} {...lg.plotProps} />                       // hidden + onHiddenChange + emphasis
-<Legend items={[{ label: "mean", color: C.mean }, …]} {...lg.legendProps} />  // toggle + hover-emphasis
+<Legend items={[{ label: "mean", color: C.main }, …]} {...lg.legendProps} />  // toggle + hover-emphasis
 ```
 
 A legend item's `key` defaults to its `label` and matches `Series.key ?? name ?? label`.
