@@ -4,7 +4,7 @@ import io
 
 from flask import abort, jsonify, request, send_file
 
-from euclid_polish.population.census.query import refresh_cached_euclid_population_multi
+from euclid_polish.population.census.collect import refresh_cached_euclid_population_multi
 from euclid_polish.population.survey.galaxy_counts import (
     fit_q1_galaxy_aperture_counts,
     query_q1_galaxy_aperture_counts,

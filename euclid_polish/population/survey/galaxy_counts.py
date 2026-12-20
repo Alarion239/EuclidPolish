@@ -12,10 +12,6 @@ from typing import Any
 import numpy as np
 
 from euclid_polish.io.checksums import file_sha256
-from euclid_polish.population.magnitude_law import (
-    StraightMagnitudeLaw,
-    fit_straight_region,
-)
 from euclid_polish.population.archive import (
     Progress,
     Relogin,
@@ -23,6 +19,10 @@ from euclid_polish.population.archive import (
     number,
     query_row,
     write_artifact,
+)
+from euclid_polish.population.magnitude_law import (
+    StraightMagnitudeLaw,
+    fit_straight_region,
 )
 from euclid_polish.sky.observation.calibration_release import (
     active_release,

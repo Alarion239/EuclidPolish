@@ -5,170 +5,150 @@ from __future__ import annotations
 import math
 import warnings
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
-from euclid_polish.population.fields.bootstrap import (
-    SCALE_BOOTSTRAPS,
-    cluster_bootstrap_indices,
-    json_curve,
-    parent_groups,
-)
+from euclid_polish.population.fields.bootstrap import BOOTSTRAP_DRAWS, ParentClusters, json_curve
 
 
-def _normalise_scale_curve(values: np.ndarray, k: np.ndarray) -> np.ndarray:
-    """Return a unit-integral 2-D variance density over logarithmic k."""
-    curve = np.asarray(values, dtype=np.float64)
-    variance_density = k**2 * curve
-    valid = np.isfinite(variance_density) & (variance_density >= 0) & (k > 0)
-    out = np.full_like(variance_density, np.nan)
-    if np.count_nonzero(valid) < 2:
-        return out
-    integral = float(np.trapezoid(variance_density[valid], np.log(k[valid])))
-    if not np.isfinite(integral) or integral <= 0:
-        return out
-    out[valid] = variance_density[valid] / integral
-    return out
+@dataclass(frozen=True)
+class ScaleAllocation:
+    """The share of the variance per log scale (its integral is 1), and the variance itself."""
+
+    shape: np.ndarray
+    variance: float
+
+
+class _PowerSet:
+    """The power spectra of one set of fields."""
+
+    def __init__(self, rows: Sequence[np.ndarray], parent_ids: Sequence[str], k: np.ndarray) -> None:
+        self.clusters = ParentClusters(parent_ids)
+        self._k = k
+        self._shapes = np.stack([_unit_variance(row, k) for row in rows])
+        self._variances = np.asarray([_variance(row, k) for row in rows], dtype=np.float64)
+
+    def typical(self, fields: np.ndarray | slice = slice(None)) -> ScaleAllocation:
+        """The median allocation and variance of some of the fields."""
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            median = np.nanmedian(self._shapes[fields], axis=0)
+        return ScaleAllocation(
+            _unit_variance(median / self._k**2, self._k), float(np.nanmedian(self._variances[fields])))
+
+
+@dataclass(frozen=True)
+class _Comparison:
+    log_ratio: np.ndarray
+    overlap: float
+    variance_ratio: float
 
 
 def scale_similarity(
-    synthetic_rows: list[np.ndarray],
-    real_rows: list[np.ndarray],
+    synthetic_rows: Sequence[np.ndarray],
+    real_rows: Sequence[np.ndarray],
     k: np.ndarray,
     *,
     seed: int,
-    synthetic_parents: Sequence[str] | None = None,
-    real_parents: Sequence[str] | None = None,
+    synthetic_parents: Sequence[str],
+    real_parents: Sequence[str],
 ) -> dict[str, Any]:
-    """Compare scale allocation using independent parents as sample units."""
-    if synthetic_parents is None:
-        synthetic_parents = [f"synthetic-{index}" for index in range(
-            len(synthetic_rows)
-        )]
-    if real_parents is None:
-        real_parents = [f"real-{index}" for index in range(len(real_rows))]
-    synthetic = np.stack(synthetic_rows)
-    real = np.stack(real_rows)
-    if len(synthetic) != len(synthetic_parents):
+    """Compare two sets of power spectra by shape; the intervals resample the parents of the fields.
+
+    Parameters
+    ----------
+    synthetic_rows, real_rows : sequence of numpy.ndarray
+        One radially averaged power spectrum per field, at the frequencies ``k``.
+    k : numpy.ndarray
+        Angular frequencies in cycles per arcsecond.
+    seed : int
+        Seed of the resampling.
+    synthetic_parents, real_parents : sequence of str
+        The parent of each field; fields of one parent are not independent.
+
+    Returns
+    -------
+    dict
+        The logarithm of the shape ratio per frequency, the overlap of the two shapes (1 when they are
+        equal) and the ratio of the variances, each with the 16-84% interval of the resampling.
+    """
+    if len(synthetic_rows) != len(synthetic_parents):
         raise ValueError("synthetic row and parent-id counts differ")
-    if len(real) != len(real_parents):
+    if len(real_rows) != len(real_parents):
         raise ValueError("real row and parent-id counts differ")
-    synthetic_parent_count = len(parent_groups(synthetic_parents))
-    real_parent_count = len(parent_groups(real_parents))
-    synthetic_shapes = np.stack([
-        _normalise_scale_curve(row, k) for row in synthetic
-    ])
-    real_shapes = np.stack([
-        _normalise_scale_curve(row, k) for row in real
-    ])
-
-    def representative(rows: np.ndarray) -> np.ndarray:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", RuntimeWarning)
-            median = np.nanmedian(rows, axis=0)
-        return _normalise_scale_curve(median / k**2, k)
-
-    def total_variance(row: np.ndarray) -> float:
-        density = k**2 * row
-        valid = np.isfinite(density) & (density >= 0) & (k > 0)
-        if np.count_nonzero(valid) < 2:
-            return math.nan
-        return float(np.trapezoid(density[valid], np.log(k[valid])))
-
-    synthetic_total = np.asarray(
-        [total_variance(row) for row in synthetic], dtype=np.float64
-    )
-    real_total = np.asarray(
-        [total_variance(row) for row in real], dtype=np.float64
-    )
-
-    def compare(
-        synthetic_shape: np.ndarray,
-        real_shape: np.ndarray,
-        synthetic_variance: float,
-        real_variance: float,
-    ) -> tuple[np.ndarray, float, float]:
-        valid = (
-            np.isfinite(synthetic_shape)
-            & np.isfinite(real_shape)
-            & (synthetic_shape > 0)
-            & (real_shape > 0)
-        )
-        ratio = np.full_like(k, np.nan)
-        ratio[valid] = np.log10(
-            synthetic_shape[valid] / real_shape[valid]
-        )
-        overlap = (
-            float(np.trapezoid(
-                np.sqrt(synthetic_shape[valid] * real_shape[valid]),
-                np.log(k[valid]),
-            ))
-            if np.count_nonzero(valid) >= 2 else math.nan
-        )
-        variance_ratio = (
-            synthetic_variance / real_variance
-            if np.isfinite(synthetic_variance)
-            and np.isfinite(real_variance)
-            and real_variance > 0 else math.nan
-        )
-        return ratio, float(np.clip(overlap, 0.0, 1.0)), variance_ratio
-
-    synthetic_shape = representative(synthetic_shapes)
-    real_shape = representative(real_shapes)
-    ratio, overlap, variance_ratio = compare(
-        synthetic_shape,
-        real_shape,
-        float(np.nanmedian(synthetic_total)),
-        float(np.nanmedian(real_total)),
-    )
-
+    synthetic = _PowerSet(synthetic_rows, synthetic_parents, k)
+    real = _PowerSet(real_rows, real_parents, k)
+    best = _compare(synthetic.typical(), real.typical(), k)
     rng = np.random.default_rng(seed)
-    ratio_boot = np.full((SCALE_BOOTSTRAPS, len(k)), np.nan)
-    overlap_boot = np.full(SCALE_BOOTSTRAPS, np.nan)
-    variance_boot = np.full(SCALE_BOOTSTRAPS, np.nan)
-    for index in range(SCALE_BOOTSTRAPS):
-        synthetic_indices = cluster_bootstrap_indices(
-            synthetic_parents, rng,
-        )
-        real_indices = cluster_bootstrap_indices(real_parents, rng)
-        boot_ratio, boot_overlap, boot_variance = compare(
-            representative(synthetic_shapes[synthetic_indices]),
-            representative(real_shapes[real_indices]),
-            float(np.nanmedian(synthetic_total[synthetic_indices])),
-            float(np.nanmedian(real_total[real_indices])),
-        )
-        ratio_boot[index] = boot_ratio
-        overlap_boot[index] = boot_overlap
-        variance_boot[index] = boot_variance
-
+    draws = []
+    for _ in range(BOOTSTRAP_DRAWS):
+        synthetic_draw = synthetic.typical(synthetic.clusters.resample(rng))
+        draws.append(_compare(synthetic_draw, real.typical(real.clusters.resample(rng)), k))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
-        ratio_p16 = np.nanpercentile(ratio_boot, 16, axis=0)
-        ratio_p84 = np.nanpercentile(ratio_boot, 84, axis=0)
+        ratio_p16, ratio_p84 = np.nanpercentile(
+            np.stack([draw.log_ratio for draw in draws]), [16, 84], axis=0)
     return {
         "k": k.tolist(),
         "log_shape_ratio": {
-            "median": json_curve(ratio),
+            "median": json_curve(best.log_ratio),
             "p16": json_curve(ratio_p16),
             "p84": json_curve(ratio_p84),
         },
-        "overlap": {
-            "median": overlap,
-            "p16": float(np.nanpercentile(overlap_boot, 16)),
-            "p84": float(np.nanpercentile(overlap_boot, 84)),
-        },
-        "variance_ratio": {
-            "median": variance_ratio,
-            "p16": float(np.nanpercentile(variance_boot, 16)),
-            "p84": float(np.nanpercentile(variance_boot, 84)),
-        },
+        "overlap": _interval(best.overlap, [draw.overlap for draw in draws]),
+        "variance_ratio": _interval(best.variance_ratio, [draw.variance_ratio for draw in draws]),
         "bootstrap": {
-            "draws": SCALE_BOOTSTRAPS,
+            "draws": BOOTSTRAP_DRAWS,
             "unit": "parent cluster",
-            "synthetic_parents": synthetic_parent_count,
-            "real_parents": real_parent_count,
+            "synthetic_parents": len(synthetic.clusters),
+            "real_parents": len(real.clusters),
         },
         "x_label": "angular frequency (cycles / arcsec)",
         "y_label": "log₁₀ synthetic / real normalized scale power",
+    }
+
+
+def _variance(power: np.ndarray, k: np.ndarray) -> float:
+    """Integral of the 2-D variance density over log frequency; NaN with fewer than two valid bins."""
+    density = k**2 * np.asarray(power, dtype=np.float64)
+    valid = np.isfinite(density) & (density >= 0) & (k > 0)
+    if np.count_nonzero(valid) < 2:
+        return math.nan
+    return float(np.trapezoid(density[valid], np.log(k[valid])))
+
+
+def _unit_variance(power: np.ndarray, k: np.ndarray) -> np.ndarray:
+    """The variance density over log frequency, scaled to an integral of 1; NaN where it is not valid."""
+    density = k**2 * np.asarray(power, dtype=np.float64)
+    valid = np.isfinite(density) & (density >= 0) & (k > 0)
+    shape = np.full_like(density, np.nan)
+    variance = _variance(power, k)
+    if np.isfinite(variance) and variance > 0:
+        shape[valid] = density[valid] / variance
+    return shape
+
+
+def _compare(synthetic: ScaleAllocation, real: ScaleAllocation, k: np.ndarray) -> _Comparison:
+    valid = (
+        np.isfinite(synthetic.shape) & np.isfinite(real.shape)
+        & (synthetic.shape > 0) & (real.shape > 0)
+    )
+    log_ratio = np.full_like(k, np.nan)
+    log_ratio[valid] = np.log10(synthetic.shape[valid] / real.shape[valid])
+    overlap = variance_ratio = math.nan
+    if np.count_nonzero(valid) >= 2:
+        overlap = float(np.trapezoid(
+            np.sqrt(synthetic.shape[valid] * real.shape[valid]), np.log(k[valid])))
+    if np.isfinite(synthetic.variance) and np.isfinite(real.variance) and real.variance > 0:
+        variance_ratio = synthetic.variance / real.variance
+    return _Comparison(log_ratio, float(np.clip(overlap, 0.0, 1.0)), variance_ratio)
+
+
+def _interval(best: float, draws: Sequence[float]) -> dict[str, float]:
+    return {
+        "median": best,
+        "p16": float(np.nanpercentile(draws, 16)),
+        "p84": float(np.nanpercentile(draws, 84)),
     }

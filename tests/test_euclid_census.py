@@ -8,12 +8,76 @@ import json
 import numpy as np
 import pytest
 
+from euclid_polish.config import Config
 from euclid_polish.population import archive
-from euclid_polish.population.census import columns, query, redshift_pdf
+from euclid_polish.population.census import collect
+from euclid_polish.population.census.collect import (
+    query_euclid_population_multi,
+    refresh_cached_euclid_population_multi,
+)
+from euclid_polish.population.census.columns import (
+    CENSUS_COLUMNS,
+    EUCLID_MER_STUDY_COLUMNS,
+    EUCLID_MORPHOLOGY_STUDY_COLUMNS,
+)
 from euclid_polish.population.census.cones import select_star_cone_centers
-from euclid_polish.population.census.files import CATALOG_VERSION
-from euclid_polish.population.census.query import query_euclid_population
+from euclid_polish.population.census.files import (
+    CATALOG_VERSION,
+    euclid_catalog_meta_path,
+    euclid_catalog_path,
+    euclid_phz_pdf_path,
+)
+from euclid_polish.population.census.redshift_pdf import PHZ_PDF_GRID, rebin_redshift_pdf
+from euclid_polish.population.census.rows import result_vector
 from euclid_polish.population.joint_galaxy import LF_Z_EDGES
+from euclid_polish.sky.observation.calibration_release import RELEASE_ENV
+
+ONE_CONE = ({"star_id": "a", "ra": 10.0, "dec": 20.0, "magnitude": 18.0},)
+TWO_CONES = (*ONE_CONE, {"star_id": "b", "ra": 30.0, "dec": 40.0, "magnitude": 19.0})
+
+
+def source(object_id: int, **values) -> dict:
+    """An archive row of a galaxy with the given columns."""
+    return {
+        "object_id": object_id, "right_ascension": 10.0, "declination": 20.0,
+        "point_like_flag": None, "extended_flag": 1, "point_like_prob": 0.02, "extended_prob": 0.98,
+        "flux_vis_psf": 5.0, "fluxerr_vis_psf": 0.5,
+        "flux_vis_3fwhm_aper": 5.0, "fluxerr_vis_3fwhm_aper": 0.5, **values,
+    }
+
+
+class FakeArchive:
+    """Answers each query with the next table; ``None`` refuses the query."""
+
+    def __init__(self):
+        self.answers: list = []
+        self.queries: list[str] = []
+
+    def launch_job_async(self, query):
+        self.queries.append(query)
+        answer = self.answers.pop(0)
+        return None if answer is None else self._Job(answer)
+
+    class _Job:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def get_results(self):
+            return self._rows
+
+
+@pytest.fixture
+def euclid(tmp_path, monkeypatch):
+    monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path))
+    monkeypatch.delenv(RELEASE_ENV, raising=False)
+    fake = FakeArchive()
+    monkeypatch.setattr(archive.Euclid, "launch_job_async", fake.launch_job_async)
+    return fake
+
+
+def cached_rows() -> list[dict[str, str]]:
+    with euclid_catalog_path().open(newline="") as handle:
+        return list(csv.DictReader(handle))
 
 
 def test_star_cone_centers_are_seeded_random_and_non_overlapping(tmp_path):
@@ -28,390 +92,197 @@ def test_star_cone_centers_are_seeded_random_and_non_overlapping(tmp_path):
         "f,40.0,0.0,23\n"
     )
 
-    first = select_star_cone_centers(
-        count=4, radius_arcmin=10.0, stars_csv=stars, seed=17,
-    )
-    replay = select_star_cone_centers(
-        count=4, radius_arcmin=10.0, stars_csv=stars, seed=17,
-    )
+    first = select_star_cone_centers(count=4, radius_arcmin=10.0, stars_csv=stars, seed=17)
+    replay = select_star_cone_centers(count=4, radius_arcmin=10.0, stars_csv=stars, seed=17)
 
     assert first == replay
     assert len({row["star_id"] for row in first}) == 4
     assert not {"a", "b"}.issubset({row["star_id"] for row in first})
 
 
-def test_euclid_population_query_keeps_classifier_uncertainty_and_photometry(
-    tmp_path, monkeypatch
-):
-    rows = [
-        {
-            "object_id": 1, "right_ascension": 10.0, "declination": 20.0,
-            "point_like_flag": 1, "extended_flag": None,
-            "point_like_prob": 0.99, "extended_prob": 0.01,
-            "flux_vis_psf": 10.0, "fluxerr_vis_psf": 1.0,
-            "flux_vis_1fwhm_aper": 7.0, "fluxerr_vis_1fwhm_aper": 0.5,
-            "flux_vis_2fwhm_aper": 10.0, "fluxerr_vis_2fwhm_aper": 0.7,
-            "flux_vis_3fwhm_aper": 12.0, "flux_y_3fwhm_aper": 10.0,
-            "flux_j_3fwhm_aper": 8.0, "flux_h_3fwhm_aper": 6.0,
-            "flux_vis_4fwhm_aper": 13.0, "fluxerr_vis_4fwhm_aper": 1.0,
-            "flux_detection_total": 14.0, "fluxerr_detection_total": 1.1,
-            "flux_vis_sersic": 14.5, "fluxerr_vis_sersic": 1.2,
-            "vis_det": 1, "det_quality_flag": 0,
-        },
-        {
-            "object_id": 2, "right_ascension": 10.1, "declination": 20.1,
-            "point_like_flag": None, "extended_flag": 1,
-            "point_like_prob": 0.02, "extended_prob": 0.98,
-            "flux_vis_psf": 5.0, "fluxerr_vis_psf": 1.0,
-        },
-        {
-            "object_id": 3, "right_ascension": 10.2, "declination": 20.2,
-            "point_like_flag": None, "extended_flag": None,
-            "point_like_prob": 0.45, "extended_prob": 0.55,
-            "flux_vis_psf": 2.0, "fluxerr_vis_psf": 1.0,
-            "flux_vis_3fwhm_aper": 2.0,
-        },
-    ]
-    captured = {}
+def test_cone_centers_report_why_they_cannot_be_chosen(tmp_path):
+    stars = tmp_path / "stars.csv"
+    stars.write_text("id,ra,dec,magnitude\na,0.0,0.0,18\nb,0.1,0.0,19\nc,bad,0.0,19\n")
 
-    class FakeJob:
-        def get_results(self):
-            return rows
+    with pytest.raises(ValueError, match="only 2 unique star positions"):
+        select_star_cone_centers(count=3, stars_csv=stars)
+    with pytest.raises(ValueError, match="Only 1 non-overlapping cones"):
+        select_star_cone_centers(count=2, radius_arcmin=10.0, stars_csv=stars)
+    with pytest.raises(ValueError, match="at least 1"):
+        select_star_cone_centers(count=0, stars_csv=stars)
 
-    def launch(query):
-        captured["query"] = query
-        return FakeJob()
 
-    catalog_path = tmp_path / "euclid_population.csv"
-    meta_path = tmp_path / "euclid_population_meta.json"
-    monkeypatch.setattr(archive.Euclid, "launch_job_async", launch)
-    monkeypatch.setattr(query, "euclid_catalog_path", lambda: catalog_path)
-    monkeypatch.setattr(query, "euclid_catalog_meta_path", lambda: meta_path)
+def test_rows_keep_the_class_probabilities_and_every_aperture(euclid):
+    euclid.answers = [[
+        source(
+            1, point_like_flag=1, extended_flag=None, point_like_prob=0.99, flux_vis_psf=10.0,
+            flux_vis_1fwhm_aper=7.0, flux_vis_3fwhm_aper=12.0, flux_y_3fwhm_aper=10.0,
+            flux_vis_4fwhm_aper=13.0, flux_detection_total=14.0, flux_vis_sersic=14.5,
+        ),
+        source(2, flux_vis_3fwhm_aper=None),
+        source(3, extended_flag=None, point_like_prob=np.ma.masked),
+        source(4, flux_vis_psf=-1.0),
+    ]]
 
-    meta = query_euclid_population(10.0, 20.0, 1.0)
+    meta = query_euclid_population_multi(centers=ONE_CONE, radius_arcmin=1.0)
 
     assert meta["catalog_version"] == CATALOG_VERSION
     assert meta["counts"] == {"star": 1, "galaxy": 1, "unknown": 1}
-    assert "point_like_prob" in captured["query"]
+    assert meta["probability_coverage"] == {
+        "field": "point_like_prob", "valid_rows": 2, "missing_or_invalid_rows": 1}
     for multiple in (1, 2, 3, 4):
-        assert f"flux_h_{multiple}fwhm_aper" in captured["query"]
-    written = list(csv.DictReader(catalog_path.open()))
-    assert [row["type"] for row in written] == ["star", "galaxy", "unknown"]
-    assert float(written[0]["vis_y_color"]) != 0
-    assert float(written[0]["flux_vis_1fwhm_aper_uJy"]) == 7.0
-    assert float(written[0]["flux_vis_4fwhm_aper_uJy"]) == 13.0
-    assert float(written[0]["flux_vis_aper_uJy"]) == 12.0
-    assert float(written[0]["flux_detection_total_uJy"]) == 14.0
-    assert float(written[0]["flux_vis_sersic_uJy"]) == 14.5
+        assert f"flux_h_{multiple}fwhm_aper" in euclid.queries[0]
+    star, galaxy, unknown = cached_rows()
+    assert tuple(star) == CENSUS_COLUMNS
+    assert [row["type"] for row in (star, galaxy, unknown)] == ["star", "galaxy", "unknown"]
+    assert float(star["vis_y_color"]) == pytest.approx(-2.5 * np.log10(1.2))
+    assert float(star["flux_vis_1fwhm_aper_uJy"]) == 7.0
+    assert float(star["flux_vis_4fwhm_aper_uJy"]) == 13.0
+    assert float(star["flux_vis_aper_uJy"]) == 12.0
+    assert float(star["flux_detection_total_uJy"]) == 14.0
+    assert float(star["flux_vis_sersic_uJy"]) == 14.5
+    assert galaxy["mag_vis"] == ""
+    assert unknown["point_like_prob"] == ""
 
 
-def test_euclid_population_query_retains_curated_mer_and_morphology_schema(
-    tmp_path, monkeypatch,
-):
-    row = {
-        "object_id": 7,
-        "right_ascension": 10.0,
-        "declination": 20.0,
-        "point_like_prob": 0.05,
-        "extended_prob": 0.95,
-        "flux_vis_psf": 5.0,
-        "fluxerr_vis_psf": 0.5,
-        "flux_vis_3fwhm_aper": 5.0,
-        "fluxerr_vis_3fwhm_aper": 0.5,
-    }
-    row.update({
-        key: float(index + 1)
-        for index, key in enumerate(columns.EUCLID_MER_STUDY_COLUMNS)
-    })
-    row.update({
-        key: float(index + 101)
-        for index, key in enumerate(
-            columns.EUCLID_MORPHOLOGY_STUDY_COLUMNS
-        )
-    })
-    # Preserve meaningful classifier flags after filling the numeric contract.
-    row.update({
-        "point_like_flag": None,
-        "extended_flag": 1,
-        "spurious_flag": 0,
-        "deblended_flag": 1,
-        "flag_vis": 0,
-    })
+def test_query_and_rows_have_the_chosen_mer_and_morphology_columns(euclid):
+    study = [*EUCLID_MER_STUDY_COLUMNS, *EUCLID_MORPHOLOGY_STUDY_COLUMNS]
+    values = {name: float(index + 1) for index, name in enumerate(study)} | {
+        "point_like_flag": None, "extended_flag": 1, "spurious_flag": 0, "deblended_flag": 1, "flag_vis": 0}
+    euclid.answers = [[source(7, **values)]]
 
-    class FakeJob:
-        def get_results(self):
-            return [row]
+    meta = query_euclid_population_multi(centers=ONE_CONE, radius_arcmin=1.0)
 
-    queries = []
-    catalog_path = tmp_path / "euclid_population.csv"
-    meta_path = tmp_path / "euclid_population_meta.json"
-    monkeypatch.setattr(
-        archive.Euclid, "launch_job_async",
-        lambda query: queries.append(query) or FakeJob(),
-    )
-
-    meta = query_euclid_population(
-        10.0, 20.0, 1.0,
-        _catalog_path=catalog_path,
-        _meta_path=meta_path,
-    )
-    query = queries[0]
-    written = next(csv.DictReader(catalog_path.open()))
-
+    query, row = euclid.queries[0], cached_rows()[0]
     assert "LEFT OUTER JOIN catalogue.mer_morphology AS morph" in query
-    for cache_name, archive_name in columns.EUCLID_MER_STUDY_COLUMNS.items():
-        assert f"mer.{archive_name} AS {cache_name}" in query
-        assert cache_name in written
-    for cache_name, archive_name in (
-        columns.EUCLID_MORPHOLOGY_STUDY_COLUMNS.items()
-    ):
-        assert f"morph.{archive_name} AS {cache_name}" in query
-        assert cache_name in written
-    assert float(written["morph_sersic_vis_radius_arcsec"]) > 0.0
-    assert float(written["morph_disk_sersic_disk_radius_arcsec"]) > 0.0
-    assert meta["study_schema"]["morphology_table"] == (
-        "catalogue.mer_morphology"
-    )
+    for alias, columns in (("mer", EUCLID_MER_STUDY_COLUMNS), ("morph", EUCLID_MORPHOLOGY_STUDY_COLUMNS)):
+        for cache_name, archive_name in columns.items():
+            assert f"{alias}.{archive_name} AS {cache_name}" in query
+    for name in study:
+        assert row[name] == ("" if values[name] is None else str(float(values[name])))
+    assert row["deblended"] == "1.0"
+    assert "four-band Sérsic" in meta["photometry"]
+    assert "segmentation" in meta["photometry"]
 
 
-def test_euclid_population_query_preserves_cache_on_silent_archive_failure(
-    tmp_path, monkeypatch,
-):
-    catalog_path = tmp_path / "euclid_population.csv"
-    meta_path = tmp_path / "euclid_population_meta.json"
-    catalog_path.write_text("object_id,type,mag_vis\nold,galaxy,22\n")
-    meta_path.write_text('{"sentinel": "old"}')
-    monkeypatch.setattr(
-        archive.Euclid, "launch_job_async", lambda _query: None,
-    )
-    monkeypatch.setattr(query, "euclid_catalog_path", lambda: catalog_path)
-    monkeypatch.setattr(
-        query, "euclid_catalog_meta_path", lambda: meta_path,
-    )
+def test_redshift_pdf_and_physical_parameters_are_cached(euclid):
+    pdf = np.exp(-0.5 * ((PHZ_PDF_GRID - 1.2) / 0.15) ** 2)
+    euclid.answers = [[
+        source(
+            42, phz_gal_prob=0.98, phz_qso_prob=0.08, phz_pdf=pdf, phz_phys_flags=0, phz_phys_quality_flag=0,
+            phz_pp_median_stellarmass=10.2, phz_pp_68_stellarmass=np.asarray([10.0, 10.4]),
+            phz_pp_median_sfr=0.2, phz_pp_68_sfr=np.asarray([0.0, 0.4]),
+            phz_pp_median_sfhage=2.0e9, phz_pp_68_sfhage=np.asarray([1.5e9, 2.5e9]),
+            phz_pp_median_mu=-20.0, phz_pp_68_mu=np.asarray([-20.2, -19.8]),
+        ),
+        source(43, phz_gal_prob=0.5),
+    ]]
 
-    with pytest.raises(RuntimeError, match="failed before returning a job"):
-        query_euclid_population(10.0, 20.0, 1.0)
+    meta = query_euclid_population_multi(centers=ONE_CONE, radius_arcmin=1.0)
 
-    assert catalog_path.read_text() == "object_id,type,mag_vis\nold,galaxy,22\n"
-    assert json.loads(meta_path.read_text()) == {"sentinel": "old"}
-
-
-def test_euclid_population_query_compacts_phz_pdf_and_physical_columns(
-    tmp_path, monkeypatch,
-):
-    pdf = np.exp(-0.5 * ((redshift_pdf.PHZ_PDF_GRID - 1.2) / 0.15) ** 2)
-    rows = [{
-        "object_id": 42,
-        "right_ascension": 10.0,
-        "declination": 20.0,
-        "point_like_flag": None,
-        "point_like_prob": 0.05,
-        "extended_flag": 1,
-        "flux_vis_psf": 5.0,
-        "fluxerr_vis_psf": 0.5,
-        "flux_vis_3fwhm_aper": 5.0,
-        "fluxerr_vis_3fwhm_aper": 0.5,
-        "phz_star_prob": 0.01,
-        "phz_gal_prob": 0.98,
-        "phz_qso_prob": 0.08,
-        "phz_classification": 2,
-        "phz_pdf": pdf,
-        "phz_median": 1.2,
-        "phz_flags": 0,
-        "phz_phys_flags": 0,
-        "phz_phys_quality_flag": 0,
-        "phz_pp_median_redshift": 1.19,
-        "phz_pp_68_redshift": np.asarray([1.05, 1.34]),
-        "phz_pp_median_stellarmass": 10.2,
-        "phz_pp_68_stellarmass": np.asarray([10.0, 10.4]),
-        "phz_pp_median_sfr": 0.2,
-        "phz_pp_68_sfr": np.asarray([0.0, 0.4]),
-        "phz_pp_median_sfhage": 2.0e9,
-        "phz_pp_68_sfhage": np.asarray([1.5e9, 2.5e9]),
-        "phz_pp_median_mu": -20.0,
-        "phz_pp_68_mu": np.asarray([-20.2, -19.8]),
-    }]
-
-    class FakeJob:
-        def get_results(self):
-            return rows
-
-    catalog_path = tmp_path / "euclid_population.csv"
-    meta_path = tmp_path / "euclid_population_meta.json"
-    queries = []
-    monkeypatch.setattr(
-        archive.Euclid, "launch_job_async",
-        lambda query: queries.append(query) or FakeJob(),
-    )
-    monkeypatch.setattr(query, "euclid_catalog_path", lambda: catalog_path)
-    monkeypatch.setattr(query, "euclid_catalog_meta_path", lambda: meta_path)
-
-    meta = query_euclid_population(10.0, 20.0, 1.0)
-    compact = redshift_pdf.read_phz_pdf_cache(
-        tmp_path / "euclid_population_phz_pdf.npz"
-    )
-    written = next(csv.DictReader(catalog_path.open()))
-
-    assert "catalogue.phz_classification" in queries[0]
-    assert "catalogue.phz_photo_z" in queries[0]
-    assert "catalogue.phz_physical_parameters" in queries[0]
-    assert compact["object_id"].tolist() == ["42"]
-    assert compact["probability"].shape == (1, len(LF_Z_EDGES) - 1)
-    assert compact["probability"].sum() == pytest.approx(1.0)
-    assert float(written["phz_gal_prob"]) == pytest.approx(0.98)
-    assert float(written["phz_pp_stellarmass_p16"]) == pytest.approx(10.0)
-    assert float(written["phz_pp_sfhage_p84"]) == pytest.approx(2.5e9)
-    assert float(written["phz_pp_mu_p16"]) == pytest.approx(-20.2)
+    for table in ("phz_classification", "phz_photo_z", "phz_physical_parameters"):
+        assert f"catalogue.{table}" in euclid.queries[0]
+    with np.load(euclid_phz_pdf_path()) as cache:
+        assert cache["object_id"].tolist() == ["42"]
+        assert cache["probability"].shape == (1, len(LF_Z_EDGES) - 1)
+        assert cache["probability"].sum() == pytest.approx(1.0)
+    row = cached_rows()[0]
+    assert (row["phz_pp_stellarmass_p16"], row["phz_pp_sfhage_p84"]) == ("10.0", "2500000000.0")
+    assert (row["phz_pp_mu_p16"], row["phz_pp_redshift_p16"]) == ("-20.2", "")
     assert meta["phz_pdf_rows"] == 1
-    assert meta["phz_quality"]["all_retained_pdfs_normalized"]
+    coverage = meta["phz_coverage"]
+    assert coverage["valid_pdf_fraction"] == pytest.approx(0.98 / 1.48)
+    assert coverage["valid_physical_galaxy_weight"] == pytest.approx(0.98)
+    assert coverage["qso_overlap_weight"] == pytest.approx(0.98 * 0.08)
+    assert meta["phz_quality"]["classification_gate"] is True
+    assert meta["phz_quality"]["redshift_pdf_gate"] is False
 
 
-def test_archive_vector_parser_accepts_tap_string_arrays():
-    np.testing.assert_allclose(
-        redshift_pdf.result_vector({"value": "[1.0, 2.5]"}, "value", 2),
-        [1.0, 2.5],
-    )
-    np.testing.assert_allclose(
-        redshift_pdf.result_vector({"value": b"{3.0 4.0}"}, "value", 2),
-        [3.0, 4.0],
-    )
-    assert redshift_pdf.result_vector(
-        {"value": "[1.0, missing]"}, "value", 2,
-    ) is None
-    assert redshift_pdf.result_vector(
-        {"value": "[1.0, 2.0, 3.0]"}, "value", 2,
-    ) is None
+def test_redshift_pdf_keeps_the_share_inside_the_fit_grid():
+    flat = np.ones(PHZ_PDF_GRID.size)
+    rebinned = rebin_redshift_pdf(flat)
+    assert rebinned is not None
+    assert rebinned.probability.sum() == pytest.approx(1.0, abs=1e-6)
+    inside = (LF_Z_EDGES[0] <= PHZ_PDF_GRID) & (LF_Z_EDGES[-1] >= PHZ_PDF_GRID)
+    assert rebinned.retained == pytest.approx(inside.mean())
+    assert rebin_redshift_pdf(None) is None
+    assert rebin_redshift_pdf(np.zeros(PHZ_PDF_GRID.size)) is None
+    assert rebin_redshift_pdf(-flat) is None
 
 
-def test_euclid_population_query_retries_after_session_refresh(
-    tmp_path, monkeypatch,
-):
-    rows = [{
-        "object_id": 1,
-        "right_ascension": 10.0,
-        "declination": 20.0,
-        "point_like_flag": None,
-        "extended_flag": 1,
-        "flux_vis_psf": 5.0,
-        "flux_vis_3fwhm_aper": 5.0,
-    }]
+@pytest.mark.parametrize("value, expected", [
+    ("[1.0, 2.5]", [1.0, 2.5]),
+    (b"{3.0 4.0}", [3.0, 4.0]),
+    (np.asarray([5.0, 6.0]), [5.0, 6.0]),
+    ("[1.0, missing]", None),
+    ("[1.0, 2.0, 3.0]", None),
+    (np.ma.masked, None),
+])
+def test_vector_columns_come_as_arrays_or_text(value, expected):
+    found = result_vector({"value": value}, "value", 2)
+    assert (None if found is None else found.tolist()) == expected
+    assert result_vector({}, "value", 2) is None
 
-    class FakeJob:
-        def get_results(self):
-            return rows
 
-    jobs = iter([None, FakeJob()])
-    refreshes = []
-    monkeypatch.setattr(
-        archive.Euclid, "launch_job_async", lambda _query: next(jobs),
-    )
-    monkeypatch.setattr(
-        query, "euclid_catalog_path", lambda: tmp_path / "catalog.csv",
-    )
-    monkeypatch.setattr(
-        query, "euclid_catalog_meta_path", lambda: tmp_path / "meta.json",
-    )
+def test_a_refused_query_is_sent_again_after_a_new_sign_in(euclid):
+    euclid.answers = [None, [source(1)]]
+    sign_ins = []
 
-    meta = query_euclid_population(
-        10.0, 20.0, 1.0,
-        relogin=lambda: refreshes.append(True) or True,
-    )
+    meta = query_euclid_population_multi(
+        centers=ONE_CONE, radius_arcmin=1.0, relogin=lambda: sign_ins.append(True) or True)
 
-    assert refreshes == [True]
+    assert sign_ins == [True]
     assert meta["rows"] == 1
 
 
-def test_multi_cone_failure_preserves_complete_previous_cache(
-    tmp_path, monkeypatch,
-):
-    catalog_path = tmp_path / "euclid_population.csv"
-    meta_path = tmp_path / "euclid_population_meta.json"
-    original_catalog = "object_id,type,mag_vis\nold,galaxy,22\n"
-    original_meta = '{"sentinel": "old"}'
-    catalog_path.write_text(original_catalog)
-    meta_path.write_text(original_meta)
-    centers = [
-        {"star_id": "a", "ra": 10.0, "dec": 20.0, "magnitude": 18.0},
-        {"star_id": "b", "ra": 30.0, "dec": 40.0, "magnitude": 19.0},
-    ]
-    rows = [{
-        "object_id": 1,
-        "right_ascension": 10.0,
-        "declination": 20.0,
-        "point_like_flag": None,
-        "extended_flag": 1,
-        "flux_vis_psf": 5.0,
-        "flux_vis_3fwhm_aper": 5.0,
-    }]
+@pytest.mark.parametrize("second, error, message", [
+    (None, RuntimeError, "failed before returning a job"),
+    ("no table", RuntimeError, "returned no result table"),
+])
+def test_a_failed_cone_keeps_the_previous_cache(euclid, monkeypatch, second, error, message):
+    euclid_catalog_path().parent.mkdir(parents=True)
+    euclid_catalog_path().write_text("object_id,type,mag_vis\nold,galaxy,22\n")
+    euclid_catalog_meta_path().write_text('{"sentinel": "old"}')
+    euclid.answers = [[source(1)], second]
+    if second is not None:
+        tables = iter([[source(1)], None])
+        monkeypatch.setattr(FakeArchive._Job, "get_results", lambda _job: next(tables))
 
-    class FakeJob:
-        def get_results(self):
-            return rows
+    with pytest.raises(error, match=message):
+        query_euclid_population_multi(centers=TWO_CONES, radius_arcmin=1.0)
 
-    jobs = iter([FakeJob(), None])
-    monkeypatch.setattr(
-        archive.Euclid, "launch_job_async", lambda _query: next(jobs),
-    )
-    monkeypatch.setattr(
-        query, "select_star_cone_centers", lambda **_kwargs: centers,
-    )
-    monkeypatch.setattr(query, "euclid_catalog_path", lambda: catalog_path)
-    monkeypatch.setattr(
-        query, "euclid_catalog_meta_path", lambda: meta_path,
-    )
-
-    with pytest.raises(RuntimeError, match="failed before returning a job"):
-        query.query_euclid_population_multi(count=2, radius_arcmin=1.0)
-
-    assert catalog_path.read_text() == original_catalog
-    assert meta_path.read_text() == original_meta
+    assert euclid_catalog_path().read_text() == "object_id,type,mag_vis\nold,galaxy,22\n"
+    assert json.loads(euclid_catalog_meta_path().read_text()) == {"sentinel": "old"}
 
 
-def test_multi_cone_meta_reports_the_four_band_sersic_columns_it_keeps(
-    tmp_path, monkeypatch,
-):
-    catalog_path = tmp_path / "euclid_population.csv"
-    meta_path = tmp_path / "euclid_population_meta.json"
-    centers = [
-        {"star_id": "a", "ra": 10.0, "dec": 20.0, "magnitude": 18.0},
-        {"star_id": "b", "ra": 30.0, "dec": 40.0, "magnitude": 19.0},
-    ]
+def test_cones_without_galaxies_are_refused(euclid):
+    euclid.answers = [[source(1, point_like_flag=1)]]
+    with pytest.raises(ValueError, match="no usable nonstellar sources"):
+        query_euclid_population_multi(centers=ONE_CONE, radius_arcmin=1.0)
+    assert not euclid_catalog_path().exists()
 
-    class FakeJob:
-        def __init__(self, object_id):
-            self.rows = [{
-                "object_id": object_id,
-                "right_ascension": 10.0,
-                "declination": 20.0,
-                "point_like_flag": None,
-                "extended_flag": 1,
-                "flux_vis_psf": 5.0,
-                "flux_vis_3fwhm_aper": 5.0,
-            }]
 
-        def get_results(self):
-            return self.rows
+def test_a_source_in_two_cones_counts_once_and_a_refresh_uses_the_same_cones(euclid, monkeypatch):
+    monkeypatch.setattr(collect, "select_star_cone_centers", lambda **_options: list(TWO_CONES))
+    euclid.answers = [[source(1), source(2)], [source(2), source(3)]]
 
-    jobs = iter([FakeJob(1), FakeJob(2)])
-    monkeypatch.setattr(
-        archive.Euclid, "launch_job_async", lambda _query: next(jobs),
-    )
-    monkeypatch.setattr(
-        query, "select_star_cone_centers", lambda **_kwargs: centers,
-    )
-    monkeypatch.setattr(query, "euclid_catalog_path", lambda: catalog_path)
-    monkeypatch.setattr(
-        query, "euclid_catalog_meta_path", lambda: meta_path,
-    )
+    meta = query_euclid_population_multi(count=2, radius_arcmin=1.0, selection_seed=5)
 
-    meta = query.query_euclid_population_multi(count=2, radius_arcmin=1.0)
+    assert [(row["object_id"], row["cone_index"]) for row in cached_rows()] == [
+        ("1", "0"), ("2", "0"), ("3", "1")]
+    assert [cone["rows"] for cone in meta["cones"]] == [2, 2]
+    assert json.loads(euclid_catalog_meta_path().read_text()) == meta
+    first_queries = list(euclid.queries)
 
-    with catalog_path.open(newline="") as handle:
-        header = next(csv.reader(handle))
-    # The aggregated CSV keeps every per-cone study column, including the
-    # segmentation and Y/J/H Sérsic fluxes, so the note must say so.
-    assert {"flux_segmentation_uJy", "flux_vis_sersic_uJy", "flux_y_sersic_uJy",
-            "flux_j_sersic_uJy", "flux_h_sersic_uJy"} <= set(header)
-    assert "four-band Sérsic" in meta["photometry"]
-    assert "segmentation" in meta["photometry"]
-    assert "VIS Sérsic" not in meta["photometry"]
+    euclid.answers = [[source(1), source(2)], [source(2), source(3)]]
+    steps = []
+    assert refresh_cached_euclid_population_multi(progress=lambda *step: steps.append(step)) == meta
+    assert euclid.queries == first_queries * 2
+    assert steps == [(0, 2, "Euclid cone 1/2"), (1, 2, "Euclid cone 2/2"), (2, 2, "Euclid cones cached")]
+
+
+def test_a_refresh_needs_saved_cones(euclid):
+    with pytest.raises(ValueError, match="no saved multi-cone footprint"):
+        refresh_cached_euclid_population_multi()
+    with pytest.raises(ValueError, match="no saved centers"):
+        query_euclid_population_multi(centers=[])

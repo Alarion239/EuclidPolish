@@ -7,7 +7,7 @@ import json
 import numpy as np
 import pytest
 
-from euclid_polish.population.fields.bootstrap import cluster_bootstrap_indices, grouped_scalar_interval
+from euclid_polish.population.fields.bootstrap import ParentClusters, grouped_scalar_interval
 from euclid_polish.population.fields.comparison import field_comparison
 from euclid_polish.population.fields.geometry import normalized_field
 from euclid_polish.population.fields.measurements import FieldMeasurements
@@ -109,9 +109,7 @@ def test_scale_similarity_bootstraps_parent_clusters_not_cutouts():
         synthetic_parents=["s0", "s1"],
         real_parents=["p0", "p0", "p1", "p1"],
     )
-    selected = cluster_bootstrap_indices(
-        ["p0", "p0", "p1", "p1"], np.random.default_rng(37),
-    )
+    selected = ParentClusters(["p0", "p0", "p1", "p1"]).resample(np.random.default_rng(37))
     counts = np.bincount(selected, minlength=4)
 
     assert counts[0] == counts[1]

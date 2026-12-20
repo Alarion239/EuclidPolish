@@ -183,3 +183,15 @@ PARAMETER_LABELS = {
     "logmass": ("stellar mass", "log₁₀ M☉"),
     "mass_scale": ("TNG mass scale", "ratio"),
 }
+
+#: Columns of the cached catalog, in their order. The archive has no values for the source fluxes in electrons
+#: in Y, J and H; those columns stay empty.
+CENSUS_COLUMNS = (
+    "object_id", "gaia_id", "type", "ra", "dec",
+    *(name for name in PARAMETER_LABELS if name not in {
+        "objects_per_field", "flux_vis_e", "z", "re_arcsec", "logmass", "mass_scale",
+    }),
+    *EUCLID_MER_STUDY_COLUMNS,
+    *EUCLID_MORPHOLOGY_STUDY_COLUMNS,
+    "cone_index",
+)

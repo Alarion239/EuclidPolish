@@ -278,7 +278,6 @@ def build_comparison(
             synthetic_acc.add(
                 normalized,
                 parent_id=synthetic_id,
-                sample_id=synthetic_id,
             )
             synthetic_detection.add(
                 normalized[..., 0],
@@ -296,7 +295,6 @@ def build_comparison(
         real_acc.add(
             normalized,
             parent_id=metadata["parent_id"],
-            sample_id=metadata["sample_id"],
         )
         real_detection.add(normalized[..., 0])
         real_sample_metadata.append(metadata)

@@ -1,10 +1,10 @@
-"""Data-derived normalization diagnostics for the synthetic TNG population."""
+"""VIS source detections per field, and how many of them match the sources of a synthetic field."""
 
 from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import Any
 
 import numpy as np
 from astropy.stats import SigmaClip
@@ -12,6 +12,7 @@ from photutils.background import Background2D, MedianBackground
 from photutils.segmentation import SourceCatalog, deblend_sources, detect_sources
 
 from euclid_polish.config import Config
+from euclid_polish.io.tolerant import finite
 
 DETECTION_SIGMA = 4.0
 DETECTION_NPIXELS = 8
@@ -19,14 +20,6 @@ DETECTION_BOX_SIZE = 32
 DETECTION_DEBLEND_LEVELS = 24
 DETECTION_DEBLEND_CONTRAST = 0.003
 TRUTH_MATCH_RADIUS_LR_PIX = 4.0
-
-
-def _finite(value: Any) -> float | None:
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    return number if np.isfinite(number) else None
 
 
 def _segment_centroids(
@@ -38,9 +31,7 @@ def _segment_centroids(
         data,
         (DETECTION_BOX_SIZE, DETECTION_BOX_SIZE),
         filter_size=(3, 3),
-        # Photutils leaves this parameter unannotated and Pyright infers the
-        # private default-sentinel type instead of the documented SigmaClip.
-        sigma_clip=cast(Any, SigmaClip(sigma=3.0, maxiters=5)),
+        sigma_clip=SigmaClip(sigma=3.0, maxiters=5),  # pyright: ignore[reportArgumentType]  # stub: only the default's type
         bkg_estimator=MedianBackground(),
     )
     residual = data - background.background
@@ -89,8 +80,8 @@ def _match_truth(
     candidates: list[tuple[float, int, int]] = []
     valid_truth: list[dict[str, Any]] = []
     for row in truth:
-        x = _finite(row.get("x_pix"))
-        y = _finite(row.get("y_pix"))
+        x = finite(row.get("x_pix"))
+        y = finite(row.get("y_pix"))
         if x is None or y is None:
             continue
         x *= scale
@@ -169,6 +160,7 @@ def detection_payload(
     synthetic: DetectionAccumulator,
     real: DetectionAccumulator,
 ) -> dict[str, Any]:
+    """The detections of both sets of fields, with the settings that found them."""
     return {
         "settings": {
             "band": "VIS",
