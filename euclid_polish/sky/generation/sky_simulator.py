@@ -22,9 +22,8 @@ from __future__ import annotations
 
 import hashlib
 import math
-import os
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from functools import partial
 from typing import cast
 
@@ -32,7 +31,7 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.image import Image, Role
-from euclid_polish.photometry import ab_mag_to_electrons, electrons_to_ab_mag
+from euclid_polish.photometry import electrons_to_ab_mag
 from euclid_polish.provenance.defaults import mint_id
 from euclid_polish.provenance.records import Stamp
 from euclid_polish.psf.psf_library import make_gaussian_psf
@@ -54,26 +53,34 @@ from euclid_polish.sky.generation.lens_population import (
     render_lens_to_multiband_canvas,
     sample_lens_geometry,
 )
+
+# Live training and analysis scripts import the inject functions and _deposit_star from this module.
+from euclid_polish.sky.generation.scene_stars import (
+    _STAR_MAG_KEYS,
+    _deposit_star,
+    draw_bright_stars,
+    inject_bright_stars,
+    inject_random_stars,
+    star_band_magnitudes_from_record,
+)
+from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
 from euclid_polish.sky.generation.stellar_sed import (
     EmpiricalStellarPrior,
     sample_stellar_sed,
 )
-from euclid_polish.sky.observation.bright_stars import (
-    OffFieldPrior,
-    draw_infield_bright_magnitudes,
-    load_off_field_prior,
-)
+from euclid_polish.sky.observation.off_field_stars import load_off_field_prior
 from euclid_polish.tng import TNGAtlas, TNGGalaxy, TNGRenderer
 from euclid_polish.tng.redshift import (
     compactness_factor,
     physical_pc_to_arcsec,
     sigma_v_from_stellar_mass,
 )
-from euclid_polish.tng.renderer import (
-    TNG_RADIUS_RENDERER_FINGERPRINT,
-    TNG_RADIUS_RENDERING,
-)
 from euclid_polish.tng.types import N_ORIENTATIONS, TNG_NATIVE_PC_PER_PIXEL, TNGView
+
+__all__ = [
+    "SkySimulator", "SkySimulatorConfig", "_deposit_star", "draw_bright_stars", "inject_bright_stars",
+    "inject_random_stars", "star_band_magnitudes_from_record",
+]
 
 
 class _NoRenderableTNGDonorError(ValueError):
@@ -98,196 +105,6 @@ def _derived_rng_from_state(
     return np.random.default_rng(np.random.SeedSequence([
         *(int(word) for word in words), int(tag),
     ]))
-
-
-# ---------------------------------------------------------------------------
-# Configuration
-# ---------------------------------------------------------------------------
-
-@dataclass
-class SkySimulatorConfig:
-    """Field-level config for the multi-band simulator.
-
-    ``galaxy_density_arcmin2`` controls a single Euclid-conditioned TNG
-    population. There is no analytic Sérsic field-galaxy branch.
-    """
-    image_size:               int   = Config.DEFAULT_IMAGE_SIZE
-    pixel_scale:              float = Config.DEFAULT_PIXEL_SCALE     # arcsec/pix
-    galaxy_density_arcmin2:   float = Config.GALAXY_DENSITY_ARCMIN2
-    # Galaxy centres outside the saved field are proposed out to half the
-    # 32-block WDSR receptive field (69 LR pixels; half ≈ 3.4 arcsec = 68 HR
-    # pixels).  A source-specific 4 R_e reach test rejects irrelevant
-    # proposals before donor selection or TNG rendering.
-    galaxy_off_field_padding_hr_pix: int = 68
-    # Calibration-only master density. With a shared field seed, lower-density
-    # runs are exact nested thinnings of the same master source proposals.
-    galaxy_thinning_max_density_arcmin2: float | None = None
-    tng_galaxy_dir:           str   = Config.TNG_SKIRT_DIR
-    tng_properties_csv:       str   = ""
-    tng_radius_manifest_path: str   = os.path.join(
-        Config.DATA_DIR, "_tng_infographics", "tng_radius_manifest.json"
-    )
-    # Frozen into generation provenance; not a user-selectable setting.
-    tng_radius_rendering: str = field(
-        default=TNG_RADIUS_RENDERING, init=False,
-    )
-    tng_radius_renderer_fingerprint: str = field(
-        default=TNG_RADIUS_RENDERER_FINGERPRINT, init=False,
-    )
-    strict_population_artifacts: bool = False
-    # Stars
-    star_density_arcmin2:     float = Config.DEFAULT_STAR_DENSITY_ARCMIN2
-    star_prior_payload:       dict | None = None
-    # Stars brighter than the stellar law's bright end (VIS 12) down to
-    # ``infield_bright_mag_min``, at the DR1 Wide counts (bright_stars.py).
-    infield_bright_stars:     bool  = False
-    infield_bright_mag_min:   float = Config.TRAIN_INFIELD_BRIGHT_MAG_MIN
-    # Lenses
-    lens_density_arcmin2:     float = Config.LENS_DENSITY_ARCMIN2
-    lens_sigma_v_min_kms:     float = Config.LENS_SIGMA_V_MIN_KMS
-    lens_sigma_v_max_kms:     float = Config.LENS_SIGMA_V_MAX_KMS
-    lens_theta_e_min_re_ratio: float = Config.LENS_THETA_E_MIN_RE_RATIO
-    lens_require_showable:    bool  = False
-
-    def validate(self) -> tuple[bool, str | None]:
-        if self.image_size <= 0:
-            return False, "image_size must be positive"
-        if self.pixel_scale <= 0:
-            return False, "pixel_scale must be positive"
-        if min(self.galaxy_density_arcmin2,
-               self.star_density_arcmin2, self.lens_density_arcmin2) < 0:
-            return False, "densities must be non-negative"
-        if (
-            isinstance(self.galaxy_off_field_padding_hr_pix, bool)
-            or not isinstance(
-                self.galaxy_off_field_padding_hr_pix, (int, np.integer)
-            )
-            or self.galaxy_off_field_padding_hr_pix < 0
-        ):
-            return False, "galaxy_off_field_padding_hr_pix must be a non-negative integer"
-        if (
-            self.galaxy_thinning_max_density_arcmin2 is not None
-            and self.galaxy_thinning_max_density_arcmin2
-            < self.galaxy_density_arcmin2
-        ):
-            return False, (
-                "galaxy_thinning_max_density_arcmin2 must be >= "
-                "galaxy_density_arcmin2"
-            )
-        if not (0.0 < self.lens_sigma_v_min_kms < self.lens_sigma_v_max_kms):
-            return False, ("lens_sigma_v_min_kms must be in "
-                           "(0, lens_sigma_v_max_kms)")
-        if self.lens_theta_e_min_re_ratio <= 0.0:
-            return False, "lens_theta_e_min_re_ratio must be > 0"
-        return True, None
-
-
-# ---------------------------------------------------------------------------
-# Stars (point sources on a correlated stellar-colour locus)
-# ---------------------------------------------------------------------------
-
-_STAR_MAG_KEYS = {
-    "VIS": "mag_vis",
-    "Y_E": "mag_y_e",
-    "J_E": "mag_j_e",
-    "H_E": "mag_h_e",
-}
-
-
-def star_band_magnitudes_from_record(star: dict) -> dict[str, float]:
-    """Read the current persisted four-band stellar magnitudes."""
-    return {
-        band_name: float(star[_STAR_MAG_KEYS[band_name]])
-        for band_name in Config.LR_INPUT_BAND_NAMES
-    }
-
-
-def _deposit_star(
-    canvas_4ch: np.ndarray,
-    x_pix: float,
-    y_pix: float,
-    mag_vis: float,
-    *,
-    band_magnitudes: dict[str, float],
-) -> None:
-    """Drop a point source at the nearest HR pixel in all four bands."""
-    H, W, C = canvas_4ch.shape
-    ix = int(round(x_pix))
-    iy = int(round(y_pix))
-    if not (0 <= ix < W and 0 <= iy < H):
-        return
-    for k, band_name in enumerate(Config.LR_INPUT_BAND_NAMES):
-        band = Config.get_band(band_name)
-        mag_k = float(band_magnitudes[band_name])
-        canvas_4ch[iy, ix, k] += np.float32(ab_mag_to_electrons(mag_k, band))
-
-
-def inject_random_stars(
-    canvas_4ch: np.ndarray, rng: np.random.Generator, *,
-    n_stars: int, stellar_prior: EmpiricalStellarPrior,
-) -> list[dict]:
-    """Draw ``n_stars`` random point sources and DEPOSIT them onto ``canvas_4ch``.
-
-    The on-the-fly forward calls it to inject a FRESH star realization per
-    visit (generation instead records a field's fixed validate/test stars via
-    :meth:`SkySimulator._draw_star` and re-deposits them with
-    :func:`_deposit_star`) — stars are HR deltas added *before* the
-    PSF/rebin, so the forward gives them realistic shape; the target keeps
-    them in the default starfull regime and drops them in the starless one.
-    Returns the per-star metadata (position + four-band magnitudes), so a
-    caller can persist it to the source CSV.
-    """
-    N = canvas_4ch.shape[0]
-    stars: list[dict] = []
-    for _ in range(int(n_stars)):
-        x_pix = float(rng.uniform(0.0, N - 1))
-        y_pix = float(rng.uniform(0.0, N - 1))
-        mag = stellar_prior.sample_magnitude(rng)
-        sed = sample_stellar_sed(rng, mag, stellar_prior)
-        band_mags = sed.magnitudes
-        _deposit_star(
-            canvas_4ch, x_pix, y_pix, mag, band_magnitudes=band_mags,
-        )
-        stars.append({
-            "type": "star", "x_pix": x_pix, "y_pix": y_pix,
-            **{_STAR_MAG_KEYS[name]: value for name, value in band_mags.items()},
-        })
-    return stars
-
-
-def draw_bright_stars(
-    rng: np.random.Generator, n_side: int, *, prior: OffFieldPrior,
-    stellar_prior: EmpiricalStellarPrior, mag_min: float, pixel_scale_arcsec: float,
-) -> list[dict]:
-    """Star records for the in-field stars brighter than ``stellar_prior``'s
-    law (``mag_min`` .. its bright end) at the DR1 Wide counts; colours from
-    the stellar prior's Euclid colour model (its brightest bin)."""
-    area_deg2 = (n_side * pixel_scale_arcsec / 3600.0) ** 2
-    mags = draw_infield_bright_magnitudes(
-        rng, prior, float(mag_min), float(stellar_prior.magnitude_law.mag_bright), area_deg2)
-    stars = []
-    for mag in mags:
-        x_pix = float(rng.uniform(0.0, n_side - 1))
-        y_pix = float(rng.uniform(0.0, n_side - 1))
-        band_mags = sample_stellar_sed(rng, float(mag), stellar_prior).magnitudes
-        stars.append({
-            "type": "star", "x_pix": x_pix, "y_pix": y_pix,
-            **{_STAR_MAG_KEYS[name]: value for name, value in band_mags.items()},
-        })
-    return stars
-
-
-def inject_bright_stars(
-    canvas_4ch: np.ndarray, rng: np.random.Generator, *, prior: OffFieldPrior,
-    stellar_prior: EmpiricalStellarPrior, mag_min: float, pixel_scale_arcsec: float,
-) -> list[dict]:
-    """Draw (:func:`draw_bright_stars`) and DEPOSIT the bright in-field stars."""
-    stars = draw_bright_stars(rng, canvas_4ch.shape[0], prior=prior, stellar_prior=stellar_prior,
-                              mag_min=mag_min, pixel_scale_arcsec=pixel_scale_arcsec)
-    for star in stars:
-        _deposit_star(canvas_4ch, star["x_pix"], star["y_pix"], star["mag_vis"],
-                      band_magnitudes=star_band_magnitudes_from_record(star))
-    return stars
 
 
 # ---------------------------------------------------------------------------
