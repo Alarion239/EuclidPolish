@@ -34,21 +34,32 @@ def stage_records(
     *,
     on_log: Callable[[str], None] = print,
 ) -> str:
-    """Copy ``<records_dir>/<name>.tfrecord`` for each name to node-local scratch.
+    """Copy ``<records_dir>/<name>.tfrecord`` for each name to node-local scratch, all or none.
 
-    Returns the directory training should read from: the new local directory on
-    success, or ``records_dir`` unchanged if nothing could be staged (no local
-    space, copy error, or none of the files exist). Staging is **all-or-nothing**
-    — a partial copy is removed and the original directory returned, so callers
-    never see a half-staged split.
+    Parameters
+    ----------
+    records_dir : str
+    names : sequence of str
+        The records that training will read.
+    on_log : callable
+        Gets one line: what was copied, or why nothing was.
 
-    The returned local directory is the caller's to delete when training ends
-    (it differs from ``records_dir`` exactly when staging happened).
+    Returns
+    -------
+    str
+        The folder that training should read from: a new local one, which the caller deletes when training
+        ends, or ``records_dir`` if there is no local space or a copy fails.
+
+    Raises
+    ------
+    FileNotFoundError
+        If a record file does not exist.
     """
-    present = [(n, os.path.join(records_dir, f"{n}.tfrecord")) for n in names]
-    present = [(n, p) for n, p in present if os.path.isfile(p)]
-    if not present:
-        return records_dir
+    sources = [os.path.join(records_dir, f"{name}.tfrecord") for name in names]
+    missing = [path for path in sources if not os.path.isfile(path)]
+    if missing:
+        raise FileNotFoundError(f"no record file {', '.join(missing)}: generate the records first, or name "
+                                "the folder that holds them")
 
     base = local_scratch_base()
     try:
@@ -60,8 +71,8 @@ def stage_records(
 
     total_bytes = 0
     try:
-        for name, src in present:
-            dst = os.path.join(local_dir, f"{name}.tfrecord")
+        for src in sources:
+            dst = os.path.join(local_dir, os.path.basename(src))
             shutil.copy2(src, dst)
             total_bytes += os.path.getsize(dst)
     except OSError as e:                            # e.g. no space left on device
@@ -70,6 +81,6 @@ def stage_records(
                f"reading from {records_dir}")
         return records_dir
 
-    on_log(f"  ✓ staged {len(present)} record file(s) "
+    on_log(f"  ✓ staged {len(sources)} record file(s) "
            f"({total_bytes / 1e9:.2f} GB) → {local_dir}")
     return local_dir
