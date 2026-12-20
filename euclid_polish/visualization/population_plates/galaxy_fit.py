@@ -2,216 +2,156 @@
 
 from __future__ import annotations
 
-import io
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from functools import partial
 from typing import Any
 
+from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
+from euclid_polish.io.tolerant import finite
 from euclid_polish.visualization.population_plates.common import (
     EUCLID_OBS,
+    GENERATION,
     TNG,
-    density_text,
-    faint_density_cap,
+    draw_points,
     finish_axis,
-    line,
-    observed,
+    render_plate,
+    shade_interval,
     xy,
 )
-from euclid_polish.visualization.presentation_style import (
-    AXIS_LABEL_SIZE,
-    INK,
-    LEGEND_SIZE,
-    MUTED,
-    PAPER,
-    presentation_rc,
-)
+from euclid_polish.visualization.presentation_style import LEGEND_SIZE
+
+_VIS_RANGE = (14, 29)
 
 
 def render_population_atlas(
     calibration: Mapping[str, Any], *, output_format: str = "png", dpi: int = 300,
 ) -> bytes:
-    """Render the active Euclid-only brightness-radius calibration."""
-    fmt = output_format.lower()
-    if fmt not in {"png", "pdf", "svg"}:
-        raise ValueError("output_format must be png, pdf, or svg")
-    dpi = max(120, min(int(dpi), 600))
+    """Render the fitted galaxy population with the survey data behind it.
+
+    Parameters
+    ----------
+    calibration : mapping
+        The galaxy fit as the calibration stores it.
+    output_format : str
+        ``"png"``, ``"pdf"`` or ``"svg"``.
+    dpi : int
+        Resolution, kept within 120 and 600.
+
+    Raises
+    ------
+    ValueError
+        When the fit lacks the curves to draw, or the format is unknown.
+    """
+    return render_plate(
+        partial(_draw, calibration=calibration), figsize=(16.8, 6.7), output_format=output_format, dpi=dpi)
+
+
+def _draw(figure: Figure, *, calibration: Mapping[str, Any]) -> None:
     brightness = calibration.get("magnitude_plot") or {}
-    brightness_law = brightness.get("law") or {}
-    generation_law = brightness.get("generation_law") or {}
     plots = calibration.get("plots") or {}
     radius = plots.get("radius") or {}
     relation = plots.get("conditional_radius") or {}
-    if not brightness_law or not generation_law or not radius or not relation:
+    if not (brightness.get("law") and brightness.get("generation_law") and radius and relation):
         raise ValueError("Euclid joint fit has no publication diagnostics")
+    axes = figure.subplots(1, 3)
+    figure.subplots_adjust(left=0.062, right=0.992, bottom=0.30, top=0.93, wspace=0.30)
+    _draw_counts(axes[0], brightness, _faint_density_cap(calibration))
+    _draw_radii(axes[1], radius)
+    _draw_relation(axes[2], relation, brightness.get("break_magnitude"))
+    _draw_legend(figure, axes)
 
-    style = {
-        "figure.facecolor": PAPER,
-        "axes.facecolor": PAPER,
-        "savefig.facecolor": PAPER,
-        "text.color": INK,
-        "axes.labelcolor": INK,
-        "axes.edgecolor": MUTED,
-        "axes.labelsize": AXIS_LABEL_SIZE,
-    }
-    with presentation_rc(style):
-        fig = Figure(figsize=(16.8, 6.7))
-        axes = fig.subplots(1, 3)
-        fig.subplots_adjust(
-            left=0.062, right=0.992, bottom=0.30, top=0.93, wspace=0.30,
-        )
 
-        observed_brightness = brightness.get("observed") or {}
-        line(
-            axes[0], brightness_law, "density", color=TNG,
-            label="Q1 2FWHM fitted main law",
-            width=2.7,
-        )
-        line(
-            axes[0], generation_law, "density", color="#168f65",
-            label="generation law: continuous bright bridge + main + flat",
-            width=3.0,
-        )
-        observed_x, observed_y = xy(observed_brightness, "density")
-        if observed_x.size:
-            axes[0].plot(
-                observed_x, observed_y, linestyle="none", marker="o",
-                markersize=4.6, markerfacecolor=PAPER,
-                markeredgecolor=EUCLID_OBS, markeredgewidth=1.2,
-                label="Q1 MER + PHZ 2FWHM counts", zorder=4,
-            )
-        fit_interval = brightness.get("fit_interval") or []
-        if len(fit_interval) == 2:
-            axes[0].axvspan(
-                float(fit_interval[0]), float(fit_interval[1]),
-                color=EUCLID_OBS, alpha=0.07, linewidth=0,
-            )
-        extrapolated = brightness.get("extrapolated_interval") or []
-        if len(extrapolated) == 2:
-            axes[0].axvspan(
-                float(extrapolated[0]), float(extrapolated[1]),
-                color=TNG, alpha=0.08, linewidth=0,
-            )
-        break_magnitude = brightness.get("break_magnitude")
-        if break_magnitude is not None:
-            # The flat faint tail sits at the artifact's own cap (the peak
-            # observed Q1 density), read from the payload; with no recorded
-            # cap only the break is labelled.
-            faint_cap = faint_density_cap(calibration)
-            break_label = "break" if faint_cap is None else (
-                f"break; faint tail = {density_text(faint_cap)} "
-                r"arcmin$^{-2}$ mag$^{-1}$"
-            )
-            axes[0].axvline(
-                float(break_magnitude), color="#168f65",
-                linewidth=1.3, linestyle=(0, (2, 3)), alpha=0.75,
-                label=break_label,
-            )
-        axes[0].set_xlim(14, 29)
-        finish_axis(
-            axes[0], "VIS 2FWHM count distribution",
-            "VIS 2FWHM aperture magnitude [AB]",
-            "objects arcmin$^{-2}$ mag$^{-1}$",
-            logarithmic_y=True,
-        )
+def _draw_counts(ax: Axes, brightness: Mapping[str, Any], faint_cap: float | None) -> None:
+    ax.plot(
+        *xy(brightness["law"], "density"), color=TNG, linewidth=2.7, linestyle="-",
+        label="Q1 2FWHM fitted main law", zorder=3)
+    ax.plot(
+        *xy(brightness["generation_law"], "density"), color=GENERATION, linewidth=3.0, linestyle="-",
+        label="generation law: continuous bright bridge + main + flat", zorder=3)
+    observed = xy(brightness.get("observed") or {}, "density")
+    if observed[0].size:
+        draw_points(ax, observed, color=EUCLID_OBS, label="Q1 MER + PHZ 2FWHM counts")
+    shade_interval(ax, brightness.get("fit_interval"), color=EUCLID_OBS, alpha=0.07)
+    shade_interval(ax, brightness.get("extrapolated_interval"), color=TNG, alpha=0.08)
+    break_magnitude = brightness.get("break_magnitude")
+    if break_magnitude is not None:
+        label = "break" if faint_cap is None else (
+            f"break; faint tail = {_density_text(faint_cap)} " r"arcmin$^{-2}$ mag$^{-1}$")
+        ax.axvline(
+            float(break_magnitude), color=GENERATION, linewidth=1.3, linestyle=(0, (2, 3)), alpha=0.75,
+            label=label)
+    ax.set_xlim(*_VIS_RANGE)
+    finish_axis(
+        ax, "VIS 2FWHM count distribution", "VIS 2FWHM aperture magnitude [AB]",
+        "objects arcmin$^{-2}$ mag$^{-1}$", logarithmic_y=True)
 
-        radius_x, radius_observed = xy(radius, "observed_density")
-        if radius_x.size:
-            axes[1].plot(
-                radius_x, radius_observed, linestyle="none", marker="o",
-                markersize=4.6, markerfacecolor=PAPER,
-                markeredgecolor=EUCLID_OBS, markeredgewidth=1.2,
-                label="Euclid PHZ/MER cleaned circularized Sérsic $R_e$",
-                zorder=4,
-            )
-        q1_weighted_x, q1_weighted_density = xy(
-            radius, "q1_weighted_density",
-        )
-        if q1_weighted_x.size:
-            axes[1].plot(
-                q1_weighted_x, q1_weighted_density,
-                color=TNG, linewidth=2.7,
-                label="conditional fit × Q1 magnitude counts", zorder=3,
-            )
-            generation_radius_x, generation_radius_density = xy(
-                radius, "density",
-            )
-            axes[1].plot(
-                generation_radius_x, generation_radius_density,
-                color="#168f65", linewidth=2.2, linestyle=(0, (4, 3)),
-                label="generation marginal (VIS 14–29)", zorder=2,
-            )
-        else:
-            line(
-                axes[1], radius, "density", color=TNG,
-                label="joint-fit $R_e$ marginal", width=2.7,
-            )
-        finish_axis(
-            axes[1], "Euclid half-light radius",
-            r"log$_{10}(R_{e,\mathrm{circ}}/\mathrm{arcsec})$",
-            r"objects arcmin$^{-2}$ dex$^{-1}$",
-            logarithmic_y=True,
-        )
 
-        relation_payload = {
-            "x": relation.get("magnitude") or [],
-            "observed": relation.get("observed_mean_log10_arcsec") or [],
-            "model": relation.get("model_mean_log10_arcsec") or [],
-            "low": relation.get("model_core_low_log10_arcsec") or [],
-            "high": relation.get("model_core_high_log10_arcsec") or [],
-        }
-        relation_x, relation_low = xy(relation_payload, "low")
-        _, relation_high = xy(relation_payload, "high")
-        if relation_x.size and relation_x.size == relation_high.size:
-            axes[2].fill_between(
-                relation_x, relation_low, relation_high,
-                color=TNG, alpha=0.14, linewidth=0,
-                label=r"Gaussian core 1$\sigma$ scatter",
-            )
-        conditional_fit_interval = relation.get("fit_interval") or []
-        if len(conditional_fit_interval) == 2:
-            axes[2].axvspan(
-                float(conditional_fit_interval[0]),
-                float(conditional_fit_interval[1]),
-                color=EUCLID_OBS, alpha=0.05, linewidth=0,
-            )
-        observed(
-            axes[2], relation_payload, color=EUCLID_OBS,
-            label="Euclid binned mean",
-        )
-        line(
-            axes[2], relation_payload, "model", color=TNG,
-            label="straight conditional mean",
-            width=2.7,
-        )
-        axes[2].set_xlim(14, 29)
-        if break_magnitude is not None:
-            axes[2].axvline(
-                float(break_magnitude), color="#168f65",
-                linewidth=2.0, linestyle=(0, (2, 3)),
-                label="generation-law break",
-            )
-        finish_axis(
-            axes[2], "Joint brightness-size relation",
-            "VIS 2FWHM aperture magnitude [AB]",
-            r"mean log$_{10}(R_{e,\mathrm{circ}}/\mathrm{arcsec})$",
-            zero_floor=False,
-        )
+def _faint_density_cap(calibration: Mapping[str, Any]) -> float | None:
+    """The flat density of the faint tail, ``None`` when the fit did not record it."""
+    for block in ("magnitude_plot", "generation"):
+        cap = finite((calibration.get(block) or {}).get("differential_density_cap_arcmin2_mag"))
+        if cap is not None and cap > 0.0:
+            return cap
+    return None
 
-        handles, labels = [], []
-        for ax in axes:
-            for handle, label in zip(
-                *ax.get_legend_handles_labels(), strict=True,
-            ):
-                if label not in labels:
-                    handles.append(handle)
-                    labels.append(label)
-        fig.legend(
-            handles, labels, loc="lower center", ncol=4, frameon=False,
-            fontsize=LEGEND_SIZE, handlelength=2.2,
-            bbox_to_anchor=(0.5, 0.02), columnspacing=2.0,
-        )
 
-        buffer = io.BytesIO()
-        fig.savefig(buffer, format=fmt, dpi=dpi, bbox_inches="tight")
-    return buffer.getvalue()
+def _density_text(value: float) -> str:
+    """Three significant figures; whole numbers from 100 up (no ``1e+03``)."""
+    return f"{value:.0f}" if abs(value) >= 100.0 else f"{value:.3g}"
+
+
+def _draw_radii(ax: Axes, radius: Mapping[str, Any]) -> None:
+    observed = xy(radius, "observed_density")
+    if observed[0].size:
+        draw_points(
+            ax, observed, color=EUCLID_OBS, label="Euclid PHZ/MER cleaned circularized Sérsic $R_e$")
+    generated, survey_weighted = xy(radius, "density"), xy(radius, "q1_weighted_density")
+    if survey_weighted[0].size:
+        ax.plot(
+            *survey_weighted, color=TNG, linewidth=2.7, label="conditional fit × Q1 magnitude counts",
+            zorder=3)
+        ax.plot(
+            *generated, color=GENERATION, linewidth=2.2, linestyle=(0, (4, 3)),
+            label="generation marginal (VIS 14–29)", zorder=2)
+    else:
+        ax.plot(
+            *generated, color=TNG, linewidth=2.7, linestyle="-", label="joint-fit $R_e$ marginal", zorder=3)
+    finish_axis(
+        ax, "Euclid half-light radius", r"log$_{10}(R_{e,\mathrm{circ}}/\mathrm{arcsec})$",
+        r"objects arcmin$^{-2}$ dex$^{-1}$", logarithmic_y=True)
+
+
+def _draw_relation(ax: Axes, relation: Mapping[str, Any], break_magnitude: float | None) -> None:
+    """Draw the mean size at every brightness with the scatter of the fit around it."""
+    x, low = xy(relation, "model_core_low_log10_arcsec", x_field="magnitude")
+    _, high = xy(relation, "model_core_high_log10_arcsec", x_field="magnitude")
+    if x.size and x.size == high.size:
+        ax.fill_between(x, low, high, color=TNG, alpha=0.14, linewidth=0,
+                        label=r"Gaussian core 1$\sigma$ scatter")
+    shade_interval(ax, relation.get("fit_interval"), color=EUCLID_OBS, alpha=0.05)
+    draw_points(
+        ax, xy(relation, "observed_mean_log10_arcsec", x_field="magnitude"), color=EUCLID_OBS,
+        label="Euclid binned mean", size=5.4, edge_width=1.35)
+    ax.plot(
+        *xy(relation, "model_mean_log10_arcsec", x_field="magnitude"), color=TNG, linewidth=2.7,
+        linestyle="-", label="straight conditional mean", zorder=3)
+    ax.set_xlim(*_VIS_RANGE)
+    if break_magnitude is not None:
+        ax.axvline(float(break_magnitude), color=GENERATION, linewidth=2.0, linestyle=(0, (2, 3)),
+                   label="generation-law break")
+    finish_axis(
+        ax, "Joint brightness-size relation", "VIS 2FWHM aperture magnitude [AB]",
+        r"mean log$_{10}(R_{e,\mathrm{circ}}/\mathrm{arcsec})$", zero_floor=False)
+
+
+def _draw_legend(figure: Figure, axes: Sequence[Axes]) -> None:
+    """One legend for all panels, with every label once."""
+    entries: dict[str, Any] = {}
+    for ax in axes:
+        for handle, label in zip(*ax.get_legend_handles_labels(), strict=True):
+            entries.setdefault(label, handle)
+    figure.legend(
+        list(entries.values()), list(entries), loc="lower center", ncol=4, frameon=False,
+        fontsize=LEGEND_SIZE, handlelength=2.2, bbox_to_anchor=(0.5, 0.02), columnspacing=2.0)

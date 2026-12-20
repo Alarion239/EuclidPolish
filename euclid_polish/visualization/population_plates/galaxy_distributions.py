@@ -2,308 +2,219 @@
 
 from __future__ import annotations
 
-import io
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from functools import partial
+from typing import Any, Literal
 
 import numpy as np
+from matplotlib.axes import Axes
 from matplotlib.colors import LogNorm
 from matplotlib.figure import Figure
 
 from euclid_polish.visualization.population_plates.common import (
-    CANDIDATE_MODEL,
     EUCLID_OBS,
+    GENERATION,
     finish_axis,
-    mass_contour_levels,
-    physical_radius_ticks,
+    render_plate,
     xy,
 )
 from euclid_polish.visualization.presentation_style import (
     AXIS_LABEL_SIZE,
-    INK,
-    MUTED,
     NOTE_SIZE,
     PAPER,
     TICK_LABEL_SIZE,
-    presentation_rc,
 )
+
+_GENERATED = "#d39b32"
+_GENERATED_MEASURED = "#f0b45b"
+_RADIUS_LABEL = "$R_e$ [arcsec; logarithmic axis]"
+
+
+@dataclass(frozen=True)
+class _Curve:
+    """How one stored curve is drawn: as a line, or with ``marker`` as measured points."""
+
+    key: str
+    color: str
+    label: str
+    marker: str | None = None
+    filled: bool = False
+    marker_size: float = 3.8
+    marker_edge: float = 1.0
+    line_width: float = 1.25
+    line_style: str = "-"
+
+    def draw(self, ax: Axes, curves: Mapping[str, Any]) -> None:
+        """Draw the positive part of the curve, if it was stored."""
+        x, y = xy(curves.get(self.key) or {}, "density")
+        keep = y > 0.0
+        if np.any(keep):
+            ax.plot(
+                x[keep], y[keep], color=self.color, linewidth=self.line_width, linestyle=self.line_style,
+                marker=self.marker, markersize=self.marker_size,
+                markerfacecolor=self.color if self.filled else PAPER, markeredgecolor=self.color,
+                markeredgewidth=self.marker_edge, label=self.label)
 
 
 def render_galaxy_distribution_plate(
     payload: Mapping[str, Any], *, output_format: str = "png", dpi: int = 300,
 ) -> bytes:
-    """Render the reviewed galaxy-distribution page as a fixed 2 × 2 plate.
+    """Render the reviewed galaxy page as a fixed 2 × 2 plate.
 
-    The figure consumes only the compact WebUI artifact: Q1 aggregates, actual
-    generated-source measurements, and the active analytical law.  It never
-    queries the archive, re-fits the population, or regenerates fields.
+    Parameters
+    ----------
+    payload : mapping
+        The page as the console serves it.
+    output_format : str
+        ``"png"``, ``"pdf"`` or ``"svg"``.
+    dpi : int
+        Resolution, kept within 120 and 600.
+
+    Raises
+    ------
+    ValueError
+        When the page lacks the map of the survey, or the format is unknown.
     """
-    fmt = output_format.lower()
-    if fmt not in {"png", "pdf", "svg"}:
-        raise ValueError("output_format must be png, pdf, or svg")
-    dpi = max(120, min(int(dpi), 600))
+    return render_plate(
+        partial(_draw, payload=payload), figsize=(12.4, 10.1), output_format=output_format, dpi=dpi)
+
+
+def _draw(figure: Figure, *, payload: Mapping[str, Any]) -> None:
     try:
-        parameters = payload["parameters"]
-        brightness = parameters["magnitude"]["photometry_series"]
-        radius = parameters["radius"]["radius_series"]
+        brightness = payload["parameters"]["magnitude"]["photometry_series"]
+        radius = payload["parameters"]["radius"]["radius_series"]
         joint = payload["joint_maps"]
-        joint_maps = {
-            str(item["key"]): item for item in joint["maps"]
-        }
-        magnitude_edges = np.asarray(
-            joint["magnitude_edges"], dtype=np.float64,
-        )
-        log_radius_edges = np.asarray(
-            joint["log_radius_edges"], dtype=np.float64,
-        )
-    except (KeyError, TypeError, ValueError) as exc:
+        maps = {str(item["key"]): item for item in joint.get("maps", [])}
+        if not joint.get("available") or "q1" not in maps:
+            raise ValueError("galaxy-distribution joint maps are unavailable")
+        magnitude_edges = np.asarray(joint["magnitude_edges"], dtype=np.float64)
+        log_radius_edges = np.asarray(joint["log_radius_edges"], dtype=np.float64)
+    except (KeyError, TypeError) as exc:
         raise ValueError("galaxy-distribution artifact is malformed") from exc
-    if not joint.get("available") or "q1" not in joint_maps:
-        raise ValueError("galaxy-distribution joint maps are unavailable")
+    axes = figure.subplots(2, 2)
+    figure.subplots_adjust(left=0.085, right=0.955, bottom=0.075, top=0.965, wspace=0.29, hspace=0.34)
+    with_training = bool(payload.get("training_included"))
+    _draw_brightness(axes[0, 0], brightness, with_training)
+    _draw_radii(axes[0, 1], radius, log_radius_edges, with_training)
+    _draw_shapes(axes[1, 0], radius, log_radius_edges)
+    _draw_joint_maps(figure, axes[1, 1], maps, magnitude_edges, log_radius_edges)
 
 
-    style = {
-        "figure.facecolor": PAPER,
-        "axes.facecolor": PAPER,
-        "savefig.facecolor": PAPER,
-        "text.color": INK,
-        "axes.labelcolor": INK,
-        "axes.edgecolor": MUTED,
-        "axes.labelsize": AXIS_LABEL_SIZE,
-    }
-    with presentation_rc(style):
-        training_included = bool(payload.get("training_included"))
-        generated_f2_label = (
-            "test + validation VIS 2FWHM"
-            if training_included else "current generated VIS 2FWHM"
-        )
-        requested_radius_label = (
-            "all-catalogue requested Sérsic $R_e$"
-            if training_included else "generated requested Sérsic $R_e$"
-        )
-        clean_radius_label = (
-            "test + validation clean-image half light"
-            if training_included else "generated clean-image half light"
-        )
-        fig = Figure(figsize=(12.4, 10.1))
-        axes = fig.subplots(2, 2)
-        fig.subplots_adjust(
-            left=0.085, right=0.955, bottom=0.075, top=0.965,
-            wspace=0.29, hspace=0.34,
-        )
+def _draw_brightness(ax: Axes, curves: Mapping[str, Any], with_training: bool) -> None:
+    generated = "test + validation VIS 2FWHM" if with_training else "current generated VIS 2FWHM"
+    for curve in (
+        _Curve("q1_vis_f2", EUCLID_OBS, "Q1 VIS 2FWHM", "o", line_width=1.35),
+        _Curve("synthetic_vis_2fwhm", _GENERATED, generated, "o", filled=True, line_width=1.35),
+        _Curve("generator_vis_f2", GENERATION, "active generation law", line_width=2.6),
+    ):
+        curve.draw(ax, curves)
+    finish_axis(
+        ax, "A · VIS 2FWHM magnitude density", "VIS 2FWHM aperture magnitude [AB]",
+        "objects arcmin$^{-2}$ mag$^{-1}$", logarithmic_y=True)
+    ax.legend(frameon=False, fontsize=NOTE_SIZE)
 
-        ax_brightness = axes[0, 0]
-        brightness_specs = (
-            ("q1_vis_f2", EUCLID_OBS, "Q1 VIS 2FWHM", "o", "none"),
-            (
-                "synthetic_vis_2fwhm", "#d39b32",
-                generated_f2_label, "o", "full",
-            ),
-            (
-                "generator_vis_f2", CANDIDATE_MODEL,
-                "active generation law", None, None,
-            ),
-        )
-        for key, color, label, marker, marker_fill in brightness_specs:
-            curve = brightness.get(key) or {}
-            x, y = xy(curve, "density")
-            keep = y > 0.0
-            if not np.any(keep):
-                continue
-            if marker:
-                ax_brightness.plot(
-                    x[keep], y[keep], linestyle="-", linewidth=1.35,
-                    marker=marker, markersize=3.8,
-                    markerfacecolor=(color if marker_fill == "full" else PAPER),
-                    markeredgecolor=color, markeredgewidth=1.0,
-                    color=color, label=label,
-                )
-            else:
-                ax_brightness.plot(
-                    x[keep], y[keep], color=color, linewidth=2.6,
-                    label=label,
-                )
-        finish_axis(
-            ax_brightness, "A · VIS 2FWHM magnitude density",
-            "VIS 2FWHM aperture magnitude [AB]",
-            "objects arcmin$^{-2}$ mag$^{-1}$", logarithmic_y=True,
-        )
-        ax_brightness.legend(frameon=False, fontsize=NOTE_SIZE)
 
-        ax_radius = axes[0, 1]
-        radius_specs = (
-            (
-                "euclid_sersic_re", EUCLID_OBS,
-                "Q1 circularized Sérsic $R_e$", "o", "none", "none",
-            ),
-            (
-                "synthetic_requested_re", "#d39b32",
-                requested_radius_label, "o", "full", "none",
-            ),
-            (
-                "synthetic_clean_half_light", "#f0b45b",
-                clean_radius_label, "s", "full", "none",
-            ),
-            (
-                "fit_re", CANDIDATE_MODEL,
-                "active $R_e$ marginal", None, None, "solid",
-            ),
-        )
-        for key, color, label, marker, marker_fill, linestyle in radius_specs:
-            curve = radius.get(key) or {}
-            x, y = xy(curve, "density")
-            keep = y > 0.0
-            if not np.any(keep):
-                continue
-            ax_radius.plot(
-                x[keep], y[keep], color=color,
-                linewidth=2.3 if marker is None else 1.25,
-                linestyle=linestyle,
-                marker=marker, markersize=3.7,
-                markerfacecolor=(
-                    color if marker_fill == "full" else PAPER
-                ),
-                markeredgecolor=color, markeredgewidth=0.95,
-                label=label,
-            )
-        ax_radius.set_xlim(log_radius_edges[0], log_radius_edges[-1])
-        finish_axis(
-            ax_radius, "B · Half-light-radius surface density",
-            "$R_e$ [arcsec; logarithmic axis]",
-            "objects arcmin$^{-2}$ dex$^{-1}$", logarithmic_y=True,
-        )
-        physical_radius_ticks(ax_radius, log_radius_edges, axis="x")
-        ax_radius.legend(frameon=False, fontsize=NOTE_SIZE)
+def _draw_radii(
+    ax: Axes, curves: Mapping[str, Any], log_radius_edges: np.ndarray, with_training: bool,
+) -> None:
+    requested = (
+        "all-catalogue requested Sérsic $R_e$" if with_training else "generated requested Sérsic $R_e$")
+    measured = (
+        "test + validation clean-image half light" if with_training
+        else "generated clean-image half light")
+    _draw_radius_panel(
+        ax, curves, log_radius_edges,
+        (
+            _Curve("euclid_sersic_re", EUCLID_OBS, "Q1 circularized Sérsic $R_e$", "o",
+                   marker_size=3.7, marker_edge=0.95, line_style="none"),
+            _Curve("synthetic_requested_re", _GENERATED, requested, "o", filled=True,
+                   marker_size=3.7, marker_edge=0.95, line_style="none"),
+            _Curve("synthetic_clean_half_light", _GENERATED_MEASURED, measured, "s", filled=True,
+                   marker_size=3.7, marker_edge=0.95, line_style="none"),
+            _Curve("fit_re", GENERATION, "active $R_e$ marginal", line_width=2.3),
+        ),
+        title="B · Half-light-radius surface density", ylabel="objects arcmin$^{-2}$ dex$^{-1}$")
 
-        ax_shape = axes[1, 0]
-        shape_specs = (
-            (
-                "euclid_sersic_re_shape", EUCLID_OBS,
-                "Q1 clean circularized shape", "o", "none", "none",
-            ),
-            (
-                "fit_re_q1_weighted_shape", CANDIDATE_MODEL,
-                "model · Q1-magnitude weighted", None, None, "solid",
-            ),
-            (
-                "fit_re_full_generation_shape", CANDIDATE_MODEL,
-                "model · full generation", None, None, "--",
-            ),
-        )
-        for key, color, label, marker, marker_fill, linestyle in shape_specs:
-            curve = radius.get(key) or {}
-            x, y = xy(curve, "density")
-            keep = y > 0.0
-            if not np.any(keep):
-                continue
-            ax_shape.plot(
-                x[keep], y[keep], color=color,
-                linewidth=2.35 if marker is None else 1.25,
-                linestyle=linestyle, marker=marker, markersize=3.8,
-                markerfacecolor=(
-                    color if marker_fill == "full" else PAPER
-                ),
-                markeredgecolor=color, markeredgewidth=0.95,
-                label=label,
-            )
-        ax_shape.set_xlim(log_radius_edges[0], log_radius_edges[-1])
-        finish_axis(
-            ax_shape, "C · Normalized half-light shape",
-            "$R_e$ [arcsec; logarithmic axis]",
-            "probability density [dex$^{-1}$]", logarithmic_y=True,
-        )
-        physical_radius_ticks(ax_shape, log_radius_edges, axis="x")
-        ax_shape.legend(frameon=False, fontsize=NOTE_SIZE)
 
-        ax_joint = axes[1, 1]
-        q1_density = np.asarray(
-            joint_maps["q1"]["density"], dtype=np.float64,
-        )
-        q1_positive = q1_density[
-            np.isfinite(q1_density) & (q1_density > 0.0)
-        ]
-        if q1_positive.size < 2:
-            raise ValueError("Q1 joint magnitude-radius map is empty")
-        lower = max(float(np.percentile(q1_positive, 5.0)), 1e-6)
-        upper = float(np.max(q1_positive))
-        image = ax_joint.pcolormesh(
-            magnitude_edges, log_radius_edges,
-            np.ma.masked_less_equal(q1_density.T, 0.0),
-            shading="auto", cmap="Greys", norm=LogNorm(lower, upper),
-            rasterized=True,
-        )
-        magnitude_center = 0.5 * (
-            magnitude_edges[:-1] + magnitude_edges[1:]
-        )
-        log_radius_center = 0.5 * (
-            log_radius_edges[:-1] + log_radius_edges[1:]
-        )
-        magnitude_width = np.diff(magnitude_edges)
-        log_radius_width = np.diff(log_radius_edges)
-        for key, linestyle in (("synthetic", "dashed"), ("model", "solid")):
-            item = joint_maps.get(key)
-            if not item:
-                continue
-            serialized_contours = item.get("contours") or []
-            if serialized_contours:
-                for contour_index, contour in enumerate(
-                    serialized_contours,
-                ):
-                    for path in contour.get("paths") or []:
-                        ax_joint.plot(
-                            path["x"], path["y"],
-                            color=str(item["color"]),
-                            linewidth=1.15 + 0.20 * contour_index,
-                            linestyle=linestyle,
-                        )
-            else:
-                density = np.asarray(item["density"], dtype=np.float64)
-                cell_mass = (
-                    density * magnitude_width[:, None]
-                    * log_radius_width[None, :]
-                )
-                try:
-                    levels = mass_contour_levels(density, cell_mass)
-                    ax_joint.contour(
-                        magnitude_center, log_radius_center, density.T,
-                        levels=levels, colors=str(item["color"]),
-                        linewidths=1.8 if key != "model" else 2.1,
-                        linestyles=linestyle,
-                    )
-                except ValueError:
-                    continue
-            ax_joint.plot(
-                [], [], color=str(item["color"]), linewidth=2.0,
-                linestyle=linestyle,
-                label=(
-                    {
-                        "synthetic": str(
-                            item.get("label") or "current generated"
-                        ),
-                        "model": "active model",
-                    }[key]
-                    + " · 10/25/50/80/95/99/99.5%"
-                ),
-            )
-        ax_joint.set_xlim(magnitude_edges[0], magnitude_edges[-1])
-        ax_joint.set_ylim(log_radius_edges[0], log_radius_edges[-1])
-        finish_axis(
-            ax_joint, "D · Q1 density + generated/model contours",
-            "VIS 2FWHM aperture magnitude [AB]",
-            "$R_e$ [arcsec; logarithmic coordinate]", zero_floor=False,
-        )
-        physical_radius_ticks(ax_joint, log_radius_edges)
-        ax_joint.legend(
-            frameon=True, framealpha=0.88, facecolor=PAPER,
-            edgecolor="none", fontsize=8.5, loc="upper left",
-        )
-        colorbar = fig.colorbar(image, ax=ax_joint, pad=0.018, fraction=0.052)
-        colorbar.set_label(
-            "Q1 objects arcmin$^{-2}$ mag$^{-1}$ dex$^{-1}$",
-            fontsize=AXIS_LABEL_SIZE,
-        )
-        colorbar.ax.tick_params(labelsize=TICK_LABEL_SIZE)
+def _draw_shapes(ax: Axes, curves: Mapping[str, Any], log_radius_edges: np.ndarray) -> None:
+    _draw_radius_panel(
+        ax, curves, log_radius_edges,
+        (
+            _Curve("euclid_sersic_re_shape", EUCLID_OBS, "Q1 clean circularized shape", "o",
+                   marker_edge=0.95, line_style="none"),
+            _Curve("fit_re_q1_weighted_shape", GENERATION, "model · Q1-magnitude weighted",
+                   line_width=2.35),
+            _Curve("fit_re_full_generation_shape", GENERATION, "model · full generation",
+                   line_width=2.35, line_style="--"),
+        ),
+        title="C · Normalized half-light shape", ylabel="probability density [dex$^{-1}$]")
 
-        buffer = io.BytesIO()
-        fig.savefig(buffer, format=fmt, dpi=dpi, bbox_inches="tight")
-    return buffer.getvalue()
+
+def _draw_radius_panel(
+    ax: Axes, stored: Mapping[str, Any], log_radius_edges: np.ndarray, curves: Sequence[_Curve], *,
+    title: str, ylabel: str,
+) -> None:
+    for curve in curves:
+        curve.draw(ax, stored)
+    ax.set_xlim(log_radius_edges[0], log_radius_edges[-1])
+    finish_axis(ax, title, _RADIUS_LABEL, ylabel, logarithmic_y=True)
+    _label_radii(ax, "x", log_radius_edges)
+    ax.legend(frameon=False, fontsize=NOTE_SIZE)
+
+
+def _label_radii(ax: Axes, axis: Literal["x", "y"], log_radius_edges: np.ndarray) -> None:
+    """Label an axis of log-radius with radii in arcseconds."""
+    radii = np.asarray((0.03, 0.1, 0.3, 1.0, 3.0, 10.0), dtype=np.float64)
+    ticks = np.log10(radii)
+    shown = (ticks >= log_radius_edges[0] - 1e-9) & (ticks <= log_radius_edges[-1] + 1e-9)
+    labels = [f"{radius:g}" for radius in radii[shown]]
+    if axis == "x":
+        ax.set_xticks(ticks[shown])
+        ax.set_xticklabels(labels)
+    else:
+        ax.set_yticks(ticks[shown])
+        ax.set_yticklabels(labels)
+
+
+def _draw_joint_maps(
+    figure: Figure, ax: Axes, maps: Mapping[str, Mapping[str, Any]],
+    magnitude_edges: np.ndarray, log_radius_edges: np.ndarray,
+) -> None:
+    """Draw the map of the survey in gray and the two others as contours over it."""
+    density = np.asarray(maps["q1"]["density"], dtype=np.float64)
+    positive = density[np.isfinite(density) & (density > 0.0)]
+    if positive.size < 2:
+        raise ValueError("Q1 joint magnitude-radius map is empty")
+    image = ax.pcolormesh(
+        magnitude_edges, log_radius_edges, np.ma.masked_less_equal(density.T, 0.0), shading="auto",
+        cmap="Greys",
+        norm=LogNorm(max(float(np.percentile(positive, 5.0)), 1e-6), float(np.max(positive))),
+        rasterized=True)
+    if "synthetic" in maps:
+        label = str(maps["synthetic"].get("label") or "current generated")
+        _draw_contours(ax, maps["synthetic"], label, "dashed")
+    if "model" in maps:
+        _draw_contours(ax, maps["model"], "active model", "solid")
+    ax.set_xlim(magnitude_edges[0], magnitude_edges[-1])
+    ax.set_ylim(log_radius_edges[0], log_radius_edges[-1])
+    finish_axis(
+        ax, "D · Q1 density + generated/model contours", "VIS 2FWHM aperture magnitude [AB]",
+        "$R_e$ [arcsec; logarithmic coordinate]", zero_floor=False)
+    _label_radii(ax, "y", log_radius_edges)
+    ax.legend(
+        frameon=True, framealpha=0.88, facecolor=PAPER, edgecolor="none", fontsize=8.5, loc="upper left")
+    colorbar = figure.colorbar(image, ax=ax, pad=0.018, fraction=0.052)
+    colorbar.set_label("Q1 objects arcmin$^{-2}$ mag$^{-1}$ dex$^{-1}$", fontsize=AXIS_LABEL_SIZE)
+    colorbar.ax.tick_params(labelsize=TICK_LABEL_SIZE)
+
+
+def _draw_contours(ax: Axes, item: Mapping[str, Any], label: str, line_style: str) -> None:
+    color = str(item["color"])
+    for index, contour in enumerate(item["contours"]):
+        for path in contour["paths"]:
+            ax.plot(
+                path["x"], path["y"], color=color, linewidth=1.15 + 0.20 * index, linestyle=line_style)
+    ax.plot(
+        [], [], color=color, linewidth=2.0, linestyle=line_style,
+        label=f"{label} · 10/25/50/80/95/99/99.5%")

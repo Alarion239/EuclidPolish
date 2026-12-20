@@ -154,6 +154,10 @@ def test_galaxy_distribution_plate_uses_current_generated_measurements():
                     "label": label,
                     "color": color,
                     "density": density,
+                    "contours": [{
+                        "mass_fraction": 0.5,
+                        "paths": [{"x": [20.5, 21.5, 22.5], "y": [-1.2, -0.4, -1.2]}],
+                    }],
                 }
                 for key, label, color in (
                     ("q1", "Q1 MER + PHZ", "#1267d6"),
