@@ -134,21 +134,15 @@ ignore_decorators = [
     "@_pytest.fixture",
 ]
 ignore_names = [
-    # Structural members invoked by a framework / the language, not by name.
-    "_missing_",          # Enum lookup hook
-    "PROV_FORMAT",        # Persistable protocol attribute
+    "PROV_FORMAT",        # attribute of the Persistable protocol
     "row_factory",        # sqlite3.Connection attribute
-    "CLEAN", "CSV",       # Role / Format enum members (kept for completeness)
-    # PyTorch Lightning / Keras module hooks.
-    "on_train_epoch_end", "predict_step", "training_step", "validation_step",
-    "configure_optimizers", "tqdm_hook",
-    # JobRecord dataclass fields (written via record_post_mortem / serialised).
-    "req_cpus", "req_gpus", "req_memory", "req_time_limit", "exit_code",
-    "alloc_memory_mb", "gpu_util_mean", "gpu_util_peak", "cpu_util_mean",
-    "cpu_util_peak",
-    # pytest fixture params injected by name (used via side effects, not body).
-    "experimental_lanes_on", "no_env", "cfg_path", "four_band_cutouts",
-    "self_inner", "pl_module", "batch_idx", "dataloader_idx", "crval", "ctype",
+    "CSV",                # member of an enum that is read by value
+    # JobRecord fields, read by name from the stored row.
+    "req_cpus", "req_gpus", "alloc_memory_mb", "gpu_util_mean", "gpu_util_peak",
+    "cpu_util_mean", "cpu_util_peak",
+    # pytest fixtures that are asked for by name and not read.
+    "no_env", "four_band_cutouts",
+    "self_inner",         # `self` of a method that a test puts on a class
 ]
 
 
