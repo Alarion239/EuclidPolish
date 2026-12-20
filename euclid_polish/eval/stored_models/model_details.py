@@ -9,7 +9,7 @@ from functools import lru_cache
 from typing import Any
 
 from euclid_polish import ensemble_registry
-from euclid_polish.eval.stored_models import locations, model_specs, training_time
+from euclid_polish.eval.stored_models import locations, training_time
 from euclid_polish.io import tolerant
 from euclid_polish.observability.training_log import TrainingLog
 from euclid_polish.provenance.checkpoint import read_checkpoint_provenance
@@ -108,7 +108,7 @@ def member_details(label: str, cls: str) -> dict[str, Any]:
     output_knee, jit_compile, mixed_precision, train_hours}`` from its
     ``origin.json`` and ``training_log.csv``. A member that is not a
     multi-knee network gets ``{}``. Cheap reads — never TensorFlow."""
-    member_dir = os.path.join(locations.ensemble_dir(), model_specs.member_name(label))
+    member_dir = os.path.join(locations.ensemble_dir(), ensemble_registry.member_name(label))
     origin = read_origin(member_dir)
     if cls != ensemble_registry.UNIVERSAL_CLASS and not ensemble_registry.is_universal_origin(origin):
         return {}

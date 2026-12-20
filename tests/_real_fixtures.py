@@ -22,7 +22,7 @@ from euclid_polish.web.helpers import jwst_euclid, sky_atlas
 
 NEXUS_RA, NEXUS_DEC = 268.4625, 65.19917
 #: The active members and the production model of :func:`stub_models`.
-LABELS = ["1·psnr", "2·psnr", "3·psnr"]
+LABELS = ["01·psnr", "02·psnr", "03·psnr"]
 PRODUCTION = "50·psnr"
 
 
@@ -215,7 +215,7 @@ def write_universal_member(ensemble: Path, label: str, *, hours: float = 2.0,
                            steps: int = 2000) -> Path:
     """A universal model's dir ``<ensemble>/member_<N>``: its checkpoint, its ``origin.json``
     and a ``training_log.csv`` of two 1000-step rows summing to ``hours``."""
-    directory = ensemble / model_specs.member_name(label)
+    directory = ensemble / ensemble_registry.member_name(label)
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "checkpoint").write_text('model_checkpoint_path: "ckpt-5"\n', encoding="utf-8")
     (directory / "ckpt-5.index").write_bytes(b"idx")

@@ -28,7 +28,7 @@ import tensorflow as tf
 from astropy.table import Table
 
 from euclid_polish.config import Config
-from euclid_polish.ensemble_registry import member_fingerprint
+from euclid_polish.ensemble_registry import member_fingerprint, member_name
 from euclid_polish.eval.jwst_tiles import euclid_input
 from euclid_polish.eval.real_tiles import listing
 from euclid_polish.eval.stored_models import (
@@ -109,7 +109,7 @@ def resolve(spec: str) -> ModelInfo:
     if not item.available:
         raise ValueError(f"{canonical}: not available ({item.reason})")
     label = item.reads[0]
-    member = model_specs.member_name(label)
+    member = member_name(label)
     member_dir = os.path.join(locations.ensemble_dir(), member)
     number = member.removeprefix("member_")
     kind = model_specs.spec_kind(canonical)

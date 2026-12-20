@@ -37,17 +37,17 @@ def world(tmp_path, monkeypatch):
 
 
 TILE = [("nexus", "f200w-0000")]
-ALL_MEMBERS = ["member:member_1", "member:member_2", "member:member_3"]
+ALL_MEMBERS = ["member:member_01", "member:member_02", "member:member_03"]
 
 
 def test_plan_validates_tiles_and_specs(world):
     world["universal"].append("60·psnr")                       # registered, not pulled
     entries, runnable, skipped = experiments.plan(TILE, ["production", "member:1", "universal:60"])
     assert [e.ref for e in entries] == ["nexus/f200w-0000"]
-    assert [s.spec for s in runnable] == ["production", "member:member_1"]
+    assert [s.spec for s in runnable] == ["production", "member:member_01"]
     assert "no checkpoint" in skipped["universal:member_60"]
     with pytest.raises(ValueError, match="unknown model spec"):
-        experiments.plan(TILE, ["member:member_9"])
+        experiments.plan(TILE, ["member:member_09"])
     with pytest.raises(ValueError, match="no runnable model"):
         experiments.plan(TILE, ["universal:60"])
     with pytest.raises(ValueError, match="at least one"):
@@ -60,18 +60,18 @@ def test_experiment_computes_members_once_and_scores_every_spec(world):
     runner = fx.StubRunner()
     ticks: list[tuple[int, int, str]] = []
     record = experiments.run_experiment(
-        TILE, ["production", "universal:50", "member:member_1", "member:member_2"],
+        TILE, ["production", "universal:50", "member:member_01", "member:member_02"],
         runner=runner, progress=lambda *a: ticks.append(a), label="unit")
     assert record["status"] == "done"
-    assert runner.calls == [fx.PRODUCTION, "1·psnr", "2·psnr"]   # production is universal:50: run once
+    assert runner.calls == [fx.PRODUCTION, "01·psnr", "02·psnr"]   # production is universal:50: run once
     results = record["results"]["nexus/f200w-0000"]
-    assert set(results) == {"production", "universal:member_50", "member:member_1", "member:member_2"}
+    assert set(results) == {"production", "universal:member_50", "member:member_01", "member:member_02"}
     vis = {spec: results[spec]["metrics"]["per_band"]["VIS"] for spec in results}
     # model k is the flux-conserving SR × k
-    assert vis["member:member_1"]["flux_ratio"] == pytest.approx(1.0, rel=1e-5)
-    assert vis["member:member_1"]["hole_pct"] == 0.0
-    assert vis["member:member_1"]["median_R"] == pytest.approx(1.0, abs=1e-4)
-    assert vis["member:member_2"]["flux_ratio"] == pytest.approx(2.0, rel=1e-5)
+    assert vis["member:member_01"]["flux_ratio"] == pytest.approx(1.0, rel=1e-5)
+    assert vis["member:member_01"]["hole_pct"] == 0.0
+    assert vis["member:member_01"]["median_R"] == pytest.approx(1.0, abs=1e-4)
+    assert vis["member:member_02"]["flux_ratio"] == pytest.approx(2.0, rel=1e-5)
     assert vis["production"] == vis["universal:member_50"]
     assert vis["production"]["flux_ratio"] == pytest.approx(50.0, rel=1e-4)
     assert record["summary"]["production"]["n_tiles"] == 1
@@ -90,30 +90,30 @@ def test_experiment_computes_members_once_and_scores_every_spec(world):
 
 def test_rerun_reuses_outputs_and_retraining_a_member_recomputes_only_it(world):
     runner = fx.StubRunner()
-    specs = ["member:member_1", "member:member_2"]
+    specs = ["member:member_01", "member:member_02"]
     experiments.run_experiment(TILE, specs, runner=runner)
     assert len(runner.calls) == 2
     again = experiments.run_experiment(TILE, specs, runner=runner)
     assert len(runner.calls) == 2                            # nothing recomputed
     assert again["counts"]["outputs_reused"] == 2
     assert {r["state"] for r in again["results"]["nexus/f200w-0000"].values()} == {"reused"}
-    world["fingerprints"]["2·psnr"] = "ckpt-9:11:200"         # member 2 retrained
+    world["fingerprints"]["02·psnr"] = "ckpt-9:11:200"         # member 2 retrained
     third = experiments.run_experiment(TILE, specs, runner=runner)
-    assert runner.calls[2:] == ["2·psnr"]                    # only member 2 re-ran
+    assert runner.calls[2:] == ["02·psnr"]                    # only member 2 re-ran
     states = {spec: r["state"] for spec, r in third["results"]["nexus/f200w-0000"].items()}
-    assert states == {"member:member_1": "reused", "member:member_2": "computed"}
+    assert states == {"member:member_01": "reused", "member:member_02": "computed"}
 
 
 def test_a_changed_lr_invalidates_the_member_cache(world):
     runner = fx.StubRunner()
-    experiments.run_experiment([("nexus", "f200w-0000")], ["member:member_1"], runner=runner)
+    experiments.run_experiment([("nexus", "f200w-0000")], ["member:member_01"], runner=runner)
     directory = listing.list_entries("nexus")[0]
     path = (nexus.nexus_field_root() / directory.extras["field_id"]
             / directory.extras["lr_file"])
     with fits.open(path, mode="update") as hdul:
         hdul[0].data = hdul[0].data * 2
-    experiments.run_experiment([("nexus", "f200w-0000")], ["member:member_1"], runner=runner)
-    assert runner.calls == ["1·psnr", "1·psnr"]
+    experiments.run_experiment([("nexus", "f200w-0000")], ["member:member_01"], runner=runner)
+    assert runner.calls == ["01·psnr", "01·psnr"]
 
 
 def test_cancel_marks_the_record(world):
@@ -148,7 +148,7 @@ def test_unknown_experiment_ids(world):
 
 
 def test_a_request_for_a_model_that_cannot_run_says_why(world):
-    for spec, reason in (("member:member_9", "unknown model spec 'member:member_9'"),
+    for spec, reason in (("member:member_09", "unknown model spec 'member:member_09'"),
                          ("mean", "mean combined several networks: it can only be opened from saved results")):
         with pytest.raises(ValueError) as info:
             experiments.plan([("nexus", "f200w-0000")], [spec])
@@ -166,17 +166,17 @@ def test_member_cache_is_bounded_and_evicts_least_recently_used(world, monkeypat
     first = experiments.run_experiment([("nexus", "f200w-0000")], ALL_MEMBERS, runner=runner)
     assert first["status"] == "done"
     assert first["counts"]["members_computed"] == 3 and first["counts"]["members_evicted"] == 1
-    assert _cache_files() == ["member_2.npy", "member_3.npy"]      # member 1 was oldest
-    experiments.run_experiment([("nexus", "f200w-0000")], ["member:member_3"], runner=runner)
+    assert _cache_files() == ["member_02.npy", "member_03.npy"]      # member 1 was oldest
+    experiments.run_experiment([("nexus", "f200w-0000")], ["member:member_03"], runner=runner)
     assert runner.calls == fx.LABELS                               # member 3 reused (touched)
-    second = experiments.run_experiment([("nexus", "f200w-0001")], ["member:member_1"],
+    second = experiments.run_experiment([("nexus", "f200w-0001")], ["member:member_01"],
                                         runner=runner)
     assert second["counts"]["members_evicted"] == 1
     usage = sum(p.stat().st_size for p in locations.member_cache_root().rglob("*.npy"))
     assert usage <= sr_cache.BUDGET_BYTES
     # the least recently USED entry went: member 2 (member 3 was just reused)
     remaining = {(p.parent.name, p.name) for p in locations.member_cache_root().rglob("*.npy")}
-    assert remaining == {("f200w-0000", "member_3.npy"), ("f200w-0001", "member_1.npy")}
+    assert remaining == {("f200w-0000", "member_03.npy"), ("f200w-0001", "member_01.npy")}
 
 
 def test_member_cache_is_skipped_when_disk_space_is_low(world, monkeypatch):
@@ -187,7 +187,7 @@ def test_member_cache_is_skipped_when_disk_space_is_low(world, monkeypatch):
                                         runner=fx.StubRunner())
     assert record["status"] == "done"
     assert record["counts"]["members_not_cached"] == 3 and _cache_files() == []
-    assert output_store.list_outputs("nexus", "f200w-0000")["member:member_1"]
+    assert output_store.list_outputs("nexus", "f200w-0000")["member:member_01"]
 
 
 def test_plan_refuses_outputs_that_do_not_fit_on_disk(world, monkeypatch):
@@ -238,11 +238,11 @@ def universe(tmp_path, monkeypatch):
 def test_a_universal_model_runs_like_a_member_and_is_cached_by_its_checkpoint(universe):
     runner = fx.StubRunner()
     record = experiments.run_experiment(
-        [("nexus", "f200w-0000")], ["universal:211", "member:member_1"], runner=runner)
+        [("nexus", "f200w-0000")], ["universal:211", "member:member_01"], runner=runner)
     assert record["status"] == "done" and record["models"] == [
-        "universal:member_211", "member:member_1"]
+        "universal:member_211", "member:member_01"]
     assert record["model_labels"]["universal:member_211"] == "Universal 211"
-    assert sorted(runner.calls) == ["1·psnr", UNIVERSAL]
+    assert sorted(runner.calls) == ["01·psnr", UNIVERSAL]
     vis = record["results"]["nexus/f200w-0000"]["universal:member_211"]["metrics"]
     assert vis["per_band"]["VIS"]["flux_ratio"] == pytest.approx(211.0, rel=1e-5)
     meta = json.loads((locations.member_cache_dir("nexus", "f200w-0000")

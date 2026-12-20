@@ -47,7 +47,7 @@ class ModelSpec:
             "spec": self.spec, "kind": self.kind, "label": self.label,
             "slug": self.slug,
             "members": list(self.reads),
-            "member_names": [model_specs.member_name(label) for label in self.reads],
+            "member_names": [ensemble_registry.member_name(label) for label in self.reads],
             "reads": list(self.reads),
             "n_members": len(self.reads),
             "available": self.available, "reason": self.reason,
@@ -79,7 +79,7 @@ def _production_spec() -> ModelSpec:
     if name is None:
         return ModelSpec(model_specs.SPEC_PRODUCTION, "production", "Production", (), False,
                          reason="no model is production — choose one in Models › Universal")
-    checkpoint = model_specs.member_label(name)
+    checkpoint = ensemble_registry.member_label(name)
     universal_spec = f"{model_specs.UNIVERSAL_PREFIX}{name}"
     fingerprint = checkpoints.member_fingerprints([checkpoint]).get(checkpoint)
     folder = os.path.join(locations.ensemble_dir(), name)
@@ -100,7 +100,7 @@ def _member_specs() -> list[ModelSpec]:
     fingerprints = checkpoints.member_fingerprints(active)
     out = []
     for checkpoint in active:
-        spec = f"{model_specs.MEMBER_PREFIX}{model_specs.member_name(checkpoint)}"
+        spec = f"{model_specs.MEMBER_PREFIX}{ensemble_registry.member_name(checkpoint)}"
         out.append(_network_spec(
             spec, "member", model_specs.spec_label(spec), checkpoint, fingerprints.get(checkpoint),
             reason=None if fingerprints.get(checkpoint) else "member has no checkpoint",
@@ -114,7 +114,7 @@ def _universal_specs() -> list[ModelSpec]:
     fingerprints = checkpoints.member_fingerprints(universal)
     out = []
     for checkpoint in universal:
-        name = model_specs.member_name(checkpoint)
+        name = ensemble_registry.member_name(checkpoint)
         spec = f"{model_specs.UNIVERSAL_PREFIX}{name}"
         out.append(_network_spec(
             spec, "universal", model_specs.spec_label(spec), checkpoint, fingerprints.get(checkpoint),

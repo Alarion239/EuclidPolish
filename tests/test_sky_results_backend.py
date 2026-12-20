@@ -69,14 +69,14 @@ def test_nexus_infer_passes_tile_subset_and_spec(nexus):
         "field_id": nexus["field"], "tiles": "f200w-0001, 0", "spec": "member:2"})
     assert response.status_code == 200, response.get_json()
     body = response.get_json()
-    assert body["ok"] is True and body["spec"] == "member:member_2"
+    assert body["ok"] is True and body["spec"] == "member:member_02"
     assert body["tiles"] == ["f200w-0001", "0"]
     job = _wait(body["job_id"])
     assert job["kind"] == "nexus-inference"
     identifier, kwargs = nexus["calls"][0]
     assert identifier == nexus["field"]
     assert kwargs["tiles"] == ["f200w-0001", "0"]
-    assert kwargs["spec"] == "member:member_2"
+    assert kwargs["spec"] == "member:member_02"
 
 
 def test_nexus_infer_defaults_to_production_on_every_tile(nexus):

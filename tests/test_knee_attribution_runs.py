@@ -67,23 +67,23 @@ def _synthetic_field(n=24, seed=0):
 
 def test_parse_request_validates(monkeypatch):
     monkeypatch.setattr(runs, "candidate_models", lambda: [
-        {"spec": "universal:member_9", "available": True, "reason": None},
-        {"spec": "member:member_3", "available": False, "reason": "a single-knee model"}])
+        {"spec": "universal:member_09", "available": True, "reason": None},
+        {"spec": "member:member_03", "available": False, "reason": "a single-knee model"}])
     monkeypatch.setattr(listing, "get_entry", lambda s, i: object())
-    ok = runs.parse_request({"models": "universal:member_9", "synthetic": "5", "tiles": "poster/t1",
+    ok = runs.parse_request({"models": "universal:member_09", "synthetic": "5", "tiles": "poster/t1",
                              "per_class": "8", "seed": "2"})
-    assert ok == {"models": ["universal:member_9"], "synthetic": 5, "tiles": ["poster/t1"],
+    assert ok == {"models": ["universal:member_09"], "synthetic": 5, "tiles": ["poster/t1"],
                   "per_class": 8, "seed": 2, "ablation": True, "sampling": "class", "per_band": 512}
-    uniform = runs.parse_request({"models": "universal:member_9", "synthetic": "5",
+    uniform = runs.parse_request({"models": "universal:member_09", "synthetic": "5",
                                   "sampling": "uniform", "per_band": "64"})
     assert uniform["sampling"] == "uniform" and uniform["per_band"] == 64
     for form, message in [({}, "at least one"),
-                          ({"models": "member:member_3", "synthetic": "1"}, "single-knee"),
-                          ({"models": "universal:member_9", "synthetic": "101"}, "synthetic"),
-                          ({"models": "universal:member_9", "synthetic": "0"}, "pick synthetic"),
-                          ({"models": "universal:member_9", "per_class": "0", "synthetic": "1"}, "per_class"),
-                          ({"models": "universal:member_9", "synthetic": "1", "sampling": "x"}, "sampling"),
-                          ({"models": "universal:member_9", "synthetic": "1", "per_band": "0"}, "per_band")]:
+                          ({"models": "member:member_03", "synthetic": "1"}, "single-knee"),
+                          ({"models": "universal:member_09", "synthetic": "101"}, "synthetic"),
+                          ({"models": "universal:member_09", "synthetic": "0"}, "pick synthetic"),
+                          ({"models": "universal:member_09", "per_class": "0", "synthetic": "1"}, "per_class"),
+                          ({"models": "universal:member_09", "synthetic": "1", "sampling": "x"}, "sampling"),
+                          ({"models": "universal:member_09", "synthetic": "1", "per_band": "0"}, "per_band")]:
         with pytest.raises(ValueError, match=message):
             runs.parse_request(form)
 
@@ -95,11 +95,11 @@ def test_a_run_writes_samples_aggregates_and_field_images(tiny, monkeypatch):
                         lambda indices: iter([("test/7", lr, galaxy, star)]))
     monkeypatch.setattr(runs, "_real_lr", lambda ref: lr)
     cap = _Cap()
-    result = runs.job_knee_attribution(cap, run_id="20261015-000000-abcdef", models=["universal:member_9"],
+    result = runs.job_knee_attribution(cap, run_id="20261015-000000-abcdef", models=["universal:member_09"],
                       synthetic=1, tiles=["poster/t1"], per_class=3, seed=1)
     assert result["status"] == "done" and result["errors"] == {}
     record = runs.get_run("20261015-000000-abcdef")
-    entry = record["models"]["universal:member_9"]
+    entry = record["models"]["universal:member_09"]
     assert entry["knees"] == list(KNEES) and entry["depth"] == 1
     kinds = {f["ref"]: f["kind"] for f in entry["fields"]}
     assert kinds == {"test/7": "synthetic", "poster/t1": "real"}
@@ -125,7 +125,7 @@ def test_a_run_writes_samples_aggregates_and_field_images(tiny, monkeypatch):
     assert set(agg["real"]["by_class"]["0"]) <= set(ka.REAL_CLASSES)
     assert len(agg["synthetic"]["by_brightness"]["edges_e"]) == len(ka.LOG_EDGES_E)
     # the field explorer's image
-    png = runs.field_png(record["id"], runs.slug("universal:member_9"), runs.slug("test/7"),
+    png = runs.field_png(record["id"], runs.slug("universal:member_09"), runs.slug("test/7"),
                          band="VIS", layer="sr")
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     assert cap.ticks[-1][0] == cap.ticks[-1][1]
@@ -137,15 +137,15 @@ def test_a_uniform_run_samples_every_band_alike_and_keeps_the_truth(tiny, monkey
     monkeypatch.setattr(runs, "synthetic_indices", lambda n: [7][:n])
     monkeypatch.setattr(runs, "_synthetic_fields",
                         lambda indices: iter([("test/7", lr, galaxy, star)]))
-    runs.job_knee_attribution(_Cap(), run_id="20261015-000004-abcdef", models=["universal:member_9"],
+    runs.job_knee_attribution(_Cap(), run_id="20261015-000004-abcdef", models=["universal:member_09"],
                               synthetic=1, tiles=[], per_class=3, seed=1, ablation=False,
                               sampling="uniform", per_band=40)
     record = runs.get_run("20261015-000004-abcdef")
     assert record["params"]["sampling"] == "uniform" and record["params"]["per_band"] == 40
-    samples = record["models"]["universal:member_9"]["fields"][0]["samples"]
+    samples = record["models"]["universal:member_09"]["fields"][0]["samples"]
     assert samples["band"] == [0] * 40 + [1] * 40 + [2] * 40 + [3] * 40
     np.testing.assert_allclose(samples["weight"], 48 * 48 / 40)
-    with np.load(runs.field_path("20261015-000004-abcdef", "universal:member_9", "test/7")) as stored:
+    with np.load(runs.field_path("20261015-000004-abcdef", "universal:member_09", "test/7")) as stored:
         truth = np.asarray(stored["truth"], np.float32)
     np.testing.assert_allclose(truth, galaxy + star, rtol=1e-3)
 
@@ -157,11 +157,11 @@ def test_every_model_samples_the_same_uniform_pixels_of_a_field(tiny, monkeypatc
                         lambda indices: iter([("test/7", lr, galaxy, star)]))
     monkeypatch.setattr(runs, "_real_lr", lambda ref: lr)
     runs.job_knee_attribution(_Cap(), run_id="20261015-000005-abcdef",
-                              models=["universal:member_1", "universal:member_2"], synthetic=1,
+                              models=["universal:member_01", "universal:member_02"], synthetic=1,
                               tiles=["poster/t1", "nexus/t2"], per_class=3, seed=4, ablation=False,
                               sampling="mixed", per_band=10)
     record = runs.get_run("20261015-000005-abcdef")
-    first, second = (record["models"][m]["fields"] for m in ("universal:member_1", "universal:member_2"))
+    first, second = (record["models"][m]["fields"] for m in ("universal:member_01", "universal:member_02"))
     for a, b in zip(first, second, strict=True):
         assert a["ref"] == b["ref"]
         for key in ("band", "y", "x"):
@@ -175,10 +175,10 @@ def test_a_failing_model_is_recorded_not_fatal(tiny, monkeypatch):
         raise ValueError("boom")
     monkeypatch.setattr(runs, "_load", load)
     monkeypatch.setattr(runs, "synthetic_indices", lambda n: [])
-    result = runs.job_knee_attribution(_Cap(), run_id="20261015-000001-abcdef", models=["universal:member_9"],
+    result = runs.job_knee_attribution(_Cap(), run_id="20261015-000001-abcdef", models=["universal:member_09"],
                       synthetic=0, tiles=[], per_class=2, seed=0)
     assert result["status"] == "failed"
-    assert "boom" in result["errors"]["universal:member_9"]
+    assert "boom" in result["errors"]["universal:member_09"]
 
 
 def test_a_cancelled_run_says_so_and_keeps_its_finished_models(tiny, monkeypatch):
@@ -195,11 +195,11 @@ def test_a_cancelled_run_says_so_and_keeps_its_finished_models(tiny, monkeypatch
     cap = _CancelOnSecondModel()
     with pytest.raises(JobCancelled):
         runs.job_knee_attribution(cap, run_id="20261015-000003-abcdef",
-                                  models=["universal:member_1", "universal:member_2"],
+                                  models=["universal:member_01", "universal:member_02"],
                                   synthetic=1, tiles=[], per_class=2, seed=0)
     record = runs.get_run("20261015-000003-abcdef")
     assert record["status"] == "cancelled" and record["finished"]
-    assert list(record["models"]) == ["universal:member_1"]
+    assert list(record["models"]) == ["universal:member_01"]
 
 
 def test_a_crashed_run_is_recorded_failed_not_running(tiny, monkeypatch):
@@ -207,7 +207,7 @@ def test_a_crashed_run_is_recorded_failed_not_running(tiny, monkeypatch):
         raise OSError("disk full")
     monkeypatch.setattr(runs, "_run_models", crash)
     with pytest.raises(OSError):
-        runs.job_knee_attribution(_Cap(), run_id="20261015-000006-abcdef", models=["universal:member_9"],
+        runs.job_knee_attribution(_Cap(), run_id="20261015-000006-abcdef", models=["universal:member_09"],
                                   synthetic=0, tiles=[], per_class=2, seed=0)
     record = runs.get_run("20261015-000006-abcdef")
     assert record["status"] == "failed" and record["finished"]
@@ -222,18 +222,18 @@ def test_routes_list_read_and_start_without_starting_on_get(tiny, monkeypatch):
     monkeypatch.setattr(REGISTRY, "spawn", lambda label, target, kind=None: spawned.append(
         (label, kind)) or "job-1")
     monkeypatch.setattr(runs, "candidate_models", lambda: [
-        {"spec": "universal:member_9", "label": "u9", "kind": "universal", "knees": list(KNEES),
+        {"spec": "universal:member_09", "label": "u9", "kind": "universal", "knees": list(KNEES),
          "depth": 1, "available": True, "reason": None}])
     monkeypatch.setattr(runs, "synthetic_indices", lambda n: list(range(n)))
     app = create_app()
     app.config["TESTING"] = True
     client = app.test_client()
     assert client.get("/api/knee-attribution").get_json() == {"runs": []}
-    assert client.get("/api/knee-attribution/models").get_json()["models"][0]["spec"] == "universal:member_9"
+    assert client.get("/api/knee-attribution/models").get_json()["models"][0]["spec"] == "universal:member_09"
     assert client.get("/api/knee-attribution/20261015-000000-abcdef").status_code == 404
     assert client.get("/api/knee-attribution/nonsense").status_code == 404
     assert spawned == []                                    # nothing starts on a GET
-    r = client.post("/api/knee-attribution", data={"models": "universal:member_9", "synthetic": "3"})
+    r = client.post("/api/knee-attribution", data={"models": "universal:member_09", "synthetic": "3"})
     body = r.get_json()
     assert r.status_code == 200 and body["ok"] and body["job_id"] == "job-1"
     assert runs._RUN_ID.fullmatch(body["run_id"])
@@ -246,7 +246,7 @@ def test_record_is_valid_json_without_nan(tiny, monkeypatch, tmp_path):
     lr, galaxy, star = _synthetic_field(seed=4)
     monkeypatch.setattr(runs, "synthetic_indices", lambda n: [0])
     monkeypatch.setattr(runs, "_synthetic_fields", lambda indices: iter([("test/0", lr, galaxy, star)]))
-    runs.job_knee_attribution(_Cap(), run_id="20261015-000002-abcdef", models=["universal:member_9"],
+    runs.job_knee_attribution(_Cap(), run_id="20261015-000002-abcdef", models=["universal:member_09"],
              synthetic=1, tiles=[], per_class=2, seed=0)
     text = (tmp_path / "knee_attribution" / "20261015-000002-abcdef.json").read_text()
     json.loads(text)                                      # strict JSON (allow_nan=False wrote it)

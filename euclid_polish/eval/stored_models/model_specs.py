@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
+from euclid_polish.ensemble_registry import member_label, member_name
+
 SPEC_PRODUCTION = "production"
 MEMBER_PREFIX = "member:"
 MILESTONE_PREFIX = "milestone:"
@@ -24,26 +26,15 @@ _GATE_DIR_PREFIX = "spatial_gate_"
 #: The gate variant that was production, so its outputs are stored as production's.
 _PRODUCTION_GATE = "combiner"
 
-_MEMBER_DIGITS = re.compile(r"^\d{1,6}$")
 _VARIANT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 _MILESTONE_SPEC = re.compile(r"^(?:member_)?(\d{1,6})@(\d{1,12})$")
 _MILESTONE_LABEL = re.compile(r"^(\d{1,6})@(\d{1,12})$")
 
 
-def member_name(label: str) -> str:
-    """``"170·psnr"`` → ``"member_170"``."""
-    return "member_" + str(label).split("·")[0].removeprefix("member_")
-
-
-def member_label(name: str) -> str:
-    """``"member_170"`` → ``"170·psnr"``."""
-    return str(name).removeprefix("member_").split("·")[0] + "·psnr"
-
-
 def milestone_label(member: str, step: int) -> str:
     """``("member_257", 2000000)`` → ``"257@2000000"``."""
-    return f"{str(member).removeprefix('member_')}@{int(step)}"
+    return f"{member_name(member).removeprefix('member_')}@{int(step)}"
 
 
 def is_milestone_label(label: str) -> bool:
@@ -55,7 +46,15 @@ def milestone_of(label: str) -> tuple[str, int]:
     match = _MILESTONE_LABEL.fullmatch(str(label))
     if not match:
         raise ValueError(f"not a milestone label: {label!r}")
-    return f"member_{match.group(1)}", int(match.group(2))
+    return member_name(match.group(1)), int(match.group(2))
+
+
+def output_stem(label: str) -> str:
+    """The file name of the outputs of a checkpoint: ``member_257``, for a milestone ``member_257@200000``."""
+    if is_milestone_label(label):
+        member, step = milestone_of(label)
+        return f"{member}@{step}"
+    return member_name(label)
 
 
 def milestone_spec(member: str, step: int) -> str:
@@ -80,11 +79,10 @@ def step_text(step: int) -> str:
 
 def _numbered_spec(raw: str, text: str, prefix: str) -> str:
     """``<prefix>member_<N>`` from any spelling of the member after ``prefix``."""
-    name = text[len(prefix):].strip().removeprefix("member_").split("·")[0]
-    if not _MEMBER_DIGITS.fullmatch(name):
-        kind = prefix.removesuffix(":")
-        raise ValueError(f"bad {kind} spec {raw!r} (use {prefix}member_<N>)")
-    return f"{prefix}member_{name}"
+    try:
+        return prefix + member_name(text[len(prefix):])
+    except ValueError as error:
+        raise ValueError(f"bad {prefix.removesuffix(':')} spec {raw!r} (use {prefix}member_<N>)") from error
 
 
 def canonical_spec(raw: str) -> str:
@@ -103,7 +101,7 @@ def canonical_spec(raw: str) -> str:
         match = _MILESTONE_SPEC.fullmatch(text[len(MILESTONE_PREFIX):].strip())
         if not match:
             raise ValueError(f"bad milestone spec {raw!r} (use milestone:member_<N>@<step>)")
-        return f"{MILESTONE_PREFIX}member_{match.group(1)}@{int(match.group(2))}"
+        return milestone_spec(match.group(1), int(match.group(2)))
     if lower.startswith(GATE_PREFIX):
         name = text[len(GATE_PREFIX):].strip().removeprefix(_GATE_DIR_PREFIX)
         if name == _PRODUCTION_GATE:

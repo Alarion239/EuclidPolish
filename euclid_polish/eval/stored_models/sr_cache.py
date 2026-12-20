@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-from euclid_polish.ensemble_registry import member_fingerprint
+from euclid_polish.ensemble_registry import member_fingerprint, member_name
 from euclid_polish.eval.stored_models import locations, model_specs
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io import disk
@@ -57,7 +57,7 @@ def purge_stale(base_dir: str | None = None) -> dict[str, Any]:
             continue
         if label not in current:
             current[label] = member_fingerprint(
-                os.path.join(base, model_specs.member_name(label)))
+                os.path.join(base, member_name(label)))
         recorded = meta.get("member_fingerprint")
         if recorded is not None and recorded == current[label]:
             continue
@@ -163,8 +163,8 @@ class CachedTileMembers:
         self.not_cached: list[str] = []
 
     def _paths(self, label: str) -> tuple[Path, Path]:
-        slug = model_specs.member_name(label)
-        return self.directory / f"{slug}.npy", self.directory / f"{slug}.json"
+        stem = model_specs.output_stem(label)
+        return self.directory / f"{stem}.npy", self.directory / f"{stem}.json"
 
     def cached(self, label: str) -> bool:
         array_path, meta_path = self._paths(label)

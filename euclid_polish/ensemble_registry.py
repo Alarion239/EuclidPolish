@@ -150,9 +150,7 @@ def member_fingerprint(mdir: str) -> str | None:
 def member_fingerprints(base_dir: str, labels: Iterable[str]) -> dict[str, str | None]:
     """``{label: member_fingerprint}`` for member labels (``"196·psnr"`` →
     ``<base_dir>/member_196``); ``None`` for a member without a checkpoint."""
-    return {str(label): member_fingerprint(os.path.join(
-                base_dir, "member_" + str(label).split("·")[0].removeprefix("member_")))
-            for label in labels}
+    return {str(label): member_fingerprint(os.path.join(base_dir, member_name(label))) for label in labels}
 
 
 def registry_path(base_dir: str) -> str:

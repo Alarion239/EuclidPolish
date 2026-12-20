@@ -60,7 +60,7 @@ def _wait(job_id: str, timeout: float = 30.0) -> dict:
     raise AssertionError(f"job {job_id} did not finish")
 
 
-def _run_experiment(client, tiles="nexus/f200w-0000", models="production,member:member_1"):
+def _run_experiment(client, tiles="nexus/f200w-0000", models="production,member:member_01"):
     response = client.post("/api/experiments", data={"tiles": tiles, "models": models})
     assert response.status_code == 200, response.get_json()
     payload = response.get_json()
@@ -125,16 +125,16 @@ def test_models_payload(client):
     specs = {item["spec"]: item for item in payload["models"]}
     assert list(specs) == ["production"]
     assert specs["production"]["available"] and specs["production"]["members"] == [fx.PRODUCTION]
-    assert model_list.resolve_spec("member:member_1").available
+    assert model_list.resolve_spec("member:member_01").available
 
 
 def test_experiment_job_record_and_card(client, world):
     payload, job = _run_experiment(client, models="production,member:2")
-    assert payload["models"] == ["production", "member:member_2"]
+    assert payload["models"] == ["production", "member:member_02"]
     assert job["result"]["experiment_id"] == payload["experiment_id"]
     record = client.get(f"/api/experiments/{payload['experiment_id']}").get_json()
     assert record["status"] == "done" and record["job_id"] == payload["job_id"]
-    vis = record["results"]["nexus/f200w-0000"]["member:member_2"]["metrics"]["per_band"]["VIS"]
+    vis = record["results"]["nexus/f200w-0000"]["member:member_02"]["metrics"]["per_band"]["VIS"]
     assert vis["flux_ratio"] == pytest.approx(2.0, rel=1e-5)
     listed = client.get("/api/experiments").get_json()["experiments"]
     assert listed[0]["id"] == payload["experiment_id"]
@@ -142,7 +142,7 @@ def test_experiment_job_record_and_card(client, world):
     assert card["models"]["production"]["state"] == "current"
     assert card["models"]["production"]["metrics"]["summary"]["n_peaks"] >= 1
     # the card lists only the models the panel lists (a member's output stays on disk)
-    assert list(card["models"]) == ["production"] and "m:member:member_2" not in card["files"]
+    assert list(card["models"]) == ["production"] and "m:member:member_02" not in card["files"]
     assert card["runnable_models"] == ["production"]
     assert card["experiments"] == [payload["experiment_id"]]
     row = client.get("/api/real/nexus").get_json()["tiles"][0]
@@ -215,7 +215,7 @@ def test_real_viewer_collection(client, world):
     assert lr.status_code == 200 and lr.headers["X-Cube-Unit"] == "e-"
     lr_wcs = fx.served_wcs(lr.headers["X-Cube-WCS"])
     member = client.get("/viewer/meta/real?source=nexus&models=member:2").get_json()
-    assert [t["key"] for t in member["tiers"]][2:] == ["m:member:member_2"]
+    assert [t["key"] for t in member["tiers"]][2:] == ["m:member:member_02"]
     sr = client.get("/viewer/cube/real?source=nexus&tier=m:production&id=f200w-0000")
     assert sr.status_code == 200 and sr.headers["X-Cube-Index"] == "0"
     sr_wcs = fx.served_wcs(sr.headers["X-Cube-WCS"])
@@ -225,7 +225,7 @@ def test_real_viewer_collection(client, world):
     jwst = client.get("/viewer/cube/real/0?source=nexus&tier=jwst")
     assert jwst.headers["X-Cube-Unit"] == "MJy/sr"
     explicit = client.get("/viewer/meta/real?source=nexus&models=production,member:1").get_json()
-    assert [t["key"] for t in explicit["tiers"]][2:] == ["m:production", "m:member:member_1"]
+    assert [t["key"] for t in explicit["tiers"]][2:] == ["m:production", "m:member:member_01"]
     assert client.get("/viewer/cube/real/1?source=nexus&tier=m:production").status_code == 404
     assert client.get("/viewer/meta/real?source=mars").status_code == 404
     assert client.get("/viewer/meta/real?source=nexus&models=bogus").status_code == 400
@@ -556,9 +556,9 @@ def test_real_default_tier_order(monkeypatch):
     """Default tiers: production, then the universal models and milestones
     the panel lists (natural order); members, gates, mean and RBF only on
     ``?models=``."""
-    outputs = [{"universal:member_258": {}, "gate:two": {}, "member:member_3": {},
+    outputs = [{"universal:member_258": {}, "gate:two": {}, "member:member_03": {},
                 "mean": {}, "milestone:member_257@1000000": {}, "universal:member_211": {}},
-               {"production": {}, "member:member_1": {}, "rbf": {}, "universal:member_257": {},
+               {"production": {}, "member:member_01": {}, "rbf": {}, "universal:member_257": {},
                 "milestone:member_257@200000": {}, "milestone:member_227@15000000": {}}]
     assert real_tiles._default_specs(outputs) == [
         "production", "universal:member_257", "universal:member_258",
@@ -572,7 +572,7 @@ def test_real_default_tier_order(monkeypatch):
 
 def test_real_tier_label_names_members_and_universal_models_without_the_catalogue():
     assert real_tiles.model_tier_label("universal:member_211", None, []) == "Universal 211"
-    assert real_tiles.model_tier_label("member:member_9", None, []) == "Member 9·psnr"
+    assert real_tiles.model_tier_label("member:member_09", None, []) == "Member 09·psnr"
     assert real_tiles.model_tier_label("universal:member_211", "Universal 211",
                                [({"legacy": True, "member_count": 1}, "stale")]) \
         == "Universal 211 (1 member, legacy)"

@@ -22,7 +22,7 @@ from euclid_polish.eval.stored_models import (
 )
 from euclid_polish.web.helpers import panel
 
-LABELS = ["1·psnr", "2·psnr", "3·psnr"]
+LABELS = ["01·psnr", "02·psnr", "03·psnr"]
 
 
 @pytest.fixture
@@ -61,26 +61,26 @@ def test_spec_slugs_are_path_safe_and_unique():
 
 def test_list_specs_reports_availability_and_reasons(models):
     specs = {spec.spec: spec for spec in model_list.list_specs()}
-    assert list(specs) == ["production", "member:member_1", "member:member_2", "member:member_3"]
+    assert list(specs) == ["production", "member:member_01", "member:member_02", "member:member_03"]
     production = specs["production"]
     assert not production.available and production.reads == ()
     assert "no model is production" in production.reason
     for i, label in enumerate(LABELS):
-        member = specs[f"member:member_{i + 1}"]
+        member = specs[f"member:member_{i + 1:02d}"]
         assert member.available and member.reads == (label,)
-    payload = specs["member:member_1"].to_dict()
+    payload = specs["member:member_01"].to_dict()
     json.dumps(payload)
-    assert payload["members"] == ["1·psnr"] and payload["n_members"] == 1
+    assert payload["members"] == ["01·psnr"] and payload["n_members"] == 1
     assert {"spec", "kind", "label", "members", "available", "reason",
             "fingerprint"} <= set(payload)
 
 
 def test_a_fingerprint_follows_its_own_checkpoint_only(models):
     before = model_list.current_fingerprints()
-    models["fingerprints"]["2·psnr"] = "ckpt-9:11:200"      # member 2 retrained
+    models["fingerprints"]["02·psnr"] = "ckpt-9:11:200"      # member 2 retrained
     after = model_list.current_fingerprints()
-    assert after["member:member_1"] == before["member:member_1"]
-    assert after["member:member_2"] != before["member:member_2"]
+    assert after["member:member_01"] == before["member:member_01"]
+    assert after["member:member_02"] != before["member:member_02"]
 
 
 def test_resolve_unknown_spec_raises(models):
@@ -107,15 +107,15 @@ class _Members:
 
 def test_predict_runs_the_one_checkpoint_of_a_spec(models):
     members = _Members()
-    np.testing.assert_allclose(prediction.predict(model_list.resolve_spec("member:member_3"), members), members.base * 3.0)
-    assert members.calls == ["3·psnr"]
+    np.testing.assert_allclose(prediction.predict(model_list.resolve_spec("member:member_03"), members), members.base * 3.0)
+    assert members.calls == ["03·psnr"]
     with pytest.raises(ValueError, match="unavailable"):
         prediction.predict(model_list.resolve_spec("production"), members)
 
 
 def test_needed_members_names_each_checkpoint_once(models):
     specs = [model_list.resolve_spec(s) for s in ("member:3", "member:1", "member:3")]
-    assert model_list.needed_members(specs) == ["3·psnr", "1·psnr"]
+    assert model_list.needed_members(specs) == ["03·psnr", "01·psnr"]
 
 
 def test_output_store_round_trip(tmp_path, monkeypatch, models):
@@ -126,28 +126,28 @@ def test_output_store_round_trip(tmp_path, monkeypatch, models):
     header["CRPIX1"], header["CRPIX2"] = 2.5, 2.5
     header["CD1_1"], header["CD1_2"] = -0.1 / 3600, 0.0
     header["CD2_1"], header["CD2_2"] = 0.0, 0.1 / 3600
-    spec = model_list.resolve_spec("member:member_1")
+    spec = model_list.resolve_spec("member:member_01")
     sr = np.full((8, 8, 4), 3.0, np.float32)
     meta = output_store.save_output("nexus", "f200w-0001", spec, sr, lr_header=header,
                           lr_sha="abc", extra={"experiment_id": "e1"})
     assert meta["fingerprint"] == spec.fingerprint and meta["lr_sha"] == "abc"
     outputs = output_store.list_outputs("nexus", "f200w-0001")
-    assert list(outputs) == ["member:member_1"]
-    assert outputs["member:member_1"]["experiment_id"] == "e1"
-    cube, out_header, loaded = output_store.load_output("nexus", "f200w-0001", "member:member_1")
+    assert list(outputs) == ["member:member_01"]
+    assert outputs["member:member_01"]["experiment_id"] == "e1"
+    cube, out_header, loaded = output_store.load_output("nexus", "f200w-0001", "member:member_01")
     np.testing.assert_allclose(cube, sr)
-    assert loaded["spec"] == "member:member_1"
+    assert loaded["spec"] == "member:member_01"
     # SR grid = LR WCS magnified x2: CRPIX -> 2*CRPIX - 0.5, CD / 2
     sr_wcs = WCS(out_header).celestial
     assert sr_wcs.wcs.crpix[0] == pytest.approx(4.5)
     assert sr_wcs.pixel_scale_matrix[1, 1] == pytest.approx(0.05 / 3600)
     assert out_header["BUNIT"] == "electron"
-    assert output_store.output_state(outputs["member:member_1"], {"member:member_1": spec.fingerprint}) == "current"
-    assert output_store.output_state(outputs["member:member_1"], {"member:member_1": "other"}) == "stale"
+    assert output_store.output_state(outputs["member:member_01"], {"member:member_01": spec.fingerprint}) == "current"
+    assert output_store.output_state(outputs["member:member_01"], {"member:member_01": "other"}) == "stale"
     removed = output_store.delete_outputs("nexus", "f200w-0001")
     assert removed and output_store.list_outputs("nexus", "f200w-0001") == {}
     with pytest.raises(FileNotFoundError):
-        output_store.load_output("nexus", "f200w-0001", "member:member_1")
+        output_store.load_output("nexus", "f200w-0001", "member:member_01")
 
 
 def test_delete_outputs_matches_spec_slugs_exactly(tmp_path, monkeypatch):
@@ -201,8 +201,8 @@ def universe(models):
     is itself a universal model (fixed knee)."""
     ensemble = models["ensemble"]
     _write_member(ensemble / "member_211", origin=LEARNED, log_rows=LOG)
-    _write_member(ensemble / "member_3", origin=FIXED, log_rows=LOG[:2])
-    _write_member(ensemble / "member_1", origin={"num_res_blocks": 32, "asinh_knee": 10.0})
+    _write_member(ensemble / "member_03", origin=FIXED, log_rows=LOG[:2])
+    _write_member(ensemble / "member_01", origin={"num_res_blocks": 32, "asinh_knee": 10.0})
     models["fingerprints"][UNIVERSAL] = "ckpt-211:10:100"
     models["universal"][:] = [UNIVERSAL, "212·psnr"]
     return models
@@ -223,7 +223,7 @@ def test_canonical_universal_specs():
     assert model_specs.spec_kind("member:member_211") == "member"
     assert model_specs.spec_kind("gate:two") == "gate" and model_specs.spec_kind("mean") == "mean"
     assert model_specs.spec_member_label("universal:211") == UNIVERSAL
-    assert model_specs.spec_member_label("member:member_3") == "3·psnr"
+    assert model_specs.spec_member_label("member:member_03") == "03·psnr"
     assert model_specs.spec_member_label("production") is None
 
 
@@ -309,15 +309,15 @@ def test_universal_details_are_cheap_recipe_and_log_reads(universe):
         "knee": "learned", "output_knee": None, "jit_compile": True,
         "mixed_precision": True, "train_hours": pytest.approx(7200.0 / 3600.0)}
     # an active member that is a universal model: the same details, class member
-    member = model_list.resolve_spec("member:member_3")
+    member = model_list.resolve_spec("member:member_03")
     assert member.kind == "member"
     assert dict(member.details) == {
         "universal": True, "class": "member", "num_res_blocks": 32, "steps": 2000,
         "target_steps": 70000, "batch_size": 4, "crops_per_field": 8, "knee": "fixed",
         "output_knee": 10.0, "jit_compile": False, "mixed_precision": False,
         "train_hours": pytest.approx(1.5)}
-    assert dict(model_list.resolve_spec("member:member_1").details) == {}     # single-knee member
-    assert dict(model_list.resolve_spec("member:member_2").details) == {}     # no recipe on disk
+    assert dict(model_list.resolve_spec("member:member_01").details) == {}     # single-knee member
+    assert dict(model_list.resolve_spec("member:member_02").details) == {}     # no recipe on disk
     # still being pulled: the full key set, nothing known yet
     pulling = dict(model_list.resolve_spec("universal:212").details)
     assert pulling["universal"] is True and pulling["class"] == "universal"

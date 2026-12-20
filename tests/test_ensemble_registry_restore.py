@@ -9,6 +9,7 @@ import shutil
 import pytest
 
 from euclid_polish import ensemble_registry as er
+from euclid_polish.eval.stored_models import model_specs
 
 
 def _mk_member(base, i, *, starless=None):
@@ -155,3 +156,19 @@ def test_restore_member_entry_refuses_a_registered_universal_model(tmp_path):
     _mk_member(base, 211)
     with pytest.raises(ValueError, match="already a universal model"):
         er.restore_member_entry(base, "member_211")
+
+
+def test_specs_labels_and_caches_spell_a_network_as_its_folder(tmp_path):
+    for raw in ("5", "05", "member_5", "member_05", "5·psnr"):
+        assert model_specs.canonical_spec(f"member:{raw}") == "member:member_05"
+        assert model_specs.canonical_spec(f"universal:{raw}") == "universal:member_05"
+    assert model_specs.parse_specs("member:5,member:05,milestone:5@200000,milestone:member_05@200000") == [
+        "member:member_05", "milestone:member_05@200000"]
+    assert model_specs.milestone_of("5@200000") == ("member_05", 200000)
+    assert model_specs.milestone_label("member_5", 200000) == "05@200000"
+    assert model_specs.output_stem("5·psnr") == "member_05"
+    assert model_specs.output_stem("257@200000") == "member_257@200000"
+    with pytest.raises(ValueError, match="junk"):
+        model_specs.output_stem("junk")
+    with pytest.raises(ValueError, match="junk"):
+        er.member_fingerprints(str(tmp_path), ["junk"])

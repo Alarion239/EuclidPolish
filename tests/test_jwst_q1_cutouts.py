@@ -169,9 +169,9 @@ def test_pair_lr_input_and_inference_through_a_spec(tmp_path, monkeypatch):
     got = WCS(sr_header).celestial.pixel_to_world_values(0, 0)
     assert abs(float(got[0]) - float(expected[0])) < 1e-9
     assert abs(float(got[1]) - float(expected[1])) < 1e-9
-    other = inference.run_starfull_pair_inference(identifier, spec="member:member_2",
+    other = inference.run_starfull_pair_inference(identifier, spec="member:member_02",
                                                     runner=fx.StubRunner())
-    assert "member:member_2" in other["model_inference"]
+    assert "member:member_02" in other["model_inference"]
     with pytest.raises(RuntimeError, match="only be opened from saved results"):
         inference.run_starfull_pair_inference(identifier, spec="rbf",
                                                 runner=fx.StubRunner())

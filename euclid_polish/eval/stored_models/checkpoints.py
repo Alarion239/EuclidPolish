@@ -20,7 +20,7 @@ def active_member_labels() -> list[str]:
 def registered_universal_labels() -> list[str]:
     """``NN·psnr`` labels of every REGISTERED universal model, in name order —
     on disk or not (one still being pulled lists as unavailable)."""
-    return [model_specs.member_label(name)
+    return [ensemble_registry.member_label(name)
             for name in ensemble_registry.universal_names(locations.ensemble_dir())]
 
 
@@ -28,7 +28,7 @@ def member_fingerprints(labels: Iterable[str]) -> dict[str, str | None]:
     """Checkpoint identity of each model (``None`` without a checkpoint)."""
     base = locations.ensemble_dir()
     return {label: (member_fingerprint(milestone_dir(label)) if model_specs.is_milestone_label(label)
-                    else member_fingerprint(os.path.join(base, model_specs.member_name(label))))
+                    else member_fingerprint(os.path.join(base, ensemble_registry.member_name(label))))
             for label in labels}
 
 

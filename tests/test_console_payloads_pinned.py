@@ -27,15 +27,17 @@ REFERENCE = Path(__file__).resolve().parent / "golden" / "console_payloads.json"
 RTOL = 2e-3
 ATOL = 1e-5
 #: The models that both the reference and this test run.
-MODELS = ("member:member_1", "universal:member_238")
+MODELS = ("member:member_01", "universal:member_238")
 #: The models listed in both.
-LISTED = ("member:member_1", "member:member_2", "member:member_3", "universal:member_238")
+LISTED = ("member:member_01", "member:member_02", "member:member_03", "universal:member_238")
 #: Keys of the reference that described a combination of networks.
 COMBINATION_KEYS = {"n_fitted", "note", "combiner_kind", "combiner_fingerprint"}
 #: Keys of the tiles of a cached field that counted the networks of its old results.
 FIELD_KEYS = {"legacy_members", "legacy_combiners"}
 #: Keys that depend on how many models an experiment ran.
 NUMBER_KEYS = {"counts"}
+#: The active networks of the reference, whose folders had one digit (``member_1``). The registry pads them.
+ONE_DIGIT = re.compile(r"(?<=member_)[123](?!\d)|(?<!\d)[123](?=·psnr)")
 #: Values that name the moment or the machine of a run.
 VOLATILE = re.compile(r"(mtime|_at|_ns|_s|seconds|timing|created|finished|host|commit|sha)$|^(timing_s|member_inference)")
 #: Modification times, hashes of files and UTC stamps inside a text.
@@ -138,7 +140,8 @@ def _differences(new: Any, old: Any, where: str) -> list[str]:
 
 
 def test_the_console_payloads_are_the_pinned_ones() -> None:
-    reference = json.loads(REFERENCE.read_text())["tiles"]
+    text = json.dumps(json.loads(REFERENCE.read_text())["tiles"], ensure_ascii=False)
+    reference = json.loads(ONE_DIGIT.sub(lambda digit: f"0{digit[0]}", text))
     with tempfile.TemporaryDirectory() as folder, pytest.MonkeyPatch.context() as monkeypatch:
         root = str(Path(folder).resolve())
         payloads = {key: _plain(value, root) for key, value in tile_payloads(Path(root), monkeypatch)}

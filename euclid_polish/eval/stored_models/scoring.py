@@ -284,7 +284,7 @@ def score_universal_models(cap: ProgressBar, *, members: Iterable[str] | None = 
     for k, name in enumerate(todo):
         log(f"  • scoring {name} on {per_model} test fields")
         try:
-            score = score_model(cap, model_specs.member_label(name), identity, records_dir,
+            score = score_model(cap, ensemble_registry.member_label(name), identity, records_dir,
                                 done=k * per_model, total=total)
         except Exception as exc:  # noqa: BLE001 — one model never voids the others
             failed[name] = f"{type(exc).__name__}: {exc}"

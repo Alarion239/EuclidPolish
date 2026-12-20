@@ -33,7 +33,7 @@ from typing import Any
 import numpy as np
 
 from euclid_polish.config import Config
-from euclid_polish.eval.stored_models import model_specs
+from euclid_polish.ensemble_registry import member_name
 from euclid_polish.io import atomic, disk
 from euclid_polish.io.tolerant import read_json
 from euclid_polish.studies.store import check_field_id, check_study_id
@@ -75,7 +75,7 @@ def claim(path: Path | str, nbytes: int, *, min_free: int | None = None):
 
 def member_product(label: str) -> str:
     """A member's product name: ``"170·psnr"`` → ``member_170``."""
-    return model_specs.member_name(label)
+    return member_name(label)
 
 
 def cache_root() -> Path:
