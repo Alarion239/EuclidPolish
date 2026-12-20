@@ -53,13 +53,13 @@ def plates(tmp_path, monkeypatch):
 
     monkeypatch.setattr(nexus_plates.viewer_data, "get_meta", fake_meta)
     monkeypatch.setattr(nexus_plates.viewer_data, "get_cube", fake_cube)
-    monkeypatch.setattr(nexus_plates.model_catalog, "list_specs", lambda: [
+    monkeypatch.setattr(nexus_plates.model_list, "list_specs", lambda: [
         SimpleNamespace(spec="rbf", label="RBF · minibatched", fingerprint="abc123", available=True),
-        SimpleNamespace(spec="production", label="Production · gate", fingerprint="def456", available=True),
+        SimpleNamespace(spec="production", label="Production · 279", fingerprint="def456", available=True),
     ])
-    monkeypatch.setattr(nexus_plates.real_tiles, "get_entry",
+    monkeypatch.setattr(nexus_plates.listing, "get_entry",
                         lambda source, identifier: SimpleNamespace(extras={"field_id": "nexus-field-1"}))
-    monkeypatch.setattr(nexus_plates.real_tiles, "list_entries", lambda source: [
+    monkeypatch.setattr(nexus_plates.listing, "list_entries", lambda source: [
         SimpleNamespace(id="f200w-0040", extras={"field_id": "other-field", "source_index": 40}),
         SimpleNamespace(id="f200w-0040b", extras={"field_id": "nexus-qdr", "source_index": 40}),
         SimpleNamespace(id="f200w-0042", extras={"field_id": "nexus-qdr", "source_index": 42}),
@@ -168,9 +168,9 @@ def test_legacy_tile_ids_survive_a_missing_catalogue(plates, monkeypatch):
         (42, "f200w-0042", "nexus/f200w-0042"), (99, None, None)]
 
     def boom(source):
-        raise nexus_plates.real_tiles.RealTileError(503, "no NEXUS cache")
+        raise nexus_plates.tile_entry.RealTileError(503, "no NEXUS cache")
 
-    monkeypatch.setattr(nexus_plates.real_tiles, "list_entries", boom)
+    monkeypatch.setattr(nexus_plates.listing, "list_entries", boom)
     tiles = nexus_plates.list_runs()["runs"][0]["renders"][0]["tiles"]
     assert [tile["id"] for tile in tiles] == [None, None]
 
@@ -297,7 +297,7 @@ def test_a_rendered_run_exports_at_a_chosen_dpi_and_format(client, monkeypatch):
     assert http.get("/api/figures/nexus-plates/nope/export?band=VIS&model=rbf").status_code == 404
 
     # the model's outputs changed since the render → render the run again
-    monkeypatch.setattr(nexus_plates.model_catalog, "list_specs", lambda: [
+    monkeypatch.setattr(nexus_plates.model_list, "list_specs", lambda: [
         SimpleNamespace(spec="rbf", label="RBF · minibatched", fingerprint="changed", available=True)])
     changed = http.get(f"{bad}&format=png&dpi=150")
     assert changed.status_code == 409 and "render the run again" in changed.get_json()["error"]

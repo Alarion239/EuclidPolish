@@ -274,11 +274,6 @@ GRACEFUL = {
                                 "is best-effort and skipped offline"),
     "api_fasrc_queue_resume": ("local queue; it only pokes the server-side queue "
                                "ticker, whose step skips while FASRC is offline"),
-    "api_studies_candidates": "read-only; reports fasrc_connected=false offline",
-    "api_studies_freeze": ("a freeze without fields is local (the numbers mirror is "
-                           "best-effort); with fields it answers 503 fasrc_offline"),
-    "api_study_resume": ("resuming the numbers is local; pending fields answer 503 "
-                         "fasrc_offline"),
     "api_study_delete": ("local delete; a study with holylabs fields answers 409 unless "
                          "local_only=1 while offline"),
     "ensemble_training_curves_json": ("the pulled members' curves are local; members "
@@ -588,7 +583,7 @@ def test_audit_sees_the_real_cross_module_helpers():
         ("euclid_polish.web.helpers.status", "_valid_4band_stars"),
         ("euclid_polish.web.helpers.status", "_ensure_local_star_cutout"),
         ("euclid_polish.web.helpers.status", "_fasrc_psf_dir"),
-        ("euclid_polish.web.helpers.ensemble_viz", "job_ensemble_pull"),
+        ("euclid_polish.web.helpers.model_pull", "job_universal_pull"),
         ("euclid_polish.web.fasrc_jobs", "submit_sbatch_script"),
         ("euclid_polish.tracking.sync", "push"),
         ("euclid_polish.tracking.timetravel", "prepare_remote_sandbox"),

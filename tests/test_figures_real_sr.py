@@ -10,15 +10,15 @@ import pytest
 from flask import Flask
 from PIL import Image
 
-from euclid_polish.web.helpers import model_catalog
+from euclid_polish.eval.stored_models import locations, model_list, model_specs, output_store, prediction
 from euclid_polish.web.routes import figures
 
 
 def _spec(fingerprint: str) -> SimpleNamespace:
     return SimpleNamespace(
-        spec="production", slug=model_catalog.spec_slug("production"), kind="production",
-        label="Production · spatial gate", fingerprint=fingerprint, member_labels=["m1"],
-        member_fingerprints=["f1"], combiner_kind="spatial_gate", combiner_fingerprint="c1")
+        spec="production", slug=model_specs.spec_slug("production"), kind="production",
+        label="Production · Universal 279", fingerprint=fingerprint, reads=("279·psnr",),
+        member_fingerprints=("f1",))
 
 
 def _sr(side: int) -> np.ndarray:
@@ -29,17 +29,17 @@ def _sr(side: int) -> np.ndarray:
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    monkeypatch.setattr(model_catalog, "outputs_root", lambda: tmp_path / "outputs")
-    monkeypatch.setattr(model_catalog, "current_fingerprints", lambda specs=None: {"production": "fp-now"})
+    monkeypatch.setattr(locations, "outputs_root", lambda: tmp_path / "outputs")
+    monkeypatch.setattr(model_list, "current_fingerprints", lambda specs=None: {"production": "fp-now"})
     figures._REAL_THUMBS.clear()
-    older = model_catalog.save_output("nexus", "f200w-0040", _spec("fp-old"), _sr(256),
+    older = output_store.save_output("nexus", "f200w-0040", _spec("fp-old"), _sr(256),
                                       lr_header=None, lr_sha=None)
-    model_catalog.update_output_meta("nexus", "f200w-0040", "production",
+    output_store.update_output_meta("nexus", "f200w-0040", "production",
                                      {"created": "2026-09-01T00:00:00+00:00"})
-    model_catalog.save_output("tile", "ra0273.07050_decp066.36241", _spec("fp-now"), _sr(128),
+    output_store.save_output("tile", "ra0273.07050_decp066.36241", _spec("fp-now"), _sr(128),
                               lr_header=None, lr_sha=None)
     # a non-production output and a sidecar without its FITS are ignored
-    model_catalog.save_output("nexus", "f200w-0042", SimpleNamespace(**{**vars(_spec("x")), "spec": "mean", "slug": "mean"}),
+    output_store.save_output("nexus", "f200w-0042", SimpleNamespace(**{**vars(_spec("x")), "spec": "mean", "slug": "mean"}),
                               _sr(32), lr_header=None, lr_sha=None)
     (tmp_path / "outputs" / "pair" / "p1").mkdir(parents=True)
     (tmp_path / "outputs" / "pair" / "p1" / "production.json").write_text('{"spec": "production", "file": "production.fits"}')
@@ -85,7 +85,7 @@ def test_opening_the_list_never_runs_a_model(store, monkeypatch):
     def refuse(*args, **kwargs):
         raise AssertionError("a model ran")
 
-    monkeypatch.setattr(model_catalog, "predict", refuse)
-    monkeypatch.setattr(model_catalog, "save_output", refuse)
+    monkeypatch.setattr(prediction, "predict", refuse)
+    monkeypatch.setattr(output_store, "save_output", refuse)
     assert http.get("/api/figures/real-sr").status_code == 200
     assert http.get("/api/figures/real-sr/tile/ra0273.07050_decp066.36241.jpg").status_code == 200

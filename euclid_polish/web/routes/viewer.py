@@ -285,20 +285,6 @@ def register(app):
         resp.headers["X-Cube-Index"] = str(index)
         exposed = ["X-Cube-Shape", "X-Cube-Bands", "X-Cube-Label",
                    "X-Cube-Asinh", "X-Cube-Pixscale", "X-Cube-Index"]
-        # PCA eigen-image cubes carry the (subset-dependent) amplitude + variance
-        # the disagreement movie animates by — the client reads them per-PC off
-        # the header rather than a static per-field manifest.
-        if "amp" in info:
-            resp.headers["X-Cube-Amp"] = repr(float(info["amp"]))
-            exposed.append("X-Cube-Amp")
-        if "var" in info:
-            resp.headers["X-Cube-Var"] = repr(float(info["var"]))
-            exposed.append("X-Cube-Var")
-        if "tint" in info:
-            tint = info["tint"]
-            if isinstance(tint, (list, tuple)) and len(tint) == 3:
-                resp.headers["X-Cube-Tint"] = ",".join(str(float(value)) for value in tint)
-                exposed.append("X-Cube-Tint")
         if info.get("direct_rgb"):
             resp.headers["X-Cube-Direct-RGB"] = "1"
             exposed.append("X-Cube-Direct-RGB")

@@ -107,7 +107,7 @@ def test_cutouts_page_renders(client):
 # browser only lets it read the ones listed in Access-Control-Expose-Headers.
 _TS_ENGINE_HEADERS = (
     "X-Cube-Shape", "X-Cube-Bands", "X-Cube-Label", "X-Cube-Asinh", "X-Cube-Pixscale",
-    "X-Cube-Index", "X-Cube-Amp", "X-Cube-Var", "X-Cube-Transfer-Group",
+    "X-Cube-Index", "X-Cube-Transfer-Group",
     "X-Cube-Display-Scale", "X-Cube-WCS", "X-Cube-Unit",
 )
 
@@ -124,14 +124,13 @@ def test_classic_viewer_engine_is_retired(client):
 def test_cube_exposes_every_header_the_ts_engine_reads(client, monkeypatch):
     """A cube response carries (and exposes) the full X-Cube-* wire format:
     shape/bands for the Float32 HWC body, WCS + unit for the readout, the
-    display scale + transfer group for the colour transfer, PCA amplitude and
-    variance for the disagreement movie and the resolved index."""
+    display scale + transfer group for the colour transfer and the resolved index."""
     wcs = {"CTYPE1": "RA---TAN", "CTYPE2": "DEC--TAN", "CRVAL1": 150.0, "CRVAL2": 2.0,
            "CRPIX1": 2.5, "CRPIX2": 1.5, "CD1_1": -8.3e-6, "CD1_2": 0.0, "CD2_1": 0.0,
            "CD2_2": 8.3e-6}
     cube = np.arange(2 * 4 * 1, dtype=np.float32).reshape(2, 4, 1)
     info = {"label": "NEXUS native \u00b7 F200W", "pixscale": 0.03, "bands": ["F200W"],
-            "amp": 0.5, "var": 0.25, "transfer_group": "jwst", "display_scale": 17743.0,
+            "transfer_group": "jwst", "display_scale": 17743.0,
             "wcs": wcs, "unit": "MJy/sr"}
     monkeypatch.setattr(vd, "get_cube", lambda collection, index, tier, params: (cube, info))
     r = client.get("/viewer/cube/nexus-field/7?tier=jwst")

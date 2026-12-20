@@ -11,9 +11,9 @@ import pytest
 import tensorflow as tf
 
 from euclid_polish.eval import knee_attribution as ka
+from euclid_polish.eval.real_tiles import listing
 from euclid_polish.training.models.wdsr import wdsr
 from euclid_polish.web.helpers import knee_attribution_runs as runs
-from euclid_polish.web.helpers import real_tiles
 from euclid_polish.web.jobs import JobCancelled
 
 KNEES = (0.01, 1.0, 100.0)
@@ -69,7 +69,7 @@ def test_parse_request_validates(monkeypatch):
     monkeypatch.setattr(runs, "candidate_models", lambda: [
         {"spec": "universal:member_9", "available": True, "reason": None},
         {"spec": "member:member_3", "available": False, "reason": "a single-knee model"}])
-    monkeypatch.setattr(real_tiles, "get_entry", lambda s, i: object())
+    monkeypatch.setattr(listing, "get_entry", lambda s, i: object())
     ok = runs.parse_request({"models": "universal:member_9", "synthetic": "5", "tiles": "poster/t1",
                              "per_class": "8", "seed": "2"})
     assert ok == {"models": ["universal:member_9"], "synthetic": 5, "tiles": ["poster/t1"],

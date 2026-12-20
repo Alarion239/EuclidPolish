@@ -14,7 +14,8 @@ from astropy.wcs import WCS
 from astropy.wcs.utils import proj_plane_pixel_scales
 
 from euclid_polish.config import Config
-from euclid_polish.web.helpers import fits_plane, jwst_euclid, model_catalog, viewer_data
+from euclid_polish.eval.stored_models import model_list, output_store
+from euclid_polish.web.helpers import fits_plane, jwst_euclid, viewer_data
 
 
 def test_field_id_is_stable_and_path_safe():
@@ -360,12 +361,10 @@ def test_nexus_jwst_blur_uses_one_sr_pixel_fwhm(tmp_path, monkeypatch):
     assert blurred_meta["pixscale"] == 0.06
 
 
-def _fake_production(fingerprint: str, member_fingerprint: str) -> model_catalog.ModelSpec:
-    return model_catalog.ModelSpec(
-        "production", "production", "Fake STARFULL", ("member",), ("member",), True,
-        fingerprint=f"{fingerprint}|{member_fingerprint}",
-        member_fingerprints=(member_fingerprint,), combiner_kind="fake",
-        combiner_fingerprint=fingerprint)
+def _fake_production(member_fingerprint: str) -> model_list.ModelSpec:
+    return model_list.ModelSpec(
+        "production", "production", "Production · fake", ("member",), True,
+        fingerprint=f"fp|{member_fingerprint}", member_fingerprints=(member_fingerprint,))
 
 
 def test_nexus_starfull_inference_reuses_current_and_replaces_stale_sr(
@@ -394,53 +393,45 @@ def test_nexus_starfull_inference_reuses_current_and_replaces_stale_sr(
     }
     (root.parent / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
-    state = {"fingerprint": "fp-one", "member": "member-one"}
-    applied: list[tuple[str, str]] = []
+    state = {"member": "member-one"}
+    applied: list[str] = []
 
     class FakeRunner:
         def predict(self, lr, label):
             assert label == "member"
             return np.kron(lr, np.ones((2, 2, 1))) / 4.0
 
-    def fake_predict(spec, lr, members):
-        applied.append((spec.combiner_fingerprint, spec.member_fingerprints[0]))
-        multiplier = 2 if spec.combiner_fingerprint == "fp-one" else 3
-        return members.get("member") * multiplier
+    def fake_predict(spec, members):
+        applied.append(spec.member_fingerprints[0])
+        return members.get(spec.reads[0]) * (2 if spec.member_fingerprints[0] == "member-one" else 3)
 
-    monkeypatch.setattr(
-        jwst_euclid.model_catalog, "resolve_spec",
-        lambda spec, *_a: _fake_production(state["fingerprint"], state["member"]))
-    monkeypatch.setattr(jwst_euclid.model_catalog, "predict", fake_predict)
+    monkeypatch.setattr(jwst_euclid.model_list, "resolve_spec",
+                        lambda spec, *_a: _fake_production(state["member"]))
+    monkeypatch.setattr(jwst_euclid.prediction, "predict", fake_predict)
     run = lambda: jwst_euclid.run_starfull_nexus_field_inference(  # noqa: E731
         identifier, runner=FakeRunner())
 
     result = run()
     source = result["tiles"][0]["inference"]["files"]["starfull"]
     assert (root.parent / source).is_file()
-    assert result["tiles"][0]["inference"]["combiner_fingerprint"] == "fp-one"
-    assert applied == [("fp-one", "member-one")]
+    assert result["tiles"][0]["inference"]["spec_fingerprint"] == "fp|member-one"
+    assert applied == ["member-one"]
     # The SR WCS is the LR WCS magnified x2 (CRPIX -> 2*CRPIX - 0.5).
     sr_wcs = WCS(fits.getheader(root.parent / source)).celestial
     assert sr_wcs.wcs.crpix[0] == pytest.approx(2 * 128.0 - 0.5)
     assert sr_wcs.pixel_scale_matrix[1, 1] == pytest.approx(0.05 / 3600.0)
 
-    # The same exact artifact reuses the completed SR.
+    # The same checkpoint reuses the completed SR.
     assert run()["field_id"] == identifier
-    assert applied == [("fp-one", "member-one")]
+    assert applied == ["member-one"]
 
-    # Retraining a member under the same label invalidates the cached SR even
-    # while the fitted combiner artifact itself is unchanged.
+    # Another checkpoint invalidates the cached SR. The old FITS stays in place
+    # until its replacement is complete, then the manifest and image move together.
     state["member"] = "member-two"
-    member_refreshed = run()
-    assert applied == [("fp-one", "member-one"), ("fp-one", "member-two")]
-    assert member_refreshed["tiles"][0]["inference"]["member_fingerprints"] == ["member-two"]
-
-    # A refit changes the artifact hash. The old FITS stays in place until its
-    # replacement is complete, then the manifest and image move together.
-    state["fingerprint"] = "fp-two"
     refreshed = run()
-    assert applied[-1] == ("fp-two", "member-two")
-    assert refreshed["tiles"][0]["inference"]["combiner_fingerprint"] == "fp-two"
+    assert applied == ["member-one", "member-two"]
+    assert refreshed["tiles"][0]["inference"]["member_fingerprints"] == ["member-two"]
+    assert refreshed["tiles"][0]["inference"]["spec_fingerprint"] == "fp|member-two"
     with fits.open(root.parent / source) as hdul:
         assert np.all(np.asarray(hdul[0].data) == 3 / 4)
 
@@ -466,10 +457,9 @@ def test_nexus_inference_runs_a_tile_subset_and_other_specs_to_the_store(
     (root.parent / "manifest.json").write_text(
         json.dumps({"field_id": identifier, "filter": "F200W", "tiles": tiles}),
         encoding="utf-8")
-    spec = model_catalog.ModelSpec("member:member_7", "member", "Member 7·psnr",
-                                   ("7·psnr",), ("7·psnr",), True, fingerprint="m7",
-                                   member_fingerprints=("ck7",))
-    monkeypatch.setattr(jwst_euclid.model_catalog, "resolve_spec", lambda *_a: spec)
+    spec = model_list.ModelSpec("member:member_7", "member", "Member 7·psnr", ("7·psnr",), True,
+                                fingerprint="m7", member_fingerprints=("ck7",))
+    monkeypatch.setattr(jwst_euclid.model_list, "resolve_spec", lambda *_a: spec)
     calls: list[float] = []
 
     class FakeRunner:
@@ -480,9 +470,9 @@ def test_nexus_inference_runs_a_tile_subset_and_other_specs_to_the_store(
     jwst_euclid.run_starfull_nexus_field_inference(
         identifier, tiles=["f200w-0001", 2], spec="member:member_7", runner=FakeRunner())
     assert calls == [2.0, 3.0]                     # tiles 1 and 2 only
-    outputs = model_catalog.list_outputs("nexus", "f200w-0001")
+    outputs = output_store.list_outputs("nexus", "f200w-0001")
     assert outputs["member:member_7"]["fingerprint"] == "m7"
-    assert model_catalog.list_outputs("nexus", "f200w-0000") == {}
+    assert output_store.list_outputs("nexus", "f200w-0000") == {}
     # current outputs are reused
     jwst_euclid.run_starfull_nexus_field_inference(
         identifier, tiles=[1, 2], spec="member:member_7", runner=FakeRunner())
@@ -492,7 +482,7 @@ def test_nexus_inference_runs_a_tile_subset_and_other_specs_to_the_store(
             identifier, tiles=["f200w-0099"], spec="member:member_7", runner=FakeRunner())
 
 
-def test_nexus_field_status_marks_changed_combiner_sr_stale(
+def test_nexus_field_status_marks_the_sr_of_another_model_stale(
         tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path / "data"))
     identifier = jwst_euclid.nexus_field_id("F200W")
@@ -531,7 +521,7 @@ def test_nexus_field_status_marks_changed_combiner_sr_stale(
         json.dumps(manifest), encoding="utf-8",
     )
     monkeypatch.setattr(
-        jwst_euclid, "_active_starfull_combiner_artifact",
+        jwst_euclid, "_production_identity",
         lambda: {
             "combiner_kind": "fake",
             "combiner_fingerprint": "new-fingerprint",

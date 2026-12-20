@@ -327,9 +327,9 @@ def _universal_summary(available, reason=None):
 
 
 def test_production_check_names_the_universal_production(monkeypatch):
-    monkeypatch.setattr(system.model_catalog, "list_specs",
+    monkeypatch.setattr(system.model_list, "list_specs",
                         lambda: [_spec("production", True)])
-    monkeypatch.setattr(system.model_catalog, "production_summary", _universal_summary(True))
+    monkeypatch.setattr(system.model_list, "production_summary", _universal_summary(True))
     ok = system.check_production()
     assert ok["state"] == "ok" and ok["title"] == "Production is 257"
     assert ok["to"] == "/models/universal"
@@ -337,9 +337,9 @@ def test_production_check_names_the_universal_production(monkeypatch):
 
 
 def test_production_check_warns_when_the_universal_production_cannot_run(monkeypatch):
-    monkeypatch.setattr(system.model_catalog, "list_specs",
+    monkeypatch.setattr(system.model_list, "list_specs",
                         lambda: [_spec("production", False, "member_257 has no checkpoint")])
-    monkeypatch.setattr(system.model_catalog, "production_summary",
+    monkeypatch.setattr(system.model_list, "production_summary",
                         _universal_summary(False, "member_257 has no checkpoint"))
     check = system.check_production()
     assert check["state"] == "warn" and "cannot run" in check["title"]
@@ -348,17 +348,16 @@ def test_production_check_warns_when_the_universal_production_cannot_run(monkeyp
 
 
 def test_production_check_warns_without_a_universal_production(monkeypatch):
-    # a gate production (no universal pointer) is no longer a production the panel runs
-    monkeypatch.setattr(system.model_catalog, "list_specs",
-                        lambda: [_spec("production", True, members=["1·psnr"] * 30)])
-    monkeypatch.setattr(system.model_catalog, "production_summary", lambda specs=None: {
-        "kind": "gate", "spec": "production", "name": None, "label": "Spatial gate",
-        "available": True, "reason": None})
+    monkeypatch.setattr(system.model_list, "list_specs",
+                        lambda: [_spec("production", False, "no model is production")])
+    monkeypatch.setattr(system.model_list, "production_summary", lambda specs=None: {
+        "kind": None, "spec": "production", "name": None, "label": "Production",
+        "available": False, "reason": "no model is production"})
     check = system.check_production()
     assert check["state"] == "warn" and check["title"] == "No universal model is production"
     assert check["to"] == "/models/universal" and "facts" not in check
-    # no production spec in the catalogue at all
-    monkeypatch.setattr(system.model_catalog, "list_specs", lambda: [])
+    # no production spec in the list at all
+    monkeypatch.setattr(system.model_list, "list_specs", lambda: [])
     assert system.check_production()["state"] == "warn"
 
 
@@ -372,7 +371,7 @@ def test_the_removed_checks_are_gone():
 def ensemble_dirs(tmp_path, monkeypatch):
     scores = tmp_path / "vis" / "ensemble" / "starfull" / "universal"
     scores.mkdir(parents=True)
-    monkeypatch.setattr(system, "universal_scores_dir", lambda: str(scores))
+    monkeypatch.setattr(system, "scores_dir", lambda: str(scores))
     monkeypatch.setattr(system, "experiment_records_root", lambda: tmp_path / "experiments")
     return SimpleNamespace(scores=scores)
 
