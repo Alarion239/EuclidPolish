@@ -90,9 +90,7 @@ class LearnedOutputKnee(Layer):
         self.min_e = float(min_e)
         self.max_e = float(max_e)
         self._init_logit = knee_logit_for(self.init_knee_e, self.min_e, self.max_e)
-        # Logs in double precision, so a head's arithmetic is the same as when
-        # the bounds were module constants (an old checkpoint's output is
-        # bit-identical). The stored weight is the record loaders read.
+        # In double precision. The stored weight, which loaders read, is float32.
         self._log_min = math.log(self.min_e)
         self._log_span = math.log(self.max_e) - self._log_min
 

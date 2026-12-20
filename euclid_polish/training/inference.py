@@ -1,28 +1,29 @@
-"""
-Inference / reconstruction module for EuclidPolish.
+"""Read a training checkpoint: what network it holds, how far it trained, and the network itself.
 
-Provides utilities for applying a trained WDSR model to low-resolution
-images and visualizing the results.
+The weights decide about the shape of the network. How its input was stretched is only known from the
+``origin.json`` of the run.
 """
 
+from __future__ import annotations
 
 import json
 import os
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from typing import Any
 
 import numpy as np
 import tensorflow as tf
+from tf_keras.models import Model
 
 from euclid_polish.config import Config
-from euclid_polish.image.wcs import scaled_wcs_header  # noqa: F401 - re-exported, many callers import it here
+from euclid_polish.image.wcs import scaled_wcs_header  # noqa: F401  # scripts of the user import it from here
 from euclid_polish.training.augmentation import (
     asinh_stretch_lr,
     asinh_stretch_multi_knee,
     inverse_asinh_stretch_hr,
 )
 from euclid_polish.training.kinds import check_retired, network_kind
-from euclid_polish.training.models.common import resolve_single
 from euclid_polish.training.models.output_knee import (
     KNEE_BOUNDS_NAME,
     KNEE_MAX_E,
@@ -32,135 +33,112 @@ from euclid_polish.training.models.output_knee import (
     middle_knee,
     stored_bounds,
 )
-from euclid_polish.training.models.wdsr import wdsr
-
-# plot_reconstruction now lives in the visualization layer; re-exported here so
-# ``from euclid_polish.training.inference import plot_reconstruction`` keeps working.
-from euclid_polish.visualization.reconstruction import plot_reconstruction  # noqa: F401
+from euclid_polish.training.models.wdsr import SKIP_KERNEL_SIZE, wdsr
+from euclid_polish.visualization.reconstruction import (
+    plot_reconstruction,  # noqa: F401  # scripts of the user import it from here
+)
 
 # A checkpointed model's weighted layers: ``model/layer_with_weights-N/...``.
 _MODEL_LAYER_KEY = re.compile(r"^model/layer_with_weights-(\d+)/")
+# The end of the key of every tensor.
+_VALUE = "/.ATTRIBUTES/VARIABLE_VALUE"
 
 
-def infer_checkpoint_nchan_in(
-    checkpoint_dir: str, skip_kernel_size: int = 5,
-) -> int | None:
-    """Number of LR input channels a saved checkpoint's model expects, or None.
-
-    The checkpoint *is* the source of truth for the architecture — a legacy
-    VIS-only run saved a 1-channel WDSR (the retired ``ckpt/wdsr-vis``), an
-    ensemble member a 4-channel one (``4·K`` for a ``K``-knee member). We read
-    it straight from the stored weight shapes: the LR channel count is the
-    in-channel dim of the entry conv, the model's first weighted layer (Keras
-    numbers ``layer_with_weights-N`` in topological order, and every other
-    trunk conv sits downstream of the entry conv). The
-    ``skip_kernel_size``-sided skip-branch kernels are excluded — they also
-    read the input, but a per-band skip conv's in-dim is 1 (or K), not
-    ``nchan_in``. Only the entry conv works for every knee count: the body
-    kernels' in-dims (``int(0.8 · num_filters)`` = 25, ``num_filters`` = 32
-    at the default width) collide with or undercut ``4·K`` from ``K`` = 7 on.
-
-    A checkpoint without the ``model/layer_with_weights-N`` layout falls back
-    to the minimum in-dim over the non-skip 4-D kernels (exact while
-    ``nchan_in`` ≤ 25). Returns None if no checkpoint or the shapes can't be
-    read (caller falls back to its explicit value)."""
+def _read_latest[T](checkpoint_dir: str, read: Callable[[Any], T]) -> T | None:
+    """Apply ``read`` to the reader of the latest checkpoint; None without one that can be read."""
     latest = tf.train.latest_checkpoint(checkpoint_dir)
     if latest is None:
         return None
     try:
-        reader = tf.train.load_checkpoint(latest)
-        shapes = reader.get_variable_to_shape_map()
-    except Exception:    # pragma: no cover — unreadable ckpt → caller default
+        return read(tf.train.load_checkpoint(latest))
+    except (tf.errors.OpError, RuntimeError, IndexError, ValueError):       # damaged, or another layout
         return None
-    entry: tuple[int, int] | None = None     # (layer index, in-dim)
-    in_dims = []
-    for key, shp in shapes.items():
-        if len(shp) != 4 or (shp[0] == skip_kernel_size and shp[1] == skip_kernel_size):
+
+
+def _shapes(checkpoint_dir: str) -> dict[str, list[int]]:
+    """The shape of every tensor in the latest checkpoint, by its key."""
+    return _read_latest(checkpoint_dir, lambda reader: reader.get_variable_to_shape_map()) or {}
+
+
+def _is_skip(shape: Sequence[int]) -> bool:
+    """Whether this is the shape of a kernel of the skip branch."""
+    return len(shape) == 4 and tuple(shape[:2]) == (SKIP_KERNEL_SIZE, SKIP_KERNEL_SIZE)
+
+
+def infer_checkpoint_nchan_in(checkpoint_dir: str) -> int | None:
+    """Return the number of input channels of the network in a checkpoint folder.
+
+    It is the input of the entry convolution, the first layer with weights: Keras numbers them in the order
+    of the graph. The skip branch reads the input too, but one band at a time, so its kernels do not count.
+
+    Returns
+    -------
+    int or None
+        None without a readable checkpoint. A checkpoint that does not number its layers gives the smallest
+        input of any kernel, which is right up to 25 channels.
+    """
+    entry: tuple[int, int] | None = None     # (layer, channels)
+    channels = []
+    for key, shape in _shapes(checkpoint_dir).items():
+        if len(shape) != 4 or _is_skip(shape):
             continue
-        in_dims.append(int(shp[2]))
-        m = _MODEL_LAYER_KEY.match(key)
-        if m is not None and (entry is None or int(m.group(1)) < entry[0]):
-            entry = (int(m.group(1)), int(shp[2]))
+        channels.append(int(shape[2]))
+        layer = _MODEL_LAYER_KEY.match(key)
+        if layer is not None and (entry is None or int(layer.group(1)) < entry[0]):
+            entry = (int(layer.group(1)), int(shape[2]))
     if entry is not None:
         return entry[1]
-    return min(in_dims) if in_dims else None
+    return min(channels, default=None)
 
 
-def infer_checkpoint_num_res_blocks(checkpoint_dir: str,
-                                    skip_kernel_size: int = 5) -> int | None:
-    """Trunk depth (``num_res_blocks``) a saved checkpoint's model has, or None.
+def infer_checkpoint_num_res_blocks(checkpoint_dir: str) -> int | None:
+    """Return the number of residual blocks of the network in a checkpoint folder.
 
-    WDSR's weighted layers are: 1 entry conv + 3 convs per res block + 1
-    main-branch output conv + the skip conv(s) (and, when present, the
-    learned output knee, which is not counted) — and the skip convs are the
-    only ``skip_kernel_size``-sided kernels in the model. Counting the
-    distinct ``layer_with_weights-N`` indices under the checkpoint's
-    ``model/`` prefix (which excludes optimizer slot duplicates) therefore
-    gives ``L = 3·B + 2 + n_skip`` → ``B = (L - 2 - n_skip) / 3``.
+    The layers with weights are the entry convolution, three per block, the output convolution of the trunk,
+    the skip convolutions, and the learned output knee if there is one.
 
-    This is what lets members of DIFFERENT depths coexist in one ensemble:
-    every load path asks the checkpoint how deep it is instead of trusting a
-    global default. Returns None when there is no checkpoint, it is
-    unreadable, or the layer count doesn't match the WDSR layout.
+    Returns
+    -------
+    int or None
+        None without a readable checkpoint, or if its layers are not those of this network.
     """
-    latest = tf.train.latest_checkpoint(checkpoint_dir)
-    if latest is None:
-        return None
-    try:
-        reader = tf.train.load_checkpoint(latest)
-        shapes = reader.get_variable_to_shape_map()
-    except Exception:    # pragma: no cover — unreadable ckpt → caller default
-        return None
     layers: set[int] = set()
-    skip_layers: set[int] = set()
-    head_layers: set[int] = set()
-    for key, shp in shapes.items():
-        m = _MODEL_LAYER_KEY.match(key)
-        if m is None:
+    others: set[int] = set()
+    has_skip = False
+    for key, shape in _shapes(checkpoint_dir).items():
+        match = _MODEL_LAYER_KEY.match(key)
+        if match is None:
             continue
-        idx = int(m.group(1))
-        layers.add(idx)
-        if (len(shp) == 4 and shp[0] == skip_kernel_size
-                and shp[1] == skip_kernel_size):
-            skip_layers.add(idx)
+        layer = int(match.group(1))
+        layers.add(layer)
+        if _is_skip(shape):
+            has_skip = True
+            others.add(layer)
         if f"/{KNEE_WEIGHT_NAME}/" in key:
-            head_layers.add(idx)        # the learned output knee: not a conv
-    if not layers or not skip_layers:
+            others.add(layer)
+    in_blocks = len(layers - others) - 2
+    if not has_skip or in_blocks <= 0 or in_blocks % 3:
         return None
-    trunk = len(layers - head_layers) - 2 - len(skip_layers)
-    if trunk <= 0 or trunk % 3:
-        return None
-    return trunk // 3
+    return in_blocks // 3
 
 
 def _learned_head(checkpoint_dir: str) -> tuple[np.ndarray, tuple[float, float]] | None:
-    """``(logits, (min_e, max_e))`` of a checkpoint's learned output head, or
-    ``None`` without one. A head saved before its bounds were stored in it
-    has the legacy 0.1…10⁴ e⁻ bounds."""
-    latest = tf.train.latest_checkpoint(checkpoint_dir)
-    if latest is None:
-        return None
-    suffix = "/.ATTRIBUTES/VARIABLE_VALUE"
-    try:
-        reader = tf.train.load_checkpoint(latest)
+    """The weights of the learned output knee and its bounds, electrons; None for a network without one."""
+    def read(reader: Any) -> tuple[np.ndarray, tuple[float, float]] | None:
         keys = [key for key in reader.get_variable_to_shape_map()
-                if key.startswith("model/") and key.endswith(suffix)]
-        logits = [k for k in keys if k.endswith(f"/{KNEE_WEIGHT_NAME}{suffix}")]
+                if key.startswith("model/") and key.endswith(_VALUE)]
+        logits = [key for key in keys if key.endswith(f"/{KNEE_WEIGHT_NAME}{_VALUE}")]
         if not logits:
             return None
-        stored = [k for k in keys if k.endswith(f"/{KNEE_BOUNDS_NAME}{suffix}")]
-        bounds = ((LEGACY_KNEE_MIN_E, KNEE_MAX_E) if not stored else
-                  stored_bounds(reader.get_tensor(stored[0])))
+        stored = [key for key in keys if key.endswith(f"/{KNEE_BOUNDS_NAME}{_VALUE}")]
+        bounds = stored_bounds(reader.get_tensor(stored[0])) if stored else (LEGACY_KNEE_MIN_E, KNEE_MAX_E)
         return reader.get_tensor(logits[0]), bounds
-    except Exception:    # pragma: no cover — unreadable ckpt → no head
-        return None
+
+    return _read_latest(checkpoint_dir, read)
 
 
 def infer_checkpoint_learned_output_knee(checkpoint_dir: str) -> tuple[float, ...] | None:
-    """The per-band learned output knees (e⁻) a checkpoint's model carries,
-    or ``None`` for a model without the learned head. Like depth, this is
-    read from the checkpoint itself: the head changes the layer graph and the
-    meaning of the output (electrons instead of asinh)."""
+    """Return the learned output knee of every band, electrons; None for a network without them."""
     head = _learned_head(checkpoint_dir)
     if head is None:
         return None
@@ -169,8 +147,7 @@ def infer_checkpoint_learned_output_knee(checkpoint_dir: str) -> tuple[float, ..
 
 
 def infer_checkpoint_learned_knee_bounds(checkpoint_dir: str) -> tuple[float, float] | None:
-    """The ``(min, max)`` electrons a checkpoint's learned output knee is
-    bounded to, or ``None`` for a model without the learned head."""
+    """Return the bounds of the learned output knees, electrons; None for a network without them."""
     head = _learned_head(checkpoint_dir)
     return None if head is None else head[1]
 
@@ -180,12 +157,10 @@ _TRACK_DIR = re.compile(r"loss_best|final|milestones|step_\d+")
 
 
 def member_search_dirs(checkpoint_dir: str) -> list[str]:
-    """Folders that may hold the files describing a checkpoint, nearest first.
+    """Return the folders that may hold the files describing a checkpoint, nearest first.
 
-    A member keeps ``origin.json`` in its root, while its other checkpoints
-    sit below it (``loss_best/``, ``final/``, ``milestones/step_*/``). The
-    search climbs through those folders to the root; a checkpoint folder of
-    any other name is followed by its parent only.
+    A network keeps ``origin.json`` in its root folder, and further checkpoints below it: ``loss_best/``,
+    ``final/``, ``milestones/step_*/``. For a folder of any other name that is the folder and its parent.
     """
     folder = os.path.abspath(checkpoint_dir)
     dirs = [folder]
@@ -197,9 +172,8 @@ def member_search_dirs(checkpoint_dir: str) -> list[str]:
     return dirs
 
 
-def _origin_value(checkpoint_dir: str, key: str, convert):
-    """``convert(origin[key])`` from the nearest ``origin.json`` that records
-    ``key``, or ``None``."""
+def _origin_value[T](checkpoint_dir: str, key: str, convert: Callable[[Any], T]) -> T | None:
+    """``convert(origin[key])`` from the nearest ``origin.json`` that has ``key``, or None."""
     for folder in member_search_dirs(checkpoint_dir):
         try:
             with open(os.path.join(folder, "origin.json")) as f:
@@ -212,28 +186,21 @@ def _origin_value(checkpoint_dir: str, key: str, convert):
 
 
 def infer_checkpoint_asinh_knee(checkpoint_dir: str) -> float | None:
-    """The asinh knee (electrons) a POLISH checkpoint trained under,
-    read from its ``origin.json`` (see :func:`member_search_dirs`). Unlike
-    depth, the knee can't be introspected from weights — it's a normalization
-    of the *inputs*, recorded only in the sidecar. ``None`` when there is no
-    sidecar or no ``asinh_knee`` field → the caller falls back to the per-band
-    config default (100 e⁻), which is what every pre-knob member trained under.
+    """Return the knee of a POLISH checkpoint, electrons; None if it is not recorded.
+
+    It describes the input, not the weights, so only ``origin.json`` knows it. Networks without a record
+    have the default knee of the bands.
     """
     return _origin_value(checkpoint_dir, "asinh_knee", float)
 
 
 def infer_checkpoint_asinh_knees(checkpoint_dir: str) -> tuple[float, ...] | None:
-    """The input knees a EuclidPOLISH checkpoint trained under (``asinh_knees``
-    in its ``origin.json``, found as for the single knee); ``None`` for
-    POLISH."""
-    return _origin_value(checkpoint_dir, "asinh_knees",
-                         lambda knees: tuple(float(q) for q in knees)) or None
+    """Return the input knees of a EuclidPOLISH checkpoint, electrons; None for POLISH."""
+    return _origin_value(checkpoint_dir, "asinh_knees", lambda knees: tuple(float(q) for q in knees)) or None
 
 
 def infer_checkpoint_output_knee_start(checkpoint_dir: str) -> float | None:
-    """Where the learned output knees of EuclidPOLISH started, electrons
-    (``learned_output_knee`` in its ``origin.json``); ``None`` if it is not
-    recorded."""
+    """Return where the learned output knees started, electrons; None if it is not recorded."""
     return _origin_value(checkpoint_dir, "learned_output_knee", lambda head: head.get("init_e"))
 
 
@@ -244,208 +211,120 @@ def refuse_starless(checkpoint_dir: str) -> None:
 
 
 def infer_checkpoint_artifact_mask(checkpoint_dir: str) -> str | None:
-    """Version of the NISP artifact mask that the training input of a member
-    went through (``nisp_artefacts_input_version`` in its ``origin.json``);
-    ``None`` without one."""
+    """Return the version of the NISP artifact mask on the training input; None if it was not masked."""
     return _origin_value(checkpoint_dir, "nisp_artefacts_input_version", str)
 
 
 def checkpoint_step(checkpoint_dir: str) -> int | None:
-    """The persisted ``ckpt.step`` of the latest checkpoint, or ``None``.
+    """Return the training step of the latest checkpoint; None without one that records it."""
+    return _read_latest(checkpoint_dir, lambda reader: int(reader.get_tensor(f"step{_VALUE}")))
 
-    Reads the step variable straight off the checkpoint file (no model
-    build) — the authoritative "how far has this member trained" used by
-    continue-mode target computation.
+
+def infer_checkpoint_nchan_out(checkpoint_dir: str, scale: int, nchan_in: int) -> int | None:
+    """Return the number of output bands of the network in a checkpoint folder.
+
+    The kernels of the skip branch tell it. A single one reads all ``nchan_in`` channels and has
+    ``nchan_out * scale**2`` outputs. Otherwise there is one per band, which reads that band at each of ``K``
+    knees, and ``nchan_in = K * nchan_out``.
+
+    Returns
+    -------
+    int or None
+        None without a readable checkpoint, or if it has no such kernel.
     """
-    latest = tf.train.latest_checkpoint(checkpoint_dir)
-    if latest is None:
-        return None
-    try:
-        reader = tf.train.load_checkpoint(latest)
-        return int(reader.get_tensor("step/.ATTRIBUTES/VARIABLE_VALUE"))
-    except Exception:            # unreadable / legacy layout → caller decides
-        return None
-
-
-def infer_checkpoint_nchan_out(
-    checkpoint_dir: str, scale: int, nchan_in: int,
-    skip_kernel_size: int = 5,
-) -> int | None:
-    """Number of SR output channels a saved checkpoint's model emits, or None.
-
-    Discriminates via the skip-branch conv kernels — the only
-    ``skip_kernel_size``-sided (default 5×5) kernels in the model:
-
-      * dense (legacy) skip — ONE kernel ``(5, 5, nchan_in, nchan_out·scale²)``
-        → ``nchan_out = out_dim / scale²``. Covers the historical
-        4-in/1-out checkpoints and every VIS-only (1→1) model.
-      * per-band skip (the 4-band model) — per-band kernels
-        ``(5, 5, 1, scale²)`` with ``nchan_in > 1`` → ``nchan_out = nchan_in``.
-      * per-band skip over ``K`` knees (a single-image multi-knee member) —
-        per-band kernels ``(5, 5, K, scale²)`` → ``nchan_out = nchan_in / K``.
-
-    Returns None if no checkpoint / unreadable / no 5×5 kernel found
-    (caller falls back to its default).
-    """
-    latest = tf.train.latest_checkpoint(checkpoint_dir)
-    if latest is None:
-        return None
-    try:
-        reader = tf.train.load_checkpoint(latest)
-        shapes = reader.get_variable_to_shape_map()
-    except Exception:    # pragma: no cover — unreadable ckpt → caller default
-        return None
-    skip_kernels = {
-        tuple(shp) for shp in shapes.values()
-        if len(shp) == 4 and shp[0] == skip_kernel_size
-        and shp[1] == skip_kernel_size
-    }
-    for shp in skip_kernels:
-        if shp[2] == nchan_in:                 # dense skip (legacy / 1-ch)
-            return int(shp[3] // scale ** 2)
-    if any(shp[2] == 1 for shp in skip_kernels):
-        return int(nchan_in)                   # per-band skip: out == in
-    for shp in skip_kernels:
-        knees = int(shp[2])
-        if knees > 1 and shp[3] == scale ** 2 and nchan_in % knees == 0:
-            return int(nchan_in // knees)      # per-band skip over K knees
+    kernels = {(int(shape[2]), int(shape[3])) for shape in _shapes(checkpoint_dir).values()
+               if _is_skip(shape)}
+    for inputs, outputs in kernels:
+        if inputs == nchan_in:
+            return outputs // scale ** 2
+    for knees, outputs in kernels:
+        if outputs == scale ** 2 and nchan_in % knees == 0:
+            return nchan_in // knees
     return None
 
 
-def load_model_from_checkpoint(
-    checkpoint_dir: str,
-    scale: int,
-    num_res_blocks: int = Config.DEFAULT_NUM_RES_BLOCKS,
-    nchan_in: int | None = None,
-    nchan_out: int | None = None,
-):
-    """Build a WDSR model and restore weights from a TF checkpoint directory.
+def load_model_from_checkpoint(checkpoint_dir: str, scale: int,
+                               num_res_blocks: int = Config.DEFAULT_NUM_RES_BLOCKS) -> Model:
+    """Build the network of a checkpoint folder and restore its weights.
 
-    ``nchan_in`` is normally inferred from the checkpoint itself (see
-    :func:`infer_checkpoint_nchan_in`), so a VIS-only (1-channel) and a
-    standard (4-channel) checkpoint both load correctly with no caller
-    changes. An explicitly passed ``nchan_in`` is honoured only when the
-    checkpoint can't be introspected; if it disagrees with the checkpoint, the
-    checkpoint wins (building a mismatched model would silently leave the input
-    layer at random init under ``expect_partial``).
+    Depth, channels and the bounds of the learned knees come from the checkpoint, because a network of
+    another shape would keep random weights where the checkpoint has none.
+
+    Parameters
+    ----------
+    checkpoint_dir : str
+        The folder.
+    scale : int
+        Output pixels per input pixel along each axis.
+    num_res_blocks : int
+        Depth for a checkpoint that does not tell its own.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the folder holds no checkpoint.
+    ValueError
+        If the network is neither POLISH nor EuclidPOLISH.
     """
-    ckpt_nchan_in = infer_checkpoint_nchan_in(checkpoint_dir)
-    if ckpt_nchan_in is not None:
-        if nchan_in is not None and nchan_in != ckpt_nchan_in:
-            print(f"  note: checkpoint has nchan_in={ckpt_nchan_in} "
-                  f"(requested {nchan_in}); using the checkpoint's.")
-        nchan_in = ckpt_nchan_in
-    if nchan_in is None:
-        nchan_in = 1
-
-    # Output channels likewise come from the checkpoint: a 4-band
-    # (VIS+NISP → VIS+NISP, per-band skip) model and a legacy 4-in/1-out
-    # or VIS-only model all load with no caller changes. The skip-branch
-    # structure differs between the two (per-band vs dense), so building
-    # the wrong one would mis-restore — the checkpoint wins over any
-    # explicitly passed value.
-    ckpt_nchan_out = infer_checkpoint_nchan_out(
-        checkpoint_dir, scale=scale, nchan_in=nchan_in)
-    if ckpt_nchan_out is not None:
-        if nchan_out is not None and nchan_out != ckpt_nchan_out:
-            print(f"  note: checkpoint has nchan_out={ckpt_nchan_out} "
-                  f"(requested {nchan_out}); using the checkpoint's.")
-        nchan_out = ckpt_nchan_out
-    if nchan_out is None:
-        # New-style default: band k in → band k out.
-        nchan_out = nchan_in
-
-    # Trunk depth likewise comes from the checkpoint — members of different
-    # depths (e.g. 32- and 64-block) coexist in one ensemble, so the caller's
-    # value is only a fallback. A depth mismatch would restore a prefix of the
-    # trunk and leave the rest at random init under ``expect_partial``.
-    ckpt_blocks = infer_checkpoint_num_res_blocks(checkpoint_dir)
-    if ckpt_blocks is not None:
-        if ckpt_blocks != num_res_blocks:
-            print(f"  note: checkpoint has num_res_blocks={ckpt_blocks} "
-                  f"(requested {num_res_blocks}); using the checkpoint's.")
-        num_res_blocks = ckpt_blocks
-
-    # EuclidPOLISH has a learned output knee and reads every band at K knees
-    # (nchan_in = K · nchan_out). A POLISH with one output band may read more
-    # bands than it returns; with several, it returns those that it reads.
-    # The bounds of the learned knees come from the checkpoint too (older
-    # layers: a 0.1 e⁻ floor); the restore below sets the knees.
-    learned = infer_checkpoint_learned_output_knee(checkpoint_dir)
-    input_knees = 1 if learned is None and nchan_out == 1 else nchan_in // nchan_out
-    network_kind(input_knees, learned_output_knee=learned is not None)
-    bounds = infer_checkpoint_learned_knee_bounds(checkpoint_dir)
-    model = wdsr(
-        scale=scale, num_res_blocks=num_res_blocks,
-        nchan_in=nchan_in, nchan_out=nchan_out, input_knees=input_knees,
-        **({} if bounds is None else
-           {"learned_output_knee": middle_knee(*bounds), "learned_knee_bounds": bounds}),
-    )
-    checkpoint = tf.train.Checkpoint(model=model)
     latest = tf.train.latest_checkpoint(checkpoint_dir)
     if latest is None:
         raise FileNotFoundError(f"No checkpoint found in {checkpoint_dir}")
-    checkpoint.restore(latest).expect_partial()
-    head = ("" if learned is None else
-            ", learned output knees " + "/".join(f"{q:.3g}" for q in learned) + " e⁻")
+    nchan_in = infer_checkpoint_nchan_in(checkpoint_dir) or 1
+    nchan_out = infer_checkpoint_nchan_out(checkpoint_dir, scale=scale, nchan_in=nchan_in) or nchan_in
+    blocks = infer_checkpoint_num_res_blocks(checkpoint_dir) or num_res_blocks
+    if blocks != num_res_blocks:
+        print(f"  note: checkpoint has num_res_blocks={blocks} "
+              f"(requested {num_res_blocks}); using the checkpoint's.")
+
+    learned = infer_checkpoint_learned_output_knee(checkpoint_dir)
+    # A POLISH with one output band may read more bands than it returns.
+    input_knees = 1 if learned is None and nchan_out == 1 else nchan_in // nchan_out
+    network_kind(input_knees, learned_output_knee=learned is not None)
+    bounds = infer_checkpoint_learned_knee_bounds(checkpoint_dir)
+    # The restored weights replace the start of the knee.
+    head = ({} if bounds is None else
+            {"learned_output_knee": middle_knee(*bounds), "learned_knee_bounds": bounds})
+    model = wdsr(scale=scale, num_res_blocks=blocks, nchan_in=nchan_in, nchan_out=nchan_out,
+                 input_knees=input_knees, **head)
+    tf.train.Checkpoint(model=model).restore(latest).expect_partial()
+    knees = ("" if learned is None else
+             ", learned output knees " + "/".join(f"{q:.3g}" for q in learned) + " e⁻")
     print(f"Model restored from checkpoint at {latest} "
-          f"(nchan_in={nchan_in}, nchan_out={nchan_out}{head}).")
+          f"(nchan_in={nchan_in}, nchan_out={nchan_out}{knees}).")
     return model
 
 
-def _model_input(model, lr_input, n_knees: int = 1) -> tuple[np.ndarray, np.ndarray]:
-    """``lr_input`` (``.npy`` path or array, electrons) → ``(lr_data,
-    lr_for_model)``: the loaded array and its ``(H, W, C)`` bands matched to
-    what the model reads (``n_knees`` stretched copies of each band for a
-    multi-knee member)."""
+def _model_input(model: Model, lr_input: str | np.ndarray, n_knees: int) -> np.ndarray:
+    """The bands ``(H, W, C)`` that the network reads, electrons.
+
+    ``lr_input`` is an array, or the path of a ``.npy`` file, with or without a band axis. VIS is its first
+    band, so a network of VIS alone reads the first one.
+    """
     if isinstance(lr_input, str):
-        if lr_input.endswith(".npy"):
-            lr_data = np.load(lr_input).astype(np.float32)
-        else:
-            raise ValueError(
-                f"Unsupported file format: {lr_input}. "
-                "Inputs must be .npy in raw electron units."
-            )
-    else:
-        lr_data = np.asarray(lr_input, dtype=np.float32)
+        if not lr_input.endswith(".npy"):
+            raise ValueError(f"Unsupported file format: {lr_input}. "
+                             "Inputs must be .npy in raw electron units.")
+        lr_input = np.load(lr_input)
+    lr = np.asarray(lr_input, dtype=np.float32)
+    if lr.ndim not in (2, 3):
+        raise ValueError(f"reconstruct(): expected 2D or 3D input, got shape {lr.shape}")
+    if lr.ndim == 2:
+        lr = lr[:, :, None]
+    n_in = int(model.input_shape[-1]) // n_knees
+    if lr.shape[-1] < n_in:
+        raise ValueError(f"reconstruct(): model expects {n_in} input channels but the LR input has only "
+                         f"{lr.shape[-1]}")
+    return lr[..., :n_in]
 
-    # Normalize input to a (H, W, C) tensor for the model. Three shapes
-    # we accept:
-    #   2D (H, W)           — single-channel image
-    #   3D (H, W, 1)        — single-channel with an explicit channel axis
-    #   3D (H, W, C)        — multi-band cube (e.g. C=4 for VIS+Y_E+J_E+H_E)
-    if lr_data.ndim == 2:
-        lr_for_model = lr_data[:, :, None]              # → (H, W, 1)
-    elif lr_data.ndim == 3:
-        lr_for_model = lr_data                          # already (H, W, C)
-    else:
-        raise ValueError(
-            f"reconstruct(): expected 2D or 3D input, got shape {lr_data.shape}"
-        )
 
-    # Match the cube to what the model expects. A VIS-only (1-channel) model
-    # gets just VIS (channel 0); a 4-channel model gets the full stack. The
-    # LR band order is [VIS, Y_E, J_E, H_E] (VIS first), so ``[..., :n_in]``
-    # selects the right leading channels for either. Callers can therefore
-    # always hand us the full 4-band cube and let the model decide.
-    try:
-        n_in = int(model.inputs[0].shape[-1]) // max(int(n_knees), 1)
-    except (AttributeError, IndexError, TypeError):
-        n_in = lr_for_model.shape[-1]
-    c = lr_for_model.shape[-1]
-    if c > n_in:
-        lr_for_model = lr_for_model[..., :n_in]
-    elif c < n_in:
-        raise ValueError(
-            f"reconstruct(): model expects {n_in} input channels but the LR "
-            f"input has only {c}"
-        )
-    return lr_data, lr_for_model
+def _run(model: Model, stretched: tf.Tensor) -> np.ndarray:
+    """The output of the network for one image."""
+    return model(tf.expand_dims(stretched, axis=0))[0].numpy().astype(np.float32)
 
 
 def reconstruct(
-    model,
-    lr_input,
+    model: Model,
+    lr_input: str | np.ndarray,
     *,
     knee: float | None = None,
     knees: Sequence[float] | None = None,
@@ -473,21 +352,13 @@ def reconstruct(
     sr_data : ndarray, shape (H', W', C) or (H', W'), electrons
         Without a band axis for a POLISH network with one output band.
     """
-    lr_data, lr_for_model = _model_input(model, lr_input, len(knees) if knees else 1)
-    lr_display = lr_data[..., 0] if lr_data.ndim == 3 else lr_data
+    lr = _model_input(model, lr_input, len(knees) if knees else 1)
     if knees:
-        stretched = asinh_stretch_multi_knee(tf.constant(lr_for_model), knees)
         # The last layer, the learned output knee, returns electrons.
-        return lr_display, resolve_single(model, stretched).numpy().astype(np.float32)
+        return lr[..., 0], _run(model, asinh_stretch_multi_knee(tf.constant(lr), knees))
 
-    lr_stretched = asinh_stretch_lr(
-        tf.constant(lr_for_model), knee=knee).numpy().astype(np.float32)
-    sr_stretched = resolve_single(model, tf.constant(lr_stretched)).numpy().astype(np.float32)
+    stretched = _run(model, asinh_stretch_lr(tf.constant(lr), knee=knee))
     # A guard against an untrained network: sinh(20) is about 2.4e8, above any real source, and finite.
-    sr_stretched = np.clip(sr_stretched, -20.0, 20.0)
-    sr_data = inverse_asinh_stretch_hr(
-        tf.constant(sr_stretched), knee=knee
-    ).numpy().astype(np.float32)
-    if sr_data.ndim == 3 and sr_data.shape[-1] == 1:
-        sr_data = sr_data[..., 0]
-    return lr_display, sr_data
+    stretched = np.clip(stretched, -20.0, 20.0)
+    sr = inverse_asinh_stretch_hr(tf.constant(stretched), knee=knee).numpy().astype(np.float32)
+    return lr[..., 0], sr[..., 0] if sr.shape[-1] == 1 else sr

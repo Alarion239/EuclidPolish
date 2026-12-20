@@ -29,10 +29,10 @@ from euclid_polish.training.inference import (
     member_search_dirs,
     refuse_starless,
 )
+from euclid_polish.training.models.wdsr import SKIP_KERNEL_SIZE
 
 ORIGIN_FILENAME = "origin.json"
 _VALUE = ".ATTRIBUTES/VARIABLE_VALUE"
-_SKIP_KERNEL = (5, 5)
 
 
 def latest_checkpoint(folder: str | Path) -> str:
@@ -215,7 +215,7 @@ def _scale(shapes: Mapping[str, list[int]], nchan_in: int) -> int:
     """Upscaling factor: a skip convolution of one band has ``scale**2`` outputs. The single skip convolution
     of older networks does not tell; those were all built for a factor of two."""
     for shape in shapes.values():
-        if len(shape) == 4 and tuple(shape[:2]) == _SKIP_KERNEL and shape[2] < nchan_in:
+        if len(shape) == 4 and shape[0] == shape[1] == SKIP_KERNEL_SIZE and shape[2] < nchan_in:
             return math.isqrt(int(shape[3]))
     return EUCLID.rebin
 

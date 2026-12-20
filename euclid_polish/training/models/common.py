@@ -18,16 +18,6 @@ _STRETCH_SCALE = tf.constant(float(Config.STRETCH_SCALE_E), dtype=tf.float32)
 _SINH_CLIP     = tf.constant(float(Config.SINH_STRETCH_CLIP), dtype=tf.float32)  # sinh(clip)·k ≈ 2.4e10
 
 
-# ---------------------------------------------------------------------------
-# Inference helpers
-# ---------------------------------------------------------------------------
-
-def resolve_single(model, lr):
-    """Run SR on one image. Input/output are asinh-stretched float32."""
-    sr = model(tf.expand_dims(lr, axis=0))
-    return sr[0]
-
-
 def _to_electrons(stretched: tf.Tensor, knee: float | None = None) -> tf.Tensor:
     """Invert the loader's asinh: stretched → raw electrons, at the member's
     ``knee`` (e⁻), else the config default ``STRETCH_SCALE_E``."""
