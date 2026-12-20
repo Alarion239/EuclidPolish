@@ -7,7 +7,6 @@ run have a module each: the compiled steps (:mod:`~euclid_polish.training.steps`
 :mod:`~euclid_polish.training.plateau`) and the loop (:mod:`~euclid_polish.training.training_run`).
 """
 
-import contextlib
 import random
 from collections.abc import Callable, Iterator, Sequence
 from typing import Any
@@ -60,9 +59,7 @@ def seed_everything(seed: int, *, deterministic: bool = False) -> None:
     np.random.seed(seed)
     tf.random.set_seed(seed)
     if deterministic:
-        # Where TensorFlow cannot do it, the seed still applies.
-        with contextlib.suppress(Exception):
-            tf.config.experimental.enable_op_determinism()
+        tf.config.experimental.enable_op_determinism()
 
 
 class Trainer:
