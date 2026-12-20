@@ -200,7 +200,8 @@ What behaves differently for code that already used the package:
 - A settings file, queue, job log or star catalog that could not be read was taken for an empty one, and the next
   save replaced it. It is now reported and kept.
 - A galaxy query whose every request failed replaced the stored catalog by an empty one.
-- A failed download of TNG properties was stored as a finished galaxy. It is now repeated.
+- Failed downloads were stored as finished: the properties of a TNG galaxy, the overlap of a JWST image with Euclid,
+  and star cutouts that the console copies from the cluster. They are now reported and repeated.
 - The extraction of PSFs counted some rejected stars under the wrong reason.
 - The training curve of a cluster job had no PSNR per band.
 - A cluster job whose argument contained a line break got a script that Slurm refuses.
