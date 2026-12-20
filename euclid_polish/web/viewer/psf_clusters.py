@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 from typing import Any
 
@@ -11,7 +10,7 @@ from astropy.io import fits
 
 from euclid_polish.config import Config
 from euclid_polish.io import fits_values
-from euclid_polish.io.tolerant import finite
+from euclid_polish.io.tolerant import finite, read_json
 from euclid_polish.psf.core import PSF
 from euclid_polish.web import job_config
 from euclid_polish.web.helpers.status import _cached_fasrc_psf_dir, _cached_psf_clusters_json
@@ -47,13 +46,7 @@ def _cluster_count(path: str) -> int:
 def _cluster_positions() -> list[dict[str, Any]]:
     """The centers of the clusters in the synchronized metadata, none when it is missing or damaged."""
     path = _cached_psf_clusters_json()
-    if not path:
-        return []
-    try:
-        with open(path) as handle:
-            clusters = json.load(handle).get("clusters", [])
-    except (OSError, ValueError, AttributeError):
-        return []
+    clusters = ((read_json(path) if path else None) or {}).get("clusters", [])
     return [cluster if isinstance(cluster, dict) else {} for cluster in clusters]
 
 

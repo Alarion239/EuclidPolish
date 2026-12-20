@@ -32,7 +32,7 @@ from typing import Any
 
 from euclid_polish.image.core import Image
 from euclid_polish.image.tfio import deserialize_image, tfrecord_path
-from euclid_polish.io.tolerant import finite, truthy
+from euclid_polish.io.tolerant import finite, read_json, truthy
 
 #: Record splits, the held-out one first (evaluations prefer it).
 SUBSETS = ("test", "validate", "train")
@@ -249,12 +249,8 @@ def records_generation(records_dir: str, subset: str) -> dict[str, Any] | None:
         artifact_id = records_artifact_id(path)
         if artifact_id is None:
             continue
-        try:
-            with open(os.path.join(records_dir, artifact_sidecar_name(artifact_id))) as handle:
-                sidecar = json.load(handle)
-        except (OSError, ValueError):
-            continue
-        descriptors = sidecar.get("descriptors") if isinstance(sidecar, Mapping) else None
+        sidecar = read_json(os.path.join(records_dir, artifact_sidecar_name(artifact_id))) or {}
+        descriptors = sidecar.get("descriptors")
         kinds = descriptors.get("psf_kinds") if isinstance(descriptors, Mapping) else None
         if isinstance(kinds, Mapping) and kinds:
             return {"psf_kinds": {str(band): str(value) for band, value in kinds.items()},

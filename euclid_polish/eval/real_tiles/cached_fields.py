@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +12,7 @@ from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import headers, tile_entry
 from euclid_polish.eval.real_tiles.tile_source import TileSource
 from euclid_polish.io.fs_stamp import tree_stamp
+from euclid_polish.io.tolerant import read_json
 
 FIELD_SIZE = 2560
 TILE_SIZE = 256
@@ -37,11 +37,7 @@ def manifest_path(identifier: str) -> Path:
 
 
 def read_manifest(identifier: str) -> dict[str, Any] | None:
-    try:
-        with manifest_path(identifier).open() as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return None
+    return read_json(manifest_path(identifier))
 
 
 def list_fields() -> list[dict[str, Any]]:

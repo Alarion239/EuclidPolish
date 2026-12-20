@@ -17,6 +17,7 @@ import time
 from typing import Any
 
 from euclid_polish.config import Config
+from euclid_polish.io.tolerant import read_json
 
 PENDING_NAME = "stale_purge_pending.json"
 _MAX_REASONS = 20
@@ -29,12 +30,7 @@ def pending_path() -> str:
 
 def read_pending() -> dict[str, Any] | None:
     """The pending request (``reasons``, ``requested_at``) or ``None``."""
-    try:
-        with open(pending_path()) as handle:
-            value = json.load(handle)
-    except (OSError, ValueError):
-        return None
-    return value if isinstance(value, dict) else None
+    return read_json(pending_path())
 
 
 def request_stale_purge(reason: str) -> None:

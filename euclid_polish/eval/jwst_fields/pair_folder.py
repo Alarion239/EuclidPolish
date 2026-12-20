@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import json
 import os
 import shutil
 import tempfile
@@ -12,17 +11,13 @@ from pathlib import Path
 from typing import Any
 
 from euclid_polish.eval.real_tiles import pairs
+from euclid_polish.io.tolerant import read_json
 
 
 def usable_manifest(directory: Path) -> dict[str, Any] | None:
     """The manifest of the saved pair in ``directory``, or None when the pair is absent or incomplete."""
-    try:
-        manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    if isinstance(manifest, dict) and pairs.pair_is_usable(directory, manifest):
-        return manifest
-    return None
+    manifest = read_json(directory / "manifest.json")
+    return manifest if manifest is not None and pairs.pair_is_usable(directory, manifest) else None
 
 
 @contextlib.contextmanager

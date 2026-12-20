@@ -16,6 +16,7 @@ from typing import Any
 from flask import jsonify
 
 from euclid_polish.config import Config
+from euclid_polish.io.tolerant import as_int, read_json
 from euclid_polish.web import fasrc_config
 from euclid_polish.web import fasrc_fetcher as _fasrc_fetcher
 from euclid_polish.web.cluster.login_node import conda_activate_snippet
@@ -111,11 +112,7 @@ def _sync_clusters_meta(cfg) -> dict[str, Any]:
         force=True, max_bytes=16 * 1024 * 1024)
     if not r.ok or r.local_path is None:
         return {"ok": False, "error": r.error or "rsync of the metadata failed"}
-    try:
-        with open(r.local_path) as f:
-            n = int(json.load(f).get("n_clusters", 0))
-    except (OSError, ValueError):
-        n = 0
+    n = as_int((read_json(r.local_path) or {}).get("n_clusters")) or 0
     return {"ok": True, "n_clusters": n, "local_path": r.local_path}
 
 

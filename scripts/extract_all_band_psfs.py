@@ -56,6 +56,7 @@ if _PROJECT_ROOT not in sys.path:
 import numpy as np
 
 from euclid_polish.config import BandConfig, Config
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.observability.reporter import Reporter
 from euclid_polish.psf import PSF, PSFSet
 from euclid_polish.psf.psf_extractor import (
@@ -119,13 +120,7 @@ class EpsfCache:
         ``signature`` holds the cluster members and the extraction settings.
         """
         os.makedirs(self.directory, exist_ok=True)
-        old = None
-        if os.path.isfile(self._signature_path):
-            try:
-                with open(self._signature_path) as f:
-                    old = json.load(f)
-            except (OSError, json.JSONDecodeError):
-                old = None
+        old = read_json(self._signature_path)
         if old != signature:
             self._remove_files()
             with open(self._signature_path, "w") as f:

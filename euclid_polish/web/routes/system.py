@@ -48,6 +48,7 @@ from euclid_polish.eval.stored_models import locations, model_list, model_specs,
 from euclid_polish.eval.stored_models.score_store import scores_dir
 from euclid_polish.forward.record_sets import provenance
 from euclid_polish.io.disk import MIN_FREE_BYTES
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.tracking.store import TrackingStore
 from euclid_polish.web import errors, fasrc_fetcher
 from euclid_polish.web.errors import flag_arg
@@ -309,12 +310,8 @@ def _read_disk_cache() -> dict[str, Any] | None:
     with _LOCK:
         if _DISK_CACHE is not None:
             return _DISK_CACHE
-    try:
-        with open(DISK_USAGE_CACHE_PATH) as handle:
-            payload = json.load(handle)
-    except (OSError, ValueError):
-        return None
-    if not isinstance(payload, dict):
+    payload = read_json(DISK_USAGE_CACHE_PATH)
+    if payload is None:
         return None
     with _LOCK:
         _DISK_CACHE = payload

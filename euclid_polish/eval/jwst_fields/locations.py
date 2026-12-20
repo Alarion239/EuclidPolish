@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import hashlib
-import json
 import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -13,9 +12,11 @@ from typing import Any
 from astropy.io import fits
 
 from euclid_polish.catalog.jwst_overlap import overlap_root
+from euclid_polish.eval.jwst_fields.pair_folder import usable_manifest
 from euclid_polish.eval.real_tiles import pairs
 from euclid_polish.image.wcs import angular_separation_arcsec
 from euclid_polish.io.archive_values import jsonable, number_of, safe_name, text_of
+from euclid_polish.io.tolerant import read_json
 
 _JWST_FILTER = re.compile(r"(?:^|[-_])((?:f|F)\d{3,4}[a-zA-Z0-9]*)")
 _OVERLAP_FILENAMES = (
@@ -88,15 +89,9 @@ def _coverage_key(ra: float, dec: float) -> str:
 
 
 def _load_coverage_scan() -> dict[str, Any]:
-    path = coverage_scan_path()
-    if not path.exists():
-        return {"version": 2, "results": {}}
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {"version": 2, "results": {}}
+    payload = read_json(coverage_scan_path())
     if (
-        not isinstance(payload, dict)
+        payload is None
         or payload.get("version") != 2
         or not isinstance(payload.get("results"), dict)
     ):
@@ -179,14 +174,8 @@ def overlap_rows() -> tuple[list[dict[str, Any]], dict[str, Any]]:
 
     manifest: dict[str, Any] = {}
     for name in ("esa_partial.json", "mast_partial.json", "overlap.json", "esa.json", "mast.json"):
-        path = root / name
-        if not path.exists():
-            continue
-        try:
-            candidate = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        if isinstance(candidate, dict):
+        candidate = read_json(root / name)
+        if candidate is not None:
             manifest = candidate
             break
 
@@ -201,17 +190,7 @@ def overlap_rows() -> tuple[list[dict[str, Any]], dict[str, Any]]:
         row["euclid_coverage_status"] = text_of(coverage.get("status")) if coverage else "unchecked"
         row["euclid_coverage_tile_count"] = int(coverage.get("tile_count", 0)) if coverage else 0
         row["euclid_coverage_error"] = text_of(coverage.get("error")) if coverage else ""
-        manifest_path = pairs.pair_root() / identifier / "manifest.json"
-        row["available"] = False
-        if manifest_path.exists():
-            try:
-                cached_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                cached_manifest = None
-            row["available"] = (
-                isinstance(cached_manifest, dict)
-                and pairs.pair_is_usable(manifest_path.parent, cached_manifest)
-            )
+        row["available"] = usable_manifest(pairs.pair_root() / identifier) is not None
         output.append(row)
     output.sort(key=lambda row: (
         not row.get("available", False),
@@ -329,16 +308,7 @@ def location_groups() -> tuple[list[dict[str, Any]], dict[str, Any]]:
         if ra is None or dec is None:
             continue
         identifier = location_id(ra, dec, 30.0)
-        manifest_path = pairs.pair_root() / identifier / "manifest.json"
-        available = False
-        if manifest_path.exists():
-            try:
-                cached_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                cached_manifest = None
-            available = isinstance(cached_manifest, dict) and pairs.pair_is_usable(
-                manifest_path.parent, cached_manifest,
-            )
+        available = usable_manifest(pairs.pair_root() / identifier) is not None
         group = dict(representative)
         group.update({
             "field_id": identifier,

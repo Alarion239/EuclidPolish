@@ -17,6 +17,7 @@ from euclid_polish.config import Config
 from euclid_polish.eval.stored_models import locations
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.instrument import Band
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.psf import PSF
 from euclid_polish.psf.psf_library import psf_inventory
 from euclid_polish.web import fasrc_config
@@ -254,12 +255,7 @@ def psf_sync_status_path() -> str:
 
 
 def read_psf_sync_status() -> dict[str, Any] | None:
-    try:
-        with open(psf_sync_status_path()) as handle:
-            payload = json.load(handle)
-    except (OSError, ValueError):
-        return None
-    return payload if isinstance(payload, dict) else None
+    return read_json(psf_sync_status_path())
 
 
 def write_psf_sync_status(bands: dict[str, dict[str, Any]],
@@ -410,12 +406,7 @@ def _psf_band_row(band: Band, last: dict[str, Any] | None
 
 def _read_psf_clusters(path: str) -> list[dict[str, Any]]:
     """The rows of the cluster-metadata JSON; none from a damaged file."""
-    try:
-        with open(path) as handle:
-            rows = json.load(handle).get("clusters", [])
-    except (OSError, ValueError, AttributeError):
-        return []
-    return [row for row in rows if isinstance(row, dict)]
+    return [row for row in (read_json(path) or {}).get("clusters", []) if isinstance(row, dict)]
 
 
 def _psf_cluster_row(row: dict[str, Any], index: int,

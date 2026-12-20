@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import contextlib
-import json
 import os
 from collections.abc import Mapping
 from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 from euclid_polish import ensemble_registry
@@ -28,13 +26,7 @@ def _stamp(path: str) -> tuple[int, int] | None:
 
 @lru_cache(maxsize=256)
 def _origin_cached(path: str, stamp: tuple[int, int] | None) -> dict[str, Any] | None:
-    if stamp is None:
-        return None
-    try:
-        payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return payload if isinstance(payload, dict) else None
+    return None if stamp is None else tolerant.read_json(path)
 
 
 def read_origin(member_dir: str) -> dict[str, Any] | None:

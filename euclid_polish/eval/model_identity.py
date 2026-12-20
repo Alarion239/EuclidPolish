@@ -19,6 +19,7 @@ from euclid_polish.ensemble_registry import (
     member_name,
     production_name,
 )
+from euclid_polish.io.tolerant import read_json
 
 #: The record of the model in the folder of an evaluated object.
 MODEL_FILE = "members.json"
@@ -91,12 +92,7 @@ def difference(recorded: Mapping[str, Any], current: Mapping[str, Any]) -> str |
 
 def read_model_identity(folder: str) -> dict[str, Any] | None:
     """The model record in ``folder``; None if it is missing or unreadable."""
-    try:
-        with open(os.path.join(folder, MODEL_FILE)) as handle:
-            recorded = json.load(handle)
-    except (OSError, ValueError):
-        return None
-    return recorded if isinstance(recorded, dict) else None
+    return read_json(os.path.join(folder, MODEL_FILE))
 
 
 def write_model_identity(folder: str, identity: ModelIdentity) -> None:

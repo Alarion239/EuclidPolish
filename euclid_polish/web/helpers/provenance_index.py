@@ -29,7 +29,6 @@ Read-only: nothing here writes to disk.
 from __future__ import annotations
 
 import glob
-import json
 import os
 import re
 import threading
@@ -42,6 +41,7 @@ from typing import Any
 from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
 from euclid_polish.eval.stored_models import locations
+from euclid_polish.io.tolerant import read_json
 
 SIDECAR_RE = re.compile(r"^([0-9a-f]{8})\.([a-z0-9_]+)\.json$")
 _ID_RE = re.compile(r"^[0-9a-f]{8}$")
@@ -86,15 +86,6 @@ def _ids(values: Any) -> list[str]:
 def _one_id(value: Any) -> str | None:
     s = str(value or "").strip().lower()
     return s if _ID_RE.match(s) and s != SENTINEL else None
-
-
-def _load(path: str) -> dict[str, Any] | None:
-    try:
-        with open(path, encoding="utf-8") as fh:
-            value = json.load(fh)
-    except (OSError, ValueError):
-        return None
-    return value if isinstance(value, dict) else None
 
 
 def _section(rec: dict[str, Any], key: str) -> dict[str, Any]:
@@ -174,7 +165,7 @@ class ProvIndex:
         m = SIDECAR_RE.match(os.path.basename(path))
         if not m:
             return False
-        rec = _load(path)
+        rec = read_json(path)
         if rec is None:
             return False
         pid = _one_id(rec.get("id")) or m.group(1)
@@ -186,7 +177,7 @@ class ProvIndex:
         return True
 
     def add_checkpoint(self, stamp_path: str, member: str | None) -> bool:
-        stamp = _load(stamp_path)
+        stamp = read_json(stamp_path)
         pid = _one_id((stamp or {}).get("id"))
         if not stamp or not pid:
             return False
@@ -367,7 +358,7 @@ def current_model_ids() -> list[dict[str, Any]]:
     that carry a ``provenance.json`` (old networks have no model id)."""
     out = []
     for d in locations.registered_folders():
-        stamp = _load(os.path.join(d, "provenance.json"))
+        stamp = read_json(os.path.join(d, "provenance.json"))
         pid = _one_id((stamp or {}).get("id"))
         if not pid:
             continue
@@ -407,7 +398,7 @@ def build_index(*, prov_dir: str, data_dirs: list[str], ckpt_root: str | None,
             for path in sorted(glob.glob(os.path.join(glob.escape(ckpt_root), pattern))):
                 d = os.path.dirname(path)
                 member = os.path.basename(d) if os.path.basename(d).startswith("member_") else None
-                stamp = _load(path)
+                stamp = read_json(path)
                 pid = _one_id((stamp or {}).get("id"))
                 count += index.add_checkpoint(path, member or members.get(pid or ""))
         index.roots.append({"path": _rel(ckpt_root), "role": "checkpoints", "records": count})
@@ -516,4 +507,4 @@ def read_record(entry: dict[str, Any]) -> dict[str, Any] | None:
     if not path:
         return None
     full = path if os.path.isabs(path) else os.path.join(os.getcwd(), path)
-    return _load(full)
+    return read_json(full)

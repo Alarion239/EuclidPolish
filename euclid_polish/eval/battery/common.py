@@ -43,6 +43,7 @@ from euclid_polish.eval.stored_models.networks import StoredNetwork, load_networ
 from euclid_polish.image import Image
 from euclid_polish.io import atomic, fasrc_cache
 from euclid_polish.io.npz import write_npz
+from euclid_polish.io.tolerant import read_json
 
 #: Bump when a measurement changes: stored results of another version are redone.
 VERSION = 1
@@ -274,12 +275,8 @@ class Store:
 
     def read(self, info: ModelInfo | None, stage: str) -> dict | None:
         path = os.path.join(self.folder(info), f"{stage}.json")
-        try:
-            with open(path, encoding="utf-8") as fh:
-                payload = json.load(fh)
-        except (OSError, ValueError):
-            return None
-        if payload.get("_battery") != self._stamp(info, stage):
+        payload = read_json(path)
+        if payload is None or payload.get("_battery") != self._stamp(info, stage):
             return None
         if os.path.isfile(self.npz_path(info, stage)) or not payload.get("_arrays"):
             return payload

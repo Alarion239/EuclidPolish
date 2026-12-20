@@ -23,6 +23,7 @@ from euclid_polish.eval.stored_models import locations, model_specs
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io import disk
 from euclid_polish.io.disk import MIN_FREE_BYTES
+from euclid_polish.io.tolerant import read_json
 
 #: Upper bound on the cache over every tile (``.npy`` + sidecars).
 BUDGET_BYTES = 4 * 1024 ** 3
@@ -50,11 +51,8 @@ def purge_stale(base_dir: str | None = None) -> dict[str, Any]:
     members: set[str] = set()
     current: dict[str, str | None] = {}
     for meta_path in sorted(root.rglob("*.json")) if root.is_dir() else []:
-        try:
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        label = str(meta.get("label", "")) if isinstance(meta, dict) else ""
+        meta = read_json(meta_path) or {}
+        label = str(meta.get("label", ""))
         if not _MEMBER_LABEL.fullmatch(label):
             continue
         if label not in current:
@@ -170,10 +168,7 @@ class CachedTileMembers:
 
     def cached(self, label: str) -> bool:
         array_path, meta_path = self._paths(label)
-        try:
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return False
+        meta = read_json(meta_path) or {}
         return (array_path.is_file() and meta.get("lr_sha") == self.lr_sha
                 and meta.get("member_fingerprint") == self.fingerprints.get(label)
                 and self.fingerprints.get(label) is not None)

@@ -22,6 +22,7 @@ from pathlib import Path
 import numpy as np
 
 from euclid_polish.config import Config
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.photometry import ab_mag_to_electrons
 from euclid_polish.population.conditional_color_sfr import (
     ColorSFRDraw,
@@ -380,10 +381,8 @@ def _transfer_fingerprint(payload: dict, fit: dict) -> str:
 
 def brightness_transfer_payload(path: str | Path) -> dict | None:
     """Return the fixed-normalization transfer candidate and quality flags."""
-    fit_path = Path(path)
-    try:
-        payload = json.loads(fit_path.read_text())
-    except (OSError, json.JSONDecodeError):
+    payload = read_json(path)
+    if payload is None:
         return None
     fit = payload.get("fit") or {}
     try:
@@ -428,7 +427,7 @@ def brightness_transfer_payload(path: str | Path) -> dict | None:
                 "classification_weighting",
             )
         },
-        "source_fit": str(fit_path),
+        "source_fit": str(Path(path)),
     }
 
 

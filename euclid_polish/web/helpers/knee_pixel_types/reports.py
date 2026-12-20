@@ -11,7 +11,6 @@ seeds of one recipe differ there by ±0.6 dex.
 """
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
@@ -22,6 +21,7 @@ import numpy as np
 
 from euclid_polish.eval import knee_pixel_types as kt
 from euclid_polish.io import atomic
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.web.helpers import knee_attribution_runs as runs
 from euclid_polish.web.helpers.knee_pixel_types import comparison, comparison_figures, figures, views
 from euclid_polish.web.helpers.knee_pixel_types.analysis import BandAnalysis, analyze_band
@@ -264,10 +264,7 @@ def overview(models: Sequence[ModelRun], tag: str, *, progress: Progress = _quie
 # --------------------------------------------------------------------------- #
 
 def _read_summary(folder: Path) -> dict[str, Any]:
-    try:
-        return json.loads((folder / "summary.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    return read_json(folder / "summary.json") or {}
 
 
 def _created(folder: Path, summary: Mapping[str, Any]) -> str:

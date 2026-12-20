@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import contextlib
 import csv
-import json
 import math
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -21,6 +20,7 @@ from typing import Any
 from euclid_polish.catalog import jwst_overlap
 from euclid_polish.catalog.jwst_overlap import overlap_root
 from euclid_polish.io.archive_values import number_of, row_value, text_of, write_json
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import angular_separation_deg
 
@@ -65,11 +65,8 @@ def parse_s_region(value: Any) -> list[list[list[float]]]:
 
 def load_footprints() -> dict[str, Any]:
     """``{version, updated_utc, fields, footprints: {obs_id: {...}}}``."""
-    try:
-        payload = json.loads(footprints_path().read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        payload = None
-    if not isinstance(payload, dict) or payload.get("version") != FOOTPRINTS_VERSION:
+    payload = read_json(footprints_path())
+    if payload is None or payload.get("version") != FOOTPRINTS_VERSION:
         return {"version": FOOTPRINTS_VERSION, "footprints": {}, "fields": [], "regions": []}
     payload.setdefault("footprints", {})
     return payload

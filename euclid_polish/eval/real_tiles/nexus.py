@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import json
 import re
 from collections.abc import Mapping
 from pathlib import Path
@@ -18,6 +17,7 @@ from euclid_polish.eval.real_tiles import headers, legacy_outputs, tile_entry
 from euclid_polish.eval.real_tiles.tile_source import TileSource, jwst_plane, vis_in_electrons
 from euclid_polish.io.archive_values import number_of, safe_name
 from euclid_polish.io.fs_stamp import tree_stamp
+from euclid_polish.io.tolerant import read_json
 
 NEXUS_TILE_SIDE = 255
 
@@ -75,11 +75,7 @@ def nexus_tile_polygons(identifier: str) -> dict[int, list[list[float]]]:
 def read_field_manifest(identifier: str) -> dict[str, Any] | None:
     if not re.fullmatch(r"[A-Za-z0-9._-]{1,220}", identifier):
         return None
-    try:
-        payload = json.loads((nexus_field_root() / identifier / "manifest.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return payload if isinstance(payload, dict) else None
+    return read_json(nexus_field_root() / identifier / "manifest.json")
 
 
 def euclid_files(tile: Mapping[str, Any]) -> dict[str, str]:

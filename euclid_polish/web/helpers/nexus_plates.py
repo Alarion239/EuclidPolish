@@ -48,7 +48,7 @@ from PIL import Image as PILImage
 from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import listing, tile_entry
 from euclid_polish.eval.stored_models import model_list, model_specs
-from euclid_polish.io.tolerant import finite
+from euclid_polish.io.tolerant import finite, read_json
 from euclid_polish.visualization.color import eye_rgb
 from euclid_polish.web.helpers import (
     viewer_data,
@@ -465,7 +465,7 @@ def export_render(tag: str, band: str, model: str, *, fmt: str = "png", dpi: int
         raise PlateError(400, f"dpi must be one of {', '.join(map(str, EXPORT_DPIS))}")
     band = check_band(band)
     directory = plates_root() / check_tag(tag)
-    manifest = _read_json(directory / MANIFEST) if directory.is_dir() and not directory.is_symlink() else None
+    manifest = read_json(directory / MANIFEST) if directory.is_dir() and not directory.is_symlink() else None
     if manifest is None:
         raise PlateError(404, "this run has no plates.json (a legacy run): render it again to export it")
     record = next((item for item in manifest.get("renders") or []
@@ -515,10 +515,7 @@ def export_render(tag: str, band: str, model: str, *, fmt: str = "png", dpi: int
 
 def _merge_manifest(out_dir: Path, record: Mapping[str, Any]) -> None:
     path = out_dir / MANIFEST
-    try:
-        current = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        current = {}
+    current = read_json(path) or {}
     renders = [item for item in (current.get("renders") or []) if isinstance(item, Mapping)
                and not (item.get("band") == record["band"] and item.get("model") == record["model"])]
     renders.append(dict(record))
@@ -533,14 +530,6 @@ def _merge_manifest(out_dir: Path, record: Mapping[str, Any]) -> None:
 
 def _iso(ts: float) -> str:
     return datetime.fromtimestamp(ts, UTC).isoformat()
-
-
-def _read_json(path: Path) -> dict[str, Any] | None:
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return value if isinstance(value, dict) else None
 
 
 def _real_tile_ids(field_id: Any) -> dict[int, str]:
@@ -567,7 +556,7 @@ def _real_tile_ids(field_id: Any) -> dict[int, str]:
 def _legacy_renders(directory: Path, pngs: list[str]) -> list[dict[str, Any]]:
     """Renders of a pre-W-Figures run: grouped by band from the file names;
     ``provenance.json`` (the last band it wrote) adds positions and identity."""
-    provenance = _read_json(directory / LEGACY_PROVENANCE) or {}
+    provenance = read_json(directory / LEGACY_PROVENANCE) or {}
     positions = {item["index"]: item for item in provenance.get("tiles") or []
                  if isinstance(item, Mapping) and isinstance(item.get("index"), int)}
     labels = {index: item["inference"].get("combiner_label") for index, item in positions.items()
@@ -641,7 +630,7 @@ def list_runs() -> dict[str, Any]:
             files, newest = _plate_files(directory)
             if not files:
                 continue
-            manifest = _read_json(directory / MANIFEST) or {}
+            manifest = read_json(directory / MANIFEST) or {}
             renders = [dict(item) for item in manifest.get("renders") or [] if isinstance(item, Mapping)]
             legacy_names = [item["name"] for item in files if not item["model_slug"]]
             renders.extend(_legacy_renders(directory, legacy_names) if legacy_names else [])

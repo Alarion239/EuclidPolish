@@ -45,7 +45,7 @@ from euclid_polish.eval import tile_experiments
 from euclid_polish.eval.real_tiles import listing, nexus, tile_entry, tile_results
 from euclid_polish.eval.stored_models import locations, model_list, model_specs
 from euclid_polish.io import fs_stamp
-from euclid_polish.io.tolerant import finite
+from euclid_polish.io.tolerant import finite, read_json
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import Q1_FIELDS, q1_field_for
 from euclid_polish.web.helpers.status import _cached_fasrc_catalog_dir, _cached_psf_clusters_json
@@ -343,15 +343,13 @@ def _psf_clusters() -> dict[str, Any]:
     path = _cached_psf_clusters_json()
     source = "fasrc-cache"
     if path:
-        with contextlib.suppress(OSError, ValueError, AttributeError):
-            clusters = json.loads(Path(path).read_text(encoding="utf-8")).get("clusters", [])
-            for index, cluster in enumerate(clusters):
-                if not isinstance(cluster, Mapping):
-                    continue
-                ra, dec = finite(cluster.get("ra")), finite(cluster.get("dec"))
-                if ra is not None and dec is not None:
-                    fwhm = finite(cluster.get("fwhm_arcsec") or cluster.get("fwhm"))
-                    rows.append([_round(ra), _round(dec), fwhm, index + 1, f"cluster-{index + 1:03d}"])
+        for index, cluster in enumerate((read_json(path) or {}).get("clusters", [])):
+            if not isinstance(cluster, Mapping):
+                continue
+            ra, dec = finite(cluster.get("ra")), finite(cluster.get("dec"))
+            if ra is not None and dec is not None:
+                fwhm = finite(cluster.get("fwhm_arcsec") or cluster.get("fwhm"))
+                rows.append([_round(ra), _round(dec), fwhm, index + 1, f"cluster-{index + 1:03d}"])
     if not rows:
         source = "local"
         local = Path(Config.EUCLID_PSF_DIR) / "euclid_psf_VIS.fits"

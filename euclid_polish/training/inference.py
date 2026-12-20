@@ -6,7 +6,7 @@ The weights decide about the shape of the network. How its input was stretched i
 
 from __future__ import annotations
 
-import json
+import contextlib
 import os
 import re
 from collections.abc import Callable, Sequence
@@ -18,6 +18,7 @@ from tf_keras.models import Model
 
 from euclid_polish.config import Config
 from euclid_polish.image.wcs import scaled_wcs_header  # noqa: F401  # scripts of the user import it from here
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.training.augmentation import (
     asinh_stretch,
     asinh_stretch_multi_knee,
@@ -175,13 +176,10 @@ def member_search_dirs(checkpoint_dir: str) -> list[str]:
 def _origin_value[T](checkpoint_dir: str, key: str, convert: Callable[[Any], T]) -> T | None:
     """``convert(origin[key])`` from the nearest ``origin.json`` that has ``key``, or None."""
     for folder in member_search_dirs(checkpoint_dir):
-        try:
-            with open(os.path.join(folder, "origin.json")) as f:
-                value = json.load(f).get(key)
-            if value is not None:
+        value = (read_json(os.path.join(folder, "origin.json")) or {}).get(key)
+        if value is not None:
+            with contextlib.suppress(TypeError, ValueError):
                 return convert(value)
-        except (OSError, ValueError, TypeError, AttributeError):
-            continue
     return None
 
 

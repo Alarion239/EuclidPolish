@@ -22,6 +22,7 @@ from euclid_polish.config import Config
 from euclid_polish.eval.stored_models import locations, model_list, model_specs
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io import fits_values
+from euclid_polish.io.tolerant import read_json
 
 #: SR grid magnification of every network.
 SR_FACTOR = int(Config.DEFAULT_REBIN_FACTOR)
@@ -126,11 +127,8 @@ def list_outputs(source: str, identifier: str) -> dict[str, dict[str, Any]]:
     if not directory.is_dir():
         return out
     for path in sorted(directory.glob("*.json")):
-        try:
-            meta = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if (isinstance(meta, dict) and meta.get("spec")
+        meta = read_json(path) or {}
+        if (meta.get("spec")
                 and (directory / str(meta.get("file", ""))).is_file()):
             out[str(meta["spec"])] = meta
     return out

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -16,6 +15,7 @@ from euclid_polish.eval.real_tiles.tile_source import TileSource, jwst_plane, vi
 from euclid_polish.io import fits_values
 from euclid_polish.io.archive_values import number_of, text_of
 from euclid_polish.io.fs_stamp import tree_stamp
+from euclid_polish.io.tolerant import read_json
 
 
 def pair_root() -> Path:
@@ -82,11 +82,8 @@ def saved_pairs(*, source: str | None = None) -> list[dict[str, Any]]:
     for directory in sorted(root.iterdir(), key=lambda path: path.name):
         if not directory.is_dir():
             continue
-        try:
-            manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        if not isinstance(manifest, dict) or not pair_is_usable(directory, manifest):
+        manifest = read_json(directory / "manifest.json")
+        if manifest is None or not pair_is_usable(directory, manifest):
             continue
         if source is not None and text_of(manifest.get("source")) != source:
             continue

@@ -23,6 +23,7 @@ from astropy.io import fits
 
 from euclid_polish.config import Config
 from euclid_polish.io.checksums import file_sha256
+from euclid_polish.io.tolerant import read_json
 
 SCHEMA_VERSION = 1
 LOGICAL_TIER_ORDER = ("dirty", "sr", "hr", "jwst")
@@ -117,11 +118,8 @@ def load_manifest(directory: Path, *, expected_id: str, verify_hashes: bool = Fa
         return None
     if directory.is_symlink() or resolved.parent != root:
         return None
-    try:
-        manifest = json.loads((resolved / "manifest.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    if not isinstance(manifest, dict) or manifest.get("complete") is not True:
+    manifest = read_json(resolved / "manifest.json")
+    if manifest is None or manifest.get("complete") is not True:
         return None
     if manifest.get("schema_version") != SCHEMA_VERSION or manifest.get("id") != expected_id:
         return None

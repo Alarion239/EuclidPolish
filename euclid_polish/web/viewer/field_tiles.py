@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -11,6 +10,7 @@ import numpy as np
 
 from euclid_polish.eval.real_tiles import cached_fields
 from euclid_polish.image.wcs_keywords import scaled_wcs_keywords, shifted_wcs_keywords
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.web.viewer.collection import Collection, Params, Served, ViewerError
 from euclid_polish.web.viewer.display import ASINH_KNEE_E, BAND_NAMES, LR_PIXEL_SCALE, SR_PIXEL_SCALE, as_hwc
 from euclid_polish.web.viewer.headers import file_wcs, world_center
@@ -30,11 +30,10 @@ def _manifest(params: Params) -> dict[str, Any]:
     """The manifest of the field in the request, of the newest one when it names none."""
     identifier = (params.get("field") or "").strip()
     if identifier:
-        try:
-            with cached_fields.manifest_path(identifier).open() as handle:
-                return json.load(handle)
-        except (OSError, ValueError):
-            raise ViewerError(404, "real field not cached") from None
+        manifest = read_json(cached_fields.manifest_path(identifier))
+        if manifest is None:
+            raise ViewerError(404, "real field not cached")
+        return manifest
     manifest = cached_fields.latest_field()
     if manifest is None:
         raise ViewerError(404, "no real Euclid field cached")

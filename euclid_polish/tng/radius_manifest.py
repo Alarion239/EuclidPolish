@@ -24,6 +24,7 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.io.checksums import file_sha256
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.tng._image import (
     _load_tng_plane,
     _measure_halflight_radius_px,
@@ -617,11 +618,7 @@ def load_parameter_summary(path: str | Path) -> dict[str, Any]:
 
 
 def load_manifest(path: str) -> dict[str, Any] | None:
-    try:
-        payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return payload if isinstance(payload, dict) else None
+    return read_json(path)
 
 
 def validate_manifest(

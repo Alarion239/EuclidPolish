@@ -52,6 +52,7 @@ from euclid_polish.eval.stored_models import (
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io import disk
 from euclid_polish.io.disk import MIN_FREE_BYTES, DiskSpaceError
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.observability.cancel import JobCancelled
 
 RECORD_VERSION = 1
@@ -103,9 +104,8 @@ def list_experiments(limit: int = 200) -> list[dict[str, Any]]:
         return []
     out = []
     for path in sorted(root.glob("*.json"), reverse=True)[:limit]:
-        try:
-            record = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        record = read_json(path)
+        if record is None:
             continue
         out.append({key: record.get(key) for key in (
             "id", "label", "created", "finished", "status", "job_id", "tiles", "models",

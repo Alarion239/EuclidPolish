@@ -17,7 +17,6 @@ reports, so a restart picks up where it stopped.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import subprocess
 import sys
@@ -25,6 +24,7 @@ import time
 
 from euclid_polish.eval import tile_experiments
 from euclid_polish.eval.real_tiles import listing
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.web import remote
 from euclid_polish.web.helpers import milestones
 
@@ -46,11 +46,7 @@ def say(message: str) -> None:
 
 
 def _report(res_dir: str, band: str) -> dict:
-    try:
-        with open(os.path.join(res_dir, f"resolution_{band}.json"), encoding="utf-8") as handle:
-            return json.load(handle)
-    except (OSError, ValueError):
-        return {"models": {}}
+    return read_json(os.path.join(res_dir, f"resolution_{band}.json")) or {"models": {}}
 
 
 def done_steps(member: str, res_dir: str) -> set[int]:

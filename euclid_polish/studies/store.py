@@ -44,6 +44,7 @@ from typing import Any
 
 from euclid_polish.config import Config
 from euclid_polish.io import atomic
+from euclid_polish.io.tolerant import read_json
 
 SCHEMA = 1
 MANIFEST = "study.json"
@@ -323,10 +324,10 @@ class StudyStore:
 
     def note(self, study_id: str) -> str:
         directory = self._existing(study_id)
-        try:
-            return str(json.loads((directory / NOTE).read_text(encoding="utf-8")).get("note", ""))
-        except (OSError, ValueError, AttributeError):
+        written = read_json(directory / NOTE)
+        if written is None:
             return str(self.manifest(study_id).get("note") or "")
+        return str(written.get("note", ""))
 
     def set_note(self, study_id: str, note: str) -> str:
         directory = self._existing(study_id)
@@ -336,10 +337,7 @@ class StudyStore:
 
     def selections(self, study_id: str) -> list[dict[str, Any]]:
         directory = self._existing(study_id)
-        try:
-            payload = json.loads((directory / SELECTIONS).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return []
+        payload = read_json(directory / SELECTIONS) or {}
         return [dict(s) for s in payload.get("selections", []) if isinstance(s, dict)]
 
     def set_selections(self, study_id: str, selections: Sequence[Mapping[str, Any]], *,

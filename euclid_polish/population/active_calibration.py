@@ -5,10 +5,10 @@ only needs the active one.
 """
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.sky.observation.calibration_release import population_dir
 
 #: The stellar artifact this code can sample. Another version or fit would be
@@ -29,11 +29,7 @@ def active_star_path() -> Path:
 
 def read_calibration(path: Path) -> dict[str, Any] | None:
     """The JSON object in ``path``, or ``None`` when it is absent or unreadable."""
-    try:
-        value = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError):
-        return None
-    return value if isinstance(value, dict) else None
+    return read_json(path)
 
 
 def is_current_star_calibration(payload: dict[str, Any] | None) -> bool:

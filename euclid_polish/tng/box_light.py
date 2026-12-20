@@ -32,6 +32,7 @@ import numpy as np
 from astropy.io import fits
 
 from euclid_polish.config import Config
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.tng._paths import dust_free_twin
 from euclid_polish.tng.atlas import TNGGalaxy, _scan_complete_galaxies
 
@@ -66,10 +67,7 @@ def outside_star_fractions(galaxy: TNGGalaxy) -> list[float]:
 
 
 def _read(path: Path) -> dict[str, Any]:
-    try:
-        table = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    table = read_json(path) or {}
     return table.get("galaxies", {}) if table.get("version") == TABLE_VERSION else {}
 
 

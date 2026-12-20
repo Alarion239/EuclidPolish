@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +9,7 @@ from euclid_polish.config import Config
 from euclid_polish.eval.stored_models import model_specs, score_store, scoring
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io import fasrc_cache
+from euclid_polish.io.tolerant import read_json
 
 
 def scores_dir() -> Path:
@@ -18,10 +18,7 @@ def scores_dir() -> Path:
 
 def read_scores(member: str) -> dict[str, Any]:
     """``{identity, steps: {"<N>": index entry}}`` (empty when none)."""
-    try:
-        return json.loads((scores_dir() / f"{member}.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {"identity": None, "steps": {}}
+    return read_json(scores_dir() / f"{member}.json") or {"identity": None, "steps": {}}
 
 
 def score_milestone(cap: scoring.ProgressBar, member: str, step: int) -> dict[str, Any]:

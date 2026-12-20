@@ -35,6 +35,7 @@ import numpy as np
 from euclid_polish.config import Config
 from euclid_polish.eval.stored_models import model_specs
 from euclid_polish.io import atomic, disk
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.studies.store import check_field_id, check_study_id
 
 #: Upper bound of the fetched-product cache over every study.
@@ -107,11 +108,7 @@ class FieldCache:
         return self.field_dir(study_id, fid) / product_file(name)
 
     def marker(self, study_id: str, fid: str) -> dict[str, Any]:
-        try:
-            payload = json.loads((self.field_dir(study_id, fid) / MARKER).read_text("utf-8"))
-        except (OSError, ValueError):
-            return {"products": {}}
-        return payload if isinstance(payload, dict) else {"products": {}}
+        return read_json(self.field_dir(study_id, fid) / MARKER) or {"products": {}}
 
     def _write_marker(self, directory: Path, marker: Mapping[str, Any]) -> None:
         atomic.write_json(directory / MARKER, dict(marker), indent=2)
@@ -182,9 +179,7 @@ class FieldCache:
 
     def _evict(self, path: Path) -> None:
         directory = path.parent
-        marker = {"products": {}}
-        with contextlib.suppress(OSError, ValueError):
-            marker = json.loads((directory / MARKER).read_text("utf-8"))
+        marker = read_json(directory / MARKER) or {"products": {}}
         name = path.name.removesuffix(".npz")
         (marker.get("products") or {}).pop(name, None)
         with contextlib.suppress(FileNotFoundError):

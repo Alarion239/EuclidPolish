@@ -36,7 +36,6 @@ This module imports without TensorFlow.
 from __future__ import annotations
 
 import glob
-import json
 import os
 import re
 import threading
@@ -84,11 +83,8 @@ def member_label(name: str) -> str:
 
 def member_is_starless(member_dir: str) -> bool:
     """Return whether the ``origin.json`` of a network says that its target leaves the stars out."""
-    try:
-        with open(os.path.join(member_dir, "origin.json")) as f:
-            return bool(json.load(f).get("starless", False))
-    except (OSError, ValueError, AttributeError):
-        return False
+    origin = read_json(os.path.join(member_dir, "origin.json")) or {}
+    return bool(origin.get("starless", False))
 
 
 def is_universal_origin(origin: Mapping[str, Any] | None) -> bool:

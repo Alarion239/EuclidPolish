@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import contextlib
 import glob
-import json
 import os
 import time
 from collections.abc import Mapping
@@ -19,6 +18,7 @@ from euclid_polish.config import Config
 from euclid_polish.eval.model_identity import difference
 from euclid_polish.image.records import record_count, records_fingerprint
 from euclid_polish.io import atomic
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.provenance.records import Artifact, Format
 from euclid_polish.training.origin import checkpoint_exists
 
@@ -77,12 +77,7 @@ def write_sr_manifest(subset: str, identity: Mapping[str, Any] | None, records_p
 
 
 def read_sr_manifest(subset: str) -> dict[str, Any] | None:
-    try:
-        with open(sr_manifest_path(subset)) as handle:
-            payload = json.load(handle)
-    except (OSError, ValueError):
-        return None
-    return payload if isinstance(payload, dict) else None
+    return read_json(sr_manifest_path(subset))
 
 
 def clear_sr(subset: str) -> int:

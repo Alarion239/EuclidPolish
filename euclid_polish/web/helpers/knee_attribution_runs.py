@@ -40,6 +40,7 @@ from euclid_polish.image.core import Image as ImageRecord
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io.fasrc_cache import records_local_dir
+from euclid_polish.io.tolerant import read_json
 from euclid_polish.model import Model
 from euclid_polish.observability.cancel import JobCancelled
 from euclid_polish.training.inference import infer_checkpoint_asinh_knees
@@ -114,10 +115,10 @@ def _write(record: Mapping[str, Any]) -> None:
 
 def get_run(run_id: str) -> dict[str, Any]:
     """One run record (:class:`KeyError` when unknown)."""
-    try:
-        return json.loads(_record_path(run_id).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise KeyError(f"unknown knee-attribution run {run_id!r}") from exc
+    record = read_json(_record_path(run_id))
+    if record is None:
+        raise KeyError(f"unknown knee-attribution run {run_id!r}")
+    return record
 
 
 #: A record's summary by path, kept while its (mtime, size) holds: a mixed
@@ -202,11 +203,7 @@ def _load(spec: str) -> tuple[ka.KneeNet, Model]:
 
 def synthetic_indices(n: int) -> list[int]:
     """The first ``n`` of the universal scores' test fields (else 0…n−1)."""
-    try:
-        identity = json.loads(Path(score_store.scores_dir(), "index.json")
-                              .read_text(encoding="utf-8")).get("identity") or {}
-    except (OSError, ValueError):
-        identity = {}
+    identity = score_store.read_scores().get("identity") or {}
     indices = [int(i) for i in identity.get("indices") or []] or list(range(MAX_SYNTHETIC))
     return indices[:max(0, int(n))]
 
