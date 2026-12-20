@@ -32,7 +32,7 @@ from euclid_polish.image import records, wcs_keywords
 from euclid_polish.io import atomic, disk, fits_plane, fs_stamp
 from euclid_polish.observability import cancel
 from euclid_polish.population import active_calibration
-from euclid_polish.visualization import presentation_style
+from euclid_polish.visualization import population_plates
 from euclid_polish.web import jobs
 from euclid_polish.web.helpers import fs_stamp as old_fs_stamp
 from euclid_polish.web.helpers import (
@@ -53,7 +53,7 @@ def test_a_moved_module_is_the_same_module_under_its_old_name():
     (population_calibration, "active_star", active_calibration, "active_star"),
     (sky_records, "records_fingerprint", records, "records_fingerprint"),
     (sky_records, "sr_path", record_sr, "sr_path"),
-    (publication_figures, "INK", presentation_style, "INK"),
+    (publication_figures, "render_population_atlas", population_plates, "render_population_atlas"),
     (jwst_euclid, "overlap_root", jwst_overlap, "overlap_root"),
     (overlap_script, "discover", jwst_overlap, "discover"),
     (overlap_script, "_write_csv", jwst_overlap, "write_csv"),
