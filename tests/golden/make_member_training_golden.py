@@ -25,7 +25,8 @@ from euclid_polish import ensemble
 from euclid_polish.config import Config
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.training import members
-from euclid_polish.training.members import CHANGED_PREFIX
+from euclid_polish.training.members import CHANGED_PREFIX, MemberTrainSpec
+from euclid_polish.training.recipe import train_keyword
 from scripts import train_ensemble
 
 REFERENCE = Path(__file__).with_name("member_training.json")
@@ -164,6 +165,12 @@ def _plain(value: Any, folder: str) -> Any:
     return json.loads(json.dumps(value).replace(folder, "<tmp>"))
 
 
+def _spec(spec: MemberTrainSpec) -> dict[str, Any]:
+    """A job as the reference has it: settings under their keyword of ``Model.train``, no depth as null."""
+    return {train_keyword(name): value for name, value in dataclasses.asdict(spec).items()} | {
+        "num_res_blocks": spec.num_res_blocks or None}
+
+
 def run_case(argv: list[str]) -> dict[str, Any]:
     """Run the script with ``argv`` on fake members; return everything it decided and printed."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -207,7 +214,7 @@ def run_case(argv: list[str]) -> dict[str, Any]:
         # The lines on changed recorded values have their own test.
         lines = [line for line in stdout.getvalue().splitlines()
                  if "staged" not in line and not line.startswith(CHANGED_PREFIX)]
-        return _plain({"exit": code, "specs": [dataclasses.asdict(spec) for spec in specs], "origins": origins,
+        return _plain({"exit": code, "specs": [_spec(spec) for spec in specs], "origins": origins,
                        "calls": [{key: {k: _plain(v, tmp) for k, v in item.items()}
                                   if isinstance(item, dict) else item for key, item in call.items()}
                                  for call in RecordingModel.calls],

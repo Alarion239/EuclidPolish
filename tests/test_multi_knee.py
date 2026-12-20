@@ -210,7 +210,7 @@ def test_train_members_records_the_knees_in_origin_json(tmp_path, monkeypatch):
     monkeypatch.setattr(ens_mod, "Model", _KneeModel)
     base = tmp_path / "ensemble"
     spec = MemberTrainSpec(name="member_195", seed=1, target_steps=10, run_steps=10,
-                           loss_norm="l2", asinh_knees=KNEES)
+                           loss="l2", asinh_knees=KNEES)
     ens = EnsembleModel(str(base), _models=[])
     ens.train_members("lr.tfrecord", "hr.tfrecord", [spec])
     origin = json.loads((base / "member_195" / "origin.json").read_text())
@@ -223,7 +223,7 @@ def test_train_members_records_a_single_image_members_output_knee(tmp_path, monk
     monkeypatch.setattr(ens_mod, "Model", _KneeModel)
     base = tmp_path / "ensemble"
     spec = MemberTrainSpec(name="member_196", seed=1, target_steps=10, run_steps=10,
-                           loss_norm="l2", asinh_knees=KNEES, knee_loss="balanced",
+                           loss="l2", asinh_knees=KNEES, knee_loss="balanced",
                            output_knee=10.0)
     EnsembleModel(str(base), _models=[]).train_members("lr", "hr", [spec])
     origin = json.loads((base / "member_196" / "origin.json").read_text())

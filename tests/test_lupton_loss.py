@@ -72,13 +72,13 @@ def test_member_spec_cli_and_continue_carry_both_knobs(tmp_path):
     member = {"asinh_knees": list(KNEES), "learn_output_knee": True, "knee_loss": "balanced",
               "forward_onthefly": True, "lupton_loss": True, "brightness_consistency": True}
     spec = _specs(tmp_path, "e1", ["--member-spec", json.dumps([member])])[0]
-    assert spec.lupton is True and spec.brightness_consistency is True
+    assert spec.lupton_loss is True and spec.brightness_consistency is True
     cli = _specs(tmp_path, "e2", ["--asinh-knees", ",".join(map(str, KNEES)), "--learn-output-knee",
                                   "--forward-onthefly", "1", "--lupton-loss",
                                   "--brightness-consistency"])[0]
-    assert cli.lupton is True and cli.brightness_consistency is True
+    assert cli.lupton_loss is True and cli.brightness_consistency is True
     plain = _specs(tmp_path, "e3", [])[0]
-    assert plain.lupton is False and plain.brightness_consistency is False
+    assert plain.lupton_loss is False and plain.brightness_consistency is False
     for bad in ({**member, "lupton_loss": "yes"}, {**member, "loss_floor": 1.0},
                 {**member, "knee_tilt": 0.25}, {**member, "learn_output_knee": False},
                 {**member, "forward_onthefly": False}):
@@ -89,8 +89,8 @@ def test_member_spec_cli_and_continue_carry_both_knobs(tmp_path):
     (d / "origin.json").write_text(json.dumps({"asinh_knees": list(KNEES), "lupton_loss": True,
                                                "brightness_consistency": True}))
     identity = _continue_identity("member_312", str(d), {}, {})
-    assert identity["lupton"] is True and identity["brightness_consistency"] is True
-    assert "lupton" not in _continue_identity("member_312", str(d), {}, {"lupton_loss": False})
+    assert identity["lupton_loss"] is True and identity["brightness_consistency"] is True
+    assert "lupton_loss" not in _continue_identity("member_312", str(d), {}, {"lupton_loss": False})
 
 
 class _Recorder:
@@ -110,10 +110,10 @@ class _Recorder:
 def test_train_members_records_and_passes_both_knobs(tmp_path, monkeypatch):
     monkeypatch.setattr(ens_mod, "Model", _Recorder)
     base = tmp_path / "ensemble"
-    common = {"target_steps": 10, "run_steps": 10, "loss_norm": "l2", "asinh_knees": KNEES,
+    common = {"target_steps": 10, "run_steps": 10, "loss": "l2", "asinh_knees": KNEES,
               "knee_loss": "balanced", "output_knee": 10.0, "learn_output_knee": True,
               "forward_onthefly": True}
-    on = MemberTrainSpec(name="member_313", seed=1, lupton=True, brightness_consistency=True, **common)
+    on = MemberTrainSpec(name="member_313", seed=1, lupton_loss=True, brightness_consistency=True, **common)
     off = MemberTrainSpec(name="member_314", seed=2, **common)
     ens = EnsembleModel(str(base), _models=[])
     ens.train_members("lr", "hr", [on, off])

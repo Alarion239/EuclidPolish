@@ -117,7 +117,7 @@ def test_train_members_passes_the_step_speedups_and_records_them(tmp_path, monke
     monkeypatch.setattr(ens_mod, "Model", _RecordingModel)
     base = tmp_path / "ensemble"
     spec = MemberTrainSpec(name="member_901", seed=1, target_steps=10, run_steps=10,
-                           jit_compile=True, mixed_precision=True)
+                           xla=True, bf16=True)
     ens = EnsembleModel(str(base), _models=[]).train_members("lr", "hr", [spec])
     assert ens._models[0].trained["jit_compile"] is True
     assert ens._models[0].trained["mixed_precision"] is True
@@ -128,14 +128,14 @@ def test_train_members_passes_the_step_speedups_and_records_them(tmp_path, monke
 def test_the_training_script_reads_the_speedups_run_wide_and_per_member(tmp_path):
     run_wide = build_specs(parse_args(["--count", "1", "--steps", "10", "--xla", "--bf16"]),
                            str(tmp_path / "a"))[0]
-    assert run_wide.jit_compile and run_wide.mixed_precision
+    assert run_wide.xla and run_wide.bf16
     plain = build_specs(parse_args(["--count", "1", "--steps", "10"]), str(tmp_path / "b"))[0]
-    assert not plain.jit_compile and not plain.mixed_precision
+    assert not plain.xla and not plain.bf16
     per_member = parse_args(["--count", "2", "--steps", "10", "--member-spec",
                              json.dumps([{"xla": True}, {"bf16": True}])])
     first, second = build_specs(per_member, str(tmp_path / "c"))
-    assert (first.jit_compile, first.mixed_precision) == (True, False)
-    assert (second.jit_compile, second.mixed_precision) == (False, True)
+    assert (first.xla, first.bf16) == (True, False)
+    assert (second.xla, second.bf16) == (False, True)
     with pytest.raises(SystemExit):
         build_specs(parse_args(["--count", "1", "--steps", "10", "--member-spec",
                                 json.dumps([{"xla": 1}])]), str(tmp_path / "d"))
@@ -150,11 +150,11 @@ def test_a_continued_member_keeps_the_speedups_it_was_created_with(tmp_path, mon
     monkeypatch.setattr("euclid_polish.training.members.checkpoint_step", lambda d: 5)
     kept = build_specs(parse_args(["--mode", "continue", "--members", "member_902",
                                    "--target-steps", "10"]), str(base))[0]
-    assert kept.jit_compile and kept.mixed_precision
+    assert kept.xla and kept.bf16
     off = build_specs(parse_args(["--mode", "continue", "--members", "member_902",
                                   "--target-steps", "10", "--member-spec",
                                   json.dumps([{"xla": False}])]), str(base))[0]
-    assert not off.jit_compile and off.mixed_precision
+    assert not off.xla and off.bf16
 
 
 @pytest.mark.parametrize("jit", [False, True])

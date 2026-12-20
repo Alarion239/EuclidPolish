@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 import inspect
 import json
 import re
@@ -10,7 +9,8 @@ import re
 import pytest
 
 from euclid_polish.model import Model
-from euclid_polish.training.run_setup import TrainSettings
+from euclid_polish.training.recipe import train_keyword
+from euclid_polish.training.run_setup import SETTING_NAMES, TrainSettings
 from euclid_polish.training.trainer import Trainer
 from tests.golden.make_member_training_golden import CASES, REFERENCE, flags, run_case
 
@@ -23,7 +23,7 @@ def _effective(call: dict) -> dict:
         return {name: item.default for name, item in inspect.signature(method).parameters.items()
                 if item.default is not inspect.Parameter.empty}
 
-    settings = {item.name: item.default for item in dataclasses.fields(TrainSettings)}
+    settings = {train_keyword(name): getattr(TrainSettings, name) for name in SETTING_NAMES}
     defaults = {"model": optional(Model.__init__), "train": {**optional(Trainer.train), **settings}}
     filled = {name: json.dumps({**values, **call[name]}, default=str) for name, values in defaults.items()}
     # The folder of the copied records has a random name.

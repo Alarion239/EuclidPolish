@@ -47,11 +47,25 @@ MEMBER_SPEC_KEYS = tuple(
     if group != "schedule" and name not in {"target_psf_fwhm_arcsec", "deterministic", "steps_per_call",
                                             "device_prefetch"})
 
-# Settings that ``Model.train`` and ``MemberTrainSpec`` know under another name.
-TRAIN_KEYWORDS = {"loss": "loss_norm", "lupton_loss": "lupton",
-                  "target_psf_fwhm_arcsec": "target_fwhm_arcsec",
-                  "xla": "jit_compile", "bf16": "mixed_precision"}
-_ORIGIN_KEYS = {"steps": "target_steps", "loss": "loss_norm", "xla": "jit_compile", "bf16": "mixed_precision"}
+# The settings with a second name: the keyword of ``Model.train``, and the key in ``origin.json``.
+_OTHER_NAMES = {
+    "steps": ("steps", "target_steps"),
+    "loss": ("loss_norm", "loss_norm"),
+    "lupton_loss": ("lupton", "lupton_loss"),
+    "target_psf_fwhm_arcsec": ("target_fwhm_arcsec", "target_psf_fwhm_arcsec"),
+    "xla": ("jit_compile", "jit_compile"),
+    "bf16": ("mixed_precision", "mixed_precision"),
+}
+
+
+def train_keyword(name: str) -> str:
+    """Return the keyword of :meth:`Model.train <euclid_polish.model.Model.train>` for a setting."""
+    return _OTHER_NAMES[name][0] if name in _OTHER_NAMES else name
+
+
+def _origin_key(name: str) -> str:
+    return _OTHER_NAMES[name][1] if name in _OTHER_NAMES else name
+
 
 #: Setting -> the setting that switches it on. While that one is off, the setting does nothing and is neither
 #: passed to ``Model.train`` nor recorded.
@@ -129,7 +143,7 @@ def recorded_settings(origin: Mapping[str, Any]) -> dict[str, Any]:
         If a recorded value is not valid.
     """
     found = {name: origin[key] for name in (*_ORIGIN_ALWAYS, *_ORIGIN_KNEES, *_ORIGIN_IF_USED, *UNRECORDED)
-             if origin.get(key := _ORIGIN_KEYS.get(name, name)) is not None}
+             if origin.get(key := _origin_key(name)) is not None}
     learned = origin.get("learned_output_knee")
     if learned:
         found.update(learn_output_knee=True, output_knee=learned.get("init_e"))
@@ -311,7 +325,7 @@ class TrainingRecipe:
         for name, group in GROUP_OF.items():
             if group == "network" or name in {"seed", "deterministic"} or not self._used(name):
                 continue
-            kwargs[TRAIN_KEYWORDS.get(name, name)] = self._value(name)
+            kwargs[train_keyword(name)] = self._value(name)
         if self.penalties.real_equivariance and self.penalties.real_equivariance_mask is None:
             kwargs["real_equivariance_mask"] = DEFAULT_EQUIVARIANCE_MASK
         return kwargs
@@ -364,7 +378,7 @@ class TrainingRecipe:
         """
         origin: dict[str, Any] = {"op": op, "forked_from": forked_from}
         for name in _ORIGIN_ALWAYS:
-            origin[_ORIGIN_KEYS.get(name, name)] = _plain(self._value(name))
+            origin[_origin_key(name)] = _plain(self._value(name))
         origin.update(created_at=None, commit=None)
         if self.observation.forward_onthefly:
             origin["noise_model"] = Config.NOISE_MODEL

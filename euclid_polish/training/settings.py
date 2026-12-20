@@ -9,10 +9,14 @@ This module imports without TensorFlow.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, fields
-from typing import Any
+from collections.abc import Iterable
+from dataclasses import Field, dataclass, field, fields
+from types import NoneType, UnionType
+from typing import Any, get_args, get_origin, get_type_hints
 
 from euclid_polish.config import Config
+from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
+from euclid_polish.sky.observation.nisp_artefacts import MODES
 from euclid_polish.training.loss_names import KNEE_LOSS_MODES, LOSS_NAMES
 from euclid_polish.training.setting_checks import (
     NON_NEGATIVE,
@@ -66,6 +70,12 @@ LEGACY_ISOTROPY_SCALES: Scales = ((64.0, 3.0, 21.0, 1.0),)
 def _setting(default: Any, check: Check) -> Any:
     """A dataclass field with a default and its check."""
     return field(default=default, metadata={"check": check})
+
+
+def _choice(default: str, choices: Iterable[str], check: Check | None = None) -> Any:
+    """The field of a setting that is one of a few words; ``check`` is for one that takes other spellings."""
+    choices = tuple(choices)
+    return field(default=default, metadata={"check": check or one_of(choices), "choices": choices})
 
 
 @dataclass(frozen=True)
@@ -159,8 +169,8 @@ class LossSettings(Settings):
         learned output knee.
     """
 
-    loss: str = _setting("l1", one_of(LOSS_NAMES))
-    knee_loss: str = _setting("plain", one_of(KNEE_LOSS_MODES))
+    loss: str = _choice("l1", LOSS_NAMES)
+    knee_loss: str = _choice("plain", KNEE_LOSS_MODES)
     loss_knees: tuple[float, ...] | None = _setting(None, optional(distinct_knees))
     loss_floor: float | None = _setting(None, optional(NON_NEGATIVE))
     knee_tilt: float = _setting(0.0, between(-2, 2))
@@ -286,8 +296,9 @@ class ObservationSettings(Settings):
                                            between(0, Config.TRAIN_SATURATION_MASK_PROB_MAX))
     noise_texture_jitter: bool = _setting(False, flag)
     noise_aug: float = _setting(0.0, NON_NEGATIVE)
-    nisp_artefacts: str = _setting(Config.TRAIN_NISP_ARTEFACTS, artefact_mode)
-    blank_pixels: str = _setting(Config.TRAIN_BLANK_PIXELS, blank_pixel_release)
+    nisp_artefacts: str = _choice(Config.TRAIN_NISP_ARTEFACTS, MODES, artefact_mode)
+    blank_pixels: str = _choice(Config.TRAIN_BLANK_PIXELS, (*blank_pixel_releases(), "off"),
+                                blank_pixel_release)
     bright_stars: str = _setting("off", bright_star_recipe)
 
     def _check_together(self) -> None:
@@ -398,7 +409,7 @@ class ScheduleSettings(Settings):
     plateau_lr_min_delta_rel: float = _setting(Config.PLATEAU_LR_MIN_DELTA_REL, NON_NEGATIVE)
     plateau_lr_cooldown: int = _setting(Config.PLATEAU_LR_COOLDOWN, whole(0))
     plateau_lr_min_lr: float = _setting(Config.PLATEAU_LR_MIN_LR, NON_NEGATIVE)
-    plateau_lr_metric: str = _setting(Config.PLATEAU_LR_METRIC, one_of(("combined_loss", "psnr_stretched")))
+    plateau_lr_metric: str = _choice(Config.PLATEAU_LR_METRIC, ("combined_loss", "psnr_stretched"))
     plateau_rollback_min_gap: float = _setting(Config.PLATEAU_ROLLBACK_MIN_GAP, NON_NEGATIVE)
     plateau_lr_recovery: bool = _setting(Config.PLATEAU_LR_RECOVERY, flag)
 
@@ -448,6 +459,31 @@ GROUPS: dict[str, type[Settings]] = {
 GROUP_OF = {item.name: group for group, cls in GROUPS.items() for item in fields(cls)}
 
 
+def _field_of(name: str) -> Field[Any]:
+    """The dataclass field of a setting; a ``ValueError`` if there is no such setting."""
+    if name not in GROUP_OF:
+        raise ValueError(f"{name!r} is not a training setting{close_names(name, GROUP_OF)}")
+    return next(item for item in fields(GROUPS[GROUP_OF[name]]) if item.name == name)
+
+
+def setting_default(name: str) -> Any:
+    """Return the default of the setting ``name``."""
+    return _field_of(name).default
+
+
+def setting_choices(name: str) -> tuple[str, ...] | None:
+    """Return the words that the setting ``name`` can be, ``None`` if it is not a choice of words."""
+    return _field_of(name).metadata.get("choices")
+
+
+def setting_type(name: str) -> type:
+    """Return the type of the setting ``name`` when it is set: bool, int, float, str or tuple."""
+    hint = get_type_hints(GROUPS[GROUP_OF[_field_of(name).name]])[name]
+    if isinstance(hint, UnionType):
+        hint = next(part for part in get_args(hint) if part is not NoneType)
+    return get_origin(hint) or hint
+
+
 def check_setting(name: str, value: Any) -> Any:
     """Return ``value`` in the type of the setting ``name``.
 
@@ -456,7 +492,4 @@ def check_setting(name: str, value: Any) -> Any:
     ValueError
         If there is no such setting, or if the value is not valid for it.
     """
-    if name not in GROUP_OF:
-        raise ValueError(f"{name!r} is not a training setting{close_names(name, GROUP_OF)}")
-    check = next(item.metadata["check"] for item in fields(GROUPS[GROUP_OF[name]]) if item.name == name)
-    return check(name, value)
+    return _field_of(name).metadata["check"](name, value)

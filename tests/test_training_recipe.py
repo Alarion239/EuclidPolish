@@ -19,14 +19,14 @@ from euclid_polish.training.members import _KEPT, NETWORK_SETTINGS, MemberTrainS
 from euclid_polish.training.models import output_knee
 from euclid_polish.training.origin import read_origin, write_model_spec, write_origin
 from euclid_polish.training.recipe import TrainingRecipe
-from euclid_polish.training.run_setup import TrainSettings
+from euclid_polish.training.run_setup import SETTING_NAMES, TrainSettings
 from euclid_polish.training.trainer import Trainer
 
 KNEES = (0.1, 1.0, 10.0)
 LEARNED = {"asinh_knees": KNEES, "learn_output_knee": True, "knee_loss": "balanced", "forward_onthefly": True}
 
 #: Settings of ``Model.train`` and their defaults.
-TRAIN_DEFAULTS = {item.name: item.default for item in dataclasses.fields(TrainSettings)}
+TRAIN_DEFAULTS = {recipe.train_keyword(name): getattr(TrainSettings, name) for name in SETTING_NAMES}
 
 #: Recipes that together use every setting that a run can record.
 RECIPES = {
@@ -66,16 +66,16 @@ def test_the_keywords_exist_and_hold_every_setting(changes):
     assert set(chosen.train_kwargs()) <= trains
     given = {**chosen.model_kwargs(), **chosen.train_kwargs()}
     for name, value in changes.items():
-        assert given[recipe.TRAIN_KEYWORDS.get(name, name)] == value, name
+        assert given[recipe.train_keyword(name)] == value, name
 
 
 def test_a_setting_that_is_left_out_has_the_default_of_model_train():
     given, settings = TrainingRecipe().train_kwargs(), TrainingRecipe().settings()
-    left_out = {name for name in settings if recipe.TRAIN_KEYWORDS.get(name, name) in TRAIN_DEFAULTS
-                and recipe.TRAIN_KEYWORDS.get(name, name) not in given}
+    left_out = {name for name in settings if recipe.train_keyword(name) in TRAIN_DEFAULTS
+                and recipe.train_keyword(name) not in given}
     assert "isotropy_penalty" in left_out
     for name in left_out:
-        assert TRAIN_DEFAULTS[recipe.TRAIN_KEYWORDS.get(name, name)] == settings[name], name
+        assert TRAIN_DEFAULTS[recipe.train_keyword(name)] == settings[name], name
 
 
 @pytest.mark.parametrize("changes", RECIPES.values(), ids=RECIPES)
@@ -113,7 +113,7 @@ def test_a_continued_member_keeps_every_recorded_setting_but_these():
 
 def test_the_keywords_of_model_train_have_two_defaults_of_their_own():
     settings = TrainingRecipe().settings()
-    names = {recipe.TRAIN_KEYWORDS.get(name, name): name for name in settings}
+    names = {recipe.train_keyword(name): name for name in settings}
     other = {name: value for name, value in TRAIN_DEFAULTS.items()
              if name in names and value != settings[names[name]]}
     assert other == {"steps": 300_000, "batch_size": 16}
@@ -223,10 +223,10 @@ def test_a_member_spec_holds_every_setting_of_the_recipe():
     fields = {item.name for item in dataclasses.fields(MemberTrainSpec)}
     job = {"name", "target_steps", "op", "run_steps", "init_from", "forked_from"}
     settings = {*recipe.MEMBER_SPEC_KEYS, "target_psf_fwhm_arcsec"}
-    assert fields - job == {recipe.TRAIN_KEYWORDS.get(name, name) for name in settings}
+    assert fields - job == settings
     for changes in RECIPES.values():
         chosen = TrainingRecipe().replace(**{"seed": 5, **changes})
-        values = {recipe.TRAIN_KEYWORDS.get(name, name): chosen.settings()[name] for name in settings}
+        values = {name: chosen.settings()[name] for name in settings}
         assert MemberTrainSpec(name="m", target_steps=chosen.schedule.steps, **values).recipe() == chosen
 
 

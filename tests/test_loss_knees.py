@@ -107,7 +107,7 @@ def test_train_members_records_and_passes_loss_knees(tmp_path, monkeypatch):
     monkeypatch.setattr(ens_mod, "Model", _Recorder)
     base = tmp_path / "ensemble"
     spec = MemberTrainSpec(name="member_301", seed=1, target_steps=10, run_steps=10,
-                           loss_norm="l2", asinh_knees=KNEES, knee_loss="balanced",
+                           loss="l2", asinh_knees=KNEES, knee_loss="balanced",
                            output_knee=0.1, learn_output_knee=True, loss_knees=SIX)
     ens = EnsembleModel(str(base), _models=[])
     ens.train_members("lr", "hr", [spec])

@@ -183,9 +183,9 @@ def test_continue_keeps_member_loss_regime_and_target(tmp_path, monkeypatch):
     args = parse_args(["--mode", "continue", "--members", "member_03",
                        "--extra-steps", "500"])
     (s,) = build_specs(args, base)
-    assert s.loss_norm == "l2"
+    assert s.loss == "l2"
     assert s.starless is False
-    assert s.target_fwhm_arcsec == 0.0
+    assert s.target_psf_fwhm_arcsec == 0.0
 
 
 def test_continue_member_spec_may_change_loss_but_not_regime(
@@ -202,7 +202,7 @@ def test_continue_member_spec_may_change_loss_but_not_regime(
         "--member-spec", json.dumps([{"loss": "l1", "starless": False}]),
     ])
     (s,) = build_specs(args, base)
-    assert s.loss_norm == "l1"
+    assert s.loss == "l1"
     assert s.starless is True
 
 
@@ -217,7 +217,7 @@ def test_continue_legacy_member_without_origin_is_starfull(
                        "--extra-steps", "500"])
     (s,) = build_specs(args, base)
     assert s.starless is False
-    assert s.loss_norm == "l1"
+    assert s.loss == "l1"
 
 
 def test_continue_mode_can_target_one_absolute_step(tmp_path, monkeypatch):
@@ -433,7 +433,7 @@ def test_turning_a_recorded_setting_off_drops_what_belongs_to_it(continued):
     assert (spec.isotropy_penalty, spec.isotropy_knee, spec.isotropy_scales) == (0.0, None, None)
     assert (spec.real_equivariance, spec.real_equivariance_tiles) == (0.0, None)
     spec = continued(PENALIZED, {"lupton_loss": True})
-    assert spec.lupton
+    assert spec.lupton_loss
     assert spec.loss_floor is None
 
 
@@ -447,7 +447,7 @@ def test_a_null_network_setting_does_not_change_the_loss_of_a_continued_member(c
 def test_a_member_of_a_run_on_data_can_be_continued(continued, capsys):
     """Its record has the schedule too, which the flags of the run set."""
     spec = continued({"loss_norm": "l2", "lr_peak": 1e-3, "evaluate_every": 2, "data": {}}, {})
-    assert spec.loss_norm == "l2"
+    assert spec.loss == "l2"
     assert "lr_peak" not in capsys.readouterr().out
 
 
@@ -461,7 +461,7 @@ def test_an_unsupported_recorded_loss_can_be_replaced(continued, capsys):
     with pytest.raises(SystemExit):
         continued({"loss_norm": "berhu"}, {})
     assert "recorded loss 'berhu' is no longer supported" in capsys.readouterr().out
-    assert continued({"loss_norm": "berhu"}, {"loss": "l2"}).loss_norm == "l2"
+    assert continued({"loss_norm": "berhu"}, {"loss": "l2"}).loss == "l2"
 
 
 def test_continue_lists_the_recorded_values_it_changes(continued, capsys):

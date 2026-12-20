@@ -363,7 +363,7 @@ def test_train_members_records_a_learned_knee_without_an_output_knee(tmp_path, m
     monkeypatch.setattr(ens_mod, "Model", _LearnedKneeModel)
     base = tmp_path / "ensemble"
     spec = MemberTrainSpec(name="member_206", seed=1, target_steps=10, run_steps=10,
-                           loss_norm="l2", asinh_knees=KNEES, knee_loss="balanced",
+                           loss="l2", asinh_knees=KNEES, knee_loss="balanced",
                            output_knee=10.0, learn_output_knee=True)
     EnsembleModel(str(base), _models=[]).train_members("lr", "hr", [spec])
     origin = json.loads((base / "member_206" / "origin.json").read_text())
@@ -385,7 +385,7 @@ def test_train_members_records_the_heads_actual_bounds(tmp_path, monkeypatch):
     monkeypatch.setattr(ens_mod, "Model", _ForkOfAnOldMember)
     base = tmp_path / "ensemble"
     spec = MemberTrainSpec(name="member_230", seed=1, target_steps=10, run_steps=10,
-                           loss_norm="l2", asinh_knees=KNEES, knee_loss="balanced",
+                           loss="l2", asinh_knees=KNEES, knee_loss="balanced",
                            output_knee=0.1, learn_output_knee=True)
     EnsembleModel(str(base), _models=[]).train_members("lr", "hr", [spec])
     origin = json.loads((base / "member_230" / "origin.json").read_text())

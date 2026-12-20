@@ -426,7 +426,7 @@ def test_build_specs_run_wide_diversity_flags(tmp_path):
                        "--loss", "l2", "--noise-aug", "0.5",
                        "--bootstrap", "0.7"])
     specs = build_specs(args, str(tmp_path / "ens"))
-    assert all(s.loss_norm == "l2" and s.noise_aug == 0.5
+    assert all(s.loss == "l2" and s.noise_aug == 0.5
                and s.bootstrap == 0.7 for s in specs)
 
 
@@ -438,10 +438,10 @@ def test_build_specs_member_spec_overrides_positionally(tmp_path):
         '[{"loss":"l2","noise_aug":1.0},'
         ' {"bootstrap":0.6,"num_res_blocks":16,"seed":99}]'])
     s0, s1, s2 = build_specs(args, str(tmp_path / "ens"))
-    assert (s0.loss_norm, s0.noise_aug, s0.bootstrap) == ("l2", 1.0, None)
-    assert (s1.loss_norm, s1.bootstrap, s1.num_res_blocks, s1.seed) == \
+    assert (s0.loss, s0.noise_aug, s0.bootstrap) == ("l2", 1.0, None)
+    assert (s1.loss, s1.bootstrap, s1.num_res_blocks, s1.seed) == \
         ("l1", 0.6, 16, 99)
-    assert (s2.loss_norm, s2.noise_aug, s2.bootstrap,
+    assert (s2.loss, s2.noise_aug, s2.bootstrap,
             s2.num_res_blocks, s2.seed) == ("l1", 0.0, None, 32, 7)
 
 
@@ -479,7 +479,7 @@ def test_member_spec_accepts_mse(tmp_path):
     args = parse_args(["--count", "1", "--steps", "10",
                        "--member-spec", '[{"loss":"mse"}]'])
     specs = build_specs(args, str(tmp_path / "ens"))
-    assert specs[0].loss_norm == "mse"
+    assert specs[0].loss == "mse"
 
 
 def test_build_loss_still_dispatches_deprecated_berhu():

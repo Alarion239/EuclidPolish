@@ -256,10 +256,10 @@ class _Recorder:
 def test_train_members_records_and_passes_the_knob(tmp_path, monkeypatch):
     monkeypatch.setattr(ens_mod, "Model", _Recorder)
     base = tmp_path / "ensemble"
-    on = MemberTrainSpec(name="member_313", seed=1, target_steps=10, run_steps=10, loss_norm="l2",
+    on = MemberTrainSpec(name="member_313", seed=1, target_steps=10, run_steps=10, loss="l2",
                          asinh_knees=KNEES, knee_loss="balanced", output_knee=10.0, learn_output_knee=True,
                          isotropy_penalty=0.5, forward_onthefly=True)
-    off = MemberTrainSpec(name="member_314", seed=2, target_steps=10, run_steps=10, loss_norm="l2",
+    off = MemberTrainSpec(name="member_314", seed=2, target_steps=10, run_steps=10, loss="l2",
                           asinh_knees=KNEES, knee_loss="balanced", output_knee=10.0, learn_output_knee=True)
     ens = EnsembleModel(str(base), _models=[])
     ens.train_members("lr", "hr", [on, off])
@@ -379,7 +379,7 @@ def test_the_per_batch_knob_from_member_spec_origin_and_continue(tmp_path, monke
     base = tmp_path / "ensemble"
     ens = EnsembleModel(str(base), _models=[])
     ens.train_members("lr", "hr", [MemberTrainSpec(
-        name="member_315", seed=1, target_steps=10, run_steps=10, loss_norm="l2", asinh_knees=KNEES,
+        name="member_315", seed=1, target_steps=10, run_steps=10, loss="l2", asinh_knees=KNEES,
         knee_loss="balanced", output_knee=10.0, learn_output_knee=True, isotropy_penalty=0.5,
         isotropy_per_batch=True, forward_onthefly=True)])
     assert json.loads((base / "member_315" / "origin.json").read_text())["isotropy_per_batch"] is True
@@ -420,7 +420,7 @@ def test_the_tolerance_knob_from_member_spec_origin_and_continue(tmp_path, monke
     monkeypatch.setattr(ens_mod, "Model", _Recorder)
     base = tmp_path / "ensemble"
     ens = EnsembleModel(str(base), _models=[])
-    common = {"seed": 1, "target_steps": 10, "run_steps": 10, "loss_norm": "l2", "asinh_knees": KNEES,
+    common = {"seed": 1, "target_steps": 10, "run_steps": 10, "loss": "l2", "asinh_knees": KNEES,
               "knee_loss": "balanced", "output_knee": 10.0, "learn_output_knee": True, "isotropy_penalty": 0.5,
               "forward_onthefly": True}
     ens.train_members("lr", "hr", [MemberTrainSpec(name="member_316", isotropy_tolerance=0.0, **common),

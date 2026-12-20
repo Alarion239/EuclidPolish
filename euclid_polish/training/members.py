@@ -12,7 +12,7 @@ import glob
 import json
 import os
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from os import PathLike
 from typing import Any, NoReturn
 
@@ -25,38 +25,39 @@ from euclid_polish.training.loss_names import LOSS_NAMES
 from euclid_polish.training.models.output_knee import DEFAULT_INIT_KNEE_E
 from euclid_polish.training.origin import read_origin
 from euclid_polish.training.recipe import (
-    DEFAULT_ISOTROPY_KNEE_E,
-    DEFAULT_ISOTROPY_SCALES,
     MEMBER_SPEC_KEYS,
     OFF,
     SWITCHES,
-    TRAIN_KEYWORDS,
     UNRECORDED,
+    TrainingRecipe,
+    recorded_settings,
+    train_keyword,
+)
+from euclid_polish.training.settings import (
+    DEFAULT_ISOTROPY_KNEE_E,
+    DEFAULT_ISOTROPY_SCALES,
     ExecutionSettings,
     LossSettings,
     NetworkSettings,
     ObservationSettings,
     PenaltySettings,
     SceneSettings,
-    TrainingRecipe,
     check_setting,
-    recorded_settings,
+    setting_type,
 )
 
-NETWORK_SETTINGS = ("num_res_blocks", "asinh_knee", "asinh_knees", "output_knee", "learn_output_knee", "icnr")
+NETWORK_SETTINGS = tuple(item.name for item in fields(NetworkSettings))
 # Settings of the loss over several knees. A run may set them for all its members: one without several knees
 # ignores them.
 _KNEE_LOSS_SETTINGS = ("loss_knees", "loss_floor", "knee_tilt", "loss_knee_weights")
 
 
-@dataclass
-class MemberTrainSpec:
-    """One member's job within a run.
+@dataclass(frozen=True, kw_only=True)
+class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, ObservationSettings, SceneSettings):
+    """One member's job within a run: its settings, flat, and what to do with them.
 
-    Its settings are those of :class:`~euclid_polish.training.recipe.TrainingRecipe`, flat and under the names
-    that :meth:`Model.train <euclid_polish.model.Model.train>` uses: ``loss_norm`` is the recipe's ``loss``,
-    ``lupton`` its ``lupton_loss``, ``target_fwhm_arcsec`` its ``target_psf_fwhm_arcsec``, ``jit_compile`` its
-    ``xla`` and ``mixed_precision`` its ``bf16``. See the recipe for their meaning and units.
+    The groups in :mod:`~euclid_polish.training.settings` document the settings. Those of the schedule and the
+    other ones of the execution hold for the whole run, see :meth:`recipe`.
 
     The network of a continued or forked member comes from its checkpoint or its source, so the network
     settings only matter for ``op="add"``.
@@ -77,8 +78,10 @@ class MemberTrainSpec:
         Checkpoint folder a fork takes its weights from.
     forked_from : str or None
         Name of that source, for the record.
-    num_res_blocks : int or None
-        Depth of a new member. ``None``: the depth of the run.
+    num_res_blocks : int
+        Depth of a new member. 0: the depth of the run.
+    xla, bf16 : bool
+        See :class:`~euclid_polish.training.settings.ExecutionSettings`.
     """
 
     name: str
@@ -88,58 +91,12 @@ class MemberTrainSpec:
     run_steps: int = 0
     init_from: str | None = None
     forked_from: str | None = None
-    # network
-    num_res_blocks: int | None = None
-    icnr: bool = NetworkSettings.icnr
-    asinh_knee: float | None = None
-    asinh_knees: tuple[float, ...] | None = None
-    output_knee: float | None = None
-    learn_output_knee: bool = NetworkSettings.learn_output_knee
-    # loss
-    loss_norm: str = LossSettings.loss
-    knee_loss: str = LossSettings.knee_loss
-    loss_knees: tuple[float, ...] | None = None
-    loss_floor: float | None = None
-    knee_tilt: float = LossSettings.knee_tilt
-    loss_knee_weights: tuple[float, ...] | None = None
-    lupton: bool = LossSettings.lupton_loss
-    # penalties
-    brightness_consistency: bool = PenaltySettings.brightness_consistency
-    isotropy_penalty: float = PenaltySettings.isotropy_penalty
-    isotropy_knee: float | None = None
-    isotropy_scales: tuple[tuple[float, float, float, float], ...] | None = None
-    isotropy_per_batch: bool = PenaltySettings.isotropy_per_batch
-    isotropy_tolerance: float | None = None
-    real_equivariance: float = PenaltySettings.real_equivariance
-    real_equivariance_tiles: str | None = None
-    real_equivariance_batch: int | None = None
-    real_equivariance_ramp: tuple[float, float] | None = None
-    real_equivariance_mask: tuple[int, int] | None = None
-    # observation
-    forward_onthefly: bool = ObservationSettings.forward_onthefly
-    psf_subset: int | None = None
-    psf_warp_prob: float = ObservationSettings.psf_warp_prob
-    psf_warp_alpha_max: float = ObservationSettings.psf_warp_alpha_max
-    psf_warp_sigma: float = ObservationSettings.psf_warp_sigma
-    saturation_mask_prob: float = ObservationSettings.saturation_mask_prob
-    noise_texture_jitter: bool = ObservationSettings.noise_texture_jitter
-    noise_aug: float = ObservationSettings.noise_aug
-    nisp_artefacts: str = ObservationSettings.nisp_artefacts
-    blank_pixels: str = ObservationSettings.blank_pixels
-    bright_stars: str = ObservationSettings.bright_stars
-    # scene
-    crops_per_field: int = SceneSettings.crops_per_field
-    hr_crop_size: int = SceneSettings.hr_crop_size
-    bootstrap: float | None = None
-    starless: bool = SceneSettings.starless
-    target_fwhm_arcsec: float = SceneSettings.target_psf_fwhm_arcsec
-    galaxy_blur_prob: float = SceneSettings.galaxy_blur_prob
-    galaxy_blur_fwhm_max: float = SceneSettings.galaxy_blur_fwhm_max
-    galaxy_flux_scale_prob: float = SceneSettings.galaxy_flux_scale_prob
-    smooth_light_prob: float = SceneSettings.smooth_light_prob
-    # execution
-    jit_compile: bool = ExecutionSettings.xla
-    mixed_precision: bool = ExecutionSettings.bf16
+    num_res_blocks: int = 0
+    xla: bool = ExecutionSettings.xla
+    bf16: bool = ExecutionSettings.bf16
+
+    def __post_init__(self) -> None:
+        """Check nothing: whether the settings fit together depends on the network, so :meth:`recipe` does."""
 
     def network(self, num_res_blocks: int = NetworkSettings.num_res_blocks) -> NetworkSettings:
         """Return the network settings; ``num_res_blocks`` is the depth when the spec sets none."""
@@ -162,7 +119,7 @@ class MemberTrainSpec:
             If a setting is out of range, or if two settings do not fit together.
         """
         network = network or self.network()
-        values = {name: getattr(self, _field(name)) for name in (*MEMBER_SPEC_KEYS, "target_psf_fwhm_arcsec")
+        values = {name: getattr(self, name) for name in (*MEMBER_SPEC_KEYS, "target_psf_fwhm_arcsec")
                   if name not in NETWORK_SETTINGS}
         if not network.asinh_knees:
             values.update({name: getattr(LossSettings, name) for name in _KNEE_LOSS_SETTINGS})
@@ -179,9 +136,9 @@ class MemberTrainSpec:
         return " ".join((f"{self.name}:", f"seed={self.seed}", f"target_steps={self.target_steps}", *words))
 
     def _loss_words(self) -> Iterable[str]:
-        yield f"loss={self.loss_norm}"
-        if self.target_fwhm_arcsec:
-            yield f'target_psf_fwhm={self.target_fwhm_arcsec:g}"'
+        yield f"loss={self.loss}"
+        if self.target_psf_fwhm_arcsec:
+            yield f'target_psf_fwhm={self.target_psf_fwhm_arcsec:g}"'
         if self.asinh_knee is not None:
             yield f"asinh_knee={self.asinh_knee:g}e"
         if not self.asinh_knees:
@@ -196,7 +153,7 @@ class MemberTrainSpec:
             yield f"knee_tilt={self.knee_tilt:+g}"
         if self.loss_knee_weights:
             yield f"loss_knee_weights={_joined(self.loss_knee_weights)}"
-        if self.lupton:
+        if self.lupton_loss:
             yield "lupton_loss"
         if self.brightness_consistency:
             yield "brightness_consistency"
@@ -250,9 +207,9 @@ class MemberTrainSpec:
                    f"dark-core=p{self.saturation_mask_prob:g})")
         if self.icnr:
             yield "icnr" + ("" if self.op == "add" else "(ignored: not an add)")
-        if self.jit_compile:
+        if self.xla:
             yield "xla"
-        if self.mixed_precision:
+        if self.bf16:
             yield "bf16"
         if self.init_from:
             yield f"init_from={self.init_from}"
@@ -260,11 +217,6 @@ class MemberTrainSpec:
 
 def _joined(values: Iterable[float]) -> str:
     return ",".join(f"{value:g}" for value in values)
-
-
-def _field(setting: str) -> str:
-    """The field of :class:`MemberTrainSpec` that holds a setting of the recipe."""
-    return TRAIN_KEYWORDS.get(setting, setting)
 
 
 def _fail(message: object, cause: BaseException | None = None) -> NoReturn:
@@ -275,15 +227,9 @@ def _fail(message: object, cause: BaseException | None = None) -> NoReturn:
 
 # -- settings from flags and --member-spec -- #
 
-_LISTS = ("asinh_knees", "loss_knees", "loss_knee_weights", "isotropy_scales", "real_equivariance_ramp",
-          "real_equivariance_mask")
-_TEXTS = ("loss", "knee_loss", "nisp_artefacts", "blank_pixels", "bright_stars", "real_equivariance_tiles")
 # Flags that take 1 or 0.
 _ONE_OR_ZERO = ("forward_onthefly", "starless", "icnr")
-_FLAGS = ("learn_output_knee", "lupton_loss", "brightness_consistency", "noise_texture_jitter",
-          "isotropy_per_batch", "xla", "bf16")
-_WHOLE_NUMBERS = ("seed", "num_res_blocks", "psf_subset", "crops_per_field", "hr_crop_size",
-                  "real_equivariance_batch", "real_equivariance_mask")
+_WHOLE_NUMBER_LISTS = ("real_equivariance_mask",)
 _ZERO_IS_UNSET = ("asinh_knee", "bootstrap", "psf_subset", "crops_per_field", "real_equivariance_batch")
 # The value of a setting that is empty on the command line or null in the JSON: its default, but no blank
 # pixels.
@@ -297,7 +243,8 @@ def _number(name: str, value: Any) -> Any:
             value = float(value)
         except ValueError as exc:
             raise ValueError(f"{name} must be a number, got {value!r}") from exc
-    if name in _WHOLE_NUMBERS and isinstance(value, float) and value.is_integer():
+    whole = setting_type(name) is int or name in _WHOLE_NUMBER_LISTS
+    if whole and isinstance(value, float) and value.is_integer():
         return int(value)
     return value
 
@@ -317,15 +264,16 @@ def _list(name: str, value: Any) -> Any:
 
 def _typed(name: str, value: Any) -> Any:
     """The value of a setting from a flag or the JSON, in the recipe's type and checked."""
+    kind = setting_type(name)
     if value is None or (isinstance(value, (str, list, tuple)) and not value):
         value = _UNSET[name]
-    elif name in _LISTS:
+    elif kind is tuple:
         value = _list(name, value)
-    elif name in _TEXTS:
+    elif kind is str:
         value = value.strip() if isinstance(value, str) else value
-    elif name in _ONE_OR_ZERO:
-        value = bool(value) if value in (0, 1) else value
-    elif name not in _FLAGS:
+    elif kind is bool:
+        value = bool(value) if name in _ONE_OR_ZERO and value in (0, 1) else value
+    else:
         value = _number(name, value)
         if not isinstance(value, bool) and value == 0 and name in _ZERO_IS_UNSET:
             value = _UNSET[name]
@@ -498,16 +446,17 @@ def _is_kept(setting: str, recorded: Mapping[str, Any], override: Mapping[str, A
 
 def _continue_identity(name: str, member_dir: str | PathLike[str], run: Mapping[str, Any],
                        override: Mapping[str, Any]) -> dict[str, Any]:
-    """The fields of a continued member's spec that come from its ``origin.json``, and not from the flags.
+    """The settings of a continued member that come from its ``origin.json``, and not from the flags.
 
-    ``run`` holds the fields as the run sets them; each one that gives way is reported. ``override`` is the
+    ``run`` holds the settings as the run has them; each one that gives way is reported. ``override`` is the
     member's ``--member-spec`` entry: what it names changes on purpose, except the star regime and the target.
     """
     recorded = _recorded(name, _read_origin(member_dir), override)
-    kept = {_field(setting): recorded[setting] for setting in _KEPT if _is_kept(setting, recorded, override)}
-    for key, value in kept.items():
-        if run.get(key) != value:
-            print(f"  ↺ {name}: keeping recorded {key}={value!r} (run-wide value was {run.get(key)!r})")
+    kept = {setting: recorded[setting] for setting in _KEPT if _is_kept(setting, recorded, override)}
+    for setting, value in kept.items():
+        if run.get(setting) != value:
+            print(f"  ↺ {name}: keeping recorded {train_keyword(setting)}={value!r} "
+                  f"(run-wide value was {run.get(setting)!r})")
     return kept
 
 
@@ -521,10 +470,10 @@ def _report_changes(spec: MemberTrainSpec, recorded: Mapping[str, Any], batch_si
     for setting, before in recorded.items():
         if setting in NETWORK_SETTINGS or setting in UNRECORDED or setting == "steps":
             continue
-        key = _field(setting)
-        after = batch_size if setting == "batch_size" else getattr(spec, key)
+        after = batch_size if setting == "batch_size" else getattr(spec, setting)
         if (before or stands_for.get(setting, before)) != (after or stands_for.get(setting, after)):
-            print(f"{CHANGED_PREFIX}{spec.name}: changing recorded {key}={before!r} to {after!r}")
+            print(f"{CHANGED_PREFIX}{spec.name}: changing recorded {train_keyword(setting)}={before!r} "
+                  f"to {after!r}")
 
 
 # -- specs -- #
@@ -555,12 +504,12 @@ def _continue_specs(args: argparse.Namespace, base: str, base_seed: int) -> list
         if target is not None and step >= target:
             print(f"  ✓ {name}: already at step {step:,} (target {target:,}); nothing to train")
             continue
-        fields = {_field(key): value for key, value in _run_settings(args, override).items()}
-        fields.update(_continue_identity(name, folder, fields, override))
+        settings = _run_settings(args, override)
+        settings.update(_continue_identity(name, folder, settings, override))
         spec = MemberTrainSpec(
             name=name, seed=_typed("seed", override.get("seed", base_seed + i)), op="continue",
             target_steps=target if target is not None else step + extra,
-            run_steps=target - step if target is not None else extra, **fields)
+            run_steps=target - step if target is not None else extra, **settings)
         origin = _read_origin(folder)
         recorded = _recorded(name, origin, override)
         # The flags must describe a possible network even though the member keeps its own.
@@ -597,12 +546,13 @@ def _new_specs(args: argparse.Namespace, base: str, base_seed: int) -> list[Memb
     specs = []
     for i in range(k) if index is None else [index]:
         override = overrides[i]
-        fields = {_field(key): value for key, value in _run_settings(args, override).items()}
-        depth = override.get("num_res_blocks", args.num_res_blocks) if args.mode == "add" else None
+        settings = _run_settings(args, override)
+        if args.mode == "add":
+            settings["num_res_blocks"] = _typed("num_res_blocks",
+                                                override.get("num_res_blocks", args.num_res_blocks))
         spec = MemberTrainSpec(
             name="", seed=_typed("seed", override.get("seed", base_seed + i)), op=args.mode,
-            target_steps=int(args.steps), run_steps=int(args.steps),
-            num_res_blocks=None if depth is None else _typed("num_res_blocks", depth), **{**fields, **source})
+            target_steps=int(args.steps), run_steps=int(args.steps), **{**settings, **source})
         network = spec.network()
         spec.recipe(source_network or network, batch_size=args.batch_size)
         specs.append(spec)

@@ -50,8 +50,9 @@ from euclid_polish.training.models.wdsr import initialize_weight_norms
 from euclid_polish.training.models.wdsr import wdsr as _wdsr_build
 from euclid_polish.training.origin import ORIGIN_FILENAME
 from euclid_polish.training.pipelines import PairStretch, live_pipeline, record_pipeline
-from euclid_polish.training.recipe import NetworkSettings, TrainingRecipe
+from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish.training.run_setup import TrainSettings, loss_floor_e
+from euclid_polish.training.settings import NetworkSettings
 from euclid_polish.training.trainer import Trainer, seed_everything
 
 __all__ = ["Model", "loss_floor_e", "member_record_paths"]
@@ -398,7 +399,8 @@ class Model:
             if value is not None:
                 keywords[name] = value
         settings, loop_keywords = run_setup.resolve_settings(
-            recipe, keywords, data=None if data is None else data.describe())
+            recipe, keywords, data=None if data is None else data.describe(), seed=self._seed,
+            deterministic=self._deterministic)
         if recipe is not None:
             self._check_recipe(recipe)
         run_setup.check_settings(settings, electrons_out=self._learn_output_knee,
@@ -420,14 +422,14 @@ class Model:
         schedule = run_setup.build_schedule(settings)
         settings = run_setup.gate_plateau_guard(settings)
         isotropy, isotropy_record = run_setup.build_isotropy(settings, len(self._band_names))
-        loss = self._member_loss(settings.loss_norm, settings.knee_loss, settings.loss_knees,
-                                 settings.loss_floor, settings.knee_tilt, lupton=bool(settings.lupton),
+        loss = self._member_loss(settings.loss, settings.knee_loss, settings.loss_knees,
+                                 settings.loss_floor, settings.knee_tilt, lupton=bool(settings.lupton_loss),
                                  loss_knee_weights=settings.loss_knee_weights)
         record = real_sky.record | isotropy_record | run_setup.print_loss(
             settings, knees=self._asinh_knees, bands=self._instrument.bands, scale=self._scale,
             brightness=brightness)
-        network = (self._training_network(mixed_precision=bool(settings.mixed_precision))
-                   if settings.jit_compile or settings.mixed_precision else self._tf_model)
+        network = (self._training_network(mixed_precision=bool(settings.bf16))
+                   if settings.xla or settings.bf16 else self._tf_model)
         run_setup.print_step(settings)
         self._write_run_files(settings, record, data, loop_keywords)
 
@@ -473,7 +475,7 @@ class Model:
             forward_onthefly=bool(settings.forward_onthefly))
         selection = {"noise_aug_rn": float(settings.noise_aug), "bootstrap_keep": settings.bootstrap,
                      "bootstrap_seed": self._seed or 0}
-        target_fwhm = float(settings.target_fwhm_arcsec)
+        target_fwhm = float(settings.target_psf_fwhm_arcsec)
         brightness = None
         if settings.forward_onthefly:
             psf_sets, note = member_psf_sets(seed=self._seed, psf_subset=settings.psf_subset)

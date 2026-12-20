@@ -49,6 +49,7 @@ from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
 )
+from euclid_polish.training.settings import SceneSettings
 from euclid_polish.training.smooth_light import field_colour, smooth_light
 from euclid_polish.training.target_blur import (
     blur_target_array,
@@ -61,8 +62,8 @@ DEFAULT_PSF_SUBSET = 64
 
 #: Crops per visit, and their HR side. 256 is about half a field of 510 pixels
 #: and a whole number of LR pixels; 255 is not.
-DEFAULT_CROPS_PER_FIELD = 8
-DEFAULT_ONTHEFLY_HR_CROP_SIZE = 256
+DEFAULT_CROPS_PER_FIELD = SceneSettings.crops_per_field
+DEFAULT_ONTHEFLY_HR_CROP_SIZE = SceneSettings.hr_crop_size
 
 
 def validate_galaxy_blur(prob: float, fwhm_max_arcsec: float) -> tuple[float, float]:

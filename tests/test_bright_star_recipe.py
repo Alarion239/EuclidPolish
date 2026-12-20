@@ -93,7 +93,7 @@ def test_train_members_records_and_passes_bright_stars(tmp_path, monkeypatch):
     monkeypatch.setattr(ens_mod, "Model", _Recorder)
     base = tmp_path / "ensemble"
     ens = EnsembleModel(str(base), _models=[])
-    live = {"target_steps": 10, "run_steps": 10, "loss_norm": "l2", "forward_onthefly": True}
+    live = {"target_steps": 10, "run_steps": 10, "loss": "l2", "forward_onthefly": True}
     ens.train_members("lr", "hr", [
         MemberTrainSpec(name="member_332", seed=1, bright_stars="far,off_field", **live),
         MemberTrainSpec(name="member_333", seed=2, **live),

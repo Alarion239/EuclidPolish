@@ -463,7 +463,7 @@ def test_the_knob_from_member_spec_origin_and_continue(tmp_path, monkeypatch):
     monkeypatch.setattr(ens_mod, "Model", _Recorder)
     base = tmp_path / "ensemble"
     ens = EnsembleModel(str(base), _models=[])
-    common = {"seed": 1, "target_steps": 10, "run_steps": 10, "loss_norm": "l2", "asinh_knees": KNEES,
+    common = {"seed": 1, "target_steps": 10, "run_steps": 10, "loss": "l2", "asinh_knees": KNEES,
               "knee_loss": "balanced", "output_knee": 10.0, "learn_output_knee": True,
               "forward_onthefly": True}
     ens.train_members("lr", "hr", [
