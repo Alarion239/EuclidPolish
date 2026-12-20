@@ -194,6 +194,8 @@ def api_refresh_population_cones():
         cap.write(
             f"population cache v{meta['catalog_version']}: {meta['rows']} rows over "
             f"{meta['cone_count']} cones ({meta['area_arcmin2']:.0f} arcmin²)\n")
+        for warning in meta.get("warnings", ()):
+            cap.write(f"! {warning}\n")
         return {key: meta[key] for key in ("catalog_version", "rows", "cone_count")}
 
     return start_job("galaxy distributions: re-query population cones", run)

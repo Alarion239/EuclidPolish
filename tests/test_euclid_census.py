@@ -281,6 +281,20 @@ def test_a_source_in_two_cones_counts_once_and_a_refresh_uses_the_same_cones(euc
     assert steps == [(0, 2, "Euclid cone 1/2"), (1, 2, "Euclid cone 2/2"), (2, 2, "Euclid cones cached")]
 
 
+def test_a_cone_with_more_sources_than_one_query_returns_is_named(euclid, monkeypatch):
+    monkeypatch.setattr(collect, "MAX_CATALOG_ROWS", 3)
+    euclid.answers = [[source(1), source(2)], [source(3), source(4), source(5)]]
+
+    with pytest.warns(UserWarning, match="cone 2 of 2"):
+        meta = query_euclid_population_multi(centers=TWO_CONES, radius_arcmin=1.0)
+
+    assert meta["warnings"] == [
+        "cone 2 of 2 at RA 30.0000, Dec 40.0000 gave 3 rows, the most that one query returns: "
+        "the census can miss sources of this cone"]
+    assert len(cached_rows()) == 5
+    assert json.loads(euclid_catalog_meta_path().read_text()) == meta
+
+
 def test_a_refresh_needs_saved_cones(euclid):
     with pytest.raises(ValueError, match="no saved multi-cone footprint"):
         refresh_cached_euclid_population_multi()

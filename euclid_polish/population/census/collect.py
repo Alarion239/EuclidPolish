@@ -6,6 +6,7 @@ import csv
 import math
 import os
 import random
+import warnings
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -21,7 +22,7 @@ from euclid_polish.population.census.files import (
     euclid_catalog_path,
     euclid_phz_pdf_path,
 )
-from euclid_polish.population.census.query import query_cone
+from euclid_polish.population.census.query import MAX_CATALOG_ROWS, query_cone
 from euclid_polish.population.census.redshift_pdf import write_phz_pdf_cache
 from euclid_polish.population.census.rows import CensusSource, census_source
 
@@ -72,7 +73,8 @@ def query_euclid_population_multi(
     -------
     dict
         The metadata written next to the catalog. The previous cache stays as
-        it is unless every cone answers.
+        it is unless every cone answers. A cone with as many rows as one query
+        returns at most is named in ``warnings``, and in a ``UserWarning``.
     """
     if centers is None:
         if selection_seed is None:
@@ -81,14 +83,18 @@ def query_euclid_population_multi(
     elif not centers:
         raise ValueError("same-footprint refresh has no saved centers")
     sources: dict[str, CensusSource] = {}
-    cones = []
+    cones, cut = [], []
     for index, center in enumerate(centers):
         if progress:
             progress(index, len(centers), f"Euclid cone {index + 1}/{len(centers)}")
         cone = {**center, "ra": float(center["ra"]), "dec": float(center["dec"])}
-        found = [census_source(raw) for raw in query_cone(
-            cone["ra"], cone["dec"], radius_arcmin, relogin=relogin)]
-        found = [source for source in found if source is not None]
+        answer = query_cone(cone["ra"], cone["dec"], radius_arcmin, limit=MAX_CATALOG_ROWS, relogin=relogin)
+        if len(answer) >= MAX_CATALOG_ROWS:
+            place = f"RA {cone['ra']:.4f}, Dec {cone['dec']:.4f}"
+            cut.append(f"cone {index + 1} of {len(centers)} at {place} gave {len(answer)} rows, the most "
+                       "that one query returns: the census can miss sources of this cone")
+            warnings.warn(cut[-1], stacklevel=2)
+        found = [source for source in map(census_source, answer) if source is not None]
         for source in found:
             source.row["cone_index"] = index
             sources.setdefault(source.row["object_id"], source)
@@ -109,6 +115,7 @@ def query_euclid_population_multi(
         "radius_arcmin": float(radius_arcmin),
         "area_arcmin2": len(cones) * math.pi * float(radius_arcmin) ** 2,
         **_write_census(list(sources.values())),
+        **({"warnings": cut} if cut else {}),
     }
     write_artifact(euclid_catalog_meta_path(), meta)
     if progress:
