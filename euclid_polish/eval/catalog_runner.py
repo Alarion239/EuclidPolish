@@ -53,10 +53,10 @@ MANIFEST_COLS = (
 _MANIFEST_COLS = MANIFEST_COLS
 _SAFE_ID = re.compile(r"[^A-Za-z0-9._-]+")
 
-#: Canonical evaluation stamp sizes (px). The LR cutout lives on the VIS grid;
-#: SR and HR live on the 2× grid. Every eval object is center-cropped to these
-#: (or dropped when smaller — see :func:`enforce_object_sizes`) so the gallery
-#: and quantitative summaries see one coherent 53/106 geometry.
+#: Stamp sizes of the grouped evaluation (px). The LR cutout lives on the VIS grid;
+#: SR and HR live on the 2× grid. The grouped run crops every object to these around its
+#: center, or drops a smaller one (:func:`enforce_object_sizes`), so that the gallery and the
+#: summaries see one 53/106 geometry. :func:`run_catalog_eval` keeps the cutouts whole.
 EVAL_LR_SIZE = 53
 EVAL_HR_SIZE = 2 * EVAL_LR_SIZE   # 106
 
@@ -345,7 +345,6 @@ def eval_catalog_object(model: ProductionModel, obj, out_dir: str, *, cutout_siz
     obj_dir = object_output_dir(out_dir, obj_id)
     rec = base_manifest_row(obj, grade=grade)
     if can_reuse_eval_object(obj_dir, model.identity, cutout_size):
-        enforce_object_sizes(obj_dir, log=emit)
         return reuse_catalog_object(obj, out_dir, grade=grade, log=emit)
     try:
         res = reconstruct_cutout_at(
@@ -432,7 +431,6 @@ def run_catalog_eval(
         _emit(f"[{i + 1}/{n}] {row['id']}  ra={row['ra']:.5f} "
               f"dec={row['dec']:.5f}")
         if model is None:                       # every object is current
-            enforce_object_sizes(object_output_dir(out_dir, row["id"]), log=_emit)
             rec = reuse_catalog_object(row, out_dir, log=_emit)
         else:
             rec = eval_catalog_object(

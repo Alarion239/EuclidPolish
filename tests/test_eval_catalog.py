@@ -12,6 +12,7 @@ import csv as _csv
 import json
 import os
 import time as _time
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -768,6 +769,31 @@ class TestCenterCropAndReuse:
             catalog_runner.run_catalog_eval(out_dir=str(tmp_path / "run"), catalog_path=str(catalog),
                                             cutout_size=size, model=model, log=lambda m: None)
         assert sizes == [256]
+
+    def test_a_second_catalog_run_leaves_the_images_and_the_totals_as_they_are(self, tmp_path, monkeypatch):
+        catalog = tmp_path / "lenses.csv"
+        catalog.write_text("id,ra,dec,grade\na0,1.0,2.0,A\n")
+        model = FakeProductionModel()
+        lr = np.arange(4 * 64 * 64, dtype=np.float32).reshape(4, 64, 64)
+
+        def reconstruct(_model, _ra, _dec, size, out_dir, **_kw):
+            os.makedirs(out_dir)
+            fits.PrimaryHDU(lr).writeto(os.path.join(out_dir, "original_stack.fits"))
+            _write_sr(Path(out_dir), 2.0, side=2 * size, made_at=size)
+            lr_sum, sr_sum = float(np.sum(lr[0])), 2.0 * (2 * size) ** 2
+            return {"metrics": {"lr_total_e": lr_sum, "sr_total_e": sr_sum,
+                                "flux_ratio_sr_over_lr": sr_sum / lr_sum}}
+
+        monkeypatch.setattr(catalog_runner, "reconstruct_cutout_at", reconstruct)
+        out = tmp_path / "run"
+        seen = []
+        for loaded in (model, model, None):
+            monkeypatch.setattr(catalog_runner, "current_eval_identity", lambda _base: model.identity)
+            catalog_runner.run_catalog_eval(out_dir=str(out), catalog_path=str(catalog), cutout_size=64,
+                                            model=loaded, log=lambda m: None)
+            seen.append([(out / "a0" / "original_stack.fits").read_bytes(),
+                         (out / "a0" / "SR.fits").read_bytes(), (out / "manifest.csv").read_text()])
+        assert seen[1] == seen[0] and seen[2] == seen[0]
 
     def test_tqdm_progress_callback_runs(self):
         cb = tqdm_progress("t")
