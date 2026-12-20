@@ -1,21 +1,20 @@
-"""files routes for the EuclidPolish web UI (extracted from app.py)."""
+"""The addresses of the Files page (the FITS inspector), of single files, of local jobs and of the status."""
+
 from __future__ import annotations
 
 import io
 import os
+from collections.abc import Callable
 from urllib.parse import urlencode
 
-from flask import abort, jsonify, redirect, request, send_file
+from flask import Flask, Response, abort, jsonify, redirect, request, send_file
+from flask.typing import ResponseReturnValue
 
 from euclid_polish.config import Config
-from euclid_polish.web import errors
-from euclid_polish.web import fasrc_fetcher as _fasrc_fetcher
+from euclid_polish.web import errors, fasrc_fetcher
 from euclid_polish.web.fasrc_gate import requires_fasrc
 from euclid_polish.web.helpers import fits_inspect
-from euclid_polish.web.helpers.fits_render import (
-    _fits_file_info,
-    _render_fits_to_png_adaptive,
-)
+from euclid_polish.web.helpers.fits_render import _fits_file_info, _render_fits_to_png_adaptive
 from euclid_polish.web.helpers.paths import (
     _inspectable_roots,
     _resolve_inspectable_fits,
@@ -32,268 +31,267 @@ from euclid_polish.web.helpers.status import (
     _tfrecords_status,
 )
 from euclid_polish.web.jobs import REGISTRY
+from euclid_polish.web.route_table import RouteTable
 from euclid_polish.web.security import refuse_cross_site_get
 from euclid_polish.web.version import process_tracker
 
+ROUTES = RouteTable()
 
-def _inspect_call(fn, *args, **kwargs):
-    """Run a :mod:`fits_inspect` helper; its ``InspectError`` → JSON ``{error}``."""
-    try:
-        return fn(*args, **kwargs)
-    except fits_inspect.InspectError as exc:
-        abort(exc.code, description=str(exc))
+MIN_PREVIEW_SIDE, DEFAULT_PREVIEW_SIDE, MAX_PREVIEW_SIDE = 16, 512, 2048
 
 
-def register(app):
+def _flag(name: str) -> bool:
+    return request.args.get(name, "").lower() in ("1", "true", "yes")
 
-    # Every error under the inspector's endpoints is JSON ``{error}`` with the
-    # status (the SPA shows the server's text), never an HTML abort page.
-    errors.json_errors_for(app, "/api/inspect", "/inspect/")
 
-    # ---------------- Static PNG server (data/vis/) ----------------
-    @app.route("/vis/<path:relpath>")
-    def serve_vis(relpath: str):
-        full = os.path.realpath(os.path.join(Config.VIS_DIR, relpath))
-        vis_root = os.path.realpath(Config.VIS_DIR)
-        # Refuse anything that resolves outside data/vis (path traversal).
-        if not full.startswith(vis_root + os.sep):
-            abort(403)
-        if not os.path.isfile(full):
-            abort(404)
-        return send_file(full, mimetype="image/png")
+# ------------------------------------------------------------------ files of two folders
 
-    @app.route("/inference-files/<path:relpath>")
-    def serve_inference_files(relpath: str):
-        """Serve FITS / PNG files from data/euclid_inference/.
+def _file_below(folder: str, relative: str) -> str:
+    """The file at ``relative``: 403 when it resolves outside ``folder``, 404 when there is none."""
+    root = os.path.realpath(folder)
+    path = os.path.realpath(os.path.join(root, relative))
+    if not path.startswith(root + os.sep):
+        abort(403)
+    if not os.path.isfile(path):
+        abort(404)
+    return path
 
-        Downloads any file under that tree (real tiles, real fields,
-        experiment outputs, CLI ad-hoc runs). No console page links here
-        since the inference page was removed; the route is kept wired. Path
-        is jailed to ``Config.EUCLID_INFERENCE_DIR`` to prevent traversal —
-        anything resolving outside that tree 403s.
-        """
-        root = os.path.realpath(Config.EUCLID_INFERENCE_DIR)
-        full = os.path.realpath(os.path.join(root, relpath))
-        if not full.startswith(root + os.sep):
-            abort(403)
-        if not os.path.isfile(full):
-            abort(404)
-        # FITS gets the application/fits MIME so browsers prompt to
-        # save instead of trying to render it as text.
-        mt = ("application/fits" if full.lower().endswith(".fits")
-              else "application/octet-stream")
-        return send_file(
-            full, mimetype=mt, as_attachment=True,
-            download_name=os.path.basename(full),
-        )
 
-    # ---------------- Job tracker API (contract C2) ----------------
-    @app.route("/api/jobs")
-    def api_jobs():
-        """Local background jobs, newest first; ``?summary=1`` omits logs."""
-        summary = request.args.get("summary", "").lower() in ("1", "true", "yes")
-        return jsonify(REGISTRY.list(summary=summary))
+@ROUTES.get("/vis/<path:relpath>")
+def serve_vis(relpath: str) -> Response:
+    """A PNG of ``data/vis``."""
+    return send_file(_file_below(Config.VIS_DIR, relpath), mimetype="image/png")
 
-    @app.route("/api/jobs/<job_id>")
-    def api_job(job_id: str):
+
+@ROUTES.get("/inference-files/<path:relpath>")
+def serve_inference_files(relpath: str) -> Response:
+    """Any file of ``data/euclid_inference`` as a download. No page links here; people use the address."""
+    path = _file_below(Config.EUCLID_INFERENCE_DIR, relpath)
+    mimetype = "application/fits" if path.lower().endswith(".fits") else "application/octet-stream"
+    return send_file(path, mimetype=mimetype, as_attachment=True, download_name=os.path.basename(path))
+
+
+# ------------------------------------------------------------------ local jobs
+
+@ROUTES.get("/api/jobs")
+def api_jobs() -> Response:
+    """The local jobs, the newest first; ``?summary=1`` leaves out their logs."""
+    return jsonify(REGISTRY.list(summary=_flag("summary")))
+
+
+@ROUTES.get("/api/jobs/<job_id>")
+def api_job(job_id: str) -> Response:
+    job = REGISTRY.get(job_id)
+    if not job:
+        raise errors.Refused(f"unknown job {job_id}", 404)
+    return jsonify(job.to_dict())
+
+
+@ROUTES.post("/api/jobs/<job_id>/cancel")
+def api_job_cancel(job_id: str) -> Response:
+    """Ask a job to stop; it does at its next progress step."""
+    stopping = REGISTRY.cancel(job_id)
+    if stopping is None:
+        raise errors.Refused(f"unknown job {job_id}", 404)
+    if not stopping:
         job = REGISTRY.get(job_id)
-        if not job:
-            return jsonify({"ok": False, "error": f"unknown job {job_id}"}), 404
-        return jsonify(job.to_dict())
+        raise errors.Refused(f"job {job_id} is already {job.status if job is not None else 'finished'}", 409)
+    return jsonify({"ok": True})
 
-    @app.post("/api/jobs/<job_id>/cancel")
-    def api_job_cancel(job_id: str):
-        """Cooperative cancel: the job stops at its next ``cap.tick``."""
-        outcome = REGISTRY.cancel(job_id)
-        if outcome is None:
-            return jsonify({"ok": False, "error": f"unknown job {job_id}"}), 404
-        if outcome is False:
-            job = REGISTRY.get(job_id)
-            status = job.status if job is not None else "finished"
-            return jsonify({"ok": False,
-                            "error": f"job {job_id} is already {status}"}), 409
-        return jsonify({"ok": True})
 
-    # ---------------- Server version (contract C3) ----------------
-    @app.get("/api/version")
-    def api_version():
-        """Boot commit vs live HEAD, dirty flag and the served SPA build."""
-        return jsonify(process_tracker().payload())
+# ------------------------------------------------------------------ version and status
 
-    @app.route("/api/status")
-    def api_status():
-        """Local status summary — cache-only and cheap (no SSH, no rsync)."""
-        return jsonify({
-            "catalog":     _cached_catalog_status(),
-            "psfs":        _psf_status(),
-            "tfrecords":   _tfrecords_status(),
-            "checkpoints": _checkpoints_status(),
-        })
+@ROUTES.get("/api/version")
+def api_version() -> Response:
+    """The commit that the server started from, the current one, and the build of the pages."""
+    return jsonify(process_tracker().payload())
 
-    @app.post("/api/status/refresh-catalog")
-    @requires_fasrc
-    def api_status_refresh_catalog():
-        """Explicitly re-pull the FASRC ``stars.csv`` (forced rsync)."""
-        return jsonify({"ok": True, "catalog": _catalog_status()})
 
-    # =========================================================================
-    # Universal FITS inspector (the Files workspace; spec §8.6 Inspect). Every
-    # path is jailed to the inspectable roots (helpers/paths.py); headers are
-    # read without pixels; planes are memory-mapped and binned.
-    # =========================================================================
+@ROUTES.get("/api/status")
+def api_status() -> Response:
+    """What the local folders hold. It reads local files only, because every page asks for it."""
+    return jsonify({
+        "catalog": _cached_catalog_status(),
+        "psfs": _psf_status(),
+        "tfrecords": _tfrecords_status(),
+        "checkpoints": _checkpoints_status(),
+    })
 
-    @app.route("/api/inspect")
-    def api_inspect_fits():
-        """File card + every HDU's header summary and cards (no pixels)."""
-        path = _resolve_inspectable_fits(request.args.get("fits", ""))
-        summary = _inspect_call(fits_inspect.file_summary, path, cards=True)
-        return jsonify({
-            "file": _fits_file_info(path),
-            "hdus": summary["hdus"],
-            "band_groups": summary["band_groups"],
-            "scan_truncated": summary["scan_truncated"],
-            "stamp": summary["stamp"],
-            "rel": _safe_relpath(path),
-            "root": root_of(path),
-            "allowed_roots": _inspectable_roots(),
-            "roots": inspect_roots(),
-        })
 
-    @app.get("/api/inspect/browse")
-    def api_inspect_browse():
-        """The file browser: roots, one directory, or a bounded FITS search."""
-        return jsonify(browse_inspectable(request.args.get("dir", "").strip(),
-                                          request.args.get("q", "")))
+@ROUTES.post("/api/status/refresh-catalog")
+@requires_fasrc
+def api_status_refresh_catalog() -> Response:
+    """Copy ``stars.csv`` from the cluster again."""
+    return jsonify({"ok": True, "catalog": _catalog_status()})
 
-    @app.get("/api/inspect/image/stats")
-    def api_inspect_image_stats():
-        """Statistics + histogram of one plane (or a 1-D HDU's series)."""
-        path = _resolve_inspectable_fits(request.args.get("fits", ""))
-        hdu = errors.int_arg("hdu", 0, lo=0)
-        plane = errors.int_arg("plane", 0, lo=0)
-        summary = _inspect_call(fits_inspect.file_summary, path)
-        row = next((h for h in summary["hdus"] if h["index"] == hdu), None)
-        if row is not None and row.get("type") == "vector":
-            return jsonify(_inspect_call(fits_inspect.vector_series, path, hdu))
-        return jsonify(_inspect_call(fits_inspect.plane_stats, path, hdu, plane))
 
-    @app.get("/api/inspect/table")
-    def api_inspect_table():
-        """One page of a table HDU's rows (optionally sorted by a column)."""
-        path = _resolve_inspectable_fits(request.args.get("fits", ""))
-        return jsonify(_inspect_call(
-            fits_inspect.table_page, path, errors.int_arg("hdu", 1, lo=0),
-            offset=errors.int_arg("offset", 0, lo=0),
-            limit=errors.int_arg("limit", 200, lo=1, hi=fits_inspect.TABLE_PAGE_MAX),
-            sort=(request.args.get("sort") or "").strip() or None,
-            desc=request.args.get("desc", "").lower() in ("1", "true", "yes"),
-        ))
+# ------------------------------------------------------------------ the FITS inspector
 
-    @app.get("/api/inspect/table/stats")
-    def api_inspect_table_stats():
-        """Per-column statistics of a table HDU."""
-        path = _resolve_inspectable_fits(request.args.get("fits", ""))
-        return jsonify(_inspect_call(fits_inspect.table_stats, path, errors.int_arg("hdu", 1, lo=0)))
+def _requested_fits() -> str:
+    """The file of ``?fits=``, which must be below one of the folders that the inspector shows."""
+    return _resolve_inspectable_fits(request.args.get("fits", ""))
 
-    @app.get("/api/inspect/provenance")
-    def api_inspect_provenance():
-        """The file's PROVID stamp, its sidecars and related records."""
-        path = _resolve_inspectable_fits(request.args.get("fits", ""))
-        return jsonify(fits_inspect.provenance(path))
 
-    @app.route("/inspect/download")
-    def inspect_fits_download():
-        path = _resolve_inspectable_fits(request.args.get("fits", ""))
-        return send_file(
-            path, as_attachment=True,
-            download_name=os.path.basename(path),
-            mimetype="application/fits",
-        )
+def _inspect[**ArgsT, ResultT](read: Callable[ArgsT, ResultT],
+                               *args: ArgsT.args, **kwargs: ArgsT.kwargs) -> ResultT:
+    """Call a reader of :mod:`fits_inspect`; the HTTP status of a failure is that of its error."""
+    try:
+        return read(*args, **kwargs)
+    except fits_inspect.InspectError as error:
+        raise errors.Refused(str(error), error.code) from error
 
-    @app.post("/api/fasrc/file/fetch")
-    @requires_fasrc
-    def api_fasrc_file_fetch():
-        """Pull one FASRC file into the local cache (the POST form of the
-        link GETs below): ``{ok, path, inspect_url, download_url}``; a failed
-        fetch is JSON 502 ``{ok: false, error}``."""
-        remote = (request.form.get("remote_path") or "").strip()
-        if not remote:
-            abort(400, description="pass remote_path=<absolute path on FASRC>")
-        result = _fasrc_fetcher.fetch_one_file(remote)
-        if not result.ok or result.local_path is None:
-            return jsonify({"ok": False, "error": result.error}), 502
-        relative = _safe_relpath(result.local_path)
-        return jsonify({
-            "ok": True, "path": relative,
-            "inspect_url": "/files?" + urlencode({"fits": relative}),
-            "download_url": "/fasrc/file/download?" + urlencode({"remote_path": remote}),
-        })
 
-    @app.route("/fasrc/file/inspect")
-    @requires_fasrc
-    def fasrc_file_inspect():
-        """Fetch one file from FASRC (cached) then redirect to ``/files``.
+@ROUTES.get("/api/inspect")
+def api_inspect_fits() -> Response:
+    """The file and the header cards of every HDU, without pixels."""
+    path = _requested_fits()
+    summary = _inspect(fits_inspect.file_summary, path, cards=True)
+    return jsonify({
+        "file": _fits_file_info(path),
+        "hdus": summary["hdus"],
+        "band_groups": summary["band_groups"],
+        "scan_truncated": summary["scan_truncated"],
+        "stamp": summary["stamp"],
+        "rel": _safe_relpath(path),
+        "root": root_of(path),
+        "allowed_roots": _inspectable_roots(),
+        "roots": inspect_roots(),
+    })
 
-        Query param: ``remote_path=<absolute path on FASRC>``. Subject
-        to all the safeguards in :mod:`euclid_polish.web.fasrc_fetcher`
-        (size cap, allowed roots, cache TTL). A link GET that pulls into
-        the cache, so a cross-site request is refused (403): the SPA's own
-        link is same-origin; ``POST /api/fasrc/file/fetch`` is the POST form.
-        """
-        refuse_cross_site_get()
-        remote = request.args.get("remote_path", "").strip()
-        if not remote:
-            abort(400)
-        result = _fasrc_fetcher.fetch_one_file(remote)
-        if not result.ok or result.local_path is None:
-            return jsonify({"ok": False, "error": result.error}), 502
-        # Hand off to Files with the local cache path.
-        return redirect("/files?" + urlencode(
-            {"fits": _safe_relpath(result.local_path)}))
 
-    @app.route("/fasrc/file/download")
-    @requires_fasrc
-    def fasrc_file_download():
-        """Fetch one file from FASRC (cached) and send it back directly
-        (cross-site requests refused, like ``/fasrc/file/inspect``)."""
-        refuse_cross_site_get()
-        remote = request.args.get("remote_path", "").strip()
-        if not remote:
-            abort(400)
-        result = _fasrc_fetcher.fetch_one_file(remote)
-        if not result.ok or result.local_path is None:
-            return jsonify({"ok": False, "error": result.error}), 502
-        return send_file(
-            result.local_path, as_attachment=True,
-            download_name=os.path.basename(remote),
-        )
+@ROUTES.get("/api/inspect/browse")
+def api_inspect_browse() -> Response:
+    """The folders, what is in one of them, or the files that match a search."""
+    return jsonify(browse_inspectable(request.args.get("dir", "").strip(), request.args.get("q", "")))
 
-    @app.route("/inspect/preview.png")
-    def inspect_fits_preview():
-        """PNG thumbnail of one plane (``hdu``, ``plane``; default the first
-        image HDU's first plane), longer side ``size`` px (16–2048)."""
-        path = _resolve_inspectable_fits(request.args.get("fits", ""))
-        try:
-            size = int(request.args.get("size", 512))
-        except ValueError:
-            size = 512
-        if size < 16 or size > 2048:
-            abort(400, description="size must be within 16…2048")
-        hdu_raw = request.args.get("hdu", "")
-        hdu = errors.int_arg("hdu", 0, lo=0) if hdu_raw != "" else None
-        # /inspect is universal — could be a sky cutout, a PSF, a diff
-        # kernel, a residual map, anything in the allowed roots. The
-        # band-aware renderer assumes Euclid cutout units (~1000 e⁻ asinh
-        # knee) and silently misrenders everything else; use the
-        # data-adaptive ZScale + Asinh renderer instead.
-        png = _render_fits_to_png_adaptive(path, size=size, hdu=hdu,
-                                           plane=errors.int_arg("plane", 0, lo=0))
-        # /inspect is interactive debugging — when the underlying FITS
-        # gets regenerated (e.g. you re-run the differential-kernel
-        # script with different params), the preview must reflect the
-        # new file on the next page load. A long ``max_age`` here means
-        # the browser shows the stale render for an hour, which is the
-        # opposite of what an inspector is for.
-        resp = send_file(io.BytesIO(png), mimetype="image/png", max_age=0)
-        resp.headers["Cache-Control"] = "no-store, must-revalidate"
-        return resp
+
+@ROUTES.get("/api/inspect/image/stats")
+def api_inspect_image_stats() -> Response:
+    """Statistics and the histogram of one plane, or the values of an HDU with one axis."""
+    path = _requested_fits()
+    hdu = errors.int_arg("hdu", 0, lo=0)
+    plane = errors.int_arg("plane", 0, lo=0)
+    hdus = _inspect(fits_inspect.file_summary, path)["hdus"]
+    if any(row["index"] == hdu and row.get("type") == "vector" for row in hdus):
+        return jsonify(_inspect(fits_inspect.vector_series, path, hdu))
+    return jsonify(_inspect(fits_inspect.plane_stats, path, hdu, plane))
+
+
+@ROUTES.get("/api/inspect/table")
+def api_inspect_table() -> Response:
+    """One page of the rows of a table, sorted by a column if one is named."""
+    return jsonify(_inspect(
+        fits_inspect.table_page,
+        _requested_fits(),
+        errors.int_arg("hdu", 1, lo=0),
+        offset=errors.int_arg("offset", 0, lo=0),
+        limit=errors.int_arg("limit", 200, lo=1, hi=fits_inspect.TABLE_PAGE_MAX),
+        sort=request.args.get("sort", "").strip() or None,
+        desc=_flag("desc"),
+    ))
+
+
+@ROUTES.get("/api/inspect/table/stats")
+def api_inspect_table_stats() -> Response:
+    """Statistics of every column of a table."""
+    return jsonify(_inspect(fits_inspect.table_stats, _requested_fits(), errors.int_arg("hdu", 1, lo=0)))
+
+
+@ROUTES.get("/api/inspect/provenance")
+def api_inspect_provenance() -> Response:
+    """The provenance stamp of the file, its sidecars and related records."""
+    return jsonify(fits_inspect.provenance(_requested_fits()))
+
+
+@ROUTES.get("/inspect/download")
+def inspect_fits_download() -> Response:
+    path = _requested_fits()
+    return send_file(path, mimetype="application/fits", as_attachment=True,
+                     download_name=os.path.basename(path))
+
+
+def _preview_side() -> int:
+    try:
+        side = int(request.args.get("size", DEFAULT_PREVIEW_SIDE))
+    except ValueError:
+        return DEFAULT_PREVIEW_SIDE
+    if not MIN_PREVIEW_SIDE <= side <= MAX_PREVIEW_SIDE:
+        raise errors.Refused(f"size must be within {MIN_PREVIEW_SIDE}…{MAX_PREVIEW_SIDE}")
+    return side
+
+
+@ROUTES.get("/inspect/preview.png")
+def inspect_fits_preview() -> Response:
+    """A small image of one plane, by default the first plane of the first HDU with an image.
+
+    The stretch comes from the data, because the file may hold anything: a cutout in electrons, a PSF, a
+    difference. Nothing is cached, because files are written again while a person looks at them.
+    """
+    path = _requested_fits()
+    side = _preview_side()
+    hdu = errors.int_arg("hdu", 0, lo=0) if request.args.get("hdu", "") != "" else None
+    png = _render_fits_to_png_adaptive(path, size=side, hdu=hdu, plane=errors.int_arg("plane", 0, lo=0))
+    response = send_file(io.BytesIO(png), mimetype="image/png", max_age=0)
+    response.headers["Cache-Control"] = "no-store, must-revalidate"
+    return response
+
+
+# ------------------------------------------------------------------ single files of the cluster
+
+def _not_fetched(result: fasrc_fetcher.FetchResult) -> ResponseReturnValue:
+    """JSON also for the two links below, whose other errors are pages."""
+    return jsonify({"ok": False, "error": result.error}), 502
+
+
+def _linked_remote_path() -> str:
+    """``?remote_path=`` of a link. A link copies a file, so one on a page of another site is refused."""
+    refuse_cross_site_get()
+    remote = request.args.get("remote_path", "").strip()
+    if not remote:
+        abort(400)
+    return remote
+
+
+@ROUTES.post("/api/fasrc/file/fetch")
+@requires_fasrc
+def api_fasrc_file_fetch() -> ResponseReturnValue:
+    """Copy one file of the cluster here and say where the pages show and download it."""
+    remote = (request.form.get("remote_path") or "").strip()
+    if not remote:
+        raise errors.Refused("pass remote_path=<absolute path on FASRC>")
+    result = fasrc_fetcher.fetch_one_file(remote)
+    if not result.ok or result.local_path is None:
+        return _not_fetched(result)
+    relative = _safe_relpath(result.local_path)
+    return jsonify({
+        "ok": True,
+        "path": relative,
+        "inspect_url": "/files?" + urlencode({"fits": relative}),
+        "download_url": "/fasrc/file/download?" + urlencode({"remote_path": remote}),
+    })
+
+
+@ROUTES.get("/fasrc/file/inspect")
+@requires_fasrc
+def fasrc_file_inspect() -> ResponseReturnValue:
+    """Copy one file of the cluster here and open it on the Files page."""
+    result = fasrc_fetcher.fetch_one_file(_linked_remote_path())
+    if not result.ok or result.local_path is None:
+        return _not_fetched(result)
+    return redirect("/files?" + urlencode({"fits": _safe_relpath(result.local_path)}))
+
+
+@ROUTES.get("/fasrc/file/download")
+@requires_fasrc
+def fasrc_file_download() -> ResponseReturnValue:
+    """Copy one file of the cluster here and send it."""
+    remote = _linked_remote_path()
+    result = fasrc_fetcher.fetch_one_file(remote)
+    if not result.ok or result.local_path is None:
+        return _not_fetched(result)
+    return send_file(result.local_path, as_attachment=True, download_name=os.path.basename(remote))
+
+
+def register(app: Flask) -> None:
+    errors.json_errors_for(app, "/api/inspect", "/inspect/")
+    ROUTES.register(app)
