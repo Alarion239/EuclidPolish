@@ -7,6 +7,7 @@ import json
 import pytest
 
 from euclid_polish.config import Config
+from euclid_polish.population.survey import archive
 from euclid_polish.population.survey import star_counts as q1_star_counts
 
 
@@ -50,7 +51,7 @@ def test_q1_phz_counts_are_probability_weighted_and_area_normalized(
         queries.append(query)
         return _Job(next(rows))
 
-    monkeypatch.setattr(q1_star_counts.Euclid, "launch_job_async", launch)
+    monkeypatch.setattr(archive.Euclid, "launch_job_async", launch)
     progress = []
     result = q1_star_counts.query_q1_phz_star_counts(
         bright=20.0,
@@ -101,7 +102,7 @@ def test_q1_phz_count_refresh_preserves_previous_cache_on_failure(
     output.parent.mkdir(parents=True)
     output.write_text('{"sentinel": true}')
     monkeypatch.setattr(
-        q1_star_counts.Euclid,
+        archive.Euclid,
         "launch_job_async",
         lambda _query: None,
     )

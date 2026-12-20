@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 
+import numpy as np
 import pytest
 
 from euclid_polish.config import Config
@@ -16,7 +17,7 @@ def test_radius_statistics_query_uses_only_aggregate_brackets(
     monkeypatch.setattr(radius_stats, "Q1_GALAXY_FWHM_BIN_COUNT", 2)
     queries: list[str] = []
 
-    def launch(query, _relogin):
+    def launch(query, _name, _relogin):
         queries.append(query)
         if "AS fwhm_bin" in query:
             return [
@@ -40,7 +41,7 @@ def test_radius_statistics_query_uses_only_aggregate_brackets(
             for radius_index in range(2)
         ]
 
-    monkeypatch.setattr(radius_stats, "_launch_with_relogin", launch)
+    monkeypatch.setattr(radius_stats, "query_table", launch)
     progress = []
 
     payload = radius_stats.query_q1_galaxy_radius_statistics(
@@ -116,33 +117,16 @@ def test_radius_statistics_rejects_stale_contract(tmp_path, monkeypatch):
         radius_stats.read_q1_galaxy_radius_statistics()
 
 
-def test_radius_statistics_payload_can_be_rebuilt_from_grouped_bins():
-    payload = radius_stats._build_radius_statistics_payload(
-        [
-            {
-                "magnitude_bin": 0,
-                "radius_bin": 1,
-                "selected_radii": 5,
-                "expected_radii": 4.25,
-            },
-        ],
-        [
-            {
-                "magnitude_bin": 0,
-                "fwhm_bin": 1,
-                "selected_fwhm": 5,
-                "expected_fwhm": 4.25,
-            },
-        ],
-        magnitude_edges=[14.0, 14.1, 14.2],
-        radius_edges_arcsec=[0.03, 0.3, 3.0],
-        fwhm_edges_arcsec=[0.5, 1.0, 1.5],
-        progressive_stride=0.1,
-        completed_radius_queries=4,
-        total_radius_queries=4,
-        completed_fwhm_queries=2,
-        total_fwhm_queries=2,
-    )
+def test_a_histogram_gives_its_totals_per_magnitude_and_per_size():
+    radius = radius_stats.SizeHistogram(
+        radius_stats.RADIUS, np.array([0.03, 0.3, 3.0]),
+        {(0, 1): {"magnitude_bin": 0, "radius_bin": 1, "selected_radii": 5, "expected_radii": 4.25}}, 4, 4)
+    fwhm = radius_stats.SizeHistogram(
+        radius_stats.FWHM, np.array([0.5, 1.0, 1.5]),
+        {(0, 1): {"magnitude_bin": 0, "fwhm_bin": 1, "selected_fwhm": 5, "expected_fwhm": 4.25}}, 2, 2)
+
+    payload = radius_stats.radius_statistics_payload(
+        radius, fwhm, magnitude_edges=np.array([14.0, 14.1, 14.2]), stride=0.1)
 
     assert payload["complete"] is True
     assert payload["joint_bins"][0]["expected_radii"] == pytest.approx(4.25)
@@ -152,46 +136,15 @@ def test_radius_statistics_payload_can_be_rebuilt_from_grouped_bins():
     assert payload["fwhm_bins"][1]["expected_fwhm"] == pytest.approx(4.25)
 
 
-def test_radius_statistics_launch_retries_after_successful_relogin(monkeypatch):
-    class Job:
-        @staticmethod
-        def get_results():
-            return [{"selected_radii": 1}]
+@pytest.mark.parametrize("row", [
+    {"magnitude_bin": 5, "radius_bin": 0, "selected_radii": 1, "expected_radii": 1.0},
+    {"magnitude_bin": 0.5, "radius_bin": 0, "selected_radii": 1, "expected_radii": 1.0},
+    {"magnitude_bin": 0, "radius_bin": 0, "selected_radii": -1, "expected_radii": 1.0},
+    {"magnitude_bin": None, "radius_bin": 0, "selected_radii": 1, "expected_radii": 1.0},
+])
+def test_an_answer_outside_the_queried_bins_is_refused(row, tmp_path, monkeypatch):
+    monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(radius_stats, "query_table", lambda _query, _name, _relogin: [row])
 
-    launches = iter([None, Job()])
-    queries: list[str] = []
-    relogins = 0
-
-    def launch(query):
-        queries.append(query)
-        return next(launches)
-
-    def relogin():
-        nonlocal relogins
-        relogins += 1
-        return True
-
-    monkeypatch.setattr(radius_stats.Euclid, "launch_job_async", launch)
-
-    assert list(radius_stats._launch_with_relogin("SELECT 1", relogin)) == [
-        {"selected_radii": 1},
-    ]
-    assert queries == ["SELECT 1", "SELECT 1"]
-    assert relogins == 1
-
-
-def test_radius_statistics_launch_allows_anonymous_public_success(monkeypatch):
-    class Job:
-        @staticmethod
-        def get_results():
-            return [{"selected_radii": 1}]
-
-    monkeypatch.setattr(
-        radius_stats.Euclid,
-        "launch_job_async",
-        lambda query: Job(),
-    )
-
-    assert list(radius_stats._launch_with_relogin("SELECT 1", None)) == [
-        {"selected_radii": 1},
-    ]
+    with pytest.raises(RuntimeError, match="joint histogram returned an invalid"):
+        radius_stats.query_q1_galaxy_radius_statistics(bright=14.0, faint=14.2, progressive_stride=0.1)

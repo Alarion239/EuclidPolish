@@ -23,7 +23,7 @@ def test_stellar_colour_query_is_magnitude_stratified_and_fixed_field(
     euclid_queries: list[str] = []
     gaia_queries: list[str] = []
 
-    def launch(query, _relogin):
+    def launch(query, _name, _relogin):
         euclid_queries.append(query)
         index = len(euclid_queries)
         return [{
@@ -67,7 +67,7 @@ def test_stellar_colour_query_is_magnitude_stratified_and_fixed_field(
                 "ag_gspphot": 0.1,
             }])
 
-    monkeypatch.setattr(helper, "_launch_euclid", launch)
+    monkeypatch.setattr(helper, "query_table", launch)
     monkeypatch.setattr("pyvo.dal.TAPService", Tap)
     progress = []
 
@@ -159,7 +159,7 @@ def test_colour_query_falls_back_to_irsa_per_cone_when_esa_fails(
     monkeypatch.setattr(Config, "STAR_MAG_FAINT", 12.5)
     monkeypatch.setattr(helper, "Q1_STELLAR_COLOR_ROWS_PER_BIN", 3)
 
-    def esa_down(_query, _relogin):
+    def esa_down(_query, _name, _relogin):
         raise RuntimeError("Archive down for maintenance")
 
     irsa_queries: list[str] = []
@@ -171,8 +171,8 @@ def test_colour_query_falls_back_to_irsa_per_cone_when_esa_fails(
         irsa_queries.append(query)
         return [_irsa_csv_row(i, 10.0) for i in cone_ids[len(irsa_queries) - 1]]
 
-    monkeypatch.setattr(helper, "_launch_euclid", esa_down)
-    monkeypatch.setattr(helper, "_launch_irsa", irsa)
+    monkeypatch.setattr(helper, "query_table", esa_down)
+    monkeypatch.setattr(helper, "_query_irsa", irsa)
     monkeypatch.setattr("pyvo.dal.TAPService", _gaia_tap([]))
 
     result = helper.query_q1_stellar_color_sample()
@@ -199,14 +199,14 @@ def test_colour_query_reports_both_archives_when_both_fail(
     monkeypatch.setattr(Config, "STAR_MAG_BRIGHT", 12.0)
     monkeypatch.setattr(Config, "STAR_MAG_FAINT", 12.5)
 
-    def esa_down(_query, _relogin):
+    def esa_down(_query, _name, _relogin):
         raise RuntimeError("ESA maintenance")
 
     def irsa_down(_query):
         raise RuntimeError("IRSA timeout")
 
-    monkeypatch.setattr(helper, "_launch_euclid", esa_down)
-    monkeypatch.setattr(helper, "_launch_irsa", irsa_down)
+    monkeypatch.setattr(helper, "query_table", esa_down)
+    monkeypatch.setattr(helper, "_query_irsa", irsa_down)
 
     with pytest.raises(RuntimeError, match="ESA maintenance.*IRSA timeout"):
         helper.query_q1_stellar_color_sample()

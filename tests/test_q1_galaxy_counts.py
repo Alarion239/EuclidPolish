@@ -7,6 +7,7 @@ import json
 import pytest
 
 from euclid_polish.config import Config
+from euclid_polish.population.survey import archive
 from euclid_polish.population.survey import galaxy_counts as q1_galaxy_counts
 
 
@@ -36,7 +37,7 @@ def test_q1_galaxy_counts_use_four_apertures_and_phz_galaxy_selection(
         queries.append(query)
         return _Job(next(rows))
 
-    monkeypatch.setattr(q1_galaxy_counts.Euclid, "launch_job_async", launch)
+    monkeypatch.setattr(archive.Euclid, "launch_job_async", launch)
     progress = []
     result = q1_galaxy_counts.query_q1_galaxy_aperture_counts(
         bright=14.0,
@@ -53,13 +54,13 @@ def test_q1_galaxy_counts_use_four_apertures_and_phz_galaxy_selection(
     for query, (column, _label, _estimator) in zip(
         queries[:4], q1_galaxy_counts.Q1_VIS_APERTURES.values(), strict=True,
     ):
-        assert query == q1_galaxy_counts._aperture_bin_query(
+        assert query == q1_galaxy_counts.aperture_bin_query(
             column, 14.0, 14.1,
         )
     for query, (column, _label, _estimator) in zip(
         queries[4:], q1_galaxy_counts.Q1_VIS_APERTURES.values(), strict=True,
     ):
-        assert query == q1_galaxy_counts._aperture_bin_query(
+        assert query == q1_galaxy_counts.aperture_bin_query(
             column, 14.1, 14.2,
         )
     for multiple in range(1, 5):
@@ -106,7 +107,7 @@ def test_q1_galaxy_query_checkpoints_and_resumes_without_requery(
             })
         return None
 
-    monkeypatch.setattr(q1_galaxy_counts.Euclid, "launch_job_async", fail_after_first)
+    monkeypatch.setattr(archive.Euclid, "launch_job_async", fail_after_first)
 
     with pytest.raises(RuntimeError, match="rejected"):
         q1_galaxy_counts.query_q1_galaxy_aperture_counts(
@@ -119,7 +120,7 @@ def test_q1_galaxy_query_checkpoints_and_resumes_without_requery(
 
     resumed_queries = []
     monkeypatch.setattr(
-        q1_galaxy_counts.Euclid,
+        archive.Euclid,
         "launch_job_async",
         lambda query: resumed_queries.append(query) or _Job({
             "selected_galaxies": 1,
@@ -139,7 +140,7 @@ def test_q1_galaxy_query_checkpoints_and_resumes_without_requery(
     ] == 2
 
     monkeypatch.setattr(
-        q1_galaxy_counts.Euclid,
+        archive.Euclid,
         "launch_job_async",
         lambda _query: pytest.fail("completed bins must not be queried again"),
     )
@@ -150,7 +151,7 @@ def test_q1_galaxy_query_checkpoints_and_resumes_without_requery(
 
     extension_queries = []
     monkeypatch.setattr(
-        q1_galaxy_counts.Euclid,
+        archive.Euclid,
         "launch_job_async",
         lambda query: extension_queries.append(query) or _Job({
             "selected_galaxies": 3,

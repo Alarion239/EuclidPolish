@@ -1,81 +1,54 @@
-"""Q1-wide probability-weighted point-source and PHZ stellar counts."""
+"""Counts of point sources and PHZ stars per VIS magnitude, over the whole release footprint."""
 
 from __future__ import annotations
 
 import json
 import math
-import os
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from astroquery.esa.euclid import Euclid
 
 from euclid_polish.config import Config
-from euclid_polish.photometry import ab_mag_to_uJy
+from euclid_polish.population.survey.archive import (
+    Progress,
+    Relogin,
+    magnitude_range,
+    number,
+    query_row,
+    write_artifact,
+)
 from euclid_polish.sky.observation.calibration_release import (
     Q1_AREA_DEG2,
     active_release,
     population_dir,
 )
 
-#: The Q1 footprint; the active release (Q1 or DR1 Wide) supplies the area a
-#: count is normalised by, see ``calibration_release``.
+#: The Q1 footprint. The active release (Q1 or DR1 Wide) supplies the area a count is normalized by, see
+#: ``calibration_release``.
 Q1_DEEP_FIELD_AREA_DEG2 = Q1_AREA_DEG2
 Q1_DEEP_FIELD_AREA_ARCMIN2 = Q1_DEEP_FIELD_AREA_DEG2 * 3600.0
 Q1_STAR_COUNT_VERSION = 3
 
-# Q1: three broad cones select the released deep fields (excluding the LDN
-# 1641 commissioning field) and the normalisation is the released Q1 footprint
-# area, not the area of the circles. DR1: the frozen interior Wide tile sample.
+# Q1: three broad cones select the released deep fields (excluding the LDN 1641 commissioning field) and the
+# normalization is the released Q1 footprint area, not the area of the circles. DR1: the frozen interior Wide
+# tile sample.
 
 
 def q1_star_counts_path() -> Path:
+    """File of the counts."""
     return population_dir() / "q1_phz_star_counts.json"
 
 
-def _finite(value: Any) -> float | None:
-    if value is None or np.ma.is_masked(value):
-        return None
-    try:
-        result = float(value)
-    except (TypeError, ValueError):
-        return None
-    return result if math.isfinite(result) else None
-
-
-def _result_value(row: Any, name: str) -> float | None:
-    candidates = (name, name.lower(), name.upper())
-    for candidate in candidates:
-        try:
-            return _finite(row[candidate])
-        except (KeyError, IndexError, TypeError):
-            continue
-    return None
-
-
-def _ab_flux_ujy(magnitude: float) -> float:
-    return float(ab_mag_to_uJy(float(magnitude)))
-
-
-def _deep_field_predicate() -> str:
-    return active_release().footprint_predicate("mer")
-
-
-def _magnitude_predicate(lower: float, upper: float) -> str:
-    # AB magnitude increases as flux decreases. Use the VIS PSF flux because
-    # this is a point-source population and the archive stores it in microJy.
-    faint_flux = _ab_flux_ujy(upper)
-    bright_flux = _ab_flux_ujy(lower)
-    return f"""{_deep_field_predicate()}
-      AND mer.flux_vis_psf > {faint_flux:.16g}
-      AND mer.flux_vis_psf <= {bright_flux:.16g}
+def _selection(lower: float, upper: float) -> str:
+    # The PSF flux, because the population consists of point sources.
+    return f"""{active_release().footprint_predicate('mer')}
+      AND {magnitude_range('flux_vis_psf', lower, upper)}
       AND mer.point_like_prob >= 0.9
       AND mer.point_like_prob <= 1.0"""
 
 
-def _point_source_bin_query(lower: float, upper: float) -> str:
+def _point_source_query(lower: float, upper: float) -> str:
     return f"""
     SELECT
         COUNT(*) AS selected_point_sources,
@@ -83,11 +56,11 @@ def _point_source_bin_query(lower: float, upper: float) -> str:
         SUM(mer.point_like_prob * (1.0 - mer.point_like_prob))
             AS point_source_variance
     FROM {active_release().table('mer')} AS mer
-    WHERE {_magnitude_predicate(lower, upper)}
+    WHERE {_selection(lower, upper)}
     """
 
 
-def _phz_bin_query(lower: float, upper: float) -> str:
+def _phz_query(lower: float, upper: float) -> str:
     return f"""
     SELECT
         COUNT(*) AS classified_rows,
@@ -97,32 +70,40 @@ def _phz_bin_query(lower: float, upper: float) -> str:
     FROM {active_release().table('mer')} AS mer
     JOIN {active_release().table('phz_class')} AS cls
       ON mer.object_id = cls.object_id
-    WHERE {_magnitude_predicate(lower, upper)}
+    WHERE {_selection(lower, upper)}
       AND cls.phz_star_prob IS NOT NULL
       AND cls.phz_star_prob >= 0.0
       AND cls.phz_star_prob <= 1.0
     """
 
 
-def _launch_with_relogin(
-    query: str,
-    relogin: Callable[[], bool] | None,
-    label: str,
-) -> Any:
-    job = Euclid.launch_job_async(query)
-    if job is None and relogin is not None:
-        try:
-            refreshed = relogin()
-        except Exception:  # noqa: BLE001 - preserve the archive failure below
-            refreshed = False
-        if refreshed:
-            job = Euclid.launch_job_async(query)
-    if job is None:
-        raise RuntimeError(f"The Euclid archive rejected the Q1 {label} query")
-    results = job.get_results()
-    if results is None or len(results) != 1:
-        raise RuntimeError(f"The Q1 {label} query returned no aggregate row")
-    return results[0]
+def _weighted_count(row: Any, names: tuple[str, str, str], query_name: str) -> tuple[int, float, float]:
+    """Rows, probability sum and its variance from one aggregate row."""
+    rows = number(row, names[0])
+    if rows is None or rows < 0.0:
+        raise RuntimeError(f"Q1 {query_name} query returned an invalid row count")
+    # The archive's SUM over no rows is NULL.
+    expected, variance = number(row, names[1]) or 0.0, number(row, names[2]) or 0.0
+    if expected < 0.0 or variance < 0.0:
+        raise RuntimeError(f"Q1 {query_name} query returned invalid probabilities")
+    return int(rows), expected, variance
+
+
+def _magnitude_edges(bright: float, faint: float, width: float) -> list[float]:
+    if not (math.isfinite(bright) and math.isfinite(faint) and faint > bright):
+        raise ValueError("Q1 stellar magnitude limits must be finite and ordered")
+    if not math.isfinite(width) or width <= 0.0:
+        raise ValueError("Q1 stellar magnitude-bin width must be positive")
+    count = int(round((faint - bright) / width))
+    if count <= 0 or not math.isclose(bright + count * width, faint, rel_tol=0.0, abs_tol=1e-9):
+        raise ValueError("Q1 stellar magnitude range must be divisible by bin width")
+    return [bright + index * width for index in range(count + 1)]
+
+
+def _star_limits(bright: float | None, faint: float | None) -> tuple[float, float]:
+    """The limits given, or those of the generated stars."""
+    return (float(Config.STAR_MAG_BRIGHT if bright is None else bright),
+            float(Config.STAR_MAG_FAINT if faint is None else faint))
 
 
 def query_q1_phz_star_counts(
@@ -130,111 +111,75 @@ def query_q1_phz_star_counts(
     bright: float | None = None,
     faint: float | None = None,
     bin_width: float = 0.1,
-    relogin: Callable[[], bool] | None = None,
-    progress: Callable[[int, int, str], None] | None = None,
+    relogin: Relogin | None = None,
+    progress: Progress | None = None,
 ) -> dict[str, Any]:
-    """Query PHZ-weighted VIS star counts over the released Q1 footprint.
+    """Query the point sources and the PHZ stars of every VIS magnitude bin.
 
-    Each archive request returns only three aggregate scalars. The live cache
-    is replaced only after every requested magnitude bin succeeds.
+    The saved counts are replaced only after every bin succeeded.
+
+    Parameters
+    ----------
+    bright, faint : float, optional
+        Limits of the VIS PSF magnitude; those of the generated stars by default.
+    bin_width : float
+        Width of a magnitude bin.
+    relogin : callable, optional
+        Signs in again after a refused query.
+    progress : callable, optional
+        Told the finished queries, all queries and the current step.
+
+    Returns
+    -------
+    dict
+        The artifact in :func:`q1_star_counts_path`.
     """
-    lower = float(Config.STAR_MAG_BRIGHT if bright is None else bright)
-    upper = float(Config.STAR_MAG_FAINT if faint is None else faint)
+    lower, upper = _star_limits(bright, faint)
     width = float(bin_width)
-    if not (math.isfinite(lower) and math.isfinite(upper) and upper > lower):
-        raise ValueError("Q1 stellar magnitude limits must be finite and ordered")
-    if not math.isfinite(width) or width <= 0.0:
-        raise ValueError("Q1 stellar magnitude-bin width must be positive")
-    bin_count = int(round((upper - lower) / width))
-    if bin_count <= 0 or not math.isclose(
-        lower + bin_count * width, upper, rel_tol=0.0, abs_tol=1e-9,
-    ):
-        raise ValueError("Q1 stellar magnitude range must be divisible by bin width")
-
-    release = active_release()
-    area_arcmin2 = release.area_arcmin2
-    edges = [lower + index * width for index in range(bin_count + 1)]
+    edges = _magnitude_edges(lower, upper, width)
+    area = active_release().area_arcmin2
+    tell = progress or (lambda _done, _total, _label: None)
+    total = 2 * (len(edges) - 1)
     bins: list[dict[str, Any]] = []
-    for index, (mag_lo, mag_hi) in enumerate(
-        zip(edges[:-1], edges[1:], strict=True),
-    ):
-        if progress:
-            progress(
-                2 * index,
-                2 * bin_count,
-                f"Q1 point sources {mag_lo:g} <= VIS < {mag_hi:g}",
-            )
-        point_row = _launch_with_relogin(
-            _point_source_bin_query(mag_lo, mag_hi),
-            relogin,
-            "point-source count",
-        )
-        selected_point_sources = _result_value(
-            point_row, "selected_point_sources"
-        )
-        expected_point_sources = _result_value(
-            point_row, "expected_point_sources"
-        )
-        point_source_variance = _result_value(
-            point_row, "point_source_variance"
-        )
-        if selected_point_sources is None or selected_point_sources < 0.0:
-            raise RuntimeError("Q1 point-source query returned an invalid row count")
-        expected_point_sources = (
-            0.0 if expected_point_sources is None else expected_point_sources
-        )
-        point_source_variance = (
-            0.0 if point_source_variance is None else point_source_variance
-        )
-        if expected_point_sources < 0.0 or point_source_variance < 0.0:
-            raise RuntimeError("Q1 point-source query returned invalid probabilities")
-
-        if progress:
-            progress(
-                2 * index + 1,
-                2 * bin_count,
-                f"Q1 PHZ stars {mag_lo:g} <= VIS < {mag_hi:g}",
-            )
-        phz_row = _launch_with_relogin(
-            _phz_bin_query(mag_lo, mag_hi), relogin, "PHZ count"
-        )
-        classified_rows = _result_value(phz_row, "classified_rows")
-        expected_stars = _result_value(phz_row, "expected_stars")
-        variance = _result_value(phz_row, "classification_variance")
-        if classified_rows is None or classified_rows < 0.0:
-            raise RuntimeError("Q1 PHZ count query returned an invalid row count")
-        # SQL SUM is NULL for an empty bin; its expected count and variance are 0.
-        expected_stars = 0.0 if expected_stars is None else expected_stars
-        variance = 0.0 if variance is None else variance
-        if expected_stars < 0.0 or variance < 0.0:
-            raise RuntimeError("Q1 PHZ count query returned invalid probabilities")
+    for index, (low, high) in enumerate(zip(edges[:-1], edges[1:], strict=True)):
+        tell(2 * index, total, f"Q1 point sources {low:g} <= VIS < {high:g}")
+        sources, expected_sources, source_variance = _weighted_count(
+            query_row(_point_source_query(low, high), "point-source count", relogin),
+            ("selected_point_sources", "expected_point_sources", "point_source_variance"), "point-source")
+        tell(2 * index + 1, total, f"Q1 PHZ stars {low:g} <= VIS < {high:g}")
+        classified, expected_stars, star_variance = _weighted_count(
+            query_row(_phz_query(low, high), "PHZ count", relogin),
+            ("classified_rows", "expected_stars", "classification_variance"), "PHZ count")
         bins.append({
-            "mag_lo": mag_lo,
-            "mag_hi": mag_hi,
-            "selected_point_sources": int(selected_point_sources),
-            "expected_point_sources": expected_point_sources,
-            "point_source_variance": point_source_variance,
-            "point_source_density_arcmin2_mag": (
-                expected_point_sources / area_arcmin2 / width
-            ),
-            "classified_rows": int(classified_rows),
+            "mag_lo": low,
+            "mag_hi": high,
+            "selected_point_sources": sources,
+            "expected_point_sources": expected_sources,
+            "point_source_variance": source_variance,
+            "point_source_density_arcmin2_mag": expected_sources / area / width,
+            "classified_rows": classified,
             "expected_stars": expected_stars,
-            "classification_variance": variance,
-            "density_arcmin2_mag": (
-                expected_stars / area_arcmin2 / width
-            ),
-            "classification_sigma_arcmin2_mag": (
-                math.sqrt(variance) / area_arcmin2 / width
-            ),
+            "classification_variance": star_variance,
+            "density_arcmin2_mag": expected_stars / area / width,
+            "classification_sigma_arcmin2_mag": math.sqrt(star_variance) / area / width,
         })
+    payload = _counts_payload(edges, bins)
+    write_artifact(q1_star_counts_path(), payload)
+    tell(total, total, "Q1 stellar counts cached")
+    return payload
 
-    payload = {
+
+def _counts_payload(edges: list[float], bins: list[dict[str, Any]]) -> dict[str, Any]:
+    release = active_release()
+    totals = {key: float(sum(item[key] for item in bins)) for key in (
+        "expected_point_sources", "point_source_variance", "expected_stars", "classification_variance")}
+    return {
         "version": Q1_STAR_COUNT_VERSION,
         "release": release.name,
         "survey": release.survey,
         "fields": list(release.fields),
         "footprint_area_deg2": release.area_deg2,
-        "footprint_area_arcmin2": area_arcmin2,
+        "footprint_area_arcmin2": release.area_arcmin2,
         "magnitude_system": "AB",
         "magnitude_field": "MER FLUX_VIS_PSF",
         "classification_field": "PHZ_STAR_PROB",
@@ -245,74 +190,40 @@ def query_q1_phz_star_counts(
         ),
         "edges": edges,
         "bins": bins,
-        "selected_point_sources": int(sum(
-            item["selected_point_sources"] for item in bins
-        )),
-        "expected_point_sources": float(sum(
-            item["expected_point_sources"] for item in bins
-        )),
-        "point_source_variance": float(sum(
-            item["point_source_variance"] for item in bins
-        )),
-        "expected_stars": float(sum(item["expected_stars"] for item in bins)),
-        "classification_variance": float(sum(
-            item["classification_variance"] for item in bins
-        )),
+        "selected_point_sources": int(sum(item["selected_point_sources"] for item in bins)),
+        **totals,
     }
-    output = q1_star_counts_path()
-    output.parent.mkdir(parents=True, exist_ok=True)
-    temporary = output.with_suffix(output.suffix + ".tmp")
-    temporary.write_text(json.dumps(payload, indent=2, sort_keys=True))
-    os.replace(temporary, output)
-    if progress:
-        progress(2 * bin_count, 2 * bin_count, "Q1 stellar counts cached")
-    return payload
 
 
 def read_q1_phz_star_counts(
     *, bright: float | None = None, faint: float | None = None,
 ) -> dict[str, Any]:
-    """Read and validate the Q1 count artifact required by stellar fitting."""
+    """Read and check the saved counts; ``ValueError`` when they are absent or do not suit the stellar fit."""
     try:
         payload = json.loads(q1_star_counts_path().read_text())
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError("Query Q1 PHZ stellar number counts before fitting") from exc
-    lower = float(Config.STAR_MAG_BRIGHT if bright is None else bright)
-    upper = float(Config.STAR_MAG_FAINT if faint is None else faint)
+    lower, upper = _star_limits(bright, faint)
     try:
         edges = np.asarray(payload["edges"], dtype=np.float64)
-        bins = list(payload["bins"])
         area = float(payload["footprint_area_arcmin2"])
-        counts = np.asarray(
-            [item["expected_stars"] for item in bins], dtype=np.float64,
-        )
-        point_source_counts = np.asarray(
-            [item["expected_point_sources"] for item in bins],
-            dtype=np.float64,
-        )
-        selected_point_sources = np.asarray(
-            [item["selected_point_sources"] for item in bins],
-            dtype=np.float64,
-        )
-        variances = np.asarray(
-            [item["classification_variance"] for item in bins], dtype=np.float64,
-        )
+        quantities = np.asarray([
+            [item["expected_stars"], item["expected_point_sources"], item["selected_point_sources"],
+             item["classification_variance"]]
+            for item in payload["bins"]
+        ], dtype=np.float64)
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("Q1 PHZ stellar count cache is malformed") from exc
     if (
         payload.get("version") != Q1_STAR_COUNT_VERSION
-        or edges.size != counts.size + 1
+        or edges.size != len(quantities) + 1
         or not np.all(np.isfinite(edges))
         or not np.all(np.diff(edges) > 0.0)
         or not np.allclose(np.diff(edges), 0.1, rtol=0.0, atol=1e-9)
         or not math.isclose(edges[0], lower, abs_tol=1e-9)
         or not math.isclose(edges[-1], upper, abs_tol=1e-9)
-        or not np.all(np.isfinite(counts)) or np.any(counts < 0.0)
-        or not np.all(np.isfinite(point_source_counts))
-        or np.any(point_source_counts < 0.0)
-        or not np.all(np.isfinite(selected_point_sources))
-        or np.any(selected_point_sources < 0.0)
-        or not np.all(np.isfinite(variances)) or np.any(variances < 0.0)
+        or not np.all(np.isfinite(quantities))
+        or np.any(quantities < 0.0)
         or not math.isclose(area, active_release().area_arcmin2, abs_tol=1e-6)
     ):
         raise ValueError("Q1 PHZ stellar count cache is incompatible with this fit")

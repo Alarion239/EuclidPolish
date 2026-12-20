@@ -10,7 +10,7 @@ import pytest
 from astropy.table import MaskedColumn, Table
 
 from euclid_polish.config import Config
-from euclid_polish.population.survey import galaxy_sizes, star_colors, star_counts
+from euclid_polish.population.survey import archive, galaxy_sizes, star_colors, star_counts
 from euclid_polish.sky.observation import calibration_release
 from euclid_polish.sky.observation.calibration_release import (
     RELEASE_ENV,
@@ -92,7 +92,7 @@ def test_dr1_star_counts_query_dr1_tables_and_normalise_by_its_area(
         queries.append(query)
         return _Job(next(rows))
 
-    monkeypatch.setattr(star_counts.Euclid, "launch_job_async", launch)
+    monkeypatch.setattr(archive.Euclid, "launch_job_async", launch)
     result = star_counts.query_q1_phz_star_counts(bright=20.0, faint=20.1, bin_width=0.1)
     assert all("dr1.mer_catalogue_wide_survey" in q and "mer.tile_index IN (" in q
                for q in queries)
@@ -154,7 +154,7 @@ def test_sersic_flag_cut_keeps_q1_exact_and_accepts_dr1_converged_stops(monkeypa
     q1 = active_release()
     assert q1.sersic_flags_predicate("morph.f") == "morph.f = 0"
     assert [q1.sersic_flags_ok(v) for v in (0, 128)] == [True, False]
-    assert "morph.sersic_visnir_flags = 0" in galaxy_sizes._base_selection()
+    assert "morph.sersic_visnir_flags = 0" in galaxy_sizes.base_selection()
 
     monkeypatch.setenv(RELEASE_ENV, "dr1")
     dr1 = active_release()
@@ -165,6 +165,6 @@ def test_sersic_flag_cut_keeps_q1_exact_and_accepts_dr1_converged_stops(monkeypa
     for bad in (1, 2, 4, 8, 16, 32, 256, 512, 4096, 128 | 256, 128 | 2, None,
                 float("nan"), 128.5):
         assert not dr1.sersic_flags_ok(bad), bad
-    selection = galaxy_sizes._base_selection()
+    selection = galaxy_sizes.base_selection()
     assert "morph.sersic_visnir_flags IN (0, 64, 128, 192," in selection
     assert "= 0\n" not in selection.split("sersic_visnir_flags")[1][:6]
