@@ -20,6 +20,7 @@ cell sets that flag, an empty cell means "no info".
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import re
 import shutil
@@ -33,10 +34,13 @@ import pandas as pd
 
 from euclid_polish.catalog.validator import angular_separation_arcsec
 from euclid_polish.config import Config
+from euclid_polish.io import atomic
 from euclid_polish.io.archive_values import number_of
 from euclid_polish.provenance.defaults import default_store
 from euclid_polish.provenance.ids import ProvId
 from euclid_polish.provenance.records import Stamp
+
+_LOGGER = logging.getLogger(__name__)
 
 _FLAG_KINDS = ("valid", "corrupted", "download_failed")
 _FLAG_RE = re.compile(r"^(valid|corrupted|download_failed):([^:]+):(\d+)$")
@@ -258,28 +262,27 @@ class CatalogObject:
 
     @staticmethod
     def prov_id(path: str) -> ProvId | None:
-        """The catalog's stable :class:`ProvId`, or ``None`` if never written."""
-        p = path + ".prov.json"
-        if not os.path.exists(p):
+        """The catalog's stable :class:`ProvId`, or ``None`` if it has no stamp that can be read."""
+        stamp = path + ".prov.json"
+        if not os.path.exists(stamp):
             return None
         try:
-            with open(p) as f:
+            with open(stamp, encoding="utf-8") as f:
                 return Stamp.from_json(f.read()).id
-        except Exception:
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            _LOGGER.warning("The provenance id of %s cannot be read from %s: %r", path, stamp, exc)
             return None
 
     @staticmethod
     def _ensure_prov(path: str) -> None:
+        """Give the catalog an id if it has none. A stamp that cannot be read stays as it is."""
+        stamp = path + ".prov.json"
+        if os.path.exists(stamp):
+            return
         try:
-            if CatalogObject.prov_id(path) is not None:
-                return
-            stamp = Stamp(id=default_store().mint(), schema_version=3)
-            tmp = path + ".prov.json.tmp"
-            with open(tmp, "w") as f:
-                f.write(stamp.to_json())
-            os.replace(tmp, path + ".prov.json")
-        except Exception:
-            pass
+            atomic.write_text(stamp, Stamp(id=default_store().mint(), schema_version=3).to_json())
+        except (OSError, ValueError) as exc:
+            _LOGGER.warning("The catalog %s is written without a provenance id: %r", path, exc)
 
 
 def next_id(objects: list[CatalogObject]) -> int:

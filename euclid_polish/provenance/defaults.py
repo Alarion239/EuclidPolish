@@ -8,11 +8,14 @@ ensemble's member checkpoints).
 
 from __future__ import annotations
 
+import logging
 import os
 
 from euclid_polish.config import Config
 from euclid_polish.provenance.ids import ProvId
 from euclid_polish.provenance.store import ProvStore
+
+_LOGGER = logging.getLogger(__name__)
 
 _default_store_cache = None
 
@@ -43,14 +46,15 @@ def default_store() -> ProvStore:
 
 
 def mint_id(store=None) -> ProvId:
-    """Mint a fresh :class:`ProvId`, degrading to the sentinel on any failure.
+    """Mint a fresh :class:`ProvId`, or give the sentinel when the store cannot be read.
 
-    The guarded mint shared by every operator (simulator, forward model,
-    archive, trained model) so a provenance-store hiccup never blocks the
-    actual work — the artifact is produced unstamped-but-correct instead.
+    Every operator (simulator, forward model, archive, trained model) mints its
+    ids here. Its pixels do not depend on the id, so a store that cannot be read
+    is logged and does not stop the work.
     """
     try:
         s = store if store is not None else default_store()
         return s.mint()
-    except Exception:   # noqa: BLE001 — provenance is best-effort
+    except (OSError, ValueError) as exc:
+        _LOGGER.warning("An artifact is written without a provenance id: %r", exc)
         return ProvId.sentinel()

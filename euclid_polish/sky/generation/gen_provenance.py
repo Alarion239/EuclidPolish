@@ -11,6 +11,7 @@ returns ``None`` on failure, in which case callers write unstamped records.
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -27,6 +28,8 @@ from euclid_polish.provenance.records import (
     Stamp,
 )
 from euclid_polish.provenance.store import ProvStore
+
+_LOGGER = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from euclid_polish.sky.generation.sky_simulator import SkySimulatorConfig
@@ -157,7 +160,7 @@ def begin_generation_run(store: ProvStore, cfg: Any, *,
 def make_generation_context(cfg: Any, *,
                             parents: Sequence[ProvId] = (),
                             seed: int | None = None) -> GenerationContext | None:
-    """Best-effort context using the project's default store; ``None`` on failure.
+    """The context of a run in the project's default store; ``None``, with a warning, if it cannot be written.
 
     ``seed`` (the run's master RNG seed) is recorded on the ``Process.generation``
     so the run is reproducible from provenance alone.
@@ -166,5 +169,6 @@ def make_generation_context(cfg: Any, *,
         store = default_store()
         return begin_generation_run(store, cfg, parents=parents,
                                     git=capture_git(), seed=seed)
-    except Exception:
+    except (OSError, ValueError) as exc:
+        _LOGGER.warning("The records of this run are written without provenance: %r", exc)
         return None

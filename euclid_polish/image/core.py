@@ -16,7 +16,6 @@ cutouts in :mod:`euclid_polish.image.euclid`.
 
 from __future__ import annotations
 
-import contextlib
 import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -369,9 +368,7 @@ class Image(StampCarrier):
             hdr["BANDS"] = (",".join(self.band_names),
                             "Band order (NAXIS3 plane 0 = first band)")
         if self.stamp is not None:
-            # An image without its stamp is still worth writing.
-            with contextlib.suppress(Exception):
-                write_stamp_cards(hdr, self.stamp)
+            write_stamp_cards(hdr, self.stamp)
         _fits.PrimaryHDU(arr, header=hdr).writeto(
             path, overwrite=True, output_verify="silentfix")
 
