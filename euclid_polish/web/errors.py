@@ -31,11 +31,13 @@ EXTENSION_KEY = "euclid_polish.json_error_prefixes"
 
 
 class Refused(HTTPException):
-    """The request cannot be answered: the reason the page shows, and the HTTP status."""
+    """The request cannot be answered: the reason the page shows, the HTTP status, and more keys for the
+    JSON answer, such as a ``code`` the page acts on."""
 
-    def __init__(self, reason: str, status: int = 400) -> None:
+    def __init__(self, reason: str, status: int = 400, **more: str) -> None:
         super().__init__(reason)
         self.code = status
+        self.more = more
 
 
 @contextmanager
@@ -71,8 +73,8 @@ def json_http_error(error: HTTPException):
     """JSON ``{ok: false, error}`` under a registered prefix, else Flask's default."""
     prefixes = tuple(current_app.extensions.get(EXTENSION_KEY) or ())
     if prefixes and request.path.startswith(prefixes):
-        return (jsonify({"ok": False, "error": error.description or error.name}),
-                error.code or 500)
+        more = error.more if isinstance(error, Refused) else {}
+        return jsonify({"ok": False, "error": error.description or error.name, **more}), error.code or 500
     return error
 
 

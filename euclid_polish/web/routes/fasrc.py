@@ -302,7 +302,6 @@ def api_fasrc_mirror_trigger():
     """Copy the models here in a local job. Local files the cluster does not have are deleted, so the request
     has to say ``confirm=1``."""
     if not confirmed(request.form.get("confirm")):
-        return jsonify({"ok": False, "code": "confirm_required",
-                        "error": "pulling checkpoints deletes local files the FASRC "
-                                 "copy no longer has; confirm with confirm=1"}), 400
+        raise Refused("pulling checkpoints deletes local files the FASRC copy no longer has; "
+                      "confirm with confirm=1", code="confirm_required")
     return jsonify(_started(*fasrc_mirror.start_pull()))
