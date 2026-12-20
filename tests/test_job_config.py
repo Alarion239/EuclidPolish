@@ -205,6 +205,17 @@ def test_a_bad_training_value_is_refused_in_the_words_of_the_recipe(client, cfg_
     assert (saved.lr_peak, saved.plateau_lr_enabled, saved.n_train) == (3e-4, 1, 10)
 
 
+@pytest.mark.parametrize(("name", "value", "message"), [
+    ("n_train", "12x", "n_train must be a whole number, got '12x'"),
+    ("n_test", "2.5", "n_test must be a whole number, got '2.5'"),
+    ("lens_density_arcmin2", "nan", "lens_density_arcmin2 must be a number, got 'nan'"),
+])
+def test_a_number_that_cannot_be_read_is_refused_and_nothing_is_saved(client, cfg_path, name, value, message):
+    answer = client.post("/api/config/save", data={"n_valid": "20", name: value})
+    assert answer.status_code == 400 and message in answer.get_json()["error"]
+    assert not cfg_path.exists()
+
+
 def test_the_training_fields_take_their_defaults_from_the_recipe():
     defaults = job_config.defaults()
     assert {name: defaults[name] for name in job_config.FASRC_STEP_PARAMS["ensemble_train"]} == {

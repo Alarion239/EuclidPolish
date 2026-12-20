@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, fields
@@ -191,7 +192,8 @@ def limits() -> dict[str, dict[str, Any]]:
 
 def coerce_field(name: str, raw: Any) -> Any:
     """``raw`` (a form string or a JSON value) as field ``name``'s declared
-    type, or ``None`` when it is not a field or does not convert.
+    type, or ``None`` when it is not a field or does not convert to a finite
+    number.
 
     ``str`` fields are kept verbatim; ``int`` fields accept whole numbers
     (``"5"``, ``"5.0"``) and flag words / bools as 0/1 (``plateau_lr_enabled``);
@@ -211,6 +213,8 @@ def coerce_field(name: str, raw: Any) -> Any:
     except ValueError:
         flag = as_flag(raw) if kind is int else None
         return None if flag is None else int(flag)
+    if not math.isfinite(number):
+        return None
     if kind is float:
         return number
     return int(number) if number.is_integer() else None
@@ -256,21 +260,23 @@ def version_of(values: dict[str, Any]) -> str:
 def update(patch: dict[str, Any]) -> JobConfig:
     """Merge ``patch`` into the on-disk config and return the new state.
 
-    Values are coerced to each field's declared type
-    (:func:`coerce_field`); blanks and unconvertible values are ignored so a
-    partial form never wipes a value. VIS cutout is forced odd. A bad value
-    of a training setting raises a ``ValueError`` in the words of the
+    Values are coerced to each field's declared type (:func:`coerce_field`).
+    Blank values and names that are no field are ignored, so a partial form
+    never wipes a value. VIS cutout is forced odd. A value that cannot be read
+    raises a ``ValueError``, that of a training setting in the words of the
     training recipe, and nothing is saved.
     """
     cfg = load()
     for k, v in patch.items():
-        if v is None or v == "":
+        kind = _field_type(k)
+        if kind is None or v is None or v == "":
             continue
         value = coerce_field(k, v)
         if k in FACTS:
             typed = as_flag(v) if setting_type(k) is bool else value
             read_setting(k, v if typed is None else typed)
-        if value is not None:
-            setattr(cfg, k, value)
+        elif value is None:
+            raise ValueError(f"{k} must be a {'whole ' if kind is int else ''}number, got {v!r}")
+        setattr(cfg, k, value)
     save(cfg)
     return cfg
