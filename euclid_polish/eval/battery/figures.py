@@ -36,7 +36,7 @@ from matplotlib.lines import Line2D
 from scipy import ndimage
 
 from euclid_polish.eval import jwst_resolution as jr
-from euclid_polish.eval.battery import grid, growth, holes, outskirts, resolution, synthetic
+from euclid_polish.eval.battery import grid, growth, holes, outskirt_sources, resolution, synthetic
 from euclid_polish.eval.battery.common import (
     BANDS,
     MER_CATALOGUE,
@@ -385,10 +385,10 @@ def outskirt_figure(summary: dict, infos: list[ModelInfo], path: str) -> str | N
               ("hosts", "synthetic test fields", "synthetic test fields as hosts")]
     if not any((summary.get(t) or {}).get("models") for t, _h, _l in panels):
         return None
-    r = outskirts.R_EDGES
+    r = outskirt_sources.R_EDGES
     x = 0.5 * (r[:-1] + r[1:])
     x[-1] = 5.0
-    names = outskirts.ring_names()
+    names = outskirt_sources.ring_names()
     fig = _figure(13.0, 9.0)
     axes = fig.subplots(2, 2, sharex=True, sharey=True)
     for ax, (test, host, title) in zip(axes.ravel(), panels, strict=True):

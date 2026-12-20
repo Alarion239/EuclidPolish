@@ -38,7 +38,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from euclid_polish.eval.battery import outskirts  # noqa: E402
+from euclid_polish.eval.battery import outskirt_inputs  # noqa: E402
 from euclid_polish.eval.battery.common import Limits  # noqa: E402
 from euclid_polish.eval.battery.run import TESTS, run  # noqa: E402
 from euclid_polish.studies import battery as battery_study  # noqa: E402
@@ -66,7 +66,7 @@ def main() -> int:
                    help="rebuild the outskirt test's committed inputs into DIR, then exit")
     args = p.parse_args()
     if args.regenerate_outskirt_inputs:
-        inputs = outskirts.regenerate_inputs(args.regenerate_outskirt_inputs, args.records_dir)
+        inputs = outskirt_inputs.regenerate_inputs(args.regenerate_outskirt_inputs, args.records_dir)
         for name, path in inputs.items():
             print(f"wrote {name}: {path}")
         return 0

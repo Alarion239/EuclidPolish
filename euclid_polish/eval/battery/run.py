@@ -13,6 +13,7 @@ from euclid_polish.eval.battery import (
     grid,
     growth,
     holes,
+    outskirt_gain,
     outskirts,
     report,
     resolution,
@@ -41,7 +42,7 @@ def _per_model(test: str) -> list[Callable[[Battery, ModelInfo], dict]]:
             "holes": [holes.run],
             "flux": [flux.run_kron],
             "synflux": [flux.run_synthetic],
-            "outskirts": [outskirts.run_deck, outskirts.run_hosts, outskirts.run_gain],
+            "outskirts": [outskirts.run_deck, outskirts.run_hosts, outskirt_gain.run_gain],
             "growth": [growth.run, growth.run_epsf, growth.run_syn]}.get(test, [])
 
 

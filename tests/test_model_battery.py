@@ -18,6 +18,8 @@ from euclid_polish.eval.battery import (
     grid,
     growth,
     holes,
+    outskirt_network,
+    outskirt_sources,
     outskirts,
     records,
     report,
@@ -346,14 +348,14 @@ def test_per_field_integrated_is_the_score_reduction_of_each_field():
 def test_outskirt_recoveries_and_paired_field_bootstrap(tmp_path):
     bt = _battery(tmp_path)
     base, new = _info(), _info("milestone:member_257@15000000", "member_257", 15_000_000)
-    nr = len(outskirts.R_EDGES) - 1
+    nr = len(outskirt_sources.R_EDGES) - 1
     n = 5
     for info, frac in ((base, 0.6), (new, 0.5)):
         acc_f = np.zeros((n, 2, 2, nr, 4))
         acc_f[:, :, 1] = 1.0
         acc_f[:, :, 0] = frac
         bt.store.write(info, "outskirts_deck", {}, {"acc": acc_f.sum(0), "acc_f": acc_f})
-        nm = len(outskirts.MAG_EDGES) - 1
+        nm = len(outskirt_sources.MAG_EDGES) - 1
         tru = np.ones((nm, nr, 4))
         rec = np.full((nm, nr, 4), frac)
         rec[:2] = 9.0                       # bright hosts (m < 19.5) are left out
@@ -368,7 +370,7 @@ def test_outskirt_recoveries_and_paired_field_bootstrap(tmp_path):
 
 
 def test_outskirt_bins_and_the_shared_bootstrap():
-    mi, ri = outskirts.bins(np.array([0.2, 2.2, 9.0, 50.0]), np.array([17.0, 20.0, 99.0, 30.0]))
+    mi, ri = outskirt_sources.bins(np.array([0.2, 2.2, 9.0, 50.0]), np.array([17.0, 20.0, 99.0, 30.0]))
     assert mi.tolist() == [0, 2, 5, 5] and ri.tolist() == [0, 4, 7, 7]
     np.testing.assert_array_equal(outskirts.boot_index(7), outskirts.boot_index(7))
     assert outskirts.boot_index(7).shape == (outskirts.N_BOOT, 7)
@@ -376,9 +378,9 @@ def test_outskirt_bins_and_the_shared_bootstrap():
 
 def test_outskirt_source_maps_assign_the_brighter_source():
     s = {"tile": np.array([0, 0]), "mag": np.array([20.0, 22.0]), "kron_px": np.array([3.0, 3.0]),
-         "x": np.array([20.0 + outskirts.TRIM, 30.0 + outskirts.TRIM]), "y": np.array([20.0 + outskirts.TRIM] * 2),
+         "x": np.array([20.0 + outskirt_network.TRIM, 30.0 + outskirt_network.TRIM]), "y": np.array([20.0 + outskirt_network.TRIM] * 2),
          "theta": np.zeros(2), "ellipticity": np.zeros(2), "star": np.array([False, True])}
-    rn, star, mag = outskirts.maps(s, 0, shape=(40, 40))
+    rn, star, mag = outskirt_sources.maps(s, 0, shape=(40, 40))
     assert rn[20, 20] == 0.0 and not star[20, 20] and mag[20, 20] == 20.0
     assert rn[20, 30] == 0.0 and star[20, 30]
     assert rn[0, 0] == pytest.approx(min(np.hypot(20, 20) / 3.0, 9.0))
@@ -409,7 +411,7 @@ def _summary_238():
                                                           "poster": {"hole_pct_mean": 3.1137}}}},
             "kron": {"ranges": ["21-23"], "n_isolated": 815,
                      "models": {"universal:member_238": {"21-23": {"median": 0.9814}}}},
-            "outskirts": {"quoted_ring": "2-2.5", "hosts": {"rings": outskirts.ring_names(), "models": {
+            "outskirts": {"quoted_ring": "2-2.5", "hosts": {"rings": outskirt_sources.ring_names(), "models": {
                 "universal:member_238": {"real NEXUS tiles": {"mean4": [0, 0, 0, 0, 0.5842, 0, 0, 0]}}}}}}
 
 
