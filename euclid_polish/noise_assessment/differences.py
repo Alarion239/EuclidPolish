@@ -25,10 +25,13 @@ from .numerics import (
     median_prediction,
 )
 
-#: SHA-256 of the two source files that made the saved measurements. The fingerprint of every exposure pair
-#: contains it, so a pair that is already measured is not measured again. Give it a new value when, and only
-#: when, a change alters a measured number.
-MEASUREMENT_CODE = {
+#: Version of the pair measurement. The fingerprint of every pair contains it, so a pair that is already
+#: measured is not measured again. Increase it when, and only when, a change alters a measured number.
+MEASUREMENT_VERSION = 1
+
+#: The first saved measurements of version 1 have the hashes of two source files in their fingerprints, in the
+#: place of the version number.
+_FIRST_SOURCES = {
     "exposures.py": "323ddcd28895ed47cafaf7bca1ede8aa86cd1d761ac0698ab21b3a99b526b102",
     "numerics.py": "f0acd48ee274c363fa5bef3ddc23d2c58c6fafa84e5d0da7383348846b0d1890",
 }
@@ -154,19 +157,23 @@ def convolved(exposure: TransformedExposure, kernel: np.ndarray) -> TransformedE
     )
 
 
-def pair_fingerprint(first: dict[str, Any], second: dict[str, Any], size: int) -> str:
-    """Identity of a measurement: the arrays, their calibration, the output size and the code."""
-    return hashlib.sha256(
-        json.dumps(
-            {
-                "inputs": [first["arrays_sha256"], second["arrays_sha256"]],
-                "size": size,
-                "conversions": [first["conversion"], second["conversion"]],
-                "code": MEASUREMENT_CODE,
-            },
-            sort_keys=True,
-        ).encode()
-    ).hexdigest()
+def pair_fingerprints(first: dict[str, Any], second: dict[str, Any], size: int) -> tuple[str, ...]:
+    """Identities of a measurement: the arrays, their calibration, the output size and the version.
+
+    A new measurement is saved under the first one. A measurement saved under any of them is the same.
+    """
+    made_by: list[dict[str, Any]] = [{"measurement_version": MEASUREMENT_VERSION}]
+    if MEASUREMENT_VERSION == 1:
+        made_by.append({"code": _FIRST_SOURCES})
+    inputs = {
+        "inputs": [first["arrays_sha256"], second["arrays_sha256"]],
+        "size": size,
+        "conversions": [first["conversion"], second["conversion"]],
+    }
+    return tuple(
+        hashlib.sha256(json.dumps({**inputs, **version}, sort_keys=True).encode()).hexdigest()
+        for version in made_by
+    )
 
 
 def _files_unchanged(root: Path, record: dict[str, Any]) -> bool:
@@ -276,8 +283,8 @@ class _ExposureMeasurement:
     def _add_pair(
         self, base: dict[str, Any], pair: tuple[dict[str, Any], dict[str, Any]], wcs: WCS, scale: float
     ) -> None:
-        fingerprint = pair_fingerprint(*pair, self.size)
-        saved = self._previous.get(fingerprint)
+        fingerprints = pair_fingerprints(*pair, self.size)
+        saved = next((self._previous[key] for key in fingerprints if key in self._previous), None)
         if saved is not None and _files_unchanged(self.root, saved):
             self.pairs.append(saved)
             return
@@ -288,7 +295,7 @@ class _ExposureMeasurement:
             "exptime_s": [exposure["conversion"]["exptime_s"] for exposure in pair],
             "pixel_scale_arcsec": scale,
             "pairing": "Disjoint pairs, descending exposure time then product URL",
-            "measurement_fingerprint": fingerprint,
+            "measurement_fingerprint": fingerprints[0],
         }
         try:
             stem = f"{base['patch_id']}_{base['band']}_pair{base['pair_index']}"
@@ -371,7 +378,7 @@ def measure_exposures(root: str | Path, draws: int = 512, size: int = 80) -> dic
     measurement.summary["exposure_processing_parameters"] = {
         "output_size": size,
         "draws": draws,
-        "code_sha256": MEASUREMENT_CODE,
+        "measurement_version": MEASUREMENT_VERSION,
         "block_size_pixels": BLOCK_SIZE_PIXELS,
     }
     measurement.save()

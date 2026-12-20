@@ -22,7 +22,7 @@ from astropy.wcs import WCS
 
 from euclid_polish.noise_assessment import BANDS
 from euclid_polish.noise_assessment.archive import digest, read_json, save_json
-from euclid_polish.noise_assessment.differences import measure_exposures
+from euclid_polish.noise_assessment.differences import measure_exposures, pair_fingerprints
 from euclid_polish.noise_assessment.measurement import measure_mer, mer_conversion
 from euclid_polish.noise_assessment.report import build_report
 
@@ -193,13 +193,36 @@ def assert_same(found: Any, pinned: Any, where: str) -> None:
 
 @pytest.mark.slow
 def test_the_assessment_returns_the_recorded_numbers(tmp_path):
-    assert_same(measured(tmp_path), json.loads(PINS.read_text()), "pins")
+    assert_same(measured(tmp_path), json.loads(PINS.read_text()),
+                "an intended change of a pair needs a new differences.MEASUREMENT_VERSION; pins")
 
-    pairs = read_json(tmp_path / "summary.json")["exposure_measurements"]
-    written = {path: path.stat().st_mtime_ns for path in (tmp_path / "arrays").glob("*_pair*.npz")}
-    again = measure_exposures(tmp_path, draws=32, size=80)["exposure_measurements"]
-    assert again == pairs
+    summary = read_json(tmp_path / "summary.json")
+    assert summary["exposure_processing_parameters"] == {
+        "output_size": 80, "draws": 32, "measurement_version": 1, "block_size_pixels": 16}
+    assert_pairs_are_kept(tmp_path, summary["exposure_measurements"])
+
+    # The first assessments were saved under fingerprints without a version number.
+    exposures = read_json(tmp_path / "exposures.json")["pointings"]["pointing_0000"]["bands"]
+    for row in summary["exposure_measurements"]:
+        if row["status"] == "measured":
+            pair = [exposures[row["band"]][name] for name in row["input_exposure_ids"]]
+            row["measurement_fingerprint"] = pair_fingerprints(pair[0], pair[1], 80)[1]
+    save_json(tmp_path / "summary.json", summary)
+    assert_pairs_are_kept(tmp_path, summary["exposure_measurements"])
+
+
+def assert_pairs_are_kept(root: Path, pairs: list[dict[str, Any]]) -> None:
+    """Measuring again returns the saved pairs and writes no array of a pair."""
+    written = {path: path.stat().st_mtime_ns for path in (root / "arrays").glob("*_pair*.npz")}
+    assert written
+    assert measure_exposures(root, draws=32, size=80)["exposure_measurements"] == pairs
     assert {path: path.stat().st_mtime_ns for path in written} == written, "unchanged pairs are not remeasured"
+
+
+def test_the_fingerprint_of_the_first_assessment_is_known():
+    exposure = {"arrays_sha256": "a", "conversion": {"exptime_s": 1.0}}
+    assert pair_fingerprints(exposure, exposure, 80)[1] == (
+        "07635ae8a0d2aba9f8111d5239da2e599481d221e535f5b6789997c6a63aac21")
 
 
 def test_a_changed_exposure_file_is_refused(tmp_path):
