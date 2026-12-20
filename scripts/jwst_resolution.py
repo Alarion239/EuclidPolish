@@ -59,7 +59,7 @@ _say = functools.partial(print, flush=True)
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     p.add_argument("--models", required=True, help="comma list of model specs (and/or lr)")
     p.add_argument("--band", default="H_E", choices=BANDS, help="the Euclid band (default H_E)")
     p.add_argument("--mosaic", default=None,
@@ -84,7 +84,8 @@ def main() -> None:
     shifts = np.array([s for _l, _j, s in raw.values() if s is not None])
     if not len(shifts):
         raise SystemExit("no fully covered tile to measure the registration on")
-    field_shift = tuple(float(v) for v in np.median(shifts, axis=0))
+    shift_y, shift_x = np.median(shifts, axis=0)
+    field_shift = (float(shift_y), float(shift_x))
     tiles = [(tid, lr, jr.register(jwst, field_shift)) for tid, (lr, jwst, _s) in raw.items()]
     sigma_j = noise_sigma([j for _t, _l, j in tiles])
     # The Euclid band's per-pixel noise of the input, referred to one SR

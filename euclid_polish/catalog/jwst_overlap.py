@@ -28,8 +28,7 @@ from astroquery.esa.jwst import Jwst
 from astroquery.mast import Observations
 
 from euclid_polish.config import Config
-from euclid_polish.io import atomic
-from euclid_polish.io.tolerant import finite
+from euclid_polish.io.archive_values import number_of, row_value, table_rows, text_of, write_json
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -65,35 +64,10 @@ def overlap_root() -> Path:
     return Path(Config.DATA_DIR) / "jwst_euclid_overlap"
 
 
-def _text(value: Any) -> str:
-    """Convert archive scalar values to stable JSON/CSV text."""
-    if value is None:
-        return ""
-    try:
-        if np.ma.is_masked(value):
-            return ""
-        value = value.item() if hasattr(value, "item") else value
-    except (TypeError, ValueError):
-        pass
-    text = str(value).strip()
-    return "" if text in {"--", "nan", "None", "null"} else text
-
-
-def _float(value: Any) -> float | None:
-    return finite(_text(value))
-
-
-def _row_value(row: Mapping[str, Any], *names: str) -> Any:
-    for name in names:
-        if name in row:
-            return row[name]
-    return None
-
-
 def is_direct_imaging(row: Mapping[str, Any]) -> bool:
     """Keep direct NIRCam/MIRI/NIRISS imaging, excluding spectroscopy/WFSS."""
-    instrument = _text(_row_value(row, "instrument_name", "instrument")).upper()
-    exp_type = _text(_row_value(row, "exp_type", "exposure_type")).upper()
+    instrument = text_of(row_value(row, "instrument_name", "instrument")).upper()
+    exp_type = text_of(row_value(row, "exp_type", "exposure_type")).upper()
     if instrument.split("/")[0] not in _DIRECT_INSTRUMENTS:
         return False
     if "/IMAGE" in instrument or instrument.endswith("IMAGE"):
@@ -105,33 +79,8 @@ def is_direct_imaging(row: Mapping[str, Any]) -> bool:
 
 def is_public(row: Mapping[str, Any]) -> bool:
     """Whether an archive row is public; a row that states no rights counts as public."""
-    rights = _text(_row_value(row, "dataRights", "data_rights", "public", "data_rights_status")).upper()
+    rights = text_of(row_value(row, "dataRights", "data_rights", "public", "data_rights_status")).upper()
     return not rights or rights in {"PUBLIC", "TRUE", "T", "1", "YES"}
-
-
-def _jsonable(value: Any) -> Any:
-    """Make Astropy/numpy archive values serialisable without losing metadata."""
-    if isinstance(value, Mapping):
-        return {str(key): _jsonable(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_jsonable(item) for item in value]
-    try:
-        if np.ma.is_masked(value):
-            return None
-        if isinstance(value, np.ndarray):
-            return value.tolist()
-        if hasattr(value, "item"):
-            return _jsonable(value.item())
-    except (TypeError, ValueError):
-        pass
-    if isinstance(value, (str, int, float, bool)) or value is None:
-        return value
-    return _text(value)
-
-
-def write_json(path: Path, payload: Any) -> None:
-    """Write archive values as readable JSON, atomically."""
-    atomic.write_json(path, _jsonable(payload), indent=2, sort_keys=True)
 
 
 def read_cache(path: Path, *, refresh: bool) -> Any | None:
@@ -147,14 +96,6 @@ def read_cache(path: Path, *, refresh: bool) -> Any | None:
 def cache_key(value: str) -> str:
     """Short file-name-safe digest of a query description."""
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
-
-
-def table_rows(table: Any) -> list[dict[str, Any]]:
-    """Convert the Astropy table of an archive response to ordinary dictionaries."""
-    if table is None:
-        raise ValueError("The archive returned no table")
-    names = list(getattr(table, "colnames", []))
-    return [{name: _jsonable(row[name]) for name in names} for row in table]
 
 
 def _load_euclid_tiles(cache_dir: Path, *, refresh: bool) -> list[dict[str, Any]]:
@@ -178,9 +119,9 @@ def _load_euclid_tiles(cache_dir: Path, *, refresh: bool) -> list[dict[str, Any]
     # the exact archive-side intersection below queries all matching products.
     unique: dict[str, dict[str, Any]] = {}
     for row in rows:
-        tile = _text(row.get("tile_index"))
-        ra = _float(row.get("ra"))
-        dec = _float(row.get("dec"))
+        tile = text_of(row.get("tile_index"))
+        ra = number_of(row.get("ra"))
+        dec = number_of(row.get("dec"))
         if tile and ra is not None and dec is not None:
             unique.setdefault(tile, row)
     output = list(unique.values())
@@ -201,7 +142,7 @@ def _angular_distance_deg(ra1: float, dec1: float, ra2: float, dec2: float) -> f
 
 def _euclid_tile_groups(tiles: list[dict[str, Any]], link_deg: float = 3.0) -> list[list[dict[str, Any]]]:
     """Group neighboring Euclid tiles so archive cones are not repeated per tile."""
-    points = [(_float(tile.get("ra")), _float(tile.get("dec"))) for tile in tiles]
+    points = [(number_of(tile.get("ra")), number_of(tile.get("dec"))) for tile in tiles]
     groups: list[list[dict[str, Any]]] = []
     unseen = set(range(len(tiles)))
     while unseen:
@@ -227,7 +168,7 @@ def _euclid_tile_groups(tiles: list[dict[str, Any]], link_deg: float = 3.0) -> l
                 pending.append(other)
                 indices.append(other)
         groups.append([tiles[index] for index in indices])
-    return sorted(groups, key=lambda group: _text(group[0].get("tile_index")))
+    return sorted(groups, key=lambda group: text_of(group[0].get("tile_index")))
 
 
 def scope_for_tiles(tiles: list[dict[str, Any]], radius_deg: float) -> dict[str, Any]:
@@ -244,7 +185,7 @@ def scope_for_tiles(tiles: list[dict[str, Any]], radius_deg: float) -> dict[str,
         _angular_distance_deg(center_ra, center_dec, float(tile["ra"]), float(tile["dec"]))
         for tile in tiles
     )
-    tile_ids = ",".join(sorted(_text(tile["tile_index"]) for tile in tiles))
+    tile_ids = ",".join(sorted(text_of(tile["tile_index"]) for tile in tiles))
     return {
         "center_ra": center_ra,
         "center_dec": center_dec,
@@ -276,7 +217,7 @@ def split_euclid_groups(
         midpoint = len(ordered) // 2
         pending.append(ordered[:midpoint])
         pending.append(ordered[midpoint:])
-    return sorted(output, key=lambda group: _text(group[0].get("tile_index")))
+    return sorted(output, key=lambda group: text_of(group[0].get("tile_index")))
 
 
 def _scope_file(scope: Mapping[str, Any]) -> str:
@@ -331,7 +272,7 @@ def _esa_rows_for_scope(
 
 def polygon_from_s_region(value: Any) -> list[tuple[float, float]] | None:
     """Corners ``(ra, dec)`` in degrees of an ``s_region`` polygon, or ``None`` for another shape."""
-    text = _text(value)
+    text = text_of(value)
     match = _S_REGION_RE.match(text)
     if match is None:
         return None
@@ -355,11 +296,11 @@ def _euclid_exact_matches(
     refresh: bool,
 ) -> list[dict[str, Any]] | None:
     """Ask Euclid whether its VIS ``fov`` intersects a JWST ``s_region``."""
-    polygon = polygon_from_s_region(_row_value(jwst, "s_region", "stc_s", "position_bounds_spoly"))
+    polygon = polygon_from_s_region(row_value(jwst, "s_region", "stc_s", "position_bounds_spoly"))
     if polygon is None:
         return None
 
-    observation_id = _text(_row_value(jwst, "obs_id", "obsid", "observationid", "observation_id"))
+    observation_id = text_of(row_value(jwst, "obs_id", "obsid", "observationid", "observation_id"))
     key = observation_id or repr(polygon)
     cache_path = cache_dir / "exact" / f"{cache_key(key)}.json"
     cached = read_cache(cache_path, refresh=refresh)
@@ -389,17 +330,17 @@ def _euclid_exact_matches(
 
 
 def _jwst_identity(row: Mapping[str, Any], backend: str) -> str:
-    observation_id = _text(_row_value(row, "obs_id", "obsid", "observationid", "observation_id"))
-    archive_id = _text(_row_value(row, "ArchiveFileID", "archivefileid"))
+    observation_id = text_of(row_value(row, "obs_id", "obsid", "observationid", "observation_id"))
+    archive_id = text_of(row_value(row, "ArchiveFileID", "archivefileid"))
     return f"{backend}:{observation_id or archive_id or repr(sorted(row.items()))}"
 
 
 def distance_deg(tile: Mapping[str, Any], jwst: Mapping[str, Any]) -> float | None:
     """Separation in degrees of a tile center and a JWST pointing, ``None`` when either is unknown."""
-    ra = _float(_row_value(jwst, "s_ra", "ra", "ra_deg", "target_ra"))
-    dec = _float(_row_value(jwst, "s_dec", "dec", "dec_deg", "target_dec"))
-    tile_ra = _float(tile.get("ra"))
-    tile_dec = _float(tile.get("dec"))
+    ra = number_of(row_value(jwst, "s_ra", "ra", "ra_deg", "target_ra"))
+    dec = number_of(row_value(jwst, "s_dec", "dec", "dec_deg", "target_dec"))
+    tile_ra = number_of(tile.get("ra"))
+    tile_dec = number_of(tile.get("dec"))
     if ra is None or dec is None or tile_ra is None or tile_dec is None:
         return None
     return _angular_distance_deg(ra, dec, tile_ra, tile_dec)
@@ -415,25 +356,25 @@ def output_row(
 ) -> dict[str, Any]:
     """One row of the overlap table: a Euclid tile and a JWST observation that meets it."""
     return {
-        "euclid_tile_index": _text(tile.get("tile_index")),
-        "euclid_ra_deg": _float(tile.get("ra")),
-        "euclid_dec_deg": _float(tile.get("dec")),
-        "euclid_file_name": _text(tile.get("file_name")),
+        "euclid_tile_index": text_of(tile.get("tile_index")),
+        "euclid_ra_deg": number_of(tile.get("ra")),
+        "euclid_dec_deg": number_of(tile.get("dec")),
+        "euclid_file_name": text_of(tile.get("file_name")),
         "jwst_archive": backend,
-        "jwst_observation_id": _text(_row_value(jwst, "obs_id", "observationid", "observation_id")),
-        "jwst_obsid": _text(_row_value(jwst, "obsid", "objID", "archivefileid")),
-        "jwst_target_name": _text(_row_value(jwst, "target_name", "targetname", "sci_targname")),
-        "jwst_proposal_id": _text(_row_value(jwst, "proposal_id", "sci_pep_id")),
-        "jwst_instrument": _text(_row_value(jwst, "instrument_name", "instrument")),
-        "jwst_filters": _text(_row_value(jwst, "filters", "filter", "filter_name")),
-        "jwst_data_rights": _text(_row_value(jwst, "dataRights", "data_rights", "public")),
-        "jwst_exposure_time_s": _float(_row_value(jwst, "t_exptime", "exposure_time")),
-        "jwst_ra_deg": _float(_row_value(jwst, "s_ra", "ra", "ra_deg", "target_ra")),
-        "jwst_dec_deg": _float(_row_value(jwst, "s_dec", "dec", "dec_deg", "target_dec")),
+        "jwst_observation_id": text_of(row_value(jwst, "obs_id", "observationid", "observation_id")),
+        "jwst_obsid": text_of(row_value(jwst, "obsid", "objID", "archivefileid")),
+        "jwst_target_name": text_of(row_value(jwst, "target_name", "targetname", "sci_targname")),
+        "jwst_proposal_id": text_of(row_value(jwst, "proposal_id", "sci_pep_id")),
+        "jwst_instrument": text_of(row_value(jwst, "instrument_name", "instrument")),
+        "jwst_filters": text_of(row_value(jwst, "filters", "filter", "filter_name")),
+        "jwst_data_rights": text_of(row_value(jwst, "dataRights", "data_rights", "public")),
+        "jwst_exposure_time_s": number_of(row_value(jwst, "t_exptime", "exposure_time")),
+        "jwst_ra_deg": number_of(row_value(jwst, "s_ra", "ra", "ra_deg", "target_ra")),
+        "jwst_dec_deg": number_of(row_value(jwst, "s_dec", "dec", "dec_deg", "target_dec")),
         "jwst_distance_deg": distance_deg(tile, jwst),
-        "jwst_data_url": _text(_row_value(jwst, "dataURL", "data_url", "access_url")),
-        "jwst_jpeg_url": _text(_row_value(jwst, "jpegURL", "jpeg_url")),
-        "jwst_s_region": _text(_row_value(jwst, "s_region", "stc_s", "position_bounds_spoly")),
+        "jwst_data_url": text_of(row_value(jwst, "dataURL", "data_url", "access_url")),
+        "jwst_jpeg_url": text_of(row_value(jwst, "jpegURL", "jpeg_url")),
+        "jwst_s_region": text_of(row_value(jwst, "s_region", "stc_s", "position_bounds_spoly")),
         "footprint_status": status,
         "overlap_method": method,
     }
@@ -449,7 +390,7 @@ class _Overlaps:
 
     def add(self, tile: Mapping[str, Any], jwst: Mapping[str, Any], *, backend: str, status: str,
             method: str) -> None:
-        key = (backend, _jwst_identity(jwst, backend), _text(tile.get("tile_index")))
+        key = (backend, _jwst_identity(jwst, backend), text_of(tile.get("tile_index")))
         self.rows[key] = output_row(tile, jwst, backend=backend, status=status, method=method)
 
     def sorted_rows(self) -> list[dict[str, Any]]:

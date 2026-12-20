@@ -163,7 +163,7 @@ def _nexus_footprint() -> dict[str, Any]:
     features = []
     for field_id, manifest in nexus.manifests():
         polygons = nexus.nexus_tile_polygons(field_id)
-        hull = convex_hull(p for polygon in polygons.values() for p in polygon)
+        hull = convex_hull((ra, dec) for polygon in polygons.values() for ra, dec in polygon)
         props = {"field_id": field_id, "filter": manifest.get("filter"),
                  "target": manifest.get("target_name"),
                  "tiles": len(manifest.get("tiles") or [])}
