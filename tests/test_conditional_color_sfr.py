@@ -200,10 +200,10 @@ def test_every_row_is_routed_to_its_recorded_leaf(tmp_path):
         )
         x = np.asarray([magnitude, math.log10(radius), 1.0])
         for tree in sampler._trees:
-            node = sampler._leaf_node(tree, x)
-            start = int(tree["node_row_start"][node])
-            stop = int(tree["node_row_start"][node + 1])
-            assert row_index in tree["row_order"][start:stop]
+            node = tree.leaf(x)
+            start = int(tree.node_row_start[node])
+            stop = int(tree.node_row_start[node + 1])
+            assert row_index in tree.row_order[start:stop]
 
 
 def test_seeded_sampling_is_deterministic(tmp_path):

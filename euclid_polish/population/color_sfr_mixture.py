@@ -83,9 +83,10 @@ def xd_fit(
     ])
     filled[~observed] = np.broadcast_to(column_mean, (n, d))[~observed]
     scale = np.std(filled[seed_rows], axis=0) + 1e-12
-    km = KMeans(n_components, n_init=4, random_state=int(rng.integers(1 << 31))).fit(
-        filled[seed_rows] / scale, sample_weight=weight[seed_rows],
-    )
+    km = KMeans(
+        n_components, n_init=4,  # pyright: ignore[reportArgumentType]  # the stub knows only "auto"
+        random_state=int(rng.integers(1 << 31)),
+    ).fit(filled[seed_rows] / scale, sample_weight=weight[seed_rows])
     mean = km.cluster_centers_ * scale
     cov = np.array([np.cov(filled[seed_rows].T, aweights=weight[seed_rows]) for _ in range(n_components)])
     alpha = np.full(n_components, 1.0 / n_components)

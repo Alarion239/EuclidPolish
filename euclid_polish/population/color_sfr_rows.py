@@ -14,7 +14,7 @@ from __future__ import annotations
 import csv
 import math
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import numpy as np
 
@@ -75,6 +75,123 @@ class ColorSFRRows(NamedTuple):
     vis_snr: np.ndarray
 
 
+class _Row(NamedTuple):
+    """One selected row; the fields are the columns of :class:`ColorSFRRows`."""
+
+    magnitude: float
+    log_radius: float
+    resolved: bool
+    ratio: tuple[float, ...]
+    ratio_var: tuple[float, ...]
+    weight: float
+    log_sfr: float
+    sfr_valid: bool
+    sfr_class: int
+    vis_snr: float
+
+
+_COLUMN_TYPES: dict[str, Any] = {"resolved": bool, "sfr_valid": bool, "sfr_class": np.uint8}
+
+
+def _absent_or_zero(flag: float | None) -> bool:
+    return flag is None or flag == 0.0
+
+
+def _is_trusted_galaxy(row: dict[str, str], point_like_probability: float) -> bool:
+    """Detected in VIS, clean, not spurious and not a star."""
+    det_quality_flag = float(row["det_quality_flag"])
+    spurious_probability = float(row["spurious_prob"])
+    return bool(
+        float(row["vis_det"]) == 1.0
+        and np.isfinite(det_quality_flag)
+        and det_quality_flag < 4.0
+        and np.isfinite(spurious_probability)
+        and spurious_probability <= 0.5
+        and np.isfinite(point_like_probability)
+        and 0.0 <= point_like_probability < 0.5
+        and _absent_or_zero(_optional_float(row, "flag_vis"))
+        and _absent_or_zero(_optional_float(row, "spurious_flag"))
+        and _optional_float(row, "point_like_flag") != 1.0
+    )
+
+
+def _circularized_radius(row: dict[str, str]) -> float | None:
+    """The VIS Sersic radius in arcseconds, or ``None`` without a usable fit."""
+    radius = _optional_float(row, "morph_sersic_vis_radius_arcsec")
+    axis_ratio = _optional_float(row, "morph_sersic_vis_axis_ratio")
+    flags = _optional_float(row, "morph_sersic_visnir_flags")
+    if radius is None or axis_ratio is None:
+        return None
+    if not (
+        np.isfinite(radius)
+        and radius > 0.0
+        and np.isfinite(axis_ratio)
+        and 0.0 < axis_ratio <= 1.0
+        and (flags is None or active_release().sersic_flags_ok(flags))
+    ):
+        return None
+    circularized = radius * math.sqrt(axis_ratio)
+    return circularized if 0.03 <= circularized < 10.0 else None
+
+
+def _star_formation(row: dict[str, str]) -> tuple[float, int]:
+    """Log SFR and activity class; NaN and unknown without a usable PHZ physical fit."""
+    sfr = _optional_float(row, "phz_pp_median_sfr")
+    mass = _optional_float(row, "phz_pp_median_stellarmass")
+    if (
+        sfr is None or mass is None
+        or not (np.isfinite(sfr) and np.isfinite(mass))
+        or not _absent_or_zero(_optional_float(row, "phz_phys_flags"))
+        or not _absent_or_zero(_optional_float(row, "phz_phys_quality_flag"))
+        or sfr - mass >= COLOR_SFR_PATHOLOGICAL_LOGSSFR
+    ):
+        return float("nan"), SFR_CLASS_UNKNOWN
+    quenched = sfr - mass < COLOR_SFR_ACTIVITY_THRESHOLD_LOGSSFR
+    return float(sfr), SFR_CLASS_QUENCHED if quenched else SFR_CLASS_STAR_FORMING
+
+
+def _select_row(row: dict[str, str], radius_law: ConditionalRadiusLaw) -> _Row | None:
+    """The training row of one catalogue line, or ``None`` if the selection rejects it."""
+    try:
+        flux_vis = float(row["flux_vis_2fwhm_aper_uJy"])
+        error_vis = float(row["fluxerr_vis_2fwhm_aper_uJy"])
+        point_like_probability = float(row["point_like_prob"])
+        trusted = _is_trusted_galaxy(row, point_like_probability)
+        nisp_flux = [float(row[f"flux_{band}_2fwhm_aper_uJy"]) for band in _RATIO_COLUMNS]
+        nisp_error = [float(row[f"fluxerr_{band}_2fwhm_aper_uJy"]) for band in _RATIO_COLUMNS]
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (
+        trusted
+        and np.isfinite(flux_vis) and flux_vis > 0.0
+        and np.isfinite(error_vis) and error_vis > 0.0
+        and flux_vis / error_vis >= COLOR_SFR_VIS_SNR_FLOOR
+        and np.isfinite(nisp_flux).all()
+        and np.isfinite(nisp_error).all()
+        and min(nisp_error) > 0.0
+    ):
+        return None
+    ratio = tuple(flux / flux_vis for flux in nisp_flux)
+    magnitude = float(uJy_to_ab_mag(flux_vis))
+    radius = _circularized_radius(row)
+    log_sfr, sfr_class = _star_formation(row)
+    return _Row(
+        magnitude=magnitude,
+        log_radius=float(radius_law.mean(magnitude)) if radius is None else math.log10(radius),
+        resolved=radius is not None,
+        ratio=ratio,
+        ratio_var=tuple(
+            (error**2 + value**2 * error_vis**2) / flux_vis**2
+            for value, error in zip(ratio, nisp_error, strict=True)
+        ),
+        weight=1.0 - point_like_probability,
+        log_sfr=log_sfr,
+        sfr_valid=sfr_class != SFR_CLASS_UNKNOWN,
+        sfr_class=sfr_class,
+        vis_snr=flux_vis / error_vis,
+    )
+
+
 def read_color_sfr_rows(
     catalog_path: str | Path,
     *,
@@ -84,142 +201,19 @@ def read_color_sfr_rows(
     catalog_path = Path(catalog_path)
     if not catalog_path.is_file():
         raise ValueError("A cached Euclid population catalogue is required")
-
-    magnitude: list[float] = []
-    log_radius: list[float] = []
-    resolved: list[bool] = []
-    ratio: list[tuple[float, float, float]] = []
-    ratio_var: list[tuple[float, float, float]] = []
-    weight: list[float] = []
-    log_sfr: list[float] = []
-    sfr_valid: list[bool] = []
-    sfr_class: list[int] = []
-    vis_snr: list[float] = []
+    columns: dict[str, list[Any]] = {name: [] for name in _Row._fields}
     catalog_rows = 0
     with catalog_path.open(newline="", encoding="utf-8") as handle:
-        for row in csv.DictReader(handle):
+        for line in csv.DictReader(handle):
             catalog_rows += 1
-            try:
-                flux_vis = float(row["flux_vis_2fwhm_aper_uJy"])
-                fluxerr_vis = float(row["fluxerr_vis_2fwhm_aper_uJy"])
-                vis_det = float(row["vis_det"])
-                det_quality_flag = float(row["det_quality_flag"])
-                spurious_probability = float(row["spurious_prob"])
-                point_like_probability = float(row["point_like_prob"])
-            except (KeyError, TypeError, ValueError):
-                continue
-            flag_vis = _optional_float(row, "flag_vis")
-            spurious_flag = _optional_float(row, "spurious_flag")
-            point_like_flag = _optional_float(row, "point_like_flag")
-            if not (
-                np.isfinite(flux_vis)
-                and flux_vis > 0.0
-                and np.isfinite(fluxerr_vis)
-                and fluxerr_vis > 0.0
-                and flux_vis / fluxerr_vis >= COLOR_SFR_VIS_SNR_FLOOR
-                and vis_det == 1.0
-                and np.isfinite(det_quality_flag)
-                and det_quality_flag < 4.0
-                and np.isfinite(spurious_probability)
-                and spurious_probability <= 0.5
-                and np.isfinite(point_like_probability)
-                and 0.0 <= point_like_probability < 0.5
-                and (flag_vis is None or flag_vis == 0.0)
-                and (spurious_flag is None or spurious_flag == 0.0)
-                and (point_like_flag is None or point_like_flag != 1.0)
-            ):
-                continue
-            try:
-                nisp_flux = tuple(
-                    float(row[f"flux_{band}_2fwhm_aper_uJy"])
-                    for band in _RATIO_COLUMNS
-                )
-                nisp_error = tuple(
-                    float(row[f"fluxerr_{band}_2fwhm_aper_uJy"])
-                    for band in _RATIO_COLUMNS
-                )
-            except (KeyError, TypeError, ValueError):
-                continue
-            if not all(
-                np.isfinite(flux) and np.isfinite(error) and error > 0.0
-                for flux, error in zip(nisp_flux, nisp_error, strict=True)
-            ):
-                continue
-            galaxy_weight = 1.0 - point_like_probability
-            row_ratio = tuple(flux / flux_vis for flux in nisp_flux)
-            row_variance = tuple(
-                (error**2 + value**2 * fluxerr_vis**2) / flux_vis**2
-                for value, error in zip(row_ratio, nisp_error, strict=True)
-            )
-            row_magnitude = float(uJy_to_ab_mag(flux_vis))
-
-            morph_radius = _optional_float(
-                row, "morph_sersic_vis_radius_arcsec",
-            )
-            morph_axis_ratio = _optional_float(
-                row, "morph_sersic_vis_axis_ratio",
-            )
-            morph_flags = _optional_float(row, "morph_sersic_visnir_flags")
-            row_resolved = bool(
-                morph_radius is not None
-                and morph_axis_ratio is not None
-                and np.isfinite(morph_radius)
-                and morph_radius > 0.0
-                and np.isfinite(morph_axis_ratio)
-                and 0.0 < morph_axis_ratio <= 1.0
-                and (morph_flags is None or active_release().sersic_flags_ok(morph_flags))
-            )
-            if row_resolved:
-                circularized = morph_radius * math.sqrt(morph_axis_ratio)
-                row_resolved = 0.03 <= circularized < 10.0
-            if row_resolved:
-                row_log_radius = math.log10(circularized)
-            else:
-                row_log_radius = float(radius_law.mean(row_magnitude))
-
-            sfr = _optional_float(row, "phz_pp_median_sfr")
-            mass = _optional_float(row, "phz_pp_median_stellarmass")
-            phys_flags = _optional_float(row, "phz_phys_flags")
-            phys_quality = _optional_float(row, "phz_phys_quality_flag")
-            row_sfr_valid = bool(
-                sfr is not None and mass is not None
-                and np.isfinite(sfr) and np.isfinite(mass)
-                and (phys_flags is None or phys_flags == 0.0)
-                and (phys_quality is None or phys_quality == 0.0)
-                and (sfr - mass) < COLOR_SFR_PATHOLOGICAL_LOGSSFR
-            )
-            if row_sfr_valid:
-                row_class = (
-                    SFR_CLASS_QUENCHED
-                    if (sfr - mass) < COLOR_SFR_ACTIVITY_THRESHOLD_LOGSSFR
-                    else SFR_CLASS_STAR_FORMING
-                )
-                row_log_sfr = float(sfr)
-            else:
-                row_class = SFR_CLASS_UNKNOWN
-                row_log_sfr = float("nan")
-
-            magnitude.append(row_magnitude)
-            log_radius.append(row_log_radius)
-            resolved.append(row_resolved)
-            ratio.append(row_ratio)
-            ratio_var.append(row_variance)
-            weight.append(galaxy_weight)
-            log_sfr.append(row_log_sfr)
-            sfr_valid.append(row_sfr_valid)
-            sfr_class.append(row_class)
-            vis_snr.append(flux_vis / fluxerr_vis)
-
-    return ColorSFRRows(
-        magnitude=np.asarray(magnitude, dtype=np.float64),
-        log_radius=np.asarray(log_radius, dtype=np.float64),
-        resolved=np.asarray(resolved, dtype=bool),
-        ratio=np.asarray(ratio, dtype=np.float64).reshape(-1, 3),
-        ratio_var=np.asarray(ratio_var, dtype=np.float64).reshape(-1, 3),
-        weight=np.asarray(weight, dtype=np.float64),
-        log_sfr=np.asarray(log_sfr, dtype=np.float64),
-        sfr_valid=np.asarray(sfr_valid, dtype=bool),
-        sfr_class=np.asarray(sfr_class, dtype=np.uint8),
-        catalog_rows=catalog_rows,
-        vis_snr=np.asarray(vis_snr, dtype=np.float64),
-    )
+            selected = _select_row(line, radius_law)
+            if selected is not None:
+                for column, value in zip(columns.values(), selected, strict=True):
+                    column.append(value)
+    arrays = {
+        name: np.asarray(values, dtype=_COLUMN_TYPES.get(name, np.float64))
+        for name, values in columns.items()
+    }
+    for name in ("ratio", "ratio_var"):
+        arrays[name] = arrays[name].reshape(-1, len(_RATIO_COLUMNS))
+    return ColorSFRRows(**arrays, catalog_rows=catalog_rows)

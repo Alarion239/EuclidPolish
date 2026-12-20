@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -42,8 +43,8 @@ from euclid_polish.population.conditional_color_sfr import (
     COLOR_SFR_VIS_SNR_FLOOR,
     SFR_CLASS_QUENCHED,
     ConditionalColorSFRSampler,
+    robust_band_moments,
     weighted_mid_quantiles,
-    weighted_quantile,
 )
 from euclid_polish.population.euclid_galaxy_prior import ConditionalRadiusLaw
 
@@ -121,6 +122,207 @@ def color_sfr_forest(
     )
 
 
+_DECONVOLUTION = (
+    "analytic one-component extreme deconvolution, JOINT over the "
+    "three ratios (3x3 intrinsic and per-row noise covariances, the "
+    "shared VIS error included), within the forest "
+    "neighbourhood, on ROBUST statistics (weighted-median location, "
+    "16-84 half-width observed spread, trimmed weighted-mean "
+    "reported noise variance over rows at or below 25x the "
+    "weighted-median variance): intrinsic variance = observed minus noise, "
+    "floored at zero; the drawn row's true ratio is sampled from "
+    "its Gaussian posterior"
+)
+
+
+@dataclass(frozen=True)
+class _ExportedForest:
+    """A fitted forest as encoded arrays, and the size of its leaves."""
+
+    trees: list[dict[str, Any]]
+    sha256: str
+    leaf_counts: list[int]
+    median_leaf_rows: list[float]
+
+    @classmethod
+    def from_fitted(cls, forest: RandomForestRegressor, features: np.ndarray) -> _ExportedForest:
+        digest = hashlib.sha256()
+        trees: list[dict[str, Any]] = []
+        leaf_counts: list[int] = []
+        median_leaf_rows: list[float] = []
+        for estimator, leaf_of_row in zip(forest.estimators_, forest.apply(features).T, strict=True):
+            arrays = _tree_arrays(estimator.tree_, leaf_of_row)
+            encoded: dict[str, Any] = {"node_count": int(estimator.tree_.node_count)}
+            for name, values in arrays.items():
+                dtype = "<f8" if name == "threshold" else "<i4"
+                encoded[f"{name}_zlib_base64"] = encode_array(values, dtype)
+                digest.update(
+                    np.asarray(values, dtype=dtype, order="C").tobytes(order="C")
+                )
+            rows_per_node = np.diff(arrays["node_row_start"])
+            trees.append(encoded)
+            leaf_counts.append(int(np.sum(arrays["children_left"] == -1)))
+            median_leaf_rows.append(float(np.median(rows_per_node[rows_per_node > 0])))
+        return cls(trees, digest.hexdigest(), leaf_counts, median_leaf_rows)
+
+
+def _tree_arrays(tree: Any, leaf_of_row: np.ndarray) -> dict[str, np.ndarray]:
+    """The nodes of one scikit-learn tree, and the training rows sorted by leaf."""
+    assignments = leaf_of_row.astype(np.int64)
+    node_row_start = np.zeros(int(tree.node_count) + 1, dtype=np.int32)
+    node_row_start[1:] = np.cumsum(
+        np.bincount(assignments, minlength=int(tree.node_count)), dtype=np.int64,
+    )
+    return {
+        "feature": np.asarray(tree.feature, dtype=np.int32),
+        "threshold": np.asarray(tree.threshold, dtype=np.float64),
+        "children_left": np.asarray(tree.children_left, dtype=np.int32),
+        "children_right": np.asarray(tree.children_right, dtype=np.int32),
+        "row_order": np.argsort(assignments, kind="mergesort").astype(np.int32),
+        "node_row_start": node_row_start,
+    }
+
+
+def _read_meta(meta_path: Path) -> dict[str, Any]:
+    try:
+        return json.loads(meta_path.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("Euclid population metadata is unavailable") from exc
+
+
+def _check_rows(selected: ColorSFRRows, *, minimum_rows: int, expected_catalog_rows: int) -> None:
+    row_count = int(selected.weight.size)
+    if row_count < minimum_rows:
+        raise ValueError(
+            f"colour+SFR fit selected only {row_count} rows; at least "
+            f"{minimum_rows} are required"
+        )
+    if expected_catalog_rows and expected_catalog_rows != selected.catalog_rows:
+        raise ValueError("The cached Euclid catalogue row count is stale")
+    if not np.any(selected.sfr_valid):
+        raise ValueError("colour+SFR fit found no usable PHZ SFR rows")
+
+
+def _sfr_ranks(selected: ColorSFRRows) -> np.ndarray:
+    """Weighted rank of each SFR among the valid ones; NaN where the SFR is unknown."""
+    valid = selected.sfr_valid
+    ranks = np.full(valid.size, np.nan, dtype=np.float64)
+    ranks[valid] = weighted_mid_quantiles(selected.log_sfr[valid], selected.weight[valid])
+    return ranks
+
+
+def _encoded_rows(selected: ColorSFRRows) -> dict[str, str]:
+    """The row table of the artifact: every column encoded, with its digest."""
+    columns = {
+        "ratio": (selected.ratio, "<f4"),
+        "ratio_var": (selected.ratio_var, "<f4"),
+        "log_sfr": (selected.log_sfr, "<f4"),
+        "weight": (selected.weight, "<f4"),
+        "sfr_rank": (_sfr_ranks(selected), "<f4"),
+        "sfr_valid": (selected.sfr_valid.astype(np.uint8), "|u1"),
+        "sfr_class": (selected.sfr_class, "|u1"),
+        "vis_snr": (selected.vis_snr, "<f4"),
+    }
+    section: dict[str, str] = {}
+    for name, (values, dtype) in columns.items():
+        section[f"{name}_zlib_base64"] = encode_array(values, dtype)
+        section[f"{name}_sha256"] = array_sha256(values, dtype)
+    return section
+
+
+#: What the fingerprint covers besides the digests of the rows: everything that decides the fitted model.
+_IDENTITY_KEYS = (
+    "version", "kind", "catalog_version", "catalog_sha256", "row_count", "tree_count",
+    "min_leaf_weight", "max_features", "sfr_split_censor_logsfr", "fit_seed", "vis_snr_floor",
+    "selection", "weight_policy", "tree_sha256", "re_imputation",
+)
+
+
+def _calibration_fingerprint(payload: dict[str, Any]) -> str:
+    suffix = "_sha256"
+    identity = {key: payload[key] for key in _IDENTITY_KEYS}
+    identity["row_sha256"] = {
+        key.removesuffix(suffix): value
+        for key, value in payload["rows"].items() if key.endswith(suffix)
+    }
+    return hashlib.sha256(json.dumps(
+        identity, sort_keys=True, separators=(",", ":"),
+    ).encode()).hexdigest()
+
+
+def _magnitude_diagnostics(selected: ColorSFRRows, sampler: ConditionalColorSFRSampler) -> dict[str, Any]:
+    """Spread, noise and SFR coverage in half-magnitude bins, with the same estimators as the sampler."""
+    edges = np.arange(
+        math.floor(float(np.min(selected.magnitude))),
+        math.ceil(float(np.max(selected.magnitude))) + 0.5,
+        0.5,
+    )
+    bin_index = np.clip(
+        np.searchsorted(edges, selected.magnitude, side="right") - 1,
+        0, edges.size - 2,
+    )
+    observed_variance: list[list[float | None]] = []
+    noise_variance: list[list[float | None]] = []
+    sfr_valid_fraction: list[float | None] = []
+    for index in range(edges.size - 1):
+        inside = bin_index == index
+        weight = selected.weight[inside]
+        if not np.any(inside) or float(np.sum(weight)) <= 0.0:
+            observed_variance.append([None, None, None])
+            noise_variance.append([None, None, None])
+            sfr_valid_fraction.append(None)
+            continue
+        moments = [
+            robust_band_moments(
+                selected.ratio[inside, band], selected.ratio_var[inside, band], weight)
+            for band in range(3)
+        ]
+        observed_variance.append([observed for _, observed, _ in moments])
+        noise_variance.append([noise for _, _, noise in moments])
+        sfr_valid_fraction.append(float(
+            np.sum(weight[selected.sfr_valid[inside]]) / np.sum(weight)
+        ))
+    centers = 0.5 * (edges[:-1] + edges[1:])
+    mean_colors = sampler.mean_colors(centers)
+    return {
+        "magnitude_edges": edges.tolist(),
+        "observed_ratio_variance_by_magnitude": observed_variance,
+        "noise_ratio_variance_by_magnitude": noise_variance,
+        "sfr_valid_weight_fraction_by_magnitude": sfr_valid_fraction,
+        "mean_colors_by_magnitude": {
+            "magnitude": centers.tolist(),
+            "vis_minus_y": mean_colors[:, 0].tolist(),
+            "y_minus_j": mean_colors[:, 1].tolist(),
+            "j_minus_h": mean_colors[:, 2].tolist(),
+        },
+    }
+
+
+def _fit_diagnostics(
+    selected: ColorSFRRows, forest: _ExportedForest, sampler: ConditionalColorSFRSampler,
+) -> dict[str, Any]:
+    total_weight = float(np.sum(selected.weight))
+
+    def weight_fraction(rows: np.ndarray) -> float:
+        return float(np.sum(selected.weight[rows]) / total_weight)
+
+    return {
+        "catalog_rows": selected.catalog_rows,
+        "selected_rows": int(selected.weight.size),
+        "selected_galaxy_weight": total_weight,
+        "sfr_valid_rows": int(np.sum(selected.sfr_valid)),
+        "sfr_valid_weight_fraction": weight_fraction(selected.sfr_valid),
+        "resolved_radius_weight_fraction": weight_fraction(selected.resolved),
+        "negative_ratio_row_fraction": [
+            float(np.mean(selected.ratio[:, band] <= 0.0)) for band in range(3)
+        ],
+        "quenched_weight_fraction": weight_fraction(selected.sfr_class == SFR_CLASS_QUENCHED),
+        "leaf_count_by_tree": forest.leaf_counts,
+        "median_leaf_rows_by_tree": forest.median_leaf_rows,
+        **_magnitude_diagnostics(selected, sampler),
+    }
+
+
 def fit_conditional_color_sfr_payload(
     catalog_path: str | Path,
     meta_path: str | Path,
@@ -141,11 +343,7 @@ def fit_conditional_color_sfr_payload(
     production fits must keep it enabled.
     """
     catalog_path = Path(catalog_path)
-    meta_path = Path(meta_path)
-    try:
-        meta = json.loads(meta_path.read_text())
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError("Euclid population metadata is unavailable") from exc
+    meta = _read_meta(Path(meta_path))
     catalog_version = int(meta.get("catalog_version") or 0)
     if require_catalog_version and catalog_version != expected_catalog_version:
         raise ValueError(
@@ -154,133 +352,24 @@ def fit_conditional_color_sfr_payload(
             "population query to refresh the cache"
         )
     selected = read_color_sfr_rows(catalog_path, radius_law=radius_law)
-    catalog_rows = selected.catalog_rows
-    row_count = int(selected.weight.size)
-    if row_count < int(minimum_rows):
-        raise ValueError(
-            f"colour+SFR fit selected only {row_count} rows; at least "
-            f"{int(minimum_rows)} are required"
-        )
-    expected_catalog_rows = int(meta.get("rows") or 0)
-    if expected_catalog_rows and expected_catalog_rows != catalog_rows:
-        raise ValueError("The cached Euclid catalogue row count is stale")
-
-    magnitude_array = selected.magnitude
-    resolved_array = selected.resolved.astype(np.float64)
-    ratio_array = selected.ratio
-    ratio_var_array = selected.ratio_var
-    weight_array = selected.weight
-    log_sfr_array = selected.log_sfr
-    sfr_valid_array = selected.sfr_valid
-    sfr_class_array = selected.sfr_class
-    if not np.any(sfr_valid_array):
-        raise ValueError("colour+SFR fit found no usable PHZ SFR rows")
-
-    sfr_rank_array = np.full(row_count, np.nan, dtype=np.float64)
-    sfr_rank_array[sfr_valid_array] = weighted_mid_quantiles(
-        log_sfr_array[sfr_valid_array], weight_array[sfr_valid_array],
-    )
+    _check_rows(
+        selected, minimum_rows=int(minimum_rows), expected_catalog_rows=int(meta.get("rows") or 0))
 
     features, targets = color_sfr_split_problem(selected)
-    total_weight = float(np.sum(weight_array))
     forest = color_sfr_forest(
-        total_weight,
+        float(np.sum(selected.weight)),
         tree_count=tree_count,
         min_leaf_weight=min_leaf_weight,
         max_features=max_features,
         fit_seed=fit_seed,
     )
-    leaf_fraction = float(forest.min_weight_fraction_leaf)
-    forest.fit(features, targets, sample_weight=weight_array)
-    leaf_ids = forest.apply(features)
+    forest.fit(features, targets, sample_weight=selected.weight)
+    exported = _ExportedForest.from_fitted(forest, features)
 
-    trees: list[dict[str, Any]] = []
-    tree_digest = hashlib.sha256()
-    leaf_counts: list[int] = []
-    leaf_row_sizes: list[float] = []
-    for tree_index, estimator in enumerate(forest.estimators_):
-        structure = estimator.tree_
-        node_count = int(structure.node_count)
-        assignments = leaf_ids[:, tree_index].astype(np.int64)
-        row_order = np.argsort(assignments, kind="mergesort").astype(np.int32)
-        counts = np.bincount(assignments, minlength=node_count)
-        node_row_start = np.zeros(node_count + 1, dtype=np.int32)
-        node_row_start[1:] = np.cumsum(counts, dtype=np.int64)
-        arrays = {
-            "feature": np.asarray(structure.feature, dtype=np.int32),
-            "threshold": np.asarray(structure.threshold, dtype=np.float64),
-            "children_left": np.asarray(
-                structure.children_left, dtype=np.int32,
-            ),
-            "children_right": np.asarray(
-                structure.children_right, dtype=np.int32,
-            ),
-            "row_order": row_order,
-            "node_row_start": node_row_start,
-        }
-        encoded = {"node_count": node_count}
-        for name, values in arrays.items():
-            dtype = "<f8" if name == "threshold" else "<i4"
-            encoded[f"{name}_zlib_base64"] = encode_array(values, dtype)
-            tree_digest.update(
-                np.asarray(values, dtype=dtype, order="C").tobytes(order="C")
-            )
-        trees.append(encoded)
-        leaf_counts.append(int(np.sum(structure.children_left == -1)))
-        leaf_row_sizes.append(float(np.median(counts[counts > 0])))
-
-    rows_section: dict[str, Any] = {}
-    row_arrays = {
-        "ratio": (ratio_array, "<f4"),
-        "ratio_var": (ratio_var_array, "<f4"),
-        "log_sfr": (log_sfr_array, "<f4"),
-        "weight": (weight_array, "<f4"),
-        "sfr_rank": (sfr_rank_array, "<f4"),
-        "sfr_valid": (sfr_valid_array.astype(np.uint8), "|u1"),
-        "sfr_class": (sfr_class_array, "|u1"),
-        "vis_snr": (selected.vis_snr, "<f4"),
-    }
-    for name, (values, dtype) in row_arrays.items():
-        rows_section[f"{name}_zlib_base64"] = encode_array(values, dtype)
-        rows_section[f"{name}_sha256"] = array_sha256(values, dtype)
-
-    catalog_sha256 = _sha256_file(catalog_path)
-    identity = {
+    payload: dict[str, Any] = {
         "version": COLOR_SFR_MODEL_VERSION,
         "kind": COLOR_SFR_MODEL_KIND,
-        "catalog_version": catalog_version,
-        "catalog_sha256": catalog_sha256,
-        "row_count": row_count,
-        "tree_count": int(tree_count),
-        "min_leaf_weight": float(min_leaf_weight),
-        "max_features": float(max_features),
-        "sfr_split_censor_logsfr": COLOR_SFR_SPLIT_CENSOR_LOGSFR,
-        "fit_seed": int(fit_seed),
-        "vis_snr_floor": COLOR_SFR_VIS_SNR_FLOOR,
-        "selection": COLOR_SFR_SELECTION,
-        "weight_policy": COLOR_SFR_WEIGHT_POLICY,
-        "row_sha256": {
-            name: rows_section[f"{name}_sha256"] for name in row_arrays
-        },
-        "tree_sha256": tree_digest.hexdigest(),
-        "re_imputation": {
-            "pivot_mag": float(radius_law.pivot_mag),
-            "intercept_log10_arcsec": float(
-                radius_law.intercept_log10_arcsec
-            ),
-            "slope_log10_arcsec_per_mag": float(
-                radius_law.slope_log10_arcsec_per_mag
-            ),
-        },
-    }
-    calibration_fingerprint = hashlib.sha256(json.dumps(
-        identity, sort_keys=True, separators=(",", ":"),
-    ).encode()).hexdigest()
-
-    payload = {
-        "version": COLOR_SFR_MODEL_VERSION,
-        "kind": COLOR_SFR_MODEL_KIND,
-        "row_count": row_count,
+        "row_count": int(selected.weight.size),
         "tree_count": int(tree_count),
         "feature_names": list(COLOR_SFR_FEATURE_NAMES),
         "color_space": "nisp_over_vis_2fwhm_flux_ratio",
@@ -289,110 +378,28 @@ def fit_conditional_color_sfr_payload(
         "sfr_units": "log10 Msun/yr (PHZ_PP_MEDIAN_SFR)",
         "activity_threshold_logssfr": COLOR_SFR_ACTIVITY_THRESHOLD_LOGSSFR,
         "pathological_logssfr": COLOR_SFR_PATHOLOGICAL_LOGSSFR,
-        "deconvolution": (
-            "analytic one-component extreme deconvolution, JOINT over the "
-            "three ratios (3x3 intrinsic and per-row noise covariances, the "
-            "shared VIS error included), within the forest "
-            "neighbourhood, on ROBUST statistics (weighted-median location, "
-            "16-84 half-width observed spread, trimmed weighted-mean "
-            "reported noise variance over rows at or below 25x the "
-            "weighted-median variance): intrinsic variance = observed minus noise, "
-            "floored at zero; the drawn row's true ratio is sampled from "
-            "its Gaussian posterior"
-        ),
+        "deconvolution": _DECONVOLUTION,
         "vis_snr_floor": COLOR_SFR_VIS_SNR_FLOOR,
         "selection": COLOR_SFR_SELECTION,
         "weight_policy": COLOR_SFR_WEIGHT_POLICY,
         "min_leaf_weight": float(min_leaf_weight),
-        "min_weight_fraction_leaf": leaf_fraction,
+        "min_weight_fraction_leaf": float(forest.min_weight_fraction_leaf),
         "max_features": float(max_features),
         "sfr_split_censor_logsfr": COLOR_SFR_SPLIT_CENSOR_LOGSFR,
         "fit_seed": int(fit_seed),
         "sklearn_version": str(sklearn.__version__),
         "catalog_version": catalog_version,
-        "catalog_sha256": catalog_sha256,
-        "tree_sha256": tree_digest.hexdigest(),
-        "calibration_fingerprint": calibration_fingerprint,
-        "re_imputation": identity["re_imputation"],
-        "rows": rows_section,
-        "trees": trees,
-    }
-    sampler = ConditionalColorSFRSampler(payload)
-
-    magnitude_edges = np.arange(
-        math.floor(float(np.min(magnitude_array))),
-        math.ceil(float(np.max(magnitude_array))) + 0.5,
-        0.5,
-    )
-    bin_index = np.clip(
-        np.searchsorted(magnitude_edges, magnitude_array, side="right") - 1,
-        0, magnitude_edges.size - 2,
-    )
-    observed_variance: list[list[float | None]] = []
-    noise_variance: list[list[float | None]] = []
-    sfr_valid_fraction: list[float | None] = []
-    for index in range(magnitude_edges.size - 1):
-        inside = bin_index == index
-        bin_weight = weight_array[inside]
-        if not np.any(inside) or float(np.sum(bin_weight)) <= 0.0:
-            observed_variance.append([None, None, None])
-            noise_variance.append([None, None, None])
-            sfr_valid_fraction.append(None)
-            continue
-        # Same robust estimators the sampler's deconvolution uses.
-        bin_observed: list[float | None] = []
-        bin_noise: list[float | None] = []
-        for band in range(3):
-            low, high = weighted_quantile(
-                ratio_array[inside, band], bin_weight, (0.16, 0.84),
-            )
-            bin_observed.append(float((0.5 * (high - low)) ** 2))
-            variance_column = ratio_var_array[inside, band]
-            median_variance = float(weighted_quantile(
-                variance_column, bin_weight, 0.5,
-            ))
-            sane = variance_column <= 25.0 * max(median_variance, 1e-300)
-            bin_noise.append(float(np.average(
-                variance_column[sane], weights=bin_weight[sane],
-            )))
-        observed_variance.append(bin_observed)
-        noise_variance.append(bin_noise)
-        sfr_valid_fraction.append(float(
-            np.sum(bin_weight[sfr_valid_array[inside]])
-            / np.sum(bin_weight)
-        ))
-    diagnostic_magnitude = 0.5 * (magnitude_edges[:-1] + magnitude_edges[1:])
-    mean_colors = sampler.mean_colors(diagnostic_magnitude)
-
-    diagnostics = {
-        "catalog_rows": catalog_rows,
-        "selected_rows": row_count,
-        "selected_galaxy_weight": total_weight,
-        "sfr_valid_rows": int(np.sum(sfr_valid_array)),
-        "sfr_valid_weight_fraction": float(
-            np.sum(weight_array[sfr_valid_array]) / total_weight
-        ),
-        "resolved_radius_weight_fraction": float(
-            np.sum(weight_array[resolved_array > 0.0]) / total_weight
-        ),
-        "negative_ratio_row_fraction": [
-            float(np.mean(ratio_array[:, band] <= 0.0)) for band in range(3)
-        ],
-        "quenched_weight_fraction": float(
-            np.sum(weight_array[sfr_class_array == SFR_CLASS_QUENCHED])
-            / total_weight
-        ),
-        "leaf_count_by_tree": leaf_counts,
-        "median_leaf_rows_by_tree": leaf_row_sizes,
-        "magnitude_edges": magnitude_edges.tolist(),
-        "observed_ratio_variance_by_magnitude": observed_variance,
-        "noise_ratio_variance_by_magnitude": noise_variance,
-        "sfr_valid_weight_fraction_by_magnitude": sfr_valid_fraction,
-        "mean_colors_by_magnitude": {
-            "magnitude": diagnostic_magnitude.tolist(),
-            "vis_minus_y": mean_colors[:, 0].tolist(),
-            "y_minus_j": mean_colors[:, 1].tolist(),
-            "j_minus_h": mean_colors[:, 2].tolist(),
+        "catalog_sha256": _sha256_file(catalog_path),
+        "tree_sha256": exported.sha256,
+        "calibration_fingerprint": "",
+        "re_imputation": {
+            "pivot_mag": float(radius_law.pivot_mag),
+            "intercept_log10_arcsec": float(radius_law.intercept_log10_arcsec),
+            "slope_log10_arcsec_per_mag": float(radius_law.slope_log10_arcsec_per_mag),
         },
+        "rows": _encoded_rows(selected),
+        "trees": exported.trees,
     }
-    return payload, diagnostics
+    payload["calibration_fingerprint"] = _calibration_fingerprint(payload)
+    sampler = ConditionalColorSFRSampler(payload)
+    return payload, _fit_diagnostics(selected, exported, sampler)
