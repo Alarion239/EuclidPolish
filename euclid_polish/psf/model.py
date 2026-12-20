@@ -14,6 +14,7 @@ they see the same pointing.
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import os
 from abc import ABC, abstractmethod
@@ -33,6 +34,7 @@ from euclid_polish.psf.psf_set import PSFSample, PSFSet
 _UNIT_SUM_TOL = 1e-4
 
 _FINGERPRINT_CHARS = 12
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -134,8 +136,9 @@ class EnsemblePSF(PSFModel):
 
     Each draw picks one member, with probability proportional to its star count, and may rotate and warp
     it. Member ``i`` should be the same place in the field in every band, because all bands use the same
-    index, angle and warp. The index is drawn from the band with the most members; a band with fewer uses
-    its last member for the indices it lacks, so a set of one is a fixed PSF.
+    index, angle and warp. The index is drawn from the band with the most members. A band with one
+    member has a fixed PSF. A band with several members but fewer than that uses its last one for the
+    indices it lacks, so that some scenes combine different places of the field; a warning says so.
 
     Parameters
     ----------
@@ -172,6 +175,12 @@ class EnsemblePSF(PSFModel):
         self.warp = warp
         self._sets = {name: _set_on_grid(pset, instrument, name) for name, pset in sets.items()}
         self._reference = max(self._sets.values(), key=lambda pset: pset.n)
+        if any(1 < pset.n < self._reference.n for pset in self._sets.values()):
+            counts = ", ".join(f"{name} {self._sets[name].n}" for name in self.band_names)
+            _LOGGER.warning("The bands have different numbers of PSFs (%s). A band with fewer uses its last "
+                            "PSF for the places it lacks, so some scenes combine the PSFs of different places "
+                            "in the field. Extract the PSFs of all bands from the same clusters of stars.",
+                            counts)
         self._hash: str | None = None
 
     def __repr__(self) -> str:

@@ -292,3 +292,13 @@ def test_a_custom_model_needs_only_two_methods():
     model = as_psf_model(Focus(), ONE_BAND)
     assert model.band_names == ("g",)
     assert len(model.fingerprint()) == 12
+
+
+def test_bands_with_different_numbers_of_psfs_are_named_once_made(caplog):
+    EnsemblePSF(_euclid_sets())
+    assert "VIS 2, Y_E 5, J_E 5, H_E 5" in caplog.text
+    caplog.clear()
+    sets = _euclid_sets()
+    EnsemblePSF({**sets, "VIS": PSFSet.from_psfs([_spiked(1)])})      # one PSF serves the whole field
+    EnsemblePSF({**sets, "VIS": sets["Y_E"]})
+    assert caplog.text == ""
