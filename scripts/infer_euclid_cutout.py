@@ -183,7 +183,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # Both outputs keep every card of the first band's archive header. All
     # values stay ASCII: FITS allows nothing else.
-    _, source_header = fits.getdata(files[lr.band_names[0]], header=True)
+    _, source_header = fits.getdata(  # pyright: ignore[reportGeneralTypeIssues] - a pair with header=True
+        files[lr.band_names[0]], header=True)
     stack_header = _clean_header(source_header)
     stack_header["OBJECT"] = "Euclid LR stack (electrons)"
     stack_header["BUNIT"] = "electron"

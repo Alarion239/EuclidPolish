@@ -206,7 +206,8 @@ def kmeans(points: np.ndarray, weights: np.ndarray, k: int, rng: np.random.Gener
     k = int(min(k, len(np.unique(x, axis=0)))) if n else 0
     if k < 1:
         return np.zeros(n, np.int64), np.zeros((0, x.shape[1] if x.ndim == 2 else 0))
-    best = (np.inf, None, None)
+    best_inertia = np.inf
+    best_labels, best_centres = np.zeros(n, np.int64), x[:0]
     for _ in range(max(1, int(restarts))):
         centres = x[[rng.choice(n, p=w / w.sum())]]
         while len(centres) < k:
@@ -226,9 +227,9 @@ def kmeans(points: np.ndarray, weights: np.ndarray, k: int, rng: np.random.Gener
             centres = moved
         labels = ((x[:, None, :] - centres[None]) ** 2).sum(-1).argmin(axis=1)
         inertia = float((((x - centres[labels]) ** 2).sum(-1) * w).sum())
-        if inertia < best[0]:
-            best = (inertia, labels, centres)
-    return best[1], best[2]
+        if inertia < best_inertia:
+            best_inertia, best_labels, best_centres = inertia, labels, centres
+    return best_labels, best_centres
 
 
 def knee_types(share: np.ndarray, weight: np.ndarray, knees: Sequence[float], k: int,

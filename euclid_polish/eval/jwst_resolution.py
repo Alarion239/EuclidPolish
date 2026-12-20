@@ -134,7 +134,7 @@ def registration_shift(lr_band: np.ndarray, jwst_sr: np.ndarray,
     scale = max(float(np.nanstd(up)), 1e-6)
     shift, _error, _phase = phase_cross_correlation(
         np.arcsinh(up / scale), np.arcsinh(reference / scale), upsample_factor=20,
-        normalization=None)
+        normalization=None)  # pyright: ignore[reportArgumentType] - scikit-image accepts None
     return float(shift[0]), float(shift[1])
 
 

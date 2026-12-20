@@ -7,7 +7,7 @@ from __future__ import annotations
 import os
 
 import numpy as np
-from astropy.table import Table
+from astropy.table import MaskedColumn, Table
 from astroquery.esa.euclid import Euclid
 
 from euclid_polish.eval import flux_conservation as fc
@@ -47,7 +47,10 @@ def fetch_catalogue(path: str) -> Table:
              f"WHERE right_ascension BETWEEN {FOOTPRINT['ra'][0]} AND {FOOTPRINT['ra'][1]} "
              f"AND declination BETWEEN {FOOTPRINT['dec'][0]} AND {FOOTPRINT['dec'][1]} "
              "AND spurious_flag = 0")
-    table = Euclid.launch_job_async(query).get_results()
+    job = Euclid.launch_job_async(query)
+    table = None if job is None else job.get_results()
+    if table is None:
+        raise RuntimeError("the Euclid archive returned no MER catalog of the NEXUS field")
     with atomic.temporary_sibling(path, ".fits") as temporary:
         table.write(temporary, overwrite=True)
         os.replace(temporary, path)
@@ -57,13 +60,13 @@ def fetch_catalogue(path: str) -> Table:
 def galaxies(table: Table) -> Table:
     """The rows detected in VIS that are extended (``POINT_LIKE_PROB`` < 0.1) with Kron S/N ≥ 10."""
     def col(name):
-        return np.asarray(table[name].filled(np.nan) if hasattr(table[name], "filled")
-                          else table[name], np.float64)
+        column = table[name]
+        return np.asarray(column.filled(np.nan) if isinstance(column, MaskedColumn) else column, np.float64)
 
     keep = ((col("vis_det") == 1) & (col("point_like_prob") < 0.1)
             & (col("flux_detection_total") >= 10 * col("fluxerr_detection_total"))
             & (col("kron_radius") > 0) & np.isfinite(col("ellipticity")) & (col("fwhm") > 0))
-    return table[keep]
+    return table[keep]  # pyright: ignore[reportReturnType] - a boolean mask selects a Table
 
 
 __all__ = ["FOOTPRINT", "MARGIN_LR_PX", "fetch_catalogue", "galaxies"]

@@ -28,9 +28,7 @@ how the pixel's own neighbourhood is read.
 Pixels are classed per HR pixel and band (:func:`predicted_classes` on any
 field, :func:`truth_classes` on synthetic fields, :func:`real_classes` on real
 tiles), sampled per class (:func:`sample_pixels`) and summarised over fields
-by class and by brightness (:func:`aggregate`). Pure numerics + TF, no I/O:
-the job, the store and the API are
-:mod:`euclid_polish.web.helpers.knee_attribution_runs`.
+by class and by brightness (:func:`aggregate`). The module does no I/O.
 """
 
 from __future__ import annotations
@@ -490,7 +488,7 @@ def attribute(net: KneeNet, lr_e: np.ndarray, samples: Mapping[str, np.ndarray],
         raise ValueError(f"sigma_e needs one σ per input band ({net.n_bands}), got {sigma.size}")
     band, y, x = (np.asarray(samples[key], np.int64).reshape(-1) for key in ("band", "y", "x"))
     n, n_knees = band.size, len(net.knees)
-    out = {"sensitivity": np.zeros(n, np.float32)}
+    out: dict[str, np.ndarray] = {"sensitivity": np.zeros(n, np.float32)}
     for suffix, _ in _SPLITS:
         out["knee_share" + suffix] = np.zeros((n, n_knees), np.float32)
         out["band_share" + suffix] = np.zeros((n, net.n_bands), np.float32)

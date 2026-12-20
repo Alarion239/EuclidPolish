@@ -58,18 +58,24 @@ def match_psf(image: np.ndarray, band: str, target_fwhm_arcsec: float,
     return gaussian_filter(np.nan_to_num(np.asarray(image, np.float64)), sigma, mode="nearest")
 
 
+def _aperture_sum(image: np.ndarray, aperture: CircularAperture | EllipticalAperture) -> float:
+    """The flux of ``image`` inside one aperture."""
+    table = aperture_photometry(image, aperture, method="exact")
+    return float(np.asarray(table["aperture_sum"])[0])
+
+
 def kron_flux(image: np.ndarray, x: float, y: float, kron_lr_px: float, ellipticity: float,
               position_angle_deg: float, scale: int = 1) -> float:
     """MER's Kron total in ``image`` (``scale`` image pixels per LR pixel)."""
     a = kron_lr_px * scale
     aperture = EllipticalAperture((x, y), a, a * (1.0 - ellipticity),
                                   np.deg2rad(position_angle_deg + KRON_ANGLE_OFFSET_DEG))
-    return float(aperture_photometry(np.nan_to_num(image), aperture, method="exact")["aperture_sum"][0])
+    return _aperture_sum(np.nan_to_num(image), aperture)
 
 
 def circle_flux(image: np.ndarray, x: float, y: float, diameter_px: float) -> float:
     aperture = CircularAperture((x, y), r=diameter_px / 2.0)
-    return float(aperture_photometry(image, aperture, method="exact")["aperture_sum"][0])
+    return _aperture_sum(image, aperture)
 
 
 def measure(cube: np.ndarray, xy: np.ndarray, rows: Sequence[Mapping[str, float]],
