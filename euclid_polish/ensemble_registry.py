@@ -289,7 +289,7 @@ def add_universal_entry(base_dir: str, name: str) -> str:
     with _LOCK:
         reg = _load_locked(base_dir)
         if name in reg["active"]:
-            raise ValueError(f"{name} is an active ensemble member")
+            raise ValueError(f"{name} is registered as an active member, not as a universal model")
         if name in _tombstoned(reg):
             raise ValueError(f"{name} is archived (tombstoned)")
         if name not in reg["universal"]:
@@ -365,7 +365,7 @@ def archive_member_entry(base_dir: str, name: str, *, zip_path: str,
         elif name in reg["universal"]:
             key, cls = "universal", UNIVERSAL_CLASS
         else:
-            raise ValueError(f"{name!r} is not an active ensemble member or a universal model")
+            raise ValueError(f"{name!r} is neither an active member nor a universal model")
         reg[key] = [n for n in reg[key] if n != name]
         reg["archived"].append({
             "name": name,

@@ -221,7 +221,7 @@ def test_add_universal_entry_normalises_is_idempotent_and_refuses(tmp_path):
     assert os.path.getmtime(er.registry_path(base)) == mtime      # no-op: no write
     assert er.add_universal_entry(base, "9") == "member_09"
     assert er.universal_names(base) == ["member_09", "member_211"]
-    with pytest.raises(ValueError, match="active ensemble member"):
+    with pytest.raises(ValueError, match="active member"):
         er.add_universal_entry(base, "00·psnr")
     with pytest.raises(ValueError, match="archived"):
         er.add_universal_entry(base, "member_03")

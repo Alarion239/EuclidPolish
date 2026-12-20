@@ -743,7 +743,7 @@ def test_pull_registers_before_the_rsync_and_never_activates(env, monkeypatch):
     out = model_pull.job_universal_pull(_Cap(), members=["211", "196", "150", "bad!", "197", "212", "211"])
     assert out["pulled"] == ["member_211"]
     assert set(out["refused"]) == {"member_196", "member_150", "bad!", "member_197", "member_212"}
-    assert "active ensemble member" in out["refused"]["member_196"]
+    assert "active member" in out["refused"]["member_196"]
     assert "tombstoned" in out["refused"]["member_150"]
     assert "not a universal model" in out["refused"]["member_197"]
     assert "no checkpoint on FASRC" in out["refused"]["member_212"]    # no remote dir

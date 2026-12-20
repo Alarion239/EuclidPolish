@@ -81,7 +81,7 @@ def _pull_one(ssh, base: str, remote: str, name: str) -> str | None:
     """Pull one universal model; ``None`` on success, else why it was not."""
     reg = ensemble_registry.load_registry(base)
     if name in reg["active"]:
-        return "an active ensemble member"
+        return "an active member"
     if name in {str(t.get("name")) for t in reg["archived"]}:
         return "archived (tombstoned) — restore it from its zip instead"
     origin, why = _remote_probe(ssh, remote, name)

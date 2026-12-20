@@ -15,8 +15,8 @@ from euclid_polish.sky.observation.noise import background_sigma_e
 
 #: The field center lies within this many r_e (elliptical radius) of the
 #: galaxy center, so the level drawn there is a plausible isophote.
-MAX_CENTRE_RE = 2.5
-MAX_CENTRE_TRIES = 50
+MAX_CENTER_RE = 2.5
+MAX_CENTER_TRIES = 50
 
 
 def _radius(y, x, cy, cx, theta, q):
@@ -53,7 +53,7 @@ def smooth_light(shape: tuple[int, int], rng: np.random.Generator, *,
     The draw: r_e ~ LogU(``TRAIN_SMOOTH_LIGHT_RE_ARCSEC``), n ~ U(``..._SERSIC_N``),
     axis ratio ~ U(``..._AXIS_RATIO``), random position angle, the center
     uniform within one r_e of the field on each axis (redrawn until the field
-    center lies within ``MAX_CENTRE_RE`` r_e of it), and the VIS level at
+    center lies within ``MAX_CENTER_RE`` r_e of it), and the VIS level at
     the field center ~ LogU(``..._LEVEL_SIGMA``) times the VIS LR pixel noise.
     The other bands take ``colour`` (e- ratios to VIS; default
     ``TRAIN_SMOOTH_LIGHT_COLOUR``) times 10^(-0.4 dm), dm ~ N(0, jitter) in
@@ -66,10 +66,10 @@ def smooth_light(shape: tuple[int, int], rng: np.random.Generator, *,
     q = float(rng.uniform(*Config.TRAIN_SMOOTH_LIGHT_AXIS_RATIO))
     theta = float(rng.uniform(0.0, np.pi))
     cy = cx = 0.0
-    for _ in range(MAX_CENTRE_TRIES):   # the field center within MAX_CENTRE_RE r_e
+    for _ in range(MAX_CENTER_TRIES):   # the field center within MAX_CENTER_RE r_e
         cy = (h - 1) / 2.0 + float(rng.uniform(-1.0, 1.0)) * (h / 2.0 + re)
         cx = (w - 1) / 2.0 + float(rng.uniform(-1.0, 1.0)) * (w / 2.0 + re)
-        if _radius((h - 1) / 2.0, (w - 1) / 2.0, cy, cx, theta, q) <= MAX_CENTRE_RE * re:
+        if _radius((h - 1) / 2.0, (w - 1) / 2.0, cy, cx, theta, q) <= MAX_CENTER_RE * re:
             break
     else:
         cy, cx = (h - 1) / 2.0, (w - 1) / 2.0
@@ -83,7 +83,7 @@ def smooth_light(shape: tuple[int, int], rng: np.random.Generator, *,
 
     b = sersic_b(n)
     y, x = np.mgrid[:h, :w].astype(np.float64)
-    # Relative to the field center; with that center within MAX_CENTRE_RE r_e
+    # Relative to the field center; with that center within MAX_CENTER_RE r_e
     # the core is at most ~1.6e4 times the field-center level (n = 4).
     expo = -b * ((_radius(y, x, cy, cx, theta, q) / re) ** (1.0 / n)
                  - (_radius((h - 1) / 2.0, (w - 1) / 2.0, cy, cx, theta, q) / re) ** (1.0 / n))
