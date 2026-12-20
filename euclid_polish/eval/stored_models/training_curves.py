@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from euclid_polish import ensemble_registry
 from euclid_polish.eval.stored_models import locations, model_details
 from euclid_polish.io import tolerant
-from euclid_polish.observability.training_log import TrainingLog
+from euclid_polish.observability.training_log import TrainingLog, is_baseline
 from euclid_polish.training import log_plot
 from euclid_polish.training.inference import infer_checkpoint_num_res_blocks
 
@@ -23,9 +23,7 @@ def series_from_records(records: Iterable[dict]) -> dict | None:
     per-band PSNR, the combined training loss, the raw loss, the gradient norm
     (mean and max) and the wall time per 1000 steps, each ``[[step, value],
     …]``. ``None`` when there is neither a PSNR nor a loss to draw."""
-    recs = [r for r in records if str(r.get("is_baseline", "")).strip()
-            not in ("1", "1.0", "true", "True")]
-    recs = log_plot.dedupe_latest_per_step(recs)
+    recs = log_plot.dedupe_latest_per_step([r for r in records if not is_baseline(r)])
 
     def col(key: str) -> list[list[float]]:
         # 5 significant digits: plenty for a chart, ~40 % less JSON.

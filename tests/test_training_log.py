@@ -4,7 +4,7 @@ resume-continuous training history stored next to the checkpoint."""
 import csv
 import os
 
-from euclid_polish.observability.training_log import TrainingLog
+from euclid_polish.observability.training_log import TrainingLog, is_baseline
 
 COLS = ("step", "loss", "psnr_stretched", "combined_loss")
 
@@ -12,6 +12,12 @@ COLS = ("step", "loss", "psnr_stretched", "combined_loss")
 def _read(path):
     with open(path, newline="") as fh:
         return list(csv.DictReader(fh))
+
+
+def test_the_mark_of_a_baseline_row_is_read_in_every_spelling():
+    """The trainer writes ``1``; a reader of numbers makes ``1.0`` of it, and a tracked log says ``True``."""
+    assert all(is_baseline({"is_baseline": mark}) for mark in ("1", " 1 ", "1.0", 1.0, "True", "true", True))
+    assert not any(is_baseline(row) for row in ({}, {"is_baseline": ""}, {"is_baseline": None}, {"is_baseline": "0"}))
 
 
 def test_append_writes_header_then_rows(tmp_path):

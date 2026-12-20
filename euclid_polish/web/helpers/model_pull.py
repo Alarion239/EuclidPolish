@@ -11,7 +11,7 @@ from euclid_polish import ensemble_registry
 from euclid_polish.ensemble_registry import member_fingerprint
 from euclid_polish.eval.stored_models import locations
 from euclid_polish.model import _checkpoint_exists
-from euclid_polish.training.trainer import prune_orphaned_checkpoints
+from euclid_polish.training.checkpoints import prune_orphaned_checkpoints
 from euclid_polish.web import fasrc_config
 from euclid_polish.web.fasrc_mirror import remote_ensemble_dir
 from euclid_polish.web.helpers.purge_requests import request_stale_purge

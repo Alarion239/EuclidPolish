@@ -19,7 +19,18 @@ from __future__ import annotations
 import csv
 import os
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from euclid_polish.io.tolerant import truthy
+
+
+def is_baseline(row: Mapping[str, Any]) -> bool:
+    """Say whether a row only holds the score of the checkpoint that a resumed run started from.
+
+    Such a row ends no training window, so curves, times and gradient statistics leave it out.
+    """
+    return truthy(row.get("is_baseline"))
 
 
 class TrainingLog:

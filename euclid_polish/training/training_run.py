@@ -22,7 +22,7 @@ from euclid_polish.training.progress import Progress, RunCallbacks
 from euclid_polish.training.run_record import RunRecord
 from euclid_polish.training.spike_guard import SpikeGuard, SpikeLimits, resume_peak_seeds
 from euclid_polish.training.steps import TrainingSteps, call_length
-from euclid_polish.training.validation import TRAINING_LOG_FILENAME, Scores, log_row
+from euclid_polish.training.validation import Scores, log_row
 from euclid_polish.training.window import Window, WindowStatistics
 
 
@@ -77,7 +77,7 @@ class RunParts:
 def open_training_log(folder: str, columns: Sequence[str]) -> TrainingLog:
     """Open the log of the run in ``folder``, which is made if needed."""
     os.makedirs(folder, exist_ok=True)
-    log = TrainingLog(os.path.join(folder, TRAINING_LOG_FILENAME), columns)
+    log = TrainingLog(os.path.join(folder, TrainingLog.FILENAME), columns)
     if log.rotated_backup:
         tqdm.write(f"  ↻ Rotated training log with stale header → "
                    f"{os.path.basename(log.rotated_backup)} (new columns)")

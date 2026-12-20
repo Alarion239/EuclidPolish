@@ -20,10 +20,7 @@ from tqdm import tqdm
 
 from euclid_polish.config import Config
 from euclid_polish.provenance.store import ProvStore
-
-# The console imports ``prune_orphaned_checkpoints`` and the name of the log from here.
 from euclid_polish.training.checkpoints import RunCheckpoints
-from euclid_polish.training.checkpoints import prune_orphaned_checkpoints as prune_orphaned_checkpoints
 from euclid_polish.training.equivariance import RealEquivariance
 from euclid_polish.training.inference import infer_checkpoint_asinh_knee
 from euclid_polish.training.isotropy import MultiScaleIsotropy, ResidualIsotropy
@@ -43,7 +40,6 @@ from euclid_polish.training.training_run import (
     open_training_log,
     score_restored_checkpoint,
 )
-from euclid_polish.training.validation import TRAINING_LOG_FILENAME as TRAINING_LOG_FILENAME
 from euclid_polish.training.validation import ScoreReader, Scores
 from euclid_polish.training.window import WindowStatistics
 

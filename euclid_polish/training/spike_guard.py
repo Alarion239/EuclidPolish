@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from euclid_polish.config import Config
+from euclid_polish.observability.training_log import is_baseline
 from euclid_polish.training.window import Window
 
 
@@ -112,7 +113,7 @@ def resume_peak_seeds(log_path: str, start_step: int, limits: SpikeLimits = SPIK
                     gnorm = float(row.get("gnorm_max") or "nan")
                 except ValueError:
                     continue
-                if str(row.get("is_baseline") or "").strip() in ("1", "True", "true"):
+                if is_baseline(row):
                     continue
                 if step > start_step or step <= limits.warmup_steps or not math.isfinite(gnorm):
                     continue

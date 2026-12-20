@@ -13,6 +13,7 @@ from typing import Any
 from euclid_polish import ensemble_registry
 from euclid_polish.eval.stored_models import locations, model_specs, training_time
 from euclid_polish.io import tolerant
+from euclid_polish.observability.training_log import TrainingLog
 from euclid_polish.provenance.checkpoint import read_checkpoint_provenance
 from euclid_polish.provenance.defaults import default_store
 
@@ -61,7 +62,7 @@ def last_step(member_dir: str) -> int | None:
     """Last logged step from the tail of ``training_log.csv`` (cheap; ``None``
     when unreadable). Good enough for display — the trainer reads the
     authoritative step from the checkpoint itself."""
-    path = os.path.join(member_dir, "training_log.csv")
+    path = os.path.join(member_dir, TrainingLog.FILENAME)
     try:
         with open(path, "rb") as handle:
             handle.seek(0, os.SEEK_END)

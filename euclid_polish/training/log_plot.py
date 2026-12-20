@@ -1,7 +1,6 @@
 """Visualize the training-time validation log written by ``Trainer.train``."""
 
 import csv
-import glob
 import json
 import os
 from collections.abc import Callable
@@ -12,11 +11,8 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
-from euclid_polish.training.validation import (
-    OTHER_BAND_PSNR_PREFIX,
-    PER_BAND_PSNR_COLUMNS,
-    TRAINING_LOG_FILENAME,
-)
+from euclid_polish.observability.training_log import TrainingLog, is_baseline
+from euclid_polish.training.validation import OTHER_BAND_PSNR_PREFIX, PER_BAND_PSNR_COLUMNS
 
 _NUMERIC_LOG_COLS = {
     "step", "wall_time",
@@ -99,10 +95,6 @@ class _Band:
     color: str
 
 
-def _is_baseline(record: dict) -> bool:
-    return str(record.get("is_baseline", "")).strip() in ("1", "1.0")
-
-
 def _series(records: list[dict], column: str) -> tuple[np.ndarray, np.ndarray]:
     """Return the steps and the values of the records that have a number in ``column``."""
     steps: list[int] = []
@@ -121,7 +113,7 @@ def _series(records: list[dict], column: str) -> tuple[np.ndarray, np.ndarray]:
 
 def _baseline(records: list[dict], column: str) -> float | None:
     """Return the score to beat of the last resumed run, None if no run was resumed."""
-    rows = [record for record in records if _is_baseline(record)]
+    rows = [record for record in records if is_baseline(record)]
     _, values = _series(rows[-1:], column)
     return float(values[0]) if values.size else None
 
@@ -276,7 +268,7 @@ def plot_training_log(
 
 def default_log_path(checkpoint_dir: str) -> str:
     """Convention for where the trainer writes its log."""
-    return os.path.join(checkpoint_dir, TRAINING_LOG_FILENAME)
+    return os.path.join(checkpoint_dir, TrainingLog.FILENAME)
 
 
 def dedupe_latest_per_step(records: list[dict]) -> list[dict]:
@@ -293,30 +285,3 @@ def dedupe_latest_per_step(records: list[dict]) -> list[dict]:
             continue
         by_step[int(s)] = rec          # append order is chronological → last wins
     return [by_step[s] for s in sorted(by_step)]
-
-
-def ensemble_training_series(base_dir: str) -> list[dict]:
-    """Per-member training series for a client-side chart.
-
-    Each entry: ``{"name", "psnr": [[step, dB], ...], "loss": [[step, loss], ...]}``,
-    rollback-deduped (latest value per step) with resume-baseline rows dropped.
-    """
-    out: list[dict] = []
-    for d in sorted(glob.glob(os.path.join(base_dir, "member_*"))):
-        log = os.path.join(d, TRAINING_LOG_FILENAME)
-        if not os.path.isfile(log):
-            continue
-        try:
-            recs = read_training_log(log)
-        except (FileNotFoundError, ValueError):
-            continue
-        recs = [r for r in recs
-                if str(r.get("is_baseline", "")).strip() not in ("1", "1.0", "true", "True")]
-        recs = dedupe_latest_per_step(recs)
-        psnr = [[int(r["step"]), float(r["psnr_stretched"])]
-                for r in recs if "psnr_stretched" in r]
-        loss = [[int(r["step"]), float(r["combined_loss"])]
-                for r in recs if "combined_loss" in r]
-        if psnr or loss:
-            out.append({"name": os.path.basename(d), "psnr": psnr, "loss": loss})
-    return out

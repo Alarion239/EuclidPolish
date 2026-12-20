@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 
 from euclid_polish.io import tolerant
-from euclid_polish.observability.training_log import TrainingLog
+from euclid_polish.observability.training_log import TrainingLog, is_baseline
 
 _TRAIN_TIME_LOCK = threading.Lock()
 _TRAIN_TIME_CACHE: dict[tuple[str, int, int], dict] = {}
@@ -34,7 +34,7 @@ def _train_time_from_rows(rows: Iterable[dict]) -> dict:
     top: int | None = None
     walls: list[float] = []
     for row in rows:
-        if tolerant.truthy(row.get("is_baseline")):
+        if is_baseline(row):
             continue                     # a resume marker: no training in it
         step = tolerant.as_int(row.get("step"))
         if step is None:

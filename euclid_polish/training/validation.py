@@ -13,13 +13,10 @@ import tensorflow as tf
 from tqdm import tqdm
 
 from euclid_polish.config import Config
-from euclid_polish.observability.training_log import TrainingLog
 from euclid_polish.training.models.output_knee import learned_output_knees
 from euclid_polish.training.steps import GRAD_CLIP_NORM
 from euclid_polish.training.window import Window
 
-#: The CSV with one row per validation, written as the run goes, so that a killed job leaves its history.
-TRAINING_LOG_FILENAME = TrainingLog.FILENAME
 #: PSNR of every Euclid band. They do not decide which checkpoint is kept.
 PER_BAND_PSNR_COLUMNS = tuple(
     f"psnr_{name.lower()}" for name in Config.HR_TARGET_BAND_NAMES

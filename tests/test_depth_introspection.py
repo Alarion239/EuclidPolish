@@ -86,7 +86,7 @@ def test_prune_orphaned_checkpoints(tmp_path):
     """Files from a pre-resume run that no manifest references are deleted;
     manifest-tracked files survive. (Timeout-killed + resubmitted jobs left
     such orphans, doubling member dirs: 44.6 → 89.2 MB.)"""
-    from euclid_polish.training.trainer import prune_orphaned_checkpoints
+    from euclid_polish.training.checkpoints import prune_orphaned_checkpoints
 
     d = str(tmp_path / "m")
     ck = tf.train.Checkpoint(step=tf.Variable(1))
