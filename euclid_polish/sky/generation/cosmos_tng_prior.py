@@ -26,6 +26,7 @@ from euclid_polish.config import Config
 from euclid_polish.io.tolerant import read_json
 from euclid_polish.photometry import ab_mag_to_electrons
 from euclid_polish.population.conditional_color_sfr import (
+    QUENCHED_BELOW_LOGSSFR,
     ColorSFRDraw,
     ConditionalColorSFRSampler,
 )
@@ -43,10 +44,6 @@ from euclid_polish.population.magnitude_law import (
     StraightMagnitudeLaw,
 )
 
-# This is an explicit project calibration choice, not a TNG mass correction.
-# It is used only to keep quenched and star-forming morphology donors separate
-# during empirical rank transport.
-MORPHOLOGY_ACTIVITY_THRESHOLD_LOGSSFR = -11.0
 MORPHOLOGY_MIN_EFFECTIVE_DONORS = 64
 MORPHOLOGY_BALANCE_POWER = 0.5
 
@@ -527,7 +524,7 @@ class CosmosTngPrior(GalaxyPrior):
             else load_brightness_transfer(photometric_fit_path)
         )
         self.activity_class = np.where(
-            self.logssfr < MORPHOLOGY_ACTIVITY_THRESHOLD_LOGSSFR,
+            self.logssfr < QUENCHED_BELOW_LOGSSFR,
             "quenched", "star_forming",
         )
         self.mass_quantile = conditional_mass_quantiles(

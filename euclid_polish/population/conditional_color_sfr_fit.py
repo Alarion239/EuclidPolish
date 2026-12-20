@@ -29,7 +29,6 @@ from euclid_polish.population.color_sfr_rows import (
     read_color_sfr_rows,
 )
 from euclid_polish.population.conditional_color_sfr import (
-    COLOR_SFR_ACTIVITY_THRESHOLD_LOGSSFR,
     COLOR_SFR_ASINH_SOFTENING,
     COLOR_SFR_FEATURE_NAMES,
     COLOR_SFR_FIT_SEED,
@@ -42,6 +41,7 @@ from euclid_polish.population.conditional_color_sfr import (
     COLOR_SFR_RATIO_FLOOR,
     COLOR_SFR_SPLIT_CENSOR_LOGSFR,
     COLOR_SFR_VIS_SNR_FLOOR,
+    QUENCHED_BELOW_LOGSSFR,
     SFR_CLASS_QUENCHED,
     ConditionalColorSFRSampler,
     robust_band_moments,
@@ -369,7 +369,7 @@ def fit_conditional_color_sfr_payload(
         "ratio_floor": COLOR_SFR_RATIO_FLOOR,
         "asinh_softening": COLOR_SFR_ASINH_SOFTENING,
         "sfr_units": "log10 Msun/yr (PHZ_PP_MEDIAN_SFR)",
-        "activity_threshold_logssfr": COLOR_SFR_ACTIVITY_THRESHOLD_LOGSSFR,
+        "activity_threshold_logssfr": QUENCHED_BELOW_LOGSSFR,
         "pathological_logssfr": COLOR_SFR_PATHOLOGICAL_LOGSSFR,
         "deconvolution": _DECONVOLUTION,
         "vis_snr_floor": COLOR_SFR_VIS_SNR_FLOOR,

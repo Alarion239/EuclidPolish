@@ -20,9 +20,9 @@ import numpy as np
 
 from euclid_polish.photometry import uJy_to_ab_mag
 from euclid_polish.population.conditional_color_sfr import (
-    COLOR_SFR_ACTIVITY_THRESHOLD_LOGSSFR,
     COLOR_SFR_PATHOLOGICAL_LOGSSFR,
     COLOR_SFR_VIS_SNR_FLOOR,
+    QUENCHED_BELOW_LOGSSFR,
     SFR_CLASS_QUENCHED,
     SFR_CLASS_STAR_FORMING,
     SFR_CLASS_UNKNOWN,
@@ -146,7 +146,7 @@ def _star_formation(row: dict[str, str]) -> tuple[float, int]:
         or sfr - mass >= COLOR_SFR_PATHOLOGICAL_LOGSSFR
     ):
         return float("nan"), SFR_CLASS_UNKNOWN
-    quenched = sfr - mass < COLOR_SFR_ACTIVITY_THRESHOLD_LOGSSFR
+    quenched = sfr - mass < QUENCHED_BELOW_LOGSSFR
     return float(sfr), SFR_CLASS_QUENCHED if quenched else SFR_CLASS_STAR_FORMING
 
 

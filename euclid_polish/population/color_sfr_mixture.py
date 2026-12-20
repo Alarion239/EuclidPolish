@@ -31,6 +31,8 @@ from dataclasses import dataclass
 import numpy as np
 from sklearn.cluster import KMeans
 
+from euclid_polish.population.conditional_color_sfr import QUENCHED_BELOW_LOGSSFR
+
 #: Dimension order of the modelled vector.
 MIXTURE_DIMENSIONS = ("ratio_y", "ratio_j", "ratio_h", "log_sfr", "log_mass", "log_re", "vis_mag")
 SFR_DIM, MASS_DIM, RE_DIM, MAG_DIM = 3, 4, 5, 6
@@ -38,8 +40,6 @@ SFR_DIM, MASS_DIM, RE_DIM, MAG_DIM = 3, 4, 5, 6
 MIXTURE_SFR_CENSOR = -5.0
 #: Ratio draws are floored here (same floor as the forest).
 MIXTURE_RATIO_FLOOR = 1e-4
-#: log sSFR below this counts as quenched (project convention).
-MIXTURE_QUENCHED_LOGSSFR = -11.0
 
 
 def _logsumexp(a: np.ndarray, axis: int) -> np.ndarray:
@@ -285,4 +285,4 @@ class ColorSFRMixtureSampler:
 
     @staticmethod
     def quenched(draws: np.ndarray) -> np.ndarray:
-        return (draws[:, 3] - draws[:, 4]) < MIXTURE_QUENCHED_LOGSSFR
+        return (draws[:, 3] - draws[:, 4]) < QUENCHED_BELOW_LOGSSFR

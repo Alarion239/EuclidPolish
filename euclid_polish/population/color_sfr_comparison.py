@@ -17,7 +17,6 @@ import pandas as pd
 from scipy.stats import spearmanr
 
 from euclid_polish.population.color_sfr_mixture import (
-    MIXTURE_QUENCHED_LOGSSFR,
     ColorSFRMixtureSampler,
     fit_mixture_model,
     mixture_rows,
@@ -32,6 +31,7 @@ from euclid_polish.population.color_sfr_scores import (
 )
 from euclid_polish.population.conditional_color_sfr import (
     COLOR_SFR_RATIO_FLOOR,
+    QUENCHED_BELOW_LOGSSFR,
     SFR_CLASS_QUENCHED,
     robust_band_moments,
 )
@@ -272,7 +272,7 @@ class HeldOutComparison:
             drawn = sampler.sample(rows.magnitude[row], radius, rng, size=_DRAWS)
             log_sfr = drawn[:, 3] + galaxies.sfr_error[row] * rng.standard_normal(_DRAWS)
             log_mass = drawn[:, 4] + galaxies.mass_error[row] * rng.standard_normal(_DRAWS)
-            draws[name] = _Draws(drawn[:, :3], log_sfr, (log_sfr - log_mass) < MIXTURE_QUENCHED_LOGSSFR)
+            draws[name] = _Draws(drawn[:, :3], log_sfr, (log_sfr - log_mass) < QUENCHED_BELOW_LOGSSFR)
         return draws
 
     def _with_noise(

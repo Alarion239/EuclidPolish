@@ -11,8 +11,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from euclid_polish.population.conditional_color_sfr import QUENCHED_BELOW_LOGSSFR
 from euclid_polish.sky.generation.cosmos_tng_prior import (
-    MORPHOLOGY_ACTIVITY_THRESHOLD_LOGSSFR,
     MORPHOLOGY_BALANCE_POWER,
     conditional_mass_quantiles,
     conditional_ssfr_quantiles,
@@ -75,7 +75,7 @@ class DonorProperties:
         log_ssfr = np.asarray([_NAN if row is None else row.log_ssfr for row in rows], np.float64)
         zero_sfr = np.asarray([False if row is None else row.zero_sfr for row in rows], bool)
         activity = np.where(
-            zero_sfr | (log_ssfr < MORPHOLOGY_ACTIVITY_THRESHOLD_LOGSSFR), "quenched", "star_forming")
+            zero_sfr | (log_ssfr < QUENCHED_BELOW_LOGSSFR), "quenched", "star_forming")
         mass_quantile = conditional_mass_quantiles(log_mass, activity)
         ssfr_quantile = conditional_ssfr_quantiles(log_ssfr, activity, zero_sfr=zero_sfr)
         # The rate has the same meaning in TNG and in the Euclid catalog, so its rank ignores the class.

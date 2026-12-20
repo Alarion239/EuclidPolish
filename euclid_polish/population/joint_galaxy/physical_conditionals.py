@@ -10,12 +10,12 @@ from typing import Any
 import numpy as np
 from scipy.special import ndtr
 
+from euclid_polish.population.conditional_color_sfr import QUENCHED_BELOW_LOGSSFR
 from euclid_polish.population.joint_galaxy.euclid_response import vis_magnitude
 from euclid_polish.population.joint_galaxy.results import EuclidResponseFit
 
 #: The two activity classes, split at :data:`QUENCHED_BELOW_LOGSSFR`.
 ACTIVITIES = ("quenched", "star_forming")
-QUENCHED_BELOW_LOGSSFR = -11.0
 #: Rates above this are failures of the physical fits, not galaxies.
 PATHOLOGICAL_LOGSSFR = -8.2
 

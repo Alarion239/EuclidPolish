@@ -81,8 +81,8 @@ COLOR_SFR_RATIO_FLOOR = 1e-4
 #: blow up non-Gaussianly and carry no colour information. Fainter generated
 #: magnitudes terminal-pool at the deepest rows above this floor.
 COLOR_SFR_VIS_SNR_FLOOR = 5.0
-#: log10 sSFR below which a galaxy counts as quenched (project convention).
-COLOR_SFR_ACTIVITY_THRESHOLD_LOGSSFR = -11.0
+#: Galaxies with a lower log10(SFR / stellar mass / yr) are quenched, for the colors and for the TNG donors.
+QUENCHED_BELOW_LOGSSFR = -11.0
 #: log10 sSFR at or above which the PHZ physical fit is pathological.
 COLOR_SFR_PATHOLOGICAL_LOGSSFR = -8.2
 
