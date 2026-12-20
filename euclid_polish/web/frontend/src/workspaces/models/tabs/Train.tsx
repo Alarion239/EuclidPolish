@@ -336,7 +336,7 @@ function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMemb
             <div className="mdl-form">
               <SettingFields fields={scheduleFields} values={form.run} recipe={recipe} onChange={setRun} />
               <NumberField label="Models at once" value={form.arrayMaxParallel} onChange={(v) => patch({ arrayMaxParallel: v })} min={1} />
-              <NumberField label="Base seed" value={form.baseSeed} onChange={(v) => patch({ baseSeed: v })} placeholder="drawn at submit" />
+              <Field label="Base seed"><Input inputMode="numeric" value={form.baseSeed} onChange={(v) => patch({ baseSeed: v })} placeholder="drawn at submit" /></Field>
             </div>
             {form.mode === "continue" && <Caption>A continued model keeps the other settings it was trained with.</Caption>}
             {schedule && <Caption>{schedule}, from <Link to={CONFIG_PATH}>System › Config</Link>.</Caption>}

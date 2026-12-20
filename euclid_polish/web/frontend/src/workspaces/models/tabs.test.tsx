@@ -499,6 +499,17 @@ describe("train", () => {
     expect((screen.getByRole("spinbutton", { name: "Loss floor" }) as HTMLInputElement).value).toBe("0.25");
   });
 
+  it("sends a seed as it was typed, for the server to refuse what is no number", async () => {
+    show(<Train />, "/models/train");
+    fireEvent.change(await screen.findByRole("textbox", { name: "Seed" }), { target: { value: "1e" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Base seed" }), { target: { value: "x7" } });
+    await waitFor(() => {
+      const { form } = posts("/ensemble/train/preview").at(-1)!;
+      expect(JSON.parse(form.member_spec)[0].seed).toBe("1e");
+      expect(form.base_seed).toBe("x7");
+    });
+  });
+
   it("marks and sends a data option that was changed for this batch", async () => {
     show(<Train />, "/models/train");
     fireEvent.click(await screen.findByRole("switch", { name: /Change the data options/ }));

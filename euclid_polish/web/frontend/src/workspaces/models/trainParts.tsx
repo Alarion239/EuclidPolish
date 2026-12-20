@@ -6,7 +6,7 @@ import { useJobsFeed } from "../../api/jobs";
 import { openInspector } from "../../app/inspector";
 import { pagePath } from "../../app/nav";
 import { LOSS_COLOR } from "../../colors";
-import { Button, Caption, Checkbox, Field, IconButton, NumberField, Select } from "../../ui";
+import { Button, Caption, Checkbox, Field, IconButton, Input, Select } from "../../ui";
 import { ParamField } from "../runs/steps/ParamField";
 import { useTrainingJobs } from "./api";
 import { memberNumber, runningBatches } from "./model";
@@ -53,7 +53,8 @@ export function ModelRowEditor({ schema, row, i, mode, fixedKind, onKind, onChan
         <Select value={row.kind ?? ""} placeholder="unknown" disabled={fixedKind} onChange={(v) => onKind(v as ModelKind)} options={MODEL_KINDS.map((k) => ({ value: k, label: k }))} />
       </Field>
       <SettingFields fields={fields.filter((f) => f.group !== "penalties")} values={row.values} recipe={recipe} onChange={set} />
-      <NumberField label="Seed" value={row.seed} onChange={(v) => onChange({ seed: v })} placeholder="auto" />
+      {/* A text input: a number input hides what it cannot read, and the seed would silently be drawn. */}
+      <Field label="Seed"><Input inputMode="numeric" value={row.seed} onChange={(v) => onChange({ seed: v })} placeholder="auto" /></Field>
       {penalties.length > 0 && (
         <div className="mdl-row mdl-spec__full">
           <Caption>{on.length ? on.join(" · ") : "No penalties"}</Caption>
