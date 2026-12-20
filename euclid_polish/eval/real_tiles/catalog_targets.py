@@ -76,7 +76,7 @@ class CatalogTargets(TileSource):
 
 
 def catalogue_sr_path(entry: tile_entry.TileEntry) -> Path | None:
-    """A catalogue object's own SR (``eval/<id>/SR.fits``: the evaluation's
+    """A catalog object's own SR (``eval/<id>/SR.fits``: the evaluation's
     SR, recorded without a model identity, so listed but not a tier)."""
     legacy = entry.extras.get("legacy_sr") if entry.source == "eval" else None
     if not isinstance(legacy, Mapping) or not legacy.get("file"):

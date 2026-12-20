@@ -86,7 +86,7 @@ def _numbered_spec(raw: str, text: str, prefix: str) -> str:
 
 
 def canonical_spec(raw: str) -> str:
-    """Normalise a spec string (aliases: ``member:170``, ``member:170·psnr``,
+    """Normalize a spec string (aliases: ``member:170``, ``member:170·psnr``,
     ``universal:211``, ``universal:211·psnr``, ``gate:spatial_gate_26m``);
     :class:`ValueError` when malformed."""
     text = str(raw or "").strip()
@@ -164,9 +164,9 @@ def spec_member_label(spec: str) -> str | None:
 
 
 def spec_label(spec: str) -> str:
-    """The catalogue label of a ``member:`` / ``universal:`` spec
+    """The catalog label of a ``member:`` / ``universal:`` spec
     (``Member 170·psnr``, ``Universal 211``) — also for one no longer in the
-    catalogue; any other spec is its own label."""
+    catalog; any other spec is its own label."""
     label = spec_member_label(spec)
     if label is None:
         return canonical_spec(spec)

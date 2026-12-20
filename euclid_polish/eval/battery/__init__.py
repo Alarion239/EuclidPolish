@@ -1,5 +1,4 @@
-"""The model test battery: every model test of the 2026-10-29/30 comparison
-of member_257 @ 15M with production 238, as one command
+"""The model test battery: every model test as one command
 (``scripts/model_battery.py``), for any single models (``production``,
 ``universal:member_NNN``, ``member:NNN``, ``milestone:member_NNN@STEP``).
 

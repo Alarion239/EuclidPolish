@@ -1,9 +1,9 @@
 """Tests 5 and 6 — flux kept.
 
 * **Kron VIS vs MER (real sky).** ``scripts/flux_conservation.py`` on the SR
-  cache: the MER catalogue's Kron VIS total and matched-aperture fluxes redone
+  cache: the MER catalog's Kron VIS total and matched-aperture fluxes redone
   on each model's SR of every NEXUS tile; the isolated galaxies (the input gives
-  back the catalogue's Kron flux within 0.5σ) set the sample. The table is the
+  back the catalog's Kron flux within 0.5σ) set the sample. The table is the
   median SR/input Kron VIS flux per VIS magnitude range (68 % bootstrap CI).
 * **Synthetic SR/truth.** Sources detected in the LR VIS of the score's test
   fields (photutils, 3σ, 8 px), isolated (no other segment inside the Kron
@@ -60,7 +60,7 @@ def _columns(measured: list[dict]) -> dict[str, np.ndarray]:
 
 
 def geometry(bt: Battery) -> dict[str, np.ndarray]:
-    """Per galaxy (tile order): the tile, the catalogue row, the SR-grid
+    """Per galaxy (tile order): the tile, the catalog row, the SR-grid
     position, the tile's matched FWHM and the input's fluxes."""
     def compute():
         cat = mer.galaxies(mer.fetch_catalogue(MER_CATALOGUE))

@@ -18,7 +18,7 @@ _POSTER_GLOB = "*_lr.fits"
 
 
 def poster_wcs_header(primary: fits.Header, shape: tuple[int, int]) -> fits.Header:
-    """North-up TAN WCS of a poster FITS: ``RA``/``DEC`` at the grid centre,
+    """North-up TAN WCS of a poster FITS: ``RA``/``DEC`` at the grid center,
     ``PIXSCALE`` (″/px) — the poster files carry no WCS of their own."""
     scale = (fits_values.number(primary, "PIXSCALE", 0.0) or fits_values.number(primary, "LRPIX", 0.0)
              or Config.VIS_PIXEL_SCALE_ARCSEC)

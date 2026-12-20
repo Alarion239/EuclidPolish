@@ -23,7 +23,7 @@ from its highest rings (:func:`summary`).
 Inputs are matched as far as they can be (:func:`jwst_on_grid`,
 :func:`registration_shift`): JWST is anti-aliased and resampled onto the SR
 grid from the WCS and converted to the Euclid band's electrons per SR pixel
-(:func:`mjysr_to_e`, from the band's electron zeropoint: the colour term
+(:func:`mjysr_to_e`, from the band's electron zeropoint: the color term
 between the two bandpasses is taken as flat); a sub-pixel shift measured
 between the Euclid INPUT (so it never depends on a model) and JWST at
 Euclid's resolution registers them.
@@ -73,7 +73,7 @@ def sb_of_knee(band: str, knee_e: float) -> float:
             + 2.5 * math.log10(SR_PIXEL_ARCSEC ** 2))
 
 
-#: 1 MJy/sr of F200W → electrons per 0.05″ pixel in Euclid H (the colour
+#: 1 MJy/sr of F200W → electrons per 0.05″ pixel in Euclid H (the color
 #: term between F200W and H taken as flat).
 JWST_TO_H_E = mjysr_to_e("H_E")
 #: A window holding a JWST pixel above this (e⁻ per SR pixel) has a
@@ -105,7 +105,7 @@ def jwst_on_grid(data: np.ndarray, jwst_wcs, sr_wcs, shape: tuple[int, int],
                  jwst_pixel_arcsec: float, to_e: float = JWST_TO_H_E) -> np.ndarray:
     """JWST (MJy/sr) on the SR grid in Euclid e⁻ per SR pixel (``to_e`` per
     MJy/sr; default H): blurred by a Gaussian of half the coarser pixel
-    (anti-aliasing), then sampled bilinearly at the SR pixel centres through
+    (anti-aliasing), then sampled bilinearly at the SR pixel centers through
     the two WCSs; NaN outside its coverage."""
     sigma = 0.5 * SR_PIXEL_ARCSEC / float(jwst_pixel_arcsec)
     finite = np.isfinite(data)

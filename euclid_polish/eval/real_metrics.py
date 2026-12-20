@@ -17,7 +17,7 @@ Per band:
   pixels, which the truth and the members remove) are dropped first by the
   central-pixel fraction ``F(1 px) / F(3×3)``: sources have ≤ 0.25 in VIS and
   ≤ 0.14 in NISP (artifacts ≥ 0.26 / ≥ 0.19). For square boxes of odd side
-  0.3–1.7″ (3–17 LR pixels) centred on the peak,
+  0.3–1.7″ (3–17 LR pixels) centered on the peak,
   ``R(box) = F_SR(box) / F_LR(box)`` over the same sky box, and the peak's
   ``R`` is the minimum over the boxes (a core hole shows in the small ones).
   Reported: ``n_peaks``, ``pct_R_lt_0p8``, ``pct_R_lt_0p5``, ``median_R`` (the

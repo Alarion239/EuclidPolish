@@ -169,7 +169,7 @@ def center_crop(arr, size: int, offsets: tuple[int, int] | None = None):
     on the array's central pixel means an even source cropped to an even ``size``
     stays even, while ``size`` is otherwise honored exactly; the crop is a no-op
     when both spatial dims are already ≤ ``size``. ``offsets`` overrides the
-    centre (``(sy, sx)`` of the first kept row / column).
+    center (``(sy, sx)`` of the first kept row / column).
     """
     a = np.asarray(arr)
     h, w = a.shape[-2], a.shape[-1]
@@ -213,7 +213,7 @@ def enforce_object_sizes(obj_dir: str, *,
 
     The crops keep the sky under every pixel: each file's ``CRPIX1/2`` moves by
     its crop offset, and a 2×-grid plane that is exactly twice the LR stack is
-    cut at twice the LR offset (not its own centre), so the SR stamp stays the
+    cut at twice the LR offset (not its own center), so the SR stamp stays the
     LR stamp magnified ×2 — the LR WCS ×2 the viewer derives for it holds.
     """
     emit = log or (lambda m: None)
@@ -290,9 +290,9 @@ def write_manifest_upsert(
 ) -> None:
     """Write ``rows`` into a shared manifest, preserving unrelated objects.
 
-    ``drop_ids`` removes those existing rows instead of preserving them —
-    used to retire objects superseded by a regeneration (a plain upsert keys
-    by id, so rows whose ids never recur would otherwise live forever).
+    ``drop_ids`` removes those existing rows instead of preserving them:
+    the objects that a new run replaces (an upsert goes by id, so rows whose
+    ids never come again would otherwise stay forever).
     """
     existing: list[dict[str, Any]] = []
     if os.path.isfile(manifest_path):

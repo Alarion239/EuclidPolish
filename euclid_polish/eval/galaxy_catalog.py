@@ -32,7 +32,7 @@ from euclid_polish.photometry import uJy_to_ab_mag
 #: Group label for a real field galaxy (parallels the synthetic ``syn-gal``).
 GAL_GRADE = "gal"
 
-# MER catalogue (``catalogue.mer_catalogue``) column names. ``det_quality_flag``
+# MER catalog (``catalogue.mer_catalogue``) column names. ``det_quality_flag``
 # and the coord/flux columns are already used by EuclidCatalog queries; the
 # morphology/classification columns below are the Euclid Q1 names — confirm them
 # once against the live schema (a wrong name makes the logged ADQL error; a wrong
@@ -70,7 +70,7 @@ def galaxy_adql(ra: float, dec: float, radius_deg: float,
 
     Strict (``relax=False``) requires ``point_like_flag = 0`` and
     ``spurious_flag = 0`` — but that bare equality returned **zero** rows on cones
-    with hundreds of sources, because in the live MER catalogue these classifier
+    with hundreds of sources, because in the live MER catalog these classifier
     flags are NULL (unset) for ordinary sources and only set (``= 1``) for the
     point-like / spurious ones, so ``= 0`` matched nothing.
 

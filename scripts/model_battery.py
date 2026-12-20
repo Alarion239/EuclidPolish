@@ -1,5 +1,4 @@
-"""The model test battery (:mod:`euclid_polish.eval.battery`): every test of
-the 2026-10-29/30 comparison of member_257 @ 15M with production 238 — the
+"""The model test battery (:mod:`euclid_polish.eval.battery`): the
 synthetic score and error direction, the grid on real sky / synthetic fields /
 galaxy outskirts, the JWST resolution and P8–16 texture, bright-core holes,
 Kron VIS flux against MER, synthetic SR/truth flux, outskirt light injection
@@ -29,7 +28,7 @@ sealed and hashed (``euclid_polish.studies.battery``).
 The outskirt test's small inputs (``euclid_polish/eval/battery/data/``: the
 fitted LR kernel and the synthetic sources) are committed;
 ``--regenerate-outskirt-inputs DIR`` rebuilds them into DIR from the test
-records, the NEXUS tiles and the MER catalogue (no model, ~20 min).
+records, the NEXUS tiles and the MER catalog (no model, ~20 min).
 """
 from __future__ import annotations
 

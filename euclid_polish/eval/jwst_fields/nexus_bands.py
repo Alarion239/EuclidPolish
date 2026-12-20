@@ -76,7 +76,7 @@ def _grid_border(shape: Sequence[int]) -> tuple[np.ndarray, np.ndarray]:
 
 def _resample_bilinear(window: np.ndarray, y: np.ndarray, x: np.ndarray) -> np.ndarray:
     """``window`` sampled bilinearly at ``(y, x)``; NaN where any of the four
-    neighbours is unobserved (non-finite or exactly 0, the mosaics' fill)."""
+    neighbors is unobserved (non-finite or exactly 0, the mosaics' fill)."""
     good = np.isfinite(window) & (window != 0)
     values = map_coordinates(np.where(good, window, 0.0).astype(np.float64), [y, x],
                              order=1, cval=0.0)

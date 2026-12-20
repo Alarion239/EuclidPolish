@@ -13,7 +13,7 @@ from euclid_polish.eval import real_metrics
 from euclid_polish.eval.battery.common import Battery, ModelInfo, experiment_tiles, real_tile_input, tile_key
 
 STAGE = "holes"
-#: The Sky › Compare records whose tiles the test uses (2026-10-28).
+#: The Sky › Compare records whose tiles the test uses.
 RECORDS = {"nexus": "20261028-134110-710beb.json", "poster": "20261028-134110-f0d0bb.json"}
 POSTER = "poster/target_181255"
 

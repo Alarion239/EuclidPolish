@@ -73,7 +73,7 @@ def network(bt: Battery, info: ModelInfo):
 
 def fit_kernel(R: np.ndarray, lrs: list[np.ndarray], factors: np.ndarray) -> np.ndarray:
     """Unit-sum 21 × 21 LR kernels ``K (4, 21, 21)`` with ``LR ≈ K ⊛ R``
-    (inverse-variance least squares, the centre substituted out)."""
+    (inverse-variance least squares, the center substituted out)."""
     H = KERNEL_HALF
     p = (2 * H + 1) ** 2
     c = p // 2

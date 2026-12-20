@@ -124,9 +124,9 @@ def ownership(x, y, kron, ell, pa, shape) -> tuple[np.ndarray, np.ndarray]:
 
 
 def ring_map(bad: np.ndarray, x: float, y: float) -> tuple[np.ndarray, float]:
-    """The ``(2 R_MAX + 1)²`` ring map centred on the pixel nearest ``(x, y)``
+    """The ``(2 R_MAX + 1)²`` ring map centered on the pixel nearest ``(x, y)``
     of a stamp with masked pixels ``bad``: ring k (1 … R_MAX) holds the pixels
-    with k − 1 < r ≤ k (r from the exact centre, SR px; the central pixel is
+    with k − 1 < r ≤ k (r from the exact center, SR px; the central pixel is
     ring 1), masked or farther pixels ``R_MAX + 1``. Also the masked share of
     the disc."""
     cx, cy = int(round(x)), int(round(y))
@@ -198,7 +198,7 @@ def forward(sr: np.ndarray, kernels: list[np.ndarray]) -> np.ndarray:
 
 
 def geometry(bt: Battery) -> dict[str, np.ndarray]:
-    """Per galaxy: tile, object id, SR-grid centre, VIS magnitude, r_Kron (″),
+    """Per galaxy: tile, object id, SR-grid center, VIS magnitude, r_Kron (″),
     masked share, ring map, unmasked area and the input's curves; per tile its
     blank-sky mask (packed bits)."""
     def compute():
@@ -284,7 +284,7 @@ def run(bt: Battery, info: ModelInfo) -> dict:
 
 
 def tile_clusters(bt: Battery, centroids: np.ndarray) -> tuple[dict[str, int], dict[str, np.ndarray]]:
-    """Per NEXUS tile, the ePSF cluster nearest its centre and the input's
+    """Per NEXUS tile, the ePSF cluster nearest its center and the input's
     per-band padding holes on the SR grid."""
     clusters, holes = {}, {}
     for entry in nexus_entries(bt.limits.tiles):
@@ -347,7 +347,7 @@ def _syn_field(lr: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 def syn_geometry(bt: Battery) -> dict[str, np.ndarray] | None:
     """The synthetic twin of :func:`geometry` on the score's test fields: per
     isolated source of :func:`~.flux.synthetic_sources` its field, SR-grid
-    centre, truth VIS magnitude, ring map (other segments masked), unmasked
+    center, truth VIS magnitude, ring map (other segments masked), unmasked
     area and the curves of the input, the truth (target PSF) and the truth
     through the field-averaged ePSF; ``None`` without :data:`EPSF_DIR`."""
     paths = epsf_paths()

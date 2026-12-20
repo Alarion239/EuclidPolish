@@ -1,16 +1,16 @@
 """Flux conservation of a super-resolved image against the Euclid MER
-catalogue: the catalogue's own photometry, redone on the SR image.
+catalog: the catalog's own photometry, redone on the SR image.
 
 Two measurements, both checked on the Euclid input first (they must give
-back the catalogue there, or the comparison means nothing):
+back the catalog there, or the comparison means nothing):
 
 * **VIS Kron total** (``FLUX_DETECTION_TOTAL``): MER's elliptical Kron
   aperture on the native VIS image — semi-major axis ``KRON_RADIUS`` (LR
   pixels), axis ratio ``1 − ELLIPTICITY``, angle ``POSITION_ANGLE + 90°`` from
-  the pixel x axis. Redone on the input it returns the catalogue flux to
+  the pixel x axis. Redone on the input it returns the catalog flux to
   ~1e-4, so ``(SR − catalogue) / FLUXERR_DETECTION_TOTAL`` is a direct pull.
 * **Aperture fluxes** (``FLUX_<band>_<n>FWHM_APER``): circles of diameter
-  ``n × FWHM`` on images PSF-matched to the catalogue's ``FWHM`` column — one
+  ``n × FWHM`` on images PSF-matched to the catalog's ``FWHM`` column — one
   external FWHM (~1.2″, the same for every band), not the band's own PSF.
   The matching kernel here is a Gaussian (the real one has broader wings), so
   the input reads ~4% (n = 4) to ~17% (n = 1) high; :func:`aperture_correction`
@@ -19,7 +19,7 @@ back the catalogue there, or the comparison means nothing):
   put more light in a small aperture without breaking conservation — ``n = 4``
   is the conservation test, small ``n`` shows concentration.
 
-Every pull uses the catalogue's own error; a model whose pulls sit near 0
+Every pull uses the catalog's own error; a model whose pulls sit near 0
 with the input's spread keeps the photometry Euclid reports.
 """
 from __future__ import annotations
@@ -30,29 +30,29 @@ import numpy as np
 from photutils.aperture import CircularAperture, EllipticalAperture, aperture_photometry
 from scipy.ndimage import gaussian_filter
 
-#: Catalogue band tokens in the model's channel order (VIS, Y, J, H).
+#: Catalog band tokens in the model's channel order (VIS, Y, J, H).
 BANDS = ("vis", "y", "j", "h")
 #: Measured MER-mosaic PSF FWHM (arcsec, median of Q1 stars — the paper's
 #: imaging table), taken out of the matching kernel.
 NATIVE_FWHM_ARCSEC = {"vis": 0.147, "y": 0.363, "j": 0.379, "h": 0.395}
 LR_PIXEL_ARCSEC = 0.1
 APERTURE_MULTIPLES = (1, 2, 3, 4)
-#: Kron ellipse angle = catalogue POSITION_ANGLE + this (degrees, from pixel x).
+#: Kron ellipse angle = catalog POSITION_ANGLE + this (degrees, from pixel x).
 KRON_ANGLE_OFFSET_DEG = 90.0
 #: VIS magnitude bins of the summaries.
 MAG_EDGES = (16.0, 20.0, 22.0, 23.5, 25.0)
 #: Half-magnitude VIS bins of the kept-flux curves.
 CURVE_MAG_EDGES = np.arange(21.0, 25.01, 0.5)
-#: Histogram bins of the pulls (σ of the catalogue).
+#: Histogram bins of the pulls (σ of the catalog).
 PULL_EDGES = np.linspace(-8.0, 8.0, 65)
-#: Largest |input − catalogue| Kron pull (σ) of a galaxy kept as isolated.
+#: Largest |input − catalog| Kron pull (σ) of a galaxy kept as isolated.
 ISOLATED_PULL = 0.5
 
 
 def match_psf(image: np.ndarray, band: str, target_fwhm_arcsec: float,
               pixel_arcsec: float) -> np.ndarray:
     """``image`` smoothed by a Gaussian taking the band's native PSF to the
-    catalogue's matched FWHM."""
+    catalog's matched FWHM."""
     width = np.sqrt(max(target_fwhm_arcsec ** 2 - NATIVE_FWHM_ARCSEC[band] ** 2, 0.0))
     sigma = width / (2.0 * np.sqrt(2.0 * np.log(2.0))) / pixel_arcsec
     return gaussian_filter(np.nan_to_num(np.asarray(image, np.float64)), sigma, mode="nearest")
@@ -98,15 +98,15 @@ def measure(cube: np.ndarray, xy: np.ndarray, rows: Sequence[Mapping[str, float]
 
 
 def isolated(lr: np.ndarray, catalogue: np.ndarray, error: np.ndarray) -> np.ndarray:
-    """Which galaxies the input measures like the catalogue, so MER masked no neighbor.
+    """Which galaxies the input measures like the catalog, so MER masked no neighbor.
 
-    A deblended source loses its neighbor's pixels in the catalogue but not here, and its
+    A deblended source loses its neighbor's pixels in the catalog but not here, and its
     flux cannot be compared.
 
     Parameters
     ----------
-    lr, catalogue, error : ndarray, shape (N,), electrons
-        Kron flux of the input, the catalogue's Kron flux and its error.
+    lr, catalog, error : ndarray, shape (N,), electrons
+        Kron flux of the input, the catalog's Kron flux and its error.
 
     Returns
     -------
@@ -141,7 +141,7 @@ def binned_median(values: np.ndarray, mag: np.ndarray,
 
 
 def aperture_correction(lr: np.ndarray, catalogue: np.ndarray) -> float:
-    """Median input/catalogue ratio of one aperture (the Gaussian kernel's
+    """Median input/catalog ratio of one aperture (the Gaussian kernel's
     shortfall), from sources measured at S/N ≥ 20."""
     ratio = lr / catalogue
     ratio = ratio[np.isfinite(ratio)]
@@ -155,7 +155,7 @@ def _mad(values: np.ndarray) -> float:
 def summarize(model: np.ndarray, lr: np.ndarray, catalogue: np.ndarray, error: np.ndarray,
               mag: np.ndarray, correction: float = 1.0) -> dict:
     """Pulls ``(model/correction − catalogue)/error`` and flux ratios against
-    the catalogue and the input, overall and per VIS magnitude bin."""
+    the catalog and the input, overall and per VIS magnitude bin."""
     def block(sel):
         m, l, c, e = model[sel] / correction, lr[sel] / correction, catalogue[sel], error[sel]
         if not m.size:

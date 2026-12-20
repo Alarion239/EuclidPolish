@@ -20,7 +20,7 @@ GRID_SIDE = FIELD_SIZE // TILE_SIZE
 
 
 def field_id(ra: float, dec: float) -> str:
-    """Stable, filesystem-safe identity for a field centre."""
+    """Stable, filesystem-safe identity for a field center."""
     return f"ra{ra:010.5f}_dec{dec:+010.5f}".replace("+", "p").replace("-", "m")
 
 

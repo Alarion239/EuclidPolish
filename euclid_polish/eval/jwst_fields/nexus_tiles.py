@@ -22,12 +22,12 @@ from euclid_polish.io import atomic
 
 
 def tile_key(ra: float, dec: float) -> str:
-    """Stable WCS-derived identity for one NEXUS/Euclid tile centre."""
+    """Stable WCS-derived identity for one NEXUS/Euclid tile center."""
     return f"{ra:.7f}:{dec:.7f}"
 
 
 def tile_centre(wcs: WCS, bounds: tuple[int, int, int, int]) -> tuple[float, float]:
-    """Compute a source-tile centre without touching an existing JWST file."""
+    """Compute a source-tile center without touching an existing JWST file."""
     x0, y0, x1, y1 = bounds
     ra, dec = wcs.pixel_to_world_values((x0 + x1 - 1) / 2, (y0 + y1 - 1) / 2)
     return float(ra), float(dec)
@@ -38,7 +38,7 @@ def exact_vis_tile(path: Path, *, ra: float, dec: float) -> SkyImage | None:
 
     The Euclid cutout service rounds a radius request to whole pixels, so a
     255-pixel request comes back 256-257 pixels on a side. Keep the native
-    VIS pixels and rewrite the file as the 255×255 grid centred on the tile;
+    VIS pixels and rewrite the file as the 255×255 grid centered on the tile;
     ``None`` when the cutout cannot contain that grid.
     """
     side = nexus.NEXUS_TILE_SIDE

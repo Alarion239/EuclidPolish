@@ -41,7 +41,7 @@ ARCHIVE_FIELDS_MANIFEST = Config.EuclidSky.ARCHIVE_FIELDS_MANIFEST_FILENAME
 SOURCE_SAMPLING_SUBDIR = "vis_noise_samples"
 SOURCE_SAMPLING_MANIFEST = "vis_noise_sampling_manifest.json"
 #: Positions left out of real-vs-synthetic comparisons. Each source VIS pointing
-#: was placed at least 30" from a saved Q1 star, so its centre tile
+#: was placed at least 30" from a saved Q1 star, so its center tile
 #: under-samples bright stars; the four ±80" offset tiles are not steered.
 COMPARISON_EXCLUDED_POSITIONS: frozenset[str] = frozenset({"center"})
 _TOTAL_ELECTRON_UNITS = frozenset({

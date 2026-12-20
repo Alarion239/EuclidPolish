@@ -88,7 +88,7 @@ def period_px() -> list[float]:
 
 
 def angle_centres() -> list[float]:
-    """Centre (degrees, 0 = along x, 90 = along y) of each angular bin."""
+    """Center (degrees, 0 = along x, 90 = along y) of each angular bin."""
     edges = np.linspace(0.0, 180.0, ANGLE_BINS + 1)
     return [round(float(v), 2) for v in 0.5 * (edges[:-1] + edges[1:])]
 
@@ -153,7 +153,7 @@ def _band_mask(geo: dict, window: int, shortest: float, longest: float) -> np.nd
 
 
 def _axis_diag(mean_map: np.ndarray, window: int, bands) -> dict:
-    """``{"a-b": [[axis, diagonal] per band]}`` of a mean normalised map: the
+    """``{"a-b": [[axis, diagonal] per band]}`` of a mean normalized map: the
     mean over the bins within 1.5 bins of a pixel axis, and of a diagonal."""
     geo = _geometry(window)
     kx, ky = geo["kx"], geo["ky"]

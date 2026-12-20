@@ -3,7 +3,7 @@
 The stretched PSNR of the training compares ``asinh(x / knee)``
 images, and the knee decides which brightnesses count: below the knee errors
 are weighed linearly, above it logarithmically. A single knee therefore
-favours models trained near it. :func:`knee_psnr` evaluates the PSNR over a
+favors models trained near it. :func:`knee_psnr` evaluates the PSNR over a
 grid of knees, and :func:`integrated_psnr` averages it uniformly in
 ``log10(knee)`` — one number that does not privilege any brightness scale.
 """

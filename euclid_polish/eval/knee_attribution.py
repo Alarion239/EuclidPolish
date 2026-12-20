@@ -27,7 +27,7 @@ how the pixel's own neighbourhood is read.
 
 Pixels are classed per HR pixel and band (:func:`predicted_classes` on any
 field, :func:`truth_classes` on synthetic fields, :func:`real_classes` on real
-tiles), sampled per class (:func:`sample_pixels`) and summarised over fields
+tiles), sampled per class (:func:`sample_pixels`) and summarized over fields
 by class and by brightness (:func:`aggregate`). The module does no I/O.
 """
 
@@ -65,7 +65,7 @@ MIN_WINDOW_SIDE = 64
 LOCAL_RADIUS = 1
 #: Lag (LR pixels) of the pixel differences :func:`noise_sigma` reads. NISP
 #: is resampled from 0.3″ to the 0.1″ grid, so its noise is correlated over
-#: neighbours (ρ ≈ 0.86): lag-1 differences see only ~0.38 of its pixel σ.
+#: neighbors (ρ ≈ 0.86): lag-1 differences see only ~0.38 of its pixel σ.
 #: From lag 4 on the noise is independent (synthetic fields: lag-4 σ within
 #: 2 % of the empty-sky pixel σ in all four bands, sources included).
 NOISE_LAG = 4
@@ -345,7 +345,7 @@ def _sample_index(y, x, band) -> np.ndarray:
 def _compiled(net: KneeNet) -> tuple[Any, Any]:
     """``net``'s compiled passes: the gradient pass ``(x_e, idx, centre) →
     (values, Σ_u |t| (B, K, C), the same Σ over the LR pixels within
-    :data:`LOCAL_RADIUS` of ``centre`` (B, 2: the sample's crop-local LR
+    :data:`LOCAL_RADIUS` of ``center`` (B, 2: the sample's crop-local LR
     pixel))`` and the ablation pass ``(x_e, means, idx, k) → values`` with
     knee ``k``'s channels set to ``means`` (B, K·C)."""
     if "passes" not in net._fns:
@@ -377,7 +377,7 @@ def _compiled(net: KneeNet) -> tuple[Any, Any]:
 
 
 def _window_starts(centre: np.ndarray, side: int, size: int) -> tuple[np.ndarray, int]:
-    """Start of a ``side`` window centred on ``centre`` and moved inside
+    """Start of a ``side`` window centered on ``centre`` and moved inside
     ``[0, size)`` (the whole axis when it is shorter): ``(starts, side)``."""
     side = min(int(side), int(size))
     return np.clip(centre - side // 2, 0, size - side), side
@@ -514,7 +514,7 @@ def _matrix(block: np.ndarray) -> list[list[float]]:
 
 def aggregate(parts: Sequence[Mapping[str, Any]], class_names: Sequence[str], n_bands: int,
               knees: Sequence[float]) -> dict[str, Any]:
-    """Summarise per-field samples (each part: ``band``, ``code``,
+    """Summarize per-field samples (each part: ``band``, ``code``,
     ``value_e``, ``knee_share``, ``band_share``, ``ablation_share`` and
     optionally ``knee_share_by_input`` and the local splits ``*_local``, one
     row per sample) into a JSON-able record, per output band ``"0"``…:

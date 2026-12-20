@@ -18,7 +18,7 @@ under the pixel, :mod:`euclid_polish.eval.knee_attribution`). Three views:
   :data:`GROUP_QUANTILES` of the bin, by weight), ``usual`` and ``higher``:
   what is different about a pixel read through a lower or higher knee than
   pixels as bright as it.
-* **Knee types.** Weighted k-means of the centred log-ratio of ``s`` (the
+* **Knee types.** Weighted k-means of the centered log-ratio of ``s`` (the
   geometry of shares), per band, ordered by effective knee: the recurring
   knee profiles, whatever the brightness. Empty sky is most of any field, so
   the clustering weighs every brightness decade alike
@@ -53,7 +53,7 @@ GROUP_QUANTILES: tuple[float, float] = (0.2, 0.8)
 #: Floor of a share before its log (a knee with share 0).
 CLR_FLOOR = 1e-4
 #: Radius (HR pixels) of the neighbourhood whose peak :func:`stamp_features`
-#: compares with the centre.
+#: compares with the center.
 PEAK_RADIUS = 4
 #: Annulus (HR pixels) of the local background in :func:`stamp_features`.
 ANNULUS = (6.0, 10.0)
@@ -63,7 +63,7 @@ SOURCE_SIGMA = 1.0
 
 
 def effective_knee(share: np.ndarray, knees: Sequence[float] | np.ndarray) -> np.ndarray:
-    """``Σ_k s_k log10 q_k`` per row of ``share`` ``(N, K)``, normalised by
+    """``Σ_k s_k log10 q_k`` per row of ``share`` ``(N, K)``, normalized by
     the row's sum; NaN where the row is all 0 (no gradient)."""
     s = np.asarray(share, np.float64)
     total = s.sum(axis=1)
@@ -187,7 +187,7 @@ def balanced_weights(bins: np.ndarray, weight: np.ndarray) -> np.ndarray:
 
 
 def clr(share: np.ndarray, floor: float = CLR_FLOOR) -> np.ndarray:
-    """Centred log-ratio of each share row (floored at ``floor``, then
+    """Centered log-ratio of each share row (floored at ``floor``, then
     renormalised): the Euclidean geometry for compositions."""
     s = np.maximum(np.asarray(share, np.float64), floor)
     s = s / s.sum(axis=1, keepdims=True)
@@ -253,7 +253,7 @@ def knee_types(share: np.ndarray, weight: np.ndarray, knees: Sequence[float] | n
 
 
 def cut_stamps(plane: np.ndarray, y: np.ndarray, x: np.ndarray, side: int) -> np.ndarray:
-    """``side × side`` stamps (odd ``side``) of a 2-D ``plane`` centred on
+    """``side × side`` stamps (odd ``side``) of a 2-D ``plane`` centered on
     each ``(y, x)``, NaN beyond the plane: ``(N, side, side)`` float32."""
     if side % 2 != 1:
         raise ValueError(f"a stamp side must be odd, got {side}")
@@ -272,7 +272,7 @@ def alignment(stamps: np.ndarray) -> np.ndarray:
     ``(transpose, flip rows, flip columns)``, applied in that order by
     :func:`apply_alignment`. With the brighter side of every stamp on the
     same side, a median stack keeps one-sided structure (an edge, a
-    neighbour) instead of averaging it into a ring."""
+    neighbor) instead of averaging it into a ring."""
     s = np.asarray(stamps, np.float64)
     n, h, w = s.shape
     if h != w:
@@ -326,16 +326,16 @@ def occupancy(stamps: np.ndarray, threshold: float = SOURCE_SIGMA) -> np.ndarray
 
 
 def stamp_features(stamps: np.ndarray, threshold: float = SOURCE_SIGMA) -> dict[str, np.ndarray]:
-    """Measures of each stamp (in any unit, e.g. noise σ) around its centre:
+    """Measures of each stamp (in any unit, e.g. noise σ) around its center:
 
-    * ``centre``: the centre value;
+    * ``centre``: the center value;
     * ``peak_ratio``: the brightest value within :data:`PEAK_RADIUS` over
       ``max(centre, 1)``: above 1 on the flank of something brighter;
-    * ``local_max``: 1 when the centre is at least each of its 8 neighbours;
-    * ``slope``: the centre's gradient magnitude (central differences);
-    * ``contrast``: centre minus the median of the :data:`ANNULUS`;
-    * ``nearest_source``: distance (pixels) from the centre to the nearest
-      pixel above ``threshold`` (0 when the centre is one; the stamp's
+    * ``local_max``: 1 when the center is at least each of its 8 neighbors;
+    * ``slope``: the center's gradient magnitude (central differences);
+    * ``contrast``: center minus the median of the :data:`ANNULUS`;
+    * ``nearest_source``: distance (pixels) from the center to the nearest
+      pixel above ``threshold`` (0 when the center is one; the stamp's
       half-diagonal + 1 when none is);
     * ``stamp_peak``: the stamp's brightest value.
     """
@@ -368,7 +368,7 @@ LOOK_RADII: tuple[float, ...] = (0, 1, 2, 3, 4, 6, 8, 12, 16, 20)
 
 
 def neighbourhood_max(stamps: np.ndarray, radii: Sequence[float] = LOOK_RADII) -> np.ndarray:
-    """The brightest value within each radius of the stamp centre:
+    """The brightest value within each radius of the stamp center:
     ``(N, len(radii))`` (NaN-aware)."""
     s = np.asarray(stamps, np.float64)
     n, h, w = s.shape

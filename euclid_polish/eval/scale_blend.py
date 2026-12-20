@@ -1,5 +1,4 @@
-"""Inference-side flux scaling for bright cores (2026-10-17 prototype on
-member_227, ``project_bright_regime_extrapolation``).
+"""Inference-side flux scaling for bright cores.
 
 Deconvolution is linear in flux at high S/N, so ``SR_s(x) = s·f(x/s)`` is a
 valid estimate there; with ``s`` ≫ 1 a bright nucleus enters the network at a

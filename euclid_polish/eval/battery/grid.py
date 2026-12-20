@@ -7,7 +7,7 @@ pooled, on three samples:
 * **synthetic** — the score's test fields, every non-overlapping window;
 * **galaxy outskirts** — stride-32 windows inside the 32-px border with ≥ 50 %
   of the footprint's LR VIS (Gaussian σ 2 LR px) at 1–10 σ and its peak ≤ 30 σ;
-  on real tiles the window centre also sits in a MER galaxy's Kron ellipse with
+  on real tiles the window center also sits in a MER galaxy's Kron ellipse with
   no star near (``clean``), on synthetic fields the truth carries ≥ half the
   input's light (``truth-light``).
 
@@ -214,7 +214,7 @@ def prep(bt: Battery) -> tuple[dict, dict]:
 
 def catalogue_masks(bt: Battery, meta: dict, arrays: dict) -> dict[str, np.ndarray]:
     """Per real window: ``star_near`` (a MER point source close enough to light
-    it) and ``gal_in`` (its centre inside a galaxy's Kron ellipse)."""
+    it) and ``gal_in`` (its center inside a galaxy's Kron ellipse)."""
     def compute():
         origins = arrays["origins"]
         half_diag = 32 / np.sqrt(2.0) * np.sqrt(2.0)
@@ -376,8 +376,7 @@ def outskirt_masks(arrays: dict, catalogue: dict, refs: dict) -> dict[str, np.nd
 
 def stats_row(s_real: dict | None, s_syn: dict | None, masks: dict, refs: dict, meta: dict,
               jwst: bool = False, outskirts: bool = True) -> dict:
-    """One row of the grid table (final_tables.py), plus per-unit hits for the
-    paired bootstraps."""
+    """One row of the grid table, plus per-unit hits for the paired bootstraps."""
     r: dict = {}
     for dom, s in (("real", s_real), ("syn", s_syn)):
         if s is None:

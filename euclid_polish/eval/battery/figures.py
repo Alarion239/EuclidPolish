@@ -1,7 +1,7 @@
 """Test 8 and the tests' figures, one column per model.
 
 * ``grid_<sample>_<band>.png`` — hard-stretched crops of faint galaxy
-  outskirts with each 64-px window's AxisExcess z (2026-10-29 grid test);
+  outskirts with each 64-px window's AxisExcess z;
 * ``poster_cores_plain.png`` / ``poster_cores_holes.png`` — the poster
   galaxy's two nuclei, hole pixels painted red in the second;
 * ``kron_vis.png`` — SR/input Kron VIS flux against magnitude and the pull
@@ -115,7 +115,7 @@ def _faint_crop(lr_vis: np.ndarray, sig_s: float) -> tuple[int, int]:
 
 
 def _galaxy_crop(tid: str, cat: Table, entries: dict) -> tuple[int, int]:
-    """Crop origin centred on the tile's brightest MER galaxy ≥ 48 SR px inside."""
+    """Crop origin centered on the tile's brightest MER galaxy ≥ 48 SR px inside."""
     w = WCS(listing.required_lr_header(entries[tid])).celestial
     x, y = w.world_to_pixel_values(np.asarray(cat["right_ascension"], float),
                                    np.asarray(cat["declination"], float))

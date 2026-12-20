@@ -2,7 +2,7 @@
 baseline of every paired comparison; markdown for reading, JSON for tools.
 
 :data:`REFERENCE` holds the 2026-10-29/30 battery's headline numbers for 238
-(production then) and 257 @ 15M; a model with the same checkpoint gets a
+and 257 @ 15M; a model with the same checkpoint gets a
 reference check (each number within its last quoted digit).
 """
 from __future__ import annotations
@@ -14,7 +14,7 @@ import numpy as np
 
 from euclid_polish.eval.battery.common import ModelInfo
 
-#: The 2026-10-29/30 battery (member_257 at 15M against production 238).
+#: The numbers of the 2026-10-29/30 battery, by member or milestone.
 REFERENCE = {
     "member_238": {
         "synthetic.mean": 62.13, "grid.real3": 2.4, "grid.syn3": 7.4, "grid.syn6": 3.2,
