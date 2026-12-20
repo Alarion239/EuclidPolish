@@ -125,3 +125,16 @@ def test_default_store_sees_ensemble_member_stamps(tmp_path, monkeypatch):
     member = tmp_path / "ckpt" / "ensemble" / "member_001"
     write_checkpoint_provenance(str(member), Stamp(id=ProvId("1234abcd")))
     assert defaults_mod.default_store().exists(ProvId("1234abcd"))
+
+
+def test_the_default_store_follows_the_configured_folders(tmp_path, monkeypatch):
+    """A store made for one data folder is not used after the folders change, so nothing lands in the old one."""
+    monkeypatch.setattr(defaults_mod, "_default_store_cache", None)
+    for name in ("first", "second"):
+        root = tmp_path / name
+        monkeypatch.setattr(Config, "DATA_DIR", str(root))
+        monkeypatch.setattr(Config, "RECORDS_DIR_V2", str(root / "records"))
+        monkeypatch.setattr(Config, "PROV_DIR", str(root / "_prov"))
+        monkeypatch.setattr(Config, "DEFAULT_CHECKPOINT_DIR", str(root / "ckpt" / "wdsr"))
+        assert defaults_mod.default_store().index_dir == str(root / "_prov")
+    assert defaults_mod.default_store() is defaults_mod.default_store()
