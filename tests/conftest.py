@@ -275,6 +275,8 @@ def _redirect_writable_config_paths(
         Config, "EUCLID_INFERENCE_DIR", str(pkg_tmp / "euclid_inference"),
         raising=False,
     )
+    # Generation runs write their record into the default provenance store.
+    monkeypatch.setattr(Config, "PROV_DIR", str(pkg_tmp / "_prov"), raising=False)
     # Same for time-travel sandboxes — never create a real git worktree
     # under ./.timetravel during a test run.
     monkeypatch.setattr(
