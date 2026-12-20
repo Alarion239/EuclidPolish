@@ -1,4 +1,4 @@
-"""Atomic writes with collision-free temp names (``helpers/atomic_files``).
+"""Atomic writes with collision-free temp names (``io/atomic``).
 
 Web jobs are threads of one process: a ``.<name>.<pid>.tmp`` temp is shared
 by two concurrent jobs of the same kind, so one job could replace the other's
@@ -11,7 +11,8 @@ import os
 
 import pytest
 
-from euclid_polish.web.helpers import atomic_files, fs_stamp
+from euclid_polish.io import atomic as atomic_files
+from euclid_polish.io import fs_stamp
 
 
 def test_two_temps_for_one_destination_never_collide(tmp_path):

@@ -31,28 +31,7 @@ LAYERS = (
 )
 
 #: ``importer -> web module`` edges outside the console, still to be removed.
-WEB_IMPORTS = {
-    (importer, f"web.{module}") for importer, modules in {
-        "eval.battery.common": ["helpers.ensemble_viz", "helpers.milestones", "helpers.model_catalog",
-                                "helpers.real_tiles", "helpers.universal_models"],
-        "eval.battery.figures": ["helpers.real_tiles"],
-        "eval.battery.flux": ["helpers.real_tiles"],
-        "eval.battery.grid": ["helpers.real_tiles"],
-        "eval.battery.growth": ["helpers.real_tiles"],
-        "eval.battery.outskirts": ["helpers.real_tiles"],
-        "eval.battery.synthetic": ["helpers.ensemble_viz", "helpers.milestones", "helpers.universal_models"],
-        "eval.catalog_runner": ["helpers.jobs_impl"],
-        "eval.jwst_tiles": ["helpers.milestones", "helpers.model_catalog", "helpers.real_tiles"],
-        "eval.synthetic_runner": ["helpers.paths"],
-        "studies.cache": ["helpers.model_catalog"],
-        "studies.candidates": ["helpers.ensemble_viz", "helpers.experiments",
-                               "helpers.model_catalog", "helpers.real_tiles"],
-        "studies.fields": ["helpers.ensemble_viz", "helpers.experiments", "helpers.model_catalog",
-                           "helpers.real_tiles"],
-        "studies.numbers": ["helpers.ensemble_viz", "helpers.model_catalog"],
-        "studies.render": ["helpers.model_catalog"],
-    }.items() for module in modules
-}
+WEB_IMPORTS: set[tuple[str, str]] = set()
 
 #: ``importer -> unit`` edges that climb the layers, still to be removed.
 CLIMBING_IMPORTS: set[tuple[str, str]] = set()

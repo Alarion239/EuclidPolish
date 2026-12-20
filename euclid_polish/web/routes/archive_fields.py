@@ -13,8 +13,8 @@ from typing import Any
 
 from flask import jsonify
 
+from euclid_polish.eval.real_tiles import archive_fields
 from euclid_polish.web import fasrc_config, fasrc_fetcher
-from euclid_polish.web.helpers import archive_fields
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.remote import ensure_ssh_connected
 

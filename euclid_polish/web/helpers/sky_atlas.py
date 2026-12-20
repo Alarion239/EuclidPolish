@@ -43,12 +43,10 @@ from euclid_polish.config import Config
 from euclid_polish.eval import tile_experiments
 from euclid_polish.eval.real_tiles import listing, nexus, tile_entry, tile_results
 from euclid_polish.eval.stored_models import locations, model_list, model_specs
+from euclid_polish.io import fs_stamp
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import Q1_FIELDS, q1_field_for
-from euclid_polish.web.helpers import (
-    fs_stamp,
-    jwst_euclid,
-)
+from euclid_polish.web.helpers import jwst_euclid
 from euclid_polish.web.helpers.status import _cached_fasrc_catalog_dir, _cached_psf_clusters_json
 
 BAND_NAMES = tuple(Config.LR_INPUT_BAND_NAMES)

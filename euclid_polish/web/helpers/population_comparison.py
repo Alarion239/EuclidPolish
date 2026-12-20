@@ -27,7 +27,9 @@ from astroquery.esa.euclid import Euclid
 from scipy.special import ndtr
 
 from euclid_polish.config import Config
+from euclid_polish.eval.real_tiles import archive_fields
 from euclid_polish.image.tfio import deserialize_image
+from euclid_polish.io import fs_stamp
 from euclid_polish.photometry import (
     electrons_to_ab_mag,
     uJy_to_ab_mag,
@@ -41,7 +43,6 @@ from euclid_polish.sky.observation.calibration_release import (
     active_release,
     population_dir,
 )
-from euclid_polish.web.helpers import archive_fields, fs_stamp
 from euclid_polish.web.helpers.paths import _sky_records_local_dir
 from euclid_polish.web.helpers.tng_prior import (
     DetectionAccumulator,
