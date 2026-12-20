@@ -146,8 +146,8 @@ def _evaluate_target(target: _Target, folders: _Folders, identity: Any, model: P
     """The manifest row of one real object, downloaded only if no current SR is on disk."""
     obj, grade = target.row, target.grade
     obj_dir = folders.of(obj["id"])
-    if folders.earlier_run and not catalog_runner.can_reuse_eval_object(obj_dir):
-        catalog_runner.seed_object_from_cache(folders.earlier_run, folders.out, obj["id"])
+    if folders.earlier_run:
+        catalog_runner.seed_object_from_cache(folders.earlier_run, folders.out, obj["id"], identity)
     from_cache = identity is not None and catalog_runner.can_reuse_eval_object(obj_dir, identity)
     error = ""
     if from_cache:

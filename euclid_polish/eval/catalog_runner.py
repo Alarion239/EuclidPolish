@@ -36,6 +36,7 @@ from euclid_polish.eval.model_identity import (
     current_eval_identity,
     difference,
     read_model_identity,
+    remove_model_outputs,
     write_model_identity,
 )
 from euclid_polish.eval.production_model import ProductionModel, load_production_model
@@ -253,19 +254,25 @@ def enforce_object_sizes(obj_dir: str, *,
     return True
 
 
-def seed_object_from_cache(source_dir: str, out_dir: str, obj_id: str) -> bool:
+def seed_object_from_cache(source_dir: str, out_dir: str, obj_id: str,
+                           identity: Mapping[str, Any] | None = None) -> bool:
     """Copy the LR and SR images of an object, with the record of their model, into ``out_dir``.
 
     A new run uses the cutouts of an earlier one in this way instead of downloading them again. Returns
-    False without a copy if ``source_dir`` lacks the object or ``out_dir`` has it.
+    False without a copy if ``source_dir`` lacks the object or ``out_dir`` has it. With ``identity``, an SR
+    of that model in ``source_dir`` replaces an SR of another model in ``out_dir``.
     """
     src_dir = object_output_dir(source_dir, obj_id)
     dst_dir = object_output_dir(out_dir, obj_id)
     if os.path.abspath(src_dir) == os.path.abspath(dst_dir):
         return False
-    if can_reuse_eval_object(dst_dir) or not can_reuse_eval_object(src_dir):
+    if can_reuse_eval_object(dst_dir) and (
+            can_reuse_eval_object(dst_dir, identity) or not can_reuse_eval_object(src_dir, identity)):
+        return False
+    if not can_reuse_eval_object(src_dir):
         return False
     os.makedirs(dst_dir, exist_ok=True)
+    remove_model_outputs(dst_dir)
     for name in ("original_stack.fits", "SR.fits", MODEL_FILE):
         src = os.path.join(src_dir, name)
         if os.path.isfile(src):

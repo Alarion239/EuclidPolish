@@ -6,6 +6,7 @@ The folder of every evaluated object and the manifest of every set of SR cubes r
 """
 from __future__ import annotations
 
+import glob
 import json
 import os
 from collections.abc import Mapping
@@ -21,6 +22,8 @@ from euclid_polish.ensemble_registry import (
 
 #: The record of the model in the folder of an evaluated object.
 MODEL_FILE = "members.json"
+#: Files that describe the SR of an object; ensembles of networks also left planes of their own.
+_MODEL_OUTPUTS = (MODEL_FILE, "mean.fits", "std.fits", "pca*.fits", "disagreement.json")
 #: ``combiner_kind`` of an image that one network made.
 SINGLE_NETWORK = "universal"
 
@@ -102,11 +105,14 @@ def write_model_identity(folder: str, identity: ModelIdentity) -> None:
         json.dump(identity, handle)
 
 
-def remove_model_identity(folder: str) -> None:
-    """Remove the model record before a new SR replaces the one that it describes."""
-    path = os.path.join(folder, MODEL_FILE)
-    if os.path.exists(path):
-        os.remove(path)
+def remove_model_outputs(folder: str) -> None:
+    """Remove the model record and the planes of an SR before a new SR replaces it.
+
+    Planes that an earlier ensemble left would pass for those of the new SR.
+    """
+    for pattern in _MODEL_OUTPUTS:
+        for path in glob.glob(os.path.join(glob.escape(folder), pattern)):
+            os.remove(path)
 
 
 def object_model_state(folder: str, current: Mapping[str, Any] | None) -> dict[str, Any]:

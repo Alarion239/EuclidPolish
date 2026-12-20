@@ -14,7 +14,7 @@ import numpy as np
 from astropy.io import fits
 
 from euclid_polish.config import Config
-from euclid_polish.eval.model_identity import ModelIdentity, remove_model_identity, write_model_identity
+from euclid_polish.eval.model_identity import ModelIdentity, remove_model_outputs, write_model_identity
 from euclid_polish.eval.stamp_geometry import crop_stamp
 from euclid_polish.sky.generation.source_catalog import source_is_off_field
 
@@ -183,7 +183,7 @@ def write_stamp(obj_dir: str, stamp: PlannedStamp, cubes: StampCubes, identity: 
 
     os.makedirs(obj_dir, exist_ok=True)
     write("original_stack.fits", cubes.lr, "LR stamp (electrons)")
-    remove_model_identity(obj_dir)
+    remove_model_outputs(obj_dir)
     write("SR.fits", cubes.sr, "SR stamp (WDSR)")
     write("HR.fits", cubes.truth, "HR truth (electrons)")
     write("BHR.fits", cubes.target, "blurred HR target (electrons)",
