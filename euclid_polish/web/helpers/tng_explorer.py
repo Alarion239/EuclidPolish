@@ -18,13 +18,13 @@ machine (``data/tng_skirt/<id>/``).
 from __future__ import annotations
 
 import csv
-import json
-import math
 import os
 import threading
 from typing import Any
 
 from euclid_polish.config import Config
+from euclid_polish.io.fs_stamp import stat_key
+from euclid_polish.io.tolerant import finite, read_json
 
 CALIBRATION_SUBDIR = "_tng_infographics"
 PROPERTIES_CSV = "tng_properties.csv"
@@ -38,22 +38,6 @@ _MEMO: dict[str, Any] = {}
 
 def calibration_dir() -> str:
     return os.path.join(Config.DATA_DIR, CALIBRATION_SUBDIR)
-
-
-def _num(value: Any) -> float | None:
-    try:
-        f = float(value)
-    except (TypeError, ValueError):
-        return None
-    return f if math.isfinite(f) else None
-
-
-def _stat(path: str) -> tuple[int, int] | None:
-    try:
-        st = os.stat(path)
-    except OSError:
-        return None
-    return int(st.st_size), int(st.st_mtime_ns)
 
 
 def _file_info(path: str, rows: int | None) -> dict[str, Any]:
@@ -101,10 +85,10 @@ def build_payload(properties: list[dict[str, str]], atlas: list[dict[str, str]],
         gid = str(row.get("subhalo_id") or "").strip()
         if not gid:
             continue
-        orient = _num(row.get("orientation"))
+        orient = finite(row.get("orientation"))
         orientations.setdefault(gid, []).append([
             int(orient) if orient is not None else None,
-            _num(row.get("native_re_px")), _num(row.get("native_re_kpc")),
+            finite(row.get("native_re_px")), finite(row.get("native_re_kpc")),
         ])
     for values in orientations.values():
         values.sort(key=lambda v: (v[0] is None, v[0] or 0))
@@ -128,14 +112,14 @@ def build_payload(properties: list[dict[str, str]], atlas: list[dict[str, str]],
     for gid in ids:
         props = by_id.get(gid) or atlas_props.get(gid) or {}
         radii = [v[2] for v in orientations.get(gid, []) if v[2] is not None]
-        sfr = _num(props.get("sfr"))
+        sfr = finite(props.get("sfr"))
         if sfr is None:
             n_missing += 1
         elif sfr == 0:
             n_quenched += 1
         rows.append([
-            int(gid) if gid.isdigit() else gid, sfr, _num(props.get("mass_stars")),
-            _num(props.get("m_halo")), _num(props.get("reff")),
+            int(gid) if gid.isdigit() else gid, sfr, finite(props.get("mass_stars")),
+            finite(props.get("m_halo")), finite(props.get("reff")),
             sum(radii) / len(radii) if radii else None,
             min(radii) if radii else None, max(radii) if radii else None,
             len(orientations.get(gid, [])), int(local.get(gid, 0)),
@@ -154,22 +138,16 @@ def properties_payload() -> dict[str, Any]:
     props_path = os.path.join(root, PROPERTIES_CSV)
     atlas_path = os.path.join(root, ATLAS_CSV)
     local = local_galaxies()
-    key = (_stat(props_path), _stat(atlas_path), tuple(sorted(local.items())))
+    key = (stat_key(props_path), stat_key(atlas_path), tuple(sorted(local.items())))
     with _LOCK:
         if _MEMO.get("key") == key:
             return _MEMO["payload"]
     properties, atlas = _read_rows(props_path), _read_rows(atlas_path)
-    meta = None
-    try:
-        with open(atlas_path + ".meta.json") as handle:
-            meta = json.load(handle)
-    except (OSError, ValueError):
-        meta = None
     payload = {
         "present": bool(properties or atlas),
         "files": {"properties": _file_info(props_path, len(properties)),
                   "atlas": _file_info(atlas_path, len(atlas))},
-        "atlas_meta": meta if isinstance(meta, dict) else None,
+        "atlas_meta": read_json(atlas_path + ".meta.json"),
         **build_payload(properties, atlas, local),
     }
     with _LOCK:
