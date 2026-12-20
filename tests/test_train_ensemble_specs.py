@@ -3,11 +3,14 @@ from __future__ import annotations
 
 import json
 import os
+from types import SimpleNamespace
 
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.training.members import CHANGED_PREFIX, _find_noise_model
+from euclid_polish.forward.record_sets import provenance
+from euclid_polish.forward.record_sets.provenance import find_noise_model
+from euclid_polish.training.members import CHANGED_PREFIX
 from scripts.train_ensemble import (
     _load_json_object_arg,
     _require_current_validation_noise_model,
@@ -36,9 +39,22 @@ def test_frozen_forward_payload_can_be_loaded_from_file(tmp_path):
 
 
 def test_generation_snapshot_finds_nested_noise_model():
-    assert _find_noise_model({"observation": {"noise_model": "model-a"}}) == "model-a"
-    assert _find_noise_model({"noise_model": "model-b"}) == "model-b"
-    assert _find_noise_model({"observation": {"add_noise": True}}) is None
+    assert find_noise_model({"observation": {"noise_model": "model-a"}}) == "model-a"
+    assert find_noise_model({"noise_model": "model-b"}) == "model-b"
+    assert find_noise_model({"observation": {"add_noise": True}}) is None
+
+
+def test_a_record_file_names_its_noise_model_through_its_first_stamp(monkeypatch):
+    stamp = SimpleNamespace(produced_by="run-1")
+    runs = {"run-1": SimpleNamespace(config=SimpleNamespace(fields={"observation": {"noise_model": "model-a"}}))}
+    monkeypatch.setattr(provenance.ImageSet, "read",
+                        lambda _path, num_images: [SimpleNamespace(prov_stamp=lambda: stamp)] * num_images)
+    monkeypatch.setattr(provenance, "default_store", lambda: SimpleNamespace(get_or_none=runs.get))
+    assert provenance.record_noise_model("dirty_train") == "model-a"
+    stamp.produced_by = "another-run"
+    assert provenance.record_noise_model("dirty_train") is None
+    stamp.produced_by = None
+    assert provenance.record_noise_model("dirty_train") is None
 
 
 def test_onthefly_requires_validation_with_the_current_noise_model(monkeypatch):

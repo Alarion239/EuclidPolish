@@ -1,0 +1,153 @@
+"""The training settings as text: flags, form fields and ``--member-spec`` entries.
+
+``scripts/train_ensemble.py`` reads its arguments here, and the console reads the form that becomes these
+arguments, so a value that the program would refuse is refused before a job waits for it.
+
+This module imports without TensorFlow.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+from collections.abc import Mapping
+from dataclasses import fields
+from typing import Any
+
+from euclid_polish.training.kinds import check_retired, loss_for, without_retired
+from euclid_polish.training.recipe import MEMBER_SPEC_KEYS, TrainingRecipe
+from euclid_polish.training.settings import FACTS, NetworkSettings, check_setting, setting_type
+
+# Flags that take 1 or 0.
+_ONE_OR_ZERO = ("forward_onthefly", "icnr")
+_WHOLE_NUMBER_LISTS = ("real_equivariance_mask", "milestones")
+_ZERO_IS_UNSET = ("asinh_knee", "psf_subset", "crops_per_field", "real_equivariance_batch")
+# The value of a setting that is empty on the command line or null in the JSON: its default, but no blank
+# pixels.
+_UNSET = {**TrainingRecipe().settings(), "blank_pixels": "off"}
+
+
+def _number(name: str, value: Any) -> Any:
+    """Text as a number, and a whole float as an int where the setting is a whole number."""
+    if isinstance(value, str):
+        try:
+            value = float(value)
+        except ValueError as exc:
+            raise ValueError(f"{name} must be a number, got {value!r}") from exc
+    whole = setting_type(name) is int or name in _WHOLE_NUMBER_LISTS
+    if whole and isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
+def _list(name: str, value: Any) -> Any:
+    """Comma-separated text, or a list, as a list of numbers; of lists of numbers for the isotropy scales."""
+    items = [part for part in value.split(",") if part.strip()] if isinstance(value, str) else value
+    if not isinstance(items, (list, tuple)):
+        raise ValueError(f"{name} must be a list, got {value!r}")
+    if name != "isotropy_scales":
+        return [_number(name, item) for item in items]
+    scales = [item.split(":") if isinstance(item, str) else item for item in items]
+    if not all(isinstance(scale, (list, tuple)) for scale in scales):
+        raise ValueError(f"{name} must be window:shortest:longest[:weight], got {value!r}")
+    return [[_number(name, part) for part in scale] for scale in scales]
+
+
+def read_setting(name: str, value: Any) -> Any:
+    """Return the value of a setting from a flag, a form or the JSON, in the recipe's type.
+
+    Raises
+    ------
+    ValueError
+        If the value is not valid for the setting.
+    """
+    if name not in FACTS:
+        return check_setting(name, value)       # refuses the name
+    kind = setting_type(name)
+    if value is None or (isinstance(value, (str, list, tuple)) and not value):
+        value = _UNSET[name]
+    elif kind is tuple:
+        value = _list(name, value)
+    elif kind is str:
+        value = value.strip() if isinstance(value, str) else value
+    elif kind is bool:
+        value = bool(value) if name in _ONE_OR_ZERO and value in (0, 1) else value
+    else:
+        value = _number(name, value)
+        if not isinstance(value, bool) and value == 0 and name in _ZERO_IS_UNSET:
+            value = _UNSET[name]
+    return check_setting(name, value)
+
+
+def write_setting(value: Any) -> str:
+    """Return the value of a setting as the text that :func:`read_setting` reads; ``None`` is empty."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, (tuple, list)):
+        return ",".join(":".join(map(write_setting, item)) if isinstance(item, (tuple, list))
+                        else write_setting(item) for item in value)
+    return str(int(value)) if isinstance(value, float) and value.is_integer() else str(value)
+
+
+def check_retired_text(name: str, text: Any) -> None:
+    """Raise a RetiredError if the text of a setting that is gone is not its last value."""
+    with contextlib.suppress(ValueError):       # raised by a word
+        text = json.loads(str(text))
+    check_retired(name, text)
+
+
+def member_entries(text: str) -> list[dict[str, Any]]:
+    """Return the entries of a ``--member-spec``, one per member, without the settings that are gone.
+
+    Raises
+    ------
+    ValueError
+        If the text is not a JSON list of objects, or for a key that an entry may not hold.
+    """
+    if not text.strip():
+        return []
+    try:
+        spec = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"--member-spec is not valid JSON: {exc}") from exc
+    if not isinstance(spec, list) or not all(isinstance(entry, dict) for entry in spec):
+        raise ValueError("--member-spec must be a JSON LIST of objects (one per member)")
+    entries = [without_retired(entry) for entry in spec]
+    for i, entry in enumerate(entries):
+        # A misspelled key would train the member with the defaults, for days.
+        bad = set(entry) - set(MEMBER_SPEC_KEYS)
+        if bad:
+            raise ValueError(f"--member-spec[{i}]: unknown key(s) {sorted(bad)} "
+                             f"(allowed: {sorted(MEMBER_SPEC_KEYS)})")
+    return entries
+
+
+def member_settings(flags: Mapping[str, Any], entry: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the settings of one member by name: the flags of the run under its own ``--member-spec`` entry.
+
+    The seed and the depth are not among them; they depend on the mode. The flags must describe a possible
+    network even for a member that keeps its own.
+
+    Parameters
+    ----------
+    flags : mapping
+        A value for every setting that a member can have, as text or in its type.
+    entry : mapping
+        One of :func:`member_entries`.
+
+    Raises
+    ------
+    ValueError
+        If a value is not valid, or if the network settings do not fit together.
+    """
+    own = [name for name in MEMBER_SPEC_KEYS if name not in {"seed", "num_res_blocks"}]
+    settings = {name: read_setting(name, entry.get(name, flags[name])) for name in own}
+    resolution = "target_psf_fwhm_arcsec"
+    settings[resolution] = read_setting(resolution, flags[resolution])
+    network = NetworkSettings(**{item.name: settings[item.name] for item in fields(NetworkSettings)
+                                 if item.name in settings})
+    settings["output_knee"] = network.output_knee
+    settings["loss"] = settings["loss"] or loss_for(network.kind, None)
+    return settings

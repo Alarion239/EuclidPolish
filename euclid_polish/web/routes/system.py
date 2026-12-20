@@ -35,7 +35,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -46,9 +46,8 @@ from euclid_polish.config import Config
 from euclid_polish.eval import tile_experiments
 from euclid_polish.eval.stored_models import locations, model_list, model_specs, sr_cache
 from euclid_polish.eval.stored_models.score_store import scores_dir
-from euclid_polish.image.collection import ImageSet
+from euclid_polish.forward.record_sets import provenance
 from euclid_polish.io.disk import MIN_FREE_BYTES
-from euclid_polish.provenance.defaults import default_store as provenance_store
 from euclid_polish.tracking.store import TrackingStore
 from euclid_polish.web import errors, fasrc_fetcher
 from euclid_polish.web.helpers import (
@@ -484,24 +483,6 @@ def check_production() -> dict[str, Any]:
             "detail": production.reason, "to": "/models/universal", "facts": facts}
 
 
-def _find_noise_model(value: Any) -> str | None:
-    """The ``noise_model`` identity anywhere in a config snapshot."""
-    if isinstance(value, dict):
-        direct = value.get("noise_model")
-        if isinstance(direct, str) and direct:
-            return direct
-        values: Iterable[Any] = value.values()
-    elif isinstance(value, (list, tuple)):
-        values = value
-    else:
-        return None
-    for nested in values:
-        found = _find_noise_model(nested)
-        if found:
-            return found
-    return None
-
-
 def record_noise_model(path: str) -> str | None:
     """The noise model that generated a TFRecord (its first record's
     provenance stamp → the generation run in the local provenance store), or
@@ -515,11 +496,7 @@ def record_noise_model(path: str) -> str | None:
         return _NOISE_CACHE[key]
     model = None
     with contextlib.suppress(Exception):
-        image = next(iter(ImageSet.read(path, num_images=1)))
-        stamp = image.prov_stamp()
-        if stamp is not None and stamp.produced_by is not None:
-            process = provenance_store().get_or_none(stamp.produced_by)
-            model = _find_noise_model(getattr(getattr(process, "config", None), "fields", None))
+        model = provenance.record_noise_model(path)
     _NOISE_CACHE[key] = model
     return model
 

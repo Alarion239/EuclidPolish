@@ -32,8 +32,6 @@ without it the script takes the next free on-disk indices.
 from __future__ import annotations
 
 import argparse
-import contextlib
-import json
 import os
 import shutil
 import sys
@@ -53,7 +51,6 @@ from euclid_polish.training.kinds import (  # noqa: E402
     POLISH,
     RETIRED,
     RetiredError,
-    check_retired,
     loss_for,
 )
 from euclid_polish.training.members import (  # noqa: E402
@@ -64,6 +61,7 @@ from euclid_polish.training.members import (  # noqa: E402
     build_specs,
     required_record_names,
 )
+from euclid_polish.training.setting_text import check_retired_text  # noqa: E402
 from euclid_polish.training.settings import (  # noqa: E402
     DEFAULT_ISOTROPY_KNEE_E,
     DEFAULT_ISOTROPY_SCALES,
@@ -121,10 +119,8 @@ class _Retired(argparse.Action):
     """A flag of a setting that is gone: it may only repeat the value that is left."""
 
     def __call__(self, parser, namespace, values, option_string=None) -> None:
-        with contextlib.suppress(ValueError):       # raised by a word
-            values = json.loads(str(values))
         try:
-            check_retired(str(self.metavar), values)
+            check_retired_text(str(self.metavar), values)
         except RetiredError as error:
             parser.error(f"argument {option_string}: {error}")
 

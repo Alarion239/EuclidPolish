@@ -17,16 +17,12 @@ from os import PathLike
 from typing import Any, NoReturn
 
 from euclid_polish.config import Config
-from euclid_polish.image.collection import ImageSet
-from euclid_polish.provenance.defaults import default_store
+from euclid_polish.forward.record_sets.provenance import record_noise_model
 from euclid_polish.training.inference import checkpoint_step
-from euclid_polish.training.kinds import POLISH, RETIRED, loss_for, without_retired
+from euclid_polish.training.kinds import POLISH, RETIRED
 from euclid_polish.training.origin import checkpoint_exists, read_origin
-from euclid_polish.training.recipe import (
-    MEMBER_SPEC_KEYS,
-    TrainingRecipe,
-    recorded_settings,
-)
+from euclid_polish.training.recipe import TrainingRecipe, recorded_settings
+from euclid_polish.training.setting_text import member_entries, member_settings, read_setting
 from euclid_polish.training.settings import (
     FACTS,
     OFF,
@@ -37,8 +33,6 @@ from euclid_polish.training.settings import (
     PenaltySettings,
     Recorded,
     SceneSettings,
-    check_setting,
-    setting_type,
 )
 
 NETWORK_SETTINGS = tuple(item.name for item in fields(NetworkSettings))
@@ -197,92 +191,11 @@ def _fail(message: object, cause: BaseException | None = None) -> NoReturn:
     raise SystemExit(2) from cause
 
 
-# -- settings from flags and --member-spec -- #
-
-# Flags that take 1 or 0.
-_ONE_OR_ZERO = ("forward_onthefly", "icnr")
-_WHOLE_NUMBER_LISTS = ("real_equivariance_mask",)
-_ZERO_IS_UNSET = ("asinh_knee", "psf_subset", "crops_per_field", "real_equivariance_batch")
-# The value of a setting that is empty on the command line or null in the JSON: its default, but no blank
-# pixels.
-_UNSET = {**TrainingRecipe().settings(), "blank_pixels": "off"}
-
-
-def _number(name: str, value: Any) -> Any:
-    """Text as a number, and a whole float as an int where the setting is a whole number."""
-    if isinstance(value, str):
-        try:
-            value = float(value)
-        except ValueError as exc:
-            raise ValueError(f"{name} must be a number, got {value!r}") from exc
-    whole = setting_type(name) is int or name in _WHOLE_NUMBER_LISTS
-    if whole and isinstance(value, float) and value.is_integer():
-        return int(value)
-    return value
-
-
-def _list(name: str, value: Any) -> Any:
-    """Comma-separated text, or a list, as a list of numbers; of lists of numbers for the isotropy scales."""
-    items = [part for part in value.split(",") if part.strip()] if isinstance(value, str) else value
-    if not isinstance(items, (list, tuple)):
-        raise ValueError(f"{name} must be a list, got {value!r}")
-    if name != "isotropy_scales":
-        return [_number(name, item) for item in items]
-    scales = [item.split(":") if isinstance(item, str) else item for item in items]
-    if not all(isinstance(scale, (list, tuple)) for scale in scales):
-        raise ValueError(f"{name} must be window:shortest:longest[:weight], got {value!r}")
-    return [[_number(name, part) for part in scale] for scale in scales]
-
-
-def _typed(name: str, value: Any) -> Any:
-    """The value of a setting from a flag or the JSON, in the recipe's type and checked."""
-    kind = setting_type(name)
-    if value is None or (isinstance(value, (str, list, tuple)) and not value):
-        value = _UNSET[name]
-    elif kind is tuple:
-        value = _list(name, value)
-    elif kind is str:
-        value = value.strip() if isinstance(value, str) else value
-    elif kind is bool:
-        value = bool(value) if name in _ONE_OR_ZERO and value in (0, 1) else value
-    else:
-        value = _number(name, value)
-        if not isinstance(value, bool) and value == 0 and name in _ZERO_IS_UNSET:
-            value = _UNSET[name]
-    return check_setting(name, value)
-
-
-def _run_settings(args: argparse.Namespace, override: Mapping[str, Any]) -> dict[str, Any]:
-    """The settings of one member by name: the flags of the run under its own ``--member-spec`` entry.
-
-    The seed and the depth are not among them; they depend on the mode. The flags must describe a possible
-    network even for a member that keeps its own.
-    """
-    names = [name for name in MEMBER_SPEC_KEYS if name not in {"seed", "num_res_blocks"}]
-    settings = {name: _typed(name, override.get(name, getattr(args, name))) for name in names}
-    settings["target_psf_fwhm_arcsec"] = _typed("target_psf_fwhm_arcsec", args.target_psf_fwhm_arcsec)
-    network = NetworkSettings(**{name: settings[name] for name in NETWORK_SETTINGS if name in settings})
-    settings["output_knee"] = network.output_knee
-    settings["loss"] = settings["loss"] or loss_for(network.kind, None)
-    return settings
-
+# -- settings of the run -- #
 
 def _member_overrides(args: argparse.Namespace, k: int) -> list[dict[str, Any]]:
     """One ``--member-spec`` entry per member, by position; ``{}`` for the members a short list leaves out."""
-    if not args.member_spec.strip():
-        return [{} for _ in range(k)]
-    try:
-        spec = json.loads(args.member_spec)
-    except json.JSONDecodeError as exc:
-        _fail(f"--member-spec is not valid JSON: {exc}", exc)
-    if not isinstance(spec, list) or not all(isinstance(entry, dict) for entry in spec):
-        _fail("--member-spec must be a JSON LIST of objects (one per member)")
-    entries = [without_retired(entry) for entry in spec]
-    for i, entry in enumerate(entries):
-        # A misspelled key would train the member with the defaults, for days.
-        bad = set(entry) - set(MEMBER_SPEC_KEYS)
-        if bad:
-            _fail(f"--member-spec[{i}]: unknown key(s) {sorted(bad)} (allowed: {sorted(MEMBER_SPEC_KEYS)})")
+    entries = member_entries(args.member_spec)
     return [entries[i] if i < len(entries) else {} for i in range(k)]
 
 
@@ -396,7 +309,7 @@ def _is_kept(setting: str, recorded: Mapping[str, Any], override: Mapping[str, A
     switch = facts.switch
     # A continued member keeps its network, so an entry for a network setting switches nothing.
     return recorded.get(switch) not in OFF and (switch not in override or switch in NETWORK_SETTINGS
-                                                or _typed(switch, override[switch]) not in OFF)
+                                                or read_setting(switch, override[switch]) not in OFF)
 
 
 def _continue_identity(name: str, member_dir: str | PathLike[str], run: Mapping[str, Any],
@@ -458,10 +371,10 @@ def _continue_specs(args: argparse.Namespace, base: str, base_seed: int) -> list
         if target is not None and step >= target:
             print(f"  ✓ {name}: already at step {step:,} (target {target:,}); nothing to train")
             continue
-        settings = _run_settings(args, override)
+        settings = member_settings(vars(args), override)
         settings.update(_continue_identity(name, folder, settings, override))
         spec = MemberTrainSpec(
-            name=name, seed=_typed("seed", override.get("seed", base_seed + i)), op="continue",
+            name=name, seed=read_setting("seed", override.get("seed", base_seed + i)), op="continue",
             target_steps=target if target is not None else step + extra,
             run_steps=target - step if target is not None else extra, **settings)
         origin = _read_origin(folder)
@@ -495,12 +408,12 @@ def _new_specs(args: argparse.Namespace, base: str, base_seed: int) -> list[Memb
     specs = []
     for i in range(k) if index is None else [index]:
         override = overrides[i]
-        settings = _run_settings(args, override)
+        settings = member_settings(vars(args), override)
         if args.mode == "add":
-            settings["num_res_blocks"] = _typed("num_res_blocks",
+            settings["num_res_blocks"] = read_setting("num_res_blocks",
                                                 override.get("num_res_blocks", args.num_res_blocks))
         spec = MemberTrainSpec(
-            name="", seed=_typed("seed", override.get("seed", base_seed + i)), op=args.mode,
+            name="", seed=read_setting("seed", override.get("seed", base_seed + i)), op=args.mode,
             target_steps=int(args.steps), run_steps=int(args.steps), **{**settings, **source})
         spec.recipe(source_network, batch_size=args.batch_size)
         specs.append(spec)
@@ -572,33 +485,13 @@ def _load_json_object_arg(inline_json: str, file_path: str, *, label: str) -> di
     return payload
 
 
-def _find_noise_model(value: Any) -> str | None:
-    """The first ``noise_model`` entry anywhere in a nested configuration."""
-    if isinstance(value, dict):
-        direct = value.get("noise_model")
-        if isinstance(direct, str) and direct:
-            return direct
-        values: Iterable[Any] = value.values()
-    elif isinstance(value, (list, tuple)):
-        values = value
-    else:
-        return None
-    return next((found for nested in values if (found := _find_noise_model(nested))), None)
-
-
 def _record_noise_model(path: str) -> str | None:
     """The noise model that a record file was generated with, from its provenance."""
     try:
-        image = next(iter(ImageSet.read(path, num_images=1)))
-        stamp = image.prov_stamp()
-        if stamp is None or stamp.produced_by is None:
-            return None
-        process = default_store().get_or_none(stamp.produced_by)
+        return record_noise_model(path)
     except Exception as exc:  # noqa: BLE001 - reported; the callers then refuse to train
         print(f"  ⚠ cannot read noise-model provenance of {path}: {exc}")
         return None
-    config = getattr(process, "config", None)
-    return _find_noise_model(getattr(config, "fields", None))
 
 
 def _require_current_validation_noise_model(specs: Iterable[MemberTrainSpec], validation_path: str) -> None:
