@@ -2,7 +2,7 @@
 
 The Flask backend (`euclid_polish/web/`) serves the React console (SPA) and
 every endpoint it calls. This file is the reference for the frontend and for
-for changes of the server: **document each endpoint you add, change or
+changes of the server: **document each endpoint you add, change or
 delete here**. `tests/test_api_docs.py` fails when the endpoint tables below
 drift from `app.url_map` (a route missing or stale, different methods, or a
 different FASRC gate mark).
@@ -640,6 +640,15 @@ tiles inspect as `realtile:<source>/<id>`, others as `source:<layer>/<id>`.
 Gate `fasrc` = `@requires_fasrc` (503 `fasrc_offline` while disconnected).
 "Local job" = returns a `job_id` for the jobs API above. Paths use Flask rule
 syntax. Flask's own `/static/<path:filename>` is omitted.
+
+No page of the console calls these addresses. They stay for scripts and for links that were saved:
+
+- `/api/status`, `/inference-files/<path:relpath>`, `/api/fasrc/file/fetch`
+- `/api/fasrc/mirror/status`, `/api/fasrc/mirror/trigger`
+- `/api/evaluation/transformation`, `/api/evaluation/angular-power-spectrum`,
+  `/api/evaluation/angular-power-spectrum.json`
+- `/api/galaxy-distributions/fit-q1-counts`
+- `/api/jwst-euclid/field/<identifier>/download/<kind>`
 
 ### Platform (`app.py`)
 
