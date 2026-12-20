@@ -15,6 +15,7 @@ from euclid_polish.eval.stored_models import model_specs
 from euclid_polish.observability import JobLog, JobRecord
 from euclid_polish.web import fasrc_jobs
 from euclid_polish.web.app import create_app
+from euclid_polish.web.helpers import panel
 from euclid_polish.web.routes import ensemble as routes
 
 
@@ -182,7 +183,7 @@ _UNIVERSAL = {"asinh_knees": [0.1, 1.0, 10.0], "learned_output_knee": {"init_e":
 
 def test_universal_score_validates_the_models_and_passes_knobs(client, exclusive, monkeypatch,
                                                               tmp_path):
-    monkeypatch.setattr(model_specs, "PANEL_FIRST_MODEL", 0)     # 211 predates the panel's 257
+    monkeypatch.setattr(panel, "PANEL_FIRST_MODEL", 0)     # 211 predates the panel's 257
     base = str(tmp_path / "ckpt" / "ensemble")
     ensemble_registry.add_universal_entry(base, "211")
     _universal_member(tmp_path, 211, _UNIVERSAL)

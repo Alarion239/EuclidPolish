@@ -46,22 +46,12 @@ class ProgressBar(Protocol):
     def tick(self, done: int, total: int, label: str = "", /) -> None: ...
 
 
-def universal_targets(base: str | None = None) -> dict[str, tuple[str, str]]:
-    """Every local universal model the panel lists: ``{name: (class, dir)}``
-    in name order — the registered universal models with a checkpoint,
-    numbered :data:`.model_specs.PANEL_FIRST_MODEL` or later."""
-    out: dict[str, tuple[str, str]] = {}
-    for folder in ensemble_registry.universal_member_dirs(base or locations.ensemble_dir()):
-        name = os.path.basename(folder)
-        if not ensemble_registry.member_is_starless(folder) and model_specs.in_panel(name):
-            out[name] = (ensemble_registry.UNIVERSAL_CLASS, folder)
-    return dict(sorted(out.items(), key=lambda item: model_number(item[0])))
-
-
-def model_number(name: str) -> int:
-    """``member_279`` → 279; -1 for a name without a number."""
-    tail = str(name).removeprefix("member_")
-    return int(tail) if tail.isdigit() else -1
+def universal_folders(base: str | None = None) -> dict[str, str]:
+    """``{name: folder}`` of the registered universal models with a checkpoint here, by number."""
+    folders = {os.path.basename(folder): folder
+               for folder in ensemble_registry.universal_member_dirs(base or locations.ensemble_dir())
+               if not ensemble_registry.member_is_starless(folder)}
+    return dict(sorted(folders.items(), key=lambda item: model_specs.model_number(item[0]) or -1))
 
 
 def field_pairs(records_dir: str, wanted: Sequence[int]) -> Iterator[tuple[int, np.ndarray, Image]]:
@@ -207,13 +197,15 @@ def _models_to_score(targets: dict[str, str], index: dict, identity: dict, *, fo
 
 
 def _chosen_targets(members: Iterable[str] | None) -> dict[str, str]:
-    """``{name: folder}`` of the named universal models, or of all of them."""
-    targets = {name: folder for name, (_cls, folder) in universal_targets().items()}
-    wanted = list(dict.fromkeys(ensemble_registry.member_name(m) for m in members or ()))
+    """``{name: folder}`` of the named universal models; of all of them for ``None``."""
+    targets = universal_folders()
+    if members is None:
+        return targets
+    wanted = list(dict.fromkeys(ensemble_registry.member_name(m) for m in members))
     unknown = [name for name in wanted if name not in targets]
     if unknown:
         raise RuntimeError("not a local universal model with a checkpoint: " + ", ".join(unknown))
-    return {name: targets[name] for name in wanted} if wanted else targets
+    return {name: targets[name] for name in wanted}
 
 
 def _write_json(path: str, value: dict) -> None:
@@ -252,7 +244,7 @@ class ScoreReport:
 
 def score_universal_models(cap: ProgressBar, *, members: Iterable[str] | None = None, force: bool = False,
                            spectra: bool = False, log: Callable[[str], None]) -> ScoreReport:
-    """Score the universal models (every one the panel lists, or ``members``)
+    """Score universal models (``members``, or every one with a checkpoint here)
     on the test fields with the knee-integrated PSNR, into the score store;
     every model scored also gets its spectra record.
 

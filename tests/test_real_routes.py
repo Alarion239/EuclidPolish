@@ -17,11 +17,11 @@ from astropy.wcs import WCS
 
 from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import cached_tiles, listing, nexus
-from euclid_polish.eval.stored_models import model_list, model_specs, prediction
+from euclid_polish.eval.stored_models import model_list, prediction
 from euclid_polish.io import disk
 from euclid_polish.web import app as web_app
 from euclid_polish.web import remote
-from euclid_polish.web.helpers import jwst_euclid, tile_download
+from euclid_polish.web.helpers import jwst_euclid, panel, tile_download
 from euclid_polish.web.helpers import viewer_data as vd
 from euclid_polish.web.jobs import REGISTRY
 from tests import _real_fixtures as fx
@@ -118,7 +118,7 @@ def test_models_payload(client):
     PANEL_FIRST_MODEL on; members still resolve."""
     payload = client.get("/api/models").get_json()
     assert payload["regime"] == "starfull" and "members" not in payload
-    assert payload["first_model"] == model_specs.PANEL_FIRST_MODEL
+    assert payload["first_model"] == panel.PANEL_FIRST_MODEL
     specs = {item["spec"]: item for item in payload["models"]}
     assert list(specs) == ["production"]
     assert specs["production"]["available"] and specs["production"]["members"] == [fx.PRODUCTION]
@@ -477,7 +477,7 @@ UNIVERSAL = "211·psnr"
 @pytest.fixture
 def universe(tmp_path, monkeypatch):
     store = fx.point_store(tmp_path, monkeypatch)
-    monkeypatch.setattr(model_specs, "PANEL_FIRST_MODEL", 0)     # 211 predates the panel's 257
+    monkeypatch.setattr(panel, "PANEL_FIRST_MODEL", 0)     # 211 predates the panel's 257
     models = fx.stub_models(tmp_path, monkeypatch, universal=(UNIVERSAL,))
     fx.make_nexus_field(n_tiles=2)
     runner = fx.StubRunner()
@@ -560,7 +560,7 @@ def test_real_default_tier_order(monkeypatch):
     assert vd._real_default_specs(outputs) == [
         "production", "universal:member_257", "universal:member_258",
         "milestone:member_257@200000", "milestone:member_257@1000000"]
-    monkeypatch.setattr(model_specs, "PANEL_FIRST_MODEL", 0)
+    monkeypatch.setattr(panel, "PANEL_FIRST_MODEL", 0)
     assert vd._real_default_specs(outputs) == [
         "production", "universal:member_211", "universal:member_257", "universal:member_258",
         "milestone:member_227@15000000", "milestone:member_257@200000",

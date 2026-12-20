@@ -3,7 +3,7 @@ training time and hardware and their score on the test fields.
 
 A universal model is one network that reads every knee of the input stretch
 at once (registry class ``universal``). The page lists those from
-:data:`~euclid_polish.eval.stored_models.model_specs.PANEL_FIRST_MODEL` on.
+:data:`~euclid_polish.web.helpers.panel.PANEL_FIRST_MODEL` on.
 
 * **Training time** of a model = Σ ``duration_s`` over every non-baseline row
   of its ``training_log.csv`` — rolled-back windows included (real compute),
@@ -32,14 +32,13 @@ from euclid_polish.eval.stored_models import (
     locations,
     model_details,
     model_specs,
-    model_table,
     score_store,
     scoring,
     training_time,
 )
-from euclid_polish.eval.stored_models.scoring import universal_targets
 from euclid_polish.io import tolerant
-from euclid_polish.web.helpers import training_jobs
+from euclid_polish.web.helpers import model_table, panel, training_jobs
+from euclid_polish.web.helpers.panel import universal_targets
 
 # Analysis scripts outside the package measure fields with these names.
 _test_pairs = scoring.field_pairs
@@ -181,9 +180,8 @@ def _universal_reference(name: str, scores: dict, identity_ok: bool) -> dict | N
             "stale": not (fresh and identity_ok), "model": name}
 
 
-def _model_row(name: str, cls: str, d: str, *, jobs: list[dict], by_member: dict,
-               scores: dict, identity_ok: bool, production: dict | None,
-               comparable: bool) -> dict:
+def _model_row(name: str, d: str, *, jobs: list[dict], by_member: dict,
+               scores: dict, identity_ok: bool, production: dict | None) -> dict:
     origin = model_details.read_origin(d) or {}
     tt = training_time.train_time(d)
     step = tt["steps"] if tt["steps"] is not None else model_details.last_step(d)
@@ -198,16 +196,14 @@ def _model_row(name: str, cls: str, d: str, *, jobs: list[dict], by_member: dict
                  "n_fields": tolerant.as_int(entry.get("n_fields")),
                  "stale": not (fresh and identity_ok), "scored_at": entry.get("scored_at")}
     vs = None
-    if score and score["mean"] is not None and production and production["mean"] is not None \
-            and comparable:
+    if score and score["mean"] is not None and production and production["mean"] is not None:
         vs = _round(score["mean"] - production["mean"])
     learned = stored.get("learned_knees") if fresh else None
     progress = model_table.training_progress(step, origin, by_member.get(name))
     return {
         "name": name, "label": ensemble_registry.member_label(name),
-        "spec": (model_specs.UNIVERSAL_PREFIX if cls == ensemble_registry.UNIVERSAL_CLASS
-                 else model_specs.MEMBER_PREFIX) + name,
-        "class": cls,
+        "spec": model_specs.UNIVERSAL_PREFIX + name,
+        "class": ensemble_registry.UNIVERSAL_CLASS,
         "num_res_blocks": tolerant.as_int(origin.get("num_res_blocks")),
         "steps": step,
         # The scored checkpoint's step and the training time/steps logged when
@@ -261,12 +257,11 @@ def universal_payload(starless: bool = False) -> dict:
     production_name = ensemble_registry.production_name(base)
     production = (_universal_reference(production_name, scores, identity_ok)
                   if production_name is not None else None)
-    models = [_model_row(name, cls, d, jobs=jobs, by_member=by_member, scores=scores,
-                         identity_ok=identity_ok, production=production,
-                         comparable=production is not None)
-              for name, (cls, d) in scoring.universal_targets(base).items()]
+    models = [_model_row(name, d, jobs=jobs, by_member=by_member, scores=scores,
+                         identity_ok=identity_ok, production=production)
+              for name, d in panel.universal_targets(base).items()]
     fasrc = [row for row in fasrc_universal_rows(jobs, registry)
-             if model_specs.in_panel(row["name"])]
+             if panel.in_panel(row["name"])]
     out.update({
         "available": bool(models or fasrc),
         "identity": identity,
@@ -279,7 +274,7 @@ def universal_payload(starless: bool = False) -> dict:
     })
     notes = out["notes"]
     missing = [n for n in registry["universal"]
-               if model_specs.in_panel(n) and n not in {m["name"] for m in models}]
+               if panel.in_panel(n) and n not in {m["name"] for m in models}]
     if missing:
         notes.append(f"{', '.join(missing)} {'is' if len(missing) == 1 else 'are'} registered "
                      "but not on disk with a checkpoint (pull in progress, or removed by the "
@@ -308,7 +303,8 @@ def job_universal_score(cap, *, members: list[str] | None = None, force: bool = 
     """:func:`~euclid_polish.eval.stored_models.scoring.score_universal_models`
     as a local job (``kind="universal-score"``): the job ``cap`` shows its
     progress and captures what it prints."""
-    return scoring.score_universal_models(cap, members=members, force=force, spectra=spectra,
+    names = list(panel.universal_targets()) if members is None else members
+    return scoring.score_universal_models(cap, members=names, force=force, spectra=spectra,
                                           log=print).to_dict()
 
 

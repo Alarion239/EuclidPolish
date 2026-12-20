@@ -4,7 +4,7 @@ FASRC-only rows, the payload of ``GET /ensemble/universal.json`` (scores, produc
 the panel's model-number cutoff, the score job (own store, reuse by fingerprint) and the pull job
 (registered BEFORE its rsync, never active). Fakes only: no TensorFlow model, no SSH.
 
-The fixtures number models below :data:`model_specs.PANEL_FIRST_MODEL`
+The fixtures number models below :data:`panel.PANEL_FIRST_MODEL`
 (257); ``env`` lowers the cutoff to 0 so they are listed, and the cutoff
 tests raise it back."""
 from __future__ import annotations
@@ -27,7 +27,6 @@ from euclid_polish.eval.knee_psnr import KNEE_GRID_E, integrated_psnr, knee_psnr
 from euclid_polish.eval.stored_models import (
     locations,
     model_specs,
-    model_table,
     networks,
     score_store,
     scoring,
@@ -38,7 +37,14 @@ from euclid_polish.observability import JobLog, JobRecord
 from euclid_polish.tracking import default_store
 from euclid_polish.training.target_blur import blur_target_array
 from euclid_polish.web import fasrc_jobs
-from euclid_polish.web.helpers import model_archive, model_pull, purge_requests, training_jobs
+from euclid_polish.web.helpers import (
+    model_archive,
+    model_pull,
+    model_table,
+    panel,
+    purge_requests,
+    training_jobs,
+)
 from euclid_polish.web.helpers import universal_models as um
 from euclid_polish.web.helpers import universal_spectra as us
 from euclid_polish.web.remote import STATE
@@ -101,7 +107,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(score_store, "N_FIELDS", 2)
     monkeypatch.setattr(model_table, "infer_checkpoint_num_res_blocks", lambda d: 32)
     monkeypatch.setattr(fasrc_jobs, "JOBLOG", JobLog(str(tmp_path / "joblog.csv")))
-    monkeypatch.setattr(model_specs, "PANEL_FIRST_MODEL", 0)   # the fixtures' 170–230 are listed
+    monkeypatch.setattr(panel, "PANEL_FIRST_MODEL", 0)   # the fixtures' 170–230 are listed
     return tmp_path
 
 
@@ -417,9 +423,9 @@ def test_the_panel_lists_only_models_from_the_first_model_on(env, monkeypatch):
     _job("90", ["member_230"], spec=[SPEC_LEARNED])
     _job("91", ["member_261"], spec=[SPEC_LEARNED])
     assert list(um.universal_targets(base)) == ["member_211", "member_257", "member_260"]
-    monkeypatch.setattr(model_specs, "PANEL_FIRST_MODEL", 257)
+    monkeypatch.setattr(panel, "PANEL_FIRST_MODEL", 257)
     assert list(um.universal_targets(base)) == ["member_257", "member_260"]
-    assert all(cls == er.UNIVERSAL_CLASS for cls, _d in um.universal_targets(base).values())
+    assert um.universal_targets(base)["member_257"] == os.path.join(base, "member_257")
     p = um.universal_payload()
     assert [m["name"] for m in p["models"]] == ["member_257", "member_260"]
     assert [r["name"] for r in p["fasrc"]] == ["member_261"]
@@ -879,4 +885,4 @@ def test_a_universal_model_archives_and_restores_as_a_universal_model(env, monke
     assert restored["member"] == "member_211"
     reg = er.load_registry(base)
     assert reg["universal"] == ["member_211"] and reg["active"] == ["member_170"]
-    assert um.universal_targets(base)["member_211"][0] == "universal"
+    assert "member_211" in um.universal_targets(base)

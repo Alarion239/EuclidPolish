@@ -20,6 +20,7 @@ from euclid_polish.eval.stored_models import (
     prediction,
     training_time,
 )
+from euclid_polish.web.helpers import panel
 
 LABELS = ["1·psnr", "2·psnr", "3·psnr"]
 
@@ -241,7 +242,7 @@ def test_universal_models_list_last_and_are_no_members(universe):
     assert model.fingerprint != checkpoints.spec_fingerprint("member", UNIVERSAL, "ckpt-211:10:100")
     # a universal model is never in the members list
     assert "member:member_211" not in by_spec
-    json.dumps(model_list.catalog_payload())
+    json.dumps(panel.catalog_payload())
 
 
 def test_the_panel_lists_production_and_universal_models_from_the_first_model_on(
@@ -249,20 +250,20 @@ def test_the_panel_lists_production_and_universal_models_from_the_first_model_on
     """``GET /api/models`` lists production and the universal models /
     milestones numbered PANEL_FIRST_MODEL (257) or later; every spec still
     resolves (``list_specs`` / ``resolve_spec`` are unchanged)."""
-    assert model_specs.PANEL_FIRST_MODEL == 257
-    payload = model_list.catalog_payload()
+    assert panel.PANEL_FIRST_MODEL == 257
+    payload = panel.catalog_payload()
     assert "members" not in payload and payload["first_model"] == 257
     assert [row["spec"] for row in payload["models"]] == ["production"]   # 211, 212 predate it
     assert model_list.resolve_spec("universal:211").kind == "universal"
-    monkeypatch.setattr(model_specs, "PANEL_FIRST_MODEL", 0)                   # read at call time
-    payload = model_list.catalog_payload()
+    monkeypatch.setattr(panel, "PANEL_FIRST_MODEL", 0)                   # read at call time
+    payload = panel.catalog_payload()
     assert payload["first_model"] == 0
     assert [row["spec"] for row in payload["models"]] == [
         "production", "universal:member_211", "universal:member_212"]    # no members
     json.dumps(payload)
     row = next(item for item in payload["models"] if item["spec"] == "universal:member_211")
     assert row["slug"] == "universal-member_211" and row["n_members"] == 1
-    assert [item.spec for item in model_list.panel_specs()] == [row["spec"] for row in payload["models"]]
+    assert [item.spec for item in panel.panel_specs()] == [row["spec"] for row in payload["models"]]
 
 
 @pytest.mark.parametrize(("name", "listed"), [
@@ -272,7 +273,7 @@ def test_the_panel_lists_production_and_universal_models_from_the_first_model_on
     ("gate:two", False),
 ])
 def test_in_panel_reads_the_model_number(name, listed):
-    assert model_specs.in_panel(name) is listed
+    assert panel.in_panel(name) is listed
 
 
 @pytest.mark.parametrize(("spec", "listed"), [
@@ -281,7 +282,7 @@ def test_in_panel_reads_the_model_number(name, listed):
     ("member:member_257", False), ("gate:spatial_gate_v1", False), ("mean", False), ("rbf", False),
 ])
 def test_is_panel_spec_is_production_or_a_listed_universal_model(spec, listed):
-    assert model_specs.is_panel_spec(spec) is listed
+    assert panel.is_panel_spec(spec) is listed
 
 
 def test_a_universal_model_without_a_checkpoint_is_listed_unavailable(universe):
@@ -354,3 +355,11 @@ def test_predict_a_universal_model(universe):
         model_list.resolve_spec("universal:999")
     with pytest.raises(ValueError, match="unavailable"):
         prediction.predict(model_list.resolve_spec("universal:212"), members)
+
+
+@pytest.mark.parametrize("spec", ["mean", "rbf", "gate:26m"])
+def test_a_combination_of_networks_is_refused_with_a_sentence(models, spec):
+    with pytest.raises(KeyError) as info:
+        model_list.resolve_spec(spec)
+    assert str(info.value) == (
+        f"{spec} combined several networks: it can only be opened from saved results")

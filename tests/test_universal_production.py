@@ -24,7 +24,7 @@ from euclid_polish.eval.stored_models import (
 from euclid_polish.io import fasrc_cache
 from euclid_polish.tracking import default_store
 from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import model_archive, system_alerts
+from euclid_polish.web.helpers import model_archive, panel, system_alerts
 from euclid_polish.web.helpers import universal_models as um
 from euclid_polish.web.routes import system
 
@@ -45,7 +45,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "VIS_DIR", str(tmp_path / "vis"))
     monkeypatch.setattr(Config, "TRACKING_DIR", str(tmp_path / "tracking"))
     monkeypatch.setattr(fasrc_cache, "records_local_dir", lambda: str(tmp_path / "no-records"))
-    monkeypatch.setattr(model_specs, "PANEL_FIRST_MODEL", 0)        # 211 / 238 predate the panel's 257
+    monkeypatch.setattr(panel, "PANEL_FIRST_MODEL", 0)        # 211 / 238 predate the panel's 257
     default_store().create_campaign("production test")
     base = locations.ensemble_dir()
     _member(base, 1, SINGLE)
@@ -102,7 +102,7 @@ def test_production_runs_the_universal_model_the_registry_names(env):
     assert spec.fingerprint == model_list.resolve_spec("universal:member_238").fingerprint
     assert spec.details["universal"] is True
     assert spec.details["model_spec"] == "universal:member_238"
-    payload = model_list.catalog_payload()
+    payload = panel.catalog_payload()
     assert payload["production_kind"] == "universal"
     assert payload["production"] == {"kind": "universal", "spec": "universal:member_238",
                                      "name": "member_238", "label": "Universal 238",
@@ -120,7 +120,7 @@ def test_without_a_pointer_there_is_no_production(env):
         "reason": "no model is production — choose one in Models › Universal"}
     spec = model_list.resolve_spec("production")
     assert not spec.available and spec.reads == () and spec.fingerprint is None
-    assert model_list.catalog_payload()["production_kind"] is None
+    assert panel.catalog_payload()["production_kind"] is None
     assert system.check_production()["title"] == "No universal model is production"
 
 

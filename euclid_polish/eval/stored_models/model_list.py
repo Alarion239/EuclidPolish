@@ -13,6 +13,13 @@ from euclid_polish.eval.stored_models import checkpoints, locations, milestones,
 from euclid_polish.io import tolerant
 
 
+class UnknownModelError(KeyError):
+    """No network answers to a spec; the message says why."""
+
+    def __str__(self) -> str:
+        return str(self.args[0])
+
+
 @dataclass(frozen=True)
 class ModelSpec:
     """One runnable (or explained-unavailable) network.
@@ -143,19 +150,16 @@ def list_specs() -> list[ModelSpec]:
     return [_production_spec(), *_member_specs(), *_universal_specs(), *_milestone_specs()]
 
 
-def panel_specs(specs: Sequence[ModelSpec] | None = None) -> list[ModelSpec]:
-    """The specs the web panel lists (:func:`.model_specs.is_panel_spec`), in catalog order."""
-    return [item for item in (list_specs() if specs is None else specs)
-            if model_specs.is_panel_spec(item.spec)]
-
-
 def resolve_spec(spec: str, specs: Sequence[ModelSpec] | None = None) -> ModelSpec:
-    """The catalog entry of one spec (:class:`KeyError` when unknown)."""
+    """The catalog entry of one spec (:class:`UnknownModelError` when there is none)."""
     wanted = model_specs.canonical_spec(spec)
     for item in (list_specs() if specs is None else specs):
         if item.spec == wanted:
             return item
-    raise KeyError(f"unknown model spec {wanted!r}")
+    if model_specs.spec_kind(wanted) in model_specs.COMBINATION_KINDS:
+        raise UnknownModelError(f"{wanted} combined several networks: "
+                                "it can only be opened from saved results")
+    raise UnknownModelError(f"unknown model spec {wanted!r}")
 
 
 def current_fingerprints(specs: Sequence[ModelSpec] | None = None) -> dict[str, str | None]:
@@ -179,17 +183,3 @@ def production_summary(specs: Sequence[ModelSpec] | None = None) -> dict[str, An
     return {"kind": "universal" if chosen else None, "spec": spec, "name": name,
             "label": model_specs.spec_label(spec) if chosen else production.label,
             "available": production.available, "reason": production.reason}
-
-
-def catalog_payload() -> dict[str, Any]:
-    """``GET /api/models``: production and the models the panel lists
-    (:func:`panel_specs`)."""
-    specs = list_specs()
-    production = production_summary(specs)
-    return {
-        "regime": "starfull",
-        "production_kind": production["kind"],
-        "production": production,
-        "first_model": model_specs.PANEL_FIRST_MODEL,
-        "models": [item.to_dict() for item in panel_specs(specs)],
-    }

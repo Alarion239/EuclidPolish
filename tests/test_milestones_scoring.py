@@ -25,6 +25,7 @@ from euclid_polish.eval.stored_models import (
     scoring,
 )
 from euclid_polish.io import fasrc_cache
+from euclid_polish.web.helpers import milestones as console_milestones
 from scripts import process_milestones as pm
 
 
@@ -212,7 +213,7 @@ def test_the_console_payload_joins_scores_and_jwst_scans(tmp_path, monkeypatch):
                    "production": {"knee_scan": scan}, "universal:member_218": {"knee_scan": scan},
                    "universal:member_258": {"knee_scan": scan}}}))
     (scores / "member_249.json").write_text(json.dumps({"identity": {}, "steps": {"200000": {"mean": 60.0}}}))
-    out = milestone_scores.report_payload()
+    out = console_milestones.report_payload()
     (m,) = out["members"]
     assert m["member"] == "member_257" and [r["step"] for r in m["steps"]] == [200000, 8000000]
     assert m["steps"][1]["spec"] == "milestone:member_257@8000000" and m["steps"][1]["hours"] == 37.3

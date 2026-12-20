@@ -168,8 +168,8 @@ def check_disk(entries: Sequence[tile_entry.TileEntry],
     if free - needed < MIN_FREE_BYTES:
         raise DiskSpaceError(
             f"not enough disk space: the outputs need {_gib(needed)}, {_gib(free)} is "
-            f"free and {_gib(MIN_FREE_BYTES)} must stay free — delete cached outputs "
-            "(POST /api/real/<source>/<id>/delete-outputs) or pick fewer tiles/models",
+            f"free and {_gib(MIN_FREE_BYTES)} must stay free — delete stored outputs "
+            "(tile_experiments.delete_tile_outputs) or pick fewer tiles/models",
             needed=needed, free=free)
     return needed
 
@@ -199,7 +199,7 @@ def plan(tile_refs: Iterable[tuple[str, str]], specs: Iterable[str]
         try:
             item = model_list.resolve_spec(spec, catalog)
         except KeyError as exc:
-            raise ValueError(str(exc.args[0]) if exc.args else str(exc)) from exc
+            raise ValueError(str(exc)) from exc
         if item.available:
             runnable.append(item)
         else:

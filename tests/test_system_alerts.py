@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 import pytest
 
 from euclid_polish.eval.stored_models import locations
+from euclid_polish.web.helpers import panel
 from euclid_polish.web.helpers import system_alerts as sa
 
 NOW = datetime(2026, 9, 27, 12, 0, tzinfo=UTC).timestamp()
@@ -165,7 +166,7 @@ def test_the_models_stage_counts_the_universal_models_the_panel_lists(monkeypatc
     none = stages(members={**MEMBERS, "universal": ["member_211"]})["models"]
     assert (none["state"], none["reason"], none["to"]) == ("unknown", "no universal models", "/models/universal")
     # the cutoff is read at call time
-    monkeypatch.setattr(sa.model_specs, "PANEL_FIRST_MODEL", 0)
+    monkeypatch.setattr(panel, "PANEL_FIRST_MODEL", 0)
     assert stages()["models"]["reason"] == "4 universal models"
     jobs = [_job("1", "member_217", member_spec=UNIVERSAL_SPEC)]
     assert stages(jobs=jobs)["models"]["reason"] == "1 new on FASRC"
@@ -175,7 +176,7 @@ def test_forks_of_universal_models_are_universal_models_to_pull(tmp_path, monkey
     """A fork inherits its source's knees: a fork of a FASRC-only universal
     model (its ledger recipe) or of a local universal model (its origin.json)
     is a universal model too."""
-    monkeypatch.setattr(sa.model_specs, "PANEL_FIRST_MODEL", 0)
+    monkeypatch.setattr(panel, "PANEL_FIRST_MODEL", 0)
     monkeypatch.setattr(locations, "ensemble_dir", lambda: str(tmp_path))
     (tmp_path / "member_170").mkdir()
     (tmp_path / "member_170" / "origin.json").write_text(json.dumps(
@@ -192,7 +193,7 @@ def test_forks_of_universal_models_are_universal_models_to_pull(tmp_path, monkey
 def test_the_models_stage_classifies_with_the_ledger_rule(monkeypatch):
     """The Home loop reads ``training_jobs.ledger_universal_names`` (forks of a
     universal model resolve through their source there), not its own guess."""
-    monkeypatch.setattr(sa.model_specs, "PANEL_FIRST_MODEL", 0)
+    monkeypatch.setattr(panel, "PANEL_FIRST_MODEL", 0)
     seen = []
 
     def ledger(jobs):
@@ -276,7 +277,7 @@ def sources(monkeypatch):
     monkeypatch.setattr(sa, "members_payload", lambda starless, jobs=(): MEMBERS)
     monkeypatch.setattr(sa, "training_jobs", lambda: [])
     monkeypatch.setattr(sa.nexus_plates, "list_runs", lambda: PLATES)
-    monkeypatch.setattr(sa.model_list, "catalog_payload", lambda: CATALOG)
+    monkeypatch.setattr(panel, "catalog_payload", lambda: CATALOG)
     sa.clear_cache()
     yield calls
     sa.clear_cache()

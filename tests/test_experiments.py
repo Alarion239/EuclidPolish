@@ -147,11 +147,12 @@ def test_unknown_experiment_ids(world):
             experiments.get_experiment(bad)
 
 
-def test_unknown_spec_errors_keep_their_quotes(world):
-    for spec in ("gate:doesnotexist", "mean", "rbf", "member:member_9"):
+def test_a_request_for_a_model_that_cannot_run_says_why(world):
+    for spec, reason in (("member:member_9", "unknown model spec 'member:member_9'"),
+                         ("mean", "mean combined several networks: it can only be opened from saved results")):
         with pytest.raises(ValueError) as info:
             experiments.plan([("nexus", "f200w-0000")], [spec])
-        assert str(info.value) == f"unknown model spec {model_specs.canonical_spec(spec)!r}"
+        assert str(info.value) == reason
 
 
 def _cache_files():

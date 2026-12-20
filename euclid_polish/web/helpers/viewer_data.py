@@ -91,6 +91,7 @@ from euclid_polish.web import job_config
 from euclid_polish.web.helpers import (
     fits_inspect,
     jwst_euclid,
+    panel,
     sky_records,
 )
 from euclid_polish.web.helpers.paths import (
@@ -1673,9 +1674,9 @@ def _real_source(params: dict[str, str]) -> str:
 
 def _real_default_specs(outputs: list[dict[str, Any]]) -> list[str]:
     """The specs with an output on some tile that the panel lists: production
-    and the models from :data:`model_specs.PANEL_FIRST_MODEL` on (older
+    and the models from :data:`.panel.PANEL_FIRST_MODEL` on (older
     outputs stay on disk; ``?models=`` still names any spec)."""
-    seen = {spec for tile in outputs for spec in tile if model_specs.is_panel_spec(spec)}
+    seen = {spec for tile in outputs for spec in tile if panel.is_panel_spec(spec)}
 
     def order(spec: str) -> tuple[int, list]:
         # natural order: milestone:member_257@200000 before …@1000000

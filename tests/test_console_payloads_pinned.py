@@ -20,7 +20,7 @@ import pytest
 from euclid_polish.eval import tile_experiments
 from euclid_polish.eval.real_tiles import listing, tile_entry, tile_results
 from euclid_polish.eval.stored_models import milestone_scores, model_list, model_specs
-from euclid_polish.web.helpers import sky_atlas
+from euclid_polish.web.helpers import panel, sky_atlas
 from tests import _real_fixtures as real
 
 REFERENCE = Path(__file__).resolve().parent / "golden" / "console_payloads.json"
@@ -44,13 +44,13 @@ def tile_payloads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[t
     """The real tiles of every source, the list of models and the experiments."""
     store = real.point_store(tmp_path, monkeypatch)
     real.stub_models(tmp_path, monkeypatch, universal=("238·psnr",))
-    monkeypatch.setattr(model_specs, "PANEL_FIRST_MODEL", 0)
+    monkeypatch.setattr(panel, "PANEL_FIRST_MODEL", 0)
     real.make_nexus_field()
     real.make_pair()
     real.make_eval_store()
     real.make_poster(store["poster"])
     real.make_real_field()
-    yield "sources", listing.sources_payload()
+    yield "sources", panel.sources_payload()
     entries = [entry for source in tile_entry.SOURCES for entry in listing.list_entries(source)]
     yield "entries", [entry.to_dict() for entry in entries]
     yield "headers", {entry.ref: dict(listing.required_lr_header(entry)) for entry in entries}
@@ -59,7 +59,7 @@ def tile_payloads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[t
         for entry in entries}
     yield "planes", {entry.ref: [[p["band"], float(p["data"].sum())] for p in listing.jwst_planes(entry)]
                      for entry in entries}
-    yield "catalog", model_list.catalog_payload()
+    yield "catalog", panel.catalog_payload()
     yield "specs", [spec.to_dict() for spec in model_list.list_specs()]
     refs = [(entry.source, entry.id) for entry in entries if entry.model_ready][:2]
     yield "experiment", tile_experiments.run_experiment(refs, list(MODELS), runner=real.StubRunner())

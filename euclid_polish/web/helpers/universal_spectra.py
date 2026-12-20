@@ -33,11 +33,13 @@ from euclid_polish.eval.model_spectra import (
 )
 from euclid_polish.eval.stored_models import (
     model_details,
+    model_specs,
     score_store,
     scoring,
     training_time,
 )
 from euclid_polish.io import tolerant
+from euclid_polish.web.helpers import panel
 
 
 def spectra_status(record: dict | None, d: str, identity: dict) -> str:
@@ -66,7 +68,7 @@ def _model_entry(name: str, d: str, *, scores: dict, identity: dict) -> tuple[di
     knees = origin.get("asinh_knees")
     row = {
         "name": name, "label": ensemble_registry.member_label(name),
-        "number": scoring.model_number(name),
+        "number": model_specs.model_number(name),
         "status": status,
         "computed_at": record.get("computed_at") if record else None,
         "n_fields": tolerant.as_int(record.get("n_fields")) if record else None,
@@ -101,7 +103,7 @@ def _entries() -> tuple[list[tuple[dict, dict | None]], dict]:
     identity = score_store.score_identity()
     scores = score_store.read_scores()
     entries = [_model_entry(name, d, scores=scores, identity=identity)
-               for name, (_cls, d) in scoring.universal_targets().items()]
+               for name, d in panel.universal_targets().items()]
     return entries, identity
 
 
@@ -147,10 +149,10 @@ def spectra_map_payload(name: str) -> dict | None:
     """One model's 2-D error-direction map (``GET
     /ensemble/universal/spectra/<name>.json``) with its summary row;
     ``None`` when ``name`` is no local universal model or has no map."""
-    targets = scoring.universal_targets()
+    targets = panel.universal_targets()
     if name not in targets:
         return None
-    row, record = _model_entry(name, targets[name][1], scores=score_store.read_scores(),
+    row, record = _model_entry(name, targets[name], scores=score_store.read_scores(),
                                identity=score_store.score_identity())
     if not record or not record.get("available") or not isinstance(record.get("map"), dict):
         return None

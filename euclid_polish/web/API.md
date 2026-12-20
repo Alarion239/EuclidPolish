@@ -405,7 +405,7 @@ a local job): **nothing is FASRC-gated**.
 - **Model specs** (`eval/stored_models/model_list.list_specs`; every spec
   below resolves — experiments, `?models=` — but `GET /api/models` lists only
   production and the universal models / milestones numbered
-  `model_specs.PANEL_FIRST_MODEL` (257) or later, `model_list.panel_specs`).
+  `panel.PANEL_FIRST_MODEL` (257) or later, `panel.panel_specs`).
   A spec is always one network:
   - `production`: the universal model the registry's `production` entry names;
     unavailable, with a `reason`, while none is chosen or its checkpoint
@@ -494,7 +494,7 @@ a local job): **nothing is FASRC-gated**.
   every tile restores none.
 - **Viewer collection `real`**: `GET /viewer/meta/real?source=<source>&models=<spec,…>`
   (default models: production and the universal models / milestones the
-  panel lists — numbered `model_specs.PANEL_FIRST_MODEL` (257) or later —
+  panel lists — numbered `panel.PANEL_FIRST_MODEL` (257) or later —
   with an output in that source; `?models=` still names any spec). Tiers `lr`
   (e⁻, LR WCS), `jwst` ("JWST (native)", MJy/sr, its own WCS; `?jwst_band=`
   picks a pair filter; for `source=nexus` ONE cube of every cached NIRCam
@@ -527,7 +527,7 @@ a local job): **nothing is FASRC-gated**.
 | GET | `/api/knee-attribution/pixel-types/file/<path:rel>` | `v` (ignored: a cache-buster) | `rel` = `<folder>/<name>`: one figure (`.png`) or `summary.json` of an analysis or comparison; 404 for anything outside the pixel-types folder. |
 | POST | `/api/knee-attribution/pixel-types/analyse` |  | Form `run_id` (a finished run), `models?` (comma list of the run's specs; default all) → local job `knee-pixel-types` (~2 min per model), `{ok, job_id, run_id}`; 400 `{ok:false, error}`. |
 | POST | `/api/knee-attribution/pixel-types/compare` |  | Form `a`, `b` (`<run_id>\|<model spec>`: two models, or one model in two runs; the runs must share a seed so they sampled the same pixels), `tag?` → local job `knee-pixel-types`, `{ok, job_id}`; 400 on a bad pair or different seeds. |
-| GET | `/api/models` |  | `{regime:"starfull", production_kind ("universal", or null while no model is production), production{kind: "universal"\|null, spec (the model production runs: "universal:member_279", or "production" while none is chosen), name\|null, label, available, reason}, first_model (= `PANEL_FIRST_MODEL`, 257), models:[{spec, kind, label, slug, members, member_names, reads, n_members, available, reason, fingerprint, member_fingerprints, details (the Model specs bullet)}]}` — only the specs the panel lists (`model_list.panel_specs`): production, then the universal models (`universal:member_<N>`, kind `universal`; `details` as in the Model specs bullet) and milestones numbered `first_model` or later; no mean, RBF, members or gate variants (they still resolve as specs). The `members` key was removed. `members` = the members the spec was built for (its staleness key), `reads` = the members it actually runs; `n_members` = `len(reads)` (a pruned gate: 6 of the 20 it was fitted with), `n_fitted` = `len(members)`. |
+| GET | `/api/models` |  | `{regime:"starfull", production_kind ("universal", or null while no model is production), production{kind: "universal"\|null, spec (the model production runs: "universal:member_279", or "production" while none is chosen), name\|null, label, available, reason}, first_model (= `PANEL_FIRST_MODEL`, 257), models:[{spec, kind, label, slug, members, member_names, reads, n_members, available, reason, fingerprint, member_fingerprints, details (the Model specs bullet)}]}` — only the specs the panel lists (`panel.panel_specs`): production, then the universal models (`universal:member_<N>`, kind `universal`; `details` as in the Model specs bullet) and milestones numbered `first_model` or later; active members are left out (they still resolve as specs). `mean`, `rbf` and `gate:<variant>` name saved results only: asking to run one is refused with that sentence. `reads` = the checkpoint the spec runs (empty while no model is production), `members` the same, `n_members` = `len(reads)`. |
 | GET | `/api/real/<source>` |  | `{source, label, description, count, tiles:[tile entry + models:{spec:{state, legacy, label, fingerprint, created, experiment_id, file, origin, summary, flux_ratio?{band: ΣSR/ΣLR}}} + production_state]}` (models = the tile's merged outputs; `flux_ratio` only on a scored output, so Sky › Targets plots and sorts the flux ratio without opening every card). 404 unknown source. |
 | GET | `/api/real/<source>/<identifier>` |  | Card: tile entry + `models:{spec:{state, legacy, label, kind, fingerprint, created, experiment_id, file, member_labels, combiner_kind, lr_sha, shape, origin, metrics{per_band, summary}, image_url}}` (store + legacy outputs), `production_state`, `legacy` (= `extras.legacy_sr`: the pre-C9 production-pipeline SR record or `null`), `runnable_models`, `experiments:[ids]`, `disk{tile_bytes, output_bytes, cache_bytes (member-SR cache), legacy_bytes (NEXUS / pair legacy SR files), total_bytes}`, `q1_tile` (the containing Q1 tile), `image_urls{tier: url}` (one per `m:<spec>` with an output), `files{lr?, sr?, "m:<spec>"?: project-relative FITS path}` (what the card's "Open in Files" opens — `/files?fits=<path>`; only files inside the inspectable roots; `sr` is a catalogue object's own evaluation SR), `viewer{collection:"real", params{source}, id}`. |
 | POST | `/api/real/<source>/<identifier>/delete-outputs` |  | Delete the tile's cached model outputs and member-SR cache (never the LR itself): `{ok, ref, removed:[paths], removed_count, cache_bytes_freed}`. |
@@ -948,7 +948,7 @@ Everything is local except `/ensemble/universal/pull` (FASRC). Local jobs
 return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
 `universal-pull`.
 
-- **Member row** (`eval/stored_models/model_table.py`; `members.json`,
+- **Member row** (`web/helpers/model_table.py`; `members.json`,
   `member/<name>.json` `row`): `{name, label ("NN·psnr"), starless, regime,
   origin (origin.json, with the training step's `jit_compile` and
   `mixed_precision` — the `ensemble_train` task params `xla` and `bf16`), op,
@@ -965,8 +965,8 @@ return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
   non-empty `asinh_knees` and a fixed `output_knee` or a `learned_output_knee`;
   `ensemble_registry.is_universal_origin`) registered under the registry's
   `universal` key (class `universal`; pulled by `/ensemble/universal/pull`).
-  The panel lists only those numbered `model_specs.PANEL_FIRST_MODEL` (257) or
-  later (`model_specs.in_panel`; `scoring.universal_targets`): the payload's `models` and `fasrc`
+  The panel lists only those numbered `panel.PANEL_FIRST_MODEL` (257) or
+  later (`panel.in_panel`; `panel.universal_targets`): the payload's `models` and `fasrc`
   rows and the score job's default set; older models still resolve as specs.
   The job log's recipe of a member is its add/fork job's run-wide params
   overridden by its `member_spec` entry; a FORK inherits its source's

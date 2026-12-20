@@ -177,24 +177,6 @@ def lr_header(entry: tile_entry.TileEntry) -> fits.Header | None:
     return get_tile(entry.source, entry.id, entry=entry).wcs_header
 
 
-def sources_payload() -> dict[str, Any]:
-    """``GET /api/real/sources``."""
-    out = []
-    for source in tile_entry.SOURCES:
-        try:
-            entries = list_entries(source)
-            reason = None
-        except Exception as exc:  # noqa: BLE001 - one broken source must not hide the others
-            entries, reason = [], f"{type(exc).__name__}: {exc}"
-        out.append({
-            "id": source, **tile_entry.SOURCE_INFO[source], "count": len(entries),
-            "model_ready": sum(entry.model_ready for entry in entries),
-            "has_jwst": any(entry.has_jwst for entry in entries),
-            "ready": bool(entries), "reason": reason,
-        })
-    return {"sources": out}
-
-
 def lr_path(entry: tile_entry.TileEntry) -> Path | None:
     """The FITS file a tile's LR is read from (``None`` when it is not one
     FITS file on disk): what "Open in Files" opens. A legacy-field tile names

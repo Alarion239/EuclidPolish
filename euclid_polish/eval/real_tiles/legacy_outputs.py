@@ -21,8 +21,8 @@ _NETWORK_KINDS = ("member", "universal", "milestone")
 
 def legacy_spec(record: Mapping[str, Any]) -> str | None:
     """The model spec a legacy SR record is an output of: its recorded
-    ``spec`` (records since C9), else its ``combiner_kind``; ``None`` when
-    neither names a C9 spec."""
+    ``spec``, else the one of its ``combiner_kind``; ``None`` when neither
+    names a model."""
     raw = record.get("spec")
     if raw:
         with contextlib.suppress(ValueError):
@@ -39,8 +39,8 @@ def _mtime_iso(path: Path) -> str | None:
 
 def legacy_record(inference: Mapping[str, Any] | None, *, directory: Path, origin: str,
                   ) -> dict[str, Any] | None:
-    """One pre-C9 SR (a NEXUS tile / pair ``inference`` record) as an
-    output-store style sidecar, or ``None`` when its file is missing.
+    """One SR outside the output store (a NEXUS tile / pair ``inference``
+    record) as a sidecar of that store, or ``None`` when its file is missing.
 
     ``fingerprint`` is the recorded ``spec_fingerprint`` or, for an older
     record of one network, rebuilt from its checkpoint fingerprint

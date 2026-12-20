@@ -43,6 +43,7 @@ from euclid_polish.model import Model
 from euclid_polish.observability.cancel import JobCancelled
 from euclid_polish.training.inference import infer_checkpoint_asinh_knees
 from euclid_polish.training.target_blur import blur_target_array
+from euclid_polish.web.helpers import panel
 
 #: 5: noise σ from lag-4 differences (the per-pixel σ of resampled NISP,
 #: 2.6× the old lag-1 estimate); 4: uniform sampling, per-sample weights and
@@ -145,12 +146,12 @@ def list_runs(limit: int = 200) -> list[dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 
 def candidate_models() -> list[dict[str, Any]]:
-    """The panel's universal and milestone specs (model_list.panel_specs)
+    """The panel's universal and milestone specs (:func:`.panel.panel_specs`)
     with their knees: available when the catalogue runs them and they read
     several knees (a milestone reads its member's knees)."""
     base = locations.ensemble_dir()
     out = []
-    for item in model_list.panel_specs():
+    for item in panel.panel_specs():
         if item.kind not in _KINDS or len(item.reads) != 1:
             continue
         if item.kind == "milestone":
@@ -248,6 +249,10 @@ def parse_request(form: Mapping[str, Any]) -> dict[str, Any]:
     for spec in specs:
         row = usable.get(spec)
         if row is None:
+            try:
+                model_list.resolve_spec(spec)
+            except model_list.UnknownModelError as exc:
+                raise ValueError(str(exc)) from exc
             raise ValueError(f"{spec}: not a universal or member model")
         if not row["available"]:
             raise ValueError(f"{spec}: {row['reason'] or 'unavailable'}")

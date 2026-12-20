@@ -18,7 +18,7 @@ Risks), so each stage reads the existing read-only checks:
   universal models (:func:`ledger_universal_names`, forks
   resolved through their source) that finished on FASRC and are not pulled
   yet; the panel lists models from
-  :data:`model_specs.PANEL_FIRST_MODEL` on;
+  :data:`panel.PANEL_FIRST_MODEL` on;
 * Production, Real SR — the ``production`` and ``real-sr`` checks of
   ``GET /api/system/alerts``;
 * Figures — the newest NEXUS render (:func:`nexus_plates.list_runs`) against
@@ -43,9 +43,8 @@ from typing import Any
 from urllib.parse import urlencode
 
 from euclid_polish import ensemble_registry
-from euclid_polish.eval.stored_models import model_list, model_specs
-from euclid_polish.eval.stored_models.model_table import members_payload
-from euclid_polish.web.helpers import nexus_plates
+from euclid_polish.web.helpers import nexus_plates, panel
+from euclid_polish.web.helpers.model_table import members_payload
 from euclid_polish.web.helpers.realism_overview import overview_payload
 from euclid_polish.web.helpers.training_jobs import ledger_universal_names, training_jobs
 
@@ -348,8 +347,8 @@ def universal_on_fasrc(
     """Universal models (the job log's, forks included) that finished on FASRC
     in the last :data:`WAITING_DAYS` and are neither registered, active nor
     archived: they are pulled on Models › Universal. Only models the panel
-    lists (:func:`model_specs.in_panel`)."""
-    return [name for name in _split_waiting(jobs, members, now)[1] if model_specs.in_panel(name)]
+    lists (:func:`panel.in_panel`)."""
+    return [name for name in _split_waiting(jobs, members, now)[1] if panel.in_panel(name)]
 
 
 def models_stage(
@@ -368,7 +367,7 @@ def models_stage(
             to=to,
             detail=f"{who} finished on FASRC and are not pulled: Pull on Models › Universal.",
         )
-    n = len([name for name in m.get("universal") or [] if model_specs.in_panel(name)])
+    n = len([name for name in m.get("universal") or [] if panel.in_panel(name)])
     return _stage(
         "models",
         "current" if n else "unknown",
@@ -540,7 +539,7 @@ def loop_payload(
     members = _safe(lambda: members_payload(False, training_jobs()), {}, errors, "members")
     jobs = _safe(training_jobs, [], errors, "jobs")
     plates = _safe(nexus_plates.list_runs, {"runs": []}, errors, "plates")
-    catalog = _safe(model_list.catalog_payload, {}, errors, "catalog")
+    catalog = _safe(panel.catalog_payload, {}, errors, "catalog")
     stages = loop_stages(
         alerts=alert_payload, overview=overview, members=members, jobs=jobs, plates=plates, catalog=catalog
     )

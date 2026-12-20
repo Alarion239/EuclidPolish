@@ -64,7 +64,7 @@ def load_output(entry: tile_entry.TileEntry, spec: str, *, current: str | None =
 
 
 def disk_usage(entry: tile_entry.TileEntry) -> dict[str, int]:
-    """Bytes a tile occupies: its own cache (``tile`` source), its C9 model
+    """Bytes a tile occupies: its own cache (``tile`` source), its model
     outputs, its member-SR cache and its legacy SR files (NEXUS / pair
     inference); ``total_bytes`` sums them."""
     def size(path: Path) -> int:
@@ -84,7 +84,7 @@ def disk_usage(entry: tile_entry.TileEntry) -> dict[str, int]:
 
 
 def output_path(entry: tile_entry.TileEntry, spec: str, meta: Mapping[str, Any]) -> Path | None:
-    """The FITS file one model output of a tile lives in (the C9 store's
+    """The FITS file one model output of a tile lives in (the store's
     ``<slug>.fits`` or a legacy SR read in place; ``None`` when missing)."""
     if meta.get("legacy"):
         raw = meta.get("path")

@@ -31,7 +31,7 @@ from euclid_polish.eval.real_tiles import (
 from euclid_polish.eval.stored_models import model_list, model_specs, output_store
 from euclid_polish.io import disk
 from euclid_polish.web import errors
-from euclid_polish.web.helpers import jwst_euclid, sky_atlas, tile_download
+from euclid_polish.web.helpers import jwst_euclid, panel, sky_atlas, tile_download
 from euclid_polish.web.helpers.paths import _safe_relpath, root_of
 from euclid_polish.web.jobs import REGISTRY, start_exclusive
 
@@ -62,10 +62,10 @@ def _model_rows(entry: tile_entry.TileEntry, current: dict[str, str | None], *,
                 full: bool) -> tuple[dict, dict]:
     """``(models, outputs)`` of a tile: one row per spec with an output (the
     C9 store or a legacy SR read in place, :func:`tile_results.tile_outputs`)
-    that the panel lists (:func:`model_specs.is_panel_spec`; older outputs
+    that the panel lists (:func:`.panel.is_panel_spec`; older outputs
     stay on disk)."""
     outputs = {spec: meta for spec, meta in tile_results.tile_outputs(entry, current).items()
-               if model_specs.is_panel_spec(spec)}
+               if panel.is_panel_spec(spec)}
     rows = {}
     for spec, meta in outputs.items():
         metrics = meta.get("metrics") or {}
@@ -132,7 +132,7 @@ def _card(entry: tile_entry.TileEntry) -> dict:
         "production_state": sky_atlas.production_state(
             entry, current.get(model_specs.SPEC_PRODUCTION), outputs),
         "legacy": entry.extras.get("legacy_sr"),
-        "runnable_models": [item.spec for item in model_list.panel_specs(specs) if item.available],
+        "runnable_models": [item.spec for item in panel.panel_specs(specs) if item.available],
         "experiments": tile_experiments.experiments_for_tile(entry.source, entry.id),
         "disk": tile_results.disk_usage(entry),
         "q1_tile": q1_tile.to_dict() if q1_tile is not None else None,
@@ -204,7 +204,7 @@ def _register_tiles(app):
 
     @app.get("/api/real/sources")
     def api_real_sources():
-        return jsonify(listing.sources_payload())
+        return jsonify(panel.sources_payload())
 
     @app.get("/api/real/<source>")
     def api_real_list(source: str):
@@ -299,7 +299,7 @@ def _register_tile_jobs(app):
 def _register_models(app):
     @app.get("/api/models")
     def api_models():
-        return jsonify(model_list.catalog_payload())
+        return jsonify(panel.catalog_payload())
 
     @app.post("/api/experiments")
     def api_experiments_start():

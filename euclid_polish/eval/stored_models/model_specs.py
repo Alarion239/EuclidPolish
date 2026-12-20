@@ -19,13 +19,10 @@ UNIVERSAL_PREFIX = "universal:"
 SPEC_MEAN = "mean"
 SPEC_RBF = "rbf"
 GATE_PREFIX = "gate:"
+COMBINATION_KINDS = (SPEC_MEAN, SPEC_RBF, "gate")
 _GATE_DIR_PREFIX = "spatial_gate_"
 #: The gate variant that was production, so its outputs are stored as production's.
 _PRODUCTION_GATE = "combiner"
-
-#: The first model the web panel lists: the specialist members and the
-#: universal models before it are left out of every list.
-PANEL_FIRST_MODEL = 257
 
 _MEMBER_DIGITS = re.compile(r"^\d{1,6}$")
 _VARIANT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
@@ -183,22 +180,8 @@ def spec_label(spec: str) -> str:
     return f"Member {label}"
 
 
-def _model_number(text: str) -> int | None:
+def model_number(text: str) -> int | None:
     """``member_257`` / ``257·psnr`` / ``universal:member_257`` /
     ``milestone:member_257@2000000`` → 257 (``None`` for no member)."""
     match = re.search(r"(?:member_|^|:)(\d{1,6})(?:·|@|$)", str(text))
     return int(match.group(1)) if match else None
-
-
-def in_panel(name: str) -> bool:
-    """Whether the web panel lists this model (a member name, label or spec):
-    one numbered :data:`PANEL_FIRST_MODEL` or later."""
-    number = _model_number(name)
-    return number is not None and number >= PANEL_FIRST_MODEL
-
-
-def is_panel_spec(spec: str) -> bool:
-    """Whether the web panel lists a spec: production, or a universal model or
-    milestone from :data:`PANEL_FIRST_MODEL` on."""
-    return spec == SPEC_PRODUCTION or (
-        spec.startswith((UNIVERSAL_PREFIX, MILESTONE_PREFIX)) and in_panel(spec))

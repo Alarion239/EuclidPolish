@@ -11,15 +11,15 @@ from flask import jsonify, request
 
 from euclid_polish import ensemble_registry
 from euclid_polish.ensemble_registry import member_name
-from euclid_polish.eval.stored_models import model_table, training_curves
+from euclid_polish.eval.stored_models import training_curves
 from euclid_polish.eval.stored_models.locations import ensemble_dir
-from euclid_polish.eval.stored_models.scoring import universal_targets
 from euclid_polish.web import errors
 from euclid_polish.web.fasrc_gate import requires_fasrc
 from euclid_polish.web.fasrc_pipeline import TaskParamError
-from euclid_polish.web.helpers import milestones
+from euclid_polish.web.helpers import milestones, model_table
 from euclid_polish.web.helpers.model_archive import job_archive_member, job_restore_member
 from euclid_polish.web.helpers.model_pull import job_universal_pull
+from euclid_polish.web.helpers.panel import universal_targets
 from euclid_polish.web.helpers.remote_curves import remote_training_curves
 from euclid_polish.web.helpers.training_jobs import (
     ledger_universal_names,

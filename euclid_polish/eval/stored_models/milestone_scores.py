@@ -9,7 +9,7 @@ from typing import Any
 from euclid_polish.config import Config
 from euclid_polish.eval.stored_models import model_specs, score_store, scoring
 from euclid_polish.io import atomic as atomic_files
-from euclid_polish.io import fasrc_cache, tolerant
+from euclid_polish.io import fasrc_cache
 
 
 def scores_dir() -> Path:
@@ -59,51 +59,3 @@ def resolution_dir() -> Path:
     return Path(Config.DATA_DIR) / "jwst_euclid_overlap" / "milestones"
 
 
-def _knee_scan(model: dict[str, Any]) -> list[dict[str, float]]:
-    """A model's ½-coherence resolution (arcsec) against JWST at each
-    surface brightness of its knee scan."""
-    out = []
-    for e in model.get("knee_scan") or []:
-        res = e.get("resolution_coherence") or {}
-        if res.get("arcsec") is not None and e.get("sb") is not None:
-            out.append({"multiple": float(e.get("multiple", 0.0)), "sb": float(e["sb"]),
-                        "arcsec": float(res["arcsec"])})
-    return out
-
-
-def report_payload() -> dict[str, Any]:
-    """Models › Universal › Milestones: every member with scored milestones,
-    per step its synthetic score (∫PSNR per band and their mean, training
-    hours, learned output knees), and per band the JWST resolution knee
-    scans of its milestones beside the reference models measured in the same
-    reports (production, other universal models, the input). Local files
-    only."""
-    reports = {band: tolerant.read_json(resolution_dir() / f"resolution_{band}.json") or {}
-               for band in RESOLUTION_BANDS}
-    members = []
-    for path in sorted(scores_dir().glob("member_*.json")):
-        member = path.stem
-        if not model_specs.in_panel(member):
-            continue
-        steps = read_scores(member).get("steps") or {}
-        rows = []
-        for key in sorted(steps, key=int):
-            e = steps[key]
-            rows.append({"step": int(key), "spec": model_specs.milestone_spec(member, int(key)),
-                         "mean": e.get("mean"), "integrated": e.get("integrated"),
-                         "hours": e.get("scored_hours"), "learned_knees": e.get("learned_knees"),
-                         "scored_at": e.get("scored_at")})
-        resolution = {}
-        for band, rep in reports.items():
-            own = f"{model_specs.MILESTONE_PREFIX}{member}@"
-            models = {spec: _knee_scan(m) for spec, m in (rep.get("models") or {}).items()
-                      if spec.startswith(own)
-                      or (model_specs.spec_kind(spec) != "milestone" and model_specs.is_panel_spec(spec))}
-            if any(spec.startswith(own) for spec in models):
-                meta = rep.get("meta") or {}
-                resolution[band] = {"jwst_filter": meta.get("jwst_filter"),
-                                    "noise_sb": meta.get("euclid_noise_sb"),
-                                    "models": {k: v for k, v in models.items() if v}}
-        if rows:
-            members.append({"member": member, "steps": rows, "resolution": resolution})
-    return {"members": members}
