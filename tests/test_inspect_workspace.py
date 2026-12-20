@@ -22,6 +22,7 @@ from euclid_polish.config import Config
 from euclid_polish.photometry import adu_per_s_to_electrons_factor
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import fits_inspect, paths, viewer_data
+from euclid_polish.web.helpers.fits_inspect import opening, planes, statistics
 from euclid_polish.web.viewer import fits_file
 
 # ---------------------------------------------------------------------------
@@ -317,7 +318,7 @@ class TestSummary:
         _write(raw, [fits.PrimaryHDU(np.zeros((4, 4), np.float32)), fits.ImageHDU(np.zeros((4, 4)))])
         with open(raw, "rb") as src, gzip.open(path, "wb") as dst:
             dst.write(src.read())
-        monkeypatch.setattr(fits_inspect, "GZIP_SCAN_BYTES", 1)
+        monkeypatch.setattr(opening, "GZIP_SCAN_BYTES", 1)
         summary = fits_inspect.file_summary(path, cards=True)
         assert len(summary["hdus"]) == 1 and summary["scan_truncated"] is True
         assert summary["hdus"][0]["shape"] == [4, 4] and summary["hdus"][0]["cards"]
@@ -372,18 +373,18 @@ class TestPlanes:
     def test_stride_sample_above_the_block_limit(self, roots, monkeypatch):
         data = np.arange(100, dtype=np.float32).reshape(10, 10)
         path = _write(roots["eval"] / "big.fits", [fits.PrimaryHDU(data)])
-        monkeypatch.setattr(fits_inspect, "BLOCK_MEAN_MAX_PIXELS", 10)
+        monkeypatch.setattr(planes, "BLOCK_MEAN_MAX_PIXELS", 10)
         served = fits_inspect.read_plane(path, 0, bin=3)
         assert served.method == "stride" and served.offset == 1.0
         np.testing.assert_array_equal(served.data, data[1::3, 1::3])
 
     def test_auto_bin_and_output_cap(self, roots, monkeypatch):
         path = _write(roots["eval"] / "wide.fits", [fits.PrimaryHDU(np.zeros((6, 40), np.float32))])
-        monkeypatch.setattr(fits_inspect, "MAX_VIEW_SIDE", 10)
+        monkeypatch.setattr(planes, "MAX_VIEW_SIDE", 10)
         assert fits_inspect.read_plane(path, 0).bin == 4
-        monkeypatch.setattr(fits_inspect, "MAX_OUTPUT_SIDE", 20)
+        monkeypatch.setattr(planes, "MAX_OUTPUT_SIDE", 20)
         assert fits_inspect.read_plane(path, 0, bin=1, max_side=1000).bin == 2   # the cap wins
-        assert fits_inspect.choose_bin(10, 10, None, 2048) == 1
+        assert planes.choose_bin(10, 10, None, 2048) == 1
 
     def test_compressed_plane_too_large_is_413(self, roots, monkeypatch):
         path = str(roots["eval"] / "c.fits.gz")
@@ -392,7 +393,7 @@ class TestPlanes:
         with open(raw, "rb") as src, gzip.open(path, "wb") as dst:
             dst.write(src.read())
         assert fits_inspect.read_plane(path, 0).data.shape == (8, 8)
-        monkeypatch.setattr(fits_inspect, "MAX_DECOMPRESS_BYTES", 16)
+        monkeypatch.setattr(planes, "MAX_DECOMPRESS_BYTES", 16)
         with pytest.raises(fits_inspect.InspectError) as exc:
             fits_inspect.read_plane(path, 0)
         assert exc.value.code == 413 and "download" in str(exc.value)
@@ -418,7 +419,7 @@ class TestStats:
 
     def test_array_stats(self):
         values = np.array([[1.0, 2.0, np.nan], [3.0, np.inf, -4.0]])
-        stats = fits_inspect.array_stats(values, bins=4)
+        stats = statistics.array_stats(values, bins=4)
         assert stats["n"] == 6 and stats["n_finite"] == 4 and stats["n_nan"] == 1
         assert stats["n_posinf"] == 1 and stats["n_negative"] == 1
         assert stats["min"] == -4.0 and stats["max"] == 3.0 and stats["mean"] == pytest.approx(0.5)
@@ -428,20 +429,20 @@ class TestStats:
         assert sum(hist["counts"]) + hist["below"] + hist["above"] == 4
 
     def test_all_nan_plane(self):
-        stats = fits_inspect.array_stats(np.full((3, 3), np.nan))
+        stats = statistics.array_stats(np.full((3, 3), np.nan))
         assert stats["n_finite"] == 0 and stats["min"] is None and stats["histogram"] is None
 
     def test_plane_stats_samples_large_planes(self, band_cube, monkeypatch):
         stats = fits_inspect.plane_stats(band_cube, 0, 2)
         assert stats["plane"] == 2 and stats["sampled"] is None
         assert stats["min"] == 2 * 16 * 20 and stats["sum"] is not None
-        monkeypatch.setattr(fits_inspect, "MAX_STATS_PIXELS", 16)
+        monkeypatch.setattr(statistics, "MAX_STATS_PIXELS", 16)
         sampled = fits_inspect.plane_stats(band_cube, 0, 0)
         assert sampled["sampled"] > 1 and sampled["sum"] is None
 
     def test_vector_series(self, roots, monkeypatch):
         path = _write(roots["eval"] / "v.fits", [fits.PrimaryHDU(np.arange(10, dtype=np.float32))])
-        monkeypatch.setattr(fits_inspect, "VECTOR_MAX_POINTS", 4)
+        monkeypatch.setattr(statistics, "VECTOR_MAX_POINTS", 4)
         series = fits_inspect.vector_series(path, 0)
         assert series["step"] == 3 and series["series"]["x"] == [0, 3, 6, 9]
         assert series["series"]["y"] == [0.0, 3.0, 6.0, 9.0] and series["n_points"] == 10
