@@ -31,6 +31,9 @@ from euclid_polish.sky.generation.cosmos_tng_prior import (
 PHZ_EMPIRICAL_KIND = "phz_empirical_kron_tng_draw"
 PHZ_EMPIRICAL_VERSION = 1
 
+#: Objects that are more likely spurious than this are left out.
+MAXIMUM_SPURIOUS_PROBABILITY = 0.5
+
 
 @dataclass(frozen=True)
 class PhzTngDraw(CosmosTngDraw):
@@ -85,6 +88,137 @@ def _decoded_density(payload: dict[str, Any]) -> np.ndarray:
     return np.frombuffer(raw, dtype="<f4").reshape(shape).astype(np.float64)
 
 
+@dataclass(frozen=True)
+class _RedshiftPdfs:
+    """Redshift PDFs of the catalog objects: one row per object, with unit sum, on common bins."""
+
+    row_of: dict[str, int]
+    probability: np.ndarray
+    z_edges: np.ndarray
+
+
+@dataclass(frozen=True)
+class _CatalogGalaxy:
+    """One usable catalog row. ``weight`` is the probability that the object is a galaxy."""
+
+    pdf_row: int
+    magnitude: float
+    log_radius: float
+    weight: float
+
+
+def _read_area(path: Path) -> tuple[Any, float]:
+    """Version of the catalog, and its area in arcmin2."""
+    try:
+        meta = json.loads(path.read_text())
+        area_arcmin2 = float(meta["area_arcmin2"])
+    except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
+        raise ValueError("Euclid population metadata has no valid area") from exc
+    if not np.isfinite(area_arcmin2) or area_arcmin2 <= 0.0:
+        raise ValueError("Euclid population area must be positive")
+    return meta.get("catalog_version"), area_arcmin2
+
+
+def _read_redshift_pdfs(path: Path) -> _RedshiftPdfs:
+    try:
+        with np.load(path, allow_pickle=False) as data:
+            object_ids = np.asarray(data["object_id"]).astype(str)
+            probability = np.asarray(data["probability"], dtype=np.float64)
+            z_edges = np.asarray(data["z_edges"], dtype=np.float64)
+    except (OSError, KeyError, ValueError) as exc:
+        raise ValueError("Euclid PHZ PDF cache is unavailable or malformed") from exc
+    if probability.shape != (object_ids.size, z_edges.size - 1):
+        raise ValueError("Euclid PHZ PDF arrays are not aligned")
+    if (
+        z_edges.ndim != 1 or z_edges.size < 2
+        or not np.isfinite(z_edges).all() or np.any(np.diff(z_edges) <= 0.0)
+        or not np.isfinite(probability).all() or np.any(probability < 0.0)
+        or not np.allclose(probability.sum(axis=1), 1.0, rtol=1e-5, atol=1e-6)
+    ):
+        raise ValueError("Euclid PHZ PDFs or redshift edges are invalid")
+    if object_ids.size != np.unique(object_ids).size:
+        raise ValueError("Euclid PHZ PDF cache contains duplicate object IDs")
+    return _RedshiftPdfs(
+        {object_id: index for index, object_id in enumerate(object_ids)}, probability, z_edges)
+
+
+def _read_galaxies(path: Path, pdfs: _RedshiftPdfs) -> tuple[list[_CatalogGalaxy], int]:
+    """The usable galaxies of the catalog, and the number of all its rows."""
+    galaxies, rows = [], 0
+    with path.open(newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            rows += 1
+            pdf_row = pdfs.row_of.get(str(row.get("object_id") or ""))
+            galaxy = None if pdf_row is None else _catalog_galaxy(row, pdf_row)
+            if galaxy is not None:
+                galaxies.append(galaxy)
+    if not galaxies or float(np.sum([galaxy.weight for galaxy in galaxies])) <= 0.0:
+        raise ValueError("Euclid cache has no usable PHZ Kron galaxy rows")
+    return galaxies, rows
+
+
+def _catalog_galaxy(row: dict[str, str], pdf_row: int) -> _CatalogGalaxy | None:
+    """The galaxy of one catalog row, or None if a value is missing or unusable."""
+    try:
+        point_like = float(row["point_like_prob"])
+        spurious = float(row.get("spurious_prob") or 0.0)
+        semimajor = float(row["semimajor_axis"])
+        ellipticity = float(row["ellipticity"])
+        kron_flux_uJy = float(row["flux_detection_total_uJy"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (
+        np.isfinite(point_like) and 0.0 <= point_like < 1.0
+        and np.isfinite(spurious) and spurious <= MAXIMUM_SPURIOUS_PROBABILITY
+        and np.isfinite(semimajor) and semimajor > 0.0
+        and np.isfinite(ellipticity) and 0.0 <= ellipticity < 1.0
+        and np.isfinite(kron_flux_uJy) and kron_flux_uJy > 0.0
+    ):
+        return None
+    radius_arcsec = Config.VIS_PIXEL_SCALE_ARCSEC * semimajor * math.sqrt(1.0 - ellipticity)
+    magnitude = float(uJy_to_ab_mag(kron_flux_uJy))
+    if not (np.isfinite(radius_arcsec) and radius_arcsec > 0.0 and np.isfinite(magnitude)):
+        return None
+    return _CatalogGalaxy(pdf_row, magnitude, math.log10(radius_arcsec), 1.0 - point_like)
+
+
+def _bins_of(values: np.ndarray, edges: np.ndarray) -> np.ndarray:
+    bins = np.searchsorted(edges, values, side="right") - 1
+    if np.any(bins < 0) or np.any(bins >= edges.size - 1):
+        raise RuntimeError("empirical population binning lost an outlier")
+    return bins
+
+
+@dataclass(frozen=True)
+class _DensityGrid:
+    """Galaxies per arcmin2 and cell over redshift, Kron magnitude and log10 radius."""
+
+    density: np.ndarray
+    z_edges: np.ndarray
+    magnitude_edges: np.ndarray
+    log_radius_edges: np.ndarray
+
+    @classmethod
+    def of(cls, galaxies: list[_CatalogGalaxy], pdfs: _RedshiftPdfs, area_arcmin2: float, *,
+           magnitude_bin_width: float, log_radius_bin_width: float) -> _DensityGrid:
+        """Spread every galaxy over redshift with its PDF."""
+        magnitude = np.asarray([galaxy.magnitude for galaxy in galaxies], dtype=np.float64)
+        log_radius = np.asarray([galaxy.log_radius for galaxy in galaxies], dtype=np.float64)
+        magnitude_edges = _covering_edges(magnitude, magnitude_bin_width)
+        log_radius_edges = _covering_edges(log_radius, log_radius_bin_width)
+        density = np.zeros(
+            (pdfs.z_edges.size - 1, magnitude_edges.size - 1, log_radius_edges.size - 1), dtype=np.float64)
+        for galaxy, magnitude_bin, radius_bin in zip(
+                galaxies, _bins_of(magnitude, magnitude_edges), _bins_of(log_radius, log_radius_edges),
+                strict=True):
+            density[:, magnitude_bin, radius_bin] += galaxy.weight * pdfs.probability[galaxy.pdf_row]
+        density /= area_arcmin2
+        return cls(np.asarray(density, dtype="<f4"), pdfs.z_edges, magnitude_edges, log_radius_edges)
+
+    def sha256(self) -> str:
+        return hashlib.sha256(self.density.tobytes()).hexdigest()
+
+
 def build_phz_galaxy_population_payload(
     catalog_path: str | Path,
     pdf_path: str | Path,
@@ -101,137 +235,23 @@ def build_phz_galaxy_population_payload(
     No magnitude or radius clipping is applied, so rare bright and large
     catalogue objects remain in the draw distribution.
     """
-    catalog_path = Path(catalog_path)
-    pdf_path = Path(pdf_path)
-    meta_path = Path(meta_path)
-    try:
-        meta = json.loads(meta_path.read_text())
-        area_arcmin2 = float(meta["area_arcmin2"])
-    except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
-        raise ValueError("Euclid population metadata has no valid area") from exc
-    if not np.isfinite(area_arcmin2) or area_arcmin2 <= 0.0:
-        raise ValueError("Euclid population area must be positive")
-
-    try:
-        with np.load(pdf_path, allow_pickle=False) as data:
-            pdf_ids = np.asarray(data["object_id"]).astype(str)
-            probability = np.asarray(data["probability"], dtype=np.float64)
-            z_edges = np.asarray(data["z_edges"], dtype=np.float64)
-    except (OSError, KeyError, ValueError) as exc:
-        raise ValueError("Euclid PHZ PDF cache is unavailable or malformed") from exc
-    if probability.shape != (pdf_ids.size, z_edges.size - 1):
-        raise ValueError("Euclid PHZ PDF arrays are not aligned")
-    if (
-        z_edges.ndim != 1 or z_edges.size < 2
-        or not np.isfinite(z_edges).all() or np.any(np.diff(z_edges) <= 0.0)
-        or not np.isfinite(probability).all() or np.any(probability < 0.0)
-        or not np.allclose(probability.sum(axis=1), 1.0, rtol=1e-5, atol=1e-6)
-    ):
-        raise ValueError("Euclid PHZ PDFs or redshift edges are invalid")
-    if pdf_ids.size != np.unique(pdf_ids).size:
-        raise ValueError("Euclid PHZ PDF cache contains duplicate object IDs")
-    pdf_index = {object_id: index for index, object_id in enumerate(pdf_ids)}
-
-    selected_pdf_index: list[int] = []
-    magnitude: list[float] = []
-    log_radius: list[float] = []
-    weight: list[float] = []
-    catalog_rows = 0
-    with catalog_path.open(newline="", encoding="utf-8") as handle:
-        for row in csv.DictReader(handle):
-            catalog_rows += 1
-            index = pdf_index.get(str(row.get("object_id") or ""))
-            if index is None:
-                continue
-            try:
-                point_like = float(row["point_like_prob"])
-                spurious = float(row.get("spurious_prob") or 0.0)
-                semimajor = float(row["semimajor_axis"])
-                ellipticity = float(row["ellipticity"])
-                kron_flux_uJy = float(row["flux_detection_total_uJy"])
-            except (KeyError, TypeError, ValueError):
-                continue
-            if not (
-                np.isfinite(point_like) and 0.0 <= point_like <= 1.0
-                and np.isfinite(spurious) and spurious <= 0.5
-                and np.isfinite(semimajor) and semimajor > 0.0
-                and np.isfinite(ellipticity) and 0.0 <= ellipticity < 1.0
-                and np.isfinite(kron_flux_uJy) and kron_flux_uJy > 0.0
-            ):
-                continue
-            galaxy_weight = 1.0 - point_like
-            if galaxy_weight <= 0.0:
-                continue
-            radius_arcsec = (
-                Config.VIS_PIXEL_SCALE_ARCSEC
-                * semimajor
-                * math.sqrt(1.0 - ellipticity)
-            )
-            kron_magnitude = float(uJy_to_ab_mag(kron_flux_uJy))
-            if not (
-                np.isfinite(radius_arcsec) and radius_arcsec > 0.0
-                and np.isfinite(kron_magnitude)
-            ):
-                continue
-            selected_pdf_index.append(index)
-            magnitude.append(kron_magnitude)
-            log_radius.append(math.log10(radius_arcsec))
-            weight.append(galaxy_weight)
-
-    if not weight or float(np.sum(weight)) <= 0.0:
-        raise ValueError("Euclid cache has no usable PHZ Kron galaxy rows")
-    magnitude_array = np.asarray(magnitude, dtype=np.float64)
-    log_radius_array = np.asarray(log_radius, dtype=np.float64)
-    weight_array = np.asarray(weight, dtype=np.float64)
-    magnitude_edges = _covering_edges(magnitude_array, magnitude_bin_width)
-    log_radius_edges = _covering_edges(log_radius_array, log_radius_bin_width)
-    magnitude_index = np.searchsorted(
-        magnitude_edges, magnitude_array, side="right",
-    ) - 1
-    radius_index = np.searchsorted(
-        log_radius_edges, log_radius_array, side="right",
-    ) - 1
-    if (
-        np.any(magnitude_index < 0)
-        or np.any(magnitude_index >= magnitude_edges.size - 1)
-        or np.any(radius_index < 0)
-        or np.any(radius_index >= log_radius_edges.size - 1)
-    ):
-        raise RuntimeError("empirical population binning lost an outlier")
-
-    density = np.zeros(
-        (
-            z_edges.size - 1,
-            magnitude_edges.size - 1,
-            log_radius_edges.size - 1,
-        ),
-        dtype=np.float64,
-    )
-    for pdf_row, magnitude_bin, radius_bin, galaxy_weight in zip(
-        np.asarray(selected_pdf_index, dtype=np.int64),
-        magnitude_index,
-        radius_index,
-        weight_array,
-        strict=True,
-    ):
-        density[:, magnitude_bin, radius_bin] += (
-            galaxy_weight * probability[pdf_row]
-        )
-    density /= area_arcmin2
-    density32 = np.asarray(density, dtype="<f4")
-    realised_density = float(np.sum(density32, dtype=np.float64))
+    catalog_version, area_arcmin2 = _read_area(Path(meta_path))
+    pdfs = _read_redshift_pdfs(Path(pdf_path))
+    galaxies, catalog_rows = _read_galaxies(Path(catalog_path), pdfs)
+    grid = _DensityGrid.of(galaxies, pdfs, area_arcmin2, magnitude_bin_width=magnitude_bin_width,
+                           log_radius_bin_width=log_radius_bin_width)
 
     identity = {
         "version": PHZ_EMPIRICAL_VERSION,
         "kind": PHZ_EMPIRICAL_KIND,
-        "catalog_version": meta.get("catalog_version"),
+        "catalog_version": catalog_version,
         "area_arcmin2": area_arcmin2,
         "catalog_rows": catalog_rows,
-        "selected_rows": len(weight),
-        "z_edges": z_edges.tolist(),
-        "kron_magnitude_edges": magnitude_edges.tolist(),
-        "log_radius_edges": log_radius_edges.tolist(),
-        "density_sha256": hashlib.sha256(density32.tobytes()).hexdigest(),
+        "selected_rows": len(galaxies),
+        "z_edges": grid.z_edges.tolist(),
+        "kron_magnitude_edges": grid.magnitude_edges.tolist(),
+        "log_radius_edges": grid.log_radius_edges.tolist(),
+        "density_sha256": grid.sha256(),
     }
     fingerprint = hashlib.sha256(json.dumps(
         identity, sort_keys=True, separators=(",", ":"),
@@ -244,15 +264,15 @@ def build_phz_galaxy_population_payload(
         "validated": False,
         "fingerprint": fingerprint,
         "source": {
-            "catalog_version": meta.get("catalog_version"),
+            "catalog_version": catalog_version,
             "area_arcmin2": area_arcmin2,
             "catalog_rows": catalog_rows,
-            "selected_rows": len(weight),
-            "selected_galaxy_weight": float(np.sum(weight_array)),
+            "selected_rows": len(galaxies),
+            "selected_galaxy_weight": float(np.sum([galaxy.weight for galaxy in galaxies])),
         },
         "selection": {
             "classification_weight": "1 - POINT_LIKE_PROB",
-            "maximum_spurious_probability": 0.5,
+            "maximum_spurious_probability": MAXIMUM_SPURIOUS_PROBABILITY,
             "requires_normalized_phz_pdf": True,
             "magnitude_clipping": None,
             "radius_clipping": None,
@@ -271,19 +291,19 @@ def build_phz_galaxy_population_payload(
             ),
         },
         "generation": {
-            "surface_density_arcmin2": realised_density,
+            "surface_density_arcmin2": float(np.sum(grid.density, dtype=np.float64)),
             "position_process": "homogeneous_poisson",
             "morphology_assignment": "balanced_random_tng_atlas",
         },
         "grid": {
-            "shape": list(density32.shape),
-            "z_edges": z_edges.tolist(),
-            "kron_magnitude_edges": magnitude_edges.tolist(),
-            "log_radius_edges": log_radius_edges.tolist(),
+            "shape": list(grid.density.shape),
+            "z_edges": grid.z_edges.tolist(),
+            "kron_magnitude_edges": grid.magnitude_edges.tolist(),
+            "log_radius_edges": grid.log_radius_edges.tolist(),
             "density_unit": "objects / arcmin2 / cell",
             "density_encoding": "zlib+base64 little-endian float32 C-order",
             "density_sha256": identity["density_sha256"],
-            "density_zlib_base64": _encoded_density(density32),
+            "density_zlib_base64": _encoded_density(grid.density),
         },
     }
 
