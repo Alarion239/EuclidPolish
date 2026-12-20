@@ -456,7 +456,7 @@ def _split_into(out: dict[str, np.ndarray], suffix: str, rows: slice, sums: np.n
 
 def attribute(net: KneeNet, lr_e: np.ndarray, samples: Mapping[str, np.ndarray], *,
               batch: int = 64, ablation: bool = True,
-              sigma_e: Sequence[float] | None = None) -> dict[str, np.ndarray]:
+              sigma_e: Sequence[float] | np.ndarray | None = None) -> dict[str, np.ndarray]:
     """Knee and band shares of every sampled pixel of one field.
 
     ``lr_e`` is the LR field ``(h, w, C)`` in electrons (non-finite pixels

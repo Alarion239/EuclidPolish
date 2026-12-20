@@ -24,7 +24,7 @@ import zlib
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 from PIL import Image
@@ -36,6 +36,7 @@ from euclid_polish.eval.real_tiles import listing
 from euclid_polish.eval.stored_models import locations, milestones, model_list, model_specs, score_store
 from euclid_polish.eval.stored_models.networks import load_network
 from euclid_polish.image.collection import ImageSet
+from euclid_polish.image.core import Image as ImageRecord
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io.fasrc_cache import records_local_dir
@@ -65,6 +66,14 @@ SAMPLINGS = ("class", "uniform", "mixed")
 _KINDS = ("universal", "member", "milestone")
 
 
+class JobProgress(Protocol):
+    """What a job reports to: its progress bar, and whether it has been cancelled."""
+
+    def tick(self, current: int, total: int, label: str = "", /) -> None: ...
+
+    def check_cancelled(self) -> None: ...
+
+
 def root() -> Path:
     """``<inference>/knee_attribution`` (next to the experiments)."""
     return locations.experiments_root().parent / "knee_attribution"
@@ -74,8 +83,13 @@ def new_run_id() -> str:
     return datetime.now(UTC).strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
 
 
+def is_run_id(text: str) -> bool:
+    """Whether a text has the form of :func:`new_run_id`."""
+    return _RUN_ID.fullmatch(text) is not None
+
+
 def check_run_id(identifier: str) -> str:
-    if not _RUN_ID.fullmatch(str(identifier or "")):
+    if not is_run_id(str(identifier or "")):
         raise KeyError(f"unknown knee-attribution run {identifier!r}")
     return str(identifier)
 
@@ -89,7 +103,8 @@ def _record_path(run_id: str) -> Path:
     return root() / f"{check_run_id(run_id)}.json"
 
 
-def _field_path(run_id: str, model_spec: str, ref: str) -> Path:
+def field_path(run_id: str, model_spec: str, ref: str) -> Path:
+    """Where a run keeps the images of one field of one model."""
     return root() / "fields" / check_run_id(run_id) / slug(model_spec) / f"{slug(ref)}.npz"
 
 
@@ -196,26 +211,32 @@ def synthetic_indices(n: int) -> list[int]:
     return indices[:max(0, int(n))]
 
 
+def _images_at(path: str, indices: Sequence[int]) -> Iterator[ImageRecord | None]:
+    """The image of each of the sorted ``indices``, ``None`` where the file lacks it
+    (a file holds its images in index order)."""
+    images = iter(ImageSet.read(path, num_images=max(indices) + 1))
+    image = next(images, None)
+    for index in indices:
+        while image is not None and (image.index or 0) < index:
+            image = next(images, None)
+        yield image if image is not None and image.index == index else None
+
+
 def _synthetic_fields(indices: Sequence[int]
                       ) -> Iterator[tuple[str, np.ndarray, np.ndarray, np.ndarray]]:
     """``(ref, lr_e, galaxy_e, star_e)`` per wanted test field, the truth
     components blurred to the target PSF: galaxy = the starless clean scene,
-    star = the starfull HR target minus it (records in index order)."""
+    star = the starfull HR target minus it."""
     if not indices:
         return
     records_dir = records_local_dir()
-    last = max(indices) + 1
-    streams = [iter(ImageSet.read(tfrecord_path(records_dir, kind), num_images=last))
+    wanted = sorted({int(index) for index in indices})
+    streams = [_images_at(tfrecord_path(records_dir, kind), wanted)
                for kind in ("dirty_test", "hr_test", "clean_test")]
-    heads = [next(s, None) for s in streams]
     fwhm = float(Config.TARGET_PSF_FWHM_ARCSEC)
-    for index in sorted({int(i) for i in indices}):
-        for k, stream in enumerate(streams):
-            while heads[k] is not None and (heads[k].index or 0) < index:
-                heads[k] = next(stream, None)
-        if any(h is None or h.index != index for h in heads):
+    for index, lr, hr, clean in zip(wanted, *streams, strict=True):
+        if lr is None or hr is None or clean is None:
             continue
-        lr, hr, clean = heads
         hr_e = np.asarray(hr.data, np.float32)
         clean_e = np.asarray(clean.data, np.float32)
         h = min(hr_e.shape[0], clean_e.shape[0])
@@ -304,7 +325,7 @@ def _round(values: np.ndarray, digits: int) -> list:
     return np.round(np.asarray(values, np.float64), digits).tolist()
 
 
-def _field_samples(net, lr_e: np.ndarray, codes: np.ndarray, values: np.ndarray,
+def _field_samples(net: ka.KneeNet, lr_e: np.ndarray, codes: np.ndarray, values: np.ndarray,
                    class_names: Sequence[str], *, per_class: int, rng: np.random.Generator,
                    ablation: bool, sigma_e: np.ndarray, sampling: str = "class",
                    per_band: int = 512) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
@@ -354,35 +375,33 @@ def _save_field(run_id: str, spec: str, ref: str, sr_e: np.ndarray, lr_e: np.nda
                 truth_e: np.ndarray | None = None) -> str:
     """The field's SR and LR (and a synthetic field's truth, for the pixel
     types' stamps) as float16 display copies."""
-    path = _field_path(run_id, spec, ref)
+    path = field_path(run_id, spec, ref)
     path.parent.mkdir(parents=True, exist_ok=True)
     limit = float(np.finfo(np.float16).max)                 # display copies: clip, never inf
     planes = {"sr": sr_e, "lr": lr_e} | ({} if truth_e is None else {"truth": truth_e})
     with atomic_files.temporary_sibling(path, suffix=".tmp.npz") as tmp:
-        np.savez_compressed(tmp, **{k: np.clip(v, -limit, limit).astype(np.float16)
-                                    for k, v in planes.items()})
+        np.savez_compressed(tmp, allow_pickle=False,
+                            **{k: np.clip(v, -limit, limit).astype(np.float16) for k, v in planes.items()})
         os.replace(tmp, path)
     return (f"/api/knee-attribution/{run_id}/field/{slug(spec)}/{slug(ref)}.png")
 
 
-def _one_field(run_id: str, spec: str, net, member, ref: str, kind: str, lr_e: np.ndarray, *,
-               galaxy: np.ndarray | None = None, star: np.ndarray | None = None,
-               per_class: int, rng: np.random.Generator, ablation: bool,
-               sampling: str = "class", per_band: int = 512
+def _one_field(run_id: str, spec: str, net: ka.KneeNet, member: Model, ref: str, lr_e: np.ndarray, *,
+               truth: tuple[np.ndarray, np.ndarray] | None = None, per_class: int,
+               rng: np.random.Generator, ablation: bool, sampling: str = "class", per_band: int = 512
                ) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
     """One field of one model: ``(the record's field row, the aggregate
-    part)``. Synthetic fields class by truth (``galaxy``/``star``), real ones
-    by the predicted image."""
+    part)``. A synthetic field classes its pixels by ``truth`` (galaxies, stars),
+    a real one by the predicted image."""
     # One clean LR for the SR, the classes and the attribution alike (a
     # non-finite pixel would turn the SR around it into NaN).
     lr_e = np.nan_to_num(np.asarray(lr_e, np.float32), nan=0.0, posinf=0.0, neginf=0.0)
     sr_e = np.asarray(member.upsample_array(lr_e), np.float32)
-    truth = None
-    if kind == "synthetic":
+    if truth is not None:
         h, w = sr_e.shape[:2]
+        galaxy, star = truth
         codes, values = ka.truth_classes(galaxy[:h, :w], star[:h, :w], lr_e)
         names = ka.TRUTH_CLASSES
-        truth = values
     else:
         codes, values = ka.real_classes(sr_e, lr_e)
         names = ka.REAL_CLASSES
@@ -390,12 +409,13 @@ def _one_field(run_id: str, spec: str, net, member, ref: str, kind: str, lr_e: n
     row, part = _field_samples(net, lr_e, codes, values, names, per_class=per_class,
                                rng=rng, ablation=ablation, sigma_e=sigma_e,
                                sampling=sampling, per_band=per_band)
-    image = _save_field(run_id, spec, ref, sr_e, lr_e, truth)
-    return ({"ref": ref, "kind": kind, "shape": list(sr_e.shape[:2]), "image": image,
+    image = _save_field(run_id, spec, ref, sr_e, lr_e, None if truth is None else values)
+    return ({"ref": ref, "kind": "real" if truth is None else "synthetic",
+             "shape": list(sr_e.shape[:2]), "image": image,
              "noise_sigma_e": _round(sigma_e, 4), "samples": row}, part)
 
 
-def job_knee_attribution(cap, *, run_id: str, models: Sequence[str], synthetic: int,
+def job_knee_attribution(cap: JobProgress, *, run_id: str, models: Sequence[str], synthetic: int,
                          tiles: Sequence[str], per_class: int, seed: int,
                          ablation: bool = True, sampling: str = "class",
                          per_band: int = 512) -> dict[str, Any]:
@@ -430,7 +450,7 @@ def job_knee_attribution(cap, *, run_id: str, models: Sequence[str], synthetic: 
     return {"run_id": run_id, "status": record["status"], "errors": record["errors"]}
 
 
-def _run_models(cap, record: dict[str, Any], run_id: str, models: Sequence[str],
+def _run_models(cap: JobProgress, record: dict[str, Any], run_id: str, models: Sequence[str],
                 indices: Sequence[int], tiles: Sequence[str], *, per_class: int, seed: int,
                 ablation: bool, sampling: str = "class", per_band: int = 512) -> None:
     """Every model over every field into ``record`` (rewritten after each model)."""
@@ -452,8 +472,8 @@ def _run_models(cap, record: dict[str, Any], run_id: str, models: Sequence[str],
             cap.check_cancelled()
             cap.tick(done, total, f"{spec}: {ref}")
             try:
-                field, part = _one_field(run_id, spec, net, member, ref, "synthetic", lr_e,
-                                         galaxy=galaxy, star=star, per_class=per_class,
+                field, part = _one_field(run_id, spec, net, member, ref, lr_e,
+                                         truth=(galaxy, star), per_class=per_class,
                                          rng=field_rng(seed, ref), ablation=ablation, sampling=sampling,
                                          per_band=per_band)
                 entry["fields"].append(field)
@@ -465,7 +485,7 @@ def _run_models(cap, record: dict[str, Any], run_id: str, models: Sequence[str],
             cap.check_cancelled()
             cap.tick(done, total, f"{spec}: {ref}")
             try:
-                field, part = _one_field(run_id, spec, net, member, ref, "real", _real_lr(ref),
+                field, part = _one_field(run_id, spec, net, member, ref, _real_lr(ref),
                                          per_class=per_class, rng=field_rng(seed, ref),
                                          ablation=ablation, sampling=sampling, per_band=per_band)
                 entry["fields"].append(field)

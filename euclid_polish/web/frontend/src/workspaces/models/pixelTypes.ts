@@ -1,7 +1,7 @@
 /* Models › Knees › Pixel types: the pure model of the view (spec
    docs/superpowers/specs/2026-10-15-knee-attribution-design.md › Pixel
    types). The figures are drawn by the server's analysis and comparison jobs
-   (helpers/knee_pixel_types_report.py); this module names them, picks the
+   (helpers/knee_pixel_types/); this module names them, picks the
    file for a figure × field set × band × grouping, lists the models a
    comparison can take and says whether two of them sample the same pixels. */
 import type { KneeRunSummary, PixelAnalysis, PixelComparison, PixelReports } from "./kneesApi";

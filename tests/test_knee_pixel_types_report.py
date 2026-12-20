@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from euclid_polish.web.helpers import knee_attribution_runs as runs
-from euclid_polish.web.helpers import knee_pixel_types_report as report
+from euclid_polish.web.helpers.knee_pixel_types import comparison, comparison_figures, jobs, reports, samples
 from tests.test_knee_attribution_runs import _Cap, tiny  # noqa: F401 — the fixture
 
 RUN = "20261025-000000-abcdef"
@@ -43,10 +43,10 @@ def analysed_run(tiny, monkeypatch):
 
 def test_an_analysis_writes_figures_a_summary_and_is_listed(analysed_run):
     cap = _Cap()
-    out = report.job_analyse(cap, run_id=analysed_run, models=["universal:member_1"])
+    out = jobs.job_analyze(cap, run_id=analysed_run, models=["universal:member_1"])
     assert out["folders"] == [f"{RUN}/universal__member_1"]
     assert cap.ticks[-1][0] == cap.ticks[-1][1]
-    folder = report.report_root() / RUN / "universal__member_1"
+    folder = reports.report_root() / RUN / "universal__member_1"
     names = {p.name for p in folder.iterdir()}
     for kind in ("synthetic", "real"):
         assert {f"knee_map_{kind}.png", f"mechanics_{kind}.png", f"look_around_{kind}.png",
@@ -57,7 +57,7 @@ def test_an_analysis_writes_figures_a_summary_and_is_listed(analysed_run):
     assert set(summary["synthetic"]) == {"VIS", "Y_E", "J_E", "H_E"}
     vis = summary["synthetic"]["VIS"]
     assert vis["n"] > 0 and vis["noise_sigma_e"] > 0 and "bins_learned" in vis and vis["types"]
-    listing = report.list_reports()
+    listing = reports.list_reports()
     row = listing["analyses"][0]
     assert row["folder"] == f"{RUN}/universal__member_1" and row["model"] == "universal:member_1"
     assert row["kinds"] == ["synthetic", "real"] and "knee_map_synthetic.png" in row["files"]
@@ -78,11 +78,11 @@ def test_an_analysis_writes_figures_a_summary_and_is_listed(analysed_run):
 
 
 def test_a_comparison_pairs_two_models_of_a_run(analysed_run):
-    params = report.parse_compare_request({"a": f"{RUN}|universal:member_1", "b": f"{RUN}|universal:member_2",
+    params = jobs.parse_compare_request({"a": f"{RUN}|universal:member_1", "b": f"{RUN}|universal:member_2",
                                            "tag": "t1"})
-    out = report.job_compare(_Cap(), **params)
+    out = jobs.job_compare(_Cap(), **params)
     assert out["folder"] == "compare_member_1_vs_member_2_t1"
-    folder = report.report_root() / out["folder"]
+    folder = reports.report_root() / out["folder"]
     names = {p.name for p in folder.iterdir()}
     assert {"compare_knee_synthetic.png", "compare_share_diff_synthetic.png",
             "compare_look_around_synthetic.png", "summary.json"} <= names
@@ -91,7 +91,7 @@ def test_a_comparison_pairs_two_models_of_a_run(analysed_run):
     assert summary["synthetic"]["VIS"]["n"] > 0
     deltas = [b["delta_median"] for b in summary["synthetic"]["VIS"]["bins"] if b["delta_median"] is not None]
     assert deltas and max(abs(d) for d in deltas) < 1e-6
-    row = report.list_reports()["comparisons"][0]
+    row = reports.list_reports()["comparisons"][0]
     assert row["folder"] == out["folder"] and row["models"] == {"member_1": "universal:member_1",
                                                                 "member_2": "universal:member_2"}
     assert row["tag"] == "t1"
@@ -103,57 +103,57 @@ def test_a_comparison_pairs_two_models_of_a_run(analysed_run):
 
 
 def test_an_overview_is_listed_with_its_curves(analysed_run):
-    out = report.overview([(RUN, "universal:member_1"), (RUN, "universal:member_2")], "series")
+    out = reports.overview([(RUN, "universal:member_1"), (RUN, "universal:member_2")], "series")
     assert out.name == "overview_series"
-    row = report.list_reports()["overviews"][0]
+    row = reports.list_reports()["overviews"][0]
     assert row["folder"] == "overview_series" and row["tag"] == "series" and "synthetic" in row["kinds"]
-    view = json.loads(report.report_file("overview_series", "view_synthetic.json").read_text())
+    view = json.loads(reports.report_file("overview_series", "view_synthetic.json").read_text())
     assert view["models"] == ["member_1", "member_2"] and "share_diff" not in view
 
 
 def test_report_files_are_guarded(analysed_run):
-    report.job_analyse(_Cap(), run_id=analysed_run, models=["universal:member_1"])
-    good = report.report_file(f"{RUN}/universal__member_1", "knee_map_synthetic.png")
+    jobs.job_analyze(_Cap(), run_id=analysed_run, models=["universal:member_1"])
+    good = reports.report_file(f"{RUN}/universal__member_1", "knee_map_synthetic.png")
     assert good.is_file()
     for folder, name in [(f"{RUN}/universal__member_1", "../../x.png"), ("..", "summary.json"),
                          (f"{RUN}/../{RUN}", "summary.json"), ("compare_x", "a.txt"),
                          (f"{RUN}/universal__member_1", "missing.png"), ("not-a-run/m", "summary.json")]:
         with pytest.raises(KeyError):
-            report.report_file(folder, name)
+            reports.report_file(folder, name)
 
 
 def test_a_milestone_comparison_folder_is_path_safe():
-    folder = report.compare_folder("member_257@200000", "member_257@8000000", "training_length")
+    folder = reports.compare_folder("member_257@200000", "member_257@8000000", "training_length")
     assert folder == "compare_member_257__200000_vs_member_257__8000000_training_length"
-    assert report._SAFE.match(folder)
+    assert reports.is_tag(folder)
 
 
 def test_requests_are_validated(analysed_run, monkeypatch):
-    assert report.parse_analyse_request({"run_id": RUN}) == {
+    assert jobs.parse_analyze_request({"run_id": RUN}) == {
         "run_id": RUN, "models": ["universal:member_1", "universal:member_2"]}
-    assert report.parse_analyse_request({"run_id": RUN, "models": "universal:member_2"})["models"] == [
+    assert jobs.parse_analyze_request({"run_id": RUN, "models": "universal:member_2"})["models"] == [
         "universal:member_2"]
     for form, message in [({"run_id": "nope"}, "unknown"), ({"run_id": RUN, "models": "universal:member_9"}, "not in run")]:
         with pytest.raises(ValueError, match=message):
-            report.parse_analyse_request(form)
+            jobs.parse_analyze_request(form)
     for form, message in [({"a": RUN, "b": f"{RUN}|universal:member_2"}, "must be"),
                           ({"a": f"{RUN}|universal:member_1", "b": f"{RUN}|universal:member_1"}, "two different"),
                           ({"a": f"{RUN}|universal:member_1", "b": f"{RUN}|universal:member_2", "tag": "a/b"}, "tag")]:
         with pytest.raises(ValueError, match=message):
-            report.parse_compare_request(form)
+            jobs.parse_compare_request(form)
     # two runs with different seeds sampled different pixels
     other = dict(runs.get_run(RUN), id="20261025-000001-abcdef")
     other["params"] = dict(other["params"], seed=5)
     runs._write(other)
     with pytest.raises(ValueError, match="different seeds"):
-        report.parse_compare_request({"a": f"{RUN}|universal:member_1", "b": f"{other['id']}|universal:member_2"})
+        jobs.parse_compare_request({"a": f"{RUN}|universal:member_1", "b": f"{other['id']}|universal:member_2"})
 
 
 def test_routes_list_serve_and_start_without_starting_on_get(analysed_run, monkeypatch):
     from euclid_polish.web.app import create_app
     from euclid_polish.web.jobs import REGISTRY
 
-    report.job_analyse(_Cap(), run_id=analysed_run, models=["universal:member_1"])
+    jobs.job_analyze(_Cap(), run_id=analysed_run, models=["universal:member_1"])
     spawned = []
     monkeypatch.setattr(REGISTRY, "spawn", lambda label, target, kind=None: spawned.append((label, kind)) or "job-7")
     app = create_app()
@@ -177,18 +177,27 @@ def test_routes_list_serve_and_start_without_starting_on_get(analysed_run, monke
     assert r.status_code == 400 and "unknown" in r.get_json()["error"]
 
 
+def _fields(knees, seed):
+    """A hundred pixels per band with random knee shares, without images."""
+    rng = np.random.default_rng(seed)
+    n = 400
+    zeros = np.zeros(n)
+    pixels = samples.Samples(
+        field=zeros.astype(int), band=np.repeat(np.arange(4), n // 4), y=zeros.astype(int), x=zeros.astype(int),
+        label=np.full(n, "sky"), weight=np.ones(n), share=rng.dirichlet(np.ones(len(knees)), n), sigma=np.ones(n),
+        bright=10 ** rng.uniform(-1, 3, n), blank=np.zeros(n, bool), log_q=zeros, log_q_chain=zeros,
+        block_sigma=zeros)
+    return samples.FieldSet("synthetic", np.asarray(knees), ("test/3",), (), pixels)
+
+
 def test_the_share_difference_aligns_two_knee_sets(tmp_path):
-    rng = np.random.default_rng(1)
-
-    def model(knees):
-        n = 400
-        share = rng.dirichlet(np.ones(len(knees)), n)
-        samples = {"band": np.repeat(np.arange(4), n // 4), "blank": np.zeros(n, bool),
-                   "bright": 10 ** rng.uniform(-1, 3, n), "share": share, "weight": np.ones(n)}
-        return {"samples": samples, "knees": np.asarray(knees, np.float64)}
-
     six = [0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]
-    eight = [0.001, 0.01, *six]
+    a, b = _fields(six, 1), _fields([0.001, 0.01, *six], 2)
+    knees, difference = comparison.share_difference(a, b, 0)
+    assert knees.tolist() == [0.001, 0.01, *six]
+    filled = np.isfinite(difference).all(axis=0)
+    assert filled.any() and np.allclose(difference[:, filled].sum(axis=0), 0.0)    # shares of both sum to 1
+    assert (difference[:2, filled] > 0).all()                                      # only the second model has them
     path = tmp_path / "diff.png"
-    report.compare_share_diff(path, {"member_218": model(six), "member_227": model(eight)}, "synthetic")
+    comparison_figures.share_difference_figure(path, {"member_218": a, "member_227": b}, "synthetic")
     assert path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"

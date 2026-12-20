@@ -2,7 +2,7 @@
 › Pixel types does the same as local jobs): run a knee attribution (no
 ablation), analyse a run, or compare two models on the same pixels. The
 analysis, figures and units are
-:mod:`euclid_polish.web.helpers.knee_pixel_types_report`.
+:mod:`euclid_polish.web.helpers.knee_pixel_types`.
 
     python scripts/knee_pixel_types.py --models universal:member_249 --synthetic 30 \\
         --tiles poster/target_181255,nexus/f200w-0100 --per-band 1024 --per-class 48
@@ -28,7 +28,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 from euclid_polish.web.helpers import knee_attribution_runs as runs  # noqa: E402
-from euclid_polish.web.helpers import knee_pixel_types_report as report  # noqa: E402
+from euclid_polish.web.helpers.knee_pixel_types import jobs, reports  # noqa: E402
 
 
 class _PrintCap:
@@ -67,7 +67,7 @@ def main() -> None:
     parser.add_argument("--per-band", type=int, default=1024)
     parser.add_argument("--per-class", type=int, default=48)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--types", type=int, default=report.DEFAULT_TYPES, help="k of the knee types")
+    parser.add_argument("--types", type=int, default=reports.DEFAULT_TYPES, help="k of the knee types")
     parser.add_argument("--only", help="analyse only this model spec of the run")
     parser.add_argument("--compare-a", help="'<run id>|<model spec>': the reference model")
     parser.add_argument("--compare-b", help="'<run id>|<model spec>': the model compared with it")
@@ -81,17 +81,17 @@ def main() -> None:
 
     if args.overview:
         refs = [tuple(item.strip().split("|", 1)) for item in args.overview.split(",") if item.strip()]
-        out = report.overview(refs, args.tag or "models", progress=say)
+        out = reports.overview(refs, args.tag or "models", progress=say)
         print(f"overview → {out}", flush=True)
         return
     if args.compare_a or args.compare_b:
-        params = report.parse_compare_request({"a": args.compare_a, "b": args.compare_b, "tag": args.tag})
-        out = report.compare_models(params["a"], params["b"], tag=params["tag"], progress=say)
+        params = jobs.parse_compare_request({"a": args.compare_a, "b": args.compare_b, "tag": args.tag})
+        out = reports.compare_models(params["a"], params["b"], tag=params["tag"], progress=say)
         print(f"compare → {out}", flush=True)
         return
     run_id = args.run_id or run_attribution(args)
-    folders = report.analyse_run(run_id, [args.only] if args.only else None, k=args.types,
-                                 seed=args.seed, progress=say)
+    folders = reports.analyze_run(run_id, [args.only] if args.only else None, n_types=args.types,
+                                  seed=args.seed, progress=say)
     for folder in folders:
         print(f"→ {folder}", flush=True)
     print("done", flush=True)

@@ -145,7 +145,7 @@ def test_a_uniform_run_samples_every_band_alike_and_keeps_the_truth(tiny, monkey
     samples = record["models"]["universal:member_9"]["fields"][0]["samples"]
     assert samples["band"] == [0] * 40 + [1] * 40 + [2] * 40 + [3] * 40
     np.testing.assert_allclose(samples["weight"], 48 * 48 / 40)
-    with np.load(runs._field_path("20261015-000004-abcdef", "universal:member_9", "test/7")) as stored:
+    with np.load(runs.field_path("20261015-000004-abcdef", "universal:member_9", "test/7")) as stored:
         truth = np.asarray(stored["truth"], np.float32)
     np.testing.assert_allclose(truth, galaxy + star, rtol=1e-3)
 

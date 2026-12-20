@@ -62,7 +62,7 @@ ANNULUS = (6.0, 10.0)
 SOURCE_SIGMA = 1.0
 
 
-def effective_knee(share: np.ndarray, knees: Sequence[float]) -> np.ndarray:
+def effective_knee(share: np.ndarray, knees: Sequence[float] | np.ndarray) -> np.ndarray:
     """``Σ_k s_k log10 q_k`` per row of ``share`` ``(N, K)``, normalised by
     the row's sum; NaN where the row is all 0 (no gradient)."""
     s = np.asarray(share, np.float64)
@@ -94,7 +94,7 @@ def sky_level(plane: np.ndarray, sigma: float, *, clip: float = 3.0, iterations:
     return level
 
 
-def mechanical_share(blocks_e: np.ndarray, knees: Sequence[float]) -> np.ndarray:
+def mechanical_share(blocks_e: np.ndarray, knees: Sequence[float] | np.ndarray) -> np.ndarray:
     """The local knee share a network with the same gradient on every
     knee's channel would have: ``∝ Σ_u 1/√(q_k² + x_u²)`` over the LR
     block's pixels ``x_u`` (``blocks_e`` ``(N, U)`` electrons, NaN for a
@@ -232,7 +232,7 @@ def kmeans(points: np.ndarray, weights: np.ndarray, k: int, rng: np.random.Gener
     return best_labels, best_centres
 
 
-def knee_types(share: np.ndarray, weight: np.ndarray, knees: Sequence[float], k: int,
+def knee_types(share: np.ndarray, weight: np.ndarray, knees: Sequence[float] | np.ndarray, k: int,
                rng: np.random.Generator) -> np.ndarray:
     """Type of each share row: k-means of :func:`clr`, renumbered by the
     types' weighted mean effective knee (type 0 reads through the lowest

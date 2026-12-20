@@ -1,6 +1,6 @@
 /* Models › Knees › Pixel types, drawn by the console itself: the shapes of
    the JSON the analysis and comparison jobs write next to their PNGs
-   (helpers/knee_pixel_types_report.py › browser-native data), and the pure
+   (helpers/knee_pixel_types/views.py and comparison.py), and the pure
    helpers the renderers use — the file names, the stamp decoding (8-bit
    pixels on the row's asinh scale, row 0 = top: the scene's brighter side is
    up) and the stamp colour maps. A folder without these files (an analysis
