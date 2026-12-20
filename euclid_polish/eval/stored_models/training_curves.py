@@ -11,6 +11,7 @@ from euclid_polish.io import tolerant
 from euclid_polish.observability.training_log import TrainingLog, is_baseline
 from euclid_polish.training import log_plot
 from euclid_polish.training.inference import infer_checkpoint_num_res_blocks
+from euclid_polish.training.kinds import POLISH, loss_for
 
 #: Band → training-log column of its validation PSNR.
 BAND_LOG_COLUMNS = {"VIS": "psnr_vis", "Y_E": "psnr_y_e",
@@ -92,7 +93,7 @@ def local_training_curves() -> list[dict]:
             "name": name,
             "label": ensemble_registry.member_label(name),
             **series,
-            "loss_norm": origin.get("loss_norm") or "l1",
+            "loss_norm": origin.get("loss_norm") or loss_for(POLISH, None),
             "blocks": infer_checkpoint_num_res_blocks(folder),
             "asinh_knee": origin.get("asinh_knee"),
             "asinh_knees": origin.get("asinh_knees"),
