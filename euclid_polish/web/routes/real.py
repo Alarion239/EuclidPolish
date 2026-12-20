@@ -18,6 +18,7 @@ import numpy as np
 from astropy.io import fits
 from flask import Response, jsonify, request
 
+from euclid_polish.catalog import q1_cutouts
 from euclid_polish.config import Config
 from euclid_polish.eval import tile_experiments
 from euclid_polish.eval.real_tiles import (
@@ -31,7 +32,7 @@ from euclid_polish.eval.real_tiles import (
 from euclid_polish.eval.stored_models import model_list, model_specs, output_store
 from euclid_polish.io import disk
 from euclid_polish.web import errors
-from euclid_polish.web.helpers import jwst_euclid, panel, sky_atlas, tile_download
+from euclid_polish.web.helpers import panel, sky_atlas, tile_download
 from euclid_polish.web.helpers.paths import _safe_relpath, root_of
 from euclid_polish.web.jobs import REGISTRY, start_exclusive
 
@@ -123,7 +124,7 @@ def _card(entry: tile_entry.TileEntry) -> dict:
     specs = model_list.list_specs()
     current = model_list.current_fingerprints(specs)
     models, outputs = _model_rows(entry, current, full=True)
-    q1_tile = (jwst_euclid.choose_q1_tile(entry.ra, entry.dec, 0.0)
+    q1_tile = (q1_cutouts.choose_q1_tile(entry.ra, entry.dec, 0.0)
                if entry.ra is not None and entry.dec is not None else None)
     tiers = ["lr"] + (["jwst"] if entry.has_jwst else []) + [f"m:{spec}" for spec in models]
     return {
@@ -186,7 +187,7 @@ def _q1_refusal(ra: float, dec: float, force: bool):
     (``None`` when it can): outside every committed Q1 MER polygon, or —
     unless ``force`` — inside only tiles the noise campaign measured as
     unobserved (``rejected``)."""
-    tile = jwst_euclid.choose_q1_tile(ra, dec, tile_download.TILE_SIZE_ARCSEC)
+    tile = q1_cutouts.choose_q1_tile(ra, dec, tile_download.TILE_SIZE_ARCSEC)
     if tile is None:
         return _fail(f"({ra:.5f}, {dec:+.5f}) is outside the Euclid Q1 MER footprints",
                      code="outside_q1")
@@ -217,7 +218,7 @@ def _register_tiles(app):
             row["production_state"] = sky_atlas.production_state(
                 entry, current.get(model_specs.SPEC_PRODUCTION), outputs)
             tiles.append(row)
-        return jsonify({"source": source, **tile_entry.SOURCE_INFO[source],
+        return jsonify({"source": source, **listing.tile_source(source).to_dict(),
                         "count": len(tiles), "tiles": tiles})
 
     @app.get("/api/real/<source>/<identifier>")

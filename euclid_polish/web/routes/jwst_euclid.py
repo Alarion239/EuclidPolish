@@ -8,24 +8,19 @@ from pathlib import Path
 
 from flask import jsonify, request, send_file
 
+from euclid_polish.eval.jwst_fields import (
+    inference,
+    locations,
+    nexus_bands,
+    nexus_field,
+    nexus_mosaics,
+    nexus_pair,
+    pair_download,
+)
 from euclid_polish.eval.real_tiles import nexus, pairs
 from euclid_polish.eval.stored_models import model_list, model_specs
-from euclid_polish.web.helpers import (
-    jwst_euclid,
-)
-from euclid_polish.web.helpers.jwst_euclid import (
-    _selected_positions,
-    download_and_align_pair,
-    download_remaining_locations,
-    find_location_group,
-    location_groups,
-    nexus_fields,
-    nexus_pair_id,
-    nexus_product_options,
-    run_starfull_nexus_field_inference,
-    run_starfull_pair_inference,
-)
-from euclid_polish.web.jobs import REGISTRY, start_exclusive
+from euclid_polish.web.helpers import nexus_jobs
+from euclid_polish.web.jobs import REGISTRY
 
 _SAFE_ID = re.compile(r"^[A-Za-z0-9._-]{1,220}$")
 
@@ -70,7 +65,7 @@ def _nexus_inference_request(identifier: str, form) -> tuple[list[str] | None, s
     raw_tiles = [item.strip() for item in (form.get("tiles") or "").split(",") if item.strip()]
     tiles = raw_tiles or None
     if tiles is not None:
-        _selected_positions(nexus.read_field_manifest(identifier) or {}, tiles)
+        inference.selected_positions(nexus.read_field_manifest(identifier) or {}, tiles)
     specs = model_specs.parse_specs(form.get("spec") or model_specs.SPEC_PRODUCTION)
     if len(specs) != 1:
         raise ValueError("pass exactly one model spec (spec=production, member:<N>, "
@@ -98,7 +93,7 @@ def register(app):
             "stale_sr_count": field.get("stale_sr_count", 0),
             # tiles with each NIRCam filter matched to VIS / Y / J
             "matched_band_counts": field.get("matched_band_counts", {}),
-        } for field in nexus_fields()]
+        } for field in nexus_field.nexus_fields()]
         return jsonify({"fields": fields})
 
     @app.post("/api/jwst-euclid/download")
@@ -113,14 +108,14 @@ def register(app):
         if not 1.0 <= size_arcsec <= 120.0:
             return jsonify({"error": "size_arcsec must be between 1 and 120 arcsec"}), 400
 
-        row = find_location_group(identifier)
+        row = locations.find_location_group(identifier)
         if row is None:
             return jsonify({
                 "error": "select a sky location from the cached field list before downloading",
             }), 400
         job_id = REGISTRY.spawn(
             label=f"download JWST bands + Euclid ({row.get('jwst_target_name') or identifier})",
-            target=lambda cap: download_and_align_pair(
+            target=lambda cap: pair_download.download_and_align_pair(
                 row,
                 size_arcsec=size_arcsec,
                 progress=lambda done, total, label: cap.tick(done, total, label),
@@ -137,35 +132,33 @@ def register(app):
         except ValueError:
             return jsonify({"error": "NEXUS RA, Dec, and cutout size must be numbers"}), 400
         filter_name = request.form.get("filter", "F200W").strip().upper()
-        if filter_name not in {str(product["filter"]) for product in nexus_product_options()}:
+        if filter_name not in {str(product["filter"]) for product in nexus_mosaics.nexus_product_options()}:
             return jsonify({"error": "NEXUS filter must be F200W or F444W"}), 400
         if not (0.0 <= ra < 360.0 and -90.0 <= dec <= 90.0 and 1.0 <= size_arcsec <= 120.0):
             return jsonify({"error": "NEXUS coordinates or cutout size are outside the supported range"}), 400
-        identifier = nexus_pair_id(ra, dec, filter_name, size_arcsec)
-        payload, status = start_exclusive(
+        identifier = nexus_mosaics.nexus_pair_id(ra, dec, filter_name, size_arcsec)
+        payload, status = nexus_jobs.start(
             f"download NEXUS {filter_name} + matching Euclid VIS ({identifier})",
-            lambda cap: jwst_euclid.download_nexus_pair(
+            lambda cap: nexus_pair.download_nexus_pair(
                 ra=ra, dec=dec, filter_name=filter_name, size_arcsec=size_arcsec,
                 progress=lambda done, total, label: cap.tick(done, total, label),
             ),
-            kind=jwst_euclid.NEXUS_MOSAIC_JOB_KIND, key=f"pair:{identifier}",
-            busy=jwst_euclid.NEXUS_MOSAIC_BUSY,
+            key=f"pair:{identifier}",
         )
         return jsonify({**payload, "field_id": identifier}), status
 
     @app.post("/api/jwst-euclid/nexus/download-field")
     def api_nexus_download_field():
         filter_name = request.form.get("filter", "F200W").strip().upper()
-        if filter_name not in {str(product["filter"]) for product in nexus_product_options()}:
+        if filter_name not in {str(product["filter"]) for product in nexus_mosaics.nexus_product_options()}:
             return jsonify({"error": "NEXUS filter must be F200W or F444W"}), 400
-        payload, status = start_exclusive(
+        payload, status = nexus_jobs.start(
             f"cache NEXUS {filter_name} mosaic + four-band Euclid coverage",
-            lambda cap: jwst_euclid.download_nexus_field(
+            lambda cap: nexus_field.download_nexus_field(
                 filter_name=filter_name,
                 progress=lambda done, total, label: cap.tick(done, total, label),
             ),
-            kind=jwst_euclid.NEXUS_MOSAIC_JOB_KIND, key=f"field:{filter_name}",
-            busy=jwst_euclid.NEXUS_MOSAIC_BUSY,
+            key=f"field:{filter_name}",
         )
         return jsonify(payload), status
 
@@ -176,17 +169,16 @@ def register(app):
         early-release mosaics (a confirmed job; one mosaic job at a time)."""
         identifier = request.form.get("field_id", "").strip()
         if not _SAFE_ID.fullmatch(identifier) or not any(
-            field.get("field_id") == identifier for field in nexus_fields()
+            field.get("field_id") == identifier for field in nexus_field.nexus_fields()
         ):
             return jsonify({"ok": False, "error": "save a valid NEXUS Euclid field first"}), 404
-        payload, status = start_exclusive(
+        payload, status = nexus_jobs.start(
             f"cache NEXUS matched bands (F090W, F115W, F150W) · {identifier}",
-            lambda cap: jwst_euclid.cache_nexus_matched_bands(
+            lambda cap: nexus_bands.cache_nexus_matched_bands(
                 identifier,
                 progress=lambda done, total, label: cap.tick(done, total, label),
             ),
-            kind=jwst_euclid.NEXUS_MOSAIC_JOB_KIND, key=f"matched:{identifier}",
-            busy=jwst_euclid.NEXUS_MOSAIC_BUSY,
+            key=f"matched:{identifier}",
         )
         return jsonify({**payload, "field_id": identifier}), status
 
@@ -194,7 +186,7 @@ def register(app):
     def api_nexus_infer():
         identifier = request.form.get("field_id", "").strip()
         if not _SAFE_ID.fullmatch(identifier) or not any(
-            field.get("field_id") == identifier for field in nexus_fields()
+            field.get("field_id") == identifier for field in nexus_field.nexus_fields()
         ):
             return jsonify({"ok": False,
                             "error": "save a valid NEXUS Euclid field before inference"}), 404
@@ -205,7 +197,7 @@ def register(app):
         scope = f"{len(tiles)} tile(s)" if tiles else "every tile"
         job_id = REGISTRY.spawn(
             f"NEXUS inference · {spec} · {scope} ({identifier})",
-            lambda cap: run_starfull_nexus_field_inference(
+            lambda cap: inference.run_starfull_nexus_field_inference(
                 identifier, tiles=tiles, spec=spec,
                 progress=lambda done, total, label: cap.tick(done, total, label),
             ),
@@ -222,14 +214,14 @@ def register(app):
             return jsonify({"error": "size_arcsec must be a number"}), 400
         if not 1.0 <= size_arcsec <= 120.0:
             return jsonify({"error": "size_arcsec must be between 1 and 120 arcsec"}), 400
-        rows, _ = location_groups()
+        rows, _ = locations.location_groups()
         remaining = sum(
             not row.get("available") and row.get("euclid_coverage_status") != "not_covered"
             for row in rows
         )
         job_id = REGISTRY.spawn(
             label=f"download remaining JWST bands + Euclid ({remaining} locations)",
-            target=lambda cap: download_remaining_locations(
+            target=lambda cap: pair_download.download_remaining_locations(
                 size_arcsec=size_arcsec,
                 progress=lambda done, total, label: cap.tick(done, total, label),
             ),
@@ -243,7 +235,7 @@ def register(app):
             return jsonify({"error": "save a valid JWST × Euclid field before inference"}), 404
         job_id = REGISTRY.spawn(
             label=f"run the production model ({identifier})",
-            target=lambda cap: run_starfull_pair_inference(
+            target=lambda cap: inference.run_starfull_pair_inference(
                 identifier,
                 progress=lambda done, total, label: cap.tick(done, total, label),
             ),

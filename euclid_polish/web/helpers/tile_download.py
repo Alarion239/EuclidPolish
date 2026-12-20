@@ -17,13 +17,14 @@ from astropy.nddata import Cutout2D
 from astropy.nddata.utils import NoOverlapError, PartialOverlapError
 from astropy.wcs import WCS
 
+from euclid_polish.catalog import downloaded_fits, q1_cutouts
 from euclid_polish.config import Config
+from euclid_polish.eval.jwst_fields import registration
 from euclid_polish.eval.real_tiles import cached_tiles, fits_images, headers, listing, tile_entry
 from euclid_polish.io import archive_values
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.photometry import adu_per_s_to_electrons_factor, header_magzero
 from euclid_polish.sky.observation.q1_fields import q1_field_for
-from euclid_polish.web.helpers import jwst_euclid
 
 #: Pixels downloaded beyond each edge of the tile, for the registration.
 TILE_PADDING = 8
@@ -54,7 +55,7 @@ def cache_tile(ra: float, dec: float, *,
 
     Q1 coverage is checked first against the committed MER polygons; each
     band comes from the tile whose polygon contains the point
-    (:func:`jwst_euclid.fetch_q1_cutout`, guard-banded by 8 px), VIS is cropped
+    (:func:`q1_cutouts.fetch_q1_cutout`, guard-banded by 8 px), VIS is cropped
     to the exact 256² grid centred on the position and Y/J/H are registered
     onto its WCS (the NEXUS tile machinery), all in electrons (MAGZERO).
     Writes ``lr_e.npy`` (256, 256, 4) float32, ``lr.fits`` (4, 256, 256) with
@@ -63,7 +64,7 @@ def cache_tile(ra: float, dec: float, *,
     (default: its position) and ``group`` tags a batch (e.g. a catalogue).
     """
     ra, dec = float(ra) % 360.0, float(dec)
-    q1_tile = jwst_euclid.choose_q1_tile(ra, dec, TILE_SIZE_ARCSEC)
+    q1_tile = q1_cutouts.choose_q1_tile(ra, dec, TILE_SIZE_ARCSEC)
     if q1_tile is None:
         raise ValueError(f"({ra:.5f}, {dec:+.5f}) is outside the Euclid Q1 footprint")
     identifier = cached_tiles.real_tile_id(ra, dec)
@@ -76,14 +77,14 @@ def cache_tile(ra: float, dec: float, *,
     for index, band_name in enumerate(tile_entry.BAND_NAMES):
         path = raw_dir / f"{band_name}.fits"
         raw_files[band_name] = str(path.relative_to(directory))
-        if jwst_euclid._is_readable_fits(path):
+        if downloaded_fits.is_readable_fits(path):
             tick(index, total, f"reusing Euclid {band_name}")
             continue
         tick(index, total, f"downloading Euclid {band_name} (tile {q1_tile.tile})")
-        ok, error = jwst_euclid.fetch_q1_cutout(
+        ok, error = q1_cutouts.fetch_q1_cutout(
             ra=ra, dec=dec, band_name=band_name, output_file=str(path),
             cutout_size_vis_pixels=cached_tiles.TILE_SIDE + TILE_PADDING)
-        if not ok or not jwst_euclid._is_readable_fits(path):
+        if not ok or not downloaded_fits.is_readable_fits(path):
             with contextlib.suppress(OSError):
                 path.unlink()
             raise RuntimeError(f"{band_name} cutout unavailable: {error or 'unreadable file'}")
@@ -93,7 +94,7 @@ def cache_tile(ra: float, dec: float, *,
     for band_name in tile_entry.BAND_NAMES:
         path = raw_dir / f"{band_name}.fits"
         data, header, wcs, _name = fits_images.find_image(path)
-        registered = vis_data if band_name == "VIS" else jwst_euclid.align_to_target(
+        registered = vis_data if band_name == "VIS" else registration.align_to_target(
             data, wcs, vis_wcs, vis_data.shape)
         if not fits_images.has_signal(registered):
             raise RuntimeError(f"{band_name} has no usable pixels at this position")

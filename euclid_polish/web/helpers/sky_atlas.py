@@ -39,6 +39,7 @@ from typing import Any
 
 from astropy.io import fits
 
+from euclid_polish.catalog import jwst_discovery
 from euclid_polish.config import Config
 from euclid_polish.eval import tile_experiments
 from euclid_polish.eval.real_tiles import listing, nexus, tile_entry, tile_results
@@ -46,7 +47,6 @@ from euclid_polish.eval.stored_models import locations, model_list, model_specs
 from euclid_polish.io import fs_stamp
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import Q1_FIELDS, q1_field_for
-from euclid_polish.web.helpers import jwst_euclid
 from euclid_polish.web.helpers.status import _cached_fasrc_catalog_dir, _cached_psf_clusters_json
 
 BAND_NAMES = tuple(Config.LR_INPUT_BAND_NAMES)
@@ -413,7 +413,7 @@ def _population_cones() -> dict[str, Any]:
 
 
 def _jwst_mast() -> dict[str, Any]:
-    payload = jwst_euclid.load_footprints()
+    payload = jwst_discovery.load_footprints()
     rows = []
     for obs_id, item in sorted(payload["footprints"].items()):
         if item.get("ra") is None or item.get("dec") is None:
@@ -563,7 +563,7 @@ LAYERS: tuple[LayerSpec, ...] = (
                            "label": "Cache the NEXUS mosaic + Euclid tiles"},
               description="The cached NEXUS mosaic (JWST menu › Cache the NEXUS mosaic)."),
     LayerSpec("jwst-mast", "JWST MAST footprints", "coverage", "points", _jwst_mast,
-              lambda: (_mtime(jwst_euclid.footprints_path()),),
+              lambda: (_mtime(jwst_discovery.footprints_path()),),
               style={"color": "#e17055", "shape": "plus", "size": 6},
               fill_action={"method": "POST", "url": "/api/sky/jwst/discover",
                            "label": "Discover JWST observations (MAST)"},
@@ -678,13 +678,19 @@ def at(ra: float, dec: float) -> dict[str, Any]:
                        ra, dec, tile.polygon) * 3600.0, 2)})
     fingerprint = production_fingerprint()
     real = []
-    for entry in listing.entries_containing(ra, dec):
-        real.append({"source": entry.source, "id": entry.id, "ref": entry.ref,
-                     "label": entry.label, "has_jwst": entry.has_jwst,
-                     "state": production_state(entry, fingerprint),
-                     "inspect": {"kind": "realtile", "id": entry.ref}})
+    unreadable = {}
+    for source in listing.TILE_SOURCES:
+        try:
+            entries = listing.entries_containing(source, ra, dec)
+        except Exception as exc:  # noqa: BLE001 - one broken source must not hide the rest
+            unreadable[source] = f"{type(exc).__name__}: {exc}"
+            continue
+        real += [{"source": entry.source, "id": entry.id, "ref": entry.ref,
+                  "label": entry.label, "has_jwst": entry.has_jwst,
+                  "state": production_state(entry, fingerprint),
+                  "inspect": {"kind": "realtile", "id": entry.ref}} for entry in entries]
     jwst = []
-    for obs_id, item in jwst_euclid.load_footprints()["footprints"].items():
+    for obs_id, item in jwst_discovery.load_footprints()["footprints"].items():
         if any(q1_mer_tiles.point_in_polygon(ra, dec, polygon)
                for polygon in item.get("polygons") or []):
             jwst.append({key: item.get(key) for key in (
@@ -699,10 +705,11 @@ def at(ra: float, dec: float) -> dict[str, Any]:
         "q1_tiles": q1,
         "best_tile": q1[0]["tile"] if q1 else None,
         "real_tiles": real,
+        "unreadable_sources": unreadable,
         "nexus": [item for item in real if item["source"] == "nexus"],
         "pairs": [item for item in real if item["source"] == "pair"],
         "jwst": jwst,
-        "jwst_discovered": jwst_euclid.footprints_path().is_file(),
+        "jwst_discovered": jwst_discovery.footprints_path().is_file(),
     }
 
 

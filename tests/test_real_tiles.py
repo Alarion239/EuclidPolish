@@ -9,6 +9,7 @@ import pytest
 from astropy.io import fits
 from astropy.wcs import WCS
 
+from euclid_polish.catalog import q1_cutouts
 from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import cached_tiles, legacy_outputs, listing, tile_entry, tile_results
 from euclid_polish.eval.stored_models import checkpoints, model_specs
@@ -26,7 +27,7 @@ def store(tmp_path, monkeypatch):
 def test_sources_are_listed_even_when_empty(store):
     payload = panel.sources_payload()
     ids = [item["id"] for item in payload["sources"]]
-    assert ids == list(tile_entry.SOURCES)
+    assert ids == list(listing.TILE_SOURCES)
     assert all(item["count"] == 0 and not item["ready"] for item in payload["sources"])
 
 
@@ -108,7 +109,7 @@ def test_refs_parse_and_validate():
 
 def test_cache_tile_uses_the_containing_q1_tile_and_registers_nisp(store, monkeypatch):
     calls: list[str] = []
-    monkeypatch.setattr(jwst_euclid, "fetch_q1_cutout", fx.fake_cutout_writer(calls))
+    monkeypatch.setattr(q1_cutouts, "fetch_q1_cutout", fx.fake_cutout_writer(calls))
     manifest = tile_download.cache_tile(fx.NEXUS_RA, fx.NEXUS_DEC)
     assert calls == list(Config.LR_INPUT_BAND_NAMES)
     assert manifest["euclid_tile_index"] == "102158584" and manifest["field"] == "EDF-N"
@@ -139,13 +140,13 @@ def test_cache_tile_refuses_positions_outside_q1(store, monkeypatch):
     def never(**_kwargs):
         raise AssertionError("no archive request outside Q1")
 
-    monkeypatch.setattr(jwst_euclid, "fetch_q1_cutout", never)
+    monkeypatch.setattr(q1_cutouts, "fetch_q1_cutout", never)
     with pytest.raises(ValueError, match="outside the Euclid Q1"):
         tile_download.cache_tile(150.1, 2.2)                       # COSMOS
 
 
 def test_cache_tile_reports_an_archive_failure(store, monkeypatch):
-    monkeypatch.setattr(jwst_euclid, "fetch_q1_cutout",
+    monkeypatch.setattr(q1_cutouts, "fetch_q1_cutout",
                         lambda **_kwargs: (False, "archive down"))
     with pytest.raises(RuntimeError, match="archive down"):
         tile_download.cache_tile(fx.NEXUS_RA, fx.NEXUS_DEC)

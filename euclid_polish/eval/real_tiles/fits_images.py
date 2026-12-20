@@ -14,8 +14,6 @@ from astropy.wcs.utils import proj_plane_pixel_scales
 from euclid_polish.io import fits_values
 from euclid_polish.io.archive_values import number_of, text_of
 
-IMAGE_SUFFIXES = (".fits", ".fits.gz", ".fit", ".fit.gz")
-
 
 def find_image(path: Path) -> tuple[np.ndarray, Any, Any, str]:
     """Read the first 2-D image HDU and its celestial WCS."""

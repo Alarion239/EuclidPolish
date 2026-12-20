@@ -111,7 +111,7 @@ def _nexus_jwst_bands(directory: Path, manifest: Mapping[str, Any],
     """``[{filter, file}]`` of a NEXUS tile's NIRCam images: the filters
     matched to the Euclid bands in band order (VIS–F090W … H–F200W; the
     field's own filter is ``jwst_file``, the others
-    ``jwst_euclid.cache_nexus_matched_bands``'s ``jwst_band_files``), then
+    ``nexus_bands.cache_nexus_matched_bands``'s ``jwst_band_files``), then
     the field's own filter when it matches no band (F444W)."""
     own = str(manifest.get("filter") or "JWST")
     files = {**{str(name): str(path) for name, path in (tile.get("jwst_band_files") or {}).items()},

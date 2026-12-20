@@ -16,7 +16,8 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
-from euclid_polish.web.helpers.jwst_euclid import download_and_align_pair, find_overlap_row
+from euclid_polish.eval.jwst_fields.locations import find_overlap_row
+from euclid_polish.eval.jwst_fields.pair_download import download_and_align_pair
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -17,6 +17,7 @@ from euclid_polish.catalog.cutout_integrity import rebuild_catalog_from_cutouts
 from euclid_polish.catalog.downloader import scan_cutouts
 from euclid_polish.catalog.validator import FitsValidator
 from euclid_polish.config import Config
+from euclid_polish.eval.jwst_fields import locations
 from euclid_polish.image.wcs import FitsWCS, angular_separation_arcsec
 from euclid_polish.web.helpers import jwst_euclid
 
@@ -90,4 +91,4 @@ def test_the_center_of_a_wcs_agrees_with_astropy():
 def test_duplicate_pointings_are_grouped_across_right_ascension_zero():
     rows = [{"jwst_ra_deg": ra, "jwst_dec_deg": 10.0}
             for ra in (359.99999, 0.00001, 0.1)]
-    assert [sorted(group) for group in jwst_euclid._location_components(rows)] == [[0, 1], [2]]
+    assert [sorted(group) for group in locations._location_components(rows)] == [[0, 1], [2]]

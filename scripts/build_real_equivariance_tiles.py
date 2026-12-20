@@ -35,10 +35,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from euclid_polish.catalog import q1_cutouts  # noqa: E402
 from euclid_polish.config import Config  # noqa: E402
 from euclid_polish.sky.observation import q1_mer_tiles  # noqa: E402
 from euclid_polish.sky.observation.q1_fields import q1_field_for  # noqa: E402
-from euclid_polish.web.helpers import jwst_euclid, real_tiles  # noqa: E402
+from euclid_polish.web.helpers import real_tiles  # noqa: E402
 
 #: Fields the battery's real-sky tests never use.
 DEFAULT_FIELDS = ("EDF-F", "EDF-S")
@@ -130,7 +131,7 @@ def main(argv=None) -> int:
         return 2
     Config.EUCLID_INFERENCE_DIR = os.path.abspath(args.store_dir)
     if args.irsa_only:
-        jwst_euclid.Q1_CUTOUT_SOURCES = ("irsa",)
+        q1_cutouts.Q1_CUTOUT_SOURCES = ("irsa",)
     real_tiles.tiles_root().mkdir(parents=True, exist_ok=True)
     tiles = candidate_tiles(fields)
     positions = draw_positions(tiles, int(np.ceil(args.n * args.oversample)), args.seed,

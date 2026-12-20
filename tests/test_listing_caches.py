@@ -31,13 +31,14 @@ def world(tmp_path, monkeypatch):
 
 def _counting(monkeypatch, source: str) -> list[int]:
     calls: list[int] = []
-    lister = listing._LISTERS[source]
+    tiles = type(listing.TILE_SOURCES[source])
+    lister = tiles.entries
 
-    def counted():
+    def counted(self):
         calls.append(1)
-        return lister()
+        return lister(self)
 
-    monkeypatch.setitem(listing._LISTERS, source, counted)
+    monkeypatch.setattr(tiles, "entries", counted)
     return calls
 
 
@@ -99,13 +100,13 @@ def test_a_new_output_of_an_existing_tile_updates_its_layer_state(world, monkeyp
 def test_warm_layers_and_point_lookups_do_not_re_list(world, monkeypatch):
     sky_atlas.layers_payload()
     sky_atlas.at(fx.NEXUS_RA, fx.NEXUS_DEC)
-    counts = {source: _counting(monkeypatch, source) for source in tile_entry.SOURCES}
+    counts = {source: _counting(monkeypatch, source) for source in listing.TILE_SOURCES}
     _later(monkeypatch, 3600.0)
     sky_atlas.layers_payload()
     at = sky_atlas.at(fx.NEXUS_RA, fx.NEXUS_DEC)
     assert at["nexus"], at
     assert {source: len(calls) for source, calls in counts.items()} == dict.fromkeys(
-        tile_entry.SOURCES, 0)
+        listing.TILE_SOURCES, 0)
 
 
 def test_source_stamp_changes_with_nested_files(world):

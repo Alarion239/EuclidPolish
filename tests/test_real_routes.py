@@ -15,9 +15,11 @@ import pytest
 from astropy.io import fits
 from astropy.wcs import WCS
 
+from euclid_polish.catalog import q1_cutouts
 from euclid_polish.config import Config
+from euclid_polish.eval.jwst_fields import inference, nexus_mosaics
 from euclid_polish.eval.real_tiles import cached_tiles, listing, nexus
-from euclid_polish.eval.stored_models import model_list, prediction
+from euclid_polish.eval.stored_models import model_list, model_specs, prediction
 from euclid_polish.io import disk
 from euclid_polish.web import app as web_app
 from euclid_polish.web import remote
@@ -240,7 +242,7 @@ def test_cache_tile_endpoint(client, world, monkeypatch):
     empty = client.post("/api/real/tiles", data={"ra": "57.9990518", "dec": "-51.4999861"})
     assert empty.status_code == 400 and empty.get_json()["code"] == "unobserved_q1"
     assert empty.get_json()["tile"] == "102018211"
-    monkeypatch.setattr(jwst_euclid, "fetch_q1_cutout", fx.fake_cutout_writer())
+    monkeypatch.setattr(q1_cutouts, "fetch_q1_cutout", fx.fake_cutout_writer())
     response = client.post("/api/real/tiles", data={"ra": str(fx.NEXUS_RA),
                                                     "dec": str(fx.NEXUS_DEC), "run": "production"})
     payload = response.get_json()
@@ -281,8 +283,8 @@ def _sr_matches_lr_grid(lr_header: fits.Header, sr_header: fits.Header) -> None:
 def test_nexus_field_production_inference_is_served_by_the_real_api(client, world):
     """The whole-field NEXUS path writes the legacy per-tile SR only; the C9
     API must still list it, serve it as ``m:production`` and call it current."""
-    field = jwst_euclid.nexus_field_id("F200W")
-    jwst_euclid.run_starfull_nexus_field_inference(field, tiles=["f200w-0000"],
+    field = nexus_mosaics.nexus_field_id("F200W")
+    inference.run_starfull_nexus_field_inference(field, tiles=["f200w-0000"],
                                                    runner=world["runner"])
     listing.invalidate()
     card = client.get("/api/real/nexus/f200w-0000").get_json()
@@ -323,7 +325,7 @@ def test_nexus_field_production_inference_is_served_by_the_real_api(client, worl
 def test_legacy_sr_wcs_comes_from_the_lr_grid_not_the_old_file(client, world):
     """Pre-fix NEXUS SR files carry CRPIX = 2c − 1; the served WCS is always
     the LR WCS ×2 (CRPIX = 2c − 0.5)."""
-    field = jwst_euclid.nexus_field_id("F200W")
+    field = nexus_mosaics.nexus_field_id("F200W")
     directory = nexus.nexus_field_root() / field
     manifest = json.loads((directory / "manifest.json").read_text())
     tile = manifest["tiles"][1]
@@ -356,8 +358,8 @@ def test_pair_inference_outputs_are_served_and_tracked(client, world):
     listing.invalidate()
     before = client.get(f"/api/real/pair/{pair}").get_json()
     assert before["production_state"] == "missing" and before["model_ready"]
-    jwst_euclid.run_starfull_pair_inference(pair, runner=world["runner"])
-    jwst_euclid.run_starfull_pair_inference(pair, spec="member:2", runner=world["runner"])
+    inference.run_starfull_pair_inference(pair, runner=world["runner"])
+    inference.run_starfull_pair_inference(pair, spec="member:2", runner=world["runner"])
     listing.invalidate()
     card = client.get(f"/api/real/pair/{pair}").get_json()
     assert card["production_state"] == "current"
@@ -541,7 +543,7 @@ def test_a_universal_model_runs_on_real_tiles_and_is_served(universal_client, un
 def test_pair_inference_with_a_universal_model(universal_client, universe):
     pair = fx.make_pair()
     listing.invalidate()
-    jwst_euclid.run_starfull_pair_inference(pair, spec="universal:211",
+    inference.run_starfull_pair_inference(pair, spec="universal:211",
                                             runner=universe["runner"])
     listing.invalidate()
     card = universal_client.get(f"/api/real/pair/{pair}").get_json()

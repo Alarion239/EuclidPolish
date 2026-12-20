@@ -14,6 +14,7 @@ from astropy.wcs import WCS
 
 from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
+from euclid_polish.eval.jwst_fields import nexus_mosaics
 from euclid_polish.eval.real_tiles import listing, nexus, pairs, poster
 from euclid_polish.eval.stored_models import checkpoints, locations, model_specs
 from euclid_polish.io import disk
@@ -58,7 +59,7 @@ def make_nexus_field(n_tiles: int = 2, side: int = 40, *,
                      offsets: list[tuple[int, int]] | None = None) -> str:
     """A NEXUS field manifest with ``n_tiles`` four-band LR tiles + JWST, laid
     along RA (or at ``offsets`` in tile widths)."""
-    identifier = jwst_euclid.nexus_field_id("F200W")
+    identifier = nexus_mosaics.nexus_field_id("F200W")
     root = nexus.nexus_field_root() / identifier
     (root / "tiles").mkdir(parents=True, exist_ok=True)
     tiles = []

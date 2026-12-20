@@ -13,24 +13,35 @@ from astropy.io import fits
 from astropy.wcs import WCS
 from astropy.wcs.utils import proj_plane_pixel_scales
 
+from euclid_polish.catalog import downloaded_fits, jwst_downloads, jwst_overlap, q1_cutouts
 from euclid_polish.config import Config
+from euclid_polish.eval.jwst_fields import (
+    inference,
+    locations,
+    nexus_field,
+    nexus_mosaics,
+    nexus_tiles,
+    pair_download,
+    registration,
+)
 from euclid_polish.eval.real_tiles import fits_images, nexus, pairs
-from euclid_polish.eval.stored_models import model_list, output_store
-from euclid_polish.web.helpers import fits_plane, jwst_euclid, viewer_data
+from euclid_polish.eval.stored_models import model_list, output_store, prediction
+from euclid_polish.web.helpers import fits_plane, viewer_data
+from tests import _real_fixtures as fx
 
 
 def test_field_id_is_stable_and_path_safe():
-    identifier = jwst_euclid.field_id("ESA", "123/456", "jw-obs:1", 30.0)
+    identifier = locations.field_id("ESA", "123/456", "jw-obs:1", 30.0)
     assert identifier == "ESA-123-456-jw-obs-1-s30"
     assert "/" not in identifier
     assert " " not in identifier
 
 
 def test_nexus_pair_id_and_public_product_options_are_stable():
-    identifier = jwst_euclid.nexus_pair_id(268.4625, 65.19917, "f444w", 30.0)
+    identifier = nexus_mosaics.nexus_pair_id(268.4625, 65.19917, "f444w", 30.0)
     assert identifier == "nexus-qdr-ep05-F444W-location-ra268.4625000-dec65.1991700-s30"
     assert "/" not in identifier
-    options = {item["filter"]: item for item in jwst_euclid.nexus_product_options()}
+    options = {item["filter"]: item for item in nexus_mosaics.nexus_product_options()}
     assert options["F200W"]["pixel_scale_mas"] == 30
     assert options["F444W"]["pixel_scale_mas"] == 60
 
@@ -73,7 +84,7 @@ def test_nexus_source_tiles_use_exact_255_pixel_euclid_footprints(tmp_path, monk
     data[850:, 850:] = np.nan                     # an empty cell is skipped
     mosaic = _gzip_mosaic(tmp_path, data, _nexus_wcs())
     _no_whole_mosaic_reads(monkeypatch, mosaic)
-    plane, header, wcs, tiles = jwst_euclid._nexus_source_tiles(mosaic, filter_name="F200W")
+    plane, header, wcs, tiles = nexus_mosaics.source_tiles(mosaic, filter_name="F200W")
     try:
         assert tiles == [(0, 0, 850, 850), (850, 0, 1700, 850), (0, 850, 850, 1700)]
         assert plane.shape == (1700, 1700) and header["BUNIT"] == "MJy/sr"
@@ -95,13 +106,13 @@ def test_nexus_cutout_is_cropped_from_the_plane_not_the_whole_mosaic(tmp_path, m
     mosaic = _gzip_mosaic(tmp_path, data, wcs)
     header_wcs = WCS(fits.getheader(mosaic)).celestial
     centre = header_wcs.pixel_to_world(*pixel)
-    reference = jwst_euclid._native_sky_cutout(
+    reference = registration.native_sky_cutout(
         np.asarray(data, np.float32), header_wcs, centre, 6.0)
     _no_whole_mosaic_reads(monkeypatch, mosaic)
     destination = tmp_path / "cutout.fits"
     tracemalloc.start()
     try:
-        cutout, cutout_header, cutout_wcs = jwst_euclid._write_nexus_cutout(
+        cutout, cutout_header, cutout_wcs = nexus_mosaics.write_cutout(
             mosaic, ra=float(centre.ra.deg), dec=float(centre.dec.deg), size_arcsec=6.0,
             destination=destination)
         _current, peak = tracemalloc.get_traced_memory()
@@ -117,7 +128,7 @@ def test_nexus_cutout_is_cropped_from_the_plane_not_the_whole_mosaic(tmp_path, m
 
 def test_nexus_field_viewer_reads_saved_255_pixel_tiles(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path / "data"))
-    identifier = jwst_euclid.nexus_field_id("F200W")
+    identifier = nexus_mosaics.nexus_field_id("F200W")
     root = nexus.nexus_field_root() / identifier / "tiles"
     root.mkdir(parents=True)
     fits.PrimaryHDU(np.ones((255, 255), dtype=np.float32)).writeto(root / "euclid.fits")
@@ -156,9 +167,8 @@ def test_nexus_download_reuses_cached_tiles_while_filling_missing_bands(tmp_path
     source = np.ones((850, 850), dtype=np.float32)
     calls: list[str] = []
 
-    monkeypatch.setattr(jwst_euclid, "_download_nexus_mosaic", lambda *_args, **_kwargs: tmp_path / "nexus.fits")
-    monkeypatch.setattr(
-        jwst_euclid, "_nexus_source_tiles",
+    monkeypatch.setattr(nexus_mosaics, "download_mosaic", lambda *_args, **_kwargs: tmp_path / "nexus.fits")
+    monkeypatch.setattr(nexus_mosaics, "source_tiles",
         lambda *_args, **_kwargs: (source, header, wcs, [(0, 0, 850, 850)]),
     )
 
@@ -179,11 +189,11 @@ def test_nexus_download_reuses_cached_tiles_while_filling_missing_bands(tmp_path
         fits.PrimaryHDU(data, header=cutout_header).writeto(output_file, overwrite=True)
         return True, None
 
-    monkeypatch.setattr(jwst_euclid, "_write_nexus_source_tile", write_jwst)
-    monkeypatch.setattr(jwst_euclid, "fetch_q1_cutout", fetch_cutout_at)
+    monkeypatch.setattr(nexus_mosaics, "write_source_tile", write_jwst)
+    monkeypatch.setattr(q1_cutouts, "fetch_q1_cutout", fetch_cutout_at)
 
-    first = jwst_euclid.download_nexus_field(filter_name="F200W")
-    second = jwst_euclid.download_nexus_field(filter_name="F200W")
+    first = nexus_field.download_nexus_field(filter_name="F200W")
+    second = nexus_field.download_nexus_field(filter_name="F200W")
 
     assert calls == ["VIS", "Y_E", "J_E", "H_E"]
     assert "four_band_error" not in first["tiles"][0], first["tiles"][0].get("four_band_error")
@@ -202,9 +212,8 @@ def test_nexus_download_crops_rounded_archive_vis_cutouts_to_exact_tiles(tmp_pat
     source = np.ones((850, 850), dtype=np.float32)
     vis_requests: list[int] = []
 
-    monkeypatch.setattr(jwst_euclid, "_download_nexus_mosaic", lambda *_args, **_kwargs: tmp_path / "nexus.fits")
-    monkeypatch.setattr(
-        jwst_euclid, "_nexus_source_tiles",
+    monkeypatch.setattr(nexus_mosaics, "download_mosaic", lambda *_args, **_kwargs: tmp_path / "nexus.fits")
+    monkeypatch.setattr(nexus_mosaics, "source_tiles",
         lambda *_args, **_kwargs: (source, source_wcs.to_header(), source_wcs, [(0, 0, 850, 850)]),
     )
 
@@ -232,10 +241,10 @@ def test_nexus_download_crops_rounded_archive_vis_cutouts_to_exact_tiles(tmp_pat
         )
         return True, None
 
-    monkeypatch.setattr(jwst_euclid, "_write_nexus_source_tile", write_jwst)
-    monkeypatch.setattr(jwst_euclid, "fetch_q1_cutout", fetch_cutout_at)
+    monkeypatch.setattr(nexus_mosaics, "write_source_tile", write_jwst)
+    monkeypatch.setattr(q1_cutouts, "fetch_q1_cutout", fetch_cutout_at)
 
-    manifest = jwst_euclid.download_nexus_field(filter_name="F200W")
+    manifest = nexus_field.download_nexus_field(filter_name="F200W")
 
     tile = manifest["tiles"][0]
     assert "four_band_error" not in tile, tile.get("four_band_error")
@@ -253,7 +262,7 @@ def test_nexus_download_crops_rounded_archive_vis_cutouts_to_exact_tiles(tmp_pat
 
 def test_nexus_field_viewer_exposes_registered_lr_and_sr(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path / "data"))
-    identifier = jwst_euclid.nexus_field_id("F444W")
+    identifier = nexus_mosaics.nexus_field_id("F444W")
     root = nexus.nexus_field_root() / identifier / "tiles"
     root.mkdir(parents=True)
     fits.PrimaryHDU(np.ones((425, 425), dtype=np.float32)).writeto(root / "jwst.fits")
@@ -328,7 +337,7 @@ def test_saved_pair_viewer_exposes_sr_pixel_blurred_jwst(monkeypatch):
 
 def test_nexus_jwst_blur_uses_one_sr_pixel_fwhm(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path / "data"))
-    identifier = jwst_euclid.nexus_field_id("F444W")
+    identifier = nexus_mosaics.nexus_field_id("F444W")
     root = nexus.nexus_field_root() / identifier / "tiles"
     root.mkdir(parents=True)
     impulse = np.zeros((21, 21), dtype=np.float32)
@@ -371,7 +380,7 @@ def _fake_production(member_fingerprint: str) -> model_list.ModelSpec:
 def test_nexus_starfull_inference_reuses_current_and_replaces_stale_sr(
         tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path / "data"))
-    identifier = jwst_euclid.nexus_field_id("F200W")
+    identifier = nexus_mosaics.nexus_field_id("F200W")
     root = nexus.nexus_field_root() / identifier / "tiles"
     root.mkdir(parents=True)
     files = {}
@@ -406,10 +415,10 @@ def test_nexus_starfull_inference_reuses_current_and_replaces_stale_sr(
         applied.append(spec.member_fingerprints[0])
         return members.get(spec.reads[0]) * (2 if spec.member_fingerprints[0] == "member-one" else 3)
 
-    monkeypatch.setattr(jwst_euclid.model_list, "resolve_spec",
+    monkeypatch.setattr(model_list, "resolve_spec",
                         lambda spec, *_a: _fake_production(state["member"]))
-    monkeypatch.setattr(jwst_euclid.prediction, "predict", fake_predict)
-    run = lambda: jwst_euclid.run_starfull_nexus_field_inference(  # noqa: E731
+    monkeypatch.setattr(prediction, "predict", fake_predict)
+    run = lambda: inference.run_starfull_nexus_field_inference(  # noqa: E731
         identifier, runner=FakeRunner())
 
     result = run()
@@ -441,7 +450,7 @@ def test_nexus_inference_runs_a_tile_subset_and_other_specs_to_the_store(
         tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setattr(Config, "EUCLID_INFERENCE_DIR", str(tmp_path / "inference"))
-    identifier = jwst_euclid.nexus_field_id("F200W")
+    identifier = nexus_mosaics.nexus_field_id("F200W")
     root = nexus.nexus_field_root() / identifier / "tiles"
     root.mkdir(parents=True)
     tiles = []
@@ -460,7 +469,7 @@ def test_nexus_inference_runs_a_tile_subset_and_other_specs_to_the_store(
         encoding="utf-8")
     spec = model_list.ModelSpec("member:member_7", "member", "Member 7·psnr", ("7·psnr",), True,
                                 fingerprint="m7", member_fingerprints=("ck7",))
-    monkeypatch.setattr(jwst_euclid.model_list, "resolve_spec", lambda *_a: spec)
+    monkeypatch.setattr(model_list, "resolve_spec", lambda *_a: spec)
     calls: list[float] = []
 
     class FakeRunner:
@@ -468,25 +477,25 @@ def test_nexus_inference_runs_a_tile_subset_and_other_specs_to_the_store(
             calls.append(float(lr[0, 0, 0]))
             return np.kron(lr, np.ones((2, 2, 1)))
 
-    jwst_euclid.run_starfull_nexus_field_inference(
+    inference.run_starfull_nexus_field_inference(
         identifier, tiles=["f200w-0001", 2], spec="member:member_7", runner=FakeRunner())
     assert calls == [2.0, 3.0]                     # tiles 1 and 2 only
     outputs = output_store.list_outputs("nexus", "f200w-0001")
     assert outputs["member:member_7"]["fingerprint"] == "m7"
     assert output_store.list_outputs("nexus", "f200w-0000") == {}
     # current outputs are reused
-    jwst_euclid.run_starfull_nexus_field_inference(
+    inference.run_starfull_nexus_field_inference(
         identifier, tiles=[1, 2], spec="member:member_7", runner=FakeRunner())
     assert calls == [2.0, 3.0]
     with pytest.raises(ValueError, match="unknown NEXUS tile"):
-        jwst_euclid.run_starfull_nexus_field_inference(
+        inference.run_starfull_nexus_field_inference(
             identifier, tiles=["f200w-0099"], spec="member:member_7", runner=FakeRunner())
 
 
 def test_nexus_field_status_marks_the_sr_of_another_model_stale(
         tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path / "data"))
-    identifier = jwst_euclid.nexus_field_id("F200W")
+    identifier = nexus_mosaics.nexus_field_id("F200W")
     directory = nexus.nexus_field_root() / identifier
     root = directory / "tiles"
     root.mkdir(parents=True)
@@ -521,15 +530,14 @@ def test_nexus_field_status_marks_the_sr_of_another_model_stale(
     (directory / "manifest.json").write_text(
         json.dumps(manifest), encoding="utf-8",
     )
-    monkeypatch.setattr(
-        jwst_euclid, "_production_identity",
+    monkeypatch.setattr(nexus_tiles, "production_identity",
         lambda: {
             "combiner_kind": "fake",
             "combiner_fingerprint": "new-fingerprint",
         },
     )
 
-    (field,) = jwst_euclid.nexus_fields()
+    (field,) = nexus_field.nexus_fields()
     assert (field["sr_count"], field["current_sr_count"],
             field["stale_sr_count"]) == (1, 0, 1)
 
@@ -539,20 +547,20 @@ def test_nexus_field_status_marks_the_sr_of_another_model_stale(
     (directory / "manifest.json").write_text(
         json.dumps(manifest), encoding="utf-8",
     )
-    (field,) = jwst_euclid.nexus_fields()
+    (field,) = nexus_field.nexus_fields()
     assert (field["sr_count"], field["current_sr_count"],
             field["stale_sr_count"]) == (1, 1, 0)
 
 
 def test_euclid_product_path_joins_directory_and_filename():
-    assert jwst_euclid.euclid_product_path({
+    assert q1_cutouts.euclid_product_path({
         "file_path": "/archive/VIS",
         "file_name": "tile.fits",
     }) == "/archive/VIS/tile.fits"
 
 
 def test_field_coordinates_prefer_jwst_footprint_center():
-    assert jwst_euclid.field_coordinates({
+    assert locations.field_coordinates({
         "jwst_ra_deg": "58.91",
         "jwst_dec_deg": "-46.29",
         "euclid_ra_deg": "59.02",
@@ -564,13 +572,14 @@ def test_aligned_header_removes_invalid_extension_cards(tmp_path):
     header = fits.Header()
     header["EXTNAME"] = 1
     header["EXTVER"] = 1
-    safe = jwst_euclid._aligned_primary_header(header, "jwst_i2d.fits")
+    wcs = WCS(fx.wcs_header(268.4, 65.2, 0.03, (2, 2)))
+    safe = fits_images.primary_image_header(header, wcs, "jwst_i2d.fits", "JWST native-grid cutout")
     assert "EXTNAME" not in safe
-    assert safe["ALIGN"] == "JWST-EUCLID"
+    assert safe["SRCFILE"] == "jwst_i2d.fits"
     fits.PrimaryHDU(data=np.zeros((2, 2), dtype=np.float32), header=safe).writeto(
         tmp_path / "aligned.fits",
     )
-    assert jwst_euclid.euclid_product_path({
+    assert q1_cutouts.euclid_product_path({
         "file_path": "/archive/VIS/tile.fits",
         "file_name": "tile.fits",
     }) == "/archive/VIS/tile.fits"
@@ -582,7 +591,7 @@ def test_jwst_product_selection_prefers_resampled_image():
         {"filename": "jw0001_i2d.fits"},
         {"filename": "jw0001_uncal.fits"},
     ]
-    assert jwst_euclid._choose_jwst_product(rows) == "jw0001_i2d.fits"
+    assert jwst_downloads._choose_jwst_product(rows) == "jw0001_i2d.fits"
 
 
 def test_jwst_colour_groups_use_every_filter_in_wavelength_order():
@@ -635,8 +644,8 @@ def test_readable_fits_rejects_empty_archive_placeholder(tmp_path):
     empty.touch()
     valid = tmp_path / "valid.fits"
     fits.PrimaryHDU(data=np.zeros((2, 2), dtype=np.float32)).writeto(valid)
-    assert not jwst_euclid._is_readable_fits(empty)
-    assert jwst_euclid._is_readable_fits(valid)
+    assert not downloaded_fits.is_readable_fits(empty)
+    assert downloaded_fits.is_readable_fits(valid)
 
 
 def test_readable_fits_rejects_truncated_archive_download(tmp_path):
@@ -645,8 +654,8 @@ def test_readable_fits_rejects_truncated_archive_download(tmp_path):
     fits.PrimaryHDU(data=np.ones((265, 265), dtype=np.float32)).writeto(full)
     truncated = tmp_path / "truncated.fits"
     truncated.write_bytes(full.read_bytes()[:24576])
-    assert jwst_euclid._is_readable_fits(full)
-    assert not jwst_euclid._is_readable_fits(truncated)
+    assert downloaded_fits.is_readable_fits(full)
+    assert not downloaded_fits.is_readable_fits(truncated)
 
 
 def test_euclid_download_recovers_valid_file_from_placeholder(tmp_path):
@@ -660,7 +669,7 @@ def test_euclid_download_recovers_valid_file_from_placeholder(tmp_path):
             destination.touch()
             return [str(extracted)]
 
-    jwst_euclid._download_euclid_cutout(
+    q1_cutouts.download_euclid_cutout(
         FakeEuclid,
         file_path="archive/file",
         tile_index="T123",
@@ -668,7 +677,7 @@ def test_euclid_download_recovers_valid_file_from_placeholder(tmp_path):
         radius=None,
         destination=destination,
     )
-    assert jwst_euclid._is_readable_fits(destination)
+    assert downloaded_fits.is_readable_fits(destination)
 
 
 def test_align_to_target_preserves_an_identity_grid():
@@ -678,7 +687,7 @@ def test_align_to_target_preserves_an_identity_grid():
     wcs.wcs.cdelt = [-0.001, 0.001]
     wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
     data = np.arange(16, dtype=np.float32).reshape(4, 4)
-    aligned = jwst_euclid.align_to_target(data, wcs, wcs, data.shape)
+    aligned = registration.align_to_target(data, wcs, wcs, data.shape)
     np.testing.assert_allclose(aligned[1:-1, 1:-1], data[1:-1, 1:-1], atol=1e-4)
 
 
@@ -692,7 +701,7 @@ def test_align_to_target_corrects_a_one_pixel_wcs_offset():
     source_wcs.wcs.crpix[0] += 1.0
     source_data = np.tile(np.arange(7, dtype=np.float32), (7, 1))
 
-    registered = jwst_euclid.align_to_target(
+    registered = registration.align_to_target(
         source_data, source_wcs, target_wcs, (5, 5),
     )
 
@@ -707,7 +716,7 @@ def test_native_sky_cutout_keeps_source_pixel_scale():
     wcs.wcs.cdelt = [-0.00001, 0.00001]
     wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
     source_scale = proj_plane_pixel_scales(wcs)[:2]
-    cutout, cutout_wcs = jwst_euclid._native_sky_cutout(
+    cutout, cutout_wcs = registration.native_sky_cutout(
         np.ones((101, 101), dtype=np.float32),
         wcs,
         SkyCoord(ra=10.0, dec=20.0, unit="deg"),
@@ -737,27 +746,27 @@ def test_pixel_metadata_reports_shape_scale_and_detector():
 
 def test_overlap_rows_reads_cached_csv_and_marks_pairs(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path / "data"))
-    root = jwst_euclid.overlap_root()
+    root = jwst_overlap.overlap_root()
     root.mkdir(parents=True)
     (root / "esa_partial.csv").write_text(
         "euclid_tile_index,euclid_ra_deg,euclid_dec_deg,jwst_archive,jwst_observation_id,jwst_target_name\n"
         "T123,10,20,esa,jwobs,Target\n",
         encoding="utf-8",
     )
-    rows, status = jwst_euclid.overlap_rows()
+    rows, status = locations.overlap_rows()
     assert status["partial"] is False
-    assert rows[0]["field_id"] == jwst_euclid.field_id("esa", "T123", "jwobs", 30.0)
+    assert rows[0]["field_id"] == locations.field_id("esa", "T123", "jwobs", 30.0)
     assert rows[0]["available"] is False
 
     pair = pairs.pair_root() / rows[0]["field_id"]
     pair.mkdir(parents=True)
     (pair / "manifest.json").write_text(json.dumps({"field_id": rows[0]["field_id"]}), encoding="utf-8")
-    assert jwst_euclid.overlap_rows()[0][0]["available"] is False
+    assert locations.overlap_rows()[0][0]["available"] is False
 
 
 def test_location_groups_collect_filters_at_one_sky_position(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path / "data"))
-    root = jwst_euclid.overlap_root()
+    root = jwst_overlap.overlap_root()
     root.mkdir(parents=True)
     (root / "esa_partial.csv").write_text(
         "euclid_tile_index,euclid_ra_deg,euclid_dec_deg,jwst_archive,jwst_observation_id,jwst_target_name,jwst_ra_deg,jwst_dec_deg,jwst_instrument\n"
@@ -768,7 +777,7 @@ def test_location_groups_collect_filters_at_one_sky_position(tmp_path, monkeypat
         encoding="utf-8",
     )
 
-    groups, status = jwst_euclid.location_groups()
+    groups, status = locations.location_groups()
 
     target = next(group for group in groups if group["jwst_target_name"] == "Target")
     assert status["count"] == 2
@@ -788,7 +797,7 @@ def test_download_remaining_locations_skips_saved_and_keeps_going(monkeypatch):
     calls = []
     ticks = []
 
-    monkeypatch.setattr(jwst_euclid, "location_groups", lambda: (rows, {}))
+    monkeypatch.setattr(locations, "location_groups", lambda: (rows, {}))
 
     def fake_download(row, *, size_arcsec, progress=None):
         calls.append((row["field_id"], size_arcsec))
@@ -796,8 +805,8 @@ def test_download_remaining_locations_skips_saved_and_keeps_going(monkeypatch):
             raise RuntimeError("archive unavailable")
         return {"field_id": row["field_id"]}
 
-    monkeypatch.setattr(jwst_euclid, "download_and_align_pair", fake_download)
-    result = jwst_euclid.download_remaining_locations(
+    monkeypatch.setattr(pair_download, "download_and_align_pair", fake_download)
+    result = pair_download.download_remaining_locations(
         size_arcsec=30.0,
         progress=lambda current, total, label: ticks.append((current, total, label)),
     )
@@ -815,12 +824,21 @@ def test_readable_fits_verdict_is_memoised_on_the_file_stat(tmp_path, monkeypatc
     fits.PrimaryHDU(np.ones((64, 64), np.float32)).writeto(path)
     opens = []
     real_open = fits.open
-    monkeypatch.setattr(jwst_euclid.fits, "open",
+    monkeypatch.setattr(fits, "open",
                         lambda *a, **k: opens.append(a[0]) or real_open(*a, **k))
-    assert jwst_euclid._is_readable_fits(path) and jwst_euclid._is_readable_fits(path)
+    assert downloaded_fits.is_readable_fits(path) and downloaded_fits.is_readable_fits(path)
     assert len(opens) == 1                     # the 6-s gzip check runs once
     # A rewritten (here: truncated) file has a new stamp and is re-checked.
     payload = path.read_bytes()
     path.write_bytes(payload[:2880 * 2])
-    assert jwst_euclid._is_readable_fits(path) is False
+    assert downloaded_fits.is_readable_fits(path) is False
     assert len(opens) == 2
+
+
+def test_the_viewer_lists_the_saved_pairs_of_the_disk(tmp_path, monkeypatch):
+    fx.point_store(tmp_path, monkeypatch)
+    identifier = fx.make_pair()
+    meta = viewer_data.get_meta("jwst-euclid", {})
+    assert [item["id"] for item in meta["objects"]] == [identifier]
+    cube, _ = viewer_data.get_cube("jwst-euclid", 0, "lr", {})
+    np.testing.assert_array_equal(cube[..., 0], fits.getdata(pairs.pair_root() / identifier / "euclid_vis.fits"))

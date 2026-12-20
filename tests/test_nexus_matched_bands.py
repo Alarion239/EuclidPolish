@@ -1,7 +1,7 @@
 """The NIRCam filters matched to the Euclid bands on the NEXUS field
 (VIS–F090W, Y–F115W, J–F150W, H–F200W): the cache job that resamples the
 early-release mosaics onto the field's F200W tiles
-(``jwst_euclid.cache_nexus_matched_bands``), the real tiles and viewer cube
+(``nexus_bands.cache_nexus_matched_bands``), the real tiles and viewer cube
 that carry them, and the plate panel that shows the matched filter."""
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from euclid_polish.config import Config
+from euclid_polish.eval.jwst_fields import nexus_bands
 from euclid_polish.eval.real_tiles import listing, nexus
 from euclid_polish.web.helpers import fits_plane, jwst_euclid, nexus_plates, viewer_data
 from tests import _real_fixtures as fx
@@ -38,7 +39,7 @@ def _write_mosaics(filters=MATCHED) -> WCS:
     header = fx.wcs_header(ra, dec, 0.03, (MOSAIC_SIDE, MOSAIC_SIDE), bunit="MJy/sr")
     yy, xx = np.mgrid[0:MOSAIC_SIDE, 0:MOSAIC_SIDE]
     for offset, name in enumerate(filters, start=1):
-        path = jwst_euclid.nexus_edr_mosaic_path(name)
+        path = nexus_bands.nexus_edr_mosaic_path(name)
         path.parent.mkdir(parents=True, exist_ok=True)
         fits.PrimaryHDU(_mosaic_value(xx, yy, 10.0 * offset).astype(np.float32),
                         header=header).writeto(path)
@@ -58,8 +59,8 @@ def _manifest(directory):
 
 def test_matched_filters_skip_the_fields_own():
     assert Config.JWST_PARTNER_FILTER == {"VIS": "F090W", "Y_E": "F115W", "J_E": "F150W", "H_E": "F200W"}
-    assert jwst_euclid.nexus_matched_filters({"filter": "F200W"}) == list(MATCHED)
-    assert jwst_euclid.nexus_matched_filters({"filter": "F444W"}) == [*MATCHED, "F200W"]
+    assert nexus_bands.nexus_matched_filters({"filter": "F200W"}) == list(MATCHED)
+    assert nexus_bands.nexus_matched_filters({"filter": "F444W"}) == [*MATCHED, "F200W"]
 
 
 def test_cache_resamples_each_mosaic_onto_the_tile_grids(field, monkeypatch):
@@ -73,10 +74,10 @@ def test_cache_resamples_each_mosaic_onto_the_tile_grids(field, monkeypatch):
         return original(self)
 
     monkeypatch.setattr(fits_plane.FitsPlane, "_open_stream", counted)
-    summary = jwst_euclid.cache_nexus_matched_bands(identifier)
+    summary = nexus_bands.cache_nexus_matched_bands(identifier)
     assert summary == {name: {"written": 2, "existing": 0, "uncovered": 1} for name in MATCHED}
     # each gzip mosaic streamed once, forward: the tiles were taken in row order
-    assert sorted(opens) == sorted(jwst_euclid.nexus_edr_mosaic_path(n).name for n in MATCHED)
+    assert sorted(opens) == sorted(nexus_bands.nexus_edr_mosaic_path(n).name for n in MATCHED)
 
     manifest = _manifest(directory)
     assert manifest["jwst_band_uncovered"] == {name: [2] for name in MATCHED}
@@ -103,18 +104,18 @@ def test_cache_resamples_each_mosaic_onto_the_tile_grids(field, monkeypatch):
 def test_a_rerun_reuses_every_file_without_opening_a_mosaic(field, monkeypatch):
     identifier, directory = field
     _write_mosaics()
-    jwst_euclid.cache_nexus_matched_bands(identifier)
+    nexus_bands.cache_nexus_matched_bands(identifier)
 
     def refuse(_path):
         raise AssertionError("nothing left to resample")
 
     with monkeypatch.context() as patch:
-        patch.setattr(jwst_euclid.fits_plane, "open_plane", refuse)
-        summary = jwst_euclid.cache_nexus_matched_bands(identifier)
+        patch.setattr(fits_plane, "open_plane", refuse)
+        summary = nexus_bands.cache_nexus_matched_bands(identifier)
     assert summary == {name: {"written": 0, "existing": 2, "uncovered": 1} for name in MATCHED}
     # one deleted file is filled again alone
     (directory / "tiles/jwst_f150w_0001.fits").unlink()
-    summary = jwst_euclid.cache_nexus_matched_bands(identifier)
+    summary = nexus_bands.cache_nexus_matched_bands(identifier)
     assert summary["F150W"] == {"written": 1, "existing": 1, "uncovered": 1}
 
 
@@ -122,13 +123,13 @@ def test_a_missing_mosaic_is_named(field):
     identifier, _directory = field
     _write_mosaics(filters=("F090W", "F115W"))
     with pytest.raises(RuntimeError, match="wide_ep1_01_f150w_i2d_data.fits.gz"):
-        jwst_euclid.cache_nexus_matched_bands(identifier)
+        nexus_bands.cache_nexus_matched_bands(identifier)
 
 
 def test_real_tiles_and_the_viewer_serve_the_filters_in_band_order(field):
     identifier, _directory = field
     _write_mosaics()
-    jwst_euclid.cache_nexus_matched_bands(identifier)
+    nexus_bands.cache_nexus_matched_bands(identifier)
     listing.invalidate()
     entries = listing.list_entries("nexus")
     assert [b["filter"] for b in entries[0].extras["jwst_bands"]] == [*MATCHED, "F200W"]

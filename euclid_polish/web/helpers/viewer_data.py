@@ -63,6 +63,7 @@ from scipy.ndimage import gaussian_filter
 from werkzeug.exceptions import HTTPException
 
 from euclid_polish.config import Config
+from euclid_polish.eval.jwst_fields import registration
 from euclid_polish.eval.real_tiles import (
     archive_fields,
     cached_fields,
@@ -72,33 +73,18 @@ from euclid_polish.eval.real_tiles import (
     tile_entry,
     tile_results,
 )
+from euclid_polish.eval.real_tiles.archive_manifest import ArchiveFieldError
 from euclid_polish.eval.stored_models import model_list, model_specs, output_store
 from euclid_polish.image.tfio import tfrecord_path
-from euclid_polish.image.wcs_keywords import (
-    celestial_wcs_keywords,
-    scaled_wcs_keywords,
-    shifted_wcs_keywords,
-)
+from euclid_polish.image.wcs_keywords import celestial_wcs_keywords, scaled_wcs_keywords, shifted_wcs_keywords
 from euclid_polish.photometry import adu_per_s_to_electrons_factor, mjy_per_sr_to_electrons_factor
 from euclid_polish.psf.core import PSF
 from euclid_polish.studies.cache import CORE_PRODUCTS, FieldCache, member_product
 from euclid_polish.studies.store import StudyError, StudyStore
-from euclid_polish.training.target_blur import (
-    blur_target_array,
-    validate_target_fwhm_arcsec,
-)
+from euclid_polish.training.target_blur import blur_target_array, validate_target_fwhm_arcsec
 from euclid_polish.web import job_config
-from euclid_polish.web.helpers import (
-    fits_inspect,
-    jwst_euclid,
-    panel,
-    sky_records,
-)
-from euclid_polish.web.helpers.paths import (
-    _resolve_inspectable_fits,
-    _safe_relpath,
-    _sky_records_local_dir,
-)
+from euclid_polish.web.helpers import fits_inspect, panel, sky_records
+from euclid_polish.web.helpers.paths import _resolve_inspectable_fits, _safe_relpath, _sky_records_local_dir
 from euclid_polish.web.helpers.status import (
     _cached_fasrc_psf_dir,
     _cached_psf_clusters_json,
@@ -666,7 +652,7 @@ def _archive_fields_meta(_params: dict[str, str]) -> dict[str, Any]:
     # This collection is the real side of the Synthetic–Real comparison, so it
     # offers only tiles that were not steered away from bright stars.
     fields = (
-        list(archive_fields.iter_comparison_fields()) if status["ready"] else []
+        archive_fields.load_collection().comparison_fields if status["ready"] else ()
     )
     tier = {"key": "lr", "label": "Archive LR", "unit": "e-"}
     objects = []
@@ -705,13 +691,14 @@ def _archive_fields_cube(index: int, tier: str, _params: dict[str, str]):
     status = archive_fields.availability()
     if not status["ready"]:
         raise ViewerError(404, "multipoint archive collection is unavailable")
-    fields = list(archive_fields.iter_comparison_fields())
+    collection = archive_fields.load_collection()
+    fields = collection.comparison_fields
     if index < 0 or index >= len(fields):
         raise ViewerError(404, "archive sample index out of range")
     field = fields[index]
     try:
-        cube = archive_fields.load_field(field)
-    except archive_fields.ArchiveFieldError as exc:
+        cube = collection.load(field)
+    except ArchiveFieldError as exc:
         raise ViewerError(415, str(exc)) from exc
     return cube, {
         "label": (
@@ -723,7 +710,7 @@ def _archive_fields_cube(index: int, tier: str, _params: dict[str, str]):
         "pixscale": float(Config.VIS_PIXEL_SCALE_ARCSEC),
         "bands": list(BAND_NAMES),
         "transfer_group": "euclid",
-        # load_field converts every band to electrons on the VIS grid.
+        # Collection.load converts every band to electrons on the VIS grid.
         "unit": "e-",
         "wcs": _file_wcs(field.path, 1),
     }
@@ -1084,7 +1071,7 @@ def _pair_native_jwst(
         coordinate = SkyCoord(
             ra=float(manifest["ra_deg"]), dec=float(manifest["dec_deg"]), unit="deg", frame="icrs",
         )
-        return jwst_euclid._native_sky_cutout(
+        return registration.native_sky_cutout(
             data, wcs, coordinate, float(manifest["size_arcsec"]))
     except (KeyError, TypeError, ValueError) as exc:
         raise ViewerError(404, "legacy JWST product has no usable field geometry") from exc
@@ -1173,16 +1160,16 @@ def _jwst_band_name(manifest: dict[str, Any]) -> str:
 
 def _saved_jwst_euclid_pairs() -> list[tuple[dict[str, Any], str]]:
     """Return saved paired fields in the stable location-carousel order."""
-    pairs: list[tuple[dict[str, Any], str]] = []
+    found: list[tuple[dict[str, Any], str]] = []
     for manifest in pairs.saved_pairs():
         identifier = str(manifest.get("field_id") or "")
         if not _PAIR_ID.fullmatch(identifier):
             continue
         directory = pairs.pair_root() / identifier
-        pairs.append((manifest, str(directory)))
-    if not pairs:
+        found.append((manifest, str(directory)))
+    if not found:
         raise ViewerError(404, "no saved JWST × Euclid fields")
-    return pairs
+    return found
 
 
 def _jwst_filter_wavelength_um(entry: Mapping[str, Any]) -> float:
@@ -1250,7 +1237,7 @@ def _jwst_aligned_planes(
     aligned_planes: list[np.ndarray] = []
     for entry, data, wcs, _scale in loaded:
         try:
-            plane = data if wcs is reference_wcs else jwst_euclid.align_to_target(
+            plane = data if wcs is reference_wcs else registration.align_to_target(
                 data, wcs, reference_wcs, reference_data.shape,
             )
         except Exception:  # noqa: BLE001 - a non-overlapping camera need not break colour
@@ -1667,7 +1654,7 @@ _SPEC_PREFIX_ORDER = (model_specs.UNIVERSAL_PREFIX, model_specs.MILESTONE_PREFIX
 def _real_source(params: dict[str, str]) -> str:
     source = (params.get("source") or "").strip()
     try:
-        return tile_entry.check_source(source)
+        return listing.tile_source(source).id
     except tile_entry.RealTileError as exc:
         raise ViewerError(404, str(exc)) from exc
 

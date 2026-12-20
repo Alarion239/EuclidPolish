@@ -12,17 +12,16 @@ import math
 
 from flask import jsonify, request
 
+from euclid_polish.catalog import jwst_discovery
 from euclid_polish.eval import tile_experiments
+from euclid_polish.eval.jwst_fields import locations, nexus_mosaics, nexus_pair, pair_download, pair_input
 from euclid_polish.eval.real_tiles import listing
 from euclid_polish.eval.stored_models import model_specs
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import angular_separation_deg
 from euclid_polish.web import errors
-from euclid_polish.web.helpers import (
-    jwst_euclid,
-    sky_atlas,
-)
-from euclid_polish.web.jobs import REGISTRY, start_exclusive
+from euclid_polish.web.helpers import nexus_jobs, sky_atlas
+from euclid_polish.web.jobs import REGISTRY
 
 MAX_FOOTPRINT_RADIUS_DEG = 5.0
 NEXUS_FILTERS = ("F200W", "F444W")
@@ -53,7 +52,7 @@ def _check_position(ra: float, dec: float) -> None:
 
 
 def _group_for_obs(obs_id: str) -> dict | None:
-    groups, _status = jwst_euclid.location_groups()
+    groups, _status = locations.location_groups()
     for group in groups:
         products = group.get("jwst_products") or [group]
         if any(str(product.get("jwst_observation_id")) == obs_id for product in products):
@@ -62,10 +61,10 @@ def _group_for_obs(obs_id: str) -> dict | None:
 
 
 def _group_near(ra: float, dec: float, radius_arcsec: float) -> dict | None:
-    groups, _status = jwst_euclid.location_groups()
+    groups, _status = locations.location_groups()
     best = None
     for group in groups:
-        gra, gdec = jwst_euclid.field_coordinates(group)
+        gra, gdec = locations.field_coordinates(group)
         if gra is None or gdec is None:
             continue
         separation = angular_separation_deg(ra, dec, gra, gdec) * 3600.0
@@ -78,7 +77,7 @@ def _in_nexus(ra: float, dec: float) -> bool:
     """Whether a point lies in one of the NEXUS × Euclid tile cells (the
     cells' own polygons — their convex hull is ~12 % larger than the real
     coverage and would send gap points to a blank NEXUS cutout)."""
-    return bool(listing.entries_containing(ra, dec, sources=("nexus",)))
+    return bool(listing.entries_containing("nexus", ra, dec))
 
 
 def register(app):
@@ -124,7 +123,7 @@ def register(app):
             if unknown:
                 raise ValueError(f"unknown Q1 field(s): {', '.join(unknown)} "
                                  f"(use {', '.join(sorted(known))})")
-            tiles = jwst_euclid.discovery_tiles(fields=fields, region=region)
+            tiles = jwst_discovery.discovery_tiles(fields=fields, region=region)
             if not tiles:
                 raise ValueError("no Q1 MER tile lies in the requested discovery scope")
         except ValueError as exc:
@@ -133,7 +132,7 @@ def register(app):
         scope = ", ".join(fields) or (f"cone {region}" if region else "all of Q1")
 
         def target(cap):
-            result = jwst_euclid.discover_jwst_overlap(
+            result = jwst_discovery.discover_jwst_overlap(
                 fields=fields, region=region, refresh=refresh, progress=cap.tick)
             sky_atlas.invalidate()
             return result
@@ -155,7 +154,7 @@ def register(app):
         except ValueError as exc:
             return _fail(str(exc))
         return jsonify({"ra": ra, "dec": dec, "r": radius,
-                        **jwst_euclid.footprints_in_cone(ra, dec, radius)})
+                        **jwst_discovery.footprints_in_cone(ra, dec, radius)})
 
     @app.post("/api/sky/jwst/pair")
     def api_sky_jwst_pair():
@@ -193,21 +192,21 @@ def register(app):
             return _fail(str(exc))
         if mode == "nexus":
             assert ra is not None and dec is not None
-            pair_id = jwst_euclid.nexus_pair_id(ra, dec, filter_name, size)
+            pair_id = nexus_mosaics.nexus_pair_id(ra, dec, filter_name, size)
         else:
             assert group is not None
             pair_id = str(group.get("field_id"))
 
         def target(cap):
             if mode == "nexus":
-                manifest = jwst_euclid.download_nexus_pair(
+                manifest = nexus_pair.download_nexus_pair(
                     ra=ra, dec=dec, filter_name=filter_name, size_arcsec=size,
                     progress=cap.tick)
             else:
-                manifest = jwst_euclid.download_and_align_pair(
+                manifest = pair_download.download_and_align_pair(
                     group, size_arcsec=size, progress=cap.tick)
             identifier = str(manifest.get("field_id") or pair_id)
-            jwst_euclid.pair_lr_input(identifier, progress=cap.tick)
+            pair_input.pair_lr_input(identifier, progress=cap.tick)
             listing.invalidate("pair")
             sky_atlas.invalidate()
             result = {"pair_id": identifier, "ref": f"pair/{identifier}"}
@@ -221,10 +220,9 @@ def register(app):
 
         extra = {"pair_id": pair_id, "ref": f"pair/{pair_id}", "mode": mode}
         if mode == "nexus":
-            payload, status = start_exclusive(
+            payload, status = nexus_jobs.start(
                 f"NEXUS × Euclid pair ({pair_id})", target,
-                kind=jwst_euclid.NEXUS_MOSAIC_JOB_KIND, key=f"pair:{pair_id}",
-                busy=jwst_euclid.NEXUS_MOSAIC_BUSY)
+                key=f"pair:{pair_id}")
             return jsonify({**payload, **extra}), status
         job_id = REGISTRY.spawn(f"JWST × Euclid pair ({pair_id})", target, kind="jwst-pair")
         return jsonify({"ok": True, "job_id": job_id, **extra})

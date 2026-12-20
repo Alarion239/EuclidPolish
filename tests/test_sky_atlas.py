@@ -11,6 +11,8 @@ import time
 
 import pytest
 
+from euclid_polish.catalog import jwst_discovery, jwst_overlap
+from euclid_polish.eval.jwst_fields import locations, nexus_field, nexus_pair, pair_download, pair_input
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.web import app as web_app
 from euclid_polish.web.helpers import jwst_euclid, sky_atlas
@@ -74,7 +76,7 @@ def mast(monkeypatch):
         calls.append(scope)
         return _mast_rows()
 
-    monkeypatch.setattr(jwst_euclid, "_mast_rows_for_scope", fake)
+    monkeypatch.setattr(jwst_overlap, "mast_rows_for_scope", fake)
     return calls
 
 
@@ -187,7 +189,7 @@ def test_at_reports_q1_tile_real_tiles_and_jwst(world, mast):
     assert [item["ref"] for item in payload["nexus"]] == ["nexus/f200w-0000"]
     assert payload["q1_tiles"][0]["margin_arcsec"] > 0
     assert not payload["jwst_discovered"]
-    jwst_euclid.discover_jwst_overlap(fields=["EDF-F"])
+    jwst_discovery.discover_jwst_overlap(fields=["EDF-F"])
     jades = sky_atlas.at(*JADES)
     assert [item["obs_id"] for item in jades["jwst"]] == [
         "jw01180-o001_t001_nircam_clear-f200w"]
@@ -205,19 +207,19 @@ def test_at_flags_points_inside_only_unobserved_q1_tiles(world):
 
 
 def test_parse_s_region_handles_multiple_polygons():
-    single = jwst_euclid.parse_s_region(JADES_REGION)
+    single = jwst_discovery.parse_s_region(JADES_REGION)
     assert single == [[[53.10, -27.83], [53.22, -27.83], [53.22, -27.73], [53.10, -27.73]]]
-    double = jwst_euclid.parse_s_region(
+    double = jwst_discovery.parse_s_region(
         "POLYGON 10 1 11 1 11 2 10 2 POLYGON ICRS 20 1 21 1 21 2 20 2")
     assert len(double) == 2 and double[1][0] == [20.0, 1.0]
-    assert jwst_euclid.parse_s_region("CIRCLE ICRS 10 20 1") == []
-    assert jwst_euclid.parse_s_region("") == []
+    assert jwst_discovery.parse_s_region("CIRCLE ICRS 10 20 1") == []
+    assert jwst_discovery.parse_s_region("") == []
 
 
 def test_discovery_writes_exact_rows_footprints_and_merges(world, mast, monkeypatch):
-    result = jwst_euclid.discover_jwst_overlap(fields=["EDF-F"])
+    result = jwst_discovery.discover_jwst_overlap(fields=["EDF-F"])
     assert result["fields"] == ["EDF-F"] and mast
-    rows, _status = jwst_euclid.overlap_rows()
+    rows, _status = locations.overlap_rows()
     by_obs = {}
     for row in rows:
         by_obs.setdefault(row["jwst_observation_id"], []).append(row)
@@ -226,28 +228,28 @@ def test_discovery_writes_exact_rows_footprints_and_merges(world, mast, monkeypa
     assert "102044185" in {row["euclid_tile_index"] for row in exact}
     assert {row["footprint_status"] for row in exact} == {"exact_intersection"}
     assert {row["footprint_status"] for row in by_obs["jw9-miri"]} == {"candidate_only"}
-    footprints = jwst_euclid.load_footprints()["footprints"]
+    footprints = jwst_discovery.load_footprints()["footprints"]
     assert set(footprints) == {"jw01180-o001_t001_nircam_clear-f200w", "jw9-miri"}
     assert footprints["jw01180-o001_t001_nircam_clear-f200w"]["fields"] == ["EDF-F"]
-    cone = jwst_euclid.footprints_in_cone(*JADES, 0.2)
+    cone = jwst_discovery.footprints_in_cone(*JADES, 0.2)
     assert cone["ready"] and cone["count"] == 2
-    assert jwst_euclid.footprints_in_cone(268.0, 65.0, 0.2)["count"] == 0
-    groups, _ = jwst_euclid.location_groups()
+    assert jwst_discovery.footprints_in_cone(268.0, 65.0, 0.2)["count"] == 0
+    groups, _ = locations.location_groups()
     assert groups                      # discovery feeds the pairing input
     # a later discovery merges instead of overwriting
     mast_rows = _mast_rows()[:1]
     mast_rows[0] = {**mast_rows[0], "obs_id": "jw-second"}
-    monkeypatch.setattr(jwst_euclid, "_mast_rows_for_scope", lambda *a, **k: mast_rows)
-    jwst_euclid.discover_jwst_overlap(fields=["EDF-F"])
-    ids = {row["jwst_observation_id"] for row in jwst_euclid.overlap_rows()[0]}
+    monkeypatch.setattr(jwst_overlap, "mast_rows_for_scope", lambda *a, **k: mast_rows)
+    jwst_discovery.discover_jwst_overlap(fields=["EDF-F"])
+    ids = {row["jwst_observation_id"] for row in locations.overlap_rows()[0]}
     assert {"jw-second", "jw01180-o001_t001_nircam_clear-f200w"} <= ids
 
 
 def test_discovery_scope_validation(world):
     with pytest.raises(ValueError):
-        jwst_euclid.discover_jwst_overlap(region=(150.1, 2.2, 0.1))
-    assert len(jwst_euclid.discovery_tiles(fields=["LDN1641"])) == 8
-    assert len(jwst_euclid.discovery_tiles(fields=["edf-f"])) == 72
+        jwst_discovery.discover_jwst_overlap(region=(150.1, 2.2, 0.1))
+    assert len(jwst_discovery.discovery_tiles(fields=["LDN1641"])) == 8
+    assert len(jwst_discovery.discovery_tiles(fields=["edf-f"])) == 72
 
 
 def test_convex_hull():
@@ -294,12 +296,12 @@ def test_pair_route(client, mast, monkeypatch):
     assert nowhere.status_code == 404
     assert client.post("/api/sky/jwst/pair", data={"ra": "61", "dec": "-48",
                                                    "size_arcsec": "500"}).status_code == 400
-    jwst_euclid.discover_jwst_overlap(fields=["EDF-F"])
+    jwst_discovery.discover_jwst_overlap(fields=["EDF-F"])
     downloads, inputs = [], []
-    monkeypatch.setattr(jwst_euclid, "download_and_align_pair",
+    monkeypatch.setattr(pair_download, "download_and_align_pair",
                         lambda group, **kw: downloads.append(group) or
                         {"field_id": group["field_id"]})
-    monkeypatch.setattr(jwst_euclid, "pair_lr_input",
+    monkeypatch.setattr(pair_input, "pair_lr_input",
                         lambda identifier, **kw: inputs.append(identifier))
     response = client.post("/api/sky/jwst/pair",
                            data={"obs_id": "jw01180-o001_t001_nircam_clear-f200w"})
@@ -309,7 +311,7 @@ def test_pair_route(client, mast, monkeypatch):
     assert job["status"] == "done", job["error"]
     assert job["kind"] == "jwst-pair" and inputs == [payload["pair_id"]]
     nexus_calls = []
-    monkeypatch.setattr(jwst_euclid, "download_nexus_pair",
+    monkeypatch.setattr(nexus_pair, "download_nexus_pair",
                         lambda **kw: nexus_calls.append(kw) or {"field_id": "nexus-pair"})
     near = client.post("/api/sky/jwst/pair",
                        data={"ra": str(fx.NEXUS_RA + 0.001), "dec": str(fx.NEXUS_DEC)}).get_json()
@@ -329,9 +331,9 @@ def test_pair_route_tests_the_nexus_tiles_not_their_hull(tmp_path, monkeypatch):
     hull = sky_atlas.layer_features("nexus-footprint")["features"][0]["polygon"]
     assert q1_mer_tiles.point_in_polygon(*fx.tile_position(0.8, 0.8), hull)
     calls = []
-    monkeypatch.setattr(jwst_euclid, "download_nexus_pair",
+    monkeypatch.setattr(nexus_pair, "download_nexus_pair",
                         lambda **kw: calls.append(kw) or {"field_id": "nexus-pair"})
-    monkeypatch.setattr(jwst_euclid, "pair_lr_input", lambda *a, **k: None)
+    monkeypatch.setattr(pair_input, "pair_lr_input", lambda *a, **k: None)
     with app.test_client() as client:
         gap = client.post("/api/sky/jwst/pair", data={"ra": str(corner[0] - 0.0001),
                                                       "dec": str(corner[1] - 0.0001)})
@@ -357,10 +359,10 @@ def test_nexus_mosaic_jobs_run_one_at_a_time(client, monkeypatch):
         release.wait(10)
         return {"field_id": "nexus-field"}
 
-    monkeypatch.setattr(jwst_euclid, "download_nexus_field", slow_field)
-    monkeypatch.setattr(jwst_euclid, "download_nexus_pair",
+    monkeypatch.setattr(nexus_field, "download_nexus_field", slow_field)
+    monkeypatch.setattr(nexus_pair, "download_nexus_pair",
                         lambda **kw: {"field_id": "nexus-pair"})
-    monkeypatch.setattr(jwst_euclid, "pair_lr_input", lambda *a, **k: None)
+    monkeypatch.setattr(pair_input, "pair_lr_input", lambda *a, **k: None)
     try:
         first = client.post("/api/jwst-euclid/nexus/download-field", data={"filter": "F200W"})
         assert first.status_code == 200
