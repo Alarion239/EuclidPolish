@@ -67,7 +67,7 @@ def records(tmp_path, monkeypatch):
     rdir = tmp_path / "records"
     rdir.mkdir()
     for module in (evaluation_routes, evaluation_runs):
-        monkeypatch.setattr(module, "_sky_records_local_dir", lambda: str(rdir))
+        monkeypatch.setattr(module, "records_local_dir", lambda: str(rdir))
     monkeypatch.setattr(Config, "VIS_DIR", str(tmp_path / "vis"))
     monkeypatch.setattr(Config, "EVAL_RESULTS_DIR", str(tmp_path / "res"))
     os.makedirs(Config.EVAL_RESULTS_DIR)

@@ -133,11 +133,6 @@ def test_orphan_function_is_deleted(module, name):
     assert not hasattr(module, name)
 
 
-def test_kept_live_helpers_survive():
-    """Verified live (spec §10 KEEP): do not delete these with the legacy."""
-    assert hasattr(status, "_fasrc_catalog_dir")
-
-
 def test_fasrc_config_has_no_science_fields():
     fields = set(FasrcConfig().to_dict())
     for name in ("n_train", "n_valid", "n_test", "image_size", "batch_size",
@@ -179,7 +174,7 @@ def test_fasrc_file_inspect_redirects_to_the_files_workspace(
         fasrc_fetcher, "fetch_one_file",
         lambda remote_path: FetchResult(ok=True, local_path=str(local)))
     monkeypatch.setattr(
-        "euclid_polish.web.routes.files._safe_relpath", lambda path: "data/x/a b.fits")
+        "euclid_polish.web.routes.files.safe_relpath", lambda path: "data/x/a b.fits")
     response = client.get("/fasrc/file/inspect?remote_path=/n/x.fits")
     assert response.status_code == 302
     assert response.headers["Location"] == "/files?fits=data%2Fx%2Fa+b.fits"

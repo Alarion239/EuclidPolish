@@ -27,8 +27,9 @@ from flask import jsonify, request, send_file
 from PIL import Image
 
 from euclid_polish.config import Config
+from euclid_polish.io.fasrc_cache import local_path_for
 from euclid_polish.web import fasrc_config
-from euclid_polish.web.fasrc_fetcher import _local_path_for, fetch_one_file
+from euclid_polish.web.fasrc_fetcher import fetch_one_file
 from euclid_polish.web.fasrc_gate import requires_fasrc
 
 # Must match scripts/fasrc_poster_cutout.py (OUTPUT_SUBDIR / FITS_NAME / PNG_NAME).
@@ -56,7 +57,7 @@ def _remote(name: str) -> str:
 
 def _local(name: str) -> str:
     """Where :func:`fetch_one_file` keeps the pulled copy (no SSH)."""
-    return _local_path_for(_remote(name))
+    return local_path_for(_remote(name))
 
 
 def _file_state(path: str) -> dict[str, Any] | None:

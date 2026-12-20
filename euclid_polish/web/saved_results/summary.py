@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from euclid_polish.web.helpers import viewer_data
-from euclid_polish.web.helpers.paths import _safe_relpath
+from euclid_polish.web.helpers.paths import safe_relpath
 from euclid_polish.web.saved_results import grid_geometry
 from euclid_polish.web.saved_results.bundles import (
     LOGICAL_TIER_ORDER,
@@ -108,7 +108,7 @@ def result_summary(manifest: Mapping[str, Any]) -> dict[str, Any]:
         "files": {logical: {key: entry[key] for key in _PUBLIC_KEYS if key in entry}
                   | {"wcs": logical in wcs_tiers} for logical, entry in entries.items()},
         "bytes": _total_bytes(paths),
-        "inspect_paths": {logical: _safe_relpath(os.fspath(path)) for logical, path in paths.items()},
+        "inspect_paths": {logical: safe_relpath(os.fspath(path)) for logical, path in paths.items()},
         "display": manifest.get("display", {}),
         "wcs_preserved": len(wcs_tiers) == len(entries),
         "wcs_tiers": wcs_tiers,

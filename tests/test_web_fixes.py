@@ -16,7 +16,7 @@ from euclid_polish.io.tolerant import as_flag
 from euclid_polish.tracking import timetravel as tt
 from euclid_polish.web import job_config, remote
 from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import status, tng_radii
+from euclid_polish.web.helpers import star_mirror, tng_radii
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import ensemble as ensemble_routes
 from euclid_polish.web.routes import tng as tng_routes
@@ -160,7 +160,7 @@ def test_api_status_never_pulls_from_fasrc(client, monkeypatch):
     def refuse(*_a, **_kw):
         raise AssertionError("GET /api/status must not rsync")
 
-    monkeypatch.setattr(status._fasrc_fetcher, "fetch_one_file", refuse)
+    monkeypatch.setattr(star_mirror.fasrc_fetcher, "fetch_one_file", refuse)
     body = client.get("/api/status").get_json()
     assert set(body) >= {"catalog", "psfs", "tfrecords", "checkpoints"}
     assert body["catalog"]["cached"] is True
@@ -169,7 +169,7 @@ def test_api_status_never_pulls_from_fasrc(client, monkeypatch):
 def test_refresh_catalog_pulls_while_connected(client, monkeypatch):
     calls = []
     monkeypatch.setattr(remote.STATE, "ssh", _Up())
-    monkeypatch.setattr(status, "_fasrc_catalog_dir",
+    monkeypatch.setattr(star_mirror, "pulled_catalog_dir",
                         lambda force=True: calls.append(force))
     response = client.post("/api/status/refresh-catalog")
     assert response.status_code == 200

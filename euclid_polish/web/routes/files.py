@@ -17,20 +17,16 @@ from euclid_polish.web.fasrc_gate import requires_fasrc
 from euclid_polish.web.helpers import fits_inspect
 from euclid_polish.web.helpers.fits_render import _fits_file_info, _render_fits_to_png_adaptive
 from euclid_polish.web.helpers.paths import (
-    _inspectable_roots,
-    _resolve_inspectable_fits,
-    _safe_relpath,
     browse_inspectable,
     inspect_roots,
+    inspectable_roots,
+    resolve_inspectable_fits,
     root_of,
+    safe_relpath,
 )
-from euclid_polish.web.helpers.status import (
-    _cached_catalog_status,
-    _catalog_status,
-    _checkpoints_status,
-    _psf_status,
-    _tfrecords_status,
-)
+from euclid_polish.web.helpers.psf_inventory import psf_status
+from euclid_polish.web.helpers.star_mirror import cached_catalog_status, pulled_catalog_status
+from euclid_polish.web.helpers.status import checkpoints_status, tfrecords_status
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.route_table import RouteTable
 from euclid_polish.web.security import refuse_cross_site_get
@@ -108,10 +104,10 @@ def api_version() -> Response:
 def api_status() -> Response:
     """What the local folders hold. It reads local files only, because every page asks for it."""
     return jsonify({
-        "catalog": _cached_catalog_status(),
-        "psfs": _psf_status(),
-        "tfrecords": _tfrecords_status(),
-        "checkpoints": _checkpoints_status(),
+        "catalog": cached_catalog_status(),
+        "psfs": psf_status(),
+        "tfrecords": tfrecords_status(),
+        "checkpoints": checkpoints_status(),
     })
 
 
@@ -119,14 +115,14 @@ def api_status() -> Response:
 @requires_fasrc
 def api_status_refresh_catalog() -> Response:
     """Copy ``stars.csv`` from the cluster again."""
-    return jsonify({"ok": True, "catalog": _catalog_status()})
+    return jsonify({"ok": True, "catalog": pulled_catalog_status()})
 
 
 # ------------------------------------------------------------------ the FITS inspector
 
 def _requested_fits() -> str:
     """The file of ``?fits=``, which must be below one of the folders that the inspector shows."""
-    return _resolve_inspectable_fits(request.args.get("fits", ""))
+    return resolve_inspectable_fits(request.args.get("fits", ""))
 
 
 def _inspect[**ArgsT, ResultT](read: Callable[ArgsT, ResultT],
@@ -149,9 +145,9 @@ def api_inspect_fits() -> Response:
         "band_groups": summary["band_groups"],
         "scan_truncated": summary["scan_truncated"],
         "stamp": summary["stamp"],
-        "rel": _safe_relpath(path),
+        "rel": safe_relpath(path),
         "root": root_of(path),
-        "allowed_roots": _inspectable_roots(),
+        "allowed_roots": inspectable_roots(),
         "roots": inspect_roots(),
     })
 
@@ -259,7 +255,7 @@ def api_fasrc_file_fetch() -> ResponseReturnValue:
     result = fasrc_fetcher.fetch_one_file(remote)
     if not result.ok or result.local_path is None:
         return _not_fetched(result)
-    relative = _safe_relpath(result.local_path)
+    relative = safe_relpath(result.local_path)
     return jsonify({
         "ok": True,
         "path": relative,
@@ -275,7 +271,7 @@ def fasrc_file_inspect() -> ResponseReturnValue:
     result = fasrc_fetcher.fetch_one_file(_linked_remote_path())
     if not result.ok or result.local_path is None:
         return _not_fetched(result)
-    return redirect("/files?" + urlencode({"fits": _safe_relpath(result.local_path)}))
+    return redirect("/files?" + urlencode({"fits": safe_relpath(result.local_path)}))
 
 
 @ROUTES.get("/fasrc/file/download")

@@ -320,7 +320,7 @@ def test_the_records_sync_pulls_each_record_files_provenance_sidecar(tmp_path, m
                          "dirty_test", records_dir=str(tmp_path))
     remote = "/n/remote/records/dirty_test.tfrecord"
     fetched: list[str] = []
-    monkeypatch.setattr(record_jobs.fasrc_fetcher, "_local_path_for", lambda path: local)
+    monkeypatch.setattr(record_jobs.fasrc_fetcher, "local_path_for", lambda path: local)
     monkeypatch.setattr(record_jobs.fasrc_fetcher, "fetch_one_file", lambda path, **_kw: (
         fetched.append(path), SimpleNamespace(ok=True, error=None))[1])
     results = {"dirty_test": {"ok": True}, "sources_test": {"ok": True}, "hr_test": {"ok": False}}

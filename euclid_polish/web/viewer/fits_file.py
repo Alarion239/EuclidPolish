@@ -24,7 +24,7 @@ from werkzeug.exceptions import HTTPException
 from euclid_polish.image.wcs_keywords import celestial_wcs_keywords
 from euclid_polish.io.tolerant import finite
 from euclid_polish.web.helpers import fits_inspect
-from euclid_polish.web.helpers.paths import _resolve_inspectable_fits, _safe_relpath
+from euclid_polish.web.helpers.paths import resolve_inspectable_fits, safe_relpath
 from euclid_polish.web.viewer.collection import Collection, Params, Served, ViewerError
 from euclid_polish.web.viewer.display import ASINH_KNEE_E, BAND_NAMES, LR_PIXEL_SCALE, robust_display_scale
 from euclid_polish.web.viewer.headers import electrons_per_adu_s, unit_name
@@ -154,7 +154,7 @@ def _open_file(params: Params) -> _File:
     if not raw:
         raise ViewerError(400, "pass ?path=<project-relative FITS path>")
     try:
-        path = _resolve_inspectable_fits(raw)
+        path = resolve_inspectable_fits(raw)
     except HTTPException as exc:
         raise ViewerError(exc.code or 400, exc.description or "bad FITS path") from exc
     stat = os.stat(path)
@@ -272,10 +272,10 @@ def _meta(params: Params) -> dict[str, Any]:
         "default_tier": selected.key,
         "band_names": list(BAND_NAMES),
         "objects": objects,
-        "source": _safe_relpath(file.path),
+        "source": safe_relpath(file.path),
         "empty_label": "No image planes in this HDU.",
         "fits": {
-            "path": _safe_relpath(file.path),
+            "path": safe_relpath(file.path),
             "hdu": selected.key,
             "planes": len(objects),
             "planes_truncated": isinstance(selected, _ImageHdu) and selected.planes > len(objects),

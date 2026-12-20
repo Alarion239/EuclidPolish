@@ -10,11 +10,8 @@ from astropy.io import fits
 from euclid_polish.image.wcs_keywords import celestial_wcs_keywords
 from euclid_polish.io import fits_values
 from euclid_polish.io.tolerant import finite
-from euclid_polish.web.helpers.status import (
-    _cached_valid_4band_star_objects,
-    _cached_valid_4band_stars,
-    _ensure_local_star_cutout,
-)
+from euclid_polish.web.helpers.star_mirror import four_band_star_objects, four_band_stars, local_star_cutout
+from euclid_polish.web.remote import SSHError
 from euclid_polish.web.viewer.collection import Collection, Params, Served, ViewerError, item_at
 from euclid_polish.web.viewer.display import ASINH_KNEE_E, BAND_NAMES, LR_PIXEL_SCALE, robust_display_scale
 from euclid_polish.web.viewer.headers import electrons_per_adu_s, unit_from_header
@@ -22,7 +19,7 @@ from euclid_polish.web.viewer.headers import electrons_per_adu_s, unit_from_head
 
 def _meta(_params: Params) -> dict[str, Any]:
     # Reads the synchronized catalog only, so the page works offline.
-    _size, stars = _cached_valid_4band_star_objects()
+    _size, stars = four_band_star_objects()
     objects = []
     for star in stars:
         ra, dec, magnitude = finite(star.ra), finite(star.dec), finite(star.magnitude)
@@ -51,16 +48,17 @@ def _read_plane(path: str) -> tuple[np.ndarray, fits.Header]:
 
 
 def _cube(index: int, tier: str, params: Params) -> Served:
-    size, star_ids = _cached_valid_4band_stars()
+    size, star_ids = four_band_stars()
     if not star_ids or size is None:
         raise ViewerError(404, "no valid-in-4-bands stars in the synchronised catalogue")
     star_id = item_at(star_ids, index)
     planes: list[np.ndarray] = []
     band_headers: list[fits.Header] = []
     for band in BAND_NAMES:
-        path = _ensure_local_star_cutout(band, star_id, size)
-        if not path:
-            raise ViewerError(404, f"{band} cutout unavailable")
+        try:
+            path = local_star_cutout(band, star_id, size)
+        except SSHError as exc:
+            raise ViewerError(404, f"the {band} cutout of star {star_id} is missing: {exc}") from exc
         plane, header = _read_plane(path)
         planes.append(plane)
         band_headers.append(header)

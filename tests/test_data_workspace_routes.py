@@ -28,7 +28,7 @@ from euclid_polish.image import Image, Role
 from euclid_polish.image.tfio import write_images
 from euclid_polish.web import fasrc_fetcher, record_jobs, remote
 from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import sky_records, star_catalog, status, tng_explorer
+from euclid_polish.web.helpers import psf_inventory, sky_records, star_catalog, star_mirror, tng_explorer
 from euclid_polish.web.helpers import viewer_data as vd
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import psfs as psfs_routes
@@ -89,7 +89,7 @@ def records(tmp_path, monkeypatch):
         writer.writerow({"field_index": 1, "type": "galaxy", "x_pix": 6, "y_pix": 1,
                          "flux_vis_e": 900, "off_field": 1})
     for module in (record_jobs, views_routes, synthetic_records):
-        monkeypatch.setattr(module, "_sky_records_local_dir", lambda: str(rdir))
+        monkeypatch.setattr(module, "records_local_dir", lambda: str(rdir))
     monkeypatch.setattr(Config, "VIS_DIR", str(tmp_path))
     monkeypatch.setattr(record_jobs, "current_eval_identity", lambda: FakeProductionModel().identity)
     return rdir
@@ -265,8 +265,8 @@ def mirror(tmp_path, monkeypatch):
     """A FASRC-mirror stars.csv in tmp (and a stale 'local copy' that must be ignored)."""
     cache = tmp_path / "cache" / "euclid_stars" / Config.CATALOG_FILE
     cache.parent.mkdir(parents=True)
-    monkeypatch.setattr(status, "_fasrc_catalog_remote_path", lambda: "/remote/euclid_stars/stars.csv")
-    monkeypatch.setattr(status, "_local_path_for", lambda _remote: str(cache))
+    monkeypatch.setattr(star_mirror, "catalog_remote_path", lambda: "/remote/euclid_stars/stars.csv")
+    monkeypatch.setattr(star_mirror, "local_path_for", lambda _remote: str(cache))
     local = tmp_path / "local"
     local.mkdir()
     CatalogObject.write([_star(99, 1.0, 1.0, 12.0, valid=ALL4)], str(local / Config.CATALOG_FILE))
@@ -346,7 +346,7 @@ def test_star_cutout_totals_answer_offline_from_the_mirror(client, mirror, offli
 
 def test_cutouts_viewer_meta_reads_the_mirror_only(mirror, monkeypatch):
     mirror([_star(5, 269.7, 66.0, 17.25, valid=ALL4)])
-    monkeypatch.setattr(status._fasrc_fetcher, "fetch_one_file", lambda *_a, **_k: (_ for _ in ()).throw(
+    monkeypatch.setattr(star_mirror.fasrc_fetcher, "fetch_one_file", lambda *_a, **_k: (_ for _ in ()).throw(
         AssertionError("the cutouts meta must not fetch")))
     meta = vd.get_meta("cutouts", {})
     assert meta["objects"][0]["id"] == "5" and meta["objects"][0]["mag"] == 17.25
@@ -355,10 +355,10 @@ def test_cutouts_viewer_meta_reads_the_mirror_only(mirror, monkeypatch):
 
 def test_non_forced_catalog_read_falls_back_to_the_stale_mirror(mirror, monkeypatch):
     mirror([_star(1, 269.7, 66.0, 17.5, valid=ALL4)])
-    monkeypatch.setattr(status._fasrc_fetcher, "fetch_one_file",
+    monkeypatch.setattr(star_mirror.fasrc_fetcher, "fetch_one_file",
                         lambda *_a, **_k: fasrc_fetcher.FetchResult(ok=False, error="ssh not connected"))
-    assert status._fasrc_catalog_dir(force=False) is not None
-    assert status._fasrc_catalog_dir(force=True) is None
+    assert star_mirror.pulled_catalog_dir(force=False) is not None
+    assert star_mirror.pulled_catalog_dir(force=True) is None
 
 
 def test_a_damaged_catalog_is_named_as_the_reason(client, mirror):
@@ -373,10 +373,10 @@ def test_catalog_reads_are_memoised_per_file_state(mirror, monkeypatch):
     path = mirror([_star(1, 269.7, 66.0, 17.5, valid=ALL4)])
     calls = []
     real = CatalogObject.read
-    monkeypatch.setattr(status.CatalogObject, "read", classmethod(
+    monkeypatch.setattr(star_mirror.CatalogObject, "read", classmethod(
         lambda cls, p: calls.append(p) or real(p)))
-    status.read_catalog_objects(str(path))
-    status.read_catalog_objects(str(path))
+    star_mirror.read_catalog_objects(str(path))
+    star_mirror.read_catalog_objects(str(path))
     assert len(calls) <= 1
 
 
@@ -415,9 +415,9 @@ def _psf_file(path, n_clusters=2, fwhm=0.16):
 def psf_cache(tmp_path, monkeypatch):
     cache = tmp_path / "fasrc_cache"
     monkeypatch.setattr(Config, "FASRC_CACHE_DIR", str(cache))
-    monkeypatch.setattr(status, "_local_path_for",
+    monkeypatch.setattr(psf_inventory, "local_path_for",
                         lambda remote_path: str(cache / remote_path.lstrip("/")))
-    monkeypatch.setattr(status.fasrc_config, "load", lambda: SimpleNamespace(
+    monkeypatch.setattr(psf_inventory.fasrc_config, "load", lambda: SimpleNamespace(
         data_dir="/remote/data", conda_env_path="/env"))
     return cache
 
@@ -428,7 +428,7 @@ def test_psf_inventory_distinguishes_not_cached_from_no_empirical(client, psf_ca
     assert body["clusters"] == []
 
     _psf_file(psf_cache / "remote/data/euclid_psf" / Config.BAND_VIS.psf_fits_filename)
-    status.write_psf_sync_status({
+    psf_inventory.write_psf_sync_status({
         "Y_E": {"ok": False, "error": "stat: cannot stat 'x': No such file or directory"},
         "J_E": {"ok": False, "error": "rsync exit 12: connection reset"},
     })
@@ -445,7 +445,7 @@ def test_psf_inventory_distinguishes_not_cached_from_no_empirical(client, psf_ca
 
 
 def test_psf_cluster_table_prefers_the_metadata_json(client, psf_cache):
-    meta = psf_cache / "remote/data/euclid_psf" / status.PSF_CLUSTERS_META
+    meta = psf_cache / "remote/data/euclid_psf" / psf_inventory.PSF_CLUSTERS_META
     meta.parent.mkdir(parents=True, exist_ok=True)
     meta.write_text(json.dumps({"clusters": [
         {"index": 1, "ra": 1.5, "dec": 2.5, "n_stars": 7, "fwhm_arcsec": 0.17,
@@ -535,7 +535,7 @@ def test_tng_properties_explorer_from_local_csvs(client, tng_dir, offline):
 
 def test_tng_result_get_is_cache_only_and_the_pull_is_a_job(client, tmp_path, monkeypatch):
     cache = tmp_path / "cache"
-    monkeypatch.setattr(tng_routes, "_local_path_for", lambda remote_path: str(cache / remote_path.lstrip("/")))
+    monkeypatch.setattr(tng_routes, "local_path_for", lambda remote_path: str(cache / remote_path.lstrip("/")))
     monkeypatch.setattr(tng_routes, "fetch_one_file", lambda *_a, **_k: (_ for _ in ()).throw(
         AssertionError("a GET must not pull")))
     r = client.get("/tng/result/grid.png")

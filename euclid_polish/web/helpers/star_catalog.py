@@ -29,11 +29,11 @@ from typing import Any
 from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.config import Config
 from euclid_polish.sky.observation.q1_fields import q1_field_for
-from euclid_polish.web.helpers.status import (
-    _cached_fasrc_catalog_dir,
-    _valid_4band_select,
+from euclid_polish.web.helpers.star_mirror import (
+    cached_catalog_dir,
     catalog_cache_info,
     read_catalog_objects,
+    select_four_band_stars,
 )
 
 BIT_VALID, BIT_CORRUPTED, BIT_FAILED = 1, 2, 4
@@ -109,7 +109,7 @@ def build_payload(objects: list[CatalogObject]) -> dict[str, Any]:
     """The explorer payload for ``objects`` (pure; the route adds freshness)."""
     bands = _band_names()
     sizes = _sizes(objects)
-    nav_size, nav_objects = _valid_4band_select(objects)
+    nav_size, nav_objects = select_four_band_stars(objects)
     nav_ids = {int(o.id) for o in nav_objects if o.id is not None}
     rows: list[list[Any]] = []
     per_band = {b: {"valid": 0, "corrupted": 0, "failed": 0, "pending": 0,
@@ -157,7 +157,7 @@ def stars_payload() -> dict[str, Any]:
     """``GET /api/catalog/stars``: the mirror's rows + freshness, or
     ``present: false`` (never a fallback to the stale local copy)."""
     info = catalog_cache_info()
-    directory = _cached_fasrc_catalog_dir()
+    directory = cached_catalog_dir()
     if directory is None:
         return {"present": False, "source": "fasrc-mirror", **info, "columns": list(COLUMNS),
                 "rows": [], "bands": _band_names(), "sizes": [], "summary": None,
@@ -180,7 +180,7 @@ def stars_payload() -> dict[str, Any]:
 
 def stars_by_id() -> dict[int, dict[str, Any]]:
     """``id → {ra, dec, mag}`` of the mirror (for the cutouts gallery)."""
-    directory = _cached_fasrc_catalog_dir()
+    directory = cached_catalog_dir()
     if directory is None:
         return {}
     out: dict[int, dict[str, Any]] = {}

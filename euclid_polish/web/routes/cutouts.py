@@ -23,7 +23,7 @@ from euclid_polish.web.helpers.fits_render import (
     _resolve_cutout_path,
 )
 from euclid_polish.web.helpers.paths import root_of
-from euclid_polish.web.helpers.status import _cached_valid_4band_stars, catalog_cache_info
+from euclid_polish.web.helpers.star_mirror import catalog_cache_info, four_band_stars
 
 _CUTOUT_NAME = re.compile(r"^star_(\d+)_(\d+)\.fits$", re.IGNORECASE)
 
@@ -126,7 +126,7 @@ def register(app):
     # answers offline (a stale mirror is flagged by ``age_s``).
     @app.route("/api/star-cutouts/totals")
     def api_star_cutouts_totals():
-        size, ids = _cached_valid_4band_stars()
+        size, ids = four_band_stars()
         info = catalog_cache_info()
         return jsonify({"count": len(ids), "size": size, "cached": True,
                         "catalog": {k: info[k] for k in ("present", "path", "mtime", "age_s")}})

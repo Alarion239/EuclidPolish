@@ -29,6 +29,7 @@ from typing import Any
 
 from euclid_polish.config import Config
 from euclid_polish.io.damaged import DamagedFileError
+from euclid_polish.io.fasrc_cache import records_local_dir
 from euclid_polish.io.tolerant import finite, read_json
 from euclid_polish.population.calibration.artifacts import active_joint_galaxy_path
 from euclid_polish.population.survey.galaxy_counts import read_q1_galaxy_aperture_counts
@@ -36,9 +37,8 @@ from euclid_polish.population.survey.galaxy_sizes import read_q1_galaxy_radius_s
 from euclid_polish.sky.observation.mer_noise_levels import TABLE_PATH
 from euclid_polish.web import euclid_session, job_config
 from euclid_polish.web.helpers import galaxy_distributions, health, population_comparison, tng_radii
-from euclid_polish.web.helpers.paths import _sky_records_local_dir
 from euclid_polish.web.helpers.population_calibration import active_star_path, joint_galaxy_state, star_state
-from euclid_polish.web.helpers.status import psf_inventory_payload
+from euclid_polish.web.helpers.psf_inventory import psf_inventory_payload
 
 #: The ``synthetic_generate`` refusals, verbatim from
 #: ``web.steps.generation.SyntheticGenerateStep.prepare_params`` (a parity test
@@ -89,7 +89,7 @@ def local_records_time(records_dir: str | None = None) -> float | None:
     """When the local synthetic records were generated: the oldest file time
     of the local ``dirty_<split>.tfrecord`` shards (the sync keeps the FASRC
     file times), or ``None`` without any."""
-    root = Path(records_dir if records_dir is not None else _sky_records_local_dir())
+    root = Path(records_dir if records_dir is not None else records_local_dir())
     times = [t for t in (_mtime(root / f"dirty_{split}.tfrecord") for split in RECORD_SPLITS)
              if t is not None]
     return min(times) if times else None
@@ -279,7 +279,7 @@ def noise_model_item() -> dict[str, Any]:
 
 def psf_item(inventory: Callable[[], dict[str, Any]] = psf_inventory_payload) -> dict[str, Any]:
     """The ePSFs synthetic scenes are convolved with, from the local cache
-    (``helpers/status.psf_inventory_payload``): empirical in every band, a
+    (``helpers/psf_inventory.psf_inventory_payload``): empirical in every band, a
     Gaussian fallback where FASRC has none, or not synchronised here."""
     to = "/synthetic/psf?view=epsf"
     try:

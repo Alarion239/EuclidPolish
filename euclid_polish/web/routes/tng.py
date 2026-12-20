@@ -28,10 +28,11 @@ from flask import Flask, Response, jsonify, request, send_file
 
 from euclid_polish.config import Config
 from euclid_polish.io.atomic import write_text
+from euclid_polish.io.fasrc_cache import local_path_for
 from euclid_polish.tng.properties import gather_properties
 from euclid_polish.web import fasrc_config
 from euclid_polish.web.cluster import login_node
-from euclid_polish.web.fasrc_fetcher import _local_path_for, fetch_one_file
+from euclid_polish.web.fasrc_fetcher import fetch_one_file
 from euclid_polish.web.fasrc_gate import requires_fasrc
 from euclid_polish.web.helpers import tng_explorer, tng_radii
 from euclid_polish.web.jobs import REGISTRY as JOB_REGISTRY
@@ -158,7 +159,7 @@ def _artifact_remote(kind: str) -> str:
 
 def _artifact_local(kind: str) -> str:
     """Where the last pull of ``kind`` sits (the fetcher's cache path)."""
-    return _local_path_for(_artifact_remote(kind))
+    return local_path_for(_artifact_remote(kind))
 
 
 def _artifact_status(kind: str) -> dict:

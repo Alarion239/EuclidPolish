@@ -15,10 +15,6 @@ from typing import Any
 from flask import abort
 
 from euclid_polish.config import Config
-
-# The routes and helpers import both from here.
-from euclid_polish.io.fasrc_cache import records_local_dir as _sky_records_local_dir  # noqa: F401
-from euclid_polish.io.fasrc_cache import records_remote_dir as _sky_records_remote_dir  # noqa: F401
 from euclid_polish.web.errors import Refused
 from euclid_polish.web.saved_results import bundles
 
@@ -79,12 +75,12 @@ def inspect_roots() -> list[dict[str, Any]]:
         seen.add(real)
         out.append({
             "id": root_id, "label": label, "path": real,
-            "rel": _safe_relpath(real), "exists": os.path.isdir(real),
+            "rel": safe_relpath(real), "exists": os.path.isdir(real),
         })
     return out
 
 
-def _inspectable_roots() -> list[str]:
+def inspectable_roots() -> list[str]:
     """Real paths under which a user may request any FITS file via /inspect.
 
     Anything outside this set is rejected with HTTP 403 — this prevents a
@@ -118,7 +114,7 @@ def is_fits_name(name: str) -> bool:
     return name.lower().endswith(FITS_SUFFIXES)
 
 
-def _resolve_inspectable_fits(raw_path: str) -> str:
+def resolve_inspectable_fits(raw_path: str) -> str:
     """Validate ``raw_path`` and return its real absolute path.
 
     Aborts the request with the appropriate HTTP error (the description is
@@ -159,13 +155,13 @@ def _crumbs(real: str, root: dict[str, Any]) -> list[dict[str, str]]:
     current = root["path"]
     for part in tail.split(os.sep):
         current = os.path.join(current, part)
-        crumbs.append({"name": part, "rel": _safe_relpath(current)})
+        crumbs.append({"name": part, "rel": safe_relpath(current)})
     return crumbs
 
 
 def _entry(path: str, name: str, is_dir: bool, st: os.stat_result | None) -> dict[str, Any]:
     return {
-        "name": name, "rel": _safe_relpath(path), "kind": "dir" if is_dir else "fits",
+        "name": name, "rel": safe_relpath(path), "kind": "dir" if is_dir else "fits",
         "size": None if is_dir or st is None else int(st.st_size),
         "mtime": None if st is None else float(st.st_mtime),
     }
@@ -270,7 +266,7 @@ def browse_inspectable(raw_dir: str, query: str = "") -> dict[str, Any]:
     real = resolve_inspect_dir(raw_dir)
     root = root_of(real)
     assert root is not None  # resolve_inspect_dir guarantees it
-    payload = {"dir": _safe_relpath(real), "root": root, "crumbs": _crumbs(real, root),
+    payload = {"dir": safe_relpath(real), "root": root, "crumbs": _crumbs(real, root),
                "query": query, "roots": roots}
     if query:
         return {**payload, **search_inspect_tree([real], query)}
@@ -280,7 +276,7 @@ def browse_inspectable(raw_dir: str, query: str = "") -> dict[str, Any]:
 def _resolve_trackable_file(raw_path: str) -> str:
     """Validate a file the user wants to back up into the tracking store.
 
-    Same allow-listing as :func:`_resolve_inspectable_fits` (so a crafted
+    Same allow-listing as :func:`resolve_inspectable_fits` (so a crafted
     ``../../etc/passwd`` can't be copied out of the data tree) but without
     the FITS-extension constraint, since images (PNG) are trackable too.
     Aborts 400 (empty), 403 (outside roots), or 404 (missing).
@@ -313,7 +309,7 @@ def _resolve_trackable_ckpt(raw_path: str) -> str:
     raise Refused(f"{raw_path} is outside the checkpoint root", 403)
 
 
-def _safe_relpath(real_abs: str) -> str:
+def safe_relpath(real_abs: str) -> str:
     """Return the project-rooted relative form of an absolute path.
 
     Used to build ``?fits=`` query strings that work regardless of the

@@ -34,7 +34,7 @@ from euclid_polish.io import disk
 from euclid_polish.web import errors
 from euclid_polish.web.errors import flag_arg
 from euclid_polish.web.helpers import panel, sky_atlas, tile_download
-from euclid_polish.web.helpers.paths import _safe_relpath, root_of
+from euclid_polish.web.helpers.paths import root_of, safe_relpath
 from euclid_polish.web.jobs import REGISTRY, start_exclusive
 
 
@@ -96,7 +96,7 @@ def _inspectable(path) -> str | None:
     if path is None:
         return None
     real = os.path.realpath(path)
-    return _safe_relpath(real) if root_of(real) is not None else None
+    return safe_relpath(real) if root_of(real) is not None else None
 
 
 def _files(entry: tile_entry.TileEntry, outputs: dict) -> dict[str, str]:

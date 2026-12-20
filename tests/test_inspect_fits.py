@@ -17,11 +17,7 @@ from euclid_polish.web.helpers import fits_inspect
 from euclid_polish.web.helpers.fits_render import (
     _fits_file_info,
 )
-from euclid_polish.web.helpers.paths import (
-    _inspectable_roots,
-    _resolve_inspectable_fits,
-    _safe_relpath,
-)
+from euclid_polish.web.helpers.paths import inspectable_roots, resolve_inspectable_fits, safe_relpath
 
 # ---------------------------------------------------------------------------
 # Helpers used across tests
@@ -59,7 +55,7 @@ def cutout_fits(tmp_path, monkeypatch):
 class TestPathResolution:
 
     def test_inspectable_roots_present(self):
-        roots = _inspectable_roots()
+        roots = inspectable_roots()
         assert len(roots) >= 1
         for r in roots:
             assert os.path.isabs(r)
@@ -68,7 +64,7 @@ class TestPathResolution:
         app = Flask(__name__)
         with app.test_request_context():
             with pytest.raises(Exception) as exc:
-                _resolve_inspectable_fits("")
+                resolve_inspectable_fits("")
             # werkzeug.exceptions.BadRequest raises HTTPException with code 400
             assert getattr(exc.value, "code", None) == 400
 
@@ -78,7 +74,7 @@ class TestPathResolution:
         bad.write_text("nope")
         with app.test_request_context():
             with pytest.raises(Exception) as exc:
-                _resolve_inspectable_fits(str(bad))
+                resolve_inspectable_fits(str(bad))
             assert getattr(exc.value, "code", None) == 400
 
     def test_resolve_rejects_outside_roots(self, tmp_path):
@@ -88,20 +84,20 @@ class TestPathResolution:
         _write_test_fits(str(bad))
         with app.test_request_context():
             with pytest.raises(Exception) as exc:
-                _resolve_inspectable_fits(str(bad))
+                resolve_inspectable_fits(str(bad))
             assert getattr(exc.value, "code", None) == 403
 
     def test_resolve_404_for_missing(self):
         app = Flask(__name__)
         with app.test_request_context():
             with pytest.raises(Exception) as exc:
-                _resolve_inspectable_fits("data/euclid_stars/cutouts/VIS/nope.fits")
+                resolve_inspectable_fits("data/euclid_stars/cutouts/VIS/nope.fits")
             assert getattr(exc.value, "code", None) == 404
 
     def test_resolve_accepts_path_under_root(self, cutout_fits):
         app = Flask(__name__)
         with app.test_request_context():
-            resolved = _resolve_inspectable_fits(cutout_fits)
+            resolved = resolve_inspectable_fits(cutout_fits)
             assert resolved == os.path.realpath(cutout_fits)
 
 
@@ -171,7 +167,7 @@ class TestInspectRoutes:
         assert r.status_code == 400
 
     def test_inspect_renders_with_real_fits(self, client, cutout_fits):
-        rel = _safe_relpath(os.path.realpath(cutout_fits))
+        rel = safe_relpath(os.path.realpath(cutout_fits))
         r = client.get(f"/api/inspect?fits={rel}")
         assert r.status_code == 200
         cards = [card for hdu in r.get_json()["hdus"] for card in hdu["cards"]]
@@ -179,18 +175,18 @@ class TestInspectRoutes:
         assert any(card[0] == "OBJECT" for card in cards)
 
     def test_download_serves_fits_bytes(self, client, cutout_fits):
-        rel = _safe_relpath(os.path.realpath(cutout_fits))
+        rel = safe_relpath(os.path.realpath(cutout_fits))
         r = client.get(f"/inspect/download?fits={rel}")
         assert r.status_code == 200
         assert r.data[:6] == b"SIMPLE"
 
     def test_preview_serves_png(self, client, cutout_fits):
-        rel = _safe_relpath(os.path.realpath(cutout_fits))
+        rel = safe_relpath(os.path.realpath(cutout_fits))
         r = client.get(f"/inspect/preview.png?fits={rel}&size=64")
         assert r.status_code == 200
         assert r.data[:8] == b"\x89PNG\r\n\x1a\n"
 
     def test_preview_size_clamp(self, client, cutout_fits):
-        rel = _safe_relpath(os.path.realpath(cutout_fits))
+        rel = safe_relpath(os.path.realpath(cutout_fits))
         r = client.get(f"/inspect/preview.png?fits={rel}&size=99999")
         assert r.status_code == 400

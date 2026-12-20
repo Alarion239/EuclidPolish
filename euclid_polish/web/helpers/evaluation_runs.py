@@ -20,10 +20,10 @@ from euclid_polish.eval import catalog_runner, power_spectrum
 from euclid_polish.eval.model_identity import current_eval_identity, object_model_state, read_model_identity
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.io import tolerant
+from euclid_polish.io.fasrc_cache import records_local_dir
 from euclid_polish.sky.observation.q1_fields import q1_field_for
 from euclid_polish.web.errors import Refused
 from euclid_polish.web.helpers import sky_records
-from euclid_polish.web.helpers.paths import _sky_records_local_dir
 
 #: The angular power-spectrum curves written beside its PNG (the interactive plot).
 POWER_SPECTRUM_JSON = "angular_power_spectrum.json"
@@ -225,7 +225,7 @@ def power_spectrum_is_current(run_dir: str) -> bool:
     if (not isinstance(target, dict) or subset not in sky_records.SUBSETS
             or target.get("kind") != power_spectrum.SPECTRUM_TARGET_KIND):
         return False
-    path = tfrecord_path(_sky_records_local_dir(), power_spectrum.spectrum_target_name(subset))
+    path = tfrecord_path(records_local_dir(), power_spectrum.spectrum_target_name(subset))
     try:
         return sky_records.records_fingerprint(path) == target.get("fingerprint")
     except OSError:

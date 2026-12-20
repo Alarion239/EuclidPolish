@@ -18,7 +18,7 @@ from euclid_polish.web.helpers.fits_inspect.opening import (
     large_gzip,
     open_fits,
 )
-from euclid_polish.web.helpers.paths import _safe_relpath
+from euclid_polish.web.helpers.paths import safe_relpath
 
 _SIDECAR = re.compile(r"^([0-9a-f]{8})\.([a-z0-9_]+)\.json$")
 _PROV_ID = re.compile(r"^[0-9a-f]{8}$")
@@ -40,8 +40,8 @@ def _checkpoint_records() -> dict[str, dict[str, Any]]:
         for path in glob.glob(os.path.join(root, pattern)):
             record = read_json(path)
             if record and isinstance(record.get("id"), str):
-                out.setdefault(record["id"], {"file": _safe_relpath(path),
-                                              "checkpoint": _safe_relpath(os.path.dirname(path)),
+                out.setdefault(record["id"], {"file": safe_relpath(path),
+                                              "checkpoint": safe_relpath(os.path.dirname(path)),
                                               "kind": "checkpoint", "record": record})
     return out
 
@@ -55,7 +55,7 @@ def _lookup(pid: str, search_dirs: tuple[str, ...],
             match = _SIDECAR.match(os.path.basename(path))
             record = read_json(path)
             if match and record is not None:
-                return {"file": _safe_relpath(path), "kind": match.group(2), "record": record}
+                return {"file": safe_relpath(path), "kind": match.group(2), "record": record}
     return checkpoints.get(pid)
 
 
@@ -93,7 +93,7 @@ def _sidecars_of(path: str, stamp_id: str | None) -> list[dict[str, Any]]:
         current = stamp_id is not None and record.get("id") == stamp_id
         if current or _same_file(record.get("path"), path, base_dirs):
             sidecars.append({
-                "file": _safe_relpath(sidecar), "id": match.group(1),
+                "file": safe_relpath(sidecar), "id": match.group(1),
                 "kind": match.group(2), "current": current, "record": record,
             })
     sidecars.sort(key=lambda sidecar: str(sidecar["record"].get("created_at", "")), reverse=True)

@@ -28,7 +28,7 @@ def test_the_angular_power_spectrum_is_served_as_curves_cache_only(client, tmp_p
     os.makedirs(Config.EVAL_RESULTS_DIR)
     # no synced records: the cache's target record cannot have changed since
     for module in (evaluation_routes, evaluation_runs):
-        monkeypatch.setattr(module, "_sky_records_local_dir", lambda: str(tmp_path / "records"))
+        monkeypatch.setattr(module, "records_local_dir", lambda: str(tmp_path / "records"))
     missing = client.get("/api/evaluation/angular-power-spectrum.json")
     assert missing.status_code == 404 and "not measured yet" in missing.get_json()["error"]
     data = {"subset": "validate", "n_fields": 2, "field_n": 64, "pixel_scale": 0.05, "lr_scale": 0.1,

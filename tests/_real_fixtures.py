@@ -193,7 +193,7 @@ def point_store(tmp_path: Path, monkeypatch) -> dict:
     monkeypatch.setattr(Config, "EUCLID_PSF_DIR", str(data / "euclid_psf"))
     monkeypatch.setattr(poster, "poster_root", lambda: tmp_path / "poster")
     monkeypatch.setattr(sky_atlas, "stars_path", lambda: None)
-    monkeypatch.setattr(sky_atlas, "_cached_psf_clusters_json", lambda: None)
+    monkeypatch.setattr(sky_atlas, "cached_psf_clusters_json", lambda: None)
     # Disk-space guards must not depend on the machine running the tests.
     monkeypatch.setattr(disk, "free_bytes", lambda _path: 10 ** 15)
     listing.invalidate()

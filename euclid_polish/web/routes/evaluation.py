@@ -32,11 +32,11 @@ from euclid_polish.eval import (
     power_spectrum,
     transformation_summary,
 )
+from euclid_polish.io.fasrc_cache import records_local_dir
 from euclid_polish.web import errors, euclid_session, fasrc_config
 from euclid_polish.web.errors import flag_arg
 from euclid_polish.web.fasrc_gate import confirmed, requires_fasrc
 from euclid_polish.web.helpers import evaluation_runs
-from euclid_polish.web.helpers.paths import _sky_records_local_dir
 from euclid_polish.web.jobs import REGISTRY as JOB_REGISTRY
 from euclid_polish.web.remote import STATE
 from euclid_polish.web.route_table import RouteTable
@@ -331,7 +331,7 @@ def api_evaluation_angular_power_spectrum():
     if ((fresh or not os.path.isfile(out_png)
          or (is_same_origin_request() and not evaluation_runs.power_spectrum_is_current(run_dir)))
             and power_spectrum.render_power_spectrum_summary(
-                out_png, records_dir=_sky_records_local_dir(),
+                out_png, records_dir=records_local_dir(),
                 out_json=os.path.join(run_dir, evaluation_runs.POWER_SPECTRUM_JSON)) is None):
         abort(404, description="needs the synced synthetic records (Synthetic › Records) and "
                                "their generated SR (generate it there too)")

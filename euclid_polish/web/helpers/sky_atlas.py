@@ -50,7 +50,8 @@ from euclid_polish.population.census.files import euclid_catalog_meta_path
 from euclid_polish.sky.observation import q1_mer_tiles
 from euclid_polish.sky.observation.q1_fields import Q1_FIELDS, q1_field_for
 from euclid_polish.web.helpers.noise_levels import rows_by_tile
-from euclid_polish.web.helpers.status import _cached_fasrc_catalog_dir, _cached_psf_clusters_json
+from euclid_polish.web.helpers.psf_inventory import cached_psf_clusters_json
+from euclid_polish.web.helpers.star_mirror import cached_catalog_dir
 
 BAND_NAMES = tuple(Config.LR_INPUT_BAND_NAMES)
 #: Star-row validity bits (valid cutout in the band at any size).
@@ -309,7 +310,7 @@ def _galaxies() -> dict[str, Any]:
 def stars_path() -> Path | None:
     """The FASRC-mirror ``stars.csv`` (the 43k-star catalog) — never the
     stale local ``data/euclid_stars/stars.csv`` copy."""
-    directory = _cached_fasrc_catalog_dir()
+    directory = cached_catalog_dir()
     return Path(directory) / Config.CATALOG_FILE if directory else None
 
 
@@ -342,7 +343,7 @@ def _stars() -> dict[str, Any]:
 
 def _psf_clusters() -> dict[str, Any]:
     rows = []
-    path = _cached_psf_clusters_json()
+    path = cached_psf_clusters_json()
     source = "fasrc-cache"
     if path:
         for index, cluster in enumerate((read_json(path) or {}).get("clusters", [])):
@@ -368,7 +369,7 @@ def _psf_clusters() -> dict[str, Any]:
 
 
 def _psf_stamp() -> tuple:
-    return (_mtime(_cached_psf_clusters_json()),
+    return (_mtime(cached_psf_clusters_json()),
             _mtime(Path(Config.EUCLID_PSF_DIR) / "euclid_psf_VIS.fits"))
 
 

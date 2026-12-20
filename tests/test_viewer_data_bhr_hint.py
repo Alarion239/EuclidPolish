@@ -10,8 +10,8 @@ from euclid_polish.web.viewer import synthetic_records
 
 
 def test_sky_bhr_hint_names_the_gaussian_target_psf(tmp_path, monkeypatch):
-    monkeypatch.setattr(synthetic_records, "_sky_records_local_dir", lambda: str(tmp_path))
-    monkeypatch.setattr(synthetic_records, "_record_count", lambda _name, _dir: 3)
+    monkeypatch.setattr(synthetic_records, "records_local_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(synthetic_records, "record_count", lambda _name, _dir: 3)
     monkeypatch.setattr(sky_records, "sr_count", lambda _subset: 0)
     with open(tfrecord_path(str(tmp_path), "hr_test"), "wb"):
         pass

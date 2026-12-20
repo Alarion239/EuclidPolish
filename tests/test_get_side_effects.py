@@ -92,7 +92,7 @@ def test_the_fetch_post_pulls_into_the_cache(client, monkeypatch, tmp_path):
     local.write_bytes(b"SIMPLE")
     monkeypatch.setattr(fasrc_fetcher, "fetch_one_file",
                         lambda remote_path: FetchResult(ok=True, local_path=str(local)))
-    monkeypatch.setattr("euclid_polish.web.routes.files._safe_relpath", lambda path: "data/x.fits")
+    monkeypatch.setattr("euclid_polish.web.routes.files.safe_relpath", lambda path: "data/x.fits")
     body = client.post("/api/fasrc/file/fetch", data={"remote_path": "/n/x.fits"}).get_json()
     assert body["ok"] is True
     assert body["inspect_url"] == "/files?fits=data%2Fx.fits"

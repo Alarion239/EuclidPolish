@@ -6,10 +6,10 @@ from typing import Any
 
 from flask import Flask, jsonify
 
+from euclid_polish.io.fasrc_cache import records_remote_dir
 from euclid_polish.web import euclid_session, fasrc_fetcher
 from euclid_polish.web.errors import flag_arg
 from euclid_polish.web.helpers.galaxy_distributions import build_galaxy_distributions
-from euclid_polish.web.helpers.paths import _sky_records_remote_dir
 from euclid_polish.web.helpers.population_comparison import (
     availability,
     build_comparison,
@@ -71,7 +71,7 @@ def api_population_comparison_sync_training_catalog():
     the Synthetic header's one sync action) rebuild the galaxy plots so
     their training variant exists — one job instead of a client-side
     chain that breaks when the page is left."""
-    remote = f"{_sky_records_remote_dir()}/sources_train.csv"
+    remote = f"{records_remote_dir()}/sources_train.csv"
     rebuild = flag_arg("rebuild")
     return start_job(
         "population comparison: training source catalog",

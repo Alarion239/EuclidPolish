@@ -31,7 +31,7 @@ def client(tmp_path, monkeypatch):
         name = remote_path.rsplit("/", 1)[-1]
         if name not in remote_bodies:
             return SimpleNamespace(ok=False, local_path=None, error="no such file")
-        local = poster._local_path_for(remote_path)
+        local = poster.local_path_for(remote_path)
         os.makedirs(os.path.dirname(local), exist_ok=True)
         with open(local, "wb") as fh:
             fh.write(remote_bodies[name])

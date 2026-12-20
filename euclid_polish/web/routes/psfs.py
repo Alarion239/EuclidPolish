@@ -21,7 +21,7 @@ from euclid_polish.web import fasrc_config
 from euclid_polish.web import fasrc_fetcher as _fasrc_fetcher
 from euclid_polish.web.cluster.login_node import conda_activate_snippet
 from euclid_polish.web.fasrc_gate import requires_fasrc
-from euclid_polish.web.helpers.status import (
+from euclid_polish.web.helpers.psf_inventory import (
     PSF_CLUSTERS_META,
     psf_inventory_payload,
     remote_missing,

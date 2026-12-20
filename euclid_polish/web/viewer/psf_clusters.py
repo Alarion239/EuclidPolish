@@ -13,7 +13,7 @@ from euclid_polish.io import fits_values
 from euclid_polish.io.tolerant import finite, read_json
 from euclid_polish.psf.core import PSF
 from euclid_polish.web import job_config
-from euclid_polish.web.helpers.status import _cached_fasrc_psf_dir, _cached_psf_clusters_json
+from euclid_polish.web.helpers.psf_inventory import cached_psf_clusters_json, cached_psf_dir
 from euclid_polish.web.viewer.collection import Collection, Params, Served, ViewerError, item_at
 from euclid_polish.web.viewer.display import ASINH_KNEE_E, BAND_NAMES, as_hwc
 
@@ -22,7 +22,7 @@ _UINT32_MAX = int(np.iinfo(np.uint32).max)
 
 def _band_files() -> dict[str, str]:
     """The synchronized ePSF file of each band that has one."""
-    folder = _cached_fasrc_psf_dir()
+    folder = cached_psf_dir()
     if not folder:
         return {}
     paths = {band.name: os.path.join(folder, band.psf_fits_filename) for band in Config.BANDS}
@@ -45,7 +45,7 @@ def _cluster_count(path: str) -> int:
 
 def _cluster_positions() -> list[dict[str, Any]]:
     """The centers of the clusters in the synchronized metadata, none when it is missing or damaged."""
-    path = _cached_psf_clusters_json()
+    path = cached_psf_clusters_json()
     clusters = ((read_json(path) if path else None) or {}).get("clusters", [])
     return [cluster if isinstance(cluster, dict) else {} for cluster in clusters]
 

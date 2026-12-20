@@ -503,7 +503,7 @@ def answers(root: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(fasrc_fetcher, "fetch_one_file", lambda path, **_options: SimpleNamespace(
         ok=path.endswith(".csv"), size_bytes=10, error="not there", local_path=None))
     for module in ("record_jobs", "routes.views"):
-        monkeypatch.setattr(f"euclid_polish.web.{module}._sky_records_local_dir", lambda: str(root / "records"))
+        monkeypatch.setattr(f"euclid_polish.web.{module}.records_local_dir", lambda: str(root / "records"))
     monkeypatch.setattr(Config, "VIS_DIR", str(root / "vis"))
     for name in ("vis", "ckpt/wdsr"):
         (root / name).mkdir(parents=True, exist_ok=True)

@@ -30,7 +30,7 @@ from euclid_polish.web.fasrc_gate import (
     register_fasrc_gate,
     requires_fasrc,
 )
-from euclid_polish.web.helpers.paths import _safe_relpath
+from euclid_polish.web.helpers.paths import safe_relpath
 
 WEB = Path(web_app.__file__).parent
 PACKAGE = WEB.parent
@@ -186,7 +186,7 @@ def test_local_endpoints_work_offline(client, path):
 def test_inspector_preview_and_download_work_offline(client):
     fits_path = Path(Config.VIS_DIR) / "gate" / "probe.fits"
     _write_fits(fits_path)
-    rel = _safe_relpath(os.path.realpath(fits_path))
+    rel = safe_relpath(os.path.realpath(fits_path))
 
     preview = client.get(f"/inspect/preview.png?fits={rel}&size=32")
     assert preview.status_code == 200
@@ -410,7 +410,7 @@ def _short(key: tuple[str, str]) -> str:
 
 class _SshIndex:
     """Which functions reach SSH, directly or through any chain of helpers
-    in *any* module (``status._catalog_status → fetch_one_file``), so a
+    in *any* module (``status.pulled_catalog_status → fetch_one_file``), so a
     handler cannot hide its SSH use behind a cross-module helper."""
 
     def __init__(self, sources: dict[str, tuple[str, bool]]) -> None:
@@ -578,9 +578,9 @@ def test_audit_sees_the_real_cross_module_helpers():
     """The helpers the old same-module audit could not see are indexed."""
     reach = _package_index().reach
     for key in [
-        ("euclid_polish.web.helpers.status", "_catalog_status"),
-        ("euclid_polish.web.helpers.status", "_fasrc_catalog_dir"),
-        ("euclid_polish.web.helpers.status", "_ensure_local_star_cutout"),
+        ("euclid_polish.web.helpers.star_mirror", "pulled_catalog_status"),
+        ("euclid_polish.web.helpers.star_mirror", "pulled_catalog_dir"),
+        ("euclid_polish.web.helpers.star_mirror", "local_star_cutout"),
         ("euclid_polish.web.helpers.model_pull", "job_universal_pull"),
         ("euclid_polish.web.cluster.submission", "submit_sbatch_script"),
         ("euclid_polish.tracking.sync", "push"),

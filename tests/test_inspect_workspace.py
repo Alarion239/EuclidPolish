@@ -113,7 +113,7 @@ def client(roots):
 
 
 def _rel(path: str) -> str:
-    return paths._safe_relpath(os.path.realpath(path))
+    return paths.safe_relpath(os.path.realpath(path))
 
 
 # ---------------------------------------------------------------------------
@@ -133,7 +133,7 @@ class TestRoots:
         assert eval_root["exists"] is True
         tracking = next(r for r in paths.inspect_roots() if r["id"] == "tracking")
         assert tracking["exists"] is False           # tmp/tracking was never created
-        assert os.path.realpath(roots["eval"]) in paths._inspectable_roots()
+        assert os.path.realpath(roots["eval"]) in paths.inspectable_roots()
 
     def test_poster_and_output_are_repo_directories(self):
         by_id = {spec[0]: spec[2] for spec in _REAL_ROOT_SPECS()}

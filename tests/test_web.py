@@ -23,9 +23,9 @@ from euclid_polish.web import remote as web_remote
 from euclid_polish.web.app import create_app
 from euclid_polish.web.fasrc_config import FasrcConfig
 from euclid_polish.web.fasrc_fetcher import FetchResult
-from euclid_polish.web.helpers import sky_records, status
+from euclid_polish.web.helpers import sky_records, star_mirror
 from euclid_polish.web.helpers import viewer_data as vd
-from euclid_polish.web.helpers.status import _record_count
+from euclid_polish.web.helpers.status import record_count
 from euclid_polish.web.jobs import REGISTRY
 from euclid_polish.web.routes import galaxy_distributions as galaxy_routes
 from euclid_polish.web.routes import star_distribution as star_routes
@@ -272,8 +272,8 @@ def test_viewer_meta_sky_uses_starfull_hr_record(tmp_path, monkeypatch):
 
     for kind in ("dirty", "clean", "hr"):
         (tmp_path / f"{kind}_validate.tfrecord").touch()
-    monkeypatch.setattr(synthetic_records, "_sky_records_local_dir", lambda: str(tmp_path))
-    monkeypatch.setattr(synthetic_records, "_record_count", lambda *_args: 1)
+    monkeypatch.setattr(synthetic_records, "records_local_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(synthetic_records, "record_count", lambda *_args: 1)
     monkeypatch.setattr(sky_records, "sr_count", lambda _subset: 0)
 
     m = vd.get_meta("sky", {"subset": "validate"})
@@ -308,7 +308,7 @@ def test_viewer_sky_hr_and_bhr_cubes_read_starfull_record(tmp_path, monkeypatch)
         data[4, 4, 0] = 1.0
         return types.SimpleNamespace(data=data, index=index, pixel_scale_arcsec=0.025)
 
-    monkeypatch.setattr(synthetic_records, "_sky_records_local_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(synthetic_records, "records_local_dir", lambda: str(tmp_path))
     monkeypatch.setattr(sky_records, "read_record", fake_read_record)
 
     hr, hr_info = synthetic_records._cube(0, "hr", {"subset": "validate"})
@@ -845,17 +845,17 @@ def test_cached_catalog_directory_never_fetches(monkeypatch, tmp_path):
     cached.parent.mkdir()
     cached.write_text("id,ra,dec\n")
     monkeypatch.setattr(
-        status, "_fasrc_catalog_remote_path", lambda: "/remote/stars.csv",
+        star_mirror, "catalog_remote_path", lambda: "/remote/stars.csv",
     )
-    monkeypatch.setattr(status, "_local_path_for", lambda _remote: str(cached))
+    monkeypatch.setattr(star_mirror, "local_path_for", lambda _remote: str(cached))
     monkeypatch.setattr(
-        status._fasrc_fetcher, "fetch_one_file",
+        star_mirror.fasrc_fetcher, "fetch_one_file",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(
             AssertionError("cache-only helper must not fetch")
         ),
     )
 
-    assert status._cached_fasrc_catalog_dir() == str(cached.parent)
+    assert star_mirror.cached_catalog_dir() == str(cached.parent)
 
 
 def test_api_sky_sync_pulls_source_catalog_sidecars(client, monkeypatch):
@@ -901,14 +901,14 @@ def test_record_count_handles_truncated_tfrecord(tmp_path):
     (including the valid validate files) silently became 0 in the UI.
     """
 
-    # ``_record_count(name)`` reads ``<dir>/<name>.tfrecord``; write a
+    # ``record_count(name)`` reads ``<dir>/<name>.tfrecord``; write a
     # garbage-bytes shard at that exact path so TF rejects the header.
     bad = tmp_path / "garbage.tfrecord"
     bad.write_bytes(b"\x00" * 1024 + b"not a real record" + b"\xff" * 1024)
-    assert _record_count("garbage", records_dir=str(tmp_path)) is None
+    assert record_count("garbage", records_dir=str(tmp_path)) is None
 
     # An absent file is distinct from a bad one — returns 0, not None.
-    assert _record_count("does_not_exist", records_dir=str(tmp_path)) == 0
+    assert record_count("does_not_exist", records_dir=str(tmp_path)) == 0
 
 
 # ---------------------------------------------------------------------------

@@ -9,10 +9,10 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.image.tfio import tfrecord_path
+from euclid_polish.io.fasrc_cache import records_local_dir
 from euclid_polish.training.target_blur import blur_target_array
 from euclid_polish.web.helpers import sky_records
-from euclid_polish.web.helpers.paths import _sky_records_local_dir
-from euclid_polish.web.helpers.status import _record_count
+from euclid_polish.web.helpers.status import record_count
 from euclid_polish.web.viewer.collection import Collection, Params, Served, ViewerError
 from euclid_polish.web.viewer.display import (
     ASINH_KNEE_E,
@@ -54,7 +54,7 @@ def _subset(params: Params) -> str:
 
 def _meta(params: Params) -> dict[str, Any]:
     subset = _subset(params)
-    records_dir = _sky_records_local_dir()
+    records_dir = records_local_dir()
     tiers: list[dict[str, Any]] = []
     counts: dict[str, int] = {}
     for tier in _RECORD_TIERS:
@@ -62,7 +62,7 @@ def _meta(params: Params) -> dict[str, Any]:
         if not os.path.exists(tfrecord_path(records_dir, name)):
             continue
         tiers.append(dict(tier))
-        counts[tier["key"]] = _record_count(name, records_dir) or 0
+        counts[tier["key"]] = record_count(name, records_dir) or 0
         if tier["key"] == "hr":
             tiers.append(dict(_BHR_TIER))
             counts["bhr"] = counts["hr"]
@@ -104,7 +104,7 @@ def _cube(index: int, tier: str, params: Params) -> Served:
     if tier not in _CUBE_LABELS:
         raise ViewerError(400, "bad tier")
     name = f"{'hr' if tier == 'bhr' else tier}_{subset}"
-    path = tfrecord_path(_sky_records_local_dir(), name)
+    path = tfrecord_path(records_local_dir(), name)
     if not os.path.exists(path):
         raise ViewerError(404, f"{name} records not synced")
     try:

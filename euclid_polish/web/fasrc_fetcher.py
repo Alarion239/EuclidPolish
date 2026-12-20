@@ -46,8 +46,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from euclid_polish.config import Config
-from euclid_polish.io.fasrc_cache import local_path_for as _local_path_for
-from euclid_polish.io.fasrc_cache import records_remote_dir
+from euclid_polish.io.fasrc_cache import local_path_for, records_remote_dir
 from euclid_polish.web import fasrc_config
 from euclid_polish.web.remote import STATE, SSHError
 
@@ -104,12 +103,12 @@ _PINNED_MIRRORS = (
 
 def pinned_mirrors() -> list[dict[str, str]]:
     """``[{id, label, path}]``: the local mirrors the LRU never evicts."""
-    return [{"id": pin_id, "label": label, "path": _local_path_for(remote())}
+    return [{"id": pin_id, "label": label, "path": local_path_for(remote())}
             for pin_id, label, remote in _PINNED_MIRRORS]
 
 
 def _pinned_paths() -> tuple[str, ...]:
-    return tuple(_local_path_for(remote()) for _id, _label, remote in _PINNED_MIRRORS)
+    return tuple(local_path_for(remote()) for _id, _label, remote in _PINNED_MIRRORS)
 
 
 def _under(path: str, pin: str) -> bool:
@@ -353,7 +352,7 @@ def fetch_one_file(
     """
     if not is_allowed_remote_path(remote_path):
         return FetchResult(ok=False, error=f"path not under allowed FASRC roots: {remote_path}")
-    local = _local_path_for(remote_path)
+    local = local_path_for(remote_path)
     if not force and (cached := _fresh_copy(local, cache_ttl)):
         return cached
     found, remote_size, error = _remote_size_bytes(remote_path)

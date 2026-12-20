@@ -14,10 +14,10 @@ from euclid_polish.eval.model_identity import current_eval_identity
 from euclid_polish.eval.production_model import load_production_model
 from euclid_polish.image import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
+from euclid_polish.io.fasrc_cache import records_local_dir, records_remote_dir
 from euclid_polish.web import fasrc_fetcher
 from euclid_polish.web.errors import Refused
 from euclid_polish.web.helpers import sky_records
-from euclid_polish.web.helpers.paths import _sky_records_local_dir, _sky_records_remote_dir
 from euclid_polish.web.helpers.purge_requests import request_stale_purge
 from euclid_polish.web.jobs import REGISTRY, Job
 
@@ -31,7 +31,7 @@ _SYNC_MAX_BYTES = 5 * 1024 * 1024 * 1024
 def status() -> dict[str, Any]:
     """What is here, from the headers of the files, and whether the SR cubes are those of the model that
     would run now."""
-    records_dir = _sky_records_local_dir()
+    records_dir = records_local_dir()
     subsets = sky_records.present_subsets(records_dir)
     has_model = sky_records.checkpoint_present()
     identity = current_eval_identity()
@@ -84,7 +84,7 @@ def start_sync(subsets_text: str, kinds_text: str, *, include_train: bool) -> di
     kinds = _names(kinds_text, SYNC_KINDS)
     _refuse_unknown("subsets", subsets, sky_records.SUBSETS)
     _refuse_unknown("kinds", kinds, SYNC_KINDS)
-    targets = sync_targets(_sky_records_remote_dir(), subsets, kinds)
+    targets = sync_targets(records_remote_dir(), subsets, kinds)
     job, started = REGISTRY.spawn_exclusive(
         f"records: sync {'+'.join(subsets)} from FASRC", lambda cap: copy_records(cap, targets, subsets),
         kind=_SYNC_JOB_KIND)
@@ -138,7 +138,7 @@ def copy_provenance(cap, pulled: dict[str, str], results: dict[str, dict[str, An
     """
     for name, remote in pulled.items():
         artifact_id = (None if name.startswith("sources_")
-                       else sky_records.records_artifact_id(fasrc_fetcher._local_path_for(remote)))
+                       else sky_records.records_artifact_id(fasrc_fetcher.local_path_for(remote)))
         if artifact_id is None:
             continue
         note = posixpath.join(posixpath.dirname(remote), sky_records.artifact_sidecar_name(artifact_id))
@@ -155,7 +155,7 @@ def copy_provenance(cap, pulled: dict[str, str], results: dict[str, dict[str, An
 def start_generating(subsets_text: str, *, overwrite: bool) -> dict[str, Any]:
     """Super-resolve the dirty records of the named splits, or of all that are here (a job, one at a time);
     returns its id with the splits."""
-    records_dir = _sky_records_local_dir()
+    records_dir = records_local_dir()
     present = sky_records.present_subsets(records_dir)
     if not present:
         raise Refused("no sky records — sync them first")

@@ -11,9 +11,9 @@ from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
 from euclid_polish.eval.stored_models import locations, training_curves
 from euclid_polish.image.tfio import tfrecord_path
+from euclid_polish.io.fasrc_cache import records_local_dir
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import provenance_index
-from euclid_polish.web.helpers.paths import _sky_records_local_dir
 from tests._model_fixtures import write_member
 
 MODEL_IDS = {"member_257": "2570aaaa", "member_279": "2790bbbb"}
@@ -59,7 +59,7 @@ def test_the_status_lists_the_checkpoint_files_of_the_registered_networks(base):
 
 
 def test_records_can_be_super_resolved_when_only_universal_networks_are_registered(base):
-    records = _sky_records_local_dir()
+    records = records_local_dir()
     os.makedirs(records, exist_ok=True)
     with open(tfrecord_path(records, "dirty_test"), "wb"):
         pass

@@ -13,10 +13,10 @@ from euclid_polish.web import remote as remote_module
 from euclid_polish.web.app import create_app
 from euclid_polish.web.fasrc_fetcher import (
     FetchResult,
-    _local_path_for,
     allowed_remote_roots,
     fetch_one_file,
     is_allowed_remote_path,
+    local_path_for,
 )
 from euclid_polish.web.remote import STATE
 
@@ -55,13 +55,13 @@ class TestPathSafety:
 class TestCachePathLayout:
 
     def test_local_path_under_cache_dir(self):
-        local = _local_path_for("/n/netscratch/foo/bar/baz.fits")
+        local = local_path_for("/n/netscratch/foo/bar/baz.fits")
         assert local.startswith(os.path.realpath(Config.FASRC_CACHE_DIR))
         assert local.endswith("/baz.fits")
 
     def test_unique_local_paths_for_different_remotes(self):
-        a = _local_path_for("/n/data/a.fits")
-        b = _local_path_for("/n/data/b.fits")
+        a = local_path_for("/n/data/a.fits")
+        b = local_path_for("/n/data/b.fits")
         assert a != b
 
 
@@ -103,7 +103,7 @@ class TestForceBypassesCache:
 
         # Plant a fresh "cached" file so the no-force path would short-circuit.
         remote = "/n/netscratch/foo/kernel.fits"
-        local = ff._local_path_for(remote)
+        local = ff.local_path_for(remote)
         os.makedirs(os.path.dirname(local), exist_ok=True)
         with open(local, "wb") as fh:
             fh.write(b"old cached content")
@@ -229,7 +229,7 @@ class TestFetchSelfEvictionRegression:
 
         earlier_remote = "/n/netscratch/foo/images/records_v2/hr_test.tfrecord"
         later_remote = "/n/netscratch/foo/images/records_v2/hr_validate.tfrecord"
-        earlier_local = ff._local_path_for(earlier_remote)
+        earlier_local = ff.local_path_for(earlier_remote)
         os.makedirs(os.path.dirname(earlier_local), exist_ok=True)
         with open(earlier_local, "wb") as fh:
             fh.write(b"a" * 400)

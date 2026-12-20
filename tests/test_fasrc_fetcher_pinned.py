@@ -18,10 +18,11 @@ import os
 import pytest
 
 from euclid_polish.config import Config
+from euclid_polish.io import fasrc_cache
 from euclid_polish.web import fasrc_config, record_jobs
 from euclid_polish.web import fasrc_fetcher as ff
 from euclid_polish.web import remote as remote_module
-from euclid_polish.web.helpers import paths, purge_requests, sky_records, status
+from euclid_polish.web.helpers import purge_requests, sky_records, star_mirror
 
 DATA = "/n/netscratch/lab/EuclidPolish/data"
 CFG = fasrc_config.FasrcConfig(
@@ -74,7 +75,7 @@ def ssh(tmp_path, monkeypatch):
 
 def _plant(remote: str, size: int, mtime: float) -> str:
     """A file an earlier pull left in the cache, fetched at ``mtime``."""
-    local = ff._local_path_for(remote)
+    local = ff.local_path_for(remote)
     os.makedirs(os.path.dirname(local), exist_ok=True)
     with open(local, "wb") as fh:
         fh.write(b"p" * size)
@@ -123,17 +124,17 @@ def test_the_pins_follow_the_sync_helpers(ssh):
     """The pin list is derived from the helpers the syncs use, so it cannot
     drift: every file a records sync, the training-catalogue sync or the
     star-catalogue sync writes is pinned; other pulls are not."""
-    records_dir = paths._sky_records_local_dir()
-    assert records_dir == ff._local_path_for(RECORDS)
-    targets = record_jobs.sync_targets(paths._sky_records_remote_dir(), list(sky_records.SUBSETS),
+    records_dir = fasrc_cache.records_local_dir()
+    assert records_dir == ff.local_path_for(RECORDS)
+    targets = record_jobs.sync_targets(fasrc_cache.records_remote_dir(), list(sky_records.SUBSETS),
                                  list(record_jobs.SYNC_KINDS))
-    assert targets and all(_is_pinned(ff._local_path_for(r)) for r in targets.values())
-    sidecar = f"{paths._sky_records_remote_dir()}/{sky_records.artifact_sidecar_name('ab12cd34')}"
-    assert _is_pinned(ff._local_path_for(sidecar))
-    assert _is_pinned(ff._local_path_for(status._fasrc_catalog_remote_path()))
+    assert targets and all(_is_pinned(ff.local_path_for(r)) for r in targets.values())
+    sidecar = f"{fasrc_cache.records_remote_dir()}/{sky_records.artifact_sidecar_name('ab12cd34')}"
+    assert _is_pinned(ff.local_path_for(sidecar))
+    assert _is_pinned(ff.local_path_for(star_mirror.catalog_remote_path()))
     for remote in (BACKUP + "/hr_test.tfrecord", CUTOUT, PSF, f"{DATA}/images/other.tfrecord",
                    f"{DATA}/euclid_stars/stars_old.csv"):
-        assert not _is_pinned(ff._local_path_for(remote)), remote
+        assert not _is_pinned(ff.local_path_for(remote)), remote
     assert {pin["id"] for pin in ff.pinned_mirrors()} == {"records", "stars-catalog"}
 
 
@@ -194,7 +195,7 @@ def test_a_records_sync_keeps_every_shard_and_later_pulls_cannot_evict_them(ssh,
         def write(self, _text):
             pass
 
-    targets = record_jobs.sync_targets(paths._sky_records_remote_dir(), ["test", "validate"],
+    targets = record_jobs.sync_targets(fasrc_cache.records_remote_dir(), ["test", "validate"],
                                  list(record_jobs.SYNC_KINDS))
     for remote in targets.values():
         ssh.sizes[remote] = 400
@@ -204,7 +205,7 @@ def test_a_records_sync_keeps_every_shard_and_later_pulls_cannot_evict_them(ssh,
 
     assert all(entry["ok"] for entry in result["files"].values())
     assert purge_requests.read_pending()["reasons"][0].startswith("synced records ")
-    shards = [ff._local_path_for(remote) for remote in targets.values()]
+    shards = [ff.local_path_for(remote) for remote in targets.values()]
     assert all(os.path.isfile(p) for p in shards)
     assert os.path.isfile(old_cutout)        # 3200 B of shards cost the cap nothing
 
@@ -255,7 +256,7 @@ def test_the_size_index_stays_correct_across_pulls_and_evictions(ssh, monkeypatc
     assert len(walks) == 2
     assert _indexed_usage() == _disk_bytes(root)
     assert _disk_bytes(root)[1] <= CAP
-    assert not os.path.exists(ff._local_path_for(CUTOUT))
+    assert not os.path.exists(ff.local_path_for(CUTOUT))
 
 
 def test_a_cold_pull_that_crosses_the_cap_walks_once(ssh, monkeypatch):
@@ -309,4 +310,4 @@ def test_cache_usage_reports_pinned_and_evictable_bytes(ssh):
     by_id = {pin["id"]: pin for pin in usage["pinned"]}
     assert by_id["records"]["bytes"] == 700 and by_id["records"]["files"] == 1
     assert by_id["stars-catalog"]["bytes"] == 50
-    assert by_id["records"]["path"] == paths._sky_records_local_dir()
+    assert by_id["records"]["path"] == fasrc_cache.records_local_dir()

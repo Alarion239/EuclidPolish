@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -26,8 +27,7 @@ from euclid_polish.config import Config
 from euclid_polish.eval.real_tiles import archive_fields, archive_manifest, cached_fields
 from euclid_polish.image import wcs_keywords
 from euclid_polish.web import app as web_app
-from euclid_polish.web.helpers import sky_records
-from euclid_polish.web.helpers import status as web_status
+from euclid_polish.web.helpers import sky_records, star_mirror
 from euclid_polish.web.helpers import viewer_data as vd
 from euclid_polish.web.viewer import (
     display,
@@ -471,7 +471,7 @@ def test_cutouts_objects_carry_their_catalogue_positions(tmp_path, monkeypatch):
     stars[-1].flags["valid"].pop("H_E", None)          # not valid in all 4 bands
     CatalogObject.write(stars, str(tmp_path / Config.CATALOG_FILE))
     # The navigator reads the synchronised mirror only (no SSH, offline-safe).
-    monkeypatch.setattr(web_status, "_cached_fasrc_catalog_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(star_mirror, "cached_catalog_dir", lambda: str(tmp_path))
 
     meta = vd.get_meta("cutouts", {})
 
@@ -481,7 +481,7 @@ def test_cutouts_objects_carry_their_catalogue_positions(tmp_path, monkeypatch):
     assert (by_id["12"]["ra"], by_id["12"]["dec"]) == (52.5, -28.25)
     assert "ra" not in by_id["7"] and "dec" not in by_id["7"]
     assert meta["count"] == 3
-    assert web_status._cached_valid_4band_stars() == (64, [3, 7, 12])
+    assert star_mirror.four_band_stars() == (64, [3, 7, 12])
 
 
 def _cutout_files(tmp_path, monkeypatch, magzero):
@@ -495,8 +495,31 @@ def _cutout_files(tmp_path, monkeypatch, magzero):
         path = tmp_path / band / "star_0003_8.fits"
         _write(path, np.ones((8, 8)), header)
         paths[band] = str(path)
-    monkeypatch.setattr(star_cutouts, "_cached_valid_4band_stars", lambda: (8, [3]))
-    monkeypatch.setattr(star_cutouts, "_ensure_local_star_cutout", lambda band, _sid, _size: paths[band])
+    monkeypatch.setattr(star_cutouts, "four_band_stars", lambda: (8, [3]))
+    monkeypatch.setattr(star_cutouts, "local_star_cutout", lambda band, _sid, _size: paths[band])
+
+
+def test_a_cutout_whose_copy_broke_off_is_named_and_not_kept(tmp_path, monkeypatch, client):
+    monkeypatch.setattr(Config, "DEFAULT_OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setattr(star_cutouts, "four_band_stars", lambda: (8, [3]))
+
+    class _SSH:
+        def is_connected(self):
+            return True
+
+        def rsync_pull(self, _remote, local_dir, timeout=0):
+            os.makedirs(local_dir, exist_ok=True)
+            with open(os.path.join(local_dir, "star_0003_8.fits"), "wb") as part:
+                part.write(b"half a file")
+            return 12, "", "rsync: connection unexpectedly closed"
+
+    monkeypatch.setattr(star_mirror.STATE, "ssh", _SSH())
+    answer = client.get("/viewer/cube/cutouts/0?tier=real")
+    assert answer.status_code == 404
+    assert "code 12: rsync: connection unexpectedly closed" in answer.get_json()["error"]
+    assert not list(tmp_path.rglob("star_0003_8.fits"))
+    monkeypatch.setattr(star_mirror.STATE, "ssh", None)
+    assert "FASRC is not connected" in client.get("/viewer/cube/cutouts/0?tier=real").get_json()["error"]
 
 
 def test_cutouts_are_served_in_electrons_via_magzero(tmp_path, monkeypatch):
@@ -511,7 +534,7 @@ def test_cutouts_are_served_in_electrons_via_magzero(tmp_path, monkeypatch):
         factor = photometry.adu_per_s_to_electrons_factor(zeropoints[band], Config.get_band(band))
         assert float(cube[0, 0, k]) == pytest.approx(factor, rel=1e-5)
     assert "e- via MAGZERO" in info["label"]
-    monkeypatch.setattr(star_cutouts, "_cached_valid_4band_star_objects", lambda: (8, []))
+    monkeypatch.setattr(star_cutouts, "four_band_star_objects", lambda: (8, []))
     assert vd.get_meta("cutouts", {})["tiers"] == [{"key": "real", "label": "Euclid", "unit": "e-"}]
 
 
@@ -527,7 +550,7 @@ def test_cutouts_cube_unit_is_the_authority_over_the_meta_tier_unit(tmp_path, mo
     cutout; a cutout without MAGZERO says ADU/s in its own X-Cube-Unit, which
     the viewer reads first (controller: X-Cube-Unit, else the tier's unit)."""
     _cutout_files(tmp_path, monkeypatch, {"VIS": 24.6, "Y_E": None, "J_E": 30.0, "H_E": 29.9})
-    monkeypatch.setattr(star_cutouts, "_cached_valid_4band_star_objects", lambda: (8, []))
+    monkeypatch.setattr(star_cutouts, "four_band_star_objects", lambda: (8, []))
     meta = client.get("/viewer/meta/cutouts").get_json()
     assert meta["tiers"][0]["unit"] == "e-"
     cube = client.get("/viewer/cube/cutouts/0?tier=real")
@@ -539,8 +562,8 @@ def test_cutouts_cube_unit_is_the_authority_over_the_meta_tier_unit(tmp_path, mo
 def test_sky_and_psf_objects_have_stable_ids(tmp_path, monkeypatch):
     for kind in ("dirty", "hr"):
         (tmp_path / f"{kind}_test.tfrecord").touch()
-    monkeypatch.setattr(synthetic_records, "_sky_records_local_dir", lambda: str(tmp_path))
-    monkeypatch.setattr(synthetic_records, "_record_count", lambda *_args: 2)
+    monkeypatch.setattr(synthetic_records, "records_local_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(synthetic_records, "record_count", lambda *_args: 2)
     monkeypatch.setattr(sky_records, "sr_count", lambda _subset: 0)
     sky = vd.get_meta("sky", {})
     assert [obj["id"] for obj in sky["objects"]] == ["test:0", "test:1"]
@@ -554,7 +577,7 @@ def test_sky_and_psf_objects_have_stable_ids(tmp_path, monkeypatch):
     clusters.write_text(json.dumps({"clusters": [
         {"ra": 1.0, "dec": 2.0, "n_stars": 5}, {"ra": 3.0, "dec": 4.0, "n_stars": 6}]}))
     monkeypatch.setattr(psf_clusters, "_band_files", lambda: {"VIS": str(path)})
-    monkeypatch.setattr(psf_clusters, "_cached_psf_clusters_json", lambda: str(clusters))
+    monkeypatch.setattr(psf_clusters, "cached_psf_clusters_json", lambda: str(clusters))
     psfs = vd.get_meta("psfs", {})
     assert [obj["id"] for obj in psfs["objects"]] == ["cluster-001", "cluster-002"]
     assert (psfs["objects"][1]["ra"], psfs["objects"][1]["dec"]) == (3.0, 4.0)
