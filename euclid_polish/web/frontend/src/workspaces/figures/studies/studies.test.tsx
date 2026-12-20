@@ -1,5 +1,5 @@
 /* Figures › Studies against a mocked backend: the pure shaping (CSV, the
- * chart / export URLs, recipe keys), the list (resume, confirmed delete),
+ * chart / export URLs, recipe keys), the list (confirmed delete),
  * the study view drawing its charts from the chart CSVs, export links that
  * carry the selection, and the field fetches (explicit, one at a time,
  * never on open). */
@@ -7,10 +7,10 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { JOBS_FEED_TIMING, useJobsStore } from "../../../api/jobs";
+import { useJobsStore } from "../../../api/jobs";
 import { LOSS_COLOR, categorical } from "../../../colors";
 import { queryClient } from "../../../api/query";
-import { resetConfirm, toast } from "../../../ui";
+import { resetConfirm } from "../../../ui";
 import Studies from "../tabs/Studies";
 import type { StudyDetail, StudySummary } from "./api";
 import { makePalette } from "./StudyCharts";
@@ -101,7 +101,7 @@ const fig = (chart: string, query = "") => `/api/studies/${ID}/figure/${chart}.c
 beforeEach(() => {
   calls = [];
   routes = {
-    "GET /api/studies": () => ({ body: { ok: true, studies: [SUMMARY, INCOMPLETE], root: "tracking/studies", max_fields: 10, freezing: null } }),
+    "GET /api/studies": () => ({ body: { ok: true, studies: [SUMMARY, INCOMPLETE], root: "tracking/studies" } }),
     [`GET /api/studies/${ID}`]: () => ({ body: DETAIL }),
     [`GET ${fig("knee")}`]: () => ({ body: null, text: KNEE_CSV }),
     [`GET ${fig("integrated")}`]: () => ({ body: null, text: INTEGRATED_CSV }),
@@ -113,8 +113,6 @@ beforeEach(() => {
     [`POST /api/studies/${ID}/fields/test-00000/fetch`]: () => ({ body: { ok: true, job_id: "fet00001", study_id: ID, fid: "test-00000", products: ["lr"], bytes: 1 } }),
     "GET /api/jobs/fet00001": () => ({ body: { job_id: "fet00001", label: `study ${ID}: fetch test-00000 (core)`, kind: "study-fetch", status: "running", duration: 1, error: null, log: "", log_truncated: false, progress: null } }),
     [`POST /api/studies/${INCOMPLETE.id}/delete`]: () => ({ body: { ok: true, id: INCOMPLETE.id, remote: [] } }),
-    [`POST /api/studies/${INCOMPLETE.id}/resume`]: () => ({ body: { ok: true, job_id: "frz00002", study_id: INCOMPLETE.id } }),
-    "GET /api/jobs/frz00002": () => ({ body: { job_id: "frz00002", label: "study resume: Half done", kind: "study-freeze", status: "running", duration: 1, error: null, log: "", log_truncated: false, progress: null } }),
     [`POST /api/studies/${ID}/selections`]: () => ({ body: { ok: true } }),
   };
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
@@ -203,48 +201,13 @@ describe("model", () => {
 });
 
 describe("the list", () => {
-  it("lists every study with its members, gate, fields and note; incomplete ones say so and offer Resume", async () => {
+  it("lists every study with its models, fields and note; incomplete ones say so", async () => {
     show("/figures/studies");
     expect(await screen.findByRole("link", { name: "Loss and knee" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Loss and knee" }).getAttribute("href")).toBe(`/figures/studies?study=${ID}`);
-    expect(screen.getAllByText("spatial_gate_p20s1")).toHaveLength(2);
     expect(screen.getAllByText("for §4").length).toBeGreaterThan(0);
     expect(screen.getByText("incomplete")).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Resume" })).toHaveLength(1);
     expect(posts()).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
-    await waitFor(() => expect(posts().map((p) => p.url)).toEqual([`/api/studies/${INCOMPLETE.id}/resume`]));
-  });
-
-  it("keeps the freeze job while the dialog opened from the list shows it, and lets go when it closes", async () => {
-    const saved = JOBS_FEED_TIMING.detailMinMs;
-    JOBS_FEED_TIMING.detailMinMs = 10;
-    try {
-      routes["GET /api/studies/candidates?mode=starfull"] = () => ({ body: {
-        ok: true, regime: "starfull", fields: [], max_fields: 10, can_freeze: true, blocking: null, fasrc_connected: true, fields_note: null,
-        ensemble: { members: L, n_members: 3, gate: { available: true, state: "current", name: "spatial_gate_p20s1" }, evaluated_at: null,
-          blocks: [{ id: "members", title: "Members", state: "current", detail: "3 active starfull members." }], stale: [], numbers_bytes: 1000 },
-      } });
-      routes["POST /api/studies"] = () => ({ body: { ok: true, job_id: "frz00003", study_id: "20260928-130000-new", fields: [], upload_bytes: 0 } });
-      let reads = 0;
-      const job = { job_id: "frz00003", label: "study freeze: New", kind: "study-freeze", duration: 1, error: null, log: "", log_truncated: false, progress: null };
-      routes["GET /api/jobs/frz00003"] = () => ({ body: { ...job, status: ++reads < 3 ? "running" : "done", result: { study_id: "20260928-130000-new" } } });
-      show("/figures/studies");
-      fireEvent.click(await screen.findByRole("button", { name: "Freeze study…" }));
-      const dlg = await screen.findByRole("dialog", { name: "Freeze a study" });
-      fireEvent.click(await within(dlg).findByRole("button", { name: "Freeze without fields" }));
-      fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox", { name: "Name" }), { target: { value: "New" } });
-      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Freeze" }));
-      expect(await screen.findByText("Study frozen")).toBeTruthy();
-      await new Promise((r) => setTimeout(r, 50));
-      expect(screen.getByText("Study frozen")).toBeTruthy();                    // the list did not take the job away
-      expect(within(screen.getByRole("dialog")).getByRole("link", { name: "Open the study" }).getAttribute("href")).toBe("/figures/studies?study=20260928-130000-new");
-      fireEvent.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "Close" }).at(-1)!);   // the footer's (the × is also "Close")
-      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-      expect(useJobsStore.getState().keyed["study:freeze"]).toBeUndefined();
-    } finally {
-      JOBS_FEED_TIMING.detailMinMs = saved;
-    }
   });
 
   it("deletes only after the confirmation", async () => {
@@ -284,7 +247,7 @@ describe("the study view", () => {
     expect(await screen.findByRole("table", { name: "Paired differences with 95% intervals" })).toBeTruthy();
     expect(screen.getByText("+0.12 [+0.05, +0.19]")).toBeTruthy();
     await tab("Gate weights");
-    expect(await screen.findByRole("figure", { name: "Gate weight per member, VIS" })).toBeTruthy();
+    expect(await screen.findByRole("figure", { name: "Gate weight per model, VIS" })).toBeTruthy();
     expect(screen.getByText("80%")).toBeTruthy();
     await tab("Training");
     expect(await screen.findByRole("figure", { name: "Training curves" })).toBeTruthy();
@@ -328,7 +291,7 @@ describe("the study view", () => {
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0]).toMatchObject({ url: `/api/studies/${ID}/fields/test-00000/fetch`, body: { products: "core" } });
     await waitFor(() => expect((screen.getAllByRole("button", { name: "Fetch field" }) as HTMLButtonElement[]).every((b) => b.disabled)).toBe(true));
-    expect((screen.getAllByRole("button", { name: "Fetch every member that fits" })[1] as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getAllByRole("button", { name: "Fetch every model that fits" })[1] as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("disables fetching while another page's fetch runs", async () => {
@@ -349,19 +312,19 @@ describe("the study view", () => {
     expect(posts()).toHaveLength(0);
   });
 
-  it("opens a fetched field in the study viewer, with only the fetched members as tiers to add", async () => {
+  it("opens a fetched field in the study viewer, with only the fetched models as tiers to add", async () => {
     routes[`GET /api/studies/${ID}`] = () => ({ body: { ...DETAIL, fields: [field("test-00000", "test", { fetched: true, cached_products: ["lr", "hr", "mean", "gate", "member_171"], members_fetched: 1 }), field("real-poster-181255", "real")] } });
     show(`/figures/studies?study=${ID}&field=test-00000`);
     const viewer = await screen.findByTestId("viewer");
     expect(viewer.dataset).toMatchObject({ collection: "study", study: ID, id: "test-00000", tiers: "lr,sr,hr" });
-    const chips = screen.getByRole("group", { name: "Fetched member SRs" });
-    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual(["member 171"]);
-    const select = screen.getByRole("combobox", { name: "Member to fetch for test · idx 0" }) as HTMLSelectElement;
+    const chips = screen.getByRole("group", { name: "Fetched model SRs" });
+    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual(["model 171"]);
+    const select = screen.getByRole("combobox", { name: "Model to fetch for test · idx 0" }) as HTMLSelectElement;
     expect([...select.options].map((o) => o.value)).toEqual(["member_170", "member_203"]);
     expect(posts()).toHaveLength(0);
   });
 
-  it("saves a named selection with the current members and grouping, only on Save", async () => {
+  it("saves a named selection with the current models and grouping, only on Save", async () => {
     show(`/figures/studies?study=${ID}&members=${encodeURIComponent(`${L[0]},${L[2]}`)}&group=loss`);
     await screen.findByRole("figure", { name: "PSNR vs knee, VIS" });
     fireEvent.click(screen.getByRole("button", { name: "Save selection…" }));
@@ -400,7 +363,7 @@ describe("the study view", () => {
     expect(posts()[0]).toMatchObject({ url: `/api/studies/${ID}/note`, body: { note: "for §4 and §5" } });
   });
 
-  it("sends a new paired reference to the CSV and drops a member reference the subset excludes", async () => {
+  it("sends a new paired reference to the CSV and drops a model reference the subset excludes", async () => {
     routes[`GET ${fig("paired", `?members=${encodeURIComponent(`${L[0]},${L[1]}`)}&reference=${encodeURIComponent(L[1])}`)}`] = () => ({ body: null, text: PAIRED_CSV });
     show(`/figures/studies?study=${ID}&chart=paired`);
     await screen.findByRole("table", { name: "Paired differences with 95% intervals" });
@@ -408,10 +371,10 @@ describe("the study view", () => {
     await waitFor(() => expect(calls.some((c) => c.url === fig("paired", "?reference=gate"))).toBe(true));
     fireEvent.change(screen.getByRole("combobox", { name: "Reference" }), { target: { value: L[2] } });
     await waitFor(() => expect(loc()).toContain(`ref=${L[2]}`));
-    // picking a subset without that member clears the reference
-    fireEvent.click(screen.getByRole("button", { name: /Members/ }));
+    // picking a subset without that model clears the reference
+    fireEvent.click(screen.getByRole("button", { name: /Models/ }));
     const list = await screen.findByRole("listbox");
-    fireEvent.click(within(list).getByRole("option", { name: /member 170/ }));
+    fireEvent.click(within(list).getByRole("option", { name: /model 170/ }));
     await waitFor(() => expect(loc()).not.toContain("ref="));
   });
 
@@ -419,9 +382,9 @@ describe("the study view", () => {
     show(`/figures/studies?study=${ID}&chart=paired&group=loss&ref=${encodeURIComponent("group:l2")}`);
     await screen.findByRole("table", { name: "Paired differences with 95% intervals" });
     expect(loc()).toContain("ref=group:l2");
-    fireEvent.click(screen.getByRole("button", { name: /Members/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Models/ }));
     const list = await screen.findByRole("listbox");
-    fireEvent.click(within(list).getByRole("option", { name: /member 170/ }));      // an l1 member only
+    fireEvent.click(within(list).getByRole("option", { name: /model 170/ }));      // an l1 model only
     await waitFor(() => expect(loc()).not.toContain("ref="));
   });
 
@@ -438,27 +401,6 @@ describe("the study view", () => {
     expect(posts()[0].body).toEqual({ confirm: "1" });
     expect(posts()[1].body).toEqual({ confirm: "1", local_only: "1" });
     await waitFor(() => expect(loc()).toBe("/figures/studies"));
-  });
-
-  it("words a resume refusal", async () => {
-    const error = vi.spyOn(toast, "error").mockImplementation(() => "t");
-    routes[`POST /api/studies/${INCOMPLETE.id}/resume`] = () => ({ status: 503, body: { ok: false, code: "fasrc_offline", error: "FASRC not connected" } });
-    show("/figures/studies");
-    fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
-    await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/^FASRC is not connected: /)));
-    routes[`POST /api/studies/${INCOMPLETE.id}/resume`] = () => ({ status: 409, body: { ok: false, error: "the ensemble changed since this study started (labels); delete it and freeze again" } });
-    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
-    await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/the ensemble changed since this study started/)));
-    error.mockRestore();
-  });
-
-  it("says why Resume waits while another study is being frozen", async () => {
-    routes["GET /api/studies"] = () => ({ body: { ok: true, studies: [SUMMARY, INCOMPLETE], root: "r", max_fields: 10, freezing: { job_id: "frz00002", study_id: ID } } });
-    show("/figures/studies");
-    const resume = await screen.findByRole("button", { name: "Resume" }) as HTMLButtonElement;
-    await waitFor(() => expect(resume.disabled).toBe(true));
-    const why = document.getElementById(resume.getAttribute("aria-describedby") ?? "");
-    expect(why?.textContent).toMatch(/A study is being frozen \(“Loss and knee”\): Resume waits/);
   });
 });
 
@@ -482,7 +424,7 @@ describe("a battery study", () => {
     } },
   };
   beforeEach(() => {
-    routes["GET /api/studies"] = () => ({ body: { ok: true, studies: [BSUMMARY, SUMMARY], root: "tracking/studies", max_fields: 10, freezing: null } });
+    routes["GET /api/studies"] = () => ({ body: { ok: true, studies: [BSUMMARY, SUMMARY], root: "tracking/studies" } });
     routes[`GET /api/studies/${BID}`] = () => ({ body: BDETAIL });
   });
 

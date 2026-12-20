@@ -14,7 +14,7 @@ import {
 import { LogToNotebookButton } from "../../shared/LogToNotebook";
 import { useStudyCsv, type StudyDetail, type StudyMember } from "./api";
 import {
-  CHART_TITLE, GROUP_LABEL, csvUrl, deltaText, figureUrl, groupNames, intervalVerdict, kneeCurves, kneeTick, memberKey, memberName, memberNumber,
+  CHART_TITLE, GROUP_LABEL, csvUrl, deltaText, figureUrl, groupNames, intervalVerdict, kneeCurves, kneeTick, memberKey, modelName, modelNumber,
   minus, num, pairedRows, selectionText, sortKneeKeys, sparseTicks, type Chart, type ChartSelection, type CsvRow, type PairedRow,
 } from "./model";
 
@@ -23,10 +23,10 @@ import {
 export type Facet = { key: string; label: string; color: string };
 
 /** One recipe field's colours: the loss keeps the console's loss colour
- *  (as Leaderboard and Members); any other field's groups take the export
- *  palette's hues (SLOT_ORDER) in first-seen order over the selected members,
+ *  (as Models › Train); any other field's groups take the export
+ *  palette's hues (SLOT_ORDER) in first-seen order over the selected models,
  *  the order the backend export colours them in. `facet(label)` is a
- *  member's group. */
+ *  model's group. */
 export type FieldColours = { of: (group: string) => Facet; facet: (label: string) => Facet; items: Facet[] };
 export type Palette = (field: string) => FieldColours;
 
@@ -62,7 +62,7 @@ export type ChartProps = {
   detail: StudyDetail;
   chart: Chart;
   sel: ChartSelection;
-  /** Members in the selection (all when none is picked). */
+  /** The models in the selection (all when none is picked). */
   members: StudyMember[];
   colourBy: string;
   palette: Palette;
@@ -167,7 +167,7 @@ function KneePlots({ rows, p }: { rows: CsvRow[]; p: ChartProps }) {
           color, width: 2.2, name: `${c.name} (median of ${c.n})`, key: `group:${c.name}` };
       }
       const f = facets.facet(c.name);
-      return { x: c.x, y, color: f.color, width: 1.2, alpha: 0.8, name: `${memberName(c.name)} · ${f.label}`, key: f.key };
+      return { x: c.x, y, color: f.color, width: 1.2, alpha: 0.8, name: `${modelName(c.name)} · ${f.label}`, key: f.key };
     });
     const all = series.flatMap((s) => [...s.y, ...(s.low ?? []), ...(s.high ?? [])]);
     const xs = list.flatMap((c) => c.x).filter((v) => v > 0);
@@ -221,7 +221,7 @@ export function KneeChart(p: ChartProps) {
         <KneePlots rows={rows} p={p} />
         <Caption>
           PSNR at each asinh knee, averaged over {nFields != null ? `${formatCount(nFields)} test fields` : "the test fields"}
-          {p.sel.group ? "; a group line is the median of its members with their p16–p84 band" : ""}.
+          {p.sel.group ? "; a group line is the median of its models with their p16–p84 band" : ""}.
           {p.view === "relative" ? " Drawn minus the plain mean; the export, the CSV and the notebook entry keep absolute PSNR." : ""}
         </Caption>
       </>
@@ -249,7 +249,7 @@ function IntegratedPlots({ rows, p }: { rows: CsvRow[]; p: ChartProps }) {
         const offset = here.length > 1 ? -0.25 + (0.5 * j) / (here.length - 1) : 0;
         const f = colourOf(r);
         series.push({ x: [ci + offset], y: [num(r.integrated_psnr)], mode: "scatter", color: f.color, width: 2.4,
-          name: `${memberName(r.series)}${r.seed ? ` · seed ${r.seed}` : ""} · ${f.label}`, key: f.key });
+          name: `${modelName(r.series)}${r.seed ? ` · seed ${r.seed}` : ""} · ${f.label}`, key: f.key });
       });
     }
     const refs = rows.filter((r) => r.band === band && (r.kind === "mean" || r.kind === "gate"));
@@ -288,7 +288,7 @@ export function IntegratedChart(p: ChartProps) {
       <>
         <IntegratedPlots rows={rows} p={p} />
         <Caption>
-          One dot per member (seeds side by side), coloured by {(GROUP_LABEL[p.sel.group ?? p.colourBy] ?? p.sel.group ?? p.colourBy).toLowerCase()};
+          One dot per model (seeds side by side), coloured by {(GROUP_LABEL[p.sel.group ?? p.colourBy] ?? p.sel.group ?? p.colourBy).toLowerCase()};
           PSNR averaged over log knee, then over the test fields. The lines are the plain mean and the production gate.
         </Caption>
       </>
@@ -303,11 +303,11 @@ function PairedPlots({ rows, p }: { rows: PairedRow[]; p: ChartProps }) {
   const targets = [...new Set(rows.map((r) => r.target))];
   const bands = [...new Set(rows.map((r) => r.band))];
   // Tick labels are mono: a loss reads "L1" there, never "l1" (≈ "11").
-  const label = (t: string) => (grouped ? (p.sel.group === "loss" ? t.toUpperCase() : t) : memberNumber(t));
+  const label = (t: string) => (grouped ? (p.sel.group === "loss" ? t.toUpperCase() : t) : modelNumber(t));
   const ticks = sparseTicks(targets.length).map((i) => ({ v: i, label: label(targets[i]) }));
   const tone = (r: PairedRow) => { const v = intervalVerdict(r); return v === "better" ? "stu-good" : v === "worse" ? "stu-bad" : undefined; };
   const columns: Column<string>[] = [
-    { header: grouped ? GROUP_LABEL[p.sel.group ?? ""] ?? "Group" : "Member", cell: (t) => (grouped ? `${t} · ${rows.find((r) => r.target === t)?.n ?? "?"} members` : memberName(t)) },
+    { header: grouped ? GROUP_LABEL[p.sel.group ?? ""] ?? "Group" : "Model", cell: (t) => (grouped ? `${t} · ${rows.find((r) => r.target === t)?.n ?? "?"} models` : modelName(t)) },
     ...bands.map((b): Column<string> => ({
       header: `Δ ${bandShort(b)} [dB]`, align: "right",
       cell: (t) => { const r = rows.find((x) => x.target === t && x.band === b); return r ? <span className={`stu-tnum ${tone(r) ?? ""}`}>{deltaText(r)}</span> : "—"; },
@@ -321,14 +321,14 @@ function PairedPlots({ rows, p }: { rows: PairedRow[]; p: ChartProps }) {
           const series: Series[] = at.map((r, i) => ({
             x: [i], y: [r?.mean ?? null], errorLow: [r?.lo ?? null], errorHigh: [r?.hi ?? null], mode: "scatter",
             color: r && intervalVerdict(r) === "unresolved" ? C.muted : bandColor(band), width: 2.2,
-            name: r ? `${grouped ? r.target : memberName(r.target)}: ${deltaText(r)} dB` : "",
+            name: r ? `${grouped ? r.target : modelName(r.target)}: ${deltaText(r)} dB` : "",
           }));
           const yDomain = paddedDomain([0, ...at.flatMap((r) => [r?.lo ?? null, r?.hi ?? null])], { pad: 0.1, minSpan: 0.05 });
           return (
             <div key={band} className="stu-panel">
               <h4 className="stu-panel__title">{bandShort(band)}</h4>
               <Plot xDomain={[-0.6, Math.max(0.6, targets.length - 0.4)]} xTicks={ticks} yDomain={yDomain} series={series}
-                guides={[{ axis: "y", v: 0, color: C.guide, width: 1.4 }]} xLabel={grouped ? (GROUP_LABEL[p.sel.group ?? ""] ?? "group").toLowerCase() : "member"}
+                guides={[{ axis: "y", v: 0, color: C.guide, width: 1.4 }]} xLabel={grouped ? (GROUP_LABEL[p.sel.group ?? ""] ?? "group").toLowerCase() : "model"}
                 yLabel={`Δ integrated PSNR vs ${rows[0]?.reference ?? "reference"} [dB]`} aspect={0.62} zoomAxes="y"
                 yFormat={(v) => v.toFixed(2)} aria-label={`Paired differences, ${bandShort(band)}`} />
             </div>
@@ -343,10 +343,10 @@ function PairedPlots({ rows, p }: { rows: PairedRow[]; p: ChartProps }) {
 export function PairedChart(p: ChartProps) {
   const refOptions = useMemo(() => {
     const opts = [
-      { value: "mean", label: "plain mean" }, { value: "gate", label: "production gate" }, { value: "best", label: "best member" },
+      { value: "mean", label: "plain mean" }, { value: "gate", label: "production gate" }, { value: "best", label: "best model" },
     ];
     if (p.sel.group) for (const g of groupNames(p.members, p.sel.group)) opts.push({ value: `group:${g}`, label: `group ${g}` });
-    for (const m of p.members) opts.push({ value: m.label, label: memberName(m.label) });
+    for (const m of p.members) opts.push({ value: m.label, label: modelName(m.label) });
     return opts;
   }, [p.members, p.sel.group]);
   const ref = p.sel.reference || "mean";
@@ -402,16 +402,16 @@ function GatePlots({ rows, p }: { rows: CsvRow[]; p: ChartProps }) {
             .sort((a, b) => families.indexOf(a.family) - families.indexOf(b.family) || a.name.localeCompare(b.name, undefined, { numeric: true }));
           const uniform = num(at[0]?.uniform);
           const series: Series[] = at.map((r, i) => ({ x: [i], y: [num(r.weight)], mode: "scatter", color: colour(r.family), width: 2.4,
-            name: `${memberName(r.name)} · ${r.family}: ${formatPercent(num(r.weight), 1)}`, key: `fam:${r.family}` }));
+            name: `${modelName(r.name)} · ${r.family}: ${formatPercent(num(r.weight), 1)}`, key: `fam:${r.family}` }));
           return (
             <div key={band} className="stu-panel">
               <h4 className="stu-panel__title">{bandShort(band)}</h4>
               <Plot {...lg.plotProps} xDomain={[-0.6, Math.max(0.6, at.length - 0.4)]}
-                xTicks={sparseTicks(at.length).map((i) => ({ v: i, label: memberNumber(at[i].name) }))}
+                xTicks={sparseTicks(at.length).map((i) => ({ v: i, label: modelNumber(at[i].name) }))}
                 yDomain={paddedDomain([0, ...at.map((r) => num(r.weight)), uniform], { pad: 0.08 })} series={series}
                 guides={uniform != null ? [{ axis: "y", v: uniform, color: C.guide, dash: [3, 3], label: "uniform" }] : undefined}
-                xLabel="member" yLabel="mean gate weight" aspect={0.62} zoomAxes="y" yFormat={(v) => formatPercent(v, 0)}
-                aria-label={`Gate weight per member, ${bandShort(band)}`} />
+                xLabel="model" yLabel="mean gate weight" aspect={0.62} zoomAxes="y" yFormat={(v) => formatPercent(v, 0)}
+                aria-label={`Gate weight per model, ${bandShort(band)}`} />
             </div>
           );
         })}
@@ -436,7 +436,7 @@ export function GateChart(p: ChartProps) {
       <>
         <GatePlots rows={rows} p={p} />
         <Caption>
-          The production gate's held-out weight per member, and summed per {GROUP_LABEL[p.sel.group ?? "loss"]?.toLowerCase() ?? "family"} against the share a uniform
+          The production gate's held-out weight per model, and summed per {GROUP_LABEL[p.sel.group ?? "loss"]?.toLowerCase() ?? "family"} against the share a uniform
           gate would give it.{p.detail.numbers?.gate?.compare_note ? ` ${p.detail.numbers.gate.compare_note}` : ""}
         </Caption>
       </>
@@ -462,7 +462,7 @@ function TrainingPlot({ rows, p }: { rows: CsvRow[]; p: ChartProps }) {
   const series: Series[] = [...byMember.entries()].map(([m, rs]) => {
     const f: Facet = grouped ? groupColours.of(rs[0].group) : facets.facet(m);
     return { x: rs.map((r) => num(r.step) ?? NaN), y: rs.map((r) => num(r.value)), color: f.color, width: 1.4, alpha: 0.85,
-      name: `${memberName(m)} · ${f.label}`, key: f.key };
+      name: `${modelName(m)} · ${f.label}`, key: f.key };
   });
   const legend: LegendItem[] = grouped
     ? groups.map((g) => { const f = groupColours.of(g); return { label: f.label, key: f.key, color: f.color }; })
@@ -488,7 +488,7 @@ export function TrainingChart(p: ChartProps) {
     )}>{(rows) => (
       <>
         <TrainingPlot rows={rows} p={p} />
-        <Caption>Validation curves from each member's training log, as pulled when the study was frozen.</Caption>
+        <Caption>Validation curves from each model's training log, as pulled when the study was frozen.</Caption>
       </>
     )}</ChartFrame>
   );
@@ -501,7 +501,8 @@ const REAL_COLUMNS = [
   { id: "median_R", header: "Median R", digits: 2 }, { id: "flux_ratio", header: "ΣSR/ΣLR", digits: 3 },
 ];
 
-const modelName = (m: string) => (/^\d/.test(m) ? memberName(m) : m);
+/** A Sky › Compare model: a number reads "model 170", other specs stay as they are. */
+const comparedName = (m: string) => (/^\d/.test(m) ? modelName(m) : m);
 
 /** Holes % and median R per model as grouped bars (one colour per band):
  *  every band's series spans every slot, so each bar is one slot wide. */
@@ -519,7 +520,7 @@ function RealBars({ rows }: { rows: CsvRow[] }) {
       return r ? num(r[metric]) : null;
     }),
   }));
-  const ticks = models.map((m, k) => ({ v: k * width + (bands.length - 1) / 2, label: /^\d/.test(m) ? memberNumber(m) : m }));
+  const ticks = models.map((m, k) => ({ v: k * width + (bands.length - 1) / 2, label: /^\d/.test(m) ? modelNumber(m) : m }));
   const panel = (metric: string, label: string, guide?: number) => {
     const series = bars(metric);
     return (
@@ -546,7 +547,7 @@ function RealBars({ rows }: { rows: CsvRow[] }) {
 export function RealChart(p: ChartProps) {
   const exps = p.detail.numbers?.real?.experiments ?? [];
   // No pick = the server's default: the newest run with rows for the selected
-  // ensemble models (a universal-only run is used only when nothing else has rows).
+  // models (a run of universal models only is used when nothing else has rows).
   const current = p.sel.experiment || "";
   return (
     <ChartFrame p={p} url={exps.length ? csvUrl(p.detail.study.id, "real", p.sel) : null}
@@ -559,7 +560,7 @@ export function RealChart(p: ChartProps) {
         </ToolbarGroup>
       ) : undefined}>{(rows) => {
       const columns: Column<CsvRow>[] = [
-        { header: "Model", cell: (r) => modelName(r.model) },
+        { header: "Model", cell: (r) => comparedName(r.model) },
         { header: "Band", cell: (r) => bandShort(r.band) },
         ...REAL_COLUMNS.map((c): Column<CsvRow> => ({ header: c.header, align: "right", cell: (r) => <span className="stu-tnum">{num(r[c.id])?.toFixed(c.digits) ?? "—"}</span> })),
       ];

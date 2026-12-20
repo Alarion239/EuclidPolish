@@ -64,9 +64,9 @@ export const CHART_TAB: Record<Chart, string> = {
 };
 
 export type ChartSelection = {
-  /** A member subset (labels); null or empty = every member. */
+  /** A subset of the models (labels); null or empty = every model. */
   members?: readonly string[] | null;
-  /** Recipe field to group by (render.GROUP_FIELDS); null = per member. */
+  /** Recipe field to group by (render.GROUP_FIELDS); null = per model. */
   group?: string | null;
   reference?: string | null;
   source?: string | null;
@@ -130,8 +130,8 @@ export function groupKey(value: unknown): string {
 
 type Recipe = { asinh_knee?: unknown; asinh_knees?: unknown; [k: string]: unknown };
 
-/** The group a member falls in for a recipe field (training_knee = the
- *  knee list of a multi-knee member, else its one knee). */
+/** The group a model falls in for a recipe field (training_knee = the
+ *  knee list of a multi-knee model, else its one knee). */
 export function memberKey(m: Recipe, field: string): string {
   if (field === "training_knee") {
     const many = Array.isArray(m.asinh_knees) && m.asinh_knees.length ? m.asinh_knees : null;
@@ -151,9 +151,9 @@ export const GROUP_LABEL: Record<string, string> = {
   icnr: "ICNR", status: "Status", op: "Origin (op)",
 };
 
-/** "170·psnr" → "170" (the member number the console names members by). */
-export const memberNumber = (label: string) => label.split("·")[0];
-export const memberName = (label: string) => `member ${memberNumber(label)}`;
+/** "170·psnr" → "170" (the number the console names models by). */
+export const modelNumber = (label: string) => label.split("·")[0];
+export const modelName = (label: string) => `model ${modelNumber(label)}`;
 
 /** A training-knee category as a tick: a multi-knee list reads "6 knees". */
 export function kneeTick(key: string): string {
@@ -176,8 +176,8 @@ export function sortKneeKeys(keys: Iterable<string>): string[] {
 
 export type Curve = { name: string; kind: string; n: number; x: number[]; y: (number | null)[]; lo: (number | null)[] | null; hi: (number | null)[] | null };
 
-/** Knee table → per band, one curve per series (members / groups, then mean
- *  and gate), in the table's order. */
+/** Knee table → per band, one curve per series (models / groups, then the
+ *  mean and the gate of a study that has them), in the table's order. */
 export function kneeCurves(rows: readonly CsvRow[]): { bands: string[]; curves: Record<string, Curve[]> } {
   const bands: string[] = [];
   const out: Record<string, Map<string, Curve>> = {};
@@ -239,7 +239,7 @@ export function sparseTicks(n: number, limit = 16): number[] {
   return out;
 }
 
-/** "3 of 37 members", "all 37 members". */
+/** "3 of 37 models", "all 37 models". */
 export function selectionText(selected: number, total: number): string {
-  return selected && selected < total ? `${selected} of ${total} members` : `all ${total} members`;
+  return selected && selected < total ? `${selected} of ${total} models` : `all ${total} models`;
 }

@@ -1,29 +1,9 @@
-/* The explicit study writes shared by the list and the study view: resume an
- * incomplete study and delete one (confirmed; a study with fields also loses
- * its holylabs store). Each asks first or is a button press; none runs on a
- * page open. */
+/* Deleting a study (confirmed; a study with fields also loses its holylabs
+ * store), shared by the list and the study views. */
 import { ApiError, apiPost } from "../../../api/client";
-import { refreshJobsFeed, useJobsStore } from "../../../api/jobs";
 import { invalidate } from "../../../api/query";
 import { confirm, toast } from "../../../ui";
-import { FREEZE_JOB_KEY, refusalMessage, type FreezeReply } from "../../shared/studyFreeze";
 import { STUDIES_URL, studyUrl } from "./api";
-
-/** POST resume → the freeze job (re-attached under the freeze key), or a toast with the refusal. */
-export async function resumeStudy(id: string): Promise<string | null> {
-  try {
-    const r = await apiPost<FreezeReply>(`${studyUrl(id)}/resume`, {});
-    if (!r.ok || !r.job_id) { toast.error(r.error ?? "The resume did not start"); return null; }
-    useJobsStore.getState().register(r.job_id, FREEZE_JOB_KEY);
-    void refreshJobsFeed();
-    invalidate(STUDIES_URL);
-    return r.job_id;
-  } catch (e) {
-    const m = refusalMessage(e);
-    toast.error(`${m.title}: ${m.text}`);
-    return null;
-  }
-}
 
 /** Confirm, then delete; offline with fields asks again to delete only the local copy. */
 export async function deleteStudy(study: { id: string; name: string; fields: number }): Promise<boolean> {

@@ -1,29 +1,27 @@
 /* One study (`/figures/studies?study=<id>`): what was frozen, the selection
- * (members, grouping, colour, named selections saved in the study's
+ * (models, grouping, colour, named selections saved in the study's
  * sidecar), the six charts from the frozen numbers with their exports, and
  * the attached fields. A battery study has its own view (BatteryStudy).
  * Reads only on open; every write is a button. */
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiPost } from "../../../api/client";
-import { useJob } from "../../../api/jobs";
 import { invalidate } from "../../../api/query";
 import { usePageActions } from "../../../app/palette";
 import { formatBytes, formatCount, formatDate, formatRelative } from "../../../format";
 import { useUrlState } from "../../../hooks/useUrlState";
 import { useResolvedTheme } from "../../../state/prefs";
 import {
-  Button, Callout, Details, FactsList, Field, IconButton, Input, JobProgress, MultiSelect, Num, Popover, Section, Select, Skeleton,
+  Button, Callout, Details, FactsList, Field, IconButton, Input, MultiSelect, Num, Popover, Section, Select, Skeleton,
   SummaryLine, Tabs, Toolbar, ToolbarGroup, toast,
 } from "../../../ui";
-import { FREEZE_JOB_KEY } from "../../shared/studyFreeze";
-import { deleteStudy, resumeStudy } from "./actions";
-import { studyUrl, useStudies, useStudy, type SavedSelection, type StudyDetail, type StudyMember } from "./api";
+import { deleteStudy } from "./actions";
+import { studyUrl, useStudy, type SavedSelection, type StudyDetail, type StudyMember } from "./api";
 import { BatteryStudy } from "./BatteryStudy";
 import { FieldsSection } from "./FieldsSection";
 import { NoteEditor } from "./NoteEditor";
 import { CHART_COMPONENT, makePalette, type ChartProps } from "./StudyCharts";
-import { CHARTS, CHART_TAB, CHART_TITLE, GROUP_LABEL, groupNames, memberKey, memberName, type Chart, type ChartSelection } from "./model";
+import { CHARTS, CHART_TAB, CHART_TITLE, GROUP_LABEL, groupNames, memberKey, modelName, type Chart, type ChartSelection } from "./model";
 
 const LIST_PATH = "/figures/studies";
 
@@ -96,16 +94,7 @@ function Loaded({ detail, reload }: { detail: StudyDetail; reload: () => void })
   const [experiment, setExperiment] = useUrlState("exp", "");
   const [view, setView] = useUrlState<"absolute" | "relative">("view", "absolute");
   const [dpi, setDpi] = useUrlState("dpi", 300);
-  const freezeJob = useJob(FREEZE_JOB_KEY);
   const navigate = useNavigate();
-  const listing = useStudies();
-  const freezing = listing.data?.freezing ?? null;
-  const [resumedHere, setResumedHere] = useState(false);
-  // The freeze job's progress belongs here only when it freezes THIS study.
-  const freezingHere = resumedHere || freezing?.study_id === detail.study.id;
-  const resumeBlocked = freezing && freezing.study_id !== detail.study.id ? "Another study is being frozen; resume this one when it finishes."
-    : freezeJob.busy && freezingHere ? "Its freeze is running (below)." : null;
-  const deleteBlocked = freezing?.study_id === detail.study.id || (freezingHere && freezeJob.busy) ? "It is being frozen: cancel the freeze to delete it." : null;
 
   const groupFields = detail.group_fields ?? [];
   const group = groupFields.includes(groupRaw) ? groupRaw : "";
@@ -117,9 +106,9 @@ function Loaded({ detail, reload }: { detail: StudyDetail; reload: () => void })
   const palette = useMemo(() => makePalette(members), [members, theme]); // eslint-disable-line react-hooks/exhaustive-deps
   const pickMembers = (next: string[]) => {
     setMembers(next);
-    // A member reference outside the new subset is dropped (the backend would refuse it).
+    // A model reference outside the new subset is dropped (the backend would refuse it).
     if (reference && labels.includes(reference) && next.length && !next.includes(reference)) setReference("");
-    // So is a group reference whose group has no member left in the subset.
+    // So is a group reference whose group has no model left in the subset.
     if (reference.startsWith("group:") && group) {
       const kept = next.length ? all.filter((x) => next.includes(x.label)) : all;
       if (!groupNames(kept, group).includes(reference.slice("group:".length))) setReference("");
@@ -149,7 +138,7 @@ function Loaded({ detail, reload }: { detail: StudyDetail; reload: () => void })
   const gate = m.gate ?? {};
   const nKneeFields = detail.numbers?.knee_psnr?.fields?.length ?? m.knee_fields?.length ?? null;
   const fieldsBytes = detail.study.fields_bytes;
-  const groupOptions = [{ value: "", label: "each member" }, ...groupFields.map((f) => ({ value: f, label: `${GROUP_LABEL[f] ?? f} (${groupNames(members, f).length})` }))];
+  const groupOptions = [{ value: "", label: "each model" }, ...groupFields.map((f) => ({ value: f, label: `${GROUP_LABEL[f] ?? f} (${groupNames(members, f).length})` }))];
   const chartProps: ChartProps = {
     detail, chart, sel, members, colourBy, palette, dpi, setDpi, set, view, setView,
   };
@@ -162,13 +151,11 @@ function Loaded({ detail, reload }: { detail: StudyDetail; reload: () => void })
         <Button size="sm" variant="ghost" icon="chevronLeft" asChild><Link to={LIST_PATH}>All studies</Link></Button>
         <h2 className="stu-title">{detail.study.name}</h2>
         <span className="stu-head__right">
-          {deleteBlocked && <span id="stu-delete-why" className="stu-reason">{deleteBlocked}</span>}
-          <Button size="sm" variant="ghost" disabled={!!deleteBlocked} aria-describedby={deleteBlocked ? "stu-delete-why" : undefined}
-            onClick={() => void deleteStudy(detail.study).then((gone) => { if (gone) navigate(LIST_PATH); })}>Delete study…</Button>
+          <Button size="sm" variant="ghost" onClick={() => void deleteStudy(detail.study).then((gone) => { if (gone) navigate(LIST_PATH); })}>Delete study…</Button>
         </span>
       </div>
       <SummaryLine>
-        <Num>{formatCount(all.length)}</Num> {m.regime ?? ""} members{gate.name ? <> and the production gate <Num>{gate.name}</Num></> : ""}, frozen{" "}
+        <Num>{formatCount(all.length)}</Num> models{gate.name ? <> and the production of that time, the gate <Num>{gate.name}</Num></> : ""}, frozen{" "}
         <Num>{formatRelative(m.completed ?? m.created)}</Num>{nKneeFields != null ? <> on <Num>{formatCount(nKneeFields)}</Num> test fields</> : null}
         {detail.fields.length ? <>, with <Num>{formatCount(detail.fields.length)}</Num> attached field{detail.fields.length === 1 ? "" : "s"}</> : null}.
       </SummaryLine>
@@ -178,21 +165,12 @@ function Loaded({ detail, reload }: { detail: StudyDetail; reload: () => void })
         </Callout>
       )}
       {!complete && (
-        <Callout tone="warn" title="This study is incomplete" action={(
-          <span className="stu-row-actions">
-            <Button size="sm" disabled={!!resumeBlocked} aria-describedby={resumeBlocked ? "stu-resume-why" : undefined}
-              onClick={() => void resumeStudy(detail.study.id).then((id) => { if (id) setResumedHere(true); })}>Resume</Button>
-          </span>
-        )}>
-          {detail.study.reason ?? "It was never sealed."} Its charts appear once it is complete.
-          {resumeBlocked && <span id="stu-resume-why" className="stu-reason"> {resumeBlocked}</span>}
-        </Callout>
+        <Callout tone="warn" title="This study is incomplete">{detail.study.reason ?? "It was never sealed."} It has no charts.</Callout>
       )}
-      {freezingHere && (freezeJob.job || freezeJob.error) && <JobProgress job={freezeJob.job} error={freezeJob.error} />}
       <FactsList title="Frozen" facts={[
         { label: "Created", value: formatDate(m.created) },
         { label: "Code", value: commitText(m.commit) },
-        gate.name ? { label: "Production gate", value: gate.name, hint: [gate.reads ? `reads ${gate.reads.length} of ${all.length} members` : null, gate.mix_space ? `${gate.mix_space} mix` : null].filter(Boolean).join(" · ") || undefined } : { label: "Production gate", value: "none" },
+        ...(gate.name ? [{ label: "Production gate", value: gate.name, hint: gate.reads ? `read ${gate.reads.length} of ${all.length} models` : undefined }] : []),
         { label: "Evaluated", value: formatDate(m.evaluation?.evaluated_at) },
         { label: "Fields", value: detail.fields.length ? `${formatCount(detail.fields.length)} · ${formatBytes(fieldsBytes)}` : "none", hint: detail.fields.length ? "Compressed, on holylabs" : undefined },
       ]} />
@@ -211,10 +189,10 @@ function Loaded({ detail, reload }: { detail: StudyDetail; reload: () => void })
       {complete && (
         <>
           <Toolbar label="Selection">
-            <ToolbarGroup label="Members">
-              <MultiSelect size="sm" aria-label="Members" value={picked} onChange={pickMembers} placeholder={`all ${formatCount(all.length)}`}
-                options={all.map((x) => ({ value: x.label, label: memberName(x.label), hint: [memberKey(x, "loss"), `knee ${memberKey(x, "training_knee")}`].join(" · ") }))} />
-              {picked.length > 0 && <IconButton size="sm" icon="reset" label="Every member" onClick={() => pickMembers([])} />}
+            <ToolbarGroup label="Models">
+              <MultiSelect size="sm" aria-label="Models" value={picked} onChange={pickMembers} placeholder={`all ${formatCount(all.length)}`}
+                options={all.map((x) => ({ value: x.label, label: modelName(x.label), hint: [memberKey(x, "loss"), `knee ${memberKey(x, "training_knee")}`].join(" · ") }))} />
+              {picked.length > 0 && <IconButton size="sm" icon="reset" label="Every model" onClick={() => pickMembers([])} />}
             </ToolbarGroup>
             <ToolbarGroup label="Group by">
               <Select size="sm" aria-label="Group by" value={group} onChange={(v) => { setGroup(v); setReference(""); }} options={groupOptions} />

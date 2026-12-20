@@ -1,9 +1,9 @@
 /* A study's attached fields (≤ 10, stored on holylabs). Nothing is fetched
- * on open: "Fetch field" brings the core products (LR, HR, mean, gate, mask),
- * member SRs come one by one or as "every member that fits" (the rest are
- * named as skipped). One fetch runs at a time across the console, so every
+ * on open: "Fetch field" brings the core products (LR, HR, production SR, mask),
+ * the SRs of the models come one by one or as "every model that fits" (the
+ * rest are named as skipped). One fetch runs at a time across the console, so every
  * fetch button is disabled while one runs. A fetched field opens in the
- * viewer (`study` collection); a member tier is offered only once fetched. */
+ * viewer (`study` collection); a model's tier is offered only once fetched. */
 import { useId, useMemo, useRef, useState } from "react";
 import { useJob, useJobsFeed } from "../../../api/jobs";
 import { invalidate } from "../../../api/query";
@@ -13,7 +13,7 @@ import { useUrlState } from "../../../hooks/useUrlState";
 import { Badge, Button, Caption, Chip, EmptyState, JobProgress, Select } from "../../../ui";
 import { ImageViewer, type ViewerApi } from "../../../viewer";
 import { studyUrl, type StudyDetail, type StudyField } from "./api";
-import { memberName, memberNumber } from "./model";
+import { modelName, modelNumber } from "./model";
 
 export const FETCH_JOB_KEY = "study:fetch";
 const FETCH_KIND = "study-fetch";
@@ -23,13 +23,13 @@ const DEFAULT_TIERS: Record<string, string[]> = { test: ["lr", "sr", "hr"], blac
 
 type FetchResult = { study_id?: string; fid?: string; fetched?: string[]; skipped?: string[]; cached?: string[]; bytes?: number };
 
-const productMember = (label: string) => `member_${memberNumber(label)}`;
+const productMember = (label: string) => `member_${modelNumber(label)}`;
 
 function sizesText(f: StudyField): string {
   const members = Object.values(f.member_bytes ?? {});
   const total = members.reduce((s, b) => s + (b || 0), 0);
   const core = `core ${formatBytes(f.core_bytes)}`;
-  return members.length ? `${core} · ${formatCount(members.length)} member SRs ${formatBytes(total)}` : core;
+  return members.length ? `${core} · ${formatCount(members.length)} model SRs ${formatBytes(total)}` : core;
 }
 
 function FieldRow({ f, labels, blocked, blockedId, onFetch, onView, viewing, lastSkipped }: {
@@ -54,20 +54,20 @@ function FieldRow({ f, labels, blocked, blockedId, onFetch, onView, viewing, las
           <span className="muted">{KIND_WORD[f.kind] ?? f.kind}</span>
           {!uploaded && <Badge tone="warn" size="sm">not uploaded</Badge>}
         </div>
-        <p className="stu-field__sizes">{sizesText(f)} on holylabs{f.fetched ? ` · fetched, ${formatCount(f.members_fetched)} of ${formatCount(Object.keys(f.member_bytes ?? {}).length)} members here` : ""}</p>
-        {!uploaded && <p id={ownId} className="stu-field__skipped">Never uploaded: resume the study to attach it.</p>}
+        <p className="stu-field__sizes">{sizesText(f)} on holylabs{f.fetched ? ` · fetched, ${formatCount(f.members_fetched)} of ${formatCount(Object.keys(f.member_bytes ?? {}).length)} models here` : ""}</p>
+        {!uploaded && <p id={ownId} className="stu-field__skipped">Never uploaded to holylabs: it cannot be fetched.</p>}
         {lastSkipped && lastSkipped.length > 0 && (
-          <p className="stu-field__skipped">Skipped (the 2 GiB field cache or the 5 GiB free-disk margin): {lastSkipped.map((p) => memberName(p.replace(/^member_/, ""))).join(", ")}</p>
+          <p className="stu-field__skipped">Skipped (the 2 GiB field cache or the 5 GiB free-disk margin): {lastSkipped.map((p) => modelName(p.replace(/^member_/, ""))).join(", ")}</p>
         )}
         <div className="stu-field__actions">
           {!f.fetched && <Button size="sm" variant="primary" disabled={disabled} aria-describedby={why} onClick={() => onFetch(f.fid, "core")}>Fetch field</Button>}
           {f.fetched && <Button size="sm" variant={viewing ? "primary" : "default"} onClick={() => onView(f.fid)}>{viewing ? "In the viewer" : "View"}</Button>}
           {missing.length > 0 && (
             <>
-              <Select size="sm" aria-label={`Member to fetch for ${f.label}`} value={pick} onChange={setMember} disabled={disabled}
-                options={missing.map((l) => ({ value: productMember(l), label: `${memberName(l)} · ${formatBytes(f.member_bytes[productMember(l)])}` }))} />
-              <Button size="sm" disabled={disabled || !pick} aria-describedby={why} onClick={() => onFetch(f.fid, pick)}>Fetch member</Button>
-              <Button size="sm" disabled={disabled} aria-describedby={why} onClick={() => onFetch(f.fid, "members")}>Fetch every member that fits</Button>
+              <Select size="sm" aria-label={`Model to fetch for ${f.label}`} value={pick} onChange={setMember} disabled={disabled}
+                options={missing.map((l) => ({ value: productMember(l), label: `${modelName(l)} · ${formatBytes(f.member_bytes[productMember(l)])}` }))} />
+              <Button size="sm" disabled={disabled || !pick} aria-describedby={why} onClick={() => onFetch(f.fid, pick)}>Fetch model</Button>
+              <Button size="sm" disabled={disabled} aria-describedby={why} onClick={() => onFetch(f.fid, "members")}>Fetch every model that fits</Button>
             </>
           )}
         </div>
@@ -125,14 +125,14 @@ export function FieldsSection({ detail }: { detail: StudyDetail }) {
             initialId={shown.viewer.id} tiers={DEFAULT_TIERS[shown.kind] ?? ["lr", "sr"]} nav={false} urlKey="stu" toolbar="full"
             onReady={(v) => { api.current = v; }} onState={(s) => setTiers(s.tiers)} />
           {fetchedMembers.length > 0 && (
-            <div className="stu-member-chips" role="group" aria-label="Fetched member SRs">
-              <span className="muted">Member SRs:</span>
+            <div className="stu-model-chips" role="group" aria-label="Fetched model SRs">
+              <span className="muted">Model SRs:</span>
               {fetchedMembers.map(({ l, i }) => {
                 const key = `member${i}`;
                 const on = tiers.includes(key);
                 return (
                   <Chip key={key} on={on} onClick={() => api.current?.setTiers(on ? tiers.filter((t) => t !== key) : [...tiers, key])}>
-                    {memberName(l)}
+                    {modelName(l)}
                   </Chip>
                 );
               })}

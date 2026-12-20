@@ -1,6 +1,6 @@
 /* Figures › Studies: the typed `/api/studies*` endpoints (API.md "Model
  * studies"). Every read here is a GET; the writes (note, selections, delete,
- * resume, fetch) are explicit POSTs from buttons. */
+ * fetch) are explicit POSTs from buttons. */
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, apiGetText } from "../../../api/client";
 import { queryClient, useResource } from "../../../api/query";
@@ -22,7 +22,7 @@ export type StudySummary = {
   reason: string | null;
   numbers_bytes: number;
   fields_bytes: number;
-  /** "ensemble" (the membership) or "battery" (chosen models, studies/battery.py). */
+  /** "battery" (chosen models, studies/battery.py) or "ensemble" (a saved study of the models of that time). */
   kind?: "ensemble" | "battery" | string;
   /** A battery study's model names, in table order (the first is the baseline). */
   models?: string[];
@@ -32,8 +32,6 @@ export type StudiesList = {
   ok: boolean;
   studies: StudySummary[];
   root: string;
-  max_fields: number;
-  freezing: { job_id: string; study_id: string } | null;
 };
 
 export type StudyMember = {
@@ -154,6 +152,8 @@ export type StudyDetail = {
 
 export const STUDIES_URL = "/api/studies";
 export const studyUrl = (id: string) => `/api/studies/${encodeURIComponent(id)}`;
+/** A study's page. */
+export const studyPath = (id: string) => `/figures/studies?study=${encodeURIComponent(id)}`;
 
 export const useStudies = () => useResource<StudiesList>(STUDIES_URL, [], { ttl: 10_000 });
 export const useStudy = (id: string | null) => useResource<StudyDetail>(id ? studyUrl(id) : null, [id], { ttl: 60_000 });

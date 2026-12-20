@@ -1,8 +1,8 @@
-/* Figures › Studies (`/figures/studies`, spec 2026-09-28 "Model studies"):
- * frozen whole-ensemble comparisons for the paper. Without `?study=` the
- * list of studies (open, resume an incomplete one, delete — confirmed); with
- * `?study=<id>` one study: its selection, the six charts drawn from its
- * frozen numbers with their exports, and its attached fields. Opening the
+/* Figures › Studies (`/figures/studies`): frozen comparisons of models for
+ * the paper. Without `?study=` the list of studies (open, delete —
+ * confirmed); with `?study=<id>` one study: a battery study's tables and
+ * figures, or an older study's charts drawn from its frozen numbers with
+ * their exports, and its attached fields. Opening the
  * tab or a study reads only: it never starts a job and never fetches a
  * field. */
 import { useUrlState } from "../../../hooks/useUrlState";
