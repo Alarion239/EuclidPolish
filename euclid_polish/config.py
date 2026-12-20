@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 from euclid_polish.instrument import EUCLID, Band
+from euclid_polish.io.tolerant import truthy
 
 #: Name of :class:`~euclid_polish.instrument.Band` in code that predates ``instrument.py``.
 BandConfig = Band
@@ -668,13 +669,11 @@ class Config:
         # True: a galaxy without dust-free twins is an error and not part of the atlas (generation jobs set
         # it). False: its frames are used unmasked (local atlases, tests). The twins measure the dust box
         # below and, with STAR_MASK, mask the frames.
-        REQUIRE_DUST_FREE: bool = os.environ.get(
-            "EUCLID_POLISH_TNG_REQUIRE_DUST_FREE", "").strip().lower() in ("1", "true", "yes")
+        REQUIRE_DUST_FREE: bool = truthy(os.environ.get("EUCLID_POLISH_TNG_REQUIRE_DUST_FREE", ""))
         # True: keep the dusty light only where a dust-free twin has light, plus a smooth glow around it
         # (SCATTER_GLOW_*). False: use the dusty frames whole. Read at import; the renderer fingerprint and
         # the version of the radius manifest follow it.
-        STAR_MASK: bool = os.environ.get(
-            "EUCLID_POLISH_TNG_STAR_MASK", "").strip().lower() in ("1", "true", "yes")
+        STAR_MASK: bool = truthy(os.environ.get("EUCLID_POLISH_TNG_STAR_MASK", ""))
         # Largest share of a donor's VIS light where no star is, in any direction: more means that SKIRT's
         # octree dust box shows (tng/box_light.py). The shares are bimodal, most below 0.5%.
         MAX_OUTSIDE_STAR_FRACTION: float = 0.01

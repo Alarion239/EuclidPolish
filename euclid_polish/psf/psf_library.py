@@ -28,6 +28,7 @@ import math
 import os
 
 from euclid_polish.config import BandConfig, Config
+from euclid_polish.io.tolerant import truthy
 from euclid_polish.psf import PSF
 from euclid_polish.psf.psf_set import PSFSet
 
@@ -39,9 +40,8 @@ PSF_FALLBACK_ENV = "EUCLID_POLISH_ALLOW_PSF_FALLBACK"
 
 
 def psf_fallback_allowed() -> bool:
-    """True only when :data:`PSF_FALLBACK_ENV` is ``1``/``true``/``yes``."""
-    return os.environ.get(PSF_FALLBACK_ENV, "").strip().lower() in (
-        "1", "true", "yes")
+    """True only when :data:`PSF_FALLBACK_ENV` is ``1``, ``true``, ``yes`` or ``on``."""
+    return truthy(os.environ.get(PSF_FALLBACK_ENV, ""))
 
 
 def _strict(require_empirical: bool | None) -> bool:
