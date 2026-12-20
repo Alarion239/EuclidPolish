@@ -30,14 +30,14 @@ from euclid_polish.eval.battery.common import (
     SRCache,
     Store,
     input_digest,
-    short,
-    step_text,
+    resolve,
 )
+from euclid_polish.eval.stored_models import model_specs
 
 
 def _info(spec="universal:member_238", member="member_238", step=None, fingerprint="ckpt-81:1:2") -> ModelInfo:
-    return ModelInfo(spec, spec.replace(":", "-").replace("@", "-"), short(spec), "universal", member, member, step,
-                     "/nowhere", fingerprint)
+    return ModelInfo(spec, spec.replace(":", "-").replace("@", "-"), member.removeprefix("member_"), "universal",
+                     member, member, step, "/nowhere", fingerprint)
 
 
 def _battery(tmp_path, limits=Limits()) -> Battery:
@@ -133,10 +133,15 @@ def test_stage_computes_once_and_force_recomputes_once_per_run(tmp_path):
     assert again.stage(None, "s", compute)["n"] == 2                # once per run
 
 
-def test_names_and_limits():
-    assert step_text(15_000_000) == "15M" and step_text(200_000) == "200k"
-    assert short("milestone:member_257@15000000") == "257@15M"
-    assert short("universal:member_238") == "238"
+def test_a_milestone_has_the_step_of_the_console_in_its_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(common.milestones, "materialize", lambda member, step: str(tmp_path))
+    monkeypatch.setattr(common, "member_fingerprint", lambda folder: "ckpt-200000:1:2")
+    info = resolve("milestone:257@200000")
+    assert (info.name, info.slug, info.label) == ("257@0.2M", "milestone-member_257-200000", "257@200000")
+    assert model_specs.spec_label(info.spec) == "Milestone 257 @ 0.2M"
+
+
+def test_limits():
     assert Limits().tag == "" and Limits.smoke().tag == "tiles=6,fields=3,hosts=2,grad_tiles=1"
 
 
@@ -596,9 +601,9 @@ def test_figure_jobs_are_only_those_of_the_tests_that_ran(tmp_path):
 
 def test_another_records_dir_moves_the_records_and_their_fingerprint(tmp_path, monkeypatch):
     bc = common
-    monkeypatch.setattr(bc.score_store, "score_identity", lambda: {"records_fp": "mirror", "indices": [0]})
-    monkeypatch.setattr(bc.fasrc_cache, "records_local_dir", lambda: "/mirror")
-    monkeypatch.setattr(bc.score_store, "test_records_fingerprint", lambda d: f"test:{d}")
+    monkeypatch.setattr(common.score_store, "score_identity", lambda: {"records_fp": "mirror", "indices": [0]})
+    monkeypatch.setattr(common.fasrc_cache, "records_local_dir", lambda: "/mirror")
+    monkeypatch.setattr(common.score_store, "test_records_fingerprint", lambda d: f"test:{d}")
     assert bc.records_dir() == "/mirror" and bc.score_identity()["records_fp"] == "mirror"
     with pytest.raises(ValueError):
         bc.use_records_dir(str(tmp_path / "missing"))

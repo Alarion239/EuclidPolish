@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 from astropy.io import fits
 
 from euclid_polish.config import Config
+from euclid_polish.eval.json_values import json_values
 from euclid_polish.sky.observation.q1_fields import q1_field_for
 
 BAND_NAMES = tuple(Config.LR_INPUT_BAND_NAMES)
@@ -68,7 +67,7 @@ class TileEntry:
             "has_jwst": self.has_jwst, "polygon": self.polygon,
             # ``legacy_outputs`` is served as the ``models`` rows (card, list,
             # viewer); repeating it per listed tile would double the payload.
-            "extras": _jsonable({key: value for key, value in self.extras.items()
+            "extras": json_values({key: value for key, value in self.extras.items()
                                  if key != "legacy_outputs"}),
         }
 
@@ -100,20 +99,6 @@ class RealTile:
     @property
     def extras(self) -> dict[str, Any]:
         return self.entry.extras
-
-
-def _jsonable(value: Any) -> Any:
-    if isinstance(value, Mapping):
-        return {str(k): _jsonable(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_jsonable(v) for v in value]
-    if isinstance(value, Path):
-        return str(value)
-    if isinstance(value, np.generic):
-        return value.item()
-    if isinstance(value, float) and not np.isfinite(value):
-        return None
-    return value
 
 
 def check_id(identifier: str) -> str:

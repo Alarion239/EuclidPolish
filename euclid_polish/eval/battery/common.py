@@ -17,7 +17,6 @@ import glob
 import hashlib
 import json
 import os
-import re
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import asdict, dataclass, field
@@ -29,6 +28,7 @@ from astropy.table import Table
 
 from euclid_polish.config import Config
 from euclid_polish.ensemble_registry import member_fingerprint, member_name
+from euclid_polish.eval.json_values import json_values
 from euclid_polish.eval.jwst_tiles import euclid_input
 from euclid_polish.eval.real_tiles import listing
 from euclid_polish.eval.stored_models import (
@@ -81,11 +81,6 @@ class ModelInfo:
         return f"{self.member}{'' if self.step is None else f'@{self.step}'}-{digest}"
 
 
-def step_text(step: int) -> str:
-    """``15000000`` → ``15M``, ``200000`` → ``200k``."""
-    return f"{step / 1e6:g}M" if step >= 1_000_000 else f"{step / 1e3:g}k"
-
-
 def _fingerprint(spec: str, member_dir: str) -> str:
     """The fingerprint of the checkpoint of ``spec``; :class:`ValueError` without one."""
     fingerprint = member_fingerprint(member_dir)
@@ -102,7 +97,7 @@ def resolve(spec: str) -> ModelInfo:
     if model_specs.spec_kind(canonical) == "milestone":
         member, step = model_specs.parse_milestone_spec(canonical)
         member_dir = os.path.join(milestones.materialize(member, step), member)
-        return ModelInfo(canonical, slug, f"{member.removeprefix('member_')}@{step_text(step)}",
+        return ModelInfo(canonical, slug, f"{member.removeprefix('member_')}@{model_specs.step_text(step)}",
                          "milestone", model_specs.milestone_label(member, step), member, step, member_dir,
                          _fingerprint(canonical, member_dir))
     item = model_list.resolve_spec(canonical)
@@ -150,18 +145,15 @@ class ModelRunner:
 # --------------------------------------------------------------------------- #
 
 def input_digest(lr: np.ndarray) -> str:
-    """12 hex digits naming an input array (its float32 bytes and shape)."""
+    """12 hex digits naming an input array (its float32 bytes and shape).
+
+    The names of the files in the SR cache hold it, so it can not become the longer
+    :func:`~euclid_polish.eval.stored_models.sr_cache.array_sha`.
+    """
     arr = np.ascontiguousarray(lr, np.float32)
     h = hashlib.sha1(repr(arr.shape).encode())
     h.update(arr.tobytes())
     return h.hexdigest()[:12]
-
-
-def _atomic_save(path: str, array: np.ndarray) -> None:
-    tmp = f"{path}.tmp"
-    with open(tmp, "wb") as fh:
-        np.save(fh, array)
-    os.replace(tmp, path)
 
 
 class SRCache:
@@ -186,8 +178,9 @@ class SRCache:
             self.read += 1
             return np.load(path)
         sr = np.asarray(self.runner(info, lr), np.float32)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        _atomic_save(path, sr)
+        with atomic.temporary_sibling(path, suffix=".npy") as temporary:
+            np.save(temporary, sr)
+            os.replace(temporary, path)
         self.computed += 1
         return sr
 
@@ -222,24 +215,8 @@ def tile_key(ref: str) -> str:
 # the result store
 # --------------------------------------------------------------------------- #
 
-def _jsonable(value: Any) -> Any:
-    if isinstance(value, Mapping):
-        return {str(k): _jsonable(v) for k, v in value.items()}
-    if isinstance(value, list | tuple):
-        return [_jsonable(v) for v in value]
-    if isinstance(value, np.ndarray):
-        return _jsonable(value.tolist())
-    if isinstance(value, np.integer):
-        return int(value)
-    if isinstance(value, np.floating | float):
-        return None if not np.isfinite(value) else float(value)
-    if isinstance(value, np.bool_):
-        return bool(value)
-    return value
-
-
 def write_json(path: str, payload: Any) -> None:
-    atomic.write_json(path, _jsonable(payload), indent=1, allow_nan=False)
+    atomic.write_json(path, json_values(payload), indent=1, allow_nan=False)
 
 
 #: Stages measured on the synthetic test records (their stamp names the records).
@@ -287,16 +264,15 @@ class Store:
 
     def write(self, info: ModelInfo | None, stage: str, payload: Mapping[str, Any],
               arrays: Mapping[str, np.ndarray] | None = None) -> dict:
-        os.makedirs(self.folder(info), exist_ok=True)
         if arrays:
-            tmp = self.npz_path(info, stage) + ".tmp"
-            with open(tmp, "wb") as fh:
-                write_npz(fh, arrays)
-            os.replace(tmp, self.npz_path(info, stage))
+            path = self.npz_path(info, stage)
+            with atomic.temporary_sibling(path, suffix=".npz") as temporary:
+                write_npz(temporary, arrays)
+                os.replace(temporary, path)
         out = {**payload, "_battery": self._stamp(info, stage), "_arrays": bool(arrays),
                "_written": time.strftime("%Y-%m-%dT%H:%M:%S")}
         write_json(os.path.join(self.folder(info), f"{stage}.json"), out)
-        return json.loads(json.dumps(_jsonable(out)))
+        return json.loads(json.dumps(json_values(out)))
 
     def arrays(self, info: ModelInfo | None, stage: str) -> dict[str, np.ndarray]:
         with np.load(self.npz_path(info, stage), allow_pickle=False) as data:
@@ -394,14 +370,6 @@ def real_tile_input(ref: str) -> tuple[np.ndarray, np.ndarray]:
     entry = listing.get_entry(source, ident)
     lr = listing.get_tile(source, ident, entry=entry).lr_e
     return lr, np.where(np.isfinite(lr), lr, 0.0).astype(np.float32)
-
-
-def short(spec_or_name: str) -> str:
-    """Compact text of a spec for figure titles."""
-    match = re.fullmatch(r"milestone:member_(\d+)@(\d+)", spec_or_name)
-    if match:
-        return f"{match.group(1)}@{step_text(int(match.group(2)))}"
-    return spec_or_name.removeprefix("universal:").removeprefix("member:").removeprefix("member_")
 
 
 # --------------------------------------------------------------------------- #
