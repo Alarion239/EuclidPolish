@@ -138,7 +138,7 @@ def header_magzero(header: Any, *, source: str = "image") -> float:
     """
     raw = header.get("MAGZERO") if header is not None else None
     try:
-        magzero = float(raw)
+        magzero = float("nan") if raw is None else float(raw)
     except (TypeError, ValueError):
         magzero = float("nan")
     if not math.isfinite(magzero):

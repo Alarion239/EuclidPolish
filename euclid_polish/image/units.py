@@ -42,7 +42,7 @@ def electron_factor(unit: Any, *, source: str) -> float:
         return 1.0
     message = f"{source}: the pixel unit {str(unit)!r} is not electrons; {_USE_CUTOUT_READER}"
     try:
-        return float(u.Unit(unit).to(u.electron))
+        return float(np.asarray(u.Unit(unit).to(u.electron), dtype=np.float64))
     except u.UnitConversionError as error:
         raise u.UnitConversionError(message) from error
     except (ValueError, TypeError) as error:

@@ -95,7 +95,8 @@ def _first_image(source_file: str | os.PathLike | fits.HDUList, *,
         with hdul:
             return _first_image(hdul, source=source)
     for hdu in source_file:
-        if hdu.is_image and hdu.data is not None and hdu.data.ndim == 2:
+        if (isinstance(hdu, (fits.PrimaryHDU, fits.ImageHDU, fits.CompImageHDU))
+                and hdu.data is not None and hdu.data.ndim == 2):
             break
     else:
         raise ValueError(f"{source} has no 2-D image")

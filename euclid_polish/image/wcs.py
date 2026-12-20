@@ -88,13 +88,14 @@ class FitsWCS:
     extra: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_header(cls, header: Mapping[str, Any]) -> FitsWCS:
+    def from_header(cls, header: fits.Header | Mapping[str, Any]) -> FitsWCS:
         """Take the celestial WCS cards from a FITS header (missing ones stay ``None``)."""
+        cards: dict[str, Any] = {key: header[key] for key in header}
         extra = {
-            key: header[key] for key in header
-            if _EXTRA_CARD.match(key) and not isinstance(header[key], fits.card.Undefined)
+            key: value for key, value in cards.items()
+            if _EXTRA_CARD.match(key) and not isinstance(value, fits.card.Undefined)
         }
-        return cls(**{name: header.get(card) for name, card in _SCALAR_CARDS.items()},
+        return cls(**{name: cards.get(card) for name, card in _SCALAR_CARDS.items()},
                    extra=extra)
 
     @classmethod

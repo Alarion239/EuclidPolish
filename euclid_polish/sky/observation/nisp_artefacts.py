@@ -61,8 +61,23 @@ def _smooth1(img: np.ndarray) -> np.ndarray:
     """Smooth an image with a Gaussian of one pixel, mirrored at the edges."""
     n, w = img.shape
     p = np.pad(img, 4, mode="symmetric")
-    h = sum(_GAUSS1[i] * p[:, i:i + w] for i in range(9))
-    return sum(_GAUSS1[i] * h[i:i + n] for i in range(9))
+    h = np.zeros((p.shape[0], w))
+    for i in range(9):
+        h += _GAUSS1[i] * p[:, i:i + w]
+    smooth = np.zeros((n, w))
+    for i in range(9):
+        smooth += _GAUSS1[i] * h[i:i + n]
+    return smooth
+
+
+def _nearest_measured(z: np.ndarray, good: np.ndarray, y: int, x: int) -> np.ndarray:
+    """The measured pixels of the smallest square around ``(y, x)`` that has any, or none."""
+    for r in ARTEFACT_RIM:
+        square = np.s_[max(y - r, 0):y + r + 1, max(x - r, 0):x + r + 1]
+        rim = z[square][good[square]]
+        if rim.size:
+            return rim
+    return np.zeros(0)
 
 
 def _grow4(m: np.ndarray) -> np.ndarray:
@@ -136,12 +151,7 @@ def artefact_cores(electrons: np.ndarray):
             for j in range(4):
                 if j == b or good[j, y, x]:
                     continue
-                for r in ARTEFACT_RIM:                  # the nearest measured ring
-                    y0, y1 = max(y - r, 0), y + r + 1
-                    x0, x1 = max(x - r, 0), x + r + 1
-                    rim = z[j, y0:y1, x0:x1][good[j, y0:y1, x0:x1]]
-                    if rim.size:
-                        break
+                rim = _nearest_measured(z[j], good[j], int(y), int(x))
                 if rim.size and np.median(rim) > ARTEFACT_RIM_SIGMA:
                     m[y, x] = False
                     break

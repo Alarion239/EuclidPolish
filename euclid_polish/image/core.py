@@ -106,11 +106,6 @@ class Image(StampCarrier):
         Provenance stamp, stored in FITS and TFRecord files.
     """
 
-    # StampCarrier compares stamps alone, so two different unstamped images
-    # would be equal without these two lines.
-    __eq__ = object.__eq__
-    __hash__ = object.__hash__
-
     PROV_FORMAT: ClassVar[Format] = Format.TFRECORD
 
     data: np.ndarray
@@ -151,6 +146,14 @@ class Image(StampCarrier):
         self.band_names = bands
         if not isinstance(self.role, Role):
             self.role = Role(str(self.role))
+
+    # StampCarrier compares stamps alone, so without these two methods two
+    # different images without a stamp would be equal.
+    def __eq__(self, other: object) -> bool:
+        return object.__eq__(self, other)
+
+    def __hash__(self) -> int:
+        return object.__hash__(self)
 
     def __repr__(self) -> str:
         h, w, _c = self.data.shape
@@ -415,7 +418,9 @@ class Image(StampCarrier):
         if pixel_scale_arcsec is None and own:
             pixel_scale_arcsec = float(str(hdr.get("PIXSCALE", Config.DEFAULT_PIXEL_SCALE)))
         elif pixel_scale_arcsec is None:
-            pixel_scale_arcsec = fits_wcs.pixel_scale_arcsec() or hdr.get("PIXSCALE")
+            pixel_scale_arcsec = fits_wcs.pixel_scale_arcsec() or None
+            if pixel_scale_arcsec is None and hdr.get("PIXSCALE") is not None:
+                pixel_scale_arcsec = float(str(hdr["PIXSCALE"]))
             if pixel_scale_arcsec is None:
                 raise ValueError(f"{path}: the pixel scale is unknown (no WCS, no PIXSCALE); "
                                  "pass pixel_scale_arcsec=")

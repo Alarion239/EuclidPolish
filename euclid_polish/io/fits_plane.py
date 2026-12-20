@@ -39,6 +39,8 @@ from astropy.io import fits
 from astropy.io.fits.hdu.image import Section
 from astropy.wcs import WCS
 
+from euclid_polish.io.fits_values import number
+
 #: Largest decompressed read (and forward skip) issued at once on a gzip plane.
 CHUNK_BYTES = 32 * 1024 * 1024
 #: Full-width row strips up to this size are read whole and cached (gzip).
@@ -59,13 +61,13 @@ def _padded(size: int) -> int:
 
 
 def _data_size(header: fits.Header) -> int:
-    naxis = int(header.get("NAXIS", 0) or 0)
+    naxis = int(number(header, "NAXIS", 0))
     if naxis == 0:
         return 0
-    count = math.prod(int(header.get(f"NAXIS{axis}", 0) or 0) for axis in range(1, naxis + 1))
-    groups = int(header.get("GCOUNT", 1) or 1)
-    extra = int(header.get("PCOUNT", 0) or 0)
-    return abs(int(header["BITPIX"])) // 8 * groups * (extra + count)
+    count = math.prod(int(number(header, f"NAXIS{axis}", 0)) for axis in range(1, naxis + 1))
+    groups = int(number(header, "GCOUNT", 1) or 1)
+    extra = int(number(header, "PCOUNT", 0))
+    return abs(int(number(header, "BITPIX"))) // 8 * groups * (extra + count)
 
 
 def _celestial(header: fits.Header) -> WCS | None:
@@ -122,9 +124,9 @@ class FitsPlane(Section):
                 primary = header
             start = self._stream.tell()
             is_image = index == 0 or str(header.get("XTENSION", "")).strip() == "IMAGE"
-            shape = (int(header.get("NAXIS2", 0) or 0), int(header.get("NAXIS1", 0) or 0))
-            if (is_image and int(header.get("NAXIS", 0) or 0) == 2 and min(shape) > 0
-                    and int(header.get("BITPIX", 0)) in _DTYPES):
+            shape = (int(number(header, "NAXIS2", 0)), int(number(header, "NAXIS1", 0)))
+            if (is_image and int(number(header, "NAXIS", 0)) == 2 and min(shape) > 0
+                    and int(number(header, "BITPIX", 0)) in _DTYPES):
                 candidates = [header] if index == 0 or primary is None else [header, primary]
                 for source in candidates:
                     wcs = _celestial(source)
@@ -143,10 +145,10 @@ class FitsPlane(Section):
         self.hdu_name = name or "PRIMARY"
         self._shape = shape
         self._offset = offset
-        self._raw_dtype = np.dtype(_DTYPES[int(header["BITPIX"])])
+        self._raw_dtype = np.dtype(_DTYPES[int(number(header, "BITPIX"))])
         self._row_bytes = shape[1] * self._raw_dtype.itemsize
-        self._bscale = float(header.get("BSCALE", 1.0) or 1.0)
-        self._bzero = float(header.get("BZERO", 0.0) or 0.0)
+        self._bscale = number(header, "BSCALE", 1.0) or 1.0
+        self._bzero = number(header, "BZERO", 0.0)
 
     # ------------------------------------------------------- Section contract
 
