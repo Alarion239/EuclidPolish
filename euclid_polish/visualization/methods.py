@@ -195,7 +195,8 @@ def _scatter_corrupted(ax: Axes, x: np.ndarray, y: np.ndarray, sizes: np.ndarray
     if not corrupted.any():
         return []
     return [ax.scatter(x[corrupted], y[corrupted], s=sizes[corrupted], c="#4b5563", marker="x",
-                       linewidths=0.75, alpha=0.28, label=f"corrupted ({int(corrupted.sum())})", rasterized=True)]
+                       linewidths=0.75, alpha=0.28, label=f"corrupted ({int(corrupted.sum())})",
+                       rasterized=True)]
 
 
 def _draw_full_sky(fig: Figure, ax: Axes, ra: np.ndarray, dec: np.ndarray, sizes: np.ndarray,

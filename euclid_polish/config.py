@@ -464,8 +464,9 @@ class Config:
     TIMETRAVEL_DIR               = os.environ.get(
         "EUCLID_POLISH_TIMETRAVEL_DIR", "./.timetravel",
     )
-    # Side of a training crop, HR pixels (48 LR pixels). Smaller than the receptive field of the default
-    # network, ~69 LR pixels.
+    # Side of a training crop of stored record pairs, HR pixels (48 LR pixels). Smaller than the receptive
+    # field of the default network, ~69 LR pixels. Crops of the live forward model take their side from the
+    # setting hr_crop_size of the training recipe.
     DEFAULT_HR_CROP_SIZE         = 96
 
     VIS_RECONSTRUCTION_DIR       = os.path.join(DATA_DIR, "vis/reconstruction")
