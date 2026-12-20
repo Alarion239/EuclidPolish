@@ -46,10 +46,11 @@ import numpy as np
 
 from euclid_polish.population._codec import decode_array
 
-#: 2: rows carry the VIS S/N and the deconvolution is JOINT over the three
-#: ratios (full 3×3 intrinsic and noise covariances). 1: per-band
-#: deconvolution — the active artifact of 2026-09-13; kept loadable until a
-#: version-2 candidate is activated, then this legacy path can go.
+#: Version of a fitted model. In version 2 the rows carry the VIS S/N and the
+#: deconvolution is joint over the three ratios (full 3×3 intrinsic and noise
+#: covariances). Version 1 deconvolves every band on its own. It stays
+#: readable because population calibrations with such a model are archived:
+#: scenes of the records made with them can only be repeated with it.
 COLOR_SFR_MODEL_VERSION = 2
 COLOR_SFR_SUPPORTED_VERSIONS = (1, 2)
 COLOR_SFR_MODEL_KIND = "conditional_color_sfr_forest"
@@ -57,8 +58,7 @@ COLOR_SFR_MODEL_KIND = "conditional_color_sfr_forest"
 COLOR_SFR_FOREST_TREES = 50
 #: Minimum effective galaxy weight per leaf (sets the smoothing scale).
 #: Chosen by 5-fold CV of the neighbourhood's CRPS on held-out Q1 rows
-#: (scripts/tune_color_sfr_forest.py, 2026-11-08): 200 doubles the skill of
-#: the original 25 (+0.013 ± 0.001 paired), whose small leaves predicted the
+#: (scripts/tune_color_sfr_forest.py): 200 doubles the skill of 25 (+0.013 ± 0.001 paired), whose small leaves predicted the
 #: VIS ≥ 25 rows worse than the unconditional distribution; 400 ties overall
 #: but loses at the bright end, larger leaves lose everywhere.
 COLOR_SFR_MIN_LEAF_WEIGHT = 200.0
@@ -516,7 +516,7 @@ class ConditionalColorSFRSampler:
 
         Version 2: one 3×3 Gaussian posterior, so correlated intrinsic
         colours and correlated (shared-VIS) noise are handled jointly.
-        Version 1 (legacy): three independent per-band posteriors.
+        Version 1: three independent per-band posteriors.
         """
         if self._rows.vis_snr is not None:
             location, intrinsic = self._joint_neighborhood_moments(
