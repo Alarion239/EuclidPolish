@@ -61,7 +61,7 @@ def _exposure_pixel_std() -> float:
     return float(layers.std())
 
 
-def _median_combined_light(light: np.ndarray, valid: np.ndarray, noise: np.ndarray) -> np.ndarray:
+def median_combined_light(light: np.ndarray, valid: np.ndarray, noise: np.ndarray) -> np.ndarray:
     """What the light of single exposures adds to the median stack.
 
     ``light`` has shape ``(N, H, W)``, in units of the pixel noise of one exposure. The result is in units of

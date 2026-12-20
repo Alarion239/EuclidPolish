@@ -40,52 +40,40 @@ in all three bands.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable, Iterator
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from scipy.ndimage import binary_dilation, label, maximum_filter
 
 from euclid_polish.sky.observation.detector_grid import (
+    BAND_BIT,
+    BAND_NAMES,
     DETECTOR_FACTOR,
-    _centred_grid,
-    _detector_coordinates,
-    _detector_side,
-    _resample_band,
-    _rotated_grid,
+    NISP_BAND_NAMES,
     bilinear_to_mosaic,
+    centered_grid,
+    detector_side,
+    resample_band,
+    rotated_grid,
     stencil_to_mosaic,
 )
-from euclid_polish.sky.observation.invalid_clusters import (
-    _draw_clusters,
-    _stamp,
-    _stamp_light,
-    _stamp_one_neighbour,
-    _Stamps,
-)
+from euclid_polish.sky.observation.invalid_clusters import ClusterLibrary, Clusters
 from euclid_polish.sky.observation.noise import _resampled_exposures
-from euclid_polish.sky.observation.persistence_light import _median_combined_light
+from euclid_polish.sky.observation.persistence_light import median_combined_light
+from euclid_polish.sky.observation.star_cores import StarCores
 
-#: Bands of a blank mask, in the order of :meth:`BlankPixelModel.blank_mask`
-#: (bit ``k`` of the per-exposure invalid bits is band ``k``).
-BAND_NAMES = ("VIS", "Y_E", "J_E", "H_E")
-#: Bands that get persistence, cosmic-ray and bad-pixel blanks.
-BLANK_BAND_NAMES = ("Y_E", "J_E", "H_E")
 #: Detector edges crossing a field, per mosaic pixel of its diagonal. Of real
 #: DR1 fields, 54% of 25.5" crops and 19% of 64" windows hold a single
 #: exposure count: a Poisson count of mean 0.62 and 1.66 for diagonals of 360
 #: and 905 pixels.
 SEAM_RATE_PER_PIXEL = 1.75e-3
 
-_BIT = {name: np.uint8(1 << k) for k, name in enumerate(BAND_NAMES)}
+#: Bands that get persistence, cosmic-ray and bad-pixel blanks.
+BLANK_BAND_NAMES = NISP_BAND_NAMES
+
 _ALL = np.uint8((1 << len(BAND_NAMES)) - 1)
-_NISP = np.uint8(sum(int(_BIT[name]) for name in BLANK_BAND_NAMES))
-# A core is traced from this share of its blanking level, so a source's
-# scatter can still lift it over the level.
-_CORE_CANDIDATE_SHARE = 0.25
-_PLUS = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], dtype=bool)
-# Persistence masks resemble each other along J -> H -> Y.
-_CHAIN = ("J_E", "H_E", "Y_E")
+_NISP = np.uint8(sum(int(BAND_BIT[name]) for name in BLANK_BAND_NAMES))
 _PARAMS_PATH = Path(__file__).with_name("blank_pixel_params.json")
 
 
@@ -106,7 +94,7 @@ def blank_pixel_releases() -> tuple[str, ...]:
     return tuple(key for key in _all_params() if not key.startswith("_"))
 
 
-def blank_where_all_invalid(exposures, coverage: np.ndarray) -> np.ndarray:
+def blank_where_all_invalid(exposures: Iterable[np.ndarray], coverage: np.ndarray) -> np.ndarray:
     """Bits that are set in every exposure that covers a pixel.
 
     Parameters
@@ -156,7 +144,7 @@ def draw_coverage_map(
     ndarray of int8, shape (H, W)
         At least 1 everywhere.
     """
-    y, x = _centred_grid((int(shape[0]), int(shape[1])))
+    y, x = centered_grid((int(shape[0]), int(shape[1])))
     coverage = np.full(y.shape, int(n_exposures), dtype=np.int16)
     diagonal = float(np.hypot(*y.shape))
     for _ in range(int(rng.poisson(SEAM_RATE_PER_PIXEL * diagonal))):
@@ -200,24 +188,14 @@ class BlankPixelModel:
         self.params = params[release]
         p = self.params
         # Fixed seeds: the libraries are part of the model, not of a draw.
-        self._persistence = _Stamps(p["persistence_cluster_shapes"], seed=20261122)
-        self._cosmic = _Stamps(p["cosmic_shapes"], seed=20261123)
-        self._other = _Stamps(p["other_shapes"], seed=20261124)
+        self._persistence = ClusterLibrary(p["persistence_cluster_shapes"], seed=20261122)
+        self._cosmic = ClusterLibrary(p["cosmic_shapes"], seed=20261123)
+        self._other = ClusterLibrary(p["other_shapes"], seed=20261124)
         self._band_widths = np.asarray(p["band_widths"], dtype=np.float64)
         self._tilts = np.asarray(p["band_tilts_deg"], dtype=np.float64)
         self._tilt_p = np.asarray(p["band_tilt_probabilities"], dtype=np.float64)
         self._count_cdf = np.cumsum(p["exposure_count_shares"]) / np.sum(p["exposure_count_shares"])
-        # Half the cores are blank at the level under four exposures: the
-        # faintest of four exposure draws sits one sigma below the median.
-        # A 0.30" detector pixel averages the star's peak down by
-        # ``nisp_detector_peak_share``.
-        dim = np.exp(-float(p["core_sigma_exposure"]))
-        self._core_threshold = {
-            band: float(p["star_core_level_e"][band]) * dim
-            * (float(p["nisp_detector_peak_share"]) if band in BLANK_BAND_NAMES else 1.0)
-            for band in BAND_NAMES
-        }
-        self._vis_growth = self._disc(int(p["vis_core_growth_px"]))
+        self._star_cores = StarCores(p)
         sigma, shared = float(p["persistence_activity_sigma"]), float(p["persistence_activity_shared"])
         self._sigma_field = sigma * np.sqrt(shared)
         self._sigma_exposure = sigma * np.sqrt(1.0 - shared)
@@ -256,11 +234,6 @@ class BlankPixelModel:
         """Level above which smooth galaxy light of ``band`` is blank, in electrons per LR pixel."""
         return float(self.params["extended_level_e"][band])
 
-    @staticmethod
-    def _disc(radius: int) -> np.ndarray:
-        y, x = np.mgrid[-radius:radius + 1, -radius:radius + 1]
-        return (y * y + x * x) <= radius * radius
-
     def core_exposure_bits(
         self,
         trigger: np.ndarray,
@@ -269,7 +242,7 @@ class BlankPixelModel:
         rng: np.random.Generator,
         *,
         theta_deg: float = 0.0,
-    ) -> list:
+    ) -> list[np.ndarray]:
         """Draw where bright cores are invalid in every exposure.
 
         A NISP exposure sees the scene through its own rotated and shifted 0.30 arcsec pixels, each the mean
@@ -298,62 +271,7 @@ class BlankPixelModel:
         list of ndarray of uint8, shape (H, W)
             Invalid bits of every exposure; bit ``k`` is band ``k`` of :data:`BAND_NAMES`.
         """
-        trigger = np.asarray(trigger, dtype=np.float32)
-        stars = None if star_trigger is None else np.asarray(star_trigger, dtype=np.float32)
-        shape = trigger.shape[:2]
-        empty = [np.zeros(shape, dtype=np.uint8) for _ in range(int(n_exposures))]
-        bright = []
-        candidate = np.zeros(shape, dtype=bool)
-        for k, band in enumerate(BAND_NAMES):
-            level = min(_CORE_CANDIDATE_SHARE * self._core_threshold[band], self.extended_level_e(band))
-            bright.append(trigger[..., k] >= level)
-            candidate |= bright[-1]
-        if not candidate.any():
-            return empty
-        sources, count = label(candidate)
-        p = self.params
-        side = _detector_side(shape)
-        source_scatter = np.exp(rng.normal(0.0, float(p["core_sigma_source"]), count + 1))
-        out = []
-        for bits in empty:
-            exposure_scatter = np.exp(rng.normal(0.0, float(p["core_sigma_exposure"]), count + 1))
-            scatter = (source_scatter * exposure_scatter)[sources].astype(np.float32)
-            offset = rng.uniform(-1.0, 1.0, 2)
-            u, v = _detector_coordinates(shape, side, theta_deg, offset)
-            # The detector pixel holding each mosaic pixel, and how many it holds.
-            held = (np.clip(np.rint(v).astype(np.intp), 0, side - 1) * side
-                    + np.clip(np.rint(u).astype(np.intp), 0, side - 1)).ravel()
-            holds = np.maximum(np.bincount(held, minlength=side * side), 1)
-
-            def seen_by_detector(plane: np.ndarray, held=held, holds=holds) -> np.ndarray:
-                total = np.bincount(held, weights=plane.ravel(), minlength=side * side)
-                return (total / holds).reshape(side, side)
-
-            for k, band in enumerate(BAND_NAMES):
-                if not bright[k].any():
-                    continue
-                plane = trigger[..., k]
-                if band in BLANK_BAND_NAMES:
-                    seen = seen_by_detector(plane)
-                    dominated = (np.ones(seen.shape, dtype=bool) if stars is None
-                                 else seen_by_detector(stars[..., k]) >= 0.5 * seen)
-                    scaled = np.where(dominated, seen_by_detector(plane * scatter), 0.0)
-                    level = self._core_threshold[band]
-                    # The star's peak pixel goes first; its neighbors join it as
-                    # pixels of their own only once they are truly saturated.
-                    star = ((scaled >= level) & (scaled >= maximum_filter(scaled, size=3))) | (
-                        scaled >= float(p["core_saturation_factor"]) * level)
-                    galaxy = ~dominated & (seen >= self.extended_level_e(band))
-                    det = binary_dilation(star, structure=_PLUS) | galaxy
-                    invalid = stencil_to_mosaic(det, shape, theta_deg=theta_deg, offset=offset)
-                else:
-                    dominated = np.ones(shape, dtype=bool) if stars is None else stars[..., k] >= 0.5 * plane
-                    star = dominated & (plane * scatter >= self._core_threshold[band])
-                    invalid = (binary_dilation(star, structure=self._vis_growth)
-                               | (~dominated & (plane >= self.extended_level_e(band))))
-                bits[invalid] |= _BIT[band]
-            out.append(bits)
-        return out
+        return self._star_cores.exposure_bits(trigger, star_trigger, n_exposures, rng, theta_deg=theta_deg)
 
     def _tilt(self, rng: np.random.Generator) -> float:
         return float(rng.choice(self._tilts, p=self._tilt_p)
@@ -363,18 +281,20 @@ class BlankPixelModel:
         k = float(self.params["band_gamma_k"])
         return int(rng.poisson(mean * rng.gamma(k, 1.0 / k)))
 
-    def _chain_keep(self, k: int) -> float:
-        p = self.params
-        return float(p["persistence_keep_j_to_h"] if k == 1 else p["persistence_keep_h_to_y"])
-
-    def _amplitudes(self, n: int, median_key: str, sigma_key: str,
-                    rng: np.random.Generator) -> np.ndarray:
-        light = self._light
-        return (float(light[median_key])
-                * np.exp(rng.normal(0.0, float(light[sigma_key]), n))).astype(np.float32)
+    def _clusters_by_band(
+        self, side: int, density: float, rng: np.random.Generator,
+    ) -> Iterator[tuple[str, Clusters]]:
+        """Draw the persistence clusters of J, H and Y. Some drop out and new ones appear between bands."""
+        clusters = Clusters.draw(side, density, rng)
+        yield "J_E", clusters
+        for band, share in (("H_E", "persistence_keep_j_to_h"), ("Y_E", "persistence_keep_h_to_y")):
+            keep = float(self.params[share])
+            clusters = clusters.kept(rng.random(len(clusters)) < keep).joined(
+                Clusters.draw(side, density * (1.0 - keep), rng))
+            yield band, clusters
 
     def _detector_bits(self, side: int, activity: float, rng: np.random.Generator,
-                       light: np.ndarray | None = None) -> np.ndarray:
+                       light: np.ndarray | None) -> np.ndarray:
         """Invalid bits of one dither, its Y, J and H exposures, on a patch of the detector.
 
         The persistence light of the dither is added to ``light``, if given: shape ``(3, side, side)``, bands
@@ -382,58 +302,50 @@ class BlankPixelModel:
         """
         p = self.params
         det = np.zeros((side, side), dtype=np.uint8)
-        # Persistence clusters: from band to band some drop out and new ones appear.
         density = float(p["persistence_cluster_density"]) * activity
-        clusters = _draw_clusters(side, density, rng)
-        for k, band in enumerate(_CHAIN):
-            if k:
-                keep = self._chain_keep(k)
-                clusters = clusters.kept(rng.random(clusters.index.size) < keep).joined(
-                    _draw_clusters(side, density * (1.0 - keep), rng))
-            _stamp(det, self._persistence, clusters, _BIT[band])
+        for band, clusters in self._clusters_by_band(side, density, rng):
+            self._persistence.mark(det, clusters, BAND_BIT[band])
             if light is not None:
-                plane = light[BLANK_BAND_NAMES.index(band)]
-                # The masked cluster's faint halo, and now and then one
-                # bright neighbor the mask missed.
-                _stamp_light(plane, self._persistence, clusters,
-                             self._amplitudes(clusters.index.size, "halo_median", "halo_log_sigma", rng),
-                             ring=True)
-                bright = clusters.kept(rng.random(clusters.index.size) < float(self._light["bright_share"]))
-                _stamp_one_neighbour(plane, self._persistence, bright,
-                                     self._amplitudes(bright.index.size, "bright_median",
-                                                      "bright_log_sigma", rng), rng)
+                self._add_light_next_to(clusters, light[BLANK_BAND_NAMES.index(band)], rng)
         if light is not None:
             # Persistence that never reaches the mask: faint clusters of light,
             # shared from band to band like the masked ones.
             faint_density = float(self._light["faint_density"]) * activity
-            faint = _draw_clusters(side, faint_density, rng)
-            for k, band in enumerate(_CHAIN):
-                if k:
-                    keep = self._chain_keep(k)
-                    faint = faint.kept(rng.random(faint.index.size) < keep).joined(
-                        _draw_clusters(side, faint_density * (1.0 - keep), rng))
-                _stamp_light(light[BLANK_BAND_NAMES.index(band)], self._persistence, faint,
-                             self._amplitudes(faint.index.size, "faint_median", "faint_log_sigma", rng),
-                             ring=False)
+            for band, faint in self._clusters_by_band(side, faint_density, rng):
+                self._persistence.add_light(light[BLANK_BAND_NAMES.index(band)], faint,
+                                            self._amplitudes("faint", len(faint), rng))
         for band in BLANK_BAND_NAMES:
-            _stamp(det, self._cosmic,
-                   _draw_clusters(side, float(p["cosmic_density"][band]), rng), _BIT[band])
-        _stamp(det, self._other, _draw_clusters(side, float(p["other_density"]), rng), _NISP)
-        # Persistence bands of sources elsewhere on the detector: random on the sky.
+            self._cosmic.mark(det, Clusters.draw(side, float(p["cosmic_density"][band]), rng), BAND_BIT[band])
+        self._other.mark(det, Clusters.draw(side, float(p["other_density"]), rng), _NISP)
+        self._mark_dispersion_bands(det, rng)
+        return det
+
+    def _add_light_next_to(self, masked: Clusters, plane: np.ndarray, rng: np.random.Generator) -> None:
+        """Add the faint halo of masked clusters, and now and then a bright neighbor that the mask missed."""
+        self._persistence.add_light_around(plane, masked, self._amplitudes("halo", len(masked), rng))
+        bright = masked.kept(rng.random(len(masked)) < float(self._light["bright_share"]))
+        self._persistence.add_light_beside(plane, bright, self._amplitudes("bright", len(bright), rng), rng)
+
+    def _amplitudes(self, kind: str, n: int, rng: np.random.Generator) -> np.ndarray:
+        """Draw ``n`` amplitudes of the ``"halo"``, ``"bright"`` or ``"faint"`` light."""
+        median, sigma = float(self._light[f"{kind}_median"]), float(self._light[f"{kind}_log_sigma"])
+        return (median * np.exp(rng.normal(0.0, sigma, n))).astype(np.float32)
+
+    def _mark_dispersion_bands(self, det: np.ndarray, rng: np.random.Generator) -> None:
+        """Mark persistence bands of sources elsewhere on the detector: random places on the sky."""
+        p = self.params
+        side = det.shape[0]
         length = float(p["band_length"])
         rate = float(p["band_rate"]) * (1.0 - float(p["sky_band_share"]))
-        count = self._band_count(rate * side * (side + length) / length, rng)
-        if count:
-            v, u = _centred_grid((side, side))
-            for _ in range(count):
-                tilt = np.radians(self._tilt(rng))
-                du = u - rng.uniform(-(side + length) / 2, (side + length) / 2)
-                dv = v - rng.uniform(-side / 2, side / 2)
-                along = du * np.cos(tilt) + dv * np.sin(tilt)
-                across = -du * np.sin(tilt) + dv * np.cos(tilt)
-                width = float(rng.choice(self._band_widths))
-                det[(np.abs(across) <= width / 2) & (np.abs(along) <= length / 2)] |= _NISP
-        return det
+        v, u = centered_grid((side, side))
+        for _ in range(self._band_count(rate * side * (side + length) / length, rng)):
+            tilt = np.radians(self._tilt(rng))
+            du = u - rng.uniform(-(side + length) / 2, (side + length) / 2)
+            dv = v - rng.uniform(-side / 2, side / 2)
+            along = du * np.cos(tilt) + dv * np.sin(tilt)
+            across = -du * np.sin(tilt) + dv * np.cos(tilt)
+            width = float(rng.choice(self._band_widths))
+            det[(np.abs(across) <= width / 2) & (np.abs(along) <= length / 2)] |= _NISP
 
     def _sky_bands(self, shape: tuple[int, int], theta_deg: float, rng: np.random.Generator) -> list:
         """Persistence bands of sources at fixed places on the sky.
@@ -459,7 +371,7 @@ class BlankPixelModel:
                        rng: np.random.Generator) -> np.ndarray | None:
         if not anchors:
             return None
-        y, x = _centred_grid(shape)
+        y, x = centered_grid(shape)
         length = float(self.params["band_length"]) * DETECTOR_FACTOR
         mask = np.zeros(shape, dtype=bool)
         for ax, ay, width in anchors:
@@ -511,7 +423,7 @@ class BlankPixelModel:
         shifts: np.ndarray | None,
     ) -> tuple[np.ndarray, np.ndarray | None]:
         """Invalid bits of one dither on the mosaic grid, and its light ``(3, H, W)`` or None."""
-        side = _detector_side(shape)
+        side = detector_side(shape)
         light = np.zeros((len(BLANK_BAND_NAMES), side, side), np.float32) if self.has_light else None
         det = self._detector_bits(side, activity, rng, light)
         offset = rng.uniform(-1.0, 1.0, 2)
@@ -523,9 +435,9 @@ class BlankPixelModel:
             bits = np.zeros(shape, np.uint8)
             mosaic_light = np.zeros((len(BLANK_BAND_NAMES),) + shape, np.float32)
             dark = np.zeros((side, side), np.float32)
-            u0, v0 = _rotated_grid(shape, side, float(theta_deg))
+            u0, v0 = rotated_grid(shape, side, float(theta_deg))
             for k, band in enumerate(BLANK_BAND_NAMES):
-                _resample_band(det, _BIT[band], dark if light is None else light[k], u0, v0,
+                resample_band(det, BAND_BIT[band], dark if light is None else light[k], u0, v0,
                                np.float32(offset[0] + shifts[k, 0]), np.float32(offset[1] + shifts[k, 1]),
                                bits, mosaic_light[k])
             if light is None:
@@ -630,34 +542,30 @@ class BlankPixelModel:
         shifts = self.band_shifts(rng)
         cores = (self.core_exposure_bits(trigger, star_trigger, count, rng, theta_deg=theta)
                  if trigger is not None else [None] * count)
-        lights: list[np.ndarray] = []
-        valids: list[np.ndarray] = []
+        invalid, lights = [], []
+        for core in cores:
+            bits, light = self._exposure(
+                shape, rng, theta_deg=theta, anchors=anchors, shifts=shifts,
+                activity=field_activity * float(np.exp(rng.normal(0.0, self._sigma_exposure))),
+            )
+            invalid.append(bits if core is None else bits | core)
+            if light is not None:
+                lights.append(light)
 
-        def exposures():
-            for k, core in enumerate(cores):
-                bits, light = self._exposure(
-                    shape, rng, theta_deg=theta, anchors=anchors, shifts=shifts,
-                    activity=field_activity * float(np.exp(rng.normal(0.0, self._sigma_exposure))),
-                )
-                bits = bits | (0 if core is None else core)
-                if light is not None:
-                    lights.append(light)
-                    valids.append(np.stack([(coverage > k) & ((bits & _BIT[band]) == 0)
-                                            for band in BLANK_BAND_NAMES]))
-                yield bits
-
-        bits = blank_where_all_invalid(exposures(), coverage)
-        blank = np.stack([(bits & _BIT[band]) > 0 for band in BAND_NAMES], axis=-1)
+        bits = blank_where_all_invalid(invalid, coverage)
+        blank = np.stack([(bits & BAND_BIT[band]) > 0 for band in BAND_NAMES], axis=-1)
         if not self.has_light:
             return blank, None
+        valid = [[(coverage > k) & ((bits & BAND_BIT[band]) == 0) for band in BLANK_BAND_NAMES]
+                 for k, bits in enumerate(invalid)]
         light = np.zeros(shape + (len(BAND_NAMES),), np.float32)
         # One stack of fresh exposure noise serves the three bands, each
         # pairing it with its exposures in a different order.
         noise = _resampled_exposures(shape, DETECTOR_FACTOR, len(lights), rng)
         for b, band in enumerate(BLANK_BAND_NAMES):
             order = np.roll(np.arange(len(lights)), b)
-            light[..., BAND_NAMES.index(band)] = _median_combined_light(
-                np.stack([lights[k][b] for k in order]), np.stack([valids[k][b] for k in order]), noise)
+            light[..., BAND_NAMES.index(band)] = median_combined_light(
+                np.stack([lights[k][b] for k in order]), np.stack([valid[k][b] for k in order]), noise)
         light[blank] = 0.0
         return blank, light
 

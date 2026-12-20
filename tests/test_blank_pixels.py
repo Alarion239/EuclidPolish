@@ -15,13 +15,13 @@ from euclid_polish.sky.observation.blank_pixels import (
     draw_coverage_map,
 )
 from euclid_polish.sky.observation.detector_grid import (
-    _resample_band,
-    _rotated_grid,
-    _Stencil,
+    Stencil,
     bilinear_to_mosaic,
+    resample_band,
+    rotated_grid,
     stencil_to_mosaic,
 )
-from euclid_polish.sky.observation.persistence_light import _exposure_pixel_std, _median_combined_light
+from euclid_polish.sky.observation.persistence_light import _exposure_pixel_std, median_combined_light
 
 SHAPE = (384, 384)
 
@@ -391,7 +391,7 @@ def test_train_members_records_and_passes_blank_pixels(tmp_path, monkeypatch):
     monkeypatch.setattr(ens_mod, "Model", _Recorder)
     base = tmp_path / "ensemble"
     ens = EnsembleModel(str(base), _models=[])
-    live = {"target_steps": 10, "run_steps": 10, "loss_norm": "l2", "forward_onthefly": True}
+    live = {"target_steps": 10, "run_steps": 10, "loss": "l2", "forward_onthefly": True}
     ens.train_members("lr", "hr", [
         MemberTrainSpec(name="member_321", seed=1, blank_pixels="q1", **live),
         MemberTrainSpec(name="member_322", seed=2, blank_pixels="off", **live),
@@ -573,11 +573,11 @@ def test_numba_resampling_matches_the_stencil():
     det = (rng.random((side, side)) < 0.05).astype(np.uint8) * np.uint8(4)
     light = rng.random((side, side)).astype(np.float32)
     for theta, offset in ((0.0, (0.0, 0.0)), (33.0, (0.4, -0.7)), (250.0, (-0.9, 0.2))):
-        stencil = _Stencil.of(shape, side, theta, offset)
+        stencil = Stencil.of(shape, side, theta, offset)
         bits = np.zeros(shape, np.uint8)
         out = np.zeros(shape, np.float32)
-        u0, v0 = _rotated_grid(shape, side, theta)
-        _resample_band(det, np.uint8(4), light, u0, v0, np.float32(offset[0]), np.float32(offset[1]), bits, out)
+        u0, v0 = rotated_grid(shape, side, theta)
+        resample_band(det, np.uint8(4), light, u0, v0, np.float32(offset[0]), np.float32(offset[1]), bits, out)
         np.testing.assert_array_equal(bits, stencil.any_of(det) & 4)
         np.testing.assert_allclose(out, stencil.interpolate(light), atol=1e-5)
 
@@ -592,7 +592,7 @@ def test_median_stack_keeps_a_spot_of_one_or_two_exposures_and_hides_it_under_th
         light = np.zeros((n,) + shape, np.float32)
         light[0, 20:40, 20:40] = 100.0
         noise = rng.standard_normal((n,) + shape)
-        out[n] = _median_combined_light(light, np.ones((n,) + shape, bool), noise)[20:40, 20:40]
+        out[n] = median_combined_light(light, np.ones((n,) + shape, bool), noise)[20:40, 20:40]
     one = 100.0 * _exposure_pixel_std() / 3.0
     np.testing.assert_allclose(out[1], one, rtol=1e-5)
     np.testing.assert_allclose(out[2], one / np.sqrt(2.0), rtol=1e-5)
@@ -603,7 +603,7 @@ def test_median_stack_keeps_a_spot_of_one_or_two_exposures_and_hides_it_under_th
     light[0] = 100.0
     valid = np.ones((3,) + shape, bool)
     valid[1:] = False
-    alone = _median_combined_light(light, valid, rng.standard_normal((3,) + shape))
+    alone = median_combined_light(light, valid, rng.standard_normal((3,) + shape))
     np.testing.assert_allclose(alone, one, rtol=1e-5)
 
 
