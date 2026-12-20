@@ -25,10 +25,9 @@ def base(tmp_path, monkeypatch):
 
 def test_training_curves_keep_the_loss_series_and_add_bands_gnorm_step_time(base):
     write_member(base, 1, origin={"asinh_knees": [0.1, 10.0], "output_knee": 10.0})
-    (m,) = training_curves.active_training_curves()
+    (m,) = training_curves.local_training_curves()
     assert m["loss_norm"] == "l2"
     assert m["loss_series"] == [[1000, 0.1], [2000, 0.1]]
-    assert m["loss"] == m["loss_series"]                 # never overwritten by the norm
     assert m["psnr"] == [[1000, 41.0], [2000, 42.0]]
     assert set(m["band_psnr"]) == {"VIS", "Y_E", "J_E", "H_E"}
     assert m["band_psnr"]["Y_E"][0] == [1000, 41.0]
@@ -44,7 +43,7 @@ def test_training_curves_skip_archived_members(base):
     write_member(base, 2)
     er.load_registry(base)
     er.archive_member_entry(base, "member_02", zip_path="models/z.zip", commit=None)
-    assert [m["name"] for m in training_curves.active_training_curves()] == ["member_01"]
+    assert [m["name"] for m in training_curves.local_training_curves()] == ["member_01"]
 
 
 @pytest.mark.parametrize("step, job, status", [
@@ -65,7 +64,7 @@ def test_training_curves_default_to_the_l1_loss(base):
     """A member written before ``loss_norm`` was recorded was trained with L1."""
     folder = write_member(base, 1)
     os.remove(os.path.join(folder, "origin.json"))
-    (curves,) = training_curves.active_training_curves()
+    (curves,) = training_curves.local_training_curves()
     assert curves["loss_norm"] == "l1" and curves["target_steps"] is None
 
 

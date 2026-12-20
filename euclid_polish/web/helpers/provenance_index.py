@@ -14,8 +14,9 @@ an in-memory graph:
 A checkpoint stamp becomes a ``checkpointartifact`` entry (source
 ``checkpoint``) so an SR product parented on a model resolves to the member
 that made it. The **verdict** of an artifact or inference run compares the
-model(s) behind it with the *current* models (the active ensemble members'
-ids): ``current`` when every model is active, ``stale`` when one is not,
+model(s) behind it with the *current* models (the networks the registry lists
+on this machine): ``current`` when every model is one of them, ``stale`` when
+one is not,
 ``unknown`` when no model was recorded (legacy / un-stamped products).
 
 The scan (``os.walk`` of the data roots) is cheap but not free (2–6 s for
@@ -40,6 +41,7 @@ from typing import Any
 
 from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
+from euclid_polish.eval.stored_models import locations
 
 SIDECAR_RE = re.compile(r"^([0-9a-f]{8})\.([a-z0-9_]+)\.json$")
 _ID_RE = re.compile(r"^[0-9a-f]{8}$")
@@ -354,16 +356,11 @@ def _walk_sidecars(root: str, skip: Iterable[str], budget: list[int]) -> Iterabl
                 yield os.path.join(dirpath, name)
 
 
-def current_model_ids(ensemble_dir: str | None = None) -> list[dict[str, Any]]:
-    """``[{id, member, regime, dir}]`` of the active ensemble members that
-    carry a ``provenance.json`` (legacy members have no model id)."""
-    base = ensemble_dir or ensemble_registry.default_ensemble_dir()
+def current_model_ids() -> list[dict[str, Any]]:
+    """``[{id, member, regime, dir}]`` of the registered networks of this machine
+    that carry a ``provenance.json`` (old networks have no model id)."""
     out = []
-    try:
-        dirs = ensemble_registry.active_member_dirs(base)
-    except OSError:
-        dirs = []
-    for d in dirs:
+    for d in locations.registered_folders():
         stamp = _load(os.path.join(d, "provenance.json"))
         pid = _one_id((stamp or {}).get("id"))
         if not pid:

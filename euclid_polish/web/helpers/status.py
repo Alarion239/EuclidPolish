@@ -11,8 +11,7 @@ from astropy.io import fits
 
 from euclid_polish.catalog.catalog_object import CatalogObject, summarize
 from euclid_polish.config import Config
-from euclid_polish.ensemble import default_ensemble_dir
-from euclid_polish.ensemble_registry import active_member_dirs
+from euclid_polish.eval.stored_models import locations
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.psf import PSF
 from euclid_polish.psf.psf_library import psf_inventory
@@ -567,17 +566,14 @@ def _tfrecords_status(records_dir: str | None = None) -> dict[str, Any]:
 
 
 def _checkpoints_status() -> dict[str, Any]:
-    """Every checkpoint file of every ACTIVE ensemble member, recursing into
-    sub-tracks.
+    """Every checkpoint file of the networks the registry lists on this machine:
+    ``<ensemble>/member_NNN/`` and its subfolders, such as ``loss_best/``.
 
-    THE model is the ensemble: files live in ``<ensemble>/member_NN/`` (plus
-    the ``loss_best/`` second save-best track inside each member). Each entry
-    carries its ``member`` and ``folder`` so the UI can group + show
-    locations. Archived members (registry tombstones) are not listed.
+    Each entry carries its ``member`` and ``folder``, so a page can group the
+    files and show where they are. Archived networks are not listed.
     """
-    base = default_ensemble_dir()
-    out: dict[str, Any] = {"dir": base, "files": []}
-    for root in active_member_dirs(base):
+    out: dict[str, Any] = {"dir": locations.ensemble_dir(), "files": []}
+    for root in locations.registered_folders():
         member = os.path.basename(root)
         for dirpath, _dirs, files in os.walk(root):
             subdir = os.path.relpath(dirpath, root)
@@ -589,12 +585,11 @@ def _checkpoints_status() -> dict[str, Any]:
                     out["files"].append({
                         "name":    fname,
                         "rel":     rel,                       # loss_best/ckpt-11.index
-                        "member":  member,                    # member_00
+                        "member":  member,                    # member_279
                         "subdir":  subdir,                    # "" (root) or "loss_best"
-                        "folder":  os.path.normpath(dirpath),  # …/member_00/loss_best
+                        "folder":  os.path.normpath(dirpath),  # …/member_279/loss_best
                         "size_mb": round(os.path.getsize(full) / 1e6, 1),
                     })
-    # Members in order; root track before sub-tracks; sorted.
     out["files"].sort(key=lambda f: (f["member"], f["subdir"], f["name"]))
     return out
 

@@ -17,6 +17,13 @@ def ensemble_dir() -> str:
     return ensemble_registry.default_ensemble_dir()
 
 
+def registered_folders() -> list[str]:
+    """The folders of the registered networks that have a checkpoint on this machine, by name."""
+    base = ensemble_dir()
+    return sorted([*ensemble_registry.active_member_dirs(base),
+                   *ensemble_registry.universal_member_dirs(base)])
+
+
 def results_dir() -> str:
     """Results on the synthetic test fields (``<vis>/ensemble/starfull``), absolute, not created."""
     return os.path.abspath(os.path.join(Config.VIS_DIR, "ensemble", "starfull"))

@@ -103,7 +103,7 @@ def test_entries_carry_series_progress_and_the_finished_flag():
     assert first["name"] == "member_207" and first["label"] == "207·psnr"
     assert first["psnr"] == [[1000, 42.0], [2000, 46.5]]
     assert first["band_psnr"]["VIS"] == [[1000, 37.0], [2000, 41.5]]
-    assert first["loss"] == first["loss_series"] == [[1000, 0.09], [2000, 0.09]]
+    assert first["loss_series"] == [[1000, 0.09], [2000, 0.09]]
     assert first["step_time"][0] == [1000, 137.0]
     assert first["remote"] is True and first["jobid"] == "7" and first["blocks"] == 64
     assert first["last_step"] == 2000 and first["finished"] is False

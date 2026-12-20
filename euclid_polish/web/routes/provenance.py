@@ -39,7 +39,7 @@ def register(app):
     @app.route("/api/provenance/summary")
     def api_provenance_summary():
         """Counts per kind and per verdict, the scanned roots and the current
-        models (active members with a provenance id)."""
+        models (registered networks with a provenance id)."""
         return jsonify(_summary(pi.get_index()))
 
     @app.route("/api/provenance/records")

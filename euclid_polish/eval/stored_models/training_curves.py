@@ -73,21 +73,18 @@ def training_series(member_dir: str) -> dict | None:
     return series_from_records(recs)
 
 
-def active_training_curves() -> list[dict]:
-    """The training series of every ACTIVE member of the registry (an archived
-    member's folder can linger on disk; it never shows).
+def local_training_curves() -> list[dict]:
+    """The training series of every registered network with a checkpoint on this
+    machine (an archived network's folder can linger on disk; it never shows).
 
     Each entry: ``{name, label, starless, psnr, band_psnr{VIS,Y_E,J_E,H_E},
-    loss_series, loss (= loss_series, deprecated alias), train_loss, gnorm,
-    gnorm_max, step_time}`` — every series ``[[step, value], …]``; ``step_time``
-    is seconds per 1000 steps — plus the facets the chart colors by:
+    loss_series, train_loss, gnorm, gnorm_max, step_time}`` — every series
+    ``[[step, value], …]``; ``step_time`` is seconds per 1000 steps — plus the facets the chart colors by:
     ``loss_norm`` (the reconstruction loss ``l1``/``l2``/…), ``blocks``,
     ``asinh_knee``, ``asinh_knees``, ``output_knee``, ``learned_output_knee``,
     ``knee_loss`` and ``target_steps``."""
     out = []
-    for folder in ensemble_registry.active_member_dirs(locations.ensemble_dir()):
-        if not os.path.isdir(folder):
-            continue
+    for folder in locations.registered_folders():
         series = training_series(folder)
         if series is None:
             continue
@@ -97,7 +94,6 @@ def active_training_curves() -> list[dict]:
             "name": name,
             "label": ensemble_registry.member_label(name),
             **series,
-            "loss": series["loss_series"],
             "loss_norm": origin.get("loss_norm") or "l1",
             "blocks": infer_checkpoint_num_res_blocks(folder),
             "asinh_knee": origin.get("asinh_knee"),

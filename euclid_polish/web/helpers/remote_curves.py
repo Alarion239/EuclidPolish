@@ -146,7 +146,6 @@ def remote_entries(tasks: Sequence[dict], streams: Sequence[list[dict]]) -> list
             "name": task["name"],
             "label": f"{task['name'].removeprefix('member_')}·psnr",
             **series,
-            "loss": series["loss_series"],
             **facets,
             "target_steps": target,
             "remote": True,

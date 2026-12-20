@@ -307,10 +307,8 @@ def test_training_curves_keep_the_loss_series(tmp_path, monkeypatch):
     (member / "training_log.csv").write_text(
         "step,psnr_stretched,combined_loss\n1000,40,0.5\n2000,41,0.25\n")
     monkeypatch.setattr(locations, "ensemble_dir", lambda: str(base))
-    monkeypatch.setattr("euclid_polish.ensemble_registry.active_member_dirs",
-                        lambda _b: [str(member)])
+    monkeypatch.setattr(locations, "registered_folders", lambda: [str(member)])
     series = [[1000, 0.5], [2000, 0.25]]
-    (entry,) = training_curves.active_training_curves()
+    (entry,) = training_curves.local_training_curves()
     assert entry["loss_series"] == series
     assert entry["loss_norm"] == "l2"
-    assert entry["loss"] == series               # the series, never the norm (W-Ensemble)
