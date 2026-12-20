@@ -3,10 +3,10 @@
 The scratch scripts of the test battery that compared member_257 at its 15M
 milestone with production 238 on 2026-10-29/30, copied verbatim from the
 temporary session scratchpads they ran in (paths inside them point there and no
-longer resolve). Only their imports follow modules of the package that moved. The
-code as it ran is in commit `c81af76c`. They are kept as provenance only: the
-battery is now `scripts/model_battery.py` → `euclid_polish/eval/battery/`, which
-reproduces their numbers. Large data files were dropped; the small inputs the outskirt test
+longer resolve). They are a record: they import the package as it was then, and
+run only with the code of commit `e9d992d4`. The battery is now
+`scripts/model_battery.py` → `euclid_polish/eval/battery/`, which reproduces
+their numbers. Large data files were dropped; the small inputs the outskirt test
 needs are in `euclid_polish/eval/battery/data/`.
 
 | Folder | What it ran | Battery module |

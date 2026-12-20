@@ -19,9 +19,8 @@ from datetime import UTC, datetime
 
 import numpy as np
 
-from euclid_polish.eval import real_metrics
-from euclid_polish.eval.real_metrics import compact_metrics as _compact
-from euclid_polish.web.helpers import model_catalog, real_tiles
+from euclid_polish.web.helpers import model_catalog, real_metrics, real_tiles
+from euclid_polish.web.helpers.experiments import _compact
 
 RECORDS = "/Users/alarion239/Desktop/EuclidPolish/data/euclid_inference/experiments/records/"
 

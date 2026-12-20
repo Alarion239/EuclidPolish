@@ -7,8 +7,8 @@ import tensorflow as tf
 from euclid_polish.config import Config
 from euclid_polish.ensemble import EnsembleModel
 from euclid_polish.eval import knee_attribution as ka
-from euclid_polish.eval.battery.reobservation import CORE_KERNEL_PX as BRIGHTNESS_KERNEL_PX
-from euclid_polish.eval.battery.reobservation import block_noise_factors, core_kernel
+from euclid_polish.training.brightness import (BRIGHTNESS_KERNEL_PX, block_noise_factors,
+                                               core_kernel)
 from euclid_polish.training.forward_onthefly import member_psf_sets
 from euclid_polish.web.helpers import ensemble_viz as ev
 
