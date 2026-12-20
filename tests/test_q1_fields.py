@@ -1,14 +1,13 @@
-"""The three Euclid Q1 deep fields: one committed table of centres, and field
-labels derived from sky position (the stored EDF-F/EDF-S labels of the old
-cutout script were swapped)."""
+"""The three Euclid Q1 deep fields: one table of centers, and the name of the field at a position."""
 
 from __future__ import annotations
 
-import ast
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
+from euclid_polish.catalog.sky_fields.star_support import assign_q1_fields
 from euclid_polish.sky.observation.q1_fields import Q1_FIELDS, q1_field_for
 
 REPO = Path(__file__).parents[1]
@@ -40,33 +39,15 @@ def test_ra_wraps():
     assert q1_field_for(269.733 - 360.0, 66.018) == "EDF-N"
 
 
-def _tuples(path: Path) -> set[tuple]:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    found = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Tuple) and len(node.elts) >= 3:
-            try:
-                value = ast.literal_eval(node)
-            except ValueError:
-                continue
-            if any(isinstance(v, str) and v.startswith("EDF-") for v in value):
-                found.add(value)
-    return found
+def test_stars_get_the_field_they_lie_in():
+    """The sampling of the sky around stars names the fields as the table does."""
+    stars = pd.DataFrame({"ra": [61.241, 52.932, 269.733], "dec": [-48.423, -28.088, 66.018]})
+    assert assign_q1_fields(stars)["field"].tolist() == ["EDF-S", "EDF-F", "EDF-N"]
 
 
-def test_download_script_uses_the_correct_centres():
-    rows = _tuples(REPO / "scripts" / "fasrc_download_euclid_sky_cutouts.py")
-    named = {row[0]: row[1:3] for row in rows if isinstance(row[0], str)}
-    assert named["EDF-F"] == (52.932, -28.088)
-    assert named["EDF-S"] == (61.241, -48.423)
-
-
-@pytest.mark.parametrize("module", [
-    "q1_star_counts.py", "q1_galaxy_counts.py", "q1_stellar_colors.py",
-    "q1_galaxy_radius_statistics.py",
-])
+@pytest.mark.parametrize("module", ["star_counts.py", "galaxy_counts.py", "star_colors.py", "galaxy_sizes.py"])
 def test_population_modules_use_the_shared_table(module):
-    source = (REPO / "euclid_polish" / "web" / "helpers" / module).read_text()
+    source = (REPO / "euclid_polish" / "population" / "survey" / module).read_text()
     # The field centres come from q1_fields, directly or through the
     # release switch (calibration_release builds its Q1 cones from it).
     assert "q1_fields" in source or "calibration_release" in source

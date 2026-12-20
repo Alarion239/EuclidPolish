@@ -48,7 +48,7 @@ _TOTAL_ELECTRON_UNITS = frozenset({
     "e-", "e-/pixel", "electron", "electron/pixel", "electrons",
     "electrons/pixel",
 })
-_ARCHIVE_RATE_UNITS = frozenset({
+ARCHIVE_RATE_UNITS = frozenset({
     "", "adu/s", "adu/sec", "count/s", "count/sec", "counts/s",
     "counts/sec", "electron/s", "electron/sec", "electrons/s",
     "electrons/sec", "e-/s", "e-/sec",
@@ -146,16 +146,17 @@ def load_collection(path: Path | None = None) -> Collection:
     return Collection(target, archive_manifest.read_manifest(target))
 
 
-def _normalised_unit(header: fits.Header) -> str:
+def normalized_unit(header: fits.Header) -> str:
+    """The ``BUNIT`` of a header in lower case without spaces, empty when it has none."""
     return "".join(str(header.get("BUNIT") or "").strip().lower().split())
 
 
 def _band_electrons(data: np.ndarray, header: fits.Header, band_name: str, path: Path) -> np.ndarray:
-    unit = _normalised_unit(header)
+    unit = normalized_unit(header)
     if unit in _TOTAL_ELECTRON_UNITS:
         converted = np.asarray(data, dtype=np.float64)
     else:
-        if unit not in _ARCHIVE_RATE_UNITS:
+        if unit not in ARCHIVE_RATE_UNITS:
             raise ArchiveFieldError(f"{path}: unsupported {band_name} BUNIT {unit!r}")
         try:
             zeropoint = fits_values.number(header, "MAGZERO")

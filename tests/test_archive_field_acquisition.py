@@ -10,8 +10,16 @@ import pytest
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from euclid_polish.eval.real_tiles import archive_fields, archive_manifest
-from scripts import fasrc_download_euclid_sky_cutouts as sampling
+from euclid_polish.catalog.sky_fields import parent_cutout, vis_samples
+from euclid_polish.eval.real_tiles import (
+    archive_bundle,
+    archive_download,
+    archive_fields,
+    archive_manifest,
+    archive_plan,
+)
+from euclid_polish.eval.real_tiles.archive_crops import BandImage, aligned_crops, read_band_image
+from euclid_polish.io.checksums import file_sha256
 
 
 def _parent(band: str, source_id: int) -> dict:
@@ -57,9 +65,16 @@ def _source_manifest() -> dict:
         "kind": "euclid_vis_noise_sampling",
         "source_release": "Q1_R1",
         "plan": plan,
-        "plan_fingerprint": sampling._plan_fingerprint(plan),
+        "plan_fingerprint": vis_samples.plan_fingerprint(plan),
         "samples": samples,
     }
+
+
+def _new_manifest(folder: Path) -> dict:
+    """The manifest of the archive fields around :func:`_source_manifest`."""
+    path = folder / "vis_noise_sampling_manifest.json"
+    path.write_text(json.dumps(_source_manifest()), encoding="utf-8")
+    return archive_plan.new_manifest(archive_plan.read_vis_sampling(path))
 
 
 def _header(*, shift_x: float = 0.0, shift_y: float = 0.0) -> fits.Header:
@@ -82,18 +97,18 @@ def _header(*, shift_x: float = 0.0, shift_y: float = 0.0) -> fits.Header:
     return header
 
 
-def _raw_bands() -> dict[str, tuple[np.ndarray, fits.Header]]:
+def _raw_bands() -> dict[str, BandImage]:
     return {
-        "VIS": (np.full((600, 600), 1.0, dtype=np.float32), _header()),
-        "Y_E": (
+        "VIS": BandImage(np.full((600, 600), 1.0, dtype=np.float32), _header()),
+        "Y_E": BandImage(
             np.full((630, 630), 2.0, dtype=np.float32),
             _header(shift_x=10.0, shift_y=12.0),
         ),
-        "J_E": (
+        "J_E": BandImage(
             np.full((640, 640), 3.0, dtype=np.float32),
             _header(shift_x=17.0, shift_y=9.0),
         ),
-        "H_E": (
+        "H_E": BandImage(
             np.full((620, 620), 4.0, dtype=np.float32),
             _header(shift_x=8.0, shift_y=8.0),
         ),
@@ -105,9 +120,9 @@ def test_plan_is_44_by_5_deterministic_and_does_not_change_source(tmp_path):
     source_path.write_text(json.dumps(_source_manifest()), encoding="utf-8")
     before = source_path.read_bytes()
 
-    source, source_sha = sampling._archive_source_manifest(source_path)
-    first = sampling._new_archive_fields_manifest(source, source_sha)
-    second = sampling._new_archive_fields_manifest(source, source_sha)
+    sampling = archive_plan.read_vis_sampling(source_path)
+    first = archive_plan.new_manifest(sampling)
+    second = archive_plan.new_manifest(sampling)
 
     assert source_path.read_bytes() == before
     assert len(first["samples"]) == 220
@@ -129,11 +144,7 @@ def test_plan_is_44_by_5_deterministic_and_does_not_change_source(tmp_path):
 def test_forced_redownload_is_persisted_and_ordinary_resume_does_not_reuse(
     tmp_path, monkeypatch,
 ):
-    source = _source_manifest()
-    source_sha = __import__("hashlib").sha256(
-        json.dumps(source, sort_keys=True).encode("utf-8")
-    ).hexdigest()
-    manifest = sampling._new_archive_fields_manifest(source, source_sha)
+    manifest = _new_manifest(tmp_path)
     sample = manifest["samples"][0]
     sample.update({
         "status": "cached",
@@ -147,9 +158,9 @@ def test_forced_redownload_is_persisted_and_ordinary_resume_does_not_reuse(
         validations.append((target, candidate["sample_id"]))
         return {"bundle_sha256": "b" * 64, "bands": {"new": True}}
 
-    monkeypatch.setattr(sampling, "_validate_archive_field_bundle", validate)
+    monkeypatch.setattr(archive_download, "check_field_bundle", validate)
 
-    sampling._prepare_archive_samples_for_download(
+    archive_download.prepare_samples(
         [sample],
         output_dir=str(tmp_path),
         plan_fingerprint=manifest["plan_fingerprint"],
@@ -163,7 +174,7 @@ def test_forced_redownload_is_persisted_and_ordinary_resume_does_not_reuse(
 
     # This is the next invocation after an interrupted force run.  The normal
     # resume path must honor the persisted marker and not reclaim the old file.
-    sampling._prepare_archive_samples_for_download(
+    archive_download.prepare_samples(
         [sample],
         output_dir=str(tmp_path),
         plan_fingerprint=manifest["plan_fingerprint"],
@@ -176,7 +187,7 @@ def test_forced_redownload_is_persisted_and_ordinary_resume_does_not_reuse(
     # Successful atomic replacement clears the marker in the acquisition
     # loop; future ordinary runs can then validate and reuse that new bundle.
     sample.pop("redownload_required")
-    sampling._prepare_archive_samples_for_download(
+    archive_download.prepare_samples(
         [sample],
         output_dir=str(tmp_path),
         plan_fingerprint=manifest["plan_fingerprint"],
@@ -190,70 +201,57 @@ def test_forced_redownload_is_persisted_and_ordinary_resume_does_not_reuse(
 
 def test_crop_requires_exact_common_pixel_grid():
     raw = _raw_bands()
-    centre = WCS(raw["VIS"][1]).celestial.pixel_to_world(300.0, 300.0)
+    centre = WCS(raw["VIS"].header).celestial.pixel_to_world(300.0, 300.0)
 
-    crops = sampling._aligned_archive_crops(
+    crops = aligned_crops(
         raw, ra=float(centre.ra.deg), dec=float(centre.dec.deg),
     )
 
-    assert [float(crops[name][0][0, 0]) for name in crops] == [1.0, 2.0, 3.0, 4.0]
-    reference_world = WCS(crops["VIS"][1]).celestial.pixel_to_world(0.0, 255.0)
-    for tile, header in crops.values():
-        assert tile.shape == (256, 256)
-        x, y = WCS(header).celestial.world_to_pixel(reference_world)
+    assert [float(crops[name].data[0, 0]) for name in crops] == [1.0, 2.0, 3.0, 4.0]
+    reference_world = WCS(crops["VIS"].header).celestial.pixel_to_world(0.0, 255.0)
+    for crop in crops.values():
+        assert crop.data.shape == (256, 256)
+        x, y = WCS(crop.header).celestial.world_to_pixel(reference_world)
         assert x == pytest.approx(0.0, abs=1e-6)
         assert y == pytest.approx(255.0, abs=1e-6)
 
     bad = _raw_bands()
-    bad["H_E"][1]["CD1_1"] *= 1.01
+    bad["H_E"].header["CD1_1"] *= 1.01
     with pytest.raises(ValueError, match="not on the VIS pixel grid"):
-        sampling._aligned_archive_crops(
+        aligned_crops(
             bad, ra=float(centre.ra.deg), dec=float(centre.dec.deg),
         )
 
 
-def test_1920_parent_cutout_covers_all_five_offset_tiles():
+def test_parent_cutout_covers_all_five_offset_tiles(tmp_path):
+    side = archive_plan.PARENT_DOWNLOAD_VIS_PIXELS
+    assert side == 1920
     header = _header(shift_x=660.0, shift_y=660.0)
-    pixels = np.broadcast_to(
-        np.float32(1.0),
-        (
-            sampling.ARCHIVE_FIELDS_PARENT_DOWNLOAD_VIS_PIXELS,
-            sampling.ARCHIVE_FIELDS_PARENT_DOWNLOAD_VIS_PIXELS,
-        ),
-    )
-    raw = {
-        band: (pixels, header.copy()) for band in archive_manifest.BAND_NAMES
-    }
-    for _name, east, north in sampling.ARCHIVE_FIELDS_PATTERN:
-        ra, dec = sampling._offset_coordinate(10.0, 20.0, east, north)
-        crops = sampling._aligned_archive_crops(raw, ra=ra, dec=dec)
-        for tile, crop_header in crops.values():
-            assert tile.shape == (256, 256)
-            assert 0 <= int(crop_header["CROPX0"]) <= 1664
-            assert 0 <= int(crop_header["CROPY0"]) <= 1664
+    pixels = np.broadcast_to(np.float32(1.0), (side, side))
+    images = {band: BandImage(pixels, header.copy()) for band in archive_manifest.BAND_NAMES}
+    for sample in _new_manifest(tmp_path)["samples"][:5]:
+        for crop in aligned_crops(images, ra=sample["ra"], dec=sample["dec"]).values():
+            assert crop.data.shape == (256, 256)
+            assert 0 <= int(crop.header["CROPX0"]) <= 1664
+            assert 0 <= int(crop.header["CROPY0"]) <= 1664
 
 
 def test_atomic_bundle_round_trips_through_shared_provider(tmp_path):
-    source = _source_manifest()
-    encoded = json.dumps(source, sort_keys=True).encode("utf-8")
-    source_sha = __import__("hashlib").sha256(encoded).hexdigest()
-    manifest = sampling._new_archive_fields_manifest(source, source_sha)
+    manifest = _new_manifest(tmp_path)
     sample = manifest["samples"][0]
     sample["archive_parents"] = {
         band: _parent(band, 0) for band in archive_manifest.BAND_NAMES
     }
-    centre = WCS(_raw_bands()["VIS"][1]).celestial.pixel_to_world(300.0, 300.0)
+    centre = WCS(_raw_bands()["VIS"].header).celestial.pixel_to_world(300.0, 300.0)
     sample["ra"] = float(centre.ra.deg)
     sample["dec"] = float(centre.dec.deg)
-    crops = sampling._aligned_archive_crops(
+    crops = aligned_crops(
         _raw_bands(), ra=sample["ra"], dec=sample["dec"],
     )
     root = tmp_path / "archive_fields"
     target = root / "cutouts" / "field_0000.fits"
 
-    metadata = sampling._write_archive_field_bundle(
-        str(target), sample=sample, crops=crops,
-    )
+    metadata = archive_bundle.write_field_bundle(target, sample, crops)
 
     sample.update(metadata)
     sample["status"] = "written"
@@ -267,8 +265,8 @@ def test_atomic_bundle_round_trips_through_shared_provider(tmp_path):
     cube = collection.load(collection.field(0))
     assert cube.shape == (256, 256, 4)
     assert np.all(np.isfinite(cube))
-    assert metadata["bundle_sha256"] == sampling._sha256_file(target)
-    assert not target.with_suffix(".fits.tmp").exists()
+    assert metadata["bundle_sha256"] == file_sha256(target)
+    assert list(target.parent.iterdir()) == [target]
 
 
 def test_parent_download_retries_bounded_and_validates(monkeypatch, tmp_path):
@@ -283,23 +281,15 @@ def test_parent_download_retries_bounded_and_validates(monkeypatch, tmp_path):
         ).writeto(output_file)
         return True
 
-    monkeypatch.setattr(sampling, "download_one_cutout", download)
-    monkeypatch.setattr(
-        sampling, "ARCHIVE_FIELDS_DOWNLOAD_RETRY_DELAYS_SECONDS", (0.0, 0.0),
-    )
+    monkeypatch.setattr(parent_cutout, "download_one_cutout", download)
+    monkeypatch.setattr(parent_cutout, "RETRY_DELAYS_SECONDS", (0.0, 0.0))
     target = tmp_path / "Y_E.fits"
 
-    sampling._download_parent_band(
-        band_name="Y_E",
-        ra=10.0,
-        dec=20.0,
-        parent_download_vis_pixels=1920,
-        parent=_parent("Y_E", 0),
-        output_path=str(target),
-    )
+    image = parent_cutout.download_parent_cutout(
+        10.0, 20.0, "Y_E", 1920, _parent("Y_E", 0), str(target), lambda path: read_band_image(Path(path), "Y_E"))
 
     assert len(calls) == 3
-    assert target.is_file()
+    assert image.data.shape == (300, 300)
 
 
 def test_raw_archive_reader_accepts_numeric_extname_before_normalization(tmp_path):
@@ -313,7 +303,7 @@ def test_raw_archive_reader_accepts_numeric_extname_before_normalization(tmp_pat
         ),
     ]).writeto(target, output_verify="ignore")
 
-    data, normalized_header = sampling._read_archive_image(target, "Y_E")
+    image = read_band_image(target, "Y_E")
 
-    assert data.shape == (300, 300)
-    assert normalized_header["EXTNAME"] == 7
+    assert image.data.shape == (300, 300)
+    assert image.header["EXTNAME"] == 7

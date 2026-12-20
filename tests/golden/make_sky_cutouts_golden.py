@@ -295,7 +295,7 @@ def star_support(runs: Runs) -> None:
     runs.run(*common)
     runs.run(*common, "--seed", "3")
     runs.run(*common, "--source-release", " ")
-    manifest = out / script.SAMPLING_MANIFEST_NAME
+    manifest = out / "vis_noise_sampling_manifest.json"
     payload = json.loads(manifest.read_text())
     manifest.write_text(json.dumps({**payload, "version": 2}))
     runs.run(*common)
@@ -324,7 +324,7 @@ def _source_manifest(runs: Runs) -> Path:
                 "RELEASE": "Q1_R1", "RA": ra, "DEC": dec}))
             fits.HDUList([primary, fits.ImageHDU(image.data, image.header, name="VIS")]).writeto(
                 root / "cutouts" / f"sky_{index:04d}.fits")
-    path = root / script.SAMPLING_MANIFEST_NAME
+    path = root / "vis_noise_sampling_manifest.json"
     encoded = json.dumps(plan, allow_nan=False, separators=(",", ":"), sort_keys=True).encode()
     path.write_text(json.dumps({"version": 1, "kind": "euclid_vis_noise_sampling", "source_release": "Q1_R1",
                                 "plan": plan, "plan_fingerprint": hashlib.sha256(encoded).hexdigest(),

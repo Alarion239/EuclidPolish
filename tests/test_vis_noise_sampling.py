@@ -2,14 +2,35 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
+import pytest
 from astropy.io import fits
 
-from scripts import fasrc_download_euclid_sky_cutouts as sampling
+from euclid_polish.catalog.sky_fields import (
+    bundles,
+    mosaics,
+    parent_cutout,
+    pointings,
+    star_support,
+    vis_samples,
+)
+from euclid_polish.config import Config
+from euclid_polish.eval.real_tiles import archive_fields
+from scripts import fasrc_download_euclid_sky_cutouts as script
+
+PARENT = {
+    "parent_id": "parent-1",
+    "release_name": "Q1_R1",
+    "product_type": "DpdMerBksMosaic",
+    "mosaic_product_oid": "oid-1",
+    "tile_index": "1007",
+    "file_path": "/archive/q1/oid-1.fits",
+}
+SAMPLE = {"sample_id": 0, "parent_id": "parent-1", "parent": PARENT, "ra": 10.0, "dec": 20.0}
 
 
 def _archive_row(*, oid: str = "oid-1", release: str = "Q1_R1") -> dict:
@@ -36,8 +57,8 @@ def test_archive_query_freezes_release_product_and_returns_provenance():
         seen["query"] = query
         return [_archive_row()], ""
 
-    parents, error = sampling.exact_vis_parents(
-        10.0, 20.0, 0.2, source_release="Q1_R1", query_runner=query_runner,
+    parents, error = mosaics.covering_mosaics(
+        10.0, 20.0, 0.2, "VIS", release="Q1_R1", query_runner=query_runner,
     )
 
     assert error == ""
@@ -61,11 +82,12 @@ def test_archive_accepts_bare_coordinate_tuple_returned_for_q1_fov():
         "269.5673065529143, 64.26529586403014)"
     )
 
-    parents, error = sampling.exact_vis_parents(
+    parents, error = mosaics.covering_mosaics(
         268.47762656610746,
         64.20812990727075,
         0.05028314888437672,
-        source_release="Q1_R1",
+        "VIS",
+        release="Q1_R1",
         query_runner=lambda _query: ([row], ""),
     )
 
@@ -76,11 +98,12 @@ def test_archive_accepts_bare_coordinate_tuple_returned_for_q1_fov():
 
 
 def test_archive_prefilter_hit_is_rejected_when_circle_crosses_fov_edge():
-    parents, error = sampling.exact_vis_parents(
+    parents, error = mosaics.covering_mosaics(
         10.9,
         20.0,
         0.2,
-        source_release="Q1_R1",
+        "VIS",
+        release="Q1_R1",
         query_runner=lambda _query: ([_archive_row()], ""),
     )
 
@@ -89,18 +112,20 @@ def test_archive_prefilter_hit_is_rejected_when_circle_crosses_fov_edge():
 
 
 def test_parent_identity_includes_product_oid_and_release():
-    first, _ = sampling.exact_vis_parents(
+    first, _ = mosaics.covering_mosaics(
         10.0,
         20.0,
         0.2,
-        source_release="Q1_R1",
+        "VIS",
+        release="Q1_R1",
         query_runner=lambda _query: ([_archive_row(oid="oid-1")], ""),
     )
-    second, _ = sampling.exact_vis_parents(
+    second, _ = mosaics.covering_mosaics(
         10.0,
         20.0,
         0.2,
-        source_release="Q1_R1",
+        "VIS",
+        release="Q1_R1",
         query_runner=lambda _query: ([_archive_row(oid="oid-2")], ""),
     )
 
@@ -121,9 +146,8 @@ def test_unique_parent_assignment_uses_alternate_candidate():
         parent_id = "parent-2" if ra == 21.0 else "parent-1"
         return [{"parent_id": parent_id, "tile_index": parent_id}], ""
 
-    selected, rejections = sampling.assign_unique_parents(
+    selected, rejections = pointings.assign_unique_parents(
         candidates,
-        samples_per_anchor=1,
         cutout_radius_deg=0.05,
         minimum_sample_separation_arcmin=0.0,
         parent_resolver=resolve,
@@ -141,7 +165,7 @@ def test_equal_area_support_discards_star_density_as_a_weight():
         "field": ["EDF-N"] * 51,
     })
 
-    support = sampling._equal_area_support(dense, cell_area_deg2=0.04)
+    support = star_support.equal_area_cells(dense, cell_area_deg2=0.04)
 
     assert len(support) == 2
     assert sorted(support["star_count"].tolist()) == [1, 50]
@@ -155,52 +179,55 @@ def test_q1_deep_field_coordinate_labels_are_not_swapped():
         "dec": [-48.423, -28.088, 66.018],
     })
 
-    labelled = sampling._assign_q1_regions(stars)
+    labelled = star_support.assign_q1_fields(stars)
 
     # EDF-S is at Dec −48°, EDF-F (Fornax, beside the CDF-S) at Dec −28°.
     assert labelled["field"].tolist() == ["EDF-S", "EDF-F", "EDF-N"]
 
 
-def test_label_fix_keeps_the_physical_region_order():
-    """Only the EDF-F/EDF-S *labels* were swapped: the per-field k-means seeds
-    follow the row order (``seed + 104729·(row + 1)``) and the plan fingerprint
-    omits the regions, so the physical order must stay N, (61°, −48°),
-    (53°, −28°) for a regenerated catalogue to reproduce the same anchors."""
-    centres = [(ra, dec) for _name, ra, dec, _radius in sampling.Q1_SUPPORT_REGIONS]
-    assert centres == [(269.733, 66.018), (61.241, -48.423), (52.932, -28.088)]
-    assert [row[0] for row in sampling.Q1_SUPPORT_REGIONS] == ["EDF-N", "EDF-S", "EDF-F"]
-
-
 def test_cluster_tie_break_follows_the_physical_field_not_the_label():
-    """Equal cell counts tie on the fractional quota; the winner must be the
-    same physical field as before the label fix (it was the (53°, −28°) field,
-    then labelled "EDF-S" — the lexicographic maximum — now "EDF-F")."""
+    """Equal cell counts tie on the fractional quota: EDF-F wins, then EDF-N."""
     counts = {"EDF-N": 3, "EDF-S": 3, "EDF-F": 3}
-    allocation = sampling._allocate_clusters(counts, 4)
+    allocation = star_support.allocate_clusters(counts, 4)
     assert allocation == {"EDF-N": 1, "EDF-S": 1, "EDF-F": 2}
-    allocation = sampling._allocate_clusters({"EDF-N": 3, "EDF-S": 3}, 3)
+    allocation = star_support.allocate_clusters({"EDF-N": 3, "EDF-S": 3}, 3)
     assert allocation == {"EDF-N": 2, "EDF-S": 1}
 
 
-def test_star_support_default_has_dedicated_root(monkeypatch, tmp_path):
-    monkeypatch.setattr(sampling.Config, "EUCLID_SKY_DIR", str(tmp_path / "euclid_sky"))
+def test_each_mode_has_its_own_folder(monkeypatch, tmp_path):
+    monkeypatch.setattr(Config, "EUCLID_SKY_DIR", str(tmp_path / "euclid_sky"))
 
-    assert sampling.default_vis_noise_output_dir() == str(
-        tmp_path / "euclid_sky" / "vis_noise_samples"
-    )
-
-
-def test_worker_default_is_serial_only_for_vis_noise_sampling():
-    assert sampling._worker_count("star-support", None) == 1
-    assert sampling._worker_count("single-disk", None) == 8
-    assert sampling._worker_count("star-support", 3) == 3
+    samples = str(tmp_path / "euclid_sky" / "vis_noise_samples")
+    assert script.default_output_dir("star-support") == samples
+    assert script.default_source_manifest() == samples + "/vis_noise_sampling_manifest.json"
+    assert script.default_output_dir("single-disk") == str(tmp_path / "euclid_sky")
 
 
-def test_vis_noise_shape_allows_one_percent_oversize_not_missing_sky():
-    assert sampling._vis_noise_shape_matches((2580, 2584), 2560)
-    assert not sampling._vis_noise_shape_matches((2580, 2587), 2560)
-    assert sampling._vis_noise_shape_matches((2550, 2560), 2560)
-    assert not sampling._vis_noise_shape_matches((2549, 2560), 2560)
+def test_readers_of_the_manifest_look_where_the_script_writes_it():
+    assert Path(script.default_source_manifest()) == archive_fields.source_manifest_path()
+
+
+def test_worker_default_is_serial_only_for_large_cutouts():
+    assert script.worker_count("star-support", None) == 1
+    assert script.worker_count("archive-fields", None) == 1
+    assert script.worker_count("single-disk", None) == 8
+    assert script.worker_count("star-support", 3) == 3
+    assert script.worker_count("star-support", 0) == 1
+
+
+@pytest.mark.parametrize("shape, status", [
+    ((2580, 2584), "written"), ((2580, 2587), "failed"), ((2550, 2560), "written"), ((2549, 2560), "failed"),
+])
+def test_a_field_may_be_one_percent_larger_but_not_lack_sky(tmp_path, monkeypatch, shape, status):
+    def fake_download(_ra, _dec, _config, _radius, output_file, _parent):
+        fits.PrimaryHDU(np.zeros(shape, dtype=np.uint8)).writeto(output_file)
+        return True
+
+    monkeypatch.setattr(parent_cutout, "download_one_cutout", fake_download)
+    result = vis_samples.download_sample(SAMPLE, vis_pixels=2560, output_dir=str(tmp_path))
+
+    assert result.status == status
+    assert (result.shape == list(shape)) is (status == "written")
 
 
 def test_planned_vis_download_retries_and_removes_partial_files(
@@ -221,35 +248,14 @@ def test_planned_vis_download_retries_and_removes_partial_files(
         )
         return True
 
-    monkeypatch.setattr(sampling, "download_one_cutout", fake_download)
-    monkeypatch.setattr(sampling.time, "sleep", sleeps.append)
-    parent = {
-        "parent_id": "parent-1",
-        "release_name": "Q1_R1",
-        "product_type": "DpdMerBksMosaic",
-        "mosaic_product_oid": "oid-1",
-        "tile_index": "1007",
-        "file_path": "/archive/q1/oid-1.fits",
-    }
-    result = sampling._fetch_planned_vis_bundle(
-        {
-            "sample_id": 0,
-            "parent_id": "parent-1",
-            "parent": parent,
-            "ra": 10.0,
-            "dec": 20.0,
-        },
-        vis_pixels=8,
-        arcsec_side=0.8,
-        output_dir=str(tmp_path),
-        source_release="Q1_R1",
-    )
+    monkeypatch.setattr(parent_cutout, "download_one_cutout", fake_download)
+    monkeypatch.setattr(parent_cutout.time, "sleep", sleeps.append)
+    result = vis_samples.download_sample(SAMPLE, vis_pixels=8, output_dir=str(tmp_path))
 
-    assert result["status"] == "written"
-    assert result["actual_shape"] == [8, 8]
+    assert result == vis_samples.SampleResult("written", shape=[8, 8])
     assert attempts == [None, None, None]
-    assert sleeps == list(sampling.VIS_NOISE_DOWNLOAD_RETRY_DELAYS_SECONDS)
-    with fits.open(sampling.bundle_path_for_id(str(tmp_path), 0)) as hdul:
+    assert sleeps == [2.0, 5.0]
+    with fits.open(bundles.bundle_path(str(tmp_path), 0)) as hdul:
         assert hdul["VIS"].shape == (8, 8)
 
 
@@ -264,31 +270,11 @@ def test_planned_vis_download_normalizes_raw_non_string_extname(
         raw.writeto(output_file, output_verify="ignore")
         return True
 
-    monkeypatch.setattr(sampling, "download_one_cutout", fake_download)
-    parent = {
-        "parent_id": "parent-2",
-        "release_name": "Q1_R1",
-        "product_type": "DpdMerBksMosaic",
-        "mosaic_product_oid": "oid-2",
-        "tile_index": "1008",
-        "file_path": "/archive/q1/oid-2.fits",
-    }
-    result = sampling._fetch_planned_vis_bundle(
-        {
-            "sample_id": 2,
-            "parent_id": "parent-2",
-            "parent": parent,
-            "ra": 11.0,
-            "dec": 21.0,
-        },
-        vis_pixels=8,
-        arcsec_side=0.8,
-        output_dir=str(tmp_path),
-        source_release="Q1_R1",
-    )
+    monkeypatch.setattr(parent_cutout, "download_one_cutout", fake_download)
+    result = vis_samples.download_sample(SAMPLE, vis_pixels=8, output_dir=str(tmp_path))
 
-    assert result["status"] == "written"
-    target = sampling.bundle_path_for_id(str(tmp_path), 2)
+    assert result.status == "written"
+    target = bundles.bundle_path(str(tmp_path), 0)
     with fits.open(target) as hdul:
         hdul.verify("exception")
         assert hdul["VIS"].header["EXTNAME"] == "VIS"
@@ -298,7 +284,7 @@ def test_planned_vis_download_normalizes_raw_non_string_extname(
 def test_plan_fingerprint_freezes_stars_and_every_selection_input(tmp_path):
     stars = tmp_path / "stars.csv"
     stars.write_text("ra,dec\n10,20\n")
-    args = SimpleNamespace(
+    plan = vis_samples.SamplingPlan(
         star_support_csv=str(stars),
         source_release="Q1_R1",
         seed=42,
@@ -307,20 +293,16 @@ def test_plan_fingerprint_freezes_stars_and_every_selection_input(tmp_path):
         support_cell_area_deg2=0.04,
         jitter_radius_deg=0.15,
         avoid_star_arcsec=30.0,
-        minimum_separation_arcmin=6.5,
+        minimum_sample_separation_arcmin=6.5,
         candidates_per_sample=24,
-        vis_pixels=2560,
+        cutout_size_vis_pixels=2560,
     )
-    original = sampling._star_support_plan(args)
-
-    args.seed = 43
-    changed_input = sampling._star_support_plan(args)
-    args.seed = 42
+    original = vis_samples.plan_fingerprint(plan.payload())
+    changed_input = vis_samples.plan_fingerprint(dataclasses.replace(plan, seed=43).payload())
     stars.write_text("ra,dec\n10,20\n11,21\n")
-    changed_stars = sampling._star_support_plan(args)
+    changed_stars = vis_samples.plan_fingerprint(plan.payload())
 
-    assert sampling._plan_fingerprint(original) != sampling._plan_fingerprint(changed_input)
-    assert sampling._plan_fingerprint(original) != sampling._plan_fingerprint(changed_stars)
+    assert len({original, changed_input, changed_stars}) == 3
 
 
 def test_cached_sample_requires_matching_parent_release_and_position(tmp_path):
@@ -338,22 +320,10 @@ def test_cached_sample_requires_matching_parent_release_and_position(tmp_path):
         fits.PrimaryHDU(header=header),
         fits.ImageHDU(np.zeros((9, 7), dtype=np.float32), name="VIS"),
     ]).writeto(path)
-    sample = {
-        "sample_id": 0,
-        "parent_id": "parent-1",
-        "ra": 10.0,
-        "dec": 20.0,
-        "parent": {
-            "release_name": "Q1_R1",
-            "mosaic_product_oid": "oid-1",
-            "product_type": "DpdMerBksMosaic",
-        },
-    }
 
-    assert sampling._cached_planned_bundle_matches(
-        str(path), sample, vis_pixels=8, source_release="Q1_R1",
-    )
-    sample["parent_id"] = "different-parent"
-    assert not sampling._cached_planned_bundle_matches(
-        str(path), sample, vis_pixels=8, source_release="Q1_R1",
-    )
+    assert vis_samples.cached_shape(str(path), SAMPLE, vis_pixels=8) == [9, 7]
+    other_parent = {**SAMPLE, "parent_id": "different-parent"}
+    assert vis_samples.cached_shape(str(path), other_parent, vis_pixels=8) is None
+    other_release = {**SAMPLE, "parent": {**PARENT, "release_name": "Q1_R2"}}
+    assert vis_samples.cached_shape(str(path), other_release, vis_pixels=8) is None
+    assert vis_samples.cached_shape(str(path), {**SAMPLE, "ra": 10.1}, vis_pixels=8) is None

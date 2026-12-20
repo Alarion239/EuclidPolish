@@ -26,8 +26,8 @@ POSITIONS_PER_PARENT = 5
 SAMPLE_COUNT = SOURCE_SAMPLE_COUNT * POSITIONS_PER_PARENT
 BAND_NAMES: tuple[str, ...] = tuple(Config.LR_INPUT_BAND_NAMES)
 _Q1_FIELDS = frozenset({"EDF-N", "EDF-S", "EDF-F"})
-_COMPLETE_STATUSES = frozenset({"written", "cached", "complete", "completed"})
-_ALLOWED_STATUSES = _COMPLETE_STATUSES | frozenset({"planned", "failed"})
+COMPLETE_STATUSES = frozenset({"written", "cached", "complete", "completed"})
+_ALLOWED_STATUSES = COMPLETE_STATUSES | frozenset({"planned", "failed"})
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _FINGERPRINT_OMIT = frozenset({
     "created_at", "output_path", "status", "error", "collection_fingerprint",
@@ -135,7 +135,7 @@ def compute_collection_fingerprint(manifest: Mapping[str, Any]) -> str:
     completed = [
         sample for sample in samples
         if isinstance(sample, Mapping)
-        and str(sample.get("status") or "").lower() in _COMPLETE_STATUSES
+        and str(sample.get("status") or "").lower() in COMPLETE_STATUSES
     ]
     try:
         completed.sort(key=lambda sample: int(sample["sample_id"]))
@@ -290,7 +290,7 @@ def _read_sample(sample: Mapping[str, Any], sample_id: int, plan: Plan, root: Pa
     status = str(sample.get("status") or "").lower()
     if status not in _ALLOWED_STATUSES:
         raise ArchiveFieldError(f"{label} has invalid status {status!r}")
-    if status not in _COMPLETE_STATUSES:
+    if status not in COMPLETE_STATUSES:
         return _Sample(source_sample_id, parent_id, None)
     name = f"field_{sample_id:04d}.fits"
     return _Sample(source_sample_id, parent_id, ArchiveField(
