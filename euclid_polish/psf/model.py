@@ -178,7 +178,7 @@ class EnsemblePSF(PSFModel):
         if any(1 < pset.n < self._reference.n for pset in self._sets.values()):
             counts = ", ".join(f"{name} {self._sets[name].n}" for name in self.band_names)
             _LOGGER.warning("The bands have different numbers of PSFs (%s). A band with fewer uses its last "
-                            "PSF for the places it lacks, so some scenes combine the PSFs of different places "
+                            "PSF for the places it lacks, so some scenes combine PSFs of different places "
                             "in the field. Extract the PSFs of all bands from the same clusters of stars.",
                             counts)
         self._hash: str | None = None
