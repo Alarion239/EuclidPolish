@@ -1,4 +1,4 @@
-"""Bounded-memory reads of one large 2-D FITS plane (``helpers/fits_plane``).
+"""Bounded-memory reads of one large 2-D FITS plane (``io/fits_plane``).
 
 The NEXUS QDR mosaic is a 4.46 GB float32 plane shipped gzip-compressed;
 reading it whole (and ``astype``-copying it) peaked near 9 GB per job. The
@@ -21,7 +21,7 @@ from astropy.io import fits
 from astropy.nddata import Cutout2D
 from astropy.wcs import WCS
 
-from euclid_polish.web.helpers import fits_plane
+from euclid_polish.io import fits_plane
 
 
 def _wcs() -> WCS:

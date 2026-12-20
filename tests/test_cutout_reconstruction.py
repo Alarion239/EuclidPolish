@@ -6,7 +6,7 @@ import pytest
 from astropy.io import fits
 
 from euclid_polish.config import Config
-from euclid_polish.web.helpers import jobs_impl
+from euclid_polish.eval import cutout_reconstruction
 from tests._production_fixtures import FakeProductionModel
 
 BANDS = Config.LR_INPUT_BAND_NAMES
@@ -28,13 +28,13 @@ def archive(monkeypatch):
         fits.PrimaryHDU(plane, header=header).writeto(output_file, overwrite=True)
         return True, None
 
-    monkeypatch.setattr(jobs_impl, "fetch_cutout_at", fetch)
+    monkeypatch.setattr(cutout_reconstruction, "fetch_cutout_at", fetch)
 
 
 def _run(out_dir, **kwargs):
     """Reconstruct one position with a model that repeats the pixels."""
     model = FakeProductionModel(lambda lr: lr.repeat(2, 0).repeat(2, 1) / 2)
-    return jobs_impl.reconstruct_cutout_at(model, 150.0, 2.0, SIZE, str(out_dir), **kwargs)
+    return cutout_reconstruction.reconstruct_cutout_at(model, 150.0, 2.0, SIZE, str(out_dir), **kwargs)
 
 
 def test_the_stack_and_the_sr_hold_every_band_on_the_same_sky(tmp_path, archive):
@@ -62,7 +62,7 @@ def test_the_progress_counts_the_bands_the_model_and_the_outputs(tmp_path, archi
 
 def test_the_figure_is_drawn_once_per_color_regime(tmp_path, archive, monkeypatch):
     modes = []
-    monkeypatch.setattr(jobs_impl, "plot_reconstruction",
+    monkeypatch.setattr(cutout_reconstruction, "plot_reconstruction",
                         lambda *_args, **kwargs: modes.append(kwargs["rgb_mode"]))
     result = _run(tmp_path)
     assert modes == ["eye", "calibrated"]

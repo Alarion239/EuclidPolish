@@ -19,7 +19,6 @@ from euclid_polish.web.fasrc_config import FasrcConfig
 from euclid_polish.web.fasrc_fetcher import FetchResult
 from euclid_polish.web.helpers import (
     fits_render,
-    jobs_impl,
     status,
     viewer_data,
 )
@@ -120,9 +119,6 @@ def test_dead_route_modules_are_deleted():
 
 
 @pytest.mark.parametrize("module,name", [
-    (jobs_impl, "_job_generate_reconstruct"),
-    (jobs_impl, "_forward_model_sr_residual"),
-    (jobs_impl, "_job_reconstruct_euclid_cutout"),
     (viewer_data, "_jwst_filter_tint"),
     (viewer_data, "_pair_asinh"),
     (fits_render, "_arrays_to_fits_bytes"),
@@ -140,7 +136,6 @@ def test_orphan_function_is_deleted(module, name):
 def test_kept_live_helpers_survive():
     """Verified live (spec §10 KEEP): do not delete these with the legacy."""
     assert (WEB / "helpers" / "tng_prior.py").is_file()
-    assert hasattr(jobs_impl, "reconstruct_cutout_at")
     assert hasattr(status, "_fasrc_catalog_dir")
 
 

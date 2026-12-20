@@ -26,7 +26,8 @@ from euclid_polish.eval.jwst_fields import (
 )
 from euclid_polish.eval.real_tiles import fits_images, nexus, pairs
 from euclid_polish.eval.stored_models import model_list, output_store, prediction
-from euclid_polish.web.helpers import fits_plane, viewer_data
+from euclid_polish.io import fits_plane
+from euclid_polish.web.helpers import viewer_data
 from tests import _real_fixtures as fx
 
 

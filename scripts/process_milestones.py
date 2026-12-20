@@ -1,5 +1,4 @@
-"""Measure a long run's milestone checkpoints as they land
-(``euclid_polish/web/helpers/milestones.py``): pull new milestones from
+"""Measure a long run's milestone checkpoints as they land: pull new milestones from
 FASRC, score each on the universal scores' test fields (the synthetic
 knee-PSNR curves of Models › Universal) and measure its four-band JWST
 resolution (``scripts/jwst_resolution.py``, spec ``milestone:<member>@<N>``),
@@ -24,8 +23,10 @@ import subprocess
 import sys
 import time
 
+from euclid_polish.eval import tile_experiments
+from euclid_polish.eval.real_tiles import listing
 from euclid_polish.web import remote
-from euclid_polish.web.helpers import experiments, milestones, real_tiles
+from euclid_polish.web.helpers import milestones
 
 BANDS = ("H_E", "J_E", "Y_E", "VIS")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -84,10 +85,10 @@ def poster_comparison(member: str, refs: list[str], res_dir: str) -> None:
     galaxy, as one comparison; only outputs not in the store are computed."""
     steps = sorted(done_steps(member, res_dir))
     specs = [*refs, *(milestones.spec_for(member, step) for step in steps)]
-    tiles = [(entry.source, entry.id) for entry in real_tiles.list_entries("poster")]
+    tiles = [(entry.source, entry.id) for entry in listing.list_entries("poster")]
     say(f"  poster: {len(tiles)} tile(s) × {len(specs)} model(s)")
     last = steps[-1] if steps else 0
-    record = experiments.run_experiment(
+    record = tile_experiments.run_experiment(
         tiles, specs, label=f"Poster galaxy · {member} milestones to {last:,} steps", log=lambda _m: None)
     counts = record.get("counts", {})
     errors = f" errors: {record['errors']}" if record.get("errors") else ""

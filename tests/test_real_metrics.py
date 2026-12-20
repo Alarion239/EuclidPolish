@@ -9,7 +9,7 @@ import json
 import numpy as np
 import pytest
 
-from euclid_polish.web.helpers import real_metrics as rm
+from euclid_polish.eval import real_metrics as rm
 
 BANDS = ("VIS", "Y_E", "J_E", "H_E")
 

@@ -34,30 +34,22 @@ from euclid_polish.observability import cancel
 from euclid_polish.population import active_calibration
 from euclid_polish.visualization import presentation_style
 from euclid_polish.web import jobs
-from euclid_polish.web.helpers import atomic_files as old_atomic
+from euclid_polish.web.helpers import fs_stamp as old_fs_stamp
 from euclid_polish.web.helpers import (
-    experiments,
     jwst_euclid,
     population_calibration,
     publication_figures,
     sky_records,
     viewer_data,
 )
-from euclid_polish.web.helpers import fits_plane as old_fits_plane
-from euclid_polish.web.helpers import fs_stamp as old_fs_stamp
-from euclid_polish.web.helpers import real_metrics as old_real_metrics
 
 
 def test_a_moved_module_is_the_same_module_under_its_old_name():
-    assert old_atomic is atomic
-    assert old_fits_plane is fits_plane
     assert old_fs_stamp is fs_stamp
-    assert old_real_metrics is real_metrics
 
 
 @pytest.mark.parametrize(("old", "old_name", "new", "new_name"), [
     (jobs, "JobCancelled", cancel, "JobCancelled"),
-    (experiments, "_compact", real_metrics, "compact_metrics"),
     (population_calibration, "active_star", active_calibration, "active_star"),
     (sky_records, "records_fingerprint", records, "records_fingerprint"),
     (sky_records, "sr_path", record_sr, "sr_path"),
