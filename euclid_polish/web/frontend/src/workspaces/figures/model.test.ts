@@ -152,7 +152,7 @@ describe("links back to the source", () => {
       .toBe("/sky/targets?set=lenses%2Cgalaxies&inspect=tile%3Aeval%2Fx-1");
   });
 
-  it("has no page for a synthetic stamp (its Models › Images page is gone)", () => {
+  it("has no page for a synthetic stamp", () => {
     expect(viewerLink(result({ source: { collection: "evaluation", object: { id: "syn-lens_0007", grade: "syn-lens" } } }))).toBeNull();
     // the grade is read from the id when the save did not record it
     expect(viewerLink(result({ source: { collection: "evaluation", object: { id: "syn-gal_0100" } } }))).toBeNull();

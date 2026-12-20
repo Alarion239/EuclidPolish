@@ -64,7 +64,7 @@ def _object_of_row(root: str, row: dict[str, str]) -> dict[str, Any] | None:
     grade = (row.get("grade") or "").strip()
     ra, dec = finite(row.get("ra")), finite(row.get("dec"))
     return {
-        # The id is the output folder, which the rows of the Evaluation page name too.
+        # The id is the output folder, which the rows of the manifest name too.
         "id": str(subdir),
         "label": f"{row.get('id', subdir)}" + (f" · {grade}" if grade else ""),
         "grade": grade,

@@ -1,6 +1,6 @@
 /* User preferences store: theme (light | dark | system), accent, density,
  * rail collapsed, inspector width. Persisted to localStorage ("ep-prefs",
- * try/catch-guarded) and sanitised on load.
+ * try/catch-guarded) and sanitized on load.
  *
  * Theme mechanics: the pre-paint script in index.html and
  * `bindPrefsToDocument()` (called once by main.tsx) resolve "system" through

@@ -107,8 +107,8 @@ What behaves differently for code that already used the package:
 - **Scenes without data files:** `SersicScenes`.
 - **Training:** `train(data, folder, recipe=...)` with `SimulatedPairs`, `ArrayPairs`, `RecordPairs` or a
   `TrainingData` of your own. `TrainingRecipe` holds every setting and checks it, with the named recipes
-  `small()`, `polish()`, `euclid_polish()` and `production()`. `Model.train` takes `recipe=` and `data=`. The data is checked against the instrument:
-  bands, pixel scale and unit. The log has one PSNR column per band.
+  `small()`, `polish()`, `euclid_polish()` and `production()`. `Model.train` takes `recipe=` and `data=`. The data is
+  checked against the instrument: bands, pixel scale and unit. The log has one PSNR column per band.
 - **Inference:** `load_model`, `SuperResolver` and `ModelSpec`: bands by name, checked pixel scale, sky
   coordinates, tiling without seams, averaging over orientations, missing pixels, pickling. `save_pretrained`
   and `scripts/export_model.py` write a small folder without training state. `inference.find_model`,

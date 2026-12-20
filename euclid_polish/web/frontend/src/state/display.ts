@@ -3,7 +3,7 @@
  * The global Display panel edits this store; every image viewer reads it
  * unless it has a per-viewer override (`linked: false` in the viewer,
  * merged with `mergeDisplay`). Persisted to localStorage ("ep-display"),
- * sanitised on load so a stale/hand-edited value can never break a viewer.
+ * sanitized on load so a stale/hand-edited value can never break a viewer.
  *
  * Locked default: absolute asinh ("asinh-abs") with knee 100 e⁻, gain 1,
  * black 0. New stretches/colormaps are opt-in.
