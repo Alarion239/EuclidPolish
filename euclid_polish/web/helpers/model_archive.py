@@ -12,10 +12,10 @@ import zipfile
 from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
 from euclid_polish.eval.stored_models import locations
-from euclid_polish.model import _checkpoint_exists
 from euclid_polish.provenance.gitinfo import capture_git
 from euclid_polish.tracking import TrackingError
 from euclid_polish.tracking import default_store as tracking_default_store
+from euclid_polish.training.origin import checkpoint_exists
 from euclid_polish.web import fasrc_config
 from euclid_polish.web.fasrc_mirror import remote_ensemble_dir
 from euclid_polish.web.helpers.purge_requests import request_stale_purge
@@ -134,7 +134,7 @@ def job_restore_member(cap, *, name: str) -> dict:
     try:
         with zipfile.ZipFile(tomb["zip_path"]) as zf:
             _safe_extract(zf, tmp)
-        if not _checkpoint_exists(tmp):
+        if not checkpoint_exists(tmp):
             raise RuntimeError(f"the archive of {name} holds no checkpoint")
         cap.tick(1, 3, "installing the member directory")
         os.rename(tmp, dest)

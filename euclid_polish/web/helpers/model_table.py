@@ -17,8 +17,8 @@ from euclid_polish.ensemble_registry import member_fingerprint
 from euclid_polish.eval.knee_psnr import KNEE_GRID_E, integrated_psnr
 from euclid_polish.eval.stored_models import locations, model_details, score_store, training_curves
 from euclid_polish.io import tolerant
-from euclid_polish.model import _checkpoint_exists
 from euclid_polish.training.inference import infer_checkpoint_num_res_blocks
+from euclid_polish.training.origin import checkpoint_exists
 
 BAND_NAMES = tuple(Config.HR_TARGET_BAND_NAMES)
 #: SLURM states of a job that is still going (the model may still grow).
@@ -86,7 +86,7 @@ def _row(name: str, folder: str, job: Mapping[str, Any] | None) -> dict[str, Any
         "noise_model": recipe.get("noise_model"),
         "step": step, **training_progress(step, origin, job),
         "job": {key: job[key] for key in _JOB_KEYS} if job else None,
-        "has_loss_best": os.path.isdir(loss_best) and _checkpoint_exists(loss_best),
+        "has_loss_best": checkpoint_exists(loss_best),
         "size_mb": round(model_details.dir_size_mb(folder), 1),
     }
 
@@ -110,7 +110,7 @@ def members_payload(starless: bool, jobs: Sequence[dict] = ()) -> dict[str, Any]
         folder = os.path.join(base, name)
         if ensemble_registry.member_is_starless(folder) != bool(starless):
             other += 1
-        elif os.path.isdir(folder) and _checkpoint_exists(folder):
+        elif checkpoint_exists(folder):
             rows.append(_row(name, folder, newest.get(name)))
     return {
         "regime": _regime(starless),
@@ -171,7 +171,7 @@ def member_detail(name: str, jobs: Sequence[dict] = ()) -> dict[str, Any] | None
         "universal": universal,
         "regime": _regime(ensemble_registry.member_is_starless(folder)),
         "row": None, "curves": None, "knee": None}
-    if not (active or universal) or not (os.path.isdir(folder) and _checkpoint_exists(folder)):
+    if not (active or universal) or not checkpoint_exists(folder):
         return out
     out["row"] = _row(name, folder, jobs_by_member(jobs).get(name))
     out["curves"] = training_curves.training_series(folder)

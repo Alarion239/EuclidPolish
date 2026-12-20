@@ -27,6 +27,12 @@ from euclid_polish.training.recipe import LEARNED_KNEE_BOUNDS_E, TrainingRecipe
 ORIGIN_FILENAME = "origin.json"
 
 
+def checkpoint_exists(folder: str | PathLike[str]) -> bool:
+    """Return whether ``folder`` holds a TensorFlow checkpoint."""
+    path = Path(folder)
+    return (path / "checkpoint").is_file() or any(path.glob("*.index"))
+
+
 def write_origin(folder: str | PathLike[str], fields: Mapping[str, Any]) -> Path:
     """Write ``origin.json`` into a checkpoint folder.
 

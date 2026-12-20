@@ -10,8 +10,8 @@ import shutil
 from euclid_polish import ensemble_registry
 from euclid_polish.ensemble_registry import member_fingerprint
 from euclid_polish.eval.stored_models import locations
-from euclid_polish.model import _checkpoint_exists
 from euclid_polish.training.checkpoints import prune_orphaned_checkpoints
+from euclid_polish.training.origin import checkpoint_exists
 from euclid_polish.web import fasrc_config
 from euclid_polish.web.fasrc_mirror import remote_ensemble_dir
 from euclid_polish.web.helpers.purge_requests import request_stale_purge
@@ -53,7 +53,7 @@ def _remote_probe(ssh, remote_dir: str, name: str) -> tuple[dict | None, str]:
 def _pulled_checkpoint(local: str) -> bool:
     """The rsync delivered a loadable checkpoint: its manifest AND the index
     it names (rsync copies ``checkpoint`` before the ``ckpt-*`` files)."""
-    return _checkpoint_exists(local) and member_fingerprint(local) is not None
+    return checkpoint_exists(local) and member_fingerprint(local) is not None
 
 
 def _undo_failed_pull(base: str, name: str, local: str, *, created_dir: bool,
@@ -68,7 +68,7 @@ def _undo_failed_pull(base: str, name: str, local: str, *, created_dir: bool,
         shutil.rmtree(local, ignore_errors=True)
     if was_registered:
         return "it stays registered; pull again"
-    if os.path.isdir(local) and _checkpoint_exists(local):
+    if checkpoint_exists(local):
         return "it stays registered (a checkpoint is on disk); pull again"
     try:
         ensemble_registry.remove_universal_entry(base, name)

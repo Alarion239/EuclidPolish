@@ -135,7 +135,7 @@ def test_a_continued_member_keeps_the_speedups_it_was_created_with(tmp_path, mon
     member = base / "member_902"
     member.mkdir(parents=True)
     (member / "origin.json").write_text(json.dumps({"jit_compile": True, "mixed_precision": True}))
-    monkeypatch.setattr("euclid_polish.training.members._has_ckpt", lambda d: True)
+    monkeypatch.setattr("euclid_polish.training.members.checkpoint_exists", lambda d: True)
     monkeypatch.setattr("euclid_polish.training.members.checkpoint_step", lambda d: 5)
     kept = build_specs(parse_args(["--mode", "continue", "--members", "member_902",
                                    "--target-steps", "10"]), str(base))[0]

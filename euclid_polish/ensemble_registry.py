@@ -57,6 +57,7 @@ from typing import Any
 from euclid_polish.config import Config
 from euclid_polish.io.tolerant import read_json
 from euclid_polish.tracking._utils import _write_json
+from euclid_polish.training.origin import checkpoint_exists
 
 _MEMBER_GLOB = "member_*"
 REGISTRY_FILENAME = "ensemble_registry.json"
@@ -135,12 +136,6 @@ def default_ensemble_dir() -> str:
         "ensemble")
 
 
-def _checkpoint_exists(d: str) -> bool:
-    # Mirrors sky_records.checkpoint_present — cheap, no TensorFlow import.
-    return (os.path.isfile(os.path.join(d, "checkpoint"))
-            or bool(glob.glob(os.path.join(d, "*.index"))))
-
-
 def checkpoint_name(folder: str) -> str | None:
     """The checkpoint that the ``checkpoint`` manifest of ``folder`` names, such as ``ckpt-21``; None
     without a manifest or without the index file of that checkpoint. Reads no checkpoint and needs no
@@ -195,7 +190,7 @@ def registry_path(base_dir: str) -> str:
 def _member_dirs_on_disk(base_dir: str) -> list[str]:
     return sorted(
         d for d in glob.glob(os.path.join(base_dir, _MEMBER_GLOB))
-        if os.path.isdir(d) and _checkpoint_exists(d))
+        if checkpoint_exists(d))
 
 
 def _tombstoned(reg: Mapping[str, Any]) -> set[str]:
@@ -269,7 +264,7 @@ def set_production(base_dir: str, name: str | None) -> str | None:
             name = member_name(name)
             if name not in reg["universal"]:
                 raise ValueError(f"{name} is not a registered universal model")
-            if not _checkpoint_exists(os.path.join(base_dir, name)):
+            if not checkpoint_exists(os.path.join(base_dir, name)):
                 raise ValueError(f"{name} has no checkpoint on disk")
             reg[PRODUCTION_KEY] = {"name": name,
                                    "set_at": datetime.now(UTC).isoformat(timespec="seconds")}
@@ -287,7 +282,7 @@ def regime_labels(base_dir: str, starless: bool) -> list[str]:
     (``starless``) or keeps them, in the order of the registry. Only the latter can be loaded."""
     out = []
     for d in active_member_dirs(base_dir):
-        if (os.path.isdir(d) and _checkpoint_exists(d)
+        if (checkpoint_exists(d)
                 and member_is_starless(d) == bool(starless)):
             out.append(os.path.basename(d).removeprefix("member_") + "·psnr")
     return out
@@ -305,7 +300,7 @@ def universal_member_dirs(base_dir: str) -> list[str]:
     out = []
     for n in universal_names(base_dir):
         d = os.path.join(base_dir, n)
-        if os.path.isdir(d) and _checkpoint_exists(d):
+        if checkpoint_exists(d):
             out.append(d)
     return out
 
@@ -433,7 +428,7 @@ def restore_member_entry(base_dir: str, name: str) -> dict[str, Any]:
         if tomb is None:
             raise ValueError(f"{name} is not archived")
         d = os.path.join(base_dir, name)
-        if not (os.path.isdir(d) and _checkpoint_exists(d)):
+        if not checkpoint_exists(d):
             raise ValueError(f"{name} has no checkpoint on disk at {d}")
         reg["archived"] = [t for t in reg["archived"] if str(t.get("name")) != name]
         key = "universal" if tombstone_class(tomb) == UNIVERSAL_CLASS else "active"

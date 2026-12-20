@@ -30,8 +30,8 @@ from euclid_polish.training.inference import (
     refuse_starless,
 )
 from euclid_polish.training.models.wdsr import SKIP_KERNEL_SIZE
+from euclid_polish.training.origin import ORIGIN_FILENAME
 
-ORIGIN_FILENAME = "origin.json"
 _VALUE = ".ATTRIBUTES/VARIABLE_VALUE"
 
 

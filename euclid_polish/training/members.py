@@ -21,7 +21,7 @@ from euclid_polish.image.collection import ImageSet
 from euclid_polish.provenance.defaults import default_store
 from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import POLISH, RETIRED, loss_for, without_retired
-from euclid_polish.training.origin import read_origin
+from euclid_polish.training.origin import checkpoint_exists, read_origin
 from euclid_polish.training.recipe import (
     MEMBER_SPEC_KEYS,
     TrainingRecipe,
@@ -302,11 +302,6 @@ def _milestones(value: str | None, evaluate_every: int) -> tuple[int, ...]:
 
 # -- member folders -- #
 
-def _has_ckpt(d: str) -> bool:
-    return (os.path.isfile(os.path.join(d, "checkpoint"))
-            or bool(glob.glob(os.path.join(d, "*.index"))))
-
-
 def _member_index(name: str) -> int | None:
     tail = str(name).removeprefix("member_")
     return int(tail) if tail.isdigit() else None
@@ -457,7 +452,7 @@ def _continue_specs(args: argparse.Namespace, base: str, base_seed: int) -> list
     for i in range(len(names)) if index is None else [index]:
         name, override = names[i], overrides[i]
         folder = os.path.join(base, name)
-        step = checkpoint_step(folder) if _has_ckpt(folder) else None
+        step = checkpoint_step(folder) if checkpoint_exists(folder) else None
         if step is None:
             _fail(f"{name}: no checkpoint to continue from in {folder}")
         if target is not None and step >= target:
@@ -487,7 +482,7 @@ def _new_specs(args: argparse.Namespace, base: str, base_seed: int) -> list[Memb
             _fail("--mode fork needs --fork-from")
         member = os.path.join(base, args.fork_from)
         weights = os.path.join(member, "loss_best") if args.fork_track == "loss" else member
-        if not _has_ckpt(weights):
+        if not checkpoint_exists(weights):
             _fail(f"fork source has no checkpoint: {weights}")
         origin = _read_origin(member)
         source = {"init_from": weights, "forked_from": f"{args.fork_from}·{args.fork_track}"}

@@ -7,10 +7,9 @@ To train one on data of your own, prefer :func:`euclid_polish.training.api.train
 
 from __future__ import annotations
 
-import glob as _glob
 import logging
 import math
-import os as _os
+import os
 import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -49,7 +48,7 @@ from euclid_polish.training.losses import reconstruction_loss
 from euclid_polish.training.models.output_knee import learned_knee_bounds, middle_knee
 from euclid_polish.training.models.wdsr import initialize_weight_norms
 from euclid_polish.training.models.wdsr import wdsr as _wdsr_build
-from euclid_polish.training.origin import ORIGIN_FILENAME
+from euclid_polish.training.origin import ORIGIN_FILENAME, checkpoint_exists
 from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.pipelines import PairStretch, live_pipeline, record_pipeline
 from euclid_polish.training.recipe import TrainingRecipe, check_crop
@@ -63,14 +62,6 @@ logger = logging.getLogger(__name__)
 
 #: Relative tolerance of the pixel scale that an Image states, which FITS headers round.
 _SCALE_TOLERANCE = 0.01
-
-
-def _checkpoint_exists(checkpoint_dir: str) -> bool:
-    """Return True when a TensorFlow checkpoint is present in ``checkpoint_dir``."""
-    return (
-        _os.path.isfile(_os.path.join(checkpoint_dir, "checkpoint"))
-        or bool(_glob.glob(_os.path.join(checkpoint_dir, "*.index")))
-    )
 
 
 def member_record_paths(
@@ -98,10 +89,10 @@ def member_record_paths(
         )
 
     def with_stars(path: str) -> str:
-        head, name = _os.path.split(path)
+        head, name = os.path.split(path)
         if not name.startswith("clean_"):
             return path
-        return _os.path.join(head, "hr_" + name[len("clean_"):])
+        return os.path.join(head, "hr_" + name[len("clean_"):])
 
     train_hr_path = hr_path if forward_onthefly else with_stars(hr_path)
     valid_hr_path = with_stars(hr_path.replace("_train.", "_validate."))
@@ -151,14 +142,6 @@ class Model:
         If the settings of a new network do not fit together, or ``instrument`` does not fit the folder.
     """
 
-    # Defaults for a model whose attributes are set from outside instead of by __init__.
-    _instrument: Instrument = EUCLID
-    _band_names: tuple[str, ...] = EUCLID.band_names
-    _pixel_scale_arcsec: float = EUCLID.lr_scale_arcsec
-    _scale: int = EUCLID.rebin
-    _network: NetworkSettings = NetworkSettings()
-    _random_weights: bool = False
-
     def __init__(
         self,
         checkpoint_dir: str,
@@ -174,31 +157,28 @@ class Model:
         output_knee: float | None = None,
         learn_output_knee: bool = False,
         instrument: Instrument | None = None,
-        _load_fn: Callable | None = None,
-        _reconstruct_fn: Callable | None = None,
     ) -> None:
-        self._checkpoint_dir = _os.fspath(checkpoint_dir)
+        self._checkpoint_dir = os.fspath(checkpoint_dir)
         self._network = NetworkSettings(
             num_res_blocks=num_res_blocks, asinh_knee=asinh_knee,
             asinh_knees=None if asinh_knees is None else tuple(asinh_knees),
             output_knee=output_knee, learn_output_knee=learn_output_knee, icnr=icnr)
         self._seed = seed
-        self._deterministic = bool(deterministic)
-        self._forked_from = None if init_weights_from is None else _os.fspath(init_weights_from)
+        self._deterministic = deterministic
+        self._forked_from = None if init_weights_from is None else os.fspath(init_weights_from)
         # The initial weights draw from the global generators. train() seeds them again for the data.
         if seed is not None:
             seed_everything(seed, deterministic=self._deterministic)
-        self._load_fn: Callable = _load_fn or load_model_from_checkpoint
-        self._reconstruct_fn: Callable = _reconstruct_fn or reconstruct
+        self._random_weights = False
         self.id: ProvId | None = None
 
         if self._forked_from is not None:
-            if _checkpoint_exists(self._checkpoint_dir):
+            if checkpoint_exists(self._checkpoint_dir):
                 raise ValueError("init_weights_from requires a virgin target dir; "
                                  f"{self._checkpoint_dir!r} already has a checkpoint.")
-            if not _checkpoint_exists(self._forked_from):
+            if not checkpoint_exists(self._forked_from):
                 raise ValueError(f"init_weights_from: no checkpoint in {self._forked_from!r}")
-        resumes = _load_fn is not None or _checkpoint_exists(self._checkpoint_dir)
+        resumes = checkpoint_exists(self._checkpoint_dir)
         self._set_grid(self._checkpoint_dir if resumes else self._forked_from, instrument, scale)
         if resumes:
             self._load_checkpoint()
@@ -208,7 +188,7 @@ class Model:
             self._build_network()
 
     @classmethod
-    def load(cls, checkpoint_dir: str | _os.PathLike[str]) -> Self:
+    def load(cls, checkpoint_dir: str | os.PathLike[str]) -> Self:
         """Load a trained network, and fail if there is none.
 
         Parameters
@@ -223,7 +203,7 @@ class Model:
         ValueError
             If the checkpoint does not say what network it is.
         """
-        folder = _os.fspath(checkpoint_dir)
+        folder = os.fspath(checkpoint_dir)
         latest_checkpoint(folder)
         return cls(folder, scale=read_model_spec(folder).scale)
 
@@ -258,7 +238,7 @@ class Model:
     def _load_checkpoint(self) -> None:
         """Load the network of this folder with the stretch it was trained with."""
         folder = self._checkpoint_dir
-        self._tf_model = self._load_fn(folder, self._scale, self._network.num_res_blocks)
+        self._tf_model = load_model_from_checkpoint(folder, self._scale, self._network.num_res_blocks)
         self._network = self._network_in(folder)
         self.id = model_id_of_checkpoint(folder)
         spec = run_setup.recorded_spec(folder)
@@ -269,7 +249,7 @@ class Model:
     def _copy_network(self, source: str) -> None:
         """Start from the network in ``source``, whatever its depth, bands and knees."""
         asked = self._network
-        self._tf_model = self._load_fn(source, self._scale, asked.num_res_blocks)
+        self._tf_model = load_model_from_checkpoint(source, self._scale, asked.num_res_blocks)
         found = self._network_in(source)
         if found.num_res_blocks != asked.num_res_blocks:
             print(f"  note: fork source has num_res_blocks={found.num_res_blocks} (requested "
@@ -288,7 +268,7 @@ class Model:
         refuse_starless(folder)
         blocks = infer_checkpoint_num_res_blocks(folder) or self._network.num_res_blocks
         learned = infer_checkpoint_learned_output_knee(folder) is not None
-        has_origin = any(_os.path.isfile(_os.path.join(directory, ORIGIN_FILENAME))
+        has_origin = any(os.path.isfile(os.path.join(directory, ORIGIN_FILENAME))
                          for directory in member_search_dirs(folder))
         spec = None if has_origin else run_setup.recorded_spec(folder)
         if spec is None:
@@ -389,7 +369,6 @@ class Model:
 
         if data is not None:
             train, valid, hr_crop = self._open_data(data, settings)
-            check_crop(settings, hr_crop, self._scale)
         else:
             assert lr_path is not None and hr_path is not None      # checked above
             train, valid = self._open_records(lr_path, hr_path, settings)
@@ -421,7 +400,7 @@ class Model:
         run_setup.print_step(settings)
         run_setup.write_run_files(
             self._checkpoint_dir, recipe, self._instrument, forked_from=self._forked_from,
-            record=crops_record, new=not _checkpoint_exists(self._checkpoint_dir),
+            record=crops_record, new=not checkpoint_exists(self._checkpoint_dir),
             learned_knee_bounds=learned_knee_bounds(self._tf_model),
             data=None if data is None else data.describe())
         return Trainer(
@@ -493,6 +472,7 @@ class Model:
         if 0 <= n_batches < settings.steps:
             raise ValueError(f"{type(data).__name__}.train_dataset ends after {n_batches} batches, but the "
                              f"run has {settings.steps} steps; make it endless with .repeat()")
+        check_crop(settings, hr_crop, self._scale)
 
         def valid() -> tf.data.Dataset:
             batches = data.validation_dataset(batch_size=settings.batch_size)
@@ -505,8 +485,9 @@ class Model:
     def _reload(self) -> None:
         """Take over the weights that training left in the folder."""
         self._random_weights = False
-        if _checkpoint_exists(self._checkpoint_dir):
-            self._tf_model = self._load_fn(self._checkpoint_dir, self._scale, self._network.num_res_blocks)
+        if checkpoint_exists(self._checkpoint_dir):
+            self._tf_model = load_model_from_checkpoint(self._checkpoint_dir, self._scale,
+                                                        self._network.num_res_blocks)
             self.id = model_id_of_checkpoint(self._checkpoint_dir)
 
     def _build_training_pipeline(self, dirty_path: str, clean_path: str, batch_size: int,
@@ -582,9 +563,8 @@ class Model:
         """
         self._warn_if_untrained()
         network = self._network
-        _lr_display, sr_data = self._reconstruct_fn(
-            self._tf_model, arr, knee=network.asinh_knee, knees=network.asinh_knees)
-        return np.asarray(sr_data, dtype=np.float32)
+        _vis, sr = reconstruct(self._tf_model, arr, knee=network.asinh_knee, knees=network.asinh_knees)
+        return sr
 
     def upsample(self, lr: Image, *, store: Any = None) -> Image:
         """Super-resolve an observation.
@@ -620,9 +600,8 @@ class Model:
     def _select_bands(self, lr: Image) -> np.ndarray:
         """Return the bands that the network reads, in its order, after checking the pixel scale."""
         bands = self._band_names
-        channels = getattr(self._tf_model, "input_shape", (None,))[-1]
-        if channels is not None:                # older networks read VIS alone
-            bands = bands[:channels // len(self._network.asinh_knees or (None,))]
+        # Older networks read VIS alone.
+        bands = bands[:self._tf_model.input_shape[-1] // len(self._network.asinh_knees or (None,))]
         missing = [band for band in bands if band not in lr.band_names]
         if missing:
             raise ValueError(f"the model reads the bands {bands}; the image has {lr.band_names}, without "

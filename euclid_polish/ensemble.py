@@ -21,11 +21,11 @@ from euclid_polish.ensemble_registry import member_fingerprints as member_finger
 from euclid_polish.eval.subsets import eval_subset
 from euclid_polish.image import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
-from euclid_polish.model import Model, _checkpoint_exists
+from euclid_polish.model import Model
 from euclid_polish.training.kinds import check_retired
 from euclid_polish.training.members import MemberTrainSpec
 from euclid_polish.training.models.output_knee import learned_knee_bounds
-from euclid_polish.training.origin import write_origin
+from euclid_polish.training.origin import checkpoint_exists, write_origin
 from euclid_polish.training.recipe import (
     LEARNED_KNEE_BOUNDS_E,
     ExecutionSettings,
@@ -117,7 +117,7 @@ class EnsembleModel:
             raise ValueError("include_universal needs explicit labels")
         self.base_dir = base_dir
         folders = [folder for folder in ensemble_registry.active_member_dirs(base_dir)
-                   if os.path.isdir(folder) and _checkpoint_exists(folder)]
+                   if checkpoint_exists(folder)]
         if include_universal:
             folders += ensemble_registry.universal_member_dirs(base_dir)
         if labels is not None:
@@ -241,7 +241,7 @@ def _open_member(folder: str, spec: MemberTrainSpec, run: dict[str, Any], *, sca
 
     ``run`` holds the settings of the whole run.
     """
-    created = not (os.path.isdir(folder) and _checkpoint_exists(folder))
+    created = not checkpoint_exists(folder)
     os.makedirs(folder, exist_ok=True)
     asked = TrainingRecipe(network=spec.network(num_res_blocks),
                            execution=ExecutionSettings(seed=int(spec.seed)))

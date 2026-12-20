@@ -20,6 +20,7 @@ from euclid_polish.eval.model_identity import difference
 from euclid_polish.image.records import record_count, records_fingerprint
 from euclid_polish.io import atomic
 from euclid_polish.provenance.records import Artifact, Format
+from euclid_polish.training.origin import checkpoint_exists
 
 
 def sky_sr_dir() -> str:
@@ -143,8 +144,7 @@ def checkpoint_present(checkpoint: str | None = None) -> bool:
         base = ensemble_registry.default_ensemble_dir()
         name = ensemble_registry.production_name(base)
         return name is not None and checkpoint_present(os.path.join(base, name))
-    return (os.path.isfile(os.path.join(checkpoint, "checkpoint"))
-            or bool(glob.glob(os.path.join(checkpoint, "*.index"))))
+    return checkpoint_exists(checkpoint)
 
 
 def record_sr_cube(store, npy_path: str, subset: str, idx: int, *,
