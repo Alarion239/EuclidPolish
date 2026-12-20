@@ -14,7 +14,7 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.forward.artifacts import CosmicRays, HotPixels
-from euclid_polish.forward.noise import PoissonGaussianNoise
+from euclid_polish.forward.noise import GaussianNoise
 from euclid_polish.image import Image
 from euclid_polish.psf.model import ElasticWarp, EnsemblePSF, PSFModel
 from euclid_polish.sky.observation.blank_pixels import BlankPixelModel, draw_coverage_map
@@ -48,8 +48,11 @@ def observe(seed: int, *, star_plane: np.ndarray | None = None, parts: Callable[
 
 
 def custom_parts() -> dict[str, Any]:
-    """Another noise model and two more artifacts."""
-    return {"psf_sets_by_band": psf_sets(), "noise_model": PoissonGaussianNoise(),
+    """Another noise model and two more artifacts.
+
+    Photon counts would not do: where rounding differs, one draw more or less moves a pixel by electrons.
+    """
+    return {"psf_sets_by_band": psf_sets(), "noise_model": GaussianNoise(sigma_e=7.0),
             "extra_artifacts": (CosmicRays(rate=1e-3), HotPixels(fraction=1e-3))}
 
 
