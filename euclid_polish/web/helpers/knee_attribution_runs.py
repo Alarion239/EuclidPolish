@@ -41,6 +41,7 @@ from euclid_polish.image.collection import ImageSet
 from euclid_polish.image.core import Image as ImageRecord
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.io import atomic as atomic_files
+from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.io.fasrc_cache import records_local_dir
 from euclid_polish.io.npz import write_npz
 from euclid_polish.io.tolerant import read_json
@@ -187,6 +188,15 @@ def list_runs(limit: int = 200) -> list[dict[str, Any]]:
 # Models
 # --------------------------------------------------------------------------- #
 
+def _knees_of(folder: str) -> tuple[tuple[float, ...] | None, str | None]:
+    """The input knees of the network in ``folder``, and ``None``; or no knees and the reason its
+    ``origin.json`` cannot be read, so that one damaged file does not hide the other models."""
+    try:
+        return infer_checkpoint_asinh_knees(folder), None
+    except (DamagedFileError, OSError) as error:
+        return None, str(error)
+
+
 def candidate_models() -> list[dict[str, Any]]:
     """The panel's universal and milestone specs (:func:`.panel.panel_specs`)
     with their knees: available when the catalogue runs them and they read
@@ -198,19 +208,20 @@ def candidate_models() -> list[dict[str, Any]]:
             continue
         if item.kind == "milestone":
             member, _ = model_specs.milestone_of(item.reads[0])
-            knees = infer_checkpoint_asinh_knees(str(milestones.local_root() / member))
+            folder = str(milestones.local_root() / member)
         else:
-            name = ensemble_registry.member_name(item.reads[0])
-            knees = infer_checkpoint_asinh_knees(os.path.join(base, name))
+            folder = os.path.join(base, ensemble_registry.member_name(item.reads[0]))
+        knees, damaged = _knees_of(folder)
         details = dict(item.details or {})
-        reason = item.reason
-        if item.available and (not knees or len(knees) < 2):
+        reason = damaged or item.reason
+        if damaged is None and item.available and (not knees or len(knees) < 2):
             reason = "a single-knee model (nothing to split over knees)"
         out.append({"spec": item.spec, "label": item.label, "kind": item.kind,
                     "knees": [float(q) for q in knees] if knees else [],
                     "depth": details.get("num_res_blocks"),
-                    "available": bool(item.available and knees and len(knees) >= 2),
-                    "reason": None if (item.available and knees and len(knees) >= 2) else reason})
+                    "available": bool(damaged is None and item.available and knees and len(knees) >= 2),
+                    "reason": None if (damaged is None and item.available and knees and len(knees) >= 2)
+                    else reason})
     return out
 
 

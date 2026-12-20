@@ -107,3 +107,12 @@ def test_one_reader_of_origin_json(base):
     assert model_details.read_origin(str(base / "member_999")) == {}
     with pytest.raises(DamagedFileError, match=REASON):
         model_details.read_origin(str(base / "member_301"))
+
+
+def test_the_knees_list_keeps_the_others_and_gives_the_reason(client, base):
+    answer = client.get("/api/knee-attribution/models")
+    assert answer.status_code == 200
+    models = {model["spec"]: model for model in answer.get_json()["models"]}
+    assert models["universal:member_300"]["knees"]
+    damaged = models["universal:member_301"]
+    assert not damaged["available"] and REASON in damaged["reason"]
