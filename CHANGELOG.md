@@ -58,7 +58,10 @@ What behaves differently for code that already used the package:
   record settings do not change. The `Config` names (`CR_*`, `HOT_PIXEL_*`, `DEAD_PIXEL_*`, `STREAK_*`,
   `NOISE_MODEL`, `NOISE_TEXTURE_JITTER_*`, `SATURATION_*`, `STAR_SATURATION_RECT_*`, `STAR_SATURATION_MAX_RECTS`,
   `TRAIN_INFIELD_BRIGHT_MAG_MIN`, `SERSIC_*` and `Config.Color`) keep their values as copies, and a write to one
-  no longer changes these modules.
+  no longer changes these modules or the console. Training still reads `NOISE_MODEL`, so a new noise-model name
+  goes into `sky.observation.noise` and the copy together. `ArtifactConfig` is now frozen: pass its fields when
+  you make it. An unknown band in the saturation model and the color functions still raises `ValueError`, now
+  with the text of `EUCLID[name]`.
 
 - **Only single networks run.** The combiners, spatial gates, averages and spread of several networks, the
   ensemble evaluation and the freezing of ensemble studies are gone, with their scripts and console pages.

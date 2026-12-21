@@ -155,7 +155,8 @@ stages, the [noise](forward_model.md#noise) and the [artifacts](forward_model.md
 
 The noise levels are measured on Euclid's own noise maps. To measure them again, run
 `scripts/download_mer_noise_levels.py` with `plan`, `acquire` (it resumes) and `finalize`, commit the JSON and
-change `Config.NOISE_MODEL`.
+change `NOISE_MODEL` in `euclid_polish/sky/observation/noise.py` and its copy `Config.NOISE_MODEL`, which
+`tests/test_config_homes.py` keeps equal to it.
 
 ## Records
 

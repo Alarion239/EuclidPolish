@@ -145,7 +145,8 @@ observed = signal + sqrt(sky_rms² + max(signal, 0)) · depth · U
   typical depth has four exposures, a deeper one more.
 - `depth` is 1% of scatter between fields and, in one field of ten, a seam where one pointing ends.
 
-`Config.NOISE_MODEL` names this model. Records carry the name, and training refuses records of another model.
+`NOISE_MODEL` in `obs/noise.py` names this model. Records carry the name, and training refuses records of another
+model. `Config.NOISE_MODEL` is a copy that training still reads, so a new name goes into both.
 
 ### Detector artifacts
 

@@ -64,7 +64,7 @@ from euclid_polish.visualization.base import grayscale_norm
 ORIENTATIONS: tuple[int, ...] = (1, 2, 3, 4, 5)
 GRID_GALAXIES = 5
 # RGB channels as FITS band tokens (R, G, B) = (H, J, VIS), matching
-# Config.Color.RGB_SCHEMES["vis_nisp"] = (H_E, J_E, VIS).
+# visualization.color.RGB_SCHEMES["vis_nisp"] = (H_E, J_E, VIS).
 RGB_FITS_BANDS: tuple[str, str, str] = ("H", "J", "VIS")
 SINGLE_BANDS = tuple(TNG_FITS_BANDS)         # ("VIS", "Y", "J", "H")
 

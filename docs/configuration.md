@@ -118,6 +118,6 @@ so writing an instrument name is not supported. Its PSF defaults are copies of t
 home, and writing one changes nothing in the library. Its defaults of the simulated observation are copies
 too, of `ArtifactConfig`, `NoiseTextureJitter` and the constants of `sky.observation.noise`,
 `sky.observation.saturation`, `sky.observation.bright_star_recipe`, `sky.generation.profiles` and
-`visualization.color`. Writing one does not reach those modules, though training, the sky configuration and
-the console still read some of them from `Config`. Its other science values are plain class attributes.
+`visualization.color`. Writing one does not reach those modules, though training and the sky configuration
+still read `NOISE_MODEL`, `NOISE_TEXTURE_JITTER_*` and `TRAIN_INFIELD_BRIGHT_MAG_MIN` from `Config`. Its other science values are plain class attributes.
 `euclid_polish.Config` works but warns: new code uses `get_settings()` and the settings that each class takes.

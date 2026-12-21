@@ -14,7 +14,7 @@ never a deep-field run (PPOID ``...DATA_RELEASE_DEEP...``), matching the
 cutout server.
 
 The output table is NOT read by the generator: the Q1 table stays the noise
-model until a DR1 switch is decided (that bumps ``Config.NOISE_MODEL``).
+model until a DR1 switch is decided (that bumps ``sky.observation.noise.NOISE_MODEL``).
 
     python scripts/download_mer_noise_levels_dr1.py plan
     python scripts/download_mer_noise_levels_dr1.py acquire --max-minutes 120
