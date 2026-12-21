@@ -115,9 +115,9 @@ There are four kinds of setting, and each has one home.
   `defaults.<NAME>`, and `Config` computes its name from the same constant. The five observation defaults that
   generation uses too are read there by `RECIPES["training"]` of `euclid_polish/forward/recipes.py`, and the
   target PSF by `TARGET_PSF_FWHM_ARCSEC` of `euclid_polish/training/target_blur.py`. Change such a value there
-  only. `tests/test_config_homes.py` checks that it is written once and that no program but
-  `scripts/run_pipeline.py` reads the `Config` name, except the lab's evaluations, which read
-  `Config.TARGET_PSF_FWHM_ARCSEC` so that a write to it reaches them.
+  only. `tests/test_config_homes.py` checks that it is written once and that only these read the `Config`
+  name: `scripts/run_pipeline.py` (its four flag defaults) and, for `TARGET_PSF_FWHM_ARCSEC`, the lab's menu,
+  console helpers and evaluations, so that a write to it reaches them.
 - **A setting of the whole run** of `scripts/train_ensemble.py`, which every member shares, is made with
   `_run_wide(default, check, absent=<literal>)`. `absent` is what continuing a member whose `origin.json`
   lacks the setting uses. Add the setting to the `absent` table of

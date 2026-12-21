@@ -54,9 +54,9 @@ TRAINING = RECIPES["training"]
 LIVE_FORWARD = inspect.signature(OnTheFlyForward.__init__).parameters
 
 #: The ``Config`` names of training settings, with the setting's name. ``euclid_polish._training_defaults``
-#: holds their values under the setting's name in upper case. Every program, the lab's and the scripts
-#: included, reads these defaults with ``setting_default``, except the readers that ``CONFIG_READERS`` and
-#: ``READ_BY_THE_LAB`` name.
+#: holds their values under the setting's name in upper case. No program reads these ``Config`` names except
+#: the readers that ``CONFIG_READERS`` and ``READ_BY_THE_LAB`` name; programs read the default with
+#: ``setting_default``.
 SETTING_NAMES: dict[str, str] = {
     "TRAIN_PSF_WARP_PROB": "psf_warp_prob",
     "TRAIN_PSF_WARP_ALPHA_MAX": "psf_warp_alpha_max",
@@ -369,8 +369,8 @@ def test_the_recipe_and_the_target_blur_name_the_home():
 #: package (tests/test_run_pipeline_lazy_imports.py), so its training flags take the Config names.
 CONFIG_READERS = {"euclid_polish/config.py", "scripts/run_pipeline.py"}
 
-#: The names that the lab reads from Config, so that a write to one reaches it: the lab's evaluations blur
-#: their targets with Config.TARGET_PSF_FWHM_ARCSEC.
+#: The names that the lab reads from Config, so that a write to one reaches it: the lab's menu, console
+#: helpers and evaluations blur their targets with Config.TARGET_PSF_FWHM_ARCSEC.
 READ_BY_THE_LAB = {"TARGET_PSF_FWHM_ARCSEC"}
 
 

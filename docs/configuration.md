@@ -134,8 +134,8 @@ the scene augmentations, 30 in all) are computed from `euclid_polish._training_d
 settings, the recipe `RECIPES["training"]` of `euclid_polish.forward` and `training.target_blur` take. A write to
 one changes `Config` and never the training. It also changes the flag defaults of `scripts/run_pipeline.py` for
 the four names that it reads (`DEFAULT_TRAIN_STEPS`, `DEFAULT_BATCH_SIZE`, `DEFAULT_EVALUATE_EVERY`,
-`DEFAULT_NUM_RES_BLOCKS`), and a write to `TARGET_PSF_FWHM_ARCSEC` reaches the lab's menu, evaluations and
-console, which read it there. Its other training defaults are copies: of the bright-star switches of
+`DEFAULT_NUM_RES_BLOCKS`), and a write to `TARGET_PSF_FWHM_ARCSEC` reaches the lab's menu, console helpers and
+evaluations, which read it there. Its other training defaults are copies: of the bright-star switches of
 `RECIPES["training"]` and the constants of `forward.recipes` and `training.settings`, and of the constants beside
 the code that uses them: `training.target_blur`, `training.smooth_light`, `training.data`, `training.steps`,
 `SpikeLimits`, `Penalties`, `training.trainer`, `training.run_setup`, `training.models.common` and the in-field
