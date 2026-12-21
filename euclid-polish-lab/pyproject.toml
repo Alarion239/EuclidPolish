@@ -11,6 +11,7 @@ name = "euclid-polish-lab"
 # The same version as the library; tests/test_packaging.py checks that the two and the pin below agree.
 version = "0.2.0.dev0"
 description = "The EuclidPolish lab: web console, evaluation, studies, cluster and calibration tools"
+readme = "README.md"
 requires-python = ">=3.12"
 authors = [{ name = "Aleksandr Belotserkovtsev" }]
 keywords = ["astronomy", "Euclid", "super-resolution", "deconvolution", "image simulation"]
