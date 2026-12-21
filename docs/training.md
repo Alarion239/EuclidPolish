@@ -169,7 +169,8 @@ the network, and starts a new run if the folder has no checkpoint. To train long
 The recipe that a resume is given decides every setting; to go on with the settings of the run, read them from
 its file: `ep.TrainingRecipe.from_origin(read_origin(folder)).replace(steps=8000)` (`read_origin` is in
 `euclid_polish.training.origin`). `Model.train` with keywords instead of a recipe takes each setting of the
-whole run that the keywords leave out from the folder's `origin.json`.
+whole run that the keywords leave out from the folder's `origin.json`. The milestones of the folder must then
+be multiples of a new `evaluate_every` keyword; pass `milestones=()` to drop them.
 The learning rate is then that of the longer schedule at the current step, so it jumps up. The stream of
 examples starts again from its beginning.
 
@@ -249,6 +250,8 @@ member_257 or member_279 names `--evaluate-every 5000` and its milestones; one o
 to September names `--plateau-lr-enabled 1`.
 
 The settings that a continued member keeps from its file, such as the penalties and the galaxy blur, read as
-their defaults where an old file lacks them; old members trained with those off, and the defaults are off.
+their defaults where an old file lacks them. A file lacks a switch or a penalty because it was off, and their
+defaults are off. `isotropy_tolerance` reads as unset, which stands for 0.05, the tolerance of members 257 and
+258. `target_psf_fwhm_arcsec` reads as 0.066; member_10 trained before this target blur and continues with it.
 A test (`tests/test_continue_old_members.py`) fails when a changed default would reach such a member, and
 names the setting, which then needs an `absent` value.

@@ -21,6 +21,9 @@ continued member goes on as before whatever the default is today:
 | `isotropy_scales`, with a penalty | at one scale, periods of 3 to 21 px in a 64 px window | 2026-10-20 |
 | `real_equivariance_mask`, with a penalty | with every pixel charged, mask (0, 0) | 2026-11-25 |
 
+The settings of the whole run read their own `absent` values: see
+[Settings of the whole run](../training.md#settings-of-the-whole-run).
+
 ## What a continued member keeps
 
 `members.continue_identity`
