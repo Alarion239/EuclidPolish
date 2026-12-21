@@ -20,10 +20,8 @@ from euclid_polish.population.archive import (
     query_row,
     write_artifact,
 )
-from euclid_polish.sky.generation.priors.magnitude_law import (
-    StraightMagnitudeLaw,
-    fit_straight_region,
-)
+from euclid_polish.population.survey.straight_region import fit_straight_region
+from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.observation.calibration_release import (
     active_release,
     population_dir,
