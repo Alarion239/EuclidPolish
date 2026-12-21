@@ -93,10 +93,14 @@ export function diskCaption(disk: { used_bytes: number }, ours: number | null): 
   return `${formatBytes(ours)} of ${formatBytes(disk.used_bytes)} used is ours`;
 }
 
-/** The ONE rule (routes/system.py disk_level) that tones the bar here and raises the Home alert. */
-export function diskThresholdText(d: { warn_below_bytes: number; bad_below_bytes: number; warn_used_fraction: number }): string {
-  return `Warns below ${formatBytes(d.warn_below_bytes)} free or at ${Math.round(d.warn_used_fraction * 100)}% used (here and on Home); `
-    + `experiments stop below ${formatBytes(d.bad_below_bytes)}.`;
+/** The two rules of the disk: what tones the bar here and raises the Home alert (helpers/system_facts.py
+ *  disk_level), and what refuses an experiment (io/disk.py, `min_free_bytes`). */
+export function diskThresholdText(
+  d: { warn_below_bytes: number; bad_below_bytes: number; warn_used_fraction: number }, minFreeBytes: number,
+): string {
+  return `Warns below ${formatBytes(d.warn_below_bytes)} free or at ${Math.round(d.warn_used_fraction * 100)}% used; `
+    + `red below ${formatBytes(d.bad_below_bytes)}; an experiment is refused when less than `
+    + `${formatBytes(minFreeBytes)} would stay free.`;
 }
 
 /** The experiments' share of the disk as one line: the SR cache and

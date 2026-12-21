@@ -57,7 +57,7 @@ function DiskCard({ sys }: { sys: SystemInfo }) {
             </div>
             <ProgressBar value={d.used_fraction != null ? d.used_fraction * 100 : null} max={100}
               aria-label="Data disk used" tone={problem ? LEVEL_TONE[d.level] : "neutral"} />
-            <Caption>{diskCaption(d, sys.roots.total_bytes)}. {diskThresholdText(d)}</Caption>
+            <Caption>{diskCaption(d, sys.roots.total_bytes)}. {diskThresholdText(d, e.min_free_bytes)}</Caption>
           </div>
           <Caption>{experimentsLine(e)}</Caption>
         </div>

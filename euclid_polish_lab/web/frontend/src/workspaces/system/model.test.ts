@@ -62,8 +62,8 @@ describe("storage", () => {
     const GiB = 1024 ** 3;
     expect(diskCaption({ used_bytes: 427 * GiB }, 68 * GiB)).toBe("68 GiB of 427 GiB used is ours");
     expect(diskCaption({ used_bytes: 427 * GiB }, null)).toBe("427 GiB used; measure the data roots to see how much is ours");
-    expect(diskThresholdText({ warn_below_bytes: 25 * GiB, bad_below_bytes: 10 * GiB, warn_used_fraction: 0.95 }))
-      .toBe("Warns below 25 GiB free or at 95% used (here and on Home); experiments stop below 10 GiB.");
+    expect(diskThresholdText({ warn_below_bytes: 25 * GiB, bad_below_bytes: 10 * GiB, warn_used_fraction: 0.95 }, 5 * GiB))
+      .toBe("Warns below 25 GiB free or at 95% used; red below 10 GiB; an experiment is refused when less than 5 GiB would stay free.");
   });
   it("experiments line: nothing cached reads as words, not 0 B rows", () => {
     const GiB = 1024 ** 3;
