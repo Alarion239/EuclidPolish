@@ -1,9 +1,10 @@
 /* In-plot text painted after the series, each on a small surface-colored
    backing: band labels, guide labels and the point labels of a scatter. A
    label moves away from one already placed, or is left out when it has no
-   room. */
+   room. Of the places left it takes the first that covers no data. */
 import { LABEL_PX } from "./chartText";
 import { cssVar } from "./canvasEnv";
+import { dataUnder } from "./labelData";
 import type { Layout } from "./layout";
 import type { Band, PlotProps, Series } from "./types";
 
@@ -48,11 +49,16 @@ export function paintLabels(ctx: CanvasRenderingContext2D, L: Layout, p: PlotPro
   const placed: Box[] = [];
   const inPlot = (b: Box) => b.x >= m.l && b.x + b.w <= m.l + iw && b.y >= m.t && b.y + b.h <= m.t + ih;
   const free = (b: Box) => inPlot(b) && !placed.some((q) => overlaps(b, q));
+  const covers = dataUnder(L, series);
   const width = (text: string) => { ctx.font = `600 ${LABEL_PX}px ${o.sans}`; return ctx.measureText(text).width + 6; };
-  /** Draw at the first candidate (top-left corner) with room. */
-  const place = (text: string, color: string, at: { x: number; y: number }[], alpha = 1) => {
+  /** Draw at the first candidate (top-left corner) with room and no data
+   *  under it; else at the first of `at` with room. `more` are places tried
+   *  only to keep clear of the data. */
+  const place = (text: string, color: string, at: { x: number; y: number }[], alpha = 1, more: typeof at = []) => {
     const w = width(text);
-    const box = at.map((c) => ({ x: c.x, y: c.y, w, h: H })).find(free);
+    const boxes = (list: typeof at) => list.map((c) => ({ x: c.x, y: c.y, w, h: H }));
+    const clear = (b: Box) => free(b) && !covers(b);
+    const box = boxes([...at, ...more]).find(clear) ?? boxes(at).find(free);
     if (!box) return;
     placed.push(box);
     ctx.save(); o.clipPlot();
@@ -87,15 +93,17 @@ export function paintLabels(ctx: CanvasRenderingContext2D, L: Layout, p: PlotPro
     if (!Number.isFinite(v) || v < lo - 0.5 || v > hi + 0.5) continue;
     const color = legible(g.color, surface, dim);
     const w = width(g.label), before = g.labelSide === "before";
-    let at: { x: number; y: number }[];
+    let at: { x: number; y: number }[], more: typeof at = [];
     if (g.axis === "x") {
       const sides = before ? [v - 3 - w, v + 3] : [v + 3, v - 3 - w];
-      at = [0, 1, 2, 3].flatMap((row) => sides.map((x) => ({ x, y: m.t + 18 + row * H })));
+      const row = (y: number) => sides.map((x) => ({ x, y }));
+      at = [0, 1, 2, 3].flatMap((i) => row(m.t + 18 + i * H));
+      more = Array.from({ length: Math.ceil(ih / H) }, (_, i) => row(m.t + 2 + i * H)).flat();
     } else {
       const sides = before ? [v - H - 2, v + 2] : [v + 2, v - H - 2];
       at = [m.l + 4, m.l + iw - w - 4].flatMap((x) => sides.map((y) => ({ x, y })));
     }
-    place(g.label, color, at, Math.max(0.85, g.alpha ?? 1));
+    place(g.label, color, at, Math.max(0.85, g.alpha ?? 1), more);
   }
 
   series.forEach((s, si) => {

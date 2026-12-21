@@ -7,7 +7,7 @@ import Plot, { modelColor } from "./Plot";
 import { seriesToCSV } from "./plotModel";
 
 type Drawn = { text: string; x: number; y: number; font: string; fill: string };
-type Op = { op: "text"; text: string } | { op: "rect"; fill: string } | { op: "stroke"; color: string };
+type Op = { op: "text"; text: string } | { op: "rect"; fill: string; x: number; y: number; w: number; h: number } | { op: "stroke"; color: string };
 
 function record() {
   const texts: Drawn[] = [];
@@ -20,7 +20,7 @@ function record() {
         ops.push({ op: "text", text: String(s) });
       };
       if (k === "measureText") return (s: string) => ({ width: String(s).length * 6.6 });
-      if (k === "fillRect") return () => { ops.push({ op: "rect", fill: String(t.fillStyle) }); };
+      if (k === "fillRect") return (x: number, y: number, w: number, h: number) => { ops.push({ op: "rect", fill: String(t.fillStyle), x, y, w, h }); };
       if (k === "stroke") return () => { ops.push({ op: "stroke", color: String(t.strokeStyle) }); };
       if (k in t) return t[k];
       return () => {};
@@ -77,7 +77,7 @@ describe("chart text", () => {
     const series = c.ops.findIndex((o) => o.op === "stroke" && o.color === "red");
     expect(series).toBeGreaterThanOrEqual(0);
     expect(at).toBeGreaterThan(series);
-    expect(c.ops[at - 1]).toEqual({ op: "rect", fill: "#ffffff" });
+    expect(c.ops[at - 1]).toMatchObject({ op: "rect", fill: "#ffffff" });
   });
 
   it("keeps a readable guide color for its label and replaces a pale one", () => {
@@ -100,6 +100,31 @@ describe("chart text", () => {
     expect(apartX || Math.abs(median.y - p5.y) >= 14).toBe(true);
     expect(named(c.texts, "fit")).toBeTruthy();
     expect(named(c.texts, "Q1 count support to turnover")).toBeUndefined();
+  });
+
+  /** The backing of a label and whether it covers the pixel (x, y). */
+  const backing = (c: ReturnType<typeof record>, text: string) => {
+    const at = c.ops.map((o) => o.op === "text" && o.text === text).lastIndexOf(true);
+    return c.ops[at - 1] as Extract<Op, { op: "rect" }>;
+  };
+
+  it("keeps a guide label off a bar that stands under its first place", () => {
+    const c = start();
+    // one tall bar from x = 5 to 5.2, just right of the guide, up to the top of the plot
+    render(<Plot xDomain={[0, 10]} yDomain={[0, 100]} guides={[{ axis: "x", v: 5, label: "p5" }]}
+      series={[{ x: [4.9, 5.1, 5.3], y: [0, 100, 0], color: "red", mode: "histogram" }]} />);
+    const box = backing(c, "p5");
+    // the plot is 576 px wide from x = 42: the bar covers 42 + 576 * [0.5, 0.52]
+    expect(box.x + box.w <= 330 || box.x >= 42 + 576 * 0.52).toBe(true);
+  });
+
+  it("keeps a guide label off a curve that crosses its first place", () => {
+    const c = start();
+    render(<Plot xDomain={[0, 10]} yDomain={[0, 100]} guides={[{ axis: "x", v: 5, label: "median" }]}
+      series={[{ x: [0, 10], y: [90, 90], color: "red" }]} />);
+    const box = backing(c, "median");
+    const curve = 12 + 0.1 * 270;                      // the pixel row of y = 90
+    expect(curve < box.y || curve > box.y + box.h).toBe(true);
   });
 
   it("skips caller tick labels that would print on each other", () => {
