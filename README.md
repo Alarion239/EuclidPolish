@@ -19,11 +19,11 @@ simulates and trains for another camera.
      alt="Simulated galaxies: the Euclid-like input in VIS and H, the super-resolved image and the truth">
 
 *Simulated galaxies. From left to right: the input in VIS and in H, the super-resolved color image, the true
-sky. Made with an earlier network of this project.*
+sky. Made with one of this project's networks.*
 
 ## Install
 
-Python 3.12 or newer. There is no release on PyPI yet, so install from a clone:
+Python 3.12 or newer. There is no release on PyPI, so install from a clone:
 
 ```bash
 git clone https://github.com/Alarion239/EuclidPolish.git && cd EuclidPolish
@@ -31,11 +31,16 @@ pip install ".[tensorflow]"        # use and train networks
 pip install .                      # only PSFs, noise and the forward model; no TensorFlow
 ```
 
-Other extras: `simulate` (galaxies from IllustrisTNG, strong lenses) and `plot` (figures). The lab (the
-console, archive downloads, PSF extraction, evaluation and the cluster tools) is a second package,
-`euclid-polish-lab`. Install both from the clone with `pip install . ./euclid-polish-lab`: name the library's
-folder too, so that pip takes it from the clone. To work on the code itself, use the conda environment in
-[docs/lab_setup.md](docs/lab_setup.md).
+Other extras: `simulate` (galaxies from IllustrisTNG, strong lenses) and `plot` (figures).
+
+**Start with the [tutorial](docs/tutorial.md):** describe a camera, simulate it, train a small network and
+super-resolve an image, in about five minutes on a laptop CPU, with no data files.
+
+**The lab.** This group's research code is a second package in the same repository, `euclid-polish-lab`: the
+web console, archive downloads, PSF extraction, population calibration, evaluation and the cluster tools.
+Install both from the clone with `pip install . ./euclid-polish-lab`, naming the library's folder too, so
+that pip takes the library from the clone. Its [README](euclid-polish-lab/README.md) says how to start the
+console. To work on the code itself, use the conda environment in [docs/lab_setup.md](docs/lab_setup.md).
 
 ## Super-resolve
 
@@ -82,14 +87,18 @@ There are two models, and a recipe for each:
 - **EuclidPOLISH** (`ep.TrainingRecipe.euclid_polish()`) reads the image in several stretches at once, so that
   faint light and bright cores count alike, and returns electrons. This group's Euclid network is one of these.
 
+Continuing from the Simulate example:
+
 ```python
-data = ep.SimulatedPairs(ep.SersicScenes(size=256, instrument=camera), forward, target_fwhm_arcsec=0.13)
+data = ep.SimulatedPairs(ep.SersicScenes(size=256, instrument=camera), forward, hr_crop=96,
+                         target_fwhm_arcsec=0.13)
 model = ep.train(data, "runs/mycam", recipe=ep.TrainingRecipe.small(steps=2000))
 sr = model(observation.lr)
 ```
 
-`small` is a small POLISH network for trying things out, which takes about ten minutes on a laptop. Its scenes are simple
-Sérsic galaxies and are not calibrated, so do not use it for science.
+`small` is a small POLISH network for trying things out. Here it trains on crops of 96 pixels (`hr_crop`)
+and takes about a minute and a half on a 10-core laptop CPU. Its scenes are simple Sérsic galaxies and are
+not calibrated, so do not use it for science.
 
 From a shell, for Euclid:
 
@@ -99,7 +108,9 @@ euclid-polish train --psf gaussian --steps 2000 --out runs/mine
 euclid-polish upsample --model runs/mine --files demo/lr.fits --out demo/sr.fits
 ```
 
-[examples/](examples) has four short scripts that need no data files.
+[examples/](examples) has four short scripts that need no data files. `train_small.py` and
+`super_resolve.py` need the `tensorflow` extra, and `super_resolve.py` uses the network that
+`train_small.py` trains.
 
 ## What you can replace
 
@@ -117,11 +128,13 @@ euclid-polish upsample --model runs/mine --files demo/lr.fits --out demo/sr.fits
 
 ## Documentation
 
-- [Concepts](docs/concepts.md): units, grids, bands, knees. Read this first.
+- [Tutorial](docs/tutorial.md): the whole path in five minutes. Read this first.
+- [Concepts](docs/concepts.md): units, grids, bands, knees.
 - [Inference](docs/inference.md), [forward model](docs/forward_model.md), [training](docs/training.md),
   [extending](docs/extending.md)
 - [All pages](docs/index.md), with those on reproducing the Euclid networks: data preparation, production
   training, evaluation, the web console and the cluster
+- [The lab](euclid-polish-lab/README.md): the console and the research tools
 - [Changelog](CHANGELOG.md), [contributing](CONTRIBUTING.md), [references](docs/references.md)
 
 ## Limits

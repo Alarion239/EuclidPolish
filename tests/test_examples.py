@@ -280,6 +280,20 @@ def test_documented_euclid_polish_commands_parse() -> None:
         app.build_parser().parse_args(arguments)
 
 
+@pytest.mark.slow
+@pytest.mark.tensorflow
+def test_readme_shell_commands_run(anywhere: Path) -> None:
+    found = [words[1:] for name, words in DOCUMENTED if name == "README.md" and words[0] == "euclid-polish"]
+    assert [arguments[0] for arguments in found] == ["simulate", "train", "upsample"]
+    for arguments in found:
+        if arguments[0] == "train":   # two steps of a one-block network instead of 2000
+            steps = arguments.index("--steps") + 1
+            arguments = [*arguments[:steps], "2", *arguments[steps + 1:], "--set", "num_res_blocks=1",
+                         "--set", "evaluate_every=1", "--set", "lr_warmup_steps=0"]
+        assert app.main(arguments) == 0, arguments
+    assert ep.Image.from_fits("demo/sr.fits").shape == (256, 256, 4)
+
+
 @pytest.mark.tensorflow
 def test_documented_training_commands(tmp_path: Path) -> None:
     script = "scripts/train_ensemble.py"
