@@ -165,14 +165,21 @@ for axis, (title, image) in zip(axes, [("observed", lr), ("super-resolved", sr),
     axis.imshow(np.arcsinh(per_arcsec2 / 5000), origin="lower", cmap="gray", vmin=0, vmax=5)
     axis.set_title(f"{title}, {image.pixel_scale_arcsec} arcsec/px")
     axis.set_axis_off()
+
 figure.savefig("mycam.png", dpi=100, bbox_inches="tight")
 print(ep.Image.from_fits("sr.fits").shape)
 ```
 
-You see the shape of the saved cube, `(128, 128, 2)`, and `mycam.png` holds the three panels: the noisy
-observation with blocky 0.2 arcsec pixels, the network's sharper and smoother image, and the true sky. The
-true sky shows the galaxies at full sharpness; the network aims at the sky seen through a 0.2 arcsec PSF, so
-small knots stay soft, and galaxies that the noise hides in the observation stay hidden.
+You see the shape of the saved cube:
+
+```text
+(128, 128, 2)
+```
+
+`mycam.png` holds the three panels: the noisy observation with blocky 0.2 arcsec pixels, the network's
+sharper and smoother image, and the true sky. The true sky shows the galaxies at full sharpness; the network
+aims at the sky seen through a 0.2 arcsec PSF, so small knots stay soft, and galaxies that the noise hides in
+the observation stay hidden.
 
 ## 7. Load the network again
 
@@ -210,9 +217,9 @@ Image(64x64, bands=VIS,Y_E,J_E,H_E, 0.1 arcsec/px, role=lr)
 
 ## Train a real network
 
-The tiny network of this page learns nothing useful. It trains for 1,000 steps of 4 crops, a thousandth of a default run,
-on a sky that `SersicScenes` makes up without calibration. Use it to check
-that your camera, forward model and files fit together, not to measure anything.
+The tiny network of this page is not calibrated. It trains for 1,000 steps of 4 crops, a thousandth of a
+default run, on a sky that `SersicScenes` makes up without calibration. Use it to check that your camera,
+forward model and files fit together, not to measure anything.
 
 A real network trains with the defaults of `TrainingRecipe()`: 1,000,000 steps at batch 4, with 32 blocks, on a
 GPU. `TrainingRecipe.euclid_polish()` is EuclidPOLISH, the network that reads
