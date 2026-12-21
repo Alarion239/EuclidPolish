@@ -55,7 +55,8 @@ LIVE_FORWARD = inspect.signature(OnTheFlyForward.__init__).parameters
 
 #: The ``Config`` names of training settings, with the setting's name. ``euclid_polish._training_defaults``
 #: holds their values under the setting's name in upper case. Every program, the lab's and the scripts
-#: included, reads these defaults with ``setting_default``.
+#: included, reads these defaults with ``setting_default``, except the readers that ``CONFIG_READERS`` and
+#: ``READ_BY_THE_LAB`` name.
 SETTING_NAMES: dict[str, str] = {
     "TRAIN_PSF_WARP_PROB": "psf_warp_prob",
     "TRAIN_PSF_WARP_ALPHA_MAX": "psf_warp_alpha_max",
