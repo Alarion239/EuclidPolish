@@ -95,27 +95,26 @@ Extra artifacts come after stage 9 and change no other draw.
 `ObservationSimulator.process` runs stages 1 to 9. Live training (`OnTheFlyForward.crops`)
 changes the scene first (L1 to L4), calls `process`, then runs L5 and L6.
 
-Modules are under `euclid_polish/`; `obs/` stands for `sky/observation/`. "When" names
-the setting that turns a stage on; a stage without one always runs.
+"When" names the setting that turns a stage on; a stage without one always runs.
 
 | | Stage | What it does | When | Module |
 |---|---|---|---|---|
-| L1 | Galaxy blur | Gaussian smoothing of the galaxies, same width in every band | `galaxy_blur_prob` | `training/forward_onthefly.py` |
-| L2 | Flux scale | Multiplies the galaxies by one factor | `galaxy_flux_scale_prob` | `training/forward_onthefly.py` |
-| L3 | Smooth light | Adds a piece of one large Sersic galaxy | `smooth_light_prob` | `training/smooth_light.py` |
-| L4 | Stars | Deposits a new set of stars on the star plane, then those brighter than the stellar law | `inject_stars`, `infield_bright_stars` | `sky/generation/scene_stars.py` |
-| 1 | PSF | Takes one kernel per band for the whole scene, rolls it, warps it | `randomize_psf` (else the mean kernel) | `psf/model.py`, `psf/core.py` |
-| 2 | Convolution | FFT for the scene, direct stamping for stars in and around the field | | `obs/optics.py`, `psf/fast_ops.py` |
-| 3 | Rebin | Sums 2x2 pixels | | `image/core.py` |
-| 4 | Far field | Halo and spikes of stars beyond the kernel stamp. The result so far is the noise-free *trigger* | `bright_star_far_field`, `off_field_stars` | `obs/bright_star_light.py`, with `far_field.py` and `off_field_stars.py` |
-| 5 | Noise | Median of dithered exposures, scaled by the sky level and the photon noise | `add_noise` | `obs/noise.py` |
-| 6 | Detector artifacts | Cosmic rays, hot pixels, streaks, dead pixels | `add_artifacts`, with noise | `obs/artifacts.py` |
-| 7 | Distant-star wings | A straight wing of a star far outside the field | `add_distant_star_wings`, stage 6 on, `off_field_stars` off | `obs/field_variations.py` |
-| 8a | Saturation blackout | Zeroes rectangles where the trigger passes the well | `add_saturation`, no `blank_pixels` | `obs/saturation.py` |
-| 8b | Blank pixels | Zeroes what every exposure lost (star cores, persistence, cosmic rays); adds persistence light | `blank_pixels` | `obs/blank_pixels.py` |
-| 9 | Trails | Zeroes the bleed and persistence trails of bright stars | `bright_star_trails` and 8b | `obs/bright_star_trails.py` |
-| L5 | NISP artifacts | Pastes real single-band artifacts, then masks them as the viewer does | `nisp_artefacts_mode` | `obs/nisp_artefacts.py` |
-| L6 | Target and crops | Blurs the target, cuts aligned crops | | `training/target_blur.py`, `training/forward_onthefly.py` |
+| L1 | Galaxy blur | Gaussian smoothing of the galaxies, same width in every band | `galaxy_blur_prob` | `euclid_polish/training/forward_onthefly.py` |
+| L2 | Flux scale | Multiplies the galaxies by one factor | `galaxy_flux_scale_prob` | `euclid_polish/training/forward_onthefly.py` |
+| L3 | Smooth light | Adds a piece of one large Sersic galaxy | `smooth_light_prob` | `euclid_polish/training/smooth_light.py` |
+| L4 | Stars | Deposits a new set of stars on the star plane, then those brighter than the stellar law | `inject_stars`, `infield_bright_stars` | `euclid_polish/sky/generation/scene_stars.py` |
+| 1 | PSF | Takes one kernel per band for the whole scene, rolls it, warps it | `randomize_psf` (else the mean kernel) | `euclid_polish/psf/model.py`, `euclid_polish/psf/core.py` |
+| 2 | Convolution | FFT for the scene, direct stamping for stars in and around the field | | `euclid_polish/sky/observation/optics.py`, `euclid_polish/psf/fast_ops.py` |
+| 3 | Rebin | Sums 2x2 pixels | | `euclid_polish/image/core.py` |
+| 4 | Far field | Halo and spikes of stars beyond the kernel stamp. The result so far is the noise-free *trigger* | `bright_star_far_field`, `off_field_stars` | `euclid_polish/sky/observation/bright_star_light.py`, with `far_field.py` and `off_field_stars.py` beside it |
+| 5 | Noise | Median of dithered exposures, scaled by the sky level and the photon noise | `add_noise` | `euclid_polish/sky/observation/noise.py` |
+| 6 | Detector artifacts | Cosmic rays, hot pixels, streaks, dead pixels | `add_artifacts`, with noise | `euclid_polish/sky/observation/artifacts.py` |
+| 7 | Distant-star wings | A straight wing of a star far outside the field | `add_distant_star_wings`, stage 6 on, `off_field_stars` off | `euclid_polish/sky/observation/field_variations.py` |
+| 8a | Saturation blackout | Zeroes rectangles where the trigger passes the well | `add_saturation`, no `blank_pixels` | `euclid_polish/sky/observation/saturation.py` |
+| 8b | Blank pixels | Zeroes what every exposure lost (star cores, persistence, cosmic rays); adds persistence light | `blank_pixels` | `euclid_polish/sky/observation/blank_pixels.py` |
+| 9 | Trails | Zeroes the bleed and persistence trails of bright stars | `bright_star_trails` and 8b | `euclid_polish/sky/observation/bright_star_trails.py` |
+| L5 | NISP artifacts | Pastes real single-band artifacts, then masks them as the viewer does | `nisp_artefacts_mode` | `euclid_polish/sky/observation/nisp_artefacts.py` |
+| L6 | Target and crops | Blurs the target, cuts aligned crops | | `euclid_polish/training/target_blur.py`, `euclid_polish/training/forward_onthefly.py` |
 
 Stages 1 to 7 run band by band, in the order VIS, Y, J, H. Stages 8 and 9 run on the
 four bands together. A source saturates on the trigger, so a cosmic ray cannot black
@@ -131,27 +130,27 @@ warp is uniform between 0 and `psf_warp_alpha_max`. Only the observation is warp
 
 ### Noise
 
-`obs/noise.py` imitates the merged mosaics, not the readout of a detector:
+`euclid_polish/sky/observation/noise.py` imitates the merged mosaics, not the readout of a detector:
 
 ```
 observed = signal + sqrt(sky_rms² + max(signal, 0)) · depth · U
 ```
 
-- `sky_rms` is one row per scene of `obs/mer_noise_levels.json`: the levels of the four bands in Euclid's own
-  noise maps, at 294 positions of Q1.
+- `sky_rms` is one row per scene of `euclid_polish/sky/observation/mer_noise_levels.json`: the levels of the
+  four bands in Euclid's own noise maps, at 294 positions of Q1.
 - `U` is noise of unit size with the texture of the mosaics. White noise is made for every exposure on the
   detector grid (0.10" in VIS, 0.30" in NISP), shifted by a dither, resampled bilinearly and combined with the
   median, as the Euclid pipeline does. Neighboring NISP pixels are therefore strongly correlated. A scene of
   typical depth has four exposures, a deeper one more.
 - `depth` is 1% of scatter between fields and, in one field of ten, a seam where one pointing ends.
 
-`NOISE_MODEL` in `obs/noise.py` names this model. Records carry the name, and training refuses records of another
-model. `Config.NOISE_MODEL` is a copy that no library module reads; `tests/test_config_homes.py` keeps it equal to
-the name here.
+`NOISE_MODEL` in `euclid_polish/sky/observation/noise.py` names this model. Records carry the name, and
+training refuses records of another model. `Config.NOISE_MODEL` is a copy that no library module reads;
+`tests/test_config_homes.py` keeps it equal to the name here.
 
 ### Detector artifacts
 
-`obs/artifacts.py`: what is left in the mosaics after Euclid's own rejection.
+`euclid_polish/sky/observation/artifacts.py`: what is left in the mosaics after Euclid's own rejection.
 
 | Artifact | How many | Light |
 |---|---|---|

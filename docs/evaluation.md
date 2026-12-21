@@ -7,8 +7,8 @@ clear in the other.
 ## Which model runs
 
 Evaluations run the network that the registry names as production, and stop with an error when there is none
-(`eval/production_model.py`). For a network in your own code use `ep.load_model` ([inference](inference.md)).
-Other tools take a model by name:
+(`euclid_polish_lab/eval/production_model.py`). For a network in your own code use `ep.load_model`
+([inference](inference.md)). Other tools take a model by name:
 
 | Name | Model |
 |---|---|
@@ -16,7 +16,7 @@ Other tools take a model by name:
 | `universal:member_NNN` | A registered network |
 | `milestone:member_NNN@STEP` | The state of a network at a kept step |
 
-Saved results of older models (`mean`, `rbf`, `gate:<name>`) still open, but these models can not run any more.
+Saved results of the models `mean`, `rbf` and `gate:<name>` open, but no model runs under these names.
 
 ## The model test battery
 
@@ -33,15 +33,17 @@ records. `--study NAME` freezes the result for Figures › Studies.
 
 On the `test` split, which training never sees:
 
-- **PSNR against knee** (`eval/knee_psnr.py`): the PSNR of `asinh(x / knee)` at 21 knees from 0.1 to 10⁴ e⁻, and
-  its mean over log(knee), the **knee-integrated PSNR**. This is the number to compare networks with, because
-  it does not depend on the knees they were trained with.
+- **PSNR against knee** (`euclid_polish_lab/eval/knee_psnr.py`): the PSNR of `asinh(x / knee)` at 21 knees
+  from 0.1 to 10⁴ e⁻, and its mean over log(knee), the **knee-integrated PSNR**. This is the number to compare
+  networks with, because it does not depend on the knees they were trained with.
 - **Stretched PSNR**: the same at the single knee of 100 e⁻, usually quoted for VIS.
-- **Power spectra** (`eval/power_spectrum.py`, `eval/model_spectra.py`): amplitude and coherence with the truth
-  at each scale. Power above 5 cycles per arcsec is beyond the sampling of the input.
-- **Direction of the error** and the pixel-grid detector `AxisExcess` (`training/grid_penalty.py`).
-- **Knee attribution** (`eval/knee_attribution.py`, `scripts/knee_pixel_types.py`): which input knees and bands
-  a pixel of the result depends on.
+- **Power spectra** (`euclid_polish_lab/eval/power_spectrum.py`, `euclid_polish_lab/eval/model_spectra.py`):
+  amplitude and coherence with the truth at each scale. Power above 5 cycles per arcsec is beyond the sampling
+  of the input.
+- **Direction of the error** and the pixel-grid detector `AxisExcess`
+  (`euclid_polish_lab/training/grid_penalty.py`).
+- **Knee attribution** (`euclid_polish_lab/eval/knee_attribution.py`, `scripts/knee_pixel_types.py`): which
+  input knees and bands a pixel of the result depends on.
 
 ## On real sky
 

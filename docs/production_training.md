@@ -5,11 +5,13 @@ The networks this group uses on Euclid images are trained with `scripts/train_en
 the console. For your own data or instrument, use [`ep.train`](training.md) instead.
 
 **Which model is production** is recorded in `ckpt/ensemble_registry.json` and changes with time.
-`ep.load_model("production")` loads it. Earlier ones are listed in [decisions/models.md](decisions/models.md).
+`ep.load_model("production")` loads it. [decisions/models.md](decisions/models.md) lists every network
+that has been production.
 
 ## Network
 
-`training/models/wdsr.py`: WDSR ([Yu+ 2018](https://arxiv.org/abs/1808.08718)) with WDSR-B residual blocks.
+`euclid_polish/training/models/wdsr.py`: WDSR ([Yu+ 2018](https://arxiv.org/abs/1808.08718)) with WDSR-B
+residual blocks.
 
 - A 3×3 convolution, the residual blocks (1×1 to six times the width, ReLU, 1×1 to 0.8 of the width, 3×3; 32
   filters), a 3×3 convolution and a 2× pixel shuffle. Weight normalization, no batch normalization.
@@ -25,10 +27,10 @@ the console. For your own data or instrument, use [`ep.train`](training.md) inst
 - **Loss:** root mean square error of the stretched images at each of the eight knees, combined as a geometric
   mean, so that faint light and bright cores count alike (`--loss l2`). Detail below the
   pixel noise earns nothing (`--loss-floor 1`).
-- **Isotropy penalty** (`training/isotropy.py`): averaged over recent batches, the error must not prefer a
-  direction. Without it, networks with very low knees paint a grid along the pixel axes.
-- **Real-sky penalty** (`training/equivariance.py`), optional: a turned real cutout must give the turned
-  result. It needs a file of real cutouts, made by `scripts/build_real_equivariance_tiles.py`.
+- **Isotropy penalty** (`euclid_polish/training/isotropy.py`): averaged over recent batches, the error must
+  not prefer a direction. Without it, networks with very low knees paint a grid along the pixel axes.
+- **Real-sky penalty** (`euclid_polish/training/equivariance.py`), optional: a turned real cutout must give
+  the turned result. It needs a file of real cutouts, made by `scripts/build_real_equivariance_tiles.py`.
 - **Schedule:** Adam, linear warmup over 2000 steps to 5·10⁻⁴, then a cosine to 2·10⁻⁵.
 
 A learned knee keeps falling as training goes on and does not converge. Its values are printed at every

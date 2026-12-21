@@ -42,9 +42,10 @@ SKIRT surface brightness in MJy/sr. The constants are in `euclid_polish/instrume
 
 ## Scenes
 
-`SkySimulator.simulate_field` (`sky/generation/sky_simulator.py`) renders a clean `(N, N, 4)` scene on the
-0.05″ grid. The production size is 510 HR pixels, 25.5″ on a side; the side is a multiple of 6. A scene has
-three Poisson populations with uniform positions and a random stream each. Clustering is not modeled.
+`SkySimulator.simulate_field` (`euclid_polish/sky/generation/sky_simulator.py`) renders a clean `(N, N, 4)`
+scene on the 0.05″ grid. The production size is 510 HR pixels, 25.5″ on a side; the side is a multiple of 6. A
+scene has three Poisson populations with uniform positions and a random stream each. Clustering is not
+modeled.
 
 | Population | Drawn from | Rendered as |
 |---|---|---|
@@ -53,19 +54,20 @@ three Poisson populations with uniform positions and a random stream each. Clust
 | Strong lenses | `Config.LENS_*` and the TNG atlas | lenstronomy: SIE with external shear, TNG deflector and source |
 
 With a positive star density, generation stops without a star prior. The console also refuses to submit without
-the galaxy prior; a direct call of `run_pipeline.py` without one uses the [fallback](#older-priors).
+the galaxy prior; a direct call of `run_pipeline.py` without one uses the [fallback](#fallback-priors).
 
 ### Field galaxies
 
-`JointGalaxyPopulationPrior` (`sky/generation/cosmos_tng_prior.py`) reads
+`JointGalaxyPopulationPrior` (`euclid_polish/sky/generation/cosmos_tng_prior.py`) reads
 `data/population_comparison/calibrations/joint_galaxy_population_active.json`. For each galaxy:
 
 1. **Size.** The circularized VIS Sérsic R_e, 0.03 to 10″, from the fitted radius law.
 2. **Brightness.** The VIS magnitude in the MER aperture of 2 FWHM, 14 to 29, given the radius. The integral
    of the law sets the number of galaxies per area.
-3. **Colors and star formation.** A quantile forest (`sky/generation/priors/conditional_color_sfr.py`) picks
-   a real Q1 galaxy of that magnitude and radius, with the measurement noise removed by deconvolution. It gives
-   three NISP/VIS flux ratios and a star-formation rate. No redshift is drawn.
+3. **Colors and star formation.** A quantile forest
+   (`euclid_polish/sky/generation/priors/conditional_color_sfr.py`) picks a real Q1 galaxy of that magnitude
+   and radius, with the measurement noise removed by deconvolution. It gives three NISP/VIS flux ratios and a
+   star-formation rate. No redshift is drawn.
 4. **Shape.** A TNG galaxy of the same rank in star formation, among those natively large enough.
 5. **Rendering.** The image is rotated and reduced to R_e. Its VIS flux in the aperture, measured after
    smoothing with the drawn MER FWHM, is scaled to the drawn magnitude, the other bands to the drawn colors.
@@ -75,17 +77,18 @@ written to `sources_<split>.csv`. [Population model](population_model.md) has th
 
 ### Stars
 
-`EmpiricalStellarPrior` (`sky/generation/stellar_sed.py`) reads `star_population_active.json`, which is fitted
-to Euclid data alone. VIS magnitudes from 12 to 25 follow the straight part of the Q1 counts; Gaia counts are
-only a comparison. Colors are resampled from Q1 point sources of similar magnitude and deconvolved.
+`EmpiricalStellarPrior` (`euclid_polish/sky/generation/stellar_sed.py`) reads `star_population_active.json`,
+which is fitted to Euclid data alone. VIS magnitudes from 12 to 25 follow the straight part of the Q1 counts;
+Gaia counts are only a comparison. Colors are resampled from Q1 point sources of similar magnitude and
+deconvolved.
 
 Scenes are stored without stars. Each field's stars are in the source table, and the forward model adds them.
 Live training draws new stars on every visit, so its training split has none.
 
 ### Strong lenses
 
-`sky/generation/lens_population.py` draws a TNG deflector and source. The velocity dispersion follows from the
-deflector's stellar mass through the Faber-Jackson relation, so `--lens-sigma-v-min-kms` and
+`euclid_polish/sky/generation/lens_population.py` draws a TNG deflector and source. The velocity dispersion
+follows from the deflector's stellar mass through the Faber-Jackson relation, so `--lens-sigma-v-min-kms` and
 `--lens-sigma-v-max-kms` have **no effect**; they exist so that recorded commands still parse. Redshifts and
 geometry follow Collett (2015). The Einstein radius is between 0.10 and 3.5″. The light is rendered at its
 redshift, with a surface-brightness limit of 28 mag/arcsec² in VIS, and then given empirical colors. The
@@ -100,8 +103,9 @@ density is a setting (System › Config, `--lens-density-arcmin2`).
   [Kovačić+ 2025](https://arxiv.org/abs/2501.14408). A galaxy counts only when its `.done` marker and all 20
   images exist.
 - **Excluded galaxies** (`Config.Tng`): more than 1% of the VIS light outside the stars in any orientation,
-  which is the box of the dust simulation (`tng/box_light.py`), or a position within 113 kpc of a face of the
-  simulation volume, which cuts the light along a straight edge (`tng/box_face.py`).
+  which is the box of the dust simulation (`euclid_polish_lab/tng/box_light.py`), or a position within 113 kpc
+  of a face of the simulation volume, which cuts the light along a straight edge
+  (`euclid_polish/tng/box_face.py`).
 - `TNGPropertyCatalog` reads star-formation rates, masses and sizes from
   `data/_tng_infographics/tng_properties.csv`, downloaded from the TNG API.
 - `TNGRadiusManifest` holds the native half-light radius of every image. It is tied to the files of one
@@ -121,12 +125,12 @@ A generation job takes the galaxy and star densities from the active priors, wha
 With `EUCLID_POLISH_CALIBRATION_RELEASE=dr1` the same fits run on DR1 and write to their own folder
 (`scripts/run_dr1_population_calibration.py`).
 
-### Older priors
+### Fallback priors
 
 - `PhzGalaxyPopulationPrior`: an empirical grid of redshift, magnitude and size, which `run_pipeline.py` uses
   when no galaxy prior is given ([details](phz_empirical_galaxy_prior.md)).
-- `CosmosTngPrior` (`sky/generation/cosmos_f814w_prior.py`): COSMOS2025 galaxies with a conversion from F814W
-  to VIS, used by the interactive menu and the `--cosmos-*` flags.
+- `CosmosTngPrior` (`euclid_polish_lab/sky/generation/cosmos_f814w_prior.py`): COSMOS2025 galaxies with a
+  conversion from F814W to VIS, used by the interactive menu and the `--cosmos-*` flags.
 
 ## PSFs
 

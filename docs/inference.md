@@ -56,8 +56,8 @@ Do not subtract a background or rescale the input: the network was trained on mo
 networks also expect NISP artifacts that appear in one band only to be blanked. `polish.json` records that,
 and `model` does it.
 
-The older class `euclid_polish.model.Model` handles neither. It leaves the artifacts in, with a warning when
-it loads such a network, and a NaN spreads over the output around it.
+`euclid_polish.model.Model`, the class behind `train`, handles neither. It leaves the artifacts in, with a
+warning when it loads such a network, and a NaN spreads over the output around it.
 
 ## Output
 

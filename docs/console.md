@@ -38,7 +38,8 @@ EUCLID_POLISH_DISABLE_AUTO_SSH=1 python scripts/serve.py       # do not connect 
 | System | `/system/<tab>` | `connections`, `config`, `lineage`, `code`, `storage`, `appearance` |
 
 **Models › Universal** compares networks by score and training time, fetches finished ones from the cluster and
-sets the production model. It lists networks from `PANEL_FIRST_MODEL` on (`web/helpers/panel.py`).
+sets the production model. It lists networks from `PANEL_FIRST_MODEL` on
+(`euclid_polish_lab/web/helpers/panel.py`).
 
 Two rules for changes: opening a page never starts a job, and nothing stays pinned over an image.
 
@@ -71,7 +72,7 @@ its form and its command; you submit them from Runs › Steps.
 - Every job is recorded in the job database, the ledger and the lab notebook, with the resources it used.
 - **Runs › Resources** recommends CPUs, memory and time from similar past jobs.
 - Stored results that belong to other records or an older checkpoint are deleted by a local job when nothing
-  else runs (`web/helpers/stale_purge.py`).
+  else runs (`euclid_polish_lab/web/helpers/stale_purge.py`).
 
 ## Change the frontend
 
@@ -85,4 +86,5 @@ npm run build        # writes ../static/dist: commit it
 ```
 
 `FLASK_ORIGIN` is `http://localhost:9777` by default, so start the console with `--port 9777`. The rules of the
-frontend are in `src/FOUNDATION.md`, those of the image viewer in `src/viewer/README.md`.
+frontend are in `euclid_polish_lab/web/frontend/src/FOUNDATION.md`, those of the image viewer in
+`euclid_polish_lab/web/frontend/src/viewer/README.md`.

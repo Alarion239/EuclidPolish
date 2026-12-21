@@ -152,10 +152,10 @@ Some settings need others: `loss_floor` and the penalties need EuclidPOLISH. A r
 together raises an error that says what is missing. The windows of `isotropy_scales`, up to 128 pixels by
 default, must also fit the training crops.
 
-Older versions had more kinds of networks, losses and settings
-([list](decisions/removed_features.md#networks-and-training-settings)). Their names are still read if they hold
-the one value that the two models use, such as `knee_loss="balanced"`. Any other value raises an error with the
-last commit that can use it.
+Other kinds of networks, losses and settings are listed in
+[decisions/removed_features.md](decisions/removed_features.md#networks-and-training-settings). Their names are
+read if they hold the one value that the two models use, such as `knee_loss="balanced"`. Any other value
+raises an error with the last commit that can use it.
 
 ## Resume
 

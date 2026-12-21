@@ -29,29 +29,33 @@ only needed to change it.
 | Jobs, ledger, queue | `~/.euclid_polish/fasrc_jobs.db`, `fasrc_job_log.csv`, `fasrc_queue.json` |
 
 The cluster (Harvard FASRC) accepts public keys only. Install your key once with
-`ssh-copy-id <user>@login.rc.fas.harvard.edu`. If it asks for a second factor, open the shared connection
-yourself on the socket that the console uses, then press Connect in the console:
+`ssh-copy-id <user>@<login host>`, where the login host is the one in System › Connections. If it asks for a
+second factor, open the shared connection yourself on the socket that the console uses, then press Connect in
+the console:
 
 ```bash
-ssh -M -S /tmp/euclid-polish-fasrc.sock -f -N -o ControlPersist=8h <user>@login.rc.fas.harvard.edu
+ssh -M -S /tmp/euclid-polish-fasrc.sock -f -N -o ControlPersist=8h <user>@<login host>
 ```
 
 ## Data folders
 
-Large data is never in git.
+Large data is never in git. These folders are made at run time:
 
-| Path (ignored by git) | Contents |
+| Path | Contents |
 |---|---|
 | `data/` | Catalogs, cutouts, PSFs, population calibrations, TFRecords (`images/records_v2/`), evaluation cubes and figures (`vis/`), provenance (`_prov/`), cluster file cache (`_fasrc_cache/`) |
 | `ckpt/` | `ensemble/member_NNN/` (every trained network) and `ensemble_registry.json`. `wdsr/` is the anchor of an old layout and need not exist |
 | `tracking/` | The lab notebook: campaigns and frozen studies |
 | `.timetravel/` | Sandboxes of old commits |
+| `output/` | Figures, comparison plates and battery tables that scripts write |
+| `logs/` | Logs of cluster jobs, in the cluster's checkout |
 
 The `EUCLID_POLISH_*` environment variables move these folders and set a few switches; they are listed in
 [Configuration](configuration.md#environment-variables).
 
-On the cluster, the code and the conda environment are on holylabs, data and checkpoints on netscratch.
-Netscratch deletes old files, so keep a second copy of PSFs and calibrations.
+On the cluster, the code and the conda environment are on the lab's permanent storage, and data and
+checkpoints on the scratch storage. The scratch storage deletes old files, so keep a second copy of PSFs and
+calibrations.
 
 ## Common commands
 
@@ -73,8 +77,8 @@ python scripts/timetravel.py list
 
 The commands to generate data, train and evaluate are on the [data](data_preparation.md#records),
 [training](production_training.md#the-production-command) and [evaluation](evaluation.md) pages.
-`python main.py` opens an older interactive menu; once the lab is installed, the `euclid-polish-lab` command does
-the same.
+`python main.py` opens the interactive menu of the lab, in a terminal; the `euclid-polish-lab` command of the
+installed lab does the same. The [lab's README](../euclid-polish-lab/README.md) lists its commands.
 
 ## Tests and CI
 
@@ -87,12 +91,15 @@ cd euclid_polish_lab/web/frontend
 npm ci && npm run typecheck && npm run lint && npm test && npm run build
 ```
 
-- The full suite has several thousand tests. [Contributing](../CONTRIBUTING.md#tests) explains which to run.
+- The full suite has several thousand tests and needs TensorFlow. [Contributing](../CONTRIBUTING.md#tests)
+  explains which to run.
 - `tests/conftest.py` replaces the cluster connection with a stub, forbids writes under the real `data/` and
   gives every test its own output folders. Tests never contact the cluster.
 - A few tests skip without local data.
 - CI (`.github/workflows/quality.yml`) runs on every push and pull request: compilation, `ruff`, the full
-  suite, focused tests without `conftest.py`, the library's wheel alone in an environment without
-  TensorFlow, both wheels together with the console started from them, and the frontend. It fails if the committed `static/dist` differs from a fresh build, so rebuild and commit it with
-  every change of the frontend.
+  suite, focused tests without `conftest.py`, `pyright` at the pinned versions, the library's wheel alone in
+  an environment without TensorFlow, both wheels together with the console started from them, and the
+  frontend. [Contributing](../CONTRIBUTING.md#what-ci-checks) lists the jobs and the rules they enforce.
+- CI fails if the committed `euclid_polish_lab/web/static/dist` differs from a fresh build, so rebuild and
+  commit it with every change of the frontend.
 - CI has no `data/` and takes the latest conda packages. Reproduce its failures in a clean checkout.
