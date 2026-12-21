@@ -7,6 +7,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "../ui/Button";
+import { shortTierLabel } from "./barModel";
 import { useController, useViewer } from "./hooks";
 import { LENS_CANVAS, currentViewport, lensSide, receptiveFieldLabels, type Selection } from "./selection";
 import type { LensPlacement } from "./types";
@@ -58,7 +59,7 @@ function LensPopup({ tier, placement, selection, order }: {
   return (
     <div className="cv-lens" style={{ ...style, display: "block" }} aria-hidden="true" data-tier={tier}>
       <CropCanvas tier={tier} selection={selection} className="cv-lens__canvas" />
-      <span className="cv-lens__label">{[ctrl.tierShort(tier), ...notes(tier, side)].join(" · ")}</span>
+      <span className="cv-lens__label">{[shortTierLabel(ctrl.tierShort(tier)), ...notes(tier, side)].join(" · ")}</span>
     </div>
   );
 }

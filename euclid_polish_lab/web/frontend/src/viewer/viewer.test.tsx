@@ -382,6 +382,17 @@ describe("ViewerController", () => {
   }
   const ALL = ["lr", "m:universal:member_279", "m:milestone:member_257@4000000"];
 
+  it("a save the server refuses is said at once too", async () => {
+    const base = defaultHandler(modelMeta());
+    mockBackend(async (url) => (url.pathname === "/viewer/results" ? json({ error: "no room" }, 409) : base(url)));
+    const c = new ViewerController({ collection: "test", tiers: ["lr"] });
+    await c.start();
+    c.toggleFrozen("lr", 0.5, 0.5);
+    await c.saveCropToResults();
+    expect(c.s.saveBlocked?.reason).toMatch(/^Save failed: .*no room/);
+    c.destroy();
+  });
+
   it("saves several models in one crop", async () => {
     const posted: { tiers: string[] }[] = [];
     modelBackend(posted);

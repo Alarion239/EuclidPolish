@@ -461,3 +461,23 @@ def test_a_cube_of_every_nircam_filter_saves_its_native_f200w_plane(client):
     assert result["bands"]["jwst"] == ["F200W"] and "jwst:native" in result["recipes"]
     saved = fits.getdata(root / result["id"] / "jwst.fits")
     assert saved.shape[0] == 1 and np.all(saved == 4.0)
+
+
+def test_a_milestone_model_saves_though_its_spec_has_an_at_sign(client, monkeypatch):
+    http, _root, cubes = client
+    spec = "milestone:member_257@4000000"
+    cubes[f"m:{spec}"] = cubes["m:production"]
+    served = viewer_data.get_meta
+
+    def with_milestone(collection, params):
+        meta = served(collection, params)
+        meta["tiers"].append({"key": f"m:{spec}"})
+        meta["objects"][0]["tiers"].append(f"m:{spec}")
+        return meta
+
+    monkeypatch.setattr(viewer_data, "get_meta", with_milestone)
+    payload = _real_payload(tiers=("lr", f"m:{spec}"), source_tier=f"m:{spec}")
+    payload["params"]["models"] = f"production,{spec},member:member_170·psnr"
+    result = _save(http, payload)
+    assert result["files"]["sr"]["model"] == {"spec": spec, "label": "257 @ 4M"}
+    assert f"sr@{spec}:VIS" in result["recipes"]

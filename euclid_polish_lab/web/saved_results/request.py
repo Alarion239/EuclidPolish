@@ -27,8 +27,9 @@ _DISPLAY_LIMITS = {"knee": 1.0e12, "gain": 1.0e6}
 
 _TOKEN = re.compile(r"^[A-Za-z0-9._+-]{1,220}$")
 _NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-_MODEL_SPEC = re.compile(r"^[A-Za-z0-9._+-]{1,64}(?::[A-Za-z0-9._+-]{1,64})?$")
-_TIER_KEY = re.compile(r"^[A-Za-z0-9._+:-]{1,120}$")
+#: A model spec: "universal:member_279", "milestone:member_257@4000000", "member:member_170·psnr".
+_MODEL_SPEC = re.compile(r"^[A-Za-z0-9._+@·-]{1,64}(?::[A-Za-z0-9._+@·-]{1,64})?$")
+_TIER_KEY = re.compile(r"^[A-Za-z0-9._+@·:-]{1,120}$")
 _CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f]")
 
 

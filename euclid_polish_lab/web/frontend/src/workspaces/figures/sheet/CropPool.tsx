@@ -84,7 +84,7 @@ export function CropPool({ pool, loading, regime, view, onView, find, onFind, co
   // The gallery matches words; the table reads the same box as its filter language.
   const shown = useMemo(() => newest.filter((r) => galleryMatches(r, find)), [newest, find]);
   const tableColumns = useMemo<DataColumn<SavedResult>[]>(() => [
-    { id: "thumb", header: "", sortable: false, filterable: false, csv: false, hideable: false, width: TABLE_THUMB + 16,
+    { id: "thumb", header: "", sortable: false, filterable: false, csv: false, hideable: false, width: TABLE_THUMB + 28,
       cell: (r) => <ThumbButton result={r} size={TABLE_THUMB} onOpen={() => onOpen(r)} /> },
     { id: "label", header: "Saved crop", width: 180, accessor: (r) => r.label, filterText: (r) => `${r.label} ${r.id} ${objectText(r)}`,
       cell: (r) => {

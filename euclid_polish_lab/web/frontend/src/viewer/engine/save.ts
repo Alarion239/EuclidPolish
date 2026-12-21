@@ -20,7 +20,10 @@ export abstract class EngineSave extends EngineLens {
   saveBlockReason(frames: string[] = this.frameKeys()): string {
     const s = this.s;
     if (s.saveInFlight) return "A crop is already being saved.";
-    if (!s.frozen) return "Click an image (lens tool) to freeze a matched crop first.";
+    if (!s.frozen) {
+      return this.getState().tool === "lens" ? "Click an image to freeze a matched crop first."
+        : "Turn on the magnifier lens (L), then click an image to freeze a matched crop.";
+    }
     if (!frames.length) return "No image frames are open.";
     const unsupported = frames.find((t) => !saveable(t));
     if (unsupported) return `${this.tierLabel(unsupported)} is a display-only tier and cannot be saved.`;
@@ -81,7 +84,11 @@ export abstract class EngineSave extends EngineLens {
         if (id) this.set({ saved: { seq: ++this.saveSeq, id, regime: result.result?.regime ?? (s.meta?.real_sky ? "real" : "synthetic") } });
       }
     } catch (e) {
-      if (!this.destroyed && !isAbortError(e)) this.setSaveStatus({ text: `Save failed: ${errMessage(e)}`, tone: "error" });
+      if (!this.destroyed && !isAbortError(e)) {
+        const reason = `Save failed: ${errMessage(e)}`;
+        this.setSaveStatus({ text: reason, tone: "error" });
+        this.set({ saveBlocked: { seq: ++this.saveSeq, reason, choices: [] } });
+      }
     } finally {
       if (this.saveController === controller) { this.saveController = null; this.set({ saveInFlight: false }); }
       if (!this.destroyed) this.updateSaveControls();
