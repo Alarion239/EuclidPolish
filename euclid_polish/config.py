@@ -6,11 +6,11 @@ training settings. Each constant carries a short reason, its unit and, for a mea
 How the values came about is in ``docs/decisions/config.md``, under headings with the same topics.
 """
 
-import math
 import os
 from dataclasses import dataclass
 from typing import ClassVar, Self, TypeGuard
 
+from euclid_polish import instrument
 from euclid_polish.instrument import EUCLID, Band
 from euclid_polish.settings import (
     DATA_PATHS,
@@ -161,7 +161,7 @@ class Config(metaclass=_ConfigType):
     # =====================================================================
 
     DEFAULT_IMAGE_SIZE           = 256      # HR pixels
-    DEFAULT_PIXEL_SCALE          = 0.05     # arcsec / HR pixel
+    DEFAULT_PIXEL_SCALE          = EUCLID.hr_scale_arcsec     # arcsec / HR pixel
     # FWHM of the Gaussian PSF that blurs the training and evaluation target. It never changes the
     # PSF of the observed image.
     TARGET_PSF_FWHM_ARCSEC      = 0.066
@@ -285,36 +285,26 @@ class Config(metaclass=_ConfigType):
     # Instrument and photometry
     # =====================================================================
 
-    # AB zeropoint of fluxes in microJansky, the unit of the MER catalog: 8.90 + 2.5·log10(1e6).
-    AB_ZP_UJY                    = 23.90
-    VIS_PIXEL_SCALE_ARCSEC       = 0.10     # arcsec / LR pixel
+    # The instrument facts and their sources are in ``euclid_polish/instrument.py``. These names are
+    # computed from it, so each fact is written once.
+    AB_ZP_UJY                    = instrument.AB_ZP_UJY
+    VIS_PIXEL_SCALE_ARCSEC       = EUCLID.lr_scale_arcsec     # arcsec / LR pixel
 
-    # VIS detector, in-flight values: Cropper+ 2024 (arXiv:2405.13492) and the Q1 VIS processing paper,
-    # McCracken+ 2025 (arXiv:2503.15303). Only the four nominal frames are modeled; the two 89.52 s
-    # short frames would change the depth by 0.04 mag.
-    EXPOSURE_TIME_S              = 560.52   # s per nominal frame: 566 s commanded minus shutter motion
-    N_EXPOSURES                  = 4        # Wide Survey dithers per stack
-    T_TOTAL_S                    = N_EXPOSURES * EXPOSURE_TIME_S  # 2242.08 s
-    READ_NOISE_E                 = 3.6      # e⁻ RMS per exposure; flight chains measure 2.17-4.06 e⁻
-    DARK_E_PER_S_PER_PIX         = 0.001    # e⁻/s/pixel
-    SKY_MAG_AB_ARCSEC2           = 22.35    # AB mag/arcsec², typical Wide Survey sky
-    # AB magnitude of a source giving 1 e⁻/s: the Q1 zeropoint 24.57 (1 ADU/s) plus 2.5·log10 of the
-    # gain, 3.48 e⁻/ADU (McCracken+ 2025). The saturation well uses the same gain.
-    VIS_AB_ZP_E_PER_S            = 25.92
-
-    # AB magnitude of a source giving 1 e⁻ over the whole stack; equals BAND_VIS.sim_zeropoint_e.
-    SIM_VIS_ZEROPOINT_E          = VIS_AB_ZP_E_PER_S + 2.5 * math.log10(T_TOTAL_S)
-
-    # Sky surface brightness, e⁻/s/arcsec².
-    SKY_E_PER_S_PER_ARCSEC2      = 10 ** (-0.4 * (SKY_MAG_AB_ARCSEC2 - VIS_AB_ZP_E_PER_S))
-
-    # Per-band values of the forward model. They are defined, with their sources, in
-    # ``euclid_polish/instrument.py``. The scalar VIS constants above must agree with BAND_VIS, so that
-    # synthetic and real electron scales stay the same; tests/test_config.py checks it.
     BAND_VIS = EUCLID["VIS"]
     BAND_Y_E = EUCLID["Y_E"]
     BAND_J_E = EUCLID["J_E"]
     BAND_H_E = EUCLID["H_E"]
+
+    # The VIS detector and photometry: the scalars of BAND_VIS.
+    EXPOSURE_TIME_S              = BAND_VIS.exposure_time_s          # s per nominal frame
+    N_EXPOSURES                  = BAND_VIS.n_exposures              # Wide Survey dithers per stack
+    T_TOTAL_S                    = BAND_VIS.t_total_s                # s
+    READ_NOISE_E                 = BAND_VIS.read_noise_e             # e⁻ RMS per exposure
+    DARK_E_PER_S_PER_PIX         = BAND_VIS.dark_e_per_s_per_pix     # e⁻/s/pixel
+    SKY_MAG_AB_ARCSEC2           = BAND_VIS.sky_mag_ab_arcsec2       # AB mag/arcsec²
+    VIS_AB_ZP_E_PER_S            = BAND_VIS.zeropoint_ab_e_per_s     # AB mag of 1 e⁻/s
+    SIM_VIS_ZEROPOINT_E          = BAND_VIS.sim_zeropoint_e          # AB mag of 1 e⁻ over the stack
+    SKY_E_PER_S_PER_ARCSEC2      = BAND_VIS.sky_e_per_s_per_arcsec2  # e⁻/s/arcsec²
 
     # Name of the mosaic noise model, euclid_polish.sky.observation.noise.apply_archive_noise. It is
     # stamped into records and training runs, and records of another model are refused: change it
@@ -323,42 +313,22 @@ class Config(metaclass=_ConfigType):
 
     # Band order of the network input and of the target: the model maps band k to band k.
     BANDS = EUCLID.bands
-    LR_INPUT_BAND_NAMES = ("VIS", "Y_E", "J_E", "H_E")
-    HR_TARGET_BAND_NAMES = ("VIS", "Y_E", "J_E", "H_E")
-    # Nearest JWST/NIRCam bandpass of each band: the resolution metric and the NEXUS panels use it.
-    JWST_PARTNER_FILTER = {"VIS": "F090W", "Y_E": "F115W", "J_E": "F150W", "H_E": "F200W"}
-    NUM_LR_CHANNELS = 4
-    NUM_HR_CHANNELS = 4
-
-    # COSMOS2025 bandpasses that stand in for the Euclid bands: HST F814W and UltraVISTA Y/J/H.
-    COSMOS2025_BAND_TO_CATALOG_COLUMN = {
-        "VIS": "hst-f814w",
-        "Y_E": "uvista-y",
-        "J_E": "uvista-j",
-        "H_E": "uvista-h",
-    }
-
-    # Resampling of NISP onto the 0.10" grid. MER mosaics use SWarp's bilinear kernel.
-    NISP_RESAMPLE_KERNEL    = "bilinear"        # one of {"bilinear", "cubic"}
+    LR_INPUT_BAND_NAMES = EUCLID.band_names
+    HR_TARGET_BAND_NAMES = EUCLID.band_names
+    JWST_PARTNER_FILTER = instrument.JWST_PARTNER_FILTER
+    NUM_LR_CHANNELS = len(EUCLID.bands)
+    NUM_HR_CHANNELS = len(EUCLID.bands)
+    COSMOS2025_BAND_TO_CATALOG_COLUMN = instrument.COSMOS2025_BAND_TO_CATALOG_COLUMN
+    NISP_RESAMPLE_KERNEL    = instrument.NISP_RESAMPLE_KERNEL
 
     # =====================================================================
     # Saturation: detector wells (sky/observation/saturation.py)
     # =====================================================================
 
-    # Pixels at or above the well are masked to ~0 with blocky patches, for stars and galaxy nuclei
-    # alike. A well is in electrons of the whole LR stack, because the model thresholds the stack:
-    #   VIS   bleeding starts at 40-61 kADU per readout, mean 51 kADU (McCracken+ 2025). Each exposure
-    #         saturates on its own, so the well is n_exposures x 51 kADU x gain ≈ 710 ke⁻, which gives
-    #         the known VIS saturation magnitude of about 17.8 AB.
-    #   NISP  clip levels of the 4 x 87.2 s stack, measured by scripts/measure_star_saturation.py
-    #         with stars of Y 17.0, J 17.5 and H 16.5 AB. The physical H2RG well is larger.
-    VIS_SATURATION_GAIN_E_PER_ADU = 3.48          # e⁻/ADU
-    VIS_SATURATION_BLOOMING_ADU   = 51_000.0      # ADU per readout
-    STAR_SATURATION_WELL_E = {
-        "VIS": (BAND_VIS.n_exposures * VIS_SATURATION_BLOOMING_ADU
-                * VIS_SATURATION_GAIN_E_PER_ADU),
-        "Y_E": 7798.0, "J_E": 4571.0, "H_E": 9550.0,
-    }
+    # The wells, in electrons of the whole LR stack, and the VIS values they come from.
+    VIS_SATURATION_GAIN_E_PER_ADU = instrument.VIS_SATURATION_GAIN_E_PER_ADU   # e⁻/ADU
+    VIS_SATURATION_BLOOMING_ADU   = instrument.VIS_SATURATION_BLOOMING_ADU     # ADU per readout
+    STAR_SATURATION_WELL_E = instrument.STAR_SATURATION_WELL_E
     # Side of a masked rectangle, LR pixels, and how many may overlap.
     STAR_SATURATION_RECT_MIN_PX  = 3
     STAR_SATURATION_RECT_MAX_PX  = 6
@@ -368,19 +338,19 @@ class Config(metaclass=_ConfigType):
     # Network scaling and PSNR
     # =====================================================================
 
-    DEFAULT_REBIN_FACTOR         = 2        # HR pixels per LR pixel, per side
+    DEFAULT_REBIN_FACTOR         = EUCLID.rebin   # HR pixels per LR pixel, per side
     # Knee of the asinh stretch, asinh(x / STRETCH_SCALE_E): linear for faint pixels, logarithmic for
     # bright ones. A few times the noise floor, so that the loss weighs faint extended light and not
     # only bright cores.
-    STRETCH_SCALE_E              = 100.0   # e⁻
+    STRETCH_SCALE_E              = BAND_VIS.asinh_stretch_scale_e   # e⁻
     # Limit of the stretched value before the inverse, so that a runaway output cannot overflow:
     # sinh(20)·STRETCH_SCALE_E ≈ 2.4e10 e⁻.
     SINH_STRETCH_CLIP            = 20.0
 
     # Peak of the PSNR: the electrons of a star of this magnitude over the stack.
-    PSNR_PEAK_MAG                = 17.0     # AB mag
-    PSNR_PEAK_E                  = 10 ** (-0.4 * (PSNR_PEAK_MAG - SIM_VIS_ZEROPOINT_E))
-    PSNR_PEAK_STRETCHED          = math.asinh(PSNR_PEAK_E / STRETCH_SCALE_E)
+    PSNR_PEAK_MAG                = instrument.PSNR_PEAK_MAG     # AB mag
+    PSNR_PEAK_E                  = instrument.PSNR_PEAK_E
+    PSNR_PEAK_STRETCHED          = instrument.PSNR_PEAK_STRETCHED
 
     # Magnitudes queried to calibrate the star counts (AB). Generation uses the law in the activated
     # stellar artifact, not these limits.

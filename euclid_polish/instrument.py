@@ -303,10 +303,9 @@ class Instrument:
 # arXiv:2503.15303).
 #   - zeropoint = 24.57 (1 ADU/s) + 2.5 log10(3.48 e-/ADU) = 25.92;
 #   - exposure_time_s is the effective integration of a nominal 566 s exposure (the EXPTIME keyword).
-#     The two short exposures of the survey sequence are not modeled;
+#     The two short exposures of the survey sequence are not modeled; they would change the depth by 0.04 mag;
 #   - read noise: the flight chains measure 2.17 to 4.06 e-.
-# ``Config`` repeats these numbers as scalars (VIS_AB_ZP_E_PER_S, EXPOSURE_TIME_S, ...);
-# ``tests/test_config.py`` checks that they agree.
+# ``Config`` computes its scalars (VIS_AB_ZP_E_PER_S, EXPOSURE_TIME_S, ...) from these bands.
 #
 # NISP: zeropoints from Schirmer+ 2022 (arXiv:2203.01650); detector values from Jahnke+ 2024 (Euclid III,
 # arXiv:2405.13493).
@@ -402,3 +401,53 @@ EUCLID = Instrument(
     lr_scale_arcsec=0.10,
     hr_scale_arcsec=0.05,
 )
+
+# ---------------------------------------------------------------------------
+# Euclid facts beside the bands
+# ---------------------------------------------------------------------------
+#
+# These facts are named constants, not Band fields, because ``tests/config_snapshot.json`` pins the fields of
+# Band.
+
+#: AB zeropoint of fluxes in microJansky, the unit of the MER catalog: 8.90 + 2.5·log10(1e6).
+AB_ZP_UJY = 23.90
+
+#: Nearest JWST/NIRCam bandpass of each band: the resolution metric and the NEXUS panels use it.
+JWST_PARTNER_FILTER = {"VIS": "F090W", "Y_E": "F115W", "J_E": "F150W", "H_E": "F200W"}
+
+#: COSMOS2025 bandpasses that stand in for the Euclid bands: HST F814W and UltraVISTA Y/J/H.
+COSMOS2025_BAND_TO_CATALOG_COLUMN = {
+    "VIS": "hst-f814w",
+    "Y_E": "uvista-y",
+    "J_E": "uvista-j",
+    "H_E": "uvista-h",
+}
+
+#: Resampling of NISP onto the 0.10" grid, one of "bilinear" and "cubic". MER mosaics use SWarp's bilinear
+#: kernel.
+NISP_RESAMPLE_KERNEL = "bilinear"
+
+# Saturation wells. Pixels at or above the well are masked to ~0 with blocky patches, for stars and galaxy
+# nuclei alike. A well is in electrons of the whole LR stack, because the model thresholds the stack:
+#   VIS   bleeding starts at 40-61 kADU per readout, mean 51 kADU (McCracken+ 2025). Each exposure
+#         saturates on its own, so the well is n_exposures x 51 kADU x gain ≈ 710 ke⁻, which gives
+#         the known VIS saturation magnitude of about 17.8 AB.
+#   NISP  clip levels of the 4 x 87.2 s stack, measured by scripts/measure_star_saturation.py
+#         with stars of Y 17.0, J 17.5 and H 16.5 AB. The physical H2RG well is larger.
+#: VIS gain in e⁻/ADU (McCracken+ 2025). The VIS zeropoint uses the same gain.
+VIS_SATURATION_GAIN_E_PER_ADU = 3.48
+#: VIS bleeding level in ADU per readout.
+VIS_SATURATION_BLOOMING_ADU = 51_000.0
+#: Saturation well of each band in electrons of the whole LR stack.
+STAR_SATURATION_WELL_E = {
+    "VIS": (EUCLID["VIS"].n_exposures * VIS_SATURATION_BLOOMING_ADU
+            * VIS_SATURATION_GAIN_E_PER_ADU),
+    "Y_E": 7798.0, "J_E": 4571.0, "H_E": 9550.0,
+}
+
+#: Magnitude of the star that sets the peak of the PSNR, AB mag.
+PSNR_PEAK_MAG = 17.0
+#: Peak of the PSNR: the VIS electrons of that star over the stack.
+PSNR_PEAK_E = 10 ** (-0.4 * (PSNR_PEAK_MAG - EUCLID["VIS"].sim_zeropoint_e))
+#: The same peak through the VIS asinh stretch.
+PSNR_PEAK_STRETCHED = math.asinh(PSNR_PEAK_E / EUCLID["VIS"].asinh_stretch_scale_e)

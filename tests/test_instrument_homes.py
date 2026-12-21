@@ -18,6 +18,7 @@ from euclid_polish.config import Config
 from euclid_polish.eval.knee_psnr import knee_psnr
 from euclid_polish.eval.real_metrics import band_metrics, tile_metrics
 from euclid_polish.instrument import EUCLID
+from tests._homes import same
 
 VIS = EUCLID["VIS"]
 PSNR_PEAK_E = 10 ** (-0.4 * (17.0 - VIS.sim_zeropoint_e))
@@ -58,18 +59,6 @@ EXPECTED: dict[str, Any] = {
     "PSNR_PEAK_E": PSNR_PEAK_E,
     "PSNR_PEAK_STRETCHED": math.asinh(PSNR_PEAK_E / VIS.asinh_stretch_scale_e),
 }
-
-
-def same(actual: Any, expected: Any) -> bool:
-    """Equal in value and in type, also inside tuples, lists and dicts."""
-    if type(actual) is not type(expected):
-        return False
-    if isinstance(expected, (tuple, list)):
-        return len(actual) == len(expected) and all(map(same, actual, expected))
-    if isinstance(expected, dict):
-        return (list(actual) == list(expected)
-                and all(same(actual[key], value) for key, value in expected.items()))
-    return actual == expected
 
 
 def test_same_tells_types_apart():

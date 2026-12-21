@@ -1,0 +1,60 @@
+"""Each ``Config`` name that stands for a science default equals the default's home, in type and value.
+
+The library reads the homes; ``Config`` keeps the names for the lab's scripts. A name is either computed
+from its home or, where ``config.py`` cannot import the home, a copy of it. These rows keep both from
+drifting.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from euclid_polish import instrument
+from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
+from tests._homes import same
+
+VIS = EUCLID["VIS"]
+
+HOMES: dict[str, Any] = {
+    # euclid_polish.instrument
+    "AB_ZP_UJY": instrument.AB_ZP_UJY,
+    "VIS_PIXEL_SCALE_ARCSEC": EUCLID.lr_scale_arcsec,
+    "DEFAULT_PIXEL_SCALE": EUCLID.hr_scale_arcsec,
+    "DEFAULT_REBIN_FACTOR": EUCLID.rebin,
+    "BAND_VIS": EUCLID["VIS"],
+    "BAND_Y_E": EUCLID["Y_E"],
+    "BAND_J_E": EUCLID["J_E"],
+    "BAND_H_E": EUCLID["H_E"],
+    "BANDS": EUCLID.bands,
+    "LR_INPUT_BAND_NAMES": EUCLID.band_names,
+    "HR_TARGET_BAND_NAMES": EUCLID.band_names,
+    "NUM_LR_CHANNELS": len(EUCLID.bands),
+    "NUM_HR_CHANNELS": len(EUCLID.bands),
+    "EXPOSURE_TIME_S": VIS.exposure_time_s,
+    "N_EXPOSURES": VIS.n_exposures,
+    "T_TOTAL_S": VIS.t_total_s,
+    "READ_NOISE_E": VIS.read_noise_e,
+    "DARK_E_PER_S_PER_PIX": VIS.dark_e_per_s_per_pix,
+    "SKY_MAG_AB_ARCSEC2": VIS.sky_mag_ab_arcsec2,
+    "VIS_AB_ZP_E_PER_S": VIS.zeropoint_ab_e_per_s,
+    "SIM_VIS_ZEROPOINT_E": VIS.sim_zeropoint_e,
+    "SKY_E_PER_S_PER_ARCSEC2": VIS.sky_e_per_s_per_arcsec2,
+    "STRETCH_SCALE_E": VIS.asinh_stretch_scale_e,
+    "JWST_PARTNER_FILTER": instrument.JWST_PARTNER_FILTER,
+    "COSMOS2025_BAND_TO_CATALOG_COLUMN": instrument.COSMOS2025_BAND_TO_CATALOG_COLUMN,
+    "NISP_RESAMPLE_KERNEL": instrument.NISP_RESAMPLE_KERNEL,
+    "VIS_SATURATION_GAIN_E_PER_ADU": instrument.VIS_SATURATION_GAIN_E_PER_ADU,
+    "VIS_SATURATION_BLOOMING_ADU": instrument.VIS_SATURATION_BLOOMING_ADU,
+    "STAR_SATURATION_WELL_E": instrument.STAR_SATURATION_WELL_E,
+    "PSNR_PEAK_MAG": instrument.PSNR_PEAK_MAG,
+    "PSNR_PEAK_E": instrument.PSNR_PEAK_E,
+    "PSNR_PEAK_STRETCHED": instrument.PSNR_PEAK_STRETCHED,
+}
+
+
+@pytest.mark.parametrize("name", sorted(HOMES))
+def test_config_name_equals_its_home(name):
+    assert same(getattr(Config, name), HOMES[name])
