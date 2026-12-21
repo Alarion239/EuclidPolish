@@ -101,6 +101,17 @@ def test_the_tng_switches_are_read_at_import(monkeypatch):
     assert before == (Config.Tng.REQUIRE_DUST_FREE, Config.Tng.STAR_MASK)
 
 
+def test_config_imported_inside_a_context_takes_the_tng_switches_from_the_environment():
+    code = ("from euclid_polish.settings import settings_context\n"
+            "with settings_context(data_dir='/context'):\n"
+            "    from euclid_polish.config import Config\n"
+            "print(Config.Tng.STAR_MASK, Config.Tng.REQUIRE_DUST_FREE, vars(Config)['DATA_DIR'])\n")
+    env = {name: value for name, value in os.environ.items() if not name.startswith("EUCLID_POLISH_")}
+    done = subprocess.run([sys.executable, "-c", code], env={**env, "EUCLID_POLISH_TNG_STAR_MASK": "1"},
+                          cwd=REPO, capture_output=True, text=True, check=True)
+    assert done.stdout.split() == ["True", "False", "./data"]
+
+
 def test_writing_the_data_folder_moves_the_paths_not_written(monkeypatch):
     monkeypatch.setattr(Config, "EUCLID_INFERENCE_DIR", "/written/inference")
     monkeypatch.setattr(Config, "DATA_DIR", "/moved")

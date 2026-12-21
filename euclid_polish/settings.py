@@ -112,9 +112,10 @@ class Settings:
         The console does not connect to the cluster when it starts. The tests set it.
     tng_require_dust_free : bool
         A TNG galaxy counts only with its dust-free images. It changes pixels: ``Config.Tng`` reads it once,
-        when ``euclid_polish.config`` is imported.
+        when ``euclid_polish.config`` is imported, so only its variable sets it; :func:`settings_context`
+        refuses it.
     tng_star_mask : bool
-        Keep the dusty TNG light only where there are stars. It changes pixels and is read like
+        Keep the dusty TNG light only where there are stars. It changes pixels and is set like
         ``tng_require_dust_free``.
     paths : mapping of str to str
         Data paths given explicitly, by name (:data:`DataPath`). The others follow the data folder.
@@ -169,8 +170,12 @@ class Settings:
 #: The type of each field of :class:`Settings` but ``paths``.
 _FIELD_TYPES = {name: kind for name, kind in get_type_hints(Settings).items() if name != "paths"}
 
+#: Fields that only their variable sets. They change pixels, and ``Config.Tng`` reads them once, when
+#: ``euclid_polish.config`` is imported, so an explicit value would do nothing.
+_ENVIRONMENT_ONLY = ("tng_require_dust_free", "tng_star_mask")
+
 #: Every name that :func:`settings_context` and ``Config`` can set: the fields and the data paths.
-SETTING_NAMES: tuple[str, ...] = (*_FIELD_TYPES, *DATA_PATHS)
+SETTING_NAMES: tuple[str, ...] = (*(name for name in _FIELD_TYPES if name not in _ENVIRONMENT_ONLY), *DATA_PATHS)
 
 
 def _check(name: str, value: object) -> None:
@@ -305,6 +310,9 @@ def settings_context(**values: str | os.PathLike[str] | bool | None) -> Iterator
 
 def _validated(name: str, value: object) -> object:
     """``value`` as setting ``name`` stores it: a path as text. Raises if the setting cannot take it."""
+    if name in _ENVIRONMENT_ONLY:
+        raise TypeError(f"{name} changes pixels and is read once from {variable_of(name)}, when "
+                        "euclid_polish.config is imported: set the variable before the import")
     if name not in SETTING_NAMES:
         raise TypeError(f"unknown setting {name!r}; known: {', '.join(SETTING_NAMES)}")
     value = os.fspath(value) if isinstance(value, os.PathLike) else value

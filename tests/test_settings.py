@@ -264,3 +264,13 @@ def test_the_read_finder_finds_reads():
     code = ('os.environ.get("EUCLID_POLISH_X"); os.getenv(RELEASE_ENV); os.environ["EUCLID_POLISH_Y"]\n'
             '"EUCLID_POLISH_Z" in os.environ\nos.environ["EUCLID_POLISH_W"] = "1"\n')
     assert _environment_reads(ast.parse(code)) == [1, 1, 1, 2]
+
+
+@pytest.mark.parametrize("name", ["tng_require_dust_free", "tng_star_mask"])
+def test_the_tng_switches_come_only_from_the_environment(no_variables, name):
+    """They change pixels, and ``Config.Tng`` reads them once at import: an explicit value would do nothing."""
+    with pytest.raises(TypeError, match=rf"{name} changes pixels.*EUCLID_POLISH_TNG_"), settings_context(**{name: True}):
+        pass
+    with pytest.raises(TypeError, match=rf"{name} changes pixels"):
+        settings_module.set_process_value(name, True)
+    assert name not in SETTING_NAMES

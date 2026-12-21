@@ -739,11 +739,11 @@ class Config(metaclass=_ConfigType):
         # True: a galaxy without dust-free twins is an error and not part of the atlas (generation jobs set
         # it). False: its frames are used unmasked (local atlases, tests). The twins measure the dust box
         # below and, with STAR_MASK, mask the frames.
-        REQUIRE_DUST_FREE: bool = get_settings().tng_require_dust_free
+        REQUIRE_DUST_FREE: bool = environment_settings().tng_require_dust_free
         # True: keep the dusty light only where a dust-free twin has light, plus a smooth glow around it
         # (SCATTER_GLOW_*). False: use the dusty frames whole. Read at import; the renderer fingerprint and
         # the version of the radius manifest follow it.
-        STAR_MASK: bool = get_settings().tng_star_mask
+        STAR_MASK: bool = environment_settings().tng_star_mask
         # Largest share of a donor's VIS light where no star is, in any direction: more means that SKIRT's
         # octree dust box shows (tng/box_light.py). The shares are bimodal, most below 0.5%.
         MAX_OUTSIDE_STAR_FRACTION: float = 0.01

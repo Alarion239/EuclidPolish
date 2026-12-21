@@ -61,8 +61,9 @@ the variable.
 `None` (or an empty value) of `results_dir` means `viewer_results` in the data folder, of `nexus_plates_dir`
 `output/nexus_comparisons` in the repository, and of `events_path` no progress file.
 
-The two TNG switches change pixels. `Config.Tng` reads them once, when `euclid_polish.config` is imported; they
-will move to the settings of the TNG scenes.
+The two TNG switches change pixels. `Config.Tng` reads them once from the environment, when
+`euclid_polish.config` is imported, also inside a `settings_context`; `settings_context` refuses them. They will
+move to the settings of the TNG scenes.
 
 ## Data paths
 
