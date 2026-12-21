@@ -78,9 +78,9 @@ What behaves differently for code that already used the package:
   showable-lens limits in `sky.generation.tng_lenses`, the cosmology, compactness, drift and Faber-Jackson
   defaults as keywords of `tng.redshift`, and the surface-brightness cut `TNG_SB_TRUNCATE_MAG_ARCSEC2` in
   `tng.renderer`. `TNG_MODEL_BANDS` is `EUCLID.band_names`. The values are unchanged. The `Config` names
-  (`DEFAULT_IMAGE_SIZE`, `GALAXY_DENSITY_ARCMIN2`, `DEFAULT_STAR_DENSITY_ARCMIN2`, `LENS_*`, `TNG_*`) keep their
-  values as copies, and a write to one no longer changes scene generation. Training still reads
-  `DEFAULT_STAR_DENSITY_ARCMIN2` from `Config`.
+  (`DEFAULT_IMAGE_SIZE`, `GALAXY_DENSITY_ARCMIN2`, `DEFAULT_STAR_DENSITY_ARCMIN2`, `LENS_*`, `TNG_COMPACT_*`,
+  `TNG_DRIFT_*`, `TNG_SB_TRUNCATE_MAG_ARCSEC2`) keep their values as copies, and a write to one no longer changes
+  scene generation. Training still reads `DEFAULT_STAR_DENSITY_ARCMIN2` from `Config`.
 - **The scene's data paths are read when an object is made.** `SkySimulatorConfig.tng_galaxy_dir` and
   `tng_radius_manifest_path`, `Cosmos2025Catalog`, `open_cosmos2025`, `ensure_prefiltered_catalog` and the
   photometric fit of `CosmosTngPrior` follow `settings_context` and `Config` writes; they used to keep the paths

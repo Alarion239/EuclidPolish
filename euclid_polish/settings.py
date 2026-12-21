@@ -452,7 +452,7 @@ def read_flag(name: str) -> bool:
     Parameters
     ----------
     name : str
-        A variable of :data:`VARIABLES` whose setting is a flag.
+        A variable of :data:`VARIABLES` that holds a flag, such as the TNG switches.
 
     Raises
     ------

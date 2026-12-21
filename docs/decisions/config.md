@@ -246,7 +246,7 @@ weak additive lines, with both signs because interpolation can overshoot or unde
 
 ## TNG atlas: dust mask and donors
 
-`Config.Tng.STAR_MASK`, `MAX_OUTSIDE_STAR_FRACTION`, `MIN_BOX_FACE_DISTANCE_KPC`, `SCATTER_GLOW_*`
+`TNGSettings.star_mask` (`EUCLID_POLISH_TNG_STAR_MASK`), `MAX_OUTSIDE_STAR_FRACTION`, `MIN_BOX_FACE_DISTANCE_KPC`, `SCATTER_GLOW_*`
 
 - 2026-10-19: the star mask keeps dusty light only where a dust-free twin has light, plus a glow chosen by eye. 2026-10-20:
   the user turned it off; the dusty frames are used whole, and galaxies with a strong dust box are excluded as donors.
