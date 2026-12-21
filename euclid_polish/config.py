@@ -120,10 +120,11 @@ class Config(metaclass=_ConfigType):
 
     The defaults of the 30 training settings that this class names (the depth, the observation, the target
     PSF, the scene augmentations, the schedule and two execution settings) are computed from
-    :mod:`euclid_polish._training_defaults`, which the settings fields, ``RECIPES["training"]`` and
-    ``training.target_blur`` read too. All bind the value at import, so a write to such a name changes
-    ``Config``, the flag defaults of ``scripts/run_pipeline.py`` for the four names it reads, and the lab's
-    evaluations for ``TARGET_PSF_FWHM_ARCSEC``, which they read here; the training reads its settings.
+    :mod:`euclid_polish._training_defaults`. The settings fields, ``RECIPES["training"]`` and
+    ``training.target_blur`` read that module, not this class. So a write to such a name changes ``Config``
+    and what reads ``Config`` when it is called: the flag defaults of ``scripts/run_pipeline.py`` for the
+    four names it reads, and, for ``TARGET_PSF_FWHM_ARCSEC``, the lab's menu, console helpers and
+    evaluations. It never reaches the training.
     """
 
     # =====================================================================
@@ -204,7 +205,7 @@ class Config(metaclass=_ConfigType):
     # =====================================================================
 
     # The defaults of ObservationSettings and SceneSettings are computed from
-    # euclid_polish._training_defaults: the PSF warp, the saturation blackout and the blank pixels, which
+    # euclid_polish._training_defaults: the PSF warp, the saturation mask and the blank pixels, which
     # the training observation recipe RECIPES["training"] of euclid_polish/forward/recipes.py reads too,
     # and TRAIN_NISP_ARTEFACTS, TRAIN_GALAXY_BLUR_*, TRAIN_GALAXY_FLUX_SCALE_PROB and
     # TRAIN_SMOOTH_LIGHT_PROB. The others are copies: of the bright-star switches of that recipe and the
