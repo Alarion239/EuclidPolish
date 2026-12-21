@@ -104,13 +104,12 @@ def test_config_of_the_package_warns_at_every_use():
     assert "Config" not in vars(ep)
 
 
-def test_importing_config_from_the_package_warns():
-    """The import statement asks the package twice (``hasattr``, then ``getattr``), so it may warn twice."""
+def test_importing_config_from_the_package_warns_once():
     names: dict[str, object] = {}
     with pytest.warns(DeprecationWarning, match="euclid_polish.Config is deprecated") as caught:
         exec(compile("from euclid_polish import Config", __file__, "exec"), names)
     assert names["Config"] is Config
-    assert {warning.filename for warning in caught} == {__file__}
+    assert [warning.filename for warning in caught] == [__file__]
 
 
 def test_config_of_its_module_does_not_warn():

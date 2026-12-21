@@ -42,6 +42,7 @@ Every name loads on first use: ``import euclid_polish`` imports neither TensorFl
 
 from __future__ import annotations
 
+import sys
 import warnings
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
@@ -104,6 +105,10 @@ _getattr, __dir__, __all__ = attach(__name__, {
 def __getattr__(name: str) -> Any:
     """A public name, imported on first use. ``Config`` warns at every use and is not kept on the package."""
     if name == "Config":
+        # ``from euclid_polish import Config`` asks twice: hasattr() in the import system, then the import
+        # itself. Only the second ask warns, so the statement warns once.
+        if sys._getframe(1).f_globals.get("__name__") == "importlib._bootstrap":
+            return import_module("euclid_polish.config").Config
         warnings.warn("euclid_polish.Config is deprecated: use euclid_polish.get_settings() for folders and "
                       "switches of this machine, and the settings that each class takes for science values",
                       DeprecationWarning, stacklevel=2)
