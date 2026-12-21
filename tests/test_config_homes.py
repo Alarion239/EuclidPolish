@@ -19,14 +19,20 @@ from euclid_polish.instrument import EUCLID
 from euclid_polish.psf import core as psf_core
 from euclid_polish.psf import star_clusters
 from euclid_polish.psf.psf_extractor import PSFExtractionConfig
-from euclid_polish.sky.generation import profiles
+from euclid_polish.sky.generation import lens_population, profiles, tng_lenses
+from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
 from euclid_polish.sky.observation import bright_star_recipe, noise, saturation
 from euclid_polish.sky.observation.artifacts import ArtifactConfig
+from euclid_polish.tng import redshift, renderer
 from euclid_polish.visualization import color
 from tests._homes import same
 
 VIS = EUCLID["VIS"]
 SATURATION_SHAPE = inspect.signature(saturation.StarSaturationModel.__init__).parameters
+COSMOLOGY = inspect.signature(redshift.comoving_distance_mpc).parameters
+COMPACTNESS = inspect.signature(redshift.compactness_factor).parameters
+DRIFT = inspect.signature(redshift.band_drift_factors).parameters
+FABER_JACKSON = inspect.signature(redshift.sigma_v_from_stellar_mass).parameters
 
 HOMES: dict[str, Any] = {
     # euclid_polish.instrument
@@ -115,6 +121,40 @@ HOMES: dict[str, Any] = {
     "SERSIC_STAMP_RADIUS_R_E_MID_N": profiles.SERSIC_STAMP_RADIUS_R_E_MID_N,
     "SERSIC_STAMP_RADIUS_R_E_HIGH_N": profiles.SERSIC_STAMP_RADIUS_R_E_HIGH_N,
     "SERSIC_STAMP_RADIUS_MIN_PIX": profiles.SERSIC_STAMP_RADIUS_MIN_PIX,
+    # euclid_polish.sky.generation.sky_config
+    "DEFAULT_IMAGE_SIZE": SkySimulatorConfig.image_size,
+    "GALAXY_DENSITY_ARCMIN2": SkySimulatorConfig.galaxy_density_arcmin2,
+    "DEFAULT_STAR_DENSITY_ARCMIN2": SkySimulatorConfig.star_density_arcmin2,
+    "LENS_DENSITY_ARCMIN2": SkySimulatorConfig.lens_density_arcmin2,
+    "LENS_SIGMA_V_MIN_KMS": SkySimulatorConfig.lens_sigma_v_min_kms,
+    "LENS_SIGMA_V_MAX_KMS": SkySimulatorConfig.lens_sigma_v_max_kms,
+    "LENS_THETA_E_MIN_RE_RATIO": SkySimulatorConfig.lens_theta_e_min_re_ratio,
+    # euclid_polish.sky.generation.lens_population and tng_lenses
+    "LENS_Z_LENS_MIN": lens_population.LENS_Z_LENS_MIN,
+    "LENS_Z_LENS_MAX": lens_population.LENS_Z_LENS_MAX,
+    "LENS_Z_SOURCE_OFFSET": lens_population.LENS_Z_SOURCE_OFFSET,
+    "LENS_Z_SOURCE_MAX": lens_population.LENS_Z_SOURCE_MAX,
+    "LENS_AXIS_RATIO_MIN": lens_population.LENS_AXIS_RATIO_MIN,
+    "LENS_AXIS_RATIO_MAX": lens_population.LENS_AXIS_RATIO_MAX,
+    "LENS_EXT_SHEAR_SIGMA": lens_population.LENS_EXT_SHEAR_SIGMA,
+    "LENS_SOURCE_OFFSET_FRAC": lens_population.LENS_SOURCE_OFFSET_FRAC,
+    "LENS_SHOWABLE_THETA_E_FRAC": tng_lenses.LENS_SHOWABLE_THETA_E_FRAC,
+    "LENS_SHOWABLE_MIN_SRC_VIS_E": tng_lenses.LENS_SHOWABLE_MIN_SRC_VIS_E,
+    # euclid_polish.tng.redshift and renderer
+    "LENS_COSMOLOGY_H0": COSMOLOGY["H0"].default,
+    "LENS_COSMOLOGY_OMEGA_M": COSMOLOGY["Omega_m"].default,
+    "LENS_COSMOLOGY_OMEGA_L": COSMOLOGY["Omega_L"].default,
+    "TNG_COMPACT_C0": COMPACTNESS["c0"].default,
+    "TNG_COMPACT_BETA": COMPACTNESS["beta"].default,
+    "TNG_DRIFT_SIGMA0": DRIFT["sigma0"].default,
+    "TNG_DRIFT_SIGMA_SLOPE": DRIFT["sigma_slope"].default,
+    "TNG_DRIFT_PARAMETRIC_K": DRIFT["parametric_k"].default,
+    "LENS_FJ_SIGMA_REF_KMS": FABER_JACKSON["sigma_ref_kms"].default,
+    "LENS_FJ_MSTAR_REF_MSUN": FABER_JACKSON["mstar_ref_msun"].default,
+    "LENS_FJ_SLOPE": FABER_JACKSON["slope"].default,
+    "LENS_FJ_SCATTER_DEX": FABER_JACKSON["scatter_dex"].default,
+    "LENS_SIGMA_V_CLIP_KMS": FABER_JACKSON["clip_kms"].default,
+    "TNG_SB_TRUNCATE_MAG_ARCSEC2": renderer.TNG_SB_TRUNCATE_MAG_ARCSEC2,
     # euclid_polish.visualization.color
     "Color.SOLAR_AB_MAG": color.SOLAR_AB_MAG,
     "Color.RGB_SCHEMES": color.RGB_SCHEMES,

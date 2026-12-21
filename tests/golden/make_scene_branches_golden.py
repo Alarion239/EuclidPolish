@@ -21,6 +21,7 @@ import numpy as np
 from euclid_polish.config import Config
 from euclid_polish.psf.psf_library import make_gaussian_psf
 from euclid_polish.psf.psf_set import PSFSet
+from euclid_polish.sky.generation import tng_lenses
 from euclid_polish.sky.generation.cosmos_tng_prior import (
     RANDOM_DONORS,
     CosmosTngDraw,
@@ -190,7 +191,7 @@ def lenses(seed: int, *, prior: Any = None, joint: bool = False, all_masses: boo
 
 def lenses_with_bright_sources(seed: int) -> Golden:
     """Lens systems whose sources must be brighter than most are."""
-    with mock.patch.object(Config, "LENS_SHOWABLE_MIN_SRC_VIS_E", 3e5):
+    with mock.patch.object(tng_lenses, "LENS_SHOWABLE_MIN_SRC_VIS_E", 3e5):
         return lenses(seed, lens_require_showable=True, lens_density_arcmin2=400.0)
 
 

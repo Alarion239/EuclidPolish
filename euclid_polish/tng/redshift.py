@@ -36,7 +36,7 @@ from collections.abc import Sequence
 import numpy as np
 from scipy.integrate import trapezoid
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.tng.types import TNG_NATIVE_PC_PER_PIXEL
 
 # ---------------------------------------------------------------------------
@@ -44,7 +44,7 @@ from euclid_polish.tng.types import TNG_NATIVE_PC_PER_PIXEL
 # ---------------------------------------------------------------------------
 
 #: Pivot wavelengths (µm) of the four Euclid bands, in
-#: ``Config.LR_INPUT_BAND_NAMES`` order (VIS, Y_E, J_E, H_E) — monotonically
+#: ``EUCLID.band_names`` order (VIS, Y_E, J_E, H_E) — monotonically
 #: increasing, which the drift interpolation relies on.
 PIVOT_WAVELENGTH_UM: tuple[float, ...] = (0.715, 1.081, 1.367, 1.773)
 
@@ -59,9 +59,9 @@ _PC_PER_MPC = 1.0e6
 def comoving_distance_mpc(
     z: float,
     *,
-    H0: float = Config.LENS_COSMOLOGY_H0,
-    Omega_m: float = Config.LENS_COSMOLOGY_OMEGA_M,
-    Omega_L: float = Config.LENS_COSMOLOGY_OMEGA_L,
+    H0: float = 70.0,
+    Omega_m: float = 0.3,
+    Omega_L: float = 0.7,
     n_int: int = 1024,
 ) -> float:
     """Line-of-sight comoving distance (Mpc), integrated numerically."""
@@ -99,7 +99,7 @@ def physical_pc_to_arcsec(length_pc: float, z: float) -> float:
 def rebin_factor_for_redshift(
     z: float,
     *,
-    pixel_scale_arcsec: float = Config.DEFAULT_PIXEL_SCALE,
+    pixel_scale_arcsec: float = EUCLID.hr_scale_arcsec,
     native_pc_per_pixel: float = TNG_NATIVE_PC_PER_PIXEL,
 ) -> float:
     """Continuous block-mean factor placing a 100 pc/px stamp at redshift ``z``
@@ -119,14 +119,19 @@ def rebin_factor_for_redshift(
 def compactness_factor(
     z: float,
     *,
-    c0: float = Config.TNG_COMPACT_C0,
-    beta: float = Config.TNG_COMPACT_BETA,
+    c0: float = 1.3,
+    beta: float = 1.0,
 ) -> float:
     """Size-evolution correction ``C(z) = c0·(1+z)^beta`` for the z = 0
     atlas morphologies: real galaxies at redshift ``z`` are more compact at
     fixed mass (van der Wel+ 2014). Applied as extra downsampling on top of
     the geometric F(z), flux-conserving (SB × C²); z, dimming and drift
     are untouched.
+
+    ``beta = 1``: z = 0 morphologies follow the size evolution at fixed mass,
+    R_e ∝ (1+z)^-0.75 for late types to (1+z)^-1.48 for early types.
+    ``c0 = 1.3``: atlas half-light radii are 1.24-1.41x the observed z ≈ 0.1
+    late-type relation (Shen+ 2003), the known size excess of TNG.
     """
     return float(c0 * (1.0 + z) ** beta)
 
@@ -150,9 +155,9 @@ def band_drift_factors(
     z: float,
     rng: np.random.Generator | None = None,
     *,
-    sigma0: float = Config.TNG_DRIFT_SIGMA0,
-    sigma_slope: float = Config.TNG_DRIFT_SIGMA_SLOPE,
-    parametric_k: float = Config.TNG_DRIFT_PARAMETRIC_K,
+    sigma0: float = 0.15,
+    sigma_slope: float = 0.35,
+    parametric_k: float = 1.0,
     include_dimming: bool = True,
     max_lnln_slope: float = 6.0,
     ratio_clip: tuple[float, float] = (1e-2, 1e2),
@@ -226,16 +231,17 @@ def sigma_v_from_stellar_mass(
     mstar_msun: float,
     rng: np.random.Generator | None = None,
     *,
-    sigma_ref_kms: float = Config.LENS_FJ_SIGMA_REF_KMS,
-    mstar_ref_msun: float = Config.LENS_FJ_MSTAR_REF_MSUN,
-    slope: float = Config.LENS_FJ_SLOPE,
-    scatter_dex: float = Config.LENS_FJ_SCATTER_DEX,
-    clip_kms: tuple[float, float] = Config.LENS_SIGMA_V_CLIP_KMS,
+    sigma_ref_kms: float = 200.0,
+    mstar_ref_msun: float = 1.0e11,
+    slope: float = 0.30,
+    scatter_dex: float = 0.07,
+    clip_kms: tuple[float, float] = (100.0, 400.0),
 ) -> float:
     """Velocity dispersion (km/s) from stellar mass via Faber–Jackson:
     ``σ = σ_ref · (M*/M_ref)^slope`` with lognormal scatter, clipped to
     ``clip_kms``. NaN/non-positive mass → NaN (caller falls back to the
-    uniform σ_v prior).
+    uniform σ_v prior). The defaults follow the observed early-type relation
+    (e.g. Zahid+ 2016).
     """
     if not (isinstance(mstar_msun, (int, float)) and math.isfinite(mstar_msun)
             and mstar_msun > 0.0):

@@ -48,6 +48,7 @@ from euclid_polish.forward.record_sets.parallel import make_records
 from euclid_polish.forward.record_sets.request import ModelSetup, RecordRun, SplitRequest, resolve_seed
 from euclid_polish.forward.record_sets.serial import generate_scenes, observe_scenes
 from euclid_polish.image.tfio import tfrecord_path
+from euclid_polish.instrument import EUCLID
 from euclid_polish.observability.reporter import Reporter
 from euclid_polish.observability.stage_timer import StageTimer
 from euclid_polish.sky.generation.phz_galaxy_prior import build_phz_galaxy_population_payload
@@ -254,7 +255,7 @@ def _add_galaxy_options(ap: argparse.ArgumentParser) -> None:
 def _add_star_and_lens_options(ap: argparse.ArgumentParser) -> None:
     """The stars and lenses of the scenes."""
     ap.add_argument("--star-density-arcmin2", type=float,
-                    default=Config.DEFAULT_STAR_DENSITY_ARCMIN2,
+                    default=SkySimulatorConfig.star_density_arcmin2,
                     help="Stellar surface density (stars/arcmin²).")
     ap.add_argument("--star-prior-json", default="",
                     help="Activated versioned Euclid stellar-prior JSON.")
@@ -264,15 +265,15 @@ def _add_star_and_lens_options(ap: argparse.ArgumentParser) -> None:
         help="Path to the activated Euclid stellar-prior JSON artifact.",
     )
     ap.add_argument("--lens-density-arcmin2", type=float,
-                    default=Config.LENS_DENSITY_ARCMIN2,
+                    default=SkySimulatorConfig.lens_density_arcmin2,
                     help="Strong-lens surface density (lenses/arcmin²).")
     ap.add_argument("--lens-sigma-v-min-kms", type=float,
-                    default=Config.LENS_SIGMA_V_MIN_KMS,
+                    default=SkySimulatorConfig.lens_sigma_v_min_kms,
                     help="No effect: the lens velocity dispersion comes from the "
                          "deflector's stellar mass. Kept so that recorded job "
                          "commands still parse.")
     ap.add_argument("--lens-sigma-v-max-kms", type=float,
-                    default=Config.LENS_SIGMA_V_MAX_KMS,
+                    default=SkySimulatorConfig.lens_sigma_v_max_kms,
                     help="No effect: the lens velocity dispersion comes from the "
                          "deflector's stellar mass. Kept so that recorded job "
                          "commands still parse.")
@@ -333,8 +334,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def _ineffective_flag_warnings(args: argparse.Namespace) -> list[str]:
     """One message per flag that was set but changes nothing in the output."""
     ineffective = (
-        ("--lens-sigma-v-min-kms", args.lens_sigma_v_min_kms, Config.LENS_SIGMA_V_MIN_KMS),
-        ("--lens-sigma-v-max-kms", args.lens_sigma_v_max_kms, Config.LENS_SIGMA_V_MAX_KMS),
+        ("--lens-sigma-v-min-kms", args.lens_sigma_v_min_kms, SkySimulatorConfig.lens_sigma_v_min_kms),
+        ("--lens-sigma-v-max-kms", args.lens_sigma_v_max_kms, SkySimulatorConfig.lens_sigma_v_max_kms),
     )
     return [
         f"WARNING: {flag} {value:g} has no effect; the lens velocity dispersion "
@@ -351,7 +352,7 @@ def _scene_config(args: argparse.Namespace) -> SkySimulatorConfig:
     """Settings of the scenes. The galaxy density is ``None`` only in a run that makes no scenes."""
     return SkySimulatorConfig(
         image_size=args.image_size,
-        pixel_scale=Config.DEFAULT_PIXEL_SCALE,
+        pixel_scale=EUCLID.hr_scale_arcsec,
         galaxy_density_arcmin2=float(args.galaxy_density_arcmin2 or 0.0),
         galaxy_thinning_max_density_arcmin2=args.galaxy_thinning_max_density_arcmin2,
         tng_galaxy_dir=args.tng_dir,

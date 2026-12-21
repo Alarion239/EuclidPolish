@@ -22,6 +22,7 @@ from euclid_polish.config import Config
 from euclid_polish.io.checksums import json_sha256
 from euclid_polish.io.settings_file import read_settings, write_settings
 from euclid_polish.io.tolerant import as_flag
+from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
 from euclid_polish.training.setting_text import read_setting
 from euclid_polish.training.settings import FACTS, setting_default, setting_limits, setting_type
 
@@ -51,7 +52,7 @@ class JobConfig:
     hr_image_size: int = 510
     # Generated TNG-galaxy density. The activated Q1 continuous
     # bright/main/flat count law owns the exact value.
-    galaxy_density_arcmin2: float = Config.GALAXY_DENSITY_ARCMIN2
+    galaxy_density_arcmin2: float = SkySimulatorConfig.galaxy_density_arcmin2
     # The learning rate of a training: warmup, then cosine decay, and a guard
     # that lowers it when the validation metric stalls. plateau_lr_enabled is
     # 0 or 1, because the form sends a number.
@@ -74,12 +75,12 @@ class JobConfig:
     plateau_lr_min_lr:    float = setting_default("plateau_lr_min_lr")
     plateau_lr_metric:    str   = setting_default("plateau_lr_metric")
     # Star field surface density; the activated calibration owns magnitudes.
-    star_density_arcmin2: float = Config.DEFAULT_STAR_DENSITY_ARCMIN2
+    star_density_arcmin2: float = SkySimulatorConfig.star_density_arcmin2
     # Strong lenses: surface density + velocity-dispersion range (σ_v² sets the
     # Einstein radius θ_E via the SIS law).
-    lens_density_arcmin2: float = Config.LENS_DENSITY_ARCMIN2
-    lens_sigma_v_min_kms: float = Config.LENS_SIGMA_V_MIN_KMS
-    lens_sigma_v_max_kms: float = Config.LENS_SIGMA_V_MAX_KMS
+    lens_density_arcmin2: float = SkySimulatorConfig.lens_density_arcmin2
+    lens_sigma_v_min_kms: float = SkySimulatorConfig.lens_sigma_v_min_kms
+    lens_sigma_v_max_kms: float = SkySimulatorConfig.lens_sigma_v_max_kms
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

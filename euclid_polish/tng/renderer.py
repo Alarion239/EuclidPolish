@@ -15,6 +15,7 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.image import Image, Role
+from euclid_polish.instrument import EUCLID
 from euclid_polish.photometry import (
     ab_mag_to_electrons,
     mjy_per_sr_to_electrons_factor,
@@ -62,6 +63,10 @@ from euclid_polish.tng.vis_aperture import VISApertures
 ARBITRARY_ROTATION_MIN_REBIN = 4
 TNG_ROTATION_CROP_ENCLOSED_FRACTION = 0.99
 TNG_MAX_REBIN_FACTOR = 64
+# Light of a redshifted stamp fainter than this is cut, with a soft edge, in all bands by one VIS-driven
+# weight; otherwise each stamp would fill its whole 160 kpc box in the target. 28.0 is about the VIS stack's
+# 1 sigma per arcsec² (deep stacks reach ~29.5, Borlaff+ 2022). <= 0 disables.
+TNG_SB_TRUNCATE_MAG_ARCSEC2 = 28.0  # AB mag/arcsec²
 
 
 def rendering_name(star_mask: bool) -> str:
@@ -156,7 +161,7 @@ class TNGRenderer:
     def __init__(
         self,
         *,
-        pixel_scale_arcsec: float = Config.DEFAULT_PIXEL_SCALE,
+        pixel_scale_arcsec: float = EUCLID.hr_scale_arcsec,
         max_output_side: int | None = None,
         source_cache_max_bytes: int = _SOURCE_CACHE_MAX_BYTES,
         aperture_cache_max_bytes: int = _APERTURE_CACHE_MAX_BYTES,
@@ -265,9 +270,7 @@ class TNGRenderer:
         redshift: float,
         *,
         rng: np.random.Generator | None = None,
-        surface_brightness_cut_mag_arcsec2: float = (
-            Config.TNG_SB_TRUNCATE_MAG_ARCSEC2
-        ),
+        surface_brightness_cut_mag_arcsec2: float = TNG_SB_TRUNCATE_MAG_ARCSEC2,
         chromatic: bool = True,
     ) -> RenderedTNG:
         """Place the native 100 pc grid at redshift using integer rebinning.
@@ -454,9 +457,7 @@ class TNGRenderer:
         view: TNGView,
         redshift: float,
         *,
-        surface_brightness_cut_mag_arcsec2: float = (
-            Config.TNG_SB_TRUNCATE_MAG_ARCSEC2
-        ),
+        surface_brightness_cut_mag_arcsec2: float = TNG_SB_TRUNCATE_MAG_ARCSEC2,
         chromatic: bool = True,
     ) -> float:
         """Predict the detectable VIS radius without rendering a stamp."""

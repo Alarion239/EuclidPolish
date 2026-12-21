@@ -160,15 +160,16 @@ class Config(metaclass=_ConfigType):
     # Sky generation
     # =====================================================================
 
+    # Copies of the defaults of SkySimulatorConfig (euclid_polish/sky/generation/sky_config.py):
+    # DEFAULT_IMAGE_SIZE, GALAXY_DENSITY_ARCMIN2 and DEFAULT_STAR_DENSITY_ARCMIN2. The scenes read
+    # SkySimulatorConfig.
     DEFAULT_IMAGE_SIZE           = 256      # HR pixels
     DEFAULT_PIXEL_SCALE          = EUCLID.hr_scale_arcsec     # arcsec / HR pixel
     # FWHM of the Gaussian PSF that blurs the training and evaluation target. It never changes the
     # PSF of the observed image.
     TARGET_PSF_FWHM_ARCSEC      = 0.066
     TARGET_PSF_FWHM_MAX_ARCSEC  = 2.0
-    # Galaxies per arcmin², used only when no activated population calibration gives its own integral.
     GALAXY_DENSITY_ARCMIN2 = 100.0
-    # Stellar density of the Wide Survey: 5000 stars per square degree.
     DEFAULT_STAR_DENSITY_ARCMIN2 = 5.0e3 / 3600.0   # ≈ 1.389/arcmin²
     DEFAULT_NIMAGES              = 100
 
@@ -504,15 +505,14 @@ class Config(metaclass=_ConfigType):
     # Strong lenses (Collett 2015, arXiv:1507.02657)
     # =====================================================================
 
-    # Galaxy-galaxy lenses are drawn from Collett's priors, truncated to these ranges, in a flat ΛCDM
-    # cosmology with his parameters.
+    # Copies of the lens defaults: the cosmology of tng.redshift.comoving_distance_mpc, the density and
+    # velocity dispersions of SkySimulatorConfig, and the geometry priors of
+    # sky.generation.lens_population. The library reads those homes.
 
     LENS_COSMOLOGY_H0       = 70.0      # km/s/Mpc
     LENS_COSMOLOGY_OMEGA_M  = 0.3
     LENS_COSMOLOGY_OMEGA_L  = 0.7
 
-    # About 3 lenses per 512 x 512 HR field. This is a training choice: the sky has ~1e-2 per arcmin² at
-    # Euclid's VIS depth.
     LENS_DENSITY_ARCMIN2    = 16.5
     LENS_Z_LENS_MIN         = 0.20
     LENS_Z_LENS_MAX         = 1.20
@@ -529,43 +529,28 @@ class Config(metaclass=_ConfigType):
     # TNG galaxies at their redshift (euclid_polish.tng.redshift)
     # =====================================================================
 
-    # The redshift assigned by the population sets angular size, Tolman dimming and spectral drift.
-
-    # Galaxies shrink by C(z) = C0·(1+z)^BETA on top of the geometry, keeping their flux.
-    #   BETA: z = 0 morphologies follow the size evolution at fixed mass, R_e ∝ (1+z)^-0.75 for late
-    #         types to (1+z)^-1.48 for early types (van der Wel+ 2014).
-    #   C0:   atlas half-light radii are 1.24-1.41x the observed z ≈ 0.1 late-type relation
-    #         (Shen+ 2003), the known size excess of TNG.
+    # Copies of the defaults of the TNG redshift model: the keyword defaults of compactness_factor,
+    # band_drift_factors and sigma_v_from_stellar_mass (euclid_polish/tng/redshift.py), the surface-
+    # brightness cut of tng.renderer, the smallest lens Einstein radius of SkySimulatorConfig and the
+    # showable-lens limits of sky.generation.tng_lenses. The library reads those homes.
     TNG_COMPACT_C0   = 1.3
     TNG_COMPACT_BETA = 1.0
-    # Light of a redshifted stamp fainter than this is cut, with a soft edge, in all bands by one
-    # VIS-driven weight; otherwise each stamp would fill its whole 160 kpc box in the target. 28.0 is
-    # about the VIS stack's 1 sigma per arcsec² (deep stacks reach ~29.5, Borlaff+ 2022). <= 0 disables.
     TNG_SB_TRUNCATE_MAG_ARCSEC2 = 28.0  # AB mag/arcsec²
 
     # Copies of the defaults of NoiseTextureJitter (euclid_polish/sky/observation/noise.py); training still
     # reads these copies.
     NOISE_TEXTURE_JITTER_EXPOSURES = (2, 6)
     NOISE_TEXTURE_JITTER_WHITE_MAX = 0.0
-    # Random tilt of a stamp's spectrum, exp(ε·ln(λ_b/λ_H)) with ε ~ N(0, SIGMA0 + SIGMA_SLOPE·ln(1+z)):
-    # color scatter at z = 0, and the growing uncertainty of the rest-frame UV. PARAMETRIC_K is the mean
-    # red tilt when the stamp's own spectrum is unusable.
+    # More copies of the TNG redshift and lens defaults named above.
     TNG_DRIFT_SIGMA0       = 0.15
     TNG_DRIFT_SIGMA_SLOPE  = 0.35
     TNG_DRIFT_PARAMETRIC_K = 1.0
-    # Faber-Jackson relation of the deflectors: σ_v = REF·(M*/M_REF)^SLOPE with lognormal scatter,
-    # clipped. It follows the observed early-type relation (e.g. Zahid+ 2016).
     LENS_FJ_SIGMA_REF_KMS  = 200.0
     LENS_FJ_MSTAR_REF_MSUN = 1.0e11
     LENS_FJ_SLOPE          = 0.30
     LENS_FJ_SCATTER_DEX    = 0.07
     LENS_SIGMA_V_CLIP_KMS  = (100.0, 400.0)
-    # Smallest Einstein radius of a TNG lens, in apparent half-light radii of the lens: smaller ones hide
-    # the arcs in the lens light. A stamp cannot be shrunk, so such draws are rejected.
     LENS_THETA_E_MIN_RE_RATIO = 1.2
-    # Lenses for posters and figures, not for training: the smallest Einstein radius as a fraction of the
-    # visible radius of the deflector, and the smallest VIS flux of the lensed source (e⁻). TNGRenderer
-    # predicts both before rendering and checks them afterwards.
     LENS_SHOWABLE_THETA_E_FRAC  = 0.5
     LENS_SHOWABLE_MIN_SRC_VIS_E = 1000.0
 

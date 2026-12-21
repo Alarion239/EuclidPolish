@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
+from euclid_polish.sky.observation.bright_star_recipe import TRAIN_INFIELD_BRIGHT_MAG_MIN
 from euclid_polish.tng.renderer import TNG_RADIUS_RENDERER_FINGERPRINT, TNG_RADIUS_RENDERING
 
 
@@ -18,9 +20,10 @@ class SkySimulatorConfig:
     ``galaxy_density_arcmin2`` controls a single Euclid-conditioned TNG
     population.
     """
-    image_size:               int   = Config.DEFAULT_IMAGE_SIZE
-    pixel_scale:              float = Config.DEFAULT_PIXEL_SCALE     # arcsec/pix
-    galaxy_density_arcmin2:   float = Config.GALAXY_DENSITY_ARCMIN2
+    image_size:               int   = 256     # HR pixels
+    pixel_scale:              float = EUCLID.hr_scale_arcsec     # arcsec/pix
+    # Galaxies per arcmin², used only when no activated population calibration gives its own integral.
+    galaxy_density_arcmin2:   float = 100.0
     # Galaxy centers outside the saved field are proposed out to half the
     # 32-block WDSR receptive field (69 LR pixels; half ≈ 3.4 arcsec = 68 HR
     # pixels).  A source-specific 4 R_e reach test rejects irrelevant
@@ -42,18 +45,22 @@ class SkySimulatorConfig:
         default=TNG_RADIUS_RENDERER_FINGERPRINT, init=False,
     )
     strict_population_artifacts: bool = False
-    # Stars
-    star_density_arcmin2:     float = Config.DEFAULT_STAR_DENSITY_ARCMIN2
+    # Stars: the stellar density of the Wide Survey, 5000 per square degree (≈ 1.389/arcmin²).
+    star_density_arcmin2:     float = 5.0e3 / 3600.0
     star_prior_payload:       dict | None = None
     # Stars brighter than the stellar law's bright end (VIS 12) down to
     # ``infield_bright_mag_min``, at the DR1 Wide counts (off_field_stars.py).
     infield_bright_stars:     bool  = False
-    infield_bright_mag_min:   float = Config.TRAIN_INFIELD_BRIGHT_MAG_MIN
-    # Lenses
-    lens_density_arcmin2:     float = Config.LENS_DENSITY_ARCMIN2
-    lens_sigma_v_min_kms:     float = Config.LENS_SIGMA_V_MIN_KMS
-    lens_sigma_v_max_kms:     float = Config.LENS_SIGMA_V_MAX_KMS
-    lens_theta_e_min_re_ratio: float = Config.LENS_THETA_E_MIN_RE_RATIO
+    infield_bright_mag_min:   float = TRAIN_INFIELD_BRIGHT_MAG_MIN
+    # Lenses: about 3 per 512 x 512 HR field. This is a training choice: the sky has ~1e-2 per arcmin² at
+    # Euclid's VIS depth.
+    lens_density_arcmin2:     float = 16.5
+    # Velocity-dispersion truncation (km/s) of a deflector without a stellar mass.
+    lens_sigma_v_min_kms:     float = 150.0
+    lens_sigma_v_max_kms:     float = 350.0
+    # Smallest Einstein radius of a TNG lens, in apparent half-light radii of the lens: smaller ones hide
+    # the arcs in the lens light. A stamp cannot be shrunk, so such draws are rejected.
+    lens_theta_e_min_re_ratio: float = 1.2
     lens_require_showable:    bool  = False
 
     def validate(self) -> tuple[bool, str | None]:

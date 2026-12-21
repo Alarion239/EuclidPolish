@@ -8,7 +8,7 @@ ray-tracing (``LensModel(['SIE','SHEAR']).ray_shooting``); the deflector and
 source light both come from the current SKIRT/TNG atlas.
 
 Coordinate conventions:
-  * The HR canvas is in pixels at ``Config.DEFAULT_PIXEL_SCALE`` (0.05″/pix).
+  * The HR canvas is in pixels at ``EUCLID.hr_scale_arcsec`` (0.05″/pix).
   * The lens center is placed in HR pixel coordinates (``centre_x_pix`` /
     ``centre_y_pix``; ``None`` → canvas center); the source offset is in
     arcsec relative to the *lens center*; angles are in radians (CCW from +x).
@@ -23,7 +23,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.ndimage import map_coordinates
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.sky.generation.compositing import composite_stamp
 from euclid_polish.tng.redshift import angular_diameter_distance
 from euclid_polish.tng.types import RenderedTNG
@@ -60,8 +60,18 @@ class LensParams:
 
 
 # ---------------------------------------------------------------------------
-# Cosmological distance helpers (flat ΛCDM, Collett-2015 cosmology)
+# Priors of the geometry (Collett 2015)
 # ---------------------------------------------------------------------------
+
+# Collett's priors of the lens geometry, truncated to these ranges.
+LENS_Z_LENS_MIN = 0.20
+LENS_Z_LENS_MAX = 1.20
+LENS_Z_SOURCE_OFFSET = 0.30      # minimum z_s - z_l
+LENS_Z_SOURCE_MAX = 3.50
+LENS_AXIS_RATIO_MIN = 0.50       # lens-galaxy axis ratio q
+LENS_AXIS_RATIO_MAX = 0.95
+LENS_EXT_SHEAR_SIGMA = 0.05      # 1-D Gaussian on each γ component
+LENS_SOURCE_OFFSET_FRAC = 0.7    # source impact parameter in units of θ_E
 
 #: Observable Einstein-radius window (arcsec): smaller and the arcs are
 #: unresolved at Euclid resolution; larger is rarer than the simulated sky.
@@ -89,7 +99,7 @@ def einstein_radius_sis(sigma_v_kms: float, z_lens: float, z_source: float) -> f
 
 def _sample_shear(rng: np.random.Generator) -> tuple[float, float]:
     """Draw (γ1, γ2) from a zero-mean Gaussian with σ = LENS_EXT_SHEAR_SIGMA."""
-    s = Config.LENS_EXT_SHEAR_SIGMA
+    s = LENS_EXT_SHEAR_SIGMA
     return float(rng.normal(0.0, s)), float(rng.normal(0.0, s))
 
 
@@ -102,7 +112,7 @@ def _sample_disk_offset(
     uniformly in the disk preferentially yields strong-lensing geometries
     (caustic crossings, fold images) over pure weak shear.
     """
-    r_max = Config.LENS_SOURCE_OFFSET_FRAC * theta_E
+    r_max = LENS_SOURCE_OFFSET_FRAC * theta_E
     r = math.sqrt(rng.uniform()) * r_max
     phi = rng.uniform(0.0, 2.0 * math.pi)
     return r * math.cos(phi), r * math.sin(phi)
@@ -122,16 +132,13 @@ def sample_lens_geometry(
     observable θ_E window.
     """
     for _ in range(max_retries):
-        z_lens = float(rng.uniform(
-            Config.LENS_Z_LENS_MIN, Config.LENS_Z_LENS_MAX))
-        z_source = float(rng.uniform(
-            z_lens + Config.LENS_Z_SOURCE_OFFSET, Config.LENS_Z_SOURCE_MAX))
+        z_lens = float(rng.uniform(LENS_Z_LENS_MIN, LENS_Z_LENS_MAX))
+        z_source = float(rng.uniform(z_lens + LENS_Z_SOURCE_OFFSET, LENS_Z_SOURCE_MAX))
         theta_E = einstein_radius_sis(
             sigma_v_kms=sigma_v_kms, z_lens=z_lens, z_source=z_source)
         if not (THETA_E_RANGE_ARCSEC[0] < theta_E < THETA_E_RANGE_ARCSEC[1]):
             continue
-        q = float(rng.uniform(
-            Config.LENS_AXIS_RATIO_MIN, Config.LENS_AXIS_RATIO_MAX))
+        q = float(rng.uniform(LENS_AXIS_RATIO_MIN, LENS_AXIS_RATIO_MAX))
         pa = float(rng.uniform(0.0, math.pi))
         g1, g2 = _sample_shear(rng)
         dx, dy = _sample_disk_offset(rng, theta_E)
@@ -206,7 +213,7 @@ def _validated_stamp_data(
             f"{name} pixel scale {image.pixel_scale_arcsec!r} arcsec/pixel "
             f"does not match canvas pixel scale {pixel_scale!r} arcsec/pixel"
         )
-    expected_bands = tuple(Config.LR_INPUT_BAND_NAMES)
+    expected_bands = EUCLID.band_names
     if image.band_names != expected_bands:
         raise ValueError(
             f"{name} bands must be {expected_bands!r}, "
@@ -248,7 +255,7 @@ def render_lens_to_multiband_canvas(
     canvas_4ch: np.ndarray,
     *,
     params: LensParams,
-    pixel_scale: float = Config.DEFAULT_PIXEL_SCALE,
+    pixel_scale: float = EUCLID.hr_scale_arcsec,
     lens_light_stamp: RenderedTNG,
     source_stamp: RenderedTNG,
 ) -> np.ndarray:

@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.photometry import electrons_to_ab_mag
 from euclid_polish.population.conditional_color_sfr import ColorSFRDraw, ConditionalColorSFRSampler
 from euclid_polish.sky.generation.derived_streams import derived_stream
@@ -33,6 +33,11 @@ log = logging.getLogger(__name__)
 _NAN = float("nan")
 _ATTEMPTS = 32
 _COLOR_SEED_TAG = 0x4C434C52  # ``LCLR``
+# Lenses for posters and figures, not for training: the smallest Einstein radius as a fraction of the
+# visible radius of the deflector, and the smallest VIS flux of the lensed source (e⁻). A showable system
+# passes both before it is rendered.
+LENS_SHOWABLE_THETA_E_FRAC = 0.5
+LENS_SHOWABLE_MIN_SRC_VIS_E = 1000.0
 
 
 @dataclass(frozen=True)
@@ -200,10 +205,10 @@ class TNGLenses:
         chromatic = self._colors is None
         visible_radius = self._renderer.predict_visible_radius_arcsec(
             view, params.z_lens, chromatic=chromatic)
-        if params.theta_E_arcsec < Config.LENS_SHOWABLE_THETA_E_FRAC * visible_radius:
+        if params.theta_E_arcsec < LENS_SHOWABLE_THETA_E_FRAC * visible_radius:
             return False
         source_flux = self._renderer.predict_vis_flux_e(source_view, params.z_source, chromatic=chromatic)
-        return not source_flux < Config.LENS_SHOWABLE_MIN_SRC_VIS_E
+        return not source_flux < LENS_SHOWABLE_MIN_SRC_VIS_E
 
     def _render(self, params: LensParams, view: TNGView, source_view: TNGView,
                 rng: np.random.Generator) -> tuple[_ComponentLight, _ComponentLight]:
@@ -222,7 +227,7 @@ class TNGLenses:
     def _colored(self, stamp: RenderedTNG, sfr_class: str, colors: ConditionalColorSFRSampler,
                  rng: np.random.Generator) -> _ComponentLight:
         """``stamp`` with colors drawn for its VIS magnitude and its class. The VIS light stays."""
-        vis_mag = float(electrons_to_ab_mag(stamp.flux_e("VIS"), Config.get_band("VIS")))
+        vis_mag = float(electrons_to_ab_mag(stamp.flux_e("VIS"), EUCLID["VIS"]))
         if not math.isfinite(vis_mag):
             raise UnusableStampError("lens component has no measurable VIS flux")
         draw = colors.sample_class_conditioned(vis_mag, sfr_class, rng)

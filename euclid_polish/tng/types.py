@@ -23,6 +23,7 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.image import Image, Role
+from euclid_polish.instrument import EUCLID
 from euclid_polish.photometry import electrons_to_ab_mag
 from euclid_polish.tng._checks import four_floats, positive_finite
 from euclid_polish.tng._image import (
@@ -35,7 +36,7 @@ from euclid_polish.tng._image import (
 from euclid_polish.tng._paths import TNG_FITS_BANDS, dust_free_twin, resolve_fits_path
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage
 
-TNG_MODEL_BANDS: tuple[str, ...] = tuple(Config.LR_INPUT_BAND_NAMES)
+TNG_MODEL_BANDS: tuple[str, ...] = EUCLID.band_names
 #: Every atlas galaxy has these five viewing orientations.
 N_ORIENTATIONS = 5
 #: Native physical pixel pitch of every supported TNG atlas plane.

@@ -79,6 +79,7 @@ from euclid_polish.config import Config
 from euclid_polish.eval.production_model import ProductionModel, load_production_model
 from euclid_polish.forward import observation_config
 from euclid_polish.image import Image
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io.fits_values import image_hdu
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.sky.generation.phz_galaxy_prior import (
@@ -89,6 +90,7 @@ from euclid_polish.sky.generation.sky_simulator import (
     SkySimulator,
     SkySimulatorConfig,
 )
+from euclid_polish.sky.generation.tng_lenses import LENS_SHOWABLE_MIN_SRC_VIS_E, LENS_SHOWABLE_THETA_E_FRAC
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulator
 from euclid_polish.tng.properties import fig_to_png
 from euclid_polish.visualization.base import grayscale_norm
@@ -104,7 +106,7 @@ MODES = ("star", "lens", "tng", "field")
 STAR_MODES = ("star", "field")
 GALAXY_MODES = ("lens", "tng", "field")
 # Output band order matches the generator's channel order.
-BAND_NAMES: tuple[str, ...] = Config.LR_INPUT_BAND_NAMES  # ("VIS","Y_E","J_E","H_E")
+BAND_NAMES: tuple[str, ...] = EUCLID.band_names  # ("VIS","Y_E","J_E","H_E")
 
 OUTPUT_SUBDIR = "_poster"
 FITS_NAME = "poster_cutout.fits"
@@ -159,7 +161,7 @@ def star_density_arcmin2(payload: dict) -> float:
     (the generator default when the artifact carries none)."""
     density = (payload.get("population") or {}).get("density_arcmin2")
     return (float(density) if density is not None
-            else Config.DEFAULT_STAR_DENSITY_ARCMIN2)
+            else SkySimulatorConfig.star_density_arcmin2)
 
 
 def star_plane(shape: tuple[int, ...], stars: list[dict]) -> np.ndarray | None:
@@ -205,8 +207,8 @@ def _counts_for_mode(mode: str) -> _Counts:
 # (cfg.lens_require_showable → cached native-photometry predictors); the
 # check below re-verifies the RENDERED record as a backstop, since the
 # predictors approximate (mean VIS profile, deterministic drift).
-LENS_MIN_THETA_E_VISIBLE_FRAC = Config.LENS_SHOWABLE_THETA_E_FRAC
-LENS_MIN_SOURCE_VIS_E = Config.LENS_SHOWABLE_MIN_SRC_VIS_E
+LENS_MIN_THETA_E_VISIBLE_FRAC = LENS_SHOWABLE_THETA_E_FRAC
+LENS_MIN_SOURCE_VIS_E = LENS_SHOWABLE_MIN_SRC_VIS_E
 
 
 def _lens_is_showable(rec: dict) -> bool:
@@ -263,7 +265,8 @@ def _simulator(
     if mode in GALAXY_MODES:
         galaxies = _required(galaxy_population_payload, mode, "galaxy-population artifact")
         if mode == "field":
-            galaxy_density, lens_density = galaxy_density_arcmin2(galaxies), Config.LENS_DENSITY_ARCMIN2
+            galaxy_density = galaxy_density_arcmin2(galaxies)
+            lens_density = SkySimulatorConfig.lens_density_arcmin2
         prior = population_prior_from_payload(galaxies)
     cfg = SkySimulatorConfig(
         image_size=image_size,
