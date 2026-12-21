@@ -487,11 +487,20 @@ a local job): **nothing is FASRC-gated**.
   `YYYYMMDD-HHMMSS-xxxxxx`): `{version, id, label, created, finished,
   duration_s, status: running|done|failed|cancelled, job_id, tiles:["src/id"],
   models, skipped:{spec: reason}, fingerprints:{spec}, model_labels,
+  resolved_models?:{spec: member name} (the networks of the run; records made
+  since 2026-12-21), resolved,
   definitions, results:{"src/id":{spec:{state: computed|reused, fingerprint,
   file, metrics:{per_band, summary}}}}, summary:{spec:
   aggregate}, errors:{"src/id|spec": msg}, counts:{members_computed,
   members_reused, members_not_cached, members_evicted, outputs_computed,
-  outputs_reused}}` — written progressively. One experiment computes at a
+  outputs_reused}}` — written progressively. `resolved` is added on read, not
+  stored: `{spec:{model_id ("member_257")|null, current_production: bool|null}}`
+  for every spec of `models` (`eval/experiment_models.py`). `model_id` comes
+  from the spec itself, or for `production` from `resolved_models`, else the
+  record's label (`Production · Universal 257`), else an output sidecar with
+  the record's fingerprint; never from dates. `current_production` is true only
+  for the checkpoint that is production now (a retrained model and a milestone
+  are false); null when nothing says. One experiment computes at a
   time; a second waits (cancellable). A current output is `reused` without a
   model run: a store output with current metrics as is; a store output
   without metrics, or a current legacy SR, is scored (a legacy SR is then
@@ -524,8 +533,8 @@ a local job): **nothing is FASRC-gated**.
 
 | Methods | Path | Gate | Notes |
 |---|---|---|---|
-| GET, POST | `/api/experiments` |  | GET: `{experiments:[{id, label, created, finished, status, job_id, tiles, models, skipped, summary, errors, counts}]}` newest first. POST: start an experiment (local job `real-experiment`): `tiles` = comma list of `source/id`, `models` = comma list of specs, `label?`. `{ok, job_id, experiment_id, tiles, models (runnable), skipped:{spec: reason}}`. 400 bad/unknown spec (`unknown model spec 'x'`) or no runnable model; 404 unknown tile; 409 tile without four-band LR; **507** `{ok:false, code:"insufficient_storage", needed_bytes, free_bytes}` when the new outputs (`(4, 2H, 2W)` float32 per (tile, spec) not yet in the store) would leave < 5 GiB free. Job result: `{experiment_id, status, tiles, models, errors, counts}`. |
-| GET | `/api/experiments/<experiment_id>` |  | The experiment record (above); 404 unknown. |
+| GET, POST | `/api/experiments` |  | GET: `{experiments:[{id, label, created, finished, status, job_id, tiles, models, skipped, summary, errors, counts, resolved}]}` newest first. POST: start an experiment (local job `real-experiment`): `tiles` = comma list of `source/id`, `models` = comma list of specs, `label?`. `{ok, job_id, experiment_id, tiles, models (runnable), skipped:{spec: reason}}`. 400 bad/unknown spec (`unknown model spec 'x'`) or no runnable model; 404 unknown tile; 409 tile without four-band LR; **507** `{ok:false, code:"insufficient_storage", needed_bytes, free_bytes}` when the new outputs (`(4, 2H, 2W)` float32 per (tile, spec) not yet in the store) would leave < 5 GiB free. Job result: `{experiment_id, status, tiles, models, errors, counts}`. |
+| GET | `/api/experiments/<experiment_id>` |  | The experiment record (above), with `resolved`; 404 unknown. |
 | GET, POST | `/api/knee-attribution` |  | Knee attribution (`routes/knee_attribution.py`, spec `docs/superpowers/specs/2026-10-15-knee-attribution-design.md`). GET: `{runs:[{id, created, finished, status, models, synthetic, tiles, per_class, sampling, per_band, seed, version}]}` newest first. POST (form): `models` (comma list of `universal:`/`member:` specs, multi-knee only), `synthetic` (test fields, 0–100, default 20), `tiles` (comma list of `source/id`), `per_class` (1–256, default 24), `sampling` (`class` default: `per_class` pixels of each class; `uniform`: `per_band` pixels per band; `mixed`: both pooled, weights halved), `per_band` (1–8192, default 512), `seed`, `ablation?` (default on) → local job `knee-attribution`, `{ok, job_id, run_id}`; 400 `{ok:false, error}` (no model, a single-knee or unavailable model, out-of-range numbers, unknown tile, no fields). Job result `{run_id, status, errors}`. |
 | GET | `/api/knee-attribution/models` |  | `{models:[{spec, label, kind, knees, depth, available, reason}]}`: the catalog's universal and member specs; `available` only for multi-knee ones (`reason` otherwise). |
 | GET | `/api/knee-attribution/<run_id>` |  | The run record: `params`, `models:{spec:{knees, bands, depth, aggregate:{synthetic?, real?}, fields:[{ref, kind, shape, image, samples:{band, y, x, class, value_e, weight, knee_share, knee_share_own, knee_share_own_local, knee_share_local, ablation_share, band_share, sensitivity}}]}}` (record version 4: `weight` = field pixels a sample stands for, `knee_share_own*` = the split of the sample's own input band), `errors`; aggregates `{by_class:{band:{class:{knee_share, ablation_share, band_share, n}}}, by_brightness:{edges_e, bands:{band:{knee_share, n}}}, cross_band, n_samples}` (band keys `"0"`–`"3"`); 404 unknown. |
