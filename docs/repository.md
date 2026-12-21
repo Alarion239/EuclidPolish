@@ -22,7 +22,8 @@
 
 ## This group's research code: `euclid_polish_lab/`
 
-The lab has the same layout as the library and builds on it. The library never imports it.
+The lab has the same layout as the library and builds on it. The library never imports it. It is its own
+distribution, `euclid-polish-lab`: `euclid-polish-lab/` holds its `pyproject.toml` and a link to this folder.
 
 | Path | Contents |
 |---|---|

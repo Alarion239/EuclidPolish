@@ -7,12 +7,15 @@ redistributed or reused, so please open an issue before you start on a contribut
 
 ```bash
 conda env create -f environment.yml && conda activate EuclidPolishEnv
-pip install --no-deps -e .                       # optional: import euclid_polish from any folder
+pip install --no-deps -e . -e ./euclid-polish-lab   # optional: import both packages from any folder
 ```
 
 Without conda, install the extras you need, such as `pip install -e ".[tensorflow,simulate]" --group test`
 (`--group` needs pip 25.1). The core install has no TensorFlow: it covers PSFs, noise and the forward model.
-`pyproject.toml` lists the extras.
+`pyproject.toml` lists the extras. The lab, `euclid_polish_lab`, is its own distribution, built from
+`euclid-polish-lab/`, whose `pyproject.toml` lists its dependencies; that folder holds a link to the package
+at the root. Install it together with the library, `pip install -e . -e ./euclid-polish-lab`, so that pip
+takes the library from the checkout and not from an index.
 
 ## Tests
 

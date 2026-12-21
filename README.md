@@ -31,9 +31,11 @@ pip install ".[tensorflow]"        # use and train networks
 pip install .                      # only PSFs, noise and the forward model; no TensorFlow
 ```
 
-Other extras: `simulate` (galaxies from IllustrisTNG, strong lenses), `calibrate` (archive downloads, PSF
-extraction), `eval` (metrics, figures), `web` (the console), `all`. To work on the code itself, use the conda
-environment in [docs/lab_setup.md](docs/lab_setup.md).
+Other extras: `simulate` (galaxies from IllustrisTNG, strong lenses) and `plot` (figures). The lab (the
+console, archive downloads, PSF extraction, evaluation and the cluster tools) is a second package,
+`euclid-polish-lab`. Install both from the clone with `pip install . ./euclid-polish-lab`: name the library's
+folder too, so that pip takes it from the clone. To work on the code itself, use the conda environment in
+[docs/lab_setup.md](docs/lab_setup.md).
 
 ## Super-resolve
 

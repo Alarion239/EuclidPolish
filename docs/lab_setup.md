@@ -8,7 +8,7 @@ To use the library alone, `pip install` is enough ([README](../README.md#install
 ```bash
 conda env create -f environment.yml      # EuclidPolishEnv: Python 3.12, conda-forge; lenstronomy from pip
 conda activate EuclidPolishEnv
-pip install --no-deps -e .               # optional: import euclid_polish from any folder
+pip install --no-deps -e . -e ./euclid-polish-lab   # optional: import both packages from any folder
 ```
 
 Run scripts and the console **from the repository root**: the default paths are relative to the current folder.
@@ -73,7 +73,8 @@ python scripts/timetravel.py list
 
 The commands to generate data, train and evaluate are on the [data](data_preparation.md#records),
 [training](production_training.md#the-production-command) and [evaluation](evaluation.md) pages.
-`python main.py` opens an older interactive menu.
+`python main.py` opens an older interactive menu; once the lab is installed, the `euclid-polish-lab` command does
+the same.
 
 ## Tests and CI
 
@@ -91,7 +92,7 @@ npm ci && npm run typecheck && npm run lint && npm test && npm run build
   gives every test its own output folders. Tests never contact the cluster.
 - A few tests skip without local data.
 - CI (`.github/workflows/quality.yml`) runs on every push and pull request: compilation, `ruff`, the full
-  suite, focused tests without `conftest.py`, the wheel in an environment without TensorFlow, and the
-  frontend. It fails if the committed `static/dist` differs from a fresh build, so rebuild and commit it with
+  suite, focused tests without `conftest.py`, the library's wheel alone in an environment without
+  TensorFlow, both wheels together with the console started from them, and the frontend. It fails if the committed `static/dist` differs from a fresh build, so rebuild and commit it with
   every change of the frontend.
 - CI has no `data/` and takes the latest conda packages. Reproduce its failures in a clean checkout.

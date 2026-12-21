@@ -205,6 +205,11 @@ What behaves differently for code that already used the package:
   cannot be used for another reason is logged.
 - `scripts/run_pipeline.py` refuses bad observation options before it generates anything.
 - Console: the spread of several networks (`std`) of old evaluations is no longer shown. The files stay.
+- **The extras `calibrate`, `eval`, `web` and `all` are gone**, and `simulate` no longer installs `requests`:
+  the code that needed them is in the lab. Install the lab instead, `pip install . ./euclid-polish-lab` from a
+  checkout. Name the library's folder too, so that pip takes it from the checkout and not from an index. The
+  new extra `plot` installs Matplotlib. `euclid-polish doctor` lists the rows `tensorflow`, `simulate` and
+  `plot`, and a missing Astroquery, Photutils, scikit-learn, scikit-image or Flask no longer names an extra.
 
 Names that are gone or have moved. Modules are named without `euclid_polish.`:
 
@@ -316,10 +321,13 @@ Names that are gone or have moved. Modules are named without `euclid_polish.`:
   explicit value, `EUCLID_POLISH_*` variable, default. `settings_context` holds for one thread or task and nests,
   and reaches the worker threads of the library through `ContextThreadPool`. Every variable is declared there and
   listed in `docs/configuration.md`.
-- **Package:** `pip install` with a light core and the extras `tensorflow`, `simulate`, `calibrate`, `eval`,
-  `web` and `all`. `import euclid_polish as ep` gives the public names without importing TensorFlow or
-  Matplotlib. A missing optional dependency names the extra to install. Type information is shipped
-  (`py.typed`).
+- **Package:** `pip install` with a light core and the extras `tensorflow`, `simulate` and `plot`.
+  `import euclid_polish as ep` gives the public names without importing TensorFlow or Matplotlib. A missing
+  optional dependency names the extra to install. Type information is shipped (`py.typed`).
+- **The lab's distribution:** `euclid-polish-lab`, built from `euclid-polish-lab/`, ships `euclid_polish_lab`
+  with the console's built frontend and the `euclid-polish-lab` command, which opens the menu of
+  `python main.py`. It requires `euclid-polish` of the same version with all three extras. Install both from a
+  checkout with `pip install . ./euclid-polish-lab`.
 - **Instruments:** `Band`, `Instrument` and `EUCLID`. `Band.simple` makes a band from its zeropoint, exposure
   and sky brightness. The two pixel grids may be equal. The Euclid facts that are not fields of a band are
   constants of `euclid_polish.instrument`.
