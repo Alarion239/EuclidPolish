@@ -37,7 +37,14 @@ from euclid_polish_lab.eval.stored_models import (
     scoring,
     training_time,
 )
-from euclid_polish_lab.web.helpers import model_table, panel, training_jobs
+from euclid_polish_lab.io import fasrc_cache
+from euclid_polish_lab.web.helpers import (
+    milestones,
+    model_table,
+    panel,
+    realism_overview,
+    training_jobs,
+)
 
 # Analysis scripts under data/evaluations/ and docs/ measure fields with these names.
 _test_pairs = scoring.field_pairs
@@ -178,6 +185,19 @@ def _universal_reference(name: str, scores: dict, identity_ok: bool) -> dict | N
             "stale": not (fresh and identity_ok), "model": name}
 
 
+def _forked_from(origin: dict) -> dict | None:
+    """``{id, hours}`` of the model this one was forked from (``hours`` = its
+    training time, ``None`` when its log is not here), else ``None``."""
+    number = model_specs.model_number(origin.get("forked_from") or "")
+    if number is None:
+        return None
+    parent = ensemble_registry.member_name(str(number))
+    folder = os.path.join(locations.ensemble_dir(), parent)
+    if not os.path.isdir(folder):
+        folder = str(milestones.local_root() / parent)      # archived: its pulled log
+    return {"id": parent, "hours": training_time.train_time(folder)["hours"]}
+
+
 def _model_row(name: str, d: str, *, jobs: list[dict], by_member: dict,
                scores: dict, identity_ok: bool, production: dict | None) -> dict:
     origin, _problem = model_details.listed_origin(d)
@@ -225,6 +245,7 @@ def _model_row(name: str, d: str, *, jobs: list[dict], by_member: dict,
         "fingerprint": fingerprint,
         "score": score, "vs_production_db": vs,
         "created_at": origin.get("created_at"), "commit": origin.get("commit"),
+        "noise_model": origin.get("noise_model"), "forked_from": _forked_from(origin),
     }
 
 
@@ -232,7 +253,8 @@ def _empty_payload() -> dict:
     return {"available": False, "knees": list(KNEE_GRID_E), "bands": list(scoring.BAND_NAMES),
             "integration": {"from_e": KNEE_GRID_E[0], "to_e": KNEE_GRID_E[-1]},
             "identity": None, "production": None, "production_model": None,
-            "production_comparable": False, "models": [], "fasrc": [], "notes": []}
+            "production_comparable": False, "models": [], "fasrc": [], "notes": [],
+            "test_fields": {"generated_at": None, "predates": []}, "unscored": []}
 
 
 def universal_payload() -> dict:
@@ -267,6 +289,8 @@ def universal_payload() -> dict:
         "production_comparable": production is not None,
         "models": models,
         "fasrc": fasrc,
+        "test_fields": realism_overview.records_staleness(fasrc_cache.records_local_dir()),
+        "unscored": milestones.unscored(),
     })
     notes = out["notes"]
     notes.extend(model_details.damaged_origins(targets.values()))

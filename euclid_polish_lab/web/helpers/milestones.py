@@ -70,6 +70,21 @@ def _knee_scan(model: dict[str, Any]) -> list[dict[str, float]]:
     return out
 
 
+def unscored() -> list[dict[str, Any]]:
+    """``{spec, model_id, step, final}`` of every local milestone without a score,
+    by model then step; ``final`` = the last step pulled for that model."""
+    out = []
+    for member in local_members():
+        if not panel.in_panel(member):
+            continue
+        steps = local_steps(member)
+        scored = read_scores(member).get("steps") or {}
+        out.extend({"spec": model_specs.milestone_spec(member, step), "model_id": member,
+                    "step": step, "final": step == steps[-1]}
+                   for step in steps if str(step) not in scored)
+    return out
+
+
 def report_payload() -> dict[str, Any]:
     """Models › Universal › Milestones: every member with scored milestones,
     per step its synthetic score (∫PSNR per band and their mean, training
@@ -121,4 +136,5 @@ __all__ = [
     "score",
     "spec_for",
     "step_dirname",
+    "unscored",
 ]

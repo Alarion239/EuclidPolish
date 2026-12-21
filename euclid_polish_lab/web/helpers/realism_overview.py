@@ -63,6 +63,9 @@ STAR_BLOCKER = (
 
 STATES = ("ok", "warn", "bad", "unknown")
 
+#: What the records can predate, in words, by item id.
+TICK_NAMES = {"galaxy-model": "galaxy model", "star-prior": "stellar prior", "noise-model": "noise model"}
+
 #: The two row groups of Synthetic › Status.
 GENERATION = "generation"
 DIAGNOSTIC = "diagnostic"
@@ -118,6 +121,19 @@ def records_tick(prior_at: float | None, records_at: float | None, what: str) ->
                 "detail": f"The local records were generated after the {what} was activated."}
     return {**base, "state": "predates",
             "detail": f"The local records predate the {what}: regenerate them to use it."}
+
+
+def records_staleness(records_dir: str | None = None) -> dict[str, Any]:
+    """``{generated_at, predates}`` of the local records: when they were generated
+    and which of the galaxy model, stellar prior and noise model they predate,
+    by the same ticks as Synthetic › Status (empty when current or unknown)."""
+    records_at = local_records_time(records_dir)
+    if records_at is None:
+        return {"generated_at": None, "predates": []}
+    items = (galaxy_item(joint_galaxy_state(), records_at), star_item(star_state(), records_at),
+             noise_model_item())
+    return {"generated_at": _iso(records_at),
+            "predates": [TICK_NAMES[i["id"]] for i in items if i["records"]["state"] == "predates"]}
 
 
 def noise_records_tick(check: dict[str, Any]) -> dict[str, Any]:
@@ -511,6 +527,6 @@ __all__ = [
     "DIAGNOSTIC", "GALAXY_BLOCKER", "GALAXY_DENSITY_BLOCKER", "GENERATION", "STAR_BLOCKER",
     "archive_sync_action", "comparison_item", "galaxy_item", "galaxy_plots_item", "generation_gate",
     "local_records_time", "noise_model_item", "noise_records_tick", "overview_payload", "psf_item",
-    "records_tick", "saturation_item", "star_item", "tng_radii_item",
+    "records_staleness", "records_tick", "saturation_item", "star_item", "tng_radii_item",
     "training_item", "training_sync_action",
 ]

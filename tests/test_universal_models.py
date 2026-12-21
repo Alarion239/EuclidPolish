@@ -27,6 +27,8 @@ from euclid_polish_lab.ensemble_registry import member_fingerprint
 from euclid_polish_lab.eval.knee_psnr import KNEE_GRID_E, integrated_psnr, knee_psnr, stretched_truth
 from euclid_polish_lab.eval.stored_models import (
     locations,
+    milestone_scores,
+    milestones,
     model_specs,
     networks,
     score_store,
@@ -43,6 +45,7 @@ from euclid_polish_lab.web.helpers import (
     model_table,
     panel,
     purge_requests,
+    realism_overview,
     training_jobs,
 )
 from euclid_polish_lab.web.helpers import universal_models as um
@@ -882,3 +885,63 @@ def test_a_universal_model_archives_and_restores_as_a_universal_model(env, monke
     reg = er.load_registry(base)
     assert reg["universal"] == ["member_211"] and reg["active"] == ["member_170"]
     assert "member_211" in panel.universal_targets(base)
+
+
+# ---- what a user needs to compare them ---------------------------------------- #
+
+def _records_at(env, monkeypatch, stamp):
+    records = os.path.join(str(env), "records")
+    os.makedirs(records, exist_ok=True)
+    path = os.path.join(records, "dirty_test.tfrecord")
+    with open(path, "wb") as f:
+        f.write(b"x")
+    os.utime(path, (stamp, stamp))
+    monkeypatch.setattr(fasrc_cache, "records_local_dir", lambda: records)
+
+
+def test_payload_says_what_the_test_fields_predate(env, monkeypatch):
+    _records_at(env, monkeypatch, T0)
+    ticks = {"galaxy_item": "predates", "star_item": "current"}
+    for name, state in ticks.items():
+        monkeypatch.setattr(realism_overview, name, lambda *a, _n=name, _s=state:
+                            {"id": "galaxy-model" if _n == "galaxy_item" else "star-prior",
+                             "records": {"state": _s}})
+    monkeypatch.setattr(realism_overview, "noise_model_item",
+                        lambda: {"id": "noise-model", "records": {"state": "predates"}})
+    fields = um.universal_payload()["test_fields"]
+    assert fields["predates"] == ["galaxy model", "noise model"]
+    assert fields["generated_at"] == realism_overview.records_tick(None, T0, "x")["records_at"]
+
+
+def test_payload_without_local_records_dates_nothing(env):
+    assert um.universal_payload()["test_fields"] == {"generated_at": None, "predates": []}
+
+
+def test_rows_say_their_noise_model_and_what_they_forked_from(env):
+    base, _regime_dir, _d211 = _world(env)
+    for n, origin in ((212, {**FIXED, "forked_from": "member_211·psnr", "noise_model": "median-v6"}),
+                      (213, {**FIXED, "forked_from": "member_999·psnr"})):
+        er.add_universal_entry(base, str(n))
+        _member(base, n, origin=origin, rows=[(1000, T0, 3600.0, False)])
+    rows = {m["name"]: m for m in um.universal_payload()["models"]}
+    assert rows["member_211"]["noise_model"] is None and rows["member_211"]["forked_from"] is None
+    assert rows["member_212"]["noise_model"] == "median-v6"
+    assert rows["member_212"]["forked_from"] == {"id": "member_211", "hours": pytest.approx(2.5)}
+    assert rows["member_213"]["forked_from"] == {"id": "member_999", "hours": None}
+
+
+def test_payload_lists_the_local_milestones_without_a_score(env, monkeypatch):
+    monkeypatch.setattr(Config, "EUCLID_INFERENCE_DIR", str(env / "inference"))
+    for step in (200000, 500000, 1000000):
+        folder = milestones.local_root() / "member_212" / "milestones" / milestones.step_dirname(step)
+        folder.mkdir(parents=True)
+        (folder / "checkpoint").write_text('model_checkpoint_path: "ckpt-1"\n')
+        (folder / "ckpt-1.index").write_text("x")
+        (folder / "ckpt-1.data-00000-of-00001").write_text("x")
+    scores = milestone_scores.scores_dir()
+    scores.mkdir(parents=True)
+    (scores / "member_212.json").write_text(json.dumps({"identity": None, "steps": {"500000": {}}}))
+    spec = "milestone:member_212@"
+    assert um.universal_payload()["unscored"] == [
+        {"spec": spec + "200000", "model_id": "member_212", "step": 200000, "final": False},
+        {"spec": spec + "1000000", "model_id": "member_212", "step": 1000000, "final": True}]
