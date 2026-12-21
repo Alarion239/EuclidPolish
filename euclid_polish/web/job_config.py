@@ -24,7 +24,7 @@ from euclid_polish.io.settings_file import read_settings, write_settings
 from euclid_polish.io.tolerant import as_flag
 from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
 from euclid_polish.training.setting_text import read_setting
-from euclid_polish.training.settings import FACTS, setting_default, setting_limits, setting_type
+from euclid_polish.training.settings import FACTS, Recorded, setting_default, setting_limits, setting_type
 
 CONFIG_DIR = os.path.expanduser("~/.euclid_polish")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "job_config.json")
@@ -147,13 +147,24 @@ def fasrc_params_for(step_id: str) -> dict[str, str]:
 FORM_WINS_STEPS = frozenset({"ensemble_train"})
 
 
+def _left_to_the_model(step_id: str, form: Mapping[str, Any], param_name: str) -> bool:
+    """Whether a continued model takes this /config param from its own
+    ``origin.json``: a setting of its whole run (the learning rate and the
+    plateau guard), unless the form gives it."""
+    return (step_id == "ensemble_train" and form.get("mode") == "continue"
+            and param_name in FACTS and FACTS[param_name].recorded is Recorded.RUN_WIDE)
+
+
 def with_fasrc_params(step_id: str, form: Mapping[str, Any]) -> dict[str, Any]:
     """``form`` with the step's /config params merged in, exactly as the
     submit route hands a job off (and so as the job ledger records it):
     :func:`fasrc_params_for` overrides the form, except on
-    :data:`FORM_WINS_STEPS`, where a submitted value is kept."""
+    :data:`FORM_WINS_STEPS`, where a submitted value is kept and a continued
+    model keeps the settings of its own run that the form leaves out."""
     out = dict(form)
     for param_name, value in fasrc_params_for(step_id).items():
+        if _left_to_the_model(step_id, form, param_name):
+            continue
         if step_id in FORM_WINS_STEPS:
             out.setdefault(param_name, value)
         else:

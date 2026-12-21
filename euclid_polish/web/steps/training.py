@@ -217,7 +217,8 @@ class EnsembleTrainStep(FASRCPipelineStep):
     def build_command(self, params: dict[str, Any]) -> list[str]:
         mode = self.setting(params, "mode")
         # The live settings do nothing for a job on stored records; those of System > Config come with
-        # every form. A forked or continued model has the depth of its checkpoint.
+        # every form, except the learning rate and the plateau guard of a continued model, which are those of
+        # its own run. A forked or continued model has the depth of its checkpoint.
         skipped = {"steps"} | (set() if uses_live_forward(params) else LIVE_SETTINGS)
         skipped |= set() if mode == "add" else {"num_res_blocks"}
 

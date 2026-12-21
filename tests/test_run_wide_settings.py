@@ -15,8 +15,8 @@ import pytest
 
 from euclid_polish.training.recipe import UNRECORDED, TrainingRecipe, run_wide_settings
 from euclid_polish.training.settings import FACTS, GROUP_OF, GROUPS, Recorded, check_setting, setting_default
-from tests.golden import make_member_training_golden
-from tests.golden.make_old_runs_golden import MEMBERS, origin_of
+from tests.golden import make_member_training_golden, make_training_commands_golden
+from tests.golden.make_old_runs_golden import MEMBERS, _script_arguments, origin_of
 from tests.test_continue_old_members import OLD_RUN_WIDE
 
 
@@ -120,3 +120,29 @@ def test_milestones_that_do_not_fit_a_continued_member_end_the_script_before_tra
     code, calls, cause = _continue_with_milestones(2000, "1000")
     assert (code, calls) == (2, [])
     assert isinstance(cause, ValueError) and "evaluate_every=2000" in str(cause)
+
+
+def _console_continue(form: dict[str, str]) -> tuple[list[str], dict[str, Any]]:
+    """The console's command that continues member_50, whose file records ``lr_peak=2e-4``, and what it trains."""
+    recorded = TrainingRecipe.production("tiles.npy").replace(lr_peak=2e-4, plateau_lr_patience=700)
+    origins = {"member_50": json.loads(json.dumps(recorded.to_origin()))}
+    command = make_training_commands_golden.command(
+        {"mode": "continue", "members": "member_50", "continue_basis": "extra", "extra_steps": "500",
+         "forward_onthefly": "1", **form})
+    with mock.patch.dict(make_member_training_golden.ORIGINS, origins, clear=True):
+        found = make_member_training_golden.run_case(_script_arguments(command))
+    assert found["exit"] == 0, found["stdout"]
+    (call,) = found["calls"]
+    return command, call["train"]
+
+
+def test_a_console_continue_trains_with_the_schedule_that_the_member_records():
+    command, train = _console_continue({})
+    assert not [word for word in command if word.removeprefix("--").replace("-", "_") in UNRECORDED]
+    assert (train["lr_peak"], train["plateau_lr_patience"]) == (2e-4, 700)
+
+
+def test_a_console_continue_names_what_its_form_gives():
+    command, train = _console_continue({"lr_peak": "0.0001", "evaluate_every": "500"})
+    assert command[command.index("--lr-peak") + 1] == "0.0001"
+    assert (train["lr_peak"], train["evaluate_every"], train["plateau_lr_patience"]) == (1e-4, 500, 700)

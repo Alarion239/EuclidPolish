@@ -144,8 +144,7 @@ def _written(name: str, given: Mapping[str, Any], *, continued: bool) -> bool:
     # The run of a continued model decides a blank field; a switch starts at its default on the form, so only
     # a changed one is the form's choice.
     left_to_the_run = name not in given or (isinstance(default, bool) and given[name] == default)
-    run_wide = FACTS[name].recorded is Recorded.RUN_WIDE and name not in CONFIG_SETTINGS
-    if continued and run_wide and left_to_the_run:
+    if continued and FACTS[name].recorded is Recorded.RUN_WIDE and left_to_the_run:
         return False
     if name in given:
         return given[name] is not None and (given[name] is not False or FACTS[name].flag_takes_number)

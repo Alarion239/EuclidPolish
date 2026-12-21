@@ -2272,20 +2272,10 @@
     "bf16": "0",
     "starless": "0",
     "forward_onthefly": "0",
-    "lr_peak": "0.0005",
-    "lr_final": "2e-05",
-    "lr_warmup_steps": "2000",
     "psf_warp_prob": "1.0",
     "psf_warp_alpha_max": "20.0",
     "psf_warp_sigma": "3.0",
     "saturation_mask_prob": "0.2",
-    "plateau_lr_enabled": "0",
-    "plateau_lr_factor": "0.5",
-    "plateau_lr_patience": "5000",
-    "plateau_lr_min_delta": "0.0",
-    "plateau_lr_cooldown": "2000",
-    "plateau_lr_min_lr": "1e-06",
-    "plateau_lr_metric": "combined_loss",
     "partition": "gpu",
     "n_cpus": "16",
     "base_seed": 12377,
@@ -2308,8 +2298,8 @@
     "#SBATCH --output=logs/pipeline/ensemble-train-20260921-141320-%A_%a.out",
     "#SBATCH --error=logs/pipeline/ensemble-train-20260921-141320-%A_%a.err"
    ],
-   "command": "scripts/train_ensemble.py --mode continue --members member_03,member_04 --extra-steps 50000 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --forward-onthefly 0 --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4 --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --base-seed 12377 --array-task --batch-size 4 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
-   "sha256": "a2c2ebc57d85be02d0a76ddb42165d7894a4b011307b59b8f762d18c7f1bc662"
+   "command": "scripts/train_ensemble.py --mode continue --members member_03,member_04 --extra-steps 50000 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --forward-onthefly 0 --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4 --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --base-seed 12377 --array-task --batch-size 4",
+   "sha256": "b3704d900e073cecc6a30ac41d8de42e2d9fdbc689018ad2027b4677f5deea28"
   },
   "ensemble_train {\"continue_basis\": \"target\", \"members\": \"member_03\", \"mode\": \"continue\", \"target_steps\": \"900000\"}": {
    "script": "logs/pipeline/ensemble-train-20260921-141320.sh",
@@ -2339,20 +2329,10 @@
     "starless": "0",
     "forward_onthefly": "0",
     "array_max_parallel": 1,
-    "lr_peak": "0.0005",
-    "lr_final": "2e-05",
-    "lr_warmup_steps": "2000",
     "psf_warp_prob": "1.0",
     "psf_warp_alpha_max": "20.0",
     "psf_warp_sigma": "3.0",
     "saturation_mask_prob": "0.2",
-    "plateau_lr_enabled": "0",
-    "plateau_lr_factor": "0.5",
-    "plateau_lr_patience": "5000",
-    "plateau_lr_min_delta": "0.0",
-    "plateau_lr_cooldown": "2000",
-    "plateau_lr_min_lr": "1e-06",
-    "plateau_lr_metric": "combined_loss",
     "partition": "gpu",
     "n_cpus": "16",
     "base_seed": 12377,
@@ -2374,8 +2354,8 @@
     "#SBATCH --output=logs/pipeline/ensemble-train-20260921-141320.out",
     "#SBATCH --error=logs/pipeline/ensemble-train-20260921-141320.err"
    ],
-   "command": "scripts/train_ensemble.py --mode continue --members member_03 --target-steps 900000 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --forward-onthefly 0 --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4 --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --base-seed 12377 --batch-size 4 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
-   "sha256": "0ff0ba9cd239df1383cf95d5fa66dc8978a33110c1a2976f1b8b863fe660324a"
+   "command": "scripts/train_ensemble.py --mode continue --members member_03 --target-steps 900000 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --forward-onthefly 0 --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4 --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --base-seed 12377 --batch-size 4",
+   "sha256": "aeef9d608d68c862ffdd35c115774e5c692a748daea55ec80a7f8631c7254bfa"
   },
   "ensemble_train {\"mode\": \"continue\"}": "ValueError: continue mode needs at least one member",
   "ensemble_train {\"fork_from\": \"member_02\", \"fork_track\": \"loss\", \"mode\": \"fork\"}": {
