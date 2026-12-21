@@ -118,9 +118,12 @@ class Config(metaclass=_ConfigType):
     imports no higher library module and never the lab. ``tests/test_config_homes.py`` keeps each copy equal
     to its home, and no library module reads a copy.
 
-    The defaults of the training settings that this class names are computed from
-    :mod:`euclid_polish._training_defaults`, which the settings fields read too. Both bind the value at
-    import, so a write to such a name changes only ``Config``: the training reads its settings.
+    The defaults of 24 training settings (the depth, the NISP artefacts, the scene augmentations, the schedule
+    and two execution settings) are computed from :mod:`euclid_polish._training_defaults`, which the settings
+    fields read too. Both bind the value at import, so a write to such a name changes only ``Config``, and the
+    flag defaults of ``scripts/run_pipeline.py`` for the four names it reads: the training reads its settings.
+    The defaults of the observation recipe (PSF warp, saturation mask, blank pixels) and of the target PSF
+    stay in ``RECIPES["training"]`` and ``training.target_blur``, and the names here are copies of them.
     """
 
     # =====================================================================
@@ -206,8 +209,8 @@ class Config(metaclass=_ConfigType):
     # euclid_polish/training/settings.py, the smooth-light draw of euclid_polish/training/smooth_light.py,
     # the in-field switch of OnTheFlyForward (euclid_polish/training/forward_onthefly.py) and the cap of
     # sky/observation/bright_star_recipe.py. The library reads those homes, where the values are explained.
-    # The defaults of ObservationSettings and SceneSettings are computed from
-    # euclid_polish._training_defaults.
+    # TRAIN_NISP_ARTEFACTS, TRAIN_GALAXY_BLUR_*, TRAIN_GALAXY_FLUX_SCALE_PROB and TRAIN_SMOOTH_LIGHT_PROB
+    # are computed from euclid_polish._training_defaults.
     TRAIN_PSF_WARP_PROB      = 1.0
     TRAIN_PSF_WARP_ALPHA_MAX = 20.0
     TRAIN_PSF_WARP_SIGMA     = 3.0

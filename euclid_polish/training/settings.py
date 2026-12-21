@@ -23,6 +23,9 @@ from functools import partial
 from types import MappingProxyType, NoneType, UnionType
 from typing import Any, get_args, get_origin, get_type_hints
 
+# A default whose value Config also names is a constant of _training_defaults, which config.py, in the
+# lowest layer, can import; its reason is written there. Other defaults are literals of their fields or
+# constants of the code that uses them.
 from euclid_polish import _training_defaults as defaults
 from euclid_polish.forward.recipes import RECIPES, TRAIN_SATURATION_MASK_PROB_MAX
 from euclid_polish.sky.observation import nisp_artefacts
