@@ -9,7 +9,7 @@ import pytest
 from astropy.io import fits
 from numpy.typing import ArrayLike
 
-from euclid_polish.population.cosmos2025.columns import COSMOS_FILTER_COLUMNS
+from euclid_polish.instrument import COSMOS2025_BAND_TO_CATALOG_COLUMN
 from euclid_polish.population.cosmos2025.light_profiles import bulge_fraction, total_magnitude
 from scripts import fasrc_extract_cosmos_population as mod
 
@@ -92,7 +92,7 @@ def _tiny_catalog(path) -> None:
         "angle_bd": np.linspace(0.0, 90.0, n),
         "fmf_b+d_chi2": [1.0, 1.0, 1.0, 1.0, 20.0],
     }
-    for column in COSMOS_FILTER_COLUMNS.values():
+    for column in COSMOS2025_BAND_TO_CATALOG_COLUMN.values():
         bd_columns[f"mag_model_bd_total_{column}"] = np.linspace(22.0, 26.0, n)
         bd_columns[f"mag_model_bulge_{column}"] = np.linspace(23.0, 27.0, n)
         bd_columns[f"mag_model_disk_{column}"] = np.linspace(22.5, 26.5, n)

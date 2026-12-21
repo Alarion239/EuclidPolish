@@ -10,17 +10,11 @@ from typing import Any, cast
 import numpy as np
 from astropy.io import fits
 
+from euclid_polish.instrument import COSMOS2025_BAND_TO_CATALOG_COLUMN
 from euclid_polish.population.cosmos2025.light_profiles import is_valid_magnitude, total_magnitude
 
-#: Column suffix in the master catalog of the filter that stands for each Euclid band.
-COSMOS_FILTER_COLUMNS = {
-    "VIS": "hst-f814w",
-    "Y_E": "uvista-y",
-    "J_E": "uvista-j",
-    "H_E": "uvista-h",
-}
-#: The same filters in the names of the prior, for example ``mag_hst_f814w``.
-PRIOR_FILTERS = tuple(column.replace("-", "_") for column in COSMOS_FILTER_COLUMNS.values())
+#: The filters of COSMOS2025_BAND_TO_CATALOG_COLUMN in the names of the prior, for example ``mag_hst_f814w``.
+PRIOR_FILTERS = tuple(column.replace("-", "_") for column in COSMOS2025_BAND_TO_CATALOG_COLUMN.values())
 
 _PHOTOMETRY, _LEPHARE, _APERTURE, _CIGALE, _MORPHOLOGY, _BULGE_DISK, _GALFITM = range(1, 8)
 _HDU_NAMES = {
@@ -157,7 +151,7 @@ def _photometry(photometry: _Table, aperture: _Table) -> dict[str, np.ndarray]:
 
 def _filters() -> Iterator[tuple[str, str]]:
     """Name in the prior and column suffix of every filter."""
-    return zip(PRIOR_FILTERS, COSMOS_FILTER_COLUMNS.values(), strict=True)
+    return zip(PRIOR_FILTERS, COSMOS2025_BAND_TO_CATALOG_COLUMN.values(), strict=True)
 
 
 def _lephare(lephare: _Table) -> dict[str, np.ndarray]:

@@ -6,10 +6,10 @@ from collections.abc import Iterable
 
 import numpy as np
 
+from euclid_polish.instrument import AB_ZP_UJY
 from euclid_polish.io.tolerant import finite
 from euclid_polish.photometry import MAGNITUDE_COLUMNS
 from euclid_polish.population.calibration.star_sample import (
-    AB_ZEROPOINT_UJY_MAG,
     POINT_LIKE_MIN,
     Row,
     flux_measurement,
@@ -53,7 +53,7 @@ def star_noise_donors(rows: Iterable[Row]) -> tuple[np.ndarray, np.ndarray]:
         if len(magnitudes) == len(measurements) == len(_FLUX_BANDS):
             vis.append(magnitudes[0])
             sigma.append([
-                error * 10.0 ** (-0.4 * (magnitude - AB_ZEROPOINT_UJY_MAG)) / flux
+                error * 10.0 ** (-0.4 * (magnitude - AB_ZP_UJY)) / flux
                 for magnitude, (flux, error) in zip(magnitudes, measurements, strict=True)
             ])
     order = np.argsort(np.asarray(vis, dtype=np.float64), kind="stable")
@@ -90,12 +90,12 @@ def noisy_magnitudes(
     chosen = low + rng.integers(0, window, size=vis.size)
     noised: Magnitudes = {}
     for index, band in enumerate(MAGNITUDE_COLUMNS):
-        flux = 10.0 ** (-0.4 * (np.asarray(magnitudes[band], dtype=np.float64) - AB_ZEROPOINT_UJY_MAG))
+        flux = 10.0 ** (-0.4 * (np.asarray(magnitudes[band], dtype=np.float64) - AB_ZP_UJY))
         flux = flux + donor_sigma[chosen, index] * rng.standard_normal(vis.size)
         positive = flux > 0.0
         noised[band] = np.where(
             positive,
-            AB_ZEROPOINT_UJY_MAG - 2.5 * np.log10(np.where(positive, flux, 1.0)),
+            AB_ZP_UJY - 2.5 * np.log10(np.where(positive, flux, 1.0)),
             np.nan,
         )
     return noised

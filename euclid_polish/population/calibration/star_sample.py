@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 
+from euclid_polish.instrument import AB_ZP_UJY
 from euclid_polish.io.tolerant import finite
 from euclid_polish.population.survey.star_colors import (
     GAIA_TAP_PROVIDER,
@@ -22,7 +23,6 @@ from euclid_polish.population.survey.star_colors import (
 #: A catalog row as ``csv.DictReader`` gives it.
 Row = Mapping[str, Any]
 
-AB_ZEROPOINT_UJY_MAG = 23.9
 COLOR_BANDS = ("vis", "y", "j", "h")
 COLOR_SNR_FLOOR = 5.0
 #: The least POINT_LIKE_PROB of a source that counts as a star.
@@ -172,7 +172,7 @@ def _color_source(row: Row) -> tuple[float, float, np.ndarray] | str:
 
 
 def _colors(flux: np.ndarray) -> np.ndarray:
-    return -np.diff(AB_ZEROPOINT_UJY_MAG - 2.5 * np.log10(flux))
+    return -np.diff(AB_ZP_UJY - 2.5 * np.log10(flux))
 
 
 def renoised_colors(colors: np.ndarray, fluxes: np.ndarray, rng: np.random.Generator) -> np.ndarray | None:
