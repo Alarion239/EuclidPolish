@@ -111,6 +111,11 @@ class Config(metaclass=_ConfigType):
     The folders and data paths are machine settings (:mod:`euclid_polish.settings`): reading one gives
     ``get_settings()`` now, writing one sets it for the whole process, and deleting one forgets the written
     value. A data path that was not written follows ``DATA_DIR``. New code uses :func:`get_settings`.
+
+    A science default has one home, the module that uses it. A name here is computed from its home where
+    this module may import it, and is otherwise a literal copy: this module sits in the lowest layer, so it
+    imports no higher library module and never the lab. ``tests/test_config_homes.py`` keeps each copy equal
+    to its home, and no library module reads a copy.
     """
 
     # =====================================================================
@@ -182,7 +187,7 @@ class Config(metaclass=_ConfigType):
     PSF_TAPER_INNER_FRAC = 0.82
     PSF_TAPER_OUTER_FRAC = 0.98
 
-    # Copies of the region sizes in euclid_polish_lab.psf.star_clusters; the library reads star_clusters.
+    # Copies of the region sizes in euclid_polish_lab.psf.star_clusters; the lab reads star_clusters.
     PSF_STARS_PER_CLUSTER = 400
     PSF_MIN_STARS_PER_CLUSTER = 200
 
@@ -416,8 +421,8 @@ class Config(metaclass=_ConfigType):
     # PSF extraction and the Euclid archive
     # =====================================================================
 
-    # Copies of the defaults of PSFExtractionConfig (euclid_polish_lab.psf.psf_extractor) and of the file name
-    # of PSF.save (euclid_polish.psf.core); the library reads those.
+    # Copies of the defaults of PSFExtractionConfig (euclid_polish_lab.psf.psf_extractor), which the lab
+    # reads, and of the file name of PSF.save (euclid_polish.psf.core), which the library reads.
     DEFAULT_PSF_SIZE = 255
     DEFAULT_PSF_FWHM = 3.0
     DEFAULT_PSF_THRESHOLD = 50.0

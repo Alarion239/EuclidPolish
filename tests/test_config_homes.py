@@ -1,8 +1,10 @@
 """Each ``Config`` name that stands for a science default equals the default's home, in type and value.
 
 The library reads the homes; ``Config`` keeps the names for the lab's scripts. A name is either computed
-from its home or, where ``config.py`` cannot import the home, a copy of it. These rows keep both from
-drifting, and no module of the library reads a copy, because a write to it would not reach the home.
+from its home or, where ``config.py`` cannot import the home, a copy of it. ``config.py`` is in the lowest
+layer of the library, and the homes of the copies are in higher layers or in the lab, which the library
+never imports. These rows keep both from drifting, and no module of the library reads a copy, because a
+write to it would not reach the home.
 """
 
 from __future__ import annotations
