@@ -1,0 +1,219 @@
+"""The machine settings: their order, the environment variables, the data paths and the scopes of a change."""
+
+from __future__ import annotations
+
+import dataclasses
+import re
+import threading
+from pathlib import Path
+
+import pytest
+
+from euclid_polish import settings as settings_module
+from euclid_polish.settings import (
+    DATA_PATHS,
+    SETTING_NAMES,
+    VARIABLES,
+    Settings,
+    get_settings,
+    settings_context,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def no_variables(monkeypatch):
+    """An environment without any ``EUCLID_POLISH_*`` variable."""
+    for variable in VARIABLES:
+        monkeypatch.delenv(variable.name, raising=False)
+
+
+@pytest.fixture
+def process_values():
+    """Forget the process-wide values that a test sets."""
+    before = settings_module._process_values
+    yield
+    settings_module._process_values = before
+
+
+def test_without_variables_the_settings_are_the_defaults(no_variables):
+    assert get_settings() == Settings()
+    assert Settings().path("euclid_psf_dir") == "./data/euclid_psf"
+
+
+def test_an_explicit_value_beats_the_variable_which_beats_the_default(no_variables, monkeypatch):
+    assert get_settings().checkpoint_dir == "./ckpt/wdsr"
+    monkeypatch.setenv("EUCLID_POLISH_CKPT_DIR", "/from/variable")
+    assert get_settings().checkpoint_dir == "/from/variable"
+    with settings_context(checkpoint_dir="/explicit"):
+        assert get_settings().checkpoint_dir == "/explicit"
+    assert get_settings().checkpoint_dir == "/from/variable"
+
+
+def test_variables_are_read_at_every_call(no_variables, monkeypatch):
+    first = get_settings()
+    monkeypatch.setenv("EUCLID_POLISH_DATA_DIR", "/later")
+    assert get_settings().data_dir == "/later"
+    assert first.data_dir == "./data"
+
+
+@pytest.mark.parametrize("raw, value", [("", ""), ("/d", "/d"), (" spaced ", " spaced ")])
+def test_a_text_is_kept_as_it_is(no_variables, monkeypatch, raw, value):
+    monkeypatch.setenv("EUCLID_POLISH_DATA_DIR", raw)
+    assert get_settings().data_dir == value
+
+
+@pytest.mark.parametrize("raw, value", [("1", True), ("True", True), (" yes ", True), ("ON", True),
+                                        ("1.0", True), ("", False), ("0", False), ("off", False),
+                                        ("No", False)])
+def test_flags(no_variables, monkeypatch, raw, value):
+    monkeypatch.setenv("EUCLID_POLISH_ALLOW_PSF_FALLBACK", raw)
+    assert get_settings().allow_psf_fallback is value
+
+
+def test_a_word_that_is_no_flag_is_an_error_naming_the_variable(no_variables, monkeypatch):
+    monkeypatch.setenv("EUCLID_POLISH_DISABLE_AUTO_SSH", "dust")
+    with pytest.raises(ValueError, match="EUCLID_POLISH_DISABLE_AUTO_SSH='dust' is not a flag"):
+        get_settings()
+
+
+@pytest.mark.parametrize("raw, value", [("", "q1"), ("q1", "q1"), (" DR1 ", "dr1")])
+def test_releases(no_variables, monkeypatch, raw, value):
+    monkeypatch.setenv("EUCLID_POLISH_CALIBRATION_RELEASE", raw)
+    assert get_settings().calibration_release == value
+
+
+def test_an_unknown_release_is_an_error_naming_the_variable(no_variables, monkeypatch):
+    monkeypatch.setenv("EUCLID_POLISH_CALIBRATION_RELEASE", "dr2")
+    with pytest.raises(ValueError, match="EUCLID_POLISH_CALIBRATION_RELEASE='dr2' is not one of q1, dr1"):
+        get_settings()
+
+
+# ------------------------------------------------------------------ data paths
+
+
+def test_data_paths_follow_the_data_folder_unless_given():
+    settings = Settings(data_dir="/d", paths={"vis_dir": "/v"})
+    assert settings.path("records_dir_v2") == "/d/images/records_v2"
+    assert settings.path("vis_dir") == "/v"
+    assert settings.path("vis_psf_dir") == "/d/vis/psf"
+    assert settings.path("cosmos_population_prior_path") == (
+        "/d/population_comparison/cosmos2025/cosmos2025_population_prior.npz")
+
+
+def test_the_archive_fields_follow_the_sky_folder():
+    assert Settings(data_dir="/d").path("euclid_archive_fields_dir") == "/d/euclid_sky/archive_fields"
+    moved = Settings(data_dir="/d", paths={"euclid_sky_dir": "/sky"})
+    assert moved.path("euclid_archive_fields_dir") == "/sky/archive_fields"
+
+
+def test_every_data_path_is_in_a_known_folder():
+    for name, (parent, parts) in DATA_PATHS.items():
+        assert parent is None or parent in DATA_PATHS, name
+        assert parts and all(parts), name
+    assert len(set(SETTING_NAMES)) == len(SETTING_NAMES)
+
+
+# ------------------------------------------------------------------ settings_context
+
+
+def test_contexts_nest_and_restore(no_variables):
+    with settings_context(data_dir="/outer") as outer:
+        assert outer.data_dir == "/outer"
+        with settings_context(vis_dir="/inner/vis") as inner:
+            assert (inner.data_dir, inner.path("vis_dir")) == ("/outer", "/inner/vis")
+            assert inner.path("vis_psf_dir") == "/outer/vis/psf"
+        assert get_settings().path("vis_dir") == "/outer/vis"
+    assert get_settings() == Settings()
+
+
+def test_a_context_restores_after_an_error(no_variables):
+    with pytest.raises(RuntimeError), settings_context(data_dir="/inside"):
+        raise RuntimeError
+    assert get_settings().data_dir == "./data"
+
+
+def test_a_context_takes_paths(no_variables, tmp_path):
+    with settings_context(data_dir=tmp_path, prov_dir=tmp_path / "prov") as settings:
+        assert settings.data_dir == str(tmp_path)
+        assert settings.path("prov_dir") == str(tmp_path / "prov")
+
+
+@pytest.mark.parametrize("values, error, message", [
+    ({"data_folder": "/d"}, TypeError, "unknown setting 'data_folder'"),
+    ({"data_dir": 3}, TypeError, "setting data_dir must be"),
+    ({"allow_psf_fallback": "yes"}, TypeError, "setting allow_psf_fallback must be"),
+    ({"calibration_release": "dr2"}, ValueError, "must be one of q1, dr1"),
+    ({"vis_dir": None}, TypeError, "data path vis_dir must be a str"),
+])
+def test_a_context_refuses_what_is_not_a_setting(no_variables, values, error, message):
+    with pytest.raises(error, match=message), settings_context(**values):
+        pass
+    assert get_settings() == Settings()
+
+
+def test_a_context_holds_only_in_its_thread(no_variables):
+    seen = {}
+    inside, done = threading.Event(), threading.Event()
+
+    def other():
+        inside.wait()
+        seen["other"] = get_settings().data_dir
+        done.set()
+
+    thread = threading.Thread(target=other)
+    thread.start()
+    with settings_context(data_dir="/mine"):
+        inside.set()
+        done.wait()
+        seen["mine"] = get_settings().data_dir
+    thread.join()
+    assert seen == {"mine": "/mine", "other": "./data"}
+
+
+def test_process_values_hold_in_every_thread_and_yield_to_a_context(no_variables, process_values):
+    settings_module.set_process_value("data_dir", Path("/process"))
+    seen = []
+    thread = threading.Thread(target=lambda: seen.append(get_settings().data_dir))
+    thread.start()
+    thread.join()
+    assert seen == ["/process"]
+    with settings_context(data_dir="/context"):
+        assert get_settings().data_dir == "/context"
+    settings_module.clear_process_value("data_dir")
+    assert get_settings().data_dir == "./data"
+
+
+def test_a_wrong_process_value_is_refused_at_once(process_values):
+    with pytest.raises(TypeError, match="setting disable_auto_ssh must be"):
+        settings_module.set_process_value("disable_auto_ssh", "1")
+
+
+def test_settings_are_frozen():
+    settings = Settings(paths={"vis_dir": "/v"})
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        settings.data_dir = "/x"
+    with pytest.raises(TypeError):
+        settings.paths["vis_dir"] = "/w"
+
+
+# ------------------------------------------------------------------ the variables
+
+
+def test_every_variable_is_declared_once_and_sets_a_field():
+    names = [variable.name for variable in VARIABLES]
+    assert len(names) == len(set(names))
+    assert all(name.startswith("EUCLID_POLISH_") for name in names)
+    fields = {item.name for item in dataclasses.fields(Settings)} - {"paths"}
+    assert {variable.setting for variable in VARIABLES} - {None} == fields
+
+
+def test_the_code_names_only_declared_variables():
+    declared = {variable.name for variable in VARIABLES}
+    named = set()
+    for folder in ("euclid_polish", "scripts", "services"):
+        for path in (ROOT / folder).rglob("*"):
+            if path.suffix in {".py", ".sh", ".sbatch"} and "node_modules" not in path.parts:
+                named |= set(re.findall(r"EUCLID_POLISH_[A-Z0-9_]*[A-Z0-9]", path.read_text(encoding="utf-8")))
+    assert named <= declared, sorted(named - declared)
