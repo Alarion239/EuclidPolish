@@ -10,15 +10,21 @@ from typing import Any
 
 from euclid_polish.io import tolerant
 from euclid_polish.training.kinds import RETIRED, RETIRED_LOSSES, RetiredError
-from euclid_polish.training.settings import FACTS, GROUP_OF, setting_type
+from euclid_polish.training.settings import FACTS, GROUP_OF, setting_default, setting_type
 from euclid_polish_lab import ensemble_registry
 from euclid_polish_lab.eval.stored_models import locations, model_details
 from euclid_polish_lab.observability.job_log import SETTINGS_UNKNOWN, settings_unknown
-from euclid_polish_lab.training.setting_text import check_retired_text
+from euclid_polish_lab.training.setting_text import check_retired_text, read_setting, write_setting
 from euclid_polish_lab.web import fasrc_jobs, job_config
 from euclid_polish_lab.web.helpers import run_summary
 from euclid_polish_lab.web.steps.registry import REGISTRY as STEP_REGISTRY
+from euclid_polish_lab.web.steps.resources import (
+    GPU_TEST_MAX_CPUS_PER_GPU,
+    GPU_TEST_MAX_TIME_S,
+    GPU_TEST_PARTITION,
+)
 from euclid_polish_lab.web.steps.task_params import is_blank
+from euclid_polish_lab.web.steps.training_settings import CONFIG_SETTINGS, FLAG_SETTINGS, recipe_of
 
 
 def job_params(row: Mapping[str, Any]) -> dict[str, Any]:
@@ -384,9 +390,16 @@ def train_command_preview(form: dict) -> dict:
     touching FASRC: the member names it would allocate (from the local
     registry, tombstones never reused), the array shape and the
     ``train_ensemble.py`` argv. Raises :class:`ValueError` (a
-    ``TaskParamError`` included) for a form the submit would refuse."""
+    ``TaskParamError`` included) for a form the submit would refuse.
+
+    Beside the command it gives the resolved settings of each model
+    (``models``), what differs (``comparison``) from the recipe, from the
+    models' own runs (continue) or from the job ``compare_to`` names, and the
+    flags of the command that a model overrides or does not read."""
     step = STEP_REGISTRY.get("ensemble_train")
-    params = job_config.with_fasrc_params(step.step_id, step.fill_task_params(dict(form)))
+    form = dict(form)
+    against = str(form.pop("compare_to", "") or "").strip()      # not a setting: the argv never sees it
+    params = job_config.with_fasrc_params(step.step_id, step.fill_task_params(form))
     blank_seed = str(params.get("base_seed", "")).strip() in ("", "-1")
     prepared = step.prepare_params(params)
     star = bool(prepared.pop("_star_prior_json", None))
@@ -397,6 +410,9 @@ def train_command_preview(form: dict) -> dict:
     command = step.build_command(prepared)
     names = trained_names(prepared)
     array = step.array_shape(prepared)
+    jobs = training_jobs(summaries=False)
+    resolver = _Resolver(jobs)
+    models = resolver.models(prepared, names)
     return {"ok": True, "mode": str(prepared.get("mode") or "add"),
             "member_names": names, "count": len(names),
             "array": ({"tasks": array[0], "max_parallel": array[1]} if array else None),
@@ -404,4 +420,142 @@ def train_command_preview(form: dict) -> dict:
             "command_text": shlex.join(["python", *command]),
             "base_seed": None if blank_seed else prepared.get("base_seed"),
             "star_prior": star,
-            "params": {k: v for k, v in prepared.items() if not str(k).startswith("_")}}
+            "params": {k: v for k, v in prepared.items() if not str(k).startswith("_")},
+            "models": models,
+            "comparison": resolver.comparison(prepared, models, against),
+            "overridden": _overridden_flags(prepared, command),
+            "unread": _unread_flags(prepared, command),
+            "test_limits": ({"max_seconds": GPU_TEST_MAX_TIME_S, "cpus_per_gpu": GPU_TEST_MAX_CPUS_PER_GPU}
+                            if step.test_partition == GPU_TEST_PARTITION else None)}
+
+
+def _flag(name: str) -> str:
+    return "--" + name.replace("_", "-")
+
+
+def _value_text(name: str, raw: Any) -> str:
+    """``raw`` as the recipe writes it; blank is the default, or what stands for no value."""
+    if is_blank(raw) or raw == []:
+        value = setting_default(name)
+        return write_setting(FACTS[name].stands_for if value is None else value)
+    try:
+        return write_setting(tolerant.truthy(raw) if setting_type(name) is bool else read_setting(name, raw))
+    except ValueError:
+        return str(raw)
+
+
+def _overridden_flags(params: Mapping[str, Any], command: Sequence[str]) -> list[str]:
+    """The flags of the run that the ``member_spec`` of a model gives another value."""
+    entries = _spec_entries(params)
+    return [_flag(name) for name in FLAG_SETTINGS if _flag(name) in command and any(
+        name in entry and _value_text(name, entry[name]) != _value_text(name, params.get(name))
+        for entry in entries)]
+
+
+def _unread_flags(params: Mapping[str, Any], command: Sequence[str]) -> list[str]:
+    """The flags that a continued model does not read: it keeps what it was trained with."""
+    if str(params.get("mode") or "add") != "continue":
+        return []
+    return [_flag(name) for name in FLAG_SETTINGS if _flag(name) in command and FACTS[name].kept]
+
+
+class _Resolver:
+    """The settings each model of a job trains with, from the form or the job log (and, for the network of a
+    model that the log does not have, its local ``origin.json``)."""
+
+    def __init__(self, jobs: Sequence[dict]) -> None:
+        self.jobs = list(jobs)
+        self.log = Summaries(self.jobs)
+        self.own = _own_ledger_recipes(self.jobs)
+
+    def _network(self, name: str) -> dict[str, Any]:
+        found = _source_inherited(_member(name), self.own, locations.ensemble_dir(), frozenset())
+        return {key: value for key, value in (found or {}).items() if value is not None}
+
+    def _raw(self, params: Mapping[str, Any], name: str, index: int) -> tuple[dict[str, Any], bool]:
+        """``(settings as recorded or given, whether the model's own are known)``."""
+        mode = str(params.get("mode") or "add")
+        if mode == "add":
+            return task_values(params, index), True
+        if mode == "fork":
+            values = {key: value for key, value in task_values(params, index).items()
+                      if GROUP_OF.get(key) != "network"}
+            network = self._network(str(params.get("fork_from") or "").strip().rstrip("/").rsplit("/", 1)[-1])
+            return values | network, bool(network)
+        values = self.log._values(params, name, index)
+        if values:
+            return {**self._network(name), **values}, True
+        run = {key: value for key, value in task_values(params, index).items()
+               if key in FACTS and not FACTS[key].kept and not is_blank(value)}
+        return run | self._network(name), False
+
+    def _model(self, params: Mapping[str, Any], name: str, index: int) -> dict[str, Any]:
+        raw, known = self._raw(params, name, index)
+        values: dict[str, str] = {}
+        recorded: list[str] = []
+        for key in FLAG_SETTINGS:
+            given = not is_blank(raw.get(key))
+            # A setting whose switch is off does nothing, and of an unknown model only what is given counts.
+            switch = FACTS[key].switch
+            off = switch and switch != key and _value_text(switch, raw.get(switch)) in ("", "0", "off")
+            if off or not (known or given):
+                continue
+            values[key] = _value_text(key, raw.get(key))
+            recorded += [key] if given else []
+        return {"name": name, "known": known, "network": run_summary.network_of(raw),
+                "values": values, "recorded": recorded}
+
+    def models(self, params: Mapping[str, Any], names: Sequence[str]) -> list[dict[str, Any]]:
+        return [self._model(params, name, i) for i, name in enumerate(names)]
+
+    def _before(self, params: Mapping[str, Any], models: Sequence[dict], against: str
+                ) -> tuple[str, str | None, list[dict[str, str | None] | None]]:
+        """``(what each model is compared with, the job, its values)``; a value of None is not recorded."""
+        job = next((j for j in self.jobs if against and j["jobid"] == against and j["mode"]), None)
+        mode = str(params.get("mode") or "add")
+        if job:
+            earlier = self.models(job["params"], job["member_names"] or [""])
+            picked = [earlier[i] if i < len(earlier) else earlier[0] for i in range(len(models))]
+            return "job", job["jobid"], [
+                {key: value if key in old["recorded"] else None for key, value in old["values"].items()}
+                if old["known"] else None for old in picked]
+        if mode == "continue":
+            found = []
+            for model in models:
+                made = self.log.creators.get(_member(model["name"]))
+                own = made and {**made, "mode": "add", "member_spec": ""}
+                found.append(self._model(own, model["name"], 0)["values"] if own else None)
+            return "own", None, found
+        found = []
+        for model in models:
+            if not model["network"]:
+                found.append(None)
+                continue
+            recipe = recipe_of(model["network"]).settings()
+            found.append({key: _value_text(key, recipe.get(key)) for key in FLAG_SETTINGS
+                          if mode == "add" or GROUP_OF[key] != "network"})
+        return "recipe", None, found
+
+    def comparison(self, params: Mapping[str, Any], models: Sequence[dict], against: str) -> dict[str, Any]:
+        """The settings that differ: ``rows`` of ``{setting, before, after, config, models}`` (``models``
+        indexes into the preview's ``models``) and ``unknown``, the models with nothing to compare with."""
+        basis, jobid, befores = self._before(params, models, against)
+        skipped = {"seed", "steps"} if str(params.get("mode") or "add") == "continue" else {"seed"}
+        rows: dict[tuple[str, str | None, str], dict[str, Any]] = {}
+        for index, (model, before) in enumerate(zip(models, befores, strict=True)):
+            if before is None:
+                continue
+            for key, after in model["values"].items():
+                old = before.get(key)
+                if key in skipped or key not in before and basis != "job" or old == after:
+                    continue
+                # A job that did not record a setting ran with what was its default: only another value says
+                # something.
+                if old is None and after == _value_text(key, None):
+                    continue
+                row = rows.setdefault((key, old, after), {
+                    "setting": key, "before": old, "after": after, "config": key in CONFIG_SETTINGS,
+                    "models": []})
+                row["models"].append(index)
+        return {"against": basis, "job": jobid, "rows": list(rows.values()),
+                "unknown": [i for i, before in enumerate(befores) if before is None]}
