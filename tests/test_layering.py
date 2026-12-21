@@ -44,10 +44,7 @@ CLIMBING_IMPORTS: set[tuple[str, str]] = set()
 LAB_MODULES = ROOT / "tests" / "lab_modules.txt"
 
 #: ``library module -> lab module`` edges, still to be removed.
-LAB_IMPORTS: set[tuple[str, str]] = {
-    # The package re-exports the menu's prompt helpers.
-    ("cli", "cli.utils"),
-}
+LAB_IMPORTS: set[tuple[str, str]] = set()
 
 
 class Edge(NamedTuple):

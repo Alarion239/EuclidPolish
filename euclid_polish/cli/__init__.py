@@ -1,27 +1,13 @@
 """
 CLI framework for EuclidPolish.
 
-This module provides a unified command-line interface for all EuclidPolish operations.
+This module provides a unified command-line interface for all EuclidPolish operations. The library command is
+:mod:`euclid_polish.cli.app`; the interactive menu and its prompt helpers (:mod:`euclid_polish.cli.utils`) are
+lab code.
 """
 
-from euclid_polish.cli.utils import (
-    build_command_args,
-    print_cancelled,
-    print_error,
-    print_header,
-    print_success,
-    validate_dec,
-    validate_positive_number,
-    validate_ra,
-)
+from euclid_polish._moved import moved_attribute
 
-__all__ = [
-    "build_command_args",
-    "print_cancelled",
-    "print_error",
-    "print_header",
-    "print_success",
-    "validate_dec",
-    "validate_positive_number",
-    "validate_ra",
-]
+
+def __getattr__(name: str) -> object:
+    return moved_attribute(__name__, name)
