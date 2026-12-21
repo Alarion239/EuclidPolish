@@ -230,7 +230,7 @@ def ledger_member_recipes(jobs: list[dict] | None = None, *,
     A FORK inherits its source's knees and depth (:data:`_FORK_INHERITED`): from the source's local
     ``origin.json`` (``base``, default the folder of the models) when present, else from the source's
     recipe in the job log, followed through chains of forks."""
-    own = _own_ledger_recipes(training_jobs() if jobs is None else jobs)
+    own = _own_ledger_recipes(training_jobs(summaries=False) if jobs is None else jobs)
     base = locations.ensemble_dir() if base is None else base
     return {name: _resolve_fork(recipe, own, base, frozenset({name}))
             for name, recipe in own.items()}
