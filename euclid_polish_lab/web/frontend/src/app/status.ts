@@ -1,7 +1,9 @@
 /* Shared status resources for the shell chrome, Home and System › Code:
  * the server version (C3) and the FASRC connection (C4). One TanStack cache
  * entry per URL, so the top bar, the rail and a page share one request. */
+import { useEffect } from "react";
 import { useResource } from "../api/query";
+import { writeStorage } from "../state/storage";
 
 /** GET /api/version (contract C3). */
 export type VersionInfo = {
@@ -122,8 +124,18 @@ export function useConsoleUpdate(
   return useConsoleBuild(fromBuild, pageEntry).updated;
 }
 
+/** Where this browser remembers when it last saw FASRC connected (epoch ms);
+ *  the server only reports the current session. */
+export const FASRC_LAST_SEEN_KEY = "ep.fasrc.lastConnected";
+
 export function useFasrcStatus() {
-  return useResource<FasrcStatus>(FASRC_STATUS_URL, [], { ttl: 10_000, poll: 30_000 });
+  const status = useResource<FasrcStatus>(FASRC_STATUS_URL, [], { ttl: 10_000, poll: 30_000 });
+  const connected = !!status.data?.ssh_connected;
+  const at = status.updatedAt;
+  useEffect(() => {
+    if (connected) writeStorage(FASRC_LAST_SEEN_KEY, String(at ?? Date.now()));
+  }, [connected, at]);
+  return status;
 }
 
 /* ── Home health checks (GET /api/system/alerts, routes/system.py) ───────── */

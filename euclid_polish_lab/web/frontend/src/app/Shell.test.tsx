@@ -146,8 +146,18 @@ describe("Shell", () => {
 
   it("shows FASRC offline with the real error and never as a failure", async () => {
     mount();
-    const badge = await screen.findByRole("link", { name: "FASRC offline" });
-    expect(badge.getAttribute("href")).toBe("/system/connections");
+    const pill = await screen.findByRole("button", { name: "FASRC offline" });
+    expect(pill.textContent).toContain("FASRC offline");
+    fireEvent.click(pill);
+    const panel = await screen.findByRole("dialog", { name: "FASRC connection" });
+    expect(within(panel).getByText("Permission denied (publickey)")).toBeTruthy();
+    expect(within(panel).getByRole("link", { name: "Connection settings" }).getAttribute("href")).toBe("/system/connections");
+    // opening the panel never connects
+    expect(calls.some((c) => c.url === "/api/fasrc/connect")).toBe(false);
+    routes["POST /api/fasrc/connect"] = () => ({ status: 400, body: { ok: false, error: "no route to host" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Connect" }));
+    expect(await within(panel).findByText("no route to host")).toBeTruthy();
+    expect(calls.filter((c) => c.url === "/api/fasrc/connect")).toHaveLength(1);
   });
 
   it("opens the palette with ⌘/Ctrl-K, lists page actions and navigates", async () => {
@@ -276,6 +286,9 @@ describe("Shell", () => {
     expect(within(tray).getByText("job j1")).toBeTruthy();
     expect(within(tray).getByText("job j0")).toBeTruthy();
     expect(within(tray).getByText("FASRC offline")).toBeTruthy();
+    expect(within(tray).getByText("Cluster jobs are unknown while FASRC is offline.")).toBeTruthy();
+    expect(within(tray).getByRole("button", { name: "Connect" })).toBeTruthy();
+    expect(within(tray).queryByText("No live SLURM jobs.")).toBeNull();
     expect(within(tray).queryByText(/Could not read SLURM/)).toBeNull();
     fireEvent.click(within(tray).getByRole("button", { name: "Cancel job j1" }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/api/jobs/j1/cancel")).toBe(true));
@@ -361,7 +374,7 @@ describe("Shell", () => {
   it("marks a dead server in the top bar, keeps the last data, and clears it on recovery", async () => {
     mount();
     await screen.findByText("sky:atlas");
-    await screen.findByRole("link", { name: "FASRC offline" });
+    await screen.findByRole("button", { name: "FASRC offline" });
     await screen.findByRole("button", { name: "Jobs: 1 running" });
     expect(screen.queryByText("Server not responding")).toBeNull();
 
@@ -373,7 +386,7 @@ describe("Shell", () => {
     expect(chip.textContent).toContain("Server not responding");
     expect(document.querySelector(".topbar")?.getAttribute("data-server")).toBe("down");
     // FASRC's state is unknown while the local server is gone: its badge makes room.
-    expect(screen.queryByRole("link", { name: "FASRC offline" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "FASRC offline" })).toBeNull();
     // The job tray keeps its last snapshot, marked as such.
     const tray = screen.getByRole("button", { name: "Jobs: 1 running when the server last answered" });
     fireEvent.click(tray);
@@ -385,7 +398,7 @@ describe("Shell", () => {
     fireEvent.click(chip);
     await waitFor(() => expect(screen.queryByText("Server not responding")).toBeNull(), { timeout: 5000 });
     expect(document.querySelector(".topbar")?.hasAttribute("data-server")).toBe(false);
-    expect(await screen.findByRole("link", { name: "FASRC offline" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "FASRC offline" })).toBeTruthy();
     expect(await screen.findByRole("button", { name: "Jobs: 1 running" })).toBeTruthy();
     expect(screen.getByText("The server is answering again")).toBeTruthy();   // live region
   }, 45_000);   // the outage shows only after the retry backoff (0.5 + 1 s)

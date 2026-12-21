@@ -3,8 +3,8 @@
  * (`/api/fasrc/current-submission`) from the ONE shared jobs feed
  * (`useJobsFeed`). Rows show progress and ETA, cancel (SLURM cancels ask
  * first), and open the full log in the inspector (`job:local/<id>`,
- * `job:slurm/<jobid>`). FASRC offline (the C4 503) is shown as "offline",
- * never as an error. `useJobToasts` (mounted by the shell) toasts every job
+ * `job:slurm/<jobid>`). FASRC offline (the C4 503) is shown as "offline" with
+ * the Connect button, never as an error: the cluster's jobs are unknown then. `useJobToasts` (mounted by the shell) toasts every job
  * this session saw running when it finishes, fails or is cancelled;
  * `useSlurmToasts` does the same for SLURM jobs that leave the live list.
  */
@@ -20,6 +20,7 @@ import { formatDuration, formatRelative } from "../format";
 import {
   Badge, Button, Icon, IconButton, Popover, ProgressBar, confirm, toast, type Tone,
 } from "../ui";
+import { FasrcConnectButton } from "./fasrcConnection";
 import { openInspector } from "./inspector";
 import { pagePath } from "./nav";
 import { useShellUi } from "./shellStore";
@@ -180,12 +181,17 @@ export function JobTrayPanel({ onClose }: { onClose?: () => void }) {
         <header className="jobtray__head">
           <h3>SLURM</h3>
           {feed.fasrcOffline
-            ? <Badge size="sm" tone="neutral" dot>FASRC offline</Badge>
+            ? <Badge size="sm" tone="warn" dot>FASRC offline</Badge>
             : feed.slurmStale ? <Badge size="sm" tone="warn">Stale</Badge> : null}
         </header>
         {feed.fasrcOffline ? (
-          <p className="jobtray__empty">Connect to FASRC to see cluster jobs.
-            {" "}<Link to={pagePath("system", { tab: "connections" })} onClick={onClose}>Connections</Link></p>
+          <>
+            <p className="jobtray__empty">Cluster jobs are unknown while FASRC is offline.</p>
+            <div className="jobtray__connect">
+              <FasrcConnectButton />
+              <Link to={pagePath("system", { tab: "connections" })} onClick={onClose}>Connection settings</Link>
+            </div>
+          </>
         ) : feed.slurmError ? (
           <p className="jobtray__empty">Could not read SLURM jobs: {feed.slurmError.message}</p>
         ) : feed.slurm.length ? (

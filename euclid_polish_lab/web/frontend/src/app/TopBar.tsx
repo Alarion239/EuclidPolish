@@ -1,6 +1,6 @@
 /* The top bar, one line at every width: breadcrumbs (workspace ›
- * tab › inspected entity), the ⌘K palette trigger, the FASRC connection badge
- * (→ System › Connections) — or, while the local server is not answering,
+ * tab › inspected entity), the ⌘K palette trigger, the FASRC connection pill
+ * (state in words; its popover connects) — or, while the local server is not answering,
  * the calm "Server not responding — retrying" status in its place — the job
  * tray, the "Open a file" button (→ Files), the Display panel button, the
  * theme toggle and the shortcut sheet.
@@ -18,7 +18,8 @@ import { formatDateTime, formatRelative } from "../format";
 import { useInspector } from "../state/inspector";
 import { usePrefs, useResolvedTheme } from "../state/prefs";
 import { readStorage, writeStorage } from "../state/storage";
-import { Button, Callout, Icon, IconButton, Kbd, Tooltip } from "../ui";
+import { Button, Callout, Icon, IconButton, Kbd, Popover, Tooltip } from "../ui";
+import { FasrcPanel, fasrcState } from "./fasrcConnection";
 import { inspectorTitle, useInspectorRegistry } from "./inspector";
 import { JobTray } from "./JobTray";
 import { describePath, landingPath, pagePath } from "./nav";
@@ -60,21 +61,26 @@ export function Breadcrumbs() {
   );
 }
 
+/** The FASRC state in words; a click opens the connection panel (it never
+ *  connects by itself). */
 export function ConnectionBadge() {
   const s = useFasrcStatus();
-  const ok = !!s.data?.ssh_connected;
-  const state = s.loading ? "unknown" : ok ? "on" : "off";
-  const tip = s.loading ? "Checking the FASRC connection…"
-    : ok ? "FASRC connected"
-    : s.data?.last_error ? `FASRC offline — ${s.data.last_error}` : "FASRC offline — local pages still work";
+  const [open, setOpen] = useState(false);
+  const { state, word } = fasrcState(s.data, s.loading);
   return (
-    <Tooltip content={tip}>
-      <Link to={pagePath("system", { tab: "connections" })} className="topbar__conn" data-state={state}
-        aria-label={`FASRC ${state === "on" ? "connected" : state === "off" ? "offline" : "status unknown"}`}>
-        <span className="topbar__dot" aria-hidden="true" />
-        <span className="topbar__conn-label">FASRC</span>
-      </Link>
-    </Tooltip>
+    <Popover open={open} onOpenChange={setOpen} align="end" label="FASRC connection" width={340}
+      trigger={(
+        <button type="button" className="topbar__conn" data-state={state} aria-label={`FASRC ${word === "…" ? "status unknown" : word}`}
+          title={state === "off" ? "FASRC offline — local pages still work" : undefined}>
+          <span className="topbar__dot" aria-hidden="true" />
+          <span aria-hidden="true">
+            <span className="topbar__conn-name">FASRC </span>
+            <span className="topbar__conn-word">{word}</span>
+          </span>
+        </button>
+      )}>
+      <FasrcPanel onClose={() => setOpen(false)} />
+    </Popover>
   );
 }
 

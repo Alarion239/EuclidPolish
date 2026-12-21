@@ -1,0 +1,27 @@
+/* The FASRC pill, its panel and the ConnectionBar. Offline is the warn tone;
+   red is only the text of a failed attempt. */
+.runs-conn { display: inline-flex; align-items: center; gap: var(--s2); }
+.runs-conn__chip { display: inline-flex; text-decoration: none; border-radius: var(--r-pill); }
+.runs-conn__chip:focus-visible { outline: none; box-shadow: var(--ring); }
+
+button.topbar__conn { cursor: pointer; white-space: nowrap; }
+.topbar .topbar__conn[data-state="off"] { border-color: var(--warn); color: var(--warn); }
+.topbar .topbar__conn[data-state="off"] .topbar__dot { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+
+.conn-panel { display: flex; flex-direction: column; gap: var(--s2); }
+.conn-panel__state { margin: 0; font-weight: var(--fw-semibold); }
+.conn-panel__state[data-state="off"] { color: var(--warn); }
+.conn-panel__since { margin: 0; color: var(--text-dim); font-size: var(--fs-sm); }
+.conn-panel__error {
+  margin: 0; max-height: 8em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: var(--fs-xs)/var(--lh-snug) var(--font-mono);
+}
+.conn-panel__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); font-size: var(--fs-sm); }
+
+/* A phone keeps the word that matters: "offline". */
+@media (max-width: 639px) {
+  .topbar__conn-name { display: none; }
+  .topbar__conn[data-state="on"] .topbar__conn-word { display: none; }
+}
+
+.jobtray__connect { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); font-size: var(--fs-sm); }
