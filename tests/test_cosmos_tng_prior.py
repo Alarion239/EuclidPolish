@@ -3,9 +3,8 @@ import json
 import numpy as np
 import pytest
 
+from euclid_polish.sky.generation.cosmos_f814w_prior import CosmosTngPrior, F814WToVisTransfer
 from euclid_polish.sky.generation.cosmos_tng_prior import (
-    CosmosTngPrior,
-    F814WToVisTransfer,
     conditional_mass_quantiles,
     conditional_ssfr_quantiles,
     cross_validated_mass_bandwidth,

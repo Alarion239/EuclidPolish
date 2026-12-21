@@ -24,7 +24,7 @@ from euclid_polish.image import Image
 from euclid_polish.image.tfio import deserialize_image, open_writer, read_images, tfrecord_path
 from euclid_polish.population.active_calibration import active_star
 from euclid_polish.psf.psf_library import load_all_band_psf_sets, psf_inventory
-from euclid_polish.sky.generation.cosmos_tng_prior import CosmosTngPrior
+from euclid_polish.sky.generation.cosmos_f814w_prior import CosmosTngPrior
 from euclid_polish.sky.generation.sky_simulator import SkySimulator, SkySimulatorConfig
 from euclid_polish.sky.generation.source_catalog import SourceCatalogWriter
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulator

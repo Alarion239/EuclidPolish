@@ -26,6 +26,9 @@ euclid_polish.population
 # The release switch of the population calibration.
 euclid_polish.sky.observation.calibration_release
 
+# The COSMOS prior with the F814W-to-VIS transfer, which only the interactive menu draws from.
+euclid_polish.sky.generation.cosmos_f814w_prior
+
 # Q1 field and tile lists.
 euclid_polish.sky.observation.q1_fields
 euclid_polish.sky.observation.q1_mer_tiles

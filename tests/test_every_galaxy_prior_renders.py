@@ -7,12 +7,8 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.sky.generation.cosmos_tng_prior import (
-    CosmosTngDraw,
-    CosmosTngPrior,
-    F814WToVisTransfer,
-    JointGalaxyPopulationPrior,
-)
+from euclid_polish.sky.generation.cosmos_f814w_prior import CosmosTngPrior, F814WToVisTransfer
+from euclid_polish.sky.generation.cosmos_tng_prior import CosmosTngDraw, JointGalaxyPopulationPrior
 from euclid_polish.sky.generation.phz_galaxy_prior import (
     build_phz_galaxy_population_payload,
     population_prior_from_payload,

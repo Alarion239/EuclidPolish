@@ -125,8 +125,8 @@ With `EUCLID_POLISH_CALIBRATION_RELEASE=dr1` the same fits run on DR1 and write 
 
 - `PhzGalaxyPopulationPrior`: an empirical grid of redshift, magnitude and size, which `run_pipeline.py` uses
   when no galaxy prior is given ([details](phz_empirical_galaxy_prior.md)).
-- `CosmosTngPrior`: COSMOS2025 galaxies with a conversion from F814W to VIS, used by the interactive menu and
-  the `--cosmos-*` flags.
+- `CosmosTngPrior` (`sky/generation/cosmos_f814w_prior.py`): COSMOS2025 galaxies with a conversion from F814W
+  to VIS, used by the interactive menu and the `--cosmos-*` flags.
 
 ## PSFs
 
