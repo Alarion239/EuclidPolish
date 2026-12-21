@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import indexHtml from "../../index.html?raw";
 import {
-  FANNED_EVENTS, SkyEngineError, __resetSkyEngineForTests, __setSkyEngineTestHooks, currentSkyEngine,
+  ALADIN_URL, FANNED_EVENTS, SkyEngineError, __resetSkyEngineForTests, __setSkyEngineTestHooks, currentSkyEngine,
   getSkyEngine, loadAladin, type EngineInit,
 } from "./engine";
 import { makeFakeAladin, type FakeAladin } from "./testing/fakeAladin";
@@ -95,6 +96,30 @@ describe("sky engine", () => {
     await expect(loadAladin()).rejects.toMatchObject({ code: "webgl2" });
     __setSkyEngineTestHooks({ importer: async () => ({ default: fake.A }) });
     await expect(loadAladin()).resolves.toBe(fake.A);
+  });
+
+  it("names the CDN when the library cannot be imported, and allows a retry", async () => {
+    __setSkyEngineTestHooks({
+      importer: () => Promise.reject(new TypeError("Failed to fetch dynamically imported module")),
+    });
+    const err = await loadAladin().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SkyEngineError);
+    expect(err).toMatchObject({ code: "load" });
+    expect((err as Error).message).toBe(
+      "Aladin Lite loads from cdn.jsdelivr.net, and this computer cannot reach it"
+      + " (Failed to fetch dynamically imported module).",
+    );
+    __setSkyEngineTestHooks({ importer: async () => ({ default: fake.A }) });
+    await expect(loadAladin()).resolves.toBe(fake.A);
+  });
+
+  it("imports a pinned jsDelivr build whose hash index.html's import map holds", () => {
+    expect(ALADIN_URL).toMatch(/^https:\/\/cdn\.jsdelivr\.net\/npm\/aladin-lite@\d+\.\d+\.\d+\/dist\/aladin\.js$/);
+    const block = /<script type="importmap">([\s\S]*?)<\/script>/.exec(indexHtml);
+    expect(block).not.toBeNull();
+    const map = JSON.parse(block![1]) as { integrity?: Record<string, string> };
+    expect(Object.keys(map.integrity ?? {})).toEqual([ALADIN_URL]);
+    expect(map.integrity![ALADIN_URL]).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/);
   });
 
   it("owns the image stack: base rebuilds everything, overlays are diffed", async () => {

@@ -5,8 +5,12 @@
  *   const off = engine.events.on("zoomChanged", (fov) => …);
  *   engine.detach(slotDiv);        // leaving the route: park it, keep it alive
  *
- * - `aladin-lite` is imported lazily (2.4 MB + a WASM compile at evaluation):
- *   nothing may import it statically.
+ * - Aladin Lite (GPL-3.0, 2.4 MB + a WASM compile at evaluation) is not in
+ *   the bundle: it is imported at run time from its pinned build on
+ *   cdn.jsdelivr.net (`ALADIN_URL`), the build the public viewer uses too.
+ *   index.html pins the file's hash in its import map, so a browser that
+ *   checks import-map integrity refuses any other file. Without the CDN the
+ *   atlas shows a `SkyEngineError` with code "load" and a Retry.
  * - `A.init` is a Promise PROPERTY; it rejects (a string) without WebGL2, so
  *   WebGL2 is probed before the download and reported as `SkyEngineError`.
  * - ONE Aladin instance per page lifetime: there is no `destroy()` and every
@@ -104,8 +108,13 @@ export class SkyEngineError extends Error {
 
 type Importer = () => Promise<{ default: unknown }>;
 
+/** The pinned ES-module build. index.html's import map holds its hash. */
+export const ALADIN_URL = "https://cdn.jsdelivr.net/npm/aladin-lite@3.8.2/dist/aladin.js";
+
+const importFromCdn: Importer = () => import(/* @vite-ignore */ ALADIN_URL);
+
 const hooks: { importer: Importer; hasWebGL2: () => boolean } = {
-  importer: () => import("aladin-lite"),
+  importer: importFromCdn,
   hasWebGL2: probeWebGL2,
 };
 
@@ -124,15 +133,28 @@ export function hasWebGL2(): boolean {
 
 let libPromise: Promise<AladinStatic> | null = null;
 
-/** Import aladin-lite once and wait for its WASM (`await A.init`). */
+const errorText = (err: unknown) =>
+  typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
+
+/** Why the import failed, in words: the browser's own text names no host. */
+function cdnError(err: unknown): SkyEngineError {
+  return new SkyEngineError(
+    "load",
+    `Aladin Lite loads from cdn.jsdelivr.net, and this computer cannot reach it (${errorText(err)}).`,
+  );
+}
+
+/** Import Aladin Lite once and wait for its WASM (`await A.init`). */
 export function loadAladin(): Promise<AladinStatic> {
   if (!libPromise) {
-    libPromise = hooks.importer().then(async (mod) => {
+    libPromise = hooks.importer().catch((err: unknown) => {
+      throw cdnError(err);
+    }).then(async (mod) => {
       const A = mod.default as AladinStatic;
       try {
         await A.init;
       } catch (err) {
-        const msg = typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
+        const msg = errorText(err);
         throw new SkyEngineError(/webgl/i.test(msg) ? "webgl2" : "load", msg);
       }
       return A;
@@ -572,6 +594,6 @@ export function __resetSkyEngineForTests(): void {
   enginePromise = null;
   engineInstance = null;
   libPromise = null;
-  hooks.importer = () => import("aladin-lite");
+  hooks.importer = importFromCdn;
   hooks.hasWebGL2 = probeWebGL2;
 }

@@ -309,7 +309,7 @@ function EngineFallback({ status, error, code, onRetry }: { status: string; erro
   return (
     <div className="sky-stage__cover">
       <Callout tone="bad" title="The sky engine failed to load" action={<Button size="sm" onClick={onRetry}>Retry</Button>}>
-        {error ?? "Unknown error"}
+        {error ?? "Unknown error"} The layers, selection and cards still work from the panel.
       </Callout>
     </div>
   );

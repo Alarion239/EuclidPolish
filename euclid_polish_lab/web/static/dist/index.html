@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>EuclidPolish · console</title>
+    <!-- The Sky atlas imports Aladin Lite from this URL at run time
+         (src/sky/engine.ts ALADIN_URL). The hash is that of the file in the
+         npm package aladin-lite 3.8.2, which jsDelivr serves unchanged; a
+         browser that checks import-map integrity refuses any other file.
+         src/sky/engine.test.ts checks that the URL here matches ALADIN_URL. -->
+
     <!-- Apply the saved appearance before first paint (no flash). Mirrors
          src/state/prefs.ts: "ep-prefs" (zustand persist JSON) → theme
          light|dark|system (system resolved via prefers-color-scheme), accent,
@@ -40,7 +46,14 @@
         root.setAttribute("data-density", density);
       })();
     </script>
-    <script type="module" crossorigin src="/static/dist/assets/index-CKe2ygp7.js"></script>
+    <script type="importmap">
+      {
+        "integrity": {
+          "https://cdn.jsdelivr.net/npm/aladin-lite@3.8.2/dist/aladin.js": "sha384-/ymkiSIIZYSHUE2kIcPf4PWW4meM/MIvDZbgCurNjz4k6/Fe21cxLQ9cEn0DlBsZ"
+        }
+      }
+    </script>
+    <script type="module" crossorigin src="/static/dist/assets/index-YmEV8vCQ.js"></script>
     <link rel="modulepreload" crossorigin href="/static/dist/assets/react-D5bSKc-K.js">
     <link rel="modulepreload" crossorigin href="/static/dist/assets/vendor-CzEzGFY9.js">
     <link rel="stylesheet" crossorigin href="/static/dist/assets/index-j0glwuDA.css">

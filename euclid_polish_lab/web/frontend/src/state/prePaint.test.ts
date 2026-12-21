@@ -14,7 +14,7 @@ const ATTRS = ["data-theme", "data-theme-pref", "data-accent", "data-density"] a
 /** The classic (non-module) inline <script> of index.html. */
 function prePaintSource(): string {
   const scripts = [...indexHtml.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)]
-    .filter((m) => !/\bsrc=|type="module"/.test(m[1] ?? ""));
+    .filter((m) => !/\bsrc=|type="(?:module|importmap)"/.test(m[1] ?? ""));
   if (scripts.length !== 1) throw new Error(`expected one inline script in index.html, found ${scripts.length}`);
   return scripts[0][2];
 }

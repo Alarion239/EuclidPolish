@@ -37,14 +37,10 @@ export default defineConfig(({ command }) => ({
     outDir: "../static/dist",
     emptyOutDir: true,
     manifest: false,
-    // aladin-lite (~2.4 MB, WebGL/WASM) is a lazy chunk loaded only by the Sky
-    // atlas; every eager chunk stays far below this.
-    chunkSizeWarningLimit: 2600,
     rollupOptions: {
       output: {
         manualChunks(id: string) {
           if (!id.includes("node_modules")) return undefined;
-          if (id.includes(`${path.sep}aladin-lite${path.sep}`) || id.includes("/aladin-lite/")) return "aladin";
           if (REACT_PKGS.test(id)) return "react";
           return "vendor";
         },

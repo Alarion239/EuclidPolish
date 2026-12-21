@@ -287,6 +287,20 @@ describe("Sky atlas", () => {
     expect(await screen.findByText("No local data yet: download one from the JWST menu, or right-click the sky.")).toBeTruthy();
   });
 
+  it("says the CDN is out of reach, keeps the panel and retries on Retry", async () => {
+    __setSkyEngineTestHooks({
+      importer: () => Promise.reject(new TypeError("Failed to fetch dynamically imported module")),
+    });
+    show("/sky/atlas");
+    expect(await screen.findByText("The sky engine failed to load")).toBeTruthy();
+    expect(screen.getByText(/Aladin Lite loads from cdn\.jsdelivr\.net, and this computer cannot reach it/)).toBeTruthy();
+    expect(screen.getByText(/The layers, selection and cards still work from the panel\./)).toBeTruthy();
+    __setSkyEngineTestHooks({ importer: async () => ({ default: fake.A }) });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(fake.created).toHaveLength(1));
+    expect(screen.queryByText("The sky engine failed to load")).toBeNull();
+  });
+
   it("shows the WebGL2 message instead of a sky when WebGL2 is missing", async () => {
     __setSkyEngineTestHooks({ hasWebGL2: () => false });
     show("/sky/atlas");

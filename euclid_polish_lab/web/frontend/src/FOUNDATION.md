@@ -80,9 +80,25 @@ How the dev server works (`vite.config.ts`):
 
 Chunking:
 
-- `manualChunks` splits the bundle into `react` (react, react-dom, router), `vendor` (all other
-  `node_modules`) and `aladin` (lazy; only the Sky atlas imports it).
-- `chunkSizeWarningLimit` is 2600 kB, sized for the aladin chunk.
+- `manualChunks` splits the bundle into `react` (react, react-dom, router) and `vendor` (all
+  other `node_modules`).
+
+Aladin Lite (the Sky atlas map):
+
+- It is not in the bundle (it is GPL-3.0 and 2.4 MB). `src/sky/engine.ts` imports the pinned
+  build `https://cdn.jsdelivr.net/npm/aladin-lite@3.8.2/dist/aladin.js` (`ALADIN_URL`) at run
+  time, the same build the public viewer uses.
+- That code runs at the console's own origin, so it could call every console API. The import
+  map in `index.html` therefore pins the file's sha384 hash, taken from the npm package; a
+  browser that checks import-map integrity (current Chromium, Firefox and Safari) refuses any
+  other file. Older browsers load the URL without the check; there the trust rests on jsDelivr
+  and on the pinned version. To upgrade, change the version in both places and
+  put the new file's hash in the import map; `engine.test.ts` checks that the URLs match.
+- Without the CDN (offline, or a blocked host) only the map fails: the atlas shows "The sky
+  engine failed to load" with the reason and a Retry button, and the layers, selection and
+  cards still work from the panel. Every other page works offline as before. The HiPS images
+  (`src/sky/surveys.ts`) come from outside hosts too, so the map was never usable offline.
+- Tests never load the real library: they pass a fake through `__setSkyEngineTestHooks`.
 
 How to write tests:
 

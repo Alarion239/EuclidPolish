@@ -7,8 +7,8 @@ trip per chunk on every navigation). The shell (``index.html``, served by the
 SPA hook for page paths) and unhashed files keep Flask's ``no-cache``.
 
 Text assets (JS, CSS, JSON, SVG, WASM, …) larger than :data:`MIN_GZIP_BYTES`
-are gzip-compressed when the client accepts it — the Aladin chunk shrinks
-from ~2.4 MB to ~0.8 MB. The compressed bytes are memoized per
+are gzip-compressed when the client accepts it; the largest chunk shrinks
+from ~290 kB to ~90 kB. The compressed bytes are memoized per
 ``(path, mtime, size)`` (bounded by :data:`GZIP_CACHE_BYTES`), so each file
 is compressed once per build. The gzip variant carries its own ETag
 (``"<etag>-gzip"``) and a matching ``If-None-Match`` is answered 304. Range
