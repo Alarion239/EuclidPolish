@@ -152,7 +152,7 @@ describe("display store (C7)", () => {
     expect(useDisplay.getState().nanColor).toBe("#00ff00");
   });
 
-  it("keeps the NaN colour a #rrggbb hex, so the rendered colour and the pickers agree", async () => {
+  it("keeps the NaN color a #rrggbb hex, so the rendered colour and the pickers agree", async () => {
     for (const bad of ["red", "rgb(0, 0, 0)", "#12345", "#ggg", "transparent", 7, null]) {
       expect(sanitizeDisplay({ nanColor: bad }).nanColor, String(bad)).toBe(DEFAULT_DISPLAY.nanColor);
     }

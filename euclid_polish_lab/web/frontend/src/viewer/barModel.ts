@@ -11,7 +11,7 @@ import type { TierMeta } from "./types";
 export const COLOR_KEYS = ["q", "w", "e", "r", "t", "y", "u"];
 export const COLOR_MODES_EXTRA = [
   { key: "lupton", label: "Lupton", title: "4-band solar-balanced Lupton RGB" },
-  { key: "temp", label: "Temp", title: "Per-pixel blackbody-T colour (Planckian locus)" },
+  { key: "temp", label: "Temp", title: "Per-pixel blackbody-T color (Planckian locus)" },
   { key: "vivid", label: "Vivid", title: "H / (Y+J)/2 / VIS, each band stretched on its own (poster-galaxy balance)" },
 ];
 

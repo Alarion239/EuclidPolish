@@ -83,7 +83,7 @@ function ColourChoice({ collapsed = false }: { collapsed?: boolean }) {
   const options = colourOptions(meta.band_names ?? [], { logMode: meta.render_mode === "log", singlePlane: isSinglePlane(recs) });
   if (!options.length) return null;
   const known = options.some((o) => o.key === settings.color);
-  const label = meta.color_label || "Band or colour";
+  const label = meta.color_label || "Band or color";
   if (collapsed) {
     // A narrow bar: the band chips as ONE select (Q–Y still switch them)
     return (

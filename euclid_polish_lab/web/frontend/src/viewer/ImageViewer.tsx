@@ -146,7 +146,7 @@ function UrlSync({ urlKey, base }: { urlKey: string; base: UrlBase }) {
 // ---- keyboard help in the ? sheet ----------------------------------------------------
 
 const HELP: [string, string][] = [
-  ["q", "Colour: VIS (then W Y, E J, R H, T Lupton, Y Temp)"],
+  ["q", "Color: VIS (then W Y, E J, R H, T Lupton, Y Temp)"],
   ["ArrowLeft", "Previous object"],
   ["ArrowRight", "Next object"],
   ["Space", "Run through the objects"],

@@ -99,7 +99,7 @@ function TierExtras({ tier }: { tier: TierMeta | null }) {
             onChange={(v) => { if (ctrl.jwstBandAvailable(v)) ctrl.setParam("jwst_band", v); }}
             options={jwst.map((o) => ({
               value: o.value, label: o.label, disabled: !ctrl.jwstBandAvailable(o.value),
-              title: o.value === "colour" ? "All available filters as a colour image" : `Native ${o.label}`,
+              title: o.value === "colour" ? "All available filters as a color image" : `Native ${o.label}`,
             }))} />
         </Row>
       )}
@@ -326,8 +326,8 @@ function DisplayMore({ basic, wide }: { basic: boolean; wide: boolean }) {
       </Row>
       <Row label="Invert">
         <Switch checked={settings.invert} onChange={(invert) => ctrl.setDisplay({ invert })} aria-label="Invert" />
-        <span className="cv-menu__label cv-menu__label--inline">NaN colour</span>
-        <input type="color" className="cv-color" aria-label="NaN colour" value={toHex(settings.nanColor)}
+        <span className="cv-menu__label cv-menu__label--inline">NaN color</span>
+        <input type="color" className="cv-color" aria-label="NaN color" value={toHex(settings.nanColor)}
           onChange={(e) => ctrl.setDisplay({ nanColor: e.target.value })} />
       </Row>
       </div>

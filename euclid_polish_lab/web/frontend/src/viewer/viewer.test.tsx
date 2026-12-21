@@ -747,7 +747,7 @@ describe("<ImageViewer> control bar, keys and focus mode", () => {
       expect(bar.contains(screen.getByRole("button", { name }))).toBe(true);
     }
     // band chips use the short NISP names; Q–Y are their keys
-    const bands = screen.getByRole("radiogroup", { name: "Band or colour" });
+    const bands = screen.getByRole("radiogroup", { name: "Band or color" });
     expect(Array.from(bands.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["VIS", "Y", "J", "H", "Lupton", "Temp", "Vivid"]);
     expect(screen.getByRole("radiogroup", { name: "Compare" })).toBeTruthy();
     // the counter counts from 1 over the object count; a typed position jumps there
@@ -1022,11 +1022,11 @@ describe("<ImageViewer> control bar, keys and focus mode", () => {
       : base(url)));
     render(<MemoryRouter><ImageViewer collection="test" /></MemoryRouter>);
     await screen.findByText(/^JWST 0/);
-    expect(screen.queryByRole("radiogroup", { name: "Band or colour" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Band or color" })).toBeNull();
     // a four-band tier brings them back
     fireEvent.click(screen.getByRole("button", { name: "LR" }));
     await screen.findByText(/^LR 0/);
-    expect(await screen.findByRole("radiogroup", { name: "Band or colour" })).toBeTruthy();
+    expect(await screen.findByRole("radiogroup", { name: "Band or color" })).toBeTruthy();
   });
 
   it("returning to a view reuses the cached cubes and the meta (no new requests)", async () => {

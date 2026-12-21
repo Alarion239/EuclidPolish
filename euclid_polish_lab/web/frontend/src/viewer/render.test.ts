@@ -24,7 +24,7 @@ describe("the default display is the locked transfer, bit for bit", () => {
       expect(Array.from(renderPrepared(prep, base).data)).toEqual(Array.from(transferCore(prep, 100, 1, 100).data));
     }
   });
-  it("NaN pixels get the NaN colour (the only difference from transferCore)", () => {
+  it("NaN pixels get the NaN color (the only difference from transferCore)", () => {
     const prep = prepareCore(cube([NaN, 50, 5000]), meta, "VIS");
     const img = renderPrepared(prep, base).data;
     expect(Array.from(img.slice(0, 4))).toEqual([255, 0, 255, 255]);
@@ -74,7 +74,7 @@ describe("opt-in stretches, colormaps, black point, invert", () => {
 });
 
 describe("signed (residual) rendering", () => {
-  it("zero is the colormap centre, sign picks the side, NaN the NaN colour", () => {
+  it("zero is the colormap centre, sign picks the side, NaN the NaN color", () => {
     const img = renderSigned(Float32Array.from([0, 1e6, -1e6, NaN]), 4, 1, { ...base, colormap: "rdbu", scale: "asinh" }).data;
     const lut = colormapLut("rdbu");
     const at = (k: number) => Array.from(lut.slice(k * 3, k * 3 + 3));
@@ -128,7 +128,7 @@ describe("vivid under the opt-in stretches", () => {
     expect(img.slice(0, 4)).toEqual([0, 0, Math.floor((3000 / W) * 255), 255]);          // VIS → blue
     expect(img.slice(4, 8)).toEqual([255, 0, 0, 255]);                                    // H/0.38 > white → red
   });
-  it("paints NaN pixels with the NaN colour", () => {
+  it("paints NaN pixels with the NaN color", () => {
     const nan = prepareCore(cube([NaN, 1, 1, 1], 4), meta, "vivid");
     expect(Array.from(renderPrepared(nan, { ...base, stretch: "sqrt" }).data)).toEqual([255, 0, 255, 255]);
   });
