@@ -27,7 +27,9 @@ Rules that apply everywhere:
 | `app/routes.ts` | `buildRoutes()`: the data router's route table from the manifest; `workspaceComponents` (lazy workspace imports) |
 | `app/App.tsx` | `createBrowserRouter` + `<RouterProvider>` (main.tsx renders it inside `QueryClientProvider`) |
 | `app/nav.ts` | Workspace metadata (icon, description, go-key, tab labels) and path helpers: `pagePath`, `landingPath`, `describePath`, `pageTitle`, `pageHeading`, `allPages` |
-| `app/workspace.tsx` | The workspace contract: `defineTabs`, `<Workspace>`, `<WorkspaceTabs>`, `TabSkeleton` |
+| `app/workspace.tsx` | The workspace contract: `defineTabs`, `<Workspace>`, `<WorkspaceTabs>`, `<WorkspaceActions>`, `TabSkeleton` |
+| `app/glossary.ts` | The console's words, defined once (`<Term>`, the palette, the ? sheet) |
+| `app/palette.css` | The palette and ? sheet styles |
 | `app/Shell.tsx` | Root layout: rail, top bar, stage, inspector, palette, ? sheet, Display panel, global shortcuts, `UiProvider` |
 | `app/Rail.tsx`, `TopBar.tsx`, `JobTray.tsx`, `InspectorPanel.tsx`, `CommandPalette.tsx`, `ShortcutSheet.tsx`, `DisplayPanel.tsx`, `GlobalShortcuts.tsx` | The shell's parts |
 | `app/inspector.ts` | Inspector registry (`registerInspector`, `openInspector`, `closeInspector`) and the `?inspect=` sync |
@@ -1192,7 +1194,7 @@ back). The rail shows the nine workspaces (icons from
 `nav.ts`), a health badge on Home (the count of warn/bad checks of `/api/system/alerts`, toned
 by the worst, their titles in the tooltip), a running-jobs badge on Runs (it lands on Runs › Live,
 which lists the jobs it counts), a warn "!" on System ("Backend code changed — restart the server") and the collapse toggle (`prefs.railCollapsed`;
-collapsed items get tooltips).
+each item has a tooltip saying what the workspace is for, with its name when collapsed).
 
 `app/status.ts` shares the status resources (one cache entry each):
 
@@ -1340,6 +1342,12 @@ usePageActions([
   close inspector, refresh all data, copy a link to this view). A tab's `keywords` in `nav.ts`
   keep the old names findable: "git" finds System › Code, "tracking" Notebook, "realism"
   Synthetic, "ensemble" Models.
+  Also "Failed runs" (→ `/runs/history?state=FAILED`) and "What the console's words mean".
+- **Models and words**, for typed text (two characters or more). "Models" lists the rows of
+  `GET /api/models` (read when the palette opens), named by `modelName`, with a "production"
+  badge and, per model, "Runs of …" (History filtered by `h.q`). "Words" lists `GLOSSARY` by
+  term and alias; picking one opens the ? sheet at its definition (`useShellUi().openWord`).
+  Both rank below pages and commands. An entry's description is its second line, never cut.
 - **"Run a job"** (`app/RunActions.tsx`, mounted once by the shell): the local jobs started most
   often, listed after the page's own groups — disk usage, re-run the health checks — plus links
   to the knob-heavy runs (compare models on real tiles, train universal models). A heavy run
@@ -1354,22 +1362,25 @@ usePageActions([
   scores each entry on its label, keywords and hint — exact label 100, label prefix 90, a label
   word starts with it 80, keyword exact 75 / prefix 65, label substring 60, every word of a
   multi-word query matches 50, keyword substring 45, hint 40/30, letters in order from a word
-  start (3+ letters) 10 — orders groups by their best item and items by score, and breaks ties
+  start (3+ letters, never a number) 10 — orders groups by their best item and items by score, and breaks ties
   toward pages (+2) and commands (+1) over the "Run a job" launchers (−1). So Enter does what
   was typed: "git" → System › Code, "noise" → Synthetic › Noise, "theme" → the theme commands.
 - Free text adds `paletteSuggestions(text, parseSkyCoord)`: coordinates, models, tiles and
   FITS paths first ("Go to"); the sky-name lookup (`fallback: true`) last, under "Search the
-  sky", so it is the Enter target only when nothing else matches:
+  sky", so it is the Enter target only when nothing else matches and the text looks like an
+  object name (letters and digits). Other text (`weak: true`) is never preselected: a first
+  "Nothing matches" item stands above it.
 
   | Typed | Offers |
   |---|---|
   | `269.27 66.1`, `17:57:04 +66:06:00` | `/sky/atlas?ra=<deg>&dec=<deg>` |
-  | `model 279`, `member 279`, `member_279` (not "models") | inspector `member:member_279` |
+  | `279`, `model 279`, `member_279` (not "models") | inspector `member:member_279`, and its runs (`/runs/history?h.q=model+279`) |
+  | 6 or more digits, `#1833296` | `/runs/history?run=<id>` |
   | `nexus 12`, `tile 12` | inspector `tile:nexus/12` |
   | `data/…/x.fits` | `/files?fits=<path>` |
   | any other text | `/sky/atlas?goto=<text>` (the atlas resolves names with Sesame) |
 
-  "Nothing matches" shows only when there is nothing to pick (no suggestion either).
+  Otherwise "Nothing matches" shows only when there is nothing to pick.
 
   **URL contract for W-SkyAtlas:** the atlas tab reads `?ra&dec` (degrees; center the view) and
   `?goto=` (a name or coordinate string for `gotoObject`).
@@ -1462,7 +1473,11 @@ export default function SyntheticWorkspace() {
   the strip's `<nav>` landmark and its items are router links (middle-/⌘-click opens a new
   browser tab). `app/tabFit.ts` (`fitTabs`, unit-tested) does the maths;
   `WorkspaceTabs` measures the tabs before paint and re-fits on resize, density and font load.
-- Every page gets a visually hidden h1, `pageHeading(pathname)` ("Universal, Models"),
+- Under the strip one line says what the tab is for (the tab's `description` in `nav.ts`), so a
+  page needs no lead sentence of its own. A tab puts its toolbar actions at the right of that
+  line with `<WorkspaceActions>…</WorkspaceActions>` (from `app/workspace.tsx`; rendered in place
+  outside a workspace with tabs).
+- Every page gets a visually hidden h1, `pageHeading(pathname)` ("Scores, Models"),
   for screen readers and the outline; CSS drops it when the page renders its own
   h1 (`.ws:has(.ws__body h1)`), so there is always exactly one.
 - A bare workspace path redirects to the manifest default tab, or to `redirectTab` when that is
@@ -1606,6 +1621,11 @@ import { LogToNotebookButton, useLogToNotebook } from "../../shared/LogToNoteboo
 const log = useLogToNotebook("Home"); … log(markdown)                        // a menu item, a palette action
 import { ConfigKnobsLink } from "../../shared/ConfigKnobsLink";
 <ConfigKnobsLink groups={["scenes", "lenses"]} />                            // "2 knobs changed · Edit"
+import { modelName } from "../../shared/modelName";
+modelName("milestone:member_257@200000")          // "EuclidPOLISH 257 at 200k steps"; "short": "257 @ 200k"
+modelName("production", "long", { production: id })  // the resolved model; production is a badge, not a name
+import { Term } from "../../../ui/Term";
+<Term id="knee" />  <Term id="tier">BHR</Term>     // a word explained where it stands (app/glossary.ts)
 import { PageLead } from "../../shared/PageLead";
 <PageLead right={<Button …>Refresh</Button>}>What the page is for.</PageLead>
 import { ResourceAdvice } from "../../shared/ResourceAdvice";
