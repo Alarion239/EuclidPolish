@@ -106,7 +106,8 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4);
   padding: 0;
 }
-.insp-filebar__title { display: flex; align-items: center; gap: var(--s2); min-width: 0; flex: 1 1 0; container: insp-title / inline-size; }
+/* about 240 px before it shares the row, so the actions wrap below a narrow title instead of covering the name */
+.insp-filebar__title { display: flex; align-items: center; gap: var(--s2); min-width: 0; flex: 1 1 15rem; container: insp-title / inline-size; }
 /* a narrow title: only the folder the file is in (the rest is one click up in the browser) */
 @container insp-title (max-width: 520px) {
   .insp-crumbs--file .insp-crumbs__seg:not(:last-child) { display: none; }

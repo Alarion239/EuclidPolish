@@ -10,6 +10,7 @@ import { useInspectorRegistry } from "../../app/inspector";
 import { resetConfirm } from "../../ui";
 import type { BrowseResponse, InspectResponse, TablePage } from "./api";
 import FitsInspector from "./FitsInspector";
+import FILES_CSS from "./files.css?raw";
 import FilesPage from "./FilesPage";
 import "./register";
 
@@ -337,5 +338,11 @@ describe("the fits inspector kind", () => {
     const open = await screen.findByRole("link", { name: /Open in Files/ });
     expect(open.getAttribute("href")).toBe(`/files?fits=${encodeURIComponent(FILE)}&hdu=0`);
     expect(screen.getByText("PRIMARY", { exact: false })).toBeTruthy();
+  });
+});
+
+describe("file bar on a narrow screen", () => {
+  it("gives the title a width of its own, so the actions wrap below it instead of covering the file name", () => {
+    expect(FILES_CSS).toMatch(/\.insp-filebar__title \{[^}]*flex: 1 1 15rem/);
   });
 });
