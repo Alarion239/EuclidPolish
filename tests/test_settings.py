@@ -21,6 +21,7 @@ from euclid_polish.settings import (
     VARIABLES,
     DataPath,
     Settings,
+    SettingValues,
     get_settings,
     settings_context,
 )
@@ -151,10 +152,16 @@ def test_a_context_takes_paths(no_variables, tmp_path):
         assert settings.path("prov_dir") == str(tmp_path / "prov")
 
 
+def test_the_typed_values_of_a_context_are_the_setting_names():
+    assert set(SettingValues.__optional_keys__) == set(SETTING_NAMES)
+    assert not SettingValues.__required_keys__
+
+
 @pytest.mark.parametrize("values, error, message", [
     ({"data_folder": "/d"}, TypeError, "unknown setting 'data_folder'"),
-    ({"data_dir": 3}, TypeError, "setting data_dir must be"),
-    ({"allow_psf_fallback": "yes"}, TypeError, "setting allow_psf_fallback must be"),
+    ({"data_dir": 3}, TypeError, "setting data_dir must be str, got 3"),
+    ({"results_dir": 3}, TypeError, "setting results_dir must be str or None, got 3"),
+    ({"allow_psf_fallback": "yes"}, TypeError, "setting allow_psf_fallback must be bool, got 'yes'"),
     ({"calibration_release": "dr2"}, ValueError, "must be one of q1, dr1"),
     ({"vis_dir": None}, TypeError, "data path vis_dir must be a str"),
 ])
@@ -184,7 +191,7 @@ def test_a_context_holds_only_in_its_thread(no_variables):
 
 
 def test_process_values_hold_in_every_thread_and_yield_to_a_context(no_variables):
-    settings_module.set_process_value("data_dir", Path("/process"))
+    settings_module._set_process_value("data_dir", Path("/process"))
     seen = []
     thread = threading.Thread(target=lambda: seen.append(get_settings().data_dir))
     thread.start()
@@ -192,13 +199,18 @@ def test_process_values_hold_in_every_thread_and_yield_to_a_context(no_variables
     assert seen == ["/process"]
     with settings_context(data_dir="/context"):
         assert get_settings().data_dir == "/context"
-    settings_module.clear_process_value("data_dir")
+    settings_module._clear_process_value("data_dir")
     assert get_settings().data_dir == "./data"
 
 
 def test_a_wrong_process_value_is_refused_at_once(no_variables):
     with pytest.raises(TypeError, match="setting disable_auto_ssh must be"):
-        settings_module.set_process_value("disable_auto_ssh", "1")
+        settings_module._set_process_value("disable_auto_ssh", "1")
+
+
+def test_settings_refuse_an_unknown_data_path():
+    with pytest.raises(TypeError, match="unknown data path 'nope'"):
+        Settings(paths={"nope": "/x"})
 
 
 def test_settings_can_be_pickled_copied_and_hashed():
@@ -291,5 +303,5 @@ def test_the_tng_switches_come_only_from_the_environment(no_variables, name):
     with pytest.raises(TypeError, match=rf"{name} changes pixels.*EUCLID_POLISH_TNG_"), settings_context(**{name: True}):
         pass
     with pytest.raises(TypeError, match=rf"{name} changes pixels"):
-        settings_module.set_process_value(name, True)
+        settings_module._set_process_value(name, True)
     assert name not in SETTING_NAMES

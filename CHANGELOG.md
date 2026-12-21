@@ -23,7 +23,9 @@ What behaves differently for code that already used the package:
 - **A value written to `Config` wins over the variable everywhere.** The viewer results used to follow
   `EUCLID_POLISH_DATA_DIR` over a written `Config.DATA_DIR`. With `EUCLID_POLISH_DATA_DIR` set but empty, they
   are now in `viewer_results` of the working folder, like every other data path, instead of in `Config.DATA_DIR`.
-  A folder written as a `Path` reads back as text.
+  A folder written as a `Path` reads back as text, and any other value that is not text (`None`, a number, a
+  bare `mock.patch.object(Config, "DATA_DIR")`) raises `TypeError`; any value used to be taken. `vars(Config)`
+  keeps the text of a folder at import or at its last write, so it can differ from `Config.<name>`.
 - **A switch with another word than a flag is an error that names the variable.** `EUCLID_POLISH_DISABLE_AUTO_SSH`,
   `_ALLOW_PSF_FALLBACK`, `_TNG_REQUIRE_DUST_FREE` and `_TNG_STAR_MASK` take `1`, `true`, `yes`, `on`, `0`,
   `false`, `no`, `off`, `1.0` or nothing; any other word used to mean off. An unknown

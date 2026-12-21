@@ -16,9 +16,9 @@ from euclid_polish.settings import (
     DATA_PATHS,
     DataPath,
     Settings,
+    _clear_process_value,
+    _set_process_value,
     _settings_for,
-    clear_process_value,
-    set_process_value,
 )
 
 #: Name of :class:`~euclid_polish.instrument.Band` in code that predates ``instrument.py``.
@@ -29,7 +29,9 @@ class _FromSettings(str):
     """A machine name of :class:`Config`. Read on the class, it is its setting now (:func:`get_settings`).
 
     The text itself is what the environment gave at import, or the value last written. Only tools that read
-    the class namespace see it: ``vars(Config)``, and monkeypatch and mock, which put it back on undo.
+    the class namespace see it: ``vars(Config)``, and monkeypatch and mock, which put it back on undo. So
+    ``vars(Config)`` can differ from what a read gives: after a write to ``DATA_DIR`` it keeps the old text
+    of the data paths that follow it. Read names on the class.
     """
 
     setting: str
@@ -70,11 +72,11 @@ def _write(current: _FromSettings, value: object) -> _FromSettings:
     """
     if isinstance(value, _FromSettings) and value.setting == current.setting:
         if value.written:
-            set_process_value(value.setting, str(value))
+            _set_process_value(value.setting, str(value))
         else:
-            clear_process_value(value.setting)
+            _clear_process_value(value.setting)
         return value
-    stored = set_process_value(current.setting, value)
+    stored = _set_process_value(current.setting, value)
     return _FromSettings(str(stored), current.setting, written=True)
 
 
@@ -90,7 +92,7 @@ class _ConfigType(type):
         if not isinstance(current, _FromSettings):
             super().__delattr__(name)
             return
-        clear_process_value(current.setting)
+        _clear_process_value(current.setting)
         super().__setattr__(name, _machine(current.setting))
 
 

@@ -30,7 +30,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
-from typing import Literal, get_args, get_origin, get_type_hints
+from typing import Literal, TypedDict, Unpack, get_args, get_origin, get_type_hints
 
 from euclid_polish.io.tolerant import as_flag, truthy
 
@@ -169,7 +169,7 @@ class Settings:
             _check(name, getattr(self, name))
         for name, value in self.paths.items():
             if name not in DATA_PATHS:
-                raise ValueError(f"unknown data path {name!r}; known: {', '.join(DATA_PATHS)}")
+                raise TypeError(f"unknown data path {name!r}; known: {', '.join(DATA_PATHS)}")
             if not isinstance(value, str):
                 raise TypeError(f"data path {name} must be a str, got {value!r}")
         object.__setattr__(self, "paths", _Paths(self.paths))
@@ -194,6 +194,53 @@ _FIELD_TYPES = {name: kind for name, kind in get_type_hints(Settings).items() if
 #: ``euclid_polish.config`` is imported, so an explicit value would do nothing.
 _ENVIRONMENT_ONLY = ("tng_require_dust_free", "tng_star_mask")
 
+#: A folder or file: text, or a :class:`os.PathLike` that is stored as text.
+PathValue = str | os.PathLike[str]
+
+
+class SettingValues(TypedDict, total=False):
+    """The values that :func:`settings_context` takes, by name: the fields of :class:`Settings` but the TNG
+    switches, and the data paths (:data:`DataPath`)."""
+
+    data_dir: PathValue
+    checkpoint_dir: PathValue
+    tracking_dir: PathValue
+    timetravel_dir: PathValue
+    tng_store_dir: PathValue
+    results_dir: PathValue | None
+    nexus_plates_dir: PathValue | None
+    events_path: PathValue | None
+    calibration_release: Release
+    allow_psf_fallback: bool
+    disable_auto_ssh: bool
+    cosmos_population_prior_path: PathValue
+    joint_galaxy_population_fit_path: PathValue
+    euclid_population_catalog_path: PathValue
+    euclid_population_meta_path: PathValue
+    euclid_phz_pdf_path: PathValue
+    cosmos2025_catalog_path: PathValue
+    default_output_dir: PathValue
+    euclid_psf_dir: PathValue
+    vis_dir: PathValue
+    vis_cutouts_dir: PathValue
+    vis_psf_dir: PathValue
+    vis_clean_dir: PathValue
+    vis_dirty_dir: PathValue
+    vis_star_positions: PathValue
+    records_dir: PathValue
+    vis_reconstruction_dir: PathValue
+    euclid_inference_dir: PathValue
+    eval_catalog_dir: PathValue
+    eval_results_dir: PathValue
+    records_dir_v2: PathValue
+    prov_dir: PathValue
+    star_cutouts_root: PathValue
+    euclid_sky_dir: PathValue
+    euclid_archive_fields_dir: PathValue
+    tng_skirt_dir: PathValue
+    fasrc_cache_dir: PathValue
+
+
 #: Every name that :func:`settings_context` and ``Config`` can set: the fields and the data paths.
 SETTING_NAMES: tuple[str, ...] = (*(name for name in _FIELD_TYPES if name not in _ENVIRONMENT_ONLY),
                                   *DATA_PATHS)
@@ -206,7 +253,13 @@ def _check(name: str, value: object) -> None:
         if value not in get_args(kind):
             raise ValueError(f"setting {name} must be one of {', '.join(get_args(kind))}, got {value!r}")
     elif not isinstance(value, kind):
-        raise TypeError(f"setting {name} must be {kind}, got {value!r}")
+        raise TypeError(f"setting {name} must be {_type_name(kind)}, got {value!r}")
+
+
+def _type_name(kind: object) -> str:
+    """``str``, ``bool``, or ``str or None`` for a union."""
+    return " or ".join("None" if part is type(None) else getattr(part, "__name__", str(part))
+                       for part in (get_args(kind) or (kind,)))
 
 
 @dataclass(frozen=True)
@@ -306,14 +359,18 @@ def _explicit_values() -> dict[str, object]:
 
 
 @contextmanager
-def settings_context(**values: str | os.PathLike[str] | bool | None) -> Iterator[Settings]:
+def settings_context(**values: Unpack[SettingValues]) -> Iterator[Settings]:
     """Set some settings until the block ends, in this thread or asyncio task. Blocks nest.
+
+    A thread or process pool started inside the block does not see it, and neither do the worker threads
+    that some library functions start: there the settings are the environment and the ``Config`` writes.
+    Set a variable, or pass the settings on, for work that leaves this thread.
 
     Parameters
     ----------
     **values
-        Fields of :class:`Settings` and data paths (:data:`DataPath`) by name. A path may be a
-        :class:`os.PathLike`.
+        Fields of :class:`Settings` and data paths (:data:`DataPath`) by name (:class:`SettingValues`). A
+        path may be a :class:`os.PathLike`.
 
     Yields
     ------
@@ -325,7 +382,8 @@ def settings_context(**values: str | os.PathLike[str] | bool | None) -> Iterator
     TypeError
         If a name is not a setting, or a value has the wrong type.
     ValueError
-        If ``calibration_release`` is not a known release.
+        If ``calibration_release`` is not a known release, or a variable holds a bad word (as
+        :func:`get_settings`).
 
     Examples
     --------
@@ -361,8 +419,11 @@ def variable_of(setting: str) -> str:
     raise KeyError(f"setting {setting!r} has no environment variable")
 
 
-def set_process_value(name: str, value: object) -> object:
-    """Set a setting for the whole process, as ``Config`` writes do; returns the value as stored."""
+def _set_process_value(name: str, value: object) -> object:
+    """Set a setting for the whole process, as ``Config`` writes do; returns the value as stored.
+
+    Only the ``Config`` facade uses it: new code sets values with :func:`settings_context`.
+    """
     global _process_values
     value = _validated(name, value)
     with _process_lock:
@@ -370,8 +431,8 @@ def set_process_value(name: str, value: object) -> object:
     return value
 
 
-def clear_process_value(name: str) -> None:
-    """Forget the value that :func:`set_process_value` gave a setting."""
+def _clear_process_value(name: str) -> None:
+    """Forget the value that :func:`_set_process_value` gave a setting. Only the ``Config`` facade uses it."""
     global _process_values
     with _process_lock:
         _process_values = MappingProxyType({key: value for key, value in _process_values.items()
@@ -414,5 +475,5 @@ def _read(name: str, setting: str) -> object:
     return raw
 
 
-__all__ = ["DATA_PATHS", "SETTING_NAMES", "VARIABLES", "DataPath", "Release", "Settings", "Variable",
-           "get_settings", "settings_context"]
+__all__ = ["DATA_PATHS", "SETTING_NAMES", "VARIABLES", "DataPath", "PathValue", "Release", "SettingValues",
+           "Settings", "Variable", "get_settings", "settings_context"]
