@@ -11,7 +11,7 @@ from astropy.io import fits
 
 from euclid_polish.training.origin import write_origin
 from euclid_polish.training.settings import NetworkSettings
-from euclid_polish.web.jobs import REGISTRY
+from euclid_polish_lab.web.jobs import REGISTRY
 
 
 class UntrainedModel:
@@ -65,7 +65,7 @@ def write_tng_frame(path: Path, data: np.ndarray) -> None:
 def active_populations(monkeypatch: Any) -> None:
     """Let the console find an active galaxy prior, an active star fit and a population comparison."""
     monkeypatch.setattr(
-        "euclid_polish.web.helpers.population_calibration.active_star",
+        "euclid_polish_lab.web.helpers.population_calibration.active_star",
         lambda: None,
     )
     joint = {
@@ -77,11 +77,11 @@ def active_populations(monkeypatch: Any) -> None:
         "generation": {"surface_density_arcmin2": 100.0},
     }
     monkeypatch.setattr(
-        "euclid_polish.web.helpers.population_calibration.joint_galaxy_state",
+        "euclid_polish_lab.web.helpers.population_calibration.joint_galaxy_state",
         lambda: {"active": joint, "candidate": joint, "is_active": True},
     )
     monkeypatch.setattr(
-        "euclid_polish.web.helpers.population_calibration.star_state",
+        "euclid_polish_lab.web.helpers.population_calibration.star_state",
         lambda: {"active": {
             "population": {
                 "density_arcmin2": 3.0,
@@ -92,7 +92,7 @@ def active_populations(monkeypatch: Any) -> None:
         }, "is_active": True},
     )
     monkeypatch.setattr(
-        "euclid_polish.web.helpers.population_comparison.read_comparison",
+        "euclid_polish_lab.web.helpers.population_comparison.read_comparison",
         lambda: {
             "fields": {"source_detection": {"real": {
                 "positive": [10, 11], "negative": [1, 1],

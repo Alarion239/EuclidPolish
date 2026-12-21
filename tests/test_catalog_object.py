@@ -1,17 +1,17 @@
-"""Tests for euclid_polish.catalog.catalog_object.CatalogObject."""
+"""Tests for euclid_polish_lab.catalog.catalog_object.CatalogObject."""
 import os
 
 import numpy as np
 
-import euclid_polish.catalog.catalog_object as catalog_mod
-from euclid_polish.catalog.catalog_object import (
+import euclid_polish_lab.catalog.catalog_object as catalog_mod
+from euclid_polish.provenance.store import ProvStore
+from euclid_polish_lab.catalog.catalog_object import (
     CatalogObject,
     by_status,
     merge_new,
     next_id,
     summarize,
 )
-from euclid_polish.provenance.store import ProvStore
 
 
 def _obj(i=0, ra=10.0, dec=-5.0, mag=18.0):

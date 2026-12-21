@@ -82,7 +82,6 @@ import tf_keras
 from tf_keras.optimizers import Adam
 
 from euclid_polish.config import Config
-from euclid_polish.eval.knee_psnr import KNEE_GRID_E, integrated_psnr, knee_psnr, stretched_truth
 from euclid_polish.image.collection import ImageSet
 from euclid_polish.image.core import Image
 from euclid_polish.image.tfio import tfrecord_path
@@ -93,13 +92,14 @@ from euclid_polish.training.losses import LossFunction, reconstruction_loss
 from euclid_polish.training.lr_schedule import WarmupCosineDecay
 from euclid_polish.training.models.wdsr import wdsr
 from euclid_polish.training.recipe import TrainingRecipe
-from euclid_polish.training.setting_text import write_setting
 from euclid_polish.training.settings import SceneSettings, ScheduleSettings
 from euclid_polish.training.spike_guard import SPIKE_LIMITS
-from euclid_polish.training.staging import stage_records
 from euclid_polish.training.steps import GRAD_CLIP_NORM
 from euclid_polish.training.target_blur import blur_target_array, validate_target_fwhm_arcsec
 from euclid_polish.training.trainer import Trainer
+from euclid_polish_lab.eval.knee_psnr import KNEE_GRID_E, integrated_psnr, knee_psnr, stretched_truth
+from euclid_polish_lab.training.setting_text import write_setting
+from euclid_polish_lab.training.staging import stage_records
 
 #: The member-206 recipe's knees and starting output knee.
 KNEES = (0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0)

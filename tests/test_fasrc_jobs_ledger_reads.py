@@ -6,9 +6,9 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.observability.job_log import JobLog, JobRecord
-from euclid_polish.web import fasrc_jobs
-from euclid_polish.web.cluster import accounting, reconcile
+from euclid_polish_lab.observability.job_log import JobLog, JobRecord
+from euclid_polish_lab.web import fasrc_jobs
+from euclid_polish_lab.web.cluster import accounting, reconcile
 
 _READS = ("get", "get_many", "list_all", "history_for_step", "history_by_step")
 

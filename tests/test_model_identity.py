@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from euclid_polish.eval.catalog_runner import can_reuse_eval_object
-from euclid_polish.eval.model_identity import (
+from euclid_polish_lab.eval.catalog_runner import can_reuse_eval_object
+from euclid_polish_lab.eval.model_identity import (
     object_model_state,
     read_model_identity,
     remove_model_outputs,

@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 
 import scripts.run_pipeline as run_pipeline
-from euclid_polish import ensemble, model
+from euclid_polish import model
 from euclid_polish.forward.euclid import RECIPES
 from euclid_polish.instrument import Instrument
 from euclid_polish.training import (
@@ -41,7 +41,8 @@ from euclid_polish.training import (
 )
 from euclid_polish.training.models import common
 from euclid_polish.training.settings import FACTS, setting_default, setting_limits
-from euclid_polish.web.viewer import display, synthetic_records
+from euclid_polish_lab import ensemble
+from euclid_polish_lab.web.viewer import display, synthetic_records
 
 FIXTURE = Path(__file__).parent / "fixtures" / "training_homes.json"
 

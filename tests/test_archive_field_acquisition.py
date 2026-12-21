@@ -10,16 +10,16 @@ import pytest
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from euclid_polish.catalog.sky_fields import parent_cutout, vis_samples
-from euclid_polish.eval.real_tiles import (
+from euclid_polish.io.checksums import file_sha256
+from euclid_polish_lab.catalog.sky_fields import parent_cutout, vis_samples
+from euclid_polish_lab.eval.real_tiles import (
     archive_bundle,
     archive_download,
     archive_fields,
     archive_manifest,
     archive_plan,
 )
-from euclid_polish.eval.real_tiles.archive_crops import BandImage, aligned_crops, read_band_image
-from euclid_polish.io.checksums import file_sha256
+from euclid_polish_lab.eval.real_tiles.archive_crops import BandImage, aligned_crops, read_band_image
 
 
 def _parent(band: str, source_id: int) -> dict:

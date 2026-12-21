@@ -2,7 +2,7 @@
 """Query the N brightest Euclid stars.
 
 Non-interactive CLI wrapper around
-:meth:`euclid_polish.catalog.client.EuclidCatalog.query_bright_stars`.
+:meth:`euclid_polish_lab.catalog.client.EuclidCatalog.query_bright_stars`.
 Sorts ``mer_catalogue`` by VIS flux server-side (ESA Euclid archive) and
 writes the result into ``$DATA_DIR/euclid_stars/stars.csv``.
 
@@ -29,10 +29,10 @@ _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-from euclid_polish.catalog.catalog_object import CatalogObject, merge_new
-from euclid_polish.catalog.client import EuclidAuthError, EuclidCatalog
 from euclid_polish.config import Config
 from euclid_polish.observability.reporter import Reporter
+from euclid_polish_lab.catalog.catalog_object import CatalogObject, merge_new
+from euclid_polish_lab.catalog.client import EuclidAuthError, EuclidCatalog
 
 
 def parse_args() -> argparse.Namespace:

@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from euclid_polish.web import spa_routes
-from euclid_polish.web.app import create_app
-from euclid_polish.web.spa_routes import (
+from euclid_polish_lab.web import spa_routes
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.spa_routes import (
     MANIFEST_PATH,
     is_page_path,
     load_manifest,
@@ -27,7 +27,7 @@ MANIFEST = json.loads(MANIFEST_PATH.read_text())
 
 
 def test_manifest_path_is_the_committed_web_manifest():
-    assert MANIFEST_PATH == ROOT / "euclid_polish" / "web" / "spa_routes.json"
+    assert MANIFEST_PATH == ROOT / "euclid_polish_lab" / "web" / "spa_routes.json"
     assert load_manifest() == MANIFEST
 
 

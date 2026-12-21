@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from euclid_polish.catalog.downloader import DownloadConfig
 from euclid_polish.config import Config
-from euclid_polish.image.saturation_hole import core_is_saturated
+from euclid_polish_lab.catalog.downloader import DownloadConfig
+from euclid_polish_lab.image.saturation_hole import core_is_saturated
 
 
 def _clean(n: int = 21) -> np.ndarray:

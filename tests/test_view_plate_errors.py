@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.web.app import create_app
+from euclid_polish_lab.web.app import create_app
 
 
 @pytest.fixture()

@@ -11,8 +11,8 @@ import time
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import provenance_index as pi
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import provenance_index as pi
 
 GEN = "11111111"
 TRAIN = "22222222"

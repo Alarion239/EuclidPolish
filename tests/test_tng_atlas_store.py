@@ -13,8 +13,8 @@ import pytest
 
 from euclid_polish.config import Config
 from euclid_polish.tng.atlas import TNGGalaxy
-from euclid_polish.tng.atlas_store import archive_to_store, main, sync_working_copy
 from euclid_polish.tng.types import TNG_FITS_BANDS
+from euclid_polish_lab.tng.atlas_store import archive_to_store, main, sync_working_copy
 from scripts import fasrc_download_tng_skirt_atlas as downloader
 from scripts import run_pipeline
 

@@ -355,7 +355,7 @@ def test_live_forward_crops_carry_blank_nisp_pixels():
 def test_member_spec_cli_and_continue_carry_blank_pixels(tmp_path):
     import json
 
-    from euclid_polish.training.members import continue_identity
+    from euclid_polish_lab.training.members import continue_identity
     from scripts.train_ensemble import build_specs, parse_args
     base = ["--count", "1", "--steps", "10"]
     spec = build_specs(parse_args(base + ["--member-spec", json.dumps([{"blank_pixels": "dr1"}])]),
@@ -376,8 +376,8 @@ def test_member_spec_cli_and_continue_carry_blank_pixels(tmp_path):
 def test_train_members_records_and_passes_blank_pixels(tmp_path, monkeypatch):
     import json
 
-    from euclid_polish import ensemble as ens_mod
-    from euclid_polish.ensemble import MemberTrainSpec, train_members
+    from euclid_polish_lab import ensemble as ens_mod
+    from euclid_polish_lab.ensemble import MemberTrainSpec, train_members
     monkeypatch.setattr(ens_mod, "Model", UntrainedModel)
     base = tmp_path / "ensemble"
     live = {"target_steps": 10, "run_steps": 10, "loss": "l2", "forward_onthefly": True}
@@ -457,8 +457,8 @@ def test_simulator_keeps_star_cores_when_saturation_is_off():
 def test_new_live_training_blanks_pixels_by_default(tmp_path):
     import json
 
-    from euclid_polish.ensemble import MemberTrainSpec
-    from euclid_polish.training.members import continue_identity
+    from euclid_polish_lab.ensemble import MemberTrainSpec
+    from euclid_polish_lab.training.members import continue_identity
     from scripts.train_ensemble import build_specs, parse_args
     assert Config.TRAIN_BLANK_PIXELS == "dr1_light2"
     assert _live_forward().blank_pixels == "dr1_light2"
@@ -475,7 +475,7 @@ def test_new_live_training_blanks_pixels_by_default(tmp_path):
 def test_members_trained_before_blank_pixels_continue_without_them(tmp_path):
     import json
 
-    from euclid_polish.training.members import continue_identity
+    from euclid_polish_lab.training.members import continue_identity
     d = tmp_path / "member_257"
     d.mkdir()
     (d / "origin.json").write_text(json.dumps({"loss_floor": 0.25}))

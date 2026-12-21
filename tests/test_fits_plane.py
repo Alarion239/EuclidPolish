@@ -21,7 +21,7 @@ from astropy.io import fits
 from astropy.nddata import Cutout2D
 from astropy.wcs import WCS
 
-from euclid_polish.io import fits_plane
+from euclid_polish_lab.io import fits_plane
 
 
 def _wcs() -> WCS:

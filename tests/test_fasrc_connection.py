@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.web import app as web_app
-from euclid_polish.web import fasrc_config, remote
-from euclid_polish.web.fasrc_config import FasrcConfig
-from euclid_polish.web.remote import SSHError
+from euclid_polish_lab.web import app as web_app
+from euclid_polish_lab.web import fasrc_config, remote
+from euclid_polish_lab.web.fasrc_config import FasrcConfig
+from euclid_polish_lab.web.remote import SSHError
 
 
 class _FakeSession:

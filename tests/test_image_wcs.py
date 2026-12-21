@@ -9,14 +9,14 @@ from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from euclid_polish.catalog.catalog_object import CatalogObject, merge_new
-from euclid_polish.catalog.downloader import positions_match, scan_cutouts
-from euclid_polish.catalog.validator import FitsValidator
-from euclid_polish.catalog.validator import angular_separation_arcsec as validator_separation
 from euclid_polish.image import FitsWCS, Image, Role
 from euclid_polish.image.wcs import angular_separation_arcsec, angular_separation_deg, scaled_wcs_header
-from euclid_polish.sky.observation import q1_fields
 from euclid_polish.training import inference as training_inference
+from euclid_polish_lab.catalog.catalog_object import CatalogObject, merge_new
+from euclid_polish_lab.catalog.downloader import positions_match, scan_cutouts
+from euclid_polish_lab.catalog.validator import FitsValidator
+from euclid_polish_lab.catalog.validator import angular_separation_arcsec as validator_separation
+from euclid_polish_lab.sky.observation import q1_fields
 
 SCALE_DEG = 0.1 / 3600.0
 C30, S30 = np.cos(np.radians(30.0)), np.sin(np.radians(30.0))

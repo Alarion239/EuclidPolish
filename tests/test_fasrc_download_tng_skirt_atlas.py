@@ -214,7 +214,7 @@ def test_fetch_order_first_then_missing_then_backfill(tmp_path):
 
 
 def test_tng_step_forwards_force_flag():
-    from euclid_polish.web.steps.registry import REGISTRY
+    from euclid_polish_lab.web.steps.registry import REGISTRY
     step = REGISTRY.get("download_tng_skirt")
     assert "--force" in step.build_command({"n_cpus": 4, "force": "1"})
     assert "--force" not in step.build_command({"n_cpus": 4})

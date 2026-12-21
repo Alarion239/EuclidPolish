@@ -7,7 +7,7 @@ compared with that row's measured values:
 - forest: the production sampler's draw (pick a neighbourhood row by QRF
   weight, per-band analytic deconvolution, SFR own-or-borrowed), grown with
   the tuned settings (leaf 200, 2 of 3 inputs, SFR split censor);
-- mixture: :mod:`euclid_polish.population.color_sfr_mixture`, conditioned on
+- mixture: :mod:`euclid_polish_lab.population.color_sfr_mixture`, conditioned on
   the row's magnitude and (when resolved) size.
 
 Metrics per held-out row, averaged by galaxy weight, as skill against the
@@ -30,14 +30,14 @@ from pathlib import Path
 import numpy as np
 
 from euclid_polish.io.npz import write_npz
-from euclid_polish.population.color_sfr_comparison import (
+from euclid_polish.sky.generation.priors.euclid_galaxy_prior import ConditionalRadiusLaw
+from euclid_polish_lab.population.color_sfr_comparison import (
     FOREST,
     HeldOutComparison,
     MeasuredGalaxies,
     mixture_name,
     summarize_comparison,
 )
-from euclid_polish.sky.generation.priors.euclid_galaxy_prior import ConditionalRadiusLaw
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "data/population_comparison/euclid_population.csv"

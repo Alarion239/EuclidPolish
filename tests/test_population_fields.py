@@ -7,11 +7,11 @@ import json
 import numpy as np
 import pytest
 
-from euclid_polish.population.fields.bootstrap import ParentClusters, grouped_scalar_interval
-from euclid_polish.population.fields.comparison import field_comparison
-from euclid_polish.population.fields.geometry import normalized_field
-from euclid_polish.population.fields.measurements import FieldMeasurements
-from euclid_polish.population.fields.scale_similarity import scale_similarity
+from euclid_polish_lab.population.fields.bootstrap import ParentClusters, grouped_scalar_interval
+from euclid_polish_lab.population.fields.comparison import field_comparison
+from euclid_polish_lab.population.fields.geometry import normalized_field
+from euclid_polish_lab.population.fields.measurements import FieldMeasurements
+from euclid_polish_lab.population.fields.scale_similarity import scale_similarity
 
 
 def test_population_field_payload_is_json_safe_and_keeps_four_bands():

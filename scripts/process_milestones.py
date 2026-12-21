@@ -22,11 +22,11 @@ import subprocess
 import sys
 import time
 
-from euclid_polish.eval import tile_experiments
-from euclid_polish.eval.real_tiles import listing
 from euclid_polish.io.tolerant import read_json
-from euclid_polish.web import remote
-from euclid_polish.web.helpers import milestones
+from euclid_polish_lab.eval import tile_experiments
+from euclid_polish_lab.eval.real_tiles import listing
+from euclid_polish_lab.web import remote
+from euclid_polish_lab.web.helpers import milestones
 
 BANDS = ("H_E", "J_E", "Y_E", "VIS")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

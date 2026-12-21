@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from euclid_polish.web.remote import SSHConfig, SSHError, SSHSession
+from euclid_polish_lab.web.remote import SSHConfig, SSHError, SSHSession
 
 
 def _install_fake_ssh(tmp_path: Path, body: str) -> dict:

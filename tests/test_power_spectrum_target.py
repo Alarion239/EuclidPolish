@@ -19,13 +19,13 @@ from matplotlib.figure import Figure
 from scipy.ndimage import gaussian_filter
 
 from euclid_polish.config import Config
-from euclid_polish.eval import power_spectrum
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.training.target_blur import blur_target_array
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import evaluation_runs, sky_records
-from euclid_polish.web.routes import evaluation as evaluation_routes
+from euclid_polish_lab.eval import power_spectrum
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import evaluation_runs, sky_records
+from euclid_polish_lab.web.routes import evaluation as evaluation_routes
 
 N = 64
 SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}

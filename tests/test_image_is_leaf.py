@@ -13,6 +13,8 @@ import euclid_polish.image as image_package
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _PKG = os.path.join(_REPO, "euclid_polish", "image")
+# The image modules of the lab stand on the same layer.
+_PKGS = (_PKG, os.path.join(_REPO, "euclid_polish_lab", "image"))
 
 # Module-path prefixes that, if an absolute import inside image/ starts with one,
 # mean a layering violation (image reaching "up" into operators/CLI/web/eval/
@@ -22,22 +24,23 @@ _FORBIDDEN = (
     "euclid_polish.sky.generation.sky_simulator",
     "euclid_polish.model",
     # The ensemble is the trained model (also covers ensemble_registry).
-    "euclid_polish.ensemble",
+    "euclid_polish_lab.ensemble",
     "euclid_polish.training",
-    "euclid_polish.eval",
+    "euclid_polish_lab.eval",
     "euclid_polish.cli",
-    "euclid_polish.web",
+    "euclid_polish_lab.web",
     # Catalog client + archive downloader.
-    "euclid_polish.catalog",
+    "euclid_polish_lab.catalog",
     # visualization builds ON the image layer, never the reverse.
     "euclid_polish.visualization",
 )
 
 
 def _modules():
-    for fn in os.listdir(_PKG):
-        if fn.endswith(".py"):
-            yield os.path.join(_PKG, fn)
+    for package in _PKGS:
+        for fn in sorted(os.listdir(package)):
+            if fn.endswith(".py"):
+                yield os.path.join(package, fn)
 
 
 def _imported_modules(source: str, filename: str = "<string>") -> list[str]:
@@ -78,8 +81,8 @@ def test_forbidden_prefixes_name_real_modules(prefix):
     "euclid_polish.sky.generation.sky_simulator",
     "euclid_polish.sky.observation.observation_simulator",
     "euclid_polish.model",
-    "euclid_polish.ensemble",
-    "euclid_polish.catalog.downloader",
+    "euclid_polish_lab.ensemble",
+    "euclid_polish_lab.catalog.downloader",
 ])
 def test_guard_rejects_operator_imports(module):
     """The guard fires for each operator the module docstring names."""

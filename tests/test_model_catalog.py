@@ -11,7 +11,7 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from euclid_polish.config import Config
-from euclid_polish.eval.stored_models import (
+from euclid_polish_lab.eval.stored_models import (
     checkpoints,
     locations,
     model_list,
@@ -20,7 +20,7 @@ from euclid_polish.eval.stored_models import (
     prediction,
     training_time,
 )
-from euclid_polish.web.helpers import panel
+from euclid_polish_lab.web.helpers import panel
 
 LABELS = ["01·psnr", "02·psnr", "03·psnr"]
 

@@ -8,11 +8,11 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.eval import power_spectrum
 from euclid_polish.io.tolerant import finite_list
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import evaluation_runs
-from euclid_polish.web.routes import evaluation as evaluation_routes
+from euclid_polish_lab.eval import power_spectrum
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import evaluation_runs
+from euclid_polish_lab.web.routes import evaluation as evaluation_routes
 
 
 @pytest.fixture

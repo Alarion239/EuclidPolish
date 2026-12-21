@@ -15,8 +15,8 @@ from __future__ import annotations
 import numpy as np
 from photutils.psf import EPSFBuilder, EPSFStar, EPSFStars
 
-from euclid_polish.psf.fast_epsf import FastEPSFBuilder, evaluate_on_grid
-from euclid_polish.psf.psf_extractor import PSFExtractionConfig, PSFExtractor
+from euclid_polish_lab.psf.fast_epsf import FastEPSFBuilder, evaluate_on_grid
+from euclid_polish_lab.psf.psf_extractor import PSFExtractionConfig, PSFExtractor
 
 # ---- small, fast fixtures -------------------------------------------------
 

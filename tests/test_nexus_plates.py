@@ -11,9 +11,9 @@ import pytest
 from flask import Flask
 from PIL import Image
 
-from euclid_polish.web import jobs
-from euclid_polish.web.helpers import nexus_plates
-from euclid_polish.web.routes import figures
+from euclid_polish_lab.web import jobs
+from euclid_polish_lab.web.helpers import nexus_plates
+from euclid_polish_lab.web.routes import figures
 
 
 def _cube(side: int, channels: int, base: float) -> np.ndarray:

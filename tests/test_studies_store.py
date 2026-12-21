@@ -10,7 +10,7 @@ import os
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.studies import store as st
+from euclid_polish_lab.studies import store as st
 
 
 class FakeSSH:

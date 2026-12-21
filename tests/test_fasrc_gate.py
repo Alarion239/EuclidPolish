@@ -22,19 +22,20 @@ from astropy.io import fits
 from flask import Flask, jsonify
 
 from euclid_polish.config import Config
-from euclid_polish.web import app as web_app
-from euclid_polish.web import fasrc_gate, remote
-from euclid_polish.web.fasrc_gate import (
+from euclid_polish_lab.web import app as web_app
+from euclid_polish_lab.web import fasrc_gate, remote
+from euclid_polish_lab.web.fasrc_gate import (
     FASRC_OFFLINE_PAYLOAD,
     fasrc_connected,
     register_fasrc_gate,
     requires_fasrc,
 )
-from euclid_polish.web.helpers.paths import safe_relpath
+from euclid_polish_lab.web.helpers.paths import safe_relpath
 
 WEB = Path(web_app.__file__).parent
-PACKAGE = WEB.parent
-REPO = PACKAGE.parent
+REPO = WEB.parents[1]
+#: The reach analysis follows calls into the library as well as within the lab.
+PACKAGES = (REPO / "euclid_polish", REPO / "euclid_polish_lab")
 ROUTE_SOURCES = sorted((WEB / "routes").glob("*.py")) + [WEB / "app.py"]
 
 OFFLINE = {"ok": False, "error": "FASRC not connected", "code": "fasrc_offline"}
@@ -460,9 +461,9 @@ class _SshIndex:
 
 def _package_sources() -> dict[str, tuple[str, bool]]:
     """``{dotted module: (source, is_package)}`` for all of ``euclid_polish``
-    except the frontend tree."""
+    and ``euclid_polish_lab`` except the frontend tree."""
     sources = {}
-    for path in sorted(PACKAGE.rglob("*.py")):
+    for path in sorted(path for package in PACKAGES for path in package.rglob("*.py")):
         rel = path.relative_to(REPO).with_suffix("")
         if "frontend" in rel.parts or "node_modules" in rel.parts:
             continue
@@ -578,13 +579,13 @@ def test_audit_sees_the_real_cross_module_helpers():
     """The helpers the old same-module audit could not see are indexed."""
     reach = _package_index().reach
     for key in [
-        ("euclid_polish.web.helpers.star_mirror", "pulled_catalog_status"),
-        ("euclid_polish.web.helpers.star_mirror", "pulled_catalog_dir"),
-        ("euclid_polish.web.helpers.star_mirror", "local_star_cutout"),
-        ("euclid_polish.web.helpers.model_pull", "job_universal_pull"),
-        ("euclid_polish.web.cluster.submission", "submit_sbatch_script"),
-        ("euclid_polish.tracking.sync", "push"),
-        ("euclid_polish.tracking.timetravel", "prepare_remote_sandbox"),
+        ("euclid_polish_lab.web.helpers.star_mirror", "pulled_catalog_status"),
+        ("euclid_polish_lab.web.helpers.star_mirror", "pulled_catalog_dir"),
+        ("euclid_polish_lab.web.helpers.star_mirror", "local_star_cutout"),
+        ("euclid_polish_lab.web.helpers.model_pull", "job_universal_pull"),
+        ("euclid_polish_lab.web.cluster.submission", "submit_sbatch_script"),
+        ("euclid_polish_lab.tracking.sync", "push"),
+        ("euclid_polish_lab.tracking.timetravel", "prepare_remote_sandbox"),
     ]:
         assert key in reach, key
 

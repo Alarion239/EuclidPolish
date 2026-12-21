@@ -14,7 +14,7 @@ import json
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.web.job_status import (
+from euclid_polish_lab.web.job_status import (
     Event,
     JobStatus,
     JobStatusFetcher,
@@ -370,7 +370,7 @@ class TestMetricFold:
         assert s.last_checkpoint == "step 200"
 
     def test_history_capped_to_newest(self):
-        from euclid_polish.web.job_status import _METRICS_CAP
+        from euclid_polish_lab.web.job_status import _METRICS_CAP
         rows = [{"step": i, "loss": 0.0} for i in range(_METRICS_CAP + 25)]
         s = fold_events(self._events(*rows))
         assert len(s.metrics) == _METRICS_CAP

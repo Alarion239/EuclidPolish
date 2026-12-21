@@ -2,8 +2,8 @@
 CLI framework for EuclidPolish.
 
 This module provides a unified command-line interface for all EuclidPolish operations. The library command is
-:mod:`euclid_polish.cli.app`; the interactive menu and its prompt helpers (:mod:`euclid_polish.cli.utils`) are
-lab code.
+:mod:`euclid_polish.cli.app`; the interactive menu and its prompt helpers
+(:mod:`euclid_polish_lab.cli.utils`) are lab code.
 """
 
 from typing import TYPE_CHECKING

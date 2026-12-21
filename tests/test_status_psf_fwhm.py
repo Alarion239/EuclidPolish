@@ -9,7 +9,7 @@ import pytest
 from astropy.io import fits
 
 from euclid_polish.psf import PSF, PSFSet
-from euclid_polish.web.helpers.psf_inventory import psf_file_summary
+from euclid_polish_lab.web.helpers.psf_inventory import psf_file_summary
 
 
 def _gauss(side: int, fwhm_pix: float) -> PSF:

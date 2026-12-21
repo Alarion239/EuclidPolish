@@ -40,10 +40,10 @@ from typing import Any
 
 import numpy as np
 
-from euclid_polish.population.color_sfr_rows import read_color_sfr_rows
-from euclid_polish.population.color_sfr_tuning import ForestConfig, HeldOutGalaxies
-from euclid_polish.population.conditional_color_sfr_fit import COLOR_SFR_SPLIT_CENSOR_LOGSFR
 from euclid_polish.sky.generation.priors.euclid_galaxy_prior import ConditionalRadiusLaw
+from euclid_polish_lab.population.color_sfr_rows import read_color_sfr_rows
+from euclid_polish_lab.population.color_sfr_tuning import ForestConfig, HeldOutGalaxies
+from euclid_polish_lab.population.conditional_color_sfr_fit import COLOR_SFR_SPLIT_CENSOR_LOGSFR
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "data/population_comparison/euclid_population.csv"

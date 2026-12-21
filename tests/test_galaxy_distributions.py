@@ -8,7 +8,7 @@ import pytest
 
 from euclid_polish.config import Config
 from euclid_polish.photometry import uJy_to_ab_mag
-from euclid_polish.population.distributions import (
+from euclid_polish_lab.population.distributions import (
     census,
     cosmos,
     curves,
@@ -18,8 +18,8 @@ from euclid_polish.population.distributions import (
     magnitude_radius,
     survey,
 )
-from euclid_polish.population.fields.geometry import FIELD_AREA_ARCMIN2
-from euclid_polish.web.helpers import galaxy_distributions as helper
+from euclid_polish_lab.population.fields.geometry import FIELD_AREA_ARCMIN2
+from euclid_polish_lab.web.helpers import galaxy_distributions as helper
 
 
 def test_curve_is_surface_density_per_parameter_width():

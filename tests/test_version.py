@@ -13,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from euclid_polish.web import version
-from euclid_polish.web.app import create_app
-from euclid_polish.web.version import BackendSources, VersionTracker
+from euclid_polish_lab.web import version
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.version import BackendSources, VersionTracker
 
 KEYS = {"boot_commit", "boot_short", "head_commit", "head_short", "behind",
         "changed_files", "changed_count", "changed_digest", "dirty", "started_at", "pid", "dist"}

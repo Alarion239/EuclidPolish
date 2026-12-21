@@ -183,11 +183,19 @@ def test_dash_m_on_an_old_path_runs_the_new_module(package):
     assert importlib.import_module("mvpkg").ran_as_main == result["__file__"]
 
 
+def _source_files(folder: Path) -> list[Path]:
+    """The Python files under ``folder``; a pull leaves ignored caches and node_modules, which never import."""
+    if not folder.is_dir():
+        return []
+    return [path for path in folder.rglob("*.py")
+            if not {"__pycache__", "node_modules"} & set(path.relative_to(folder).parts)]
+
+
 def test_every_moved_module_of_the_package_is_its_new_module():
     for old, new in _moved.MOVED_MODULES.items():
         assert _import_quietly(old) is importlib.import_module(new), old
         path = REPO.joinpath(*old.split("."))
-        assert not path.with_suffix(".py").exists() and not path.is_dir(), f"{old} is still on disk"
+        assert not path.with_suffix(".py").exists() and not _source_files(path), f"{old} is still on disk"
 
 
 def test_every_moved_name_of_the_package_resolves_to_its_new_home():
@@ -201,8 +209,9 @@ def test_the_package_puts_its_finder_first():
     assert sys.meta_path[0] is _moved.FINDER
 
 
-def test_each_old_path_of_the_package_warns_once_in_a_new_interpreter():
-    # A new interpreter, because this one may already have imported the old paths.
+def test_each_old_path_of_the_package_warns_once_in_a_new_interpreter(tmp_path):
+    # A new interpreter, because this one may already have imported the old paths. Importing the console
+    # writes into the home folder and the data folder, so both are temporary.
     script = (
         "import importlib, json, warnings\n"
         "from euclid_polish import _moved\n"
@@ -212,10 +221,15 @@ def test_each_old_path_of_the_package_warns_once_in_a_new_interpreter():
         "        importlib.import_module(old); importlib.import_module(old)\n"
         "    for module, name in _moved.MOVED_NAMES:\n"
         "        getattr(importlib.import_module(module), name); getattr(importlib.import_module(module), name)\n"
-        "print(json.dumps([str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]))\n"
+        # The console imports TensorFlow Probability, whose own deprecation warnings do not count.
+        "print(json.dumps([str(w.message) for w in caught\n"
+        "                  if issubclass(w.category, DeprecationWarning) and ' moved to ' in str(w.message)]))\n"
     )
+    env = {**os.environ, "PYTHONPATH": str(REPO), "HOME": str(tmp_path / "home"),
+           "EUCLID_POLISH_DATA_DIR": str(tmp_path / "data"), "EUCLID_POLISH_DISABLE_AUTO_SSH": "1",
+           "MPLBACKEND": "Agg"}
     run = subprocess.run([sys.executable, "-c", script], cwd=REPO, capture_output=True, text=True, check=True,
-                         env={**os.environ, "PYTHONPATH": str(REPO)})
+                         env=env)
     messages = json.loads(run.stdout.splitlines()[-1])
     assert len(messages) == len(_moved.MOVED_MODULES) + len(_moved.MOVED_NAMES)
     assert len(set(messages)) == len(messages)

@@ -1,4 +1,4 @@
-"""``euclid_polish/web/API.md`` documents every endpoint the app serves.
+"""``euclid_polish_lab/web/API.md`` documents every endpoint the app serves.
 
 The endpoint tables in API.md are the reference for the frontend and for
 every backend work package: each row is ``| METHODS | `rule` | gate | notes |``
@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from euclid_polish.web.app import create_app
+from euclid_polish_lab.web.app import create_app
 
-API_MD = Path(__file__).parents[1] / "euclid_polish" / "web" / "API.md"
+API_MD = Path(__file__).parents[1] / "euclid_polish_lab" / "web" / "API.md"
 
 # Flask's own static route is infrastructure, not an API endpoint.
 _UNDOCUMENTED = {"/static/<path:filename>"}

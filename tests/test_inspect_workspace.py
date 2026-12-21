@@ -20,10 +20,10 @@ from werkzeug.exceptions import HTTPException
 
 from euclid_polish.config import Config
 from euclid_polish.photometry import adu_per_s_to_electrons_factor
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import fits_inspect, paths, viewer_data
-from euclid_polish.web.helpers.fits_inspect import opening, planes, statistics
-from euclid_polish.web.viewer import fits_file
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import fits_inspect, paths, viewer_data
+from euclid_polish_lab.web.helpers.fits_inspect import opening, planes, statistics
+from euclid_polish_lab.web.viewer import fits_file
 
 # ---------------------------------------------------------------------------
 # fixtures
@@ -217,7 +217,7 @@ class TestRoots:
         def never(*_args):
             raise AssertionError("a refused path must not be backed up")
         store = type("Store", (), {"backup_fits": staticmethod(never)})()
-        monkeypatch.setattr("euclid_polish.web.notebook.default_store", lambda: store)
+        monkeypatch.setattr("euclid_polish_lab.web.notebook.default_store", lambda: store)
         outside = roots["tmp"] / "secret.txt"
         outside.write_text("x")
         client = create_app().test_client()

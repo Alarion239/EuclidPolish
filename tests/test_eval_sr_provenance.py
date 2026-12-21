@@ -9,12 +9,12 @@ import os
 
 from astropy.io import fits
 
-from euclid_polish.eval.sr_provenance import write_sr_provenance
 from euclid_polish.provenance.checkpoint import write_checkpoint_provenance
 from euclid_polish.provenance.fits import read_stamp_cards
 from euclid_polish.provenance.ids import ProvId
 from euclid_polish.provenance.records import Format, Stamp
 from euclid_polish.provenance.store import ProvStore
+from euclid_polish_lab.eval.sr_provenance import write_sr_provenance
 
 
 def test_write_sr_provenance_cards_and_artifact(tmp_path):

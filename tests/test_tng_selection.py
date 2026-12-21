@@ -1,4 +1,4 @@
-"""Unit tests for euclid_polish.tng.selection (mode + temperature picks)."""
+"""Unit tests for euclid_polish_lab.tng.selection (mode + temperature picks)."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from collections import Counter
 import numpy as np
 import pytest
 
-from euclid_polish.tng import properties as Pr
-from euclid_polish.tng import selection as S
+from euclid_polish_lab.tng import properties as Pr
+from euclid_polish_lab.tng import selection as S
 
 
 def _props(n: int = 20):

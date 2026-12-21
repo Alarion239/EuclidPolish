@@ -21,7 +21,7 @@ from euclid_polish.photometry import (
     uJy_to_ab_mag,
     uJy_to_electrons,
 )
-from euclid_polish.web.helpers.viewer_data import color_constants as viewer_color_constants
+from euclid_polish_lab.web.helpers.viewer_data import color_constants as viewer_color_constants
 
 BAND = Config.BAND_VIS
 

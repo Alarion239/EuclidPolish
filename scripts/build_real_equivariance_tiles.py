@@ -5,7 +5,7 @@ Draws random positions inside the Q1 MER tiles of the chosen fields (default
 EDF-F and EDF-S: every real-sky battery test — NEXUS, the poster galaxy, the
 grid / holes / flux / growth / JWST-resolution tests — lies in EDF-N, so a
 member trained on these never sees a test field), caches each as a 25.6″
-four-band tile (:func:`euclid_polish.web.helpers.real_tiles.cache_tile`: VIS
+four-band tile (:func:`euclid_polish_lab.web.helpers.real_tiles.cache_tile`: VIS
 cropped to 256², Y/J/H registered onto it, electrons via MAGZERO; positions
 without full four-band coverage are skipped) and packs them into one
 ``(N, 256, 256, 4)`` float32 ``.npy`` with a JSON manifest next to it.
@@ -35,11 +35,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from euclid_polish.catalog import q1_cutouts  # noqa: E402
 from euclid_polish.config import Config  # noqa: E402
-from euclid_polish.sky.observation import q1_mer_tiles  # noqa: E402
-from euclid_polish.sky.observation.q1_fields import q1_field_for  # noqa: E402
-from euclid_polish.web.helpers import real_tiles  # noqa: E402
+from euclid_polish_lab.catalog import q1_cutouts  # noqa: E402
+from euclid_polish_lab.sky.observation import q1_mer_tiles  # noqa: E402
+from euclid_polish_lab.sky.observation.q1_fields import q1_field_for  # noqa: E402
+from euclid_polish_lab.web.helpers import real_tiles  # noqa: E402
 
 #: Fields the battery's real-sky tests never use.
 DEFAULT_FIELDS = ("EDF-F", "EDF-S")

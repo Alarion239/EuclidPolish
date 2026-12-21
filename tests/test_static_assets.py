@@ -8,8 +8,8 @@ import gzip
 
 import pytest
 
-from euclid_polish.web import static_assets
-from euclid_polish.web.app import create_app
+from euclid_polish_lab.web import static_assets
+from euclid_polish_lab.web.app import create_app
 
 #: The content-hashed chunk under test (the URL prefix comes from the module:
 #: pytest never reads the real bundle).

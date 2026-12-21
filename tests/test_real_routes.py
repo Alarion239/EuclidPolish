@@ -14,16 +14,16 @@ import pytest
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from euclid_polish.catalog import q1_cutouts
 from euclid_polish.config import Config
-from euclid_polish.eval.jwst_fields import inference, nexus_mosaics
-from euclid_polish.eval.real_tiles import cached_tiles, listing, nexus
-from euclid_polish.eval.stored_models import model_list, prediction
-from euclid_polish.io import disk
-from euclid_polish.web import app as web_app
-from euclid_polish.web import remote
-from euclid_polish.web.helpers import panel, tile_download
-from euclid_polish.web.viewer import real_tiles
+from euclid_polish_lab.catalog import q1_cutouts
+from euclid_polish_lab.eval.jwst_fields import inference, nexus_mosaics
+from euclid_polish_lab.eval.real_tiles import cached_tiles, listing, nexus
+from euclid_polish_lab.eval.stored_models import model_list, prediction
+from euclid_polish_lab.io import disk
+from euclid_polish_lab.web import app as web_app
+from euclid_polish_lab.web import remote
+from euclid_polish_lab.web.helpers import panel, tile_download
+from euclid_polish_lab.web.viewer import real_tiles
 from tests import _real_fixtures as fx
 from tests._stand_ins import wait_for_job
 

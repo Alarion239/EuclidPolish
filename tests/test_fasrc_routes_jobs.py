@@ -1,4 +1,4 @@
-"""Live FASRC jobs in :mod:`euclid_polish.web.routes.fasrc`: ``POST
+"""Live FASRC jobs in :mod:`euclid_polish_lab.web.routes.fasrc`: ``POST
 /api/fasrc/cancel`` takes a job or one array task, and the ``live`` rows of
 ``GET /api/fasrc/current-submission`` carry the step progress folded from each
 running job's ``.events`` stream."""
@@ -11,9 +11,9 @@ import time
 
 import pytest
 
-from euclid_polish.web import fasrc_config, fasrc_jobs, remote
-from euclid_polish.web.app import create_app
-from euclid_polish.web.cluster import accounting, live, reconcile
+from euclid_polish_lab.web import fasrc_config, fasrc_jobs, remote
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.cluster import accounting, live, reconcile
 
 
 class _LocalEventsSSH:

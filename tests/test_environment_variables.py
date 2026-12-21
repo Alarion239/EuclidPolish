@@ -17,12 +17,12 @@ import pytest
 from euclid_polish.config import Config
 from euclid_polish.observability.reporter import Reporter
 from euclid_polish.psf.psf_library import psf_fallback_allowed
-from euclid_polish.sky.observation.calibration_release import active_release
-from euclid_polish.web import app as web_app
-from euclid_polish.web.helpers import nexus_plates
-from euclid_polish.web.helpers.paths import REPO_ROOT
-from euclid_polish.web.remote import SSHError
-from euclid_polish.web.saved_results import bundles
+from euclid_polish_lab.sky.observation.calibration_release import active_release
+from euclid_polish_lab.web import app as web_app
+from euclid_polish_lab.web.helpers import nexus_plates
+from euclid_polish_lab.web.helpers.paths import REPO_ROOT
+from euclid_polish_lab.web.remote import SSHError
+from euclid_polish_lab.web.saved_results import bundles
 
 REPO = Path(__file__).resolve().parents[1]
 

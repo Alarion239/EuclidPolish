@@ -5,9 +5,9 @@ import numpy as np
 import pytest
 from astropy.io import fits
 
-import euclid_polish.web.helpers.viewer_data as vd
+import euclid_polish_lab.web.helpers.viewer_data as vd
 from euclid_polish.config import Config
-from euclid_polish.web.viewer import evaluation
+from euclid_polish_lab.web.viewer import evaluation
 
 
 def test_a_saved_mean_still_opens_and_a_saved_spread_is_not_a_tier(tmp_path, monkeypatch):

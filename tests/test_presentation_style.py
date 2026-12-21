@@ -16,7 +16,7 @@ def test_presentation_style_imports_without_runtime_rc_key_type(monkeypatch):
 
     module_path = (
         Path(__file__).parents[1]
-        / "euclid_polish"
+        / "euclid_polish_lab"
         / "visualization"
         / "presentation_style.py"
     )

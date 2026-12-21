@@ -13,7 +13,6 @@ import pytest
 from euclid_polish.config import Config
 from euclid_polish.settings import settings_context
 from euclid_polish.sky.generation import cosmos2025
-from euclid_polish.sky.generation.cosmos_f814w_prior import CosmosTngPrior
 from euclid_polish.sky.generation.sky_config import SkySimulatorConfig, default_radius_manifest_path
 from euclid_polish.sky.generation.sky_simulator import SkySimulator
 from euclid_polish.tng import TNGAtlas, TNGSettings, native_sources
@@ -21,6 +20,7 @@ from euclid_polish.tng._image import start_view_read
 from euclid_polish.tng.radius_manifest import build_manifest
 from euclid_polish.tng.renderer import TNGRenderer, renderer_fingerprint, rendering_name
 from euclid_polish.tng.types import TNGView
+from euclid_polish_lab.sky.generation.cosmos_f814w_prior import CosmosTngPrior
 from tests._stand_ins import write_tng_frame
 
 SWITCHES = ("EUCLID_POLISH_TNG_STAR_MASK", "EUCLID_POLISH_TNG_REQUIRE_DUST_FREE")

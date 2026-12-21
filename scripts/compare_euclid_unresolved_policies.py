@@ -32,7 +32,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from euclid_polish.config import Config
-from euclid_polish.population.joint_galaxy import (
+from euclid_polish_lab.population.joint_galaxy import (
     EUCLID_LOG_RE_EDGES,
     EUCLID_MAG_EDGES,
     fit_euclid_response,

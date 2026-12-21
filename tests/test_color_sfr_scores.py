@@ -5,15 +5,15 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from euclid_polish.population.color_sfr_comparison import has_unusable_error
-from euclid_polish.population.color_sfr_rows import ColorSFRRows
-from euclid_polish.population.color_sfr_scores import (
+from euclid_polish_lab.population.color_sfr_comparison import has_unusable_error
+from euclid_polish_lab.population.color_sfr_rows import ColorSFRRows
+from euclid_polish_lab.population.color_sfr_scores import (
     energy_score,
     neighborhood_weights,
     sample_crps,
     weighted_crps,
 )
-from euclid_polish.population.color_sfr_tuning import ForestConfig, HeldOutGalaxies
+from euclid_polish_lab.population.color_sfr_tuning import ForestConfig, HeldOutGalaxies
 
 
 def _rows(count: int = 9000) -> ColorSFRRows:

@@ -18,11 +18,11 @@ import os
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.io import fasrc_cache
-from euclid_polish.web import fasrc_config, record_jobs
-from euclid_polish.web import fasrc_fetcher as ff
-from euclid_polish.web import remote as remote_module
-from euclid_polish.web.helpers import purge_requests, sky_records, star_mirror
+from euclid_polish_lab.io import fasrc_cache
+from euclid_polish_lab.web import fasrc_config, record_jobs
+from euclid_polish_lab.web import fasrc_fetcher as ff
+from euclid_polish_lab.web import remote as remote_module
+from euclid_polish_lab.web.helpers import purge_requests, sky_records, star_mirror
 
 DATA = "/n/netscratch/lab/EuclidPolish/data"
 CFG = fasrc_config.FasrcConfig(

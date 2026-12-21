@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from euclid_polish.config import Config
 from euclid_polish.image.tfio import tfrecord_path
-from euclid_polish.web.helpers import sky_records
-from euclid_polish.web.helpers import viewer_data as vd
-from euclid_polish.web.viewer import synthetic_records
+from euclid_polish_lab.web.helpers import sky_records
+from euclid_polish_lab.web.helpers import viewer_data as vd
+from euclid_polish_lab.web.viewer import synthetic_records
 
 
 def test_sky_bhr_hint_names_the_gaussian_target_psf(tmp_path, monkeypatch):

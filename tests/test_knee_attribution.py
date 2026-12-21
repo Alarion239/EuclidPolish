@@ -10,10 +10,10 @@ import pytest
 import tensorflow as tf
 from scipy.ndimage import zoom
 
-from euclid_polish.eval import knee_attribution as ka
 from euclid_polish.model import Model
 from euclid_polish.training.augmentation import asinh_stretch_multi_knee
 from euclid_polish.training.models.wdsr import wdsr
+from euclid_polish_lab.eval import knee_attribution as ka
 
 KNEES = (0.01, 1.0, 100.0)
 

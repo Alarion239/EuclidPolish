@@ -30,7 +30,7 @@ below 25× their weighted median. A junk-σ
 row still enters a neighborhood, but its own posterior gain k ≈ 0 collapses
 it to the local relation, and it cannot poison the neighborhood estimates.
 
-Fitting lives in :mod:`euclid_polish.population.conditional_color_sfr_fit`
+Fitting lives in :mod:`euclid_polish_lab.population.conditional_color_sfr_fit`
 (the only place scikit-learn is imported); this module is pure NumPy so the
 generation path never needs sklearn. Trees are stored as plain arrays — no
 pickle — with SHA-256 digests pinning every array.

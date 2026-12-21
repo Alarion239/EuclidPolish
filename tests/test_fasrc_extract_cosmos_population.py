@@ -10,7 +10,7 @@ from astropy.io import fits
 from numpy.typing import ArrayLike
 
 from euclid_polish.instrument import COSMOS2025_BAND_TO_CATALOG_COLUMN
-from euclid_polish.population.cosmos2025.light_profiles import bulge_fraction, total_magnitude
+from euclid_polish_lab.population.cosmos2025.light_profiles import bulge_fraction, total_magnitude
 from scripts import fasrc_extract_cosmos_population as mod
 
 

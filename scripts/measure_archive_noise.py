@@ -14,14 +14,14 @@ sys.path.insert(0, str(REPO))
 # Matplotlib reads its config directory on import; set a writable default first.
 os.environ.setdefault("MPLCONFIGDIR", "/private/tmp/euclid_noise_mpl")
 
-from euclid_polish.noise_assessment.archive import acquire_mer, initialize, read_json  # noqa: E402
-from euclid_polish.noise_assessment.differences import measure_exposures  # noqa: E402
-from euclid_polish.noise_assessment.exposures import acquire_exposures  # noqa: E402
-from euclid_polish.noise_assessment.measurement import (  # noqa: E402
+from euclid_polish_lab.noise_assessment.archive import acquire_mer, initialize, read_json  # noqa: E402
+from euclid_polish_lab.noise_assessment.differences import measure_exposures  # noqa: E402
+from euclid_polish_lab.noise_assessment.exposures import acquire_exposures  # noqa: E402
+from euclid_polish_lab.noise_assessment.measurement import (  # noqa: E402
     measure_mer,
     select_validation,
 )
-from euclid_polish.noise_assessment.report import build_report  # noqa: E402
+from euclid_polish_lab.noise_assessment.report import build_report  # noqa: E402
 
 
 def main():

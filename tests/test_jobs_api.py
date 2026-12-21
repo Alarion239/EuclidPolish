@@ -7,8 +7,8 @@ import time
 
 import pytest
 
-from euclid_polish.web.app import create_app
-from euclid_polish.web.jobs import REGISTRY
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.jobs import REGISTRY
 from tests._stand_ins import wait_for_job
 
 

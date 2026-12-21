@@ -16,14 +16,14 @@ def refuse(*args, **_kwargs):
 
 socket.socket.connect = socket.socket.connect_ex = socket.getaddrinfo = refuse
 
-import euclid_polish.catalog as package
+import euclid_polish_lab.catalog as package
 for module in pkgutil.walk_packages(package.__path__, package.__name__ + "."):
     __import__(module.name)
 for name in package.__all__:
     getattr(package, name)
 
-import euclid_polish.cli.main
-from euclid_polish.web.app import create_app
+import euclid_polish_lab.cli.main
+from euclid_polish_lab.web.app import create_app
 create_app()
 
 clients = sorted(name for name in sys.modules if name.startswith("astroquery.esa."))

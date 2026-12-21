@@ -13,8 +13,8 @@ import re
 
 import pytest
 
-from euclid_polish.web.app import create_app
-from euclid_polish.web.spa_routes import MANIFEST_PATH, page_paths
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.spa_routes import MANIFEST_PATH, page_paths
 
 MANIFEST = json.loads(MANIFEST_PATH.read_text())
 

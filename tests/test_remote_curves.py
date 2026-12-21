@@ -9,9 +9,9 @@ import subprocess
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import remote_curves as rc
-from euclid_polish.web.routes import ensemble as routes
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import remote_curves as rc
+from euclid_polish_lab.web.routes import ensemble as routes
 
 NOW = 2_000_000_000.0
 KNEES = [0.1, 1, 10, 100, 1000, 10000]

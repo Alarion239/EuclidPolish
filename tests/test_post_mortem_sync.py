@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.observability.job_log import JobLog, JobRecord
-from euclid_polish.web import fasrc_jobs
-from euclid_polish.web.cluster import accounting, reconcile
+from euclid_polish_lab.observability.job_log import JobLog, JobRecord
+from euclid_polish_lab.web import fasrc_jobs
+from euclid_polish_lab.web.cluster import accounting, reconcile
 
 _SACCT_DONE = (
     "12345|COMPLETED|0:0|2026-05-26T14:33:21|2026-05-26T14:35:44|"

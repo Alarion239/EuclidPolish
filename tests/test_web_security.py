@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 from flask import Flask, jsonify
 
-from euclid_polish.web.security import (
+from euclid_polish_lab.web.security import (
     TRUSTED_HOSTS,
     register_host_allowlist,
     register_mutation_guard,

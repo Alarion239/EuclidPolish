@@ -12,8 +12,8 @@ import pytest
 from astropy.io import fits
 
 from euclid_polish.config import Config
-from euclid_polish.tng import box_light
 from euclid_polish.tng.atlas import TNGGalaxy, scan_complete_galaxies
+from euclid_polish_lab.tng import box_light
 from scripts import run_pipeline
 
 SIZE = 64

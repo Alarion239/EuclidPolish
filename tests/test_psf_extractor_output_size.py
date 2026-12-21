@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from euclid_polish.psf.psf_extractor import (
+from euclid_polish_lab.psf.psf_extractor import (
     PSFExtractionConfig,
     PSFExtractor,
     odd_output_size,
@@ -58,6 +58,6 @@ def test_builder_receives_odd_shape(monkeypatch, requested, shape):
         psf_size=5, output_size=requested, progress_bar=False))
     monkeypatch.setattr(extractor, "_epsf_builder_cls", lambda: _Builder)
     star = type("Star", (), {"data": np.ones((5, 5), np.float32)})()
-    monkeypatch.setattr("euclid_polish.psf.psf_extractor.EPSFStars", lambda stars: stars)
+    monkeypatch.setattr("euclid_polish_lab.psf.psf_extractor.EPSFStars", lambda stars: stars)
     extractor.build_epsf_from_stars([star])
     assert seen["shape"] == shape

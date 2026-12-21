@@ -8,8 +8,8 @@ import sys
 
 import pytest
 
-from euclid_polish.web import git_ops
-from euclid_polish.web.app import create_app
+from euclid_polish_lab.web import git_ops
+from euclid_polish_lab.web.app import create_app
 
 
 def _run(cmd, cwd):

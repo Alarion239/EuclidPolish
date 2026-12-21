@@ -37,15 +37,15 @@ _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-from euclid_polish.catalog.downloader import fetch_cutout_at
 from euclid_polish.config import Config
-from euclid_polish.eval.production_model import ProductionModel, load_production_model
 from euclid_polish.image import Image
 from euclid_polish.image.euclid import read_euclid_cutouts
 from euclid_polish.image.wcs import scaled_wcs_header
 from euclid_polish.inference import load_model
 from euclid_polish.photometry import adu_per_s_to_electrons_factor
 from euclid_polish.training.settings import NetworkSettings
+from euclid_polish_lab.catalog.downloader import fetch_cutout_at
+from euclid_polish_lab.eval.production_model import ProductionModel, load_production_model
 
 
 def _ascii(value) -> str:

@@ -9,8 +9,8 @@ from typing import Any
 import pytest
 
 from euclid_polish.training.kinds import RETIRED
-from euclid_polish.web.steps.registry import REGISTRY as STEPS
-from euclid_polish.web.steps.training_settings import SETTING_PARAMS
+from euclid_polish_lab.web.steps.registry import REGISTRY as STEPS
+from euclid_polish_lab.web.steps.training_settings import SETTING_PARAMS
 from tests.golden.make_cluster_golden import REFERENCE, describe
 
 #: Refusals whose words are now those of the training program, with the recorded ones.

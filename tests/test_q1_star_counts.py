@@ -7,9 +7,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from euclid_polish.catalog import archives
 from euclid_polish.config import Config
-from euclid_polish.population.survey import star_counts as q1_star_counts
+from euclid_polish_lab.catalog import archives
+from euclid_polish_lab.population.survey import star_counts as q1_star_counts
 from tests._stand_ins import ArchiveJob
 
 

@@ -7,7 +7,7 @@ import re
 
 from astropy.table import Table
 
-from euclid_polish.catalog import archives
+from euclid_polish_lab.catalog import archives
 from scripts import build_dr1_calibration_tiles as program
 
 

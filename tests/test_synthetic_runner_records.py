@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.eval import synthetic_runner as sr
 from euclid_polish.image import Image
+from euclid_polish_lab.eval import synthetic_runner as sr
 
 
 def _image(index, side):

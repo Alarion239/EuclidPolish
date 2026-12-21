@@ -7,8 +7,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from euclid_polish.catalog.sky_fields.star_support import assign_q1_fields
-from euclid_polish.sky.observation.q1_fields import Q1_FIELDS, q1_field_for
+from euclid_polish_lab.catalog.sky_fields.star_support import assign_q1_fields
+from euclid_polish_lab.sky.observation.q1_fields import Q1_FIELDS, q1_field_for
 
 REPO = Path(__file__).parents[1]
 
@@ -47,7 +47,7 @@ def test_stars_get_the_field_they_lie_in():
 
 @pytest.mark.parametrize("module", ["star_counts.py", "galaxy_counts.py", "star_colors.py", "galaxy_sizes.py"])
 def test_population_modules_use_the_shared_table(module):
-    source = (REPO / "euclid_polish" / "population" / "survey" / module).read_text()
+    source = (REPO / "euclid_polish_lab" / "population" / "survey" / module).read_text()
     # The field centres come from q1_fields, directly or through the
     # release switch (calibration_release builds its Q1 cones from it).
     assert "q1_fields" in source or "calibration_release" in source

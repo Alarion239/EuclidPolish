@@ -14,9 +14,9 @@ from types import SimpleNamespace
 import pytest
 from astropy.table import Table
 
-from euclid_polish.catalog import archives
-from euclid_polish.catalog.client import EuclidCatalog
 from euclid_polish.config import Config
+from euclid_polish_lab.catalog import archives
+from euclid_polish_lab.catalog.client import EuclidCatalog
 from tests._stand_ins import ArchiveJob
 
 

@@ -40,7 +40,7 @@ from scipy.ndimage import map_coordinates
 from scipy.signal import find_peaks
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from euclid_polish.eval.battery.common import ModelRunner, resolve  # noqa: E402
+from euclid_polish_lab.eval.battery.common import ModelRunner, resolve  # noqa: E402
 
 BANDS = {"VIS": 0, "H_E": 3}
 RADII_ARCSEC = ((8.0, 12.0), (12.0, 18.0))

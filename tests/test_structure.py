@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FOLDERS = ("euclid_polish", "scripts")
+FOLDERS = ("euclid_polish", "euclid_polish_lab", "scripts")
 MAX_FUNCTION_LINES = 150
 MAX_FILE_LINES = 1000
 

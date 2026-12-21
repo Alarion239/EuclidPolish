@@ -3,7 +3,7 @@ Visualization module for EuclidPolish.
 
 This module provides visualization utilities for all aspects of the project,
 including Euclid data, sky generation, and training results. The drawing helpers of the interactive menu are
-lab code in :mod:`euclid_polish.visualization.methods`.
+lab code in :mod:`euclid_polish_lab.visualization.methods`.
 """
 
 from typing import TYPE_CHECKING

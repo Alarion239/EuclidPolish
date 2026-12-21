@@ -23,13 +23,13 @@ from euclid_polish.instrument import EUCLID
 from euclid_polish.psf import EnsemblePSF, psf_library, rotpool
 from euclid_polish.psf import core as psf_core
 from euclid_polish.psf.core import PSF
-from euclid_polish.psf.psf_extractor import PSFExtractionConfig
 from euclid_polish.psf.psf_set import PSFSet
-from euclid_polish.psf.star_clusters import cluster_star_indices
 from euclid_polish.sky.observation.bright_star_light import join_annuli
 from euclid_polish.sky.observation.far_field import join_radii
 from euclid_polish.sky.observation.observation_config import ObservationSimulatorConfig
-from euclid_polish.web.steps.euclid import EuclidPSFExtractStep
+from euclid_polish_lab.psf.psf_extractor import PSFExtractionConfig
+from euclid_polish_lab.psf.star_clusters import cluster_star_indices
+from euclid_polish_lab.web.steps.euclid import EuclidPSFExtractStep
 from tests._homes import same
 
 #: The old defaults of PSF.background_cleaned.

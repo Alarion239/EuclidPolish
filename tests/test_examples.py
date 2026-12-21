@@ -264,7 +264,7 @@ def test_documented_script_options_exist() -> None:
         if script is None:
             continue
         # serve.py only calls the program of the package.
-        file = "euclid_polish/web/app.py" if script == "scripts/serve.py" else script
+        file = "euclid_polish_lab/web/app.py" if script == "scripts/serve.py" else script
         source = (ROOT / file).read_text(encoding="utf-8")
         for option in (word for word in words if word.startswith("--")):
             assert f'"{option}"' in source, f"{name}: {script} has no {option}"

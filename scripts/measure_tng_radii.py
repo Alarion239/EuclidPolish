@@ -10,7 +10,7 @@ import sys
 
 from euclid_polish.config import Config
 from euclid_polish.tng.radius_manifest import build_manifest
-from euclid_polish.tng.radius_summary import write_parameter_summary
+from euclid_polish_lab.tng.radius_summary import write_parameter_summary
 
 
 def main(argv: list[str] | None = None) -> int:

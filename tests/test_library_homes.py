@@ -19,21 +19,21 @@ import scripts.find_jwst_euclid_overlap as overlap_script
 import scripts.flux_conservation as flux_script
 import scripts.jwst_resolution as resolution_script
 import scripts.plot_flux_conservation as plot_script
-from euclid_polish.catalog import archives, jwst_overlap
-from euclid_polish.eval import (
+from euclid_polish_lab.catalog import archives, jwst_overlap
+from euclid_polish_lab.eval import (
     flux_conservation,
     jwst_tiles,
     mer_photometry,
     power_spectrum,
     record_sr,
 )
-from euclid_polish.image import records
-from euclid_polish.io import disk
-from euclid_polish.observability import cancel
-from euclid_polish.population import active_calibration
-from euclid_polish.visualization import population_plates
-from euclid_polish.web import jobs
-from euclid_polish.web.helpers import (
+from euclid_polish_lab.image import records
+from euclid_polish_lab.io import disk
+from euclid_polish_lab.observability import cancel
+from euclid_polish_lab.population import active_calibration
+from euclid_polish_lab.visualization import population_plates
+from euclid_polish_lab.web import jobs
+from euclid_polish_lab.web.helpers import (
     jwst_euclid,
     population_calibration,
     publication_figures,
@@ -113,7 +113,7 @@ def test_drawing_a_figure_leaves_the_pyplot_state_of_the_caller_alone(tmp_path):
 def test_drawing_a_figure_does_not_choose_the_backend_of_the_process(tmp_path):
     code = ("import json, sys, matplotlib\n"
             "matplotlib.use('svg')\n"
-            "from euclid_polish.eval import power_spectrum\n"
+            "from euclid_polish_lab.eval import power_spectrum\n"
             "power_spectrum.render_power_spectrum_figure(sys.argv[1], json.loads(sys.argv[2]))\n"
             "print(matplotlib.get_backend())\n")
     done = subprocess.run([sys.executable, "-c", code, str(tmp_path / "d.png"), json.dumps(_spectrum_data())],

@@ -17,7 +17,6 @@ from astropy.io import fits
 
 from euclid_polish.config import Config
 from euclid_polish.photometry import ab_mag_to_electrons
-from euclid_polish.population.cosmos2025.light_profiles import circularized_effective_radius_arcsec
 from euclid_polish.sky.generation import cosmos2025 as P
 from euclid_polish.sky.generation.cosmos2025 import (
     Cosmos2025Catalog,
@@ -26,6 +25,7 @@ from euclid_polish.sky.generation.cosmos2025 import (
     ensure_prefiltered_catalog,
     open_cosmos2025,
 )
+from euclid_polish_lab.population.cosmos2025.light_profiles import circularized_effective_radius_arcsec
 from tests._tiny_catalog import TinyCosmosCatalog
 
 

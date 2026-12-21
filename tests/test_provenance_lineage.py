@@ -61,7 +61,7 @@ def test_ancestors_reach_generation_root(tmp_path):
 # --------------------------------------------------------------------------- #
 
 def test_cli_ancestors_lists_the_model(tmp_path, capsys):
-    from euclid_polish.provenance.cli import main
+    from euclid_polish_lab.provenance.cli import main
     store = ProvStore(str(tmp_path))
     ids = _build_chain(store)
     rc = main(["ancestors", str(ids["sr"])], store=store)
@@ -71,7 +71,7 @@ def test_cli_ancestors_lists_the_model(tmp_path, capsys):
 
 
 def test_cli_stale_flags_old_sr(tmp_path, capsys):
-    from euclid_polish.provenance.cli import main
+    from euclid_polish_lab.provenance.cli import main
     store = ProvStore(str(tmp_path))
     ids = _build_chain(store)
     new_model = ProvId("aaaaaaaa")

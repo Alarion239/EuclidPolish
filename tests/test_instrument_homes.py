@@ -14,22 +14,22 @@ from typing import Any
 
 import pytest
 
-from euclid_polish.catalog.client import EuclidCatalog
-from euclid_polish.catalog.downloader import DownloadConfig
 from euclid_polish.config import Config
-from euclid_polish.eval import jwst_resolution, jwst_tiles, knee_attribution, power_spectrum
-from euclid_polish.eval.battery import common as battery_common
-from euclid_polish.eval.battery import outskirt_network
-from euclid_polish.eval.knee_psnr import knee_psnr
-from euclid_polish.eval.real_metrics import band_metrics, tile_metrics
-from euclid_polish.eval.real_tiles import archive_manifest, tile_entry
-from euclid_polish.eval.stored_models import output_store, scoring
 from euclid_polish.instrument import EUCLID
-from euclid_polish.population.distributions import curves
-from euclid_polish.population.fields import geometry
-from euclid_polish.web.helpers import model_table, sky_atlas, tile_download
-from euclid_polish.web.helpers.fits_inspect import bands as fits_bands
-from euclid_polish.web.helpers.knee_pixel_types import samples
+from euclid_polish_lab.catalog.client import EuclidCatalog
+from euclid_polish_lab.catalog.downloader import DownloadConfig
+from euclid_polish_lab.eval import jwst_resolution, jwst_tiles, knee_attribution, power_spectrum
+from euclid_polish_lab.eval.battery import common as battery_common
+from euclid_polish_lab.eval.battery import outskirt_network
+from euclid_polish_lab.eval.knee_psnr import knee_psnr
+from euclid_polish_lab.eval.real_metrics import band_metrics, tile_metrics
+from euclid_polish_lab.eval.real_tiles import archive_manifest, tile_entry
+from euclid_polish_lab.eval.stored_models import output_store, scoring
+from euclid_polish_lab.population.distributions import curves
+from euclid_polish_lab.population.fields import geometry
+from euclid_polish_lab.web.helpers import model_table, sky_atlas, tile_download
+from euclid_polish_lab.web.helpers.fits_inspect import bands as fits_bands
+from euclid_polish_lab.web.helpers.knee_pixel_types import samples
 from tests._homes import same
 
 VIS = EUCLID["VIS"]

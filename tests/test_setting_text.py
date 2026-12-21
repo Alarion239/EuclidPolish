@@ -10,14 +10,14 @@ import pytest
 
 from euclid_polish.training.kinds import RetiredError
 from euclid_polish.training.recipe import TrainingRecipe
-from euclid_polish.training.setting_text import (
+from euclid_polish.training.settings import check_setting, setting_default, setting_limits, setting_type
+from euclid_polish_lab.training.setting_text import (
     check_retired_text,
     member_entries,
     member_settings,
     read_setting,
     write_setting,
 )
-from euclid_polish.training.settings import check_setting, setting_default, setting_limits, setting_type
 
 
 @pytest.mark.parametrize("recipe", [TrainingRecipe(), TrainingRecipe.polish(),
@@ -77,7 +77,7 @@ def test_the_last_value_of_a_setting_that_is_gone_is_accepted():
 
 
 def test_the_module_imports_without_tensorflow():
-    code = "import sys, euclid_polish.training.setting_text; sys.exit('tensorflow' in sys.modules)"
+    code = "import sys, euclid_polish_lab.training.setting_text; sys.exit('tensorflow' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
 
 

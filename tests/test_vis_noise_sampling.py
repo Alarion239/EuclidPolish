@@ -10,7 +10,8 @@ import pandas as pd
 import pytest
 from astropy.io import fits
 
-from euclid_polish.catalog.sky_fields import (
+from euclid_polish.config import Config
+from euclid_polish_lab.catalog.sky_fields import (
     bundles,
     mosaics,
     parent_cutout,
@@ -18,8 +19,7 @@ from euclid_polish.catalog.sky_fields import (
     star_support,
     vis_samples,
 )
-from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import archive_fields
+from euclid_polish_lab.eval.real_tiles import archive_fields
 from scripts import fasrc_download_euclid_sky_cutouts as script
 
 PARENT = {

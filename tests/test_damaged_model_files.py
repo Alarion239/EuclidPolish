@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
-from euclid_polish.eval.stored_models import model_details, model_list
 from euclid_polish.io.damaged import DamagedFileError
-from euclid_polish.web.app import create_app
+from euclid_polish_lab import ensemble_registry
+from euclid_polish_lab.eval.stored_models import model_details, model_list
+from euclid_polish_lab.web.app import create_app
 
 ORIGIN = {"asinh_knees": [0.1, 1, 10], "learned_output_knee": True, "num_res_blocks": 16, "target_steps": 1000}
 REASON = "member_301/origin.json is not valid JSON"

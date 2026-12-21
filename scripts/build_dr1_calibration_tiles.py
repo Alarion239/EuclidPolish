@@ -33,8 +33,8 @@ import numpy as np
 from astropy.coordinates import SkyCoord
 from scipy.spatial import cKDTree
 
-from euclid_polish.catalog import archives
-from euclid_polish.catalog.sky_fields.sphere import unit_vectors
+from euclid_polish_lab.catalog import archives
+from euclid_polish_lab.catalog.sky_fields.sphere import unit_vectors
 
 REPO = Path(__file__).resolve().parents[1]
 INDEX_PATH = REPO / "services" / "cutout" / "index" / "dr1.json"

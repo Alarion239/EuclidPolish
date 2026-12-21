@@ -29,7 +29,8 @@ def test_only_the_given_arrays_are_written(monkeypatch, compressed):
 
 
 def test_no_module_passes_allow_pickle_to_savez():
-    package = Path(euclid_polish.__file__).parent
+    repo = Path(euclid_polish.__file__).parents[1]
     call = re.compile(r"np\.savez(_compressed)?\([^)]*allow_pickle\s*=")
-    assert [str(path.relative_to(package)) for path in package.rglob("*.py")
-            if call.search(path.read_text(encoding="utf-8"))] == []
+    assert [str(path.relative_to(repo)) for package in ("euclid_polish", "euclid_polish_lab")
+            for path in (repo / package).rglob("*.py")
+            if "node_modules" not in path.parts and call.search(path.read_text(encoding="utf-8"))] == []

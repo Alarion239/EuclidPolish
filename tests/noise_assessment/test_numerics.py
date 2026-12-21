@@ -6,8 +6,8 @@ from scipy import sparse
 from scipy.ndimage import gaussian_filter
 from scipy.signal import convolve2d
 
-from euclid_polish.noise_assessment.measurement import mer_conversion
-from euclid_polish.noise_assessment.numerics import (
+from euclid_polish_lab.noise_assessment.measurement import mer_conversion
+from euclid_polish_lab.noise_assessment.numerics import (
     PropagatedNoise,
     amplitude_decision,
     bilinear_operator,

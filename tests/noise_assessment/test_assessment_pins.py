@@ -21,11 +21,11 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from euclid_polish.io.checksums import file_sha256
-from euclid_polish.noise_assessment import BANDS
-from euclid_polish.noise_assessment.archive import read_json, save_json
-from euclid_polish.noise_assessment.differences import measure_exposures, pair_fingerprints
-from euclid_polish.noise_assessment.measurement import measure_mer, mer_conversion
-from euclid_polish.noise_assessment.report import build_report
+from euclid_polish_lab.noise_assessment import BANDS
+from euclid_polish_lab.noise_assessment.archive import read_json, save_json
+from euclid_polish_lab.noise_assessment.differences import measure_exposures, pair_fingerprints
+from euclid_polish_lab.noise_assessment.measurement import measure_mer, mer_conversion
+from euclid_polish_lab.noise_assessment.report import build_report
 
 PINS = Path(__file__).with_name("assessment_pins.json")
 RA, DEC = 52.0, -28.0

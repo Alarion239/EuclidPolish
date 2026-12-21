@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from euclid_polish.population.calibration.star_color_model import build_star_color_model
+from euclid_polish_lab.population.calibration.star_color_model import build_star_color_model
 
 
 def fixture_star_color_model(

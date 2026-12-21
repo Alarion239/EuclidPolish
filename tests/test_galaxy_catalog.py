@@ -5,9 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from euclid_polish.catalog import archives
 from euclid_polish.config import Config
-from euclid_polish.eval import galaxy_catalog as gc
+from euclid_polish_lab.catalog import archives
+from euclid_polish_lab.eval import galaxy_catalog as gc
 from tests._stand_ins import ArchiveJob
 
 

@@ -12,7 +12,7 @@ import tensorflow as tf
 
 from euclid_polish.training.models.wdsr import wdsr
 from euclid_polish.training.trainer import Trainer
-from euclid_polish.web.steps.registry import REGISTRY
+from euclid_polish_lab.web.steps.registry import REGISTRY
 from scripts.train_ensemble import _milestones
 from tests.test_step_task_params import hermetic_build  # noqa: F401 — the fixture
 

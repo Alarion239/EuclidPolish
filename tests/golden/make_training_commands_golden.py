@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from euclid_polish.web import job_config
-from euclid_polish.web.steps import training
+from euclid_polish_lab.web import job_config
+from euclid_polish_lab.web.steps import training
 
 REFERENCE = Path(__file__).with_name("training_commands.json")
 

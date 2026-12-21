@@ -13,9 +13,9 @@ from astropy.io import fits
 from astropy.wcs import WCS
 from astropy.wcs.utils import proj_plane_pixel_scales
 
-from euclid_polish.catalog import downloaded_fits, jwst_downloads, jwst_overlap, q1_cutouts
 from euclid_polish.config import Config
-from euclid_polish.eval.jwst_fields import (
+from euclid_polish_lab.catalog import downloaded_fits, jwst_downloads, jwst_overlap, q1_cutouts
+from euclid_polish_lab.eval.jwst_fields import (
     inference,
     locations,
     nexus_field,
@@ -24,12 +24,12 @@ from euclid_polish.eval.jwst_fields import (
     pair_download,
     registration,
 )
-from euclid_polish.eval.real_tiles import fits_images, nexus, pairs
-from euclid_polish.eval.stored_models import model_list, output_store, prediction
-from euclid_polish.io import fits_plane
-from euclid_polish.web.helpers import viewer_data
-from euclid_polish.web.viewer import jwst_pairs, saved_images
-from euclid_polish.web.viewer import nexus_tiles as nexus_collection
+from euclid_polish_lab.eval.real_tiles import fits_images, nexus, pairs
+from euclid_polish_lab.eval.stored_models import model_list, output_store, prediction
+from euclid_polish_lab.io import fits_plane
+from euclid_polish_lab.web.helpers import viewer_data
+from euclid_polish_lab.web.viewer import jwst_pairs, saved_images
+from euclid_polish_lab.web.viewer import nexus_tiles as nexus_collection
 from tests import _real_fixtures as fx
 
 

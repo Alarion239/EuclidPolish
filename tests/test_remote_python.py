@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import shlex
 
-from euclid_polish.web import fasrc_config, fasrc_jobs
-from euclid_polish.web.cluster import login_node
+from euclid_polish_lab.web import fasrc_config, fasrc_jobs
+from euclid_polish_lab.web.cluster import login_node
 
 
 def _cfg() -> fasrc_config.FasrcConfig:

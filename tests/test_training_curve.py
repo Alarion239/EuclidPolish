@@ -7,8 +7,8 @@ import json
 import pytest
 
 from euclid_polish.training.validation import TRAINING_LOG_COLUMNS
-from euclid_polish.web.cluster import training_curve
-from euclid_polish.web.fasrc_config import FasrcConfig
+from euclid_polish_lab.web.cluster import training_curve
+from euclid_polish_lab.web.fasrc_config import FasrcConfig
 
 
 class _LogSSH:

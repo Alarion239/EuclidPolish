@@ -30,24 +30,40 @@ MOVED_MODULES: Mapping[str, str] = {
         "euclid_polish.sky.generation.priors.conditional_color_sfr",
     "euclid_polish.population.euclid_galaxy_prior": "euclid_polish.sky.generation.priors.euclid_galaxy_prior",
     "euclid_polish.population.magnitude_law": "euclid_polish.sky.generation.priors.magnitude_law",
+    # The lab is its own package, euclid_polish_lab, with the same layout; the priors rows above win over the
+    # population row because the longest prefix wins.
+    **{f"euclid_polish.{name}": f"euclid_polish_lab.{name}" for name in (
+        "web", "eval", "studies", "ensemble", "ensemble_registry", "tracking", "noise_assessment",
+        "catalog", "cli.main", "cli.menu", "cli.inference_ops", "cli.utils", "population",
+        "sky.observation.calibration_release", "sky.generation.cosmos_f814w_prior",
+        "sky.observation.q1_fields", "sky.observation.q1_mer_tiles", "io.archive_values", "io.atomic",
+        "io.disk", "io.fasrc_cache", "io.fasrc_config", "io.fits_plane", "io.fs_stamp",
+        "io.settings_file", "observability.job_log", "observability.resource_advisor",
+        "observability.cancel", "observability.stage_timer", "psf.psf_extractor", "psf.fast_epsf",
+        "psf.star_clusters", "image.saturation_hole", "image.records", "image.wcs_keywords",
+        "tng.atlas_store", "tng.box_light", "tng.properties", "tng.selection", "tng.radius_summary",
+        "visualization.population_plates", "visualization.joint_population_fit",
+        "visualization.cosmos_population", "visualization.imageset_plot", "visualization.methods",
+        "visualization.presentation_style", "training.members", "training.setting_text",
+        "training.staging", "training.log_plot", "training.grid_penalty", "provenance.cli")},
 }
 
 #: ``(module that no longer has a name, name)`` -> module that has it now.
 MOVED_NAMES: Mapping[tuple[str, str], str] = {
     # The ledger of the console's cluster jobs is lab code; the package re-exported it.
-    ("euclid_polish.observability", "JobLog"): "euclid_polish.observability.job_log",
-    ("euclid_polish.observability", "JobRecord"): "euclid_polish.observability.job_log",
+    ("euclid_polish.observability", "JobLog"): "euclid_polish_lab.observability.job_log",
+    ("euclid_polish.observability", "JobRecord"): "euclid_polish_lab.observability.job_log",
     # The fit settings of the color+SFR forest are lab code; scripts read the censor of the split target here.
     ("euclid_polish.sky.generation.priors.conditional_color_sfr", "COLOR_SFR_SPLIT_CENSOR_LOGSFR"):
-        "euclid_polish.population.conditional_color_sfr_fit",
+        "euclid_polish_lab.population.conditional_color_sfr_fit",
     # The writer of the TNG parameter summary is a lab tool; scripts import it from the manifest module.
-    ("euclid_polish.tng.radius_manifest", "write_parameter_summary"): "euclid_polish.tng.radius_summary",
+    ("euclid_polish.tng.radius_manifest", "write_parameter_summary"): "euclid_polish_lab.tng.radius_summary",
     # The drawing helpers of the interactive menu are lab code; the package re-exported them.
-    **{("euclid_polish.visualization", name): "euclid_polish.visualization.methods" for name in (
+    **{("euclid_polish.visualization", name): "euclid_polish_lab.visualization.methods" for name in (
         "draw_clean_dirty_pair", "draw_clean_image", "draw_cutout", "draw_dirty_image", "draw_psf",
         "draw_star_positions")},
     # The prompt helpers of the interactive menu are lab code; the package re-exported them.
-    **{("euclid_polish.cli", name): "euclid_polish.cli.utils" for name in (
+    **{("euclid_polish.cli", name): "euclid_polish_lab.cli.utils" for name in (
         "build_command_args", "print_cancelled", "print_error", "print_header", "print_success",
         "validate_dec", "validate_positive_number", "validate_ra")},
 }

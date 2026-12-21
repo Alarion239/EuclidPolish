@@ -15,14 +15,15 @@ from euclid_polish.inference.checkpoint import read_model_spec
 from euclid_polish.instrument import EUCLID
 from euclid_polish.model import Model
 from euclid_polish.sky.observation import nisp_artefacts
-from euclid_polish.training import isotropy, kinds, recipe, setting_text, settings
-from euclid_polish.training.members import NETWORK_SETTINGS, MemberTrainSpec
+from euclid_polish.training import isotropy, kinds, recipe, settings
 from euclid_polish.training.models import output_knee
 from euclid_polish.training.origin import read_origin, write_model_spec, write_origin
 from euclid_polish.training.recipe import MODEL_SETTINGS, TrainingRecipe
 from euclid_polish.training.run_setup import TrainSettings
 from euclid_polish.training.settings import FACTS
 from euclid_polish.training.trainer import Trainer
+from euclid_polish_lab.training import setting_text
+from euclid_polish_lab.training.members import NETWORK_SETTINGS, MemberTrainSpec
 
 KNEES = (0.1, 1.0, 10.0)
 LEARNED = {"asinh_knees": KNEES, "learn_output_knee": True, "loss": "l2", "forward_onthefly": True}

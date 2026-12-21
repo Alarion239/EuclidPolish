@@ -21,9 +21,9 @@ import subprocess
 
 import pytest
 
-from euclid_polish.web import remote
-from euclid_polish.web.app import create_app
-from euclid_polish.web.remote import SSHConfig, SSHSession
+from euclid_polish_lab.web import remote
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.remote import SSHConfig, SSHSession
 
 # The fixtures patch ``subprocess.run`` (one module object, shared with
 # ``remote``); the local replay of a captured remote command needs the real one.

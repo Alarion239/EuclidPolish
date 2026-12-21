@@ -15,11 +15,11 @@ import numpy as np
 import pytest
 from astropy.table import Table
 
-from euclid_polish.catalog import ArchiveError, downloader
-from euclid_polish.catalog.catalog_object import CatalogObject
-from euclid_polish.catalog.client import EuclidCatalog
-from euclid_polish.catalog.downloader import DownloadConfig
 from euclid_polish.config import Config
+from euclid_polish_lab.catalog import ArchiveError, downloader
+from euclid_polish_lab.catalog.catalog_object import CatalogObject
+from euclid_polish_lab.catalog.client import EuclidCatalog
+from euclid_polish_lab.catalog.downloader import DownloadConfig
 
 _SIZE = 16
 
@@ -76,7 +76,7 @@ def test_retry_failed_clears_flags_and_reattempts(tmp_path, monkeypatch):
         calls["resolve"] += 1
         return {}                       # nothing covered → all re-flag failed
 
-    with patch("euclid_polish.catalog.cutout_batch.resolve_mosaics", fake_resolve):
+    with patch("euclid_polish_lab.catalog.cutout_batch.resolve_mosaics", fake_resolve):
         result = cat.download_cutouts(objects, output_dir, _cfg(),
                                       show_progress=False, retry_failed=True)
     assert calls["resolve"] == 1        # we got past the early return
@@ -94,7 +94,7 @@ def test_no_retry_takes_early_return_without_resolving(tmp_path, monkeypatch):
         called["resolve"] = True
         return {}
 
-    with patch("euclid_polish.catalog.cutout_batch.resolve_mosaics", fake_resolve):
+    with patch("euclid_polish_lab.catalog.cutout_batch.resolve_mosaics", fake_resolve):
         cat.download_cutouts(objects, output_dir, _cfg(),
                              show_progress=False, retry_failed=False)
     assert called["resolve"] is False   # never resolved — all stayed failed
@@ -117,7 +117,7 @@ def test_nonfinite_coordinates_are_skipped_without_aborting_band(tmp_path):
         seen_ids.extend(o.id for o in objs)
         return {}                       # valid row is simply uncovered
 
-    with patch("euclid_polish.catalog.cutout_batch.resolve_mosaics", fake_resolve):
+    with patch("euclid_polish_lab.catalog.cutout_batch.resolve_mosaics", fake_resolve):
         result = cat.download_cutouts(
             objects, output_dir, _cfg(), show_progress=False)
 
@@ -142,7 +142,7 @@ def test_missing_id_is_skipped_and_marked_failed(tmp_path):
         seen.extend(objs)
         return {}
 
-    with patch("euclid_polish.catalog.cutout_batch.resolve_mosaics", fake_resolve):
+    with patch("euclid_polish_lab.catalog.cutout_batch.resolve_mosaics", fake_resolve):
         result = cat.download_cutouts(
             [missing_id], output_dir, _cfg(), show_progress=False)
 

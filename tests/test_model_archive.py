@@ -7,12 +7,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from euclid_polish import ensemble_registry as er
 from euclid_polish.config import Config
-from euclid_polish.eval.stored_models import locations
-from euclid_polish.tracking import default_store
-from euclid_polish.web.helpers import model_archive, purge_requests
-from euclid_polish.web.remote import STATE
+from euclid_polish_lab import ensemble_registry as er
+from euclid_polish_lab.eval.stored_models import locations
+from euclid_polish_lab.tracking import default_store
+from euclid_polish_lab.web.helpers import model_archive, purge_requests
+from euclid_polish_lab.web.remote import STATE
 
 
 class _Cap:

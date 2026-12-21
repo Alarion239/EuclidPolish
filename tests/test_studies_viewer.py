@@ -6,10 +6,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from euclid_polish.studies import cache as study_cache
-from euclid_polish.studies import fields
-from euclid_polish.web.helpers import viewer_data
-from euclid_polish.web.helpers.viewer_data import ViewerError
+from euclid_polish_lab.studies import cache as study_cache
+from euclid_polish_lab.studies import fields
+from euclid_polish_lab.web.helpers import viewer_data
+from euclid_polish_lab.web.helpers.viewer_data import ViewerError
 from tests._studies_fixtures import LABELS, STUDY_ID, field_record, place_study, saved_product
 
 

@@ -6,12 +6,12 @@ import os
 import numpy as np
 import pytest
 
-from euclid_polish import ensemble_registry
-from euclid_polish.eval import ensemble_infer
-from euclid_polish.eval.model_identity import current_eval_identity
-from euclid_polish.eval.production_model import load_production_model
-from euclid_polish.eval.stored_models import networks
 from euclid_polish.image import Image, Role
+from euclid_polish_lab import ensemble_registry
+from euclid_polish_lab.eval import ensemble_infer
+from euclid_polish_lab.eval.model_identity import current_eval_identity
+from euclid_polish_lab.eval.production_model import load_production_model
+from euclid_polish_lab.eval.stored_models import networks
 
 BANDS = ("VIS", "Y_E", "J_E", "H_E")
 

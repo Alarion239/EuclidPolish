@@ -14,7 +14,7 @@ import json, socket
 def refuse(*_args):
     raise OSError("no network in this test")
 socket.socket.connect = refuse
-from euclid_polish.web.app import create_app
+from euclid_polish_lab.web.app import create_app
 client = create_app().test_client()
 answers = {}
 for address in ("/api/models", "/api/fasrc/history"):

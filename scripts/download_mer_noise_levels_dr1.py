@@ -56,7 +56,7 @@ from download_mer_noise_levels import (  # noqa: E402
 
 from euclid_polish.config import Config  # noqa: E402
 from euclid_polish.photometry import header_magzero  # noqa: E402
-from euclid_polish.sky.observation.calibration_release import (  # noqa: E402
+from euclid_polish_lab.sky.observation.calibration_release import (  # noqa: E402
     DR1_TILES_PATH,
     dr1_tile_rows,
 )

@@ -14,10 +14,10 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from euclid_polish.config import Config
-from euclid_polish.eval.jwst_fields import nexus_bands
-from euclid_polish.eval.real_tiles import listing, nexus
-from euclid_polish.io import fits_plane
-from euclid_polish.web.helpers import jwst_euclid, nexus_plates, viewer_data
+from euclid_polish_lab.eval.jwst_fields import nexus_bands
+from euclid_polish_lab.eval.real_tiles import listing, nexus
+from euclid_polish_lab.io import fits_plane
+from euclid_polish_lab.web.helpers import jwst_euclid, nexus_plates, viewer_data
 from tests import _real_fixtures as fx
 
 MATCHED = ("F090W", "F115W", "F150W")

@@ -19,7 +19,7 @@ import pytest
 from astropy.io import fits
 
 from euclid_polish.config import Config
-from euclid_polish.eval import (
+from euclid_polish_lab.eval import (
     catalog_runner,
     cutout_reconstruction,
     galaxy_catalog,
@@ -27,16 +27,16 @@ from euclid_polish.eval import (
     lens_catalog,
     synthetic_runner,
 )
-from euclid_polish.eval import catalog_runner as cr
-from euclid_polish.eval.catalog_runner import center_crop
-from euclid_polish.eval.eval_catalog import CatalogError, read_eval_catalog
-from euclid_polish.eval.grouped_runner import retire_stale_synthetic
-from euclid_polish.eval.model_identity import write_model_identity
-from euclid_polish.eval.progress import tqdm_progress
-from euclid_polish.eval.stamp_geometry import crop_stamp
-from euclid_polish.web import euclid_session
-from euclid_polish.web.app import create_app
-from euclid_polish.web.steps.registry import REGISTRY
+from euclid_polish_lab.eval import catalog_runner as cr
+from euclid_polish_lab.eval.catalog_runner import center_crop
+from euclid_polish_lab.eval.eval_catalog import CatalogError, read_eval_catalog
+from euclid_polish_lab.eval.grouped_runner import retire_stale_synthetic
+from euclid_polish_lab.eval.model_identity import write_model_identity
+from euclid_polish_lab.eval.progress import tqdm_progress
+from euclid_polish_lab.eval.stamp_geometry import crop_stamp
+from euclid_polish_lab.web import euclid_session
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.steps.registry import REGISTRY
 from tests._production_fixtures import FakeProductionModel
 
 

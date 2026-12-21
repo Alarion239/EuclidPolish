@@ -1,4 +1,4 @@
-"""Test double for :class:`euclid_polish.web.remote.SSHSession`.
+"""Test double for :class:`euclid_polish_lab.web.remote.SSHSession`.
 
 We can't reliably ssh to localhost in CI (port 22 is closed on a default
 macOS install). The interesting code paths behind the Runs workspace

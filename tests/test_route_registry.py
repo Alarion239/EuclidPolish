@@ -12,8 +12,8 @@ from pathlib import Path
 
 from flask import Flask
 
-from euclid_polish.web import app as web_app
-from euclid_polish.web import routes
+from euclid_polish_lab.web import app as web_app
+from euclid_polish_lab.web import routes
 
 ROUTES_DIR = Path(routes.__file__).parent
 
@@ -23,7 +23,7 @@ def test_modules_is_a_tuple_of_route_modules():
     assert routes.MODULES
     for module in routes.MODULES:
         assert isinstance(module, types.ModuleType)
-        assert module.__name__.startswith("euclid_polish.web.routes.")
+        assert module.__name__.startswith("euclid_polish_lab.web.routes.")
         assert callable(module.register)
 
 
@@ -42,7 +42,7 @@ def test_create_app_registers_every_module(monkeypatch):
 
     def fake(name):
         return types.SimpleNamespace(
-            __name__=f"euclid_polish.web.routes.{name}",
+            __name__=f"euclid_polish_lab.web.routes.{name}",
             register=lambda app: calls.append((name, app)),
         )
 

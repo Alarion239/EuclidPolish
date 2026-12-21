@@ -13,13 +13,13 @@ import pytest
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from euclid_polish.catalog.cutout_integrity import rebuild_catalog_from_cutouts
-from euclid_polish.catalog.downloader import scan_cutouts
-from euclid_polish.catalog.validator import FitsValidator
 from euclid_polish.config import Config
-from euclid_polish.eval.jwst_fields import locations
 from euclid_polish.image.wcs import FitsWCS, angular_separation_arcsec
-from euclid_polish.web.helpers import jwst_euclid
+from euclid_polish_lab.catalog.cutout_integrity import rebuild_catalog_from_cutouts
+from euclid_polish_lab.catalog.downloader import scan_cutouts
+from euclid_polish_lab.catalog.validator import FitsValidator
+from euclid_polish_lab.eval.jwst_fields import locations
+from euclid_polish_lab.web.helpers import jwst_euclid
 
 # The projection of a delivered cutout of NGC 6505: 513 pixels a side, 10 arcmin off the tile center.
 SIZE = 513

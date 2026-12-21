@@ -11,11 +11,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
-from euclid_polish.eval.stored_models import locations
-from euclid_polish.web.helpers import purge_requests, stale_purge
-from euclid_polish.web.jobs import JobRegistry
+from euclid_polish_lab import ensemble_registry
+from euclid_polish_lab.eval.stored_models import locations
+from euclid_polish_lab.web.helpers import purge_requests, stale_purge
+from euclid_polish_lab.web.jobs import JobRegistry
 from tests._model_fixtures import write_member
 
 

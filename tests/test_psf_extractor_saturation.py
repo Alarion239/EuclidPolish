@@ -13,7 +13,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from euclid_polish.psf.psf_extractor import (
+from euclid_polish_lab.psf.psf_extractor import (
     PSFExtractionConfig,
     PSFExtractor,
     Rejection,

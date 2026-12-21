@@ -10,14 +10,14 @@ import numpy as np
 import pytest
 from astropy.table import MaskedColumn, Table
 
-from euclid_polish.catalog import archives
 from euclid_polish.config import Config
-from euclid_polish.population.active_calibration import calibration_dir
-from euclid_polish.population.census import query
-from euclid_polish.population.census.files import euclid_catalog_path
-from euclid_polish.population.survey import galaxy_sizes, star_colors, star_counts
-from euclid_polish.sky.observation import calibration_release
-from euclid_polish.sky.observation.calibration_release import (
+from euclid_polish_lab.catalog import archives
+from euclid_polish_lab.population.active_calibration import calibration_dir
+from euclid_polish_lab.population.census import query
+from euclid_polish_lab.population.census.files import euclid_catalog_path
+from euclid_polish_lab.population.survey import galaxy_sizes, star_colors, star_counts
+from euclid_polish_lab.sky.observation import calibration_release
+from euclid_polish_lab.sky.observation.calibration_release import (
     RELEASE_ENV,
     active_release,
     population_dir,

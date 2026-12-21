@@ -1,4 +1,4 @@
-"""Tests for time-travel sandboxes (euclid_polish.tracking.timetravel)."""
+"""Tests for time-travel sandboxes (euclid_polish_lab.tracking.timetravel)."""
 
 from __future__ import annotations
 
@@ -12,9 +12,9 @@ import time
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.tracking import dirty_warning
-from euclid_polish.tracking import timetravel as tt
-from euclid_polish.web import app as web_app
+from euclid_polish_lab.tracking import dirty_warning
+from euclid_polish_lab.tracking import timetravel as tt
+from euclid_polish_lab.web import app as web_app
 
 # --------------------------------------------------------------------------
 # fixtures

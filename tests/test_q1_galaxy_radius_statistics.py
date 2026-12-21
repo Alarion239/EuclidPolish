@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.population.survey import galaxy_sizes as radius_stats
+from euclid_polish_lab.population.survey import galaxy_sizes as radius_stats
 
 
 def test_radius_statistics_query_uses_only_aggregate_brackets(

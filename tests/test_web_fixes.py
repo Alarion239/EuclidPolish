@@ -11,14 +11,14 @@ import time
 
 import pytest
 
-from euclid_polish.eval.stored_models import locations, training_curves
 from euclid_polish.io.tolerant import as_flag
-from euclid_polish.tracking import timetravel as tt
-from euclid_polish.web import job_config, remote
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import star_mirror, tng_radii
-from euclid_polish.web.jobs import REGISTRY
-from euclid_polish.web.routes import tng as tng_routes
+from euclid_polish_lab.eval.stored_models import locations, training_curves
+from euclid_polish_lab.tracking import timetravel as tt
+from euclid_polish_lab.web import job_config, remote
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import star_mirror, tng_radii
+from euclid_polish_lab.web.jobs import REGISTRY
+from euclid_polish_lab.web.routes import tng as tng_routes
 from tests._stand_ins import wait_for_job
 
 

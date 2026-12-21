@@ -34,7 +34,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
-from euclid_polish.sky.observation.q1_fields import (  # noqa: E402
+from euclid_polish_lab.sky.observation.q1_fields import (  # noqa: E402
     angular_separation_deg,
     q1_field_for,
 )

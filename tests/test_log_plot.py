@@ -15,7 +15,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-from euclid_polish.training.log_plot import plot_training_records
+from euclid_polish_lab.training.log_plot import plot_training_records
 
 
 def _base_row(step: int) -> dict:

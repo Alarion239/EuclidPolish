@@ -11,26 +11,26 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import archive_manifest
 from euclid_polish.image.core import Image
 from euclid_polish.image.tfio import write_images
-from euclid_polish.web import remote
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import comparison_inputs, synthetic_census
-from euclid_polish.web.helpers import population_comparison as comparison
-from euclid_polish.web.helpers.comparison_inputs import comparison_input_state
-from euclid_polish.web.helpers.population_comparison import (
+from euclid_polish_lab.eval.real_tiles import archive_manifest
+from euclid_polish_lab.web import remote
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import comparison_inputs, synthetic_census
+from euclid_polish_lab.web.helpers import population_comparison as comparison
+from euclid_polish_lab.web.helpers.comparison_inputs import comparison_input_state
+from euclid_polish_lab.web.helpers.population_comparison import (
     VERSION,
     _archive_fields,
     _comparison_cache_state,
     availability,
     refresh_population_comparison,
 )
-from euclid_polish.web.helpers.synthetic_census import (
+from euclid_polish_lab.web.helpers.synthetic_census import (
     _parameter_payload,
     _read_synthetic_sources,
 )
-from euclid_polish.web.routes import population_comparison as routes
+from euclid_polish_lab.web.routes import population_comparison as routes
 
 
 def test_comparison_fingerprint_changes_when_equal_count_input_bytes_change(
@@ -163,7 +163,7 @@ def test_build_requires_ready_multipoint_archive_without_legacy_fallback(
 def test_generic_comparison_has_no_legacy_single_point_or_nexus_discovery():
     source = (
         Path(__file__).parents[1]
-        / "euclid_polish/web/helpers/population_comparison.py"
+        / "euclid_polish_lab/web/helpers/population_comparison.py"
     ).read_text()
 
     assert "EUCLID_INFERENCE_DIR" not in source
@@ -359,7 +359,7 @@ def test_ensure_ssh_connected_builds_shared_session(monkeypatch):
     monkeypatch.setattr(remote.STATE, "ssh", None)
     monkeypatch.setattr(remote.STATE, "connected_at", None)
     monkeypatch.setattr(remote, "SSHSession", FakeSession)
-    monkeypatch.setattr("euclid_polish.web.fasrc_config.load", lambda: cfg)
+    monkeypatch.setattr("euclid_polish_lab.web.fasrc_config.load", lambda: cfg)
 
     session = remote.ensure_ssh_connected()
 

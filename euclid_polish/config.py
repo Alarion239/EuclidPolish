@@ -182,7 +182,7 @@ class Config(metaclass=_ConfigType):
     PSF_TAPER_INNER_FRAC = 0.82
     PSF_TAPER_OUTER_FRAC = 0.98
 
-    # Copies of the region sizes in euclid_polish.psf.star_clusters; the library reads star_clusters.
+    # Copies of the region sizes in euclid_polish_lab.psf.star_clusters; the library reads star_clusters.
     PSF_STARS_PER_CLUSTER = 400
     PSF_MIN_STARS_PER_CLUSTER = 200
 
@@ -393,10 +393,10 @@ class Config(metaclass=_ConfigType):
     # Only its parent folder matters: it holds ``ensemble/`` (the members) and
     # ``ensemble_registry.json``. Nothing loads a model from this folder itself.
     DEFAULT_CHECKPOINT_DIR: str = _machine("checkpoint_dir")
-    # The lab notebook (euclid_polish.tracking). It is not in git; a copy is kept in lab storage.
+    # The lab notebook (euclid_polish_lab.tracking). It is not in git; a copy is kept in lab storage.
     TRACKING_DIR: str = _machine("tracking_dir")
     # Git worktrees at the commit of a backup, with their own data and checkpoint folders, where old code
-    # runs without touching live work (euclid_polish.tracking.timetravel). Not in git.
+    # runs without touching live work (euclid_polish_lab.tracking.timetravel). Not in git.
     TIMETRAVEL_DIR: str = _machine("timetravel_dir")
     # Copy of DEFAULT_HR_CROP_SIZE of euclid_polish/training/data.py, which the library reads.
     DEFAULT_HR_CROP_SIZE         = 96
@@ -416,7 +416,7 @@ class Config(metaclass=_ConfigType):
     # PSF extraction and the Euclid archive
     # =====================================================================
 
-    # Copies of the defaults of PSFExtractionConfig (euclid_polish.psf.psf_extractor) and of the file name
+    # Copies of the defaults of PSFExtractionConfig (euclid_polish_lab.psf.psf_extractor) and of the file name
     # of PSF.save (euclid_polish.psf.core); the library reads those.
     DEFAULT_PSF_SIZE = 255
     DEFAULT_PSF_FWHM = 3.0
@@ -640,7 +640,7 @@ class Config(metaclass=_ConfigType):
     TNG_SKIRT_DIR: str = _machine("tng_skirt_dir")
     # Permanent gzip copy of the SKIRT atlas in lab storage, or "" when the atlas is only in
     # TNG_SKIRT_DIR. Generation first restores what that folder lacks; ``python -m
-    # euclid_polish.tng.atlas_store archive`` fills the copy (euclid_polish/tng/atlas_store.py).
+    # euclid_polish_lab.tng.atlas_store archive`` fills the copy (euclid_polish/tng/atlas_store.py).
     TNG_SKIRT_STORE_DIR: str = _machine("tng_store_dir")
     FASRC_CACHE_DIR: str = _machine("fasrc_cache_dir")
 

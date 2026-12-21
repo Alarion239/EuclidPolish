@@ -6,7 +6,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from euclid_polish.eval import knee_pixel_types as kt
+from euclid_polish_lab.eval import knee_pixel_types as kt
 
 KNEES = (0.01, 1.0, 100.0, 1e4)
 

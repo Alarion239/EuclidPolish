@@ -1,4 +1,4 @@
-"""The manual checkpoint mirror (:mod:`euclid_polish.web.fasrc_mirror`) pulls
+"""The manual checkpoint mirror (:mod:`euclid_polish_lab.web.fasrc_mirror`) pulls
 the remote ensemble dir — and only it — into the local ensemble dir."""
 
 from __future__ import annotations
@@ -8,12 +8,12 @@ import os
 
 import pytest
 
-from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
 from euclid_polish.io.damaged import DamagedFileError
-from euclid_polish.observability.job_log import JobLog, JobRecord
-from euclid_polish.web import fasrc_config, fasrc_jobs, fasrc_mirror
-from euclid_polish.web.app import create_app
+from euclid_polish_lab import ensemble_registry
+from euclid_polish_lab.observability.job_log import JobLog, JobRecord
+from euclid_polish_lab.web import fasrc_config, fasrc_jobs, fasrc_mirror
+from euclid_polish_lab.web.app import create_app
 
 
 class _RecordingSSH:

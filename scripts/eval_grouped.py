@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Prepare the unified grouped eval dataset locally, with a progress bar.
 
-Thin CLI over :func:`euclid_polish.eval.grouped_runner.run_grouped_analysis` —
+Thin CLI over :func:`euclid_polish_lab.eval.grouped_runner.run_grouped_analysis` —
 the same loop the WebUI's "Run grouped" job uses, but run in the terminal with a
 ``tqdm`` progress bar (the WebUI drives its own bar; locally there was none).
 
@@ -29,8 +29,8 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from euclid_polish.config import Config
-from euclid_polish.eval import grouped_runner
-from euclid_polish.eval.catalog_runner import EVAL_LR_SIZE
+from euclid_polish_lab.eval import grouped_runner
+from euclid_polish_lab.eval.catalog_runner import EVAL_LR_SIZE
 
 
 def _parse_args(argv=None) -> argparse.Namespace:

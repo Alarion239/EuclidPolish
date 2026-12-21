@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from euclid_polish.eval.angular_power import MedianSpectrum, cross_power_2d, k_magnitude_2d, log_k_edges
+from euclid_polish_lab.eval.angular_power import MedianSpectrum, cross_power_2d, k_magnitude_2d, log_k_edges
 
 PIXEL_SCALE = 0.05  # arcsec/pixel (HR/SR grid)
 

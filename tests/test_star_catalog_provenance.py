@@ -7,8 +7,7 @@ import os
 
 import pytest
 
-import euclid_polish.catalog.catalog_object as catalog_mod
-from euclid_polish.catalog.catalog_object import CatalogObject
+import euclid_polish_lab.catalog.catalog_object as catalog_mod
 from euclid_polish.config import Config
 from euclid_polish.provenance import defaults
 from euclid_polish.provenance.defaults import mint_id
@@ -17,6 +16,7 @@ from euclid_polish.provenance.store import ProvStore
 from euclid_polish.sky.generation import gen_provenance
 from euclid_polish.sky.generation.gen_provenance import make_generation_context
 from euclid_polish.sky.generation.sky_simulator import SkySimulatorConfig
+from euclid_polish_lab.catalog.catalog_object import CatalogObject
 
 
 @pytest.fixture(autouse=True)

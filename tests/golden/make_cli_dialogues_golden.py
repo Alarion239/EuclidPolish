@@ -28,16 +28,16 @@ from unittest import mock
 import numpy as np
 from astropy.io import fits
 
-from euclid_polish import ensemble_registry
-from euclid_polish.catalog import CatalogObject, EuclidAuthError
-from euclid_polish.cli import main as cli_main
 from euclid_polish.config import Config
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import open_writer
 from euclid_polish.psf import PSF
-from euclid_polish.psf.psf_extractor import PSFExtractor
 from euclid_polish.sky.generation.source_catalog import SourceCatalogWriter
-from euclid_polish.training.log_plot import default_log_path
+from euclid_polish_lab import ensemble_registry
+from euclid_polish_lab.catalog import CatalogObject, EuclidAuthError
+from euclid_polish_lab.cli import main as cli_main
+from euclid_polish_lab.psf.psf_extractor import PSFExtractor
+from euclid_polish_lab.training.log_plot import default_log_path
 from tests._production_fixtures import FakeProductionModel
 
 REFERENCE = Path(__file__).with_name("cli_dialogues.json")

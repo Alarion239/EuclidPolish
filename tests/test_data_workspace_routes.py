@@ -21,18 +21,18 @@ import pytest
 from astropy.io import fits
 from PIL import Image as PilImage
 
-from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.config import Config
 from euclid_polish.image import Image, Role
 from euclid_polish.image.tfio import write_images
-from euclid_polish.web import fasrc_fetcher, record_jobs, remote
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import psf_inventory, sky_records, star_catalog, star_mirror, tng_explorer
-from euclid_polish.web.helpers import viewer_data as vd
-from euclid_polish.web.routes import psfs as psfs_routes
-from euclid_polish.web.routes import tng as tng_routes
-from euclid_polish.web.routes import views as views_routes
-from euclid_polish.web.viewer import synthetic_records
+from euclid_polish_lab.catalog.catalog_object import CatalogObject
+from euclid_polish_lab.web import fasrc_fetcher, record_jobs, remote
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import psf_inventory, sky_records, star_catalog, star_mirror, tng_explorer
+from euclid_polish_lab.web.helpers import viewer_data as vd
+from euclid_polish_lab.web.routes import psfs as psfs_routes
+from euclid_polish_lab.web.routes import tng as tng_routes
+from euclid_polish_lab.web.routes import views as views_routes
+from euclid_polish_lab.web.viewer import synthetic_records
 from tests._production_fixtures import FakeProductionModel
 from tests._stand_ins import wait_for_job
 

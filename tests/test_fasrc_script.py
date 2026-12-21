@@ -20,9 +20,9 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.web.fasrc_config import FasrcConfig
-from euclid_polish.web.steps.registry import REGISTRY
-from euclid_polish.web.steps.resources import StepResources
+from euclid_polish_lab.web.fasrc_config import FasrcConfig
+from euclid_polish_lab.web.steps.registry import REGISTRY
+from euclid_polish_lab.web.steps.resources import StepResources
 
 
 @pytest.fixture(autouse=True)
@@ -43,11 +43,11 @@ def _active_population_calibrations(monkeypatch):
         "population": {"density_arcmin2": 3.0},
     }
     monkeypatch.setattr(
-        "euclid_polish.web.helpers.population_calibration.joint_galaxy_state",
+        "euclid_polish_lab.web.helpers.population_calibration.joint_galaxy_state",
         lambda: {"active": joint, "is_active": True},
     )
     monkeypatch.setattr(
-        "euclid_polish.web.helpers.population_calibration.star_state",
+        "euclid_polish_lab.web.helpers.population_calibration.star_state",
         lambda: {"active": stars, "is_active": True},
     )
 

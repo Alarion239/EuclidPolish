@@ -9,21 +9,21 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from euclid_polish.population.calibration import star_density
-from euclid_polish.population.calibration.star_density import stellar_density_comparison
-from euclid_polish.population.calibration.star_noise import noisy_magnitudes, star_noise_donors
-from euclid_polish.population.calibration.star_sample import StarRows, require_current_color_fields
-from euclid_polish.population.survey.star_colors import (
+from euclid_polish_lab.population.calibration import star_density
+from euclid_polish_lab.population.calibration.star_density import stellar_density_comparison
+from euclid_polish_lab.population.calibration.star_noise import noisy_magnitudes, star_noise_donors
+from euclid_polish_lab.population.calibration.star_sample import StarRows, require_current_color_fields
+from euclid_polish_lab.population.survey.star_colors import (
     GAIA_TAP_PROVIDER,
     Q1_STELLAR_COLOR_FIELD_RADIUS_DEG,
     Q1_STELLAR_COLOR_SAMPLE_VERSION,
 )
-from euclid_polish.sky.observation.q1_fields import Q1_FIELDS
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import star_population
-from euclid_polish.web.helpers.star_population import _star_distribution_from_rows
-from euclid_polish.web.jobs import REGISTRY
-from euclid_polish.web.routes import star_distribution as routes
+from euclid_polish_lab.sky.observation.q1_fields import Q1_FIELDS
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import star_population
+from euclid_polish_lab.web.helpers.star_population import _star_distribution_from_rows
+from euclid_polish_lab.web.jobs import REGISTRY
+from euclid_polish_lab.web.routes import star_distribution as routes
 from tests._star_fixtures import fixture_star_color_model
 
 #: Payload keys that existed only for the deleted Stars 'colours' (Gaia

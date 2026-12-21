@@ -7,7 +7,7 @@ redshift and no COSMOS row, so the NISP/VIS ratios come from that draw rather th
 names here are the draw and rank helpers that the priors share.
 
 The COSMOS2025 prior, which anchors each draw to its HST F814W brightness, is lab code in
-:mod:`euclid_polish.sky.generation.cosmos_f814w_prior`.
+:mod:`euclid_polish_lab.sky.generation.cosmos_f814w_prior`.
 """
 from __future__ import annotations
 

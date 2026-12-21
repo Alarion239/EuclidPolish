@@ -6,10 +6,10 @@ from __future__ import annotations
 import pytest
 
 from euclid_polish.training.settings import FACTS
-from euclid_polish.web import euclid_session, job_config
-from euclid_polish.web.app import create_app
-from euclid_polish.web.routes import auth
-from euclid_polish.web.steps.registry import REGISTRY as STEPS
+from euclid_polish_lab.web import euclid_session, job_config
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.routes import auth
+from euclid_polish_lab.web.steps.registry import REGISTRY as STEPS
 
 
 @pytest.fixture

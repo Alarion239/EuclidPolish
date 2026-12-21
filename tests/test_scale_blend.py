@@ -1,7 +1,7 @@
-"""Inference-side flux scaling of bright cores (euclid_polish.eval.scale_blend)."""
+"""Inference-side flux scaling of bright cores (euclid_polish_lab.eval.scale_blend)."""
 import numpy as np
 
-from euclid_polish.eval.scale_blend import blend_weight, fill_blanks, scale_blend
+from euclid_polish_lab.eval.scale_blend import blend_weight, fill_blanks, scale_blend
 
 
 def test_fill_blanks_takes_the_nearest_measured_pixel_per_band():

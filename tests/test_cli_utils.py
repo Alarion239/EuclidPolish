@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.cli.utils import validate_dec, validate_ra
+from euclid_polish_lab.cli.utils import validate_dec, validate_ra
 
 
 @pytest.mark.parametrize("ra, dec", [("0", "-90"), ("52.9", "-28.1"), ("61.2", "-48.4"), ("270", "66"), ("360", "90")])

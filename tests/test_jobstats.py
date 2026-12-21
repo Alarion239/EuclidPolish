@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.web.jobstats import (
+from euclid_polish_lab.web.jobstats import (
     build_jobstats_command,
     fetch_jobstats_stats,
     parse_jobstats_output,

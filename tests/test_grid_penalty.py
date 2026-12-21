@@ -7,7 +7,7 @@ import pytest
 import tensorflow as tf
 from scipy.ndimage import gaussian_filter
 
-from euclid_polish.training.grid_penalty import AxisExcess, default_detector
+from euclid_polish_lab.training.grid_penalty import AxisExcess, default_detector
 
 W = 64
 

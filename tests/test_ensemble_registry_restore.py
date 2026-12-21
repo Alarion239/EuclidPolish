@@ -8,9 +8,9 @@ import shutil
 
 import pytest
 
-from euclid_polish import ensemble_registry as er
-from euclid_polish.eval.stored_models import model_specs
 from euclid_polish.io.damaged import DamagedFileError
+from euclid_polish_lab import ensemble_registry as er
+from euclid_polish_lab.eval.stored_models import model_specs
 
 
 def _mk_member(base, i, *, starless=None):

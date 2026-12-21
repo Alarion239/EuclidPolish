@@ -8,21 +8,6 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.population.calibration.artifacts import star_candidate_path
-from euclid_polish.population.calibration.star_counts_fit import (
-    GAIA_G_AB_MINUS_VEGA_MAG,
-    GaiaCounts,
-    fit_star_magnitude_law,
-)
-from euclid_polish.population.calibration.star_fit import fit_star_population, weighted_summary
-from euclid_polish.population.calibration.star_sample import StarRows
-from euclid_polish.population.survey.star_colors import (
-    Q1_STELLAR_COLOR_SAMPLE_VERSION,
-)
-from euclid_polish.population.survey.star_counts import (
-    Q1_STAR_COUNT_VERSION,
-    q1_star_counts_path,
-)
 from euclid_polish.sky.generation import sky_simulator as sky_simulator_module
 from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.generation.sky_simulator import (
@@ -30,15 +15,30 @@ from euclid_polish.sky.generation.sky_simulator import (
     SkySimulatorConfig,
 )
 from euclid_polish.sky.generation.stellar_sed import EmpiricalStellarPrior
-from euclid_polish.sky.observation.calibration_release import Q1_AREA_DEG2
 from euclid_polish.tng import (
     TNGAtlas,
     TNGGalaxy,
     TNGPropertyCatalog,
     TNGRadiusManifest,
 )
-from euclid_polish.tng.radius_summary import write_parameter_summary
-from euclid_polish.web.helpers.population_calibration import activate_star_candidate, star_state
+from euclid_polish_lab.population.calibration.artifacts import star_candidate_path
+from euclid_polish_lab.population.calibration.star_counts_fit import (
+    GAIA_G_AB_MINUS_VEGA_MAG,
+    GaiaCounts,
+    fit_star_magnitude_law,
+)
+from euclid_polish_lab.population.calibration.star_fit import fit_star_population, weighted_summary
+from euclid_polish_lab.population.calibration.star_sample import StarRows
+from euclid_polish_lab.population.survey.star_colors import (
+    Q1_STELLAR_COLOR_SAMPLE_VERSION,
+)
+from euclid_polish_lab.population.survey.star_counts import (
+    Q1_STAR_COUNT_VERSION,
+    q1_star_counts_path,
+)
+from euclid_polish_lab.sky.observation.calibration_release import Q1_AREA_DEG2
+from euclid_polish_lab.tng.radius_summary import write_parameter_summary
+from euclid_polish_lab.web.helpers.population_calibration import activate_star_candidate, star_state
 from tests._star_fixtures import fixture_star_color_model
 from tests.test_sky_simulator import StaticPrior
 
@@ -336,7 +336,7 @@ def test_star_fit_uses_q1_counts_and_euclid_colours_without_gaia(
         )),
     }))
     monkeypatch.setattr(
-        "euclid_polish.population.calibration.star_fit.require_current_color_fields",
+        "euclid_polish_lab.population.calibration.star_fit.require_current_color_fields",
         lambda _meta: None,
     )
 

@@ -31,12 +31,12 @@ _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-from euclid_polish.catalog.catalog_object import CatalogObject
-from euclid_polish.catalog.client import EuclidAuthError, EuclidCatalog
-from euclid_polish.catalog.cutout_integrity import validate_all_cutouts
-from euclid_polish.catalog.downloader import DownloadConfig
 from euclid_polish.config import Config
 from euclid_polish.observability.reporter import Reporter
+from euclid_polish_lab.catalog.catalog_object import CatalogObject
+from euclid_polish_lab.catalog.client import EuclidAuthError, EuclidCatalog
+from euclid_polish_lab.catalog.cutout_integrity import validate_all_cutouts
+from euclid_polish_lab.catalog.downloader import DownloadConfig
 
 
 def _ensure_euclid_env() -> None:

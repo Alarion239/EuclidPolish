@@ -20,10 +20,10 @@ import pytest
 from euclid_polish.config import Config
 from euclid_polish.sky.observation.noise import NOISE_MODEL
 from euclid_polish.sky.observation.observation_config import ObservationSimulatorConfig
-from euclid_polish.web import fasrc_config, fasrc_fetcher
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import health, system_alerts, system_facts
-from euclid_polish.web.jobs import REGISTRY
+from euclid_polish_lab.web import fasrc_config, fasrc_fetcher
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import health, system_alerts, system_facts
+from euclid_polish_lab.web.jobs import REGISTRY
 from tests._stand_ins import wait_for_job
 
 GIB = 1024 ** 3

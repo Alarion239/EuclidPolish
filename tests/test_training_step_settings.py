@@ -11,11 +11,11 @@ import pytest
 
 from euclid_polish.config import Config
 from euclid_polish.training.recipe import TrainingRecipe
-from euclid_polish.training.setting_text import member_settings, read_setting, write_setting
 from euclid_polish.training.settings import FACTS, GROUP_OF, setting_help, setting_type
-from euclid_polish.web.steps import training
-from euclid_polish.web.steps.task_params import TaskParamError
-from euclid_polish.web.steps.training_settings import (
+from euclid_polish_lab.training.setting_text import member_settings, read_setting, write_setting
+from euclid_polish_lab.web.steps import training
+from euclid_polish_lab.web.steps.task_params import TaskParamError
+from euclid_polish_lab.web.steps.training_settings import (
     CONFIG_SETTINGS,
     FLAG_SETTINGS,
     LIVE_SETTINGS,
@@ -172,7 +172,7 @@ def test_a_network_refuses_the_settings_of_the_other(kind: str, other: str):
 
 
 def test_the_step_imports_without_tensorflow():
-    code = "import sys, euclid_polish.web.steps.training; sys.exit('tensorflow' in sys.modules)"
+    code = "import sys, euclid_polish_lab.web.steps.training; sys.exit('tensorflow' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
 
 

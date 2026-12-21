@@ -9,9 +9,9 @@ import time
 import numpy as np
 import pytest
 
-from euclid_polish.io import disk
-from euclid_polish.studies import cache as study_cache
-from euclid_polish.studies import fields
+from euclid_polish_lab.io import disk
+from euclid_polish_lab.studies import cache as study_cache
+from euclid_polish_lab.studies import fields
 from tests._studies_fixtures import (
     REMOTE_FIELDS,
     STUDY_ID,

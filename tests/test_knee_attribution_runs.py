@@ -10,11 +10,11 @@ import numpy as np
 import pytest
 import tensorflow as tf
 
-from euclid_polish.eval import knee_attribution as ka
-from euclid_polish.eval.real_tiles import listing
 from euclid_polish.training.models.wdsr import wdsr
-from euclid_polish.web.helpers import knee_attribution_runs as runs
-from euclid_polish.web.jobs import JobCancelled
+from euclid_polish_lab.eval import knee_attribution as ka
+from euclid_polish_lab.eval.real_tiles import listing
+from euclid_polish_lab.web.helpers import knee_attribution_runs as runs
+from euclid_polish_lab.web.jobs import JobCancelled
 
 KNEES = (0.01, 1.0, 100.0)
 
@@ -215,8 +215,8 @@ def test_a_crashed_run_is_recorded_failed_not_running(tiny, monkeypatch):
 
 
 def test_routes_list_read_and_start_without_starting_on_get(tiny, monkeypatch):
-    from euclid_polish.web.app import create_app
-    from euclid_polish.web.jobs import REGISTRY
+    from euclid_polish_lab.web.app import create_app
+    from euclid_polish_lab.web.jobs import REGISTRY
 
     spawned = []
     monkeypatch.setattr(REGISTRY, "spawn", lambda label, target, kind=None: spawned.append(

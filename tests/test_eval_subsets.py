@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from euclid_polish.eval.subsets import (
+from euclid_polish_lab.eval.subsets import (
     EVAL_SUBSET,
     EVAL_SUBSET_FALLBACK,
     eval_subset,

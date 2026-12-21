@@ -8,9 +8,7 @@ import numpy as np
 import pytest
 import tensorflow as tf
 
-from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
-from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.model import Model
@@ -18,6 +16,8 @@ from euclid_polish.training.augmentation import stretch_pair
 from euclid_polish.training.losses import channel_balanced_loss, knee_stretched_loss
 from euclid_polish.training.models.wdsr import PrecisionWeightNorm, wdsr
 from euclid_polish.training.trainer import Trainer, seed_everything
+from euclid_polish_lab import ensemble as ens_mod
+from euclid_polish_lab.ensemble import MemberTrainSpec, train_members
 from scripts.train_ensemble import build_specs, parse_args
 from tests._stand_ins import UntrainedModel
 
@@ -135,8 +135,8 @@ def test_a_continued_member_keeps_the_speedups_it_was_created_with(tmp_path, mon
     member = base / "member_902"
     member.mkdir(parents=True)
     (member / "origin.json").write_text(json.dumps({"jit_compile": True, "mixed_precision": True}))
-    monkeypatch.setattr("euclid_polish.training.members.checkpoint_exists", lambda d: True)
-    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step", lambda d: 5)
+    monkeypatch.setattr("euclid_polish_lab.training.members.checkpoint_exists", lambda d: True)
+    monkeypatch.setattr("euclid_polish_lab.training.members.checkpoint_step", lambda d: 5)
     kept = build_specs(parse_args(["--mode", "continue", "--members", "member_902",
                                    "--target-steps", "10"]), str(base))[0]
     assert kept.xla and kept.bf16

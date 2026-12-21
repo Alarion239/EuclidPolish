@@ -12,10 +12,10 @@ import pytest
 from astropy.io import fits
 
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import archive_fields, archive_manifest, listing, tile_entry
 from euclid_polish.photometry import adu_per_s_to_electrons_factor
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import sky_atlas, viewer_data
+from euclid_polish_lab.eval.real_tiles import archive_fields, archive_manifest, listing, tile_entry
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import sky_atlas, viewer_data
 
 
 def _json_bytes(payload: object) -> bytes:

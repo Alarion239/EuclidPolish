@@ -14,9 +14,9 @@ import time
 
 import pytest
 
-from euclid_polish.observability.job_log import JobLog, JobRecord
-from euclid_polish.web import app as web_app
-from euclid_polish.web import fasrc_config, fasrc_jobs
+from euclid_polish_lab.observability.job_log import JobLog, JobRecord
+from euclid_polish_lab.web import app as web_app
+from euclid_polish_lab.web import fasrc_config, fasrc_jobs
 
 
 class StubSSH:

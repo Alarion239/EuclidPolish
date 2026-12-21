@@ -1,4 +1,4 @@
-"""Tests for :mod:`euclid_polish.psf.star_clusters` and the per-PSF progress reporting
+"""Tests for :mod:`euclid_polish_lab.psf.star_clusters` and the per-PSF progress reporting
 of ``scripts/extract_all_band_psfs.py``: the K-Means++ grouping of good stars
 into ~N-sized clusters (one ePSF each), the catalog-position loader, and the
 single monotonic ``set_step`` bar over every ePSF (cumulative across bands)."""
@@ -17,8 +17,8 @@ import pytest
 from euclid_polish.config import Config
 from euclid_polish.observability.reporter import Reporter
 from euclid_polish.psf import PSF
-from euclid_polish.psf.psf_extractor import PSFExtractionConfig, PSFExtractor
-from euclid_polish.psf.star_clusters import cluster_star_indices, load_star_positions
+from euclid_polish_lab.psf.psf_extractor import PSFExtractionConfig, PSFExtractor
+from euclid_polish_lab.psf.star_clusters import cluster_star_indices, load_star_positions
 
 gen = importlib.import_module("scripts.extract_all_band_psfs")
 

@@ -8,9 +8,9 @@ import time
 
 import pytest
 
-from euclid_polish import ensemble as ens
-from euclid_polish import ensemble_registry as er
 from euclid_polish.config import Config
+from euclid_polish_lab import ensemble as ens
+from euclid_polish_lab import ensemble_registry as er
 
 
 def _mk_member(base, i, *, loss_best=False):

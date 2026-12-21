@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.web import euclid_session
-from euclid_polish.web import remote as web_remote
-from euclid_polish.web.app import create_app
+from euclid_polish_lab.web import euclid_session
+from euclid_polish_lab.web import remote as web_remote
+from euclid_polish_lab.web.app import create_app
 
 
 @pytest.fixture

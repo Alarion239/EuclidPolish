@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from euclid_polish.catalog import archives
-from euclid_polish.catalog import downloader as D
+from euclid_polish_lab.catalog import archives
+from euclid_polish_lab.catalog import downloader as D
 from tests._stand_ins import ArchiveJob
 
 

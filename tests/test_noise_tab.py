@@ -10,8 +10,8 @@ import pytest
 
 from euclid_polish.config import Config
 from euclid_polish.sky.observation.mer_noise_levels import load_mer_noise_levels
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers.noise_levels import (
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers.noise_levels import (
     jittered_counts,
     log10_edges,
     noise_levels_payload,
@@ -127,7 +127,7 @@ def test_noise_page_and_api_route():
 def test_noise_tab_is_registered_in_the_route_manifest():
     """The Noise view is the Synthetic workspace's ``noise`` tab; the old
     ``/noise`` URL redirects there (contract C1, read by Flask and the SPA)."""
-    manifest = json.loads((ROOT / "euclid_polish/web/spa_routes.json").read_text())
+    manifest = json.loads((ROOT / "euclid_polish_lab/web/spa_routes.json").read_text())
     synthetic = next(w for w in manifest["workspaces"] if w["id"] == "synthetic")
     assert synthetic["path"] == "/synthetic"
     assert "noise" in synthetic["tabs"]

@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from euclid_polish.catalog import archives
-from euclid_polish.population import archive
+from euclid_polish_lab.catalog import archives
+from euclid_polish_lab.population import archive
 from tests._stand_ins import ArchiveJob
 
 

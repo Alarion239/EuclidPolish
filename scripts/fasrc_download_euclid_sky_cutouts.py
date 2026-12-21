@@ -15,7 +15,7 @@ downloads generic 4-band cutouts inside a circular footprint:
   2. Write the positions to ``$output_dir/sky_positions.csv`` (columns
      ``id, ra, dec`` plus an all-NaN ``magnitude``).
   3. For each position, fetch all four Euclid bands (VIS + NISP Y/J/H)
-     via :func:`euclid_polish.catalog.downloader.fetch_cutout_at` and
+     via :func:`euclid_polish_lab.catalog.downloader.fetch_cutout_at` and
      bundle them into a single multi-HDU FITS at
      ``$output_dir/cutouts/sky_NNNN.fits`` with one ``ImageHDU`` per
      band (``EXTNAME`` in ``VIS``, ``Y_E``, ``J_E``, ``H_E``).
@@ -42,14 +42,14 @@ _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-from euclid_polish.catalog.sky_fields import vis_samples
-from euclid_polish.catalog.sky_fields.bundles import SkyPosition
-from euclid_polish.catalog.sky_fields.four_band import download_four_band
-from euclid_polish.catalog.sky_fields.parent_cutout import cutout_side_arcsec
-from euclid_polish.catalog.sky_fields.pointings import uniform_disk_positions
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import archive_download, archive_plan
 from euclid_polish.observability.reporter import Reporter
+from euclid_polish_lab.catalog.sky_fields import vis_samples
+from euclid_polish_lab.catalog.sky_fields.bundles import SkyPosition
+from euclid_polish_lab.catalog.sky_fields.four_band import download_four_band
+from euclid_polish_lab.catalog.sky_fields.parent_cutout import cutout_side_arcsec
+from euclid_polish_lab.catalog.sky_fields.pointings import uniform_disk_positions
+from euclid_polish_lab.eval.real_tiles import archive_download, archive_plan
 
 #: Downloads at the same time, by mode. The cutout service fails often when several large VIS cutouts are
 #: asked for at once; the same requests succeed one after the other.

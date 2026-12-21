@@ -13,8 +13,6 @@ import numpy as np
 import pytest
 import tensorflow as tf
 
-from euclid_polish import ensemble as ens_mod
-from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.model import Model
 from euclid_polish.training.isotropy import (
     DEFAULT_KNEE_E,
@@ -24,10 +22,12 @@ from euclid_polish.training.isotropy import (
     MultiScaleIsotropy,
     ResidualIsotropy,
 )
-from euclid_polish.training.members import continue_identity
 from euclid_polish.training.models.wdsr import wdsr
 from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.trainer import Trainer
+from euclid_polish_lab import ensemble as ens_mod
+from euclid_polish_lab.ensemble import MemberTrainSpec, train_members
+from euclid_polish_lab.training.members import continue_identity
 from scripts.train_ensemble import build_specs, parse_args
 from tests._stand_ins import UntrainedModel
 

@@ -13,8 +13,8 @@ import numpy as np
 import pytest
 import tensorflow as tf
 
-from euclid_polish.eval import jwst_tiles
-from euclid_polish.eval.stored_models import (
+from euclid_polish_lab.eval import jwst_tiles
+from euclid_polish_lab.eval.stored_models import (
     checkpoints,
     milestone_scores,
     milestones,
@@ -24,8 +24,8 @@ from euclid_polish.eval.stored_models import (
     score_store,
     scoring,
 )
-from euclid_polish.io import fasrc_cache
-from euclid_polish.web.helpers import milestones as console_milestones
+from euclid_polish_lab.io import fasrc_cache
+from euclid_polish_lab.web.helpers import milestones as console_milestones
 from scripts import process_milestones as pm
 
 

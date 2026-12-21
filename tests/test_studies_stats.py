@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from euclid_polish.studies import stats
+from euclid_polish_lab.studies import stats
 
 
 def test_paired_bootstrap_recovers_a_known_shift():

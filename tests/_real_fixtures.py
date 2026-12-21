@@ -12,13 +12,13 @@ import numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
-from euclid_polish.eval.jwst_fields import nexus_mosaics
-from euclid_polish.eval.real_tiles import listing, nexus, pairs, poster
-from euclid_polish.eval.stored_models import checkpoints, locations, model_specs
-from euclid_polish.io import disk
-from euclid_polish.web.helpers import jwst_euclid, sky_atlas
+from euclid_polish_lab import ensemble_registry
+from euclid_polish_lab.eval.jwst_fields import nexus_mosaics
+from euclid_polish_lab.eval.real_tiles import listing, nexus, pairs, poster
+from euclid_polish_lab.eval.stored_models import checkpoints, locations, model_specs
+from euclid_polish_lab.io import disk
+from euclid_polish_lab.web.helpers import jwst_euclid, sky_atlas
 
 NEXUS_RA, NEXUS_DEC = 268.4625, 65.19917
 #: The active members and the production model of :func:`stub_models`.

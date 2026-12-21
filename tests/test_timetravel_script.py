@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from euclid_polish.tracking.store import TrackingStore
+from euclid_polish_lab.tracking.store import TrackingStore
 from scripts import timetravel as cli
 
 _COMMIT = "0123456789abcdef0123456789abcdef01234567"

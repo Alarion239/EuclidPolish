@@ -37,10 +37,10 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from euclid_polish.config import Config
-from euclid_polish.tracking import TrackingError, default_store
-from euclid_polish.tracking import sync as tracking_sync
-from euclid_polish.web import fasrc_config
-from euclid_polish.web.remote import SSHConfig, SSHError, SSHSession
+from euclid_polish_lab.tracking import TrackingError, default_store
+from euclid_polish_lab.tracking import sync as tracking_sync
+from euclid_polish_lab.web import fasrc_config
+from euclid_polish_lab.web.remote import SSHConfig, SSHError, SSHSession
 
 
 def _print_json(obj) -> None:

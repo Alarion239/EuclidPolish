@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from flask import Flask, jsonify
 
-from euclid_polish.web.route_table import RouteTable
+from euclid_polish_lab.web.route_table import RouteTable
 
 pytestmark = pytest.mark.web
 

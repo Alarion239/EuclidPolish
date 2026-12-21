@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from euclid_polish.population.fields import detections
-from euclid_polish.population.fields.detections import (
+from euclid_polish_lab.population.fields import detections
+from euclid_polish_lab.population.fields.detections import (
     DetectionAccumulator,
     detection_payload,
 )

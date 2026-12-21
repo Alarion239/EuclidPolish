@@ -6,16 +6,16 @@ import pytest
 from astropy.io import fits
 
 from euclid_polish.io.checksums import file_sha256
-from euclid_polish.noise_assessment import BANDS
-from euclid_polish.noise_assessment.archive import (
+from euclid_polish_lab.noise_assessment import BANDS
+from euclid_polish_lab.noise_assessment.archive import (
     Archive,
     acquire_mer,
     freeze_example_references,
     read_json,
     save_json,
 )
-from euclid_polish.noise_assessment.exposures import native_conversion
-from euclid_polish.noise_assessment.measurement import crop_to_patch, measure_mer, select_validation
+from euclid_polish_lab.noise_assessment.exposures import native_conversion
+from euclid_polish_lab.noise_assessment.measurement import crop_to_patch, measure_mer, select_validation
 
 
 def test_mer_resume_preserves_completed_exposure_results_and_provenance(tmp_path):

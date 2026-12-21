@@ -20,8 +20,8 @@ import numpy as np
 from astropy.table import Table
 from pyvo import dal as pyvo_dal
 
-from euclid_polish.catalog import archives
 from euclid_polish.photometry import ab_mag_to_uJy, uJy_to_ab_mag
+from euclid_polish_lab.catalog import archives
 
 _NUMBER = r"([0-9.eE+-]+)"
 _BANDS = ("vis", "y", "j", "h")

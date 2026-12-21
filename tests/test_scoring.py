@@ -9,9 +9,9 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from euclid_polish.eval.stored_models import score_store, scoring
 from euclid_polish.image import Image, Role
 from euclid_polish.image.tfio import write_images
+from euclid_polish_lab.eval.stored_models import score_store, scoring
 
 
 def _records(folder: Path, name: str, role: Role, indices: range) -> None:

@@ -11,10 +11,10 @@ import pytest
 from euclid_polish.sky.generation.priors.euclid_galaxy_prior import (
     JOINT_EUCLID_GALAXY_VERSION,
 )
-from euclid_polish.web import fasrc_config
-from euclid_polish.web.steps.base import FASRCPipelineStep
-from euclid_polish.web.steps.registry import REGISTRY
-from euclid_polish.web.steps.resources import StepResources
+from euclid_polish_lab.web import fasrc_config
+from euclid_polish_lab.web.steps.base import FASRCPipelineStep
+from euclid_polish_lab.web.steps.registry import REGISTRY
+from euclid_polish_lab.web.steps.resources import StepResources
 from tests._stand_ins import active_populations
 
 
@@ -47,11 +47,11 @@ class TestSbatchRendering:
             "large_locus": "y" * 140_000,
         }
         monkeypatch.setattr(
-            "euclid_polish.web.helpers.population_calibration.joint_galaxy_state",
+            "euclid_polish_lab.web.helpers.population_calibration.joint_galaxy_state",
             lambda: {"active": joint, "candidate": joint, "is_active": True},
         )
         monkeypatch.setattr(
-            "euclid_polish.web.helpers.population_calibration.star_state",
+            "euclid_polish_lab.web.helpers.population_calibration.star_state",
             lambda: {"active": stars, "is_active": True},
         )
 

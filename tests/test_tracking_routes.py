@@ -1,4 +1,4 @@
-"""Route-level tests for the tracking routes behind the Notebook workspace (euclid_polish.web.app)."""
+"""Route-level tests for the tracking routes behind the Notebook workspace (euclid_polish_lab.web.app)."""
 
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ import os
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.tracking import default_store
-from euclid_polish.tracking import timetravel as tt
-from euclid_polish.web import remote
-from euclid_polish.web.app import create_app
+from euclid_polish_lab.tracking import default_store
+from euclid_polish_lab.tracking import timetravel as tt
+from euclid_polish_lab.web import remote
+from euclid_polish_lab.web.app import create_app
 
 
 @pytest.fixture

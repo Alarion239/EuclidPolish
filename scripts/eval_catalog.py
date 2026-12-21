@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Run the SR model over a catalog of real targets (local CLI).
 
-Thin wrapper over :func:`euclid_polish.eval.catalog_runner.run_catalog_eval`,
+Thin wrapper over :func:`euclid_polish_lab.eval.catalog_runner.run_catalog_eval`,
 the single-catalog loop (the console runs the grouped evaluation,
-:mod:`euclid_polish.eval.grouped_runner`, which reuses its per-object pieces).
+:mod:`euclid_polish_lab.eval.grouped_runner`, which reuses its per-object pieces).
 Fetches a 4-band Euclid cutout at every catalog (RA, Dec), runs the model, and
 writes per-object FITS (``SR.fits`` + ``original_stack.fits``) +
 ``manifest.csv``. PNG rendering is left to the gallery (local, on demand).
@@ -28,8 +28,8 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from euclid_polish.config import Config
-from euclid_polish.eval import catalog_runner
 from euclid_polish.training.settings import NetworkSettings
+from euclid_polish_lab.eval import catalog_runner
 
 
 def _parse_args(argv=None) -> argparse.Namespace:

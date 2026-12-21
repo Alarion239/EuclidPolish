@@ -9,10 +9,10 @@ import pytest
 
 from euclid_polish.image import Image
 from euclid_polish.image.metrics import psnr
-from euclid_polish.io.archive_values import number_of
 from euclid_polish.io.checksums import file_sha256
 from euclid_polish.io.tolerant import as_flag, comma_list, finite, read_json, truthy
-from euclid_polish.observability.resource_advisor.slurm_text import parse_float
+from euclid_polish_lab.io.archive_values import number_of
+from euclid_polish_lab.observability.resource_advisor.slurm_text import parse_float
 
 
 @pytest.mark.parametrize("value", [None, "", " ", "abc", "nan", math.nan, math.inf, "-inf", [1.0]])

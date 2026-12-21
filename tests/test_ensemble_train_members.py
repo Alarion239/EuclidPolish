@@ -7,11 +7,11 @@ import sys
 
 import pytest
 
-from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
-from euclid_polish.ensemble import MemberTrainSpec, TrainingDiverged, train_members
 from euclid_polish.training.origin import write_origin
 from euclid_polish.training.settings import NetworkSettings
+from euclid_polish_lab import ensemble as ens_mod
+from euclid_polish_lab.ensemble import MemberTrainSpec, TrainingDiverged, train_members
 from scripts import train_ensemble
 
 
@@ -188,7 +188,7 @@ def test_a_member_without_a_best_checkpoint_did_not_finish(tmp_path, monkeypatch
 def test_the_script_does_not_claim_success_for_a_diverged_member(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(ens_mod, "Model", _DivergingModel)
     monkeypatch.setattr(_DivergingModel, "bad", ("member_00",))
-    monkeypatch.setattr("euclid_polish.training.members._record_noise_model", lambda path: "same")
+    monkeypatch.setattr("euclid_polish_lab.training.members._record_noise_model", lambda path: "same")
     monkeypatch.setenv("TMPDIR", str(tmp_path))
     records = tmp_path / "records"
     records.mkdir()
@@ -209,7 +209,7 @@ def test_unfitting_records_stop_the_script_before_they_are_copied(tmp_path, monk
     records.mkdir()
     for name in ("dirty_train", "clean_train", "hr_train", "dirty_validate", "clean_validate", "hr_validate"):
         (records / f"{name}.tfrecord").touch()
-    monkeypatch.setattr("euclid_polish.training.members._record_noise_model", os.path.basename)
+    monkeypatch.setattr("euclid_polish_lab.training.members._record_noise_model", os.path.basename)
     monkeypatch.setattr(train_ensemble, "stage_records", lambda *args, **kw: pytest.fail("copied the records"))
     monkeypatch.setattr(sys, "argv", ["train_ensemble.py", "--count", "1", "--steps", "100",
                                       "--base-dir", str(tmp_path / "ens"), "--records-dir", str(records)])

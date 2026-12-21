@@ -24,7 +24,7 @@ if _PROJECT_ROOT not in sys.path:
 # SLURM jobs to real FASRC through the test author's own credentials.
 #
 # Setting the env var at module import time (BEFORE any test imports
-# ``euclid_polish.web.app``) guarantees that ``_try_startup_ssh_connect``
+# ``euclid_polish_lab.web.app``) guarantees that ``_try_startup_ssh_connect``
 # is a no-op for the entire pytest run. Tests that want to install
 # their own stub via ``monkeypatch.setattr(remote.STATE, "ssh", stub)``
 # now actually keep that stub in effect.
@@ -56,16 +56,16 @@ os.environ.setdefault("EUCLID_POLISH_ALLOW_PSF_FALLBACK", "1")
 # monkeypatch reverts to this session-default no-op.
 #
 # The package imports below sit AFTER the env var on purpose (module scope,
-# never inside a fixture): nothing may import ``euclid_polish.web`` before
+# never inside a fixture): nothing may import ``euclid_polish_lab.web`` before
 # the auto-connect kill switch is set.
 import pytest as _pytest
 
 from euclid_polish.config import Config
-from euclid_polish.tracking import timetravel as _timetravel
-from euclid_polish.web import fasrc_jobs as _fasrc_jobs
-from euclid_polish.web import fasrc_queue as _fasrc_queue
-from euclid_polish.web import remote
-from euclid_polish.web.jobs import REGISTRY
+from euclid_polish_lab.tracking import timetravel as _timetravel
+from euclid_polish_lab.web import fasrc_jobs as _fasrc_jobs
+from euclid_polish_lab.web import fasrc_queue as _fasrc_queue
+from euclid_polish_lab.web import remote
+from euclid_polish_lab.web.jobs import REGISTRY
 
 #: The data folder of this process when the run starts. ``Config`` reads its variable at every call, and the
 #: fixture below points the variable at a temporary folder for child processes only.

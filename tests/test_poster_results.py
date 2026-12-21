@@ -11,7 +11,7 @@ from flask import Flask
 from PIL import Image
 
 from euclid_polish.config import Config
-from euclid_polish.web.routes import poster
+from euclid_polish_lab.web.routes import poster
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x01" * 32
 FITS = b"SIMPLE  =                    T" + b" " * 50

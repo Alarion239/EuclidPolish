@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from euclid_polish.eval import flux_conservation as fc
+from euclid_polish_lab.eval import flux_conservation as fc
 
 
 def _galaxy(n=96, x0=47.3, y0=48.6, a=6.0, q=0.4, pa_deg=30.0, flux=1e4):

@@ -9,14 +9,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
-from euclid_polish.eval.stored_models import model_specs
-from euclid_polish.observability.job_log import JobLog, JobRecord
-from euclid_polish.web import fasrc_jobs
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import panel
-from euclid_polish.web.routes import ensemble as routes
+from euclid_polish_lab import ensemble_registry
+from euclid_polish_lab.eval.stored_models import model_specs
+from euclid_polish_lab.observability.job_log import JobLog, JobRecord
+from euclid_polish_lab.web import fasrc_jobs
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import panel
+from euclid_polish_lab.web.routes import ensemble as routes
 
 
 class _Cap:

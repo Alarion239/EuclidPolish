@@ -24,8 +24,8 @@ import numpy as np
 from astropy.table import Table
 
 from euclid_polish.config import Config
-from euclid_polish.eval.flux_conservation import PULL_EDGES, binned_median, isolated
 from euclid_polish.photometry import uJy_to_electrons
+from euclid_polish_lab.eval.flux_conservation import PULL_EDGES, binned_median, isolated
 
 KEY = "kron_vis"
 

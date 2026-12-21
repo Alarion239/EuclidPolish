@@ -4,10 +4,10 @@ starting on SLURM and dying on a cryptic python ENOENT)."""
 
 from __future__ import annotations
 
-from euclid_polish.web import fasrc_config
-from euclid_polish.web.cluster.submission import submit_sbatch_script
-from euclid_polish.web.steps.registry import REGISTRY
-from euclid_polish.web.steps.resources import StepResources
+from euclid_polish_lab.web import fasrc_config
+from euclid_polish_lab.web.cluster.submission import submit_sbatch_script
+from euclid_polish_lab.web.steps.registry import REGISTRY
+from euclid_polish_lab.web.steps.resources import StepResources
 
 
 class _FakeSSH:

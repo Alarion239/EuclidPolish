@@ -11,8 +11,8 @@ import os
 
 import pytest
 
-from euclid_polish.io import atomic as atomic_files
-from euclid_polish.io import fs_stamp
+from euclid_polish_lab.io import atomic as atomic_files
+from euclid_polish_lab.io import fs_stamp
 
 
 def test_two_temps_for_one_destination_never_collide(tmp_path):

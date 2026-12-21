@@ -11,9 +11,7 @@ import numpy as np
 import pytest
 import tensorflow as tf
 
-from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
-from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.model import Model, loss_floor_e
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.sky.observation import observation_simulator as obs_mod
@@ -27,7 +25,9 @@ from euclid_polish.sky.observation.noise import (
 from euclid_polish.training.augmentation import asinh_stretch_multi_knee
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from euclid_polish.training.losses import knee_floored_loss, knee_stretched_loss, l2_loss
-from euclid_polish.training.members import continue_identity
+from euclid_polish_lab import ensemble as ens_mod
+from euclid_polish_lab.ensemble import MemberTrainSpec, train_members
+from euclid_polish_lab.training.members import continue_identity
 from scripts.train_ensemble import build_specs, parse_args
 from tests._stand_ins import UntrainedModel
 

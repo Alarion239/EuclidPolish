@@ -1,4 +1,4 @@
-"""JSON error responses by path prefix (``euclid_polish.web.errors``).
+"""JSON error responses by path prefix (``euclid_polish_lab.web.errors``).
 
 Flask keeps ONE handler per exception class, so route modules must not each
 register ``@app.errorhandler(HTTPException)`` — the last one would silently
@@ -11,9 +11,9 @@ from __future__ import annotations
 import pytest
 from werkzeug.exceptions import HTTPException
 
-from euclid_polish.web import errors
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import viewer_data
+from euclid_polish_lab.web import errors
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import viewer_data
 
 
 @pytest.fixture

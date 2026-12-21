@@ -20,7 +20,7 @@ with ``--save`` — to the standard artifact path the WebUI then fetches.
       longer draws this PNG (its ``/tng/histograms.png`` route was removed in
       9c085b8; Synthetic › Galaxies plots the properties from local CSVs);
       this CLI mode is kept for debugging on the node.
-      The property + plotting logic lives in ``euclid_polish.tng.properties``.
+      The property + plotting logic lives in ``euclid_polish_lab.tng.properties``.
 
 Galaxies are self-enumerated from the download tree — every
 ``<tng_dir>/<subhalo_id>/`` that holds a ``.done`` marker.
@@ -52,14 +52,14 @@ from euclid_polish.observability.reporter import Reporter
 from euclid_polish.tng._image import block_mean, load_tng_plane
 from euclid_polish.tng.atlas import TNGGalaxy
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage
-from euclid_polish.tng.properties import (
+from euclid_polish.tng.types import TNG_FITS_BANDS
+from euclid_polish.visualization.base import grayscale_norm
+from euclid_polish_lab.tng.properties import (
     fig_to_png,
     load_api_key,
     placeholder_png,
     render_histograms_for_ids,
 )
-from euclid_polish.tng.types import TNG_FITS_BANDS
-from euclid_polish.visualization.base import grayscale_norm
 
 ORIENTATIONS: tuple[int, ...] = (1, 2, 3, 4, 5)
 GRID_GALAXIES = 5
@@ -118,7 +118,7 @@ def pick_ids(ids: list[str], k: int, seed: int) -> list[str]:
 def render_histograms(tng_dir: str, *, api_key: str = "",
                       max_workers: int = 16, reporter=None) -> bytes:
     """Enumerate the locally-downloaded galaxies, then plot (CLI/debug path;
-    the fetch + plotting live in euclid_polish.tng.properties)."""
+    the fetch + plotting live in euclid_polish_lab.tng.properties)."""
     return render_histograms_for_ids(
         tng_dir, list_downloaded_ids(tng_dir), api_key,
         max_workers=max_workers, reporter=reporter)

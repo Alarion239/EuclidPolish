@@ -9,14 +9,6 @@ import numpy as np
 import pytest
 
 from euclid_polish.photometry import ab_mag_to_uJy
-from euclid_polish.population.conditional_color_sfr_fit import (
-    COLOR_SFR_MODEL_VERSION,
-    COLOR_SFR_SPLIT_CENSOR_LOGSFR,
-    color_sfr_split_problem,
-    fit_conditional_color_sfr_payload,
-    read_color_sfr_rows,
-    weighted_mid_quantiles,
-)
 from euclid_polish.sky.generation.priors.conditional_color_sfr import (
     ConditionalColorSFRSampler,
     ratios_to_colors,
@@ -24,6 +16,14 @@ from euclid_polish.sky.generation.priors.conditional_color_sfr import (
 from euclid_polish.sky.generation.priors.euclid_galaxy_prior import (
     RADIUS_MODEL_VERSION,
     ConditionalRadiusLaw,
+)
+from euclid_polish_lab.population.conditional_color_sfr_fit import (
+    COLOR_SFR_MODEL_VERSION,
+    COLOR_SFR_SPLIT_CENSOR_LOGSFR,
+    color_sfr_split_problem,
+    fit_conditional_color_sfr_payload,
+    read_color_sfr_rows,
+    weighted_mid_quantiles,
 )
 
 _CSV_COLUMNS = [

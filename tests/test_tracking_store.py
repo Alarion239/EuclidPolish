@@ -1,4 +1,4 @@
-"""Tests for the experiment-tracking store (euclid_polish.tracking.store)."""
+"""Tests for the experiment-tracking store (euclid_polish_lab.tracking.store)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from euclid_polish.tracking.store import (
+from euclid_polish_lab.tracking.store import (
     _PROJECT_ROOT,
     TrackingError,
     TrackingStore,

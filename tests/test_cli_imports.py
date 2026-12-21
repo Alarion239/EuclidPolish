@@ -9,7 +9,7 @@ from __future__ import annotations
 
 
 def test_cli_module_imports():
-    import euclid_polish.cli.main  # noqa: F401
+    import euclid_polish_lab.cli.main  # noqa: F401
 
 
 def test_run_pipeline_script_imports():

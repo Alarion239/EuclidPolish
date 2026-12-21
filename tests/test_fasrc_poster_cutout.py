@@ -21,8 +21,8 @@ import scripts.fasrc_poster_cutout as poster
 from euclid_polish.config import Config
 from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulatorConfig
-from euclid_polish.web import fasrc_config
-from euclid_polish.web.steps.registry import REGISTRY
+from euclid_polish_lab.web import fasrc_config
+from euclid_polish_lab.web.steps.registry import REGISTRY
 from tests._production_fixtures import FakeProductionModel
 from tests._star_fixtures import fixture_star_color_model
 
@@ -344,10 +344,10 @@ def activated(monkeypatch):
              "large_locus": "y" * 140_000}
     state = {"active": joint, "candidate": joint, "is_active": True}
     monkeypatch.setattr(
-        "euclid_polish.web.helpers.population_calibration.joint_galaxy_state",
+        "euclid_polish_lab.web.helpers.population_calibration.joint_galaxy_state",
         lambda: state)
     monkeypatch.setattr(
-        "euclid_polish.web.helpers.population_calibration.active_star",
+        "euclid_polish_lab.web.helpers.population_calibration.active_star",
         lambda: stars)
     return SimpleNamespace(joint=joint, stars=stars, state=state)
 

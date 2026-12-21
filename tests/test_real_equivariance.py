@@ -9,14 +9,10 @@ import pytest
 import tensorflow as tf
 import tf_keras
 
-from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
-from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.model import Model
-from euclid_polish.sky.observation import q1_mer_tiles
-from euclid_polish.sky.observation.q1_fields import q1_field_for
 from euclid_polish.training.equivariance import (
     D4_ORDER,
     RealEquivariance,
@@ -30,12 +26,16 @@ from euclid_polish.training.equivariance import (
     step_code,
 )
 from euclid_polish.training.losses import channel_balanced_loss, l2_loss
-from euclid_polish.training.members import continue_identity
 from euclid_polish.training.models.output_knee import LearnedOutputKnee
 from euclid_polish.training.models.wdsr import wdsr
 from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.settings import DEFAULT_EQUIVARIANCE_MASK, DEFAULT_EQUIVARIANCE_RAMP
 from euclid_polish.training.trainer import Trainer
+from euclid_polish_lab import ensemble as ens_mod
+from euclid_polish_lab.ensemble import MemberTrainSpec, train_members
+from euclid_polish_lab.sky.observation import q1_mer_tiles
+from euclid_polish_lab.sky.observation.q1_fields import q1_field_for
+from euclid_polish_lab.training.members import continue_identity
 from scripts.build_real_equivariance_tiles import (
     EDGE_MARGIN_DEG,
     candidate_tiles,

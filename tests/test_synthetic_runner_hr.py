@@ -8,10 +8,10 @@ import pytest
 from astropy.io import fits
 
 from euclid_polish.config import Config
-from euclid_polish.eval import synthetic_runner as sr
-from euclid_polish.eval.catalog_runner import EVAL_HR_SIZE, EVAL_LR_SIZE
-from euclid_polish.eval.synthetic_stamps import fitting_sources, plan_stamps
 from euclid_polish.image import Image
+from euclid_polish_lab.eval import synthetic_runner as sr
+from euclid_polish_lab.eval.catalog_runner import EVAL_HR_SIZE, EVAL_LR_SIZE
+from euclid_polish_lab.eval.synthetic_stamps import fitting_sources, plan_stamps
 from tests._production_fixtures import FakeProductionModel
 
 

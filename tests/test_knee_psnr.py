@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from euclid_polish.eval.knee_psnr import (
+from euclid_polish_lab.eval.knee_psnr import (
     KNEE_GRID_E,
     integrated_psnr,
     knee_psnr,

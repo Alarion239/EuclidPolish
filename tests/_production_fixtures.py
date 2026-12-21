@@ -5,7 +5,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from euclid_polish.eval.model_identity import ModelIdentity
+from euclid_polish_lab.eval.model_identity import ModelIdentity
 
 
 class FakeProductionModel:

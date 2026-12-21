@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from euclid_polish.io.damaged import DamagedFileError
-from euclid_polish.observability.job_log import JobLog, JobRecord
+from euclid_polish_lab.observability.job_log import JobLog, JobRecord
 
 
 def _rows(path: Path) -> list[dict]:

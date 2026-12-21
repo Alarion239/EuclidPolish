@@ -29,7 +29,7 @@ Frames are dated to their extraction (netscratch purges files whose
 modification time is over 90 days old; the archives' 2023 timestamps got
 freshly downloaded frames swept). At the end the finished galaxies are
 compressed into the permanent store in lab storage
-(``EUCLID_POLISH_TNG_STORE_DIR``; ``python -m euclid_polish.tng.atlas_store
+(``EUCLID_POLISH_TNG_STORE_DIR``; ``python -m euclid_polish_lab.tng.atlas_store
 archive`` does the same by hand).
 
 API key — the IllustrisTNG public API needs your *personal* token
@@ -74,7 +74,7 @@ import contextlib
 
 from euclid_polish.config import Config
 from euclid_polish.observability.reporter import Reporter
-from euclid_polish.tng.atlas_store import archive_to_store
+from euclid_polish_lab.tng.atlas_store import archive_to_store
 
 # Reuse the single-galaxy script's battle-tested API helpers + filter so the
 # atlas-listing parsing and the Euclid-only member regex live in one place.
@@ -289,7 +289,7 @@ def _archive_into_store(out_dir: str, workers: int) -> None:
         result = archive_to_store(out_dir, store, workers=workers)
     except OSError as e:                  # e.g. the lab quota: the downloads stand
         print(f"  ⚠ atlas store not updated ({type(e).__name__}: {e}); re-run "
-              "`python -m euclid_polish.tng.atlas_store archive`")
+              "`python -m euclid_polish_lab.tng.atlas_store archive`")
         return
     print(f"  atlas store      = {store}: {result['archived']} galaxies archived, "
           f"{result['store_galaxies']} held in {int(result['store_bytes']) / 2**30:.1f} GiB")
@@ -306,7 +306,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="Root for the per-galaxy folders: the scratch working copy "
                         f"(default {Config.TNG_SKIRT_DIR}). The compressed store in "
                         "lab storage is filled from it afterwards with "
-                        "`python -m euclid_polish.tng.atlas_store archive`.")
+                        "`python -m euclid_polish_lab.tng.atlas_store archive`.")
     p.add_argument("--first", default="",
                    help="Comma list of subhalo ids to fetch before all others.")
     p.add_argument("--workers", type=int, default=16,

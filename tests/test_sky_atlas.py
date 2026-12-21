@@ -10,13 +10,13 @@ import threading
 
 import pytest
 
-from euclid_polish.catalog import jwst_discovery, jwst_overlap
-from euclid_polish.eval.jwst_fields import locations, nexus_field, nexus_pair, pair_download, pair_input
 from euclid_polish.io.damaged import DamagedFileError
-from euclid_polish.population.census import files
-from euclid_polish.sky.observation import q1_mer_tiles
-from euclid_polish.web import app as web_app
-from euclid_polish.web.helpers import sky_atlas
+from euclid_polish_lab.catalog import jwst_discovery, jwst_overlap
+from euclid_polish_lab.eval.jwst_fields import locations, nexus_field, nexus_pair, pair_download, pair_input
+from euclid_polish_lab.population.census import files
+from euclid_polish_lab.sky.observation import q1_mer_tiles
+from euclid_polish_lab.web import app as web_app
+from euclid_polish_lab.web.helpers import sky_atlas
 from tests import _real_fixtures as fx
 from tests._stand_ins import wait_for_job
 

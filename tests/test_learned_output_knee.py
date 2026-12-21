@@ -12,8 +12,6 @@ from tf_keras.initializers import Constant
 from tf_keras.layers import Input, Lambda, Layer, UpSampling2D
 from tf_keras.models import Model as KerasModel
 
-from euclid_polish import ensemble as ens_mod
-from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.model import Model
 from euclid_polish.training.augmentation import asinh_stretch_multi_knee, stretch_pair
 from euclid_polish.training.inference import (
@@ -41,6 +39,8 @@ from euclid_polish.training.models.output_knee import (
 from euclid_polish.training.models.wdsr import wdsr
 from euclid_polish.training.settings import DEFAULT_OUTPUT_KNEE_E
 from euclid_polish.training.trainer import Trainer
+from euclid_polish_lab import ensemble as ens_mod
+from euclid_polish_lab.ensemble import MemberTrainSpec, train_members
 from scripts.train_ensemble import build_specs, parse_args
 from tests._stand_ins import UntrainedModel
 

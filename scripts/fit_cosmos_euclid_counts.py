@@ -30,9 +30,9 @@ os.environ.setdefault(
 import numpy as np
 
 from euclid_polish.config import Config
-from euclid_polish.io.atomic import write_text
 from euclid_polish.io.checksums import file_sha256
-from euclid_polish.population.joint_galaxy import (
+from euclid_polish_lab.io.atomic import write_text
+from euclid_polish_lab.population.joint_galaxy import (
     COSMOS_AREA_ARCMIN2,
     COSMOS_FIT_MAG_MAX,
     COSMOS_FIT_MAG_MIN,
@@ -46,20 +46,20 @@ from euclid_polish.population.joint_galaxy import (
     read_phz_population,
     validate_physical_conditionals,
 )
-from euclid_polish.population.joint_galaxy.cross_validation import cross_validate_euclid_response
-from euclid_polish.population.joint_galaxy.diagnostics import fit_diagnostics
-from euclid_polish.population.joint_galaxy.fit_quality import (
+from euclid_polish_lab.population.joint_galaxy.cross_validation import cross_validate_euclid_response
+from euclid_polish_lab.population.joint_galaxy.diagnostics import fit_diagnostics
+from euclid_polish_lab.population.joint_galaxy.fit_quality import (
     fit_quality,
     parameter_rows,
     redshift_checks,
 )
-from euclid_polish.population.joint_galaxy.grids import EUCLID_UNRESOLVED_RADIUS_ARCSEC
-from euclid_polish.population.joint_galaxy.survey_fit import fit_surveys
-from euclid_polish.population.survey.galaxy_counts import (
+from euclid_polish_lab.population.joint_galaxy.grids import EUCLID_UNRESOLVED_RADIUS_ARCSEC
+from euclid_polish_lab.population.joint_galaxy.survey_fit import fit_surveys
+from euclid_polish_lab.population.survey.galaxy_counts import (
     read_q1_galaxy_aperture_counts,
     read_q1_galaxy_aperture_fit,
 )
-from euclid_polish.visualization import joint_population_fit as figures
+from euclid_polish_lab.visualization import joint_population_fit as figures
 
 # Every default resolves under Config.DATA_DIR, so EUCLID_POLISH_DATA_DIR moves
 # inputs and outputs together and the fit lands where its consumers read it.

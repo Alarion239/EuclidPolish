@@ -1,6 +1,6 @@
 """Unit tests for the TNG image-infographic render script (grid / stack).
 
-The property + histogram logic now lives in euclid_polish.tng.properties (see
+The property + histogram logic now lives in euclid_polish_lab.tng.properties (see
 test_tng_properties.py); this file covers the script's own bits: galaxy
 enumeration, seeded selection, the 5×5 grid + RGB/downsample, the stacked
 multi-extension FITS, and the CLI (band validation + --save/--out output).

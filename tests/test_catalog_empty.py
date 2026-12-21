@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.catalog.catalog_object import CatalogObject, merge_new
 from euclid_polish.config import Config
 from euclid_polish.io.damaged import DamagedFileError
+from euclid_polish_lab.catalog.catalog_object import CatalogObject, merge_new
 
 
 def test_header_only_file_is_empty(tmp_path):

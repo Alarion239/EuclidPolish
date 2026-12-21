@@ -10,9 +10,9 @@ import io
 import numpy as np
 import pytest
 
-from euclid_polish.eval.knee_psnr import integrated_psnr
-from euclid_polish.studies import render, stats
-from euclid_polish.studies.store import StudyError, StudyStore
+from euclid_polish_lab.eval.knee_psnr import integrated_psnr
+from euclid_polish_lab.studies import render, stats
+from euclid_polish_lab.studies.store import StudyError, StudyStore
 from tests._studies_fixtures import LABELS, STUDY_ID, place_study
 
 MAGIC = {"png": b"\x89PNG", "pdf": b"%PDF", "svg": b"<?xml"}

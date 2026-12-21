@@ -12,7 +12,7 @@ import json
 import numpy as np
 import pytest
 
-from euclid_polish.observability import resource_advisor as ra
+from euclid_polish_lab.observability import resource_advisor as ra
 
 # ---------------------------------------------------------------------------
 # Helpers

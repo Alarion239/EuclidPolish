@@ -9,7 +9,7 @@ Public surface:
     sets to point at the per-job events file.
 
 The ledger of the console's cluster jobs, ``JobLog`` and ``JobRecord``, is lab code in
-:mod:`euclid_polish.observability.job_log`.
+:mod:`euclid_polish_lab.observability.job_log`.
 """
 
 from typing import TYPE_CHECKING

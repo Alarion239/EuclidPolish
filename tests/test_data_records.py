@@ -19,16 +19,16 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from euclid_polish import ensemble_registry
 from euclid_polish.config import Config
 from euclid_polish.image import Image, Role
-from euclid_polish.image import records as image_records
 from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.psf.psf_library import psf_kinds
 from euclid_polish.sky.generation.gen_provenance import begin_generation_run
-from euclid_polish.web import record_jobs
-from euclid_polish.web.helpers import sky_records
+from euclid_polish_lab import ensemble_registry
+from euclid_polish_lab.image import records as image_records
+from euclid_polish_lab.web import record_jobs
+from euclid_polish_lab.web.helpers import sky_records
 
 
 @dataclass

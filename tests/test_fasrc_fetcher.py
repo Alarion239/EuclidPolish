@@ -7,18 +7,18 @@ import os
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.web import fasrc_config
-from euclid_polish.web import fasrc_fetcher as ff
-from euclid_polish.web import remote as remote_module
-from euclid_polish.web.app import create_app
-from euclid_polish.web.fasrc_fetcher import (
+from euclid_polish_lab.web import fasrc_config
+from euclid_polish_lab.web import fasrc_fetcher as ff
+from euclid_polish_lab.web import remote as remote_module
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.fasrc_fetcher import (
     FetchResult,
     allowed_remote_roots,
     fetch_one_file,
     is_allowed_remote_path,
     local_path_for,
 )
-from euclid_polish.web.remote import STATE
+from euclid_polish_lab.web.remote import STATE
 
 # ---------------------------------------------------------------------------
 # Path safety

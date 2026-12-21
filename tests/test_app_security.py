@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.web.app import create_app
-from euclid_polish.web.security import TRUSTED_HOSTS
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.security import TRUSTED_HOSTS
 from tests._web_hosts import IPV6_LOOPBACK
 
 

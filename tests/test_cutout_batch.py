@@ -9,11 +9,11 @@ import pytest
 from astropy.io import fits
 from astropy.table import Table
 
-from euclid_polish.catalog import archives, downloader
-from euclid_polish.catalog.catalog_object import CatalogObject
-from euclid_polish.catalog.client import EuclidCatalog
-from euclid_polish.catalog.downloader import DownloadConfig
 from euclid_polish.config import Config
+from euclid_polish_lab.catalog import archives, downloader
+from euclid_polish_lab.catalog.catalog_object import CatalogObject
+from euclid_polish_lab.catalog.client import EuclidCatalog
+from euclid_polish_lab.catalog.downloader import DownloadConfig
 
 SIZE = 16
 

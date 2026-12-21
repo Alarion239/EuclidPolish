@@ -4,7 +4,7 @@
 Time-travel checks out a backup's git commit in a separate worktree and
 gives it isolated data/ckpt folders (read-only symlinked inputs, isolated
 outputs), then launches that OLD code as a second WebUI — your live work
-is never touched. See euclid_polish.tracking.timetravel.
+is never touched. See euclid_polish_lab.tracking.timetravel.
 
 Examples
 --------
@@ -32,10 +32,10 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from euclid_polish.config import Config
-from euclid_polish.tracking import TrackingError, default_store, dirty_warning
-from euclid_polish.tracking import timetravel as tt
-from euclid_polish.web import fasrc_config
-from euclid_polish.web.remote import SSHConfig, SSHError, SSHSession
+from euclid_polish_lab.tracking import TrackingError, default_store, dirty_warning
+from euclid_polish_lab.tracking import timetravel as tt
+from euclid_polish_lab.web import fasrc_config
+from euclid_polish_lab.web.remote import SSHConfig, SSHError, SSHSession
 
 
 def _print(obj) -> None:

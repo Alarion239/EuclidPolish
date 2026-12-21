@@ -10,8 +10,8 @@ from types import SimpleNamespace
 import pytest
 from astropy.table import Table
 
-from euclid_polish.catalog import archives, jwst_overlap
-from euclid_polish.catalog.jwst_overlap import (
+from euclid_polish_lab.catalog import archives, jwst_overlap
+from euclid_polish_lab.catalog.jwst_overlap import (
     distance_deg,
     is_direct_imaging,
     polygon_from_s_region,

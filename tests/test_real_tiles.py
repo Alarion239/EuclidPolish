@@ -9,9 +9,10 @@ import pytest
 from astropy.io import fits
 from astropy.wcs import WCS
 
-from euclid_polish.catalog import q1_cutouts
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import (
+from euclid_polish.photometry import adu_per_s_to_electrons_factor
+from euclid_polish_lab.catalog import q1_cutouts
+from euclid_polish_lab.eval.real_tiles import (
     cached_tiles,
     legacy_outputs,
     listing,
@@ -20,10 +21,9 @@ from euclid_polish.eval.real_tiles import (
     tile_entry,
     tile_results,
 )
-from euclid_polish.eval.stored_models import checkpoints, model_specs
-from euclid_polish.photometry import adu_per_s_to_electrons_factor
-from euclid_polish.sky.observation import q1_mer_tiles
-from euclid_polish.web.helpers import jwst_euclid, panel, tile_download
+from euclid_polish_lab.eval.stored_models import checkpoints, model_specs
+from euclid_polish_lab.sky.observation import q1_mer_tiles
+from euclid_polish_lab.web.helpers import jwst_euclid, panel, tile_download
 from tests import _real_fixtures as fx
 
 

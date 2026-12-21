@@ -6,8 +6,8 @@ import time
 
 import tqdm as tqdm_module
 
-from euclid_polish.web import jobs
-from euclid_polish.web.jobs import Job, JobRegistry, start_exclusive
+from euclid_polish_lab.web import jobs
+from euclid_polish_lab.web.jobs import Job, JobRegistry, start_exclusive
 
 
 def _wait_for_done(registry: JobRegistry, *job_ids: str) -> None:

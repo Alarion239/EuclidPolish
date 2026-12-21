@@ -20,11 +20,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from euclid_polish import ensemble_registry as er
 from euclid_polish.config import Config
-from euclid_polish.ensemble_registry import member_fingerprint
-from euclid_polish.eval.knee_psnr import KNEE_GRID_E, integrated_psnr, knee_psnr, stretched_truth
-from euclid_polish.eval.stored_models import (
+from euclid_polish.training.target_blur import blur_target_array
+from euclid_polish_lab import ensemble_registry as er
+from euclid_polish_lab.ensemble_registry import member_fingerprint
+from euclid_polish_lab.eval.knee_psnr import KNEE_GRID_E, integrated_psnr, knee_psnr, stretched_truth
+from euclid_polish_lab.eval.stored_models import (
     locations,
     model_specs,
     networks,
@@ -32,12 +33,11 @@ from euclid_polish.eval.stored_models import (
     scoring,
     training_time,
 )
-from euclid_polish.io import fasrc_cache
-from euclid_polish.observability.job_log import JobLog, JobRecord
-from euclid_polish.tracking import default_store
-from euclid_polish.training.target_blur import blur_target_array
-from euclid_polish.web import fasrc_jobs
-from euclid_polish.web.helpers import (
+from euclid_polish_lab.io import fasrc_cache
+from euclid_polish_lab.observability.job_log import JobLog, JobRecord
+from euclid_polish_lab.tracking import default_store
+from euclid_polish_lab.web import fasrc_jobs
+from euclid_polish_lab.web.helpers import (
     model_archive,
     model_pull,
     model_table,
@@ -45,9 +45,9 @@ from euclid_polish.web.helpers import (
     purge_requests,
     training_jobs,
 )
-from euclid_polish.web.helpers import universal_models as um
-from euclid_polish.web.helpers import universal_spectra as us
-from euclid_polish.web.remote import STATE
+from euclid_polish_lab.web.helpers import universal_models as um
+from euclid_polish_lab.web.helpers import universal_spectra as us
+from euclid_polish_lab.web.remote import STATE
 
 BANDS = ("VIS", "Y_E", "J_E", "H_E")
 KNEES6 = [0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from euclid_polish.population.color_sfr_mixture import xd_fit
+from euclid_polish_lab.population.color_sfr_mixture import xd_fit
 
 
 def _truth():

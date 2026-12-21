@@ -248,7 +248,7 @@ def test_release_choice_and_mosaic_runs(tile_files):
 
 def test_tile_indexes_cover_the_releases():
     root = Path(__file__).resolve().parents[1]
-    source = json.loads((root / "euclid_polish/sky/observation/q1_mer_tiles.json").read_text())
+    source = json.loads((root / "euclid_polish_lab/sky/observation/q1_mer_tiles.json").read_text())
     q1 = json.loads((root / "services/cutout/index/q1.json").read_text())
     col = {c: i for i, c in enumerate(q1["columns"])}
     centres = {r[col["tile"]]: (r[col["ra"]], r[col["dec"]]) for r in q1["tiles"]}

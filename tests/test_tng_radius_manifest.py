@@ -18,8 +18,8 @@ from euclid_polish.tng.radius_manifest import (
     ensure_manifest,
     validate_manifest,
 )
-from euclid_polish.tng.radius_summary import write_parameter_summary
 from euclid_polish.tng.renderer import TNGRenderer
+from euclid_polish_lab.tng.radius_summary import write_parameter_summary
 from tests._stand_ins import write_tng_frame
 
 

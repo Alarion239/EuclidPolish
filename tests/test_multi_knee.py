@@ -9,9 +9,7 @@ import numpy as np
 import pytest
 import tensorflow as tf
 
-from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
-from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.model import Model
 from euclid_polish.training.augmentation import (
     asinh_stretch,
@@ -27,6 +25,8 @@ from euclid_polish.training.inference import (
 from euclid_polish.training.losses import channel_balanced_loss, l2_loss
 from euclid_polish.training.models.common import evaluate
 from euclid_polish.training.models.wdsr import wdsr
+from euclid_polish_lab import ensemble as ens_mod
+from euclid_polish_lab.ensemble import MemberTrainSpec, train_members
 from scripts.train_ensemble import build_specs, parse_args
 from tests._stand_ins import UntrainedModel
 

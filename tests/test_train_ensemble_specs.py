@@ -10,7 +10,7 @@ import pytest
 from euclid_polish.config import Config
 from euclid_polish.forward.record_sets import provenance
 from euclid_polish.forward.record_sets.provenance import find_noise_model
-from euclid_polish.training.members import (
+from euclid_polish_lab.training.members import (
     CHANGED_PREFIX,
     require_current_validation_noise_model,
     require_matching_record_noise_models,
@@ -58,14 +58,14 @@ def test_a_record_file_names_its_noise_model_through_its_first_stamp(monkeypatch
 def test_onthefly_requires_validation_with_the_current_noise_model(monkeypatch):
     specs = [type("Spec", (), {"forward_onthefly": True})()]
     monkeypatch.setattr(
-        "euclid_polish.training.members._record_noise_model",
+        "euclid_polish_lab.training.members._record_noise_model",
         lambda _path: Config.NOISE_MODEL,
     )
     require_current_validation_noise_model(specs, "dirty_validate")
 
     for recorded in ("an-older-model", None):
         monkeypatch.setattr(
-            "euclid_polish.training.members._record_noise_model",
+            "euclid_polish_lab.training.members._record_noise_model",
             lambda _path, value=recorded: value,
         )
         with pytest.raises(ValueError, match="regenerate the validation split"):
@@ -78,7 +78,7 @@ def test_record_only_training_skips_the_validation_noise_check(monkeypatch):
     def unreadable(_path):
         raise AssertionError("record-only runs must not read validation provenance")
 
-    monkeypatch.setattr("euclid_polish.training.members._record_noise_model", unreadable)
+    monkeypatch.setattr("euclid_polish_lab.training.members._record_noise_model", unreadable)
     require_current_validation_noise_model(specs, "legacy_validate")
 
 
@@ -86,7 +86,7 @@ def test_record_training_requires_one_noise_model(monkeypatch):
     specs = [type("Spec", (), {"forward_onthefly": False})()]
     models = {"dirty_train": "model-a", "dirty_validate": "model-b"}
     monkeypatch.setattr(
-        "euclid_polish.training.members._record_noise_model",
+        "euclid_polish_lab.training.members._record_noise_model",
         lambda path: models[path],
     )
     with pytest.raises(ValueError, match="use different noise models"):
@@ -168,7 +168,7 @@ def test_array_collision_does_not_claim_a_sibling_target(
 def test_continue_mode_reads_current_step(tmp_path, monkeypatch):
     base = str(tmp_path / "ens")
     _mk_member(base, 3)
-    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step",
+    monkeypatch.setattr("euclid_polish_lab.training.members.checkpoint_step",
                         lambda d: 2000)
     args = parse_args(["--mode", "continue", "--members", "member_03",
                        "--extra-steps", "500"])
@@ -188,7 +188,7 @@ def test_continue_keeps_member_loss_and_target(tmp_path, monkeypatch):
     base = str(tmp_path / "ens")
     d = _mk_member(base, 3)
     _write_origin(d, loss_norm="l2", target_psf_fwhm_arcsec=0.0)
-    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step",
+    monkeypatch.setattr("euclid_polish_lab.training.members.checkpoint_step",
                         lambda d: 2000)
     args = parse_args(["--mode", "continue", "--members", "member_03",
                        "--extra-steps", "500"])
@@ -202,7 +202,7 @@ def test_continue_member_without_origin_takes_the_flags(
 ):
     base = str(tmp_path / "ens")
     _mk_member(base, 3)
-    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step",
+    monkeypatch.setattr("euclid_polish_lab.training.members.checkpoint_step",
                         lambda d: 2000)
     args = parse_args(["--mode", "continue", "--members", "member_03",
                        "--extra-steps", "500"])
@@ -213,7 +213,7 @@ def test_continue_member_without_origin_takes_the_flags(
 def test_continue_mode_can_target_one_absolute_step(tmp_path, monkeypatch):
     base = str(tmp_path / "ens")
     _mk_member(base, 3)
-    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step",
+    monkeypatch.setattr("euclid_polish_lab.training.members.checkpoint_step",
                         lambda d: 2000)
     args = parse_args(["--mode", "continue", "--members", "member_03",
                        "--target-steps", "5000"])
@@ -225,7 +225,7 @@ def test_continue_mode_can_target_one_absolute_step(tmp_path, monkeypatch):
 def test_continue_target_skips_member_already_there(tmp_path, monkeypatch):
     base = str(tmp_path / "ens")
     _mk_member(base, 3)
-    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step",
+    monkeypatch.setattr("euclid_polish_lab.training.members.checkpoint_step",
                         lambda d: 5000)
     args = parse_args(["--mode", "continue", "--members", "member_03",
                        "--target-steps", "5000"])
@@ -237,7 +237,7 @@ def test_array_continue_selects_one_member_and_keeps_original_seed_offset(
     base = str(tmp_path / "ens")
     _mk_member(base, 3)
     _mk_member(base, 5)
-    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step", lambda d: 2000)
+    monkeypatch.setattr("euclid_polish_lab.training.members.checkpoint_step", lambda d: 2000)
     monkeypatch.setenv("SLURM_ARRAY_TASK_ID", "1")
     args = parse_args(["--mode", "continue",
                        "--members", "member_03,member_05",
@@ -253,7 +253,7 @@ def test_array_continue_target_uses_selected_members_checkpoint(
     _mk_member(base, 3)
     _mk_member(base, 5)
     monkeypatch.setattr(
-        "euclid_polish.training.members.checkpoint_step",
+        "euclid_polish_lab.training.members.checkpoint_step",
         lambda d: 2000 if d.endswith("member_03") else 4500,
     )
     monkeypatch.setenv("SLURM_ARRAY_TASK_ID", "1")
@@ -354,7 +354,7 @@ PENALIZED = {
 @pytest.fixture
 def continued(tmp_path, monkeypatch):
     """A function that continues one member with a given ``origin.json``, ``--member-spec`` entry and flags."""
-    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step", lambda d: 2000)
+    monkeypatch.setattr("euclid_polish_lab.training.members.checkpoint_step", lambda d: 2000)
     folder = _mk_member(str(tmp_path / "ens"), 3)
 
     def run(origin, override, *flags):

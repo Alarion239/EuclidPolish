@@ -17,7 +17,6 @@ import numpy as np
 import pytest
 import tensorflow as tf
 
-from euclid_polish.eval.stored_models.training_time import train_time
 from euclid_polish.forward import ForwardModel, noise
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import tfrecord_path, write_images
@@ -27,14 +26,16 @@ from euclid_polish.instrument import EUCLID, Band, Instrument
 from euclid_polish.model import Model
 from euclid_polish.psf import PSF
 from euclid_polish.sky.generation.sersic_scenes import SersicScenes
-from euclid_polish.training import log_plot, run_setup
+from euclid_polish.training import run_setup
 from euclid_polish.training.api import train
 from euclid_polish.training.data import ArrayPairs, SimulatedPairs, TrainingData
 from euclid_polish.training.origin import write_origin
 from euclid_polish.training.recipe import UNRECORDED, TrainingRecipe, check_crop
 from euclid_polish.training.trainer import Trainer
-from euclid_polish.web.cluster.training_curve import read_log
-from euclid_polish.web.helpers.remote_curves import series_from_records
+from euclid_polish_lab.eval.stored_models.training_time import train_time
+from euclid_polish_lab.training import log_plot
+from euclid_polish_lab.web.cluster.training_curve import read_log
+from euclid_polish_lab.web.helpers.remote_curves import series_from_records
 from tests._inference_fixtures import save_member
 
 CAMERA = Instrument(

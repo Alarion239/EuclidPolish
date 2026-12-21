@@ -12,10 +12,10 @@ from typing import Any
 
 import pytest
 
-from euclid_polish.eval.real_tiles import archive_manifest as manifest_rules
-from euclid_polish.web import archive_field_sync as sync
-from euclid_polish.web import remote
-from euclid_polish.web.app import create_app
+from euclid_polish_lab.eval.real_tiles import archive_manifest as manifest_rules
+from euclid_polish_lab.web import archive_field_sync as sync
+from euclid_polish_lab.web import remote
+from euclid_polish_lab.web.app import create_app
 
 
 class _Capture:

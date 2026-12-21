@@ -1,6 +1,6 @@
 """Bright-core holes with and without the inference-side flux scaling
-(:mod:`euclid_polish.eval.scale_blend`), on the battery's holes tiles
-(13 NEXUS galaxies + the poster, :mod:`euclid_polish.eval.battery.holes`).
+(:mod:`euclid_polish_lab.eval.scale_blend`), on the battery's holes tiles
+(13 NEXUS galaxies + the poster, :mod:`euclid_polish_lab.eval.battery.holes`).
 
     python scripts/scale_blend_check.py milestone:member_280@200000 milestone:member_282@200000 \\
         --scales 10,30,100 --out output/scale_blend/280-282.json
@@ -20,16 +20,16 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import numpy as np  # noqa: E402
 
-from euclid_polish.eval import real_metrics  # noqa: E402
-from euclid_polish.eval.battery import holes  # noqa: E402
-from euclid_polish.eval.battery.common import (  # noqa: E402
+from euclid_polish_lab.eval import real_metrics  # noqa: E402
+from euclid_polish_lab.eval.battery import holes  # noqa: E402
+from euclid_polish_lab.eval.battery.common import (  # noqa: E402
     ModelRunner,
     experiment_tiles,
     real_tile_input,
     resolve,
     write_json,
 )
-from euclid_polish.eval.scale_blend import scale_blend  # noqa: E402
+from euclid_polish_lab.eval.scale_blend import scale_blend  # noqa: E402
 
 
 def main() -> None:

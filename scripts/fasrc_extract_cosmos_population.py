@@ -58,16 +58,16 @@ os.environ.setdefault(
 import numpy as np
 
 from euclid_polish.config import Config
-from euclid_polish.io.atomic import temporary_sibling, write_json, write_text
 from euclid_polish.io.npz import write_npz
-from euclid_polish.population.cosmos2025.columns import read_cosmos_columns
-from euclid_polish.population.cosmos2025.population import (
+from euclid_polish_lab.io.atomic import temporary_sibling, write_json, write_text
+from euclid_polish_lab.population.cosmos2025.columns import read_cosmos_columns
+from euclid_polish_lab.population.cosmos2025.population import (
     CosmosPopulation,
     number_counts,
     summarize_population,
 )
-from euclid_polish.population.cosmos2025.selections import SELECTION_DEFINITIONS
-from euclid_polish.visualization.cosmos_population import save_cosmos_population_figure
+from euclid_polish_lab.population.cosmos2025.selections import SELECTION_DEFINITIONS
+from euclid_polish_lab.visualization.cosmos_population import save_cosmos_population_figure
 
 DEFAULT_AREA_DEG2 = 0.54
 DEFAULT_OUTPUT_DIR = os.path.join(

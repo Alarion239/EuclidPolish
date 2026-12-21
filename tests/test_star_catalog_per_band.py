@@ -6,13 +6,13 @@ import os
 
 import pytest
 
-from euclid_polish.catalog.catalog_object import (
+from euclid_polish.config import Config
+from euclid_polish_lab.catalog.catalog_object import (
     CatalogObject,
     next_id,
     summarize,
 )
-from euclid_polish.catalog.downloader import DownloadConfig
-from euclid_polish.config import Config
+from euclid_polish_lab.catalog.downloader import DownloadConfig
 
 # ---------------------------------------------------------------------------
 # Per-band flag round-trips

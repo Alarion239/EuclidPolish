@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from flask import Flask
 
-from euclid_polish.web.app import create_app
-from euclid_polish.web.jobs import REGISTRY
-from euclid_polish.web.routes import galaxy_distributions as routes
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.jobs import REGISTRY
+from euclid_polish_lab.web.routes import galaxy_distributions as routes
 
 
 def test_status_route_returns_plot_payload(monkeypatch):

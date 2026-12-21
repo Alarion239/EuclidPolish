@@ -11,7 +11,7 @@ import pytest
 from scipy.ndimage import gaussian_filter
 from scipy.ndimage import shift as nd_shift
 
-from euclid_polish.eval import jwst_resolution as jr
+from euclid_polish_lab.eval import jwst_resolution as jr
 
 
 def _sky(seed=0, n=512, alpha=-2.5):

@@ -160,7 +160,7 @@ def _box_galaxies(root: Path, galaxies: list[TNGGalaxy], *, require_dust_free: b
     if not table.is_file():
         if require_dust_free and galaxies:
             raise FileNotFoundError(
-                f"{table} is missing: run python -m euclid_polish.tng.box_light --root {root}")
+                f"{table} is missing: run python -m euclid_polish_lab.tng.box_light --root {root}")
         return frozenset()
     measured = json.loads(table.read_text(encoding="utf-8")).get("galaxies", {})
     limit = Config.Tng.MAX_OUTSIDE_STAR_FRACTION

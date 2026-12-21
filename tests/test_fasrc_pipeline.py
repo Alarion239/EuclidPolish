@@ -7,11 +7,11 @@ import json
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.web.steps.euclid import EuclidCutoutDownloadStep
-from euclid_polish.web.steps.registry import REGISTRY
-from euclid_polish.web.steps.resources import StepResources
-from euclid_polish.web.steps.task_params import TaskParamError
-from euclid_polish.web.steps.training import EnsembleTrainStep
+from euclid_polish_lab.web.steps.euclid import EuclidCutoutDownloadStep
+from euclid_polish_lab.web.steps.registry import REGISTRY
+from euclid_polish_lab.web.steps.resources import StepResources
+from euclid_polish_lab.web.steps.task_params import TaskParamError
+from euclid_polish_lab.web.steps.training import EnsembleTrainStep
 from scripts.fasrc_poster_cutout import _counts_for_mode, _record_ok
 
 # ---------------------------------------------------------------------------
@@ -96,7 +96,7 @@ class TestRegistry:
 
     def test_ensemble_train_step_build_command(self, monkeypatch):
         monkeypatch.setattr(
-            "euclid_polish.web.steps.training.next_member_names",
+            "euclid_polish_lab.web.steps.training.next_member_names",
             lambda base, k: [f"member_{9 + i:02d}" for i in range(k)])
         step = REGISTRY.get("ensemble_train")
         assert step.needs_gpu and step.defaults.n_gpus == 1
@@ -114,7 +114,7 @@ class TestRegistry:
     def test_a_setting_that_is_gone_is_refused_before_the_submit(self, monkeypatch):
         """Its last value still passes, and then leaves the job: older pages and saved forms send it."""
         monkeypatch.setattr(
-            "euclid_polish.web.steps.training.next_member_names",
+            "euclid_polish_lab.web.steps.training.next_member_names",
             lambda base, k: ["member_09"])
         step = REGISTRY.get("ensemble_train")
         form = {"mode": "add", "count": "1", "steps": "1000"}
@@ -128,7 +128,7 @@ class TestRegistry:
     def test_a_plain_knee_loss_is_refused_for_several_knees_only(self, monkeypatch):
         """With one knee it says nothing, as in the arguments of the training program."""
         monkeypatch.setattr(
-            "euclid_polish.web.steps.training.next_member_names",
+            "euclid_polish_lab.web.steps.training.next_member_names",
             lambda base, k: ["member_09"])
         step = REGISTRY.get("ensemble_train")
         form = {"mode": "add", "count": "1", "steps": "1000", "knee_loss": "plain"}
@@ -141,7 +141,7 @@ class TestRegistry:
 
     def test_ensemble_train_passes_training_geometry(self, monkeypatch):
         monkeypatch.setattr(
-            "euclid_polish.web.steps.training.next_member_names",
+            "euclid_polish_lab.web.steps.training.next_member_names",
             lambda base, k: ["member_09"])
         argv = REGISTRY.get("ensemble_train").build_command({
             "mode": "add", "count": 1, "steps": 60000,
@@ -156,7 +156,7 @@ class TestRegistry:
         """A fork fine-tune restarts the schedule; a form lr_peak (the
         /config pass-through) lowers its peak, once."""
         monkeypatch.setattr(
-            "euclid_polish.web.steps.training.next_member_names",
+            "euclid_polish_lab.web.steps.training.next_member_names",
             lambda base, k: ["member_09"])
         step = REGISTRY.get("ensemble_train")
         argv = step.build_command({"mode": "add", "count": 1, "steps": 1000, "lr_peak": "1e-4"})
@@ -166,7 +166,7 @@ class TestRegistry:
     def test_ensemble_onthefly_requires_active_stellar_prior(
             self, monkeypatch):
         monkeypatch.setattr(
-            "euclid_polish.web.helpers.population_calibration.active_star",
+            "euclid_polish_lab.web.helpers.population_calibration.active_star",
             lambda: None,
         )
         step = REGISTRY.get("ensemble_train")
@@ -180,7 +180,7 @@ class TestRegistry:
     def test_member_recipe_onthefly_needs_no_noise_calibration(
             self, monkeypatch):
         monkeypatch.setattr(
-            "euclid_polish.web.helpers.population_calibration.active_star",
+            "euclid_polish_lab.web.helpers.population_calibration.active_star",
             lambda: {"fingerprint": "s" * 64},
         )
         step = REGISTRY.get("ensemble_train")
@@ -198,7 +198,7 @@ class TestRegistry:
 
     def test_ensemble_train_step_entropy_seed_omits_flag(self, monkeypatch):
         monkeypatch.setattr(
-            "euclid_polish.web.steps.training.next_member_names",
+            "euclid_polish_lab.web.steps.training.next_member_names",
             lambda base, k: [f"member_{i:02d}" for i in range(k)])
         # Blank / -1 base seed → no --base-seed (entropy on the cluster).
         step = REGISTRY.get("ensemble_train")
@@ -209,7 +209,7 @@ class TestRegistry:
 
     def test_ensemble_train_add_mode_passes_depth(self, monkeypatch):
         monkeypatch.setattr(
-            "euclid_polish.web.steps.training.next_member_names",
+            "euclid_polish_lab.web.steps.training.next_member_names",
             lambda base, k: ["member_11"])
         argv = REGISTRY.get("ensemble_train").build_command(
             {"mode": "add", "count": 1, "steps": 1000, "num_res_blocks": 64})
@@ -262,7 +262,7 @@ class TestRegistry:
 
     def test_ensemble_train_fork_mode(self, monkeypatch):
         monkeypatch.setattr(
-            "euclid_polish.web.steps.training.next_member_names",
+            "euclid_polish_lab.web.steps.training.next_member_names",
             lambda base, k: ["member_11"])
         argv = REGISTRY.get("ensemble_train").build_command(
             {"mode": "fork", "fork_from": "member_02", "fork_track": "loss",
@@ -353,7 +353,7 @@ class TestRegistry:
         assert step.defaults.n_gpus == 0
         assert step.fixed_cpus is None      # CPU count is user-editable
 
-    _PICK = "euclid_polish.tng.selection.pick_by_mode"
+    _PICK = "euclid_polish_lab.tng.selection.pick_by_mode"
 
     def test_tng_infographic_steps_run_the_script_and_save(self, monkeypatch):
         """The image-infographic jobs invoke the render script with --save (so
@@ -426,7 +426,7 @@ class TestRegistry:
     def test_poster_star_freezes_active_stellar_prior(self, monkeypatch):
         stars = {"version": 6, "fingerprint": "s" * 64}
         monkeypatch.setattr(
-            "euclid_polish.web.helpers.population_calibration.active_star",
+            "euclid_polish_lab.web.helpers.population_calibration.active_star",
             lambda: stars,
         )
         step = REGISTRY.get("poster_cutout")
@@ -486,11 +486,11 @@ class TestRegistry:
             "radius_law": {},
         }
         monkeypatch.setattr(
-            "euclid_polish.web.helpers.population_calibration.joint_galaxy_state",
+            "euclid_polish_lab.web.helpers.population_calibration.joint_galaxy_state",
             lambda: {"active": joint, "candidate": joint, "is_active": True},
         )
         monkeypatch.setattr(
-            "euclid_polish.web.helpers.population_calibration.star_state",
+            "euclid_polish_lab.web.helpers.population_calibration.star_state",
             lambda: {"active": {
                 "population": {
                     "density_arcmin2": 10.0,
@@ -518,7 +518,7 @@ class TestRegistry:
 
     def test_synthetic_generate_requires_active_euclid_joint_fit(self, monkeypatch):
         monkeypatch.setattr(
-            "euclid_polish.web.helpers.population_calibration.joint_galaxy_state",
+            "euclid_polish_lab.web.helpers.population_calibration.joint_galaxy_state",
             lambda: {"active": None, "candidate": None, "is_active": False},
         )
 
@@ -543,11 +543,11 @@ class TestRegistry:
             },
         }
         monkeypatch.setattr(
-            "euclid_polish.web.helpers.population_calibration.joint_galaxy_state",
+            "euclid_polish_lab.web.helpers.population_calibration.joint_galaxy_state",
             lambda: {"active": joint, "candidate": joint, "is_active": True},
         )
         monkeypatch.setattr(
-            "euclid_polish.web.helpers.population_calibration.star_state",
+            "euclid_polish_lab.web.helpers.population_calibration.star_state",
             lambda: {"active": {"population": {}}, "is_active": True},
         )
 
@@ -565,11 +565,11 @@ class TestRegistry:
             "generation": {"surface_density_arcmin2": 207.0},
         }
         monkeypatch.setattr(
-            "euclid_polish.web.helpers.population_calibration.joint_galaxy_state",
+            "euclid_polish_lab.web.helpers.population_calibration.joint_galaxy_state",
             lambda: {"active": joint, "candidate": joint, "is_active": True},
         )
         monkeypatch.setattr(
-            "euclid_polish.web.helpers.population_calibration.star_state",
+            "euclid_polish_lab.web.helpers.population_calibration.star_state",
             lambda: {"active": None, "is_active": False},
         )
 
@@ -578,14 +578,14 @@ class TestRegistry:
 
     def test_synthetic_generate_needs_no_vis_noise_calibration(self, monkeypatch):
         monkeypatch.setattr(
-            "euclid_polish.web.helpers.population_calibration.joint_galaxy_state",
+            "euclid_polish_lab.web.helpers.population_calibration.joint_galaxy_state",
             lambda: {
                 "active": {"generation": {"surface_density_arcmin2": 100.0}},
                 "is_active": True,
             },
         )
         monkeypatch.setattr(
-            "euclid_polish.web.helpers.population_calibration.star_state",
+            "euclid_polish_lab.web.helpers.population_calibration.star_state",
             lambda: {"active": {"population": {}}, "is_active": True},
         )
 

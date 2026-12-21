@@ -5,12 +5,12 @@ from __future__ import annotations
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.training.setting_text import write_setting
 from euclid_polish.training.settings import setting_default
-from euclid_polish.web import job_config
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers.realism_overview import saturation_item
-from euclid_polish.web.steps.training import EnsembleTrainStep
+from euclid_polish_lab.training.setting_text import write_setting
+from euclid_polish_lab.web import job_config
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers.realism_overview import saturation_item
+from euclid_polish_lab.web.steps.training import EnsembleTrainStep
 
 
 @pytest.fixture
@@ -237,7 +237,7 @@ def test_config_page_renders_lr_plateau_section(client, cfg_path):
 
 def test_ensemble_train_build_command_injects_lr_plateau_flags(monkeypatch):
     monkeypatch.setattr(
-        "euclid_polish.web.steps.training.next_member_names",
+        "euclid_polish_lab.web.steps.training.next_member_names",
         lambda base, k: [f"member_{i:02d}" for i in range(k)])
     params = {
         "n_members": "5", "steps": "100000",

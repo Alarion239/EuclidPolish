@@ -6,16 +6,16 @@ import numpy as np
 import pytest
 from flask import Flask
 
-from euclid_polish.population.distributions.contours import mass_fraction_contours
-from euclid_polish.population.distributions.corner import (
+from euclid_polish_lab.population.distributions.contours import mass_fraction_contours
+from euclid_polish_lab.population.distributions.corner import (
     CORNER_VARIABLES,
     EXPLORER_BINS,
     build_galaxy_corner,
     forward_noise_model_colors,
 )
-from euclid_polish.web.helpers import galaxy_distributions as distributions
-from euclid_polish.web.helpers.galaxy_corner import orient_joint_pair, split_joint_pairs
-from euclid_polish.web.routes import galaxy_distributions as routes
+from euclid_polish_lab.web.helpers import galaxy_distributions as distributions
+from euclid_polish_lab.web.helpers.galaxy_corner import orient_joint_pair, split_joint_pairs
+from euclid_polish_lab.web.routes import galaxy_distributions as routes
 from tests.test_conditional_color_sfr import synthetic_rows, write_fixture_catalog
 from tests.test_euclid_galaxy_prior import active_payload
 

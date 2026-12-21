@@ -8,10 +8,10 @@ import numpy as np
 import pytest
 from astropy.io import fits
 
-from euclid_polish.catalog import jwst_overlap
 from euclid_polish.config import Config
-from euclid_polish.web import jobs
-from euclid_polish.web.app import create_app
+from euclid_polish_lab.catalog import jwst_overlap
+from euclid_polish_lab.web import jobs
+from euclid_polish_lab.web.app import create_app
 
 _CSV = """\
 euclid_tile_index,euclid_ra_deg,euclid_dec_deg,jwst_archive,jwst_observation_id,jwst_target_name,jwst_ra_deg,jwst_dec_deg,jwst_instrument

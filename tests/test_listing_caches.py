@@ -14,9 +14,9 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import cached_tiles, listing, nexus, tile_entry
-from euclid_polish.eval.stored_models import locations, model_list, output_store
-from euclid_polish.web.helpers import jwst_euclid, sky_atlas
+from euclid_polish_lab.eval.real_tiles import cached_tiles, listing, nexus, tile_entry
+from euclid_polish_lab.eval.stored_models import locations, model_list, output_store
+from euclid_polish_lab.web.helpers import jwst_euclid, sky_atlas
 from tests import _real_fixtures as fx
 
 

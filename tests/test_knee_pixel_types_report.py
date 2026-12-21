@@ -10,8 +10,14 @@ import json
 import numpy as np
 import pytest
 
-from euclid_polish.web.helpers import knee_attribution_runs as runs
-from euclid_polish.web.helpers.knee_pixel_types import comparison, comparison_figures, jobs, reports, samples
+from euclid_polish_lab.web.helpers import knee_attribution_runs as runs
+from euclid_polish_lab.web.helpers.knee_pixel_types import (
+    comparison,
+    comparison_figures,
+    jobs,
+    reports,
+    samples,
+)
 from tests.test_knee_attribution_runs import _Cap, tiny  # noqa: F401 — the fixture
 
 RUN = "20261025-000000-abcdef"
@@ -150,8 +156,8 @@ def test_requests_are_validated(analysed_run, monkeypatch):
 
 
 def test_routes_list_serve_and_start_without_starting_on_get(analysed_run, monkeypatch):
-    from euclid_polish.web.app import create_app
-    from euclid_polish.web.jobs import REGISTRY
+    from euclid_polish_lab.web.app import create_app
+    from euclid_polish_lab.web.jobs import REGISTRY
 
     jobs.job_analyze(_Cap(), run_id=analysed_run, models=["universal:member_1"])
     spawned = []

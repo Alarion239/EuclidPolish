@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from euclid_polish.noise_assessment.measurement import source_masked_residual
+from euclid_polish_lab.noise_assessment.measurement import source_masked_residual
 
 
 def test_residual_preserves_low_frequency_power_and_masks_source():

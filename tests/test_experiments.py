@@ -11,11 +11,11 @@ import numpy as np
 import pytest
 from astropy.io import fits
 
-from euclid_polish import ensemble_registry
-from euclid_polish.ensemble_registry import member_fingerprint
-from euclid_polish.eval import tile_experiments as experiments
-from euclid_polish.eval.real_tiles import listing, nexus, tile_entry
-from euclid_polish.eval.stored_models import (
+from euclid_polish_lab import ensemble_registry
+from euclid_polish_lab.ensemble_registry import member_fingerprint
+from euclid_polish_lab.eval import tile_experiments as experiments
+from euclid_polish_lab.eval.real_tiles import listing, nexus, tile_entry
+from euclid_polish_lab.eval.stored_models import (
     checkpoints,
     locations,
     model_specs,
@@ -23,8 +23,8 @@ from euclid_polish.eval.stored_models import (
     prediction,
     sr_cache,
 )
-from euclid_polish.io import disk
-from euclid_polish.observability.cancel import JobCancelled
+from euclid_polish_lab.io import disk
+from euclid_polish_lab.observability.cancel import JobCancelled
 from tests import _real_fixtures as fx
 
 

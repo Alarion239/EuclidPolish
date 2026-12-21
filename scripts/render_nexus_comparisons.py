@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render Euclid LR / SR / NEXUS comparison plates for cached NEXUS tiles.
 
-A thin CLI over :mod:`euclid_polish.web.helpers.nexus_plates` — the same
+A thin CLI over :mod:`euclid_polish_lab.web.helpers.nexus_plates` — the same
 renderer the Figures › Plates job runs (``POST /api/figures/nexus-plates``).
 Each tile is read through the ``real`` viewer collection: the registered
 four-band Euclid LR, the saved SR of one model spec and native NEXUS, so a
@@ -27,7 +27,7 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from euclid_polish.web.helpers import nexus_plates
+from euclid_polish_lab.web.helpers import nexus_plates
 
 
 def main() -> int:

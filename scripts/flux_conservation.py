@@ -1,6 +1,6 @@
 """Flux conservation on the NEXUS tiles: the Euclid MER catalog's own
 photometry redone on each model's SR and compared with the reported flux and
-error (:mod:`euclid_polish.eval.flux_conservation`).
+error (:mod:`euclid_polish_lab.eval.flux_conservation`).
 
     python scripts/flux_conservation.py --models universal:member_249,production \\
         --out data/jwst_euclid_overlap/flux_conservation/report.json
@@ -27,13 +27,13 @@ from astropy.table import Table
 from astropy.wcs import WCS
 
 from euclid_polish.config import Config
-from euclid_polish.eval import flux_conservation as fc
-from euclid_polish.eval.flux_conservation import ISOLATED_PULL
-from euclid_polish.eval.mer_photometry import MARGIN_LR_PX, column, fetch_catalogue, galaxies
 from euclid_polish.photometry import uJy_to_ab_mag, uJy_to_electrons
 from euclid_polish.training.inference import scaled_wcs_header
-from euclid_polish.web.helpers import model_catalog
-from euclid_polish.web.helpers import real_tiles as rt
+from euclid_polish_lab.eval import flux_conservation as fc
+from euclid_polish_lab.eval.flux_conservation import ISOLATED_PULL
+from euclid_polish_lab.eval.mer_photometry import MARGIN_LR_PX, column, fetch_catalogue, galaxies
+from euclid_polish_lab.web.helpers import model_catalog
+from euclid_polish_lab.web.helpers import real_tiles as rt
 
 #: Catalog columns that place and shape the apertures of a galaxy.
 SHAPE = ("kron_radius", "ellipticity", "position_angle", "fwhm")

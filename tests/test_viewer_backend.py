@@ -22,14 +22,14 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from euclid_polish import photometry
-from euclid_polish.catalog.catalog_object import CatalogObject
 from euclid_polish.config import Config
-from euclid_polish.eval.real_tiles import archive_fields, archive_manifest, cached_fields
-from euclid_polish.image import wcs_keywords
-from euclid_polish.web import app as web_app
-from euclid_polish.web.helpers import sky_records, star_mirror
-from euclid_polish.web.helpers import viewer_data as vd
-from euclid_polish.web.viewer import (
+from euclid_polish_lab.catalog.catalog_object import CatalogObject
+from euclid_polish_lab.eval.real_tiles import archive_fields, archive_manifest, cached_fields
+from euclid_polish_lab.image import wcs_keywords
+from euclid_polish_lab.web import app as web_app
+from euclid_polish_lab.web.helpers import sky_records, star_mirror
+from euclid_polish_lab.web.helpers import viewer_data as vd
+from euclid_polish_lab.web.viewer import (
     display,
     evaluation,
     field_tiles,

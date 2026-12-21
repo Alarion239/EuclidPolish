@@ -13,13 +13,18 @@ from pathlib import Path
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import galaxy_distributions, population_calibration, star_population, tng_radii
-from euclid_polish.web.helpers import realism_overview as overview
-from euclid_polish.web.helpers.noise_levels import noise_position
-from euclid_polish.web.jobs import REGISTRY
-from euclid_polish.web.routes import population_comparison as pc_routes
-from euclid_polish.web.steps.generation import SyntheticGenerateStep
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import (
+    galaxy_distributions,
+    population_calibration,
+    star_population,
+    tng_radii,
+)
+from euclid_polish_lab.web.helpers import realism_overview as overview
+from euclid_polish_lab.web.helpers.noise_levels import noise_position
+from euclid_polish_lab.web.jobs import REGISTRY
+from euclid_polish_lab.web.routes import population_comparison as pc_routes
+from euclid_polish_lab.web.steps.generation import SyntheticGenerateStep
 
 ACTIVE_GALAXY = {"fingerprint": "g" * 64, "valid": True, "version": 15,
                  "generation": {"surface_density_arcmin2": 372.8}}

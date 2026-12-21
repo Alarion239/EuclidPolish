@@ -2,7 +2,7 @@
 › Pixel types does the same as local jobs): run a knee attribution (no
 ablation), analyse a run, or compare two models on the same pixels. The
 analysis, figures and units are
-:mod:`euclid_polish.web.helpers.knee_pixel_types`.
+:mod:`euclid_polish_lab.web.helpers.knee_pixel_types`.
 
     python scripts/knee_pixel_types.py --models universal:member_249 --synthetic 30 \\
         --tiles poster/target_181255,nexus/f200w-0100 --per-band 1024 --per-class 48
@@ -27,8 +27,8 @@ import time
 import matplotlib
 
 matplotlib.use("Agg")
-from euclid_polish.web.helpers import knee_attribution_runs as runs  # noqa: E402
-from euclid_polish.web.helpers.knee_pixel_types import jobs, reports  # noqa: E402
+from euclid_polish_lab.web.helpers import knee_attribution_runs as runs  # noqa: E402
+from euclid_polish_lab.web.helpers.knee_pixel_types import jobs, reports  # noqa: E402
 
 
 class _PrintCap:

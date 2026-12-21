@@ -17,10 +17,10 @@ from typing import Any
 
 import pytest
 
-from euclid_polish.eval import tile_experiments
-from euclid_polish.eval.real_tiles import listing, tile_entry, tile_results
-from euclid_polish.eval.stored_models import milestone_scores, model_list, model_specs
-from euclid_polish.web.helpers import panel, sky_atlas
+from euclid_polish_lab.eval import tile_experiments
+from euclid_polish_lab.eval.real_tiles import listing, tile_entry, tile_results
+from euclid_polish_lab.eval.stored_models import milestone_scores, model_list, model_specs
+from euclid_polish_lab.web.helpers import panel, sky_atlas
 from tests import _real_fixtures as real
 
 REFERENCE = Path(__file__).resolve().parent / "golden" / "console_payloads.json"

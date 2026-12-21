@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from astropy.table import MaskedColumn, Table
 
-from euclid_polish.io import archive_values
+from euclid_polish_lab.io import archive_values
 
 
 @pytest.mark.parametrize("value", [None, np.ma.masked, "--", " nan ", float("nan"), "None", "null", ""])

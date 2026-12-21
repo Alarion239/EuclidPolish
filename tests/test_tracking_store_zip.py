@@ -4,7 +4,7 @@ import zipfile
 
 import pytest
 
-from euclid_polish.tracking.store import TrackingError, TrackingStore
+from euclid_polish_lab.tracking.store import TrackingError, TrackingStore
 
 
 def _store(tmp_path):

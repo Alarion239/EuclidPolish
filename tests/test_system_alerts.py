@@ -7,9 +7,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from euclid_polish.eval.stored_models import locations
-from euclid_polish.web.helpers import panel
-from euclid_polish.web.helpers import system_alerts as sa
+from euclid_polish_lab.eval.stored_models import locations
+from euclid_polish_lab.web.helpers import panel
+from euclid_polish_lab.web.helpers import system_alerts as sa
 
 NOW = datetime(2026, 9, 27, 12, 0, tzinfo=UTC).timestamp()
 DAY = 86400.0

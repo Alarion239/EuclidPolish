@@ -1,7 +1,7 @@
 """Resolution of models against JWST/NIRCam on the NEXUS field: the Fourier
 ring correlation of each model's Euclid band with the nearest NIRCam filter,
 and the period where it falls to ½ (see
-:mod:`euclid_polish.eval.jwst_resolution`).
+:mod:`euclid_polish_lab.eval.jwst_resolution`).
 
     python scripts/jwst_resolution.py --band H_E --models lr,production \\
         --cache data/jwst_euclid_overlap/resolution_cache --out resolution_H_E.json
@@ -42,8 +42,8 @@ import time
 
 import numpy as np
 
-from euclid_polish.eval import jwst_resolution as jr
-from euclid_polish.eval.jwst_tiles import (
+from euclid_polish_lab.eval import jwst_resolution as jr
+from euclid_polish_lab.eval.jwst_tiles import (
     BANDS,
     band_runner,
     jwst_on_sr_grid,

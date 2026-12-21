@@ -45,10 +45,7 @@ import tensorflow as tf
 from astropy.io import fits
 
 import euclid_polish as ep
-from euclid_polish import ensemble_registry
 from euclid_polish.cli import app
-from euclid_polish.eval.sr_provenance import write_sr_provenance
-from euclid_polish.eval.stored_models import checkpoints, model_details
 from euclid_polish.image.tfio import deserialize_image
 from euclid_polish.inference import read_model_spec, training_record
 from euclid_polish.model import Model
@@ -59,7 +56,10 @@ from euclid_polish.provenance.records import record_from_dict
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.training import inference as checkpoint_facts
 from euclid_polish.training.recipe import TrainingRecipe, recorded_settings
-from euclid_polish.web.helpers import model_table, provenance_index, training_jobs
+from euclid_polish_lab import ensemble_registry
+from euclid_polish_lab.eval.sr_provenance import write_sr_provenance
+from euclid_polish_lab.eval.stored_models import checkpoints, model_details
+from euclid_polish_lab.web.helpers import model_table, provenance_index, training_jobs
 from tests._inference_fixtures import save_checkpoint
 from tests.golden import make_member_training_golden, make_training_commands_golden
 

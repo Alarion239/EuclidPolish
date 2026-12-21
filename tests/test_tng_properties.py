@@ -1,4 +1,4 @@
-"""Unit tests for euclid_polish.tng.properties.
+"""Unit tests for euclid_polish_lab.tng.properties.
 
 Network-free: the TNG-API getter is monkeypatched. Covers the cleaned
 ``?format=json`` field parsing + unit conversion, the concurrent per-galaxy
@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from euclid_polish.tng import properties as P
+from euclid_polish_lab.tng import properties as P
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 

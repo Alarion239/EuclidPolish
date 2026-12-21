@@ -5,8 +5,8 @@ import pytest
 from astropy.io import fits
 
 from euclid_polish.config import Config
-from euclid_polish.web.helpers import fits_render, viewer_data
-from euclid_polish.web.viewer import psf_clusters
+from euclid_polish_lab.web.helpers import fits_render, viewer_data
+from euclid_polish_lab.web.viewer import psf_clusters
 
 
 def _write_psf(path, *, side=8):

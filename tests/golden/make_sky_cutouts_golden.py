@@ -1,7 +1,7 @@
 """Whole runs of ``scripts/fasrc_download_euclid_sky_cutouts.py`` against an archive made of formulas.
 
 Each run records the exit code or error, the printed text, the progress events and every file it leaves. The
-archive stands in for ``Euclid`` of :mod:`euclid_polish.catalog.downloader`, so nothing contacts a service.
+archive stands in for ``Euclid`` of :mod:`euclid_polish_lab.catalog.downloader`, so nothing contacts a service.
 
 Rewrite the reference with ``python -m tests.golden.make_sky_cutouts_golden``, and only when a change of the
 downloads is intended.
@@ -30,8 +30,8 @@ from astropy.io import fits
 from astropy.io.fits.hdu.base import _ValidHDU
 from astropy.table import Table
 
-from euclid_polish.catalog import archives
 from euclid_polish.config import Config
+from euclid_polish_lab.catalog import archives
 from scripts import fasrc_download_euclid_sky_cutouts as script
 
 REFERENCE = Path(__file__).with_name("sky_cutouts.json")

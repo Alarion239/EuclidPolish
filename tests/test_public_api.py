@@ -19,6 +19,8 @@ from euclid_polish.config import Config
 
 REPO = Path(__file__).resolve().parents[1]
 PACKAGE = REPO / "euclid_polish"
+#: The lazy packages of the lab are checked as well.
+LAB_PACKAGE = REPO / "euclid_polish_lab"
 
 PUBLIC = {
     "load_model": "euclid_polish.inference",
@@ -52,7 +54,8 @@ PUBLIC = {
 
 LAZY_PACKAGES = sorted(
     ".".join(path.parent.relative_to(REPO).parts)
-    for path in PACKAGE.rglob("__init__.py")
+    for package in (PACKAGE, LAB_PACKAGE)
+    for path in package.rglob("__init__.py")
     if "attach(__name__" in path.read_text(encoding="utf-8")
 )
 

@@ -1,7 +1,7 @@
 """
 Per-band PSF loading and management.
 
-The PSF extraction pipeline (:mod:`euclid_polish.psf.psf_extractor`) is
+The PSF extraction pipeline (:mod:`euclid_polish_lab.psf.psf_extractor`) is
 band-agnostic — it takes a directory of star cutouts and produces an
 empirical ePSF as a single normalized FITS file. To support the multi-band
 forward model we just need a thin wrapper that, given a band name, returns

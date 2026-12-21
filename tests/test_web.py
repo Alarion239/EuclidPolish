@@ -18,19 +18,19 @@ import pytest
 from astropy.io import fits
 
 from euclid_polish.config import Config
-from euclid_polish.web import fasrc_fetcher
-from euclid_polish.web import remote as web_remote
-from euclid_polish.web.app import create_app
-from euclid_polish.web.fasrc_fetcher import FetchResult
-from euclid_polish.web.helpers import sky_records, star_mirror
-from euclid_polish.web.helpers import viewer_data as vd
-from euclid_polish.web.helpers.status import record_count
-from euclid_polish.web.jobs import REGISTRY
-from euclid_polish.web.routes import galaxy_distributions as galaxy_routes
-from euclid_polish.web.routes import star_distribution as star_routes
-from euclid_polish.web.routes import tng
-from euclid_polish.web.routes import tng as tng_routes
-from euclid_polish.web.viewer import display, synthetic_records
+from euclid_polish_lab.web import fasrc_fetcher
+from euclid_polish_lab.web import remote as web_remote
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.fasrc_fetcher import FetchResult
+from euclid_polish_lab.web.helpers import sky_records, star_mirror
+from euclid_polish_lab.web.helpers import viewer_data as vd
+from euclid_polish_lab.web.helpers.status import record_count
+from euclid_polish_lab.web.jobs import REGISTRY
+from euclid_polish_lab.web.routes import galaxy_distributions as galaxy_routes
+from euclid_polish_lab.web.routes import star_distribution as star_routes
+from euclid_polish_lab.web.routes import tng
+from euclid_polish_lab.web.routes import tng as tng_routes
+from euclid_polish_lab.web.viewer import display, synthetic_records
 from tests._stand_ins import wait_for_job
 
 
@@ -116,7 +116,8 @@ def test_classic_viewer_engine_is_retired(client):
     """The standalone static/cutout_viewer.js engine was ported into the SPA
     bundle (src/viewer/, WP-V); nothing serves it any more."""
     static_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)),
-                              "euclid_polish", "web", "static")
+                              "euclid_polish_lab", "web", "static")
+    assert os.path.isdir(static_dir)
     assert not os.path.exists(os.path.join(static_dir, "cutout_viewer.js"))
     assert client.get("/static/cutout_viewer.js").status_code == 404
 

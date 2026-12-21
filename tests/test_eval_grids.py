@@ -8,9 +8,9 @@ import pytest
 from matplotlib.figure import Figure
 
 from euclid_polish.config import Config
-from euclid_polish.eval import synthetic_runner, transformation_summary
-from euclid_polish.eval.catalog_runner import MANIFEST_COLS, write_manifest_upsert
-from euclid_polish.eval.grids import METRICS_VERSION, lr_on_sr_grid
+from euclid_polish_lab.eval import synthetic_runner, transformation_summary
+from euclid_polish_lab.eval.catalog_runner import MANIFEST_COLS, write_manifest_upsert
+from euclid_polish_lab.eval.grids import METRICS_VERSION, lr_on_sr_grid
 from tests._production_fixtures import FakeProductionModel
 
 

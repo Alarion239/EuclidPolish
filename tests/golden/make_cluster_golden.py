@@ -31,10 +31,10 @@ import pytest
 os.environ.setdefault("EUCLID_POLISH_DISABLE_AUTO_SSH", "1")
 
 from euclid_polish.config import Config
-from euclid_polish.observability.job_log import JobLog, JobRecord
-from euclid_polish.tng import selection
-from euclid_polish.tracking import store, timetravel
-from euclid_polish.web import (
+from euclid_polish_lab.observability.job_log import JobLog, JobRecord
+from euclid_polish_lab.tng import selection
+from euclid_polish_lab.tracking import store, timetravel
+from euclid_polish_lab.web import (
     fasrc_config,
     fasrc_fetcher,
     fasrc_jobs,
@@ -44,11 +44,11 @@ from euclid_polish.web import (
     job_config,
     remote,
 )
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import population_calibration
-from euclid_polish.web.jobs import REGISTRY as JOBS
-from euclid_polish.web.steps.registry import REGISTRY as STEPS
-from euclid_polish.web.steps.resources import StepResources
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import population_calibration
+from euclid_polish_lab.web.jobs import REGISTRY as JOBS
+from euclid_polish_lab.web.steps.registry import REGISTRY as STEPS
+from euclid_polish_lab.web.steps.resources import StepResources
 
 REFERENCE = Path(__file__).with_name("cluster.json")
 NOW = 1_790_000_000.0
@@ -503,7 +503,7 @@ def answers(root: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(fasrc_fetcher, "fetch_one_file", lambda path, **_options: SimpleNamespace(
         ok=path.endswith(".csv"), size_bytes=10, error="not there", local_path=None))
     for module in ("record_jobs", "routes.views"):
-        monkeypatch.setattr(f"euclid_polish.web.{module}.records_local_dir", lambda: str(root / "records"))
+        monkeypatch.setattr(f"euclid_polish_lab.web.{module}.records_local_dir", lambda: str(root / "records"))
     monkeypatch.setattr(Config, "VIS_DIR", str(root / "vis"))
     for name in ("vis", "ckpt/wdsr"):
         (root / name).mkdir(parents=True, exist_ok=True)

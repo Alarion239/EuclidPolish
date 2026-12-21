@@ -85,17 +85,15 @@ zip-safe = false
 version = { attr = "euclid_polish.__version__" }
 
 [tool.setuptools.packages.find]
-include = ["euclid_polish*"]
-exclude = ["euclid_polish.web.frontend*"]
+# The library only: "euclid_polish*" would also match the lab, euclid_polish_lab.
+include = ["euclid_polish", "euclid_polish.*"]
 namespaces = false
 
 # Every file the code opens next to itself. tests/test_packaging.py fails when one is missing here.
 [tool.setuptools.package-data]
 "euclid_polish" = ["py.typed"]
-"euclid_polish.eval.battery" = ["data/*"]
 "euclid_polish.sky.observation" = ["*.json", "*.npz"]
 "euclid_polish.tng" = ["*.json"]
-"euclid_polish.web" = ["spa_routes.json", "static/**/*"]
 
 
 # ---------------------------------------------------------------------------
@@ -118,7 +116,7 @@ markers = [
 # functions/methods (reported at 60%) still surface; the false positives that
 # vulture can't see through — decorator-registered Flask routes, pytest
 # fixtures, and framework-invoked callbacks — are suppressed below instead.
-paths = ["euclid_polish", "scripts", "tests"]
+paths = ["euclid_polish", "euclid_polish_lab", "scripts", "tests"]
 min_confidence = 60
 ignore_decorators = [
     # Flask route handlers + lifecycle hooks (registered, not called by name).
@@ -197,7 +195,7 @@ ignore = [
 # ---------------------------------------------------------------------------
 
 [tool.pyright]
-include = ["euclid_polish", "scripts"]
+include = ["euclid_polish", "euclid_polish_lab", "scripts"]
 exclude = ["**/__pycache__", "**/node_modules"]
 typeCheckingMode = "standard"
 pythonVersion = "3.12"

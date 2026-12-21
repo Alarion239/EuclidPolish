@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.web.sacct import (
+from euclid_polish_lab.web.sacct import (
     _SACCT_FIELDS,
     _gres_count_from_tres,
     _parse_mem_mb,
@@ -76,7 +76,7 @@ class TestGresCount:
 # Full output parser
 # ---------------------------------------------------------------------------
 
-#   Field order matches euclid_polish.web.sacct._SACCT_FIELDS:
+#   Field order matches euclid_polish_lab.web.sacct._SACCT_FIELDS:
 #   JobID | State | ExitCode | Start | End | ElapsedRaw | CPUTimeRAW |
 #   TotalCPU | MaxRSS | ReqMem | ReqCPUS | ReqTRES | AllocCPUS | AllocTRES |
 #   Timelimit | TRESUsageInTot (GPU usage only in _SACCT_GPU)

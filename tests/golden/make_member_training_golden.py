@@ -21,13 +21,13 @@ from unittest import mock
 
 import tensorflow as tf
 
-from euclid_polish import ensemble
 from euclid_polish.config import Config
 from euclid_polish.image.tfio import tfrecord_path
-from euclid_polish.training import members
-from euclid_polish.training.members import CHANGED_PREFIX, MemberTrainSpec
 from euclid_polish.training.origin import write_origin
 from euclid_polish.training.settings import FACTS, NetworkSettings
+from euclid_polish_lab import ensemble
+from euclid_polish_lab.training import members
+from euclid_polish_lab.training.members import CHANGED_PREFIX, MemberTrainSpec
 from scripts import train_ensemble
 
 REFERENCE = Path(__file__).with_name("member_training.json")

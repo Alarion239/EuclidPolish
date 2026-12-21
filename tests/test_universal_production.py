@@ -10,22 +10,22 @@ import shutil
 import numpy as np
 import pytest
 
-from euclid_polish import ensemble_registry as er
 from euclid_polish.config import Config
-from euclid_polish.ensemble_registry import member_fingerprint
-from euclid_polish.eval import record_sr
-from euclid_polish.eval.stored_models import (
+from euclid_polish_lab import ensemble_registry as er
+from euclid_polish_lab.ensemble_registry import member_fingerprint
+from euclid_polish_lab.eval import record_sr
+from euclid_polish_lab.eval.stored_models import (
     locations,
     model_list,
     model_specs,
     prediction,
     score_store,
 )
-from euclid_polish.io import fasrc_cache
-from euclid_polish.tracking import default_store
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import health, model_archive, panel, system_alerts
-from euclid_polish.web.helpers import universal_models as um
+from euclid_polish_lab.io import fasrc_cache
+from euclid_polish_lab.tracking import default_store
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import health, model_archive, panel, system_alerts
+from euclid_polish_lab.web.helpers import universal_models as um
 
 UNIVERSAL = {"asinh_knees": [0.1, 1.0, 10.0], "knee_loss": "balanced",
              "learned_output_knee": {"init_e": 10.0, "min_e": 0.1, "max_e": 1e4},

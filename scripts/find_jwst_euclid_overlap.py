@@ -37,7 +37,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
-from euclid_polish.catalog.jwst_overlap import (
+from euclid_polish_lab.catalog.jwst_overlap import (
     discover,
     distance_deg,
     is_direct_imaging,

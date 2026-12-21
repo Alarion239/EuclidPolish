@@ -8,8 +8,8 @@ import os
 import numpy as np
 import pytest
 
-from euclid_polish import ensemble as ens
-from euclid_polish.ensemble import EnsembleModel
+from euclid_polish_lab import ensemble as ens
+from euclid_polish_lab.ensemble import EnsembleModel
 
 
 class _FakeModel:

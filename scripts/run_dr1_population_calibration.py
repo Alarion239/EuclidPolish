@@ -40,29 +40,31 @@ REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
-from euclid_polish.population.calibration.galaxy_fit import fit_euclid_joint_galaxy_candidate  # noqa: E402
-from euclid_polish.population.calibration.star_fit import fit_star_population  # noqa: E402
-from euclid_polish.population.census.collect import query_euclid_population_multi  # noqa: E402
-from euclid_polish.population.survey.galaxy_counts import (  # noqa: E402
+from euclid_polish_lab.population.calibration.galaxy_fit import (
+    fit_euclid_joint_galaxy_candidate,  # noqa: E402
+)
+from euclid_polish_lab.population.calibration.star_fit import fit_star_population  # noqa: E402
+from euclid_polish_lab.population.census.collect import query_euclid_population_multi  # noqa: E402
+from euclid_polish_lab.population.survey.galaxy_counts import (  # noqa: E402
     fit_q1_galaxy_aperture_counts,
     query_q1_galaxy_aperture_counts,
 )
-from euclid_polish.population.survey.galaxy_sizes import (  # noqa: E402
+from euclid_polish_lab.population.survey.galaxy_sizes import (  # noqa: E402
     query_q1_galaxy_radius_statistics,
 )
-from euclid_polish.population.survey.star_colors import query_q1_stellar_color_sample  # noqa: E402
-from euclid_polish.population.survey.star_counts import query_q1_phz_star_counts  # noqa: E402
-from euclid_polish.sky.observation.calibration_release import (  # noqa: E402
+from euclid_polish_lab.population.survey.star_colors import query_q1_stellar_color_sample  # noqa: E402
+from euclid_polish_lab.population.survey.star_counts import query_q1_phz_star_counts  # noqa: E402
+from euclid_polish_lab.sky.observation.calibration_release import (  # noqa: E402
     DR1_POPULATION_CONE_COUNT,
     RELEASE_ENV,
     active_release,
     dr1_population_cone_centers,
     population_dir,
 )
-from euclid_polish.web.helpers import (  # noqa: E402
+from euclid_polish_lab.web.helpers import (  # noqa: E402
     star_population,
 )
-from euclid_polish.web.helpers.galaxy_distributions import (  # noqa: E402
+from euclid_polish_lab.web.helpers.galaxy_distributions import (  # noqa: E402
     build_galaxy_distributions,
 )
 

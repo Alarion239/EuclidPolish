@@ -13,10 +13,10 @@ import threading
 
 import pytest
 
-from euclid_polish.web import app as web_app
-from euclid_polish.web import fasrc_queue, remote
-from euclid_polish.web.app import create_app
-from euclid_polish.web.routes import fasrc as fasrc_routes
+from euclid_polish_lab.web import app as web_app
+from euclid_polish_lab.web import fasrc_queue, remote
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.routes import fasrc as fasrc_routes
 
 
 class _SqueueSSH:

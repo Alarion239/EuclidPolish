@@ -9,9 +9,9 @@ import json
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.studies import battery
-from euclid_polish.studies.store import StudyError, StudyStore
-from euclid_polish.web import app as web_app
+from euclid_polish_lab.studies import battery
+from euclid_polish_lab.studies.store import StudyError, StudyStore
+from euclid_polish_lab.web import app as web_app
 
 MODELS = [{"spec": "milestone:member_259@200000", "name": "259@200k", "kind": "milestone",
            "member": "member_259", "step": 200000, "fingerprint": "ckpt-200000:1:2",

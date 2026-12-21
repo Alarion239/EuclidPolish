@@ -188,13 +188,13 @@ def test_load_all_band_psfs_have_distinct_sizes(tmp_path):
     (64, 63),
 ])
 def test_effective_output_size_forces_odd(user_input, expected):
-    from euclid_polish.psf.psf_extractor import PSFExtractionConfig
+    from euclid_polish_lab.psf.psf_extractor import PSFExtractionConfig
     cfg = PSFExtractionConfig(output_size=user_input)
     assert cfg.effective_output_size == expected
 
 
 def test_extraction_config_rejects_non_positive_output_size():
-    from euclid_polish.psf.psf_extractor import PSFExtractionConfig
+    from euclid_polish_lab.psf.psf_extractor import PSFExtractionConfig
     cfg = PSFExtractionConfig(output_size=0)
     ok, msg = cfg.validate()
     assert not ok

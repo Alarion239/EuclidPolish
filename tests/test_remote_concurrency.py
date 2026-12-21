@@ -18,7 +18,7 @@ import time
 
 import pytest
 
-from euclid_polish.web.remote import SSHConfig, SSHSession
+from euclid_polish_lab.web.remote import SSHConfig, SSHSession
 
 
 class _FakeCompleted:
@@ -63,7 +63,7 @@ def _run_n(sess: SSHSession, n: int) -> None:
 def test_run_is_concurrent_not_serialized(monkeypatch):
     sess = _make_session(max_concurrency=4)
     fake_run, peak = _concurrency_probe(hold_s=0.10)
-    monkeypatch.setattr("euclid_polish.web.remote.subprocess.run", fake_run)
+    monkeypatch.setattr("euclid_polish_lab.web.remote.subprocess.run", fake_run)
 
     _run_n(sess, 4)
 
@@ -75,7 +75,7 @@ def test_run_is_concurrent_not_serialized(monkeypatch):
 def test_run_respects_max_concurrency(monkeypatch):
     sess = _make_session(max_concurrency=2)
     fake_run, peak = _concurrency_probe(hold_s=0.05)
-    monkeypatch.setattr("euclid_polish.web.remote.subprocess.run", fake_run)
+    monkeypatch.setattr("euclid_polish_lab.web.remote.subprocess.run", fake_run)
 
     _run_n(sess, 8)
 
@@ -93,7 +93,7 @@ def test_write_text_streams_large_body_over_stdin(monkeypatch):
         captured["input"] = kwargs.get("input")
         return _FakeCompleted()
 
-    monkeypatch.setattr("euclid_polish.web.remote.subprocess.run", fake_run)
+    monkeypatch.setattr("euclid_polish_lab.web.remote.subprocess.run", fake_run)
 
     rc, _out, _err = session.write_text(
         "/remote/logs/job.sh", body, executable=True,

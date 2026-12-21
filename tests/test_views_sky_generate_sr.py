@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.web import record_jobs
-from euclid_polish.web.app import create_app
+from euclid_polish_lab.web import record_jobs
+from euclid_polish_lab.web.app import create_app
 
 
 @pytest.fixture

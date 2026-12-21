@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.eval.battery.reobservation import block_noise_factors, core_kernel
 from euclid_polish.sky.observation.noise import pixel_scatter_factor
+from euclid_polish_lab.eval.battery.reobservation import block_noise_factors, core_kernel
 
 
 def test_block_noise_starts_at_the_pixel_scatter_and_falls_with_the_block():

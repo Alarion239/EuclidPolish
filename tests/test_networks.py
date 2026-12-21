@@ -9,10 +9,10 @@ import sys
 import numpy as np
 import pytest
 
-from euclid_polish import ensemble_registry
-from euclid_polish.ensemble import EnsembleModel
-from euclid_polish.eval.stored_models import locations, milestones, networks, prediction
 from euclid_polish.training.models.wdsr import wdsr
+from euclid_polish_lab import ensemble_registry
+from euclid_polish_lab.ensemble import EnsembleModel
+from euclid_polish_lab.eval.stored_models import locations, milestones, networks, prediction
 from tests._model_fixtures import write_member
 
 KNEES = [0.1, 10.0, 1000.0]
@@ -122,7 +122,7 @@ class _Echo:
 
 
 def test_the_lists_of_models_and_tiles_need_no_tensorflow():
-    modules = [f"euclid_polish.eval.{name}" for name in (
+    modules = [f"euclid_polish_lab.eval.{name}" for name in (
         "stored_models.checkpoints", "stored_models.milestones", "stored_models.model_details",
         "stored_models.model_list", "stored_models.output_store", "stored_models.score_store",
         "stored_models.sr_cache", "stored_models.training_time", "real_tiles.listing")]

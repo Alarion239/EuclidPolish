@@ -12,7 +12,7 @@ import math
 import numpy as np
 from flask import jsonify
 
-from euclid_polish.web.app import create_app
+from euclid_polish_lab.web.app import create_app
 
 
 def _strict(text: str):

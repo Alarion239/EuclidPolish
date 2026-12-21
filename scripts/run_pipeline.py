@@ -51,7 +51,6 @@ from euclid_polish.forward.record_sets.serial import generate_scenes, observe_sc
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.instrument import EUCLID
 from euclid_polish.observability.reporter import Reporter
-from euclid_polish.observability.stage_timer import StageTimer
 from euclid_polish.settings import get_settings
 from euclid_polish.sky.generation.phz_galaxy_prior import build_phz_galaxy_population_payload
 from euclid_polish.sky.generation.sky_config import default_radius_manifest_path
@@ -59,9 +58,11 @@ from euclid_polish.sky.generation.sky_simulator import SkySimulatorConfig
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
 from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulatorConfig
-from euclid_polish.tng import box_face, box_light
-from euclid_polish.tng.atlas_store import sync_working_copy
+from euclid_polish.tng import box_face
 from euclid_polish.tng.radius_manifest import ensure_manifest
+from euclid_polish_lab.observability.stage_timer import StageTimer
+from euclid_polish_lab.tng import box_light
+from euclid_polish_lab.tng.atlas_store import sync_working_copy
 
 # ---------------------------------------------------------------------------
 # Helpers

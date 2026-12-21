@@ -13,7 +13,7 @@ import json
 from euclid_polish.observability import ResourceSampler
 from euclid_polish.observability import resource_sampler as rs
 from euclid_polish.observability.reporter import Reporter
-from euclid_polish.web.job_status import fold_events
+from euclid_polish_lab.web.job_status import fold_events
 
 # ---------------------------------------------------------------------------
 # nvidia-smi CSV parsing

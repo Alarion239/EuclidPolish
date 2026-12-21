@@ -1,7 +1,7 @@
 """Integration tests for the FASRC routes without touching real FASRC.
 
 Strategy: swap the global :class:`SSHSession` in
-``euclid_polish.web.remote.STATE`` for a :class:`LocalSSHSession` that
+``euclid_polish_lab.web.remote.STATE`` for a :class:`LocalSSHSession` that
 runs every command in a tmp directory with ``bash -c``. Put a fake
 ``sbatch`` shim on PATH that records what it was given and prints
 ``Submitted batch job 99999``.
@@ -35,13 +35,13 @@ from pathlib import Path
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.web import app as app_module
-from euclid_polish.web import fasrc_config, fasrc_jobs, fasrc_queue, job_config
-from euclid_polish.web.cluster import env_update, submission
-from euclid_polish.web.fasrc_gate import FASRC_OFFLINE_PAYLOAD
-from euclid_polish.web.helpers import purge_requests
-from euclid_polish.web.remote import STATE
-from euclid_polish.web.routes import fasrc as fasrc_routes
+from euclid_polish_lab.web import app as app_module
+from euclid_polish_lab.web import fasrc_config, fasrc_jobs, fasrc_queue, job_config
+from euclid_polish_lab.web.cluster import env_update, submission
+from euclid_polish_lab.web.fasrc_gate import FASRC_OFFLINE_PAYLOAD
+from euclid_polish_lab.web.helpers import purge_requests
+from euclid_polish_lab.web.remote import STATE
+from euclid_polish_lab.web.routes import fasrc as fasrc_routes
 from tests._local_ssh import LocalSSHSession
 
 # ---------------------------------------------------------------------------
@@ -67,11 +67,11 @@ def _active_population_calibrations(monkeypatch):
         "population": {"density_arcmin2": 3.0},
     }
     monkeypatch.setattr(
-        "euclid_polish.web.helpers.population_calibration.joint_galaxy_state",
+        "euclid_polish_lab.web.helpers.population_calibration.joint_galaxy_state",
         lambda: {"active": joint, "is_active": True},
     )
     monkeypatch.setattr(
-        "euclid_polish.web.helpers.population_calibration.star_state",
+        "euclid_polish_lab.web.helpers.population_calibration.star_state",
         lambda: {"active": stars, "is_active": True},
     )
 

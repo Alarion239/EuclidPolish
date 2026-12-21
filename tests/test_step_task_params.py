@@ -14,16 +14,16 @@ import time
 
 import pytest
 
-from euclid_polish.observability.job_log import JobLog, JobRecord
-from euclid_polish.tng import selection
-from euclid_polish.web import fasrc_jobs, fasrc_queue, job_config
-from euclid_polish.web import remote as web_remote
-from euclid_polish.web.app import create_app
-from euclid_polish.web.cluster import reconcile, submission
-from euclid_polish.web.helpers import population_calibration
-from euclid_polish.web.steps import training
-from euclid_polish.web.steps.registry import REGISTRY
-from euclid_polish.web.steps.task_params import TaskParam, TaskParamError
+from euclid_polish_lab.observability.job_log import JobLog, JobRecord
+from euclid_polish_lab.tng import selection
+from euclid_polish_lab.web import fasrc_jobs, fasrc_queue, job_config
+from euclid_polish_lab.web import remote as web_remote
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.cluster import reconcile, submission
+from euclid_polish_lab.web.helpers import population_calibration
+from euclid_polish_lab.web.steps import training
+from euclid_polish_lab.web.steps.registry import REGISTRY
+from euclid_polish_lab.web.steps.task_params import TaskParam, TaskParamError
 
 RESOURCES = {"n_cpus": "1", "n_gpus": "0", "memory": "4G", "time_limit": "0:30:00"}
 

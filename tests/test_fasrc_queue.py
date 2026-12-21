@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from euclid_polish.web.fasrc_queue import JobQueue, job_outcome
+from euclid_polish_lab.web.fasrc_queue import JobQueue, job_outcome
 
 
 class FakeDB:

@@ -15,10 +15,9 @@ import os
 import pytest
 import tensorflow as tf
 
-import euclid_polish.catalog.catalog_object as catalog_mod
 import euclid_polish.provenance.defaults as defaults_mod
 import euclid_polish.provenance.ids as ids_mod
-from euclid_polish.catalog.catalog_object import CatalogObject
+import euclid_polish_lab.catalog.catalog_object as catalog_mod
 from euclid_polish.config import Config
 from euclid_polish.provenance.checkpoint import (
     read_checkpoint_provenance,
@@ -29,6 +28,7 @@ from euclid_polish.provenance.records import Process, Stamp
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.training import run_record
 from euclid_polish.training.trainer import Trainer
+from euclid_polish_lab.catalog.catalog_object import CatalogObject
 
 _TAKEN = "aaaaaaaa"
 _FREE = "bbbbbbbb"

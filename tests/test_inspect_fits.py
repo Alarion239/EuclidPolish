@@ -12,12 +12,12 @@ from astropy.io import fits
 from flask import Flask
 
 from euclid_polish.config import Config
-from euclid_polish.web.app import create_app
-from euclid_polish.web.helpers import fits_inspect
-from euclid_polish.web.helpers.fits_render import (
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.helpers import fits_inspect
+from euclid_polish_lab.web.helpers.fits_render import (
     fits_file_info,
 )
-from euclid_polish.web.helpers.paths import inspectable_roots, resolve_inspectable_fits, safe_relpath
+from euclid_polish_lab.web.helpers.paths import inspectable_roots, resolve_inspectable_fits, safe_relpath
 
 # ---------------------------------------------------------------------------
 # Helpers used across tests

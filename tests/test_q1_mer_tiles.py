@@ -8,8 +8,8 @@ import json
 
 import pytest
 
-from euclid_polish.sky.observation import q1_mer_tiles as q1
-from euclid_polish.sky.observation.q1_fields import q1_field_for
+from euclid_polish_lab.sky.observation import q1_mer_tiles as q1
+from euclid_polish_lab.sky.observation.q1_fields import q1_field_for
 
 NEXUS_CENTRE = (268.4625, 65.19917)
 JADES = (53.16, -27.78)

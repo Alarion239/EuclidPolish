@@ -6,7 +6,6 @@ import json
 
 import pytest
 
-from euclid_polish.ensemble import EnsembleModel
 from euclid_polish.inference import load_model
 from euclid_polish.model import Model
 from euclid_polish.training import kinds
@@ -14,6 +13,7 @@ from euclid_polish.training.origin import write_origin
 from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish.training.run_setup import TrainSettings, resolve_settings
 from euclid_polish.training.settings import NetworkSettings
+from euclid_polish_lab.ensemble import EnsembleModel
 from scripts.train_ensemble import build_specs, parse_args
 from tests import _inference_fixtures as fixtures
 
@@ -161,7 +161,7 @@ def test_the_plain_mean_over_several_knees_is_refused(tmp_path, capsys):
 
 @pytest.mark.parametrize("mode", [("continue", "--members"), ("fork", "--fork-from")])
 def test_the_knees_of_the_checkpoint_decide_about_the_plain_mean(tmp_path, capsys, monkeypatch, mode):
-    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step", lambda _folder: 10)
+    monkeypatch.setattr("euclid_polish_lab.training.members.checkpoint_step", lambda _folder: 10)
     argv = ["--mode", mode[0], mode[1], "member_01", "--base-seed", "1", "--knee-loss", "plain"]
     folder = tmp_path / "member_01"
     folder.mkdir()
@@ -213,7 +213,7 @@ def test_the_models_of_an_ensemble_keep_the_stars(tmp_path):
 @pytest.mark.parametrize("origin", [{"starless": True}, {"noise_aug": 0.5}, {"loss_norm": "l3"},
                                     {"asinh_knees": KNEES, "knee_loss": "balanced"}, {"asinh_knees": KNEES}])
 def test_a_retired_network_is_not_continued_or_forked(tmp_path, monkeypatch, capsys, origin):
-    monkeypatch.setattr("euclid_polish.training.members.checkpoint_step", lambda _folder: 10)
+    monkeypatch.setattr("euclid_polish_lab.training.members.checkpoint_step", lambda _folder: 10)
     folder = tmp_path / "member_01"
     fixtures.save_checkpoint(folder, nchan_in=4, nchan_out=4)
     (folder / "origin.json").write_text(json.dumps({"target_steps": 10, **origin}))

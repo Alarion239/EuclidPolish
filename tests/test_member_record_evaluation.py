@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-import euclid_polish.ensemble as ensemble_module
+import euclid_polish_lab.ensemble as ensemble_module
 
 
 def test_member_record_evaluation_reads_the_target_with_stars(tmp_path, monkeypatch):

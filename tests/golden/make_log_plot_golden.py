@@ -14,7 +14,7 @@ from unittest import mock
 import matplotlib.pyplot as plt
 import numpy as np
 
-from euclid_polish.training import log_plot
+from euclid_polish_lab.training import log_plot
 
 REFERENCE = Path(__file__).with_name("log_plot.json")
 

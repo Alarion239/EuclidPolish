@@ -245,7 +245,7 @@ def test_every_variable_is_declared_once_and_sets_a_field():
 def test_the_code_names_only_declared_variables():
     declared = {variable.name for variable in VARIABLES}
     named = set()
-    for folder in ("euclid_polish", "scripts", "services"):
+    for folder in ("euclid_polish", "euclid_polish_lab", "scripts", "services"):
         for path in (ROOT / folder).rglob("*"):
             if path.suffix in {".py", ".sh", ".sbatch"} and "node_modules" not in path.parts:
                 named |= set(re.findall(r"EUCLID_POLISH_[A-Z0-9_]*[A-Z0-9]", path.read_text(encoding="utf-8")))
@@ -282,7 +282,7 @@ def _environment_reads(tree: ast.AST) -> list[int]:
 
 def test_only_the_settings_read_the_variables():
     found = {}
-    for folder in ("euclid_polish", "scripts"):
+    for folder in ("euclid_polish", "euclid_polish_lab", "scripts"):
         for path in (ROOT / folder).rglob("*.py"):
             if path == ROOT / "euclid_polish" / "settings.py":
                 continue

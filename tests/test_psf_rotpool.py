@@ -134,7 +134,7 @@ def test_missing_pool_raises(tmp_path):
 
 
 def test_fasrc_step_builds_command():
-    from euclid_polish.web.steps.registry import REGISTRY
+    from euclid_polish_lab.web.steps.registry import REGISTRY
     step = REGISTRY.get("psf_rotation_pool")
     cmd = step.build_command({"rotations": "16", "seed": "7",
                               "crop": "257", "n_cpus": "16"})

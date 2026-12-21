@@ -10,15 +10,6 @@ import pytest
 from scipy.special import ndtr
 
 from euclid_polish.config import Config
-from euclid_polish.population.calibration.artifacts import (
-    active_joint_galaxy_path,
-    joint_galaxy_candidate_path,
-)
-from euclid_polish.population.calibration.galaxy_fit import fit_euclid_joint_galaxy_candidate
-from euclid_polish.population.calibration.galaxy_prior_fit import (
-    fit_linear_conditional_radius_law_from_binned_counts,
-)
-from euclid_polish.population.conditional_color_sfr_fit import COLOR_SFR_MODEL_VERSION, weighted_mid_quantiles
 from euclid_polish.sky.generation.cosmos_tng_prior import (
     JointGalaxyPopulationPrior,
 )
@@ -51,7 +42,19 @@ from euclid_polish.tng import (
     TNGPropertyCatalog,
     TNGRadiusManifest,
 )
-from euclid_polish.web.helpers.population_calibration import activate_joint_galaxy_candidate
+from euclid_polish_lab.population.calibration.artifacts import (
+    active_joint_galaxy_path,
+    joint_galaxy_candidate_path,
+)
+from euclid_polish_lab.population.calibration.galaxy_fit import fit_euclid_joint_galaxy_candidate
+from euclid_polish_lab.population.calibration.galaxy_prior_fit import (
+    fit_linear_conditional_radius_law_from_binned_counts,
+)
+from euclid_polish_lab.population.conditional_color_sfr_fit import (
+    COLOR_SFR_MODEL_VERSION,
+    weighted_mid_quantiles,
+)
+from euclid_polish_lab.web.helpers.population_calibration import activate_joint_galaxy_candidate
 from tests.test_conditional_color_sfr import (
     synthetic_rows as synthetic_color_rows,
 )
@@ -517,7 +520,7 @@ def test_euclid_candidate_activates_atomically(tmp_path, monkeypatch):
     path.write_text(json.dumps(payload))
     updates = []
     monkeypatch.setattr(
-        "euclid_polish.web.job_config.update", lambda patch: updates.append(patch),
+        "euclid_polish_lab.web.job_config.update", lambda patch: updates.append(patch),
     )
 
     active = activate_joint_galaxy_candidate()
@@ -535,12 +538,12 @@ def test_candidate_fit_adds_color_sfr_model_without_changing_vis_radius_model(
     tmp_path, monkeypatch,
 ):
     monkeypatch.setattr(Config, "DATA_DIR", str(tmp_path))
-    from euclid_polish.population.census.files import euclid_catalog_path
-    from euclid_polish.population.survey.galaxy_counts import (
+    from euclid_polish_lab.population.census.files import euclid_catalog_path
+    from euclid_polish_lab.population.survey.galaxy_counts import (
         q1_galaxy_counts_path,
         q1_galaxy_fit_path,
     )
-    from euclid_polish.population.survey.galaxy_sizes import (
+    from euclid_polish_lab.population.survey.galaxy_sizes import (
         q1_galaxy_radius_statistics_path,
     )
 
@@ -648,7 +651,7 @@ def test_candidate_fit_adds_color_sfr_model_without_changing_vis_radius_model(
             "expected_galaxies": float(100.0 * mass),
         })
     monkeypatch.setattr(
-        "euclid_polish.population.survey.galaxy_counts."
+        "euclid_polish_lab.population.survey.galaxy_counts."
         "read_q1_galaxy_aperture_fit",
         lambda: {"apertures": {"f2": {
             "law": magnitude_law().to_payload(),
@@ -658,7 +661,7 @@ def test_candidate_fit_adds_color_sfr_model_without_changing_vis_radius_model(
         }}},
     )
     monkeypatch.setattr(
-        "euclid_polish.population.survey.galaxy_counts."
+        "euclid_polish_lab.population.survey.galaxy_counts."
         "read_q1_galaxy_aperture_counts",
         lambda: {
             "complete": True,
@@ -668,7 +671,7 @@ def test_candidate_fit_adds_color_sfr_model_without_changing_vis_radius_model(
         },
     )
     monkeypatch.setattr(
-        "euclid_polish.population.survey.galaxy_sizes."
+        "euclid_polish_lab.population.survey.galaxy_sizes."
         "read_q1_galaxy_radius_statistics",
         lambda: {
             "complete": True,

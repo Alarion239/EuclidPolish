@@ -7,7 +7,6 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.sky.generation.cosmos_f814w_prior import CosmosTngPrior, F814WToVisTransfer
 from euclid_polish.sky.generation.cosmos_tng_prior import CosmosTngDraw, JointGalaxyPopulationPrior
 from euclid_polish.sky.generation.phz_galaxy_prior import (
     build_phz_galaxy_population_payload,
@@ -16,6 +15,7 @@ from euclid_polish.sky.generation.phz_galaxy_prior import (
 from euclid_polish.sky.generation.sky_simulator import SkySimulator, SkySimulatorConfig
 from euclid_polish.sky.generation.source_catalog import _galaxy_row
 from euclid_polish.tng.radius_manifest import build_manifest
+from euclid_polish_lab.sky.generation.cosmos_f814w_prior import CosmosTngPrior, F814WToVisTransfer
 from tests.test_cosmos_tng_prior import _write_prior
 from tests.test_euclid_galaxy_prior import active_payload
 from tests.test_phz_galaxy_prior import _tiny_cache

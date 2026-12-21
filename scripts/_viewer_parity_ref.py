@@ -47,7 +47,7 @@ from euclid_polish.config import Config  # noqa: E402
 from euclid_polish.instrument import EUCLID  # noqa: E402
 from euclid_polish.photometry import electrons_to_ab_mag  # noqa: E402
 from euclid_polish.visualization import color as C  # noqa: E402
-from euclid_polish.web.helpers.viewer_data import color_constants  # noqa: E402
+from euclid_polish_lab.web.helpers.viewer_data import color_constants  # noqa: E402
 
 BANDS = list(EUCLID.band_names)
 GOLDEN = REPO / "euclid_polish" / "web" / "frontend" / "src" / "viewer" / "__fixtures__" / "color_golden.json"

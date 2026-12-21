@@ -15,19 +15,20 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from euclid_polish.catalog import archives, cutout_batch
-from euclid_polish.catalog.catalog_object import CatalogObject
-from euclid_polish.catalog.client import EuclidCatalog
-from euclid_polish.catalog.sky_fields import four_band, vis_samples
-from euclid_polish.eval.battery import synthetic
-from euclid_polish.eval.stored_models import networks, scoring, training_time
 from euclid_polish.forward.record_sets import shards
 from euclid_polish.observability import resource_sampler
 from euclid_polish.observability.reporter import Reporter
 from euclid_polish.settings import ContextThreadPool, get_settings, settings_context
-from euclid_polish.tng import _image, atlas_store, box_light, native_sources, radius_manifest
-from euclid_polish.tng import properties as tng_properties
+from euclid_polish.tng import _image, native_sources, radius_manifest
 from euclid_polish.tng.settings import TNGSettings
+from euclid_polish_lab.catalog import archives, cutout_batch
+from euclid_polish_lab.catalog.catalog_object import CatalogObject
+from euclid_polish_lab.catalog.client import EuclidCatalog
+from euclid_polish_lab.catalog.sky_fields import four_band, vis_samples
+from euclid_polish_lab.eval.battery import synthetic
+from euclid_polish_lab.eval.stored_models import networks, scoring, training_time
+from euclid_polish_lab.tng import atlas_store, box_light
+from euclid_polish_lab.tng import properties as tng_properties
 from tests.test_cutout_batch import FakeArchive
 from tests.test_cutout_batch import config as cutout_config
 from tests.test_tng_atlas_store import FINISHED

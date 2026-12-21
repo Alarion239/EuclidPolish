@@ -6,7 +6,7 @@ A :class:`ResourceSampler` runs a daemon thread that, every
 one ``resource``
 event through a :class:`~euclid_polish.observability.reporter.Reporter`.
 The web UI folds those samples into a smoothed live gauge
-(:mod:`euclid_polish.web.job_status`); the post-mortem summarises them
+(:mod:`euclid_polish_lab.web.job_status`); the post-mortem summarises them
 (mean / peak) into the job log.
 
 Both probes degrade gracefully: a node without ``nvidia-smi`` (a

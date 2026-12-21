@@ -2,7 +2,7 @@
 
 A :class:`Reporter` emits one JSON object per line into the job's
 ``.events`` file. The web UI fetches that file and folds it into a
-structured status card — see :mod:`euclid_polish.web.job_status`.
+structured status card — see :mod:`euclid_polish_lab.web.job_status`.
 
 Events
 ------
@@ -16,7 +16,7 @@ Each line in the events file is a single JSON object::
 
 Adding a new event kind (``"metric"``, ``"checkpoint"``, ``"image"``,
 …) is a single-line producer change plus a new consumer handler in
-:mod:`euclid_polish.web.job_status` — no new files on disk.
+:mod:`euclid_polish_lab.web.job_status` — no new files on disk.
 
 Atomicity
 ---------

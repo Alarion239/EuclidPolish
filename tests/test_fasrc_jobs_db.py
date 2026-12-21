@@ -7,9 +7,9 @@ import time
 
 import pytest
 
-from euclid_polish.web import fasrc_jobs
-from euclid_polish.web.cluster import reconcile, squeue, states
-from euclid_polish.web.cluster.durations import parse_duration_s
+from euclid_polish_lab.web import fasrc_jobs
+from euclid_polish_lab.web.cluster import reconcile, squeue, states
+from euclid_polish_lab.web.cluster.durations import parse_duration_s
 
 
 @pytest.fixture

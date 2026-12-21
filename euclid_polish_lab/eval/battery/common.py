@@ -1,0 +1,404 @@
+"""Shared pieces of the model battery: model specs resolved once, one model in
+memory at a time, the SR cache every test reads, the per-model result store and
+the inputs (the NEXUS tiles, the synthetic test fields, the poster).
+
+The SR cache keeps one ``.npy`` per (model checkpoint, input): the file name
+carries a digest of the input array, so two tests that feed a model the same
+tile share one inference, and a tile fed differently (another input) never
+reads a stale output. Models are keyed by checkpoint (member, milestone step and
+:func:`~euclid_polish_lab.ensemble_registry.member_fingerprint`), not by spec string:
+``production`` and ``universal:member_NNN`` share outputs when they name the
+same checkpoint, and a re-pointed ``production`` never reads the old one's.
+"""
+from __future__ import annotations
+
+import gc
+import glob
+import hashlib
+import json
+import os
+import time
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+import numpy as np
+import tensorflow as tf
+from astropy.table import Table
+
+from euclid_polish.config import Config
+from euclid_polish.image import Image
+from euclid_polish.instrument import EUCLID
+from euclid_polish.io.npz import write_npz
+from euclid_polish.io.tolerant import read_json
+from euclid_polish_lab.ensemble_registry import member_fingerprint, member_name
+from euclid_polish_lab.eval.battery.records import SyntheticRecords
+from euclid_polish_lab.eval.json_values import json_values
+from euclid_polish_lab.eval.jwst_tiles import euclid_input
+from euclid_polish_lab.eval.real_tiles import listing
+from euclid_polish_lab.eval.stored_models import (
+    locations,
+    milestones,
+    model_list,
+    model_specs,
+    scoring,
+)
+from euclid_polish_lab.eval.stored_models.networks import StoredNetwork, load_network
+from euclid_polish_lab.io import atomic
+
+#: Bump when a measurement changes: stored results of another version are redone.
+VERSION = 1
+BANDS = EUCLID.band_names              # (VIS, Y_E, J_E, H_E)
+SHORT = ("VIS", "Y", "J", "H")
+JWST_OVERLAP = os.path.join(Config.DATA_DIR, "jwst_euclid_overlap")
+#: Per-tile Euclid input + JWST on the SR grid.
+RESOLUTION_CACHE = os.path.join(JWST_OVERLAP, "resolution_cache")
+MER_CATALOGUE = os.path.join(JWST_OVERLAP, "flux_conservation", "mer_nexus.fits")
+EXPERIMENT_RECORDS = os.path.join(Config.EUCLID_INFERENCE_DIR, "experiments", "records")
+
+
+# --------------------------------------------------------------------------- #
+# models
+# --------------------------------------------------------------------------- #
+
+@dataclass(frozen=True)
+class ModelInfo:
+    """One model of the battery, resolved from its spec."""
+
+    spec: str           # canonical spec, as reports key it
+    slug: str           # path-safe spec
+    name: str           # short display name ("238", "257@15M", "production (257)")
+    kind: str           # production | universal | member | milestone
+    label: str          # the label it loads under
+    member: str         # member_NNN
+    step: int | None    # milestone step
+    member_dir: str     # checkpoint dir
+    fingerprint: str    # member_fingerprint of the checkpoint
+
+    @property
+    def cache_id(self) -> str:
+        """Checkpoint identity of the SR cache (shared by specs naming it)."""
+        digest = hashlib.sha1(self.fingerprint.encode()).hexdigest()[:8]
+        return f"{self.member}{'' if self.step is None else f'@{self.step}'}-{digest}"
+
+
+def _fingerprint(spec: str, member_dir: str) -> str:
+    """The fingerprint of the checkpoint of ``spec``; :class:`ValueError` without one."""
+    fingerprint = member_fingerprint(member_dir)
+    if fingerprint is None:
+        raise ValueError(f"{spec}: no checkpoint in {member_dir}")
+    return fingerprint
+
+
+def resolve(spec: str) -> ModelInfo:
+    """A runnable single model (production, ``universal:``, ``member:`` or
+    ``milestone:``); :class:`ValueError` for an unavailable one."""
+    canonical = model_specs.canonical_spec(spec)
+    slug = model_specs.spec_slug(canonical)
+    if model_specs.spec_kind(canonical) == "milestone":
+        member, step = model_specs.parse_milestone_spec(canonical)
+        member_dir = os.path.join(milestones.materialize(member, step), member)
+        return ModelInfo(canonical, slug, f"{member.removeprefix('member_')}@{model_specs.step_text(step)}",
+                         "milestone", model_specs.milestone_label(member, step), member, step, member_dir,
+                         _fingerprint(canonical, member_dir))
+    item = model_list.resolve_spec(canonical)
+    if not item.available:
+        raise ValueError(f"{canonical}: not available ({item.reason})")
+    label = item.reads[0]
+    member = member_name(label)
+    member_dir = os.path.join(locations.ensemble_dir(), member)
+    number = member.removeprefix("member_")
+    kind = model_specs.spec_kind(canonical)
+    name = f"production ({number})" if canonical == "production" else number
+    return ModelInfo(canonical, slug, name, kind, label, member, None, member_dir,
+                     _fingerprint(canonical, member_dir))
+
+
+class ModelRunner:
+    """Runs one model at a time: asking for another drops the previous one
+    first (16 GB laptops: one TF model in memory)."""
+
+    def __init__(self) -> None:
+        self._info: ModelInfo | None = None
+        self._network: StoredNetwork | None = None
+
+    def network(self, info: ModelInfo) -> StoredNetwork:
+        if self._network is not None and self._info == info:
+            return self._network
+        self.release()
+        self._network, self._info = load_network(info.label), info
+        return self._network
+
+    def release(self) -> None:
+        if self._network is not None:
+            self._network, self._info = None, None
+            tf.keras.backend.clear_session()
+            gc.collect()
+
+    def sr(self, info: ModelInfo, lr: np.ndarray) -> np.ndarray:
+        """The model's SR of ``lr`` (electrons, ``(2h, 2w, 4)``), as every
+        console path computes it."""
+        return self.network(info).super_resolve(lr)
+
+
+# --------------------------------------------------------------------------- #
+# the SR cache
+# --------------------------------------------------------------------------- #
+
+def input_digest(lr: np.ndarray) -> str:
+    """12 hex digits naming an input array (its float32 bytes and shape).
+
+    The names of the files in the SR cache hold it, so it can not become the longer
+    :func:`~euclid_polish_lab.eval.stored_models.sr_cache.array_sha`.
+    """
+    arr = np.ascontiguousarray(lr, np.float32)
+    h = hashlib.sha1(repr(arr.shape).encode())
+    h.update(arr.tobytes())
+    return h.hexdigest()[:12]
+
+
+class SRCache:
+    """``<root>/<model cache id>/<key>__<input digest>.npy``; computed on the
+    first request (through ``runner``), read back after."""
+
+    def __init__(self, root: str, runner: Callable[[ModelInfo, np.ndarray], np.ndarray]) -> None:
+        self.root = root
+        self.runner = runner
+        self.computed = 0
+        self.read = 0
+
+    def folder(self, info: ModelInfo) -> str:
+        return os.path.join(self.root, info.cache_id)
+
+    def path(self, info: ModelInfo, key: str, lr: np.ndarray) -> str:
+        return os.path.join(self.folder(info), f"{key}__{input_digest(lr)}.npy")
+
+    def get(self, info: ModelInfo, key: str, lr: np.ndarray) -> np.ndarray:
+        path = self.path(info, key, lr)
+        if os.path.isfile(path):
+            self.read += 1
+            return np.load(path)
+        sr = np.asarray(self.runner(info, lr), np.float32)
+        with atomic.temporary_sibling(path, suffix=".npy") as temporary:
+            np.save(temporary, sr)
+            os.replace(temporary, path)
+        self.computed += 1
+        return sr
+
+    def keys(self, info: ModelInfo) -> list[str]:
+        return sorted(os.path.basename(p).rsplit("__", 1)[0]
+                      for p in glob.glob(os.path.join(self.folder(info), "*__*.npy")))
+
+    def prune(self, info: ModelInfo, keep: Callable[[str], bool]) -> int:
+        """Delete the model's outputs whose key ``keep`` rejects; bytes freed."""
+        freed = 0
+        for path in glob.glob(os.path.join(self.folder(info), "*__*.npy")):
+            if not keep(os.path.basename(path).rsplit("__", 1)[0]):
+                freed += os.path.getsize(path)
+                os.remove(path)
+        return freed
+
+
+def nexus_key(tile_id: str) -> str:
+    return f"nexus-{tile_id}"
+
+
+def field_key(index: int) -> str:
+    return f"syn-{int(index):03d}"
+
+
+def tile_key(ref: str) -> str:
+    """``poster/target_181255`` → ``poster-target_181255``."""
+    return ref.replace("/", "-")
+
+
+# --------------------------------------------------------------------------- #
+# the result store
+# --------------------------------------------------------------------------- #
+
+def write_json(path: str, payload: Any) -> None:
+    atomic.write_json(path, json_values(payload), indent=1, allow_nan=False)
+
+
+#: Stages measured on the synthetic test records (their stamp names the records).
+RECORD_STAGES = frozenset({"synthetic", "grid", "grid_prep", "grid_ref_lr_syn", "grid_ref_truth_syn",
+                           "grid_ref_white_syn", "synflux_sources", "synflux", "outskirts_deck",
+                           "outskirts_hosts", "growth_syn_geometry", "growth_syn"})
+
+
+def depends_on_records(stage: str) -> bool:
+    return stage in RECORD_STAGES or stage.startswith("outskirt_rc_")
+
+
+class Store:
+    """Stage results under ``<out>/models/<slug>/<stage>.json|.npz`` (one model)
+    and ``<out>/shared/<stage>.json|.npz`` (no model). A stage counts as done
+    while its JSON names the current battery :data:`VERSION`, the limits it ran
+    under, (per model) the checkpoint fingerprint and (for a stage measured on
+    the synthetic test records) the records' fingerprint — re-synced records
+    (another noise model) are measured afresh."""
+
+    def __init__(self, root: str, limits_tag: str = "", records_fp: str | None = "") -> None:
+        self.root = root
+        self.limits_tag = limits_tag
+        self.records_fp = records_fp
+
+    def folder(self, info: ModelInfo | None) -> str:
+        return os.path.join(self.root, "shared" if info is None else os.path.join("models", info.slug))
+
+    def _stamp(self, info: ModelInfo | None, stage: str) -> dict:
+        return {"version": VERSION, "limits": self.limits_tag,
+                **({"records": self.records_fp} if depends_on_records(stage) else {}),
+                **({} if info is None else {"spec": info.spec, "fingerprint": info.fingerprint})}
+
+    def read(self, info: ModelInfo | None, stage: str) -> dict | None:
+        path = os.path.join(self.folder(info), f"{stage}.json")
+        payload = read_json(path)
+        if payload is None or payload.get("_battery") != self._stamp(info, stage):
+            return None
+        if os.path.isfile(self.npz_path(info, stage)) or not payload.get("_arrays"):
+            return payload
+        return None
+
+    def npz_path(self, info: ModelInfo | None, stage: str) -> str:
+        return os.path.join(self.folder(info), f"{stage}.npz")
+
+    def write(self, info: ModelInfo | None, stage: str, payload: Mapping[str, Any],
+              arrays: Mapping[str, np.ndarray] | None = None) -> dict:
+        if arrays:
+            path = self.npz_path(info, stage)
+            with atomic.temporary_sibling(path, suffix=".npz") as temporary:
+                write_npz(temporary, arrays)
+                os.replace(temporary, path)
+        out = {**payload, "_battery": self._stamp(info, stage), "_arrays": bool(arrays),
+               "_written": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        write_json(os.path.join(self.folder(info), f"{stage}.json"), out)
+        return json.loads(json.dumps(json_values(out)))
+
+    def arrays(self, info: ModelInfo | None, stage: str) -> dict[str, np.ndarray]:
+        with np.load(self.npz_path(info, stage), allow_pickle=False) as data:
+            return {k: data[k] for k in data.files}
+
+
+# --------------------------------------------------------------------------- #
+# inputs
+# --------------------------------------------------------------------------- #
+
+@dataclass(frozen=True)
+class Limits:
+    """Caps for a smoke run (``None`` = the full battery). Capped results are
+    not comparable with full ones; the store keeps them apart."""
+
+    tiles: int | None = None        # NEXUS tiles (resolution, grid, flux)
+    fields: int | None = None       # synthetic test fields
+    hosts: int | None = None        # outskirt injection fields (40)
+    grad_tiles: int | None = None   # outskirt gain-profile tiles (45)
+
+    @property
+    def tag(self) -> str:
+        values = {k: v for k, v in asdict(self).items() if v is not None}
+        return ",".join(f"{k}={v}" for k, v in values.items())
+
+    @classmethod
+    def smoke(cls) -> Limits:
+        return cls(tiles=6, fields=3, hosts=2, grad_tiles=1)
+
+
+def nexus_lr(entry) -> np.ndarray:
+    """A NEXUS tile's Euclid input ``(255, 255, 4)`` e⁻: the resolution cache's
+    copy when it is there (bit-identical to ``real_tiles``)."""
+    return euclid_input(RESOLUTION_CACHE, entry)
+
+
+#: The records of a script, from :func:`use_records_dir`. A battery run has its own in ``Battery.records``.
+_script_records: SyntheticRecords | None = None
+
+
+def use_records_dir(path: str | None) -> None:
+    """Let :func:`test_fields`, :func:`target_fwhm` and :func:`records_dir` read the records in ``path``.
+
+    The three serve the analysis scripts outside the library, which have no :class:`Battery`. ``None`` goes
+    back to the console's records.
+    """
+    global _script_records
+    _script_records = None if path is None else SyntheticRecords.at(path)
+
+
+def _records() -> SyntheticRecords:
+    return _script_records or SyntheticRecords.at()
+
+
+def records_dir() -> str:
+    return _records().folder
+
+
+def test_fields(limit: int | None = None) -> Iterator[tuple[int, np.ndarray, Image]]:
+    """``(index, LR (255, 255, 4), HR record)`` of the score's test fields."""
+    return _records().fields(limit)
+
+
+def target_fwhm() -> float:
+    return _records().target_fwhm
+
+
+def field_truth(target: Image, fwhm: float) -> np.ndarray:
+    """The score's truth: the HR record blurred to the target PSF."""
+    return scoring.field_truth(target, fwhm)
+
+
+def catalogue_column(table: Table, name: str) -> np.ndarray:
+    """A column as float64, NaN where it is masked."""
+    return np.asarray(np.ma.filled(np.ma.asanyarray(table[name]), np.nan), np.float64)
+
+
+def experiment_tiles(record: str) -> list[str]:
+    """The tile refs (``nexus/f200w-0070``) of a Sky › Compare record."""
+    with open(os.path.join(EXPERIMENT_RECORDS, record), encoding="utf-8") as fh:
+        return list(json.load(fh)["tiles"])
+
+
+def real_tile_input(ref: str) -> tuple[np.ndarray, np.ndarray]:
+    """``(lr, model input)`` of a real tile ref: the input zeroes non-finite
+    pixels (Sky › Compare's experiment code)."""
+    source, ident = ref.split("/", 1)
+    entry = listing.get_entry(source, ident)
+    lr = listing.get_tile(source, ident, entry=entry).lr_e
+    return lr, np.where(np.isfinite(lr), lr, 0.0).astype(np.float32)
+
+
+# --------------------------------------------------------------------------- #
+# the run context
+# --------------------------------------------------------------------------- #
+
+@dataclass
+class Battery:
+    """What every test reads: the result store, the SR cache, the model runner,
+    the limits, a logger, the synthetic records, and the run's options."""
+
+    store: Store
+    cache: SRCache
+    runner: ModelRunner
+    limits: Limits
+    log: Callable[[str], None]
+    records: SyntheticRecords       # the test fields of every synthetic stage
+    rescore: bool = False           # measure the synthetic score even when the console's is current
+    force: bool = False             # redo stored stages (each once per run)
+    fresh: set = field(default_factory=set)
+
+    def stage(self, info: ModelInfo | None, name: str,
+              compute: Callable[[], tuple[dict, dict | None]]) -> dict:
+        """A stage's stored result, or ``compute()``'s ``(payload, arrays)``
+        written first."""
+        key = (None if info is None else info.slug, name)
+        if key in self.fresh or not self.force:
+            stored = self.store.read(info, name)
+            if stored is not None:
+                return stored
+        started = time.monotonic()
+        payload, arrays = compute()
+        out = self.store.write(info, name, {**payload, "seconds": round(time.monotonic() - started, 1)},
+                               arrays)
+        self.fresh.add(key)
+        self.log(f"  {name}{'' if info is None else ' · ' + info.name}: "
+                 f"{time.monotonic() - started:.0f} s")
+        return out

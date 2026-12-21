@@ -111,7 +111,7 @@ def test_prune_orphaned_checkpoints(tmp_path):
 
 def test_networks_of_different_depths_load_together(tmp_path):
     """Each network loads at the depth of its checkpoint."""
-    from euclid_polish.ensemble import EnsembleModel
+    from euclid_polish_lab.ensemble import EnsembleModel
 
     base = str(tmp_path / "ensemble")
     for name, blocks in (("member_00", 1), ("member_01", 2)):

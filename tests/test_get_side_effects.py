@@ -12,10 +12,10 @@ import os
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.eval import power_spectrum
-from euclid_polish.web import fasrc_fetcher, remote
-from euclid_polish.web.app import create_app
-from euclid_polish.web.fasrc_fetcher import FetchResult
+from euclid_polish_lab.eval import power_spectrum
+from euclid_polish_lab.web import fasrc_fetcher, remote
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.fasrc_fetcher import FetchResult
 
 CROSS_SITE = {"Sec-Fetch-Site": "cross-site"}
 SAME_SITE_OTHER_PORT = {"Sec-Fetch-Site": "same-site"}
@@ -92,7 +92,7 @@ def test_the_fetch_post_pulls_into_the_cache(client, monkeypatch, tmp_path):
     local.write_bytes(b"SIMPLE")
     monkeypatch.setattr(fasrc_fetcher, "fetch_one_file",
                         lambda remote_path: FetchResult(ok=True, local_path=str(local)))
-    monkeypatch.setattr("euclid_polish.web.routes.files.safe_relpath", lambda path: "data/x.fits")
+    monkeypatch.setattr("euclid_polish_lab.web.routes.files.safe_relpath", lambda path: "data/x.fits")
     body = client.post("/api/fasrc/file/fetch", data={"remote_path": "/n/x.fits"}).get_json()
     assert body["ok"] is True
     assert body["inspect_url"] == "/files?fits=data%2Fx.fits"

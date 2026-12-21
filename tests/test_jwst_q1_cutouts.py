@@ -13,9 +13,9 @@ from astropy.io import fits
 from astropy.table import Table
 from astropy.wcs import WCS
 
-from euclid_polish.catalog import archives, downloaded_fits, jwst_downloads, jwst_overlap, q1_cutouts
 from euclid_polish.config import Config
-from euclid_polish.eval.jwst_fields import (
+from euclid_polish_lab.catalog import archives, downloaded_fits, jwst_downloads, jwst_overlap, q1_cutouts
+from euclid_polish_lab.eval.jwst_fields import (
     inference,
     nexus_field,
     nexus_mosaics,
@@ -23,8 +23,8 @@ from euclid_polish.eval.jwst_fields import (
     pair_download,
     pair_input,
 )
-from euclid_polish.eval.real_tiles import listing, nexus, pairs
-from euclid_polish.sky.observation import q1_mer_tiles
+from euclid_polish_lab.eval.real_tiles import listing, nexus, pairs
+from euclid_polish_lab.sky.observation import q1_mer_tiles
 from tests import _real_fixtures as fx
 
 

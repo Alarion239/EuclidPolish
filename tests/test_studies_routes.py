@@ -8,9 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from euclid_polish.web import app as web_app
-from euclid_polish.web import remote
-from euclid_polish.web.routes import studies as routes
+from euclid_polish_lab.web import app as web_app
+from euclid_polish_lab.web import remote
+from euclid_polish_lab.web.routes import studies as routes
 from tests._stand_ins import wait_for_job
 from tests._studies_fixtures import LABELS, REPO, STUDY_ID, place_study
 

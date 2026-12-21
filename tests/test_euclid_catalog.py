@@ -1,11 +1,11 @@
-"""Tests for euclid_polish.catalog.client.EuclidCatalog (astroquery mocked)."""
+"""Tests for euclid_polish_lab.catalog.client.EuclidCatalog (astroquery mocked)."""
 from types import SimpleNamespace
 
 import pytest
 
-from euclid_polish.catalog import ArchiveError, archives, client
-from euclid_polish.catalog.catalog_object import CatalogObject
-from euclid_polish.catalog.client import EuclidAuthError, EuclidCatalog
+from euclid_polish_lab.catalog import ArchiveError, archives, client
+from euclid_polish_lab.catalog.catalog_object import CatalogObject
+from euclid_polish_lab.catalog.client import EuclidAuthError, EuclidCatalog
 from tests._stand_ins import ArchiveJob
 
 

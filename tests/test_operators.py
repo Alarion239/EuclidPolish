@@ -12,11 +12,11 @@ from unittest.mock import patch
 import numpy as np
 from astropy.io import fits as _fits
 
-from euclid_polish.catalog import EuclidCatalog
-from euclid_polish.catalog.downloader import fetch_cutout_at
 from euclid_polish.image import Image, Role
 from euclid_polish.provenance.records import Stamp
 from euclid_polish.provenance.store import ProvStore
+from euclid_polish_lab.catalog import EuclidCatalog
+from euclid_polish_lab.catalog.downloader import fetch_cutout_at
 
 BANDS = ("VIS", "Y_E", "J_E", "H_E")
 
@@ -73,7 +73,7 @@ def test_fetch_returns_real_image(tmp_path):
         ).writeto(output_file)
         return True, None
 
-    with patch("euclid_polish.catalog.client.fetch_cutout_at", side_effect=fake_fetch_cutout):
+    with patch("euclid_polish_lab.catalog.client.fetch_cutout_at", side_effect=fake_fetch_cutout):
         img = EuclidCatalog.anonymous().fetch(ra=10.0, dec=-5.0, size=4, store=store)
     assert isinstance(img, Image)
     assert img.role is Role.REAL

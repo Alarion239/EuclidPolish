@@ -6,7 +6,7 @@ import pytest
 from flask import Flask
 
 from euclid_polish.config import Config
-from euclid_polish.web.routes import evaluation
+from euclid_polish_lab.web.routes import evaluation
 
 
 @pytest.fixture

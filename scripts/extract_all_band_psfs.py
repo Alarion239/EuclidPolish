@@ -59,12 +59,12 @@ from euclid_polish.config import BandConfig, Config
 from euclid_polish.io.tolerant import read_json
 from euclid_polish.observability.reporter import Reporter
 from euclid_polish.psf import PSF, PSFSet
-from euclid_polish.psf.psf_extractor import (
+from euclid_polish_lab.psf.psf_extractor import (
     PSFExtractionConfig,
     PSFExtractor,
     odd_output_size,
 )
-from euclid_polish.psf.star_clusters import (
+from euclid_polish_lab.psf.star_clusters import (
     PSF_MIN_STARS_PER_CLUSTER,
     PSF_STARS_PER_CLUSTER,
     cluster_star_indices,

@@ -76,7 +76,6 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from euclid_polish.config import Config
-from euclid_polish.eval.production_model import ProductionModel, load_production_model
 from euclid_polish.forward import observation_config
 from euclid_polish.image import Image
 from euclid_polish.instrument import EUCLID
@@ -92,11 +91,12 @@ from euclid_polish.sky.generation.sky_simulator import (
 )
 from euclid_polish.sky.generation.tng_lenses import LENS_SHOWABLE_MIN_SRC_VIS_E, LENS_SHOWABLE_THETA_E_FRAC
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulator
-from euclid_polish.tng.properties import fig_to_png
 from euclid_polish.training.settings import NetworkSettings
 from euclid_polish.visualization.base import grayscale_norm
 from euclid_polish.visualization.color import eye_rgb
-from euclid_polish.web.helpers.population_calibration import (
+from euclid_polish_lab.eval.production_model import ProductionModel, load_production_model
+from euclid_polish_lab.tng.properties import fig_to_png
+from euclid_polish_lab.web.helpers.population_calibration import (
     active_star,
     joint_galaxy_state,
 )

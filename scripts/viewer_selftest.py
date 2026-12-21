@@ -18,7 +18,7 @@ import numpy as np
 import onnxruntime as ort  # pyright: ignore[reportMissingImports] - installed by hand for this script
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from euclid_polish.eval.battery.common import real_tile_input  # noqa: E402
+from euclid_polish_lab.eval.battery.common import real_tile_input  # noqa: E402
 
 S = 24
 KNEES = [1e-3, 1e-2, 1e-1, 1, 10, 100, 1e3, 1e4]

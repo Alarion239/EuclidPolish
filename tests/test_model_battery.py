@@ -10,8 +10,9 @@ import json
 import numpy as np
 import pytest
 
-from euclid_polish.eval import flux_conservation
-from euclid_polish.eval.battery import (
+from euclid_polish.image import Image, Role
+from euclid_polish_lab.eval import flux_conservation
+from euclid_polish_lab.eval.battery import (
     common,
     figures,
     flux,
@@ -27,7 +28,7 @@ from euclid_polish.eval.battery import (
     resolution,
     synthetic,
 )
-from euclid_polish.eval.battery.common import (
+from euclid_polish_lab.eval.battery.common import (
     Battery,
     Limits,
     ModelInfo,
@@ -36,9 +37,8 @@ from euclid_polish.eval.battery.common import (
     input_digest,
     resolve,
 )
-from euclid_polish.eval.battery.records import SyntheticRecords
-from euclid_polish.eval.stored_models import model_specs
-from euclid_polish.image import Image, Role
+from euclid_polish_lab.eval.battery.records import SyntheticRecords
+from euclid_polish_lab.eval.stored_models import model_specs
 
 
 def _info(spec="universal:member_238", member="member_238", step=None, fingerprint="ckpt-81:1:2") -> ModelInfo:

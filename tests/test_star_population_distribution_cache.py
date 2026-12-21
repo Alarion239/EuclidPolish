@@ -10,14 +10,14 @@ import numpy as np
 import pytest
 
 from euclid_polish.config import Config
-from euclid_polish.population.calibration import star_fit
-from euclid_polish.population.survey.star_colors import Q1_STELLAR_COLOR_SAMPLE_VERSION
-from euclid_polish.population.survey.star_counts import (
+from euclid_polish_lab.population.calibration import star_fit
+from euclid_polish_lab.population.survey.star_colors import Q1_STELLAR_COLOR_SAMPLE_VERSION
+from euclid_polish_lab.population.survey.star_counts import (
     Q1_STAR_COUNT_VERSION,
     q1_star_counts_path,
 )
-from euclid_polish.sky.observation.calibration_release import Q1_AREA_DEG2
-from euclid_polish.web.helpers import star_population
+from euclid_polish_lab.sky.observation.calibration_release import Q1_AREA_DEG2
+from euclid_polish_lab.web.helpers import star_population
 
 Q1_DEEP_FIELD_AREA_ARCMIN2 = Q1_AREA_DEG2 * 3600.0
 

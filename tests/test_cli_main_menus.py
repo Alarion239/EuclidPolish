@@ -1,4 +1,4 @@
-"""Actions of the interactive menu (:mod:`euclid_polish.cli.menu`).
+"""Actions of the interactive menu (:mod:`euclid_polish_lab.cli.menu`).
 
 Each test scripts the questionary / ``input()`` answers of one menu action and
 fakes every archive, model and subprocess call, so the flows run offline and
@@ -20,21 +20,21 @@ import numpy as np
 import pytest
 from astropy.io import fits
 
-from euclid_polish import ensemble_registry
-from euclid_polish.catalog import CatalogObject
-from euclid_polish.cli.menu import cutouts, psfs, reconstruction, star_catalog, training
-from euclid_polish.cli.menu import records as records_menu
-from euclid_polish.cli.menu.archive import ArchiveSession
-from euclid_polish.cli.menu.prompts import report_failure, run_action
 from euclid_polish.config import Config
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import open_writer, read_images, tfrecord_path
 from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.psf import PSF
-from euclid_polish.psf.psf_extractor import PSFExtractor
 from euclid_polish.sky.generation.source_catalog import SourceCatalogWriter, read_sources
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulatorConfig
-from euclid_polish.training.log_plot import default_log_path
+from euclid_polish_lab import ensemble_registry
+from euclid_polish_lab.catalog import CatalogObject
+from euclid_polish_lab.cli.menu import cutouts, psfs, reconstruction, star_catalog, training
+from euclid_polish_lab.cli.menu import records as records_menu
+from euclid_polish_lab.cli.menu.archive import ArchiveSession
+from euclid_polish_lab.cli.menu.prompts import report_failure, run_action
+from euclid_polish_lab.psf.psf_extractor import PSFExtractor
+from euclid_polish_lab.training.log_plot import default_log_path
 from tests._production_fixtures import FakeProductionModel
 
 BANDS = Config.LR_INPUT_BAND_NAMES
@@ -45,7 +45,7 @@ LR_SCALE = Config.BAND_VIS.pixel_scale_lr_arcsec
 def replace(monkeypatch, name, value):
     """Replace a name in every module of the menu that uses it."""
     users = [module for module in list(sys.modules.values())
-             if getattr(module, "__name__", "").startswith("euclid_polish.cli.menu.") and name in vars(module)]
+             if getattr(module, "__name__", "").startswith("euclid_polish_lab.cli.menu.") and name in vars(module)]
     assert users, name
     for module in users:
         monkeypatch.setattr(module, name, value)

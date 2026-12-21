@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from euclid_polish.eval import model_spectra as ms
+from euclid_polish_lab.eval import model_spectra as ms
 
 BANDS = ["VIS", "Y_E", "J_E", "H_E"]
 H = 320                     # 256 px after the border: 2×2 radial windows

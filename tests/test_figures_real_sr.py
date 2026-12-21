@@ -10,9 +10,9 @@ import pytest
 from flask import Flask
 from PIL import Image
 
-from euclid_polish.eval.stored_models import locations, model_list, model_specs, output_store, prediction
-from euclid_polish.web.helpers import real_sr_previews
-from euclid_polish.web.routes import figures
+from euclid_polish_lab.eval.stored_models import locations, model_list, model_specs, output_store, prediction
+from euclid_polish_lab.web.helpers import real_sr_previews
+from euclid_polish_lab.web.routes import figures
 
 
 def _spec(fingerprint: str) -> SimpleNamespace:

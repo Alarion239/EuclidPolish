@@ -8,8 +8,8 @@ import subprocess
 
 import pytest
 
-from euclid_polish.web import fasrc_config, remote
-from euclid_polish.web.app import create_app
+from euclid_polish_lab.web import fasrc_config, remote
+from euclid_polish_lab.web.app import create_app
 
 
 class _LocalBashSSH:

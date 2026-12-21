@@ -13,16 +13,16 @@ from pathlib import Path
 
 import pytest
 
-from euclid_polish.web import app as web_app
-from euclid_polish.web import fasrc_config, fasrc_fetcher, remote
-from euclid_polish.web.fasrc_config import FasrcConfig
-from euclid_polish.web.fasrc_fetcher import FetchResult
-from euclid_polish.web.helpers import (
+from euclid_polish_lab.web import app as web_app
+from euclid_polish_lab.web import fasrc_config, fasrc_fetcher, remote
+from euclid_polish_lab.web.fasrc_config import FasrcConfig
+from euclid_polish_lab.web.fasrc_fetcher import FetchResult
+from euclid_polish_lab.web.helpers import (
     fits_render,
     status,
     viewer_data,
 )
-from euclid_polish.web.routes import evaluation as evaluation_routes
+from euclid_polish_lab.web.routes import evaluation as evaluation_routes
 
 WEB = Path(web_app.__file__).parent
 
@@ -174,7 +174,7 @@ def test_fasrc_file_inspect_redirects_to_the_files_workspace(
         fasrc_fetcher, "fetch_one_file",
         lambda remote_path: FetchResult(ok=True, local_path=str(local)))
     monkeypatch.setattr(
-        "euclid_polish.web.routes.files.safe_relpath", lambda path: "data/x/a b.fits")
+        "euclid_polish_lab.web.routes.files.safe_relpath", lambda path: "data/x/a b.fits")
     response = client.get("/fasrc/file/inspect?remote_path=/n/x.fits")
     assert response.status_code == 302
     assert response.headers["Location"] == "/files?fits=data%2Fx%2Fa+b.fits"

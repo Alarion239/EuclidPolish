@@ -6,16 +6,16 @@ import json
 
 import pytest
 
-from euclid_polish import ensemble as ens_mod
 from euclid_polish.config import Config
-from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
 from euclid_polish.sky.observation.bright_stars import (
     canonical_bright_star_recipe,
     parse_bright_star_recipe,
 )
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
-from euclid_polish.training.members import continue_identity
+from euclid_polish_lab import ensemble as ens_mod
+from euclid_polish_lab.ensemble import MemberTrainSpec, train_members
+from euclid_polish_lab.training.members import continue_identity
 from scripts.run_pipeline import _infield_kwargs, _observation_config_from_args
 from scripts.run_pipeline import parse_args as parse_run_args
 from scripts.train_ensemble import build_specs, parse_args

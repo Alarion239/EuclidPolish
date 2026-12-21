@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-from euclid_polish.training.staging import stage_records
+from euclid_polish_lab.training.staging import stage_records
 
 
 @pytest.fixture(name="records")
@@ -38,7 +38,7 @@ def test_a_failed_copy_leaves_the_original_folder(records, tmp_path, monkeypatch
     def full(source: str, target: str) -> None:
         raise OSError("no space left on device")
 
-    monkeypatch.setattr("euclid_polish.training.staging.shutil.copy2", full)
+    monkeypatch.setattr("euclid_polish_lab.training.staging.shutil.copy2", full)
     lines: list[str] = []
     assert stage_records(str(records), ["clean_train"], on_log=lines.append) == str(records)
     assert "no space left" in lines[0] and not os.listdir(tmp_path / "scratch")

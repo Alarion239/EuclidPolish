@@ -9,7 +9,7 @@ import pytest
 from astropy.io import fits
 
 from euclid_polish.config import Config
-from euclid_polish.eval import cutout_reconstruction
+from euclid_polish_lab.eval import cutout_reconstruction
 from tests._production_fixtures import FakeProductionModel
 
 BANDS = Config.LR_INPUT_BAND_NAMES

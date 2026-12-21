@@ -20,11 +20,11 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from euclid_polish.config import Config
-from euclid_polish.eval import catalog_runner, grouped_runner
-from euclid_polish.eval.jwst_fields import inference
-from euclid_polish.eval.model_identity import read_model_identity, write_model_identity
-from euclid_polish.web import app as web_app
-from euclid_polish.web.helpers import evaluation_runs, viewer_data
+from euclid_polish_lab.eval import catalog_runner, grouped_runner
+from euclid_polish_lab.eval.jwst_fields import inference
+from euclid_polish_lab.eval.model_identity import read_model_identity, write_model_identity
+from euclid_polish_lab.web import app as web_app
+from euclid_polish_lab.web.helpers import evaluation_runs, viewer_data
 from tests import _real_fixtures as fx
 from tests._production_fixtures import FakeProductionModel
 from tests._stand_ins import wait_for_job

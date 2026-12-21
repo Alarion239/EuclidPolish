@@ -7,16 +7,16 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 
-from euclid_polish.cli.inference_ops import (
+from euclid_polish.config import Config
+from euclid_polish.image import FitsWCS, Image, Role
+from euclid_polish.provenance.records import Stamp
+from euclid_polish.provenance.store import ProvStore
+from euclid_polish_lab.cli.inference_ops import (
     evaluate_production_sr,
     fetch_and_superresolve,
     production_sr,
     reconstruct_and_render,
 )
-from euclid_polish.config import Config
-from euclid_polish.image import FitsWCS, Image, Role
-from euclid_polish.provenance.records import Stamp
-from euclid_polish.provenance.store import ProvStore
 from tests._production_fixtures import FakeProductionModel
 
 BANDS = ("VIS", "Y_E", "J_E", "H_E")

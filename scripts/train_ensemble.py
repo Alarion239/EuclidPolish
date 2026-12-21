@@ -45,8 +45,6 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from euclid_polish.config import Config  # noqa: E402
-from euclid_polish.ensemble import MemberTrainSpec, TrainingDiverged, train_members  # noqa: E402
-from euclid_polish.ensemble_registry import default_ensemble_dir  # noqa: E402
 from euclid_polish.image.tfio import tfrecord_path  # noqa: E402
 from euclid_polish.io.tolerant import comma_list  # noqa: E402
 from euclid_polish.observability import Reporter, ResourceSampler  # noqa: E402
@@ -59,20 +57,7 @@ from euclid_polish.training.kinds import (  # noqa: E402
     RetiredError,
     loss_for,
 )
-from euclid_polish.training.members import (  # noqa: E402
-    RunOptions,
-    continued_run_settings,
-    plan_members,
-    require_current_validation_noise_model,
-    require_matching_record_noise_models,
-    required_record_names,
-)
 from euclid_polish.training.recipe import UNRECORDED  # noqa: E402
-from euclid_polish.training.setting_text import (  # noqa: E402
-    check_retired_text,
-    member_entries,
-    write_setting,
-)
 from euclid_polish.training.settings import (  # noqa: E402
     DEFAULT_OUTPUT_KNEE_E,
     FACTS,
@@ -84,7 +69,22 @@ from euclid_polish.training.settings import (  # noqa: E402
     setting_type,
 )
 from euclid_polish.training.smooth_light import TRAIN_SMOOTH_LIGHT_RE_ARCSEC  # noqa: E402
-from euclid_polish.training.staging import stage_records  # noqa: E402
+from euclid_polish_lab.ensemble import MemberTrainSpec, TrainingDiverged, train_members  # noqa: E402
+from euclid_polish_lab.ensemble_registry import default_ensemble_dir  # noqa: E402
+from euclid_polish_lab.training.members import (  # noqa: E402
+    RunOptions,
+    continued_run_settings,
+    plan_members,
+    require_current_validation_noise_model,
+    require_matching_record_noise_models,
+    required_record_names,
+)
+from euclid_polish_lab.training.setting_text import (  # noqa: E402
+    check_retired_text,
+    member_entries,
+    write_setting,
+)
+from euclid_polish_lab.training.staging import stage_records  # noqa: E402
 
 
 def _setting(parser: argparse.ArgumentParser, flag: str, **spelling: Any) -> None:

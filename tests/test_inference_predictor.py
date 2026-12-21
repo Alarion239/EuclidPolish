@@ -15,13 +15,13 @@ from astropy import units
 from astropy.nddata import CCDData
 from astropy.wcs import WCS
 
-from euclid_polish import ensemble_registry
 from euclid_polish.image import FitsWCS, Image, Role
 from euclid_polish.inference import ModelSpec, SuperResolver, load_model, predictor
 from euclid_polish.model import Model
 from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.training.models.output_knee import LearnedOutputKnee
 from euclid_polish.training.models.wdsr import wdsr
+from euclid_polish_lab import ensemble_registry
 from tests._inference_fixtures import BLOCKS, CONTRACTS, field, save_checkpoint, save_member
 
 BANDS = ("VIS", "Y_E", "J_E", "H_E")

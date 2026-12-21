@@ -19,7 +19,7 @@ from typing import Any
 import numpy as np
 
 from euclid_polish.config import Config
-from euclid_polish.io import disk
+from euclid_polish_lab.io import disk
 
 LABELS = ["01·psnr", "02·psnr", "03·psnr"]
 SAVED = Path(__file__).parent / "saved_ensemble_study"

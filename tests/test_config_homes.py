@@ -20,8 +20,6 @@ from euclid_polish.config import Config
 from euclid_polish.forward.recipes import RECIPES, TRAIN_SATURATION_MASK_PROB_MAX
 from euclid_polish.instrument import EUCLID
 from euclid_polish.psf import core as psf_core
-from euclid_polish.psf import star_clusters
-from euclid_polish.psf.psf_extractor import PSFExtractionConfig
 from euclid_polish.sky.generation import lens_population, profiles, tng_lenses
 from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
 from euclid_polish.sky.observation import bright_star_recipe, noise, saturation
@@ -40,6 +38,8 @@ from euclid_polish.training.settings import (
 )
 from euclid_polish.training.spike_guard import SpikeLimits
 from euclid_polish.visualization import color
+from euclid_polish_lab.psf import star_clusters
+from euclid_polish_lab.psf.psf_extractor import PSFExtractionConfig
 from tests._homes import same
 
 REPOSITORY = Path(__file__).resolve().parent.parent
@@ -247,11 +247,6 @@ COPIES: dict[str, Any] = {
 
 HOMES: dict[str, Any] = COMPUTED | COPIES
 
-#: Dotted prefixes of the lab's modules, which may read the copies until the lab leaves the library.
-LAB = tuple(line.strip() for line in (REPOSITORY / "tests" / "lab_modules.txt").read_text().splitlines()
-            if line.strip() and not line.startswith("#"))
-
-
 @pytest.mark.parametrize("name", sorted(HOMES))
 def test_config_name_equals_its_home(name):
     # A dotted name reaches into a nested group such as Config.Color.
@@ -263,10 +258,9 @@ def _module_name(path: Path) -> str:
 
 
 def _library_modules() -> list[Path]:
-    """The source files of the library: euclid_polish without config.py and the modules of the lab."""
+    """The source files of the library: euclid_polish without config.py. The lab may read the copies."""
     return [path for path in sorted((REPOSITORY / "euclid_polish").rglob("*.py"))
-            if _module_name(path) != "euclid_polish.config"
-            and not any(_module_name(path) == lab or _module_name(path).startswith(lab + ".") for lab in LAB)]
+            if _module_name(path) != "euclid_polish.config"]
 
 
 def test_no_library_module_reads_a_copy():

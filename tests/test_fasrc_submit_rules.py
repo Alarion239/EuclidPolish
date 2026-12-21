@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import os
 
-from euclid_polish.web import fasrc_jobs, remote
-from euclid_polish.web.app import create_app
-from euclid_polish.web.steps import training
-from euclid_polish.web.steps.base import FASRCPipelineStep
-from euclid_polish.web.steps.registry import REGISTRY
-from euclid_polish.web.steps.resources import StepResources
+from euclid_polish_lab.web import fasrc_jobs, remote
+from euclid_polish_lab.web.app import create_app
+from euclid_polish_lab.web.steps import training
+from euclid_polish_lab.web.steps.base import FASRCPipelineStep
+from euclid_polish_lab.web.steps.registry import REGISTRY
+from euclid_polish_lab.web.steps.resources import StepResources
 
 # ---------------------------------------------------------------------------
 # Submit route enforces fixed_cpus

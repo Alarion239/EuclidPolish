@@ -14,9 +14,9 @@ from astropy.wcs import WCS
 from flask import Flask
 from PIL import Image
 
-from euclid_polish.web.helpers import viewer_data
-from euclid_polish.web.routes import viewer
-from euclid_polish.web.saved_results import bundles
+from euclid_polish_lab.web.helpers import viewer_data
+from euclid_polish_lab.web.routes import viewer
+from euclid_polish_lab.web.saved_results import bundles
 
 LR_SIDE = 40
 LR_SCALE = 0.1          # arcsec / px

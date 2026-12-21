@@ -9,12 +9,12 @@ import json
 import numpy as np
 import pytest
 
-from euclid_polish import ensemble as ens_mod
-from euclid_polish.ensemble import MemberTrainSpec, train_members
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.sky.observation import nisp_artefacts as na
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
-from euclid_polish.training.members import continue_identity
+from euclid_polish_lab import ensemble as ens_mod
+from euclid_polish_lab.ensemble import MemberTrainSpec, train_members
+from euclid_polish_lab.training.members import continue_identity
 from scripts.train_ensemble import build_specs, parse_args
 from tests.test_galaxy_blur import KW, UntrainedModel
 

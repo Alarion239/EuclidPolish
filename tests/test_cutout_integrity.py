@@ -1,4 +1,4 @@
-"""The cutout integrity pass (``euclid_polish.catalog.cutout_integrity``).
+"""The cutout integrity pass (``euclid_polish_lab.catalog.cutout_integrity``).
 
 Opening every ``star_<id>_<size>.fits`` and (re)deriving the catalog's
 per-(band, size) validity, so un-openable cutouts are flagged corrupted and
@@ -13,14 +13,14 @@ import numpy as np
 import pytest
 from astropy.io import fits
 
-from euclid_polish.catalog.catalog_object import CatalogObject
-from euclid_polish.catalog.cutout_integrity import (
+from euclid_polish.config import Config
+from euclid_polish_lab.catalog.catalog_object import CatalogObject
+from euclid_polish_lab.catalog.cutout_integrity import (
     cutout_openable,
     purge_incomplete_cutouts,
     rebuild_catalog_from_cutouts,
     validate_all_cutouts,
 )
-from euclid_polish.config import Config
 
 _SIZE = 16
 

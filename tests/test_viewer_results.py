@@ -15,9 +15,9 @@ from flask import Flask
 from PIL import Image
 from pypdf import PdfReader
 
-from euclid_polish.web.helpers import viewer_data
-from euclid_polish.web.routes import viewer
-from euclid_polish.web.saved_results import bundles, grid, grid_geometry, panels, recipes, save
+from euclid_polish_lab.web.helpers import viewer_data
+from euclid_polish_lab.web.routes import viewer
+from euclid_polish_lab.web.saved_results import bundles, grid, grid_geometry, panels, recipes, save
 
 
 def _cube(side: int, channel_values: tuple[float, ...]) -> np.ndarray:

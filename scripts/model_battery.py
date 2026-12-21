@@ -1,4 +1,4 @@
-"""The model test battery (:mod:`euclid_polish.eval.battery`): the
+"""The model test battery (:mod:`euclid_polish_lab.eval.battery`): the
 synthetic score and error direction, the grid on real sky / synthetic fields /
 galaxy outskirts, the JWST resolution and P8–16 texture, bright-core holes,
 Kron VIS flux against MER, synthetic SR/truth flux, outskirt light injection
@@ -23,7 +23,7 @@ model's records, say); stored results follow the records fingerprint.
 
 ``--study NAME`` freezes the finished run as a battery study (Figures ›
 Studies): the table, the paired comparisons, the report and the figures,
-sealed and hashed (``euclid_polish.studies.battery``).
+sealed and hashed (``euclid_polish_lab.studies.battery``).
 
 The outskirt test's small inputs (``euclid_polish/eval/battery/data/``: the
 fitted LR kernel and the synthetic sources) are committed;
@@ -37,10 +37,10 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from euclid_polish.eval.battery import outskirt_inputs  # noqa: E402
-from euclid_polish.eval.battery.common import Limits  # noqa: E402
-from euclid_polish.eval.battery.run import TESTS, run  # noqa: E402
-from euclid_polish.studies import battery as battery_study  # noqa: E402
+from euclid_polish_lab.eval.battery import outskirt_inputs  # noqa: E402
+from euclid_polish_lab.eval.battery.common import Limits  # noqa: E402
+from euclid_polish_lab.eval.battery.run import TESTS, run  # noqa: E402
+from euclid_polish_lab.studies import battery as battery_study  # noqa: E402
 
 
 def main() -> int:

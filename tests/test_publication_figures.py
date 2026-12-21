@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from euclid_polish.visualization.population_plates import (
+from euclid_polish_lab.visualization.population_plates import (
     render_galaxy_distribution_plate,
     render_population_atlas,
     render_star_population_calibration,

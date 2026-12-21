@@ -27,10 +27,10 @@ _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-from euclid_polish.web import fasrc_config  # noqa: E402
-from euclid_polish.web.cluster.accounting import refresh_all_post_mortems  # noqa: E402
-from euclid_polish.web.fasrc_jobs import JOBLOG  # noqa: E402
-from euclid_polish.web.remote import SSHConfig, SSHError, SSHSession  # noqa: E402
+from euclid_polish_lab.web import fasrc_config  # noqa: E402
+from euclid_polish_lab.web.cluster.accounting import refresh_all_post_mortems  # noqa: E402
+from euclid_polish_lab.web.fasrc_jobs import JOBLOG  # noqa: E402
+from euclid_polish_lab.web.remote import SSHConfig, SSHError, SSHSession  # noqa: E402
 
 
 def _is_gpu_row(row: dict) -> bool:

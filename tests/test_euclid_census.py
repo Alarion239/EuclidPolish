@@ -9,29 +9,29 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from euclid_polish.catalog import archives
 from euclid_polish.config import Config
-from euclid_polish.population.census import collect
-from euclid_polish.population.census.collect import (
+from euclid_polish_lab.catalog import archives
+from euclid_polish_lab.population.census import collect
+from euclid_polish_lab.population.census.collect import (
     query_euclid_population_multi,
     refresh_cached_euclid_population_multi,
 )
-from euclid_polish.population.census.columns import (
+from euclid_polish_lab.population.census.columns import (
     CENSUS_COLUMNS,
     EUCLID_MER_STUDY_COLUMNS,
     EUCLID_MORPHOLOGY_STUDY_COLUMNS,
 )
-from euclid_polish.population.census.cones import select_star_cone_centers
-from euclid_polish.population.census.files import (
+from euclid_polish_lab.population.census.cones import select_star_cone_centers
+from euclid_polish_lab.population.census.files import (
     CATALOG_VERSION,
     euclid_catalog_meta_path,
     euclid_catalog_path,
     euclid_phz_pdf_path,
 )
-from euclid_polish.population.census.redshift_pdf import PHZ_PDF_GRID, rebin_redshift_pdf
-from euclid_polish.population.census.rows import result_vector
-from euclid_polish.population.joint_galaxy import LF_Z_EDGES
-from euclid_polish.sky.observation.calibration_release import RELEASE_ENV
+from euclid_polish_lab.population.census.redshift_pdf import PHZ_PDF_GRID, rebin_redshift_pdf
+from euclid_polish_lab.population.census.rows import result_vector
+from euclid_polish_lab.population.joint_galaxy import LF_Z_EDGES
+from euclid_polish_lab.sky.observation.calibration_release import RELEASE_ENV
 from tests._stand_ins import ArchiveJob
 
 ONE_CONE = ({"star_id": "a", "ra": 10.0, "dec": 20.0, "magnitude": 18.0},)

@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 from astropy.io import fits
 
-from euclid_polish.noise_assessment.archive import RemoteFits
-from euclid_polish.noise_assessment.exposures import read_psf
+from euclid_polish_lab.noise_assessment.archive import RemoteFits
+from euclid_polish_lab.noise_assessment.exposures import read_psf
 
 SIDE = 60
 SCALE_DEG = 0.3 / 3600
