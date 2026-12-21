@@ -428,7 +428,18 @@ listed in the ? sheet.
 2. Nothing in the viewer changes: the tier appears as a chip; the readout,
    residuals and profiles use its unit and WCS. Only a tier that must not be
    saved as a science crop needs no change either — saving allows the tiers in
-   `RESULT_SAVEABLE_TIERS` (`controller.ts`).
+   `RESULT_SAVEABLE_TIERS` (`engine/shared.ts`).
+
+## The engine's files
+
+`ViewerController` (`controller.ts`: construction, focus, navigation, keys,
+lifecycle, the public api) sits on a chain of layers in `engine/`, each using
+only the ones below it, or an `abstract` method it declares:
+`core` (store, tier questions) → `display` (settings, scales, rendering, heat
+bars, labels) → `loading` (meta, cubes, parameters) → `view` (frames, crops,
+pan / zoom, readout) → `lens` (lens, frozen selection, profiles) → `save`
+(saved crops). `engine/shared.ts` holds the constants, the store's type and
+which viewer owns the keys.
 
 ## Tests
 
