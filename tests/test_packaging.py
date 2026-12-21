@@ -12,13 +12,13 @@ import subprocess
 import sys
 import tomllib
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
 import pytest
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
-from setuptools import find_packages
 
 import euclid_polish
 from euclid_polish._lazy import EXTRA_FOR_MODULE
@@ -117,11 +117,17 @@ def test_the_lab_folder_links_to_the_lab_package():
 
 @DISTRIBUTIONS
 def test_each_wheel_holds_exactly_its_own_packages(distribution):
+    # The patterns are matched as setuptools matches them; "euclid_polish*" would also take the lab.
     find = distribution.pyproject["tool"]["setuptools"]["packages"]["find"]
-    found = set(find_packages(str(distribution.folder), include=find["include"], exclude=find.get("exclude", ())))
-    on_disk = {".".join(p.parent.relative_to(REPO).parts) for p in distribution.package_dir.rglob("__init__.py")
-               if not {"frontend", "node_modules"} & set(p.parts)}
-    assert found == on_disk
+
+    def matches(name: str, patterns: list[str]) -> bool:
+        return any(fnmatchcase(name, pattern) for pattern in patterns)
+
+    packages = {".".join(p.parent.relative_to(REPO).parts)
+                for top in (LIBRARY.package_dir, LAB.package_dir) for p in top.rglob("__init__.py")
+                if not {"frontend", "node_modules"} & set(p.parts)}
+    found = {name for name in packages if matches(name, find["include"]) and not matches(name, find.get("exclude", []))}
+    assert found == {name for name in packages if name.partition(".")[0] == distribution.package}
 
 
 @DISTRIBUTIONS
