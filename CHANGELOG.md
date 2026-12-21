@@ -25,9 +25,12 @@ What behaves differently for code that already used the package:
   A folder written as a `Path` reads back as text.
 - **A switch with another word than a flag is an error that names the variable.** `EUCLID_POLISH_DISABLE_AUTO_SSH`,
   `_ALLOW_PSF_FALLBACK`, `_TNG_REQUIRE_DUST_FREE` and `_TNG_STAR_MASK` take `1`, `true`, `yes`, `on`, `0`,
-  `false`, `no`, `off` or nothing; any other word used to mean off. An unknown `EUCLID_POLISH_CALIBRATION_RELEASE`
-  now raises at the first read of any machine setting, also when `euclid_polish.config` is imported, instead of
-  only in the population calibration.
+  `false`, `no`, `off`, `1.0` or nothing; any other word used to mean off. An unknown
+  `EUCLID_POLISH_CALIBRATION_RELEASE` used to raise only in the population calibration. Now `get_settings()`
+  raises for a bad word in any variable, so a bad switch also stops what reads another setting through it: the
+  PSF fallback check, the release, the console's auto-connect, the progress file, the viewer results and the
+  NEXUS plates. The folders and data paths of `Config` read only their own variables, and importing
+  `euclid_polish.config` fails only for a bad TNG switch.
 - `euclid_polish.Config` (and `ep.Config`) warns that it is deprecated. `euclid_polish.config.Config` does not.
 
 - **Only single networks run.** The combiners, spatial gates, averages and spread of several networks, the

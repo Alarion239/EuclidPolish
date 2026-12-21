@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import os
 import threading
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -175,7 +175,8 @@ _FIELD_TYPES = {name: kind for name, kind in get_type_hints(Settings).items() if
 _ENVIRONMENT_ONLY = ("tng_require_dust_free", "tng_star_mask")
 
 #: Every name that :func:`settings_context` and ``Config`` can set: the fields and the data paths.
-SETTING_NAMES: tuple[str, ...] = (*(name for name in _FIELD_TYPES if name not in _ENVIRONMENT_ONLY), *DATA_PATHS)
+SETTING_NAMES: tuple[str, ...] = (*(name for name in _FIELD_TYPES if name not in _ENVIRONMENT_ONLY),
+                                  *DATA_PATHS)
 
 
 def _check(name: str, value: object) -> None:
@@ -193,8 +194,9 @@ class Variable:
     """An ``EUCLID_POLISH_*`` environment variable.
 
     Its value is read as the type of its setting: a text as it is, also when empty; a flag from ``1``,
-    ``true``, ``yes``, ``on`` (or ``0``, ``false``, ``no``, ``off``, empty), in any case; a release from
-    ``q1`` or ``dr1`` in any case, empty for the default. Another word is an error that names the variable.
+    ``true``, ``yes``, ``on``, ``1.0`` (or ``0``, ``false``, ``no``, ``off``, empty), in any case; a release
+    from ``q1`` or ``dr1`` in any case, empty for the default. Another word is an error that names the
+    variable.
     """
 
     #: Name in the environment.
@@ -253,7 +255,7 @@ def get_settings() -> Settings:
     Raises
     ------
     ValueError
-        If a variable holds a word that its setting cannot take; the message names the variable.
+        If any variable holds a word that its setting cannot take; the message names the variable.
 
     Examples
     --------
@@ -263,13 +265,24 @@ def get_settings() -> Settings:
     >>> settings.data_dir, settings.path("euclid_psf_dir")  # doctest: +SKIP
     ('/n/scratch/data', '/n/scratch/data/euclid_psf')
     """
-    given = {**_process_values, **_CONTEXT.get()}
+    given = _explicit_values()
     return _settings({**_environment(skip=given), **given})
 
 
-def environment_settings() -> Settings:
-    """The settings without explicit values: the environment, else the defaults."""
-    return _settings(_environment(skip={}))
+def _settings_for(setting: str, *, explicit: bool = True) -> Settings:
+    """Settings that are right for ``setting``: they read only its variable (and, for a data path, the data
+    folder's), so a bad word in another variable does not matter. The ``Config`` facade reads through it.
+
+    With ``explicit=False`` the explicit values are left out: the environment, else the default.
+    """
+    given = _explicit_values() if explicit else {}
+    needed = {"data_dir" if setting in DATA_PATHS else setting}
+    return _settings({**_environment(skip=given, only=needed), **given})
+
+
+def _explicit_values() -> dict[str, object]:
+    """The values of the Config writes, overridden by those of the active :func:`settings_context`."""
+    return {**_process_values, **_CONTEXT.get()}
 
 
 @contextmanager
@@ -352,12 +365,15 @@ def _settings(values: Mapping[str, object]) -> Settings:
                    paths=paths)
 
 
-def _environment(skip: Mapping[str, object]) -> dict[str, object]:
-    """The values of the variables that are set, by setting, but for the settings in ``skip``."""
+def _environment(skip: Mapping[str, object], only: Collection[str] | None = None) -> dict[str, object]:
+    """The values of the variables that are set, by setting, but for the settings in ``skip``; with
+    ``only``, just the settings in it."""
     values: dict[str, object] = {}
     for variable in VARIABLES:
-        if variable.setting and variable.setting not in skip and variable.name in os.environ:
-            values[variable.setting] = _read(variable.name, variable.setting)
+        setting = variable.setting
+        if (setting and setting not in skip and (only is None or setting in only)
+                and variable.name in os.environ):
+            values[setting] = _read(variable.name, setting)
     return values
 
 
@@ -367,7 +383,8 @@ def _read(name: str, setting: str) -> object:
     kind = _FIELD_TYPES[setting]
     if kind is bool:
         if as_flag(raw) is None and raw.strip() not in ("", "1.0"):
-            raise ValueError(f"{name}={raw!r} is not a flag: use 1, true, yes, on or 0, false, no, off")
+            raise ValueError(f"{name}={raw!r} is not a flag: use 1, true, yes, on (or 1.0) or 0, false, no, "
+                             "off or nothing")
         return truthy(raw)
     if get_origin(kind) is Literal:
         choice = raw.strip().lower() or Settings.__dataclass_fields__[setting].default

@@ -16,9 +16,8 @@ from euclid_polish.settings import (
     DATA_PATHS,
     DataPath,
     Settings,
+    _settings_for,
     clear_process_value,
-    environment_settings,
-    get_settings,
     set_process_value,
 )
 
@@ -42,7 +41,7 @@ class _FromSettings(str):
         return name
 
     def __get__(self, instance: object, owner: type | None = None) -> str:
-        return _setting_text(self.setting, get_settings())
+        return _setting_text(self.setting, _settings_for(self.setting))
 
 
 def _is_data_path(setting: str) -> TypeGuard[DataPath]:
@@ -59,7 +58,8 @@ def _setting_text(setting: str, settings: Settings) -> str:
 
 def _machine(setting: str) -> _FromSettings:
     """A machine name of :class:`Config` for ``setting``, with the text that the environment gives now."""
-    return _FromSettings(_setting_text(setting, environment_settings()), setting, written=False)
+    text = _setting_text(setting, _settings_for(setting, explicit=False))
+    return _FromSettings(text, setting, written=False)
 
 
 def _write(current: _FromSettings, value: object) -> _FromSettings:
@@ -739,11 +739,11 @@ class Config(metaclass=_ConfigType):
         # True: a galaxy without dust-free twins is an error and not part of the atlas (generation jobs set
         # it). False: its frames are used unmasked (local atlases, tests). The twins measure the dust box
         # below and, with STAR_MASK, mask the frames.
-        REQUIRE_DUST_FREE: bool = environment_settings().tng_require_dust_free
+        REQUIRE_DUST_FREE: bool = _settings_for("tng_require_dust_free", explicit=False).tng_require_dust_free
         # True: keep the dusty light only where a dust-free twin has light, plus a smooth glow around it
         # (SCATTER_GLOW_*). False: use the dusty frames whole. Read at import; the renderer fingerprint and
         # the version of the radius manifest follow it.
-        STAR_MASK: bool = environment_settings().tng_star_mask
+        STAR_MASK: bool = _settings_for("tng_star_mask", explicit=False).tng_star_mask
         # Largest share of a donor's VIS light where no star is, in any direction: more means that SKIRT's
         # octree dust box shows (tng/box_light.py). The shares are bimodal, most below 0.5%.
         MAX_OUTSIDE_STAR_FRACTION: float = 0.01

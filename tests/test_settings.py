@@ -17,7 +17,6 @@ from euclid_polish.settings import (
     SETTING_NAMES,
     VARIABLES,
     Settings,
-    environment_settings,
     get_settings,
     settings_context,
 )
@@ -47,10 +46,15 @@ def test_an_explicit_value_beats_the_variable_which_beats_the_default(no_variabl
     assert get_settings().checkpoint_dir == "/from/variable"
 
 
-def test_the_environment_settings_leave_out_explicit_values(no_variables, monkeypatch):
+def test_the_settings_of_one_setting_read_only_its_variables(no_variables, monkeypatch):
+    """What ``Config`` reads: a bad word in another variable does not matter, explicit values may."""
     monkeypatch.setenv("EUCLID_POLISH_DATA_DIR", "/from/variable")
     with settings_context(data_dir="/explicit", allow_psf_fallback=True):
-        assert environment_settings() == Settings(data_dir="/from/variable")
+        monkeypatch.setenv("EUCLID_POLISH_DISABLE_AUTO_SSH", "2")
+        assert settings_module._settings_for("vis_dir").path("vis_dir") == "/explicit/vis"
+        assert settings_module._settings_for("data_dir", explicit=False) == Settings(data_dir="/from/variable")
+        with pytest.raises(ValueError, match="EUCLID_POLISH_DISABLE_AUTO_SSH='2'"):
+            settings_module._settings_for("disable_auto_ssh")
 
 
 def test_variables_are_read_at_every_call(no_variables, monkeypatch):

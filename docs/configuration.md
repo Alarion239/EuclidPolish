@@ -37,8 +37,10 @@ moves all such paths.
 ## Environment variables
 
 A text is used as it is, also when it is empty. A flag reads `1`, `true`, `yes`, `on` or `0`, `false`, `no`,
-`off`, in any case; empty is off. A release is `q1` or `dr1`; empty is `q1`. Any other word is an error that names
-the variable.
+`off`, in any case (`1.0` is on too, as older job scripts write it); empty is off. A release is `q1` or `dr1`;
+empty is `q1`. Any other word is an error that names the variable. `get_settings()` reads every variable, so it
+raises for a bad word in any of them; the folders of `Config`, and the import of `euclid_polish.config`, read only
+their own variables.
 
 | Variable | Setting | Type | Default | Meaning |
 |---|---|---|---|---|

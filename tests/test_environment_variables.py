@@ -81,6 +81,13 @@ def test_config_with_the_variables_empty():
     }
 
 
+def test_a_bad_word_in_another_variable_does_not_stop_config():
+    """A folder of ``Config`` reads only its own variable, so the import and the folders work."""
+    bad = {"EUCLID_POLISH_DISABLE_AUTO_SSH": "2", "EUCLID_POLISH_ALLOW_PSF_FALLBACK": "y",
+           "EUCLID_POLISH_CALIBRATION_RELEASE": "dr2"}
+    assert _config_in_a_fresh_interpreter(bad) == _config_in_a_fresh_interpreter({})
+
+
 @pytest.fixture
 def data_dir_not_written(monkeypatch):
     """Forget the data folder that tests/conftest.py writes, so that its variable counts."""
@@ -92,6 +99,14 @@ def test_the_folders_of_config_are_read_at_every_call(monkeypatch, data_dir_not_
     monkeypatch.setenv("EUCLID_POLISH_TNG_STORE_DIR", "/later/store")
     assert (Config.DATA_DIR, Config.EUCLID_PSF_DIR, Config.TNG_SKIRT_STORE_DIR) == (
         "/later/data", "/later/data/euclid_psf", "/later/store")
+
+
+def test_a_bad_word_fails_where_its_setting_is_read(monkeypatch, data_dir_not_written):
+    monkeypatch.setenv("EUCLID_POLISH_DATA_DIR", "/data")
+    monkeypatch.setenv("EUCLID_POLISH_DISABLE_AUTO_SSH", "2")
+    assert (Config.DATA_DIR, Config.EUCLID_PSF_DIR) == ("/data", "/data/euclid_psf")
+    with pytest.raises(ValueError, match="EUCLID_POLISH_DISABLE_AUTO_SSH='2' is not a flag"):
+        web_app._try_startup_ssh_connect()
 
 
 def test_the_tng_switches_are_read_at_import(monkeypatch):
