@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import tokensCss from "./tokens.css?raw";
 import baseCss from "./base.css?raw";
+import uiCss from "../ui/ui.css?raw";
 
 /* ── tiny CSS/colour helpers (hex only; the token file uses hex colors) ── */
 function block(css: string, selector: string): Record<string, string> {
@@ -147,6 +148,22 @@ describe("theme tokens", () => {
         expect(contrast(hex(resolve(t, "--on-accent")), a), `${where}: --on-accent on --accent`).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+
+  it.each([["light", LIGHT], ["dark", DARK]] as const)("%s: an editable field has a clear border (3:1)", (_n, theme) => {
+    for (const surface of ["--surface-1", "--surface-2", "--bg-0"]) {
+      const ratio = contrast(hex(resolve(theme, "--border-field")), hex(resolve(theme, surface)));
+      expect(ratio, `--border-field on ${surface}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("gives editable fields the card surface and keeps the grey fill for disabled ones", () => {
+    const body = (selector: RegExp) => selector.exec(uiCss)?.[1] ?? "";
+    for (const rule of [/\n\.ui-input, \.ui-select \{([^}]*)\}/, /\n\.ui-textarea \{([^}]*)\}/]) {
+      expect(body(rule)).toMatch(/background:\s*var\(--surface-1\)/);
+      expect(body(rule)).toMatch(/border:\s*1px solid var\(--border-field\)/);
+    }
+    expect(body(/\.ui-textarea:disabled \{([^}]*)\}/)).toMatch(/background:\s*var\(--surface-3\)/);
   });
 
   it("keeps keyboard focus visible in forced-colors mode (box-shadows are not painted there)", () => {

@@ -36,6 +36,7 @@
   --surface-grad: #fafafb;  /* card gradient foot */
   --border: #e2e2e6;
   --border-strong: #c9c9d0;
+  --border-field: #85899a;  /* the edge of an editable field: 3:1 on its surfaces */
   --rail-bg: linear-gradient(180deg, #f4f4f6, #eeeef1);
   --app-bg: #f7f7f8;
   --overlay: #0f172a59;     /* dialog / drawer scrim */
@@ -189,6 +190,7 @@
   --surface-grad: #10161f;
   --border: #26303f;
   --border-strong: #33415a;
+  --border-field: #5d7093;
   --rail-bg: linear-gradient(180deg, #0b1019, var(--bg-1));
   --app-bg:
     radial-gradient(1200px 700px at 78% -12%, #16233a55, transparent 60%),

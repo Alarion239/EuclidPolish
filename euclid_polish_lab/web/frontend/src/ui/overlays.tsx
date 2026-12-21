@@ -57,8 +57,22 @@ export function Tooltip(
 
 /* ─── Popover ─────────────────────────────────────────────────────────────── */
 
+const TEXT_FIELD = "input:not([type=checkbox]):not([type=radio]):not([type=button]), textarea, select";
+const FOCUSABLE = `${TEXT_FIELD}, input, button, a[href], [tabindex]:not([tabindex="-1"])`;
+
+/** Opening a popover focuses the panel itself: a first control that is an
+ *  icon button would open its tooltip, which then takes the first Escape. A
+ *  panel that starts with a text field keeps the cursor in it. */
+function focusPanel(e: Event) {
+  const panel = e.target as HTMLElement;
+  if (panel.querySelector<HTMLElement>(FOCUSABLE)?.matches(TEXT_FIELD)) return;
+  e.preventDefault();
+  panel.focus({ preventScroll: true });
+}
+
 /** Click-to-open floating panel anchored to `trigger` (one ref-forwarding
- *  element). Controlled with `open`/`onOpenChange` or uncontrolled. */
+ *  element). Controlled with `open`/`onOpenChange` or uncontrolled. Focus moves
+ *  to the panel (or its first text field); Tab goes on to its controls. */
 export function Popover(
   { trigger, children, side = "bottom", align = "start", open, onOpenChange, label, className,
     style, modal = false, width }: {
@@ -74,7 +88,7 @@ export function Popover(
       <RPopover.Trigger asChild>{trigger}</RPopover.Trigger>
       <RPopover.Portal>
         <RPopover.Content className={cx("ui-popover", className)} side={side} align={align}
-          sideOffset={6} collisionPadding={8} aria-label={label}
+          sideOffset={6} collisionPadding={8} aria-label={label} onOpenAutoFocus={focusPanel}
           style={width != null ? { ...style, width } : style}>
           {/* Controls in the panel are not the surrounding Field's control. */}
           <FieldContext.Provider value={null}>{children}</FieldContext.Provider>

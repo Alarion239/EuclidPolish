@@ -235,13 +235,15 @@
 
 .ui-input, .ui-select {
   font: 400 var(--fs-md)/1 var(--font-sans); font-variant-numeric: tabular-nums;
-  background: var(--surface-3); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--r-sm);
+  background: var(--surface-1); color: var(--text);
+  border: 1px solid var(--border-field); border-radius: var(--r-sm);
   height: var(--ctl-h); padding: 0 10px; min-width: 96px;
 }
 .ui-input::placeholder { color: var(--text-faint); }
 .ui-input:focus, .ui-select:focus, .ui-textarea:focus { outline: 2px solid transparent; box-shadow: var(--ring); }
-.ui-input:disabled, .ui-select:disabled, .ui-textarea:disabled { opacity: .55; cursor: not-allowed; }
+.ui-input:disabled, .ui-select:disabled, .ui-textarea:disabled {
+  background: var(--surface-3); border-color: var(--border-strong); opacity: .55; cursor: not-allowed;
+}
 .ui-input[aria-invalid="true"] { border-color: var(--bad); }
 .ui-input--sm, .ui-select--sm { height: var(--ctl-h-sm); font-size: var(--fs-sm); padding: 0 8px; }
 .ui-input[type="search"]::-webkit-search-cancel-button { display: none; }
@@ -271,8 +273,8 @@
 
 .ui-textarea {
   font: 400 var(--fs-md)/1.5 var(--font-mono);
-  background: var(--surface-3); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--r-sm);
+  background: var(--surface-1); color: var(--text);
+  border: 1px solid var(--border-field); border-radius: var(--r-sm);
   padding: 8px 10px; width: 100%; resize: vertical;
 }
 

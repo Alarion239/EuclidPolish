@@ -540,3 +540,32 @@ describe("Callout", () => {
     expect(screen.getByRole("status").classList.contains("ui-callout--dense")).toBe(false);
   });
 });
+
+describe("Popover focus", () => {
+  it("focuses the panel, not its first icon button, so one Escape closes it", async () => {
+    render(
+      <UiProvider>
+        <Popover label="Jobs panel" trigger={<Button>Open</Button>}>
+          <IconButton icon="reset" label="Refresh" onClick={() => {}} />
+        </Popover>
+      </UiProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    const panel = await screen.findByRole("dialog", { name: "Jobs panel" });
+    await waitFor(() => expect(document.activeElement).toBe(panel));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Jobs panel" })).toBeNull());
+  });
+
+  it("still puts the cursor in a panel that starts with a text field", async () => {
+    render(
+      <Popover label="Name it" trigger={<Button>Open</Button>}>
+        <Input value="" onChange={() => {}} aria-label="name" />
+        <Button>Save</Button>
+      </Popover>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    const field = await screen.findByRole("textbox", { name: "name" });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+  });
+});
