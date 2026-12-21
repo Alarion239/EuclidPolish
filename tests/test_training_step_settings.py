@@ -73,8 +73,9 @@ def test_a_field_says_what_the_run_uses_without_it():
     fields = {param.name: param.to_dict() for param in SETTING_PARAMS}
     assert fields["psf_subset"] == {"name": "psf_subset", "type": "int", "default": None, "unset": "64",
                                     "group": "observation", "help": setting_help("psf_subset"),
-                                    "kept": False, "list": False}
+                                    "kept": False, "run_wide": False, "list": False}
     assert fields["galaxy_blur_prob"]["kept"] and fields["asinh_knees"]["list"]
+    assert fields["evaluate_every"]["run_wide"] and not fields["batch_size"]["run_wide"]
     assert fields["blank_pixels"]["choices"][-1] == "off"
     assert fields["isotropy_scales"]["unset"] == "64:3:21:1,64:2:3:0.003,128:21:42:1"
     assert fields["steps"]["default"] == Config.DEFAULT_TRAIN_STEPS

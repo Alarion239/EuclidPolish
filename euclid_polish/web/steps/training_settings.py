@@ -68,6 +68,7 @@ class SettingParam(TaskParam):
             "group": GROUP_OF[self.name],
             "unset": write_setting(facts.stands_for if default is None else default),
             "kept": facts.kept,
+            "run_wide": facts.recorded is Recorded.RUN_WIDE,
             "list": setting_type(self.name) is tuple}
 
 

@@ -4,7 +4,8 @@ import { TRAIN_SCHEMA } from "./testing/trainFixture";
 import { urow } from "./testing/universalFixture";
 import {
   buildParams, buildSpec, continueTarget, defaultForm, defaultResources, formFromJob, lastBatch, missing, newRow,
-  recipeSummary, recordedKind, rowFields, runFields, setKind, settingFields, settingLabel, settingText, startModels, type TrainForm,
+  OWN_RUN, recipeSummary, recordedKind, rowFields, runFields, setKind, settingFields, settingLabel, settingText, shownField, startModels,
+  withMode, type TrainForm,
 } from "./trainModel";
 
 const S = TRAIN_SCHEMA;
@@ -47,11 +48,20 @@ describe("the two models", () => {
     expect(names(rowFields(S, newRow(S, "POLISH"), "fork"))).toEqual(["loss"]);
   });
 
-  it("offers a continued model only the settings of the run", () => {
+  it("offers a continued model only the settings of the run, and leaves those of its whole run to it", () => {
     expect(names(runFields(S, "continue"))).toEqual(["forward_onthefly", "hr_crop_size", "batch_size", "milestones", "plateau_rollback_min_gap"]);
-    const p = buildParams(S, form({ mode: "continue", members: ["member_178", "member_179"], continueBasis: "target", targetSteps: "70000" }));
-    expect(p).toEqual({ mode: "continue", members: "member_178,member_179", continue_basis: "target", target_steps: "70000",
-      forward_onthefly: "1", hr_crop_size: "256", batch_size: "4", plateau_rollback_min_gap: "0.2", array_max_parallel: "4" });
+    const continued = withMode(S, form({ members: ["member_178", "member_179"], continueBasis: "target", targetSteps: "70000" }), "continue");
+    expect(buildParams(S, continued)).toEqual({ mode: "continue", members: "member_178,member_179", continue_basis: "target", target_steps: "70000",
+      forward_onthefly: "1", hr_crop_size: "256", batch_size: "4", array_max_parallel: "4" });
+    expect(shownField(S.fields.find((f) => f.name === "milestones")!, "continue")).toMatchObject({ default: null, unset: OWN_RUN });
+  });
+
+  it("sends a setting of the whole run that a continue gives, and the recipe's again in another mode", () => {
+    const continued = withMode(S, form(), "continue");
+    const given = { ...continued, run: { ...continued.run, plateau_rollback_min_gap: "0.5" } };
+    expect(buildParams(S, given)).toMatchObject({ plateau_rollback_min_gap: "0.5" });
+    expect(withMode(S, continued, "add").run).toMatchObject({ milestones: "", plateau_rollback_min_gap: "0.2", plateau_lr_recovery: "1" });
+    expect(withMode(S, given, "add").run.plateau_rollback_min_gap).toBe("0.5");     // what was given stays
   });
 
   it("sends a bad value as it stands, for the server to refuse", () => {

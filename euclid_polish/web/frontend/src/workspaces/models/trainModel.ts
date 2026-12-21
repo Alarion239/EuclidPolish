@@ -24,6 +24,9 @@ export type SettingField = TaskParam & {
   group: string; unset: string;
   /** A continued model keeps the value it was trained with. */
   kept: boolean;
+  /** A setting of the whole run: a continued model takes it from its own
+   *  record unless the form gives it. */
+  run_wide: boolean;
   /** The text is a comma list. */
   list: boolean;
 };
@@ -65,9 +68,11 @@ export const settingFields = (params: readonly TaskParam[] | undefined): Setting
 const pick = (names: readonly string[], values: Values): Values => Object.fromEntries(names.map((n) => [n, values[n] ?? ""]));
 
 /** The job-wide fields of a mode. A continued model keeps its own settings,
- *  so there only those of the run are offered. */
+ *  so there only those of the run are offered; a switch of its whole run is
+ *  not, because a switch cannot be left to the model. */
 export const runFields = (schema: TrainSchema, mode: TrainMode): SettingField[] =>
-  schema.fields.filter((f) => !MODEL_GROUPS.has(f.group) && (mode !== "continue" || (!f.kept && f.name !== "steps")));
+  schema.fields.filter((f) => !MODEL_GROUPS.has(f.group)
+    && (mode !== "continue" || (!f.kept && f.name !== "steps" && !(f.run_wide && f.type === "bool"))));
 
 /** The fields of one model: those of its recipe, and what a cloned job set
  *  for this model alone. A fork takes its network from the checkpoint. */
@@ -86,6 +91,29 @@ export const defaultForm = (schema: TrainSchema, kind: ModelKind = EUCLID_POLISH
   mode: "add", rows: [newRow(schema, kind)], run: recipeRun(schema, kind), forkFrom: "", forkTrack: "psnr",
   members: [], continueBasis: "extra", extraSteps: "20000", targetSteps: "", baseSeed: "", arrayMaxParallel: "4",
 });
+
+/** What a blank setting of the whole run of a continued model stands for. */
+export const OWN_RUN = "the model's own";
+
+/** A field as the form of a mode shows it: blank, a setting of the whole run
+ *  of a continued model is that of the model's own run. */
+export const shownField = (f: SettingField, mode: TrainMode): SettingField =>
+  (mode === "continue" && f.run_wide ? { ...f, default: null, unset: OWN_RUN } : f);
+
+/** The job-wide values of a mode: a continued model starts with the settings
+ *  of its own run (blank), any other job with those of the recipe of `kind`
+ *  where they are blank. */
+export function runValues(schema: TrainSchema, run: Values, mode: TrainMode, kind: ModelKind): Values {
+  const recipe = recipeRun(schema, kind), out = { ...run };
+  for (const f of schema.fields) {
+    if (f.run_wide && f.name in recipe) out[f.name] = mode === "continue" ? "" : (out[f.name] ?? "").trim() || recipe[f.name];
+  }
+  return out;
+}
+
+/** The form in another mode. */
+export const withMode = (schema: TrainSchema, f: TrainForm, mode: TrainMode): TrainForm =>
+  ({ ...f, mode, run: runValues(schema, f.run, mode, f.rows[0]?.kind ?? EUCLID_POLISH) });
 
 /** Another network for the rows that `pickRow` names, with its recipe. Once
  *  all models are of one kind, the job-wide values that still stood as in the

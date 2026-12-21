@@ -32,7 +32,8 @@ import { url, useMembers, useTrainingJobs, useUniversal, type TrainingJob } from
 import { CONFIG_FORWARD_KEYS, changedConfigKnobs, forwardModelFacts, isTruthy, knobsChangedText, lrScheduleText, memberName, memberNumber, submitLabel } from "../model";
 import {
   MODEL_KINDS, buildParams, continueTarget, defaultForm, defaultResources, formFromJob, lastBatch, missing, newRow,
-  recipeSummary, recordedKind, runFields, setKind, settingFields, settingLabel, settingText, startModels, stepResources,
+  recipeSummary, recordedKind, runFields, runValues, setKind, settingFields, settingLabel, settingText, shownField, startModels, stepResources,
+  withMode,
   type ModelKind, type ModelRow, type Resources, type StartModel, type TrainForm, type TrainMode, type TrainSchema, type Values,
 } from "../trainModel";
 import { ContinuePicker, ModelRowEditor, RunningBatch, SettingFields } from "../trainParts";
@@ -91,7 +92,7 @@ const sourceKind = (starts: readonly StartModel[], jobs: readonly TrainingJob[],
 /** The form as the URL asks for it. Models handed over to continue run up to
  *  their recorded target (the largest among them), not a fixed +20k. */
 function urlForm(schema: TrainSchema, starts: readonly StartModel[], jobs: readonly TrainingJob[], mode: TrainMode, urlMembers: string, urlMember: string): TrainForm {
-  const form: TrainForm = { ...defaultForm(schema), mode };
+  const form: TrainForm = withMode(schema, defaultForm(schema), mode);
   if (urlMembers) form.members = urlMembers.split(",").map((n) => memberName(n)).filter((n): n is string => !!n);
   const target = mode === "continue" ? continueTarget(starts, form.members) : null;
   if (target) { form.continueBasis = "target"; form.targetSteps = String(target); }
@@ -140,7 +141,7 @@ function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMemb
   const setRow = (i: number, p: Partial<ModelRow>) => setForm((f) => ({ ...f, rows: f.rows.map((r, j) => (j === i ? { ...r, ...p } : r)) }));
   const forkKind = sourceKind(starts, jobs, form.forkFrom);
   const setMode = (m: TrainMode) => {
-    setForm((f) => (m === "fork" && forkKind ? setKind(schema, { ...f, mode: m }, forkKind) : { ...f, mode: m }));
+    setForm((f) => (m === "fork" && forkKind ? setKind(schema, withMode(schema, f, m), forkKind) : withMode(schema, f, m)));
     setUrlMode(m);
   };
   const setForkFrom = (name: string) => {
@@ -149,7 +150,7 @@ function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMemb
   };
   const addRow = (kind: ModelKind) => patch({ rows: [...form.rows, newRow(schema, kind)] });
   const reset = () => {
-    setForm((f) => ({ ...defaultForm(schema, f.rows[0]?.kind ?? undefined), mode: f.mode }));
+    setForm((f) => withMode(schema, defaultForm(schema, f.rows[0]?.kind ?? undefined), f.mode));
     setFrom(""); ownRes(stepResources(step.defaults)); setResFrom(null); setOverride(false); setGone(null);
   };
 
@@ -232,7 +233,8 @@ function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMemb
     value: j.jobid, label: `${j.jobid} · ${j.submitted_at?.slice(0, 10) ?? ""} · ${recipeSummary(j)}`, hint: j.state ?? "",
   }));
   const kind = form.rows[0].kind;
-  const recipe = kind ? schema.recipes[kind].values : form.run;
+  // A continued model starts with the settings of its own run: a blank there is no change.
+  const recipe = kind ? runValues(schema, schema.recipes[kind].values, form.mode, kind) : form.run;
   const fields = runFields(schema, form.mode);
   const dataFields = fields.filter((f) => f.group === "observation" || f.group === "scene");
   const cfg = config.data?.config;
@@ -331,15 +333,15 @@ function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMemb
           </CardBody>
         </Card>
         <Card>
-          <CardHead title="Schedule" right={scheduleChanged ? editLink(scheduleChanged, "LR schedule") : undefined} />
+          <CardHead title="Schedule" right={scheduleChanged && form.mode !== "continue" ? editLink(scheduleChanged, "LR schedule") : undefined} />
           <CardBody>
             <div className="mdl-form">
-              <SettingFields fields={scheduleFields} values={form.run} recipe={recipe} onChange={setRun} />
+              <SettingFields fields={scheduleFields.map((f) => shownField(f, form.mode))} values={form.run} recipe={recipe} onChange={setRun} />
               <NumberField label="Models at once" value={form.arrayMaxParallel} onChange={(v) => patch({ arrayMaxParallel: v })} min={1} />
               <Field label="Base seed"><Input inputMode="numeric" value={form.baseSeed} onChange={(v) => patch({ baseSeed: v })} placeholder="drawn at submit" /></Field>
             </div>
-            {form.mode === "continue" && <Caption>A continued model keeps the other settings it was trained with.</Caption>}
-            {schedule && <Caption>{schedule}, from <Link to={CONFIG_PATH}>System › Config</Link>.</Caption>}
+            {form.mode === "continue" && <Caption>A continued model keeps the other settings it was trained with. A blank field, the learning rate and the plateau guard are those of its own run.</Caption>}
+            {schedule && form.mode !== "continue" && <Caption>{schedule}, from <Link to={CONFIG_PATH}>System › Config</Link>.</Caption>}
           </CardBody>
         </Card>
         <Card>

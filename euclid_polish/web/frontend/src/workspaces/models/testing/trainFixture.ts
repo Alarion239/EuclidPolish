@@ -5,7 +5,7 @@
 import type { SettingField, TrainSchema } from "../trainModel";
 
 const field = (name: string, type: SettingField["type"], group: string, p: Partial<SettingField> = {}): SettingField => ({
-  name, type, group, default: type === "bool" ? false : null, unset: type === "bool" ? "0" : "", help: `What ${name} does.`, kept: true, list: false, ...p,
+  name, type, group, default: type === "bool" ? false : null, unset: type === "bool" ? "0" : "", help: `What ${name} does.`, kept: true, run_wide: false, list: false, ...p,
 });
 
 export const TRAIN_FIELDS: SettingField[] = [
@@ -25,12 +25,13 @@ export const TRAIN_FIELDS: SettingField[] = [
   field("smooth_light_prob", "float", "scene", { unset: "0" }),
   field("steps", "int", "schedule", { kept: false, default: 100000, unset: "100000" }),
   field("batch_size", "int", "schedule", { kept: false, unset: "4" }),
-  field("milestones", "str", "schedule", { kept: false, list: true }),
-  field("plateau_rollback_min_gap", "float", "schedule", { kept: false, unset: "0.2" }),
+  field("milestones", "str", "schedule", { kept: false, run_wide: true, list: true }),
+  field("plateau_rollback_min_gap", "float", "schedule", { kept: false, run_wide: true, unset: "0.2" }),
+  field("plateau_lr_recovery", "bool", "schedule", { kept: false, run_wide: true, default: true, unset: "1" }),
   field("xla", "bool", "execution"),
 ];
 
-const DATA = { forward_onthefly: "1", blank_pixels: "dr1_light2", hr_crop_size: "256", smooth_light_prob: "0", batch_size: "4", milestones: "", plateau_rollback_min_gap: "0.2" };
+const DATA = { forward_onthefly: "1", blank_pixels: "dr1_light2", hr_crop_size: "256", smooth_light_prob: "0", batch_size: "4", milestones: "", plateau_rollback_min_gap: "0.2", plateau_lr_recovery: "1" };
 
 export const TRAIN_RECIPES: TrainSchema["recipes"] = {
   POLISH: {
