@@ -645,11 +645,11 @@ def test_confidence_levels():
 def test_recommendation_shape():
     rec = _recommend("ensemble_train", _ens(5), _ENS, n_cpus="16", n_gpus="1")
     assert set(rec) == {"step_id", "available", "confidence", "resources", "current",
-                        "changes", "basis", "notes", "warnings"}
+                        "changes", "basis", "measured_on", "notes", "warnings"}
     assert set(rec["resources"]) == {"n_cpus", "n_gpus", "memory", "time_limit"}
     assert all(isinstance(v, str) for v in rec["resources"].values())
     assert set(rec["basis"]) == {"level", "level_label", "n_runs", "jobids", "units",
-                                 "units_label", "rate_s_per_unit"}
+                                 "units_label", "rate_s_per_unit", "partition", "time_runs"}
     for change in rec["changes"]:
         assert set(change) == {"field", "current", "recommended", "reason"}
         assert change["reason"]
@@ -713,3 +713,39 @@ def test_summaries_pin_the_main_steps_first():
         ra.summarize_step(s, rows) for s in ("euclid_query", "tng_grid",
                                              "synthetic_generate", "ensemble_train"))]
     assert order == ["ensemble_train", "synthetic_generate", "tng_grid", "euclid_query"]
+
+
+# --------------------------------------------------------------------------- partition
+
+def _train_rows(partition, seconds, n, day):
+    """``n`` completed 200k-step runs of one model on ``partition``."""
+    return [_row("ensemble_train", cpus=16, gpus=1, memory="32G", elapsed=seconds, day=day + i,
+                 partition=partition, params={"mode": "add", "count": 1, "steps": "200000"})
+            for i in range(n)]
+
+
+def _advise(rows, partition):
+    return ra.recommend("ensemble_train", rows, params={"mode": "add", "count": 1, "steps": "1000000"},
+                     current={"n_cpus": "16", "n_gpus": "1", "memory": "32G", "time_limit": "48:00:00"},
+                     partition=partition)
+
+
+def test_the_time_comes_from_runs_on_the_chosen_partition():
+    rows = _train_rows("gpu", 3000, 2, day=1) + _train_rows("gpu_test", 6000, 19, day=5)
+    out = _advise(rows, "gpu")
+    assert out["basis"]["partition"] == "gpu"
+    assert out["basis"]["time_runs"] == 2
+    assert out["measured_on"] is None
+    assert out["basis"]["rate_s_per_unit"] == pytest.approx(0.015)
+    assert out["resources"]["time_limit"] == "5:00:00"
+    assert "on gpu" in next(c["reason"] for c in out["changes"] if c["field"] == "time_limit")
+
+
+def test_with_one_run_on_the_partition_the_time_is_less_certain_and_says_where_it_was_measured():
+    rows = _train_rows("gpu", 3000, 1, day=1) + _train_rows("gpu_test", 6000, 8, day=5)
+    anywhere = _advise(rows, None)
+    out = _advise(rows, "gpu")
+    assert (anywhere["confidence"], anywhere["measured_on"]) == ("high", None)
+    assert (out["confidence"], out["measured_on"]) == ("medium", "gpu_test")
+    assert out["basis"]["partition"] == "gpu"
+    assert "measured on gpu_test" in next(c["reason"] for c in out["changes"] if c["field"] == "time_limit")

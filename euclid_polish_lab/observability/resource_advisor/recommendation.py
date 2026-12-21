@@ -11,6 +11,8 @@ from typing import Any
 from euclid_polish_lab.observability.resource_advisor.basis import (
     LEVEL_EXACT,
     LEVEL_SIMILAR,
+    LEVEL_STEP,
+    MAX_BASIS_RUNS,
     MIN_LEVEL_RUNS,
     Basis,
     select_basis,
@@ -21,6 +23,7 @@ from euclid_polish_lab.observability.resource_advisor.run_usage import (
     TIMEOUT,
     RunUsage,
     as_runs,
+    newest_first,
     whole_if_exact,
 )
 from euclid_polish_lab.observability.resource_advisor.slurm_text import (
@@ -63,6 +66,10 @@ GPU_STARVED_CPU_FACTOR = 1.5
 #: the planned work either way (a smoke run's rate is mostly its startup, a
 #: big run amortises it).
 COMPARABLE_WORK_FACTOR = 4.0
+#: The time comes from the runs of the chosen partition when there are at least this many.
+MIN_PARTITION_RUNS = 2
+#: One step down, when the time was measured on another partition.
+_LESS_SURE = {"high": "medium", "medium": "low", "low": "low"}
 #: At most this many rounds of "change the CPUs, re-match the runs at the
 #: new count" (each round only moves the count one way, so it ends sooner).
 _MAX_CPU_ROUNDS = 8
@@ -158,6 +165,7 @@ def recommend(
     fixed_cpus: int | None = None,
     fixed_gpus: int | None = None,
     defaults: Mapping[str, Any] | None = None,
+    partition: str | None = None,
 ) -> dict[str, Any]:
     """Resources for the next run of ``step_id`` with task ``params``.
 
@@ -177,6 +185,10 @@ def recommend(
         Counts that the step does not let the user change.
     defaults : mapping, optional
         Values of the blank fields of ``current``.
+    partition : str, optional
+        The partition of the planned run. The time then comes from the runs on it when there are
+        :data:`MIN_PARTITION_RUNS`; otherwise the confidence is one step lower and ``measured_on`` names the
+        partitions the time was measured on. Memory and CPUs use the runs of every partition.
 
     Returns
     -------
@@ -204,7 +216,8 @@ def recommend(
         "resources": resources,
         "current": form,
         "changes": [],
-        "basis": _describe_basis(plan, basis),
+        "basis": _describe_basis(plan, basis, partition),
+        "measured_on": None,
         "notes": notes,
         "warnings": warnings,
     }
@@ -216,7 +229,8 @@ def recommend(
         notes.append(f"Fewer than {MIN_LEVEL_RUNS} runs at the closest match: "
                      f"using {basis.level_label}.")
 
-    time_advice, rate = _recommend_time(basis.runs, plan, cpus)
+    timed, measured_on, where = _time_runs(plan, step_runs, basis, cpus, partition)
+    time_advice, rate = _recommend_time(timed.runs, plan, cpus, where)
     advice = {
         "n_cpus": cpu_advice,
         "n_gpus": None if fixed_gpus is None else _Advice(str(int(fixed_gpus)), "fixed for this step"),
@@ -229,7 +243,10 @@ def recommend(
             notes.extend(item.notes)
             warnings.extend(item.warnings)
     result["basis"]["rate_s_per_unit"] = rounded(rate, 6)
-    result["confidence"] = _confidence(plan, basis, rate)
+    result["basis"]["time_runs"] = len(_timed(timed.runs))
+    result["measured_on"] = measured_on
+    confidence = _confidence(plan, timed, rate)
+    result["confidence"] = _LESS_SURE[confidence] if measured_on else confidence
     if len(basis.runs) < MIN_LEVEL_RUNS:
         warnings.append(f"Only {plural(len(basis.runs), 'past run')} to learn from: "
                         "treat this as a rough guide.")
@@ -237,7 +254,35 @@ def recommend(
     return result
 
 
-def _describe_basis(plan: _Plan, basis: Basis) -> dict[str, Any]:
+def _timed(runs: Sequence[RunUsage]) -> list[RunUsage]:
+    """The runs that say how long one takes."""
+    return [r for r in runs if r.state in FULL_RUN_STATES and r.elapsed_s]
+
+
+def _time_runs(
+    plan: _Plan, runs: Sequence[RunUsage], basis: Basis, cpus: int | None, partition: str | None
+) -> tuple[Basis, str | None, str]:
+    """The runs the time comes from, ``measured_on`` and the words that say where they ran.
+
+    Partitions differ in speed (a slice of a test GPU is about half a full one), so runs of the chosen
+    partition are used alone, at the closest match that has :data:`MIN_PARTITION_RUNS` of them.
+    """
+    if not partition:
+        return basis, None, ""
+    there = [r for r in runs if r.partition == partition]
+    own = plan.basis(there, cpus)
+    if len(_timed(own.runs)) < MIN_PARTITION_RUNS:
+        everything = tuple(newest_first(r for r in there if r.counted)[:MAX_BASIS_RUNS])
+        own = Basis(LEVEL_STEP, "every run of this step", everything, fell_back=True)
+    if len(_timed(own.runs)) >= MIN_PARTITION_RUNS:
+        return own, None, f" on {partition}"
+    elsewhere = ", ".join(sorted({r.partition for r in _timed(basis.runs)} - {partition, ""}))
+    if not elsewhere:
+        return basis, None, ""
+    return basis, elsewhere, f", measured on {elsewhere}"
+
+
+def _describe_basis(plan: _Plan, basis: Basis, partition: str | None) -> dict[str, Any]:
     return {
         "level": basis.level,
         "level_label": basis.level_label,
@@ -246,6 +291,8 @@ def _describe_basis(plan: _Plan, basis: Basis) -> dict[str, Any]:
         "units": whole_if_exact(plan.units),
         "units_label": plan.units_label,
         "rate_s_per_unit": None,
+        "partition": partition,
+        "time_runs": 0,
     }
 
 
@@ -468,7 +515,7 @@ def _estimate_from_elapsed(runs: Sequence[_TimedRun], plan: _Plan) -> _TimeEstim
 
 
 def _recommend_time(
-    runs: Sequence[RunUsage], plan: _Plan, cpus: int | None
+    runs: Sequence[RunUsage], plan: _Plan, cpus: int | None, where: str = ""
 ) -> tuple[_Advice | None, float | None]:
     """The time limit and the seconds per unit of work; ``None`` for what the runs cannot tell."""
     timed = [_TimedRun.of(r, plan.profile, cpus) for r in runs
@@ -481,7 +528,7 @@ def _recommend_time(
     else:
         estimate = _estimate_from_elapsed(timed, plan)
 
-    reason = estimate.reason
+    reason = estimate.reason + where
     if any(r.stretched for r, _ in estimate.needed_s):
         reason += f", runs at more CPUs stretched to {cpus}"
     reason += " (+20%, at least +5 min)"
