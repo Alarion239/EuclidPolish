@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from euclid_polish.observability import JobLog, JobRecord
+from euclid_polish.observability.job_log import JobLog, JobRecord
 from euclid_polish.web import fasrc_jobs
 from euclid_polish.web.app import create_app
 from euclid_polish.web.steps.registry import REGISTRY

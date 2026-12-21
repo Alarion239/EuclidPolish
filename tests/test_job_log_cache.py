@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from euclid_polish.observability import JobLog, JobRecord
+from euclid_polish.observability.job_log import JobLog, JobRecord
 
 
 @pytest.fixture

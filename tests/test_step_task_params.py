@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from euclid_polish.observability import JobLog, JobRecord
+from euclid_polish.observability.job_log import JobLog, JobRecord
 from euclid_polish.tng import selection
 from euclid_polish.web import fasrc_jobs, fasrc_queue, job_config
 from euclid_polish.web import remote as web_remote

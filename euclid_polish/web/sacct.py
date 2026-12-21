@@ -2,7 +2,7 @@
 
 Pulls per-job resource usage from SLURM's accounting database via the
 ``sacct`` command over SSH, then folds the multi-row output into one
-flat dict that :class:`euclid_polish.observability.JobLog` can persist.
+flat dict that :class:`euclid_polish.observability.job_log.JobLog` can persist.
 
 Why this is non-trivial
 -----------------------
@@ -93,7 +93,7 @@ def fetch_sacct_stats(ssh: SSHRunner, jobid: str) -> dict[str, Any] | None:
 # ---------------------------------------------------------------------------
 
 def parse_sacct_output(text: str) -> dict[str, Any]:
-    """Fold the rows of one job into the columns of :class:`~euclid_polish.observability.JobRecord`.
+    """Fold the rows of one job into the columns of :class:`~euclid_polish.observability.job_log.JobRecord`.
 
     A job has a row of its own and rows for its steps. The peak memory, the CPU time and the GPU use are in
     the ``.batch`` step. The columns of the GPU are left out for a job without one.

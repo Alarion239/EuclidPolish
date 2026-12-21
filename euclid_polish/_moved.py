@@ -31,7 +31,11 @@ MOVED_MODULES: Mapping[str, str] = {
 }
 
 #: ``(module that no longer has a name, name)`` -> module that has it now.
-MOVED_NAMES: Mapping[tuple[str, str], str] = {}
+MOVED_NAMES: Mapping[tuple[str, str], str] = {
+    # The ledger of the console's cluster jobs is lab code; the package re-exported it.
+    ("euclid_polish.observability", "JobLog"): "euclid_polish.observability.job_log",
+    ("euclid_polish.observability", "JobRecord"): "euclid_polish.observability.job_log",
+}
 
 
 class _AliasLoader(importlib.abc.Loader):

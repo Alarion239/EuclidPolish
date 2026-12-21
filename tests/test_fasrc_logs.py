@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from euclid_polish.observability import JobLog, JobRecord
+from euclid_polish.observability.job_log import JobLog, JobRecord
 from euclid_polish.web import app as web_app
 from euclid_polish.web import fasrc_config, fasrc_jobs
 

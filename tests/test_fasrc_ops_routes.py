@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from euclid_polish.observability import JobRecord
+from euclid_polish.observability.job_log import JobRecord
 from euclid_polish.web import fasrc_config, fasrc_jobs, fasrc_mirror, fasrc_queue, git_ops, remote
 from euclid_polish.web.app import create_app
 from euclid_polish.web.cluster import accounting

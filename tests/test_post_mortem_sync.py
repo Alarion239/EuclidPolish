@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from euclid_polish.observability import JobLog, JobRecord
+from euclid_polish.observability.job_log import JobLog, JobRecord
 from euclid_polish.web import fasrc_jobs
 from euclid_polish.web.cluster import accounting, reconcile
 

@@ -47,8 +47,6 @@ LAB_MODULES = ROOT / "tests" / "lab_modules.txt"
 LAB_IMPORTS: set[tuple[str, str]] = {
     # The package re-exports the menu's prompt helpers.
     ("cli", "cli.utils"),
-    # The package re-exports JobLog and JobRecord, the ledger of the console's cluster jobs.
-    ("observability", "observability.job_log"),
 }
 
 

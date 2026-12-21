@@ -8,7 +8,7 @@ import subprocess
 import time
 from typing import Any
 
-from euclid_polish.observability import JobLog
+from euclid_polish.observability.job_log import JobLog
 from euclid_polish.web import fasrc_jobs
 from euclid_polish.web.cluster.accounting import collect
 from euclid_polish.web.cluster.durations import parse_duration_s

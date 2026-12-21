@@ -16,7 +16,7 @@ import sqlite3
 import time
 from typing import Any
 
-from euclid_polish.observability import JobLog
+from euclid_polish.observability.job_log import JobLog
 from euclid_polish.web import fasrc_config
 
 DB_DIR  = fasrc_config.CONFIG_DIR

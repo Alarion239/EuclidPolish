@@ -9,7 +9,7 @@ import traceback
 from dataclasses import dataclass
 from typing import Any
 
-from euclid_polish.observability import JobRecord
+from euclid_polish.observability.job_log import JobRecord
 from euclid_polish.tracking import default_store
 from euclid_polish.web import fasrc_config, fasrc_jobs
 from euclid_polish.web.remote import SSHWriter

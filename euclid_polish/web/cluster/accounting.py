@@ -8,7 +8,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from euclid_polish.observability import JobLog
+from euclid_polish.observability.job_log import JobLog
 from euclid_polish.web import fasrc_jobs
 from euclid_polish.web.cluster.states import (
     LIVE_STATES,

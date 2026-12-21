@@ -33,7 +33,7 @@ from euclid_polish.eval.stored_models import (
     training_time,
 )
 from euclid_polish.io import fasrc_cache
-from euclid_polish.observability import JobLog, JobRecord
+from euclid_polish.observability.job_log import JobLog, JobRecord
 from euclid_polish.tracking import default_store
 from euclid_polish.training.target_blur import blur_target_array
 from euclid_polish.web import fasrc_jobs

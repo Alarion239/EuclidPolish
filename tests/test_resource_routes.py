@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from euclid_polish.observability import JobLog
+from euclid_polish.observability.job_log import JobLog
 from euclid_polish.web import fasrc_jobs, job_config, remote
 from euclid_polish.web.app import create_app
 from euclid_polish.web.cluster import submission
