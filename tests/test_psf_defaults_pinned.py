@@ -19,12 +19,16 @@ from euclid_polish.config import Config
 from euclid_polish.image.collection import ImageSet
 from euclid_polish.image.core import Image, Role
 from euclid_polish.image.tfio import open_writer, write_images
+from euclid_polish.instrument import EUCLID
+from euclid_polish.psf import EnsemblePSF, psf_library, rotpool
 from euclid_polish.psf import core as psf_core
-from euclid_polish.psf import psf_library, rotpool
 from euclid_polish.psf.core import PSF
 from euclid_polish.psf.psf_extractor import PSFExtractionConfig
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.psf.star_clusters import cluster_star_indices
+from euclid_polish.sky.observation.bright_star_light import join_annuli
+from euclid_polish.sky.observation.far_field import join_radii
+from euclid_polish.sky.observation.observation_config import ObservationSimulatorConfig
 from euclid_polish.web.steps.euclid import EuclidPSFExtractStep
 from tests._homes import same
 
@@ -101,6 +105,24 @@ def test_paths_in_a_given_folder():
     folder = "/data/euclid_psf"
     assert rotpool.rotpool_path(Config.BAND_J_E, folder) == "/data/euclid_psf/euclid_psf_rotpool_J_E.fits"
     assert psf_library.psf_path_for_band(Config.BAND_H_E, folder) == "/data/euclid_psf/euclid_psf_H.fits"
+
+
+def test_an_empty_folder_gives_bare_file_names():
+    # An explicit "" is a folder, not a missing argument: the path stays relative.
+    assert rotpool.rotpool_path(Config.BAND_J_E, "") == "euclid_psf_rotpool_J_E.fits"
+    assert psf_library.psf_path_for_band(Config.BAND_H_E, "") == "euclid_psf_H.fits"
+
+
+def test_untapered_nisp_joins_inside_the_stamps_own_taper():
+    sets = {band.name: PSFSet.from_psfs([PSF(data=_kernel(k, side=201), pixel_scale=HR_SCALE)]) for k, band
+            in enumerate(EUCLID.bands)}
+    config = ObservationSimulatorConfig(bright_star_far_field=True, nisp_psf_taper=False)
+    annuli = join_annuli(config, EnsemblePSF(sets), EUCLID)
+    half = 0.5 * 201 * HR_SCALE
+    edge = 0.82 * half
+    assert annuli["VIS"] == join_radii(half, (4.5, 6.5), 0.82)
+    for name in ("Y_E", "J_E", "H_E"):
+        assert annuli[name] == join_radii(half, (edge - (6.5 - 4.5), edge), 0.82)
 
 
 def test_psf_save_file_name(tmp_path):
