@@ -66,10 +66,12 @@ jobs:
       - name: Check types
         run: pyright --pythonpath "$(which python)"
 
-  # The published package: build the wheel, install it with its core dependencies
-  # only, and import the light modules from a folder without the checkout. Catches
-  # missing package data, undeclared dependencies and imports of repository folders.
+  # The library: build its wheel, install it alone with its core dependencies, and
+  # import the light modules and the public API from a folder without the checkout.
+  # Catches missing package data, undeclared dependencies, imports of repository
+  # folders and imports of the lab.
   wheel:
+    name: library wheel (${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -81,17 +83,18 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Build the wheel from the source distribution
+      - name: Build the library from its source distribution
         run: |
           python -m pip install build
-          python -m build --outdir "$RUNNER_TEMP/dist"
+          python -m build --outdir "$RUNNER_TEMP/dist" .
 
-      - name: Install it in a clean environment
+      # By file path, so that pip never takes a project of the same name from the index.
+      - name: Install it alone in a clean environment
         run: |
           python -m venv "$RUNNER_TEMP/clean"
-          "$RUNNER_TEMP/clean/bin/pip" install "$RUNNER_TEMP"/dist/*.whl
+          "$RUNNER_TEMP/clean/bin/pip" install "$RUNNER_TEMP"/dist/euclid_polish-*.whl
 
-      - name: Import the light modules outside the checkout
+      - name: Import the light modules and the public API outside the checkout
         working-directory: ${{ runner.temp }}
         run: |
           cat > import_light.py <<'PY'
@@ -99,15 +102,94 @@ jobs:
           import importlib.util
           import pathlib
           import sys
+          import zipfile
 
           for module in pathlib.Path(sys.argv[1]).read_text().split():
               print(module)
               importlib.import_module(module)
-          package = sys.modules["euclid_polish"]
-          assert "site-packages" in package.__file__, package.__file__
+          import euclid_polish
+
+          assert "site-packages" in euclid_polish.__file__, euclid_polish.__file__
           assert importlib.util.find_spec("tensorflow") is None, "the core install pulls in TensorFlow"
+          assert importlib.util.find_spec("euclid_polish_lab") is None, "the library installs the lab"
+          # Each public name loads, or names the extra that it needs.
+          for name in euclid_polish.__all__:
+              try:
+                  getattr(euclid_polish, name)
+              except ModuleNotFoundError as error:
+                  assert "pip install 'euclid-polish[" in str(error), error
+                  print(f"{name}: {error}")
+          try:
+              import euclid_polish.web  # noqa: F401
+          except ModuleNotFoundError as error:
+              assert "pip install euclid-polish-lab" in str(error), error
+          else:
+              raise AssertionError("euclid_polish.web imports without the lab")
+          (wheel,) = map(pathlib.Path, sys.argv[2:])
+          assert not [name for name in zipfile.ZipFile(wheel).namelist() if name.startswith("euclid_polish_lab/")]
+          print(f"{wheel.name}: {wheel.stat().st_size / 1e6:.2f} MB")
           PY
-          clean/bin/python import_light.py "$GITHUB_WORKSPACE/tests/light_modules.txt"
+          clean/bin/python import_light.py "$GITHUB_WORKSPACE/tests/light_modules.txt" dist/euclid_polish-*.whl
+
+  # The lab: build both wheels, install them with all their dependencies, and start
+  # the console's app and the lab's command from a folder without the checkout.
+  lab-wheel:
+    name: lab wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build both distributions from their source distributions
+        run: |
+          python -m pip install build
+          python -m build --outdir "$RUNNER_TEMP/dist" .
+          python -m build --outdir "$RUNNER_TEMP/dist" euclid-polish-lab
+
+      # By file path, so that pip never takes euclid-polish or euclid-polish-lab from the index.
+      - name: Install both in a clean environment
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/pip" install "$RUNNER_TEMP"/dist/euclid_polish-*.whl \
+            "$RUNNER_TEMP"/dist/euclid_polish_lab-*.whl
+
+      # The menu itself is not started: it ignores arguments and waits for input.
+      - name: Start the console's app and find the lab's command outside the checkout
+        working-directory: ${{ runner.temp }}
+        env:
+          EUCLID_POLISH_DISABLE_AUTO_SSH: "1"
+          MPLBACKEND: Agg
+        run: |
+          export HOME="$RUNNER_TEMP/home" EUCLID_POLISH_DATA_DIR="$RUNNER_TEMP/home/data"
+          clean/bin/python -m euclid_polish_lab.web --help
+          clean/bin/python -m euclid_polish.web --help
+          cat > smoke_lab.py <<'PY'
+          import importlib.metadata as metadata
+          import pathlib
+          import shutil
+          import sys
+          import sysconfig
+          import zipfile
+
+          import euclid_polish_lab.web.app as console
+
+          here = pathlib.Path(console.__file__).parent
+          assert "site-packages" in str(here), here
+          assert (here / "static" / "dist" / "index.html").is_file()
+          page = console.create_app().test_client().get("/")
+          assert page.status_code == 200 and b'<div id="root">' in page.data, page.status_code
+          (entry,) = [e for e in metadata.entry_points(group="console_scripts") if e.name == "euclid-polish-lab"]
+          assert entry.value == "euclid_polish_lab.cli.main:main", entry.value
+          assert callable(entry.load())
+          assert shutil.which("euclid-polish-lab", path=sysconfig.get_path("scripts"))
+          (wheel,) = map(pathlib.Path, sys.argv[1:])
+          names = zipfile.ZipFile(wheel).namelist()
+          assert not [name for name in names if "/web/frontend/" in name or "node_modules" in name]
+          print(f"{wheel.name}: {wheel.stat().st_size / 1e6:.2f} MB")
+          PY
+          clean/bin/python smoke_lab.py dist/euclid_polish_lab-*.whl
 
   # The React console (euclid_polish_lab/web/frontend) builds into the COMMITTED
   # euclid_polish_lab/web/static/dist that Flask serves. This job type-checks,
