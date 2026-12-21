@@ -301,7 +301,7 @@ def test_the_sandbox_launcher_starts_the_background_services(monkeypatch):
     monkeypatch.setattr(web_app, "create_app", lambda: _App())
     monkeypatch.setattr(web_app, "start_background_services",
                         lambda app: events.append("services"))
-    exec(tt._SHIM.format(port=8799), {})
+    exec(tt._SHIM.format(package="euclid_polish_lab", port=8799), {})
     assert events == ["services", "run:8799"]
 
 
@@ -314,8 +314,28 @@ def test_the_sandbox_launcher_serves_old_code_without_background_services(monkey
 
     monkeypatch.setattr(web_app, "create_app", lambda: _App())
     monkeypatch.delattr(web_app, "start_background_services")
-    exec(tt._SHIM.format(port=8799), {})
+    exec(tt._SHIM.format(package="euclid_polish_lab", port=8799), {})
     assert events == ["run"]
+
+
+@pytest.mark.parametrize(("console", "package"), [
+    ("euclid_polish_lab/web/app.py", "euclid_polish_lab"),
+    ("euclid_polish/web/app.py", "euclid_polish"),
+])
+def test_the_console_package_follows_the_files_of_the_checkout(tmp_path, console, package):
+    # A new commit has the lab next to the library; an old commit has the console inside the library.
+    (tmp_path / "euclid_polish").mkdir()
+    (tmp_path / "euclid_polish" / "__init__.py").write_text("")
+    path = tmp_path / console
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("")
+    assert tt.console_package(str(tmp_path)) == package
+
+
+def test_a_checkout_without_a_console_is_an_error(tmp_path):
+    (tmp_path / "euclid_polish").mkdir()
+    with pytest.raises(tt.TimeTravelError, match="no console"):
+        tt.console_package(str(tmp_path))
 
 
 # --------------------------------------------------------------------------

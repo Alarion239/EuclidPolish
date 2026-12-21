@@ -325,12 +325,34 @@ def list_sandboxes() -> list[dict[str, Any]]:
 # warm-up) gets them started like ``main()`` does, so a persisted queue is
 # still promoted after a restart; older code simply lacks it.
 _SHIM = (
-    "from euclid_polish.web import app as web_app; "
+    "from {package}.web import app as web_app; "
     "application = web_app.create_app(); "
     "getattr(web_app, 'start_background_services', lambda _app: None)(application); "
     "application.run(host='127.0.0.1', port={port}, "
     "use_reloader=False, threaded=True)"
 )
+
+
+#: The packages that held the console, newest first: the lab, then the library before the lab split off.
+_CONSOLE_PACKAGES = ("euclid_polish_lab", "euclid_polish")
+
+
+def console_package(worktree: str) -> str:
+    """The package whose ``web.app`` is the console in the checkout at ``worktree``.
+
+    The files decide, not an import: the server puts the worktree first on its path, but an old commit has
+    no lab, so an import of ``euclid_polish_lab`` would find the lab of another checkout and start today's
+    console on old code.
+
+    Raises
+    ------
+    TimeTravelError
+        If the checkout has no console.
+    """
+    for package in _CONSOLE_PACKAGES:
+        if os.path.isfile(os.path.join(worktree, package, "web", "app.py")):
+            return package
+    raise TimeTravelError(f"no console in {worktree}: none of {', '.join(_CONSOLE_PACKAGES)} has web/app.py")
 
 
 def spawn_server(short: str, *, port: int | None = None,
@@ -348,6 +370,7 @@ def spawn_server(short: str, *, port: int | None = None,
         return {"ok": True, "already_running": True, "url": meta.get("url"),
                 "port": meta.get("port"), "pid": meta.get("pid")}
 
+    package = console_package(meta["worktree"])
     port = port or _free_port()
     env = dict(os.environ)
     env["HOME"] = meta["home"]
@@ -363,7 +386,7 @@ def spawn_server(short: str, *, port: int | None = None,
     # The child holds its own copy of the log fd; the parent's closes here.
     with open(meta["server_log"], "ab") as log:
         proc = subprocess.Popen(
-            [sys.executable, "-c", _SHIM.format(port=port)],
+            [sys.executable, "-c", _SHIM.format(package=package, port=port)],
             cwd=meta["worktree"], env=env,
             stdout=log, stderr=subprocess.STDOUT,
             start_new_session=True,
