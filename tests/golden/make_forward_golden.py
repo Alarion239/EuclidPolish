@@ -20,9 +20,9 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.image import Image
-from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.psf.core import PSF
 from euclid_polish.psf.psf_set import PSFSet
+from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.generation.sky_simulator import inject_bright_stars
 from euclid_polish.sky.generation.stellar_sed import EmpiricalStellarPrior
 from euclid_polish.sky.observation.artifacts import ArtifactConfig

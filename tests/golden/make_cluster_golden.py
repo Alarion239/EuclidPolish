@@ -31,7 +31,7 @@ import pytest
 os.environ.setdefault("EUCLID_POLISH_DISABLE_AUTO_SSH", "1")
 
 from euclid_polish.config import Config
-from euclid_polish.observability import JobLog, JobRecord
+from euclid_polish.observability.job_log import JobLog, JobRecord
 from euclid_polish.tng import selection
 from euclid_polish.tracking import store, timetravel
 from euclid_polish.web import (
