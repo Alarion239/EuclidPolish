@@ -91,9 +91,10 @@ hold for the units of both packages. This table is `LAYERS` in `tests/test_layer
 | 5 | `eval`, `studies`, `ensemble`, `ensemble_registry` | all |
 | 6 | `__main__`, `cli`, `web` | `web` |
 
-The other rules of `tests/test_layering.py`: the library never imports the lab, only the console and the
-menu import `euclid_polish_lab.web`, the packages never import `scripts`, and no code in the repository
-imports an old path of a moved module. A package `__init__` exports names lazily through
+The other rules of `tests/test_layering.py`: the library never imports the lab, no module of the two packages
+outside the console, `euclid_polish_lab.web`, imports it (`scripts/serve.py` starts it), the packages never
+import `scripts`, and no module of the packages or of `scripts/` imports an old path of a moved module; only
+the tests of the aliases use old paths. A package `__init__` exports names lazily through
 `euclid_polish._lazy.attach`; list a new name in its table and in the `TYPE_CHECKING` block.
 
 ## Settings
@@ -105,12 +106,16 @@ There are four kinds of setting, and each has one home.
   `Config` keeps a copy of it for the lab, `tests/test_config_homes.py` has a row that keeps the two equal.
 - **A training setting** is a field of a group in `euclid_polish/training/settings.py`, made with `_setting`
   or `_choice`; see the row in [Extending](#extending). Its row in the table of
-  [docs/training.md](docs/training.md#all-settings) is checked against the code.
+  [docs/training.md](docs/training.md#all-settings) is checked against the code. A program reads its default
+  with `setting_default("<name>")`. Some defaults, such as the learning rate and the number of steps, also
+  have a copy in `Config` for scripts outside the repository: change the copy with the default, and
+  `tests/test_config_homes.py` checks that the two are equal and that no program reads the copy.
 - **A setting of the whole run** of `scripts/train_ensemble.py`, which every member shares, is made with
   `_run_wide(default, check, absent=<literal>)`. `absent` is what continuing a member whose `origin.json`
   lacks the setting uses. Add the setting to the `absent` table of
   [docs/training.md](docs/training.md#settings-of-the-whole-run) and to `OLD_RUN_WIDE` in
-  `tests/test_continue_old_members.py`.
+  `tests/test_continue_old_members.py`. If `Config` keeps a copy of its default, change both, as for a
+  training setting.
 - **A machine setting** (a folder, a switch of this machine) is a field of `Settings` and a `Variable` in
   `VARIABLES`, both in `euclid_polish/settings.py`; a data path is also a row of `DATA_PATHS`. Add its row to
   the tables of [docs/configuration.md](docs/configuration.md); a test builds the tables from the code and
@@ -122,6 +127,9 @@ There are four kinds of setting, and each has one home.
    separate commits.
 2. Add a row to `MOVED_MODULES` in `euclid_polish/_moved.py` (old prefix, new prefix), or to `MOVED_NAMES`
    for a name that a package exported. If the new home is in another distribution, `DISTRIBUTIONS` names it.
+   `import euclid_polish` installs the finder that answers old paths, and `import euclid_polish_lab` does
+   not. For the first move of a module inside the lab, make `euclid_polish_lab/__init__.py` call
+   `euclid_polish._moved.install()`, and test the old path in a fresh process that imports only the lab.
 3. For a moved name, the old package answers through a hidden `__getattr__`, so that pyright still flags an
    unknown name:
 
@@ -148,7 +156,7 @@ There are four kinds of setting, and each has one home.
 | `focused-quality` | `compileall`, `ruff check .`, the full test suite, and a few tests without `conftest.py` |
 | `types` | `pyright` with the versions of `.github/type-check-requirements.txt`: no errors in `euclid_polish/`, `euclid_polish_lab/` and `scripts/` |
 | `wheel` | The library's wheel installs alone, on Python 3.12 and 3.13, without TensorFlow and without the lab, and its public names load or name the extra they need |
-| `lab-wheel` | Both wheels install together; the console's app and the `euclid-polish-lab` command start outside the checkout |
+| `lab-wheel` | Both wheels install together, outside the checkout: the console's app serves its first page, and the `euclid-polish-lab` command is installed (the menu itself is not started) |
 | `frontend` | The console's frontend type-checks, lints, passes its tests and builds to exactly the committed `euclid_polish_lab/web/static/dist/` |
 
 Tests that hold the structure:
@@ -172,7 +180,9 @@ and final random state, and old checkpoints, runs, script flags and import paths
 
 Their reference files are never regenerated or edited to make a test pass. If one fails, the change is wrong
 until the owners decide otherwise. An intended change adds a new golden in a commit of its own, with the
-reason in its message.
+reason in its message. One edit is allowed: a golden that holds the text of an `origin.json` or of a job
+script that the console writes gains a newly recorded key or flag in the commit that records it, and every
+value it held stays.
 
 Type checking: `pyproject.toml` names no interpreter, because it differs per machine. Pass yours, as in
 `pyright --pythonpath "$(which python)"`, or keep a local, git-ignored `pyrightconfig.json` that extends
