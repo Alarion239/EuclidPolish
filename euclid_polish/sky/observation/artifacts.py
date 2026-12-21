@@ -26,12 +26,12 @@ import numpy as np
 from euclid_polish.config import BandConfig
 
 
-@dataclass
+@dataclass(frozen=True)
 class ArtifactConfig:
     """Per-frame artifact injection knobs.
 
     The defaults follow flight measurements (Schirmer+ 2025 NISP Instrument paper; Holmes+ 2012 SREM CR
-    rate). Disable a class of artifacts by setting its ``add_*`` flag to False.
+    rate). Disable a class of artifacts by passing its ``add_*`` flag as False.
     ``cr_charge_median_e`` is the mean charge of a hit despite its name,
     which stored configurations rely on.
     """

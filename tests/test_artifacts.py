@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import FrozenInstanceError
+from typing import Any
+
 import numpy as np
 import pytest
 
@@ -20,6 +23,12 @@ from euclid_polish.sky.observation.artifacts import (
 # ---------------------------------------------------------------------------
 # Config validation
 # ---------------------------------------------------------------------------
+
+def test_config_is_frozen():
+    config: Any = ArtifactConfig()
+    with pytest.raises(FrozenInstanceError):
+        config.cr_rate_per_s_per_cm2 = 1.0
+
 
 def test_default_config_has_reasonable_values():
     cfg = ArtifactConfig()
