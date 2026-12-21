@@ -10,7 +10,7 @@ import pytest
 
 from euclid_polish.config import Config
 from euclid_polish.image import Image, ImageSet, Role
-from euclid_polish.visualization.reconstruction import plot_imageset
+from euclid_polish.visualization.imageset_plot import plot_imageset
 
 
 def _4band(side, scale, role):

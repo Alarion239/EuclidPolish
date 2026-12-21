@@ -17,7 +17,7 @@ from euclid_polish.image import Image, ImageSet, Role
 from euclid_polish.image.metrics import psnr
 from euclid_polish.provenance.defaults import mint_id
 from euclid_polish.provenance.records import Stamp
-from euclid_polish.visualization.reconstruction import plot_imageset
+from euclid_polish.visualization.imageset_plot import plot_imageset
 
 
 def production_sr(model: ProductionModel, lr: Image, *, store=None) -> Image:

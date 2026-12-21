@@ -70,6 +70,7 @@ euclid_polish.tng.radius_summary
 euclid_polish.visualization.population_plates
 euclid_polish.visualization.joint_population_fit
 euclid_polish.visualization.cosmos_population
+euclid_polish.visualization.imageset_plot
 
 # The `prov` command.
 euclid_polish.provenance.cli
