@@ -437,12 +437,12 @@ describe("a battery study", () => {
   it("shows the frozen table, the paired comparisons and the frozen figures, and fetches no chart", async () => {
     show(`/figures/studies?study=${BID}`);
     const table = await screen.findByRole("table", { name: "Synthetic score" });
-    expect(within(table).getByRole("columnheader", { name: "259@200k" })).toBeTruthy();
+    expect(within(table).getByRole("columnheader", { name: "259 @ 200k" })).toBeTruthy();
     expect(within(table).getByText("61.60")).toBeTruthy();
     expect(screen.getByText("records_v6_test")).toBeTruthy();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Paired vs baseline" }));
     const paired = await screen.findByRole("table", { name: "Grid z ≥ 3 share" });
-    expect(within(paired).queryByRole("columnheader", { name: "259@200k" })).toBeNull();
+    expect(within(paired).queryByRole("columnheader", { name: "259 @ 200k" })).toBeNull();
     expect(within(paired).getByText("+1.4 [+1.0, +1.8]")).toBeTruthy();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Figures" }));
     const img = await screen.findByRole("img", { name: "Curve of growth" });
