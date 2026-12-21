@@ -1,19 +1,19 @@
-"""The defaults of the 24 training settings whose values ``Config`` also names.
+"""The default of every training setting that ``Config`` also names: 30 settings.
 
-They are the depth, the NISP artefacts, the galaxy blur, flux scale and smooth light of the scenes, the
-schedule except its milestones, and ``steps_per_call`` and ``device_prefetch`` of the execution. Each name is
-the name of its setting in upper case: ``LR_PEAK`` is the default of ``lr_peak``. The fields of
-:mod:`euclid_polish.training.settings`, which declare each setting with its check and its facts, read these
-values, and :class:`~euclid_polish.config.Config` computes its names from them. Programs read
-``setting_default("<name>")``.
+They are the depth, the PSF warp, saturation mask, blank pixels and NISP artefacts of the observation, the
+target PSF, galaxy blur, flux scale and smooth light of the scenes, the schedule except its milestones, and
+``steps_per_call`` and ``device_prefetch`` of the execution. Each name is the name of its setting in upper
+case: ``LR_PEAK`` is the default of ``lr_peak``. The fields of :mod:`euclid_polish.training.settings`, which
+declare each setting with its check and its facts, read these values, and so do the training observation
+recipe ``RECIPES["training"]`` of :mod:`euclid_polish.forward.recipes`, which generation uses, and
+``TARGET_PSF_FWHM_ARCSEC`` of :mod:`euclid_polish.training.target_blur`. :class:`~euclid_polish.config.Config`
+computes its names from them. Programs read ``setting_default("<name>")``.
 
-``Config`` names a few other training defaults and keeps literal copies of them, which
-``tests/test_config_homes.py`` keeps equal to their homes: the observation recipe (the PSF warp, the
-saturation mask, the blank pixels) lives in ``RECIPES["training"]`` of :mod:`euclid_polish.forward.recipes`,
-and the target PSF in :mod:`euclid_polish.training.target_blur`. Change those values there.
+The bright-star switches of that recipe, which ``Config`` also names, are fields of the forward model, not
+settings: the setting ``bright_stars``, ``"off"`` by default, sets them.
 
 This module imports nothing, so that every layer may import it. A value binds when the importing module
-runs, so a write here at run time changes neither the settings nor ``Config``.
+runs, so a write here at run time changes neither the settings, the recipe, the target blur nor ``Config``.
 """
 
 # ---------------------------------------------------------------------------------------------------------

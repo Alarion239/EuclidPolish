@@ -118,12 +118,12 @@ class Config(metaclass=_ConfigType):
     imports no higher library module and never the lab. ``tests/test_config_homes.py`` keeps each copy equal
     to its home, and no library module reads a copy.
 
-    The defaults of 24 training settings (the depth, the NISP artefacts, the scene augmentations, the schedule
-    and two execution settings) are computed from :mod:`euclid_polish._training_defaults`, which the settings
-    fields read too. Both bind the value at import, so a write to such a name changes only ``Config``, and the
-    flag defaults of ``scripts/run_pipeline.py`` for the four names it reads: the training reads its settings.
-    The defaults of the observation recipe (PSF warp, saturation mask, blank pixels) and of the target PSF
-    stay in ``RECIPES["training"]`` and ``training.target_blur``, and the names here are copies of them.
+    The defaults of the 30 training settings that this class names (the depth, the observation, the target
+    PSF, the scene augmentations, the schedule and two execution settings) are computed from
+    :mod:`euclid_polish._training_defaults`, which the settings fields, ``RECIPES["training"]`` and
+    ``training.target_blur`` read too. All bind the value at import, so a write to such a name changes
+    ``Config``, the flag defaults of ``scripts/run_pipeline.py`` for the four names it reads, and the lab's
+    evaluations for ``TARGET_PSF_FWHM_ARCSEC``, which they read here; the training reads its settings.
     """
 
     # =====================================================================
