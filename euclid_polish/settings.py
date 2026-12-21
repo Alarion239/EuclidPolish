@@ -362,7 +362,7 @@ def _explicit_values() -> dict[str, object]:
 def settings_context(**values: Unpack[SettingValues]) -> Iterator[Settings]:
     """Set some settings until the block ends, in this thread or asyncio task. Blocks nest.
 
-    A thread or process pool started inside the block does not see it, and neither do the worker threads
+    A thread or spawned process started inside the block does not see it, and neither do the worker threads
     that some library functions start: there the settings are the environment and the ``Config`` writes.
     Set a variable, or pass the settings on, for work that leaves this thread.
 

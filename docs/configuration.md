@@ -28,8 +28,11 @@ with ep.settings_context(data_dir="/scratch/data", vis_dir="/tmp/figures"):
     assert inside.path("vis_dir") == "/tmp/figures"                     # given explicitly
 ```
 
-`settings_context` holds for the current thread or asyncio task and nests; a thread that it starts does not see
-it. A write to `Config` holds for the whole process.
+`settings_context` holds for the current thread or asyncio task and nests. A thread or a spawned process that
+starts inside it does not see it, and neither do the worker threads that some library functions start (for example to read
+TNG galaxies or fetch cutouts): they see the environment and the `Config` writes. For work that leaves the thread,
+set the variable instead. A write to `Config` holds for the whole process. `Settings` can be pickled, so a worker
+can receive them.
 
 A data path that is not given explicitly is computed from its folder when it is asked for, so a new `data_dir`
 moves all such paths.
