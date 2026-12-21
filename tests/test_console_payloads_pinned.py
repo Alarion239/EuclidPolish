@@ -36,6 +36,8 @@ COMBINATION_KEYS = {"n_fitted", "note", "combiner_kind", "combiner_fingerprint"}
 FIELD_KEYS = {"legacy_members", "legacy_combiners"}
 #: Keys that depend on how many models an experiment ran.
 NUMBER_KEYS = {"counts"}
+#: Keys added since the reference: which network each spec of an experiment stood for.
+ADDED_KEYS = {"resolved", "resolved_models"}
 #: The active networks of the reference, whose folders had one digit (``member_1``). The registry pads them.
 ONE_DIGIT = re.compile(r"(?<=member_)[123](?!\d)|(?<!\d)[123](?=·psnr)")
 #: Values that name the moment or the machine of a run.
@@ -78,7 +80,7 @@ def _of_models(value: Any) -> Any:
     """``value`` without what describes other models than :data:`MODELS`."""
     if isinstance(value, dict):
         return {key: _of_models(v) for key, v in value.items()
-                if key not in COMBINATION_KEYS | NUMBER_KEYS and (key in MODELS or not _names_a_model(key))}
+                if key not in COMBINATION_KEYS | NUMBER_KEYS | ADDED_KEYS and (key in MODELS or not _names_a_model(key))}
     if isinstance(value, list):
         return [_of_models(v) for v in value if not (_names_a_model(v) and v not in MODELS)]
     return value

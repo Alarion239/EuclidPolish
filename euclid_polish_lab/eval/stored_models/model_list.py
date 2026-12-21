@@ -79,8 +79,8 @@ def _network_spec(spec: str, kind: str, label: str, checkpoint: str, fingerprint
         member_fingerprints=(fingerprint,), details=details)
 
 
-def _production_spec() -> ModelSpec:
-    """``production``: the universal model that the registry names."""
+def production_spec() -> ModelSpec:
+    """``production``: the universal model that the registry names. Reads that one checkpoint."""
     name = production_model_name()
     if name is None:
         return ModelSpec(model_specs.SPEC_PRODUCTION, "production", "Production", (), False,
@@ -155,7 +155,7 @@ def list_specs() -> list[ModelSpec]:
     """Every model spec: production, each active member, each registered
     universal model and each pulled milestone (unavailable ones carry a
     ``reason``). Read-only; opens no checkpoint, so it needs no TensorFlow."""
-    return [_production_spec(), *_member_specs(), *_universal_specs(), *_milestone_specs()]
+    return [production_spec(), *_member_specs(), *_universal_specs(), *_milestone_specs()]
 
 
 def resolve_spec(spec: str, specs: Sequence[ModelSpec] | None = None) -> ModelSpec:

@@ -39,7 +39,7 @@ from typing import Any
 import numpy as np
 
 from euclid_polish.io.tolerant import read_json
-from euclid_polish_lab.eval import real_metrics
+from euclid_polish_lab.eval import experiment_models, real_metrics
 from euclid_polish_lab.eval.real_tiles import listing, tile_entry, tile_results
 from euclid_polish_lab.eval.stored_models import (
     checkpoints,
@@ -88,13 +88,14 @@ def _write_record(record: Mapping[str, Any]) -> None:
 
 
 def get_experiment(identifier: str) -> dict[str, Any]:
-    """One experiment record (:class:`KeyError` when unknown)."""
+    """One experiment record (:class:`KeyError` when unknown), with ``resolved``
+    (:func:`.experiment_models.resolved`)."""
     path = records_root() / f"{check_experiment_id(identifier)}.json"
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise KeyError(f"unknown experiment {identifier!r}") from exc
-    return payload
+    return {**payload, "resolved": experiment_models.resolved(payload, experiment_models.current_production())}
 
 
 def list_experiments(limit: int = 200) -> list[dict[str, Any]]:
@@ -103,13 +104,15 @@ def list_experiments(limit: int = 200) -> list[dict[str, Any]]:
     if not root.is_dir():
         return []
     out = []
+    now = experiment_models.current_production()
     for path in sorted(root.glob("*.json"), reverse=True)[:limit]:
         record = read_json(path)
         if record is None:
             continue
-        out.append({key: record.get(key) for key in (
+        summary = {key: record.get(key) for key in (
             "id", "label", "created", "finished", "status", "job_id", "tiles", "models",
-            "skipped", "summary", "errors", "counts")})
+            "skipped", "summary", "errors", "counts")}
+        out.append({**summary, "resolved": experiment_models.resolved(record, now)})
     return out
 
 
@@ -356,6 +359,7 @@ def _new_record(identifier: str, entries: Sequence[tile_entry.TileEntry],
         "skipped": dict(skipped),
         "fingerprints": {item.spec: item.fingerprint for item in runnable},
         "model_labels": {item.spec: item.label for item in runnable},
+        "resolved_models": experiment_models.run_models(runnable),
         "definitions": real_metrics.definitions(),
         "results": {}, "summary": {}, "errors": {},
         "counts": {"members_computed": 0, "members_reused": 0,
