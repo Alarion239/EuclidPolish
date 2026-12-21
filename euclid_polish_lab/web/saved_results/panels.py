@@ -156,7 +156,7 @@ def panel_request(result_id: str, tier: str = "", mode: str = "", size: object =
         recipe = thumbnail_recipe(supported_recipes(manifest))
         if recipe is None:
             raise ViewerResultError(404, "saved result has no renderable panel")
-        logical, mode = recipe.split(":", 1)
+        logical, mode = recipe.rsplit(":", 1)
     side = _thumbnail_size(size)
     identity = str(manifest.get("identity_sha256") or manifest["id"])[:24]
     return PanelRequest(manifest, logical, mode, side, etag=f"{identity}-{logical}-{mode}-{side or 0}-r1")

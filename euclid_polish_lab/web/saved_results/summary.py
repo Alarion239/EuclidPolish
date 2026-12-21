@@ -18,6 +18,8 @@ from euclid_polish_lab.web.saved_results.bundles import (
     bundle_file,
     get_result,
     load_manifest,
+    model_of,
+    ordered_tiers,
     results_root,
 )
 from euclid_polish_lab.web.saved_results.panels import ASINH_KNEE_E, ASINH_WHITE_E
@@ -27,6 +29,7 @@ from euclid_polish_lab.web.saved_results.recipes import (
     supported_recipes,
     thumbnail_recipe,
 )
+from euclid_polish_lab.web.viewer.model_names import compact_name
 
 _PUBLIC_KEYS = (
     "filename", "shape_hwc", "bands", "pixscale_arcsec", "source_tier", "source_label",
@@ -77,10 +80,16 @@ def _center(manifest: Mapping[str, Any]) -> dict[str, Any] | None:
     return dict(center) if all(isinstance(center.get(key), (int, float)) for key in ("ra", "dec")) else None
 
 
+def _model(entry: Mapping[str, Any]) -> dict[str, Any]:
+    """``{"model": {spec, label}}`` of a saved SR that one model made."""
+    spec = model_of(entry)
+    return {"model": {"spec": spec, "label": compact_name(spec)}} if spec else {}
+
+
 def result_summary(manifest: Mapping[str, Any]) -> dict[str, Any]:
     source = _source(manifest)
     files = manifest["files"]
-    entries = {logical: files[logical] for logical in LOGICAL_TIER_ORDER if logical in files}
+    entries = {logical: files[logical] for logical in ordered_tiers(files)}
     folder = results_root() / str(manifest["id"])
     paths = {logical: path for logical, entry in entries.items()
              if (path := bundle_file(folder, entry.get("filename"))) is not None}
@@ -106,7 +115,7 @@ def result_summary(manifest: Mapping[str, Any]) -> dict[str, Any]:
         } for logical, mode in recipes],
         "thumbnail": thumbnail_recipe(recipes),
         "files": {logical: {key: entry[key] for key in _PUBLIC_KEYS if key in entry}
-                  | {"wcs": logical in wcs_tiers} for logical, entry in entries.items()},
+                  | {"wcs": logical in wcs_tiers} | _model(entry) for logical, entry in entries.items()},
         "bytes": _total_bytes(paths),
         "inspect_paths": {logical: safe_relpath(os.fspath(path)) for logical, path in paths.items()},
         "display": manifest.get("display", {}),

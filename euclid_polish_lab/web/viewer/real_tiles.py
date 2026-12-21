@@ -22,6 +22,7 @@ from euclid_polish_lab.web.helpers import panel
 from euclid_polish_lab.web.viewer.collection import Collection, Params, Served, ViewerError, item_at
 from euclid_polish_lab.web.viewer.display import ASINH_KNEE_E, BAND_NAMES, plain_label, robust_display_scale
 from euclid_polish_lab.web.viewer.headers import pixel_scale_of, unit_from_header
+from euclid_polish_lab.web.viewer.model_names import compact_name, model_name, output_maker
 from euclid_polish_lab.web.viewer.saved_images import approximate_color_band
 
 #: Names for outputs that no longer have a model: those of averages and of combined networks still open.
@@ -83,25 +84,46 @@ def _members_text(counts: list[int]) -> str:
     return f"{counts[0]}–{counts[-1]} members"
 
 
+def _one_maker(spec: str, records: Sequence[tuple[Mapping[str, Any], str]]) -> str | None:
+    """The model that made every one of these production outputs, None when they differ or do not say."""
+    makers = {output_maker(spec, meta) for meta, _state in records}
+    return next(iter(makers)) if len(makers) == 1 else None
+
+
 def model_tier_label(spec: str, catalog_label: str | None,
                      records: Sequence[tuple[Mapping[str, Any], str]]) -> str:
     """The label of a model's tier over the tiles that have its output, as ``(sidecar, state)`` per tile.
 
+    A model is named by :func:`.model_names.model_name`; ``production`` by the model that made its outputs,
+    with "production" beside it while they are current and "stale" once none is.
     An output saved beside its images may come from another model than the one that has this spec now. If all
     outputs do, the label names what they are ("RBF (10 members, legacy)"); if some do, it says how many.
     """
-    base = plain_label(catalog_label or _spec_label(spec))
+    maker = _one_maker(spec, records)
+    named = model_name(maker or spec)
+    base = named if named != (maker or spec) else plain_label(catalog_label or _spec_label(spec))
     if base.startswith("Mean of "):
         # The chip shows the part before " · ", the tooltip all of it.
         base = f"Mean · {base.removeprefix('Mean of ')}"
     older = [meta for meta, state in records if meta.get("legacy") and state != "current"]
     if not older:
-        return base
+        states = {state for _meta, state in records}
+        if maker and states == {"current"}:
+            return f"{base} · {model_specs.SPEC_PRODUCTION}"
+        return f"{base} · stale" if maker and states == {"stale"} else base
     if len(older) < len(records):
         return f"{base} (a legacy SR on {len(older)} of {len(records)} tiles)"
-    name = _KIND_NAMES.get(spec) or base.split(" · ")[0]
-    members = _members_text(sorted({count for meta in older if (count := as_int(meta.get("member_count")))}))
+    name = base if maker else _KIND_NAMES.get(spec) or base.split(" · ")[0]
+    # One model made it: its number says more than a count of members.
+    members = "" if maker else _members_text(
+        sorted({count for meta in older if (count := as_int(meta.get("member_count")))}))
     return f"{name} ({members}, legacy)" if members else f"{name} (legacy)"
+
+
+def _tier_short_label(spec: str, records: Sequence[tuple[Mapping[str, Any], str]]) -> str | None:
+    """The chip's name where it differs from the start of the label: "257 @ 4M" for a milestone."""
+    named = _one_maker(spec, records) or spec
+    return compact_name(named) if compact_name(named) != named else None
 
 
 def _nexus_color_bands() -> dict[str, dict[str, Any]]:
@@ -120,9 +142,11 @@ def _model_tier(spec: str, item: model_list.ModelSpec | None, outputs: Sequence[
                 current: Mapping[str, str | None]) -> dict[str, Any]:
     records = [(tile[spec], output_store.output_state(tile[spec], current))
                for tile in outputs if spec in tile]
+    short = _tier_short_label(spec, records)
     return {
         "key": f"m:{spec}",
         "label": model_tier_label(spec, item.label if item else None, records),
+        **({"short_label": short} if short else {}),
         "unit": "e-",
         "spec": spec,
         "available": bool(item and item.available),
@@ -238,10 +262,14 @@ def _model_cube(entry: tile_entry.TileEntry, raw_spec: str) -> Served:
     except FileNotFoundError as exc:
         raise ViewerError(404, f"{spec} has not been run on {entry.ref} yet") from exc
     state = output_store.output_state(meta, current)
+    maker = output_maker(spec, meta)
+    named = model_name(maker or spec)
     return cube, {
-        "label": (plain_label(str(meta.get("label") or spec))
+        "label": ((named if named != (maker or spec) else plain_label(str(meta.get("label") or spec)))
+                  + (f" · {model_specs.SPEC_PRODUCTION}" if maker and state == "current" else "")
                   + (" · legacy" if meta.get("legacy") else "")
                   + ("" if state == "current" else f" · {state}")),
+        **({"made_by": maker} if maker else {}),
         "asinh": ASINH_KNEE_E,
         "pixscale": float(entry.pixscale) / output_store.SR_FACTOR,
         "bands": list(BAND_NAMES[:cube.shape[-1]]),

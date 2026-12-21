@@ -18,7 +18,8 @@ from euclid_polish.io.tolerant import comma_list
 from euclid_polish_lab.web.saved_results.bundles import ViewerResultError
 from euclid_polish_lab.web.viewer.display import BHR_FWHM_MAX_ARCSEC, BHR_FWHM_PARAM
 
-MAX_TIERS = 4
+#: LR, truth or JWST, and several models.
+MAX_TIERS = 8
 MAX_ANGULAR_SIDE_ARCSEC = 120.0
 _MAX_MODELS = 64
 #: Upper limits of the settings of a display stretch.

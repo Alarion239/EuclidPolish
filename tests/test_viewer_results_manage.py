@@ -166,11 +166,56 @@ def test_real_collection_save_maps_model_tiers_and_keeps_object_identity(client)
     assert "jwst:native" in result["recipes"]
 
 
-def test_two_model_tiers_cannot_both_be_the_sr_panel(client):
+def test_a_crop_keeps_several_models_and_each_is_a_row_by_its_spec(client):
+    http, root, cubes = client
+    result = _save(http, _real_payload(tiers=("lr", "m:production", "m:mean", "jwst")))
+    assert result["logical_tiers"] == ["dirty", "sr", "sr2", "jwst"]
+    assert result["files"]["sr2"]["source_tier"] == "m:mean"
+    assert result["files"]["sr"]["model"]["spec"] == "production"
+    assert result["files"]["sr2"]["model"] == {"spec": "mean", "label": "mean"}
+    assert (root / result["id"] / "sr2.fits").is_file()
+    # "sr" stays the first model; each model is also addressed by its spec, whatever its place
+    assert {"sr:VIS", "sr@production:VIS", "sr@mean:VIS"} <= set(result["recipes"])
+    assert not any(recipe.startswith("sr2:") for recipe in result["recipes"])
+    first = http.get(f"/viewer/results/{result['id']}/panel.png?tier=sr&mode=VIS").data
+    mean = http.get(f"/viewer/results/{result['id']}/panel.png?tier=sr@mean&mode=VIS").data
+    assert first != mean
+    assert mean == http.get(f"/viewer/results/{result['id']}/panel.png?tier=sr2&mode=VIS").data
+    sheet = http.get(f"/viewer/results/grid.png?result={result['id']}"
+                     "&row=sr@mean:VIS&row=sr@production:VIS&dpi=100")
+    assert sheet.status_code == 200, sheet.get_data(as_text=True)
+    assert http.get(f"/viewer/results/{result['id']}/sr2.fits").status_code == 200
+    listed = http.get("/viewer/results").get_json()["results"][0]
+    assert listed["id"] == result["id"] and listed["logical_tiers"] == ["dirty", "sr", "sr2", "jwst"]
+
+
+def test_a_crop_with_one_model_is_saved_as_before_under_sr(client):
+    http, root, _cubes = client
+    result = _save(http, _real_payload())
+    manifest = bundles.get_result(result["id"])
+    assert sorted(manifest["files"]) == ["dirty", "jwst", "sr"]
+    assert (root / result["id"] / "sr.fits").is_file()
+    assert "model_spec" not in manifest["files"]["sr"]
+
+
+def test_a_saved_production_sr_keeps_the_model_that_made_it(client, monkeypatch):
     http, _root, _cubes = client
-    response = http.post("/viewer/results", json=_real_payload(tiers=("lr", "m:production", "m:mean")))
-    assert response.status_code == 400
-    assert "logical tier sr" in response.get_json()["error"]
+    served = viewer_data.get_cube
+
+    def made_by(collection, index, tier, params):
+        cube, info = served(collection, index, tier, params)
+        return cube, info | ({"made_by": "universal:member_279"} if tier == "m:production" else {})
+
+    monkeypatch.setattr(viewer_data, "get_cube", made_by)
+    result = _save(http, _real_payload())
+    assert result["files"]["sr"]["model"] == {"spec": "universal:member_279", "label": "EuclidPOLISH 279"}
+    assert "sr@universal:member_279:VIS" in result["recipes"]
+    rows = [option for option in result["recipe_options"] if option["key"] == "sr@universal:member_279:VIS"]
+    assert rows[0]["label"] == "VIS SR · EuclidPOLISH 279"
+    saved = http.post("/viewer/grid-layouts", json={"name": "two", "results": [result["id"]],
+                                                    "rows": ["sr@universal:member_279:VIS"]})
+    assert saved.status_code in (200, 201), saved.get_json()
+    assert saved.get_json()["layout"]["rows"] == ["sr@universal:member_279:VIS"]
 
 
 def test_models_param_is_validated(client):

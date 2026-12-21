@@ -57,6 +57,8 @@ class SourceTier:
     direct_rgb: bool
     transfer_group: str
     wcs: dict[str, Any] | None
+    #: The model that made this SR, where the tier's key does not name it (``production``).
+    model_spec: str | None = None
 
     def sky(self) -> WCS | None:
         if self.wcs is None:

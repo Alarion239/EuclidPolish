@@ -23,7 +23,7 @@ from euclid_polish_lab.io import disk
 from euclid_polish_lab.web import app as web_app
 from euclid_polish_lab.web import remote
 from euclid_polish_lab.web.helpers import panel, tile_download
-from euclid_polish_lab.web.viewer import real_tiles
+from euclid_polish_lab.web.viewer import model_names, real_tiles
 from tests import _real_fixtures as fx
 from tests._stand_ins import wait_for_job
 
@@ -411,6 +411,30 @@ def test_real_tier_label_for_legacy_outputs():
         == "RBF · x (a legacy SR on 1 of 2 tiles)"
 
 
+def test_real_tier_label_names_the_model_and_says_production_beside_it():
+    made = {"label": "Production · Universal 279", "member_labels": ["279·psnr"]}
+    catalogue = "Production · Universal 279"
+    assert real_tiles.model_tier_label("production", catalogue, [(made, "current")]) \
+        == "EuclidPOLISH 279 · production"
+    assert real_tiles.model_tier_label("production", catalogue, [(made, "stale")]) == "EuclidPOLISH 279 · stale"
+    older = {"label": "Production · Universal 257", "member_labels": ["257·psnr"]}
+    assert real_tiles.model_tier_label("production", catalogue, [(made, "current"), (older, "stale")]) \
+        == "Production · Universal 279"
+    assert real_tiles.model_tier_label("universal:member_257", "Universal 257", []) == "EuclidPOLISH 257"
+    assert real_tiles.model_tier_label("milestone:member_257@4000000", "Milestone 257 @ 4M", []) \
+        == "EuclidPOLISH 257 at 4M steps"
+
+
+def test_model_names_are_those_of_the_page():
+    assert model_names.model_name("universal:279") == "EuclidPOLISH 279"
+    assert model_names.model_name("milestone:member_257@200000", short=True) == "257 @ 200k"
+    assert model_names.model_name("milestone:member_257@1005000") == "EuclidPOLISH 257 at 1.005M steps"
+    assert model_names.compact_name("member_279") == "EuclidPOLISH 279"
+    assert model_names.model_name("rbf") == "rbf"
+    assert model_names.maker_of("production", "Production · Universal 257") == "universal:member_257"
+    assert model_names.maker_of("production", "Production · gate") is None
+
+
 def test_experiment_refused_when_disk_is_full(client, monkeypatch):
     monkeypatch.setattr(disk, "free_bytes", lambda _path: 0)
     response = client.post("/api/experiments", data={"tiles": "nexus/f200w-0000",
@@ -519,13 +543,13 @@ def test_a_universal_model_runs_on_real_tiles_and_is_served(universal_client, un
     meta = universal_client.get("/viewer/meta/real?source=nexus").get_json()
     tiers = {tier["key"]: tier for tier in meta["tiers"]}
     assert list(tiers)[2:] == ["m:production", "m:universal:member_211"]
-    assert tiers["m:universal:member_211"]["label"] == "Universal 211"
+    assert tiers["m:universal:member_211"]["label"] == "EuclidPOLISH 211"
     assert tiers["m:universal:member_211"]["available"]
     # archived: the output stays listed under its name, no longer runnable
     universe["universal"].clear()
     meta = universal_client.get("/viewer/meta/real?source=nexus").get_json()
     tier = next(t for t in meta["tiers"] if t["key"] == "m:universal:member_211")
-    assert tier["label"] == "Universal 211" and not tier["available"]
+    assert tier["label"] == "EuclidPOLISH 211" and not tier["available"]
     assert meta["objects"][0]["model_states"]["universal:member_211"] == "unavailable"
 
 
@@ -559,8 +583,8 @@ def test_real_default_tier_order(monkeypatch):
 
 
 def test_real_tier_label_names_members_and_universal_models_without_the_catalogue():
-    assert real_tiles.model_tier_label("universal:member_211", None, []) == "Universal 211"
-    assert real_tiles.model_tier_label("member:member_09", None, []) == "Member 09·psnr"
+    assert real_tiles.model_tier_label("universal:member_211", None, []) == "EuclidPOLISH 211"
+    assert real_tiles.model_tier_label("member:member_09", None, []) == "EuclidPOLISH 9"
     assert real_tiles.model_tier_label("universal:member_211", "Universal 211",
                                [({"legacy": True, "member_count": 1}, "stale")]) \
-        == "Universal 211 (1 member, legacy)"
+        == "EuclidPOLISH 211 (1 member, legacy)"

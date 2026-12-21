@@ -46,7 +46,8 @@ from euclid_polish_lab.web.saved_results.request import (
 from euclid_polish_lab.web.saved_results.summary import result_summary
 
 _BAND_NAME = re.compile(r"^[A-Za-z0-9_+-]{1,40}$")
-#: The name of a tier in a saved result, by its key in the viewer. ``m:<model>`` is an SR as well.
+#: The name of a tier in a saved result, by its key in the viewer. ``m:<model>`` is an SR as well; a second
+#: SR is ``sr2``, a third ``sr3``.
 _LOGICAL_TIERS = {
     "dirty": "dirty",
     "lr": "dirty",
@@ -95,7 +96,9 @@ def _resolve_tiers(meta: Mapping[str, Any], index: int, requested: Sequence[str]
         if logical is None:
             raise ViewerResultError(400, f"tier {key} has no publication-result alias")
         if logical in resolved.values():
-            raise ViewerResultError(400, f"multiple tiers resolve to logical tier {logical}")
+            if logical != "sr":
+                raise ViewerResultError(400, f"multiple tiers resolve to logical tier {logical}")
+            logical = f"sr{sum(name.startswith('sr') for name in resolved.values()) + 1}"
         if tiers[key].get("disabled"):
             raise ViewerResultError(400, f"tier {key} is disabled")
         if available is not None and key.lower() not in available:
@@ -143,6 +146,7 @@ def _load_tier(collection: str, index: int, key: str, logical: str, params: dict
         direct_rgb=bool(info.get("direct_rgb")),
         transfer_group=str(info.get("transfer_group") or "default"),
         wcs=clean_wcs(info.get("wcs")),
+        model_spec=str(info["made_by"]) if info.get("made_by") else None,
     )
 
 
@@ -221,6 +225,8 @@ def _save_tier(folder: Path, tier: SourceTier, bounds: Bounds) -> dict[str, Any]
         "direct_rgb": tier.direct_rgb,
         "transfer_group": tier.transfer_group,
         "wcs": wcs is not None,
+        # Which model made a ``production`` SR: the spec alone would name whatever is production later.
+        **({"model_spec": tier.model_spec} if tier.model_spec else {}),
     }
 
 

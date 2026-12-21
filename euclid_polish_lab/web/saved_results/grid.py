@@ -11,7 +11,12 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 
-from euclid_polish_lab.web.saved_results.bundles import ViewerResultError, get_result, recorded_shape
+from euclid_polish_lab.web.saved_results.bundles import (
+    ViewerResultError,
+    file_tier,
+    get_result,
+    recorded_shape,
+)
 from euclid_polish_lab.web.saved_results.grid_geometry import (
     A4_HEIGHT_MM,
     A4_WIDTH_MM,
@@ -113,7 +118,7 @@ def _check_budget(manifests: Sequence[Mapping[str, Any]], available: Sequence[Se
     panels = set()
     for manifest, recipes in zip(manifests, available, strict=True):
         for logical, mode in recipes:
-            shapes[manifest["id"], logical] = recorded_shape(manifest["files"][logical])
+            shapes[manifest["id"], logical] = recorded_shape(manifest["files"][file_tier(manifest, logical)])
             panels.add((manifest["id"], logical, mode))
     source_values = sum(height * width * channels for height, width, channels in shapes.values())
     if source_values * _FLOAT_BYTES > MAX_GRID_SOURCE_BYTES:

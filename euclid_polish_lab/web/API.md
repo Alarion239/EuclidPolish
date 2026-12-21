@@ -519,6 +519,11 @@ a local job): **nothing is FASRC-gated**.
   F200W — with color-meta entries `{display_only, pivot_um, euclid_band}`,
   so the band switch shows the filter matched to the shown Euclid band) when
   any tile has JWST, and `m:<spec>` (e⁻, SR WCS;
+  models are named as on the page (`viewer/model_names.py`: "EuclidPOLISH 279",
+  "EuclidPOLISH 257 at 4M steps", `short_label` "257 @ 4M"); a `production`
+  tier and cube are named by the model that made them, with "· production"
+  while current or "· stale", and the cube meta adds `made_by`
+  (`universal:member_NNN`);
   the tier label names what is served: the model, or — when
   every output of the spec in the source is a legacy SR that is not current
   — the kind, member count(s) and "legacy" (`RBF (10 or 20 members,
@@ -1110,10 +1115,10 @@ return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
 |---|---|---|---|
 | GET | `/viewer/cube/<collection>` |  | The same cube addressed by object id: `?id=<meta object id>&tier=…` (404 unknown id, 400 without `id`). |
 | GET | `/viewer/cube/<collection>/<int:index>` |  | Raw little-endian float32 `(H, W, C)` cube of one object/tier (`?tier=` + collection params) with `X-Cube-*` headers, incl. `X-Cube-WCS` / `X-Cube-Unit` / `X-Cube-Index` (C6, see *Viewer collections*). JSON `{error}` on failure. |
-| GET | `/viewer/meta/<collection>` |  | Collection metadata: `count, tiers[{key,label,unit?,hidden?,disabled?,hint?}], default_tier, band_names, objects[{id, label, ra?, dec?, tiers?…}]`, color constants; `?id=` adds `index`; `no-cache`. JSON `{error}` on failure (C6). |
+| GET | `/viewer/meta/<collection>` |  | Collection metadata: `count, real_sky (bool), tiers[{key,label,short_label?,unit?,hidden?,disabled?,hint?}], default_tier, band_names, objects[{id, label, ra?, dec?, tiers?…}]`, color constants; `?id=` adds `index`; `no-cache`. JSON `{error}` on failure (C6). |
 | GET, POST | `/viewer/results` |  | GET: `{schema_version, axis_defaults, limits{max_results, max_rows}, supported{logical_tiers, modes, transfer, dpi}, results:[summary]}` newest first. POST: save a crop/result (JSON or form; *Saved viewer results* below) → 201 `{id, result_id, result: summary}`. |
 | GET | `/viewer/results/<result_id>` |  | `{result: summary}`. |
-| GET | `/viewer/results/<result_id>/<logical>.fits` |  | Download one saved crop (`dirty`, `sr`, `hr`, `jwst`; checksum-verified; attachment). 400 bad tier, 404 absent, 409 checksum mismatch. |
+| GET | `/viewer/results/<result_id>/<logical>.fits` |  | Download one saved crop (`dirty`, `sr`, `sr2`…, `hr`, `jwst`; checksum-verified; attachment). 400 bad tier, 404 absent, 409 checksum mismatch. |
 | POST | `/viewer/results/<result_id>/delete` |  | Delete one saved result (and drop it from every grid layout): `{ok, id}`; 404 unknown. |
 | GET | `/viewer/results/<result_id>/panel.png` |  | PNG panel of one saved result: `tier` + `mode` (`VIS` \| `Y_E` \| `J_E` \| `H_E` — one band in gray —, `VIS_H` — VIS azure + H_E amber — or `native`, a JWST tile's one band; 400 for any other mode; both empty = the result's `thumbnail` recipe), `size` (8–2048 px thumbnail side; downsampled, never upsampled). Content-addressed `ETag` (`If-None-Match` → 304 without a render). |
 | POST | `/viewer/results/<result_id>/rename` |  | Set the user `label` (JSON or form; ≤ 120 chars, no control characters; empty = back to the default label): `{ok, result: summary}`. The id does not change. |
@@ -1125,12 +1130,13 @@ return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
 
 - **Bundle** `<data>/viewer_results/<id>/` (`EUCLID_POLISH_RESULTS_DIR` overrides the root):
   `manifest.json` + one float32 FITS per logical tier (`dirty.fits`, `sr.fits`, `hr.fits`,
-  `jwst.fits`, band on axis 3). The id `vr-<24 hex>` hashes the source, selection, crop bounds
+  `jwst.fits`, band on axis 3; a crop with several models adds `sr2.fits`, `sr3.fits`, …). The id `vr-<24 hex>` hashes the source, selection, crop bounds
   and FITS checksums, so re-saving the same crop is idempotent.
-- **Saving** (`POST /viewer/results`): `{collection, index, tiers (≤ 4), params, selection:{u, v,
+- **Saving** (`POST /viewer/results`): `{collection, index, tiers (≤ 8), params, selection:{u, v,
   angular_side_arcsec | relative_side + relative_fallback_safe, source_tier?}, display}`. Tier
   aliases: `lr`/`real`/`original…` → `dirty`, `sr`, `hr`, `jwst`, and the `real` collection's
-  `m:<spec>` → `sr` (one per result); `real` params `source`, `models` (comma list of specs),
+  `m:<spec>` → `sr`; a second model tier is `sr2`, a third `sr3` (one SR keeps the old names and id).
+  An entry of a `production` SR also records `model_spec`, the model that made it. `real` params `source`, `models` (comma list of specs),
   `jwst_band`. **Sky-matched crops:** when tiers carry a C6 WCS the center is the selection's
   `(u, v)` on `source_tier` (else the first tier with a WCS), mapped to every other tier through
   both WCSs (continuous pixel x ↔ 0-based center x − 0.5, as the viewer's lens); tiers without a
@@ -1141,10 +1147,13 @@ return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
   id?, ref?, field?, ra?, dec?, tiers?…}, viewer_tiers}, selection, logical_tiers, bands,
   pixscale_arcsec, recipes:["tier:mode"], recipe_options:[{tier, mode, key, label}], thumbnail
   ("tier:mode"|null), files{logical:{filename, shape_hwc, bands, pixscale_arcsec, source_tier,
-  source_label, display_scale, direct_rgb, transfer_group, wcs}}, bytes, inspect_paths{logical:
+  source_label, display_scale, direct_rgb, transfer_group, wcs, model?: {spec, label}}}, bytes, inspect_paths{logical:
   project-relative FITS path for /files}, display, wcs_preserved (every tier has a WCS),
   wcs_tiers, center{ra, dec}|null}`. Bundles saved before these fields list with `wcs: false`,
   `center: null`.
+- **Recipes** are `tier:mode`: `dirty`, `sr` (the first SR), `hr`, `jwst`, and `sr@<model spec>`
+  (`sr@universal:member_279:VIS_H`) for the SR of one model whatever its place in the result;
+  `panel.png?tier=` and the grid's `row=` take the same. The mode is what follows the last colon.
 
 ### Poster cutout (`routes/poster.py`)
 

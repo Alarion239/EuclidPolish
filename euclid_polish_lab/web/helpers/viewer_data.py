@@ -68,6 +68,8 @@ def get_meta(collection: str, params: Params) -> dict[str, Any]:
     """What the viewer needs to list a collection: its own meta and the constants that all of them share."""
     meta = _collection(collection).meta(params)
     meta["collection"] = collection
+    # Real sky: the viewer matches surface brightness across pixel scales by default.
+    meta["real_sky"] = _collection(collection).real_sky
     if any(str(tier.get("key", "")).lower() == "bhr" for tier in meta.get("tiers", [])):
         bhr_fwhm_arcsec(params)
         meta["bhr_fwhm_control"] = {
