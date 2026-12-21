@@ -106,7 +106,8 @@ def __getattr__(name: str) -> Any:
     """A public name, imported on first use. ``Config`` warns at every use and is not kept on the package."""
     if name == "Config":
         # ``from euclid_polish import Config`` asks twice: hasattr() in the import system, then the import
-        # itself. Only the second ask warns, so the statement warns once.
+        # itself. Only the second ask warns, so the statement warns once. The check relies on CPython, whose
+        # _handle_fromlist in importlib._bootstrap makes the first ask; elsewhere the statement warns twice.
         if sys._getframe(1).f_globals.get("__name__") == "importlib._bootstrap":
             return import_module("euclid_polish.config").Config
         warnings.warn("euclid_polish.Config is deprecated: use euclid_polish.get_settings() for folders and "
