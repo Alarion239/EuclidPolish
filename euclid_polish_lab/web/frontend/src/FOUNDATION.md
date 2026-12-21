@@ -96,7 +96,9 @@ Aladin Lite (the Sky atlas map):
   put the new file's hash in the import map; `engine.test.ts` checks that the URLs match.
 - Without the CDN (offline, or a blocked host) only the map fails: the atlas shows "The sky
   engine failed to load" with the reason and a Retry button, and the layers, selection and
-  cards still work from the panel. Every other page works offline as before. The HiPS images
+  cards still work from the panel. A browser may keep a failed module fetch until the page
+  reloads, so the message also says to reload the page when Retry does not help. Every other
+  page loads offline as before. The HiPS images
   (`src/sky/surveys.ts`) come from outside hosts too, so the map was never usable offline.
 - Tests never load the real library: they pass a fake through `__setSkyEngineTestHooks`.
 

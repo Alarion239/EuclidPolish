@@ -294,7 +294,7 @@ describe("Sky atlas", () => {
     show("/sky/atlas");
     expect(await screen.findByText("The sky engine failed to load")).toBeTruthy();
     expect(screen.getByText(/Aladin Lite loads from cdn\.jsdelivr\.net, and this computer cannot reach it/)).toBeTruthy();
-    expect(screen.getByText(/The layers, selection and cards still work from the panel\./)).toBeTruthy();
+    expect(screen.getByText(/The layers, selection and cards still work from the panel\. If Retry does not help once you are online, reload the page\./)).toBeTruthy();
     __setSkyEngineTestHooks({ importer: async () => ({ default: fake.A }) });
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(fake.created).toHaveLength(1));
