@@ -40,6 +40,10 @@ MOVED_NAMES: Mapping[tuple[str, str], str] = {
         "euclid_polish.population.conditional_color_sfr_fit",
     # The writer of the TNG parameter summary is a lab tool; scripts import it from the manifest module.
     ("euclid_polish.tng.radius_manifest", "write_parameter_summary"): "euclid_polish.tng.radius_summary",
+    # The drawing helpers of the interactive menu are lab code; the package re-exported them.
+    **{("euclid_polish.visualization", name): "euclid_polish.visualization.methods" for name in (
+        "draw_clean_dirty_pair", "draw_clean_image", "draw_cutout", "draw_dirty_image", "draw_psf",
+        "draw_star_positions")},
     # The prompt helpers of the interactive menu are lab code; the package re-exported them.
     **{("euclid_polish.cli", name): "euclid_polish.cli.utils" for name in (
         "build_command_args", "print_cancelled", "print_error", "print_header", "print_success",

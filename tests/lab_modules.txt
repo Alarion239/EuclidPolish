@@ -72,6 +72,10 @@ euclid_polish.visualization.joint_population_fit
 euclid_polish.visualization.cosmos_population
 euclid_polish.visualization.imageset_plot
 
+# The drawing helpers of the interactive menu and the style of the presentation figures.
+euclid_polish.visualization.methods
+euclid_polish.visualization.presentation_style
+
 # The cluster's training runs, the training-log plots and the grid detector of the battery.
 euclid_polish.training.members
 euclid_polish.training.staging
