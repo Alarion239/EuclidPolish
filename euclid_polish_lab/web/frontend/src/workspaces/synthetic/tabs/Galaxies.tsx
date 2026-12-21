@@ -18,8 +18,11 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { usePageActions } from "../../../app/palette";
+import { WorkspaceActions } from "../../../app/workspace";
 import { useUrlState } from "../../../hooks/useUrlState";
-import { Badge, Caption, EmptyState, IconButton, Menu, Page, Segmented, Toolbar, ToolbarGroup, ToolbarSpacer, Tooltip } from "../../../ui";
+import { Badge, Caption, EmptyState, IconButton, Menu, Num, Page, Segmented, SummaryLine, Tooltip } from "../../../ui";
+import { formatNumber } from "../../../format";
+import { Term } from "../../../ui/Term";
 import { useGalaxies, type GalaxyPayload } from "../api";
 import { Drawer, DrawerButton, LoadState, SkyLink, atlasHref, downloadUrl, useDrawer } from "../common";
 import { useIncludeTraining } from "../header";
@@ -33,6 +36,8 @@ import { BrightnessPanel, DensityPanel, RadiusPanel, RadiusShapePanel } from "..
 import { Relations } from "../galaxies/Relations";
 import { Templates, TngSteps } from "../galaxies/Templates";
 import { PriorPanel, QueryPanel } from "../galaxies/Workflow";
+import { formatSigned } from "../chartKit";
+import { TOLERANCE, galaxyDensities } from "../statusModel";
 import "../synthetic.css";
 
 export const GALAXY_VIEWS = [
@@ -112,6 +117,22 @@ function Problems({ api }: { api: GalaxyPayload }) {
   );
 }
 
+/** The tab's answer: the density of the generated fields against the prior. */
+function DensityLine({ api }: { api: GalaxyPayload }) {
+  const { generated, prior } = galaxyDensities(api);
+  if (prior == null) return null;
+  const delta = generated != null && prior > 0 ? generated / prior - 1 : null;
+  return (
+    <SummaryLine>
+      {generated != null ? <>Generated <Num>{formatNumber(generated, { sig: 3 })}</Num> vs <Term id="prior">prior</Term> </>
+        : <><Term id="prior">Prior</Term> </>}
+      <Num unit="galaxies arcmin⁻²">{formatNumber(prior, { sig: 3 })}</Num>
+      {delta != null && <> (<Num tone={Math.abs(delta) > TOLERANCE.density ? "warn" : undefined}>
+        {formatSigned(100 * delta, { digits: Math.abs(delta) < 0.1 ? 1 : 0, signed: true })}%</Num>)</>}
+    </SummaryLine>
+  );
+}
+
 export default function GalaxiesTab() {
   const [training] = useIncludeTraining();
   const [rawView, setView] = useUrlState("view", "distributions");
@@ -146,19 +167,19 @@ export default function GalaxiesTab() {
   ]);
   return (
     <Page className="rl-page syn-page">
-      <Toolbar label="Galaxy controls">
-        <ToolbarGroup label="View" hideLabel>
-          <Segmented size="sm" aria-label="Galaxy view" value={view} onChange={setView} options={[...GALAXY_VIEWS]} />
-        </ToolbarGroup>
-        {api && <ToolbarGroup label="Problems" hideLabel><Problems api={api} /></ToolbarGroup>}
-        <ToolbarSpacer />
+      <WorkspaceActions>
         <DrawerButton flag="prior" icon="activity" hint="The galaxy prior: its laws, the fit diagnostic, fit and activate">Prior</DrawerButton>
         <DrawerButton flag="how" icon="database" hint="The Q1 MER + PHZ query and the TNG templates behind the prior">How this is produced</DrawerButton>
         <Menu label="Download the galaxy figure" trigger={<IconButton size="sm" icon="download" label="Download the galaxy figure" />}
           items={FORMATS.map((f) => ({ label: `Galaxy distributions plate · ${f.toUpperCase()}`,
             onSelect: () => downloadUrl(plateUrl(training, f), `euclidpolish_galaxy_distributions_2x2.${f}`) }))} />
         <IconButton size="sm" icon="reset" label="Refresh" loading={resource.fetching} onClick={() => resource.reload()} />
-      </Toolbar>
+      </WorkspaceActions>
+      {api && <DensityLine api={api} />}
+      <div className="syn-switch">
+        <Segmented size="sm" aria-label="Galaxy view" value={view} onChange={setView} options={[...GALAXY_VIEWS]} />
+        {api && <Problems api={api} />}
+      </div>
       <LoadState loading={resource.loading && !api} error={resource.error} onRetry={resource.reload}>
         {api && (
           <>

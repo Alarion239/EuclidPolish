@@ -284,7 +284,7 @@ describe("noise", () => {
   it("starts with how a scene gets its noise, then the level histograms with the field legend on top", async () => {
     const Noise = await tab("Noise");
     const { container } = show(<Noise />, "/synthetic/noise");
-    expect(await screen.findByRole("heading", { name: "How a scene gets its noise" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "How a scene gets its noise" })).toBeTruthy();
     const how = container.querySelector(".syn-howto__text")?.textContent ?? "";
     expect(how).toMatch(/^Each scene takes the four band levels of one of the 3 measured Q1 positions, picked uniformly\. Its depth is scaled by ×0\.99–1\.01/);
     expect(screen.getByText("3 Q1 positions in EDF-N/S")).toBeTruthy();
@@ -689,10 +689,9 @@ describe("stars", () => {
 /* ── fields ───────────────────────────────────────────────────────────── */
 
 describe("fields", () => {
-  it("titles the tab, states the VIS verdict and opens on the look view (two lanes, one Lupton transfer)", async () => {
+  it("states the VIS verdict and opens on the look view (two lanes, one Lupton transfer)", async () => {
     const Fields = await tab("Fields");
     const { container } = show(<Fields />, "/synthetic/fields");
-    expect(await screen.findByRole("heading", { name: "Synthetic vs real LR fields" })).toBeTruthy();
     await waitFor(() => expect(container.querySelector(".ui-summary")?.textContent).toBe("VIS overlap 0.97 (0.87–1.07), power syn/real 1.10 (0.99–1.21)"));
     expect(container.querySelectorAll(".ui-summary")).toHaveLength(1);
     expect(await screen.findByTestId("viewer-archive-fields")).toBeTruthy();

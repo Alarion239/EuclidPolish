@@ -21,13 +21,14 @@ import Plot, { Legend, type Guide, type LegendItem, type Series } from "../../..
 import { C, bandColor, categorical } from "../../../colors";
 import { openInspector } from "../../../app/inspector";
 import { usePageActions } from "../../../app/palette";
+import { WorkspaceActions } from "../../../app/workspace";
 import { StepById } from "../../../fasrc";
 import { formatCount, formatDate, formatDateTime, formatNumber } from "../../../format";
 import { useUrlState } from "../../../hooks/useUrlState";
 import { linearTicks, logTicks, paddedDomain } from "../../../ticks";
 import {
   Badge, Button, Caption, Card, CardBody, CardHead, CopyButton, DataTable, Num, Page, Section, Segmented, SummaryLine,
-  Switch, Table, Toolbar, ToolbarSpacer, Tooltip, type Column, type DataColumn,
+  Switch, Table, Tooltip, type Column, type DataColumn,
 } from "../../../ui";
 import { useNoise, usePixels, type NoisePayload } from "../api";
 import { binCenters, exceedancePercent, nearestIndex2d } from "../chartKit";
@@ -61,12 +62,9 @@ type Position = NoisePayload["positions"][number];
 function HowScenesUseIt({ payload }: { payload: NoisePayload }) {
   const [first, second, third] = noiseSteps(payload);
   return (
-    <section className="syn-howto" aria-labelledby="syn-noise-how">
-      <div className="rl-row">
-        <h2 id="syn-noise-how" className="syn-group__title">How a scene gets its noise</h2>
-        {/* A badge only on a problem: the generator ignoring the measured levels. */}
-        {!payload.generator.draws_measured_levels && <Badge size="sm" tone="warn" dot>band medians only</Badge>}
-      </div>
+    <section className="syn-howto" aria-label="How a scene gets its noise">
+      {/* A badge only on a problem: the generator ignoring the measured levels. */}
+      {!payload.generator.draws_measured_levels && <div><Badge size="sm" tone="warn" dot>band medians only</Badge></div>}
       <p className="syn-howto__text">{first} {second} {third}</p>
     </section>
   );
@@ -383,11 +381,10 @@ export default function NoiseTab() {
   ]);
   return (
     <Page className="rl-page syn-page">
-      <Toolbar label="Noise controls">
-        <ToolbarSpacer />
+      <WorkspaceActions>
         <SkyLink layers={["q1-tiles:0.3", "noise-positions"]} hint="The measured positions on the sky atlas">Positions on sky</SkyLink>
         <DrawerButton flag="how" icon="database" hint="The MER noise-level table, the VIS noise samples and the jitter">How this is produced</DrawerButton>
-      </Toolbar>
+      </WorkspaceActions>
       <LoadState loading={resource.loading && !payload} error={resource.error} onRetry={resource.reload}>
         {payload && (
           <div className="rl-stack">

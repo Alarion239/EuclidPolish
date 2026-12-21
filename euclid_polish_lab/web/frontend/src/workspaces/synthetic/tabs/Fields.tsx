@@ -17,13 +17,14 @@ import { useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { openInspector } from "../../../app/inspector";
 import { usePageActions } from "../../../app/palette";
+import { WorkspaceActions } from "../../../app/workspace";
 import { useFasrcStatus } from "../../../app/status";
 import { bandColor } from "../../../colors";
 import { StepById } from "../../../fasrc";
 import { formatCount, formatDateTime } from "../../../format";
 import { useUrlState } from "../../../hooks/useUrlState";
 import {
-  Badge, Button, Caption, Chip, EmptyState, JobProgress, Num, Page, Segmented, SummaryLine, Toolbar, ToolbarGroup, ToolbarSpacer, Tooltip, toast,
+  Badge, Button, Caption, Chip, EmptyState, JobProgress, Num, Page, Segmented, SummaryLine, Toolbar, ToolbarGroup, Tooltip, toast,
 } from "../../../ui";
 import { useArchiveMeta, usePixels, type FieldComparison } from "../api";
 import { archiveFieldBreakdown, archiveOverview, shortArchiveFingerprint } from "../archiveFields";
@@ -137,7 +138,6 @@ export default function FieldsTab() {
   return (
     <Page className="rl-page syn-page">
       <div className="syn-head">
-        <h2 className="syn-title">Synthetic vs real LR fields</h2>
         <LoadState loading={resource.loading && !payload} error={resource.error} onRetry={resource.reload} lines={1}>
           <div className="syn-head__verdict">
             {comparison ? <Verdict fields={comparison.fields} />
@@ -177,9 +177,10 @@ export default function FieldsTab() {
             </div>
           </ToolbarGroup>
         )}
-        <ToolbarSpacer />
-        <DrawerButton flag="ref" icon="database" hint="The multipoint archive fields, their sync and archive_field_sample">Real reference</DrawerButton>
       </Toolbar>
+      <WorkspaceActions>
+        <DrawerButton flag="ref" icon="database" hint="The multipoint archive fields, their sync and archive_field_sample">Real reference</DrawerButton>
+      </WorkspaceActions>
       {view === "look" ? <Look onReference={ref.reveal} statsRealFields={last.stale ? comparison?.samples.real.fields : null} />
         : payload && !comparison ? (
           <EmptyState icon="table"

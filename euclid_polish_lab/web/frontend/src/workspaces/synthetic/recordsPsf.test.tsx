@@ -425,11 +425,13 @@ describe("PSF › catalogue", () => {
     await waitFor(() => expect(loc()).toBe("/synthetic/psf?view=cutouts"));
   });
 
-  it("an unsynchronised mirror points at How this is produced, never a local copy", async () => {
+  it("an unsynchronised mirror points at the cluster steps with one button, never a local copy", async () => {
     routes["GET /api/catalog/stars"] = () => ({ body: { ...STARS, present: false, rows: [], summary: null, band_stats: [] } });
     show(<Psf />, "/synthetic/psf");
     expect(await screen.findByText("The FASRC star catalog is not synchronised")).toBeTruthy();
-    fireEvent.click(screen.getAllByRole("button", { name: "How this is produced" }).at(-1)!);
+    // Only the drawer's own heading keeps that name: no second button above the empty state.
+    expect(screen.queryAllByRole("button", { name: /^How this is produced/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Show the cluster steps" }));
     await waitFor(() => expect(loc()).toContain("how=1"));
   });
 

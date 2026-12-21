@@ -19,11 +19,13 @@ import { Link } from "react-router-dom";
 import { apiPost, isFasrcOffline } from "../../../api/client";
 import { useJob } from "../../../api/jobs";
 import { invalidate } from "../../../api/query";
+import { FasrcConnectButton } from "../../../app/fasrcConnection";
 import { usePageActions } from "../../../app/palette";
+import { WorkspaceActions } from "../../../app/workspace";
 import { StepById } from "../../../fasrc";
 import { useUrlState } from "../../../hooks/useUrlState";
 import {
-  Button, EmptyState, Num, Page, Section, Segmented, SummaryLine, Toolbar, ToolbarGroup, ToolbarSpacer, Tooltip, confirm, toast,
+  Button, EmptyState, Num, Page, Section, Segmented, SummaryLine, Tooltip, confirm, toast,
 } from "../../../ui";
 import { ConfigKnobsLink } from "../../shared/ConfigKnobsLink";
 import type { GroupId } from "../../system/configFields";
@@ -131,6 +133,8 @@ export default function PsfTab() {
   const stars = useStars();
   const inv = usePsfInventory();
   const how = useDrawer("how");
+  const { online } = useFasrcOnline();
+  const empty = view !== "epsf" && !!stars.data && !stars.data.present;
   const head = catalogueHeadline(stars.data?.summary);
   usePageActions([
     ...PSF_VIEWS.map((v) => ({ id: `psf-view-${v.value}`, label: `PSF: ${v.label}`, group: "PSF", run: () => setView(v.value) })),
@@ -145,24 +149,28 @@ export default function PsfTab() {
           {head.size ? <> (valid in all 4 bands at <Num unit="px">{head.size}</Num>)</> : " (valid in all 4 bands)"}
         </SummaryLine>
       ) : null}
-      <Toolbar label="PSF controls">
-        <ToolbarGroup label="View" hideLabel>
-          <Segmented size="sm" aria-label="PSF view" value={view} onChange={setView} options={[...PSF_VIEWS]} />
-        </ToolbarGroup>
-        <ToolbarSpacer />
+      <WorkspaceActions>
         <ConfigKnobsLink groups={PSF_CONFIG_GROUPS} className="syn-config-link" />
-        <DrawerButton flag="how" icon="database" hint="The catalogue query, the cutout download, the ePSF extraction and the syncs">How this is produced</DrawerButton>
-      </Toolbar>
+        {/* While the page is empty, its one button is the empty state's. */}
+        {!empty && <DrawerButton flag="how" icon="database" hint="The catalogue query, the cutout download, the ePSF extraction and the syncs">How this is produced</DrawerButton>}
+      </WorkspaceActions>
+      <div className="syn-switch">
+        <Segmented size="sm" aria-label="PSF view" value={view} onChange={setView} options={[...PSF_VIEWS]} />
+      </div>
       {view === "epsf" ? (
         <LoadState loading={inv.loading && !inv.data} error={inv.error} onRetry={() => void inv.reload()}>
           {inv.data && <Epsf data={inv.data} />}
         </LoadState>
       ) : (
         <LoadState loading={stars.loading && !stars.data} error={stars.error} onRetry={() => void stars.reload()} lines={6}>
-          {stars.data && !stars.data.present ? (
+          {empty ? (
             <EmptyState icon="database" title="The FASRC star catalog is not synchronised"
-              action={<Button variant="primary" onClick={how.reveal}>How this is produced</Button>}>
-              Pull stars.csv, or build it with the euclid_query step.
+              action={<div className="syn-switch">
+                <Button variant="primary" onClick={how.reveal}>Show the cluster steps</Button>
+                {!online && <FasrcConnectButton />}
+              </div>}>
+              Pull stars.csv from FASRC, or build it there with the euclid_query step.
+              {!online && " Both need FASRC, which is offline."}
             </EmptyState>
           ) : stars.data && (view === "cutouts" ? <Cutouts data={stars.data} /> : <Catalogue data={stars.data} />)}
         </LoadState>

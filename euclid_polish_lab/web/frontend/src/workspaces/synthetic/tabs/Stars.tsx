@@ -17,13 +17,15 @@ import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import Plot, { Legend, type LegendItem } from "../../../charts/Plot";
 import { usePageActions } from "../../../app/palette";
+import { WorkspaceActions } from "../../../app/workspace";
 import { DASH, formatApprox, formatCount, formatNumber } from "../../../format";
 import { useUrlState } from "../../../hooks/useUrlState";
 import { linearTicks } from "../../../ticks";
 import {
   Badge, Button, Caption, Details, EmptyState, FactsList, IconButton, JobProgress, Menu, Num, Page, SummaryLine, Table,
-  Toolbar, ToolbarGroup, ToolbarSpacer, Tooltip, type Column,
+  Tooltip, type Column,
 } from "../../../ui";
+import { Term } from "../../../ui/Term";
 import { useStars, type ModelNoise, type StarDistribution, type StarPayload } from "../api";
 import { formatSigned, ticksFor } from "../chartKit";
 import { Drawer, DrawerButton, Info, LoadState, SkyLink, downloadUrl, useDrawer, useUrlLegend } from "../common";
@@ -92,7 +94,7 @@ function Density({ distribution }: { distribution: StarDistribution }) {
   return (
     <div className="rl-stack">
       <SummaryLine>
-        {generated != null ? <>Generated <Num>{density3(generated)}</Num> vs prior </> : "Prior "}
+        {generated != null ? <>Generated <Num>{density3(generated)}</Num> vs <Term id="prior">prior</Term> </> : <><Term id="prior">Prior</Term> </>}
         <Num unit="stars arcmin⁻²">{density3(comparison.model_density_arcmin2)}</Num>
         {delta != null && <> (<Num tone={Math.abs(delta) > 0.05 ? "warn" : undefined}>
           {formatSigned(100 * delta, { digits: Math.abs(delta) < 0.1 ? 1 : 0, signed: true })}%</Num>)</>}
@@ -262,15 +264,12 @@ export default function StarsTab() {
   const distribution = api?.distribution ?? null;
   return (
     <Page className="rl-page syn-page">
-      <Toolbar label="Star controls">
+      <WorkspaceActions>
         {api && !api.calibration.is_active && (
-          <ToolbarGroup label="Prior" hideLabel>
-            <Badge size="sm" dot tone={candidate?.valid ? "warn" : "bad"}>
-              {candidate?.valid ? "candidate not active" : candidate ? "needs a refit" : "not fitted"}
-            </Badge>
-          </ToolbarGroup>
+          <Badge size="sm" dot tone={candidate?.valid ? "warn" : "bad"}>
+            {candidate?.valid ? "candidate not active" : candidate ? "needs a refit" : "not fitted"}
+          </Badge>
         )}
-        <ToolbarSpacer />
         <DrawerButton flag="prior" icon="activity" hint="Fit and activate the stellar prior">Prior</DrawerButton>
         <DrawerButton flag="how" icon="database" hint="The Q1 + Gaia query behind the prior">How this is produced</DrawerButton>
         {candidate && (
@@ -282,7 +281,7 @@ export default function StarsTab() {
             }))} />
         )}
         <IconButton size="sm" icon="reset" label="Refresh" loading={resource.fetching} onClick={() => resource.reload()} />
-      </Toolbar>
+      </WorkspaceActions>
       <LoadState loading={resource.loading && !api} error={resource.error} onRetry={resource.reload}>
         {api && (
           <>
