@@ -8,14 +8,14 @@ from typing import Any
 import tensorflow as tf
 from tf_keras.losses import Loss
 
-from euclid_polish.config import Config
+from euclid_polish.training.data import TRAIN_PREFETCH_BATCHES
 from euclid_polish.training.equivariance import pre_head_view, step_code
 from euclid_polish.training.learning_rate import LearningRate
 from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.window import StepResult, WindowStatistics
 
 #: Gradients with a larger global norm are scaled down to this one. ``math.inf`` turns it off.
-GRAD_CLIP_NORM = float(Config.GRAD_CLIP_NORM)
+GRAD_CLIP_NORM = 5.0
 
 
 class GradientStep:
@@ -103,7 +103,7 @@ def feed_batches(dataset: tf.data.Dataset, *, device_prefetch: bool) -> Iterator
     on_device = dataset.apply(tf.data.experimental.copy_to_device(device))
     # The iterator must be made on the device it copies to.
     with tf.device(device):
-        return iter(on_device.prefetch(Config.TRAIN_PREFETCH_BATCHES))
+        return iter(on_device.prefetch(TRAIN_PREFETCH_BATCHES))
 
 
 class TrainingSteps:

@@ -16,12 +16,11 @@ from typing import Any
 
 import tensorflow as tf
 
-from euclid_polish.config import Config
 from euclid_polish.inference.spec import SPEC_FILENAME, ModelSpec, read_json_object
 from euclid_polish.instrument import EUCLID, Band, Instrument
 from euclid_polish.psf import PSFSet
 from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
-from euclid_polish.sky.observation.noise import pixel_scatter_factor
+from euclid_polish.sky.observation.noise import NOISE_MODEL, NoiseTextureJitter, pixel_scatter_factor
 from euclid_polish.training.data import TrainingData
 from euclid_polish.training.equivariance import RealEquivariance, load_real_tiles, real_crop_dataset
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
@@ -38,6 +37,7 @@ from euclid_polish.training.settings import (
     FACTS,
     GROUP_OF,
     LEARNED_KNEE_BOUNDS_E,
+    TRAIN_GALAXY_FLUX_SCALE_RANGE,
     ExecutionSettings,
     LossSettings,
     NetworkSettings,
@@ -47,12 +47,16 @@ from euclid_polish.training.settings import (
     ScheduleSettings,
     check_setting,
 )
+from euclid_polish.training.smooth_light import TRAIN_SMOOTH_LIGHT_RE_ARCSEC
 from euclid_polish.training.trainer import Trainer
 
 logger = logging.getLogger(__name__)
 
 #: Offset between the seed of a run and the seed of its real-sky crops.
 _REAL_CROPS_SEED = 0x5EA1
+#: Evaluations in a row at least ``plateau_rollback_min_gap`` below the best PSNR before the plateau guard
+#: restores the best checkpoint. Two filter out single noisy evaluations.
+PLATEAU_ROLLBACK_MIN_EVALS = 2
 
 
 # ---------------------------------------------------------------------------
@@ -76,8 +80,8 @@ class TrainSettings(LossSettings, PenaltySettings, ObservationSettings, SceneSet
         Magnitudes and colors of the stars that the live forward model adds.
     """
 
-    steps: int = Config.DEFAULT_TRAIN_STEPS
-    batch_size: int = Config.DEFAULT_BATCH_SIZE
+    steps: int = ScheduleSettings.steps
+    batch_size: int = ScheduleSettings.batch_size
     resume_track: str = "latest"
     star_prior_payload: dict[str, Any] | None = None
 
@@ -256,11 +260,11 @@ def _print_live_forward(forward: OnTheFlyForward, bright_stars: str) -> None:
         print(f"  galaxy pre-blur: p={forward.galaxy_blur_prob:g}, FWHM ~ U(0, "
               f"{forward.galaxy_blur_fwhm_max_arcsec:g})\" (stars stay sharp)")
     if forward.galaxy_flux_scale_prob:
-        lo, hi = Config.TRAIN_GALAXY_FLUX_SCALE_RANGE
+        lo, hi = TRAIN_GALAXY_FLUX_SCALE_RANGE
         print(f"  galaxy flux scale: p={forward.galaxy_flux_scale_prob:g}, s ~ LogU({lo:g}, "
               f"{hi:g}) (stars untouched)")
     if forward.smooth_light_prob:
-        lo, hi = Config.TRAIN_SMOOTH_LIGHT_RE_ARCSEC
+        lo, hi = TRAIN_SMOOTH_LIGHT_RE_ARCSEC
         print(f"  smooth light: p={forward.smooth_light_prob:g}, Sersic r_e ~ LogU({lo:g}, {hi:g})\" "
               "in truth and input (training/smooth_light.py)")
     if forward.nisp_artefacts != "off":
@@ -269,9 +273,9 @@ def _print_live_forward(forward: OnTheFlyForward, bright_stars: str) -> None:
                  if forward.nisp_artefacts == "real" else "(")
               + "the viewer's single-band mask; sky/observation/nisp_artefacts.py)")
     if forward.noise_texture_jitter:
-        lo, hi = Config.NOISE_TEXTURE_JITTER_EXPOSURES
+        lo, hi = NoiseTextureJitter.exposures
         print(f"  noise texture: randomised ({lo}-{hi} dithered exposures, "
-              f"white share up to {Config.NOISE_TEXTURE_JITTER_WHITE_MAX:g})")
+              f"white share up to {NoiseTextureJitter.white_max:g})")
     if forward.inject_stars:
         print(f"  on-the-fly stars: {forward.star_density_arcmin2:.3f} per arcmin²")
 
@@ -411,7 +415,7 @@ def build_plateau_guard(settings: TrainSettings) -> PlateauGuard | None:
     return PlateauGuard(
         reducer, metric=settings.plateau_lr_metric, factor=settings.plateau_lr_factor,
         rollback_min_gap=settings.plateau_rollback_min_gap,
-        rollback_min_evals=Config.PLATEAU_ROLLBACK_MIN_EVALS,
+        rollback_min_evals=PLATEAU_ROLLBACK_MIN_EVALS,
         recovery=settings.plateau_lr_recovery)
 
 
@@ -464,7 +468,7 @@ def provenance_fields(recipe: TrainingRecipe, record: dict[str, Any],
     live = recipe.observation.forward_onthefly
     made_by: dict[str, Any] = {"forward_onthefly": live}
     if live:
-        made_by["noise_model"] = Config.NOISE_MODEL
+        made_by["noise_model"] = NOISE_MODEL
     if data is not None:
         made_by["data"] = data.describe()
     return made_by | recipe.penalties.record() | record

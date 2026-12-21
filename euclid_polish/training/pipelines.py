@@ -15,12 +15,13 @@ from collections.abc import Callable
 import numpy as np
 import tensorflow as tf
 
-from euclid_polish.config import Config
 from euclid_polish.image.tfio import parse_example
+from euclid_polish.instrument import EUCLID
 from euclid_polish.training.augmentation import random_crop, random_dihedral
-from euclid_polish.training.data import read_record_pairs
+from euclid_polish.training.data import DEFAULT_HR_CROP_SIZE, TRAIN_PREFETCH_BATCHES, read_record_pairs
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from euclid_polish.training.python_calls import PYTHON_CALLS
+from euclid_polish.training.settings import SceneSettings
 
 #: ``(lr, hr) -> (lr, hr)``, from electrons to the stretched values the network reads and is scored on.
 PairStretch = Callable[[tf.Tensor, tf.Tensor], tuple[tf.Tensor, tf.Tensor]]
@@ -38,7 +39,7 @@ def record_pipeline(
     stretch: PairStretch,
     scale: int = 2,
     augment: bool = True,
-    target_fwhm_arcsec: float = Config.TARGET_PSF_FWHM_ARCSEC,
+    target_fwhm_arcsec: float = SceneSettings.target_psf_fwhm_arcsec,
 ) -> tf.data.Dataset:
     """Stretched batches from a file of LR fields and a file of HR fields.
 
@@ -55,7 +56,7 @@ def record_pipeline(
         HR pixels along the side of an LR pixel.
     augment : bool
         True for training: an endless, shuffled stream of randomly flipped and rotated crops of
-        ``Config.DEFAULT_HR_CROP_SIZE`` HR pixels. False for validation: the whole fields, once.
+        ``DEFAULT_HR_CROP_SIZE`` HR pixels. False for validation: the whole fields, once.
     target_fwhm_arcsec : float, arcsec
         FWHM of the Gaussian that smooths the HR fields.
 
@@ -67,7 +68,7 @@ def record_pipeline(
     pairs = read_record_pairs(lr_path, hr_path, target_fwhm_arcsec=target_fwhm_arcsec)
 
     def training_crop(lr: tf.Tensor, hr: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
-        lr, hr = random_crop(lr, hr, Config.DEFAULT_HR_CROP_SIZE, scale)
+        lr, hr = random_crop(lr, hr, DEFAULT_HR_CROP_SIZE, scale)
         lr, hr = random_dihedral(lr, hr)
         return stretch(lr, hr)
 
@@ -77,7 +78,7 @@ def record_pipeline(
                  .repeat())
     else:
         pairs = pairs.map(stretch, num_parallel_calls=tf.data.AUTOTUNE)
-    return pairs.batch(batch_size).prefetch(Config.TRAIN_PREFETCH_BATCHES)
+    return pairs.batch(batch_size).prefetch(TRAIN_PREFETCH_BATCHES)
 
 
 def live_pipeline(
@@ -115,12 +116,12 @@ def live_pipeline(
 
     def observe(field: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
         lr, hr = tf.numpy_function(run, [field], [tf.float32, tf.float32])
-        lr.set_shape((crops, lr_side, lr_side, Config.NUM_LR_CHANNELS))
-        hr.set_shape((crops, side, side, Config.NUM_HR_CHANNELS))
+        lr.set_shape((crops, lr_side, lr_side, len(EUCLID.bands)))
+        hr.set_shape((crops, side, side, len(EUCLID.bands)))
         return lr, hr
 
     fields = tf.data.TFRecordDataset(clean_path).map(
-        lambda raw: parse_example(raw, Config.NUM_HR_CHANNELS), num_parallel_calls=tf.data.AUTOTUNE)
+        lambda raw: parse_example(raw, len(EUCLID.bands)), num_parallel_calls=tf.data.AUTOTUNE)
     # The second shuffle holds the crops of at least 16 fields, so that a batch mixes exposures.
     return (fields
             .shuffle(_FIELD_SHUFFLE)
@@ -130,4 +131,4 @@ def live_pipeline(
             .map(random_dihedral, num_parallel_calls=tf.data.AUTOTUNE)
             .repeat()
             .batch(batch_size)
-            .prefetch(Config.TRAIN_PREFETCH_BATCHES))
+            .prefetch(TRAIN_PREFETCH_BATCHES))

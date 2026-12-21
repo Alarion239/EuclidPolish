@@ -17,7 +17,7 @@ from tf_keras.losses import Loss, MeanAbsoluteError
 from tf_keras.optimizers.schedules import PiecewiseConstantDecay
 from tqdm import tqdm
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.training.checkpoints import RunCheckpoints
 from euclid_polish.training.inference import infer_checkpoint_asinh_knee
@@ -27,6 +27,7 @@ from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.plateau import PlateauGuard
 from euclid_polish.training.progress import RunCallbacks
 from euclid_polish.training.run_record import RunRecord
+from euclid_polish.training.settings import ScheduleSettings
 from euclid_polish.training.spike_guard import SPIKE_LIMITS
 from euclid_polish.training.steps import GradientStep, TrainingSteps, feed_batches
 from euclid_polish.training.training_run import (
@@ -39,6 +40,9 @@ from euclid_polish.training.training_run import (
 )
 from euclid_polish.training.validation import ScoreReader, Scores
 from euclid_polish.training.window import WindowStatistics
+
+#: Validation fields scored at each evaluation of a run.
+DEFAULT_VALIDATE_IMAGES = 100
 
 
 def seed_everything(seed: int, *, deterministic: bool = False) -> None:
@@ -140,7 +144,7 @@ class Trainer:
         ),
         checkpoint_dir: str = './ckpt/wdsr',
         *,
-        min_learning_rate: float = Config.PLATEAU_LR_MIN_LR,
+        min_learning_rate: float = ScheduleSettings.plateau_lr_min_lr,
         seed: int | None = None,
         deterministic: bool = False,
         penalties: Penalties = Penalties(),
@@ -150,7 +154,7 @@ class Trainer:
         provenance_store: ProvStore | None = None,
         knees: Sequence[float] | None = None,
         asinh_knee: float | None = None,
-        band_names: Sequence[str] = Config.HR_TARGET_BAND_NAMES,
+        band_names: Sequence[str] = EUCLID.band_names,
         jit_compile: bool = False,
         batch_stretch: Callable[[tf.Tensor, tf.Tensor], tuple[tf.Tensor, tf.Tensor]] | None = None,
         steps_per_call: int = 1,
@@ -215,7 +219,7 @@ class Trainer:
         steps: int,
         evaluate_every: int,
         save_best_only: bool = True,
-        validate_images: int = Config.DEFAULT_VALIDATE_IMAGES,
+        validate_images: int = DEFAULT_VALIDATE_IMAGES,
         step_callback: Callable[[int, int], object] | None = None,
         step_callback_every: int = 50,
         eval_callback: Callable[[dict[str, Any]], object] | None = None,

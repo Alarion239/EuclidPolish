@@ -13,10 +13,12 @@ from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from euclid_polish.config import Config
 from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
-from euclid_polish.sky.observation.bright_star_recipe import canonical_bright_star_recipe
+from euclid_polish.sky.observation.bright_star_recipe import (
+    TRAIN_INFIELD_BRIGHT_MAG_MIN,
+    canonical_bright_star_recipe,
+)
 
 Scales = tuple[tuple[float, float, float, float], ...]
 Check = Callable[[str, Any], Any]
@@ -157,7 +159,7 @@ def artefact_mode(_name: str, value: Any) -> str:
 
 def bright_star_recipe(_name: str, value: Any) -> str:
     """A bright-star recipe in its canonical spelling."""
-    return canonical_bright_star_recipe(value, default_cap=Config.TRAIN_INFIELD_BRIGHT_MAG_MIN)
+    return canonical_bright_star_recipe(value, default_cap=TRAIN_INFIELD_BRIGHT_MAG_MIN)
 
 
 PROBABILITY = Between(0, 1)

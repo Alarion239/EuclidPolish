@@ -6,7 +6,6 @@ from dataclasses import dataclass
 
 import tensorflow as tf
 
-from euclid_polish.config import Config
 from euclid_polish.training.equivariance import RealEquivariance, ramp_weight
 from euclid_polish.training.isotropy import MultiScaleIsotropy, ResidualIsotropy
 from euclid_polish.training.window import Window
@@ -20,6 +19,8 @@ class Penalties:
     ----------
     nonneg_weight : float
         Weight of ``mean(relu(-SR))``, against negative flux. Negative values become rare, not impossible.
+        0: a penalty also forbids the small negative ringing of a sharp deconvolution, which steers the
+        network to a blurrier solution.
     isotropy : ResidualIsotropy or MultiScaleIsotropy, optional
         Penalty on errors that prefer a direction (:mod:`euclid_polish.training.isotropy`).
     isotropy_weight : float
@@ -35,7 +36,7 @@ class Penalties:
         If the equivariance weight is negative or its ramp goes backwards.
     """
 
-    nonneg_weight: float = Config.NONNEG_SR_WEIGHT
+    nonneg_weight: float = 0.0
     isotropy: ResidualIsotropy | MultiScaleIsotropy | None = None
     isotropy_weight: float = 0.0
     equivariance: RealEquivariance | None = None

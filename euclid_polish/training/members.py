@@ -14,8 +14,8 @@ from dataclasses import dataclass, fields, replace
 from os import PathLike
 from typing import Any
 
-from euclid_polish.config import Config
 from euclid_polish.forward.record_sets.provenance import record_noise_model
+from euclid_polish.sky.observation.noise import NOISE_MODEL
 from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import POLISH, RETIRED
 from euclid_polish.training.origin import checkpoint_exists, read_origin
@@ -482,11 +482,11 @@ def require_current_validation_noise_model(specs: Iterable[MemberTrainSpec], val
     if not any(spec.forward_onthefly for spec in specs):
         return
     observed = _record_noise_model(validation_path)
-    if observed != Config.NOISE_MODEL:
+    if observed != NOISE_MODEL:
         raise ValueError(
             "dirty_validate was generated with noise model "
             f"{observed or 'unrecorded'}, but on-the-fly training uses "
-            f"{Config.NOISE_MODEL}; regenerate the validation split")
+            f"{NOISE_MODEL}; regenerate the validation split")
 
 
 def require_matching_record_noise_models(specs: Iterable[MemberTrainSpec], training_path: str,

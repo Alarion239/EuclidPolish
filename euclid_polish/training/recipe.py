@@ -16,7 +16,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from typing import Any, ClassVar, Self
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
+from euclid_polish.sky.observation.noise import NOISE_MODEL
 from euclid_polish.training.kinds import EUCLID_POLISH, RETIRED, loss_for, network_kind, without_retired
 from euclid_polish.training.setting_checks import Whole, close_names, need
 from euclid_polish.training.settings import (
@@ -175,7 +176,7 @@ class TrainingRecipe:
                   f"{name}={value:g} needs the live (on-the-fly) forward model: forward_onthefly")
 
     def _check_crops(self) -> None:
-        size, scale = self.scene.hr_crop_size, Config.DEFAULT_REBIN_FACTOR
+        size, scale = self.scene.hr_crop_size, EUCLID.rebin
         need(size % scale == 0, f"hr_crop_size must be divisible by the scale {scale}, got {size}")
         # Otherwise the data decides the crop, and the run checks the penalties against that one.
         if self.observation.forward_onthefly:
@@ -319,7 +320,7 @@ class TrainingRecipe:
         # The console and older commits read these settings of older versions.
         origin |= {name: RETIRED[name] for name in ("noise_aug", "bootstrap", "starless")}
         if self.observation.forward_onthefly:
-            origin["noise_model"] = Config.NOISE_MODEL
+            origin["noise_model"] = NOISE_MODEL
         if self.network.kind == EUCLID_POLISH:
             origin["knee_loss"] = RETIRED["knee_loss"]
             # Not under ``output_knee``: a reader that does not know the learned knee would take its
@@ -346,7 +347,7 @@ class TrainingRecipe:
     # -- named recipes -- #
 
     @classmethod
-    def polish(cls, steps: int = Config.DEFAULT_TRAIN_STEPS) -> Self:
+    def polish(cls, steps: int = ScheduleSettings.steps) -> Self:
         """Return the settings of POLISH, the network of Connor et al. (2022) in the bands of the data.
 
         It has one knee, 32 residual blocks and the mean absolute error as its loss.
@@ -359,7 +360,7 @@ class TrainingRecipe:
         return cls().replace(num_res_blocks=32, loss="l1", **_pace(steps))
 
     @classmethod
-    def euclid_polish(cls, steps: int = Config.DEFAULT_TRAIN_STEPS, *,
+    def euclid_polish(cls, steps: int = ScheduleSettings.steps, *,
                       real_equivariance_tiles: str | None = None) -> Self:
         """Return the settings of EuclidPOLISH: the network, the loss and the penalties of the lab's model.
 
@@ -446,4 +447,4 @@ def _pace(steps: int) -> dict[str, int]:
     """The steps of a run, its validations and its warmup, shorter for a short run."""
     steps = Whole(1)("steps", steps)
     return {"steps": steps, "evaluate_every": max(1, min(5_000, steps // 10)),
-            "lr_warmup_steps": min(Config.LR_WARMUP_STEPS, steps // 10)}
+            "lr_warmup_steps": min(ScheduleSettings.lr_warmup_steps, steps // 10)}

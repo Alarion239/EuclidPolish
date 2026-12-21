@@ -2,7 +2,7 @@
 
 After a spike the trainer restores the last checkpoint. Skipping the step instead would freeze a network that
 has already diverged. Repeated spikes halve the learning rate, and too many halvings end the run. The numbers
-come from ``Config.GRAD_SPIKE_*``.
+are those of :class:`SpikeLimits`.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from euclid_polish.config import Config
 from euclid_polish.observability.training_log import is_baseline
 from euclid_polish.training.window import Window
 
@@ -41,12 +40,15 @@ class SpikeLimits:
         Halvings after which the next one ends the run.
     """
 
-    skip_norm: float = float(Config.GRAD_SPIKE_SKIP_NORM)
-    relative: float = float(Config.GRAD_SPIKE_RELATIVE)
-    warmup_steps: int = int(Config.GRAD_SPIKE_SKIP_WARMUP_STEPS)
-    baseline_windows: int = int(Config.GRAD_SPIKE_BASELINE_WINDOWS)
-    max_rollbacks: int = int(Config.GRAD_SPIKE_MAX_ROLLBACKS)
-    max_lr_halvings: int = int(Config.GRAD_SPIKE_MAX_LR_HALVINGS)
+    # Ordinary steps are near 0.5; one bad batch can reach 4e4 and throw the model out of its minimum,
+    # even though clipping limits the step.
+    skip_norm: float = 50.0
+    # Members with low asinh knees have ordinary peaks of 15-40.
+    relative: float = 10.0
+    warmup_steps: int = 2000
+    baseline_windows: int = 5
+    max_rollbacks: int = 2
+    max_lr_halvings: int = 8
 
 
 #: The limits of every trainer.

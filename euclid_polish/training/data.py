@@ -27,7 +27,6 @@ from typing import Any
 import numpy as np
 import tensorflow as tf
 
-from euclid_polish.config import Config
 from euclid_polish.forward.base import ObservationModel
 from euclid_polish.image import Image, Role
 from euclid_polish.image.tfio import parse_example
@@ -50,6 +49,15 @@ _RECORD_SHUFFLE = 200
 
 #: Scenes whose crops are mixed before batching, so that a batch is not one exposure.
 _SCENES_IN_SHUFFLE = 16
+
+#: Side of a training crop of stored record pairs, HR pixels (48 LR pixels). Smaller than the receptive field
+#: of the default network, ~69 LR pixels. Crops of the live forward model take their side from the setting
+#: ``hr_crop_size``.
+DEFAULT_HR_CROP_SIZE = 96
+
+#: Batches the input pipelines prefetch. Fixed, because ``prefetch(AUTOTUNE)`` doubles its buffer each time an
+#: input-bound run drains it and never shrinks it, until the host runs out of memory.
+TRAIN_PREFETCH_BATCHES = 2
 
 
 class TrainingData(ABC):
@@ -310,7 +318,7 @@ class SimulatedPairs(TrainingData):
         crops_per_scene: int = SceneSettings.crops_per_field,
         hr_crop: int = SceneSettings.hr_crop_size,
         augment: bool = True,
-        target_fwhm_arcsec: float = Config.TARGET_PSF_FWHM_ARCSEC,
+        target_fwhm_arcsec: float = SceneSettings.target_psf_fwhm_arcsec,
         workers: int | None = None,
         validation_seed: int = 0,
     ) -> None:
@@ -475,9 +483,9 @@ class RecordPairs(TrainingData):
         hr_path: str | os.PathLike[str],
         *,
         validation: tuple[str | os.PathLike[str], str | os.PathLike[str]] | None = None,
-        hr_crop: int = Config.DEFAULT_HR_CROP_SIZE,
+        hr_crop: int = DEFAULT_HR_CROP_SIZE,
         augment: bool = True,
-        target_fwhm_arcsec: float = Config.TARGET_PSF_FWHM_ARCSEC,
+        target_fwhm_arcsec: float = SceneSettings.target_psf_fwhm_arcsec,
         instrument: Instrument = EUCLID,
     ) -> None:
         self._instrument = instrument
@@ -525,7 +533,7 @@ class RecordPairs(TrainingData):
         _check_count("batch_size", batch_size)
         return (self._read(self._validation_paths)
                 .batch(batch_size)
-                .prefetch(Config.TRAIN_PREFETCH_BATCHES))
+                .prefetch(TRAIN_PREFETCH_BATCHES))
 
     def _read(self, paths: tuple[str, str]) -> tf.data.Dataset:
         return read_record_pairs(*paths, instrument=self._instrument, target_fwhm_arcsec=self._target_fwhm)
@@ -550,7 +558,7 @@ def read_record_pairs(
     hr_path: str,
     *,
     instrument: Instrument = EUCLID,
-    target_fwhm_arcsec: float = Config.TARGET_PSF_FWHM_ARCSEC,
+    target_fwhm_arcsec: float = SceneSettings.target_psf_fwhm_arcsec,
 ) -> tf.data.Dataset:
     """Read two TFRecord files as whole-field pairs, once and in file order.
 
@@ -685,7 +693,7 @@ def _crop_stream(
 
 def _endless_batches(crops: tf.data.Dataset, batch_size: int) -> tf.data.Dataset:
     # No remainder exists in an endless stream; dropping it makes the batch size part of the static shape.
-    return crops.batch(batch_size, drop_remainder=True).prefetch(Config.TRAIN_PREFETCH_BATCHES)
+    return crops.batch(batch_size, drop_remainder=True).prefetch(TRAIN_PREFETCH_BATCHES)
 
 
 def _whole_field_batches(pairs: Sequence[Pair], batch_size: int) -> tf.data.Dataset:
@@ -701,7 +709,7 @@ def _whole_field_batches(pairs: Sequence[Pair], batch_size: int) -> tf.data.Data
     batches = groups[0]
     for group in groups[1:]:
         batches = batches.concatenate(group)
-    return batches.prefetch(Config.TRAIN_PREFETCH_BATCHES)
+    return batches.prefetch(TRAIN_PREFETCH_BATCHES)
 
 
 # ---------------------------------------------------------------------------
