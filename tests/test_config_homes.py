@@ -2,19 +2,22 @@
 
 The library reads the homes; ``Config`` keeps the names for the lab's scripts. A name is either computed
 from its home or, where ``config.py`` cannot import the home, a copy of it. These rows keep both from
-drifting.
+drifting, and no module of the library reads a copy, because a write to it would not reach the home.
 """
 
 from __future__ import annotations
 
 import functools
 import inspect
+import re
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from euclid_polish import instrument
 from euclid_polish.config import Config
+from euclid_polish.forward.euclid import RECIPES
 from euclid_polish.instrument import EUCLID
 from euclid_polish.psf import core as psf_core
 from euclid_polish.psf import star_clusters
@@ -24,8 +27,22 @@ from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
 from euclid_polish.sky.observation import bright_star_recipe, noise, saturation
 from euclid_polish.sky.observation.artifacts import ArtifactConfig
 from euclid_polish.tng import redshift, renderer
+from euclid_polish.training import data, run_setup, settings, smooth_light, steps, target_blur, trainer
+from euclid_polish.training.forward_onthefly import OnTheFlyForward
+from euclid_polish.training.models import common
+from euclid_polish.training.penalties import Penalties
+from euclid_polish.training.settings import (
+    ExecutionSettings,
+    NetworkSettings,
+    ObservationSettings,
+    SceneSettings,
+    ScheduleSettings,
+)
+from euclid_polish.training.spike_guard import SpikeLimits
 from euclid_polish.visualization import color
 from tests._homes import same
+
+REPOSITORY = Path(__file__).resolve().parent.parent
 
 VIS = EUCLID["VIS"]
 SATURATION_SHAPE = inspect.signature(saturation.StarSaturationModel.__init__).parameters
@@ -33,8 +50,11 @@ COSMOLOGY = inspect.signature(redshift.comoving_distance_mpc).parameters
 COMPACTNESS = inspect.signature(redshift.compactness_factor).parameters
 DRIFT = inspect.signature(redshift.band_drift_factors).parameters
 FABER_JACKSON = inspect.signature(redshift.sigma_v_from_stellar_mass).parameters
+TRAINING = RECIPES["training"]
+LIVE_FORWARD = inspect.signature(OnTheFlyForward.__init__).parameters
 
-HOMES: dict[str, Any] = {
+#: The names that config.py computes from their home, so a write to one is never a stale copy.
+COMPUTED: dict[str, Any] = {
     # euclid_polish.instrument
     "AB_ZP_UJY": instrument.AB_ZP_UJY,
     "VIS_PIXEL_SCALE_ARCSEC": EUCLID.lr_scale_arcsec,
@@ -68,6 +88,10 @@ HOMES: dict[str, Any] = {
     "PSNR_PEAK_MAG": instrument.PSNR_PEAK_MAG,
     "PSNR_PEAK_E": instrument.PSNR_PEAK_E,
     "PSNR_PEAK_STRETCHED": instrument.PSNR_PEAK_STRETCHED,
+}
+
+#: The names that config.py copies, because it cannot import their home.
+COPIES: dict[str, Any] = {
     # euclid_polish.psf
     "PSF_FLOOR_PERCENTILE": psf_core.PSF_FLOOR_PERCENTILE,
     "PSF_TAPER_INNER_FRAC": psf_core.PSF_TAPER_INNER_FRAC,
@@ -159,10 +183,97 @@ HOMES: dict[str, Any] = {
     "Color.SOLAR_AB_MAG": color.SOLAR_AB_MAG,
     "Color.RGB_SCHEMES": color.RGB_SCHEMES,
     "Color.PIVOT_WAVELENGTH_UM": color.PIVOT_WAVELENGTH_UM,
+    # euclid_polish.forward.euclid: the training observation recipe
+    "TRAIN_PSF_WARP_PROB": TRAINING["psf_warp_prob"],
+    "TRAIN_PSF_WARP_ALPHA_MAX": TRAINING["psf_warp_alpha_max"],
+    "TRAIN_PSF_WARP_SIGMA": TRAINING["psf_warp_sigma"],
+    "TRAIN_SATURATION_MASK_PROB": TRAINING["saturation_mask_prob"],
+    "TRAIN_BLANK_PIXELS": TRAINING["blank_pixels"],
+    "TRAIN_BRIGHT_STAR_FAR_FIELD": TRAINING["bright_star_far_field"],
+    "TRAIN_NISP_PSF_TAPER": TRAINING["nisp_psf_taper"],
+    "TRAIN_OFF_FIELD_STARS": TRAINING["off_field_stars"],
+    "TRAIN_BRIGHT_STAR_TRAILS": TRAINING["bright_star_trails"],
+    # euclid_polish.training.settings
+    "TRAIN_SATURATION_MASK_PROB_MAX": settings.TRAIN_SATURATION_MASK_PROB_MAX,
+    "TRAIN_GALAXY_FLUX_SCALE_RANGE": settings.TRAIN_GALAXY_FLUX_SCALE_RANGE,
+    "TRAIN_NISP_ARTEFACTS": ObservationSettings.nisp_artefacts,
+    "TRAIN_GALAXY_BLUR_PROB": SceneSettings.galaxy_blur_prob,
+    "TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC": SceneSettings.galaxy_blur_fwhm_max,
+    "TRAIN_GALAXY_FLUX_SCALE_PROB": SceneSettings.galaxy_flux_scale_prob,
+    "TRAIN_SMOOTH_LIGHT_PROB": SceneSettings.smooth_light_prob,
+    "DEFAULT_NUM_RES_BLOCKS": NetworkSettings.num_res_blocks,
+    "DEFAULT_TRAIN_STEPS": ScheduleSettings.steps,
+    "DEFAULT_BATCH_SIZE": ScheduleSettings.batch_size,
+    "DEFAULT_EVALUATE_EVERY": ScheduleSettings.evaluate_every,
+    "LR_PEAK": ScheduleSettings.lr_peak,
+    "LR_FINAL": ScheduleSettings.lr_final,
+    "LR_WARMUP_STEPS": ScheduleSettings.lr_warmup_steps,
+    "PLATEAU_LR_ENABLED": ScheduleSettings.plateau_lr_enabled,
+    "PLATEAU_LR_FACTOR": ScheduleSettings.plateau_lr_factor,
+    "PLATEAU_LR_PATIENCE": ScheduleSettings.plateau_lr_patience,
+    "PLATEAU_LR_MIN_DELTA": ScheduleSettings.plateau_lr_min_delta,
+    "PLATEAU_LR_MIN_DELTA_REL": ScheduleSettings.plateau_lr_min_delta_rel,
+    "PLATEAU_LR_COOLDOWN": ScheduleSettings.plateau_lr_cooldown,
+    "PLATEAU_LR_MIN_LR": ScheduleSettings.plateau_lr_min_lr,
+    "PLATEAU_LR_METRIC": ScheduleSettings.plateau_lr_metric,
+    "PLATEAU_ROLLBACK_MIN_GAP": ScheduleSettings.plateau_rollback_min_gap,
+    "PLATEAU_LR_RECOVERY": ScheduleSettings.plateau_lr_recovery,
+    "TRAIN_STEPS_PER_CALL": ExecutionSettings.steps_per_call,
+    "TRAIN_DEVICE_PREFETCH": ExecutionSettings.device_prefetch,
+    # euclid_polish.training: the modules beside the settings
+    "TARGET_PSF_FWHM_ARCSEC": target_blur.TARGET_PSF_FWHM_ARCSEC,
+    "TARGET_PSF_FWHM_MAX_ARCSEC": target_blur.TARGET_PSF_FWHM_MAX_ARCSEC,
+    "TRAIN_SMOOTH_LIGHT_RE_ARCSEC": smooth_light.TRAIN_SMOOTH_LIGHT_RE_ARCSEC,
+    "TRAIN_SMOOTH_LIGHT_SERSIC_N": smooth_light.TRAIN_SMOOTH_LIGHT_SERSIC_N,
+    "TRAIN_SMOOTH_LIGHT_AXIS_RATIO": smooth_light.TRAIN_SMOOTH_LIGHT_AXIS_RATIO,
+    "TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA": smooth_light.TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA,
+    "TRAIN_SMOOTH_LIGHT_COLOUR": smooth_light.TRAIN_SMOOTH_LIGHT_COLOUR,
+    "TRAIN_SMOOTH_LIGHT_COLOUR_JITTER_MAG": smooth_light.TRAIN_SMOOTH_LIGHT_COLOUR_JITTER_MAG,
+    "TRAIN_INFIELD_BRIGHT_STARS": LIVE_FORWARD["infield_bright_stars"].default,
+    "DEFAULT_HR_CROP_SIZE": data.DEFAULT_HR_CROP_SIZE,
+    "TRAIN_PREFETCH_BATCHES": data.TRAIN_PREFETCH_BATCHES,
+    "DEFAULT_VALIDATE_IMAGES": trainer.DEFAULT_VALIDATE_IMAGES,
+    "PLATEAU_ROLLBACK_MIN_EVALS": run_setup.PLATEAU_ROLLBACK_MIN_EVALS,
+    "NONNEG_SR_WEIGHT": Penalties.nonneg_weight,
+    "GRAD_CLIP_NORM": steps.GRAD_CLIP_NORM,
+    "GRAD_SPIKE_SKIP_NORM": SpikeLimits.skip_norm,
+    "GRAD_SPIKE_RELATIVE": SpikeLimits.relative,
+    "GRAD_SPIKE_SKIP_WARMUP_STEPS": SpikeLimits.warmup_steps,
+    "GRAD_SPIKE_BASELINE_WINDOWS": SpikeLimits.baseline_windows,
+    "GRAD_SPIKE_MAX_ROLLBACKS": SpikeLimits.max_rollbacks,
+    "GRAD_SPIKE_MAX_LR_HALVINGS": SpikeLimits.max_lr_halvings,
+    "SINH_STRETCH_CLIP": common.SINH_STRETCH_CLIP,
 }
+
+HOMES: dict[str, Any] = COMPUTED | COPIES
+
+#: Dotted prefixes of the lab's modules, which may read the copies until the lab leaves the library.
+LAB = tuple(line.strip() for line in (REPOSITORY / "tests" / "lab_modules.txt").read_text().splitlines()
+            if line.strip() and not line.startswith("#"))
 
 
 @pytest.mark.parametrize("name", sorted(HOMES))
 def test_config_name_equals_its_home(name):
     # A dotted name reaches into a nested group such as Config.Color.
     assert same(functools.reduce(getattr, name.split("."), Config), HOMES[name])
+
+
+def _module_name(path: Path) -> str:
+    return ".".join(path.relative_to(REPOSITORY).with_suffix("").parts).removesuffix(".__init__")
+
+
+def _library_modules() -> list[Path]:
+    """The source files of the library: euclid_polish without config.py and the modules of the lab."""
+    return [path for path in sorted((REPOSITORY / "euclid_polish").rglob("*.py"))
+            if _module_name(path) != "euclid_polish.config"
+            and not any(_module_name(path) == lab or _module_name(path).startswith(lab + ".") for lab in LAB)]
+
+
+def test_no_library_module_reads_a_copy():
+    # "Config.NAME" with NAME a copy, also as the head of a longer chain or with spaces around the dot.
+    copy = re.compile(r"\bConfig\s*\.\s*(" + "|".join(re.escape(name).replace(r"\.", r"\s*\.\s*")
+                                                     for name in sorted(COPIES, key=len, reverse=True))
+                      + r")\b")
+    readers = {f"{_module_name(path)}: {found[1]}" for path in _library_modules()
+               for found in copy.finditer(path.read_text(encoding="utf-8"))}
+    assert not sorted(readers)

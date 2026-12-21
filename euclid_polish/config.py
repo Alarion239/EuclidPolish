@@ -162,12 +162,11 @@ class Config(metaclass=_ConfigType):
     # =====================================================================
 
     # Copies of the defaults of SkySimulatorConfig (euclid_polish/sky/generation/sky_config.py):
-    # DEFAULT_IMAGE_SIZE, GALAXY_DENSITY_ARCMIN2 and DEFAULT_STAR_DENSITY_ARCMIN2. The scenes read
-    # SkySimulatorConfig; training still reads DEFAULT_STAR_DENSITY_ARCMIN2 here.
+    # DEFAULT_IMAGE_SIZE, GALAXY_DENSITY_ARCMIN2 and DEFAULT_STAR_DENSITY_ARCMIN2, and of the target blur
+    # of euclid_polish/training/target_blur.py: TARGET_PSF_FWHM_ARCSEC and TARGET_PSF_FWHM_MAX_ARCSEC. The
+    # library reads those homes.
     DEFAULT_IMAGE_SIZE           = 256      # HR pixels
     DEFAULT_PIXEL_SCALE          = EUCLID.hr_scale_arcsec     # arcsec / HR pixel
-    # FWHM of the Gaussian PSF that blurs the training and evaluation target. It never changes the
-    # PSF of the observed image.
     TARGET_PSF_FWHM_ARCSEC      = 0.066
     TARGET_PSF_FWHM_MAX_ARCSEC  = 2.0
     GALAXY_DENSITY_ARCMIN2 = 100.0
@@ -191,80 +190,36 @@ class Config(metaclass=_ConfigType):
     # Observation settings of live training
     # =====================================================================
 
-    # Elastic warp of the PSF: displacement amplitude ~ Uniform(0, ALPHA_MAX), smoothed over SIGMA. One
-    # warped PSF serves all sources of an exposure, and the target is never deformed. Generated
-    # train/validate/test pairs use the same values.
+    # Copies of the training observation recipe, RECIPES["training"] of euclid_polish/forward/euclid.py:
+    # the PSF warp, the saturation blackout, the blank pixels and the bright-star switches. The other names
+    # copy TRAIN_SATURATION_MASK_PROB_MAX and TRAIN_GALAXY_FLUX_SCALE_RANGE of
+    # euclid_polish/training/settings.py, the defaults of ObservationSettings and SceneSettings there, the
+    # smooth-light draw of euclid_polish/training/smooth_light.py, the in-field switch of OnTheFlyForward
+    # (euclid_polish/training/forward_onthefly.py) and the cap of sky/observation/bright_star_recipe.py. The
+    # library reads those homes, where the values are explained.
     TRAIN_PSF_WARP_PROB      = 1.0
-    TRAIN_PSF_WARP_ALPHA_MAX = 20.0   # maximum displacement-field amplitude
-    TRAIN_PSF_WARP_SIGMA     = 3.0    # Gaussian smoothing, HR pixels
-
-    # Probability that a source just above the detector well is blacked out. Real fields keep most of
-    # these cores, so training shows both cases.
+    TRAIN_PSF_WARP_ALPHA_MAX = 20.0
+    TRAIN_PSF_WARP_SIGMA     = 3.0
     TRAIN_SATURATION_MASK_PROB = 0.2
-    # Largest value that training accepts.
     TRAIN_SATURATION_MASK_PROB_MAX = 0.5
-    # Blank (exactly zero) pixels: those no exposure of the stack measured, at the rates of the named
-    # release (sky/observation/blank_pixels.py). They replace the rectangular blackout above.
-    #   "off"         none
-    #   "q1", "dr1"   persistence masks, cosmic rays, bad pixels and bright-star cores; Q1 has about
-    #                 a quarter of DR1's blanks
-    #   "dr1_light"   also the unmasked persistence light beside the blanks, and the detector shift
-    #                 between J, H and Y
-    #   "dr1_light2"  the same with the light refitted: a tenth of the faint halo, a quarter more
-    #                 bright neighbors
-    # A continued member keeps the release its origin.json names.
     TRAIN_BLANK_PIXELS = "dr1_light2"
-
-    # --- Bright stars (sky/observation/bright_star_recipe.py) ---
-    # Halo and spike ridges beyond the ePSF stamp, as measured in DR1.
     TRAIN_BRIGHT_STAR_FAR_FIELD = False
-    # Taper the NISP ePSFs where the far field starts: this removes their 7-9% outer pedestal and moves
-    # that light into the core of every NISP source. Needs the far field.
     TRAIN_NISP_PSF_TAPER = False
-    # Bright stars outside the field whose light falls into it. Needs the far field; replaces the
-    # distant-star wings.
     TRAIN_OFF_FIELD_STARS = False
-    # Stars in the field brighter than the stellar law's bright end (VIS 12), at the DR1 Wide counts.
-    # The target shows them as huge point sources, hence the limit at VIS 9 (about one brighter star
-    # per 700 fields).
     TRAIN_INFIELD_BRIGHT_STARS = False
-    # Copy of the cap in sky/observation/bright_star_recipe.py; the sky configuration and training still
-    # read this copy.
     TRAIN_INFIELD_BRIGHT_MAG_MIN = 9.0  # AB mag
-    # Blank VIS bleed and NISP persistence trails of bright stars. Needs TRAIN_BLANK_PIXELS.
     TRAIN_BRIGHT_STAR_TRAILS = False
-
-    # --- Changes of the clean scene, drawn per visit before the stars are added ---
-    # Smooth the galaxies with a Gaussian of FWHM ~ Uniform(0, max), so that the truth also holds fainter,
-    # smoother light than the TNG stamps. Stars stay points.
     TRAIN_GALAXY_BLUR_PROB = 0.0
     TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC = 0.4
-    # Multiply the galaxies by s ~ LogUniform(range). Their cores then saturate and blank like real
-    # bright nuclei, so the network sees bright extended cores beside blank pixels.
     TRAIN_GALAXY_FLUX_SCALE_PROB = 0.0
     TRAIN_GALAXY_FLUX_SCALE_RANGE = (10.0, 100.0)
-    # Add a piece of a large, smooth Sersic galaxy to truth and input alike. Generated scenes have no
-    # smooth light on scales beyond a few arcsec, so without this the network treats such light as not
-    # real and digs holes in large disks. Effective radius and level are log-uniform, index and axis
-    # ratio uniform, and the center lies within one effective radius of the field.
     TRAIN_SMOOTH_LIGHT_PROB = 0.0
     TRAIN_SMOOTH_LIGHT_RE_ARCSEC = (2.0, 100.0)
     TRAIN_SMOOTH_LIGHT_SERSIC_N = (0.5, 4.0)
     TRAIN_SMOOTH_LIGHT_AXIS_RATIO = (0.2, 1.0)
-    # VIS level at the field center, in units of the VIS LR pixel noise.
     TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA = (0.3, 30.0)
-    # NISP follows the color of the scene's own galaxies, or these electron ratios to VIS if there are
-    # none, shifted by N(0, jitter) in common and per band.
     TRAIN_SMOOTH_LIGHT_COLOUR = (1.0, 0.105, 0.145, 0.146)
     TRAIN_SMOOTH_LIGHT_COLOUR_JITTER_MAG = 0.25
-
-    # Single-band NISP artifacts (sky/observation/nisp_artefacts.py): persistence arcs and cosmic-ray
-    # remnants. The viewer blanks every pixel above 5 sigma in one NISP band with nothing in the others.
-    #   "real"  pastes artifacts cut from 255 DR1 windows into the input, at a real window's density
-    #           (median 88 per Mpx), then applies that mask
-    #   "mask"  only masks
-    #   "off"   does neither
-    # The target is never touched.
     TRAIN_NISP_ARTEFACTS = "off"
 
     # =====================================================================
@@ -302,8 +257,8 @@ class Config(metaclass=_ConfigType):
     SIM_VIS_ZEROPOINT_E          = BAND_VIS.sim_zeropoint_e          # AB mag of 1 e⁻ over the stack
     SKY_E_PER_S_PER_ARCSEC2      = BAND_VIS.sky_e_per_s_per_arcsec2  # e⁻/s/arcsec²
 
-    # Copy of euclid_polish.sky.observation.noise.NOISE_MODEL, the name of the mosaic noise model; training
-    # still reads this copy.
+    # Copy of euclid_polish.sky.observation.noise.NOISE_MODEL, the name of the mosaic noise model; the
+    # library reads noise.py.
     NOISE_MODEL = "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6"
 
     # Band order of the network input and of the target: the model maps band k to band k.
@@ -339,8 +294,7 @@ class Config(metaclass=_ConfigType):
     # bright ones. A few times the noise floor, so that the loss weighs faint extended light and not
     # only bright cores.
     STRETCH_SCALE_E              = BAND_VIS.asinh_stretch_scale_e   # e⁻
-    # Limit of the stretched value before the inverse, so that a runaway output cannot overflow:
-    # sinh(20)·STRETCH_SCALE_E ≈ 2.4e10 e⁻.
+    # Copy of SINH_STRETCH_CLIP of euclid_polish/training/models/common.py, which the library reads.
     SINH_STRETCH_CLIP            = 20.0
 
     # Peak of the PSNR: the electrons of a star of this magnitude over the stack.
@@ -383,76 +337,51 @@ class Config(metaclass=_ConfigType):
     # Training: gradient guards
     # =====================================================================
 
-    # Gradient clipping by global L2 norm; math.inf disables it.
+    # Copies of GRAD_CLIP_NORM of euclid_polish/training/steps.py and of the fields of SpikeLimits
+    # (euclid_polish/training/spike_guard.py), which the library reads.
     GRAD_CLIP_NORM               = 5.0
-    # A step counts as a spike when the norm before clipping is not finite or exceeds this. Ordinary
-    # steps are near 0.5; one bad batch can reach 4e4 and throw the model out of its minimum, even
-    # though clipping limits the step. 0 disables the guard.
     GRAD_SPIKE_SKIP_NORM         = 50.0
-    # The limit is also at least RELATIVE times the median of the peaks of the last BASELINE_WINDOWS
-    # evaluation windows, because members with low asinh knees have ordinary peaks of 15-40.
     GRAD_SPIKE_RELATIVE          = 10.0
     GRAD_SPIKE_BASELINE_WINDOWS  = 5
-    # No guard during the first steps, when gradients are large for good reasons.
     GRAD_SPIKE_SKIP_WARMUP_STEPS = 2000
-    # A spike restores the last checkpoint, model and optimizer. From this many restores on, each one
-    # also halves the learning rate: it is too high.
     GRAD_SPIKE_MAX_ROLLBACKS     = 2
-    # More halvings than this stop the run.
     GRAD_SPIKE_MAX_LR_HALVINGS   = 8
 
     # =====================================================================
     # Training: learning rate
     # =====================================================================
 
-    # Linear warmup to the peak, then a cosine to the final value at the last step. A long flat start at
-    # the peak keeps members on the skip-only plateau.
+    # Copies of the defaults of ScheduleSettings (euclid_polish/training/settings.py) and of
+    # PLATEAU_ROLLBACK_MIN_EVALS of euclid_polish/training/run_setup.py, which the library reads.
     LR_PEAK                      = 5e-4
     LR_FINAL                     = 2e-5
     LR_WARMUP_STEPS              = 2000
-
-    # Plateau guard: cut the learning rate when a validation metric stops improving. It exists to leave
-    # the skip-only solution of the L1 loss, so model.train() applies it to L1 members only
-    # (training.run_setup.gate_plateau_guard). Off: with PSNR above ~60 dB it fires on validation noise.
     PLATEAU_LR_ENABLED           = False
-    PLATEAU_LR_FACTOR            = 0.5      # the cut multiplies the learning rate by this
-    PLATEAU_LR_PATIENCE          = 5000     # steps without progress before a cut
-    # Progress is a change of at least max(MIN_DELTA, MIN_DELTA_REL x |best|). The relative term suits a
-    # loss; for PLATEAU_LR_METRIC = "psnr_stretched" use MIN_DELTA ~0.05 dB and MIN_DELTA_REL = 0.
+    PLATEAU_LR_FACTOR            = 0.5
+    PLATEAU_LR_PATIENCE          = 5000
     PLATEAU_LR_MIN_DELTA_REL     = 0.01
     PLATEAU_LR_MIN_DELTA         = 0.0
-    PLATEAU_LR_COOLDOWN          = 2000     # steps after a cut before the next one
-    PLATEAU_LR_MIN_LR            = 1e-6     # learning-rate floor of both guards
-    # Collapse detector: no new best PSNR for PATIENCE steps, and at least MIN_GAP below the best in
-    # MIN_EVALS evaluations in a row. It restores the best checkpoint, because a cut in place would only
-    # polish the collapsed solution. Two evaluations filter out single noisy ones.
+    PLATEAU_LR_COOLDOWN          = 2000
+    PLATEAU_LR_MIN_LR            = 1e-6
     PLATEAU_ROLLBACK_MIN_GAP     = 0.2      # dB
     PLATEAU_ROLLBACK_MIN_EVALS   = 2
-    # A new best PSNR undoes one cut, never above the schedule.
     PLATEAU_LR_RECOVERY          = True
-    # "combined_loss" (lower is better) or "psnr_stretched" (higher is better).
     PLATEAU_LR_METRIC            = "combined_loss"
 
     # =====================================================================
     # Training: loss, batches and pipeline
     # =====================================================================
 
-    # Weight of mean(relu(-SR)) in the stretched loss. 0: a penalty also forbids the small negative
-    # ringing of a sharp deconvolution, which steers the network to a blurrier solution. It is set
-    # here or with Penalties(nonneg_weight=...).
+    # Copies of the non-negativity weight of Penalties (training/penalties.py), the schedule and execution
+    # defaults of ScheduleSettings and ExecutionSettings and the depth of NetworkSettings
+    # (training/settings.py), DEFAULT_VALIDATE_IMAGES of training/trainer.py and TRAIN_PREFETCH_BATCHES of
+    # training/data.py. The library reads those homes.
     NONNEG_SR_WEIGHT             = 0.0
-
-    # Steps and crops per step of a training run that names neither: those of the lab's latest runs
-    # (members 290-293). Every way of starting a run takes them from here.
     DEFAULT_TRAIN_STEPS          = 1_000_000
     DEFAULT_BATCH_SIZE           = 4
     DEFAULT_EVALUATE_EVERY       = 1000     # steps
     DEFAULT_VALIDATE_IMAGES      = 100
-    # Batches the input pipelines prefetch. Fixed, because prefetch(AUTOTUNE) doubles its buffer each
-    # time an input-bound run drains it and never shrinks it, until the host runs out of memory.
     TRAIN_PREFETCH_BATCHES       = 2
-    # Steps per compiled call (Trainer's steps_per_call), and whether upcoming batches are copied to the
-    # GPU in the background. A Python loop per step leaves the GPU ~25% idle; 50 steps gain nothing over 25.
     TRAIN_STEPS_PER_CALL         = 25
     TRAIN_DEVICE_PREFETCH        = True
     DEFAULT_NUM_RES_BLOCKS       = 32
@@ -469,9 +398,7 @@ class Config(metaclass=_ConfigType):
     # Git worktrees at the commit of a backup, with their own data and checkpoint folders, where old code
     # runs without touching live work (euclid_polish.tracking.timetravel). Not in git.
     TIMETRAVEL_DIR: str = _machine("timetravel_dir")
-    # Side of a training crop of stored record pairs, HR pixels (48 LR pixels). Smaller than the receptive
-    # field of the default network, ~69 LR pixels. Crops of the live forward model take their side from the
-    # setting hr_crop_size of the training recipe.
+    # Copy of DEFAULT_HR_CROP_SIZE of euclid_polish/training/data.py, which the library reads.
     DEFAULT_HR_CROP_SIZE         = 96
 
     VIS_RECONSTRUCTION_DIR: str = _machine("vis_reconstruction_dir")
@@ -538,8 +465,8 @@ class Config(metaclass=_ConfigType):
     TNG_COMPACT_BETA = 1.0
     TNG_SB_TRUNCATE_MAG_ARCSEC2 = 28.0  # AB mag/arcsec²
 
-    # Copies of the defaults of NoiseTextureJitter (euclid_polish/sky/observation/noise.py); training still
-    # reads these copies.
+    # Copies of the defaults of NoiseTextureJitter (euclid_polish/sky/observation/noise.py); the library
+    # reads NoiseTextureJitter.
     NOISE_TEXTURE_JITTER_EXPOSURES = (2, 6)
     NOISE_TEXTURE_JITTER_WHITE_MAX = 0.0
     # More copies of the TNG redshift and lens defaults named above.
