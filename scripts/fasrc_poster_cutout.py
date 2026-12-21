@@ -93,6 +93,7 @@ from euclid_polish.sky.generation.sky_simulator import (
 from euclid_polish.sky.generation.tng_lenses import LENS_SHOWABLE_MIN_SRC_VIS_E, LENS_SHOWABLE_THETA_E_FRAC
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulator
 from euclid_polish.tng.properties import fig_to_png
+from euclid_polish.training.settings import NetworkSettings
 from euclid_polish.visualization.base import grayscale_norm
 from euclid_polish.visualization.color import eye_rgb
 from euclid_polish.web.helpers.population_calibration import (
@@ -555,7 +556,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         "$EUCLID_POLISH_CKPT_DIR). Its registry names the "
                         "production model.")
     p.add_argument("--num-res-blocks", type=int,
-                   default=Config.DEFAULT_NUM_RES_BLOCKS)
+                   default=NetworkSettings.num_res_blocks)
     p.add_argument("--psf-dir", default=Config.EUCLID_PSF_DIR,
                    help="Per-band ePSF dir for the field-mode forward model "
                         "(a missing band is an error).")

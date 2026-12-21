@@ -45,6 +45,7 @@ from euclid_polish.image.euclid import read_euclid_cutouts
 from euclid_polish.image.wcs import scaled_wcs_header
 from euclid_polish.inference import load_model
 from euclid_polish.photometry import adu_per_s_to_electrons_factor
+from euclid_polish.training.settings import NetworkSettings
 
 
 def _ascii(value) -> str:
@@ -80,7 +81,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="Ensemble base dir (default: <ckpt parent>/ensemble). "
                         "Its registry names the production model.")
     p.add_argument("--num-res-blocks", type=int,
-                   default=Config.DEFAULT_NUM_RES_BLOCKS)
+                   default=NetworkSettings.num_res_blocks)
     p.add_argument("--out-dir",
                    default=os.path.join(Config.DATA_DIR,
                                         "euclid_inference", "adhoc"))

@@ -29,6 +29,7 @@ if _PROJECT_ROOT not in sys.path:
 
 from euclid_polish.config import Config
 from euclid_polish.eval import catalog_runner
+from euclid_polish.training.settings import NetworkSettings
 
 
 def _parse_args(argv=None) -> argparse.Namespace:
@@ -43,7 +44,7 @@ def _parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--ensemble-dir", default=None,
                    help="ensemble base dir (default: <ckpt parent>/ensemble)")
     p.add_argument("--num-res-blocks", type=int,
-                   default=Config.DEFAULT_NUM_RES_BLOCKS)
+                   default=NetworkSettings.num_res_blocks)
     p.add_argument("--cutout-size", type=int, default=256)
     p.add_argument("--grade", default=None)
     p.add_argument("--max-n", type=int, default=0)
