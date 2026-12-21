@@ -33,6 +33,7 @@ from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.instrument import EUCLID
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io import fasrc_cache
+from euclid_polish.settings import ContextThreadPool
 from euclid_polish.training.inference import checkpoint_step, infer_checkpoint_learned_output_knee
 from euclid_polish.training.target_blur import blur_target_array
 
@@ -106,7 +107,9 @@ def _field_measures(sr: np.ndarray, target_record: Image, fwhm: float) -> tuple[
 
 class FieldMeasurements:
     """The PSNR curves and spectra of a model's outputs, measured on threads
-    while the network runs the next field and collected in field order."""
+    while the network runs the next field and collected in field order.
+    ``pool`` is a :class:`~euclid_polish.settings.ContextThreadPool`, so that
+    the measures run in the context of the caller."""
 
     def __init__(self, pool: ThreadPoolExecutor, fwhm: float) -> None:
         self._pool = pool
@@ -157,7 +160,7 @@ def score_model(cap: ProgressBar, label: str, identity: dict, records_dir: str, 
     network = networks.StoredNetwork(label, folder)
     fwhm = float(identity["target_psf_fwhm_arcsec"])
     n_wanted = len(identity["indices"])
-    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+    with ContextThreadPool(max_workers=WORKERS) as pool:
         measured = FieldMeasurements(pool, fwhm)
         for n, (index, lr, target) in enumerate(field_pairs(records_dir, identity["indices"])):
             measured.add(index, network.super_resolve(lr), target)

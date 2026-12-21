@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import os
-from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -24,6 +23,7 @@ from euclid_polish.eval.battery.common import (
 )
 from euclid_polish.eval.knee_psnr import KNEE_GRID_E, integrated_psnr
 from euclid_polish.eval.stored_models import milestone_scores, score_store, scoring
+from euclid_polish.settings import ContextThreadPool
 from euclid_polish.training.inference import infer_checkpoint_learned_output_knee
 
 STAGE = "synthetic"
@@ -67,7 +67,7 @@ def stored_score(bt: Battery, info: ModelInfo) -> tuple[dict, np.ndarray, np.nda
 def measure_score(bt: Battery, info: ModelInfo) -> tuple[np.ndarray, np.ndarray, dict]:
     """``(fields, curves (F, K, C), spectra record)`` measured on the SR cache
     exactly as the score job measures them."""
-    with ThreadPoolExecutor(max_workers=scoring.WORKERS) as pool:
+    with ContextThreadPool(max_workers=scoring.WORKERS) as pool:
         measured = scoring.FieldMeasurements(pool, bt.records.target_fwhm)
         for index, lr, target in bt.records.fields(bt.limits.fields):
             measured.add(index, bt.cache.get(info, field_key(index), lr), target)

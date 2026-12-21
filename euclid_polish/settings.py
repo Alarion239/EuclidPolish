@@ -18,15 +18,18 @@ A data path that was not given explicitly is computed from its root when it is a
 ...     get_settings().path("euclid_psf_dir")
 '/scratch/data/euclid_psf'
 
-:func:`settings_context` holds for the current thread or asyncio task. Writes to ``Config`` hold for the whole
-process, as class attributes did; they are the only other state of this module.
+:func:`settings_context` holds for the current thread or asyncio task, and for the tasks that the library
+hands to its own worker threads (:class:`ContextThreadPool`). Writes to ``Config`` hold for the whole process,
+as class attributes did; they are the only other state of this module.
 """
 
 from __future__ import annotations
 
+import contextvars
 import os
 import threading
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -353,9 +356,10 @@ def _explicit_values() -> dict[str, object]:
 def settings_context(**values: Unpack[SettingValues]) -> Iterator[Settings]:
     """Set some settings until the block ends, in this thread or asyncio task. Blocks nest.
 
-    A thread or spawned process started inside the block does not see it, and neither do the worker threads
-    that some library functions start: there the settings are the environment and the ``Config`` writes.
-    Set a variable, or pass the settings on, for work that leaves this thread.
+    The worker threads of the library see it, because each task runs in a copy of the context of the thread
+    that hands it over (:class:`ContextThreadPool`). A thread that you start yourself, a spawned process and
+    the threads of ``tf.data`` do not: there the settings are the environment and the ``Config`` writes. Set
+    a variable, or pass the settings on, for such work.
 
     Parameters
     ----------
@@ -388,6 +392,24 @@ def settings_context(**values: Unpack[SettingValues]) -> Iterator[Settings]:
         yield get_settings()
     finally:
         _CONTEXT.reset(token)
+
+
+class ContextThreadPool(ThreadPoolExecutor):
+    """A thread pool that runs each task in a copy of the context of the thread that submits it, so a
+    :func:`settings_context` around the submit reaches the task.
+
+    The copy is taken at each submit, not when the pool is made, so a long-lived pool follows its callers;
+    :meth:`map` submits through :meth:`submit`. Each task has a copy of its own: what it sets stays there.
+
+    Examples
+    --------
+    >>> with ContextThreadPool(max_workers=1) as pool, settings_context(data_dir="/scratch/data"):
+    ...     pool.submit(lambda: get_settings().data_dir).result()
+    '/scratch/data'
+    """
+
+    def submit[**P, T](self, fn: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs) -> Future[T]:
+        return super().submit(contextvars.copy_context().run, fn, *args, **kwargs)
 
 
 def _validated(name: str, value: object) -> object:
@@ -495,5 +517,6 @@ def _read(name: str, setting: str) -> object:
     return raw
 
 
-__all__ = ["DATA_PATHS", "SETTING_NAMES", "VARIABLES", "DataPath", "PathValue", "Release", "SettingValues",
-           "Settings", "Variable", "get_settings", "read_flag", "settings_context"]
+__all__ = ["DATA_PATHS", "SETTING_NAMES", "VARIABLES", "ContextThreadPool", "DataPath", "PathValue",
+           "Release", "SettingValues", "Settings", "Variable", "get_settings", "read_flag",
+           "settings_context"]

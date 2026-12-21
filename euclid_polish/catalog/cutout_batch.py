@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import os
 from collections.abc import Callable, Iterable
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import as_completed
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -24,6 +24,7 @@ from euclid_polish.catalog.validator import FitsValidator
 from euclid_polish.config import Config
 from euclid_polish.image.saturation_hole import core_is_saturated
 from euclid_polish.io.archive_values import number_of
+from euclid_polish.settings import ContextThreadPool
 
 #: Called with the number of finished cutouts, their total and a label.
 Progress = Callable[[int, int, str], None]
@@ -184,7 +185,7 @@ class CutoutBatch:
         rejected: list[int] = []
         if not stars:
             return rejected
-        with ThreadPoolExecutor(max_workers=self.config.max_workers) as pool:
+        with ContextThreadPool(max_workers=self.config.max_workers) as pool:
             futures = {
                 pool.submit(self._fetch, star, star_id, mosaics[star_id]): star_id
                 for star in stars

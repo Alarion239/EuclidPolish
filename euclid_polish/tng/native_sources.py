@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import os
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import numpy as np
 
+from euclid_polish.settings import ContextThreadPool
 from euclid_polish.tng._checks import four_floats
 from euclid_polish.tng._image import (
     ViewRead,
@@ -62,7 +62,7 @@ class NativeSources:
         # Small, so they stay after the (large) image itself is evicted.
         self._rotation_crops: dict[tuple, tuple[slice, slice]] = {}
         # Made on first use: a forked worker cannot use the threads of its parent.
-        self._reader: ThreadPoolExecutor | None = None
+        self._reader: ContextThreadPool | None = None
         self._reader_pid = 0
         self._prefetched: dict[tuple, ViewRead] = {}
         self.prefetch_hits = 0
@@ -141,9 +141,9 @@ class NativeSources:
         for old in outdated + self.images.put(key, image, nbytes):
             self.photometries.pop(old, None)
 
-    def _read_pool(self) -> ThreadPoolExecutor:
+    def _read_pool(self) -> ContextThreadPool:
         if self._reader is None or self._reader_pid != os.getpid():
-            self._reader = ThreadPoolExecutor(max_workers=_READ_THREADS, thread_name_prefix="tng-read")
+            self._reader = ContextThreadPool(max_workers=_READ_THREADS, thread_name_prefix="tng-read")
             self._reader_pid = os.getpid()
             self._prefetched = {}
         return self._reader

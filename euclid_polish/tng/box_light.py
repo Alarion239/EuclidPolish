@@ -24,7 +24,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +32,7 @@ from astropy.io import fits
 
 from euclid_polish.config import Config
 from euclid_polish.io.tolerant import read_json
+from euclid_polish.settings import ContextThreadPool
 from euclid_polish.tng._paths import dust_free_twin
 from euclid_polish.tng.atlas import TNGGalaxy, scan_complete_galaxies
 
@@ -86,7 +86,7 @@ def refresh(root: str | Path, *, workers: int = 8) -> dict[str, Any]:
 
     # ~20 stat calls per galaxy: concurrent, as each is a network round trip.
     scanned = scan_complete_galaxies(root, include_box_galaxies=True)
-    with ThreadPoolExecutor(max_workers=16) as pool:
+    with ContextThreadPool(max_workers=16) as pool:
         identities = list(pool.map(twinned_identity, scanned))
     entries: dict[str, Any] = {}
     todo = []
@@ -98,7 +98,7 @@ def refresh(root: str | Path, *, workers: int = 8) -> dict[str, Any]:
             entries[galaxy.subhalo_id] = old
         else:
             todo.append((galaxy, identity))
-    with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
+    with ContextThreadPool(max_workers=max(1, int(workers))) as pool:
         shares = list(pool.map(lambda job: outside_star_fractions(job[0]), todo))
     for (galaxy, identity), fractions in zip(todo, shares, strict=True):
         entries[galaxy.subhalo_id] = {"fractions": [round(f, 6) for f in fractions], "files": identity}

@@ -32,11 +32,11 @@ import os
 import shutil
 import struct
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import BinaryIO
 
 from euclid_polish.config import Config
+from euclid_polish.settings import ContextThreadPool
 
 FITS_PATTERN = "TNG*_O*_Euclid_*.fits"
 GZIP_SUFFIX = ".gz"
@@ -174,7 +174,7 @@ def archive_to_store(
     todo = [(galaxy, store / galaxy.name, frames) for galaxy in finished
             if (frames := _unarchived(galaxy, store / galaxy.name))
             or _marker(store / galaxy.name) != _marker(galaxy)]
-    with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
+    with ContextThreadPool(max_workers=max(1, int(workers))) as pool:
         read = sum(pool.map(lambda job: _archive_galaxy(*job, level=level), todo))
     complete = _complete_store_galaxies(store)
     return {"finished": len(finished), "archived": len(todo), "in_store": len(finished) - len(todo),
@@ -199,7 +199,7 @@ def sync_working_copy(
     todo = [(galaxy, work / galaxy.name, frames) for galaxy in galaxies
             if (frames := _unrestored(galaxy, work / galaxy.name))
             or _marker(work / galaxy.name) is None]
-    with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
+    with ContextThreadPool(max_workers=max(1, int(workers))) as pool:
         written = sum(pool.map(lambda job: _restore_galaxy(*job), todo))
     return {"store_galaxies": len(galaxies), "copied": len(todo), "in_sync": len(galaxies) - len(todo),
             "bytes": int(written)}

@@ -13,7 +13,6 @@ import json
 import os
 import stat
 from collections.abc import Iterator, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -24,6 +23,7 @@ import numpy as np
 from euclid_polish.config import Config
 from euclid_polish.io.checksums import file_sha256, json_sha256
 from euclid_polish.io.tolerant import read_json
+from euclid_polish.settings import ContextThreadPool
 from euclid_polish.tng._image import (
     load_star_mask,
     load_tng_plane,
@@ -267,7 +267,7 @@ def _inventory(
     """Every frame's identity (path, size, mtime) and its dust-free twin's.
     The stat calls run concurrently: on network storage each is a round trip,
     and an atlas has ~10^4 of them."""
-    with ThreadPoolExecutor(max_workers=_INVENTORY_THREADS) as pool:
+    with ContextThreadPool(max_workers=_INVENTORY_THREADS) as pool:
         per_galaxy = list(pool.map(_galaxy_inventory, galaxies))
     entries = [entry for rows in per_galaxy for entry in rows]
     entries.sort(key=lambda row: str(row["path"]))
@@ -418,7 +418,7 @@ def build_manifest(
         for number in range(1, N_ORIENTATIONS + 1)
     ]
     previous = _valid_entries(output_path, version) if reuse_existing and output_path else {}
-    with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
+    with ContextThreadPool(max_workers=max(1, int(workers))) as pool:
         measured = list(pool.map(lambda view: _measure_orientation(view, previous, tng), views))
 
     failures = [m.failure for m in measured if m.failure is not None]

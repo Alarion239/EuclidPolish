@@ -12,6 +12,7 @@ from euclid_polish.catalog.downloader import fetch_cutout_at
 from euclid_polish.catalog.sky_fields.bundles import SkyPosition, bundle_path, write_bundle
 from euclid_polish.config import Config
 from euclid_polish.observability.reporter import Reporter
+from euclid_polish.settings import ContextThreadPool
 
 __all__ = ["download_four_band", "download_position"]
 
@@ -56,7 +57,7 @@ def download_four_band(
         Number of positions that are ``"written"``, ``"cached"`` and ``"failed"``.
     """
     outcomes: Counter[str] = Counter()
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+    with ContextThreadPool(max_workers=max(1, workers)) as pool:
         futures = {pool.submit(download_position, position, vis_pixels, output_dir): position.id
                    for position in positions}
         for done, future in enumerate(concurrent.futures.as_completed(futures), start=1):

@@ -16,6 +16,7 @@ swallowed so the sampler never disturbs the work it's measuring.
 
 from __future__ import annotations
 
+import contextvars
 import os
 import shutil
 import subprocess
@@ -186,8 +187,9 @@ class ResourceSampler:
     def start(self) -> ResourceSampler:
         if self._thread is not None:
             return self
+        # The thread runs in a copy of the caller's context, so a settings_context reaches the samples.
         self._thread = threading.Thread(
-            target=self._loop, name="resource-sampler", daemon=True,
+            target=contextvars.copy_context().run, args=(self._loop,), name="resource-sampler", daemon=True,
         )
         self._thread.start()
         return self

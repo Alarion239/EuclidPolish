@@ -30,6 +30,7 @@ from euclid_polish.io.atomic import write_text
 from euclid_polish.io.checksums import file_sha256
 from euclid_polish.io.fits_values import image_hdu, images, number
 from euclid_polish.observability.reporter import Reporter
+from euclid_polish.settings import ContextThreadPool
 from euclid_polish.sky.observation.q1_fields import Q1_FIELDS
 
 __all__ = [
@@ -400,7 +401,7 @@ def download_samples(
         reporter.warn(f"revalidating and re-downloading {broken} stale VIS samples")
         save_manifest(manifest_path, manifest)
     reporter.set_stage("downloading independent VIS parent samples")
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+    with ContextThreadPool(max_workers=max(1, workers)) as pool:
         futures = {pool.submit(download_sample, sample, vis_pixels=vis_pixels, output_dir=output_dir): sample
                    for sample in samples if not _is_done(sample)}
         for future in concurrent.futures.as_completed(futures):

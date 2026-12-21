@@ -11,7 +11,6 @@ import contextlib
 import glob
 import math
 import os
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 
@@ -26,6 +25,7 @@ from euclid_polish.forward.record_sets.files import (
 )
 from euclid_polish.forward.record_sets.request import shard_seed
 from euclid_polish.image.tfio import tfrecord_path
+from euclid_polish.settings import ContextThreadPool
 from euclid_polish.sky.generation.gen_provenance import ShardStampPlan
 from euclid_polish.sky.generation.source_catalog import SOURCE_COLS, concat_source_csvs
 
@@ -221,7 +221,7 @@ def merge_shards(records_dir: str, split: str, kinds: tuple[str, ...] = RECORD_K
         os.replace(path + ".tmp", path)
 
     # The files do not depend on each other, and a training split is 60 GB to copy on network storage.
-    with ThreadPoolExecutor(max_workers=len(kinds)) as pool:
+    with ContextThreadPool(max_workers=len(kinds)) as pool:
         list(pool.map(merge, kinds))
     concat_source_csvs([sources_path(records_dir, name) for name in names], sources_path(records_dir, split))
     remove_parts(records_dir, split)

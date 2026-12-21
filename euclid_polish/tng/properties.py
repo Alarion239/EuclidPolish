@@ -34,12 +34,13 @@ import csv
 import io
 import logging
 import os
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import as_completed
 
 import numpy as np
 from matplotlib.figure import Figure
 
 from euclid_polish.config import Config
+from euclid_polish.settings import ContextThreadPool
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -197,7 +198,7 @@ def gather_properties(work_dir: str, ids: list[str], key: str, *,
             reporter.set_stage(f"querying TNG API ({len(missing)} galaxies)")
         done = 0
         failures: list[str] = []
-        with ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
+        with ContextThreadPool(max_workers=max(1, max_workers)) as pool:
             futs = {pool.submit(fetch_properties, g, key): g for g in missing}
             for fut in as_completed(futs):
                 gid = futs[fut]

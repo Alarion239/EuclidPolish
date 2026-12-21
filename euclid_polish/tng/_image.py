@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 import threading
 from collections.abc import Sequence
-from concurrent.futures import Executor, Future, ThreadPoolExecutor
+from concurrent.futures import Executor, Future
 from dataclasses import dataclass
 from functools import lru_cache
 from os import PathLike
@@ -26,6 +26,7 @@ from astropy.io import fits
 from numba import njit
 
 from euclid_polish.config import Config
+from euclid_polish.settings import ContextThreadPool
 from euclid_polish.tng._lru import LRUByteCache
 from euclid_polish.tng._paths import dust_free_twin
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage
@@ -112,6 +113,8 @@ def start_view_read(
     serially, its ~80 MB left the CPU idle on network storage. The files are
     read concurrently, and a renderer can start them before it needs them.
     The twins are read only for the star mask (``TNGSettings.star_mask``).
+    ``pool`` is a :class:`~euclid_polish.settings.ContextThreadPool`, so
+    that the reads run in the context of the caller.
     """
     paths = tuple(Path(path) for path in dusty_paths)
     twins = tuple(dust_free_twin(path) for path in paths)
@@ -171,7 +174,7 @@ def load_view_frames(
     star_mask: bool,
 ) -> tuple[TNGSurfaceBrightnessImage, np.ndarray | None]:
     """:func:`finish_view_read` of a :func:`start_view_read` on a pool of its own."""
-    with ThreadPoolExecutor(max_workers=2 * len(dusty_paths)) as pool:
+    with ContextThreadPool(max_workers=2 * len(dusty_paths)) as pool:
         return finish_view_read(start_view_read(dusty_paths, pool, star_mask=star_mask), band_names)
 
 
