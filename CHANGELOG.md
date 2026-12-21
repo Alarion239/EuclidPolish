@@ -35,6 +35,11 @@ What behaves differently for code that already used the package:
   NEXUS plates. The folders and data paths of `Config` read only their own variables, and importing
   `euclid_polish.config` fails only for a bad TNG switch.
 - `euclid_polish.Config` (and `ep.Config`) warns that it is deprecated. `euclid_polish.config.Config` does not.
+- **The instrument names of `Config` are computed from `euclid_polish.instrument`**, which holds each Euclid fact
+  once: `EUCLID` and, beside it, `AB_ZP_UJY`, `JWST_PARTNER_FILTER`, `COSMOS2025_BAND_TO_CATALOG_COLUMN`,
+  `NISP_RESAMPLE_KERNEL`, the saturation wells and the PSNR peak. Values and types are unchanged. A write to such a
+  `Config` name no longer reaches the photometry conversions, which read `instrument.AB_ZP_UJY`, nor the defaults
+  that name `EUCLID` (band names, pixel scales, rebin factor, PSNR peak, JWST filters).
 
 - **Only single networks run.** The combiners, spatial gates, averages and spread of several networks, the
   ensemble evaluation and the freezing of ensemble studies are gone, with their scripts and console pages.
@@ -208,7 +213,8 @@ Names that are gone or have moved. Modules are named without `euclid_polish.`:
   Matplotlib. A missing optional dependency names the extra to install. Type information is shipped
   (`py.typed`).
 - **Instruments:** `Band`, `Instrument` and `EUCLID`. `Band.simple` makes a band from its zeropoint, exposure
-  and sky brightness. The two pixel grids may be equal.
+  and sky brightness. The two pixel grids may be equal. The Euclid facts that are not fields of a band are
+  constants of `euclid_polish.instrument`.
 - **PSFs:** `PSF.gaussian`, `PSF.from_array`, `PSF.from_function`, `PSF.odd_sided`. `PSFModel` draws the PSF
   of a scene, with `EnsemblePSF`, `CallablePSF` and `ElasticWarp`; `as_psf_model` accepts a PSF, a path, a
   function or a dict of these. The forward models bring every kernel to the high-resolution grid, with odd

@@ -109,5 +109,8 @@ move to the settings of the TNG scenes.
 at every call: `DATA_DIR` is `data_dir`, `DEFAULT_CHECKPOINT_DIR` `checkpoint_dir`, `TRACKING_DIR`
 `tracking_dir`, `TIMETRAVEL_DIR` `timetravel_dir`, `TNG_SKIRT_STORE_DIR` `tng_store_dir`, and each data path has
 the name in the table above. Writing one (also with `monkeypatch.setattr` or `mock.patch.object`) sets it for the
-whole process, and deleting it forgets the written value. Its science values are plain class attributes.
+whole process, and deleting it forgets the written value. Its instrument names (pixel scales, bands, zeropoints,
+exposure times, read noise, wells, the PSNR peak) are computed from `euclid_polish.instrument`, which holds each
+Euclid fact once: `EUCLID` and the constants beside it. The library's defaults name that module, so a write to
+such a `Config` name does not reach them. Its other science values are plain class attributes.
 `euclid_polish.Config` works but warns: new code uses `get_settings()` and the settings that each class takes.
