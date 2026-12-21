@@ -350,7 +350,7 @@ def _training_recipe() -> dict[str, ast.expr]:
                     if isinstance(key, ast.Constant) and key.value == "training")
     assert isinstance(training, ast.Call) and isinstance(training.args[0], ast.Dict)
     return {key.value: value for key, value in zip(training.args[0].keys, training.args[0].values, strict=True)
-            if isinstance(key, ast.Constant)}
+            if isinstance(key, ast.Constant) and isinstance(key.value, str)}
 
 
 def test_the_recipe_and_the_target_blur_name_the_home():
