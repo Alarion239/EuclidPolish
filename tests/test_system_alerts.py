@@ -72,13 +72,13 @@ CATALOG = {"models": [{"spec": "production", "fingerprint": "p1"}]}
 
 def stages(**patch):
     kw = {"alerts": alerts(), "overview": overview(), "members": MEMBERS, "jobs": [], "plates": PLATES,
-          "catalog": CATALOG, "now": NOW, **patch}
+          "catalog": CATALOG, "now": NOW, "log_updated_at": iso(0.1), **patch}
     return {s["id"]: s for s in sa.loop_stages(**kw)}
 
 
 def test_six_stages_in_loop_order_each_with_one_short_reason():
     out = sa.loop_stages(alerts=alerts(), overview=overview(), members=MEMBERS, jobs=[], plates=PLATES,
-                         catalog=CATALOG, now=NOW)
+                         catalog=CATALOG, now=NOW, log_updated_at=iso(0.1))
     assert [s["label"] for s in out] == ["Priors", "Records", "Models", "Production", "Real SR", "Figures"]
     assert [s["id"] for s in out] == list(sa.STAGE_LABELS)
     assert {s["state"] for s in out} == {"current"}
@@ -270,6 +270,7 @@ def sources(monkeypatch):
     monkeypatch.setattr(sa.health, "alerts_payload", lambda *, fresh: alerts())
     monkeypatch.setattr(sa, "members_payload", lambda jobs=(): MEMBERS)
     monkeypatch.setattr(sa, "training_jobs", lambda: [])
+    monkeypatch.setattr(sa.fasrc_jobs, "log_updated_at", lambda: datetime.now(UTC).isoformat())
     monkeypatch.setattr(sa.nexus_plates, "list_runs", lambda: PLATES)
     monkeypatch.setattr(panel, "catalog_payload", lambda: CATALOG)
     sa.clear_cache()
@@ -307,3 +308,29 @@ def test_a_damaged_job_log_is_named_and_the_models_do_not_read_current(sources, 
     models = next(s for s in out["stages"] if s["id"] == "models")
     assert models["state"] == "unknown"
     assert out["errors"]["jobs"] == "ValueError: the log of the cluster jobs cannot be read"
+
+
+def test_a_job_log_older_than_two_days_cannot_say_the_models_are_current():
+    old = stages(log_updated_at=iso(54))["models"]
+    assert (old["state"], old["to"]) == ("unknown", "/runs/history")
+    assert old["reason"].startswith("FASRC not checked since ")
+    assert (old["severity"], old["action_label"]) == ("display", "Connect and check the runs…")
+    assert stages(log_updated_at=None)["models"]["reason"] == "FASRC not checked yet"
+    assert stages(log_updated_at=iso(1.9))["models"]["state"] == "current"
+    # what the log already knows is still to be pulled
+    jobs = [_job("1", "member_260", member_spec=UNIVERSAL_SPEC)]
+    assert stages(jobs=jobs, log_updated_at=iso(54))["models"]["state"] == "stale"
+
+
+def test_every_stage_says_how_much_it_matters_and_names_its_action():
+    fine = stages()
+    assert {(s["severity"], s["action_label"]) for s in fine.values()} == {(None, None)}
+    blocked = stages(overview=overview(gate={"ready": False, "blockers": [{"id": "star-prior"}]}))["priors"]
+    assert (blocked["severity"], blocked["action_label"]) == ("blocks", "Fix the priors…")
+    records = stages(alerts=alerts(records_noise=check("records-noise", "bad", "Older noise")))["records"]
+    assert (records["severity"], records["action_label"]) == ("numbers", "Regenerate the records…")
+    real = stages(alerts=alerts(real_sr=check("real-sr", "warn", "445 are stale",
+                                              facts={"stale": 445, "sources": []})))["real-sr"]
+    assert (real["severity"], real["action_label"]) == ("display", "Re-run 445 tiles…")
+    production = stages(alerts=alerts(production=check("production", "warn", "No production")))["production"]
+    assert (production["severity"], production["action_label"]) == ("blocks", "Choose a production model…")

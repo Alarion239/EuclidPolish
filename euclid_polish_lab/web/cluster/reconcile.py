@@ -34,6 +34,7 @@ def refresh_from_squeue(ssh: SSHRunner) -> list[dict[str, str]]:
     """Ask ``squeue`` for the user's jobs, bring the recorded ones in line with it, and return its rows."""
     rows = queued_jobs(ssh)
     reconcile_with_squeue(rows, ssh=ssh)
+    fasrc_jobs.mark_checked()
     return rows
 
 
@@ -55,7 +56,9 @@ def sync_pending_on_connect(
         rows = queued_jobs(ssh)
     except (SqueueError, SSHError, subprocess.TimeoutExpired):
         return {}
-    return reconcile_with_squeue(rows, db=db, job_log=job_log, recent_limit=recent_limit, ssh=ssh)
+    changes = reconcile_with_squeue(rows, db=db, job_log=job_log, recent_limit=recent_limit, ssh=ssh)
+    fasrc_jobs.mark_checked()
+    return changes
 
 
 def reconcile_with_squeue(squeue_rows: list[dict[str, Any]],

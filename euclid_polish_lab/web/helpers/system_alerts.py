@@ -5,7 +5,9 @@ Six stages, in loop order — Priors, Records,
 Models, Production, Real SR, Figures — each ``current | stale |
 blocked | unknown`` with ONE short reason (it fits a chip in two lines), a
 longer ``detail`` for the tooltip and ``to``, the tab whose confirmed button
-fixes it.
+fixes it. A stage that needs someone also has ``severity`` — ``blocks`` (work
+cannot go on), ``numbers`` (results would be wrong) or ``display`` (something
+shown is out of date) — and ``action_label``, the words of the link to ``to``.
 
 Not every product names the model that made it, so each stage reads the
 read-only checks:
@@ -17,7 +19,9 @@ read-only checks:
   ``ensemble_train`` job log (:func:`training_jobs`): the
   universal models (:func:`ledger_universal_names`, forks
   resolved through their source) that finished on FASRC and are not pulled
-  yet; the panel lists models from
+  yet. A job log that the cluster has not brought up to date for
+  :data:`STALE_LOG_DAYS` days cannot say that nothing is waiting; the panel
+  lists models from
   :data:`panel.PANEL_FIRST_MODEL` on;
 * Production, Real SR — the ``production`` and ``real-sr`` checks of
   ``GET /api/system/alerts``;
@@ -41,6 +45,7 @@ from urllib.parse import urlencode
 
 from euclid_polish.io.tolerant import finite
 from euclid_polish_lab import ensemble_registry
+from euclid_polish_lab.web import fasrc_jobs
 from euclid_polish_lab.web.helpers import health, nexus_plates, panel
 from euclid_polish_lab.web.helpers.model_table import members_payload
 from euclid_polish_lab.web.helpers.realism_overview import overview_payload
@@ -50,6 +55,8 @@ from euclid_polish_lab.web.helpers.training_jobs import ledger_universal_names, 
 LOOP_TTL_S = 60.0
 #: How long a finished batch counts as new (the Models › Universal pull window).
 WAITING_DAYS = 14
+#: A job log older than this cannot say that no new model is on FASRC.
+STALE_LOG_DAYS = 2
 _TERMINAL_WITH_CHECKPOINT = {"COMPLETED", "TIMEOUT"}
 
 STAGE_LABELS = {
@@ -143,8 +150,10 @@ def _bad(check: Mapping[str, Any] | None) -> TypeGuard[Mapping[str, Any]]:
     return check is not None and check.get("state") in {"warn", "bad"}
 
 
-def _stage(stage_id: str, state: str, reason: str, *, to: str, detail: str | None = None) -> dict[str, Any]:
-    """One stage row (the chip: label, state dot, reason; the tooltip: detail)."""
+def _stage(stage_id: str, state: str, reason: str, *, to: str, detail: str | None = None,
+           severity: str | None = None, action: str | None = None) -> dict[str, Any]:
+    """One stage row (the chip: label, state dot, reason; the tooltip: detail; a row of what needs
+    someone: severity and the link's words)."""
     return {
         "id": stage_id,
         "label": STAGE_LABELS[stage_id],
@@ -152,6 +161,8 @@ def _stage(stage_id: str, state: str, reason: str, *, to: str, detail: str | Non
         "reason": reason,
         "detail": detail or None,
         "to": to,
+        "severity": severity,
+        "action_label": action,
     }
 
 
@@ -176,6 +187,8 @@ def priors_stage(o: Mapping[str, Any] | None) -> dict[str, Any]:
             f"blocked by {len(blockers)}: {names}",
             to=to,
             detail="; ".join(str(b.get("message") or "") for b in blockers),
+            severity="blocks",
+            action="Fix the priors…",
         )
     items = [i for i in (o.get("items") or []) if (i.get("group") or "generation") == "generation"]
     failing = [i for i in items if i.get("state") in {"warn", "bad"}]
@@ -190,7 +203,8 @@ def priors_stage(o: Mapping[str, Any] | None) -> dict[str, Any]:
                 f"{first.get('label')} needs a look{more}",
                 f"{full}. {first.get('detail') or ''}".strip(),
             )
-        return _stage("priors", "stale", reason, to=first.get("to") or to, detail=detail)
+        return _stage("priors", "stale", reason, to=first.get("to") or to, detail=detail,
+                      severity="numbers", action="Check the priors…")
     if not items:
         return _stage("priors", "unknown", "no priors reported", to=to)
     galaxy = next((i for i in items if i.get("id") == "galaxy-model"), None)
@@ -225,6 +239,8 @@ def records_stage(
             "use an older noise model",
             to="/synthetic/status",
             detail=noise.get("detail") or noise.get("title"),
+            severity="numbers",
+            action="Regenerate the records…",
         )
     if o is None:
         return _loading("records", to)
@@ -243,6 +259,8 @@ def records_stage(
             f"predate the {what}",
             to="/synthetic/status",
             detail=" ".join(str(i["records"].get("detail")) for i in predates if i["records"].get("detail")),
+            severity="numbers",
+            action="Regenerate the records…",
         )
     unverified = [
         _TICK_TEXT.get(i.get("id"), str(i.get("label"))) for i in ticks if i["records"]["state"] == "unknown"
@@ -294,7 +312,8 @@ def universal_on_fasrc(
 
 
 def models_stage(
-    m: Mapping[str, Any] | None, jobs: Sequence[Mapping[str, Any]] | None, now: float
+    m: Mapping[str, Any] | None, jobs: Sequence[Mapping[str, Any]] | None, now: float,
+    log_updated_at: str | None,
 ) -> dict[str, Any]:
     to = "/models/universal"
     if m is None:
@@ -310,6 +329,21 @@ def models_stage(
             f"{len(waiting)} new on FASRC",
             to=to,
             detail=f"{who} finished on FASRC and are not pulled: Pull on Models › Universal.",
+            severity="display",
+            action=f"Pull {len(waiting)} new model{'' if len(waiting) == 1 else 's'}…",
+        )
+    checked = _parse_time(log_updated_at)
+    if checked is None or now - checked > STALE_LOG_DAYS * 86400:
+        since = "yet" if checked is None else f"since {_day(checked, now)}"
+        return _stage(
+            "models",
+            "unknown",
+            f"FASRC not checked {since}",
+            to="/runs/history",
+            detail="The job log is older than the runs on FASRC may be: connect, and the console "
+            "asks what became of them.",
+            severity="display",
+            action="Connect and check the runs…",
         )
     n = len([name for name in m.get("universal") or [] if panel.in_panel(name)])
     return _stage(
@@ -320,13 +354,21 @@ def models_stage(
     )
 
 
+def _day(at: float, now: float) -> str:
+    """``29 Oct``, with the year when it is not this one's."""
+    then = datetime.fromtimestamp(at, UTC)
+    text = f"{then.day} {then:%b}"
+    return text if then.year == datetime.fromtimestamp(now, UTC).year else f"{text} {then.year}"
+
+
 def production_stage(alerts: Mapping[str, Any] | None) -> dict[str, Any]:
     to = "/models/universal"
     if alerts is None:
         return _loading("production", to)
     c = _check(alerts, "production")
     if _bad(c):
-        return _stage("production", "stale", _lower_first(c["title"]), to=to, detail=c.get("detail"))
+        return _stage("production", "stale", _lower_first(c["title"]), to=to, detail=c.get("detail"),
+                      severity="blocks", action="Choose a production model…")
     model = ((c or {}).get("facts") or {}).get("label")
     if not c or c.get("state") != "ok" or not model:
         return _stage("production", "unknown", _lower_first(c["title"]) if c else "not checked", to=to)
@@ -358,10 +400,12 @@ def real_sr_stage(alerts: Mapping[str, Any] | None) -> dict[str, Any]:
         sets = [name for name in _TARGET_SET_ORDER if name in stale_sets]
         query = urlencode({"state": "stale", **({"set": ",".join(sets)} if sets else {})})
         return _stage(
-            "real-sr", "stale", f"{stale} stale", to=f"/sky/targets?{query}", detail=c.get("detail")
+            "real-sr", "stale", f"{stale} stale", to=f"/sky/targets?{query}", detail=c.get("detail"),
+            severity="display", action=f"Re-run {stale} tile{'' if stale == 1 else 's'}…",
         )
     if _bad(c):
-        return _stage("real-sr", "stale", _lower_first(c["title"]), to=to, detail=c.get("detail"))
+        return _stage("real-sr", "stale", _lower_first(c["title"]), to=to, detail=c.get("detail"),
+                      severity="display", action="Check the real SR…")
     if not c or c.get("state") == "unknown":
         return _stage("real-sr", "unknown", _lower_first(c["title"]) if c else "not checked", to=to)
     if current:
@@ -411,7 +455,8 @@ def figures_stage(
     nexus = nexus_freshness(plates, catalog)
     if nexus and not nexus["current"]:
         return _stage(
-            "figures", "stale", nexus["reason"], to="/figures/plates?plate=nexus", detail=nexus["detail"]
+            "figures", "stale", nexus["reason"], to="/figures/plates?plate=nexus", detail=nexus["detail"],
+            severity="display", action="Render the plates again…",
         )
     plots = next((i for i in (o or {}).get("items") or [] if i.get("id") == "galaxy-plots"), None)
     if plots and plots.get("state") in {"warn", "bad"}:
@@ -421,6 +466,8 @@ def figures_stage(
             "galaxy plots need a rebuild",
             to="/synthetic/status",
             detail="The Galaxy distributions plate reads them; rebuild them on Synthetic › Status.",
+            severity="display",
+            action="Rebuild the galaxy plots…",
         )
     if not nexus:
         return _stage("figures", "unknown", "no NEXUS plates yet", to=to)
@@ -436,14 +483,17 @@ def loop_stages(
     plates: Mapping[str, Any] | None,
     catalog: Mapping[str, Any] | None,
     now: float | None = None,
+    log_updated_at: str | None = None,
 ) -> list[dict[str, Any]]:
     """The six stages, in loop order. A source passed as ``None`` has not
-    answered: its stage reads ``loading`` ("checking"), never ``current``."""
+    answered: its stage reads ``loading`` ("checking"), never ``current``.
+    ``log_updated_at`` is when the job log was last brought up to date
+    (:func:`~euclid_polish_lab.web.fasrc_jobs.log_updated_at`)."""
     t = time.time() if now is None else now
     return [
         priors_stage(overview),
         records_stage(overview, alerts, t),
-        models_stage(members, jobs, t),
+        models_stage(members, jobs, t, log_updated_at),
         production_stage(alerts),
         real_sr_stage(alerts),
         figures_stage(plates, catalog, overview),
@@ -477,8 +527,10 @@ def loop_payload(*, fresh: bool = False) -> dict[str, Any]:
     jobs = _safe(training_jobs, None, errors, "jobs")
     plates = _safe(nexus_plates.list_runs, {"runs": []}, errors, "plates")
     catalog = _safe(panel.catalog_payload, {}, errors, "catalog")
+    updated = _safe(fasrc_jobs.log_updated_at, None, errors, "log")
     stages = loop_stages(
-        alerts=alert_payload, overview=overview, members=members, jobs=jobs, plates=plates, catalog=catalog
+        alerts=alert_payload, overview=overview, members=members, jobs=jobs, plates=plates, catalog=catalog,
+        log_updated_at=updated,
     )
     counts = dict.fromkeys(("current", "stale", "blocked", "unknown"), 0)
     for stage in stages:

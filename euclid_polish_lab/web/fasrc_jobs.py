@@ -10,10 +10,12 @@ event stream (:mod:`euclid_polish_lab.web.job_status`) and is not stored here.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sqlite3
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 from euclid_polish_lab.observability.job_log import JobLog
@@ -171,6 +173,59 @@ DB = JobDB()
 #: Module-level singleton; tests can swap in their own log via
 #: ``monkeypatch.setattr(fasrc_jobs, "JOBLOG", JobLog(tmp_csv))``.
 JOBLOG = JobLog(JOB_LOG_PATH)
+
+
+# ---------------------------------------------------------------------------
+# How old the job log is, and what an import found on the cluster
+# ---------------------------------------------------------------------------
+
+#: The columns of the job log whose newest value says when it last learned something.
+_LEARNED_AT = ("submitted_at", "ended_at", "accounting_collected_at")
+
+
+def _beside_log(suffix: str) -> str:
+    """A file that belongs to :data:`JOBLOG`, next to it."""
+    return JOBLOG.csv_path + suffix
+
+
+def _moment(text: Any) -> datetime | None:
+    """An ISO time of the log; one without a zone is local time."""
+    try:
+        return datetime.fromisoformat(str(text or "").strip().replace("Z", "+00:00")).astimezone(UTC)
+    except ValueError:
+        return None
+
+
+def mark_checked() -> None:
+    """Note that the cluster has just answered about the jobs, so the log is up to date even if nothing
+    changed."""
+    with contextlib.suppress(OSError), open(_beside_log(".checked"), "w", encoding="utf-8") as f:
+        f.write(datetime.now(UTC).isoformat(timespec="seconds"))
+
+
+def log_updated_at() -> str | None:
+    """When the job log was last brought up to date: the newest thing it records, or the last answer of the
+    cluster; None for an empty log that no check has touched."""
+    stamps = [_moment(row.get(column)) for row in JOBLOG.list_all() for column in _LEARNED_AT]
+    with contextlib.suppress(OSError), open(_beside_log(".checked"), encoding="utf-8") as f:
+        stamps.append(_moment(f.read()))
+    newest = max((stamp for stamp in stamps if stamp is not None), default=None)
+    return None if newest is None else newest.isoformat(timespec="seconds")
+
+
+def cluster_members() -> dict[str, Any]:
+    """``{name: facts}`` of the model folders the last import saw on the cluster; empty without one."""
+    try:
+        with open(_beside_log(".cluster-members.json"), encoding="utf-8") as f:
+            found = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def save_cluster_members(members: dict[str, Any]) -> None:
+    with open(_beside_log(".cluster-members.json"), "w", encoding="utf-8") as f:
+        json.dump(members, f, sort_keys=True)
 
 
 # ---------------------------------------------------------------------------
