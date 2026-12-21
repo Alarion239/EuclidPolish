@@ -259,11 +259,12 @@ def get_settings() -> Settings:
     ('/n/scratch/data', '/n/scratch/data/euclid_psf')
     """
     given = {**_process_values, **_CONTEXT.get()}
-    values: dict[str, object] = {}
-    for variable in VARIABLES:
-        if variable.setting and variable.setting not in given and variable.name in os.environ:
-            values[variable.setting] = _read(variable.name, variable.setting)
-    return _settings({**values, **given})
+    return _settings({**_environment(skip=given), **given})
+
+
+def environment_settings() -> Settings:
+    """The settings without explicit values: the environment, else the defaults."""
+    return _settings(_environment(skip={}))
 
 
 @contextmanager
@@ -339,6 +340,15 @@ def _settings(values: Mapping[str, object]) -> Settings:
     paths = {name: value for name, value in values.items() if name in DATA_PATHS}
     return replace(Settings(), **{name: value for name, value in values.items() if name not in DATA_PATHS},
                    paths=paths)
+
+
+def _environment(skip: Mapping[str, object]) -> dict[str, object]:
+    """The values of the variables that are set, by setting, but for the settings in ``skip``."""
+    values: dict[str, object] = {}
+    for variable in VARIABLES:
+        if variable.setting and variable.setting not in skip and variable.name in os.environ:
+            values[variable.setting] = _read(variable.name, variable.setting)
+    return values
 
 
 def _read(name: str, setting: str) -> object:

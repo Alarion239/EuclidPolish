@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import threading
+from pathlib import Path
 from unittest import mock
 
 import pytest
 
+from euclid_polish import settings as settings_module
 from euclid_polish.config import Config
+from euclid_polish.settings import get_settings, settings_context
 
 NAMES = sorted(name for name in vars(Config) if not name.startswith("_"))
 
@@ -66,3 +70,49 @@ def test_the_groups_can_be_patched():
         patch.setattr(Config.Tng, "STAR_MASK", not before)
         assert Config.Tng.STAR_MASK is (not before)
     assert Config.Tng.STAR_MASK is before
+
+
+# ------------------------------------------------------------------ the folders read and write the settings
+
+
+def test_a_written_folder_is_what_the_library_sees_in_every_thread(monkeypatch):
+    monkeypatch.setattr(Config, "DATA_DIR", "/written")
+    seen = []
+    thread = threading.Thread(target=lambda: seen.append((get_settings().data_dir, Config.VIS_CUTOUTS_DIR)))
+    thread.start()
+    thread.join()
+    assert seen == [("/written", "/written/vis/cutouts")]
+
+
+def test_a_written_path_stays_when_the_data_folder_moves(monkeypatch):
+    monkeypatch.setattr(Config, "EUCLID_PSF_DIR", Path("/psfs"))
+    monkeypatch.setattr(Config, "DATA_DIR", "/moved")
+    assert (Config.EUCLID_PSF_DIR, Config.RECORDS_DIR_V2) == ("/psfs", "/moved/images/records_v2")
+    assert get_settings().path("euclid_psf_dir") == "/psfs"
+
+
+def test_a_context_wins_over_a_written_folder(monkeypatch):
+    monkeypatch.setattr(Config, "DATA_DIR", "/written")
+    with settings_context(data_dir="/context"):
+        assert (Config.DATA_DIR, Config.VIS_CUTOUTS_DIR) == ("/context", "/context/vis/cutouts")
+    assert Config.DATA_DIR == "/written"
+
+
+def test_deleting_a_folder_forgets_the_written_value(monkeypatch):
+    monkeypatch.setenv("EUCLID_POLISH_TNG_STORE_DIR", "/from/variable")
+    Config.TNG_SKIRT_STORE_DIR = "/written"
+    del Config.TNG_SKIRT_STORE_DIR
+    assert Config.TNG_SKIRT_STORE_DIR == "/from/variable"
+    assert "tng_store_dir" not in settings_module._process_values
+
+
+def test_a_folder_refuses_a_value_that_is_not_a_path():
+    with pytest.raises(TypeError, match="setting data_dir must be"):
+        Config.DATA_DIR = 3
+    assert isinstance(Config.DATA_DIR, str)
+
+
+def test_the_namespace_of_the_class_holds_plain_text():
+    """``vars(Config)`` gives text, as the config snapshot and the CLI golden read it."""
+    for name in ("DATA_DIR", "EUCLID_PSF_DIR", "TNG_SKIRT_STORE_DIR"):
+        assert isinstance(vars(Config)[name], str)

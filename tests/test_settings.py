@@ -6,6 +6,7 @@ import dataclasses
 import re
 import threading
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
@@ -15,6 +16,7 @@ from euclid_polish.settings import (
     SETTING_NAMES,
     VARIABLES,
     Settings,
+    environment_settings,
     get_settings,
     settings_context,
 )
@@ -24,17 +26,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.fixture
 def no_variables(monkeypatch):
-    """An environment without any ``EUCLID_POLISH_*`` variable."""
+    """No ``EUCLID_POLISH_*`` variable and no process-wide value, such as the ones tests/conftest.py sets."""
     for variable in VARIABLES:
         monkeypatch.delenv(variable.name, raising=False)
-
-
-@pytest.fixture
-def process_values():
-    """Forget the process-wide values that a test sets."""
-    before = settings_module._process_values
-    yield
-    settings_module._process_values = before
+    monkeypatch.setattr(settings_module, "_process_values", MappingProxyType({}))
 
 
 def test_without_variables_the_settings_are_the_defaults(no_variables):
@@ -49,6 +44,12 @@ def test_an_explicit_value_beats_the_variable_which_beats_the_default(no_variabl
     with settings_context(checkpoint_dir="/explicit"):
         assert get_settings().checkpoint_dir == "/explicit"
     assert get_settings().checkpoint_dir == "/from/variable"
+
+
+def test_the_environment_settings_leave_out_explicit_values(no_variables, monkeypatch):
+    monkeypatch.setenv("EUCLID_POLISH_DATA_DIR", "/from/variable")
+    with settings_context(data_dir="/explicit", allow_psf_fallback=True):
+        assert environment_settings() == Settings(data_dir="/from/variable")
 
 
 def test_variables_are_read_at_every_call(no_variables, monkeypatch):
@@ -172,7 +173,7 @@ def test_a_context_holds_only_in_its_thread(no_variables):
     assert seen == {"mine": "/mine", "other": "./data"}
 
 
-def test_process_values_hold_in_every_thread_and_yield_to_a_context(no_variables, process_values):
+def test_process_values_hold_in_every_thread_and_yield_to_a_context(no_variables):
     settings_module.set_process_value("data_dir", Path("/process"))
     seen = []
     thread = threading.Thread(target=lambda: seen.append(get_settings().data_dir))
@@ -185,7 +186,7 @@ def test_process_values_hold_in_every_thread_and_yield_to_a_context(no_variables
     assert get_settings().data_dir == "./data"
 
 
-def test_a_wrong_process_value_is_refused_at_once(process_values):
+def test_a_wrong_process_value_is_refused_at_once(no_variables):
     with pytest.raises(TypeError, match="setting disable_auto_ssh must be"):
         settings_module.set_process_value("disable_auto_ssh", "1")
 

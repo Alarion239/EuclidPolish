@@ -81,11 +81,11 @@ def test_config_with_the_variables_empty():
     }
 
 
-def test_the_folders_of_config_are_read_at_import(monkeypatch):
-    before = (Config.DATA_DIR, Config.EUCLID_PSF_DIR, Config.TNG_SKIRT_STORE_DIR)
+def test_the_folders_of_config_are_read_at_every_call(monkeypatch):
     monkeypatch.setenv("EUCLID_POLISH_DATA_DIR", "/later/data")
     monkeypatch.setenv("EUCLID_POLISH_TNG_STORE_DIR", "/later/store")
-    assert before == (Config.DATA_DIR, Config.EUCLID_PSF_DIR, Config.TNG_SKIRT_STORE_DIR)
+    assert (Config.DATA_DIR, Config.EUCLID_PSF_DIR, Config.TNG_SKIRT_STORE_DIR) == (
+        "/later/data", "/later/data/euclid_psf", "/later/store")
 
 
 def test_the_tng_switches_are_read_at_import(monkeypatch):
@@ -95,10 +95,10 @@ def test_the_tng_switches_are_read_at_import(monkeypatch):
     assert before == (Config.Tng.REQUIRE_DUST_FREE, Config.Tng.STAR_MASK)
 
 
-def test_writing_the_data_folder_moves_no_other_path(monkeypatch):
-    before = Config.EUCLID_PSF_DIR
+def test_writing_the_data_folder_moves_the_paths_not_written(monkeypatch):
+    monkeypatch.setattr(Config, "EUCLID_INFERENCE_DIR", "/written/inference")
     monkeypatch.setattr(Config, "DATA_DIR", "/moved")
-    assert before == Config.EUCLID_PSF_DIR
+    assert (Config.EUCLID_PSF_DIR, Config.EUCLID_INFERENCE_DIR) == ("/moved/euclid_psf", "/written/inference")
 
 
 # ------------------------------------------------------------------ read by functions, at every call

@@ -9,20 +9,106 @@ How the values came about is in ``docs/decisions/config.md``, under headings wit
 import math
 import os
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import ClassVar, Self, TypeGuard
 
 from euclid_polish.instrument import EUCLID, Band
-from euclid_polish.io.tolerant import truthy
+from euclid_polish.settings import (
+    DATA_PATHS,
+    DataPath,
+    Settings,
+    clear_process_value,
+    environment_settings,
+    get_settings,
+    set_process_value,
+)
 
 #: Name of :class:`~euclid_polish.instrument.Band` in code that predates ``instrument.py``.
 BandConfig = Band
 
 
-class Config:
+class _FromSettings(str):
+    """A machine name of :class:`Config`. Read on the class, it is its setting now (:func:`get_settings`).
+
+    The text itself is what the environment gave at import, or the value last written. Only tools that read
+    the class namespace see it: ``vars(Config)``, and monkeypatch and mock, which put it back on undo.
+    """
+
+    setting: str
+    written: bool
+
+    def __new__(cls, text: str, setting: str, *, written: bool) -> Self:
+        name = super().__new__(cls, text)
+        name.setting, name.written = setting, written
+        return name
+
+    def __get__(self, instance: object, owner: type | None = None) -> str:
+        return _setting_text(self.setting, get_settings())
+
+
+def _is_data_path(setting: str) -> TypeGuard[DataPath]:
+    return setting in DATA_PATHS
+
+
+def _setting_text(setting: str, settings: Settings) -> str:
+    """A folder field or a data path of ``settings``."""
+    value = settings.path(setting) if _is_data_path(setting) else getattr(settings, setting)
+    if not isinstance(value, str):
+        raise TypeError(f"setting {setting} is not a folder")
+    return value
+
+
+def _machine(setting: str) -> _FromSettings:
+    """A machine name of :class:`Config` for ``setting``, with the text that the environment gives now."""
+    return _FromSettings(_setting_text(setting, environment_settings()), setting, written=False)
+
+
+def _write(current: _FromSettings, value: object) -> _FromSettings:
+    """Set the setting of ``current`` to ``value`` for the whole process.
+
+    A machine name that monkeypatch or mock puts back restores the state it stands for: the written value, or
+    no explicit value at all.
+    """
+    if isinstance(value, _FromSettings) and value.setting == current.setting:
+        if value.written:
+            set_process_value(value.setting, str(value))
+        else:
+            clear_process_value(value.setting)
+        return value
+    stored = set_process_value(current.setting, value)
+    return _FromSettings(str(stored), current.setting, written=True)
+
+
+class _ConfigType(type):
+    """The class of :class:`Config`: a write to a machine name sets its setting, and a delete forgets it."""
+
+    def __setattr__(cls, name: str, value: object) -> None:
+        current = cls.__dict__.get(name)
+        super().__setattr__(name, _write(current, value) if isinstance(current, _FromSettings) else value)
+
+    def __delattr__(cls, name: str) -> None:
+        current = cls.__dict__.get(name)
+        if not isinstance(current, _FromSettings):
+            super().__delattr__(name)
+            return
+        clear_process_value(current.setting)
+        super().__setattr__(name, _machine(current.setting))
+
+
+def _folder_name(path: DataPath) -> str:
+    """The name of the folder of a data path, which ``euclid_polish.settings`` declares."""
+    _, (name,) = DATA_PATHS[path]
+    return name
+
+
+class Config(metaclass=_ConfigType):
     """Configuration constants for EuclidPolish.
 
     Names ending in ``_E`` are electrons, summed over the exposure stack unless the comment says
     otherwise. "LR" pixels are 0.10" and "HR" pixels 0.05" on a side.
+
+    The folders and data paths are machine settings (:mod:`euclid_polish.settings`): reading one gives
+    ``get_settings()`` now, writing one sets it for the whole process, and deleting one forgets the written
+    value. A data path that was not written follows ``DATA_DIR``. New code uses :func:`get_settings`.
     """
 
     # =====================================================================
@@ -31,44 +117,32 @@ class Config:
 
     # Root of every data folder (cutouts, PSFs, TFRecords, figures). Jobs point it at scratch storage
     # through the environment.
-    DATA_DIR = os.environ.get("EUCLID_POLISH_DATA_DIR", "./data")
-    COSMOS_POPULATION_PRIOR_PATH = os.path.join(
-        DATA_DIR, "population_comparison", "cosmos2025",
-        "cosmos2025_population_prior.npz",
-    )
-    JOINT_GALAXY_POPULATION_FIT_PATH = os.path.join(
-        DATA_DIR, "population_comparison", "cosmos2025",
-        "joint_population_fit.json",
-    )
-    EUCLID_POPULATION_CATALOG_PATH = os.path.join(
-        DATA_DIR, "population_comparison", "euclid_population.csv",
-    )
-    EUCLID_POPULATION_META_PATH = os.path.join(
-        DATA_DIR, "population_comparison", "euclid_population_meta.json",
-    )
-    EUCLID_PHZ_PDF_PATH = os.path.join(
-        DATA_DIR, "population_comparison", "euclid_population_phz_pdf.npz",
-    )
+    DATA_DIR: str = _machine("data_dir")
+    COSMOS_POPULATION_PRIOR_PATH: str = _machine("cosmos_population_prior_path")
+    JOINT_GALAXY_POPULATION_FIT_PATH: str = _machine("joint_galaxy_population_fit_path")
+    EUCLID_POPULATION_CATALOG_PATH: str = _machine("euclid_population_catalog_path")
+    EUCLID_POPULATION_META_PATH: str = _machine("euclid_population_meta_path")
+    EUCLID_PHZ_PDF_PATH: str = _machine("euclid_phz_pdf_path")
 
-    COSMOS2025_CATALOG_PATH    = os.path.join(DATA_DIR, "COSMOS2025/cosmos2025.fits")
+    COSMOS2025_CATALOG_PATH: str = _machine("cosmos2025_catalog_path")
     COSMOS2025_HDU_PHOTOMETRY = 1       # PHOTOMETRY HOTCOLD AND SE++
     COSMOS2025_HDU_LEPHARE    = 2       # LEPHARE photo-z + physical params
     COSMOS2025_HDU_BD         = 6       # B+D bulge+disk decomposition
-    DEFAULT_OUTPUT_DIR        = os.path.join(DATA_DIR, "euclid_stars")
-    EUCLID_PSF_DIR            = os.path.join(DATA_DIR, "euclid_psf")
+    DEFAULT_OUTPUT_DIR: str = _machine("default_output_dir")
+    EUCLID_PSF_DIR: str = _machine("euclid_psf_dir")
     CATALOG_FILE = "stars.csv"
     CUTOUTS_SUBDIR = "cutouts"
 
     # Visualization output
-    VIS_DIR              = os.path.join(DATA_DIR, "vis")
-    VIS_CUTOUTS_DIR      = os.path.join(DATA_DIR, "vis/cutouts")
-    VIS_PSF_DIR          = os.path.join(DATA_DIR, "vis/psf")
-    VIS_CLEAN_DIR        = os.path.join(DATA_DIR, "vis/clean")
-    VIS_DIRTY_DIR        = os.path.join(DATA_DIR, "vis/dirty")
-    VIS_STAR_POSITIONS   = os.path.join(DATA_DIR, "vis/star_positions.png")
+    VIS_DIR: str = _machine("vis_dir")
+    VIS_CUTOUTS_DIR: str = _machine("vis_cutouts_dir")
+    VIS_PSF_DIR: str = _machine("vis_psf_dir")
+    VIS_CLEAN_DIR: str = _machine("vis_clean_dir")
+    VIS_DIRTY_DIR: str = _machine("vis_dirty_dir")
+    VIS_STAR_POSITIONS: str = _machine("vis_star_positions")
 
     # Folder of the older, unversioned TFRecords. Current records are in RECORDS_DIR_V2.
-    RECORDS_DIR          = os.path.join(DATA_DIR, "images/records")
+    RECORDS_DIR: str = _machine("records_dir")
 
     # =====================================================================
     # Command-line defaults and text output
@@ -431,33 +505,27 @@ class Config:
 
     # Only its parent folder matters: it holds ``ensemble/`` (the members) and
     # ``ensemble_registry.json``. Nothing loads a model from this folder itself.
-    DEFAULT_CHECKPOINT_DIR       = os.environ.get(
-        "EUCLID_POLISH_CKPT_DIR", "./ckpt/wdsr",
-    )
+    DEFAULT_CHECKPOINT_DIR: str = _machine("checkpoint_dir")
     # The lab notebook (euclid_polish.tracking). It is not in git; a copy is kept in lab storage.
-    TRACKING_DIR                 = os.environ.get(
-        "EUCLID_POLISH_TRACKING_DIR", "./tracking",
-    )
+    TRACKING_DIR: str = _machine("tracking_dir")
     # Git worktrees at the commit of a backup, with their own data and checkpoint folders, where old code
     # runs without touching live work (euclid_polish.tracking.timetravel). Not in git.
-    TIMETRAVEL_DIR               = os.environ.get(
-        "EUCLID_POLISH_TIMETRAVEL_DIR", "./.timetravel",
-    )
+    TIMETRAVEL_DIR: str = _machine("timetravel_dir")
     # Side of a training crop of stored record pairs, HR pixels (48 LR pixels). Smaller than the receptive
     # field of the default network, ~69 LR pixels. Crops of the live forward model take their side from the
     # setting hr_crop_size of the training recipe.
     DEFAULT_HR_CROP_SIZE         = 96
 
-    VIS_RECONSTRUCTION_DIR       = os.path.join(DATA_DIR, "vis/reconstruction")
+    VIS_RECONSTRUCTION_DIR: str = _machine("vis_reconstruction_dir")
     # Real-sky products per position: ``adhoc/`` (CLI and scripts/infer_euclid_cutout.py),
     # ``real_fields/`` (eval/real_tiles/cached_fields.py) and others, with band FITS and SR FITS. They are
     # kept, so that a position can be shown again without a download; the console serves them.
-    EUCLID_INFERENCE_DIR         = os.path.join(DATA_DIR, "euclid_inference")
+    EUCLID_INFERENCE_DIR: str = _machine("euclid_inference_dir")
 
     # Catalogs of evaluation targets: CSV files with columns ``id,ra,dec[,grade]``.
-    EVAL_CATALOG_DIR             = os.path.join(DATA_DIR, "eval_catalogs")
+    EVAL_CATALOG_DIR: str = _machine("eval_catalog_dir")
     # One folder per evaluation run, with one folder per object and a ``manifest.csv``.
-    EVAL_RESULTS_DIR             = os.path.join(DATA_DIR, "eval_results")
+    EVAL_RESULTS_DIR: str = _machine("eval_results_dir")
 
     # =====================================================================
     # PSF extraction and the Euclid archive
@@ -584,11 +652,11 @@ class Config:
     # =====================================================================
 
     # Multi-band TFRecords: (H, W, C) tensors with channel metadata and a schema version.
-    RECORDS_DIR_V2          = os.path.join(DATA_DIR, "images/records_v2")
+    RECORDS_DIR_V2: str = _machine("records_dir_v2")
 
     # Index of the provenance records. It can be rebuilt: the records themselves are sidecars next to the
     # data.
-    PROV_DIR            = os.path.join(DATA_DIR, "_prov")
+    PROV_DIR: str = _machine("prov_dir")
 
     # A PSF kernel on the HR grid reaches ceil(FACTOR x FWHM / pixel scale) pixels from its center, at
     # least MIN_HALF_PIXELS. The support grows with the FWHM of the band; a factor of 10 also holds the
@@ -598,7 +666,7 @@ class Config:
 
     # Star cutouts: ``<root>/<band>/star_<id>_<size>.fits``. An id is the same star in every band, and
     # ``stars.csv`` tracks which (band, size) files are valid.
-    STAR_CUTOUTS_ROOT = os.path.join(DATA_DIR, "euclid_stars/cutouts")
+    STAR_CUTOUTS_ROOT: str = _machine("star_cutouts_root")
 
     # =====================================================================
     # Groups of constants
@@ -633,7 +701,7 @@ class Config:
     @dataclass(frozen=True)
     class WebFetch:
         """Cache of files pulled from FASRC, and smoothing of job progress (euclid_polish/web)."""
-        CACHE_SUBDIR: str          = "_fasrc_cache"
+        CACHE_SUBDIR: str          = _folder_name("fasrc_cache_dir")
         MAX_PULL_BYTES: int        = 50 * 1024 * 1024        # per-file pull cap
         # An ePSF file holds the mean and every regional kernel: tens to hundreds of MB.
         MAX_PSF_PULL_BYTES: int    = 512 * 1024 * 1024       # ePSF stack pull cap
@@ -646,10 +714,10 @@ class Config:
     @dataclass(frozen=True)
     class EuclidSky:
         """Folders of downloaded sky cutouts: noise sampling and archive fields."""
-        SKY_SUBDIR: str               = "euclid_sky"
+        SKY_SUBDIR: str               = _folder_name("euclid_sky_dir")
         CUTOUTS_SUBDIR: str           = "cutouts"
         SKY_CATALOG_FILENAME: str     = "sky_positions.csv"
-        ARCHIVE_FIELDS_SUBDIR: str    = "archive_fields"
+        ARCHIVE_FIELDS_SUBDIR: str    = _folder_name("euclid_archive_fields_dir")
         ARCHIVE_FIELDS_MANIFEST_FILENAME: str = "archive_fields_manifest.json"
 
     @dataclass(frozen=True)
@@ -660,7 +728,7 @@ class Config:
         galaxy has a folder ``<SKIRT_SUBDIR>/<subhalo_id>/`` with the dusty frames
         (``TNG<id>_O<k>_Euclid_<band>.fits``) and their dust-free ``_nodust`` twins.
         """
-        SKIRT_SUBDIR: str  = "tng_skirt"
+        SKIRT_SUBDIR: str  = _folder_name("tng_skirt_dir")
         # One line with the personal TNG API token. It stays in this file and never passes through a
         # console form or database.
         API_KEY_FILE: str  = "~/.tng_api_key"
@@ -671,11 +739,11 @@ class Config:
         # True: a galaxy without dust-free twins is an error and not part of the atlas (generation jobs set
         # it). False: its frames are used unmasked (local atlases, tests). The twins measure the dust box
         # below and, with STAR_MASK, mask the frames.
-        REQUIRE_DUST_FREE: bool = truthy(os.environ.get("EUCLID_POLISH_TNG_REQUIRE_DUST_FREE", ""))
+        REQUIRE_DUST_FREE: bool = get_settings().tng_require_dust_free
         # True: keep the dusty light only where a dust-free twin has light, plus a smooth glow around it
         # (SCATTER_GLOW_*). False: use the dusty frames whole. Read at import; the renderer fingerprint and
         # the version of the radius manifest follow it.
-        STAR_MASK: bool = truthy(os.environ.get("EUCLID_POLISH_TNG_STAR_MASK", ""))
+        STAR_MASK: bool = get_settings().tng_star_mask
         # Largest share of a donor's VIS light where no star is, in any direction: more means that SKIRT's
         # octree dust box shows (tng/box_light.py). The shares are bimodal, most below 0.5%.
         MAX_OUTSIDE_STAR_FRACTION: float = 0.01
@@ -722,16 +790,14 @@ class Config:
         }
 
     # --- Full paths of the folders named in these groups ---
-    EUCLID_SKY_DIR         = os.path.join(DATA_DIR, EuclidSky.SKY_SUBDIR)
-    EUCLID_ARCHIVE_FIELDS_DIR = os.path.join(
-        EUCLID_SKY_DIR, EuclidSky.ARCHIVE_FIELDS_SUBDIR,
-    )
-    TNG_SKIRT_DIR          = os.path.join(DATA_DIR, Tng.SKIRT_SUBDIR)
+    EUCLID_SKY_DIR: str = _machine("euclid_sky_dir")
+    EUCLID_ARCHIVE_FIELDS_DIR: str = _machine("euclid_archive_fields_dir")
+    TNG_SKIRT_DIR: str = _machine("tng_skirt_dir")
     # Permanent gzip copy of the SKIRT atlas in lab storage, or "" when the atlas is only in
     # TNG_SKIRT_DIR. Generation first restores what that folder lacks; ``python -m
     # euclid_polish.tng.atlas_store archive`` fills the copy (euclid_polish/tng/atlas_store.py).
-    TNG_SKIRT_STORE_DIR    = os.environ.get("EUCLID_POLISH_TNG_STORE_DIR", "")
-    FASRC_CACHE_DIR        = os.path.join(DATA_DIR, WebFetch.CACHE_SUBDIR)
+    TNG_SKIRT_STORE_DIR: str = _machine("tng_store_dir")
+    FASRC_CACHE_DIR: str = _machine("fasrc_cache_dir")
 
     @classmethod
     def get_band(cls, name: str) -> "BandConfig":
