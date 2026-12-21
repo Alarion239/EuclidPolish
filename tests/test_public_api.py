@@ -68,14 +68,15 @@ def test_top_level_names_are_exactly_the_documented_ones():
     assert set(PUBLIC) <= set(dir(ep))
 
 
-@pytest.mark.filterwarnings("ignore:euclid_polish.Config is deprecated:DeprecationWarning")
 @pytest.mark.parametrize("name", PUBLIC)
 def test_top_level_name_resolves(name):
     module = PUBLIC[name]
     if name in ("noise", "artifacts"):
         assert getattr(ep, name) is importlib.import_module(f"{module}.{name}")
         return
-    assert getattr(ep, name) is getattr(importlib.import_module(module), name)
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "euclid_polish.Config is deprecated", DeprecationWarning)
+        assert getattr(ep, name) is getattr(importlib.import_module(module), name)
 
 
 @pytest.mark.parametrize(("package", "names"), [
