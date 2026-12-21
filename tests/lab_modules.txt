@@ -76,8 +76,10 @@ euclid_polish.visualization.imageset_plot
 euclid_polish.visualization.methods
 euclid_polish.visualization.presentation_style
 
-# The cluster's training runs, the training-log plots and the grid detector of the battery.
+# The cluster's training runs and the text of their settings, the training-log plots and the grid
+# detector of the battery.
 euclid_polish.training.members
+euclid_polish.training.setting_text
 euclid_polish.training.staging
 euclid_polish.training.log_plot
 euclid_polish.training.grid_penalty
