@@ -10,6 +10,8 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
+from euclid_polish import _training_defaults as defaults
+
 #: Named settings of the Euclid model: field of
 #: :class:`~euclid_polish.sky.observation.observation_simulator.ObservationSimulatorConfig` to value. Fields
 #: that a recipe does not name keep the class default.
@@ -24,17 +26,13 @@ from typing import Any
 #:     PSF and pixels only: no noise, no artifacts, no saturation.
 RECIPES: Mapping[str, Mapping[str, Any]] = MappingProxyType({
     "training": MappingProxyType({
-        # Elastic warp of the PSF: displacement amplitude ~ Uniform(0, alpha_max) HR pixels, smoothed over
-        # sigma HR pixels. One warped PSF serves all sources of an exposure; the target is never deformed.
-        "psf_warp_prob": 1.0,
-        "psf_warp_alpha_max": 20.0,
-        "psf_warp_sigma": 3.0,
-        # Real fields keep most cores just above the well, so training shows both cases.
-        "saturation_mask_prob": 0.2,
-        # The blank pixels of the DR1 mosaics with the refitted persistence light (a tenth of the faint
-        # halo, a quarter more bright neighbors), see sky/observation/blank_pixels.py. A continued member
-        # keeps the release its origin.json names.
-        "blank_pixels": "dr1_light2",
+        # The PSF warp, the saturation blackout and the blank pixels are the defaults of the training
+        # settings of these names, which euclid_polish/_training_defaults.py explains.
+        "psf_warp_prob": defaults.PSF_WARP_PROB,
+        "psf_warp_alpha_max": defaults.PSF_WARP_ALPHA_MAX,
+        "psf_warp_sigma": defaults.PSF_WARP_SIGMA,
+        "saturation_mask_prob": defaults.SATURATION_MASK_PROB,
+        "blank_pixels": defaults.BLANK_PIXELS,
         # The bright-star model is off (sky/observation/bright_star_recipe.py).
         "bright_star_far_field": False,
         "nisp_psf_taper": False,

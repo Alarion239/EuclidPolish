@@ -175,12 +175,12 @@ class Config(metaclass=_ConfigType):
     # =====================================================================
 
     # Copies of the defaults of SkySimulatorConfig (euclid_polish/sky/generation/sky_config.py):
-    # DEFAULT_IMAGE_SIZE, GALAXY_DENSITY_ARCMIN2 and DEFAULT_STAR_DENSITY_ARCMIN2, and of the target blur
-    # of euclid_polish/training/target_blur.py: TARGET_PSF_FWHM_ARCSEC and TARGET_PSF_FWHM_MAX_ARCSEC. The
-    # library reads those homes.
+    # DEFAULT_IMAGE_SIZE, GALAXY_DENSITY_ARCMIN2 and DEFAULT_STAR_DENSITY_ARCMIN2, and of the largest target
+    # blur, TARGET_PSF_FWHM_MAX_ARCSEC of euclid_polish/training/target_blur.py. The library reads those
+    # homes. TARGET_PSF_FWHM_ARCSEC is computed from euclid_polish._training_defaults.
     DEFAULT_IMAGE_SIZE           = 256      # HR pixels
     DEFAULT_PIXEL_SCALE          = EUCLID.hr_scale_arcsec     # arcsec / HR pixel
-    TARGET_PSF_FWHM_ARCSEC      = 0.066
+    TARGET_PSF_FWHM_ARCSEC      = training_defaults.TARGET_PSF_FWHM_ARCSEC
     TARGET_PSF_FWHM_MAX_ARCSEC  = 2.0
     GALAXY_DENSITY_ARCMIN2 = 100.0
     DEFAULT_STAR_DENSITY_ARCMIN2 = 5.0e3 / 3600.0   # ≈ 1.389/arcmin²
@@ -203,20 +203,21 @@ class Config(metaclass=_ConfigType):
     # Observation settings of live training
     # =====================================================================
 
-    # Copies of the training observation recipe, RECIPES["training"] of euclid_polish/forward/recipes.py:
-    # the PSF warp, the saturation blackout, the blank pixels and the bright-star switches, and of the
-    # TRAIN_SATURATION_MASK_PROB_MAX beside it. The other copies are of TRAIN_GALAXY_FLUX_SCALE_RANGE of
+    # The defaults of ObservationSettings and SceneSettings are computed from
+    # euclid_polish._training_defaults: the PSF warp, the saturation blackout and the blank pixels, which
+    # the training observation recipe RECIPES["training"] of euclid_polish/forward/recipes.py reads too,
+    # and TRAIN_NISP_ARTEFACTS, TRAIN_GALAXY_BLUR_*, TRAIN_GALAXY_FLUX_SCALE_PROB and
+    # TRAIN_SMOOTH_LIGHT_PROB. The others are copies: of the bright-star switches of that recipe and the
+    # TRAIN_SATURATION_MASK_PROB_MAX beside it, of TRAIN_GALAXY_FLUX_SCALE_RANGE of
     # euclid_polish/training/settings.py, the smooth-light draw of euclid_polish/training/smooth_light.py,
     # the in-field switch of OnTheFlyForward (euclid_polish/training/forward_onthefly.py) and the cap of
     # sky/observation/bright_star_recipe.py. The library reads those homes, where the values are explained.
-    # TRAIN_NISP_ARTEFACTS, TRAIN_GALAXY_BLUR_*, TRAIN_GALAXY_FLUX_SCALE_PROB and TRAIN_SMOOTH_LIGHT_PROB
-    # are computed from euclid_polish._training_defaults.
-    TRAIN_PSF_WARP_PROB      = 1.0
-    TRAIN_PSF_WARP_ALPHA_MAX = 20.0
-    TRAIN_PSF_WARP_SIGMA     = 3.0
-    TRAIN_SATURATION_MASK_PROB = 0.2
+    TRAIN_PSF_WARP_PROB      = training_defaults.PSF_WARP_PROB
+    TRAIN_PSF_WARP_ALPHA_MAX = training_defaults.PSF_WARP_ALPHA_MAX
+    TRAIN_PSF_WARP_SIGMA     = training_defaults.PSF_WARP_SIGMA
+    TRAIN_SATURATION_MASK_PROB = training_defaults.SATURATION_MASK_PROB
     TRAIN_SATURATION_MASK_PROB_MAX = 0.5
-    TRAIN_BLANK_PIXELS = "dr1_light2"
+    TRAIN_BLANK_PIXELS = training_defaults.BLANK_PIXELS
     TRAIN_BRIGHT_STAR_FAR_FIELD = False
     TRAIN_NISP_PSF_TAPER = False
     TRAIN_OFF_FIELD_STARS = False

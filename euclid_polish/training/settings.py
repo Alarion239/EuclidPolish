@@ -27,7 +27,7 @@ from typing import Any, get_args, get_origin, get_type_hints
 # lowest layer, can import; its reason is written there. Other defaults are literals of their fields or
 # constants of the code that uses them.
 from euclid_polish import _training_defaults as defaults
-from euclid_polish.forward.recipes import RECIPES, TRAIN_SATURATION_MASK_PROB_MAX
+from euclid_polish.forward.recipes import TRAIN_SATURATION_MASK_PROB_MAX
 from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
 from euclid_polish.training import smooth_light, target_blur
@@ -89,10 +89,6 @@ TRAIN_GALAXY_FLUX_SCALE_RANGE = (10.0, 100.0)
 
 #: The validation metrics that the plateau guard can watch.
 _PLATEAU_METRICS = ("combined_loss", "psnr_stretched")
-
-#: The observation of live training: the recipe that generation uses too.
-_TRAINING = RECIPES["training"]
-
 
 #: Values of a setting that is off.
 OFF = (None, False, 0, "off")
@@ -415,16 +411,16 @@ class ObservationSettings(Settings):
 
     forward_onthefly: bool = _setting(False, flag, flag_takes_number=True, **_OF_THE_RUN)
     psf_subset: int | None = _setting(None, Optional(Whole(1)), stands_for=DEFAULT_PSF_SUBSET, **_OF_THE_RUN)
-    psf_warp_prob: float = _setting(_TRAINING["psf_warp_prob"], PROBABILITY, **_OF_THE_RUN)
-    psf_warp_alpha_max: float = _setting(_TRAINING["psf_warp_alpha_max"], NON_NEGATIVE, **_OF_THE_RUN)
-    psf_warp_sigma: float = _setting(_TRAINING["psf_warp_sigma"], NON_NEGATIVE, **_OF_THE_RUN)
-    saturation_mask_prob: float = _setting(_TRAINING["saturation_mask_prob"],
+    psf_warp_prob: float = _setting(defaults.PSF_WARP_PROB, PROBABILITY, **_OF_THE_RUN)
+    psf_warp_alpha_max: float = _setting(defaults.PSF_WARP_ALPHA_MAX, NON_NEGATIVE, **_OF_THE_RUN)
+    psf_warp_sigma: float = _setting(defaults.PSF_WARP_SIGMA, NON_NEGATIVE, **_OF_THE_RUN)
+    saturation_mask_prob: float = _setting(defaults.SATURATION_MASK_PROB,
                                            Between(0, TRAIN_SATURATION_MASK_PROB_MAX), **_OF_THE_RUN)
     noise_texture_jitter: bool = _setting(False, flag)
     nisp_artefacts: str = _choice(
         defaults.NISP_ARTEFACTS, nisp_artefacts.MODES, artefact_mode, absent="off",
         recorded_with={"nisp_artefacts_input_version": nisp_artefacts.INPUT_VERSION})
-    blank_pixels: str = _choice(_TRAINING["blank_pixels"], (*blank_pixel_releases(), "off"),
+    blank_pixels: str = _choice(defaults.BLANK_PIXELS, (*blank_pixel_releases(), "off"),
                                 blank_pixel_release, switch="forward_onthefly", absent="off")
     bright_stars: str = _setting("off", bright_star_recipe, switch="forward_onthefly", absent="off")
 
@@ -464,7 +460,7 @@ class SceneSettings(Settings):
     # About half a field of 510 pixels, and a whole number of LR pixels.
     hr_crop_size: int = _setting(256, Whole(1), **_OF_THE_RUN)
     target_psf_fwhm_arcsec: float = _setting(
-        target_blur.TARGET_PSF_FWHM_ARCSEC,
+        defaults.TARGET_PSF_FWHM_ARCSEC,
         Between(0, target_blur.TARGET_PSF_FWHM_MAX_ARCSEC, unit=" arcsec"),
         keyword="target_fwhm_arcsec", recorded=Recorded.ALWAYS, per_member=False)
     galaxy_blur_prob: float = _setting(defaults.GALAXY_BLUR_PROB, PROBABILITY)

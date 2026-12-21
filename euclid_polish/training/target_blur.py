@@ -7,15 +7,16 @@ import math
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
+from euclid_polish import _training_defaults as defaults
 from euclid_polish.instrument import EUCLID
 
 # Finite support for the otherwise infinite Gaussian. The discrete radius is
 # the nearest whole pixel to 7 sigma (with a one-pixel minimum for non-zero
 # blur), matching scipy.ndimage's truncate convention.
 TARGET_GAUSSIAN_RADIUS_SIGMA = 7.0
-# FWHM (arcsec) of the Gaussian that blurs the training and evaluation target. It never changes the PSF of
-# the observed image. SceneSettings.target_psf_fwhm_arcsec takes it from here.
-TARGET_PSF_FWHM_ARCSEC = 0.066
+# FWHM (arcsec) of the Gaussian that blurs the training and evaluation target: the default of the setting
+# target_psf_fwhm_arcsec.
+TARGET_PSF_FWHM_ARCSEC = defaults.TARGET_PSF_FWHM_ARCSEC
 # Largest target FWHM (arcsec) that training and the viewer accept.
 TARGET_PSF_FWHM_MAX_ARCSEC = 2.0
 

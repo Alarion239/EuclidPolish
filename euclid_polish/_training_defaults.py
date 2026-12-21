@@ -23,6 +23,31 @@ runs, so a write here at run time changes neither the settings nor ``Config``.
 NUM_RES_BLOCKS = 32
 
 # ---------------------------------------------------------------------------------------------------------
+# ObservationSettings: the observation of live training, also the recipe "training" of generation
+# (RECIPES in euclid_polish/forward/recipes.py)
+# ---------------------------------------------------------------------------------------------------------
+
+# Elastic warp of the PSF: displacement amplitude ~ Uniform(0, alpha_max) HR pixels, smoothed over
+# sigma HR pixels. One warped PSF serves all sources of an exposure; the target is never deformed.
+PSF_WARP_PROB = 1.0
+PSF_WARP_ALPHA_MAX = 20.0
+PSF_WARP_SIGMA = 3.0
+# Real fields keep most cores just above the well, so training shows both cases.
+SATURATION_MASK_PROB = 0.2
+# The blank pixels of the DR1 mosaics with the refitted persistence light (a tenth of the faint
+# halo, a quarter more bright neighbors), see sky/observation/blank_pixels.py. A continued member
+# keeps the release its origin.json names.
+BLANK_PIXELS = "dr1_light2"
+
+# ---------------------------------------------------------------------------------------------------------
+# SceneSettings: the target
+# ---------------------------------------------------------------------------------------------------------
+
+# FWHM (arcsec) of the Gaussian that blurs the training and evaluation target. It never changes the PSF of
+# the observed image.
+TARGET_PSF_FWHM_ARCSEC = 0.066
+
+# ---------------------------------------------------------------------------------------------------------
 # ObservationSettings and SceneSettings: the augmentations a new run starts without
 # ---------------------------------------------------------------------------------------------------------
 

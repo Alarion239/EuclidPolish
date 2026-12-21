@@ -56,6 +56,12 @@ LIVE_FORWARD = inspect.signature(OnTheFlyForward.__init__).parameters
 #: holds their values under the setting's name in upper case. Every program, the lab's and the scripts
 #: included, reads these defaults with ``setting_default``.
 SETTING_NAMES: dict[str, str] = {
+    "TRAIN_PSF_WARP_PROB": "psf_warp_prob",
+    "TRAIN_PSF_WARP_ALPHA_MAX": "psf_warp_alpha_max",
+    "TRAIN_PSF_WARP_SIGMA": "psf_warp_sigma",
+    "TRAIN_SATURATION_MASK_PROB": "saturation_mask_prob",
+    "TRAIN_BLANK_PIXELS": "blank_pixels",
+    "TARGET_PSF_FWHM_ARCSEC": "target_psf_fwhm_arcsec",
     "TRAIN_NISP_ARTEFACTS": "nisp_artefacts",
     "TRAIN_GALAXY_BLUR_PROB": "galaxy_blur_prob",
     "TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC": "galaxy_blur_fwhm_max",
@@ -214,12 +220,7 @@ COPIES: dict[str, Any] = {
     "Color.SOLAR_AB_MAG": color.SOLAR_AB_MAG,
     "Color.RGB_SCHEMES": color.RGB_SCHEMES,
     "Color.PIVOT_WAVELENGTH_UM": color.PIVOT_WAVELENGTH_UM,
-    # euclid_polish.forward.recipes: the training observation recipe
-    "TRAIN_PSF_WARP_PROB": TRAINING["psf_warp_prob"],
-    "TRAIN_PSF_WARP_ALPHA_MAX": TRAINING["psf_warp_alpha_max"],
-    "TRAIN_PSF_WARP_SIGMA": TRAINING["psf_warp_sigma"],
-    "TRAIN_SATURATION_MASK_PROB": TRAINING["saturation_mask_prob"],
-    "TRAIN_BLANK_PIXELS": TRAINING["blank_pixels"],
+    # euclid_polish.forward.recipes: the bright-star switches of the training observation recipe
     "TRAIN_BRIGHT_STAR_FAR_FIELD": TRAINING["bright_star_far_field"],
     "TRAIN_NISP_PSF_TAPER": TRAINING["nisp_psf_taper"],
     "TRAIN_OFF_FIELD_STARS": TRAINING["off_field_stars"],
@@ -228,7 +229,6 @@ COPIES: dict[str, Any] = {
     # euclid_polish.training.settings
     "TRAIN_GALAXY_FLUX_SCALE_RANGE": settings.TRAIN_GALAXY_FLUX_SCALE_RANGE,
     # euclid_polish.training: the modules beside the settings
-    "TARGET_PSF_FWHM_ARCSEC": target_blur.TARGET_PSF_FWHM_ARCSEC,
     "TARGET_PSF_FWHM_MAX_ARCSEC": target_blur.TARGET_PSF_FWHM_MAX_ARCSEC,
     "TRAIN_SMOOTH_LIGHT_RE_ARCSEC": smooth_light.TRAIN_SMOOTH_LIGHT_RE_ARCSEC,
     "TRAIN_SMOOTH_LIGHT_SERSIC_N": smooth_light.TRAIN_SMOOTH_LIGHT_SERSIC_N,
@@ -340,12 +340,20 @@ def test_each_training_default_is_written_once():
 #: package (tests/test_run_pipeline_lazy_imports.py), so its training flags take the Config names.
 CONFIG_READERS = {"euclid_polish/config.py", "scripts/run_pipeline.py"}
 
+#: The names that the lab reads from Config, so that a write to one reaches it: the lab's evaluations blur
+#: their targets with Config.TARGET_PSF_FWHM_ARCSEC.
+READ_BY_THE_LAB = {"TARGET_PSF_FWHM_ARCSEC"}
+
 
 def test_no_program_reads_a_config_name_of_a_training_setting():
-    name = re.compile(r"\bConfig\s*\.\s*(" + "|".join(sorted(SETTING_NAMES, key=len, reverse=True)) + r")\b")
-    files = [path for folder in ("euclid_polish", "euclid_polish_lab", "scripts")
-             for path in sorted((REPOSITORY / folder).rglob("*.py"))
-             if str(path.relative_to(REPOSITORY)) not in CONFIG_READERS]
+    def names(folder: str) -> re.Pattern[str]:
+        read = sorted(set(SETTING_NAMES) - (READ_BY_THE_LAB if folder == "euclid_polish_lab" else set()),
+                      key=len, reverse=True)
+        return re.compile(r"\bConfig\s*\.\s*(" + "|".join(read) + r")\b")
+
     readers = {f"{path.relative_to(REPOSITORY)}: Config.{found[1]}, use setting_default({SETTING_NAMES[found[1]]!r})"
-               for path in files for found in name.finditer(path.read_text(encoding="utf-8"))}
+               for folder in ("euclid_polish", "euclid_polish_lab", "scripts")
+               for path in sorted((REPOSITORY / folder).rglob("*.py"))
+               if str(path.relative_to(REPOSITORY)) not in CONFIG_READERS
+               for found in names(folder).finditer(path.read_text(encoding="utf-8"))}
     assert not sorted(readers)
