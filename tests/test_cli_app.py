@@ -13,6 +13,7 @@ from astropy.io import fits
 
 import euclid_polish as ep
 from euclid_polish.cli import app
+from euclid_polish.config import Config
 from euclid_polish.forward import RECIPES
 from euclid_polish.training.recipe import TrainingRecipe
 from tests._inference_fixtures import field, save_member
@@ -204,7 +205,7 @@ def test_simulate_mistakes_leave_no_folder(tmp_path, capsys, monkeypatch):
     out = ["--out-dir", tmp_path / "out"]
     assert "choose from" in failure(capsys, "simulate", "--psf", "gaussian", "--recipe", "best", *out)
     assert "multiple of 2" in failure(capsys, "simulate", "--psf", "gaussian", "--size", 33, *out)
-    monkeypatch.setattr(ep.Config, "EUCLID_PSF_DIR", str(tmp_path / "none"))
+    monkeypatch.setattr(Config, "EUCLID_PSF_DIR", str(tmp_path / "none"))
     assert "--psf gaussian" in failure(capsys, "simulate", *out)
     assert not (tmp_path / "out").exists()
 

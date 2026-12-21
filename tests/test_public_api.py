@@ -13,7 +13,9 @@ from pathlib import Path
 import pytest
 
 import euclid_polish as ep
+from euclid_polish import config as config_module
 from euclid_polish._lazy import attach
+from euclid_polish.config import Config
 
 REPO = Path(__file__).resolve().parents[1]
 PACKAGE = REPO / "euclid_polish"
@@ -95,20 +97,26 @@ def test_each_package_exports_its_public_names(package, names):
 
 
 def test_config_of_the_package_warns_at_every_use():
-    from euclid_polish import config
-
     for _ in range(2):
         with pytest.warns(DeprecationWarning, match=r"use euclid_polish\.get_settings\(\)") as caught:
-            assert ep.Config is config.Config
+            assert ep.Config is Config
         assert len(caught) == 1 and caught[0].filename == __file__
     assert "Config" not in vars(ep)
+
+
+def test_importing_config_from_the_package_warns():
+    """The import statement asks the package twice (``hasattr``, then ``getattr``), so it may warn twice."""
+    names: dict[str, object] = {}
+    with pytest.warns(DeprecationWarning, match="euclid_polish.Config is deprecated") as caught:
+        exec(compile("from euclid_polish import Config", __file__, "exec"), names)
+    assert names["Config"] is Config
+    assert {warning.filename for warning in caught} == {__file__}
 
 
 def test_config_of_its_module_does_not_warn():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        from euclid_polish.config import Config
-        assert Config.DATA_DIR
+        assert config_module.Config.DATA_DIR
 
 
 def test_import_is_light():

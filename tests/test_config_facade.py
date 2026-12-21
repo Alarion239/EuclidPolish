@@ -104,11 +104,15 @@ def test_a_context_wins_over_a_written_folder(monkeypatch):
     assert Config.DATA_DIR == "/written"
 
 
-def test_deleting_a_folder_forgets_the_written_value(monkeypatch):
-    monkeypatch.setenv("EUCLID_POLISH_TNG_STORE_DIR", "/from/variable")
-    Config.TNG_SKIRT_STORE_DIR = "/written"
-    del Config.TNG_SKIRT_STORE_DIR
-    assert Config.TNG_SKIRT_STORE_DIR == "/from/variable"
+def test_deleting_a_folder_forgets_the_written_value():
+    before = vars(Config)["TNG_SKIRT_STORE_DIR"]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("EUCLID_POLISH_TNG_STORE_DIR", "/from/variable")
+        patch.setattr(Config, "TNG_SKIRT_STORE_DIR", "/written")
+        patch.delattr(Config, "TNG_SKIRT_STORE_DIR")
+        assert Config.TNG_SKIRT_STORE_DIR == "/from/variable"
+        assert "tng_store_dir" not in settings_module._process_values
+    assert vars(Config)["TNG_SKIRT_STORE_DIR"] is before
     assert "tng_store_dir" not in settings_module._process_values
 
 
