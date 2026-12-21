@@ -35,13 +35,6 @@ from euclid_polish.training import data, run_setup, settings, smooth_light, step
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from euclid_polish.training.models import common
 from euclid_polish.training.penalties import Penalties
-from euclid_polish.training.settings import (
-    ExecutionSettings,
-    NetworkSettings,
-    ObservationSettings,
-    SceneSettings,
-    ScheduleSettings,
-)
 from euclid_polish.training.spike_guard import SpikeLimits
 from euclid_polish.visualization import color
 from euclid_polish_lab.psf import star_clusters
@@ -58,6 +51,36 @@ DRIFT = inspect.signature(redshift.band_drift_factors).parameters
 FABER_JACKSON = inspect.signature(redshift.sigma_v_from_stellar_mass).parameters
 TRAINING = RECIPES["training"]
 LIVE_FORWARD = inspect.signature(OnTheFlyForward.__init__).parameters
+
+#: The ``Config`` names of training settings, with the setting's name. ``euclid_polish._training_defaults``
+#: holds their values under the setting's name in upper case. Every program, the lab's and the scripts
+#: included, reads these defaults with ``setting_default``.
+SETTING_NAMES: dict[str, str] = {
+    "TRAIN_NISP_ARTEFACTS": "nisp_artefacts",
+    "TRAIN_GALAXY_BLUR_PROB": "galaxy_blur_prob",
+    "TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC": "galaxy_blur_fwhm_max",
+    "TRAIN_GALAXY_FLUX_SCALE_PROB": "galaxy_flux_scale_prob",
+    "TRAIN_SMOOTH_LIGHT_PROB": "smooth_light_prob",
+    "DEFAULT_NUM_RES_BLOCKS": "num_res_blocks",
+    "DEFAULT_TRAIN_STEPS": "steps",
+    "DEFAULT_BATCH_SIZE": "batch_size",
+    "DEFAULT_EVALUATE_EVERY": "evaluate_every",
+    "LR_PEAK": "lr_peak",
+    "LR_FINAL": "lr_final",
+    "LR_WARMUP_STEPS": "lr_warmup_steps",
+    "PLATEAU_LR_ENABLED": "plateau_lr_enabled",
+    "PLATEAU_LR_FACTOR": "plateau_lr_factor",
+    "PLATEAU_LR_PATIENCE": "plateau_lr_patience",
+    "PLATEAU_LR_MIN_DELTA": "plateau_lr_min_delta",
+    "PLATEAU_LR_MIN_DELTA_REL": "plateau_lr_min_delta_rel",
+    "PLATEAU_LR_COOLDOWN": "plateau_lr_cooldown",
+    "PLATEAU_LR_MIN_LR": "plateau_lr_min_lr",
+    "PLATEAU_LR_METRIC": "plateau_lr_metric",
+    "PLATEAU_ROLLBACK_MIN_GAP": "plateau_rollback_min_gap",
+    "PLATEAU_LR_RECOVERY": "plateau_lr_recovery",
+    "TRAIN_STEPS_PER_CALL": "steps_per_call",
+    "TRAIN_DEVICE_PREFETCH": "device_prefetch",
+}
 
 #: The names that config.py computes from their home, so a write to one is never a stale copy.
 COMPUTED: dict[str, Any] = {
@@ -95,30 +118,7 @@ COMPUTED: dict[str, Any] = {
     "PSNR_PEAK_E": instrument.PSNR_PEAK_E,
     "PSNR_PEAK_STRETCHED": instrument.PSNR_PEAK_STRETCHED,
     # euclid_polish._training_defaults, which the fields of these settings read too
-    "TRAIN_NISP_ARTEFACTS": ObservationSettings.nisp_artefacts,
-    "TRAIN_GALAXY_BLUR_PROB": SceneSettings.galaxy_blur_prob,
-    "TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC": SceneSettings.galaxy_blur_fwhm_max,
-    "TRAIN_GALAXY_FLUX_SCALE_PROB": SceneSettings.galaxy_flux_scale_prob,
-    "TRAIN_SMOOTH_LIGHT_PROB": SceneSettings.smooth_light_prob,
-    "DEFAULT_NUM_RES_BLOCKS": NetworkSettings.num_res_blocks,
-    "DEFAULT_TRAIN_STEPS": ScheduleSettings.steps,
-    "DEFAULT_BATCH_SIZE": ScheduleSettings.batch_size,
-    "DEFAULT_EVALUATE_EVERY": ScheduleSettings.evaluate_every,
-    "LR_PEAK": ScheduleSettings.lr_peak,
-    "LR_FINAL": ScheduleSettings.lr_final,
-    "LR_WARMUP_STEPS": ScheduleSettings.lr_warmup_steps,
-    "PLATEAU_LR_ENABLED": ScheduleSettings.plateau_lr_enabled,
-    "PLATEAU_LR_FACTOR": ScheduleSettings.plateau_lr_factor,
-    "PLATEAU_LR_PATIENCE": ScheduleSettings.plateau_lr_patience,
-    "PLATEAU_LR_MIN_DELTA": ScheduleSettings.plateau_lr_min_delta,
-    "PLATEAU_LR_MIN_DELTA_REL": ScheduleSettings.plateau_lr_min_delta_rel,
-    "PLATEAU_LR_COOLDOWN": ScheduleSettings.plateau_lr_cooldown,
-    "PLATEAU_LR_MIN_LR": ScheduleSettings.plateau_lr_min_lr,
-    "PLATEAU_LR_METRIC": ScheduleSettings.plateau_lr_metric,
-    "PLATEAU_ROLLBACK_MIN_GAP": ScheduleSettings.plateau_rollback_min_gap,
-    "PLATEAU_LR_RECOVERY": ScheduleSettings.plateau_lr_recovery,
-    "TRAIN_STEPS_PER_CALL": ExecutionSettings.steps_per_call,
-    "TRAIN_DEVICE_PREFETCH": ExecutionSettings.device_prefetch,
+    **{name: settings.setting_default(setting) for name, setting in SETTING_NAMES.items()},
 }
 
 #: The names that config.py copies, because it cannot import their home.
@@ -280,41 +280,8 @@ def test_no_library_module_reads_a_copy():
     assert not sorted(readers)
 
 
-#: The ``Config`` names of training settings, with the setting's name. ``euclid_polish._training_defaults``
-#: holds their values under the setting's name in upper case. Every program, the lab's and the scripts
-#: included, reads these defaults with ``setting_default``.
-SETTING_NAMES: dict[str, str] = {
-    "TRAIN_NISP_ARTEFACTS": "nisp_artefacts",
-    "TRAIN_GALAXY_BLUR_PROB": "galaxy_blur_prob",
-    "TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC": "galaxy_blur_fwhm_max",
-    "TRAIN_GALAXY_FLUX_SCALE_PROB": "galaxy_flux_scale_prob",
-    "TRAIN_SMOOTH_LIGHT_PROB": "smooth_light_prob",
-    "DEFAULT_NUM_RES_BLOCKS": "num_res_blocks",
-    "DEFAULT_TRAIN_STEPS": "steps",
-    "DEFAULT_BATCH_SIZE": "batch_size",
-    "DEFAULT_EVALUATE_EVERY": "evaluate_every",
-    "LR_PEAK": "lr_peak",
-    "LR_FINAL": "lr_final",
-    "LR_WARMUP_STEPS": "lr_warmup_steps",
-    "PLATEAU_LR_ENABLED": "plateau_lr_enabled",
-    "PLATEAU_LR_FACTOR": "plateau_lr_factor",
-    "PLATEAU_LR_PATIENCE": "plateau_lr_patience",
-    "PLATEAU_LR_MIN_DELTA": "plateau_lr_min_delta",
-    "PLATEAU_LR_MIN_DELTA_REL": "plateau_lr_min_delta_rel",
-    "PLATEAU_LR_COOLDOWN": "plateau_lr_cooldown",
-    "PLATEAU_LR_MIN_LR": "plateau_lr_min_lr",
-    "PLATEAU_LR_METRIC": "plateau_lr_metric",
-    "PLATEAU_ROLLBACK_MIN_GAP": "plateau_rollback_min_gap",
-    "PLATEAU_LR_RECOVERY": "plateau_lr_recovery",
-    "TRAIN_STEPS_PER_CALL": "steps_per_call",
-    "TRAIN_DEVICE_PREFETCH": "device_prefetch",
-}
-
-
-@pytest.mark.parametrize("name", sorted(SETTING_NAMES))
-def test_a_config_name_is_the_default_of_its_setting(name):
-    setting = SETTING_NAMES[name]
-    assert same(getattr(Config, name), settings.setting_default(setting))
+@pytest.mark.parametrize("setting", sorted(SETTING_NAMES.values()))
+def test_the_home_holds_the_default_of_a_setting(setting):
     assert same(getattr(_training_defaults, setting.upper()), settings.setting_default(setting))
 
 
