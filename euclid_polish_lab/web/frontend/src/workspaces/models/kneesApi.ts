@@ -99,6 +99,9 @@ export type KneeField = {
   /** The field's noise σ per input band [VIS, Y, J, H] in e⁻: the weights of
    *  its shares (null before version 2). */
   noise_sigma_e?: number[] | null;
+  /** How many pixels were sampled; the samples themselves are read per field
+   *  (`kneeUrl.samples`), so a run record holds none. */
+  n_samples?: number;
   samples: KneeSamples;
 };
 
@@ -160,8 +163,10 @@ const enc = encodeURIComponent;
 export const kneeUrl = {
   runs: () => "/api/knee-attribution",
   models: () => "/api/knee-attribution/models",
-  // With every field's samples: the page does not load them one field at a time yet.
-  run: (id: string) => `/api/knee-attribution/${enc(id)}?fields=1`,
+  run: (id: string) => `/api/knee-attribution/${enc(id)}`,
+  /** One field's sampled pixels. */
+  samples: (id: string, spec: string, ref: string) =>
+    `/api/knee-attribution/${enc(id)}/samples?model=${enc(spec)}&field=${enc(ref)}`,
   /** POST: start a run (form: models, synthetic, tiles, per_class, seed). */
   start: () => "/api/knee-attribution",
   /** A field image by slugs (when the record carries no `image` URL). */
@@ -197,6 +202,9 @@ export const useKneeModels = (enabled = true) =>
 /** One run record (null id: idle); `poll` (ms) while it runs. */
 export const useKneeRun = (id: string | null | undefined, poll?: number) =>
   useResource<unknown>(id ? kneeUrl.run(id) : null, [id], { ttl: 5 * MIN, poll });
+/** One field's samples (null spec or ref: idle). */
+export const useKneeSamples = (id: string, spec: string | null, ref: string | null) =>
+  useResource<unknown>(spec && ref ? kneeUrl.samples(id, spec, ref) : null, [id, spec, ref], { ttl: 5 * MIN });
 export const useTileSources = (enabled: boolean) =>
   useResource<SourcesPayload>(enabled ? kneeUrl.sources() : null, [], { ttl: MIN });
 /** One source's tiles (null: idle, e.g. the source has none). */

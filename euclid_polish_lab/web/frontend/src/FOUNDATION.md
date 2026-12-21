@@ -1575,7 +1575,7 @@ workspace has its own subsection below (§11.7–§11.15).
 |---|---|---|
 | `/` Home | `workspaces/home/Dashboard.tsx` (+ `homeModel.ts` headlines and the notebook catch-up entry, `loop.ts` Loop strip / Running now / thumbnails) | — |
 | `synthetic` | `tabs/{Status,Records,Galaxies,Stars,Noise,Psf,Fields}.tsx` (+ `galaxies/`, `stars/`, `psf/`, `fields/`, `statusModel.ts`, `recordsModel.ts`, `noiseModel.ts`, `generate.tsx`, `header.tsx`) | `readiness`, `noisepos`, `archivefield`, `star`, `truth`, `psf`, `tng` |
-| `models` | `tabs/{Universal,Knees,Spectra,Train}.tsx` (+ `attribution/`, `MilestonesSection.tsx`, `MemberInspector.tsx`, `model.ts`, `universal.ts`, `production.ts`, `knees.ts`, `spectra.ts`, `trainModel.ts`, `trainParts.tsx`, `jobs.ts`, `notes.ts`, `common.tsx`, `testing/` the payload fixtures) | `member` |
+| `models` | `tabs/{Universal,Knees,Spectra,Train}.tsx` (+ `attribution/`, `MilestonesSection.tsx`, `MemberInspector.tsx`, `model.ts`, `universal.ts`, `scores.ts`, `scoresView/`, `realFacts.ts`, `ProductionCompare.tsx`, `knees.ts`, `spectra.ts`, `trainModel.ts`, `trainParts.tsx`, `jobs.ts`, `notes.ts`, `common.tsx`, `testing/` the payload fixtures) | `member` |
 | `sky` | `tabs/{Atlas,Targets,Compare}.tsx` (+ `atlas/`, `targets/`, `compare/`, `results/` the tile card and model picker, `src/sky/` Aladin engine) | `tile`, `source`, `realtile`, `experiment` |
 | `figures` | `tabs/{Plates,Sheet,Studies}.tsx` (+ `plates/`, `sheet/`, `grid/`, `studies/`) | `figure` |
 | `files` | `FilesPage.tsx` (`?fits=`, `?path=`, `dir`, `q`, `hdu`, `slice`, `view`) | `fits` |
@@ -1764,20 +1764,29 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   URLs redirect, `?inspect=` kept. A bare `/models` returns to the last tab visited. The
   data endpoints keep their `/ensemble/` prefix (API.md), and a model's checkpoint folder is
   `ckpt/ensemble/member_NNN`. `register.ts` registers the inspector kind `member`.
-- **Universal** (`universal.ts`, pure): a summary line (the best model and its training time
-  against production), callouts with confirmed jobs (`jobs.ts scoreUniversal`, `pullUniversal`:
-  the models that finished on FASRC; the failed ones are pulled from their own row), ONE plot by
-  training time (log hours, a dot per model colored by depth, a ring for a MIG slice, faded for
-  a stale score) or by training length, the long runs' milestones, the models table (Δ vs
-  production, a stale model's Δ marked `*`; real holes / R̃ from the newest Sky › Compare run that
-  scored THIS checkpoint) and the models on FASRC. "Make production…" (`jobs.ts setProduction`)
-  switches the production model after a confirm. Opening it reads caches only.
+- Names come from `shared/modelName` (short "257", "257 @ 200k"; long "EuclidPOLISH 257");
+  a model keeps one color (`modelColor`) on Scores, the milestone lines and Spectra.
+- **Scores** (`/models/universal`; `universal.ts`, `scores.ts`, pure): page actions on the
+  description line (Compare on real sky with the ticked rows, Log to notebook, Run); a sentence
+  that does not rank models when the test fields are older than a prior (`test_fields.predates`,
+  with a warning linking Synthetic › Records) or the scored models were trained on different
+  noise; callouts with confirmed jobs; ONE table of the models and the unscored milestones (each
+  run's last, `?ml=all` every one) with per-band ∫PSNR, Δ vs production (stale `*`), noise,
+  steps, status and a row menu (score, pull, copy the milestone scoring command, make
+  production); the plot by training time or length; the long runs' milestones (the longest run
+  first); the models on FASRC. No console job scores a milestone
+  (`scripts/process_milestones.py`). Opening it reads caches only.
 - **Knees** (`?view=` the attribution | the pixel types): which input knees a model reads, for
-  which pixels. **Spectra** (`?s=` power | coherence with the truth | direction): the power
-  spectra of up to eight models on the synthetic test fields. Both start their one job after a
-  confirm.
+  which pixels; a sentence per drawn model, a note when no run covers production, the view switch
+  and "New run…" on the description line. A run is read without samples; the field explorer asks
+  `GET /api/knee-attribution/<run>/samples` for the shown field. **Spectra** (`?s=` power |
+  coherence with the truth | direction): the power spectra of up to eight models on the synthetic
+  test fields; Power says the amplitude kept at the LR Nyquist, draws the transfer and keeps the
+  radial power in a collapsed section. Both start their one job after a confirm.
 - The model inspector (`member:member_279`) badges the production model, which cannot be
-  archived; an archived model is restored from its zip.
+  archived (Archive is in the "…" menu); an archived model is restored from its zip. A registered
+  model's inspector opens with "Compare with production…" and its per-band scores, real holes and
+  noise beside production's.
 - **Train** offers the two networks, POLISH and EuclidPOLISH, one row per model, then the data
   options and the schedule. Its fields, their help and the values it starts from come from the
   training recipe on the server (the `task_params` of `ensemble_train` and

@@ -18,6 +18,7 @@
      image URL (the backend's slug rule). */
 import { viridis } from "../../colors";
 import { formatNumber, formatPow10 } from "../../format";
+import { modelName, modelOfSpec } from "../shared/modelName";
 import type {
   ClassShares, KneeAggregate, KneeField, KneeModelChoice, KneeModelResult, KneeRunParams, KneeRunRecord, KneeRunSummary, KneeSamples,
   KneeSampling,
@@ -156,13 +157,14 @@ function normaliseSamples(raw: unknown): KneeSamples {
   };
 }
 
-function normaliseField(raw: Obj): KneeField {
+export function normaliseField(raw: Obj): KneeField {
   const shape = numbers(raw.shape);
   return {
     ref: str(raw.ref), kind: raw.kind === "real" ? "real" : "synthetic",
     shape: [Number.isFinite(shape[0]) ? shape[0] : 0, Number.isFinite(shape[1]) ? shape[1] : 0],
     image: typeof raw.image === "string" && raw.image ? raw.image : null,
     noise_sigma_e: Array.isArray(raw.noise_sigma_e) && raw.noise_sigma_e.length ? numbers(raw.noise_sigma_e) : null,
+    n_samples: numOr(raw.n_samples, normaliseSamples(raw.samples).band.length),
     samples: normaliseSamples(raw.samples),
   };
 }
@@ -220,15 +222,17 @@ export function electronText(v: number | null | undefined): string {
   return `${formatNumber(v, { sig: 2 })} e⁻`;
 }
 
-/** `universal:member_222` and `member:member_222` → "#222"; a spec that
- *  names no model folder stays as it is. */
-export function modelShort(spec: string): string {
-  const n = memberNumber(spec.slice(spec.indexOf(":") + 1));
-  return n ? `#${n}` : spec;
-}
+/** "222", "257 @ 200k" (`modelName`, short); an unknown spec stays. */
+export const modelShort = (spec: string): string => modelName(spec, "short");
 
 export const sharePct = (v: number | null | undefined, digits = 0) =>
   v == null || !Number.isFinite(v) ? "—" : `${(v * 100).toFixed(digits)}%`;
+
+/** Whether any of these runs' models is production's number (at any step). */
+export function runsCover(runs: readonly Pick<KneeRunSummary, "models">[], production: string): boolean {
+  const n = modelOfSpec(production)?.number;
+  return runs.some((r) => r.models.some((spec) => modelOfSpec(spec)?.number === n));
+}
 
 /* ── colors ───────────────────────────────────────────────────────────── */
 

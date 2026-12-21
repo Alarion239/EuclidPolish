@@ -13,6 +13,7 @@
 import { useMemo, type Dispatch, type SetStateAction } from "react";
 import { formatCount } from "../../../format";
 import { Button, Caption, Checkbox, Field, Input, NumberField, Section, Segmented, Skeleton } from "../../../ui";
+import { modelName } from "../../shared/modelName";
 import {
   KNEE_TILE_SOURCES, useKneeModels, useTileList, useTileSources, type KneeModelChoice, type KneeSampling, type TileList,
 } from "../kneesApi";
@@ -146,11 +147,11 @@ function RunBody({ draft, setDraft, busy, onStarted }: {
 
 function ModelRow({ m, on, onChange }: { m: KneeModelChoice; on: boolean; onChange: (on: boolean) => void }) {
   const knees = m.knees.length ? `${m.knees.length} knees, ${kneeLabel(Math.min(...m.knees))}–${kneeLabel(Math.max(...m.knees))}` : "";
-  const facts = [m.kind === "universal" ? "universal" : null, m.depth != null ? `depth ${m.depth}` : null, knees].filter(Boolean).join(" · ");
+  const facts = [m.depth != null ? `depth ${m.depth}` : null, knees].filter(Boolean).join(" · ");
   return (
     <div className="kn-pick__row" data-off={!m.available || undefined}>
       <Checkbox checked={on && m.available} disabled={!m.available} onChange={onChange}
-        title={m.available ? m.label : m.reason ?? "unavailable"}>
+        title={m.available ? modelName(m.spec) : m.reason ?? "unavailable"}>
         <span className="mdl-member">{modelShort(m.spec)}</span>
       </Checkbox>
       <span className="kn-pick__meta">{m.available ? facts : m.reason ?? "unavailable"}</span>

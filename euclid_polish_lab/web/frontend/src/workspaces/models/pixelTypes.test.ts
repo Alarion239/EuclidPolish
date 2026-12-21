@@ -25,11 +25,11 @@ describe("pixel types model", () => {
 
   it("labels analyses and comparisons", () => {
     expect(analysisLabel({ folder: "f", run_id: RUN, model: "universal:member_249", created: "", kinds: [], files: [],
-      params: { synthetic: 30, tiles: ["a", "b"], sampling: "mixed" } }, "25 Oct 07:40")).toBe("#249 · 25 Oct 07:40 · 30 synthetic + 2 real · mixed");
+      params: { synthetic: 30, tiles: ["a", "b"], sampling: "mixed" } }, "25 Oct 07:40")).toBe("249 · 25 Oct 07:40 · 30 synthetic + 2 real · mixed");
     expect(analysisLabel({ folder: "f", run_id: RUN, model: "universal:member_249", created: "", kinds: [], files: [],
-      params: { synthetic: 3, sampling: "class" } }, "now")).toBe("#249 · now · 3 synthetic");
+      params: { synthetic: 3, sampling: "class" } }, "now")).toBe("249 · now · 3 synthetic");
     expect(comparisonLabel({ folder: "c", models: { member_245: "universal:member_245", member_244: "universal:member_244" }, runs: {},
-      created: "", tag: "floor", kinds: [], files: [] }, "now")).toBe("#244 vs #245 · now · floor");
+      created: "", tag: "floor", kinds: [], files: [] }, "now")).toBe("244 vs 245 · now · floor");
     expect(analyseEstimate(1)).toBe("local job: 1 model, ~2 min");
     expect(analyseEstimate(4)).toBe("local job: 4 models, ~8 min");
   });
@@ -44,7 +44,7 @@ describe("pixel types model", () => {
     ];
     const refs = modelRefs(runs, (r) => r.id);
     expect(refs.map((r) => r.value)).toEqual(["r2|universal:member_244", "r2|universal:member_245", "r1|universal:member_238"]);
-    expect(refs[0].label).toBe("#244 · r2 · seed 0");
+    expect(refs[0].label).toBe("244 · r2 · seed 0");
     expect(pairCheck(refs[0], refs[1])).toEqual({ ok: true, notes: [] });
     expect(pairCheck(refs[0], refs[0]).error).toMatch(/two different/);
     expect(pairCheck(refs[0], refs[2]).error).toMatch(/different seeds \(0 and 7\)/);

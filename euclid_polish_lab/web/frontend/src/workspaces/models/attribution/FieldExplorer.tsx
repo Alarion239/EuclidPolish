@@ -12,8 +12,9 @@ import { useMemo, useState } from "react";
 import { useUrlState } from "../../../hooks/useUrlState";
 import { formatCount } from "../../../format";
 import { Caption, EmptyState, Segmented, Select, Toolbar, ToolbarGroup } from "../../../ui";
+import { useKneeSamples } from "../kneesApi";
 import {
-  dotTitle, electronText, fieldDots, fieldImageUrl, kneeLabel, modelShort, noiseText, parseLayer, sharePct, BAND_LABEL,
+  dotTitle, electronText, fieldDots, fieldImageUrl, kneeLabel, modelShort, noiseText, normaliseField, parseLayer, sharePct, BAND_LABEL,
   type FieldDot, type FieldSet, type ImageLayer, type KneeBand, type ShareKind,
 } from "../knees";
 import { ShareStack, type DrawnModel } from "./ClassBars";
@@ -32,7 +33,10 @@ export function FieldExplorer({ runId, models, band, set, kind = "gradient", col
     return mine.length ? mine : all;
   }, [model, set]);
   const field = fields.find((f) => f.ref === fieldRaw) ?? fields[0] ?? null;
-  const dots = useMemo(() => fieldDots(field, band, local ? "local" : "gradient"), [field, band, local]);
+  // the run record holds no samples: each field's are read when it is shown
+  const res = useKneeSamples(runId, field ? model?.spec ?? null : null, field?.ref ?? null);
+  const sampled = useMemo(() => (res.data ? normaliseField(res.data as Record<string, unknown>) : null), [res.data]);
+  const dots = useMemo(() => fieldDots(sampled, band, local ? "local" : "gradient"), [sampled, band, local]);
   const [hover, setHover] = useState<FieldDot | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
 
@@ -56,7 +60,7 @@ export function FieldExplorer({ runId, models, band, set, kind = "gradient", col
         )}
         <ToolbarGroup label="Field">
           <Select searchable size="sm" aria-label="Field" value={field.ref} onChange={(v) => { setField(v); setHover(null); }}
-            options={fields.map((f) => ({ value: f.ref, label: f.ref, hint: `${f.kind} · ${formatCount(f.samples.band.length)} samples` }))} />
+            options={fields.map((f) => ({ value: f.ref, label: f.ref, hint: `${f.kind} · ${formatCount(f.n_samples ?? f.samples.band.length)} samples` }))} />
         </ToolbarGroup>
         <ToolbarGroup label="Image">
           <Segmented<ImageLayer> size="sm" aria-label="Image layer" value={layer} onChange={setLayer}
@@ -93,7 +97,9 @@ export function FieldExplorer({ runId, models, band, set, kind = "gradient", col
                   Leads: {shown.dominant >= 0 ? `${kneeLabel(knees[shown.dominant])} (${sharePct(shown.shares[shown.dominant])})` : "—"}
                 </p>
               </>
-            ) : <p className="mdl-note">{formatCount(dots.length)} sampled pixels in {BAND_LABEL[band]}. Hover a dot for its class and knee shares.</p>}
+            ) : res.error ? <p className="mdl-note mdl-warn">Could not read this field's samples: {res.error.message}</p>
+              : res.loading ? <p className="mdl-note">Reading the sampled pixels…</p>
+                : <p className="mdl-note">{formatCount(dots.length)} sampled pixels in {BAND_LABEL[band]}. Hover a dot for its class and knee shares.</p>}
           </div>
         </div>
       </div>

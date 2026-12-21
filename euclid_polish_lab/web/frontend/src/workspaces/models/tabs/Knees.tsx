@@ -2,8 +2,9 @@
    multi-knee model relies on, for which pixels. Two views
    (?view=): the attribution below, and the pixel types (`pixel-types`:
    ../attribution/PixelTypes — which kinds of pixel a model reads through
-   which knee, and two models compared on the same pixels). From the top:
-   - the run panel (collapsible; open when there is no run yet): models,
+   which knee, and two models compared on the same pixels). The view switch
+   and "New run…" sit on the description line. From the top:
+   - the run panel (when asked for, and when there is no run yet): models,
      synthetic test fields, real tiles, samples per class, seed; Run asks
      first with the cost, then the job's progress;
    - the toolbar (URL state): the run (?run=, newest by default), the models
@@ -14,7 +15,8 @@
      before the local split notes it and draws the receptive field's), or
      the ablation (the class bars only; the other views keep the
      receptive-field gradient);
-   - one summary line: which knee leads the faintest and the brightest pixels;
+   - one summary line: which knee leads the faintest and the brightest
+     pixels, for every model drawn; a note when no run covers production;
    - "Which knees matter for which pixels": knee share vs pixel brightness, a
      line per knee in a sequential ramp (faint knee → bright knee), a panel
      per model on shared axes, aggregated over all the run's fields; the
@@ -33,6 +35,7 @@ import Plot, { Legend, useLegend, type LegendItem, type Series } from "../../../
 import { useJob } from "../../../api/jobs";
 import { invalidate } from "../../../api/query";
 import { usePageActions } from "../../../app/palette";
+import { WorkspaceActions } from "../../../app/workspace";
 import { formatCount, formatDateTime } from "../../../format";
 import { useResolvedTheme } from "../../../state/prefs";
 import { useUrlState } from "../../../hooks/useUrlState";
@@ -41,13 +44,16 @@ import {
   Button, Callout, Caption, Details, EmptyState, JobProgress, MultiSelect, Num, Page, Segmented, Select, Skeleton, SummaryLine, Toolbar,
   ToolbarGroup,
 } from "../../../ui";
+import { Term } from "../../../ui/Term";
+import { modelName } from "../../shared/modelName";
+import { useModelCatalog } from "../api";
 import { LoadState } from "../common";
 import { JOB, useOnJobEnd } from "../jobs";
 import { useKneeRun, useKneeRuns, type KneeRunRecord } from "../kneesApi";
 import {
   BAND_LABEL, FIELD_SETS, KNEE_BANDS, KNEE_INPUTS, KNEE_RAMP, MAX_OVERLAY, SHARE_KINDS, brightnessExtent, brightnessLines, brightnessSamples,
   edgeLeads, effectiveInput, effectiveSplit, electronText, errorRows, isPerElectron, kneeLabel, kneeRamp, kneeUnion, modelShort,
-  normaliseRecord, normaliseRuns, overlayModels, parseBand, parseInput, parseSet, parseShare, runText, setsWithData, sharePct, slug,
+  normaliseRecord, normaliseRuns, overlayModels, parseBand, parseInput, parseSet, parseShare, runText, runsCover, setsWithData, sharePct, slug,
   type FieldSet, type KneeBand, type KneeInput, type ShareKind,
 } from "../knees";
 import { ClassBars, type DrawnModel } from "../attribution/ClassBars";
@@ -124,7 +130,7 @@ function BrightnessPanels({ models, set, band, input, kind, color, union }: {
         {drawn.map((p) => (
           <div key={p.m.spec} className="mdl-chart kn-chart" data-model={p.m.spec}>
             <h3 className="mdl-chart__title">
-              {modelShort(p.m.spec)}{p.m.result.depth != null ? ` · depth ${p.m.result.depth}` : ""} · {p.m.result.knees.length} knees ·{" "}
+              {modelName(p.m.spec)}{p.m.result.depth != null ? ` · depth ${p.m.result.depth}` : ""} · {p.m.result.knees.length} knees ·{" "}
               n = {formatCount(p.n)}
             </h3>
             <Plot {...lg.plotProps} xScale="log" xDomain={xDomain} xTicks={logTicks(xDomain, { maxTicks: 7 })} yDomain={[0, 1]}
@@ -196,26 +202,34 @@ export default function Knees() {
   const split = splitView.split;
   const inputView = useMemo(() => effectiveInput(inputParam, split, aggs), [inputParam, split, aggs]);
   const input = inputView.input;
-  const leads = useMemo(() => {
-    const first = drawn[0];
-    return first ? edgeLeads(brightnessLines(first.result.aggregate[set], band, first.result.knees, input, split)) : null;
-  }, [drawn, set, band, input, split]);
+  const leads = useMemo(() => drawn.flatMap((m) => {
+    const lead = edgeLeads(brightnessLines(m.result.aggregate[set], band, m.result.knees, input, split));
+    return lead.faint ? [{ spec: m.spec, faint: lead.faint, bright: lead.bright }] : [];
+  }), [drawn, set, band, input, split]);
+  const catalog = useModelCatalog();
+  const production = catalog.data?.production?.name ?? null;
+  const uncovered = !!production && runs.length > 0 && !runsCover(runs, production);
+  const runFor = (name: string) => {
+    setDraft((d) => ({ ...d, models: [`universal:${name}`] }));
+    setPanelOpen(true);
+  };
   const scope = split === "local" ? "local" : "gradient";
   const errors = rec ? errorRows(rec.errors) : [];
   const nFields = drawn[0]?.result.fields.filter((f) => f.kind === set).length ?? 0;
 
-  const runPanel = (
+  const runPanel = open && (
     <RunPanel open={open} onOpenChange={setPanelOpen} draft={draft} setDraft={setDraft} busy={jobRunning} onStarted={onStarted} />
   );
   const jobs = (job.job || job.error) && <div className="mdl-jobs"><JobProgress job={job.job} error={job.error} /></div>;
 
   const viewSwitch = (
-    <div className="mdl-row kn-view">
-      <Segmented<KneeView> aria-label="Knees view" value={view} onChange={setView}
+    <WorkspaceActions>
+      <Segmented<KneeView> size="sm" aria-label="Knees view" value={view} onChange={setView}
         options={(["attribution", "pixel-types"] as const).map((v) => ({
           value: v, label: v === "attribution" ? "Attribution" : "Pixel types", title: VIEW_TITLE[v],
         }))} />
-    </div>
+      <Button size="sm" icon="activity" aria-expanded={open} onClick={() => setPanelOpen(!open)}>New run…</Button>
+    </WorkspaceActions>
   );
   if (view === "pixel-types") {
     return (
@@ -247,6 +261,24 @@ export default function Knees() {
         )}>
         {runs.length > 0 && (
           <div className="mdl-stack">
+            {leads.length > 0 && (
+              <SummaryLine>
+                In {BAND_LABEL[band]} ({set} fields{split === "local" ? ", local 3×3" : ""}{input === "all" ? "" : `, ${input} input`}),
+                {leads.map((l) => (
+                  <span key={l.spec}>
+                    {" "}<Num>{modelName(l.spec)}</Num>: the faintest pixels (~{electronText(l.faint.x)}) lean on the{" "}
+                    <Num>{kneeLabel(l.faint.knee)}</Num> <Term id="knee">knee</Term> ({sharePct(l.faint.share)})
+                    {l.bright && <>, the brightest (~{electronText(l.bright.x)}) on the <Num>{kneeLabel(l.bright.knee)}</Num> knee
+                      ({sharePct(l.bright.share)})</>}.
+                  </span>
+                ))}
+              </SummaryLine>
+            )}
+            {uncovered && (
+              <Callout tone="info" dense action={<Button size="sm" onClick={() => runFor(production)}>New run for it…</Button>}>
+                No run covers production ({modelName(production)}).
+              </Callout>
+            )}
             <Toolbar label="Knee attribution view">
               <ToolbarGroup label="Run">
                 <Select size="sm" aria-label="Run" value={runId ?? ""} onChange={(v) => setRunParam(v === runs[0]?.id ? "" : v)}
@@ -280,16 +312,6 @@ export default function Knees() {
                     <p className="mdl-note mdl-warn">
                       This run predates the local split; re-run to see it. Showing the receptive-field gradient.
                     </p>
-                  )}
-                  {leads?.faint && (
-                    <SummaryLine>
-                      For <Num>{modelShort(drawn[0].spec)}</Num> in {BAND_LABEL[band]} ({set} fields
-                      {split === "local" ? ", local 3×3" : ""}{input === "all" ? "" : `, ${input} input`}), the faintest pixels
-                      (~{electronText(leads.faint.x)}) lean on the <Num>{kneeLabel(leads.faint.knee)}</Num> knee
-                      ({sharePct(leads.faint.share)})
-                      {leads.bright && <>, the brightest (~{electronText(leads.bright.x)}) on the <Num>{kneeLabel(leads.bright.knee)}</Num> knee
-                        ({sharePct(leads.bright.share)})</>}.
-                    </SummaryLine>
                   )}
                   <section className="mdl-stack mdl-stack--tight" aria-labelledby="kn-main-title">
                     <div className="mdl-row">

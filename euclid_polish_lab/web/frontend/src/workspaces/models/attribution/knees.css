@@ -120,8 +120,15 @@
 
 .kn-grid { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; overflow-x: auto; }
 .kn-grid__head, .kn-grid__row {
-  display: grid; gap: var(--s3); align-items: center; min-width: 1080px;
-  grid-template-columns: 7.5rem repeat(3, minmax(270px, 1fr)) minmax(180px, 220px);
+  display: grid; gap: var(--s3); align-items: center; min-width: 1060px;
+  grid-template-columns: 7rem repeat(3, minmax(268px, 1fr)) minmax(132px, 220px);
+}
+/* a narrower page: smaller stamps, so the last column stays on screen */
+@container (max-width: 1240px) {
+  .kn-grid:not(.kn-grid--pairs) .kn-grid__head, .kn-grid:not(.kn-grid--pairs) .kn-grid__row {
+    min-width: 780px; grid-template-columns: 5.5rem repeat(3, minmax(176px, 1fr)) minmax(108px, 220px);
+  }
+  .kn-grid:not(.kn-grid--pairs) .kn-stamp { width: 56px; height: 56px; }
 }
 .kn-grid--pairs .kn-grid__head, .kn-grid--pairs .kn-grid__row { grid-template-columns: 7.5rem repeat(3, minmax(270px, 1fr)); min-width: 900px; }
 .kn-grid__head { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text-dim); }

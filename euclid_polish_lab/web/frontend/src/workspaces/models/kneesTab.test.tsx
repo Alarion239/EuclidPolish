@@ -46,12 +46,23 @@ const formOf = (body: BodyInit | null | undefined): Record<string, string> => {
   return out;
 };
 
+/** `…/<run>/samples?model=&field=`: that field of the run's routed record,
+ *  as the server answers it (the run itself is asked without fields). */
+function samplesReply(url: string): Reply | undefined {
+  const m = /^(\/api\/knee-attribution\/[^/?]+)\/samples\?(.*)$/.exec(url);
+  if (!m) return undefined;
+  const q = new URLSearchParams(m[2]);
+  const run = routes[`GET ${m[1]}`]?.({}).body as { models?: Record<string, { fields?: { ref?: string }[] }> } | undefined;
+  const field = run?.models?.[q.get("model") ?? ""]?.fields?.find((f) => f.ref === q.get("field"));
+  return field ? { body: field } : undefined;
+}
+
 beforeEach(() => {
   calls = [];
   routes = {
     "GET /api/knee-attribution": () => ({ body: runs() }),
-    [`GET /api/knee-attribution/${RUN_ID}?fields=1`]: () => ({ body: record() }),
-    [`GET /api/knee-attribution/${OLD_RUN_ID}?fields=1`]: () => ({ body: failedRecord() }),
+    [`GET /api/knee-attribution/${RUN_ID}`]: () => ({ body: record() }),
+    [`GET /api/knee-attribution/${OLD_RUN_ID}`]: () => ({ body: failedRecord() }),
     "GET /api/knee-attribution/models": () => ({ body: catalogue() }),
     "GET /api/real/sources": () => ({ body: SOURCES }),
     "GET /api/real/poster": () => ({ body: POSTER_TILES }),
@@ -65,7 +76,7 @@ beforeEach(() => {
     const method = init.method ?? "GET";
     const form = formOf(init.body);
     calls.push({ url, method, form });
-    const r = routes[`${method} ${url}`]?.(form) ?? { status: 404, body: { ok: false, error: `no route ${url}` } };
+    const r = routes[`${method} ${url}`]?.(form) ?? samplesReply(url) ?? { status: 404, body: { ok: false, error: `no route ${url}` } };
     return new Response(JSON.stringify(r.body), { status: r.status ?? 200 });
   }));
   queryClient.clear();
@@ -88,7 +99,7 @@ const panels = () => [...document.querySelectorAll<HTMLElement>(".kn-chart")];
 /** The Plot's visually hidden summary: "N series; x: …". */
 const seriesCount = (fig: HTMLElement) => Number(/^(\d+) series/.exec(fig.querySelector(".plot .sr-only")?.textContent ?? "")?.[1] ?? NaN);
 const legendLabels = () => [...document.querySelectorAll(".plot-legend__label")].map((n) => n.textContent);
-/** A galaxy-core class bar's aria-label for the given shares (#222's knees). */
+/** A galaxy-core class bar's aria-label for the given shares (222's knees). */
 const coreLabel = (shares: number[]) => `galaxy core: ${KNEES_8.map((q, k) => `${kneeLabel(q)} ${sharePct(shares[k])}`).join(", ")}`;
 const splitRadio = (name: string) => within(screen.getByRole("radiogroup", { name: "Split" })).getByRole("radio", { name });
 
@@ -105,18 +116,29 @@ describe("knees tab", () => {
     expect(p222.dataset.model).toBe("universal:member_222");
     expect(seriesCount(p222)).toBe(8);
     expect(seriesCount(p221)).toBe(6);
-    expect(within(p222).getByText(/#222 · depth 16 · 8 knees · n = /)).toBeTruthy();
+    expect(within(p222).getByText(/222 · depth 16 · 8 knees · n = /)).toBeTruthy();
     expect(legendLabels()).toEqual(["10⁻³ e⁻", "10⁻² e⁻", "10⁻¹ e⁻", "1 e⁻", "10 e⁻", "10² e⁻", "10³ e⁻", "10⁴ e⁻"]);
-    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, #222, VIS, synthetic" })).toBeTruthy();
+    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, 222, VIS, synthetic" })).toBeTruthy();
     // the one-line answer: the faint bins lean on a faint knee, the bright on the brightest
     const line = document.querySelector(".ui-summary")?.textContent ?? "";
-    expect(line).toMatch(/^For #222 in VIS \(synthetic fields\), the faintest pixels .* lean on the 10⁻² e⁻ knee .* the brightest .* on the 10⁴ e⁻ knee/);
+    expect(line).toMatch(/^In VIS \(synthetic fields\), EuclidPOLISH 222: the faintest pixels .* lean on the 10⁻² e⁻ knee .* the brightest .* on the 10⁴ e⁻ knee/);
     expect(posts()).toHaveLength(0);
     expect(gets("/api/knee-attribution")).toHaveLength(1);
-    expect(gets(`/api/knee-attribution/${RUN_ID}?fields=1`)).toHaveLength(1);
+    expect(gets(`/api/knee-attribution/${RUN_ID}`)).toHaveLength(1);
     expect(gets("/api/knee-attribution/models")).toHaveLength(0);       // the run panel is closed
-    expect(screen.getByRole("button", { name: "New run" }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("button", { name: "New run…" }).getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText(/Per-electron weights/)).toBeNull();          // a version-2 record
+  });
+
+  it("says when no run covers production and offers a run of it", async () => {
+    routes["GET /api/models"] = () => ({ body: { models: [], production: { kind: "universal", name: "member_279" } } });
+    routes["GET /api/knee-attribution/models"] = () => ({ body: catalogue() });
+    show();
+    expect(await screen.findByText(/No run covers production \(EuclidPOLISH 279\)\./)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New run for it…" }));
+    expect(screen.getByRole("button", { name: "New run…" }).getAttribute("aria-expanded")).toBe("true");
+    expect(posts()).toHaveLength(0);
   });
 
   it("overlays only the models picked in the URL, and follows the band", async () => {
@@ -125,7 +147,7 @@ describe("knees tab", () => {
     expect(panels()[0].dataset.model).toBe("universal:member_221");
     expect(seriesCount(panels()[0])).toBe(6);
     expect(legendLabels()).toEqual(["10⁻¹ e⁻", "1 e⁻", "10 e⁻", "10² e⁻", "10³ e⁻", "10⁴ e⁻"]);
-    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, #221, H, synthetic" })).toBeTruthy();
+    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, 221, H, synthetic" })).toBeTruthy();
   });
 
   it("lists the classes in order with their n, synthetic and real apart; the ablation toggle changes the bars", async () => {
@@ -169,15 +191,15 @@ describe("knees tab", () => {
     await waitFor(() => expect(bar()).toBe(label(byInput(g)[0])));
     expect(bar()).not.toBe(label(g));
     expect(agree()).toBe(agreeAll);
-    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, #222, VIS, synthetic, VIS input" })).toBeTruthy();
-    expect(summary()).toMatch(/^For #222 in VIS \(synthetic fields, VIS input\), the faintest pixels/);
+    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, 222, VIS, synthetic, VIS input" })).toBeTruthy();
+    expect(summary()).toMatch(/^In VIS \(synthetic fields, VIS input\), EuclidPOLISH 222: the faintest pixels/);
     expect(summary()).not.toBe(summaryAll);
     expect(document.body.textContent).toContain("1 e⁻ ≈ 1σ in NISP but ≈ 0.06σ in VIS");
     expect(lastLocation).toContain("input=VIS");
 
     fireEvent.click(within(picker).getByRole("radio", { name: "Y" }));
     await waitFor(() => expect(bar()).toBe(label(byInput(g)[1])));
-    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, #222, VIS, synthetic, Y input" })).toBeTruthy();
+    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, 222, VIS, synthetic, Y input" })).toBeTruthy();
 
     fireEvent.click(within(picker).getByRole("radio", { name: "All (σ-weighted)" }));
     await waitFor(() => expect(bar()).toBe(label(g)));
@@ -194,22 +216,23 @@ describe("knees tab", () => {
     const summary = () => document.querySelector(".ui-summary")?.textContent ?? "";
     const dots = () => [...screen.getByRole("group", { name: "4 sampled pixels in VIS" }).querySelectorAll<SVGCircleElement>("circle")]
       .map((d) => d.dataset.knee);
+    await screen.findByRole("group", { name: "4 sampled pixels in VIS" });
     const crossRow = (name: string) => [...screen.getByRole("table", { name }).querySelectorAll("tbody tr")][0];
     const cells = (tr: Element) => [...tr.querySelectorAll("th, td")].map((c) => c.textContent);
     expect(within(screen.getByRole("radiogroup", { name: "Split" })).getAllByRole("radio").map((r) => r.textContent))
       .toEqual(["Gradient (receptive field)", "Gradient (local 3×3)", "Ablation"]);
     await waitFor(() => expect(dots()).toEqual(["5", "1", "6", "2"]));
     const agreeRf = agree();
-    expect(cells(crossRow("Cross-band shares, #222"))).toEqual(["VIS", "82%", "6%", "6%", "6%"]);
+    expect(cells(crossRow("Cross-band shares, 222"))).toEqual(["VIS", "82%", "6%", "6%", "6%"]);
     expect(document.body.textContent).toContain("Summed over the whole receptive field, mostly the surrounding sky");
 
     fireEvent.click(splitRadio("Gradient (local 3×3)"));
     await waitFor(() => expect(bar()).toBe(coreLabel(localSplit(KNEES_8, 300))));
     expect(agree()).toBe(agreeRf);
     expect(lastLocation).toContain("split=local");
-    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, #222, VIS, synthetic, local 3×3" })).toBeTruthy();
-    expect(summary()).toMatch(/^For #222 in VIS \(synthetic fields, local 3×3\), the faintest pixels .* lean on the 10⁻¹ e⁻ knee/);
-    expect(cells(crossRow("Cross-band shares, #222, local 3×3"))).toEqual(["VIS", "93%", "3%", "2%", "2%"]);
+    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, 222, VIS, synthetic, local 3×3" })).toBeTruthy();
+    expect(summary()).toMatch(/^In VIS \(synthetic fields, local 3×3\), EuclidPOLISH 222: the faintest pixels .* lean on the 10⁻¹ e⁻ knee/);
+    expect(cells(crossRow("Cross-band shares, 222, local 3×3"))).toEqual(["VIS", "93%", "3%", "2%", "2%"]);
     // galaxy core → 10³ e⁻, sky → 10⁻¹, star core → 10⁴, faint → 1 e⁻ (the fixture's local split leans on the knee nearest 10·b)
     expect(dots()).toEqual(["6", "2", "7", "3"]);
     expect(document.body.textContent).toContain("Summed only over the 3×3 LR pixels under the sample");
@@ -219,21 +242,21 @@ describe("knees tab", () => {
     expect((within(picker).getAllByRole("radio") as HTMLButtonElement[]).some((r) => r.disabled)).toBe(false);
     fireEvent.click(within(picker).getByRole("radio", { name: "Y" }));
     await waitFor(() => expect(bar()).toBe(coreLabel(byInput(localSplit(KNEES_8, 300))[1])));
-    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, #222, VIS, synthetic, local 3×3, Y input" })).toBeTruthy();
+    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, 222, VIS, synthetic, local 3×3, Y input" })).toBeTruthy();
     expect(agree()).toBe(agreeRf);
   });
 
   it("notes a version-2 record predates the local split and draws the receptive field's", async () => {
-    routes[`GET /api/knee-attribution/${RUN_ID}?fields=1`] = () => ({ body: v2Record() });
+    routes[`GET /api/knee-attribution/${RUN_ID}`] = () => ({ body: v2Record() });
     show("/models/knees?km=universal:member_222&split=local");
     expect(await screen.findByText(/^This run predates the local split; re-run to see it\./)).toBeTruthy();
     expect(lastLocation).toContain("split=local");
     expect(splitRadio("Gradient (receptive field)").getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, #222, VIS, synthetic" })).toBeTruthy();
-    expect(screen.getByRole("table", { name: "Cross-band shares, #222" })).toBeTruthy();
+    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, 222, VIS, synthetic" })).toBeTruthy();
+    expect(screen.getByRole("table", { name: "Cross-band shares, 222" })).toBeTruthy();
     const core = screen.getByRole("region", { name: "Synthetic fields · truth classes" }).querySelector<HTMLElement>(".kn-class[data-class='galaxy core']")!;
     expect(within(core).getByRole("img").getAttribute("aria-label")).toBe(coreLabel(peaked(KNEES_8, 300)));
-    const dots = [...screen.getByRole("group", { name: "4 sampled pixels in VIS" }).querySelectorAll<SVGCircleElement>("circle")];
+    const dots = [...(await screen.findByRole("group", { name: "4 sampled pixels in VIS" })).querySelectorAll<SVGCircleElement>("circle")];
     expect(dots.map((d) => d.dataset.knee)).toEqual(["5", "1", "6", "2"]);
     expect(screen.queryByText(/Per-electron weights/)).toBeNull();          // version 2 is noise-weighted
     expect(screen.queryByText(/predates the per-input split/)).toBeNull();
@@ -249,16 +272,16 @@ describe("knees tab", () => {
     expect(radios().every((r) => r.disabled)).toBe(true);
     expect(radios()[2].title).toBe("The ablation removes a knee in every input band at once");
     expect(screen.getByText("ablation: every input band at once")).toBeTruthy();
-    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, #222, VIS, synthetic" })).toBeTruthy();   // all inputs
+    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, 222, VIS, synthetic" })).toBeTruthy();   // all inputs
     // back to the gradient: the URL's Y input returns
     fireEvent.click(splitRadio("Gradient (receptive field)"));
-    expect(await screen.findByRole("figure", { name: "Knee share vs pixel brightness, #222, VIS, synthetic, Y input" })).toBeTruthy();
+    expect(await screen.findByRole("figure", { name: "Knee share vs pixel brightness, 222, VIS, synthetic, Y input" })).toBeTruthy();
     expect(radios().some((r) => r.disabled)).toBe(false);
     expect(screen.queryByText("ablation: every input band at once")).toBeNull();
   });
 
   it("warns on a per-electron (version 1) record and notes it predates the per-input split, drawing all inputs", async () => {
-    routes[`GET /api/knee-attribution/${RUN_ID}?fields=1`] = () => ({ body: v1Record() });
+    routes[`GET /api/knee-attribution/${RUN_ID}`] = () => ({ body: v1Record() });
     show("/models/knees?km=universal:member_222");
     expect(await screen.findByText(/^Per-electron weights \(record v1\): band and knee shares lean toward NISP; re-run for noise-weighted shares\.$/))
       .toBeTruthy();
@@ -266,7 +289,7 @@ describe("knees tab", () => {
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Input band" })).getByRole("radio", { name: "Y" }));
     expect(await screen.findByText(/This run predates the per-input split; re-run to see it/)).toBeTruthy();
     expect(lastLocation).toContain("input=Y");
-    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, #222, VIS, synthetic" })).toBeTruthy();
+    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, 222, VIS, synthetic" })).toBeTruthy();
     expect(within(screen.getByRole("radiogroup", { name: "Input band" })).getByRole("radio", { name: "All (σ-weighted)" }).getAttribute("aria-checked"))
       .toBe("true");
     expect(document.querySelector(".kn-noise")).toBeNull();                  // no noise σ before version 2
@@ -276,15 +299,15 @@ describe("knees tab", () => {
     show();
     const syn = await screen.findByRole("region", { name: "Synthetic fields · truth classes" });
     const core = syn.querySelector<HTMLElement>(".kn-class[data-class='galaxy core']")!;
-    expect(within(core).getAllByRole("img").map((b) => b.getAttribute("aria-label")?.split(":")[0])).toEqual(["galaxy core, #222", "galaxy core, #221"]);
-    const t = screen.getByRole("table", { name: "Cross-band shares, #222" });
+    expect(within(core).getAllByRole("img").map((b) => b.getAttribute("aria-label")?.split(":")[0])).toEqual(["galaxy core, 222", "galaxy core, 221"]);
+    const t = screen.getByRole("table", { name: "Cross-band shares, 222" });
     const rows = [...t.querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("th, td")].map((c) => c.textContent));
     expect(rows[0]).toEqual(["VIS", "82%", "6%", "6%", "6%"]);
     expect(rows[3]).toEqual(["H", "20%", "10%", "10%", "60%"]);
-    expect(screen.getByRole("table", { name: "Cross-band shares, #221" })).toBeTruthy();
+    expect(screen.getByRole("table", { name: "Cross-band shares, 221" })).toBeTruthy();
   });
 
-  it("draws the field explorer's sampled pixels as dots in their dominant knee's colour on the record's image", async () => {
+  it("draws the field explorer's pixels, read per field, as dots in their dominant knee's colour on the record's image", async () => {
     show("/models/knees?km=universal:member_222");
     const svg = await screen.findByRole("group", { name: "4 sampled pixels in VIS" });
     const img = screen.getByRole("img", { name: "test/0, SR VIS" });
@@ -310,23 +333,23 @@ describe("knees tab", () => {
     show("/models/knees?km=universal:member_221&set=real");
     const img = await screen.findByRole("img", { name: "poster/target_181255, SR VIS" });
     expect(img.getAttribute("src")).toBe(`/api/knee-attribution/${RUN_ID}/field/universal__member_221/poster__target_181255.png?band=VIS&layer=sr`);
-    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, #221, VIS, real" })).toBeTruthy();
+    expect(screen.getByRole("figure", { name: "Knee share vs pixel brightness, 221, VIS, real" })).toBeTruthy();
   });
 
   it("run panel: opening it only GETs; Run asks with the estimate and POSTs the picked models and fields", async () => {
     show();
     await waitFor(() => expect(panels()).toHaveLength(2));
-    fireEvent.click(screen.getByRole("button", { name: "New run" }));
+    fireEvent.click(screen.getByRole("button", { name: "New run…" }));
     const models = await screen.findByRole("group", { name: "Models to run" });
     const box = (name: RegExp) => within(models).getByRole("checkbox", { name }) as HTMLInputElement;
-    await waitFor(() => expect(box(/#223/).checked).toBe(true));
-    expect(box(/#222/).checked).toBe(true);
-    expect(box(/#221/).checked).toBe(true);
-    expect(box(/#211/).checked).toBe(false);
-    expect(box(/#224/).disabled).toBe(true);
+    await waitFor(() => expect(box(/223/).checked).toBe(true));
+    expect(box(/222/).checked).toBe(true);
+    expect(box(/221/).checked).toBe(true);
+    expect(box(/211/).checked).toBe(false);
+    expect(box(/224/).disabled).toBe(true);
     expect(within(models).getByText("no checkpoint: pull it from FASRC")).toBeTruthy();
-    expect(box(/#178/).disabled).toBe(true);
-    fireEvent.click(box(/#221/));
+    expect(box(/178/).disabled).toBe(true);
+    fireEvent.click(box(/221/));
     fireEvent.change(screen.getByRole("spinbutton", { name: "Synthetic test fields" }), { target: { value: "5" } });
     const tiles = await screen.findByRole("group", { name: "Real tiles" });
     fireEvent.change(screen.getByRole("textbox", { name: "Filter real tiles" }), { target: { value: "poster" } });
@@ -350,7 +373,7 @@ describe("knees tab", () => {
       models: "universal:member_223,universal:member_222", synthetic: "5", tiles: "poster/target_181255", per_class: "24", seed: "0",
     } });
     // the panel folds away and the job's progress shows; the runs list is read again
-    await waitFor(() => expect(screen.getByRole("button", { name: "New run" }).getAttribute("aria-expanded")).toBe("false"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "New run…" }).getAttribute("aria-expanded")).toBe("false"));
     await waitFor(() => expect(gets("/api/knee-attribution").length).toBeGreaterThan(1));
     await waitFor(() => expect(document.querySelector(".job-panel__label")?.textContent).toBe("Knee attribution"));
     expect(lastLocation).toBe("/models/knees");                        // the newest run (the new one) is shown
@@ -359,7 +382,7 @@ describe("knees tab", () => {
   it("refuses to run with nothing to attribute", async () => {
     routes["GET /api/real/sources"] = () => ({ body: { sources: [] } });
     show();
-    fireEvent.click(await screen.findByRole("button", { name: "New run" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New run…" }));
     await screen.findByRole("group", { name: "Models to run" });
     fireEvent.change(screen.getByRole("spinbutton", { name: "Synthetic test fields" }), { target: { value: "0" } });
     expect(await screen.findByText("Pick synthetic test fields or real tiles")).toBeTruthy();
@@ -373,7 +396,7 @@ describe("knees tab", () => {
     routes["GET /api/knee-attribution"] = () => ({ body: { runs: [] } });
     show();
     expect(await screen.findByText("No knee attribution runs yet")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "New run" }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: "New run…" }).getAttribute("aria-expanded")).toBe("true");
     expect(await screen.findByRole("group", { name: "Models to run" })).toBeTruthy();
     expect(posts()).toHaveLength(0);
   });
@@ -382,17 +405,17 @@ describe("knees tab", () => {
     show(`/models/knees?run=${OLD_RUN_ID}`);
     const alert = await screen.findByText("This run failed");
     const callout = alert.closest(".ui-callout") as HTMLElement;
-    expect(within(callout).getByText("#211")).toBeTruthy();
+    expect(within(callout).getByText("211")).toBeTruthy();
     expect(callout.textContent).toContain("OSError: no checkpoint for member_211");
     expect(panels()).toHaveLength(0);
-    expect(gets(`/api/knee-attribution/${OLD_RUN_ID}?fields=1`)).toHaveLength(1);
+    expect(gets(`/api/knee-attribution/${OLD_RUN_ID}`)).toHaveLength(1);
   });
 
   it("says what a cancelled run kept", async () => {
     routes["GET /api/knee-attribution"] = () => ({ body: { runs: [{ ...runs().runs[0], status: "cancelled" }] } });
     const rec = record({ status: "cancelled" });
     delete rec.models["universal:member_221"];
-    routes[`GET /api/knee-attribution/${RUN_ID}?fields=1`] = () => ({ body: rec });
+    routes[`GET /api/knee-attribution/${RUN_ID}`] = () => ({ body: rec });
     show();
     expect(await screen.findByText("This run was cancelled: it kept the 1 of 2 models it finished.")).toBeTruthy();
     await waitFor(() => expect(panels()).toHaveLength(1));
@@ -400,10 +423,10 @@ describe("knees tab", () => {
   });
 
   it("names partial errors of a finished run above its figures", async () => {
-    routes[`GET /api/knee-attribution/${RUN_ID}?fields=1`] = () => ({ body: record({ errors: { "universal:member_222|test/9": "ValueError: empty field" } }) });
+    routes[`GET /api/knee-attribution/${RUN_ID}`] = () => ({ body: record({ errors: { "universal:member_222|test/9": "ValueError: empty field" } }) });
     show();
     expect(await screen.findByText("1 part of this run failed")).toBeTruthy();
-    expect(screen.getByText("#222 › test/9")).toBeTruthy();
+    expect(screen.getByText("222 › test/9")).toBeTruthy();
     await waitFor(() => expect(panels()).toHaveLength(2));
   });
 });
@@ -448,7 +471,7 @@ describe("knees tab › pixel types", () => {
     await waitFor(() => expect(figureSrcs()).toContain(fileUrl(FOLDER, "groups_learned_synthetic_VIS.png")));
     expect(figureSrcs()).toContain(fileUrl(COMPARE, "compare_knee_synthetic.png"));
     expect(await screen.findByText(/36,921/)).toBeTruthy();
-    expect(document.querySelector(".ui-summary")?.textContent).toMatch(/#222, synthetic fields, VIS: 36,921 sampled pixels, noise σ = 20\.3 e⁻ per pixel; 4 knee types\./);
+    expect(document.querySelector(".ui-summary")?.textContent).toMatch(/222, synthetic fields, VIS: 36,921 sampled pixels, noise σ = 20\.3 e⁻ per pixel; 4 knee types\./);
     // the grouping: by the knee itself
     fireEvent.click(chip("Group by", "Knee"));
     await waitFor(() => expect(figureSrcs()).toContain(fileUrl(FOLDER, "groups_synthetic_VIS.png")));
@@ -461,12 +484,12 @@ describe("knees tab › pixel types", () => {
     expect((chip("Pixel types figure", "Chain rule") as HTMLButtonElement).disabled).toBe(true);    // not drawn
     expect(posts()).toHaveLength(0);
     expect(gets("/api/knee-attribution/pixel-types")).toHaveLength(1);
-    expect(gets(`/api/knee-attribution/${RUN_ID}?fields=1`)).toHaveLength(0);    // no run record in this view
+    expect(gets(`/api/knee-attribution/${RUN_ID}`)).toHaveLength(0);    // no run record in this view
   });
 
   it("Analyse… asks with the estimate and POSTs the run", async () => {
     show("/models/knees?view=pixel-types");
-    fireEvent.click(await screen.findByRole("button", { name: "Re-analyse…" }));      // #222 of the run is analyzed
+    fireEvent.click(await screen.findByRole("button", { name: "Re-analyse…" }));      // 222 of the run is analyzed
     const dlg = await screen.findByRole("alertdialog", { name: "Analyse the pixel types?" });
     expect(dlg.textContent).toContain("Local job: 2 models, ~4 min.");
     await answer("Analyse the pixel types?", "Analyse");
@@ -488,7 +511,7 @@ describe("knees tab › pixel types", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Model B" }), { target: { value: `${RUN_ID}|universal:member_222` } });
     await waitFor(() => expect((screen.getByRole("button", { name: "Compare…" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Compare…" }));
-    await answer("Compare #222 against #221?", "Compare");
+    await answer("Compare 222 against 221?", "Compare");
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0]).toMatchObject({ url: "/api/knee-attribution/pixel-types/compare",
       form: { a: `${RUN_ID}|universal:member_221`, b: `${RUN_ID}|universal:member_222` } });
@@ -506,7 +529,7 @@ describe("knees tab › pixel types", () => {
   it("run panel: mixed sampling posts its samples per band and turns the ablation off", async () => {
     show();
     await waitFor(() => expect(panels()).toHaveLength(2));
-    fireEvent.click(screen.getByRole("button", { name: "New run" }));
+    fireEvent.click(screen.getByRole("button", { name: "New run…" }));
     await screen.findByRole("group", { name: "Models to run" });
     fireEvent.click(chip("Sampling", "Mixed"));
     expect((screen.getByRole("checkbox", { name: "Ablation check" }) as HTMLInputElement).checked).toBe(false);

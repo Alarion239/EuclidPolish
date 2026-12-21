@@ -125,8 +125,8 @@ describe("labels and colours", () => {
     expect(electronText(1200)).toBe("1.2k e⁻");
     expect(electronText(0.003)).toBe("0.003 e⁻");
     expect(electronText(null)).toBe("—");
-    expect(modelShort("universal:member_222")).toBe("#222");
-    expect(modelShort("member:member_196")).toBe("#196");
+    expect(modelShort("universal:member_222")).toBe("222");
+    expect(modelShort("member:member_196")).toBe("196");
     expect(modelShort("production")).toBe("production");
   });
 
@@ -398,11 +398,11 @@ describe("the run form", () => {
 
 describe("runs and the URL", () => {
   it("describes a run in one line and lists errors", () => {
-    expect(runText(runs().runs[0], "2026-10-15 10:15")).toBe("2026-10-15 10:15 · #222, #221 · 2 synthetic + 1 real");
-    expect(runText(runs().runs[1], "d")).toBe("d · #211 · 5 synthetic · failed");
-    expect(runText(normaliseRuns({ runs: [{ ...runs().runs[0], status: "cancelled" }] })[0], "d")).toBe("d · #222, #221 · 2 synthetic + 1 real · cancelled");
+    expect(runText(runs().runs[0], "2026-10-15 10:15")).toBe("2026-10-15 10:15 · 222, 221 · 2 synthetic + 1 real");
+    expect(runText(runs().runs[1], "d")).toBe("d · 211 · 5 synthetic · failed");
+    expect(runText(normaliseRuns({ runs: [{ ...runs().runs[0], status: "cancelled" }] })[0], "d")).toBe("d · 222, 221 · 2 synthetic + 1 real · cancelled");
     expect(errorRows({ "universal:member_211": "boom", "universal:member_222|test/3": "bad field" })).toEqual([
-      { where: "#211", reason: "boom" }, { where: "#222 › test/3", reason: "bad field" }]);
+      { where: "211", reason: "boom" }, { where: "222 › test/3", reason: "bad field" }]);
   });
 
   it("overlays the picked models in the run (at most four), else the run's first", () => {
