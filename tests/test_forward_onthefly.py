@@ -386,8 +386,8 @@ def test_ensemble_train_step_forwards_onthefly_flags(monkeypatch):
     assert "--psf-warp-alpha-max 12" in cmd
     assert "--psf-warp-sigma 4" in cmd
     assert "--saturation-mask-prob 0.3" in cmd
-    # unchecked box → none of the on-the-fly flags
+    # unchecked box → off, and none of the settings that only the on-the-fly model reads
     cmd = " ".join(EnsembleTrainStep().build_command({
         "mode": "add", "count": "1", "steps": "1000",
         "crops_per_field": "8"}))
-    assert "--forward-onthefly" not in cmd and "--crops-per-field" not in cmd
+    assert "--forward-onthefly 0" in cmd and "--crops-per-field" not in cmd

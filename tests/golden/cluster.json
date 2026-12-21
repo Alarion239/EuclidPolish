@@ -2107,8 +2107,8 @@
     "#SBATCH --output=logs/pipeline/ensemble-train-20260921-141320-%A_%a.out",
     "#SBATCH --error=logs/pipeline/ensemble-train-20260921-141320-%A_%a.err"
    ],
-   "command": "scripts/train_ensemble.py --mode add --count 5 --member-names member_00,member_01,member_02,member_03,member_04 --steps 1000000 --loss l1 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --base-seed 12377 --array-task --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
-   "sha256": "621d2632515c52a8979b13af08df723beb882d4bb6e26f63a0f84ed0cd0b37ae"
+   "command": "scripts/train_ensemble.py --mode add --count 5 --member-names member_00,member_01,member_02,member_03,member_04 --steps 1000000 --num-res-blocks 32 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --forward-onthefly 0 --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4 --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --base-seed 12377 --array-task --batch-size 4 --evaluate-every 1000 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-min-delta-rel 0.01 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1",
+   "sha256": "0f3d414f747020675c4f66b5ac55f393c8d826ed86bbcedcd42f15beb4f8eda3"
   },
   "ensemble_train {\"base_seed\": \"7\", \"count\": \"2\", \"steps\": \"200000\"}": {
    "script": "logs/pipeline/ensemble-train-20260921-141320.sh",
@@ -2174,8 +2174,8 @@
     "#SBATCH --output=logs/pipeline/ensemble-train-20260921-141320-%A_%a.out",
     "#SBATCH --error=logs/pipeline/ensemble-train-20260921-141320-%A_%a.err"
    ],
-   "command": "scripts/train_ensemble.py --mode add --count 2 --member-names member_00,member_01 --steps 200000 --loss l1 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --base-seed 7 --array-task --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
-   "sha256": "3a5b86a2d3cf81c6f7ad3aad1d7f98ec2afb997f111bb18fed81a678ef36d633"
+   "command": "scripts/train_ensemble.py --mode add --count 2 --member-names member_00,member_01 --steps 200000 --num-res-blocks 32 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --forward-onthefly 0 --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4 --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --base-seed 7 --array-task --batch-size 4 --evaluate-every 1000 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-min-delta-rel 0.01 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1",
+   "sha256": "0a452c91a05c5376511afa14c51485de5c99884c9c5f2561fba263155363ccc0"
   },
   "ensemble_train {\"base_seed\": \"7\", \"count\": \"1\", \"partition\": \"gpu_test\", \"steps\": \"200000\", \"time_limit\": \"12:00:00\"}": {
    "script": "logs/pipeline/ensemble-train-20260921-141320.sh",
@@ -2241,8 +2241,8 @@
     "#SBATCH --output=logs/pipeline/ensemble-train-20260921-141320.out",
     "#SBATCH --error=logs/pipeline/ensemble-train-20260921-141320.err"
    ],
-   "command": "scripts/train_ensemble.py --mode add --count 1 --member-names member_00 --steps 200000 --loss l1 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --base-seed 7 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
-   "sha256": "09202e0d722c9ca327086ddc96bacfa944b4aed677912866a905be8aca9218c4"
+   "command": "scripts/train_ensemble.py --mode add --count 1 --member-names member_00 --steps 200000 --num-res-blocks 32 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --forward-onthefly 0 --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4 --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --base-seed 7 --batch-size 4 --evaluate-every 1000 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-min-delta-rel 0.01 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1",
+   "sha256": "3b1113511cae2077dae8d81896710b8e28a52b19a447122464e71bd829b9b1ee"
   },
   "ensemble_train {\"base_seed\": \"7\", \"count\": \"2\", \"partition\": \"gpu_test\", \"steps\": \"200000\", \"time_limit\": \"13:00:00\"}": "ValueError: gpu_test allows at most 12:00:00, not 13:00:00",
   "ensemble_train {\"array_max_parallel\": \"9\", \"members\": \"member_03, member_04,member_03\", \"mode\": \"continue\"}": {
@@ -2308,8 +2308,8 @@
     "#SBATCH --output=logs/pipeline/ensemble-train-20260921-141320-%A_%a.out",
     "#SBATCH --error=logs/pipeline/ensemble-train-20260921-141320-%A_%a.err"
    ],
-   "command": "scripts/train_ensemble.py --mode continue --members member_03,member_04 --extra-steps 50000 --loss l1 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --base-seed 12377 --array-task --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
-   "sha256": "2021628d70fabe4212161e23c239c6066bf274b60190875a7a7a3d3a7dfa8ae5"
+   "command": "scripts/train_ensemble.py --mode continue --members member_03,member_04 --extra-steps 50000 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --forward-onthefly 0 --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4 --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --base-seed 12377 --array-task --batch-size 4 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
+   "sha256": "a2c2ebc57d85be02d0a76ddb42165d7894a4b011307b59b8f762d18c7f1bc662"
   },
   "ensemble_train {\"continue_basis\": \"target\", \"members\": \"member_03\", \"mode\": \"continue\", \"target_steps\": \"900000\"}": {
    "script": "logs/pipeline/ensemble-train-20260921-141320.sh",
@@ -2374,8 +2374,8 @@
     "#SBATCH --output=logs/pipeline/ensemble-train-20260921-141320.out",
     "#SBATCH --error=logs/pipeline/ensemble-train-20260921-141320.err"
    ],
-   "command": "scripts/train_ensemble.py --mode continue --members member_03 --target-steps 900000 --loss l1 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --base-seed 12377 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
-   "sha256": "1ee54efe7aa551079657b1ad5b1d0a9972a6c7dac159d12863ef5688a045eda0"
+   "command": "scripts/train_ensemble.py --mode continue --members member_03 --target-steps 900000 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --forward-onthefly 0 --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4 --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --base-seed 12377 --batch-size 4 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
+   "sha256": "0ff0ba9cd239df1383cf95d5fa66dc8978a33110c1a2976f1b8b863fe660324a"
   },
   "ensemble_train {\"mode\": \"continue\"}": "ValueError: continue mode needs at least one member",
   "ensemble_train {\"fork_from\": \"member_02\", \"fork_track\": \"loss\", \"mode\": \"fork\"}": {
@@ -2442,8 +2442,8 @@
     "#SBATCH --output=logs/pipeline/ensemble-train-20260921-141320.out",
     "#SBATCH --error=logs/pipeline/ensemble-train-20260921-141320.err"
    ],
-   "command": "scripts/train_ensemble.py --mode fork --count 1 --member-names member_00 --steps 1000000 --fork-from member_02 --fork-track loss --loss l1 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --base-seed 12377 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
-   "sha256": "f3034ed619b7aca97aed14f23793df224eb94b883daa051cdb4e26e89ff90bde"
+   "command": "scripts/train_ensemble.py --mode fork --count 1 --member-names member_00 --steps 1000000 --fork-from member_02 --fork-track loss --loss l1 --isotropy-penalty 0 --real-equivariance 0 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --forward-onthefly 0 --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4 --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --base-seed 12377 --batch-size 4 --evaluate-every 1000 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-min-delta-rel 0.01 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1",
+   "sha256": "482becdbed203146eadc925a3e3784c2beee3a562e0313e46634327bf670c4bc"
   },
   "ensemble_train {\"base_seed\": \"7\", \"count\": \"2\", \"member_spec\": \"[{\\\"loss\\\":\\\"l2\\\"},{\\\"forward_onthefly\\\":true}]\", \"psf_subset\": \"0\", \"steps\": \"200000\"}": {
    "script": "logs/pipeline/ensemble-train-20260921-141320.sh",
@@ -2511,8 +2511,8 @@
     "#SBATCH --output=logs/pipeline/ensemble-train-20260921-141320-%A_%a.out",
     "#SBATCH --error=logs/pipeline/ensemble-train-20260921-141320-%A_%a.err"
    ],
-   "command": "scripts/train_ensemble.py --mode add --count 2 --member-names member_00,member_01 --steps 200000 --loss l1 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --psf-warp-prob 1 --psf-warp-alpha-max 20 --psf-warp-sigma 3 --saturation-mask-prob 0.2 --member-spec '[{\"loss\": \"l2\"}, {\"forward_onthefly\": true}]' --base-seed 7 --array-task --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss",
-   "sha256": "29fc5015ba972fb8647696af27333fd716fb98b6c5aab3a93e857cc7e12fd3f8"
+   "command": "scripts/train_ensemble.py --mode add --count 2 --member-names member_00,member_01 --steps 200000 --num-res-blocks 32 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --star-prior-file logs/pipeline/ensemble-train-20260921-141320.star-population.1eeaa7910acf.json --forward-onthefly 0 --psf-warp-prob 1 --psf-warp-alpha-max 20 --psf-warp-sigma 3 --saturation-mask-prob 0.2 --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --crops-per-field 8 --hr-crop-size 256 --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4 --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --member-spec '[{\"loss\": \"l2\"}, {\"forward_onthefly\": true}]' --base-seed 7 --array-task --batch-size 4 --evaluate-every 1000 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled 0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0 --plateau-lr-min-delta-rel 0.01 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06 --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1",
+   "sha256": "f78403f66f319512397686d46a617423b325512d008ba43717766e0f56090b40"
   },
   "ensemble_train {\"base_seed\": \"7\", \"count\": \"2\", \"member_spec\": \"{}\", \"steps\": \"200000\"}": "ValueError: per-member spec must be a JSON list of objects, one per member",
   "ensemble_train {\"asinh_knees\": \"-1\", \"base_seed\": \"7\", \"count\": \"2\", \"steps\": \"200000\"}": "ValueError: asinh_knees must be positive electrons",
@@ -7435,7 +7435,7 @@
      "[15 s] stat /n/repo/scripts/train_ensemble.py >/dev/null 2>&1",
      "[20 s] mkdir -p /n/repo/logs/pipeline",
      "[60 s] write /n/repo/logs/pipeline/ensemble-train-<time>.star-population.1eeaa7910acf.json executable=False 204e43e9e4ded4e4428587197f2977d2816aa580f0b367dc7d074b202bf46ec5",
-     "[20 s] write /n/repo/logs/pipeline/ensemble-train-<time>.sh executable=True a261566f0dc0709018625baa9c12ebcc1183bfeefdfc5dc033b77321d9159eae",
+     "[20 s] write /n/repo/logs/pipeline/ensemble-train-<time>.sh executable=True 7a9965cff657461eeeaf2959149183f9e37b6afb44b57c8b0c2d045978dce08c",
      "[20 s] cd /n/repo && sbatch logs/pipeline/ensemble-train-<time>.sh"
     ]
    },

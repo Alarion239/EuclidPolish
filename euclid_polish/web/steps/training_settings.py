@@ -148,7 +148,7 @@ def _written(name: str, given: Mapping[str, Any], *, continued: bool) -> bool:
     if continued and run_wide and left_to_the_run:
         return False
     if name in given:
-        return given[name] is not False or FACTS[name].flag_takes_number
+        return given[name] is not None and (given[name] is not False or FACTS[name].flag_takes_number)
     # A default of no value follows from the other settings, and a switch without a value cannot say "off".
     return default not in (None, ()) and (default is not False or FACTS[name].flag_takes_number)
 
