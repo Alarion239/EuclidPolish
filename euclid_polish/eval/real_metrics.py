@@ -2,7 +2,7 @@
 
 All fluxes are electrons; ``lr`` is ``(H, W, C)`` on the LR grid, ``sr`` is
 ``(f·H, f·W, C)`` on the SR grid (``f`` = 2), bands in
-``Config.LR_INPUT_BAND_NAMES`` order.
+``EUCLID.band_names`` order.
 
 Per band:
 

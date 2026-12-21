@@ -43,7 +43,8 @@ LR_NYQUIST_CYC_ARCSEC = 1.0 / (2.0 * EUCLID.lr_scale_arcsec)
 #: The record kind that the SR is scored against: the sky with its stars.
 SPECTRUM_TARGET_KIND = "hr"
 
-#: The spaces that are compared: electrons, and ``asinh(electrons / Config.STRETCH_SCALE_E)``.
+#: The spaces that are compared: electrons, and ``asinh(electrons / s)``, with ``s`` the VIS
+#: ``asinh_stretch_scale_e`` of ``EUCLID``.
 SPACES = ("linear", "asinh")
 
 #: Lowest k and number of k bins; the fields are 25 arcsec wide.

@@ -137,7 +137,7 @@ class EuclidCatalog:
     ) -> list[CatalogObject]:
         """Top-``num_stars`` mask-free point sources by VIS PSF flux (descending).
 
-        Magnitudes are AB (``Config.AB_ZP_UJY``); the raw PSF flux + error are
+        Magnitudes are AB (``instrument.AB_ZP_UJY``); the raw PSF flux + error are
         kept on each object. ``require_unmasked`` adds ``det_quality_flag = 0``
         (the MER clean-point-source cut) and ``flag_vis = 0`` (excludes sources
         with any SExtractor flag bits set, including saturation). ``snr_min``
