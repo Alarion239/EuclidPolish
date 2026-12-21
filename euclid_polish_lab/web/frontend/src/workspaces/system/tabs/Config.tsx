@@ -11,7 +11,10 @@
  * header links to the tab where its effect is judged (Synthetic › Records /
  * PSF / Stars, Models › Train); star density is read-only (the active
  * stellar prior sets it at generation); a fitted value is rounded for
- * display. "Set every field to its default" asks first. */
+ * display. "Set every field to its default" asks first.
+ * Unsaved edits show in a bar at the bottom (what changes, Discard, Save) and
+ * leaving the page asks first. The training groups say which models a saved
+ * value reaches, and the plateau guard's settings stay folded while it is off. */
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, apiPost } from "../../../api/client";
@@ -21,16 +24,18 @@ import { useShortcut } from "../../../hooks/useShortcut";
 import { useUrlState } from "../../../hooks/useUrlState";
 import {
   Badge, Button, Callout, Card, CardBody, CardHead, Chip, EmptyState, Field, Icon, IconButton, Input, NumberField,
-  Page, Select, Skeleton, Toolbar, ToolbarSpacer, Tooltip, confirm, toast,
+  Page, Select, Skeleton, Toolbar, Tooltip, confirm, toast,
 } from "../../../ui";
+import { WorkspaceActions } from "../../../app/workspace";
+import { LeaveGuard } from "../configLeaveGuard";
 import { GROUPS, type FieldMeta, type GroupId, type Limit } from "../configFields";
 import { groupHome } from "../model";
 import {
   commonSteps, dirtyFields, displayValue, fieldError, filterFields, isDefault, orderedFields, rebase, saveBody, toForm,
   type ConfigValues, type Conflict, type FormState,
 } from "../configModel";
-import { PageLead } from "../../shared/PageLead";
 import "../system.css";
+import "../configPage.css";
 
 type ConfigResp = {
   ok: boolean; config: ConfigValues; version?: string;
@@ -56,14 +61,22 @@ const shortNumber = (name: string, v: number) => {
 /** The active stellar prior's density (GET /api/realism/overview, star-prior). */
 type Overview = { items?: { id: string; facts?: { density_arcmin2?: number | null; is_active?: boolean } }[] };
 
-/** "Injected into" chips: each links to Runs › Steps. */
+/** Which models a saved training value reaches. */
+const SCOPE: Partial<Record<GroupId, string>> = Object.fromEntries(
+  (["psf", "lr", "plateau"] as GroupId[]).map((g) => [g, "New and forked models. Continued models keep their own."]));
+
+/** Where a step is set up: training on Models › Train, the others on Runs › Steps. */
+const stepLink = (step: string): string =>
+  (step === "ensemble_train" ? "/models/train" : `/runs/steps?step=${encodeURIComponent(step)}`);
+
+/** "Injected into" chips: each links to where the step is set up. */
 function StepChips({ ids, steps, label }: { ids: string[]; steps: Record<string, string>; label: string }) {
   if (!ids.length) return null;
   return (
     <span className="cfg-field__uses" aria-label={label}>
       {ids.map((step) => (
         <Tooltip key={step} content={`Injected into the ${steps[step] ?? step} FASRC step`}>
-          <Link to={`/runs/steps?step=${encodeURIComponent(step)}`} className="cfg-chip">{steps[step] ?? step}</Link>
+          <Link to={stepLink(step)} className="cfg-chip">{steps[step] ?? step}</Link>
         </Tooltip>
       ))}
     </span>
@@ -160,7 +173,11 @@ export default function Config() {
     return out;
   }, [form, fields]);
   const invalid = dirty.filter((k) => errors[k]);
-  const changedCount = form ? fields.filter((f) => !isDefault(f.name, form[f.name] ?? "", defaults)).length : 0;
+  const changedCount = form ? fields.filter((f) => !f.readOnly && !isDefault(f.name, form[f.name] ?? "", defaults)).length : 0;
+  const plateauOff = !!form && Number(form.plateau_lr_enabled) === 0;
+  /** The guard's settings do nothing while it is off: folded unless a filter asks for fields. */
+  const folded = (name: string) => plateauOff && name.startsWith("plateau_") && name !== "plateau_lr_enabled"
+    && !q && !onlyChanged && !onlyEdited && !dirty.includes(name);
 
   const set = (name: string, value: string) => setForm((prev) => (prev ? { ...prev, [name]: value } : prev));
 
@@ -232,7 +249,11 @@ export default function Config() {
 
   return (
     <Page className="sys-page">
-      <PageLead>Shared knobs the pipeline injects into its jobs (<code className="mono">~/.euclid_polish/job_config.json</code>).</PageLead>
+      <LeaveGuard edits={dirty.length} />
+      <WorkspaceActions>
+        <Button size="sm" variant="ghost" icon="reset" title="Reload from the server (drops unsaved edits)" onClick={() => void reload()}>Reload</Button>
+      </WorkspaceActions>
+      <p className="cfg-scope">Saved values apply to jobs submitted from now on; running jobs keep theirs.</p>
 
       <Toolbar label="Config toolbar">
         <Input value={q} onChange={setQ} icon="search" clearable placeholder="Filter fields…" aria-label="Filter fields"
@@ -242,14 +263,6 @@ export default function Config() {
         <Chip on={onlyEdited} onClick={() => setOnlyEdited(!onlyEdited)} disabled={!dirty.length && !onlyEdited}>
           Unsaved · {dirty.length}
         </Chip>
-        <ToolbarSpacer />
-        {invalid.length > 0 && <Badge tone="bad">{invalid.length} invalid</Badge>}
-        <Button size="sm" variant="ghost" onClick={discard} disabled={!dirty.length}>Discard</Button>
-        <Button size="sm" variant="primary" onClick={() => void save()} loading={saving}
-          disabled={!dirty.length || invalid.length > 0}>
-          Save{dirty.length ? ` ${dirty.length}` : ""}
-        </Button>
-        <IconButton icon="reset" size="sm" label="Reload from the server (drops unsaved edits)" onClick={() => void reload()} />
       </Toolbar>
 
       {conflict && form && (
@@ -289,11 +302,12 @@ export default function Config() {
                 <CardHead title={g.title} sub={<>
                   {g.sub}
                   {home && <> · <Link to={home.to} className="cfg-home">judged on {home.label}</Link></>}
+                  {SCOPE[g.id] && <span className="cfg-reach">{SCOPE[g.id]}</span>}
                 </>}
                   right={<StepChips ids={shared} steps={data?.steps ?? {}} label={`${g.title} is injected into`} />} />
                 <CardBody>
                   <div className="cfg-grid">
-                    {g.fields.map((meta) => meta.readOnly ? (
+                    {g.fields.filter((meta) => !folded(meta.name)).map((meta) => meta.readOnly ? (
                       <ReadOnlyCell key={meta.name} meta={meta} priorDensity={priorDensity} />
                     ) : (
                       <FieldCell key={meta.name} meta={meta} value={form[meta.name] ?? ""} loaded={loaded[meta.name] ?? ""}
@@ -302,6 +316,9 @@ export default function Config() {
                         onChange={(v) => set(meta.name, v)} />
                     ))}
                   </div>
+                  {g.fields.some((meta) => folded(meta.name)) && (
+                    <p className="cfg-folded">The guard is off: its {g.fields.filter((meta) => folded(meta.name)).length} settings apply once it is on.</p>
+                  )}
                 </CardBody>
               </Card>
             );
@@ -309,6 +326,21 @@ export default function Config() {
           <div className="cfg-foot">
             <Button size="sm" variant="ghost" onClick={() => void resetAllToDefaults()}>Set every field to its default…</Button>
           </div>
+        </div>
+      )}
+
+      {dirty.length > 0 && form && loaded && (
+        <div className="cfg-bar" role="region" aria-label="Unsaved changes">
+          <ul className="cfg-bar__list">
+            {dirty.map((name) => (
+              <li key={name}>{fields.find((f) => f.name === name)?.label ?? name} <span className="mono">{loaded[name]} → {form[name]}</span></li>
+            ))}
+          </ul>
+          {invalid.length > 0 && <Badge tone="bad">{invalid.length} invalid</Badge>}
+          <Button size="sm" variant="ghost" onClick={discard}>Discard</Button>
+          <Button size="sm" variant="primary" onClick={() => void save()} loading={saving} disabled={invalid.length > 0}>
+            Save {dirty.length}
+          </Button>
         </div>
       )}
     </Page>

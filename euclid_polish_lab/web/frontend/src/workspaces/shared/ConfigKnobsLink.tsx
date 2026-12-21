@@ -1,8 +1,8 @@
-/* "N knobs changed · Edit": the link back to System › Config on a tab that
+/* "N settings changed · Edit": the link back to System › Config on a tab that
  * judges a config group's effect (Synthetic › Records, Synthetic › PSF;
- * Models › Train shows its own per card). N counts that group's knobs that
+ * Models › Train shows its own). N counts that group's settings that
  * differ from their defaults (GET /api/config, read-only); nothing shows
- * while the config loads, when it fails, or when every knob is at its
+ * while the config loads, when it fails, or when every one is at its
  * default.
  *
  *   <ConfigKnobsLink groups={["scenes", "lenses"]} />
@@ -30,8 +30,8 @@ export function ConfigKnobsLink({ groups, className }: { groups: readonly GroupI
   if (!n) return null;
   return (
     <Link className={className} to={configGroupUrl(groups)}
-      title="The knobs of this tab's config group that differ from their defaults, in System › Config">
-      {n} knob{n === 1 ? "" : "s"} changed · Edit
+      title="The settings of this tab's config group that differ from their defaults, in System › Config">
+      {n} setting{n === 1 ? "" : "s"} changed · Edit
     </Link>
   );
 }

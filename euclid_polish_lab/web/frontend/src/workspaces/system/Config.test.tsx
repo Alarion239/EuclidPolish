@@ -5,7 +5,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, RouterProvider, createMemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../../api/query";
 import { UiProvider, resetConfirm } from "../../ui";
@@ -118,13 +118,13 @@ describe("System › Config", () => {
 
   it("names the FASRC steps each field is injected into: once per group, extras per field", async () => {
     show(<Config />);
-    await screen.findByLabelText("Warp probability");
+    await screen.findByLabelText("PSF warp probability");
     // every field of the PSF group feeds both steps: listed once, in the group's head
     const psf = screen.getByRole("region", { name: "PSF distribution & saturation" });
     const head = within(psf).getByLabelText("PSF distribution & saturation is injected into");
     expect(within(head).getByText("Synthetic generate")).toBeTruthy();
     expect(within(head).getByText("Ensemble train")).toBeTruthy();
-    const warp = screen.getByLabelText("Warp probability").closest(".cfg-field") as HTMLElement;
+    const warp = screen.getByLabelText("PSF warp probability").closest(".cfg-field") as HTMLElement;
     expect(within(warp).queryByText("Synthetic generate")).toBeNull();
     // the scenes group shares no step (n_valid feeds none): n_train lists its own
     const nTrain = screen.getByLabelText("Train scenes").closest(".cfg-field") as HTMLElement;
@@ -145,10 +145,10 @@ describe("System › Config", () => {
     routes["GET /api/config"] = () => ({ body: { ok: true, config: { ...CONFIG, psf_warp_prob: 0.25 }, version: "v1",
       ...SCHEMA, defaults: { ...DEFAULTS, psf_warp_prob: 1 / 3 } } });
     show(<Config />);
-    const warp = (await screen.findByLabelText("Warp probability")).closest(".cfg-field") as HTMLElement;
+    const warp = (await screen.findByLabelText("PSF warp probability")).closest(".cfg-field") as HTMLElement;
     expect(within(warp).getByText("0.333333").getAttribute("title")).toBe(String(1 / 3));
-    fireEvent.click(within(warp).getByRole("button", { name: "Reset Warp probability to 0.333333" }));
-    expect((screen.getByLabelText("Warp probability") as HTMLInputElement).value).toBe(String(1 / 3));
+    fireEvent.click(within(warp).getByRole("button", { name: "Reset PSF warp probability to 0.333333" }));
+    expect((screen.getByLabelText("PSF warp probability") as HTMLInputElement).value).toBe(String(1 / 3));
   });
 
   it("keeps the filters in the URL and narrows the fields", async () => {
@@ -157,7 +157,7 @@ describe("System › Config", () => {
     fireEvent.change(screen.getByLabelText("Filter fields"), { target: { value: "warp" } });
     await waitFor(() => expect(search).toBe("?q=warp"));
     expect(screen.queryByLabelText("Train scenes")).toBeNull();
-    expect(screen.getByLabelText("Warp probability")).toBeTruthy();
+    expect(screen.getByLabelText("PSF warp probability")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Filter fields"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: /Changed from default/ }));
     await waitFor(() => expect(search).toBe("?changed=1"));
@@ -179,7 +179,7 @@ describe("System › Config", () => {
 
   it("refuses to save an out-of-range value and says why", async () => {
     show(<Config />);
-    fireEvent.change(await screen.findByLabelText("Warp probability"), { target: { value: "1.5" } });
+    fireEvent.change(await screen.findByLabelText("PSF warp probability"), { target: { value: "1.5" } });
     expect(await screen.findByText("must be ≤ 1")).toBeTruthy();
     expect((saveButton() as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("1 invalid")).toBeTruthy();
@@ -218,7 +218,7 @@ describe("System › Config (regrouping)", () => {
     expect(await screen.findByText("set by the active stellar prior (5.08 arcmin⁻²)")).toBeTruthy();
     expect(screen.queryByLabelText("Star density")).toBeNull();
     expect((screen.getByLabelText("Galaxy density") as HTMLInputElement).value).toBe("151.5");
-    expect(screen.getByRole("button", { name: /^Save/ }).hasAttribute("disabled")).toBe(true);   // rounding is not an edit
+    expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull();   // rounding is not an edit
   });
 
   it("asks before setting every field to its default", async () => {
@@ -239,7 +239,7 @@ describe("System › Config (regrouping)", () => {
 describe("ConfigKnobsLink (the back-link on the tabs that judge a group)", () => {
   it("says how many of the group's knobs differ from default and links to them in Config", async () => {
     show(<ConfigKnobsLink groups={["scenes"]} />, "/synthetic/records");
-    const link = await screen.findByRole("link", { name: "1 knob changed · Edit" });   // n_train 1000 vs 6400
+    const link = await screen.findByRole("link", { name: "1 setting changed · Edit" });   // n_train 1000 vs 6400
     expect(link.getAttribute("href")).toBe("/system/config?group=scenes&changed=1");
     expect(calls.every((c) => c.method === "GET")).toBe(true);
   });
@@ -248,5 +248,46 @@ describe("ConfigKnobsLink (the back-link on the tabs that judge a group)", () =>
     show(<ConfigKnobsLink groups={["plateau"]} />, "/models/train");
     await waitFor(() => expect(calls.some((c) => c.url === "/api/config")).toBe(true));
     expect(screen.queryByRole("link")).toBeNull();
+  });
+});
+
+describe("System › Config (unsaved edits and reach)", () => {
+  it("shows what changes in a bar, and Discard drops it", async () => {
+    show(<Config />);
+    fireEvent.change(await screen.findByLabelText("Train scenes"), { target: { value: "2000" } });
+    const bar = screen.getByRole("region", { name: "Unsaved changes" });
+    expect(bar.textContent).toContain("1000 → 2000");
+    fireEvent.click(within(bar).getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("region", { name: "Unsaved changes" })).toBeNull();
+  });
+
+  it("asks before leaving the page with unsaved edits", async () => {
+    const router = createMemoryRouter(
+      [{ path: "/system/config", element: <Config /> }, { path: "/elsewhere", element: <p>elsewhere</p> }],
+      { initialEntries: ["/system/config"] },
+    );
+    render(<QueryClientProvider client={queryClient}><UiProvider><RouterProvider router={router} /></UiProvider></QueryClientProvider>);
+    fireEvent.change(await screen.findByLabelText("Train scenes"), { target: { value: "2000" } });
+    act(() => { void router.navigate("/elsewhere"); });
+    const dialog = await screen.findByRole("alertdialog").catch(() => screen.getByRole("dialog"));
+    expect(dialog.textContent).toContain("Discard 1 unsaved change?");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stay" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog") ?? screen.queryByRole("dialog")).toBeNull());
+    expect(router.state.location.pathname).toBe("/system/config");
+    await act(async () => { await router.navigate("/elsewhere"); });
+    const again = await screen.findByRole("alertdialog").catch(() => screen.getByRole("dialog"));
+    fireEvent.click(within(again).getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/elsewhere"));
+  });
+
+  it("says which models a training value reaches, links training to Models › Train and folds the guard that is off", async () => {
+    show(<Config />);
+    await screen.findByLabelText("Train scenes");
+    expect(screen.getByText("Saved values apply to jobs submitted from now on; running jobs keep theirs.")).toBeTruthy();
+    expect(screen.getAllByText("New and forked models. Continued models keep their own.").length).toBeGreaterThan(0);
+    for (const chip of screen.getAllByRole("link", { name: "Ensemble train" })) expect(chip.getAttribute("href")).toBe("/models/train");
+    expect(screen.queryByLabelText("Plateau monitor")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Changed from default/ }));
+    expect(screen.queryByLabelText("Train scenes")).toBeTruthy();
   });
 });

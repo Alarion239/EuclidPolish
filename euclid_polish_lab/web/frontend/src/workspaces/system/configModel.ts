@@ -99,7 +99,8 @@ export function filterFields(fields: FieldMeta[], f: FieldFilter, form: FormStat
   const q = (f.q ?? "").trim().toLowerCase();
   return fields.filter((m) => {
     if (f.group && f.group !== "all" && m.group !== f.group) return false;
-    if (f.changed && isDefault(m.name, form[m.name] ?? "", defaults)) return false;
+    // A read-only value is set elsewhere: it is not a change made here.
+    if (f.changed && (m.readOnly || isDefault(m.name, form[m.name] ?? "", defaults))) return false;
     if (f.edited && form[m.name] === loaded[m.name]) return false;
     if (q && ![m.name, m.label, m.hint, m.unit ?? ""].some((s) => s.toLowerCase().includes(q))) return false;
     return true;
@@ -115,8 +116,8 @@ export function commonSteps(fields: FieldMeta[], usedBy: Record<string, string[]
   return first.filter((step) => rest.every((steps) => steps.includes(step)));
 }
 
-/** How many editable knobs of the given groups differ from their defaults
- *  (the "N knobs changed · Edit" link on the tabs that judge them). Read-only
+/** How many editable settings of the given groups differ from their defaults
+ *  (the "N settings changed · Edit" link on the tabs that judge them). Read-only
  *  fields do not count; a field without a default is not changed. */
 export function changedKnobs(config: ConfigValues, defaults: ConfigValues, groups: readonly GroupId[],
   types: Record<string, string> = {}): number {

@@ -1,0 +1,10 @@
+/* System › Config's own parts (the grid is in system.css). */
+.cfg-scope { margin: 0; font-size: var(--fs-sm); }
+.cfg-reach { display: block; }
+.cfg-folded { margin: var(--s3) 0 0; font-size: var(--fs-sm); color: var(--text-dim); }
+.cfg-groups { padding-bottom: var(--s2); }
+.cfg-bar {
+  position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3);
+  padding: var(--s3); background: var(--surface-2); border: 1px solid var(--accent); border-radius: var(--r-md);
+}
+.cfg-bar__list { list-style: none; margin: 0; padding: 0; flex: 1 1 260px; display: flex; flex-wrap: wrap; gap: 2px var(--s4); font-size: var(--fs-sm); max-height: 8rem; overflow: auto; }
