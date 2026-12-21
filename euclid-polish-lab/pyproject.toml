@@ -1,0 +1,65 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# The lab's distribution. Its package lives at the repository root, next to the library, so that
+# `PYTHONPATH=<repository>` runs every script; euclid_polish_lab here is a link to it. Build and install
+# both from the repository root: `pip install . ./euclid-polish-lab`.
+# No `license` field on purpose: the owners have not chosen one, so the code may not be redistributed yet.
+[project]
+name = "euclid-polish-lab"
+# The same version as the library; tests/test_packaging.py checks that the two and the pin below agree.
+version = "0.2.0.dev0"
+description = "The EuclidPolish lab: web console, evaluation, studies, cluster and calibration tools"
+requires-python = ">=3.12"
+authors = [{ name = "Aleksandr Belotserkovtsev" }]
+keywords = ["astronomy", "Euclid", "super-resolution", "deconvolution", "image simulation"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Astronomy",
+]
+# The console imports TensorFlow when it starts, so the lab needs the library with all its extras.
+dependencies = [
+    "euclid-polish[tensorflow,simulate,plot]==0.2.0.dev0",
+    "flask>=3.1",
+    "questionary",
+    "astroquery",
+    # The ePSF builder subclasses photutils internals, which a major release may change.
+    "photutils>=2.3,<3",
+    "scikit-learn",
+    "scikit-image",
+    "pandas",
+    "pyvo",
+    "pillow",
+    "contourpy",
+    "requests",
+    "tqdm",
+    "matplotlib",
+    "psutil",
+]
+
+[project.scripts]
+euclid-polish-lab = "euclid_polish_lab.cli.main:main"
+
+[project.urls]
+Source = "https://github.com/Alarion239/EuclidPolish"
+
+[tool.setuptools]
+include-package-data = false
+zip-safe = false
+
+[tool.setuptools.packages.find]
+include = ["euclid_polish_lab", "euclid_polish_lab.*"]
+exclude = ["euclid_polish_lab.web.frontend*"]
+namespaces = false
+
+# Every file the code opens next to itself. tests/test_packaging.py fails when one is missing here.
+# static/ holds the console's built frontend; its sources in web/frontend stay out.
+[tool.setuptools.package-data]
+"euclid_polish_lab" = ["py.typed"]
+"euclid_polish_lab.eval.battery" = ["data/*"]
+"euclid_polish_lab.sky.observation" = ["*.json"]
+"euclid_polish_lab.web" = ["spa_routes.json", "static/**/*"]

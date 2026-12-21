@@ -29,7 +29,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Run and train networks. The model module also imports the scene generator (OpenCV) and the plots.
+# Run and train networks. The model module also imports the scene generator (OpenCV) and the plots, and
+# the resource sampler of a training run reads psutil.
 tensorflow = [
     "tensorflow>=2.19",
     "tf-keras>=2.19",
@@ -37,33 +38,12 @@ tensorflow = [
     "tqdm",
     "opencv-python-headless",
     "matplotlib",
+    "psutil",
 ]
 # Generate scenes with IllustrisTNG galaxies and strong lenses.
-simulate = ["opencv-python-headless", "lenstronomy", "requests"]
-# Download archive data, extract PSFs and fit the population priors.
-calibrate = [
-    "astroquery",
-    # The ePSF builder subclasses photutils internals, which a major release may change.
-    "photutils>=2.3,<3",
-    "scikit-learn",
-    "pandas",
-    "matplotlib",
-    "requests",
-    "tqdm",
-]
-# Metrics and figures. Add `tensorflow` to run a model inside them.
-eval = ["matplotlib", "scikit-image", "photutils>=2.3,<3", "astroquery", "tqdm"]
-# The local web console and the interactive menu (`python main.py`).
-web = [
-    "euclid-polish[tensorflow,simulate,calibrate,eval]",
-    "flask>=3.1",
-    "contourpy",
-    "pillow",
-    "psutil",
-    "pyvo",
-    "questionary",
-]
-all = ["euclid-polish[tensorflow,simulate,calibrate,eval,web]"]
+simulate = ["opencv-python-headless", "lenstronomy"]
+# Plot images and reconstructions.
+plot = ["matplotlib"]
 
 [project.scripts]
 euclid-polish = "euclid_polish.cli.app:main"
@@ -153,8 +133,9 @@ ignore_names = [
 line-length = 110
 target-version = "py312"
 # Frozen provenance, kept as it was run: the scratch drivers the model battery was built from, and the
-# one-off scripts behind the talk's frames.
-extend-exclude = ["*.ipynb", "docs/model_battery/drivers_20261030", "paper/talk"]
+# one-off scripts behind the talk's frames. euclid-polish-lab/ is the lab's build folder: its package is a
+# link to euclid_polish_lab/, which is checked under its own name.
+extend-exclude = ["*.ipynb", "docs/model_battery/drivers_20261030", "paper/talk", "euclid-polish-lab"]
 
 [tool.ruff.lint]
 # E/W pycodestyle, F pyflakes, I import-sort, B bugbear, UP pyupgrade,
@@ -201,7 +182,7 @@ known-first-party = ["euclid_polish", "euclid_polish_lab"]
 
 [tool.pyright]
 include = ["euclid_polish", "euclid_polish_lab", "scripts"]
-exclude = ["**/__pycache__", "**/node_modules"]
+exclude = ["**/__pycache__", "**/node_modules", "euclid-polish-lab"]
 typeCheckingMode = "standard"
 pythonVersion = "3.12"
 reportMissingTypeStubs = false

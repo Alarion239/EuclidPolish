@@ -15,9 +15,11 @@ __pycache__/
 .DS_Store
 .idea/
 
-# Build products (root only: the console's static/dist is committed)
+# Build products (root and the lab's build folder only: the console's static/dist is committed)
 /build/
 /dist/
+/euclid-polish-lab/build/
+/euclid-polish-lab/dist/
 *.egg-info/
 
 # Each machine's own interpreter path; see CONTRIBUTING.md

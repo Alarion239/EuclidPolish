@@ -20,12 +20,7 @@ EXTRA_FOR_MODULE: Mapping[str, str] = {
     "tf_keras": "tensorflow",
     "cv2": "simulate",
     "lenstronomy": "simulate",
-    "astroquery": "calibrate",
-    "photutils": "calibrate",
-    "sklearn": "calibrate",
-    "matplotlib": "eval",
-    "skimage": "eval",
-    "flask": "web",
+    "matplotlib": "plot",
 }
 
 
