@@ -40,6 +40,8 @@ FILES = {
     "mvpkg/old_x.py": "WHERE = 'old_x'\n",
     # A file left at an old path whose new module is missing.
     "mvpkg/stale.py": "WHERE = 'stale'\n",
+    # A new home whose package needs a dependency that is not installed.
+    "mvpkg/broken/__init__.py": "import mv_missing_dependency\n",
     # The same call chain as euclid_polish._moved.moved_attribute, which the warning's stack level counts.
     "mvpkg/_finder.py": ("FINDER = None\n"
                          "def moved_attribute(module, name):\n"
@@ -52,8 +54,12 @@ MODULES = {
     # A longer prefix wins over a shorter one, whatever the order of the table.
     "mvpkg.oldpkg.deep.leaf": "mvpkg.new.other",
     "mvpkg.stale": "mvpkg.new.gone",
+    # A new home in a package that is not installed, and one whose package fails on a dependency.
+    "mvpkg.away": "mv_uninstalled.sub",
+    "mvpkg.oldbroken": "mvpkg.broken.mod",
 }
-NAMES = {("mvpkg.new", "Thing"): "mvpkg.new.mod"}
+NAMES = {("mvpkg.new", "Thing"): "mvpkg.new.mod", ("mvpkg.new", "Away"): "mv_uninstalled.sub"}
+DISTRIBUTIONS = {"mvpkg": "mv-package", "mv_uninstalled": "mv-uninstalled"}
 
 
 @pytest.fixture
@@ -62,7 +68,7 @@ def package(tmp_path: Path) -> Iterator[MovedFinder]:
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(source, encoding="utf-8")
-    finder = MovedFinder(MODULES, NAMES)
+    finder = MovedFinder(MODULES, NAMES, DISTRIBUTIONS)
     sys.path.insert(0, str(tmp_path))
     sys.meta_path.insert(0, finder)
     importlib.invalidate_caches()
@@ -119,6 +125,44 @@ def test_a_missing_new_module_raises_with_its_name_instead_of_importing_the_old_
     with pytest.raises(ModuleNotFoundError, match=f"{old} moved to {new}, which is not found") as raised:
         _import_quietly(old)
     assert raised.value.name == new
+
+
+def test_a_new_home_in_a_package_that_is_not_installed_names_its_distribution(package):
+    with pytest.raises(ModuleNotFoundError, match=(
+            "mvpkg.away moved to mv_uninstalled.sub, which is not installed: pip install mv-uninstalled$")) as raised:
+        _import_quietly("mvpkg.away")
+    assert raised.value.name == "mv_uninstalled.sub"
+
+
+def test_a_moved_name_in_a_package_that_is_not_installed_names_its_distribution(package):
+    new = importlib.import_module("mvpkg.new")
+    with warnings.catch_warnings(), pytest.raises(ModuleNotFoundError, match=(
+            "mvpkg.new.Away moved to mv_uninstalled.sub.Away, which is not installed: pip install mv-uninstalled")):
+        warnings.simplefilter("ignore", DeprecationWarning)
+        _ = new.Away
+
+
+def test_a_missing_dependency_of_the_new_home_raises_as_itself(package):
+    with pytest.raises(ModuleNotFoundError, match="mv_missing_dependency") as raised:
+        _import_quietly("mvpkg.oldbroken")
+    assert raised.value.name == "mv_missing_dependency"
+
+
+def test_the_package_names_the_distribution_of_every_new_package():
+    homes = [*_moved.MOVED_MODULES.values(), *_moved.MOVED_NAMES.values()]
+    assert {home.partition(".")[0] for home in homes} - {"euclid_polish"} == set(_moved.DISTRIBUTIONS)
+
+
+def test_an_old_path_of_the_package_without_the_lab_names_the_lab_distribution():
+    # The lab hidden the way a missing install hides it: its import fails.
+    script = ("import sys\n"
+              "sys.modules['euclid_polish_lab'] = None\n"
+              "import euclid_polish.web\n")
+    run = subprocess.run([sys.executable, "-c", script], cwd=REPO, capture_output=True, text=True,
+                         env={**os.environ, "PYTHONPATH": str(REPO)})
+    assert run.returncode != 0
+    assert ("euclid_polish.web moved to euclid_polish_lab.web, which is not installed: "
+            "pip install euclid-polish-lab") in run.stderr
 
 
 def test_a_monkeypatch_by_the_old_path_changes_the_new_module(package, monkeypatch):

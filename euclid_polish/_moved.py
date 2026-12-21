@@ -6,7 +6,8 @@ monkeypatch, a private name and a pickle that names the old path all reach the m
 longer exports a name looks it up in :data:`MOVED_NAMES` through :func:`moved_attribute`. Each old name warns
 once with a ``DeprecationWarning`` that gives the new one. The warning of an old module path names the line
 of an import statement. An import through :func:`importlib.import_module`, a pickle or a patch string names
-a line of importlib instead, where the default warning filters hide it.
+a line of importlib instead, where the default warning filters hide it. An old name whose new package is not
+installed raises a ``ModuleNotFoundError`` that names the distribution to install (:data:`DISTRIBUTIONS`).
 
 The two tables are the only place that lists moves. A move adds one row.
 """
@@ -68,6 +69,13 @@ MOVED_NAMES: Mapping[tuple[str, str], str] = {
         "validate_dec", "validate_positive_number", "validate_ra")},
 }
 
+#: Top-level package of a new home -> the distribution that installs it.
+DISTRIBUTIONS: Mapping[str, str] = {"euclid_polish_lab": "euclid-polish-lab"}
+
+
+def _within(module: str, package: str) -> bool:
+    return module == package or module.startswith(f"{package}.")
+
 
 class _AliasLoader(importlib.abc.Loader):
     """Loads an old path as the module of its new path."""
@@ -109,11 +117,15 @@ class MovedFinder(importlib.abc.MetaPathFinder):
         Old dotted prefix to new prefix. The longest prefix that matches a name on dotted boundaries wins.
     names : mapping of (str, str) to str
         ``(module, name)`` of a name that a module no longer has, to the module that has it now.
+    distributions : mapping of str to str, optional
+        Top-level package of a new home to the distribution that installs it, named when it is missing.
     """
 
-    def __init__(self, modules: Mapping[str, str], names: Mapping[tuple[str, str], str]) -> None:
+    def __init__(self, modules: Mapping[str, str], names: Mapping[tuple[str, str], str],
+                 distributions: Mapping[str, str] | None = None) -> None:
         self.modules = dict(modules)
         self.names = dict(names)
+        self.distributions = dict(distributions or {})
         self._roots = {old.partition(".")[0] for old in self.modules}
         self._warned: set[str] = set()
 
@@ -133,10 +145,17 @@ class MovedFinder(importlib.abc.MetaPathFinder):
         new = self.new_path(fullname)
         if new is None:
             return None
-        new_spec = importlib.util.find_spec(new)
+        try:
+            new_spec = importlib.util.find_spec(new)
+        except ModuleNotFoundError as error:
+            # find_spec imports the parents of ``new``. A missing parent is the move's business; a missing
+            # dependency that a parent imports raises as itself.
+            if error.name is None or not _within(new, error.name):
+                raise
+            raise self._not_found(fullname, new, new) from error
         if new_spec is None:
             # Raise here, so a file left at the old path is never imported in place of the moved module.
-            raise ModuleNotFoundError(f"{fullname} moved to {new}, which is not found", name=new)
+            raise self._not_found(fullname, new, new)
         # Frames: _warn_once, this method, the import system (warnings skip it), then the importing line.
         self._warn_once(fullname, f"{fullname} moved to {new}; import it from there", stacklevel=3)
         return importlib.machinery.ModuleSpec(fullname, _AliasLoader(new), origin=new_spec.origin,
@@ -151,7 +170,22 @@ class MovedFinder(importlib.abc.MetaPathFinder):
         # Frames: this method, moved_attribute, the module's __getattr__, then the line that reads the name.
         self._warn_once(f"{module}:{name}", f"{module}.{name} moved to {home}.{name}; import it from there",
                         stacklevel=5)
-        return getattr(importlib.import_module(home), name)
+        try:
+            home_module = importlib.import_module(home)
+        except ModuleNotFoundError as error:
+            if error.name is None or not _within(home, error.name):
+                raise
+            raise self._not_found(f"{module}.{name}", f"{home}.{name}", home) from error
+        return getattr(home_module, name)
+
+    def _not_found(self, old: str, new: str, home: str) -> ModuleNotFoundError:
+        """The error for ``old``, whose new path ``new`` is in the missing module ``home``."""
+        top = home.partition(".")[0]
+        distribution = self.distributions.get(top)
+        if distribution is not None and importlib.util.find_spec(top) is None:
+            return ModuleNotFoundError(
+                f"{old} moved to {new}, which is not installed: pip install {distribution}", name=home)
+        return ModuleNotFoundError(f"{old} moved to {new}, which is not found", name=home)
 
     def _warn_once(self, key: str, message: str, stacklevel: int) -> None:
         if key not in self._warned:
@@ -159,7 +193,7 @@ class MovedFinder(importlib.abc.MetaPathFinder):
             warnings.warn(message, DeprecationWarning, stacklevel=stacklevel)
 
 
-FINDER = MovedFinder(MOVED_MODULES, MOVED_NAMES)
+FINDER = MovedFinder(MOVED_MODULES, MOVED_NAMES, DISTRIBUTIONS)
 
 
 def moved_attribute(module: str, name: str) -> object:
