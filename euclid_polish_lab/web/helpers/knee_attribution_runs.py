@@ -25,6 +25,7 @@ import zlib
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -145,6 +146,50 @@ def get_run(run_id: str) -> dict[str, Any]:
     if record is None:
         raise KeyError(f"unknown knee-attribution run {run_id!r}")
     return record
+
+
+@lru_cache(maxsize=1)
+def _split(path: Path, _stamp: tuple[int, int]) -> tuple[dict[str, Any], dict[tuple[str, str], bytes]]:
+    """A record as the console reads it: the record with its fields without their samples, and
+    each field with them as compact JSON by ``(model spec, ref)``. Reading a record takes a
+    second, so the last one read is kept until its file changes."""
+    record = read_json(path)
+    if record is None:
+        raise KeyError(f"unknown knee-attribution run {path.stem!r}")
+    samples: dict[tuple[str, str], bytes] = {}
+    models = {}
+    for spec, entry in (record.get("models") or {}).items():
+        fields = []
+        for row in entry.get("fields") or []:
+            count = len((row.get("samples") or {}).get("band") or [])
+            whole = {**row, "n_samples": count}
+            samples[(spec, str(row.get("ref")))] = json.dumps(whole, separators=(",", ":")).encode()
+            fields.append({key: value for key, value in whole.items() if key != "samples"})
+        models[spec] = {**entry, "fields": fields}
+    return {**record, "models": models}, samples
+
+
+def _served(run_id: str) -> tuple[dict[str, Any], dict[tuple[str, str], bytes]]:
+    path = _record_path(run_id)
+    try:
+        info = path.stat()
+    except OSError as error:
+        raise KeyError(f"unknown knee-attribution run {run_id!r}") from error
+    return _split(path, (info.st_mtime_ns, info.st_size))
+
+
+def run_view(run_id: str) -> dict[str, Any]:
+    """One run with its aggregates; each field has ``n_samples`` in place of ``samples``
+    (:class:`KeyError` when unknown). The dict is shared: do not change it."""
+    return _served(run_id)[0]
+
+
+def field_samples(run_id: str, model_spec: str, ref: str) -> dict[str, Any]:
+    """One field of one model with its samples (:class:`KeyError` when there is none)."""
+    row = _served(run_id)[1].get((model_spec, ref))
+    if row is None:
+        raise KeyError(f"run {run_id!r} has no field {ref!r} of model {model_spec!r}")
+    return {**json.loads(row), "model": model_spec}
 
 
 #: A record is tens of MB of samples behind a head of a few hundred characters.

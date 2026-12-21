@@ -13,6 +13,7 @@ import tensorflow as tf
 from euclid_polish.training.models.wdsr import wdsr
 from euclid_polish_lab.eval import knee_attribution as ka
 from euclid_polish_lab.eval.real_tiles import listing
+from euclid_polish_lab.web.app import create_app
 from euclid_polish_lab.web.helpers import knee_attribution_runs as runs
 from euclid_polish_lab.web.jobs import JobCancelled
 
@@ -215,7 +216,6 @@ def test_a_crashed_run_is_recorded_failed_not_running(tiny, monkeypatch):
 
 
 def test_routes_list_read_and_start_without_starting_on_get(tiny, monkeypatch):
-    from euclid_polish_lab.web.app import create_app
     from euclid_polish_lab.web.jobs import REGISTRY
 
     spawned = []
@@ -289,3 +289,30 @@ def test_the_list_of_runs_reads_a_record_in_another_layout_and_skips_a_damaged_o
     (folder / "20261015-000009-abcdef.json").write_text(json.dumps(record, indent=1))
     (folder / "20261015-000010-abcdef.json").write_text('{"version": 3, "id"')
     assert [row["id"] for row in runs.list_runs()] == ["20261015-000009-abcdef"]
+
+
+def test_the_run_route_answers_with_aggregates_and_each_field_on_its_own(tiny, monkeypatch):
+    lr, galaxy, star = _synthetic_field()
+    monkeypatch.setattr(runs, "synthetic_indices", lambda n: [7][:n])
+    monkeypatch.setattr(runs, "_synthetic_fields",
+                        lambda indices: iter([("test/7", lr, galaxy, star)]))
+    run_id = "20261015-000000-abcdef"
+    runs.job_knee_attribution(_Cap(), run_id=run_id, models=["universal:member_09"], synthetic=1,
+                              tiles=[], per_class=3, seed=1)
+    full = runs.get_run(run_id)["models"]["universal:member_09"]
+    app = create_app()
+    app.config["TESTING"] = True
+    client = app.test_client()
+    url = f"/api/knee-attribution/{run_id}"
+    entry = client.get(url).get_json()["models"]["universal:member_09"]
+    assert entry["aggregate"] == full["aggregate"] and entry["knees"] == full["knees"]
+    (field,) = entry["fields"]
+    assert "samples" not in field and field["ref"] == "test/7"
+    assert field["image"] == full["fields"][0]["image"]
+    assert field["n_samples"] == len(full["fields"][0]["samples"]["band"])
+    assert client.get(url + "?fields=1").get_json() == runs.get_run(run_id)
+    one = client.get(url + "/samples?model=universal:member_09&field=test/7").get_json()
+    assert one == {**full["fields"][0], "n_samples": field["n_samples"], "model": "universal:member_09"}
+    assert client.get(url + "/samples?model=universal:member_09&field=test/8").status_code == 404
+    assert client.get(url + "/samples").status_code == 404
+    assert client.get("/api/knee-attribution/20261015-000000-000000/samples").status_code == 404

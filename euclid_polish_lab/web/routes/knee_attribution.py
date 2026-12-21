@@ -9,6 +9,7 @@ from __future__ import annotations
 from flask import Flask, Response, jsonify, request, send_file
 
 from euclid_polish_lab.web import errors
+from euclid_polish_lab.web.errors import flag_arg
 from euclid_polish_lab.web.helpers import knee_attribution_runs as runs
 from euclid_polish_lab.web.helpers.knee_pixel_types import jobs, reports
 from euclid_polish_lab.web.jobs import REGISTRY
@@ -33,8 +34,17 @@ def api_knee_attribution_models() -> Response:
 
 @ROUTES.get("/api/knee-attribution/<run_id>")
 def api_knee_attribution_get(run_id: str) -> Response:
+    """The aggregates of a run; ``fields=1`` answers with every sample too (tens of MB)."""
     try:
-        return jsonify(runs.get_run(run_id))
+        return jsonify(runs.get_run(run_id) if flag_arg("fields") else runs.run_view(run_id))
+    except KeyError as error:
+        raise _not_found(error) from error
+
+
+@ROUTES.get("/api/knee-attribution/<run_id>/samples")
+def api_knee_attribution_samples(run_id: str) -> Response:
+    try:
+        return jsonify(runs.field_samples(run_id, request.args.get("model", ""), request.args.get("field", "")))
     except KeyError as error:
         raise _not_found(error) from error
 
