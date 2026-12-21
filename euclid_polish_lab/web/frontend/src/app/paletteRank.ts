@@ -8,7 +8,9 @@
  *   keyword exact 75 · keyword prefix 65 · label substring 60 · every word of
  *   a multi-word query matches somewhere 50 · keyword substring 45 · hint
  *   word 40 · hint substring 30 · fuzzy (letters in order, from a word
- *   start, 3+ letters, never a number) 10.
+ *   start, 3+ letters, never a query with a number in it) 10.
+ * In a multi-word query a number matches only a whole number: "M 87" is not
+ * "member_287 at 500k".
  * A group's `bias` (a few points) breaks near-ties toward it (pages and
  * commands over the global job launchers). Groups are ordered by their best
  * item, items by score within a group; ties keep the given order. An empty
@@ -40,8 +42,14 @@ function fuzzy(text: string, q: string): boolean {
   return false;
 }
 
-/** How well one query word matches (label/keywords/hint), for multi-word queries. */
+const isNumber = (word: string) => /^\d+$/.test(word);
+
+/** Does the number `n` occur in `text` as a whole word? */
+const hasNumber = (text: string, n: string) => text.split(/[^\p{L}\p{N}]+/u).includes(n);
+
+/** Whether one word of a multi-word query matches the label, keywords or hint. */
 function wordMatches(entry: { label: string; hint: string; keywords: string[] }, w: string): boolean {
+  if (isNumber(w)) return [entry.label, entry.hint, ...entry.keywords].some((text) => hasNumber(text, w));
   return atWordStart(entry.label, w) || entry.keywords.some((k) => k.includes(w)) || atWordStart(entry.hint, w);
 }
 
@@ -62,8 +70,8 @@ export function scoreEntry(query: string, entry: Rankable): number {
   if (keywords.some((k) => k.includes(q))) return 45;
   if (hint && atWordStart(hint, q)) return 40;
   if (hint.includes(q)) return 30;
-  // Not for numbers: "279" is not "278 at 900k".
-  if (!/^\d+$/.test(q) && fuzzy(label, q)) return 10;
+  // Not for numbers: "279" is not "278 at 900k", nor "model 283" "284 at 3M".
+  if (!words.some(isNumber) && fuzzy(label, q)) return 10;
   return 0;
 }
 

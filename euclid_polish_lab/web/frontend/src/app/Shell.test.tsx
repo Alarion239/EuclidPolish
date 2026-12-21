@@ -780,6 +780,20 @@ describe("Palette: models, runs and words", () => {
     return { router, type: (value: string) => fireEvent.change(input, { target: { value } }) };
   }
 
+  it("puts the sky lookup above the models for an object name, below them for a model", async () => {
+    const { type } = await openPalette();
+    type("279");
+    await screen.findByText("Open EuclidPOLISH 279");      // the list has arrived
+    const headings = () => [...document.querySelectorAll("[cmdk-group-heading]")].map((e) => e.textContent);
+    type("universal 257");                                 // an object name by its shape, and a model's keywords
+    await waitFor(() => expect(headings()).toEqual(expect.arrayContaining(["Models", "Search the sky"])));
+    expect(headings().indexOf("Search the sky")).toBeLessThan(headings().indexOf("Models"));
+    type("EuclidPOLISH 257");
+    await waitFor(() => expect(headings()).toContain("Models"));
+    expect(headings().indexOf("Search the sky")).toBeGreaterThan(headings().indexOf("Models"));
+    expect(selected()).toContain("EuclidPOLISH 257");
+  });
+
   it("reads nothing about models until it is opened", async () => {
     mount();
     await screen.findByText("sky:atlas");
@@ -794,7 +808,7 @@ describe("Palette: models, runs and words", () => {
     expect(screen.queryByText(/Nothing matches/)).toBeNull();
     fireEvent.click(screen.getByText("Runs of EuclidPOLISH 279"));
     await screen.findByText("runs:history");
-    expect(router.state.location.search).toBe("?h.q=model+279");
+    expect(router.state.location.search).toBe("?model=279");
   });
 
   it("lists the catalogue's models and milestones under Models", async () => {

@@ -8,8 +8,9 @@
  *   - the global "Run a job" launchers (RunActions);
  *   - the models of `GET /api/models` (read when the palette opens), with
  *     their runs, and the console's words (glossary.ts), when typed;
- *   - "Find <text> on the sky" (the name resolver), always last, and never
- *     preselected unless the text looks like an object name.
+ *   - "Find <text> on the sky" (the name resolver), last, or just above the
+ *     models when the text looks like an object name and names no model; it
+ *     is never preselected unless it looks like an object name.
  * The ranking is ours (`rankPalette`, cmdk's filter is off): the page or
  * command the user named comes first — an exact or word-start match beats a
  * scattered-letter one, pages and commands win ties over job launchers — so
@@ -28,7 +29,8 @@ import { Badge, Icon, Kbd, copyText, toast, type IconName } from "../ui";
 import { WORDS, type GlossaryId } from "./glossary";
 import { closeInspector, openInspector } from "./inspector";
 import { WORKSPACE_META, allPages, pagePath } from "./nav";
-import { modelChoices, paletteSuggestions, usePaletteActions, type PageAction } from "./palette";
+import { modelOfSpec } from "../workspaces/shared/modelName";
+import { modelChoices, paletteSuggestions, skyBeforeModels, usePaletteActions, type PageAction } from "./palette";
 import { rankPalette, type RankGroup } from "./paletteRank";
 import { RUN_GROUP } from "./RunActions";
 import { useShellUi } from "./shellStore";
@@ -107,7 +109,9 @@ export function CommandPalette() {
     entry.run();
   };
 
-  const typed = paletteSuggestions(query, parseSkyCoord);
+  const listed = useMemo(() => (catalog.data
+    ? new Set((catalog.data.models ?? []).flatMap((m) => modelOfSpec(m.spec)?.number ?? [])) : undefined), [catalog.data]);
+  const typed = paletteSuggestions(query, parseSkyCoord, listed);
   const choices = useMemo(() => modelChoices(catalog.data?.models ?? []), [catalog.data]);
   const producing = choices.find((c) => c.production && c.kind === "inspect")?.of;
   const toEntry = (s: (typeof typed)[number]): Entry => ({
@@ -192,6 +196,15 @@ export function CommandPalette() {
     ...actionGroups.filter((g) => g.heading === RUN_GROUP),
   ]);
   const nothing = suggestions.length === 0 && groups.length === 0 && (fallbacks.length === 0 || weakFallback);
+  const modelsAt = skyBeforeModels(query) ? groups.findIndex((g) => g.heading === "Models") : -1;
+  const sky = fallbacks.length > 0 && (
+    <Group key="sky" heading="Search the sky">{fallbacks.map((e) => <Row key={e.key} entry={e} onPick={pick} />)}</Group>
+  );
+  const listedGroups = groups.map((g) => (
+    <Group key={g.heading} heading={g.heading}>
+      {g.items.map((e) => <Row key={e.key} entry={e} onPick={pick} />)}
+    </Group>
+  ));
 
   return (
     <RDialog.Root open={open} onOpenChange={setOpen}>
@@ -216,14 +229,8 @@ export function CommandPalette() {
               {suggestions.length > 0 && (
                 <Group heading="Go to">{suggestions.map((e) => <Row key={e.key} entry={e} onPick={pick} />)}</Group>
               )}
-              {groups.map((g) => (
-                <Group key={g.heading} heading={g.heading}>
-                  {g.items.map((e) => <Row key={e.key} entry={e} onPick={pick} />)}
-                </Group>
-              ))}
-              {fallbacks.length > 0 && (
-                <Group heading="Search the sky">{fallbacks.map((e) => <Row key={e.key} entry={e} onPick={pick} />)}</Group>
-              )}
+              {modelsAt < 0 ? [...listedGroups, sky]
+                : [...listedGroups.slice(0, modelsAt), sky, ...listedGroups.slice(modelsAt)]}
             </Command.List>
           </Command>
         </RDialog.Content>

@@ -1066,7 +1066,8 @@ Hovering or focusing an entry dims the other series.
 **Text and size.** Ticks are 12 px sans; a power of ten in a tick label ("10⁻³") is drawn as
 "10" with a raised exponent. Band and guide labels are 11 px, painted after the series on a
 surface-colored backing, in the guide's or band's color when that reads at 3:1 and in
-`--text-dim` otherwise; they move apart, and a band label wider than its band is left out.
+`--text-dim` otherwise; they move apart, take the first free place that covers no bar, point or line
+(`labelData.ts`), and a band label wider than its band is left out.
 Tick labels that would print on each other are left out (their grid lines stay). Without
 `height` a plot is at least 220 px high. `Series.pointLabels` (by index) writes text beside
 points, names the point in the readout and adds a `label` column to the CSV.
@@ -1363,7 +1364,7 @@ usePageActions([
   Also "Failed runs" (→ `/runs/history?state=FAILED`) and "What the console's words mean".
 - **Models and words**, for typed text (two characters or more). "Models" lists the rows of
   `GET /api/models` (read when the palette opens), named by `modelName`, with a "production"
-  badge and, per model, "Runs of …" (History filtered by `h.q`). "Words" lists `GLOSSARY` by
+  badge and, per model, "Runs of …" (History filtered by `?model=`). "Words" lists `GLOSSARY` by
   term and alias; picking one opens the ? sheet at its definition (`useShellUi().openWord`).
   Both rank below pages and commands. An entry's description is its second line, never cut.
 - **"Run a job"** (`app/RunActions.tsx`, mounted once by the shell): the local jobs started most
@@ -1379,20 +1380,20 @@ usePageActions([
 - **Ranking** (`app/paletteRank.ts`, cmdk's own filter is off): `rankPalette(query, groups)`
   scores each entry on its label, keywords and hint — exact label 100, label prefix 90, a label
   word starts with it 80, keyword exact 75 / prefix 65, label substring 60, every word of a
-  multi-word query matches 50, keyword substring 45, hint 40/30, letters in order from a word
-  start (3+ letters, never a number) 10 — orders groups by their best item and items by score, and breaks ties
+  multi-word query matches 50 (a number only as a whole number), keyword substring 45, hint 40/30,
+  letters in order from a word start (3+ letters, never a query with a number) 10 — orders groups by their best item and items by score, and breaks ties
   toward pages (+2) and commands (+1) over the "Run a job" launchers (−1). So Enter does what
   was typed: "git" → System › Code, "noise" → Synthetic › Noise, "theme" → the theme commands.
 - Free text adds `paletteSuggestions(text, parseSkyCoord)`: coordinates, models, tiles and
   FITS paths first ("Go to"); the sky-name lookup (`fallback: true`) last, under "Search the
-  sky", so it is the Enter target only when nothing else matches and the text looks like an
+  sky" (just above "Models" for an object name that names no model: `skyBeforeModels`), so it is the Enter target only when nothing else matches and the text looks like an
   object name (letters and digits). Other text (`weak: true`) is never preselected: a first
   "Nothing matches" item stands above it.
 
   | Typed | Offers |
   |---|---|
   | `269.27 66.1`, `17:57:04 +66:06:00` | `/sky/atlas?ra=<deg>&dec=<deg>` |
-  | `279`, `model 279`, `member_279` (not "models") | inspector `member:member_279`, and its runs (`/runs/history?h.q=model+279`) |
+  | `279`, `model 279`, `member_279` (not "models") | inspector `member:member_279`, and its runs (`/runs/history?model=279`); "EuclidPOLISH 279" only if `/api/models` lists the number |
   | 6 or more digits, `#1833296` | `/runs/history?run=<id>` |
   | `nexus 12`, `tile 12` | inspector `tile:nexus/12` |
   | `data/…/x.fits` | `/files?fits=<path>` |
@@ -1613,7 +1614,8 @@ import { StepById, SlurmMonitor, useStepsStatus } from "../../../fasrc";
 - The card renders the step's `task_params` (C5) generically — int/float (range), str, bool
   (switch), choice (segmented ≤ 3 short choices, else select), json — each with a help popover,
   prefilled from `last_params` (the last successful run) or from a cloned past run (Runs ›
-  History's "Clone"; Runs › Steps `?step=&clone=<jobid>`), with "Defaults" / "Use last run"
+  History's "Clone"; Runs › Steps `?step=&clone=<jobid>`; a run with `settings_recorded: false`,
+  imported without its settings, has no Clone anywhere), with "Defaults" / "Use last run"
   resets, the SLURM resources (partition fixed per step) and a confirmed submit (a danger
   confirm for `force`-style flags). Under the resources sits the resource advisor's
   `ResourceAdvice` (§11.6), asked with exactly the task params the submit posts
@@ -1880,7 +1882,8 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
 - **History**: one ledger of the finished runs (SLURM + local), filtered by source / step / state /
   campaign (`?campaign=current` = the jobs the active campaign logged), with labeled Clone and
   Logs; the selected run's log opens beside the table (`?run=<jobid>|local:<id>&logs=1`); the
-  Source chips carry the counts. `ensemble_train` rows show wall time per 1000 steps.
+  Source chips carry the counts. `?model=279` keeps the runs whose params name that model
+  (`modelNumbers`), never a text match. `ensemble_train` rows show wall time per 1000 steps.
 - **Resources** (`?step=`, default `ensemble_train`):
   what past runs asked for vs used, from the local job ledger's sacct + Jobstats accounting (`GET
   /api/fasrc/resources[/<step>]`, offline; opening only reads). The step list (runs, completed

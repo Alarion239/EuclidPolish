@@ -292,6 +292,11 @@ export function modelNames(params: Record<string, unknown> | null | undefined): 
   return String(raw ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 }
 
+/** The numbers of those names that are `member_<n>`, without leading zeros. */
+export function modelNumbers(params: Record<string, unknown> | null | undefined): string[] {
+  return modelNames(params).flatMap((name) => /^member_0*(\d+)$/.exec(name)?.[1] ?? []);
+}
+
 /** "models 199–202" for a contiguous run of numbers, "models 190, 196"
  *  otherwise, "model 7" for one; names that are not member_<n> as written. */
 export function modelsText(names: readonly string[]): string {

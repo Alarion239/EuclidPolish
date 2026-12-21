@@ -7,7 +7,8 @@
  * ensemble_train, the wall time per 1000 steps of the models it trained.
  * The "Log files" source lists the run logs on FASRC, CLI submissions too.
  * URL: `src` (all | slurm | local | files), `step`, `state`, `campaign`
- * (+ `logged=1`: the jobs that campaign logged, with their commit),
+ * (+ `logged=1`: the jobs that campaign logged, with their commit), `model`
+ * (a model number: the runs whose params name it),
  * `run` (a SLURM job id, `local:<id>` or `log:<name>`), `logs=1`, the
  * table's `h.q` / `h.sort`, the log viewer's `task/lkind/lpage/follow/lq`
  * and the log-file pages' `rp`. The earlier `hstep` / `hstate` keys are
@@ -38,7 +39,7 @@ import { hasRunLogs, logTargetFromRow } from "../fasrcLogs";
 import { LocalJobCard } from "../LocalJob";
 import { LogViewer, runTarget } from "../LogViewer";
 import {
-  accountingNotes, cpuUsage, exitCodeText, formatMemory, gpuUsage, hasGpu, historyItems, jobLabel, jobStateTone, modelNames, modelsText,
+  accountingNotes, cpuUsage, exitCodeText, formatMemory, gpuUsage, hasGpu, historyItems, jobLabel, jobStateTone, modelNames, modelNumbers, modelsText,
   memoryUsage, paramsSummary, revealBelowFold, rowParams, wallPer1k, type HistoryItem, type HistoryRow,
 } from "../model";
 import { useStepsStatus } from "../steps/StepCard";
@@ -175,6 +176,7 @@ export default function History() {
   const [step, setStep] = useUrlState("step", "");
   const [state, setState] = useUrlState("state", "");
   const [campaign, setCampaign] = useUrlState("campaign", "");
+  const [model, setModel] = useUrlState("model", "");
   const [run, setRun] = useUrlState("run", "", { replace: false });
   const [logs, setLogs] = useUrlState("logs", false);
   const [logged, setLogged] = useUrlState("logged", false);
@@ -204,12 +206,19 @@ export default function History() {
     if (step) local = local.filter((j) => j.kind === step);
     if (state) local = state === "unresolved" ? [] : local.filter((j) => (LOCAL_DONE[j.status.toUpperCase()] ?? j.status.toUpperCase()) === state);
     let items = historyItems(d?.rows ?? [], local);
+    if (model) items = items.filter((i) => i.row && modelNumbers(rowParams(i.row)).includes(model));
     if (campaign) {
       const ids = new Set(campIds.data?.jobids ?? []);
       items = items.filter((i) => i.source === "slurm" && ids.has(i.id));
     }
     return items;
-  }, [feed.jobs, d, step, state, campaign, campIds.data]);
+  }, [feed.jobs, d, step, state, campaign, campIds.data, model]);
+  const modelOptions = useMemo(() => {
+    const numbers = new Set((d?.rows ?? []).flatMap((r) => modelNumbers(rowParams(r))));
+    if (model) numbers.add(model);
+    return [{ value: "", label: "All models" },
+      ...[...numbers].sort((a, b) => Number(b) - Number(a)).map((n) => ({ value: n, label: `model ${n}` }))];
+  }, [d, model]);
   // What the campaign logged but the ledger lacks (a job the ledger never
   // recorded, or one beyond its newest 2000 rows): counted, and listed with its
   // logged commit and params on demand, so no logged job goes missing.
@@ -359,6 +368,7 @@ export default function History() {
           <Select size="sm" value={step} onChange={setStep} options={stepOptions} aria-label="Step" />
           <Select size="sm" value={state} onChange={setState} options={stateOptions} aria-label="State" />
           <Select size="sm" value={campaign} onChange={setCampaign} options={campaignOptions} aria-label="Campaign" />
+          <Select size="sm" value={model} onChange={setModel} options={modelOptions} aria-label="Model" />
         </>}
         <ToolbarSpacer />
         {source !== "files" && (
@@ -400,7 +410,7 @@ export default function History() {
               loading={res.loading && !d} urlKey="h" exportName="run-history" height={640} activeKey={run || null}
               countText={null /* the Source chips carry the counts */}
               onRowClick={(i) => openRun(i, logs)}
-              empty={<EmptyState compact icon="table" title={step || state || campaign ? "No run matches the filters" : "No runs recorded yet"} />}
+              empty={<EmptyState compact icon="table" title={step || state || campaign || model ? "No run matches the filters" : "No runs recorded yet"} />}
               filterPlaceholder="Filter: text, state:FAILED, step:euclid_query…" />
           )}
           {campaign && logged && source !== "files" && (

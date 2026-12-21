@@ -110,24 +110,32 @@ export type Suggestion =
 
 const fmt = (v: number) => String(Number(v.toFixed(5)));
 
-/** The History tab filtered to a model's runs. */
-export const runsOfModelPath = (model: number): string =>
-  `/runs/history?${new URLSearchParams({ "h.q": `model ${model}` }).toString()}`;
+/** The History tab filtered to the runs that made or continued a model. */
+export const runsOfModelPath = (model: number): string => `/runs/history?model=${model}`;
 
-/** A model's inspector and its runs, for a number the user typed. */
-function modelSuggestions(id: string): Suggestion[] {
+/** A model's inspector and its runs, for a number the user typed. Only a
+ *  number of `listed` (the models of `/api/models`, once read) is called
+ *  EuclidPOLISH: older numbers belong to other recipes, or to no model. */
+function modelSuggestions(id: string, listed?: ReadonlySet<number>): Suggestion[] {
   const member = id.startsWith("member_") ? id : `member_${id}`;
-  const name = modelName(member);
-  const open: Suggestion = {
-    id: "model", kind: "inspect", label: `Open ${name}`, hint: "inspector", target: { kind: "member", id: member },
-  };
   const found = modelOfSpec(member);
+  const known = !!found && !!listed?.has(found.number);
+  const name = !found ? modelName(member) : known ? modelName(member) : `model ${found.number}`;
+  const open: Suggestion = {
+    id: "model", kind: "inspect", label: `Open ${name}`, hint: found && listed && !known ? "not in the model list" : "inspector",
+    target: { kind: "member", id: member },
+  };
   if (!found) return [open];
   return [open, { id: "model-runs", kind: "navigate", label: `Runs of ${name}`, hint: "Runs › History", to: runsOfModelPath(found.number) }];
 }
 
 /** A name a sky resolver could know: letters and digits ("M 87", "NGC 6543"). */
 const looksLikeObject = (text: string) => /[a-z]/i.test(text) && /\d/.test(text);
+
+/** An object name, not a model the user named: the sky lookup goes above the
+ *  catalogue's models. */
+export const skyBeforeModels = (query: string): boolean =>
+  looksLikeObject(query) && !/^\s*(euclidpolish|polish|model|member)/i.test(query);
 
 /** What the palette offers for free text, in order:
  *  - "RA Dec" (degrees or sexagesimal) → the Sky atlas centered there
@@ -142,7 +150,9 @@ const looksLikeObject = (text: string) => /[a-z]/i.test(text) && /\d/.test(text)
  *    name resolver (`/sky/atlas?goto=<text>`), marked `fallback`: the palette
  *    lists it last. It is `weak` when the text does not look like an object
  *    name, and then Enter never picks it by itself. */
-export function paletteSuggestions(query: string, parseCoord: (text: string) => { ra: number; dec: number } | null): Suggestion[] {
+export function paletteSuggestions(
+  query: string, parseCoord: (text: string) => { ra: number; dec: number } | null, listed?: ReadonlySet<number>,
+): Suggestion[] {
   const text = query.trim();
   if (!text) return [];
   const coord = parseCoord(text);
@@ -155,7 +165,7 @@ export function paletteSuggestions(query: string, parseCoord: (text: string) => 
   }
   const out: Suggestion[] = [];
   const model = /^(?:member[\s_:#-]+([\w.-]+)|(?:member|model)[\s_:#-]*(\d+)|(\d{3}))$/i.exec(text);
-  if (model) out.push(...modelSuggestions(model[1] ?? model[2] ?? model[3]));
+  if (model) out.push(...modelSuggestions(model[1] ?? model[2] ?? model[3], listed));
   const run = /^#?(\d{6,})$/.exec(text);
   if (run) {
     out.push({ id: "run", kind: "navigate", label: `Open run #${run[1]}`, hint: "Runs › History", to: `/runs/history?run=${run[1]}` });
@@ -200,7 +210,8 @@ export function modelChoices(models: readonly CatalogModel[]): ModelChoice[] {
     const member = `member_${String(found.number).padStart(3, "0")}`;
     const isProduction = m.spec === production;
     const label = modelName(m.spec);
-    const keywords = [String(found.number), member, m.spec, modelName(m.spec, "short"), "universal",
+    // Not the raw spec: its digits and words would match unrelated text.
+    const keywords = [String(found.number), member, modelName(m.spec, "short"), "universal",
       ...(isProduction ? ["production"] : [])];
     const open: ModelChoice = { key: m.spec, label, keywords, production: isProduction, of: found.step == null ? member : null, kind: "inspect", member };
     if (found.step != null) return [open];

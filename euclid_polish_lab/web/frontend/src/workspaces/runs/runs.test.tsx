@@ -431,6 +431,24 @@ describe("Runs › History", () => {
     expect(within(grid).getByText("Train models 7–8")).toBeTruthy();
   });
 
+  it("filters by a model the run made, not by digits in its job id", async () => {
+    const train = (jobid: string, names?: string) => ({ jobid, step_id: "ensemble_train", label: "Train models",
+      state: "COMPLETED", state_display: "COMPLETED", params: names ? { member_names: names } : {} });
+    routes["GET /api/fasrc/history"] = () => ({ body: { ...LEDGER,
+      rows: [train("27257713"), train("41", "member_256,member_257,member_258"), train("42", "member_300")] } });
+    show(<History />, "/runs/history?model=257");
+    const grid = await screen.findByRole("grid", { name: "Run history" });
+    expect(await within(grid).findByText("Train models 256–258")).toBeTruthy();
+    expect(within(grid).queryByText("job d")).toBeNull();
+    expect(grid.textContent).not.toContain("27257713");
+    expect(grid.textContent).not.toContain("model 300");
+    const model = screen.getByRole("combobox", { name: "Model" }) as HTMLSelectElement;
+    expect(model.value).toBe("257");
+    fireEvent.change(model, { target: { value: "" } });
+    await waitFor(() => expect(params().get("model")).toBeNull());
+    expect(grid.textContent).toContain("27257713");
+  });
+
   it("opens the selected run's log and, for a training run, its wall time per 1000 steps", async () => {
     routes["GET /api/fasrc/runs/log"] = (_f, u) => ({ body: { ok: true, path: u.searchParams.get("path"), page: 0, page_size: 1000,
       total_lines: 2, start_line: 1, end_line: 2, has_older: false, has_newer: false, content: "step 1\nstep 2" } });
