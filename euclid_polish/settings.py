@@ -286,6 +286,8 @@ def settings_context(**values: str | os.PathLike[str] | bool | None) -> Iterator
     ------
     TypeError
         If a name is not a setting, or a value has the wrong type.
+    ValueError
+        If ``calibration_release`` is not a known release.
 
     Examples
     --------
@@ -293,7 +295,7 @@ def settings_context(**values: str | os.PathLike[str] | bool | None) -> Iterator
     ...     settings.path("vis_dir"), settings.path("vis_psf_dir")
     ('/tmp/vis', '/data/vis/psf')
     """
-    given = {name: validated(name, value) for name, value in values.items()}
+    given = {name: _validated(name, value) for name, value in values.items()}
     token = _CONTEXT.set(MappingProxyType({**_CONTEXT.get(), **given}))
     try:
         yield get_settings()
@@ -301,7 +303,7 @@ def settings_context(**values: str | os.PathLike[str] | bool | None) -> Iterator
         _CONTEXT.reset(token)
 
 
-def validated(name: str, value: object) -> object:
+def _validated(name: str, value: object) -> object:
     """``value`` as setting ``name`` stores it: a path as text. Raises if the setting cannot take it."""
     if name not in SETTING_NAMES:
         raise TypeError(f"unknown setting {name!r}; known: {', '.join(SETTING_NAMES)}")
@@ -321,7 +323,7 @@ def variable_of(setting: str) -> str:
 def set_process_value(name: str, value: object) -> object:
     """Set a setting for the whole process, as ``Config`` writes do; returns the value as stored."""
     global _process_values
-    value = validated(name, value)
+    value = _validated(name, value)
     with _process_lock:
         _process_values = MappingProxyType({**_process_values, name: value})
     return value
