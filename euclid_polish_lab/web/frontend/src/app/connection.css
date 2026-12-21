@@ -6,7 +6,6 @@
 
 button.topbar__conn { cursor: pointer; white-space: nowrap; }
 .topbar .topbar__conn[data-state="off"] { border-color: var(--warn); color: var(--warn); }
-.topbar .topbar__conn[data-state="off"] .topbar__dot { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
 
 .conn-panel { display: flex; flex-direction: column; gap: var(--s2); }
 .conn-panel__state { margin: 0; font-weight: var(--fw-semibold); }

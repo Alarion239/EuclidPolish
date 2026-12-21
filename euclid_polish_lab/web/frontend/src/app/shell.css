@@ -192,7 +192,7 @@
 .topbar__conn:hover { color: var(--text); border-color: var(--border-strong); }
 .topbar__dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint); }
 .topbar__conn[data-state="on"] .topbar__dot { background: var(--good); box-shadow: 0 0 0 3px var(--good-soft); }
-.topbar__conn[data-state="off"] .topbar__dot { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
+.topbar__conn[data-state="off"] .topbar__dot { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
 
 /* The local server is not answering: a calm status in the FASRC badge's place
    and a warn line under the bar — everything below it may be stale. */
@@ -237,7 +237,6 @@
   .topbar__search-text, .topbar__search .ui-kbdgroup, .crumbs li.crumbs__entity { display: none; }
 }
 @media (max-width: 599px) {
-  .topbar__conn-label { display: none; }
   .topbar__conn { padding: 0 8px; }
   /* The outage stays readable; "— retrying" is in the tooltip and aria-label. */
   .topbar__server-more { display: none; }
