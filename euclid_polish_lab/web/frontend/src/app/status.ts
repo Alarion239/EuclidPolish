@@ -178,12 +178,3 @@ export const SYSTEM_ALERTS_URL = "/api/system/alerts";
 export function useSystemAlerts() {
   return useResource<SystemAlerts>(SYSTEM_ALERTS_URL, [], { ttl: 30_000, poll: 120_000 });
 }
-
-/** The rail badge for Home: the number of warn/bad checks and the worst tone. */
-export function alertBadge(data: SystemAlerts | null | undefined): { count: number; tone: "bad" | "warn"; label: string } | null {
-  const alerts = data?.alerts ?? [];
-  if (!alerts.length) return null;
-  const tone = alerts.some((a) => a.state === "bad") ? "bad" : "warn";
-  const n = alerts.length;
-  return { count: n, tone, label: `${n} health alert${n === 1 ? "" : "s"}: ${alerts.map((a) => a.title).join("; ")}` };
-}

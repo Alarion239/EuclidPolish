@@ -1,7 +1,7 @@
 /* The workspace rail: brand, the nine workspaces from the route
  * manifest with their icons (Home, Synthetic, Models, Sky, Figures, Files,
- * Runs, Notebook, System), a health-alert badge on Home (warn/bad checks
- * of /api/system/alerts), a running-jobs badge on Runs (it lands on Runs ›
+ * Runs, Notebook, System), a badge on Home that counts the rows of its
+ * "Needs you" list (workspaces/home/needs.ts), a running-jobs badge on Runs (it lands on Runs ›
  * Live, which lists the jobs it counts) and a "restart the server" badge on
  * System (a loaded backend file changed on disk, C3 `behind`), and the
  * collapse toggle (persisted in prefs). Hovering or focusing an item says
@@ -13,7 +13,8 @@ import { usePrefs } from "../state/prefs";
 import { Icon, IconButton, Tooltip } from "../ui";
 import { MANIFEST, matchPage } from "./manifest";
 import { WORKSPACE_META, landingPath } from "./nav";
-import { alertBadge, useSystemAlerts, useVersion } from "./status";
+import { useVersion } from "./status";
+import { needsBadge, useNeeds } from "../workspaces/home/needs";
 
 export function Rail({ collapsed = false, inDrawer = false, onNavigate }: {
   collapsed?: boolean; inDrawer?: boolean; onNavigate?: () => void;
@@ -22,7 +23,7 @@ export function Rail({ collapsed = false, inDrawer = false, onNavigate }: {
   const current = matchPage(pathname)?.workspace ?? null;
   const running = useJobsFeed().runningCount;
   const behind = !!useVersion().data?.behind;
-  const health = alertBadge(useSystemAlerts().data);
+  const health = needsBadge(useNeeds().rows);
   const toggleRail = usePrefs((s) => s.toggleRail);
   const badges: Record<string, { text: string; label: string; tone?: "warn" | "bad" } | null> = {
     home: health ? { text: String(health.count), label: health.label, tone: health.tone } : null,

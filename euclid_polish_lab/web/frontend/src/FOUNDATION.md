@@ -1210,8 +1210,9 @@ remembered in this browser (`ep.restartBanner.dismissed`) until the server resta
 of changed files changes (`bannerKey`, keyed on the server's `changed_digest` of the whole set,
 so re-saving an already-changed file — which reorders the capped list — does not bring it
 back). The rail shows the nine workspaces (icons from
-`nav.ts`), a health badge on Home (the count of warn/bad checks of `/api/system/alerts`, toned
-by the worst, their titles in the tooltip), a running-jobs badge on Runs (it lands on Runs › Live,
+`nav.ts`), a badge on Home (the number of rows in Home's "Needs you",
+`workspaces/home/needs.ts needsBadge`, red when a row is bad or blocks work, the problems in the
+tooltip), a running-jobs badge on Runs (it lands on Runs › Live,
 which lists the jobs it counts), a warn "!" on System ("Backend code changed — restart the server") and the collapse toggle (`prefs.railCollapsed`;
 each item has a tooltip saying what the workspace is for, with its name when collapsed).
 
@@ -1226,7 +1227,6 @@ buildKey(v.dist);                   // what a "newer build" dismissal is tied to
 buildChanged(documentEntry(), v.dist, firstSeenHash);   // the pure rule behind it
 const f = useFasrcStatus().data;    // C4: {ssh_connected, connected_at, socket, last_error}
 const a = useSystemAlerts().data;   // GET /api/system/alerts: {checks, alerts (warn/bad), counts, computed_at}
-alertBadge(a);                      // {count, tone: "warn"|"bad", label} | null (the rail badge)
 ```
 
 Nothing pins to the top of the page: the tab strip, each tab's toolbar and the restart banner
@@ -1420,7 +1420,7 @@ usePageActions([
   finish.
 - Reusable parts: `<JobList jobs limit? empty? onOpen?>`, `<JobRow job>`, `<SlurmRow job>`,
   `orderJobs(jobs, limit)`. More than 8 local jobs add "N older jobs in Runs › Live", a link that
-  closes the tray; the rail's Runs badge, the tray and Home's "Running now" line all land on Runs ›
+  closes the tray; the rail's Runs badge, the tray and Home's Runs section all land on Runs ›
   Live, which lists every job they count.
 
 ### 10.7 Display panel: `app/DisplayPanel.tsx`, `app/displaySections.ts`
@@ -1573,7 +1573,7 @@ workspace has its own subsection below (§11.7–§11.15).
 
 | Workspace | Tabs → modules | Inspector kinds |
 |---|---|---|
-| `/` Home | `workspaces/home/Dashboard.tsx` (+ `homeModel.ts` headlines and the notebook catch-up entry, `loop.ts` Loop strip / Running now / thumbnails) | — |
+| `/` Home | `workspaces/home/Dashboard.tsx` (+ `Verdict.tsx`, `RunsNow.tsx`, `NeedsYou.tsx`, `needs.ts` the problem rows and rail badge, `homeModel.ts` score, ranking, real benchmark and the notebook catch-up entry, `loop.ts` Loop strip / running jobs / thumbnails) | — |
 | `synthetic` | `tabs/{Status,Records,Galaxies,Stars,Noise,Psf,Fields}.tsx` (+ `galaxies/`, `stars/`, `psf/`, `fields/`, `statusModel.ts`, `recordsModel.ts`, `noiseModel.ts`, `generate.tsx`, `header.tsx`) | `readiness`, `noisepos`, `archivefield`, `star`, `truth`, `psf`, `tng` |
 | `models` | `tabs/{Universal,Knees,Spectra,Train}.tsx` (+ `attribution/`, `MilestonesSection.tsx`, `MemberInspector.tsx`, `model.ts`, `universal.ts`, `scores.ts`, `scoresView/`, `realFacts.ts`, `ProductionCompare.tsx`, `knees.ts`, `spectra.ts`, `trainModel.ts`, `trainParts.tsx`, `jobs.ts`, `notes.ts`, `common.tsx`, `testing/` the payload fixtures) | `member` |
 | `sky` | `tabs/{Atlas,Targets,Compare}.tsx` (+ `atlas/`, `targets/`, `compare/`, `results/` the tile card and model picker, `src/sky/` Aladin engine) | `tile`, `source`, `realtile`, `experiment` |
@@ -1655,7 +1655,7 @@ import { ResourceAdvice } from "../../shared/ResourceAdvice";
 ```
 
 - **LogToNotebook**: every "Log to notebook" (Models › Universal, Sky › Compare,
-  Home's "no notebook entry since" alert and palette action) builds a markdown entry from the
+  Home's "no notebook entry since" row and palette action) builds a markdown entry from the
   facts on the page and lands on Notebook › Log with it prefilled (`noteText.ts
   notebookEntryUrl`: `?entry=<markdown>&from=<page label>`). Nothing is appended from the page:
   the notebook's own "Append entry" does it, after the entry was read and edited there. A blank
@@ -1667,7 +1667,7 @@ import { ResourceAdvice } from "../../shared/ResourceAdvice";
   Records passes `["scenes", "lenses"]` (in the caption under its viewer), Synthetic › PSF
   `["cutouts", "psf"]` (in its toolbar; System › Config's `groupHome` is the other direction); Models › Train shows its own "N · Edit" per card
   (Scheduling, Forward model).
-- **PageLead**: the lead line of a Home / Runs / Notebook / System page with the page's own
+- **PageLead**: the lead line of a Notebook / System page with the page's own
   actions at its right. Those pages render no visible title or eyebrow: the breadcrumb and the
   active tab name the page, `<Workspace>` renders its visually hidden h1.
 - **ResourceAdvice**: the compact "Recommended from N
@@ -1696,11 +1696,19 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
 
 ### 11.7 Home: page notes
 
-- `Dashboard.tsx`, top to bottom: the production verdict sentence (the production model's ∫PSNR; the
-  worst-band real holes of the newest Sky › Compare run of THIS model, or "no real benchmark
-  for" it) and its caption; the Loop strip;
-  the problem-only warnings (disk, FASRC, unlogged results); "Running now" (local + SLURM); up to six cached thumbnails. No KPI tiles and no job
-  launchers: opening Home only reads.
+- `Dashboard.tsx` is a morning report, top to bottom: the verdict on production
+  (`Verdict.tsx`: its integrated PSNR; its rank among the scored models, or why they are not
+  ranked when the test fields predate the priors or the models trained on different noise; the
+  worst-band real holes of the newest Sky › Compare run of THIS model, or "No real benchmark"
+  with "Score it on real tiles"), with "Checked … ago" and a refresh that shows its progress;
+  Runs (`RunsNow.tsx`: what runs now, or that cluster jobs are unknown while FASRC is offline;
+  the last ended runs, failures first with their cause; the age of the job log); Needs you
+  (`NeedsYou.tsx`: one row per problem with its consequence and a link naming the action, most
+  serious first: blocks work, wrong numbers, outdated); the compact Loop strip; up to six cached
+  thumbnails. No KPI tiles and no job launchers: opening Home only reads.
+- **Needs you** (`needs.ts`, pure but for its hook): the Loop stages that carry a `severity`,
+  plus each warn/bad check of `/api/system/alerts` that no stage stands for. FASRC offline and
+  an old job log are one row. The rail's Home badge counts these rows.
 - **The Loop** (`loop.ts`, pure): Priors, Records, Models, Production, Real SR, Figures,
   each current / stale / blocked / unknown with ONE reason and the tab whose confirmed button
   fixes it. The verdicts come only from the backend staleness service `GET /api/system/loop`
@@ -1711,7 +1719,7 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   counted, filtered to stale.
 - Thumbnails read caches only: the newest cached production SRs of real tiles (`GET
   /api/figures/real-sr`, the C9 output store), saved real crops and the newest plates.
-- The Home rail badge counts the warn/bad checks of `/api/system/alerts`; "Running now", the
+- Home's Runs line, the
   rail's Runs badge and the job tray all land on Runs › Live.
 
 ### 11.8 Synthetic: page notes
@@ -1887,12 +1895,18 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
 
 - **Live**: one list of running local jobs and live SLURM jobs (`?scope=`), the selected job's
   monitor, the fail-stop submission queue. Nothing reads "FASRC offline" or "Nothing is running"
-  before the status answers.
-- **History**: one ledger of the finished runs (SLURM + local), filtered by source / step / state /
-  campaign (`?campaign=current` = the jobs the active campaign logged), with labeled Clone and
-  Logs; the selected run's log opens beside the table (`?run=<jobid>|local:<id>&logs=1`); the
-  Source chips carry the counts. `?model=279` keeps the runs whose params name that model
-  (`modelNumbers`), never a text match. `ensemble_train` rows show wall time per 1000 steps.
+  before the status answers, and while cluster jobs cannot be seen the empty list says they are
+  unknown, never that nothing runs.
+- **History**: one ledger of the finished runs (SLURM + local), filtered by source / age
+  (`?since=24h|7d`) / step / state / campaign (`?campaign=current` = the jobs the active campaign
+  logged), dated by when each ended, with labeled Clone and Logs; a run submitted outside the
+  console is marked CLI. Above the list: how old the job log is, how many runs have no end state,
+  and a callout when a model on disk is newer than every recorded run. "Import runs from FASRC…"
+  (header menu) confirms first and says what it reads. The selected run's card (`RunCard.tsx`)
+  puts the failure first, offers "Repeat with …" (a Train link with `?from=<jobid>` and the larger
+  `memory` or `time_limit`) and shows the saved log lines offline. `?model=279` keeps the runs
+  whose params name that model (`modelNumbers`), never a text match. The pure rules are
+  `historyModel.ts`.
 - **Resources** (`?step=`, default `ensemble_train`):
   what past runs asked for vs used, from the local job ledger's sacct + Jobstats accounting (`GET
   /api/fasrc/resources[/<step>]`, offline; opening only reads). The step list (runs, completed

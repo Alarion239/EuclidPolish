@@ -18,6 +18,7 @@
  *    line each, for the "Log to notebook" entry
  *    (workspaces/shared/LogToNotebook: Notebook › Log, prefilled). */
 import { formatRelative } from "../../format";
+import { modelName } from "../shared/modelName";
 import { utcText } from "../shared/noteText";
 
 const finite = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -75,8 +76,31 @@ export type UniversalScore = { mean: number | null; bands: (number | null)[]; st
 export type UniversalSlice = {
   production?: { integrated?: (number | null)[] | null; mean?: number | null; stale?: boolean | null } | null;
   production_model?: string | null;
-  models?: { name: string; score?: { scored_at?: string | null } | null }[] | null;
+  production_comparable?: boolean | null;
+  test_fields?: { generated_at: string | null; predates: string[] } | null;
+  models?: {
+    name: string; noise_model?: string | null; vs_production_db?: number | null;
+    score?: { mean?: number | null; stale?: boolean | null; scored_at?: string | null } | null;
+  }[] | null;
 };
+
+/** Where production stands among the scored models: the best by ∫PSNR and how
+ *  far it is above production. Null when nothing can be ranked against it
+ *  (fewer than two current scores, or a production score that is stale or not
+ *  on the same fields); whether the test fields allow a ranking at all is
+ *  `caveats` (models/scores.ts). */
+export type Ranking = { best: string; gain: number; isProduction: boolean; scored: number };
+
+export function ranking(u: UniversalSlice | null | undefined, comparable: boolean): Ranking | null {
+  const own = universalScore(u);
+  const current = (u?.models ?? []).filter((m) => !m.score?.stale && finite(m.score?.mean) != null);
+  if (!comparable || own?.mean == null || own.stale || current.length < 2) return null;
+  const best = current.reduce((a, b) => (b.score!.mean! > a.score!.mean! ? b : a));
+  const gain = best.score!.mean! - own.mean;
+  const isProduction = best.name === u!.production_model || gain <= 0;
+  return { best: isProduction ? u!.production_model ?? best.name : best.name, gain: isProduction ? 0 : gain,
+    isProduction, scored: current.length };
+}
 
 export function universalScore(u: UniversalSlice | null | undefined): UniversalScore | null {
   const p = u?.production;
@@ -125,7 +149,8 @@ type CatchUpFacts = { production: ProductionModel | null; score?: UniversalScore
 function productionLine(m: ProductionModel | null, score?: UniversalScore | null): string | null {
   if (!m) return null;
   const value = score?.mean != null ? `, ∫PSNR ${score.mean.toFixed(2)} dB${score.stale ? " (stale score)" : ""}` : "";
-  return `${m.label} is production${value}${m.available ? "" : `, cannot run${m.reason ? ` (${m.reason})` : ""}`}`;
+  const name = m.name ? modelName(m.name) : m.label;
+  return `${name} is production${value}${m.available ? "" : `, cannot run${m.reason ? ` (${m.reason})` : ""}`}`;
 }
 
 /** The Home "Log to notebook" entry: one line per result the notebook has not
@@ -199,12 +224,12 @@ export const compareRunPath = (expId: string) => `/sky/compare?${new URLSearchPa
 
 /* ── the caption under the verdict ─────────────────────────────────────── */
 
-/** "scored 3 h ago": what the verdict's number is made of ("cannot run"
- *  when the model is unavailable; nothing before it is scored). */
+/** "Scored 3 h ago": what the verdict's number is made of ("cannot run" when
+ *  the model is unavailable; nothing before it is scored). */
 export function homeCaption({ production, score, now = Date.now() }: {
   production: ProductionModel | null; score?: UniversalScore | null; now?: number;
 }): string[] {
   if (!production) return [];
-  return [!production.available ? "cannot run" : score?.scoredAt ? `scored ${formatRelative(score.scoredAt, now)}` : null]
+  return [!production.available ? "Cannot run" : score?.scoredAt ? `Scored ${formatRelative(score.scoredAt, now)}` : null]
     .filter((p): p is string => !!p);
 }

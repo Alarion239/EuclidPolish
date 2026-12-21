@@ -34,8 +34,8 @@ describe("the production model's score (/ensemble/universal.json)", () => {
   it("captions the verdict with when it was scored, or that it cannot run", () => {
     const prod = { label: "Universal 257", name: "member_257", available: true, reason: null };
     const now = Date.parse("2026-10-30T15:00:00Z");
-    expect(homeCaption({ production: prod, score: { mean: 62.8, bands: [], stale: false, scoredAt: "2026-10-30T12:00:00Z" }, now })).toEqual(["scored 3 h ago"]);
-    expect(homeCaption({ production: { ...prod, available: false }, now })).toEqual(["cannot run"]);
+    expect(homeCaption({ production: prod, score: { mean: 62.8, bands: [], stale: false, scoredAt: "2026-10-30T12:00:00Z" }, now })).toEqual(["Scored 3 h ago"]);
+    expect(homeCaption({ production: { ...prod, available: false }, now })).toEqual(["Cannot run"]);
     expect(homeCaption({ production: null, now })).toEqual([]);
   });
 });
@@ -67,13 +67,13 @@ describe("tracking catch-up note (the Home notebook alert › Log)", () => {
     const md = trackingCatchUpNote(check, facts);
     expect(md).toContain("**Catch-up** — results since the last tracking entry (2026-09-21 14:42 UTC)");
     expect(md).toContain("- experiment — 2026-09-27 02:44 UTC: see Sky › Compare");
-    expect(md).toContain("- universal scores — 2026-09-25 23:33 UTC: Universal 257 is production, ∫PSNR 62.82 dB");
+    expect(md).toContain("- universal scores — 2026-09-25 23:33 UTC: EuclidPOLISH 257 is production, ∫PSNR 62.82 dB");
   });
   it("without unlogged results it notes the production model as it is", () => {
     expect(trackingCatchUpNote({ facts: { last_entry: "2026-09-27T00:00:00Z", unlogged: [] } }, facts))
-      .toBe("**Production model**\n\n- Universal 257 is production, ∫PSNR 62.82 dB");
+      .toBe("**Production model**\n\n- EuclidPOLISH 257 is production, ∫PSNR 62.82 dB");
     expect(trackingCatchUpNote({ facts: { unlogged: [] } }, { production: { ...facts.production, available: false, reason: "no checkpoint" } }))
-      .toBe("**Production model**\n\n- Universal 257 is production, cannot run (no checkpoint)");
+      .toBe("**Production model**\n\n- EuclidPOLISH 257 is production, cannot run (no checkpoint)");
   });
 });
 

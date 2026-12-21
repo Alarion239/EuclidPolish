@@ -711,13 +711,13 @@ describe("Shell polish", () => {
     await screen.findByText("sky:atlas");
     const rail = screen.getByRole("navigation", { name: "Workspaces" });
     const home = within(rail).getByText("Home").closest("a")!;
+    // The rows of Home's "Needs you": the two checks and FASRC offline.
     const badge = await waitFor(() => {
       const b = home.querySelector(".rail__badge");
-      if (!b) throw new Error("no badge yet");
+      if (!b?.textContent?.startsWith("3")) throw new Error("no badge yet");
       return b;
     });
     expect(badge.getAttribute("data-tone")).toBe("bad");
-    expect(badge.textContent).toContain("2");
     expect(badge.getAttribute("title")).toContain("Training records use an older noise model");
   });
 

@@ -1,26 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { homeThumbs, loopStages, stripAlerts, type LoopPayload, type PlatesSlice } from "./loop";
-import type { SystemAlerts } from "../../app/status";
+import { clusterKnown, homeThumbs, loopStages, runningItems, type LoopPayload, type PlatesSlice } from "./loop";
 
 const NOW = Date.parse("2026-09-27T12:00:00Z");
 const DAY = 86_400_000;
 const iso = (daysAgo: number) => new Date(NOW - daysAgo * DAY).toISOString();
 
-type Check = SystemAlerts["checks"][number];
-const check = (id: string, state: Check["state"], title: string, patch: Partial<Check> = {}): Check =>
-  ({ id, label: id, state, title, detail: null, to: null, ...patch } as Check);
-
-const ALERTS = (patch: Record<string, Partial<Check>> = {}): SystemAlerts => {
-  const checks = [
-    check("disk", "ok", "400 GiB free on the data disk", { to: "/system/storage" }),
-    check("real-sr", "ok", "All 12 real production SRs are current", { facts: { current: 12, stale: 0, missing: 3 } }),
-    check("evaluation", "ok", "Evaluation current", { facts: { evaluated_at: iso(0.1), n_scored: 100 } }),
-    check("records-noise", "unknown", "Noise model of the local records unverified"),
-    check("tracking", "ok", "Tracking log up to date (last entry 2026-09-27)", { facts: { last_entry: iso(0.2), unlogged: [] } }),
-  ].map((c) => ({ ...c, ...(patch[c.id] ?? {}) }));
-  return { computed_at: iso(0), ttl_s: 30, counts: { bad: 0, warn: 0, ok: 0, unknown: 0 }, checks, alerts: checks.filter((c) => c.state === "warn" || c.state === "bad") } as SystemAlerts;
-};
 const PLATES: PlatesSlice = { runs: [{ tag: "prod-0926", updated: iso(1), renders: [
   { band: "VIS", model: "production", model_label: "Production · Universal 279", model_fingerprint: "p1", created: iso(1), sheet: "s.png", tiles: [] },
 ] }] };
@@ -44,21 +29,21 @@ describe("the Loop strip", () => {
   });
 });
 
-describe("strip warnings (only when broken)", () => {
-  it("says nothing while healthy", () => {
-    expect(stripAlerts({ alerts: ALERTS(), fasrc: { ssh_connected: true } })).toEqual([]);
+describe("running now", () => {
+  const slurm = [{ jobid: "1", state: "RUNNING", params_json: JSON.stringify({ member_names: "member_199,member_200,member_201" }) }];
+  const local = [{ job_id: "a", label: "job a", status: "running" }];
+
+  it("knows about cluster jobs only when the queue answered", () => {
+    expect(clusterKnown({ status: null, offline: false, answered: false, error: false })).toBe("checking");
+    expect(clusterKnown({ status: { ssh_connected: false }, offline: false, answered: true, error: false })).toBe("unknown");
+    expect(clusterKnown({ status: { ssh_connected: true }, offline: false, answered: false, error: false })).toBe("checking");
+    expect(clusterKnown({ status: { ssh_connected: true }, offline: false, answered: true, error: true })).toBe("unknown");
+    expect(clusterKnown({ status: { ssh_connected: true }, offline: false, answered: true, error: false })).toBe("known");
   });
 
-  it("warns about the disk, FASRC and unlogged results", () => {
-    const alerts = ALERTS({
-      disk: { state: "bad", title: "8.0 GiB free on the data disk (98 % used)" },
-      tracking: { state: "warn", title: "Results since the last tracking entry (2026-09-21)", facts: { last_entry: "2026-09-21T10:00:00+00:00", unlogged: [{ label: "evaluation", at: iso(1) }, { label: "PSNR vs knee", at: iso(1) }] } },
-    });
-    expect(stripAlerts({ alerts, fasrc: { ssh_connected: false, last_error: "timed out" } })).toEqual([
-      { id: "disk", tone: "bad", text: "Disk: 8.0 GiB free", detail: "8.0 GiB free on the data disk (98 % used)", to: "/system/storage" },
-      { id: "fasrc", tone: "warn", text: "FASRC not connected", detail: "timed out", to: "/system/connections" },
-      { id: "tracking", tone: "warn", text: "No notebook entry since 09-21 · 2 results", detail: "evaluation, PSNR vs knee", to: "/notebook/log", log: true },
-    ]);
+  it("lists no SLURM row it cannot vouch for", () => {
+    expect(runningItems({ local, slurm, cluster: "known" })).toEqual(["models 199–201 on FASRC", "job a on this laptop"]);
+    expect(runningItems({ local, slurm, cluster: "unknown" })).toEqual(["job a on this laptop"]);
   });
 });
 

@@ -1,8 +1,7 @@
 /* The Home Loop: one chip per stage of the loop you run after every batch —
  * Priors, Records, Models, Production, Real SR, Figures — each current,
  * stale, blocked or unknown with ONE reason and the tab whose confirmed
- * button fixes it; the problem-only strip warnings (disk, FASRC, unlogged
- * results); the "Running now" line; and the strip of cached thumbnails.
+ * button fixes it; what is running now; and the strip of cached thumbnails.
  * Pure; loop.test.ts.
  *
  * The verdicts come only from the backend staleness service, GET
@@ -10,7 +9,6 @@
  * too; its rules are pinned by tests/test_system_alerts.py). Until it
  * answers, each chip reads "checking"; if it fails, "not checked" — never
  * "current". */
-import type { HealthCheck, SystemAlerts } from "../../app/status";
 import { modelRange } from "./homeModel";
 
 export type StageId = "priors" | "records" | "models" | "production" | "real-sr" | "figures";
@@ -23,6 +21,10 @@ export type Stage = {
   detail?: string | null;
   /** The tab that shows it, or whose confirmed button fixes it. */
   to: string;
+  /** How much it matters, and the words of the link that fixes it (both
+   *  null when nothing needs doing). */
+  severity?: "blocks" | "numbers" | "display" | null;
+  action_label?: string | null;
 };
 
 type PlateRenderSlice = {
@@ -57,45 +59,6 @@ export function loopStages(payload: LoopPayload | null | undefined, failed = fal
     : { ...s, state: "loading" as const, reason: "checking" });
 }
 
-/* ── strip warnings ─────────────────────────────────────────────────────── */
-
-const checkOf = (a: SystemAlerts | null | undefined, id: string): HealthCheck | null => a?.checks.find((c) => c.id === id) ?? null;
-const bad = (c: HealthCheck | null) => c?.state === "warn" || c?.state === "bad";
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-
-export type StripAlert = {
-  id: string; tone: "warn" | "bad"; text: string; detail?: string | null; to: string;
-  /** The Log dialog opens (pre-filled with the unlogged results). */
-  log?: boolean;
-};
-
-const shortDay = (iso: unknown) => (typeof iso === "string" && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(5, 10) : null);
-
-/** Disk, FASRC and unlogged results: only when broken; nothing otherwise. */
-export function stripAlerts({ alerts, fasrc }: {
-  alerts: SystemAlerts | null | undefined; fasrc: { ssh_connected: boolean; last_error?: string | null } | null | undefined;
-}): StripAlert[] {
-  const out: StripAlert[] = [];
-  const disk = checkOf(alerts, "disk");
-  if (bad(disk)) {
-    const free = /^([\d.]+\s*\w+) free/.exec(disk!.title)?.[1];
-    out.push({ id: "disk", tone: disk!.state === "bad" ? "bad" : "warn", text: free ? `Disk: ${free} free` : "Low disk", detail: disk!.title, to: "/system/storage" });
-  }
-  if (fasrc && !fasrc.ssh_connected) {
-    out.push({ id: "fasrc", tone: "warn", text: "FASRC not connected", detail: fasrc.last_error ?? null, to: "/system/connections" });
-  }
-  const tracking = checkOf(alerts, "tracking");
-  if (bad(tracking)) {
-    const unlogged = Array.isArray(tracking!.facts?.unlogged) ? (tracking!.facts!.unlogged as { label?: string }[]) : [];
-    const day = shortDay(tracking!.facts?.last_entry);
-    const n = unlogged.length;
-    out.push({ id: "tracking", tone: "warn",
-      text: `${day ? `No notebook entry since ${day}` : "Unlogged results"}${n ? ` · ${n} result${n === 1 ? "" : "s"}` : ""}`,
-      detail: unlogged.map((u) => u.label).filter(Boolean).join(", ") || tracking!.detail || null, to: "/notebook/log", log: true });
-  }
-  return out;
-}
-
 /* ── running now ────────────────────────────────────────────────────────── */
 
 type LocalJobSlice = { job_id: string; label: string; status: string; progress?: { current?: number; total?: number } | null };
@@ -104,6 +67,7 @@ type SlurmJobSlice = {
   progress_step?: number | null; progress_total?: number | null; gpu_util_mean?: unknown; [key: string]: unknown;
 };
 
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const pct = (current: number, total: number) => (total > 0 ? ` · ${Math.round((100 * current) / total)}%` : "");
 
 function slurmModels(job: SlurmJobSlice): string | null {
@@ -114,16 +78,24 @@ function slurmModels(job: SlurmJobSlice): string | null {
   return typeof raw === "string" ? modelRange(raw.split(",")) : null;
 }
 
-export type RunningLine = {
-  /** One phrase per running / queued job, SLURM first. */
-  items: string[];
-};
+/** What is known about cluster jobs: the SLURM feed answered, FASRC is
+ *  offline or its queue could not be read, or neither answer is in yet. */
+export type ClusterKnown = "known" | "unknown" | "checking";
 
-/** The "Running now" line, or null when nothing runs. */
-export function runningLine({ local, slurm }: {
-  local: readonly LocalJobSlice[]; slurm: readonly SlurmJobSlice[];
-}): RunningLine | null {
-  const remote = slurm.filter((j) => j.state === "RUNNING" || j.state === "PENDING").map((j) => {
+export function clusterKnown({ status, offline, answered, error }: {
+  status: { ssh_connected: boolean } | null | undefined; offline: boolean; answered: boolean; error: boolean;
+}): ClusterKnown {
+  if (!status) return "checking";
+  if (!status.ssh_connected || offline || error) return "unknown";
+  return answered ? "known" : "checking";
+}
+
+/** One phrase per running / queued job, SLURM first. SLURM rows are listed
+ *  only when the queue is known: an old list is not "running now". */
+export function runningItems({ local, slurm, cluster }: {
+  local: readonly LocalJobSlice[]; slurm: readonly SlurmJobSlice[]; cluster: ClusterKnown;
+}): string[] {
+  const remote = (cluster === "known" ? slurm : []).filter((j) => j.state === "RUNNING" || j.state === "PENDING").map((j) => {
     const what = slurmModels(j) ?? j.label ?? j.step_id ?? `job ${j.jobid}`;
     if (j.state === "PENDING") return `${what} on FASRC · queued`;
     const gpu = num(j.gpu_util_mean);
@@ -131,8 +103,7 @@ export function runningLine({ local, slurm }: {
   });
   const here = local.filter((j) => j.status === "running")
     .map((j) => `${j.label} on this laptop${pct(j.progress?.current ?? 0, j.progress?.total ?? 0)}`);
-  const items = [...remote, ...here];
-  return items.length ? { items } : null;
+  return [...remote, ...here];
 }
 
 /* ── thumbnails ─────────────────────────────────────────────────────────── */
