@@ -1,8 +1,10 @@
 """Train a small network on simulated scenes. It needs no data files.
 
 Scenes of analytic galaxies and stars are observed anew at every visit, with Gaussian PSFs and the photon and
-read noise of the Euclid bands. Expect about ten minutes for the default 2000 steps on a laptop CPU. The
-network is for learning how the pieces fit together, not for real images: its scenes are not calibrated.
+read noise of the Euclid bands, and the network trains on crops of 96 fine pixels. The default 2000 steps take
+under two minutes on a 10-core laptop CPU; their whole CPU time is about 11 minutes, so a smaller laptop takes
+longer. The network is for learning how the pieces fit together, not for real images: its scenes are not
+calibrated.
 
     python examples/train_small.py --out polish_small
 """
@@ -26,7 +28,7 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     forward = ep.ForwardModel(ep.PSFModel.gaussian(), noise=ep.noise.PoissonGaussianNoise())
     recipe = ep.TrainingRecipe.small(steps=args.steps).replace(seed=0)
-    data = ep.SimulatedPairs(ep.SersicScenes(size=256), forward, validation=8)
+    data = ep.SimulatedPairs(ep.SersicScenes(size=256), forward, validation=8, hr_crop=96)
     if args.tiny:
         recipe = recipe.replace(steps=2, evaluate_every=1, lr_warmup_steps=0, num_res_blocks=1)
         data = ep.SimulatedPairs(ep.SersicScenes(size=64), forward, validation=1, hr_crop=32)
