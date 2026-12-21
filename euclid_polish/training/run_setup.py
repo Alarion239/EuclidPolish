@@ -28,10 +28,10 @@ from euclid_polish.training.inference import member_search_dirs
 from euclid_polish.training.isotropy import MultiScaleIsotropy
 from euclid_polish.training.kinds import without_retired
 from euclid_polish.training.lr_schedule import WarmupCosineDecay
-from euclid_polish.training.origin import write_model_spec, write_origin
+from euclid_polish.training.origin import read_origin, write_model_spec, write_origin
 from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.plateau import PlateauGuard, PlateauLRReducer
-from euclid_polish.training.recipe import MODEL_SETTINGS, TrainingRecipe
+from euclid_polish.training.recipe import MODEL_SETTINGS, TrainingRecipe, run_wide_settings
 from euclid_polish.training.setting_checks import close_names
 from euclid_polish.training.settings import (
     FACTS,
@@ -160,6 +160,19 @@ def resolve_settings(
     checked.check_electrons_in(checked.observation.forward_onthefly or data is not None)
     values = {name: value for name, value in checked.settings().items() if GROUP_OF[name] != "network"}
     return TrainSettings(**{**values, "loss": checked.loss_name, **run}), given
+
+
+def with_the_resumed_run(folder: str, keywords: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the keywords of ``Model.train``, with each setting of the whole run that they leave out taken
+    from the run in ``folder``, which has a checkpoint.
+
+    Its ``origin.json`` gives them, or their ``absent`` values if it predates them
+    (:func:`~euclid_polish.training.recipe.run_wide_settings`), so that no default of today changes the run.
+    ``deterministic`` belongs to the model and stays its own.
+    """
+    own = run_wide_settings(read_origin(folder))
+    return {**{FACTS[name].keyword: value for name, value in own.items() if name not in MODEL_SETTINGS},
+            **keywords}
 
 
 def _drop_example_settings(given: dict[str, Any], data: Mapping[str, Any], *, by_caller: bool) -> None:

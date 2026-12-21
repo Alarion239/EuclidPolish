@@ -307,7 +307,10 @@ class Model:
         **keywords
             Any other setting of :class:`~euclid_polish.training.run_setup.TrainSettings`, and the keywords of
             :meth:`Trainer.train <euclid_polish.training.trainer.Trainer.train>`, such as ``evaluate_every``,
-            ``milestones``, ``step_callback`` and ``eval_callback``.
+            ``milestones``, ``step_callback`` and ``eval_callback``. A setting that is not given takes its
+            default; in a folder that has a checkpoint, a setting of the whole run (the learning rate, the
+            validations, the milestones, the plateau guard and the execution) takes that of the run that the
+            folder's ``origin.json`` records. A recipe is used as it is.
 
         Returns
         -------
@@ -338,6 +341,8 @@ class Model:
         for name, value in (("steps", steps), ("batch_size", batch_size)):
             if value is not None:
                 keywords[name] = value
+        if recipe is None and checkpoint_exists(self._checkpoint_dir):
+            keywords = run_setup.with_the_resumed_run(self._checkpoint_dir, keywords)
         settings, loop_keywords = run_setup.resolve_settings(
             recipe, keywords, network=self._network, data=None if data is None else data.describe(),
             seed=self._seed, deterministic=self._deterministic)
