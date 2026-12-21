@@ -5,10 +5,14 @@ from its home or, where ``config.py`` cannot import the home, a copy of it. ``co
 layer of the library, and the homes of the copies are in higher layers or in the lab, which the library
 never imports. These rows keep both from drifting, and no module of the library reads a copy, because a
 write to it would not reach the home.
+
+The defaults of the training settings that ``Config`` names are written once, in
+``euclid_polish/_training_defaults.py``: the fields of the settings and ``Config`` both name them there.
 """
 
 from __future__ import annotations
 
+import ast
 import functools
 import inspect
 import re
@@ -17,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from euclid_polish import instrument
+from euclid_polish import _training_defaults, instrument
 from euclid_polish.config import Config
 from euclid_polish.forward.recipes import RECIPES, TRAIN_SATURATION_MASK_PROB_MAX
 from euclid_polish.instrument import EUCLID
@@ -90,6 +94,31 @@ COMPUTED: dict[str, Any] = {
     "PSNR_PEAK_MAG": instrument.PSNR_PEAK_MAG,
     "PSNR_PEAK_E": instrument.PSNR_PEAK_E,
     "PSNR_PEAK_STRETCHED": instrument.PSNR_PEAK_STRETCHED,
+    # euclid_polish._training_defaults, which the fields of these settings read too
+    "TRAIN_NISP_ARTEFACTS": ObservationSettings.nisp_artefacts,
+    "TRAIN_GALAXY_BLUR_PROB": SceneSettings.galaxy_blur_prob,
+    "TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC": SceneSettings.galaxy_blur_fwhm_max,
+    "TRAIN_GALAXY_FLUX_SCALE_PROB": SceneSettings.galaxy_flux_scale_prob,
+    "TRAIN_SMOOTH_LIGHT_PROB": SceneSettings.smooth_light_prob,
+    "DEFAULT_NUM_RES_BLOCKS": NetworkSettings.num_res_blocks,
+    "DEFAULT_TRAIN_STEPS": ScheduleSettings.steps,
+    "DEFAULT_BATCH_SIZE": ScheduleSettings.batch_size,
+    "DEFAULT_EVALUATE_EVERY": ScheduleSettings.evaluate_every,
+    "LR_PEAK": ScheduleSettings.lr_peak,
+    "LR_FINAL": ScheduleSettings.lr_final,
+    "LR_WARMUP_STEPS": ScheduleSettings.lr_warmup_steps,
+    "PLATEAU_LR_ENABLED": ScheduleSettings.plateau_lr_enabled,
+    "PLATEAU_LR_FACTOR": ScheduleSettings.plateau_lr_factor,
+    "PLATEAU_LR_PATIENCE": ScheduleSettings.plateau_lr_patience,
+    "PLATEAU_LR_MIN_DELTA": ScheduleSettings.plateau_lr_min_delta,
+    "PLATEAU_LR_MIN_DELTA_REL": ScheduleSettings.plateau_lr_min_delta_rel,
+    "PLATEAU_LR_COOLDOWN": ScheduleSettings.plateau_lr_cooldown,
+    "PLATEAU_LR_MIN_LR": ScheduleSettings.plateau_lr_min_lr,
+    "PLATEAU_LR_METRIC": ScheduleSettings.plateau_lr_metric,
+    "PLATEAU_ROLLBACK_MIN_GAP": ScheduleSettings.plateau_rollback_min_gap,
+    "PLATEAU_LR_RECOVERY": ScheduleSettings.plateau_lr_recovery,
+    "TRAIN_STEPS_PER_CALL": ExecutionSettings.steps_per_call,
+    "TRAIN_DEVICE_PREFETCH": ExecutionSettings.device_prefetch,
 }
 
 #: The names that config.py copies, because it cannot import their home.
@@ -198,30 +227,6 @@ COPIES: dict[str, Any] = {
     "TRAIN_SATURATION_MASK_PROB_MAX": TRAIN_SATURATION_MASK_PROB_MAX,
     # euclid_polish.training.settings
     "TRAIN_GALAXY_FLUX_SCALE_RANGE": settings.TRAIN_GALAXY_FLUX_SCALE_RANGE,
-    "TRAIN_NISP_ARTEFACTS": ObservationSettings.nisp_artefacts,
-    "TRAIN_GALAXY_BLUR_PROB": SceneSettings.galaxy_blur_prob,
-    "TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC": SceneSettings.galaxy_blur_fwhm_max,
-    "TRAIN_GALAXY_FLUX_SCALE_PROB": SceneSettings.galaxy_flux_scale_prob,
-    "TRAIN_SMOOTH_LIGHT_PROB": SceneSettings.smooth_light_prob,
-    "DEFAULT_NUM_RES_BLOCKS": NetworkSettings.num_res_blocks,
-    "DEFAULT_TRAIN_STEPS": ScheduleSettings.steps,
-    "DEFAULT_BATCH_SIZE": ScheduleSettings.batch_size,
-    "DEFAULT_EVALUATE_EVERY": ScheduleSettings.evaluate_every,
-    "LR_PEAK": ScheduleSettings.lr_peak,
-    "LR_FINAL": ScheduleSettings.lr_final,
-    "LR_WARMUP_STEPS": ScheduleSettings.lr_warmup_steps,
-    "PLATEAU_LR_ENABLED": ScheduleSettings.plateau_lr_enabled,
-    "PLATEAU_LR_FACTOR": ScheduleSettings.plateau_lr_factor,
-    "PLATEAU_LR_PATIENCE": ScheduleSettings.plateau_lr_patience,
-    "PLATEAU_LR_MIN_DELTA": ScheduleSettings.plateau_lr_min_delta,
-    "PLATEAU_LR_MIN_DELTA_REL": ScheduleSettings.plateau_lr_min_delta_rel,
-    "PLATEAU_LR_COOLDOWN": ScheduleSettings.plateau_lr_cooldown,
-    "PLATEAU_LR_MIN_LR": ScheduleSettings.plateau_lr_min_lr,
-    "PLATEAU_LR_METRIC": ScheduleSettings.plateau_lr_metric,
-    "PLATEAU_ROLLBACK_MIN_GAP": ScheduleSettings.plateau_rollback_min_gap,
-    "PLATEAU_LR_RECOVERY": ScheduleSettings.plateau_lr_recovery,
-    "TRAIN_STEPS_PER_CALL": ExecutionSettings.steps_per_call,
-    "TRAIN_DEVICE_PREFETCH": ExecutionSettings.device_prefetch,
     # euclid_polish.training: the modules beside the settings
     "TARGET_PSF_FWHM_ARCSEC": target_blur.TARGET_PSF_FWHM_ARCSEC,
     "TARGET_PSF_FWHM_MAX_ARCSEC": target_blur.TARGET_PSF_FWHM_MAX_ARCSEC,
@@ -275,9 +280,10 @@ def test_no_library_module_reads_a_copy():
     assert not sorted(readers)
 
 
-#: The copies whose home is a training setting, with that setting's name. Every program, the lab's and the
-#: scripts included, reads these defaults with ``setting_default``, so a training default is written once.
-SETTING_COPIES: dict[str, str] = {
+#: The ``Config`` names of training settings, with the setting's name. ``euclid_polish._training_defaults``
+#: holds their values under the setting's name in upper case. Every program, the lab's and the scripts
+#: included, reads these defaults with ``setting_default``.
+SETTING_NAMES: dict[str, str] = {
     "TRAIN_NISP_ARTEFACTS": "nisp_artefacts",
     "TRAIN_GALAXY_BLUR_PROB": "galaxy_blur_prob",
     "TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC": "galaxy_blur_fwhm_max",
@@ -305,21 +311,74 @@ SETTING_COPIES: dict[str, str] = {
 }
 
 
-@pytest.mark.parametrize("name", sorted(SETTING_COPIES))
-def test_a_setting_copy_is_the_default_of_its_setting(name):
-    assert same(COPIES[name], settings.setting_default(SETTING_COPIES[name]))
+@pytest.mark.parametrize("name", sorted(SETTING_NAMES))
+def test_a_config_name_is_the_default_of_its_setting(name):
+    setting = SETTING_NAMES[name]
+    assert same(getattr(Config, name), settings.setting_default(setting))
+    assert same(getattr(_training_defaults, setting.upper()), settings.setting_default(setting))
 
 
-#: The files that may read these copies. run_pipeline.py starts its generation stage without the training
-#: package (tests/test_run_pipeline_lazy_imports.py), so its training flags take the copies.
-COPY_READERS = {"euclid_polish/config.py", "scripts/run_pipeline.py"}
+def test_the_home_holds_only_defaults_of_settings():
+    names = {name for name in vars(_training_defaults) if not name.startswith("_")}
+    assert names == {setting.upper() for setting in SETTING_NAMES.values()}
 
 
-def test_no_program_reads_a_copy_of_a_training_setting():
-    copy = re.compile(r"\bConfig\s*\.\s*(" + "|".join(sorted(SETTING_COPIES, key=len, reverse=True)) + r")\b")
+def _parse(path: str) -> ast.Module:
+    return ast.parse((REPOSITORY / path).read_text(encoding="utf-8"))
+
+
+def _assigned(body: list[ast.stmt]) -> dict[str, ast.expr]:
+    """Each name that the statements assign, with what it is set to."""
+    found: dict[str, ast.expr] = {}
+    for node in body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            found[node.targets[0].id] = node.value
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+            found[node.target.id] = node.value
+    return found
+
+
+def _class_bodies(tree: ast.Module) -> dict[str, list[ast.stmt]]:
+    return {node.name: node.body for node in tree.body if isinstance(node, ast.ClassDef)}
+
+
+def _names_the_home(value: ast.expr, alias: str, name: str) -> bool:
+    return (isinstance(value, ast.Attribute) and isinstance(value.value, ast.Name)
+            and value.value.id == alias and value.attr == name)
+
+
+def test_each_training_default_is_written_once():
+    # The value is a literal only in _training_defaults.py; the field and Config both name it there. The
+    # ``absent`` of a field stays a literal of its own: what continuing an old member used.
+    home = _assigned(_parse("euclid_polish/_training_defaults.py").body)
+    fields = {name: value for body in _class_bodies(_parse("euclid_polish/training/settings.py")).values()
+              for name, value in _assigned(body).items()}
+    config = _assigned(_class_bodies(_parse("euclid_polish/config.py"))["Config"])
+    wrong = [f"_training_defaults.py: {name} is not a literal" for name, value in home.items()
+             if not isinstance(value, ast.Constant)]
+    for name, setting in SETTING_NAMES.items():
+        call = fields[setting]
+        if not (isinstance(call, ast.Call) and call.args
+                and _names_the_home(call.args[0], "defaults", setting.upper())):
+            wrong.append(f"training/settings.py: the default of {setting}")
+        absent = [keyword.value for keyword in getattr(call, "keywords", []) if keyword.arg == "absent"]
+        if absent and not isinstance(absent[0], ast.Constant):
+            wrong.append(f"training/settings.py: the absent value of {setting}")
+        if not _names_the_home(config[name], "training_defaults", setting.upper()):
+            wrong.append(f"config.py: Config.{name}")
+    assert wrong == []
+
+
+#: The files that may read these names. run_pipeline.py starts its generation stage without the training
+#: package (tests/test_run_pipeline_lazy_imports.py), so its training flags take the Config names.
+CONFIG_READERS = {"euclid_polish/config.py", "scripts/run_pipeline.py"}
+
+
+def test_no_program_reads_a_config_name_of_a_training_setting():
+    name = re.compile(r"\bConfig\s*\.\s*(" + "|".join(sorted(SETTING_NAMES, key=len, reverse=True)) + r")\b")
     files = [path for folder in ("euclid_polish", "euclid_polish_lab", "scripts")
              for path in sorted((REPOSITORY / folder).rglob("*.py"))
-             if str(path.relative_to(REPOSITORY)) not in COPY_READERS]
-    readers = {f"{path.relative_to(REPOSITORY)}: Config.{found[1]}, use setting_default({SETTING_COPIES[found[1]]!r})"
-               for path in files for found in copy.finditer(path.read_text(encoding="utf-8"))}
+             if str(path.relative_to(REPOSITORY)) not in CONFIG_READERS]
+    readers = {f"{path.relative_to(REPOSITORY)}: Config.{found[1]}, use setting_default({SETTING_NAMES[found[1]]!r})"
+               for path in files for found in name.finditer(path.read_text(encoding="utf-8"))}
     assert not sorted(readers)

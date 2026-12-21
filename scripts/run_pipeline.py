@@ -169,8 +169,8 @@ def _add_size_options(ap: argparse.ArgumentParser) -> None:
 
 def _add_network_options(ap: argparse.ArgumentParser) -> None:
     """The network of the training step."""
-    # Generation starts without the training package (tests/test_run_pipeline_lazy_imports.py), so these read
-    # the Config copies of ScheduleSettings and NetworkSettings.
+    # Generation starts without the training package (tests/test_run_pipeline_lazy_imports.py), so these flags
+    # read Config's names, which are computed from euclid_polish._training_defaults.
     ap.add_argument("--steps",          type=int, default=Config.DEFAULT_TRAIN_STEPS)
     ap.add_argument("--batch-size",     type=int, default=Config.DEFAULT_BATCH_SIZE)
     ap.add_argument("--evaluate-every", type=int, default=Config.DEFAULT_EVALUATE_EVERY)

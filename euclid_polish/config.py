@@ -10,6 +10,7 @@ import os
 from dataclasses import dataclass
 from typing import ClassVar, Self, TypeGuard
 
+from euclid_polish import _training_defaults as training_defaults
 from euclid_polish import instrument
 from euclid_polish.instrument import EUCLID, Band
 from euclid_polish.settings import (
@@ -116,6 +117,10 @@ class Config(metaclass=_ConfigType):
     this module may import it, and is otherwise a literal copy: this module sits in the lowest layer, so it
     imports no higher library module and never the lab. ``tests/test_config_homes.py`` keeps each copy equal
     to its home, and no library module reads a copy.
+
+    The defaults of the training settings that this class names are computed from
+    :mod:`euclid_polish._training_defaults`, which the settings fields read too. Both bind the value at
+    import, so a write to such a name changes only ``Config``: the training reads its settings.
     """
 
     # =====================================================================
@@ -197,11 +202,12 @@ class Config(metaclass=_ConfigType):
 
     # Copies of the training observation recipe, RECIPES["training"] of euclid_polish/forward/recipes.py:
     # the PSF warp, the saturation blackout, the blank pixels and the bright-star switches, and of the
-    # TRAIN_SATURATION_MASK_PROB_MAX beside it. The other names copy TRAIN_GALAXY_FLUX_SCALE_RANGE of
-    # euclid_polish/training/settings.py, the defaults of ObservationSettings and SceneSettings there, the
-    # smooth-light draw of euclid_polish/training/smooth_light.py, the in-field switch of OnTheFlyForward
-    # (euclid_polish/training/forward_onthefly.py) and the cap of sky/observation/bright_star_recipe.py. The
-    # library reads those homes, where the values are explained.
+    # TRAIN_SATURATION_MASK_PROB_MAX beside it. The other copies are of TRAIN_GALAXY_FLUX_SCALE_RANGE of
+    # euclid_polish/training/settings.py, the smooth-light draw of euclid_polish/training/smooth_light.py,
+    # the in-field switch of OnTheFlyForward (euclid_polish/training/forward_onthefly.py) and the cap of
+    # sky/observation/bright_star_recipe.py. The library reads those homes, where the values are explained.
+    # The defaults of ObservationSettings and SceneSettings are computed from
+    # euclid_polish._training_defaults.
     TRAIN_PSF_WARP_PROB      = 1.0
     TRAIN_PSF_WARP_ALPHA_MAX = 20.0
     TRAIN_PSF_WARP_SIGMA     = 3.0
@@ -214,18 +220,18 @@ class Config(metaclass=_ConfigType):
     TRAIN_INFIELD_BRIGHT_STARS = False
     TRAIN_INFIELD_BRIGHT_MAG_MIN = 9.0  # AB mag
     TRAIN_BRIGHT_STAR_TRAILS = False
-    TRAIN_GALAXY_BLUR_PROB = 0.0
-    TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC = 0.4
-    TRAIN_GALAXY_FLUX_SCALE_PROB = 0.0
+    TRAIN_GALAXY_BLUR_PROB = training_defaults.GALAXY_BLUR_PROB
+    TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC = training_defaults.GALAXY_BLUR_FWHM_MAX
+    TRAIN_GALAXY_FLUX_SCALE_PROB = training_defaults.GALAXY_FLUX_SCALE_PROB
     TRAIN_GALAXY_FLUX_SCALE_RANGE = (10.0, 100.0)
-    TRAIN_SMOOTH_LIGHT_PROB = 0.0
+    TRAIN_SMOOTH_LIGHT_PROB = training_defaults.SMOOTH_LIGHT_PROB
     TRAIN_SMOOTH_LIGHT_RE_ARCSEC = (2.0, 100.0)
     TRAIN_SMOOTH_LIGHT_SERSIC_N = (0.5, 4.0)
     TRAIN_SMOOTH_LIGHT_AXIS_RATIO = (0.2, 1.0)
     TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA = (0.3, 30.0)
     TRAIN_SMOOTH_LIGHT_COLOUR = (1.0, 0.105, 0.145, 0.146)
     TRAIN_SMOOTH_LIGHT_COLOUR_JITTER_MAG = 0.25
-    TRAIN_NISP_ARTEFACTS = "off"
+    TRAIN_NISP_ARTEFACTS = training_defaults.NISP_ARTEFACTS
 
     # =====================================================================
     # Saturation: which sources are blacked out
@@ -356,40 +362,40 @@ class Config(metaclass=_ConfigType):
     # Training: learning rate
     # =====================================================================
 
-    # Copies of the defaults of ScheduleSettings (euclid_polish/training/settings.py) and of
+    # The defaults of ScheduleSettings, computed from euclid_polish._training_defaults, and a copy of
     # PLATEAU_ROLLBACK_MIN_EVALS of euclid_polish/training/run_setup.py, which the library reads.
-    LR_PEAK                      = 5e-4
-    LR_FINAL                     = 2e-5
-    LR_WARMUP_STEPS              = 2000
-    PLATEAU_LR_ENABLED           = False
-    PLATEAU_LR_FACTOR            = 0.5
-    PLATEAU_LR_PATIENCE          = 5000
-    PLATEAU_LR_MIN_DELTA_REL     = 0.01
-    PLATEAU_LR_MIN_DELTA         = 0.0
-    PLATEAU_LR_COOLDOWN          = 2000
-    PLATEAU_LR_MIN_LR            = 1e-6
-    PLATEAU_ROLLBACK_MIN_GAP     = 0.2      # dB
+    LR_PEAK                      = training_defaults.LR_PEAK
+    LR_FINAL                     = training_defaults.LR_FINAL
+    LR_WARMUP_STEPS              = training_defaults.LR_WARMUP_STEPS
+    PLATEAU_LR_ENABLED           = training_defaults.PLATEAU_LR_ENABLED
+    PLATEAU_LR_FACTOR            = training_defaults.PLATEAU_LR_FACTOR
+    PLATEAU_LR_PATIENCE          = training_defaults.PLATEAU_LR_PATIENCE
+    PLATEAU_LR_MIN_DELTA_REL     = training_defaults.PLATEAU_LR_MIN_DELTA_REL
+    PLATEAU_LR_MIN_DELTA         = training_defaults.PLATEAU_LR_MIN_DELTA
+    PLATEAU_LR_COOLDOWN          = training_defaults.PLATEAU_LR_COOLDOWN
+    PLATEAU_LR_MIN_LR            = training_defaults.PLATEAU_LR_MIN_LR
+    PLATEAU_ROLLBACK_MIN_GAP     = training_defaults.PLATEAU_ROLLBACK_MIN_GAP
     PLATEAU_ROLLBACK_MIN_EVALS   = 2
-    PLATEAU_LR_RECOVERY          = True
-    PLATEAU_LR_METRIC            = "combined_loss"
+    PLATEAU_LR_RECOVERY          = training_defaults.PLATEAU_LR_RECOVERY
+    PLATEAU_LR_METRIC            = training_defaults.PLATEAU_LR_METRIC
 
     # =====================================================================
     # Training: loss, batches and pipeline
     # =====================================================================
 
-    # Copies of the non-negativity weight of Penalties (training/penalties.py), the schedule and execution
-    # defaults of ScheduleSettings and ExecutionSettings and the depth of NetworkSettings
-    # (training/settings.py), DEFAULT_VALIDATE_IMAGES of training/trainer.py and TRAIN_PREFETCH_BATCHES of
-    # training/data.py. The library reads those homes.
+    # The schedule and execution defaults of ScheduleSettings and ExecutionSettings and the depth of
+    # NetworkSettings are computed from euclid_polish._training_defaults. The others are copies of the
+    # non-negativity weight of Penalties (training/penalties.py), DEFAULT_VALIDATE_IMAGES of
+    # training/trainer.py and TRAIN_PREFETCH_BATCHES of training/data.py; the library reads those homes.
     NONNEG_SR_WEIGHT             = 0.0
-    DEFAULT_TRAIN_STEPS          = 1_000_000
-    DEFAULT_BATCH_SIZE           = 4
-    DEFAULT_EVALUATE_EVERY       = 1000     # steps
+    DEFAULT_TRAIN_STEPS          = training_defaults.STEPS
+    DEFAULT_BATCH_SIZE           = training_defaults.BATCH_SIZE
+    DEFAULT_EVALUATE_EVERY       = training_defaults.EVALUATE_EVERY
     DEFAULT_VALIDATE_IMAGES      = 100
     TRAIN_PREFETCH_BATCHES       = 2
-    TRAIN_STEPS_PER_CALL         = 25
-    TRAIN_DEVICE_PREFETCH        = True
-    DEFAULT_NUM_RES_BLOCKS       = 32
+    TRAIN_STEPS_PER_CALL         = training_defaults.STEPS_PER_CALL
+    TRAIN_DEVICE_PREFETCH        = training_defaults.DEVICE_PREFETCH
+    DEFAULT_NUM_RES_BLOCKS       = training_defaults.NUM_RES_BLOCKS
 
     # =====================================================================
     # Checkpoints, tracking and evaluation folders

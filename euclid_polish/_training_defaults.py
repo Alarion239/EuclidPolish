@@ -2,10 +2,10 @@
 
 Each name is the name of its setting in upper case: ``LR_PEAK`` is the default of ``lr_peak``. The fields of
 :mod:`euclid_polish.training.settings`, which declare each setting with its check and its facts, read these
-values. Programs read ``setting_default("<name>")``.
+values, and :class:`~euclid_polish.config.Config` names them too. Programs read ``setting_default("<name>")``.
 
 This module imports nothing, so that every layer may import it. A value binds when the importing module
-runs, so a write here at run time does not change the settings.
+runs, so a write here at run time changes neither the settings nor ``Config``.
 """
 
 # ---------------------------------------------------------------------------------------------------------
