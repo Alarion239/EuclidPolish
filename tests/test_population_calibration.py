@@ -37,9 +37,7 @@ from euclid_polish.tng import (
     TNGPropertyCatalog,
     TNGRadiusManifest,
 )
-from euclid_polish.tng.radius_manifest import (
-    write_parameter_summary,
-)
+from euclid_polish.tng.radius_summary import write_parameter_summary
 from euclid_polish.web.helpers.population_calibration import activate_star_candidate, star_state
 from tests._star_fixtures import fixture_star_color_model
 from tests.test_sky_simulator import StaticPrior

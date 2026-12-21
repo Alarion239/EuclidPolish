@@ -64,6 +64,7 @@ euclid_polish.tng.atlas_store
 euclid_polish.tng.box_light
 euclid_polish.tng.properties
 euclid_polish.tng.selection
+euclid_polish.tng.radius_summary
 
 # Population plots.
 euclid_polish.visualization.population_plates

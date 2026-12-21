@@ -38,6 +38,8 @@ MOVED_NAMES: Mapping[tuple[str, str], str] = {
     # The fit settings of the color+SFR forest are lab code; scripts read the censor of the split target here.
     ("euclid_polish.sky.generation.priors.conditional_color_sfr", "COLOR_SFR_SPLIT_CENSOR_LOGSFR"):
         "euclid_polish.population.conditional_color_sfr_fit",
+    # The writer of the TNG parameter summary is a lab tool; scripts import it from the manifest module.
+    ("euclid_polish.tng.radius_manifest", "write_parameter_summary"): "euclid_polish.tng.radius_summary",
     # The prompt helpers of the interactive menu are lab code; the package re-exported them.
     **{("euclid_polish.cli", name): "euclid_polish.cli.utils" for name in (
         "build_command_args", "print_cancelled", "print_error", "print_header", "print_success",
